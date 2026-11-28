@@ -89,18 +89,23 @@ with tempfile.TemporaryDirectory(dir="/var/tmp", prefix="olo-agents-settings-") 
     ):
         assert f"command({variant})" in ms["permissions"]["deny"], f"missing deny for {variant}"
 
-    bs = agents.settings(["/repo", minder_dir], commands=True, own=[minder_dir], jato_available=True)
+    bs = agents.settings(["/repo", minder_dir], commands=True, own=[minder_dir], jato_available=True, jato_semantic=True)
     assert "command(tools/dev/agent-board)" in bs["permissions"]["allow"]
     scoped_jato = (
         "jato build", "jato check", "jato test", "jato clippy", "jato bench",
         "jato dev build", "jato dev check", "jato dev test", "jato dev clippy", "jato dev bench",
+        "jato diag", "jato def", "jato refs", "jato hover", "jato symbols",
         "jato cargo fmt -p", "jato stats", "jato why", "jato rust-analyzer status",
         "tools/hooks/ui-lint", "./tools/hooks/ui-lint", f"{agents.ROOT}/tools/hooks/ui-lint",
         "sh tools/hooks/ui-lint",
     )
     for jcmd in scoped_jato:
         assert f"command({jcmd})" in bs["permissions"]["allow"], f"missing builder allow for {jcmd}"
-    for forbidden_allow in ("jato dev", "jato run", "jato dev run", "cargo run", "jato cargo ui-lint", "cargo ui-lint", "cargo build"):
+    for forbidden_allow in (
+        "jato dev", "jato run", "jato dev run", "cargo run",
+        "jato cargo ui-lint", "cargo ui-lint", "cargo build",
+        "jato rust-analyzer", "jato rust-analyzer stop", "jato rust-analyzer shim",
+    ):
         assert f"command({forbidden_allow})" not in bs["permissions"]["allow"], f"{forbidden_allow!r} must not be pre-allowed when jato is available"
 
     import fnmatch
@@ -145,7 +150,41 @@ with tempfile.TemporaryDirectory(dir="/var/tmp", prefix="olo-agents-settings-") 
     for cmd in forbidden_install_cmds:
         assert agy_matches(bs["permissions"]["deny"], cmd), f"agy builder deny missed {cmd!r}"
         assert agy_matches(ms["permissions"]["deny"], cmd), f"agy minder deny missed {cmd!r}"
+
+    # Matcher-based verification of daemon/shim control denies vs status allow (Astra #5/#7 / Neon #1 & #5):
+    forbidden_ra_cmds = (
+        "jato rust-analyzer stop",
+        "jato rust-analyzer shim install",
+        "jato rust-analyzer shim uninstall",
+        "jato rust-analyzer __daemon",
+        "jato dev rust-analyzer status",
+        "jato dev rust-analyzer stop",
+        "jato dev rust-analyzer shim install",
+        "jato dev dev rust-analyzer stop",
+        "jato dev dev cargo install foo",
+    )
+    forbidden_exec_cmds = (
+        *forbidden_ra_cmds,
+        "jato run --bin olo-demo",
+        "jato dev run --bin olo-demo",
+        "jato dev gc",
+        "cargo run --bin olo-demo",
+    )
+    assert agy_matches(bs["permissions"]["allow"], "jato rust-analyzer status")
+    assert not agy_matches(bs["permissions"]["deny"], "jato rust-analyzer status")
+    for cmd in forbidden_ra_cmds:
+        assert agy_matches(bs["permissions"]["deny"], cmd), f"agy builder deny missed {cmd!r}"
+        assert agy_matches(ms["permissions"]["deny"], cmd), f"agy minder deny missed {cmd!r}"
+    for cmd in forbidden_exec_cmds:
+        assert not agy_matches(bs["permissions"]["allow"], cmd), f"agy builder allow must not match {cmd!r}"
     assert "agentMode" not in bs
+
+    # Older installed jato without semantic verbs (`jato_semantic=False`) keeps core jato builds
+    # while omitting semantic allows and semantic brief guidance (Astra #2 / Neon #4):
+    bs_oldjato = agents.settings(["/repo", minder_dir], commands=True, own=[minder_dir], jato_available=True, jato_semantic=False)
+    assert agy_matches(bs_oldjato["permissions"]["allow"], "jato check -p olo-demo")
+    assert not agy_matches(bs_oldjato["permissions"]["allow"], "jato diag apps/demo/src/main.rs")
+    assert not agy_matches(bs_oldjato["permissions"]["allow"], "jato def apps/demo/src/main.rs:1:1")
 
     bs_nojato = agents.settings(["/repo", minder_dir], commands=True, own=[minder_dir], jato_available=False)
     assert "command(cargo build)" in bs_nojato["permissions"]["allow"], "bare cargo fallback must be allowed when jato is absent"
@@ -153,29 +192,111 @@ with tempfile.TemporaryDirectory(dir="/var/tmp", prefix="olo-agents-settings-") 
     assert "command(cargo run)" not in bs_nojato["permissions"]["allow"], "cargo run must not be pre-allowed even on fallback"
     assert "command(cargo ui-lint)" not in bs_nojato["permissions"]["allow"], "cargo ui-lint should route via tools/hooks/ui-lint"
 
-    cbs = agents.claude_builder_settings(["/repo", minder_dir], own=[minder_dir], jato_available=True)
+    cbs = agents.claude_builder_settings(["/repo", minder_dir], own=[minder_dir], jato_available=True, jato_semantic=True)
     for jcmd in scoped_jato:
         assert f"Bash({jcmd}:*)" in cbs["permissions"]["allow"], f"missing Claude allow for {jcmd}"
-    for forbidden_allow in ("jato dev", "jato run", "jato dev run", "cargo run", "jato cargo ui-lint", "cargo ui-lint", "cargo build"):
+    for forbidden_allow in (
+        "jato dev", "jato run", "jato dev run", "cargo run",
+        "jato cargo ui-lint", "cargo ui-lint", "cargo build",
+        "jato rust-analyzer", "jato rust-analyzer stop", "jato rust-analyzer shim",
+    ):
         assert f"Bash({forbidden_allow}:*)" not in cbs["permissions"]["allow"], f"{forbidden_allow!r} must not be allowed in Claude settings"
         assert f"Bash({forbidden_allow})" not in cbs["permissions"]["allow"], f"{forbidden_allow!r} must not be allowed in Claude settings"
     for cmd in forbidden_install_cmds:
         assert claude_matches(cbs["permissions"]["deny"], cmd), f"Claude builder deny missed {cmd!r}"
+    assert claude_matches(cbs["permissions"]["allow"], "jato rust-analyzer status")
+    assert not claude_matches(cbs["permissions"]["deny"], "jato rust-analyzer status")
+    for cmd in forbidden_ra_cmds:
+        assert claude_matches(cbs["permissions"]["deny"], cmd), f"Claude builder deny missed {cmd!r}"
+    for cmd in forbidden_exec_cmds:
+        assert not claude_matches(cbs["permissions"]["allow"], cmd), f"Claude builder allow must not match {cmd!r}"
+    cbs_oldjato = agents.claude_builder_settings(["/repo", minder_dir], own=[minder_dir], jato_available=True, jato_semantic=False)
+    assert claude_matches(cbs_oldjato["permissions"]["allow"], "jato check -p olo-demo")
+    assert not claude_matches(cbs_oldjato["permissions"]["allow"], "jato diag apps/demo/src/main.rs")
     cbs_nojato = agents.claude_builder_settings(["/repo", minder_dir], own=[minder_dir], jato_available=False)
     assert "Bash(cargo build:*)" in cbs_nojato["permissions"]["allow"]
     assert "Bash(cargo run:*)" not in cbs_nojato["permissions"]["allow"]
 
-    # Rendered builder briefs must match the host's jato availability and point layout lints to tools/hooks/ui-lint:
-    brief_jato = agents.render_rules("/repo", "apps/demo", "olo-demo", "b1", minder_dir, jato_available=True)
-    assert "jato cargo fmt -p olo-demo" in brief_jato
-    assert "jato test -p olo-demo" in brief_jato
-    assert "tools/hooks/ui-lint" in brief_jato
-    assert "`jato run`" not in brief_jato.split("Asking leave")[0]
+    # Direct checks on `render_approvals` for all 3 jato states and non-crate targets:
+    assert "jato diag/def/refs/hover/symbols" in agents.render_approvals(jato_available=True, jato_semantic=True)
+    assert "jato diag/def/refs/hover/symbols" not in agents.render_approvals(jato_available=True, jato_semantic=False)
+    assert "jato build/check/test/clippy/bench" in agents.render_approvals(jato_available=True, jato_semantic=False)
+    assert "jato diag/def/refs/hover/symbols" not in agents.render_approvals(jato_available=False)
+    assert "jato build" not in agents.render_approvals(jato_available=True, jato_semantic=True, include_rust=False)
+    assert "cargo build" not in agents.render_approvals(jato_available=False, include_rust=False)
+
+    # Probe tests for `jato_semantic_available_now()` and `_resolve_jato()` using stub PATH binaries
+    # (covering modern jato, older pre-b2a2f19 jato, non-UTF8 diagnostic bytes, and missing jato):
+    saved_clean_path = agents.clean_path
+    try:
+        with tempfile.TemporaryDirectory(dir="/var/tmp", prefix="olo-jato-probe-") as td:
+            agents.clean_path = lambda: td
+            stub = os.path.join(td, "jato")
+            # (a) Modern stub exiting 0 on `diag --help`:
+            with open(stub, "w") as f:
+                f.write("#!/bin/sh\n[ \"$1\" = diag ] && [ \"$2\" = --help ] && exit 0\nexit 1\n")
+            os.chmod(stub, 0o755)
+            assert agents.jato_semantic_available_now() is True
+            assert agents._resolve_jato(None, None) == (True, True)
+            assert agents._resolve_jato(True, None) == (True, True)
+
+            # (b) Older stub exiting 1 + emitting raw invalid UTF-8 bytes on stderr:
+            with open(stub, "wb") as f:
+                f.write(b"#!/bin/sh\nprintf '\\377\\376bad' >&2\nexit 1\n")
+            os.chmod(stub, 0o755)
+            assert agents.jato_semantic_available_now() is False
+            assert agents._resolve_jato(None, None) == (True, False)
+            assert agents._resolve_jato(True, None) == (True, False)
+
+            # (c) Missing jato on PATH: `_resolve_jato(None, True)` must still clamp to `(False, False)`:
+            os.remove(stub)
+            assert agents.jato_semantic_available_now() is False
+            assert agents._resolve_jato(None, None) == (False, False)
+            assert agents._resolve_jato(None, True) == (False, False)
+            assert "jato diag" not in agents.allow(jato_semantic=True)
+    finally:
+        agents.clean_path = saved_clean_path
+
+    # Virtual workspace root returns None from `_crate_package`, while real member returns its `[package].name`:
+    assert agents._crate_package(agents.ROOT) is None, "virtual workspace root must not invent a package name"
+    assert agents._crate_package(os.path.join(agents.ROOT, "crates", "wlproxy")) == "olo-wlproxy"
+
+    # Rendered builder briefs must match the host's jato capability, scope final commands with `-p`,
+    # spell out all 5 semantic commands with operands before "Asking leave", and omit Rust commands for non-crates:
+    brief_jato = agents.render_rules("/repo", "apps/demo", "olo-demo", "b1", minder_dir, jato_available=True, jato_semantic=True)
+    before_approvals = brief_jato.split("Asking leave")[0]
+    assert "jato cargo fmt -p olo-demo" in before_approvals
+    assert "jato check -p olo-demo" in before_approvals
+    assert "jato test -p olo-demo" in before_approvals
+    assert "jato clippy -p olo-demo" in before_approvals
+    for example in ("jato diag <FILE>", "jato def <FILE:LINE:COL>", "jato refs <FILE:LINE:COL>", "jato hover <FILE:LINE:COL>", "jato symbols <FILE>"):
+        assert example in before_approvals, f"missing spelled-out semantic command {example!r} before Asking leave"
+    assert "tools/hooks/ui-lint" in before_approvals
+    assert "`jato run`" not in before_approvals
+
+    brief_oldjato = agents.render_rules("/repo", "apps/demo", "olo-demo", "b1", minder_dir, jato_available=True, jato_semantic=False)
+    assert "jato check -p olo-demo" in brief_oldjato
+    assert "jato test -p olo-demo" in brief_oldjato
+    assert "jato diag" not in brief_oldjato
+    assert "jato def" not in brief_oldjato
+
+    for j_avail in (True, False):
+        brief_noncrate = agents.render_rules("/repo", "docs", None, "b1", minder_dir, jato_available=j_avail, is_crate=False, jato_semantic=j_avail)
+        assert "jato diag" not in brief_noncrate
+        assert "jato check -p" not in brief_noncrate
+        assert "jato test -p -" not in brief_noncrate
+        assert "cargo test -p -" not in brief_noncrate
+        assert "jato build/check/test" not in brief_noncrate
+        assert "cargo build/check/test" not in brief_noncrate
+
     brief_nojato = agents.render_rules("/repo", "apps/demo", "olo-demo", "b1", minder_dir, jato_available=False)
     assert "cargo fmt -p olo-demo" in brief_nojato
+    assert "cargo check -p olo-demo" in brief_nojato
     assert "cargo test -p olo-demo" in brief_nojato
+    assert "cargo clippy -p olo-demo" in brief_nojato
     assert "jato cargo fmt -p olo-demo" not in brief_nojato
     assert "jato test -p olo-demo" not in brief_nojato
+    assert "jato diag" not in brief_nojato
     assert "tools/hooks/ui-lint" in brief_nojato
 
 rs = agents.settings(["/d", "/repo"], commands="review", own=["/d"])

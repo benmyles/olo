@@ -231,12 +231,28 @@ are universal and non-negotiable:
   `jato test`, `jato clippy`, `jato bench`, `jato run`, `jato dev`,
   `jato cargo fmt -p PKG`, `jato rust-analyzer`): it restores whole builds,
   caches build scripts/C/asm and hermetic tests, queues concurrent builds,
-  and shares `rust-analyzer` across worktrees (Ben, 2026-11-24 & 2026-11-28:
-  "for builds moving forward please use jato"; "double check that everything
-  is using jato for everything jato supports"). Jato is experimental and
-  ours: where it gets in the way, fix it in `~/src/jato` and build it again
-  ("nobody else is working on it so it's yours to own too"), never work
-  around it.
+  and shares a cache-backed `rust-analyzer` across sessions and worktrees
+  (Ben, 2026-11-24 & 2026-11-28: "for builds moving forward please use
+  jato"; "double check that everything is using jato for everything jato
+  supports"). Between small edits, when the installed `jato` supports
+  semantic queries (`jato diag --help`), prefer the instant CLI semantic
+  queries backed by that warm `jato rust-analyzer` daemon (`jato diag
+  <FILE>` instead of repeated `jato check`/`cargo check`, and `jato def
+  <FILE:LINE:COL>`, `jato refs <FILE:LINE:COL>`, `jato hover
+  <FILE:LINE:COL>`, `jato symbols <FILE>` for fast semantic navigation;
+  otherwise fall back to `jato check -p PKG`). For full `rustc`
+  borrowck/macro checks of the package you are editing (or whenever an
+  open editor buffer may differ from disk), use `jato check -p PKG` (add
+  `--tests` when editing tests or `--all-targets` for every package
+  target); `jato diag --check` runs a full workspace compiler check
+  (`jato check --workspace --all-targets --message-format=json`), so
+  keep `jato check -p PKG`, `jato test -p PKG`, and `jato clippy -p PKG`
+  for per-crate verification gates. After upgrading the `jato` binary
+  while an older daemon is still running, the developer/lead runs a
+  one-time `jato rust-analyzer stop` (builders must never stop the
+  shared daemon or modify shims). Jato is experimental and ours: where it
+  gets in the way, fix it in `~/src/jato` and build it again ("nobody
+  else is working on it so it's yours to own too"), never work around it.
 - **A release after each feature, published in the background.** When
   a major piece of work is in, make a GitHub release of it (Ben,
   2026-11-24: "after each major piece of functionality/feature
