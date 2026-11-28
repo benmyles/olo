@@ -313,7 +313,7 @@ mod tests {
     fn compilers_by_their_own_name_and_once() {
         let background = |name: &str| name != "as";
         let mut sent = HashMap::new();
-        let procs = vec![proc(10, "cargo", 1), proc(11, "rustc", 2), proc(12, "kache", 3), proc(13, "ld.lld", 4), proc(14, "as", 5), proc(15, "bash", 6), proc(16, "cc1plus", 7)];
+        let procs = vec![proc(10, "cargo", 1), proc(11, "rustc", 2), proc(12, "kache", 3), proc(13, "ld.lld", 4), proc(14, "as", 5), proc(15, "bash", 6), proc(16, "cc1plus", 7), proc(17, "jato", 8)];
         // A driver, a cache and a shell stay; a name the person took off
         // their list stays; the compilers and the linker go.
         let none = HashSet::new();

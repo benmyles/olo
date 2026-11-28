@@ -164,21 +164,48 @@ READING_RO = ["ls", "cat", "head", "tail", "wc", "grep", "rg", "find", "sort", "
         "echo", "printf", "pwd", "date", "true", "test", "[", "basename", "dirname", "realpath", "readlink", "nl", "tac", "column", "jq", "xxd", "od", "sha256sum",
         "sed -n", "awk", "id", "uname", "nproc", "free", "uptime", "cd", "sleep"]
 READING = READING_RO + ["mkdir", "touch"]
-CARGO = ["cargo build", "cargo check", "cargo test", "cargo clippy", "cargo fmt -p", "cargo ui-lint", "cargo metadata", "cargo tree", "cargo doc", "cargo bench",
-         "cargo run", "cargo --version", "cargo -V", "rustc --version", "rustc -V", "rustc --print", "rustup show",
-         # (Jato, which every build here goes through: its builds and tests are cargo's. Each
-         # translator's `jato test` waited on an approval, 2026-11-24.)
-         "jato build", "jato check", "jato test", "jato clippy", "jato cargo fmt -p", "jato --version"]
+CARGO_TOOLS = ["cargo --version", "cargo -V", "rustc --version", "rustc -V", "rustc --print", "rustup show"]
+# (`run` is intentionally NOT pre-allowed on either `jato` or `cargo`: arbitrary
+# workspace binaries can mutate the person's desktop settings even with a private
+# CARGO_TARGET_DIR. Layout lint runs via `tools/hooks/ui-lint` so Jato's test cache
+# hits instead of bypassing it through a Cargo alias.)
+CARGO_BARE = ["cargo build", "cargo check", "cargo test", "cargo clippy", "cargo fmt -p", "cargo metadata", "cargo tree", "cargo doc", "cargo bench"]
+# (Jato, which every build/test/check/clippy/bench here goes through: its builds
+# and tests are cargo's, with whole-build restore, script/test caching and queuing.
+# Each `jato dev` verb is enumerated explicitly because bare `jato dev` is a profile
+# modifier that dispatches to every top-level jato subcommand, including gc/remote/cargo install.)
+CARGO_JATO = [
+    "jato build", "jato check", "jato test", "jato clippy", "jato bench",
+    "jato dev build", "jato dev check", "jato dev test", "jato dev clippy", "jato dev bench",
+    "jato stats", "jato why", "jato rust-analyzer status",
+    "jato cargo fmt -p", "jato cargo metadata", "jato cargo tree", "jato cargo doc",
+    "jato --version", "jato -V",
+]
+CARGO = CARGO_TOOLS + CARGO_JATO
 GIT = ["git status", "git diff", "git log", "git show", "git blame", "git ls-files", "git grep", "git rev-parse", "git merge-base", "git describe", "git cat-file",
        "git branch --show-current", "git worktree list"]
 TOOLS = ["tsession", "ui-lint", "cost", "bench", "scroll-check", "words", "layout-check", "damage-check", "rest-check", "agent-board"]
+HOOK_TOOLS = ["ui-lint"]
 # The agent programs' own account of themselves: read by whoever's task is about them.
 ABOUT_AGENTS = [f"{cli} {word}" for cli in ("claude", "codex", "agy") for word in ("--help", "--version", "help", "-h", "-V")]
+# Install/publish verbs across cargo, jato, jato dev, and +toolchain selectors
+# (both wildcard `+*` for glob-aware matchers and concrete toolchain channels
+# for prefix matchers).
+CARGO_FORBIDDEN = [
+    f"{prefix} {verb}"
+    for verb in ("install", "publish")
+    for prefix in (
+        "cargo", "cargo +*", "cargo +nightly", "cargo +stable", "cargo +beta",
+        "jato cargo", "jato cargo +*", "jato cargo +nightly", "jato cargo +stable", "jato cargo +beta",
+        "jato dev cargo", "jato dev cargo +*", "jato dev cargo +nightly", "jato dev cargo +stable", "jato dev cargo +beta",
+    )
+]
 # Refused without asking: what an agent's rules forbid outright, so it
 # hears no at once and no approval waits on you that you'd never give.
 DENY = ["git push", "git commit", "git add", "git stash", "git checkout", "git switch", "git reset", "git restore", "git rebase", "git merge", "git clean", "git rm",
         "git mv", "git tag", "git cherry-pick", "git revert", "git am", "git apply", "sudo", "su", "olo agent prune", "tools/dev/agents",
-        "tools/dev/agy-help", "tools/dev/agy-look", "tools/dev/agy-review", "tools/dev/astra-look", "tools/dev/astra-review", "tools/dev/opus-look", "tools/install-session.sh", "cargo install", "cargo publish", "pkill", "killall",
+        "tools/dev/agy-help", "tools/dev/agy-look", "tools/dev/agy-review", "tools/dev/astra-look", "tools/dev/astra-review", "tools/dev/opus-look", "tools/install-session.sh",
+        *CARGO_FORBIDDEN, "pkill", "killall",
         "systemctl", "loginctl", "reboot", "shutdown", "poweroff"]
 MINDER_DENY = (
     [c for c in DENY if not c.startswith("tools/dev/")]
@@ -186,13 +213,25 @@ MINDER_DENY = (
 )
 
 
-def allow():
+def jato_available_now():
+    return shutil.which("jato", path=clean_path()) is not None
+
+
+def allow(jato_available=None):
     """Every prefix that goes ahead: Olo's tools as they are run, from
-    the repository or by their whole path, with python or without."""
-    out = READING + CARGO + GIT + ABOUT_AGENTS
+    the repository or by their whole path, with python or without.
+    Bare `cargo` build/test verbs are added only as a fallback when `jato`
+    is absent from the builder's effective PATH."""
+    if jato_available is None:
+        jato_available = jato_available_now()
+    cargo = CARGO if jato_available else (CARGO + CARGO_BARE)
+    out = READING + cargo + GIT + ABOUT_AGENTS
     for t in TOOLS:
         for path in (f"tools/dev/{t}", f"./tools/dev/{t}", f"{ROOT}/tools/dev/{t}"):
             out += [path, f"/usr/bin/python3 {path}"]
+    for t in HOOK_TOOLS:
+        for path in (f"tools/hooks/{t}", f"./tools/hooks/{t}", f"{ROOT}/tools/hooks/{t}"):
+            out += [path, f"sh {path}"]
     return out
 
 
@@ -212,7 +251,7 @@ def minder_allow():
     return out
 
 
-def settings(folders, commands=True, own=()):
+def settings(folders, commands=True, own=(), jato_available=None):
     """An agent's settings, for its run alone: its folders trusted (agy
     asks at its start otherwise, and waits), what it may run.
       commands=True     builder / investigator (READING + CARGO + GIT + TOOLS)
@@ -230,7 +269,7 @@ def settings(folders, commands=True, own=()):
         deny = [f"command({c})" for c in MINDER_DENY] + [f"write_file({f})" for f in non_own]
     else:
         allowed_cmds = (
-            allow() if commands is True
+            allow(jato_available=jato_available) if commands is True
             else (READING_RO + GIT) if commands == "review"
             else READING_RO if commands == "read"
             else []
@@ -898,13 +937,14 @@ def refuse_nested():
 
 
 # What every agent is told of how it is run.
-APPROVALS = """Asking leave
+APPROVALS_TEMPLATE = """Asking leave
 - Claude builders run with `--permission-mode auto` (routine work and
   safe commands go ahead automatically); on `agy` helpers, reading,
   searching, building and testing go ahead without anyone's leave: ls,
-  cat, head, tail, grep, find, sed -n, wc, cargo
-  build/check/test/clippy/fmt -p, git status/diff/log/show,
-  tools/dev/tsession and the like, alone or piped together.
+  cat, head, tail, grep, find, sed -n, wc, {build_commands},
+  git status/diff/log/show, tools/dev/tsession and the like, alone or
+  piped together. (`jato run` / `cargo run` ask leave individually so
+  arbitrary binaries cannot modify the person's desktop settings.)
   Important or blocked prompts stop and ask, and are answered within
   seconds by a minder that reads your task: what your task reasonably
   needs is given leave. So ask for what you need and say why in a word;
@@ -923,6 +963,25 @@ APPROVALS = """Asking leave
   or better done another way, which the answer says: take that way,
   don't look for a third."""
 
+
+def render_approvals(jato_available=None):
+    if jato_available is None:
+        jato_available = jato_available_now()
+    if jato_available:
+        build_commands = (
+            "jato build/check/test/clippy/bench, jato cargo fmt -p, "
+            "tools/hooks/ui-lint (use `jato` for everything jato supports instead of bare `cargo`)"
+        )
+    else:
+        build_commands = (
+            "cargo build/check/test/clippy/bench, cargo fmt -p, "
+            "tools/hooks/ui-lint (`cargo` fallback because `jato` is not on PATH)"
+        )
+    return APPROVALS_TEMPLATE.format(build_commands=build_commands)
+
+
+APPROVALS = render_approvals(jato_available=True)
+
 RULES = """You are a subagent working on Olo (a BeOS-inspired Wayland desktop
 written in Rust) for another agent, the lead, who reads your screen,
 answers your questions, and will review and commit your work. Your task
@@ -936,8 +995,7 @@ Scope
 - Change files under {crate}/ only (and any other file the task names).
   Other agents are working in other crates of this same working tree at
   the same time: never edit, format, move or delete anything outside your
-  scope. Format your crate only: `cargo fmt -p {package}`, never a bare
-  `cargo fmt`.
+  scope. {build_scope_rule}
 - No git but to read: git status, diff, log, show, blame, grep and
   ls-files are fine. No add, commit, checkout, switch, reset, restore,
   rebase, merge, clean or push, and no `git stash` of any kind (`git
@@ -957,8 +1015,9 @@ Scope
 Building and testing
 - Your builds go in a target folder of your own (CARGO_TARGET_DIR is
   set for you: leave it). Debug builds; run the tests of what you change
-  (`jato test -p {package}`) and keep them passing; add tests for what
-  you add, as the code around it does.
+  (`{test_cmd}`) and keep them passing; run layout lints via
+  `tools/hooks/ui-lint`; add tests for what you add, as the code around
+  it does.
 - Leave the person's desktop alone: never run a GUI program from your
   shell (it would open on their screen), never reload, upgrade or install
   anything into their session, never play sound. To see a window, use a
@@ -1030,6 +1089,45 @@ How to work
 The task:
 
 """
+
+
+def render_rules(root, crate, package, name, d, jato_available=None, is_crate=True):
+    if jato_available is None:
+        jato_available = jato_available_now()
+    pkg = package or "-"
+    if jato_available:
+        build_scope_rule = (
+            "Always use `jato` for everything jato supports (`jato build`, "
+            "`jato check`, `jato test`, `jato clippy`, `jato bench`, `jato cargo …`) "
+            "and `tools/hooks/ui-lint` for layout lints rather than bare `cargo`. "
+            f"Format your crate only: `jato cargo fmt -p {pkg}`, never a bare `cargo fmt`."
+        )
+        test_cmd = f"jato test -p {pkg}"
+    else:
+        build_scope_rule = (
+            "`jato` is not installed on this host, so use the `cargo` fallback "
+            "(`cargo build`, `cargo check`, `cargo test`, `cargo clippy`, `cargo bench`) "
+            "and `tools/hooks/ui-lint` for layout lints. "
+            f"Format your crate only: `cargo fmt -p {pkg}`, never a bare `cargo fmt`."
+        )
+        test_cmd = f"cargo test -p {pkg}"
+    rules = RULES.format(
+        root=root,
+        crate=crate,
+        package=pkg,
+        name=name,
+        dir=d,
+        approvals=render_approvals(jato_available),
+        board=BOARD_BIN,
+        build_scope_rule=build_scope_rule,
+        test_cmd=test_cmd,
+    )
+    if not is_crate:
+        rules = rules.replace(
+            f"- Change files under {crate}/ only",
+            f"- Change {crate} only (it isn't a crate: build nothing of Olo's unless the task says how it is checked)",
+        )
+    return rules
 
 HELP_RULES = """You are helping another coding agent, the lead, find the root cause of
 a bug in Olo (a BeOS-inspired Wayland desktop written in Rust), or
@@ -1347,12 +1445,13 @@ def session(name, cwd, env, program, native=None, subagent=True, extra_meta=None
 CLAUDE_NO_MEMORY = json.dumps({"autoMemoryEnabled": False}, separators=(",", ":"))
 
 
-def claude_builder_settings(folders, own=()):
+def claude_builder_settings(folders, own=(), jato_available=None):
     """Settings JSON for a Claude Opus 5.5 max builder: ALWAYS disables Claude
     auto-memory (`autoMemoryEnabled: false`), disables the rust-analyzer plugin
     (Olo builds/checks with jato/cargo), pre-allows Olo's safe builder prefixes,
     and denies forbidden git/system/subagent commands."""
-    yes = [f"Bash({c}:*)" for c in allow()] + [f"Bash({c})" for c in allow()]
+    allowed = allow(jato_available=jato_available)
+    yes = [f"Bash({c}:*)" for c in allowed] + [f"Bash({c})" for c in allowed]
     yes += [f"Read(//{f.lstrip('/')}/**)" for f in folders]
     yes += [f"Edit(//{d.lstrip('/')}/**)" for d in own] + [f"Write(//{d.lstrip('/')}/**)" for d in own]
     deny = [f"Bash({c}:*)" for c in DENY] + [f"Bash({c})" for c in DENY]
@@ -1363,7 +1462,7 @@ def claude_builder_settings(folders, own=()):
     }
 
 
-def launch_claude_builder(name, d, cwd, others, target=None, again=None):
+def launch_claude_builder(name, d, cwd, others, target=None, again=None, jato_available=None):
     """Claude Opus 5.5 at max, for a builder: working in `cwd` (and reading
     `d` and `others`), with auto-approval mode (`--permission-mode auto`) so
     routine commands auto-approve and only important/blocked prompts reach the
@@ -1372,7 +1471,7 @@ def launch_claude_builder(name, d, cwd, others, target=None, again=None):
     so builders cannot spawn subagents."""
     folders = list(dict.fromkeys([cwd, d, *others]))
     settings_path = os.path.join(d, "settings.json")
-    json.dump(claude_builder_settings(folders, own=[d, *others]), open(settings_path, "w"), indent=1)
+    json.dump(claude_builder_settings(folders, own=[d, *others], jato_available=jato_available), open(settings_path, "w"), indent=1)
     env = ["CLAUDE_CODE_DISABLE_AUTO_MEMORY=1"]
     if target:
         env.append(f"CARGO_TARGET_DIR={target}")
@@ -1462,13 +1561,13 @@ def launch_minder(name, d, cwd):
             subagent=False)
 
 
-def launch(name, d, cwd, others, target=None, commands=True, again=None, model=MODEL):
+def launch(name, d, cwd, others, target=None, commands=True, again=None, model=MODEL, jato_available=None):
     """An agy of its own in a child tab, working in `cwd` (and reading `d`,
     its folder here, and `others`): started on its brief, with what it may
     run, and nothing of the person's screen in reach. All Neon agents always
     run on `MODEL` (Gemini 4 Neon at xhigh)."""
     folders = list(dict.fromkeys([cwd, d, *others]))
-    json.dump(settings(folders, commands, own=[d, *others]), open(os.path.join(d, "settings.json"), "w"), indent=1)
+    json.dump(settings(folders, commands, own=[d, *others], jato_available=jato_available), open(os.path.join(d, "settings.json"), "w"), indent=1)
     env = [f"CARGO_TARGET_DIR={target}"] if target else []
     add = [a for x in folders[1:] for a in ("--add-dir", x)]
     first = f"Read {d}/brief.md (the rules, then your task) and do what it says."
@@ -2040,15 +2139,14 @@ def start(name, crate, brief, tree=None):
         if os.path.exists(d):
             shutil.rmtree(d)
         os.makedirs(os.path.join(d, "target"))
+        has_jato = jato_available_now()
         open(os.path.join(d, "task.md"), "w").write(task + "\n")
-        rules = RULES.format(root=repo, crate=crate, package=package or "-", name=name, dir=d, approvals=APPROVALS, board=BOARD_BIN)
-        if not is_crate:
-            rules = rules.replace(f"- Change files under {crate}/ only", f"- Change {crate} only (it isn't a crate: build nothing of Olo's unless the task says how it is checked)")
+        rules = render_rules(repo, crate, package, name, d, jato_available=has_jato, is_crate=is_crate)
         open(os.path.join(d, "brief.md"), "w").write(rules + task + "\n")
         rec = {"cli": BUILDER_CLI, "permission_mode": "auto", "crate": crate, "package": package, "root": ROOT, "worktree": repo, "started": time.time(), "seen": "", "seen_state": "", "done": os.path.join(d, "report.md")}
         save_meta(name, rec)
         save_trusted_meta(name, rec)
-        launch_claude_builder(name, d, repo, [], os.path.join(d, "target"))
+        launch_claude_builder(name, d, repo, [], os.path.join(d, "target"), jato_available=has_jato)
         receipt = trusted_meta(name)
         board_handle = _seed_initial_board(name, d, "Builder", crate, task, receipt=receipt)
     if board_handle is not None:
@@ -2090,11 +2188,12 @@ def investigate(brief, where, wait=True):
                     os.replace(os.path.join(work, old), os.path.join(work, old + ".before"))
             brief_txt = open(brief).read().strip()
             board_file = os.path.join(d, "board.json")
-            open(os.path.join(d, "brief.md"), "w").write(HELP_RULES.format(root=ROOT, dir=work, approvals=APPROVALS, board=BOARD_BIN, board_file=board_file, name=name) + brief_txt + "\n")
+            has_jato = jato_available_now()
+            open(os.path.join(d, "brief.md"), "w").write(HELP_RULES.format(root=ROOT, dir=work, approvals=render_approvals(has_jato), board=BOARD_BIN, board_file=board_file, name=name) + brief_txt + "\n")
             rec = {"work": work, "root": ROOT, "started": time.time(), "seen": "", "seen_state": "", "done": os.path.join(work, "answer.md")}
             save_meta(name, rec)
             save_trusted_meta(name, rec)
-            launch(name, d, ROOT, [work], os.path.join(work, "target"))
+            launch(name, d, ROOT, [work], os.path.join(work, "target"), jato_available=has_jato)
             board_handle = _seed_initial_board(name, d, "Investigator", "", brief_txt, board_file=board_file, receipt=trusted_meta(name))
             print(f"agents: {name} started on {brief}; its answer will be {work}/answer.md, its notes {work}/notes.md", flush=True)
         else:

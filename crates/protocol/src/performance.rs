@@ -116,6 +116,7 @@ pub const COMPILERS: &[&str] = &[
 pub const BACKGROUND: &[&str] = &[
     "rustc",
     "cargo",
+    "jato",
     "cc1",
     "cc1plus",
     "cc",
@@ -203,7 +204,124 @@ pub struct PerformanceSettings {
     pub thresholds: Thresholds,
     /// Processes never warned about (by name, or part of their command).
     pub ignored: Vec<String>,
+    /// Tracks one-time migrations applied to an unmodified saved default `background` list
+    /// (`1`: added `"jato"` alongside `"cargo"`), so user customizations and explicit opt-outs
+    /// are preserved across restarts.
+    #[serde(default)]
+    pub background_migrated: u8,
 }
+
+/// Historical unmodified default `background` lists released before `"jato"`
+/// was added (`V0`: before commit `e0da52773`; `V1`: right before `"jato"`).
+const BACKGROUND_V0: &[&str] = &[
+    "rustc",
+    "cargo",
+    "cc1",
+    "cc1plus",
+    "cc",
+    "c++",
+    "gcc",
+    "g++",
+    "clang",
+    "clang++",
+    "ld",
+    "ld.lld",
+    "lld",
+    "mold",
+    "ld.bfd",
+    "ld.gold",
+    "as",
+    "make",
+    "ninja",
+    "cmake",
+    "go",
+    "javac",
+    "gradle",
+    "kotlinc",
+    "tsc",
+    "esbuild",
+    "swc",
+    "bazel",
+    "buck2",
+    "sccache",
+    "kache",
+    "rust-analyzer",
+    "clippy-driver",
+    "rustdoc",
+    "zig",
+    "ghc",
+    "tracker-miner-fs-3",
+    "baloo_file",
+    "updatedb",
+    "rpm-ostree",
+    "dnf",
+    "flatpak",
+    "pip",
+    "npm",
+    "pnpm",
+    "yarn",
+    "bun",
+];
+
+const BACKGROUND_V1: &[&str] = &[
+    "rustc",
+    "cargo",
+    "cc1",
+    "cc1plus",
+    "cc",
+    "c++",
+    "gcc",
+    "g++",
+    "clang",
+    "clang++",
+    "ld",
+    "ld.lld",
+    "lld",
+    "rust-lld",
+    "mold",
+    "ld.mold",
+    "ld.bfd",
+    "ld.gold",
+    "wasm-ld",
+    "collect2",
+    "cc1obj",
+    "lto1",
+    "lto-wrapper",
+    "as",
+    "make",
+    "ninja",
+    "cmake",
+    "go",
+    "javac",
+    "gradle",
+    "kotlinc",
+    "tsc",
+    "esbuild",
+    "swc",
+    "bazel",
+    "buck2",
+    "sccache",
+    "kache",
+    "rust-analyzer",
+    "clippy-driver",
+    "rustdoc",
+    "zig",
+    "ghc",
+    "tracker-miner-fs-3",
+    "baloo_file",
+    "updatedb",
+    "rpm-ostree",
+    "dnf",
+    "flatpak",
+    "pip",
+    "npm",
+    "pnpm",
+    "yarn",
+    "bun",
+];
+
+/// Current default-background migration version.
+const BACKGROUND_MIGRATION: u8 = 1;
 
 impl Default for PerformanceSettings {
     fn default() -> PerformanceSettings {
@@ -218,6 +336,7 @@ impl Default for PerformanceSettings {
             alerts: true,
             thresholds: Thresholds::default(),
             ignored: Vec::new(),
+            background_migrated: BACKGROUND_MIGRATION,
         }
     }
 }
@@ -227,19 +346,78 @@ impl PerformanceSettings {
         olo_xdg::config_dir().join("performance.json")
     }
 
-    pub fn load() -> PerformanceSettings {
-        std::fs::read_to_string(Self::path()).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+    fn migration_stamp_for(path: &std::path::Path) -> std::path::PathBuf {
+        path.with_extension("migrations")
     }
 
-    /// Write them (atomically: readers never see half a file).
-    pub fn save(&self) -> std::io::Result<()> {
-        let path = Self::path();
+    fn read_stamp(path: &std::path::Path) -> u8 {
+        std::fs::read_to_string(Self::migration_stamp_for(path)).ok().and_then(|s| s.trim().parse().ok()).unwrap_or(0)
+    }
+
+    fn write_stamp(path: &std::path::Path, level: u8) {
+        let stamp = Self::migration_stamp_for(path);
+        if let Some(dir) = stamp.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        let tmp = stamp.with_extension("migrations.new");
+        if std::fs::write(&tmp, format!("{level}\n")).is_ok() {
+            let _ = std::fs::rename(tmp, stamp);
+        }
+    }
+
+    pub fn from_json(text: &str) -> Result<PerformanceSettings, serde_json::Error> {
+        Self::from_json_with_stamp(text, 0)
+    }
+
+    fn from_json_with_stamp(text: &str, stamp_level: u8) -> Result<PerformanceSettings, serde_json::Error> {
+        let mut s: PerformanceSettings = serde_json::from_str(text)?;
+        s.background_migrated = s.background_migrated.max(stamp_level);
+        s.migrate_background_defaults();
+        Ok(s)
+    }
+
+    /// Upgrade any released unmodified default `background` list from before
+    /// `"jato"` was included, once, while preserving user customizations and
+    /// explicit opt-outs (even across an older process rewriting `performance.json`
+    /// without `background_migrated`, via the sibling `performance.migrations` stamp).
+    pub fn migrate_background_defaults(&mut self) {
+        if self.background_migrated < 1 {
+            let matches_historical_default =
+                [BACKGROUND_V0, BACKGROUND_V1].into_iter().any(|hist| hist.len() == self.background.len() && hist.iter().copied().eq(self.background.iter().map(String::as_str)));
+            if matches_historical_default {
+                if let Some(pos) = self.background.iter().position(|n| n == "cargo") {
+                    self.background.insert(pos + 1, "jato".to_owned());
+                } else {
+                    self.background.push("jato".to_owned());
+                }
+            }
+            self.background_migrated = BACKGROUND_MIGRATION;
+        }
+    }
+
+    pub fn load_from(path: &std::path::Path) -> PerformanceSettings {
+        let stamp = Self::read_stamp(path);
+        std::fs::read_to_string(path).ok().and_then(|t| Self::from_json_with_stamp(&t, stamp).ok()).unwrap_or_default()
+    }
+
+    pub fn load() -> PerformanceSettings {
+        Self::load_from(&Self::path())
+    }
+
+    pub fn save_to(&self, path: &std::path::Path) -> std::io::Result<()> {
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir)?;
         }
         let tmp = path.with_extension("json.new");
         std::fs::write(&tmp, serde_json::to_string_pretty(self).unwrap_or_default())?;
-        std::fs::rename(tmp, path)
+        std::fs::rename(tmp, path)?;
+        Self::write_stamp(path, self.background_migrated.max(BACKGROUND_MIGRATION));
+        Ok(())
+    }
+
+    /// Write them (atomically: readers never see half a file).
+    pub fn save(&self) -> std::io::Result<()> {
+        self.save_to(&Self::path())
     }
 
     /// Whether `name` (or `command`) is on the ignore list.
@@ -511,6 +689,7 @@ mod tests {
         assert_eq!(s.thresholds.spin_cpu, 80.0);
         assert_eq!(s.thresholds.leak_minutes, 30.0);
         assert!(s.background.iter().any(|b| b == "rustc"));
+        assert!(s.background.iter().any(|b| b == "jato"));
         assert!(!PerformanceSettings::default().enabled, "off by default");
         let mut s = PerformanceSettings::default();
         s.ignored.push("my-sim".into());
@@ -526,5 +705,39 @@ mod tests {
         let s = PerformanceSettings::default();
         // (mold run by a compiler's driver, and Rust's own linker.)
         assert!(["ld.mold", "rust-lld", "collect2"].iter().all(|n| COMPILERS.contains(n) && s.background.iter().any(|b| b == n)));
+    }
+
+    #[test]
+    fn saved_unmodified_background_lists_migrate_jato_once_and_survive_old_writer() {
+        // Frozen historical V0 (pre-e0da52773) and V1 (pre-jato) fixtures.
+        let v0_json = serde_json::json!({ "enabled": true, "background": BACKGROUND_V0 }).to_string();
+        let migrated_v0 = PerformanceSettings::from_json(&v0_json).unwrap();
+        assert!(migrated_v0.background.iter().any(|b| b == "jato"), "frozen V0 default list must gain jato");
+        assert_eq!(migrated_v0.background_migrated, BACKGROUND_MIGRATION);
+
+        let v1_json = serde_json::json!({ "enabled": true, "background": BACKGROUND_V1 }).to_string();
+        let migrated_v1 = PerformanceSettings::from_json(&v1_json).unwrap();
+        assert!(migrated_v1.background.iter().any(|b| b == "jato"), "frozen V1 default list must gain jato");
+        assert_eq!(migrated_v1.background_migrated, BACKGROUND_MIGRATION);
+
+        // User-customized pre-jato list stays untouched.
+        let custom_json = serde_json::json!({ "enabled": true, "background": ["rustc", "cargo"] }).to_string();
+        let custom = PerformanceSettings::from_json(&custom_json).unwrap();
+        assert_eq!(custom.background, vec!["rustc", "cargo"]);
+
+        // Explicit opt-out survives BOTH same-version reload AND an old-schema
+        // rewrite (e.g. a still-running older Deskbar dropping background_migrated).
+        let dir = std::path::PathBuf::from(format!("/var/tmp/olo-perf-mig-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let path = dir.join("performance.json");
+        let mut opted_out = migrated_v1;
+        opted_out.background.retain(|b| b != "jato");
+        opted_out.save_to(&path).unwrap();
+        // Simulate an older Deskbar loading and resaving without `background_migrated`.
+        let old_rewritten = serde_json::json!({ "enabled": false, "background": opted_out.background }).to_string();
+        std::fs::write(&path, old_rewritten).unwrap();
+        let reloaded = PerformanceSettings::load_from(&path);
+        assert!(!reloaded.background.iter().any(|b| b == "jato"), "explicit opt-out must survive an old-schema rewrite");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

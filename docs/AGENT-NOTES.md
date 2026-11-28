@@ -4623,3 +4623,17 @@ prompts while staying sandboxed to its scratch cwd.
 - When running `ui-lint` or `tsession` against binaries built in a
   `CARGO_TARGET_DIR` outside the repo tree, set `OLO_DATA=<tree>/data` (or
   place a `data` symlink beside the target dir) so icons render.
+
+**Jato aliases, `jato dev`, and shared `rust-analyzer` daemon** (2026-11-28):
+- Jato inspects subcommand verbs before Cargo expands `[alias]` entries in
+  `.cargo/config.toml`, so `jato cargo ui-lint` bypasses Jato's test cache.
+  Run layout lints via `tools/hooks/ui-lint`, which reads the target tree's
+  `.cargo/config.toml` and execs `jato test …` directly.
+- `jato dev` is a leading profile modifier that dispatches to every top-level
+  Jato subcommand (`gc`, `remote`, `cargo install`, etc.) — never pre-allow
+  bare `jato dev`; enumerate specific `jato dev <verb>` prefixes and deny
+  `jato dev cargo [+<tc>] install|publish` alongside `cargo`/`jato cargo`.
+- `jato rust-analyzer`'s shared daemon calls `setsid` but stays inside the
+  caller's cgroup (e.g. `rex.service`), so `olo-supervisor` keeps per-process
+  lowering for `jato` and excludes shared interactive services from whole-unit
+  lowering (`priority::unit_lowerable`).

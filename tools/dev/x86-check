@@ -26,4 +26,6 @@ export CFLAGS_x86_64_unknown_linux_gnu="--target=x86_64-linux-gnu -isystem $I"
 export CXXFLAGS_x86_64_unknown_linux_gnu="--target=x86_64-linux-gnu $CXX_INC -isystem $I"
 export BINDGEN_EXTRA_CLANG_ARGS_x86_64_unknown_linux_gnu="--target=x86_64-linux-gnu $CXX_INC -isystem $I"
 export CARGO_TARGET_DIR=$CACHE/x86-check
-exec cargo check --workspace --all-targets --target x86_64-unknown-linux-gnu "$@"
+BUILD=cargo
+command -v jato >/dev/null 2>&1 && BUILD=jato
+exec "$BUILD" check --workspace --all-targets --target x86_64-unknown-linux-gnu "$@"

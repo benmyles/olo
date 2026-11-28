@@ -177,12 +177,18 @@ impl Supervisor {
     }
 
     /// Whether `p` is Olo's own program (never lowered, never stopped).
-    fn olo(&self, p: &sample::Proc) -> bool {
+    /// Recognized or user-configured background tools co-located beside
+    /// `olo-supervisor` (such as `~/.local/bin/jato` or a custom build tool)
+    /// are never exempted by directory alone.
+    fn olo(&self, p: &sample::Proc, configured_background: bool) -> bool {
         if p.name.starts_with("olo-") || p.pid == std::process::id() as i32 {
             return true;
         }
+        if configured_background || olo_protocol::performance::BACKGROUND.contains(&p.name.as_str()) {
+            return false;
+        }
         let exe = std::fs::read_link(format!("/proc/{}/exe", p.pid)).ok();
-        exe.zip(self.ours.as_ref()).is_some_and(|(e, d)| e.starts_with(d))
+        is_olo_program(&p.name, p.pid, std::process::id() as i32, exe.as_deref(), self.ours.as_deref(), false)
     }
 
     fn tick(&mut self) {
@@ -395,7 +401,7 @@ impl Supervisor {
                 let busy = !by_name && self.followed.get(&p.pid).is_some_and(|f| busy_job(f, t));
                 // (Whether it's Olo's own asks where its program is: only
                 // of one that would be lowered, not each one every pass.)
-                if !(by_name || busy) || self.olo(p) {
+                if !(by_name || busy) || self.olo(p, by_name) {
                     continue;
                 }
                 let nice = settings.background_nice.clamp(1, 19);
@@ -592,17 +598,38 @@ impl Supervisor {
     }
 }
 
+/// Parents whose long-running CPU-bound children count as terminal/build jobs.
+const JOB_PARENTS: &[&str] = &["bash", "zsh", "fish", "sh", "dash", "olo-termd", "make", "cargo", "jato", "ninja", "nohup", "xargs"];
+
+fn is_job_parent(comm: &str) -> bool {
+    JOB_PARENTS.contains(&comm.trim())
+}
+
+/// Whether a process is Olo's own desktop program rather than a recognized
+/// or user-configured build/background tool that happens to share an install
+/// directory (such as `~/.local/bin/jato` beside `~/.local/bin/olo-supervisor`).
+fn is_olo_program(name: &str, pid: i32, my_pid: i32, exe: Option<&std::path::Path>, ours: Option<&std::path::Path>, configured_background: bool) -> bool {
+    if name.starts_with("olo-") || pid == my_pid {
+        return true;
+    }
+    if configured_background || olo_protocol::performance::BACKGROUND.contains(&name) {
+        return false;
+    }
+    exe.zip(ours).is_some_and(|(e, d)| e.starts_with(d))
+}
+
 /// A run that isn't background by name but behaves so: a terminal's job
 /// (a shell, or a build tool, above it: not an app the session or Deskbar
 /// started), busy for a while (`BUSY_CPU` of a core for `BUSY_FOR`).
 fn busy_job(f: &Followed, t: f64) -> bool {
+    busy_job_with_parent(f, t, |ppid| std::fs::read_to_string(format!("/proc/{ppid}/comm")).unwrap_or_default())
+}
+
+fn busy_job_with_parent(f: &Followed, t: f64, parent_comm: impl FnOnce(i32) -> String) -> bool {
     let Some(start) = f.fine.iter().rev().find(|s| s.t <= t - BUSY_FOR) else { return false };
     let Some(last) = f.fine.back() else { return false };
     let busy = last.t > start.t && (last.cpu - start.cpu) / (last.t - start.t) * 100.0 >= BUSY_CPU;
-    busy && {
-        let parent = std::fs::read_to_string(format!("/proc/{}/comm", f.ppid)).unwrap_or_default();
-        ["bash", "zsh", "fish", "sh", "dash", "olo-termd", "make", "cargo", "ninja", "nohup", "xargs"].contains(&parent.trim())
-    }
+    busy && is_job_parent(&parent_comm(f.ppid))
 }
 
 /// Follow which app has the active window, from app_server's events.
@@ -853,4 +880,44 @@ fn same_session(p: &sample::Proc) -> Option<bool> {
     }
     let env = std::fs::read(format!("/proc/{}/environ", p.pid)).ok()?;
     Some(env.split(|&b| b == 0).any(|e| e.strip_prefix(b"WAYLAND_DISPLAY=").is_some_and(|v| v == mine.as_encoded_bytes())))
+}
+
+#[cfg(test)]
+mod jato_tests {
+    use std::path::Path;
+
+    use super::*;
+
+    #[test]
+    fn colocated_jato_and_custom_tools_are_not_exempt_as_olo_program() {
+        let bin = Path::new("/home/user/.local/bin");
+        assert!(!is_olo_program("jato", 42, 10, Some(Path::new("/home/user/.local/bin/jato")), Some(bin), true));
+        assert!(!is_olo_program("cargo", 43, 10, Some(Path::new("/home/user/.local/bin/cargo")), Some(bin), true));
+        assert!(!is_olo_program("samu", 46, 10, Some(Path::new("/home/user/.local/bin/samu")), Some(bin), true));
+        assert!(is_olo_program("olo-deskbar", 44, 10, Some(Path::new("/home/user/.local/bin/olo-deskbar")), Some(bin), true));
+        assert!(is_olo_program("app_server", 45, 10, Some(Path::new("/home/user/.local/bin/app_server")), Some(bin), false));
+        assert!(is_olo_program("anything", 10, 10, None, Some(bin), true));
+    }
+
+    #[test]
+    fn busy_job_detects_sustained_jato_child_and_ignores_short_or_app_children() {
+        let make = |samples: &[(f64, f64)]| Followed {
+            name: "test-bin".into(),
+            ppid: 99,
+            start: 1,
+            command: "test-bin".into(),
+            fine: samples.iter().map(|&(t, cpu)| detect::Sample { t, cpu, ..Default::default() }).collect(),
+            coarse: VecDeque::new(),
+        };
+        let busy_samples = [(0.0, 0.0), (65.0, 55.0)];
+        let quiet_samples = [(0.0, 0.0), (65.0, 45.0)];
+        let short_samples = [(10.0, 0.0), (65.0, 54.0)];
+
+        assert!(busy_job_with_parent(&make(&busy_samples), 65.0, |_| "jato\n".into()));
+        assert!(busy_job_with_parent(&make(&busy_samples), 65.0, |_| "cargo".into()));
+        assert!(!busy_job_with_parent(&make(&busy_samples), 65.0, |_| "chrome".into()));
+        assert!(!busy_job_with_parent(&make(&busy_samples), 65.0, |_| "olo-deskbar".into()));
+        assert!(!busy_job_with_parent(&make(&quiet_samples), 65.0, |_| "jato".into()));
+        assert!(!busy_job_with_parent(&make(&short_samples), 65.0, |_| "jato".into()));
+    }
 }

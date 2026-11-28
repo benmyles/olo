@@ -171,9 +171,12 @@ elif what == "timed":
     try:
         sock = r.host()
         env = {k: v for k, v in os.environ.items() if k not in ("WAYLAND_DISPLAY", "OLO_SOCKET")}
-        env.update(OLO_REX_TEST_HOST=f"unix://{sock}")
-        out = subprocess.run(["cargo", "test", "-q", "-p", "olo-rex-client", "--test", "host", "typing_over_the_link_is_timed", "--", "--ignored", "--nocapture"], cwd=R3, env=env, capture_output=True, text=True, timeout=900)
+        env.update(OLO_REX_TEST_HOST=f"unix://{sock}", JATO_CACHE_TESTS="0")
+        builder = "jato" if shutil.which("jato") else "cargo"
+        out = subprocess.run([builder, "test", "-q", "-p", "olo-rex-client", "--test", "host", "typing_over_the_link_is_timed", "--", "--ignored", "--nocapture"], cwd=R3, env=env, capture_output=True, text=True, timeout=900)
         print("\n".join(l for l in (out.stdout + out.stderr).splitlines() if l and not l.startswith(("warning", "package:", "workspace:", "running", "test "))))
+        if out.returncode:
+            sys.exit(out.returncode)
     finally:
         r.__exit__()
 elif what in ("prompt", "secrets"):
@@ -999,15 +1002,21 @@ elif what == "pool":
     # The Token Pool put on the far host over SSH by the desktop pool's own code, kept in step, borrowed from and
     # taken away (crates/pool/tests/hosts_live.rs: a made-up account, a provider of the test's own). The far
     # host's pool listens on ports of the rig's (farhost.py), the person's own pool being on this computer too.
-    # Needs: cargo build -p olo-pool (the host's program) and the test built (done here).
+    # Needs: jato build -p olo-pool (the host's program) and the test built (done here).
     import getpass, shutil, subprocess
     os.environ["FAR_POOL_UPSTREAM"] = "http://127.0.0.1:27990"
     from farhost import FarHost
-    built = subprocess.run(["cargo", "test", "-p", "olo-token-pool", "--test", "hosts_live", "--no-run", "--message-format=json"], capture_output=True, text=True, cwd=R3, env=ENV).stdout
+    builder = "jato" if shutil.which("jato") else "cargo"
+    built_proc = subprocess.run([builder, "test", "-p", "olo-token-pool", "--test", "hosts_live", "--no-run", "--message-format=json"], capture_output=True, text=True, cwd=R3, env=ENV)
+    if built_proc.returncode:
+        sys.stderr.write(built_proc.stderr)
+        sys.exit(built_proc.returncode)
+    built = built_proc.stdout
     binary = next(json.loads(l)["executable"] for l in built.splitlines() if l.startswith("{") and json.loads(l).get("executable") and "hosts_live" in l)
     program = f"{R3}/target/pool-host/x86_64-unknown-linux-musl/release/olo-pool-host"
-    assert os.path.exists(program), "cargo build -p olo-pool"
+    assert os.path.exists(program), "jato build -p olo-pool"
     r = Rig("shell")
+    passed = False
     try:
         r.host()
         with FarHost() as far:
@@ -1025,12 +1034,15 @@ elif what == "pool":
                 out2 = subprocess.run([binary, "--ignored", "--nocapture", "a_host_never_met"], capture_output=True, text=True, timeout=60, env=env2)
                 print("\n".join(l for l in (out2.stdout + out2.stderr).splitlines() if any(w in l for w in ("the pool", "test result", "panicked", "left:", "right:"))).replace(getpass.getuser(), "USER")[:1500])
                 assert not os.path.exists(f"{home2}/.ssh/known_hosts"), "a key was learnt with nobody asked"
-                print("PASS" if "test result: ok. 1 passed" in out.stdout and "test result: ok. 1 passed" in out2.stdout else "FAIL")
+                passed = out.returncode == 0 and out2.returncode == 0 and "test result: ok. 1 passed" in out.stdout and "test result: ok. 1 passed" in out2.stdout
+                print("PASS" if passed else "FAIL")
             finally:
                 # (Whatever became of the test: no pool of its is left running on the far host, nor anything of it there.)
                 far.ran('d="$HOME/.local/share/olo/pool"; [ -x "$d/olo-pool-host" ] && { echo \'{"do":"stop"}\' | "$d/olo-pool-host" ctl; "$d/olo-pool-host" put-back; "$d/olo-pool-host" forget; }; rm -rf "$d"')
     finally:
         r.__exit__()
+    if not passed:
+        sys.exit(1)
 elif what == "poolrex":
     # The Token Pool on the far host from Rex's Host window, through both apps: Rex asks this session's own Token
     # Pool (a test one, on ports and a key file of its own, no accounts), which puts the pool there over SSH; the

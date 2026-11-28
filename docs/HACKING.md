@@ -1248,8 +1248,7 @@ after a burst it says a change).
 | `data/session` | `olo.desktop` for the login screen (installed by `tools/install-session.sh`). |
 | `tools/` | `install-session.sh` (release build → `~/.local`, session entry → `/usr/share/wayland-sessions`, an atomic system's `/usr/local/share/wayland-sessions`), `dev/tsession` (headless UI testing), `genicon.py`/`genicons.sh`/`mkicons.py`/`iconsheet.py` (icons, see [ICONS.md](ICONS.md)), `mkbrand.py` (the brand's pictures, see [BRAND.md](BRAND.md)), `dev/readme-shots` (the README's and website's 4K screenshots, on an Agent Screen). |
 
-Build: `cargo build -p olo-<app>` (plus `cargo build --bin olo-app-server` once, for headless testing; as root set `CARGO_HOME=/home/ben/.cargo` to share the registry) (repo is owned by `ben`; when running as
-root use `sudo -u ben bash -lc 'cd … && cargo build …'` in the main checkout).
+Build: `jato build -p olo-<app>` (plus `jato build --bin olo-app-server` once, for headless testing; use `jato` for every `build`, `check`, `test`, `clippy`, `bench`, `run`, `dev`, and `cargo` subcommand, and `jato rust-analyzer shim install` to share `rust-analyzer` across worktrees; falls back to bare `cargo` only when `jato` is not installed).
 How long a release build takes after a change (ThinkPad, 16 threads,
 2026-11-05, the whole workspace): the kit (then olo-ui) 92 s, app_server 47
 s, a leaf app 2.8 s. A kit change is bound by CPU, not by any one step:
@@ -1257,36 +1256,13 @@ olo-ui 21 s, then some 35 apps compiled and linked at once, about 1,000
 CPU-seconds in all (olo-portal alone, with the machine to itself, is 15
 s, half of it local ThinLTO). Tried and not kept: `incremental = true`
 (103 s, 46 s, 3.4 s) and one codegen unit a crate (159 s, 190 s, 6.1 s);
-the linker is already rust-lld (Rust's default on x86_64 Linux since
-1.90; 0.4 s for olo-portal), kache already caches. So while working on
-one app, build just it (`cargo build --release -p olo-<app>`: a kit
-change then costs olo-ui and that app, about 35 s), and the workspace
+the linker is mold (`.cargo/config.toml`) and builds go through `jato`
+(which restores whole builds, caches build scripts/C/asm and hermetic
+tests, queues concurrent builds, and shares `rust-analyzer`). While
+working on one app, build just it (`jato build -p olo-<app>`, or
+`jato build --release -p olo-<app>` when measuring), and the workspace
 once at the end, for the session's upgrade.
-Builds go through [kache](https://github.com/kunobi-ninja/kache), a
-compiler cache (`cargo install kache --locked`, then
-`kache init --no-shell --no-service`, which sets `build.rustc-wrapper` in
-`~/.cargo/config.toml`): a crate compiled once with the same inputs is
-restored instead of rebuilt, in any target directory or worktree. It is
-ben's setup, so build as ben (as above); `kache doctor` checks it,
-`kache stats --last-build` shows the hits, `KACHE_DISABLED=1` bypasses it.
-Olo's Kache app (`olo-kache`, "Kache (apps/kache)" below) shows it all
-live (the store, the day's hits and misses, the pool, each build) and
-sets and restarts it; `olo-kache --print` says the same as JSON.
-Know what it is for: a cache pays off when the same inputs come back
-(a branch switched and switched back, a revert, a second checkout or
-target directory), not in a straight edit-build loop, where every build's
-inputs are new; over a day of such work it served 0.6% of crates for ~2%
-overhead (measured 2026-11-01: ~2 min of key hashing and ~12 min of
-storing in 12.6 h of compiling). Its daemon is a login service (`kache
-daemon install`, done by `tools/setup.sh`), so the cache stays under its
-cap without anyone running it by hand. Blaze (indexable-inc/blaze, a
-build daemon with its own compiler) was tried the same day and dropped:
-it needs more memory than this laptop can spare (OOM at a 10 GB cap
-loading the workspace) and could not compile the kit's styles
-(`<f64 as Into<f32>>::into` in `ToTaffy`); cargo's loop is 1–3 s for an
-edit to an app or the kits in a debug build, and ~90 s for a
-release build of every app after an edit to the kits, which is linking
-dozens of binaries of 200 MB.
+Previously builds went through [kache](https://github.com/kunobi-ninja/kache) (`kache doctor`, `olo-kache`); `tools/setup.sh` still checks `kache`'s login service independently if installed.
 **The toolchain** is a nightly, pinned to a date in `rust-toolchain.toml`
 (Ben, 2026-11-15: "just switch to nightly"): for cargo's workspace-wide
 feature unification (`.cargo/config.toml`, `[resolver]
@@ -7325,7 +7301,7 @@ Usage's rings were a dot in a third, and nothing said so). A tab that
 opens a menu (Telegram's More) has it closed (Escape) before the
 next.
 
-### The layout lint (`olo_kit::lint`, `cargo ui-lint`)
+### The layout lint (`olo_kit::lint`, `tools/hooks/ui-lint`)
 
 A window's view drawn as it will be shown, without a session
 (`olo_kit::lint`, the `lint` feature): the window is opened as an app
@@ -7412,10 +7388,11 @@ which stay as their authors wrote them) formats everything;
 `tools/setup.sh`, or `tools/hooks/install`): the pre-commit hook formats
 the Rust staged (rustfmt, as above; vendor/ left alone) and stages it
 again, and, when something the lint builds is staged (the packages
-`cargo ui-lint` tests and every package of ours they depend on, as
+`tools/hooks/ui-lint` tests and every package of ours they depend on, as
 cargo says: `tools/hooks/lint-covers`; an app it doesn't draw, a daemon
-or the docs waits for nothing), runs `cargo ui-lint` on what is
-committed: in place, or, where the working tree holds more of what the
+or the docs waits for nothing), runs `tools/hooks/ui-lint` (expanding the
+`ui-lint` alias through `jato test` so Jato's test cache hits, with bare
+`cargo` fallback) on what is committed: in place, or, where the working tree holds more of what the
 lint builds than is staged (a subagent mid-edit in a crate it builds),
 in a checkout of HEAD with what is staged applied
 (`/var/tmp/olo-precommit/tree`, `tools/hooks/checkout-at`, its builds
@@ -7453,7 +7430,7 @@ build, is the longest of each. A layout problem
 found by looking that the lint missed is a missing check: add it, and
 show it fires on the old layout.
 
-`cargo ui-lint` runs every `ui_lint` test: the kit's own (a form of its
+`tools/hooks/ui-lint` runs every `ui_lint` test (via `jato test`, falling back to `cargo ui-lint` when `jato` is absent): the kit's own (a form of its
 widgets is clean; controls put over each other are found) and every
 Preferences panel at its size with made-up long display names and the
 panels' test data (no app_server, no devices: their links answer with
@@ -15471,7 +15448,7 @@ A label measured to size buttons is measured as it shows: Rex sized
 its count's buttons by "Clone 9" and "Set Up 9" in English, which no
 catalog had, so they're `tr!("Clone {}", 9)` there now.
 
-**The lint in a language**: `OLO_LANGUAGE=de cargo ui-lint` draws every
+**The lint in a language**: `OLO_LANGUAGE=de tools/hooks/ui-lint` draws every
 window in German (`lint::program` starts the words layer; before, a run
 "in German" checked English), so a translation is held to the same
 rules as English: nothing past its room, no field's column too narrow,
@@ -15496,7 +15473,7 @@ infinitive; a narrow no-break space before `:` `;` `?` `!` and
 no-break spaces inside « », as French sets them) have every one
 of Olo's words: those the same as in English (names, paths) as
 themselves, so coverage says all. Each is clean in the layout lint and
-the live one in its language (`OLO_LANGUAGE=es cargo ui-lint
+the live one in its language (`OLO_LANGUAGE=es tools/hooks/ui-lint
 --no-fail-fast`, `OLO_LANGUAGE=es tools/dev/ui-lint --no-cache`): where a
 translation ran past its room it was said in fewer words, measured
 against German, which fits (a long note under Power's modes is 480
@@ -15598,7 +15575,7 @@ field's choices, a box's title, an alert's words: `words::note`).
 
 **Olo's word list** (`data/words/en.txt`, 4,083 words on
 2026-11-19) is what `tools/dev/words gather --write` finds: both layout
-lints run with `OLO_WORDS_SEEN` (`cargo ui-lint` opens Preferences',
+lints run with `OLO_WORDS_SEEN` (`tools/hooks/ui-lint` opens Preferences',
 DiskBackup's and the kit's windows; `tools/dev/ui-lint` every app's,
 and their menus, built as an app starts), and the literals handed to
 widgets in the apps' code that no window either lint opens shows

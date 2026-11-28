@@ -89,9 +89,94 @@ with tempfile.TemporaryDirectory(dir="/var/tmp", prefix="olo-agents-settings-") 
     ):
         assert f"command({variant})" in ms["permissions"]["deny"], f"missing deny for {variant}"
 
-    bs = agents.settings(["/repo", minder_dir], commands=True, own=[minder_dir])
+    bs = agents.settings(["/repo", minder_dir], commands=True, own=[minder_dir], jato_available=True)
     assert "command(tools/dev/agent-board)" in bs["permissions"]["allow"]
+    scoped_jato = (
+        "jato build", "jato check", "jato test", "jato clippy", "jato bench",
+        "jato dev build", "jato dev check", "jato dev test", "jato dev clippy", "jato dev bench",
+        "jato cargo fmt -p", "jato stats", "jato why", "jato rust-analyzer status",
+        "tools/hooks/ui-lint", "./tools/hooks/ui-lint", f"{agents.ROOT}/tools/hooks/ui-lint",
+        "sh tools/hooks/ui-lint",
+    )
+    for jcmd in scoped_jato:
+        assert f"command({jcmd})" in bs["permissions"]["allow"], f"missing builder allow for {jcmd}"
+    for forbidden_allow in ("jato dev", "jato run", "jato dev run", "cargo run", "jato cargo ui-lint", "cargo ui-lint", "cargo build"):
+        assert f"command({forbidden_allow})" not in bs["permissions"]["allow"], f"{forbidden_allow!r} must not be pre-allowed when jato is available"
+
+    import fnmatch
+    def agy_matches(rules, cmd):
+        for r in rules:
+            if not (r.startswith("command(") and r.endswith(")")):
+                continue
+            pat = r[len("command("):-1]
+            if "*" in pat:
+                if fnmatch.fnmatchcase(cmd, pat) or fnmatch.fnmatchcase(cmd, f"{pat} *"):
+                    return True
+            elif cmd == pat or cmd.startswith(pat + " "):
+                return True
+        return False
+
+    def claude_matches(rules, cmd):
+        for r in rules:
+            if not (r.startswith("Bash(") and r.endswith(")")):
+                continue
+            body = r[len("Bash("):-1]
+            if body.endswith(":*"):
+                pat = body[:-2]
+                if fnmatch.fnmatchcase(cmd, pat) or fnmatch.fnmatchcase(cmd, f"{pat} *"):
+                    return True
+            elif fnmatch.fnmatchcase(cmd, body):
+                return True
+        return False
+
+    forbidden_install_cmds = (
+        "cargo install foo",
+        "cargo publish",
+        "cargo +nightly install lockbud",
+        "cargo +nightly-2026-01-01 install lockbud",
+        "jato cargo install foo",
+        "jato cargo publish",
+        "jato cargo +nightly install lockbud",
+        "jato dev cargo install foo",
+        "jato dev cargo publish",
+        "jato dev cargo +nightly install lockbud",
+        "jato dev cargo +nightly-2026-01-01 publish",
+    )
+    for cmd in forbidden_install_cmds:
+        assert agy_matches(bs["permissions"]["deny"], cmd), f"agy builder deny missed {cmd!r}"
+        assert agy_matches(ms["permissions"]["deny"], cmd), f"agy minder deny missed {cmd!r}"
     assert "agentMode" not in bs
+
+    bs_nojato = agents.settings(["/repo", minder_dir], commands=True, own=[minder_dir], jato_available=False)
+    assert "command(cargo build)" in bs_nojato["permissions"]["allow"], "bare cargo fallback must be allowed when jato is absent"
+    assert "command(tools/hooks/ui-lint)" in bs_nojato["permissions"]["allow"]
+    assert "command(cargo run)" not in bs_nojato["permissions"]["allow"], "cargo run must not be pre-allowed even on fallback"
+    assert "command(cargo ui-lint)" not in bs_nojato["permissions"]["allow"], "cargo ui-lint should route via tools/hooks/ui-lint"
+
+    cbs = agents.claude_builder_settings(["/repo", minder_dir], own=[minder_dir], jato_available=True)
+    for jcmd in scoped_jato:
+        assert f"Bash({jcmd}:*)" in cbs["permissions"]["allow"], f"missing Claude allow for {jcmd}"
+    for forbidden_allow in ("jato dev", "jato run", "jato dev run", "cargo run", "jato cargo ui-lint", "cargo ui-lint", "cargo build"):
+        assert f"Bash({forbidden_allow}:*)" not in cbs["permissions"]["allow"], f"{forbidden_allow!r} must not be allowed in Claude settings"
+        assert f"Bash({forbidden_allow})" not in cbs["permissions"]["allow"], f"{forbidden_allow!r} must not be allowed in Claude settings"
+    for cmd in forbidden_install_cmds:
+        assert claude_matches(cbs["permissions"]["deny"], cmd), f"Claude builder deny missed {cmd!r}"
+    cbs_nojato = agents.claude_builder_settings(["/repo", minder_dir], own=[minder_dir], jato_available=False)
+    assert "Bash(cargo build:*)" in cbs_nojato["permissions"]["allow"]
+    assert "Bash(cargo run:*)" not in cbs_nojato["permissions"]["allow"]
+
+    # Rendered builder briefs must match the host's jato availability and point layout lints to tools/hooks/ui-lint:
+    brief_jato = agents.render_rules("/repo", "apps/demo", "olo-demo", "b1", minder_dir, jato_available=True)
+    assert "jato cargo fmt -p olo-demo" in brief_jato
+    assert "jato test -p olo-demo" in brief_jato
+    assert "tools/hooks/ui-lint" in brief_jato
+    assert "`jato run`" not in brief_jato.split("Asking leave")[0]
+    brief_nojato = agents.render_rules("/repo", "apps/demo", "olo-demo", "b1", minder_dir, jato_available=False)
+    assert "cargo fmt -p olo-demo" in brief_nojato
+    assert "cargo test -p olo-demo" in brief_nojato
+    assert "jato cargo fmt -p olo-demo" not in brief_nojato
+    assert "jato test -p olo-demo" not in brief_nojato
+    assert "tools/hooks/ui-lint" in brief_nojato
 
 rs = agents.settings(["/d", "/repo"], commands="review", own=["/d"])
 assert rs["agentMode"] == "", "agy-review must force Default mode"
@@ -1423,7 +1508,7 @@ try:
                 os.environ.pop("OLO_QA_DIR", None)
 
         # RULES & HELP_RULES pass the absolute BOARD_BIN path (works in older worktrees), and _open_initial_board auto-opens the pane:
-        rendered_rules = agents.RULES.format(root="/var/tmp/wt", crate="crates/pool", package="olo-token-pool", name="pool-agy", dir=bd, approvals="", board=agents.BOARD_BIN)
+        rendered_rules = agents.render_rules(root="/var/tmp/wt", crate="crates/pool", package="olo-token-pool", name="pool-agy", d=bd, jato_available=True)
         assert agents.BOARD_BIN in rendered_rules and "\n    tools/dev/agent-board " not in rendered_rules, rendered_rules
         rendered_help = agents.HELP_RULES.format(root=agents.ROOT, dir=bd, approvals="", board=agents.BOARD_BIN, board_file=os.path.join(bd, "board.json"), name="help-x")
         assert agents.BOARD_BIN in rendered_help and os.path.join(bd, "board.json") in rendered_help, rendered_help

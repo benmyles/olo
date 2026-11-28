@@ -53,15 +53,17 @@ LINTS = [
 def members():
     """The workspace's own crates (Olo's, and the vendored Smithay), by
     package name."""
+    meta_cmd = ["jato", "cargo", "metadata", "--no-deps", "--format-version", "1"] if shutil.which("jato") else ["cargo", "metadata", "--no-deps", "--format-version", "1"]
     meta = json.loads(subprocess.run(
-        ["cargo", "metadata", "--no-deps", "--format-version", "1"],
+        meta_cmd,
         cwd=ROOT, check=True, capture_output=True, text=True).stdout)
     return [p["name"] for p in meta["packages"]]
 
 
 def lints(crates):
     pick = [a for c in crates for a in ("-p", c)]
-    cmd = ["cargo", "clippy", *(pick or ["--workspace"]), "--all-targets", "--no-deps", "--",
+    builder = "jato" if shutil.which("jato") else "cargo"
+    cmd = [builder, "clippy", *(pick or ["--workspace"]), "--all-targets", "--no-deps", "--",
            "-A", "clippy::all", *[a for l in LINTS for a in ("-W", l)]]
     print("+", " ".join(cmd), flush=True)
     return subprocess.run(cmd, cwd=ROOT).returncode
@@ -75,7 +77,8 @@ def install():
     if not os.path.isdir(src):
         os.makedirs(SCRATCH, exist_ok=True)
         subprocess.run(["git", "clone", "--depth", "1", "https://github.com/BurtonQin/lockbud.git", src], check=True)
-    subprocess.run(["cargo", f"+{NIGHTLY}", "install", "--locked", "--path", src], check=True)
+    cargo_cmd = ["jato", "cargo"] if shutil.which("jato") else ["cargo"]
+    subprocess.run([*cargo_cmd, f"+{NIGHTLY}", "install", "--locked", "--path", src], check=True)
 
 
 # The compiler as build scripts see it: stable. Some turn nightly-only
@@ -110,7 +113,8 @@ def lockbud_face():
 
 
 def lockbud(crates):
-    if subprocess.run(["cargo", f"+{NIGHTLY}", "lockbud", "--help"], cwd=ROOT,
+    cargo_cmd = ["jato", "cargo"] if shutil.which("jato") else ["cargo"]
+    if subprocess.run([*cargo_cmd, f"+{NIGHTLY}", "lockbud", "--help"], cwd=ROOT,
                       capture_output=True).returncode != 0:
         sys.exit(f"lockbud isn't installed for {NIGHTLY}: tools/dev/lockcheck lockbud --install")
     target = os.path.join(SCRATCH, "target")
@@ -124,9 +128,13 @@ def lockbud(crates):
     # what they depend on is kept.)
     if os.path.isdir(target):
         for n in names:
-            subprocess.run(["cargo", f"+{NIGHTLY}", "clean", "-p", n], cwd=ROOT, env=env, capture_output=True)
+            cleaned = subprocess.run([*cargo_cmd, f"+{NIGHTLY}", "clean", "-p", n], cwd=ROOT, env=env, capture_output=True, text=True)
+            if cleaned.returncode != 0:
+                sys.exit(f"lockcheck: failed to clean {n} before lockbud analysis:\n{cleaned.stderr.strip()}")
     report = os.path.join(SCRATCH, time.strftime("report-%Y%m%d-%H%M%S.txt"))
     os.makedirs(SCRATCH, exist_ok=True)
+    # Keep bare cargo here: cargo-lockbud sets RUSTC_WRAPPER=lockbud (via
+    # lockbud_face above) and needs to observe fresh compilations directly.
     cmd = ["cargo", f"+{NIGHTLY}", "lockbud", "-k", "deadlock", "-l", ",".join(n.replace("-", "_") for n in names)]
     print("+", " ".join(cmd), flush=True)
     with open(report, "w") as out:

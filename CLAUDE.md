@@ -226,12 +226,17 @@ are universal and non-negotiable:
   Please put it back now … Tell us in this file whenever the service
   here is about to be replaced, before it is." AGENT-NOTES has what
   met and what closed it.)
-- **Build with Jato.** Every build and test goes through `jato`
-  (`jato build -p`, `jato test -p`, `jato build --release`): it keeps
-  the builds it has made (Ben, 2026-11-24: "for builds moving forward
-  please use jato"). Jato is experimental and ours: where it gets in
-  the way, fix it in `~/src/jato` and build it again ("nobody else is
-  working on it so it's yours to own too"), never work around it.
+- **Build with Jato.** Every build, check, test, clippy, bench, run, and
+  Cargo subcommand goes through `jato` (`jato build`, `jato check`,
+  `jato test`, `jato clippy`, `jato bench`, `jato run`, `jato dev`,
+  `jato cargo fmt -p PKG`, `jato rust-analyzer`): it restores whole builds,
+  caches build scripts/C/asm and hermetic tests, queues concurrent builds,
+  and shares `rust-analyzer` across worktrees (Ben, 2026-11-24 & 2026-11-28:
+  "for builds moving forward please use jato"; "double check that everything
+  is using jato for everything jato supports"). Jato is experimental and
+  ours: where it gets in the way, fix it in `~/src/jato` and build it again
+  ("nobody else is working on it so it's yours to own too"), never work
+  around it.
 - **A release after each feature, published in the background.** When
   a major piece of work is in, make a GitHub release of it (Ben,
   2026-11-24: "after each major piece of functionality/feature

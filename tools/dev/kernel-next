@@ -46,8 +46,8 @@ kernel/bbr3/CHECKED by hand, with the run's date in the commit.
 
 Needs: dnf5, rpm2cpio and cpio, depmod, this computer's make and
 compiler, qemu-system-x86_64 with /dev/kvm, and the two programs the
-guest runs: `cargo build --release -p olo-system --example kbench` and
-`cargo build --release -p olo-net --example tcp-flow`.
+guest runs: `jato build --release -p olo-system --example kbench` and
+`jato build --release -p olo-net --example tcp-flow`.
 """
 
 import json
@@ -235,8 +235,9 @@ def patch(release, tree):
 
 def services(release, tree):
     headers = os.path.join(tree, "usr/src/kernels", release)
+    builder = "jato" if shutil.which("jato") else "cargo"
     out = run(
-        ["cargo", "test", "-p", "olo-bbr3", "-p", "olo-gpu-memory", "-p", "olo-gpu-pages", "--", "--ignored", "builds_for_the_kernel_an_update_brings"],
+        [builder, "test", "-p", "olo-bbr3", "-p", "olo-gpu-memory", "-p", "olo-gpu-pages", "--", "--ignored", "builds_for_the_kernel_an_update_brings"],
         cwd=ROOT,
         env={**os.environ, "OLO_NEXT_KERNEL": f"{release}={headers}"},
     )
@@ -268,7 +269,7 @@ def main():
         return 0
     for needed in (KBENCH, os.path.join(ROOT, "target/release/examples/tcp-flow")):
         if not os.path.isfile(needed):
-            sys.exit(f"kernel-next: no {needed}: cargo build --release -p olo-system --example kbench; cargo build --release -p olo-net --example tcp-flow")
+            sys.exit(f"kernel-next: no {needed}: jato build --release -p olo-system --example kbench; jato build --release -p olo-net --example tcp-flow")
     ours = tree is None
     if ours:
         tree = fetch(release, testing)

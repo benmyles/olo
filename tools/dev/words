@@ -3,7 +3,7 @@
 
   words gather [--write] [--no-lints]
       Every word Olo asks for that isn't in en.txt yet: both layout lints
-      run in English with OLO_WORDS_SEEN (`cargo ui-lint`: Preferences',
+      run in English with OLO_WORDS_SEEN (`tools/hooks/ui-lint`: Preferences',
       DiskBackup's and the kit's windows; `tools/dev/ui-lint`: every
       app's, its menus too), and the literals handed to widgets in the
       apps' code that no window either opens shows (`Button::new("…")`,
@@ -57,8 +57,8 @@
       without a catalog yet needs --header (its first line).
 
 Translating: `words missing fr > /var/tmp/…/todo.txt`, write the pairs,
-`words merge fr PAIRS`, then `cargo test -p olo-kit-base words`, and the
-lints in the language (`OLO_LANGUAGE=fr cargo ui-lint --no-fail-fast`;
+`words merge fr PAIRS`, then `jato test -p olo-kit-base words`, and the
+lints in the language (`OLO_LANGUAGE=fr tools/hooks/ui-lint --no-fail-fast`;
 `OLO_LANGUAGE=fr tools/dev/ui-lint --no-cache`), saying in fewer words
 what runs past its room. See "Words in the person's language" in
 docs/HACKING.md.
@@ -261,8 +261,8 @@ def gather(write, lints):
         for path in (unit, live):
             if os.path.exists(path):
                 os.remove(path)
-        print("words: the layout lint (cargo ui-lint)…", file=sys.stderr)
-        subprocess.run(["cargo", "ui-lint", "--no-fail-fast"], cwd=ROOT, env=dict(env, OLO_WORDS_SEEN=unit), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        print("words: the layout lint (tools/hooks/ui-lint)…", file=sys.stderr)
+        subprocess.run(["sh", os.path.join(ROOT, "tools/hooks/ui-lint"), "--no-fail-fast"], cwd=ROOT, env=dict(env, OLO_WORDS_SEEN=unit), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         print("words: the live lint (tools/dev/ui-lint, every app)…", file=sys.stderr)
         subprocess.run([sys.executable, os.path.join(ROOT, "tools/dev/ui-lint"), "--no-cache"], cwd=ROOT, env=dict(env, OLO_WORDS_SEEN=live), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     seen = set()

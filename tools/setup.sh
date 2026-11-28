@@ -186,6 +186,44 @@ else
     rustup toolchain install
     ok "rustc $(rustc --version | awk '{print $2}') ($PINNED, rustup, in ~/.cargo)"
 fi
+# Jato caches whole Cargo builds, scripts and tests (and shares rust-analyzer
+# across worktrees). Check/bootstrap it before the first build below so the
+# installer uses it when present, then verify both shim and backend.
+shim_ready() {
+    local out
+    out=$(jato rust-analyzer shim status 2>/dev/null || true)
+    printf '%s\n' "$out" | grep -qE '^Shim[[:space:]]+active at ' && ! printf '%s\n' "$out" | grep -qE '^Backend[[:space:]]+unavailable'
+}
+if ! command -v jato > /dev/null 2>&1 && [ $CHECK = 0 ] && [ -f "$HOME/src/jato/Cargo.toml" ]; then
+    cargo install --locked --path "$HOME/src/jato" > /dev/null || todo "jato install from ~/src/jato failed; building with cargo"
+fi
+if command -v jato > /dev/null 2>&1; then
+    ok "$(jato --version) (build & test cache)"
+    if shim_ready; then
+        ok "jato rust-analyzer shim active"
+    elif [ $CHECK = 1 ]; then
+        ra_status=$(jato rust-analyzer shim status 2>/dev/null || true)
+        if printf '%s\n' "$ra_status" | grep -qE '^Backend[[:space:]]+unavailable'; then
+            todo "jato rust-analyzer backend unavailable (run \`rustup component add rust-analyzer\` then \`jato rust-analyzer shim install\`)"
+        else
+            todo "jato rust-analyzer shim isn't installed yet (jato rust-analyzer shim install)"
+        fi
+    else
+        ra_status=$(jato rust-analyzer shim status 2>/dev/null || true)
+        if printf '%s\n' "$ra_status" | grep -qE '^Backend[[:space:]]+unavailable'; then
+            rustup component add rust-analyzer > /dev/null 2>&1 || true
+        fi
+        ra_out=$(jato rust-analyzer shim install 2>&1 || true)
+        if shim_ready; then
+            ok "jato rust-analyzer shim active"
+        else
+            ra_note=$(printf '%s\n' "$ra_out" | tail -n 1)
+            todo "jato rust-analyzer shim isn't ready yet${ra_note:+ ($ra_note)}; run \`jato rust-analyzer shim install\` by hand"
+        fi
+    fi
+else
+    todo "jato isn't installed yet (install from ~/src/jato with \`cargo install --locked --path ~/src/jato\` for whole-build & test caching)"
+fi
 
 say "Building and installing"
 if [ $CHECK = 1 ]; then
@@ -219,7 +257,7 @@ else
     ok "commits formatted and their UI linted (tools/hooks)"
 fi
 # kache caches rustc's outputs (~/.cargo/config.toml names it as the
-# wrapper); its login service keeps the cache under its size.
+# wrapper when configured); its login service keeps the cache under its size.
 if command -v kache > /dev/null 2>&1; then
     if kache daemon --json 2>/dev/null | grep -q '"service": *"installed"' || systemctl --user is-enabled kache.service > /dev/null 2>&1; then
         ok "kache's daemon runs at login"

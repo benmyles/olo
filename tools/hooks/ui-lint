@@ -1,0 +1,17 @@
+#!/bin/sh
+# Run the layout lint (`ui-lint` alias from .cargo/config.toml) through jato
+# when available (whole-build restore + test caching), else bare cargo.
+# Extra arguments (such as --no-fail-fast) are passed through.
+set -eu
+ROOT=$(cd "$(dirname "$0")/../.." && pwd)
+CFG="$PWD/.cargo/config.toml"
+[ -f "$CFG" ] || CFG="$ROOT/.cargo/config.toml"
+if command -v jato >/dev/null 2>&1; then
+    args=$(sed -n 's/^ui-lint[[:space:]]*=[[:space:]]*"\(.*\)"$/\1/p' "$CFG")
+    if [ -n "$args" ]; then
+        # shellcheck disable=SC2086
+        exec jato $args "$@"
+    fi
+    exec jato cargo ui-lint "$@"
+fi
+exec cargo ui-lint "$@"

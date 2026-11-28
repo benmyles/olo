@@ -8,7 +8,7 @@ it. Anything that isn't in a package (Cargo.lock, .cargo/) counts.
 
   git diff --cached --name-only | tools/hooks/lint-covers
 """
-import json, os, subprocess, sys
+import json, os, shutil, subprocess, sys
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", ".."))
 # (What `ui-lint` in .cargo/config.toml names.)
@@ -23,7 +23,8 @@ def main():
     # computer that never fetched them it failed, so that every commit,
     # the docs' too, ran the lint: the dev server, 2026-11-24.)
     try:
-        meta = json.loads(subprocess.run(["cargo", "metadata", "--format-version", "1", "--no-deps", "--offline"], cwd=ROOT, capture_output=True, text=True, check=True).stdout)
+        meta_cmd = ["jato", "cargo", "metadata", "--format-version", "1", "--no-deps", "--offline"] if shutil.which("jato") else ["cargo", "metadata", "--format-version", "1", "--no-deps", "--offline"]
+        meta = json.loads(subprocess.run(meta_cmd, cwd=ROOT, capture_output=True, text=True, check=True).stdout)
     except Exception:
         return 0  # (Can't tell: lint.)
     by_dir = {os.path.dirname(p["manifest_path"]): p for p in meta["packages"]}

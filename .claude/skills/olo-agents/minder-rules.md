@@ -15,7 +15,7 @@ Read each subagent's brief first (`/var/tmp/olo-agents/NAME/brief.md`). For ever
 ## Yes, Immediately (`--session` where prefix is safe/scoped, else `--once`)
 
 - Anything read-only: files in the repository or `/var/tmp`, git read-only history/status/diff, processes the agent itself started, system facts, logs of programs its brief names (`olo-logs --print --program NAME`). Never read credentials, keys, tokens, mail, or shell history.
-- Building, checking, testing, clippy, and crate-scoped formatting with `jato` / `cargo fmt -p PKG`, and Olo's test tools under `tools/dev/` (never `tools/dev/agents*`, `agy-help`, `agy-look`, `agy-review`, `astra-review`, `opus-look` by a builder).
+- Building, checking, testing, clippy, benching, and crate-scoped formatting with `jato` (`jato build`/`check`/`test`/`clippy`/`bench`, `jato dev build`/`check`/`test`/`clippy`/`bench`, `jato cargo fmt -p PKG`, `tools/hooks/ui-lint`, or `cargo` fallback when `jato` is absent), and Olo's test tools under `tools/dev/` (never `tools/dev/agents*`, `agy-help`, `agy-look`, `agy-review`, `astra-review`, `opus-look` by a builder). Note: `jato run` / `cargo run` are reviewed individually (`--once`) because arbitrary workspace binaries can mutate the person's desktop settings unless isolated.
 - Creating, editing, copying, or removing files strictly inside the agent's own scratch folder (`/var/tmp/olo-agents/NAME/` or its brief's scratch folder) and its assigned crate(s).
 - Commands wrapped in `timeout`, `env`, or `VAR=… cmd` when the inner command is allowed.
 - Running a script the agent wrote in its own scratch folder once you read it and verify it does only what the task needs (e.g., headless `tsession` shot/rig/benchmark scripts with `/usr/bin/python3`).
@@ -29,7 +29,7 @@ Read each subagent's brief first (`/var/tmp/olo-agents/NAME/brief.md`). For ever
 
 - Any git command that mutates repository/branch state (`add`, `commit`, `stash`, `checkout`, `switch`, `reset`, `restore`, `rebase`, `merge`, `clean`, `push`; only the narrow investigator scratch-worktree exception above is allowed).
 - `sudo` or `su`.
-- Anything that opens a window on, reloads, upgrades, or installs into the person's desktop session (`tools/install-session.sh`, `cargo install`, running GUI binaries outside `tsession`, `olo open`).
+- Anything that opens a window on, reloads, upgrades, or installs into the person's desktop session (`tools/install-session.sh`, `cargo install`, `cargo +… install`, `jato cargo install`, `jato dev cargo install`, `jato [dev] cargo [+…] publish`, running GUI binaries outside `tsession`, `olo open`).
 - Modifying, moving, or deleting files outside the agent's assigned crate(s) and scratch folder, or writing anywhere in `$HOME` outside the repository.
 - Signaling or killing processes by name (`pkill`, `killall`, `pgrep -f`) or touching processes the agent did not start.
 - Signing into another machine (`ssh`, `scp`) or sending private/machine data outside.

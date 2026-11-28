@@ -38,6 +38,8 @@ cd "$(dirname "$0")/.."
 as_root() {
     if [ "$(id -u)" = 0 ]; then "$@"; else sudo "$@"; fi
 }
+BUILD=cargo
+command -v jato >/dev/null 2>&1 && BUILD=jato
 
 PLYMOUTH_CONF=/etc/plymouth/plymouthd.conf
 PLYMOUTH_THEME=/usr/share/plymouth/themes/olo
@@ -50,7 +52,7 @@ case "${1:-}" in
     exit 0
     ;;
 --plymouth)
-    cargo build --release -p app_server
+    "$BUILD" build --release -p app_server
     made=$(mktemp -d /var/tmp/olo-plymouth.XXXXXX)
     trap 'rm -rf "$made"' EXIT
     target/release/olo-app-server --plymouth-theme "$made"
@@ -81,7 +83,7 @@ case "${1:-}" in
     ;;
 esac
 
-cargo build --release -p olo-login -p olo-greeter -p olo-session -p app_server -p olo-wlproxy -p olo-pam-keyring
+"$BUILD" build --release -p olo-login -p olo-greeter -p olo-session -p app_server -p olo-wlproxy -p olo-pam-keyring
 LIBEXEC=/usr/local/libexec/olo
 SHARE=/usr/local/share/olo
 as_root install -d -m 755 "$LIBEXEC" "$SHARE"

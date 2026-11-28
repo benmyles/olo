@@ -83,10 +83,25 @@ pub fn lower(pid: i32, nice: i32) -> Option<i32> {
 }
 
 /// Whether the user manager's unit `unit` may be lowered whole: a
-/// service, or a scope `systemd-run` made (`run-…`); not an app the
-/// person started (`app-…`), nor the manager's own.
+/// background service, or a scope `systemd-run` made (`run-…`); never an
+/// app the person started (`app-…`), the manager's own (`init.scope`), or
+/// shared interactive/session services (such as `rex.service`, `olo-*.service`,
+/// `dbus*.service`, `pipewire*.service`, `wireplumber*.service`, `sshd*.service`)
+/// where a child daemon like `jato` may live alongside interactive terminals.
 pub fn unit_lowerable(unit: &str) -> bool {
-    (unit.ends_with(".service") || (unit.starts_with("run-") && unit.ends_with(".scope"))) && !unit.starts_with("app-") && unit != "init.scope"
+    let eligible_kind = unit.ends_with(".service") || (unit.starts_with("run-") && unit.ends_with(".scope"));
+    if !eligible_kind || unit.starts_with("app-") || unit == "init.scope" {
+        return false;
+    }
+    let interactive_shared = unit == "rex.service"
+        || unit.starts_with("rex-")
+        || unit.starts_with("rex@")
+        || unit.starts_with("olo-")
+        || unit.starts_with("dbus")
+        || unit.starts_with("pipewire")
+        || unit.starts_with("wireplumber")
+        || unit.starts_with("sshd");
+    !interactive_shared
 }
 
 /// Put `pid`'s scheduling and I/O priority back (its nice can't come
@@ -156,5 +171,34 @@ mod tests {
         })
         .join()
         .unwrap();
+    }
+
+    #[test]
+    fn unit_lowerable_excludes_shared_interactive_services() {
+        // Dedicated build/batch services and systemd-run scopes may be lowered whole.
+        assert!(unit_lowerable("build.service"));
+        assert!(unit_lowerable("cargo-build.service"));
+        assert!(unit_lowerable("run-r12345.scope"));
+
+        // Shared interactive/session services (e.g. a jato daemon launched inside rex.service),
+        // user apps, and init.scope must keep per-process lowering only — never lower the unit whole.
+        for excluded in [
+            "rex.service",
+            "rex-host.service",
+            "rex@ben.service",
+            "olo-pool.service",
+            "olo-app-server.service",
+            "dbus-broker.service",
+            "dbus.service",
+            "pipewire.service",
+            "pipewire-pulse.service",
+            "wireplumber.service",
+            "sshd.service",
+            "app-firefox-123.scope",
+            "init.scope",
+            "session-1.scope",
+        ] {
+            assert!(!unit_lowerable(excluded), "{excluded} must not be lowered whole");
+        }
     }
 }

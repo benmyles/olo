@@ -35,12 +35,12 @@ else
     SESSIONS=${SESSIONS:-/usr/share/wayland-sessions}
 fi
 
-# Under sudo, with the user's own toolchain first (~/.cargo/bin: rustup's
-# cargo and any rustc wrapper its config names), not sudo's secure_path,
-# which finds the system's cargo or none.
+# Under sudo, with the user's own toolchain first (~/.cargo/bin and ~/.local/bin:
+# rustup's cargo, jato, and any rustc wrapper its config names), not sudo's
+# secure_path, which finds the system's cargo or none.
 as_user() {
     if [ "$(id -u)" = 0 ] && [ "$USER_NAME" != root ]; then
-        sudo -H -u "$USER_NAME" env PATH="$USER_HOME/.cargo/bin:$PATH" "$@"
+        sudo -H -u "$USER_NAME" env PATH="$USER_HOME/.cargo/bin:$USER_HOME/.local/bin:$PATH" "$@"
     else "$@"; fi
 }
 as_root() {
@@ -48,9 +48,14 @@ as_root() {
 }
 
 # Every fixed-size window and panel must lay out in every look and scale
-# first (docs/HACKING.md, "The layout lint").
-as_user cargo ui-lint
-as_user cargo build --release --workspace
+# first (docs/HACKING.md, "The layout lint"). Use jato when available so
+# whole builds and cached tests are reused.
+as_user sh "$TREE/tools/hooks/ui-lint"
+if as_user sh -c 'command -v jato >/dev/null 2>&1'; then
+    as_user jato build --release --workspace
+else
+    as_user cargo build --release --workspace
+fi
 # ...and every app's windows, live (tools/dev/ui-lint).
 [ "${OLO_SKIP_UI_LINT:-}" = 1 ] || as_user /usr/bin/python3 tools/dev/ui-lint
 # An install from before the rename (Tabula): its folders become Olo's,

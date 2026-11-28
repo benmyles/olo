@@ -34,26 +34,27 @@ fi
 # (Only for what the lint builds, as cargo says: `lint-covers`. An app it
 # doesn't draw, a daemon, the docs: nothing to wait for.)
 if [ "${OLO_SKIP_UI_LINT:-}" != 1 ] && git diff --cached --name-only | tools/hooks/lint-covers; then
-    echo "pre-commit: UI code changed; the layout lint (cargo ui-lint)…" >&2
+    echo "pre-commit: UI code changed; the layout lint (tools/hooks/ui-lint)…" >&2
     began=$SECONDS
     trap 'echo "pre-commit: the layout lint took $((SECONDS - began)) s" >&2' EXIT
-    # (Through Jato where it's there, which keeps builds it has made:
-    # the alias's own words, `cargo ui-lint`, as .cargo/config.toml has
-    # them. Ben, 2026-11-24: "for builds moving forward please use
-    # jato".)
-    if command -v jato > /dev/null 2>&1; then
-        lint=(jato test -p olo-kit -p olo-preferences -p olo-diskbackup-app --features olo-kit/lint --tests ui_lint)
-    else
-        lint=(cargo ui-lint)
-    fi
     # (What is committed, where the working tree holds more of what the
-    # lint builds: HEAD and what is staged, in a checkout of its own. Git
-    # gives a hook its index's path: never to a git run in another tree.)
+    # lint builds or edits tools/hooks/ui-lint: HEAD and what is staged,
+    # in a checkout of its own. Git gives a hook its index's path: never
+    # to a git run in another tree.)
     where=.
-    if git diff --name-only | tools/hooks/lint-covers; then
+    if git diff --name-only | tools/hooks/lint-covers || git diff --name-only -- tools/hooks/ui-lint | grep -q .; then
         echo "pre-commit: the working tree has more than is staged of what the lint builds: linting what is staged, in a checkout of its own" >&2
         where=$(env -u GIT_INDEX_FILE -u GIT_DIR -u GIT_WORK_TREE tools/hooks/checkout-at HEAD "${OLO_PRECOMMIT_TREE:-/var/tmp/olo-precommit/tree}")
         git diff --cached --binary | env -u GIT_INDEX_FILE -u GIT_DIR -u GIT_WORK_TREE git -C "$where" apply --whitespace=nowarn
+    fi
+    # Use the helper from the tree being linted so older linked worktrees
+    # predating tools/hooks/ui-lint still fall back cleanly via jato/cargo.
+    if [ -x "$where/tools/hooks/ui-lint" ]; then
+        lint=(sh tools/hooks/ui-lint)
+    elif command -v jato > /dev/null 2>&1; then
+        lint=(jato cargo ui-lint)
+    else
+        lint=(cargo ui-lint)
     fi
     if ! out=$(cd "$where" && env -u WAYLAND_DISPLAY -u OLO_SOCKET -u GIT_INDEX_FILE "${lint[@]}" 2>&1); then
         echo "$out" | grep -E "^  (light|dark) at|panicked|^error" >&2 || echo "$out" | tail -30 >&2

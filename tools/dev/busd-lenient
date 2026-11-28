@@ -32,5 +32,7 @@ s = open(p).read()
 if "[patch.crates-io]" not in s:
     open(p, "a").write('\n[patch.crates-io]\nzbus = { path = "../zbus-5.13.1" }\n')
 PY
-(cd busd-0.5.0 && CARGO_PROFILE_RELEASE_DEBUG=false cargo build --release --quiet >&2)
+BUILD=cargo
+command -v jato >/dev/null 2>&1 && BUILD=jato
+(cd busd-0.5.0 && CARGO_PROFILE_RELEASE_DEBUG=false "$BUILD" build --release --quiet >&2)
 echo "$BIN"
