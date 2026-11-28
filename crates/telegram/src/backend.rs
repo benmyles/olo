@@ -42,11 +42,14 @@ pub enum Cmd {
         ids: Vec<MsgId>,
         to: ChatId,
     },
-    /// Our reaction to a message (None takes it away).
+    /// Our chosen reactions on a message (empty removes them).
     React {
         chat: ChatId,
         id: MsgId,
-        emoji: Option<String>,
+        reactions: Vec<ReactionChoice>,
+        /// Monotonic client sequence so the UI knows when the latest queued
+        /// toggle on `(chat, id)` has finished (whether it succeeded or failed).
+        seq: u64,
     },
     /// We've read everything up to `up_to`.
     Read {
@@ -207,6 +210,13 @@ pub enum Event {
         why: String,
     },
     Edited(Message),
+    /// A `Cmd::React` with sequence `seq` finished on the backend (succeeded
+    /// or failed).
+    ReactFinished {
+        chat: ChatId,
+        id: MsgId,
+        seq: u64,
+    },
     Deleted {
         chat: Option<ChatId>,
         ids: Vec<MsgId>,

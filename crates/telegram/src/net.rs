@@ -11,7 +11,7 @@
 
 use olo_sync::Mutex;
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{HashMap, HashSet, VecDeque},
     path::PathBuf,
     sync::{
         Arc,
@@ -85,6 +85,10 @@ struct Ctx {
     /// The chat list has been read whole from Telegram this run (a chat
     /// not in it is gone).
     list_whole: std::sync::atomic::AtomicBool,
+    /// Per-message FIFO queues for `Cmd::React` so a slower retry on an older
+    /// choice can never overtake and overwrite a newer reaction on the same
+    /// message.
+    react_queues: Mutex<HashMap<(ChatId, MsgId), VecDeque<(u64, Vec<ReactionChoice>)>>>,
 }
 
 fn now() -> i64 {
@@ -197,6 +201,69 @@ pub fn connect(store: Arc<Store>, api: &account::Api) -> (Client, tokio::sync::m
     (client, rx)
 }
 
+/// Enqueue `item` onto `key`'s FIFO queue. Returns `true` when no drainer is
+/// active for `key` yet and the caller must drive [`drain_keyed_queue`].
+fn enqueue_keyed<K: Eq + std::hash::Hash, V>(queues: &Mutex<HashMap<K, VecDeque<V>>>, key: K, item: V) -> bool {
+    let mut qs = queues.lock().unwrap();
+    match qs.get_mut(&key) {
+        Some(q) => {
+            q.push_back(item);
+            false
+        }
+        None => {
+            let mut q = VecDeque::new();
+            q.push_back(item);
+            qs.insert(key, q);
+            true
+        }
+    }
+}
+
+/// Drain every queued item for `key` strictly in FIFO order, removing the map
+/// entry only once the queue is empty under the lock (so no wakeup is lost).
+async fn drain_keyed_queue<K, V, F, Fut>(queues: &Mutex<HashMap<K, VecDeque<V>>>, key: K, mut run: F)
+where
+    K: Eq + std::hash::Hash,
+    F: FnMut(V) -> Fut,
+    Fut: std::future::Future<Output = ()>,
+{
+    loop {
+        let next = {
+            let mut qs = queues.lock().unwrap();
+            match qs.get_mut(&key).and_then(VecDeque::pop_front) {
+                Some(v) => Some(v),
+                None => {
+                    qs.remove(&key);
+                    None
+                }
+            }
+        };
+        let Some(item) = next else { break };
+        run(item).await;
+    }
+}
+
+/// Send `reactions` normalized (U+FE0F stripped on standard emoji, as Telegram
+/// MTProto expects for `"❤"`, while preserving `CustomEmoji(document_id)`
+/// intact). If MTProto rejects the normalized spelling with `REACTION_INVALID`
+/// and it differed from the original list, retry once with the original list;
+/// never retry unchanged lists or other errors.
+async fn send_reactions_with_retry<F, Fut>(reactions: &[ReactionChoice], mut send: F) -> Result<(), InvocationError>
+where
+    F: FnMut(Vec<ReactionChoice>) -> Fut,
+    Fut: std::future::Future<Output = Result<(), InvocationError>>,
+{
+    if reactions.is_empty() {
+        return send(Vec::new()).await;
+    }
+    let primary: Vec<ReactionChoice> = reactions.iter().map(ReactionChoice::normalized).collect();
+    match send(primary.clone()).await {
+        Ok(()) => Ok(()),
+        Err(err) if primary.as_slice() != reactions && matches!(&err, InvocationError::Rpc(rpc) if rpc.name == "REACTION_INVALID") => send(reactions.to_vec()).await,
+        Err(err) => Err(err),
+    }
+}
+
 /// What an error from Telegram means for the person.
 pub fn explain(e: &InvocationError) -> String {
     match e {
@@ -210,6 +277,7 @@ pub fn explain(e: &InvocationError) -> String {
             "AUTH_KEY_UNREGISTERED" | "SESSION_REVOKED" => "This session was signed out (from another device?).".into(),
             "CHAT_WRITE_FORBIDDEN" => "You can’t write in this chat.".into(),
             "MESSAGE_NOT_MODIFIED" => "Nothing changed.".into(),
+            "REACTION_INVALID" => "That reaction isn’t allowed in this chat.".into(),
             name => format!("Telegram said {name}."),
         },
         InvocationError::Io(e) => format!("Telegram couldn’t be reached ({e})."),
@@ -316,6 +384,7 @@ async fn run(mut from: UnboundedReceiver<Cmd>, sink: Sink) {
         outbox_due: tokio::sync::Notify::new(),
         outbox_total: AtomicI64::new(0),
         list_whole: std::sync::atomic::AtomicBool::new(false),
+        react_queues: Mutex::new(HashMap::new()),
     });
     ctx.emit_sync(None);
     // The account's own archive settings, for the log: Telegram archives
@@ -499,6 +568,27 @@ async fn run(mut from: UnboundedReceiver<Cmd>, sink: Sink) {
         });
     }
     while let Some(cmd) = from.recv().await {
+        if let Cmd::React { chat, id, reactions, seq } = cmd {
+            // Enqueue synchronously in exact receive order; only spawn a
+            // drainer when no worker is already running for `(chat, id)`.
+            if enqueue_keyed(&ctx.react_queues, (chat, id), (seq, reactions)) {
+                let ctx = ctx.clone();
+                tokio::spawn(async move {
+                    drain_keyed_queue(&ctx.react_queues, (chat, id), |(seq, reactions)| {
+                        let ctx = ctx.clone();
+                        async move {
+                            if let Err(e) = ctx.apply_reactions(chat, id, reactions).await {
+                                (ctx.sink)(Event::Error(e));
+                            }
+                            (ctx.sink)(Event::ReactFinished { chat, id, seq });
+                            ctx.cache_soon.notify_one();
+                        }
+                    })
+                    .await;
+                });
+            }
+            continue;
+        }
         let ctx = ctx.clone();
         tokio::spawn(async move {
             if let Err(e) = ctx.handle(cmd).await {
@@ -526,6 +616,35 @@ fn safe_name(name: &str) -> String {
 }
 
 impl Ctx {
+    async fn apply_reactions(&self, chat: ChatId, id: MsgId, reactions: Vec<ReactionChoice>) -> Result<(), String> {
+        let peer = self.peer(chat).await?;
+        send_reactions_with_retry(&reactions, |list| {
+            let client = self.client.clone();
+            async move {
+                let input = if list.is_empty() {
+                    grammers_client::message::InputReactions::remove()
+                } else {
+                    let raw: Vec<tl::enums::Reaction> = list
+                        .into_iter()
+                        .map(|choice| match choice {
+                            ReactionChoice::Emoji(emoticon) => tl::enums::Reaction::Emoji(tl::types::ReactionEmoji { emoticon }),
+                            ReactionChoice::CustomEmoji(document_id) => tl::enums::Reaction::CustomEmoji(tl::types::ReactionCustomEmoji { document_id }),
+                        })
+                        .collect();
+                    grammers_client::message::InputReactions::from(raw)
+                };
+                client.send_reactions(peer, id, input).await
+            }
+        })
+        .await
+        .map_err(|e| explain(&e))?;
+        let (msgs, _) = self.by_ids(chat, &[id]).await?;
+        for m in msgs {
+            self.emit(Event::Edited(m));
+        }
+        Ok(())
+    }
+
     fn me(&self) -> i64 {
         self.me.load(Ordering::Relaxed)
     }
@@ -689,12 +808,12 @@ impl Ctx {
                         .iter()
                         .filter_map(|c| {
                             let tl::enums::ReactionCount::Count(c) = c;
-                            let emoji = match &c.reaction {
-                                tl::enums::Reaction::Emoji(e) => e.emoticon.clone(),
-                                tl::enums::Reaction::CustomEmoji(_) => "⭐".into(),
+                            let (emoji, custom_id) = match &c.reaction {
+                                tl::enums::Reaction::Emoji(e) => (e.emoticon.clone(), None),
+                                tl::enums::Reaction::CustomEmoji(ce) => ("⭐".into(), Some(ce.document_id)),
                                 _ => return None,
                             };
-                            Some(Reaction { emoji, count: c.count.max(0) as u32, mine: c.chosen_order.is_some() })
+                            Some(Reaction { emoji, count: c.count.max(0) as u32, mine: c.chosen_order.is_some(), custom_id })
                         })
                         .collect(),
                     _ => Vec::new(),
@@ -1857,17 +1976,10 @@ impl Ctx {
                     }
                 }
             }
-            Cmd::React { chat, id, emoji } => {
-                let peer = self.peer(chat).await?;
-                let r = match emoji {
-                    Some(e) => grammers_client::message::InputReactions::emoticon(e),
-                    None => grammers_client::message::InputReactions::remove(),
-                };
-                self.client.send_reactions(peer, id, r).await.map_err(|e| explain(&e))?;
-                let (msgs, _) = self.by_ids(chat, &[id]).await?;
-                for m in msgs {
-                    self.emit(Event::Edited(m));
-                }
+            Cmd::React { chat, id, reactions, seq } => {
+                let res = self.apply_reactions(chat, id, reactions).await;
+                self.emit(Event::ReactFinished { chat, id, seq });
+                res?;
             }
             // The person's changes to their chats: kept until Telegram has
             // them (`outbox`), shown at once.
@@ -2398,5 +2510,140 @@ mod replay_tests {
         // A read older than, or as old as, what's known read is old news.
         assert!(!read_moves_on(&chat, 35) && !read_moves_on(&chat, 40));
         assert!(read_moves_on(&chat, 42));
+    }
+
+    fn rpc_err(name: &str) -> InvocationError {
+        InvocationError::Rpc(grammers_mtsender::RpcError { code: 400, name: name.into(), value: None, caused_by: None })
+    }
+
+    #[test]
+    fn explain_reaction_invalid_is_plain_english() {
+        assert_eq!(explain(&rpc_err("REACTION_INVALID")), "That reaction isn’t allowed in this chat.");
+    }
+
+    #[test]
+    fn send_reactions_with_retry_covers_stripped_fallback_custom_unchanged_error_and_removal() {
+        let rt = tokio::runtime::Builder::new_current_thread().build().unwrap();
+        rt.block_on(async {
+            let em = |s: &str| ReactionChoice::Emoji(s.into());
+            // 1. Stripped form succeeds on first try and preserves CustomEmoji intact.
+            let mut seen = Vec::new();
+            let res = send_reactions_with_retry(&[em("❤️"), ReactionChoice::CustomEmoji(5368324170671202286)], |list| {
+                seen.push(list);
+                async { Ok(()) }
+            })
+            .await;
+            assert!(res.is_ok());
+            assert_eq!(seen, vec![vec![em("❤"), ReactionChoice::CustomEmoji(5368324170671202286)]]);
+
+            // 2. REACTION_INVALID on stripped spelling retries once with original spelling.
+            let mut seen = Vec::new();
+            let res = send_reactions_with_retry(&[em("❤️")], |list| {
+                let first = seen.is_empty();
+                seen.push(list);
+                async move { if first { Err(rpc_err("REACTION_INVALID")) } else { Ok(()) } }
+            })
+            .await;
+            assert!(res.is_ok());
+            assert_eq!(seen, vec![vec![em("❤")], vec![em("❤️")]]);
+
+            // 3. Unchanged spelling (no U+FE0F) does NOT retry on REACTION_INVALID.
+            let mut seen = Vec::new();
+            let res = send_reactions_with_retry(&[em("👍")], |list| {
+                seen.push(list);
+                async { Err(rpc_err("REACTION_INVALID")) }
+            })
+            .await;
+            assert!(res.is_err());
+            assert_eq!(seen, vec![vec![em("👍")]]);
+
+            // 4. Non-REACTION_INVALID error (e.g. IO/transport) does NOT retry.
+            let mut seen = Vec::new();
+            let res = send_reactions_with_retry(&[em("❤️")], |list| {
+                seen.push(list);
+                async { Err(InvocationError::Io(std::io::Error::new(std::io::ErrorKind::ConnectionReset, "reset"))) }
+            })
+            .await;
+            assert!(res.is_err());
+            assert_eq!(seen, vec![vec![em("❤")]]);
+
+            // 5. Empty vector sends removal once.
+            let mut seen = Vec::new();
+            let res = send_reactions_with_retry(&[], |list| {
+                seen.push(list);
+                async { Ok(()) }
+            })
+            .await;
+            assert!(res.is_ok());
+            assert_eq!(seen, vec![Vec::<ReactionChoice>::new()]);
+        });
+    }
+
+    #[test]
+    fn keyed_react_queue_serializes_same_message_and_allows_other_messages_concurrently() {
+        let rt = tokio::runtime::Builder::new_current_thread().build().unwrap();
+        rt.block_on(async {
+            type QueueMap = HashMap<(ChatId, MsgId), VecDeque<u32>>;
+            let queues: Arc<Mutex<QueueMap>> = Arc::new(Mutex::new(HashMap::new()));
+            let log: Arc<Mutex<Vec<(&'static str, u32)>>> = Arc::new(Mutex::new(Vec::new()));
+            let first_started = Arc::new(tokio::sync::Notify::new());
+            let release_first = Arc::new(tokio::sync::Notify::new());
+            let other_done = Arc::new(tokio::sync::Notify::new());
+
+            // Enqueue item 1 for msg (1, 10) -> starts drainer A.
+            assert!(enqueue_keyed(&queues, (1, 10), 1));
+            // Enqueue item 2 for same msg (1, 10) -> piggybacks on drainer A.
+            assert!(!enqueue_keyed(&queues, (1, 10), 2));
+            // Enqueue item 99 for different msg (1, 11) -> starts independent drainer B.
+            assert!(enqueue_keyed(&queues, (1, 11), 99));
+
+            let h_a = {
+                let (queues, log, first_started, release_first) = (queues.clone(), log.clone(), first_started.clone(), release_first.clone());
+                tokio::spawn(async move {
+                    drain_keyed_queue(&queues, (1, 10), |item| {
+                        let (log, first_started, release_first) = (log.clone(), first_started.clone(), release_first.clone());
+                        async move {
+                            log.lock().unwrap().push(("start", item));
+                            if item == 1 {
+                                first_started.notify_one();
+                                release_first.notified().await;
+                            }
+                            log.lock().unwrap().push(("end", item));
+                        }
+                    })
+                    .await;
+                })
+            };
+
+            first_started.notified().await;
+
+            // Drainer B for (1, 11) must complete while drainer A is blocked on item 1.
+            let h_b = {
+                let (queues, log, other_done) = (queues.clone(), log.clone(), other_done.clone());
+                tokio::spawn(async move {
+                    drain_keyed_queue(&queues, (1, 11), |item| {
+                        let (log, other_done) = (log.clone(), other_done.clone());
+                        async move {
+                            log.lock().unwrap().push(("start", item));
+                            log.lock().unwrap().push(("end", item));
+                            other_done.notify_one();
+                        }
+                    })
+                    .await;
+                })
+            };
+
+            other_done.notified().await;
+            release_first.notify_one();
+            h_a.await.unwrap();
+            h_b.await.unwrap();
+
+            assert!(queues.lock().unwrap().is_empty(), "queues map must be cleaned up after drain");
+            assert_eq!(
+                *log.lock().unwrap(),
+                vec![("start", 1), ("start", 99), ("end", 99), ("end", 1), ("start", 2), ("end", 2)],
+                "item 2 must wait until item 1 finishes while independent message 99 runs concurrently"
+            );
+        });
     }
 }

@@ -296,6 +296,67 @@ pub struct Reaction {
     pub count: u32,
     /// One of them is ours.
     pub mine: bool,
+    /// Telegram custom-emoji document id when this reaction is a custom emoji
+    /// (displayed with a fallback symbol, but sent back to MTProto as
+    /// `ReactionCustomEmoji { document_id }`).
+    #[serde(default)]
+    pub custom_id: Option<i64>,
+}
+
+/// A reaction selected by the user to send to Telegram: either a standard
+/// Unicode emoji or a custom emoji identified by its MTProto document id.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ReactionChoice {
+    Emoji(String),
+    CustomEmoji(i64),
+}
+
+impl ReactionChoice {
+    pub fn from_reaction(r: &Reaction) -> Self {
+        match r.custom_id {
+            Some(id) => Self::CustomEmoji(id),
+            None => Self::Emoji(r.emoji.clone()),
+        }
+    }
+
+    pub fn matches(&self, r: &Reaction) -> bool {
+        match (self, r.custom_id) {
+            (Self::CustomEmoji(a), Some(b)) => *a == b,
+            (Self::Emoji(a), None) => same_reaction_emoji(a, &r.emoji),
+            _ => false,
+        }
+    }
+
+    pub fn same(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::CustomEmoji(a), Self::CustomEmoji(b)) => a == b,
+            (Self::Emoji(a), Self::Emoji(b)) => same_reaction_emoji(a, b),
+            _ => false,
+        }
+    }
+
+    pub fn normalized(&self) -> Self {
+        match self {
+            Self::Emoji(e) => {
+                let n = normalize_reaction_emoji(e);
+                Self::Emoji(if n.is_empty() { e.clone() } else { n })
+            }
+            Self::CustomEmoji(id) => Self::CustomEmoji(*id),
+        }
+    }
+}
+
+/// Strip U+FE0F (emoji variation selector-16) so standard emoji strings
+/// (e.g. `"❤️"`, `"⚡️"`) match Telegram MTProto's `ReactionEmoji`
+/// emoticons (e.g. `"❤"`, `"⚡"`).
+pub fn normalize_reaction_emoji(emoji: &str) -> String {
+    emoji.chars().filter(|&c| c != '\u{fe0f}').collect()
+}
+
+/// Whether two reaction emoji strings denote the same reaction ignoring
+/// U+FE0F variation selectors.
+pub fn same_reaction_emoji(a: &str, b: &str) -> bool {
+    a.chars().filter(|&c| c != '\u{fe0f}').eq(b.chars().filter(|&c| c != '\u{fe0f}'))
 }
 
 /// A message being sent, until Telegram has it.
@@ -540,5 +601,15 @@ mod tests {
         assert_eq!(v.summary(), "Voice message (1:05)");
         assert_eq!(bytes(2_400_000), "2.4 MB");
         assert_eq!(clock(3725.0), "1:02:05");
+    }
+
+    #[test]
+    fn reaction_emoji_normalizes_variation_selector() {
+        assert_eq!(normalize_reaction_emoji("❤️"), "❤");
+        assert_eq!(normalize_reaction_emoji("👍"), "👍");
+        assert_eq!(normalize_reaction_emoji("❤️‍🔥"), "❤‍🔥");
+        assert!(same_reaction_emoji("❤", "❤️"));
+        assert!(same_reaction_emoji("⚡️", "⚡"));
+        assert!(!same_reaction_emoji("👍", "❤️"));
     }
 }

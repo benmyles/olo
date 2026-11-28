@@ -15,16 +15,14 @@ mod voice;
 use olo_kit::when;
 
 use std::{
-    cell::Cell,
     collections::{HashMap, VecDeque},
     path::PathBuf,
-    rc::Rc,
     time::{Duration, Instant},
 };
 
 use olo_kit::{
     Bounds, Child, ClipboardItem, CursorStyle, Cx, Element, ExternalPaths, FocusHandle, FontWeight, InteractiveElement as _, IntoElement as _, KeyDownEvent, LocalWindow, Menu, MenuBar,
-    MouseMoveEvent, Painter, ParentElement as _, Pixels, Point, ScrollHandle, SharedString, Styled as _, View, ViewRef, WindowCx, WindowOptions, canvas, clipboard, div,
+    MouseMoveEvent, Painter, ParentElement as _, Pixels, ScrollHandle, SharedString, Styled as _, View, ViewRef, WindowCx, WindowOptions, canvas, clipboard, div,
     due::{Due, Notice},
     file_panel::{self, FilePanel},
     instance::{self, Launch},
@@ -118,8 +116,7 @@ pub struct Tg {
     /// The area under the pointer (lit).
     hot: Option<SharedString>,
     list_scroll: ScrollHandle,
-    /// The list's rows as last built, the one under the pointer, and the
-    /// rows' top as last painted (window coordinates).
+    /// The list's rows as last built and the one under the pointer.
     list_rows: Vec<list::Row>,
     /// Chats chosen together in the list (⌘-click, ⇧-click, Select All
     /// Chats), for what's done to them all; and the one a ⇧-click runs
@@ -127,7 +124,6 @@ pub struct Tg {
     chosen: Vec<ChatId>,
     chosen_from: Option<ChatId>,
     list_hover: Option<usize>,
-    list_top: Rc<Cell<f32>>,
     /// A redraw due (a flash going out, typing gone quiet, a voice
     /// message's progress).
     wake: Due,
@@ -139,6 +135,12 @@ pub struct Tg {
     /// The person's changes on their way to Telegram: (waiting, of how
     /// many, Telegram's asked wait), from `Event::Sync`.
     sync: (usize, usize, Option<u32>),
+    /// Latest desired reaction choices for messages with an in-flight
+    /// `Cmd::React`, keyed by `(chat, id)` with its monotonic sequence so
+    /// rapid consecutive toggles compose from the pending state and quit
+    /// waits until in-flight reaction writes finish.
+    pending_reactions: HashMap<(ChatId, MsgId), (u64, Vec<olo_tg::ReactionChoice>)>,
+    react_seq: u64,
     /// Quitting, once they're sent or by then.
     quitting: Option<Instant>,
 }
@@ -259,7 +261,7 @@ impl Tg {
     /// once they're sent, or `QUIT_WAIT` on (they're kept on disk and go
     /// next time), showing how they go.
     fn quit(&mut self, cx: &mut Cx<Self>) {
-        if self.sync.0 == 0 || self.quitting.is_some_and(|q| Instant::now() >= q) {
+        if (self.sync.0 == 0 && self.pending_reactions.is_empty()) || self.quitting.is_some_and(|q| Instant::now() >= q) {
             return olo_kit::quit();
         }
         if self.quitting.is_none() {
@@ -637,7 +639,24 @@ impl Tg {
                 self.banner.say(why, Duration::from_secs(8));
             }
             Event::Edited(m) => self.store.message(m),
-            Event::Deleted { chat, ids } => self.store.deleted(chat, &ids),
+            Event::ReactFinished { chat, id, seq } => {
+                if self.pending_reactions.get(&(chat, id)).is_some_and(|(s, _)| *s == seq) {
+                    self.pending_reactions.remove(&(chat, id));
+                }
+                if self.quitting.is_some() && self.sync.0 == 0 && self.pending_reactions.is_empty() {
+                    olo_kit::quit();
+                }
+            }
+            Event::Deleted { chat, ids } => {
+                if let Some(c) = chat {
+                    for id in &ids {
+                        self.pending_reactions.remove(&(c, *id));
+                    }
+                } else {
+                    self.pending_reactions.retain(|(_, id), _| !ids.contains(id));
+                }
+                self.store.deleted(chat, &ids);
+            }
             Event::Read { .. } => {}
             Event::Doing { chat, topic, who, doing } => {
                 let list = self.store.typing.entry((chat, topic)).or_default();
@@ -696,7 +715,7 @@ impl Tg {
             Event::Error(e) => self.banner.say(e, Duration::from_secs(8)),
             Event::Sync { pending, total, waiting } => {
                 self.sync = (pending, total, waiting);
-                if pending == 0 && self.quitting.is_some() {
+                if pending == 0 && self.pending_reactions.is_empty() && self.quitting.is_some() {
                     olo_kit::quit();
                 }
             }
@@ -746,8 +765,8 @@ impl Tg {
                 }
             }
             bubble::Hit::Reaction(e) => {
-                let mine = self.store.threads.get(&(chat, c.topic)).and_then(|t| t.msgs.get(&id)).is_some_and(|m| m.reactions.iter().any(|r| r.mine && r.emoji == e));
-                self.backend.send(Cmd::React { chat, id, emoji: if mine { None } else { Some(e) } });
+                let topic = c.topic;
+                self.toggle_reaction(chat, topic, id, e);
             }
             bubble::Hit::Link(url) => {
                 if let Some(user) = url.strip_prefix("https://t.me/").filter(|u| !u.contains('/')) {
@@ -808,10 +827,38 @@ impl Tg {
         }
     }
 
-    fn message_command(&mut self, id: MsgId, cmd: &str, cx: &mut Cx<Self>) {
+    /// Compute the next chosen-reaction vector when toggling `choice` on a
+    /// message: reads the latest pending selection when an earlier reaction
+    /// write is still in flight (so rapid multi-toggles compose cleanly),
+    /// unchecking one of several chosen reactions preserves the surviving ones
+    /// (including `CustomEmoji(document_id)`), and adding a reaction replaces
+    /// with that choice.
+    fn toggle_reaction(&mut self, chat: ChatId, topic: Option<MsgId>, id: MsgId, choice: olo_tg::ReactionChoice) {
+        let m = self.store.threads.get(&(chat, topic)).or_else(|| self.store.threads.get(&(chat, None))).and_then(|t| t.msgs.get(&id));
+        let Some(m) = m else { return };
+        if m.pending.is_some() || m.service.is_some() {
+            return;
+        }
+        let current: Vec<olo_tg::ReactionChoice> = match self.pending_reactions.get(&(chat, id)) {
+            Some((_, pending)) => pending.clone(),
+            None => m.reactions.iter().filter(|r| r.mine).map(olo_tg::ReactionChoice::from_reaction).collect(),
+        };
+        let reactions = next_reactions_for_toggle(&current, &choice);
+        self.react_seq = self.react_seq.wrapping_add(1);
+        let seq = self.react_seq;
+        self.pending_reactions.insert((chat, id), (seq, reactions.clone()));
+        self.backend.send(Cmd::React { chat, id, reactions, seq });
+    }
+
+    fn message_command(&mut self, origin_chat: ChatId, origin_topic: Option<MsgId>, id: MsgId, cmd: &str, cx: &mut Cx<Self>) {
         let Some(c) = &mut self.conv else { return };
-        let chat = c.chat;
-        let Some(m) = self.store.threads.get(&(chat, c.topic)).and_then(|t| t.msgs.get(&id)).cloned() else { return };
+        // Discard stale menu choices if an async event switched conversations
+        // while the context menu was open.
+        if c.chat != origin_chat || c.topic != origin_topic {
+            return;
+        }
+        let (chat, topic) = (c.chat, c.topic);
+        let Some(m) = self.store.threads.get(&(chat, topic)).and_then(|t| t.msgs.get(&id)).cloned() else { return };
         match cmd {
             "reply" if m.service.is_none() && m.pending.is_none() => {
                 c.reply = Some(id);
@@ -857,18 +904,17 @@ impl Tg {
                 let text = if everyone { "Delete this message for everyone in the chat?" } else { "Delete this message for you?" };
                 self.ask("Delete Message", text, "Delete", vec![Cmd::Delete { chat, ids: vec![id], everyone: mine }], cx);
             }
-            c2 if c2.starts_with("react:") => {
+            c2 if c2.starts_with("react:") && m.pending.is_none() && m.service.is_none() => {
                 let e = c2.trim_start_matches("react:").to_owned();
-                let mine = m.reactions.iter().any(|r| r.mine && r.emoji == e);
-                self.backend.send(Cmd::React { chat, id, emoji: if mine { None } else { Some(e) } });
+                self.toggle_reaction(chat, topic, id, olo_tg::ReactionChoice::Emoji(e));
             }
             // An emoji from the picker, on its thread (it waits for the
             // person), back as `Picked::React`.
-            "react-other" => {
+            "react-other" if m.pending.is_none() && m.service.is_none() => {
                 let to = cx.messenger();
                 std::thread::spawn(move || {
                     if let Some(emoji) = olo_kit::pick_emoji() {
-                        to.send(Box::new(Picked::React { chat, id, emoji }));
+                        to.send(Box::new(Picked::React { chat, topic, id, emoji }));
                     }
                 });
             }
@@ -1145,8 +1191,8 @@ impl Tg {
     /// What a picker's row or an Info window's setting asks.
     fn picked(&mut self, picked: Picked, cx: &mut Cx<Self>) {
         match picked {
-            Picked::React { chat, id, emoji } => {
-                self.backend.send(Cmd::React { chat, id, emoji: Some(emoji) });
+            Picked::React { chat, topic, id, emoji } => {
+                self.toggle_reaction(chat, topic, id, olo_tg::ReactionChoice::Emoji(emoji));
             }
             Picked::Forward { from, ids, to } => {
                 self.backend.send(Cmd::Forward { from, ids, to });
@@ -1216,7 +1262,7 @@ impl Tg {
                     self.backend.send(Cmd::Read { chat: c.chat, up_to: id });
                 }
             }
-            conv::Act::Message(id, cmd) => self.message_command(id, &cmd, cx),
+            conv::Act::Message(chat, topic, id, cmd) => self.message_command(chat, topic, id, &cmd, cx),
             conv::Act::Hit(id, h) => self.hit(id, h, cx),
             conv::Act::Attach => self.attach(cx),
             conv::Act::Info => {
@@ -1751,7 +1797,9 @@ impl View for Tg {
         // Quitting while changes are on their way: how they go, and Quit
         // Now (what's left is kept and sent next time).
         if let Some(until) = self.quitting {
-            let (pending, total, waiting) = self.sync;
+            let pending = self.sync.0 + self.pending_reactions.len();
+            let total = self.sync.1.max(pending);
+            let waiting = self.sync.2;
             let left_s = until.saturating_duration_since(Instant::now()).as_secs();
             self.wake_in(Duration::from_secs(1), cx);
             let done = total.saturating_sub(pending) as f32 / total.max(1) as f32;
@@ -1814,9 +1862,54 @@ enum Picked {
     /// A reaction picked for a message (React ▸ Other…).
     React {
         chat: ChatId,
+        topic: Option<MsgId>,
         id: MsgId,
         emoji: String,
     },
+}
+
+fn next_reactions_for_toggle(chosen: &[olo_tg::ReactionChoice], choice: &olo_tg::ReactionChoice) -> Vec<olo_tg::ReactionChoice> {
+    if chosen.iter().any(|r| r.same(choice)) { chosen.iter().filter(|r| !r.same(choice)).cloned().collect() } else { vec![choice.clone()] }
+}
+
+#[cfg(test)]
+mod reaction_tests {
+    use super::*;
+
+    #[test]
+    fn toggle_preserves_other_chosen_reactions_custom_ids_and_rapid_multi_uncheck() {
+        let em = |s: &str| olo_tg::ReactionChoice::Emoji(s.into());
+        // Single chosen "❤": toggling "❤️" removes all.
+        let one = vec![em("❤")];
+        assert!(next_reactions_for_toggle(&one, &em("❤️")).is_empty());
+
+        // Multiple chosen ("❤", "👍", CustomEmoji(777)): unchecking "❤️" preserves "👍" and CustomEmoji(777).
+        let first = next_reactions_for_toggle(&[em("❤"), em("👍"), olo_tg::ReactionChoice::CustomEmoji(777)], &em("❤️"));
+        assert_eq!(first, vec![em("👍"), olo_tg::ReactionChoice::CustomEmoji(777)]);
+
+        // Rapid second uncheck of "👍" computed against pending `first` preserves only CustomEmoji(777),
+        // never resurrecting "❤".
+        let second = next_reactions_for_toggle(&first, &em("👍"));
+        assert_eq!(second, vec![olo_tg::ReactionChoice::CustomEmoji(777)]);
+
+        // Third uncheck of CustomEmoji(777) removes all without confusing it with a plain star.
+        assert_eq!(next_reactions_for_toggle(&second, &em("⭐")), vec![em("⭐")]);
+        assert!(next_reactions_for_toggle(&second, &olo_tg::ReactionChoice::CustomEmoji(777)).is_empty());
+
+        // Picking a reaction we haven't chosen selects it.
+        assert_eq!(next_reactions_for_toggle(&first, &em("🔥")), vec![em("🔥")]);
+    }
+
+    #[test]
+    fn row_index_at_handles_scrolled_negative_nan_and_oob() {
+        assert_eq!(list::row_index_at(-0.1, 62.0, 20), None);
+        assert_eq!(list::row_index_at(f32::NAN, 62.0, 20), None);
+        assert_eq!(list::row_index_at(f32::INFINITY, 62.0, 20), None);
+        assert_eq!(list::row_index_at(0.0, 62.0, 20), Some(0));
+        // Scrolled deep down to row 15: local_y = 15 * 62 + 20 = 950.
+        assert_eq!(list::row_index_at(950.0, 62.0, 20), Some(15));
+        assert_eq!(list::row_index_at(20.0 * 62.0, 62.0, 20), None);
+    }
 }
 
 /// A row to pick: a chat or a contact, as the main window knows it.
@@ -1842,10 +1935,8 @@ struct Picker {
     /// Every row there is, and whether they're still to come.
     all: Vec<PickRow>,
     loading: bool,
-    /// How many the list shows (the search applied), and its rows' top
-    /// as painted.
+    /// How many the list shows (the search applied).
     shown: Vec<ChatId>,
-    top: Rc<Cell<f32>>,
     focus: FocusHandle,
 }
 
@@ -1867,7 +1958,7 @@ impl Picker {
                 }
             });
             search.update(cx, |s, cx| s.focus(cx));
-            Picker { main, pick, search, scroll: ScrollHandle::new(), hover: None, all: Vec::new(), loading: !forward, shown: Vec::new(), top: Rc::default(), focus: FocusHandle::new() }
+            Picker { main, pick, search, scroll: ScrollHandle::new(), hover: None, all: Vec::new(), loading: !forward, shown: Vec::new(), focus: FocusHandle::new() }
         })
     }
 
@@ -1883,10 +1974,8 @@ impl Picker {
         if matches!(self.pick, Pick::Forward { .. }) { 40.0 + m::SPACING } else { 46.0 + m::SPACING }
     }
 
-    fn row_at(&self, q: Point<Pixels>) -> Option<usize> {
-        let y = f32::from(q.y) - self.top.get();
-        let i = (y / self.row_h()).floor();
-        (y >= 0.0 && (i as usize) < self.shown.len()).then_some(i as usize)
+    fn row_at(&self, local_y: f32) -> Option<usize> {
+        list::row_index_at(local_y, self.row_h(), self.shown.len())
     }
 
     fn choose(&mut self, i: usize, cx: &mut Cx<Self>) {
@@ -1912,10 +2001,9 @@ impl View for Picker {
         let shown: Vec<PickRow> = self.all.iter().filter(|r| q.is_empty() || r.name.to_lowercase().contains(&q) || r.also.as_ref().is_some_and(|u| u.contains(&q))).cloned().collect();
         self.shown = shown.iter().map(|r| r.id).collect();
         let row_h = self.row_h();
-        let (hover, top) = (self.hover, self.top.clone());
+        let hover = self.hover;
         let total = shown.len();
         let rows = canvas(move |g, b| {
-            top.set(f32::from(b.origin.y));
             let p = theme::palette();
             let ink = c(p.list_item_text);
             let dark = p.mode == olo_kit::palette::ThemeMode::Dark;
@@ -1954,7 +2042,8 @@ impl View for Picker {
             .child(rows)
             .moves_matter_at_edges()
             .on_mouse_move(cx.listener(|p: &mut Picker, e: &MouseMoveEvent, cx| {
-                let i = p.row_at(e.position);
+                let local_y = f32::from(e.position.y - cx.listener_bounds().origin.y);
+                let i = p.row_at(local_y);
                 if i != p.hover {
                     p.hover = i;
                     cx.invalidate();
@@ -1967,7 +2056,8 @@ impl View for Picker {
             }))
             .on_left_click(cx.listener(|p: &mut Picker, e: &olo_kit::ClickEvent, cx| {
                 let olo_kit::ClickEvent::Mouse(mc) = e else { return };
-                if let Some(i) = p.row_at(mc.up.position) {
+                let local_y = f32::from(mc.up.position.y - cx.listener_bounds().origin.y);
+                if let Some(i) = p.row_at(local_y) {
                     p.choose(i, cx);
                 }
             }));
@@ -2123,6 +2213,8 @@ impl Tg {
             stickers: stickers::Stickers::new(proxy.clone()),
             status: Status::Connecting,
             sync: (0, 0, None),
+            pending_reactions: HashMap::new(),
+            react_seq: 0,
             quitting: None,
             me: None,
             view: list::View { folder: restored.folder, ..list::View::default() },
@@ -2161,7 +2253,6 @@ impl Tg {
             chosen: Vec::new(),
             chosen_from: None,
             list_hover: None,
-            list_top: Rc::default(),
             wake: Due::default(),
             title: "Telegram".into(),
             list_rect: Bounds::default(),

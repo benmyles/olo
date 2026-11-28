@@ -117,7 +117,7 @@ fn mark(m: &mut Message, word: &str, kind: EntityKind) {
 }
 
 fn react(m: &mut Message, list: &[(&str, u32, bool)]) {
-    m.reactions = list.iter().map(|(e, n, mine)| Reaction { emoji: (*e).into(), count: *n, mine: *mine }).collect();
+    m.reactions = list.iter().map(|(e, n, mine)| Reaction { emoji: (*e).into(), count: *n, mine: *mine, custom_id: None }).collect();
 }
 
 fn chat(id: ChatId, kind: ChatKind, title: &str) -> Chat {
@@ -732,27 +732,33 @@ fn handle(demo: &Arc<Mutex<Demo>>, cmd: Cmd) {
             d.refresh_last(to);
             d.chat_changed(to);
         }
-        Cmd::React { chat, id, emoji } => {
+        Cmd::React { chat, id, reactions, seq } => {
             if let Some(m) = d.find(chat, id) {
                 for r in &mut m.reactions {
                     if r.mine {
                         r.mine = false;
-                        r.count -= 1;
+                        r.count = r.count.saturating_sub(1);
                     }
                 }
                 m.reactions.retain(|r| r.count > 0);
-                if let Some(e) = emoji {
-                    match m.reactions.iter_mut().find(|r| r.emoji == e) {
+                for choice in reactions {
+                    match m.reactions.iter_mut().find(|r| choice.matches(r)) {
                         Some(r) => {
-                            r.count += 1;
-                            r.mine = true;
+                            if !r.mine {
+                                r.count += 1;
+                                r.mine = true;
+                            }
                         }
-                        None => m.reactions.push(Reaction { emoji: e, count: 1, mine: true }),
+                        None => match choice {
+                            ReactionChoice::Emoji(e) => m.reactions.push(Reaction { emoji: e, count: 1, mine: true, custom_id: None }),
+                            ReactionChoice::CustomEmoji(doc_id) => m.reactions.push(Reaction { emoji: "⭐".into(), count: 1, mine: true, custom_id: Some(doc_id) }),
+                        },
                     }
                 }
                 let m = m.clone();
                 d.emit(Event::Edited(m));
             }
+            d.emit(Event::ReactFinished { chat, id, seq });
         }
         Cmd::Read { chat, up_to } => {
             if let Some(c) = d.chats.get_mut(&chat) {
@@ -892,5 +898,60 @@ mod tests {
         assert_eq!(pages, [(40, true, 262), (40, true, 222)]);
         let png = landscape(32, 24, 3);
         assert_eq!(&png[1..4], b"PNG");
+    }
+
+    #[test]
+    fn demo_react_matches_variation_selector_and_preserves_surviving_reactions() {
+        let got = Arc::new(Mutex::new(Vec::new()));
+        let g = got.clone();
+        let sink: Sink = Arc::new(move |e| g.lock().unwrap().push(e));
+        let demo = Arc::new(Mutex::new(Demo::new(sink)));
+        // Find a message in MIRA's chat and seed it with bare "❤" (count 1, not mine)
+        // plus a chosen custom emoji reaction (document_id = 777).
+        let msg_id = {
+            let mut d = demo.lock().unwrap();
+            let t = d.msgs.get_mut(&MIRA).unwrap();
+            let m = t.last_mut().unwrap();
+            m.reactions = vec![Reaction { emoji: "❤".into(), count: 1, mine: false, custom_id: None }, Reaction { emoji: "⭐".into(), count: 1, mine: true, custom_id: Some(777) }];
+            m.id
+        };
+        // Adding "❤️" merges into existing "❤", preserves custom 777, and adds "👍".
+        handle(&demo, Cmd::React { chat: MIRA, id: msg_id, reactions: vec![ReactionChoice::Emoji("❤️".into()), ReactionChoice::CustomEmoji(777), ReactionChoice::Emoji("👍".into())], seq: 1 });
+        {
+            let d = demo.lock().unwrap();
+            let m = d.msgs.get(&MIRA).unwrap().iter().find(|m| m.id == msg_id).unwrap();
+            assert_eq!(m.reactions.len(), 3);
+            let heart = m.reactions.iter().find(|r| r.custom_id.is_none() && same_reaction_emoji(&r.emoji, "❤️")).unwrap();
+            assert_eq!(heart.count, 2);
+            assert!(heart.mine);
+            let custom = m.reactions.iter().find(|r| r.custom_id == Some(777)).unwrap();
+            assert_eq!(custom.count, 1);
+            assert!(custom.mine);
+        }
+        // Unchecking "❤️" while keeping custom 777 and "👍" preserves both and decrements "❤" back to 1.
+        handle(&demo, Cmd::React { chat: MIRA, id: msg_id, reactions: vec![ReactionChoice::CustomEmoji(777), ReactionChoice::Emoji("👍".into())], seq: 2 });
+        {
+            let d = demo.lock().unwrap();
+            let m = d.msgs.get(&MIRA).unwrap().iter().find(|m| m.id == msg_id).unwrap();
+            let heart = m.reactions.iter().find(|r| r.custom_id.is_none() && same_reaction_emoji(&r.emoji, "❤️")).unwrap();
+            assert_eq!(heart.count, 1);
+            assert!(!heart.mine);
+            let custom = m.reactions.iter().find(|r| r.custom_id == Some(777)).unwrap();
+            assert_eq!(custom.count, 1);
+            assert!(custom.mine);
+            let thumbs = m.reactions.iter().find(|r| r.emoji == "👍").unwrap();
+            assert_eq!(thumbs.count, 1);
+            assert!(thumbs.mine);
+        }
+        let finished: Vec<u64> = got
+            .lock()
+            .unwrap()
+            .iter()
+            .filter_map(|e| match e {
+                Event::ReactFinished { chat, id, seq } if *chat == MIRA && *id == msg_id => Some(*seq),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(finished, vec![1, 2]);
     }
 }

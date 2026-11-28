@@ -139,7 +139,7 @@ pub enum Shape {
 pub enum Hit {
     Reply(i32),
     Media,
-    Reaction(String),
+    Reaction(olo_tg::ReactionChoice),
     Link(String),
     Mention(String),
     MentionId(i64),
@@ -178,7 +178,7 @@ pub struct Laid {
     pub meta: (Line, (f32, f32)),
     /// The time sits on the picture (no text under it).
     pub meta_over: bool,
-    pub reactions: Vec<(R, Line, Line, String, bool)>,
+    pub reactions: Vec<(R, Line, Line, olo_tg::ReactionChoice, bool)>,
     pub big_emoji: Option<(Line, (f32, f32))>,
     pub avatar: bool,
 }
@@ -340,7 +340,7 @@ pub fn lay(m: &Message, place: Place, look: &Look, col: f32, time: &str, sender_
         let bubble = R::new(x, 0.0, bw, h);
         let media = R::new(if ours { bubble.right() - content.0 } else { x }, 0.0, content.0, content.1);
         let meta_pos = (if ours { bubble.right() - meta_size.0 } else { x }, content.1 + 4.0);
-        let reactions = lay_reactions(m, look, bubble.x, h + 4.0, MAX_WIDTH);
+        let reactions = lay_reactions(m, look, bubble.x, bubble.right(), h + 4.0, MAX_WIDTH.min((col - left_room).max(1.0)), ours);
         let height = reactions.last().map_or(h, |r| r.0.bottom());
         return Laid {
             shape: Shape::Bare,
@@ -554,7 +554,7 @@ pub fn lay(m: &Message, place: Place, look: &Look, col: f32, time: &str, sender_
     let x = if ours { col - w } else { left_room };
     let bubble = R::new(x, 0.0, w, h);
     let meta_x = bubble.right() - pad_x - meta_w + if meta_over { -6.0 } else { 0.0 };
-    let reactions = lay_reactions(m, look, bubble.x, bubble.bottom() + 4.0, max_w);
+    let reactions = lay_reactions(m, look, bubble.x, bubble.right(), bubble.bottom() + 4.0, max_w, ours);
     let height = reactions.last().map_or(bubble.bottom(), |r| r.0.bottom());
     let at = |p: (f32, f32)| (p.0 + x, p.1);
     Laid {
@@ -577,21 +577,57 @@ pub fn lay(m: &Message, place: Place, look: &Look, col: f32, time: &str, sender_
     }
 }
 
-fn lay_reactions(m: &Message, look: &Look, x: f32, y: f32, max_w: f32) -> Vec<(R, Line, Line, String, bool)> {
-    let mut out = Vec::new();
-    let (mut cx, mut cy) = (x, y);
+/// Ensure BMP emoji reaction strings from Telegram MTProto (which strips
+/// `U+FE0F`, e.g. `"❤"` or `"❤‍🔥"`) request colour emoji presentation instead
+/// of monochrome text glyphs or split ZWJ font runs.
+pub(crate) fn reaction_display_emoji(emoji: &str) -> String {
+    let chars: Vec<char> = emoji.chars().collect();
+    let mut out = String::with_capacity(emoji.len() + 4);
+    for (i, &c) in chars.iter().enumerate() {
+        out.push(c);
+        let at_start = i == 0 || chars[i - 1] == '\u{200D}';
+        let next = chars.get(i + 1).copied();
+        if at_start && c != '\u{FE0F}' && c != '\u{200D}' && next != Some('\u{FE0F}') && !olo_emoji::starts_emoji(c, next) {
+            out.push('\u{FE0F}');
+        }
+    }
+    out
+}
+
+fn lay_reactions(m: &Message, look: &Look, x: f32, right: f32, y: f32, max_w: f32, ours: bool) -> Vec<(R, Line, Line, olo_tg::ReactionChoice, bool)> {
+    let mut rows: Vec<Vec<(f32, Line, Line, olo_tg::ReactionChoice, bool)>> = Vec::new();
+    let mut row_w = 0.0_f32;
+    let avail = max_w.max(1.0);
     for r in &m.reactions {
         let g = line(&short_count(r.count), META + 0.5, font(FontWeight::BOLD), if r.mine { white() } else { look.link }, None);
-        let e = line(&r.emoji, 13.0, font(FontWeight::NORMAL), look.text, None);
+        let display = reaction_display_emoji(&r.emoji);
+        let e = line(&display, 13.0, font(FontWeight::NORMAL), look.text, None);
         // (Its emoji in from the chip's edge as the bubble's text is from
         // the bubble's, so they line up.)
         let w = PAD.0 + 18.0 + 4.0 + g.w + PAD.0;
-        if cx + w > x + max_w && cx > x {
-            cx = x;
-            cy += REACTION_H + 4.0;
+        let gap = if rows.last().is_some_and(|row| !row.is_empty()) { 4.0 } else { 0.0 };
+        if rows.is_empty() || (row_w + gap + w > avail && row_w > 0.0) {
+            rows.push(Vec::new());
+            row_w = 0.0;
+        } else {
+            row_w += gap;
         }
-        out.push((R::new(cx, cy, w, REACTION_H), e, g, r.emoji.clone(), r.mine));
-        cx += w + 4.0;
+        rows.last_mut().unwrap().push((w, e, g, olo_tg::ReactionChoice::from_reaction(r), r.mine));
+        row_w += w;
+    }
+    let mut out = Vec::new();
+    let mut cy = y;
+    for row in rows {
+        let total_w: f32 = row.iter().map(|(w, ..)| *w).sum::<f32>() + 4.0 * row.len().saturating_sub(1) as f32;
+        // Outgoing bubbles sit on the right edge: right-align each reaction
+        // row to `bubble.right()` (clamped >= 0) so wide reaction rows on a
+        // short "Hi" bubble never overflow off the right side of the pane.
+        let mut cx = if ours { (right - total_w).max(0.0) } else { x };
+        for (w, e, g, choice, mine) in row {
+            out.push((R::new(cx, cy, w, REACTION_H), e, g, choice, mine));
+            cx += w + 4.0;
+        }
+        cy += REACTION_H + 4.0;
     }
     out
 }
@@ -1135,5 +1171,67 @@ mod tests {
         assert!(big_emoji(&m("👍🏽 ❤\u{FE0F}")));
         assert!(!big_emoji(&m("hi 🎉")));
         assert!(!big_emoji(&m("🎉🎉🎉🎉")));
+    }
+
+    #[test]
+    fn reaction_display_restores_variation_selector_for_bmp_emoji() {
+        assert_eq!(reaction_display_emoji("❤"), "❤️");
+        assert_eq!(reaction_display_emoji("❤️"), "❤️");
+        assert_eq!(reaction_display_emoji("❤\u{200D}🔥"), "❤️\u{200D}🔥");
+        assert_eq!(reaction_display_emoji("👍"), "👍");
+        assert_eq!(reaction_display_emoji("✍"), "✍️");
+    }
+
+    #[test]
+    fn outgoing_short_message_reactions_stay_inside_column() {
+        let col = 320.0_f32;
+        let m = Message {
+            id: 1,
+            out: true,
+            text: "Hi".into(),
+            reactions: vec![
+                olo_tg::Reaction { emoji: "👍".into(), count: 1, mine: true, custom_id: None },
+                olo_tg::Reaction { emoji: "❤".into(), count: 2, mine: false, custom_id: None },
+                olo_tg::Reaction { emoji: "🔥".into(), count: 3, mine: false, custom_id: None },
+                olo_tg::Reaction { emoji: "🎉".into(), count: 4, mine: false, custom_id: None },
+            ],
+            ..Message::default()
+        };
+        let look = Look::of(&olo_kit::theme::palette());
+        let laid = lay(&m, Place { first: true, last: true, many: false }, &look, col, "8:35 PM", None, true);
+        assert_eq!(laid.reactions.len(), 4);
+        let max_right = laid.reactions.iter().map(|(r, ..)| r.right()).fold(0.0_f32, f32::max);
+        assert!((max_right - laid.bubble.right()).abs() < 0.5, "outgoing reaction row right={max_right} must align to bubble.right()={}", laid.bubble.right());
+        for (rect, ..) in &laid.reactions {
+            assert!(rect.x >= 0.0, "reaction rect x={} went negative", rect.x);
+            assert!(rect.right() <= col + 0.5, "reaction rect right={} overflowed column width {col}", rect.right());
+        }
+    }
+
+    #[test]
+    fn incoming_group_bare_reactions_stay_inside_column() {
+        let col = 274.0_f32;
+        let m = Message {
+            id: 2,
+            out: false,
+            media: Some(Media::Sticker { emoji: "😀".into(), animated: false, w: 512, h: 512 }),
+            reactions: vec![
+                olo_tg::Reaction { emoji: "👍".into(), count: 1, mine: true, custom_id: None },
+                olo_tg::Reaction { emoji: "❤".into(), count: 2, mine: false, custom_id: None },
+                olo_tg::Reaction { emoji: "🔥".into(), count: 3, mine: false, custom_id: None },
+                olo_tg::Reaction { emoji: "🎉".into(), count: 4, mine: false, custom_id: None },
+                olo_tg::Reaction { emoji: "😂".into(), count: 5, mine: false, custom_id: None },
+                olo_tg::Reaction { emoji: "😮".into(), count: 6, mine: false, custom_id: None },
+            ],
+            ..Message::default()
+        };
+        let look = Look::of(&olo_kit::theme::palette());
+        let laid = lay(&m, Place { first: true, last: true, many: true }, &look, col, "8:35 PM", None, true);
+        assert_eq!(laid.shape, Shape::Bare);
+        assert_eq!(laid.reactions.len(), 6);
+        for (rect, ..) in &laid.reactions {
+            assert!(rect.x >= AVATAR + 8.0 - 0.5, "incoming group bare reaction x={} invaded avatar gutter", rect.x);
+            assert!(rect.right() <= col + 0.5, "incoming group bare reaction right={} overflowed column width {col}", rect.right());
+        }
     }
 }

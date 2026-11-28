@@ -447,9 +447,7 @@ pub fn render(tg: &mut Tg, rect: Bounds<Pixels>, cx: &mut Cx<Tg>) -> Element {
     }
     let hover = tg.list_hover.filter(|&i| i < total);
     let h24 = tg.h24;
-    let top_of = tg.list_top.clone();
     let canvas_el = canvas(move |g, b| {
-        top_of.set(f32::from(b.origin.y));
         // It scrolls: its rows are on a grid of their own, not level
         // with the conversation's beside it.
         olo_kit::review::own_grid(g, g.content_mask().bounds);
@@ -477,9 +475,9 @@ pub fn render(tg: &mut Tg, rect: Bounds<Pixels>, cx: &mut Cx<Tg>) -> Element {
         // (The row under the pointer is lit.)
         .moves_matter_at_edges()
         .on_mouse_move(move |e: &MouseMoveEvent, cx| {
-            let at = e.position;
+            let local_y = f32::from(e.position.y - cx.listener_bounds().origin.y);
             t_move.update(cx, move |tg, cx| {
-                let i = tg.list_row_at(at);
+                let i = tg.list_row_at(local_y);
                 if i != tg.list_hover {
                     tg.list_hover = i;
                     cx.invalidate();
@@ -497,9 +495,10 @@ pub fn render(tg: &mut Tg, rect: Bounds<Pixels>, cx: &mut Cx<Tg>) -> Element {
         })
         .on_left_click(move |e: &ClickEvent, cx| {
             let ClickEvent::Mouse(mc) = e else { return };
+            let local_y = f32::from(mc.up.position.y - cx.listener_bounds().origin.y);
             let mc = mc.clone();
             t_click.update(cx, move |tg, cx| {
-                let Some(row) = tg.list_row_at(mc.up.position).and_then(|i| tg.list_rows.get(i).copied()) else { return };
+                let Some(row) = tg.list_row_at(local_y).and_then(|i| tg.list_rows.get(i).copied()) else { return };
                 let act = match row {
                     Row::Archive => {
                         tg.view.archive = true;
@@ -560,8 +559,9 @@ pub fn render(tg: &mut Tg, rect: Bounds<Pixels>, cx: &mut Cx<Tg>) -> Element {
         })
         .on_mouse_down(MouseButton::Right, move |e: &MouseDownEvent, cx| {
             let at = e.position;
+            let local_y = f32::from(at.y - cx.listener_bounds().origin.y);
             t_menu.update(cx, move |tg, cx| {
-                let row = tg.list_row_at(at).and_then(|i| tg.list_rows.get(i).copied());
+                let row = tg.list_row_at(local_y).and_then(|i| tg.list_rows.get(i).copied());
                 // The archive's row and Unknown Senders': what's done to all
                 // their chats.
                 let pile = match row {
@@ -647,12 +647,19 @@ fn group_menu(tg: &ViewRef<Tg>, group: Group, at: Point<Pixels>, cx: &mut Window
 }
 
 impl Tg {
-    /// The row under `q` (window coordinates), as last painted.
-    fn list_row_at(&self, q: Point<Pixels>) -> Option<usize> {
-        let y = f32::from(q.y) - self.list_top.get();
-        let i = (y / ROW).floor();
-        (y >= 0.0 && (i as usize) < self.list_rows.len()).then_some(i as usize)
+    /// The row at `local_y` (scroller-local y: pointer y minus
+    /// `cx.listener_bounds().origin.y`).
+    fn list_row_at(&self, local_y: f32) -> Option<usize> {
+        row_index_at(local_y, ROW, self.list_rows.len())
     }
+}
+
+pub(crate) fn row_index_at(local_y: f32, row_h: f32, len: usize) -> Option<usize> {
+    if !local_y.is_finite() || local_y < 0.0 || row_h <= 0.0 {
+        return None;
+    }
+    let i = (local_y / row_h).floor() as usize;
+    (i < len).then_some(i)
 }
 
 /// The text a one-line preview of `n` characters keeps: the first line's
