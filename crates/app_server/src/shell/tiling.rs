@@ -1429,7 +1429,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         }
         let WindowSurface::Wayland(t) = window.0.underlying_surface();
         tracing::info!(window = window.id(), "out of full screen, to be arranged");
-        smithay::wayland::shell::xdg::XdgShellHandler::unfullscreen_request(self, t.clone());
+        self.leave_fullscreen_inner(t.clone(), Some(window));
     }
 
     pub fn center_window(&mut self, window: &WindowElement) {

@@ -1,0 +1,561 @@
+//! Regression tests for fullscreen clearing on `olo-app-server`:
+//!
+//! 1. A client that never binds `wl_output` requests `set_fullscreen(None)`
+//!    and then `unset_fullscreen()`. `FullscreenSurface` must be cleared and
+//!    the rendered background must return to the non-black desktop colour.
+//! 2. A mapped fullscreen client that unmaps via a null buffer and remaps at
+//!    ordinary size must not trap the display in black fullscreen rendering.
+//! 3. With a bound `wl_output`, when window B takes fullscreen from window A:
+//!    A leaves fullscreen cleanly, a late `unset_fullscreen()` from A neither
+//!    clobbers B's fullscreen nor raises A above B, and when B exits or is
+//!    destroyed first, A remains visible/normal and the display returns to
+//!    ordinary non-black rendering.
+//! 4. Unplugging and replugging the only display (`PlugDisplay`) while a
+//!    window is fullscreen cleanly transitions it out of fullscreen instead of
+//!    stranding it invisible, and `unset_fullscreen()` against a dead
+//!    `wl_output` does not panic `app_server`.
+
+use std::{
+    collections::HashMap,
+    fs::{File, OpenOptions},
+    io::{BufRead, BufReader, Write},
+    os::{
+        fd::{AsFd, AsRawFd},
+        unix::{fs::DirBuilderExt, net::UnixStream},
+    },
+    path::{Path, PathBuf},
+    process::{Child, Command, Stdio},
+    time::{Duration, Instant},
+};
+
+use olo_protocol::{ImageFormat, Reply, Request, WindowInfo};
+use wayland_client::{
+    Connection, Dispatch, EventQueue, Proxy, QueueHandle,
+    backend::ObjectId,
+    delegate_noop,
+    protocol::{wl_buffer, wl_compositor, wl_output, wl_registry, wl_shm, wl_shm_pool, wl_surface},
+};
+use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
+
+struct ServerGuard {
+    child: Child,
+    dir: PathBuf,
+}
+
+impl Drop for ServerGuard {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+
+struct TestServer {
+    guard: ServerGuard,
+    wayland_socket: PathBuf,
+    ipc_socket: PathBuf,
+}
+
+fn mesa_egl_vendor_manifest() -> Option<PathBuf> {
+    for p in ["/usr/share/glvnd/egl_vendor.d/50_mesa.json", "/etc/glvnd/egl_vendor.d/50_mesa.json"] {
+        let pb = PathBuf::from(p);
+        if pb.is_file() {
+            return Some(pb);
+        }
+    }
+    None
+}
+
+impl TestServer {
+    fn start(size: &str) -> Self {
+        let mut dir = None;
+        for attempt in 0..32u32 {
+            let uniq = format!("olo-fullscreen-test-{}-{}-{attempt}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos());
+            let candidate = PathBuf::from("/var/tmp").join(uniq);
+            if std::fs::DirBuilder::new().mode(0o700).create(&candidate).is_ok() {
+                dir = Some(candidate);
+                break;
+            }
+        }
+        let dir = dir.expect("create private scratch dir under /var/tmp");
+        let runtime = dir.join("runtime");
+        let home = dir.join("home");
+        std::fs::DirBuilder::new().mode(0o700).create(&runtime).unwrap();
+        std::fs::DirBuilder::new().mode(0o700).create(&home).unwrap();
+        let stderr_path = dir.join("stderr.log");
+        let stderr_file = OpenOptions::new().create_new(true).write(true).open(&stderr_path).unwrap();
+
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_olo-app-server"));
+        cmd.args(["--headless", size])
+            .env_clear()
+            .env("PATH", std::env::var_os("PATH").unwrap_or_default())
+            .env("HOME", &home)
+            .env("XDG_RUNTIME_DIR", &runtime)
+            .env("XDG_CONFIG_HOME", home.join(".config"))
+            .env("XDG_STATE_HOME", home.join(".local/state"))
+            .env("XDG_DATA_HOME", home.join(".local/share"))
+            .env("OLO_REALTIME", "0")
+            // Test compositors always draw in software, never on the person's GPU.
+            .env("OLO_HEADLESS_RENDERER", "software")
+            .env("LIBGL_ALWAYS_SOFTWARE", "1")
+            .env("GALLIUM_DRIVER", "llvmpipe")
+            .env("LP_NUM_THREADS", "2")
+            .stdout(Stdio::null())
+            .stderr(Stdio::from(stderr_file));
+        if let Some(mesa) = mesa_egl_vendor_manifest() {
+            cmd.env("__EGL_VENDOR_LIBRARY_FILENAMES", mesa);
+        }
+        let child = cmd.spawn().expect("spawn headless olo-app-server");
+        let mut guard = ServerGuard { child, dir };
+
+        let deadline = Instant::now() + Duration::from_secs(15);
+        let (wayland_socket, ipc_socket) = loop {
+            if let Ok(Some(status)) = guard.child.try_wait() {
+                let log = std::fs::read_to_string(&stderr_path).unwrap_or_default();
+                panic!("headless olo-app-server exited early ({status}):\n{log}");
+            }
+            if let Ok(entries) = std::fs::read_dir(&runtime) {
+                let mut wl = None;
+                let mut ipc = None;
+                for e in entries.flatten() {
+                    let name = e.file_name().to_string_lossy().into_owned();
+                    if name.starts_with("wayland-") && !name.ends_with(".lock") {
+                        wl = Some(e.path());
+                    } else if name.starts_with("olo-wayland-") && name.ends_with(".sock") {
+                        ipc = Some(e.path());
+                    }
+                }
+                if let (Some(w), Some(i)) = (wl, ipc)
+                    && matches!(Self::ipc_request(&i, &Request::Ping), Ok(Reply::Pong { .. }))
+                {
+                    break (w, i);
+                }
+            }
+            if Instant::now() >= deadline {
+                let log = std::fs::read_to_string(&stderr_path).unwrap_or_default();
+                panic!("timed out waiting for headless olo-app-server sockets:\n{log}");
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        };
+
+        Self { guard, wayland_socket, ipc_socket }
+    }
+
+    fn ipc_request(path: &Path, req: &Request) -> std::io::Result<Reply> {
+        let mut stream = UnixStream::connect(path)?;
+        stream.set_read_timeout(Some(Duration::from_secs(5)))?;
+        stream.set_write_timeout(Some(Duration::from_secs(5)))?;
+        let line = serde_json::to_string(req).unwrap();
+        writeln!(stream, "{line}")?;
+        let mut reader = BufReader::new(stream);
+        let mut out = String::new();
+        reader.read_line(&mut out)?;
+        serde_json::from_str::<Reply>(out.trim()).map_err(|e| std::io::Error::other(format!("bad reply {out:?}: {e}")))
+    }
+
+    fn request(&self, req: &Request) -> Reply {
+        Self::ipc_request(&self.ipc_socket, req).expect("ipc request")
+    }
+
+    fn ping(&self) {
+        match self.request(&Request::Ping) {
+            Reply::Pong { .. } => {}
+            other => panic!("unexpected ping reply: {other:?}"),
+        }
+    }
+
+    fn output_logical_size(&self) -> (String, (i32, i32)) {
+        match self.request(&Request::Outputs) {
+            Reply::Outputs { outputs } => {
+                let o = outputs.first().expect("at least one headless output");
+                let mode = o.current_mode.as_ref().expect("current mode");
+                let w = ((mode.width as f64) / o.scale).round() as i32;
+                let h = ((mode.height as f64) / o.scale).round() as i32;
+                (o.name.clone(), (w, h))
+            }
+            other => panic!("unexpected outputs reply: {other:?}"),
+        }
+    }
+
+    fn list_windows(&self) -> Vec<WindowInfo> {
+        match self.request(&Request::ListWindows) {
+            Reply::Windows { windows } => windows,
+            other => panic!("unexpected list_windows reply: {other:?}"),
+        }
+    }
+
+    fn plug_display(&self, name: &str, plugged: bool) {
+        match self.request(&Request::PlugDisplay { name: name.to_string(), plugged }) {
+            Reply::Ok => {}
+            other => panic!("plug_display({name}, {plugged}) failed: {other:?}"),
+        }
+    }
+
+    fn screenshot_pixel(&self, tag: &str, x: u32, y: u32) -> [u8; 3] {
+        let path = self.guard.dir.join(format!("shot-{tag}.png"));
+        match self.request(&Request::Screenshot { path: path.to_string_lossy().into_owned(), output: None, window: None, border: true, pointer: false, format: ImageFormat::Png, as_shown: true }) {
+            Reply::Ok => {}
+            other => panic!("screenshot({tag}) failed: {other:?}"),
+        }
+        let img = image::open(&path).expect("open screenshot png").to_rgb8();
+        let px = img.get_pixel(x.min(img.width() - 1), y.min(img.height() - 1));
+        px.0
+    }
+}
+
+struct ClientState {
+    bind_output: bool,
+    compositor: Option<wl_compositor::WlCompositor>,
+    shm: Option<wl_shm::WlShm>,
+    wm: Option<xdg_wm_base::XdgWmBase>,
+    outputs: Vec<wl_output::WlOutput>,
+    configured: HashMap<ObjectId, usize>,
+    sync_done: usize,
+}
+
+impl ClientState {
+    fn new(bind_output: bool) -> Self {
+        Self { bind_output, compositor: None, shm: None, wm: None, outputs: Vec::new(), configured: HashMap::new(), sync_done: 0 }
+    }
+}
+
+impl Dispatch<wl_registry::WlRegistry, ()> for ClientState {
+    fn event(app: &mut Self, registry: &wl_registry::WlRegistry, event: wl_registry::Event, _: &(), _: &Connection, qh: &QueueHandle<Self>) {
+        if let wl_registry::Event::Global { name, interface, version } = event {
+            match interface.as_str() {
+                "wl_compositor" => app.compositor = Some(registry.bind(name, version.min(4), qh, ())),
+                "wl_shm" => app.shm = Some(registry.bind(name, 1, qh, ())),
+                "xdg_wm_base" => app.wm = Some(registry.bind(name, version.min(2), qh, ())),
+                "wl_output" if app.bind_output => app.outputs.push(registry.bind(name, version.min(4), qh, ())),
+                _ => {}
+            }
+        }
+    }
+}
+
+impl Dispatch<xdg_wm_base::XdgWmBase, ()> for ClientState {
+    fn event(_: &mut Self, wm: &xdg_wm_base::XdgWmBase, event: xdg_wm_base::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        if let xdg_wm_base::Event::Ping { serial } = event {
+            wm.pong(serial);
+        }
+    }
+}
+
+impl Dispatch<xdg_surface::XdgSurface, ()> for ClientState {
+    fn event(app: &mut Self, s: &xdg_surface::XdgSurface, event: xdg_surface::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        if let xdg_surface::Event::Configure { serial } = event {
+            s.ack_configure(serial);
+            *app.configured.entry(s.id()).or_default() += 1;
+        }
+    }
+}
+
+impl Dispatch<wayland_client::protocol::wl_callback::WlCallback, ()> for ClientState {
+    fn event(app: &mut Self, _: &wayland_client::protocol::wl_callback::WlCallback, event: wayland_client::protocol::wl_callback::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        if let wayland_client::protocol::wl_callback::Event::Done { .. } = event {
+            app.sync_done += 1;
+        }
+    }
+}
+
+delegate_noop!(ClientState: ignore wl_compositor::WlCompositor);
+delegate_noop!(ClientState: ignore wl_shm::WlShm);
+delegate_noop!(ClientState: ignore wl_shm_pool::WlShmPool);
+delegate_noop!(ClientState: ignore wl_buffer::WlBuffer);
+delegate_noop!(ClientState: ignore wl_surface::WlSurface);
+delegate_noop!(ClientState: ignore wl_output::WlOutput);
+delegate_noop!(ClientState: ignore xdg_toplevel::XdgToplevel);
+
+/// Pump Wayland events with a hard deadline so a stalled compositor cannot hang the test.
+fn pump_until(conn: &Connection, queue: &mut EventQueue<ClientState>, app: &mut ClientState, deadline: Instant, desc: &str, mut done: impl FnMut(&ClientState) -> bool) {
+    loop {
+        queue.flush().expect("wayland flush");
+        queue.dispatch_pending(app).expect("wayland dispatch_pending");
+        if done(app) {
+            return;
+        }
+        let now = Instant::now();
+        assert!(now < deadline, "timed out waiting for Wayland state: {desc}");
+        let rem_ms = (deadline - now).as_millis().min(50) as i32;
+        if let Some(guard) = queue.prepare_read() {
+            let mut pfd = libc::pollfd { fd: guard.connection_fd().as_raw_fd(), events: libc::POLLIN, revents: 0 };
+            // SAFETY: single valid pollfd struct for the Wayland connection fd.
+            let r = unsafe { libc::poll(&mut pfd, 1, rem_ms) };
+            if r < 0 {
+                let err = std::io::Error::last_os_error();
+                if err.kind() == std::io::ErrorKind::Interrupted {
+                    continue;
+                }
+                panic!("poll failed waiting for {desc}: {err}");
+            }
+            if r > 0 {
+                guard.read().expect("wayland read");
+            }
+        }
+        queue.dispatch_pending(app).expect("wayland dispatch_pending");
+        let _ = conn;
+    }
+}
+
+fn sync_with_deadline(conn: &Connection, queue: &mut EventQueue<ClientState>, app: &mut ClientState, timeout: Duration, desc: &str) {
+    let deadline = Instant::now() + timeout;
+    let before = app.sync_done;
+    let qh = queue.handle();
+    let _cb = conn.display().sync(&qh, ());
+    pump_until(conn, queue, app, deadline, desc, |a| a.sync_done > before);
+}
+
+struct TestWindow {
+    surface: wl_surface::WlSurface,
+    xdg_surface: xdg_surface::XdgSurface,
+    toplevel: xdg_toplevel::XdgToplevel,
+    _pool: wl_shm_pool::WlShmPool,
+    buffer: wl_buffer::WlBuffer,
+    _file: File,
+}
+
+impl TestWindow {
+    fn new(dir: &Path, title: &str, w: i32, h: i32, conn: &Connection, app: &mut ClientState, queue: &mut EventQueue<ClientState>) -> Self {
+        let qh = queue.handle();
+        let surface = app.compositor.as_ref().unwrap().create_surface(&qh, ());
+        let xdg_surface = app.wm.as_ref().unwrap().get_xdg_surface(&surface, &qh, ());
+        let toplevel = xdg_surface.get_toplevel(&qh, ());
+        toplevel.set_title(title.to_string());
+        toplevel.set_app_id("olo.test.fullscreen".to_string());
+        surface.commit();
+
+        let sid = xdg_surface.id();
+        let before = app.configured.get(&sid).copied().unwrap_or(0);
+        pump_until(conn, queue, app, Instant::now() + Duration::from_secs(5), &format!("initial configure for {title}"), |a| a.configured.get(&sid).copied().unwrap_or(0) > before);
+
+        let stride = w * 4;
+        let len = (stride * h) as usize;
+        let path = dir.join(format!("shm-{title}.bin"));
+        let mut file = OpenOptions::new().read(true).write(true).create(true).truncate(true).open(&path).unwrap();
+        // Solid bright yellow-white pixels so the window is unmistakably distinct from both
+        // black fullscreen clear and the blue workspace background.
+        file.write_all(&vec![0xf0u8; len]).unwrap();
+        let pool = app.shm.as_ref().unwrap().create_pool(file.as_fd(), len as i32, &qh, ());
+        let buffer = pool.create_buffer(0, w, h, stride, wl_shm::Format::Argb8888, &qh, ());
+        surface.attach(Some(&buffer), 0, 0);
+        surface.commit();
+        sync_with_deadline(conn, queue, app, Duration::from_secs(2), &format!("initial commit for {title}"));
+
+        Self { surface, xdg_surface, toplevel, _pool: pool, buffer, _file: file }
+    }
+
+    fn commit(&self, conn: &Connection, app: &mut ClientState, queue: &mut EventQueue<ClientState>) {
+        self.surface.attach(Some(&self.buffer), 0, 0);
+        self.surface.commit();
+        sync_with_deadline(conn, queue, app, Duration::from_secs(2), "window commit");
+    }
+
+    fn unmap_and_remap(&self, conn: &Connection, app: &mut ClientState, queue: &mut EventQueue<ClientState>) {
+        // Null-buffer commit resets the xdg role in Smithay, which triggers a
+        // fresh initial configure on the unmap commit (or on the next empty
+        // commit). Wait for that configure, then re-attach our small buffer.
+        let sid = self.xdg_surface.id();
+        let before = app.configured.get(&sid).copied().unwrap_or(0);
+        self.surface.attach(None, 0, 0);
+        self.surface.commit();
+        pump_until(conn, queue, app, Instant::now() + Duration::from_secs(5), "remap configure after null-buffer unmap", |a| a.configured.get(&sid).copied().unwrap_or(0) > before);
+        self.commit(conn, app, queue);
+    }
+
+    fn destroy(self, conn: &Connection, app: &mut ClientState, queue: &mut EventQueue<ClientState>) {
+        self.toplevel.destroy();
+        self.xdg_surface.destroy();
+        self.surface.destroy();
+        sync_with_deadline(conn, queue, app, Duration::from_secs(2), "window destroy");
+    }
+}
+
+fn connect_client(server: &TestServer, bind_output: bool) -> (Connection, EventQueue<ClientState>, ClientState) {
+    let stream = UnixStream::connect(&server.wayland_socket).expect("connect wayland");
+    let conn = Connection::from_socket(stream).expect("wayland connection");
+    let mut queue = conn.new_event_queue::<ClientState>();
+    let qh = queue.handle();
+    let _registry = conn.display().get_registry(&qh, ());
+    let mut app = ClientState::new(bind_output);
+    pump_until(&conn, &mut queue, &mut app, Instant::now() + Duration::from_secs(5), "globals", |a| {
+        a.compositor.is_some() && a.shm.is_some() && a.wm.is_some() && (!bind_output || !a.outputs.is_empty())
+    });
+    (conn, queue, app)
+}
+
+fn wait_for(server: &TestServer, conn: &Connection, app: &mut ClientState, queue: &mut EventQueue<ClientState>, desc: &str, pred: impl Fn(&[WindowInfo]) -> bool) -> Vec<WindowInfo> {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        sync_with_deadline(conn, queue, app, Duration::from_millis(100), desc);
+        let windows = server.list_windows();
+        if pred(&windows) {
+            return windows;
+        }
+        assert!(Instant::now() < deadline, "timed out waiting for {desc}; last windows = {windows:#?}");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+/// Assert the bottom-right presented background pixel (1270, 790) outside our
+/// small 160×120 / 150×110 windows is NOT pure black (`CLEAR_COLOR_FULLSCREEN`).
+fn assert_background_not_fullscreen_black(server: &TestServer, tag: &str) {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        let px = server.screenshot_pixel(tag, 1270, 790);
+        if px != [0, 0, 0] {
+            return;
+        }
+        assert!(Instant::now() < deadline, "screen stayed stuck on black CLEAR_COLOR_FULLSCREEN at {tag}: pixel = {px:?}");
+        std::thread::sleep(Duration::from_millis(30));
+    }
+}
+
+/// Assert the presented frame actually enters fullscreen black (`[0, 0, 0]`)
+/// before testing that exiting fullscreen restores the desktop background.
+fn assert_background_is_fullscreen_black(server: &TestServer, tag: &str) {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        let px = server.screenshot_pixel(tag, 1270, 790);
+        if px == [0, 0, 0] {
+            return;
+        }
+        assert!(Instant::now() < deadline, "expected black fullscreen background at {tag}, got pixel = {px:?}");
+        std::thread::sleep(Duration::from_millis(30));
+    }
+}
+
+#[test]
+fn fullscreen_without_bound_wl_output_clears_on_unfullscreen_and_null_unmap() {
+    let server = TestServer::start("1280x800");
+    let (_output_name, full) = server.output_logical_size();
+    let (conn, mut queue, mut app) = connect_client(&server, false);
+    assert!(app.outputs.is_empty());
+
+    // 1. Open Window A without ever binding `wl_output`.
+    let win_a = TestWindow::new(&server.guard.dir, "win-a", 160, 120, &conn, &mut app, &mut queue);
+    let wins = wait_for(&server, &conn, &mut app, &mut queue, "win-a mapped", |ws| ws.iter().any(|w| w.title == "win-a" && w.frame.is_some()));
+    let a0 = wins.iter().find(|w| w.title == "win-a").unwrap();
+    assert!(!a0.fullscreen);
+    assert_ne!((a0.frame.as_ref().unwrap().width, a0.frame.as_ref().unwrap().height), full);
+
+    // 2. Request fullscreen with `output = None` and no bound `wl_output`.
+    win_a.toplevel.set_fullscreen(None);
+    sync_with_deadline(&conn, &mut queue, &mut app, Duration::from_secs(2), "set_fullscreen");
+    win_a.commit(&conn, &mut app, &mut queue);
+    wait_for(&server, &conn, &mut app, &mut queue, "win-a fullscreen", |ws| ws.iter().any(|w| w.title == "win-a" && w.fullscreen && w.frame.as_ref().is_some_and(|f| (f.width, f.height) == full)));
+    assert_background_is_fullscreen_black(&server, "during-fullscreen");
+
+    // 3. Exit fullscreen. Even though `state.fullscreen_output` was `None`,
+    //    `FullscreenSurface` must clear and the rendered background must
+    //    return to the non-black desktop colour.
+    win_a.toplevel.unset_fullscreen();
+    sync_with_deadline(&conn, &mut queue, &mut app, Duration::from_secs(2), "unset_fullscreen");
+    win_a.commit(&conn, &mut app, &mut queue);
+    wait_for(&server, &conn, &mut app, &mut queue, "win-a unfullscreen", |ws| ws.iter().any(|w| w.title == "win-a" && !w.fullscreen && w.frame.as_ref().is_some_and(|f| (f.width, f.height) != full)));
+    assert_background_not_fullscreen_black(&server, "after-unfullscreen");
+
+    // 4. Null-buffer unmap while fullscreen, then remap at ordinary size:
+    //    must not resurrect black fullscreen rendering.
+    win_a.toplevel.set_fullscreen(None);
+    sync_with_deadline(&conn, &mut queue, &mut app, Duration::from_secs(2), "set_fullscreen 2");
+    win_a.commit(&conn, &mut app, &mut queue);
+    let wins = wait_for(&server, &conn, &mut app, &mut queue, "win-a fullscreen 2", |ws| {
+        ws.iter().any(|w| w.title == "win-a" && w.fullscreen && w.frame.as_ref().is_some_and(|f| (f.width, f.height) == full))
+    });
+    let win_a_id = wins.iter().find(|w| w.title == "win-a").unwrap().id;
+    assert_background_is_fullscreen_black(&server, "during-fullscreen-2");
+
+    win_a.unmap_and_remap(&conn, &mut app, &mut queue);
+    wait_for(&server, &conn, &mut app, &mut queue, "win-a remapped normal", |ws| ws.iter().any(|w| w.id == win_a_id && !w.fullscreen && w.frame.as_ref().is_some_and(|f| (f.width, f.height) != full)));
+    assert_background_not_fullscreen_black(&server, "after-null-unmap");
+
+    win_a.destroy(&conn, &mut app, &mut queue);
+}
+
+#[test]
+fn bound_output_takeover_destroy_and_single_display_unplug_replug() {
+    let server = TestServer::start("1280x800");
+    let (output_name, full) = server.output_logical_size();
+    let (conn, mut queue, mut app) = connect_client(&server, true);
+    let wl_out = app.outputs[0].clone();
+
+    // 1. Create B first, then A above B, both with a bound `wl_output` so
+    //    `state.fullscreen_output` is `Some(...)`. Having A above B tests
+    //    that B's takeover raises B above A so evicted A cannot render over B.
+    let win_b = TestWindow::new(&server.guard.dir, "win-b", 150, 110, &conn, &mut app, &mut queue);
+    let win_a = TestWindow::new(&server.guard.dir, "win-a", 160, 120, &conn, &mut app, &mut queue);
+    let wins =
+        wait_for(&server, &conn, &mut app, &mut queue, "a and b mapped", |ws| ws.iter().any(|w| w.title == "win-a" && w.frame.is_some()) && ws.iter().any(|w| w.title == "win-b" && w.frame.is_some()));
+    let a_orig_frame = wins.iter().find(|w| w.title == "win-a").unwrap().frame.clone().unwrap();
+    assert!(wins.iter().find(|w| w.title == "win-a").unwrap().stack.unwrap() < wins.iter().find(|w| w.title == "win-b").unwrap().stack.unwrap(), "precondition: A starts above B");
+
+    win_a.toplevel.set_fullscreen(Some(&wl_out));
+    sync_with_deadline(&conn, &mut queue, &mut app, Duration::from_secs(2), "a fullscreen");
+    win_a.commit(&conn, &mut app, &mut queue);
+    wait_for(&server, &conn, &mut app, &mut queue, "a fullscreen", |ws| ws.iter().any(|w| w.title == "win-a" && w.fullscreen && w.frame.as_ref().is_some_and(|f| (f.width, f.height) == full)));
+
+    // 2. B takes fullscreen on the same output while A was above B: A must be
+    //    cleanly transitioned out of fullscreen and B must sit above A so A
+    //    does not render in front of fullscreen B.
+    win_b.toplevel.set_fullscreen(Some(&wl_out));
+    sync_with_deadline(&conn, &mut queue, &mut app, Duration::from_secs(2), "b fullscreen");
+    win_b.commit(&conn, &mut app, &mut queue);
+    let wins = wait_for(&server, &conn, &mut app, &mut queue, "b takes fullscreen over a", |ws| {
+        ws.iter().any(|w| w.title == "win-a" && !w.fullscreen) && ws.iter().any(|w| w.title == "win-b" && w.fullscreen && w.frame.as_ref().is_some_and(|f| (f.width, f.height) == full))
+    });
+    let stack_a_before = wins.iter().find(|w| w.title == "win-a").unwrap().stack.unwrap();
+    let stack_b_before = wins.iter().find(|w| w.title == "win-b").unwrap().stack.unwrap();
+    assert!(stack_b_before < stack_a_before, "takeover must raise B above displaced A");
+
+    // 3. A late unset_fullscreen from A must NOT clear B's fullscreen and must
+    //    NOT raise A in front of B (verified after a real Wayland sync barrier).
+    win_a.toplevel.unset_fullscreen();
+    sync_with_deadline(&conn, &mut queue, &mut app, Duration::from_secs(2), "a late unset");
+    win_a.commit(&conn, &mut app, &mut queue);
+    sync_with_deadline(&conn, &mut queue, &mut app, Duration::from_secs(2), "a late unset commit");
+    let wins = server.list_windows();
+    assert!(wins.iter().any(|w| w.title == "win-b" && w.fullscreen && w.frame.as_ref().is_some_and(|f| (f.width, f.height) == full)));
+    let stack_a = wins.iter().find(|w| w.title == "win-a").unwrap().stack.unwrap();
+    let stack_b = wins.iter().find(|w| w.title == "win-b").unwrap().stack.unwrap();
+    assert!(stack_b < stack_a, "late unset on A must not raise A above fullscreen B");
+
+    // 4. Destroy fullscreen B without unset_fullscreen(): display must return
+    //    to normal non-black rendering and A must remain ordinary & visible.
+    win_b.destroy(&conn, &mut app, &mut queue);
+    let wins = wait_for(&server, &conn, &mut app, &mut queue, "b destroyed", |ws| !ws.iter().any(|w| w.title == "win-b"));
+    let a = wins.iter().find(|w| w.title == "win-a").unwrap();
+    assert!(!a.fullscreen);
+    assert_ne!((a.frame.as_ref().unwrap().width, a.frame.as_ref().unwrap().height), full);
+    assert_background_not_fullscreen_black(&server, "after-b-destroy");
+
+    // 5. Single-display unplug + replug while A is fullscreen: compositor-side
+    //    unplug cleanup must transition A out of fullscreen WITHOUT any client
+    //    unset_fullscreen, preserving A's normal coordinates across unplug/replug.
+    win_a.toplevel.set_fullscreen(Some(&wl_out));
+    sync_with_deadline(&conn, &mut queue, &mut app, Duration::from_secs(2), "a fullscreen before unplug");
+    win_a.commit(&conn, &mut app, &mut queue);
+    wait_for(&server, &conn, &mut app, &mut queue, "a fullscreen before unplug", |ws| {
+        ws.iter().any(|w| w.title == "win-a" && w.fullscreen && w.frame.as_ref().is_some_and(|f| (f.width, f.height) == full))
+    });
+
+    server.plug_display(&output_name, false);
+    // Compositor's unplug leave_fullscreen must clear A's fullscreen flag on
+    // its own (no client unset_fullscreen sent).
+    sync_with_deadline(&conn, &mut queue, &mut app, Duration::from_secs(2), "after unplug configure");
+    wait_for(&server, &conn, &mut app, &mut queue, "a left fullscreen on unplug", |ws| ws.iter().any(|w| w.title == "win-a" && !w.fullscreen));
+
+    server.plug_display(&output_name, true);
+    let wins = wait_for(&server, &conn, &mut app, &mut queue, "a restored after replug", |ws| {
+        ws.iter().any(|w| w.title == "win-a" && !w.fullscreen && w.frame.as_ref().is_some_and(|f| (f.width, f.height) != full))
+    });
+    let a_after = wins.iter().find(|w| w.title == "win-a").unwrap().frame.as_ref().unwrap();
+    assert_eq!((a_after.x, a_after.y), (a_orig_frame.x, a_orig_frame.y), "unplug/replug must preserve A's ordinary position");
+    assert_background_not_fullscreen_black(&server, "after-replug");
+
+    // A redundant late unset_fullscreen after replug must also succeed cleanly.
+    win_a.toplevel.unset_fullscreen();
+    sync_with_deadline(&conn, &mut queue, &mut app, Duration::from_secs(2), "late unset after replug");
+    server.ping();
+
+    win_a.destroy(&conn, &mut app, &mut queue);
+}

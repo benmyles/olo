@@ -99,7 +99,9 @@ impl<BackendData: Backend> XdgShellHandler for AnvilState<BackendData> {
     fn toplevel_destroyed(&mut self, surface: ToplevelSurface) {
         // A clipboard tool's window, done: the keyboard back where it was.
         if let Some(i) = self.clipboard_helpers.iter().position(|(w, _)| w.0.toplevel().is_some_and(|t| t == &surface)) {
-            let (_, before) = self.clipboard_helpers.remove(i);
+            let (helper, before) = self.clipboard_helpers.remove(i);
+            helper.meta().fullscreen.set(false);
+            self.clear_fullscreen_surface(surface.wl_surface(), None);
             // (Once the helper's client is gone, if it's going: see below.)
             self.handle.insert_idle(move |state| match before.filter(|w| state.space.element_location(w).is_some()) {
                 Some(w) => state.focus_window(&w),
@@ -110,8 +112,11 @@ impl<BackendData: Backend> XdgShellHandler for AnvilState<BackendData> {
         // When the focused window goes, the next one down takes focus (an
         // alert closing hands the keyboard back to its document).
         let Some(window) = self.all_windows().into_iter().find(|w| w.0.toplevel().is_some_and(|t| t == &surface)) else {
+            self.clear_fullscreen_surface(surface.wl_surface(), None);
             return;
         };
+        window.meta().fullscreen.set(false);
+        self.clear_fullscreen_surface(surface.wl_surface(), None);
         self.remember_placement(&window);
         if self.space.element_location(&window).is_none() {
             return; // parked: not on screen, nothing to refocus
@@ -218,7 +223,7 @@ impl<BackendData: Backend> XdgShellHandler for AnvilState<BackendData> {
         }
     }
 
-    fn fullscreen_request(&mut self, surface: ToplevelSurface, mut wl_output: Option<wl_output::WlOutput>) {
+    fn fullscreen_request(&mut self, surface: ToplevelSurface, wl_output: Option<wl_output::WlOutput>) {
         // (A pointer its program hid while it rested: hidden only in full screen.)
         self.handle.insert_idle(|state| state.pointer_hide_apply());
         // NOTE: This is only one part of the solution. We can set the
@@ -228,13 +233,16 @@ impl<BackendData: Backend> XdgShellHandler for AnvilState<BackendData> {
         // (Hidden too, on another workspace or in the scratchpad: its state
         // is the app's either way, and kept apart they disagreed.)
         let window = self.all_windows().into_iter().find(|window| window.wl_surface().map(|s| &*s == wl_surface).unwrap_or(false));
-        // The display asked for, else the one the window is on (where most
-        // of it is: Quick Look on the display it opened on), else the one
-        // the person is at. Its size and the display it fills are the same
-        // one's.
+        // The display asked for (resolving a mirror to its source, and
+        // requiring a mapped display), else the one the window is on (where
+        // most of it is: Quick Look on the display it opened on), else the
+        // one the person is at. Its size and the display it fills are the
+        // same one's.
         let output = wl_output
             .as_ref()
             .and_then(Output::from_resource)
+            .map(|o| crate::render::mirror_source(&o).unwrap_or(o))
+            .filter(|o| self.space.output_geometry(o).is_some())
             .or_else(|| window.as_ref().and_then(|w| self.display_of(w)))
             .or_else(|| self.space.output_under(self.pointer.current_location()).next().cloned())
             .or_else(|| self.space.outputs().next().cloned());
@@ -245,16 +253,36 @@ impl<BackendData: Backend> XdgShellHandler for AnvilState<BackendData> {
                 Ok(client) => client,
                 Err(_) => return,
             };
-            for output in output.client_outputs(&client) {
-                wl_output = Some(output);
+            // Only store a `wl_output` that actually belongs to `output`.
+            let mut fullscreen_output = wl_output.filter(|r| Output::from_resource(r).as_ref() == Some(&output));
+            for client_output in output.client_outputs(&client) {
+                fullscreen_output = Some(client_output);
             }
             // Full screen on one display only: off any other it filled.
-            for o in self.space.outputs() {
+            let others: Vec<Output> = self.space.outputs().chain(self.mirrors.iter()).filter(|o| **o != output).cloned().collect();
+            let mut cleared_others = Vec::new();
+            for o in others {
                 if let Some(f) = o.user_data().get::<FullscreenSurface>()
-                    && f.get().is_some_and(|w| w == window)
-                    && *o != output
+                    && f.clear_if(|w| *w == window).is_some()
                 {
-                    f.clear();
+                    self.backend_data.reset_buffers(&o);
+                    cleared_others.push(o);
+                }
+            }
+            if !cleared_others.is_empty() {
+                self.backend_data.wake(Some(&cleared_others));
+            }
+            // If another live window currently fills `output`, transition it
+            // out of fullscreen cleanly before handing the slot to `window`
+            // so closing `window` later cannot strand the predecessor with
+            // `meta().fullscreen == true` and no output slot.
+            if let Some(prev) = output.user_data().get::<FullscreenSurface>().and_then(FullscreenSurface::get)
+                && prev != window
+            {
+                self.leave_fullscreen(&prev);
+                let prev_above = self.space.elements().position(|w| w == &window).zip(self.space.elements().position(|w| w == &prev)).is_some_and(|(wi, pi)| wi < pi);
+                if prev_above {
+                    self.space.raise_element_above(&window, &prev, false);
                 }
             }
             // (Its place and size kept the first time, not again from full
@@ -269,7 +297,7 @@ impl<BackendData: Backend> XdgShellHandler for AnvilState<BackendData> {
             surface.with_pending_state(|state| {
                 state.states.set(xdg_toplevel::State::Fullscreen);
                 state.size = Some(geometry.size);
-                state.fullscreen_output = wl_output;
+                state.fullscreen_output = fullscreen_output;
             });
             output.user_data().insert_if_missing(FullscreenSurface::default);
             output.user_data().get::<FullscreenSurface>().unwrap().set(window.clone());
@@ -296,43 +324,7 @@ impl<BackendData: Backend> XdgShellHandler for AnvilState<BackendData> {
     }
 
     fn unfullscreen_request(&mut self, surface: ToplevelSurface) {
-        // (A pointer its program hid while it rested: hidden only in full screen.)
-        self.handle.insert_idle(|state| state.pointer_hide_apply());
-        // Back where it was and as big, as it went full screen.
-        let window = self.all_windows().into_iter().find(|w| w.wl_surface().as_deref() == Some(surface.wl_surface()));
-        let before = window.as_ref().and_then(|w| w.meta().before_fullscreen.take());
-        let ret = surface.with_pending_state(|state| {
-            state.states.unset(xdg_toplevel::State::Fullscreen);
-            state.size = before.map(|r| r.size);
-            state.fullscreen_output.take()
-        });
-        if let Some(w) = &window {
-            w.meta().fullscreen.set(false);
-            if let Some(r) = before {
-                // (Hidden, where it comes back to; not shown now.)
-                if self.parked.0.borrow().contains(w) {
-                    w.meta().saved_location.set(r.loc);
-                } else {
-                    self.space.map_element(w.clone(), r.loc, false);
-                }
-            }
-        }
-        if let Some(output) = ret {
-            let output = Output::from_resource(&output).unwrap();
-            if let Some(fullscreen) = output.user_data().get::<FullscreenSurface>() {
-                trace!("Unfullscreening: {:?}", fullscreen.get());
-                fullscreen.clear();
-                self.backend_data.reset_buffers(&output);
-            }
-        }
-
-        // The protocol demands us to always reply with a configure,
-        // regardless of we fulfilled the request or not
-        if surface.is_initial_configure_sent() {
-            surface.send_configure();
-        } else {
-            // Will be sent during initial configure
-        }
+        self.leave_fullscreen_inner(surface, None);
     }
 
     fn maximize_request(&mut self, surface: ToplevelSurface) {
@@ -1073,6 +1065,83 @@ fn surface_initial_mapped(surface: &WlSurface) -> bool {
 }
 
 impl<BackendData: Backend> AnvilState<BackendData> {
+    /// Transition `surface` (and `known`, if already held by the caller — e.g.
+    /// a window still in `waiting_for_display`) out of fullscreen cleanly:
+    /// clears `meta().fullscreen`, restores its pre-fullscreen size & position
+    /// without raising it or prematurely mapping a waiting window, preserves
+    /// any pending size on a redundant unset for an already-normal window, and
+    /// clears `FullscreenSurface` on every output holding it.
+    pub(crate) fn leave_fullscreen_inner(&mut self, surface: ToplevelSurface, known: Option<&WindowElement>) {
+        // (A pointer its program hid while it rested: hidden only in full screen.)
+        self.handle.insert_idle(|state| state.pointer_hide_apply());
+        let window = known.cloned().or_else(|| self.all_windows().into_iter().find(|w| w.wl_surface().as_deref() == Some(surface.wl_surface())));
+        let before = window.as_ref().and_then(|w| w.meta().before_fullscreen.take());
+        let was_fullscreen = window.as_ref().is_some_and(|w| w.meta().fullscreen.get()) || surface.with_pending_state(|state| state.states.contains(xdg_toplevel::State::Fullscreen));
+        let ret = surface.with_pending_state(|state| {
+            state.states.unset(xdg_toplevel::State::Fullscreen);
+            // Only overwrite pending size when actually leaving fullscreen (or
+            // when a saved pre-fullscreen frame is present); a redundant late
+            // unset after a compositor-initiated leave must keep the pending
+            // restore size already configured for the window.
+            if let Some(r) = before {
+                state.size = Some(r.size);
+            } else if was_fullscreen {
+                state.size = None;
+            }
+            state.fullscreen_output.take()
+        });
+        if let Some(w) = &window {
+            w.meta().fullscreen.set(false);
+            if let Some(r) = before {
+                // Keep existing Z-order for an already-mapped window so a late
+                // unset cannot raise it in front of a newer fullscreen window,
+                // and never map a window still waiting for its saved display.
+                if self.parked.0.borrow().contains(w) {
+                    w.meta().saved_location.set(r.loc);
+                } else if self.space.element_location(w).is_some() {
+                    self.space.relocate_element(w, r.loc);
+                }
+            }
+        }
+        // Clear `FullscreenSurface` on every output holding this window,
+        // even when `state.fullscreen_output` was `None` (client had not
+        // bound that output's `wl_output`) or its resource is gone, and
+        // without clobbering another window's fullscreen slot.
+        self.clear_fullscreen_surface(surface.wl_surface(), ret.as_ref());
+
+        // The protocol demands us to always reply with a configure,
+        // regardless of we fulfilled the request or not
+        if surface.is_initial_configure_sent() {
+            surface.send_configure();
+        } else {
+            // Will be sent during initial configure
+        }
+    }
+
+    /// Remove `wl_surface` from any output's [`FullscreenSurface`] slot
+    /// without clobbering another window's fullscreen slot or requiring
+    /// `state.fullscreen_output` to have been bound by the client.
+    pub(crate) fn clear_fullscreen_surface(&mut self, wl_surface: &WlSurface, hint: Option<&wl_output::WlOutput>) {
+        let mut outputs: Vec<Output> = self.space.outputs().chain(self.mirrors.iter()).cloned().collect();
+        if let Some(output) = hint.and_then(Output::from_resource)
+            && !outputs.contains(&output)
+        {
+            outputs.push(output);
+        }
+        let mut cleared = Vec::new();
+        for output in outputs {
+            let Some(fullscreen) = output.user_data().get::<FullscreenSurface>() else { continue };
+            if let Some(w) = fullscreen.clear_if(|w| w.wl_surface().as_deref() == Some(wl_surface)) {
+                trace!("Unfullscreening: {:?}", w);
+                self.backend_data.reset_buffers(&output);
+                cleared.push(output);
+            }
+        }
+        if !cleared.is_empty() {
+            self.backend_data.wake(Some(&cleared));
+        }
+    }
+
     /// A window's first commit with content: put it where it goes (back
     /// where it was, or over its parent) before it is drawn. From the
     /// compositor's commit handler, once it has taken the buffer in and the

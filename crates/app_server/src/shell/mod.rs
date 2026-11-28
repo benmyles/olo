@@ -102,18 +102,27 @@ impl FullscreenSurface {
     pub fn clear(&self) -> Option<WindowElement> {
         self.0.borrow_mut().take()
     }
+
+    /// Clear and return the stored window if it satisfies `pred` (or is no
+    /// longer alive), leaving any other window's fullscreen slot untouched.
+    pub fn clear_if(&self, pred: impl FnOnce(&WindowElement) -> bool) -> Option<WindowElement> {
+        let mut slot = self.0.borrow_mut();
+        if slot.as_ref().is_some_and(|w| !w.alive() || pred(w)) { slot.take() } else { None }
+    }
 }
 
 /// The window filling `output` full screen, while it shows there: on the
 /// workspace showing (parked on another, by a switch or a move, it's
 /// kept as the display's for when it's back, but not drawn over this
 /// one or given its clicks: a full-screen Viewer stayed over workspace 2
-/// after a switch to it; tile-qa), and not in Rescue.
+/// after a switch to it; tile-qa), still full screen (a window that left
+/// full screen must never trap the display in fullscreen rendering), and
+/// not in Rescue.
 pub fn shown_fullscreen(space: &Space<WindowElement>, output: &Output) -> Option<WindowElement> {
     let w = output.user_data().get::<FullscreenSurface>()?.get()?;
     // (And on this display: put on another meanwhile, it isn't drawn
     // filling this one.)
-    (space.element_location(&w).is_some() && !crate::rescue::active() && space.outputs_for_element(&w).contains(output)).then_some(w)
+    (w.meta().fullscreen.get() && space.element_location(&w).is_some() && !crate::rescue::active() && space.outputs_for_element(&w).contains(output)).then_some(w)
 }
 
 /// The windows in front of `full`, the window filling `output`, that
@@ -264,11 +273,23 @@ impl<BackendData: Backend + 'static> AnvilState<BackendData> {
                     // Come on screen: if under the pointer, it has it
                     // (its cursor) without waiting for the pointer to move;
                     // fitted to displays that changed before it drew.
-                    if came(surface) {
+                    // Gone off screen via a null-buffer unmap: Smithay
+                    // resets the xdg role and its Fullscreen state without
+                    // calling unfullscreen_request, so drop our fullscreen
+                    // flag and output slot too.
+                    let (appeared, unmapped) = shown_transition(surface);
+                    if appeared {
                         if window.meta().refit_on_map.replace(false) {
                             self.refit(&window);
                         }
                         self.repoint_soon();
+                    } else if unmapped && window.meta().fullscreen.replace(false) {
+                        if let Some(before) = window.meta().before_fullscreen.take() {
+                            self.space.relocate_element(&window, before.loc);
+                        }
+                        self.clear_fullscreen_surface(surface, None);
+                        self.repoint_soon();
+                        self.handle.insert_idle(|state| state.pointer_hide_apply());
                     }
                     let buffer_offset = with_states(surface, |states| states.cached_state.get::<SurfaceAttributes>().current().buffer_delta.take());
 
@@ -283,6 +304,17 @@ impl<BackendData: Backend + 'static> AnvilState<BackendData> {
                     self.keep_in_tile_area(&window);
                     if tracing::enabled!(target: "olo::rounds", tracing::Level::DEBUG) && (self.tile_drag.as_ref().is_some_and(|d| d.moves(&window)) || self.round_has(&window)) {
                         tracing::debug!(target: "olo::rounds", window = window.id(), geometry = ?self.space.element_geometry(&window), "drag window committed");
+                    }
+                }
+            } else if &root == surface && smithay::wayland::compositor::get_role(surface) == Some(smithay::wayland::shell::xdg::XDG_TOPLEVEL_ROLE) {
+                let parked = self.parked.0.borrow().iter().find(|w| w.wl_surface().as_deref() == Some(surface)).cloned();
+                if let Some(window) = parked {
+                    let (_, unmapped) = shown_transition(surface);
+                    if unmapped && window.meta().fullscreen.replace(false) {
+                        if let Some(before) = window.meta().before_fullscreen.take() {
+                            window.meta().saved_location.set(before.loc);
+                        }
+                        self.clear_fullscreen_surface(surface, None);
                     }
                 }
             }
@@ -313,7 +345,7 @@ impl<BackendData: Backend + 'static> AnvilState<BackendData> {
         }
 
         let rounds = self.drag_in_rounds();
-        ensure_initial_configure(surface, &self.space, &mut self.popups, rounds);
+        ensure_initial_configure(surface, &self.space, &self.parked, &mut self.popups, rounds);
         self.deskbar_drew(surface);
         self.focus_shown_layer(surface);
     }
@@ -592,20 +624,20 @@ fn keep_on_screen(space: &mut Space<WindowElement>, surface: &WlSurface, window:
 /// (`focus_shown_layer`).
 struct LayerShown(std::cell::Cell<bool>);
 
-/// Whether a window's surface had a buffer at its last commit (`came`).
+/// Whether a window's surface had a buffer at its last commit (`shown_transition`).
 struct WindowShown(std::cell::Cell<bool>);
 
-/// Whether `surface` (a window's) shows now and didn't at its last
-/// commit: it has just come on screen (or back, after hiding).
-fn came(surface: &WlSurface) -> bool {
+/// Whether `surface` (a window's) transitioned into (`came`) or out of
+/// (`went`, null-buffer unmap) having a buffer on this commit.
+fn shown_transition(surface: &WlSurface) -> (bool, bool) {
     with_states(surface, |states| {
         let shown = states.data_map.get::<RendererSurfaceStateUserData>().is_some_and(|d| d.lock().unwrap().buffer().is_some());
         let was = states.data_map.get_or_insert(|| WindowShown(std::cell::Cell::new(false))).0.replace(shown);
-        shown && !was
+        (shown && !was, !shown && was)
     })
 }
 
-fn ensure_initial_configure(surface: &WlSurface, space: &Space<WindowElement>, popups: &mut PopupManager, rounds: bool) {
+fn ensure_initial_configure(surface: &WlSurface, space: &Space<WindowElement>, parked: &crate::desktop::Parked, popups: &mut PopupManager, rounds: bool) {
     with_surface_tree_upward(
         surface,
         (),
@@ -639,6 +671,21 @@ fn ensure_initial_configure(surface: &WlSurface, space: &Space<WindowElement>, p
             }
         });
 
+        return;
+    }
+
+    // A parked toplevel that unmapped via a null buffer and sent an empty
+    // remap commit while on another workspace needs its initial configure
+    // sent so it does not deadlock waiting before attaching a new buffer.
+    if smithay::wayland::compositor::get_role(surface) == Some(smithay::wayland::shell::xdg::XDG_TOPLEVEL_ROLE)
+        && let Some(window) = parked.0.borrow().iter().find(|window| window.wl_surface().as_deref() == Some(surface)).cloned()
+    {
+        if let Some(toplevel) = window.0.toplevel() {
+            let initial_configure_sent = with_states(surface, |states| states.data_map.get::<XdgToplevelSurfaceData>().unwrap().lock().unwrap().initial_configure_sent);
+            if !initial_configure_sent {
+                toplevel.send_configure();
+            }
+        }
         return;
     }
 
@@ -897,22 +944,28 @@ pub fn fixup_positions(space: &mut Space<WindowElement>, display: &olo_protocol:
             Some(Rectangle::new(geo.loc + zone.loc, zone.size))
         })
         .collect::<Vec<_>>();
-    for window in space.elements() {
-        let window_location = match space.element_location(window) {
-            Some(loc) => loc,
-            None => continue,
-        };
-        let geo_loc = window.bbox().loc + window_location;
+    // When every display is unplugged, preserve mapped windows' coordinates
+    // instead of cascading them into a synthetic 800x800 area so replugging a
+    // display fits them back where they belonged.
+    if !outputs.is_empty() {
+        for window in space.elements() {
+            let window_location = match space.element_location(window) {
+                Some(loc) => loc,
+                None => continue,
+            };
+            let geo_loc = window.bbox().loc + window_location;
 
-        if !outputs.iter().any(|o_geo| o_geo.contains(geo_loc)) {
-            orphaned_windows.push(window.clone());
+            if !outputs.iter().any(|o_geo| o_geo.contains(geo_loc)) {
+                orphaned_windows.push(window.clone());
+            }
         }
-    }
-    // Windows left on no display go to the main one (state.rehome_windows
-    // then fits them there).
-    let main = space.outputs().find(|o| display.is_main(&crate::desktop::display_key(o), &o.name())).and_then(|o| space.output_geometry(o)).map(|g| (g.loc + g.size.downscale(2).to_point()).to_f64());
-    for window in orphaned_windows.into_iter() {
-        place_new_window(space, main.unwrap_or(pointer_location), &window, false);
+        // Windows left on no display go to the main one (state.rehome_windows
+        // then fits them there).
+        let main =
+            space.outputs().find(|o| display.is_main(&crate::desktop::display_key(o), &o.name())).and_then(|o| space.output_geometry(o)).map(|g| (g.loc + g.size.downscale(2).to_point()).to_f64());
+        for window in orphaned_windows.into_iter() {
+            place_new_window(space, main.unwrap_or(pointer_location), &window, false);
+        }
     }
     // A window filling a screen goes on filling it: a new scale, mode or
     // rotation changes the screen's size in points, and the window kept
@@ -920,6 +973,9 @@ pub fn fixup_positions(space: &mut Space<WindowElement>, display: &olo_protocol:
     // screen once it was set to 1.5×).
     for o in space.outputs() {
         let (Some(g), Some(w)) = (space.output_geometry(o), o.user_data().get::<FullscreenSurface>().and_then(|f| f.get())) else { continue };
+        if !w.meta().fullscreen.get() {
+            continue;
+        }
         let smithay::desktop::WindowSurface::Wayland(t) = w.0.underlying_surface();
         if t.with_pending_state(|s| s.states.contains(xdg_toplevel::State::Fullscreen) && s.size != Some(g.size)) {
             t.with_pending_state(|s| s.size = Some(g.size));

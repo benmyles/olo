@@ -159,8 +159,9 @@ struct Obj {
     zombie: bool,
     /// Destroyed; the id is free again after wl_display.delete_id.
     destroyed: bool,
-    /// Setters that still hold, the latest of each kind.
-    slots: Vec<(&'static str, Msg)>,
+    /// Setters that still hold, the latest of each kind:
+    /// `(slot, request, obj_seq_at_record, state_seq_at_record)`.
+    slots: Vec<(&'static str, Msg, u64, u64)>,
     x: Extra,
 }
 
@@ -230,6 +231,16 @@ pub struct Client {
     /// app_server sent: (xdg or layer surface, serial).
     acked: HashSet<(u32, u32)>,
     sent_configures: HashSet<(u32, u32)>,
+    /// Monotonic counter ordering toplevel state setters against upstream
+    /// configures so acknowledging a compositor-revoked configure drops an
+    /// earlier `set_fullscreen`/`set_maximized` without dropping a newer one.
+    state_seq: u64,
+    /// Latest `xdg_toplevel.configure` state flags (`(toplevel_id, fullscreen, maximized)`)
+    /// waiting for the matching `xdg_surface.configure`, keyed by `xdg_surface` id.
+    pending_toplevel_states: HashMap<u32, (u32, bool, bool)>,
+    /// Toplevel state flags captured when `xdg_surface.configure(serial)` arrived,
+    /// keyed by `(xdg_surface, serial)` -> `(toplevel_id, fullscreen, maximized, state_seq)`.
+    sent_toplevel_states: HashMap<(u32, u32), (u32, bool, bool, u64)>,
     /// Device → the surface it entered (pointer, keyboard, text input,
     /// drag and drop).
     focus: HashMap<u32, u32>,
@@ -279,6 +290,9 @@ impl Client {
             next_temp: 0,
             acked: HashSet::new(),
             sent_configures: HashSet::new(),
+            state_seq: 0,
+            pending_toplevel_states: HashMap::new(),
+            sent_toplevel_states: HashMap::new(),
             focus: HashMap::new(),
             waiting_touch: Vec::new(),
             told: HashMap::new(),
@@ -407,6 +421,7 @@ impl Client {
         {
             o.unsent = false;
         }
+        let client_bind_global = (iface.name == "wl_registry" && desc.name == "bind").then(|| msg.uint(0));
         if !doomed && !self.record(&mut msg, desc.name) {
             doomed = true;
         }
@@ -422,7 +437,16 @@ impl Client {
         if let Some(new) = new {
             let parent = self.objs.get(&msg.id).map(|p| Parent { id: msg.id, seq: p.seq, iface: p.iface, version: p.version, global: p.global });
             if let Some(o) = self.objs.get_mut(&new) {
-                o.create = msg.dup().ok();
+                o.create = msg.dup().ok().map(|mut m| {
+                    // `record` translated `wl_registry.bind`'s global name to
+                    // the current app_server's `up`; keep the program's own
+                    // global name in `create` so `prepare()` can look it up in
+                    // `self.globals` on the next app_server restart.
+                    if let Some(name) = client_bind_global {
+                        m.args[0] = Arg::Uint(name);
+                    }
+                    m
+                });
                 o.parent = parent;
             }
         }
@@ -503,6 +527,9 @@ impl Client {
                     o.global = Some(msg.uint(0));
                 }
                 let Some(g) = self.globals.iter().find(|g| g.name == msg.uint(0)) else { return false };
+                if g.iface.name.as_bytes() != msg.str(1) || msg.uint(2) > g.version {
+                    return false;
+                }
                 let Some(up) = g.up else { return false };
                 msg.args[0] = Arg::Uint(up);
             }
@@ -517,6 +544,7 @@ impl Client {
                 let input = (name == "set_input_region").then(|| rects(self, msg.uint(0)));
                 let opaque = (name == "set_opaque_region").then(|| rects(self, msg.uint(0)));
                 let mut busy = None;
+                let mut unmapped_xdg = None;
                 if let Some(s) = self.surface(id) {
                     match name {
                         "attach" => s.pending.buffer = Some(msg.uint(0)),
@@ -525,13 +553,31 @@ impl Client {
                         "set_input_region" => s.pending.input = input,
                         "set_opaque_region" => s.pending.opaque = opaque,
                         "commit" => {
+                            let had_buffer = s.current.buffer.is_some_and(|b| b != 0);
                             busy = s.pending.buffer.filter(|&b| b != 0);
                             let p = std::mem::take(&mut s.pending);
                             s.current.apply(p);
                             s.committed = true;
+                            if had_buffer && s.current.buffer == Some(0) {
+                                unmapped_xdg = s.xdg;
+                            }
                         }
                         _ => {}
                     }
+                }
+                // A null-buffer unmap resets xdg_toplevel role state on
+                // app_server; clear all remembered xdg_toplevel setters so a
+                // later restart does not replay stale fullscreen, maximized,
+                // title, or parent state.
+                let unmapped_role = unmapped_xdg.and_then(|xdg| match self.objs.get(&xdg).map(|o| &o.x) {
+                    Some(Extra::XdgSurface { role: Some(role), .. }) => Some(*role),
+                    _ => None,
+                });
+                if let Some(role) = unmapped_role
+                    && let Some(o) = self.objs.get_mut(&role)
+                    && o.iface.name == "xdg_toplevel"
+                {
+                    o.slots.clear();
                 }
                 if let Some(Extra::Buffer { busy, .. }) = busy.and_then(|b| self.objs.get_mut(&b)).map(|o| &mut o.x) {
                     *busy = true;
@@ -580,15 +626,34 @@ impl Client {
                     return false;
                 }
                 self.sent_configures.retain(|&(o, s)| o != key.0 || s > key.1);
+                if let Some((tl_id, is_fs, is_max, cfg_seq)) = self.sent_toplevel_states.remove(&key) {
+                    self.sent_toplevel_states.retain(|&(o, s), _| o != key.0 || s > key.1);
+                    if let Some(tl) = self.objs.get_mut(&tl_id) {
+                        // If the compositor configured the toplevel out of
+                        // fullscreen/maximized (e.g. another window took over
+                        // or the output disappeared) and the client acked that
+                        // configure without sending a newer setter, drop the
+                        // stale setter so a restart never resurrects it.
+                        tl.slots.retain(|(s, _, _, slot_seq)| {
+                            if *slot_seq >= cfg_seq {
+                                return true;
+                            }
+                            !((*s == "fullscreen" && !is_fs) || (*s == "maximized" && !is_max))
+                        });
+                    }
+                }
             }
             _ => {}
         }
         if let Some(slot) = slot(iface, name)
             && let Ok(m) = msg.dup()
         {
+            self.state_seq += 1;
+            let obj_seq = self.seq;
+            let state_seq = self.state_seq;
             let o = self.objs.get_mut(&msg.id).unwrap();
-            o.slots.retain(|(s, _)| *s != slot);
-            o.slots.push((slot, m));
+            o.slots.retain(|(s, ..)| *s != slot);
+            o.slots.push((slot, m, obj_seq, state_seq));
         }
         true
     }
@@ -935,8 +1000,24 @@ impl Client {
             ("wl_pointer" | "wl_keyboard" | "zwp_text_input_v3" | "wl_data_device", "leave") | ("wl_data_device", "drop") => {
                 self.focus.remove(&msg.id);
             }
+            ("xdg_toplevel", "configure") => {
+                if let Some(Extra::Toplevel { xdg }) = self.objs.get(&msg.id).map(|o| &o.x)
+                    && let Some(Arg::Array(bytes)) = msg.args.get(2)
+                {
+                    let (mut is_fs, mut is_max) = (false, false);
+                    for chunk in bytes.as_chunks::<4>().0 {
+                        match u32::from_ne_bytes(*chunk) {
+                            1 => is_max = true,
+                            2 => is_fs = true,
+                            _ => {}
+                        }
+                    }
+                    self.pending_toplevel_states.insert(*xdg, (msg.id, is_fs, is_max));
+                }
+            }
             ("xdg_surface", "configure") | ("zwlr_layer_surface_v1", "configure") => {
                 let key = (msg.id, msg.uint(0));
+                let pending_tl = self.pending_toplevel_states.remove(&msg.id);
                 if self.phase == Phase::Configure {
                     // Acknowledged now, so the contents can follow; the
                     // program's own acknowledgement is dropped.
@@ -945,6 +1026,10 @@ impl Client {
                     self.acked.insert(key);
                 } else {
                     self.sent_configures.insert(key);
+                    if let Some((tl_id, is_fs, is_max)) = pending_tl {
+                        self.state_seq += 1;
+                        self.sent_toplevel_states.insert(key, (tl_id, is_fs, is_max, self.state_seq));
+                    }
                 }
             }
             ("xdg_activation_token_v1", "done") => {
@@ -1090,6 +1175,8 @@ impl Client {
         self.temps.clear();
         self.acked.clear();
         self.sent_configures.clear();
+        self.pending_toplevel_states.clear();
+        self.sent_toplevel_states.clear();
         self.graveyard.clear();
         self.s_up.clear();
         self.s_down.clear();
@@ -1235,15 +1322,23 @@ impl Client {
     fn replay_objects(&mut self) {
         let mut fresh = std::mem::take(&mut self.fresh);
         fresh.sort_by_key(|f| f.0);
+        // Match surviving globals in their previous upstream order (not client
+        // name order, which can invert after a hotplug + restart when a new
+        // monitor reuses a lower client name than a surviving one).
         let mut olds: Vec<usize> = (0..self.globals.len()).filter(|&i| self.globals[i].up.is_some()).collect();
-        olds.sort_by_key(|&i| self.globals[i].name);
+        olds.sort_by_key(|&i| (self.globals[i].up.unwrap(), self.globals[i].name));
         for g in &mut self.globals {
             g.up = None;
         }
         let registries = self.registries();
         let mut added = Vec::new();
         for (up, iface, version) in fresh {
-            match olds.iter().position(|&i| std::ptr::eq(self.globals[i].iface, iface)) {
+            // Only reuse an existing client global when the replacement
+            // advertises at least the previously advertised version; on a
+            // downgrade, retire the old global via `global_remove` and
+            // announce a fresh name at the lower version so the client
+            // discovers the supported version.
+            match olds.iter().position(|&i| std::ptr::eq(self.globals[i].iface, iface) && version >= self.globals[i].version) {
                 Some(at) => {
                     let i = olds.remove(at);
                     self.globals[i].up = Some(up);
@@ -1312,19 +1407,19 @@ impl Client {
             if o.zombie {
                 continue;
             }
-            let mut msgs: Vec<Msg> = o.slots.iter().filter_map(|(_, m)| m.dup().ok()).collect();
+            let mut msgs: Vec<(Msg, Option<u64>)> = o.slots.iter().filter_map(|(_, m, obj_seq, _)| m.dup().ok().map(|m| (m, Some(*obj_seq)))).collect();
             match &o.x {
-                Extra::Params { adds, used: false } => msgs.extend(adds.iter().filter_map(|m| m.dup().ok())),
+                Extra::Params { adds, used: false } => msgs.extend(adds.iter().filter_map(|m| m.dup().ok().map(|m| (m, None)))),
                 Extra::Region(rects) => {
                     for &(add, [x, y, w, h]) in rects {
                         let op = request(o.iface, if add { "add" } else { "subtract" });
-                        msgs.push(Msg::new(id, op, vec![Arg::Int(x), Arg::Int(y), Arg::Int(w), Arg::Int(h)]));
+                        msgs.push((Msg::new(id, op, vec![Arg::Int(x), Arg::Int(y), Arg::Int(w), Arg::Int(h)]), None));
                     }
                 }
                 _ => {}
             }
-            for m in msgs {
-                self.replay_msg(m);
+            for (m, made) in msgs {
+                self.replay_msg(m, made);
             }
         }
         // Each window's role, committed without contents for its configure.
@@ -1513,7 +1608,7 @@ impl Client {
         if let Some(iface) = iface {
             if iface.name == "wl_registry" {
                 let g = self.globals.iter().find(|g| g.name == m.uint(0))?;
-                if m.uint(2) > g.version {
+                if g.iface.name.as_bytes() != m.str(1) || m.uint(2) > g.version {
                     return None;
                 }
                 m.args[0] = Arg::Uint(g.up?);
@@ -1535,8 +1630,8 @@ impl Client {
         Some(m)
     }
 
-    fn replay_msg(&mut self, m: Msg) {
-        if let Some(m) = self.prepare(m, &[], None) {
+    fn replay_msg(&mut self, m: Msg, made: Option<u64>) {
+        if let Some(m) = self.prepare(m, &[], made) {
             self.send_up(m);
         }
     }
@@ -1679,4 +1774,457 @@ fn slot(iface: &str, req: &'static str) -> Option<&'static str> {
         ("zwp_virtual_keyboard_v1", "keymap") => req,
         _ => return None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::os::unix::net::UnixStream;
+
+    fn hello_reply(pid: i32) -> [u8; HELLO_LEN] {
+        let mut buf = [0u8; HELLO_LEN];
+        buf[..4].copy_from_slice(HELLO);
+        buf[4..8].copy_from_slice(&1u32.to_ne_bytes());
+        buf[8..12].copy_from_slice(&pid.to_ne_bytes());
+        buf
+    }
+
+    fn drain_messages(conn: &mut Conn, iface_of: impl Fn(u32) -> &'static Interface) -> Vec<Msg> {
+        let _ = conn.fill();
+        let mut msgs = Vec::new();
+        while let Ok(Some((id, op, len))) = conn.peek() {
+            let body = conn.inbuf[8..len].to_vec();
+            conn.inbuf.drain(..len);
+            let iface = iface_of(id);
+            let desc = &iface.requests[op as usize];
+            msgs.push(decode(id, op, &body, desc.signature, &mut conn.infds).expect("decode"));
+        }
+        msgs
+    }
+
+    fn drain_events(conn: &mut Conn, iface_of: impl Fn(u32) -> &'static Interface) -> Vec<Msg> {
+        let _ = conn.fill();
+        let mut msgs = Vec::new();
+        while let Ok(Some((id, op, len))) = conn.peek() {
+            let body = conn.inbuf[8..len].to_vec();
+            conn.inbuf.drain(..len);
+            let iface = iface_of(id);
+            let desc = &iface.events[op as usize];
+            msgs.push(decode(id, op, &body, desc.signature, &mut conn.infds).expect("decode event"));
+        }
+        msgs
+    }
+
+    /// Binding a global whose client-facing name differs from `app_server`'s
+    /// `up` name (e.g. a monitor hotplugged after a previous removal reused
+    /// the upstream global id) must keep the client's global name in
+    /// `o.create`, so `prepare()` resolves it on the next `app_server`
+    /// restart instead of zombifying the `wl_output`.
+    #[test]
+    fn rebind_preserves_client_global_name_across_restart() {
+        let (down_a, down_b) = UnixStream::pair().unwrap();
+        let (up1_a, up1_b) = UnixStream::pair().unwrap();
+        let mut down_peer = Conn::new(down_b).unwrap();
+        let mut up1_peer = Conn::new(up1_b).unwrap();
+
+        let mut client = Client::new(Conn::new(down_a).unwrap(), 4242, 1000);
+        client.connected(Conn::new(up1_a).unwrap());
+        client.up.as_mut().unwrap().flush().unwrap();
+        let _ = up1_peer.fill();
+        let _ = up1_peer.take_raw(HELLO_LEN).expect("hello");
+
+        up1_peer.send_raw(&hello_reply(101));
+        up1_peer.flush().unwrap();
+        client.up.as_mut().unwrap().fill().unwrap();
+        client.read_server().unwrap();
+        assert_eq!(client.phase, Phase::Live);
+
+        // Program creates wl_registry@2.
+        let disp = ifs::display();
+        let reg_iface = disp.requests[1].child_interface.unwrap();
+        down_peer.send(Msg::new(1, request(disp, "get_registry"), vec![Arg::NewId(2)]));
+        down_peer.flush().unwrap();
+        client.down.fill().unwrap();
+        client.read_client().unwrap();
+        client.up.as_mut().unwrap().flush().unwrap();
+        let _ = drain_messages(&mut up1_peer, |id| if id == 1 { disp } else { reg_iface });
+
+        // app_server #1 announces wl_output (up=20), removes it, then
+        // announces a replacement wl_output with the same upstream id (up=20).
+        // wlproxy gives the replacement a distinct client global name (21).
+        up1_peer.send(Msg::new(2, event(reg_iface, "global"), vec![Arg::Uint(20), Arg::Str(Some(b"wl_output".to_vec())), Arg::Uint(4)]));
+        up1_peer.send(Msg::new(2, event(reg_iface, "global_remove"), vec![Arg::Uint(20)]));
+        up1_peer.send(Msg::new(2, event(reg_iface, "global"), vec![Arg::Uint(20), Arg::Str(Some(b"wl_output".to_vec())), Arg::Uint(4)]));
+        up1_peer.flush().unwrap();
+        client.up.as_mut().unwrap().fill().unwrap();
+        client.read_server().unwrap();
+
+        let live_global = client.globals.iter().find(|g| g.up == Some(20)).expect("replacement global");
+        assert_eq!(live_global.name, 21);
+
+        // Program binds the replacement wl_output using its client name (21).
+        down_peer.send(Msg::new(2, request(reg_iface, "bind"), vec![Arg::Uint(21), Arg::Str(Some(b"wl_output".to_vec())), Arg::Uint(4), Arg::NewId(3)]));
+        down_peer.flush().unwrap();
+        client.down.fill().unwrap();
+        client.read_client().unwrap();
+        client.up.as_mut().unwrap().flush().unwrap();
+
+        let up1_msgs = drain_messages(&mut up1_peer, |id| if id == 1 { disp } else { reg_iface });
+        assert_eq!(up1_msgs.len(), 1);
+        assert_eq!(up1_msgs[0].uint(0), 20, "live request uses upstream global id");
+        assert_eq!(client.objs[&3].global, Some(21));
+        assert_eq!(client.objs[&3].create.as_ref().unwrap().uint(0), 21, "stored create recipe keeps client global name");
+
+        // app_server restarts (#2, pid 202) and announces wl_output at up=7.
+        assert!(client.lost());
+        let (up2_a, up2_b) = UnixStream::pair().unwrap();
+        let mut up2_peer = Conn::new(up2_b).unwrap();
+        client.connected(Conn::new(up2_a).unwrap());
+        client.up.as_mut().unwrap().flush().unwrap();
+        let _ = up2_peer.fill();
+        let _ = up2_peer.take_raw(HELLO_LEN).expect("hello 2");
+
+        up2_peer.send_raw(&hello_reply(202));
+        up2_peer.flush().unwrap();
+        client.up.as_mut().unwrap().fill().unwrap();
+        client.read_server().unwrap();
+        assert_eq!(client.phase, Phase::Globals);
+        client.up.as_mut().unwrap().flush().unwrap();
+
+        // Read replay_start's filler syncs, get_registry, and Globals barrier.
+        let init_msgs = drain_messages(&mut up2_peer, |_| disp);
+        let reg_id = init_msgs.iter().find(|m| m.op == request(disp, "get_registry")).expect("get_registry").new_id().unwrap();
+        let syncs: Vec<u32> = init_msgs.iter().filter(|m| m.op == request(disp, "sync")).map(|m| m.new_id().unwrap()).collect();
+        let (&barrier_id, fillers) = syncs.split_last().expect("barrier sync");
+        let cb_iface = disp.requests[0].child_interface.unwrap();
+
+        for &filler in fillers {
+            up2_peer.send(Msg::new(filler, event(cb_iface, "done"), vec![Arg::Uint(0)]));
+            up2_peer.send(Msg::new(1, event(disp, "delete_id"), vec![Arg::Uint(filler)]));
+        }
+        up2_peer.send(Msg::new(reg_id, event(reg_iface, "global"), vec![Arg::Uint(7), Arg::Str(Some(b"wl_output".to_vec())), Arg::Uint(4)]));
+        up2_peer.send(Msg::new(barrier_id, event(cb_iface, "done"), vec![Arg::Uint(0)]));
+        up2_peer.flush().unwrap();
+        client.up.as_mut().unwrap().fill().unwrap();
+        client.read_server().unwrap();
+        client.up.as_mut().unwrap().flush().unwrap();
+
+        // wl_output@3 must NOT be zombified, and must bind upstream global 7.
+        assert!(client.objs[&3].live(), "wl_output@3 must survive replay");
+        let replay_msgs = drain_messages(&mut up2_peer, |id| if id == 1 { disp } else { reg_iface });
+        let rebind = replay_msgs.iter().find(|m| m.id == 2 && m.op == request(reg_iface, "bind")).expect("replayed wl_registry.bind");
+        assert_eq!(rebind.uint(0), 7, "replayed bind must target new app_server's wl_output global");
+        assert_eq!(rebind.new_id(), Some(3));
+    }
+
+    fn setup_live_with_registry() -> (Client, Conn, Conn, &'static Interface, &'static Interface) {
+        let (down_a, down_b) = UnixStream::pair().unwrap();
+        let (up_a, up_b) = UnixStream::pair().unwrap();
+        let mut down_peer = Conn::new(down_b).unwrap();
+        let mut up_peer = Conn::new(up_b).unwrap();
+
+        let mut client = Client::new(Conn::new(down_a).unwrap(), 4242, 1000);
+        client.connected(Conn::new(up_a).unwrap());
+        client.up.as_mut().unwrap().flush().unwrap();
+        let _ = up_peer.fill();
+        let _ = up_peer.take_raw(HELLO_LEN).expect("hello");
+        up_peer.send_raw(&hello_reply(101));
+        up_peer.flush().unwrap();
+        client.up.as_mut().unwrap().fill().unwrap();
+        client.read_server().unwrap();
+        assert_eq!(client.phase, Phase::Live);
+
+        let disp = ifs::display();
+        let reg_iface = disp.requests[1].child_interface.unwrap();
+        down_peer.send(Msg::new(1, request(disp, "get_registry"), vec![Arg::NewId(2)]));
+        down_peer.flush().unwrap();
+        client.down.fill().unwrap();
+        client.read_client().unwrap();
+        client.up.as_mut().unwrap().flush().unwrap();
+        let _ = drain_messages(&mut up_peer, |id| if id == 1 { disp } else { reg_iface });
+        (client, down_peer, up_peer, disp, reg_iface)
+    }
+
+    fn restart_with_globals(client: &mut Client, pid: i32, disp: &'static Interface, reg_iface: &'static Interface, globals: &[(u32, &[u8], u32)]) -> Conn {
+        assert!(client.lost());
+        let (up_a, up_b) = UnixStream::pair().unwrap();
+        let mut up_peer = Conn::new(up_b).unwrap();
+        client.connected(Conn::new(up_a).unwrap());
+        client.up.as_mut().unwrap().flush().unwrap();
+        let _ = up_peer.fill();
+        let _ = up_peer.take_raw(HELLO_LEN).expect("hello");
+        up_peer.send_raw(&hello_reply(pid));
+        up_peer.flush().unwrap();
+        client.up.as_mut().unwrap().fill().unwrap();
+        client.read_server().unwrap();
+        assert_eq!(client.phase, Phase::Globals);
+        client.up.as_mut().unwrap().flush().unwrap();
+
+        let init_msgs = drain_messages(&mut up_peer, |_| disp);
+        let reg_id = init_msgs.iter().find(|m| m.op == request(disp, "get_registry")).expect("get_registry").new_id().unwrap();
+        let syncs: Vec<u32> = init_msgs.iter().filter(|m| m.op == request(disp, "sync")).map(|m| m.new_id().unwrap()).collect();
+        let (&barrier_id, fillers) = syncs.split_last().expect("barrier sync");
+        let cb_iface = disp.requests[0].child_interface.unwrap();
+        for &filler in fillers {
+            up_peer.send(Msg::new(filler, event(cb_iface, "done"), vec![Arg::Uint(0)]));
+            up_peer.send(Msg::new(1, event(disp, "delete_id"), vec![Arg::Uint(filler)]));
+        }
+        for &(up, iface, ver) in globals {
+            up_peer.send(Msg::new(reg_id, event(reg_iface, "global"), vec![Arg::Uint(up), Arg::Str(Some(iface.to_vec())), Arg::Uint(ver)]));
+        }
+        up_peer.send(Msg::new(barrier_id, event(cb_iface, "done"), vec![Arg::Uint(0)]));
+        up_peer.flush().unwrap();
+        client.up.as_mut().unwrap().fill().unwrap();
+        client.read_server().unwrap();
+        client.up.as_mut().unwrap().flush().unwrap();
+        up_peer
+    }
+
+    #[test]
+    fn prepare_rejects_mismatched_interface() {
+        let (mut client, _down_peer, mut up_peer, _disp, reg_iface) = setup_live_with_registry();
+        up_peer.send(Msg::new(2, event(reg_iface, "global"), vec![Arg::Uint(10), Arg::Str(Some(b"wl_output".to_vec())), Arg::Uint(4)]));
+        up_peer.flush().unwrap();
+        client.up.as_mut().unwrap().fill().unwrap();
+        client.read_server().unwrap();
+
+        // Matching interface succeeds.
+        let ok = Msg::new(2, request(reg_iface, "bind"), vec![Arg::Uint(10), Arg::Str(Some(b"wl_output".to_vec())), Arg::Uint(4), Arg::NewId(3)]);
+        assert!(client.prepare(ok, &[], None).is_some());
+
+        // Same client global name and valid version, but wrong interface string: must reject.
+        let bad = Msg::new(2, request(reg_iface, "bind"), vec![Arg::Uint(10), Arg::Str(Some(b"wl_seat".to_vec())), Arg::Uint(4), Arg::NewId(3)]);
+        assert!(client.prepare(bad, &[], None).is_none());
+    }
+
+    #[test]
+    fn replay_preserves_two_output_order_across_restarts() {
+        let (mut client, mut down_peer, mut up1_peer, disp, reg_iface) = setup_live_with_registry();
+        // Monitor A starts at global 20; client binds it as id 3.
+        up1_peer.send(Msg::new(2, event(reg_iface, "global"), vec![Arg::Uint(20), Arg::Str(Some(b"wl_output".to_vec())), Arg::Uint(4)]));
+        up1_peer.flush().unwrap();
+        client.up.as_mut().unwrap().fill().unwrap();
+        client.read_server().unwrap();
+        down_peer.send(Msg::new(2, request(reg_iface, "bind"), vec![Arg::Uint(20), Arg::Str(Some(b"wl_output".to_vec())), Arg::Uint(4), Arg::NewId(3)]));
+        down_peer.flush().unwrap();
+        client.down.fill().unwrap();
+        client.read_client().unwrap();
+        client.up.as_mut().unwrap().flush().unwrap();
+        let _ = drain_messages(&mut up1_peer, |id| if id == 1 { disp } else { reg_iface });
+
+        // Restart #1: A becomes upstream 7, and new monitor B arrives at
+        // upstream 8 (getting unused client name 8, which is < 20).
+        let mut up2_peer = restart_with_globals(&mut client, 202, disp, reg_iface, &[(7, b"wl_output", 4), (8, b"wl_output", 4)]);
+        let _ = drain_messages(&mut up2_peer, |id| if id == 1 { disp } else { reg_iface });
+        // Finish Phase::Configure barrier so client returns to Live.
+        let cfg_sync = client.temps.iter().find_map(|(&id, (_, k))| matches!(k, Temp::Barrier(Phase::Configure)).then_some(id)).unwrap();
+        let cb_iface = disp.requests[0].child_interface.unwrap();
+        up2_peer.send(Msg::new(cfg_sync, event(cb_iface, "done"), vec![Arg::Uint(0)]));
+        up2_peer.flush().unwrap();
+        client.up.as_mut().unwrap().fill().unwrap();
+        client.read_server().unwrap();
+        assert_eq!(client.phase, Phase::Live);
+
+        // Client binds monitor B (client name 8) as id 4.
+        down_peer.send(Msg::new(2, request(reg_iface, "bind"), vec![Arg::Uint(8), Arg::Str(Some(b"wl_output".to_vec())), Arg::Uint(4), Arg::NewId(4)]));
+        down_peer.flush().unwrap();
+        client.down.fill().unwrap();
+        client.read_client().unwrap();
+        client.up.as_mut().unwrap().flush().unwrap();
+        let _ = drain_messages(&mut up2_peer, |id| if id == 1 { disp } else { reg_iface });
+
+        // Restart #2 with the same A-then-B upstream order (11, 12):
+        // id 3 (A) must bind 11 and id 4 (B) must bind 12 — never swapped!
+        let mut up3_peer = restart_with_globals(&mut client, 303, disp, reg_iface, &[(11, b"wl_output", 4), (12, b"wl_output", 4)]);
+        let replay_msgs = drain_messages(&mut up3_peer, |id| if id == 1 { disp } else { reg_iface });
+        let bind_a = replay_msgs.iter().find(|m| m.new_id() == Some(3)).expect("rebind A");
+        let bind_b = replay_msgs.iter().find(|m| m.new_id() == Some(4)).expect("rebind B");
+        assert_eq!(bind_a.uint(0), 11, "monitor A must stay bound to first output");
+        assert_eq!(bind_b.uint(0), 12, "monitor B must stay bound to second output");
+    }
+
+    #[test]
+    fn queued_bind_with_downgraded_version_is_zombified() {
+        let (mut client, mut down_peer, mut up1_peer, disp, reg_iface) = setup_live_with_registry();
+        up1_peer.send(Msg::new(2, event(reg_iface, "global"), vec![Arg::Uint(10), Arg::Str(Some(b"wl_output".to_vec())), Arg::Uint(4)]));
+        up1_peer.flush().unwrap();
+        client.up.as_mut().unwrap().fill().unwrap();
+        client.read_server().unwrap();
+
+        // Connection drops; while down, program queues bind at version 4.
+        assert!(client.lost());
+        down_peer.send(Msg::new(2, request(reg_iface, "bind"), vec![Arg::Uint(10), Arg::Str(Some(b"wl_output".to_vec())), Arg::Uint(4), Arg::NewId(3)]));
+        down_peer.flush().unwrap();
+        client.down.fill().unwrap();
+        client.read_client().unwrap();
+        assert_eq!(client.queue.len(), 1);
+
+        // Replacement app_server advertises wl_output only at version 2.
+        let (up2_a, up2_b) = UnixStream::pair().unwrap();
+        let mut up2_peer = Conn::new(up2_b).unwrap();
+        client.connected(Conn::new(up2_a).unwrap());
+        client.up.as_mut().unwrap().flush().unwrap();
+        let _ = up2_peer.fill();
+        let _ = up2_peer.take_raw(HELLO_LEN).expect("hello");
+        up2_peer.send_raw(&hello_reply(202));
+        up2_peer.flush().unwrap();
+        client.up.as_mut().unwrap().fill().unwrap();
+        client.read_server().unwrap();
+        client.up.as_mut().unwrap().flush().unwrap();
+
+        let init_msgs = drain_messages(&mut up2_peer, |_| disp);
+        let reg_id = init_msgs.iter().find(|m| m.op == request(disp, "get_registry")).expect("get_registry").new_id().unwrap();
+        let syncs: Vec<u32> = init_msgs.iter().filter(|m| m.op == request(disp, "sync")).map(|m| m.new_id().unwrap()).collect();
+        let (&barrier_id, fillers) = syncs.split_last().expect("barrier sync");
+        let cb_iface = disp.requests[0].child_interface.unwrap();
+        for &filler in fillers {
+            up2_peer.send(Msg::new(filler, event(cb_iface, "done"), vec![Arg::Uint(0)]));
+            up2_peer.send(Msg::new(1, event(disp, "delete_id"), vec![Arg::Uint(filler)]));
+        }
+        up2_peer.send(Msg::new(reg_id, event(reg_iface, "global"), vec![Arg::Uint(5), Arg::Str(Some(b"wl_output".to_vec())), Arg::Uint(2)]));
+        up2_peer.send(Msg::new(barrier_id, event(cb_iface, "done"), vec![Arg::Uint(0)]));
+        up2_peer.flush().unwrap();
+        client.up.as_mut().unwrap().fill().unwrap();
+        client.read_server().unwrap();
+        client.up.as_mut().unwrap().flush().unwrap();
+        let _ = drain_messages(&mut up2_peer, |id| if id == 1 { disp } else { reg_iface });
+
+        let cfg_sync = client.temps.iter().find_map(|(&id, (_, k))| matches!(k, Temp::Barrier(Phase::Configure)).then_some(id)).unwrap();
+        up2_peer.send(Msg::new(cfg_sync, event(cb_iface, "done"), vec![Arg::Uint(0)]));
+        up2_peer.flush().unwrap();
+        client.up.as_mut().unwrap().fill().unwrap();
+        client.read_server().unwrap();
+        client.up.as_mut().unwrap().flush().unwrap();
+
+        // The incompatible queued bind must be dropped locally (zombified),
+        // never forwarded upstream with version 4; AND the downgraded global
+        // must be retired via global_remove + re-announced as a fresh global
+        // at version 2 so the client can bind v2 cleanly.
+        assert!(client.objs[&3].zombie, "incompatible queued bind must be zombified");
+        let sent = drain_messages(&mut up2_peer, |id| if id == 1 { disp } else { reg_iface });
+        assert!(sent.iter().all(|m| m.new_id() != Some(3)), "unsupported bind must not go upstream");
+        client.down.flush().unwrap();
+        let down_msgs = drain_events(&mut down_peer, |id| if id == 1 { disp } else { reg_iface });
+        assert!(down_msgs.iter().any(|m| m.op == event(reg_iface, "global_remove") && m.uint(0) == 10), "downgraded global 10 must be removed");
+        let fresh_global = down_msgs.iter().find(|m| m.op == event(reg_iface, "global") && m.str(1) == b"wl_output" && m.uint(2) == 2).expect("fresh v2 wl_output must be announced");
+        let fresh_name = fresh_global.uint(0);
+        assert_ne!(fresh_name, 10, "fresh v2 global must use a new client name");
+        // Client binds the newly announced v2 global cleanly as id 4.
+        down_peer.send(Msg::new(2, request(reg_iface, "bind"), vec![Arg::Uint(fresh_name), Arg::Str(Some(b"wl_output".to_vec())), Arg::Uint(2), Arg::NewId(4)]));
+        down_peer.flush().unwrap();
+        client.down.fill().unwrap();
+        client.read_client().unwrap();
+        client.up.as_mut().unwrap().flush().unwrap();
+        assert!(!client.objs[&4].zombie, "bind of newly announced v2 global must succeed");
+        let sent2 = drain_messages(&mut up2_peer, |id| if id == 1 { disp } else { reg_iface });
+        assert!(sent2.iter().any(|m| m.new_id() == Some(4) && m.uint(0) == 5 && m.uint(2) == 2));
+    }
+
+    #[test]
+    fn null_buffer_commit_discards_all_toplevel_role_slots() {
+        let (mut client, mut down_peer, mut up_peer, disp, reg_iface) = setup_live_with_registry();
+        up_peer.send(Msg::new(2, event(reg_iface, "global"), vec![Arg::Uint(1), Arg::Str(Some(b"wl_compositor".to_vec())), Arg::Uint(4)]));
+        up_peer.send(Msg::new(2, event(reg_iface, "global"), vec![Arg::Uint(2), Arg::Str(Some(b"xdg_wm_base".to_vec())), Arg::Uint(2)]));
+        up_peer.flush().unwrap();
+        client.up.as_mut().unwrap().fill().unwrap();
+        client.read_server().unwrap();
+
+        let comp = ifs::global(b"wl_compositor").unwrap();
+        let wm = ifs::global(b"xdg_wm_base").unwrap();
+        let surf_if = comp.requests[request(comp, "create_surface") as usize].child_interface.unwrap();
+        let xdg_if = wm.requests[request(wm, "get_xdg_surface") as usize].child_interface.unwrap();
+        let tl_if = xdg_if.requests[request(xdg_if, "get_toplevel") as usize].child_interface.unwrap();
+
+        down_peer.send(Msg::new(2, request(reg_iface, "bind"), vec![Arg::Uint(1), Arg::Str(Some(b"wl_compositor".to_vec())), Arg::Uint(4), Arg::NewId(3)]));
+        down_peer.send(Msg::new(2, request(reg_iface, "bind"), vec![Arg::Uint(2), Arg::Str(Some(b"xdg_wm_base".to_vec())), Arg::Uint(2), Arg::NewId(4)]));
+        down_peer.send(Msg::new(3, request(comp, "create_surface"), vec![Arg::NewId(5)]));
+        down_peer.send(Msg::new(4, request(wm, "get_xdg_surface"), vec![Arg::NewId(6), Arg::Object(5)]));
+        down_peer.send(Msg::new(6, request(xdg_if, "get_toplevel"), vec![Arg::NewId(7)]));
+        // Set title and fullscreen before initial buffer: must survive initial commit.
+        down_peer.send(Msg::new(7, request(tl_if, "set_title"), vec![Arg::Str(Some(b"demo".to_vec()))]));
+        down_peer.send(Msg::new(7, request(tl_if, "set_fullscreen"), vec![Arg::Object(0)]));
+        down_peer.send(Msg::new(5, request(surf_if, "commit"), vec![]));
+        down_peer.flush().unwrap();
+        client.down.fill().unwrap();
+        client.read_client().unwrap();
+        assert!(client.objs[&7].slots.iter().any(|(s, ..)| *s == "fullscreen"), "pre-map fullscreen must stay recorded");
+        assert!(client.objs[&7].slots.iter().any(|(s, ..)| *s == "set_title"), "pre-map set_title must stay recorded");
+
+        // Simulate a mapped surface (buffer id 99 attached + committed), then
+        // a null-buffer unmap commit: all xdg_toplevel role-reset slots must clear.
+        if let Some(Extra::Surface(s)) = client.objs.get_mut(&5).map(|o| &mut o.x) {
+            s.current.buffer = Some(99);
+        }
+        down_peer.send(Msg::new(5, request(surf_if, "attach"), vec![Arg::Object(0), Arg::Int(0), Arg::Int(0)]));
+        down_peer.send(Msg::new(5, request(surf_if, "commit"), vec![]));
+        down_peer.flush().unwrap();
+        client.down.fill().unwrap();
+        client.read_client().unwrap();
+        assert!(client.objs[&7].slots.is_empty(), "null-buffer unmap must drop all stale xdg_toplevel role slots");
+        let _ = disp;
+    }
+
+    #[test]
+    fn compositor_revoked_fullscreen_and_reused_output_id_are_safe_on_replay() {
+        let (mut client, mut down_peer, mut up_peer, disp, reg_iface) = setup_live_with_registry();
+        up_peer.send(Msg::new(2, event(reg_iface, "global"), vec![Arg::Uint(1), Arg::Str(Some(b"wl_compositor".to_vec())), Arg::Uint(4)]));
+        up_peer.send(Msg::new(2, event(reg_iface, "global"), vec![Arg::Uint(2), Arg::Str(Some(b"xdg_wm_base".to_vec())), Arg::Uint(2)]));
+        up_peer.send(Msg::new(2, event(reg_iface, "global"), vec![Arg::Uint(3), Arg::Str(Some(b"wl_output".to_vec())), Arg::Uint(4)]));
+        up_peer.flush().unwrap();
+        client.up.as_mut().unwrap().fill().unwrap();
+        client.read_server().unwrap();
+
+        let comp = ifs::global(b"wl_compositor").unwrap();
+        let wm = ifs::global(b"xdg_wm_base").unwrap();
+        let out_if = ifs::global(b"wl_output").unwrap();
+        let surf_if = comp.requests[request(comp, "create_surface") as usize].child_interface.unwrap();
+        let xdg_if = wm.requests[request(wm, "get_xdg_surface") as usize].child_interface.unwrap();
+        let tl_if = xdg_if.requests[request(xdg_if, "get_toplevel") as usize].child_interface.unwrap();
+
+        // Bind compositor(3), wm(4), output(8), create surface(5), xdg(6), toplevel(7).
+        down_peer.send(Msg::new(2, request(reg_iface, "bind"), vec![Arg::Uint(1), Arg::Str(Some(b"wl_compositor".to_vec())), Arg::Uint(4), Arg::NewId(3)]));
+        down_peer.send(Msg::new(2, request(reg_iface, "bind"), vec![Arg::Uint(2), Arg::Str(Some(b"xdg_wm_base".to_vec())), Arg::Uint(2), Arg::NewId(4)]));
+        down_peer.send(Msg::new(2, request(reg_iface, "bind"), vec![Arg::Uint(3), Arg::Str(Some(b"wl_output".to_vec())), Arg::Uint(4), Arg::NewId(8)]));
+        down_peer.send(Msg::new(3, request(comp, "create_surface"), vec![Arg::NewId(5)]));
+        down_peer.send(Msg::new(4, request(wm, "get_xdg_surface"), vec![Arg::NewId(6), Arg::Object(5)]));
+        down_peer.send(Msg::new(6, request(xdg_if, "get_toplevel"), vec![Arg::NewId(7)]));
+        down_peer.send(Msg::new(7, request(tl_if, "set_fullscreen"), vec![Arg::Object(8)]));
+        down_peer.flush().unwrap();
+        client.down.fill().unwrap();
+        client.read_client().unwrap();
+
+        // Case A: Client releases wl_output(8) and reuses id 8 for a wl_region while
+        // staying fullscreen. Preparing the saved set_fullscreen slot must null out
+        // arg 0 rather than sending the unrelated wl_region object!
+        down_peer.send(Msg::new(8, request(out_if, "release"), vec![]));
+        down_peer.flush().unwrap();
+        client.down.fill().unwrap();
+        client.read_client().unwrap();
+        up_peer.send(Msg::new(1, event(disp, "delete_id"), vec![Arg::Uint(8)]));
+        up_peer.flush().unwrap();
+        client.up.as_mut().unwrap().fill().unwrap();
+        client.read_server().unwrap();
+        down_peer.send(Msg::new(3, request(comp, "create_region"), vec![Arg::NewId(8)]));
+        down_peer.flush().unwrap();
+        client.down.fill().unwrap();
+        client.read_client().unwrap();
+        let (_, saved_fs, obj_seq, _) = client.objs[&7].slots.iter().find(|(s, ..)| *s == "fullscreen").unwrap();
+        let prepared = client.prepare(saved_fs.dup().unwrap(), &[], Some(*obj_seq)).expect("prepared set_fullscreen");
+        assert_eq!(prepared.uint(0), 0, "released & reused output id must become null on replay");
+
+        // Case B: Compositor revokes fullscreen (configure with empty states, serial 42)
+        // and client acks it without sending unset_fullscreen -> saved fullscreen slot
+        // must be dropped so a restart does not re-enter fullscreen.
+        up_peer.send(Msg::new(7, event(tl_if, "configure"), vec![Arg::Int(700), Arg::Int(500), Arg::Array(vec![])]));
+        up_peer.send(Msg::new(6, event(xdg_if, "configure"), vec![Arg::Uint(42)]));
+        up_peer.flush().unwrap();
+        client.up.as_mut().unwrap().fill().unwrap();
+        client.read_server().unwrap();
+        down_peer.send(Msg::new(6, request(xdg_if, "ack_configure"), vec![Arg::Uint(42)]));
+        down_peer.flush().unwrap();
+        client.down.fill().unwrap();
+        client.read_client().unwrap();
+        assert!(!client.objs[&7].slots.iter().any(|(s, ..)| *s == "fullscreen"), "compositor-revoked fullscreen ack must drop saved fullscreen slot");
+        let _ = surf_if;
+    }
 }

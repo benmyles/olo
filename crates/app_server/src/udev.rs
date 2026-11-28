@@ -2542,6 +2542,7 @@ impl AnvilState<UdevData> {
             self.display_leaving(&output);
         }
         let mut gone = None;
+        let mut orphaned_fullscreen = None;
         let device = if let Some(device) = self.backend_data.backends.get_mut(&node) {
             device
         } else {
@@ -2556,6 +2557,7 @@ impl AnvilState<UdevData> {
             }
         } else if let Some(surface) = device.surfaces.remove(&crtc) {
             gone = Some(surface.output.clone());
+            orphaned_fullscreen = surface.output.user_data().get::<crate::shell::FullscreenSurface>().and_then(crate::shell::FullscreenSurface::clear);
             self.space.unmap_output(&surface.output);
             self.mirrors.retain(|m| *m != surface.output);
             crate::render::set_mirror_source(&surface.output, None);
@@ -2570,6 +2572,12 @@ impl AnvilState<UdevData> {
             // Instead we just use black to "simulate" a modeset :)
             &DrmOutputRenderElements::default(),
         );
+        // Any live fullscreen window that could not migrate (e.g. last
+        // display unplugged) leaves fullscreen cleanly so it is never
+        // stranded invisible when a display returns.
+        if let Some(w) = orphaned_fullscreen.filter(|w| w.alive()) {
+            self.leave_fullscreen(&w);
+        }
         // Deskbar and the desktop move to what is now the main display.
         if let Some(gone) = gone.clone() {
             self.move_auto_layers(&[gone]);

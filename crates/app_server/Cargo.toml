@@ -11,6 +11,10 @@ license = "MIT"
 name = "olo-app-server"
 path = "src/main.rs"
 
+[[test]]
+name = "fullscreen_clear"
+required-features = ["udev"]
+
 [dependencies]
 olo-crash.workspace = true
 olo-sync.workspace = true

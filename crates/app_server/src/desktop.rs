@@ -1015,6 +1015,9 @@ impl<B: Backend + 'static> AnvilState<B> {
         self.space.map_element(window.clone(), loc, false);
         self.repoint_soon();
         self.welcome_back(window, changed);
+        if window.meta().refit_on_map.replace(false) {
+            self.refit(window);
+        }
         // Back on the display it was parked on, whatever its frame says: a
         // frame left out of reach of it meanwhile (an Undo putting it back
         // where it was before the displays changed, and they changed again)
@@ -1849,6 +1852,15 @@ impl<B: Backend + 'static> AnvilState<B> {
             self.space.map_output(&output, (0, 0));
         } else {
             self.display_leaving(&output);
+            if let Some(w) = output.user_data().get::<crate::shell::FullscreenSurface>().and_then(crate::shell::FullscreenSurface::clear)
+                && w.alive()
+            {
+                // Could not migrate to another display (e.g. last display
+                // unplugged): leave fullscreen cleanly so replugging cannot
+                // strand the window with `meta().fullscreen == true` and no
+                // output slot.
+                self.leave_fullscreen(&w);
+            }
             self.space.unmap_output(&output);
             self.space.refresh();
             self.move_auto_layers(std::slice::from_ref(&output));
@@ -2163,6 +2175,11 @@ impl<B: Backend + 'static> AnvilState<B> {
                 // back as it stops mirroring.
                 if self.space.outputs().any(|x| x == o) {
                     self.display_leaving(o);
+                }
+                if let Some(w) = o.user_data().get::<crate::shell::FullscreenSurface>().and_then(crate::shell::FullscreenSurface::clear)
+                    && w.alive()
+                {
+                    self.leave_fullscreen(&w);
                 }
                 self.space.unmap_output(o);
             } else {
