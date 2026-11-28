@@ -423,6 +423,9 @@ impl FolderWin {
         });
         self.editing = Some(rename);
         self.pending_edit = None;
+        if self.path_edit.take().is_some() {
+            self.path_edit_gen = self.path_edit_gen.wrapping_add(1);
+        }
     }
 
     fn select_path(&mut self, p: &Path) {

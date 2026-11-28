@@ -22329,23 +22329,37 @@ deferred so the Tracker can update the window back):
   - Every `FolderWin` has a **Navigator bar** directly under its menu bar
     (`View ▸ Show Navigator`, on by default, saved in
     `TrackerSettings::show_navigator`): bevelled 22 × 20 pt Back, Forward,
-    and Up buttons (unified BeOS/Haiku shafted arrows `← → ↑`) plus a
-    sunken path well (clicking opens Go to Folder, `⇧⌘G`, with paths
-    start-elided `…/src/jato` when narrow). In Column view the window's
-    title tab tracks the deepest open subfolder so tab and path well agree.
+    and Up buttons (unified BeOS/Haiku shafted arrows `← → ↑`), a sunken
+    path well (clicking or `Go ▸ Edit Location` edits the location inline
+    in place of the well with the current path pre-filled and selected,
+    while `Go ▸ Go to File or Folder…` / `⇧⌘G` opens the completion
+    modal; display mode start-elides long paths `…/src/jato`, and invalid
+    inline paths stay editable with an error-red focus ring and status
+    bar message), and a Refresh (`↻`) button on the right for both local
+    and remote folders. In Column view the window's title tab tracks the
+    deepest open subfolder so tab and path well agree, and Open Parent
+    (`↑` / `⌘↑`) pops the deepest open child column or ascends Column 0
+    without re-selecting the child folder (which would otherwise trigger
+    `follow()` and re-open it).
   - **Remote folders (`rex://HOST/PATH`)**: canonical URI scheme parsed by
     `olo_kit_base::tracker::RexPath`, round-tripped through `file_uri` /
     `uri_list_paths` (so DnD and Copy/Cut/Paste work across local and
     remote Tracker windows), and accepted with host + path completion in
     Go to Folder (`olo_kit::go_to`). On a remote folder, the Navigator bar
-    prefixes the sunken well with a Navigator-bar-filled host chip showing
-    the live connection state (filled green dot = connected, filled amber
-    = connecting/reconnecting, hollow red ring + secondary text =
-    disconnected/unreachable) beside the bold host name and a Refresh (`↻`,
-    `⌘R` / `F5`) button on the right. When disconnected or Rex isn't
-    running, the content pane shows a designed empty state (Rex icon with
-    red `×` badge, bold title, explanation, Try Again and Open Rex buttons)
-    and the status bar reads `Not connected` instead of `0 items`.
+    prefixes the inside of the sunken well with a quiet status + host
+    prefix (filled green dot = connected, filled amber =
+    connecting/reconnecting, hollow red ring + secondary text =
+    disconnected/unreachable; regular weight in secondary ink capped at
+    120 pt, separated by an inset hairline) so typing a path stays on the
+    same host while explicit `rex://` or `file://` URIs switch hosts or
+    return locally. Quick Look keeps remote files and folders in a pending
+    loading state (`PreviewView::new_pending` / `begin_pending`) without
+    probing local disk until Rex delivers the cached file or remote folder
+    listing, and titles remote Quick Look panels `"name — host"`. When
+    disconnected or Rex isn't running, the content pane shows a designed
+    empty state (Rex icon with red `×` badge, bold title, explanation, Try
+    Again and Open Rex buttons) and the status bar reads `Not connected`
+    instead of `0 items`.
   - **Through Rex, never a second SSH connection**: Rex serves a same-UID
     (`SO_PEERCRED`, mode `0600`) Unix socket at
     `olo_kit_base::tracker::rex_files_socket()` (`apps/rex/src/files_sock.rs`)

@@ -48,5 +48,5 @@ pub type GoToWin = go_to::GoTo<Names>;
 
 /// Opens it, for the window whose folder is `base`.
 pub fn open(base: PathBuf) -> WindowHandle<GoToWin> {
-    go_to::open::<Names>(base, "", |path| to_hub(ToHub::Reveal(path, false)))
+    go_to::open::<Names>(base, String::new(), |path| to_hub(ToHub::Reveal(path, false)))
 }

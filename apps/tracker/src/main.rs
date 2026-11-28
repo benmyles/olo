@@ -1147,7 +1147,7 @@ impl Hub {
             l.window.messenger().send(QuickMsg::Show(source, entry, generation));
             return;
         }
-        let window = olo_kit::open_window(quicklook::window_options(entry.name.clone()), move |cx| QuickLook::new(source, entry, generation, cx));
+        let window = olo_kit::open_window(quicklook::window_options(quicklook::window_title(&entry)), move |cx| QuickLook::new(source, entry, generation, cx));
         self.look = Some(Looking { source, path, window });
     }
 

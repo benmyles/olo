@@ -268,9 +268,7 @@ fn text_rows(t: &mut crate::text::Text) -> Arc<TextRows> {
 }
 
 impl PreviewView {
-    /// Start loading `item` (`zoomable`: pictures at full size, to zoom
-    /// and pan, as the Viewer's; else fitted, as Quick Look's).
-    pub fn new(item: Item, generation: u64, zoomable: bool, cx: &mut Cx<Self>) -> PreviewView {
+    fn init(item: Item, generation: u64, zoomable: bool, cx: &mut Cx<Self>) -> PreviewView {
         let image = image_view(cx, zoomable);
         // (Its text read, or selected: said on, for menus.)
         let me = cx.view_ref();
@@ -279,7 +277,7 @@ impl PreviewView {
                 me.update(cx, |_: &mut PreviewView, cx| cx.emit(PreviewEvent::Text));
             })
         });
-        let mut v = PreviewView {
+        PreviewView {
             item,
             generation,
             body: None,
@@ -331,8 +329,24 @@ impl PreviewView {
             text_matches: Vec::new(),
             text_current: None,
             text_left: 0.0,
-        };
+        }
+    }
+
+    /// Start loading `item` (`zoomable`: pictures at full size, to zoom
+    /// and pan, as the Viewer's; else fitted, as Quick Look's).
+    pub fn new(item: Item, generation: u64, zoomable: bool, cx: &mut Cx<Self>) -> PreviewView {
+        let mut v = Self::init(item, generation, zoomable, cx);
         v.spawn(cx);
+        v
+    }
+
+    /// Create a preview waiting for an external source (such as a remote
+    /// `rex://` host fetch) without touching local disk; shows the item's
+    /// loading card (and a spinner after [`SLOW`]) until [`Self::retarget`],
+    /// [`Self::show_body`], or [`Self::show_failed`] arrives.
+    pub fn new_pending(item: Item, generation: u64, zoomable: bool, cx: &mut Cx<Self>) -> PreviewView {
+        let v = Self::init(item, generation, zoomable, cx);
+        cx.after(SLOW, Msg::Slow(generation));
         v
     }
 
@@ -351,9 +365,11 @@ impl PreviewView {
         cx.after(SLOW, Msg::Slow(generation));
     }
 
-    /// Show another item in the same window (what's shown stays until it
-    /// comes, so stepping through a folder doesn't flash).
-    pub fn retarget(&mut self, item: Item, generation: u64, cx: &mut Cx<Self>) {
+    fn reset_for(&mut self, item: Item, generation: u64, clear_body: bool, cx: &mut Cx<Self>) {
+        // Only preserve `started` when transitioning the SAME generation from
+        // pending external fetch into local decode (check BEFORE mutating
+        // `generation` and `failed`).
+        let same_pending = !clear_body && self.generation == generation && self.body.is_none() && self.failed.is_none();
         self.cancel.store(true, Ordering::Relaxed);
         self.cancel = Arc::new(AtomicBool::new(false));
         self.item = item;
@@ -368,9 +384,54 @@ impl PreviewView {
         self.video = None;
         self.stop_tick(cx);
         self.sheet = 0;
-        self.started = Instant::now();
+        if !same_pending {
+            self.started = Instant::now();
+        }
         self.table.update(cx, |t, _| t.reset());
+        if clear_body {
+            self.body = None;
+            self.forget_pictures();
+            self.image.update(cx, |v, cx| v.clear(cx));
+            self.font = None;
+            self.text = None;
+            self.items = None;
+            self.text_sel = None;
+            self.text_matches.clear();
+            self.text_current = None;
+        }
+    }
+
+    /// Show another item in the same window (what's shown stays until it
+    /// comes, so stepping through a folder doesn't flash).
+    pub fn retarget(&mut self, item: Item, generation: u64, cx: &mut Cx<Self>) {
+        self.reset_for(item, generation, false, cx);
         self.spawn(cx);
+    }
+
+    /// Switch to an item being fetched externally (e.g. from a remote `rex://`
+    /// host): cancels any previous load or playback, clears stale content/errors
+    /// so the previous item doesn't linger under the new title, and displays the
+    /// new item's loading card + spinner until ready.
+    pub fn begin_pending(&mut self, item: Item, generation: u64, cx: &mut Cx<Self>) {
+        self.reset_for(item, generation, true, cx);
+        cx.after(SLOW, Msg::Slow(generation));
+        cx.invalidate();
+    }
+
+    /// Supply a pre-built preview body (for example a remote folder listing)
+    /// for `generation`, ignoring stale updates.
+    pub fn show_body(&mut self, generation: u64, body: Body, cx: &mut Cx<Self>) {
+        if generation == self.generation {
+            self.apply(Update::Body(body), cx);
+        }
+    }
+
+    /// Report an external fetch failure (such as a disconnected remote host)
+    /// for `generation`, stopping any loading spinner and showing the error card.
+    pub fn show_failed(&mut self, generation: u64, why: String, cx: &mut Cx<Self>) {
+        if generation == self.generation {
+            self.apply(Update::Failed(why), cx);
+        }
     }
 
     fn apply(&mut self, u: Update, cx: &mut Cx<Self>) {
@@ -1641,7 +1702,7 @@ impl PreviewView {
             match cell.column {
                 0 => {
                     let ib = style::snap_centred(g, point(cell.bounds.left() + px(12.0), cell.bounds.center().y), 16.0, 16.0);
-                    let kind = files::kind_for(Path::new(&it.name), it.is_dir, 0o644);
+                    let kind = files::kind_for_name(&it.name, it.is_dir, it.mode);
                     icons::paint(g, ib, kind.icon());
                     let full = cell.bounds;
                     cell.bounds = Bounds::from_corners(point(full.left() + px(22.0), full.top()), full.bottom_right());

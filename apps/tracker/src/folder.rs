@@ -15,15 +15,15 @@ use std::{
 };
 
 use olo_kit::{
-    Bounds, ClickEvent, CursorStyle, Cx, DISABLED_OPACITY, DropAccept, DropOffer, Dropped, Element, FocusHandle, FontWeight, Hsla, InteractiveElement as _, IntoElement as _, KeyDownEvent, Menu,
-    MenuBar, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Painter, ParentElement as _, PathBuilder, Pixels, Point, ScrollHandle, SharedString, Styled as _, View, WindowCx,
-    canvas, div, menu, metrics as m, point, px, size,
+    Bounds, Child, ClickEvent, CursorStyle, Cx, DropAccept, DropOffer, Dropped, Element, FocusHandle, FontWeight, Hsla, InteractiveElement as _, IntoElement as _, KeyDownEvent, Menu, MenuBar,
+    Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Painter, ParentElement as _, PathBuilder, Pixels, Point, ScrollHandle, SharedString, Styled as _, View, WindowCx, canvas,
+    div, menu, metrics as m, point, px, size,
     style::{self, Align},
     theme,
     widgets::{
-        Button, SCROLL_BAR, ScrollView,
+        Button, SCROLL_BAR, ScrollView, TextField, TextFieldEvent,
         list::{Cell, Column, ColumnListView, ListModel},
-        open_alert,
+        open_alert, text_field,
     },
 };
 use olo_kit_base::list::{ListState, Mods, SelectionBand, TypeSelect};
@@ -42,10 +42,11 @@ use crate::{
 const EDIT_DELAY: Duration = Duration::from_millis(600);
 /// How far a press moves before it's a drag.
 const DRAG_SLOP: f32 = 3.0;
-/// Navigator bar geometry: 33 pt bar (1 pt bottom shadow + 32 pt interior, giving
-/// symmetric 6 pt top/bottom margins around 22 × 20 pt bevelled Back / Forward / Up /
-/// Refresh buttons and the sunken path well 6 pt from them).
-const NAV_HEIGHT: f32 = 33.0;
+/// Navigator bar geometry: 32 pt bar (symmetric 6 pt top/bottom margins around
+/// 22 × 20 pt bevelled Back / Forward / Up / Refresh buttons and the sunken
+/// path well 6 pt from them, snapping every horizontal edge to whole device
+/// pixels at 1×, 1.5×, and 2×).
+const NAV_HEIGHT: f32 = 32.0;
 const NAV_BTN_W: f32 = 22.0;
 const NAV_BTN_H: f32 = 20.0;
 
@@ -55,6 +56,29 @@ enum NavBtn {
     Forward,
     Up,
     Refresh,
+}
+
+/// Inline location edit inside the Navigator bar's path well.
+pub(crate) struct PathEdit {
+    field: Child<TextField>,
+    /// Location the edit began from (so switching views before pressing Enter
+    /// resolves relative paths against the folder the user started editing).
+    base: PathBuf,
+    /// Remote host prefix kept in the left status prefix while editing a
+    /// `rex://` path (typing `/other/dir` or `~/other` stays on this host;
+    /// typing a full `rex://host/…` or `file://…` switches).
+    remote_host: Option<String>,
+    /// Inline error shown in red on the focus ring and status bar while keeping
+    /// the typed text in place for quick correction.
+    error: Option<String>,
+}
+
+/// Result of resolving a local path submitted in the inline Navigator address
+/// bar on a worker thread.
+pub enum LocalResolution {
+    Dir(PathBuf),
+    File { parent: PathBuf, item: PathBuf, hidden: bool },
+    Missing,
 }
 
 /// What a folder window is told: by its workers, by the app, by itself
@@ -73,6 +97,19 @@ pub enum FolderMsg {
     Created {
         dir: PathBuf,
         result: Result<(PathBuf, Option<Entry>), String>,
+    },
+    /// A remote path submitted in the inline Navigator address bar, stated off
+    /// the UI thread so directories open in place and files reveal in their parent.
+    PathResolved {
+        edit_gen: u64,
+        result: Result<crate::rex::StatResult, String>,
+    },
+    /// A local path submitted in the inline Navigator address bar, resolved off
+    /// the UI thread so slow mounts or symlinks never stall the UI looper.
+    LocalPathResolved {
+        edit_gen: u64,
+        target: PathBuf,
+        result: Result<LocalResolution, String>,
     },
     /// Changes seen on disk.
     Changed(Arc<Vec<watch::Change>>),
@@ -183,6 +220,11 @@ pub struct FolderWin {
     pub remote_state: Option<crate::rex::HostState>,
     nav_hover: Option<NavBtn>,
     nav_press: Option<NavBtn>,
+    /// Inline address-bar edit in the Navigator path well.
+    pub(crate) path_edit: Option<PathEdit>,
+    /// Bumped on every submitted inline address or folder change so stale
+    /// async path resolution replies are ignored.
+    pub(crate) path_edit_gen: u64,
     /// What the app was last told of this window.
     told: Option<WinInfo>,
 }
@@ -296,6 +338,8 @@ impl FolderWin {
             remote_state: None,
             nav_hover: None,
             nav_press: None,
+            path_edit: None,
+            path_edit_gen: 0,
             told: None,
         };
         w.reload(hidden);
@@ -330,6 +374,7 @@ impl FolderWin {
         if self.history.get(self.at) == Some(&here) {
             return;
         }
+        self.path_edit_gen = self.path_edit_gen.wrapping_add(1);
         self.history.truncate(self.at + 1);
         self.history.push(here);
         if self.history.len() > KEPT {
@@ -343,16 +388,25 @@ impl FolderWin {
     /// a place inside its folder is the columns opened down to it.
     pub fn go(&mut self, by: isize, cx: &mut Cx<Self>) {
         let Some(to) = self.at.checked_add_signed(by).filter(|&i| i < self.history.len()) else { return };
+        self.end_path_edit(cx);
         let (from, path) = (self.location(), self.history[to].clone());
         self.at = to;
         if self.view == ViewMode::Columns && fs::starts_with_dir(&path, &self.path) {
+            if self.editing.is_some() {
+                self.end_rename(false, cx);
+            }
+            self.cols.end_press();
+            self.path_edit_gen = self.path_edit_gen.wrapping_add(1);
             self.show_in_columns(&path, &from);
             cx.invalidate();
             return;
         }
         self.show_folder(path.clone(), cx);
-        // Back out of a folder inside it: that folder selected.
-        if let Some(segs) = fs::relative_segments(&from, &path)
+        // Back out of a folder inside it: that folder selected (except in
+        // column view, where selecting a folder immediately opens its column
+        // again and traps navigation).
+        if self.view != ViewMode::Columns
+            && let Some(segs) = fs::relative_segments(&from, &path)
             && let Some(first) = segs.first()
         {
             self.pending_select.push((path.clone(), vec![fs::join_name(&path, first)]));
@@ -402,6 +456,7 @@ impl FolderWin {
     /// Show `path` in this window: listed afresh, sorted as it's sorted,
     /// nothing selected, the window titled for it.
     fn show_folder(&mut self, path: PathBuf, cx: &mut Cx<Self>) {
+        let same_remote_host = fs::rex_path(&self.path).zip(fs::rex_path(&path)).is_some_and(|(a, b)| a.host.eq_ignore_ascii_case(&b.host));
         if !fs::is_remote(&path) {
             let places = path.clone();
             std::thread::spawn(move || olo_kit_base::places::visited(&places));
@@ -409,6 +464,9 @@ impl FolderWin {
             self.remote_state = None;
         } else {
             self.remote_free = None;
+            if !same_remote_host {
+                self.remote_state = None;
+            }
         }
         self.sort = crate::sorts::of(&path);
         self.path = path;
@@ -416,8 +474,12 @@ impl FolderWin {
         self.list = ListState { multiple: true, ..Default::default() };
         self.list_model.state_mut().selected.clear();
         self.error = None;
-        self.editing = None;
+        if self.editing.take().is_some() || self.path_edit.take().is_some() {
+            self.focus_after_edit = true;
+        }
         self.pending_edit = None;
+        self.path_edit_gen = self.path_edit_gen.wrapping_add(1);
+        self.cols.end_press();
         self.panes.clear();
         self.active = 0;
         self.col_focus = None;
@@ -459,6 +521,163 @@ impl FolderWin {
         if let Some(select) = select {
             self.pending_select.push((path, vec![select]));
         }
+    }
+
+    /// Goes up one folder (Open Parent / Navigator Up button). In column view,
+    /// closes the deepest open child column if one is open, or ascends Column 0
+    /// to its parent WITHOUT re-selecting the child folder (selecting a folder
+    /// in column view calls `follow()` and immediately re-opens that child
+    /// column, trapping Up in an infinite loop).
+    pub fn go_parent(&mut self, cx: &mut Cx<Self>) {
+        self.end_path_edit(cx);
+        match plan_parent(self.view, &self.path, self.panes.last().map(|p| p.path.as_path())) {
+            ParentAction::PopPane => {
+                if self.editing.is_some() {
+                    self.end_rename(false, cx);
+                }
+                self.cols.end_press();
+                self.record_location();
+                self.panes.pop();
+                let last = self.panes.len();
+                if last > 0 {
+                    self.panes[last - 1].first = false;
+                }
+                let parent_dir = self.column_at(last).0.to_owned();
+                if fs::is_remote(&parent_dir) {
+                    self.remote_free = None;
+                }
+                self.column_at(last).2.selected.clear();
+                self.active = last;
+                let kept: Vec<PathBuf> = self.watched().map(Path::to_owned).collect();
+                retain_pending_after_pop(&mut self.pending_select, &kept, &parent_dir);
+                self.path_edit_gen = self.path_edit_gen.wrapping_add(1);
+                self.record_location();
+                cx.invalidate();
+            }
+            ParentAction::GoTo { dir, select } => self.go_to(dir, select, cx),
+            ParentAction::AtRoot => {}
+        }
+    }
+
+    /// Starts editing the Navigator address bar inline in place of the display
+    /// path well, pre-filled with the current location (selected for quick
+    /// replacement or editing).
+    pub(crate) fn begin_path_edit(&mut self, cx: &mut Cx<Self>) {
+        self.pending_edit = None;
+        self.path_edit_gen = self.path_edit_gen.wrapping_add(1);
+        if self.editing.is_some() {
+            self.end_rename(true, cx);
+        }
+        if let Some(pe) = &mut self.path_edit {
+            pe.error = None;
+            let len = pe.field.read(cx).text().len();
+            pe.field.update(cx, move |f, cx| f.set_selection(0..len, cx));
+            pe.field.focus(cx);
+            cx.invalidate();
+            return;
+        }
+        let loc = self.location();
+        let (remote_host, initial) = match fs::rex_path(&loc) {
+            Some(rex) => (Some(rex.host), rex.path),
+            None => (None, fs::display_path(&loc)),
+        };
+        let len = initial.len();
+        let field = text_field(cx, |f| f.keeps_enter().font_size(style::SMALL_SIZE).name("Location").with_text(initial));
+        field.update(cx, move |f, cx| f.set_selection(0..len, cx));
+        field.focus(cx);
+        cx.subscribe(&field, |f: &mut FolderWin, e: &TextFieldEvent, cx| match e {
+            TextFieldEvent::Entered => f.commit_path_edit(cx),
+            TextFieldEvent::Changed => {
+                f.path_edit_gen = f.path_edit_gen.wrapping_add(1);
+                if let Some(pe) = &mut f.path_edit
+                    && pe.error.take().is_some()
+                {
+                    cx.invalidate();
+                }
+            }
+            TextFieldEvent::Typed(_) => {}
+        });
+        self.path_edit = Some(PathEdit { field, base: loc, remote_host, error: None });
+        cx.invalidate();
+    }
+
+    /// Leaves inline address-bar editing without navigating, returning keyboard
+    /// focus to the folder view.
+    pub(crate) fn end_path_edit(&mut self, cx: &mut Cx<Self>) {
+        self.end_path_edit_inner(true, cx);
+    }
+
+    /// Leaves inline address-bar editing when focus moves away (e.g. via Tab
+    /// or clicking toolbar buttons): restores List View focus if focus landed
+    /// on the window root, while leaving focus on any newly focused control.
+    fn end_path_edit_from_blur(&mut self, cx: &mut Cx<Self>) {
+        let restore = self.view == ViewMode::List && self.focus.is_focused(cx);
+        self.end_path_edit_inner(restore, cx);
+    }
+
+    fn end_path_edit_inner(&mut self, restore_focus: bool, cx: &mut Cx<Self>) {
+        if self.path_edit.take().is_some() {
+            self.path_edit_gen = self.path_edit_gen.wrapping_add(1);
+            if restore_focus {
+                self.focus_after_edit = true;
+            }
+            cx.invalidate();
+        }
+    }
+
+    fn set_path_edit_error(&mut self, message: String, cx: &mut Cx<Self>) {
+        if let Some(pe) = &mut self.path_edit {
+            pe.error = Some(message);
+            pe.field.focus(cx);
+            cx.invalidate();
+        } else {
+            self.error(message, cx);
+        }
+    }
+
+    /// Navigates this window to the path typed in the inline Navigator address
+    /// bar (local and remote paths resolved off the UI thread so directories
+    /// open in place, files reveal in their parent, and invalid paths stay in
+    /// the address bar with an inline error state for quick editing).
+    fn commit_path_edit(&mut self, cx: &mut Cx<Self>) {
+        let Some((raw, base)) = self.path_edit.as_ref().map(|pe| (pe.field.read(cx).text().to_owned(), pe.base.clone())) else { return };
+        if raw.trim().is_empty() {
+            self.end_path_edit(cx);
+            return;
+        }
+        let loc = self.location();
+        let Some(target) = resolve_address_input(&raw, &base) else {
+            self.set_path_edit_error("That isn’t a valid location.".into(), cx);
+            return;
+        };
+        if target == loc && self.error.is_none() {
+            self.end_path_edit(cx);
+            return;
+        }
+        if let Some(pe) = &mut self.path_edit {
+            pe.error = None;
+        }
+        self.path_edit_gen = self.path_edit_gen.wrapping_add(1);
+        let edit_gen = self.path_edit_gen;
+        let to = cx.messenger();
+        if let Some(rp) = fs::rex_path(&target) {
+            if let Some(local) = rp.local_path() {
+                std::thread::spawn(move || {
+                    let result = resolve_local_path(&local);
+                    to.send(FolderMsg::LocalPathResolved { edit_gen, target: local, result });
+                });
+                return;
+            }
+            std::thread::spawn(move || {
+                let result = crate::rex::stat(&rp);
+                to.send(FolderMsg::PathResolved { edit_gen, result });
+            });
+            return;
+        }
+        std::thread::spawn(move || {
+            let result = resolve_local_path(&target);
+            to.send(FolderMsg::LocalPathResolved { edit_gen, target, result });
+        });
     }
 
     fn error(&self, message: String, cx: &mut Cx<Self>) {
@@ -575,18 +794,20 @@ impl FolderWin {
         } else {
             menu = menu.item("Open in Terminal", "terminal").item("Open in Rex", "rex");
         }
-        menu.item("Open Parent", "parent").key("up").enabled(fs::parent_of(&self.location()).is_some())
+        let can_parent = !matches!(plan_parent(self.view, &self.path, self.panes.last().map(|p| p.path.as_path())), ParentAction::AtRoot);
+        menu.item("Open Parent", "parent").key("up").enabled(can_parent)
     }
 
     /// The menu bar's menus.
     /// `undo`: Edit ▸ Undo's and Redo's names, and whether there's a step
     /// for each (the app's history).
-    fn menus(&self, can_paste: bool, places: &olo_kit_base::places::Places, undo: &[(String, bool); 2]) -> Vec<Menu> {
+    fn menus(&self, cx: &WindowCx, can_paste: bool, places: &olo_kit_base::places::Places, undo: &[(String, bool); 2]) -> Vec<Menu> {
         let current = self.current().1;
         let has_sel = !current.selected.is_empty();
         let dir = self.current_dir();
         let remote = fs::is_remote(&dir);
         let in_trash = !remote && dir.starts_with(fs::trash_files());
+        let editing_path = self.path_edit.as_ref();
         // ⌘N a new window, ⇧⌘N a new folder, as Finder has them (Ben,
         // 2026-11-04: "pressing super+n should open a new tracker window").
         // (Its settings: its own, and which app opens which files.)
@@ -600,10 +821,10 @@ impl FolderWin {
             .separator()
             .item("Open", "open")
             .key("o")
-            .enabled(has_sel)
+            .enabled(has_sel && editing_path.is_none())
             .item("Open Parent", "parent")
             .key("up")
-            .enabled(fs::parent_of(&self.location()).is_some())
+            .enabled(!matches!(plan_parent(self.view, &self.path, self.panes.last().map(|p| p.path.as_path())), ParentAction::AtRoot))
             .item("Get Info", "info")
             .key("i");
         if remote {
@@ -614,52 +835,85 @@ impl FolderWin {
         file = file
             .item("Quick Look", "quick-look")
             .key("y")
-            .enabled(has_sel)
+            .enabled(has_sel && editing_path.is_none())
             .item("Edit Name", "rename")
             .key("e")
-            .enabled(current.selected.len() == 1)
+            .enabled(current.selected.len() == 1 && editing_path.is_none())
             .item("Duplicate", "duplicate")
             .key("d")
-            .enabled(has_sel);
+            .enabled(has_sel && editing_path.is_none());
         if !remote {
-            file = file.item("Create Link", "link").enabled(has_sel);
-            if has_sel && !in_trash {
+            file = file.item("Create Link", "link").enabled(has_sel && editing_path.is_none());
+            if has_sel && !in_trash && editing_path.is_none() {
                 file = crate::archives::menu_items(file, &self.selected_entries());
             }
         }
-        let mut file =
-            if remote { file.separator().item("Delete…", "remote-delete").enabled(has_sel) } else { file.separator().item("Move to Trash", "trash").key("t").enabled(has_sel && !in_trash) };
+        let mut file = if remote {
+            file.separator().item("Delete…", "remote-delete").enabled(has_sel && editing_path.is_none())
+        } else {
+            file.separator().item("Move to Trash", "trash").key("t").enabled(has_sel && !in_trash && editing_path.is_none())
+        };
         if in_trash {
-            file = file.item("Restore", "restore").enabled(has_sel && dir == fs::trash_files()).item("Empty Trash", "empty-trash").enabled(!fs::trash_is_empty());
+            file = file.item("Restore", "restore").enabled(has_sel && dir == fs::trash_files() && editing_path.is_none()).item("Empty Trash", "empty-trash").enabled(!fs::trash_is_empty());
         }
         let file = file.close_quit();
-        let edit = Menu::new("Edit")
-            .item(undo[0].0.clone(), "undo")
-            .key("z")
-            .enabled(undo[0].1)
-            .item(undo[1].0.clone(), "redo")
-            .shift_key("z")
-            .enabled(undo[1].1)
-            .separator()
-            .item("Cut", "cut")
-            .key("x")
-            .enabled(has_sel)
-            .item("Copy", "copy")
-            .key("c")
-            .enabled(has_sel)
-            .item("Paste", "paste")
-            .key("v")
-            .enabled(can_paste)
-            .separator()
-            .item("Select All", "select-all")
-            .key("a")
-            .item("Invert Selection", "invert")
-            .key("s")
-            .separator()
-            // (A query of the disk, BeOS's File ▸ Find…, where every app's
-            // Find… is.)
-            .item("Find…", "find")
-            .key("f");
+        let edit = if let Some(pe) = editing_path {
+            let tf = pe.field.read(cx);
+            let tf_sel = !tf.selection().is_empty();
+            Menu::new("Edit")
+                .item("Undo", "undo")
+                .key("z")
+                .enabled(tf.can_undo())
+                .item("Redo", "redo")
+                .shift_key("z")
+                .enabled(tf.can_redo())
+                .separator()
+                .item("Cut", "cut")
+                .key("x")
+                .enabled(tf_sel)
+                .item("Copy", "copy")
+                .key("c")
+                .enabled(tf_sel)
+                .item("Paste", "paste")
+                .key("v")
+                .separator()
+                .item("Select All", "select-all")
+                .key("a")
+                .item("Invert Selection", "invert")
+                .key("s")
+                .enabled(false)
+                .separator()
+                .item("Find…", "find")
+                .key("f")
+        } else {
+            Menu::new("Edit")
+                .item(undo[0].0.clone(), "undo")
+                .key("z")
+                .enabled(undo[0].1)
+                .item(undo[1].0.clone(), "redo")
+                .shift_key("z")
+                .enabled(undo[1].1)
+                .separator()
+                .item("Cut", "cut")
+                .key("x")
+                .enabled(has_sel)
+                .item("Copy", "copy")
+                .key("c")
+                .enabled(has_sel)
+                .item("Paste", "paste")
+                .key("v")
+                .enabled(can_paste)
+                .separator()
+                .item("Select All", "select-all")
+                .key("a")
+                .item("Invert Selection", "invert")
+                .key("s")
+                .separator()
+                // (A query of the disk, BeOS's File ▸ Find…, where every app's
+                // Find… is.)
+                .item("Find…", "find")
+                .key("f")
+        };
         let sort = |k: SortKey| self.sort.is_some_and(|(s, _)| s == k);
         let window = Menu::new("View")
             .item("Icon View", "view-icons")
@@ -721,6 +975,7 @@ impl FolderWin {
             .item("Forward", "forward")
             .enabled(self.can_go(1))
             .separator()
+            .item("Edit Location", "edit-location")
             .item("Go to File or Folder…", "go-to")
             .shift_key("g")
             .separator();
@@ -763,6 +1018,17 @@ impl FolderWin {
             }
             return;
         }
+        if self.path_edit.is_some() {
+            let command = k.modifiers.control || k.modifiers.platform;
+            if k.key == "escape" {
+                self.end_path_edit(cx);
+                cx.stop_propagation();
+            } else if command && !k.modifiers.shift && !k.modifiers.alt && k.key == "l" {
+                self.begin_path_edit(cx);
+                cx.stop_propagation();
+            }
+            return;
+        }
         // Alt's are the menus' (Windows' Alt+↑, Alt+Enter).
         if k.modifiers.alt {
             return;
@@ -771,6 +1037,9 @@ impl FolderWin {
         if command {
             if k.key == "down" {
                 self.run("open", cx);
+                cx.stop_propagation();
+            } else if !k.modifiers.shift && k.key == "l" {
+                self.run("edit-location", cx);
                 cx.stop_propagation();
             }
             return;
@@ -987,6 +1256,7 @@ impl FolderWin {
         if self.editing.is_some() {
             self.end_rename(true, cx);
         }
+        self.end_path_edit(cx);
         self.focus.focus(cx);
         let pos = e.position;
         let hit = self.icon_hit(pos);
@@ -1337,9 +1607,11 @@ impl FolderWin {
             if f.editing.is_some() {
                 f.end_rename(true, cx);
             }
+            f.end_path_edit(cx);
             cx.invalidate();
         }))
         .on_sort(cx.listener(|f: &mut FolderWin, _: &(), cx| {
+            f.end_path_edit(cx);
             let Some((col, asc)) = f.list_model.state().sort else { return };
             let key = [SortKey::Name, SortKey::Size, SortKey::Modified, SortKey::Kind][col.min(3)];
             if f.sort != Some((key, asc)) {
@@ -1350,6 +1622,7 @@ impl FolderWin {
             }
         }))
         .on_open(cx.listener(|f: &mut FolderWin, row: &usize, cx| {
+            f.end_path_edit(cx);
             // What's selected, if it's one of them.
             if f.list.selected.contains(row) {
                 f.run("open", cx);
@@ -1357,7 +1630,10 @@ impl FolderWin {
                 f.open(&e, cx);
             }
         }))
-        .on_context(cx.listener(|f: &mut FolderWin, (_, at): &(usize, Point<Pixels>), cx| f.context_menu(true, *at, cx)))
+        .on_context(cx.listener(|f: &mut FolderWin, (_, at): &(usize, Point<Pixels>), cx| {
+            f.end_path_edit(cx);
+            f.context_menu(true, *at, cx);
+        }))
         .on_drag(cx.listener(|f: &mut FolderWin, row: &usize, cx| {
             let paths: Vec<PathBuf> = f.list_model.state().selected.iter().filter_map(|&i| f.entries.get(i)).map(|e| e.path.clone()).collect();
             let Some(e) = f.entries.get(*row).cloned() else { return };
@@ -1374,9 +1650,9 @@ impl FolderWin {
 
     /// The Navigator bar directly under the menu bar (View ▸ Show Navigator):
     /// Back, Forward, and Up bevelled 22 × 20 pt buttons with unified BeOS/Haiku
-    /// shafted arrows, plus a sunken path well 6 pt to their right (showing the
-    /// live host status light and bold host chip for `rex://HOST/PATH` folders,
-    /// with a Refresh button 6 pt past the well on remote folders).
+    /// shafted arrows, a sunken path well 6 pt to their right (clickable to edit
+    /// inline, with a quiet host prefix inside the well on remote `rex://`
+    /// folders), and a Refresh button 6 pt past the well.
     fn navigator_bar(&self, cx: &mut Cx<Self>) -> Element {
         let loc = self.location();
         let remote = fs::rex_path(&loc);
@@ -1387,7 +1663,10 @@ impl FolderWin {
         let is_connecting =
             matches!(remote_state, Some(crate::rex::HostState::Connecting | crate::rex::HostState::Reconnecting)) || (is_remote && self.loading && self.error.is_none() && remote_state.is_none());
         let is_disconnected = is_remote && !is_connecting && !matches!(remote_state, Some(crate::rex::HostState::Connected));
-        let can_up = !is_disconnected && fs::parent_of(&loc).is_some();
+        let parent_plan = plan_parent(self.view, &self.path, self.panes.last().map(|p| p.path.as_path()));
+        // Popping an already-open column pane works locally in memory even when
+        // the remote host is disconnected.
+        let can_up = matches!(parent_plan, ParentAction::PopPane) || (!is_disconnected && !matches!(parent_plan, ParentAction::AtRoot));
         let can_refresh = !is_connecting && !self.loading;
 
         let nav_button = |btn: NavBtn, label: &'static str, tip: &'static str, enabled: bool, cmd: &'static str, cx: &mut Cx<Self>| -> Element {
@@ -1397,15 +1676,12 @@ impl FolderWin {
                 let p = theme::palette();
                 let bg = p.panel_background;
                 let dark = p.mode == olo_theme::ThemeMode::Dark;
-                let own_dim = !enabled && dark;
-                let fade = |c: Hsla| if own_dim { c.opacity(DISABLED_OPACITY) } else { c };
                 let base = p.control_background;
                 // Unified BeOS push-button geometry matching `widgets::Button`:
-                // light enabled buttons sit between white and the bar fill so pure
-                // white is reserved for sunken wells; dark disabled buttons keep
-                // their frame and fade control_background instead of looking sunken.
-                let (top, bottom) = if !enabled && !dark {
-                    let flat = style::c(mix(bg, base, 0.28));
+                // disabled buttons are flat (no bevel, muted frame, disabled glyph)
+                // in BOTH light and dark modes so non-pressable arrows don't look live.
+                let (top, bottom) = if !enabled {
+                    let flat = style::c(mix(bg, base, if dark { 0.25 } else { 0.28 }));
                     (flat, flat)
                 } else if pressed {
                     (style::shade(&p, base, 1.2), style::shade(&p, base, 1.12))
@@ -1416,14 +1692,20 @@ impl FolderWin {
                 } else {
                     (style::tint(base, 0.85), style::shade(&p, base, 1.06))
                 };
-                let border = if enabled || own_dim { style::shade(&p, bg, 1.6) } else { style::shade(&p, bg, 1.3) };
+                let border = if enabled {
+                    style::shade(&p, bg, 1.6)
+                } else if dark {
+                    style::c(mix(bg, p.panel_text, 0.18))
+                } else {
+                    style::shade(&p, bg, 1.3)
+                };
                 let inner = style::inset(g, b, 1.0);
-                style::vgradient(g, inner, fade(top), fade(bottom));
+                style::vgradient(g, inner, top, bottom);
                 style::frame_rect(g, b, border);
                 if pressed {
-                    style::bevel(g, inner, fade(style::shade(&p, base, 1.35)), fade(style::shade(&p, base, 1.1)));
-                } else if enabled || own_dim {
-                    style::bevel(g, inner, fade(style::c(p.shine)), fade(style::shade(&p, base, 1.2)));
+                    style::bevel(g, inner, style::shade(&p, base, 1.35), style::shade(&p, base, 1.1));
+                } else if enabled {
+                    style::bevel(g, inner, style::c(p.shine), style::shade(&p, base, 1.2));
                 }
 
                 let ink = if enabled { style::c(p.control_text) } else { style::disabled_text(&p) };
@@ -1537,93 +1819,129 @@ impl FolderWin {
         };
 
         let shown_path = fs::display_path(&loc);
-        let path_tip: SharedString = match &remote {
-            Some(rex) => {
-                let status = if is_connecting {
-                    "Connecting…"
-                } else if is_disconnected {
-                    "Not connected"
-                } else {
-                    "Connected"
-                };
-                format!("{} — {} · Go to File or Folder (⇧⌘G)", rex.host, status).into()
+        let path_well: Element = if let Some(pe) = &self.path_edit {
+            let scale = cx.scale_factor();
+            let line_pt = style::line_pixels(scale) / scale;
+            let bevel_inset = 2.0 * line_pt;
+            let has_error = pe.error.is_some();
+            let mut inner = div().absolute().inset(px(bevel_inset)).flex().flex_row().items_center();
+            if let Some(host) = &pe.remote_host {
+                let regular = style::ui_font(FontWeight::NORMAL);
+                let est_well_w = (f32::from(cx.viewport_size().width) - 148.0).max(120.0);
+                let max_prefix_w = (est_well_w * 0.40).min(HOST_MAX_W);
+                let max_host_w = (max_prefix_w - (HOST_PAD_L + HOST_DOT_D + HOST_DOT_GAP + HOST_PAD_R)).max(24.0);
+                let host_fit = style::fit_with(&olo_kit::thread_text_system(), SharedString::from(host.clone()), style::SMALL_SIZE, &regular, px(max_host_w));
+                let host_w = f32::from(style::text_width(host_fit.clone(), style::SMALL_SIZE, regular));
+                let chip_w = (((HOST_PAD_L + HOST_DOT_D + HOST_DOT_GAP + host_w + HOST_PAD_R).max(24.0) + line_pt) * scale).round() / scale;
+                let chip = canvas(move |g, b| {
+                    let p = theme::palette();
+                    let line = style::hairline(g);
+                    let div_x = style::snap_coord(g, b.right() - line);
+                    let baseline = style::snap_coord(g, b.center().y + px(0.5 + style::SMALL_SIZE * style::CAP_HEIGHT / 2.0));
+                    paint_remote_host_chip(g, Bounds::from_corners(b.origin, point(div_x, b.bottom())), div_x, baseline, &host_fit, is_connecting, is_disconnected, &p);
+                })
+                .flex_shrink_0()
+                .w(px(chip_w))
+                .h_full();
+                inner = inner.child(chip);
             }
-            None => "Go to File or Folder (⇧⌘G)".into(),
-        };
-        let path_well = olo_kit::tip::on(
-            canvas(move |g, b| {
+            // `.pt(px(1.0))` shifts TextField's center down by 0.5 pt so the 14 pt
+            // selection highlight sits symmetrically (1 pt above / 1 pt below) inside
+            // the 16 pt cavity and matches display-mode text with zero vertical shift.
+            inner = inner.child(div().flex_1().min_w_0().h_full().pt(px(1.0)).pl(px(NAV_TEXT_PAD_L)).pr(px(5.0)).child(&pe.field));
+            let field_ref = pe.field.downgrade();
+            olo_kit::control_canvas(move |g, b, state| {
                 let p = theme::palette();
-                let line = style::hairline(g);
-                style::fill_rect(g, b, style::c(p.document_background));
-                // Inside the 2-hairline BeOS sunken bevel.
-                let cavity = Bounds::from_corners(point(b.left() + line * 2.0, b.top() + line * 2.0), point(b.right() - line * 2.0, b.bottom() - line * 2.0));
-                let font = style::ui_font(FontWeight::NORMAL);
-                let cy = cavity.center().y;
-                // Shared exact baseline for bold host chip & regular path, lifted slightly
-                // so descenders (g, p) have comfortable clearance above the bottom bevel.
-                let baseline = style::snap_coord(g, cy + px(style::SMALL_SIZE * 0.30));
-                // Keep path text in primary document colour (clicking opens Go to Folder even
-                // when disconnected); the host chip's hollow red ring + secondary host name
-                // clearly carries the disconnected state without looking like placeholder text.
-                let doc_ink = style::c(p.document_text);
-                if let Some(rex) = &remote {
-                    let bold = style::ui_font(FontWeight::BOLD);
-                    let dot_d = 6.0_f32;
-                    let pad_l = 5.5_f32;
-                    let dot_gap = 4.0_f32;
-                    let pad_r = 6.5_f32;
-                    let max_host_w = (f32::from(cavity.size.width) * 0.40 - (pad_l + dot_d + dot_gap + pad_r)).max(24.0);
-                    let host_fit = style::fit_with(&olo_kit::thread_text_system(), SharedString::from(rex.host.clone()), style::SMALL_SIZE, &bold, px(max_host_w));
-                    let host_w = f32::from(style::text_width(host_fit.clone(), style::SMALL_SIZE, bold.clone()));
-                    let badge_w = (pad_l + dot_d + dot_gap + host_w + pad_r).min(f32::from(cavity.size.width) - 24.0).max(24.0);
-                    let div_x = style::snap_coord(g, cavity.left() + px(badge_w));
-                    // Distinct raised-bar chip fill in both light and dark themes so the host
-                    // reads clearly as a fixed prefix segment against the recessed path field.
-                    let chip_bg = if p.mode == olo_theme::ThemeMode::Dark { mix(p.panel_background, p.control_background, 0.55) } else { p.panel_background };
-                    let badge_rect = Bounds::from_corners(cavity.origin, point(div_x, cavity.bottom()));
-                    style::fill_rect(g, badge_rect, style::c(chip_bg));
-                    let div_color = if p.mode == olo_theme::ThemeMode::Dark { style::c(mix(p.panel_text, chip_bg, 0.72)) } else { style::shade(&p, p.panel_background, 1.3) };
-                    style::vline(g, div_x, cavity.top(), cavity.bottom(), div_color);
-
-                    let dot_center = style::snap_centred(g, point(cavity.left() + px(pad_l + dot_d / 2.0), cy), dot_d, dot_d).center();
-                    let r_out = dot_d / 2.0;
-                    if is_connecting {
-                        g.paint_sector(dot_center, px(0.0), px(r_out), 0.0, std::f32::consts::TAU, style::c(p.warning));
-                    } else if is_disconnected {
-                        // Hollow red ring (not colour alone) so disconnected reads clearly even
-                        // without colour vision; stroke snaps to >= 1px at 1× with open centre.
-                        let stroke_pt = (1.4 * g.scale_factor()).round().max(1.0) / g.scale_factor();
-                        g.paint_sector(dot_center, px((r_out - stroke_pt).max(0.5)), px(r_out), 0.0, std::f32::consts::TAU, style::c(p.failure));
-                    } else {
-                        g.paint_sector(dot_center, px(0.0), px(r_out), 0.0, std::f32::consts::TAU, style::c(p.success));
-                    }
-                    let host_ink = if is_disconnected { style::c(olo_theme::readable(mix(p.panel_text, chip_bg, 0.35), chip_bg, 4.8)) } else { style::c(p.panel_text) };
-                    let host_x = cavity.left() + px(pad_l + dot_d + dot_gap);
-                    style::label_on_baseline(g, host_x, baseline, Align::Left, host_fit, style::SMALL_SIZE, bold, host_ink);
-
-                    let path_x = div_x + line + px(6.5);
-                    let avail = (cavity.right() - px(6.0) - path_x).max(px(0.0));
-                    paint_path_tail(g, path_x, baseline, &rex.path, style::SMALL_SIZE, font, doc_ink, avail);
+                style::fill_rect(g, style::inset(g, b, 2.0), style::c(p.document_background));
+                if has_error {
+                    let d = style::snap(g, b);
+                    let w = style::hairline(g);
+                    style::bevel(g, d, style::tint(p.panel_background, 1.147), style::c(p.shine));
+                    let inner_b = Bounds::from_corners(point(d.origin.x + w, d.origin.y + w), point(d.right() - w, d.bottom() - w));
+                    style::frame_rect(g, inner_b, style::c(p.failure));
                 } else {
-                    let path_x = cavity.left() + px(5.5);
-                    let avail = (cavity.right() - px(6.0) - path_x).max(px(0.0));
-                    paint_path_tail(g, path_x, baseline, &shown_path, style::SMALL_SIZE, font, doc_ink, avail);
+                    style::sunken(g, b, &p, state.focused);
                 }
-                style::sunken(g, b, &p, false);
-                olo_kit::agent::record(g, olo_kit::agent::Node { role: "Button", name: Some(format!("Path: {shown_path}").into()), bounds: b, enabled: true, clickable: true, ..Default::default() });
             })
+            .paint_key(has_error as u64)
+            .relative()
             .w_full()
             .h(px(NAV_BTN_H))
-            .cursor(CursorStyle::PointingHand)
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(|f: &mut FolderWin, _: &MouseDownEvent, cx| {
-                    f.run("go-to", cx);
-                }),
-            ),
-            "nav-path",
-            path_tip,
-        );
+            .keeps_focus()
+            .focus_within()
+            .on_mouse_down(MouseButton::Left, move |_, cx| {
+                field_ref.focus(cx);
+            })
+            .on_focus_changed(cx.listener(|f: &mut FolderWin, has: &bool, cx| {
+                if !*has {
+                    f.end_path_edit_from_blur(cx);
+                }
+            }))
+            .child(inner)
+            .into_any_element()
+        } else {
+            let path_tip: SharedString = match &remote {
+                Some(rex) => {
+                    let status = if is_connecting {
+                        "Connecting…"
+                    } else if is_disconnected {
+                        "Not connected"
+                    } else {
+                        "Connected"
+                    };
+                    format!("{} — {} · Click to edit location", rex.host, status).into()
+                }
+                None => "Click to edit location".into(),
+            };
+            olo_kit::tip::on(
+                canvas(move |g, b| {
+                    let p = theme::palette();
+                    let line = style::hairline(g);
+                    style::fill_rect(g, b, style::c(p.document_background));
+                    // Inside the 2-hairline BeOS sunken bevel.
+                    let cavity = Bounds::from_corners(point(b.left() + line * 2.0, b.top() + line * 2.0), point(b.right() - line * 2.0, b.bottom() - line * 2.0));
+                    let font = style::ui_font(FontWeight::NORMAL);
+                    let cy = cavity.center().y;
+                    // Matches edit-mode TextField baseline (shifted +0.5 pt) for zero vertical shift on click.
+                    let baseline = style::snap_coord(g, cy + px(0.5 + style::SMALL_SIZE * style::CAP_HEIGHT / 2.0));
+                    let doc_ink =
+                        if is_disconnected { style::c(olo_theme::readable(mix(p.document_text, p.document_background, 0.40), p.document_background, 4.8)) } else { style::c(p.document_text) };
+                    if let Some(rex) = &remote {
+                        let max_prefix_w = (f32::from(cavity.size.width) * 0.40).min(HOST_MAX_W);
+                        let max_host_w = (max_prefix_w - (HOST_PAD_L + HOST_DOT_D + HOST_DOT_GAP + HOST_PAD_R)).max(24.0);
+                        let host_fit = style::fit_with(&olo_kit::thread_text_system(), SharedString::from(rex.host.clone()), style::SMALL_SIZE, &font, px(max_host_w));
+                        let host_w = f32::from(style::text_width(host_fit.clone(), style::SMALL_SIZE, font.clone()));
+                        let badge_w = (HOST_PAD_L + HOST_DOT_D + HOST_DOT_GAP + host_w + HOST_PAD_R).min(f32::from(cavity.size.width) - 24.0).max(24.0);
+                        let div_x = style::snap_coord(g, cavity.left() + px(badge_w));
+                        paint_remote_host_chip(g, Bounds::from_corners(cavity.origin, point(div_x, cavity.bottom())), div_x, baseline, &host_fit, is_connecting, is_disconnected, &p);
+
+                        let path_x = div_x + line + px(NAV_TEXT_PAD_L);
+                        let avail = (cavity.right() - px(6.0) - path_x).max(px(0.0));
+                        paint_path_tail(g, path_x, baseline, &rex.path, style::SMALL_SIZE, font, doc_ink, avail);
+                    } else {
+                        let path_x = cavity.left() + px(NAV_TEXT_PAD_L);
+                        let avail = (cavity.right() - px(6.0) - path_x).max(px(0.0));
+                        paint_path_tail(g, path_x, baseline, &shown_path, style::SMALL_SIZE, font, doc_ink, avail);
+                    }
+                    style::sunken(g, b, &p, false);
+                    olo_kit::agent::record(
+                        g,
+                        olo_kit::agent::Node { role: "Button", name: Some(format!("Path: {shown_path}").into()), bounds: b, enabled: true, clickable: true, ..Default::default() },
+                    );
+                })
+                .w_full()
+                .h(px(NAV_BTN_H))
+                .cursor(CursorStyle::IBeam)
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|f: &mut FolderWin, _: &MouseDownEvent, cx| {
+                        f.begin_path_edit(cx);
+                    }),
+                ),
+                "nav-path",
+                path_tip,
+            )
+        };
 
         let bg = canvas(|g, b| {
             let p = theme::palette();
@@ -1634,7 +1952,7 @@ impl FolderWin {
         .absolute()
         .inset_0();
 
-        let mut row = div()
+        div()
             .relative()
             .w_full()
             .h(px(NAV_HEIGHT))
@@ -1655,11 +1973,10 @@ impl FolderWin {
                     .child(nav_button(NavBtn::Up, "Up", "Open Parent", can_up, "parent", cx)),
             )
             .child(div().w(px(6.0)).flex_shrink_0())
-            .child(div().flex_1().min_w_0().child(path_well));
-        if is_remote {
-            row = row.child(div().w(px(6.0)).flex_shrink_0()).child(nav_button(NavBtn::Refresh, "Refresh", "Refresh (⌘R)", can_refresh, "reload", cx));
-        }
-        row.into_any_element()
+            .child(div().flex_1().min_w_0().child(path_well))
+            .child(div().w(px(6.0)).flex_shrink_0())
+            .child(nav_button(NavBtn::Refresh, "Refresh", "Refresh", can_refresh, "reload", cx))
+            .into_any_element()
     }
 
     /// Designed empty/error state shown inside the document canvas when a remote
@@ -1778,7 +2095,10 @@ impl FolderWin {
         let n = entries.len();
         let loading = self.loading && self.entries.is_empty() && self.error.is_none();
         let is_connecting = matches!(self.remote_state, Some(crate::rex::HostState::Connecting | crate::rex::HostState::Reconnecting));
-        let (count, muted_count) = if self.error.is_some() {
+        let path_error = self.path_edit.as_ref().and_then(|pe| pe.error.clone());
+        let (count, muted_count, error_count) = if let Some(err) = path_error {
+            (err, false, true)
+        } else if self.error.is_some() {
             let status = if is_connecting {
                 "Connecting…".to_owned()
             } else if fs::is_remote(&self.path) {
@@ -1786,7 +2106,7 @@ impl FolderWin {
             } else {
                 String::new()
             };
-            (status, true)
+            (status, true, false)
         } else if loading {
             let found = self.listed.load(std::sync::atomic::Ordering::Relaxed);
             let label = if is_connecting {
@@ -1796,16 +2116,16 @@ impl FolderWin {
             } else {
                 format!("Loading… {found} items")
             };
-            (label, true)
+            (label, true, false)
         } else {
             let text = match (n, list.selected.len()) {
                 (1, 0) => "1 item".to_owned(),
                 (n, 0) => format!("{n} items"),
                 (n, s) => olo_kit::tr!("{} of {} selected", s, n),
             };
-            (text, false)
+            (text, false, false)
         };
-        let free = if self.error.is_some() { None } else { self.free_space() };
+        let free = if self.error.is_some() || error_count { None } else { self.free_space() };
         // (The list view's own sunken frame edges it: an etched edge
         // under that one too crowded the two, a line apart.)
         let etched = self.view != ViewMode::List || self.error.is_some();
@@ -1825,10 +2145,22 @@ impl FolderWin {
             let font = style::ui_font(FontWeight::NORMAL);
             // Readable secondary ink (>= 4.8:1 in both light and dark modes).
             let quiet_ink = style::c(olo_theme::readable(mix(p.panel_text, p.panel_background, 0.38), p.panel_background, 4.8));
+            let err_ink = style::c(olo_theme::readable(p.failure, p.panel_background, 4.8));
             if !count.is_empty() {
-                let ink = if muted_count { quiet_ink } else { style::c(p.panel_text) };
+                let ink = if error_count {
+                    err_ink
+                } else if muted_count {
+                    quiet_ink
+                } else {
+                    style::c(p.panel_text)
+                };
                 // In line with the list's first column (its icons) above.
-                let at = style::label(g, b.left() + px(m::CELL_INSET), cy, Align::Left, count.clone(), style::SMALL_SIZE, font.clone(), ink);
+                let avail = (b.size.width - px(2.0 * m::CELL_INSET)).max(px(0.0));
+                let at = if error_count {
+                    style::label_fit(g, b.left() + px(m::CELL_INSET), cy, Align::Left, count.clone(), style::SMALL_SIZE, font.clone(), ink, avail)
+                } else {
+                    style::label(g, b.left() + px(m::CELL_INSET), cy, Align::Left, count.clone(), style::SMALL_SIZE, font.clone(), ink)
+                };
                 olo_kit::agent::record(g, olo_kit::agent::Node::label(count.clone(), at));
             }
             if let Some(free) = free {
@@ -1959,6 +2291,59 @@ impl FolderWin {
 
     /// A command from the menus, a context menu, a key, an agent.
     pub fn run(&mut self, cmd: &str, cx: &mut Cx<Self>) {
+        // While editing the inline Navigator address bar, route Edit commands
+        // to the address TextField so clicking Edit ▸ Copy/Paste/Undo/Select All
+        // operates on the path text instead of folder files.
+        if let Some(pe) = &self.path_edit {
+            match cmd {
+                "undo" => {
+                    pe.field.update(cx, |f, cx| f.undo_step(cx));
+                    cx.invalidate();
+                    return;
+                }
+                "redo" => {
+                    pe.field.update(cx, |f, cx| f.redo_step(cx));
+                    cx.invalidate();
+                    return;
+                }
+                "copy" => {
+                    let text = {
+                        let tf = pe.field.read(cx);
+                        let sel = tf.selection();
+                        (!sel.is_empty()).then(|| tf.text()[sel].to_owned())
+                    };
+                    if let Some(s) = text {
+                        olo_kit::clipboard::write(olo_kit::ClipboardItem::new_string(s));
+                    }
+                    return;
+                }
+                "cut" => {
+                    let text = {
+                        let tf = pe.field.read(cx);
+                        let sel = tf.selection();
+                        (!sel.is_empty()).then(|| tf.text()[sel].to_owned())
+                    };
+                    if let Some(s) = text {
+                        olo_kit::clipboard::write(olo_kit::ClipboardItem::new_string(s));
+                        pe.field.update(cx, |f, cx| f.insert("", cx));
+                        cx.invalidate();
+                    }
+                    return;
+                }
+                "paste" => {
+                    pe.field.update(cx, |f, cx| f.paste_from_clipboard(cx));
+                    cx.invalidate();
+                    return;
+                }
+                "select-all" => {
+                    pe.field.update(cx, |f, cx| f.select_all_text(cx));
+                    cx.invalidate();
+                    return;
+                }
+                "invert" | "rename" | "duplicate" | "link" | "trash" | "remote-delete" | "restore" | "open" | "quick-look" => return,
+                _ => {}
+            }
+        }
         let (selected, entries, dir) = (self.selected_paths(), self.selected_entries(), self.current_dir());
         let job = |kind: ops::Kind, sources: Vec<PathBuf>, id: u64| to_hub(ToHub::Job { kind, sources, dest: None, origin: Some(id) });
         if (cmd.starts_with("compress") || cmd.starts_with("extract")) && crate::archives::command(cmd, selected.clone(), dir.clone(), self.id) {
@@ -1989,14 +2374,9 @@ impl FolderWin {
                     to_hub(ToHub::Open { path: e.path.clone(), from: Some(self.path.clone()) });
                 }
             }
-            // The folder it's in, with this one selected (to go on from),
-            // in this window.
-            "parent" => {
-                let loc = self.location();
-                if let Some(up) = fs::parent_of(&loc) {
-                    self.go_to(up, Some(loc), cx);
-                }
-            }
+            // The folder it's in (in column view, closing the deepest child
+            // column or climbing Column 0 without re-selecting the child).
+            "parent" => self.go_parent(cx),
             "new-folder" => {
                 if let Some(rp) = fs::rex_path(&dir) {
                     let to = cx.messenger();
@@ -2016,7 +2396,10 @@ impl FolderWin {
                     }
                 }
             }
-            "reload" => self.reload(self.hidden),
+            "reload" => {
+                self.end_path_edit(cx);
+                self.reload(self.hidden);
+            }
             "navigator" => to_hub(ToHub::ToggleNavigator),
             "terminal" => {
                 if !fs::is_remote(&dir) {
@@ -2178,7 +2561,17 @@ impl FolderWin {
                 });
                 return;
             }
-            "go-to" => to_hub(ToHub::GoTo(dir)),
+            "edit-location" => {
+                if crate::show_navigator() {
+                    self.begin_path_edit(cx);
+                } else {
+                    to_hub(ToHub::GoTo(self.location()));
+                }
+            }
+            "go-to" => {
+                self.end_path_edit(cx);
+                to_hub(ToHub::GoTo(self.location()));
+            }
             // (Agents': straight there.)
             c if c.starts_with("go-to:") => {
                 if let Some(p) = crate::goto::parse(&c["go-to:".len()..], &dir) {
@@ -2345,6 +2738,98 @@ impl View for FolderWin {
                 }
                 Err(e) => self.error(olo_kit::tr!("Couldn't create a folder: {}", e), cx),
             },
+            FolderMsg::PathResolved { edit_gen, result } => {
+                if edit_gen != self.path_edit_gen || self.path_edit.is_none() {
+                    return;
+                }
+                match result {
+                    Ok(st) if st.exists => {
+                        let canon = fs::RexPath::new(&st.host, &st.resolved);
+                        let is_dir = st.entry.as_ref().is_some_and(|e| e.is_dir);
+                        if is_dir {
+                            self.end_path_edit(cx);
+                            if canon.to_path_buf() == self.location() && self.error.is_some() {
+                                self.show_folder(canon.to_path_buf(), cx);
+                            } else {
+                                self.go_to(canon.to_path_buf(), None, cx);
+                            }
+                        } else if !self.hidden && canon.file_name().starts_with('.') {
+                            self.set_path_edit_error(olo_kit::tr!("“{}” is hidden — turn on View ▸ Show Hidden Files.", canon.file_name()), cx);
+                        } else if let Some(parent) = canon.parent() {
+                            self.end_path_edit(cx);
+                            let parent_pb = parent.to_path_buf();
+                            let item_pb = canon.to_path_buf();
+                            if parent_pb == self.location() {
+                                if self.error.is_some() {
+                                    self.show_folder(parent_pb.clone(), cx);
+                                    self.pending_select.push((parent_pb, vec![item_pb]));
+                                } else {
+                                    self.select_paths(std::slice::from_ref(&item_pb));
+                                    if self.pending_select.iter().any(|(d, _)| *d == parent_pb)
+                                        && let Some(k) = self.column_of(&parent_pb)
+                                    {
+                                        self.request(if k == 0 { None } else { Some(k - 1) });
+                                    }
+                                }
+                            } else {
+                                self.go_to(parent_pb, Some(item_pb), cx);
+                            }
+                        } else {
+                            self.end_path_edit(cx);
+                            self.go_to(canon.to_path_buf(), None, cx);
+                        }
+                    }
+                    Ok(st) => {
+                        self.set_path_edit_error(olo_kit::tr!("There’s nothing at {} on {}.", st.resolved, st.host), cx);
+                    }
+                    Err(why) => {
+                        self.set_path_edit_error(why, cx);
+                    }
+                }
+            }
+            FolderMsg::LocalPathResolved { edit_gen, target, result } => {
+                if edit_gen != self.path_edit_gen || self.path_edit.is_none() {
+                    return;
+                }
+                match result {
+                    Ok(LocalResolution::Dir(canon)) => {
+                        self.end_path_edit(cx);
+                        if canon == self.location() && self.error.is_some() {
+                            self.show_folder(canon, cx);
+                        } else {
+                            self.go_to(canon, None, cx);
+                        }
+                    }
+                    Ok(LocalResolution::File { parent, item, hidden }) => {
+                        if hidden && !self.hidden {
+                            self.set_path_edit_error(olo_kit::tr!("“{}” is hidden — turn on View ▸ Show Hidden Files.", fs::leaf_name(&item)), cx);
+                        } else {
+                            self.end_path_edit(cx);
+                            if parent == self.location() {
+                                if self.error.is_some() {
+                                    self.show_folder(parent.clone(), cx);
+                                    self.pending_select.push((parent, vec![item]));
+                                } else {
+                                    self.select_paths(std::slice::from_ref(&item));
+                                    if self.pending_select.iter().any(|(d, _)| *d == parent)
+                                        && let Some(k) = self.column_of(&parent)
+                                    {
+                                        self.request(if k == 0 { None } else { Some(k - 1) });
+                                    }
+                                }
+                            } else {
+                                self.go_to(parent, Some(item), cx);
+                            }
+                        }
+                    }
+                    Ok(LocalResolution::Missing) => {
+                        self.set_path_edit_error(olo_kit::tr!("There’s nothing at {}.", fs::display_path(&target)), cx);
+                    }
+                    Err(why) => {
+                        self.set_path_edit_error(why, cx);
+                    }
+                }
+            }
             FolderMsg::Changed(changes) => {
                 let touched = changes.iter().any(|c| match c {
                     watch::Change::Item { dir, .. } | watch::Change::Rescan(dir) => self.watched().any(|w| w == dir),
@@ -2458,9 +2943,12 @@ impl View for FolderWin {
             olo_kit::agent::set_path(cx, Some(loc.clone()));
             cx.set_window_title(fs::display_name(&loc));
         }
-        // The keyboard: an edited name's field has it (given as the edit
-        // began), else the view.
-        if self.editing.is_none() {
+        if !crate::show_navigator() && self.path_edit.is_some() {
+            self.end_path_edit(cx);
+        }
+        // The keyboard: an edited name's or address bar's field has it
+        // (given as the edit began), else the view.
+        if self.editing.is_none() && self.path_edit.is_none() {
             if self.focus_after_edit || self.focused_view != Some(self.view) {
                 // (Shown another way, the keyboard goes with it.)
                 self.focus_after_edit = false;
@@ -2475,7 +2963,7 @@ impl View for FolderWin {
         }
         self.poll_while_loading(cx);
         self.tell_app();
-        let bar = MenuBar::of(self, cx, |v, _| v.menus(crate::can_paste(), &crate::places(), &crate::undo_names()));
+        let bar = MenuBar::of(self, cx, |v, cx| v.menus(cx, crate::can_paste(), &crate::places(), &crate::undo_names()));
         let nav = crate::show_navigator().then(|| self.navigator_bar(cx));
         let body: Element = match (&self.error, self.view) {
             (Some(err), _) => self.error_view(err, cx),
@@ -2495,10 +2983,156 @@ impl View for FolderWin {
             .on_mouse_down(MouseButton::Navigate(NavigationDirection::Forward), cx.listener(|f: &mut FolderWin, _: &MouseDownEvent, cx| f.go(1, cx)))
             .child(bar)
             .children(nav)
-            .child(div().flex_1().min_h_0().relative().flex().flex_col().child(body))
+            .child(div().flex_1().min_h_0().relative().flex().flex_col().on_mouse_down(MouseButton::Left, cx.listener(|f: &mut FolderWin, _: &MouseDownEvent, cx| f.end_path_edit(cx))).child(body))
             .child(self.count_bar(cx))
             .into_any_element()
     }
+}
+
+const HOST_DOT_D: f32 = 6.0;
+const HOST_PAD_L: f32 = 6.0;
+const HOST_DOT_GAP: f32 = 4.0;
+const HOST_PAD_R: f32 = 6.0;
+const HOST_MAX_W: f32 = 120.0;
+const NAV_TEXT_PAD_L: f32 = 6.0;
+
+/// Paint the quiet `[● host]` prefix inside the left end of the Navigator path
+/// well on the well's own `document_background` (identical in both display and
+/// inline-editing states so clicking causes zero layout shift).
+#[allow(clippy::too_many_arguments)]
+fn paint_remote_host_chip(g: &mut Painter, badge_rect: Bounds<Pixels>, div_x: Pixels, baseline: Pixels, host_fit: &SharedString, is_connecting: bool, is_disconnected: bool, p: &olo_theme::Palette) {
+    let regular = style::ui_font(FontWeight::NORMAL);
+    let div_color = style::c(mix(p.document_text, p.document_background, 0.78));
+    let div_top = style::snap_coord(g, badge_rect.top() + px(3.0));
+    let div_bottom = style::snap_coord(g, badge_rect.bottom() - px(3.0));
+    if div_bottom > div_top {
+        style::vline(g, div_x, div_top, div_bottom, div_color);
+    }
+
+    let cy = badge_rect.center().y;
+    let dot_center = style::snap_centred(g, point(badge_rect.left() + px(HOST_PAD_L + HOST_DOT_D / 2.0), cy), HOST_DOT_D, HOST_DOT_D).center();
+    let r_out = HOST_DOT_D / 2.0;
+    if is_connecting {
+        g.paint_sector(dot_center, px(0.0), px(r_out), 0.0, std::f32::consts::TAU, style::c(p.warning));
+    } else if is_disconnected {
+        // Hollow ring (not colour alone) so disconnected reads clearly even
+        // without colour vision; stroke snaps to >= 1px at 1× with open centre.
+        let stroke_pt = (1.4 * g.scale_factor()).round().max(1.0) / g.scale_factor();
+        g.paint_sector(dot_center, px((r_out - stroke_pt).max(0.5)), px(r_out), 0.0, std::f32::consts::TAU, style::c(p.failure));
+    } else {
+        g.paint_sector(dot_center, px(0.0), px(r_out), 0.0, std::f32::consts::TAU, style::c(p.success));
+    }
+    let host_ink = style::c(olo_theme::readable(mix(p.document_text, p.document_background, 0.38), p.document_background, 4.8));
+    let host_x = badge_rect.left() + px(HOST_PAD_L + HOST_DOT_D + HOST_DOT_GAP);
+    style::label_on_baseline(g, host_x, baseline, Align::Left, host_fit.clone(), style::SMALL_SIZE, regular, host_ink);
+}
+
+fn retain_pending_after_pop(pending_select: &mut Vec<(PathBuf, Vec<PathBuf>)>, kept: &[PathBuf], popped_parent: &Path) {
+    pending_select.retain(|(d, _)| d != popped_parent && kept.iter().any(|k| k == d));
+}
+
+fn resolve_local_path(target: &Path) -> Result<LocalResolution, String> {
+    match std::fs::metadata(target) {
+        Ok(md) if md.is_dir() => Ok(LocalResolution::Dir(target.canonicalize().unwrap_or_else(|_| target.to_owned()))),
+        Ok(_) => local_file_resolution(target),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => match std::fs::symlink_metadata(target) {
+            Ok(_) => local_file_resolution(target),
+            Err(se) if se.kind() == std::io::ErrorKind::NotFound => Ok(LocalResolution::Missing),
+            Err(se) => Err(local_path_error(target, &se)),
+        },
+        Err(e) => Err(local_path_error(target, &e)),
+    }
+}
+
+fn local_file_resolution(target: &Path) -> Result<LocalResolution, String> {
+    let Some(parent) = target.parent() else {
+        return Ok(LocalResolution::Dir(target.to_owned()));
+    };
+    let canon_parent = parent.canonicalize().unwrap_or_else(|_| parent.to_owned());
+    let name = target.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let hidden = name.starts_with('.');
+    let item = target.file_name().map(|n| canon_parent.join(n)).unwrap_or_else(|| target.to_owned());
+    Ok(LocalResolution::File { parent: canon_parent, item, hidden })
+}
+
+fn local_path_error(target: &Path, err: &std::io::Error) -> String {
+    match err.kind() {
+        std::io::ErrorKind::PermissionDenied => olo_kit::tr!("You don’t have permission to open {}.", fs::display_path(target)),
+        _ => olo_kit::tr!("Couldn’t open {}: {}", fs::display_path(target), err),
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum ParentAction {
+    /// Column view with open child pane(s): pop the deepest pane and clear the
+    /// selection in its parent column so `follow()` won't re-open it.
+    PopPane,
+    /// Navigate to `dir`, optionally selecting `select` once listed (always
+    /// `None` in Column View so `follow()` never re-opens the child column).
+    GoTo { dir: PathBuf, select: Option<PathBuf> },
+    /// Already at `/` or `rex://HOST/`.
+    AtRoot,
+}
+
+fn plan_parent(view: ViewMode, root: &Path, deepest_pane: Option<&Path>) -> ParentAction {
+    if view == ViewMode::Columns {
+        if deepest_pane.is_some() {
+            return ParentAction::PopPane;
+        }
+        return match fs::parent_of(root) {
+            Some(dir) => ParentAction::GoTo { dir, select: None },
+            None => ParentAction::AtRoot,
+        };
+    }
+    match fs::parent_of(root) {
+        Some(dir) => ParentAction::GoTo { dir, select: Some(root.to_owned()) },
+        None => ParentAction::AtRoot,
+    }
+}
+
+/// Parse text typed into the inline Navigator address bar relative to `current`:
+/// - Explicit `rex://HOST/PATH` URIs navigate anywhere (switching hosts, or
+///   unwrapping `rex://local/…` to a local path; malformed bare `rex://` cancels).
+/// - Explicit `file://…` URIs navigate locally.
+/// - While browsing a remote `rex://` folder, `/…`, `~`, `~/…`, and relative
+///   paths stay on that same Rex host.
+/// - While browsing locally, delegates to `goto::parse`.
+pub(crate) fn resolve_address_input(raw: &str, current: &Path) -> Option<PathBuf> {
+    let t = raw.trim();
+    if t.is_empty() || t.contains('\n') {
+        return None;
+    }
+    let quoted = ['"', '\''].iter().find_map(|q| t.strip_prefix(*q).and_then(|s| s.strip_suffix(*q)));
+    let inner = quoted.unwrap_or(t);
+    if inner.is_empty() || (quoted.is_none() && inner.trim().is_empty()) {
+        return None;
+    }
+    if inner.starts_with(fs::REX_SCHEME) {
+        let rex = fs::RexPath::parse(inner)?;
+        return Some(rex.local_path().unwrap_or_else(|| rex.to_path_buf()));
+    }
+    if inner.starts_with("file://") {
+        return olo_kit_base::files::written_path(inner).map(|(_, p)| p);
+    }
+    if let Some(rex) = fs::rex_path(current) {
+        if inner == "~" || inner.starts_with("~/") || inner.starts_with('/') {
+            return Some(fs::RexPath::new(&rex.host, inner).to_path_buf());
+        }
+        return Some(rex.join(inner).to_path_buf());
+    }
+    // Preserve meaningful trailing spaces inside explicit quotes on local paths.
+    if quoted.is_some() {
+        return Some(if inner == "~" {
+            fs::home()
+        } else if let Some(rest) = inner.strip_prefix("~/") {
+            fs::home().join(rest)
+        } else if inner.starts_with('/') {
+            PathBuf::from(inner)
+        } else {
+            current.join(inner)
+        });
+    }
+    crate::goto::parse(inner, current)
 }
 
 /// Paint a filesystem path on `baseline` within `max_width`, truncating from the
@@ -2648,5 +3282,112 @@ mod tests {
         }
         assert_eq!(download(3_250_000, 10_485_760).size_text_within(room(1)), "3.1 MB");
         assert_eq!(download(3_250_000, 10_485_760).size_text_within(200.0), "3.1 of 10 MB");
+    }
+
+    #[test]
+    fn inline_address_bar_stays_on_remote_host_and_handles_uris() {
+        use std::path::{Path, PathBuf};
+
+        use super::resolve_address_input;
+
+        let remote = Path::new("rex://dev-box/home/dev/src/project");
+        // Absolute, home, and relative edits stay on `dev-box`.
+        assert_eq!(resolve_address_input("/home/dev/src/olo", remote), Some(PathBuf::from("rex://dev-box/home/dev/src/olo")));
+        assert_eq!(resolve_address_input("/home/dev/src/olo/", remote), Some(PathBuf::from("rex://dev-box/home/dev/src/olo")));
+        assert_eq!(resolve_address_input("~", remote), Some(PathBuf::from("rex://dev-box/~")));
+        assert_eq!(resolve_address_input("~/docs", remote), Some(PathBuf::from("rex://dev-box/~/docs")));
+        assert_eq!(resolve_address_input("../jato", remote), Some(PathBuf::from("rex://dev-box/home/dev/src/jato")));
+        assert_eq!(resolve_address_input("crates", remote), Some(PathBuf::from("rex://dev-box/home/dev/src/project/crates")));
+        assert_eq!(resolve_address_input("  \"/var/log\"  ", remote), Some(PathBuf::from("rex://dev-box/var/log")));
+
+        // Explicit URIs switch hosts or return to the local desktop.
+        assert_eq!(resolve_address_input("rex://build-gpu/tmp", remote), Some(PathBuf::from("rex://build-gpu/tmp")));
+        assert_eq!(resolve_address_input("rex://local/etc", remote), Some(PathBuf::from("/etc")));
+        assert_eq!(resolve_address_input("file:///var/tmp", remote), Some(PathBuf::from("/var/tmp")));
+
+        // Blank, multiline, or malformed schemes cancel/reject cleanly.
+        assert_eq!(resolve_address_input("", remote), None);
+        assert_eq!(resolve_address_input("   ", remote), None);
+        assert_eq!(resolve_address_input("rex://", remote), None);
+        assert_eq!(resolve_address_input("file://", remote), None);
+        assert_eq!(resolve_address_input("/a\n/b", remote), None);
+
+        // Local paths resolve locally (preserving trailing spaces inside explicit quotes) or jump to a remote host via rex://.
+        let local = Path::new("/var/tmp");
+        assert_eq!(resolve_address_input("/etc", local), Some(PathBuf::from("/etc")));
+        assert_eq!(resolve_address_input("sub", local), Some(PathBuf::from("/var/tmp/sub")));
+        assert_eq!(resolve_address_input("\"report \"", local), Some(PathBuf::from("/var/tmp/report ")));
+        assert_eq!(resolve_address_input("rex://dev-box/home/dev", local), Some(PathBuf::from("rex://dev-box/home/dev")));
+    }
+
+    #[test]
+    fn column_view_parent_climbs_without_reopening_child_columns() {
+        use std::path::{Path, PathBuf};
+
+        use super::{ParentAction, plan_parent, retain_pending_after_pop};
+        use crate::ViewMode;
+
+        // Open child column: Up pops the pane instead of navigating & re-selecting.
+        let root = Path::new("rex://dev-box/home/dev/src");
+        let pane = Path::new("rex://dev-box/home/dev/src/project");
+        assert_eq!(plan_parent(ViewMode::Columns, root, Some(pane)), ParentAction::PopPane);
+
+        // Popping a pane drops pending selections on both the popped pane and its
+        // parent column so a late listing never re-opens the popped child column.
+        let mut pending = vec![
+            (PathBuf::from("rex://dev-box/home/dev"), vec![PathBuf::from("rex://dev-box/home/dev/src")]),
+            (PathBuf::from("rex://dev-box/home/dev/src"), vec![PathBuf::from("rex://dev-box/home/dev/src/project")]),
+            (PathBuf::from("rex://dev-box/home/dev/src/project"), vec![PathBuf::from("rex://dev-box/home/dev/src/project/Cargo.toml")]),
+        ];
+        retain_pending_after_pop(&mut pending, &[PathBuf::from("rex://dev-box/home/dev"), PathBuf::from("rex://dev-box/home/dev/src")], Path::new("rex://dev-box/home/dev/src"));
+        assert_eq!(pending.len(), 1);
+        assert_eq!(pending[0].0, PathBuf::from("rex://dev-box/home/dev"));
+
+        // At Column 0: Up climbs step-by-step to the host root with `select: None`
+        // (never `Some(child)`, which previously re-opened the child via `follow()`).
+        let mut cur = PathBuf::from("rex://dev-box/home/dev/src");
+        let mut climbed = Vec::new();
+        for _ in 0..8 {
+            match plan_parent(ViewMode::Columns, &cur, None) {
+                ParentAction::GoTo { dir, select } => {
+                    assert_eq!(select, None, "Column View Up must not re-select {cur:?}");
+                    climbed.push(dir.clone());
+                    cur = dir;
+                }
+                ParentAction::AtRoot => break,
+                ParentAction::PopPane => panic!("unexpected PopPane without open child pane"),
+            }
+        }
+        assert_eq!(climbed, [PathBuf::from("rex://dev-box/home/dev"), PathBuf::from("rex://dev-box/home"), PathBuf::from("rex://dev-box/"),]);
+        assert_eq!(plan_parent(ViewMode::Columns, &cur, None), ParentAction::AtRoot);
+
+        // Local Column View also climbs cleanly to `/`.
+        assert_eq!(plan_parent(ViewMode::Columns, Path::new("/srv/example/src"), None), ParentAction::GoTo { dir: PathBuf::from("/srv/example"), select: None });
+        assert_eq!(plan_parent(ViewMode::Columns, Path::new("/"), None), ParentAction::AtRoot);
+
+        // List / Icon views still highlight the folder they came out of.
+        assert_eq!(plan_parent(ViewMode::List, Path::new("/srv/example/src"), None), ParentAction::GoTo { dir: PathBuf::from("/srv/example"), select: Some(PathBuf::from("/srv/example/src")) });
+        assert_eq!(
+            plan_parent(ViewMode::Icons, Path::new("rex://dev-box/home/dev/src"), None),
+            ParentAction::GoTo { dir: PathBuf::from("rex://dev-box/home/dev"), select: Some(PathBuf::from("rex://dev-box/home/dev/src")) }
+        );
+    }
+
+    #[test]
+    fn local_path_resolution_distinguishes_dirs_hidden_files_and_missing() {
+        use super::{LocalResolution, resolve_local_path};
+        let dir = crate::fs::tests::fresh_test_dir("olo-tracker-addr-resolve");
+        let sub = dir.join("sub");
+        std::fs::create_dir(&sub).unwrap();
+        let vis = dir.join("readme.txt");
+        let hid = dir.join(".secret");
+        std::fs::write(&vis, b"hi").unwrap();
+        std::fs::write(&hid, b"shh").unwrap();
+
+        assert!(matches!(resolve_local_path(&sub), Ok(LocalResolution::Dir(p)) if p == sub.canonicalize().unwrap()));
+        assert!(matches!(resolve_local_path(&vis), Ok(LocalResolution::File { hidden: false, .. })));
+        assert!(matches!(resolve_local_path(&hid), Ok(LocalResolution::File { hidden: true, .. })));
+        assert!(matches!(resolve_local_path(&dir.join("nope")), Ok(LocalResolution::Missing)));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

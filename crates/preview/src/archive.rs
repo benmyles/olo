@@ -21,9 +21,12 @@ pub struct Item {
     pub name: String,
     pub is_dir: bool,
     pub size: u64,
+    pub mode: u32,
 }
 
 pub fn folder(path: &Path, cancel: &Arc<AtomicBool>) -> Result<Body, String> {
+    use std::os::unix::fs::PermissionsExt as _;
+
     let mut items = Vec::new();
     let mut total = 0;
     for e in std::fs::read_dir(path).map_err(|e| e.to_string())?.flatten() {
@@ -36,9 +39,11 @@ pub fn folder(path: &Path, cancel: &Arc<AtomicBool>) -> Result<Body, String> {
         }
         total += 1;
         if items.len() < MAX_ITEMS {
-            let md = e.metadata().ok();
-            let is_dir = md.as_ref().is_some_and(|m| m.is_dir()) || e.path().is_dir();
-            items.push(Item { name, is_dir, size: md.filter(|m| !m.is_dir()).map_or(0, |m| m.len()) });
+            let lmeta = e.metadata().ok();
+            let target_meta = if lmeta.as_ref().is_some_and(|m| m.file_type().is_symlink()) { std::fs::metadata(e.path()).ok() } else { lmeta };
+            let is_dir = target_meta.as_ref().is_some_and(|m| m.is_dir());
+            let mode = target_meta.as_ref().map_or(if is_dir { 0o755 } else { 0o644 }, |m| m.permissions().mode());
+            items.push(Item { name, is_dir, size: target_meta.filter(|m| !m.is_dir()).map_or(0, |m| m.len()), mode });
         }
     }
     sort(&mut items);
@@ -47,7 +52,7 @@ pub fn folder(path: &Path, cancel: &Arc<AtomicBool>) -> Result<Body, String> {
 }
 
 fn sort(items: &mut [Item]) {
-    items.sort_by(|a, b| b.is_dir.cmp(&a.is_dir).then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase())));
+    items.sort_by_cached_key(|a| (!a.is_dir, a.name.to_lowercase()));
 }
 
 /// What's in an archive (`olo_archive`: zip, tar in its compressions,
@@ -69,12 +74,16 @@ pub fn archive(path: &Path, name: &str, cancel: &Arc<AtomicBool>) -> Result<Upda
                 }
             }
         }
-        vec![Item { name: olo_archive::base_name(path, kind), is_dir: false, size }]
+        vec![Item { name: olo_archive::base_name(path, kind), is_dir: false, size, mode: 0o644 }]
     } else {
         match olo_archive::list(path, None, cancel) {
             Ok(entries) => entries
                 .into_iter()
-                .map(|e| Item { name: e.name.trim_end_matches('/').to_owned(), is_dir: e.kind == olo_archive::EntryKind::Dir, size: e.size })
+                .map(|e| {
+                    let is_dir = e.kind == olo_archive::EntryKind::Dir;
+                    let mode = e.mode.unwrap_or(if is_dir { 0o755 } else { 0o644 });
+                    Item { name: e.name.trim_end_matches('/').to_owned(), is_dir, size: e.size, mode }
+                })
                 .filter(|i| !i.name.is_empty() && i.name != ".")
                 .collect(),
             Err(olo_archive::Error::Password(_)) => return Ok(Update::Body(Body::Card { note: format!("{}, protected by a password", kind.name()) })),
@@ -125,5 +134,33 @@ mod tests {
         assert_eq!(items[0].name, "x.bin");
         assert!(note.starts_with("Tar archive (gzip)"), "{note}");
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn folder_follows_symlink_modes_and_preserves_exec_bits() {
+        use std::os::unix::fs::PermissionsExt as _;
+
+        let dir = std::path::PathBuf::from(format!("/var/tmp/ql-folder-mode-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let exec = dir.join("deploy.sh");
+        std::fs::write(&exec, b"#!/bin/sh\n").unwrap();
+        std::fs::set_permissions(&exec, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+        let plain = dir.join("notes.py");
+        std::fs::write(&plain, b"print(1)\n").unwrap();
+        std::fs::set_permissions(&plain, std::fs::Permissions::from_mode(0o644)).unwrap();
+
+        std::os::unix::fs::symlink(&plain, dir.join("link_notes.py")).unwrap();
+        std::os::unix::fs::symlink(dir.join("missing_target.sh"), dir.join("broken.sh")).unwrap();
+
+        let cancel = Arc::new(AtomicBool::new(false));
+        let Body::Listing { items, .. } = folder(&dir, &cancel).unwrap() else { panic!() };
+        let mode_of = |name: &str| items.iter().find(|i| i.name == name).unwrap().mode;
+        assert_ne!(mode_of("deploy.sh") & 0o111, 0);
+        assert_eq!(mode_of("link_notes.py") & 0o111, 0, "symlink to 0644 must not inherit 0777");
+        assert_eq!(mode_of("broken.sh") & 0o111, 0, "broken symlink must fall back to non-exec 0644");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

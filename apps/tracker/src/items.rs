@@ -524,7 +524,7 @@ pub fn icon_of(e: &Entry) -> &'static str {
             return if fs::trash_is_empty() { "trash-empty" } else { "trash-full" };
         }
     }
-    e.app_icon.or_else(|| crate::appimages::icon(e)).unwrap_or_else(|| e.kind.icon())
+    e.app_icon.or_else(|| (!fs::is_remote(&e.path)).then(|| crate::appimages::icon(e)).flatten()).unwrap_or_else(|| e.kind.icon())
 }
 
 // ---- dragging out -----------------------------------------------------------

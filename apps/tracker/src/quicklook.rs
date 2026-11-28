@@ -5,7 +5,13 @@
 //! Rotating a picture (⌘L / ⌘R, or the footer's buttons) saves it at
 //! once, as Quick Look does on the Mac; anything more is Viewer's job.
 
-use std::path::PathBuf;
+use std::{
+    path::PathBuf,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+};
 
 use olo_kit::{
     Bounds, Child, ClickEvent, Cx, Element, FocusHandle, FontWeight, InteractiveElement as _, IntoElement as _, KeyDownEvent, Menu, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Painter,
@@ -21,15 +27,27 @@ use olo_preview::{
     edit::{self, Editor, Op},
     kit::{PreviewEvent, PreviewView},
 };
+use olo_theme::mix;
 
 use crate::{
     ToHub,
     fs::{self, Entry},
-    items, to_hub,
+    items,
+    ops::CancelWake,
+    to_hub,
 };
 
 /// The bar along the bottom: what the item is, pop out, and Open.
 pub const FOOTER: f32 = m::CONTROL_HEIGHT + 2.0 * m::TIGHT + 2.0;
+
+/// Quick Look's window title: `"name — host"` for remote `rex://` items (matching
+/// Tracker's folder window tab) and `"name"` for local items.
+pub fn window_title(entry: &Entry) -> String {
+    match fs::rex_path(&entry.path) {
+        Some(rp) if !rp.is_local() => format!("{} — {}", entry.name, rp.host),
+        _ => entry.name.clone(),
+    }
+}
 
 /// Quick Look's window: a panel over the window whose selection it shows,
 /// never one of Tracker's tabs, so it's as big as what it shows wants.
@@ -51,11 +69,45 @@ pub enum QuickMsg {
     Show(u64, Entry, u64),
     /// A remote file fetched to a local cache copy for preview.
     RemoteReady(u64, Result<PathBuf, String>),
+    /// A remote folder listed and converted into a preview body off the UI thread.
+    RemoteListing(u64, Result<Body, String>),
     /// The picture's editor says something (of the picture at a path).
     Edited(PathBuf, EditEvent),
     /// A drag out of it is over.
     DragOver,
     Close,
+}
+
+/// How an entry should be loaded in Quick Look: local files/folders load
+/// straight from disk; remote `rex://` items stay pending until Rex fetches
+/// them (never invoking local `std::fs` on `rex://…`, which flashed "This
+/// file is no longer there." before the remote copy arrived).
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum LoadSource {
+    Local(PathBuf),
+    RemoteFile(fs::RexPath),
+    RemoteDir(fs::RexPath),
+}
+
+fn load_source(entry: &Entry) -> LoadSource {
+    if let Some(rp) = fs::rex_path(&entry.path) {
+        if let Some(local) = rp.local_path() {
+            return LoadSource::Local(local);
+        }
+        return if entry.is_dir { LoadSource::RemoteDir(rp) } else { LoadSource::RemoteFile(rp) };
+    }
+    LoadSource::Local(entry.path.clone())
+}
+
+fn remote_listing_body(entries: Vec<Entry>) -> Body {
+    const MAX_ITEMS: usize = 5000;
+    let total = entries.len();
+    let mut items: Vec<olo_preview::archive::Item> =
+        entries.into_iter().map(|e| olo_preview::archive::Item { name: e.name, is_dir: e.is_dir, size: if e.is_dir { 0 } else { e.size }, mode: e.mode }).collect();
+    items.sort_by_cached_key(|a| (!a.is_dir, a.name.to_lowercase()));
+    items.truncate(MAX_ITEMS);
+    let note = format!("Folder, {total} item{}", if total == 1 { "" } else { "s" });
+    Body::Listing { items, note }
 }
 
 pub struct QuickLook {
@@ -64,13 +116,16 @@ pub struct QuickLook {
     pub entry: Entry,
     generation: u64,
     pub preview: Child<PreviewView>,
+    /// Cancels any in-flight remote Rex fetch/listing on retarget or window close.
+    remote_cancel: Arc<AtomicBool>,
+    remote_wake: Arc<CancelWake>,
     /// "Open with …": who opens the entry (looked up once per item).
     opener: Option<String>,
     /// Rotating the picture (made at the first turn).
     editor: Option<Editor>,
     /// The entry is a picture that can be written back.
     editable: bool,
-    /// The last rotation couldn't be saved (or remote preview download failed).
+    /// The last rotation couldn't be saved.
     failed: Option<String>,
     /// What the picture is ("JPEG image"), kept for the note as it turns.
     what: String,
@@ -88,9 +143,17 @@ impl QuickLook {
     /// after a moment with a spinner if that is slow.
     pub fn new(source: u64, entry: Entry, generation: u64, cx: &mut Cx<Self>) -> QuickLook {
         cx.hold_commit(olo_preview::SLOW);
-        let remote_file = !entry.is_dir && fs::is_remote(&entry.path);
-        let it = item(&entry);
-        let preview = cx.new_view(|cx| PreviewView::new(it, generation, false, cx));
+        let src = load_source(&entry);
+        let preview = match &src {
+            LoadSource::Local(local) => {
+                let it = item_at(&entry, local.clone());
+                cx.new_view(|cx| PreviewView::new(it, generation, false, cx))
+            }
+            LoadSource::RemoteFile(_) | LoadSource::RemoteDir(_) => {
+                let it = item(&entry);
+                cx.new_view(|cx| PreviewView::new_pending(it, generation, false, cx))
+            }
+        };
         cx.subscribe(&preview, |q: &mut QuickLook, e: &PreviewEvent, cx| {
             if *e == PreviewEvent::Shown {
                 q.shown = true;
@@ -98,12 +161,9 @@ impl QuickLook {
             }
             cx.invalidate();
         });
-        if remote_file && let Some(rp) = fs::rex_path(&entry.path) {
-            let to = cx.messenger();
-            std::thread::spawn(move || {
-                to.send(QuickMsg::RemoteReady(generation, crate::rex::read_to_cache(&rp)));
-            });
-        }
+        let remote_cancel = Arc::new(AtomicBool::new(false));
+        let remote_wake = Arc::new(CancelWake::new());
+        Self::spawn_remote(src, generation, remote_cancel.clone(), remote_wake.clone(), cx);
         // Dragging the picture out where it doesn't pan: the file.
         let me = cx.view_ref();
         preview.update(cx, |p, cx| {
@@ -120,31 +180,60 @@ impl QuickLook {
         let editable = !entry.is_dir && !fs::is_remote(&entry.path) && edit::editable(&entry.path);
         let focus = FocusHandle::new();
         focus.focus(cx);
-        QuickLook { source, entry, generation, preview, opener, editor: None, editable, failed: None, what: String::new(), shown: false, awake: false, press: None, focus }
+        QuickLook { source, entry, generation, preview, remote_cancel, remote_wake, opener, editor: None, editable, failed: None, what: String::new(), shown: false, awake: false, press: None, focus }
+    }
+
+    fn spawn_remote(src: LoadSource, generation: u64, cancel: Arc<AtomicBool>, wake: Arc<CancelWake>, cx: &mut Cx<Self>) {
+        match src {
+            LoadSource::Local(_) => {}
+            LoadSource::RemoteFile(rp) => {
+                let to = cx.messenger();
+                std::thread::spawn(move || {
+                    let res = crate::rex::read_to_cache_cancellable(&rp, &cancel, Some(&wake));
+                    if !cancel.load(Ordering::Acquire) {
+                        to.send(QuickMsg::RemoteReady(generation, res));
+                    }
+                });
+            }
+            LoadSource::RemoteDir(rp) => {
+                let to = cx.messenger();
+                std::thread::spawn(move || {
+                    let res = crate::rex::list_cancellable(&rp, false, &cancel, Some(&wake)).map(|list| remote_listing_body(list.entries));
+                    if !cancel.load(Ordering::Acquire) {
+                        to.send(QuickMsg::RemoteListing(generation, res));
+                    }
+                });
+            }
+        }
     }
 
     /// Show another item in the same window (what's shown stays until it
     /// comes, so stepping through a folder doesn't flash).
     pub fn retarget(&mut self, source: u64, entry: Entry, generation: u64, cx: &mut Cx<Self>) {
+        self.remote_cancel.store(true, Ordering::Release);
+        self.remote_wake.wake();
+        self.remote_cancel = Arc::new(AtomicBool::new(false));
+        self.remote_wake = Arc::new(CancelWake::new());
         self.source = source;
         self.generation = generation;
-        if !entry.is_dir
-            && let Some(rp) = fs::rex_path(&entry.path)
-        {
-            let to = cx.messenger();
-            std::thread::spawn(move || {
-                to.send(QuickMsg::RemoteReady(generation, crate::rex::read_to_cache(&rp)));
-            });
-        } else {
-            let it = item(&entry);
-            self.preview.update(cx, |p, cx| p.retarget(it, generation, cx));
+        let src = load_source(&entry);
+        match &src {
+            LoadSource::Local(local) => {
+                let it = item_at(&entry, local.clone());
+                self.preview.update(cx, |p, cx| p.retarget(it, generation, cx));
+            }
+            LoadSource::RemoteFile(_) | LoadSource::RemoteDir(_) => {
+                let it = item(&entry);
+                self.preview.update(cx, |p, cx| p.begin_pending(it, generation, cx));
+                Self::spawn_remote(src, generation, self.remote_cancel.clone(), self.remote_wake.clone(), cx);
+            }
         }
         self.opener = fs::opener_name(&entry);
         // A rotation still being written finishes on its own thread.
         self.editor = None;
         self.failed = None;
         self.editable = !entry.is_dir && !fs::is_remote(&entry.path) && edit::editable(&entry.path);
-        cx.set_window_title(entry.name.clone());
+        cx.set_window_title(window_title(&entry));
         self.entry = entry;
         cx.invalidate();
     }
@@ -307,9 +396,23 @@ impl View for QuickLook {
                         self.preview.update(cx, |p, cx| p.retarget(it, generation, cx));
                     }
                     Err(why) => {
-                        self.failed = Some(why);
-                        self.shown = true;
-                        cx.release_commit();
+                        // Show the remote fetch error on the preview card itself
+                        // (stopping the loading spinner and emitting Shown to size/commit).
+                        self.preview.update(cx, |p, cx| p.show_failed(generation, why, cx));
+                    }
+                }
+                cx.invalidate();
+            }
+            QuickMsg::RemoteListing(generation, res) => {
+                if generation != self.generation {
+                    return;
+                }
+                match res {
+                    Ok(body) => {
+                        self.preview.update(cx, |p, cx| p.show_body(generation, body, cx));
+                    }
+                    Err(why) => {
+                        self.preview.update(cx, |p, cx| p.show_failed(generation, why, cx));
                     }
                 }
                 cx.invalidate();
@@ -325,6 +428,8 @@ impl View for QuickLook {
     }
 
     fn window_closing(&mut self, cx: &mut Cx<Self>) {
+        self.remote_cancel.store(true, Ordering::Release);
+        self.remote_wake.wake();
         self.preview.update(cx, |p, cx| p.stop(cx));
         to_hub(ToHub::LookClosed);
     }
@@ -396,8 +501,9 @@ impl View for QuickLook {
             // Level with the note's capitals, on the device grid.
             let r = style::snap_centred(g, point(b.left() + px(8.0), b.center().y), 16.0, 16.0);
             icons::paint(g, r, icon);
-            let x = r.right() + px(2.0 * m::TIGHT);
-            let at = style::label_fit(g, x, b.center().y, Align::Left, note.clone(), style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL), style::disabled_text(&p), (b.right() - x).max(px(0.0)));
+            let x = r.right() + px(m::MARK_GAP);
+            let note_ink = style::c(olo_theme::readable(mix(p.panel_text, p.panel_background, 0.38), p.panel_background, 4.8));
+            let at = style::label_fit(g, x, b.center().y, Align::Left, note.clone(), style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL), note_ink, (b.right() - x).max(px(0.0)));
             olo_kit::agent::record(g, olo_kit::agent::Node::label(note.clone(), at));
         })
         .size_full();
@@ -419,10 +525,11 @@ impl View for QuickLook {
                 let d = q.drag(point(px(8.0), px(8.0)));
                 items::start(cx, u64::MAX, d, || QuickMsg::DragOver);
             }));
-        let mut buttons = div().flex().flex_row().items_center().gap(px(m::TIGHT));
+        let mut buttons = div().flex().flex_row().items_center().gap(px(m::SPACING));
         if rotate {
+            let mut rot = div().flex().flex_row().items_center().gap(px(m::TIGHT));
             for (right, tip) in [(false, "Rotate Left (⌘L)"), (true, "Rotate Right (⌘R)")] {
-                buttons = buttons.child(olo_kit::tip::on(
+                rot = rot.child(olo_kit::tip::on(
                     div()
                         .relative()
                         .child(Button::new("").min_width(pw).on_click(cx.listener(move |q: &mut QuickLook, _: &ClickEvent, cx| q.rotate(right, cx))))
@@ -431,7 +538,7 @@ impl View for QuickLook {
                     tip,
                 ));
             }
-            buttons = buttons.child(div().w(px(m::SPACING - m::TIGHT)));
+            buttons = buttons.child(rot);
         }
         if pop {
             buttons = buttons.child(olo_kit::tip::on(
@@ -466,7 +573,7 @@ impl View for QuickLook {
                 }),
             )
             .child(Button::new(label).min_width((f32::from(label_w) + 28.0).max(80.0)).on_click(cx.listener(|q: &mut QuickLook, _: &ClickEvent, cx| q.open(cx))));
-        buttons = buttons.child(div().w(px(m::SPACING - m::TIGHT))).child(open_button);
+        buttons = buttons.child(open_button);
         let edge = canvas(move |g, b| {
             style::fill_rect(g, b, style::c(p.panel_background));
             style::hline(g, b.left(), b.right(), b.top(), style::shade(&p, p.panel_background, 1.2));
@@ -551,4 +658,70 @@ fn pop_out_glyph(window: &mut Painter, r: Bounds<Pixels>, p: &olo_theme::Palette
 pub fn screen(cx: &WindowCx) -> Option<(u32, u32)> {
     let size = |b: &Bounds<Pixels>| (f32::from(b.size.width) as u32, f32::from(b.size.height) as u32);
     cx.display_bounds().map(|b| size(&b)).or_else(|| olo_kit::displays().iter().map(size).min_by_key(|a| a.0 * a.1))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::fs::{Kind, Shown};
+
+    fn entry(path: &str, name: &str, is_dir: bool, size: u64) -> Entry {
+        Entry {
+            path: PathBuf::from(path),
+            name: name.to_owned(),
+            is_dir,
+            is_link: false,
+            broken: false,
+            size,
+            modified: None,
+            mode: if is_dir { 0o755 } else { 0o644 },
+            kind: if is_dir { Kind::Folder } else { Kind::Text },
+            app_icon: None,
+            downloading: None,
+            shown: Shown::default(),
+        }
+    }
+
+    #[test]
+    fn remote_entries_stay_pending_instead_of_probing_local_disk() {
+        let remote_file = entry("rex://dev-box/home/dev/README.md", "README.md", false, 512);
+        assert_eq!(load_source(&remote_file), LoadSource::RemoteFile(fs::RexPath::new("dev-box", "/home/dev/README.md")));
+        assert_eq!(window_title(&remote_file), "README.md — dev-box");
+
+        let remote_dir = entry("rex://dev-box/home/dev/src", "src", true, 0);
+        assert_eq!(load_source(&remote_dir), LoadSource::RemoteDir(fs::RexPath::new("dev-box", "/home/dev/src")));
+        assert_eq!(window_title(&remote_dir), "src — dev-box");
+
+        // `rex://local/…` resolves directly to its local path.
+        let local_uri = entry("rex://local/etc/hosts", "hosts", false, 128);
+        assert_eq!(load_source(&local_uri), LoadSource::Local(PathBuf::from("/etc/hosts")));
+        assert_eq!(window_title(&local_uri), "hosts");
+
+        let plain_local = entry("/etc/hosts", "hosts", false, 128);
+        assert_eq!(load_source(&plain_local), LoadSource::Local(PathBuf::from("/etc/hosts")));
+        assert_eq!(window_title(&plain_local), "hosts");
+    }
+
+    #[test]
+    fn remote_folder_listing_sorts_dirs_first_and_formats_count() {
+        let mut exec = entry("rex://dev-box/home/dev/deploy.sh", "deploy.sh", false, 100);
+        exec.mode = 0o755;
+        let Body::Listing { items, note } = remote_listing_body(vec![
+            exec,
+            entry("rex://dev-box/home/dev/src", "src", true, 0),
+            entry("rex://dev-box/home/dev/Alpha.md", "Alpha.md", false, 42),
+            entry("rex://dev-box/home/dev/docs", "docs", true, 0),
+        ]) else {
+            panic!("expected Body::Listing");
+        };
+        let names: Vec<&str> = items.iter().map(|i| i.name.as_str()).collect();
+        assert_eq!(names, ["docs", "src", "Alpha.md", "deploy.sh"]);
+        assert_eq!(items[3].mode, 0o755);
+        assert_eq!(note, "Folder, 4 items");
+
+        let Body::Listing { note: one, .. } = remote_listing_body(vec![entry("rex://dev-box/a", "a", false, 1)]) else {
+            panic!("expected Body::Listing");
+        };
+        assert_eq!(one, "Folder, 1 item");
+    }
 }

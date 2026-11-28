@@ -67,11 +67,13 @@ impl Kind {
     }
 }
 
-pub fn kind_for(path: &Path, is_dir: bool, mode: u32) -> Kind {
+/// Pure name-and-mode file classifier (never touches local disk): safe for
+/// remote `rex://` entries, archives, and UI-thread painting.
+pub fn kind_for_name(name: &str, is_dir: bool, mode: u32) -> Kind {
     if is_dir {
         return Kind::Folder;
     }
-    let ext = path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+    let ext = Path::new(name).extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
     // Executable scripts run when opened, so show them as executables.
     if mode & 0o111 != 0 && matches!(ext.as_str(), "sh" | "py" | "pl" | "rb" | "lua" | "") {
         return Kind::Executable;
@@ -92,15 +94,17 @@ pub fn kind_for(path: &Path, is_dir: bool, mode: u32) -> Kind {
         "appimage" => Kind::Application,
         "olo-backup" => Kind::SettingsBackup,
         _ if mode & 0o111 != 0 => Kind::Executable,
-        "" => {
-            if sniff_text(path) {
-                Kind::Text
-            } else {
-                Kind::Document
-            }
-        }
         _ => Kind::Document,
     }
+}
+
+pub fn kind_for(path: &Path, is_dir: bool, mode: u32) -> Kind {
+    if is_dir {
+        return Kind::Folder;
+    }
+    let name = path.file_name().map(|n| n.to_string_lossy()).unwrap_or_default();
+    let kind = kind_for_name(&name, false, mode);
+    if kind == Kind::Document && path.extension().is_none() && sniff_text(path) { Kind::Text } else { kind }
 }
 
 /// Extension-less files that look like text (README, Makefile, …).
@@ -368,14 +372,8 @@ pub fn uri_list_paths(list: &str) -> Vec<std::path::PathBuf> {
         .map(str::trim)
         .filter(|l| !l.is_empty() && !l.starts_with('#'))
         .filter_map(|l| {
-            if let Some(rest) = l.strip_prefix(crate::tracker::REX_SCHEME) {
-                let (host_enc, tail) = match rest.find('/') {
-                    Some(i) => (&rest[..i], &rest[i..]),
-                    None => (rest, "/"),
-                };
-                let tail_dec = String::from_utf8(decode(tail)?).ok()?;
-                let raw = format!("{}{host_enc}{tail_dec}", crate::tracker::REX_SCHEME);
-                return crate::tracker::RexPath::parse(&raw).map(|r| r.to_path_buf());
+            if l.starts_with(crate::tracker::REX_SCHEME) {
+                return crate::tracker::RexPath::parse(l).map(|r| r.to_path_buf());
             }
             let rest = l.strip_prefix("file://")?;
             // file://host/path: only this computer's.
@@ -438,4 +436,40 @@ pub fn moz_url(data: &[u8]) -> Option<(String, String)> {
     let url = lines.next()?.trim().to_owned();
     let title = lines.next().unwrap_or("").trim().to_owned();
     (!url.is_empty()).then_some((url, title))
+}
+
+#[cfg(test)]
+mod rex_and_kind_tests {
+    use super::*;
+
+    #[test]
+    fn rex_clipboard_uri_does_not_double_decode_percent_names() {
+        let literal_pct = crate::tracker::RexPath::new("dev-box", "/home/dev/café%20draft.txt").to_path_buf();
+        let literal_space = crate::tracker::RexPath::new("dev-box", "/home/dev/café draft.txt").to_path_buf();
+        let uri_pct = file_uri(&literal_pct);
+        let uri_space = file_uri(&literal_space);
+        assert_eq!(uri_pct, "rex://dev-box/home/dev/caf%C3%A9%2520draft.txt");
+        assert_eq!(uri_space, "rex://dev-box/home/dev/caf%C3%A9%20draft.txt");
+        assert_ne!(uri_pct, uri_space);
+        assert_eq!(uri_list_paths(&uri_pct), vec![literal_pct.clone()]);
+        assert_eq!(uri_list_paths(&uri_space), vec![literal_space.clone()]);
+        assert_eq!(crate::tracker::RexPath::from_path(&uri_list_paths(&uri_pct)[0]).unwrap().path, "/home/dev/café%20draft.txt");
+        assert_eq!(crate::tracker::RexPath::from_path(&uri_list_paths(&uri_space)[0]).unwrap().path, "/home/dev/café draft.txt");
+
+        // Round-trip through clipboard::files + clipboard::copied_files.
+        let clip = crate::clipboard::files(&[literal_pct.clone(), literal_space.clone()], true);
+        let (mime, data) = clip.iter().find(|(m, _)| m == "x-special/gnome-copied-files").unwrap();
+        let (paths, cut) = crate::clipboard::copied_files(mime, data).unwrap();
+        assert!(cut);
+        assert_eq!(paths, vec![literal_pct, literal_space]);
+    }
+
+    #[test]
+    fn kind_for_name_classifies_without_touching_local_disk() {
+        assert_eq!(kind_for_name("deploy.sh", false, 0o755), Kind::Executable);
+        assert_eq!(kind_for_name("deploy.sh", false, 0o644), Kind::Text);
+        // Extensionless non-executable file never sniffs CWD ("Cargo.toml" or "README").
+        assert_eq!(kind_for_name("README", false, 0o644), Kind::Document);
+        assert_eq!(kind_for_name("src", true, 0o755), Kind::Folder);
+    }
 }

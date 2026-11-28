@@ -548,6 +548,7 @@ impl FolderWin {
         if self.editing.is_some() {
             self.end_rename(true, cx);
         }
+        self.end_path_edit(cx);
         self.focus.focus(cx);
         self.col_scroll(k);
         let Some(g) = self.col_geo(k) else { return };

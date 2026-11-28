@@ -746,6 +746,10 @@ pub fn opener_name(entry: &Entry) -> Option<String> {
     match entry.kind {
         Kind::Folder => Some("Tracker".into()),
         Kind::Executable | Kind::Application => None,
+        _ if is_remote(&entry.path) => {
+            let mime = mime::from_name(&entry.name)?;
+            opener::handler_cached(&mime).map(|h| h.name())
+        }
         _ => opener::handler_cached(&mime::for_path(&entry.path)).map(|h| h.name()),
     }
 }
@@ -978,7 +982,7 @@ pub fn permissions_string(mode: u32, is_dir: bool) -> String {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     #[test]

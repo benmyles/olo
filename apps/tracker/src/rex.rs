@@ -26,7 +26,7 @@ use olo_kit_base::tracker::RexPath;
 use serde_json::{Value, json};
 
 use crate::{
-    fs::{Entry, Shown, kind_for},
+    fs::{Entry, Shown},
     ops::{CancelWake, Progress},
 };
 
@@ -155,7 +155,7 @@ fn demo_mode() -> bool {
 fn demo_entry(host: &str, dir: &str, name: &str, is_dir: bool, size: u64, age_secs: u64, mode: u32) -> Entry {
     let rp = RexPath::new(host, dir).join(name);
     let path = rp.to_path_buf();
-    let kind = kind_for(Path::new(name), is_dir, mode);
+    let kind = olo_kit_base::files::kind_for_name(name, is_dir, mode);
     let modified = SystemTime::now().checked_sub(Duration::from_secs(age_secs));
     Entry { path, name: name.to_owned(), is_dir, is_link: false, broken: false, size, modified, mode, kind, app_icon: None, downloading: None, shown: Shown::default() }
 }
@@ -187,7 +187,7 @@ fn demo_list(rex: &RexPath, hidden: bool) -> Result<ListResult, String> {
             demo_entry(&host, &resolved, "README.md", false, 12_480, 420, 0o644),
             demo_entry(&host, &resolved, "Cargo.toml", false, 3_920, 1400, 0o644),
             demo_entry(&host, &resolved, "benchmark.csv", false, 98_432, 3100, 0o644),
-            demo_entry(&host, &resolved, "architecture.png", false, 418_200, 5400, 0o644),
+            demo_entry(&host, &resolved, "architecture.png", false, DEMO_PNG.len() as u64, 5400, 0o644),
             demo_entry(&host, &resolved, "run-tests.sh", false, 2_150, 8600, 0o755),
         ],
     };
@@ -417,7 +417,11 @@ fn call_on_stream(mut stream: UnixStream, req: Value) -> Result<Value, String> {
     }
 }
 
-fn call_on_stream_cancellable(mut stream: UnixStream, req: Value, total_deadline: Duration, cancel: &AtomicBool, cancel_wake: Option<&CancelWake>) -> io::Result<Value> {
+fn call_on_stream_cancellable(stream: UnixStream, req: Value, total_deadline: Duration, cancel: &AtomicBool, cancel_wake: Option<&CancelWake>) -> io::Result<Value> {
+    call_on_stream_cancellable_mode(stream, req, total_deadline, cancel, cancel_wake, false)
+}
+
+fn call_on_stream_cancellable_mode(mut stream: UnixStream, req: Value, total_deadline: Duration, cancel: &AtomicBool, cancel_wake: Option<&CancelWake>, drop_on_cancel: bool) -> io::Result<Value> {
     stream.set_nonblocking(true)?;
     let started = Instant::now();
     let deadline = started + total_deadline;
@@ -438,6 +442,10 @@ fn call_on_stream_cancellable(mut stream: UnixStream, req: Value, total_deadline
         if cancel.load(Ordering::Acquire) && !sent_cancel {
             sent_cancel = true;
             send_cancel_best_effort(&mut writer);
+            if drop_on_cancel {
+                let _ = writer.shutdown(Shutdown::Both);
+                return Err(io::Error::new(io::ErrorKind::Interrupted, "cancelled"));
+            }
         }
         match read_bounded_line_into(&mut reader, &mut partial_buf, MAX_REPLY_LINE_BYTES) {
             Ok(None) => {
@@ -465,6 +473,10 @@ fn call_on_stream_cancellable(mut stream: UnixStream, req: Value, total_deadline
                         if !sent_cancel {
                             sent_cancel = true;
                             send_cancel_best_effort(&mut writer);
+                        }
+                        if drop_on_cancel {
+                            let _ = writer.shutdown(Shutdown::Both);
+                            return Err(io::Error::new(io::ErrorKind::Interrupted, "cancelled"));
                         }
                     }
                     PollOutcome::TimedOut => return Err(io::Error::new(io::ErrorKind::TimedOut, "Timed out waiting for Rex.")),
@@ -496,7 +508,7 @@ fn entry_from_json(host: &str, parent_dir: &str, v: &Value) -> Option<Entry> {
     let mtime_nanos = v.get("mtime_nanos").and_then(Value::as_u64).unwrap_or(0) as u32;
     let modified = mtime_secs.and_then(|s| if s >= 0 { UNIX_EPOCH.checked_add(Duration::new(s as u64, mtime_nanos)) } else { UNIX_EPOCH.checked_sub(Duration::from_secs(s.unsigned_abs())) });
     let rp = if name == "/" { RexPath::new(host, "/") } else { RexPath::new(host, parent_dir).join(&name) };
-    let kind = kind_for(Path::new(&name), is_dir, mode);
+    let kind = olo_kit_base::files::kind_for_name(&name, is_dir, mode);
     Some(Entry { path: rp.to_path_buf(), name, is_dir, is_link, broken: false, size: if is_dir { 0 } else { size }, modified, mode, kind, app_icon: None, downloading: None, shown: Shown::default() })
 }
 
@@ -510,7 +522,7 @@ fn entry_at_path_from_json(host: &str, full_path: &str, v: &Value) -> Option<Ent
     let mtime_nanos = v.get("mtime_nanos").and_then(Value::as_u64).unwrap_or(0) as u32;
     let modified = mtime_secs.and_then(|s| if s >= 0 { UNIX_EPOCH.checked_add(Duration::new(s as u64, mtime_nanos)) } else { UNIX_EPOCH.checked_sub(Duration::from_secs(s.unsigned_abs())) });
     let rp = RexPath::new(host, full_path);
-    let kind = kind_for(Path::new(&name), is_dir, mode);
+    let kind = olo_kit_base::files::kind_for_name(&name, is_dir, mode);
     Some(Entry { path: rp.to_path_buf(), name, is_dir, is_link, broken: false, size: if is_dir { 0 } else { size }, modified, mode, kind, app_icon: None, downloading: None, shown: Shown::default() })
 }
 
@@ -559,6 +571,24 @@ pub fn list(rex: &RexPath, hidden: bool) -> Result<ListResult, String> {
         return demo_list(rex, hidden);
     }
     let val = call(json!({ "op": "list", "host": rex.host, "path": rex.path, "hidden": hidden }))?;
+    parse_list_result(&val, rex)
+}
+
+pub fn list_cancellable(rex: &RexPath, hidden: bool, cancel: &AtomicBool, cancel_wake: Option<&CancelWake>) -> Result<ListResult, String> {
+    if cancel.load(Ordering::Acquire) {
+        return Err("cancelled".into());
+    }
+    if demo_mode() {
+        return demo_list(rex, hidden);
+    }
+    let sock = olo_kit_base::tracker::rex_files_socket();
+    let stream = UnixStream::connect(&sock).map_err(|_| "Rex isn’t running. Open Rex to browse files on remote hosts.".to_owned())?;
+    let val = call_on_stream_cancellable_mode(stream, json!({ "op": "list", "host": rex.host, "path": rex.path, "hidden": hidden }), DEFAULT_READ_TIMEOUT, cancel, cancel_wake, true)
+        .map_err(|e| e.to_string())?;
+    parse_list_result(&val, rex)
+}
+
+fn parse_list_result(val: &Value, rex: &RexPath) -> Result<ListResult, String> {
     let host = val.get("host").and_then(Value::as_str).unwrap_or(&rex.host).to_owned();
     let resolved = val.get("resolved").and_then(Value::as_str).unwrap_or(&rex.path).to_owned();
     let free_bytes = val.get("free_bytes").and_then(Value::as_u64);
@@ -568,7 +598,33 @@ pub fn list(rex: &RexPath, hidden: bool) -> Result<ListResult, String> {
 
 pub fn stat(rex: &RexPath) -> Result<StatResult, String> {
     if demo_mode() {
+        if rex.host.eq_ignore_ascii_case("build-gpu") {
+            return Err("“build-gpu” isn’t connected in Rex.".into());
+        }
         let resolved = if rex.path == "~" { "/home/dev".into() } else { rex.path.clone() };
+        if resolved.contains("nonexistent") || resolved.contains("does-not-exist") {
+            return Ok(StatResult {
+                host: rex.host.clone(),
+                resolved,
+                exists: false,
+                entry: None,
+                endpoint_id: Some("demo".into()),
+                dev: None,
+                ino: None,
+                size: None,
+                mtime_secs: None,
+                mtime_nanos: None,
+                ctime_secs: None,
+                ctime_nanos: None,
+                lstat_dev: None,
+                lstat_ino: None,
+                lstat_size: None,
+                lstat_mtime_secs: None,
+                lstat_mtime_nanos: None,
+                lstat_ctime_secs: None,
+                lstat_ctime_nanos: None,
+            });
+        }
         let is_dir = !resolved.contains('.');
         let name = resolved.rsplit('/').next().filter(|s| !s.is_empty()).unwrap_or("/");
         let entry = Entry {
@@ -580,7 +636,7 @@ pub fn stat(rex: &RexPath) -> Result<StatResult, String> {
             size: if is_dir { 0 } else { 4096 },
             modified: Some(SystemTime::now()),
             mode: if is_dir { 0o755 } else { 0o644 },
-            kind: kind_for(Path::new(name), is_dir, if is_dir { 0o755 } else { 0o644 }),
+            kind: olo_kit_base::files::kind_for_name(name, is_dir, if is_dir { 0o755 } else { 0o644 }),
             app_icon: None,
             downloading: None,
             shown: Shown::default(),
@@ -697,8 +753,72 @@ pub fn remove_verified(rex: &RexPath, expect: &RemoveExpect) -> Result<(), Strin
     Ok(())
 }
 
+/// Minimal valid 64×48 PNG used by `OLO_TRACKER_DEMO_REX=1` when previewing
+/// `architecture.png` in headless Quick Look tests.
+const DEMO_PNG: &[u8] = &[
+    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x40, 0x00, 0x00, 0x00, 0x30, 0x08, 0x02, 0x00, 0x00, 0x00, 0x2e, 0x29, 0xeb,
+    0x48, 0x00, 0x00, 0x00, 0x62, 0x49, 0x44, 0x41, 0x54, 0x78, 0xda, 0xed, 0xd8, 0xb1, 0x0d, 0xc0, 0x30, 0x08, 0x04, 0x40, 0x62, 0x79, 0xac, 0x14, 0xf1, 0x10, 0x5e, 0xc5, 0x4b, 0x65, 0x88, 0x34,
+    0x1e, 0x2c, 0x2b, 0xb8, 0x43, 0x48, 0xf7, 0x35, 0x05, 0x27, 0xa8, 0xfe, 0x7a, 0xd6, 0x8e, 0xca, 0x69, 0x51, 0x3c, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x99, 0xe9, 0x27, 0x43, 0xdf, 0xbc,
+    0x53, 0x96, 0x1b, 0xef, 0xf6, 0x42, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x91, 0xd7, 0x0b, 0x9d, 0xf4, 0x33, 0x2e, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x50, 0x30, 0x3f, 0xdd, 0x2a, 0x06, 0x8e, 0xdd, 0x84, 0x18, 0xd8, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82,
+];
+
+fn demo_read_to_cache(rex: &RexPath) -> Result<PathBuf, String> {
+    static DEMO_SEQ: AtomicU64 = AtomicU64::new(0);
+    if rex.host.eq_ignore_ascii_case("build-gpu") {
+        return Err("“build-gpu” isn’t connected in Rex.".into());
+    }
+    // SAFETY: geteuid is a pure read of the current process's effective UID.
+    let uid = unsafe { libc::geteuid() };
+    let dir = PathBuf::from(format!("/var/tmp/olo-tracker-demo-cache-{uid}"));
+    ensure_owner_stage_dir(&dir).map_err(|e| format!("Couldn’t prepare demo cache: {e}"))?;
+    let safe_name: String = rex.file_name().chars().map(|c| if c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_') { c } else { '_' }).collect();
+    let base_name = if safe_name.is_empty() { "file.txt".to_owned() } else { safe_name };
+    let seq = DEMO_SEQ.fetch_add(1, Ordering::Relaxed);
+    let nanos = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+    let dest = dir.join(format!("demo-v1-{base_name}"));
+    let tmp = dir.join(format!(".tmp-{}-{seq}-{nanos}-{base_name}", std::process::id()));
+    let content: &[u8] = match base_name.as_str() {
+        "README.md" => b"# Remote Demo Project\n\nLoaded cleanly from `dev-box` via Rex without flashing a missing-file error.\n",
+        "Cargo.toml" => b"[package]\nname = \"demo-remote\"\nversion = \"0.1.0\"\nedition = \"2024\"\n",
+        "benchmark.csv" => b"suite,median_ms,p95_ms\nlayout,0.82,1.15\npaint,1.41,1.98\n",
+        "architecture.png" => DEMO_PNG,
+        _ => b"Remote file preview loaded from dev-box.\n",
+    };
+    let mut f = std::fs::OpenOptions::new().create_new(true).write(true).mode(0o600).open(&tmp).map_err(|e| format!("Couldn’t write demo cache: {e}"))?;
+    if let Err(e) = f.write_all(content).and_then(|()| f.flush()) {
+        drop(f);
+        let _ = std::fs::remove_file(&tmp);
+        return Err(format!("Couldn’t write demo cache: {e}"));
+    }
+    drop(f);
+    if let Err(e) = std::fs::rename(&tmp, &dest) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(format!("Couldn’t publish demo cache: {e}"));
+    }
+    Ok(dest)
+}
+
 pub fn read_to_cache(rex: &RexPath) -> Result<PathBuf, String> {
+    if demo_mode() {
+        return demo_read_to_cache(rex);
+    }
     let val = call_with_timeout(json!({ "op": "read_to_cache", "host": rex.host, "path": rex.path }), READ_CACHE_TIMEOUT)?;
+    let local = val.get("local").and_then(Value::as_str).ok_or_else(|| "Rex didn’t return a cached file path.".to_owned())?;
+    Ok(PathBuf::from(local))
+}
+
+pub fn read_to_cache_cancellable(rex: &RexPath, cancel: &AtomicBool, cancel_wake: Option<&CancelWake>) -> Result<PathBuf, String> {
+    if cancel.load(Ordering::Acquire) {
+        return Err("cancelled".into());
+    }
+    if demo_mode() {
+        return demo_read_to_cache(rex);
+    }
+    let sock = olo_kit_base::tracker::rex_files_socket();
+    let stream = UnixStream::connect(&sock).map_err(|_| "Rex isn’t running. Open Rex to browse files on remote hosts.".to_owned())?;
+    let val =
+        call_on_stream_cancellable_mode(stream, json!({ "op": "read_to_cache", "host": rex.host, "path": rex.path }), READ_CACHE_TIMEOUT, cancel, cancel_wake, true).map_err(|e| e.to_string())?;
     let local = val.get("local").and_then(Value::as_str).ok_or_else(|| "Rex didn’t return a cached file path.".to_owned())?;
     Ok(PathBuf::from(local))
 }
@@ -1391,7 +1511,7 @@ mod tests {
                 size: 999,
                 modified: None,
                 mode: 0o644,
-                kind: kind_for(Path::new("link"), is_dir, 0o644),
+                kind: olo_kit_base::files::kind_for_name("link", is_dir, 0o644),
                 app_icon: None,
                 downloading: None,
                 shown: Shown::default(),

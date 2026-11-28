@@ -208,7 +208,7 @@ fn percent_encode_host(host: &str) -> String {
 fn percent_encode_path(path: &str) -> String {
     let mut out = String::with_capacity(path.len());
     for b in path.bytes() {
-        if b <= 0x20 || matches!(b, b'%' | b'#' | b'?' | b'"' | b'<' | b'>' | b'`' | b'[' | b']' | b'{' | b'}' | b'\\') {
+        if b <= 0x20 || b >= 0x7f || matches!(b, b'%' | b'#' | b'?' | b'"' | b'<' | b'>' | b'`' | b'[' | b']' | b'{' | b'}' | b'\\') {
             out.push_str(&format!("%{b:02X}"));
         } else {
             out.push(b as char);
@@ -309,5 +309,10 @@ mod tests {
         assert_eq!(local.to_uri(), "rex://local/home/alice/Pictures/my%20shot%201.png");
         let parsed_local = RexPath::parse(&local.to_uri()).unwrap();
         assert_eq!(parsed_local.local_path(), Some(PathBuf::from("/home/alice/Pictures/my shot 1.png")));
+
+        // Non-ASCII UTF-8 bytes percent-encode and round-trip without Latin-1 mojibake.
+        let utf8 = RexPath::new("dev-box", "/home/dev/café/résumé.txt");
+        assert_eq!(utf8.to_uri(), "rex://dev-box/home/dev/caf%C3%A9/r%C3%A9sum%C3%A9.txt");
+        assert_eq!(RexPath::parse(&utf8.to_uri()), Some(utf8));
     }
 }
