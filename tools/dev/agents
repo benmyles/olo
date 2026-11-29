@@ -591,7 +591,8 @@ def is_ours(name, allow_trimmed=False):
     missing/corrupt/uncertain so multiple leads sharing /var/tmp/olo-agents
     never touch each other's helpers. Only `sweep_builds`/`tidy` pass
     `allow_trimmed=True` so trimmed ended Rex records launched by THIS
-    tab/subtree stay sweepable."""
+    tab/subtree stay sweepable. (`forget` has a stricter leave of its
+    own for the same case: `trimmed_and_ours`.)"""
     m = preferred_meta(name)
     if not m:
         return False
@@ -615,6 +616,52 @@ def is_ours(name, allow_trimmed=False):
         owner_win = m.get("owner_window")
         return bool(owner_win) and owner_win in owned_wins
     return True
+
+
+def trimmed_and_ours(name):
+    """Whether `name` is this tab's ended helper whose Rex record the
+    service has since trimmed, and nothing runs in its place: what
+    `forget` may remove though its id is in nobody's subtree. Stricter
+    than `is_ours(…, allow_trimmed=True)`, as it is asked before a folder
+    is removed whole (Astra's review of 205dc2cd9, 2026-11-29):
+    - by the parent's own receipt alone (`.meta`: its end, its id, its
+      checkout, the window that started it), never the folder's
+      `meta.json`, which the helper can write: a folder can't supply its
+      own proof;
+    - by a fresh listing: the id known to nobody, the starting window in
+      this tab's subtree;
+    - and no live child of that name in the listing: a resume whose new
+      id never reached the receipt runs in the same folder, and its old
+      id trimmed would have had its folder removed under it.
+    Fails closed where any of it can't be read."""
+    st, tm = trusted_meta_status(name)
+    if st != "ok" or not isinstance(tm, dict):
+        return False
+    rid, owner_win, root = tm.get("rex_id"), tm.get("owner_window"), tm.get("root")
+    if tm.get("via") != "rex" or not tm.get("ended") or not rid or not owner_win or not root:
+        return False
+    if os.path.realpath(root) != os.path.realpath(ROOT) or not rex_here():
+        return False
+    r = olo("list", "--all", "--fast", "--json", timeout=40)
+    try:
+        said = json.loads(r.stdout) if r.returncode == 0 else None
+    except ValueError:
+        said = None
+    if not (isinstance(said, dict) and isinstance(said.get("subagents"), list) and said.get("parent_certain") and said.get("parent_window_id")):
+        return False
+    subs = [x for x in said["subagents"] if isinstance(x, dict)]
+    if any(x.get("id") == rid for x in subs):
+        return False
+    if any(x.get("name") == name and x.get("state") != "exited" and x.get("exited_at") is None for x in subs):
+        return False
+    wins, stack = {said["parent_window_id"]}, [said["parent_window_id"]]
+    while stack:
+        w = stack.pop()
+        for x in subs:
+            if x.get("parent_window_id") == w and x.get("window_id") and x["window_id"] not in wins:
+                wins.add(x["window_id"])
+                stack.append(x["window_id"])
+    return owner_win in wins
 
 
 @contextlib.contextmanager
@@ -3944,15 +3991,19 @@ def forget(name):
     refuse_nested()
     with agents_lock():
         # (An ended helper whose Rex record the service has since trimmed
-        # is still this tab's to forget, by the window that started it, as
-        # it is `tidy`'s to sweep: without that nobody could forget a
-        # builder stopped some hours before, the lead and its minder both
-        # refused and its folder left for good, 2026-11-29. Another
-        # lead's stays refused.)
-        if not is_ours(name, allow_trimmed=True):
-            sys.exit(f"agents: `{name}` does not belong to this tab/checkout: nothing done")
-        if live(name):
-            sys.exit(f"agents: {name} is running: stop it first")
+        # is still this tab's to forget, by the window that started it
+        # (`trimmed_and_ours`): without that nobody could forget a builder
+        # stopped some hours before, the lead and its minder both refused,
+        # its folder left until the week's sweep, 2026-11-29. Another
+        # lead's stays refused. Its record gone from a fresh listing and
+        # nothing live of its name, it isn't running: not asked of the
+        # service by an id it no longer knows, which answers a minder
+        # "not a descendant", read as unknown, and so as running.)
+        trimmed = not is_ours(name) and trimmed_and_ours(name)
+        if not trimmed:
+            require_ours(name)
+            if live(name):
+                sys.exit(f"agents: {name} is running: stop it first")
         kept = keep_result(name)
         if kept:
             print(f"agents: {name}'s result wasn't kept yet: it is now, at {kept}")

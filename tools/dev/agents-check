@@ -475,6 +475,8 @@ try:
                 {"id": "sa-other", "parent_window_id": "win-lead-b", "window_id": "win-other", "state": "working"},
                 {"id": "sa-other-done", "parent_window_id": "win-lead-b", "window_id": "win-other-done", "state": "exited", "exited_at": 1000},
                 {"id": "sa-repo2", "parent_window_id": "win-lead-c", "window_id": "win-repo2", "state": "working"},
+                # (A resume whose new id never reached its receipt: live, by its helper's name.)
+                {"id": "sa-resumed", "name": "forget-resumed", "parent_window_id": "win-lead-a", "window_id": "win-resumed", "state": "working"},
             ],
         })
         agents.olo = lambda *a, **kw: subprocess.CompletedProcess(list(a), 0, list_payload, "")
@@ -502,13 +504,39 @@ try:
         assert os.path.exists(os.path.join(home, "foreign-repo", "target"))
 
         # `forget` reaches this tab's ended helper whose Rex record was
-        # trimmed (its folder could never be removed otherwise), and no
-        # other lead's:
+        # trimmed (its folder could not be removed until the week's sweep
+        # otherwise), on a fixture of its own, and no other lead's; by the
+        # parent's receipt alone, never the folder's own file; never while
+        # something live has its name; and without asking the service's
+        # status by an id it no longer knows (a minder is answered "not a
+        # descendant", which reads as running):
+        asked_status = []
+        real_olo, real_live = agents.olo, agents.live
+        agents.olo = lambda *a, **kw: (asked_status.append(a) if a and a[0] == "status" else None) or real_olo(*a, **kw)
+        agents.live = lambda n: True if n.startswith("forget-") else real_live(n)
+        trimmed = {"via": "rex", "rex_id": "sa-gone-1", "owner_window": "win-lead-a", "root": agents.ROOT, "ended": 1000.0}
         expect_exit(lambda: agents.forget("other-trimmed"), "does not belong")
         assert os.path.isdir(os.path.join(home, "other-trimmed"))
         expect_exit(lambda: agents.forget("legacy-no-owner"), "does not belong")
-        agents.forget("mine-trimmed")
-        assert not os.path.exists(os.path.join(home, "mine-trimmed")), "this tab's trimmed, ended helper is forgotten"
+        # (Its own file says it is this tab's; no receipt of the parent's does.)
+        make_helper("forget-selfproof", trimmed, trusted=False)
+        expect_exit(lambda: agents.forget("forget-selfproof"), "does not belong")
+        assert os.path.isdir(os.path.join(home, "forget-selfproof"))
+        # (The parent's receipt has no end; the folder's own file says ended.)
+        make_helper("forget-noend", {k: v for k, v in trimmed.items() if k != "ended"})
+        json.dump(trimmed, open(os.path.join(home, "forget-noend", "meta.json"), "w"))
+        expect_exit(lambda: agents.forget("forget-noend"), "does not belong")
+        assert os.path.isdir(os.path.join(home, "forget-noend"))
+        # (A live child has its name: a resume whose new id never reached the receipt.)
+        make_helper("forget-resumed", dict(trimmed, rex_id="sa-gone-2"))
+        assert agents.trimmed_and_ours("forget-resumed") is False, "a live child of its name stands in its folder"
+        expect_exit(lambda: agents.forget("forget-resumed"), "does not belong")
+        assert os.path.isdir(os.path.join(home, "forget-resumed"))
+        make_helper("forget-mine", trimmed)
+        agents.forget("forget-mine")
+        assert not os.path.exists(os.path.join(home, "forget-mine")), "this tab's trimmed, ended helper is forgotten"
+        assert not asked_status, f"status asked by a trimmed id: {asked_status}"
+        agents.olo, agents.live = real_olo, real_live
 
         # Collision check refuses foreign active, foreign ended, and bare directories:
         expect_exit(lambda: agents.check_collision("foreign-tab"), "belongs to")
