@@ -23700,11 +23700,13 @@ product's and stays.
     Read,Write,Edit,Grep,Glob,Bash --disable-slash-commands`;
     `launch_review`, `claude_review_settings`): restricted, so with
     none of the person's own settings, grants or hooks, its shell given
-    back by name; read-only commands that no option makes write or run
-    (`REVIEW_READING`: not `find`, `awk`, `sort`, `xxd`) and git's
-    reading ones (as `git -C TREE …`: `cd TREE && git …` in one command
-    is refused it; less `--output`, `grep -O`: `REVIEW_NOT`), reading
-    the tree and its own folder, its file tools writing only its
+    back by name; the read-only commands less those an option or an
+    operand makes write or run (`REVIEW_READING`: not `find`, `awk`,
+    `sort`, `uniq`, `xxd`, `sed`) and git's reading ones less `git grep`
+    (as `git -C TREE …`: `cd TREE && git …` in one command is refused
+    it; less `--output`: `REVIEW_GIT`, `REVIEW_NOT`), reading the tree,
+    its own folder and the reviews kept (a confirming round reads the
+    round it confirms), its file tools writing only its
     review, kept as `/var/tmp/olo-reviews/agyrev-HASH/agy-review.md`.
     `dontAsk` refuses what its settings don't allow instead of asking:
     the review builds nothing, changes nothing, and never waits on an

@@ -371,28 +371,34 @@ def _not_over(folders, own):
     return [f for f in folders if not any(_inside(o, f) for o in own_real)]
 
 
-# What a code reviewer may run: of the read-only commands, those that
-# cannot be made to write a file or run a program by an option (`find
+# What a code reviewer may run: the read-only commands, less those an
+# option or a second operand makes write a file or run a program (`find
 # -delete|-exec|-fprint`, `awk`'s `system()` and `print >`, `sort -o`,
-# `xxd -r` can; it has its Grep, Glob and Read tools for what they found),
-# and git's reading commands less the options of theirs that do (`REVIEW_NOT`).
-# (GNU `sed -n` keeps `w FILE` and `e CMD`; no pattern can name those, so
-# this is a list held by what is likely, not a sandbox: docs/TODO.md.)
-REVIEW_READING = [c for c in READING_RO if c not in ("find", "awk", "sort", "xxd")]
-REVIEW_NOT = ["git * --output*", "git grep -O*", "git grep * -O*", "git grep *--open-files-in-pager*", "git -C * grep * -O*", "sed -i*", "sed * -i*", "sed * w *"]
+# `uniq IN OUT`, `xxd -r`, and `sed -n`, whose `w FILE`, `e CMD`, `-i` and
+# `-f SCRIPT` no pattern names in every spelling: it has its Grep, Glob and
+# Read tools for what they found), and git's reading commands less `git
+# grep` (its pager options run a program, however they are spelt) and
+# `--output` (`REVIEW_GIT`, `REVIEW_NOT`). A list held by what is likely,
+# not a sandbox: what an allowed name can still be made to do is in
+# docs/TODO.md.
+REVIEW_READING = [c for c in READING_RO if c not in ("find", "awk", "sort", "uniq", "xxd", "sed -n")]
+REVIEW_GIT = [c for c in GIT if c != "git grep"]
+REVIEW_NOT = ["git * --output*", "git grep*", "git -C * grep*", "sed *", "rg *--pre*", "rg --pre*"]
 
 
-def claude_review_settings(cwd, tree, out):
+def claude_review_settings(cwd, tree, out, reads=()):
     """Settings for the second code reviewer (Opus 5.5 at xhigh, run
     `--restricted`, so with these and none of the person's own, and with
     `--permission-mode dontAsk`: what these don't allow is refused, never
     asked). It reads: read-only commands and git's reading ones (in `cwd`,
     or of `tree` as `git -C TREE …`: `cd TREE && git …` in one command is
-    refused it), the files of `cwd` and `tree`. Its file tools write `out`,
-    its review, and nothing else: not `tree`, not its own brief or settings."""
-    git_there = [f"git -C {tree} {c[len('git '):]}" for c in GIT]
-    yes = _bash_rules(REVIEW_READING + GIT + git_there) + _path_rules(("Read",), [cwd, tree]) + [f"Edit(//{out.lstrip('/')})"]
-    deny = _bash_rules(DENY) + [f"Bash({c})" for c in REVIEW_NOT] + _edits(_not_over([tree], [cwd])) + _own_files([cwd])
+    refused it), the files of `cwd`, `tree` and `reads` (the reviews kept:
+    a confirming round reads the round it confirms). Its file tools write
+    `out`, its review, and nothing else: not `tree`, not `reads`, not its
+    own brief or settings."""
+    git_there = [f"git -C {tree} {c[len('git '):]}" for c in REVIEW_GIT]
+    yes = _bash_rules(REVIEW_READING + REVIEW_GIT + git_there) + _path_rules(("Read",), [cwd, tree, *reads]) + [f"Edit(//{out.lstrip('/')})"]
+    deny = _bash_rules(DENY) + [f"Bash({c})" for c in REVIEW_NOT] + _edits(_not_over([tree, *reads], [cwd])) + _own_files([cwd])
     return {"autoMemoryEnabled": False, "permissions": {"allow": yes, "deny": deny},
             "enabledPlugins": {"rust-analyzer-lsp@claude-plugins-official": False}}
 
@@ -403,9 +409,15 @@ def claude_minder_settings(folders, own=(), kept=()):
     refused, and it reads `folders` and writes files in `own` (its folder: its
     state), never in the repository, the reviews or the worktrees (`folders`
     that aren't over its own), nor in `kept` (the parent's records of every
-    helper), nor its own settings and brief: it does none of the coding."""
+    helper, `HOME/.meta`), nor any helper's settings, brief or record beside
+    it (`HOME/*/settings.json` …, its own among them): it does none of the
+    coding."""
     yes = _bash_rules(minder_allow()) + _path_rules(("Read",), folders) + _edits(own)
-    deny = _bash_rules(MINDER_DENY) + _edits(_not_over([*folders, *kept], own)) + _own_files(own)
+    # (Each helper's settings, brief and record, its children's as its own:
+    # a child's settings are read again when it is resumed. `*`: one folder.)
+    homes = [os.path.dirname(k) for k in kept]
+    theirs = [f"Edit(//{os.path.join(h, '*', n).lstrip('/')})" for h in homes for n in ("settings.json", "brief.md", "meta.json")]
+    deny = _bash_rules(MINDER_DENY) + _edits(_not_over([*folders, *kept], own)) + _own_files(own) + theirs
     return {"autoMemoryEnabled": False, "permissions": {"allow": yes, "deny": deny},
             "enabledPlugins": {"rust-analyzer-lsp@claude-plugins-official": False}}
 
@@ -1002,6 +1014,22 @@ def at_rest(name):
     return said.get("state") in ("done", "idle") and not said.get("approval")
 
 
+def resting_minder(name):
+    """Whether `name` is a minder at rest on its own watch: the service
+    says a background command of its is a watch (`olo agent watch`, or
+    this tool's). A minder with none is working like any other, and can be
+    stuck like any other (before it armed its watch, say)."""
+    m = trusted_meta(name) or meta(name) or {}
+    if m.get("role") != "minder" or via(name) != "rex":
+        return False
+    r = olo("status", child(name), "--json")
+    try:
+        shells = (json.loads(r.stdout) if r.returncode == 0 else {}).get("background_shells") or []
+    except ValueError:
+        return False
+    return any(re.search(r"\bagents? watch\b", str(b.get("cmd") or "")) for b in shells if isinstance(b, dict))
+
+
 def minded(name, m):
     """Whether a minder answers for it now: the service's own word where
     non-null, else this tool's record (`minded` set when launched under
@@ -1463,9 +1491,11 @@ The change is {diff}: git's unified diff. What each commit said of
 itself, where it is committed, is {commits}. {at} The tree it is in is
 {tree}: read whatever you need there, the changed files whole, their
 callers, the tests, `docs/HACKING.md` for how a thing is meant to work
-(it is very long: search it), with `rg`, `sed -n`, `git -C {tree} show`
-and `git -C {tree} log` (git by `-C`, not after a `cd` in the same
-command; paths whole, `{tree}/PATH`). Read only: build nothing, run no test, start
+(it is very long: search it), with `rg`, your tool that reads a file's
+lines (or `sed -n` where you have it), `git -C {tree} show` and
+`git -C {tree} log` (git by `-C`, not after a `cd` in the same command;
+paths whole, `{tree}/PATH`). Earlier reviews of the same work, where the
+lead names them, are under /var/tmp/olo-reviews. Read only: build nothing, run no test, start
 no agent or subagent of any kind, change no file but your review, and
 nothing outside your own folder.
 
@@ -1613,7 +1643,8 @@ CLAUDE_NO_MEMORY = json.dumps({"autoMemoryEnabled": False}, separators=(",", ":"
 # What rewrites sources where it is run: not an investigator's to run in
 # the working tree it reads (its file tools are kept out of it; these are
 # the commands of its list that would write there all the same).
-REWRITES = ["jato cargo fmt", "cargo fmt", "rustfmt", "jato clippy*--fix", "jato dev clippy*--fix", "cargo clippy*--fix"]
+REWRITES = ["jato cargo fmt", "cargo fmt", "rustfmt", "cargo +* fmt", "jato cargo +* fmt", "jato clippy*--fix", "jato dev clippy*--fix", "cargo clippy*--fix",
+            "jato cargo clippy*--fix", "cargo +* clippy*--fix", "jato cargo +* clippy*--fix", "cargo fix", "jato cargo fix", "cargo +* fix"]
 
 
 def claude_builder_settings(folders, own=(), jato_available=None, jato_semantic=None, keep=()):
@@ -1692,12 +1723,15 @@ def launch_opus(name, cwd, brief, effort=OPUS_EFFORT):
     auto-memory explicitly (`--settings` + `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`)
     because `--restricted` ignores `~/.claude/settings.json` (Ben, 2026-11-28)."""
     first = f"Read {cwd}/brief.md (the rules, then what it is and what changed) and do what it says."
-    env = ["CLAUDE_CODE_DISABLE_AUTO_MEMORY=1"]
+    env = ["CLAUDE_CODE_DISABLE_AUTO_MEMORY=1", *pool_env()]
+    # (Its brief and the tool's record of it are not its to write over: a
+    # look that saved its review as its brief left the collector waiting.)
+    held = json.dumps({"autoMemoryEnabled": False, "permissions": {"deny": _own_files([cwd], ("brief.md", "meta.json"))}}, separators=(",", ":"))
     session(name, cwd, env, ["claude", "--model", OPUS, "--effort", effort, "--restricted", "--strict-mcp-config",
-                             "--settings", CLAUDE_NO_MEMORY, "--tools", "Read,Write",
+                             "--settings", held, "--tools", "Read,Write",
                              "--permission-mode", "auto", "--disable-slash-commands", brief],
             native=["claude", "--model", OPUS, "--effort", effort, "--permission-mode", "auto",
-                    "--strict-mcp-config", "--settings", CLAUDE_NO_MEMORY, "--trust", "--prompt", first,
+                    "--strict-mcp-config", "--settings", held, "--trust", "--prompt", first,
                     "--", "--restricted", "--tools", "Read,Write", "--disable-slash-commands"],
             extra_meta={"permission_mode": "auto"})
 
@@ -1725,6 +1759,17 @@ def launch_astra_review(name, cwd):
 REVIEW_TOOLS = "Read,Write,Edit,Grep,Glob,Bash"
 
 
+def pool_env():
+    """The Token Pool's routing for Claude Code (its proxy, the pool's
+    certificate, what goes round it), as this process has it: the pool puts
+    it in the person's `~/.claude/settings.json` (`env`), which a
+    `--restricted` helper does not read, so a look or a code review went by
+    the CLI's own sign-in and could meet its limit with room in the pool
+    (Astra R2 #13). Given in its launch environment, with nothing else of
+    the person's settings."""
+    return [f"{k}={os.environ[k]}" for k in ("HTTPS_PROXY", "NODE_EXTRA_CA_CERTS", "NO_PROXY") if os.environ.get(k)]
+
+
 def launch_review(name, cwd, tree):
     """Opus 5.5 at xhigh, for the second code review (tools/dev/agy-review):
     the Claude CLI in a child tab working in `cwd`, its own folder, reading
@@ -1736,13 +1781,18 @@ def launch_review(name, cwd, tree):
     builds nothing, changes nothing in `tree` and never waits on anyone's
     leave; auto-memory off, no agents of its own, no skills or commands."""
     settings_path = os.path.join(cwd, "settings.json")
-    json.dump(claude_review_settings(cwd, tree, os.path.join(cwd, "review.md")), open(settings_path, "w"), indent=1)
-    add = ["--add-dir", tree] if os.path.realpath(tree) != os.path.realpath(cwd) else []
+    # (The reviews kept, to read: asked to confirm a round, the first of
+    # these could not open it, 2026-11-29. A working directory, since a
+    # restricted helper's file tools and its shell's paths are held to
+    # those; its file tools denied writing there.)
+    reads = [REVIEWS] if os.path.isdir(REVIEWS) and not _inside(cwd, REVIEWS) else []
+    json.dump(claude_review_settings(cwd, tree, os.path.join(cwd, "review.md"), reads=reads), open(settings_path, "w"), indent=1)
+    add = [a for x in dict.fromkeys([tree, *reads]) if os.path.realpath(x) != os.path.realpath(cwd) for a in ("--add-dir", x)]
     first = f"Read {cwd}/brief.md (the rules, then what changed) and do what it says."
     base = ["claude", "--model", HELPER_MODEL, "--effort", HELPER_EFFORT, "--permission-mode", "dontAsk", "--strict-mcp-config",
             "--disallowed-tools", "Agent", "Workflow", "--settings", settings_path, *add]
     held = ["--restricted", "--tools", REVIEW_TOOLS, "--disable-slash-commands"]
-    session(name, cwd, ["CLAUDE_CODE_DISABLE_AUTO_MEMORY=1"], [*base, *held, "--", first],
+    session(name, cwd, ["CLAUDE_CODE_DISABLE_AUTO_MEMORY=1", *pool_env()], [*base, *held, "--", first],
             native=[*base, "--trust", "--prompt", first, "--", *held],
             extra_meta={"permission_mode": "dontAsk"})
 
@@ -1759,8 +1809,9 @@ def launch_minder(name, d, cwd):
     one its file tools may write in unasked (and the home, being over its own
     folder, can't be denied whole), and `--trust` would write each into the
     person's own list of trusted folders."""
-    others = [x for x in (HOME, REVIEWS, "/var/tmp/olo-hs") if os.path.isdir(x)]
-    folders = list(dict.fromkeys([cwd, d, *others]))
+    # (Named whether or not each is there yet: the reviews' folder is made
+    # by the first review, after a first minder has started.)
+    folders = list(dict.fromkeys([cwd, d, HOME, REVIEWS, "/var/tmp/olo-hs"]))
     settings_path = os.path.join(d, "settings.json")
     json.dump(claude_minder_settings(folders, own=[d], kept=[os.path.join(HOME, ".meta")]), open(settings_path, "w"), indent=1)
     first = f"Read {d}/brief.md (your minder rules, review pipeline, and current instructions) and begin minding."
@@ -2285,7 +2336,7 @@ def start_minder(brief=None, name="minder"):
         guide = open(MINDER_GUIDE).read().strip() if os.path.exists(MINDER_GUIDE) else ""
         rules = open(MINDER_RULES).read().strip() if os.path.exists(MINDER_RULES) else ""
         task = open(brief).read().strip() if brief else ""
-        header = f"## Minder Instance\n\n- Name: `{name}`\n- Folder: `{d}`\n- State file: `{d}/state.json` (use this exact path for tracking children and review rounds)\n- Mode: {'Rex (`olo agent watch --all`)' if rex_here() else 'tmux (`tools/dev/agents watch --for 2`)'}"
+        header = f"## Minder Instance\n\n- Name: `{name}`\n- Folder: `{d}`\n- State file: `{d}/state.json` (use this exact path for tracking children and review rounds)\n- Mode: {'Rex (`olo agent watch --all`)' if rex_here() else 'tmux (`tools/dev/agents watch --for 20`, as one background command)'}"
         parts = [p for p in (header, guide, rules, "## Lead's current assignment\n\n" + task if task else "") if p]
         open(os.path.join(d, "brief.md"), "w").write("\n\n---\n\n".join(parts) + "\n")
         m0 = {"role": "minder", "cli": MINDER_CLI, "permission_mode": "auto", "root": ROOT, "started": time.time(), "seen": "", "seen_state": "", "done": os.path.join(d, "report.md")}
@@ -2366,12 +2417,19 @@ def investigate(brief, where, wait=True):
     if _inside(work, ROOT):
         sys.exit(f"agents: {work} is in the repository, which the helper reads and must not change: its scratch (answer.md, notes.md, its builds) "
                  "is a folder of yours under /var/tmp: `tools/dev/agy-help BRIEF.md DIR`, or keep the brief there")
+    # (Its file tools write anywhere in its scratch: never a folder that
+    # holds other helpers', the reviews, or the repository.)
+    shared = [x for x in (HOME, REVIEWS, ROOT, "/var/tmp/olo-hs", "/var/tmp") if _inside(x, work)]
+    if shared:
+        sys.exit(f"agents: {work} holds {shared[0]}: the helper's scratch is a folder of its own (make one under /var/tmp for this brief, and give it as DIR or keep the brief in it)")
+    if _inside(HOME, ROOT):
+        sys.exit(f"agents: the helpers' folders ({HOME}) are in the repository, which an investigator must not write in: set OLO_AGENTS_DIR outside it")
     # (Its name: the folder's, so the same brief finds the same helper.)
     name = ("help-" + re.sub(r"[^a-z0-9]+", "-", os.path.basename(work).lower()).strip("-"))[:31].rstrip("-")
     board_handle = None
     with agents_lock():
         check_collision(name)
-        m = meta(name)
+        m = trusted_meta(name) or meta(name)
         if m and is_ours(name) and live(name) and m.get("cli", "agy") != HELPER_CLI:
             sys.exit(f"agents: {name} is still running as a {m.get('cli', 'agy')} helper of before: read what it has (`tools/dev/agents peek {name}`, its notes), "
                      f"`tools/dev/agents stop {name}`, and ask again")
@@ -2512,7 +2570,7 @@ def look(args):
     review = os.path.join(d, "review.md")
     with agents_lock():
         check_collision(name)
-        m = meta(name)
+        m = trusted_meta(name) or meta(name)
         want_cli = {"astra": "codex", "pixel": HELPER_CLI, "opus": "claude"}[by]
         if m and is_ours(name) and live(name) and m.get("cli", "agy") != want_cli:
             sys.exit(f"agents: {name} is still running as a {m.get('cli', 'agy')} helper of before: `tools/dev/agents stop {name}`, and ask again")
@@ -3131,7 +3189,7 @@ def watch(stuck_min, only=None, at_most=None, among=None):
             # the background, which the service calls working, its screen
             # still for as long as its children say nothing. The lead looks
             # at its `background_shells` instead.)
-            if st == "working" and (meta(n) or {}).get("role") != "minder":
+            if st == "working" and not resting_minder(n):
                 p = progress(n)
                 t, was = last.get(n, (time.time(), p))
                 if p != was:
@@ -3686,6 +3744,10 @@ def tidy_one(n, now, said):
     if st == "exited":
         end(n)
         said.append(f"{n}: its program had ended; its session closed (transcript.txt in {folder(n)})")
+    elif st == "idle" and (trusted_meta(n) or m).get("role") == "minder":
+        # (A minder with no child rests at its prompt, as its guide says:
+        # standing by, not left over. The lead stops it.)
+        return
     elif st == "idle":
         p = progress(n)
         if p != m.get("still"):
@@ -3805,6 +3867,8 @@ def resume(name, text, result=None, session=None):
         # when absent from launcher metadata (e.g. a builder that exited on its own
         # or was stopped via `olo agent stop`), then relaunch builders via
         # `launch_claude_builder(..., again=(session, text))` with `--permission-mode auto`.
+        if os.environ.get("OLO_MINDER") and m.get("role") == "minder":
+            sys.exit(f"agents: {name} is a minder, and a minder starts none: the lead brings a minder back")
         if m.get("cli", "agy") == "agy":
             sys.exit(f"agents: {name} was an Antigravity (agy) helper, and no helper here is one any more (Ben, 2026-11-29): "
                      "start it anew with a brief that says what it did (its transcript and its report are in its folder)")
@@ -3812,6 +3876,10 @@ def resume(name, text, result=None, session=None):
         # `dontAsk`, everything else runs in `auto`; a record that says
         # otherwise is not replayed by the service.)
         role_mode = "dontAsk" if m.get("kind") == "review" else "auto"
+        if m.get("cli") == "claude" and m.get("permission_mode") not in (None, "acceptEdits", role_mode):
+            sys.exit(f"agents: {name}'s record says it ran in `{m.get('permission_mode')}` mode, which isn't its role's (`{role_mode}`): couldn't be brought back; start it anew")
+        if result and m.get("kind") in ("review", "look"):
+            sys.exit(f"agents: {name} writes its review where it was started to ({m.get('done')}): no --result for a review or a look")
         stale_claude_mode = bool(m.get("cli") == "claude" and m.get("permission_mode") != role_mode)
         if stale_claude_mode and not (session or m.get("cli_session")):
             st_r = olo("status", child(name), "--json")

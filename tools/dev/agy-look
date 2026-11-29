@@ -23,5 +23,6 @@
 # a minder (and `tools/dev/agents collect NAME` once finished). It works
 # from its own scratch folder, not the repository, with the tools to read
 # and write files there and no other (`--restricted --tools Read,Write`):
-# nothing of the project is loaded, nothing can be run.
+# none of the project's or the person's settings files is read, no tool
+# of its runs anything, and its brief is not its to write over.
 exec /usr/bin/python3 "$(dirname "$0")/agents" look "$@"

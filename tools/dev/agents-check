@@ -17,6 +17,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -111,6 +112,8 @@ with tempfile.TemporaryDirectory(dir="/var/tmp", prefix="olo-agents-settings-") 
     assert f"Edit(//{home_dir.lstrip('/')}/.meta/**)" in ms["permissions"]["deny"], ms["permissions"]["deny"][-8:]
     for own_file in ("settings.json", "brief.md", "meta.json"):
         assert f"Edit(//{minder_dir.lstrip('/')}/{own_file})" in ms["permissions"]["deny"], own_file
+        # ... nor a child's, read again when the child is resumed (Opus R2 #4):
+        assert f"Edit(//{home_dir.lstrip('/')}/*/{own_file})" in ms["permissions"]["deny"], ms["permissions"]["deny"][-6:]
     for which in (ms, agents.claude_builder_settings(["/repo"], own=["/d"], jato_available=True, jato_semantic=True, keep=["/repo"]), agents.claude_review_settings("/d", "/repo", "/d/review.md")):
         every = which["permissions"]["allow"] + which["permissions"]["deny"]
         assert not any(r.startswith("Write(") for r in every), "a Write(...) rule never matches: Edit(...) is every file tool's"
@@ -328,20 +331,60 @@ def _rv(rules, cmd):
             elif _fn.fnmatchcase(cmd, body):
                 return True
     return False
-for writer in ("find . -delete", "awk 'BEGIN{system(\"x\")}'", "sort -o /repo/f x", "xxd -r - /repo/f"):
+for writer in ("find . -delete", "awk 'BEGIN{system(\"x\")}'", "sort -o /repo/f x", "xxd -r - /repo/f", "uniq /d/commits.txt /repo/CLAUDE.md",
+               "sed -n --in-place 1p /repo/CLAUDE.md", "sed -n -Ei 1p /repo/f", "sed -n '1w /repo/f' x", "sed -n -f /d/review.md x", "sed -n 1,40p /repo/CLAUDE.md"):
     assert not _rv(rs["permissions"]["allow"], writer), f"a review must not be allowed {writer!r}"
 for writer in ("git -C /repo diff --output=/repo/tools/dev/agents HEAD~1", "git diff --output /repo/f", "git grep -Oless x", "git grep -n -Oless x", "git -C /repo grep -n -Oless x", "git grep --open-files-in-pager=sh x", "sed -n w /repo/f x", "sed -i s/a/b/ /repo/f", "sed -n -i 1p /repo/f"):
     assert _rv(rs["permissions"]["deny"], writer), f"a review's deny missed {writer!r}"
-for reader in ("git -C /repo show HEAD:tools/dev/agents", "git -C /repo log --oneline -5", "git -C /repo ls-files -o --exclude-standard", "sed -n 1,40p /repo/CLAUDE.md",
-               "sed -n 1,9p /repo/tools/install-session.sh", "rg -n launch_review /repo/tools", "cat /d/change.diff"):
+for reader in ("git -C /repo show HEAD:tools/dev/agents", "git -C /repo log --oneline -5", "git -C /repo ls-files -o --exclude-standard",
+               "rg -n launch_review /repo/tools", "cat /d/change.diff", "head -40 /repo/tools/install-session.sh", "wc -l /repo/CLAUDE.md"):
     assert _rv(rs["permissions"]["allow"], reader) and not _rv(rs["permissions"]["deny"], reader), f"a review must read with {reader!r}"
 # ... and the front door itself reaches the reviewer it names (a dry run: nothing started):
 import contextlib as _cl, io as _io
+# (As a lead would ask: a builder running this check carries OLO_SUBAGENT, which the front door refuses; and only
+# where the checkout has the one commit before HEAD that the range names: Astra R2 #16.)
 _dry = _io.StringIO()
-with _cl.redirect_stdout(_dry):
-    agents.review(["--by", "agy", "--dry-run", "HEAD~1..HEAD"])
-assert "(agy, claude-opus-5-5/xhigh)" in _dry.getvalue() and _dry.getvalue().startswith("agents: dry run: agyrev-"), _dry.getvalue()[:200]
+_role = {k: os.environ.pop(k, None) for k in ("OLO_SUBAGENT", "OLO_MINDER")}
+try:
+    if subprocess.run(["git", "-C", agents.ROOT, "rev-parse", "--verify", "--quiet", "HEAD~1^{commit}"], capture_output=True).returncode == 0:
+        with _cl.redirect_stdout(_dry):
+            agents.review(["--by", "agy", "--dry-run", "HEAD~1..HEAD"])
+        assert "(agy, claude-opus-5-5/xhigh)" in _dry.getvalue() and _dry.getvalue().startswith("agents: dry run: agyrev-"), _dry.getvalue()[:200]
+finally:
+    for k, v in _role.items():
+        if v is not None:
+            os.environ[k] = v
+# No `git grep` for a review, in the tree's spelling or its own (its pager options run a program: Astra R2 #6):
+for pager in ("git grep -Oless x", "git grep --open-files-in-pager=sh x", "git -C /repo grep -Oless x", "git -C /repo grep --open-files-in-pager=sh x", "git -C /repo grep x"):
+    assert _rv(rs["permissions"]["deny"], pager) and not _rv(rs["permissions"]["allow"], pager), f"a review must not run {pager!r}"
+# What rewrites a tree, in the spellings cargo and jato take (Astra R2 #11), is refused an investigator:
+_inv = agents.claude_builder_settings(["/repo"], own=["/d"], jato_available=True, jato_semantic=True, keep=["/repo"])
+for rewrite in ("cargo +nightly fmt -p olo-demo", "jato cargo +nightly fmt", "jato cargo clippy -p olo-demo --fix", "cargo +nightly clippy --fix", "cargo fix", "jato cargo fix --allow-dirty"):
+    assert _rv(_inv["permissions"]["deny"], rewrite), f"an investigator's deny missed {rewrite!r}"
+# The Token Pool's routing reaches a restricted helper by its launch environment, and nothing else of the person's settings does (Astra R2 #13):
+_kept_env = {k: os.environ.get(k) for k in ("HTTPS_PROXY", "NODE_EXTRA_CA_CERTS", "NO_PROXY")}
+try:
+    os.environ.update({"HTTPS_PROXY": "http://127.0.0.1:1", "NODE_EXTRA_CA_CERTS": "/var/tmp/ca.pem", "NO_PROXY": "localhost"})
+    assert agents.pool_env() == ["HTTPS_PROXY=http://127.0.0.1:1", "NODE_EXTRA_CA_CERTS=/var/tmp/ca.pem", "NO_PROXY=localhost"], agents.pool_env()
+    for k in _kept_env:
+        os.environ.pop(k, None)
+    assert agents.pool_env() == []
+finally:
+    for k, v in _kept_env.items():
+        if v is not None:
+            os.environ[k] = v
+        else:
+            os.environ.pop(k, None)
+_lsrc = open(os.path.join(HERE, "agents")).read()
+assert "*pool_env()" in _lsrc.split("def launch_opus")[1].split("def launch_astra")[0] and "*pool_env()" in _lsrc.split("def launch_review")[1].split("def launch_minder")[0], "the restricted helpers carry the pool's routing"
 assert "git -C {tree} show" in agents.REVIEW_RULES and "cd {tree} && git" not in agents.REVIEW_RULES
+# (No `sed` at all for a review, however it is spelt, nor `rg --pre`, which runs a program on each file: Opus R2 #1.)
+for runner in ("sed -n --in-place 1p /repo/CLAUDE.md", "sed -n '$w /repo/f' x", "rg --pre sh . /d/review.md", "rg -n --pre sh x /repo", "git grep -nOsh x", "git -C /repo grep -Osh x"):
+    assert _rv(rs["permissions"]["deny"], runner), f"a review's deny missed {runner!r}"
+assert not any(r.startswith(("Bash(git grep", "Bash(sed", "Bash(uniq")) or " grep:*)" in r for r in rs["permissions"]["allow"]), "no git grep, sed or uniq is left on a review's list"
+# A confirming round reads the reviews kept, and writes none of them (Opus R2 #3):
+rs2 = agents.claude_review_settings("/d", "/repo", "/d/review.md", reads=["/var/tmp/olo-reviews"])
+assert "Read(//var/tmp/olo-reviews/**)" in rs2["permissions"]["allow"] and "Edit(//var/tmp/olo-reviews/**)" in rs2["permissions"]["deny"], rs2["permissions"]["deny"][-6:]
 
 # 3. clean_path strips bridge dirs (trailing slash & symlinks) and relative entries while retaining real dirs:
 with tempfile.TemporaryDirectory(dir="/var/tmp", prefix="olo-agents-path-") as td:
@@ -1417,6 +1460,8 @@ try:
             assert f"Edit(//{agents.ROOT.lstrip('/')}/**)" in mi_cfg["permissions"]["deny"], "the minder does none of the coding"
             assert f"Edit(//{mbd.lstrip('/')}/**)" in mi_cfg["permissions"]["allow"], mi_cfg["permissions"]["allow"][-6:]
             assert f"Edit(//{agents.HOME.lstrip('/')}/.meta/**)" in mi_cfg["permissions"]["deny"], "the parent's records are not the minder's to write"
+            # (Whether or not it is there yet: the first review makes it, after a first minder has started. Astra R2 #12.)
+            assert f"Edit(//{agents.REVIEWS.lstrip('/')}/**)" in mi_cfg["permissions"]["deny"], mi_cfg["permissions"]["deny"][-8:]
             # (The shared folders are read by rule, never working directories: its file tools would write there unasked,
             # and --trust would put each in the person's own trusted folders.)
             assert [argv[i + 1] for i, a in enumerate(argv) if a == "--add-dir"] == [mbd], argv
@@ -1452,6 +1497,8 @@ try:
             assert "--settings" in argv, argv
             cfg = json.loads(argv[argv.index("--settings") + 1])
             assert cfg.get("autoMemoryEnabled") is False, cfg
+            # (Its brief and its record are not a look's to write over: Astra R2 #5.)
+            assert cfg["permissions"]["deny"] == [f"Edit(//{bd.lstrip('/')}/brief.md)", f"Edit(//{bd.lstrip('/')}/meta.json)"], cfg
         # launch_claude_builder ALWAYS runs Opus 5.5 on max with auto-approval mode, auto-memory disabled & Agent/Workflow disallowed:
         cb_env, cb_cmd, cb_native, cb_em = seen_launch[4][1], seen_launch[4][2], seen_launch[4][3], seen_launch[4][4]
         assert cb_em.get("permission_mode") == "auto", cb_em
@@ -1606,6 +1653,9 @@ try:
         in_repo_brief = os.path.join(agents.ROOT, "docs", "TODO.md")
         expect_exit(lambda: agents.investigate(in_repo_brief, None, wait=False), "is in the repository")
         expect_exit(lambda: agents.investigate(inv_brief, os.path.join(agents.ROOT, "docs"), wait=False), "is in the repository")
+        # ... nor a folder that holds other helpers' or the reviews (a brief saved straight in the scratch root: Astra R2 #3):
+        expect_exit(lambda: agents.investigate(inv_brief, agents.HOME, wait=False), "the helper's scratch is a folder of its own")
+        expect_exit(lambda: agents.investigate(inv_brief, os.path.dirname(agents.HOME), wait=False), "the helper's scratch is a folder of its own")
         pic_dir = os.path.join(td, "look-pics")
         os.makedirs(pic_dir, exist_ok=True)
         pic = os.path.join(pic_dir, "one.png")
@@ -1650,6 +1700,70 @@ try:
                 expect_exit(lambda: agents.resume(swap_name, "go on"), "couldn't be brought back")
             finally:
                 agents.olo, agents.live = orig_olo_s, orig_live_s
+
+        # A builder's record in the reviewer's mode is refused before either way of bringing it back (Astra R2 #9), and
+        # a review's result stays where its one grant says (no --result: Astra R2 #10):
+        for odd_name, odd_meta, odd_kw, odd_says in (
+            ("builder-odd", {"via": "rex", "rex_id": "sa-odd", "cli": "claude", "permission_mode": "dontAsk", "crate": "crates/pool", "cli_session": "33333333-4444-5555-6666-777777777777", "root": agents.ROOT, "worktree": agents.ROOT, "ended": True, "owner_window": "win-lead"}, {}, "isn't its role's"),
+            ("agyrev-9876543210", {"via": "rex", "rex_id": "sa-rr", "kind": "review", "cli": "claude", "permission_mode": "dontAsk", "done": "/var/tmp/x/review.md", "root": agents.ROOT, "ended": True, "owner_window": "win-lead"}, {"result": "/var/tmp/x/second.md"}, "no --result for a review"),
+        ):
+            os.makedirs(os.path.join(td, odd_name), exist_ok=True)
+            agents.save_meta(odd_name, odd_meta)
+            agents.save_trusted_meta(odd_name, odd_meta)
+            orig_olo_d, orig_live_d, orig_room_d, orig_ovl_d, orig_lcb_d = agents.olo, agents.live, agents.room, agents.check_crate_overlap, agents.launch_claude_builder
+            try:
+                agents.live = lambda _n: False
+                agents.room = lambda *_a, **_kw: None
+                agents.check_crate_overlap = lambda *_a, **_kw: None
+                def fail_odd(*args, **_kw):
+                    if args and args[0] in ("resume", "start"):
+                        raise AssertionError(f"must not be brought back: {args}")
+                    return subprocess.CompletedProcess(list(args), 0, "{}", "")
+                agents.olo = fail_odd
+                def fail_relaunch(*_a, **_kw):
+                    raise AssertionError("a record in another role's mode must not be relaunched as a builder")
+                agents.launch_claude_builder = fail_relaunch
+                expect_exit(lambda: agents.resume(odd_name, "go on", **odd_kw), odd_says)
+            finally:
+                agents.olo, agents.live, agents.room, agents.check_crate_overlap, agents.launch_claude_builder = orig_olo_d, orig_live_d, orig_room_d, orig_ovl_d, orig_lcb_d
+        # A minder brings back no minder (Opus R2 #5), and one standing by with no child is not tidied away as left over (Opus R2 #6):
+        agents.save_trusted_meta("minder-ended", {"via": "rex", "rex_id": "sa-mend", "role": "minder", "cli": "claude", "permission_mode": "auto", "root": agents.ROOT, "ended": True, "owner_window": "win-lead"})
+        agents.save_meta("minder-ended", {"via": "rex", "rex_id": "sa-mend", "role": "minder", "cli": "claude", "permission_mode": "auto", "root": agents.ROOT, "ended": True, "owner_window": "win-lead"})
+        os.makedirs(os.path.join(td, "minder-ended"), exist_ok=True)
+        orig_live_me = agents.live
+        try:
+            agents.live = lambda _n: False
+            os.environ["OLO_MINDER"] = "minder-now"
+            expect_exit(lambda: agents.resume("minder-ended", "go on"), "a minder starts none")
+        finally:
+            os.environ.pop("OLO_MINDER", None)
+            agents.live = orig_live_me
+        orig_state_t, orig_end_t = agents.state, agents.end
+        try:
+            agents.state = lambda _n: "idle"
+            ended_t = []
+            agents.end = lambda n, *a, **kw: ended_t.append(n)
+            for _ in range(2):
+                agents.tidy_one("minder-ended", time.time() + 10 * 3600, [])
+            assert ended_t == [], f"a minder standing by must not be tidied away: {ended_t}"
+        finally:
+            agents.state, agents.end = orig_state_t, orig_end_t
+        # A minder at rest on its own watch is not stalled; one with no watch running is working like any other (Astra R2 #8):
+        for rest_name, shells, want in (
+            ("minder-resting", [{"cmd": "olo agent watch --all --since 5 --timeout 840 --json; echo rc=$?"}], True),
+            ("minder-tool-watch", [{"cmd": "tools/dev/agents watch --for 20"}], True),
+            ("minder-busy", [{"cmd": "jato test -p olo-kit"}], False),
+            ("minder-none", [], False),
+        ):
+            agents.save_trusted_meta(rest_name, {"via": "rex", "rex_id": "sa-" + rest_name[-4:], "role": "minder", "cli": "claude", "root": agents.ROOT, "owner_window": "win-lead"})
+            orig_olo_m = agents.olo
+            try:
+                agents.olo = lambda *a, _s=shells, **_kw: subprocess.CompletedProcess(list(a), 0, json.dumps({"state": "done", "background_shells": _s}), "")
+                assert agents.resting_minder(rest_name) is want, (rest_name, agents.resting_minder(rest_name))
+            finally:
+                agents.olo = orig_olo_m
+        agents.save_trusted_meta("builder-not-minder", {"via": "rex", "rex_id": "sa-bnm", "cli": "claude", "crate": "crates/pool", "root": agents.ROOT, "owner_window": "win-lead"})
+        assert agents.resting_minder("builder-not-minder") is False
 
         # A helper that was Antigravity's (its record says agy, or says nothing: an investigator's of before)
         # is not brought back, by the service or by its conversation's id (Ben, 2026-11-29):
