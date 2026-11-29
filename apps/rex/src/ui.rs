@@ -2460,6 +2460,7 @@ impl RexWindow {
         let id = item.id.clone();
         let host_key = item.run_host_key.clone();
         let host_instance_id = item.host_instance_id;
+        let conn_id = (item.conn_id != 0).then_some(item.conn_id);
         let name = item.id.name.clone();
         let win_id = self.id;
         let hub = the_hub().clone();
@@ -2489,7 +2490,7 @@ impl RexWindow {
                 // (Under the screen's own lock, and refused if it runs.)
                 olo_screen_pane::screens::archive(&name, true)
             } else {
-                hub.rt_handle().block_on(hub.screens_service().archive_screen_for_host_instance(&host_key, host_instance_id, &name, true))
+                hub.rt_handle().block_on(hub.screens_service().archive_screen_for_host_instance(&host_key, host_instance_id, conn_id, &name, true))
             };
             match res {
                 Ok(()) => broadcast_to_role(WinRole::Workspace, || WinMsg::ScreensMetaChanged),
@@ -6528,7 +6529,7 @@ impl RexWindow {
                                     "row.open_in_tracker" if tracker_pin.is_some() => {
                                         open_block_in_tracker(the_hub(), &bk, crate::hub::HostPin::MustMatch(tracker_pin));
                                     }
-                                    "row.copy_ref" => copy_agent_reference(&bk, &title),
+                                    "row.copy_ref" => copy_agent_reference(win_id, &bk, &title),
                                     "row.keep_going" => {
                                         the_hub().set_help(&bk, |h| h.keep_going = !h.keep_going);
                                     }
@@ -6684,7 +6685,7 @@ impl RexWindow {
                                             "sub.open_in_tracker" if tracker_pin.is_some() => {
                                                 open_block_in_tracker(the_hub(), &bk, crate::hub::HostPin::MustMatch(tracker_pin));
                                             }
-                                            "sub.copy_ref" => copy_agent_reference(&bk, &title),
+                                            "sub.copy_ref" => copy_agent_reference(win_id, &bk, &title),
                                             "sub.keep_going" => {
                                                 the_hub().set_help(&bk, |h| h.keep_going = !h.keep_going);
                                             }
@@ -11754,8 +11755,14 @@ fn render_activity_screen_row_with_menu(
         let item = item_menu.clone();
         let can_ctrl = item.can_take_control_from_menu().is_ok();
         let can_stop = item.can_stop_from_menu().is_ok();
-        let mut menu =
-            Menu::new("").item("Show Screen", "scr.show").checked(selected).item("Take Control", "scr.control").checked(you_control).enabled(can_ctrl).item("Open in Agent Screens", "scr.open_app");
+        let mut menu = Menu::new("")
+            .item("Show Screen", "scr.show")
+            .checked(selected)
+            .item("Take Control", "scr.control")
+            .checked(you_control)
+            .enabled(can_ctrl)
+            .separator()
+            .item("Open in Agent Screens", "scr.open_app");
         if item.owner_bk.is_some() {
             menu = menu.item("Show Controlling Agent", "scr.show_owner");
         }
@@ -11814,7 +11821,7 @@ fn render_activity_screen_row_with_menu(
                         slot.handle.messenger().send(WinMsg::ScreenStart(item.clone()));
                     }
                 }
-                "scr.copy_ref" => copy_screen_reference(&item),
+                "scr.copy_ref" => copy_screen_reference(win_id, &item),
                 "scr.archive" if item.can_archive_from_menu().is_ok() => {
                     if let Some(slot) = wins().map.get(&win_id) {
                         slot.handle.messenger().send(WinMsg::ScreenArchive(item.clone()));
@@ -11844,18 +11851,22 @@ fn render_activity_screen_row_with_menu(
 /// Copy Reference on an agent's (or a command's) row: its reference on
 /// the clipboard (`hub::agent_reference`). A row whose host Rex no longer
 /// has copies nothing.
-fn copy_agent_reference(bk: &BlockKey, name: &str) {
-    if let Some(authority) = the_hub().reference_authority(&bk.host_key) {
-        olo_kit::clipboard::write(olo_kit::ClipboardItem::new_string(crate::hub::agent_reference(&authority, &bk.block_id, name)));
+fn copy_agent_reference(win_id: WinId, bk: &BlockKey, name: &str) {
+    match the_hub().reference_authority(&bk.host_key) {
+        Some(authority) => olo_kit::clipboard::write(olo_kit::ClipboardItem::new_string(crate::hub::agent_reference(&authority, &bk.block_id, name))),
+        // (Said, not passed over: the clipboard would still hold the reference copied before, and the
+        // next paste would name that one. Astra's review, 2026-11-29.)
+        None => Feedback::start(win_id).problem("Couldn’t copy a reference.", format!("Rex no longer has the host “{name}” is on.")),
     }
 }
 
 /// Copy Reference on a screen's row (`hub::screen_reference`): by the host
 /// it runs on.
-fn copy_screen_reference(item: &crate::activity_screens::ActivityScreenItem) {
+fn copy_screen_reference(win_id: WinId, item: &crate::activity_screens::ActivityScreenItem) {
     let authority = if item.id.is_local() { Some(olo_kit_base::tracker::LOCAL_HOST.to_owned()) } else { the_hub().reference_authority(&item.run_host_key) };
-    if let Some(authority) = authority {
-        olo_kit::clipboard::write(olo_kit::ClipboardItem::new_string(crate::hub::screen_reference(&authority, &item.id.name, &item.display_title)));
+    match authority {
+        Some(authority) => olo_kit::clipboard::write(olo_kit::ClipboardItem::new_string(crate::hub::screen_reference(&authority, &item.id.name, &item.display_title))),
+        None => Feedback::start(win_id).problem("Couldn’t copy a reference.", format!("Rex no longer has the host “{}” is on.", item.display_title)),
     }
 }
 

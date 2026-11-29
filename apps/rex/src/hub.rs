@@ -1603,6 +1603,18 @@ pub(crate) fn tracker_authority(hosts: &HashMap<String, HostRuntime>, host: &Hos
     if reserved || shared { format!("{KEY_AUTHORITY}{}", host.key) } else { host.label.clone() }
 }
 
+/// How the host `host_key` is named in a reference ([`agent_reference`],
+/// [`screen_reference`]): as in a `rex://` file address, so one name
+/// serves both: `local` for this computer; a host's label where that
+/// names it alone, else `id:KEY` ([`tracker_authority`]). It is this
+/// desktop's name for the host: another computer may know it by another,
+/// or not at all, which is why a reference is found by its pane's id and
+/// the host only says where to look next.
+pub(crate) fn reference_authority_in(hosts: &HashMap<String, HostRuntime>, host_key: &str) -> Option<String> {
+    let host = hosts.get(host_key)?;
+    Some(if host.is_local { olo_kit_base::tracker::LOCAL_HOST.to_owned() } else { tracker_authority(hosts, host) })
+}
+
 /// A reference to the agent (or the command) in a pane, to paste into what
 /// is written to another agent ("tell REF about …": Ben, 2026-11-29, "a
 /// reference to the agent or agent screen that any other rex agent will
@@ -1615,17 +1627,19 @@ pub(crate) fn tracker_authority(hosts: &HashMap<String, HostRuntime>, host: &Hos
 ///   computer.
 /// - `block:ID` is the pane's own id in Rex, the handle every Rex agent
 ///   has for a pane already (`REX_BLOCK` is its own): `rex capture -b
-///   block:ID` reads it, `rex send -b block:ID 'TEXT'` and `rex send-key -b
-///   block:ID enter` write to it, with `-S HOST` from another computer.
-/// - `name` is what the row is called, for the person's eye and as a
-///   check: a pane that now answers to another name is not the one meant.
+///   block:ID` finds and reads it. It identifies; writing to the agent in
+///   it is the agents service's to do, where the asker may (its own
+///   child, its parent), never keys typed into another agent's pane.
+/// - `name` is what the row was called when it was copied, for the
+///   person's eye alone: a tab's title changes with its agent's task, and
+///   the pane's id, never reused, is what says which pane is meant.
 ///
 /// A scheme of its own, so it is never taken for a file's address (a host
 /// can be labelled "agent"). The `olo-rex-bridge` skill tells agents how
 /// to read one.
 pub(crate) fn agent_reference(authority: &str, block_id: &str, name: &str) -> String {
     let block = if block_id.starts_with("block:") { block_id.to_owned() } else { format!("block:{block_id}") };
-    format!("rex-agent://{}/{}?name={}", reference_part(authority), reference_part(&block), reference_part(name.trim()))
+    format!("rex-agent://{}/{}?name={}", reference_host(authority), reference_part(&block), reference_part(name.trim()))
 }
 
 /// A reference to an agent screen, as [`agent_reference`] is to an agent:
@@ -1638,7 +1652,14 @@ pub(crate) fn agent_reference(authority: &str, block_id: &str, name: &str) -> St
 pub(crate) fn screen_reference(authority: &str, name: &str, title: &str) -> String {
     let title = title.trim();
     let said = if title.is_empty() || title == name { String::new() } else { format!("?title={}", reference_part(title)) };
-    format!("rex-screen://{}/{}{said}", reference_part(authority), reference_part(name))
+    format!("rex-screen://{}/{}{said}", reference_host(authority), reference_part(name))
+}
+
+/// The host of a reference: as [`reference_part`], its colon encoded too
+/// (`id:KEY` is `id%3AKEY`: a colon in an address's host begins a port, and
+/// a parser would take the key for one. Astra's review, 2026-11-29).
+fn reference_host(authority: &str) -> String {
+    reference_part(authority).replace(':', "%3A")
 }
 
 /// A part of a reference: everything but letters, digits and `-._~:`
@@ -6707,22 +6728,18 @@ impl RexHub {
         Some(tracker_place(host.is_local, &tracker_authority(&st.hosts, host), live.as_deref().unwrap_or_default(), started_in, home.as_deref()))
     }
 
+    /// How a host is named in a reference to one of its agents or screens
+    /// ([`reference_authority_in`]). None for a host Rex no longer has.
+    pub(crate) fn reference_authority(&self, host_key: &str) -> Option<String> {
+        let st = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        reference_authority_in(&st.hosts, host_key)
+    }
+
     /// The host's live pin (`host_live_pin`) where Tracker can reach its
     /// folders now (`files_sock::tracker_reaches`: this computer; a host
     /// connected over SSH with Olo's helper allowed there), none
     /// otherwise: what a menu offering Open in Tracker is made with,
     /// enabled by, and checked against when chosen.
-    /// How a host is named in a reference to one of its agents or screens
-    /// ([`agent_reference`], [`screen_reference`]): as in a `rex://` file
-    /// address, so one name serves both (`local` for this computer; a
-    /// host's label where that names it alone, else `id:KEY`:
-    /// [`tracker_authority`]). None for a host Rex no longer has.
-    pub(crate) fn reference_authority(&self, host_key: &str) -> Option<String> {
-        let st = self.state.lock().unwrap_or_else(|e| e.into_inner());
-        let host = st.hosts.get(host_key)?;
-        Some(if host.is_local { olo_kit_base::tracker::LOCAL_HOST.to_owned() } else { tracker_authority(&st.hosts, host) })
-    }
-
     pub(crate) fn tracker_pin(&self, host_key: &str) -> Option<(u64, u64)> {
         let st = self.state.lock().unwrap_or_else(|e| e.into_inner());
         if !crate::files_sock::tracker_reaches(&st, host_key) {
@@ -13625,6 +13642,39 @@ mod tests {
 
     use super::*;
 
+    /// A reference's host is this computer (`local`) for its own panes,
+    /// a host's label where that names it alone, its key where the label
+    /// is another's too, empty, or the reserved name; none for a host
+    /// Rex no longer has.
+    #[test]
+    fn a_references_host_is_named_as_a_file_address_names_it() {
+        let over_ssh = |key: &str, label: &str| {
+            let mut h = HostRuntime::test_connected(key, HashMap::new());
+            h.label = label.into();
+            h.is_local = false;
+            h
+        };
+        let mut here = HostRuntime::test_connected("local", HashMap::new());
+        here.is_local = true;
+        let hosts: HashMap<String, HostRuntime> = [
+            ("local".to_owned(), here),
+            ("k1".to_owned(), over_ssh("k1", "dev-box")),
+            ("k2".to_owned(), over_ssh("k2", "lab")),
+            ("k3".to_owned(), over_ssh("k3", "lab")),
+            ("k4".to_owned(), over_ssh("k4", "local")),
+            ("k5".to_owned(), over_ssh("k5", "")),
+        ]
+        .into();
+        let named = |key: &str| reference_authority_in(&hosts, key);
+        assert_eq!(named("local").as_deref(), Some("local"));
+        assert_eq!(named("k1").as_deref(), Some("dev-box"));
+        assert_eq!((named("k2").as_deref(), named("k3").as_deref()), (Some("id:k2"), Some("id:k3")), "two hosts of one label");
+        assert_eq!(named("k4").as_deref(), Some("id:k4"), "a host labelled as this computer is");
+        assert_eq!(named("k5").as_deref(), Some("id:k5"), "no label");
+        assert_eq!(named("gone"), None);
+        assert_eq!(agent_reference(&named("k2").unwrap(), "block:1", "x"), "rex-agent://id%3Ak2/block:1?name=x");
+    }
+
     /// A reference is one word wherever it is pasted, names the pane by
     /// the handle Rex agents already have for one (`block:ID`), the host
     /// as a `rex://` file address names it, and carries the row's name;
@@ -13635,7 +13685,8 @@ mod tests {
         assert_eq!(a, "rex-agent://dev-box/block:01a21e9f-7628-7e12-bed7-d7d88603aa70?name=minder-todo");
         // (A pane's id given bare; this computer; a host named by its key.)
         assert_eq!(agent_reference("local", "01a2", "olo"), "rex-agent://local/block:01a2?name=olo");
-        assert_eq!(agent_reference("id:k2", "block:01a2", "olo"), "rex-agent://id:k2/block:01a2?name=olo");
+        assert_eq!(agent_reference("id:k2", "block:01a2", "olo"), "rex-agent://id%3Ak2/block:01a2?name=olo");
+        assert_eq!(screen_reference("id:7", "qa", ""), "rex-screen://id%3A7/qa", "a key of digits is no port");
         // Names with spaces, quotes, slashes, the marks of an address, letters beyond ASCII: one word, read back whole.
         for name in ["Refund button on an order", "say \"hi\" & go", "a/b?c#d", "résumé — 日本語", "  padded  "] {
             let r = agent_reference("lab west", "block:01a2", name);

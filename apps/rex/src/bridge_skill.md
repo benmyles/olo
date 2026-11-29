@@ -446,30 +446,47 @@ model or reasoning effort is used.
   in Rex's Activity list the person can right-click any agent, command or
   agent screen and choose Copy Reference, then paste it into what they
   write to you ("tell rex-agent://… about the failing test"). It is one
-  word and says exactly which one they mean:
-  - `rex-agent://HOST/block:ID?name=NAME`: the agent (or command) in the
-    Rex pane `block:ID` on `HOST`. `HOST` is named as in a `rex://HOST/PATH`
-    file address: `local` is the person's own computer, a host's label
-    otherwise (`id:KEY` where a label is ambiguous). `NAME` (percent-
-    encoded) is what its row is called, for you to check you have the
-    right one. A pane's `block:ID` is the handle you already use for your
-    own (`REX_BLOCK`), so the `rex` CLI takes it anywhere a block goes: to
-    read what it shows, `rex capture -b block:ID`; to tell it something,
-    `rex send -b block:ID 'TEXT'` then `rex send-key -b block:ID enter`
-    (add `-S HOST` when `HOST` is another computer than the one you run
-    on: `rex hosts` lists what this one reaches). If it is a child tab of
-    your own, `olo agent send ID "TEXT" --enter --paste --verify` is the
-    surer way (`olo agent list` shows your children by name). Before you
-    write to it, read it (`rex capture`): say who you are and who asked,
-    since it did not ask to hear from you, and never press keys in a pane
-    that is waiting on an approval box of its own.
+  word that says which one they mean. It identifies; it gives you no new
+  leave to act on what it names.
+  - `rex-agent://HOST/block:ID?name=NAME`: the agent (or the command) in
+    the Rex pane `block:ID`. `block:ID` whole is the pane's id, the kind
+    you have for your own pane (`REX_BLOCK`); ids are never reused, so
+    one that is found is the one meant. `NAME` (percent-encoded) is what
+    its row was called when it was copied. `HOST` (percent-encoded) is
+    how the person's Rex names the computer the pane is on: `local` is
+    the person's own desktop, anything else one of their hosts by its
+    label there (`id%3AKEY` where a label is ambiguous). It is the
+    desktop's name for it, which may not be a name this computer knows.
+    - **To find it:** `rex capture -b block:ID` on the computer you run
+      on. If the pane is here, that prints its screen; if Rex says there
+      is no such block, it is on another computer (`HOST` says which, to
+      tell the person), and you cannot reach it from here: say so.
+    - **To read it:** that capture. Reading is all a reference lets you
+      do to a pane that is not yours.
+    - **To tell it something:** only through the agents service, which
+      checks that you may and that it is at its prompt: if it is a child
+      tab of yours, find it by its pane (`olo agent list --json`: the
+      entry whose `block_id` is this `block:ID`; use that entry's `id`,
+      never a name, which another child may share) and `olo agent send
+      THAT_ID "TEXT" --enter --paste --verify`; if it is your parent,
+      `olo agent escalate "TEXT"`. For any other agent there is no way
+      to deliver a message yet: **never type into its pane** (`rex send`,
+      `rex send-key`): a pane you captured at its prompt can be showing
+      an approval box, or a shell, by the time Enter arrives, and your
+      words would answer the one or run in the other. Tell the person
+      what you would have said, and that it has to be passed on by them.
   - `rex-screen://HOST/NAME` (with `?title=TITLE` where its row has one):
-    the agent screen `NAME` on `HOST`: `olo screen look NAME`, `olo screen
-    tree NAME` and the rest take that name.
-  If the block or the screen is no longer there, or answers to another
-  name than the reference says, tell the person instead of guessing at a
-  neighbour. A reference to a host you cannot reach (`rex hosts`) is one
-  you cannot act on: say so.
+    the agent screen that has the name `NAME` on `HOST` now: a name can
+    be given to a new screen after the one that was copied is deleted,
+    so look before you act (`look`, `tree`), and if what you see is not
+    what the person described, ask. Say where the screen is on every
+    command, since a screen of the same name can exist on the desktop
+    and on a host: `olo screen --on desktop look NAME` where `HOST` is
+    `local`, `olo screen --on host look NAME` where `HOST` is the
+    computer you run on; for any other host, you cannot reach it from
+    here: say so.
+  If what a reference names is not there, or you cannot tell which
+  computer it means, tell the person instead of guessing at a neighbour.
 - **Local desktop files (`rex://local/…`)**: When the person pastes a file
   or folder path from their Olo desktop into a remote Rex terminal, Rex
   rewrites it as a `rex://local/ABS/PATH` URI (for example

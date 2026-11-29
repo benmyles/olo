@@ -71,9 +71,29 @@ def main():
         check(f"Archive Screen is on for a stopped screen ({who})", item.get("enabled") is not False, {k: item.get(k) for k in ("enabled", "y")})
         # Clicked where the menu must be, under the row as it is now: chosen, the row leaves Activity.
         ts("click", NAME, str(int(menu_at[0] + item["x"] + 20)), str(int(menu_at[1] + item["y"] + item["height"] / 2)))
-        gone = wait(lambda: row_now() is None and rows(pid), 6)
+        # (One reading that has its neighbours and not it: a reading that failed is not "gone".)
+        gone = wait(lambda: (lambda r: bool(r) and len(r) > 3 and not any(n.get("name") == who for n in r))(rows(pid)), 6)
         ts("key", NAME, "1")
         check(f"a scrolled screen row's menu opens under the row (scrolled {int(before['y'] - row['y'])} points): Archive Screen, clicked there, archives {who}", bool(gone), {"still listed": bool(row_now()), "menu expected at": [int(v) for v in menu_at]})
+        # Copy Reference on a screen's row: what is on the clipboard names that screen, in one word.
+        ref_row = next((n for n in rows(pid) if "×" in str(n.get("value") or "") and at["height"] - 60 > n["y"] > 150), None)
+        if ref_row:
+            rx, ry = int(at["x"] + ref_row["x"] + 150), int(at["y"] + ref_row["y"] + 12)
+            ts("click", NAME, str(rx), str(ry), "right")
+            it = wait(lambda: next((i for i in menu_items(pid) if i.get("name") == "Copy Reference"), None), 5)
+            if it:
+                ts("click", NAME, str(int(max(rx, at["x"] + ref_row["x"] + 12) + it["x"] + 20)), str(int(at["y"] + ref_row["y"] + ref_row["height"] + 2 + it["y"] + it["height"] / 2)))
+                time.sleep(0.6)
+            ts("key", NAME, "1")
+            env = dict(rig.ENV)
+            for line in ts("env", NAME).splitlines():
+                line = line.removeprefix("export ").strip()
+                if "=" in line:
+                    k, v = line.split("=", 1)
+                    env[k] = v.strip("'\"")
+            import subprocess
+            got = subprocess.run([f"{rig.TARGET}/debug/olo-pbpaste"], env=env, capture_output=True, text=True, timeout=20).stdout.strip()
+            check(f"Copy Reference on a screen's row ({ref_row.get('name')}): the clipboard holds its reference", got.startswith("rex-screen://") and " " not in got and "/" in got[len("rex-screen://"):], got[:160])
         # A screen that runs: Archive Screen is there, and off.
         run = next((n for n in rows(pid) if "Stopped" not in str(n.get("value") or "") and "×" in str(n.get("value") or "") and at["height"] - 60 > n["y"] > 150), None)
         if run:

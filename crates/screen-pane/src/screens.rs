@@ -1079,13 +1079,25 @@ pub fn all() -> Vec<(String, State)> {
     all
 }
 
-/// Stop screen `name` if it runs, archive it.
+/// Archive the stopped screen `name` (`on`), or take it out of the archive:
+/// a screen that runs is refused (stop it first), under its own lock.
 pub fn archive(name: &str, on: bool) -> Result<(), String> {
     let _life = lock_lifecycle_in(&dir(), name)?;
-    if !all().iter().any(|(n, _)| n == name) {
+    // This screen alone, under its own lock, and what can't be read is
+    // refused. (It had read every screen's descriptor to see whether this
+    // one exists, a reading that tidies dead ones away: another screen's,
+    // started again meanwhile, could lose its new descriptor to it; and a
+    // descriptor that couldn't be read counted as "not running", so a live
+    // screen could be archived. Astra's review of 2026-11-29, 4 and 6.)
+    let running = match inspect_screen_in(&dir(), name) {
+        InspectScreen::Running(_) => true,
+        InspectScreen::Stopped => false,
+        InspectScreen::Error(e) => return Err(e),
+    };
+    if !running && !crate::history::has(name) {
         return Err(format!("there's no screen {name:?} (olo-screen list)"));
     }
-    if on && get(name).is_ok() {
+    if on && running {
         return Err(format!("screen {name} is running: stop it first (olo-screen stop {name})"));
     }
     crate::history::set_archived(name, on)

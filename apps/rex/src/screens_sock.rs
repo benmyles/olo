@@ -1846,19 +1846,18 @@ impl ScreensService {
         }
     }
 
-    /// Start a stopped remote screen by exact positional name (`start NAME --keep`),
-    /// pinning `(host_key, host_instance_id)`, checking installed status, and
-    /// verifying the returned screen identity matches `name` (Astra #3, #8 / Neon #2).
     /// Archive a stopped screen of the host a row was resolved on (or take
     /// it out of the archive): `archive NAME` to that very connection of the
-    /// host (`host_instance_id`), which refuses a screen that runs, as
+    /// host (`host_instance_id`, `conn_id`), which refuses a screen that runs, as
     /// Agent Screens' own Archive is refused. For Rex's Activity (Ben,
     /// 2026-11-29: "i should be able to right click and archive agent
     /// screens from within rex itself").
-    pub async fn archive_screen_for_host_instance(&self, host_key: &str, host_instance_id: u64, name: &str, archived: bool) -> Result<(), String> {
+    pub async fn archive_screen_for_host_instance(&self, host_key: &str, host_instance_id: u64, conn_id: Option<u64>, name: &str, archived: bool) -> Result<(), String> {
         rex_sock::validate_screen_name(name)?;
         let deadline = Instant::now() + self.current_rpc_timeout();
-        let mut ctx = self.resolve_connected_host_instance(host_key, host_instance_id)?;
+        // (The row's own connection, as Stop: a host that reconnected between the menu and the choice is
+        // another reading of its screens, and is not sent this. Astra's review, 2026-11-29.)
+        let mut ctx = self.resolve_connected_host_pinned(host_key, host_instance_id, conn_id)?;
         self.wait_fresh_snapshot(&mut ctx, deadline).await?;
         let argv = vec![if archived { "archive" } else { "unarchive" }.to_owned(), name.to_owned()];
         match self.run_one_shot(&ctx.target, &ctx.label, argv, deadline, ctx.host_cancel).await {
@@ -1868,6 +1867,9 @@ impl ScreensService {
         }
     }
 
+    /// Start a stopped remote screen by exact positional name (`start NAME --keep`),
+    /// pinning `(host_key, host_instance_id)`, checking installed status, and
+    /// verifying the returned screen identity matches `name` (Astra #3, #8 / Neon #2).
     pub async fn start_screen_for_host_instance(&self, host_key: &str, host_instance_id: u64, name: &str) -> Result<RexScreen, String> {
         rex_sock::validate_screen_name(name)?;
         let deadline = Instant::now() + self.current_rpc_timeout();

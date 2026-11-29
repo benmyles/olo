@@ -33913,18 +33913,25 @@ right button), as vim and as a pager.
 **A row's menu in Activity: Copy Reference and Archive Screen** (Ben,
 2026-11-29). Every row (a tab's own agent, a child, a command, a screen)
 has **Copy Reference**, with what looks at the row: one word on the
-clipboard that any agent in a Rex pane can act on, to paste into what is
-written to another ("tell REF about …"). `hub::agent_reference`:
-`rex-agent://HOST/block:ID?name=NAME`: the pane's own id, which the `rex`
-CLI takes wherever a block goes (`rex capture -b`, `rex send -b`, `-S
-HOST` from another computer) and every agent knows as its own
-`REX_BLOCK`; the host named as a `rex://` file address names it
-(`RexHub::reference_authority`: `local`, a label, or `id:KEY`); the row's
-name, percent-encoded, as a check. `hub::screen_reference`:
-`rex-screen://HOST/NAME?title=TITLE`, the name `olo screen` takes.
-Schemes of their own, never read as a file's address. The
-`olo-rex-bridge` skill (`apps/rex/src/bridge_skill.md`) tells agents how
-to read one and what to do when what it names has gone. A screen's row
+clipboard that says which agent or screen is meant, to paste into what is
+written to another agent ("tell REF about …"). `hub::agent_reference`:
+`rex-agent://HOST/block:ID?name=NAME`: the pane's own id, never reused,
+which every agent knows the kind of as its own `REX_BLOCK` and `rex
+capture -b` finds on the computer the pane is on; the host as this
+desktop names it, as a `rex://` file address does
+(`hub::reference_authority_in`: `local`, a label, or `id:KEY`, its colon
+encoded); the row's name, percent-encoded, for the person's eye alone (a
+tab's title changes with its agent's task). `hub::screen_reference`:
+`rex-screen://HOST/NAME?title=TITLE`: the screen that has that name
+there now. Schemes of their own, never read as a file's address. A
+reference identifies; it gives no leave: the `olo-rex-bridge` skill
+(`apps/rex/src/bridge_skill.md`) tells agents how to find and read what
+one names, to write to an agent only through the agents service where
+they may (a child of theirs, their parent) and never by keys typed into
+its pane, to say which `olo screen --on` they mean, and to tell the
+person what they cannot reach. (Delivering "tell REF …" to any agent the
+person points at needs a message of the service's own, with leave the
+person's Copy gives: docs/TODO.md.) A screen's row
 also has **Archive Screen** under Start Screen / Stop Screen…, by Agent
 Screens' own rule (`ActivityScreenItem::can_archive_from_menu`: a stopped
 screen whose host is there; shown and off for one that runs): a local
