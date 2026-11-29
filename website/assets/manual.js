@@ -193,7 +193,19 @@
     contents = toc ? num(toc.closest(".page")) : 3;
     $$(".book", stage).forEach(function (o) { o.remove(); });
     stage.appendChild(book);
+    lookFig();
   }
+  // Figure 5-2's look chosen, on the figure too (data-look, and its row
+  // marked): an engine that can't read its :has() rules (an older Safari)
+  // draws the picture and its mark from these. Set as the book is made,
+  // and as a look is chosen.
+  function lookFig() {
+    var f = book && $(".look-fig", book), r = f && $("input:checked", f);
+    if (!f) return;
+    f.dataset.look = r ? r.value : "";
+    $$(".looks-m label", f).forEach(function (l) { l.classList.toggle("is-on", !!r && l.contains(r)); });
+  }
+  dlg.addEventListener("change", function (e) { if (e.target.name === "m-look") lookFig(); });
   function make(tag, cls) { var e = document.createElement(tag); e.className = cls; return e; }
   function num(p) { return +p.dataset.page; }
   function page(n) { return n >= 1 && n <= N ? pages[n - 1] : null; }

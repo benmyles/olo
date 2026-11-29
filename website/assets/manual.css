@@ -278,6 +278,20 @@
 .book .look-fig:has(input[value="amigaos"]:checked) a[data-look="amigaos"],
 .book .look-fig:has(input[value="aqua"]:checked) a[data-look="aqua"],
 .book .look-fig:has(input[value="tokyo-night"]:checked) a[data-look="tokyo-night"] { display: block; }
+/* (The same, where :has() can't be read: from the look the guide's script
+   writes on the figure.) */
+.book .look-fig[data-look="classic"] a[data-look="classic"], .book .look-fig[data-look="platinum"] a[data-look="platinum"],
+.book .look-fig[data-look="beos"] a[data-look="beos"], .book .look-fig[data-look="amigaos"] a[data-look="amigaos"],
+.book .look-fig[data-look="aqua"] a[data-look="aqua"], .book .look-fig[data-look="tokyo-night"] a[data-look="tokyo-night"] { display: block; }
+.book .look-fig[data-look="beos"] { --tabw: 98px; }
+.book .look-fig[data-look="aqua"] { --tabw: 97px; }
+:root[data-theme="dark"] .book .look-fig[data-look="classic"], :root[data-theme="night"] .book .look-fig[data-look="classic"],
+:root[data-theme="dark"] .book .look-fig[data-look="platinum"], :root[data-theme="night"] .book .look-fig[data-look="platinum"],
+:root[data-theme="dark"] .book .look-fig[data-look="tokyo-night"], :root[data-theme="night"] .book .look-fig[data-look="tokyo-night"] { --tabw: 98px; --ftop: 22px; }
+:root[data-theme="dark"] .book .look-fig[data-look="beos"], :root[data-theme="night"] .book .look-fig[data-look="beos"],
+:root[data-theme="dark"] .book .look-fig[data-look="amigaos"], :root[data-theme="night"] .book .look-fig[data-look="amigaos"],
+:root[data-theme="dark"] .book .look-fig[data-look="aqua"], :root[data-theme="night"] .book .look-fig[data-look="aqua"] { --tabw: 99px; --ftop: 21px; }
+.book .looks-m label.is-on { border-color: var(--acc); box-shadow: inset 0 0 0 1px var(--acc); background: var(--m-paper-2); }
 :root:not([data-theme="dark"]):not([data-theme="night"]) .book .look-fig .only-dark { display: none !important; }
 :root[data-theme="dark"] .book .look-fig .only-light, :root[data-theme="night"] .book .look-fig .only-light { display: none !important; }
 .book .look-fig #fig-5-2 { margin-top: .9em; }
@@ -552,6 +566,9 @@
 .book[data-fit="flow"] .ph-long { display: none; }
 .book[data-fit="flow"] .ph-short { display: inline; }
 .book[data-fit="flow"] .pg-body { position: static; flex: none; padding: 12px 18px 0; overflow: visible; }
+/* (Its pages' text set to read, 15 points on 22, the site's own size for
+   reading at length; not the covers', drawn to the page's width below.) */
+.book[data-fit="flow"] .page:not(.cover) .pg-body { font-size: 15px; line-height: 1.467; }
 .book[data-fit="flow"] .pg-folio { position: static; flex: none; margin: 24px 18px 14px; padding-top: 9px; border-top: 1px solid var(--m-rule); justify-content: center; flex-direction: row; font-size: 12px; }
 .book[data-fit="flow"] .ob { margin: -12px -18px 18px; padding: 26px 18px 0; height: auto; min-height: 13em; }
 .book[data-fit="flow"] .ob-icons { left: 18px; }

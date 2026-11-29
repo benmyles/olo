@@ -64,6 +64,7 @@
     <a class="db-guide" href="assets/manual.html" data-manual><img src="assets/icons/users-guide.svg" alt="" width="16" height="16">User’s Guide</a>
   </div>
 </aside>
+<div class="db-scrim" aria-hidden="true"></div>
 
 <div class="night-light" aria-hidden="true"></div>
 
@@ -194,7 +195,7 @@
           <button type="button" data-xray="person" aria-pressed="true">What You See</button>
           <button type="button" data-xray="agent" aria-pressed="false">What It Reads</button>
         </div>
-      <p class="xray-note"><b>1000 ÷ 120 = 8.3.</b> The sum on DeskCalc is the budget every frame in Olo is measured against: 8.3 milliseconds at 120 Hz. <span class="hover-only">Point at a line of the tree, or at a key, to light one in the other.</span><span class="touch-only">Tap “What It Reads” to see the boxes the tree names.</span> Then turn on <b>Agent view</b> in the Deskbar to read this page the same&nbsp;way.</p>
+      <p class="xray-note"><b>1000 ÷ 120 = 8.3.</b> The sum on DeskCalc is the budget every frame in Olo is measured against: 8.3 milliseconds at 120&nbsp;Hz. <span class="hover-only">Point at a line of the tree, or at a key, to light one in the other.</span><span class="touch-only">Tap “What It Reads” to see the boxes the tree names.</span> Then turn on <b>Agent view</b> in the Deskbar to read this page the same&nbsp;way.</p>
     </div>
     <div class="term span2" aria-label="An agent's terminal">
       <p class="term-label" aria-hidden="true">An agent's terminal</p>
@@ -264,12 +265,12 @@
       <h3>Rex</h3>
       <p>Olo's client for local and remote workspaces, over SSH or Tailscale. Sessions live on the server, so they outlast a reload, a closed lid and a change of network; what you type shows at once, even over a slow&nbsp;link.</p>
       <p>An agent starts its own subagents as child tabs under its tab, on the host's agents service: they keep working with your laptop shut, and every one is there when you&nbsp;reconnect.</p>
-<pre class="code"><span class="p">$</span> olo agent start claude \
-    --name api-audit \
-    --model claude-opus-5-5 \
-    --effort max \
-    --prompt-file brief.md
-<span class="p">$</span> olo agent watch --all</pre>
+<pre class="code"><span class="ln"><span class="p">$</span> olo agent start claude \</span>
+<span class="ln cont">    --name api-audit \</span>
+<span class="ln cont">    --model claude-opus-5-5 \</span>
+<span class="ln cont">    --effort max \</span>
+<span class="ln cont">    --prompt-file brief.md</span>
+<span class="ln"><span class="p">$</span> olo agent watch --all</span></pre>
     </div>
   </div>
 
@@ -282,10 +283,10 @@
     </figure>
     <div class="feature-text">
       <h3>Agent Screens</h3>
-      <p>A whole desktop of the agent's own at 120 Hz, with its own session bus and Chrome profile. Watch it live with no copying, scrub back through its recorder, export an MP4, or take control with <kbd>⌘K</kbd> and hand it&nbsp;back.</p>
-<pre class="code"><span class="p">$</span> olo-screen start
-<span class="p">$</span> olo-screen run agent olo-styled-edit
-<span class="p">$</span> olo-screen click agent --name Save</pre>
+      <p>A whole desktop of the agent's own at 120&nbsp;Hz, with its own session bus and Chrome profile. Watch it live with no copying, scrub back through its recorder, export an MP4, or take control with <kbd>⌘K</kbd> and hand it&nbsp;back.</p>
+<pre class="code"><span class="ln"><span class="p">$</span> olo-screen start</span>
+<span class="ln"><span class="p">$</span> olo-screen run agent olo-styled-edit</span>
+<span class="ln"><span class="p">$</span> olo-screen click agent --name Save</span></pre>
     </div>
   </div>
 
@@ -372,7 +373,7 @@
       <ul class="icons" role="list" id="app-icons">
         <li><button type="button" data-app="rex" data-w="840" data-h="479" data-shot="an agent's workspace, its child agents and its transcript" aria-haspopup="dialog" data-about="Local and remote workspaces for coding agents, with child tabs, live transcripts and predictive typing over SSH and Tailscale."><img src="assets/icons/rex.svg" alt="" width="48" height="48" loading="lazy"><span>Rex</span></button><div class="app-more" hidden><p>An agent's children open as nested tabs under it (<code>olo agent</code>), each with a transcript you can read as it works.</p><p>Typing on a far host is predicted, so it feels near.</p><p>Hosts and accounts are set up from Rex itself; <code>olo sync</code> and Move to Another Host carry a workspace between machines.</p></div></li>
         <li><button type="button" data-app="terminal" data-w="840" data-h="479" data-shot="a tab group across two repositories and a worktree, each tab titled by its coding agent" aria-haspopup="dialog" data-about="Shells that outlive upgrades, tab groups and worktrees, pull request badges, Keep It Going and Auto Approve."><img src="assets/icons/terminal.svg" alt="" width="48" height="48" loading="lazy"><span>Terminal</span></button><div class="app-more" hidden><p>Its shells live in <code>olo-termd</code>, apart from the window, so an upgrade or a reload never ends one.</p><p>Worktrees are made in process with libgit2, and a pull request's checks show as a badge on its tab.</p><p>A coding agent titles its own tab. The shell is <code>brush</code>, with <code>olo-complete</code>'s suggestions.</p></div></li>
-        <li><button type="button" data-app="agent-screens" data-w="840" data-h="479" data-shot="an agent's screen, live, with its history and controls" aria-haspopup="dialog" data-about="Headless desktops for agents at 120 Hz: watch live, take control, scrub the history, export video."><img src="assets/icons/agent-screens.svg" alt="" width="48" height="48" loading="lazy"><span>Agent Screens</span></button><div class="app-more" hidden><p>Each agent's screen is a whole Olo desktop of its own. It reads windows and web pages as trees and acts by name, never with your pointer.</p><p>Take control with <kbd>⌘K</kbd>; recordings keep only the frames that changed.</p><p>Passwords are shared with a screen one item at a time.</p></div></li>
+        <li><button type="button" data-app="agent-screens" data-w="840" data-h="479" data-shot="an agent's screen, live, with its history and controls" aria-haspopup="dialog" data-about="Headless desktops for agents at 120&nbsp;Hz: watch live, take control, scrub the history, export video."><img src="assets/icons/agent-screens.svg" alt="" width="48" height="48" loading="lazy"><span>Agent Screens</span></button><div class="app-more" hidden><p>Each agent's screen is a whole Olo desktop of its own. It reads windows and web pages as trees and acts by name, never with your pointer.</p><p>Take control with <kbd>⌘K</kbd>; recordings keep only the frames that changed.</p><p>Passwords are shared with a screen one item at a time.</p></div></li>
         <li><button type="button" data-app="token-pool" data-w="840" data-h="479" data-shot="two subscriptions and their limits, one signed out" aria-haspopup="dialog" data-about="Claude and ChatGPT subscriptions pooled across Claude Code and Codex, here and on your hosts."><img src="assets/icons/token-pool.svg" alt="" width="48" height="48" loading="lazy"><span>Token Pool</span></button><div class="app-more" hidden><p>One window, in three tabs: Accounts, Activity and Machines.</p><p>Each remote host can keep a pool of its own (<code>olo-pool-host</code>).</p><p>It upgrades without a gap in service.</p></div></li>
         <li><button type="button" data-app="tracker" data-w="840" data-h="479" data-shot="the Pictures folder in Icon view" aria-haspopup="dialog" data-about="The desktop and spatial folders: Icon, List and Column views, Quick Look, archives, and rex:// hosts."><img src="assets/icons/tracker.svg" alt="" width="48" height="48" loading="lazy"><span>Tracker</span></button><div class="app-more" hidden><p>Folders open spatially, as BeOS's did, each keeping its own view, or in one window.</p><p>Quick Look reads pictures, PDFs, video, documents, spreadsheets and archives (zip, tar, 7z, RAR, ISO and more) in process.</p><p>DiskBackup's Older Versions of a file are in its menu.</p></div></li>
         <li><button type="button" data-app="styled-edit" data-w="840" data-h="479" data-shot="the welcome document, in Markdown, with a table" aria-haspopup="dialog" data-about="Styled text, Markdown and code, tables, pictures, spelling and print; .docx, .odt, .rtf and PDF out."><img src="assets/icons/styled-edit.svg" alt="" width="48" height="48" loading="lazy"><span>StyledEdit</span></button><div class="app-more" hidden><p>Styles are kept in the file's attributes, as BeOS's StyledEdit kept them, so the text itself stays plain.</p><p>Code is highlighted; Page View and a ruler show the printed page.</p><p>It opens and saves <code>.docx</code>, <code>.odt</code>, <code>.rtf</code>, HTML and Markdown.</p></div></li>
@@ -395,7 +396,7 @@
         <li><button type="button" data-app="speed-test" data-w="770" data-h="712" data-shot="a test's results, with the connection's own numbers" aria-haspopup="dialog" data-about="Download, upload and latency under load, with the kernel's own view of the connection."><img src="assets/icons/speed-test.svg" alt="" width="48" height="48" loading="lazy"><span>Speed Test</span></button><div class="app-more" hidden><p>Against Cloudflare's speed test servers, four connections each way.</p><p>Beside its numbers, the kernel's own (<code>TCP_INFO</code>, BBRv3) and the server's diagnostics.</p></div></li>
         <li><button type="button" data-app="kache" data-w="840" data-h="479" data-shot="the build cache at work, by the hour" aria-haspopup="dialog" data-about="A dashboard for Rust's build cache: why each miss missed, by the hour."><img src="assets/icons/kache.svg" alt="" width="48" height="48" loading="lazy"><span>Kache</span></button><div class="app-more" hidden><p>Kache keeps what Rust builds made, so what was built once isn't built again.</p><p>Its slots and tests, its settings as sliders, and a Deskbar widget.</p></div></li>
       </ul>
-      <p class="tracker-status" id="tracker-status" aria-live="polite"><span class="ts-count">24 items</span><span class="ts-about" id="ts-about">Point at an app to read what it does; open it for more, and a picture.</span></p>
+      <p class="tracker-status" id="tracker-status" aria-live="polite"><span class="ts-count">24 items</span><span class="ts-about" id="ts-about"><span class="hover-only">Point at an app to read what it does; open it for more, and a picture.</span><span class="touch-only">Tap an app to read what it does.</span></span></p>
     </div>
   </div>
   <p class="apps-also">And <b>Preferences</b>, twenty-nine panels the palette opens to any single setting, and <b>Notifications</b>, with an inbox and snooze. Google Chrome and Slack come set up to run as Wayland programs; GTK, Qt and Electron programs follow Olo's&nbsp;colours.</p>
@@ -412,13 +413,13 @@
   <div class="looks grid3">
     <div class="looks-pick view" role="radiogroup" aria-label="Look">
       <p class="pick-head" aria-hidden="true">Look</p>
-      <label><input type="radio" name="look" value="classic" checked><span class="lk"><img class="only-light" src="assets/img/tab-classic-1x.webp" srcset="assets/img/tab-classic-1x.webp 1x, assets/img/tab-classic-2x.webp 2x" width="96" height="28" alt="" loading="lazy" decoding="async"><img class="only-dark" src="assets/img/tab-classic-dark-1x.webp" srcset="assets/img/tab-classic-dark-1x.webp 1x, assets/img/tab-classic-dark-2x.webp 2x" width="96" height="28" alt="" loading="lazy" decoding="async"><b>Classic</b><small>after BeOS, Olo's own</small></span></label>
+      <label><input type="radio" name="look" value="classic" checked><span class="lk"><img class="only-light" src="assets/img/tab-classic-1x.webp" srcset="assets/img/tab-classic-1x.webp 1x, assets/img/tab-classic-2x.webp 2x" width="96" height="28" alt="" loading="lazy" decoding="async"><img class="only-dark" src="assets/img/tab-classic-dark-1x.webp" srcset="assets/img/tab-classic-dark-1x.webp 1x, assets/img/tab-classic-dark-2x.webp 2x" width="96" height="28" alt="" loading="lazy" decoding="async"><b>Classic</b><small>after BeOS, Olo's&nbsp;own</small></span></label>
       <label><input type="radio" name="look" value="platinum"><span class="lk"><img class="only-light" src="assets/img/tab-platinum-1x.webp" srcset="assets/img/tab-platinum-1x.webp 1x, assets/img/tab-platinum-2x.webp 2x" width="96" height="28" alt="" loading="lazy" decoding="async"><img class="only-dark" src="assets/img/tab-platinum-dark-1x.webp" srcset="assets/img/tab-platinum-dark-1x.webp 1x, assets/img/tab-platinum-dark-2x.webp 2x" width="96" height="28" alt="" loading="lazy" decoding="async"><b>Platinum</b><small>after Mac OS 9</small></span></label>
-      <label><input type="radio" name="look" value="beos"><span class="lk"><img class="only-light" src="assets/img/tab-beos-1x.webp" srcset="assets/img/tab-beos-1x.webp 1x, assets/img/tab-beos-2x.webp 2x" width="96" height="28" alt="" loading="lazy" decoding="async"><img class="only-dark" src="assets/img/tab-beos-dark-1x.webp" srcset="assets/img/tab-beos-dark-1x.webp 1x, assets/img/tab-beos-dark-2x.webp 2x" width="96" height="28" alt="" loading="lazy" decoding="async"><b>BeOS</b><small>R5's palette and icons</small></span></label>
+      <label><input type="radio" name="look" value="beos"><span class="lk"><img class="only-light" src="assets/img/tab-beos-1x.webp" srcset="assets/img/tab-beos-1x.webp 1x, assets/img/tab-beos-2x.webp 2x" width="96" height="28" alt="" loading="lazy" decoding="async"><img class="only-dark" src="assets/img/tab-beos-dark-1x.webp" srcset="assets/img/tab-beos-dark-1x.webp 1x, assets/img/tab-beos-dark-2x.webp 2x" width="96" height="28" alt="" loading="lazy" decoding="async"><b>BeOS</b><small>R5's palette and&nbsp;icons</small></span></label>
       <label><input type="radio" name="look" value="amigaos"><span class="lk"><img class="only-light" src="assets/img/tab-amigaos-1x.webp" srcset="assets/img/tab-amigaos-1x.webp 1x, assets/img/tab-amigaos-2x.webp 2x" width="96" height="28" alt="" loading="lazy" decoding="async"><img class="only-dark" src="assets/img/tab-amigaos-dark-1x.webp" srcset="assets/img/tab-amigaos-dark-1x.webp 1x, assets/img/tab-amigaos-dark-2x.webp 2x" width="96" height="28" alt="" loading="lazy" decoding="async"><b>AmigaOS</b><small>Workbench 3</small></span></label>
       <label><input type="radio" name="look" value="aqua"><span class="lk"><img class="only-light" src="assets/img/tab-aqua-1x.webp" srcset="assets/img/tab-aqua-1x.webp 1x, assets/img/tab-aqua-2x.webp 2x" width="96" height="28" alt="" loading="lazy" decoding="async"><img class="only-dark" src="assets/img/tab-aqua-dark-1x.webp" srcset="assets/img/tab-aqua-dark-1x.webp 1x, assets/img/tab-aqua-dark-2x.webp 2x" width="96" height="28" alt="" loading="lazy" decoding="async"><b>Aqua</b><small>early Mac OS X</small></span></label>
       <hr class="looks-sep">
-      <label><input type="radio" name="look" value="tokyo-night"><span class="lk"><img class="only-light" src="assets/img/tab-tokyo-night-1x.webp" srcset="assets/img/tab-tokyo-night-1x.webp 1x, assets/img/tab-tokyo-night-2x.webp 2x" width="96" height="28" alt="" loading="lazy" decoding="async"><img class="only-dark" src="assets/img/tab-tokyo-night-dark-1x.webp" srcset="assets/img/tab-tokyo-night-dark-1x.webp 1x, assets/img/tab-tokyo-night-dark-2x.webp 2x" width="96" height="28" alt="" loading="lazy" decoding="async"><b>Tokyo Night</b><small>one of 23 schemes</small></span></label>
+      <label><input type="radio" name="look" value="tokyo-night"><span class="lk"><img class="only-light" src="assets/img/tab-tokyo-night-1x.webp" srcset="assets/img/tab-tokyo-night-1x.webp 1x, assets/img/tab-tokyo-night-2x.webp 2x" width="96" height="28" alt="" loading="lazy" decoding="async"><img class="only-dark" src="assets/img/tab-tokyo-night-dark-1x.webp" srcset="assets/img/tab-tokyo-night-dark-1x.webp 1x, assets/img/tab-tokyo-night-dark-2x.webp 2x" width="96" height="28" alt="" loading="lazy" decoding="async"><b>Tokyo Night</b><small>one of 23&nbsp;schemes</small></span></label>
     </div>
     <div class="looks-pic span2">
       <div class="shot edge" style="--w: 688px; --h: 303px">
@@ -489,9 +490,9 @@
     <div class="term install-cmd span2">
       <p class="term-label" aria-hidden="true">Terminal, on Fedora</p>
       <button type="button" class="copy" data-copy="install-cmd">Copy</button>
-<pre class="term-body" id="install-cmd"><span class="p" aria-hidden="true">$ </span>curl -LO \
-    https://github.com/benmyles/olo/releases/latest/download/olo-installer-x86_64
-<span class="p" aria-hidden="true">$ </span>chmod +x olo-installer-x86_64 &amp;&amp; ./olo-installer-x86_64</pre>
+<pre class="term-body" id="install-cmd"><span class="ln"><span class="p" aria-hidden="true">$ </span>curl -LO \</span>
+<span class="ln cont">    https://github.com/<wbr>benmyles/<wbr>olo/<wbr>releases/<wbr>latest/<wbr>download/<wbr><span class="nb">olo-installer-x86_64</span></span>
+<span class="ln"><span class="p" aria-hidden="true">$ </span>chmod +x <span class="nb">olo-installer-x86_64</span> &amp;&amp; <span class="nb">./olo-installer-x86_64</span></span></pre>
     </div>
   </div>
 
@@ -505,8 +506,8 @@
       <details class="more">
         <summary>Build it from source instead</summary>
         <p>On Fedora 44 or 45, Workstation or an atomic desktop such as Silverblue, on x86_64 or aarch64. <code>tools/setup.sh</code> installs what's missing, builds Olo into <code>~/.local/bin</code> and adds it to the login screen; run it again any&nbsp;time.</p>
-<pre class="code"><span class="p">$</span> git clone https://github.com/benmyles/olo
-<span class="p">$</span> cd olo &amp;&amp; tools/setup.sh</pre>
+<pre class="code"><span class="ln"><span class="p">$</span> git clone https://github.com/benmyles/olo</span>
+<span class="ln"><span class="p">$</span> cd olo &amp;&amp; tools/setup.sh</span></pre>
       </details>
     </div>
     <figure class="install-pic span2">
@@ -525,7 +526,7 @@
     <div class="span2">
       <h3>Make your computer one it knows</h3>
       <p>The <code>olo-hardware</code> skill has your coding agent read what your computer has, compare it with what Olo supports, agree with you what to do, then build, test and measure it, as the ThinkPad's support was&nbsp;made.</p>
-<pre class="code"><span class="p">$</span> claude --model claude-opus-5-5 --effort xhigh   <span class="c"># then: /olo-hardware</span></pre>
+<pre class="code"><span class="ln"><span class="p">$</span> claude <span class="nb">--model claude-opus-5-5</span> <span class="nb">--effort xhigh</span>   <span class="c nb"># then: /olo-hardware</span></span></pre>
     </div>
   </div>
 </div></div>

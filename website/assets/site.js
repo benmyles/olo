@@ -88,6 +88,9 @@
     fold.title = fold.getAttribute("aria-label");
   }
   fold.addEventListener("click", function () { bar.dataset.folded = folded() ? "false" : "true"; showFold(); });
+  // On a phone, the page dimmed under the open Deskbar: a tap there folds it.
+  var scrim = $(".db-scrim");
+  if (scrim) scrim.addEventListener("click", function () { bar.dataset.folded = "auto"; showFold(); });
   wide.addEventListener("change", function () { bar.dataset.folded = "auto"; showFold(); });
   $$(".db-apps a, .db-guide, .db-mark").forEach(function (a) { a.addEventListener("click", function () { if (!wide.matches || pastHero) { bar.dataset.folded = "auto"; showFold(); } }); });
   // (Not while a window is open over the page: Escape is its, to close it.)
@@ -125,7 +128,29 @@
   /* ---------- A menu bar in every window, its menus working ---------- */
   var openMenu = null;
   function closeMenus() { if (openMenu) { openMenu.classList.remove("open"); $(".menu-title", openMenu).setAttribute("aria-expanded", "false"); $(".menu-list", openMenu).hidden = true; openMenu = null; } }
-  function openIt(m) { closeMenus(); openMenu = m; m.classList.add("open"); $(".menu-title", m).setAttribute("aria-expanded", "true"); var l = $(".menu-list", m); l.hidden = false; refresh(l); }
+  function openIt(m) { closeMenus(); openMenu = m; m.classList.add("open"); $(".menu-title", m).setAttribute("aria-expanded", "true"); var l = $(".menu-list", m); l.hidden = false; refresh(l); onScreen(l); }
+  // A menu that would run past the screen's right edge (a window's last
+  // menu, on a phone) moves left to fit, as a BeOS menu does: never wider
+  // than the screen, so a phone never lays the page out wider for it. One
+  // that would run past its foot (a phone on its side) opens upward where
+  // there is more room above its title, never under Deskbar's bar, and
+  // scrolls where even that is too short.
+  function onScreen(l) {
+    var st = l.style;
+    st.left = st.top = st.bottom = st.maxHeight = st.overflowY = "";
+    var r = l.getBoundingClientRect(), room = Math.min(innerWidth, document.documentElement.clientWidth) - 4;
+    if (r.right > room) st.left = Math.max(room - r.right, 4 - r.left) + "px";
+    var vh = Math.min(innerHeight, document.documentElement.clientHeight), m = l.parentNode.getBoundingClientRect(), d = bar.getBoundingClientRect();
+    // (Its title out of sight, the page laid out again under it: as it is.)
+    if (m.bottom < 0 || m.top > vh) return;
+    var top = d.top <= 0 && d.bottom > 0 && d.left < r.right && d.right > r.left ? d.bottom + 4 : 4;
+    var below = vh - 4 - r.top, above = m.top - top;
+    if (r.height <= below) return;
+    if (above > below) { st.top = "auto"; st.bottom = "100%"; }
+    if (r.height > Math.max(above, below)) { st.maxHeight = Math.max(above, below) + "px"; st.overflowY = "auto"; }
+  }
+  // (Fitted again when the screen changes under it: a phone turned with a menu open.)
+  window.addEventListener("resize", function () { if (openMenu) onScreen($(".menu-list", openMenu)); });
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; }
   function item(list, label, act, extra) {
     var b = el("button", "", label); b.type = "button"; b.setAttribute("role", extra && extra.check ? "menuitemradio" : "menuitem");
@@ -146,7 +171,10 @@
     t.type = "button"; t.setAttribute("aria-haspopup", "menu"); t.setAttribute("aria-expanded", "false");
     l.setAttribute("role", "menu"); l.hidden = true;
     t.addEventListener("click", function (e) { e.stopPropagation(); if (openMenu === m) closeMenus(); else openIt(m); });
-    t.addEventListener("pointerenter", function () { if (openMenu && openMenu !== m) openIt(m); });
+    // (Moving from one open menu's title to the next opens it, as a mouse
+    // does on a menu bar; not a finger's tap, whose pointerenter comes before
+    // its click, which would close what it had just opened.)
+    t.addEventListener("pointerenter", function (e) { if (e.pointerType === "mouse" && openMenu && openMenu !== m) openIt(m); });
     fill(l); m.appendChild(t); m.appendChild(l); bar.appendChild(m);
   }
   var order = secs;
@@ -250,6 +278,9 @@
       return g;
     }
     box(53, 66, 266, 238, "", "win-box");
+    // Its tab too, with its name, on the frame above that box: the picture
+    // under the boxes is too faint to read it from.
+    box(ox, oy, 105, 22, "DeskCalc", "win-box win-tab");
     $$("#xray-tree [data-i]").forEach(function (span) {
       var i = span.dataset.i, m = re.exec(span.textContent);
       (lines[i] = lines[i] || []).push(span);
@@ -290,6 +321,23 @@
     btn.addEventListener("click", function () { say(btn); });
   });
 
+  /* ---------- A picture wider than its well ---------- */
+  // On a phone or a touch screen a picture at its own size and wider than
+  // its well scrolls sideways in it (site.css), from its left edge, as every
+  // other is cut. A well that no longer scrolls (the window widened past
+  // that) shows its picture's left edge again: hiding what runs past it, it
+  // could still be left scrolled where no one can scroll it back. Looked at
+  // when the page is laid out again (a well out of sight, as under Agent
+  // view, when it is back), nothing else.
+  var wells = $$(".shot");
+  function fitWells() {
+    wells.forEach(function (s) {
+      if (s.scrollLeft && s.getClientRects().length && !/auto|scroll/.test(getComputedStyle(s).overflowX)) s.scrollLeft = 0;
+    });
+  }
+  var wellsFrame = 0;
+  window.addEventListener("resize", function () { if (!wellsFrame) wellsFrame = requestAnimationFrame(function () { wellsFrame = 0; fitWells(); }); });
+
   /* ---------- Apps: an app chosen opens its Get Info window, in front ---------- */
   var dlg = $("#app-info");
   if (dlg && dlg.showModal) {
@@ -317,11 +365,16 @@
         img.alt = name + (mode === "dark" ? ", in dark mode," : "") + " on made-up data: " + b.dataset.shot;
       }
       if (dlg.open) frontName.textContent = name;
+      toStart();
       say(b);
     };
+    // (Each app from its words' top and its picture's left edge, never where
+    // the one before was left scrolled: the window and its picture are one
+    // for all of them.)
+    var toStart = function () { $("#ai-shot").scrollLeft = 0; $(".ai-body", dlg).scrollTop = 0; };
     var closeApp = function () { dlg.close(); };
     appBtns.forEach(function (b, i) {
-      b.addEventListener("click", function () { showApp(i); root.classList.add("has-dialog"); dlg.showModal(); frontName.textContent = $("span", b).textContent; });
+      b.addEventListener("click", function () { showApp(i); root.classList.add("has-dialog"); dlg.showModal(); frontName.textContent = $("span", b).textContent; toStart(); });
     });
     $("#ai-prev").addEventListener("click", function () { showApp(cur - 1); });
     $("#ai-next").addEventListener("click", function () { showApp(cur + 1); });
@@ -341,16 +394,37 @@
   }
 
   /* ---------- Looks: a look chosen brings its own icon set; any set can be chosen ---------- */
-  var iconset = $("#iconset");
+  var iconset = $("#iconset"), looks = $(".looks");
+  // The look and set chosen, on their windows too, for an engine that
+  // can't read the radios' :has() rules (an older Safari): site.css draws
+  // from either.
+  var showLook = function () { var r = $('input[name="look"]:checked'); if (looks && r) looks.dataset.look = r.value; };
+  var showSet = function () { var r = $('input[name="iconset"]:checked'); if (iconset && r) iconset.dataset.set = r.value; };
+  $$('input[name="look"]').forEach(function (r) { r.addEventListener("change", showLook); });
+  var setFor = { classic: "classic", platinum: "platinum", beos: "beos", amigaos: "amiga", aqua: "aqua", "tokyo-night": "classic" };
+  var aboutSet = function (look) {
+    showSet();
+    var r = $('input[name="iconset"]:checked'), name = $("b", r.parentNode).textContent, about = $("#iconset-about");
+    var said = " " + (look === "tokyo-night" ? "Tokyo Night wears Classic's icons, as every colour scheme does. " : "") + r.dataset.about;
+    $("#iconset-icons").setAttribute("aria-label", "Sixteen of Olo's icons, in the " + name + " set");
+    // (Unchanged, left alone: it is read out when it changes.)
+    if (about.textContent === name + "." + said) return;
+    about.innerHTML = "";
+    about.appendChild(el("b", "", name + "."));
+    about.appendChild(document.createTextNode(said));
+  };
+  // The look and set a browser kept from before (a reload, Back), all said
+  // at once: the look's picture, the set's icons, its words and its name.
+  // A set chosen apart from its look stays as it was chosen.
+  var syncLooks = function () {
+    showLook();
+    if (!iconset) return;
+    var l = $('input[name="look"]:checked'), s = $('input[name="iconset"]:checked');
+    aboutSet(l && s && setFor[l.value] === s.value ? l.value : undefined);
+  };
+  syncLooks();
+  window.addEventListener("pageshow", syncLooks);
   if (iconset) {
-    var setFor = { classic: "classic", platinum: "platinum", beos: "beos", amigaos: "amiga", aqua: "aqua", "tokyo-night": "classic" };
-    var aboutSet = function (look) {
-      var r = $('input[name="iconset"]:checked'), name = $("b", r.parentNode).textContent, about = $("#iconset-about");
-      $("#iconset-icons").setAttribute("aria-label", "Sixteen of Olo's icons, in the " + name + " set");
-      about.innerHTML = "";
-      about.appendChild(el("b", "", name + "."));
-      about.appendChild(document.createTextNode(" " + (look === "tokyo-night" ? "Tokyo Night wears Classic's icons, as every colour scheme does. " : "") + r.dataset.about));
-    };
     $$('input[name="iconset"]').forEach(function (r) { r.addEventListener("change", function () { aboutSet(); }); });
     $$('input[name="look"]').forEach(function (r) {
       r.addEventListener("change", function () {
@@ -495,11 +569,16 @@
       // would read its place halfway.)
       scrollTo({ top: 0, behavior: "instant" });
       fitTree();
+      // (Opened from Deskbar where it lies over the page, a phone's or a
+      // tablet's: folded as its links fold it, so the view is there to read
+      // and tap, not under it and its dimming.)
+      if (!wide.matches || pastHero) { bar.dataset.folded = "auto"; showFold(); }
       $("#agent-back").focus({ preventScroll: true });
     } else {
       delete root.dataset.view;
       view.hidden = true;
       scrollTo({ top: keptY, behavior: "instant" });
+      fitWells();
     }
   }
   toggle.addEventListener("change", function () { agent(toggle.checked); });

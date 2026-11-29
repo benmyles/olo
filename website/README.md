@@ -181,6 +181,92 @@ Chrome after a minute at rest: 0.03% of a core and 7.5 wakes a second
 for Chrome's whole process tree, against 0.03% and 6.9 for about:blank
 in the same Chrome.
 
+## On every screen: phones, tablets, desktops
+
+A phone's browser lays a page out as wide as the widest thing on it,
+then shows the left of it: body's `overflow-x: hidden` doesn't stop it.
+So one list too wide (the looks three to a row, each its 96-point tab
+and its words: 562 points) once laid the whole page out 603 points wide
+on an iPhone, the looks past Classic off its edge, Deskbar and every
+Get Info window with them. Below 900 points the looks are now as many
+to a row as fit whole (one on a phone: the list it is beside the
+picture), and the page is checked at the sizes it is read at, in a
+headless Chrome laid out as a phone's browser lays it out (touch, and
+the viewport's meta tag heeded):
+
+```sh
+node website/tools/check-mobile.mjs          # 571 checks, about four minutes
+node website/tools/check-mobile.mjs --quick  # an iPhone 15 and a desktop
+node website/tools/check-mobile.mjs --only 390x844,1440x900
+```
+
+Before Chrome, from the files: every file the page and the guide name
+is there; each picture's files at its own size (a density candidate
+that many times what its `<img>` says, a width candidate as wide as it
+says, Get Info's at the app's `data-w` and `data-h`, the icon sets'
+strips sixteen icons long); every drawing with its namespace and a
+viewBox, whole, and pointing at nothing outside itself; and every
+picture's address written out where it is drawn (no `var()` in an
+`image-set()`, no `url()` in a custom property, and before each
+`image-set()` a plain `url()` of its 1x and a `-webkit-image-set()` of
+its very candidates: a `var()` is read only once the page is laid out,
+too late to fall back to the declaration before it, so an engine that
+couldn't read the `image-set()` drew no picture at all; Dunes, the icon
+sets and "Olo" are written out per mode). Then at 320 × 568,
+375 × 667, 390 × 844, 430 × 932, 568 × 320, 667 × 375, 844 × 390,
+768 × 1024 and 1024 × 768 (phones and iPads, at 2× and 3×, with
+touch), 900 × 700 at 1×, 1280 × 800 and 1440 × 900 (with a mouse:
+headless, Chrome has no pointer at all, so it is started with one, and
+the touch screens say `(pointer: coarse)` over it: each job checks it
+has what its screen has, and the page's words for it, "Tap" or "Point
+at"), each in light, dark and night, scrolled through so lazy pictures
+come: the page laid out at
+the screen's width; nothing of it off the screen, out of its window's
+inside or out of its sunken view (what can be seen of a thing is its
+box cut by the boxes round it that clip); every picture shown loaded,
+drawn at its own size (its well's `--w` and `--h`) and not cut away
+whole by a box that hides it; every background picture come and
+decoding (one already answered with a failure said at once, not waited
+for); Dunes and "Olo" in the page's mode; and the hero never scrolled
+inside itself. And so in each state: Deskbar as it is by itself at the
+top and past it, then opened and folded by its button (on a phone, by a
+tap on the page it dims), open never taller than the screen and its
+User's Guide brought up by its own scroll and opening the guide; every
+window's every menu, on the screen top to foot as it opens and never
+under Deskbar's bar, over its neighbours, opened by a tap from another
+open title (a mouse's move on a desktop), and on the screen again when
+the screen turns with it open; every look (its picture there, in the
+page's mode; Tokyo Night under its line, or beside Aqua two to a row)
+and every icon set (each icon its own, 64 points along its strip and at
+its top, none over another); Two Readers' tree; each of the plate's
+numbers tapped, its balloon its own; Install's Copy there to be seen,
+and what a tap on it copies (the commands whole, no prompts); Install's
+source; every app's Get Info, that app's, its picture at the size its
+button says, on a phone flush under Deskbar's bar, and Next and
+Previous each from the next app's start; Agent view opened from
+Deskbar's switch and left by its Back, both tapped, nothing over it;
+every page the guide says it has (`data-pages`), and a picture seen
+whole, fitted inside its view; a look and icon set kept from before (a
+reload, Back) all said at once; the looks, the icon sets and the
+guide's Figure 5-2 (in the guide and on its own page) again with the
+page's `:has()` rules taken out, as an older Safari reads it (site.js
+and the guide write the choice on their windows: `data-look`,
+`data-set`); and the guide's own page. On a touch screen, a tap on each
+control's middle, 21 points above and below it (12 for the plate's
+numbers) and just inside each of its edges lands on it, the open
+Deskbar's, menus', Get Info's and the guide's bars' too: a button is 44
+points tall where a finger is the
+pointer, and what Olo's look keeps smaller takes the tap from round it
+(`(pointer: coarse)`); a control that should be there and can't be seen
+fails. No error, and no failed request. Its taps are a
+touch down and up, of which Chrome makes the click (Chrome's own tap
+gesture makes none in its headless shell); six sizes and looks run at
+once, each in a tab of its own (`--jobs N`), every command to Chrome
+with a deadline, each job's results printed as it ends. It serves only
+what a deploy serves. Its Chrome, as
+`check-manual.mjs`'s, runs in a process group and a profile of its own
+in `/var/tmp`, removed once all of it has stopped.
+
 ## Assets
 
 `tools/build-assets.py` makes `assets/` from Olo's own sources: parts of
@@ -263,9 +349,10 @@ olo-screen look web /var/tmp/me/web.png --no-pointer
 `?theme=light|dark|night` picks the look for a picture without keeping
 it. Check phone width (390), 1280 × 800, 1440 and wide, light, dark and
 night, Agent view, and the states (a key or a tree line pointed at, an
-app's status line, Deskbar open on a phone). A page's tree on the
-screen (`olo-screen tree`) needs Olo's Chrome with the screen's own
-profile (below).
+app's status line, Deskbar open on a phone); `tools/check-mobile.mjs`
+(above) measures them all, but only a picture shows how they look. A
+page's tree on the screen (`olo-screen tree`) needs Olo's Chrome with
+the screen's own profile (below).
 
 ### Pictures of the page on a host's screen
 

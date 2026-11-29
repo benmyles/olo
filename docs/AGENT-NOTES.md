@@ -4593,6 +4593,32 @@ above is of the days before). What met:
   `rex block inspect "$REX_BLOCK" --json` rather than requiring
   `REX_SESSION`.
 
+**Checking `website/` as a phone sees it** (2026-11-29, the website's fix for iPhones; `website/tools/check-mobile.mjs`):
+- A phone lays the whole page out as wide as its widest thing: one grid
+  whose columns grew to their content (`1fr` is `minmax(auto, 1fr)`) made
+  every phone's page 603 points wide, with `body { overflow-x: hidden }`
+  stopping nothing, and that was both of Ben's reports at once (parts
+  that "didn't adapt to the width", and icons off the screen's edge read
+  as "missing").
+- Headless Chrome has no pointer: `(hover: none)` and `(pointer: none)`,
+  and `Emulation.setEmulatedMedia` can't set `hover` or `pointer`. Start
+  it with `--blink-settings=primaryPointerType=4,primaryHoverType=2,availablePointerTypes=4,availableHoverTypes=2`
+  for a mouse; `Emulation.setTouchEmulationEnabled` still gives a tab
+  `(hover: none) (pointer: coarse)`. check-mobile does both, and asserts
+  in every job which it has.
+- A capture taller than the screen is not the page a person sees: the
+  page lays itself out again at the capture's height, which changed the
+  window in front and dropped touch (grey tabs, a mouse's words on a
+  phone, short buttons, in a whole round's pictures). Capture a screen
+  at a time.
+- A Node script piped to `head` dies of EPIPE at its next write, before
+  any `finally`: a Chrome it started is left running. Stop children from
+  `process.on("exit")` and the signal handlers too (check-mobile and
+  check-manual do).
+- Chrome on Linux rounds hinted glyph advances: Noto Sans Mono's cell is
+  7 points at 11 to 11.5 px (2×) and 6 at 10.5 to 10.75, so a half-point
+  smaller type can change nothing, or a lot. Measure.
+
 **Browser quirks for `website/` SVG icons, stylesheets, and `<dialog>`** (2026-11-28):
 - Inside an `<img>`-embedded SVG, CSS `width` media queries match (driving
   Olo's `fromN`/`uptoN` per-size icon steps), whereas `resolution` media
