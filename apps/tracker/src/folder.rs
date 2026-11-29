@@ -10,14 +10,17 @@ use std::{
     cell::RefCell,
     path::{Path, PathBuf},
     rc::Rc,
-    sync::{Arc, atomic::AtomicU64},
+    sync::{
+        Arc, Condvar, Mutex,
+        atomic::{AtomicBool, AtomicU64, Ordering},
+    },
     time::{Duration, Instant},
 };
 
 use olo_kit::{
     Bounds, Child, ClickEvent, CursorStyle, Cx, DropAccept, DropOffer, Dropped, Element, FocusHandle, FontWeight, Hsla, InteractiveElement as _, IntoElement as _, KeyDownEvent, Menu, MenuBar,
-    Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Painter, ParentElement as _, PathBuilder, Pixels, Point, ScrollHandle, SharedString, Styled as _, View, WindowCx, canvas,
-    div, menu, metrics as m, point, px, size,
+    Messenger, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Painter, ParentElement as _, PathBuilder, Pixels, Point, ScrollHandle, SharedString, Styled as _, View, WindowCx,
+    canvas, div, menu, metrics as m, point, px, size,
     style::{self, Align},
     theme,
     widgets::{
@@ -34,7 +37,8 @@ use crate::{
     fs::{self, Entry},
     items::{self, DropTarget, Look, Rename, Spring},
     model::{Loader, Order, Pane, SortKey},
-    ops, to_hub, undo, watch,
+    ops::{self, CancelWake},
+    to_hub, undo, watch,
 };
 
 /// How long after a click on a selected item's name editing starts (a
@@ -58,6 +62,11 @@ enum NavBtn {
     Refresh,
 }
 
+/// Delay before showing a pending spinner for a slow inline address submission
+/// (fast local lookups finish in < 1 ms without flashing a spinner).
+const PATH_PENDING_DELAY: Duration = Duration::from_millis(150);
+const PATH_SPINNER_TICK: Duration = Duration::from_millis(60);
+
 /// Inline location edit inside the Navigator bar's path well.
 pub(crate) struct PathEdit {
     field: Child<TextField>,
@@ -71,6 +80,15 @@ pub(crate) struct PathEdit {
     /// Inline error shown in red on the focus ring and status bar while keeping
     /// the typed text in place for quick correction.
     error: Option<String>,
+    /// True while a submitted target is resolving/verifying on the bounded
+    /// per-window resolver worker.
+    pending: bool,
+    /// True once a slow submission has crossed `PATH_PENDING_DELAY`, showing
+    /// a neutral ¾-arc spinner inside the well and `"Opening…"` in the count bar.
+    pending_shown: bool,
+    /// Instant the pending spinner started showing (drives smooth paint-time
+    /// rotation via `g.paint_again_within` without a separate UI timer loop).
+    pending_since: Option<Instant>,
 }
 
 /// Result of resolving a local path submitted in the inline Navigator address
@@ -81,6 +99,194 @@ pub enum LocalResolution {
     Missing,
 }
 
+/// Verified destination folder listing fetched on the inline address resolver
+/// worker so the window never replaces its current folder until the target can
+/// actually be listed, and never fetches the destination twice.
+pub struct VerifiedListing {
+    pub dir: PathBuf,
+    pub entries: Vec<Entry>,
+    pub sorted_order: crate::model::Order,
+    pub free_bytes: Option<u64>,
+    pub host_state: Option<crate::rex::HostState>,
+    pub select: Option<PathBuf>,
+}
+
+/// Outcome of resolving and verifying a path submitted in the Navigator address bar.
+pub enum AddressOutcome {
+    Ready(VerifiedListing),
+    SelectInCurrent { parent: PathBuf, item: PathBuf },
+    HiddenFile(String),
+    MissingLocal(PathBuf),
+    MissingRemote { host: String, resolved: String },
+    Error(String),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct PathResolveJob {
+    edit_gen: u64,
+    target: PathBuf,
+    hidden: bool,
+    current_loc: PathBuf,
+    current_healthy: bool,
+    allow_same_dir_shortcut: bool,
+}
+
+struct InFlightResolve {
+    target: PathBuf,
+    hidden: bool,
+    cancel: Arc<AtomicBool>,
+    wake: Arc<CancelWake>,
+}
+
+struct PathResolverState {
+    in_flight: Option<InFlightResolve>,
+    queued: Option<PathResolveJob>,
+    closed: bool,
+    spawned: bool,
+}
+
+type PostResolve = Box<dyn FnOnce(bool) + Send>;
+type ResolveRunner = Arc<dyn Fn(PathResolveJob, Arc<AtomicBool>, Arc<CancelWake>) -> Option<PostResolve> + Send + Sync>;
+
+/// One bounded, single-slot inline address resolver per folder window:
+/// - Allocates at most one worker thread for the lifetime of the window.
+/// - Coalesces duplicate submissions matching the in-flight or queued `(target, hidden)`.
+/// - Retains only the newest queued target while a previous call is blocked.
+/// - Cancels and wakes in-flight remote Rex calls on re-submission, edit, or close.
+pub(crate) struct PathResolver {
+    inner: Arc<(Mutex<PathResolverState>, Condvar)>,
+    runner: ResolveRunner,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SubmitOutcome {
+    Scheduled,
+    Coalesced,
+}
+
+impl PathResolver {
+    fn new(to: Messenger<FolderMsg>) -> Self {
+        Self::with_runner(move |job, cancel, wake| {
+            let (outcome, warm_kinds) = resolve_and_verify(&job, &cancel, &wake);
+            let to = to.clone();
+            let cancel_post = cancel.clone();
+            Some(Box::new(move |has_queued: bool| {
+                to.send(FolderMsg::AddressResolved { edit_gen: job.edit_gen, hidden: job.hidden, outcome });
+                if !has_queued && !warm_kinds.is_empty() && !cancel_post.load(Ordering::Acquire) {
+                    olo_xdg::open::warm(warm_kinds);
+                }
+            }))
+        })
+    }
+
+    fn with_runner<F>(runner: F) -> Self
+    where
+        F: Fn(PathResolveJob, Arc<AtomicBool>, Arc<CancelWake>) -> Option<PostResolve> + Send + Sync + 'static,
+    {
+        Self { inner: Arc::new((Mutex::new(PathResolverState { in_flight: None, queued: None, closed: false, spawned: false }), Condvar::new())), runner: Arc::new(runner) }
+    }
+
+    fn submit(&self, job: PathResolveJob) -> SubmitOutcome {
+        let (lock, cv) = &*self.inner;
+        let mut st = lock.lock().unwrap_or_else(|e| e.into_inner());
+        if st.closed {
+            return SubmitOutcome::Coalesced;
+        }
+        // Coalesce duplicate Enter presses matching an already-queued job.
+        if let Some(queued) = &st.queued
+            && queued.target == job.target
+            && queued.hidden == job.hidden
+        {
+            return SubmitOutcome::Coalesced;
+        }
+        // Coalesce duplicate Enter presses for the exact same active target.
+        if st.queued.is_none()
+            && let Some(active) = &st.in_flight
+            && active.target == job.target
+            && active.hidden == job.hidden
+            && !active.cancel.load(Ordering::Acquire)
+        {
+            return SubmitOutcome::Coalesced;
+        }
+        if let Some(active) = &st.in_flight {
+            active.cancel.store(true, Ordering::Release);
+            active.wake.wake();
+        }
+        st.queued = Some(job);
+        let need_spawn = !st.spawned;
+        if need_spawn {
+            st.spawned = true;
+        }
+        cv.notify_one();
+        drop(st);
+        if need_spawn {
+            let shared = self.inner.clone();
+            let runner = self.runner.clone();
+            std::thread::spawn(move || {
+                let (lock, cv) = &*shared;
+                loop {
+                    let (job, cancel, wake) = {
+                        let mut st = lock.lock().unwrap_or_else(|e| e.into_inner());
+                        loop {
+                            if st.closed {
+                                st.in_flight = None;
+                                return;
+                            }
+                            if let Some(job) = st.queued.take() {
+                                let cancel = Arc::new(AtomicBool::new(false));
+                                let wake = Arc::new(CancelWake::new());
+                                st.in_flight = Some(InFlightResolve { target: job.target.clone(), hidden: job.hidden, cancel: cancel.clone(), wake: wake.clone() });
+                                break (job, cancel, wake);
+                            }
+                            st = cv.wait(st).unwrap_or_else(|e| e.into_inner());
+                        }
+                    };
+                    let post = runner(job, cancel.clone(), wake);
+                    let (should_run, has_queued) = {
+                        let mut st = lock.lock().unwrap_or_else(|e| e.into_inner());
+                        st.in_flight = None;
+                        (!cancel.load(Ordering::Acquire) && !st.closed, st.queued.is_some())
+                    };
+                    if let Some(finish) = post
+                        && should_run
+                    {
+                        finish(has_queued);
+                    }
+                }
+            });
+        }
+        SubmitOutcome::Scheduled
+    }
+
+    pub(crate) fn cancel_active(&self) {
+        let (lock, _) = &*self.inner;
+        let mut st = lock.lock().unwrap_or_else(|e| e.into_inner());
+        st.queued = None;
+        if let Some(active) = &st.in_flight {
+            active.cancel.store(true, Ordering::Release);
+            active.wake.wake();
+        }
+    }
+
+    fn shutdown(&self) {
+        let (lock, cv) = &*self.inner;
+        let mut st = lock.lock().unwrap_or_else(|e| e.into_inner());
+        st.closed = true;
+        st.queued = None;
+        if let Some(active) = &st.in_flight {
+            active.cancel.store(true, Ordering::Release);
+            active.wake.wake();
+        }
+        cv.notify_all();
+    }
+}
+
+impl Drop for PathResolver {
+    fn drop(&mut self) {
+        self.shutdown();
+    }
+}
+
 /// What a folder window is told: by its workers, by the app, by itself
 /// later.
 pub enum FolderMsg {
@@ -89,27 +295,31 @@ pub enum FolderMsg {
         path: PathBuf,
         generation: u64,
         result: Result<Vec<Entry>, String>,
-        remote_free: Option<u64>,
+        free_bytes: Option<u64>,
         host_state: Option<crate::rex::HostState>,
         resolved: Option<PathBuf>,
+    },
+    /// Local free space refreshed off the UI thread after listing or incremental
+    /// disk changes (`generation` guards against stale directory listings and
+    /// `seq` guards single-flight watcher refreshes).
+    FreeSpace {
+        path: PathBuf,
+        generation: Option<u64>,
+        seq: Option<u64>,
+        free_bytes: Option<u64>,
     },
     /// A new remote folder created off the UI thread, ready to rename in place.
     Created {
         dir: PathBuf,
         result: Result<(PathBuf, Option<Entry>), String>,
     },
-    /// A remote path submitted in the inline Navigator address bar, stated off
-    /// the UI thread so directories open in place and files reveal in their parent.
-    PathResolved {
+    /// A path submitted in the inline Navigator address bar, resolved and
+    /// verified (including initial destination listing) on the window's bounded
+    /// resolver worker.
+    AddressResolved {
         edit_gen: u64,
-        result: Result<crate::rex::StatResult, String>,
-    },
-    /// A local path submitted in the inline Navigator address bar, resolved off
-    /// the UI thread so slow mounts or symlinks never stall the UI looper.
-    LocalPathResolved {
-        edit_gen: u64,
-        target: PathBuf,
-        result: Result<LocalResolution, String>,
+        hidden: bool,
+        outcome: AddressOutcome,
     },
     /// Changes seen on disk.
     Changed(Arc<Vec<watch::Change>>),
@@ -212,10 +422,18 @@ pub struct FolderWin {
     pub stamp: u64,
     names: (u64, Rc<[SharedString]>),
     polling: bool,
-    /// The free space under the count, and when it was read.
-    free: RefCell<Option<(Instant, PathBuf, Option<u64>)>>,
-    /// Free bytes reported by a remote host's last `olo-rex-link fs list`.
-    pub remote_free: Option<u64>,
+    /// Free bytes reported by the root folder's last listing worker (local or remote).
+    pub free_bytes: Option<u64>,
+    /// Debounce timestamp for async local free-space refreshes after watcher events.
+    free_refresh_at: Option<Instant>,
+    /// True while a trailing free-space refresh timer is scheduled for bursts of edits.
+    free_refresh_pending: bool,
+    /// True while a watcher-driven `statvfs` worker is already in flight for this window.
+    free_refresh_in_flight: bool,
+    /// True when another watcher change arrived while a `statvfs` worker was in flight.
+    free_refresh_queued: bool,
+    /// Monotonic sequence number for watcher-driven free-space measurements.
+    free_refresh_seq: u64,
     /// Connection state of a remote host, shown as the Navigator's live status light.
     pub remote_state: Option<crate::rex::HostState>,
     nav_hover: Option<NavBtn>,
@@ -225,6 +443,8 @@ pub struct FolderWin {
     /// Bumped on every submitted inline address or folder change so stale
     /// async path resolution replies are ignored.
     pub(crate) path_edit_gen: u64,
+    /// Single-slot bounded worker resolving and verifying inline address edits.
+    pub(crate) path_resolver: PathResolver,
     /// What the app was last told of this window.
     told: Option<WinInfo>,
 }
@@ -287,6 +507,7 @@ pub fn mods(m: &Modifiers) -> Mods {
 impl FolderWin {
     pub fn new(id: u64, path: PathBuf, view: ViewMode, hidden: bool, cx: &mut Cx<Self>) -> Self {
         let loader = Loader { to: cx.messenger() };
+        let path_resolver = PathResolver::new(cx.messenger());
         let list_model = ListModel::new(true);
         let sort = crate::sorts::of(&path);
         let mut w = FolderWin {
@@ -333,13 +554,18 @@ impl FolderWin {
             stamp: 0,
             names: (u64::MAX, Rc::from(Vec::new())),
             polling: false,
-            free: RefCell::new(None),
-            remote_free: None,
+            free_bytes: None,
+            free_refresh_at: None,
+            free_refresh_pending: false,
+            free_refresh_in_flight: false,
+            free_refresh_queued: false,
+            free_refresh_seq: 0,
             remote_state: None,
             nav_hover: None,
             nav_press: None,
             path_edit: None,
             path_edit_gen: 0,
+            path_resolver,
             told: None,
         };
         w.reload(hidden);
@@ -375,6 +601,7 @@ impl FolderWin {
             return;
         }
         self.path_edit_gen = self.path_edit_gen.wrapping_add(1);
+        self.path_resolver.cancel_active();
         self.history.truncate(self.at + 1);
         self.history.push(here);
         if self.history.len() > KEPT {
@@ -406,10 +633,10 @@ impl FolderWin {
         // column view, where selecting a folder immediately opens its column
         // again and traps navigation).
         if self.view != ViewMode::Columns
-            && let Some(segs) = fs::relative_segments(&from, &path)
+            && let Some(segs) = fs::relative_components(&from, &path)
             && let Some(first) = segs.first()
         {
-            self.pending_select.push((path.clone(), vec![fs::join_name(&path, first)]));
+            self.pending_select.push((path.clone(), vec![fs::join_os(&path, first)]));
         }
     }
 
@@ -418,10 +645,10 @@ impl FolderWin {
     /// `dir`'s. Columns already showing the way stay; each other opens as
     /// the one before it is listed (`pending_select`).
     fn show_in_columns(&mut self, dir: &std::path::Path, from: &std::path::Path) {
-        let Some(segs) = fs::relative_segments(dir, &self.path) else { return };
+        let Some(segs) = fs::relative_components(dir, &self.path) else { return };
         let mut way = vec![self.path.clone()];
         for c in segs {
-            let next = fs::join_name(&way[way.len() - 1], &c);
+            let next = fs::join_os(&way[way.len() - 1], &c);
             way.push(next);
         }
         let kept = self.panes.iter().zip(way.iter().skip(1)).take_while(|(p, d)| p.path == **d).count();
@@ -460,10 +687,10 @@ impl FolderWin {
         if !fs::is_remote(&path) {
             let places = path.clone();
             std::thread::spawn(move || olo_kit_base::places::visited(&places));
-            self.remote_free = None;
+            self.free_bytes = None;
             self.remote_state = None;
         } else {
-            self.remote_free = None;
+            self.free_bytes = None;
             if !same_remote_host {
                 self.remote_state = None;
             }
@@ -479,6 +706,7 @@ impl FolderWin {
         }
         self.pending_edit = None;
         self.path_edit_gen = self.path_edit_gen.wrapping_add(1);
+        self.path_resolver.cancel_active();
         self.cols.end_press();
         self.panes.clear();
         self.active = 0;
@@ -543,14 +771,12 @@ impl FolderWin {
                     self.panes[last - 1].first = false;
                 }
                 let parent_dir = self.column_at(last).0.to_owned();
-                if fs::is_remote(&parent_dir) {
-                    self.remote_free = None;
-                }
                 self.column_at(last).2.selected.clear();
                 self.active = last;
                 let kept: Vec<PathBuf> = self.watched().map(Path::to_owned).collect();
                 retain_pending_after_pop(&mut self.pending_select, &kept, &parent_dir);
                 self.path_edit_gen = self.path_edit_gen.wrapping_add(1);
+                self.path_resolver.cancel_active();
                 self.record_location();
                 cx.invalidate();
             }
@@ -565,11 +791,14 @@ impl FolderWin {
     pub(crate) fn begin_path_edit(&mut self, cx: &mut Cx<Self>) {
         self.pending_edit = None;
         self.path_edit_gen = self.path_edit_gen.wrapping_add(1);
+        self.path_resolver.cancel_active();
         if self.editing.is_some() {
             self.end_rename(true, cx);
         }
         if let Some(pe) = &mut self.path_edit {
             pe.error = None;
+            pe.pending = false;
+            pe.pending_shown = false;
             let len = pe.field.read(cx).text().len();
             pe.field.update(cx, move |f, cx| f.set_selection(0..len, cx));
             pe.field.focus(cx);
@@ -589,15 +818,19 @@ impl FolderWin {
             TextFieldEvent::Entered => f.commit_path_edit(cx),
             TextFieldEvent::Changed => {
                 f.path_edit_gen = f.path_edit_gen.wrapping_add(1);
-                if let Some(pe) = &mut f.path_edit
-                    && pe.error.take().is_some()
-                {
-                    cx.invalidate();
+                f.path_resolver.cancel_active();
+                if let Some(pe) = &mut f.path_edit {
+                    let had_state = pe.error.take().is_some() || pe.pending || pe.pending_shown;
+                    pe.pending = false;
+                    pe.pending_shown = false;
+                    if had_state {
+                        cx.invalidate();
+                    }
                 }
             }
             TextFieldEvent::Typed(_) => {}
         });
-        self.path_edit = Some(PathEdit { field, base: loc, remote_host, error: None });
+        self.path_edit = Some(PathEdit { field, base: loc, remote_host, error: None, pending: false, pending_shown: false, pending_since: None });
         cx.invalidate();
     }
 
@@ -618,6 +851,7 @@ impl FolderWin {
     fn end_path_edit_inner(&mut self, restore_focus: bool, cx: &mut Cx<Self>) {
         if self.path_edit.take().is_some() {
             self.path_edit_gen = self.path_edit_gen.wrapping_add(1);
+            self.path_resolver.cancel_active();
             if restore_focus {
                 self.focus_after_edit = true;
             }
@@ -627,6 +861,8 @@ impl FolderWin {
 
     fn set_path_edit_error(&mut self, message: String, cx: &mut Cx<Self>) {
         if let Some(pe) = &mut self.path_edit {
+            pe.pending = false;
+            pe.pending_shown = false;
             pe.error = Some(message);
             pe.field.focus(cx);
             cx.invalidate();
@@ -636,10 +872,14 @@ impl FolderWin {
     }
 
     /// Navigates this window to the path typed in the inline Navigator address
-    /// bar (local and remote paths resolved off the UI thread so directories
-    /// open in place, files reveal in their parent, and invalid paths stay in
-    /// the address bar with an inline error state for quick editing).
+    /// bar via this window's single bounded resolver worker: resolves and lists
+    /// the destination off the UI thread before replacing the current folder,
+    /// keeping the old folder and typed text intact on failure.
     fn commit_path_edit(&mut self, cx: &mut Cx<Self>) {
+        self.submit_path_edit(true, cx);
+    }
+
+    fn submit_path_edit(&mut self, allow_same_dir_shortcut: bool, cx: &mut Cx<Self>) {
         let Some((raw, base)) = self.path_edit.as_ref().map(|pe| (pe.field.read(cx).text().to_owned(), pe.base.clone())) else { return };
         if raw.trim().is_empty() {
             self.end_path_edit(cx);
@@ -654,30 +894,103 @@ impl FolderWin {
             self.end_path_edit(cx);
             return;
         }
-        if let Some(pe) = &mut self.path_edit {
-            pe.error = None;
-        }
-        self.path_edit_gen = self.path_edit_gen.wrapping_add(1);
-        let edit_gen = self.path_edit_gen;
-        let to = cx.messenger();
-        if let Some(rp) = fs::rex_path(&target) {
-            if let Some(local) = rp.local_path() {
-                std::thread::spawn(move || {
-                    let result = resolve_local_path(&local);
-                    to.send(FolderMsg::LocalPathResolved { edit_gen, target: local, result });
-                });
+        let next_gen = self.path_edit_gen.wrapping_add(1);
+        let active_loading = match self.active_pane() {
+            Some(p) => p.loading,
+            None => self.loading,
+        };
+        let job = PathResolveJob { edit_gen: next_gen, target, hidden: self.hidden, current_loc: loc, current_healthy: self.error.is_none() && !active_loading, allow_same_dir_shortcut };
+        if allow_same_dir_shortcut {
+            if self.path_resolver.submit(job) == SubmitOutcome::Coalesced {
                 return;
             }
-            std::thread::spawn(move || {
-                let result = crate::rex::stat(&rp);
-                to.send(FolderMsg::PathResolved { edit_gen, result });
-            });
+        } else {
+            self.path_resolver.cancel_active();
+            self.path_resolver.submit(job);
+        }
+        self.path_edit_gen = next_gen;
+        if let Some(pe) = &mut self.path_edit {
+            pe.error = None;
+            pe.pending = true;
+            pe.pending_shown = false;
+            pe.pending_since = None;
+        }
+        cx.after_do(PATH_PENDING_DELAY, move |f, cx| f.show_path_pending(next_gen, cx));
+        cx.invalidate();
+    }
+
+    fn show_path_pending(&mut self, edit_gen: u64, cx: &mut Cx<Self>) {
+        let Some(pe) = &mut self.path_edit else { return };
+        if self.path_edit_gen != edit_gen || !pe.pending {
             return;
         }
-        std::thread::spawn(move || {
-            let result = resolve_local_path(&target);
-            to.send(FolderMsg::LocalPathResolved { edit_gen, target, result });
-        });
+        pe.pending_shown = true;
+        pe.pending_since = Some(Instant::now());
+        cx.invalidate();
+    }
+
+    /// Transition cleanly to a destination folder that was already listed on the
+    /// address resolver worker (avoiding a duplicate `list` / `readdir`).
+    fn apply_verified_listing(&mut self, mut v: VerifiedListing, cx: &mut Cx<Self>) {
+        let dir = v.dir;
+        let same_loc = dir == self.location();
+        if same_loc && self.error.is_none() && v.select.is_none() {
+            self.end_path_edit(cx);
+            return;
+        }
+        if !same_loc {
+            self.record_location();
+            self.history.truncate(self.at + 1);
+            self.history.push(dir.clone());
+            self.at = self.history.len() - 1;
+        }
+        if !fs::is_remote(&dir) {
+            let places = dir.clone();
+            std::thread::spawn(move || olo_kit_base::places::visited(&places));
+        }
+        self.sort = crate::sorts::of(&dir);
+        if v.sorted_order != self.sort {
+            crate::model::sort_entries(&mut v.entries, self.sort);
+        }
+        self.path = dir;
+        self.stamp += 1;
+        self.generation += 1;
+        self.root_generation = self.generation;
+        self.loading = false;
+        self.dirty = false;
+        self.error = None;
+        self.free_bytes = v.free_bytes;
+        self.remote_state = v.host_state;
+        if !fs::is_remote(&self.path) && self.free_bytes.is_none() {
+            let dir_for_space = self.path.clone();
+            let gen_for_space = self.root_generation;
+            let to = self.loader.to.clone();
+            std::thread::spawn(move || {
+                let free_bytes = fs::fs_space(&dir_for_space).map(|(f, _)| f);
+                to.send(FolderMsg::FreeSpace { path: dir_for_space, generation: Some(gen_for_space), seq: None, free_bytes });
+            });
+        }
+        self.entries = v.entries;
+        self.list = ListState { multiple: true, ..Default::default() };
+        self.list_model.state_mut().selected.clear();
+        if self.editing.take().is_some() || self.path_edit.take().is_some() {
+            self.focus_after_edit = true;
+        }
+        self.pending_edit = None;
+        self.path_edit_gen = self.path_edit_gen.wrapping_add(1);
+        self.path_resolver.cancel_active();
+        self.cols.end_press();
+        self.panes.clear();
+        self.active = 0;
+        self.col_focus = None;
+        self.pending_select.clear();
+        self.show.clear();
+        self.scroll.set_offset(cx, Point::default());
+        self.path_said = false;
+        if let Some(item) = v.select {
+            self.select_paths(std::slice::from_ref(&item));
+        }
+        cx.invalidate();
     }
 
     fn error(&self, message: String, cx: &mut Cx<Self>) {
@@ -1848,7 +2161,39 @@ impl FolderWin {
             // `.pt(px(1.0))` shifts TextField's center down by 0.5 pt so the 14 pt
             // selection highlight sits symmetrically (1 pt above / 1 pt below) inside
             // the 16 pt cavity and matches display-mode text with zero vertical shift.
-            inner = inner.child(div().flex_1().min_w_0().h_full().pt(px(1.0)).pl(px(NAV_TEXT_PAD_L)).pr(px(5.0)).child(&pe.field));
+            inner = inner.child(div().flex_1().min_w_0().h_full().pt(px(1.0)).pl(px(NAV_TEXT_PAD_L)).pr(px(if pe.pending_shown { 2.0 } else { 5.0 })).child(&pe.field));
+            if pe.pending_shown {
+                let started = pe.pending_since.unwrap_or_else(Instant::now);
+                let spinner = canvas(move |g, b| {
+                    let phase = (started.elapsed().as_secs_f32() * 7.5) % std::f32::consts::TAU;
+                    g.paint_again_within(PATH_SPINNER_TICK.as_secs_f64());
+                    let p = theme::palette();
+                    let dark = p.mode == olo_theme::ThemeMode::Dark;
+                    let ink = style::c(if dark { olo_theme::rgb(0x8C, 0x9D, 0xB3) } else { olo_theme::rgb(0x5E, 0x6E, 0x84) });
+                    let scale = g.scale_factor();
+                    let sw = px((1.4 * scale).round().max(1.0) / scale);
+                    let c = b.center();
+                    let r = 4.0_f32;
+                    let mut arc = PathBuilder::stroke(sw);
+                    let steps = 18;
+                    for s in 0..=steps {
+                        let a = phase + (s as f32 / steps as f32) * 1.5 * std::f32::consts::PI;
+                        let pt = point(c.x + px(r * a.cos()), c.y + px(r * a.sin()));
+                        if s == 0 {
+                            arc.move_to(pt);
+                        } else {
+                            arc.line_to(pt);
+                        }
+                    }
+                    if let Ok(path) = arc.build() {
+                        g.paint_path(path, ink);
+                    }
+                })
+                .flex_shrink_0()
+                .w(px(16.0))
+                .h_full();
+                inner = inner.child(spinner);
+            }
             let field_ref = pe.field.downgrade();
             olo_kit::control_canvas(move |g, b, state| {
                 let p = theme::palette();
@@ -2096,8 +2441,11 @@ impl FolderWin {
         let loading = self.loading && self.entries.is_empty() && self.error.is_none();
         let is_connecting = matches!(self.remote_state, Some(crate::rex::HostState::Connecting | crate::rex::HostState::Reconnecting));
         let path_error = self.path_edit.as_ref().and_then(|pe| pe.error.clone());
+        let path_pending = self.path_edit.as_ref().is_some_and(|pe| pe.pending_shown);
         let (count, muted_count, error_count) = if let Some(err) = path_error {
             (err, false, true)
+        } else if path_pending {
+            (olo_kit::tr!("Opening…").to_owned(), true, false)
         } else if self.error.is_some() {
             let status = if is_connecting {
                 "Connecting…".to_owned()
@@ -2186,23 +2534,74 @@ impl FolderWin {
         (under + 2.0 * style::line_pixels(scale)) / scale
     }
 
-    /// The free space where the folder is (read again every few seconds,
-    /// not every frame; remote folders use what the host's last list reported).
+    /// The free space where the active folder is, reported off the UI thread by
+    /// the listing worker (and debounced async refreshes on local disk changes;
+    /// never calls `statvfs` on the UI thread).
     fn free_space(&self) -> Option<u64> {
+        match self.active_pane() {
+            Some(p) => p.free_bytes,
+            None => self.free_bytes,
+        }
+    }
+
+    /// Refresh local free space off the UI thread after incremental watcher
+    /// changes (single-flight with leading + trailing 3 s debounce and
+    /// directory-generation/sequence checks so bursts of disk writes never
+    /// accumulate `statvfs` threads or apply stale results).
+    pub(crate) fn refresh_free_space_async(&mut self, cx: &mut Cx<Self>) {
         let dir = self.current_dir();
         if fs::is_remote(&dir) {
-            return self.remote_free;
+            return;
         }
-        let mut free = self.free.borrow_mut();
-        if let Some((at, d, v)) = &*free
-            && *d == dir
-            && at.elapsed() < Duration::from_secs(3)
-        {
-            return *v;
+        let target_gen = match self.active_pane() {
+            Some(p) => p.generation,
+            None => self.root_generation,
+        };
+        if let Some(p) = self.active_pane_mut() {
+            p.free_dirty = false;
         }
-        let v = fs::fs_space(&dir).map(|(f, _)| f);
-        *free = Some((Instant::now(), dir, v));
-        v
+        if self.free_refresh_in_flight {
+            self.free_refresh_queued = true;
+            return;
+        }
+        const DEBOUNCE: Duration = Duration::from_secs(3);
+        if let Some(last) = self.free_refresh_at {
+            let elapsed = last.elapsed();
+            if elapsed < DEBOUNCE {
+                if !self.free_refresh_pending {
+                    self.free_refresh_pending = true;
+                    cx.after_do(DEBOUNCE.saturating_sub(elapsed), |f, cx| {
+                        f.free_refresh_pending = false;
+                        f.refresh_free_space_async(cx);
+                    });
+                }
+                return;
+            }
+        }
+        self.free_refresh_at = Some(Instant::now());
+        self.free_refresh_in_flight = true;
+        self.free_refresh_queued = false;
+        self.free_refresh_seq = self.free_refresh_seq.wrapping_add(1);
+        let seq = self.free_refresh_seq;
+        let to = self.loader.to.clone();
+        std::thread::spawn(move || {
+            let free_bytes = fs::fs_space(&dir).map(|(f, _)| f);
+            to.send(FolderMsg::FreeSpace { path: dir, generation: Some(target_gen), seq: Some(seq), free_bytes });
+        });
+    }
+
+    fn active_pane_mut(&mut self) -> Option<&mut Pane> {
+        (self.view == ViewMode::Columns && self.active > 0).then(|| self.active - 1).and_then(|k| self.panes.get_mut(k))
+    }
+
+    fn has_entry_in(&self, parent: &Path, item: &Path) -> bool {
+        if parent == self.path {
+            !self.loading && self.entries.iter().any(|e| e.path == *item)
+        } else if let Some(p) = self.panes.iter().find(|p| p.path == *parent) {
+            !p.loading && p.entries.iter().any(|e| e.path == *item)
+        } else {
+            false
+        }
     }
 
     /// Listing a big folder shows its count growing: shown again a few
@@ -2641,6 +3040,51 @@ impl FolderWin {
         }
     }
 
+    /// Snapshot of this window's saved upgrade state, carrying the deepest open
+    /// Column View directory independently of the current selection.
+    fn saved_folder(&self, selected: Vec<PathBuf>) -> SavedFolder {
+        let (path, path_bytes) = encode_saved_path(&self.path);
+        let loc = (self.view == ViewMode::Columns && !self.panes.is_empty()).then(|| self.location());
+        let (location, location_bytes) = match loc {
+            Some(p) if p.to_str().is_some() => (Some(p), None),
+            #[cfg(unix)]
+            Some(p) => {
+                use std::os::unix::ffi::OsStrExt;
+                (None, Some(p.as_os_str().as_bytes().to_vec()))
+            }
+            #[cfg(not(unix))]
+            Some(p) => (Some(p), None),
+            None => (None, None),
+        };
+        let mut utf8_sel = Vec::new();
+        let mut selected_bytes = Vec::new();
+        for p in selected {
+            if p.to_str().is_some() {
+                utf8_sel.push(p);
+            } else {
+                #[cfg(unix)]
+                {
+                    use std::os::unix::ffi::OsStrExt;
+                    selected_bytes.push(p.as_os_str().as_bytes().to_vec());
+                }
+                #[cfg(not(unix))]
+                utf8_sel.push(p);
+            }
+        }
+        SavedFolder {
+            path,
+            path_bytes,
+            location,
+            location_bytes,
+            size: self.size,
+            view: self.view,
+            sort: self.sort.unwrap_or((SortKey::Name, true)),
+            own_sort: self.sort.is_some(),
+            selected: utf8_sel,
+            selected_bytes,
+        }
+    }
+
     /// What the app knows of this window, told when it changes: its
     /// folders (to watch), its one selected item (Quick Look follows
     /// it), what an upgrade keeps of it.
@@ -2653,14 +3097,7 @@ impl FolderWin {
                 let mut sel = self.selected_entries().into_iter();
                 sel.next().filter(|_| sel.next().is_none())
             },
-            folder: Some(SavedFolder {
-                path: self.path.clone(),
-                size: self.size,
-                view: self.view,
-                sort: self.sort.unwrap_or((SortKey::Name, true)),
-                own_sort: self.sort.is_some(),
-                selected: self.selected_paths(),
-            }),
+            folder: Some(self.saved_folder(self.selected_paths())),
             find: false,
         };
         match &self.told {
@@ -2723,8 +3160,28 @@ impl View for FolderWin {
 
     fn message(&mut self, message: FolderMsg, cx: &mut Cx<Self>) {
         match message {
-            FolderMsg::Listed { path, generation, result, remote_free, host_state, resolved } => {
-                self.listed(&path, generation, result, remote_free, host_state, resolved);
+            FolderMsg::Listed { path, generation, result, free_bytes, host_state, resolved } => {
+                self.listed(&path, generation, result, free_bytes, host_state, resolved);
+            }
+            FolderMsg::FreeSpace { path, generation, seq, free_bytes } => {
+                if let Some(s) = seq {
+                    if s == self.free_refresh_seq {
+                        self.free_refresh_in_flight = false;
+                        if self.free_refresh_queued {
+                            self.free_refresh_queued = false;
+                            self.refresh_free_space_async(cx);
+                        }
+                    } else {
+                        return;
+                    }
+                }
+                if path == self.path && generation.is_none_or(|g| g == self.root_generation) {
+                    self.free_bytes = free_bytes;
+                } else if let Some(p) = self.panes.iter_mut().find(|p| p.path == path && generation.is_none_or(|g| g == p.generation)) {
+                    p.free_bytes = free_bytes;
+                } else {
+                    return;
+                }
             }
             FolderMsg::Created { dir, result } => match result {
                 Ok((p, entry)) => {
@@ -2738,94 +3195,37 @@ impl View for FolderWin {
                 }
                 Err(e) => self.error(olo_kit::tr!("Couldn't create a folder: {}", e), cx),
             },
-            FolderMsg::PathResolved { edit_gen, result } => {
+            FolderMsg::AddressResolved { edit_gen, hidden, outcome } => {
                 if edit_gen != self.path_edit_gen || self.path_edit.is_none() {
                     return;
                 }
-                match result {
-                    Ok(st) if st.exists => {
-                        let canon = fs::RexPath::new(&st.host, &st.resolved);
-                        let is_dir = st.entry.as_ref().is_some_and(|e| e.is_dir);
-                        if is_dir {
-                            self.end_path_edit(cx);
-                            if canon.to_path_buf() == self.location() && self.error.is_some() {
-                                self.show_folder(canon.to_path_buf(), cx);
-                            } else {
-                                self.go_to(canon.to_path_buf(), None, cx);
-                            }
-                        } else if !self.hidden && canon.file_name().starts_with('.') {
-                            self.set_path_edit_error(olo_kit::tr!("“{}” is hidden — turn on View ▸ Show Hidden Files.", canon.file_name()), cx);
-                        } else if let Some(parent) = canon.parent() {
-                            self.end_path_edit(cx);
-                            let parent_pb = parent.to_path_buf();
-                            let item_pb = canon.to_path_buf();
-                            if parent_pb == self.location() {
-                                if self.error.is_some() {
-                                    self.show_folder(parent_pb.clone(), cx);
-                                    self.pending_select.push((parent_pb, vec![item_pb]));
-                                } else {
-                                    self.select_paths(std::slice::from_ref(&item_pb));
-                                    if self.pending_select.iter().any(|(d, _)| *d == parent_pb)
-                                        && let Some(k) = self.column_of(&parent_pb)
-                                    {
-                                        self.request(if k == 0 { None } else { Some(k - 1) });
-                                    }
-                                }
-                            } else {
-                                self.go_to(parent_pb, Some(item_pb), cx);
-                            }
-                        } else {
-                            self.end_path_edit(cx);
-                            self.go_to(canon.to_path_buf(), None, cx);
+                if hidden != self.hidden {
+                    self.commit_path_edit(cx);
+                    return;
+                }
+                match outcome {
+                    AddressOutcome::Ready(listing) => {
+                        self.apply_verified_listing(listing, cx);
+                        return;
+                    }
+                    AddressOutcome::SelectInCurrent { parent, item } => {
+                        if parent != self.location() || self.error.is_some() || !self.has_entry_in(&parent, &item) {
+                            self.submit_path_edit(false, cx);
+                            return;
                         }
-                    }
-                    Ok(st) => {
-                        self.set_path_edit_error(olo_kit::tr!("There’s nothing at {} on {}.", st.resolved, st.host), cx);
-                    }
-                    Err(why) => {
-                        self.set_path_edit_error(why, cx);
-                    }
-                }
-            }
-            FolderMsg::LocalPathResolved { edit_gen, target, result } => {
-                if edit_gen != self.path_edit_gen || self.path_edit.is_none() {
-                    return;
-                }
-                match result {
-                    Ok(LocalResolution::Dir(canon)) => {
                         self.end_path_edit(cx);
-                        if canon == self.location() && self.error.is_some() {
-                            self.show_folder(canon, cx);
-                        } else {
-                            self.go_to(canon, None, cx);
-                        }
+                        self.select_paths(std::slice::from_ref(&item));
                     }
-                    Ok(LocalResolution::File { parent, item, hidden }) => {
-                        if hidden && !self.hidden {
-                            self.set_path_edit_error(olo_kit::tr!("“{}” is hidden — turn on View ▸ Show Hidden Files.", fs::leaf_name(&item)), cx);
-                        } else {
-                            self.end_path_edit(cx);
-                            if parent == self.location() {
-                                if self.error.is_some() {
-                                    self.show_folder(parent.clone(), cx);
-                                    self.pending_select.push((parent, vec![item]));
-                                } else {
-                                    self.select_paths(std::slice::from_ref(&item));
-                                    if self.pending_select.iter().any(|(d, _)| *d == parent)
-                                        && let Some(k) = self.column_of(&parent)
-                                    {
-                                        self.request(if k == 0 { None } else { Some(k - 1) });
-                                    }
-                                }
-                            } else {
-                                self.go_to(parent, Some(item), cx);
-                            }
-                        }
+                    AddressOutcome::HiddenFile(name) => {
+                        self.set_path_edit_error(olo_kit::tr!("“{}” is hidden — turn on View ▸ Show Hidden Files.", name), cx);
                     }
-                    Ok(LocalResolution::Missing) => {
+                    AddressOutcome::MissingLocal(target) => {
                         self.set_path_edit_error(olo_kit::tr!("There’s nothing at {}.", fs::display_path(&target)), cx);
                     }
-                    Err(why) => {
+                    AddressOutcome::MissingRemote { host, resolved } => {
+                        self.set_path_edit_error(olo_kit::tr!("There’s nothing at {} on {}.", resolved, host), cx);
+                    }
+                    AddressOutcome::Error(why) => {
                         self.set_path_edit_error(why, cx);
                     }
                 }
@@ -2838,9 +3238,15 @@ impl View for FolderWin {
                 if !touched {
                     return;
                 }
-                self.apply(&changes);
+                self.apply(&changes, cx);
             }
-            FolderMsg::Reload(hidden) => self.reload(hidden),
+            FolderMsg::Reload(hidden) => {
+                let hidden_changed = hidden != self.hidden;
+                self.reload(hidden);
+                if hidden_changed && self.path_edit.as_ref().is_some_and(|pe| pe.pending) {
+                    self.commit_path_edit(cx);
+                }
+            }
             FolderMsg::Select(paths) => self.select_paths(&paths),
             FolderMsg::CameFrom(from) => self.came_from(from),
             FolderMsg::GoTo(path) => self.go_to(path, None, cx),
@@ -2886,6 +3292,7 @@ impl View for FolderWin {
     }
 
     fn window_closing(&mut self, _: &mut Cx<Self>) {
+        self.path_resolver.shutdown();
         to_hub(ToHub::Closed(self.id));
     }
 
@@ -2897,11 +3304,15 @@ impl View for FolderWin {
         // (an upgrade does both, a moment apart), Tracker came back
         // without its folder windows one upgrade in three.
         let selected = match self.selected_paths() {
-            // (Not listed yet: what it was to select once it is.)
-            none if none.is_empty() => self.pending_select.last().map(|(_, paths)| paths.clone()).unwrap_or_default(),
+            // (Not listed yet: only pending selection targeting the active directory,
+            // never an ancestor column's restore marker.)
+            none if none.is_empty() => {
+                let cur = self.current_dir();
+                self.pending_select.iter().rev().find(|(d, _)| *d == cur).map(|(_, paths)| paths.clone()).unwrap_or_default()
+            }
             selected => selected,
         };
-        let folder = crate::SavedFolder { path: self.path.clone(), size: self.size, view: self.view, sort: self.sort.unwrap_or((SortKey::Name, true)), own_sort: self.sort.is_some(), selected };
+        let folder = self.saved_folder(selected);
         serde_json::to_string(&crate::SavedWindow::Folder(folder)).ok()
     }
 
@@ -2961,6 +3372,9 @@ impl View for FolderWin {
                 self.focus.focus_if_none(cx);
             }
         }
+        if self.active_pane().is_some_and(|p| p.free_dirty) {
+            self.refresh_free_space_async(cx);
+        }
         self.poll_while_loading(cx);
         self.tell_app();
         let bar = MenuBar::of(self, cx, |v, cx| v.menus(cx, crate::can_paste(), &crate::places(), &crate::undo_names()));
@@ -2972,12 +3386,14 @@ impl View for FolderWin {
             (None, _) => self.icon_view(cx),
         };
         use olo_kit::NavigationDirection;
-        div()
-            .size_full()
-            .flex()
-            .flex_col()
-            .track_focus(&self.focus)
-            .on_key_down(cx.listener(|f: &mut FolderWin, e: &KeyDownEvent, cx| f.key_down(e, cx)))
+        let mut root = div().size_full().flex().flex_col().track_focus(&self.focus);
+        // Make the content focus target a tab stop in Icon / Column views while
+        // the inline Navigator address field is open so Tab and Shift+Tab leave
+        // it cleanly (List View's ListView is already a tab stop).
+        if self.view != ViewMode::List && self.path_edit.is_some() {
+            root = root.tab_stop();
+        }
+        root.on_key_down(cx.listener(|f: &mut FolderWin, e: &KeyDownEvent, cx| f.key_down(e, cx)))
             // The mouse's back and forward buttons.
             .on_mouse_down(MouseButton::Navigate(NavigationDirection::Back), cx.listener(|f: &mut FolderWin, _: &MouseDownEvent, cx| f.go(-1, cx)))
             .on_mouse_down(MouseButton::Navigate(NavigationDirection::Forward), cx.listener(|f: &mut FolderWin, _: &MouseDownEvent, cx| f.go(1, cx)))
@@ -3060,6 +3476,122 @@ fn local_path_error(target: &Path, err: &std::io::Error) -> String {
         std::io::ErrorKind::PermissionDenied => olo_kit::tr!("You don’t have permission to open {}.", fs::display_path(target)),
         _ => olo_kit::tr!("Couldn’t open {}: {}", fs::display_path(target), err),
     }
+}
+
+fn local_list_error(err: &std::io::Error) -> String {
+    match err.kind() {
+        std::io::ErrorKind::NotFound => olo_kit::words::tr("This folder was moved or deleted.").to_owned(),
+        std::io::ErrorKind::PermissionDenied => olo_kit::words::tr("You don't have permission to see inside this folder.").to_owned(),
+        _ => err.to_string(),
+    }
+}
+
+/// Resolve an inline address-bar target and verify its destination listing on
+/// the resolver worker before returning so unreadable targets never replace the
+/// current folder and successful navigations reuse the listing without fetching
+/// it twice. Returns the outcome alongside the file kinds to warm after the UI
+/// message has been delivered.
+fn resolve_and_verify(job: &PathResolveJob, cancel: &AtomicBool, wake: &CancelWake) -> (AddressOutcome, std::collections::BTreeSet<String>) {
+    let empty = std::collections::BTreeSet::new;
+    if cancel.load(Ordering::Acquire) {
+        return (AddressOutcome::Error("cancelled".into()), empty());
+    }
+    if let Some(rp) = fs::rex_path(&job.target) {
+        if let Some(local) = rp.local_path() {
+            return resolve_and_verify_local(&local, job, cancel);
+        }
+        let st = match crate::rex::stat_cancellable(&rp, cancel, Some(wake)) {
+            Ok(st) => st,
+            Err(why) => return (AddressOutcome::Error(why), empty()),
+        };
+        if !st.exists {
+            return (AddressOutcome::MissingRemote { host: st.host, resolved: st.resolved }, empty());
+        }
+        let canon = fs::RexPath::new(&st.host, &st.resolved);
+        let is_dir = st.entry.as_ref().is_some_and(|e| e.is_dir);
+        let (dir_rex, select) = if is_dir {
+            (canon, None)
+        } else if !job.hidden && canon.file_name().starts_with('.') {
+            return (AddressOutcome::HiddenFile(canon.file_name().to_owned()), empty());
+        } else if let Some(parent) = canon.parent() {
+            let parent_pb = parent.to_path_buf();
+            let item_pb = canon.to_path_buf();
+            if parent_pb == job.current_loc && job.current_healthy {
+                return (AddressOutcome::SelectInCurrent { parent: parent_pb, item: item_pb }, empty());
+            }
+            (parent, Some(item_pb))
+        } else {
+            (canon, None)
+        };
+        let mut listed = match crate::rex::list_cancellable(&dir_rex, job.hidden, cancel, Some(wake)) {
+            Ok(res) => res,
+            Err(why) => return (AddressOutcome::Error(why), empty()),
+        };
+        if let Some(ref item) = select
+            && !listed.entries.iter().any(|e| e.path == *item)
+        {
+            return (AddressOutcome::MissingRemote { host: st.host, resolved: st.resolved }, empty());
+        }
+        let kinds: std::collections::BTreeSet<String> = listed.entries.iter().map(|e| olo_xdg::open::kind_of(&e.name, e.is_dir)).collect();
+        let dir = fs::RexPath::new(&listed.host, &listed.resolved).to_path_buf();
+        let sorted_order = crate::sorts::of(&dir);
+        crate::model::sort_entries(&mut listed.entries, sorted_order);
+        return (
+            AddressOutcome::Ready(VerifiedListing { dir, entries: listed.entries, sorted_order, free_bytes: listed.free_bytes, host_state: Some(crate::rex::HostState::Connected), select }),
+            kinds,
+        );
+    }
+    resolve_and_verify_local(&job.target, job, cancel)
+}
+
+fn resolve_and_verify_local(target: &Path, job: &PathResolveJob, cancel: &AtomicBool) -> (AddressOutcome, std::collections::BTreeSet<String>) {
+    let empty = std::collections::BTreeSet::new;
+    let (dir, select) = match resolve_local_path(target) {
+        Ok(LocalResolution::Dir(canon)) => (canon, None),
+        Ok(LocalResolution::File { parent, item, hidden }) => {
+            if hidden && !job.hidden {
+                return (AddressOutcome::HiddenFile(fs::leaf_name(&item).to_owned()), empty());
+            }
+            if job.allow_same_dir_shortcut && parent == job.current_loc && job.current_healthy {
+                return (AddressOutcome::SelectInCurrent { parent, item }, empty());
+            }
+            (parent, Some(item))
+        }
+        Ok(LocalResolution::Missing) => return (AddressOutcome::MissingLocal(target.to_owned()), empty()),
+        Err(why) => return (AddressOutcome::Error(why), empty()),
+    };
+    let counter = AtomicU64::new(0);
+    let mut entries = match fs::list_local_cancellable(&dir, job.hidden, &counter, cancel) {
+        Ok(entries) => entries,
+        Err(e) => return (AddressOutcome::Error(local_list_error(&e)), empty()),
+    };
+    if let Some(ref item) = select
+        && !entries.iter().any(|e| e.path == *item)
+    {
+        return (AddressOutcome::MissingLocal(item.clone()), empty());
+    }
+    if cancel.load(Ordering::Acquire) {
+        return (AddressOutcome::Error("cancelled".into()), empty());
+    }
+    // Deliver verified entries without blocking the single resolver thread on
+    // `statvfs`; `apply_verified_listing` requests local free space separately.
+    let kinds: std::collections::BTreeSet<String> = entries.iter().map(|e| olo_xdg::open::kind_of(&e.name, e.is_dir)).collect();
+    let sorted_order = crate::sorts::of(&dir);
+    crate::model::sort_entries(&mut entries, sorted_order);
+    (AddressOutcome::Ready(VerifiedListing { dir, entries, sorted_order, free_bytes: None, host_state: None, select }), kinds)
+}
+
+fn encode_saved_path(p: &Path) -> (PathBuf, Option<Vec<u8>>) {
+    if p.to_str().is_some() {
+        return (p.to_path_buf(), None);
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStrExt;
+        (PathBuf::new(), Some(p.as_os_str().as_bytes().to_vec()))
+    }
+    #[cfg(not(unix))]
+    (p.to_path_buf(), None)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -3296,6 +3828,8 @@ mod tests {
         assert_eq!(resolve_address_input("/home/dev/src/olo/", remote), Some(PathBuf::from("rex://dev-box/home/dev/src/olo")));
         assert_eq!(resolve_address_input("~", remote), Some(PathBuf::from("rex://dev-box/~")));
         assert_eq!(resolve_address_input("~/docs", remote), Some(PathBuf::from("rex://dev-box/~/docs")));
+        assert_eq!(resolve_address_input("~/../shared", remote), Some(PathBuf::from("rex://dev-box/~/../shared")));
+        assert_eq!(resolve_address_input("rex://dev-box/~/../../etc", remote), Some(PathBuf::from("rex://dev-box/~/../../etc")));
         assert_eq!(resolve_address_input("../jato", remote), Some(PathBuf::from("rex://dev-box/home/dev/src/jato")));
         assert_eq!(resolve_address_input("crates", remote), Some(PathBuf::from("rex://dev-box/home/dev/src/project/crates")));
         assert_eq!(resolve_address_input("  \"/var/log\"  ", remote), Some(PathBuf::from("rex://dev-box/var/log")));
@@ -3389,5 +3923,261 @@ mod tests {
         assert!(matches!(resolve_local_path(&hid), Ok(LocalResolution::File { hidden: true, .. })));
         assert!(matches!(resolve_local_path(&dir.join("nope")), Ok(LocalResolution::Missing)));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn path_resolver_is_single_thread_coalesces_duplicates_keeps_newest_and_cancels() {
+        use std::{
+            collections::HashSet,
+            path::PathBuf,
+            sync::{Arc, Condvar, Mutex, atomic::Ordering},
+            thread::ThreadId,
+            time::Duration,
+        };
+
+        use super::{PathResolveJob, PathResolver, SubmitOutcome};
+
+        let gate = Arc::new((Mutex::new(false), Condvar::new()));
+        let started = Arc::new((Mutex::new(Vec::<(PathBuf, ThreadId)>::new()), Condvar::new()));
+        let cancelled = Arc::new(Mutex::new(Vec::<PathBuf>::new()));
+
+        let g = gate.clone();
+        let s = started.clone();
+        let c = cancelled.clone();
+        let delivered = Arc::new((Mutex::new(Vec::<PathBuf>::new()), Condvar::new()));
+        let d = delivered.clone();
+        let resolver = PathResolver::with_runner(move |job, cancel, wake| {
+            let tid = std::thread::current().id();
+            {
+                let (m, cv) = &*s;
+                m.lock().unwrap().push((job.target.clone(), tid));
+                cv.notify_all();
+            }
+            if job.target.as_os_str() == "/slow" {
+                let (m, cv) = &*g;
+                let mut open = m.lock().unwrap();
+                let deadline = std::time::Instant::now() + Duration::from_secs(5);
+                while !*open {
+                    let rem = deadline.saturating_duration_since(std::time::Instant::now());
+                    assert!(!rem.is_zero(), "timed out waiting for test gate");
+                    open = cv.wait_timeout(open, rem.min(Duration::from_millis(20))).unwrap().0;
+                }
+                if cancel.load(Ordering::Acquire) {
+                    c.lock().unwrap().push(job.target.clone());
+                }
+                // Confirm wake fd became readable on cancellation.
+                if let Some(fd) = wake.raw_fd() {
+                    let mut pollfd = libc::pollfd { fd, events: libc::POLLIN, revents: 0 };
+                    // SAFETY: valid single pollfd on stack.
+                    let ready = unsafe { libc::poll(&mut pollfd, 1, 0) };
+                    assert!(ready > 0, "CancelWake must become readable when in-flight job is cancelled");
+                }
+            }
+            let d_post = d.clone();
+            let target = job.target;
+            Some(Box::new(move |_| {
+                let (m, cv) = &*d_post;
+                m.lock().unwrap().push(target);
+                cv.notify_all();
+            }))
+        });
+
+        let wait_started = |need: usize| {
+            let (m, cv) = &*started;
+            let mut v = m.lock().unwrap();
+            let deadline = std::time::Instant::now() + Duration::from_secs(5);
+            while v.len() < need {
+                let rem = deadline.saturating_duration_since(std::time::Instant::now());
+                assert!(!rem.is_zero(), "timed out waiting for {need} started jobs");
+                v = cv.wait_timeout(v, rem).unwrap().0;
+            }
+            v.clone()
+        };
+        let wait_delivered = |need: usize| {
+            let (m, cv) = &*delivered;
+            let mut v = m.lock().unwrap();
+            let deadline = std::time::Instant::now() + Duration::from_secs(5);
+            while v.len() < need {
+                let rem = deadline.saturating_duration_since(std::time::Instant::now());
+                assert!(!rem.is_zero(), "timed out waiting for {need} delivered jobs");
+                v = cv.wait_timeout(v, rem).unwrap().0;
+            }
+            v.clone()
+        };
+
+        let make = |edit_gen: u64, target: &str| PathResolveJob {
+            edit_gen,
+            target: PathBuf::from(target),
+            hidden: false,
+            current_loc: PathBuf::from("/current"),
+            current_healthy: true,
+            allow_same_dir_shortcut: true,
+        };
+
+        // First submission starts on the single worker thread.
+        assert_eq!(resolver.submit(make(1, "/slow")), SubmitOutcome::Scheduled);
+        wait_started(1);
+
+        // Duplicate Enter on the same target while in-flight coalesces cleanly.
+        assert_eq!(resolver.submit(make(2, "/slow")), SubmitOutcome::Coalesced);
+
+        // Multiple newer targets while blocked retain only the newest target and cancel the in-flight one.
+        assert_eq!(resolver.submit(make(3, "/drop-1")), SubmitOutcome::Scheduled);
+        // Duplicate queued target coalesces without churning generation.
+        assert_eq!(resolver.submit(make(4, "/drop-1")), SubmitOutcome::Coalesced);
+        assert_eq!(resolver.submit(make(5, "/drop-2")), SubmitOutcome::Scheduled);
+        assert_eq!(resolver.submit(make(6, "/newest")), SubmitOutcome::Scheduled);
+
+        // Release the blocked call and wait for `/newest` to deliver.
+        {
+            let (m, cv) = &*gate;
+            *m.lock().unwrap() = true;
+            cv.notify_all();
+        }
+        let v = wait_started(2);
+        let targets: Vec<PathBuf> = v.iter().map(|(p, _)| p.clone()).collect();
+        let threads: HashSet<ThreadId> = v.iter().map(|(_, t)| *t).collect();
+        assert_eq!(targets, vec![PathBuf::from("/slow"), PathBuf::from("/newest")]);
+        assert_eq!(threads.len(), 1, "resolver must reuse one bounded worker thread");
+        assert_eq!(*cancelled.lock().unwrap(), vec![PathBuf::from("/slow")]);
+
+        // Once `/newest` delivers, `in_flight` is already cleared so retrying the same target immediately schedules again.
+        let done = wait_delivered(1);
+        assert_eq!(done, vec![PathBuf::from("/newest")]);
+        assert_eq!(resolver.submit(make(7, "/newest")), SubmitOutcome::Scheduled);
+        wait_delivered(2);
+        resolver.shutdown();
+    }
+
+    #[test]
+    fn resolve_and_verify_reuses_listing_and_rejects_unreadable_dir_before_switching() {
+        use std::{os::unix::fs::PermissionsExt, sync::atomic::AtomicBool};
+
+        use super::{AddressOutcome, PathResolveJob, resolve_and_verify};
+        use crate::ops::CancelWake;
+
+        let dir = crate::fs::tests::fresh_test_dir("olo-tracker-verify-listing");
+        let good = dir.join("readable");
+        let locked = dir.join("locked");
+        std::fs::create_dir(&good).unwrap();
+        std::fs::create_dir(&locked).unwrap();
+        let file = good.join("hello.txt");
+        std::fs::write(&file, b"hello").unwrap();
+
+        let cancel = AtomicBool::new(false);
+        let wake = CancelWake::new();
+
+        // Readable directory returns its verified listing immediately without
+        // blocking the single resolver thread on `statvfs` (`free_bytes: None`).
+        let job_good = PathResolveJob { edit_gen: 1, target: good.clone(), hidden: false, current_loc: dir.clone(), current_healthy: true, allow_same_dir_shortcut: true };
+        match resolve_and_verify(&job_good, &cancel, &wake).0 {
+            AddressOutcome::Ready(v) => {
+                assert_eq!(v.dir, good.canonicalize().unwrap());
+                assert_eq!(v.entries.len(), 1);
+                assert_eq!(v.entries[0].name, "hello.txt");
+                assert_eq!(v.free_bytes, None);
+                assert_eq!(v.select, None);
+            }
+            _ => panic!("expected verified Ready listing for readable dir"),
+        }
+
+        // File in another directory verifies & lists its parent once and carries `select`.
+        let job_file = PathResolveJob { edit_gen: 2, target: file.clone(), hidden: false, current_loc: dir.clone(), current_healthy: true, allow_same_dir_shortcut: true };
+        match resolve_and_verify(&job_file, &cancel, &wake).0 {
+            AddressOutcome::Ready(v) => {
+                assert_eq!(v.dir, good.canonicalize().unwrap());
+                assert_eq!(v.select, Some(good.canonicalize().unwrap().join("hello.txt")));
+                assert_eq!(v.entries.len(), 1);
+            }
+            _ => panic!("expected verified Ready listing for file in another dir"),
+        }
+
+        // File in the already-loaded healthy directory selects in place without re-listing,
+        // unless `allow_same_dir_shortcut` is false (fallback when item is not yet in the pane).
+        let job_same = PathResolveJob { edit_gen: 3, target: file.clone(), hidden: false, current_loc: good.canonicalize().unwrap(), current_healthy: true, allow_same_dir_shortcut: true };
+        assert!(matches!(resolve_and_verify(&job_same, &cancel, &wake).0, AddressOutcome::SelectInCurrent { .. }));
+        let job_same_full = PathResolveJob { allow_same_dir_shortcut: false, ..job_same };
+        assert!(matches!(resolve_and_verify(&job_same_full, &cancel, &wake).0, AddressOutcome::Ready(_)));
+
+        // Unreadable directory (both 0000 and 0444 missing search bit) fails verification
+        // before replacing the current folder (skipped only if uid 0).
+        // SAFETY: geteuid has no preconditions.
+        if unsafe { libc::geteuid() } != 0 {
+            std::fs::write(locked.join("child.txt"), b"x").unwrap();
+            std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
+            let job_locked = PathResolveJob { edit_gen: 4, target: locked.clone(), hidden: false, current_loc: good.clone(), current_healthy: true, allow_same_dir_shortcut: true };
+            let out = resolve_and_verify(&job_locked, &cancel, &wake).0;
+            assert!(matches!(out, AddressOutcome::Error(_)), "mode-0000 directory must fail verification");
+
+            std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o444)).unwrap();
+            let job_no_exec = PathResolveJob { edit_gen: 5, target: locked.clone(), hidden: false, current_loc: good.clone(), current_healthy: true, allow_same_dir_shortcut: true };
+            let out_no_exec = resolve_and_verify(&job_no_exec, &cancel, &wake).0;
+            std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
+            assert!(matches!(out_no_exec, AddressOutcome::Error(_)), "mode-0444 populated directory must fail strict verification instead of appearing empty");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn saved_folder_preserves_deepest_column_location_and_reads_legacy_state() {
+        use std::path::PathBuf;
+
+        use crate::{SavedFolder, ViewMode, model::SortKey};
+
+        let saved = SavedFolder {
+            path: PathBuf::from("rex://dev-box/home/dev"),
+            path_bytes: None,
+            location: Some(PathBuf::from("rex://dev-box/home/dev/src/olo")),
+            location_bytes: None,
+            size: (720, 480),
+            view: ViewMode::Columns,
+            sort: (SortKey::Name, true),
+            own_sort: false,
+            selected: Vec::new(),
+            selected_bytes: Vec::new(),
+        };
+        let json = serde_json::to_string(&saved).unwrap();
+        let decoded: SavedFolder = serde_json::from_str(&json).unwrap();
+        assert_eq!(decoded, saved);
+        assert_eq!(decoded.root_path(), PathBuf::from("rex://dev-box/home/dev"));
+        assert_eq!(decoded.location_path(), Some(PathBuf::from("rex://dev-box/home/dev/src/olo")));
+
+        // Non-UTF-8 Unix root, deepest column location, and selection all round-trip losslessly.
+        #[cfg(unix)]
+        {
+            use std::os::unix::ffi::OsStringExt;
+            let raw_root = b"/var/tmp/root-\xfe".to_vec();
+            let raw_loc = b"/var/tmp/root-\xfe/dir-\xff/sub".to_vec();
+            let raw_sel = b"/var/tmp/root-\xfe/dir-\xff/sub/file.txt".to_vec();
+            let non_utf8_root = PathBuf::from(std::ffi::OsString::from_vec(raw_root.clone()));
+            let non_utf8_loc = PathBuf::from(std::ffi::OsString::from_vec(raw_loc.clone()));
+            let non_utf8_sel = PathBuf::from(std::ffi::OsString::from_vec(raw_sel.clone()));
+            let (path, path_bytes) = super::encode_saved_path(&non_utf8_root);
+            let saved_raw = SavedFolder {
+                path,
+                path_bytes,
+                location: None,
+                location_bytes: Some(raw_loc),
+                size: (720, 480),
+                view: ViewMode::Columns,
+                sort: (SortKey::Name, true),
+                own_sort: false,
+                selected: Vec::new(),
+                selected_bytes: vec![raw_sel],
+            };
+            let json_raw = serde_json::to_string(&saved_raw).unwrap();
+            let decoded_raw: SavedFolder = serde_json::from_str(&json_raw).unwrap();
+            assert_eq!(decoded_raw.root_path(), non_utf8_root);
+            assert_eq!(decoded_raw.location_path(), Some(non_utf8_loc));
+            assert_eq!(decoded_raw.selected_paths(), vec![non_utf8_sel]);
+        }
+
+        // Legacy saved state without `location` / `*_bytes` deserializes cleanly.
+        let legacy = r#"{"path":"/home/dev","size":[560,380],"view":"Columns","sort":["Name",true],"own_sort":false,"selected":["/home/dev/src"]}"#;
+        let parsed: SavedFolder = serde_json::from_str(legacy).unwrap();
+        assert_eq!(parsed.root_path(), PathBuf::from("/home/dev"));
+        assert_eq!(parsed.location, None);
+        assert_eq!(parsed.location_path(), None);
+        assert_eq!(parsed.selected_paths(), vec![PathBuf::from("/home/dev/src")]);
     }
 }

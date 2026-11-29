@@ -598,79 +598,108 @@ fn parse_list_result(val: &Value, rex: &RexPath) -> Result<ListResult, String> {
 
 pub fn stat(rex: &RexPath) -> Result<StatResult, String> {
     if demo_mode() {
-        if rex.host.eq_ignore_ascii_case("build-gpu") {
-            return Err("“build-gpu” isn’t connected in Rex.".into());
-        }
-        let resolved = if rex.path == "~" { "/home/dev".into() } else { rex.path.clone() };
-        if resolved.contains("nonexistent") || resolved.contains("does-not-exist") {
-            return Ok(StatResult {
-                host: rex.host.clone(),
-                resolved,
-                exists: false,
-                entry: None,
-                endpoint_id: Some("demo".into()),
-                dev: None,
-                ino: None,
-                size: None,
-                mtime_secs: None,
-                mtime_nanos: None,
-                ctime_secs: None,
-                ctime_nanos: None,
-                lstat_dev: None,
-                lstat_ino: None,
-                lstat_size: None,
-                lstat_mtime_secs: None,
-                lstat_mtime_nanos: None,
-                lstat_ctime_secs: None,
-                lstat_ctime_nanos: None,
-            });
-        }
-        let is_dir = !resolved.contains('.');
-        let name = resolved.rsplit('/').next().filter(|s| !s.is_empty()).unwrap_or("/");
-        let entry = Entry {
-            path: RexPath::new(&rex.host, &resolved).to_path_buf(),
-            name: name.to_owned(),
-            is_dir,
-            is_link: false,
-            broken: false,
-            size: if is_dir { 0 } else { 4096 },
-            modified: Some(SystemTime::now()),
-            mode: if is_dir { 0o755 } else { 0o644 },
-            kind: olo_kit_base::files::kind_for_name(name, is_dir, if is_dir { 0o755 } else { 0o644 }),
-            app_icon: None,
-            downloading: None,
-            shown: Shown::default(),
-        };
+        return demo_stat(rex);
+    }
+    let val = call(json!({ "op": "stat", "host": rex.host, "path": rex.path }))?;
+    Ok(parse_stat_result(&val, rex))
+}
+
+pub fn stat_cancellable(rex: &RexPath, cancel: &AtomicBool, cancel_wake: Option<&CancelWake>) -> Result<StatResult, String> {
+    if cancel.load(Ordering::Acquire) {
+        return Err("cancelled".into());
+    }
+    if demo_mode() {
+        return demo_stat(rex);
+    }
+    let sock = olo_kit_base::tracker::rex_files_socket();
+    let stream = UnixStream::connect(&sock).map_err(|_| "Rex isn’t running. Open Rex to browse files on remote hosts.".to_owned())?;
+    let val = call_on_stream_cancellable_mode(stream, json!({ "op": "stat", "host": rex.host, "path": rex.path }), DEFAULT_READ_TIMEOUT, cancel, cancel_wake, true).map_err(|e| e.to_string())?;
+    Ok(parse_stat_result(&val, rex))
+}
+
+fn demo_stat(rex: &RexPath) -> Result<StatResult, String> {
+    if rex.host.eq_ignore_ascii_case("build-gpu") {
+        return Err("“build-gpu” isn’t connected in Rex.".into());
+    }
+    let host = if rex.host.eq_ignore_ascii_case("dev-box") { "dev-box".to_owned() } else { rex.host.clone() };
+    let expanded = if rex.path == "~" {
+        "/home/dev".into()
+    } else if let Some(rest) = rex.path.strip_prefix("~/") {
+        format!("/home/dev/{rest}")
+    } else {
+        rex.path.clone()
+    };
+    let resolved = RexPath::new(&host, &expanded).path;
+    if resolved.contains("nonexistent") || resolved.contains("does-not-exist") {
         return Ok(StatResult {
-            host: rex.host.clone(),
+            host,
             resolved,
-            exists: true,
-            entry: Some(entry),
+            exists: false,
+            entry: None,
             endpoint_id: Some("demo".into()),
             dev: None,
             ino: None,
-            size: Some(if is_dir { 0 } else { 4096 }),
+            size: None,
             mtime_secs: None,
             mtime_nanos: None,
             ctime_secs: None,
             ctime_nanos: None,
             lstat_dev: None,
             lstat_ino: None,
-            lstat_size: Some(if is_dir { 0 } else { 4096 }),
+            lstat_size: None,
             lstat_mtime_secs: None,
             lstat_mtime_nanos: None,
             lstat_ctime_secs: None,
             lstat_ctime_nanos: None,
         });
     }
-    let val = call(json!({ "op": "stat", "host": rex.host, "path": rex.path }))?;
+    let name = resolved.rsplit('/').next().filter(|s| !s.is_empty()).unwrap_or("/");
+    let is_dir = name == "/" || !name.contains('.');
+    let entry = Entry {
+        path: RexPath::new(&host, &resolved).to_path_buf(),
+        name: name.to_owned(),
+        is_dir,
+        is_link: false,
+        broken: false,
+        size: if is_dir { 0 } else { 4096 },
+        modified: Some(SystemTime::now()),
+        mode: if is_dir { 0o755 } else { 0o644 },
+        kind: olo_kit_base::files::kind_for_name(name, is_dir, if is_dir { 0o755 } else { 0o644 }),
+        app_icon: None,
+        downloading: None,
+        shown: Shown::default(),
+    };
+    Ok(StatResult {
+        host,
+        resolved,
+        exists: true,
+        entry: Some(entry),
+        endpoint_id: Some("demo".into()),
+        dev: None,
+        ino: None,
+        size: Some(if is_dir { 0 } else { 4096 }),
+        mtime_secs: None,
+        mtime_nanos: None,
+        ctime_secs: None,
+        ctime_nanos: None,
+        lstat_dev: None,
+        lstat_ino: None,
+        lstat_size: Some(if is_dir { 0 } else { 4096 }),
+        lstat_mtime_secs: None,
+        lstat_mtime_nanos: None,
+        lstat_ctime_secs: None,
+        lstat_ctime_nanos: None,
+    })
+}
+
+fn parse_stat_result(val: &Value, rex: &RexPath) -> StatResult {
     let host = val.get("host").and_then(Value::as_str).unwrap_or(&rex.host).to_owned();
     let resolved = val.get("resolved").and_then(Value::as_str).unwrap_or(&rex.path).to_owned();
     let exists = val.get("exists").and_then(Value::as_bool).unwrap_or(false);
     let endpoint_id = val.get("endpoint_id").and_then(Value::as_str).map(str::to_owned);
     let raw_entry = val.get("entry").filter(|v| !v.is_null());
     let entry = raw_entry.and_then(|v| entry_at_path_from_json(&host, &resolved, v));
-    Ok(StatResult {
+    StatResult {
         host,
         resolved,
         exists,
@@ -690,7 +719,7 @@ pub fn stat(rex: &RexPath) -> Result<StatResult, String> {
         lstat_mtime_nanos: raw_entry.and_then(|v| v.get("lstat_mtime_nanos")).and_then(Value::as_u64).map(|n| n as u32),
         lstat_ctime_secs: raw_entry.and_then(|v| v.get("lstat_ctime_secs")).and_then(Value::as_i64),
         lstat_ctime_nanos: raw_entry.and_then(|v| v.get("lstat_ctime_nanos")).and_then(Value::as_u64).map(|n| n as u32),
-    })
+    }
 }
 
 pub fn mkdir(rex: &RexPath, unique: bool) -> Result<(RexPath, Option<Entry>), String> {
@@ -1548,5 +1577,14 @@ mod tests {
         let mut legacy = make_stat(true, false, false, Some("v2|au=dev|k=abc"));
         legacy.lstat_ino = None;
         assert!(RemoveExpect::from_stat(&legacy).is_err());
+    }
+
+    #[test]
+    fn demo_stat_canonicalizes_mixed_case_dev_box_to_match_demo_list() {
+        let rex = RexPath::parse("rex://DEV-BOX/home/dev/README.md").unwrap();
+        let st = demo_stat(&rex).unwrap();
+        assert!(st.exists);
+        assert_eq!(st.host, "dev-box");
+        assert_eq!(st.entry.as_ref().unwrap().path, RexPath::new("dev-box", "/home/dev/README.md").to_path_buf());
     }
 }

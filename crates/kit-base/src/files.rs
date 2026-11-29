@@ -104,14 +104,32 @@ pub fn kind_for(path: &Path, is_dir: bool, mode: u32) -> Kind {
     }
     let name = path.file_name().map(|n| n.to_string_lossy()).unwrap_or_default();
     let kind = kind_for_name(&name, false, mode);
-    if kind == Kind::Document && path.extension().is_none() && sniff_text(path) { Kind::Text } else { kind }
+    // Skip content sniffing for special files (FIFOs, sockets, devices) when
+    // `mode` carries file-type bits; `sniff_text` also opens `O_NONBLOCK` and
+    // checks the opened descriptor before reading.
+    let fmt = mode & 0o170000;
+    let may_be_regular = fmt == 0 || fmt == 0o100000;
+    if kind == Kind::Document && may_be_regular && path.extension().is_none() && sniff_text(path) { Kind::Text } else { kind }
 }
 
-/// Extension-less files that look like text (README, Makefile, …).
+/// Extension-less regular files that look like text (README, Makefile, …).
+/// Opens nonblocking and verifies the opened handle is a regular file so an
+/// extensionless FIFO or device in a folder never blocks directory listing.
 fn sniff_text(path: &Path) -> bool {
     use std::io::Read;
+    let mut opts = std::fs::OpenOptions::new();
+    opts.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.custom_flags(libc::O_NONBLOCK);
+    }
+    let Ok(mut f) = opts.open(path) else { return false };
+    let Ok(meta) = f.metadata() else { return false };
+    if !meta.is_file() {
+        return false;
+    }
     let mut buf = [0u8; 512];
-    let Ok(mut f) = std::fs::File::open(path) else { return false };
     let n = f.read(&mut buf).unwrap_or(0);
     n > 0 && std::str::from_utf8(&buf[..n]).is_ok() && !buf[..n].contains(&0)
 }
@@ -471,5 +489,37 @@ mod rex_and_kind_tests {
         // Extensionless non-executable file never sniffs CWD ("Cargo.toml" or "README").
         assert_eq!(kind_for_name("README", false, 0o644), Kind::Document);
         assert_eq!(kind_for_name("src", true, 0o755), Kind::Folder);
+    }
+
+    #[test]
+    fn sniff_text_and_kind_for_never_block_on_extensionless_fifo() {
+        static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let dir = loop {
+            let n = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            let candidate = std::path::PathBuf::from(format!("/var/tmp/olo-kit-fifo-test-{}-{n}", std::process::id()));
+            match std::fs::create_dir(&candidate) {
+                Ok(()) => break candidate,
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(e) => panic!("failed to create scratch dir {}: {e}", candidate.display()),
+            }
+        };
+        let fifo = dir.join("pipe");
+        let c_path = std::ffi::CString::new(fifo.as_os_str().as_encoded_bytes()).unwrap();
+        // SAFETY: valid NUL-terminated path for mkfifo.
+        assert_eq!(unsafe { libc::mkfifo(c_path.as_ptr(), 0o600) }, 0);
+        let probe = fifo.clone();
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let a = kind_for(&probe, false, 0o010600);
+            let b = kind_for(&probe, false, 0o600);
+            let _ = tx.send((a, b));
+        });
+        let res = rx.recv_timeout(std::time::Duration::from_secs(3));
+        if res.is_err() {
+            // Unblock any hung reader before removing the scratch dir.
+            let _ = std::fs::OpenOptions::new().write(true).open(&fifo);
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(res.expect("kind_for hung on an extensionless FIFO"), (Kind::Document, Kind::Document));
     }
 }

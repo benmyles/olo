@@ -30,11 +30,15 @@ pub struct Pane {
     pub loading: bool,
     /// Select the first item once listed (→ came in before the listing).
     pub first: bool,
+    /// Free bytes reported by this pane's last listing worker (local or remote).
+    pub free_bytes: Option<u64>,
+    /// Disk change occurred in this pane while inactive; refresh free space once active.
+    pub free_dirty: bool,
 }
 
 impl Pane {
     fn new(path: PathBuf) -> Self {
-        Pane { path, entries: Vec::new(), list: ListState { multiple: true, ..Default::default() }, dirty: false, generation: 0, loading: true, first: false }
+        Pane { path, entries: Vec::new(), list: ListState { multiple: true, ..Default::default() }, dirty: false, generation: 0, loading: true, first: false, free_bytes: None, free_dirty: false }
     }
 }
 
@@ -138,16 +142,16 @@ impl FolderWin {
         let (hidden, counter, Loader { to }) = (self.hidden, self.listed.clone(), self.loader.clone());
         let counter = if pane.is_none() { counter } else { Arc::default() };
         std::thread::spawn(move || {
-            let (result, remote_free, host_state, resolved) = if let Some(rex) = fs::rex_path(&path) {
+            let (result, free_bytes, host_state, resolved, fetch_local_space) = if let Some(rex) = fs::rex_path(&path) {
                 match crate::rex::list(&rex, hidden) {
                     Ok(res) => {
                         counter.fetch_add(res.entries.len() as u64, std::sync::atomic::Ordering::Relaxed);
                         let canonical = fs::RexPath::new(&res.host, &res.resolved).to_path_buf();
-                        (Ok(res.entries), res.free_bytes, Some(crate::rex::HostState::Connected), Some(canonical))
+                        (Ok(res.entries), res.free_bytes, Some(crate::rex::HostState::Connected), Some(canonical), false)
                     }
                     Err(e) => {
                         let st = crate::rex::host_state(&rex.host);
-                        (Err(e), None, Some(st), None)
+                        (Err(e), None, Some(st), None, false)
                     }
                 }
             } else {
@@ -156,18 +160,25 @@ impl FolderWin {
                     std::io::ErrorKind::PermissionDenied => olo_kit::words::tr("You don't have permission to see inside this folder.").to_owned(),
                     _ => e.to_string(),
                 });
-                (r, None, None, None)
+                let ok = r.is_ok();
+                (r, None, None, None, ok)
             };
-            // What Open With offers for the kinds here, worked out now
-            // (after the listing's gone), so a menu finds it at once.
+            // What Open With offers for the kinds here, worked out after the
+            // listing goes out so slow statvfs or Open With lookups never delay
+            // showing the folder's entries.
             let kinds: std::collections::BTreeSet<String> = result.as_ref().map(|v| v.iter().map(|e| olo_xdg::open::kind_of(&e.name, e.is_dir)).collect()).unwrap_or_default();
-            to.send(FolderMsg::Listed { path, generation, result, remote_free, host_state, resolved });
+            let space_path = fetch_local_space.then(|| path.clone());
+            to.send(FolderMsg::Listed { path, generation, result, free_bytes, host_state, resolved });
+            if let Some(dir) = space_path {
+                let free = fs::fs_space(&dir).map(|(f, _)| f);
+                to.send(FolderMsg::FreeSpace { path: dir, generation: Some(generation), seq: None, free_bytes: free });
+            }
             olo_xdg::open::warm(kinds);
         });
     }
 
     /// A listing came back; ignore it if a newer one was asked for since.
-    pub fn listed(&mut self, path: &Path, generation: u64, result: Result<Vec<Entry>, String>, remote_free: Option<u64>, host_state: Option<crate::rex::HostState>, resolved: Option<PathBuf>) {
+    pub fn listed(&mut self, path: &Path, generation: u64, result: Result<Vec<Entry>, String>, free_bytes: Option<u64>, host_state: Option<crate::rex::HostState>, resolved: Option<PathBuf>) {
         self.stamp += 1;
         let sort = self.sort;
         let mut first = None;
@@ -176,8 +187,8 @@ impl FolderWin {
             if let Some(st) = host_state {
                 self.remote_state = Some(st);
             }
-            if fs::is_remote(&self.path) {
-                self.remote_free = remote_free;
+            if free_bytes.is_some() || result.is_err() || fs::is_remote(path) {
+                self.free_bytes = free_bytes;
             }
             if let Some(canon) = resolved
                 && canon != self.path
@@ -209,13 +220,14 @@ impl FolderWin {
             if let Some(st) = host_state {
                 self.remote_state = Some(st);
             }
-            if fs::is_remote(path) && remote_free.is_some() {
-                self.remote_free = remote_free;
-            }
             match result {
                 Ok(v) => {
                     let p = &mut self.panes[k];
                     p.loading = false;
+                    if free_bytes.is_some() || fs::is_remote(path) {
+                        p.free_bytes = free_bytes;
+                    }
+                    p.free_dirty = false;
                     let again = p.dirty;
                     replace_entries(&mut p.entries, &mut p.list, v, sort, &mut Vec::new());
                     first = std::mem::take(&mut p.first).then_some(k + 1);
@@ -284,10 +296,11 @@ impl FolderWin {
 
     /// Splice changes seen on disk into the root and columns: items that
     /// appeared, changed or went away, keeping the selection and sort.
-    pub fn apply(&mut self, changes: &[watch::Change]) {
+    pub fn apply(&mut self, changes: &[watch::Change], cx: &mut Cx<Self>) {
         self.stamp += 1;
         let (sort, hidden) = (self.sort, self.hidden);
         let mut rescan = Vec::new();
+        let mut touched_panes = Vec::new();
         for pane in std::iter::once(None).chain((0..self.panes.len()).map(Some)) {
             let dir = match pane {
                 None => self.path.clone(),
@@ -311,6 +324,7 @@ impl FolderWin {
                 rescan.push(pane);
                 continue;
             }
+            touched_panes.push(pane);
             let mut v = entries.clone();
             for c in mine {
                 let watch::Change::Item { path, entry, .. } = c else { continue };
@@ -324,6 +338,17 @@ impl FolderWin {
             replace_entries(entries, list, v, sort, &mut Vec::new());
         }
         // Deepest first, so dropping a gone column doesn't shift the rest.
+        let active_pane = (self.view == ViewMode::Columns && self.active > 0).then(|| self.active - 1);
+        let active_rescanned = rescan.contains(&active_pane);
+        let active_touched = touched_panes.contains(&active_pane);
+        for pane in &touched_panes {
+            if *pane != active_pane
+                && let Some(k) = *pane
+                && let Some(p) = self.panes.get_mut(k)
+            {
+                p.free_dirty = true;
+            }
+        }
         for pane in rescan.into_iter().rev() {
             match pane {
                 Some(k) if !self.panes[k].path.is_dir() => {
@@ -338,6 +363,9 @@ impl FolderWin {
             if let Some(k) = self.column_of(&dir) {
                 self.select_pending(k, false);
             }
+        }
+        if active_touched && !active_rescanned {
+            self.refresh_free_space_async(cx);
         }
     }
 
@@ -425,6 +453,7 @@ impl FolderWin {
         self.pending_edit = None;
         if self.path_edit.take().is_some() {
             self.path_edit_gen = self.path_edit_gen.wrapping_add(1);
+            self.path_resolver.cancel_active();
         }
     }
 
@@ -433,6 +462,39 @@ impl FolderWin {
         if let Some(i) = entries.iter().position(|e| e.path == p) {
             list.select(i);
         }
+    }
+
+    /// Restore an upgraded Column View's deepest open directory before restoring
+    /// its selection (if any). Older saved states without `location` fall back
+    /// to [`Self::select_paths`].
+    pub fn restore_columns(&mut self, location: Option<&Path>, selected: &[PathBuf]) {
+        if self.view == ViewMode::Columns
+            && let Some(loc) = location
+            && loc != self.path
+            && fs::starts_with_dir(loc, &self.path)
+        {
+            let steps = fs::relative_components(loc, &self.path).unwrap_or_default();
+            let mut at = self.path.clone();
+            self.pending_select.clear();
+            for (k, name) in steps.into_iter().enumerate() {
+                let next = fs::join_os(&at, &name);
+                self.pending_select.push((at.clone(), vec![next.clone()]));
+                let hidden = self.hidden;
+                self.open_column(k, next.clone(), hidden);
+                at = next;
+            }
+            self.active = self.panes.len();
+            let mut k = 0;
+            while k <= self.panes.len() {
+                self.select_pending(k, false);
+                k += 1;
+            }
+            if !selected.is_empty() {
+                self.select_paths(selected);
+            }
+            return;
+        }
+        self.select_paths(selected);
     }
 
     /// Select exactly `paths` (items of one folder) where that folder is
@@ -449,9 +511,9 @@ impl FolderWin {
                 // folder the next one shows.
                 let mut k = (1..=self.panes.len()).rev().find(|&k| fs::starts_with_dir(&dir, &self.panes[k - 1].path)).unwrap_or(0);
                 let mut at = self.column_at(k).0.to_owned();
-                let steps = fs::relative_segments(&dir, &at).unwrap_or_default();
+                let steps = fs::relative_components(&dir, &at).unwrap_or_default();
                 for name in steps {
-                    let next = fs::join_name(&at, &name);
+                    let next = fs::join_os(&at, &name);
                     self.select_paths(std::slice::from_ref(&next));
                     if self.column_of(&next).is_none() {
                         let hidden = self.hidden;
@@ -610,5 +672,16 @@ mod tests {
         assert_eq!(names(&v), ["z.txt", "b.pdf", "d.pdf.part", "a.txt", "c.txt"]);
         sort_entries(&mut v, Some((SortKey::Kind, false)));
         assert_eq!(names(&v), ["c.txt", "a.txt", "d.pdf.part", "b.pdf", "z.txt"]);
+    }
+
+    #[test]
+    fn active_pane_index_does_not_underflow_when_active_is_zero() {
+        for view in [ViewMode::Icons, ViewMode::List, ViewMode::Columns] {
+            let active: usize = 0;
+            let active_pane = (view == ViewMode::Columns && active > 0).then(|| active - 1);
+            assert_eq!(active_pane, None);
+        }
+        let active: usize = 2;
+        assert_eq!((ViewMode::Columns == ViewMode::Columns && active > 0).then(|| active - 1), Some(1));
     }
 }

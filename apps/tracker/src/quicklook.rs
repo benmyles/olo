@@ -8,14 +8,14 @@
 use std::{
     path::PathBuf,
     sync::{
-        Arc,
+        Arc, Condvar, Mutex,
         atomic::{AtomicBool, Ordering},
     },
 };
 
 use olo_kit::{
-    Bounds, Child, ClickEvent, Cx, Element, FocusHandle, FontWeight, InteractiveElement as _, IntoElement as _, KeyDownEvent, Menu, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Painter,
-    ParentElement as _, PathBuilder, Pixels, Point, Styled as _, View, WindowCx, WindowOptions, canvas, div, icons, point, px, size,
+    Bounds, Child, ClickEvent, Cx, Element, FocusHandle, FontWeight, InteractiveElement as _, IntoElement as _, KeyDownEvent, Menu, Messenger, MouseButton, MouseDownEvent, MouseMoveEvent,
+    MouseUpEvent, Painter, ParentElement as _, PathBuilder, Pixels, Point, Styled as _, View, WindowCx, WindowOptions, canvas, div, icons, point, px, size,
     style::{self, Align},
     theme,
     widgets::Button,
@@ -24,7 +24,7 @@ use olo_kit_base::metrics as m;
 pub use olo_preview::edit::EditEvent;
 use olo_preview::{
     Body, Item,
-    edit::{self, Editor, Op},
+    edit::{Editor, Op},
     kit::{PreviewEvent, PreviewView},
 };
 use olo_theme::mix;
@@ -71,11 +71,113 @@ pub enum QuickMsg {
     RemoteReady(u64, Result<PathBuf, String>),
     /// A remote folder listed and converted into a preview body off the UI thread.
     RemoteListing(u64, Result<Body, String>),
+    /// The opener label ("Open with …") resolved off the UI thread for `generation`.
+    OpenerReady(u64, Option<String>),
     /// The picture's editor says something (of the picture at a path).
     Edited(PathBuf, EditEvent),
     /// A drag out of it is over.
     DragOver,
     Close,
+}
+
+/// Opener labels that need zero filesystem or desktop-entry I/O. Anything else
+/// is looked up on a worker thread and applied via [`QuickMsg::OpenerReady`].
+fn fast_opener_name(entry: &Entry) -> Option<Option<String>> {
+    if entry.broken {
+        return Some(None);
+    }
+    let fmt = entry.mode & 0o170000;
+    if fmt != 0 && fmt != 0o100000 && !entry.is_dir {
+        return Some(None);
+    }
+    match entry.kind {
+        fs::Kind::Folder => Some(Some("Tracker".into())),
+        fs::Kind::Executable | fs::Kind::Application => Some(None),
+        _ => None,
+    }
+}
+
+fn apply_opener_if_current(current_gen: u64, slot: &mut Option<String>, pending: &mut bool, msg_gen: u64, opener: Option<String>) -> bool {
+    if msg_gen != current_gen {
+        return false;
+    }
+    let changed = *slot != opener || *pending;
+    *slot = opener;
+    *pending = false;
+    changed
+}
+
+/// Pure editability check using `entry`'s already-known kind and extension
+/// (never calling `Item::stat` on the UI thread).
+fn is_editable_entry(entry: &Entry) -> bool {
+    if entry.is_dir || entry.broken || entry.downloading.is_some() || fs::is_remote(&entry.path) || entry.kind != fs::Kind::Image {
+        return false;
+    }
+    olo_preview::edit::save_format(&entry.path).is_some()
+}
+
+type OpenerSlot = Arc<(Mutex<(Option<(u64, Entry)>, bool)>, Condvar)>;
+
+/// One bounded single-slot worker per Quick Look window resolving `fs::opener_name`
+/// off the UI thread so rapid arrow stepping never accumulates threads.
+struct OpenerWorker {
+    inner: OpenerSlot,
+}
+
+impl OpenerWorker {
+    fn new(to: Messenger<QuickMsg>) -> Self {
+        let inner = Arc::new((Mutex::new((None::<(u64, Entry)>, false)), Condvar::new()));
+        let shared = inner.clone();
+        std::thread::spawn(move || {
+            let (lock, cv) = &*shared;
+            loop {
+                let job = {
+                    let mut st = lock.lock().unwrap_or_else(|e| e.into_inner());
+                    loop {
+                        if st.1 {
+                            return;
+                        }
+                        if let Some(job) = st.0.take() {
+                            break job;
+                        }
+                        st = cv.wait(st).unwrap_or_else(|e| e.into_inner());
+                    }
+                };
+                let opener = fs::opener_name(&job.1);
+                to.send(QuickMsg::OpenerReady(job.0, opener));
+            }
+        });
+        Self { inner }
+    }
+
+    fn request(&self, generation: u64, entry: Entry) {
+        let (lock, cv) = &*self.inner;
+        let mut st = lock.lock().unwrap_or_else(|e| e.into_inner());
+        if !st.1 {
+            st.0 = Some((generation, entry));
+            cv.notify_one();
+        }
+    }
+
+    fn cancel_pending(&self) {
+        let (lock, _) = &*self.inner;
+        let mut st = lock.lock().unwrap_or_else(|e| e.into_inner());
+        st.0 = None;
+    }
+
+    fn shutdown(&self) {
+        let (lock, cv) = &*self.inner;
+        let mut st = lock.lock().unwrap_or_else(|e| e.into_inner());
+        st.0 = None;
+        st.1 = true;
+        cv.notify_all();
+    }
+}
+
+impl Drop for OpenerWorker {
+    fn drop(&mut self) {
+        self.shutdown();
+    }
 }
 
 /// How an entry should be loaded in Quick Look: local files/folders load
@@ -119,8 +221,12 @@ pub struct QuickLook {
     /// Cancels any in-flight remote Rex fetch/listing on retarget or window close.
     remote_cancel: Arc<AtomicBool>,
     remote_wake: Arc<CancelWake>,
-    /// "Open with …": who opens the entry (looked up once per item).
+    /// "Open with …": who opens the entry (looked up once per item on a worker).
     opener: Option<String>,
+    /// True while `opener_worker` is resolving the opener for `self.generation`
+    /// (suppresses pop-out button jump during initial load and retarget).
+    opener_pending: bool,
+    opener_worker: OpenerWorker,
     /// Rotating the picture (made at the first turn).
     editor: Option<Editor>,
     /// The entry is a picture that can be written back.
@@ -176,11 +282,36 @@ impl QuickLook {
                 })
             });
         });
-        let opener = fs::opener_name(&entry);
-        let editable = !entry.is_dir && !fs::is_remote(&entry.path) && edit::editable(&entry.path);
+        let opener_worker = OpenerWorker::new(cx.messenger());
+        let (opener, opener_pending) = match fast_opener_name(&entry) {
+            Some(v) => (v, false),
+            None => {
+                opener_worker.request(generation, entry.clone());
+                (None, true)
+            }
+        };
+        let editable = is_editable_entry(&entry);
         let focus = FocusHandle::new();
         focus.focus(cx);
-        QuickLook { source, entry, generation, preview, remote_cancel, remote_wake, opener, editor: None, editable, failed: None, what: String::new(), shown: false, awake: false, press: None, focus }
+        QuickLook {
+            source,
+            entry,
+            generation,
+            preview,
+            remote_cancel,
+            remote_wake,
+            opener,
+            opener_pending,
+            opener_worker,
+            editor: None,
+            editable,
+            failed: None,
+            what: String::new(),
+            shown: false,
+            awake: false,
+            press: None,
+            focus,
+        }
     }
 
     fn spawn_remote(src: LoadSource, generation: u64, cancel: Arc<AtomicBool>, wake: Arc<CancelWake>, cx: &mut Cx<Self>) {
@@ -228,11 +359,24 @@ impl QuickLook {
                 Self::spawn_remote(src, generation, self.remote_cancel.clone(), self.remote_wake.clone(), cx);
             }
         }
-        self.opener = fs::opener_name(&entry);
+        match fast_opener_name(&entry) {
+            Some(v) => {
+                self.opener_worker.cancel_pending();
+                self.opener = v;
+                self.opener_pending = false;
+            }
+            None => {
+                // Show neutral "Open" while resolving the new file's opener so
+                // a live button never labels an image with the prior file's app.
+                self.opener = None;
+                self.opener_pending = true;
+                self.opener_worker.request(generation, entry.clone());
+            }
+        }
         // A rotation still being written finishes on its own thread.
         self.editor = None;
         self.failed = None;
-        self.editable = !entry.is_dir && !fs::is_remote(&entry.path) && edit::editable(&entry.path);
+        self.editable = is_editable_entry(&entry);
         cx.set_window_title(window_title(&entry));
         self.entry = entry;
         cx.invalidate();
@@ -417,6 +561,11 @@ impl View for QuickLook {
                 }
                 cx.invalidate();
             }
+            QuickMsg::OpenerReady(generation, opener) => {
+                if apply_opener_if_current(self.generation, &mut self.opener, &mut self.opener_pending, generation, opener) {
+                    cx.invalidate();
+                }
+            }
             QuickMsg::Edited(path, event) => {
                 if self.edited(&path, event, cx) {
                     self.fit(cx);
@@ -430,6 +579,7 @@ impl View for QuickLook {
     fn window_closing(&mut self, cx: &mut Cx<Self>) {
         self.remote_cancel.store(true, Ordering::Release);
         self.remote_wake.wake();
+        self.opener_worker.shutdown();
         self.preview.update(cx, |p, cx| p.stop(cx));
         to_hub(ToHub::LookClosed);
     }
@@ -487,8 +637,8 @@ impl View for QuickLook {
         // an arrow; rotate left and right are for pictures that can be
         // saved.
         let pw = m::CONTROL_HEIGHT + 4.0;
-        // (Not for a broken link: there's nothing for Viewer to show.)
-        let pop = !self.entry.is_dir && !self.entry.broken && self.opener.as_deref() != Some("Viewer");
+        // (Not for a broken link or while opener resolution is still in flight.)
+        let pop = !self.entry.is_dir && !self.entry.broken && !self.opener_pending && self.opener.as_deref() != Some("Viewer");
         let rotate = self.editable && self.preview.read(cx).is_image();
         let note = match &self.failed {
             Some(why) => why.clone(),
@@ -723,5 +873,52 @@ mod tests {
             panic!("expected Body::Listing");
         };
         assert_eq!(one, "Folder, 1 item");
+    }
+
+    #[test]
+    fn opener_lookup_is_deferred_for_files_and_guarded_by_generation() {
+        let dir = entry("rex://dev-box/home/dev/src", "src", true, 0);
+        assert_eq!(fast_opener_name(&dir), Some(Some("Tracker".into())));
+
+        let mut broken = entry("rex://dev-box/home/dev/dangling", "dangling", false, 0);
+        broken.broken = true;
+        assert_eq!(fast_opener_name(&broken), Some(None));
+
+        let file = entry("rex://dev-box/home/dev/photo.png", "photo.png", false, 128);
+        assert_eq!(fast_opener_name(&file), None);
+
+        let mut slot: Option<String> = None;
+        let mut pending = true;
+        // Stale generation is ignored and keeps pending intact.
+        assert!(!apply_opener_if_current(5, &mut slot, &mut pending, 4, Some("StyledEdit".into())));
+        assert_eq!(slot, None);
+        assert!(pending);
+        // Matching generation updates the opener label and clears pending.
+        assert!(apply_opener_if_current(5, &mut slot, &mut pending, 5, Some("Viewer".into())));
+        assert_eq!(slot.as_deref(), Some("Viewer"));
+        assert!(!pending);
+        // Redundant same value with pending already cleared reports no change.
+        assert!(!apply_opener_if_current(5, &mut slot, &mut pending, 5, Some("Viewer".into())));
+
+        // Pure editability check works without filesystem stat.
+        let mut png = entry("/tmp/photo.png", "photo.png", false, 128);
+        png.kind = Kind::Image;
+        assert!(is_editable_entry(&png));
+        let mut svg = entry("/tmp/icon.svg", "icon.svg", false, 128);
+        svg.kind = Kind::Image;
+        assert!(!is_editable_entry(&svg));
+        let mut remote_png = entry("rex://dev-box/home/dev/photo.png", "photo.png", false, 128);
+        remote_png.kind = Kind::Image;
+        assert!(!is_editable_entry(&remote_png));
+        // Active `.crdownload` image download must not be marked editable.
+        let mut crdl = entry("/var/tmp/photo.png.crdownload", "photo.png.crdownload", false, 128);
+        crdl.kind = Kind::Image;
+        crdl.downloading = Some(Some(256));
+        assert!(!is_editable_entry(&crdl));
+        // Special non-regular file (FIFO) returns Some(None) immediately without invoking worker.
+        let mut fifo = entry("/var/tmp/pipe", "pipe", false, 0);
+        fifo.mode = 0o010600;
+        assert_eq!(fast_opener_name(&fifo), Some(None));
+        assert_eq!(crate::fs::opener_name(&fifo), None);
     }
 }

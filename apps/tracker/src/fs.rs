@@ -359,16 +359,21 @@ pub fn leaf_name(path: &Path) -> String {
 }
 
 /// Whether `path` equals `ancestor` or lies beneath it (handles both local and `rex://`).
+/// Rejects unmatched `..` segments in home-relative `rex://` suffixes (e.g.
+/// `~/../shared` is NOT beneath `~`, while hidden names like `..foo` are).
 pub fn starts_with_dir(path: &Path, ancestor: &Path) -> bool {
     match (rex_path(path), rex_path(ancestor)) {
         (Some(p), Some(a)) => {
             if !p.host.eq_ignore_ascii_case(&a.host) {
                 return false;
             }
-            if a.path == "/" {
-                return p.path.starts_with('/');
+            if p.path == a.path {
+                return true;
             }
-            p.path == a.path || p.path.strip_prefix(&a.path).is_some_and(|rest| rest.starts_with('/'))
+            let Some(tail) = (if a.path == "/" { p.path.strip_prefix('/') } else { p.path.strip_prefix(&a.path).and_then(|r| r.strip_prefix('/')) }) else {
+                return false;
+            };
+            tail != ".." && !tail.starts_with("../")
         }
         (None, None) => path.starts_with(ancestor),
         _ => false,
@@ -386,6 +391,9 @@ pub fn relative_segments(path: &Path, ancestor: &Path) -> Option<Vec<String>> {
                 return Some(Vec::new());
             }
             let tail = if a.path == "/" { p.path.strip_prefix('/')? } else { p.path.strip_prefix(&a.path)?.strip_prefix('/')? };
+            if tail == ".." || tail.starts_with("../") {
+                return None;
+            }
             Some(tail.split('/').filter(|s| !s.is_empty()).map(str::to_owned).collect())
         }
         (None, None) => path.strip_prefix(ancestor).ok().map(|r| r.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect()),
@@ -393,14 +401,43 @@ pub fn relative_segments(path: &Path, ancestor: &Path) -> Option<Vec<String>> {
     }
 }
 
+/// Lossless child components from `ancestor` down to `path` (preserving non-UTF-8
+/// Unix filenames locally while reusing `relative_segments` for `rex://` paths).
+pub fn relative_components(path: &Path, ancestor: &Path) -> Option<Vec<std::ffi::OsString>> {
+    if is_remote(path) || is_remote(ancestor) {
+        return relative_segments(path, ancestor).map(|v| v.into_iter().map(std::ffi::OsString::from).collect());
+    }
+    path.strip_prefix(ancestor).ok().map(|r| r.components().map(|c| c.as_os_str().to_os_string()).collect())
+}
+
+/// Append a lossless `OsStr` child segment to a local or `rex://` folder path.
+pub fn join_os(dir: &Path, name: &std::ffi::OsStr) -> PathBuf {
+    if let Some(rex) = rex_path(dir) {
+        return rex.join(&name.to_string_lossy()).to_path_buf();
+    }
+    dir.join(name)
+}
+
 pub fn entry(path: &Path) -> Option<Entry> {
+    entry_checked(path).ok().flatten()
+}
+
+/// Fallible local/remote entry read used by strict listing verification so
+/// metadata I/O and permission errors (e.g. a mode-`0444` directory whose names
+/// can be enumerated without search permission) propagate instead of yielding
+/// an apparently empty directory.
+fn entry_checked(path: &Path) -> std::io::Result<Option<Entry>> {
     if let Some(rex) = rex_path(path) {
-        return crate::rex::stat(&rex).ok().and_then(|s| s.entry);
+        return Ok(crate::rex::stat(&rex).ok().and_then(|s| s.entry));
     }
     if is_remote(path) {
-        return None;
+        return Ok(None);
     }
-    let lmeta = fs::symlink_metadata(path).ok()?;
+    let lmeta = match fs::symlink_metadata(path) {
+        Ok(m) => m,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(e),
+    };
     let is_link = lmeta.file_type().is_symlink();
     // A link is what it points to; one pointing to nothing is broken,
     // and has only its own (its size the length of the target's name).
@@ -417,7 +454,7 @@ pub fn entry(path: &Path) -> Option<Entry> {
         .then(|| path.to_str()?.strip_suffix(olo_kit_base::files::DOWNLOADING).filter(|p| !p.ends_with('/')).map(PathBuf::from))
         .flatten()
         .map(|done| (done, olo_kit_base::files::expected_size(path)));
-    Some(Entry {
+    Ok(Some(Entry {
         name: path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "/".into()),
         path: path.to_owned(),
         is_dir,
@@ -431,7 +468,7 @@ pub fn entry(path: &Path) -> Option<Entry> {
         app_icon: if is_dir || broken { None } else { app_icon(path, is_link) },
         downloading: downloading.map(|(_, total)| total),
         shown: Shown::default(),
-    })
+    }))
 }
 
 /// One of our applications' icons, for its program or a link to it.
@@ -526,13 +563,42 @@ pub fn list_counting(dir: &Path, hidden: bool, count: &std::sync::atomic::Atomic
         count.fetch_add(res.entries.len() as u64, std::sync::atomic::Ordering::Relaxed);
         return Ok(res.entries);
     }
+    list_local_entries(dir, hidden, count, None, false)
+}
+
+/// List a local directory with per-entry cancellation checks and strict I/O
+/// error propagation (for inline address verification, where a partial read
+/// must not replace the currently shown folder).
+pub fn list_local_cancellable(dir: &Path, hidden: bool, count: &std::sync::atomic::AtomicU64, cancel: &std::sync::atomic::AtomicBool) -> std::io::Result<Vec<Entry>> {
+    list_local_entries(dir, hidden, count, Some(cancel), true)
+}
+
+fn list_local_entries(dir: &Path, hidden: bool, count: &std::sync::atomic::AtomicU64, cancel: Option<&std::sync::atomic::AtomicBool>, strict_errors: bool) -> std::io::Result<Vec<Entry>> {
+    if cancel.is_some_and(|c| c.load(std::sync::atomic::Ordering::Acquire)) {
+        return Err(std::io::Error::new(std::io::ErrorKind::Interrupted, "cancelled"));
+    }
     let mut v = Vec::new();
-    for e in fs::read_dir(dir)?.flatten() {
+    let mut rd = fs::read_dir(dir)?;
+    loop {
+        if cancel.is_some_and(|c| c.load(std::sync::atomic::Ordering::Acquire)) {
+            return Err(std::io::Error::new(std::io::ErrorKind::Interrupted, "cancelled"));
+        }
+        let Some(res) = rd.next() else { break };
+        let e = match res {
+            Ok(e) => e,
+            Err(err) if strict_errors => return Err(err),
+            Err(_) => continue,
+        };
         let name = e.file_name();
         if !hidden && name.to_string_lossy().starts_with('.') {
             continue;
         }
-        if let Some(en) = entry(&e.path()) {
+        let en = match entry_checked(&e.path()) {
+            Ok(en) => en,
+            Err(err) if strict_errors => return Err(err),
+            Err(_) => None,
+        };
+        if let Some(en) = en {
             v.push(en);
             count.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         }
@@ -741,6 +807,10 @@ pub fn pasted_picture(dir: &Path, kind: &str, data: &[u8]) -> std::io::Result<Pa
 /// (none for a broken link, which nothing opens).
 pub fn opener_name(entry: &Entry) -> Option<String> {
     if entry.broken {
+        return None;
+    }
+    let fmt = entry.mode & 0o170000;
+    if fmt != 0 && fmt != 0o100000 && !entry.is_dir {
         return None;
     }
     match entry.kind {
@@ -1168,5 +1238,63 @@ pub(crate) mod tests {
         assert_eq!(copy_name("photo 3.png"), "photo 3 copy.png");
         assert_eq!(copy_name("2024"), "2024 copy");
         assert_eq!(copy_name(".bashrc"), ".bashrc copy");
+    }
+
+    #[test]
+    fn rex_home_relative_paths_reject_parent_traversal_and_non_utf8_local_components_roundtrip() {
+        let home = PathBuf::from("rex://dev-box/~");
+        assert!(starts_with_dir(Path::new("rex://dev-box/~/src/olo"), &home));
+        assert_eq!(relative_segments(Path::new("rex://dev-box/~/src/olo"), &home), Some(vec!["src".to_owned(), "olo".to_owned()]));
+        // Escaping `~` via `..` must NOT match `starts_with_dir` or produce traversal segments.
+        assert!(!starts_with_dir(Path::new("rex://dev-box/~/../shared"), &home));
+        assert_eq!(relative_segments(Path::new("rex://dev-box/~/../shared"), &home), None);
+        assert!(!starts_with_dir(Path::new("rex://dev-box/~/.."), &home));
+        assert_eq!(relative_segments(Path::new("rex://dev-box/~/.."), &home), None);
+        assert!(!starts_with_dir(Path::new("rex://dev-box/~/src/../../etc"), &home));
+
+        // Non-UTF-8 local column paths round-trip through relative_components + join_os.
+        #[cfg(unix)]
+        {
+            use std::os::unix::ffi::OsStringExt;
+            let root = PathBuf::from("/tmp/root");
+            let bad_seg = std::ffi::OsString::from_vec(b"dir-\xff".to_vec());
+            let leaf = root.join(&bad_seg).join("sub");
+            assert!(starts_with_dir(&leaf, &root));
+            let comps = relative_components(&leaf, &root).unwrap();
+            assert_eq!(comps, vec![bad_seg.clone(), std::ffi::OsString::from("sub")]);
+            let rebuilt = comps.into_iter().fold(root.clone(), |at, c| join_os(&at, &c));
+            assert_eq!(rebuilt, leaf);
+        }
+
+        // `list_local_cancellable` aborts promptly when `cancel` is already set —
+        // even on an empty directory before `read_dir` runs.
+        let dir = fresh_test_dir("olo-tracker-cancel-list");
+        let counter = std::sync::atomic::AtomicU64::new(0);
+        let cancel = std::sync::atomic::AtomicBool::new(true);
+        let err_empty = list_local_cancellable(&dir, false, &counter, &cancel).unwrap_err();
+        assert_eq!(err_empty.kind(), std::io::ErrorKind::Interrupted);
+        std::fs::write(dir.join("a.txt"), b"a").unwrap();
+        let err = list_local_cancellable(&dir, false, &counter, &cancel).unwrap_err();
+        assert_eq!(err.kind(), std::io::ErrorKind::Interrupted);
+
+        // `olo_xdg::mime::for_path` and `fs::opener_name` never block on an extensionless FIFO.
+        let fifo = dir.join("pipe");
+        let c_fifo = std::ffi::CString::new(fifo.as_os_str().as_encoded_bytes()).unwrap();
+        // SAFETY: valid NUL-terminated path for mkfifo.
+        assert_eq!(unsafe { libc::mkfifo(c_fifo.as_ptr(), 0o600) }, 0);
+        let probe = fifo.clone();
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let m = olo_xdg::mime::for_path(&probe);
+            let op = entry(&probe).and_then(|e| opener_name(&e));
+            let _ = tx.send((m, op));
+        });
+        let res = rx.recv_timeout(std::time::Duration::from_secs(3));
+        if res.is_err() {
+            let _ = std::fs::OpenOptions::new().write(true).open(&fifo);
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+        let (_, op) = res.expect("mime::for_path / opener_name hung on FIFO");
+        assert_eq!(op, None);
     }
 }

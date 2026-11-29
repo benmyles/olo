@@ -118,9 +118,10 @@ impl RexPath {
         PathBuf::from(self.to_uri())
     }
 
-    /// Parent directory on the same host, or `None` at `"/"`.
+    /// Parent directory on the same host, or `None` at `"/"`, `"~"`, or
+    /// an unresolved home-relative parent (`"~/.."`, `"~/../.."`).
     pub fn parent(&self) -> Option<Self> {
-        if self.path == "/" || self.path == "~" {
+        if self.path == "/" || self.path == "~" || self.path == "~/.." || self.path.ends_with("/..") {
             return None;
         }
         let trimmed = self.path.trim_end_matches('/');
@@ -173,7 +174,13 @@ fn normalize_remote_path(raw: &str) -> String {
             match seg {
                 "" | "." => {}
                 ".." => {
-                    parts.pop();
+                    // Preserve unmatched leading `..` above `~` until the
+                    // remote host expands `$HOME` (matching `fs_op.rs`).
+                    if parts.last().is_some_and(|&p| p != "..") {
+                        parts.pop();
+                    } else {
+                        parts.push("..");
+                    }
                 }
                 s => parts.push(s),
             }
@@ -314,5 +321,19 @@ mod tests {
         let utf8 = RexPath::new("dev-box", "/home/dev/café/résumé.txt");
         assert_eq!(utf8.to_uri(), "rex://dev-box/home/dev/caf%C3%A9/r%C3%A9sum%C3%A9.txt");
         assert_eq!(RexPath::parse(&utf8.to_uri()), Some(utf8));
+
+        // Unmatched leading `..` above `~` stay intact until the host expands `$HOME`.
+        let above_home = RexPath::parse("rex://dev-box/~/../shared").unwrap();
+        assert_eq!(above_home.path, "~/../shared");
+        assert_eq!(above_home.to_uri(), "rex://dev-box/~/../shared");
+        assert_eq!(above_home.parent().unwrap().path, "~/..");
+        assert_eq!(above_home.parent().unwrap().parent(), None);
+
+        let home_only = RexPath::new("dev-box", "~");
+        assert_eq!(home_only.join("..").path, "~/..");
+        assert_eq!(home_only.join("../shared").path, "~/../shared");
+        assert_eq!(home_only.join("work/../notes").path, "~/notes");
+        assert_eq!(home_only.join("work/../../other").path, "~/../other");
+        assert_eq!(RexPath::new("dev-box", "~/../../etc").path, "~/../../etc");
     }
 }

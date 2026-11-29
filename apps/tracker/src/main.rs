@@ -752,9 +752,21 @@ struct Saved {
     desktop_selected: Vec<PathBuf>,
 }
 
-#[derive(serde::Serialize, serde::Deserialize, Clone, PartialEq)]
+#[derive(Debug, serde::Serialize, serde::Deserialize, Clone, PartialEq)]
 pub struct SavedFolder {
     pub path: PathBuf,
+    /// Raw Unix byte fallback when `path` is non-UTF-8.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path_bytes: Option<Vec<u8>>,
+    /// Deepest open directory in Column View (independent of active selection),
+    /// so in-place upgrades restore open columns even when nothing is selected
+    /// inside the deepest pane. Older saved states omit this field.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub location: Option<PathBuf>,
+    /// Raw Unix byte fallback when `location` is non-UTF-8 (JSON cannot encode
+    /// arbitrary `OsStr` bytes in a `PathBuf` string).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub location_bytes: Option<Vec<u8>>,
     pub size: (u32, u32),
     pub view: ViewMode,
     pub sort: (SortKey, bool),
@@ -762,6 +774,44 @@ pub struct SavedFolder {
     #[serde(default)]
     pub own_sort: bool,
     pub selected: Vec<PathBuf>,
+    /// Raw Unix byte fallback for any non-UTF-8 entries of `selected`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub selected_bytes: Vec<Vec<u8>>,
+}
+
+impl SavedFolder {
+    /// Lossless root directory path for upgrade restoration.
+    pub fn root_path(&self) -> PathBuf {
+        #[cfg(unix)]
+        if let Some(bytes) = &self.path_bytes {
+            use std::os::unix::ffi::OsStringExt;
+            return PathBuf::from(std::ffi::OsString::from_vec(bytes.clone()));
+        }
+        self.path.clone()
+    }
+
+    /// Lossless deepest open directory for Column View restoration.
+    pub fn location_path(&self) -> Option<PathBuf> {
+        #[cfg(unix)]
+        if let Some(bytes) = &self.location_bytes {
+            use std::os::unix::ffi::OsStringExt;
+            return Some(PathBuf::from(std::ffi::OsString::from_vec(bytes.clone())));
+        }
+        self.location.clone()
+    }
+
+    /// Lossless selected paths for upgrade restoration.
+    pub fn selected_paths(&self) -> Vec<PathBuf> {
+        let mut out = self.selected.clone();
+        #[cfg(unix)]
+        {
+            use std::os::unix::ffi::OsStringExt;
+            for bytes in &self.selected_bytes {
+                out.push(PathBuf::from(std::ffi::OsString::from_vec(bytes.clone())));
+            }
+        }
+        out
+    }
 }
 
 /// What one window keeps for an upgrade (`View::save_state`).
@@ -1004,15 +1054,18 @@ impl Hub {
             d.messenger().send(DesktopMsg::Select(saved.desktop_selected));
         }
         for f in saved.folders {
-            if !fs::is_remote(&f.path) && !f.path.is_dir() {
+            let root = f.root_path();
+            if !fs::is_remote(&root) && !root.is_dir() {
                 continue;
             }
-            let (sort, selected) = (f.own_sort.then_some(f.sort), f.selected);
-            self.new_folder_window(f.path, f.view, f.size, move |w| {
+            let location = f.location_path();
+            let selected = f.selected_paths();
+            let sort = f.own_sort.then_some(f.sort);
+            self.new_folder_window(root, f.view, f.size, move |w| {
                 if sort.is_some() {
                     w.sort = sort;
                 }
-                w.select_paths(&selected);
+                w.restore_columns(location.as_deref(), &selected);
             });
         }
         for _ in 0..saved.find {

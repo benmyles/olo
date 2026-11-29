@@ -243,8 +243,25 @@ pub fn for_path(path: &Path) -> String {
         return m;
     }
     let mut head = [0u8; 512];
-    let n = std::fs::File::open(path).and_then(|mut f| f.read(&mut head)).unwrap_or(0);
+    let n = open_regular_nonblock(path).and_then(|mut f| f.read(&mut head)).unwrap_or(0);
     sniff(&head[..n]).into()
+}
+
+/// Open a regular file without blocking on FIFOs or special devices, and verify
+/// the opened descriptor is a regular file before reading.
+fn open_regular_nonblock(path: &Path) -> std::io::Result<std::fs::File> {
+    let mut opts = std::fs::OpenOptions::new();
+    opts.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.custom_flags(libc::O_NONBLOCK | libc::O_NOCTTY);
+    }
+    let f = opts.open(path)?;
+    if !f.metadata()?.is_file() {
+        return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "not a regular file"));
+    }
+    Ok(f)
 }
 
 fn sniff(head: &[u8]) -> &'static str {
