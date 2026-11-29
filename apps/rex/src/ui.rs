@@ -9608,11 +9608,20 @@ fn link_hover(br: &Arc<Mutex<crate::hub::BlockRuntime>>, vis: &PaneVisualState, 
 /// say (an address a program named for some words, OSC 8: any program
 /// on a far host can name any address for any words): as the pointer
 /// rests on it with the key held, and gone with the underline.
-fn link_tip(cx: &mut olo_kit::WindowCx, vis: &PaneVisualState, metrics: &Metrics, pad: (f32, f32)) {
+fn link_tip(cx: &mut olo_kit::WindowCx, vis: &PaneVisualState, metrics: &Metrics, pad: (f32, f32), is_local: bool, host_key: &str) {
     const KEY: &str = "rex-link-goes";
     let hover = vis.hover.borrow();
     let Some((hover, address)) = hover.as_ref().filter(|h| h.named).and_then(|h| match &h.target {
-        LinkTarget::Url(address) => Some((h, address.clone())),
+        LinkTarget::Url(address) => {
+            let shown = if !is_local && links::is_file_url(address) {
+                let (auth, names) = the_hub().remote_link_tip_context(host_key);
+                let refs: Vec<&str> = names.iter().map(String::as_str).collect();
+                links::pane_link_tip(false, auth.as_deref(), &refs, address)
+            } else {
+                address.clone()
+            };
+            Some((h, shown))
+        }
         LinkTarget::FilePath { .. } => None,
     }) else {
         olo_kit::tip::hover(cx, KEY, "", Bounds::default(), false);
@@ -9921,26 +9930,35 @@ fn render_single_pane(
     // (and not otherwise: a pointer moving over a terminal costs
     // nothing): as the pointer moves, as the key goes down or up under
     // it, and none once the pointer has left.
-    .on_mouse_move(move |e: &MouseMoveEvent, cx| {
-        vis_hover.pointer.set(Some(e.position));
-        if link_hover(&br_hover, &vis_hover, &metrics_hover, pad, olo_kit::keys::opens_links(&e.modifiers).then_some(e.position)) {
-            link_tip(cx, &vis_hover, &metrics_hover, pad);
-            pane_m4.send(());
+    .on_mouse_move({
+        let tip_host = bk.host_key.clone();
+        move |e: &MouseMoveEvent, cx| {
+            vis_hover.pointer.set(Some(e.position));
+            if link_hover(&br_hover, &vis_hover, &metrics_hover, pad, olo_kit::keys::opens_links(&e.modifiers).then_some(e.position)) {
+                link_tip(cx, &vis_hover, &metrics_hover, pad, is_local, &tip_host);
+                pane_m4.send(());
+            }
         }
     })
-    .on_modifiers_changed(move |e: &olo_kit::ModifiersChangedEvent, cx| {
-        let at = vis_keys.pointer.get().filter(|_| olo_kit::keys::opens_links(&e.modifiers));
-        if link_hover(&br_keys, &vis_keys, &metrics_keys, pad, at) {
-            link_tip(cx, &vis_keys, &metrics_keys, pad);
-            pane_m5.send(());
+    .on_modifiers_changed({
+        let tip_host = bk.host_key.clone();
+        move |e: &olo_kit::ModifiersChangedEvent, cx| {
+            let at = vis_keys.pointer.get().filter(|_| olo_kit::keys::opens_links(&e.modifiers));
+            if link_hover(&br_keys, &vis_keys, &metrics_keys, pad, at) {
+                link_tip(cx, &vis_keys, &metrics_keys, pad, is_local, &tip_host);
+                pane_m5.send(());
+            }
         }
     })
-    .on_hover(move |over: &bool, cx| {
-        if !*over {
-            vis_left.pointer.set(None);
-            if vis_left.hover.borrow_mut().take().is_some() {
-                link_tip(cx, &vis_left, &metrics_left, pad);
-                pane_m6.send(());
+    .on_hover({
+        let tip_host = bk.host_key.clone();
+        move |over: &bool, cx| {
+            if !*over {
+                vis_left.pointer.set(None);
+                if vis_left.hover.borrow_mut().take().is_some() {
+                    link_tip(cx, &vis_left, &metrics_left, pad, is_local, &tip_host);
+                    pane_m6.send(());
+                }
             }
         }
     })

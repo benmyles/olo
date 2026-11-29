@@ -225,10 +225,8 @@ fn conn_state_str(s: &HostConnState) -> (&'static str, Option<String>) {
 /// that other, Astra R2 #2): a host's label, as written, then in any
 /// case, then its key.
 fn find_host_key(st: &HubState, host: &str) -> Option<String> {
-    if let Some(key) = host.strip_prefix(crate::hub::KEY_AUTHORITY)
-        && let Some(h) = st.hosts.get(key).filter(|h| !h.is_local)
-    {
-        return Some(h.key.clone());
+    if let Some(key) = host.strip_prefix(crate::hub::KEY_AUTHORITY) {
+        return st.hosts.get(key).filter(|h| !h.is_local).map(|h| h.key.clone());
     }
     if let Some(h) = st.hosts.values().find(|h| !h.is_local && h.label == host) {
         return Some(h.key.clone());
@@ -393,7 +391,7 @@ fn resolve_host(state: &Arc<Mutex<HubState>>, host: &str) -> Result<ResolvedHost
     };
     let helper_ready = helper_is_current(&h.helper, h.helper_current);
     let policy = helper_policy(st.settings.host_helper, st.settings.helper_hosts.get(&key).map(String::as_str));
-    let authority = crate::hub::tracker_authority(&st.hosts, h);
+    let authority = if host.starts_with(crate::hub::KEY_AUTHORITY) { format!("{}{key}", crate::hub::KEY_AUTHORITY) } else { crate::hub::tracker_authority(&st.hosts, h) };
     Ok(ResolvedHost { key, label: h.label.clone(), authority, target, pool, askpass, helper_ready, helper_policy: policy })
 }
 

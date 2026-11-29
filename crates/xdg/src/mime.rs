@@ -300,7 +300,10 @@ fn utf8_prefix(bytes: &[u8]) -> bool {
 /// for file: URLs.
 pub fn for_url(url: &str) -> String {
     match url.split_once(':') {
-        Some(("file", rest)) => for_path(Path::new(rest.trim_start_matches("//"))),
+        Some((scheme, _)) if scheme.eq_ignore_ascii_case("file") => match crate::open::parse_local_file_url(url) {
+            Some(path) => for_path(&path),
+            None => "x-scheme-handler/file".to_owned(),
+        },
         Some((scheme, _)) if !scheme.is_empty() => format!("x-scheme-handler/{}", scheme.to_lowercase()),
         _ => for_path(Path::new(url)),
     }

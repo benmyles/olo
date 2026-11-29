@@ -1466,6 +1466,122 @@ pub enum HostPin {
     MustMatch(Option<(u64, u64)>),
 }
 
+/// How a URL clicked in a terminal pane (plain text or OSC 8) should be opened.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum PaneLinkAction {
+    /// Explicit `rex://HOST/PATH` or `rex://local/PATH`: open/reveal directly in Tracker.
+    OpenTrackerUri(String),
+    /// A valid local `file:` URI in a local pane: open directly with its desktop handler.
+    OpenLocalFile(PathBuf),
+    /// A valid `file:` URI naming an absolute path on a remote pane's host: reveal in Tracker.
+    RevealRemoteAbsPath(String),
+    /// A malformed, unrepresentable, or foreign-host `file:` URI that must never fall through.
+    Invalid(String),
+    /// A non-file URL (`https://`, `http://localhost:…`, etc.).
+    OpenUrl,
+}
+
+/// Known host names/aliases for matching an explicit `file://HOST/…` authority
+/// Collects hostnames and unambiguous aliases valid for matching a `file://HOST/…`
+/// authority against a remote `HostRuntime`:
+/// - Actual SSH endpoint names (`target.host`, plus short DNS label if not an IP)
+///   always match this host.
+/// - Display label and key match ONLY when they do not collide with another
+///   configured host's SSH endpoint (so a host labeled `beta.example` cannot
+///   hijack `file://beta.example/…` when another host connects at `beta.example`).
+pub(crate) fn host_known_names_in(hosts: &HashMap<String, HostRuntime>, host_key: &str) -> Vec<String> {
+    let Some(h) = hosts.get(host_key) else { return Vec::new() };
+    let mut names = Vec::new();
+    let mut push = |s: &str| {
+        let t = s.trim();
+        let t = t.strip_suffix('.').unwrap_or(t);
+        if !t.is_empty() && !names.iter().any(|existing: &String| existing.eq_ignore_ascii_case(t)) {
+            names.push(t.to_owned());
+        }
+    };
+    if let Some(RexEndpoint::Ssh { target, .. }) = &h.endpoint {
+        push(&target.host);
+        if target.host.parse::<std::net::IpAddr>().is_err()
+            && let Some((short, _)) = target.host.split_once('.')
+        {
+            push(short);
+        }
+    }
+    let collides_with_other_endpoint = |candidate: &str| -> bool {
+        let c = candidate.trim();
+        let c = c.strip_suffix('.').unwrap_or(c);
+        if c.is_empty() {
+            return false;
+        }
+        hosts.iter().any(|(k, other)| {
+            k != host_key
+                && !other.is_local
+                && matches!(&other.endpoint, Some(RexEndpoint::Ssh { target, .. }) if {
+                    let ep = target.host.trim();
+                    let ep = ep.strip_suffix('.').unwrap_or(ep);
+                    ep.eq_ignore_ascii_case(c)
+                        || (ep.parse::<std::net::IpAddr>().is_err()
+                            && ep.split_once('.').is_some_and(|(short, _)| short.eq_ignore_ascii_case(c)))
+                })
+        })
+    };
+    if !collides_with_other_endpoint(&h.label) {
+        push(&h.label);
+    }
+    if !collides_with_other_endpoint(&h.key) {
+        push(&h.key);
+    }
+    names
+}
+
+pub(crate) fn tracker_unreachable_reason(st: &HubState, host_key: &str) -> &'static str {
+    if st.hosts.get(host_key).is_some_and(|h| h.conn_state == HostConnState::Connected) { "That host’s files aren’t reachable in Tracker." } else { "That host is no longer connected." }
+}
+
+pub(crate) fn classify_pane_link(is_local: bool, known_host_names: &[&str], url: &str) -> PaneLinkAction {
+    if url.starts_with(olo_kit_base::tracker::REX_SCHEME) {
+        return PaneLinkAction::OpenTrackerUri(url.to_owned());
+    }
+    if crate::links::is_file_url(url) {
+        let Some((authority, path)) = crate::links::parse_file_url(url) else {
+            return PaneLinkAction::Invalid(format!("“{url}” isn’t a valid file link."));
+        };
+        if is_local {
+            if !crate::links::is_local_hostname(authority) {
+                return PaneLinkAction::Invalid(format!("“{url}” points to another computer ({authority})."));
+            }
+            return PaneLinkAction::OpenLocalFile(PathBuf::from(path));
+        }
+        if !crate::links::authority_matches_host(authority, known_host_names) {
+            return PaneLinkAction::Invalid(format!("“{url}” points to another computer ({authority})."));
+        }
+        let Some(canon) = crate::links::canonical_remote_abs_for_rex(&path) else {
+            return PaneLinkAction::Invalid(format!("“{path}” can’t be opened remotely via Tracker."));
+        };
+        return PaneLinkAction::RevealRemoteAbsPath(canon);
+    }
+    PaneLinkAction::OpenUrl
+}
+
+/// Validate a remote `olo open file:...` URI and format its immutable
+/// `rex://id:KEY/PATH` target for Tracker (immune to host label collisions and
+/// reserved `"Local"` labels).
+pub(crate) fn classify_remote_bridge_file_uri(host_key: &str, tracker_reachable: bool, known_host_names: &[&str], target: &str) -> Result<String, String> {
+    let Some((authority, path)) = crate::links::parse_file_url(target) else {
+        return Err(format!("olo: invalid file URI: {target}"));
+    };
+    if !crate::links::authority_matches_host(authority, known_host_names) {
+        return Err(format!("olo: file URI points to another computer ({authority}): {target}"));
+    }
+    let Some(canon) = crate::links::canonical_remote_abs_for_rex(&path) else {
+        return Err(format!("olo: path can’t be opened remotely via Tracker: {path}"));
+    };
+    if !tracker_reachable {
+        return Err("olo: that host’s files aren’t reachable in Tracker".to_owned());
+    }
+    Ok(olo_kit_base::tracker::RexPath::new(format!("{KEY_AUTHORITY}{host_key}"), &canon).to_uri())
+}
+
 /// How Rex names a host by its key in a Tracker `rex://` URI
 /// (`rex://id:KEY/…`): the files service takes it as that host's key
 /// alone; a name without it as it always has (a host's label first, so
@@ -6512,11 +6628,11 @@ impl RexHub {
             });
             return;
         }
-        let (is_local, host_label, pwd) = {
+        let (is_local, pwd) = {
             let st = self.state.lock().unwrap_or_else(|e| e.into_inner());
             let pwd = st.blocks.get(key).map(|b| b.lock().unwrap_or_else(|e| e.into_inner()).pwd.clone()).unwrap_or_default();
-            let h = st.hosts.get(&key.host_key);
-            (h.is_some_and(|h| h.is_local), h.map(|h| h.label.clone()).unwrap_or_default(), pwd)
+            let is_local = st.hosts.get(&key.host_key).is_some_and(|h| h.is_local);
+            (is_local, pwd)
         };
         let resolved = Self::resolve_pane_path(&path, &pwd);
         let target = if is_local {
@@ -6532,8 +6648,40 @@ impl RexHub {
             };
             expanded
         } else {
-            olo_kit_base::tracker::RexPath::new(host_label, &resolved).to_uri()
+            let reason = {
+                let st = self.state.lock().unwrap_or_else(|e| e.into_inner());
+                (!crate::files_sock::tracker_reaches(&st, &key.host_key)).then(|| tracker_unreachable_reason(&st, &key.host_key))
+            };
+            if let Some(why) = reason {
+                feedback.problem("Couldn’t open in Tracker.", why);
+                return;
+            }
+            olo_kit_base::tracker::RexPath::new(format!("{KEY_AUTHORITY}{}", key.host_key), &resolved).to_uri()
         };
+        self.rt.spawn_blocking(move || {
+            if let Err(e) = olo_kit_base::tracker::open_uri(&target) {
+                feedback.problem("Couldn’t open in Tracker.", e);
+            }
+        });
+    }
+
+    /// Reveal an already-decoded absolute path from a remote `file:` URI in
+    /// Tracker using the host's immutable `id:KEY` authority (immune to host
+    /// label renames during IPC) without trimming trailing spaces.
+    fn reveal_remote_abs_path_in_tracker(&self, host_key: &str, abs_path: String, feedback: Feedback) {
+        let Some(canon) = crate::links::canonical_remote_abs_for_rex(&abs_path) else {
+            feedback.problem("Couldn’t open in Tracker.", format!("“{abs_path}” can’t be opened remotely via Tracker."));
+            return;
+        };
+        let reason = {
+            let st = self.state.lock().unwrap_or_else(|e| e.into_inner());
+            (!crate::files_sock::tracker_reaches(&st, host_key)).then(|| tracker_unreachable_reason(&st, host_key))
+        };
+        if let Some(why) = reason {
+            feedback.problem("Couldn’t open in Tracker.", why);
+            return;
+        }
+        let target = olo_kit_base::tracker::RexPath::new(format!("{KEY_AUTHORITY}{host_key}"), &canon).to_uri();
         self.rt.spawn_blocking(move || {
             if let Err(e) = olo_kit_base::tracker::open_uri(&target) {
                 feedback.problem("Couldn’t open in Tracker.", e);
@@ -6551,10 +6699,11 @@ impl RexHub {
     /// own preview, whole in memory and shown in an overlay of its own, was
     /// "some weird crippled viewer type thing", Ben, 2026-11-24.)
     pub fn quick_look_path(&self, key: &BlockKey, path: String, feedback: Feedback) -> Option<tokio::task::AbortHandle> {
-        let (is_local, pwd) = {
+        let (is_local, pwd, host_instance) = {
             let st = self.state.lock().unwrap_or_else(|e| e.into_inner());
             let pwd = st.blocks.get(key).map(|b| b.lock().unwrap_or_else(|e| e.into_inner()).pwd.clone()).unwrap_or_default();
-            (st.hosts.get(&key.host_key).is_some_and(|h| h.is_local), pwd)
+            let h = st.hosts.get(&key.host_key);
+            (h.is_some_and(|h| h.is_local), pwd, h.map(|h| h.host_instance_id))
         };
         if is_local {
             let p = PathBuf::from(&path);
@@ -6649,10 +6798,30 @@ impl RexHub {
                     let msg = e.to_string();
                     let lower = msg.to_ascii_lowercase();
                     if lower.contains("is a directory") || lower.contains("not a regular file") {
-                        let resolved = RexHub::resolve_pane_path(&path, &pwd);
-                        let uri = olo_kit_base::tracker::RexPath::new(&host, &resolved).to_uri();
-                        if let Err(err) = tokio::task::spawn_blocking(move || olo_kit_base::tracker::open_uri(&uri)).await.unwrap_or_else(|je| Err(std::io::Error::other(je.to_string()))) {
-                            feedback.problem("Couldn’t open the folder in Tracker.", err);
+                        let resolved = if path.starts_with('/') { path.clone() } else { RexHub::resolve_pane_path(&path, &pwd) };
+                        let checked = if resolved.starts_with('/') { crate::links::canonical_remote_abs_for_rex(&resolved) } else { Some(resolved) };
+                        let Some(canon) = checked else {
+                            feedback.problem("Couldn’t open the folder in Tracker.", format!("“{path}” can’t be opened remotely via Tracker."));
+                            return;
+                        };
+                        let reason = {
+                            let st = inner.state.lock().unwrap_or_else(|e| e.into_inner());
+                            let same_instance = host_instance.is_some_and(|id| st.hosts.get(&bk.host_key).is_some_and(|h| h.host_instance_id == id));
+                            if !same_instance {
+                                Some("That host’s connection changed.")
+                            } else if !crate::files_sock::tracker_reaches(&st, &bk.host_key) {
+                                Some(tracker_unreachable_reason(&st, &bk.host_key))
+                            } else {
+                                None
+                            }
+                        };
+                        if let Some(why) = reason {
+                            feedback.problem("Couldn’t open the folder in Tracker.", why);
+                        } else {
+                            let uri = olo_kit_base::tracker::RexPath::new(format!("{KEY_AUTHORITY}{}", bk.host_key), &canon).to_uri();
+                            if let Err(err) = tokio::task::spawn_blocking(move || olo_kit_base::tracker::open_uri(&uri)).await.unwrap_or_else(|je| Err(std::io::Error::other(je.to_string()))) {
+                                feedback.problem("Couldn’t open the folder in Tracker.", err);
+                            }
                         }
                     } else {
                         feedback.problem("Couldn’t copy the file from the host.", e);
@@ -6920,22 +7089,54 @@ impl RexHub {
         (self.notify)(HubNotice::StateChanged);
     }
 
-    pub fn open_link_from_pane(&self, key: &BlockKey, url: String, feedback: Feedback) {
-        // `rex://HOST/PATH` and `rex://local/PATH` URIs always open/reveal in Olo Tracker.
-        if url.starts_with(olo_kit_base::tracker::REX_SCHEME) {
-            self.rt.spawn_blocking(move || {
-                if let Err(e) = olo_kit_base::tracker::open_uri(&url) {
-                    feedback.problem("Couldn’t open in Tracker.", e);
-                }
-            });
-            return;
+    /// Readable `rex://` authority and known hostnames for remote `file:` link
+    /// tooltips, resolved lazily only when hovering a named OSC 8 `file:` link.
+    pub fn remote_link_tip_context(&self, host_key: &str) -> (Option<String>, Vec<String>) {
+        let st = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(h) = st.hosts.get(host_key) else { return (None, Vec::new()) };
+        if h.is_local {
+            return (None, Vec::new());
         }
-        let (is_local, policy) = {
+        (Some(tracker_authority(&st.hosts, h)), host_known_names_in(&st.hosts, host_key))
+    }
+
+    pub fn open_link_from_pane(&self, key: &BlockKey, url: String, feedback: Feedback) {
+        let (is_local, policy, known_names) = {
             let st = self.state.lock().unwrap_or_else(|e| e.into_inner());
-            let is_local = st.hosts.get(&key.host_key).is_some_and(|h| h.is_local);
+            let h = st.hosts.get(&key.host_key);
+            let is_local = h.is_some_and(|h| h.is_local);
             let policy = st.settings.policy_for_host(&key.host_key, is_local);
-            (is_local, policy)
+            let known_names = host_known_names_in(&st.hosts, &key.host_key);
+            (is_local, policy, known_names)
         };
+        let name_refs: Vec<&str> = known_names.iter().map(String::as_str).collect();
+        match classify_pane_link(is_local, &name_refs, &url) {
+            PaneLinkAction::OpenTrackerUri(uri) => {
+                self.rt.spawn_blocking(move || {
+                    if let Err(e) = olo_kit_base::tracker::open_uri(&uri) {
+                        feedback.problem("Couldn’t open in Tracker.", e);
+                    }
+                });
+                return;
+            }
+            PaneLinkAction::OpenLocalFile(path) => {
+                self.rt.spawn_blocking(move || {
+                    if let Err(e) = olo_xdg::open::open(&olo_xdg::open::Target::Path(path)) {
+                        feedback.problem("Couldn’t open the file.", e);
+                    }
+                });
+                return;
+            }
+            PaneLinkAction::RevealRemoteAbsPath(path) => {
+                self.reveal_remote_abs_path_in_tracker(&key.host_key, path, feedback);
+                return;
+            }
+            PaneLinkAction::Invalid(why) => {
+                feedback.problem("Couldn’t open the link.", why);
+                return;
+            }
+            PaneLinkAction::OpenUrl => {}
+        }
         let bk = key.clone();
         let inner = self.inner.clone();
         self.rt.spawn(async move {
@@ -12092,21 +12293,50 @@ usage: olo sync PATH [--from-host | --to-host | --two-way] [--mirror] [--shallow
                 crate::bridge::open_uri_in_tracker(target);
                 return Some(json!({ "ok": true, "stdout": format!("Opening {target} in Tracker\n") }));
             }
-            // A file of a far host's, by its path (its `xdg-open FILE`,
-            // `olo open PATH`): not this computer's file at that path, as
-            // it was opened before, but the host's, copied here and opened
-            // in its app as Quick Look does.
+            // A `file:` URI from a remote host (`olo open file:///PATH` or `file:/PATH`):
+            // validate authority against that host and reveal in Tracker using its
+            // immutable `id:KEY` authority (works for files & folders without requiring
+            // a session/block, and never collides with a host labeled `Local`).
             if action == "olo.open"
                 && !is_local
-                && let Some(path) = args.as_ref().and_then(|a| a.get("target")).and_then(Value::as_str).filter(|t| t.starts_with('/'))
+                && let Some(target) = args.as_ref().and_then(|a| a.get("target")).and_then(Value::as_str).filter(|t| crate::links::is_file_url(t))
             {
                 if !policy.allow_open_url {
                     return None;
                 }
+                let (reachable, known_names) = {
+                    let st = self.state.lock().unwrap_or_else(|e| e.into_inner());
+                    let reachable = crate::files_sock::tracker_reaches(&st, host_key);
+                    let names = host_known_names_in(&st.hosts, host_key);
+                    (reachable, names)
+                };
+                let name_refs: Vec<&str> = known_names.iter().map(String::as_str).collect();
+                match classify_remote_bridge_file_uri(host_key, reachable, &name_refs, target) {
+                    Ok(uri) => {
+                        crate::bridge::open_uri_in_tracker(&uri);
+                        return Some(json!({ "ok": true, "stdout": format!("Opening {uri} in Tracker\n") }));
+                    }
+                    Err(stderr) => {
+                        return Some(json!({ "ok": false, "stderr": format!("{stderr}\n") }));
+                    }
+                }
+            }
+            // A bare absolute path of a far host's (`xdg-open FILE`, `olo open /PATH`):
+            // copied here and opened in its app as Quick Look does (falling back to
+            // Tracker via `id:KEY` for directories).
+            if action == "olo.open"
+                && !is_local
+                && let Some(target) = args.as_ref().and_then(|a| a.get("target")).and_then(Value::as_str)
+                && target.starts_with('/')
+            {
+                if !policy.allow_open_url {
+                    return None;
+                }
+                let path = target.to_owned();
                 let (Some(session_id), Some(block_id)) = (session_id.clone(), block_id.clone()) else {
                     return Some(json!({ "ok": false, "stderr": "olo: a file is opened from a pane of a Rex session\n" }));
                 };
-                (self.notify)(HubNotice::OpenHostFile(BlockKey { host_key: host_key.to_owned(), session_id, block_id }, path.to_owned()));
+                (self.notify)(HubNotice::OpenHostFile(BlockKey { host_key: host_key.to_owned(), session_id, block_id }, path.clone()));
                 return Some(json!({ "ok": true, "stdout": format!("Opening {path} on the Olo desktop\n") }));
             }
             match action.as_str() {
@@ -13121,6 +13351,75 @@ mod tests {
         assert_eq!(tracker_place(false, "dev-box", &live(&["/srv/work tree"]), Some("/srv/other"), None), TrackerPlace::There("rex://dev-box/srv/work%20tree".into()));
         assert_eq!(tracker_place(false, "dev-box", &live(&[]), Some("/srv/worktrees/agent-a"), None), TrackerPlace::There("rex://dev-box/srv/worktrees/agent-a".into()));
         assert_eq!(tracker_place(false, "Dev Box", &live(&[]), None, Some("/home/you")), TrackerPlace::There("rex://Dev%20Box/~".into()));
+    }
+
+    #[test]
+    fn pane_file_links_resolve_on_remote_host_instead_of_local_desktop() {
+        let host_a = ["build-a", "build-a.example.com"];
+        // Remote OSC 8 file: URI (triple-slash and single-slash) reveals on that remote host.
+        assert_eq!(
+            classify_pane_link(false, &host_a, "file:///var/tmp/olo-agents/opus-mail/search-light-1.png"),
+            PaneLinkAction::RevealRemoteAbsPath("/var/tmp/olo-agents/opus-mail/search-light-1.png".into())
+        );
+        assert_eq!(classify_pane_link(false, &host_a, "file:/var/tmp/shot.png"), PaneLinkAction::RevealRemoteAbsPath("/var/tmp/shot.png".into()));
+        // Same-host authority + percent-encoding + trailing space + fragment.
+        assert_eq!(classify_pane_link(false, &host_a, "FILE://build-a/var/tmp/shot%201.png#L4"), PaneLinkAction::RevealRemoteAbsPath("/var/tmp/shot 1.png".into()));
+        assert_eq!(classify_pane_link(false, &host_a, "file:///var/tmp/report%20"), PaneLinkAction::RevealRemoteAbsPath("/var/tmp/report ".into()));
+        assert_eq!(classify_pane_link(false, &host_a, "file://localhost/var/tmp/a.png"), PaneLinkAction::RevealRemoteAbsPath("/var/tmp/a.png".into()));
+        // Foreign remote host authority is rejected instead of opening A's copy.
+        assert!(matches!(classify_pane_link(false, &host_a, "file://build-b/srv/report.pdf"), PaneLinkAction::Invalid(_)));
+        // Literal root `/~` cannot be distinguished from `$HOME` in rex://HOST/~/… and is rejected.
+        assert!(matches!(classify_pane_link(false, &host_a, "file:///~/notes"), PaneLinkAction::Invalid(_)));
+        // Malformed, relative, dot-only, invalid-%-escape, and NUL remote file: URIs never fall through.
+        for bad in ["file://", "file:relative.png", "file://./var/tmp/a.png", "file:///var/tmp/a%00b", "file:///var/tmp/a%2G.png", "file:///var/tmp/a%+0.png"] {
+            assert!(matches!(classify_pane_link(false, &host_a, bad), PaneLinkAction::Invalid(_)), "expected Invalid for remote {bad}");
+        }
+        // Local file: URI keeps direct local-handler dispatch (OpenLocalFile) and rejects foreign/dot-only authorities.
+        assert_eq!(classify_pane_link(true, &[], "file:///home/dev/a.png"), PaneLinkAction::OpenLocalFile(PathBuf::from("/home/dev/a.png")));
+        assert_eq!(classify_pane_link(true, &[], "file:/home/dev/a.png"), PaneLinkAction::OpenLocalFile(PathBuf::from("/home/dev/a.png")));
+        assert_eq!(classify_pane_link(true, &[], "file://localhost/home/dev/a.png"), PaneLinkAction::OpenLocalFile(PathBuf::from("/home/dev/a.png")));
+        assert!(matches!(classify_pane_link(true, &[], "file://other-box.invalid/var/tmp/a.png"), PaneLinkAction::Invalid(_)));
+        assert!(matches!(classify_pane_link(true, &[], "file://./etc/passwd"), PaneLinkAction::Invalid(_)));
+        // rex:// and https:// keep their dedicated paths.
+        assert_eq!(classify_pane_link(false, &host_a, "rex://dev-box/var/tmp/a.png"), PaneLinkAction::OpenTrackerUri("rex://dev-box/var/tmp/a.png".into()));
+        assert_eq!(classify_pane_link(false, &host_a, "https://example.com/docs"), PaneLinkAction::OpenUrl);
+
+        // Remote bridge `olo open file:...` on a remote host labeled `Local` uses tagged `id:KEY`
+        // for both files and directories, preserves trailing spaces & newlines, and rejects foreign hosts / `/~/…`.
+        let mut hosts = HashMap::new();
+        let mut host_a_rt = host_over_ssh("remote-k1", "Local", 1, 1);
+        host_a_rt.endpoint = Some(RexEndpoint::parse("ssh://you@alpha.example", Arc::new(SshSessionPool::default()), None).unwrap());
+        host_a_rt.label = "beta.example".into();
+        let mut host_b_rt = host_over_ssh("remote-k2", "Beta", 2, 1);
+        host_b_rt.endpoint = Some(RexEndpoint::parse("ssh://you@beta.example", Arc::new(SshSessionPool::default()), None).unwrap());
+        hosts.insert("remote-k1".into(), host_a_rt);
+        hosts.insert("remote-k2".into(), host_b_rt);
+        let names = host_known_names_in(&hosts, "remote-k1");
+        let refs: Vec<&str> = names.iter().map(String::as_str).collect();
+        // Host A's display label `beta.example` collides with Host B's actual SSH endpoint and must NOT match Host A.
+        assert!(classify_remote_bridge_file_uri("remote-k1", true, &refs, "file://beta.example/srv/report").is_err());
+        assert!(matches!(classify_pane_link(false, &refs, "file://beta.example/srv/report"), PaneLinkAction::Invalid(_)));
+        assert_eq!(classify_remote_bridge_file_uri("remote-k1", true, &refs, "file://alpha.example/var/tmp/reports"), Ok("rex://id:remote-k1/var/tmp/reports".into()));
+        assert_eq!(classify_remote_bridge_file_uri("remote-k1", true, &refs, "file:/var/tmp/report%20"), Ok("rex://id:remote-k1/var/tmp/report%20".into()));
+        assert_eq!(classify_remote_bridge_file_uri("remote-k1", true, &refs, "file:///var/tmp/report%0A"), Ok("rex://id:remote-k1/var/tmp/report%0A".into()));
+        assert!(classify_remote_bridge_file_uri("remote-k1", true, &refs, "file://build-b/var/tmp/x.png").is_err());
+        assert!(classify_remote_bridge_file_uri("remote-k1", true, &refs, "file:///~/notes").is_err());
+        assert!(classify_remote_bridge_file_uri("remote-k1", true, &refs, "file:///~/../etc/hosts").is_err());
+        assert!(classify_remote_bridge_file_uri("remote-k1", true, &refs, "file:///~/..").is_err());
+        assert!(classify_remote_bridge_file_uri("remote-k1", false, &refs, "file:///var/tmp/x.png").is_err());
+
+        // Tagged `id:KEY` lookup never falls back to another host labeled `id:KEY` when KEY is removed,
+        // and replies to tagged `id:KEY` requests preserve the tagged authority even if the host has a unique label.
+        let hub = RexHub::test_offline(|_| {});
+        {
+            let mut st = hub.state.lock().unwrap();
+            st.hosts.insert("a".into(), host_over_ssh("a", "Build", 1, 1));
+            st.hosts.insert("b".into(), host_over_ssh("b", "id:missing", 2, 1));
+        }
+        assert_eq!(crate::files_sock::find_host_key_for_test(&hub.state.lock().unwrap(), "id:missing"), None);
+        assert_eq!(crate::files_sock::answers_name_for_test(&hub.state, "id:a").as_deref(), Ok("id:a"));
+        assert_eq!(tracker_unreachable_reason(&hub.state.lock().unwrap(), "a"), "That host’s files aren’t reachable in Tracker.");
+        assert_eq!(tracker_unreachable_reason(&hub.state.lock().unwrap(), "gone"), "That host is no longer connected.");
     }
 
     /// A connected host reached over SSH, as Tracker reaches it: the

@@ -90,8 +90,11 @@ impl RexPath {
     }
 
     /// Construct a `RexPath` from a host label and a path on that host.
+    /// Explicit absolute paths keep exact characters (including trailing spaces
+    /// and newlines) intact without trimming.
     pub fn new(host: impl Into<String>, path: impl AsRef<str>) -> Self {
-        let raw = path.as_ref().trim();
+        let s = path.as_ref();
+        let raw = if s.starts_with('/') { s } else { s.trim() };
         let norm = if raw == "~" || raw.starts_with("~/") {
             normalize_remote_path(&format!("/{raw}"))
         } else if raw.starts_with('/') {

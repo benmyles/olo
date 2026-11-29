@@ -24,11 +24,12 @@ pub enum Target {
 }
 
 impl Target {
-    /// A path, a file: URL, or any other URL.
+    /// A path, a local `file:` URL (RFC 8089: empty authority, `localhost`, or
+    /// minimal single-slash `file:/path`), or any other URL.
     pub fn parse(s: &str) -> Target {
-        if let Some(p) = s.strip_prefix("file://") {
-            Target::Path(PathBuf::from(percent_decode(p)))
-        } else if s.contains("://") || s.starts_with("mailto:") {
+        if let Some(path) = parse_local_file_url(s) {
+            Target::Path(path)
+        } else if is_file_scheme(s) || s.contains("://") || s.starts_with("mailto:") {
             Target::Url(s.to_owned())
         } else {
             Target::Path(PathBuf::from(s))
@@ -43,23 +44,141 @@ impl Target {
     }
 }
 
-fn percent_decode(s: &str) -> String {
+/// True when `s` starts with the `file:` scheme (case-insensitive).
+pub(crate) fn is_file_scheme(s: &str) -> bool {
+    s.get(..5).is_some_and(|p| p.eq_ignore_ascii_case("file:"))
+}
+
+/// Validate a non-empty RFC 8089 / RFC 3986 file URI host authority.
+fn is_valid_local_file_authority(auth: &str) -> bool {
+    if auth.is_empty() {
+        return true;
+    }
+    if auth.bytes().any(|b| b <= 0x20 || b == 0x7f || matches!(b, b'?' | b'#' | b'@' | b'\\' | b'/' | b':' | b'[' | b']')) {
+        return false;
+    }
+    let norm = auth.strip_suffix('.').unwrap_or(auth);
+    !norm.is_empty() && !norm.bytes().all(|b| b == b'.')
+}
+
+fn local_hostname() -> Option<String> {
+    #[cfg(unix)]
+    {
+        let mut buf = [0u8; 256];
+        // SAFETY: `buf` is valid writable memory of length `buf.len()`.
+        if unsafe { libc::gethostname(buf.as_mut_ptr().cast(), buf.len()) } != 0 {
+            return None;
+        }
+        let len = buf.iter().position(|&b| b == 0).unwrap_or(buf.len());
+        let s = std::str::from_utf8(&buf[..len]).ok()?.trim();
+        (!s.is_empty()).then(|| s.to_owned())
+    }
+    #[cfg(not(unix))]
+    {
+        None
+    }
+}
+
+/// Parse a local RFC 8089 `file:` URI (`file:///path`, `file://localhost/path`,
+/// `file://localhost./path`, `file://<this-hostname>/path`, or minimal
+/// `file:/path`), stripping `?query`/`#fragment` before strict percent-decoding
+/// and rejecting foreign hostnames, malformed authorities or `%` escapes,
+/// non-absolute paths, or embedded NUL bytes.
+pub(crate) fn parse_local_file_url(s: &str) -> Option<PathBuf> {
+    if !is_file_scheme(s) {
+        return None;
+    }
+    let rest = &s[5..];
+    let path_and_tail = if let Some(after) = rest.strip_prefix("//") {
+        if after.starts_with('/') {
+            after
+        } else {
+            let slash = after.find('/')?;
+            let authority = &after[..slash];
+            if !is_valid_local_file_authority(authority) {
+                return None;
+            }
+            let norm = authority.strip_suffix('.').unwrap_or(authority);
+            let is_this_host = norm.eq_ignore_ascii_case("localhost") || local_hostname().is_some_and(|h| norm.eq_ignore_ascii_case(h.strip_suffix('.').unwrap_or(&h)));
+            if !is_this_host {
+                return None;
+            }
+            &after[slash..]
+        }
+    } else if rest.starts_with('/') {
+        rest
+    } else {
+        return None;
+    };
+    let path_encoded = match path_and_tail.find(['?', '#']) {
+        Some(i) => &path_and_tail[..i],
+        None => path_and_tail,
+    };
+    let bytes = percent_decode_bytes_strict(path_encoded)?;
+    if bytes.is_empty() || bytes[0] != b'/' || bytes.contains(&0) {
+        return None;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStringExt;
+        Some(PathBuf::from(OsString::from_vec(bytes)))
+    }
+    #[cfg(not(unix))]
+    {
+        Some(PathBuf::from(String::from_utf8_lossy(&bytes).into_owned()))
+    }
+}
+
+fn percent_decode_bytes_strict(s: &str) -> Option<Vec<u8>> {
     let b = s.as_bytes();
     let mut out = Vec::with_capacity(b.len());
     let mut i = 0;
     while i < b.len() {
-        if b[i] == b'%'
-            && i + 2 < b.len()
-            && let Ok(v) = u8::from_str_radix(std::str::from_utf8(&b[i + 1..i + 3]).unwrap_or("x"), 16)
-        {
-            out.push(v);
+        if b[i] == b'%' {
+            if i + 2 >= b.len() || !b[i + 1].is_ascii_hexdigit() || !b[i + 2].is_ascii_hexdigit() {
+                return None;
+            }
+            let hi = (b[i + 1] as char).to_digit(16)? as u8;
+            let lo = (b[i + 2] as char).to_digit(16)? as u8;
+            out.push((hi << 4) | lo);
             i += 3;
         } else {
             out.push(b[i]);
             i += 1;
         }
     }
-    String::from_utf8_lossy(&out).into_owned()
+    Some(out)
+}
+
+/// Format a local filesystem path as a percent-encoded RFC 8089 `file://` URI
+/// for desktop entries taking `%u` / `%U` so `#`, `?`, `%`, spaces, relative
+/// paths, and raw Unix bytes round-trip safely.
+fn path_to_file_url(path: &Path) -> OsString {
+    let abs: std::borrow::Cow<'_, Path> = if path.is_absolute() {
+        std::borrow::Cow::Borrowed(path)
+    } else if let Ok(cwd) = std::env::current_dir() {
+        std::borrow::Cow::Owned(cwd.join(path))
+    } else {
+        std::borrow::Cow::Borrowed(path)
+    };
+    #[cfg(unix)]
+    let bytes = {
+        use std::os::unix::ffi::OsStrExt;
+        abs.as_os_str().as_bytes()
+    };
+    #[cfg(not(unix))]
+    let bytes = abs.as_os_str().as_encoded_bytes();
+
+    let mut out = String::with_capacity(7 + bytes.len());
+    out.push_str("file://");
+    for &b in bytes {
+        if b.is_ascii_alphanumeric() || matches!(b, b'/' | b'-' | b'_' | b'.' | b'~') {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    OsString::from(out)
 }
 
 /// Who opens a type.
@@ -773,7 +892,7 @@ pub fn launch_line(entry: &DesktopEntry) -> Option<Vec<OsString>> {
 fn command_line_for(entry: &DesktopEntry, target: Option<&Target>) -> Option<Vec<OsString>> {
     let exec = entry.exec.as_ref()?;
     let (as_file, as_url): (Option<OsString>, Option<OsString>) = match target {
-        Some(Target::Path(p)) => (Some(p.clone().into_os_string()), Some(format!("file://{}", p.display()).into())),
+        Some(Target::Path(p)) => (Some(p.clone().into_os_string()), Some(path_to_file_url(p))),
         Some(Target::Url(u)) => (Some(u.into()), Some(u.into())),
         None => (None, None),
     };
@@ -812,6 +931,61 @@ fn command_line_for(entry: &DesktopEntry, target: Option<&Target>) -> Option<Vec
     (!argv.is_empty()).then_some(argv)
 }
 
+/// Expand a desktop entry's `Exec` line for a multi-path batch (`%F` / `%U`),
+/// splicing every path directly at the actual field-code token while walking
+/// parsed Exec words (so literal flags matching a path or escaped `%%U` tokens
+/// never confuse placement or format). Returns `None` if `entry` has no Exec
+/// line or does not contain a `%F`/`%U` multi-file placeholder.
+fn command_line_for_many(entry: &DesktopEntry, paths: &[PathBuf]) -> Option<Vec<OsString>> {
+    let exec = entry.exec.as_ref()?;
+    let words = split_exec(exec);
+    if !words.iter().any(|w| matches!(w.as_str(), "%F" | "%U")) {
+        return None;
+    }
+    let mut argv = Vec::new();
+    for word in words {
+        match word.as_str() {
+            "%F" => argv.extend(paths.iter().map(|p| p.clone().into_os_string())),
+            "%U" => argv.extend(paths.iter().map(|p| path_to_file_url(p))),
+            "%f" => {
+                if let Some(first) = paths.first() {
+                    argv.push(first.clone().into_os_string());
+                }
+            }
+            "%u" => {
+                if let Some(first) = paths.first() {
+                    argv.push(path_to_file_url(first));
+                }
+            }
+            "%i" => {
+                if let Some(icon) = &entry.icon {
+                    argv.push("--icon".into());
+                    argv.push(icon.into());
+                }
+            }
+            "%c" => argv.push(entry.name.clone().into()),
+            "%k" => argv.push(entry.path.clone().into_os_string()),
+            w if w.len() == 2 && w.starts_with('%') => {}
+            w => argv.push(w.replace("%%", "%").into()),
+        }
+    }
+    if entry.terminal {
+        let mut t: Vec<OsString> = vec!["olo-terminal".into(), "-e".into()];
+        t.extend(argv);
+        argv = t;
+    }
+    (!argv.is_empty()).then_some(argv)
+}
+
+/// Reject non-UTF-8 arguments before spawning an Olo binary (including via a
+/// `Terminal=true` or `olo.*.desktop` entry), since Olo apps read `std::env::args()`.
+fn check_ours_utf8_argv(argv: &[OsString]) -> io::Result<()> {
+    if argv.first().is_some_and(|p| crate::scope::ours(p)) && argv.iter().any(|a| a.to_str().is_none()) {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "Olo applications cannot open a non-UTF-8 path"));
+    }
+    Ok(())
+}
+
 /// Split an Exec value into words, honouring its double quotes and
 /// backslash escapes.
 fn split_exec(exec: &str) -> Vec<String> {
@@ -842,50 +1016,85 @@ fn split_exec(exec: &str) -> Vec<String> {
     words
 }
 
-/// Open `target` with its handler, detached from us.
-pub fn open(target: &Target) -> io::Result<()> {
+enum OpenPlan {
+    Direct(Vec<OsString>),
+    DesktopEntry { argv: Vec<OsString>, app_id: String },
+}
+
+fn resolve_open_plan(target: &Target) -> io::Result<OpenPlan> {
+    resolve_open_plan_with(target, handler_cached)
+}
+
+fn resolve_open_plan_with<F>(target: &Target, lookup: F) -> io::Result<OpenPlan>
+where
+    F: FnOnce(&str) -> Option<Handler>,
+{
+    let owned;
+    let target = match target {
+        Target::Url(u) if is_file_scheme(u) => match parse_local_file_url(u) {
+            Some(p) => {
+                owned = Target::Path(p);
+                &owned
+            }
+            None => return Err(io::Error::new(io::ErrorKind::InvalidInput, format!("invalid or non-local file URI: {u}"))),
+        },
+        other => other,
+    };
     let mime = target.mime();
-    let argv: Vec<OsString> = match handler_cached(&mime) {
+    match lookup(&mime) {
         Some(Handler::Ours(bin)) => {
             let arg: OsString = match target {
-                Target::Path(p) => p.clone().into(),
+                Target::Path(p) => {
+                    if p.to_str().is_none() {
+                        return Err(io::Error::new(io::ErrorKind::InvalidInput, format!("{bin} cannot open a non-UTF-8 path")));
+                    }
+                    p.clone().into()
+                }
                 Target::Url(u) => u.into(),
             };
-            vec![find_program(bin).map(PathBuf::into_os_string).unwrap_or_else(|| bin.into()), arg]
+            Ok(OpenPlan::Direct(vec![find_program(bin).map(PathBuf::into_os_string).unwrap_or_else(|| bin.into()), arg]))
         }
         Some(Handler::Entry(e)) => {
             let argv = command_line(&e, target).ok_or_else(|| io::Error::other(format!("{} has no Exec line", e.name)))?;
-            return spawn_app(&argv, &e.id);
+            check_ours_utf8_argv(&argv)?;
+            Ok(OpenPlan::DesktopEntry { argv, app_id: e.id })
         }
-        None => return Err(io::Error::new(io::ErrorKind::NotFound, format!("no application opens {mime}"))),
-    };
-    spawn(&argv)
+        None => Err(io::Error::new(io::ErrorKind::NotFound, format!("no application opens {mime}"))),
+    }
+}
+
+/// Open `target` with its handler, detached from us.
+pub fn open(target: &Target) -> io::Result<()> {
+    match resolve_open_plan(target)? {
+        OpenPlan::Direct(argv) => spawn(&argv),
+        OpenPlan::DesktopEntry { argv, app_id } => spawn_app(&argv, &app_id),
+    }
 }
 
 /// Open `paths` with `handler` (dropped on an app in Deskbar): ours get
 /// them all as arguments; a desktop entry gets them all at once if its
 /// Exec takes several (%F %U), else is started once for each.
 pub fn open_with(handler: &Handler, paths: &[PathBuf]) -> io::Result<()> {
-    let Some(first) = paths.first() else { return Ok(()) };
+    if paths.is_empty() {
+        return Ok(());
+    }
     match handler {
         Handler::Ours(bin) => {
+            if paths.iter().any(|p| p.to_str().is_none()) {
+                return Err(io::Error::new(io::ErrorKind::InvalidInput, format!("{bin} cannot open a non-UTF-8 path")));
+            }
             let mut argv = vec![find_program(bin).map(PathBuf::into_os_string).unwrap_or_else(|| bin.into())];
             argv.extend(paths.iter().map(|p| p.clone().into_os_string()));
             spawn(&argv)
         }
         Handler::Entry(e) => {
-            let exec = e.exec.as_deref().unwrap_or_default();
-            if exec.contains("%F") || exec.contains("%U") {
-                let mut argv = command_line(e, &Target::Path(first.clone())).ok_or_else(|| io::Error::other(format!("{} has no Exec line", e.name)))?;
-                let url = |p: &PathBuf| -> OsString { format!("file://{}", p.display()).into() };
-                let at = argv.iter().position(|a| *a == *first.as_os_str() || *a == url(first)).map_or(argv.len(), |i| i + 1);
-                let as_url = exec.contains("%U");
-                let rest: Vec<OsString> = paths[1..].iter().map(|p| if as_url { url(p) } else { p.clone().into_os_string() }).collect();
-                argv.splice(at..at, rest);
+            if let Some(argv) = command_line_for_many(e, paths) {
+                check_ours_utf8_argv(&argv)?;
                 spawn_app(&argv, &e.id)
             } else {
                 for p in paths {
                     let argv = command_line(e, &Target::Path(p.clone())).ok_or_else(|| io::Error::other(format!("{} has no Exec line", e.name)))?;
+                    check_ours_utf8_argv(&argv)?;
                     spawn_app(&argv, &e.id)?;
                 }
                 Ok(())
@@ -1018,8 +1227,114 @@ mod tests {
     #[test]
     fn targets() {
         assert!(matches!(Target::parse("file:///tmp/a%20b"), Target::Path(p) if p == Path::new("/tmp/a b")));
+        assert!(matches!(Target::parse("file:/tmp/a%20b"), Target::Path(p) if p == Path::new("/tmp/a b")));
+        assert!(matches!(Target::parse("FILE://localhost/var/tmp/a%20b.png#L10"), Target::Path(p) if p == Path::new("/var/tmp/a b.png")));
+        assert!(matches!(Target::parse("file://localhost./var/tmp/a.png"), Target::Path(p) if p == Path::new("/var/tmp/a.png")));
+        assert!(matches!(Target::parse("file:///var/tmp/a%23b%3Fc.png?v=1"), Target::Path(p) if p == Path::new("/var/tmp/a#b?c.png")));
         assert!(matches!(Target::parse("https://x"), Target::Url(_)));
         assert!(matches!(Target::parse("/etc/hosts"), Target::Path(_)));
+
+        // Non-local, malformed, dot-only, invalid-%-escape, and NUL file URIs
+        // must never parse as local paths, must never classify as local files,
+        // and must fail with InvalidInput at the open dispatch boundary.
+        for bad in [
+            "file://other-host/var/tmp/x.png",
+            "FILE://other-host/var/tmp/x.png",
+            "file://",
+            "file:relative.png",
+            "file://./var/tmp/x.png",
+            "file://../var/tmp/x.png",
+            "file://localhost../var/tmp/x.png",
+            "file:///tmp/bad%00name.png",
+            "file:///tmp/bad%2G.png",
+            "file:///tmp/delta%+0.png",
+            "file:///tmp/gain%+1.png",
+            "file:///tmp/trunc%",
+        ] {
+            let t = Target::parse(bad);
+            assert!(matches!(t, Target::Url(_)), "expected Url for rejected {bad}, got {t:?}");
+            assert_eq!(t.mime(), "x-scheme-handler/file", "rejected {bad} must not sniff as a local file");
+            let mut looked_up = false;
+            let err = resolve_open_plan_with(&t, |_| {
+                looked_up = true;
+                Some(Handler::Ours("olo-viewer"))
+            })
+            .err()
+            .expect("rejected file URI must not resolve a handler");
+            assert!(!looked_up, "rejected {bad} must fail before handler lookup");
+            assert_eq!(err.kind(), io::ErrorKind::InvalidInput, "expected InvalidInput for {bad}");
+            let open_err = open(&t).unwrap_err();
+            assert_eq!(open_err.kind(), io::ErrorKind::InvalidInput, "open() must reject {bad}");
+        }
+
+        // Valid file: URL passed directly as Target::Url resolves as Target::Path,
+        // using a built-in Olo MIME rule so it never depends on host shared-mime-info.
+        let direct = Target::Url("file:///var/tmp/olo-test-nonexistent.olo-backup".into());
+        assert_eq!(direct.mime(), mime::SETTINGS_BACKUP);
+        let plan = resolve_open_plan_with(&direct, |m| (m == mime::SETTINGS_BACKUP).then_some(Handler::Ours("olo-preferences"))).unwrap();
+        assert!(matches!(plan, OpenPlan::Direct(ref argv) if argv.last().is_some_and(|a| a == "/var/tmp/olo-test-nonexistent.olo-backup")));
+
+        // This computer's own hostname is accepted in local file: URIs (matching GNU `ls --hyperlink`).
+        if let Some(host) = local_hostname() {
+            let own = format!("file://{host}/var/tmp/shot.png");
+            assert!(matches!(Target::parse(&own), Target::Path(p) if p == Path::new("/var/tmp/shot.png")));
+        }
+
+        // `%u` desktop-entry formatting percent-encodes `#`, `?`, `%`, spaces, and resolves relative paths.
+        let entry = DesktopEntry {
+            id: "test-viewer".into(),
+            path: PathBuf::from("/usr/share/applications/test-viewer.desktop"),
+            name: "Test Viewer".into(),
+            generic_name: None,
+            comment: None,
+            exec: Some("test-viewer %u".into()),
+            icon: None,
+            categories: Vec::new(),
+            mime_types: Vec::new(),
+            no_display: false,
+            terminal: false,
+            startup_wm_class: None,
+        };
+        let parsed = Target::parse("file://localhost/var/tmp/a%23b%3Fc%20d.pdf");
+        let argv = command_line(&entry, &parsed).unwrap();
+        assert_eq!(argv[1], OsString::from("file:///var/tmp/a%23b%3Fc%20d.pdf"));
+        assert!(matches!(Target::parse(argv[1].to_str().unwrap()), Target::Path(p) if p == Path::new("/var/tmp/a#b?c d.pdf")));
+
+        let rel_argv = command_line(&entry, &Target::Path(PathBuf::from("reports/a b.pdf"))).unwrap();
+        let rel_url = rel_argv[1].to_str().unwrap();
+        assert!(rel_url.starts_with("file:///"), "relative path must resolve to absolute file:/// URI: {rel_url}");
+        assert!(rel_url.ends_with("/reports/a%20b.pdf"), "unexpected relative URL: {rel_url}");
+
+        // Multi-file batch expansion expands at the actual `%U`/`%F` placeholder token,
+        // unaffected by matching literal arguments or escaped `%%U`.
+        let batch_u = DesktopEntry { exec: Some("app --caption /srv/a %U".into()), ..entry.clone() };
+        let batch_argv = command_line_for_many(&batch_u, &[PathBuf::from("/srv/a"), PathBuf::from("/srv/b")]).unwrap();
+        assert_eq!(batch_argv, vec![OsString::from("app"), "--caption".into(), "/srv/a".into(), "file:///srv/a".into(), "file:///srv/b".into()]);
+        let batch_f = DesktopEntry { exec: Some("app --fmt %%U %F".into()), ..entry.clone() };
+        let batch_f_argv = command_line_for_many(&batch_f, &[PathBuf::from("/srv/a"), PathBuf::from("/srv/b")]).unwrap();
+        assert_eq!(batch_f_argv, vec![OsString::from("app"), "--fmt".into(), "%U".into(), "/srv/a".into(), "/srv/b".into()]);
+
+        // Non-UTF-8 Unix path is rejected cleanly before launching an Olo handler —
+        // including via `Handler::Entry` with `Terminal=true` (`olo-terminal`) or `olo-viewer`.
+        #[cfg(unix)]
+        {
+            use std::os::unix::ffi::OsStringExt;
+            let raw = PathBuf::from(OsString::from_vec(b"/var/tmp/\xff.png".to_vec()));
+            let err = resolve_open_plan_with(&Target::Path(raw.clone()), |_| Some(Handler::Ours("olo-viewer"))).err().expect("non-UTF-8 path must not spawn Olo handler");
+            assert_eq!(err.kind(), io::ErrorKind::InvalidInput);
+            let err2 = open_with(&Handler::Ours("olo-viewer"), std::slice::from_ref(&raw)).unwrap_err();
+            assert_eq!(err2.kind(), io::ErrorKind::InvalidInput);
+            let term_entry = DesktopEntry { exec: Some("vim %f".into()), terminal: true, ..entry.clone() };
+            let err3 = resolve_open_plan_with(&Target::Path(raw.clone()), |_| Some(Handler::Entry(Box::new(term_entry.clone()))))
+                .err()
+                .expect("Terminal=true entry must reject non-UTF-8 before spawning olo-terminal");
+            assert_eq!(err3.kind(), io::ErrorKind::InvalidInput);
+            let err4 = open_with(&Handler::Entry(Box::new(term_entry)), std::slice::from_ref(&raw)).unwrap_err();
+            assert_eq!(err4.kind(), io::ErrorKind::InvalidInput);
+            let olo_entry = DesktopEntry { exec: Some("olo-viewer %F".into()), terminal: false, ..entry };
+            let err5 = open_with(&Handler::Entry(Box::new(olo_entry)), &[raw]).unwrap_err();
+            assert_eq!(err5.kind(), io::ErrorKind::InvalidInput);
+        }
     }
 }
 
