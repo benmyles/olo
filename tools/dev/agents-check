@@ -47,14 +47,22 @@ for what, got, want in wrong:
 if wrong:
     sys.exit(1)
 
-# 1. Exact model / effort policy (Ben, 2026-11-28: all Neon agents xhigh; all Opus 5.5 agents max w/ auto-memory off; builders = Opus 5.5 max):
+# 1. Exact model / effort policy (Ben, 2026-11-28: builders and opus-look = Opus 5.5 max w/ auto-memory off;
+#    Ben, 2026-11-29: what was agy's = Opus 5.5 xhigh, the minder = Fable 5.2 medium, and nothing starts an agy):
 assert agents.MOST == 4, agents.MOST
-assert agents.MINDER_MODEL == "gemini-4-neon-xhigh", agents.MINDER_MODEL
-assert agents.MINDER_EFFORT == "xhigh", agents.MINDER_EFFORT
+assert agents.MINDER_CLI == "claude", agents.MINDER_CLI
+assert agents.MINDER_MODEL == "claude-fable-5-2", agents.MINDER_MODEL
+assert agents.MINDER_EFFORT == "medium", agents.MINDER_EFFORT
+assert agents.HELPER_CLI == "claude", agents.HELPER_CLI
+assert agents.HELPER_MODEL == "claude-opus-5-5", agents.HELPER_MODEL
+assert agents.HELPER_EFFORT == "xhigh", agents.HELPER_EFFORT
+assert not hasattr(agents, "MODEL"), "the Neon model's name must be gone with its launches"
+_launch_src = open(os.path.join(HERE, "agents")).read()
+for _gone in ('"agy", "--model"', "gemini-4-neon", "def launch(", "def launch_agy_review", "def settings("):
+    assert _gone not in _launch_src, f"tools/dev/agents must start no agy: found {_gone!r}"
 assert agents.BUILDER_CLI == "claude", agents.BUILDER_CLI
 assert agents.BUILDER_MODEL == "claude-opus-5-5", agents.BUILDER_MODEL
 assert agents.BUILDER_EFFORT == "max", agents.BUILDER_EFFORT
-assert agents.MODEL == "gemini-4-neon-xhigh", agents.MODEL
 assert agents.ASTRA == "gpt-6.2-astra", agents.ASTRA
 assert agents.ASTRA_EFFORT == "xhigh", agents.ASTRA_EFFORT
 assert agents.OPUS == "claude-opus-5-5", agents.OPUS
@@ -65,62 +73,7 @@ with tempfile.TemporaryDirectory(dir="/var/tmp", prefix="olo-agents-settings-") 
     home_dir = os.path.join(td, "agents")
     minder_dir = os.path.join(home_dir, "minder")
     os.makedirs(minder_dir)
-    ms = agents.settings(["/repo", home_dir, "/var/tmp/olo-reviews"], commands="minder", own=[minder_dir])
-    assert ms["agentMode"] == "", f"minder must force Default mode: {ms.get('agentMode')!r}"
-    assert "command(olo agent watch)" in ms["permissions"]["allow"]
-    assert "command(olo agent start)" not in ms["permissions"]["allow"], "raw olo agent start must require approval"
-    assert "command(tools/dev/astra-review)" in ms["permissions"]["allow"]
-    assert "command(tools/dev/agy-review)" in ms["permissions"]["allow"]
-    assert "command(tools/dev/agent-board)" in ms["permissions"]["allow"]
-    assert "command(olo agent prune)" in ms["permissions"]["deny"]
-    assert "command(git push)" in ms["permissions"]["deny"]
-    assert "write_file(/repo)" in ms["permissions"]["deny"]
-    assert "write_file(/var/tmp/olo-reviews)" in ms["permissions"]["deny"]
-    assert f"write_file({home_dir})" not in ms["permissions"]["deny"], "ancestor of own dir must not be in deny"
-    assert f"write_file({minder_dir})" in ms["permissions"]["allow"]
-    assert f"write_file({minder_dir})" not in ms["permissions"]["deny"]
-    for variant in (
-        "tools/dev/agents minder",
-        "./tools/dev/agents minder",
-        f"{agents.ROOT}/tools/dev/agents minder",
-        "/usr/bin/python3 tools/dev/agents minder",
-        "/usr/bin/python3 ./tools/dev/agents minder",
-        f"/usr/bin/python3 {agents.ROOT}/tools/dev/agents minder",
-    ):
-        assert f"command({variant})" in ms["permissions"]["deny"], f"missing deny for {variant}"
-
-    bs = agents.settings(["/repo", minder_dir], commands=True, own=[minder_dir], jato_available=True, jato_semantic=True)
-    assert "command(tools/dev/agent-board)" in bs["permissions"]["allow"]
-    scoped_jato = (
-        "jato build", "jato check", "jato test", "jato clippy", "jato bench",
-        "jato dev build", "jato dev check", "jato dev test", "jato dev clippy", "jato dev bench",
-        "jato diag", "jato def", "jato refs", "jato hover", "jato symbols",
-        "jato cargo fmt -p", "jato stats", "jato why", "jato rust-analyzer status",
-        "tools/hooks/ui-lint", "./tools/hooks/ui-lint", f"{agents.ROOT}/tools/hooks/ui-lint",
-        "sh tools/hooks/ui-lint",
-    )
-    for jcmd in scoped_jato:
-        assert f"command({jcmd})" in bs["permissions"]["allow"], f"missing builder allow for {jcmd}"
-    for forbidden_allow in (
-        "jato dev", "jato run", "jato dev run", "cargo run",
-        "jato cargo ui-lint", "cargo ui-lint", "cargo build",
-        "jato rust-analyzer", "jato rust-analyzer stop", "jato rust-analyzer shim",
-    ):
-        assert f"command({forbidden_allow})" not in bs["permissions"]["allow"], f"{forbidden_allow!r} must not be pre-allowed when jato is available"
-
     import fnmatch
-    def agy_matches(rules, cmd):
-        for r in rules:
-            if not (r.startswith("command(") and r.endswith(")")):
-                continue
-            pat = r[len("command("):-1]
-            if "*" in pat:
-                if fnmatch.fnmatchcase(cmd, pat) or fnmatch.fnmatchcase(cmd, f"{pat} *"):
-                    return True
-            elif cmd == pat or cmd.startswith(pat + " "):
-                return True
-        return False
-
     def claude_matches(rules, cmd):
         for r in rules:
             if not (r.startswith("Bash(") and r.endswith(")")):
@@ -134,6 +87,67 @@ with tempfile.TemporaryDirectory(dir="/var/tmp", prefix="olo-agents-settings-") 
                 return True
         return False
 
+    ms = agents.claude_minder_settings(["/repo", home_dir, "/var/tmp/olo-reviews"], own=[minder_dir], kept=[os.path.join(home_dir, ".meta")])
+    assert ms["autoMemoryEnabled"] is False, ms
+    assert "agentMode" not in ms, "agy's settings must be gone"
+    assert "Bash(olo agent watch:*)" in ms["permissions"]["allow"]
+    assert "Bash(olo agent start:*)" not in ms["permissions"]["allow"], "raw olo agent start must not be pre-allowed"
+    assert "Bash(tools/dev/astra-review:*)" in ms["permissions"]["allow"]
+    assert "Bash(tools/dev/agy-review:*)" in ms["permissions"]["allow"]
+    assert "Bash(tools/dev/agent-board:*)" in ms["permissions"]["allow"]
+    assert "Bash(olo agent prune:*)" in ms["permissions"]["deny"]
+    # (A helper is brought back through `agents resume`, which knows whose it is and what program it was: never the service's own.)
+    assert "Bash(olo agent resume:*)" in ms["permissions"]["deny"] and "Bash(olo agent resume:*)" not in ms["permissions"]["allow"], "the service's resume is not the minder's"
+    assert "Bash(tools/dev/agents:*)" in ms["permissions"]["allow"]
+    assert "Bash(git push:*)" in ms["permissions"]["deny"]
+    # (A deny of the file tools is `Edit(...)`, which holds Write too: Claude Code says of a `Write(...)` deny
+    # that it "never matches", and of a `*` before `:*` that it "reads its * literally".)
+    assert "Edit(//repo/**)" in ms["permissions"]["deny"], "the minder's file tools must not write in the repository"
+    assert "Edit(//var/tmp/olo-reviews/**)" in ms["permissions"]["deny"]
+    assert f"Edit(//{home_dir.lstrip('/')}/**)" not in ms["permissions"]["deny"], "ancestor of own dir must not be in deny"
+    assert f"Edit(//{minder_dir.lstrip('/')}/**)" not in ms["permissions"]["deny"]
+    assert f"Edit(//{minder_dir.lstrip('/')}/**)" in ms["permissions"]["allow"]
+    # The parent's records of every helper, and its own settings, brief and record, are not the minder's to rewrite:
+    assert f"Edit(//{home_dir.lstrip('/')}/.meta/**)" in ms["permissions"]["deny"], ms["permissions"]["deny"][-8:]
+    for own_file in ("settings.json", "brief.md", "meta.json"):
+        assert f"Edit(//{minder_dir.lstrip('/')}/{own_file})" in ms["permissions"]["deny"], own_file
+    for which in (ms, agents.claude_builder_settings(["/repo"], own=["/d"], jato_available=True, jato_semantic=True, keep=["/repo"]), agents.claude_review_settings("/d", "/repo", "/d/review.md")):
+        every = which["permissions"]["allow"] + which["permissions"]["deny"]
+        assert not any(r.startswith("Write(") for r in every), "a Write(...) rule never matches: Edit(...) is every file tool's"
+        assert not any("*" in r[:-3] and r.endswith(":*)") for r in every if r.startswith("Bash(")), "a * before :* is read literally"
+        assert "Bash(cargo +* install)" in which["permissions"]["deny"] and "Bash(cargo +* install *)" in which["permissions"]["deny"] and "Bash(jato dev cargo +* publish *)" in which["permissions"]["deny"], which["permissions"]["deny"]
+        # (A pattern ends with its word: a check of a package named `installer` is no install.)
+        assert claude_matches(which["permissions"]["deny"], "cargo +nightly install lockbud") and claude_matches(which["permissions"]["deny"], "cargo +nightly install")
+        assert not claude_matches(which["permissions"]["deny"], "cargo +nightly check -p installer"), "a package named installer is no install"
+    assert not any(r.startswith(("Edit(", "Write(")) and "/repo/" in r for r in ms["permissions"]["allow"])
+    for variant in (
+        "tools/dev/agents minder",
+        "./tools/dev/agents minder",
+        f"{agents.ROOT}/tools/dev/agents minder",
+        "/usr/bin/python3 tools/dev/agents minder",
+        "/usr/bin/python3 ./tools/dev/agents minder",
+        f"/usr/bin/python3 {agents.ROOT}/tools/dev/agents minder",
+    ):
+        assert f"Bash({variant}:*)" in ms["permissions"]["deny"], f"missing deny for {variant}"
+        assert f"Bash({variant})" in ms["permissions"]["deny"], f"missing deny for {variant}"
+
+    cbs = agents.claude_builder_settings(["/repo", minder_dir], own=[minder_dir], jato_available=True, jato_semantic=True)
+    assert "Bash(tools/dev/agent-board:*)" in cbs["permissions"]["allow"]
+    assert not any(r.startswith("Edit(") and r.endswith("/**)") for r in cbs["permissions"]["deny"]), "a builder edits its tree"
+    assert f"Edit(//{minder_dir.lstrip('/')}/settings.json)" in cbs["permissions"]["deny"], "a builder's settings are not its own to rewrite"
+    assert claude_matches(cbs["permissions"]["allow"], "jato cargo fmt -p olo-demo") and not claude_matches(cbs["permissions"]["deny"], "jato cargo fmt -p olo-demo"), "a builder formats its crate"
+    # A second investigator is run as a builder is, and held from the working tree it reads (`keep`),
+    # but never from a folder of its own that lies in it:
+    ibs = agents.claude_builder_settings(["/repo", minder_dir, "/var/tmp/work"], own=[minder_dir, "/var/tmp/work"], jato_available=True, jato_semantic=True, keep=["/repo"])
+    assert "Edit(//repo/**)" in ibs["permissions"]["deny"], ibs["permissions"]["deny"][-4:]
+    assert "Edit(//var/tmp/work/**)" in ibs["permissions"]["allow"]
+    # ... nor may it run what rewrites the tree where it stands (the formatter, clippy's fixes), which a builder may:
+    for rewrite in ("jato cargo fmt -p olo-demo", "cargo fmt -p olo-demo", "rustfmt src/main.rs", "jato clippy -p olo-demo --fix", "jato clippy --fix"):
+        assert claude_matches(ibs["permissions"]["deny"], rewrite), f"an investigator must not run {rewrite!r} in the working tree"
+        assert not claude_matches(ibs["permissions"]["allow"], rewrite) or "clippy" in rewrite, rewrite
+    assert claude_matches(ibs["permissions"]["allow"], "jato clippy -p olo-demo") and not claude_matches(ibs["permissions"]["deny"], "jato clippy -p olo-demo")
+    assert "fmt -p" not in agents.render_approvals(jato_available=True, jato_semantic=True, fmt=False) and "clippy --fix" in agents.render_approvals(jato_available=True, jato_semantic=True, fmt=False)
+    assert "jato cargo fmt -p" in agents.render_approvals(jato_available=True, jato_semantic=True)
     forbidden_install_cmds = (
         "cargo install foo",
         "cargo publish",
@@ -148,8 +162,7 @@ with tempfile.TemporaryDirectory(dir="/var/tmp", prefix="olo-agents-settings-") 
         "jato dev cargo +nightly-2026-01-01 publish",
     )
     for cmd in forbidden_install_cmds:
-        assert agy_matches(bs["permissions"]["deny"], cmd), f"agy builder deny missed {cmd!r}"
-        assert agy_matches(ms["permissions"]["deny"], cmd), f"agy minder deny missed {cmd!r}"
+        assert claude_matches(ms["permissions"]["deny"], cmd), f"minder deny missed {cmd!r}"
 
     # Matcher-based verification of daemon/shim control denies vs status allow (Astra #5/#7 / Neon #1 & #5):
     forbidden_ra_cmds = (
@@ -170,29 +183,17 @@ with tempfile.TemporaryDirectory(dir="/var/tmp", prefix="olo-agents-settings-") 
         "jato dev gc",
         "cargo run --bin olo-demo",
     )
-    assert agy_matches(bs["permissions"]["allow"], "jato rust-analyzer status")
-    assert not agy_matches(bs["permissions"]["deny"], "jato rust-analyzer status")
     for cmd in forbidden_ra_cmds:
-        assert agy_matches(bs["permissions"]["deny"], cmd), f"agy builder deny missed {cmd!r}"
-        assert agy_matches(ms["permissions"]["deny"], cmd), f"agy minder deny missed {cmd!r}"
-    for cmd in forbidden_exec_cmds:
-        assert not agy_matches(bs["permissions"]["allow"], cmd), f"agy builder allow must not match {cmd!r}"
-    assert "agentMode" not in bs
+        assert claude_matches(ms["permissions"]["deny"], cmd), f"minder deny missed {cmd!r}"
 
-    # Older installed jato without semantic verbs (`jato_semantic=False`) keeps core jato builds
-    # while omitting semantic allows and semantic brief guidance (Astra #2 / Neon #4):
-    bs_oldjato = agents.settings(["/repo", minder_dir], commands=True, own=[minder_dir], jato_available=True, jato_semantic=False)
-    assert agy_matches(bs_oldjato["permissions"]["allow"], "jato check -p olo-demo")
-    assert not agy_matches(bs_oldjato["permissions"]["allow"], "jato diag apps/demo/src/main.rs")
-    assert not agy_matches(bs_oldjato["permissions"]["allow"], "jato def apps/demo/src/main.rs:1:1")
-
-    bs_nojato = agents.settings(["/repo", minder_dir], commands=True, own=[minder_dir], jato_available=False)
-    assert "command(cargo build)" in bs_nojato["permissions"]["allow"], "bare cargo fallback must be allowed when jato is absent"
-    assert "command(tools/hooks/ui-lint)" in bs_nojato["permissions"]["allow"]
-    assert "command(cargo run)" not in bs_nojato["permissions"]["allow"], "cargo run must not be pre-allowed even on fallback"
-    assert "command(cargo ui-lint)" not in bs_nojato["permissions"]["allow"], "cargo ui-lint should route via tools/hooks/ui-lint"
-
-    cbs = agents.claude_builder_settings(["/repo", minder_dir], own=[minder_dir], jato_available=True, jato_semantic=True)
+    scoped_jato = (
+        "jato build", "jato check", "jato test", "jato clippy", "jato bench",
+        "jato dev build", "jato dev check", "jato dev test", "jato dev clippy", "jato dev bench",
+        "jato diag", "jato def", "jato refs", "jato hover", "jato symbols",
+        "jato cargo fmt -p", "jato stats", "jato why", "jato rust-analyzer status",
+        "tools/hooks/ui-lint", "./tools/hooks/ui-lint", f"{agents.ROOT}/tools/hooks/ui-lint",
+        "sh tools/hooks/ui-lint",
+    )
     for jcmd in scoped_jato:
         assert f"Bash({jcmd}:*)" in cbs["permissions"]["allow"], f"missing Claude allow for {jcmd}"
     for forbidden_allow in (
@@ -214,8 +215,10 @@ with tempfile.TemporaryDirectory(dir="/var/tmp", prefix="olo-agents-settings-") 
     assert claude_matches(cbs_oldjato["permissions"]["allow"], "jato check -p olo-demo")
     assert not claude_matches(cbs_oldjato["permissions"]["allow"], "jato diag apps/demo/src/main.rs")
     cbs_nojato = agents.claude_builder_settings(["/repo", minder_dir], own=[minder_dir], jato_available=False)
-    assert "Bash(cargo build:*)" in cbs_nojato["permissions"]["allow"]
-    assert "Bash(cargo run:*)" not in cbs_nojato["permissions"]["allow"]
+    assert "Bash(cargo build:*)" in cbs_nojato["permissions"]["allow"], "bare cargo fallback must be allowed when jato is absent"
+    assert "Bash(tools/hooks/ui-lint:*)" in cbs_nojato["permissions"]["allow"]
+    assert "Bash(cargo run:*)" not in cbs_nojato["permissions"]["allow"], "cargo run must not be pre-allowed even on fallback"
+    assert "Bash(cargo ui-lint:*)" not in cbs_nojato["permissions"]["allow"], "cargo ui-lint should route via tools/hooks/ui-lint"
 
     # Direct checks on `render_approvals` for all 3 jato states and non-crate targets:
     assert "jato diag/def/refs/hover/symbols" in agents.render_approvals(jato_available=True, jato_semantic=True)
@@ -299,14 +302,46 @@ with tempfile.TemporaryDirectory(dir="/var/tmp", prefix="olo-agents-settings-") 
     assert "jato diag" not in brief_nojato
     assert "tools/hooks/ui-lint" in brief_nojato
 
-rs = agents.settings(["/d", "/repo"], commands="review", own=["/d"])
-assert rs["agentMode"] == "", "agy-review must force Default mode"
-assert "command(git show)" in rs["permissions"]["allow"]
-assert "command(mkdir)" not in rs["permissions"]["allow"], "review must not allow mkdir"
-assert "command(touch)" not in rs["permissions"]["allow"], "review must not allow touch"
-assert "write_file(/d)" in rs["permissions"]["allow"]
-assert "write_file(/repo)" in rs["permissions"]["deny"]
-assert not any("cargo" in x or "jato" in x for x in rs["permissions"]["allow"])
+rs = agents.claude_review_settings("/d", "/repo", "/d/review.md")
+assert rs["autoMemoryEnabled"] is False, rs
+assert "Bash(git show:*)" in rs["permissions"]["allow"]
+assert "Bash(git -C /repo show:*)" in rs["permissions"]["allow"] and "Bash(git -C /repo log:*)" in rs["permissions"]["allow"], "git of the tree by -C (cd TREE && git … is refused a reviewer)"
+assert "Bash(mkdir:*)" not in rs["permissions"]["allow"], "review must not allow mkdir"
+assert "Bash(touch:*)" not in rs["permissions"]["allow"], "review must not allow touch"
+assert "Read(//repo/**)" in rs["permissions"]["allow"] and "Read(//d/**)" in rs["permissions"]["allow"]
+# Its file tools write its review and nothing else: not the tree, not its own settings or brief, nor the diff it was given.
+assert [r for r in rs["permissions"]["allow"] if r.startswith(("Edit(", "Write("))] == ["Edit(//d/review.md)"], rs["permissions"]["allow"][-4:]
+assert "Edit(//repo/**)" in rs["permissions"]["deny"] and "Edit(//d/**)" not in rs["permissions"]["deny"], rs["permissions"]["deny"][-4:]
+assert "Edit(//d/settings.json)" in rs["permissions"]["deny"]
+assert not any("cargo" in x or "jato" in x or "tsession" in x for x in rs["permissions"]["allow"] if x.startswith("Bash(")), "a review builds and runs nothing"
+assert "Bash(git commit:*)" in rs["permissions"]["deny"] and "Bash(tools/dev/agents:*)" in rs["permissions"]["deny"]
+assert "REVIEW_READS" not in dir(agents)
+# What can be made to write or run by an option is not on a review's list, and the options of what is are refused (Opus R1 #1, Astra R1 #1):
+import fnmatch as _fn
+def _rv(rules, cmd):
+    for r in rules:
+        if r.startswith("Bash(") and r.endswith(")"):
+            body = r[5:-1]
+            if body.endswith(":*"):
+                if cmd == body[:-2] or cmd.startswith(body[:-2] + " "):
+                    return True
+            elif _fn.fnmatchcase(cmd, body):
+                return True
+    return False
+for writer in ("find . -delete", "awk 'BEGIN{system(\"x\")}'", "sort -o /repo/f x", "xxd -r - /repo/f"):
+    assert not _rv(rs["permissions"]["allow"], writer), f"a review must not be allowed {writer!r}"
+for writer in ("git -C /repo diff --output=/repo/tools/dev/agents HEAD~1", "git diff --output /repo/f", "git grep -Oless x", "git grep -n -Oless x", "git -C /repo grep -n -Oless x", "git grep --open-files-in-pager=sh x", "sed -n w /repo/f x", "sed -i s/a/b/ /repo/f", "sed -n -i 1p /repo/f"):
+    assert _rv(rs["permissions"]["deny"], writer), f"a review's deny missed {writer!r}"
+for reader in ("git -C /repo show HEAD:tools/dev/agents", "git -C /repo log --oneline -5", "git -C /repo ls-files -o --exclude-standard", "sed -n 1,40p /repo/CLAUDE.md",
+               "sed -n 1,9p /repo/tools/install-session.sh", "rg -n launch_review /repo/tools", "cat /d/change.diff"):
+    assert _rv(rs["permissions"]["allow"], reader) and not _rv(rs["permissions"]["deny"], reader), f"a review must read with {reader!r}"
+# ... and the front door itself reaches the reviewer it names (a dry run: nothing started):
+import contextlib as _cl, io as _io
+_dry = _io.StringIO()
+with _cl.redirect_stdout(_dry):
+    agents.review(["--by", "agy", "--dry-run", "HEAD~1..HEAD"])
+assert "(agy, claude-opus-5-5/xhigh)" in _dry.getvalue() and _dry.getvalue().startswith("agents: dry run: agyrev-"), _dry.getvalue()[:200]
+assert "git -C {tree} show" in agents.REVIEW_RULES and "cd {tree} && git" not in agents.REVIEW_RULES
 
 # 3. clean_path strips bridge dirs (trailing slash & symlinks) and relative entries while retaining real dirs:
 with tempfile.TemporaryDirectory(dir="/var/tmp", prefix="olo-agents-path-") as td:
@@ -618,12 +653,16 @@ finally:
     else:
         os.environ.pop("OLO_MINDER", None)
 
-# 5. Verify launch_opus passes --trust and launch_agy_review/launch_minder use --no-auto (never invalid `--mode default`):
+# 5. Verify launch_opus, launch_review and launch_minder pass --trust, the review is held by dontAsk and the
+#    minder runs in auto mode (never invalid `--mode default`, never agy's `--no-auto`):
 src = open(os.path.join(HERE, "agents")).read()
 assert '"--trust", "--prompt", first' in src.split("def launch_opus")[1].split("def launch_astra")[0], "launch_opus missing --trust"
 assert '"--mode", "default"' not in src, "invalid `--mode default` must not appear in tools/dev/agents"
-assert '"--no-auto"' in src.split("def launch_agy_review")[1].split("def launch_minder")[0], "launch_agy_review must pass --no-auto"
-assert '"--no-auto"' in src.split("def launch_minder")[1].split("def launch(")[0], "launch_minder must pass --no-auto"
+assert '"--no-auto"' not in src, "`--no-auto` was agy's Default mode: no Claude helper is started with it"
+_review_src = src.split("def launch_review")[1].split("def launch_minder")[0]
+assert '"--permission-mode", "dontAsk"' in _review_src and '"--trust", "--prompt", first' in _review_src, "launch_review must be held by dontAsk, and trusted"
+_minder_src = src.split("def launch_minder")[1].split("# Looks, code reviews")[0]
+assert '"--permission-mode", "auto"' in _minder_src and '"--trust", "--prompt", first' in _minder_src and '"--role", "tab-minder"' in _minder_src, "launch_minder: auto mode, trusted, the tab's minder"
 
 # 6. Test `tools/dev/agent-board` containment, incremental updates, progress override, selectors, narrow+CJK rendering, open_pane, and live show() signals:
 with tempfile.TemporaryDirectory(dir="/var/tmp", prefix="olo-board-check-") as td:
@@ -1310,25 +1349,98 @@ try:
             return subprocess.CompletedProcess(list(a), 0, "", "")
         agents.olo = fake_olo3
         agents._SUBTREE_IDS[0] = None
-        expect_exit(lambda: agents.room("worker-4", kind="worker", worktree=os.path.join(td, "wt-new")), "4 workers are working")
-        # All Neon launches (investigators, minders, reviewers) run on xhigh;
-        # all Opus 5.5 launches (builders, opus-look) run on max with auto-memory disabled (Ben, 2026-11-28):
+        _which_before = agents.which_clean
+        agents.which_clean = lambda _c: "/usr/bin/claude"
+        try:
+            expect_exit(lambda: agents.room("worker-4", kind="worker", worktree=os.path.join(td, "wt-new")), "4 workers are working")
+        finally:
+            agents.which_clean = _which_before
+        # What was Antigravity's (investigator, code review 2, the look by the pixel) runs on Opus 5.5 at xhigh
+        # and the minder on Fable 5.2 at medium (Ben, 2026-11-29); builders and opus-look on Opus 5.5 at max
+        # (Ben, 2026-11-28); every one a claude, with auto-memory disabled:
         seen_launch = []
+        seen_where = {}
         def fake_session(name, cwd, env, cmd, native=None, subagent=True, extra_meta=None):
             seen_launch.append((name, list(env), list(cmd), list(native or []), dict(extra_meta or {})))
+            seen_where[name] = (cwd, subagent)
         agents.session = fake_session
         bd = os.path.join(td, "b1")
         os.makedirs(bd, exist_ok=True)
-        agents.launch("inv1", bd, agents.ROOT, [])
-        agents.launch("rev1", bd, bd, [], commands="read", model=agents.MODEL)
+        inv_work = os.path.join(td, "inv-work")
+        os.makedirs(inv_work, exist_ok=True)
+        agents.launch_investigator("inv1", bd, agents.ROOT, inv_work)
+        agents.launch_opus("rev1", bd, "brief text", effort=agents.HELPER_EFFORT)
         agents.launch_opus("opus-x", bd, "brief text")
-        agents.launch_minder("minder-x", bd, agents.ROOT)
+        mbd = os.path.join(td, "minder-x")
+        os.makedirs(mbd, exist_ok=True)
+        agents.launch_minder("minder-x", mbd, agents.ROOT)
         cbd = os.path.join(td, "cb1")
         os.makedirs(cbd, exist_ok=True)
         agents.launch_claude_builder("cb1", cbd, agents.ROOT, [], target=os.path.join(cbd, "target"))
-        for idx in (0, 1, 3):
-            assert "--model" in seen_launch[idx][3] and seen_launch[idx][3][seen_launch[idx][3].index("--model") + 1] == "gemini-4-neon-xhigh", seen_launch[idx]
-            assert "--effort" in seen_launch[idx][3] and seen_launch[idx][3][seen_launch[idx][3].index("--effort") + 1] == "xhigh", seen_launch[idx]
+        rvd = os.path.join(td, "agyrev-x")
+        os.makedirs(rvd, exist_ok=True)
+        agents.launch_review("agyrev-x", rvd, agents.ROOT)
+        def arg_after(argv, flag):
+            return argv[argv.index(flag) + 1]
+        for row in seen_launch:
+            for argv in (row[2], row[3]):
+                assert argv[0] == "claude", f"every helper started here is a claude: {argv[:6]}"
+            assert "CLAUDE_CODE_DISABLE_AUTO_MEMORY=1" in row[1], row
+        # Investigator: Opus 5.5 at xhigh, run as a builder is, its builds in its work folder, held from the tree it reads:
+        inv_env, inv_cmd, inv_native, inv_em = seen_launch[0][1:]
+        assert inv_em.get("permission_mode") == "auto", inv_em
+        assert f"CARGO_TARGET_DIR={os.path.join(inv_work, 'target')}" in inv_env, inv_env
+        for argv in (inv_cmd, inv_native):
+            assert (arg_after(argv, "--model"), arg_after(argv, "--effort"), arg_after(argv, "--permission-mode")) == ("claude-opus-5-5", "xhigh", "auto"), argv
+            assert "--disallowed-tools" in argv and "Agent" in argv and "Workflow" in argv, argv
+            inv_cfg = json.load(open(arg_after(argv, "--settings")))
+            assert inv_cfg.get("autoMemoryEnabled") is False, inv_cfg
+            assert f"Edit(//{agents.ROOT.lstrip('/')}/**)" in inv_cfg["permissions"]["deny"], "an investigator must not change the working tree"
+            assert f"Edit(//{inv_work.lstrip('/')}/**)" in inv_cfg["permissions"]["allow"], inv_cfg["permissions"]["allow"][-6:]
+            assert "Bash(jato cargo fmt:*)" in inv_cfg["permissions"]["deny"] and "Bash(jato cargo fmt -p:*)" not in inv_cfg["permissions"]["allow"], "no formatter in the working tree"
+        assert seen_where["inv1"] == (agents.ROOT, True), seen_where["inv1"]
+        assert "--trust" in inv_native and "--prompt" in inv_native, inv_native
+        # The look by the pixel: Opus 5.5 at xhigh, with the file tools and nothing else:
+        px_cmd, px_native = seen_launch[1][2], seen_launch[1][3]
+        for argv in (px_cmd, px_native):
+            assert (arg_after(argv, "--model"), arg_after(argv, "--effort"), arg_after(argv, "--permission-mode")) == ("claude-opus-5-5", "xhigh", "auto"), argv
+            assert "--restricted" in argv and arg_after(argv, "--tools") == "Read,Write", argv
+        # The minder: Fable 5.2 at medium, auto mode, the tab's minder, none of the harness's own agents, writing only in its folder:
+        mi_env, mi_cmd, mi_native, mi_em = seen_launch[3][1:]
+        assert mi_em.get("permission_mode") == "auto", mi_em
+        for argv in (mi_cmd, mi_native):
+            assert (arg_after(argv, "--model"), arg_after(argv, "--effort"), arg_after(argv, "--permission-mode")) == ("claude-fable-5-2", "medium", "auto"), argv
+            assert "--disallowed-tools" in argv and "Agent" in argv and "Workflow" in argv, argv
+            mi_cfg = json.load(open(arg_after(argv, "--settings")))
+            assert mi_cfg.get("autoMemoryEnabled") is False, mi_cfg
+            assert "Bash(olo agent watch:*)" in mi_cfg["permissions"]["allow"], "the minder's watch must go ahead unasked"
+            assert f"Edit(//{agents.ROOT.lstrip('/')}/**)" in mi_cfg["permissions"]["deny"], "the minder does none of the coding"
+            assert f"Edit(//{mbd.lstrip('/')}/**)" in mi_cfg["permissions"]["allow"], mi_cfg["permissions"]["allow"][-6:]
+            assert f"Edit(//{agents.HOME.lstrip('/')}/.meta/**)" in mi_cfg["permissions"]["deny"], "the parent's records are not the minder's to write"
+            # (The shared folders are read by rule, never working directories: its file tools would write there unasked,
+            # and --trust would put each in the person's own trusted folders.)
+            assert [argv[i + 1] for i, a in enumerate(argv) if a == "--add-dir"] == [mbd], argv
+            assert f"Read(//{agents.HOME.lstrip('/')}/**)" in mi_cfg["permissions"]["allow"], mi_cfg["permissions"]["allow"][-8:]
+        # (The minder's marker is OLO_MINDER: with a subagent's, the tool's first command would refuse it.)
+        assert seen_where["minder-x"] == (agents.ROOT, False), seen_where["minder-x"]
+        assert arg_after(mi_native, "--role") == "tab-minder" and "--trust" in mi_native, mi_native
+        assert "--role" not in mi_cmd, f"`--role` is `olo agent start`'s, not claude's: {mi_cmd}"
+        # Code review 2: Opus 5.5 at xhigh, held to reading by dontAsk and its settings:
+        rv_env, rv_cmd, rv_native, rv_em = seen_launch[5][1:]
+        assert rv_em.get("permission_mode") == "dontAsk", rv_em
+        for argv in (rv_cmd, rv_native):
+            assert (arg_after(argv, "--model"), arg_after(argv, "--effort"), arg_after(argv, "--permission-mode")) == ("claude-opus-5-5", "xhigh", "dontAsk"), argv
+            assert "--disallowed-tools" in argv and "Agent" in argv and "Workflow" in argv and "--disable-slash-commands" in argv, argv
+            # (None of the person's own grants or hooks: restricted, with the shell given back by name.)
+            assert "--restricted" in argv and arg_after(argv, "--tools") == "Read,Write,Edit,Grep,Glob,Bash", argv
+            rv_cfg = json.load(open(arg_after(argv, "--settings")))
+            assert rv_cfg.get("autoMemoryEnabled") is False, rv_cfg
+            assert f"Edit(//{rvd.lstrip('/')}/review.md)" in rv_cfg["permissions"]["allow"] and f"Edit(//{agents.ROOT.lstrip('/')}/**)" in rv_cfg["permissions"]["deny"], rv_cfg
+            assert f"Bash(git -C {agents.ROOT} show:*)" in rv_cfg["permissions"]["allow"], rv_cfg["permissions"]["allow"][-8:]
+            assert not any("jato" in r or "cargo" in r for r in rv_cfg["permissions"]["allow"] if r.startswith("Bash(")), "a review builds nothing"
+        assert rv_native.index("--restricted") > rv_native.index("--"), f"claude's own options go after `--` to olo agent start: {rv_native}"
+        assert seen_where["agyrev-x"] == (rvd, True), seen_where["agyrev-x"]
+        assert arg_after(rv_native, "--add-dir") == agents.ROOT and "--trust" in rv_native, rv_native
         # launch_opus ALWAYS runs Opus 5.5 on max with auto-approval mode and auto-memory disabled:
         opus_env, opus_cmd, opus_native, opus_em = seen_launch[2][1], seen_launch[2][2], seen_launch[2][3], seen_launch[2][4]
         assert opus_em.get("permission_mode") == "auto", opus_em
@@ -1455,14 +1567,14 @@ try:
         finally:
             agents.olo = orig_olo_l
             agents.live = orig_live_l
-        # Astra R3 #19: investigate() seeds trusted_meta BEFORE calling launch() so session()
+        # Astra R3 #19: investigate() seeds trusted_meta BEFORE calling launch_investigator() so session()
         # preserves parent-owned fields (`done`, `work`, `root`):
         inv_work = os.path.join(td, "inv-case")
         os.makedirs(inv_work, exist_ok=True)
         inv_brief = os.path.join(inv_work, "brief.md")
         open(inv_brief, "w").write("root cause test\n")
         inv_trusted_at_launch = []
-        orig_launch_i = agents.launch
+        orig_launch_i = agents.launch_investigator
         orig_room_i = agents.room
         orig_live_i = agents.live
         orig_seed_i = agents._seed_initial_board
@@ -1472,26 +1584,100 @@ try:
             agents.live = lambda _n: False
             agents._seed_initial_board = lambda *_a, **_kw: None
             agents._open_initial_board_pane = lambda *_a, **_kw: False
-            def fake_launch_i(name, d, root, dirs, target=None, **_kw):
+            def fake_launch_i(name, d, root, work, **_kw):
                 inv_trusted_at_launch.append(agents.trusted_meta(name))
-            agents.launch = fake_launch_i
+            agents.launch_investigator = fake_launch_i
             try:
                 agents.investigate(inv_brief, inv_work, wait=False)
             except SystemExit as e:
                 assert e.code == 0, e
             assert inv_trusted_at_launch and inv_trusted_at_launch[0].get("work") == inv_work and inv_trusted_at_launch[0].get("done") == os.path.join(inv_work, "answer.md"), inv_trusted_at_launch
+            assert (inv_trusted_at_launch[0].get("cli"), inv_trusted_at_launch[0].get("permission_mode")) == ("claude", "auto"), inv_trusted_at_launch
         finally:
-            agents.launch = orig_launch_i
+            agents.launch_investigator = orig_launch_i
             agents.room = orig_room_i
             agents.live = orig_live_i
             agents._seed_initial_board = orig_seed_i
             agents._open_initial_board_pane = orig_pane_i
 
+        # The front doors themselves (Astra R1 #16): `investigate` refuses a scratch in the repository (its deny on the
+        # working tree would be a deny on its own folder: Astra R1 #4) before anything of it is moved aside, and `look`
+        # hands the pixel look its own effort, not the designer's.
+        in_repo_brief = os.path.join(agents.ROOT, "docs", "TODO.md")
+        expect_exit(lambda: agents.investigate(in_repo_brief, None, wait=False), "is in the repository")
+        expect_exit(lambda: agents.investigate(inv_brief, os.path.join(agents.ROOT, "docs"), wait=False), "is in the repository")
+        pic_dir = os.path.join(td, "look-pics")
+        os.makedirs(pic_dir, exist_ok=True)
+        pic = os.path.join(pic_dir, "one.png")
+        open(pic, "wb").write(b"\x89PNG\r\n\x1a\n" + b"0" * 64)
+        looked = []
+        orig_lo, orig_room_l, orig_live_lk = agents.launch_opus, agents.room, agents.live
+        try:
+            agents.room = lambda *_a, **_kw: None
+            agents.live = lambda _n: False
+            agents.launch_opus = lambda name, cwd, brief, effort=agents.OPUS_EFFORT: looked.append((name, effort, brief))
+            agents.look(["--no-wait", "--about", "a trial", pic])
+            agents.look(["--no-wait", "--by", "gemini", "--about", "a trial", pic])
+            agents.look(["--no-wait", "--by", "opus", "--about", "a trial", pic])
+            assert [(n, e) for n, e, _b in looked] == [("agy-look-pics", "xhigh"), ("agy-look-pics", "xhigh"), ("opus-look-pics", "max")], [(n, e) for n, e, _b in looked]
+            assert "second pair of eyes" in looked[0][2] and "senior product" in looked[2][2], "each look has its own brief"
+            assert (agents.trusted_meta("agy-look-pics") or {}).get("cli") == "claude", agents.trusted_meta("agy-look-pics")
+            # A look of before, still running as an agy, is not taken for this one (Astra R1 #9):
+            agents.live = lambda _n: True
+            old_look = dict(agents.trusted_meta("agy-look-pics"), cli="agy")
+            agents.save_meta("agy-look-pics", old_look)
+            agents.save_trusted_meta("agy-look-pics", old_look)
+            expect_exit(lambda: agents.look(["--no-wait", "--about", "a trial", pic]), "still running as a agy helper of before")
+        finally:
+            agents.launch_opus, agents.room, agents.live = orig_lo, orig_room_l, orig_live_lk
+        # A record in another role's mode is not replayed by the service (Astra R1 #8): a code review marked `auto`,
+        # an investigator marked `dontAsk`.
+        for swap_name, swap_meta in (
+            ("agyrev-0123456789", {"via": "rex", "rex_id": "sa-swr", "kind": "review", "cli": "claude", "permission_mode": "auto", "root": agents.ROOT, "ended": True, "owner_window": "win-lead"}),
+            ("help-swapped", {"via": "rex", "rex_id": "sa-swh", "work": inv_work, "cli": "claude", "permission_mode": "dontAsk", "root": agents.ROOT, "ended": True, "owner_window": "win-lead"}),
+        ):
+            os.makedirs(os.path.join(td, swap_name), exist_ok=True)
+            agents.save_meta(swap_name, swap_meta)
+            agents.save_trusted_meta(swap_name, swap_meta)
+            orig_olo_s, orig_live_s = agents.olo, agents.live
+            try:
+                agents.live = lambda _n: False
+                def fail_swapped_resume(*args, **_kw):
+                    if args and args[0] == "resume":
+                        raise AssertionError(f"a record in another role's mode must not be replayed: {args}")
+                    return subprocess.CompletedProcess(list(args), 0, "{}", "")
+                agents.olo = fail_swapped_resume
+                expect_exit(lambda: agents.resume(swap_name, "go on"), "couldn't be brought back")
+            finally:
+                agents.olo, agents.live = orig_olo_s, orig_live_s
+
+        # A helper that was Antigravity's (its record says agy, or says nothing: an investigator's of before)
+        # is not brought back, by the service or by its conversation's id (Ben, 2026-11-29):
+        for old_name, old_meta in (
+            ("help-old-agy", {"via": "rex", "rex_id": "sa-oldh", "work": inv_work, "root": agents.ROOT, "ended": True, "owner_window": "win-lead"}),
+            ("minder-old-agy", {"via": "rex", "rex_id": "sa-oldm", "role": "minder", "cli": "agy", "root": agents.ROOT, "ended": True, "owner_window": "win-lead"}),
+        ):
+            os.makedirs(os.path.join(td, old_name), exist_ok=True)
+            agents.save_meta(old_name, old_meta)
+            agents.save_trusted_meta(old_name, old_meta)
+            orig_olo_o, orig_live_o = agents.olo, agents.live
+            try:
+                agents.live = lambda _n: False
+                def fail_agy_resume(*args, **_kw):
+                    if args and args[0] in ("resume", "start"):
+                        raise AssertionError(f"an Antigravity helper must not be started again: {args}")
+                    return subprocess.CompletedProcess(list(args), 0, "{}", "")
+                agents.olo = fail_agy_resume
+                expect_exit(lambda: agents.resume(old_name, "go on"), "Antigravity")
+            finally:
+                agents.olo, agents.live = orig_olo_o, orig_live_o
+
         # Astra R2 #9 / Neon R2 #5: native `resume()` opens boards for investigators AND minders,
         # while still skipping verified reviewers:
         for res_name, res_meta, expect_role in (
-            ("help-res", {"via": "rex", "rex_id": "sa-hres", "work": inv_work, "root": agents.ROOT, "ended": True, "owner_window": "win-lead"}, "Investigator"),
-            ("minder-res", {"via": "rex", "rex_id": "sa-mres", "role": "minder", "cli": "agy", "root": agents.ROOT, "ended": True, "owner_window": "win-lead"}, "Minder"),
+            ("help-res", {"via": "rex", "rex_id": "sa-hres", "work": inv_work, "cli": "claude", "permission_mode": "auto", "root": agents.ROOT, "ended": True, "owner_window": "win-lead"}, "Investigator"),
+            ("minder-res", {"via": "rex", "rex_id": "sa-mres", "role": "minder", "cli": "claude", "permission_mode": "auto", "root": agents.ROOT, "ended": True, "owner_window": "win-lead"}, "Minder"),
+            ("agyrev-abcdef1234", {"via": "rex", "rex_id": "sa-r2res", "kind": "review", "cli": "claude", "permission_mode": "dontAsk", "root": agents.ROOT, "ended": True, "owner_window": "win-lead"}, None),
             ("astra-abcdef1234", {"via": "rex", "rex_id": "sa-rres", "kind": "review", "cli": "codex", "root": agents.ROOT, "ended": True, "owner_window": "win-lead"}, None),
         ):
             rdir = os.path.join(td, res_name)
@@ -1565,7 +1751,8 @@ try:
             try:
                 os.environ.pop("OLO_MINDER", None)
                 os.environ.pop("OLO_SUBAGENT", None)
-                agents.which_clean = lambda _c: "/usr/bin/agy"
+                # (The minder's own program and no other: asked for an agy, there is none.)
+                agents.which_clean = lambda c: "/usr/bin/claude" if c == "claude" else None
                 agents.live = lambda _n: False
                 agents.launch_minder = lambda *_a, **_kw: None
                 agents._seed_initial_board = lambda *_a, **_kw: None
@@ -1603,7 +1790,7 @@ try:
             # Astra R3 #9: native resume omitting block_id clears old stale block_id instead of targeting old tab:
             nob_dir = os.path.join(td, "res-noblock")
             os.makedirs(nob_dir, exist_ok=True)
-            nob_meta = {"via": "rex", "rex_id": "sa-old-nb", "block_id": "block:stale-old", "work": inv_work, "root": agents.ROOT, "ended": True, "owner_window": "win-lead"}
+            nob_meta = {"cli": "claude", "permission_mode": "auto", "via": "rex", "rex_id": "sa-old-nb", "block_id": "block:stale-old", "work": inv_work, "root": agents.ROOT, "ended": True, "owner_window": "win-lead"}
             agents.save_meta("res-noblock", nob_meta)
             agents.save_trusted_meta("res-noblock", nob_meta)
             orig_live_nb = agents.live
@@ -1840,4 +2027,4 @@ finally:
     agents._SUBTREE_IDS[0] = orig_sub3
     agents.session = orig_sess3
 
-print(f"ok: field reader ({len(CASES)} screens), policy, Default mode, clean PATH, multi-lead isolation, trusted_meta, fail-closed ownership, collisions, collect_one, git_bounded, agent-board, verified say(), and 4-builder Opus-max / Neon-xhigh policy")
+print(f"ok: field reader ({len(CASES)} screens), policy, held reviews, clean PATH, multi-lead isolation, trusted_meta, fail-closed ownership, collisions, collect_one, git_bounded, agent-board, verified say(), and 4-builder Opus-max / helper Opus-xhigh / minder Fable-medium policy")

@@ -148,20 +148,24 @@ are universal and non-negotiable:
     failure counts, and host statuses agree 100% across every tab, and
     include light/dark empty lists, error/stopped states across tabs,
     disabled controls, and dark-mode menus/confirmations in the batch.
-- **Reviewers on every change: Codex Astra 6.2 (`xhigh`), Antigravity
-  Gemini 4 Neon (`xhigh`), and Claude Opus 5.5 (`max`, auto-memory
-  disabled) for visual design work.** (Ben, 2026-11-27 & 2026-11-28:
-  builders get code reviews from a Codex Astra 6.2 on `xhigh` (max 2
-  rounds) as well as another Antigravity Gemini 4 Neon on `xhigh` (max 2
-  rounds); any change with visual design work is also reviewed by Claude
-  Opus 5.5 on `max` with auto-memory disabled, so visual changes use all
-  three reviewers while non-visual changes use the Astra and Neon
-  reviewers.)
+- **Reviewers on every change: Codex Astra 6.2 (`xhigh`) and Claude
+  Opus 5.5 (`xhigh`) for code, and for visual design work two looks
+  more, Claude Opus 5.5 by the pixel (`xhigh`) and of the design
+  (`max`).** (Ben, 2026-11-27 & 2026-11-28: builders get code reviews
+  from a Codex Astra 6.2 on `xhigh` (max 2 rounds) as well as a second
+  reviewer (max 2 rounds); any change with visual design work is also
+  reviewed by Claude Opus 5.5 on `max` with auto-memory disabled. Ben,
+  2026-11-29: "for any agents that we currently use agy for please
+  change them to use opus 5.5 on xhigh": the second code review and the
+  look by the pixel, Antigravity Gemini 4 Neon's until then, are Claude
+  Opus 5.5 on `xhigh`. Their front doors keep their names,
+  `tools/dev/agy-review` and `tools/dev/agy-look`: the role each names
+  is the same, the program behind it is not.)
   - **Code review (every change, max 2 rounds each):** run both
     `tools/dev/astra-review --about "WHAT IT IS, WHAT CHANGED" --working
     [PATH…]` (Codex Astra 6.2 at `xhigh`) and `tools/dev/agy-review
-    --about "WHAT IT IS, WHAT CHANGED" --working [PATH…]` (Antigravity
-    Gemini 4 Neon at `xhigh`), or pass `FROM..TO` for commits. Each
+    --about "WHAT IT IS, WHAT CHANGED" --working [PATH…]` (Claude Opus
+    5.5 at `xhigh`), or pass `FROM..TO` for commits. Each
     reads the diff and the tree, runs nothing, changes nothing in the
     repo, and keeps its review with the diff under
     `/var/tmp/olo-reviews`. Check each finding against the code (a
@@ -170,10 +174,10 @@ are universal and non-negotiable:
     found and what was done. Nothing is released with an unreviewed
     commit.
   - **Visual design review (any change with visual design work, all
-    three reviewers):** give all screenshots (whole windows and enlarged
+    three reviews):** give all screenshots (whole windows and enlarged
     crops, every state, light and dark, every scale) to
-    `tools/dev/agy-look --about "WHAT CHANGED" PICTURE.png…` (Gemini 4
-    Neon at `xhigh`: pixel-level spacing, alignment, edges) and
+    `tools/dev/agy-look --about "WHAT CHANGED" PICTURE.png…` (Claude
+    Opus 5.5 at `xhigh`: pixel-level spacing, alignment, edges) and
     `tools/dev/opus-look --about "WHAT IT IS, WHAT CHANGED"
     PICTURE.png…` (Claude Opus 5.5 at `max` with auto-memory disabled:
     design quality, hierarchy, rhythm, colour, native feel), alongside
@@ -339,13 +343,16 @@ are universal and non-negotiable:
   commands auto-approve and only important/blocked prompts escalate to the
   minder; note that the service-created restricted Claude minder in
   `crates/rex-link/src/agentd/ops.rs` intentionally retains
-  `--permission-mode dontAsk` to enforce its narrow tool allowlist),
+  `--permission-mode dontAsk` to enforce its narrow tool allowlist, and
+  so does the second code reviewer, `tools/dev/agy-review`, which reads
+  and runs nothing else),
   `--settings '{"autoMemoryEnabled":false}'` (or `"autoMemoryEnabled":
   false` in its `--settings` JSON file), and
   `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` — especially under `--restricted`,
   which ignores `~/.claude/settings.json`.
-  (`tools/dev/agents::launch_claude_builder` and `launch_opus` do this
-  automatically.)
+  (`tools/dev/agents` does this automatically for every helper it
+  starts: `launch_claude_builder`, `launch_investigator`, `launch_opus`,
+  `launch_review`, `launch_minder`.)
 - **A work list beside you.** At the start of every session, open a
   pane to the right of yours with the list of the work (the
   `olo-worklist` skill: `tools/dev/worklist open`), one short line an
@@ -375,17 +382,20 @@ are universal and non-negotiable:
   Doing Now, Up Next), a color progress bar with ASCII status art, and
   its todo checklist — driven by `inotify` (0% CPU at rest) and
   pre-allowed in `tools/dev/agents` so subagents update it unasked.
-- **Agent hierarchy through `olo agent`: Lead ▸ Minder (`agy` Neon 4
-  `xhigh`) ▸ Builders & Reviewers.** (Ben, 2026-11-26, 2026-11-27 &
+- **Agent hierarchy through `olo agent`: Lead ▸ Minder (Claude Fable
+  5.2 `medium`) ▸ Builders & Reviewers.** (Ben, 2026-11-26, 2026-11-27 &
   2026-11-28: all helpers are native Rex subagents via `olo agent` —
   never the harness Agent tool, never headless print scripts, and tmux
-  only when not in a Rex pane; all Neon agents always run on `xhigh`.)
-  - **Lead** (autonomous coordinator): keeps everyone aligned, makes
-    architectural decisions, steers workers, reviews and integrates
+  only when not in a Rex pane. Ben, 2026-11-29: "minders should change
+  to be fable 5.2 on medium", and no helper is an Antigravity `agy` any
+  more.)
+  - **Lead** (autonomous coordinator, a Claude Fable 5.2): keeps
+    everyone aligned, makes architectural decisions, steers workers,
+    reviews and integrates
     finished work, handles escalations from the minder, and authorizes
     additional review rounds when warranted.
-  - **Minder** (ALWAYS **`agy` Gemini 4 Neon on `xhigh`**,
-    `gemini-4-neon-xhigh` / `--effort xhigh`): a single native `olo agent`
+  - **Minder** (ALWAYS **Claude Fable 5.2 on `medium`**,
+    `claude-fable-5-2` / `--effort medium`): a single native `olo agent`
     child tab directly under the lead (`tools/dev/agents minder start`,
     following `.claude/skills/olo-agents/minder.md` and
     `minder-rules.md`). All builders, investigators, and reviewers run
@@ -404,12 +414,14 @@ are universal and non-negotiable:
     minder in case it needs approvals or gets stuck (make this a rule
     too)".) The lead keeps an active background `olo agent watch` on the
     minder from its start to its end (with `--on
-    approval,question,escalation,idle,done,error,exit`), restarting it
+    approval,question,escalation,error,exit`: the minder rests at its
+    prompt between its children's events, woken by its own background
+    watch, so its `idle`/`done` is no event), restarting it
     immediately after every return. When the minder asks for an
     approval, inspect and answer it at once (approve safe routine minder
     actions; deny anything dangerous or out of scope) so the person
-    never has to approve the minder. When a watch times out (`124`) or
-    the minder sits `idle`/`done` while children are still active, check
+    never has to approve the minder. When a watch times out (`124`)
+    while its children are still active, check
     its status and scrollback (`olo agent status` / `olo agent read`) to
     verify its own background `olo agent watch` is running and prefer
     steering/re-prompting the existing minder tab if it stalled. If a
@@ -423,12 +435,19 @@ are universal and non-negotiable:
     double-watch the same child.
 - **Builders, investigators, and reviewers: exact models and efforts.**
   Every helper uses one of these exact models and efforts — nothing
-  else (no Fable, no Claude Opus minders; Ben, 2026-11-28: every Neon
-  agent always runs on `xhigh`, and every Claude Opus 5.5 agent always
-  runs on `max` with auto-memory disabled):
-  - **Minders:** Antigravity (`agy`), **Gemini 4 Neon on `xhigh`**
-    (`gemini-4-neon-xhigh`, `--effort xhigh`; Ben, 2026-11-28: all Neon
-    agents always run on `xhigh`).
+  else, and none of them an Antigravity `agy` (Ben, 2026-11-29: "for
+  any agents that we currently use agy for please change them to use
+  opus 5.5 on xhigh ... minders should change to be fable 5.2 on
+  medium"; Ben, 2026-11-28: builders and `opus-look` are Claude Opus 5.5
+  on `max`; every Claude helper has auto-memory disabled).
+  `tools/dev/agents` holds each to its own (`agents-check` checks it):
+  - **Minders:** **Claude Fable 5.2 on `medium`** (`claude-fable-5-2`,
+    `--effort medium`, `--permission-mode auto`, auto-memory disabled,
+    the harness's `Agent`/`Workflow` tools off, its file tools kept out
+    of the repository and the worktrees). It waits on one `olo agent
+    watch` run as a background command of its harness, never on laps of
+    a short one in the foreground: the Antigravity minder before it
+    spent its whole allowance in ten hours of 90-second laps.
   - **Builders:** **Claude Opus 5.5 on `max`** (`claude-opus-5-5`,
     `--effort max`, `--permission-mode auto`, with
     `"autoMemoryEnabled": false` + `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`;
@@ -443,28 +462,34 @@ are universal and non-negotiable:
     review, the lead reads the whole diff, runs its tests, inspects any
     visual changes, and commits it.
   - **Second investigator** (`tools/dev/agy-help BRIEF.md`, the
-    `olo-debug-help` skill): Antigravity (`agy`), **Gemini 4 Neon on
-    `xhigh`**, for root-causing hard bugs in parallel.
+    `olo-debug-help` skill): **Claude Opus 5.5 on `xhigh`**
+    (`--permission-mode auto`, auto-memory disabled, its file tools
+    and the formatter kept out of the working tree, its scratch never
+    in the repository), for root-causing hard bugs in parallel.
   - **Code reviewers (every change, max 2 rounds each):**
     1. **Codex Astra 6.2 on `xhigh`** (`gpt-6.2-astra`,
        `model_reasoning_effort="xhigh"`) via `tools/dev/astra-review`.
        (Codex/Astra is used ONLY for code review — never for dev/QA
        building. Olo's own product support for Codex/Astra in Terminal,
        Rex, Token Pool, and Preferences stays.)
-    2. **Antigravity Gemini 4 Neon on `xhigh`** (`gemini-4-neon-xhigh`)
-       via `tools/dev/agy-review`.
+    2. **Claude Opus 5.5 on `xhigh`** (`claude-opus-5-5`, `--effort
+       xhigh`) via `tools/dev/agy-review`. It runs `--restricted`
+       (none of the person's own settings) with `--permission-mode
+       dontAsk` and a list of what it may read and run (read-only
+       commands, git's reading ones): what isn't on it is refused,
+       never asked, so the review builds nothing and waits on nobody.
   - **Visual design reviewers (any change involving visual design work —
     ALL THREE reviewers):**
-    1. **Antigravity Gemini 4 Neon on `xhigh`** (`tools/dev/agy-look`
-       for screenshots + `tools/dev/agy-review` for code).
+    1. **Claude Opus 5.5 on `xhigh`** (`tools/dev/agy-look` for
+       screenshots, by the pixel + `tools/dev/agy-review` for code).
     2. **Codex Astra 6.2 on `xhigh`** (`tools/dev/astra-review` for
        code).
     3. **Claude Opus 5.5 on `max`** (`claude-opus-5-5`, `--effort max`,
        `--permission-mode auto`, with `"autoMemoryEnabled": false` +
        `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`) via `tools/dev/opus-look` for
        visual design review of screenshots.
-    Changes with no visual design work use only the `agy` (`xhigh`) and
-    `codex` (`xhigh`) reviewers.
+    Changes with no visual design work use only the `agy-review` (Opus
+    5.5 `xhigh`) and `astra-review` (`xhigh`) reviewers.
 - **Reliably sending & submitting messages to subagents.**
   (Ben, 2026-11-27: bare `olo agent send ID "TEXT"` without `--enter`
   only fills the agent's prompt box and leaves it unsubmitted!) ALWAYS
@@ -514,7 +539,8 @@ are universal and non-negotiable:
   test, a hang, a race, anything spanning programs or only on the
   person's session: always. It found in an hour what a day of reading
   hadn't (2026-11-18); "if you're stuck or having trouble ask astra
-  6.2 for help" (2026-11-19; the helper is Gemini 4 Neon now).
+  6.2 for help" (2026-11-19; the helper is Claude Opus 5.5 at `xhigh`
+  now).
 - **Root-cause every problem; never work around it.** Whenever something
   goes wrong (a hang, a crash, a slow step, a flaky test, a tool that
   misbehaves), find why it happened and fix that, so it can't happen

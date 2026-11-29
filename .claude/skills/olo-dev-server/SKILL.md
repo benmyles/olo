@@ -38,8 +38,10 @@ system install the same by its own packages:
 - **zig**, **tmux**, **gh** (the person signs it in), **docker** (for
   releases; without the docker group, `sudo docker`, which the publish
   tool does by itself).
-- **The helpers' programs**: `claude`, `codex`, `agy`, each signed in
-  by the person, never by you (below).
+- **The helpers' programs**: `claude` and `codex`, each signed in
+  by the person, never by you (below). (`agy`, the Antigravity CLI,
+  too where Olo's own support for it is worked on or tested: no helper
+  is one since 2026-11-29.)
 
 Then, in the clone: `tools/hooks/install` (the pre-commit layout lint
 and the pre-push release build and lints, through Jato), and check a
@@ -133,14 +135,20 @@ it starts, then every six hours: `crates/session/src/upgrade.rs`).
   sign-in link. Which models it offers and the efforts each takes are
   in `~/.codex/models_cache.json` (Astra 6.2 is `gpt-6.2-astra`: low
   to ultra; Olo's code reviewer uses `xhigh`).
-- **Claude Code** (Opus 5.5 at `xhigh` for visual design reviews,
-  `tools/dev/opus-look`) asks once per computer whether to trust a
-  folder; `agents watch` answers it for a look's own folder.
-- **agy** (minder at `high`, builders / investigators / code & visual
-  reviewers at `xhigh`): its front doors show its sign-in screen if it
-  needs one; the same, the person's.
-- agy's banner prints the account signed in: never capture an agent's
-  screen by hand into anything kept or sent.
+- **Claude Code** (every other helper: the minder, Fable 5.2 at
+  `medium`; builders and `tools/dev/opus-look`, Opus 5.5 at `max`; the
+  second investigator, the second code reviewer and the look by the
+  pixel, `tools/dev/agy-help`, `agy-review` and `agy-look`, Opus 5.5 at
+  `xhigh`) asks once per computer whether to trust a folder; each is
+  started with `--trust`, and `agents watch` answers it for a look's
+  own folder. Not signed in, its tab shows its sign-in screen: the
+  person's to do.
+- **agy** (the Antigravity CLI) starts no helper any more (Ben,
+  2026-11-29); it is one of the agents Olo supports, and where a task
+  runs it, it shows its sign-in screen if it needs one: the same, the
+  person's.
+- A program's banner prints the account signed in: never capture an
+  agent's screen by hand into anything kept or sent.
 
 ## The person's desktop, from here
 

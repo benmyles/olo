@@ -2555,8 +2555,9 @@ Learned on the second pass (2026-11-20):
   in its environment (`tsession run NAME WAYLAND_DEBUG=1 …`) puts every
   request and event in the session's `olo-chrome.log`.
 - **A second investigator for a cause you can't find**: the
-  `olo-debug-help` skill (`tools/dev/agy-help BRIEF.md`: an agy in a
-  tmux session, read with `tools/dev/agents peek help-FOLDER`).
+  `olo-debug-help` skill (`tools/dev/agy-help BRIEF.md`: a Claude Opus
+  5.5 at `xhigh` in a child tab, an agy until 2026-11-29, read with
+  `tools/dev/agents peek help-FOLDER`).
 - **Notifications in a test session**: `tsession start NAME --session`
   has no notification service; run `olo-notifications --bus
   "$DBUS_SESSION_BUS_ADDRESS"` in it (`tsession run`). They show at the
@@ -3195,7 +3196,7 @@ Learned on the second pass (2026-11-20):
 - **A second review before anything that touches a driver, a kernel
   interface or memory is relied on** (Ben, 2026-11-20: "very important
   so that there are no mistakes"; the reviewer was Astra then, Gemini 4
-  Neon now): `tools/dev/agy-help` with a brief that names the commits,
+  Neon after it, Claude Opus 5.5 at `xhigh` now): `tools/dev/agy-help` with a brief that names the commits,
   asks for the kernel's source behind each claim, and asks plainly
   whether each is safe to run. The first such review found a hold that
   woke what it was to protect, a finding that said "stuck" at one
@@ -4533,6 +4534,48 @@ turns that the minder's own watch has not stalled or dropped. In
 git show/log` rather than `git -C {tree}` so `agy-review` hits `READING
 + GIT` (`cd` + `git show`/`git log`) without hitting repeated approval
 prompts while staying sandboxed to its scratch cwd.
+
+**No helper is an Antigravity `agy` any more: the minder a Claude Fable
+5.2 at `medium`, what was agy's a Claude Opus 5.5 at `xhigh`**
+(2026-11-29, Ben: "for any agents that we currently use agy for please
+change them to use opus 5.5 on xhigh and also replace any still running
+with that. minders should change to be fable 5.2 on medium"; the note
+above is of the days before). What met:
+- The Antigravity lead and its minder both ended on the account's
+  weekly allowance the same night ("Resets in 136h56m"), the minder
+  after ten hours of `olo agent watch --timeout 90` laps in the
+  foreground: forty turns an hour of nothing happening, each a request.
+  A minder waits on ONE watch run as a background command of its
+  harness (`--timeout 1500`), its turn ended meanwhile, and is woken by
+  its return (`minder.md`). A lead's watch on the minder leaves `idle`
+  and `done` out for the same reason: it rests between events.
+- A minder that ends leaves its children to the lead's tab (Rex
+  promotes them), and a new minder can't watch those: the lead minds
+  them itself until they end. So after the switch `kit-chrome-polish`
+  and `website-mobile-qa` were the lead's, and the new minder's count
+  of builders it may start was four less those two, said in its brief
+  (`room()` counts only its own subtree).
+- Claude Code reads a helper's settings as it starts and says what is
+  wrong with them at the top of its screen, where an agy said nothing.
+  The first Claude minder's showed two rules that had never matched: a
+  deny `Write(//dir/**)` ("never matches · use Edit(…)") and `Bash(cargo
+  +* install:*)` ("reads its * literally · use Bash(cargo +*
+  install*)"), the second in the builders' settings since they became
+  Claude's. Read a new kind of helper's first screen
+  (`tools/dev/agents peek NAME`, or `olo agent read ID --scrollback
+  --lines 120`) before trusting what its settings were meant to hold.
+- The second code reviewer is the one Claude helper not in auto mode:
+  `--permission-mode dontAsk` with a list of read-only commands. In
+  auto mode a `jato test` in the tree under review is the classifier's
+  to allow; under `dontAsk` it is refused and the reviewer is told, with
+  nothing asked of the minder.
+- A Claude helper that isn't `--restricted` takes the person's
+  `~/.claude/settings.json`, its `env` with it: that is how a Claude
+  child reaches the Token Pool (`HTTPS_PROXY`, `NODE_EXTRA_CA_CERTS`
+  there), with nothing passed by the launcher. The looks are
+  `--restricted` and go by the CLI's own sign-in. The unfinished
+  `pool_agy_env()` the Antigravity lead left in the working tree (the
+  pool's proxy for `agy` children) went with the agy launches.
 
 **Sending submitted messages to `olo agent` subagents & opening right-pane standup boards**
 (2026-11-27):

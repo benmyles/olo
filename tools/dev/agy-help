@@ -1,7 +1,9 @@
 #!/bin/bash
-# A second investigator for a bug that won't give up its cause: Gemini 4
-# Neon (its reasoning at xhigh) in the Antigravity CLI, given a written
-# brief, working beside you, answering in a file.
+# A second investigator for a bug that won't give up its cause: Claude
+# Opus 5.5 at xhigh, given a written brief, working beside you, answering
+# in a file. (Antigravity's Gemini 4 Neon until 2026-11-29, whence the
+# name, kept: Ben, "for any agents that we currently use agy for please
+# change them to use opus 5.5 on xhigh".)
 #
 #   tools/dev/agy-help BRIEF.md [DIR]
 #
@@ -11,8 +13,9 @@
 # the helper's scratch, where `answer.md` (its findings) and `notes.md`
 # (what it found on the way) are written, its builds in DIR/target.
 #
-# The helper is an agy in a tmux session, as every agent here is
-# (`tools/dev/agents investigate`: this is that), named help-FOLDER: it
+# The helper is a claude in a child tab (a tmux session where there is
+# no Rex pane), as every agent here is (`tools/dev/agents investigate`:
+# this is that), named help-FOLDER: it
 # can be read as it works (`tools/dev/agents peek help-FOLDER`), told
 # more (`agents say`), and asks leave for what isn't routine (`agents
 # approve`). Run this in the background: it prints a line a minute of

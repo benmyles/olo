@@ -23090,18 +23090,46 @@ tested on few computers. **When a kind of hardware gets a new home in
 Olo (a new section here, a new place per-machine data lives), say so in
 that skill**: it is the map a stranger's agent follows.
 
-**Help with Olo's development: Lead ▸ Minder (`agy` Neon 4 `xhigh`) ▸
-Builders & Reviewers** (updated 2026-11-28; `tools/dev/agents` and the
-`olo-agents` and `olo-debug-help` skills in `.claude/skills/`). Every
-helper runs interactively as a native Rex child tab through `olo agent`
-(never the harness Agent tool, never headless print scripts; tmux via
-`OLO_AGENTS_VIA=tmux` only when not in a Rex pane):
+**Help with Olo's development: Lead ▸ Minder (Claude Fable 5.2
+`medium`) ▸ Builders & Reviewers** (updated 2026-11-29;
+`tools/dev/agents` and the `olo-agents` and `olo-debug-help` skills in
+`.claude/skills/`). Every helper runs interactively as a native Rex
+child tab through `olo agent` (never the harness Agent tool, never
+headless print scripts; tmux via `OLO_AGENTS_VIA=tmux` only when not in
+a Rex pane), and every one is a `claude` but the first code reviewer, a
+`codex`: none is an Antigravity `agy` any more (Ben, 2026-11-29: "for
+any agents that we currently use agy for please change them to use opus
+5.5 on xhigh and also replace any still running with that. minders
+should change to be fable 5.2 on medium"). The front doors that were
+Antigravity's keep their names, `agy-help`, `agy-review`, `agy-look`
+(and what they start and write: `help-…`, `agyrev-…`, `agy-…`,
+`agy-review.md`, `agy-look.md`): each names the same role, with a Claude
+Opus 5.5 at `xhigh` behind it (`HELPER_MODEL`, `HELPER_EFFORT`). Olo's
+own support for Antigravity (Terminal, Rex, the Token Pool) is the
+product's and stays.
 
 - **Minder** (`tools/dev/agents minder start [BRIEF.md]`): ALWAYS
-  Antigravity (`agy`) **Gemini 4 Neon on `xhigh`** (`gemini-4-neon-xhigh`,
-  `--effort xhigh`; Ben, 2026-11-28: all Neon agents always run on
-  `xhigh`), running directly under the lead tab (`OLO_MINDER`
-  set, not `OLO_SUBAGENT`). All builders, investigators, and reviewers
+  **Claude Fable 5.2 on `medium`** (`claude --model claude-fable-5-2
+  --effort medium --permission-mode auto --strict-mcp-config
+  --disallowed-tools Agent Workflow --settings FILE`, started with
+  `--role tab-minder`; `launch_minder`, `claude_minder_settings`: what
+  it coordinates with goes ahead unasked, what a builder is refused is
+  refused to it, `agents minder` and the service's own `olo agent
+  resume` too, and its file tools write in its own folder, never in
+  the repository, the reviews, the worktrees or the parent's records
+  of every helper, `.meta`; the shared folders are read by rule, not
+  given as working directories, where its file tools would write
+  unasked and which `--trust` would add to the person's trusted
+  folders; and no helper's file tools write its own `settings.json`,
+  `brief.md` or `meta.json`: `_own_files`),
+  running directly under the lead tab (`OLO_MINDER`
+  set, not `OLO_SUBAGENT`). It waits on one `olo agent watch --all …
+  --timeout 1500` run as a background command of its harness, its turn
+  ended meanwhile, never on laps of a short watch in the foreground:
+  each lap is a turn paid for with nothing to do, and the Antigravity
+  minder before it spent its whole allowance in ten hours of 90-second
+  laps (2026-11-29). So the minder rests at its prompt between events,
+  and the lead's watch on it leaves `idle` and `done` out. All builders, investigators, and reviewers
   run as child tabs nested under the minder (`Lead ▸ minder ▸
   subagents`). The minder watches all subagents continuously via `olo
   agent watch --all`, answers routine approvals and brief-covered
@@ -23124,27 +23152,56 @@ helper runs interactively as a native Rex child tab through `olo agent`
   builders at once across worktrees, each scoped to its own crate(s) with
   `OLO_SUBAGENT=<name>` set so it cannot spawn subagents of its own.
 - **Second investigator** (`tools/dev/agy-help BRIEF.md`, `agents
-  investigate`): Antigravity (`agy`) **Gemini 4 Neon on `xhigh`**, for
-  root-causing hard bugs in parallel without editing the working tree.
+  investigate`): **Claude Opus 5.5 on `xhigh`**, for root-causing hard
+  bugs in parallel without editing the working tree: run as a builder
+  is (`launch_investigator`: auto mode, auto-memory off, no agents of
+  its own), with an `Edit(…)` deny on the working tree it reads, so
+  its file tools write in its own folder and its scratch alone, and
+  with the formatter and `clippy --fix` refused it (`REWRITES`: they
+  rewrite the tree where they are run). Its scratch is never in the
+  repository (`investigate` refuses one: the deny on the tree would
+  be a deny on its own folder).
 - **Code reviews (every change, max 2 rounds each):**
   - `tools/dev/astra-review` (`agents review --by astra`): **Codex
     Astra 6.2 on `xhigh`** (`gpt-6.2-astra`,
     `model_reasoning_effort="xhigh"`), read-only sandbox writing only
     to `/var/tmp/olo-reviews/astra-HASH/astra-review.md`.
-  - `tools/dev/agy-review` (`agents review --by agy`): **Antigravity
-    Gemini 4 Neon on `xhigh`** (`gemini-4-neon-xhigh`), read-only
-    commands (`READING_RO + GIT`, Default mode via `"agentMode": ""` +
-    `--no-auto`) writing only to
-    `/var/tmp/olo-reviews/agyrev-HASH/agy-review.md`.
+  - `tools/dev/agy-review` (`agents review --by agy`): **Claude Opus
+    5.5 on `xhigh`** (`claude --model claude-opus-5-5 --effort xhigh
+    --permission-mode dontAsk --strict-mcp-config --disallowed-tools
+    Agent Workflow --settings FILE --restricted --tools
+    Read,Write,Edit,Grep,Glob,Bash --disable-slash-commands`;
+    `launch_review`, `claude_review_settings`): restricted, so with
+    none of the person's own settings, grants or hooks, its shell given
+    back by name; read-only commands that no option makes write or run
+    (`REVIEW_READING`: not `find`, `awk`, `sort`, `xxd`) and git's
+    reading ones (as `git -C TREE …`: `cd TREE && git …` in one command
+    is refused it; less `--output`, `grep -O`: `REVIEW_NOT`), reading
+    the tree and its own folder, its file tools writing only its
+    review, kept as `/var/tmp/olo-reviews/agyrev-HASH/agy-review.md`.
+    `dontAsk` refuses what its settings don't allow instead of asking:
+    the review builds nothing, changes nothing, and never waits on an
+    approval (the one Claude helper not in auto mode, where a build in
+    the tree under review would have been the classifier's to allow).
 - **Visual design reviews (any change involving visual design work —
   all three reviewers):** alongside `astra-review` (`xhigh`) and
   `agy-review` (`xhigh`) on the code, screenshots go to both
-  `tools/dev/agy-look` (**Gemini 4 Neon on `xhigh`**, pixel-level
-  spacing/alignment) and `tools/dev/opus-look` (**Claude Opus 5.5 on
+  `tools/dev/agy-look` (**Claude Opus 5.5 on `xhigh`**, pixel-level
+  spacing/alignment, run as `opus-look` is but for its effort and its
+  brief) and `tools/dev/opus-look` (**Claude Opus 5.5 on
   `max`**, `claude --model claude-opus-5-5 --effort max --permission-mode
   auto --settings '{"autoMemoryEnabled":false}' --restricted --tools
   Read,Write`, product/visual design quality). Changes with no visual
-  design work use only the `agy` (`xhigh`) and `codex` (`xhigh`) reviewers.
+  design work use only the `agy-review` (Opus 5.5 `xhigh`) and
+  `astra-review` (`xhigh`) reviewers.
+- **What Claude Code says of a helper's settings as it starts** is at
+  the top of its screen (`agents peek NAME`). Of ours, 2026-11-29: a
+  deny written `Write(//dir/**)` "never matches" (the rule that holds
+  every file tool is `Edit(…)`: `_no_edits`), and a `*` before `:*`
+  (`Bash(cargo +* install:*)`) "reads its * literally" (a pattern is
+  written `Bash(cargo +* install*)`: `_bash_rules`), which had left
+  the builders' `cargo +TOOLCHAIN install|publish` denies matching
+  nothing. `agents-check` holds both.
 - **Subagent right-pane standup board (`tools/dev/agent-board`):**
   Every builder, investigator, and minder opens a right-hand Rex split
   pane (`rex split --split=right --ratio=38 --focus=false --shell=none`)
@@ -23170,8 +23227,11 @@ hardening still shared by `tools/dev/agents`:
 ignored but for `.claude/skills/`). Earlier history: until 2026-11-22
 helpers ran on Codex; from 2026-11-22 to 2026-11-27 builders ran on
 Gemini 4 Neon `xhigh` with Opus 5.5 `max` minders/looks and Astra 6.2
-`max` code reviews, superseded by the Lead ▸ `agy` Neon 4 `xhigh`
-minder ▸ `agy` Neon 4 `xhigh` builders + `xhigh` reviewers flow above.
+`max` code reviews, then a Lead ▸ `agy` Neon 4 `xhigh` minder ▸ Opus
+5.5 `max` builders flow with `agy` Neon 4 `xhigh` reviews, looks and
+investigators until 2026-11-29, superseded by the all-Claude helpers
+above. (What below says "an agy" of a helper is of that time: its
+screen is read as Claude Code's now, `ASKING` and `WORKING` hold both.)
 
 So every helper is its program's own interactive screen in a session
 of one tmux server (`tmux -L olo-agents`), its pane kept when the
@@ -23204,8 +23264,9 @@ question's numbered choices; Claude Code: "esc to interrupt" in its
 last line, "Esc to cancel" under a question); a new version of either
 that words these differently is fixed there, in `ASKING` and `WORKING`.
 
-*(Historical note, superseded 2026-11-27 by the native Rex `agy` Neon 4
-`high` minder above: previously the lead started a minder as an
+*(Historical note, superseded 2026-11-27 by the native Rex minder
+above, Antigravity's then and Claude Fable 5.2 at `medium` since
+2026-11-29: previously the lead started a minder as an
 Agent-tool Opus 5.5 `max` subagent looping on `agents watch --for 2`.
 Do not use the Agent tool or Opus minders — use `tools/dev/agents minder
 start` as documented above.)*
@@ -23264,7 +23325,8 @@ bug like this you can launch … a … instance … with auto approve --
 actually add a skill for doing that in this repo") is for a cause that
 won't be found: a written brief (the symptom, the evidence, what was
 tried and ruled out, the code on the path, how far it reproduces) goes
-to an agy in the repository named `help-FOLDER`, with the rules in
+to a Claude Opus 5.5 at `xhigh` in the repository named `help-FOLDER`
+(an agy until 2026-11-29), with the rules in
 front (the working tree unchanged, no commits, the person's session
 left alone, headless tests under an `agy-` name, scratch in the brief's
 folder, no helper of its own). It keeps `notes.md` as it goes and
@@ -23289,11 +23351,14 @@ checked, then fixed by whoever asked.
 which is `agents look`; Ben, 2026-11-18, after a status line set right
 under its paragraph reached them on every Integrations tab: "provide
 all screenshots of changes to a … agent … for a second review / set of
-eyes to identify anything you missed"; Gemini 4 Neon at xhigh since
-2026-11-25: "everything should be either opus 5.5 max or neon 4
-xhigh"): `agy-look --about "WHAT CHANGED" PICTURE.png…` copies the
-pictures into a folder of the look's own, where an agy named
-`agy-FOLDER` works (as Opus's is `opus-FOLDER`), with a designer's brief
+eyes to identify anything you missed"; Gemini 4 Neon at xhigh from
+2026-11-25, "everything should be either opus 5.5 max or neon 4
+xhigh", and Claude Opus 5.5 at `xhigh` since 2026-11-29, "for any
+agents that we currently use agy for please change them to use opus 5.5
+on xhigh"): `agy-look --about "WHAT CHANGED" PICTURE.png…` copies the
+pictures into a folder of the look's own, where a claude named
+`agy-FOLDER` works (as the designer's review's is `opus-FOLDER`, and
+held as it is: `--restricted --tools Read,Write`), with a designer's brief
 (spacing, alignment, text cut or crowded, what's out of keeping). Its
 review is kept as `agy-look.md` beside the first picture (its
 transcript as `agy-look.log`) and printed, and its session ended.
@@ -23330,9 +23395,10 @@ said of themselves, into a folder of the review's own and starts Astra
 model_reasoning_effort="xhigh" -s workspace-write -a never`, its agents
 and hooks off: its sandbox reads the disk, writes only that folder, and
 has no network; it is never asked leave and asks none) as a child tab
-under the minder. `agy-review` runs the same diff review with Gemini 4
-Neon at `xhigh` (`gemini-4-neon-xhigh`) using read-only commands and
-write access only to its own review folder, saving its review to
+under the minder. `agy-review` runs the same diff review with Claude
+Opus 5.5 at `xhigh` (`--permission-mode dontAsk`) using read-only
+commands and write access only to its own review folder, saving its
+review to
 `/var/tmp/olo-reviews/agyrev-HASH/agy-review.md`. "Only that folder" takes two settings
 more than `workspace-write` (`sandbox_workspace_write.exclude_slash_tmp`
 and `.exclude_tmpdir_env_var`): Codex lets /tmp and whatever TMPDIR

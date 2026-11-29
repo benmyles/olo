@@ -1,7 +1,7 @@
 #!/bin/bash
-# A second pair of eyes on what a change looks like: Gemini 4 Neon at xhigh in
-# the Antigravity CLI is shown the pictures and says what a careful designer
-# would catch that the layout lint and `tsession review` can't: a line set
+# A second pair of eyes on what a change looks like: Claude Opus 5.5 at xhigh
+# (Antigravity's Gemini 4 Neon until 2026-11-29, whence the name, kept) is
+# shown the pictures and says what a careful designer would catch that the layout lint and `tsession review` can't: a line set
 # right under another, uneven gaps, edges and baselines not lined up, text cut
 # or crowded, something out of keeping with the rest of the window.
 #
@@ -12,15 +12,16 @@
 # It prints its findings and writes them to agy-look.md beside the first
 # picture (what it did, to agy-look.log). Check each finding against the
 # picture yourself, and fix what's real. Beside tools/dev/opus-look
-# (Claude Opus 5.5 at xhigh for visual design) and tools/dev/astra-review +
+# (Claude Opus 5.5 at max, for the design itself) and tools/dev/astra-review +
 # tools/dev/agy-review (for code): changes with visual design work use all
-# three reviewers.
+# three reviews.
 #
-# The look is an agy in a native Rex child tab (`olo agent`, or tmux
+# The look is a claude in a native Rex child tab (`olo agent`, or tmux
 # fallback when outside Rex) via `tools/dev/agents look`, so it can be
 # read while it looks (`tools/dev/agents peek agy-FOLDER`), answered if
 # it asks anything, and told more (`agents say`). Use `--no-wait` under
 # a minder (and `tools/dev/agents collect NAME` once finished). It works
-# from its own scratch folder, not the repository, with read-only
-# commands (`READING_RO`) and `write_file` restricted to its own folder.
+# from its own scratch folder, not the repository, with the tools to read
+# and write files there and no other (`--restricted --tools Read,Write`):
+# nothing of the project is loaded, nothing can be run.
 exec /usr/bin/python3 "$(dirname "$0")/agents" look "$@"

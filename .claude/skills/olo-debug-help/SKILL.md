@@ -1,6 +1,6 @@
 ---
 name: olo-debug-help
-description: Get a second investigator on a bug or a hard problem in Olo - start an Antigravity CLI (agy, Gemini 4 Neon at xhigh) as a child tab of your own Rex tab (Rex's native subagents, through `olo agent`; a tmux session where you aren't in a Rex pane) with a written brief, let it dig in parallel while you go on (reading its screen, answering what it asks leave for, steering it), then check what it found. Use it freely, two brains are better than one - whenever you're unsure why something goes wrong (a hang, a crash, a wrong pixel, a flaky test, a tool that misbehaves), when a problem is complex (several programs, protocols or threads between cause and symptom), when your first theories didn't hold, or when a bug only happens on the person's real session. For finding causes and checking reasoning, not for doing the work itself.
+description: Get a second investigator on a bug or a hard problem in Olo - start a Claude Opus 5.5 at xhigh (tools/dev/agy-help: the helper was Antigravity's until 2026-11-29, and its front door keeps the name) as a child tab of your own Rex tab (Rex's native subagents, through `olo agent`; a tmux session where you aren't in a Rex pane) with a written brief, let it dig in parallel while you go on (reading its screen, answering what it asks leave for, steering it), then check what it found. Use it freely, two brains are better than one - whenever you're unsure why something goes wrong (a hang, a crash, a wrong pixel, a flaky test, a tool that misbehaves), when a problem is complex (several programs, protocols or threads between cause and symptom), when your first theories didn't hold, or when a bug only happens on the person's real session. For finding causes and checking reasoning, not for doing the work itself.
 ---
 
 # A second investigator, for a cause you can't find
@@ -18,10 +18,12 @@ Two brains are better than one (Ben, 2026-11-18): whenever you're
 unsure of a cause, or the problem is a complex one, put a second
 investigator on it and keep working on your own line meanwhile. Don't
 wait until you've circled for hours, and never settle for a guess. It
-is one of the helpers CLAUDE.md's hierarchy allows: Gemini 4 Neon at
-`xhigh` in the Antigravity CLI (`agy`), running as a native Rex child
-tab under the minder (`agy` Neon 4 `xhigh`, or tmux where there is no
-Rex pane), never silent. The helper investigates and reports; the work
+is one of the helpers CLAUDE.md's hierarchy allows: Claude Opus 5.5 at
+`xhigh` (Ben, 2026-11-29: "for any agents that we currently use agy for
+please change them to use opus 5.5 on xhigh"; `tools/dev/agy-help`
+keeps its name), running as a native Rex child tab under the minder
+(Claude Fable 5.2 at `medium`, or tmux where there is no Rex pane),
+never silent. The helper investigates and reports; the work
 stays yours.
 
 The first time one was used, it found in an hour what a day's reading
@@ -35,7 +37,7 @@ looking at, with a reproduction and a patch that checked out.
   logs, the code on the path: minutes, not an hour) hasn't shown it.
   Start it then, before forming your own theories, not once you're
   stuck (2026-11-19: "if you're stuck or having trouble ask astra 6.2
-  for help", Gemini 4 Neon now; and CLAUDE.md, "A bug you can't see at
+  for help", Claude Opus 5.5 at `xhigh` now; and CLAUDE.md, "A bug you can't see at
   once").
 - The problem is complex: several programs, protocols or threads lie
   between the cause and what's seen; or your first theories didn't hold.
@@ -75,7 +77,7 @@ looking at, with a reproduction and a patch that checked out.
    tools/dev/agy-help /var/tmp/YOURS/brief.md --no-wait
    ```
 
-   (Outside Rex or when running standalone without a minder, omit `--no-wait` and run it in the background.) It starts the helper (`help-YOURS`, `agy` Gemini 4 Neon at `xhigh`, in a Rex child tab or tmux fallback), with rules in front of your brief: no changes to the working tree, no commits, the person's session left alone, headless tests under an `agy-` name, scratch in the brief's folder, no process looked up by its name. When finished it writes `answer.md` (its findings) in the brief's folder; `notes.md` beside it holds each finding as it was made.
+   (Outside Rex or when running standalone without a minder, omit `--no-wait` and run it in the background.) It starts the helper (`help-YOURS`, Claude Opus 5.5 at `xhigh`, in a Rex child tab or tmux fallback: run as a builder is, in auto mode with auto-memory off and no agents of its own, its file tools kept out of the working tree), with rules in front of your brief: no changes to the working tree, no commits, the person's session left alone, headless tests under an `agy-` name, scratch in the brief's folder, no process looked up by its name. When finished it writes `answer.md` (its findings) in the brief's folder; `notes.md` beside it holds each finding as it was made.
 
    It can take an hour. Meanwhile read its screen whenever you like (`tools/dev/agents peek help-YOURS`), and steer it through your minder (`tools/dev/agents say help-YOURS "…"`): a theory ruled out, a new log line. Reading, searching, building and testing it does without asking; what its rules forbid is refused outright (see the `olo-agents` skill and `tools/dev/agents allowed`). When you've read the answer, ask what's unclear (`say`: it is still there), then have the minder `stop` and `forget` it.
 
@@ -98,8 +100,10 @@ looking at, with a reproduction and a patch that checked out.
 
 ## If it doesn't start
 
-`agy` must be on PATH and signed in (run `agy` once yourself to see).
+`claude` must be on PATH and signed in (you are one: it is).
 The tool refuses a folder in `/tmp`, and says so. If the helper's
 session ends at once, `tools/dev/agents peek help-YOURS` shows what its
-program said (the pane is kept); if the model's name is refused, `agy
-models` lists them: fix `tools/dev/agents`, don't work round it.
+program said (the pane is kept), a setting of ours it found wrong among
+it; if the model's name or its effort is refused, fix
+`tools/dev/agents` (`HELPER_MODEL`, `HELPER_EFFORT`), don't work round
+it.

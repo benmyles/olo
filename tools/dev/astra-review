@@ -1,8 +1,9 @@
 #!/bin/bash
 # A code review of a change, from Astra 6.2 at xhigh in the Codex CLI
 # (Ben, 2026-11-27: builders get code reviews from Codex Astra 6.2 on xhigh
-# (max 2 rounds) alongside Antigravity Gemini 4 Neon on xhigh (max 2 rounds);
-# changes with visual design work also get Claude Opus 5.5 on xhigh). Every
+# (max 2 rounds) alongside a second reviewer (max 2 rounds: tools/dev/agy-review,
+# Claude Opus 5.5 on xhigh since 2026-11-29); changes with visual design work
+# also get two looks at their pictures (agy-look, opus-look). Every
 # change gets reviewed before it is released: what is wrong in the code (logic,
 # error paths, races, waits with no end, what an older build meeting a newer
 # one breaks), what it breaks elsewhere, the project's rules, and what its
