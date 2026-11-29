@@ -102,6 +102,17 @@ fn admits(folder: Option<&olo_tg::Folder>, view: &View, q: &str, c: &Chat) -> bo
     }
 }
 
+/// The count on the chip that folds `hidden`'s filters: the one chosen
+/// (`current`)'s own where it's among them; else how many chats are unread
+/// in any of them, each once (as each filter's own count has them).
+fn folded_unread(store: &Store, hidden: &[(Option<i32>, String, u32)], current: Option<i32>) -> u32 {
+    if let Some(chosen) = hidden.iter().find(|h| h.0 == current) {
+        return chosen.2;
+    }
+    let folders: Vec<&olo_tg::Folder> = hidden.iter().filter_map(|h| store.folders.iter().find(|f| Some(f.id) == h.0)).collect();
+    store.chats.values().filter(|c| !c.muted && !c.unknown && (c.unread > 0 || c.marked) && folders.iter().any(|f| f.admits(c))).count() as u32
+}
+
 /// Whether any of `group`'s chats is unread (or marked so): for the menu
 /// bar, built as the app changes, so without a list of them.
 pub fn any_unread(store: &Store, group: Group) -> bool {
@@ -308,7 +319,10 @@ pub fn render(tg: &mut Tg, rect: Bounds<Pixels>, cx: &mut Cx<Tg>) -> Element {
             if !hidden.is_empty() {
                 // The chosen one's name when it's among them.
                 let label = hidden.iter().find(|h| h.0 == current).map_or_else(|| "More".to_owned(), |h| h.1.clone());
-                let unread: u32 = hidden.iter().map(|h| h.2).sum();
+                // (The chosen one's own count; More's, the chats unread in
+                // any behind it, each once. Their sum, kept, said "Unread 6"
+                // of four, two of them in Groups too: both looks, Round 1.)
+                let unread = folded_unread(&tg.store, &hidden, current);
                 let cw = width_of(&label, unread) + 12.0;
                 let chip = r(x, top + 3.0, cw, 22.0);
                 let (t, tm) = (me.clone(), me.clone());
@@ -965,6 +979,26 @@ mod tests {
         let archive = View { archive: true, ..View::default() };
         assert_eq!(Group::of(&archive), Group::Archive);
         assert_eq!(Group::of(&View { folder: Some(7), ..View::default() }), Group::Folder(Some(7)));
+    }
+
+    /// The chip that folds the filters there's no room for: the chosen
+    /// one's own count, or More's, each unread chat in any of them once
+    /// (the sum said "Unread 6" of four chats unread, two of them in Groups
+    /// as well: both looks, Round 1).
+    #[test]
+    fn the_folded_chip_counts_each_chat_once() {
+        let mut s = Store::default();
+        let chat = |id, kind, unread| Chat { id, kind, unread, order: id, title: format!("Chat {id}"), ..Chat::default() };
+        for (id, kind, unread) in [(1, ChatKind::Group, 3), (2, ChatKind::Group, 1), (3, ChatKind::User, 2), (4, ChatKind::User, 1), (5, ChatKind::Group, 0)] {
+            s.put_chat(chat(id, kind, unread));
+        }
+        s.folders.push(Folder { id: 7, title: "Groups".into(), groups: true, ..Folder::default() });
+        s.folders.push(Folder { id: 8, title: "Unread".into(), contacts: true, non_contacts: true, groups: true, exclude_read: true, ..Folder::default() });
+        s.sort();
+        let hidden = [(Some(7), "Groups".to_owned(), 2), (Some(8), "Unread".to_owned(), 4)];
+        assert_eq!(folded_unread(&s, &hidden, Some(7)), 2, "Groups' own");
+        assert_eq!(folded_unread(&s, &hidden, Some(8)), 4, "Unread's own");
+        assert_eq!(folded_unread(&s, &hidden, None), 4, "More: four chats unread, each once");
     }
 
     /// What the menu bar's Mark All as Read costs each time it's built:

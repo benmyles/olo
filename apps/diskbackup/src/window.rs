@@ -987,8 +987,13 @@ impl MainWindow {
                         "A disk of its own, or a folder on one: your backups kept apart from this computer.",
                         Button::new("Choose a Folder…").enabled(!busy).on_click(self.cmd(cx, "choose-folder")),
                     )))
+                    // (A plain cloud, Google Drive's own picture: the app's
+                    // icon, disk, cloud and tick, read as a promise the
+                    // option had kept already; Opus's looks, 2026-11-28.)
+                    // (Slate on a light panel, as the family is; white on a
+                    // dark one: both looks, Round 1.)
                     .child(div().flex_1().min_w_0().flex().flex_col().child(choice(
-                        "diskbackup",
+                        if olo_kit::theme::palette().is_dark() { "cloud-dark" } else { "cloud" },
                         "Google Drive",
                         "Your Google Drive keeps them anywhere: sign in once, or let an agent set it up.",
                         Button::new("Connect Google Drive…").enabled(!busy).on_click(self.cmd(cx, "google-drive")),

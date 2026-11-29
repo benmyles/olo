@@ -271,6 +271,15 @@ fn wrapped(text: &str, width: f32, size: f32, font: &olo_kit::Font) -> Vec<Strin
     lines
 }
 
+/// A folder's name for the window's title: Home for the home folder, else
+/// its own name ("/" for the top).
+fn folder_title(p: &Path) -> String {
+    if p == home() {
+        return olo_kit::words::tr("Home").to_owned();
+    }
+    p.file_name().map_or_else(|| p.display().to_string(), |n| n.to_string_lossy().into_owned())
+}
+
 /// `~` for the home folder.
 fn display_path(p: &Path) -> String {
     match p.strip_prefix(home()) {
@@ -355,7 +364,10 @@ impl DiskUsage {
         self.history.clear();
         *self.list.state_mut() = Default::default();
         self.rows = (ROOT, u64::MAX, None, Vec::new());
-        cx.set_window_title(format!("DiskUsage: {}", display_path(&root)));
+        // (By the folder's name, as the pop-up and the rings' middle say
+        // it: "~" for the home folder, and a whole build path cut off at
+        // the folder's name in a narrow window: both looks, Round 1.)
+        cx.set_window_title(format!("DiskUsage: {}", folder_title(&root)));
         cx.invalidate();
     }
 

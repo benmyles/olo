@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<!-- Cloud: the sky's cloud alone, as large as an icon is (Google Drive's choice in DiskBackup), in slate, the family's on a light panel. -->
+<style>.o{paint-order:stroke;stroke:#1b1b1f;stroke-width:1.2;stroke-linejoin:round}.l{fill:none;stroke-width:1;stroke-linecap:round;stroke-linejoin:round}.i{fill:none;stroke-linecap:round;stroke-linejoin:round}</style>
+<defs><linearGradient id="cloud" x1="4.5" y1="20.5" x2="11.7" y2="51.7" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#b4c0d0"/><stop offset="1" stop-color="#5e6e84"/></linearGradient></defs>
+<g transform="matrix(1.096 0 0 1.096 -2.25 -7.47)"><path class="o" fill="url(#cloud)" d="M16.02 51.7Q5.7 51.7 5.7 42.58Q5.7 34.9 13.38 33.46Q14.58 26.5 21.3 25.54Q24.42 25.3 26.58 26.74Q30.42 20.5 38.1 20.74Q46.98 21.46 48.66 30.34Q56.82 31.3 56.82 40.42Q56.82 51.7 46.26 51.7Z"/><path class="from48" fill="#4b596d" fill-opacity=".35" d="M8.1 43.3Q17.7 48.82 30.9 48.34Q45.3 47.86 55.86 41.62Q57.3 51.7 46.26 51.7L16.02 51.7Q6.42 51.7 8.1 43.3Z"/><path class="from48" fill="none" stroke="#f4f6fa" stroke-opacity=".7" stroke-width="0.96" stroke-linecap="round" d="M28.98 28.42Q32.1 23.62 37.62 23.38M8.58 40.42Q8.82 36.82 12.9 35.62M16.26 31.78Q17.22 28.42 20.82 27.94"/></g>
+</svg>

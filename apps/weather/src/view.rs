@@ -295,7 +295,9 @@ fn main_area(w: &mut Weather, width: f32, height: f32, cx: &mut Cx<Weather>) -> 
     let across = olo_kit::widgets::dashboard::across(width - 2.0 * m::WINDOW_INSET, CARD_LEAST, 3);
     let cards = cards(&f, &units, now, across);
     let rows = 6usize.div_ceil(across) as f32;
-    let above = HEADER + rows * CARD_H + (rows - 1.0) * olo_kit::widgets::dashboard::GAP + m::TIGHT + NEXT_H.min(next_hour_height(&next_hour_sentence(&[], None), width)) + m::TIGHT;
+    // (The next hour and a spacing, the cards and a gap: rain first, as
+    // below.)
+    let above = HEADER + rows * CARD_H + (rows - 1.0) * olo_kit::widgets::dashboard::GAP + m::TIGHT + NEXT_H.min(next_hour_height(&next_hour_sentence(&[], None), width)) + m::SPACING;
     let next = next_hour(&f, &units, now, width);
     let tabs: Rc<[olo_kit::SharedString]> = Rc::from(vec![olo_kit::words::tr("Rest of Today").into(), "Next 3 Days".into(), "Next 7 Days".into()]);
     let tab = w.settings.tab.min(2);
@@ -344,9 +346,13 @@ fn main_area(w: &mut Weather, width: f32, height: f32, cx: &mut Cx<Weather>) -> 
         .flex()
         .flex_col()
         .child(header)
+        // (The hero, the next hour, then the cards: rain first in every
+        // layout, as a short window has it. The cards came first here and
+        // second there, the same window's order changing as it was tiled:
+        // both looks, Round 1. A spacing between the next hour and the
+        // cards, as there.)
+        .child(div().pb(px(m::SPACING)).child(next))
         .child(div().px(px(m::WINDOW_INSET)).pb(px(m::TIGHT)).child(cards))
-        // (A gap under the next hour's scale: "Now" sat on the tabs.)
-        .child(div().pb(px(m::TIGHT)).child(next))
         // (The tabs' box as wide as the cards over it: 10 points wider
         // each side, the column had three left edges; Opus's and Neon's
         // reviews, 2026-11-28.)

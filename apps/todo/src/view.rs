@@ -51,6 +51,42 @@ pub const TITLE_TOP: f32 = 15.0;
 const BOARD_INSET: f32 = list::CHECK_X;
 /// Over a board, under the header: its line, and a little air.
 const BOARD_TOP: f32 = 5.0;
+/// Between the header's way back to the lists, its word and the place's
+/// mark (Opus's look, 2026-11-28: "header gaps of 8 points").
+const HEADER_GAP: f32 = 8.0;
+/// The back button's room each side of what's on it, and the room its
+/// arrow takes with the gap after it (`back_button`).
+const BACK_PAD: f32 = 8.0;
+const BACK_ARROW: f32 = 10.0;
+/// From the back button to the place's mark's edge.
+const BACK_TO_MARK: f32 = 16.0;
+
+/// How wide the back button is with `word` on it.
+fn back_width(word: &str) -> f32 {
+    (BACK_PAD + BACK_ARROW + f32::from(style::text_width(word.to_owned(), style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL))) + BACK_PAD).ceil()
+}
+
+/// The way back to the lists in a window too narrow for them: one button,
+/// "◀ Lists", its arrow and its word on one bevelled face in the control
+/// text's colour (a ◀ button beside a word in link blue read as two
+/// controls, one of them a web link: both looks, Round 1).
+fn back_button(word: SharedString, width: f32, on_click: impl Fn(&ClickEvent, &mut olo_kit::WindowCx) + 'static) -> Element {
+    let name = word.clone();
+    olo_kit::widgets::control("to-lists", width, m::CONTROL_HEIGHT, move |g, r, s| {
+        olo_kit::widgets::button_face(g, r, s);
+        let p = theme::palette();
+        let color = if s.enabled { style::c(p.control_text) } else { style::disabled_text(&p) };
+        let off = if s.pressed { style::hairline(g) } else { px(0.0) };
+        let arrow = Bounds { origin: point(r.left() + px(BACK_PAD) + off, r.top() + off), size: size(px(8.0), r.size.height) };
+        style::arrow(g, arrow, true, color);
+        style::label(g, r.left() + px(BACK_PAD + BACK_ARROW) + off, r.center().y + off, style::Align::Left, word.clone(), style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL), color);
+    })
+    .look(&name)
+    .focusable()
+    .agent("Button", name, None)
+    .on_click(move |event, cx| on_click(event, cx))
+    .into_element()
+}
 
 /// A line between the window's parts, on the panel's ground.
 fn line(p: &olo_theme::Palette) -> olo_kit::Hsla {
@@ -307,6 +343,15 @@ pub fn hue_name(hue: Hue) -> &'static str {
     }
 }
 
+/// How far before the header's end its words stop: 8 points before the
+/// List and Board switch, or the window's inset from its edge where
+/// nothing's after them. (They stopped 8 points short of it, under the
+/// inset: Today's "Thursday, November 19 · 4 t…" in a third of a screen,
+/// moved over by the way back to the lists; the layout lint, Round 2.)
+fn words_end_gap(switch: bool) -> f32 {
+    if switch { 8.0 } else { m::WINDOW_INSET }
+}
+
 /// The place's header: its mark (a list's dot, a place's icon) where
 /// the rows' check circles are, its name where their titles start, and
 /// quieter on the same line what it has to do (Today: the day too); a
@@ -327,28 +372,39 @@ fn header(v: &mut ToDoApp, width: f32, cx: &mut Cx<ToDoApp>) -> Element {
     };
     let (icon, hue) = (place_icon(&v.place), if let Place::List(id) = &v.place { Some(v.hue_of(id)) } else { None });
     let mut row = div().w_full().h(px(HEADER)).flex_shrink_0().flex().flex_row().items_center();
-    // (In front of the lists, or with them put away: a way to them.)
+    // (In front of the lists, or with them put away: a way to them, "◀
+    // Lists", its word beside its arrow: a bare ◀ read as "previous day",
+    // as the same arrow is in Calendar; Opus's look, 2026-11-28. The
+    // arrow and the word, then the place's mark, 8 points apart.)
     let back_w = if v.sidebar_pane.alone() || !v.settings.sidebar {
-        row = row.child(
-            div().pl(px(m::WINDOW_INSET)).child(
-                ArrowButton::back("Lists")
-                    .on_click(cx.listener(|v: &mut ToDoApp, _: &ClickEvent, cx| {
-                        if v.sidebar_pane.alone() {
-                            v.sidebar_pane.show_pane();
-                        } else {
-                            v.settings.sidebar = true;
-                            v.save();
-                        }
-                        cx.invalidate();
-                    }))
-                    .into_element(),
-            ),
-        );
-        38.0
+        let to_lists = |v: &mut ToDoApp, cx: &mut Cx<ToDoApp>| {
+            if v.sidebar_pane.alone() {
+                v.sidebar_pane.show_pane();
+            } else {
+                v.settings.sidebar = true;
+                v.save();
+            }
+            cx.invalidate();
+        };
+        let word: SharedString = olo_kit::words::tr("Lists").into();
+        let w = back_width(&word);
+        // (Centred in the header, as the place's mark is: lowered to the
+        // name's baseline, it sat 2 points under the band's middle.)
+        row = row.child(div().pl(px(m::WINDOW_INSET)).flex_shrink_0().child(back_button(word, w, cx.listener(move |v: &mut ToDoApp, _: &ClickEvent, cx| to_lists(v, cx)))));
+        m::WINDOW_INSET + w
     } else {
         0.0
     };
-    let key = style::key((&name, &said, icon, hue));
+    // (The mark's middle: where the rows' check circles' are; or, after
+    // the way back to the lists, its edge 16 points past it, the name 8
+    // past the mark and its count 8 past the name, grouped by distance:
+    // the gaps read 9, 11, 14 and 11, the mark nearer the button's word
+    // than its own name: both looks, Round 1.)
+    let half = if hue.is_some() { 6.0 } else { 8.0 };
+    let (mark_x, title_x, detail_gap) = if back_w > 0.0 { (BACK_TO_MARK + half, BACK_TO_MARK + 2.0 * half + HEADER_GAP, HEADER_GAP) } else { (list::CHECK_X + 9.0, list::TEXT_X, 10.0) };
+    let switch = matches!(v.place, Place::List(_)) && width - back_w >= 300.0;
+    let end_gap = words_end_gap(switch);
+    let key = style::key((&name, &said, icon, hue, mark_x.to_bits(), title_x.to_bits(), end_gap.to_bits()));
     let (title, detail) = (name.clone(), said.clone());
     let words_el = canvas(move |g, b| {
         let p = theme::palette();
@@ -358,20 +414,30 @@ fn header(v: &mut ToDoApp, width: f32, cx: &mut Cx<ToDoApp>) -> Element {
         // them at 1.5×.)
         let base = style::snap_coord(g, base);
         let middle = base - px((style::LEAD_SIZE + 4.0) * style::CAP_HEIGHT / 2.0);
-        let mark = style::snap_centred(g, point(b.left() + px(list::CHECK_X + 9.0), middle), 16.0, 16.0);
+        let mark = style::snap_centred(g, point(b.left() + px(mark_x), middle), 16.0, 16.0);
         match hue {
             Some(hue) => sidebar::paint_dot(g, mark, p.hue(hue), &p),
             None => {
                 olo_kit::icons::paint(g, mark, icon);
             }
         }
-        let left = b.left() + px(list::TEXT_X);
+        let left = b.left() + px(title_x);
         let bold = style::ui_font(FontWeight::BOLD);
-        let room = b.right() - px(8.0) - left;
+        let room = b.right() - px(end_gap) - left;
         let at = style::label_on_baseline_fit(g, left, base, style::Align::Left, title.clone(), style::LEAD_SIZE + 4.0, bold, style::c(p.panel_text), room);
-        let rest = b.right() - px(8.0) - at.right() - px(10.0);
+        let rest = b.right() - px(end_gap) - at.right() - px(detail_gap);
         if !detail.is_empty() && rest > px(60.0) {
-            style::label_on_baseline_fit(g, at.right() + px(10.0), base, style::Align::Left, detail.clone(), style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL), style::secondary_text(&p), rest);
+            style::label_on_baseline_fit(
+                g,
+                at.right() + px(detail_gap),
+                base,
+                style::Align::Left,
+                detail.clone(),
+                style::PLAIN_SIZE,
+                style::ui_font(FontWeight::NORMAL),
+                style::secondary_text(&p),
+                rest,
+            );
         }
         g.agent(agent::Node { role: "Heading", name: Some(title.clone()), value: Some(detail.clone().into()), bounds: at, enabled: true, ..Default::default() });
     })
@@ -380,9 +446,7 @@ fn header(v: &mut ToDoApp, width: f32, cx: &mut Cx<ToDoApp>) -> Element {
     .min_w_0()
     .h_full();
     row = row.child(words_el);
-    if let Place::List(_) = &v.place
-        && width - back_w >= 300.0
-    {
+    if switch {
         let wide = button_width("List", false).max(button_width("Board", false));
         row = row.child(div().flex_shrink_0().pr(px(BOARD_INSET)).child(layout_switch(v.layout(), wide, cx)));
     }
@@ -640,5 +704,21 @@ impl olo_kit::View for Naming {
                 .child(Button::new(verb).default(true).min_width(bw).on_click(cx.listener(|v: &mut Naming, _: &ClickEvent, cx| v.done(true, cx)))),
         )
         .into_element()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The header's words stop the window's inset from its edge where
+    /// nothing's after them (Today, Upcoming, All, Done, or a list too
+    /// narrow for its switch), 8 points before the List and Board switch
+    /// where it's there: they stopped 8 points short of the edge, and the
+    /// layout lint found Today's cut words under the inset in a third.
+    #[test]
+    fn the_headers_words_keep_off_the_windows_edge() {
+        assert!(words_end_gap(false) >= m::WINDOW_INSET);
+        assert_eq!(words_end_gap(true), 8.0);
     }
 }

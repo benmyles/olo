@@ -19948,8 +19948,10 @@ outwards, lighter, files greyer) beside a list of the folder by size
 whose bars wear the slices' colours, and DaisyDisk's Collector along the
 bottom: drag rows or slices into it (or ⌘D, Item ▸ Add to Collector),
 then Move to Trash or Delete… (confirmed) all at once. Click a slice to
-go into it, the middle (or Up, ⌘↑, Backspace) to go back up. On Olo's
-own kit (olo-kit): one view on its window's looper, told by the scan
+go into it, the middle (or Up, ⌘↑, Backspace) to go back up. The window's
+title names the folder scanned, Home for the home folder ("DiskUsage:
+Home", `folder_title`), where it said its whole path. On Olo's own
+kit (olo-kit): one view on its window's looper, told by the scan
 and by the threads that move things to the Trash and put them back
 (`cx.messenger()`); the chart, the Collector's well and what's dragged
 are canvases the view draws itself (`cx.canvas`), their pointer taken
@@ -26556,8 +26558,9 @@ up/down speed and resource usage and knowing exactly what's being backed
 up now what the plan is what's still remaining"; "i should also be able
 to choose if i even want auto backups … clear out / remove old backups to
 start fresh"). Not set up, it asks one question, where backups go (A Disk
-or Folder, Google Drive: side by side), and says what happens then. Set
-up, a header says whether your files are safe (`headline`: "Backed up
+or Folder, Google Drive: side by side, Google Drive's picture a plain
+cloud, `cloud`, `cloud-dark` on a dark panel), and says what happens then.
+Set up, a header says whether your files are safe (`headline`: "Backed up
 12 minutes ago", "Backup stopped", "The backup … didn't finish" in red,
 where to and when next, the last one's figures) beside Restore… and Back
 Up Now (Stop while it runs); while a backup runs, the file it's at is
@@ -26892,9 +26895,12 @@ things stand with the servers.
 - **`month.rs`, `week.rs`, `agenda.rs`**: each a drawing of the view's
   own (`cx.canvas`, keyed by what it shows), on device pixels, events
   recorded for agents as ListItems named "Standup, 9:30 AM – 9:45 AM,
-  Work". The week's hours are a tall drawing in a `ScrollView` (scrolled
-  on the display thread) under a fixed strip of the days' names and
-  whole-day events; the present is a line across today, drawn again as
+  Work". A month's weeks have as many rows of events under their
+  days' numbers as their mean height gives, half a point spared
+  (`month::lanes_for`: rows a fraction short of 41 points at 1.25× and
+  1.75× had none). The week's hours are a tall drawing in a `ScrollView`
+  (scrolled on the display thread) under a fixed strip of the days' names
+  and whole-day events; the present is a line across today, drawn again as
   the minute turns (`paint_again_within`: only that drawing).
 - **`edit.rs`**, apart from any window and tested so: `Draft` (what the
   editor edits, read from an event and applied back, the event's zone
@@ -27473,7 +27479,12 @@ has to do; New List at its foot), the chosen place in the middle under
 its header, and the chosen to-do's details at the right (`SidePane`s:
 in a window too narrow for all three the details give way, then the
 sidebar, each brought back in front with a way back; `ui-lint --tiles`
-shows every layout).
+shows every layout). With the lists put away or in front alone, the
+header's way to them is one button, "◀ Lists" (its arrow and word on one
+bevelled face, `back_button`; the place's mark 16 points after it, its
+name 8 after the mark and its count 8 after the name), and the header's
+words stop 8 points before the List and Board switch, or the window's
+inset from its edge where nothing follows them (`words_end_gap`).
 
 - **A place as a list** (`list.rs`): the row a new to-do is typed in
   first (not in Done), then headings and to-dos, made as they come near
@@ -29979,8 +29990,10 @@ A Telegram client of Olo's own: MTProto in process through grammers
   sending, who's typing); `pics` asks for pictures the first time they
   are drawn and decodes them on two workers into the kit's pictures (BGRA).
   `list` is the chat list (the search field, asking Telegram after a
-  pause in typing; folders as chips with the rest under More, pinned
-  chats, the archive's row and Unknown Senders', unread and mention
+  pause in typing; folders as chips with the rest under More, its
+  count the chats unread in any of them, each once, or the chosen
+  one's own where it's among them, `folded_unread`; pinned chats,
+  the archive's row and Unknown Senders', unread and mention
   counts, typing in place of the preview; while searching, matching
   chats then Telegram's people, chats and messages): its rows are
   painted in one canvas, only those near the view, and found under the
@@ -30219,14 +30232,16 @@ Assistant, ⌘J). The forecast: the place, its region, coordinates and
 elevation, its own clock ("Sat 14, 20:29 there"); now (the sky's
 picture, the temperature, what it is, feels like, the day's high and
 low, the sun's times); "Updated … ago · provider" or what's under way
-or wrong; six cards (cloud base with ceiling and cover; visibility with
-the dew point's spread, "Fog likely" under 2.5 °C; wind with gusts and
-where from; precipitation by its kind and this hour's chance; humidity
-with dew point and pressure; UV with its level and the day's highest);
-the next hour minute by minute (what falls, and "Rain stopping in about
-25 minutes"); then three tabs (⌘1–3): Rest of Today (to midnight or
-twelve hours, whichever is later), Next 3 Days and Next 7 Days (a row a
-day, its sky by day and by night, what it does, low and high on the
+or wrong; the next hour minute by minute (what falls, and "Rain
+stopping in about 25 minutes"); six cards (cloud base with ceiling
+and cover; visibility with the dew point's spread, "Fog likely" under
+2.5 °C; wind with gusts and where from; precipitation by its kind
+and this hour's chance; humidity with dew point and pressure; UV with
+its level and the day's highest), after the next hour in every layout
+(they came first in a tall window and second in a short one: both
+looks, Round 1); then three tabs (⌘1–3): Rest of Today (to midnight or
+twelve hours, whichever is later), Next 3 Days and Next 7 Days (a row
+a day, its sky by day and by night, what it does, low and high on the
 week's span, two lines of detail: what falls, how likely and how much,
 cloud and its lowest base, visibility when it's poor; wind, UV once
 it's moderate, the sun's times, the moon), each over a `Timeline`,

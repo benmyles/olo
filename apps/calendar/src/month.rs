@@ -23,6 +23,15 @@ const EDGE: f32 = 3.0;
 const PAD: f32 = 4.0;
 const INSET: f32 = EDGE + PAD;
 
+/// How many events' rows a week `height` points high (its days' mean,
+/// as laid on the device's pixels) has under its days' numbers: in points,
+/// half a point spared (rows a fraction under 41 points at 1.25× and
+/// 1.75× had none, and their days showed nothing of what was on them:
+/// both looks, Round 1).
+fn lanes_for(height: f32) -> usize {
+    (((height - NUMBER - 2.0 + 0.5) / LANE).floor().max(0.0) as usize).min(12)
+}
+
 #[derive(Debug, Clone, PartialEq)]
 enum Part {
     Event(Key),
@@ -110,7 +119,7 @@ pub fn view(cx: &mut Cx<Calendar>) -> Element {
         for x in &xs[1..7] {
             style::vline(g, *x, top, b.bottom(), line);
         }
-        let lanes = (((f32::from(ys[1] - ys[0]) - NUMBER - 2.0) / LANE).floor() as usize).min(12);
+        let lanes = lanes_for(f32::from(ys[weeks] - ys[0]) / weeks as f32);
         for week in 0..weeks {
             let (y0, y1) = (ys[week], ys[week + 1]);
             let first = layout::day_of(layout::day_number(start) + 7 * week as i32);
@@ -321,6 +330,18 @@ pub fn view(cx: &mut Cx<Calendar>) -> Element {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A week whose rows are laid a fraction under 41 points (1.25×, 1.75×:
+    /// 51 and 71 device pixels) has its one events' row, as at 1×, 1.5×
+    /// and 2× (it had none: both looks, Round 1).
+    #[test]
+    fn a_week_a_pixel_short_keeps_its_row() {
+        for (pixels, scale) in [(51.0f32, 1.25f32), (71.0, 1.75), (41.0, 1.0), (61.5, 1.5), (82.0, 2.0)] {
+            assert_eq!(lanes_for(pixels / scale), 1, "{pixels} px at {scale}x");
+        }
+        assert_eq!(lanes_for(30.0), 0);
+        assert_eq!(lanes_for(58.0), 2);
+    }
 
     /// The day under the pointer, for a drag: by the days' edges across
     /// and the weeks' down, the nearest outside them; and which row of
