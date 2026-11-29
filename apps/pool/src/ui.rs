@@ -2034,10 +2034,28 @@ fn machines_two_col(w: f32, h: f32) -> bool {
 /// look, 2026-11-28, #7).
 const MACHINES_WIDE: f32 = 1000.0;
 
-/// How tall This Computer is in a short window (`tight_h`): its heading,
-/// the Gateway, "Use the pool" over the three clients, each on its line,
-/// as `this_computer_section` sets them there.
-const TIGHT_LEFT: f32 = m::LABEL_ROW + 6.0 + 20.0 + 4.0 + (DETAIL_ROW + 2.0 + m::MARK_ROW) + 4.0 + m::MARK_ROW + 4.0 + m::MARK_ROW;
+/// Exact wrapped height for a `SMALL_SIZE` paragraph inside `max_w` points,
+/// using the same `WindowTextSystem::shape_text` line wrapper as
+/// `StringView::wrap(true)`, used to check whether `This Computer` fits and
+/// leaves room for `"Updated HH:MM"` at its column's foot in two-column tiles.
+fn wrapped_small_height(text: &str, max_w: f32) -> f32 {
+    let line_h = style::SMALL_SIZE * style::LINE_HEIGHT;
+    if text.is_empty() {
+        return line_h.ceil() + 1.0;
+    }
+    let run = olo_kit::TextRun { len: text.len(), font: style::ui_font(FontWeight::NORMAL), color: Hsla::default(), background_color: None, underline: None, strikethrough: None, size: None };
+    let Ok(lines) = olo_kit::thread_text_system().shape_text(SharedString::from(text.to_owned()), px(style::SMALL_SIZE), &[run], Some(px(max_w.max(1.0))), None) else {
+        return line_h.ceil() + 1.0;
+    };
+    let rows: usize = lines.iter().map(|l| l.wrap_boundaries().len() + 1).sum();
+    (rows.max(1) as f32 * line_h).ceil() + 1.0
+}
+
+/// Whether the left `This Computer` column leaves at least a 6 pt gap plus
+/// `"Updated HH:MM"` (`m::CONTROL_HEIGHT`) inside `page_h`.
+fn left_checked_fits(page_h: f32, local_h: f32) -> bool {
+    page_h >= local_h + 6.0 + m::CONTROL_HEIGHT
+}
 
 /// How wide This Computer's lines are at least, beside the hosts: the
 /// Gateway's with the address it serves on, and each client's with what
@@ -4508,7 +4526,6 @@ impl PoolWindow {
             ordered.sort_by_key(|h| order.iter().position(|id| *id == h.id).unwrap_or(usize::MAX));
             ordered
         };
-        let local_section = self.this_computer_section(pool, &ordered_hosts, running, uses, narrow, compact_h, tight_h, p, cx);
         let sel_host = self.selected_host.as_deref().filter(|id| ordered_hosts.iter().any(|h| h.id == *id)).or_else(|| ordered_hosts.first().map(|h| h.id.as_str()));
         let sel_stands = sel_host.and_then(|id| ordered_hosts.iter().find(|h| h.id == id));
 
@@ -4528,6 +4545,18 @@ impl PoolWindow {
         let one_row = footer_labels.iter().map(|l| button_width(l, false)).sum::<f32>() + gap * footer_labels.len() as f32;
         let page_w = page_width(vp);
         let left_w = if two_col && page_w - left_w - 20.0 < one_row && page_w - 20.0 - one_row >= this_computer_least() { page_w - 20.0 - one_row } else { left_w };
+        // Actual vertical room inside the tab page, accounting for the
+        // gateway-stopped alert banner above the tabs when `pool.error` is set
+        // (matching `activity_tab`).
+        let avail_page_h = activity_page(vp, pool.error.as_ref().map(|_| self.alert_h));
+        let measure_col_w = two_col.then_some(left_w);
+        let (mut local_section, mut local_h) = self.this_computer_section(pool, &ordered_hosts, running, uses, narrow, compact_h, tight_h, measure_col_w, p, cx);
+        // In two columns `left_col` does not scroll: if process/custody details
+        // exceed the available page height (e.g. many running processes or a
+        // stopped-gateway banner on a short quarter), collapse to `tight_h`.
+        if two_col && !tight_h && local_h > avail_page_h {
+            (local_section, local_h) = self.this_computer_section(pool, &ordered_hosts, running, uses, narrow, compact_h, true, measure_col_w, p, cx);
+        }
         // (Short and too narrow for two columns: This Computer and the
         // hosts scroll as one, the bar beside them.)
         let one_scroll = compact_h && !two_col;
@@ -4687,7 +4716,7 @@ impl PoolWindow {
         // else beside Sync All, or at the left of the footer's second row,
         // where it fits; never past the column's foot, as it ran at the
         // window's least height (the layout review).)
-        let left_room = !tight_h || (self.told.note.is_none() && page_height(vp) >= TIGHT_LEFT + 6.0 + m::CONTROL_HEIGHT);
+        let left_room = left_checked_fits(avail_page_h, local_h);
         let left_checked = (two_col && left_room && !checked_text.is_empty()).then(|| checked_text.clone());
         if left_checked.is_none() && !checked_text.is_empty() && checked_w <= checked_room {
             status_box = status_box.child(StringView::new(checked_text).color(sec_panel).height(m::CONTROL_HEIGHT));
@@ -4769,12 +4798,16 @@ impl PoolWindow {
         narrow: bool,
         compact_h: bool,
         tight_h: bool,
+        measure_col_w: Option<f32>,
         p: &olo_kit::palette::Palette,
         cx: &mut Cx<Self>,
-    ) -> Element {
+    ) -> (Element, f32) {
         let sec = secondary_ink(p, p.panel_background);
         // Unified left column matching Remote Rex Hosts below: 13pt gutter + 5pt gap = 18pt exact!
         const INDENT: f32 = 18.0;
+        let wrap_w = measure_col_w.map(|w| (w - INDENT).max(1.0));
+        let measure_wrap = |text: &str, max_w: Option<f32>| max_w.map_or(0.0, |w| wrapped_small_height(text, w));
+        let mut gw_h = 20.0f32;
 
         let port = self.effective_port();
         let (gw_lamp, gw_status, gw_err, gw_detail) = match &pool.error {
@@ -4805,6 +4838,7 @@ impl PoolWindow {
                 .child(div().flex_1().min_w_0().child(StringView::new(gw_status).color(if gw_err { style::c(p.failure) } else { sec }).cut(true).height(DETAIL_ROW))),
         );
         if let Some(reason) = gw_detail {
+            gw_h += 2.0 + measure_wrap(&reason, wrap_w);
             gw_block = gw_block.child(div().w_full().pl(px(INDENT)).child(StringView::new(reason).size(style::SMALL_SIZE).color(sec).wrap(true)));
         } else if !tight_h && let Some(custody_line) = local_custody_summary(pool, hosts) {
             // (Each list on a line of its own, "Keeps …" and "From build: …",
@@ -4813,7 +4847,9 @@ impl PoolWindow {
             // Two sentences: a tight spacing between them, more than
             // between a sentence's lines; Opus's and Neon's reviews.)
             for (i, part) in custody_line.split(" · ").enumerate() {
-                let line = div().w_full().pl(px(INDENT)).pt(px(if i == 0 { 0.0 } else { m::TIGHT - 2.0 })).child(StringView::new(part.to_owned()).size(style::SMALL_SIZE).color(sec).wrap(true));
+                let extra_pt = if i == 0 { 0.0 } else { m::TIGHT - 2.0 };
+                gw_h += 2.0 + extra_pt + measure_wrap(part, wrap_w);
+                let line = div().w_full().pl(px(INDENT)).pt(px(extra_pt)).child(StringView::new(part.to_owned()).size(style::SMALL_SIZE).color(sec).wrap(true));
                 gw_block = gw_block.child(line);
             }
         }
@@ -4859,8 +4895,10 @@ impl PoolWindow {
                 })))
                 .child(status_cell(claude_count, sec)),
         );
+        let mut claude_h = m::MARK_ROW;
         if !tight_h {
             for proc in claude_procs {
+                claude_h += 2.0 + DETAIL_ROW;
                 let Process { started, cwd, connections, .. } = proc;
                 let raw_place = cwd.as_deref().map(folder).unwrap_or_else(|| "?".into());
                 let place = if narrow { middle_truncate(&raw_place, 18) } else { raw_place };
@@ -4883,6 +4921,7 @@ impl PoolWindow {
                 }
             });
 
+        let mut codex_h = if needs_restart && !narrow && !compact_h { m::CONTROL_HEIGHT } else { m::MARK_ROW };
         let mut codex_block = div().w_full().flex().flex_col().gap(px(2.0));
         match daemon {
             None => {
@@ -4920,19 +4959,18 @@ impl PoolWindow {
                 }
                 if !tight_h {
                     if d.stale {
-                        codex_block = codex_block.child(
-                            div()
-                                .w_full()
-                                .pl(px(INDENT))
-                                .child(StringView::new("Started before pool settings changed · restart recommended").size(style::SMALL_SIZE).color(style::c(p.failure)).wrap(true)),
-                        );
+                        let msg = olo_kit::words::of("Started before pool settings changed · restart recommended");
+                        codex_h += 2.0 + measure_wrap(msg.as_ref(), wrap_w);
+                        codex_block = codex_block.child(div().w_full().pl(px(INDENT)).child(StringView::new(msg).size(style::SMALL_SIZE).color(style::c(p.failure)).wrap(true)));
                     } else if codex_on && d.connections.direct > 0 && d.connections.pool == 0 {
-                        codex_block = codex_block
-                            .child(div().w_full().pl(px(INDENT)).child(StringView::new("Service bypassing pool · restart recommended").size(style::SMALL_SIZE).color(style::c(p.failure)).wrap(true)));
+                        let msg = olo_kit::words::of("Service bypassing pool · restart recommended");
+                        codex_h += 2.0 + measure_wrap(msg.as_ref(), wrap_w);
+                        codex_block = codex_block.child(div().w_full().pl(px(INDENT)).child(StringView::new(msg).size(style::SMALL_SIZE).color(style::c(p.failure)).wrap(true)));
                     } else if let Ok(threads) = &d.threads
                         && !threads.is_empty()
                     {
                         for th in threads {
+                            codex_h += 2.0 + DETAIL_ROW;
                             let title = if th.title.is_empty() { "A conversation".to_owned() } else { format!("“{}”", th.title) };
                             let line = match th.cwd.as_deref() {
                                 Some(dir) => {
@@ -4945,15 +4983,18 @@ impl PoolWindow {
                             codex_block = codex_block.child(div().w_full().pl(px(INDENT)).child(StringView::new(line).size(style::SMALL_SIZE).color(sec).cut(true).height(DETAIL_ROW)));
                         }
                     } else {
+                        codex_h += 2.0 + DETAIL_ROW;
                         codex_block = codex_block.child(
                             div().w_full().pl(px(INDENT)).child(StringView::new(format!("Service up since {}", clock(d.started))).size(style::SMALL_SIZE).color(sec).cut(true).height(DETAIL_ROW)),
                         );
                     }
                     if let Some((msg, err)) = &self.codex_note {
+                        codex_h += 2.0 + measure_wrap(msg, wrap_w);
                         codex_block =
                             codex_block.child(div().w_full().pl(px(INDENT)).child(StringView::new(msg.clone()).size(style::SMALL_SIZE).color(if *err { style::c(p.failure) } else { sec }).wrap(true)));
                     }
                     if needs_restart && (narrow || compact_h) {
+                        codex_h += 2.0 + 4.0 + m::CONTROL_HEIGHT;
                         codex_block = codex_block.child(
                             div().w_full().pt(px(4.0)).flex().justify_end().child(
                                 Button::new(if self.restarting_codex { "Restarting…" } else { "Restart" })
@@ -4988,8 +5029,10 @@ impl PoolWindow {
                 })))
                 .child(status_cell(agy_count, sec)),
         );
+        let mut agy_h = m::MARK_ROW;
         if !tight_h {
             for proc in agy_procs {
+                agy_h += 2.0 + DETAIL_ROW;
                 let Process { started, cwd, connections, .. } = proc;
                 let raw_place = cwd.as_deref().map(folder).unwrap_or_else(|| "?".into());
                 let place = if narrow { middle_truncate(&raw_place, 18) } else { raw_place };
@@ -5000,19 +5043,24 @@ impl PoolWindow {
             }
         }
 
-        let mut content = div().w_full().flex().flex_col().gap(px(if tight_h { 4.0 } else { 7.0 })).child(div().w_full().pb(px(if tight_h { 0.0 } else { 5.0 })).child(gw_block));
+        let section_gap = if tight_h { 4.0 } else { 7.0 };
+        let gw_pb = if tight_h { 0.0 } else { 5.0 };
+        let use_pt = if tight_h { 0.0 } else { 5.0 };
+        let mut content = div().w_full().flex().flex_col().gap(px(section_gap)).child(div().w_full().pb(px(gw_pb)).child(gw_block));
         // ("Use the pool" further from the Gateway than from its first
         // checkbox: what it labels; Opus's look, #8.)
         // ("Use the pool" over the clients at every height: without it the
         // three read as the Gateway's; Opus's third look, 2026-11-29, #2.
-        // Closer under the Gateway where the window is short, `TIGHT_LEFT`.)
-        content = content.child(div().w_full().pt(px(if tight_h { 0.0 } else { 5.0 })).flex().flex_col().gap(px(2.0)).child(use_pool_hdr).child(claude_block));
+        // Closer under the Gateway where the window is short.)
+        content = content.child(div().w_full().pt(px(use_pt)).flex().flex_col().gap(px(2.0)).child(use_pool_hdr).child(claude_block));
         content = content.child(codex_block).child(agy_block);
+        let mut total_h = m::LABEL_ROW + 6.0 + (gw_h + gw_pb) + section_gap + (use_pt + DETAIL_ROW + 2.0 + claude_h) + section_gap + codex_h + section_gap + agy_h;
         if let Some(note) = &self.told.note {
+            total_h += section_gap + measure_wrap(&note.text, measure_col_w.map(|w| w.max(1.0)));
             content = content.child(StringView::new(note.text.clone()).size(style::SMALL_SIZE).color(if note.error { style::c(p.failure) } else { sec }).wrap(true));
         }
 
-        div().w_full().flex().flex_col().gap(px(6.0)).child(hdr).child(content).into_element()
+        (div().w_full().flex().flex_col().gap(px(6.0)).child(hdr).child(content).into_element(), total_h)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -6686,5 +6734,40 @@ mod tests {
             assert!(olo_theme::contrast(note_ink(&p, false), p.panel_background) >= 5.5, "{:?}", p.mode);
             assert!(olo_theme::contrast(note_ink(&p, true), p.panel_background) >= 4.5, "{:?}", p.mode);
         }
+    }
+
+    /// `wrapped_small_height` matches `WindowTextSystem::shape_text` (the exact
+    /// shaper used by `StringView::wrap(true)`) across normal lines, non-breaking
+    /// spaces, and long unbroken tokens, and `left_checked_fits` respects both
+    /// quarter heights and the stopped-gateway alert banner.
+    #[test]
+    fn wrapped_small_height_guards_quarter_left_foot() {
+        let shape_height = |text: &str, max_w: f32| -> f32 {
+            let run = olo_kit::TextRun { len: text.len(), font: style::ui_font(FontWeight::NORMAL), color: Hsla::default(), background_color: None, underline: None, strikethrough: None, size: None };
+            let lines = olo_kit::thread_text_system().shape_text(SharedString::from(text.to_owned()), px(style::SMALL_SIZE), &[run], Some(px(max_w)), None).unwrap();
+            let rows: usize = lines.iter().map(|l| l.wrap_boundaries().len() + 1).sum();
+            rows.max(1) as f32 * (style::SMALL_SIZE * style::LINE_HEIGHT)
+        };
+        let nbsp_custody = "Keeps Work\u{a0}Primary, Personal\u{a0}Secondary, Backup\u{a0}Overflow, and Team\u{a0}Shared";
+        let unbroken = "W".repeat(59);
+        for (text, w) in [("Keeps Work, Personal", 320.0), (nbsp_custody, 194.0), (unbroken.as_str(), 194.0), ("First line\nSecond line", 320.0)] {
+            let est = wrapped_small_height(text, w);
+            let actual = shape_height(text, w);
+            assert!(est >= actual, "estimate {est} < actual {actual} for {text:?} at {w}pt");
+            assert!(est <= actual + 2.0, "estimate {est} overly loose vs actual {actual} for {text:?} at {w}pt");
+        }
+        assert!(wrapped_small_height(nbsp_custody, 194.0) > wrapped_small_height("Keeps Work, Personal", 320.0));
+        // On a 1100x380 horizontal half with a stopped-gateway banner (~102 pt + 10 pt gap),
+        // actual tab page height is 168 pt: a 169 pt This Computer fits without Updated,
+        // so left_checked_fits must refuse placing Updated at the column's foot.
+        let half_vp = olo_kit::Size { width: px(1100.0), height: px(380.0) };
+        let with_alert = activity_page(half_vp, Some(102.0));
+        assert!(!left_checked_fits(with_alert, 169.0), "alert-adjusted page {with_alert} must not fit 169pt + Updated");
+        assert!(left_checked_fits(activity_page(half_vp, None), 169.0), "without alert, 280pt fits 169pt + Updated");
+        // Quarter fixture (530x357 -> 257pt page): exact fit vs 1 pt past.
+        let quarter_vp = olo_kit::Size { width: px(530.0), height: px(357.0) };
+        let q_page = activity_page(quarter_vp, None);
+        assert!(left_checked_fits(q_page, q_page - 6.0 - m::CONTROL_HEIGHT));
+        assert!(!left_checked_fits(q_page, q_page - 6.0 - m::CONTROL_HEIGHT + 1.0));
     }
 }
