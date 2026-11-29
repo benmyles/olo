@@ -869,6 +869,15 @@ pub struct Ask {
     /// Code's "will automatically block this request in 1:50" counts down
     /// under it), so the same question isn't taken for a new one.
     pub key: u64,
+    /// The key this same question had before 2026-11-29, when a box that
+    /// shows no command of its own had nothing of what it asks about in
+    /// its key ([`ApprovalPrompt::key_was`]); the same as [`Self::key`]
+    /// for every other question. For a Stop kept across an upgrade: the
+    /// key Rex or Terminal saved was made by the build before, so a
+    /// question is still the person's where the saved key is either. (It
+    /// matches more boxes than `key` does, which only ever holds Auto
+    /// Approve back.)
+    pub was: u64,
     /// Its question ("Do you want to proceed?").
     pub question: String,
     /// How many answers below the mark its yes for this once stands: 0
@@ -961,7 +970,8 @@ pub fn approvable(screen: &str) -> Option<Ask> {
         // stopped, half a minute on).
         l.chars().filter(|c| c.is_alphanumeric()).map(|c| if c.is_ascii_digit() { '#' } else { c }).collect::<String>().hash(&mut h);
     }
-    Some(Ask { key: h.finish(), question: lines[q].trim().to_owned(), down })
+    let key = h.finish();
+    Some(Ask { key, was: key, question: lines[q].trim().to_owned(), down })
 }
 
 /// The permission question an agent asks, whatever its shape, as Auto
@@ -1008,7 +1018,7 @@ pub fn approvable_for(agent: Agent, screen: &str) -> Option<Ask> {
         0 => yes,
         _ => return None,
     };
-    Some(Ask { key: asked.key, question: asked.question, down })
+    Some(Ask { key: asked.key, was: asked.key_was, question: asked.question, down })
 }
 
 /// Whether `bottom`, the last rows of an agent's screen as they are read
@@ -1085,7 +1095,8 @@ fn trust_ask(trust: &FolderTrustPrompt) -> Option<Ask> {
     };
     let mut h = std::collections::hash_map::DefaultHasher::new();
     ("trust", &trust.folder, trust.is_add_dir).hash(&mut h);
-    Some(Ask { key: h.finish(), question: trust.question.clone(), down })
+    let key = h.finish();
+    Some(Ask { key, was: key, question: trust.question.clone(), down })
 }
 
 /// What the screen shows, for telling a change: its text with the
@@ -1324,6 +1335,12 @@ pub struct ApprovalChoice {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ApprovalPrompt {
     pub key: u64,
+    /// [`Self::key`] as it was made before 2026-11-29: of the box's parsed
+    /// parts alone, without what a box that shows no command of its own
+    /// asks about. Equal to `key` wherever the box has a command. Only for
+    /// knowing again a key that a build before saved ([`Ask::was`]); two
+    /// boxes may share it.
+    pub key_was: u64,
     pub question: String,
     pub tool: Option<String>,
     pub command: Option<String>,
@@ -2294,9 +2311,71 @@ pub fn parse_approval(agent: Agent, screen: &str) -> Option<ApprovalPrompt> {
     for c in &choices {
         (&c.label, c.kind).hash(&mut h);
     }
+    let key_was = h.finish();
+    // (A box that shows no command of its own still asks about something:
+    // what its own rows say (a read outside the working directories names
+    // its file there, a fetch its address), or, where no rule bounds it,
+    // the call drawn over it, "● Bash(touch y)". That is part of what it
+    // asks, word for word as the command is. Left out, a box for `rm -rf
+    // build` in the place of one for `touch y` was the same box, and Auto
+    // Approve answered it at the first one's time: Rex's
+    // `a_question_is_answered_when_its_time_comes` said so from the day
+    // the key was made of the box's parts alone; found 2026-11-29.)
+    if command.is_none() {
+        let ruled = |l: &str| {
+            let t = l.trim();
+            t.starts_with("────────") && t.chars().all(|c| c == '─')
+        };
+        // (The mark before a call blinks while the agent waits, a dot and
+        // then a space: no part of the call. A key that changed with it
+        // never came to its time.)
+        fn unmarked(l: &str) -> &str {
+            let t = l.trim();
+            match t.chars().next() {
+                Some(c) if !c.is_alphanumeric() && t[c.len_utf8()..].starts_with(' ') => t[c.len_utf8()..].trim_start(),
+                _ => t,
+            }
+        }
+        let named = |t: &str| t.split_once('(').is_some_and(|(name, _)| !name.is_empty() && name.len() <= 40 && name.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '-'));
+        if header_slice.first().is_some_and(|l| ruled(l)) {
+            // Its own rows, under its rule: all it says but what counts
+            // down or comes and goes there (its warning of the time left,
+            // a tip).
+            // (A warning left standing, where its countdown wasn't taken
+            // out whole before this: a sentence wrapped onto more rows than
+            // `auto_blocks` follows, in a very narrow pane. All of it to
+            // the next empty row: its clock is on one of them.)
+            let mut warning = false;
+            for l in &header_slice[1..] {
+                let t = l.trim();
+                if t.is_empty() {
+                    warning = false;
+                    continue;
+                }
+                warning |= t.starts_with('⚠');
+                if warning || t.to_ascii_lowercase().starts_with("tip:") || is_dash(l) {
+                    continue;
+                }
+                t.hash(&mut h);
+            }
+        } else if let Some(at) = header_slice.iter().rposition(|l| named(unmarked(l))) {
+            // The call nearest over it (an earlier call further up is no
+            // part of this box), with the rows it wraps onto: to where its
+            // brackets close, eight rows at most.
+            let mut open = 0i32;
+            for (i, l) in header_slice[at..].iter().take(8).enumerate() {
+                let t = if i == 0 { unmarked(l) } else { l.trim() };
+                t.hash(&mut h);
+                open += t.matches('(').count() as i32 - t.matches(')').count() as i32;
+                if open <= 0 {
+                    break;
+                }
+            }
+        }
+    }
 
     let command_whole = shows_whole(command.as_deref(), folded_lines);
-    Some(ApprovalPrompt { key: h.finish(), question: question_text, tool, command, folded_lines, choices, selected_index: Some(selected_index), auto_block_secs, command_whole })
+    Some(ApprovalPrompt { key: h.finish(), key_was, question: question_text, tool, command, folded_lines, choices, selected_index: Some(selected_index), auto_block_secs, command_whole })
 }
 
 /// Detects whether a genuine interactive question / non-approval chooser is active on screen
@@ -2503,6 +2582,69 @@ mod tests {
         assert_ne!(key(&claude("main2.rs", "1:49")), Some(one), "main2.rs's box is another");
         let codex = |n: u32| format!("Would you like to run the following command?\n  $ cargo test -p olo-{n}\n› 1. Yes, proceed (y)\n  2. No (esc)\n");
         assert_ne!(key(&codex(1)), key(&codex(2)), "Codex's, a digit of its command apart");
+    }
+
+    /// A box that shows no command of its own is keyed by what it asks
+    /// about all the same, word for word: the call drawn over it ("● Bash(
+    /// touch y)") where no rule bounds it, its own rows where one does.
+    /// Another call is another box, a mark of punctuation apart too; the
+    /// mark before the call blinking is the same box still; a call that
+    /// wraps is keyed by all of it; an earlier call further up is no part
+    /// of it. (With the call left out of the key, a box for `rm -rf build`
+    /// in the place of one for `touch y` was answered at the first one's
+    /// time: Rex's `a_question_is_answered_when_its_time_comes` failed
+    /// from the day the key was made of the box's parts alone.)
+    #[test]
+    fn a_box_with_no_command_of_its_own_is_keyed_by_what_it_asks_about() {
+        const ANSWERS: &str = " Do you want to proceed?\n ❯ 1. Yes\n   2. Yes, and don't ask again for this command\n   3. No, and tell Claude what to do differently (esc)\n";
+        let asks = |bullet: &str, what: &str| format!("{bullet} Bash({what})\n\n{ANSWERS}");
+        // (A key or the test fails: two boxes of which one isn't read at all are not "two boxes".)
+        let key = |screen: &str| approvable_for(Agent::Claude, screen).unwrap_or_else(|| panic!("a box to answer in:\n{screen}")).key;
+        let was = |screen: &str| approvable_for(Agent::Claude, screen).unwrap_or_else(|| panic!("a box to answer in:\n{screen}")).was;
+        let one = key(&asks("●", "touch y"));
+        assert_eq!(parse_approval(Agent::Claude, &asks("●", "touch y")).and_then(|p| p.command), None, "no command of the box's own is claimed for it");
+        assert_ne!(key(&asks("●", "rm -rf build")), one, "another call's box is another");
+        assert_ne!(key(&asks("●", "touch y2")), key(&asks("●", "touch y1")), "a digit of the call apart");
+        // (The "●" before the call blinks on and off while it asks: Claude Code 2.1.322, as `what_auto_approve_answers` has it.)
+        assert_eq!(key(&asks(" ", "touch y")), one, "the same box while its mark blinks");
+        // Word for word: a mark of punctuation apart is another box (an Opus review's two: 2026-11-29).
+        assert_ne!(key(&asks("●", "chmod -R 755 .")), key(&asks("●", "chmod -R 755 /")), "the folder here and the root are two boxes");
+        assert_ne!(key(&asks("●", "touch a-b")), key(&asks("●", "touch a/b")));
+        // A call that wraps onto a second row is keyed by all of it.
+        let wrapped = |tail: &str| format!("● Read(/var/tmp/olo-agents-try/shots/\n  {tail})\n\n{ANSWERS}");
+        assert_ne!(key(&wrapped("light-2x.png")), key(&wrapped("dark-2x.png")), "the row a call wraps onto is part of it");
+        // An earlier call further up is no part of this box.
+        let after = |earlier: &str| format!("● Bash({earlier})\n  ⎿  done\n\n● Bash(touch y)\n\n{ANSWERS}");
+        assert_eq!(key(&after("ls")), key(&after("pwd")), "an earlier call is no part of the box");
+        assert_ne!(key(&after("ls")), key(&format!("● Bash(ls)\n  ⎿  done\n\n● Bash(rm -rf build)\n\n{ANSWERS}")));
+        // Where a rule bounds the box, its own rows: Claude Code's read outside the working directories (2.1.332)
+        // names its file on a row of its own, and its warning of the time left is no part of it.
+        let rule = "─".repeat(40);
+        let reads = |path: &str, left: &str| {
+            format!(
+                "● Read({path})\n{rule}\n Read outside the working directories\n {path}\n ⚠ Claude Code will automatically block this request in {left}, to avoid holding up an unattended session\n\n Allow this read outside the working directories?\n ❯ 1. Yes\n   2. No (esc)\n"
+            )
+        };
+        let a = key(&reads("/var/tmp/shots/a.png", "1:50"));
+        assert_ne!(key(&reads("/home/u/.ssh/config", "1:50")), a, "another file's read is another box");
+        assert_ne!(key(&reads("/srv/app/config.env", "1:50")), key(&reads("/srv/app/config/.env", "1:50")));
+        assert_eq!(key(&reads("/var/tmp/shots/a.png", "1:49")), a, "the same box as its countdown runs");
+        // ... and through a warning wrapped onto more rows than its countdown is followed over (a very narrow
+        // pane): the row its clock is on is no part of the key.
+        let narrow = |left: &str| {
+            format!(
+                "{rule}\n Read outside the working directories\n /var/tmp/shots/a.png\n ⚠ Claude Code\n will\n automatically\n block this\n request in {left},\n to avoid holding\n up an unattended\n session\n\n Allow this read outside the working directories?\n ❯ 1. Yes\n   2. No (esc)\n"
+            )
+        };
+        assert_eq!(key(&narrow("1:50")), key(&narrow("1:49")), "the same box as its wrapped countdown runs");
+        // The key a build before saved for a Stop: the one these boxes had then, which two of them share (so a
+        // question stopped before an upgrade is still the person's after it), and a box with a command of its own
+        // has no other.
+        assert_eq!(was(&reads("/var/tmp/shots/a.png", "1:50")), was(&reads("/home/u/.ssh/config", "1:50")), "as it was: one key for both");
+        assert_ne!(was(&reads("/var/tmp/shots/a.png", "1:50")), a);
+        assert_eq!(was(&asks("●", "touch y")), was(&asks("●", "rm -rf build")));
+        let own = " Bash command\n   touch y\n\n Do you want to proceed?\n ❯ 1. Yes\n   2. No (esc)\n";
+        assert_eq!(key(own), was(own), "a box with its own command: the key it always had");
     }
 
     /// What Auto Approve answers: leave to go on, "1. Yes" chosen (Claude

@@ -134,6 +134,10 @@ pub fn which_agent(program: Option<&str>, exe: &str, args: &[String], screen: &s
 pub struct Pending {
     /// Which question (`olo_agent_screen::Ask::key`).
     pub key: u64,
+    /// The key it had before a box with no command of its own was keyed
+    /// by what it asks about (`olo_agent_screen::Ask::was`): what a Stop
+    /// holds by, while the box stands.
+    was: u64,
     pub question: String,
     /// When it answers.
     pub due: Instant,
@@ -207,7 +211,14 @@ impl Watch {
         match (help.auto_approve, self.state, agent.and_then(|a| approvable_for(a, screen))) {
             (true, Some(State::Blocked), Some(ask)) => {
                 if self.pending.as_ref().is_none_or(|p| p.key != ask.key) {
-                    self.pending = Some(Pending { key: ask.key, question: ask.question, due: now + after, stopped: help.theirs == Some(ask.key), misses: 0, moved: false });
+                    // (A question the person stopped stays theirs for as long as what stands is the same by
+                    // the key it had before: its newer key is of the rows read of it, and a pane made
+                    // narrower or shorter under a standing box reads other rows. The countdown goes by the
+                    // newer key; a Stop is never lost to it. Another box in a stopped one's place that
+                    // shares the older key is held too: Auto Approve held back, never let go.)
+                    let held = self.pending.as_ref().is_some_and(|p| p.stopped && p.was == ask.was);
+                    let stopped = held || help.theirs == Some(ask.key) || help.theirs == Some(ask.was);
+                    self.pending = Some(Pending { key: ask.key, was: ask.was, question: ask.question, due: now + after, stopped, misses: 0, moved: false });
                 }
             }
             // (Asking, but not yet read whole: the one waiting stays.)
@@ -501,6 +512,58 @@ mod tests {
         let mut w = Watch::new(t0);
         assert!(!w.looked(Some(Agent::Claude), &claude_asks("touch x"), &off, after, t0));
         assert_eq!(w.next(&off, KEEP_GOING_QUIET, t0, 1_000), None);
+    }
+
+    /// A question the person stopped under the build before this one is
+    /// still theirs after the upgrade, though its key has changed since (a
+    /// box that shows no command of its own is keyed by what it asks about
+    /// from 2026-11-29: `olo_agent_screen::Ask::was` is the key it had).
+    /// Left to the new key alone, the question counted down again and was
+    /// answered: one the person had stopped.
+    #[test]
+    fn a_question_stopped_before_an_upgrade_is_still_the_persons() {
+        let t0 = Instant::now();
+        let after = Duration::from_secs(30);
+        let ask = approvable_for(Agent::Claude, &claude_asks("touch x")).expect("a question");
+        assert_ne!(ask.key, ask.was, "this box's key is not the one it had");
+        let help = Help { auto_approve: true, theirs: Some(ask.was), ..Help::default() };
+        let mut w = Watch::new(t0);
+        w.looked(Some(Agent::Claude), &claude_asks("touch x"), &help, after, t0);
+        assert_eq!(w.counting(t0), None, "stopped under the old key: not counted down");
+        assert_eq!(w.due(&help, &claude_asks("touch x"), KEEP_GOING_QUIET, "", t0 + after, 1_000), None);
+    }
+
+    /// A Stop holds while the box stands, though the key it is counted
+    /// down by changes under it (the rows read of a box change with its
+    /// pane's size): by the key it had before, which does not. And a box
+    /// that was never stopped is counted down from the start when its key
+    /// changes, never answered at another's time.
+    #[test]
+    fn a_stop_holds_while_its_box_stands_though_its_key_changes() {
+        let t0 = Instant::now();
+        let help = Help { auto_approve: true, ..Help::default() };
+        let after = Duration::from_secs(30);
+        // (Two readings of one standing box with no command of its own, Claude Code's read outside the working
+        // directories, as a taller and a shorter pane show it: with the rule over it among the rows read, where
+        // its key is of all its rows, and with that rule above them, where it is of the call's row alone.)
+        let answers = " Allow this read outside the working directories?\n ❯ 1. Yes\n   2. No (esc)\n";
+        let tall = format!("{RULE}\n Read outside the working directories\n Read(/var/tmp/shots/a.png)\n\n{answers}");
+        let short = format!(" Read outside the working directories\n Read(/var/tmp/shots/a.png)\n\n{answers}");
+        let (a, b) = (approvable_for(Agent::Claude, &tall).expect("a question"), approvable_for(Agent::Claude, &short).expect("a question"));
+        assert_ne!(a.key, b.key, "the two readings' keys differ: what this test is about");
+        assert_eq!(a.was, b.was, "one box by the key it had");
+        let mut w = Watch::new(t0);
+        w.looked(Some(Agent::Claude), &tall, &help, after, t0);
+        assert!(w.stop().is_some(), "stopped");
+        w.looked(Some(Agent::Claude), &short, &help, after, t0 + Duration::from_secs(5));
+        assert_eq!(w.counting(t0 + Duration::from_secs(5)), None, "still stopped, whatever its newer key");
+        assert_eq!(w.due(&help, &short, KEEP_GOING_QUIET, "", t0 + after * 2, 1_000), None, "a stopped question is never answered");
+        // Never stopped: another box in its place waits its own whole time.
+        let mut w = Watch::new(t0);
+        w.looked(Some(Agent::Claude), &claude_asks("touch y"), &help, after, t0);
+        w.looked(Some(Agent::Claude), &claude_asks("rm -rf build"), &help, after, t0 + Duration::from_secs(29));
+        assert_eq!(w.due(&help, &claude_asks("rm -rf build"), KEEP_GOING_QUIET, "", t0 + after, 1_000), None, "not at the first one's time");
+        assert_eq!(w.due(&help, &claude_asks("rm -rf build"), KEEP_GOING_QUIET, "", t0 + Duration::from_secs(29) + after, 1_000), Some(Do::Return));
     }
 
     /// Typed into, or stopped, a question is the person's, and stays

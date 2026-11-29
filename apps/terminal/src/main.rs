@@ -346,6 +346,10 @@ impl AutoApprove {
 pub(crate) struct Pending {
     /// Which question (`agent::Ask::key`).
     key: u64,
+    /// The key it had before a box with no command of its own was keyed
+    /// by what it asks about (`agent::Ask::was`): what a Stop holds by,
+    /// while the box stands.
+    was: u64,
     question: String,
     /// When it answers.
     pub(crate) due: Instant,
@@ -2152,10 +2156,19 @@ impl Terminal {
                 }
             }
             Some(ask) if a.pending.as_ref().is_some_and(|p| p.key == ask.key) => {}
+            // A question the person stopped stays theirs for as long as what stands is the same by the key
+            // it had before (its newer key is of the rows read of it, which change with the pane's size): the
+            // countdown goes by the newer key, a Stop is never lost to it.
+            Some(ask) if a.pending.as_ref().is_some_and(|p| p.stopped && p.was == ask.was) => {
+                if let Some(p) = a.pending.as_mut() {
+                    p.key = ask.key;
+                }
+            }
             // Stopped before Terminal restarted: still theirs.
-            Some(ask) if a.theirs == Some(ask.key.max(1)) => {
+            // (By the key it has now, or the one a build before this one's saved: `Ask::was`.)
+            Some(ask) if a.theirs == Some(ask.key.max(1)) || a.theirs == Some(ask.was.max(1)) => {
                 tracing::info!(shell, question = ask.question, "auto approve: stopped before the restart; still the person's");
-                a.pending = Some(Pending { key: ask.key, question: ask.question, due: Instant::now(), stopped: true, misses: 0, moved: false, _timer: Timer::none() });
+                a.pending = Some(Pending { key: ask.key, was: ask.was, question: ask.question, due: Instant::now(), stopped: true, misses: 0, moved: false, _timer: Timer::none() });
             }
             Some(ask) => {
                 a.theirs = None;
@@ -2163,7 +2176,7 @@ impl Terminal {
                 // (Looked at once now, then as often as it says.)
                 let timer = cx.repeating(std::time::Duration::ZERO, move |t, cx| t.auto_approve_tick(cx, shell, key));
                 tracing::info!(shell, question = ask.question, "auto approve: waiting {} s to answer Yes", auto_approve_after().as_secs());
-                a.pending = Some(Pending { key, question: ask.question, due: Instant::now() + auto_approve_after(), stopped: false, misses: 0, moved: false, _timer: timer });
+                a.pending = Some(Pending { key, was: ask.was, question: ask.question, due: Instant::now() + auto_approve_after(), stopped: false, misses: 0, moved: false, _timer: timer });
                 cx.redraw(win);
             }
         }
