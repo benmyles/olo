@@ -13,6 +13,26 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+- **Rex SSH agent auto-reforward — non-critical Round 2 follow-ups**
+  (from Astra `astra-5df6cf9f58` after landing automatic SSH agent
+  re-forwarding on live QUIC hosts):
+  - *Re-wake suspended agent watchers when Olo Passwords unlocks*
+    (Astra #13): when Passwords starts locked, `give_the_agent_for`
+    suspends opening fresh SSH logins while locked; subscribe to
+    Passwords unlock or wake `agent_net_gen` on unlock so forwarding
+    resumes immediately without waiting for a network change or reconnect.
+  - *Ownership-checked remote `agent.sock` for concurrent desktops*
+    (Astra #14): two desktops sharing the same remote user account
+    currently both point `~/.local/state/olo-rex/agent.sock` to their
+    own forwarded socket and clean it on exit; check symlink/inode
+    ownership before unlinking so exiting desktop A never removes
+    desktop B's active symlink.
+  - *Hub-level live-SSH end-to-end auto-recovery test*: add a `RexHub`
+    integration test pairing `give_the_agent_for` with a live mock SSH
+    server that drops the agent channel and verifies automatic re-forward
+    and `agent_socks` update end-to-end (unit + mock-SSH pool tests
+    already cover both halves independently).
+
 - **Paused on Ben's word, 2026-11-27 19:50 UTC, for a handover.** What
   was in hand, in the order it is owed:
   - **Update 11 is not published.** On the lead's branch and not

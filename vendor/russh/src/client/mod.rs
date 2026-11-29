@@ -100,6 +100,9 @@ pub struct Session {
     inbound_channel_sender: Sender<Msg>,
     inbound_channel_receiver: Receiver<Msg>,
     open_global_requests: VecDeque<GlobalRequestResponse>,
+    /// Olo: `PriorityPing` sent-acknowledgements waiting until `flush_or_timeout`
+    /// actually writes their keepalive packets onto the transport.
+    pending_ping_sent: Vec<oneshot::Sender<()>>,
     server_sig_algs: Option<Vec<Algorithm>>,
     /// Number of EXT_INFO messages received (RFC 8308 allows at most two).
     ext_info_count: u8,
@@ -243,6 +246,13 @@ pub enum Msg {
     Ping {
         reply_channel: oneshot::Sender<()>,
     },
+    /// Olo: priority keepalive probe sent on `priority_sender` so it bypasses
+    /// channel-window backpressure and signals when the driver hands it to
+    /// the transport (`sent_channel`) before awaiting the peer reply.
+    PriorityPing {
+        sent_channel: oneshot::Sender<()>,
+        reply_channel: oneshot::Sender<()>,
+    },
     /// Olo: inspect local (`Session.channels`) and encrypted (`Encrypted.channels`)
     /// channel counts on the driver task (acts as a barrier after queued closes).
     ChannelCount {
@@ -318,6 +328,22 @@ pub struct RemoteDisconnectInfo {
 pub enum DisconnectReason<E: From<crate::Error> + Send> {
     ReceivedDisconnect(RemoteDisconnectInfo),
     Error(E),
+}
+
+/// Olo: outcome of [`Handle::probe_alive`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PingProbe {
+    /// The keepalive packet left the driver and the peer answered.
+    Alive,
+    /// The keepalive packet left the driver and the peer did not answer within
+    /// the reply timeout.
+    TimedOut,
+    /// The session disconnected before the probe could finish.
+    Disconnected,
+    /// The driver could not dequeue the probe yet (for example while key
+    /// exchange stayed active); callers must not treat local queuing as a dead
+    /// peer.
+    NotTransmitted,
 }
 
 /// Handle to a session, used to send messages to a client outside of
@@ -1160,6 +1186,36 @@ impl<H: Handler> Handle<H> {
         Ok(())
     }
 
+    /// Olo: send a keepalive probe on the priority queue so channel-window
+    /// backpressure cannot stall it, and distinguish local queuing/flush wait
+    /// (e.g. active key exchange or stalled transport write) from a
+    /// transmitted-but-unanswered timeout, all bounded by one `timeout`.
+    pub async fn probe_alive(&self, timeout: Duration) -> PingProbe {
+        let (sent_tx, sent_rx) = oneshot::channel();
+        let (reply_tx, reply_rx) = oneshot::channel();
+        if self
+            .priority_sender
+            .send(Msg::PriorityPing {
+                sent_channel: sent_tx,
+                reply_channel: reply_tx,
+            })
+            .is_err()
+        {
+            return PingProbe::Disconnected;
+        }
+        let deadline = tokio::time::Instant::now() + timeout;
+        match tokio::time::timeout_at(deadline, sent_rx).await {
+            Ok(Ok(())) => {}
+            Ok(Err(_)) => return PingProbe::Disconnected,
+            Err(_) => return PingProbe::NotTransmitted,
+        }
+        match tokio::time::timeout_at(deadline, reply_rx).await {
+            Ok(Ok(())) => PingProbe::Alive,
+            Ok(Err(_)) => PingProbe::Disconnected,
+            Err(_) => PingProbe::TimedOut,
+        }
+    }
+
     /// Olo: count open channel entries held by the client session driver
     /// (`(session_channels, encrypted_channels)`).
     pub async fn open_channel_count(&self) -> Result<(usize, usize), Error> {
@@ -1446,6 +1502,7 @@ impl Session {
             pending_reads: Vec::new(),
             pending_len: 0,
             open_global_requests: VecDeque::new(),
+            pending_ping_sent: Vec::new(),
             server_sig_algs: None,
             ext_info_count: 0,
         }
@@ -1659,6 +1716,9 @@ impl Session {
                 inactivity_timer.as_mut(),
             )
             .await?;
+            for tx in self.pending_ping_sent.drain(..) {
+                let _ = tx.send(());
+            }
 
             if let Some(ref mut enc) = self.common.encrypted
                 && let EncryptedState::InitCompression = enc.state
@@ -1919,6 +1979,20 @@ impl Session {
             }
             Msg::Ping { reply_channel } => {
                 let _ = self.send_ping(reply_channel);
+            }
+            Msg::PriorityPing {
+                sent_channel,
+                reply_channel,
+            } => {
+                if self
+                    .common
+                    .encrypted
+                    .as_ref()
+                    .is_some_and(|e| matches!(e.state, EncryptedState::Authenticated))
+                    && self.send_ping(reply_channel).is_ok()
+                {
+                    self.pending_ping_sent.push(sent_channel);
+                }
             }
             Msg::ChannelCount { reply_channel } => {
                 let enc_len = self

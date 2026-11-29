@@ -67,6 +67,11 @@ pub enum RexError {
     /// by itself.
     #[error("ssh error: the key of {0} isn’t known to this computer")]
     SshHostUnknown(String),
+    /// The host's SSH server explicitly refused agent forwarding
+    /// (`AllowAgentForwarding no`, `ChannelMsg::Failure`, or missing
+    /// `$SSH_AUTH_SOCK` exit status 42 in `AGENT_KEPT`).
+    #[error("ssh error: {0}")]
+    SshAgentUnsupported(String),
     #[error("tls error: {0}")]
     Tls(String),
     #[error("protocol error: {0}")]
@@ -83,6 +88,14 @@ pub enum RexError {
     InvalidEndpoint(String),
     #[error("local rex server unavailable: {0}")]
     ServerUnavailable(String),
+}
+
+impl RexError {
+    /// True when the remote SSH server explicitly refused agent forwarding
+    /// (permanent for that server config; callers should not retry in a loop).
+    pub fn is_agent_forwarding_unsupported(&self) -> bool {
+        matches!(self, Self::SshAgentUnsupported(_))
+    }
 }
 
 impl From<tungstenite::Error> for RexError {

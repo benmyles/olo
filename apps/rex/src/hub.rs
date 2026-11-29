@@ -2586,6 +2586,10 @@ pub struct HostRuntime {
     /// offered none and nothing showed it: Rex moved to an agent screen
     /// asked that screen's Passwords, 2026-11-23.)
     pub agent_keys: Option<Result<Vec<String>, String>>,
+    /// The verified SSH server identity captured when this host's control
+    /// connection was authenticated, used to pin agent forwarding even if the
+    /// primary SSH session is later evicted while QUIC stays alive.
+    pub verified_ssh: Option<olo_rex_client::ssh::Verified>,
     /// How the account there stands (its agents, its path, git's
     /// identity: `olo_rex_client::ready`), as last asked; none until
     /// it has been (the Account window asks).
@@ -2801,6 +2805,7 @@ impl HostRuntime {
             screens: None,
             screens_doing: None,
             agent_keys: None,
+            verified_ssh: None,
             account: None,
             carried: None,
             agent_sessions: None,
@@ -2855,6 +2860,7 @@ impl HostRuntime {
             screens: None,
             screens_doing: None,
             agent_keys: None,
+            verified_ssh: None,
             account: None,
             carried: None,
             agent_sessions: None,
@@ -3247,9 +3253,20 @@ struct RexHubInner {
     /// none), for the order a connection made again attaches in.
     shown_sessions: Mutex<HashMap<crate::ui::WinId, (String, String)>>,
     /// Where Passwords' SSH agent is on each host that has it, by the
-    /// host's key: the path its terminals take as `SSH_AUTH_SOCK`
-    /// ([`Self::give_the_agent`]).
-    agent_socks: Mutex<HashMap<String, String>>,
+    /// host's key paired with its `host_instance_id`: the path its terminals
+    /// take as `SSH_AUTH_SOCK` ([`Self::give_the_agent`]).
+    agent_socks: Mutex<HashMap<String, (u64, String)>>,
+    /// Serializes per-host SSH agent grant/watcher/socket transitions so a
+    /// stale worker or watcher can never race a revoke, replace, or teardown.
+    /// Lock order: `agent_reconcile` -> `state` -> `agent_watchers` ->
+    /// `agent_socks` -> `SshSessionPool`. Never held across `.await`.
+    agent_reconcile: Mutex<()>,
+    /// Per-host zero-polling SSH agent re-forward supervisor handles (`give_the_agent`).
+    agent_watchers: Mutex<HashMap<String, AgentWatcher>>,
+    agent_watcher_gen: std::sync::atomic::AtomicU64,
+    /// Monotonic network-change generation watched by sleeping agent
+    /// supervisors so only a change *after* a failure wakes that retry delay.
+    agent_net_gen: tokio::sync::watch::Sender<u64>,
     /// What hosts' bridges asked that isn't over (`bridge::Calls`).
     bridge_calls: bridge::Calls,
     /// Active `olo run` desktop command runs (`bridge_run::RunJobs`) and their approval queue.
@@ -3277,6 +3294,32 @@ struct RexHubInner {
     /// Zero-polling inotify watch on desktop screens folders keeping
     /// `HubState::desktop_screen_owners` current.
     desktop_screens_watch: Mutex<Option<crate::screens_sock::DesktopOwnersWatch>>,
+}
+
+struct AgentWatcher {
+    gen_id: u64,
+    host_instance_id: u64,
+    target: olo_rex_client::SshTarget,
+    pool: Arc<olo_rex_client::SshSessionPool>,
+    cancel: tokio::sync::watch::Sender<bool>,
+}
+
+/// Pure bounded backoff policy for automatic SSH agent re-forwarding:
+/// - If the previous channel stayed healthy for >= 10 s, recover promptly (250 ms)
+///   and reset failure backoff to 1 s.
+/// - Otherwise (forward error or rapid drop < 10 s), back off exponentially from
+///   1 s up to 30 s.
+fn agent_reforward_delay(healthy_for: Option<Duration>, backoff: &mut Duration) -> Duration {
+    const HEALTHY_MIN: Duration = Duration::from_secs(10);
+    const INITIAL_BACKOFF: Duration = Duration::from_secs(1);
+    const MAX_BACKOFF: Duration = Duration::from_secs(30);
+    if healthy_for.is_some_and(|d| d >= HEALTHY_MIN) {
+        *backoff = INITIAL_BACKOFF;
+        return Duration::from_millis(250);
+    }
+    let delay = *backoff;
+    *backoff = (*backoff * 2).min(MAX_BACKOFF);
+    delay
 }
 
 /// A terminal's stream being opened as far as its upgrade, before the
@@ -4072,6 +4115,10 @@ impl RexHub {
             run_jobs: crate::bridge_run::RunJobs::new(),
             run_approvals: crate::bridge_run::RunApprovals::new(|| {}, || {}),
             agent_socks: Mutex::new(HashMap::new()),
+            agent_reconcile: Mutex::new(()),
+            agent_watchers: Mutex::new(HashMap::new()),
+            agent_watcher_gen: std::sync::atomic::AtomicU64::new(0),
+            agent_net_gen: tokio::sync::watch::channel(0).0,
             keeping: Mutex::new(HashMap::new()),
             agents_following: Mutex::new(HashMap::new()),
             screens_putting: Mutex::new(HashMap::new()),
@@ -4148,6 +4195,7 @@ impl RexHub {
                 screens: None,
                 screens_doing: None,
                 agent_keys: None,
+                verified_ssh: None,
                 account: None,
                 carried: None,
                 agent_sessions: None,
@@ -4205,6 +4253,7 @@ impl RexHub {
                         screens: None,
                         screens_doing: None,
                         agent_keys: None,
+                        verified_ssh: None,
                         account: None,
                         carried: None,
                         agent_sessions: None,
@@ -4440,6 +4489,10 @@ impl RexHub {
             run_jobs: crate::bridge_run::RunJobs::new(),
             run_approvals: run_approvals.unwrap_or_else(|| crate::bridge_run::RunApprovals::new(|| {}, || {})),
             agent_socks: Mutex::new(HashMap::new()),
+            agent_reconcile: Mutex::new(()),
+            agent_watchers: Mutex::new(HashMap::new()),
+            agent_watcher_gen: std::sync::atomic::AtomicU64::new(0),
+            agent_net_gen: tokio::sync::watch::channel(0).0,
             keeping: Mutex::new(HashMap::new()),
             agents_following: Mutex::new(HashMap::new()),
             screens_putting: Mutex::new(HashMap::new()),
@@ -4498,14 +4551,24 @@ impl RexHub {
         let hub_net = Arc::downgrade(&hub);
         olo_net::on_change(move || {
             if let Some(h) = hub_net.upgrade() {
-                let (to_reconnect, to_ask) = {
+                let online = olo_net::online();
+                let (to_reconnect, to_ask, agent_probes) = {
                     let st = h.state.lock().unwrap_or_else(|e| e.into_inner());
                     // (Those that were being connected to, once there is a
                     // way out: one the person let go of, or never
                     // connected, isn't connected because the network came
                     // back.)
-                    let back: Vec<String> = if olo_net::online() { st.hosts.values().filter(|hr| !hr.is_local && wanted_back(&hr.conn_state)).map(|hr| hr.key.clone()).collect() } else { Vec::new() };
-                    (back, connections_to_ask(&st.hosts))
+                    let back: Vec<String> = if online { st.hosts.values().filter(|hr| !hr.is_local && wanted_back(&hr.conn_state)).map(|hr| hr.key.clone()).collect() } else { Vec::new() };
+                    let probes: Vec<(olo_rex_client::SshTarget, Arc<olo_rex_client::SshSessionPool>)> = st
+                        .hosts
+                        .values()
+                        .filter(|hr| !hr.is_local && hr.control.is_some() && st.settings.policy_for_host(&hr.key, false).allow_ssh_agent)
+                        .filter_map(|hr| match &hr.endpoint {
+                            Some(RexEndpoint::Ssh { target, pool, .. }) => Some((target.clone(), pool.clone())),
+                            _ => None,
+                        })
+                        .collect();
+                    (back, connections_to_ask(&st.hosts), probes)
                 };
                 for hk in to_reconnect {
                     h.connect_host(&hk);
@@ -4519,6 +4582,18 @@ impl RexHub {
                 // a ping.
                 for ctrl in to_ask {
                     ctrl.probe();
+                }
+                // Probe any SSH session keeping a forwarded agent alive so a
+                // route switch that QUIC survives still detects a dead TCP SSH
+                // channel within 5 s and re-forwards automatically.
+                if !agent_probes.is_empty() {
+                    let _guard = h.rt.enter();
+                    for (target, pool) in agent_probes {
+                        pool.probe_agent_session(&target, Duration::from_secs(5));
+                    }
+                }
+                if online {
+                    h.inner.wake_agent_watchers();
                 }
             }
         });
@@ -4981,6 +5056,7 @@ impl RexHub {
             screens: None,
             screens_doing: None,
             agent_keys: None,
+            verified_ssh: None,
             account: None,
             carried: None,
             agent_sessions: None,
@@ -5246,12 +5322,15 @@ impl RexHub {
                 }
             }
             // (The hosts whose leave to use the SSH keys was given or
-            // taken back, and that are connected: told now, not at
-            // their next connection.)
-            let agents: Vec<(String, RexEndpoint)> = had_agent(&st)
+            // taken back: grants apply to connected hosts now, while revokes
+            // apply immediately even if control dropped while SSH stayed up.)
+            let agents: Vec<(String, u64, Option<ControlClient>, Option<RexEndpoint>)> = had_agent(&st)
                 .into_iter()
                 .filter(|now| !before.contains(now))
-                .filter_map(|(id, _)| st.hosts.get(&id).filter(|h| h.control.is_some()).and_then(|h| h.endpoint.clone()).map(|endpoint| (id, endpoint)))
+                .filter_map(|(id, now_allowed)| {
+                    let h = st.hosts.get(&id).filter(|h| !now_allowed || h.control.is_some())?;
+                    Some((id, h.host_instance_id, h.control.clone(), h.endpoint.clone()))
+                })
                 .collect();
             let renamed_info: Vec<(String, u64, String)> = changes
                 .renamed
@@ -5271,8 +5350,12 @@ impl RexHub {
         }
         if !agents.is_empty() {
             let _in_runtime = self.rt.enter();
-            for (id, endpoint) in &agents {
-                self.inner.give_the_agent(id, endpoint);
+            for (id, inst_id, ctrl, fallback_ep) in &agents {
+                if let Some(ctrl) = ctrl {
+                    self.inner.give_the_agent_for(id, fallback_ep.as_ref(), Some((*inst_id, ctrl)));
+                } else {
+                    self.inner.cancel_agent_watcher(id, Some(*inst_id), fallback_ep.as_ref());
+                }
             }
         }
         if !changes.any {
@@ -5337,6 +5420,7 @@ impl RexHub {
                     screens: None,
                     screens_doing: None,
                     agent_keys: None,
+                    verified_ssh: None,
                     account: None,
                     carried: None,
                     agent_sessions: None,
@@ -5366,21 +5450,25 @@ impl RexHub {
                     ctrl.close();
                 }
                 st.host_screens.remove(&id);
-                Some(old.host_instance_id)
+                Some((old.host_instance_id, old.endpoint.take()))
             } else {
                 None
             };
             if !st.settings.saved_hosts.iter().any(|h| h.id == id) {
                 st.settings.saved_hosts.push(SavedHost { id: id.clone(), label: label.clone(), endpoint: endpoint.clone(), icon: None, auto_connect: true, ssh_agent_socket: None });
-                st.settings.save();
+                if !self.inner.demo_mode {
+                    st.settings.save();
+                }
             }
             st.bump_topology();
             old_inst
         };
-        if let Some(old_inst) = replaced_inst {
+        if let Some((old_inst, old_endpoint)) = replaced_inst {
             self.inner.screens_service.host_removed(&id, old_inst);
             // (Another server under the same name: nothing of the old
-            // one's streams goes to it.)
+            // one's streams or forwarded agent goes to it.)
+            let _in_runtime = self.rt.enter();
+            self.inner.cancel_agent_watcher(&id, Some(old_inst), old_endpoint.as_ref());
             self.inner.forget_streams_of(&id);
         }
         if is_ssh {
@@ -5473,7 +5561,7 @@ impl RexHub {
         if host_key == "local" {
             return None;
         }
-        let (endpoint, inst_id, prev_conn_id, state_seq, is_ssh) = {
+        let (endpoint, shared_still_connected, inst_id, prev_conn_id, state_seq, is_ssh) = {
             let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());
             let host = st.hosts.get_mut(host_key)?;
             let inst_id = host.host_instance_id;
@@ -5505,14 +5593,24 @@ impl RexHub {
             host.connection_lost = None;
             host.conn_state = HostConnState::Disconnected;
             let endpoint = host.endpoint.clone();
+            let shared_still_connected = match &endpoint {
+                Some(RexEndpoint::Ssh { target, .. }) => {
+                    st.hosts.iter().any(|(k, h)| k != host_key && !h.is_local && h.control.is_some() && matches!(h.endpoint.as_ref(), Some(RexEndpoint::Ssh { target: t, .. }) if t == target))
+                }
+                _ => false,
+            };
             for f in st.forwards.iter_mut().filter(|f| f.host_key == host_key) {
                 f.state = ForwardState::Waiting;
             }
             st.retain_blocks(|k| k.host_key != host_key);
             st.bump_topology();
-            (endpoint, inst_id, prev_conn_id, state_seq, is_ssh)
+            (endpoint, shared_still_connected, inst_id, prev_conn_id, state_seq, is_ssh)
         };
         self.inner.invalidate_agents_follower(host_key, false);
+        {
+            let _in_runtime = self.rt.enter();
+            self.inner.cancel_agent_watcher(host_key, Some(inst_id), endpoint.as_ref());
+        }
         {
             let mut let_go = LET_GO.lock().unwrap_or_else(|e| e.into_inner());
             if !let_go.iter().any(|k| k == host_key) {
@@ -5524,6 +5622,9 @@ impl RexHub {
         }
         self.inner.write_palette_index();
         (self.notify)(HubNotice::StateChanged);
+        if shared_still_connected {
+            return None;
+        }
         match endpoint {
             Some(RexEndpoint::Ssh { target, pool, .. }) => Some((target, pool)),
             _ => None,
@@ -5550,17 +5651,18 @@ impl RexHub {
             return;
         }
         let key = host_key.to_owned();
-        let removed_inst_id = {
+        let removed = {
             let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());
-            let inst_id = if let Some(host) = st.hosts.remove(&key) {
+            let removed = if let Some(host) = st.hosts.remove(&key) {
                 let id = host.host_instance_id;
+                let endpoint = host.endpoint;
                 if let Some(ctrl) = host.control {
                     ctrl.close();
                 }
                 if let Some(retry) = host.retry {
                     retry.notify_one();
                 }
-                Some(id)
+                Some((id, endpoint))
             } else {
                 None
             };
@@ -5571,12 +5673,18 @@ impl RexHub {
             st.forwards.retain(|f| f.host_key != key);
             st.retain_blocks(|bk| bk.host_key != key);
             st.settings.saved_hosts.retain(|h| h.id != key);
-            st.settings.save();
-            inst_id
+            if !self.inner.demo_mode {
+                st.settings.save();
+            }
+            removed
         };
         self.inner.invalidate_agents_follower(&key, false);
+        {
+            let _in_runtime = self.rt.enter();
+            self.inner.cancel_agent_watcher(&key, removed.as_ref().map(|(id, _)| *id), removed.as_ref().and_then(|(_, ep)| ep.as_ref()));
+        }
         self.inner.forget_streams_of(&key);
-        if let Some(inst_id) = removed_inst_id {
+        if let Some((inst_id, _)) = removed {
             self.inner.screens_service.host_removed(&key, inst_id);
         }
         if tell_desktop {
@@ -5745,7 +5853,9 @@ impl RexHub {
                 opts["env"] = json!({ "BROWSER": open_bin.to_string_lossy() });
                 any = true;
             }
-        } else if let Some(agent) = self.inner.agent_socks.lock().unwrap_or_else(|e| e.into_inner()).get(host_key) {
+        } else if let Some((_, agent)) =
+            self.inner.agent_socks.lock().unwrap_or_else(|e| e.into_inner()).get(host_key).filter(|(inst, _)| st.hosts.get(host_key).is_some_and(|h| h.host_instance_id == *inst))
+        {
             // (Passwords' SSH agent, where the host has been given it:
             // what Rex opens there finds it. A terminal that was there
             // before, or that something else opens, is told by hand:
@@ -8194,105 +8304,421 @@ impl RexHubInner {
         stands
     }
 
-    /// The SSH agent on a host (HACKING, Rex, "The SSH agent on a
-    /// host"): where the person has given a host reached over SSH the
-    /// use of their SSH keys (Preferences ▸ Rex), Passwords' agent is
-    /// forwarded to it over the SSH connection Rex keeps: a program
-    /// there that asks the agent (`git`, `ssh`) is answered by
-    /// Passwords here, which asks the person about that host as it
-    /// asks about a terminal session of this computer. Rex only
-    /// carries the messages (`olo_keychain::agent`), saying whose they
-    /// are. Without the permission the host is given nothing, and what
-    /// its SSH server opens is refused. Done after each connection (the
-    /// SSH server's socket is that connection's) and when the
-    /// permission changes.
-    fn give_the_agent(self: &Arc<Self>, host_key: &str, endpoint: &RexEndpoint) {
-        let RexEndpoint::Ssh { target, pool, askpass } = endpoint else { return };
-        let (allowed, label) = {
+    /// Find another connected, allowed saved host sharing `target` (when two
+    /// saved host entries point at the same pooled `SshTarget`). When
+    /// `exclude_inst` is `Some`, excludes only that departing host instance so
+    /// a newly replaced instance already connected under the same key is still
+    /// recognized as a live owner. Must be called with `st` already locked.
+    fn other_allowed_host_for_target(st: &HubState, exclude_key: &str, exclude_inst: Option<u64>, target: &olo_rex_client::SshTarget) -> Option<(String, u64, ControlClient)> {
+        st.hosts.iter().find_map(|(id, h)| {
+            let same_departing = id == exclude_key && exclude_inst.is_none_or(|inst| h.host_instance_id == inst);
+            if same_departing || h.is_local || !st.settings.policy_for_host(id, false).allow_ssh_agent {
+                return None;
+            }
+            let ctrl = h.control.as_ref()?;
+            match h.endpoint.as_ref() {
+                Some(RexEndpoint::Ssh { target: t, .. }) if t == target => Some((id.clone(), h.host_instance_id, ctrl.clone())),
+                _ => None,
+            }
+        })
+    }
+
+    /// Stop `host_key`'s agent re-forward supervisor, clear its cached socket
+    /// path, and revoke the pooled SSH relay unless another connected, granted
+    /// saved host still shares the same `SshTarget` (in which case supervision
+    /// transfers to that host only if it does not already own an active watcher).
+    /// When `expected_inst` is `Some`, does nothing if a newer host instance or
+    /// a freshly reconnected control connection already owns `host_key`.
+    fn cancel_agent_watcher(self: &Arc<Self>, host_key: &str, expected_inst: Option<u64>, fallback_endpoint: Option<&RexEndpoint>) {
+        let (changed, handoff) = {
+            let _reconcile = self.agent_reconcile.lock().unwrap_or_else(|e| e.into_inner());
             let st = self.state.lock().unwrap_or_else(|e| e.into_inner());
-            let is_local = st.hosts.get(host_key).is_some_and(|h| h.is_local);
-            (st.settings.policy_for_host(host_key, is_local).allow_ssh_agent, st.hosts.get(host_key).map(|h| h.label.clone()).unwrap_or_default())
-        };
-        // (What it is offered is said anew for each connection.)
-        if let Some(host) = self.state.lock().unwrap_or_else(|e| e.into_inner()).hosts.get_mut(host_key) {
-            host.agent_keys = None;
-        }
-        if !allowed {
-            pool.set_agent(target, None);
-            if self.agent_socks.lock().unwrap_or_else(|e| e.into_inner()).remove(host_key).is_some() {
-                (self.notify)(HubNotice::StateChanged);
-            }
-            return;
-        }
-        // (Whose request it is, as Passwords says it to the person: the
-        // host's name here and how it is reached.)
-        let address = format!(
-            "{}{}{}",
-            target.user.as_ref().map(|user| format!("{user}@")).unwrap_or_default(),
-            target.host,
-            target.port.filter(|port| *port != 22).map(|port| format!(":{port}")).unwrap_or_default()
-        );
-        let origin = olo_keychain::SshOrigin { host: label, address };
-        // (What Passwords answers the host's asking for the keys is kept
-        // on the host and said: how many it was offered, or why none.)
-        let (state, notify, key) = (Arc::downgrade(&self.state), self.notify.clone(), host_key.to_owned());
-        let offered = move |answer: Result<Vec<String>, String>| {
-            let Some(state) = state.upgrade() else { return };
-            let changed = {
-                let mut st = state.lock().unwrap_or_else(|e| e.into_inner());
-                let Some(host) = st.hosts.get_mut(&key) else { return };
-                let changed = host.agent_keys.as_ref() != Some(&answer);
-                host.agent_keys = Some(answer.clone());
-                changed
-            };
-            if changed {
-                match &answer {
-                    Ok(names) => tracing::info!("Rex: {key} was offered {} SSH keys", names.len()),
-                    Err(why) => tracing::warn!("Rex: {key} was offered no SSH keys: {why}"),
-                }
-                notify(HubNotice::StateChanged);
-            }
-        };
-        pool.set_agent(
-            target,
-            Some(Arc::new(move |message: &[u8]| {
-                olo_keychain::agent::answer(message, Some(&origin), &|request| {
-                    let listing = matches!(request, olo_keychain::Request::SshKeysFor { .. });
-                    let answer = olo_keychain::call(&request);
-                    if listing {
-                        offered(keys_offered(&answer));
-                    }
-                    answer.ok()
-                })
-            })),
-        );
-        let (target, pool, askpass) = (target.clone(), pool.clone(), askpass.clone());
-        let (hub, host_key) = (self.clone(), host_key.to_owned());
-        // (The connection it is given for: what the forward ends in is said
-        // of the host only while that is still the host's, so that one
-        // given for a connection since replaced never sets or clears what
-        // the new one's said: Astra R2 #10.)
-        let given_for = self.state.lock().unwrap_or_else(|e| e.into_inner()).hosts.get(&host_key).and_then(|h| h.control.clone());
-        tokio::spawn(async move {
-            let forwarded = pool.forward_agent(&target, askpass).await;
-            let still = {
-                let st = hub.state.lock().unwrap_or_else(|e| e.into_inner());
-                st.hosts.get(&host_key).and_then(|h| h.control.as_ref()).is_some_and(|now| given_for.as_ref().is_some_and(|given| given.same_connection(now)))
-            };
-            if !still {
-                tracing::debug!("Rex: the SSH agent given to {host_key} for a connection since replaced: left as it is");
+            // Every teardown caller (`detach_host`, `remove_host_as`,
+            // `add_host_as`, `run_host_connection` disconnect) clears
+            // `h.control`, bumps `host_instance_id`, or removes the host before
+            // calling here: if the same `host_instance_id` already has a live
+            // control connection, it is a newer reconnect and must not be torn
+            // down by a stale disconnect task.
+            if let Some(inst) = expected_inst
+                && st.hosts.get(host_key).is_some_and(|h| h.host_instance_id == inst && h.control.is_some())
+            {
                 return;
             }
-            match forwarded {
-                Ok(path) => {
-                    hub.agent_socks.lock().unwrap_or_else(|e| e.into_inner()).insert(host_key, path);
+            let (old, surviving_has_watcher) = {
+                let mut watchers = self.agent_watchers.lock().unwrap_or_else(|e| e.into_inner());
+                if let Some(inst) = expected_inst
+                    && watchers.get(host_key).is_some_and(|w| w.host_instance_id != inst)
+                {
+                    return;
                 }
-                Err(e) => {
-                    tracing::info!("Rex: the SSH agent couldn't be given to {host_key}: {e}");
-                    hub.agent_socks.lock().unwrap_or_else(|e| e.into_inner()).remove(&host_key);
+                let old = watchers.remove(host_key);
+                let surviving = old
+                    .as_ref()
+                    .map(|w| w.target.clone())
+                    .or_else(|| match fallback_endpoint {
+                        Some(RexEndpoint::Ssh { target, .. }) => Some(target.clone()),
+                        _ => None,
+                    })
+                    .map(|t| watchers.values().any(|w| w.target == t))
+                    .unwrap_or(false);
+                (old, surviving)
+            };
+            if let Some(old) = &old {
+                let _ = old.cancel.send(true);
+            }
+            let changed = {
+                let mut socks = self.agent_socks.lock().unwrap_or_else(|e| e.into_inner());
+                let matches = match expected_inst {
+                    Some(inst) => socks.get(host_key).is_some_and(|(si, _)| *si == inst),
+                    None => socks.contains_key(host_key),
+                };
+                if matches { socks.remove(host_key).is_some() } else { false }
+            };
+            let ssh_ref = old
+                .as_ref()
+                .map(|w| (w.target.clone(), w.pool.clone()))
+                .or_else(|| match fallback_endpoint {
+                    Some(RexEndpoint::Ssh { target, pool, .. }) => Some((target.clone(), pool.clone())),
+                    _ => None,
+                })
+                .or_else(|| {
+                    let cur = st.hosts.get(host_key)?;
+                    if expected_inst.is_some_and(|inst| cur.host_instance_id != inst) {
+                        return None;
+                    }
+                    match cur.endpoint.as_ref() {
+                        Some(RexEndpoint::Ssh { target, pool, .. }) => Some((target.clone(), pool.clone())),
+                        _ => None,
+                    }
+                });
+            let handoff = if let Some((target, pool)) = ssh_ref {
+                if let Some(other) = Self::other_allowed_host_for_target(&st, host_key, expected_inst, &target) {
+                    // Only transfer supervision if the departing alias actually
+                    // held a watcher or no surviving watcher already exists for
+                    // this target; removing an inactive/ungranted alias must
+                    // never bump the active owner's grant generation.
+                    if old.is_some() || !surviving_has_watcher { Some(other) } else { None }
+                } else {
+                    pool.set_agent(&target, None);
+                    None
+                }
+            } else {
+                None
+            };
+            (changed, handoff)
+        };
+        if changed {
+            (self.notify)(HubNotice::StateChanged);
+        }
+        if let Some((other_id, other_inst, other_ctrl)) = handoff {
+            self.give_the_agent_for(&other_id, None, Some((other_inst, &other_ctrl)));
+        }
+    }
+
+    fn wake_agent_watchers(&self) {
+        self.agent_net_gen.send_modify(|g| *g = g.wrapping_add(1));
+    }
+
+    /// Check under `state` + `agent_watchers` whether `(host_key, gen_id)` is
+    /// still the active watcher for the same host instance, control connection,
+    /// and SSH-agent policy. Caller must hold `self.agent_reconcile`.
+    fn agent_still_wanted_locked(&self, st: &HubState, host_key: &str, gen_id: u64, host_inst_id: u64, given_for: Option<&ControlClient>) -> bool {
+        let gen_matches = self.agent_watchers.lock().unwrap_or_else(|e| e.into_inner()).get(host_key).is_some_and(|w| w.gen_id == gen_id && w.host_instance_id == host_inst_id);
+        if !gen_matches {
+            return false;
+        }
+        let Some(host) = st.hosts.get(host_key) else { return false };
+        if host.is_local || host.host_instance_id != host_inst_id || !st.settings.policy_for_host(host_key, false).allow_ssh_agent {
+            return false;
+        }
+        host.control.as_ref().is_some_and(|now| given_for.is_some_and(|given| given.same_connection(now)))
+    }
+
+    fn agent_still_wanted(&self, host_key: &str, gen_id: u64, host_inst_id: u64, given_for: Option<&ControlClient>) -> bool {
+        let _reconcile = self.agent_reconcile.lock().unwrap_or_else(|e| e.into_inner());
+        let st = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        self.agent_still_wanted_locked(&st, host_key, gen_id, host_inst_id, given_for)
+    }
+
+    /// True if `target`'s SSH authentication would use Olo Passwords' agent
+    /// socket (including via symlink alias) and Passwords is currently locked
+    /// (checked via a non-waiting query so unattended recovery never pops up
+    /// the Passwords unlock UI).
+    async fn ssh_auth_passwords_locked(target: &olo_rex_client::SshTarget) -> bool {
+        let Some(sock) = olo_rex_client::ssh::resolve_agent_socket(target.agent_socket.as_deref()) else {
+            return false;
+        };
+        let olo_sock = olo_xdg::ssh_agent_socket();
+        let same_sock = sock == olo_sock || std::fs::canonicalize(&sock).ok().zip(std::fs::canonicalize(&olo_sock).ok()).is_some_and(|(a, b)| a == b);
+        if !same_sock {
+            return false;
+        }
+        tokio::task::spawn_blocking(|| matches!(olo_keychain::call(&olo_keychain::Request::Logins { url: String::new() }), Ok(olo_keychain::Response::Locked))).await.unwrap_or(false)
+    }
+
+    /// Give this host Passwords' SSH agent if Preferences ▸ Rex allows it:
+    /// every program there that asks the agent (`git`, `ssh`) is answered by
+    /// Passwords here, which asks the person about that host as it asks about
+    /// a terminal session of this computer. Rex only carries the messages
+    /// (`olo_keychain::agent`), saying whose they are. Without the permission
+    /// the host is given nothing, and what its SSH server opens is refused.
+    /// Done after each connection and when the permission changes; while the
+    /// host stays connected and allowed, a zero-polling supervisor watches the
+    /// kept SSH channel and automatically re-forwards on channel or transport
+    /// loss (such as a dead TCP route survived by QUIC).
+    #[allow(dead_code)]
+    fn give_the_agent(self: &Arc<Self>, host_key: &str, endpoint: &RexEndpoint) {
+        self.give_the_agent_for(host_key, Some(endpoint), None);
+    }
+
+    fn give_the_agent_for(self: &Arc<Self>, host_key: &str, fallback_endpoint: Option<&RexEndpoint>, expected_owner: Option<(u64, &ControlClient)>) {
+        let setup = {
+            let _reconcile = self.agent_reconcile.lock().unwrap_or_else(|e| e.into_inner());
+            let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());
+            let Some(host) = st.hosts.get_mut(host_key) else { return };
+            if let Some((exp_inst, exp_ctrl)) = expected_owner
+                && (host.host_instance_id != exp_inst || !host.control.as_ref().is_some_and(|c| c.same_connection(exp_ctrl)))
+            {
+                return;
+            }
+            // Look up the host's authoritative endpoint under the reconciliation
+            // lock so a delayed handoff or preference toggle can never combine
+            // a replacement host's control with an old endpoint snapshot.
+            let ep = match host.endpoint.clone().or_else(|| fallback_endpoint.cloned()) {
+                Some(ep) => ep,
+                None => return,
+            };
+            let RexEndpoint::Ssh { target, pool, askpass } = ep else { return };
+            let host_inst_id = host.host_instance_id;
+            let is_local = host.is_local;
+            let label = host.label.clone();
+            let given_for = host.control.clone();
+            let verified_ssh = host.verified_ssh.clone();
+            // (What it is offered is said anew for each connection.)
+            host.agent_keys = None;
+            let allowed = !is_local && st.settings.policy_for_host(host_key, is_local).allow_ssh_agent;
+            if !allowed || given_for.is_none() {
+                if let Some(old) = self.agent_watchers.lock().unwrap_or_else(|e| e.into_inner()).remove(host_key) {
+                    let _ = old.cancel.send(true);
+                }
+                let changed = self.agent_socks.lock().unwrap_or_else(|e| e.into_inner()).remove(host_key).is_some();
+                let handoff = if let Some(other) = Self::other_allowed_host_for_target(&st, host_key, Some(host_inst_id), &target) {
+                    Some(other)
+                } else {
+                    pool.set_agent(&target, None);
+                    None
+                };
+                Err((changed, handoff))
+            } else {
+                // (Whose request it is, as Passwords says it to the person:
+                // the host's name here and how it is reached.)
+                let address = format!(
+                    "{}{}{}",
+                    target.user.as_ref().map(|user| format!("{user}@")).unwrap_or_default(),
+                    target.host,
+                    target.port.filter(|port| *port != 22).map(|port| format!(":{port}")).unwrap_or_default()
+                );
+                let origin = olo_keychain::SshOrigin { host: label, address };
+                // (What Passwords answers the host's asking for the keys is
+                // kept on the host and said: how many it was offered, or why
+                // none — gated on the same host instance and control connection.)
+                let (state, notify, key, given_ctrl) = (Arc::downgrade(&self.state), self.notify.clone(), host_key.to_owned(), given_for.clone());
+                let offered = move |answer: Result<Vec<String>, String>| {
+                    let Some(state) = state.upgrade() else { return };
+                    let changed = {
+                        let mut st = state.lock().unwrap_or_else(|e| e.into_inner());
+                        let Some(host) = st
+                            .hosts
+                            .get_mut(&key)
+                            .filter(|h| h.host_instance_id == host_inst_id && h.control.as_ref().is_some_and(|now| given_ctrl.as_ref().is_some_and(|given| given.same_connection(now))))
+                        else {
+                            return;
+                        };
+                        let changed = host.agent_keys.as_ref() != Some(&answer);
+                        host.agent_keys = Some(answer.clone());
+                        changed
+                    };
+                    if changed {
+                        match &answer {
+                            Ok(names) => tracing::info!("Rex: {key} was offered {} SSH keys", names.len()),
+                            Err(why) => tracing::warn!("Rex: {key} was offered no SSH keys: {why}"),
+                        }
+                        notify(HubNotice::StateChanged);
+                    }
+                };
+                let expected = verified_ssh.or_else(|| pool.verified(&target));
+                pool.set_agent_pinned(
+                    &target,
+                    Some(Arc::new(move |message: &[u8]| {
+                        olo_keychain::agent::answer(message, Some(&origin), &|request| {
+                            let listing = matches!(request, olo_keychain::Request::SshKeysFor { .. });
+                            let answer = olo_keychain::call(&request);
+                            if listing {
+                                offered(keys_offered(&answer));
+                            }
+                            answer.ok()
+                        })
+                    })),
+                    expected,
+                );
+                let gen_id = self.agent_watcher_gen.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+                let (cancel_tx, cancel_rx) = tokio::sync::watch::channel(false);
+                let old = self
+                    .agent_watchers
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .insert(host_key.to_owned(), AgentWatcher { gen_id, host_instance_id: host_inst_id, target: target.clone(), pool: pool.clone(), cancel: cancel_tx });
+                if let Some(old) = old {
+                    let _ = old.cancel.send(true);
+                }
+                Ok((host_inst_id, given_for, gen_id, cancel_rx, target, pool, askpass))
+            }
+        };
+        let (host_inst_id, given_for, gen_id, mut cancel_rx, target, pool, initial_askpass) = match setup {
+            Ok(v) => v,
+            Err((changed, handoff)) => {
+                if changed {
+                    (self.notify)(HubNotice::StateChanged);
+                }
+                if let Some((other_id, other_inst, other_ctrl)) = handoff {
+                    self.give_the_agent_for(&other_id, None, Some((other_inst, &other_ctrl)));
+                }
+                return;
+            }
+        };
+        let (hub, host_key) = (self.clone(), host_key.to_owned());
+        let mut net_rx = hub.agent_net_gen.subscribe();
+        tokio::spawn(async move {
+            use olo_rex_client::{AgentForwardEnd, RexError};
+            struct Cleanup {
+                hub: Arc<RexHubInner>,
+                host_key: String,
+                gen_id: u64,
+            }
+            impl Drop for Cleanup {
+                fn drop(&mut self) {
+                    let mut map = self.hub.agent_watchers.lock().unwrap_or_else(|e| e.into_inner());
+                    if map.get(&self.host_key).is_some_and(|w| w.gen_id == self.gen_id) {
+                        map.remove(&self.host_key);
+                    }
                 }
             }
-            (hub.notify)(HubNotice::StateChanged);
+            let _cleanup = Cleanup { hub: hub.clone(), host_key: host_key.clone(), gen_id };
+            let clear_sock_if_owner = |hub: &Arc<RexHubInner>| {
+                let removed = {
+                    let _reconcile = hub.agent_reconcile.lock().unwrap_or_else(|e| e.into_inner());
+                    let watchers = hub.agent_watchers.lock().unwrap_or_else(|e| e.into_inner());
+                    if watchers.get(&host_key).is_some_and(|w| w.gen_id == gen_id) { hub.agent_socks.lock().unwrap_or_else(|e| e.into_inner()).remove(&host_key).is_some() } else { false }
+                };
+                if removed {
+                    (hub.notify)(HubNotice::StateChanged);
+                }
+            };
+            let mut backoff = Duration::from_secs(1);
+            let mut attempt_askpass = initial_askpass;
+            loop {
+                if *cancel_rx.borrow() || !hub.agent_still_wanted(&host_key, gen_id, host_inst_id, given_for.as_ref()) {
+                    return;
+                }
+                if !pool.has_agent(&target) {
+                    clear_sock_if_owner(&hub);
+                    return;
+                }
+                let askpass_now = attempt_askpass.take();
+                let silent_retry = askpass_now.is_none();
+                // On unattended retries when Passwords is locked, forbid fresh
+                // SSH logins (`allow_fresh_login = false`) so an already-live
+                // primary can still be reused, while any path that would dial a
+                // new login and wake Passwords' unlock UI fails cleanly with
+                // `SshRefused` and clears the stale socket path.
+                let passwords_locked = silent_retry && Self::ssh_auth_passwords_locked(&target).await;
+                if passwords_locked && !pool.has_live_session(&target) {
+                    tracing::info!("Rex: suspending unattended SSH agent recovery for {host_key} while Passwords is locked");
+                    clear_sock_if_owner(&hub);
+                    return;
+                }
+                let forwarded = tokio::select! {
+                    biased;
+                    _ = cancel_rx.wait_for(|&c| c) => return,
+                    res = pool.forward_agent_watched_opts(&target, askpass_now, !passwords_locked) => res,
+                };
+                match forwarded {
+                    Ok((path, ended_rx)) => {
+                        let opened_at = Instant::now();
+                        let installed = {
+                            let _reconcile = hub.agent_reconcile.lock().unwrap_or_else(|e| e.into_inner());
+                            let st = hub.state.lock().unwrap_or_else(|e| e.into_inner());
+                            if *cancel_rx.borrow() || !hub.agent_still_wanted_locked(&st, &host_key, gen_id, host_inst_id, given_for.as_ref()) {
+                                None
+                            } else {
+                                let prev = hub.agent_socks.lock().unwrap_or_else(|e| e.into_inner()).insert(host_key.clone(), (host_inst_id, path.clone()));
+                                Some(prev.as_ref().map(|(_, p)| p.as_str()) != Some(path.as_str()))
+                            }
+                        };
+                        match installed {
+                            None => return,
+                            Some(true) => (hub.notify)(HubNotice::StateChanged),
+                            Some(false) => {}
+                        }
+                        // Zero-polling wait until the kept SSH channel closes or this supervisor is stopped.
+                        let end_reason = tokio::select! {
+                            biased;
+                            _ = cancel_rx.wait_for(|&c| c) => return,
+                            res = ended_rx => res.unwrap_or(AgentForwardEnd::Stopped),
+                        };
+                        if end_reason == AgentForwardEnd::Stopped || *cancel_rx.borrow() || !hub.agent_still_wanted(&host_key, gen_id, host_inst_id, given_for.as_ref()) {
+                            return;
+                        }
+                        tracing::info!("Rex: SSH agent channel to {host_key} closed while connected; re-forwarding");
+                        // Keep the deterministic last-confirmed `agent_socks`
+                        // symlink path across transient recovery so terminals
+                        // opened during brief reconnect inherit `SSH_AUTH_SOCK`,
+                        // while clearing `agent_keys` so the host panel does
+                        // not keep displaying a stale key count during an outage.
+                        let keys_cleared = {
+                            let _reconcile = hub.agent_reconcile.lock().unwrap_or_else(|e| e.into_inner());
+                            let mut st = hub.state.lock().unwrap_or_else(|e| e.into_inner());
+                            if hub.agent_still_wanted_locked(&st, &host_key, gen_id, host_inst_id, given_for.as_ref()) {
+                                st.hosts.get_mut(&host_key).and_then(|h| h.agent_keys.take()).is_some()
+                            } else {
+                                return;
+                            }
+                        };
+                        if keys_cleared {
+                            (hub.notify)(HubNotice::StateChanged);
+                        }
+                        // Scope network-change wakeup strictly to changes AFTER
+                        // this failure (never an old event from hours ago).
+                        net_rx.borrow_and_update();
+                        let delay = agent_reforward_delay(Some(opened_at.elapsed()), &mut backoff);
+                        tokio::select! {
+                            biased;
+                            _ = cancel_rx.wait_for(|&c| c) => return,
+                            Ok(()) = net_rx.changed() => {}
+                            _ = tokio::time::sleep(delay) => {}
+                        }
+                    }
+                    Err(e) => {
+                        if *cancel_rx.borrow() || !hub.agent_still_wanted(&host_key, gen_id, host_inst_id, given_for.as_ref()) {
+                            return;
+                        }
+                        tracing::info!("Rex: the SSH agent couldn't be given to {host_key}: {e}");
+                        let permanent = e.is_agent_forwarding_unsupported() || (silent_retry && matches!(e, RexError::SshRefused(_) | RexError::SshHostUnknown(_))) || !pool.has_agent(&target);
+                        if permanent {
+                            clear_sock_if_owner(&hub);
+                            return;
+                        }
+                        net_rx.borrow_and_update();
+                        let delay = agent_reforward_delay(None, &mut backoff);
+                        tokio::select! {
+                            biased;
+                            _ = cancel_rx.wait_for(|&c| c) => return,
+                            Ok(()) = net_rx.changed() => {}
+                            _ = tokio::time::sleep(delay) => {}
+                        }
+                    }
+                }
+            }
         });
     }
 
@@ -10006,6 +10432,10 @@ usage: olo sync PATH [--from-host | --to-host | --two-way] [--mirror] [--shallow
                 // the person doesn't trust, would be tried, and asked
                 // about, once for each.)
                 endpoint.reach().await?;
+                let verified_ssh = match &endpoint {
+                    RexEndpoint::Ssh { target, pool, .. } => pool.verified(target),
+                    _ => None,
+                };
                 // Its terminals' streams, as far as their upgrade,
                 // while the control connection is made and the
                 // sessions asked for.
@@ -10078,11 +10508,11 @@ usage: olo sync PATH [--from-host | --to-host | --two-way] [--mirror] [--shallow
                 let client_id = ctrl.client_id().map(str::to_owned);
                 let token = ctrl.reconnect_token().map(str::to_owned);
                 let (status, version, hosts_resp, km_resp, boot) = (status.ok(), version.ok().map(|r| r.payload), hosts_resp.ok().map(|r| r.payload), km_resp.ok().map(|r| r.payload), boot?);
-                Ok::<_, olo_rex_client::RexError>((ctrl, events, client_id, token, status, version, hosts_resp, km_resp, boot, spares))
+                Ok::<_, olo_rex_client::RexError>((ctrl, events, client_id, token, status, version, hosts_resp, km_resp, boot, spares, verified_ssh))
             }
             .await;
             match connected {
-                Ok((ctrl, mut events, client_id, token, status, version, hosts_resp, km_resp, boot, spares)) => {
+                Ok((ctrl, mut events, client_id, token, status, version, hosts_resp, km_resp, boot, spares, verified_ssh)) => {
                     let SessionSnapshot { seq: boot_seq, rows: summaries, views: initial_views, tickets: pre_tickets } = boot;
 
                     // Spawn one strictly-FIFO input writer task for this host connection so rapid
@@ -10272,6 +10702,7 @@ usage: olo sync PATH [--from-host | --to-host | --two-way] [--mirror] [--shallow
                             h.conn_state = HostConnState::Connected;
                             h.connection_lost = None;
                             h.endpoint = Some(endpoint.clone());
+                            h.verified_ssh = verified_ssh;
                             h.client_id = client_id;
                             h.reconnect_token = token;
                             h.tailscale_seq = status.as_ref().map_or(0, |s| s.seq);
@@ -10342,7 +10773,7 @@ usage: olo sync PATH [--from-host | --to-host | --two-way] [--mirror] [--shallow
                         self.look_after_helper(&host_key, &endpoint);
                     }
                     self.look_at_what_the_host_has(&host_key, &endpoint);
-                    self.give_the_agent(&host_key, &endpoint);
+                    self.give_the_agent_for(&host_key, Some(&endpoint), Some((host_inst_id, &ctrl)));
                     self.follow_agents(&host_key);
                     if let Some((conn_id, state_seq, label, pinned)) = screens_connected {
                         let still_live = self
@@ -10424,6 +10855,7 @@ usage: olo sync PATH [--from-host | --to-host | --two-way] [--mirror] [--shallow
                             }
                             h.session_summaries.clear();
                             h.control = None;
+                            h.verified_ssh = None;
                             h.input_tx = None;
                             h.window_tx = None;
                             h.window_tx = None;
@@ -10447,6 +10879,7 @@ usage: olo sync PATH [--from-host | --to-host | --two-way] [--mirror] [--shallow
                         label
                     };
                     self.invalidate_agents_follower(&host_key, false);
+                    self.cancel_agent_watcher(&host_key, Some(host_inst_id), Some(&endpoint));
                     if !is_local_host && is_ssh_host {
                         self.screens_service.host_state_changed(
                             &host_key,
@@ -10474,6 +10907,7 @@ usage: olo sync PATH [--from-host | --to-host | --two-way] [--mirror] [--shallow
                         let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());
                         if let Some(h) = st.hosts.get_mut(&host_key).filter(|h| h.host_instance_id == host_inst_id && h.retry.as_ref().is_some_and(|r| Arc::ptr_eq(r, &retry))) {
                             h.control = None;
+                            h.verified_ssh = None;
                             h.input_tx = None;
                             h.window_tx = None;
                             h.screens_conn_id = 0;
@@ -13422,6 +13856,255 @@ mod tests {
         assert_eq!(tracker_unreachable_reason(&hub.state.lock().unwrap(), "gone"), "That host is no longer connected.");
     }
 
+    #[test]
+    fn agent_reforward_backoff_recovers_fast_after_healthy_run_and_caps_failures() {
+        let mut backoff = Duration::from_secs(1);
+        // Transient failures / rapid drops double from 1 s up to 30 s.
+        assert_eq!(agent_reforward_delay(None, &mut backoff), Duration::from_secs(1));
+        assert_eq!(agent_reforward_delay(Some(Duration::from_secs(2)), &mut backoff), Duration::from_secs(2));
+        assert_eq!(agent_reforward_delay(None, &mut backoff), Duration::from_secs(4));
+        assert_eq!(agent_reforward_delay(None, &mut backoff), Duration::from_secs(8));
+        assert_eq!(agent_reforward_delay(None, &mut backoff), Duration::from_secs(16));
+        assert_eq!(agent_reforward_delay(None, &mut backoff), Duration::from_secs(30));
+        assert_eq!(agent_reforward_delay(None, &mut backoff), Duration::from_secs(30));
+        // After a healthy channel (>= 10 s), recover in 250 ms and reset failure backoff to 1 s.
+        assert_eq!(agent_reforward_delay(Some(Duration::from_secs(15)), &mut backoff), Duration::from_millis(250));
+        assert_eq!(agent_reforward_delay(None, &mut backoff), Duration::from_secs(1));
+    }
+
+    /// Minimal RFC 3174 SHA-1 for in-process RFC 6455 WebSocket handshakes in
+    /// unit tests (avoids spawning external server processes).
+    fn test_sha1(input: &[u8]) -> [u8; 20] {
+        let mut msg = input.to_vec();
+        let bit_len = (msg.len() as u64) * 8;
+        msg.push(0x80);
+        while (msg.len() % 64) != 56 {
+            msg.push(0);
+        }
+        msg.extend_from_slice(&bit_len.to_be_bytes());
+        let mut h: [u32; 5] = [0x67452301, 0xEFCDAB89, 0x98BADCFE, 0x10325476, 0xC3D2E1F0];
+        for chunk in msg.as_chunks::<64>().0 {
+            let mut w = [0u32; 80];
+            for i in 0..16 {
+                w[i] = u32::from_be_bytes([chunk[4 * i], chunk[4 * i + 1], chunk[4 * i + 2], chunk[4 * i + 3]]);
+            }
+            for i in 16..80 {
+                w[i] = (w[i - 3] ^ w[i - 8] ^ w[i - 14] ^ w[i - 16]).rotate_left(1);
+            }
+            let (mut a, mut b, mut c, mut d, mut e) = (h[0], h[1], h[2], h[3], h[4]);
+            for (i, &wi) in w.iter().enumerate() {
+                let (f, k) = match i {
+                    0..=19 => ((b & c) | ((!b) & d), 0x5A827999),
+                    20..=39 => (b ^ c ^ d, 0x6ED9EBA1),
+                    40..=59 => ((b & c) | (b & d) | (c & d), 0x8F1BBCDC),
+                    _ => (b ^ c ^ d, 0xCA62C1D6),
+                };
+                let temp = a.rotate_left(5).wrapping_add(f).wrapping_add(e).wrapping_add(k).wrapping_add(wi);
+                e = d;
+                d = c;
+                c = b.rotate_left(30);
+                b = a;
+                a = temp;
+            }
+            h[0] = h[0].wrapping_add(a);
+            h[1] = h[1].wrapping_add(b);
+            h[2] = h[2].wrapping_add(c);
+            h[3] = h[3].wrapping_add(d);
+            h[4] = h[4].wrapping_add(e);
+        }
+        let mut out = [0u8; 20];
+        for (i, v) in h.iter().enumerate() {
+            out[4 * i..4 * i + 4].copy_from_slice(&v.to_be_bytes());
+        }
+        out
+    }
+
+    /// Spin up an in-process mock Rex control endpoint over `tokio::io::duplex`
+    /// returning a real connected `ControlClient` for hub lifecycle tests.
+    async fn mock_control_client() -> (ControlClient, tokio::task::JoinHandle<()>) {
+        use base64::Engine as _;
+        use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+        let (client_io, mut server_io) = tokio::io::duplex(16 * 1024);
+        let srv = tokio::spawn(async move {
+            let mut req = Vec::new();
+            let mut buf = [0u8; 1024];
+            loop {
+                let Ok(n) = server_io.read(&mut buf).await else { return };
+                if n == 0 {
+                    return;
+                }
+                req.extend_from_slice(&buf[..n]);
+                if req.windows(4).any(|w| w == b"\r\n\r\n") {
+                    break;
+                }
+            }
+            let text = String::from_utf8_lossy(&req);
+            let key = text.lines().find_map(|l| l.split_once(':').filter(|(k, _)| k.eq_ignore_ascii_case("sec-websocket-key")).map(|(_, v)| v.trim().to_owned())).unwrap();
+            let accept = base64::engine::general_purpose::STANDARD.encode(test_sha1(format!("{key}258EAFA5-E914-47DA-95CA-C5AB0DC85B11").as_bytes()));
+            let resp = format!(
+                "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {accept}\r\nSec-WebSocket-Protocol: {}\r\n\r\n",
+                olo_rex_client::CONTROL_SUBPROTOCOL
+            );
+            let _ = server_io.write_all(resp.as_bytes()).await;
+            // Read client hello WS frame, then send minimal Welcome text frame.
+            let mut hdr = [0u8; 2];
+            if server_io.read_exact(&mut hdr).await.is_err() {
+                return;
+            }
+            let mut len = (hdr[1] & 0x7f) as usize;
+            if len == 126 {
+                let mut b2 = [0u8; 2];
+                let _ = server_io.read_exact(&mut b2).await;
+                len = u16::from_be_bytes(b2) as usize;
+            }
+            let masked = (hdr[1] & 0x80) != 0;
+            if masked {
+                let mut mask = [0u8; 4];
+                let _ = server_io.read_exact(&mut mask).await;
+            }
+            let mut payload = vec![0u8; len];
+            let _ = server_io.read_exact(&mut payload).await;
+            let welcome = r#"{"type":"welcome","protocol":"rex.control.v1","limits":{"max_message_bytes":1048576},"api_revision":19,"api_server_revision":19,"api_min_revision":1}"#;
+            let wbytes = welcome.as_bytes();
+            let mut frame = vec![0x81u8];
+            if wbytes.len() < 126 {
+                frame.push(wbytes.len() as u8);
+            } else {
+                frame.push(126);
+                frame.extend_from_slice(&(wbytes.len() as u16).to_be_bytes());
+            }
+            frame.extend_from_slice(wbytes);
+            let _ = server_io.write_all(&frame).await;
+            let _ = server_io.flush().await;
+            // Hold stream open until test drops client or aborts task.
+            let mut drain = [0u8; 256];
+            while let Ok(n) = server_io.read(&mut drain).await {
+                if n == 0 {
+                    break;
+                }
+            }
+        });
+        let (ctrl, _ev) = ControlClient::connect(client_io, "mock", olo_rex_client::ClientIdentity::olo_rex(Some("test".into())), None).await.expect("mock control connect");
+        (ctrl, srv)
+    }
+
+    /// Hub-level SSH agent lifecycle:
+    /// 1. `give_the_agent_for` installs relay and supervisor; stale owner cannot cancel.
+    /// 2. Two saved hosts sharing one `SshTarget`: removing the second keeps the
+    ///    relay alive and hands supervision back to the first; removing the last
+    ///    revokes `pool.has_agent(&target)` and clears `agent_socks`.
+    /// 3. `add_host_as` replacing a connected host cancels its watcher and revokes
+    ///    its relay.
+    /// 4. `wake_agent_watchers` is generation-scoped so an old event never wakes a
+    ///    subsequent backoff.
+    #[test]
+    fn give_the_agent_revokes_on_remove_replace_and_hands_off_shared_target() {
+        let hub = RexHub::test_offline(|_| {});
+        let pool = Arc::new(SshSessionPool::default());
+        // Unreachable local port with an explicit non-existent agent socket so
+        // spawned tasks never query live Passwords or touch ~/.config/olo/rex.json.
+        let mut target = olo_rex_client::SshTarget::parse("ssh://tester@127.0.0.1:1").unwrap();
+        target.agent_socket = Some(PathBuf::from("/var/tmp/olo-test-no-agent.sock"));
+        let ep = RexEndpoint::Ssh { target: target.clone(), pool: pool.clone(), askpass: None };
+
+        hub.rt.block_on(async {
+            let (ctrl_a, srv_a) = mock_control_client().await;
+            let (ctrl_b, srv_b) = mock_control_client().await;
+            let (ctrl_idle, srv_idle) = mock_control_client().await;
+
+            // Install host A and host B sharing the exact same `SshTarget`, both allowed,
+            // plus an ungranted alias `host-idle` on the same target.
+            let (inst_a, inst_b) = {
+                let mut st = hub.state.lock().unwrap();
+                let mut ha = HostRuntime::test_connected("host-a", HashMap::new());
+                ha.endpoint = Some(ep.clone());
+                ha.control = Some(ctrl_a.clone());
+                let inst_a = ha.host_instance_id;
+                let mut hb = HostRuntime::test_connected("host-b", HashMap::new());
+                hb.endpoint = Some(ep.clone());
+                hb.control = Some(ctrl_b.clone());
+                let inst_b = hb.host_instance_id;
+                let mut hi = HostRuntime::test_connected("host-idle", HashMap::new());
+                hi.endpoint = Some(ep.clone());
+                hi.control = Some(ctrl_idle.clone());
+                st.hosts.insert("host-a".into(), ha);
+                st.hosts.insert("host-b".into(), hb);
+                st.hosts.insert("host-idle".into(), hi);
+                st.settings.host_policies.insert("host-a".into(), crate::settings::HostBridgePolicy { allow_ssh_agent: true, ..Default::default() });
+                st.settings.host_policies.insert("host-b".into(), crate::settings::HostBridgePolicy { allow_ssh_agent: true, ..Default::default() });
+                (inst_a, inst_b)
+            };
+
+            hub.inner.give_the_agent_for("host-a", Some(&ep), Some((inst_a, &ctrl_a)));
+            assert!(pool.has_agent(&target), "host-a grant must install SSH relay");
+            let gen_a = hub.inner.agent_watchers.lock().unwrap().get("host-a").unwrap().gen_id;
+
+            // Removing an ungranted/inactive alias sharing `target` must NOT disturb
+            // host-a's active watcher generation or relay.
+            hub.remove_host_as("host-idle", false, false);
+            assert!(pool.has_agent(&target));
+            assert_eq!(hub.inner.agent_watchers.lock().unwrap().get("host-a").unwrap().gen_id, gen_a);
+
+            // Key-only cancel with a mismatched host_instance_id OR while host-a has a
+            // live control on `inst_a` must NOT clobber host-a.
+            hub.inner.agent_socks.lock().unwrap().insert("host-a".into(), (inst_a, "/home/tester/.local/state/olo-rex/agent.sock".into()));
+            hub.inner.cancel_agent_watcher("host-a", Some(inst_a + 999), Some(&ep));
+            hub.inner.cancel_agent_watcher("host-a", Some(inst_a), Some(&ep));
+            assert!(pool.has_agent(&target), "stale cancel must not revoke live host-a relay");
+            assert!(hub.inner.agent_socks.lock().unwrap().contains_key("host-a"));
+
+            // Grant host-b on the same target, then detach host-b: detach must NOT return
+            // `target` to close (host-a is still connected!) and must hand supervision back.
+            hub.inner.give_the_agent_for("host-b", Some(&ep), Some((inst_b, &ctrl_b)));
+            assert!(pool.has_agent(&target));
+            assert!(hub.detach_host("host-b").is_none(), "detaching shared-target alias must not close sibling's SSH pool");
+            assert!(pool.has_agent(&target), "detaching second shared-target host must hand off, not revoke");
+            assert!(hub.inner.agent_watchers.lock().unwrap().contains_key("host-a"));
+            hub.remove_host_as("host-b", false, false);
+
+            // Removing the last host on `target` MUST revoke the pool relay and clear `agent_socks`.
+            hub.remove_host_as("host-a", false, false);
+            assert!(!pool.has_agent(&target), "removing last host must revoke SSH relay");
+            assert!(!hub.inner.agent_socks.lock().unwrap().contains_key("host-a"));
+            assert!(!hub.inner.agent_watchers.lock().unwrap().contains_key("host-a"));
+
+            // Replacing a connected host via `add_host_as(..., connect=false)` must cancel
+            // its old watcher, clear its cached path, and revoke its relay.
+            let (ctrl_c, srv_c) = mock_control_client().await;
+            let inst_c = {
+                let mut st = hub.state.lock().unwrap();
+                let mut hc = HostRuntime::test_connected("host-c", HashMap::new());
+                hc.endpoint = Some(ep.clone());
+                hc.control = Some(ctrl_c.clone());
+                let inst_c = hc.host_instance_id;
+                st.hosts.insert("host-c".into(), hc);
+                st.settings.host_policies.insert("host-c".into(), crate::settings::HostBridgePolicy { allow_ssh_agent: true, ..Default::default() });
+                inst_c
+            };
+            hub.inner.give_the_agent_for("host-c", Some(&ep), Some((inst_c, &ctrl_c)));
+            hub.inner.agent_socks.lock().unwrap().insert("host-c".into(), (inst_c, "/home/tester/.local/state/olo-rex/agent.sock".into()));
+            assert!(pool.has_agent(&target));
+            hub.add_host_as("host-c".into(), "Host C".into(), "ssh://tester@127.0.0.1:1".into(), false, false, false);
+            assert!(!pool.has_agent(&target), "replacing host with connect=false must revoke old relay");
+            assert!(!hub.inner.agent_socks.lock().unwrap().contains_key("host-c"));
+            assert!(!hub.inner.agent_watchers.lock().unwrap().contains_key("host-c"));
+
+            // Generation-scoped network wake: an earlier wake does NOT trigger a
+            // subscriber that sampled `borrow_and_update()` afterward; a later wake does.
+            let mut net_rx = hub.inner.agent_net_gen.subscribe();
+            hub.inner.wake_agent_watchers();
+            net_rx.borrow_and_update();
+            assert!(tokio::time::timeout(Duration::from_millis(40), net_rx.changed()).await.is_err(), "stale network event must not bypass later backoff");
+            hub.inner.wake_agent_watchers();
+            assert!(tokio::time::timeout(Duration::from_secs(1), net_rx.changed()).await.is_ok(), "new network event must wake sleeping supervisor");
+
+            srv_a.abort();
+            srv_b.abort();
+            srv_idle.abort();
+            srv_c.abort();
+        });
+    }
+
     /// A connected host reached over SSH, as Tracker reaches it: the
     /// tests' own hosts (`HostRuntime::test_connected`) have no endpoint.
     fn host_over_ssh(key: &str, label: &str, instance: u64, conn: u64) -> HostRuntime {
@@ -15326,6 +16009,10 @@ mod tests {
             streams_left: Mutex::new(HashMap::new()),
             shown_sessions: Mutex::new(HashMap::new()),
             agent_socks: Mutex::new(HashMap::new()),
+            agent_reconcile: Mutex::new(()),
+            agent_watchers: Mutex::new(HashMap::new()),
+            agent_watcher_gen: std::sync::atomic::AtomicU64::new(0),
+            agent_net_gen: tokio::sync::watch::channel(0).0,
             bridge_calls: Default::default(),
             run_jobs: crate::bridge_run::RunJobs::new(),
             run_approvals: crate::bridge_run::RunApprovals::new(|| {}, || {}),
