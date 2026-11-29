@@ -3121,6 +3121,12 @@ impl Buttons for Element {
 /// lights it (and shows `tip` a moment later, in a popup of its own:
 /// the bar is narrower than what it says), a press puts the tip away.
 fn hit(view: &ViewRef<BarView>, key: &str, r: Bounds<Pixels>, tip_text: Option<String>) -> Element {
+    hit_tipped(view, key, r, tip_text, r)
+}
+
+/// [`hit`], its text tip opening under `anchor` rather than under `r` (the
+/// Inbox's foot: `olo_kit::glance::inbox_tip_anchor`).
+fn hit_tipped(view: &ViewRef<BarView>, key: &str, r: Bounds<Pixels>, tip_text: Option<String>, anchor: Bounds<Pixels>) -> Element {
     let key = SharedString::from(key.to_owned());
     let (v, k, t) = (*view, key.clone(), tip_text);
     let (pk, rk) = (key.clone(), key.clone());
@@ -3151,7 +3157,7 @@ fn hit(view: &ViewRef<BarView>, key: &str, r: Bounds<Pixels>, tip_text: Option<S
             }
             v.update(cx, move |v, cx| v.set_hot(&key, on, cx));
             if let Some(t) = &t {
-                tip::hover(cx, k.clone(), t.clone(), r, on);
+                tip::hover(cx, k.clone(), t.clone(), anchor, on);
             }
         })
         .on_mouse_down(MouseButton::Left, move |_, cx| tip::pressed(cx, pk.clone()))
@@ -4573,11 +4579,18 @@ impl Deskbar {
                                 };
                                 let (m, v_click) = (model.clone(), view.clone());
                                 let tip = match part {
-                                    // (What waits in an app: put off, not for a time.)
-                                    olo_kit::glance::InboxPart::Snooze if info.top_waits => olo_kit::words::tr("Later: until more is waiting").to_owned(),
+                                    // (What waits in an app: put off, not for a time;
+                                    // one clock, one name, as its menu says it.)
+                                    olo_kit::glance::InboxPart::Snooze if info.top_waits => olo_kit::words::tr("Snooze until more is waiting").to_owned(),
                                     olo_kit::glance::InboxPart::Snooze => olo_kit::tr!("Snooze for {}", snooze_words(info.snooze_minutes)),
                                     olo_kit::glance::InboxPart::Dismiss => "Clear".to_owned(),
-                                    olo_kit::glance::InboxPart::ClearAll => info.clear_plan.as_ref().unwrap().1.clone(),
+                                    // (What goes, and under it what stays.)
+                                    // (As a sentence, as the other tips are: `inbox_clear_all_tip`.)
+                                    olo_kit::glance::InboxPart::ClearAll => {
+                                        let clears = info.clear_plan.as_ref().unwrap().0.len();
+                                        let label = olo_kit::glance::inbox_clear_all_tip(clears, clears < info.count);
+                                        info.stays.as_ref().map_or_else(|| label.clone(), |stays| format!("{label}\n{stays}"))
+                                    }
                                     part => part.name().to_owned(),
                                 };
                                 let btn_key = format!("inbox:{}:{}", w.id, part.name());
@@ -4587,7 +4600,9 @@ impl Deskbar {
                                 // (Its own: the card under it isn't clicked too;
                                 // mouse-down captures the exact targets so a redraw
                                 // while held never adds a newcomer on release, Astra 1.)
-                                let action = attach_press(hit(view, &btn_key, bounds, Some(tip)).occlude(), view, w.id, part, cmd.clone());
+                                // (Its tip centred on it, under the stack: `inbox_tip_anchor`.)
+                                let anchor = olo_kit::glance::inbox_tip_anchor(at, bounds, olo_kit::tip::text_size(&tip).0, info.preview, w.size);
+                                let action = attach_press(hit_tipped(view, &btn_key, bounds, Some(tip), anchor).occlude(), view, w.id, part, cmd.clone());
                                 d.hits.push(action.on_click(move |e: &ClickEvent, cx| {
                                     if e.standard_click() {
                                         let (m, fallback) = (m.clone(), cmd.clone());
@@ -4598,6 +4613,18 @@ impl Deskbar {
                                     }
                                 }));
                             }
+                        }
+                        // A waiting card's Dismiss, drawn off in its place:
+                        // its tip says where what waits is dealt with; a
+                        // click on it does nothing (`widget_left_click_command`).
+                        if info.top_waits
+                            && let Some(off) = olo_kit::glance::inbox_vacant_dismiss(at, info.count, info.preview, w.size, TRAY_TEXT, true)
+                        {
+                            // (Short enough to stand in the bar: "Open Terminal to
+                            // dismiss it" had run over its edge, Opus's look, 2026-11-29.)
+                            let tip = if info.top_app.is_empty() { olo_kit::words::tr("Dealt with in its app").to_owned() } else { olo_kit::tr!("Dismiss it in {}", info.top_app) };
+                            let anchor = olo_kit::glance::inbox_tip_anchor(at, off, olo_kit::tip::text_size(&tip).0, info.preview, w.size);
+                            d.hits.push(hit_tipped(view, &format!("inbox:{}:dismiss-off", w.id), off, Some(tip), anchor).occlude());
                         }
                     }
                 }
@@ -4613,10 +4640,12 @@ impl Deskbar {
             widget,
             top_id: snap.top.map(|c| c.id),
             top_waits: snap.top.is_some_and(|c| c.attention),
+            top_app: snap.top.map(|c| c.app.trim().to_owned()).unwrap_or_default(),
             count: snap.count,
             snooze_minutes: snap.snooze_minutes,
             preview: snap.preview,
             clear_plan: snap.clear_plan,
+            stays: snap.stays,
         })
     }
 
@@ -4698,10 +4727,14 @@ struct InboxMenuInfo {
     widget: u32,
     top_id: Option<u32>,
     top_waits: bool,
+    /// The top card's app (a waiting card's Dismiss says where it's dealt
+    /// with).
+    top_app: String,
     count: usize,
     snooze_minutes: u32,
     preview: bool,
     clear_plan: Option<(Vec<(u32, u64)>, String)>,
+    stays: Option<String>,
 }
 
 /// Decide what a left-click at `pos` on a widget does:
@@ -4756,10 +4789,13 @@ fn build_widget_menu(name: &'static str, opens: &str, receipt: Option<(u32, glan
                 .item("Next", inbox_command("Next", info.widget, id, info.snooze_minutes))
                 .enabled(info.count > 1)
                 .separator()
-                .item(if info.top_waits { "Later" } else { "Snooze" }, inbox_command("Snooze", info.widget, id, info.snooze_minutes));
-            if !info.top_waits {
-                menu = menu.item("Dismiss", inbox_command("Dismiss", info.widget, id, info.snooze_minutes));
-            }
+                // (One name for the clock, the foot's and the menu's: a
+                // waiting card's snoozes until more is waiting.)
+                .item("Snooze", inbox_command("Snooze", info.widget, id, info.snooze_minutes))
+                // (What waits in an app goes as it's seen there, not here:
+                // its Dismiss shown, and off, so the menu keeps its shape.)
+                .item("Dismiss", inbox_command("Dismiss", info.widget, id, info.snooze_minutes))
+                .enabled(!info.top_waits);
             if let Some((clearable, label)) = &info.clear_plan {
                 menu = menu.separator().item(label.clone(), inbox_clear_command(info.widget, clearable));
             }

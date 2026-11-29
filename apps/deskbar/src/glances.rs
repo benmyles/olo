@@ -139,6 +139,21 @@ pub struct InboxSnapshot<'a> {
     pub snooze_minutes: u32,
     pub preview: bool,
     pub clear_plan: Option<(Vec<(u32, u64)>, String)>,
+    /// What Clear All leaves, said under its count in its tip ("1 pinned
+    /// stays"); none where nothing stays.
+    pub stays: Option<String>,
+}
+
+/// What Clear All leaves, in words ("1 pinned stays", "2 waiting stay",
+/// "1 pinned and 1 waiting stay"), for its tip's second line: it had
+/// counted what would go but not what stays (Opus's look, 2026-11-27).
+pub fn stays_words(pinned: usize, waiting: usize) -> Option<String> {
+    match (pinned, waiting) {
+        (0, 0) => None,
+        (p, 0) => Some(olo_kit::words::count(p as u64, "1 pinned stays", "{n} pinned stay")),
+        (0, w) => Some(olo_kit::words::count(w as u64, "1 waiting stays", "{n} waiting stay")),
+        (p, w) => Some(olo_kit::tr!("{} pinned and {} waiting stay", p, w)),
+    }
 }
 
 #[derive(Default)]
@@ -467,6 +482,8 @@ impl Glances {
         let mut first: Option<&InboxCard> = None;
         let mut all_pin_known = true;
         let mut clearable: Vec<(u32, u64)> = Vec::new();
+        // (What stays of the Inbox as Clear All goes: pinned notes, and what waits in its apps.)
+        let (mut pinned, mut waiting) = (0usize, 0usize);
 
         for c in cards {
             let key = (c.attention, c.id);
@@ -484,12 +501,14 @@ impl Glances {
                     fallback_at_was = Some(c);
                 }
             }
-            if !c.attention {
-                if c.instance == 0 {
-                    all_pin_known = false;
-                } else if !c.pinned {
-                    clearable.push((c.id, c.instance));
-                }
+            if c.attention {
+                waiting += 1;
+            } else if c.instance == 0 {
+                all_pin_known = false;
+            } else if c.pinned {
+                pinned += 1;
+            } else {
+                clearable.push((c.id, c.instance));
             }
             count += 1;
         }
@@ -517,7 +536,8 @@ impl Glances {
             None
         };
 
-        Some(InboxSnapshot { top, count, snooze_minutes: *snooze_minutes, preview: *preview, clear_plan })
+        let stays = clear_plan.as_ref().and_then(|_| stays_words(pinned, waiting));
+        Some(InboxSnapshot { top, count, snooze_minutes: *snooze_minutes, preview: *preview, clear_plan, stays })
     }
 
     /// Zero-copy selected index in widget `id`'s visible inbox cards.
@@ -1098,6 +1118,17 @@ fn card_lines(g: &mut olo_kit::Painter, b: olo_kit::Bounds<olo_kit::Pixels>, lin
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Clear All's tip says what stays under what goes: pinned notes and
+    /// what waits, by number; nothing where nothing stays.
+    #[test]
+    fn clear_alls_tip_says_what_stays() {
+        assert_eq!(stays_words(0, 0), None);
+        assert_eq!(stays_words(1, 0).as_deref(), Some("1 pinned stays"));
+        assert_eq!(stays_words(3, 0).as_deref(), Some("3 pinned stay"));
+        assert_eq!(stays_words(0, 1).as_deref(), Some("1 waiting stays"));
+        assert_eq!(stays_words(2, 1).as_deref(), Some("2 pinned and 1 waiting stay"));
+    }
     use olo_protocol::glance::Entry;
 
     fn card(id: u32, attention: bool, pinned: bool, time: u64) -> InboxCard {

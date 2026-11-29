@@ -65,12 +65,48 @@ pub fn backed_up(path: &Path) -> bool {
 
 /// DiskBackup as it is now: whether it's on, its last whole backup.
 pub fn state() -> (bool, Option<i64>) {
-    let s = Settings::load();
-    if s.target == Target::None {
+    if !set_up() {
         return (false, None);
     }
     let st = State::load();
     (st.pid != 0, st.last_ok)
+}
+
+/// Whether DiskBackup is set up (somewhere to back up to): only then does
+/// its service write its state, and only then is that read (`state`).
+pub fn set_up() -> bool {
+    Settings::load().target != Target::None
+}
+
+/// DiskBackup's state file followed by `watch` only while it's set up
+/// (`following`: whether it is now), its settings always. A path that
+/// isn't there is waited for in the folder above it, and the state's is
+/// the runtime folder, which every program's state goes through (Token
+/// Pool's meters, rewritten as requests go by): each write there woke
+/// the watch twice, for nothing (the investigation of 2026-11-29: 56
+/// wakeups in 20 s with no DiskBackup, none after).
+pub fn follow_state(watch: &olo_kit::watch::Watch, following: &Mutex<bool>) {
+    follow(watch, following, set_up, &State::path());
+}
+
+/// `state` followed by `watch` while `wanted` says so, `following` whether
+/// it is: read and changed under `following`'s lock, so the watch's own
+/// call and the one made once it's kept can't leave the two disagreeing.
+/// (They had been separate steps, a flag swapped, then the path added or
+/// taken away: one call could read "set up", the other "not" and take the
+/// path away, and the first then add it back, the flag saying "not": both
+/// reviews of 2026-11-29.)
+fn follow(watch: &olo_kit::watch::Watch, following: &Mutex<bool>, wanted: impl FnOnce() -> bool, state: &std::path::Path) {
+    let mut is = following.lock().unwrap_or_else(|e| e.into_inner());
+    let want = wanted();
+    if *is != want {
+        if want {
+            watch.add([state.to_path_buf()])
+        } else {
+            watch.remove([state.to_path_buf()])
+        }
+        *is = want;
+    }
 }
 
 /// DiskBackup went on or off, or finished a backup (or Tracker started):
@@ -158,4 +194,56 @@ pub fn answered(dir: PathBuf, names: Option<HashSet<String>>, proxy: &Proxy) -> 
         ask(&dir, proxy);
     }
     changed
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{sync::mpsc, time::Duration};
+
+    /// Whether a write to `state` is heard by `heard` within `within`.
+    fn heard_after_write(state: &std::path::Path, heard: &mpsc::Receiver<Vec<std::path::PathBuf>>, within: Duration) -> bool {
+        while heard.try_recv().is_ok() {}
+        std::fs::write(state, b"{}").unwrap();
+        let until = std::time::Instant::now() + within;
+        while let Some(left) = until.checked_duration_since(std::time::Instant::now()) {
+            match heard.recv_timeout(left) {
+                Ok(paths) if paths.iter().any(|p| p == state) => return true,
+                Ok(_) => continue,
+                Err(_) => return false,
+            }
+        }
+        false
+    }
+
+    /// The state file is followed while DiskBackup is set up and not
+    /// otherwise: added as it's set up, taken away as it's not, the flag
+    /// saying so each time; asked again with nothing changed, left as it is.
+    #[test]
+    fn its_state_is_followed_only_while_its_set_up() {
+        let dir = std::path::PathBuf::from(format!("/var/tmp/olo-tracker-follow-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let (settings, state) = (dir.join("settings.json"), dir.join("state.json"));
+        std::fs::write(&settings, b"{}").unwrap();
+        std::fs::write(&state, b"{}").unwrap();
+        let (tx, heard) = mpsc::channel();
+        let tx = std::sync::Mutex::new(tx);
+        let watch = olo_kit::watch::watch([settings], move |paths| {
+            let _ = tx.lock().unwrap().send(paths.to_vec());
+        })
+        .expect("a watch");
+        let following = Mutex::new(false);
+        assert!(!heard_after_write(&state, &heard, Duration::from_millis(400)), "followed before it was set up");
+        follow(&watch, &following, || true, &state);
+        assert!(*following.lock().unwrap());
+        assert!(heard_after_write(&state, &heard, Duration::from_secs(5)), "not followed once set up");
+        follow(&watch, &following, || true, &state);
+        assert!(heard_after_write(&state, &heard, Duration::from_secs(5)), "asked again with nothing changed, no longer followed");
+        follow(&watch, &following, || false, &state);
+        assert!(!*following.lock().unwrap());
+        assert!(!heard_after_write(&state, &heard, Duration::from_millis(400)), "still followed once it isn't set up");
+        drop(watch);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

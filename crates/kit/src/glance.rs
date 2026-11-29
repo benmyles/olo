@@ -17,7 +17,7 @@
 //! Positions are on whole device pixels at every scale (icons through
 //! `style::snap_centred`, at their device size: never resampled).
 
-use olo_interface::{Bounds, ContentMask, FontWeight, Hsla, Painter, Pixels, SharedString, fill, linear_color_stop, linear_gradient, point, px};
+use olo_interface::{Bounds, ContentMask, FontWeight, Hsla, Painter, Pixels, Point, SharedString, fill, linear_color_stop, linear_gradient, point, px};
 use olo_protocol::{
     deskbar::Size,
     glance::{Body, Glance, Slot, Span},
@@ -151,8 +151,9 @@ pub fn paint(g: &mut Painter, r: Bounds<Pixels>, glance: &Glance, size: Size, in
 /// one: Dismiss and Snooze ... to rapidly work through them to empty it
 /// out"): the card on top is the one to deal with, the edges of two more
 /// show under it while there are more; on it, whose it is (its app's
-/// icon and name) and which of how many, a dot in the colour of its kind
-/// (red: something waiting in an app; blue: a notification), its title
+/// icon and name) and which of how many, a mark of its kind (the waiting
+/// light's amber ring: something waiting in an app; a blue dot: a
+/// notification), its title
 /// and, if asked for, its text; under them, Previous and Next at the
 /// left, Snooze and Dismiss at the right, small marks that light under
 /// the pointer; and left of Snooze, apart as its own group, Clear All
@@ -163,8 +164,19 @@ pub fn paint(g: &mut Painter, r: Bounds<Pixels>, glance: &Glance, size: Size, in
 ///
 /// Around the stack.
 const INBOX_PAD: f32 = 4.0;
-/// Inside a card, at its sides and top.
-const INBOX_IN: f32 = 7.0;
+/// Inside a card, at its sides and top: one margin for every row, the
+/// foot's outer marks on it too (`INBOX_FOOT_OUT`). (The words stood 6.5
+/// points in and the foot's marks 10: the looks of 2026-11-29.)
+const INBOX_IN: f32 = 8.0;
+/// A foot button's plate from the card's side: its mark (centred in it)
+/// then stands on the card's inner margin.
+const INBOX_FOOT_OUT: f32 = 1.5;
+/// How far Previous's and Next's marks stand toward the card's left from
+/// their places' centres (their plates where they are): "<" is narrow,
+/// and centred, its ink began a point and a half further in than
+/// Dismiss's "×" ends from the right, the row reading shifted right
+/// (Opus's look, 2026-11-29). [`inbox_mark_place`].
+const INBOX_NAV_INK: f32 = 1.5;
 /// Its lines: whose, the title, each line of text, the buttons.
 const INBOX_HEAD: f32 = 16.0;
 const INBOX_TITLE: f32 = 19.0;
@@ -174,8 +186,11 @@ const INBOX_TEXT: f32 = 15.0;
 const INBOX_BAR: f32 = 25.0;
 /// A button on it.
 const INBOX_BUTTON: (f32, f32) = (22.0, 20.0);
-/// Clear All stands this far left of Snooze's plate: its own group
-/// ("all" beside "this one"), never sharing Snooze's slot.
+/// Clear All stands on the card's centre line, its own group (browse |
+/// clear the stack | this card), at least this far from Next's and
+/// Snooze's plates, or isn't there. (It stood 12 points left of Snooze,
+/// right of the middle and nearer the right pair: the looks of
+/// 2026-11-29.)
 const INBOX_ALL_APART: f32 = 12.0;
 /// The cards under the top one: how many show, how much of each, and how
 /// much narrower each is at either side.
@@ -275,6 +290,48 @@ pub fn inbox_clear_all_label(count: usize, some_stay: bool) -> String {
     }
 }
 
+/// Clear All's tip: what its menu item says (`inbox_clear_all_label`), as
+/// a sentence ("Clear all 6 notifications"), as the Inbox's other tips
+/// are ("Snooze for 15 minutes", "6 notifications cleared"); the menu's
+/// item keeps its title case (Opus's looks of 2026-11-27 to 29).
+pub fn inbox_clear_all_tip(count: usize, some_stay: bool) -> String {
+    if some_stay {
+        crate::words::count(count as u64, "Clear 1 notification", "Clear {n} notifications")
+    } else if count == 2 {
+        crate::words::tr("Clear both notifications").to_owned()
+    } else {
+        crate::words::count(count as u64, "Clear 1 notification", "Clear all {n} notifications")
+    }
+}
+
+/// Where an Inbox foot button `part`'s mark is centred, given its place
+/// `b`: Previous's and Next's [`INBOX_NAV_INK`] toward the card's left,
+/// every other's in its place.
+fn inbox_mark_place(part: InboxPart, b: Bounds<Pixels>) -> Bounds<Pixels> {
+    match part {
+        InboxPart::Previous | InboxPart::Next => Bounds { origin: point(b.origin.x - px(INBOX_NAV_INK), b.origin.y), size: b.size },
+        _ => b,
+    }
+}
+
+/// The anchor to give an Inbox foot button's tip, `w` points wide, for
+/// the button `b` in row `r` (Deskbar's): the tip opens under it, as wide
+/// as it, the platform's gap below it (`TipPlace::Below`, 4 points). So
+/// it's centred on its button, kept 4 points inside the row, and its top
+/// 2 points under the stack's peek. (Every tip had hung from its button's
+/// right end, Clear All's over the desktop and every one against the
+/// card: Opus's look, 2026-11-29.)
+pub fn inbox_tip_anchor(r: Bounds<Pixels>, b: Bounds<Pixels>, w: f32, preview: bool, size: Size) -> Bounds<Pixels> {
+    const EDGE: f32 = 4.0;
+    const TIP_GAP: f32 = 4.0;
+    const UNDER: f32 = 2.0;
+    let peek = if size == Size::Small { 0.0 } else { INBOX_UNDER as f32 * INBOX_PEEK };
+    let stack_bottom = f32::from(r.top()) + INBOX_PAD + inbox_card_height(preview, size) + peek;
+    let left = (f32::from(b.center().x) - w / 2.0).max(f32::from(r.left()) + EDGE).min(f32::from(r.right()) - EDGE - w);
+    let bottom = (stack_bottom + UNDER - TIP_GAP).max(f32::from(b.bottom()));
+    Bounds::from_corners(point(px(left), b.top()), point(px(left + w), px(bottom)))
+}
+
 /// The post-clear receipt's header counter text saying what stayed behind
 /// under the receipt: "1 pinned", "1 waiting", or "2 kept" when both kinds
 /// (or mixed items) remain; `None` when the stack is empty.
@@ -342,23 +399,40 @@ pub fn inbox_laid(r: Bounds<Pixels>, cards: usize, preview: bool, size: Size, in
     let button = |x: Pixels, cy: Pixels| Bounds::new(point(x, cy - px(bh / 2.0)), olo_interface::size(px(bw), px(bh)));
     let mut buttons = Vec::with_capacity(5);
     let cy = if size == Size::Small { card.center().y } else { card.bottom() - px(3.0 + INBOX_BAR / 2.0) };
+    let out = INBOX_FOOT_OUT;
     if size != Size::Small && cards > 1 {
-        buttons.push((InboxPart::Previous, button(card.left() + px(3.0), cy)));
-        buttons.push((InboxPart::Next, button(card.left() + px(3.0 + bw), cy)));
+        buttons.push((InboxPart::Previous, button(card.left() + px(out), cy)));
+        buttons.push((InboxPart::Next, button(card.left() + px(out + bw), cy)));
     }
     // Every button keeps its own distance from the card's right edge on
     // notification and waiting cards alike: Dismiss's slot stays empty on
-    // waiting cards, Snooze/Later never shifts, and Clear All stays 12 pt
-    // left of Snooze on every card.
-    let all_left = card.right() - px(3.0 + bw * 3.0 + INBOX_ALL_APART);
-    if clear_all && size != Size::Small && all_left >= card.left() + px(3.0 + bw * 3.0) {
+    // waiting cards and Snooze/Later never shifts; Clear All on the card's
+    // centre line, where it's clear of the pairs either side.
+    let all_left = card.center().x - px(bw / 2.0);
+    let clear = all_left >= card.left() + px(out + bw * 2.0 + INBOX_ALL_APART) && all_left + px(bw) <= card.right() - px(out + bw * 2.0 + INBOX_ALL_APART);
+    if clear_all && size != Size::Small && clear {
         buttons.push((InboxPart::ClearAll, button(all_left, cy)));
     }
-    buttons.push((InboxPart::Snooze, button(card.right() - px(3.0 + bw * 2.0), cy)));
+    buttons.push((InboxPart::Snooze, button(card.right() - px(out + bw * 2.0), cy)));
     if !waiting {
-        buttons.push((InboxPart::Dismiss, button(card.right() - px(3.0 + bw), cy)));
+        buttons.push((InboxPart::Dismiss, button(card.right() - px(out + bw), cy)));
     }
     Some((card, buttons))
+}
+
+/// A card's mark of its kind, centred on `centre`: a notification's dot
+/// (`dot`, blue), draining as it fades (`fresh`); something waiting on
+/// the person in an app (`waiting`), the kit's waiting light as it draws
+/// it everywhere ([`Light::Waiting`](crate::widgets::light::Light), an
+/// amber ring, hollow: a waiting card's dot had been error red, a failure
+/// to the eye where nothing had failed, the looks of 2026-11-29), as wide
+/// as the dot.
+fn paint_inbox_mark(g: &mut Painter, centre: Point<Pixels>, waiting: bool, fresh: f32, dot: Hsla) {
+    if waiting {
+        crate::widgets::light::paint(g, centre, INBOX_DOT * 2.0, crate::widgets::light::Light::Waiting);
+    } else {
+        style::draining_dot(g, centre, INBOX_DOT, fresh, dot);
+    }
 }
 
 /// The vacant Dismiss slot on a waiting card (where Dismiss stands on a
@@ -373,7 +447,7 @@ pub fn inbox_vacant_dismiss(r: Bounds<Pixels>, cards: usize, preview: bool, size
     let card = Bounds::new(point(r.left() + px(side), r.top() + px(INBOX_PAD)), olo_interface::size(r.size.width - px(side * 2.0), px(inbox_card_height(preview, size))));
     let (bw, bh) = INBOX_BUTTON;
     let cy = if size == Size::Small { card.center().y } else { card.bottom() - px(3.0 + INBOX_BAR / 2.0) };
-    Some(Bounds::new(point(card.right() - px(3.0 + bw), cy - px(bh / 2.0)), olo_interface::size(px(bw), px(bh))))
+    Some(Bounds::new(point(card.right() - px(INBOX_FOOT_OUT + bw), cy - px(bh / 2.0)), olo_interface::size(px(bw), px(bh))))
 }
 
 /// Where an inbox's post-clear receipt card and its Undo button sit in
@@ -463,14 +537,111 @@ fn inbox_hover_plate(p: &Palette, ink: style::CardInk) -> Hsla {
 }
 
 /// The Undo text button's hover plate colour on the receipt card: a step
-/// stronger than its resting `ink.well` plate in both looks.
-fn inbox_undo_hover_plate(p: &Palette, ink: style::CardInk) -> Hsla {
+/// stronger than its resting `ink.well` plate in both looks. By day, the
+/// well a tenth of the way to the text: halfway to the card's paper, as
+/// the marks' hover is, it was lighter than Undo at rest, a change hardly
+/// seen beside the marks' plates (Gemini's look, 2026-11-27).
+fn inbox_undo_hover_plate(p: &Palette, _ink: style::CardInk) -> Hsla {
     if p.mode == olo_theme::ThemeMode::Dark {
-        let doc = p.document_text;
-        style::c([doc[0], doc[1], doc[2], (0.12_f32 * 255.0).round() as u8])
+        // (A fifth of the way to the text: as plain a step up in dark as
+        // light's step down. At an eighth it was hardly seen: the looks of
+        // 2026-11-29.)
+        let (_, card) = style::card_paper(p);
+        style::c(olo_theme::mix(card, p.document_text, 0.2))
     } else {
-        inbox_hover_plate(p, ink)
+        style::c(olo_theme::mix(p.shade(p.panel_background, 1.03), p.document_text, 0.10))
     }
+}
+
+/// A foot mark's stroke and box, in device pixels at scale `s`, by the
+/// Clear All mark's rule, which every mark in the foot follows: one pixel
+/// at 1× and 1.25× (pixel art there, 9 and 11 pixels square), a point
+/// rounded to whole pixels above (2 at 1.5×, 1.75× and 2×) in a box of
+/// two 4-point pitches and a stroke. (The clock, the × and the arrows
+/// had been anti-aliased at a steady 1.4 points beside the mark drawn by
+/// the pixel: at 1.25× the faintest and at 1.5× the boldest in the foot,
+/// Opus's look of 2026-11-27.)
+fn foot_metrics(s: f32) -> (f32, f32) {
+    if s <= 1.125 {
+        (1.0, 9.0)
+    } else if s <= 1.375 {
+        (1.0, 11.0)
+    } else {
+        let sw = s.round().max(1.0);
+        (sw, 2.0 * (4.0 * s).round() + sw)
+    }
+}
+
+/// An arrow's height and width in device pixels at scale `s` (from 1.5×):
+/// 8 points by 4.5, in whole pixels.
+fn chevron_box(s: f32) -> (f32, f32) {
+    ((8.0 * s).round(), (4.5 * s).round())
+}
+
+/// The clock's hands, from its centre, in device pixels, in a mark `m`
+/// pixels square drawn with a stroke of `sw` (from 1.5×): the minute
+/// hand up to a pixel from the rim and the hour hand a pixel shorter in
+/// the smallest box; else as they were, two strokes clear of the rim.
+fn clock_hands(m: f32, sw: f32) -> (f32, f32) {
+    let c = m / 2.0;
+    if m < 16.0 {
+        let reach = c - sw - 1.0;
+        (reach, reach - 1.0)
+    } else {
+        // (The hour hand's run from the minute hand's edge as before.)
+        (c - 2.0 * sw, c - 2.0 * sw - sw / 2.0)
+    }
+}
+
+/// Where a foot button's mark and its plate are drawn in its place `b`,
+/// both on device pixels: the mark's box (`foot_metrics`) centred on the
+/// place, and the plate grown from it by the same whole number of pixels
+/// on each side, the mark and an even number, within the place: so the
+/// mark is centred in its plate at every scale (it was only at 2×, the
+/// plate sized in points: Opus's look, 2026-11-27).
+fn foot_boxes(g: &Painter, b: Bounds<Pixels>) -> (Bounds<Pixels>, Bounds<Pixels>) {
+    let s = g.scale_factor();
+    let (_, m) = foot_metrics(s);
+    let (bw, bh) = (f32::from(b.size.width) * s, f32::from(b.size.height) * s);
+    let mx = (f32::from(b.center().x) * s - m / 2.0).round();
+    let my = (f32::from(b.center().y) * s - m / 2.0).round();
+    let (kx, ky) = (((bw - m) / 2.0).floor().max(0.0), ((bh - m) / 2.0).floor().max(0.0));
+    let at = |x: f32, y: f32| point(px(x / s), px(y / s));
+    (Bounds::from_corners(at(mx, my), at(mx + m, my + m)), Bounds::from_corners(at(mx - kx, my - ky), at(mx + m + kx, my + m + ky)))
+}
+
+/// Pixels `pts` (columns and rows from `mark`'s top left, in device
+/// pixels) filled: a foot mark's pixel art.
+fn paint_pixels(g: &mut Painter, mark: Bounds<Pixels>, pts: &[(i32, i32)], color: Hsla) {
+    let s = g.scale_factor();
+    let (ox, oy) = ((f32::from(mark.origin.x) * s).round(), (f32::from(mark.origin.y) * s).round());
+    for &(x, y) in pts {
+        let (x, y) = (ox + x as f32, oy + y as f32);
+        g.paint_quad(fill(Bounds::from_corners(point(px(x / s), px(y / s)), point(px((x + 1.0) / s), px((y + 1.0) / s))), color));
+    }
+}
+
+/// The pixels a quarter covered beside `pts` on their lower right (right
+/// and below, those not in `pts` already, each once): a pixel-art glyph's
+/// row toward a point's weight at 1.25×.
+fn quarter_row(pts: &[(i32, i32)]) -> Vec<(i32, i32)> {
+    let mut out: Vec<(i32, i32)> = Vec::new();
+    for &(x, y) in pts {
+        for q in [(x + 1, y), (x, y + 1)] {
+            if !pts.contains(&q) && !out.contains(&q) {
+                out.push(q);
+            }
+        }
+    }
+    out
+}
+
+/// A rectangle of whole device pixels from `mark`'s top left (`x`, `y`,
+/// `w` × `h` pixels): a foot mark's straight stroke.
+fn paint_px_rect(g: &mut Painter, mark: Bounds<Pixels>, (x, y, w, h): (f32, f32, f32, f32), color: Hsla) {
+    let s = g.scale_factor();
+    let (ox, oy) = ((f32::from(mark.origin.x) * s).round(), (f32::from(mark.origin.y) * s).round());
+    g.paint_quad(fill(Bounds::from_corners(point(px((ox + x) / s), px((oy + y) / s)), point(px((ox + x + w) / s), px((oy + y + h) / s))), color));
 }
 
 /// Paint the Clear All mark as one opaque shape centred inside `plate` to
@@ -485,6 +656,8 @@ fn paint_clear_all_mark(g: &mut Painter, plate: Bounds<Pixels>, color: Hsla) {
     let py0 = (f32::from(plate.origin.y) * s).round();
     let pw = (f32::from(plate.right()) * s).round() - px0;
     let ph = (f32::from(plate.bottom()) * s).round() - py0;
+    // (Given its mark's own box, `foot_boxes`, it fills it: centred in its
+    // plate as every foot mark is.)
 
     let quad_px = |g: &mut Painter, ox: f32, oy: f32, x: f32, y: f32, w: f32, h: f32| {
         let b = Bounds::from_corners(point(px((ox + x) / s), px((oy + y) / s)), point(px((ox + x + w) / s), px((oy + y + h) / s)));
@@ -509,25 +682,36 @@ fn paint_clear_all_mark(g: &mut Painter, plate: Bounds<Pixels>, color: Hsla) {
 
     if s <= 1.375 {
         // 1.25×: 11 × 11 pixel art, no anti-aliasing. Rows 1 px at y = 0, 5, 10;
-        // long row 11 px, short rows 4 px; 6 × 6 × at x = 5..=10, y = 5..=10
-        // with a 2 × 2 knot at its crossing.
+        // long row 11 px, short rows 4 px; a 5 × 5 × at x = 6..=10, y = 6..=10,
+        // its strokes crossing on one pixel (8, 8): 6 × 6, they had made a
+        // 2 × 2 knot (the looks of 2026-11-29). A row a quarter covered on
+        // each stroke's lower right, as the other marks have at 1.25×.
         let (bw, bh) = (11.0, 11.0);
         let ox = px0 + ((pw - bw) / 2.0).floor();
         let oy = py0 + ((ph - bh) / 2.0).floor();
         quad_px(g, ox, oy, 0.0, 0.0, 11.0, 1.0);
         quad_px(g, ox, oy, 0.0, 5.0, 4.0, 1.0);
         quad_px(g, ox, oy, 0.0, 10.0, 4.0, 1.0);
-        for (x, y) in [(5, 5), (6, 6), (7, 7), (8, 8), (9, 9), (10, 10), (10, 5), (9, 6), (8, 7), (7, 8), (6, 9), (5, 10)] {
+        let mut solid: Vec<(i32, i32)> = (0..11).map(|x| (x, 0)).chain((0..4).flat_map(|x| [(x, 5), (x, 10)])).collect();
+        solid.extend((0..5).flat_map(|i| [(6 + i, 6 + i), (10 - i, 6 + i)]));
+        for &(x, y) in &solid {
             quad_px(g, ox, oy, x as f32, y as f32, 1.0, 1.0);
+        }
+        for (x, y) in quarter_row(&solid) {
+            let b = Bounds::from_corners(point(px((ox + x as f32) / s), px((oy + y as f32) / s)), point(px((ox + x as f32 + 1.0) / s), px((oy + y as f32 + 1.0) / s)));
+            g.paint_quad(fill(b, color.opacity(0.25)));
         }
         return;
     }
 
-    // 1.5×, 1.75×, 2× (and higher): 1 pt strokes rounded to whole pixels
-    // (2 px at 1.5×, 1.75×, 2×), painted as one combined opaque filled path
-    // so the crossing never double-blends and the × lands flush with the
-    // long row's right end, row 2's top, and row 3's bottom.
+    // 1.5×, 1.75×, 2× (and higher): its box laid out on strokes rounded to
+    // whole pixels (2 px at 1.5×, 1.75×, 2×), its strokes a point wide
+    // (`line`: the bars a pixel and the next as far covered as a point
+    // reaches into it; the × as wide), painted as one combined opaque
+    // filled path so the crossing never double-blends and the × lands
+    // flush with the long row's right end, row 2's top, and row 3's bottom.
     let sw = s.round().max(1.0);
+    let line = if s < 2.0 { s } else { sw };
     let pitch = (4.0 * s).round();
     let bh = 2.0 * pitch + sw;
     let bw = bh;
@@ -537,22 +721,22 @@ fn paint_clear_all_mark(g: &mut Painter, plate: Bounds<Pixels>, color: Hsla) {
     let oy = py0 + ((ph - bh) / 2.0).floor();
 
     let pt = |x: f32, y: f32| point(px((ox + x) / s), px((oy + y) / s));
+    // The bars as whole pixels, each alike: square and crisp (as one path
+    // with the ×, the long one had square corners and the short ones soft
+    // ends at 2×: Gemini's look, 2026-11-27).
+    let (whole_px, part) = (line.floor(), line - line.floor());
+    for (x, y, w) in [(0.0, 0.0, bw), (0.0, pitch, short_w), (0.0, 2.0 * pitch, short_w)] {
+        g.paint_quad(fill(Bounds::from_corners(pt(x, y), pt(x + w, y + whole_px)), color));
+        if part > 0.0 {
+            g.paint_quad(fill(Bounds::from_corners(pt(x, y + whole_px), pt(x + w, y + whole_px + 1.0)), color.opacity(part)));
+        }
+    }
     let mut path = olo_interface::PathBuilder::fill();
-    let mut add_rect = |x0: f32, y0: f32, x1: f32, y1: f32| {
-        path.move_to(pt(x0, y0));
-        path.line_to(pt(x1, y0));
-        path.line_to(pt(x1, y1));
-        path.line_to(pt(x0, y1));
-        path.close();
-    };
-    add_rect(0.0, 0.0, bw, sw);
-    add_rect(0.0, pitch, short_w, pitch + sw);
-    add_rect(0.0, 2.0 * pitch, short_w, 2.0 * pitch + sw);
 
     let (x0, x1) = (bw - x_size, bw);
     let (y0, y1) = (pitch, bh);
     let (cx, cy) = ((x0 + x1) / 2.0, (y0 + y1) / 2.0);
-    let a = sw / std::f32::consts::SQRT_2;
+    let a = line / std::f32::consts::SQRT_2;
     // Trace the × as one simple 16-vertex non-self-intersecting outer polygon
     // strictly inside `[x0, x1] × [y0, y1]`, so the crossing is solid under
     // every fill rule with zero double-blending and zero overshoot.
@@ -578,24 +762,145 @@ fn paint_clear_all_mark(g: &mut Painter, plate: Bounds<Pixels>, color: Hsla) {
     }
 }
 
-/// A button's mark on a card, in its box `b`: lines a little over a
-/// device pixel wide, on the pixel grid.
-fn inbox_mark(g: &mut Painter, part: InboxPart, b: Bounds<Pixels>, color: Hsla) {
-    let box12 = style::snap_centred(g, b.center(), 12.0, 12.0);
-    let c = box12.center();
-    let w = px(1.4);
-    let at = |dx: f32, dy: f32| point(c.x + px(dx), c.y + px(dy));
-    match part {
-        InboxPart::Previous => g.paint_segments(&[(at(1.75, -4.0), at(-2.25, 0.0)), (at(-2.25, 0.0), at(1.75, 4.0))], w, true, color),
-        InboxPart::Next => g.paint_segments(&[(at(-1.75, -4.0), at(2.25, 0.0)), (at(2.25, 0.0), at(-1.75, 4.0))], w, true, color),
-        // A clock: later.
-        InboxPart::Snooze => {
-            g.paint_sector(c, px(4.05), px(5.4), 0.0, std::f32::consts::TAU, color);
-            g.paint_segments(&[(at(0.0, -2.6), at(0.0, 0.0)), (at(0.0, 0.0), at(2.0, 1.2))], w, true, color);
+/// A button's mark on a card, in its mark's box `mark` (`foot_boxes`), by
+/// the Clear All mark's rule (`foot_metrics`): pixel art at 1× and 1.25×,
+/// strokes of whole device pixels above, its straight strokes on the
+/// pixels at every scale (the clock's hands at three o'clock for that).
+fn inbox_mark(g: &mut Painter, part: InboxPart, mark: Bounds<Pixels>, color: Hsla) {
+    let s = g.scale_factor();
+    let (sw, m) = foot_metrics(s);
+    if part == InboxPart::ClearAll {
+        return paint_clear_all_mark(g, mark, color);
+    }
+    if s <= 1.375 {
+        // (9 pixels square at 1×, 11 at 1.25×.)
+        let big = m > 9.0;
+        let pts: Vec<(i32, i32)> = match (part, big) {
+            (InboxPart::Previous, false) => vec![(5, 1), (4, 2), (3, 3), (2, 4), (3, 5), (4, 6), (5, 7)],
+            (InboxPart::Previous, true) => vec![(6, 1), (5, 2), (4, 3), (3, 4), (2, 5), (3, 6), (4, 7), (5, 8), (6, 9)],
+            (InboxPart::Next, false) => vec![(3, 1), (4, 2), (5, 3), (6, 4), (5, 5), (4, 6), (3, 7)],
+            (InboxPart::Next, true) => vec![(4, 1), (5, 2), (6, 3), (7, 4), (8, 5), (7, 6), (6, 7), (5, 8), (4, 9)],
+            (InboxPart::Dismiss, false) => (1..8).flat_map(|i| [(i, i), (8 - i, i)]).collect(),
+            (InboxPart::Dismiss, true) => (1..10).flat_map(|i| [(i, i), (10 - i, i)]).collect(),
+            // A clock at three: a ring, its hands up and to the right.
+            (InboxPart::Snooze, false) => {
+                let ring = [
+                    (3, 0),
+                    (4, 0),
+                    (5, 0),
+                    (1, 1),
+                    (2, 1),
+                    (6, 1),
+                    (7, 1),
+                    (1, 2),
+                    (7, 2),
+                    (0, 3),
+                    (8, 3),
+                    (0, 4),
+                    (8, 4),
+                    (0, 5),
+                    (8, 5),
+                    (1, 6),
+                    (7, 6),
+                    (1, 7),
+                    (2, 7),
+                    (6, 7),
+                    (7, 7),
+                    (3, 8),
+                    (4, 8),
+                    (5, 8),
+                ];
+                ring.into_iter().chain([(4, 2), (4, 3), (4, 4), (5, 4), (6, 4)]).collect()
+            }
+            (InboxPart::Snooze, true) => {
+                let ring = [
+                    (4, 0),
+                    (5, 0),
+                    (6, 0),
+                    (2, 1),
+                    (3, 1),
+                    (7, 1),
+                    (8, 1),
+                    (1, 2),
+                    (9, 2),
+                    (1, 3),
+                    (9, 3),
+                    (0, 4),
+                    (10, 4),
+                    (0, 5),
+                    (10, 5),
+                    (0, 6),
+                    (10, 6),
+                    (1, 7),
+                    (9, 7),
+                    (1, 8),
+                    (9, 8),
+                    (2, 9),
+                    (3, 9),
+                    (7, 9),
+                    (8, 9),
+                    (4, 10),
+                    (5, 10),
+                    (6, 10),
+                ];
+                ring.into_iter().chain([(5, 2), (5, 3), (5, 4), (5, 5), (6, 5), (7, 5), (8, 5)]).collect()
+            }
+            _ => Vec::new(),
+        };
+        paint_pixels(g, mark, &pts, color);
+        // (At 1.25×, a row a quarter covered on each stroke's lower right,
+        // the same side in every glyph: a point's weight, where one pixel
+        // alone was 0.8 of one and paler than the words beside it.)
+        if big {
+            paint_pixels(g, mark, &quarter_row(&pts), color.opacity(0.25));
         }
-        InboxPart::Dismiss => g.paint_segments(&[(at(-3.5, -3.5), at(3.5, 3.5)), (at(3.5, -3.5), at(-3.5, 3.5))], w, true, color),
-        InboxPart::ClearAll => paint_clear_all_mark(g, b, color),
-        InboxPart::Undo => {}
+        return;
+    }
+    // 1.5× and up: the box `m` pixels (even), its strokes a point wide
+    // (`line`: 1.5 and 1.75 pixels at 1.5× and 1.75×, where whole pixels
+    // had made them 1.33 and 1.14 points, a jump from 1.25×'s 0.8: the
+    // looks of 2026-11-29).
+    let line = if s < 2.0 { s } else { sw };
+    let w = px(line / s);
+    let at = |x: f32, y: f32| point(mark.origin.x + px(x / s), mark.origin.y + px(y / s));
+    let (c, half) = (m / 2.0, sw / 2.0);
+    // An arrow's box: 8 points tall and 4.5 across at every scale, in whole
+    // pixels (12 × 7 at 1.5×, 14 × 8 at 1.75×, 16 × 9 at 2×). Drawn in
+    // strokes, it had been the same pixels at all three, taller than the
+    // clock at 1.5× (the looks of 2026-11-29).
+    let (ah, aw) = chevron_box(s);
+    let (top, bottom) = (c - ah / 2.0 + half, c + ah / 2.0 - half);
+    match part {
+        InboxPart::Previous => {
+            let (tip, back) = (c - aw / 2.0 + half, c + aw / 2.0 - half);
+            g.paint_segments(&[(at(back, top), at(tip, c)), (at(tip, c), at(back, bottom))], w, true, color)
+        }
+        InboxPart::Next => {
+            let (tip, back) = (c + aw / 2.0 - half, c - aw / 2.0 + half);
+            g.paint_segments(&[(at(back, top), at(tip, c)), (at(tip, c), at(back, bottom))], w, true, color)
+        }
+        InboxPart::Dismiss => {
+            let (a, b) = (sw + half, m - sw - half);
+            g.paint_segments(&[(at(a, a), at(b, b)), (at(b, a), at(a, b))], w, true, color);
+        }
+        InboxPart::Snooze => {
+            g.paint_sector(at(c, c), px((c - line) / s), px(c / s), 0.0, std::f32::consts::TAU, color);
+            // (Its hands on the pixels: up, and to three o'clock; in the
+            // smallest box, 1.5×'s, each reaching to a pixel from the rim,
+            // or the two clotted in one block: the looks of 2026-11-29. A
+            // point wide: a pixel, and the next as far covered as a point
+            // reaches into it, on its lower right.)
+            let (minute, hour) = clock_hands(m, sw);
+            let part = line - line.floor();
+            let solid = line.floor();
+            paint_px_rect(g, mark, (c - half, c - minute, solid, minute + half), color);
+            paint_px_rect(g, mark, (c - half, c - half, hour + half, solid), color);
+            if part > 0.0 {
+                paint_px_rect(g, mark, (c - half + solid, c - minute, 1.0, minute + half - solid), color.opacity(part));
+                paint_px_rect(g, mark, (c - half + solid, c - half + solid, hour + half - solid, 1.0), color.opacity(part));
+            }
+        }
+        InboxPart::ClearAll | InboxPart::Undo => {}
     }
 }
 
@@ -722,7 +1027,7 @@ fn paint_inbox(g: &mut Painter, r: Bounds<Pixels>, cards: &[olo_protocol::notifi
     }
     style::card(g, face, p, shown.over && shown.hot.is_none(), false);
     let (left, right) = (face.left() + px(INBOX_IN), face.right() - px(INBOX_IN));
-    let dot = style::c(if card.attention { p.unread } else { p.notice });
+    let dot = style::c(p.notice);
     let kind = if card.attention { "waiting in its app" } else { "a notification" };
     // (A notification that fades away: its dot drains as it goes, as
     // Deskbar's beside its app does. The card itself stays whole.)
@@ -733,7 +1038,7 @@ fn paint_inbox(g: &mut Painter, r: Bounds<Pixels>, cards: &[olo_protocol::notifi
     if size == Size::Small {
         // One line: the dot, the title, Snooze and Dismiss.
         let cy = face.center().y;
-        style::draining_dot(g, style::snap_centred(g, point(left + px(INBOX_DOT), cy), INBOX_DOT * 2.0, INBOX_DOT * 2.0).center(), INBOX_DOT, fresh, dot);
+        paint_inbox_mark(g, style::snap_centred(g, point(left + px(INBOX_DOT), cy), INBOX_DOT * 2.0, INBOX_DOT * 2.0).center(), card.attention, fresh, dot);
         let x = left + px(INBOX_DOT * 2.0 + 5.0);
         let room = buttons[0].1.left() - px(crate::metrics::TIGHT) - x;
         style::label_fit(g, x, cy, Align::Left, card.title.clone(), style::PLAIN_SIZE, bold, ink.text, room);
@@ -761,7 +1066,7 @@ fn paint_inbox(g: &mut Painter, r: Bounds<Pixels>, cards: &[olo_protocol::notifi
         // place, the card as tall as ever): cut short, "Claude Code needs
         // y…" lost the word that said what to do (Codex's look, 2026-11-19).
         let cy = y + px(INBOX_TITLE / 2.0 + 1.0);
-        style::draining_dot(g, style::snap_centred(g, point(left + px(INBOX_DOT), cy), INBOX_DOT * 2.0, INBOX_DOT * 2.0).center(), INBOX_DOT, fresh, dot);
+        paint_inbox_mark(g, style::snap_centred(g, point(left + px(INBOX_DOT), cy), INBOX_DOT * 2.0, INBOX_DOT * 2.0).center(), card.attention, fresh, dot);
         let x = left + px(INBOX_DOT * 2.0 + 5.0);
         let lines = inbox_lines(preview, size);
         // (Measured as it's drawn: the window's text system.)
@@ -775,8 +1080,10 @@ fn paint_inbox(g: &mut Painter, r: Bounds<Pixels>, cards: &[olo_protocol::notifi
         }
         y += px(INBOX_TITLE);
         let taken = usize::from(long);
-        for (i, line) in inbox_wrap(g, &card.detail, lines - taken, f32::from(right - left), &plain, style::SMALL_SIZE).into_iter().enumerate() {
-            style::label(g, left, y + px(INBOX_TEXT * ((i + taken) as f32 + 0.5)), Align::Left, line, style::SMALL_SIZE, plain.clone(), ink.dim);
+        // (Under the title, on its text's column: it had stood flush with
+        // the dot and the icon, Gemini's look, 2026-11-27.)
+        for (i, line) in inbox_wrap(g, &card.detail, lines - taken, f32::from(right - x), &plain, style::SMALL_SIZE).into_iter().enumerate() {
+            style::label(g, x, y + px(INBOX_TEXT * ((i + taken) as f32 + 0.5)), Align::Left, line, style::SMALL_SIZE, plain.clone(), ink.dim);
         }
     }
     // For agents: the card as one item, its buttons after.
@@ -802,15 +1109,29 @@ fn paint_inbox(g: &mut Painter, r: Bounds<Pixels>, cards: &[olo_protocol::notifi
     for (part, b) in buttons {
         let hot = shown.hot == Some(part);
         let pressed = shown.pressed == Some(part) && hot;
-        let plate = style::snap(g, b);
+        // (Its mark centred in its plate to the pixel, `foot_boxes`; but
+        // Previous's and Next's, on the card's inner margin: `inbox_mark_place`.)
+        let (_, plate) = foot_boxes(g, b);
+        let (mark, _) = foot_boxes(g, inbox_mark_place(part, b));
         if pressed {
             paint_inbox_sunken(g, plate, px(4.0), p, ink);
         } else if hot {
             g.paint_quad(fill(plate, inbox_hover_plate(p, ink)).corner_radii(px(4.0)));
         }
-        inbox_mark(g, part, plate, if hot { ink.text } else { rest_ink });
-        // (What waits in an app is put off, not snoozed for a time.)
-        agent::record(g, agent::Node::button(if card.attention && part == InboxPart::Snooze { "Later" } else { part.name() }, b));
+        inbox_mark(g, part, mark, if hot { ink.text } else { rest_ink });
+        // (One clock, one name: a waiting card's Snooze snoozes until more
+        // is waiting, as Deskbar's tip and menu say.)
+        agent::record(g, agent::Node::button(part.name(), b));
+    }
+    // A waiting card's Dismiss, in its place but off (what waits is its
+    // app's to deal with, its tip says so): no plate, never lit, in the
+    // foot's slate at 40%. (It had gone, its place empty and the row
+    // lopsided, Dismiss coming and going as the cards were paged: the
+    // looks of 2026-11-29.)
+    if top_waits && let Some(slot) = inbox_vacant_dismiss(r, cards.len(), preview, size, inset, true) {
+        let (mark, _) = foot_boxes(g, slot);
+        inbox_mark(g, InboxPart::Dismiss, mark, style::c(olo_theme::mix(card_bg, p.document_text, 0.52 * 0.4)));
+        agent::record(g, agent::Node { role: "Button", name: Some(SharedString::from(InboxPart::Dismiss.name())), bounds: slot, enabled: false, ..Default::default() });
     }
 }
 
@@ -1209,6 +1530,44 @@ mod tests {
 
     use super::*;
 
+    /// Previous's and Next's marks stand on the card's inner margin, a
+    /// point and a half left of their places' centres, 22 points apart as
+    /// their places are; every other mark is centred in its place.
+    #[test]
+    fn the_foots_left_marks_stand_on_the_cards_margin() {
+        let b = Bounds::new(point(px(10.0), px(50.0)), olo_interface::size(px(22.0), px(20.0)));
+        let next = Bounds::new(point(px(32.0), px(50.0)), olo_interface::size(px(22.0), px(20.0)));
+        assert_eq!(inbox_mark_place(InboxPart::Previous, b).center().x, b.center().x - px(INBOX_NAV_INK));
+        assert_eq!(inbox_mark_place(InboxPart::Next, next).center().x - inbox_mark_place(InboxPart::Previous, b).center().x, px(22.0));
+        for part in [InboxPart::ClearAll, InboxPart::Snooze, InboxPart::Dismiss] {
+            assert_eq!(inbox_mark_place(part, b), b, "{part:?} moved");
+        }
+    }
+
+    /// A foot tip's anchor: as wide as the tip, centred on its button where
+    /// the row has room, kept 4 points inside the row where it hasn't, and
+    /// low enough that the tip (the platform's 4 points under its anchor)
+    /// starts 2 points under the stack's peek.
+    #[test]
+    fn a_foot_tip_is_centred_on_its_button_under_the_stack() {
+        let row = Bounds::new(point(px(0.0), px(100.0)), olo_interface::size(px(172.0), px(160.0)));
+        let (card, buttons) = inbox_laid(row, 3, true, Size::Medium, 8.0, false, true).expect("a card");
+        let place = |p: InboxPart| buttons.iter().find(|(q, _)| *q == p).map(|(_, b)| *b).unwrap();
+        let peek_bottom = f32::from(card.bottom()) + INBOX_UNDER as f32 * INBOX_PEEK;
+        // Clear All, mid-card: centred on it.
+        let all = place(InboxPart::ClearAll);
+        let a = inbox_tip_anchor(row, all, 120.0, true, Size::Medium);
+        assert_eq!(a.size.width, px(120.0));
+        assert!((f32::from(a.center().x) - f32::from(all.center().x)).abs() < 0.01, "not centred on its button: {a:?} for {all:?}");
+        assert!((f32::from(a.bottom()) + 4.0 - (peek_bottom + 2.0)).abs() < 0.01, "the tip's top isn't 2 points under the peek");
+        // Snooze, at the right: in from the row's end, not past it.
+        let a = inbox_tip_anchor(row, place(InboxPart::Snooze), 130.0, true, Size::Medium);
+        assert_eq!(a.right(), row.right() - px(4.0));
+        // Previous, at the left, with a wide tip: in from the row's start.
+        let a = inbox_tip_anchor(row, place(InboxPart::Previous), 100.0, true, Size::Medium);
+        assert_eq!(a.left(), row.left() + px(4.0));
+    }
+
     /// Clear All on an inbox's card: there for a stack with more than one
     /// unpinned notification, 12 pt left of Snooze's slot in its own fixed
     /// place on every card (notification or waiting, so a waiting card
@@ -1245,6 +1604,10 @@ mod tests {
 
         assert_eq!(inbox_clear_all_label(2, false), "Clear Both Notifications");
         assert_eq!(inbox_clear_all_label(3, false), "Clear All 3 Notifications");
+        // Its tip says it as a sentence, as the Inbox's other tips are.
+        assert_eq!(inbox_clear_all_tip(6, false), "Clear all 6 notifications");
+        assert_eq!(inbox_clear_all_tip(2, false), "Clear both notifications");
+        assert_eq!(inbox_clear_all_tip(3, true), "Clear 3 notifications");
         assert_eq!(inbox_clear_all_label(2, true), "Clear 2 Notifications");
         assert_eq!(inbox_clear_all_label(3, true), "Clear 3 Notifications");
 
@@ -1263,20 +1626,26 @@ mod tests {
         // Without it: the buttons exactly where they were.
         let before = laid(172.0, 3, Size::Medium, false, false);
         assert_eq!(before.iter().map(|(p, _)| *p).collect::<Vec<_>>(), [InboxPart::Previous, InboxPart::Next, InboxPart::Snooze, InboxPart::Dismiss]);
-        // With it: the same four in the same places, and Clear All 12 pt left of Snooze, on their line.
+        // With it: the same four in the same places, and Clear All on the card's centre line, on their line.
         let with = laid(172.0, 3, Size::Medium, false, true);
         for (part, b) in &before {
             assert_eq!(at(&with, *part), Some(*b), "{part:?} moved");
         }
         let (all, snooze, dismiss, next) =
             (at(&with, InboxPart::ClearAll).unwrap(), at(&with, InboxPart::Snooze).unwrap(), at(&with, InboxPart::Dismiss).unwrap(), at(&with, InboxPart::Next).unwrap());
-        assert_eq!(f32::from(snooze.left() - all.right()), 12.0);
+        let (card_172, _) = inbox_laid(row(172.0), 3, true, Size::Medium, 12.0, false, true).unwrap();
+        assert_eq!(all.center().x, card_172.center().x, "on the card's centre line");
+        assert!(f32::from(snooze.left() - all.right()) >= INBOX_ALL_APART && f32::from(all.left() - next.right()) >= INBOX_ALL_APART, "apart from both pairs");
         assert_eq!((all.top(), all.size), (snooze.top(), snooze.size));
-        assert!(all.left() >= next.right(), "clear of Next");
+        // The foot's outer marks on the card's inner margin: Previous's
+        // plate and Dismiss's as far out as each other.
+        let previous = at(&with, InboxPart::Previous).unwrap();
+        assert_eq!(f32::from(previous.left() - card_172.left()), INBOX_FOOT_OUT);
+        assert_eq!(f32::from(card_172.right() - dismiss.right()), INBOX_FOOT_OUT);
         // Every button keeps the same distance from the card's right edge on
         // every kind of card: on a waiting card Dismiss's slot stays empty,
-        // Snooze/Later keeps Snooze's exact slot, and Clear All stays 12 pt
-        // left of Snooze.
+        // Snooze/Later keeps Snooze's exact slot, and Clear All stays on
+        // the card's centre line.
         let (card_with, _) = inbox_laid(row(172.0), 3, true, Size::Medium, 12.0, false, true).unwrap();
         let (card_wait, waits) = inbox_laid(row(172.0), 3, true, Size::Medium, 12.0, true, true).unwrap();
         let (card_wait_solo, waits_solo) = inbox_laid(row(172.0), 1, true, Size::Medium, 12.0, true, false).unwrap();
@@ -1289,7 +1658,7 @@ mod tests {
         assert_eq!(card_wait_solo.right() - at(&waits_solo, InboxPart::Snooze).unwrap().right(), card_with.right() - snooze.right());
         assert_eq!(card_note_solo.right() - at(&note_solo, InboxPart::Snooze).unwrap().right(), card_with.right() - snooze.right());
         assert_eq!(card_note_solo.right() - at(&note_solo, InboxPart::Dismiss).unwrap().right(), card_with.right() - dismiss.right());
-        assert_eq!(f32::from(waits_later.left() - waits_all.right()), 12.0, "12 pt gap preserved on waiting cards");
+        assert_eq!(waits_all.center().x, card_wait.center().x, "on the centre line on waiting cards too");
         assert_eq!(at(&waits, InboxPart::Dismiss), None, "Dismiss slot empty on waiting cards");
         assert_eq!(inbox_vacant_dismiss(row(172.0), 3, true, Size::Medium, 12.0, true), Some(dismiss), "vacant Dismiss slot matches notification Dismiss rect");
         assert_eq!(inbox_vacant_dismiss(row(172.0), 3, true, Size::Medium, 12.0, false), None);
@@ -1319,9 +1688,23 @@ mod tests {
         assert_eq!(height(Some(&empty_inbox), Size::Medium), LINE + PAD);
         // The small card is one line: never. A card too narrow for it beside Previous and Next: left out, the rest as they were.
         assert_eq!(at(&laid(172.0, 3, Size::Small, false, true), InboxPart::ClearAll), None);
-        let narrow = 2.0 * 6.0 + 3.0 + bw * 3.0 + 3.0 + bw * 3.0 + INBOX_ALL_APART - 1.0;
+        // (The least card it fits: both pairs, it, and the gaps either side.)
+        let narrow = 2.0 * 6.0 + 2.0 * (INBOX_FOOT_OUT + bw * 2.0 + INBOX_ALL_APART) + bw - 1.0;
         assert_eq!(laid(narrow, 3, Size::Medium, false, true).iter().map(|(p, _)| *p).collect::<Vec<_>>(), [InboxPart::Previous, InboxPart::Next, InboxPart::Snooze, InboxPart::Dismiss]);
         assert!(at(&laid(narrow + 1.0, 3, Size::Medium, false, true), InboxPart::ClearAll).is_some());
+        // The arrows 8 points tall at every scale from 1.5× (the same 16
+        // pixels at all three had been 10.7 points at 1.5×), as tall as
+        // the clock's box or less; the clock's hands at 1.5× longer than
+        // their stroke, each clear of the rim and of each other.
+        for s in [1.5f32, 1.75, 2.0] {
+            let (ah, aw) = chevron_box(s);
+            assert!((ah / s - 8.0).abs() <= 0.5 / s && (aw / s - 4.5).abs() <= 0.5 / s, "{s}: {ah} × {aw}");
+            let (sw, m) = foot_metrics(s);
+            assert!(ah <= m, "{s}: taller than the clock");
+            let (minute, hour) = clock_hands(m, sw);
+            assert!(minute >= sw + 2.0 && hour >= sw + 1.0, "{s}: hands {minute}, {hour} clot in a stroke of {sw}");
+            assert!(minute <= m / 2.0 - sw - 1.0, "{s}: the minute hand into the rim");
+        }
         // By name, as Deskbar's hits and agents have it.
         assert_eq!(InboxPart::named("Clear All"), Some(InboxPart::ClearAll));
         assert_eq!(InboxPart::named("Undo"), Some(InboxPart::Undo));

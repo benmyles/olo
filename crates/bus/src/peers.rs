@@ -186,7 +186,18 @@ impl Peers {
             };
 
             match msg.message_type() {
-                message::Type::Signal => self.broadcast_msg(msg).await,
+                message::Type::Signal => match msg.header().destination() {
+                    // Olo: a signal for one peer goes to that peer alone
+                    // (and to the monitors), whatever its match rules, as
+                    // the D-Bus spec has unicast signals and dbus-daemon
+                    // and dbus-broker deliver them. busd broadcast it to
+                    // everyone whose rules matched: a notification's
+                    // `ActionInvoked` and `NotificationClosed`, sent to the
+                    // program that posted it, reached every program
+                    // watching the interface (Chrome's rule is just that).
+                    Some(dest) => self.unicast_signal(msg.clone(), dest).await,
+                    None => self.broadcast_msg(msg).await,
+                },
                 _ => match msg.header().destination() {
                     Some(dest) => {
                         // Olo: an answer settles the call it answers.
@@ -334,6 +345,23 @@ impl Peers {
         self.broadcast_to_monitors(msg, &name_registry).await;
 
         Ok(())
+    }
+
+    /// A signal with a destination: to whoever has `destination` now
+    /// alone, and to the monitors (who see it even when nobody has the
+    /// name, as they see every message the bus is given). Unanswered
+    /// either way: a signal wants no reply, so nobody is told it went
+    /// nowhere.
+    async fn unicast_signal(&self, msg: Message, destination: &BusName<'_>) {
+        let sent = match self.owner_of(destination).await {
+            Some(to) => self.send_msg_to_unique_name(msg.clone(), to.as_ref()).await,
+            None => Err(anyhow::anyhow!("unknown destination: {destination}")),
+        };
+        if let Err(e) = sent {
+            debug!("signal to {destination} went nowhere: {e}");
+            let name_registry = self.name_registry().await;
+            self.broadcast_to_monitors(msg, &name_registry).await;
+        }
     }
 
     async fn broadcast_msg(&self, msg: Message) {

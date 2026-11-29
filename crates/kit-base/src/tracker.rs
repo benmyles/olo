@@ -90,11 +90,13 @@ impl RexPath {
     }
 
     /// Construct a `RexPath` from a host label and a path on that host.
-    /// Explicit absolute paths keep exact characters (including trailing spaces
-    /// and newlines) intact without trimming.
+    /// Every path keeps its exact characters, absolute, home-relative
+    /// (`~/notes `) or relative alike: a folder's name can end in a space
+    /// or a newline, and `"notes "` is not `"notes"`. Only a path with
+    /// nothing but blanks in it is home, as an empty one is.
     pub fn new(host: impl Into<String>, path: impl AsRef<str>) -> Self {
         let s = path.as_ref();
-        let raw = if s.starts_with('/') { s } else { s.trim() };
+        let raw = if s.trim().is_empty() { "" } else { s };
         let norm = if raw == "~" || raw.starts_with("~/") {
             normalize_remote_path(&format!("/{raw}"))
         } else if raw.starts_with('/') {
@@ -338,5 +340,66 @@ mod tests {
         assert_eq!(home_only.join("work/../notes").path, "~/notes");
         assert_eq!(home_only.join("work/../../other").path, "~/../other");
         assert_eq!(RexPath::new("dev-box", "~/../../etc").path, "~/../../etc");
+    }
+
+    /// Each of `paths` made on a host, written as a URI and read back: the
+    /// same path, character for character.
+    fn round_trips(paths: &[&str]) {
+        for path in paths {
+            let made = RexPath::new("dev-box", path);
+            let back = RexPath::parse(&made.to_uri()).unwrap_or_else(|| panic!("{path:?}: {} unreadable", made.to_uri()));
+            assert_eq!(back, made, "{path:?} → {}", made.to_uri());
+            assert!(!made.to_uri().contains(' '), "{path:?}: a space in {}", made.to_uri());
+        }
+    }
+
+    #[test]
+    fn names_keep_their_spaces_in_every_kind_of_path() {
+        // A folder whose name ends in a space, absolute and home-relative.
+        assert_eq!(RexPath::new("dev-box", "/home/dev/notes ").path, "/home/dev/notes ");
+        assert_eq!(RexPath::new("dev-box", "~/notes ").path, "~/notes ");
+        assert_eq!(RexPath::new("dev-box", "~/notes /draft.md").path, "~/notes /draft.md");
+        assert_eq!(RexPath::new("dev-box", "notes ").path, "~/notes ");
+        assert_eq!(RexPath::new("dev-box", " lead").path, "~/ lead");
+        assert_eq!(RexPath::new("dev-box", "~/two  spaces/x\n").path, "~/two  spaces/x\n");
+        // Its child, its parent and its name keep it too.
+        let dir = RexPath::new("dev-box", "~/notes ");
+        assert_eq!(dir.join("a.md").path, "~/notes /a.md");
+        assert_eq!(dir.join("a.md").parent(), Some(dir.clone()));
+        assert_eq!(dir.file_name(), "notes ");
+        assert_eq!(dir.window_title(), "notes  — dev-box");
+        assert_eq!(dir.to_uri(), "rex://dev-box/~/notes%20");
+        // Nothing but blanks is home, as nothing is.
+        assert_eq!(RexPath::new("dev-box", "").path, "~");
+        assert_eq!(RexPath::new("dev-box", "   ").path, "~");
+        assert_eq!(RexPath::new("dev-box", ".").path, "~");
+
+        round_trips(&[
+            "/home/dev/notes ",
+            "/home/dev/ notes/ x ",
+            "~/notes ",
+            "~/my folder/my file.txt",
+            "~/café /résumé .txt",
+            "/srv/日本語 フォルダ/ファイル ",
+            "~/../shared",
+            "~/../shared /a b",
+            "~/../../etc",
+            "~",
+            "/",
+            "/a%20b/100%",
+            "/tab\there/new\nline",
+        ]);
+    }
+
+    #[test]
+    fn a_home_relative_parent_above_home_waits_for_the_host() {
+        let shared = RexPath::new("dev-box", "~/../shared");
+        assert_eq!(shared.path, "~/../shared");
+        assert_eq!(shared.to_uri(), "rex://dev-box/~/../shared");
+        assert_eq!(shared.join("team ").path, "~/../shared/team ");
+        assert_eq!(shared.join("team ").parent(), Some(shared.clone()));
+        // A `..` that has a name to take stays inside home.
+        assert_eq!(RexPath::new("dev-box", "~/work/../../shared").path, "~/../shared");
+        assert_eq!(RexPath::parse("rex://dev-box/~/work/../../shared").unwrap(), shared);
     }
 }

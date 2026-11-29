@@ -1716,20 +1716,45 @@ fn main() {
         // DiskBackup, followed: its ticks (`backups`). Its state file is
         // written every 2 s while it backs up: looked at on the watch's
         // thread, the app told only when it went on or off or finished one.
-        let was = std::sync::Mutex::new(backups::state());
-        let (on, last_ok) = backups::state();
-        let backup_watch = olo_kit::watch::watch([olo_protocol::diskbackup::State::path(), olo_protocol::diskbackup::Settings::path()], move |_| {
+        // Its state file only while it's set up (`backups::follow_state`).
+        let following = Arc::new(Mutex::new(backups::set_up()));
+        let backup_watch: Arc<OnceLock<olo_kit::watch::Watch>> = Arc::new(OnceLock::new());
+        // What it shows told now, before the watch can tell anything newer,
+        // and each later look read and told under `was`'s lock, so none
+        // older comes after a newer one. (It had been read before the watch
+        // and told after it, a newer state the watch had told then put back:
+        // Astra's review, 2026-11-29.)
+        let first = backups::state();
+        to_hub(ToHub::Backup(first.0, first.1));
+        let was = Arc::new(Mutex::new(first));
+        let tell = move || {
+            let mut was = was.lock().unwrap_or_else(|e| e.into_inner());
             let now = backups::state();
-            if let Ok(mut was) = was.lock()
-                && *was != now
-            {
+            if *was != now {
                 *was = now;
                 to_hub(ToHub::Backup(now.0, now.1));
             }
+        };
+        let followed_now = *following.lock().unwrap_or_else(|e| e.into_inner());
+        let paths = std::iter::once(olo_protocol::diskbackup::Settings::path()).chain(followed_now.then(olo_protocol::diskbackup::State::path));
+        let (kept, follows, told) = (backup_watch.clone(), following.clone(), tell.clone());
+        let watch = olo_kit::watch::watch(paths, move |_| {
+            if let Some(w) = kept.get() {
+                backups::follow_state(w, &follows);
+            }
+            told();
         });
-        // (Tracker's for as long as it runs.)
+        // (Tracker's for as long as it runs. Set up or not, or its state
+        // changed, since they were looked at, before the watch was kept
+        // here: caught up with.)
+        if let Some(w) = watch {
+            let _ = backup_watch.set(w);
+        }
+        if let Some(w) = backup_watch.get() {
+            backups::follow_state(w, &following);
+        }
+        tell();
         std::mem::forget(backup_watch);
-        to_hub(ToHub::Backup(on, last_ok));
         // What each window keeps, as one state: its folder windows as they
         // are, how many Find windows, what's selected on the desktop.
         olo_kit::on_upgrade(|windows| {

@@ -3630,7 +3630,11 @@ it.
   anchor, cursor and sort). Only the rows in view are built
   (`uniform_rows`); `cell(&view, &mut Cell, g)` draws each
   (`cell.text(..)`/`text_with(..)`, cut short with "…"). A header
-  click sorts (`on_sort`), the dividers drag; a title dragged sideways
+  click sorts (`on_sort`), its title then bold and the sort's arrow
+  beside it, which never moves it: after a title set left, at the
+  cell's far end; before one set right, a gap from its first letter,
+  the title where it is unsorted (`sort_arrow_place`: "Size" had slid 12
+  points off its numbers' edge when sorted); the dividers drag; a title dragged sideways
   moves its column (past a neighbour once the pointer passes its
   middle, so the others make room as it goes, as BColumnListView's
   did), and the cells, the sort and `cell.column` keep each column's own
@@ -22785,7 +22789,24 @@ backup finishes (one at a time a folder, asked again if it changed
 meanwhile); DiskBackup's state file, written every 2 s while it backs
 up, is looked at on the watch's thread, the UI told only when it went on
 or off or finished one (measured during a 3 GB backup: 0 frames, 0.0%
-of a core, its watch thread 1 wakeup/s). A file's menu has Older
+of a core, its watch thread 1 wakeup/s). It's followed only while
+DiskBackup is set up (`backups::follow_state`, its settings followed
+always): a path that isn't there is waited for in the folder above, and
+for its state that's the runtime folder, which every program's state
+goes through (Token Pool's meters as requests go by), its watch woken
+twice for each write there (56 wakeups in 20 s with no DiskBackup, none
+after); what's set up is read and the watch changed under one lock, and
+what it shows is told before the watch is made, then read and told
+again under another lock once it's kept (`backups::follow_state`,
+`main.rs`: two callers had left the flag and the watch disagreeing, and
+an older state could be told after a newer one). Deskbar follows
+DiskBackup's state the same way (`follow_backup_state`), and of the
+paths in the runtime folder itself the files of the person's real
+session's services only where they're there or that session runs, as
+Deskbar starts (`worth_following`; a session that starts after Deskbar
+isn't followed till Deskbar starts again: following it as it comes
+would mean watching its mark, `olo-real-session`, in the runtime folder
+itself, docs/TODO.md). A file's menu has Older
 Versions… (while DiskBackup is set up), which opens DiskBackup's window
 of its versions (`olo-diskbackup --versions-window PATH`).
 
@@ -22854,8 +22875,10 @@ deferred so the Tracker can update the window back):
 - `FolderWin` (folder.rs, model.rs, columns.rs): the folder's items
   listed on a worker and kept by the watcher, the selection kept by
   item, in Olo's order (`model::Order` None: the folders by name, then
-  the files most recently changed first; the list's header shows
-  Modified ▼) unless an order was chosen for that folder by hand (a
+  the files most recently changed first; the list's header marks no
+  column then, since no one column orders the rows, and a column it
+  marks always orders every row, folders first) unless an order was
+  chosen for that folder by hand (a
   column clicked, View ▸ Sort By), which it keeps
   (`sorts.rs`: `~/.local/state/olo/tracker/sorts.json`, by folder, as
   BeOS kept a window's columns in its folder; a file of Tracker's own
@@ -24191,6 +24214,24 @@ which ended the task that serves the bus's own name
 the code after the first was found (2026-11-26).
 tsession's sessions use it too, when built.
 
+A signal with a destination goes to that peer alone, whatever its
+match rules, and to the monitors (`Peers::unicast_signal`), as the
+D-Bus spec has unicast signals and dbus-daemon and dbus-broker deliver
+them; one without a destination still goes to everyone whose rules
+match. busd broadcast both: a notification's `ActionInvoked` and
+`NotificationClosed`, which the centre sends to the program that
+posted it, reached every program watching the interface (Chrome asks
+for all of it), which could take another program's action for its
+own. A signal to a name nobody has goes nowhere, unanswered, but the
+monitors see it (`tests/unicast.rs`: two clients with the same rule,
+one addressed by its unique name and by a well-known one; one with no
+rule at all, which a signal sent to it still reaches; a monitor). Each
+of its tests runs under one deadline from its first step (a handshake,
+`AddMatch` and `BecomeMonitor` all wait on the broker), the test's own
+thread keeping the bus and stopping it past that (`within`;
+`a_stalled_bus_fails_the_test_within_its_deadline`, with a stand-in
+that never answers).
+
 An Electron app (Slack, VS Code, Discord) finds its running copy through
 a lock in its config folder, not the bus, so one started on a screen
 gets a config folder of the screen's own (`XDG_CONFIG_HOME`, beside its
@@ -25361,7 +25402,17 @@ program's item shows its menu on either button, with "Open NAME" (its
 activation) last, or is activated if it has none. The volume's wheel
 still sets the volume; Mute is in its menu. The tray's glyphs (status.rs) are exact-coverage
 paths and the GPU's discs, rings and arcs (`paint_sector`), straight
-lines on device pixels. An application dragged out is a link to its
+lines on device pixels. The Inbox
+card marks something waiting in an app with the kit's waiting light
+(`Light::Waiting`), a notification with its blue dot; a waiting card's
+Dismiss stays in its place, off, its tip saying where it's dealt with;
+its foot's marks are a point wide at every scale (a part-covered row on
+their lower right at 1.25×, 1.5× and 1.75×), Previous's and Next's a
+point and a half toward the card's edge, on its inner margin
+(`inbox_mark_place`: "<" is narrow), every foot tip centred on its
+button, inside the bar and under the stack's peek (`inbox_tip_anchor`),
+Clear All's in sentence case as the others are (`inbox_clear_all_tip`).
+An application dragged out is a link to its
 program (`olo_kit::dnd`, its icon and name under the pointer); files
 dropped on one open with it, its row lit as they come over it. A
 click on a running application's row with ⌘ held (Super on a Mac's

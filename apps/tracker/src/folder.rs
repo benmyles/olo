@@ -1852,14 +1852,10 @@ impl FolderWin {
     // ---- the list view -----------------------------------------------------
 
     fn list_view(&mut self, cx: &mut Cx<Self>) -> Element {
-        let key_col = |k: SortKey| match k {
-            SortKey::Name => 0,
-            SortKey::Size => 1,
-            SortKey::Modified => 2,
-            SortKey::Kind => 3,
-        };
-        // (Olo's own order shows as its files': newest first.)
-        let sort = Some(self.sort.map_or((key_col(SortKey::Modified), false), |(k, asc)| (key_col(k), asc)));
+        // In Olo's own order (folders by name, files newest first: no one
+        // column's) the header marks nothing; else the column the rows are
+        // in order by, and its way (`header_sort`).
+        let sort = header_sort(self.sort);
         let reveal = self.take_show();
         // The window's selection is the list's.
         {
@@ -3622,6 +3618,23 @@ fn plan_parent(view: ViewMode, root: &Path, deepest_pane: Option<&Path>) -> Pare
     }
 }
 
+/// The column the list's header marks, and which way: the column the
+/// rows are in order by, and only that. Olo's own order (folders by name,
+/// then files newest first) is no one column's, so it marks none (it had
+/// shown Modified ▼ over folders in order by name, Opus's look of
+/// 2026-11-28). A column clicked orders every row by it, folders first.
+fn header_sort(order: Order) -> Option<(usize, bool)> {
+    order.map(|(k, asc)| {
+        let col = match k {
+            SortKey::Name => 0,
+            SortKey::Size => 1,
+            SortKey::Modified => 2,
+            SortKey::Kind => 3,
+        };
+        (col, asc)
+    })
+}
+
 /// Parse text typed into the inline Navigator address bar relative to `current`:
 /// - Explicit `rex://HOST/PATH` URIs navigate anywhere (switching hosts, or
 ///   unwrapping `rex://local/…` to a local path; malformed bare `rex://` cancels).
@@ -3747,6 +3760,19 @@ mod tests {
     use olo_kit::{FontWeight, metrics as m, style, widgets::scroll::SCROLL_BAR};
 
     use super::list_columns;
+
+    /// The header marks what orders the rows: nothing in Olo's own order
+    /// (folders by name, files newest first: no one column's), else the
+    /// column chosen and its way, which orders every row, folders first
+    /// (`model`'s tests).
+    #[test]
+    fn the_header_marks_what_orders_the_rows() {
+        use crate::model::SortKey;
+        assert_eq!(super::header_sort(None), None);
+        assert_eq!(super::header_sort(Some((SortKey::Modified, false))), Some((2, false)));
+        assert_eq!(super::header_sort(Some((SortKey::Name, true))), Some((0, true)));
+        assert_eq!(super::header_sort(Some((SortKey::Kind, false))), Some((3, false)));
+    }
 
     /// A new window's list (560 points wide, less its sunken frame's
     /// two lines each side and its scroll bar) holds the columns without

@@ -150,9 +150,9 @@ pub struct Backup {
 
 /// DiskBackup's tray item, if it's set up and shown.
 pub fn backup() -> Option<Backup> {
-    use olo_protocol::diskbackup::{Doing, Settings, State, Target};
+    use olo_protocol::diskbackup::{Doing, Settings, State};
     let s = Settings::load();
-    if s.target == Target::None || !s.in_deskbar {
+    if !backup_shown_by(&s) {
         return None;
     }
     let st = State::load();
@@ -186,6 +186,48 @@ pub fn backup() -> Option<Backup> {
     }
     .filter(|_| busy.is_none() && s.enabled);
     Some(Backup { busy, off, trouble, last_ok: st.last_ok })
+}
+
+/// Whether DiskBackup shows here (`backup`) by its settings `s`: set up
+/// (somewhere to back up to), and wanted in Deskbar.
+fn backup_shown_by(s: &olo_protocol::diskbackup::Settings) -> bool {
+    s.target != olo_protocol::diskbackup::Target::None && s.in_deskbar
+}
+
+/// DiskBackup's state file followed by `watch` only while DiskBackup
+/// shows here (`following`: whether it is now).
+fn follow_backup_state(watch: &olo_kit::watch::Watch, following: &Mutex<bool>) {
+    follow_while(watch, following, || backup_shown_by(&olo_protocol::diskbackup::Settings::load()), &olo_protocol::diskbackup::State::path());
+}
+
+/// `path` followed by `watch` while `wanted` says so, `following` whether
+/// it is: read and changed under `following`'s lock, so the watch's own
+/// call and the one made once it's kept can't leave the two disagreeing
+/// (they had been separate steps: both reviews of 2026-11-29).
+fn follow_while(watch: &olo_kit::watch::Watch, following: &Mutex<bool>, wanted: impl FnOnce() -> bool, path: &std::path::Path) {
+    let mut is = following.lock().unwrap_or_else(|e| e.into_inner());
+    let want = wanted();
+    if *is != want {
+        if want {
+            watch.add([path.to_path_buf()])
+        } else {
+            watch.remove([path.to_path_buf()])
+        }
+        *is = want;
+    }
+}
+
+/// Whether `path` is to be followed for what's said in it. One that
+/// isn't there is waited for in the folder above it, and for those in
+/// the runtime folder itself (`runtime`) that is every program's state
+/// going by (Token Pool's meters, rewritten as requests come and go):
+/// two wakeups for each write there, for nothing (130 in 20 s at rest:
+/// the investigation of 2026-11-29). So one of those is followed only
+/// where it's there already or what writes it runs (`writer`); those in
+/// folders of Olo's own (its runtime state's, its settings', its
+/// state's: quiet at rest) always.
+fn worth_following(path: &std::path::Path, runtime: &std::path::Path, writer: bool) -> bool {
+    writer || path.parent() != Some(runtime) || std::fs::symlink_metadata(path).is_ok()
 }
 
 /// The supervisor (Preferences ▸ Performance) as its tray item shows
@@ -555,14 +597,43 @@ pub fn spawn(send: impl Fn(Status) + Send + 'static) {
     read(&[]);
     let read = Arc::new(read);
     let on_change = read.clone();
-    if let Some(w) =
-        olo_kit::watch::watch([notes, screens, upgrades, sharing, perf, supervising, pods, phone, voice, doctor, recording, backup_state, backup_settings, airplay, paired], move |changed| {
-            on_change(changed)
-        })
-    {
-        // Deskbar's for as long as it runs.
-        std::mem::forget(w);
+    // Those in the runtime folder itself only while what writes them runs
+    // (`worth_following`): the supervisor's, Olo Doctor's, the AirPods'
+    // and the phone's services run in the person's real session alone,
+    // and write there for every session of theirs (agent screens' too);
+    // DiskBackup's state only while it shows here (`follow_backup_state`,
+    // looked at again as its settings change). The Agent Screens' folder
+    // always: a screen is started at any time, by any agent, and the first
+    // makes it (no setting says one will).
+    let runtime = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
+    let services = olo_xdg::session::real_display().is_some();
+    let mut followed = vec![notes, screens, upgrades, sharing, perf, voice, recording, backup_settings.clone(), airplay, paired];
+    followed.extend([(supervising, installed), (pods, true), (phone, true), (doctor, true)].into_iter().filter(|(p, shown)| *shown && worth_following(p, &runtime, services)).map(|(p, _)| p));
+    let backup_following = Arc::new(Mutex::new(backup_shown_by(&olo_protocol::diskbackup::Settings::load())));
+    let backup_followed = *backup_following.lock().unwrap_or_else(|e| e.into_inner());
+    followed.extend(backup_followed.then_some(backup_state));
+    let kept: Arc<OnceLock<olo_kit::watch::Watch>> = Arc::new(OnceLock::new());
+    let (again, following) = (kept.clone(), backup_following.clone());
+    let watch = olo_kit::watch::watch(followed, move |changed| {
+        if changed.contains(&backup_settings)
+            && let Some(w) = again.get()
+        {
+            follow_backup_state(w, &following);
+        }
+        on_change(changed)
+    });
+    // Deskbar's for as long as it runs. (Shown or not since it was looked
+    // at, before the watch was kept here: caught up with.)
+    if let Some(w) = watch {
+        let _ = kept.set(w);
     }
+    if let Some(w) = kept.get() {
+        follow_backup_state(w, &backup_following);
+    }
+    std::mem::forget(kept);
+    // (And what changed before the watch was kept, read again: the first
+    // reading was made before it, Astra's review, 2026-11-29.)
+    read(&[]);
     // A screen whose session ended without a word (killed) leaves its
     // file behind: looked at now and then while there are any.
     let counted = shared.clone();
@@ -1300,6 +1371,66 @@ pub fn draw_phone(g: &mut Painter, r: Bounds<Pixels>, p: &Palette, phone: &olo_p
 mod tests {
     use super::*;
     use olo_protocol::ClockSettings;
+
+    /// A path in the runtime folder itself is followed only where it's
+    /// there already or what writes it runs (else the whole runtime
+    /// folder is watched for it); one in a folder of Olo's own always.
+    #[test]
+    fn a_runtime_path_is_followed_only_with_its_writer() {
+        let root = PathBuf::from(format!("/var/tmp/olo-deskbar-follow-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("olo-state")).unwrap();
+        let phone = root.join("olo-phone.json");
+        assert!(!worth_following(&phone, &root, false), "not there, nothing to write it");
+        assert!(worth_following(&phone, &root, true), "its writer runs");
+        std::fs::write(&phone, b"{}").unwrap();
+        assert!(worth_following(&phone, &root, false), "there already");
+        assert!(worth_following(&root.join("olo-state/sharing-wayland-1.json"), &root, false), "a folder of Olo's own");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// DiskBackup's state is followed while it shows here and not
+    /// otherwise: added as it comes to show, taken away as it stops, the
+    /// flag saying so each time (a write to it heard, or not).
+    #[test]
+    fn diskbackups_state_is_followed_only_while_it_shows() {
+        use std::sync::mpsc;
+        let root = PathBuf::from(format!("/var/tmp/olo-deskbar-backup-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let (settings, state) = (root.join("settings.json"), root.join("state.json"));
+        std::fs::write(&settings, b"{}").unwrap();
+        std::fs::write(&state, b"{}").unwrap();
+        let (tx, heard) = mpsc::channel::<Vec<PathBuf>>();
+        let tx = Mutex::new(tx);
+        let watch = olo_kit::watch::watch([settings], move |paths| {
+            let _ = tx.lock().unwrap().send(paths.to_vec());
+        })
+        .expect("a watch");
+        let written_and_heard = |within: Duration| {
+            while heard.try_recv().is_ok() {}
+            std::fs::write(&state, b"{}").unwrap();
+            let until = std::time::Instant::now() + within;
+            while let Some(left) = until.checked_duration_since(std::time::Instant::now()) {
+                match heard.recv_timeout(left) {
+                    Ok(paths) if paths.contains(&state) => return true,
+                    Ok(_) => continue,
+                    Err(_) => return false,
+                }
+            }
+            false
+        };
+        let following = Mutex::new(false);
+        assert!(!written_and_heard(Duration::from_millis(400)), "followed before it showed");
+        follow_while(&watch, &following, || true, &state);
+        assert!(*following.lock().unwrap());
+        assert!(written_and_heard(Duration::from_secs(5)), "not followed once it shows");
+        follow_while(&watch, &following, || false, &state);
+        assert!(!*following.lock().unwrap());
+        assert!(!written_and_heard(Duration::from_millis(400)), "still followed once it doesn't show");
+        drop(watch);
+        let _ = std::fs::remove_dir_all(&root);
+    }
 
     /// What the supervisor writes every few seconds and the bar doesn't
     /// show leaves the status as it was (nothing is drawn again for

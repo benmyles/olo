@@ -431,7 +431,9 @@ mod tests {
     /// Passwords on a socket of the test's own (never the person's).
     #[test]
     fn passwords_keep_an_archives_password() {
-        let sock = std::env::current_exe().unwrap().parent().unwrap().join(format!("olo-kc-{}.sock", std::process::id()));
+        // (A short path of its own on disk: beside the test's binary, in a
+        // build folder of an agent's, it was past a socket's 108 bytes.)
+        let sock = std::path::PathBuf::from(format!("/var/tmp/olo-tracker-kc-{}.sock", std::process::id()));
         let _ = std::fs::remove_file(&sock);
         let listener = UnixListener::bind(&sock).unwrap();
         // SAFETY: set before the calls that read it; nothing else here asks Passwords.
