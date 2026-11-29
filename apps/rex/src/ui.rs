@@ -1461,7 +1461,6 @@ pub struct RexWindow {
     resolved_screens_cache: Option<(u64, u64, Arc<crate::activity_screens::ResolvedActivityScreens>)>,
     pending_restored_screen: Option<(olo_screen_pane::ScreenId, olo_screen_pane::Tab)>,
     context_menu_row: Option<String>,
-    sidebar_row_bounds: Rc<std::cell::RefCell<HashMap<String, Bounds<Pixels>>>>,
     open_tree_tab: Option<usize>,
     pub panes_view: Option<Child<PanesView>>,
     /// Whether the window shows its tab's terminals now (`shows_terminals`,
@@ -2836,7 +2835,6 @@ impl RexWindow {
             resolved_screens_cache: None,
             pending_restored_screen,
             context_menu_row: None,
-            sidebar_row_bounds: Rc::new(std::cell::RefCell::new(HashMap::new())),
             open_tree_tab: None,
             created_session: None,
             qr_url: None,
@@ -3081,7 +3079,6 @@ impl RexWindow {
             resolved_screens_cache: None,
             pending_restored_screen: None,
             context_menu_row: None,
-            sidebar_row_bounds: Rc::new(std::cell::RefCell::new(HashMap::new())),
             open_tree_tab: None,
             created_session: None,
             qr_url: None,
@@ -6341,7 +6338,6 @@ impl RexWindow {
         });
 
         if mode == SidebarMode::Activity {
-            let mut active_bounds_keys: HashSet<String> = HashSet::new();
             let any_visible = !filtered_items.is_empty() || !filtered_standalone.is_empty() || !filtered_standalone_desktop.is_empty();
             let any_screens = filtered_items.iter().any(|(_, ds, subs, ..)| !ds.is_empty() || subs.iter().any(|c| !c.screens.is_empty()))
                 || !filtered_standalone.is_empty()
@@ -6431,7 +6427,6 @@ impl RexWindow {
                     let has_sub_children = total_children > 0;
                     let has_own_screens = !direct_screens.is_empty();
                     let parent_menu_key = format!("row:{}:{}:{}", row.bk.host_key, row.bk.session_id, row.bk.block_id);
-                    active_bounds_keys.insert(parent_menu_key.clone());
                     let parent_menu_target = self.context_menu_row.as_deref() == Some(parent_menu_key.as_str());
                     let parent_tip_key = format!("rex-act-row-{}-{}-{}", row.bk.host_key, row.bk.session_id, row.bk.block_id);
                     let mut parent_tip_text = if row.detail.is_empty() { row_title.clone() } else { format!("{row_title} — {}", row.detail) };
@@ -6439,10 +6434,6 @@ impl RexWindow {
                         parent_tip_text.push_str(" · Keep It Going");
                     }
                     olo_kit::tip::retext(cx, parent_tip_key.clone(), parent_tip_text.clone());
-                    let parent_bounds = self.sidebar_row_bounds.clone();
-                    let parent_bounds_menu = self.sidebar_row_bounds.clone();
-                    let parent_bounds_key = parent_menu_key.clone();
-                    let parent_bounds_key_menu = parent_menu_key.clone();
                     let parent_el = olo_kit::tip::on_row(
                         sidebar_activity_row(
                             row,
@@ -6458,8 +6449,6 @@ impl RexWindow {
                             waiting_children,
                             &query_terms,
                             width - 2.0 * m::SPACING,
-                            parent_bounds,
-                            parent_bounds_key,
                             cx.msg_with(move |_: &()| WinMsg::FocusBlock(bk_jump.clone())),
                             cx.msg_with(move |_: &()| WinMsg::ToggleActivityFold(bk_fold.clone())),
                         )
@@ -6477,7 +6466,7 @@ impl RexWindow {
                             if let Some(slot) = wins().map.get(&win_id) {
                                 slot.handle.messenger().send(WinMsg::SetContextMenuRow(Some(parent_menu_key.clone())));
                             }
-                            let menu_at = parent_bounds_menu.borrow().get(&parent_bounds_key_menu).copied().map_or(e.position, |b| point(e.position.x.max(b.left() + px(12.0)), b.bottom() + px(2.0)));
+                            let menu_at = row_menu_at(cx.listener_bounds(), e.position);
                             menu::context_menu_then(
                                 cx,
                                 menu,
@@ -6543,20 +6532,8 @@ impl RexWindow {
                             let is_sel = active_screen_id.as_ref() == Some(&scr.id);
                             let you_ctrl = is_sel && active_screen_controlling;
                             let scr_menu_key = format!("scr:{}", scr.id.key());
-                            active_bounds_keys.insert(scr_menu_key.clone());
                             let scr_menu_target = self.context_menu_row.as_deref() == Some(scr_menu_key.as_str());
-                            rows = rows.child(render_activity_screen_row_with_menu(
-                                scr,
-                                is_sel,
-                                scr_menu_target,
-                                you_ctrl,
-                                filter_active,
-                                &query_terms,
-                                width - 2.0 * m::SPACING,
-                                self.sidebar_row_bounds.clone(),
-                                win_id,
-                                cx,
-                            ));
+                            rows = rows.child(render_activity_screen_row_with_menu(scr, is_sel, scr_menu_target, you_ctrl, filter_active, &query_terms, width - 2.0 * m::SPACING, win_id, cx));
                         }
 
                         // 2. Child & grandchild subagents, each with its own screens
@@ -6617,7 +6594,6 @@ impl RexWindow {
                             let viewing_child_tr = matches!(&active_view, Some(crate::activity_watch::ViewTarget::PaneTranscript { bk, .. }) if bk == &child.bk);
                             let sub_selected = !child.ancestor_only && (shown.as_ref() == Some(&child.bk) || active_in_folded_child);
                             let sub_menu_key = format!("sub:{}", child.row.entry.id);
-                            active_bounds_keys.insert(sub_menu_key.clone());
                             let sub_menu_target = self.context_menu_row.as_deref() == Some(sub_menu_key.as_str());
                             let tip_key = format!("rex-sub-{}", child.row.entry.id);
                             let mut tip_text = format!("{} ({}) — Click to open terminal", child_title, child.row.entry.what());
@@ -6625,10 +6601,6 @@ impl RexWindow {
                                 tip_text.push_str(" · Keep It Going");
                             }
                             olo_kit::tip::retext(cx, tip_key.clone(), tip_text.clone());
-                            let sub_bounds = self.sidebar_row_bounds.clone();
-                            let sub_bounds_menu = self.sidebar_row_bounds.clone();
-                            let sub_bounds_key = sub_menu_key.clone();
-                            let sub_bounds_key_menu = sub_menu_key.clone();
                             let sub_el = olo_kit::tip::on_row(
                                 sidebar_native_child_row(
                                     child_for_draw,
@@ -6639,8 +6611,6 @@ impl RexWindow {
                                     (sub_total, sub_screens_total, sub_failed, sub_waiting),
                                     &query_terms,
                                     width - 2.0 * m::SPACING,
-                                    sub_bounds,
-                                    sub_bounds_key,
                                     cx.msg_with(move |_: &()| WinMsg::FocusBlock(child_bk_click.clone())),
                                     cx.msg_with(move |_: &()| WinMsg::ToggleActivityFold(child_bk_fold.clone())),
                                 )
@@ -6663,8 +6633,7 @@ impl RexWindow {
                                     if let Some(slot) = wins().map.get(&win_id) {
                                         slot.handle.messenger().send(WinMsg::SetContextMenuRow(Some(sub_menu_key.clone())));
                                     }
-                                    let menu_at =
-                                        sub_bounds_menu.borrow().get(&sub_bounds_key_menu).copied().map_or(e.position, |b| point(e.position.x.max(b.left() + px(12.0)), b.bottom() + px(2.0)));
+                                    let menu_at = row_menu_at(cx.listener_bounds(), e.position);
                                     menu::context_menu_then(
                                         cx,
                                         menu,
@@ -6797,20 +6766,8 @@ impl RexWindow {
                                     let is_sel = active_screen_id.as_ref() == Some(&scr.id);
                                     let you_ctrl = is_sel && active_screen_controlling;
                                     let scr_menu_key = format!("scr:{}", scr.id.key());
-                                    active_bounds_keys.insert(scr_menu_key.clone());
                                     let scr_menu_target = self.context_menu_row.as_deref() == Some(scr_menu_key.as_str());
-                                    rows = rows.child(render_activity_screen_row_with_menu(
-                                        scr,
-                                        is_sel,
-                                        scr_menu_target,
-                                        you_ctrl,
-                                        filter_active,
-                                        &query_terms,
-                                        width - 2.0 * m::SPACING,
-                                        self.sidebar_row_bounds.clone(),
-                                        win_id,
-                                        cx,
-                                    ));
+                                    rows = rows.child(render_activity_screen_row_with_menu(scr, is_sel, scr_menu_target, you_ctrl, filter_active, &query_terms, width - 2.0 * m::SPACING, win_id, cx));
                                 }
                             }
                         }
@@ -6825,20 +6782,8 @@ impl RexWindow {
                     let is_sel = active_screen_id.as_ref() == Some(&scr.id);
                     let you_ctrl = is_sel && active_screen_controlling;
                     let scr_menu_key = format!("scr:{}", scr.id.key());
-                    active_bounds_keys.insert(scr_menu_key.clone());
                     let scr_menu_target = self.context_menu_row.as_deref() == Some(scr_menu_key.as_str());
-                    rows = rows.child(render_activity_screen_row_with_menu(
-                        scr,
-                        is_sel,
-                        scr_menu_target,
-                        you_ctrl,
-                        filter_active,
-                        &query_terms,
-                        width - 2.0 * m::SPACING,
-                        self.sidebar_row_bounds.clone(),
-                        win_id,
-                        cx,
-                    ));
+                    rows = rows.child(render_activity_screen_row_with_menu(scr, is_sel, scr_menu_target, you_ctrl, filter_active, &query_terms, width - 2.0 * m::SPACING, win_id, cx));
                 }
             }
             // Astra #19 / Neon #5: when no `is_local` Rex server exists, render standalone
@@ -6861,24 +6806,10 @@ impl RexWindow {
                     let is_sel = active_screen_id.as_ref() == Some(&scr.id);
                     let you_ctrl = is_sel && active_screen_controlling;
                     let scr_menu_key = format!("scr:{}", scr.id.key());
-                    active_bounds_keys.insert(scr_menu_key.clone());
                     let scr_menu_target = self.context_menu_row.as_deref() == Some(scr_menu_key.as_str());
-                    rows = rows.child(render_activity_screen_row_with_menu(
-                        scr,
-                        is_sel,
-                        scr_menu_target,
-                        you_ctrl,
-                        filter_active,
-                        &query_terms,
-                        width - 2.0 * m::SPACING,
-                        self.sidebar_row_bounds.clone(),
-                        win_id,
-                        cx,
-                    ));
+                    rows = rows.child(render_activity_screen_row_with_menu(scr, is_sel, scr_menu_target, you_ctrl, filter_active, &query_terms, width - 2.0 * m::SPACING, win_id, cx));
                 }
             }
-            // Astra #26: prune retired row bounds entries so the map never grows unbounded.
-            self.sidebar_row_bounds.borrow_mut().retain(|k, _| active_bounds_keys.contains(k));
             // Opus #10, #16 / Neon-look #11: align flush with section headers (12 pt = `pl(0)`
             // inside `list`'s 12 pt padding), 12 pt below the last row, with a bold primary-ink
             // title cleanly distinguished from the secondary body copy 6 pt below.
@@ -11024,6 +10955,24 @@ fn paint_collapsed_sub_line(g: &mut olo_kit::Painter, left_x: Pixels, y_center: 
 const ANCESTOR_ROW_H: f32 = 22.0;
 
 #[allow(clippy::too_many_arguments)]
+/// Where a row's menu in Activity opens, the row right-clicked at `at`:
+/// under the row, so its second line stays in sight, at the pointer's x,
+/// 12 points in at least. `row`: where the row is NOW
+/// (`cx.listener_bounds()` in its handler), not where it was painted.
+/// (Each row had written its bounds into a map as it was painted, and the
+/// menu was put under those: a row's painting is kept while nothing of it
+/// changes, and the list moves it as it scrolls without painting it again,
+/// so in a scrolled list the menu opened under where the row had been,
+/// hundreds of points below it in a long one: Ben, 2026-11-29, "the
+/// context menu appeared way below that row".) A row with no bounds to
+/// say (none): at the pointer.
+fn row_menu_at(row: Bounds<Pixels>, at: Point<Pixels>) -> Point<Pixels> {
+    if row.size.height <= px(0.0) {
+        return at;
+    }
+    point(at.x.max(row.left() + px(12.0)), row.bottom() + px(2.0))
+}
+
 fn sidebar_activity_row(
     row: ActivityRow,
     icon_act: AgentActivity,
@@ -11038,8 +10987,6 @@ fn sidebar_activity_row(
     waiting_children: usize,
     query_terms: &[String],
     width: f32,
-    row_bounds_map: Rc<std::cell::RefCell<HashMap<String, Bounds<Pixels>>>>,
-    row_bounds_key: String,
     on_click: impl Fn(&(), &mut WindowCx) + 'static,
     on_toggle_fold: impl Fn(&(), &mut WindowCx) + 'static,
 ) -> Element {
@@ -11079,7 +11026,6 @@ fn sidebar_activity_row(
     let on_toggle_fold = Rc::new(on_toggle_fold);
 
     let row_canvas = canvas(move |g, b| {
-        row_bounds_map.borrow_mut().insert(row_bounds_key.clone(), b);
         let p = theme::palette();
         let dark = p.mode == olo_theme::ThemeMode::Dark;
         let ground = if selected { style::c(style::selection_ground(&p, p.panel_background, false)) } else { style::c(p.panel_background) };
@@ -11363,8 +11309,6 @@ fn sidebar_native_child_row(
     (sub_total, sub_screens, sub_failed, sub_waiting): (usize, usize, usize, usize),
     query_terms: &[String],
     width: f32,
-    row_bounds_map: Rc<std::cell::RefCell<HashMap<String, Bounds<Pixels>>>>,
-    row_bounds_key: String,
     on_click: impl Fn(&(), &mut WindowCx) + 'static,
     on_toggle_fold: impl Fn(&(), &mut WindowCx) + 'static,
 ) -> Element {
@@ -11427,7 +11371,6 @@ fn sidebar_native_child_row(
 
     let title_for_fold = title.clone();
     let row_canvas = canvas(move |g, b| {
-        row_bounds_map.borrow_mut().insert(row_bounds_key.clone(), b);
         let p = theme::palette();
         let dark = p.mode == olo_theme::ThemeMode::Dark;
         let sel_rgba = style::selection_ground(&p, p.panel_background, false);
@@ -11680,7 +11623,6 @@ fn render_activity_screen_row_with_menu(
     filter_active: bool,
     query_terms: &[String],
     width: f32,
-    row_bounds_map: Rc<std::cell::RefCell<HashMap<String, Bounds<Pixels>>>>,
     win_id: WinId,
     cx: &mut olo_kit::Cx<RexWindow>,
 ) -> Element {
@@ -11737,13 +11679,8 @@ fn render_activity_screen_row_with_menu(
     let agent_val = format!("Screen; {state_a11y}; {sub_line_est}");
     let key = style::key(((&item.id, &title, &sub_parts, running, disconnected, you_control), (filter_active, selected, menu_target, depth, is_last, &guides, &terms_owned)));
 
-    let row_bounds_paint = row_bounds_map.clone();
-    let row_bounds_key_paint = menu_row_key.clone();
-    let row_bounds_menu = row_bounds_map;
-    let row_bounds_key_menu = menu_row_key.clone();
     let open_cb = cx.msg(WinMsg::OpenScreen { id: id_click, tab: None, take_control: false, expected_host_instance_id: None, expected_started: None });
     let row_canvas = canvas(move |g, b| {
-        row_bounds_paint.borrow_mut().insert(row_bounds_key_paint.clone(), b);
         let p = theme::palette();
         let dark = p.mode == olo_theme::ThemeMode::Dark;
         let sel_rgba = style::selection_ground(&p, p.panel_background, false);
@@ -11856,8 +11793,7 @@ fn render_activity_screen_row_with_menu(
         if let Some(slot) = wins().map.get(&win_id) {
             slot.handle.messenger().send(WinMsg::SetContextMenuRow(Some(menu_row_key.clone())));
         }
-        // Opus #11: anchor row context menu cleanly below the target row so its subtitle stays visible.
-        let menu_at = row_bounds_menu.borrow().get(&row_bounds_key_menu).copied().map_or(e.position, |b| point(e.position.x.max(b.left() + px(12.0)), b.bottom() + px(2.0)));
+        let menu_at = row_menu_at(cx.listener_bounds(), e.position);
         menu::context_menu_then(
             cx,
             menu,
@@ -13118,6 +13054,19 @@ fn request_new_tab(hub: &Arc<RexHub>, window: WinId, host_key: &str, session_id:
 #[cfg(test)]
 mod paste_tests {
     use super::*;
+
+    /// A row's menu in Activity opens under the row where it is now: the
+    /// same row scrolled up has its menu up with it (it had opened where
+    /// the row was painted, by the list's scroll below it); at the
+    /// pointer's x, 12 points in at least; at the pointer for no row.
+    #[test]
+    fn a_rows_menu_opens_under_the_row_where_it_is_now() {
+        let row = |top: f32| Bounds::new(point(px(13.0), px(top)), size(px(230.0), px(38.0)));
+        assert_eq!(row_menu_at(row(240.0), point(px(150.0), px(252.0))), point(px(150.0), px(280.0)));
+        assert_eq!(row_menu_at(row(192.0), point(px(150.0), px(204.0))), point(px(150.0), px(232.0)), "scrolled 48 points up");
+        assert_eq!(row_menu_at(row(240.0), point(px(14.0), px(252.0))).x, px(25.0));
+        assert_eq!(row_menu_at(Bounds::default(), point(px(150.0), px(252.0))), point(px(150.0), px(252.0)));
+    }
 
     /// A pasted picture's name: the UTC time, as a date and a time.
     #[test]
