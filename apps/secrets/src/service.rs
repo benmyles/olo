@@ -92,6 +92,9 @@ pub struct State {
     pub store: Mutex<Store>,
     /// Session path → (its caller, how secrets cross).
     sessions: Mutex<HashMap<String, (String, Crypt)>>,
+    /// Prompt path → (its caller, its end): put away when its caller
+    /// leaves the bus (Astra's second review, 2026-11-28, #39).
+    prompts: Mutex<HashMap<String, (String, Arc<std::sync::atomic::AtomicBool>)>>,
     locked: Mutex<BTreeSet<String>>,
     next: AtomicU64,
     /// The account whose password unlocks a locked collection.
@@ -100,7 +103,14 @@ pub struct State {
 
 impl State {
     pub fn new(store: Store) -> Arc<State> {
-        Arc::new(State { store: Mutex::new(store), sessions: Mutex::default(), locked: Mutex::default(), next: AtomicU64::new(1), user: olo_system::auth::current_user().unwrap_or_default() })
+        Arc::new(State {
+            store: Mutex::new(store),
+            sessions: Mutex::default(),
+            prompts: Mutex::default(),
+            locked: Mutex::default(),
+            next: AtomicU64::new(1),
+            user: olo_system::auth::current_user().unwrap_or_default(),
+        })
     }
 
     fn store(&self) -> std::sync::MutexGuard<'_, Store> {
@@ -173,6 +183,19 @@ impl State {
         let gone: Vec<String> = sessions.iter().filter(|(_, (owner, _))| owner == name).map(|(p, _)| p.clone()).collect();
         for p in &gone {
             sessions.remove(p);
+        }
+        gone
+    }
+
+    /// Prompts of a caller that's left the bus ended (nothing they'd open
+    /// is opened for no one, nothing more said), to be put away.
+    pub fn forget_prompts(&self, name: &str) -> Vec<String> {
+        let mut prompts = self.prompts.lock().unwrap_or_else(|e| e.into_inner());
+        let gone: Vec<String> = prompts.iter().filter(|(_, (owner, _))| owner == name).map(|(p, _)| p.clone()).collect();
+        for p in &gone {
+            if let Some((_, ended)) = prompts.remove(p) {
+                ended.store(true, Ordering::SeqCst);
+            }
         }
         gone
     }
@@ -350,7 +373,7 @@ impl Service {
         (unlocked, locked)
     }
 
-    async fn unlock(&self, objects: Vec<OwnedObjectPath>, #[zbus(object_server)] server: &ObjectServer) -> Result<(Vec<OwnedObjectPath>, OwnedObjectPath)> {
+    async fn unlock(&self, objects: Vec<OwnedObjectPath>, #[zbus(header)] header: Header<'_>, #[zbus(object_server)] server: &ObjectServer) -> Result<(Vec<OwnedObjectPath>, OwnedObjectPath)> {
         let (mut done, mut wanted) = (Vec::new(), Vec::new());
         for o in objects {
             let c = match self.state.target(o.as_str()) {
@@ -367,7 +390,12 @@ impl Service {
             return Ok((done, none()));
         }
         let p = path(format!("{ROOT}/prompt/p{}", self.state.next.fetch_add(1, Ordering::Relaxed)));
-        server.at(p.clone(), PromptObj { state: self.state.clone(), unlock: wanted, started: false }).await?;
+        // (The caller's alone: shown, put away and told of by it, never
+        // another holding its path; #39.)
+        let owner = header.sender().map(|s| s.to_string()).unwrap_or_default();
+        let ended: Arc<std::sync::atomic::AtomicBool> = Arc::default();
+        self.state.prompts.lock().unwrap_or_else(|e| e.into_inner()).insert(p.to_string(), (owner.clone(), ended.clone()));
+        server.at(p.clone(), PromptObj { state: self.state.clone(), unlock: wanted, started: false, ended, owner }).await?;
         Ok((done, p))
     }
 
@@ -696,9 +724,20 @@ pub struct SessionObj {
 
 #[zbus::interface(name = "org.freedesktop.Secret.Session")]
 impl SessionObj {
+    /// Closed by the caller that opened it, and by no one else (Astra's
+    /// review, 2026-11-28, #20: any caller closed any session, so a
+    /// client that sent its `Close` to whichever keyring had the name by
+    /// then closed another's of the same path).
     async fn close(&self, #[zbus(header)] header: Header<'_>, #[zbus(object_server)] server: &ObjectServer) -> fdo::Result<()> {
         let Some(p) = header.path().map(|p| p.to_string()) else { return Ok(()) };
-        self.state.sessions.lock().unwrap_or_else(|e| e.into_inner()).remove(&p);
+        let sender = header.sender().map(|s| s.to_string()).unwrap_or_default();
+        {
+            let mut sessions = self.state.sessions.lock().unwrap_or_else(|e| e.into_inner());
+            match sessions.get(&p) {
+                Some((owner, _)) if *owner != sender => return Err(fdo::Error::AccessDenied(format!("the session {p} isn’t this caller’s"))),
+                _ => sessions.remove(&p),
+            };
+        }
         let _ = server.remove::<SessionObj, _>(p.as_str()).await;
         Ok(())
     }
@@ -710,16 +749,50 @@ pub struct PromptObj {
     /// What to unlock: (as asked for, its collection).
     unlock: Vec<(OwnedObjectPath, String)>,
     started: bool,
+    /// Ended, one way or the other: answered (and what it opened opened),
+    /// or dismissed. The first of the two is the one: a password given to
+    /// a prompt its asker dismissed (it gave up waiting) opens nothing, and
+    /// says nothing more (Astra's review, 2026-11-28, #19: it unlocked the
+    /// collection and said `Completed` a second time).
+    ended: Arc<std::sync::atomic::AtomicBool>,
+    /// The caller that asked for it (its unique name; none, peer to peer):
+    /// the one it's shown for, put away by and told of (Astra's second
+    /// review, 2026-11-28, #39: any caller holding its path could dismiss
+    /// another's, and `Completed` went to everyone).
+    owner: String,
+}
+
+/// A prompt's `Completed` (`dismissed`, `result`), said to its caller alone
+/// where there's one (`owner`), never to every listener on the bus: the
+/// answered and the dismissed alike (Astra's and Neon's third reviews,
+/// 2026-11-29, #38 and #11: a dismissal was told to everyone).
+async fn completed_to(conn: &Connection, owner: &str, path: &str, dismissed: bool, result: Value<'_>) -> zbus::Result<()> {
+    let to = (!owner.is_empty()).then(|| zbus::names::BusName::try_from(owner).ok()).flatten();
+    conn.emit_signal(to, path, "org.freedesktop.Secret.Prompt", "Completed", &(dismissed, result)).await
+}
+
+impl PromptObj {
+    /// Whether the call in `header` is its caller's.
+    fn mine(&self, header: &Header<'_>) -> fdo::Result<()> {
+        let sender = header.sender().map(|s| s.to_string()).unwrap_or_default();
+        if self.owner.is_empty() || sender == self.owner { Ok(()) } else { Err(fdo::Error::AccessDenied("this prompt isn’t this caller’s".into())) }
+    }
 }
 
 #[zbus::interface(name = "org.freedesktop.Secret.Prompt")]
 impl PromptObj {
     async fn prompt(&mut self, _window_id: &str, #[zbus(header)] header: Header<'_>, #[zbus(connection)] conn: &Connection) -> fdo::Result<()> {
+        self.mine(&header)?;
+        // (Dismissed already, or put away as its caller left: never shown
+        // after; #11.)
+        if self.ended.load(std::sync::atomic::Ordering::SeqCst) {
+            return Err(fdo::Error::Failed("the prompt is over".into()));
+        }
         if std::mem::replace(&mut self.started, true) {
             return Err(fdo::Error::Failed("already prompting".into()));
         }
         let Some(me) = header.path().map(|p| p.to_owned()) else { return Ok(()) };
-        let (state, unlock, conn) = (self.state.clone(), self.unlock.clone(), conn.clone());
+        let (state, unlock, conn, ended, owner) = (self.state.clone(), self.unlock.clone(), conn.clone(), self.ended.clone(), self.owner.clone());
         // Asked on a thread of its own: the person may take minutes, and
         // PAM sleeps on a wrong password.
         std::thread::Builder::new()
@@ -750,6 +823,10 @@ impl PromptObj {
                     None => olo_system::auth::check_password(&user, p).is_ok(),
                 };
                 let asked = olo_system::keyring_prompt::ask_password(&props, "The password was wrong", right);
+                // (Dismissed meanwhile: that was its end.)
+                if ended.swap(true, std::sync::atomic::Ordering::SeqCst) {
+                    return;
+                }
                 let unlocked = matches!(asked, Ok(Some(_)));
                 if let Err(e) = &asked {
                     tracing::warn!("secrets: couldn't ask for the password: {e}");
@@ -762,9 +839,11 @@ impl PromptObj {
                         paths.push(p.clone());
                     }
                 }
+                state.prompts.lock().unwrap_or_else(|e| e.into_inner()).remove(me.as_str());
                 zbus::block_on(async {
                     let result = Value::from(paths);
-                    let _ = conn.emit_signal(None::<()>, me.as_str(), "org.freedesktop.Secret.Prompt", "Completed", &(!unlocked, result)).await;
+                    // (To its caller alone, where there's one: #39.)
+                    let _ = completed_to(&conn, &owner, me.as_str(), !unlocked, result).await;
                     let _ = conn.object_server().remove::<PromptObj, _>(me.as_str()).await;
                 });
             })
@@ -773,8 +852,14 @@ impl PromptObj {
     }
 
     async fn dismiss(&self, #[zbus(header)] header: Header<'_>, #[zbus(connection)] conn: &Connection) -> fdo::Result<()> {
+        self.mine(&header)?;
         let Some(me) = header.path().map(|p| p.to_owned()) else { return Ok(()) };
-        Self::completed(&SignalEmitter::new(conn, me.clone())?, true, Value::from(Vec::<OwnedObjectPath>::new())).await?;
+        // (Answered already: its `Completed` said, nothing more.)
+        if self.ended.swap(true, std::sync::atomic::Ordering::SeqCst) {
+            return Ok(());
+        }
+        self.state.prompts.lock().unwrap_or_else(|e| e.into_inner()).remove(me.as_str());
+        completed_to(conn, &self.owner, me.as_str(), true, Value::from(Vec::<OwnedObjectPath>::new())).await?;
         let _ = conn.object_server().remove::<PromptObj, _>(me).await;
         Ok(())
     }

@@ -6,7 +6,7 @@
 //! five minutes sooner, so rolling windows' small differences don't make
 //! it hop back and forth.
 
-use crate::model::{Account, Provider};
+use crate::model::{Account, Provider, wait_for};
 
 /// How much sooner another account's quota must expire to take over.
 pub const STICKY: i64 = 5 * 60;
@@ -24,13 +24,13 @@ pub fn blocked_until(a: &Account, family: &str, now: i64) -> Option<i64> {
     if let Some(c) = a.cooldown_until.filter(|&c| c > now) {
         block(c);
     }
-    if let Some(&c) = a.model_cooldowns.get(family).filter(|&&c| c > now) {
+    if let Some(c) = wait_for(&a.model_cooldowns, family, now, |&c| c) {
         block(c);
     }
     if let Some(c) = a.capacity_until.filter(|&c| c > now) {
         block(c);
     }
-    if let Some(&c) = a.capacity_cooldowns.get(family).filter(|&&c| c > now) {
+    if let Some(c) = wait_for(&a.capacity_cooldowns, family, now, |&c| c) {
         block(c);
     }
     // (Its allowance out, its provider answering from usage credits:
@@ -80,9 +80,9 @@ pub fn paid_for(a: &Account, provider: Provider, family: &str, now: i64, has_cre
         && has_credential
         && a.paid_until(family, now).is_some()
         && a.cooldown_until.is_none_or(|c| c <= now)
-        && a.model_cooldowns.get(family).is_none_or(|&c| c <= now)
+        && wait_for(&a.model_cooldowns, family, now, |&c| c).is_none()
         && a.capacity_until.is_none_or(|c| c <= now)
-        && a.capacity_cooldowns.get(family).is_none_or(|&c| c <= now)
+        && wait_for(&a.capacity_cooldowns, family, now, |&c| c).is_none()
 }
 
 /// The account to use when none has allowance left ([`pick`] found none)

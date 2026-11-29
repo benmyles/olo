@@ -29,8 +29,12 @@ fn main() -> std::process::ExitCode {
             std::process::ExitCode::SUCCESS
         }
         Some("ctl") => {
+            // (No more than an asking holds: one longer is refused before
+            // it's decoded, never read to its end; Astra's second review,
+            // 2026-11-28, #43.)
             let mut line = String::new();
-            if std::io::stdin().read_to_string(&mut line).is_err() {
+            if std::io::stdin().take(host::MOST_SAID as u64 + 1).read_to_string(&mut line).is_err() || line.len() > host::MOST_SAID {
+                eprintln!("olo-pool-host: what was asked is longer than an asking is");
                 return std::process::ExitCode::FAILURE;
             }
             match host::ask_here(&line) {
@@ -58,9 +62,20 @@ fn main() -> std::process::ExitCode {
         // its sealed accounts and their key among it.)
         Some("forget") => {
             let config = olo_xdg::config_dir();
-            for name in
-                ["pool.vault", "pool.key", "pool.lock", "pool-ca.pem", "pool-ca.key", "pool-ca-bundle.pem", "pool-agy-ca.pem", "pool-agy-ca.key", "pool-clients.json", "pool-agy.env", "pool-agy.sh"]
-            {
+            for name in [
+                "pool.vault",
+                olo_token_pool::store::LATER,
+                "pool.key",
+                "pool.lock",
+                "pool-ca.pem",
+                "pool-ca.key",
+                "pool-ca-bundle.pem",
+                "pool-agy-ca.pem",
+                "pool-agy-ca.key",
+                "pool-clients.json",
+                "pool-agy.env",
+                "pool-agy.sh",
+            ] {
                 let _ = std::fs::remove_file(config.join(name));
             }
             let _ = std::fs::remove_file(olo_xdg::state_dir().join("pool-activity.json"));

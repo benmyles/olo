@@ -11,7 +11,7 @@
 //! socket and the answer back: no port, no token.
 
 use std::{
-    io::{BufRead, BufReader, Write},
+    io::Write,
     os::unix::net::{UnixListener, UnixStream},
     path::PathBuf,
     sync::Arc,
@@ -44,8 +44,15 @@ pub enum Ask {
     Carry { carried: Carried },
     /// An account's sign-in for a borrower ([`Shared::lend`]).
     Lend { id: String, at_least: i64 },
-    /// An account's sign-in given back whole ([`Shared::give_back`]).
-    GiveBack { id: String, to: String },
+    /// An account's sign-in given back whole ([`Shared::give_back`]); the
+    /// number of the sign-in asked for (`Account::login`), where the asker
+    /// knows it. The answer says the number of the one given back.
+    GiveBack {
+        id: String,
+        to: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        login: Option<i64>,
+    },
     /// Claim a reset credit on this keeper: either a specific account (`id`,
     /// manual) or any account of `provider` kept here for `family` (automatic,
     /// serialized under this pool's claim gate with durable `op_id` deduplication).
@@ -99,13 +106,13 @@ pub fn answer(shared: &Arc<Shared>, ask: Ask) -> Value {
                 None => failed("the pool there didn’t answer in time".into()),
             }
         }
-        Ask::GiveBack { id, to } => {
+        Ask::GiveBack { id, to, .. } => {
             if !shared.has_runtime() {
                 return failed("the pool gateway isn’t running yet".into());
             }
             let s = shared.clone();
             match shared.wait(async move { s.give_back(&id, &to).await }) {
-                Some(Ok(credential)) => json!({"credential": credential}),
+                Some(Ok((credential, login))) => json!({"credential": credential, "login": login}),
                 Some(Err(why)) => failed(why),
                 None => failed("the pool there didn’t answer in time".into()),
             }
@@ -172,20 +179,32 @@ fn hand_over(shared: &Arc<Shared>) -> Result<u32, HandOverError> {
     // copy has retired, so no reset claim can start or stay in flight across
     // the successor reading the vault (matching `apps/pool/src/ui.rs`).
     let _claims_held = shared.claims_closed(Duration::from_secs(30)).ok_or_else(|| HandOverError::Deferred("a reset credit claim is still under way; deferring upgrade".into()))?;
-    let listeners = shared.drain.for_a_copy().ok_or_else(|| HandOverError::Failed("nothing listens to hand over".into()))?;
+    let mut cmd = std::process::Command::new(&next);
+    cmd.arg("serve").env(KEPT_ENV, "1");
+    // (The sockets and the pipe inherited by the copy alone, never made
+    // inheritable here: `Drain::for_a_copy`.)
+    if !shared.drain.for_a_copy(&mut cmd) {
+        return Err(HandOverError::Failed("nothing listens to hand over".into()));
+    }
     // (The asking socket's name is the copy's from now: it won't start
     // while something answers there.)
     let _ = std::fs::remove_file(socket());
     let finishing = shared.drain.finishing();
     shared.flush();
-    let mut cmd = std::process::Command::new(&next);
-    cmd.arg("serve").env(crate::drain::LISTENERS_ENV, listeners).env(KEPT_ENV, "1");
-    if let Some(fd) = &finishing {
-        cmd.env(crate::drain::FINISHING_ENV, fd.as_raw_fd().to_string());
+    match &finishing {
+        Some(fd) => {
+            cmd.env(crate::drain::FINISHING_ENV, fd.as_raw_fd().to_string());
+            crate::drain::inherited_by(&mut cmd, vec![fd.as_raw_fd()]);
+        }
+        // (No pipe to tell it by: its pid, so the copy still knows another
+        // finishes beside it, and renews under the store's lock, as the
+        // desktop's does; Astra's second review, 2026-11-28, #10.)
+        None => {
+            cmd.env(crate::drain::PREDECESSOR_ENV, std::process::id().to_string());
+        }
     }
     let started = cmd.spawn();
     drop(finishing);
-    shared.drain.sealed();
     let child = match started {
         Ok(child) => child,
         Err(e) => {
@@ -242,11 +261,10 @@ pub fn serve_at(shared: Arc<Shared>, path: PathBuf) -> std::io::Result<()> {
         };
         for stream in listener.incoming() {
             let Ok(mut stream) = stream else { continue };
-            let _ = stream.set_read_timeout(Some(Duration::from_secs(30)));
-            let mut line = String::new();
-            if BufReader::new(&stream).read_line(&mut line).is_err() {
-                continue;
-            }
+            // (Whole within its time, and no longer than an asking is: one
+            // that dribbles in, or never ends, holds this, the only thread
+            // that takes them, no longer; Astra's second review, #43.)
+            let Ok(line) = read_said(&stream, SAID_WITHIN) else { continue };
             let ask = match serde_json::from_str::<Ask>(line.trim()) {
                 Ok(ask) => ask,
                 Err(e) => {
@@ -298,16 +316,87 @@ pub fn serve_at(shared: Arc<Shared>, path: PathBuf) -> std::io::Result<()> {
 /// `olo-pool-host ctl` does with its input.
 pub fn ask_here(line: &str) -> Result<String, String> {
     let mut stream = UnixStream::connect(socket()).map_err(|e| format!("The Token Pool isn’t running here ({e})."))?;
-    let _ = stream.set_read_timeout(Some(Duration::from_secs(120)));
     stream.write_all(format!("{}\n", line.trim()).as_bytes()).map_err(|e| e.to_string())?;
-    let mut said = String::new();
-    BufReader::new(&stream).read_line(&mut said).map_err(|e| e.to_string())?;
-    if said.trim().is_empty() { Err("The Token Pool here ended before it answered.".into()) } else { Ok(said) }
+    let said = read_said(&stream, Duration::from_secs(120))?;
+    if said.trim().is_empty() { Err("The Token Pool here ended before it answered.".into()) } else { Ok(format!("{said}\n")) }
+}
+
+/// The most one asking or answer on the control socket holds: every
+/// account's sign-in carried, with room to spare. Longer is refused before
+/// it's decoded (Astra's second review, 2026-11-28, #43).
+pub const MOST_SAID: usize = 16 << 20;
+
+/// How long an asking has to come whole.
+const SAID_WITHIN: Duration = Duration::from_secs(30);
+
+/// One line from `stream` (its newline left off): [`MOST_SAID`] bytes at
+/// most, whole within `within` (each read waits what's left of it), or why
+/// not. What follows the line, if anything, isn't read.
+pub fn read_said(stream: &UnixStream, within: Duration) -> Result<String, String> {
+    use std::io::Read as _;
+    let until = std::time::Instant::now() + within;
+    let mut said = Vec::new();
+    let mut chunk = vec![0u8; 64 << 10];
+    loop {
+        let left = until.saturating_duration_since(std::time::Instant::now());
+        if left.is_zero() {
+            return Err("It didn’t answer in time.".into());
+        }
+        stream.set_read_timeout(Some(left)).map_err(|e| e.to_string())?;
+        match (&mut &*stream).read(&mut chunk) {
+            Ok(0) => break,
+            Ok(n) => {
+                if let Some(end) = chunk[..n].iter().position(|&b| b == b'\n') {
+                    said.extend_from_slice(&chunk[..end]);
+                    break;
+                }
+                said.extend_from_slice(&chunk[..n]);
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => return Err("It didn’t answer in time.".into()),
+            Err(e) => return Err(e.to_string()),
+        }
+        if said.len() > MOST_SAID {
+            return Err("What it said is longer than an asking is.".into());
+        }
+    }
+    if said.len() > MOST_SAID {
+        return Err("What it said is longer than an asking is.".into());
+    }
+    String::from_utf8(said).map_err(|_| "What it said isn’t text.".to_owned())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// An asking on the control socket is read whole within its time and
+    /// no longer than one is, never to its end however long it runs, nor
+    /// waited on however slowly it comes (Astra's second review,
+    /// 2026-11-28, #43).
+    #[test]
+    fn an_asking_is_read_whole_in_its_time_and_no_longer() {
+        use std::io::Write as _;
+        let (mut a, b) = UnixStream::pair().unwrap();
+        a.write_all(b"{\"do\":\"status\"}\nmore").unwrap();
+        assert_eq!(read_said(&b, Duration::from_secs(5)).unwrap(), "{\"do\":\"status\"}");
+        // Too long: refused once it's past the most, never read to its end.
+        let (a, b) = UnixStream::pair().unwrap();
+        let writer = std::thread::spawn(move || {
+            let mut a = a;
+            let chunk = vec![b'x'; 1 << 20];
+            while a.write_all(&chunk).is_ok() {}
+        });
+        assert!(read_said(&b, Duration::from_secs(30)).unwrap_err().contains("longer"));
+        drop(b);
+        writer.join().unwrap();
+        // Slow: given up once its time is out, whatever it still sends.
+        let (mut a, b) = UnixStream::pair().unwrap();
+        a.write_all(b"{\"do\"").unwrap();
+        let started = std::time::Instant::now();
+        assert!(read_said(&b, Duration::from_millis(300)).unwrap_err().contains("in time"));
+        assert!(started.elapsed() < Duration::from_secs(5));
+    }
 
     /// What the desktop's pool asks over SSH reads as written: the upgrade
     /// it asks first (a program from before answers "not understood", and

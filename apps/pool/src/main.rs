@@ -223,6 +223,10 @@ fn status(port: u16, as_json: bool) -> std::process::ExitCode {
     if accounts.is_empty() {
         println!("No accounts in the pool.");
     }
+    // (Said as the window's cards say it, "Usage credits: last resort" or
+    // "never", the person's Never Use Usage Credits: Astra's review,
+    // 2026-11-28, #26.)
+    let credits_are = if v["never_credits"] == true { "never" } else { "last resort" };
     for a in accounts {
         let state = if let Some(why) = a["signed_out"].as_str() {
             format!("signed out ({why})")
@@ -230,8 +234,8 @@ fn status(port: u16, as_json: bool) -> std::process::ExitCode {
             "paused".into()
         } else if let Some(u) = a["blocked_until"].as_i64() {
             // (Answered from usage credits by its provider: the last
-            // the pool turns to.)
-            if a["paid_until"].as_i64().is_some() { format!("out of quota until {}, its usage credits the last resort", clock(u)) } else { format!("out of quota until {}", clock(u)) }
+            // the pool turns to, or never.)
+            if a["paid_until"].as_i64().is_some() { format!("out of quota until {}, usage credits: {credits_are}", clock(u)) } else { format!("out of quota until {}", clock(u)) }
         } else {
             "ready".into()
         };
@@ -514,6 +518,13 @@ fn main() -> std::process::ExitCode {
     // before anything of the pool's or a window's.
     if std::env::args_os().next().is_some_and(|a| std::path::Path::new(&a).file_name().is_some_and(|n| n == "xdg-open")) {
         return opener();
+    }
+    // Started as a separate sign-in's launcher, in Terminal
+    // (`signin::run`): the client's sign-in run with its environment set,
+    // and followed to its end; that alone, too.
+    if std::env::args_os().next().is_some_and(|a| std::path::Path::new(&a).file_name().is_some_and(|n| n == olo_token_pool::signin::LAUNCHER)) {
+        let args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
+        return std::process::ExitCode::from(olo_token_pool::signin::run(&args).clamp(0, 255) as u8);
     }
     // The demo (made-up accounts, for pictures and the lint) is no pool:
     // it listens on ports of its own, any that are free, never the

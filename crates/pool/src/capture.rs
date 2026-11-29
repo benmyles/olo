@@ -173,14 +173,134 @@ pub fn load(account: &str) -> Option<Capture> {
 /// this account it would use that one (Astra's review, 2026-11-28). It's
 /// removed, and the account is captured again (`Shared::capture_due`
 /// sees none), whatever the client's stamp says.
+/// Read as a capture's file only: a plain file (opened without waiting,
+/// no link followed: a pipe put there can't hold the gateway), no bigger
+/// than [`MAX_CAPTURE`], and read no further (Astra's review, 2026-11-28,
+/// #16).
 pub fn load_from(p: &Path) -> Option<Capture> {
-    let c: Capture = serde_json::from_slice(&std::fs::read(p).ok()?).ok()?;
-    if let Some(s) = c.requests.iter().find(|s| !templated(s)) {
-        tracing::warn!("pool: {}’s capture of {} carries a sign-in as it is: removed, to be captured again", c.provider.client(), s.host);
-        let _ = std::fs::remove_file(p);
+    load_tried(p, 1)
+}
+
+/// [`load_from`], read again up to `again` times where what was read was
+/// removed for a fit one written since (Astra's second review, 2026-11-28,
+/// #41: the reader said none, and none was kept, with a fit one there).
+fn load_tried(p: &Path, again: u32) -> Option<Capture> {
+    use std::{io::Read as _, os::unix::fs::OpenOptionsExt as _};
+    // (Read with the captures' lock shared: never one found missing as an
+    // unfit one is moved aside and a fit one back, `captures_lock`.)
+    let shared = captures_lock(p, false);
+    let file = std::fs::OpenOptions::new().read(true).custom_flags(libc::O_NONBLOCK | libc::O_NOFOLLOW).open(p).ok()?;
+    let read = file.metadata().ok()?;
+    if !read.is_file() || read.len() > MAX_CAPTURE {
+        tracing::warn!("pool: {} isn’t a capture (not a plain file, or bigger than one): not read", p.display());
         return None;
     }
+    // (Read through a borrow: the file stays open, its inode the one read,
+    // till it's compared with what's there; Astra's review, #23.)
+    let mut bytes = Vec::new();
+    (&file).take(MAX_CAPTURE + 1).read_to_end(&mut bytes).ok()?;
+    if bytes.len() as u64 > MAX_CAPTURE {
+        return None;
+    }
+    let c: Capture = serde_json::from_slice(&bytes).ok()?;
+    if let Some(s) = c.requests.iter().find(|s| !templated(s)) {
+        tracing::warn!("pool: {}’s capture of {} carries a sign-in as it is: removed, to be captured again", c.provider.client(), s.host);
+        drop(shared);
+        let replaced = remove_read(p, &read);
+        drop(file);
+        // (A fit one there now, written since: that one.)
+        return if replaced && again > 0 { load_tried(p, again - 1) } else { None };
+    }
     Some(c)
+}
+
+/// The captures' lock, beside them: shared to read one, alone to write or
+/// remove one, so no reader finds a capture missing while an unfit one is
+/// moved aside and a fit one put back (Astra's second review, 2026-11-28,
+/// #41). None where it can't be had (read and written as before then).
+fn captures_lock(p: &Path, alone: bool) -> Option<std::fs::File> {
+    use std::os::{fd::AsRawFd as _, unix::fs::OpenOptionsExt as _};
+    let f = std::fs::OpenOptions::new().create(true).truncate(false).write(true).mode(0o600).custom_flags(libc::O_CLOEXEC).open(p.parent()?.join(CAPTURES_LOCK)).ok()?;
+    loop {
+        // SAFETY: flock on a file we hold open.
+        if unsafe { libc::flock(f.as_raw_fd(), if alone { libc::LOCK_EX } else { libc::LOCK_SH }) } == 0 {
+            return Some(f);
+        }
+        if std::io::Error::last_os_error().kind() != std::io::ErrorKind::Interrupted {
+            return None;
+        }
+    }
+}
+
+/// The captures' lock's file ([`captures_lock`]).
+const CAPTURES_LOCK: &str = ".captures.lock";
+
+/// How many captures have been moved aside here (their names').
+static ASIDE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// The most a capture's file holds: a client's requests' heads, the few
+/// bodies the pool sends itself and the TLS offers (tens of kilobytes).
+const MAX_CAPTURE: u64 = 8 << 20;
+
+/// The file at `p` removed if it's still the one read (`read`, as it was
+/// opened, the file still open as it's compared), never a fit one written
+/// over it since (a capture made meanwhile, put in its place whole:
+/// removed with the name, it was lost, Astra's review, 2026-11-28, #16).
+/// Another there already is left as it is, untouched (Neon's review, #13:
+/// it was moved aside, and missed meanwhile). Else moved aside (one
+/// rename), then removed if it's the one read; one put there between the
+/// look and the move is put back (never over a newer), and where that
+/// can't be, kept aside, never removed (Astra's, #23: the only fit copy was
+/// removed when its link back failed). What fails is said in the log.
+fn remove_read(p: &Path, read: &std::fs::Metadata) -> bool {
+    use std::os::unix::fs::MetadataExt as _;
+    // (Alone: no capture written, and none read, meanwhile; #41.)
+    let _alone = captures_lock(p, true);
+    let is_read = |m: &std::fs::Metadata| m.dev() == read.dev() && m.ino() == read.ino();
+    match std::fs::symlink_metadata(p) {
+        Ok(m) if is_read(&m) => {}
+        // (Another there already, written since: that one.)
+        Ok(_) => return true,
+        Err(_) => return false,
+    }
+    let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    // (Under a name no other has, never over one kept aside before, a fit
+    // one that couldn't go back; #41.)
+    let mut aside = None;
+    for _ in 0..1000 {
+        let seq = ASIDE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let named = p.with_file_name(format!(".{name}.{}.{seq}.unfit", std::process::id()));
+        match crate::store::rename_new(p, &named) {
+            Ok(()) => {
+                aside = Some(named);
+                break;
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return false,
+            Err(e) => {
+                tracing::warn!("pool: couldn’t remove the capture {}: {e}", p.display());
+                return false;
+            }
+        }
+    }
+    let Some(aside) = aside else { return false };
+    if !std::fs::symlink_metadata(&aside).is_ok_and(|m| is_read(&m)) {
+        // A fit one, written since: back in its place, never over a newer
+        // (where one is, this is the older, and goes); kept aside where it
+        // can't go back.
+        match crate::store::rename_new(&aside, p) {
+            Ok(()) => return true,
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(e) => {
+                tracing::warn!("pool: couldn’t put the capture {} back ({e}): kept as {}", p.display(), aside.display());
+                return false;
+            }
+        }
+    }
+    if let Err(e) = std::fs::remove_file(&aside) {
+        tracing::warn!("pool: couldn’t remove the capture {}: {e}", aside.display());
+    }
+    std::fs::symlink_metadata(p).is_ok()
 }
 
 /// Keep `c` (readable by the person alone: it says what their clients send).
@@ -198,6 +318,8 @@ pub fn save_to(p: &Path, c: &Capture) -> Result<(), String> {
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }
     let text = serde_json::to_vec_pretty(c).map_err(|e| e.to_string())?;
+    // (Alone: never as an unfit one is moved aside and back, #41.)
+    let _alone = captures_lock(p, true);
     crate::store::write_private(p, &text).map_err(|e| e.to_string())
 }
 
@@ -2151,6 +2273,80 @@ mod tests {
         let fine = with("grant_type=refresh_token&refresh_token={{refresh_token}}&client_id=cid");
         save_to(&at, &fine).unwrap();
         assert_eq!(load_from(&at), Some(fine));
+    }
+
+    /// An unfit capture is removed only while it's the one read: a fit one
+    /// a capture worker wrote over it meanwhile stays (Astra's review,
+    /// 2026-11-28, #16: removed by name, it went too). And only a plain
+    /// file of a capture's size is read: a pipe there holds nothing up.
+    #[test]
+    fn an_unfit_capture_is_removed_never_a_fit_one_written_since() {
+        let capture = |authorization: &str| Capture {
+            provider: Provider::Antigravity,
+            version: "1.5.18".into(),
+            installed: "agy 1.5.18 4242 1764300000".into(),
+            account: "acc".into(),
+            at: 1_764_300_000,
+            requests: vec![Sent {
+                run: "print".into(),
+                host: "cloudcode-pa.googleapis.com".into(),
+                method: "POST".into(),
+                target: "/v1internal:loadCodeAssist".into(),
+                headers: vec![("Authorization".into(), authorization.into())],
+                body: String::new(),
+                body_len: 0,
+                alpn: vec![],
+                suites: vec![],
+                schemes: vec![],
+                passed_on: false,
+            }],
+            account_uuid: None,
+            hellos: vec![],
+        };
+        let dir = tempfile::Builder::new().prefix("olo-pool-capture-race-").tempdir_in("/var/tmp").unwrap();
+        let at = dir.path().join("acc.json");
+        std::fs::write(&at, serde_json::to_vec(&capture("Bearer ya29.another-accounts-token")).unwrap()).unwrap();
+        let read = std::fs::metadata(&at).unwrap();
+        // Written over as it was read: the fit one stays, whole, and is
+        // never moved meanwhile (Neon's review, #13).
+        let fine = capture("Bearer {{access_token}}");
+        save_to(&at, &fine).unwrap();
+        let fit = std::fs::metadata(&at).unwrap();
+        assert!(remove_read(&at, &read), "a fit one written since not said to be there");
+        assert_eq!(load_from(&at), Some(fine.clone()), "the fit capture written since was removed");
+        assert_eq!(std::os::unix::fs::MetadataExt::ino(&std::fs::metadata(&at).unwrap()), std::os::unix::fs::MetadataExt::ino(&fit), "the fit capture moved");
+        // Still the one read: removed.
+        std::fs::write(&at, serde_json::to_vec(&capture("Bearer ya29.another-accounts-token")).unwrap()).unwrap();
+        let read = std::fs::metadata(&at).unwrap();
+        remove_read(&at, &read);
+        assert!(!at.exists());
+        // Nothing left aside either way.
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().filter(|e| e.as_ref().unwrap().file_name() != CAPTURES_LOCK).count(), 0);
+        // A fit one kept aside before, where it couldn't go back, under the
+        // name the next would take: never written over (Astra's second
+        // review, #41).
+        std::fs::write(&at, serde_json::to_vec(&capture("Bearer ya29.another-accounts-token")).unwrap()).unwrap();
+        let read = std::fs::metadata(&at).unwrap();
+        let next = ASIDE.load(std::sync::atomic::Ordering::Relaxed);
+        let kept = dir.path().join(format!(".acc.json.{}.{next}.unfit", std::process::id()));
+        std::fs::write(&kept, b"a fit one kept aside").unwrap();
+        remove_read(&at, &read);
+        assert_eq!(std::fs::read(&kept).unwrap(), b"a fit one kept aside", "one kept aside written over");
+        std::fs::remove_file(&kept).unwrap();
+        // A pipe, a folder, one too big: not read, at once.
+        let c = std::ffi::CString::new(at.as_os_str().as_encoded_bytes()).unwrap();
+        // SAFETY: a NUL-terminated path.
+        assert_eq!(unsafe { libc::mkfifo(c.as_ptr(), 0o600) }, 0);
+        assert_eq!(load_from(&at), None);
+        assert!(at.exists(), "a pipe isn't a capture to remove");
+        std::fs::remove_file(&at).unwrap();
+        std::fs::create_dir(&at).unwrap();
+        assert_eq!(load_from(&at), None);
+        std::fs::remove_dir(&at).unwrap();
+        let mut big = serde_json::to_vec(&fine).unwrap();
+        big.resize(MAX_CAPTURE as usize + 1, b' ');
+        std::fs::write(&at, big).unwrap();
+        assert_eq!(load_from(&at), None);
     }
 
     /// The program found is one this user can run: a file of its name

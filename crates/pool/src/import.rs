@@ -49,21 +49,89 @@ fn capitalized(s: &str) -> String {
 /// no sign-in, and isn't read whole.
 const MAX_SIGN_IN: u64 = 1 << 20;
 
+/// Where a sign-in's files are read: this computer's own client's, links
+/// followed (a dotfiles folder may hold them as links); or a separate
+/// sign-in's, beneath its private directory and through no link at all,
+/// its folders' no more than its file's ([`open_beneath`]), where one is
+/// planted.
+#[derive(Clone, Copy)]
+enum Within<'a> {
+    Anywhere,
+    Private(&'a Path),
+}
+
+/// `path`, beneath the private directory `base`, opened for reading
+/// through no link: `base` itself, then each folder after it and the file,
+/// each opened from the one before (`openat`) with links refused
+/// (`O_NOFOLLOW`). Only the last name was before, so a folder of the
+/// sign-in's planted as a link (its `.gemini` to the person's own) was
+/// read through (Astra's review, 2026-11-28, #15). None: not there (yet).
+/// Opened without waiting, as [`bytes`] opens.
+fn open_beneath(base: &Path, path: &Path) -> std::io::Result<Option<std::fs::File>> {
+    use std::{
+        ffi::CString,
+        os::{fd::FromRawFd as _, unix::ffi::OsStrExt as _},
+        path::Component,
+    };
+    let names: Vec<CString> = match path.strip_prefix(base) {
+        Ok(rest) => rest
+            .components()
+            .map(|c| match c {
+                Component::Normal(n) => CString::new(n.as_bytes()).map_err(|_| std::io::ErrorKind::InvalidInput.into()),
+                _ => Err(std::io::Error::from(std::io::ErrorKind::InvalidInput)),
+            })
+            .collect::<std::io::Result<_>>()?,
+        Err(_) => return Err(std::io::ErrorKind::InvalidInput.into()),
+    };
+    let Some((file, folders)) = names.split_last() else { return Err(std::io::ErrorKind::InvalidInput.into()) };
+    let opened = |fd: libc::c_int| if fd < 0 { Err(std::io::Error::last_os_error()) } else { Ok(fd) };
+    let folder = libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC;
+    let base = CString::new(base.as_os_str().as_bytes()).map_err(|_| std::io::Error::from(std::io::ErrorKind::InvalidInput))?;
+    let gone = |e: &std::io::Error| e.kind() == std::io::ErrorKind::NotFound;
+    // SAFETY: open and openat on NUL-terminated names, each descriptor
+    // they give owned once (`OwnedFd`), closed as the next replaces it.
+    unsafe {
+        let mut at = match opened(libc::open(base.as_ptr(), folder)) {
+            Ok(fd) => std::os::fd::OwnedFd::from_raw_fd(fd),
+            Err(e) if gone(&e) => return Ok(None),
+            Err(e) => return Err(e),
+        };
+        for name in folders {
+            at = match opened(libc::openat(std::os::fd::AsRawFd::as_raw_fd(&at), name.as_ptr(), folder)) {
+                Ok(fd) => std::os::fd::OwnedFd::from_raw_fd(fd),
+                Err(e) if gone(&e) => return Ok(None),
+                Err(e) => return Err(e),
+            };
+        }
+        match opened(libc::openat(std::os::fd::AsRawFd::as_raw_fd(&at), file.as_ptr(), libc::O_RDONLY | libc::O_NONBLOCK | libc::O_NOFOLLOW | libc::O_CLOEXEC)) {
+            Ok(fd) => Ok(Some(std::fs::File::from_raw_fd(fd))),
+            Err(e) if gone(&e) => Ok(None),
+            Err(e) => Err(e),
+        }
+    }
+}
+
 /// The file at `path`, if there is one: a sign-in's, so a plain file of a
 /// sign-in's size. Opened without waiting (a pipe or a device put there
 /// can't hold the reader, and with it Cancel and the wait's end) and read
-/// no further than that size. A link is followed only where `follow`
+/// no further than that size. A link is followed only `Within::Anywhere`
 /// (the person's own client's files, which a dotfiles folder may hold
 /// as links; never in a sign-in's private directory, where one is
 /// planted).
-fn bytes(path: &Path, follow: bool) -> Result<Option<Vec<u8>>, String> {
+fn bytes(path: &Path, within: Within) -> Result<Option<Vec<u8>>, String> {
     use std::{io::Read as _, os::unix::fs::OpenOptionsExt as _};
     let couldnt = |e: std::io::Error| format!("Couldn’t read {}: {e}", path.display());
-    let flags = libc::O_NONBLOCK | if follow { 0 } else { libc::O_NOFOLLOW };
-    let file = match std::fs::OpenOptions::new().read(true).custom_flags(flags).open(path) {
-        Ok(f) => f,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(e) => return Err(couldnt(e)),
+    let file = match within {
+        Within::Anywhere => match std::fs::OpenOptions::new().read(true).custom_flags(libc::O_NONBLOCK).open(path) {
+            Ok(f) => f,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(e) => return Err(couldnt(e)),
+        },
+        Within::Private(base) => match open_beneath(base, path) {
+            Ok(Some(f)) => f,
+            Ok(None) => return Ok(None),
+            Err(e) => return Err(couldnt(e)),
+        },
     };
     if !file.metadata().map_err(couldnt)?.is_file() {
         return Err(format!("{} isn’t a file.", path.display()));
@@ -76,9 +144,11 @@ fn bytes(path: &Path, follow: bool) -> Result<Option<Vec<u8>>, String> {
     Ok(Some(b))
 }
 
-/// What a sign-in's file at `path` says, as JSON (`follow`: [`bytes`]).
-fn read(path: &Path, follow: bool) -> Result<Value, Unread> {
-    let bytes = bytes(path, follow).map_err(Unread::Never)?.ok_or_else(|| Unread::NotYet(NO_SIGN_IN.to_owned()))?;
+/// What a sign-in's file at `path` says, as JSON (`within`: [`bytes`]).
+/// One that's empty is none yet (a client makes it, then writes it: Neon's
+/// review, 2026-11-28, #11).
+fn read(path: &Path, within: Within) -> Result<Value, Unread> {
+    let bytes = bytes(path, within).map_err(Unread::File)?.filter(|b| !b.is_empty()).ok_or_else(|| Unread::NotYet(NO_SIGN_IN.to_owned()))?;
     serde_json::from_slice(&bytes).map_err(|_| Unread::NotYet(format!("{} isn’t a sign-in this version understands.", path.display())))
 }
 
@@ -88,18 +158,45 @@ pub enum Unread {
     /// None there (yet), or one being written (half of one isn't JSON):
     /// a separate sign-in's is looked at again.
     NotYet(String),
-    /// There, and never to be read: not a plain file, too big for a
-    /// sign-in, unreadable, or a sign-in of a kind the pool can't use.
-    /// The wait for a separate one ends at once, saying so.
+    /// There, whole, and never to be read: a sign-in of a kind the pool
+    /// can't use. The wait for a separate one ends once it's written whole,
+    /// saying so.
     Never(String),
+    /// Its file can't be read as one, however long it's waited for: not a
+    /// plain file, too big for a sign-in, unreadable, or reached through a
+    /// link. The wait for a separate one ends at once, saying so, as it
+    /// begins or whenever it's seen (Astra's second review, 2026-11-28,
+    /// #35: only a sign-in was looked for then, and this waited twenty
+    /// minutes).
+    File(String),
 }
 
 impl Unread {
     pub fn text(self) -> String {
         match self {
-            Unread::NotYet(e) | Unread::Never(e) => e,
+            Unread::NotYet(e) | Unread::Never(e) | Unread::File(e) => e,
         }
     }
+
+    /// Nothing there yet (no file, or no folder of it), as against one
+    /// there and not whole: written whole as that, it's never a sign-in.
+    pub fn absent(&self) -> bool {
+        matches!(self, Unread::NotYet(e) if e == NO_SIGN_IN)
+    }
+}
+
+/// What `path` beneath the private directory `dir` holds, if it's a plain
+/// file of no more than `most` bytes, opened as a separate sign-in's are
+/// ([`open_beneath`]: no link followed, no wait).
+pub(crate) fn read_beneath(dir: &Path, path: &Path, most: usize) -> Option<Vec<u8>> {
+    use std::io::Read as _;
+    let file = open_beneath(dir, path).ok()??;
+    if !file.metadata().ok()?.is_file() {
+        return None;
+    }
+    let mut b = Vec::new();
+    file.take(most as u64 + 1).read_to_end(&mut b).ok()?;
+    (b.len() <= most).then_some(b)
 }
 
 /// Claude Code's sign-in in `dir` (its config directory), its account's
@@ -108,8 +205,8 @@ impl Unread {
 /// [`this_computer`]) or else beside it in `dir`. Never a directory's
 /// parent's: for a separate sign-in that was the runtime directory's, or
 /// /var/tmp's, any account's (Astra's review, 2026-11-28).
-fn read_claude_with(dir: &Path, home_meta: Option<&Path>, follow: bool) -> Result<Found, Unread> {
-    let v = read(&dir.join(".credentials.json"), follow)?;
+fn read_claude_with(dir: &Path, home_meta: Option<&Path>, within: Within) -> Result<Found, Unread> {
+    let v = read(&dir.join(".credentials.json"), within)?;
     let o = &v["claudeAiOauth"];
     let access = o["accessToken"].as_str().filter(|s| !s.is_empty()).ok_or_else(|| Unread::Never("Claude Code is signed in with an API key, not a subscription.".to_owned()))?;
     // Its account details, read as its sign-in is: a plain file, of a
@@ -124,7 +221,7 @@ fn read_claude_with(dir: &Path, home_meta: Option<&Path>, follow: bool) -> Resul
     let account = [home_meta, Some(own.as_path())]
         .into_iter()
         .flatten()
-        .find_map(|p| bytes(p, follow).ok().flatten().and_then(|b| serde_json::from_slice::<Value>(&b).ok()).map(|v| v["oauthAccount"].clone()).filter(Value::is_object))
+        .find_map(|p| bytes(p, within).ok().flatten().and_then(|b| serde_json::from_slice::<Value>(&b).ok()).map(|v| v["oauthAccount"].clone()).filter(Value::is_object))
         .unwrap_or(Value::Null);
     Ok(Found {
         provider: Provider::Claude,
@@ -137,16 +234,16 @@ fn read_claude_with(dir: &Path, home_meta: Option<&Path>, follow: bool) -> Resul
 
 /// Claude Code's sign-in in its config directory `dir` on this computer.
 pub fn read_claude(dir: &Path, home_meta: Option<&Path>) -> Result<Found, String> {
-    read_claude_with(dir, home_meta, true).map_err(Unread::text)
+    read_claude_with(dir, home_meta, Within::Anywhere).map_err(Unread::text)
 }
 
 /// Codex's sign-in in `dir` (its home directory).
 pub fn read_codex(dir: &Path) -> Result<Found, String> {
-    read_codex_with(dir, true).map_err(Unread::text)
+    read_codex_with(dir, Within::Anywhere).map_err(Unread::text)
 }
 
-fn read_codex_with(dir: &Path, follow: bool) -> Result<Found, Unread> {
-    let v = read(&dir.join("auth.json"), follow)?;
+fn read_codex_with(dir: &Path, within: Within) -> Result<Found, Unread> {
+    let v = read(&dir.join("auth.json"), within)?;
     let t = &v["tokens"];
     let access = t["access_token"].as_str().filter(|s| !s.is_empty()).ok_or_else(|| Unread::Never("Codex is signed in with an API key, not ChatGPT.".to_owned()))?;
     let claims = t["id_token"].as_str().and_then(jwt_claims).unwrap_or(Value::Null);
@@ -235,12 +332,12 @@ pub fn parse_agy_token(bytes: &[u8], kept: &str) -> Result<Found, String> {
 /// Antigravity's sign-in in `dir` (`$HOME/.gemini/antigravity-cli`): its
 /// file.
 pub fn read_agy(dir: &Path) -> Result<Found, String> {
-    read_agy_with(dir, true).map_err(Unread::text)
+    read_agy_with(dir, Within::Anywhere).map_err(Unread::text)
 }
 
-fn read_agy_with(dir: &Path, follow: bool) -> Result<Found, Unread> {
+fn read_agy_with(dir: &Path, within: Within) -> Result<Found, Unread> {
     let path = dir.join(AGY_FILE);
-    let bytes = bytes(&path, follow).map_err(Unread::Never)?.ok_or_else(|| Unread::NotYet(NO_SIGN_IN.to_owned()))?;
+    let bytes = bytes(&path, within).map_err(Unread::File)?.filter(|b| !b.is_empty()).ok_or_else(|| Unread::NotYet(NO_SIGN_IN.to_owned()))?;
     // (One half written isn't JSON: looked at again. One whole without
     // an access token isn't one the pool can use.)
     serde_json::from_slice::<Value>(&bytes).map_err(|_| Unread::NotYet(format!("{} isn’t a sign-in this version understands.", path.display())))?;
@@ -265,7 +362,7 @@ fn agy_here(keyring: Keyring, dir: &Path) -> Result<Found, String> {
         Keyring::Failed(e) => Some(format!("Couldn’t ask the login keyring for Antigravity’s sign-in: {e}")),
     };
     let path = dir.join(AGY_FILE);
-    match bytes(&path, true) {
+    match bytes(&path, Within::Anywhere) {
         Ok(Some(b)) => parse_agy_token(&b, &path.display().to_string()).map_err(|e| unread.unwrap_or(e)),
         Ok(None) => Err(unread.unwrap_or_else(|| AGY_SIGNED_OUT.to_owned())),
         Err(e) => Err(unread.unwrap_or(e)),
@@ -294,8 +391,9 @@ trait Secrets {
     /// whether it did.
     fn unlock(&self) -> Result<bool, String>;
     /// What its login keyring keeps under `attributes`, as go-keyring
-    /// finds it (`secrets::lookup_login`).
-    fn lookup(&self, attributes: &[(&str, &str)]) -> Result<Option<Vec<u8>>, Shut>;
+    /// finds it (`secrets::lookup_login`), and whether that keyring was
+    /// opened as it looked (its own prompt answered: `Login::unlocked`).
+    fn lookup(&self, attributes: &[(&str, &str)]) -> (Result<Option<Vec<u8>>, Shut>, bool);
 }
 
 /// Why a keyring gave nothing back.
@@ -328,14 +426,17 @@ fn ask_keyring_with(s: &impl Secrets, attributes: &[(&str, &str)]) -> Asked {
             Err(e) => return Asked { keyring: Keyring::Failed(e), unlocked },
         }
     }
-    let keyring = match s.lookup(attributes) {
+    // (Its own prompt answered as it was looked in: opened, whatever's
+    // found there, Astra's review, 2026-11-28, #21.)
+    let (looked, opened) = s.lookup(attributes);
+    let keyring = match looked {
         Ok(Some(b)) => Keyring::Kept(b),
         Ok(None) => Keyring::Absent,
         Err(Shut::Locked) => Keyring::Locked,
         Err(Shut::TooBig) => Keyring::TooBig,
         Err(Shut::Failed(e)) => Keyring::Failed(e),
     };
-    Asked { keyring, unlocked }
+    Asked { keyring, unlocked: unlocked || opened }
 }
 
 /// The session's keyring, on its bus.
@@ -356,9 +457,10 @@ impl Secrets for Session {
         olo_system::secrets::unlock().map_err(|e| e.to_string())
     }
 
-    fn lookup(&self, attributes: &[(&str, &str)]) -> Result<Option<Vec<u8>>, Shut> {
+    fn lookup(&self, attributes: &[(&str, &str)]) -> (Result<Option<Vec<u8>>, Shut>, bool) {
         use olo_system::Error;
-        olo_system::secrets::lookup_login(attributes, MAX_SIGN_IN as usize).map_err(|e| {
+        let login = olo_system::secrets::lookup_login(attributes, MAX_SIGN_IN as usize);
+        let found = login.found.map_err(|e| {
             let said = Said {
                 too_big: matches!(&e, Error::Failure(m) if m == olo_system::secrets::TOO_BIG),
                 failure: match &e {
@@ -372,7 +474,8 @@ impl Secrets for Session {
                 text: e.to_string(),
             };
             shut(said, olo_system::secrets::locked)
-        })
+        });
+        (found, login.unlocked)
     }
 }
 
@@ -456,36 +559,18 @@ fn separate_base(runtime: Option<&std::ffi::OsStr>) -> PathBuf {
     runtime.and_then(|r| r.to_str()).map(PathBuf::from).filter(|p| p.is_absolute() && !p.to_string_lossy().contains(':')).unwrap_or_else(|| PathBuf::from("/var/tmp"))
 }
 
+/// What a separate sign-in's private directory's name begins with: only
+/// such a one is ever removed (`discard`) or run (`signin::run`).
+pub(crate) const SEPARATE_PREFIX: &str = "olo-pool-signin-";
+
 /// A new private directory for a separate sign-in (`separate_base`).
 pub fn separate_dir() -> Result<PathBuf, String> {
     use std::os::unix::fs::DirBuilderExt;
     let base = separate_base(std::env::var_os("XDG_RUNTIME_DIR").as_deref());
-    let dir = base.join(format!("olo-pool-signin-{}", crate::store::new_id()));
+    let dir = base.join(format!("{SEPARATE_PREFIX}{}", crate::store::new_id()));
     std::fs::DirBuilder::new().mode(0o700).create(&dir).map_err(|e| format!("Couldn’t make {}: {e}", dir.display()))?;
     Ok(dir)
 }
-
-/// What a separate Antigravity sign-in is never given of the environment:
-/// the keyring's (`GNOME_KEYRING_CONTROL`), the pool's proxy and its
-/// certificate ("Antigravity uses the pool" gives agy `HTTPS_PROXY`,
-/// `AGY_CA_CERT` and the rest), and every other way agy signs in without
-/// one: an API key, or Application Default Credentials (`AGY_ADC_AUTH`,
-/// and the file `GOOGLE_APPLICATION_CREDENTIALS` names).
-const AGY_UNSET: &[&str] = &[
-    "GNOME_KEYRING_CONTROL",
-    "HTTPS_PROXY",
-    "HTTP_PROXY",
-    "ALL_PROXY",
-    "https_proxy",
-    "http_proxy",
-    "all_proxy",
-    "SSL_CERT_FILE",
-    "AGY_CA_CERT",
-    "GEMINI_API_KEY",
-    "GOOGLE_API_KEY",
-    "AGY_ADC_AUTH",
-    "GOOGLE_APPLICATION_CREDENTIALS",
-];
 
 /// The socket a client that's to find no session bus is told is its bus:
 /// one in its own directory, never made ([`no_bus_address`]).
@@ -519,10 +604,10 @@ fn bus_value(path: &Path) -> String {
     out
 }
 
-/// Where a separate Antigravity sign-in's opener is, in its directory:
-/// first on agy's PATH, so the `xdg-open` agy opens its sign-in page with
-/// is Token Pool ([`opening`]).
-const OPENER_DIR: &str = "bin";
+/// Where a separate sign-in's own programs are, in its directory: its
+/// launcher, and Antigravity's opener, first on agy's PATH, so the
+/// `xdg-open` agy opens its sign-in page with is Token Pool ([`opening`]).
+pub(crate) const OPENER_DIR: &str = "bin";
 
 /// The variable a separate Antigravity sign-in's opener finds the
 /// person's own environment in: a JSON object of each of `PERSON` and its
@@ -536,110 +621,82 @@ pub const OPENER_ENV: &str = "OLO_POOL_OPENER_ENV";
 /// a new browser in the sign-in's home (Olo's Chrome keeps its profile in
 /// `$XDG_CONFIG_HOME/google-chrome`: an empty one, removed with the
 /// directory under the browser showing it). Nothing secret: no key or
-/// proxy's password goes into `OPENER_ENV`.
-const PERSON: &[&str] = &["PATH", "HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME", "DBUS_SESSION_BUS_ADDRESS", "BROWSER"];
+/// proxy's password goes into `OPENER_ENV` (the person's own proxy the
+/// browser has from agy, as its own environment).
+pub(crate) const PERSON: &[&str] = &["PATH", "HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME", "DBUS_SESSION_BUS_ADDRESS", "BROWSER"];
 
-/// The person's own `PERSON`, as this process has them (Token Pool's,
-/// the session's, as Terminal has them). One that isn't text can't go
-/// back whole, and isn't changed to be: the sign-in isn't begun.
-fn person() -> Result<Vec<(&'static str, Option<String>)>, String> {
-    PERSON
-        .iter()
-        .map(|&k| match std::env::var_os(k) {
-            None => Ok((k, None)),
-            Some(v) => v.into_string().map(|v| (k, Some(v))).map_err(|_| format!("Your {k} isn’t text, so a sign-in couldn’t give it back to your browser.")),
-        })
-        .collect()
-}
-
-/// The command that signs `p`'s client in, keeping it in `dir` (run in
-/// Terminal, where the person can follow it). Claude Code and Codex are
-/// told where to keep it, and open their pages as the person does.
-/// Antigravity has no setting for where it keeps its sign-in, so it's
-/// given a home of its own (and XDG directories: agy keeps its plugins'
-/// secrets in the config one), a session bus that isn't there (`NO_BUS`),
-/// so no keyring is found, none of `AGY_UNSET`, and, first on its PATH and
-/// as its `BROWSER`, the `xdg-open` it opens its sign-in page with, Token
-/// Pool (`prepare_sign_in`), which opens it with the person's own
-/// environment (`OPENER_ENV`). The display's (`WAYLAND_DISPLAY`,
-/// `XDG_RUNTIME_DIR`) it keeps. agy is found where the person has it
-/// before its home is changed (on the PATH, or in `~/.local/bin`, which
-/// the service's PATH may lack): missing, the sign-in isn't begun (Terminal
-/// would end at once, and the wait for it last twenty minutes).
-pub fn sign_in_command(p: Provider, dir: &Path) -> Result<Vec<String>, String> {
-    sign_in_command_with(p, dir, person, || crate::capture::on_path("agy"))
-}
-
-/// [`sign_in_command`], the person's `PERSON` and agy asked for as
-/// they're needed: Antigravity's only. (Claude Code's and Codex's had
-/// come to fail on a `BROWSER` that isn't text, which neither uses:
-/// Astra's review, 2026-11-28.)
-fn sign_in_command_with(p: Provider, dir: &Path, person: impl FnOnce() -> Result<Vec<(&'static str, Option<String>)>, String>, agy: impl FnOnce() -> Option<PathBuf>) -> Result<Vec<String>, String> {
+/// The file `p`'s client writes its sign-in to, in a separate sign-in's
+/// directory `dir`: the folder it's in, and its name.
+pub(crate) fn sign_in_file(p: Provider, dir: &Path) -> (PathBuf, &'static str) {
     match p {
-        Provider::Antigravity => {
-            let agy = agy().ok_or("Antigravity’s agy isn’t installed here (on your PATH or in ~/.local/bin).")?;
-            command_for(p, dir, &person()?, Some(&agy))
-        }
-        Provider::Claude | Provider::Codex => command_for(p, dir, &[], None),
+        Provider::Claude => (dir.to_path_buf(), ".credentials.json"),
+        Provider::Codex => (dir.to_path_buf(), "auth.json"),
+        Provider::Antigravity => (dir.join(".gemini/antigravity-cli"), AGY_FILE),
     }
 }
 
-/// [`sign_in_command`], for a person with these `PERSON`, agy at `agy`.
-fn command_for(p: Provider, dir: &Path, person: &[(&str, Option<String>)], agy: Option<&Path>) -> Result<Vec<String>, String> {
-    let d = dir.display();
-    Ok(match p {
-        Provider::Claude => vec!["/usr/bin/env".into(), format!("CLAUDE_CONFIG_DIR={d}"), "claude".into(), "auth".into(), "login".into()],
-        Provider::Codex => vec!["/usr/bin/env".into(), format!("CODEX_HOME={d}"), "codex".into(), "-c".into(), "cli_auth_credentials_store=\"file\"".into(), "login".into()],
-        Provider::Antigravity => {
-            let agy = agy.and_then(Path::to_str).ok_or("Antigravity’s agy isn’t installed here.")?;
-            let bin = dir.join(OPENER_DIR);
-            let bin = bin.to_str().filter(|b| !b.contains(':')).ok_or_else(|| format!("{} can’t go on a PATH.", bin.display()))?;
-            let path = person.iter().find(|(k, _)| *k == "PATH").and_then(|(_, v)| v.clone()).filter(|p| !p.is_empty()).unwrap_or_else(|| "/usr/local/bin:/usr/bin:/bin".into());
-            let theirs: Map<String, Value> = person.iter().map(|(k, v)| ((*k).to_owned(), v.clone().map_or(Value::Null, Value::String))).collect();
-            let mut argv = vec!["/usr/bin/env".to_owned()];
-            for v in AGY_UNSET {
-                argv.extend(["-u".to_owned(), (*v).to_owned()]);
-            }
-            argv.extend([
-                format!("HOME={d}"),
-                format!("XDG_CONFIG_HOME={d}/.config"),
-                format!("XDG_DATA_HOME={d}/.local/share"),
-                format!("XDG_CACHE_HOME={d}/.cache"),
-                format!("XDG_STATE_HOME={d}/.local/state"),
-                format!("DBUS_SESSION_BUS_ADDRESS={}", no_bus_address(dir)),
-                format!("PATH={bin}:{path}"),
-                format!("BROWSER={bin}/xdg-open"),
-                format!("{OPENER_ENV}={}", Value::Object(theirs)),
-                agy.to_owned(),
-            ]);
-            argv
-        }
-    })
+/// The command that signs `p`'s client in, keeping it in `dir`, run in
+/// Terminal, where the person can follow it: Token Pool's own program as
+/// the sign-in's launcher (`bin/olo-pool-sign-in DIR`, `signin::run`),
+/// which reads what to run from `dir` (`prepare_sign_in`) and sets the
+/// client's environment itself (`signin::environment`), nothing of it in
+/// Terminal's argv (it was `/usr/bin/env`'s, the person's own
+/// environment for the opener with it: Astra's review, 2026-11-28).
+pub fn sign_in_command(dir: &Path) -> Vec<String> {
+    vec![dir.join(OPENER_DIR).join(crate::signin::LAUNCHER).display().to_string(), dir.display().to_string()]
 }
 
-/// What `p`'s sign-in in `dir` needs there before it runs: Antigravity's,
-/// its opener (`bin/xdg-open`, a link to Token Pool's own program, which
-/// started by that name does [`opening`]'s). It goes with the directory
-/// (`discard`: the link, never what it names).
-pub fn prepare_sign_in(p: Provider, dir: &Path) -> Result<(), String> {
-    match p {
-        Provider::Claude | Provider::Codex => Ok(()),
-        Provider::Antigravity => {
-            let exe = std::env::current_exe().map_err(|e| format!("Couldn’t find Token Pool’s program: {e}"))?;
-            make_opener(dir, &exe)
-        }
-    }
+/// What `p`'s sign-in in `dir` needs there before it runs: `bin`, with its
+/// launcher (`bin/olo-pool-sign-in`) and, Antigravity's, its opener
+/// (`bin/xdg-open`), links to Token Pool's own program, which started by
+/// those names does `signin::run`'s and [`opening`]'s; the folder its
+/// client keeps the sign-in in, made, so it's watched from the start
+/// (`signin::wait`); and what the launcher runs (`signin::Spec`, the pool's
+/// own proxy, `proxy_port`, and certificates named in it). It all goes with
+/// the directory (`discard`: the links, never what they name). agy is found
+/// where the person has it before its home is changed (on the PATH, or in
+/// `~/.local/bin`, which the service's PATH may lack): missing, the sign-in
+/// isn't begun (Terminal would end at once). Nor is one whose person's
+/// `PERSON` can't be given back (one that isn't text), as the launcher
+/// would find it.
+pub fn prepare_sign_in(p: Provider, dir: &Path, proxy_port: u16) -> Result<(), String> {
+    let exe = std::env::current_exe().map_err(|e| format!("Couldn’t find Token Pool’s program: {e}"))?;
+    prepare_sign_in_with(p, dir, proxy_port, &exe, || crate::capture::on_path("agy"), &|k| std::env::var_os(k))
 }
 
-/// `dir`'s `bin/xdg-open`, a link to `exe` (to the program at its path,
+/// [`prepare_sign_in`], with Token Pool's program at `exe`, agy found by
+/// `agy` (asked for Antigravity's alone), and the person's environment as
+/// `own` says it.
+fn prepare_sign_in_with(p: Provider, dir: &Path, proxy_port: u16, exe: &Path, agy: impl FnOnce() -> Option<PathBuf>, own: &dyn Fn(&str) -> Option<std::ffi::OsString>) -> Result<(), String> {
+    use std::os::unix::fs::DirBuilderExt;
+    let agy = match p {
+        Provider::Antigravity => Some(agy().ok_or("Antigravity’s agy isn’t installed here (on your PATH or in ~/.local/bin).")?),
+        Provider::Claude | Provider::Codex => None,
+    };
+    let spec = crate::signin::spec(p, agy.as_deref(), proxy_port, own)?;
+    // (What the launcher will set, found settable now, as it will be.)
+    crate::signin::environment(&spec, dir, own)?;
+    make_links(dir, exe, p == Provider::Antigravity)?;
+    let (folder, _) = sign_in_file(p, dir);
+    std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&folder).map_err(|e| format!("Couldn’t make {}: {e}", folder.display()))?;
+    let spec = serde_json::to_vec(&spec).map_err(|e| e.to_string())?;
+    crate::store::write_private(&dir.join(crate::signin::SPEC), &spec).map_err(|e| format!("Couldn’t keep what the sign-in runs: {e}"))
+}
+
+/// `dir`'s `bin`, with its launcher (`bin/olo-pool-sign-in`) and, where
+/// `opener`, `bin/xdg-open`: links to `exe` (to the program at its path,
 /// where an upgrade replaced the one running: the new one).
-fn make_opener(dir: &Path, exe: &Path) -> Result<(), String> {
+fn make_links(dir: &Path, exe: &Path, opener: bool) -> Result<(), String> {
     use std::os::unix::fs::DirBuilderExt;
     let exe = exe.to_str().and_then(|s| s.strip_suffix(" (deleted)")).map_or_else(|| exe.to_owned(), PathBuf::from);
     let bin = dir.join(OPENER_DIR);
     std::fs::DirBuilder::new().mode(0o700).create(&bin).map_err(|e| format!("Couldn’t make {}: {e}", bin.display()))?;
-    let link = bin.join("xdg-open");
-    std::os::unix::fs::symlink(&exe, &link).map_err(|e| format!("Couldn’t make {}: {e}", link.display()))
+    let names: &[&str] = if opener { &[crate::signin::LAUNCHER, "xdg-open"] } else { &[crate::signin::LAUNCHER] };
+    for name in names {
+        let link = bin.join(name);
+        std::os::unix::fs::symlink(&exe, &link).map_err(|e| format!("Couldn’t make {}: {e}", link.display()))?;
+    }
+    Ok(())
 }
 
 /// A separate sign-in for `p` begun: its directory, made with what it
@@ -648,8 +705,8 @@ fn make_opener(dir: &Path, exe: &Path) -> Result<(), String> {
 /// begin.
 pub fn begin_separate(p: Provider) -> Result<(PathBuf, Vec<String>), String> {
     let dir = separate_dir()?;
-    match prepare_sign_in(p, &dir).and_then(|()| sign_in_command(p, &dir)) {
-        Ok(command) => Ok((dir, command)),
+    match prepare_sign_in(p, &dir, crate::intercept::port()) {
+        Ok(()) => Ok((dir.clone(), sign_in_command(&dir))),
         Err(e) => {
             discard(&dir);
             Err(e)
@@ -743,18 +800,53 @@ pub fn shown(s: &str) -> String {
 
 /// The separate sign-in in `dir`, if it's there yet (and whole: one being
 /// written fails to parse, `Unread::NotYet`, and is read again at the next
-/// look). Its files are read as a private directory's: no link followed.
+/// look). Its files are read as a private directory's: no link followed,
+/// in its folders as in its file ([`open_beneath`]).
 pub fn read_separate(p: Provider, dir: &Path) -> Result<Found, Unread> {
     match p {
-        Provider::Claude => read_claude_with(dir, None, false),
-        Provider::Codex => read_codex_with(dir, false),
-        Provider::Antigravity => read_agy_with(&dir.join(".gemini/antigravity-cli"), false),
+        Provider::Claude => read_claude_with(dir, None, Within::Private(dir)),
+        Provider::Codex => read_codex_with(dir, Within::Private(dir)),
+        Provider::Antigravity => read_agy_with(&dir.join(".gemini/antigravity-cli"), Within::Private(dir)),
     }
 }
 
-/// Remove a separate sign-in's directory, once read (or given up).
+/// Whether `dir` is a separate sign-in's directory as Token Pool makes
+/// them ([`separate_dir`]): right under their folder, named so, a folder
+/// (not a link) of this user's that no one else may enter. Blocks (the
+/// disk): never on the window's thread.
+pub fn is_separate_dir(dir: &Path) -> bool {
+    is_separate_beneath(dir, &separate_root())
+}
+
+/// The folder separate sign-ins' directories are made in
+/// ([`separate_dir`]).
+pub fn separate_root() -> PathBuf {
+    separate_base(std::env::var_os("XDG_RUNTIME_DIR").as_deref())
+}
+
+/// [`is_separate_dir`], their folder `base`.
+pub fn is_separate_beneath(dir: &Path, base: &Path) -> bool {
+    use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
+    let named = dir.parent() == Some(base) && dir.file_name().is_some_and(|n| n.to_string_lossy().starts_with(SEPARATE_PREFIX));
+    // SAFETY: geteuid has no preconditions.
+    named && std::fs::symlink_metadata(dir).is_ok_and(|m| m.is_dir() && m.uid() == unsafe { libc::geteuid() } && m.permissions().mode() & 0o077 == 0)
+}
+
+/// Remove a separate sign-in's directory, once read (or given up): one
+/// Token Pool made ([`is_separate_dir`]) and no other, whatever it's
+/// named (Astra's review, 2026-11-28, #15: a path handed over from the copy
+/// before, named so, anywhere, was removed). Blocks.
 pub fn discard(dir: &Path) {
-    if dir.file_name().is_some_and(|n| n.to_string_lossy().starts_with("olo-pool-signin-")) {
+    discard_beneath(dir, &separate_root());
+}
+
+/// [`discard`], their folder `base`.
+pub fn discard_beneath(dir: &Path, base: &Path) {
+    if is_separate_beneath(dir, base) {
+        // (What its launcher runs taken away first: one starting as it goes
+        // finds nothing to begin, never a directory whose `.cancelled` went
+        // before what it was given; Neon's third review, 2026-11-29, #8.)
+        let _ = std::fs::remove_file(dir.join(crate::signin::SPEC));
         let _ = std::fs::remove_dir_all(dir);
     }
 }
@@ -898,6 +990,8 @@ mod tests {
         keeps: Option<Option<Vec<u8>>>,
         /// What it keeps is bigger than a sign-in.
         too_big: bool,
+        /// Its own prompt, as it was looked in, opened it.
+        opened_looking: bool,
         asked: std::cell::RefCell<Vec<&'static str>>,
     }
 
@@ -915,12 +1009,12 @@ mod tests {
             self.opens.ok_or_else(|| "no answer".to_owned())
         }
 
-        fn lookup(&self, _: &[(&str, &str)]) -> Result<Option<Vec<u8>>, Shut> {
+        fn lookup(&self, _: &[(&str, &str)]) -> (Result<Option<Vec<u8>>, Shut>, bool) {
             self.asked.borrow_mut().push("lookup");
             if self.too_big {
-                return Err(Shut::TooBig);
+                return (Err(Shut::TooBig), self.opened_looking);
             }
-            self.keeps.clone().ok_or(Shut::Locked)
+            (self.keeps.clone().ok_or(Shut::Locked), self.opened_looking)
         }
     }
 
@@ -952,6 +1046,13 @@ mod tests {
         let f = Fake::default();
         assert!(matches!(ask_keyring_with(&f, AGY_KEYRING).keyring, Keyring::Locked));
         assert_eq!(*f.asked.borrow(), ["lookup"]);
+        // Another keyring, opened by its own prompt as it was looked in,
+        // no sign-in there: said to be opened all the same (Astra's
+        // review, 2026-11-28, #21: the pool's accounts waited for their
+        // next try).
+        let f = Fake { keeps: Some(None), opened_looking: true, ..Fake::default() };
+        let asked = ask_keyring_with(&f, AGY_KEYRING);
+        assert!(matches!(asked.keyring, Keyring::Absent) && asked.unlocked);
         // Bigger than a sign-in: never taken in.
         let f = Fake { too_big: true, ..Fake::default() };
         assert!(matches!(ask_keyring_with(&f, AGY_KEYRING).keyring, Keyring::TooBig));
@@ -1004,20 +1105,20 @@ mod tests {
         let c = std::ffi::CString::new(fifo.as_os_str().as_encoded_bytes()).unwrap();
         // SAFETY: a NUL-terminated path.
         assert_eq!(unsafe { libc::mkfifo(c.as_ptr(), 0o600) }, 0);
-        assert!(bytes(&fifo, true).unwrap_err().ends_with("isn’t a file."));
-        assert!(bytes(s.path(), true).unwrap_err().ends_with("isn’t a file."));
+        assert!(bytes(&fifo, Within::Anywhere).unwrap_err().ends_with("isn’t a file."));
+        assert!(bytes(s.path(), Within::Anywhere).unwrap_err().ends_with("isn’t a file."));
         let big = s.path().join("big");
         std::fs::write(&big, vec![b' '; MAX_SIGN_IN as usize + 1]).unwrap();
-        assert!(bytes(&big, true).unwrap_err().ends_with("is too big to be a sign-in."));
+        assert!(bytes(&big, Within::Anywhere).unwrap_err().ends_with("is too big to be a sign-in."));
         std::fs::write(&big, vec![b' '; MAX_SIGN_IN as usize]).unwrap();
-        assert_eq!(bytes(&big, true).unwrap().map(|b| b.len()), Some(MAX_SIGN_IN as usize));
-        assert_eq!(bytes(&s.path().join("none"), true).unwrap(), None);
+        assert_eq!(bytes(&big, Within::Anywhere).unwrap().map(|b| b.len()), Some(MAX_SIGN_IN as usize));
+        assert_eq!(bytes(&s.path().join("none"), Within::Anywhere).unwrap(), None);
         // A link: followed for the person's own client's files, never in a
         // sign-in's private directory.
         let link = s.path().join("link");
         std::os::unix::fs::symlink(&big, &link).unwrap();
-        assert!(bytes(&link, true).unwrap().is_some());
-        assert!(bytes(&link, false).unwrap_err().starts_with("Couldn’t read"));
+        assert!(bytes(&link, Within::Anywhere).unwrap().is_some());
+        assert!(bytes(&link, Within::Private(s.path())).unwrap_err().starts_with("Couldn’t read"));
     }
 
     /// A separate Claude Code sign-in's account is its own: never the one
@@ -1086,17 +1187,48 @@ mod tests {
         std::fs::write(agy.join(AGY_FILE), "{\"token\":").unwrap();
         assert!(matches!(read_separate(Provider::Antigravity, &dir), Err(Unread::NotYet(_))));
         std::fs::write(agy.join(AGY_FILE), vec![b' '; MAX_SIGN_IN as usize + 1]).unwrap();
-        assert!(matches!(read_separate(Provider::Antigravity, &dir), Err(Unread::Never(e)) if e.ends_with("is too big to be a sign-in.")));
+        assert!(matches!(read_separate(Provider::Antigravity, &dir), Err(Unread::File(e)) if e.ends_with("is too big to be a sign-in.")));
         std::fs::write(agy.join(AGY_FILE), r#"{"token":{}}"#).unwrap();
         assert!(matches!(read_separate(Provider::Antigravity, &dir), Err(Unread::Never(_))));
         std::fs::remove_file(agy.join(AGY_FILE)).unwrap();
         std::fs::create_dir(agy.join(AGY_FILE)).unwrap();
-        assert!(matches!(read_separate(Provider::Antigravity, &dir), Err(Unread::Never(e)) if e.ends_with("isn’t a file.")));
+        assert!(matches!(read_separate(Provider::Antigravity, &dir), Err(Unread::File(e)) if e.ends_with("isn’t a file.")));
         // Claude Code's and Codex's, with API keys: never.
         std::fs::write(dir.join(".credentials.json"), r#"{"claudeAiOauth":{}}"#).unwrap();
         assert!(matches!(read_separate(Provider::Claude, &dir), Err(Unread::Never(_))));
         std::fs::write(dir.join("auth.json"), r#"{"tokens":{}}"#).unwrap();
         assert!(matches!(read_separate(Provider::Codex, &dir), Err(Unread::Never(_))));
+    }
+
+    /// A separate sign-in's folders are its own: one planted as a link (its
+    /// `.gemini` or `antigravity-cli` to the person's own, holding their
+    /// sign-in) is never read through; only the last name was refused as a
+    /// link before (Astra's review, 2026-11-28, #15). A folder not made
+    /// yet is waited for.
+    #[test]
+    fn a_separate_sign_ins_folders_are_never_links() {
+        let s = scratch("beneath");
+        let theirs = s.path().join("theirs/.gemini/antigravity-cli");
+        std::fs::create_dir_all(&theirs).unwrap();
+        std::fs::write(theirs.join(AGY_FILE), agy_token("ya29.theirs", "theirs@example.com")).unwrap();
+        let dir = s.path().join("olo-pool-signin-b1");
+        std::fs::create_dir_all(&dir).unwrap();
+        assert_eq!(read_separate(Provider::Antigravity, &dir).unwrap_err(), Unread::NotYet(NO_SIGN_IN.to_owned()), "a folder not made yet");
+        std::os::unix::fs::symlink(s.path().join("theirs/.gemini"), dir.join(".gemini")).unwrap();
+        assert!(matches!(read_separate(Provider::Antigravity, &dir), Err(Unread::File(_))), "read through a linked .gemini");
+        std::fs::remove_file(dir.join(".gemini")).unwrap();
+        std::fs::create_dir(dir.join(".gemini")).unwrap();
+        std::os::unix::fs::symlink(&theirs, dir.join(".gemini/antigravity-cli")).unwrap();
+        assert!(matches!(read_separate(Provider::Antigravity, &dir), Err(Unread::File(_))), "read through a linked antigravity-cli");
+        // Its own folders and file: read.
+        std::fs::remove_file(dir.join(".gemini/antigravity-cli")).unwrap();
+        std::fs::create_dir(dir.join(".gemini/antigravity-cli")).unwrap();
+        std::fs::write(dir.join(".gemini/antigravity-cli").join(AGY_FILE), agy_token("ya29.own", "own@example.com")).unwrap();
+        assert_eq!(read_separate(Provider::Antigravity, &dir).unwrap().email.as_deref(), Some("own@example.com"));
+        // The private directory itself a link: never.
+        let link = s.path().join("olo-pool-signin-b2");
+        std::os::unix::fs::symlink(s.path().join("theirs"), &link).unwrap();
+        assert!(matches!(read_separate(Provider::Antigravity, &link), Err(Unread::File(_))));
     }
 
     /// A person's `PERSON`, as the session gives them (no XDG directory
@@ -1122,13 +1254,33 @@ mod tests {
     #[test]
     fn agy_signs_in_apart() {
         let dir = Path::new("/run/user/1000/olo-pool-signin-ab12");
-        let cmd = command_for(Provider::Antigravity, dir, &sam(), Some(Path::new(SAMS_AGY))).unwrap();
+        let sams = sam();
+        let spec = crate::signin::spec(Provider::Antigravity, Some(Path::new(SAMS_AGY)), 17892, &|k| sams.iter().find(|(n, _)| *n == k).and_then(|(_, v)| v.clone()).map(Into::into)).unwrap();
         // agy where the person has it (found before its home changed).
-        assert_eq!((cmd.first().map(String::as_str), cmd.last().map(String::as_str)), (Some("/usr/bin/env"), Some(SAMS_AGY)), "{cmd:?}");
-        // Each of AGY_UNSET taken away, before anything is set.
-        let unset: Vec<&str> = cmd.windows(2).filter(|w| w[0] == "-u").map(|w| w[1].as_str()).collect();
-        assert_eq!(unset, AGY_UNSET);
-        let set: Vec<&str> = cmd[1 + 2 * AGY_UNSET.len()..cmd.len() - 1].iter().map(String::as_str).collect();
+        assert_eq!((spec.program.as_str(), spec.args.len()), (SAMS_AGY, 0));
+        assert!(spec.pools.contains(&"http://127.0.0.1:17892".to_owned()), "{:?}", spec.pools);
+        // Terminal is given the launcher and the directory, nothing of the
+        // environment (no proxy's password, nothing of the person's).
+        assert_eq!(sign_in_command(dir), ["/run/user/1000/olo-pool-signin-ab12/bin/olo-pool-sign-in", "/run/user/1000/olo-pool-signin-ab12"]);
+        // The pool's own proxy and certificate taken away; the person's own
+        // (a company's) kept, for agy and the browser it opens.
+        let mut own = sam();
+        own.extend([
+            ("HTTPS_PROXY", Some("http://127.0.0.1:17892".to_owned())),
+            ("https_proxy", Some("http://127.0.0.1:17892/".to_owned())),
+            ("AGY_CA_CERT", Some("/home/sam/.config/olo/pool-agy-ca.pem".to_owned())),
+            ("HTTP_PROXY", Some("http://sam:secret@proxy.corp.example:3128".to_owned())),
+            ("SSL_CERT_FILE", Some("/etc/pki/corp/ca.pem".to_owned())),
+            ("GNOME_KEYRING_CONTROL", Some("/run/user/1000/keyring".to_owned())),
+        ]);
+        let lookup = |own: &[(&'static str, Option<String>)]| {
+            let own = own.to_vec();
+            move |k: &str| own.iter().find(|(n, _)| *n == k).and_then(|(_, v)| v.clone()).map(std::ffi::OsString::from)
+        };
+        let changes = crate::signin::environment(&spec, dir, &lookup(&own)).unwrap();
+        let unset: Vec<&str> = changes.iter().filter(|(_, v)| v.is_none()).map(|(k, _)| k.as_str()).collect();
+        assert_eq!(unset, ["GNOME_KEYRING_CONTROL", "GEMINI_API_KEY", "GOOGLE_API_KEY", "AGY_ADC_AUTH", "GOOGLE_APPLICATION_CREDENTIALS", "HTTPS_PROXY", "https_proxy", "AGY_CA_CERT"]);
+        let set: Vec<String> = changes.iter().filter_map(|(k, v)| v.as_ref().map(|v| format!("{k}={v}"))).collect();
         assert_eq!(
             set,
             [
@@ -1145,14 +1297,17 @@ mod tests {
                 r#"OLO_POOL_OPENER_ENV={"PATH":"/home/sam/.local/bin:/usr/bin","HOME":"/home/sam","XDG_CONFIG_HOME":null,"XDG_DATA_HOME":null,"XDG_CACHE_HOME":null,"XDG_STATE_HOME":null,"DBUS_SESSION_BUS_ADDRESS":"unix:path=/run/user/1000/bus","BROWSER":null}"#,
             ]
         );
-        // The display's left as they are.
-        assert!(!cmd.iter().any(|a| a.contains("WAYLAND_DISPLAY") || a.contains("XDG_RUNTIME_DIR")), "{cmd:?}");
+        // The display's left as they are, and the person's proxy nowhere
+        // in what's set (it's theirs, as it was).
+        assert!(!set.iter().any(|a| a.contains("WAYLAND_DISPLAY") || a.contains("XDG_RUNTIME_DIR") || a.contains("secret")), "{set:?}");
         // With no PATH of the person's, the usual one after the opener.
         let none: Vec<_> = sam().into_iter().map(|(k, v)| (k, v.filter(|_| k != "PATH"))).collect();
-        assert!(command_for(Provider::Antigravity, dir, &none, Some(Path::new(SAMS_AGY))).unwrap().contains(&"PATH=/run/user/1000/olo-pool-signin-ab12/bin:/usr/local/bin:/usr/bin:/bin".to_owned()));
+        let bare = crate::signin::spec(Provider::Antigravity, Some(Path::new(SAMS_AGY)), 17892, &lookup(&none)).unwrap();
+        let changes = crate::signin::environment(&bare, dir, &lookup(&none)).unwrap();
+        assert!(changes.contains(&("PATH".to_owned(), Some("/run/user/1000/olo-pool-signin-ab12/bin:/usr/local/bin:/usr/bin:/bin".to_owned()))));
         // No agy, or a directory a PATH can't hold: not begun.
-        assert_eq!(command_for(Provider::Antigravity, dir, &sam(), None).unwrap_err(), "Antigravity’s agy isn’t installed here.");
-        assert!(command_for(Provider::Antigravity, Path::new("/run/a:b/olo-pool-signin-x"), &sam(), Some(Path::new(SAMS_AGY))).unwrap_err().ends_with("can’t go on a PATH."));
+        assert_eq!(crate::signin::spec(Provider::Antigravity, None, 17892, &|_| None).unwrap_err(), "Antigravity’s agy isn’t installed here.");
+        assert!(crate::signin::environment(&spec, Path::new("/run/a:b/olo-pool-signin-x"), &lookup(&sam())).unwrap_err().ends_with("can’t go on a PATH."));
     }
 
     #[test]
@@ -1160,27 +1315,38 @@ mod tests {
         // Told where to keep it, nothing else: their pages open as the
         // person's (their home, their bus), with no opener of Token Pool's.
         let dir = Path::new("/run/user/1000/olo-pool-signin-cd34");
-        assert_eq!(command_for(Provider::Claude, dir, &sam(), None).unwrap(), ["/usr/bin/env", "CLAUDE_CONFIG_DIR=/run/user/1000/olo-pool-signin-cd34", "claude", "auth", "login"]);
-        assert_eq!(
-            command_for(Provider::Codex, dir, &sam(), None).unwrap(),
-            ["/usr/bin/env", "CODEX_HOME=/run/user/1000/olo-pool-signin-cd34", "codex", "-c", "cli_auth_credentials_store=\"file\"", "login"]
-        );
+        let none = |_: &str| None;
+        let claude = crate::signin::spec(Provider::Claude, None, 17892, &|_| panic!("asked for the person")).unwrap();
+        assert_eq!((claude.program.as_str(), claude.args.as_slice()), ("claude", &["auth".to_owned(), "login".to_owned()][..]));
+        assert_eq!(crate::signin::environment(&claude, dir, &none).unwrap(), [("CLAUDE_CONFIG_DIR".to_owned(), Some("/run/user/1000/olo-pool-signin-cd34".to_owned()))]);
+        let codex = crate::signin::spec(Provider::Codex, None, 17892, &|_| panic!("asked for the person")).unwrap();
+        assert_eq!((codex.program.as_str(), codex.args.join(" ")), ("codex", "-c cli_auth_credentials_store=\"file\" login".to_owned()));
+        assert_eq!(crate::signin::environment(&codex, dir, &none).unwrap(), [("CODEX_HOME".to_owned(), Some("/run/user/1000/olo-pool-signin-cd34".to_owned()))]);
+        // Prepared: the launcher and what it runs, no opener.
         let s = scratch("prepare");
-        for p in [Provider::Claude, Provider::Codex] {
-            prepare_sign_in(p, s.path()).unwrap();
-        }
-        assert_eq!(std::fs::read_dir(s.path()).unwrap().count(), 0, "nothing made for Claude Code or Codex");
+        let exe = s.path().join("olo-pool");
+        std::fs::write(&exe, "").unwrap();
         // Neither asks for what only agy's opener gives back: a `BROWSER`
         // that isn't text stops Antigravity's alone (Astra's review,
         // 2026-11-28: Claude Code's and Codex's had stopped on it too).
-        let refused = || Err::<Vec<(&'static str, Option<String>)>, _>("Your BROWSER isn’t text, so a sign-in couldn’t give it back to your browser.".to_owned());
+        let refused = |k: &str| (k == "BROWSER").then(|| std::os::unix::ffi::OsStringExt::from_vec(b"\xff".to_vec()));
         let never = || -> Option<PathBuf> { panic!("agy looked for") };
-        assert!(sign_in_command_with(Provider::Claude, dir, refused, never).is_ok());
-        assert!(sign_in_command_with(Provider::Codex, dir, refused, never).is_ok());
+        for (p, name) in [(Provider::Claude, "cl"), (Provider::Codex, "cx")] {
+            let d = s.path().join(format!("olo-pool-signin-{name}"));
+            std::fs::create_dir(&d).unwrap();
+            prepare_sign_in_with(p, &d, 17892, &exe, never, &refused).unwrap();
+            assert_eq!(std::fs::read_link(d.join("bin/olo-pool-sign-in")).unwrap(), exe);
+            assert!(!d.join("bin/xdg-open").exists(), "an opener made for {p:?}");
+            assert!(d.join("launch.json").exists());
+        }
         let agy = || Some(PathBuf::from(SAMS_AGY));
-        assert_eq!(sign_in_command_with(Provider::Antigravity, dir, refused, agy).unwrap_err(), "Your BROWSER isn’t text, so a sign-in couldn’t give it back to your browser.");
-        assert!(sign_in_command_with(Provider::Antigravity, dir, || Ok(sam()), agy).is_ok());
-        assert!(sign_in_command_with(Provider::Antigravity, dir, || Ok(sam()), || None).unwrap_err().starts_with("Antigravity’s agy isn’t installed here"));
+        let d = s.path().join("olo-pool-signin-ag");
+        std::fs::create_dir(&d).unwrap();
+        assert_eq!(prepare_sign_in_with(Provider::Antigravity, &d, 17892, &exe, agy, &refused).unwrap_err(), "Your BROWSER isn’t text, so a sign-in couldn’t give it back to your browser.");
+        assert!(prepare_sign_in_with(Provider::Antigravity, &d, 17892, &exe, || None, &none).unwrap_err().starts_with("Antigravity’s agy isn’t installed here"));
+        prepare_sign_in_with(Provider::Antigravity, &d, 17892, &exe, agy, &none).unwrap();
+        // Its sign-in's folder made, to be watched from the start.
+        assert!(d.join(".gemini/antigravity-cli").is_dir());
     }
 
     #[test]
@@ -1189,30 +1355,43 @@ mod tests {
         let exe = s.path().join("olo-pool");
         std::fs::write(&exe, "").unwrap();
         let dir = s.path().join("olo-pool-signin-ef56");
-        std::fs::create_dir(&dir).unwrap();
-        make_opener(&dir, &exe).unwrap();
+        std::os::unix::fs::DirBuilderExt::mode(&mut std::fs::DirBuilder::new(), 0o700).create(&dir).unwrap();
+        make_links(&dir, &exe, true).unwrap();
         assert_eq!(std::fs::read_link(dir.join("bin/xdg-open")).unwrap(), exe);
+        assert_eq!(std::fs::read_link(dir.join("bin/olo-pool-sign-in")).unwrap(), exe);
         // The program that was replaced while it ran: the one there now.
         let again = s.path().join("olo-pool-signin-ab78");
         std::fs::create_dir(&again).unwrap();
-        make_opener(&again, Path::new(&format!("{} (deleted)", exe.display()))).unwrap();
+        make_links(&again, Path::new(&format!("{} (deleted)", exe.display())), true).unwrap();
         assert_eq!(std::fs::read_link(again.join("bin/xdg-open")).unwrap(), exe);
         // Removed with the directory, the program it names left alone.
-        assert!(make_opener(&dir, &exe).is_err(), "made twice");
+        assert!(make_links(&dir, &exe, true).is_err(), "made twice");
+        // (Only one of Token Pool's own, where it makes them: never one
+        // named so elsewhere, Astra's review, #15.)
         discard(&dir);
+        assert!(dir.exists(), "a folder named as a sign-in's, elsewhere, removed");
+        let elsewhere = s.path().join("elsewhere");
+        std::fs::create_dir(&elsewhere).unwrap();
+        discard_beneath(&dir, &elsewhere);
+        assert!(dir.exists(), "removed beneath a folder it isn't in");
+        discard_beneath(&dir, s.path());
         assert!(!dir.exists() && exe.exists());
         // Token Pool's own program, from its process.
         let mine = s.path().join("olo-pool-signin-mine");
         std::fs::create_dir(&mine).unwrap();
-        prepare_sign_in(Provider::Antigravity, &mine).unwrap();
+        let own = |k: &str| (k == "PATH").then(|| std::ffi::OsString::from("/usr/bin"));
+        prepare_sign_in_with(Provider::Antigravity, &mine, 17892, &std::env::current_exe().unwrap(), || Some(PathBuf::from(SAMS_AGY)), &own).unwrap();
         assert_eq!(std::fs::read_link(mine.join("bin/xdg-open")).unwrap(), std::env::current_exe().unwrap());
     }
 
     #[test]
     fn the_opener_gives_the_person_back_and_opens_only_web_pages() {
         let dir = Path::new("/run/user/1000/olo-pool-signin-ab12");
-        let cmd = command_for(Provider::Antigravity, dir, &sam(), Some(Path::new(SAMS_AGY))).unwrap();
-        let carrier = cmd.iter().find_map(|a| a.strip_prefix("OLO_POOL_OPENER_ENV=")).unwrap();
+        let sams = sam();
+        let lookup = |k: &str| sams.iter().find(|(n, _)| *n == k).and_then(|(_, v)| v.clone()).map(Into::into);
+        let spec = crate::signin::spec(Provider::Antigravity, Some(Path::new(SAMS_AGY)), 17892, &lookup).unwrap();
+        let changes = crate::signin::environment(&spec, dir, &lookup).unwrap();
+        let carrier = changes.iter().find(|(k, _)| k == OPENER_ENV).and_then(|(_, v)| v.as_deref()).unwrap();
         let url = "https://accounts.google.com/o/oauth2/auth?access_type=offline&client_id=x&redirect_uri=https%3A%2F%2Fantigravity.google%2Foauth-callback";
         let o = opening(Some(carrier), &[url.to_owned()]).unwrap();
         let want: Vec<(String, Option<String>)> = sam().into_iter().map(|(k, v)| (k.to_owned(), v)).chain([(OPENER_ENV.to_owned(), None)]).collect();
@@ -1337,8 +1516,7 @@ mod tests {
         let token_pool = s.path().join("olo-pool");
         script(&token_pool, "printf '%s\\n' \"$0\" \"$@\" > \"$OLO_TEST_OPENED.args\"\nexec /usr/bin/env -0 > \"$OLO_TEST_OPENED\"");
         let dir = run.join("olo-pool-signin-test");
-        std::fs::create_dir(&dir).unwrap();
-        make_opener(&dir, &token_pool).unwrap();
+        std::os::unix::fs::DirBuilderExt::mode(&mut std::fs::DirBuilder::new(), 0o700).create(&dir).unwrap();
 
         let person = s.path().join("person");
         let path = format!("{}:/usr/bin:/bin", bin.display());
@@ -1354,39 +1532,53 @@ mod tests {
                 (k, v)
             })
             .collect();
-        let cmd = command_for(Provider::Antigravity, &dir, &theirs, Some(&bin.join("agy"))).unwrap();
-        let ran = std::process::Command::new(&cmd[0])
-            .args(&cmd[1..])
-            .env_clear()
-            .env("PATH", &path)
-            .env("HOME", &person)
-            .env("XDG_RUNTIME_DIR", &run)
-            .env("XDG_STATE_HOME", person.join(".local/state"))
-            .env("WAYLAND_DISPLAY", "wayland-test")
-            .env("DBUS_SESSION_BUS_ADDRESS", format!("unix:path={}", run.join("bus").display()))
+        // Terminal's environment, as the launcher has it: the person's, the
+        // pool's proxy and certificate in it, and a company's own.
+        let terminal: Vec<(std::ffi::OsString, std::ffi::OsString)> = [
+            ("PATH", path.clone()),
+            ("HOME", person.display().to_string()),
+            ("XDG_RUNTIME_DIR", run.display().to_string()),
+            ("XDG_STATE_HOME", person.join(".local/state").display().to_string()),
+            ("WAYLAND_DISPLAY", "wayland-test".to_owned()),
+            ("DBUS_SESSION_BUS_ADDRESS", format!("unix:path={}", run.join("bus").display())),
             // (Terminal's own opener, olo-open, which would open the page
             // in agy's home.)
-            .env("BROWSER", run.join("olo-terminal-bin-wayland-test/xdg-open"))
-            .env("GNOME_KEYRING_CONTROL", run.join("keyring"))
-            .env("HTTPS_PROXY", "http://127.0.0.1:17892")
-            .env("https_proxy", "http://127.0.0.1:17892")
-            .env("AGY_CA_CERT", "/nonexistent/pool-ca.pem")
-            .env("GEMINI_API_KEY", "not-a-key")
-            .env("AGY_ADC_AUTH", "1")
-            .env("OLO_TEST_GIVEN", &given)
-            .env("OLO_TEST_OPENED", &opened)
-            .status()
-            .unwrap();
-        assert!(ran.success());
+            ("BROWSER", run.join("olo-terminal-bin-wayland-test/xdg-open").display().to_string()),
+            ("GNOME_KEYRING_CONTROL", run.join("keyring").display().to_string()),
+            ("HTTPS_PROXY", "http://127.0.0.1:17892".to_owned()),
+            ("https_proxy", "http://127.0.0.1:17892".to_owned()),
+            ("AGY_CA_CERT", "/home/sam/.config/olo/pool-agy-ca.pem".to_owned()),
+            ("GEMINI_API_KEY", "not-a-key".to_owned()),
+            ("AGY_ADC_AUTH", "1".to_owned()),
+            ("HTTP_PROXY", "http://sam:secret@proxy.corp.example:3128".to_owned()),
+            ("SSL_CERT_FILE", "/etc/pki/corp/ca.pem".to_owned()),
+            ("OLO_TEST_GIVEN", given.display().to_string()),
+            ("OLO_TEST_OPENED", opened.display().to_string()),
+        ]
+        .into_iter()
+        .map(|(k, v)| (k.into(), v.into()))
+        .collect();
+        // (The pool's own environment, the session's: the person's `PERSON`.)
+        let pools_env = |k: &str| theirs.iter().find(|(n, _)| *n == k).and_then(|(_, v)| v.clone()).map(std::ffi::OsString::from);
+        prepare_sign_in_with(Provider::Antigravity, &dir, 17892, &token_pool, || Some(bin.join("agy")), &pools_env).unwrap();
+        // Terminal is given the launcher (Token Pool) and the directory.
+        let cmd = sign_in_command(&dir);
+        assert_eq!((std::fs::read_link(&cmd[0]).unwrap(), cmd[1].as_str()), (token_pool.clone(), dir.to_str().unwrap()));
+        // What the launcher runs there, as it runs it.
+        let (_, mut agy) = crate::signin::command(&dir, &terminal).unwrap();
+        assert!(agy.status().unwrap().success());
         let env = env_in(&given);
         let d = dir.display().to_string();
         assert_eq!(env["HOME"], d);
         for (k, sub) in [("XDG_CONFIG_HOME", ".config"), ("XDG_DATA_HOME", ".local/share"), ("XDG_CACHE_HOME", ".cache"), ("XDG_STATE_HOME", ".local/state")] {
             assert_eq!(env[k], format!("{d}/{sub}"));
         }
-        for v in AGY_UNSET {
-            assert!(!env.contains_key(*v), "{v} reached agy");
+        for v in ["GNOME_KEYRING_CONTROL", "HTTPS_PROXY", "https_proxy", "AGY_CA_CERT", "GEMINI_API_KEY", "AGY_ADC_AUTH"] {
+            assert!(!env.contains_key(v), "{v} reached agy");
         }
+        // The person's own proxy and certificates, a company's, reach it
+        // (Astra's review, 2026-11-28: every one was taken away).
+        assert_eq!((env["HTTP_PROXY"].as_str(), env["SSL_CERT_FILE"].as_str()), ("http://sam:secret@proxy.corp.example:3128", "/etc/pki/corp/ca.pem"));
         assert_eq!((env["WAYLAND_DISPLAY"].as_str(), env["XDG_RUNTIME_DIR"].as_str()), ("wayland-test", run.to_str().unwrap()));
         assert_eq!(env["PATH"], format!("{d}/bin:{path}"));
         assert_eq!(env["BROWSER"], format!("{d}/bin/xdg-open"), "Terminal's opener reached agy");
@@ -1399,6 +1591,11 @@ mod tests {
         let back = opening(opener.get(OPENER_ENV).map(String::as_str), &[page.to_owned()]).unwrap();
         let want: Vec<(String, Option<String>)> = theirs.iter().map(|(k, v)| ((*k).to_owned(), v.clone())).chain([(OPENER_ENV.to_owned(), None)]).collect();
         assert_eq!(back.env, want);
+        // And the browser it opens the page in has the person's own proxy
+        // and certificates (from agy, as it was given them), never the
+        // pool's.
+        assert_eq!((opener["HTTP_PROXY"].as_str(), opener["SSL_CERT_FILE"].as_str()), ("http://sam:secret@proxy.corp.example:3128", "/etc/pki/corp/ca.pem"));
+        assert!(!opener.contains_key("HTTPS_PROXY") && !opener.contains_key("AGY_CA_CERT"));
 
         // The bus agy's D-Bus would use: none that's there, in its own
         // directory; the session's never asked.
@@ -1420,7 +1617,7 @@ mod tests {
         agy_file(&agy_data, &token);
         let found = read_separate(Provider::Antigravity, &dir).unwrap();
         assert_eq!((found.credential.access.as_str(), found.email.as_deref()), ("ya29.new", Some("new@example.com")));
-        discard(&dir);
+        discard_beneath(&dir, &run);
         assert!(!dir.exists());
     }
 

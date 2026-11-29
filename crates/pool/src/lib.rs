@@ -24,6 +24,7 @@ pub mod peer;
 pub mod relay;
 pub mod running;
 pub mod schedule;
+pub mod signin;
 pub mod socket;
 pub mod store;
 pub mod told;

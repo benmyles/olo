@@ -132,12 +132,14 @@ async fn an_upgrade_finishes_what_is_under_way_and_hands_the_rest_over() {
     assert!(!old.drain.busy());
     assert!(!second.is_finished());
 
-    // The new version takes the socket over (here, in this process) and
-    // answers what waited.
-    old.drain.hand_over();
+    // The new version takes the socket over (here, in this process: the
+    // listeners as they're handed to a copy's command) and answers what
+    // waited.
+    let mut copy_of = std::process::Command::new("/bin/true");
+    assert!(old.drain.for_a_copy(&mut copy_of), "nothing handed over");
+    let named = copy_of.get_envs().find(|(k, _)| *k == olo_token_pool::drain::LISTENERS_ENV).and_then(|(_, v)| v).expect("nothing named").to_str().unwrap().to_owned();
     // (Across the exec the old process's copy is gone; here, still in
     // this one, the new version gets one of its own.)
-    let named = std::env::var(olo_token_pool::drain::LISTENERS_ENV).expect("nothing handed over");
     let (port, fd) = named.split(',').find_map(|p| p.split_once('=')).unwrap();
     // SAFETY: dup of a descriptor the old version still owns.
     let copy = unsafe { libc::dup(fd.parse().unwrap()) };
@@ -152,8 +154,24 @@ async fn an_upgrade_finishes_what_is_under_way_and_hands_the_rest_over() {
     assert_eq!(seen.lock().unwrap().as_slice(), ["pooled", "pooled"]);
 }
 
+/// A client turned off in the pool passes through on its own sign-in from
+/// its next request, and back again, on the one connection it keeps open.
+/// The connection is the test's own (a CONNECT, TLS, one HTTP/1 connection
+/// for all three requests), and nothing reaches the network: through a
+/// client of reqwest's it flaked under load (2026-11-28: its pool, finding
+/// no connection idle for an instant, opened a second while the client was
+/// turned off, which the proxy tunnels to the provider's own host, and the
+/// next request went out on that, to the real api.anthropic.com, answered
+/// 401). `OLO_POOL_NO_TUNNEL` refuses any tunnel here.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_client_turned_off_passes_through_from_its_next_request() {
+    use http_body_util::BodyExt as _;
+    use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+    // (The variables' lock held all through: the proxy reads it as it
+    // answers, never while another test sets one; Neon's review, #16.)
+    let _env = ENV.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    // SAFETY: with the variables' lock held; no test here tunnels.
+    unsafe { std::env::set_var("OLO_POOL_NO_TUNNEL", "1") };
     let seen: Seen = Default::default();
     let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let up = l.local_addr().unwrap();
@@ -163,18 +181,59 @@ async fn a_client_turned_off_passes_through_from_its_next_request() {
     let authority = Arc::new(Authority::ephemeral());
     let s = shared.clone();
     let proxy = intercept::serve(shared.clone(), authority.clone(), 0, Arc::new(move |p| s.routes(p)), intercept::Who::Anyone).await.unwrap();
-    // One client, one connection kept open between its requests.
-    let c = client(proxy, &authority);
-    ask(&c).await.unwrap();
-    shared.set_paused(Provider::Claude, true);
-    ask(&c).await.unwrap();
-    shared.set_paused(Provider::Claude, false);
-    ask(&c).await.unwrap();
-    assert_eq!(seen.lock().unwrap().as_slice(), ["pooled", "theirs", "pooled"]);
+    // (All of it within half a minute: a handshake that broke never hangs
+    // the test; Astra's review, #38.)
+    tokio::time::timeout(Duration::from_secs(30), async move {
+        // One client, one connection kept open between its requests.
+        let mut tcp = tokio::net::TcpStream::connect(proxy).await.unwrap();
+        tcp.write_all(b"CONNECT api.anthropic.com:443 HTTP/1.1\r\nHost: api.anthropic.com:443\r\n\r\n").await.unwrap();
+        let mut reply = [0u8; 39];
+        tcp.read_exact(&mut reply).await.unwrap();
+        assert!(reply.starts_with(b"HTTP/1.1 200"), "{}", String::from_utf8_lossy(&reply));
+        let mut roots = rustls::RootCertStore::empty();
+        use rustls::pki_types::pem::PemObject;
+        roots.add(rustls::pki_types::CertificateDer::from_pem_slice(authority.cert_pem.as_bytes()).unwrap()).unwrap();
+        let mut config = rustls::ClientConfig::builder_with_provider(Arc::new(rustls::crypto::aws_lc_rs::default_provider()))
+            .with_safe_default_protocol_versions()
+            .unwrap()
+            .with_root_certificates(roots)
+            .with_no_client_auth();
+        config.alpn_protocols = vec![b"http/1.1".to_vec()];
+        let tls = tokio_rustls::TlsConnector::from(Arc::new(config)).connect(rustls::pki_types::ServerName::try_from("api.anthropic.com").unwrap(), tcp).await.unwrap();
+        let (mut send, conn) = hyper::client::conn::http1::handshake(hyper_util::rt::TokioIo::new(tls)).await.unwrap();
+        tokio::spawn(conn);
+        let body = json!({"model": "claude-opus-5-5", "stream": true, "messages": []}).to_string();
+        let mut ask_on_it = async move || {
+            let req = hyper::Request::post("/v1/messages")
+                .header("host", "api.anthropic.com")
+                .header("authorization", "Bearer theirs")
+                .header("content-type", "application/json")
+                .body(http_body_util::Full::new(bytes::Bytes::from(body.clone())))
+                .unwrap();
+            // (The one connection idle again, its last answer done: then the next.)
+            send.ready().await.unwrap();
+            let r = send.send_request(req).await.unwrap();
+            let status = r.status().as_u16();
+            let text = String::from_utf8_lossy(&r.into_body().collect().await.unwrap().to_bytes()).into_owned();
+            assert_eq!(status, 200, "{text}");
+            text
+        };
+        ask_on_it().await;
+        shared.set_paused(Provider::Claude, true);
+        ask_on_it().await;
+        shared.set_paused(Provider::Claude, false);
+        assert!(ask_on_it().await.contains("part 2"));
+        assert_eq!(seen.lock().unwrap().as_slice(), ["pooled", "theirs", "pooled"]);
+    })
+    .await
+    .expect("the exchange through the proxy hung");
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn an_upgrade_that_never_comes_takes_connections_again() {
+    // (The proxy reads the variables as it answers: never while another
+    // test sets one.)
+    let _env = ENV.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let seen: Seen = Default::default();
     let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let up = l.local_addr().unwrap();
@@ -217,13 +276,17 @@ async fn a_new_copy_answers_at_once_while_the_old_finishes() {
         let c = client(proxy, &authority);
         async move { ask(&c).await }
     });
-    tokio::time::sleep(Duration::from_millis(400)).await;
-    assert!(old.drain.busy(), "the request isn't under way");
+    // (Under way once it is, never assumed of a pause; Astra's second
+    // review, 2026-11-28, #48.)
+    let began = std::time::Instant::now();
+    while !old.drain.busy() {
+        assert!(began.elapsed() < Duration::from_secs(10), "the request isn't under way");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
 
     // The listening socket for a copy (in this test, the same process: a
     // descriptor of its own, as the copy inherits one), and the old retired.
-    let named = old.drain.for_a_copy().expect("nothing to hand over");
-    old.drain.sealed();
+    let named = old.drain.named().expect("nothing to hand over");
     let (port, fd) = named.split(',').find_map(|p| p.split_once('=')).unwrap();
     // SAFETY: dup of a descriptor the old copy owns.
     let copy = unsafe { libc::dup(fd.parse().unwrap()) };
@@ -337,6 +400,55 @@ async fn two_copies_renew_a_sign_in_once() {
     // for good, as the keeper), the new one is alone with the store.
     old.drain.finished();
     assert!(!new.drain.overlapping(), "the new copy still takes the old for one at work");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// While two copies overlap, the save the new copy makes as it renews one
+/// account (under the store's lock already) keeps another account's
+/// sign-in the old copy renewed meanwhile: never the spent one written
+/// back over it (Neon's third review, 2026-11-29, #4).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_renewals_save_keeps_another_copys_renewal() {
+    let _env = ENV.lock().unwrap();
+    use olo_token_pool::store::Store;
+    let app = Router::new().route(
+        "/oauth",
+        post(move |body: axum::Json<serde_json::Value>| async move {
+            let token = body["refresh_token"].as_str().unwrap_or("").to_owned();
+            Response::builder().body(Body::from(json!({"access_token": format!("fresh-{token}"), "refresh_token": format!("{token}+"), "expires_in": 3600}).to_string())).unwrap()
+        }),
+    );
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let up = l.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(l, app).await.unwrap() });
+    let dir = std::path::PathBuf::from(format!("/var/tmp/olo-pool-overlap-save-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    // SAFETY: the tests that use the variable hold ENV.
+    unsafe { std::env::set_var("OLO_POOL_KEYFILE", dir.join("key")) };
+    let path = dir.join("pool.vault");
+    let (store, mut saved) = Store::open_at(path.clone()).unwrap();
+    for id in ["claude-a", "claude-b"] {
+        let mut a = Account::new(id.into(), id.into(), Provider::Claude);
+        a.created = 1;
+        saved.accounts.push(a);
+        saved.credentials.insert(id.into(), Credential { access: format!("old-{id}"), refresh: Some(format!("r-{id}")), expires_at: Some(now() + 30), account_id: None });
+    }
+    store.save(&saved).unwrap();
+    let up = Upstreams::fake(&format!("http://{up}"));
+    let old = Shared::new(saved.clone(), Some(Store::open_at(path.clone()).unwrap().0), up.clone(), || {});
+    old.drain.retire();
+    let new = successor(&old, || Shared::new(saved, Some(Store::open_at(path.clone()).unwrap().0), up, || {}));
+    assert!(new.drain.overlapping());
+    // The old copy renews A: on disk, its refresh token rotated.
+    old.renewed("claude-a", Provider::Claude).await.expect("the old copy's renewal");
+    assert_eq!(store.read().unwrap().credentials["claude-a"].refresh.as_deref(), Some("r-claude-a+"));
+    // The new copy renews B: its save keeps A's renewal.
+    new.renewed("claude-b", Provider::Claude).await.expect("the new copy's renewal");
+    let disk = store.read().unwrap();
+    assert_eq!(disk.credentials["claude-a"].refresh.as_deref(), Some("r-claude-a+"), "the old copy's renewal written over with the spent token");
+    assert_eq!(disk.credentials["claude-b"].refresh.as_deref(), Some("r-claude-b+"));
+    old.drain.finished();
     let _ = std::fs::remove_dir_all(&dir);
 }
 

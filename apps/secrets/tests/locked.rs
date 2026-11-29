@@ -118,9 +118,20 @@ fn locked_is_said_and_unlocked_and_moved_from_gnome_natively() {
         ),
     )
     .unwrap();
-    let Ok(mut daemon) = Command::new("dbus-daemon").arg(format!("--config-file={}", dir.join("bus.conf").display())).arg("--nofork").stdout(Stdio::null()).stderr(Stdio::null()).spawn() else {
-        eprintln!("no dbus-daemon here");
-        return;
+    // (No bus to run on: said, never passed by; skipped only where that's
+    // asked for, and said so. Astra's second review, 2026-11-28, #49. Its
+    // folder goes either way: one was left in /var/tmp at each run.)
+    let mut daemon = match Command::new("dbus-daemon").arg(format!("--config-file={}", dir.join("bus.conf").display())).arg("--nofork").stdout(Stdio::null()).stderr(Stdio::null()).spawn() {
+        Ok(d) => d,
+        Err(e) if std::env::var_os("OLO_TEST_SKIP_BUS").is_some() => {
+            eprintln!("skipped: no dbus-daemon here ({e})");
+            let _ = std::fs::remove_dir_all(&dir);
+            return;
+        }
+        Err(e) => {
+            let _ = std::fs::remove_dir_all(&dir);
+            panic!("this test needs a dbus-daemon to run a private bus on (olo-bus does, as `dbus-daemon` on PATH): {e}; OLO_TEST_SKIP_BUS=1 skips it");
+        }
     };
     wait_for("the bus", || dir.join("bus").exists());
     let bus = format!("unix:path={}/bus", dir.display());
@@ -161,7 +172,40 @@ fn locked_is_said_and_unlocked_and_moved_from_gnome_natively() {
     let mut olo: Child = olo_secrets(&dir, &bus, &[], &[]).spawn().unwrap();
     let (id, description) = shown.recv_timeout(Duration::from_secs(15)).expect("the password asked for");
     assert!(description.contains("GNOME Keyring"), "{description}");
+    // Asked to unlock as that prompt shows (an import of Token Pool's, as
+    // the person asked): it takes that prompt's answer, Not Now, and no
+    // second prompt follows (Astra's review, 2026-11-28).
+    let (meanwhile_tx, meanwhile) = mpsc::channel();
+    // (In olo-secrets' queue once it says `Asked`: waited on, not slept on.)
+    let watching = zbus::blocking::connection::Builder::address(bus.as_str()).unwrap().build().unwrap();
+    let asked = zbus::blocking::Proxy::new(&watching, "org.olo.Secrets1", "/org/olo/Secrets1", "org.olo.Secrets1").unwrap().receive_signal("Asked").unwrap();
+    let (queued_tx, queued) = mpsc::channel();
+    std::thread::spawn(move || {
+        if asked.into_iter().next().is_some() {
+            let _ = queued_tx.send(());
+        }
+    });
+    std::thread::spawn({
+        let bus = bus.clone();
+        move || {
+            let conn = zbus::blocking::connection::Builder::address(bus.as_str()).unwrap().build().unwrap();
+            let p = zbus::blocking::Proxy::new(&conn, "org.olo.Secrets1", "/org/olo/Secrets1", "org.olo.Secrets1").unwrap();
+            let _ = meanwhile_tx.send(p.call::<_, _, bool>("Unlock", &(true,)).unwrap());
+        }
+    });
+    if queued.recv_timeout(Duration::from_secs(10)).is_err() {
+        let _ = olo.kill();
+        let _ = daemon.kill();
+        panic!("the unlock asked meanwhile never waited its turn");
+    }
     prompter.answer(id, Answer::Cancel, false);
+    let answered = meanwhile.recv_timeout(Duration::from_secs(10));
+    if answered.is_err() {
+        let _ = olo.kill();
+        let _ = daemon.kill();
+    }
+    assert_eq!(answered, Ok(false), "an unlock asked meanwhile wasn't given that prompt's Not Now (asked again?)");
+    assert!(shown.recv_timeout(Duration::from_secs(2)).is_err(), "asked again after Not Now for an unlock asked meanwhile");
     wait_for("locked", || status(&dir)["locked"] == true);
     wait_for("the notification", || told.lock().unwrap().shown.iter().any(|(s, _)| s.contains("locked")));
 

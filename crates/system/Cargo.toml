@@ -42,6 +42,8 @@ nvml-wrapper = "0.13"
 
 [dev-dependencies]
 tempfile = "3"
+# (The secrets tests' private bus: `Builder::p2p`/`server`, as olo-xdg's.)
+zbus = { version = "5.19", default-features = false, features = ["blocking-api", "async-io", "p2p"] }
 
 [[bin]]
 name = "udisks-fake"

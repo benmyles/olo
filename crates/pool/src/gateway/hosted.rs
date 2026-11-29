@@ -33,7 +33,7 @@ use std::{future::Future, pin::Pin, sync::Arc, time::Duration};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use super::Shared;
+use super::{Pool, Shared};
 use crate::model::{Account, Credential, ObservedLimit, Provider, RemoteClaim, now};
 use crate::upstream::Failure;
 
@@ -98,6 +98,14 @@ pub struct Carried {
     /// so they can never delete kept Antigravity credentials on an upgraded host).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub covered_providers: Option<Vec<Provider>>,
+    /// The person's "Never use usage credits" (`Saved::never_credits`), so
+    /// a host's pool never turns to them either (Astra's review,
+    /// 2026-11-28, #26: the switch held on the desktop alone). Absent from
+    /// desktops from before it (the host's own kept then); a host from
+    /// before it ignores it, and says so by `never_credits` missing from
+    /// its status.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub never_credits: Option<bool>,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -124,6 +132,18 @@ pub struct CarriedAccount {
     /// handover, or a sign-in made anew on the desktop).
     #[serde(default)]
     pub credential: Option<Credential>,
+    /// The number of the sign-in `credential` is of (`Account::login`; 0
+    /// from a carrier from before): one later than the host's is the
+    /// carrier's word that it was signed in anew, and it replaces the
+    /// host's whatever each lasts; the host answers which it keeps
+    /// (`hosted_status`), and the carrier gives up its refresh token only
+    /// for that one (Astra's second review, 2026-11-28, #4).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub login: i64,
+}
+
+fn is_zero(n: &i64) -> bool {
+    *n == 0
 }
 
 impl std::fmt::Debug for CarriedAccount {
@@ -137,6 +157,90 @@ impl std::fmt::Debug for CarriedAccount {
 /// (a moving account's, for the host it moves to).
 fn handed_to(a: &crate::model::Account, renewable: bool, host: &str, now: i64) -> bool {
     a.kept_on.is_none() && renewable && a.redeeming.is_none() && a.kept_for_host(now).is_none_or(|h| h == host) && a.reauth_pending_host.as_deref().is_none_or(|h| h == host)
+}
+
+/// What is carried to `host` now (`Shared::would_carry_supported`), the
+/// pool held: every account of `supported`'s, and for each its sign-in as
+/// that host is to have it.
+fn carried_now(p: &Pool, host: &str, from: &str, supported: &[Provider]) -> Carried {
+    let accounts = p
+        .saved
+        .accounts
+        .iter()
+        .filter(|a| supported.contains(&a.provider))
+        .map(|a| {
+            // (One this pool still keeps would be handed to the host,
+            // unless it is kept here for another.)
+            let kept_for = a.kept_for_host(crate::model::now()).map(str::to_owned).or_else(|| a.reauth_pending_host.clone());
+            let kept_on = a.kept_on.clone().or_else(|| match kept_for {
+                Some(other) if other != host => Some(other),
+                _ => (a.redeeming.is_none() && p.saved.credentials.get(&a.id).is_some_and(|c| c.refresh.is_some())).then(|| host.to_owned()),
+            });
+            let credential = p.saved.credentials.get(&a.id).cloned().map(|mut c| {
+                if kept_on.as_deref() != Some(host) {
+                    c.refresh = None;
+                }
+                c
+            });
+            CarriedAccount {
+                id: a.id.clone(),
+                name: a.name.clone(),
+                provider: a.provider,
+                created: a.created,
+                enabled: a.enabled,
+                email: a.email.clone(),
+                plan: a.plan.clone(),
+                org: a.org.clone(),
+                separate: a.separate,
+                kept_on,
+                credential,
+                login: a.login,
+            }
+        })
+        .collect();
+    Carried { from: from.to_owned(), you: host.to_owned(), accounts, host_claims: true, covered_providers: Some(supported.to_vec()), never_credits: Some(p.saved.never_credits) }
+}
+
+/// Whether a host's answer (`status`) says it keeps account `id`'s sign-in,
+/// the one numbered `login` (`Account::login`) this pool has: a host from
+/// before the numbers says none, and is taken at its word.
+pub(crate) fn kept_there(status: &Value, id: &str, login: i64) -> bool {
+    status["sign_ins"]
+        .as_array()
+        .is_some_and(|all| all.iter().any(|s| s["id"].as_str() == Some(id) && s["kept"].as_bool() == Some(true) && s.get("login").is_none_or(|l| l.as_i64().unwrap_or(0) == login)))
+}
+
+/// The accounts of `supported`'s this pool keeps that go to `host` with
+/// the next carrying (`mark_handed`), sorted, the pool held.
+fn to_hand(p: &Pool, host: &str, supported: &[Provider]) -> Vec<String> {
+    let now = crate::model::now();
+    let mut handed: Vec<String> = p
+        .saved
+        .accounts
+        .iter()
+        .filter(|a| supported.contains(&a.provider))
+        .filter(|a| handed_to(a, p.saved.credentials.get(&a.id).is_some_and(|c| c.refresh.is_some()), host, now))
+        .map(|a| a.id.clone())
+        .collect();
+    handed.sort();
+    handed
+}
+
+/// The accounts of `supported`'s this pool keeps that go to `host` with
+/// this carrying, marked kept there, the pool held (never one kept here
+/// for another host: a moving account's, for the host it moves to; never
+/// a provider the host doesn't know). Each, with what it was kept for
+/// before: put back should the marks not be kept.
+fn mark_handed(p: &mut Pool, host: &str, supported: &[Provider]) -> Vec<(String, Option<(String, i64)>)> {
+    let handed = to_hand(p, host, supported);
+    let mut marked = Vec::with_capacity(handed.len());
+    for id in handed {
+        if let Some(a) = p.account_mut(&id) {
+            a.kept_on = Some(host.to_owned());
+            marked.push((id, a.kept_for.take()));
+        }
+    }
+    marked
 }
 
 /// Whether a keeper's reply describes a sign-in/auth problem on the keeper
@@ -347,7 +451,7 @@ impl Shared {
     /// renews it no more: asked again, it gives the same (an answer
     /// lost on the way loses nothing). Its refresh token goes from here
     /// when what is next carried says the account is kept elsewhere.
-    pub async fn give_back(&self, id: &str, to: &str) -> Result<Credential, String> {
+    pub async fn give_back(&self, id: &str, to: &str) -> Result<(Credential, i64), String> {
         let provider = self.pool.lock().unwrap().account(id).map(|a| a.provider);
         let gate = provider.map(|p| self.claims_gate(p));
         let _gate_held = match &gate {
@@ -365,14 +469,24 @@ impl Shared {
             if c.refresh.is_none() {
                 return Err("its sign-in isn’t kept here".into());
             }
-            if let Some(a) = p.account_mut(id) {
-                a.kept_on = Some(to.to_owned());
-            }
-            c
+            let Some(a) = p.account_mut(id) else { return Err("no such account here".into()) };
+            let before = a.kept_on.replace(to.to_owned());
+            (c, a.login, before)
         };
+        let (c, login, before) = c;
+        // (Given up here, in the vault, before it's given back: never both
+        // pools keeping it after a restart; Astra's and Neon's third
+        // reviews, 2026-11-29, #4 and #2. Not kept: kept here as before, and
+        // said.)
         self.touch();
-        self.flush();
-        Ok(c)
+        if let Err(e) = super::blocking(|| self.keep(Duration::from_secs(10))) {
+            if let Some(a) = self.pool.lock().unwrap().account_mut(id) {
+                a.kept_on = before;
+            }
+            self.touch();
+            return Err(format!("Giving its sign-in back couldn’t be kept here: {e}"));
+        }
+        Ok((c, login))
     }
 
     /// What the desktop's pool carried, taken in: its accounts are this
@@ -383,6 +497,13 @@ impl Shared {
     pub fn carried(self: &Arc<Self>, carried: Carried) -> Result<Value, String> {
         let mut renewed = Vec::new();
         let mut removed = Vec::new();
+        // (Signed in as another account: what's timed of the old one's
+        // reads goes too, after.)
+        let mut others: Vec<String> = Vec::new();
+        // (Each sign-in this carry has this pool keep, with its account's
+        // whole row and sign-in as they were before it: put back, whole,
+        // should this carry not be kept.)
+        let mut kept_before: Vec<(String, Option<Credential>, Option<Account>)> = Vec::new();
         {
             let mut p = self.pool.lock().unwrap();
             if !p.loaded {
@@ -392,7 +513,11 @@ impl Shared {
             // keep claiming so we never double-claim; once a v2 desktop carries
             // (`host_claims == true`), this host claims autonomously.
             p.saved.legacy_desktop_claims = !carried.host_claims;
+            if let Some(never) = carried.never_credits {
+                p.saved.never_credits = never;
+            }
             for c in &carried.accounts {
+                let row_before = p.account(&c.id).cloned();
                 if p.account(&c.id).is_none() {
                     p.saved.accounts.push(Account::new(c.id.clone(), c.name.clone(), c.provider));
                 }
@@ -402,11 +527,30 @@ impl Shared {
                     None => Some(carried.from.clone()),
                 };
                 let prev_email = p.account(&c.id).and_then(|a| a.email.clone());
-                let same_identity = match (&prev_email, &c.email) {
-                    (Some(old), Some(new)) => old.eq_ignore_ascii_case(new),
-                    _ => true,
-                };
+                let row_login = p.account(&c.id).map_or(0, |a| a.login);
                 let ours = p.saved.credentials.get(&c.id).cloned();
+                // Signed in anew on the desktop since the sign-in here
+                // (`CarriedAccount::login`): the desktop's word that its
+                // sign-in replaces this one, whatever each lasts; one older
+                // than this one's is never taken.
+                let fresh_login = c.login > row_login;
+                let older_login = c.login != 0 && c.login < row_login;
+                // Signed in as another account on the desktop: the one it
+                // was here, its meters, waits, usage credits' marks and reset
+                // credits, goes with the sign-in it's given, as there
+                // (`new_identity`; Astra's review, 2026-11-28, #12: the host's
+                // kept the old one's, and turned the new one away). One
+                // decision, for which sign-in is taken and what's cleared
+                // with it alike: by the emails where both are known, else,
+                // as the desktop's own `reauth_locked` has it, a sign-in
+                // made anew is another's (Neon's and Astra's second reviews,
+                // #6 and #4: with an email on one side alone it was taken
+                // for the same account, and turned away by its expiry).
+                let another = match (&prev_email, &c.email) {
+                    (Some(old), Some(new)) => !old.eq_ignore_ascii_case(new),
+                    _ => fresh_login && ours.is_some(),
+                };
+                let same_identity = !another;
                 let take = match (&c.credential, &ours) {
                     // A refresh token carried: this pool keeps it from now (a
                     // handover, or signed in anew on the desktop).
@@ -428,9 +572,9 @@ impl Shared {
                             }
                             Some(next)
                         }
-                        Some(o) => {
-                            (!same_identity || (o.refresh != theirs.refresh && o.access != theirs.access && theirs.expires_at.unwrap_or(i64::MAX) >= o.expires_at.unwrap_or(0))).then(|| theirs.clone())
-                        }
+                        Some(o) => (!older_login
+                            && (another || fresh_login || (o.refresh != theirs.refresh && o.access != theirs.access && theirs.expires_at.unwrap_or(i64::MAX) >= o.expires_at.unwrap_or(0))))
+                        .then(|| theirs.clone()),
                     },
                     // Lent: taken where this pool isn't the keeper, and it is newer.
                     (Some(theirs), ours) if kept_elsewhere.is_some() => {
@@ -442,12 +586,31 @@ impl Shared {
                         {
                             lent.account_id = o.account_id.clone();
                         }
-                        ours.as_ref().is_none_or(|o| !same_identity || (o.access != lent.access && lent.expires_at.unwrap_or(0) >= o.expires_at.unwrap_or(0))).then_some(lent)
+                        (!older_login && ours.as_ref().is_none_or(|o| another || fresh_login || (o.access != lent.access && lent.expires_at.unwrap_or(0) >= o.expires_at.unwrap_or(0)))).then_some(lent)
                     }
                     _ => None,
                 };
                 if let Some(credential) = take {
+                    if another {
+                        super::new_identity(&mut p, &c.id);
+                        others.push(c.id.clone());
+                    }
+                    // (Kept here from now: given back as it was, should
+                    // this carry not be kept, `kept_before`; and used for
+                    // nothing, neither chosen, lent nor renewed, until the
+                    // vault has it, `Pool::unsaved`: Neon's and Astra's third
+                    // reviews, 2026-11-29, #1 and #5: a request rotated it
+                    // during a save that then failed.)
+                    if credential.refresh.is_some() && kept_elsewhere.is_none() {
+                        kept_before.push((c.id.clone(), ours.clone(), row_before.clone()));
+                        super::taken_in(&mut p, &c.id);
+                    }
                     p.saved.credentials.insert(c.id.clone(), credential);
+                    if let Some(a) = p.account_mut(&c.id)
+                        && c.login > a.login
+                    {
+                        a.login = c.login;
+                    }
                     renewed.push(c.id.clone());
                 } else if let Some(mine) = p.saved.credentials.get_mut(&c.id) {
                     if kept_elsewhere.is_some() {
@@ -461,8 +624,14 @@ impl Shared {
                 let a = p.account_mut(&c.id).expect("there or just added");
                 (a.name, a.created, a.enabled, a.separate) = (c.name.clone(), c.created, c.enabled, c.separate);
                 let is_renewed = renewed.contains(&c.id);
-                a.email = c.email.clone().or(a.email.take());
-                a.plan = c.plan.clone().or(a.plan.take());
+                // (Another account's now: its email and plan as the desktop
+                // says them, none kept of the old one's.)
+                if is_renewed && another {
+                    (a.email, a.plan) = (c.email.clone(), c.plan.clone());
+                } else {
+                    a.email = c.email.clone().or(a.email.take());
+                    a.plan = c.plan.clone().or(a.plan.take());
+                }
                 // On a replacement sign-in without an explicit org, drop any
                 // stale org UUID so `/api/oauth/profile` heals the real one.
                 a.org = if is_renewed && c.org.is_none() { None } else { c.org.clone().or(a.org.take()) };
@@ -490,6 +659,7 @@ impl Shared {
                         a.enabled = false;
                     }
                 } else {
+                    super::settle_unclear_claims(&mut p, &id);
                     p.saved.accounts.retain(|a| a.id != id);
                     p.saved.credentials.remove(&id);
                     p.resets.remove(&id);
@@ -503,8 +673,53 @@ impl Shared {
         for id in renewed.iter().chain(removed.iter()) {
             self.forget_kept(id);
         }
+        // (The old one's reads' times gone with it: B's read at once, never
+        // put off by A's backoff; Neon's second review, #6.)
+        for id in &others {
+            self.due.lock().unwrap().remove(id);
+            self.credits_due.lock().unwrap().remove(id);
+            self.credits_fetched.lock().unwrap().remove(id);
+            self.profile_tried.lock().unwrap().remove(id);
+        }
         self.touch();
-        self.flush();
+        // Kept only once the vault has it: what this host says it keeps,
+        // the desktop gives up its own copy of (`handed_over`), so it's
+        // said only of what a restart would find here. Not written, the
+        // sign-ins this carry would have had kept here go back to what
+        // they were, never renewed from memory alone, and the carry fails,
+        // the desktop keeping its own (Astra's second review, 2026-11-28,
+        // #2: with the disk full, "kept" was said from memory, the desktop
+        // let go of its copy, and a restart lost the only one).
+        if let Err(e) = super::blocking(|| self.keep(Duration::from_secs(10))) {
+            {
+                let mut p = self.pool.lock().unwrap();
+                for (id, before, row) in kept_before {
+                    match before {
+                        Some(c) => {
+                            p.saved.credentials.insert(id.clone(), c);
+                        }
+                        None => {
+                            p.saved.credentials.remove(&id);
+                        }
+                    }
+                    // (The account's whole row as it was: its email, plan,
+                    // custody and meters with its sign-in, never the
+                    // carried one's beside the old sign-in.)
+                    match row {
+                        Some(row) => {
+                            if let Some(a) = p.account_mut(&id) {
+                                *a = row;
+                            }
+                        }
+                        None => p.saved.accounts.retain(|a| a.id != id),
+                    }
+                    p.unsaved.remove(&id);
+                    p.deferred.remove(&id);
+                }
+            }
+            self.touch();
+            return Err(format!("What was carried couldn’t be kept here: {e}"));
+        }
         self.sync_soon(None);
         self.capture(false);
         Ok(self.hosted_status())
@@ -512,22 +727,83 @@ impl Shared {
 
     /// As [`Self::carry_to_supported`], holding every provider's claim gate across
     /// the ownership transition so no in-flight local claim can race a handover.
-    pub async fn carry_to_checked(&self, host: &str, from: &str) -> Carried {
+    pub async fn carry_to_checked(&self, host: &str, from: &str) -> Result<Option<Carried>, String> {
         self.carry_to_checked_supported(host, from, &Provider::ALL).await
     }
 
     /// As [`Self::carry_to_checked`], restricting ownership handover and carried
     /// accounts to providers in `supported` (for rolling upgrades against older
     /// hosts that don't yet know `Provider::Antigravity`).
-    pub async fn carry_to_checked_supported(&self, host: &str, from: &str, supported: &[Provider]) -> Carried {
+    ///
+    /// None while an account it would carry has a sign-in just taken in
+    /// that isn't in the vault yet (`Pool::unsaved`): nothing's carried then,
+    /// the host keeping what it has (left out, its account would go from
+    /// there; carried, the host would give up the refresh token it keeps
+    /// for one only this pool's memory has: Astra's review, 2026-11-28, #4),
+    /// and its save carries again (`Shared::saved_sign_ins`).
+    ///
+    /// None too while the vault isn't open (the keyring locked): the
+    /// pool's accounts aren't known yet, and an empty carrying would have
+    /// the host remove its own, those it keeps the only sign-in of (Astra's
+    /// second review, 2026-11-28, #1); its opening carries again
+    /// (`Shared::launch`). Looked at, marked and taken under one lock, so
+    /// nothing taken in between is carried as handed over unmarked (#3;
+    /// Neon's, #7), and the marks kept in the vault before it goes: not
+    /// kept, they're taken back, and nothing goes (#2).
+    pub async fn carry_to_checked_supported(&self, host: &str, from: &str, supported: &[Provider]) -> Result<Option<Carried>, String> {
         let gates: Vec<_> = Provider::ALL.into_iter().map(|p| self.claims_gate(p)).collect();
         let mut held = Vec::with_capacity(gates.len());
         for g in &gates {
             held.push(g.lock().await);
         }
-        let carried = self.carry_to_supported(host, from, supported);
+        // Each account to be handed over waits for a renewal of it under
+        // way, its renewal's lock held till the hand-over is kept: never a
+        // refresh token being spent handed to its keeper, the renewed one
+        // dropped as custody moved (Astra's third review, 2026-11-29, #2).
+        // Those to hand over looked at again with their locks held; one
+        // that became one meanwhile, looked for again (a few times at most).
+        let mut renewals = Vec::new();
+        let (carried, marked) = 'held: {
+            for _ in 0..3 {
+                let wanted = {
+                    let p = self.pool.lock().unwrap();
+                    to_hand(&p, host, supported)
+                };
+                renewals.clear();
+                for id in &wanted {
+                    renewals.push(self.lock_for(id).lock_owned().await);
+                }
+                let mut p = self.pool.lock().unwrap();
+                if !p.loaded || p.saved.accounts.iter().any(|a| supported.contains(&a.provider) && p.unsaved.contains_key(&a.id)) {
+                    return Ok(None);
+                }
+                if to_hand(&p, host, supported).iter().all(|id| wanted.contains(id)) {
+                    let marked = mark_handed(&mut p, host, supported);
+                    break 'held (carried_now(&p, host, from, supported), marked);
+                }
+            }
+            return Err("Its accounts changed as they were handed over; it's tried again in a moment.".into());
+        };
+        if !marked.is_empty() {
+            self.touch();
+            if let Err(e) = super::blocking(|| self.keep(Duration::from_secs(10))) {
+                {
+                    let mut p = self.pool.lock().unwrap();
+                    for (id, kept_for) in marked {
+                        if let Some(a) = p.account_mut(&id)
+                            && a.kept_on.as_deref() == Some(host)
+                        {
+                            (a.kept_on, a.kept_for) = (None, kept_for);
+                        }
+                    }
+                }
+                self.touch();
+                return Err(format!("Handing its sign-ins over couldn’t be kept here: {e}"));
+            }
+        }
+        drop(renewals);
         drop(held);
-        carried
+        Ok(Some(carried))
     }
 
     /// The desktop's side. What is carried to `host` now: every
@@ -544,32 +820,16 @@ impl Shared {
     }
 
     pub fn carry_to_supported(&self, host: &str, from: &str, supported: &[Provider]) -> Carried {
-        let handed: Vec<String> = {
+        let (carried, marked) = {
             let mut p = self.pool.lock().unwrap();
-            // (Never one kept here for another host: a moving account's,
-            // for the host it moves to; never a provider the host doesn't know.)
-            let now = crate::model::now();
-            let handed: Vec<String> = p
-                .saved
-                .accounts
-                .iter()
-                .filter(|a| supported.contains(&a.provider))
-                .filter(|a| handed_to(a, p.saved.credentials.get(&a.id).is_some_and(|c| c.refresh.is_some()), host, now))
-                .map(|a| a.id.clone())
-                .collect();
-            for id in &handed {
-                if let Some(a) = p.account_mut(id) {
-                    a.kept_on = Some(host.to_owned());
-                    a.kept_for = None;
-                }
-            }
-            handed
+            let marked = mark_handed(&mut p, host, supported);
+            (carried_now(&p, host, from, supported), marked)
         };
-        if !handed.is_empty() {
+        if !marked.is_empty() {
             self.touch();
             self.flush();
         }
-        self.would_carry_supported(host, from, supported)
+        carried
     }
 
     /// What [`Self::carry_to`] would carry to `host`, nothing marked: to
@@ -579,54 +839,21 @@ impl Shared {
     }
 
     pub fn would_carry_supported(&self, host: &str, from: &str, supported: &[Provider]) -> Carried {
-        let p = self.pool.lock().unwrap();
-        let accounts = p
-            .saved
-            .accounts
-            .iter()
-            .filter(|a| supported.contains(&a.provider))
-            .map(|a| {
-                // (One this pool still keeps would be handed to the host,
-                // unless it is kept here for another.)
-                let kept_for = a.kept_for_host(crate::model::now()).map(str::to_owned).or_else(|| a.reauth_pending_host.clone());
-                let kept_on = a.kept_on.clone().or_else(|| match kept_for {
-                    Some(other) if other != host => Some(other),
-                    _ => (a.redeeming.is_none() && p.saved.credentials.get(&a.id).is_some_and(|c| c.refresh.is_some())).then(|| host.to_owned()),
-                });
-                let credential = p.saved.credentials.get(&a.id).cloned().map(|mut c| {
-                    if kept_on.as_deref() != Some(host) {
-                        c.refresh = None;
-                    }
-                    c
-                });
-                CarriedAccount {
-                    id: a.id.clone(),
-                    name: a.name.clone(),
-                    provider: a.provider,
-                    created: a.created,
-                    enabled: a.enabled,
-                    email: a.email.clone(),
-                    plan: a.plan.clone(),
-                    org: a.org.clone(),
-                    separate: a.separate,
-                    kept_on,
-                    credential,
-                }
-            })
-            .collect();
-        Carried { from: from.to_owned(), you: host.to_owned(), accounts, host_claims: true, covered_providers: Some(supported.to_vec()) }
+        carried_now(&self.pool.lock().unwrap(), host, from, supported)
     }
 
     /// `host` answered a carrying with how it stands: each account it
     /// says it keeps is its to renew, and its refresh token goes from
     /// here. Whether anything went.
     pub fn handed_over(&self, host: &str, status: &Value) -> bool {
-        let kept: Vec<&str> = status["sign_ins"].as_array().map(|a| a.iter().filter(|s| s["kept"].as_bool() == Some(true)).filter_map(|s| s["id"].as_str()).collect()).unwrap_or_default();
         let mut went = false;
         let mut cleared_pending = false;
         {
             let mut p = self.pool.lock().unwrap();
-            let ours: Vec<String> = p.saved.accounts.iter().filter(|a| a.kept_on.as_deref() == Some(host) && kept.contains(&a.id.as_str())).map(|a| a.id.clone()).collect();
+            // (Kept there as the very sign-in this pool has: one the host
+            // turned away, keeping its own, never costs this pool its
+            // refresh token; `kept_there`.)
+            let ours: Vec<String> = p.saved.accounts.iter().filter(|a| a.kept_on.as_deref() == Some(host) && kept_there(status, &a.id, a.login)).map(|a| a.id.clone()).collect();
             for id in ours {
                 if let Some(a) = p.account_mut(&id)
                     && a.reauth_pending_host.as_deref() == Some(host)
@@ -650,14 +877,14 @@ impl Shared {
 
     /// An account's sign-in came back whole from the host that kept it
     /// ([`Self::give_back`] there): this pool keeps it again.
-    pub fn took_back(&self, id: &str, credential: Credential) {
-        self.took_back_for(id, credential, None);
+    pub fn took_back(&self, id: &str, credential: Credential) -> Result<(), String> {
+        self.took_back_for(id, credential, None)
     }
 
     /// As [`Self::took_back`], kept here for host `for_host` alone (an
     /// account moving to it, Rex's move: the next host carried to is never
     /// another's).
-    pub fn took_back_for(&self, id: &str, credential: Credential, for_host: Option<&str>) {
+    pub fn took_back_for(&self, id: &str, credential: Credential, for_host: Option<&str>) -> Result<(), String> {
         {
             let mut p = self.pool.lock().unwrap();
             p.saved.credentials.insert(id.to_owned(), credential);
@@ -667,8 +894,78 @@ impl Shared {
                 a.kept_for = for_host.map(|h| (h.to_owned(), crate::model::now()));
             }
         }
+        self.kept_back()
+    }
+
+    /// As [`Self::took_back_for`], for the sign-in of account `id` that
+    /// `host` kept as of the sign-in numbered `login` (`Account::login`,
+    /// as it was when it was asked for): taken only while the account is
+    /// still that sign-in's, kept there. One signed in anew here meanwhile
+    /// keeps that one, the host's older one never put over it (Astra's
+    /// second review, 2026-11-28, #18: A's came back over B's, B's pending
+    /// hand-over cleared with it). Kept in the vault before this answers:
+    /// only then may the host's copy go (#2).
+    ///
+    /// `theirs`: the number of the sign-in the host gave back, as it says
+    /// (a host from before the numbers says none): one that isn't the one
+    /// asked for is never taken over this pool's (Astra's third review,
+    /// 2026-11-29, #3: A's came back over B's, B's number kept). Whatever
+    /// isn't the sign-in asked for, kept there, is never put over what's
+    /// here, whether or not this pool can renew its own (Neon's third, #2:
+    /// one handed to another host since was taken from it). Not kept in the
+    /// vault, all of it is put back as it was, so the host's copy stays and
+    /// a retry asks for it again (Astra's third, #1: the retry found nothing
+    /// kept there and removed the host, the only saved copy with it).
+    pub fn took_back_from(&self, host: &str, id: &str, login: i64, theirs: Option<i64>, credential: Credential, for_host: Option<&str>) -> Result<(), String> {
+        let before = {
+            let mut p = self.pool.lock().unwrap();
+            let prev = p.saved.credentials.get(id).cloned();
+            let Some(a) = p.account_mut(id) else { return Ok(()) };
+            let before = (a.kept_on.clone(), a.reauth_pending_host.clone(), a.kept_for.clone(), prev);
+            let still = a.login == login && a.kept_on.as_deref() == Some(host) && theirs.is_none_or(|t| t == login);
+            if !still {
+                // (Not the sign-in asked for: this pool's own kept, only
+                // what was this host's let go.)
+                if a.reauth_pending_host.as_deref() == Some(host) {
+                    a.reauth_pending_host = None;
+                }
+                if a.kept_on.as_deref() == Some(host) {
+                    a.kept_on = None;
+                }
+            } else {
+                (a.kept_on, a.reauth_pending_host) = (None, None);
+                a.kept_for = for_host.map(|h| (h.to_owned(), crate::model::now()));
+                p.saved.credentials.insert(id.to_owned(), credential);
+            }
+            before
+        };
+        if let Err(e) = self.kept_back() {
+            {
+                let mut p = self.pool.lock().unwrap();
+                let (kept_on, pending, kept_for, prev) = before;
+                if let Some(a) = p.account_mut(id) {
+                    (a.kept_on, a.reauth_pending_host, a.kept_for) = (kept_on, pending, kept_for);
+                }
+                match prev {
+                    Some(c) => {
+                        p.saved.credentials.insert(id.to_owned(), c);
+                    }
+                    None => {
+                        p.saved.credentials.remove(id);
+                    }
+                }
+            }
+            self.touch();
+            return Err(e);
+        }
+        Ok(())
+    }
+
+    /// A sign-in taken back from a host kept in the vault, and said so:
+    /// only then is the host's copy let go.
+    fn kept_back(&self) -> Result<(), String> {
         self.touch();
-        self.flush();
+        super::blocking(|| self.keep(Duration::from_secs(10)))
     }
 
     /// What is kept here for a host that no longer has a pool let go of:
@@ -703,7 +1000,20 @@ impl Shared {
 
     /// The accounts kept on `host`.
     pub fn kept_on(&self, host: &str) -> Vec<String> {
-        self.pool.lock().unwrap().saved.accounts.iter().filter(|a| a.kept_on.as_deref() == Some(host)).map(|a| a.id.clone()).collect()
+        self.kept_on_as(host).into_iter().map(|(id, _)| id).collect()
+    }
+
+    /// The accounts kept on `host`, each with the number of its sign-in
+    /// (`Account::login`): what taking them back is checked against
+    /// (`took_back_from`).
+    pub fn kept_on_as(&self, host: &str) -> Vec<(String, i64)> {
+        self.pool.lock().unwrap().saved.accounts.iter().filter(|a| a.kept_on.as_deref() == Some(host)).map(|a| (a.id.clone(), a.login)).collect()
+    }
+
+    /// Whether the pool's accounts are open (the vault read): before, what
+    /// it knows of them is nothing, never that there are none.
+    pub fn is_open(&self) -> bool {
+        self.pool.lock().unwrap().loaded
     }
 
     /// `work` done on the gateway's own threads and waited for, from a
@@ -734,7 +1044,7 @@ impl Shared {
             .iter()
             .map(|a| {
                 let c = p.saved.credentials.get(&a.id);
-                json!({"id": a.id, "kept": c.is_some_and(|c| c.refresh.is_some()) && a.kept_on.is_none(), "kept_on": a.kept_on, "expires_at": c.and_then(|c| c.expires_at)})
+                json!({"id": a.id, "kept": c.is_some_and(|c| c.refresh.is_some()) && a.kept_on.is_none(), "kept_on": a.kept_on, "expires_at": c.and_then(|c| c.expires_at), "login": a.login})
             })
             .collect();
         status["sign_ins"] = Value::Array(kept);
@@ -742,6 +1052,9 @@ impl Shared {
         status["version"] = json!(crate::host::VERSION);
         status["providers"] = json!(Provider::ALL);
         status["redeems"] = json!(!p.saved.legacy_desktop_claims);
+        // (Its being here says this host follows the desktop's "Never use
+        // usage credits", `Carried::never_credits`.)
+        status["never_credits"] = json!(p.saved.never_credits);
         status
     }
 }
@@ -766,5 +1079,200 @@ mod tests {
         assert!(!handed_to(&a, false, "dest", now), "nothing to keep without its refresh token");
         a.kept_on = Some("dest".into());
         assert!(!handed_to(&a, true, "dest", now), "kept on a host already");
+    }
+
+    fn credential(t: &str, expires: i64) -> Credential {
+        Credential { access: t.into(), refresh: Some(format!("r-{t}")), expires_at: Some(expires), account_id: None }
+    }
+
+    /// A carrying of account `a` to "build" with `c` as its sign-in,
+    /// numbered `login`, as `email`, for the host to keep.
+    fn keep_this(c: Credential, login: i64, email: Option<&str>) -> Carried {
+        Carried {
+            from: "this computer".into(),
+            you: "build".into(),
+            accounts: vec![CarriedAccount {
+                id: "a".into(),
+                name: "Work".into(),
+                provider: Provider::Claude,
+                created: 1,
+                enabled: true,
+                email: email.map(str::to_owned),
+                plan: None,
+                org: None,
+                separate: false,
+                kept_on: Some("build".into()),
+                credential: Some(c),
+                login,
+            }],
+            host_claims: true,
+            covered_providers: None,
+            never_credits: Some(false),
+        }
+    }
+
+    fn host_with(email: Option<&str>, c: Credential, login: i64) -> Arc<Shared> {
+        let mut saved = crate::store::Saved::default();
+        let mut a = Account::new("a".into(), "Work".into(), Provider::Claude);
+        (a.email, a.login) = (email.map(str::to_owned), login);
+        a.windows.push(crate::model::Window { name: "five_hour".into(), label: String::new(), used: 100.0, resets_at: Some(now() + 3600), models: vec![] });
+        saved.accounts.push(a);
+        saved.credentials.insert("a".into(), c);
+        Shared::new(saved, None, crate::upstream::Upstreams::fake("http://127.0.0.1:9"), || {})
+    }
+
+    /// A sign-in made anew on the desktop replaces the host's, whatever
+    /// each lasts and whichever side knows an email; another account's
+    /// takes the old one's meters, email and plan with it; and the host says
+    /// which sign-in it keeps. A replay of the one it has is never taken
+    /// (Neon's and Astra's second reviews, 2026-11-28, #6 and #4).
+    #[test]
+    fn a_sign_in_made_anew_replaces_the_hosts_and_is_said_kept_as_itself() {
+        let far = now() + 7200;
+        // The host knew no email; B, with one, lasts less.
+        let host = host_with(None, credential("a", far), 3);
+        let status = host.carried(keep_this(credential("b", now() + 600), 5, Some("sam@example.com"))).unwrap();
+        {
+            let p = host.pool.lock().unwrap();
+            assert_eq!(p.saved.credentials["a"].access, "b", "the sign-in made anew turned away by its expiry");
+            let a = p.account("a").unwrap();
+            assert_eq!((a.email.as_deref(), a.login, a.windows.len()), (Some("sam@example.com"), 5, 0), "the old account's meters or email kept");
+        }
+        assert!(kept_there(&status, "a", 5) && !kept_there(&status, "a", 3), "said kept as another sign-in than the one it has");
+        // Signed in anew as one with no email, the host's knowing one.
+        let host = host_with(Some("pat@example.com"), credential("a", far), 3);
+        host.carried(keep_this(credential("c", now() + 600), 6, None)).unwrap();
+        {
+            let p = host.pool.lock().unwrap();
+            let a = p.account("a").unwrap();
+            assert_eq!((p.saved.credentials["a"].access.as_str(), a.email.as_deref(), a.windows.len()), ("c", None, 0), "the old account's kept");
+        }
+        // The same account signed in anew, lasting less: taken, its meters kept.
+        let host = host_with(Some("pat@example.com"), credential("a", far), 3);
+        host.carried(keep_this(credential("d", now() + 600), 7, Some("PAT@example.com"))).unwrap();
+        {
+            let p = host.pool.lock().unwrap();
+            assert_eq!((p.saved.credentials["a"].access.as_str(), p.account("a").unwrap().windows.len()), ("d", 1));
+        }
+        // A replay of the sign-in it has (its number), lasting less: not taken.
+        host.carried(keep_this(credential("old", now() + 60), 7, Some("pat@example.com"))).unwrap();
+        assert_eq!(host.pool.lock().unwrap().saved.credentials["a"].access, "d", "a replay taken over the sign-in it has");
+    }
+
+    /// A host whose vault can't be written says it keeps nothing a carry
+    /// brought: the carry fails, the desktop keeps its own copy, and the
+    /// sign-in isn't held here from memory alone (Astra's second review,
+    /// 2026-11-28, #2: "kept" was said with the disk full).
+    #[test]
+    fn a_host_keeps_nothing_it_couldnt_write() {
+        let scratch = tempfile::Builder::new().prefix("olo-pool-host-").tempdir_in("/var/tmp").unwrap();
+        let blocked = scratch.path().join("vault");
+        std::fs::write(&blocked, b"a file where its folder goes").unwrap();
+        let store = crate::store::Store::with_key(blocked.join("pool.vault"), [7; 32]);
+        let host = Shared::new(crate::store::Saved::default(), Some(store), crate::upstream::Upstreams::fake("http://127.0.0.1:9"), || {});
+        assert!(host.carried(keep_this(credential("a", now() + 3600), 1, Some("pat@example.com"))).is_err(), "said kept with nothing written");
+        let p = host.pool.lock().unwrap();
+        assert!(p.saved.credentials.get("a").is_none_or(|c| c.refresh.is_none()), "kept from memory alone");
+    }
+
+    /// A store whose vault can't be written (a file where its folder
+    /// goes), in `scratch`.
+    fn blocked(scratch: &tempfile::TempDir) -> crate::store::Store {
+        let blocked = scratch.path().join("vault");
+        std::fs::write(&blocked, b"a file where its folder goes").unwrap();
+        crate::store::Store::with_key(blocked.join("pool.vault"), [7; 32])
+    }
+
+    /// A carry the host couldn't keep leaves each row it would have had
+    /// kept here whole, as it was (its email, plan and meters with its old
+    /// sign-in, never the carried row's beside it), and usable again: never
+    /// left waiting on a save that failed (Neon's and Astra's third
+    /// reviews, 2026-11-29, #1 and #5).
+    #[test]
+    fn a_carry_the_host_couldnt_keep_leaves_its_rows_whole() {
+        let scratch = tempfile::Builder::new().prefix("olo-pool-host-").tempdir_in("/var/tmp").unwrap();
+        let mut saved = crate::store::Saved::default();
+        let mut a = Account::new("a".into(), "Work".into(), Provider::Claude);
+        (a.email, a.login) = (Some("pat@example.com".into()), 3);
+        a.windows.push(crate::model::Window { name: "five_hour".into(), label: String::new(), used: 40.0, resets_at: Some(now() + 3600), models: vec![] });
+        saved.accounts.push(a);
+        saved.credentials.insert("a".into(), credential("a", now() + 3600));
+        let host = Shared::new(saved, Some(blocked(&scratch)), crate::upstream::Upstreams::fake("http://127.0.0.1:9"), || {});
+        assert!(host.carried(keep_this(credential("b", now() + 7200), 5, Some("sam@example.com"))).is_err(), "said kept with nothing written");
+        let p = host.pool.lock().unwrap();
+        assert_eq!(p.saved.credentials["a"].access, "a");
+        let a = p.account("a").unwrap();
+        assert_eq!((a.email.as_deref(), a.login, a.windows.len()), (Some("pat@example.com"), 3, 1), "the carried row kept beside the old sign-in");
+        assert!(!p.unsaved.contains_key("a") && p.usable(a), "left waiting on a save that failed");
+    }
+
+    /// A sign-in given back is taken only from the host that keeps the
+    /// account, as the sign-in asked for: one moved to another host
+    /// meanwhile keeps that host's custody, renewable here or not; one
+    /// given back as another sign-in is never put in. One that can't be
+    /// kept here leaves the account as it was, still the host's (Neon's
+    /// and Astra's third reviews, 2026-11-29, #2).
+    #[test]
+    fn a_sign_in_given_back_is_taken_only_from_its_keeper_and_kept() {
+        let lent = || Credential { access: "lent".into(), refresh: None, expires_at: Some(now() + 600), account_id: None };
+        let desktop_with = |kept_on: &str, store: Option<crate::store::Store>| {
+            let mut saved = crate::store::Saved::default();
+            let mut a = Account::new("a".into(), "Work".into(), Provider::Claude);
+            (a.kept_on, a.login) = (Some(kept_on.into()), 3);
+            saved.accounts.push(a);
+            saved.credentials.insert("a".into(), lent());
+            Shared::new(saved, store, crate::upstream::Upstreams::fake("http://127.0.0.1:9"), || {})
+        };
+        let custody = |s: &Shared| {
+            let p = s.pool.lock().unwrap();
+            (p.saved.credentials["a"].access.clone(), p.account("a").unwrap().kept_on.clone())
+        };
+        // Moved to "next" meanwhile: the old keeper's reply changes nothing.
+        let desktop = desktop_with("next", None);
+        let _ = desktop.took_back_from("build", "a", 3, Some(3), credential("hosts", now() + 7200), None);
+        assert_eq!(custody(&desktop), ("lent".into(), Some("next".into())), "the old keeper's sign-in put over the new keeper's custody");
+        // Given back as another sign-in than asked for: not put in.
+        let desktop = desktop_with("build", None);
+        let _ = desktop.took_back_from("build", "a", 3, Some(4), credential("other", now() + 7200), None);
+        assert_eq!(custody(&desktop).0, "lent", "another sign-in than the one asked for put in");
+        // Not kept here: still the host's, as it was.
+        let scratch = tempfile::Builder::new().prefix("olo-pool-desktop-").tempdir_in("/var/tmp").unwrap();
+        let desktop = desktop_with("build", Some(blocked(&scratch)));
+        assert!(desktop.took_back_from("build", "a", 3, Some(3), credential("hosts", now() + 7200), None).is_err(), "said taken back with nothing kept");
+        assert_eq!(custody(&desktop), ("lent".into(), Some("build".into())), "let go of the host's custody with nothing kept here");
+    }
+
+    /// A host gives a sign-in back only once it has given it up in its
+    /// vault: one that can't be written keeps it here, as before, and
+    /// says so (Neon's and Astra's third reviews, 2026-11-29, #2 and #4:
+    /// "given back" with the disk full, and both kept it after a restart).
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_host_gives_back_only_what_it_gave_up() {
+        let scratch = tempfile::Builder::new().prefix("olo-pool-host-").tempdir_in("/var/tmp").unwrap();
+        let mut saved = crate::store::Saved::default();
+        saved.accounts.push(Account::new("a".into(), "Work".into(), Provider::Claude));
+        saved.credentials.insert("a".into(), credential("a", now() + 3600));
+        let host = Shared::new(saved, Some(blocked(&scratch)), crate::upstream::Upstreams::fake("http://127.0.0.1:9"), || {});
+        assert!(host.give_back("a", "this computer").await.is_err(), "given back with nothing given up");
+        assert_eq!(host.pool.lock().unwrap().account("a").unwrap().kept_on, None, "said kept elsewhere with nothing written");
+    }
+
+    /// A sign-in taken back from the host that kept it is taken only as the
+    /// sign-in it was asked for: one made anew here meanwhile keeps that one
+    /// (Astra's second review, 2026-11-28, #18).
+    #[test]
+    fn a_sign_in_taken_back_never_goes_over_one_made_anew_here() {
+        let mut saved = crate::store::Saved::default();
+        let mut a = Account::new("a".into(), "Work".into(), Provider::Claude);
+        (a.kept_on, a.login, a.email) = (Some("build".into()), 3, Some("pat@example.com".into()));
+        saved.accounts.push(a);
+        saved.credentials.insert("a".into(), Credential { access: "lent".into(), refresh: None, expires_at: Some(now() + 600), account_id: None });
+        let desktop = Shared::new(saved, None, crate::upstream::Upstreams::fake("http://127.0.0.1:9"), || {});
+        // Signed in anew here as the host's reply was on its way.
+        desktop.reauth_as("a", credential("new", now() + 3600), super::super::SignedInAs { email: Some("sam@example.com".into()), plan: None, org: None, separate: false }).unwrap();
+        desktop.took_back_from("build", "a", 3, Some(3), credential("hosts", now() + 7200), None).unwrap();
+        let p = desktop.pool.lock().unwrap();
+        assert_eq!(p.saved.credentials["a"].access, "new", "the host's older sign-in put over one made here since");
+        assert_eq!((&p.account("a").unwrap().kept_on, &p.account("a").unwrap().reauth_pending_host), (&None, &None));
     }
 }

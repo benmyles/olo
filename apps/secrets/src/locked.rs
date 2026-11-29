@@ -19,7 +19,9 @@
 //! program asking again and again doesn't bring the prompt back each
 //! time. An agent can read whether it's locked in the status
 //! (`olo-secrets --status`: `locked`) and ask; the person types the
-//! password.
+//! password. Each `Unlock` says `Asked` once it waits its turn (with the
+//! password asked for, or to be): what waits for it, an agent or a test,
+//! waits on that, never a moment of its own.
 
 use std::{
     collections::HashMap,
@@ -53,13 +55,21 @@ struct Unlocker {
 impl Unlocker {
     /// Open Olo's keyring if it's locked, asking for the login password;
     /// whether it's open. Waits as long as the person takes.
-    async fn unlock(&self, asked_by_person: bool) -> bool {
+    async fn unlock(&self, asked_by_person: bool, #[zbus(signal_emitter)] emitter: zbus::object_server::SignalEmitter<'_>) -> bool {
         let (reply, answer) = mpsc::channel();
         if self.tx.lock().unwrap_or_else(|e| e.into_inner()).send(Msg::Unlock { asked_by_person, reply: Some(reply) }).is_err() {
             return false;
         }
+        // (Waiting its turn now: said, for whoever waits on that; Astra's
+        // review, 2026-11-28, #38.)
+        let _ = Self::asked(&emitter).await;
         blocking::unblock(move || answer.recv().unwrap_or(false)).await
     }
+
+    /// An `Unlock` is waiting its turn: it has the answer of the password
+    /// being asked for, or asks it next.
+    #[zbus(signal)]
+    async fn asked(emitter: &zbus::object_server::SignalEmitter<'_>) -> zbus::Result<()>;
 }
 
 /// Answer `Unlock` on the session bus (its own connection, kept for the

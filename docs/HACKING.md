@@ -20814,7 +20814,21 @@ the switch that once handed them back to GNOME Keyring is gone.
   again doesn't bring the prompt back each time. `olo_system::secrets`
   has `locked()` and `unlock()` for apps: Passwords, finding the
   keyring locked as it opens, asks (as the person) and, if it stays
-  locked, says so with Unlock… rather than the bus's error.
+  locked, says so with Unlock… rather than the bus's error. Each `Unlock`
+  says `Asked` (a signal on `/org/olo/Secrets1`) once it waits its turn:
+  what waits for it, an agent or a test, waits on that. A Secret Service
+  prompt (`Prompt` on `…/prompt/pN`) ends one way: answered (what it opens
+  opened, `Completed` said) or dismissed, whichever comes first; a
+  password given to one its asker dismissed opens nothing and says
+  nothing more (`PromptObj::ended`; `tests/prompts.rs`). (Closing the
+  prompt's window as it's dismissed needs `keyring_prompt::ask_password`
+  to take a cancel of its own: not yet.) As a client,
+  `olo_system::secrets` asks one keyring an operation's every call (its
+  unique name on the bus, `pinned`: the search, the prompt, the item, the
+  session and what's stored), begins the operation again once with the
+  keyring there then where that one left the bus, and waits for a prompt
+  five minutes at most from before it's shown, never past its keyring
+  leaving the bus, dismissing it on any failure once it's asked.
 - **Upgraded in place**: at olo-session's SIGURG it becomes the new
   version in the same process (`restore::on_upgrade`), once no password
   is being asked for (`Asking`, olo-session told it waits meanwhile);
@@ -28047,7 +28061,26 @@ on `127.0.0.1:17892` (`OLO_POOL_PROXY_PORT`) as the clients' proxy.
   and the order is always **another account, then a reset credit, then
   usage credits** (`schedule::pick_paid`, tried only once `pick` finds
   none and `redeem_for` claimed nothing; never one that refuses
-  outright, a cooldown). The mark goes when its time is up, when a
+  outright, a cooldown). **Pool ▸ Never Use Usage Credits** (a checkmark,
+  dimmed until the accounts are open, whose opening would put back what
+  was kept; `Saved::never_credits`, kept in the sidecar where a rollback's
+  save of the vault can't drop it, `/pool/status`'s `never_credits`) stops
+  there instead, for any account known to answer from paid credits: a 429
+  with the soonest reset, a request already turned to them choosing no
+  other on them once it's set. It's carried to the Rex hosts' pools
+  (`Carried::never_credits`; a host that follows it says `never_credits`
+  in its status, one from before it doesn't, and the desktop upgrades
+  those). What it can't stop: the answer that tips an account over (paid,
+  as Claude says so only in it), and requests sent at once to an account
+  before any of them says it's on credits. An account's card says the
+  policy in its third line, in secondary grey ("Usage credits: last
+  resort", or "never"), and "Using credits" (amber) on its name line, in
+  "Out of quota"'s place, while a request sent to be answered from them
+  (`Open::paid`) for a model its mark covers is under way
+  (`aggregate::spending_now`; one sent before the switch went to "never"
+  still says so till it's done) (`tests/gateway.rs`,
+  `never_using_usage_credits_stops_the_pool_instead`; `tests/hosted.rs`,
+  `a_host_copy_signed_in_as_another_starts_clean`). The mark goes when its time is up, when a
   reset is claimed here, when the provider's report lists the meter as
   not used up (a reset claimed by another pool of the same accounts:
   `Account::paid_settled`), or at the first answer that comes within
@@ -28125,6 +28158,14 @@ on `127.0.0.1:17892` (`OLO_POOL_PROXY_PORT`) as the clients' proxy.
   says its Fable week is used up is never asked for Fable but still
   serves Opus; one refused for Fable, claim `seven_day_fable`, waits for
   Fable only; with none left Fable waits while Opus is served).
+  Antigravity's requests go by each model's own id, normalized
+  (`model::agy_family`, `request_family`: "gemini-3-flash-minimal" is
+  "gemini-3-flash"), and so do the buckets and refusals that name a model:
+  one generation's Flash or Pro running out never holds up another's; only
+  a bucket that names no model is scoped by what it's called, a group known
+  to share its quota ("Gemini Pro" for every Pro), and the model list's
+  fallback has a window for each model (Astra's review, 2026-11-28;
+  `upstream::tests::antigravity_keeps_each_models_own_quota`).
 - **Usage** is read from the answers as they stream through: only
   `usage` objects (SSE lines containing "usage", or a JSON body's), the
   content discarded as it passes. Quota comes from every answer's
@@ -28157,7 +28198,73 @@ on `127.0.0.1:17892` (`OLO_POOL_PROXY_PORT`) as the clients' proxy.
   1Password-backed store, because the gateway must work, and save the
   refresh tokens providers rotate, while Passwords is locked. The vault
   is opened on a worker thread, retried every 30 s while the keyring
-  is shut, and nothing is saved until it has been read.
+  is shut, and nothing is saved until it has been read. What a pool from
+  before Antigravity can't read (its `Provider` had Claude and Codex
+  alone, and one `"agy"` made the whole vault "damaged" to it: Astra's
+  review, 2026-11-28) is kept beside it, sealed the same way with the same
+  key under a header of its own (`pool-later.vault`, `store::LATER`:
+  Antigravity's accounts, their sign-ins, their pending claims and a
+  keeper's records of claims made for them, so a claim's intent and its
+  outcome are never split between the two files, and the person's Never
+  Use Usage Credits), written first and removed where it holds nothing: a
+  rollback opens the vault as it always did and leaves the sidecar alone
+  for the next upgrade. Either file there means a key was made, and none
+  is made then (`exists_at`); the sidecar alone (a save's first rename
+  made, its second not) is read with the vault as empty, opening and
+  reading again alike. A row in both (a vault from before the sidecar
+  whose save moving it over got as far as the sidecar) is the sidecar's,
+  its account with its own sign-in. Both are read as plain files opened
+  without waiting, 64 MiB at most; a sidecar that can't be read now (a
+  permission, the disk) fails the open, to be tried again, and only one
+  that isn't one of this key's (another computer's, its key left behind; a
+  pipe; damaged) is set aside whole, under a name no other has
+  (`pool-later.vault.unreadable-TIME-PID-N`, renamed without replacing),
+  never written over. (Backup takes both files under the pool's key, as
+  one: `VAULTS`; a keyless backup on another computer leaves both of that
+  computer's as they are, and a vault put back from a backup without a
+  sidecar takes the sidecar made since away, saved first with the rest.)
+  A sign-in just taken in is used for nothing until a save holds it
+  (`Pool::unsaved`, by the number of the sign-in: a save lets out only
+  the one it wrote, not one taken in for the account as it was written;
+  not chosen for a request, told to clients as served or as allowance to
+  draw on, renewed or carried to a host meanwhile, the whole carry to a
+  host waiting till it's saved, so a rotated refresh token is never
+  memory's alone; its save then reads what waited on it and carries
+  again, `Shared::saved_sign_ins`). Each account's sign-in has a number
+  (`Account::login`, `model::next_login`: when it was made, moved on by a
+  sign-in made anew, kept by a renewal): a copy handed over from takes the
+  file's sign-in over its own only where it's of a later sign-in, or the
+  same one renewed since (`adopts`); one finishing after the hand-over
+  writes its renewal into the file under the store's lock, and only over
+  the very credential it renewed (`Store::put_credential`); the sidecar's
+  sign-in made anew is never taken back by an older copy's renewal written
+  into the vault (`joined`); and a host takes a carried sign-in of a later
+  number over its own whatever each lasts, says which number it keeps
+  (`hosted_status`), and the desktop gives up its refresh token only for
+  that one (`kept_there`). Hand-overs are kept in the vault before they
+  count: the desktop's marks before the carry goes (not kept, taken back,
+  nothing sent), the host's take before it answers "kept" (not kept, put
+  back, the carry failing), a sign-in taken back from a host before that
+  host's copy goes; nothing is carried, nor a host's pool removed, while
+  the vault isn't open, and its opening carries
+  (`Shared::carry_to_checked_supported`, `Hosts::remove`). The vault's
+  saves are made under the store's lock every time (Preferences puts a
+  backup back under it too, `pool-restored.json` beside it: a pool running
+  then opens what's there again rather than save its own over it); a save
+  too big for the reader (64 MiB) isn't made, and one already there is
+  kept and said, never set aside; a sidecar set aside leaves Never Use
+  Usage Credits on, the safe way, until it's set again; whether anything
+  is kept at all is said only where the folder could be looked in
+  (`store::kept_at`). Signed in as another account (here, or on
+  the desktop for a host's copy), a row's meters, waits, usage credits'
+  marks, reset credits and unsettled claims of the old account go
+  (`new_identity`), and whatever was begun with the old one (a request, a
+  quota read and its timers, a claim, what the copy before saw) writes
+  nothing of it: each checks the identity's generation under the pool's
+  lock (`Pool::still`). A wait kept under a broader model name from before
+  each Antigravity model was its own ("sonnet") holds up the models it
+  named until it runs out (`model::wait_for`); a dated `-thinking` id and
+  Rex's `-xhigh` and `-max` are their model's family.
 - **Adding accounts** (`import.rs`): *this computer's* sign-in is read
   from `~/.claude/.credentials.json` (`CLAUDE_CONFIG_DIR`; its account's
   details where Claude Code keeps them, as Terminal reads them:
@@ -28191,11 +28298,24 @@ on `127.0.0.1:17892` (`OLO_POOL_PROXY_PORT`) as the clients' proxy.
   `secrets::unlock` waits on a connection of its own, as long as a
   password takes and no more than five minutes (the shared one
   gives up after ten seconds; with none, a keyring that never answered
-  held every import back). The Secret Service's `IsLocked`, or an
+  held every import back), and so is a keyring's own prompt's `Completed`
+  (`secrets::run_prompt`: past it, the prompt is put away, `Dismiss`, and
+  it's `NO_ANSWER`). olo-secrets answers every `Unlock` asked while its
+  prompt is up with that prompt's answer, Not Now included, never a second
+  prompt right after (a vault's retry through the stand-in and an import's
+  asked together had brought it twice). A Secret Service session is closed
+  at the keyring that opened it (the sender of `OpenSession`'s answer), and
+  olo-secrets closes one only for the caller that opened it. The Secret
+  Service's `IsLocked`, or an
   `Unlock` that neither opens nor prompts, is "locked". Still locked,
-  with no file, that's what's said; opened as it was looked for, the
-  pool's own accounts are opened too, whatever was found
-  (`Imported::unlocked`). A sign-in's file is read as a plain file of a
+  with no file, that's what's said; opened as it was looked for (Olo's
+  keyring's `Unlock`, or another keyring's own prompt as it was looked in,
+  `secrets::Login::unlocked`), the pool's own accounts are opened too,
+  whatever was found (`Imported::unlocked`). This computer's sign-ins are
+  read one at a time, the same one asked again joining it and another
+  waiting its turn (`ui::Imports`); the footer says "Reading this
+  computer's Antigravity sign-in…" meanwhile, with Cancel Sign-In in Add
+  Account…'s place. A sign-in's file is read as a plain file of a
   sign-in's size, opened without waiting (a pipe put there can't hold the
   reader), a link not followed in a separate sign-in's directory. Tests
   never ask the session's keyring (`cfg(test)`, `OLO_POOL_TEST_ISOLATE`;
@@ -28244,16 +28364,73 @@ on `127.0.0.1:17892` (`OLO_POOL_PROXY_PORT`) as the clients' proxy.
   with the client found and Terminal started, on a worker
   (`import::begin_separate`; cancelled meanwhile, Terminal isn't
   opened): `claude auth login`, `codex login` with file storage, or
-  `agy`. Its sign-in is looked for every two seconds until a deadline
-  (`Waiting::until`, the footer's countdown too): one still being written
-  is looked at again, one that can never be read (too big, not a file, no
-  access token) ends the wait at once with why (`import::Unread`), and at
-  the deadline "The agy sign-in timed out." A result read as the sign-in
-  was cancelled, or another begun, is dropped whole. The same email
-  again updates that account's sign-in. agy has no setting for where it
-  keeps its sign-in, so it's given that directory as its home and XDG
-  directories (state too), none of the pool's proxy variables, an API
-  key or Application Default Credentials, and a session bus that isn't
+  `agy`. Terminal is given Token Pool's own program as the sign-in's
+  launcher and the directory (`DIR/bin/olo-pool-sign-in DIR`,
+  `signin::run`), nothing else: what it runs is in the directory
+  (`launch.json`, `signin::Spec`: the client, its arguments, what's the
+  pool's own of the environment, and agy's `PERSON`), and it sets the
+  client's environment itself (`signin::environment`; it was
+  `/usr/bin/env` with all of it in Terminal's argv: Astra's review,
+  2026-11-28), says who it is there (`.launched`: its pid and start), and
+  becomes the client (executed in its place: its pid, its end and its
+  exit status are the client's, and a SIGTERM or SIGHUP reaches the client
+  whenever it comes, with nothing between to pass it on); where the client
+  can't begin, it says why there too (`.ended`) and in Terminal. Its
+  sign-in is watched before Terminal is started (`signin::Watch::new`:
+  inotify on each folder down to the client's file, the directory's watch
+  required, so one past the system's limit of watches is said, never slept
+  on) and waited for on the directory's changes and the client's life (a
+  pidfd, taken only for a process launched for this directory: its
+  argument, or its environment naming it), never by looking every two
+  seconds (`Watch::wait`, a few buffers of events a turn): a file is
+  taken as it is only once written whole (closed or renamed into place; one
+  made empty is none yet), one written whole that isn't a sign-in ends the
+  wait at once with why, as one that can never be read does (too big, not
+  a file, no access token, a folder of it a link: `import::open_beneath`
+  refuses a link at every part of its path); the client ending first, or
+  gone before it was looked for, is "agy ended in Terminal before it was
+  signed in." (`Launched::Ended`); Cancel Sign-In, or the deadline
+  (`Waiting::until`, the footer's countdown too: "The agy sign-in timed
+  out."), ends the client (SIGTERM, then SIGKILL; seen to end) before its
+  directory goes, so nothing is written after it, and one that can't be
+  ended keeps its directory (`Cancel::left_running`). A result read as the
+  sign-in was cancelled, or another begun, is dropped whole. Each sign-in
+  is in play (`ui::InPlay`, in `Open`, in the order begun) from the moment
+  its directory is made, before Terminal is started for it, until it's in
+  the vault or let go, every way it ends removing it with its directory
+  (`Open::let_go`); one read is in play as read, and no longer timed. As
+  the pool upgrades, those in play go to the next copy (`ui::Carried`, in
+  the windows' state: whose, for which account, its directory, deadline,
+  and whether it was read, nothing secret), held as they are while the copy
+  starts (`Open::freeze`: none begun, none let go; a state that couldn't be
+  kept for the copy, and the upgrade goes the old way, `Open::thaw`; a
+  freeze no copy took, an in-place exec that failed, runs out by itself in
+  30 s, `InPlay::expired`; one cancelled or superseded as the state is
+  taken never goes): the next copy takes each it will follow
+  (`signin::take`, a marker of that hand-over's own, `.taken-ID`, made by
+  whichever copy is first) and says so on a pipe it was given
+  (`OLO_POOL_TOOK`); this copy then lets go of each the copy took without
+  ending its client or removing its directory (`Cancel::hand_over`), and
+  takes back and ends each it didn't (a copy from before that ignores
+  them), never one left with no one following it (`Open::handed_over`);
+  the next follows each on, in their order, the latest waited for shown
+  (`Hub::resume`; its deadline no later than a sign-in's wait from now,
+  whatever the clock did; one read already recovered at once, never timed
+  again), its directory looked at on a worker and let alone unless it's
+  one Token Pool made where it makes them (`import::is_separate_dir`;
+  `import::discard` removes no other). A launcher given up before it began
+  the client never begins it (`.cancelled`, looked for after it says who
+  it is; its markers never make its directory again), one said to run as a
+  program that can't be told for the sign-in's is never signalled and its
+  directory kept, and a file that can never be read (not a plain file, a
+  link on its way) is said as the wait begins or whenever it's seen. The same email again updates that
+  account's sign-in. agy has no setting for where it keeps its sign-in, so
+  it's given that directory as its home and XDG directories (state too),
+  none of the pool's own proxy or certificates where they're set (its
+  `HTTPS_PROXY` and the rest, `AGY_CA_CERT`, `SSL_CERT_FILE` naming the
+  pool's: the person's own, a company's proxy and certificates, it's given
+  as they are, and the browser has them from it), no API key or
+  Application Default Credentials, and a session bus that isn't
   there (`import::no_bus_address`: `unix:path=DIR/no-dbus`): an empty
   address, as before, is no address to agy's D-Bus (godbus), which then
   finds the session's at `/run/user/UID/bus` and the computer's sign-in
@@ -28393,7 +28570,11 @@ on `127.0.0.1:17892` (`OLO_POOL_PROXY_PORT`) as the clients' proxy.
   through the proxy with a ping every half second across `tsession
   reload` broke a second in before, and answered 50 of 50 after). The app starts a copy of the new version
   beside itself with the listening sockets (copies kept at bind,
-  `Drain::keep`; made inheritable for it alone, `Drain::for_a_copy`, and
+  `Drain::keep`; inherited by it alone, `Drain::for_a_copy`: their
+  close-on-exec cleared in the copy's process between its fork and its
+  exec, `drain::inherited_by`, never on the pool's own descriptors, which
+  a Terminal started meanwhile would have kept, the pool's ports with it;
+  and
   named in `OLO_POOL_LISTENERS`, `PORT=FD`), the windows' state (the
   kit's `restore::hand_over`; its own windows close and the copy opens
   them), its launches (`instance::close`, then the copy listens:
@@ -28637,11 +28818,19 @@ on `127.0.0.1:17892` (`OLO_POOL_PROXY_PORT`) as the clients' proxy.
     itself and watches Rex's window follow.) The Hosts window floats
     (`WindowOptions::floating`): tiled, its one row sat at the head
     of a whole screen.
-  - *The Hosts window* (Pool ▸ Hosts; `apps/pool/src/hosts_window.rs`;
-    a tab beside the pool's own window, as its Clients window is):
+  - *The Machines tab* (Pool ▸ Machines; the pool's window's third tab,
+    `apps/pool/src/ui.rs`, `PoolWindow::machines_tab`):
     each host Rex reaches over SSH, with a light and how its pool
     stands ("Up to date", "Behind since 13:30", "Installing…", "Couldn't
     install", "No pool"), Sync Now and Remove… where it has one
+    (Sync All says "Syncing 2 hosts…" on the Remote Rex Hosts heading, in
+    its counts' place, cut short with a tip where the column is narrow,
+    each host it began "Syncing…" on its row with the busy mark and Sync
+    All dimmed, until the last of them has finished, well or not, never
+    under This Computer: `Hub::syncing`, `Hosts::act` marking a host under
+    way as it's asked, in one look at it under the hosts' lock with a
+    number of its own, so that two asking at once begin it once and an
+    earlier doing's end never ends another's, `Hosts::begin`/`ended`)
     (Remove asks in the row itself, saying what it means for the
     agents there), Install or Try Again where it hasn't; under its
     name its address, what its pool last said of itself (accounts,

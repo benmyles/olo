@@ -106,19 +106,88 @@ const LEFT_OUT: &[&str] = &[
     "config/pool-clients.lock",
     "config/pool-agy.env",
     "config/pool-agy.sh",
+    // (What a restore leaves beside the pool for its next opening, never
+    // copied as a file of its own: carried so, it paused this computer's
+    // own accounts on a keyless import; Astra's second review, 2026-11-28,
+    // #9.)
+    "config/pool-arrived.json",
+    "config/pool-later-arrived.json",
+    "config/pool-restored.json",
+    "config/pool.lock",
 ];
 /// Beside the Token Pool's store, from a backup imported on another
 /// computer: the pool pauses its accounts as it next opens
 /// (`olo_token_pool::store::ARRIVED`).
 const ARRIVED: &str = "config/pool-arrived.json";
+/// The same for the sidecar's accounts (`olo_token_pool::store::
+/// LATER_ARRIVED`), written before its files and taken away only once they
+/// are paused: a pool from before the sidecar, opening the pair first,
+/// takes the other marker away having paused the vault's alone (Astra's
+/// second review, 2026-11-28, #9).
+const LATER_ARRIVED: &str = "config/pool-later-arrived.json";
+/// Beside the pool's store once its files are put back from a backup: a
+/// pool running now opens them again rather than save its own over them
+/// (`olo_token_pool::store::RESTORED`; Astra's second review, #17).
+const RESTORED: &str = "config/pool-restored.json";
+
+/// The Token Pool's store lock (`olo_token_pool::store::lock_at`'s, an
+/// `flock`), held while its pair is read or written, so neither straddles
+/// one of the pool's saves (Astra's second review, 2026-11-28, #17).
+fn pool_lock(roots: &[(&'static str, PathBuf)]) -> Option<std::fs::File> {
+    use std::os::{fd::AsRawFd as _, unix::fs::OpenOptionsExt as _};
+    let path = target(roots, Path::new("config/pool.lock"))?;
+    std::fs::create_dir_all(path.parent()?).ok()?;
+    let f = std::fs::OpenOptions::new().create(true).truncate(false).write(true).mode(0o600).open(&path).ok()?;
+    // (A renewal holds it for seconds at most.)
+    loop {
+        // SAFETY: flock on a file we hold open.
+        if unsafe { libc::flock(f.as_raw_fd(), libc::LOCK_EX) } == 0 {
+            return Some(f);
+        }
+        if std::io::Error::last_os_error().kind() != std::io::ErrorKind::Interrupted {
+            return None;
+        }
+    }
+}
+
+/// A member's name as the file it's written to is found by ([`target`]):
+/// its parts alone, no `.` or `//` in it, never `..` (None then); what
+/// grouping, the vaults left alone and the files written all go by, so no
+/// two of them take one member for different files (Astra's second
+/// review, 2026-11-28, #8: `config//pool.vault` was left alone by name and
+/// written by its parts).
+fn normal(name: &Path) -> Option<String> {
+    let mut parts = Vec::new();
+    for c in name.components() {
+        match c {
+            Component::Normal(p) => parts.push(p.to_str()?),
+            Component::CurDir => {}
+            _ => return None,
+        }
+    }
+    (!parts.is_empty()).then(|| parts.join("/"))
+}
+
+/// The Token Pool's pair, as kept in a backup.
+const POOL_PAIR: [&str; 2] = ["config/pool.vault", "config/pool-later.vault"];
+
+/// The pool's key as the keyring had it before a restore put the backup's
+/// there (its label, attributes and value, if there was one): put back
+/// should the pair's restore fail.
+type KeyBefore = (String, Vec<(String, String)>, Option<Vec<u8>>);
 /// The GPUs' tuning and what each power mode puts them on, in a backup:
 /// the computer's own, kept by root (`gpu_tuning::FILE`), not in the
 /// settings' folders.
 const GPUS: &str = "system/gpus.json";
 pub const POWER_PART: &str = "Power (Preferences)";
 /// The vaults whose keys are in the keyring: on another computer, one
-/// comes only with its key.
-const VAULTS: &[(&str, secrets::Kept)] = &[("config/passwords.vault", secrets::PASSWORDS_KEY), ("config/pool.vault", secrets::POOL_KEY), ("config/secrets.store", secrets::SECRETS_KEY)];
+/// comes only with its key. The Token Pool's is two files, sealed with
+/// one key (`olo_token_pool::store::LATER`, its Antigravity accounts'),
+/// that come or stay together (Astra's and Neon's reviews, 2026-11-28: a
+/// keyless backup left this computer's vault and wrote its sidecar over,
+/// which the pool then set aside as another key's).
+const VAULTS: &[(&str, secrets::Kept)] =
+    &[("config/passwords.vault", secrets::PASSWORDS_KEY), ("config/pool.vault", secrets::POOL_KEY), ("config/pool-later.vault", secrets::POOL_KEY), ("config/secrets.store", secrets::SECRETS_KEY)];
 
 /// What a backup holds.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -490,8 +559,10 @@ fn app_of(path: &str) -> String {
             "signatures" => return "Viewer".into(),
             "desktop" => return "Tracker".into(),
             "palette" => return "Palette".into(),
-            // (olo-secrets' store, in the part its key is.)
+            // (olo-secrets' store, in the part its key is; the Token Pool's
+            // sidecar with its vault, in its part.)
             "secrets" => return secrets::SECRETS_KEY.what.into(),
+            "pool-later" => return secrets::POOL_KEY.what.into(),
             _ => {}
         }
         if let Some((name, _)) = olo_xdg::apps::our_app(stem) {
@@ -641,7 +712,14 @@ pub fn export_only(roots: &[(&'static str, PathBuf)], dest: &Path, how: &Seal, h
     let keyring = here.keyring;
     let mut files = Vec::new();
     let mut data = Vec::new();
-    for (name, path) in collect(roots).into_iter().filter(|(name, _)| choice.has(&app_of(name))) {
+    // (The pool's pair found and read under its store's lock, taken before
+    // the files are looked for: never one file of it as it was before a
+    // save that moves rows between them and the other after, nor a sidecar
+    // that save made missed; Astra's and Neon's third reviews, 2026-11-29,
+    // #17 and #6.)
+    let _pool = choice.has(&app_of(POOL_PAIR[0])).then(|| pool_lock(roots)).flatten();
+    let collected: Vec<(String, PathBuf)> = collect(roots).into_iter().filter(|(name, _)| choice.has(&app_of(name))).collect();
+    for (name, path) in collected {
         // Read now, so the manifest and the archive agree.
         match std::fs::read(&path) {
             Ok(bytes) => {
@@ -649,6 +727,11 @@ pub fn export_only(roots: &[(&'static str, PathBuf)], dest: &Path, how: &Seal, h
                 files.push(FileEntry { path: name.clone(), size: bytes.len() as u64 });
                 data.push((name, Zeroizing::new(bytes), mode));
             }
+            // (One of the pool's pair there and unreadable: never a backup
+            // that looks like one of the other alone, whose import would
+            // take this one away; the undo backup too, Astra's second
+            // review, 2026-11-28, #7.)
+            Err(e) if POOL_PAIR.contains(&name.as_str()) => return Err(olo_kit::tr!("“{}” couldn't be read: {}", path.display(), e)),
             Err(e) => tracing::info!("backup: skipping {}: {e}", path.display()),
         }
     }
@@ -1022,8 +1105,13 @@ pub fn import_only(roots: &[(&'static str, PathBuf)], src: &Path, passphrase: Op
     // Opened first, so a wrong password replaces nothing.
     let mut files: Vec<(PathBuf, u32, Zeroizing<Vec<u8>>)> = Vec::new();
     let Sealed { secrets: mut kept, wifi } = contents(src, &manifest, passphrase, keyring, |name, mode, bytes| {
-        if choice.has(&app_of(&name.to_string_lossy())) {
-            files.push((name.to_path_buf(), mode, bytes));
+        // (By its name as the file it's written to is found: `normal`.)
+        let Some(name) = normal(name) else {
+            tracing::info!("backup: ignoring {}", name.display());
+            return Ok(());
+        };
+        if choice.has(&app_of(&name)) {
+            files.push((PathBuf::from(name), mode, bytes));
         }
         Ok(())
     })?;
@@ -1066,17 +1154,155 @@ pub fn import_only(roots: &[(&'static str, PathBuf)], src: &Path, passphrase: Op
     // The vaults that come only with their keys: on another computer, a
     // backup without one leaves this computer's vault as it is.
     let has_secret = |k: &secrets::Kept| kept.iter().any(|s| s.kept() == Some(*k));
-    let skip: Vec<&str> = VAULTS.iter().filter(|(_, k)| elsewhere && !has_secret(k)).map(|(f, _)| *f).collect();
+    // (A backup that names no computer, one from before they did, may be
+    // another's: the pool's pair comes only with its key then too; Astra's
+    // second review, 2026-11-28, #8: taken for this computer's, it took
+    // this one's sidecar away with no key to open the vault it brought.)
+    let unknown = manifest.from.is_none();
+    let mut skip: Vec<&str> = VAULTS.iter().filter(|(_, k)| (elsewhere || (unknown && *k == secrets::POOL_KEY)) && !has_secret(k)).map(|(f, _)| *f).collect();
+    let mut left: Vec<&str> = Vec::new();
     for (_, k) in VAULTS.iter().filter(|(f, _)| skip.contains(f) && files.iter().any(|(n, ..)| n == Path::new(f))) {
-        notes.push(olo_kit::tr!("{}: left as it is here. The backup holds no key to open what it has of it (one exported without passwords and sign-ins holds none).", k.what));
+        if !left.contains(&k.what) {
+            left.push(k.what);
+            notes.push(olo_kit::tr!("{}: left as it is here. The backup holds no key to open what it has of it (one exported without passwords and sign-ins holds none).", k.what));
+        }
+    }
+    let [pool_vault, sidecar] = POOL_PAIR;
+    let has = |f: &str| files.iter().any(|(n, ..)| n == Path::new(f));
+    let saved_before = before.as_ref().is_some_and(|(_, sealed)| *sealed);
+    // The Token Pool's pair, with its key, put back as one before anything
+    // else (Astra's second review, 2026-11-28, #6): its key in the keyring
+    // first, or found the same there, else the pair left as it is here; the
+    // pair under the pool's store lock, each file whole, both put back as
+    // they were should either fail (and the key with them); the one the
+    // backup hasn't taken away (from before there was a sidecar, or one
+    // with only the sidecar: whichever is left here would come back beside
+    // the backup's, or fail to open with its key: Astra's review, #1, and
+    // the second, #5; Neon's, #10), all of it saved first, `before`; and a
+    // pool running now told to open them again (#17).
+    let (mut pool_written, mut written) = (0usize, 0usize);
+    let pool_files: Vec<&str> = POOL_PAIR.into_iter().filter(|f| has(f) && !skip.contains(f)).collect();
+    if !pool_files.is_empty() {
+        let lock = pool_lock(roots);
+        let key = kept.iter().find(|s| s.kept() == Some(secrets::POOL_KEY));
+        let mut key_before: Option<KeyBefore> = None;
+        let installed = match key {
+            None => Ok(()),
+            Some(_) if elsewhere && secrets::POOL_KEY.carry == Carry::SameComputer => Err(String::new()),
+            Some(s) => {
+                let value = Zeroizing::new(b64().decode(&s.secret).map_err(|_| olo_kit::words::tr("The backup is damaged.").to_string())?);
+                let attrs = s.attrs();
+                match keyring.lookup(&attrs)? {
+                    Some(now) if now == value.as_slice() => Ok(()),
+                    Some(_) if !saved_before => Err(olo_kit::words::tr("this computer's key couldn't be saved first").to_string()),
+                    now => {
+                        let owned: Vec<(String, String)> = attrs.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())).collect();
+                        key_before = Some((s.label.clone(), owned, now));
+                        keyring.store(&s.label, &attrs, &value)
+                    }
+                }
+            }
+        };
+        match installed {
+            Err(why) => {
+                skip.extend(POOL_PAIR);
+                notes.push(if why.is_empty() {
+                    olo_kit::words::tr("Token Pool: left as it is here.").to_string()
+                } else {
+                    olo_kit::tr!("Token Pool: left as it is here, as its key couldn't be put in the login keyring ({}).", why)
+                });
+            }
+            Ok(()) => {
+                let dest = |f: &str| target(roots, Path::new(f));
+                let was: Vec<(PathBuf, Option<Vec<u8>>)> = POOL_PAIR
+                    .iter()
+                    .filter_map(|f| dest(f))
+                    .map(|d| {
+                        let old = std::fs::read(&d).ok();
+                        (d, old)
+                    })
+                    .collect();
+                // (From elsewhere, its accounts paused as the pool next
+                // opens them: said before they're there, #9. Each marker this
+                // import made is known, so a rollback takes away those alone;
+                // one that can't be written fails the restore through the
+                // rollback, the key put back with it: Astra's and Neon's
+                // third reviews, 2026-11-29, #15 and #6.)
+                let mut failed = None;
+                let mut made: Vec<PathBuf> = Vec::new();
+                if elsewhere && key.is_some() {
+                    for (marker, file) in [(ARRIVED, pool_vault), (LATER_ARRIVED, sidecar)] {
+                        if has(file)
+                            && let Some(m) = dest(marker)
+                        {
+                            let there = m.exists();
+                            match write_atomic(&m, b"{}\n", 0o600) {
+                                Ok(()) if !there => made.push(m),
+                                Ok(()) => {}
+                                Err(e) => {
+                                    failed = Some(olo_kit::tr!("Token Pool: “{}” couldn't be written: {}", m.display(), e));
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+                let pair = files.iter().filter(|(n, ..)| pool_files.iter().any(|f| n == Path::new(f)));
+                for (name, mode, bytes) in pair.take_while(|_| failed.is_none()).collect::<Vec<_>>() {
+                    let Some(d) = target(roots, name) else { continue };
+                    if let Err(e) = write_atomic(&d, bytes, *mode) {
+                        failed = Some(olo_kit::tr!("“{}” couldn't be written: {}", d.display(), e));
+                        break;
+                    }
+                    pool_written += 1;
+                }
+                // (Whichever of the pair the backup hasn't, gone.)
+                if failed.is_none() {
+                    for f in POOL_PAIR.iter().filter(|f| !has(f)) {
+                        if let Some(d) = dest(f)
+                            && let Err(e) = std::fs::remove_file(&d)
+                            && e.kind() != std::io::ErrorKind::NotFound
+                        {
+                            failed = Some(olo_kit::tr!("Token Pool: “{}” couldn't be taken away: {}", d.display(), e));
+                        }
+                    }
+                }
+                if let Some(e) = failed {
+                    // (Both as they were, and the key.)
+                    for (d, old) in &was {
+                        let _ = match old {
+                            Some(b) => write_atomic(d, b, 0o600),
+                            None => std::fs::remove_file(d),
+                        };
+                    }
+                    if let Some((label, attrs, old)) = key_before {
+                        let attrs: Vec<(&str, &str)> = attrs.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
+                        let _ = match old {
+                            Some(old) => keyring.store(&label, &attrs, &old),
+                            None => keyring.delete(&attrs),
+                        };
+                    }
+                    for m in made {
+                        let _ = std::fs::remove_file(m);
+                    }
+                    return Err(e);
+                }
+                if let Some(m) = dest(RESTORED) {
+                    let _ = write_atomic(&m, b"{}\n", 0o600);
+                }
+            }
+        }
+        drop(lock);
+        written += pool_written;
     }
     // From here on it runs to the end: each file is replaced whole.
     let total: u64 = files.iter().map(|(_, _, b)| b.len() as u64).sum();
-    let (mut done, mut written, mut settings): (u64, usize, Option<Settings>) = (0, 0, None);
+    let (mut done, mut settings): (u64, Option<Settings>) = (0, None);
     let mut gpus = None;
     for (name, mode, bytes) in files {
         let shown = name.to_string_lossy();
-        if left_out(&shown) || skip.contains(&shown.as_ref()) {
+        // (The pool's pair is put back above, as one with its key.)
+        if left_out(&shown) || skip.contains(&shown.as_ref()) || POOL_PAIR.contains(&shown.as_ref()) {
             continue;
         }
         // (Put back as root, once the files are: below.)
@@ -1107,10 +1333,10 @@ pub fn import_only(roots: &[(&'static str, PathBuf)], src: &Path, passphrase: Op
         progress(done, total);
     }
     // The keyring's secrets: each replaced, unless it is a sign-in of the
-    // other computer's own, or the one here couldn't be saved first.
-    let saved_before = before.as_ref().is_some_and(|(_, sealed)| *sealed);
-    let mut stored = 0;
-    for s in &kept {
+    // other computer's own, or the one here couldn't be saved first. (The
+    // pool's key went with its pair, above.)
+    let mut stored = usize::from(pool_written > 0 && kept.iter().any(|s| s.kept() == Some(secrets::POOL_KEY)));
+    for s in kept.iter().filter(|s| s.kept() != Some(secrets::POOL_KEY)) {
         let kept_as = s.kept();
         let what = kept_as.map_or("A secret", |k| k.what);
         if elsewhere && kept_as.is_none_or(|k| k.carry == Carry::SameComputer) {
@@ -1182,10 +1408,9 @@ pub fn import_only(roots: &[(&'static str, PathBuf)], src: &Path, passphrase: Op
         }
     }
     if elsewhere {
-        if written > 0 && !skip.contains(&"config/pool.vault") && target(roots, Path::new("config/pool.vault")).is_some_and(|p| p.exists()) && has_secret(&secrets::POOL_KEY) {
-            if let Some(marker) = target(roots, Path::new(ARRIVED)) {
-                write_atomic(&marker, b"{}\n", 0o600).map_err(|e| e.to_string())?;
-            }
+        // (Said of the pool's files actually put back, never of others
+        // written: #6.)
+        if pool_written > 0 && has_secret(&secrets::POOL_KEY) {
             notes.push(olo_kit::words::tr("Token Pool: its accounts came in paused. Turn them on here once the other computer's pool no longer uses them: each sign-in renews itself, and two computers renewing one sign each other out.").into());
         }
         notes.push(if wifi.is_some() {
@@ -1903,9 +2128,13 @@ mod tests {
     use super::*;
     use std::{collections::HashMap, sync::Mutex};
 
+    /// What a test's keyring keeps: each item by its attributes, with its
+    /// label and secret.
+    type Items = HashMap<Vec<(String, String)>, (String, Vec<u8>)>;
+
     /// A keyring of the test's own.
     #[derive(Default)]
-    struct Memory(Mutex<HashMap<Vec<(String, String)>, (String, Vec<u8>)>>);
+    struct Memory(Mutex<Items>, std::sync::atomic::AtomicBool);
 
     fn key_of(attrs: &[(&str, &str)]) -> Vec<(String, String)> {
         let mut k: Vec<(String, String)> = attrs.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect();
@@ -1921,6 +2150,9 @@ mod tests {
             Ok(self.0.lock().unwrap().get(&key_of(attributes)).map(|(_, v)| v.clone()))
         }
         fn store(&self, label: &str, attributes: &[(&str, &str)], secret: &[u8]) -> Result<(), String> {
+            if self.1.swap(false, std::sync::atomic::Ordering::SeqCst) {
+                return Err("refused".into());
+            }
             self.0.lock().unwrap().insert(key_of(attributes), (label.into(), secret.to_vec()));
             Ok(())
         }
@@ -1936,6 +2168,10 @@ mod tests {
         }
         fn put(&self, k: secrets::Kept, v: &[u8]) {
             self.store(k.label, k.attributes, v).unwrap();
+        }
+        /// The next thing stored refused (the keyring locked as it's asked).
+        fn refuse_store_once(&self) {
+            self.1.store(true, std::sync::atomic::Ordering::SeqCst);
         }
     }
 
@@ -2182,6 +2418,211 @@ mod tests {
         assert_eq!(fresh.get(secrets::POOL_KEY).unwrap(), b"key P");
         assert!(!roots[0].1.join("pool-arrived.json").exists());
         let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// The Token Pool's vault and its sidecar (its Antigravity accounts')
+    /// come and stay as one: a keyless backup onto another computer leaves
+    /// both of that computer's as they are, said once (Astra's review,
+    /// 2026-11-28, #1; Neon's, #1: it wrote the sidecar over, and the pool
+    /// set that computer's accounts aside); one with its key brings both,
+    /// the accounts paused, even where all it has is the sidecar; and the
+    /// sidecar is a part of the Token Pool's, never one of its own.
+    #[test]
+    fn the_pools_vault_and_sidecar_come_together() {
+        let (base, mac) = dirs("sidecar-mac");
+        let (_, other) = dirs("sidecar-other");
+        let no = AtomicBool::new(false);
+        std::fs::create_dir_all(&mac[0].1).unwrap();
+        write_atomic(&mac[0].1.join("pool.vault"), b"pool, key P", 0o600).unwrap();
+        write_atomic(&mac[0].1.join("pool-later.vault"), b"agy, key P", 0o600).unwrap();
+        let file = base.join("open.olo-backup");
+        let m = export(&mac, &file, &Seal::Open, &on(&Memory::default(), &here("/home/alice", "mac")), &|_, _| {}, &no).unwrap();
+        assert!(m.parts().iter().all(|p| p.0 != "Pool later"), "{:?}", m.parts());
+        std::fs::create_dir_all(&other[0].1).unwrap();
+        write_atomic(&other[0].1.join("pool.vault"), b"pool, key Q", 0o600).unwrap();
+        write_atomic(&other[0].1.join("pool-later.vault"), b"agy, key Q", 0o600).unwrap();
+        let there = here("/home/x", "other");
+        let i = import(&other, &file, None, &on(&Memory::default(), &there), &|_, _| {}, &no).unwrap();
+        assert_eq!(std::fs::read(other[0].1.join("pool.vault")).unwrap(), b"pool, key Q");
+        assert_eq!(std::fs::read(other[0].1.join("pool-later.vault")).unwrap(), b"agy, key Q", "this computer's Antigravity accounts written over");
+        assert_eq!(i.notes.iter().filter(|n| n.starts_with("Token Pool: left as it is")).count(), 1, "{:?}", i.notes);
+        assert!(!other[0].1.join("pool-arrived.json").exists());
+        // With its key, all the sidecar a backup has: brought, paused.
+        std::fs::remove_file(mac[0].1.join("pool.vault")).unwrap();
+        let a = Memory::default();
+        a.put(secrets::POOL_KEY, b"key P");
+        let sealed = base.join("sealed.olo-backup");
+        export(&mac, &sealed, &words("pw"), &on(&a, &here("/home/alice", "mac")), &|_, _| {}, &no).unwrap();
+        let b = Memory::default();
+        import(&other, &sealed, Some("pw"), &on(&b, &there), &|_, _| {}, &no).unwrap();
+        assert_eq!(std::fs::read(other[0].1.join("pool-later.vault")).unwrap(), b"agy, key P");
+        // (The vault here, sealed with Q, gone with it: what's left is the
+        // backup's alone, opened with its key; Astra's and Neon's second
+        // reviews, #5 and #10.)
+        assert!(!other[0].1.join("pool.vault").exists(), "a vault sealed with another key left beside the sidecar put back");
+        assert_eq!(b.get(secrets::POOL_KEY).unwrap(), b"key P");
+        // (Its accounts paused as the pool next opens them: the sidecar's
+        // too, by a marker of its own, #9; and a pool running now told to
+        // open them again, #17.)
+        assert!(other[0].1.join("pool-later-arrived.json").exists(), "the sidecar's accounts didn't come in paused");
+        assert!(other[0].1.join("pool-restored.json").exists(), "a pool running now not told");
+        let _ = std::fs::remove_dir_all(&base);
+        let _ = std::fs::remove_dir_all(other[0].1.parent().unwrap());
+    }
+
+    /// The Token Pool's vault put back from a backup made before it had a
+    /// sidecar: the sidecar made since goes (its accounts would come back
+    /// beside the backup's: Astra's review, 2026-11-28, #1), and what was
+    /// saved before the import has it.
+    #[test]
+    fn a_vault_put_back_without_its_sidecar_takes_the_one_since() {
+        let (base, roots) = dirs("sidecar-since");
+        let no = AtomicBool::new(false);
+        std::fs::create_dir_all(&roots[0].1).unwrap();
+        write_atomic(&roots[0].1.join("pool.vault"), b"pool then", 0o600).unwrap();
+        let k = Memory::default();
+        k.put(secrets::POOL_KEY, b"key P");
+        let me = here("/home/alice", "mac");
+        let file = base.join("then.olo-backup");
+        export(&roots, &file, &words("pw"), &on(&k, &me), &|_, _| {}, &no).unwrap();
+        write_atomic(&roots[0].1.join("pool.vault"), b"pool now", 0o600).unwrap();
+        write_atomic(&roots[0].1.join("pool-later.vault"), b"agy since", 0o600).unwrap();
+        let i = import(&roots, &file, Some("pw"), &on(&k, &me), &|_, _| {}, &no).unwrap();
+        assert_eq!(std::fs::read(roots[0].1.join("pool.vault")).unwrap(), b"pool then");
+        assert!(!roots[0].1.join("pool-later.vault").exists(), "the sidecar made since kept beside the vault put back");
+        assert!(inspect(i.before.as_ref().unwrap()).unwrap().files.iter().any(|f| f.path == "config/pool-later.vault"), "not saved before the import");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// One of the pool's pair there and unreadable fails the export, the
+    /// undo export too, never a backup that looks like the other alone
+    /// (Astra's second review, 2026-11-28, #7); and the markers a restore
+    /// leaves beside the pool are never carried as files (#9).
+    #[test]
+    fn the_pools_pair_is_exported_whole_or_not_at_all() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let (base, roots) = dirs("pair-whole");
+        let no = AtomicBool::new(false);
+        std::fs::create_dir_all(&roots[0].1).unwrap();
+        write_atomic(&roots[0].1.join("pool.vault"), b"pool", 0o600).unwrap();
+        write_atomic(&roots[0].1.join("pool-arrived.json"), b"{}", 0o600).unwrap();
+        write_atomic(&roots[0].1.join("pool-later.vault"), b"agy", 0o600).unwrap();
+        let me = here("/home/alice", "mac");
+        let m = export(&roots, &base.join("ok.olo-backup"), &Seal::Open, &on(&Memory::default(), &me), &|_, _| {}, &no).unwrap();
+        assert!(m.files.iter().all(|f| !f.path.ends_with("arrived.json")), "a restore's marker carried as a file");
+        std::fs::set_permissions(roots[0].1.join("pool-later.vault"), std::fs::Permissions::from_mode(0o000)).unwrap();
+        if std::fs::read(roots[0].1.join("pool-later.vault")).is_err() {
+            assert!(export(&roots, &base.join("half.olo-backup"), &Seal::Open, &on(&Memory::default(), &me), &|_, _| {}, &no).is_err(), "the vault exported without its unreadable sidecar");
+        }
+        std::fs::set_permissions(roots[0].1.join("pool-later.vault"), std::fs::Permissions::from_mode(0o600)).unwrap();
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// The pool's pair is looked for under its store's lock, taken before
+    /// the files are found: a sidecar the pool's save makes while the lock
+    /// is held is in the backup, never missed (Astra's and Neon's third
+    /// reviews, 2026-11-29, #17 and #6).
+    #[test]
+    fn the_pools_pair_is_looked_for_under_its_lock() {
+        let (base, roots) = dirs("pair-lock");
+        std::fs::create_dir_all(&roots[0].1).unwrap();
+        write_atomic(&roots[0].1.join("pool.vault"), b"pool", 0o600).unwrap();
+        // The pool saving: its lock held, its sidecar not there yet.
+        let held = pool_lock(&roots).expect("the pool's lock");
+        let (r, f) = (roots.clone(), base.join("locked.olo-backup"));
+        let exporting = std::thread::spawn(move || {
+            let k = Memory::default();
+            export(&r, &f, &Seal::Open, &on(&k, &here("/home/alice", "mac")), &|_, _| {}, &AtomicBool::new(false))
+        });
+        std::thread::sleep(std::time::Duration::from_millis(400));
+        write_atomic(&roots[0].1.join("pool-later.vault"), b"agy", 0o600).unwrap();
+        drop(held);
+        let m = exporting.join().unwrap().unwrap();
+        assert!(m.files.iter().any(|f| f.path == "config/pool-later.vault"), "the sidecar the pool's save made missed: {:?}", m.files.iter().map(|f| &f.path).collect::<Vec<_>>());
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// A restore's marker that can't be written fails the pool's part
+    /// whole, through its rollback: the key put back and the pair as it
+    /// was; and a rollback takes away only the markers this restore made,
+    /// never one an earlier restore left (Astra's and Neon's third reviews,
+    /// 2026-11-29, #15 and #6).
+    #[test]
+    fn a_marker_that_cant_be_written_puts_the_pool_back() {
+        let (base, mac) = dirs("marker-mac");
+        let (_, other) = dirs("marker-other");
+        let no = AtomicBool::new(false);
+        std::fs::create_dir_all(&mac[0].1).unwrap();
+        write_atomic(&mac[0].1.join("pool.vault"), b"pool, key P", 0o600).unwrap();
+        write_atomic(&mac[0].1.join("pool-later.vault"), b"agy, key P", 0o600).unwrap();
+        let a = Memory::default();
+        a.put(secrets::POOL_KEY, b"key P");
+        let sealed = base.join("sealed.olo-backup");
+        export(&mac, &sealed, &words("pw"), &on(&a, &here("/home/alice", "mac")), &|_, _| {}, &no).unwrap();
+        let there = here("/home/x", "other");
+        std::fs::create_dir_all(&other[0].1).unwrap();
+        write_atomic(&other[0].1.join("pool.vault"), b"pool, key Q", 0o600).unwrap();
+        // (The vault's marker can't be written: something in its place.)
+        std::fs::create_dir_all(other[0].1.join("pool-arrived.json/in-the-way")).unwrap();
+        let b = Memory::default();
+        b.put(secrets::POOL_KEY, b"key Q");
+        assert!(import(&other, &sealed, Some("pw"), &on(&b, &there), &|_, _| {}, &no).is_err(), "restored with its marker unwritten");
+        assert_eq!(b.get(secrets::POOL_KEY).unwrap(), b"key Q", "the key left replaced");
+        assert_eq!(std::fs::read(other[0].1.join("pool.vault")).unwrap(), b"pool, key Q");
+        assert!(!other[0].1.join("pool-later.vault").exists());
+        // An earlier restore's marker there, and the sidecar can't be
+        // written: that marker stays, this restore's goes.
+        std::fs::remove_dir_all(other[0].1.join("pool-arrived.json")).unwrap();
+        write_atomic(&other[0].1.join("pool-later-arrived.json"), b"{}\n", 0o600).unwrap();
+        std::fs::create_dir_all(other[0].1.join("pool-later.vault/in-the-way")).unwrap();
+        assert!(import(&other, &sealed, Some("pw"), &on(&b, &there), &|_, _| {}, &no).is_err(), "restored with its sidecar unwritten");
+        assert!(other[0].1.join("pool-later-arrived.json").exists(), "an earlier restore's marker taken away");
+        assert!(!other[0].1.join("pool-arrived.json").exists(), "this restore's marker left behind");
+        assert_eq!(b.get(secrets::POOL_KEY).unwrap(), b"key Q");
+        let _ = std::fs::remove_dir_all(&base);
+        let _ = std::fs::remove_dir_all(other[0].1.parent().unwrap());
+    }
+
+    /// A member named another way to the same file (`config//pool.vault`)
+    /// is the same member: left alone with the rest of the pool's pair by a
+    /// keyless backup from another computer, never written by its parts
+    /// (Astra's second review, 2026-11-28, #8).
+    #[test]
+    fn a_member_named_another_way_is_the_same_member() {
+        assert_eq!(normal(Path::new("config//pool.vault")).as_deref(), Some("config/pool.vault"));
+        assert_eq!(normal(Path::new("config/./pool.vault")).as_deref(), Some("config/pool.vault"));
+        assert_eq!(normal(Path::new("config/../pool.vault")), None);
+        assert_eq!(normal(Path::new("/config/pool.vault")), None);
+    }
+
+    /// The pool's key that can't be put in the keyring (the one here
+    /// couldn't be saved first) leaves the pair as it is here too, never a
+    /// vault put back that its key can't open (Astra's second review,
+    /// 2026-11-28, #6).
+    #[test]
+    fn the_pools_pair_comes_only_with_its_key() {
+        let (base, mac) = dirs("pair-key-mac");
+        let (_, other) = dirs("pair-key-other");
+        let no = AtomicBool::new(false);
+        std::fs::create_dir_all(&mac[0].1).unwrap();
+        write_atomic(&mac[0].1.join("pool.vault"), b"pool, key P", 0o600).unwrap();
+        let a = Memory::default();
+        a.put(secrets::POOL_KEY, b"key P");
+        let sealed = base.join("sealed.olo-backup");
+        export(&mac, &sealed, &words("pw"), &on(&a, &here("/home/alice", "mac")), &|_, _| {}, &no).unwrap();
+        std::fs::create_dir_all(&other[0].1).unwrap();
+        write_atomic(&other[0].1.join("pool.vault"), b"pool, key Q", 0o600).unwrap();
+        let b = Memory::default();
+        b.put(secrets::POOL_KEY, b"key Q");
+        // (No keyring to seal the settings before in: saved open, the
+        // secrets here not saved first, so none is replaced.)
+        b.refuse_store_once();
+        let i = import(&other, &sealed, Some("pw"), &on(&b, &here("/home/x", "other")), &|_, _| {}, &no).unwrap();
+        assert_eq!(std::fs::read(other[0].1.join("pool.vault")).unwrap(), b"pool, key Q", "the vault put back without its key");
+        assert_eq!(b.get(secrets::POOL_KEY).unwrap(), b"key Q");
+        assert!(i.notes.iter().any(|n| n.starts_with("Token Pool: left as it is here")), "{:?}", i.notes);
+        let _ = std::fs::remove_dir_all(&base);
+        let _ = std::fs::remove_dir_all(other[0].1.parent().unwrap());
     }
 
     /// An open backup has no keys: on another computer it leaves the

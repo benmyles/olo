@@ -626,6 +626,25 @@ pub struct Account {
     /// local claiming until that host explicitly confirms handover or is removed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reauth_pending_host: Option<String>,
+    /// When the sign-in its credential comes from was made (milliseconds
+    /// since the epoch; 0 where that isn't known, a sign-in kept before
+    /// this was): a renewal keeps it, a sign-in made anew moves it on
+    /// ([`next_login`]). What tells a sign-in made since from one renewed
+    /// since, between copies of the pool across an upgrade and between
+    /// the desktop and its hosts (Astra's second review, 2026-11-28, #4,
+    /// #11, #12, #18: email and expiry told them apart, and couldn't).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub login: i64,
+}
+
+fn is_zero(n: &i64) -> bool {
+    *n == 0
+}
+
+/// The number of a sign-in made now for an account whose last was `was`:
+/// later than it, whatever the clock says.
+pub fn next_login(was: i64) -> i64 {
+    now_ms().max(was.saturating_add(1))
 }
 
 impl Account {
@@ -676,7 +695,7 @@ impl Account {
         // Never spend a quota reset on an account that is currently backed off
         // for transient capacity / rate-limit pressure (it still wouldn't be
         // eligible to serve the blocked request immediately).
-        if self.capacity_until.is_some_and(|c| c > now) || (!family.is_empty() && self.capacity_cooldowns.get(family).is_some_and(|&c| c > now)) {
+        if self.capacity_until.is_some_and(|c| c > now) || (!family.is_empty() && wait_for(&self.capacity_cooldowns, family, now, |&c| c).is_some()) {
             return Vec::new();
         }
         let out: Vec<&Window> = self.windows.iter().filter(|w| w.applies_to(family) && w.exhausted(now)).collect();
@@ -762,6 +781,7 @@ impl Account {
             kept_on: None,
             kept_for: None,
             reauth_pending_host: None,
+            login: 0,
         }
     }
 
@@ -794,7 +814,7 @@ impl Account {
     /// now.
     pub fn paid_until(&self, family: &str, now: i64) -> Option<i64> {
         let live = |p: &PaidFor| (p.until > now).then_some(p.until);
-        self.paid.as_ref().and_then(live).into_iter().chain(self.model_paid.get(family).and_then(live)).max()
+        self.paid.as_ref().and_then(live).into_iter().chain(wait_for(&self.model_paid, family, now, |p| p.until)).max()
     }
 
     /// It is answered from usage credits from now (what an answer's
@@ -876,7 +896,9 @@ pub fn today() -> String {
 
 /// Whether a window's model scope (`scope`) covers a normalized request
 /// `family` (exact match, or broad Antigravity group scopes like `"claude"`,
-/// `"gemini"`, `"gemini-pro"`, `"gemini-flash"`, `"gemini-neon"`, `"gpt"`).
+/// `"gemini"`, `"gemini-pro"`, `"gemini-flash"`, `"gemini-neon"`, `"gpt"`,
+/// and a Claude model's kind, `"sonnet"`, over an Antigravity family that
+/// names it: `"claude-sonnet-4-6"`, [`agy_family`]).
 pub fn family_matches(scope: &str, family: &str) -> bool {
     if scope == family {
         return true;
@@ -885,6 +907,7 @@ pub fn family_matches(scope: &str, family: &str) -> bool {
         return false;
     }
     match scope {
+        "opus" | "sonnet" | "haiku" | "fable" => family.starts_with("claude") && family.split('-').any(|part| part == scope),
         "claude" => matches!(family, "opus" | "sonnet" | "haiku" | "fable") || family.starts_with("claude"),
         "gemini" => family.starts_with("gemini"),
         "gemini-pro" => family.starts_with("gemini") && family.contains("pro"),
@@ -950,7 +973,8 @@ pub fn infer_agy_models(text: &str) -> Vec<String> {
 
 /// A model's family, which per-model meters and stickiness go by:
 /// "claude-opus-5-5" is "opus", "gpt-6-astra[1m]" is "gpt-6-astra",
-/// "gemini-4-neon-high" is "gemini-4-neon".
+/// "gemini-4-neon-high" is "gemini-4-neon". (Claude's and Codex's
+/// requests; Antigravity's go by [`agy_family`], [`request_family`].)
 pub fn model_family(model: &str) -> String {
     let m = model.to_ascii_lowercase();
     let m = m.split('[').next().unwrap_or("").trim();
@@ -959,24 +983,77 @@ pub fn model_family(model: &str) -> String {
             return family.to_owned();
         }
     }
-    // Drop a trailing date ("-20250929").
-    let parts: Vec<&str> = m.split('-').collect();
-    let mut base = match parts.split_last() {
-        Some((last, rest)) if !rest.is_empty() && last.len() == 8 && last.chars().all(|c| c.is_ascii_digit()) => rest.join("-"),
-        _ => m.to_owned(),
-    };
-    // Drop trailing effort / preview suffixes on Gemini models so
-    // `gemini-4-neon-high` and `gemini-4-neon-low` share one family.
-    if base.starts_with("gemini") {
-        loop {
-            let trimmed = ["-high", "-low", "-medium", "-minimal", "-preview", "-thinking"].iter().find_map(|s| base.strip_suffix(s));
-            match trimmed {
-                Some(t) if !t.is_empty() => base = t.to_owned(),
-                _ => break,
-            }
+    concrete(m)
+}
+
+/// `m` (lower case, its `[…]` gone) without its trailing date ("-20250929")
+/// and, for a Gemini or Claude model, without the effort and preview
+/// words that name the same model ("-high", "-xhigh", "-thinking"), in
+/// whichever order they come: so `gemini-4-neon-high`, `gemini-4-neon-xhigh`
+/// (as Rex launches Neon) and `gemini-4-neon-low` are one, and so are
+/// `claude-sonnet-4-5-20250929` and `claude-sonnet-4-5-20250929-thinking`
+/// (Neon's review, 2026-11-28, #15: the date before a word stayed).
+fn concrete(m: &str) -> String {
+    const SAME_MODEL: [&str; 8] = ["-high", "-xhigh", "-low", "-medium", "-minimal", "-max", "-preview", "-thinking"];
+    let words = m.starts_with("gemini") || m.starts_with("claude");
+    let mut base = m.to_owned();
+    loop {
+        if let Some((rest, last)) = base.rsplit_once('-')
+            && !rest.is_empty()
+            && last.len() == 8
+            && last.bytes().all(|b| b.is_ascii_digit())
+        {
+            base = rest.to_owned();
+            continue;
+        }
+        match SAME_MODEL.iter().find_map(|s| base.strip_suffix(s)) {
+            Some(t) if words && !t.is_empty() => base = t.to_owned(),
+            _ => break,
         }
     }
     base
+}
+
+/// The latest of `waits` (a model's: its cooldowns, its capacity's, its
+/// usage credits' marks, by family) after `now` that holds `family` up:
+/// its own, and one kept under a broader name from before Antigravity's
+/// models were each their own ("sonnet" over `claude-sonnet-4-6`), until it
+/// runs out (Astra's review, 2026-11-28, #29: a capacity refusal kept so
+/// held up nothing after the upgrade).
+pub fn wait_for<T>(waits: &BTreeMap<String, T>, family: &str, now: i64, until: impl Fn(&T) -> i64) -> Option<i64> {
+    matched_wait(waits, family, now, until).map(|(_, _, t)| t)
+}
+
+/// [`wait_for`]'s wait itself: the name it's kept under (`family`'s own, or
+/// a broader one from before), what it is, and when it runs out. What a
+/// borrower tells its keeper of what holds `family` up, by the same match
+/// the borrower goes by (Astra's second review, 2026-11-28, #47: looked up
+/// by `family` alone, a live legacy "sonnet" wait was left out, and the
+/// keeper said ready a row the borrower held up).
+pub fn matched_wait<'a, T>(waits: &'a BTreeMap<String, T>, family: &str, now: i64, until: impl Fn(&T) -> i64) -> Option<(&'a str, &'a T, i64)> {
+    waits.iter().filter(|(scope, _)| family_matches(scope, family)).map(|(scope, w)| (scope.as_str(), w, until(w))).filter(|&(_, _, t)| t > now).max_by_key(|&(_, _, t)| t)
+}
+
+/// An Antigravity model's family: its own id, normalized
+/// ("gemini-3-flash-minimal" is "gemini-3-flash", "claude-sonnet-4-6-thinking"
+/// is "claude-sonnet-4-6"), never a broader kind ("gemini-flash", "sonnet"):
+/// a bucket or a refusal that names one model holds up that model alone,
+/// not another generation of its kind (Astra's review, 2026-11-28: a
+/// bucket listing `gemini-3-flash` blocked every Flash). Broad scopes come
+/// only from a bucket's own name, a group known to share its quota
+/// ([`infer_agy_models`]), and match these by [`family_matches`].
+pub fn agy_family(model: &str) -> String {
+    let m = model.to_ascii_lowercase();
+    concrete(m.split('[').next().unwrap_or("").trim())
+}
+
+/// The family a request for `model` goes by with `provider`: per-model
+/// meters, cooldowns, usage-credit marks and stickiness alike.
+pub fn request_family(provider: Provider, model: &str) -> String {
+    match provider {
+        Provider::Antigravity => agy_family(model),
+        Provider::Claude | Provider::Codex => model_family(model),
+    }
 }
 
 #[cfg(test)]
@@ -1225,6 +1302,30 @@ mod tests {
         assert_eq!(model_family("gemini-4-neon-low"), "gemini-4-neon");
         assert_eq!(model_family("gemini-3.5-pro-preview-thinking"), "gemini-3.5-pro");
         assert_eq!(model_family("gemini-3-flash-minimal"), "gemini-3-flash");
+        // Antigravity's own: each model by its id, normalized.
+        assert_eq!(agy_family("claude-sonnet-4-6-thinking"), "claude-sonnet-4-6");
+        assert_eq!(agy_family("Gemini-3-Flash-Minimal"), "gemini-3-flash");
+        assert_eq!(agy_family("gpt-oss-120b-medium"), "gpt-oss-120b-medium");
+        // A date before an effort word, and the efforts Rex launches with
+        // (Neon's review, 2026-11-28, #15; Astra's, #29).
+        assert_eq!(agy_family("claude-sonnet-4-5-20250929-thinking"), agy_family("claude-sonnet-4-5-20250929"));
+        assert_eq!(agy_family("claude-sonnet-4-5-20250929-thinking"), "claude-sonnet-4-5");
+        assert_eq!(agy_family("gemini-4-neon-xhigh"), "gemini-4-neon");
+        assert_eq!(agy_family("gemini-4-neon-max"), "gemini-4-neon");
+        assert_eq!(agy_family("gemini-3-flash-preview-20260101"), "gemini-3-flash");
+        assert_eq!(model_family("gpt-5-20250101"), model_family("gpt-5"));
+        // A wait kept under a broader name before the upgrade holds up the
+        // models it named, till it runs out.
+        let mut legacy = Account::new("agy-l".into(), "Google".into(), Provider::Antigravity);
+        legacy.capacity_cooldowns.insert("sonnet".into(), 2_000);
+        legacy.model_cooldowns.insert("gemini-pro".into(), 3_000);
+        assert_eq!(wait_for(&legacy.capacity_cooldowns, "claude-sonnet-4-6", 1_000, |&c| c), Some(2_000));
+        assert_eq!(wait_for(&legacy.capacity_cooldowns, "claude-opus-4-5", 1_000, |&c| c), None);
+        assert_eq!(wait_for(&legacy.capacity_cooldowns, "claude-sonnet-4-6", 2_000, |&c| c), None, "a wait run out holds nothing");
+        assert_eq!(crate::schedule::blocked_until(&legacy, "gemini-3.5-pro", 1_000), Some(3_000));
+        assert_eq!(crate::schedule::blocked_until(&legacy, "gemini-3-flash", 1_000), None);
+        assert!(family_matches("sonnet", "claude-sonnet-4-6") && !family_matches("sonnet", "claude-opus-4-5") && !family_matches("opus", "gemini-opus-ish"));
+        assert!(family_matches("claude", "claude-opus-4-5") && !family_matches("gemini-3-flash", "gemini-3.5-flash"));
 
         // Broad Antigravity model family matching & inference.
         assert!(family_matches("gemini-pro", "gemini-3.5-pro"));

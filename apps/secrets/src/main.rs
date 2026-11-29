@@ -512,6 +512,10 @@ fn forget_the_gone(conn: &zbus::blocking::Connection, state: Arc<service::State>
                     for p in state.forget(args.name()) {
                         let _ = zbus::block_on(server.remove::<service::SessionObj, _>(p.as_str()));
                     }
+                    // (Its prompts too, ended: Astra's second review, #39.)
+                    for p in state.forget_prompts(args.name()) {
+                        let _ = zbus::block_on(server.remove::<service::PromptObj, _>(p.as_str()));
+                    }
                 }
             }
         })
@@ -555,10 +559,11 @@ fn main() -> std::process::ExitCode {
     // program's request not within a while of a Not Now).
     let _ = tx.send(locked::Msg::Unlock { asked_by_person: true, reply: None });
     drop(tx);
-    for msg in rx {
-        let locked::Msg::Unlock { asked_by_person, reply } = msg;
+    while let Ok(locked::Msg::Unlock { asked_by_person, reply }) = rx.recv() {
         let ask = asked_by_person || not_now.is_none_or(|t| t.elapsed() >= locked::QUIET_AFTER_NOT_NOW);
-        if serving.is_none() && ask {
+        let mut replies: Vec<mpsc::Sender<bool>> = reply.into_iter().collect();
+        let asked = serving.is_none() && ask;
+        if asked {
             status = Status::default();
             match take_over(&mut status) {
                 Ok(s) => {
@@ -579,8 +584,17 @@ fn main() -> std::process::ExitCode {
                     status.locked = true;
                 }
             }
+            // Asked meanwhile, as the password was (a program's request
+            // through the stand-in, Token Pool's import, the
+            // notification's Unlock): the same answer, Not Now included,
+            // never a second prompt right after the first (Astra's review,
+            // 2026-11-28: a vault's retry prompted, an import asked as it
+            // showed, and Not Now brought the import's prompt).
+            while let Ok(locked::Msg::Unlock { reply, .. }) = rx.try_recv() {
+                replies.extend(reply);
+            }
         }
-        if let Some(reply) = reply {
+        for reply in replies {
             let _ = reply.send(serving.is_some());
         }
         write_status(&status);

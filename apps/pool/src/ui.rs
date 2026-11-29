@@ -23,8 +23,8 @@ use std::{
 
 use olo_kit::{
     AppCx, Bounds, Child, ClickEvent, Corner, Cx, Element, FontWeight, Hsla, InteractiveElement as _, IntoElement as _, Menu, MenuBar, MouseButton, ParentElement as _, Pixels, Proxy, ScrollHandle,
-    SharedString, Styled as _, View, WindowHandle, WindowOptions, canvas, div, icons, menu, metrics as m, palette as olo_theme, point, px, size, style, theme,
-    widgets::{self, Button, CheckBox, Graph, LIGHT, Light, MenuField, ScrollView, Series, StringView, TabView, TextControl, TextField, TextFieldEvent, button_width, level_bar, light, text_field},
+    SharedString, Styled as _, View, WindowHandle, WindowOptions, canvas, div, icons, menu, metrics as m, palette as olo_theme, point, px, style, theme,
+    widgets::{self, Button, CheckBox, Graph, LIGHT, Light, MenuField, ScrollView, Series, StringView, TabView, TextControl, TextField, TextFieldEvent, button_width, light, text_field},
 };
 use olo_token_pool::{
     activity::Activity,
@@ -35,15 +35,15 @@ use olo_token_pool::{
     import::{self, Found},
     model::{Account, Outcome, Provider, Window as QuotaWindow, now},
     running::{Process, Running},
-    store,
+    signin, store,
 };
 
 use crate::{
     PROVIDERS,
     aggregate::{
-        AccountRollup, LiveReq, MachineScope, RecentReq, Tab, account_out_of_quota, account_paid_scope, account_rollup, custody, demo_data, demo_enabled, demo_joined, demo_note, demo_waiting, folder,
-        host_brief_sentence, host_stands, host_summary, hue, kept_names, last_checked_at, last_synced_at, live_requests, local_custody_summary, merged_activity, middle_truncate, provider_hue,
-        recent_requests, sentence, sorted_accounts, sorted_hosts, sorted_providers, tab_lights,
+        AccountRollup, LiveReq, MachineScope, RecentReq, Tab, account_out_of_quota, account_paid_scope, account_rollup, custody, demo_data, demo_enabled, demo_importing, demo_joined,
+        demo_never_credits, demo_note, demo_spending, demo_syncing, demo_waiting, folder, host_brief_sentence, host_stands, host_summary_parts, hue, kept_names, last_checked_at, last_synced_at,
+        live_requests, local_custody_summary, merged_activity, middle_truncate, provider_hue, recent_requests, sorted_accounts, sorted_hosts, sorted_providers, tab_lights,
     },
     client_index, clock, duration, plan_name, span, tokens,
 };
@@ -113,6 +113,15 @@ pub enum Msg {
     SetClient(Provider, bool),
     SignIn(Provider, String, bool),
     CancelSignIn,
+    /// A separate sign-in carried from the copy before ended with nothing
+    /// to say (its directory wasn't one Token Pool began, or had gone):
+    /// no longer waited for (its token).
+    WaitEnded(Arc<signin::Cancel>),
+    /// This copy handed over to the next (an upgrade): its sign-ins are
+    /// that copy's now, let go here without ending or removing them.
+    HandedOver,
+    /// What Sync All said (its number) has been said long enough.
+    HostsSaidGone(u64),
     TabChanged(Tab),
     Closed,
     CloseWindows,
@@ -217,13 +226,19 @@ impl Held {
 /// copy goes (`discard`): what came of each try `said` (why it isn't
 /// saved yet, or nothing), tried again after `wait` while it can't be (the
 /// keyring shut, the disk full). Nothing more is said of one removed
-/// meanwhile, nor by a copy that handed over, its copy let go (Astra's and
-/// Neon's reviews, 2026-11-28: one removed while a save was tried again
-/// "joined" once it was).
+/// meanwhile, its copy let go (Astra's and Neon's reviews, 2026-11-28: one
+/// removed while a save was tried again "joined" once it was); nor by a
+/// copy that handed over, which saves nothing: its copy is left where it
+/// is, for the next copy to take in from there (`Open::state`; removed,
+/// that copy had no sign-in to take, and the account never came: Astra's
+/// review, 2026-11-28, #9).
 fn keep_taken(shared: &Shared, id: &str, discard: impl Fn(), mut said: impl FnMut(Option<String>), wait: impl Fn()) {
     let gone = || shared.pool.lock().unwrap().account(id).is_none();
     loop {
-        if gone() || shared.drain.retired() {
+        if shared.drain.retired() {
+            return;
+        }
+        if gone() {
             return discard();
         }
         let unsaved = shared.keep(Duration::from_secs(15)).err();
@@ -243,13 +258,15 @@ fn keep_taken(shared: &Shared, id: &str, discard: impl Fn(), mut said: impl FnMu
 }
 
 /// A sign-in read and not taken (cancelled, replaced, or its account
-/// signed in again since): its private directory, if it has one, removed,
-/// off the window's thread.
-fn let_go(read: Read) {
+/// signed in again since): out of play, its private directory, if it has
+/// one, removed, off the window's thread ([`Open::let_go`]: not one handed
+/// to the next copy of the pool, which reads it there).
+fn let_go(open: &Arc<Open>, read: Read) {
     if let Some((_, dir)) = read.separate
         && !dir.as_os_str().is_empty()
     {
-        std::thread::spawn(move || import::discard(&dir));
+        let (open, op) = (open.clone(), read.op);
+        std::thread::spawn(move || open.let_go(op, &dir));
     }
 }
 
@@ -263,9 +280,13 @@ pub struct Read {
     op: u64,
     /// A separate one's: the wait it was (`Waiting::cancel`), and its
     /// private directory, its only copy, kept until it's in the vault.
-    separate: Option<(Arc<AtomicBool>, std::path::PathBuf)>,
+    separate: Option<(Arc<signin::Cancel>, std::path::PathBuf)>,
     /// The keyring was opened as it was looked for (`Imported::unlocked`).
     unlocked: bool,
+    /// One the copy of the pool before this one had, handed over to it as
+    /// it upgraded ([`Hub::resume`]): taken whether or not it's the one
+    /// waited for now.
+    resumed: bool,
 }
 
 /// What became of a sign-in taken into the pool ([`Hub::adopt`]'s worker).
@@ -287,19 +308,15 @@ struct Kept {
 
 /// The program a separate sign-in runs in Terminal, as the person sees it
 /// there: what the footer calls it, waiting and after (one name at every
-/// width, the one "You can quit agy" uses: Opus's review, 2026-11-28).
+/// width, the one "Quit agy" uses: Opus's review, 2026-11-28).
 fn program(p: Provider) -> &'static str {
-    match p {
-        Provider::Claude => "claude",
-        Provider::Codex => "codex",
-        Provider::Antigravity => "agy",
-    }
+    signin::program(p)
 }
 
 struct Waiting {
     provider: Provider,
     target: Option<String>,
-    cancel: Arc<AtomicBool>,
+    cancel: Arc<signin::Cancel>,
     /// When it's given up on: the countdown the footer shows, and the
     /// worker's own end.
     until: Instant,
@@ -308,28 +325,185 @@ struct Waiting {
 /// Whether a separate sign-in's result (its wait's `token`) is the one
 /// waited for now (`current`): not cancelled, not replaced by another.
 /// Read just before Cancel or another sign-in, it's dropped as they are.
-fn waited_for(current: Option<&Arc<AtomicBool>>, token: &Arc<AtomicBool>) -> bool {
-    !token.load(Ordering::Relaxed) && current.is_some_and(|c| Arc::ptr_eq(c, token))
+fn waited_for(current: Option<&Arc<signin::Cancel>>, token: &Arc<signin::Cancel>) -> bool {
+    !token.cancelled() && current.is_some_and(|c| Arc::ptr_eq(c, token))
 }
 
-/// A separate sign-in in `dir` waited for, until `until`: what it read
-/// (looked for every two seconds; a file still being written is read
-/// again), why it never will be (one that's there and can't be: at once),
-/// or that it timed out. None once cancelled.
-fn wait_for_sign_in(p: Provider, dir: &std::path::Path, cancel: &AtomicBool, until: Instant) -> Option<Result<Found, String>> {
-    loop {
-        std::thread::sleep(Duration::from_secs(2));
-        if cancel.load(Ordering::Relaxed) {
+/// A separate sign-in being followed: whose, for which account, its
+/// number, its wait's token and end, and whether it was carried from the
+/// copy before ([`Hub::resume`]).
+struct Following {
+    p: Provider,
+    dir: std::path::PathBuf,
+    target: Option<String>,
+    op: u64,
+    cancel: Arc<signin::Cancel>,
+    until: Instant,
+    resumed: bool,
+}
+
+/// `f`'s separate sign-in waited for (`watch`, watched before Terminal was
+/// started; else watched now, `signin::wait`: the directory's changes and
+/// its program's life), and what came of it told to the hub: read, its
+/// directory kept with what it read, its only copy (in play as read, no
+/// longer timed: `Open::read`), let go once it's in the vault
+/// (`Hub::adopt`); else out of play and removed, unless its program
+/// couldn't be ended (left as it is), or it's handed to the next copy of
+/// the pool, that copy's (`Cancel::hand_over`).
+fn follow(f: Following, watch: Option<signin::Watch>, open: &Arc<Open>, proxy: &Proxy) {
+    let Following { p, dir, target, op, cancel, until, resumed } = f;
+    let waited = match watch {
+        Some(w) => w.wait(&cancel, until),
+        None => signin::wait(p, &dir, &cancel, until),
+    };
+    let out_of_play = |cancel: &signin::Cancel| {
+        if cancel.left_running() {
+            open.forget(op);
+        } else {
+            open.let_go(op, &dir);
+        }
+    };
+    match waited {
+        Some(Ok(found)) => {
+            open.read(op);
+            proxy.send(Msg::SignedIn(Read { found: Ok(found), target, op, separate: Some((cancel, dir)), unlocked: false, resumed }));
+        }
+        Some(Err(e)) => {
+            out_of_play(&cancel);
+            proxy.send(Msg::SignedIn(Read { found: Err(e), target, op, separate: Some((cancel, std::path::PathBuf::new())), unlocked: false, resumed }));
+        }
+        None if cancel.handed() => {}
+        None => out_of_play(&cancel),
+    }
+}
+
+/// This computer's sign-ins being read ([`Hub::import_local`]): one at a
+/// time (each may bring the keyring's prompt), the next asked for kept in
+/// order, and one asked for again while it's read or waits (the same
+/// client, for the same account) the same one, never a second read or a
+/// second prompt (Astra's review, 2026-11-28: a missing unlock answer had
+/// held every import, with nothing in the window).
+#[derive(Default)]
+struct Imports {
+    /// The one being read: whose, for which account, and its sign-in's
+    /// number (`Ops`), given as it was asked for. Until its answer comes,
+    /// whether or not it's still wanted: its worker (and the keyring's
+    /// prompt it may have up) is there till then, and no other begins
+    /// beside it (Astra's review, 2026-11-28, #31: Cancel let a second
+    /// read, and a second prompt, begin with the first still up).
+    running: Option<(Provider, Option<String>, u64)>,
+    /// Whether the one being read is still wanted (Cancel: not; its
+    /// answer is dropped as it comes).
+    wanted: bool,
+    /// Those asked for after, each with its number as it was asked: one
+    /// asked for earlier is never taken over one begun since (#31).
+    queued: VecDeque<(Provider, Option<String>, u64)>,
+}
+
+impl Imports {
+    /// `p`'s (for `target`) asked for: the same as one read or waiting,
+    /// wanted still, joins it, and no sign-in is begun for it (`begin` not
+    /// asked: a second click never makes the first's answer one that's
+    /// superseded, with no other to come; Neon's and Astra's second
+    /// reviews, 2026-11-28, #5 and #34); else begun (`begin`, its number)
+    /// and read now if none is (its number then), or kept for after.
+    fn ask(&mut self, p: Provider, target: Option<String>, begin: impl FnOnce() -> u64) -> Option<u64> {
+        let same = |q: Provider, t: &Option<String>| q == p && *t == target;
+        if (self.wanted && self.running.as_ref().is_some_and(|(q, t, _)| same(*q, t))) || self.queued.iter().any(|(q, t, _)| same(*q, t)) {
             return None;
         }
-        match import::read_separate(p, dir) {
-            Ok(found) => return Some(Ok(found)),
-            Err(import::Unread::Never(e)) => return Some(Err(e)),
-            Err(import::Unread::NotYet(_)) => {}
+        let op = begin();
+        if self.running.is_some() {
+            self.queued.push_back((p, target, op));
+            return None;
         }
-        if Instant::now() >= until {
-            return Some(Err(format!("The {} sign-in timed out.", program(p))));
+        self.running = Some((p, target, op));
+        self.wanted = true;
+        Some(op)
+    }
+
+    /// The answer of sign-in `op` come: whether it's the one being read and
+    /// still wanted (else cancelled since: dropped), and the next to read,
+    /// if any (now the one being read).
+    fn answered(&mut self, op: u64) -> (bool, Option<(Provider, Option<String>, u64)>) {
+        let ours = self.running.as_ref().is_some_and(|(_, _, o)| *o == op);
+        if !ours {
+            return (false, None);
         }
+        let wanted = self.wanted;
+        self.running = None;
+        self.wanted = false;
+        let next = self.queued.pop_front();
+        if let Some((p, t, o)) = &next {
+            self.running = Some((*p, t.clone(), *o));
+            self.wanted = true;
+        }
+        (wanted, next)
+    }
+
+    /// Cancel Sign-In: the one read let go (its answer dropped as it
+    /// comes, its worker let end) and those waiting too. Whether any was.
+    fn cancel(&mut self) -> bool {
+        let any = self.wanted || !self.queued.is_empty();
+        self.queued.clear();
+        self.wanted = false;
+        any
+    }
+
+    /// The one being read that's wanted, whose, else the first waiting its
+    /// turn behind one let go: what the footer says, with Cancel Sign-In
+    /// (Neon's second review, 2026-11-28, #5: one asked for behind a
+    /// cancelled read showed nothing, and seemed ignored).
+    fn shown(&self) -> Option<Provider> {
+        self.running.as_ref().filter(|_| self.wanted).or_else(|| self.queued.front()).map(|(p, _, _)| *p)
+    }
+}
+
+/// How long what Sync All said, where it began nothing, stays said.
+const HOSTS_SAID: Duration = Duration::from_secs(6);
+
+/// Sync All over `list` (how the hosts stand): each host whose pool is
+/// wanted and that has nothing under way asked to sync (`act`, which marks
+/// it under way as it begins). The ones begun, and why the first that
+/// couldn't, couldn't.
+fn start_syncs(list: &[Stands], mut act: impl FnMut(&str) -> Result<(), String>) -> (Vec<String>, Option<String>) {
+    let mut began = Vec::new();
+    let mut refused = None;
+    for h in list.iter().filter(|h| h.wanted && h.doing.is_none()) {
+        match act(&h.id) {
+            Ok(()) => began.push(h.id.clone()),
+            Err(e) => {
+                refused.get_or_insert(e);
+            }
+        }
+    }
+    (began, refused)
+}
+
+/// The syncs Sync All began (`began`, by host), each with its number as
+/// `list` has it: what's followed to its end ([`still_syncing`]).
+fn syncs_begun(began: Vec<String>, list: &[Stands]) -> Vec<(String, u64)> {
+    began.into_iter().filter_map(|id| list.iter().find(|h| h.id == id).map(|h| (id, h.op))).collect()
+}
+
+/// Those of `syncing` still under way as `list` says the hosts stand (one
+/// finished, well or not, or gone, is let go; so is one whose host is being
+/// done something else since, by its number: Astra's second review,
+/// 2026-11-28, #46): whether any was.
+fn still_syncing(syncing: &mut Vec<(String, u64)>, list: &[Stands]) -> bool {
+    let before = syncing.len();
+    syncing.retain(|(id, op)| list.iter().any(|h| h.id == *id && h.doing.is_some() && h.op == *op));
+    syncing.len() != before
+}
+
+/// What the Remote Rex Hosts heading says while `n` hosts Sync All began
+/// are syncing: nothing once none is. ("Hosts" alone: the heading says
+/// whose; Opus's look, 2026-11-28, #7.)
+fn syncing_note(n: usize) -> Option<Note> {
+    match n {
+        0 => None,
+        1 => Some(("Syncing 1 host…".to_owned(), false).into()),
+        n => Some((format!("Syncing {n} hosts…"), false).into()),
     }
 }
 
@@ -368,9 +542,14 @@ impl Note {
     /// it's signed in (Claude Code's and Codex's sign-ins end), on a home
     /// that's gone now.
     pub fn signed_in(name: &str, again: bool, quit_agy: bool) -> Note {
+        // (Short enough, with an account's name, for the footer's room
+        // beside its mark at the window's own width: "Google One AI
+        // joined. You can quit agy." had its name cut there; Round 3.)
         let said = match (again, quit_agy) {
-            (false, true) => " joined. You can quit agy.",
-            (true, true) => " signed in. You can quit agy.",
+            // (What to do, said as that: "Quit agy." read as what Token
+            // Pool did; Opus's third look, 2026-11-29, #9.)
+            (false, true) => " joined. Quit agy now.",
+            (true, true) => " signed in. Quit agy now.",
             (false, false) => " joined the pool.",
             (true, false) => " is signed in again.",
         };
@@ -388,6 +567,13 @@ impl Note {
         let head = format!("Waiting for {} in Terminal… ", program(p));
         Note { quiet_from: Some(head.len()), ..(format!("{head}{left} left"), false).into() }
     }
+
+    /// This computer's sign-in of `p` being read (the keyring may be asking
+    /// for its password): said while it is, Cancel Sign-In beside it, short
+    /// enough to stand clear of the buttons (Opus's look, 2026-11-28, #4).
+    pub fn reading(p: Provider) -> Note {
+        (format!("Reading {} sign-in…", p.client()), false).into()
+    }
 }
 
 /// What the demo says when asked to sign in: its accounts are made up, and
@@ -403,21 +589,343 @@ pub struct Told {
     /// The account just signed in, to show (the count: the same one
     /// again is shown again).
     joined: Option<(String, u64)>,
+    /// What the Remote Rex Hosts heading says of the hosts, in its counts'
+    /// place: Sync All under way (`Hub::syncing`), or what it said a moment
+    /// ago. Never This Computer's note, which is the clients' and the
+    /// sign-ins'.
+    hosts_note: Option<Note>,
+    /// How many hosts Sync All began are syncing still: Sync All is dimmed
+    /// till none is (Opus's look, 2026-11-28, #7).
+    syncing: usize,
+    /// This computer's sign-in being read, whose ([`Imports`]): said in the
+    /// footer, with Cancel Sign-In.
+    importing: Option<Provider>,
+    /// A sign-in that couldn't be taken in, said whole (and what to do)
+    /// in a stop alert, once (its number), the footer saying it short
+    /// (`failed_short`; Opus's and Neon's second looks, 2026-11-28, #3 and
+    /// #2: cut where its consequence began, it couldn't be read).
+    import_failed: Option<(u64, String)>,
+}
+
+/// What the footer says of a sign-in that couldn't be taken in, short
+/// enough never to be cut beside the buttons (its whole in a stop alert:
+/// `Told::import_failed`).
+fn failed_short(why: &str) -> String {
+    let low = why.to_ascii_lowercase();
+    if low.contains("keyring") && (low.contains("locked") || low.contains("shut")) {
+        "Keyring locked — nothing imported.".into()
+    } else if low.contains("api key") {
+        "An API key, not a subscription — nothing imported.".into()
+    } else if low.contains("timed out") {
+        "The sign-in timed out — nothing imported.".into()
+    } else if low.contains("ended in terminal") {
+        "The sign-in ended — nothing imported.".into()
+    } else {
+        "The sign-in couldn’t be imported.".into()
+    }
 }
 
 #[derive(Default)]
 pub struct Open {
     open: AtomicBool,
     tab: AtomicUsize,
+    /// The separate sign-ins in play ([`InPlay`]): handed to the next copy
+    /// with the windows.
+    in_play: std::sync::Mutex<InPlay>,
+    /// Where their directories are made (`import::separate_root`, where
+    /// None): those let go are removed there alone (a test's own folder;
+    /// Astra's second review, #48: the real one alone was looked at, and a
+    /// test's directory said removed was there still).
+    root: Option<std::path::PathBuf>,
+}
+
+/// A separate sign-in handed to the next copy of the pool as it upgrades:
+/// whose, for which account, its private directory (its client still in
+/// Terminal, or what it wrote there, its only copy, not yet in the vault),
+/// and until when it's waited for (ms since the epoch). Nothing secret:
+/// the sign-in is read there by the copy, from the directory. (The copy
+/// before had them to itself: the new one never knew the directory, and
+/// the account never came; Astra's review, 2026-11-28, #9.)
+#[derive(Clone, Debug, PartialEq)]
+pub struct Carried {
+    provider: Provider,
+    target: Option<String>,
+    dir: std::path::PathBuf,
+    until_ms: i64,
+    /// Read already, and being taken in: no longer timed (a sign-in done,
+    /// that couldn't be saved yet, is never let go for its wait's time:
+    /// Astra's review, 2026-11-28, #7).
+    read: bool,
+}
+
+impl Carried {
+    fn to_json(&self) -> serde_json::Value {
+        serde_json::json!({ "provider": self.provider.key(), "target": self.target, "dir": self.dir.to_str(), "until_ms": self.until_ms, "read": self.read })
+    }
+
+    fn from_json(v: &serde_json::Value) -> Option<Carried> {
+        let dir = std::path::PathBuf::from(v["dir"].as_str()?);
+        Some(Carried {
+            provider: Provider::parse(v["provider"].as_str()?)?,
+            target: v["target"].as_str().map(str::to_owned),
+            dir,
+            until_ms: v["until_ms"].as_i64()?,
+            read: v["read"].as_bool().unwrap_or(false),
+        })
+    }
+}
+
+/// When `until` is, as milliseconds since the epoch.
+fn until_ms(until: Instant) -> i64 {
+    olo_token_pool::model::now_ms() + until.saturating_duration_since(Instant::now()).as_millis() as i64
+}
+
+/// How long a hand-over holds the sign-ins in play still at most
+/// ([`Open::freeze`]): what the copy starting takes, or this one's again.
+const FROZEN_FOR: Duration = Duration::from_secs(30);
+
+/// The separate sign-ins in play, each from the moment its directory is
+/// made until it's in the vault or let go, in the order they were begun:
+/// what's handed to the next copy of the pool as it upgrades, under one
+/// lock with all that changes them (Astra's review, 2026-11-28, #8 and #9;
+/// Neon's, #5: one held and taken in at once went over twice; one whose
+/// directory the hub hadn't heard of yet went not at all, its Terminal
+/// left running; of those followed on after an upgrade, only the first
+/// went over at the next).
+#[derive(Default)]
+struct InPlay {
+    entries: Vec<InPlayEntry>,
+    /// Being handed over, till when: none begun and none let go meanwhile
+    /// (each is the next copy's, or this one's again).
+    frozen: Option<Instant>,
+}
+
+struct InPlayEntry {
+    op: u64,
+    carried: Carried,
+    cancel: Arc<signin::Cancel>,
+    /// Let go while frozen: removed once it's this copy's again.
+    gone: bool,
+}
+
+impl InPlay {
+    fn frozen(&self) -> bool {
+        self.frozen.is_some_and(|t| Instant::now() < t)
+    }
+
+    /// The sign-ins a hand-over carries to the next copy: neither let go
+    /// nor cancelled (one cancelled, or superseded, as it's handed over is
+    /// never the next copy's to follow; Astra's second review, #30: it was
+    /// given a fresh token there, uncancelled).
+    fn handed(&self) -> impl Iterator<Item = &InPlayEntry> {
+        self.entries.iter().filter(|e| !e.gone && !e.cancel.cancelled())
+    }
+
+    /// A freeze that ran out with no copy taking the sign-ins (an upgrade
+    /// in place whose exec failed): over, those let go meanwhile out of
+    /// play, their directories to remove (Astra's second review, #31: never
+    /// removed, with no thaw to remove them).
+    fn expired(&mut self) -> Vec<std::path::PathBuf> {
+        if self.frozen.is_none() || self.frozen() {
+            return Vec::new();
+        }
+        self.frozen = None;
+        let gone = self.entries.iter().filter(|e| e.gone).map(|e| e.carried.dir.clone()).collect();
+        self.entries.retain(|e| !e.gone);
+        gone
+    }
+}
+
+/// Directories of sign-ins let go, removed (where they're made, `root`)
+/// off the calling thread (one may be the window's).
+fn discard_later(root: std::path::PathBuf, gone: Vec<std::path::PathBuf>) {
+    if !gone.is_empty() {
+        std::thread::spawn(move || {
+            for dir in gone {
+                import::discard_beneath(&dir, &root);
+            }
+        });
+    }
 }
 
 impl Open {
+    /// Where sign-ins' directories are made (`Open::root`).
+    fn root(&self) -> std::path::PathBuf {
+        self.root.clone().unwrap_or_else(import::separate_root)
+    }
+
+    /// The windows' state, and the separate sign-ins in play (in the order
+    /// they were begun), as the next copy is to have them.
+    #[cfg(test)]
     fn state(&self) -> String {
+        self.state_of(&self.in_play.lock().unwrap())
+    }
+
+    fn state_of(&self, in_play: &InPlay) -> String {
         serde_json::json!({
             "open": self.open.load(Ordering::Relaxed),
             "tab": self.tab.load(Ordering::Relaxed),
+            "signins": InPlay::handed(in_play).map(|e| e.carried.to_json()).collect::<Vec<_>>(),
         })
         .to_string()
+    }
+
+    /// [`Open::state`] for a hand-over, the sign-ins in play held as they
+    /// are (none begun, none let go) until the copy has them or this one
+    /// takes them back ([`Open::thaw`]), [`FROZEN_FOR`] at most; and
+    /// whether that state carries any (what the copy is asked to say it
+    /// took: one rule for both, Neon's third review, 2026-11-29, #9: a
+    /// cancelled one still ending was asked for, and none carried, so the
+    /// copy before waited ten seconds for an answer that never came).
+    fn freeze(&self) -> (String, bool) {
+        let mut in_play = self.in_play.lock().unwrap();
+        in_play.frozen = Some(Instant::now() + FROZEN_FOR);
+        (self.state_of(&in_play), InPlay::handed(&in_play).next().is_some())
+    }
+
+    /// The hand-over didn't happen: the sign-ins in play this copy's again,
+    /// those let go meanwhile removed now. Blocks (the disk).
+    fn thaw(&self) {
+        let gone: Vec<std::path::PathBuf> = {
+            let mut in_play = self.in_play.lock().unwrap();
+            in_play.frozen = None;
+            let gone = in_play.entries.iter().filter(|e| e.gone).map(|e| e.carried.dir.clone()).collect();
+            in_play.entries.retain(|e| !e.gone);
+            gone
+        };
+        let root = self.root();
+        for dir in gone {
+            import::discard_beneath(&dir, &root);
+        }
+    }
+
+    /// Handed over: each sign-in in play the next copy took
+    /// (`signin::take`) its, its wait here stopped without its program
+    /// ended or its directory removed; each it didn't (a copy from before
+    /// that ignores them, or one that didn't say it had them in time) taken
+    /// here and ended as one given up, its directory removed, never left
+    /// running with no one following it (Astra's second review, 2026-11-28,
+    /// #31). Blocks (the disk): off the window's thread.
+    ///
+    /// One read already, waiting on the vault, is followed by nothing here
+    /// any more (a copy that handed over saves nothing, `keep_taken`): its
+    /// directory removed here and now, never left on the disk with no one
+    /// to remove it. The others' waits end their programs and remove their
+    /// directories as they end: those are said (their numbers), for this
+    /// copy to wait for before it ends ([`Open::ending`]; Neon's third
+    /// review, 2026-11-29, #9: it ended mid-way, a program left running).
+    fn handed_over(&self, id: &str) -> Vec<u64> {
+        let (ours, read) = {
+            let mut in_play = self.in_play.lock().unwrap();
+            let (mut ours, mut read) = (Vec::new(), Vec::new());
+            in_play.entries.retain(|e| {
+                if e.gone || e.cancel.cancelled() {
+                    return true;
+                }
+                if !signin::take(&e.carried.dir, id) {
+                    e.cancel.hand_over();
+                    return true;
+                }
+                e.cancel.cancel();
+                if e.carried.read {
+                    read.push(e.carried.dir.clone());
+                    return false;
+                }
+                ours.push(e.op);
+                true
+            });
+            // (This copy's again: let go as each ends, its directory with
+            // it.)
+            if !ours.is_empty() || !read.is_empty() {
+                in_play.frozen = None;
+            }
+            (ours, read)
+        };
+        if !ours.is_empty() || !read.is_empty() {
+            tracing::warn!(count = ours.len() + read.len(), "pool: the new version didn’t take the sign-ins in play; they’re given up");
+        }
+        let root = self.root();
+        for dir in read {
+            import::discard_beneath(&dir, &root);
+        }
+        ours
+    }
+
+    /// Whether any of the sign-ins `ops` is still in play: its wait not yet
+    /// ended, its program and directory with it.
+    fn ending(&self, ops: &[u64]) -> bool {
+        self.in_play.lock().unwrap().entries.iter().any(|e| ops.contains(&e.op))
+    }
+
+    /// The sign-ins in play for account `id` begun before sign-in `op`, which
+    /// was taken as its: superseded, each wait ended as one cancelled (its
+    /// program ended, its directory removed with it).
+    fn superseded(&self, id: &str, op: u64) {
+        for e in self.in_play.lock().unwrap().entries.iter().filter(|e| e.op < op && e.carried.target.as_deref() == Some(id)) {
+            e.cancel.cancel();
+        }
+    }
+
+    /// Every sign-in in play that's still followed here handed over as it
+    /// is (its wait stopped, its program and directory left): what a
+    /// hand-over leaves, those this copy took back to end
+    /// ([`Open::handed_over`]) excepted, being ended.
+    fn hand_over_rest(&self) {
+        for e in self.in_play.lock().unwrap().entries.iter().filter(|e| !e.cancel.cancelled()) {
+            e.cancel.hand_over();
+        }
+    }
+
+    /// Sign-in `op` in play (its directory made, its wait's token), unless
+    /// a hand-over is under way: then false, and it isn't begun.
+    fn begin(&self, op: u64, carried: Carried, cancel: Arc<signin::Cancel>) -> bool {
+        let mut in_play = self.in_play.lock().unwrap();
+        discard_later(self.root(), in_play.expired());
+        if in_play.frozen() {
+            return false;
+        }
+        let at = in_play.entries.partition_point(|e| e.op < op);
+        in_play.entries.insert(at, InPlayEntry { op, carried, cancel, gone: false });
+        true
+    }
+
+    /// Sign-in `op` read: in play until it's in the vault, no longer timed.
+    fn read(&self, op: u64) {
+        if let Some(e) = self.in_play.lock().unwrap().entries.iter_mut().find(|e| e.op == op) {
+            e.carried.read = true;
+        }
+    }
+
+    /// Sign-in `op` out of play, its directory left as it is (its program
+    /// couldn't be ended).
+    fn forget(&self, op: u64) {
+        self.in_play.lock().unwrap().entries.retain(|e| e.op != op);
+    }
+
+    /// Sign-in `op` let go (in the vault, or never to be), its directory
+    /// `dir` removed with it; one handed over is the next copy's, and kept;
+    /// one let go while a hand-over is under way is removed once this copy
+    /// has it back, never meanwhile (Astra's review, #9). Blocks (the disk):
+    /// off the window's thread.
+    fn let_go(&self, op: u64, dir: &std::path::Path) {
+        {
+            let mut in_play = self.in_play.lock().unwrap();
+            discard_later(self.root(), in_play.expired());
+            let frozen = in_play.frozen();
+            if let Some(i) = in_play.entries.iter().position(|e| e.op == op) {
+                if in_play.entries[i].cancel.handed() {
+                    return;
+                }
+                if frozen {
+                    in_play.entries[i].gone = true;
+                    return;
+                }
+                in_play.entries.remove(i);
+            } else if frozen {
+                return;
+            }
+        }
+        import::discard_beneath(dir, &self.root());
     }
 }
 
@@ -436,9 +944,11 @@ pub struct Hub {
     /// an hour later). That note's own: cleared with any other note.
     note_until: Option<i64>,
     waiting: Option<Waiting>,
-    /// This computer's sign-in being read: one at a time (a second click is
-    /// neither a second worker nor a second password prompt).
-    importing: bool,
+    /// This computer's sign-ins being read: one at a time, the same one
+    /// asked again joining it (a second click is neither a second worker
+    /// nor a second password prompt), shown in the footer with Cancel
+    /// Sign-In ([`Imports`]).
+    importing: Imports,
     /// Sign-ins read while the pool's accounts weren't open yet ([`Held`]).
     held: Held,
     /// Why the vault's saves fail, as last said ([`Hub::said_save`]).
@@ -451,6 +961,22 @@ pub struct Hub {
     adopt_tx: std::sync::mpsc::Sender<Box<dyn FnOnce() + Send>>,
     joined: Option<(String, u64)>,
     open: Arc<Open>,
+    /// The hosts Sync All set syncing, by id, until each has finished
+    /// (its `Stands::doing` gone, well or with an error its row says): the
+    /// Remote Rex Hosts heading says so while any is (each row "Syncing…",
+    /// Sync All dimmed), and stops the moment none is
+    /// (Ben's, 2026-11-28: "Syncing 1 remote host…" stayed for good, under
+    /// Antigravity in This Computer, the host up to date).
+    syncing: Vec<(String, u64)>,
+    /// What Sync All said that isn't a sync under way (none to sync, one
+    /// that couldn't begin), and its number: shown a few seconds
+    /// (`HOSTS_SAID`), then gone (`Msg::HostsSaidGone`).
+    hosts_said: Option<(Note, u64)>,
+    /// How many notes Sync All has said (`hosts_said`'s numbers).
+    hosts_said_seq: u64,
+    /// The last sign-in that couldn't be taken in, whole, and its number
+    /// (`Told::import_failed`).
+    import_failed: Option<(u64, String)>,
 }
 
 impl Hub {
@@ -498,12 +1024,16 @@ impl Hub {
             note: None,
             note_until: None,
             waiting: None,
-            importing: false,
+            importing: Imports::default(),
             held: Held::default(),
             save_said: None,
             ops: Arc::default(),
             joined: None,
             open: Arc::default(),
+            syncing: Vec::new(),
+            hosts_said: None,
+            hosts_said_seq: 0,
+            import_failed: None,
         };
         if demo_enabled() {
             hub.demo_told();
@@ -517,6 +1047,15 @@ impl Hub {
     /// (`OLO_POOL_DEMO_WAITING`).
     fn demo_told(&mut self) {
         self.set_note(demo_note().map(Note::from));
+        // (What its alert says, for a picture of it: told a moment after the
+        // window opens, as a failure is.)
+        if demo_enabled() && std::env::var_os("OLO_POOL_DEMO_FAILED_WHOLE").is_some() {
+            let proxy = self.proxy.clone();
+            let _ = std::thread::Builder::new().name("pool-demo-failed".into()).spawn(move || {
+                std::thread::sleep(Duration::from_millis(800));
+                proxy.send(Msg::Command("demo-import-failed".into()));
+            });
+        }
         if let Some(id) = demo_joined()
             && let Some(a) = demo_data().pool.account(&id)
         {
@@ -527,10 +1066,28 @@ impl Hub {
             // (Begun 2 min 18 s ago, as a picture would find it.)
             self.waiting = Some(Waiting { provider: Provider::Antigravity, target: None, cancel: Arc::default(), until: Instant::now() + SIGN_IN_WAIT - Duration::from_secs(138) });
         }
+        if demo_importing() {
+            self.importing.running = Some((Provider::Antigravity, None, 0));
+            self.importing.wanted = true;
+        }
+        // (The demo's hosts are made up: what Sync All says of two, as
+        // the footer has it while they sync.)
+        if demo_syncing() {
+            self.hosts_said = syncing_note(2).map(|n| (n, 0));
+        }
     }
 
     fn told(&self) -> Told {
-        Told { clients: self.clients, note: self.note.clone(), waiting: self.waiting.as_ref().map(|w| (w.provider, w.target.clone(), w.until)), joined: self.joined.clone() }
+        Told {
+            clients: self.clients,
+            note: self.note.clone(),
+            waiting: self.waiting.as_ref().map(|w| (w.provider, w.target.clone(), w.until)),
+            joined: self.joined.clone(),
+            hosts_note: syncing_note(self.syncing.len()).or_else(|| self.hosts_said.as_ref().map(|(n, _)| n.clone())),
+            syncing: if demo_syncing() { 2 } else { self.syncing.len() },
+            importing: self.importing.shown(),
+            import_failed: self.import_failed.clone(),
+        }
     }
 
     /// The footer's note now `note` (None: none), with no time of its own:
@@ -558,8 +1115,9 @@ impl Hub {
         let (shared, hosts, port, told) = (self.shared.clone(), self.hosts.clone(), self.proxy_port, self.told());
         // (At least a vertical third of the smallest screen beside
         // Deskbar, 349 points of content: narrower than its footers' three
-        // buttons, which take two rows there, `footer_rows`.)
-        let options = WindowOptions::new("Token Pool", WIDTH, OPENS_TALL).min_size(MIN_WIDTH, 220.0).keep_size("main");
+        // buttons, which take two rows there, `footer_rows`. As short as
+        // `LEAST_TALL`.)
+        let options = WindowOptions::new("Token Pool", WIDTH, OPENS_TALL).min_size(MIN_WIDTH, LEAST_TALL).keep_size("main");
         olo_kit::open_or_raise(&mut self.win, options, move |cx| PoolWindow::new(shared, hosts, port, told, initial, cx));
         self.open.open.store(true, Ordering::Relaxed);
         if existed
@@ -585,15 +1143,26 @@ impl Hub {
         if demo_enabled() {
             return self.set_note(Some((DEMO_SIGN_IN.to_owned(), false).into()));
         }
-        if self.importing {
-            return;
+        // (Its number as it's asked: one begun after, for its account, is
+        // the one taken, whichever is read first; Astra's review, #31. None
+        // for one that joins one asked for already: `Imports::ask`.)
+        let ops = &self.ops;
+        if let Some(op) = self.importing.ask(p, target.clone(), || ops.lock().unwrap().begin(target.as_deref())) {
+            self.read_local(p, target, op);
         }
-        self.importing = true;
-        let op = self.ops.lock().unwrap().begin(target.as_deref());
+        // (What was said before goes: the footer says it's being read,
+        // with its Cancel; Astra's review, #32; Neon's, #9.)
+        self.set_note(None);
+    }
+
+    /// `p`'s sign-in on this computer read as sign-in `op` (`Imports`), on
+    /// a worker (the keyring, its prompt), and what it found told as it's
+    /// read.
+    fn read_local(&mut self, p: Provider, target: Option<String>, op: u64) {
         let proxy = self.proxy.clone();
         std::thread::spawn(move || {
             let imported = import::this_computer(p);
-            proxy.send(Msg::SignedIn(Read { found: imported.found, target, op, separate: None, unlocked: imported.unlocked }));
+            proxy.send(Msg::SignedIn(Read { found: imported.found, target, op, separate: None, unlocked: imported.unlocked, resumed: false }));
         });
     }
 
@@ -603,44 +1172,150 @@ impl Hub {
             return self.set_note(Some((DEMO_SIGN_IN.to_owned(), false).into()));
         }
         if let Some(w) = self.waiting.take() {
-            w.cancel.store(true, Ordering::Relaxed);
+            w.cancel.cancel();
         }
         let op = self.ops.lock().unwrap().begin(target.as_deref());
-        let cancel = Arc::new(AtomicBool::new(false));
+        let cancel = Arc::new(signin::Cancel::default());
         let until = Instant::now() + SIGN_IN_WAIT;
         self.waiting = Some(Waiting { provider: p, target: target.clone(), cancel: cancel.clone(), until });
         self.set_note(None);
-        let proxy = self.proxy.clone();
+        let (proxy, open) = (self.proxy.clone(), self.open.clone());
         // Its directory made, its client found and Terminal started on the
         // worker too (files, and programs looked for): the window waits for
         // none of it, and says what went wrong as it would a sign-in's.
         std::thread::spawn(move || {
+            let failed = |e: String| Msg::SignedIn(Read { found: Err(e), target: target.clone(), op, separate: Some((cancel.clone(), std::path::PathBuf::new())), unlocked: false, resumed: false });
             let (dir, command) = match import::begin_separate(p) {
                 Ok(begun) => begun,
-                Err(e) => return proxy.send(Msg::SignedIn(Read { found: Err(e), target, op, separate: Some((cancel, std::path::PathBuf::new())), unlocked: false })),
+                Err(e) => return proxy.send(failed(e)),
             };
             // (Cancelled, or another begun, while it was made ready:
-            // Terminal isn't opened for it. Astra's review, 2026-11-28.)
-            if cancel.load(Ordering::Relaxed) {
+            // Terminal isn't opened for it. Astra's review, 2026-11-28. Nor
+            // where its wait couldn't be woken by Cancel: #44 of the
+            // second.)
+            if cancel.cancelled() {
                 return import::discard(&dir);
+            }
+            if !cancel.wakes() {
+                import::discard(&dir);
+                return proxy.send(failed("Token Pool couldn’t follow a sign-in now.".to_owned()));
+            }
+            // Watched before Terminal starts it: nothing it writes missed,
+            // and where it can't be followed, not begun (Astra's review, #16).
+            let watch = match signin::Watch::new(p, &dir) {
+                Ok(w) => w,
+                Err(e) => {
+                    import::discard(&dir);
+                    return proxy.send(failed(e));
+                }
+            };
+            // In play before Terminal starts it: handed to the next copy of
+            // the pool if it upgrades from now, never one it hears of after
+            // its state was taken (Astra's review, #9); and while a
+            // hand-over is under way, not begun.
+            let carried = Carried { provider: p, target: target.clone(), dir: dir.clone(), until_ms: until_ms(until), read: false };
+            if !open.begin(op, carried, cancel.clone()) {
+                import::discard(&dir);
+                return proxy.send(failed("Token Pool is being upgraded: sign in again in a moment.".to_owned()));
+            }
+            // (Cancelled, or another begun, as it was put in play: Terminal
+            // never opened for it, its directory gone with it; Neon's second
+            // review, 2026-11-28, #8: Terminal started for a cancelled one,
+            // its directory removed under it.)
+            if cancel.cancelled() {
+                return open.let_go(op, &dir);
             }
             let mut argv: Vec<std::ffi::OsString> = vec!["olo-terminal".into(), "-e".into()];
             argv.extend(command.into_iter().map(Into::into));
-            let found = match olo_xdg::open::spawn(&argv) {
-                Ok(()) => wait_for_sign_in(p, &dir, &cancel, until),
-                Err(e) => Some(Err(format!("Couldn’t open Terminal: {e}"))),
-            };
-            match found {
-                // (Its directory kept with what it read: its only copy,
-                // let go once it's in the vault, `Hub::adopt`.)
-                Some(Ok(found)) => proxy.send(Msg::SignedIn(Read { found: Ok(found), target, op, separate: Some((cancel, dir)), unlocked: false })),
-                Some(Err(e)) => {
-                    import::discard(&dir);
-                    proxy.send(Msg::SignedIn(Read { found: Err(e), target, op, separate: Some((cancel, std::path::PathBuf::new())), unlocked: false }));
-                }
-                None => import::discard(&dir),
+            if let Err(e) = olo_xdg::open::spawn(&argv) {
+                open.let_go(op, &dir);
+                return proxy.send(failed(format!("Couldn’t open Terminal: {e}")));
             }
+            let f = Following { p, dir, target: target.clone(), op, cancel: cancel.clone(), until, resumed: false };
+            follow(f, Some(watch), &open, &proxy);
         });
+    }
+
+    /// The sign-ins `carried` from the copy of the pool before this one, as
+    /// it upgraded ([`Carried`], in the order they were begun there): each
+    /// in play here, numbered in that order (the latest for an account
+    /// still the latest), and followed on from its directory (its client
+    /// still in Terminal, or what it wrote there, not yet in the vault).
+    /// The latest still waited for is the one shown (its Cancel Sign-In, its
+    /// time left); one whose time is up is ended as one timed out here, one
+    /// read already waits no time. Each directory is looked at on its own
+    /// worker, never the window's thread, and one that isn't one Token Pool
+    /// made, where it makes them, is let alone (Astra's review, #15).
+    pub fn resume(&mut self, carried: Vec<Carried>, took: Option<(std::os::fd::OwnedFd, String)>) {
+        self.resume_beneath(carried, import::separate_root(), took);
+    }
+
+    /// What the copy before handed over (`restored`, the windows' state it
+    /// kept for this one, if any came whole) followed on: its sign-ins in
+    /// play, and its pipe (`took`, `took_from_before`) answered whether or
+    /// not any came, at once where none did (Neon's third review,
+    /// 2026-11-29, #9: with none, the pipe was never taken from the
+    /// environment, so the copy before waited ten seconds and every
+    /// program this one started was given it).
+    fn follow_on(&mut self, restored: Option<&serde_json::Value>, took: Option<(std::os::fd::OwnedFd, String)>) {
+        let carried = restored.and_then(|r| r["signins"].as_array()).map(|a| a.iter().filter_map(Carried::from_json).collect()).unwrap_or_default();
+        self.resume(carried, took);
+    }
+
+    /// [`Hub::resume`], the sign-ins' directories made in `root`.
+    fn resume_beneath(&mut self, carried: Vec<Carried>, root: std::path::PathBuf, took: Option<(std::os::fd::OwnedFd, String)>) {
+        let at = olo_token_pool::model::now_ms();
+        let shown = carried.iter().rposition(|c| !c.read);
+        // (The copy before told, once each is taken here or found its: what
+        // this copy didn't take, it ends; `Open::handed_over`.)
+        let (pipe, id) = took.unzip();
+        let told = Arc::new(TookTold::new(pipe, carried.len()));
+        for (i, c) in carried.into_iter().enumerate() {
+            let op = self.ops.lock().unwrap().begin(c.target.as_deref());
+            let cancel = Arc::new(signin::Cancel::default());
+            // (As long as it had left, never longer than a sign-in waits,
+            // whatever the clock did meanwhile; Astra's second review, #33.)
+            let left = c.until_ms.saturating_sub(at).clamp(0, SIGN_IN_WAIT.as_millis() as i64);
+            let until = if c.read { Instant::now() + SIGN_IN_WAIT } else { Instant::now() + Duration::from_millis(left as u64) };
+            if Some(i) == shown && self.waiting.is_none() {
+                self.waiting = Some(Waiting { provider: c.provider, target: c.target.clone(), cancel: cancel.clone(), until });
+            }
+            if !self.open.begin(op, c.clone(), cancel.clone()) {
+                told.one();
+                continue;
+            }
+            tracing::info!("pool: following on with a {} sign-in begun before the upgrade", c.provider.client());
+            let (open, proxy, root, told, id) = (self.open.clone(), self.proxy.clone(), root.clone(), told.clone(), id.clone());
+            std::thread::spawn(move || {
+                // (Taken here, or by the copy before as it gave up waiting
+                // for this one: then its, and not followed here. Carried in
+                // place, by no copy beside this one: this one's.)
+                let ours = import::is_separate_beneath(&c.dir, &root) && id.as_deref().is_none_or(|id| signin::take(&c.dir, id));
+                told.one();
+                if !ours {
+                    open.forget(op);
+                    return proxy.send(Msg::WaitEnded(cancel));
+                }
+                // (Read before the upgrade: what it wrote, at once, never
+                // another timed wait; where it can't be read now, said, and
+                // its directory left as it is; Astra's second review, #33.)
+                if c.read {
+                    let found = import::read_separate(c.provider, &c.dir).map_err(import::Unread::text);
+                    if found.is_ok() {
+                        open.read(op);
+                    } else {
+                        open.forget(op);
+                    }
+                    // (Its directory given with it only where it was read:
+                    // one that couldn't be is never removed as it's said;
+                    // Neon's third review, 2026-11-29, #9.)
+                    let dir = if found.is_ok() { c.dir } else { std::path::PathBuf::new() };
+                    return proxy.send(Msg::SignedIn(Read { found, target: c.target, op, separate: Some((cancel, dir)), unlocked: false, resumed: true }));
+                }
+                let f = Following { p: c.provider, dir: c.dir, target: c.target, op, cancel, until, resumed: true };
+                follow(f, None, &open, &proxy);
+            });
+        }
     }
 
     /// `read` taken in; or, the pool's accounts not open yet (the keyring
@@ -672,13 +1347,15 @@ impl Hub {
     fn adopt(&mut self, read: Read) {
         let Read { found, target, op, separate, .. } = read;
         let Ok(found) = found else { return };
-        let dir = separate.map(|(_, dir)| dir);
+        let dir = separate.map(|(_, dir)| dir).filter(|d| !d.as_os_str().is_empty());
         let quit_agy = dir.is_some() && found.provider == Provider::Antigravity;
-        let (shared, proxy, ops) = (self.shared.clone(), self.proxy.clone(), self.ops.clone());
+        let (shared, proxy, ops, open) = (self.shared.clone(), self.proxy.clone(), self.ops.clone(), self.open.clone());
         let job = move || {
-            let discard = |dir: &Option<std::path::PathBuf>| {
+            let superseding = open.clone();
+            // (Out of play, on every way it ends: `Open::let_go`.)
+            let discard = move |dir: &Option<std::path::PathBuf>| {
                 if let Some(d) = dir {
-                    import::discard(d);
+                    open.let_go(op, d);
                 }
             };
             // What the sign-in says of it, and where it was signed in, set
@@ -690,7 +1367,14 @@ impl Hub {
             a.org = found.org;
             a.separate = dir.is_some();
             let (id, name, again) = match shared.take_sign_in(target.as_deref(), a, found.credential, said, |id| ops.lock().unwrap().take(op, id)) {
-                Ok(Some(taken)) => taken,
+                Ok(Some(taken)) => {
+                    // (A separate sign-in for the same account begun before
+                    // this one, still in play: superseded, and ended, never
+                    // handed to the next copy as the latest; Astra's second
+                    // review, 2026-11-28, #30.)
+                    superseding.superseded(&taken.0, op);
+                    taken
+                }
                 // (A newer sign-in for its account is its: nothing said.)
                 Ok(None) => return discard(&dir),
                 Err(e) => {
@@ -700,6 +1384,7 @@ impl Hub {
             };
             // Into the vault before its own copy goes, on a thread of its
             // own (the next sign-in taken in meanwhile).
+            let discard = discard.clone();
             std::thread::spawn(move || {
                 let said = |unsaved| {
                     let kept = Kept { id: id.clone(), name: name.clone(), again, quit_agy, unsaved };
@@ -741,32 +1426,39 @@ impl Hub {
         self.joined = Some((id.to_owned(), n));
     }
 
+    /// Sync All: each remote host with a pool wanted and nothing under way
+    /// asked to sync; those begun followed until they've finished
+    /// ([`Hub::syncing`], said on the Remote Rex Hosts heading, in its
+    /// counts' place). Where none began,
+    /// why, there, for a few seconds. This Computer's note is left as it
+    /// was: it's the clients' and the sign-ins'.
     fn sync_all_hosts(&mut self) {
-        let list = self.hosts.list();
-        let mut started = 0usize;
-        let mut first_err: Option<String> = None;
-        for h in list.iter().filter(|h| h.wanted && h.doing.is_none()) {
-            match self.hosts.act(&h.id, "sync") {
-                Ok(()) => started += 1,
-                Err(e) => {
-                    if first_err.is_none() {
-                        first_err = Some(e);
-                    }
-                }
-            }
+        // (Not while it's under way: as its button, dimmed then, the menu's
+        // command and the gateway's alike; Astra's second review, #46.)
+        if !self.syncing.is_empty() {
+            return;
         }
-        self.set_note(Some(
-            if let Some(e) = first_err {
-                (e, true)
-            } else if started == 0 {
-                ("No remote hosts to sync right now.".to_owned(), false)
-            } else if started == 1 {
-                ("Syncing 1 remote host…".to_owned(), false)
-            } else {
-                (format!("Syncing {started} remote hosts…"), false)
-            }
-            .into(),
-        ));
+        let hosts = self.hosts.clone();
+        let (began, refused) = start_syncs(&hosts.list(), |id| hosts.act(id, "sync"));
+        self.syncing = syncs_begun(began, &hosts.list());
+        if !self.syncing.is_empty() {
+            self.hosts_said = None;
+            return;
+        }
+        let said: Note = match refused {
+            Some(e) => (e, true).into(),
+            None => ("No remote hosts to sync right now.".to_owned(), false).into(),
+        };
+        // (Numbered on from every note before, never from the one shown: a
+        // timer of an earlier one never takes a later one away, #46.)
+        self.hosts_said_seq += 1;
+        let n = self.hosts_said_seq;
+        self.hosts_said = Some((said, n));
+        let proxy = self.proxy.clone();
+        let _ = std::thread::Builder::new().name("pool-hosts-said".into()).spawn(move || {
+            std::thread::sleep(HOSTS_SAID);
+            proxy.send(Msg::HostsSaidGone(n));
+        });
     }
 
     fn command(&mut self, command: &str) {
@@ -778,8 +1470,27 @@ impl Hub {
                 self.sync_all_hosts();
                 return;
             }
+            "demo-import-failed" if demo_enabled() => {
+                if let Ok(whole) = std::env::var("OLO_POOL_DEMO_FAILED_WHOLE") {
+                    self.import_failed = Some((1, whole));
+                    self.tell();
+                }
+                return;
+            }
             "add-host" => {
                 olo_kit::app_menu::open_settings("rex");
+                return;
+            }
+            // (The demo's accounts are made up: nothing of the pool changed.)
+            "never-credits" if !demo_enabled() => {
+                // (Not before the accounts are open: the menu says so.)
+                if !self.shared.pool.lock().unwrap().loaded {
+                    return;
+                }
+                self.shared.set_never_credits(!self.shared.never_credits());
+                if let Some(w) = &self.win {
+                    w.messenger().send(WinMsg::Changed);
+                }
                 return;
             }
             _ => {}
@@ -802,6 +1513,10 @@ impl Hub {
     }
 
     pub fn message(&mut self, message: Box<dyn std::any::Any + Send>) {
+        self.handle(message);
+    }
+
+    fn handle(&mut self, message: Box<dyn std::any::Any + Send>) {
         if let Some(launch) = message.downcast_ref::<olo_kit::instance::Launch>() {
             if let Some(tab) = requested_tab(&launch.args) {
                 self.open_tab(Some(tab));
@@ -818,6 +1533,12 @@ impl Hub {
                 }
                 let save_error = self.shared.pool.lock().unwrap().save_error.clone();
                 self.said_save(save_error);
+                // Sync All's hosts, each let go as it finishes (a host's
+                // change is told here too): the footer's "Syncing…" goes
+                // with the last, well or not.
+                if !self.syncing.is_empty() && still_syncing(&mut self.syncing, &self.hosts.list()) {
+                    self.tell();
+                }
                 // (Looked at only while there's something to see to.)
                 if self.held.is_empty() && self.note_until.is_none() {
                     return;
@@ -836,7 +1557,7 @@ impl Hub {
                     if self.ops.lock().unwrap().current(read.op, read.target.as_deref()) {
                         self.adopt(read);
                     } else {
-                        let_go(read);
+                        let_go(&self.open, read);
                     }
                 }
                 if failed {
@@ -915,7 +1636,9 @@ impl Hub {
                     // cancelled or replaced as it was read is dropped
                     // whole: no account added or signed in again, no note
                     // over another's.
-                    Some((token, _)) => waited_for(self.waiting.as_ref().map(|w| &w.cancel), token),
+                    // (One carried from the copy before is taken as it
+                    // comes, whether it's the one waited for now or not.)
+                    Some((token, _)) => (read.resumed && !token.cancelled()) || waited_for(self.waiting.as_ref().map(|w| &w.cancel), token),
                     // This computer's: one more may be read now. (A
                     // separate sign-in waited for meanwhile stays waited for,
                     // its Cancel Sign-In there.) The keyring opened as it
@@ -923,28 +1646,38 @@ impl Hub {
                     // too, are opened now, whatever was found (Astra's
                     // review, 2026-11-28).
                     None => {
-                        self.importing = false;
                         if read.unlocked {
                             self.shared.open_again();
                         }
-                        true
+                        // (Cancelled since: dropped. The next asked, read.)
+                        let (ours, next) = self.importing.answered(read.op);
+                        if let Some((p, target, op)) = next {
+                            self.read_local(p, target, op);
+                        }
+                        ours
                     }
                 };
                 if !waited {
-                    return let_go(read);
+                    return let_go(&self.open, read);
                 }
-                if read.separate.is_some() {
+                if let Some((token, _)) = &read.separate
+                    && self.waiting.as_ref().is_some_and(|w| Arc::ptr_eq(&w.cancel, token))
+                {
                     self.waiting = None;
                 }
                 // One begun for its account since, either way, is the one
                 // taken: this one's dropped (Astra's review, 2026-11-28).
                 let current = self.ops.lock().unwrap().current(read.op, read.target.as_deref());
                 if !current {
-                    let_go(read);
+                    let_go(&self.open, read);
                 } else if let Err(e) = &read.found {
+                    // (Short in the footer, whole in its alert, once.)
                     let e = e.clone();
-                    self.set_note(Some((e, true).into()));
+                    self.set_note(Some((failed_short(&e), true).into()));
+                    let n = self.import_failed.as_ref().map_or(1, |(n, _)| n + 1);
+                    self.import_failed = Some((n, e));
                 } else {
+                    // (In play, read, until it's in the vault: `Open::read`.)
                     self.take_in(read);
                 }
             }
@@ -986,10 +1719,36 @@ impl Hub {
                 }
             }
             Msg::CancelSignIn => {
-                if let Some(w) = self.waiting.take() {
-                    w.cancel.store(true, Ordering::Relaxed);
+                // (What the footer says is under way, Cancel Sign-In beside
+                // it: this computer's being read (its answer dropped as it
+                // comes, and those asked for after it), else the one waited
+                // for in Terminal.)
+                if self.importing.shown().is_some() {
+                    self.importing.cancel();
+                } else if let Some(w) = self.waiting.take() {
+                    w.cancel.cancel();
                 }
                 self.set_note(None);
+            }
+            Msg::WaitEnded(token) => {
+                if self.waiting.as_ref().is_some_and(|w| Arc::ptr_eq(&w.cancel, &token)) {
+                    self.waiting = None;
+                }
+            }
+            // Handed over: what's waited for, read or being taken in is the
+            // next copy's (`Open::freeze`), let go here without its program
+            // ended or its directory removed (each in play handed over as
+            // the copy started, `hand_over`).
+            Msg::HandedOver => {
+                self.open.hand_over_rest();
+                self.waiting = None;
+                self.held.reads.clear();
+            }
+            Msg::HostsSaidGone(n) => {
+                if self.hosts_said.as_ref().is_none_or(|(_, said)| *said != n) {
+                    return;
+                }
+                self.hosts_said = None;
             }
             Msg::TabChanged(tab) => {
                 self.open.tab.store(tab as usize, Ordering::Relaxed);
@@ -1047,6 +1806,15 @@ fn add_menu(waiting: bool) -> Menu {
             .enabled(!waiting);
     }
     menu
+}
+
+/// A row's detail that may wrap (`view`, a wrapped one): on one line as
+/// tall as any other detail line (`DETAIL_ROW`), its words on the same
+/// middle, so rows of one line each stand as far apart as each other
+/// (a wrapped line is its size's own height, ~14.3 points: hosts with an
+/// error were 80 px apart and one with a summary 82, the layout review).
+fn detail_paragraph(view: StringView) -> Element {
+    div().w_full().min_h(px(DETAIL_ROW)).flex().flex_col().justify_center().child(view).into_element()
 }
 
 /// Crisp 16×16 native Olo icon element (`system`, `network`, `warning`, etc.).
@@ -1109,6 +1877,13 @@ const WIDTH: f32 = 640.0;
 /// The narrowest it goes: a vertical third of the smallest screen
 /// beside Deskbar (349 points of content), and a little more.
 const MIN_WIDTH: f32 = 346.0;
+
+/// The shortest it goes: as tall as a horizontal third of the smallest
+/// screen lets it be, 261 points with its tab and frame (the tiling area's
+/// 784, a third), so Machines' two columns have a host's whole row beside
+/// This Computer with "Use the pool" over its clients (at 220 the list had
+/// its first host's name line alone; Opus's third look, 2026-11-29, #2).
+const LEAST_TALL: f32 = 230.0;
 
 /// The room round the tab view, less in a narrow or short window.
 fn outer_pad(vp: olo_kit::Size<Pixels>) -> f32 {
@@ -1250,8 +2025,34 @@ fn footer_rows(lead: Vec<Element>, status: Element, last: Element, gap: f32, two
 /// `h`): in a short window wide enough for both columns, the hosts' at
 /// least a list's least; else one over the other.
 fn machines_two_col(w: f32, h: f32) -> bool {
-    h < 520.0 && w >= 500.0
+    (h < 520.0 && w >= 500.0) || w >= MACHINES_WIDE
 }
+
+/// From how wide the Machines tab sets This Computer beside the hosts
+/// whatever its height: over them, a wide window's hosts ran its whole
+/// width, their counts and Sync All far from their rows (Opus's second
+/// look, 2026-11-28, #7).
+const MACHINES_WIDE: f32 = 1000.0;
+
+/// How tall This Computer is in a short window (`tight_h`): its heading,
+/// the Gateway, "Use the pool" over the three clients, each on its line,
+/// as `this_computer_section` sets them there.
+const TIGHT_LEFT: f32 = m::LABEL_ROW + 6.0 + 20.0 + 4.0 + (DETAIL_ROW + 2.0 + m::MARK_ROW) + 4.0 + m::MARK_ROW + 4.0 + m::MARK_ROW;
+
+/// How wide This Computer's lines are at least, beside the hosts: the
+/// Gateway's with the address it serves on, and each client's with what
+/// it's doing in a few words; what it leaves of a window's width the hosts'
+/// column may have (an error's longer words are cut, as they are now).
+fn this_computer_least() -> f32 {
+    let plain = |t: &str| f32::from(style::text_width(t.to_owned(), style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL))).ceil();
+    let gateway = 13.0 + 5.0 + f32::from(style::text_width("Gateway".to_owned(), style::PLAIN_SIZE, style::ui_font(FontWeight::BOLD))).ceil() + 5.0 + plain("·") + 5.0 + plain("127.0.0.1:17892");
+    let client = |name: &str, doing: &str| m::MARK_SIZE + m::MARK_GAP + plain(name) + 2.0 * m::TIGHT + plain("·") + plain(doing);
+    gateway.max(client("Claude Code", "12 running")).max(client("Codex", "No sessions")).max(client("Antigravity", "12 running")) + 4.0
+}
+
+/// The hosts' column at its widest: their rows' measure, with the rows'
+/// padding, the list's bar and its frame.
+const HOSTS_MAX: f32 = MEASURE + 2.0 * 10.0 + widgets::SCROLL_BAR + 4.0;
 
 /// Whether a footer's buttons (`labels`, the first at least
 /// `first_least` wide) are too wide for one row `width` wide: `gap`
@@ -1271,9 +2072,10 @@ const OPENS_TALL: f32 = 712.0;
 
 /// Narrower than this, a footer note has a row of its own, above the
 /// buttons. Beside three, a joined note needs about 600 points to keep
-/// some of its name before " joined. You can quit agy." (606 for all of
-/// "Workspace Dev"), and from 480, where it moved before, to about 550 it
-/// showed nothing at all.
+/// some of its name before " joined. Quit agy now." (it was measured with the
+/// longer " joined. You can quit agy.": 606 for all of "Workspace Dev"),
+/// and from 480, where it moved before, to about 550 it showed nothing at
+/// all.
 const NOTE_ROW: f32 = 600.0;
 
 /// The note's own row, below `NOTE_ROW`: its capitals 10 (and a half)
@@ -1447,6 +2249,109 @@ fn footer_note(note: &Note, ink: olo_theme::Rgba, place: NotePlace, drawn: Rc<Ce
 /// (its end `NOTE_GAP` in, 16 points before Refresh Quota). It was a
 /// button's size, paler, 13 points off: the footer had two styles of the
 /// same thing (Opus's review, 2026-11-28).
+/// This computer's sign-in being read, in the footer: where the time goes
+/// (right-aligned before Refresh Quota, never jumping to the left), a
+/// barber pole 40 × 8 in the meters' well 8 points before what it says, so
+/// it reads as under way, not as a label (Opus's look, 2026-11-28, #4).
+fn footer_reading(p: Provider, ink: olo_theme::Rgba) -> Element {
+    div()
+        .w_full()
+        .min_w_0()
+        .h(px(m::CONTROL_HEIGHT))
+        .flex()
+        .flex_row()
+        .items_center()
+        .justify_end()
+        .gap(px(8.0))
+        .child(barber_bar(MARK_SLOT, METER_H, theme::palette().panel_background))
+        // (Its words as wide as they are, cut short where the footer is
+        // narrow: the time's canvas, as wide as its row, set them over the
+        // pole.)
+        .child({
+            let text = Note::reading(p).text;
+            let w = f32::from(style::text_width(text.clone(), style::SMALL_SIZE, style::ui_font(FontWeight::NORMAL))).ceil() + 1.0;
+            div().w(px(w)).flex_shrink().min_w_0().child(StringView::new(text).size(style::SMALL_SIZE).beside(style::PLAIN_SIZE).color(style::c(ink)).cut(true).height(m::CONTROL_HEIGHT))
+        })
+        .into_element()
+}
+
+/// What the footer's mark says of what it's saying ([`footer_status`]).
+#[derive(Clone, Copy, PartialEq)]
+enum Mark {
+    /// Under way (a sign-in read, or waited for): the barber pole.
+    Working,
+    /// Done (an account joined): a green status dot.
+    Done,
+    /// Gone wrong: the red "!" badge the tabs have.
+    Failed,
+    /// Neither: the slot kept, empty, so what's said stands where it
+    /// always does.
+    None,
+}
+
+/// The footer's mark's slot: 40 points, then 8 before what it says.
+const MARK_SLOT: f32 = 40.0;
+
+/// The footer's status beside Edit Account…, from the left, in every state
+/// at the same place (Opus's and Neon's second looks, 2026-11-28, #6 and
+/// #4: while a sign-in was read it stood by Refresh Quota, and jumped left
+/// when it was done): a slot for its mark (`Mark`), 8 points, then `label`
+/// as wide as it is (`label_w`), cut where the room is less, laid out in
+/// one pass, so the two never overlap (#1 of both: the pole was placed
+/// before its words were known, and over them); and when quota was read,
+/// `updated`, from the right before Refresh Quota where room is left.
+fn footer_status(mark: Mark, label: Element, label_w: f32, updated: Option<Element>) -> Element {
+    let mark_el: Option<Element> = match mark {
+        Mark::Working => Some(barber_bar(MARK_SLOT, METER_H, theme::palette().panel_background)),
+        Mark::Done => Some(light(Light::On)),
+        Mark::Failed => Some(alert_badge()),
+        Mark::None => None,
+    };
+    div()
+        .flex_1()
+        .min_w_0()
+        .pl(px(NOTE_GAP))
+        .flex()
+        .flex_row()
+        .items_center()
+        .child(div().w(px(MARK_SLOT)).flex_shrink_0().h(px(m::CONTROL_HEIGHT)).flex().items_center().justify_end().children(mark_el))
+        .child(div().w(px(8.0)).flex_shrink_0())
+        .child(div().w(px(label_w)).flex_shrink().min_w_0().child(label))
+        .child(div().flex_1().min_w(px(NOTE_GAP)))
+        .children(updated.map(|u| div().flex_shrink_0().child(u)))
+        .into_element()
+}
+
+/// The red "!" badge a tab has where something's gone wrong (10 points,
+/// its mark on whole device pixels), for the footer's failures.
+fn alert_badge() -> Element {
+    canvas(move |g, b| {
+        let p = theme::palette();
+        let c = b.center();
+        let fill = style::c(olo_theme::readable(p.failure, p.panel_background, 4.5));
+        style::dot(g, c, 10.0, fill);
+        let white = style::c(olo_theme::WHITE);
+        let s = g.scale_factor();
+        let cx_px = (f32::from(c.x) * s).round();
+        let cy_px = (f32::from(c.y) * s).round();
+        let bw_px = if s <= 1.25 { 1.0 } else { (1.5 * s).round().max(2.0) };
+        let gap_px = (1.0 * s).round().max(1.0);
+        let stem_h = (3.5 * s).round().max(3.0);
+        let total_h = stem_h + gap_px + bw_px;
+        let top_px = (cy_px - total_h / 2.0).round();
+        let left_px = (cx_px - bw_px / 2.0).round();
+        let stem = Bounds::new(point(px(left_px / s), px(top_px / s)), olo_kit::size(px(bw_px / s), px(stem_h / s)));
+        let pip = Bounds::new(point(px(left_px / s), px((top_px + stem_h + gap_px) / s)), olo_kit::size(px(bw_px / s), px(bw_px / s)));
+        style::fill_rect(g, stem, white);
+        style::fill_rect(g, pip, white);
+    })
+    .paint_key(style::key("pool-alert-badge"))
+    .w(px(10.0))
+    .h(px(10.0))
+    .flex_shrink_0()
+    .into_element()
+}
+
 fn footer_time(text: String, ink: olo_theme::Rgba) -> Element {
     let key = style::key((&text, ink));
     let text = SharedString::from(text);
@@ -1498,9 +2403,6 @@ fn live_details(o: &LiveReq, now_ms: i64) -> String {
     s
 }
 
-/// Crisp 16pt/14pt neutral-slate machine glyph (`is_local`: desktop tower; remote: stacked server nodes).
-/// Uses the neutral slate ramp (#5E6E84 light / #8C9DB3 dark) so list rows never introduce red/green/blue
-/// colour noise or disappear into dark backgrounds.
 /// A row of a list under the rule that parts it from the row before: one
 /// line, the row's own top edge. A chosen row's tint runs up to the rule
 /// on both sides of it. Between rows stood the kit's separator, a groove
@@ -1625,72 +2527,77 @@ fn under_rule(p: &olo_kit::palette::Palette, row: Element) -> Element {
     div().w_full().border_t_1().border_color(rule).child(row).into_element()
 }
 
-fn neutral_machine_icon(is_local: bool, size_pt: f32) -> Element {
+/// The machine a sign-in is kept on, or a request ran on, as Olo's own
+/// isometric icon: this computer's (`system`, its tower) or a Rex host's
+/// (`rex`), a texture pixel to a device pixel (`icons::paint`) in a square
+/// on device pixels, on the middle of the small words beside it, worked out
+/// as they're set: on the line's middle, or on the baseline of text
+/// `beside` in another size (an account's title line), each snapped to a
+/// device pixel as the words' own baseline is (`style::baseline_at`): a
+/// pixel off them at 1× or at 2× otherwise, the layout review's
+/// "near-level". (Flat tower and server glyphs drawn here stood in:
+/// Opus's review, 2026-11-28.) This computer is the monitor showing the
+/// desktop (`desktop`), the machine in front of the person; a host, Rex's
+/// own monitor (`rex`): one set, one light, as legible on a dark row as on
+/// a white one, and as wide, so each sits as far from its name (the
+/// `system` tower was a near-black shape on a dark row, the heaviest mark
+/// on a light one, and narrower: Neon's and Opus's looks, 2026-11-28, #2).
+/// `words`: the size of the words beside it, whose capitals it's centred
+/// on (a heading's are the plain size: centred on a small label's, it
+/// stood a pixel off them at 2×, the layout review's "near-level").
+fn neutral_machine_icon(is_local: bool, size_pt: f32, beside: Option<f32>, words: f32) -> Element {
+    let name = if is_local { "desktop" } else { "rex" };
+    let of = beside.unwrap_or(style::SMALL_SIZE);
     canvas(move |g, b| {
-        let p = theme::palette();
-        let dark = p.mode == olo_theme::ThemeMode::Dark;
-        let body = if dark { style::c([0x8c, 0x9d, 0xb3, 0xff]) } else { style::c([0x5e, 0x6e, 0x84, 0xff]) };
-        let top = if dark { style::c([0xb6, 0xc5, 0xd8, 0xff]) } else { style::c([0x84, 0x95, 0xab, 0xff]) };
-        let edge = if dark { style::c([0x3b, 0x4b, 0x5c, 0xff]) } else { style::c([0x3b, 0x47, 0x56, 0xff]) };
-        let slot = if dark { style::c([0x1d, 0x2c, 0x38, 0xff]) } else { style::c([0xea, 0xef, 0xf5, 0xff]) };
-        // The icon's own square, on device pixels, in the middle of the
-        // box it is given: a line's height (below), so that it stands on
-        // the same middle as the words beside it at every scale. It was
-        // a box of its own size (14 points: 17.5 px at 1.25x), centred
-        // in the row by layout, and its shape was cut from whatever that
-        // box rounded to: a pixel off its label one way or the other as
-        // the row moved (two low at 1.25x, Opus 5.5, 2026-11-26).
-        let r = style::snap_centred(g, b.center(), size_pt, size_pt);
-        if is_local {
-            // Crisp desktop tower centred in `r`
-            let w = (f32::from(r.size.width) * 0.64).round().max(8.0);
-            let h = (f32::from(r.size.height) * 0.84).round().max(10.0);
-            let box_r = style::snap_centred(g, r.center(), w, h);
-            let inner = style::inset(g, box_r, 1.0);
-            style::fill_rect(g, inner, body);
-            let cap = Bounds { origin: inner.origin, size: size(inner.size.width, px(2.0)) };
-            style::fill_rect(g, cap, top);
-            let bay = Bounds { origin: point(inner.left() + px(1.5), inner.top() + px(3.5)), size: size((inner.size.width - px(3.0)).max(px(2.0)), px(1.5)) };
-            style::fill_rect(g, bay, slot);
-            let led = style::snap_centred(g, point(inner.right() - px(2.5), inner.bottom() - px(2.5)), 2.0, 2.0);
-            style::fill_rect(g, led, slot);
-            style::frame_rect(g, box_r, edge);
-        } else {
-            // Two crisp stacked server blades (remote Rex host)
-            let w = (f32::from(r.size.width) * 0.86).round().max(10.0);
-            let bh = ((f32::from(r.size.height) * 0.36).round()).max(4.0);
-            let x = (f32::from(r.center().x) - w * 0.5).round();
-            let y1 = (f32::from(r.center().y) - bh - 1.0).round();
-            let y2 = (f32::from(r.center().y) + 1.0).round();
-            for y in [y1, y2] {
-                let blade = style::snap(g, Bounds { origin: point(px(x), px(y)), size: size(px(w), px(bh)) });
-                let inner = style::inset(g, blade, 1.0);
-                style::fill_rect(g, inner, body);
-                style::hline(g, inner.left(), inner.right(), inner.top(), top);
-                let led = style::snap_centred(g, point(inner.left() + px(2.5), inner.center().y), 1.5, 1.5);
-                style::fill_rect(g, led, slot);
-                style::frame_rect(g, blade, edge);
-            }
-        }
+        let baseline = style::baseline_at(g, b.center().y, of);
+        let middle = baseline - px(words * style::CAP_HEIGHT / 2.0);
+        let r = style::snap_centred(g, point(b.center().x, middle), size_pt, size_pt);
+        icons::paint(g, r, name);
     })
-    .paint_key(style::key(("mach", is_local, size_pt.to_bits())))
+    .paint_key(style::key(("machine", is_local, size_pt.to_bits(), of.to_bits(), words.to_bits())))
     .w(px(size_pt))
-    .h(px(DETAIL_ROW))
+    .h(px(DETAIL_ROW.max(size_pt)))
     .flex_shrink_0()
     .into_element()
 }
 
-/// Crisp 3/4-arc busy spinner glyph in neutral secondary ink matching 8pt status dots at 1×.
+/// A Machines section's heading: its machine's icon (this computer's, or
+/// a Rex host's, as on Accounts' cards) before its name, on the name's
+/// middle (Opus's look, 2026-11-28, #9: the headings didn't outrank the
+/// rows under them, and the icons stopped at the Accounts tab); the icon,
+/// 14 points, in the rows' dot column, and the name 4 points after it, on
+/// their names' edge, 18 points in (a 16-point icon 6 points before it
+/// stood the name 4 off the rows' text, the layout review's "near-edge";
+/// 2 points after it, the icon touched the name).
+fn section_heading(name: &str, is_local: bool) -> Element {
+    div()
+        .flex_shrink_0()
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap(px(18.0 - 14.0))
+        .child(neutral_machine_icon(is_local, 14.0, Some(style::PLAIN_SIZE), style::PLAIN_SIZE))
+        .child(StringView::new(name.to_owned()).bold(true).height(m::LABEL_ROW))
+        .into_element()
+}
+
+/// The ¾-arc busy mark, in the place of a status dot, as heavy as one: a
+/// 270° arc on whole device pixels (its middle, and its stroke two points
+/// at 1×, as many more as each scale makes of them), in the secondary
+/// text's ink, never a faint hairline (at 1× it read as a stray "c": Opus's
+/// looks, 2026-11-28, #5, and the second, #14).
 fn spinner_arc(across: f32) -> Element {
     canvas(move |g, b| {
         let p = theme::palette();
         let ink = secondary_ink(&p, p.list_background);
-        let c = b.center();
-        let rad = (across * 0.5 - 0.75).max(2.2);
-        let mut path = olo_kit::PathBuilder::stroke(px(1.5));
+        let s = g.scale_factor();
+        let stroke = (2.0 * s).round().max(2.0) / s;
+        let c = style::snap_centred(g, b.center(), across, across).center();
+        let rad = (across - stroke) * 0.5;
+        let mut path = olo_kit::PathBuilder::stroke(px(stroke));
         let steps = 18;
         let start = -std::f32::consts::FRAC_PI_2;
-        let sweep = std::f32::consts::TAU * 0.72;
+        let sweep = std::f32::consts::TAU * 0.75;
         for i in 0..=steps {
             let a = start + sweep * (i as f32 / steps as f32);
             let pt = point(c.x + px(rad * a.cos()), c.y + px(rad * a.sin()));
@@ -1711,19 +2618,72 @@ fn spinner_arc(across: f32) -> Element {
     .into_element()
 }
 
-/// Left-anchored BeOS diagonal barber-pole indeterminate progress bar inside a sunken well.
-fn barber_bar(width_pt: f32, height_pt: f32, color: Hsla) -> Element {
-    let ck = style::ink_key(Some(color));
+/// A meter's well, for the row it's on (the list's ground): a trough a
+/// step darker than the row, closed on all four sides by a rim the row can
+/// see, darker on top and left, lighter on bottom and right, both a step
+/// from the row (the kit's well, made for a panel, had its top and left
+/// lost in a dark row and only its bright foot showing, and its light foot
+/// lost on white: Neon's look, 2026-11-28, #1), and `fraction` of it filled
+/// with `fill`, darker to its foot, as the kit's level bars are. Its parts
+/// on device pixels. What's inside the rim.
+fn meter_well(g: &mut olo_kit::Painter, b: Bounds<Pixels>, fraction: f32, fill: Option<Hsla>, p: &olo_kit::palette::Palette) -> Bounds<Pixels> {
+    let row = p.list_background;
+    let (trough, top_left, foot) = if p.mode == olo_theme::ThemeMode::Dark {
+        (style::tint(row, 1.42), style::tint(row, 1.72), style::tint(row, 0.74))
+    } else {
+        (style::tint(row, 1.08), style::tint(row, 1.42), style::tint(row, 1.20))
+    };
+    let outer = style::snap(g, b);
+    let inner = style::inset(g, b, 1.0);
+    style::fill_rect(g, inner, trough);
+    if let Some(fill) = fill {
+        let right = style::snap_coord(g, inner.left() + inner.size.width * fraction.clamp(0.0, 1.0));
+        let done = Bounds::from_corners(inner.origin, point(right, inner.bottom()));
+        if done.size.width > px(0.0) {
+            let rgb = olo_kit::Rgba::from(fill);
+            let lower: Hsla = olo_kit::Rgba { r: rgb.r * 0.8, g: rgb.g * 0.8, b: rgb.b * 0.8, a: 1.0 }.into();
+            style::vgradient(g, done, fill, lower);
+        }
+    }
+    style::bevel(g, outer, top_left, foot);
+    inner
+}
+
+/// Left-anchored BeOS diagonal barber-pole indeterminate progress bar,
+/// drawn as an indeterminate meter: the quota bars' own sunken well (their
+/// height, trough and rim, one bar style in the window), made for the
+/// ground it's on (`ground`: the footer's panel), its rim closed on all four
+/// sides there, and 45° stripes of the meters' own fill (the slate of their
+/// 42%/68%) alternating with the trough (Opus's second look, 2026-11-28,
+/// #10: half-tone stripes on the well read as a dashed rule, not motion;
+/// Neon's, #5: its foot and right side were lost on white).
+fn barber_bar(width_pt: f32, height_pt: f32, ground: olo_theme::Rgba) -> Element {
+    let gk = style::ink_key(Some(style::c(ground)));
     canvas(move |g, b| {
         let p = theme::palette();
-        let inner = style::inset(g, b, 2.0);
-        let bg = style::c(p.document_background);
-        style::fill_rect(g, inner, bg);
+        let dark = p.mode == olo_theme::ThemeMode::Dark;
+        let (trough, top_left, foot) =
+            if dark { (style::tint(ground, 1.42), style::tint(ground, 1.72), style::tint(ground, 0.74)) } else { (style::tint(ground, 1.08), style::tint(ground, 1.45), style::tint(ground, 1.28)) };
+        let well = style::snap_centred(g, b.center(), f32::from(b.size.width), height_pt);
+        let outer = style::snap(g, well);
+        let inner = style::inset(g, well, 1.0);
+        style::fill_rect(g, inner, trough);
+        // (In the dark, the meters' slate a third of the way to the trough:
+        // the contrast the light stripes have on theirs, 3.4 to 1, never the
+        // 6.4 to 1 that read as hazard tape beside the words it leads;
+        // Opus's third look, 2026-11-29, #6.)
+        let stripe = if dark {
+            let (s, t) = (olo_kit::Rgba::from(style::neutral_bar(&p)), olo_kit::Rgba::from(trough));
+            let k = 0.35;
+            olo_kit::Rgba { r: s.r + (t.r - s.r) * k, g: s.g + (t.g - s.g) * k, b: s.b + (t.b - s.b) * k, a: 1.0 }.into()
+        } else {
+            style::neutral_bar(&p)
+        };
         g.with_content_mask(Some(olo_kit::ContentMask { bounds: inner }), |g| {
             let h = f32::from(inner.size.height);
             let w = f32::from(inner.size.width);
-            let pitch = 10.0f32;
-            let stripe_w = 5.0f32;
+            let pitch = 8.0f32;
+            let stripe_w = 4.0f32;
             let mut x = -h;
             while x < w + h {
                 let mut poly = olo_kit::PathBuilder::fill();
@@ -1733,16 +2693,17 @@ fn barber_bar(width_pt: f32, height_pt: f32, color: Hsla) -> Element {
                 let p3 = point(inner.left() + px(x + h), inner.top());
                 poly.add_polygon(&[p0, p1, p2, p3], true);
                 if let Ok(built) = poly.build() {
-                    g.paint_path(built, color);
+                    g.paint_path(built, stripe);
                 }
                 x += pitch;
             }
         });
-        style::sunken(g, b, &p, false);
+        // (Its rim over the stripes' ends: closed on every side.)
+        style::bevel(g, outer, top_left, foot);
     })
-    .paint_key(style::key(("barber", width_pt.to_bits(), height_pt.to_bits(), ck)))
+    .paint_key(style::key(("barber", width_pt.to_bits(), height_pt.to_bits(), gk)))
     .w(px(width_pt))
-    .h(px(height_pt))
+    .h(px(DETAIL_ROW))
     .flex_shrink_0()
     .into_element()
 }
@@ -1842,6 +2803,14 @@ fn neutral_bar_color(p: &olo_kit::palette::Palette) -> Hsla {
     style::neutral_bar(p)
 }
 
+/// A meter's height: a quota's bar, and a host's install, alike.
+const METER_H: f32 = 8.0;
+
+/// The most a list row's content runs from its left (an account's card, a
+/// host's row): what's at its right end sits there, near what it's of, in
+/// a wide window (Opus's look, 2026-11-28, #3).
+const MEASURE: f32 = 640.0;
+
 /// Compute ONE shared quota-label column width across every account in the list
 /// so every meter bar in Claude Code, Codex, and Antigravity starts on one exact
 /// vertical axis and no scoped bucket label ("Gemini Pro", "Weekly") ever truncates.
@@ -1939,16 +2908,18 @@ fn inline_quota_row(p: &olo_kit::palette::Palette, w: &QuotaWindow, t: i64, (lab
     let reset_text = quota_reset_text(w, t, narrow);
     let (bar_color, pct_color) = if w.exhausted(t) || pct >= 80.0 { (style::c([0xe3, 0xa0, 0x08, 0xff]), style::c(p.warning)) } else { (neutral_bar_color(p), style::c(p.panel_text)) };
     let fraction = (w.used / 100.0) as f32;
-    let bar_key = style::key((fraction.to_bits(), style::ink_key(Some(bar_color))));
+    let bar_key = style::key((fraction.to_bits(), style::ink_key(Some(bar_color)), style::ink_key(Some(style::c(p.list_background)))));
     let bar_el = canvas(move |g, b| {
-        let pal = theme::palette();
-        level_bar(g, b, fraction, Some(bar_color), &pal);
+        // (Its empty part a well of its own on every row, chosen or not:
+        // `meter_well`.)
+        let p = theme::palette();
+        meter_well(g, style::snap_centred(g, b.center(), f32::from(b.size.width), METER_H), fraction, Some(bar_color), &p);
     })
     .paint_key(bar_key)
     .flex_1()
     .min_w(px(60.0))
     .max_w(px(280.0))
-    .h(px(10.0));
+    .h(px(DETAIL_ROW));
 
     let sec = secondary_ink(p, p.list_background);
     div()
@@ -2018,6 +2989,35 @@ enum Reveal {
 /// settles (it may open at one size and be put in a tile of another).
 const REVEAL_FOR: Duration = Duration::from_millis(1500);
 
+/// What becomes of `reveal` as a layout is made (`at`: the chosen row's
+/// index and the list's length, if it's in it; `chosen`, the account chosen
+/// now; `gone`, whether an account left the pool), and whether another
+/// frame is wanted for it: chosen otherwise meanwhile, let go (or looked
+/// for again, not in the list yet); asked, placed by this layout and drawn
+/// again; placed and still where it was, shown (`show`, which scrolls to
+/// it, true if it had to), and kept until `REVEAL_FOR` from its placing has
+/// passed whether or not it had to move, so a layout after (the window
+/// tiled smaller on its next configure) brings it back into view (Astra's
+/// review, 2026-11-28, #24: kept only while it moved, the next tile hid
+/// it). Past that time it's let go before anything is shown: a layout after
+/// never scrolls back from where the person has scrolled since (#34 of the
+/// second). Another frame only for a move or a placing, never to wait out
+/// the time: an unchanged window draws nothing more for it.
+fn next_reveal(reveal: Option<Reveal>, chosen: Option<&str>, gone: impl Fn(&str) -> bool, at: Option<(usize, usize)>, now: Instant, show: impl FnOnce(usize) -> bool) -> (Option<Reveal>, bool) {
+    let settling = |t: Instant| now.saturating_duration_since(t) < REVEAL_FOR;
+    match reveal {
+        Some(Reveal::Asked(id) | Reveal::Placed(id, ..)) if chosen != Some(id.as_str()) => (gone(&id).then_some(Reveal::Asked(id)), false),
+        Some(Reveal::Placed(_, _, t)) if !settling(t) => (None, false),
+        Some(Reveal::Placed(id, was, t)) if at == Some(was) => {
+            let moved = show(was.0);
+            (Some(Reveal::Placed(id, was, t)), moved)
+        }
+        Some(Reveal::Asked(id)) => (at.map(|a| Reveal::Placed(id, a, now)), true),
+        Some(Reveal::Placed(id, _, t)) if settling(t) => (at.map(|a| Reveal::Placed(id, a, t)), true),
+        _ => (None, false),
+    }
+}
+
 pub struct PoolWindow {
     /// The gateway's "stopped" box over the tabs, as tall as it was last
     /// laid out (0 before it is): what Activity has less of its page.
@@ -2035,6 +3035,12 @@ pub struct PoolWindow {
     /// Where the footer's note was last drawn (`footer_note`): the tip
     /// over a cut one is made from it.
     note_drawn: Rc<Cell<Drawn>>,
+    /// The hosts in the order the Machines tab lists them while it's open:
+    /// problems first as it was last laid out with these hosts, then kept,
+    /// a host never moving as its state changes (Opus's second look,
+    /// 2026-11-28, #12: nas left the top as it retried, the selection
+    /// landing on another).
+    host_order: std::cell::RefCell<Vec<String>>,
     /// The wait's countdown is ticking (once a second, only while a
     /// sign-in is waited for: nothing while idle).
     counting: bool,
@@ -2077,6 +3083,7 @@ impl PoolWindow {
             selected_account: joined.clone(),
             reveal: RefCell::new(joined.map(Reveal::Asked)),
             note_drawn: Rc::default(),
+            host_order: std::cell::RefCell::default(),
             counting: false,
             sized: false,
             renaming: None,
@@ -2188,6 +3195,12 @@ impl PoolWindow {
         (pool, activity, hosts, self.running.clone(), self.told.clients, unaccepted)
     }
 
+    /// Whether usage credits are never used (`Saved::never_credits`), as
+    /// the menu and the cards say it.
+    fn never_credits(&self) -> bool {
+        if demo_enabled() { demo_never_credits() } else { self.shared.never_credits() }
+    }
+
     fn menus(&self) -> Vec<Menu> {
         let hosts = if demo_enabled() { demo_data().hosts } else { self.hosts.list() };
         let sorted = sorted_hosts(&hosts);
@@ -2196,7 +3209,22 @@ impl PoolWindow {
         let can_show_act = sel_host.and_then(|id| sorted.iter().find(|h| h.id == id)).is_some_and(|h| h.wanted || h.status.is_some());
         let has_daemon = if demo_enabled() { demo_data().running.daemon.is_some() } else { self.running.as_ref().and_then(|r| r.daemon.as_ref()).is_some() };
         vec![
-            Menu::new("Pool").app_items(&["ai", "rex", "deskbar"]).item("Refresh Quota", "refresh").key("r").item("Reconnect Local Clients", "capture").close_item(),
+            // (Never Use Usage Credits: the person's, the pool's whole, its
+            // Rex hosts' too: with every account out and no reset to claim,
+            // it stops rather than turn to one known to answer from paid
+            // credits, `Saved::never_credits`. Only once the accounts are
+            // open, where it's kept: before, the opening replaced it, and
+            // the pool spent them; Astra's review, 2026-11-28, #25.)
+            Menu::new("Pool")
+                .app_items(&["ai", "rex", "deskbar"])
+                .item("Refresh Quota", "refresh")
+                .key("r")
+                .item("Reconnect Local Clients", "capture")
+                .separator()
+                .item("Never Use Usage Credits", "never-credits")
+                .checked(self.never_credits())
+                .enabled(demo_enabled() || self.shared.pool.lock().unwrap().loaded)
+                .close_item(),
             Menu::new("View")
                 .item("Accounts", "tab-accounts")
                 .key("1")
@@ -2403,31 +3431,11 @@ impl PoolWindow {
         {
             let now = sel_ix.map(|ix| (ix, items.len()));
             let mut reveal = self.reveal.borrow_mut();
-            *reveal = match reveal.take() {
-                // (Chosen otherwise meanwhile: left where it is. Not in the
-                // list yet: looked for again next time.)
-                Some(Reveal::Asked(id) | Reveal::Placed(id, ..)) if sel_id != Some(id.as_str()) => pool.account(&id).is_none().then_some(Reveal::Asked(id)),
-                // Shown as its last layout placed it: then looked at again
-                // as the next one does, while the window settles.
-                Some(Reveal::Placed(id, at, t)) if now == Some(at) => {
-                    let moved = self.reveal_row(at.0, &cuts, cx);
-                    (moved && t.elapsed() < REVEAL_FOR).then(|| {
-                        cx.invalidate_at_frame();
-                        Reveal::Placed(id, at, t)
-                    })
-                }
-                // Placed by the next layout; laid out again since (moved,
-                // or the list changed), placed again.
-                Some(Reveal::Asked(id)) => {
-                    cx.invalidate_at_frame();
-                    now.map(|at| Reveal::Placed(id, at, Instant::now()))
-                }
-                Some(Reveal::Placed(id, _, t)) if t.elapsed() < REVEAL_FOR => {
-                    cx.invalidate_at_frame();
-                    now.map(|at| Reveal::Placed(id, at, t))
-                }
-                _ => None,
-            };
+            let (next, again) = next_reveal(reveal.take(), sel_id, |id| pool.account(id).is_none(), now, Instant::now(), |ix| self.reveal_row(ix, &cuts, cx));
+            *reveal = next;
+            if again {
+                cx.invalidate_at_frame();
+            }
         }
 
         // Sticky active provider header so scrolling past a section banner never
@@ -2481,14 +3489,22 @@ impl PoolWindow {
         // just done (or went wrong) is said, else the sign-in waited for, its
         // time counting down: a note after the buttons, from the left. Else
         // when quota was read, by Refresh Quota.
-        let note: Option<Note> = self.told.note.clone().or_else(|| self.told.waiting.as_ref().map(|(provider, _, until)| Note::waiting(*provider, &left(*until, Instant::now()))));
+        // (This computer's sign-in being read first: what was said before
+        // never hides it, nor its Cancel's (Astra's review, #32; Neon's,
+        // #9), said where the time goes, `footer_reading`.)
+        let importing = self.told.importing;
+        let note: Option<Note> =
+            if importing.is_some() { None } else { self.told.note.clone().or_else(|| self.told.waiting.as_ref().map(|(provider, _, until)| Note::waiting(*provider, &left(*until, Instant::now())))) };
         let sel_owned = sel_id.map(str::to_owned);
         let can_edit = sel_owned.is_some();
         let has_accounts = !pool.saved.accounts.is_empty();
         let edit_id = sel_owned.unwrap_or_default();
 
         let slot = button_width("Add Account…", false).max(button_width("Cancel Sign-In", false));
-        let first = if self.told.waiting.is_some() {
+        // (This computer's sign-in being read, the keyring perhaps asking
+        // for its password: the same, its read let go; Astra's review,
+        // 2026-11-28.)
+        let first = if self.told.waiting.is_some() || self.told.importing.is_some() {
             Button::new("Cancel Sign-In").id("pool-cancel-sign-in").min_width(slot).on_click(|_: &ClickEvent, _| olo_kit::proxy().send(Msg::CancelSignIn))
         } else {
             Button::new("Add Account…").id("pool-add-account").min_width(slot).default(pool.loaded && !has_accounts).on_click(cx.listener(|_, _: &ClickEvent, cx| {
@@ -2520,6 +3536,24 @@ impl PoolWindow {
             self.note_tip(n, place, footer_note(n, note_ink(p, n.error), place, self.note_drawn.clone(), move || invalidator.invalidate()))
         });
         let updated = last_synced_at(pool).map(|at| format!("Updated {}", clock(at)));
+        // (Its mark: under way, done, gone wrong, or none.)
+        let mark_of = |n: &Note| {
+            if n.error {
+                Mark::Failed
+            } else if n.quiet_from.is_some() {
+                Mark::Working
+            } else if n.name_len > 0 {
+                Mark::Done
+            } else {
+                Mark::None
+            }
+        };
+        let label_w = |t: &str| f32::from(style::text_width(t.to_owned(), style::SMALL_SIZE, style::ui_font(FontWeight::NORMAL))).ceil() + 1.0;
+        // (When quota was read, where room is left beside what's said.)
+        let updated_beside = |said_w: f32| {
+            let room = time_room - MARK_SLOT - 8.0 - said_w - NOTE_GAP;
+            updated.clone().filter(|t| label_w(t) <= room).map(|t| footer_time(t.clone(), note_ink(p, false)))
+        };
         let (status_box, row_note) = match note_el {
             // (Too narrow for it beside the buttons: a row of its own, just
             // above them.)
@@ -2527,20 +3561,35 @@ impl PoolWindow {
             // (On Refresh Quota's row, alone: from the page's edge, ending
             // as far from the button as the time does.)
             Some(el) if two_rows => (div().flex_1().min_w_0().pr(px(NOTE_GAP)).child(el), None),
-            Some(el) => (div().flex_1().min_w_0().pl(px(NOTE_GAP)).child(el), None),
+            Some(el) => {
+                let n = note.as_ref().expect("a note drawn");
+                let w = label_w(&n.text);
+                (div().flex_1().min_w_0().flex().child(footer_status(mark_of(n), el, w, updated_beside(w.min(time_room)))), None)
+            }
             // (That row there with no note too: when quota was read, in a
             // note's place, from the left.)
             None if note_row => {
-                let el = match updated {
-                    Some(text) => footer_note(&(text, false).into(), note_ink(p, false), NotePlace::Row, Rc::default(), || {}),
-                    None => div().w_full().h(px(NOTE_ROW_BASELINE + NOTE_ROW_UNDER)).into_element(),
+                let el = match (importing, updated) {
+                    (Some(prov), _) => footer_note(&Note::reading(prov), note_ink(p, false), NotePlace::Row, Rc::default(), || {}),
+                    (None, Some(text)) => footer_note(&(text, false).into(), note_ink(p, false), NotePlace::Row, Rc::default(), || {}),
+                    (None, None) => div().w_full().h(px(NOTE_ROW_BASELINE + NOTE_ROW_UNDER)).into_element(),
                 };
                 (div().flex_1().min_w_0(), Some(el))
+            }
+            // (This computer's sign-in being read: said as the others are,
+            // from the left, its pole in the mark's slot.)
+            None if importing.is_some() && !two_rows => {
+                let reading = Note::reading(importing.expect("being read"));
+                let w = label_w(&reading.text);
+                let el = footer_note(&reading, note_ink(p, false), NotePlace::Beside, Rc::default(), || {});
+                (div().flex_1().min_w_0().flex().child(footer_status(Mark::Working, el, w, updated_beside(w.min(time_room)))), None)
             }
             None => {
                 let mut b = div().flex_1().min_w_0().pr(px(NOTE_GAP));
                 let fits = |t: &String| f32::from(style::text_width(t.clone(), style::SMALL_SIZE, style::ui_font(FontWeight::NORMAL))) <= time_room;
-                if let Some(text) = updated.filter(fits) {
+                if let Some(prov) = importing {
+                    b = b.child(footer_reading(prov, note_ink(p, false)));
+                } else if let Some(text) = updated.filter(fits) {
                     b = b.child(footer_time(text, note_ink(p, false)));
                 }
                 (b, None)
@@ -2649,6 +3698,11 @@ impl PoolWindow {
         };
         let is_signed_out = account.signed_out.is_some();
         let is_out_of_quota = !is_signed_out && account.enabled && account_out_of_quota(account, t).is_some();
+        // (Answered from its usage credits now, for the model they cover:
+        // said on the name line, where people look, in place of "Out of
+        // quota"; Opus's second look, 2026-11-28, #2; Astra's second review,
+        // #45.)
+        let spending = !is_signed_out && account.enabled && (crate::aggregate::spending_now(&self.shared.pool.lock().unwrap().open, account, t) || demo_spending(&account.id));
         let asking_inline = self.removing_account.as_deref() == Some(account.id.as_str()) || self.resetting_credit.as_deref() == Some(account.id.as_str());
 
         // Line 1: checkbox mark + bold account name (+ inline red Signed out / amber Out of quota / grey Paused)
@@ -2674,12 +3728,28 @@ impl PoolWindow {
             // the machine's name or Sign In…: a long name ran over "This
             // Computer"; Opus's and Neon's reviews, 2026-11-28.)
             .child(div().w(px(name_w)).flex_shrink().min_w_0().child(StringView::new(account.name.clone()).bold(true).cut(true).height(DETAIL_ROW)));
+        // (Its state after the name as Machines' rows have theirs: 5 points
+        // each side of the dot, the name's own slot a point wider than its
+        // ink taken off the first; the dot sat further from the name than
+        // from the state: Neon's look, 2026-11-28.)
+        let said = |text: &str, ink: Hsla| {
+            div()
+                .ml(px(-2.0))
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap(px(5.0))
+                .child(StringView::new("·").color(sec).height(DETAIL_ROW))
+                .child(StringView::new(text.to_owned()).color(ink).height(DETAIL_ROW))
+        };
         if is_signed_out {
-            title_group = title_group.child(StringView::new("·").color(sec).height(DETAIL_ROW)).child(StringView::new("Signed out").color(style::c(p.failure)).height(DETAIL_ROW));
+            title_group = title_group.child(said("Signed out", style::c(p.failure)));
         } else if !account.enabled {
-            title_group = title_group.child(StringView::new("·").color(sec).height(DETAIL_ROW)).child(StringView::new("Paused").color(sec).height(DETAIL_ROW));
+            title_group = title_group.child(said("Paused", sec));
+        } else if spending {
+            title_group = title_group.child(said("Using credits", style::c(p.warning)));
         } else if is_out_of_quota {
-            title_group = title_group.child(StringView::new("·").color(sec).height(DETAIL_ROW)).child(StringView::new("Out of quota").color(style::c(p.warning)).height(DETAIL_ROW));
+            title_group = title_group.child(said("Out of quota", style::c(p.warning)));
         }
 
         let line1 = if is_signed_out {
@@ -2701,7 +3771,7 @@ impl PoolWindow {
                 .flex_row()
                 .items_center()
                 .gap(px(5.0))
-                .child(neutral_machine_icon(cust.is_local(), 14.0))
+                .child(neutral_machine_icon(cust.is_local(), 16.0, Some(style::PLAIN_SIZE), style::SMALL_SIZE))
                 // (On the name's baseline: centred itself, it stood a pixel
                 // off level at 2×, the layout review's "near-level".)
                 .child(StringView::new(chip_text).size(style::SMALL_SIZE).beside(style::PLAIN_SIZE).color(sec).height(DETAIL_ROW));
@@ -2737,13 +3807,29 @@ impl PoolWindow {
             body = body.child(StringView::new(why.clone()).size(style::SMALL_SIZE).color(sec).wrap(true));
             line(None);
         } else {
-            if let Some((paid_fam, until)) = account_paid_scope(account, t) {
+            if let Some((paid_fam, _)) = account_paid_scope(account, t) {
+                // One short label and its value: what the pool does with
+                // its provider's usage credits (Opus's look, 2026-11-28,
+                // #6: the reset's time, said twice already on the card, and
+                // a sentence longer than the data), in secondary ink: the
+                // policy alone. Being spent now is the name line's ("Using
+                // credits"; Opus's second look, #2). Never, where the person
+                // said so: Pool ▸ Never Use Usage Credits.
+                let how = if self.never_credits() { "never" } else { "last resort" };
                 let note = match paid_fam {
-                    Some(fam) => format!("{fam} waiting for reset at {} · paid usage credits only if nothing else can serve.", clock(until)),
-                    None => format!("Waiting for reset at {} · paid usage credits only if nothing else can serve.", clock(until)),
+                    Some(fam) => format!("Usage credits for {fam}: {how}"),
+                    None => format!("Usage credits: {how}"),
                 };
-                body = body.child(div().w_full().pb(px(3.0)).child(StringView::new(note).size(style::SMALL_SIZE).color(sec).wrap(true)));
-                line(None);
+                // (On the quota rows' own pitch, as a row of theirs, it and
+                // the gap under it as tall as whole device pixels make them:
+                // a row of 18 points at 1.25× moved all below it by part of
+                // a pixel, and their spacing came out a pixel uneven; the
+                // layout review.)
+                let ink = sec;
+                let scale = cx.scale_factor();
+                let tall = ((QUOTA_ROW + BODY_GAP) * scale).round() / scale - BODY_GAP;
+                body = body.child(div().w_full().h(px(tall)).flex().items_center().child(StringView::new(note).size(style::SMALL_SIZE).color(ink).cut(true).height(DETAIL_ROW)));
+                line(Some(QUOTA_LINE));
             }
             for w in &account.windows {
                 body = body.child(inline_quota_row(p, w, t, label_w, narrow));
@@ -2809,7 +3895,11 @@ impl PoolWindow {
         };
         let id_click = account.id.clone();
         let id_ctx = account.id.clone();
-        let content_col = div().flex_1().min_w_0().flex().flex_col().child(line1).child(body);
+        // (Its content 640 points at most from its left, what's at its right
+        // there with it; the row's tint and rule the list's whole width: in
+        // a wide window "build" stood 820 points from the card's data;
+        // Opus's look, 2026-11-28, #3.)
+        let content_col = div().flex_1().min_w_0().max_w(px(MEASURE)).flex().flex_col().child(line1).child(body);
         let mut row = div()
             .w_full()
             .px(px(10.0))
@@ -3151,7 +4241,11 @@ impl PoolWindow {
         let show_machine_col = *active_scope == MachineScope::All && has_hosts && inner_w >= 596.0;
         let show_io_cols = inner_w >= 488.0;
         let show_account_col = inner_w >= 386.0;
+        // (Wide: each column as wide as what it holds, the spare width after
+        // Status, never one column taking it all and the counts far from
+        // the names they're of; Opus's second look, 2026-11-28, #11.)
         let wide_account_flex = show_account_col && inner_w > 700.0;
+        let wide_account_w = 140.0;
 
         let hdr_div = || div().w(px(1.0)).h(px(12.0)).bg(style::c(p.control_border)).flex_shrink_0();
         let hdr_label = |label: &'static str| StringView::new(label).size(style::SMALL_SIZE).bold(true).color(sec_panel).height(DETAIL_ROW);
@@ -3179,7 +4273,7 @@ impl PoolWindow {
         });
         if show_account_col {
             header_row = header_row.child(hdr_div()).child(if wide_account_flex {
-                div().flex_1().min_w(px(96.0)).child(hdr_label("Account"))
+                div().w(px(wide_account_w)).flex_shrink_0().child(hdr_label("Account"))
             } else {
                 div().w(px(account_w)).flex_shrink_0().child(hdr_label("Account"))
             });
@@ -3192,6 +4286,9 @@ impl PoolWindow {
                 .child(div().w(px(out_w)).pr(px(4.0)).flex_shrink_0().flex().justify_end().child(hdr_label("Out")));
         }
         header_row = header_row.child(hdr_div()).child(div().w(px(status_w)).flex_shrink_0().flex().justify_end().child(hdr_label("Status")));
+        if wide_account_flex {
+            header_row = header_row.child(div().flex_1());
+        }
 
         let sel_bg = style::c(style::selection_ground(p, p.list_background, true));
         let sel_fg = style::c(style::selection_text(p, p.panel_text, true));
@@ -3230,7 +4327,9 @@ impl PoolWindow {
                         .flex_row()
                         .items_center()
                         .gap(px(4.0))
-                        .child(neutral_machine_icon(o.is_local, 14.0))
+                        // (14 points in a 16-point line: room between one
+                        // row's and the next's; Neon's second look, #7.)
+                        .child(neutral_machine_icon(o.is_local, 14.0, None, style::SMALL_SIZE))
                         .child(div().flex_1().min_w_0().child(StringView::new(o.machine_name.clone()).size(style::SMALL_SIZE).color(fg).cut(true).height(DETAIL_ROW))),
                 );
             }
@@ -3247,7 +4346,7 @@ impl PoolWindow {
             if show_account_col {
                 let acct_txt = StringView::new(o.account.clone()).size(style::SMALL_SIZE).color(fg).cut(true).height(DETAIL_ROW);
                 line = line.child(col_gap()).child(if wide_account_flex {
-                    div().flex_1().min_w(px(96.0)).overflow_hidden().child(acct_txt)
+                    div().w(px(wide_account_w)).flex_shrink_0().overflow_hidden().child(acct_txt)
                 } else {
                     div().w(px(account_w)).flex_shrink_0().overflow_hidden().child(acct_txt)
                 });
@@ -3263,6 +4362,9 @@ impl PoolWindow {
             line = line
                 .child(col_gap())
                 .child(div().w(px(status_w)).flex_shrink_0().overflow_hidden().flex().justify_end().child(StringView::new(elapsed).size(style::SMALL_SIZE).color(fg).height(DETAIL_ROW)));
+            if wide_account_flex {
+                line = line.child(div().flex_1());
+            }
             rows = rows.child(line);
         }
 
@@ -3314,7 +4416,9 @@ impl PoolWindow {
                         .flex_row()
                         .items_center()
                         .gap(px(4.0))
-                        .child(neutral_machine_icon(r.is_local, 14.0))
+                        // (14 points in a 16-point line: room between one
+                        // row's and the next's; Neon's second look, #7.)
+                        .child(neutral_machine_icon(r.is_local, 14.0, None, style::SMALL_SIZE))
                         .child(div().flex_1().min_w_0().child(StringView::new(r.machine_name.clone()).size(style::SMALL_SIZE).color(fg).cut(true).height(DETAIL_ROW))),
                 );
             }
@@ -3331,7 +4435,7 @@ impl PoolWindow {
             if show_account_col {
                 let acct_txt = StringView::new(r.account.clone()).size(style::SMALL_SIZE).color(fg).cut(true).height(DETAIL_ROW);
                 line = line.child(col_gap()).child(if wide_account_flex {
-                    div().flex_1().min_w(px(96.0)).overflow_hidden().child(acct_txt)
+                    div().w(px(wide_account_w)).flex_shrink_0().overflow_hidden().child(acct_txt)
                 } else {
                     div().w(px(account_w)).flex_shrink_0().overflow_hidden().child(acct_txt)
                 });
@@ -3348,6 +4452,9 @@ impl PoolWindow {
             line = line
                 .child(col_gap())
                 .child(div().w(px(status_w)).flex_shrink_0().overflow_hidden().flex().justify_end().child(StringView::new(status_text).size(style::SMALL_SIZE).color(status_fg).height(DETAIL_ROW)));
+            if wide_account_flex {
+                line = line.child(div().flex_1());
+            }
             rows = rows.child(line);
         }
 
@@ -3388,8 +4495,19 @@ impl PoolWindow {
         let tight_h = vp_h < 290.0;
         let sec_panel = secondary_ink(p, p.panel_background);
 
-        // Sort remote hosts by severity FIRST: errors -> in progress -> healthy -> not installed!
-        let ordered_hosts = sorted_hosts(hosts);
+        // The hosts in one order, by name, whatever they're doing
+        // (`sorted_hosts`); as it was when they were last laid out
+        // (`host_order`).
+        let ordered_hosts = {
+            let mut order = self.host_order.borrow_mut();
+            let same = order.len() == hosts.len() && hosts.iter().all(|h| order.contains(&h.id));
+            if !same {
+                *order = sorted_hosts(hosts).into_iter().map(|h| h.id).collect();
+            }
+            let mut ordered: Vec<Stands> = hosts.to_vec();
+            ordered.sort_by_key(|h| order.iter().position(|id| *id == h.id).unwrap_or(usize::MAX));
+            ordered
+        };
         let local_section = self.this_computer_section(pool, &ordered_hosts, running, uses, narrow, compact_h, tight_h, p, cx);
         let sel_host = self.selected_host.as_deref().filter(|id| ordered_hosts.iter().any(|h| h.id == *id)).or_else(|| ordered_hosts.first().map(|h| h.id.as_str()));
         let sel_stands = sel_host.and_then(|id| ordered_hosts.iter().find(|h| h.id == id));
@@ -3400,32 +4518,99 @@ impl PoolWindow {
         // them in a short third, 346 points, the hosts had 70: Astra's and
         // Neon's reviews, 2026-11-28.)
         let two_col = machines_two_col(vp_w, vp_h);
+        // (The footer's buttons in one row wherever the hosts' column can
+        // have them so, This Computer giving it what its own lines leave: a
+        // second row took the list's room at the least height, only its
+        // first host's name line showing; Opus's and Neon's third looks,
+        // 2026-11-29, #2.)
+        let gap = m::SPACING;
+        let footer_labels = ["Add Host…", "Remove Host…", "Sync All"];
+        let one_row = footer_labels.iter().map(|l| button_width(l, false)).sum::<f32>() + gap * footer_labels.len() as f32;
+        let page_w = page_width(vp);
+        let left_w = if two_col && page_w - left_w - 20.0 < one_row && page_w - 20.0 - one_row >= this_computer_least() { page_w - 20.0 - one_row } else { left_w };
         // (Short and too narrow for two columns: This Computer and the
         // hosts scroll as one, the bar beside them.)
         let one_scroll = compact_h && !two_col;
         let hosts_col_w = if two_col {
-            vp_w - left_w - 44.0
+            (vp_w - left_w - 44.0).min(HOSTS_MAX)
         } else if one_scroll {
             vp_w - 28.0 - widgets::SCROLL_BAR
         } else {
             vp_w - 28.0
         };
+        // (The hosts' column as laid out, for what's measured to fit its
+        // heading and its rows' summaries: beside This Computer, past the
+        // 20-point gutter; over it, the page's width, less the bar when
+        // they scroll as one.)
+        let hosts_w = if two_col {
+            (page_w - left_w - 20.0).min(HOSTS_MAX)
+        } else if one_scroll {
+            page_w - widgets::SCROLL_BAR - m::TIGHT
+        } else {
+            page_w
+        };
 
         // Remote Rex Hosts heading + red error count matching Activity's red failures
-        let err_n = ordered_hosts.iter().filter(|h| h.error.is_some()).count();
-        let mut count_row = div().flex().flex_row().items_center();
-        if !ordered_hosts.is_empty() {
+        // (Of hosts not being done something: one retried is "Syncing…".)
+        let err_n = ordered_hosts.iter().filter(|h| h.error.is_some() && h.doing.is_none()).count();
+        let err_txt = match err_n {
+            0 => None,
+            1 => Some("1 error".to_owned()),
+            n => Some(format!("{n} errors")),
+        };
+        let mut count_row = div().min_w_0().flex().flex_row().items_center();
+        // (Sync All under way, or what it said a moment ago: here, on the
+        // hosts' own heading, which every layout has, in the counts' place
+        // while it lasts; never under This Computer. Ben's, 2026-11-28.)
+        // (Sync All under way: how many, its errors still said beside it,
+        // red as when it's idle (Opus's second look, #8); no "…" before
+        // the "·", the rows' spinners saying it's under way ("Syncing 2
+        // hosts · 1 error"), and short where the column is ("2 syncing · 1
+        // error"), never cut inside a word; Opus's and Neon's third looks,
+        // 2026-11-29, #7, #2 and #3.)
+        let small_w = |t: &str| f32::from(style::text_width(t.to_owned(), style::SMALL_SIZE, style::ui_font(FontWeight::NORMAL))).ceil();
+        let title_w = 14.0 + 4.0 + f32::from(style::text_width("Remote Rex Hosts".to_owned(), style::PLAIN_SIZE, style::ui_font(FontWeight::BOLD))).ceil();
+        let room = hosts_w - title_w - 8.0;
+        let syncing_said = (self.told.syncing > 0).then(|| {
+            let n = self.told.syncing;
+            let wide = match (n, err_txt.is_some()) {
+                (1, true) => "Syncing 1 host".to_owned(),
+                (1, false) => "Syncing 1 host…".to_owned(),
+                (n, true) => format!("Syncing {n} hosts"),
+                (n, false) => format!("Syncing {n} hosts…"),
+            };
+            let with_errors = |t: &str| small_w(t) + err_txt.as_deref().map_or(0.0, |e| small_w(" · ") + small_w(e));
+            if with_errors(&wide) <= room { wide } else { format!("{n} syncing") }
+        });
+        let hosts_note: Option<Note> = syncing_said.map(|t| (t, false).into()).or_else(|| self.told.hosts_note.clone());
+        if let Some(note) = &hosts_note {
+            let ink = if note.error { style::c(p.failure) } else { sec_panel };
+            // (Cut short where the column is narrow, whole in a tip: it ran
+            // past a quarter's column; Neon's review, 2026-11-28, #10; the
+            // tip, as said, Neon's second, #11.)
+            let w = f32::from(style::text_width(note.text.clone(), style::SMALL_SIZE, style::ui_font(FontWeight::NORMAL))).ceil() + 1.0;
+            let cut = div().w(px(w)).flex_shrink().min_w_0().child(StringView::new(note.text.clone()).size(style::SMALL_SIZE).beside(style::PLAIN_SIZE).color(ink).cut(true).height(m::LABEL_ROW));
+            count_row = count_row.child(olo_kit::tip::on(cut.into_element(), "pool-hosts-note", note.text.clone()));
+            // (Its errors still said while it syncs, red as when it's idle.)
+            if !note.error
+                && let Some(err) = &err_txt
+            {
+                count_row = count_row
+                    .child(div().flex_shrink_0().child(StringView::new(" · ").size(style::SMALL_SIZE).beside(style::PLAIN_SIZE).color(sec_panel).height(m::LABEL_ROW)))
+                    .child(div().flex_shrink_0().child(StringView::new(err.clone()).size(style::SMALL_SIZE).beside(style::PLAIN_SIZE).color(style::c(p.failure)).height(m::LABEL_ROW)));
+            }
+        } else if !ordered_hosts.is_empty() {
             let mut cfg_txt = format!("{} configured", ordered_hosts.len());
-            if err_n > 0 {
+            if err_txt.is_some() {
                 cfg_txt.push_str(" · ");
             }
             count_row = count_row.child(StringView::new(cfg_txt).size(style::SMALL_SIZE).beside(style::PLAIN_SIZE).color(sec_panel).height(m::LABEL_ROW));
-            if err_n > 0 {
-                let err_txt = if err_n == 1 { "1 error".to_owned() } else { format!("{err_n} errors") };
-                count_row = count_row.child(StringView::new(err_txt).size(style::SMALL_SIZE).beside(style::PLAIN_SIZE).color(style::c(p.failure)).height(m::LABEL_ROW));
+            if let Some(err) = err_txt {
+                count_row = count_row.child(StringView::new(err).size(style::SMALL_SIZE).beside(style::PLAIN_SIZE).color(style::c(p.failure)).height(m::LABEL_ROW));
             }
         }
-        let hosts_hdr = div().w_full().flex().flex_row().items_center().justify_between().child(StringView::new("Remote Rex Hosts").bold(true).height(m::LABEL_ROW)).child(count_row);
+        let hosts_hdr =
+            div().w_full().flex().flex_row().items_center().gap(px(8.0)).child(section_heading("Remote Rex Hosts", false)).child(div().flex_1().min_w_0().flex().justify_end().child(count_row));
 
         // ONE sunken framed list well for Remote Rex Hosts (takes all remaining height!)
         let wide = ["Sign In…", "Retry Now", "Sync Now", "Install", "Try Again"].iter().map(|l| button_width(l, false)).fold(m::BUTTON_MIN_WIDTH, f32::max);
@@ -3465,7 +4650,7 @@ impl PoolWindow {
             for (idx, h) in ordered_hosts.iter().enumerate() {
                 let kept = kept_names(pool, Some(&h.id));
                 let is_sel = sel_host == Some(h.id.as_str());
-                let row = self.remote_host_row(h, &kept, is_sel, wide, hosts_col_w, p, cx);
+                let row = self.remote_host_row(h, &kept, is_sel, wide, (hosts_col_w, hosts_w), p, cx);
                 host_list = host_list.child(if idx > 0 { under_rule(p, row) } else { row });
             }
         }
@@ -3478,18 +4663,33 @@ impl PoolWindow {
         let checked_text = last_checked_at(&ordered_hosts).map(|at| format!("Updated {}", clock(at))).unwrap_or_default();
 
         // (Its column's own width: beside This Computer in a short window,
-        // the 20-point gutter between.)
-        let gap = if two_col { 6.0 } else { m::SPACING };
-        let footer_w = if two_col { page_width(vp) - left_w - 20.0 } else { page_width(vp) };
-        let two_rows = footer_wraps(&["Add Host…", "Remove Host…", "Sync All"], 0.0, gap, footer_w);
-        let mut status_box = div().flex_1().min_w_0().flex().justify_end();
+        // the 20-point gutter between. The buttons' spacing Accounts' is, in
+        // either: 7 points in two columns read as a misplaced pair; Opus's
+        // look, 2026-11-28, #1.)
+        let footer_w = if two_col { page_w - left_w - 20.0 } else { page_w };
+        let two_rows = footer_wraps(&footer_labels, 0.0, gap, footer_w);
+        // (A second row's time at its left, under Add Host…, Sync All at its
+        // right: the rows' left edges one line, never a time set right as
+        // if the second row ran on from the first; Opus's third look,
+        // 2026-11-29, #2.)
+        let status_box = div().flex_1().min_w_0().flex();
+        let mut status_box = if two_rows { status_box.justify_start() } else { status_box.justify_end() };
         // (Whole, beside Sync All, where it fits in what its row leaves:
         // never past the buttons beside it; Astra's and Neon's reviews,
         // 2026-11-28.)
         let lead_w = if two_rows { 0.0 } else { ["Add Host…", "Remove Host…"].iter().map(|l| button_width(l, false) + gap).sum() };
         let checked_room = footer_w - lead_w - button_width("Sync All", false) - gap;
         let checked_w = f32::from(style::text_width(checked_text.clone(), style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL)));
-        if !checked_text.is_empty() && checked_w <= checked_room && (hosts_col_w >= 440.0 || two_rows) {
+        // (In two columns, flush with This Computer's left edge at its
+        // column's foot, on the footer's line, wherever This Computer leaves
+        // it room there (Opus's and Neon's looks, 2026-11-28, #1, #5;
+        // Neon's third, 2026-11-29, #2: in a short window it was nowhere);
+        // else beside Sync All, or at the left of the footer's second row,
+        // where it fits; never past the column's foot, as it ran at the
+        // window's least height (the layout review).)
+        let left_room = !tight_h || (self.told.note.is_none() && page_height(vp) >= TIGHT_LEFT + 6.0 + m::CONTROL_HEIGHT);
+        let left_checked = (two_col && left_room && !checked_text.is_empty()).then(|| checked_text.clone());
+        if left_checked.is_none() && !checked_text.is_empty() && checked_w <= checked_room {
             status_box = status_box.child(StringView::new(checked_text).color(sec_panel).height(m::CONTROL_HEIGHT));
         }
 
@@ -3499,7 +4699,7 @@ impl PoolWindow {
                 Button::new("Remove Host…").id("pool-remove-host").enabled(can_remove).on_click(cx.msg::<ClickEvent>(WinMsg::HostAskRemove(Some(rm_id)))).into_element(),
             ],
             status_box,
-            Button::new("Sync All").id("pool-sync-all").enabled(any_syncable).on_click(cx.msg::<ClickEvent>(WinMsg::SyncAllHosts)).into_element(),
+            Button::new("Sync All").id("pool-sync-all").enabled(any_syncable && self.told.syncing == 0).on_click(cx.msg::<ClickEvent>(WinMsg::SyncAllHosts)).into_element(),
             gap,
             two_rows,
         );
@@ -3537,16 +4737,21 @@ impl PoolWindow {
             // with a generous 20pt gutter, and host buttons sit right beneath Remote Rex Hosts!
             // (The footer a spacing under the list, as Accounts' is: at 6
             // it sat on the list's frame; Neon's review, 2026-11-28.)
-            let hosts_col = div().flex_1().min_w_0().h_full().flex().flex_col().gap(px(6.0)).child(hosts_hdr).child(hosts_well).child(div().pt(px(m::SPACING - 6.0)).child(footer));
-            return div()
-                .flex_1()
-                .min_h_0()
-                .flex()
-                .flex_row()
-                .gap(px(20.0))
-                .child(div().relative().w(px(left_w)).flex_shrink_0().h_full().flex().flex_col().child(canvas(olo_kit::review::own_grid).paint_key(0).absolute().inset_0()).child(local_section))
-                .child(hosts_col)
-                .into_element();
+            // (No wider than its rows' measure, with their padding, the
+            // list's bar and frame: its heading's counts, its list and its
+            // footer end with the rows they're of, never at a wide window's
+            // far edge; Opus's second look, 2026-11-28, #7.)
+            let hosts_col =
+                div().flex_1().min_w_0().max_w(px(HOSTS_MAX)).h_full().flex().flex_col().gap(px(6.0)).child(hosts_hdr).child(hosts_well).child(div().pt(px(m::SPACING - 6.0)).child(footer));
+            let mut left_col =
+                div().relative().w(px(left_w)).flex_shrink_0().h_full().flex().flex_col().child(canvas(olo_kit::review::own_grid).paint_key(0).absolute().inset_0()).child(local_section);
+            // (Flush with the column's left edge, as This Computer's icon and
+            // "Use the pool" are: indented to the rows' text, it stood apart
+            // at the corner; Neon's second look, 2026-11-28, #6.)
+            if let Some(t) = left_checked {
+                left_col = left_col.child(div().flex_1().min_h_0()).child(div().w_full().child(StringView::new(t).color(sec_panel).cut(true).height(m::CONTROL_HEIGHT)));
+            }
+            return div().flex_1().min_h_0().flex().flex_row().gap(px(20.0)).child(left_col).child(hosts_col).into_element();
         }
 
         let hosts_section = div().flex_1().min_h_0().flex().flex_col().gap(px(6.0)).child(hosts_hdr).child(hosts_well);
@@ -3583,7 +4788,7 @@ impl PoolWindow {
         };
 
         // Bold section heading matching "Remote Rex Hosts" (same x-offset, no BBox frame!)
-        let hdr = div().w_full().flex().flex_row().items_center().justify_between().gap(px(8.0)).child(StringView::new("This Computer").bold(true).height(m::LABEL_ROW));
+        let hdr = div().w_full().flex().flex_row().items_center().justify_between().gap(px(8.0)).child(section_heading("This Computer", true));
 
         // 1. Gateway row + named account custody (wrapped cleanly at " · " when narrow/compact)
         let mut gw_block = div().w_full().flex().flex_col().gap(px(2.0)).child(
@@ -3602,24 +4807,22 @@ impl PoolWindow {
         if let Some(reason) = gw_detail {
             gw_block = gw_block.child(div().w_full().pl(px(INDENT)).child(StringView::new(reason).size(style::SMALL_SIZE).color(sec).wrap(true)));
         } else if !tight_h && let Some(custody_line) = local_custody_summary(pool, hosts) {
-            if (narrow || compact_h)
-                && let Some((left, right)) = custody_line.split_once(" · ")
-            {
-                let cap_right = sentence(right);
-                // (Two sentences: a tight spacing between them, more than
-                // between a sentence's lines; Opus's and Neon's reviews,
-                // 2026-11-28.)
-                gw_block = gw_block
-                    .child(div().w_full().pl(px(INDENT)).child(StringView::new(left.to_owned()).size(style::SMALL_SIZE).color(sec).wrap(true)))
-                    .child(div().w_full().pl(px(INDENT)).pt(px(m::TIGHT - 2.0)).child(StringView::new(cap_right).size(style::SMALL_SIZE).color(sec).wrap(true)));
-            } else {
-                gw_block = gw_block.child(div().w_full().pl(px(INDENT)).child(StringView::new(custody_line).size(style::SMALL_SIZE).color(sec).wrap(true)));
+            // (Each list on a line of its own, "Keeps …" and "From build: …",
+            // whatever the width: two lists of names on one line, a "·"
+            // between, read as one; Opus's second look, 2026-11-28, #13.
+            // Two sentences: a tight spacing between them, more than
+            // between a sentence's lines; Opus's and Neon's reviews.)
+            for (i, part) in custody_line.split(" · ").enumerate() {
+                let line = div().w_full().pl(px(INDENT)).pt(px(if i == 0 { 0.0 } else { m::TIGHT - 2.0 })).child(StringView::new(part.to_owned()).size(style::SMALL_SIZE).color(sec).wrap(true));
+                gw_block = gw_block.child(line);
             }
         }
 
-        // 2. Client routing toggles grouped under a concise "Use the pool" label so
-        //    quarter & horizontal-half never cramp before the right-aligned running count.
-        let use_pool_hdr = div().w_full().child(StringView::new("Use the pool").size(style::SMALL_SIZE).color(sec).height(DETAIL_ROW));
+        // 2. Client routing toggles under "Use the pool": the label of the
+        //    checkboxes under it, in the text's own ink at its weight, and
+        //    nearer them than the Gateway above (Opus's look, 2026-11-28,
+        //    #8: grey, midway, it read as a stray detail line).
+        let use_pool_hdr = div().w_full().child(StringView::new("Use the pool").size(style::SMALL_SIZE).color(style::c(p.panel_text)).height(DETAIL_ROW));
 
         let claude_on = uses.is_some_and(|c| c[client_index(Provider::Claude)]);
         let claude_procs = running.map(|r| r.claude.as_slice()).unwrap_or(&[]);
@@ -3627,8 +4830,20 @@ impl PoolWindow {
             0 => "Idle".to_owned(),
             n => format!("{n} running"),
         };
+        // (Each client's state beside its name, "Claude Code · 1 running",
+        // in the window's one grammar, never pinned to the far edge, where a
+        // wide window put it hundreds of points from its name: Opus's look,
+        // 2026-11-28, #3.)
         let status_cell = |txt: String, col: Hsla| {
-            div().w(px(58.0)).flex_shrink_0().flex().justify_end().child(StringView::new(txt).size(style::SMALL_SIZE).beside(style::PLAIN_SIZE).color(col).height(m::MARK_ROW))
+            div()
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap(px(m::TIGHT))
+                .child(StringView::new("·").color(sec).height(m::MARK_ROW))
+                .child(div().flex_1().min_w_0().child(StringView::new(txt).color(col).cut(true).height(m::MARK_ROW)))
         };
         let mut claude_block = div().w_full().flex().flex_col().gap(px(2.0)).child(
             div()
@@ -3636,9 +4851,8 @@ impl PoolWindow {
                 .flex()
                 .flex_row()
                 .items_center()
-                .justify_between()
-                .gap(px(12.0))
-                .child(div().flex_1().min_w_0().child(CheckBox::new("Claude Code", claude_on).enabled(uses.is_some()).on_toggle(|on: &bool, _| {
+                .gap(px(m::TIGHT))
+                .child(div().flex_shrink_0().child(CheckBox::new("Claude Code", claude_on).enabled(uses.is_some()).on_toggle(|on: &bool, _| {
                     if !demo_enabled() {
                         olo_kit::proxy().send(Msg::SetClient(Provider::Claude, *on));
                     }
@@ -3672,14 +4886,15 @@ impl PoolWindow {
         let mut codex_block = div().w_full().flex().flex_col().gap(px(2.0));
         match daemon {
             None => {
-                codex_block = codex_block.child(
-                    div().w_full().flex().flex_row().items_center().justify_between().gap(px(12.0)).child(div().flex_1().min_w_0().child(codex_check)).child(status_cell("Stopped".to_owned(), sec)),
-                );
+                codex_block =
+                    codex_block.child(div().w_full().flex().flex_row().items_center().gap(px(5.0)).child(div().flex_shrink_0().child(codex_check)).child(status_cell("Stopped".to_owned(), sec)));
             }
             Some(d) => {
-                // Consistent noun matching Claude Code above ("1 running", "2 running", "Idle")
+                // ("1 running", as Claude Code's; its service up with none:
+                // "No sessions", never "Idle" over "Service running": Opus's
+                // look, 2026-11-28, #8.)
                 let conn_count = match d.connections.pool + d.connections.direct {
-                    0 => "Idle".to_owned(),
+                    0 => "No sessions".to_owned(),
                     n => format!("{n} running"),
                 };
                 if needs_restart && !narrow && !compact_h {
@@ -3698,9 +4913,8 @@ impl PoolWindow {
                             .flex()
                             .flex_row()
                             .items_center()
-                            .justify_between()
-                            .gap(px(12.0))
-                            .child(div().flex_1().min_w_0().child(codex_check))
+                            .gap(px(m::TIGHT))
+                            .child(div().flex_shrink_0().child(codex_check))
                             .child(status_cell(conn_count, if needs_restart { style::c(p.failure) } else { sec })),
                     );
                 }
@@ -3732,10 +4946,7 @@ impl PoolWindow {
                         }
                     } else {
                         codex_block = codex_block.child(
-                            div()
-                                .w_full()
-                                .pl(px(INDENT))
-                                .child(StringView::new(format!("Service running · since {}", clock(d.started))).size(style::SMALL_SIZE).color(sec).cut(true).height(DETAIL_ROW)),
+                            div().w_full().pl(px(INDENT)).child(StringView::new(format!("Service up since {}", clock(d.started))).size(style::SMALL_SIZE).color(sec).cut(true).height(DETAIL_ROW)),
                         );
                     }
                     if let Some((msg, err)) = &self.codex_note {
@@ -3769,9 +4980,8 @@ impl PoolWindow {
                 .flex()
                 .flex_row()
                 .items_center()
-                .justify_between()
-                .gap(px(12.0))
-                .child(div().flex_1().min_w_0().child(CheckBox::new("Antigravity", agy_on).enabled(uses.is_some()).on_toggle(|on: &bool, _| {
+                .gap(px(m::TIGHT))
+                .child(div().flex_shrink_0().child(CheckBox::new("Antigravity", agy_on).enabled(uses.is_some()).on_toggle(|on: &bool, _| {
                     if !demo_enabled() {
                         olo_kit::proxy().send(Msg::SetClient(Provider::Antigravity, *on));
                     }
@@ -3790,11 +5000,14 @@ impl PoolWindow {
             }
         }
 
-        let mut content = div().w_full().flex().flex_col().gap(px(if tight_h { 4.0 } else { 7.0 })).child(div().w_full().pb(px(if tight_h { 1.0 } else { 5.0 })).child(gw_block));
-        if !tight_h {
-            content = content.child(use_pool_hdr);
-        }
-        content = content.child(claude_block).child(codex_block).child(agy_block);
+        let mut content = div().w_full().flex().flex_col().gap(px(if tight_h { 4.0 } else { 7.0 })).child(div().w_full().pb(px(if tight_h { 0.0 } else { 5.0 })).child(gw_block));
+        // ("Use the pool" further from the Gateway than from its first
+        // checkbox: what it labels; Opus's look, #8.)
+        // ("Use the pool" over the clients at every height: without it the
+        // three read as the Gateway's; Opus's third look, 2026-11-29, #2.
+        // Closer under the Gateway where the window is short, `TIGHT_LEFT`.)
+        content = content.child(div().w_full().pt(px(if tight_h { 0.0 } else { 5.0 })).flex().flex_col().gap(px(2.0)).child(use_pool_hdr).child(claude_block));
+        content = content.child(codex_block).child(agy_block);
         if let Some(note) = &self.told.note {
             content = content.child(StringView::new(note.text.clone()).size(style::SMALL_SIZE).color(if note.error { style::c(p.failure) } else { sec }).wrap(true));
         }
@@ -3803,7 +5016,7 @@ impl PoolWindow {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn remote_host_row(&self, s: &Stands, kept: &[String], selected: bool, wide: f32, hosts_col_w: f32, p: &olo_kit::palette::Palette, cx: &mut Cx<Self>) -> Element {
+    fn remote_host_row(&self, s: &Stands, kept: &[String], selected: bool, wide: f32, (hosts_col_w, hosts_w): (f32, f32), p: &olo_kit::palette::Palette, cx: &mut Cx<Self>) -> Element {
         let sec = secondary_ink(p, p.list_background);
         let (lamp, state) = host_stands(s);
         // Busy indicator uses crisp neutral 3/4-arc spinner (never hollow "off" circle or orange!)
@@ -3814,6 +5027,15 @@ impl PoolWindow {
         // Healthy hosts have ZERO noisy buttons (double-click / footer / right-click drive actions).
         let row_btn: Option<Button> = if asking || s.doing.is_some() || (s.hopeless && !s.wanted) {
             None
+        } else if s.wanted && s.unsupported {
+            // (Installed again, it follows it: what its row says to do.)
+            Some(
+                Button::new("Install")
+                    .id(format!("pool-host-{}-install", s.id))
+                    .min_width(wide)
+                    .enabled(self.hosts.carried() || demo_enabled())
+                    .on_click(cx.msg::<ClickEvent>(WinMsg::HostDo(s.id.clone(), "install"))),
+            )
         } else if s.wanted && s.error.is_some() {
             Some(Button::new("Retry Now").id(format!("pool-host-{}-retry", s.id)).min_width(wide).on_click(cx.msg::<ClickEvent>(WinMsg::HostDo(s.id.clone(), "sync"))))
         } else if s.wanted && !s.in_step {
@@ -3843,17 +5065,35 @@ impl PoolWindow {
             .child(div().w(px(13.0)).flex_shrink_0().flex().justify_center().child(lamp_el))
             .child(StringView::new(s.name.clone()).bold(true).height(DETAIL_ROW))
             .child(StringView::new("·").color(sec).height(DETAIL_ROW))
-            .child(div().flex_1().min_w_0().child(StringView::new(state).color(state_color).cut(true).height(DETAIL_ROW)));
+            .child(div().flex_1().min_w_0().child(StringView::new(state.clone()).color(state_color).cut(true).height(DETAIL_ROW)));
 
-        // Width-driven layout: keep action button inline whenever the hosts column has ≥360pt
-        // (including horizontal third!), wrapping only in genuinely narrow columns.
-        let narrow_row = hosts_col_w < 360.0;
-        let line1 = div().w_full().h(px(if narrow_row { 20.0 } else { m::CONTROL_HEIGHT })).flex().flex_row().items_center().child(title_group);
+        // The row's button on its name line wherever the name, its status and
+        // the button fit (12 points between), as in every other layout; on a
+        // line of its own only where they don't (Retry Now dropped to its
+        // own line in a 650-point window's two columns, with room for it
+        // beside the name: Neon's and Opus's looks, 2026-11-28, #1, #3).
+        let small_w = |t: &str, bold: bool| f32::from(style::text_width(t.to_owned(), style::PLAIN_SIZE, style::ui_font(if bold { FontWeight::BOLD } else { FontWeight::NORMAL }))).ceil();
+        let row_w = hosts_col_w - widgets::SCROLL_BAR - 2.0 * 10.0 - 2.0;
+        let line_w = 18.0 + small_w(&s.name, true) + 5.0 + small_w("·", false) + 5.0 + small_w(&state, false);
+        let narrow_row = row_btn.as_ref().is_some_and(|_| line_w + 12.0 + wide > row_w);
         let (right_btn, wrapped_btn) = match row_btn {
             Some(btn) if narrow_row => (None, Some(btn)),
             Some(btn) => (Some(btn), None),
             None => (None, None),
         };
+        // (The button's room taken on the name line alone: the lines under
+        // it the row's whole width, as on a row with none; Opus's and Neon's
+        // second looks, 2026-11-28, #4 and #3: "No route to host · Olo /
+        // keeps trying." wrapped as if the button stood beside every line.)
+        let line1 = div()
+            .w_full()
+            .h(px(if narrow_row { 20.0 } else { m::CONTROL_HEIGHT }))
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap(px(m::SPACING))
+            .child(title_group)
+            .children(right_btn.map(|b| div().flex_shrink_0().child(b)));
 
         // Sub-lines aligned straight under the host name (18pt exact!)
         let mut under = div().w_full().pl(px(18.0)).flex().flex_col().gap(px(3.0));
@@ -3868,29 +5108,37 @@ impl PoolWindow {
             )));
         } else {
             under = under.child(StringView::new(s.address.clone()).size(style::SMALL_SIZE).color(sec).cut(true).height(DETAIL_ROW));
-            if s.doing.is_some() {
-                under = under.child(div().w_full().h(px(14.0)).flex().items_center().child(barber_bar(if narrow_row { 140.0 } else { 200.0 }, 8.0, neutral_bar_color(p))));
-            } else {
-                let refused = self.host_refused.as_ref().filter(|(id, _)| *id == s.id).map(|(_, why)| why.clone());
-                match (refused.or_else(|| s.error.clone()), s.wanted) {
-                    // Red ONLY on the dot & "Can't sync"; explanation stays readable secondary text with consistent punctuation!
-                    (Some(why), true) => {
-                        let msg = if why.contains("sign-in") { why } else { format!("{} · Olo keeps trying.", host_brief_sentence(&why)) };
-                        under = under.child(StringView::new(msg).size(style::SMALL_SIZE).color(sec).wrap(true));
-                    }
-                    (Some(why), false) => {
-                        under = under.child(StringView::new(why).size(style::SMALL_SIZE).color(sec).wrap(true));
-                    }
-                    (None, _) => {
-                        if let Some(status) = &s.status {
-                            let summary = host_summary(status, kept, s.heard_at, hosts_col_w < 460.0);
-                            under = under.child(StringView::new(summary).size(style::SMALL_SIZE).color(sec).cut(true).height(DETAIL_ROW));
-                        }
+            // (Busy: its spinner and its word on the name line say so, its
+            // own third line kept, never a striped bar louder than an error
+            // near it; Opus's second look, 2026-11-28, #9.)
+            let refused = self.host_refused.as_ref().filter(|(id, _)| *id == s.id).map(|(_, why)| why.clone());
+            match (refused.or_else(|| s.error.clone()).filter(|_| s.doing.is_none()), s.wanted) {
+                // Red ONLY on the dot & "Can't sync"; explanation stays readable secondary text with consistent punctuation!
+                // ("Olo keeps trying." kept whole: where the line must
+                // break, it breaks at the "·", never after "Olo"; #4.)
+                // (Its pool too old for a setting on here: said whole, what
+                // to do with it, never as tried again; Neon's third review,
+                // 2026-11-29, #5.)
+                (Some(why), wanted) => {
+                    under = under.child(detail_paragraph(StringView::new(host_detail(why, wanted, s.unsupported)).size(style::SMALL_SIZE).color(sec).wrap(true)));
+                }
+                (None, _) => {
+                    if let Some(status) = &s.status {
+                        // (As much as its line has room for, whole parts
+                        // dropped from its end, never cut in a word; the
+                        // accounts counted, not named, where they don't
+                        // fit; Opus's third look, 2026-11-29, #8: "· 3
+                        // running" was dropped with room for it.)
+                        // (Inside the list's frame and bar, the row's
+                        // padding and the sub-lines' indent.)
+                        let room = hosts_w - 4.0 - widgets::SCROLL_BAR - 2.0 * 10.0 - 18.0;
+                        let summary = fitted_summary(status, kept, s.heard_at, room, |t| f32::from(style::text_width(t.to_owned(), style::SMALL_SIZE, style::ui_font(FontWeight::NORMAL))));
+                        under = under.child(StringView::new(summary).size(style::SMALL_SIZE).color(sec).cut(true).height(DETAIL_ROW));
                     }
                 }
             }
             if let Some(btn) = wrapped_btn {
-                under = under.child(div().w_full().pt(px(6.0)).flex().justify_end().child(btn));
+                under = under.child(div().w_full().pt(px(6.0)).pb(px(14.0 - ROW_PAD)).flex().justify_end().child(btn));
             }
         }
 
@@ -3907,6 +5155,8 @@ impl PoolWindow {
         let id_click = s.id.clone();
         let can_jump = s.wanted || s.status.is_some();
         let id_ctx = s.id.clone();
+        // (Content and its button 640 points at most from the row's left;
+        // its tint and rule the list's width: Opus's look, #3.)
         let content_col = div().flex_1().min_w_0().flex().flex_col().child(line1).child(under);
         let mut row = div()
             .w_full()
@@ -3927,10 +5177,7 @@ impl PoolWindow {
                 }),
             )
             .on_mouse_down(MouseButton::Right, cx.listener(move |_, e: &olo_kit::MouseDownEvent, cx| cx.send(WinMsg::HostContextMenu(id_ctx.clone(), e.position))))
-            .child(content_col);
-        if let Some(btn) = right_btn {
-            row = row.child(btn);
-        }
+            .child(div().flex_1().min_w_0().max_w(px(MEASURE)).flex().flex_row().items_start().gap(px(m::SPACING)).child(content_col));
         if let Some(bg) = sel_tint {
             row = row.bg(bg);
         }
@@ -3955,6 +5202,13 @@ impl View for PoolWindow {
                 {
                     self.selected_account = Some(id.clone());
                     *self.reveal.borrow_mut() = Some(Reveal::Asked(id.clone()));
+                }
+                // (A sign-in that couldn't be taken in: said whole, and what
+                // to do, in a stop alert, once.)
+                if told.import_failed != self.told.import_failed
+                    && let Some((_, whole)) = &told.import_failed
+                {
+                    olo_kit::widgets::open_alert(cx, "Token Pool", "stop", whole, &["OK"], |_, _| {});
                 }
                 self.told = told;
                 self.count_down(cx);
@@ -4223,13 +5477,20 @@ pub fn start(app: &mut AppCx, hub: Hub, service: bool) {
         None => !service || arg_tab.is_some(),
     };
     let (shared, flags, proxy) = (hub.shared.clone(), hub.open.clone(), hub.proxy.clone());
+    let mut hub = hub;
+    // The separate sign-ins the copy before had in play, followed on here;
+    // its pipe taken from the environment whatever came.
+    let took = took_from_before();
+    hub.follow_on(restored.as_ref(), took);
     let hub = Rc::new(RefCell::new(hub));
     if open {
         hub.borrow_mut().open_tab(arg_tab.or(restored_tab));
     }
     olo_kit::message_handler(app, move |message, _| hub.borrow_mut().message(message));
     let saved = flags.clone();
-    olo_kit::on_upgrade(move |_| Some(saved.state()));
+    // (Upgraded the old way, in place: the sign-ins in play held as they
+    // are for the new version too.)
+    olo_kit::on_upgrade(move |_| Some(saved.freeze().0));
 
     let due = shared.clone();
     olo_kit::on_upgrade_due(move || {
@@ -4254,47 +5515,202 @@ pub fn start(app: &mut AppCx, hub: Hub, service: bool) {
         });
     });
 
-    olo_kit::upgrade_waits_while(move || {
-        if shared.drain.retired() {
-            return true;
-        }
-        let b = shared.drain.busy();
-        if !b && shared.drain.draining() {
-            shared.drain.hand_over();
-        }
-        b
-    });
+    // (Upgraded the old way, in place, the new version listens afresh: the
+    // sockets are never made inheritable here, where a program started
+    // meanwhile, Terminal for a sign-in, would keep the pool's ports open
+    // for its life; they're inherited by a copy alone, `Drain::for_a_copy`.
+    // Astra's review, 2026-11-28, #24.)
+    // (Nor while a copy this one took over from still finishes beside it,
+    // holding its own listening sockets: started in place now, the new
+    // version would find the ports held by that copy, which takes no
+    // connections, and serve none; Astra's second review, 2026-11-28, #32.)
+    olo_kit::upgrade_waits_while(move || shared.drain.retired() || shared.drain.busy() || shared.drain.overlapping());
 }
 
 pub const KEPT_ENV: &str = "OLO_POOL_KEPT";
+
+/// Where the copy an upgrade starts says it took the sign-ins in play (a
+/// pipe's descriptor; `Open::handed_over`).
+const TOOK_ENV: &str = "OLO_POOL_TOOK";
+
+/// How long the copy is given to say it took the sign-ins in play.
+const TOOK_WITHIN: Duration = Duration::from_secs(10);
+
+/// A pipe, each end closed on exec: (read, write).
+fn pipe() -> Option<(std::os::fd::OwnedFd, std::os::fd::OwnedFd)> {
+    use std::os::fd::FromRawFd as _;
+    let mut fds = [0; 2];
+    // SAFETY: pipe2 fills two descriptors, owned once each here.
+    if unsafe { libc::pipe2(fds.as_mut_ptr(), libc::O_CLOEXEC) } != 0 {
+        return None;
+    }
+    // SAFETY: as above.
+    Some(unsafe { (std::os::fd::OwnedFd::from_raw_fd(fds[0]), std::os::fd::OwnedFd::from_raw_fd(fds[1])) })
+}
+
+/// Waited for something said on `r` (a byte, or its other end closed), for
+/// `within` at most.
+fn said_on(r: &std::os::fd::OwnedFd, within: Duration) {
+    let mut p = libc::pollfd { fd: std::os::fd::AsRawFd::as_raw_fd(r), events: libc::POLLIN, revents: 0 };
+    let until = Instant::now() + within;
+    loop {
+        let left = until.saturating_duration_since(Instant::now());
+        // SAFETY: poll on one descriptor we own.
+        let n = unsafe { libc::poll(&mut p, 1, left.as_millis().clamp(1, i32::MAX as u128) as i32) };
+        if n >= 0 || std::io::Error::last_os_error().kind() != std::io::ErrorKind::Interrupted || left.is_zero() {
+            return;
+        }
+    }
+}
+
+/// The pipe the copy before this one gave to be told on that its sign-ins
+/// were taken here (`TOOK_ENV`), and its hand-over's name (`signin::take`):
+/// taken from the environment, and kept from any program this copy starts.
+fn took_from_before() -> Option<(std::os::fd::OwnedFd, String)> {
+    use std::os::fd::FromRawFd as _;
+    let said = std::env::var(TOOK_ENV).ok()?;
+    let (fd, id) = said.split_once(' ')?;
+    let (fd, id): (i32, String) = (fd.parse().ok()?, id.to_owned());
+    if id.is_empty() || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
+        return None;
+    }
+    // SAFETY: removing our own variable, before any thread reads the
+    // environment for it.
+    unsafe { std::env::remove_var(TOOK_ENV) };
+    // SAFETY: the descriptor the copy before passed us, open across the
+    // exec, ours alone from here; kept from what this copy starts.
+    let fd = unsafe { std::os::fd::OwnedFd::from_raw_fd(fd) };
+    // SAFETY: fcntl on a descriptor we own.
+    unsafe { libc::fcntl(std::os::fd::AsRawFd::as_raw_fd(&fd), libc::F_SETFD, libc::FD_CLOEXEC) };
+    Some((fd, id))
+}
+
+/// The copy before told that this one took the sign-ins it handed over,
+/// once each of `left` has been taken here or found its.
+struct TookTold {
+    pipe: std::sync::Mutex<Option<std::os::fd::OwnedFd>>,
+    left: std::sync::atomic::AtomicUsize,
+}
+
+impl TookTold {
+    fn new(pipe: Option<std::os::fd::OwnedFd>, left: usize) -> TookTold {
+        let told = TookTold { pipe: std::sync::Mutex::new(pipe), left: std::sync::atomic::AtomicUsize::new(left) };
+        if left == 0 {
+            told.say();
+        }
+        told
+    }
+
+    /// One more taken here, or found the other copy's.
+    fn one(&self) {
+        if self.left.fetch_sub(1, std::sync::atomic::Ordering::SeqCst) == 1 {
+            self.say();
+        }
+    }
+
+    fn say(&self) {
+        if let Some(fd) = self.pipe.lock().unwrap().take() {
+            // SAFETY: a one-byte write to our own pipe's end.
+            unsafe { libc::write(std::os::fd::AsRawFd::as_raw_fd(&fd), b"1".as_ptr().cast(), 1) };
+        }
+    }
+}
 pub const KEEPER_ENV: &str = "OLO_POOL_KEEPER";
 
-fn hand_over(shared: &Arc<Shared>, open: &Open, proxy: &Proxy) -> bool {
+/// A host's summary line (`host_summary_parts`) in `room` as `width`
+/// measures it: whole, else its accounts counted rather than named, then
+/// its last parts dropped, whole, its first always kept.
+fn fitted_summary(status: &serde_json::Value, kept: &[String], heard_at: Option<i64>, room: f32, width: impl Fn(&str) -> f32) -> String {
+    let full = host_summary_parts(status, kept, heard_at, false).join(" · ");
+    if width(&full) <= room {
+        return full;
+    }
+    let mut parts = host_summary_parts(status, kept, heard_at, true);
+    while parts.len() > 1 && width(&parts.join(" · ")) > room {
+        parts.pop();
+    }
+    parts.join(" · ")
+}
+
+/// What a host's row says under its address of what's wrong (`why`): with
+/// its pool wanted, briefly and that it's tried again; where its pool is
+/// too old for a setting on here (`unsupported`), whole, what to do with it,
+/// never as tried again (Neon's third review, 2026-11-29, #5).
+fn host_detail(why: String, wanted: bool, unsupported: bool) -> String {
+    if !wanted || unsupported || why.contains("sign-in") {
+        return why;
+    }
+    format!("{} · Olo\u{a0}keeps\u{a0}trying.", host_brief_sentence(&why))
+}
+
+/// Waits, before a copy that handed over ends, for what it still has
+/// under way: its requests and tunnels (`drain`), and the sign-ins it took
+/// back and is ending (`ending`: their programs ended and directories
+/// removed as their waits end), those no longer than `until` (Neon's third
+/// review, 2026-11-29, #9: it ended in the middle of it, a program left
+/// running and its directory on the disk).
+fn wait_to_finish(shared: &std::sync::Weak<Shared>, open: &Open, ending: &[u64], until: Instant) {
+    loop {
+        let busy = shared.upgrade().is_some_and(|s| s.drain.busy());
+        if !busy && !(open.ending(ending) && Instant::now() < until) {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(250));
+    }
+}
+
+fn hand_over(shared: &Arc<Shared>, open: &Arc<Open>, proxy: &Proxy) -> bool {
     use std::os::unix::process::CommandExt as _;
-    let state = open.state();
-    let Some(listeners) = shared.drain.for_a_copy() else { return false };
     let Ok(exe) = std::env::current_exe() else { return false };
     let exe = std::path::PathBuf::from(exe.to_string_lossy().trim_end_matches(" (deleted)"));
     let mut cmd = std::process::Command::new(&exe);
-    cmd.args(std::env::args_os().skip(1)).env(olo_token_pool::drain::LISTENERS_ENV, listeners).env(olo_xdg::NEW_INSTANCE, "1").env(KEPT_ENV, "1");
+    cmd.args(std::env::args_os().skip(1)).env(olo_xdg::NEW_INSTANCE, "1").env(KEPT_ENV, "1");
+    // (The sockets and the pipe inherited by the copy alone, never made
+    // inheritable here: `Drain::for_a_copy`.)
+    if !shared.drain.for_a_copy(&mut cmd) {
+        return false;
+    }
     let finishing = shared.drain.finishing();
     match &finishing {
-        Some(fd) => cmd.env(olo_token_pool::drain::FINISHING_ENV, std::os::fd::AsRawFd::as_raw_fd(fd).to_string()),
-        None => cmd.env(olo_token_pool::drain::PREDECESSOR_ENV, std::process::id().to_string()),
+        Some(fd) => {
+            let fd = std::os::fd::AsRawFd::as_raw_fd(fd);
+            cmd.env(olo_token_pool::drain::FINISHING_ENV, fd.to_string());
+            olo_token_pool::drain::inherited_by(&mut cmd, vec![fd]);
+        }
+        None => {
+            cmd.env(olo_token_pool::drain::PREDECESSOR_ENV, std::process::id().to_string());
+        }
     };
-    olo_kit::restore::hand_over(&mut cmd, Some(&state));
     olo_kit::instance::close();
     let claims = shared.claims_closed(Duration::from_secs(120));
     if claims.is_none() {
         tracing::warn!("pool: a reset claim is still under way after two minutes; handing over beside it");
     }
     shared.flush();
-    let started = cmd.spawn();
+    // (The windows' state, and the separate sign-ins in play as of now,
+    // after the claims' wait, held so until the copy has them: none begun,
+    // none let go meanwhile. The copy follows each on, `Hub::resume`.)
+    let (state, signins) = open.freeze();
+    // (Sign-ins carried: the copy says, on a pipe of its own, once it has
+    // taken each it will follow; `Open::handed_over`.)
+    let took = if signins { pipe() } else { None };
+    let hand_over_id = format!("{}-{}", std::process::id(), olo_token_pool::model::now_ms());
+    if let Some((_, w)) = &took {
+        let fd = std::os::fd::AsRawFd::as_raw_fd(w);
+        cmd.env(TOOK_ENV, format!("{fd} {hand_over_id}"));
+        olo_token_pool::drain::inherited_by(&mut cmd, vec![fd]);
+    }
+    olo_kit::restore::hand_over(&mut cmd, Some(&state));
+    let given = cmd.get_envs().any(|(k, v)| k == olo_kit::restore::ENV && v.is_some());
+    // (The state not kept for it, the copy would start without them, and
+    // this one would let go of them: kept here then, and the upgrade the
+    // old way; Astra's review, 2026-11-28, #9.)
+    let started = if given { cmd.spawn() } else { Err(std::io::Error::other("its state couldn’t be kept for it")) };
     drop(finishing);
-    shared.drain.sealed();
     let child = match started {
         Ok(c) => c,
         Err(e) => {
+            open.thaw();
             shared.drain.finished();
             tracing::warn!("pool: couldn’t start the new version beside this one ({e}); upgrading the old way");
             olo_kit::instance::listen(crate::APP_ID, proxy.clone());
@@ -4303,21 +5719,22 @@ fn hand_over(shared: &Arc<Shared>, open: &Open, proxy: &Proxy) -> bool {
     };
     tracing::info!(pid = child.id(), "pool: the new version takes every new request; finishing what this one has");
     shared.drain.retire();
+    // (Each sign-in in play the copy's now, once it says it took them, its
+    // wait here stopped as it is; one it didn't take ended here.)
+    if let Some((r, w)) = took {
+        drop(w);
+        said_on(&r, TOOK_WITHIN);
+    }
+    let ending = open.handed_over(&hand_over_id);
     drop(claims);
+    proxy.send(Msg::HandedOver);
     proxy.send(Msg::CloseWindows);
     let weak = Arc::downgrade(shared);
     let kept = std::env::var_os(KEPT_ENV).is_some();
+    let open = open.clone();
     let _ = std::thread::Builder::new().name("pool-handed-over".into()).spawn(move || {
         std::thread::sleep(Duration::from_millis(500));
-        loop {
-            match weak.upgrade() {
-                Some(s) if s.drain.busy() => {
-                    drop(s);
-                    std::thread::sleep(Duration::from_millis(250));
-                }
-                _ => break,
-            }
-        }
+        wait_to_finish(&weak, &open, &ending, Instant::now() + signin::ENDING + Duration::from_secs(3));
         olo_kit::restore::mark_waiting(false);
         if let Some(s) = weak.upgrade() {
             s.drain.finished();
@@ -4340,15 +5757,544 @@ fn hand_over(shared: &Arc<Shared>, open: &Open, proxy: &Proxy) -> bool {
 mod tests {
     use super::*;
 
+    /// A remote host as the Machines tab has it: its pool wanted, and
+    /// what's under way there, if anything.
+    fn host(id: &str, wanted: bool, doing: Option<&str>, error: Option<&str>) -> Stands {
+        Stands { id: id.into(), name: id.into(), wanted, doing: doing.map(Into::into), error: error.map(Into::into), ..Stands::default() }
+    }
+
+    /// A folder of the test's own under /var/tmp, removed however it ends,
+    /// with sign-in directories in it as Token Pool makes them.
+    struct Scratch(std::path::PathBuf);
+
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    impl Scratch {
+        fn new(name: &str) -> Scratch {
+            let s = Scratch(std::path::PathBuf::from(format!("/var/tmp/olo-pool-{name}-{}-{}", std::process::id(), olo_token_pool::model::now_ms())));
+            std::fs::create_dir_all(&s.0).unwrap();
+            s
+        }
+
+        /// A sign-in's private directory in it.
+        fn sign_in(&self, name: &str) -> std::path::PathBuf {
+            use std::os::unix::fs::DirBuilderExt as _;
+            let dir = self.0.join(format!("olo-pool-signin-{name}"));
+            std::fs::DirBuilder::new().mode(0o700).create(&dir).unwrap();
+            dir
+        }
+    }
+
+    /// What the hub's proxy is sent, on a channel.
+    fn listening() -> (Proxy, std::sync::mpsc::Receiver<Box<dyn std::any::Any + Send>>) {
+        let (tx, rx) = std::sync::mpsc::channel::<Box<dyn std::any::Any + Send>>();
+        let tx = std::sync::Mutex::new(tx);
+        (
+            Proxy::new(move |m| {
+                let _ = tx.lock().unwrap().send(m);
+            }),
+            rx,
+        )
+    }
+
+    fn a_hub(proxy: Proxy) -> Hub {
+        let shared = Shared::new(olo_token_pool::store::Saved::default(), None, olo_token_pool::upstream::Upstreams::fake("http://127.0.0.1:9"), || {});
+        let hosts = Hosts::demo(shared.clone(), || {});
+        Hub::new(shared, hosts, 0, proxy)
+    }
+
+    fn carried(dir: &std::path::Path, target: &str, read: bool) -> Carried {
+        Carried { provider: Provider::Claude, target: Some(target.into()), dir: dir.to_path_buf(), until_ms: olo_token_pool::model::now_ms() + 60_000, read }
+    }
+
+    fn in_play(open: &Open) -> Vec<(u64, std::path::PathBuf, bool)> {
+        open.in_play.lock().unwrap().entries.iter().map(|e| (e.op, e.carried.dir.clone(), e.carried.read)).collect()
+    }
+
+    /// A separate sign-in in play as the pool upgrades goes to the next
+    /// copy (Astra's review, 2026-11-28, #9: the copy before had it alone,
+    /// and the account never came): this copy lets go of it without its
+    /// program ended or its directory removed, the windows' state carries
+    /// it, and the next copy follows it on and reads what it wrote.
+    #[test]
+    fn a_sign_in_in_play_goes_to_the_next_copy() {
+        let scratch = Scratch::new("handover");
+        let dir = scratch.sign_in("handed");
+        let (proxy, rx) = listening();
+        // This copy: handed over as it waits. Its directory stays, nothing said.
+        let open = Arc::new(Open::default());
+        let cancel = Arc::new(signin::Cancel::default());
+        assert!(open.begin(1, carried(&dir, "acc-1", false), cancel.clone()));
+        let watch = signin::Watch::new(Provider::Claude, &dir).unwrap();
+        let f = Following { p: Provider::Claude, dir: dir.clone(), target: Some("acc-1".into()), op: 1, cancel: cancel.clone(), until: Instant::now() + Duration::from_secs(30), resumed: false };
+        let (o, pr) = (open.clone(), proxy.clone());
+        let waiting = std::thread::spawn(move || follow(f, Some(watch), &o, &pr));
+        let state: serde_json::Value = serde_json::from_str(&open.freeze().0).unwrap();
+        // (The copy took it, as it does: `signin::take`.)
+        assert!(signin::take(&dir, "h1"));
+        open.handed_over("h1");
+        waiting.join().unwrap();
+        assert!(dir.is_dir(), "a handed-over sign-in's directory removed");
+        assert!(rx.try_recv().is_err(), "a handed-over sign-in said something");
+        // The windows' state carries it, whole.
+        let back: Vec<Carried> = state["signins"].as_array().unwrap().iter().filter_map(Carried::from_json).collect();
+        assert_eq!(back.iter().map(|c| (&c.dir, c.target.as_deref(), c.read)).collect::<Vec<_>>(), [(&dir, Some("acc-1"), false)]);
+        // The next copy follows it on: waited for (its Cancel Sign-In, its
+        // time), in play there, and what the client wrote there read.
+        let mut hub = a_hub(proxy);
+        hub.resume_beneath(back, scratch.0.clone(), None);
+        assert!(hub.waiting.as_ref().is_some_and(|w| w.target.as_deref() == Some("acc-1")), "not waited for");
+        assert_eq!(in_play(&hub.open).len(), 1, "not carried on again, were it to upgrade now");
+        std::fs::write(dir.join(".credentials.json"), r#"{"claudeAiOauth":{"accessToken":"sk-ant-oat01-n","refreshToken":"sk-ant-ort01-n"}}"#).unwrap();
+        let said = rx.recv_timeout(Duration::from_secs(10)).expect("the sign-in wasn't followed on").downcast::<Msg>().unwrap();
+        let Msg::SignedIn(read) = *said else { panic!("not a sign-in read") };
+        assert!(read.resumed && read.found.as_ref().is_ok_and(|f| f.credential.access == "sk-ant-oat01-n"));
+        assert_eq!(in_play(&hub.open).iter().map(|e| e.2).collect::<Vec<_>>(), [true], "read, it's no longer timed");
+    }
+
+    /// Each sign-in in play goes over once, in the order it was begun, read
+    /// or waited for, however many there are; the next copy has each in
+    /// play in that order (the latest for an account still the latest), the
+    /// latest waited for shown; one read waits no time (Astra's review,
+    /// 2026-11-28, #7: a sign-in done and not yet saved was let go for its
+    /// wait's time; #8, Neon's #5: one held went over twice, and of those
+    /// followed on only the first went over again).
+    #[test]
+    fn every_sign_in_in_play_goes_over_once_in_order() {
+        let scratch = Scratch::new("in-order");
+        let (old, held, newest) = (scratch.sign_in("old"), scratch.sign_in("held"), scratch.sign_in("newest"));
+        let open = Open::default();
+        // (Begun 2, 7, then 9; the held one read: no longer timed.)
+        assert!(open.begin(9, carried(&newest, "acc-1", false), Arc::default()));
+        assert!(open.begin(2, carried(&old, "acc-1", false), Arc::default()));
+        assert!(open.begin(7, Carried { until_ms: 0, ..carried(&held, "acc-2", false) }, Arc::default()));
+        open.read(7);
+        let state: serde_json::Value = serde_json::from_str(&open.state()).unwrap();
+        let back: Vec<Carried> = state["signins"].as_array().unwrap().iter().filter_map(Carried::from_json).collect();
+        assert_eq!(back.iter().map(|c| (c.dir.clone(), c.read)).collect::<Vec<_>>(), [(old.clone(), false), (held.clone(), true), (newest.clone(), false)]);
+        // The next copy: all three in play, numbered in that order, the
+        // latest waited for shown, and the held one followed on at once
+        // (read: its time of no account).
+        std::fs::write(held.join(".credentials.json"), r#"{"claudeAiOauth":{"accessToken":"sk-ant-oat01-h","refreshToken":"sk-ant-ort01-h"}}"#).unwrap();
+        let (proxy, rx) = listening();
+        let mut hub = a_hub(proxy);
+        hub.resume_beneath(back, scratch.0.clone(), None);
+        let ops: Vec<(u64, std::path::PathBuf)> = in_play(&hub.open).into_iter().map(|(op, dir, _)| (op, dir)).collect();
+        assert_eq!(ops.iter().map(|(_, d)| d.clone()).collect::<Vec<_>>(), [old.clone(), held.clone(), newest.clone()]);
+        assert!(ops.windows(2).all(|w| w[0].0 < w[1].0), "not numbered in the order begun: {ops:?}");
+        assert!(hub.ops.lock().unwrap().current(ops[2].0, Some("acc-1")) && !hub.ops.lock().unwrap().current(ops[0].0, Some("acc-1")), "the older for its account taken over the newer");
+        assert!(hub.waiting.as_ref().is_some_and(|w| Arc::ptr_eq(&w.cancel, &hub.open.in_play.lock().unwrap().entries[2].cancel)), "the latest waited for isn't shown");
+        let said = rx.recv_timeout(Duration::from_secs(10)).expect("the one read wasn't followed on").downcast::<Msg>().unwrap();
+        let Msg::SignedIn(read) = *said else { panic!("not a sign-in read") };
+        assert!(read.found.as_ref().is_ok_and(|f| f.credential.access == "sk-ant-oat01-h"));
+        // Handed over again: every one, not the first alone.
+        hub.handle(Box::new(Msg::HandedOver));
+        hub.open.hand_over_rest();
+        assert!(hub.open.in_play.lock().unwrap().entries.iter().all(|e| e.cancel.handed()));
+    }
+
+    /// A sign-in in play the next copy didn't take (one from before that
+    /// ignores them) is never handed over to no one: this copy takes it back
+    /// and ends it as one given up, its directory removed; one cancelled as
+    /// the state was taken isn't in the state at all (Astra's second review,
+    /// 2026-11-28, #31 and #30).
+    #[test]
+    fn a_sign_in_the_next_copy_didnt_take_is_ended_here() {
+        let scratch = Scratch::new("untaken");
+        let dir = scratch.sign_in("untaken");
+        let (proxy, rx) = listening();
+        let open = Arc::new(Open::default());
+        let cancel = Arc::new(signin::Cancel::default());
+        assert!(open.begin(1, carried(&dir, "acc-1", false), cancel.clone()));
+        let gone = scratch.sign_in("cancelled");
+        let given_up = Arc::new(signin::Cancel::default());
+        assert!(open.begin(2, carried(&gone, "acc-2", false), given_up.clone()));
+        given_up.cancel();
+        let watch = signin::Watch::new(Provider::Claude, &dir).unwrap();
+        let f = Following { p: Provider::Claude, dir: dir.clone(), target: Some("acc-1".into()), op: 1, cancel: cancel.clone(), until: Instant::now() + Duration::from_secs(30), resumed: false };
+        let (o, pr) = (open.clone(), proxy.clone());
+        let waiting = std::thread::spawn(move || follow(f, Some(watch), &o, &pr));
+        let state: serde_json::Value = serde_json::from_str(&open.freeze().0).unwrap();
+        assert_eq!(state["signins"].as_array().unwrap().len(), 1, "a cancelled sign-in handed over");
+        open.handed_over("h2");
+        waiting.join().unwrap();
+        assert!(!cancel.handed(), "handed over to a copy that didn't take it");
+        assert!(rx.try_recv().is_err());
+        // (Removed as `Open::let_go` removes them: in the real root alone, so
+        // here out of play.)
+        assert!(in_play(&open).iter().all(|(op, _, _)| *op != 1), "left in play");
+    }
+
+    /// A hand-over asks the next copy to say it took sign-ins only where it
+    /// carries some, by one rule for both: one cancelled and still ending
+    /// is in neither (Neon's third review, 2026-11-29, #9: asked for and
+    /// not carried, the copy before waited ten seconds for nothing).
+    #[test]
+    fn a_hand_over_asks_for_what_it_carries_alone() {
+        let scratch = Scratch::new("asks");
+        let open = Open { root: Some(scratch.0.clone()), ..Open::default() };
+        let ending = Arc::new(signin::Cancel::default());
+        assert!(open.begin(1, carried(&scratch.sign_in("ending"), "acc-1", false), ending.clone()));
+        ending.cancel();
+        let (state, any) = open.freeze();
+        assert!(state.contains("\"signins\":[]"), "{state}");
+        assert!(!any, "asked to say it took what it wasn't given");
+        open.thaw();
+        assert!(open.begin(2, carried(&scratch.sign_in("waiting"), "acc-2", false), Arc::default()));
+        assert!(open.freeze().1, "not asked for one it carries");
+    }
+
+    /// The copy before's pipe is answered however the hand-over went: none
+    /// carried, or its state not come whole, at once (Neon's third review,
+    /// 2026-11-29, #9: never taken from the environment, the copy before
+    /// waited ten seconds and every program this one started had it).
+    #[test]
+    fn the_copy_befores_pipe_is_answered_whatever_came() {
+        for restored in [Some(serde_json::json!({"open": true, "signins": []})), None] {
+            let (r, w) = pipe().unwrap();
+            let (proxy, _rx) = listening();
+            let mut hub = a_hub(proxy);
+            hub.follow_on(restored.as_ref(), Some((w, "h5".into())));
+            let mut byte = [0u8; 1];
+            let t = Instant::now();
+            said_on(&r, Duration::from_secs(5));
+            assert!(t.elapsed() < Duration::from_secs(2), "{restored:?}: never answered");
+            // SAFETY: a one-byte read from our own pipe's end.
+            let n = unsafe { libc::read(std::os::fd::AsRawFd::as_raw_fd(&r), byte.as_mut_ptr().cast(), 1) };
+            assert_eq!((n, byte[0]), (1, b'1'), "{restored:?}: not said");
+        }
+    }
+
+    /// One read already, waiting on the vault, that the next copy didn't
+    /// take is removed as it's taken back here: nothing follows it any more
+    /// (a copy that handed over saves nothing), so nothing else would
+    /// remove it (Neon's third review, 2026-11-29, #9).
+    #[test]
+    fn a_read_sign_in_not_taken_is_removed_here() {
+        let scratch = Scratch::new("read-untaken");
+        let dir = scratch.sign_in("read");
+        std::fs::write(dir.join(".credentials.json"), "{}").unwrap();
+        let open = Open { root: Some(scratch.0.clone()), ..Open::default() };
+        assert!(open.begin(1, carried(&dir, "acc-1", true), Arc::default()));
+        let _ = open.freeze();
+        assert!(open.handed_over("h6").is_empty(), "waited for, with nothing to end it");
+        assert!(!dir.exists(), "its directory left on the disk");
+        assert!(in_play(&open).is_empty());
+    }
+
+    /// A copy that handed over waits, before it ends, for the sign-ins it
+    /// took back to end (their programs ended, their directories removed),
+    /// no longer than it was given (Neon's third review, 2026-11-29, #9: it
+    /// ended in the middle, a program left running).
+    #[test]
+    fn a_copy_that_handed_over_waits_for_what_it_ends() {
+        let scratch = Scratch::new("finish");
+        let open = Arc::new(Open { root: Some(scratch.0.clone()), ..Open::default() });
+        assert!(open.begin(1, carried(&scratch.sign_in("ending"), "acc-1", false), Arc::default()));
+        let none = std::sync::Weak::<Shared>::new();
+        let o = open.clone();
+        let ends = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(600));
+            o.forget(1);
+        });
+        let t = Instant::now();
+        wait_to_finish(&none, &open, &[1], Instant::now() + Duration::from_secs(10));
+        let waited = t.elapsed();
+        ends.join().unwrap();
+        assert!(waited >= Duration::from_millis(500), "ended before its sign-in had");
+        assert!(waited < Duration::from_secs(5), "waited past its sign-in's end");
+        // (No longer than it was given.)
+        assert!(open.begin(2, carried(&scratch.sign_in("stuck"), "acc-2", false), Arc::default()));
+        let t = Instant::now();
+        wait_to_finish(&none, &open, &[2], Instant::now() + Duration::from_millis(300));
+        assert!(t.elapsed() < Duration::from_secs(2), "waited past its time");
+    }
+
+    /// One read before the upgrade that can't be read here is said with no
+    /// directory to remove: its directory is left as it is, never removed
+    /// as it's said (Neon's third review, 2026-11-29, #9).
+    #[test]
+    fn a_read_sign_in_that_cant_be_read_keeps_its_directory() {
+        let scratch = Scratch::new("unreadable");
+        let dir = scratch.sign_in("unreadable");
+        let (proxy, rx) = listening();
+        let mut hub = a_hub(proxy);
+        hub.resume_beneath(vec![carried(&dir, "acc-1", true)], scratch.0.clone(), None);
+        let said = rx.recv_timeout(Duration::from_secs(10)).expect("nothing said").downcast::<Msg>().unwrap();
+        let Msg::SignedIn(read) = *said else { panic!("not a sign-in read") };
+        assert!(read.found.is_err());
+        assert!(read.separate.as_ref().is_some_and(|(_, d)| d.as_os_str().is_empty()), "its directory given to be removed");
+        hub.handle(Box::new(Msg::SignedIn(read)));
+        assert!(dir.is_dir(), "its directory removed");
+    }
+
+    /// A host's summary line fits its row whole where it can, else its
+    /// accounts counted with what's running kept, then parts dropped from
+    /// its end, whole (Opus's third look, 2026-11-29, #8).
+    #[test]
+    fn a_hosts_summary_keeps_whole_parts_and_its_live_number() {
+        let status = serde_json::json!({"accounts": [{"today": {"requests": 300}}, {"today": {"requests": 55}}], "open": [{}, {}, {}]});
+        let kept = ["Work Max".to_owned(), "Team Plus".to_owned(), "Google One AI".to_owned()];
+        let width = |t: &str| t.chars().count() as f32;
+        let full = "Keeps Work Max, Team Plus, Google One AI · 355 requests today · 3 running";
+        assert_eq!(fitted_summary(&status, &kept, None, 100.0, width), full);
+        assert_eq!(fitted_summary(&status, &kept, None, 60.0, width), "Keeps 3 accounts · 355 requests today · 3 running");
+        assert_eq!(fitted_summary(&status, &kept, None, 40.0, width), "Keeps 3 accounts · 355 requests today");
+        assert_eq!(fitted_summary(&status, &kept, None, 5.0, width), "Keeps 3 accounts");
+    }
+
+    /// A host whose pool is too old for "Never Use Usage Credits" says so
+    /// whole on its row, what to do with it, never as an error tried again
+    /// (Neon's third review, 2026-11-29, #5); other errors briefly, tried
+    /// again.
+    #[test]
+    fn a_legacy_hosts_row_says_what_to_do_whole() {
+        let why = "build’s pool is older than this Olo and may still use usage credits. Install it again to update it.";
+        assert_eq!(host_detail(why.into(), true, true), why);
+        assert_eq!(host_detail("ssh error: connect to nas.example:22 failed: No route to host".into(), true, false), "No route to host · Olo\u{a0}keeps\u{a0}trying.");
+        assert_eq!(host_detail("no room".into(), false, false), "no room");
+    }
+
+    /// A sign-in carried from the copy before is waited for no longer than
+    /// a sign-in waits from now, whatever the clock did meanwhile, and one
+    /// whose deadline is nonsense doesn't overflow (Astra's second review,
+    /// 2026-11-28, #33).
+    #[test]
+    fn a_carried_deadline_is_never_longer_than_a_wait() {
+        let scratch = Scratch::new("deadline");
+        for (name, until_ms) in [("far", olo_token_pool::model::now_ms() + 10 * 3_600_000), ("nonsense", i64::MIN)] {
+            let dir = scratch.sign_in(name);
+            let (proxy, _rx) = listening();
+            let mut hub = a_hub(proxy);
+            let c = Carried { until_ms, ..carried(&dir, "acc-1", false) };
+            hub.resume_beneath(vec![c], scratch.0.clone(), None);
+            let until = hub.waiting.as_ref().expect("not waited for").until;
+            assert!(until <= Instant::now() + SIGN_IN_WAIT, "{name}: waited past a sign-in's wait");
+            for e in hub.open.in_play.lock().unwrap().entries.iter() {
+                e.cancel.cancel();
+            }
+        }
+    }
+
+    /// While a hand-over is under way (the state taken, the copy starting)
+    /// no sign-in is begun and none let go: one begun before is in the
+    /// state, one let go meanwhile keeps its directory until this copy has
+    /// it back (the copy may be reading it), and is removed then (Astra's
+    /// review, 2026-11-28, #9).
+    #[test]
+    fn nothing_is_let_go_while_a_hand_over_is_under_way() {
+        let scratch = Scratch::new("frozen");
+        let (before, saved) = (scratch.sign_in("before"), scratch.sign_in("saved"));
+        let open = Open { root: Some(scratch.0.clone()), ..Open::default() };
+        assert!(open.begin(1, carried(&before, "acc-1", false), Arc::default()));
+        assert!(open.begin(2, carried(&saved, "acc-2", true), Arc::default()));
+        let (state, _) = open.freeze();
+        assert!(state.contains("olo-pool-signin-before") && state.contains("olo-pool-signin-saved"));
+        assert!(!open.begin(3, carried(&scratch.0.join("olo-pool-signin-later"), "acc-3", false), Arc::default()), "begun while handed over");
+        open.let_go(2, &saved);
+        assert!(saved.is_dir(), "let go while the copy may be reading it");
+        // (Handed over at last: the copy's, left as it is.)
+        // The copy never started: this one's again, what was let go removed
+        // (gone from its folder, not from the registry alone: #48).
+        open.thaw();
+        assert_eq!(in_play(&open).iter().map(|e| e.0).collect::<Vec<_>>(), [1]);
+        assert!(!saved.exists(), "what was let go meanwhile left in its folder");
+        assert!(open.begin(3, carried(&scratch.0.join("olo-pool-signin-later"), "acc-3", false), Arc::default()));
+        // Frozen for an upgrade in place whose exec failed (no thaw comes):
+        // over once the freeze runs out, what was let go removed then
+        // (Astra's second review, 2026-11-28, #31).
+        let late = scratch.sign_in("late");
+        assert!(open.begin(4, carried(&late, "acc-4", false), Arc::default()));
+        let _ = open.freeze();
+        open.let_go(4, &late);
+        assert!(late.is_dir());
+        open.in_play.lock().unwrap().frozen = Some(Instant::now());
+        assert!(open.begin(5, carried(&scratch.0.join("olo-pool-signin-later2"), "acc-5", false), Arc::default()), "still frozen after it ran out");
+        let t = Instant::now();
+        while late.exists() {
+            assert!(t.elapsed() < Duration::from_secs(10), "what was let go while frozen never removed");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    /// What's carried from the copy before is looked at on a worker, never
+    /// the window's thread, and a directory that isn't one Token Pool made,
+    /// where it makes them, is let alone, never removed, and no longer
+    /// waited for (Astra's review, 2026-11-28, #15).
+    #[test]
+    fn a_carried_directory_not_the_pools_is_let_alone() {
+        let scratch = Scratch::new("not-ours");
+        let elsewhere = Scratch::new("elsewhere");
+        let theirs = elsewhere.sign_in("theirs");
+        let (proxy, rx) = listening();
+        let mut hub = a_hub(proxy);
+        hub.resume_beneath(vec![carried(&theirs, "acc-1", false)], scratch.0.clone(), None);
+        assert!(hub.waiting.is_some());
+        let said = rx.recv_timeout(Duration::from_secs(10)).expect("nothing said").downcast::<Msg>().unwrap();
+        let Msg::WaitEnded(token) = *said else { panic!("not the wait's end") };
+        hub.handle(Box::new(Msg::WaitEnded(token)));
+        assert!(hub.waiting.is_none(), "still waited for");
+        assert!(theirs.is_dir(), "a directory not the pool's removed");
+        assert!(in_play(&hub.open).is_empty());
+    }
+
+    /// Sync All asks each host with a pool and nothing under way, says so
+    /// on the Remote Rex Hosts heading, and stops saying it the moment the last of
+    /// them has finished, well or with an error (its row says that), never
+    /// for good (Ben's, 2026-11-28: "Syncing 1 remote host…" stayed, under
+    /// Antigravity in This Computer, with the host up to date).
+    #[test]
+    fn sync_all_is_said_until_its_hosts_have_finished() {
+        let list = [host("build", true, None, None), host("dev-box", true, None, None), host("busy", true, Some("Installing"), None), host("none", false, None, None)];
+        let mut asked = Vec::new();
+        let (began, refused) = start_syncs(&list, |id| {
+            asked.push(id.to_owned());
+            Ok(())
+        });
+        assert_eq!((asked.as_slice(), refused), (&["build".to_owned(), "dev-box".to_owned()][..], None), "a busy host or one with no pool asked");
+        let mut syncing = syncs_begun(began, &list);
+        assert_eq!(syncing_note(syncing.len()).unwrap().text, "Syncing 2 hosts…");
+        // Under way (`act` marks them so as it's asked): still said.
+        let under_way = [host("build", true, Some("Carrying the accounts"), None), host("dev-box", true, Some("Upgrading"), None)];
+        assert!(!still_syncing(&mut syncing, &under_way));
+        assert_eq!(syncing.len(), 2);
+        // One done, well: one left.
+        let one_done = [host("build", true, None, None), host("dev-box", true, Some("Upgrading"), None)];
+        assert!(still_syncing(&mut syncing, &one_done));
+        assert_eq!(syncing_note(syncing.len()).unwrap().text, "Syncing 1 host…");
+        // The other done with an error: nothing more said (its row says
+        // its error, once).
+        let failed = [host("build", true, None, None), host("dev-box", true, None, Some("Couldn’t reach dev-box"))];
+        assert!(still_syncing(&mut syncing, &failed));
+        assert!(syncing.is_empty() && syncing_note(0).is_none());
+        // A host removed meanwhile is let go too.
+        let mut syncing = vec![("gone".to_owned(), 0)];
+        assert!(still_syncing(&mut syncing, &[]) && syncing.is_empty());
+        // One whose sync ended, a look begun on it since: let go, never
+        // counted on as Sync All's (Astra's second review, #46).
+        let mut syncing = vec![("build".to_owned(), 3)];
+        let looked_at = [Stands { op: 4, ..host("build", true, Some("Asking"), None) }];
+        assert!(still_syncing(&mut syncing, &looked_at) && syncing.is_empty(), "another doing counted as the sync");
+        // None could begin: why, the first refusal's.
+        let (began, refused) = start_syncs(&list[..1], |_| Err("Something is being done to build already.".into()));
+        assert!(began.is_empty());
+        assert_eq!(refused.as_deref(), Some("Something is being done to build already."));
+    }
+
+    /// The account just signed in stays in view while the window settles,
+    /// across layouts: a first that finds it in view keeps it all the same,
+    /// so the next (the window tiled smaller as it opened) brings it back
+    /// (Astra's review, 2026-11-28, #24: kept only while it had to move);
+    /// no frame is asked for only to wait; and after `REVEAL_FOR` it's let
+    /// go, as it is when another is chosen.
+    #[test]
+    fn a_revealed_account_is_kept_in_view_while_the_window_settles() {
+        let t0 = Instant::now();
+        let gone = |_: &str| false;
+        let at = Some((3, 8));
+        // Asked: placed by the first layout, drawn again.
+        let (r, again) = next_reveal(Some(Reveal::Asked("a".into())), Some("a"), gone, at, t0, |_| panic!("shown before it was placed"));
+        assert!(matches!(r, Some(Reveal::Placed(ref id, (3, 8), _)) if id == "a") && again);
+        // A layout that finds it in view: kept, nothing more drawn for it.
+        let (r, again) = next_reveal(r, Some("a"), gone, at, t0 + Duration::from_millis(100), |_| false);
+        assert!(matches!(r, Some(Reveal::Placed(..))), "let go as soon as it was in view");
+        assert!(!again, "a frame asked for only to wait");
+        // The window tiled smaller, within the time: scrolled back to it.
+        let mut shown = None;
+        let (r, again) = next_reveal(r, Some("a"), gone, at, t0 + Duration::from_millis(900), |ix| {
+            shown = Some(ix);
+            true
+        });
+        assert_eq!(shown, Some(3), "not brought back into view by the next layout");
+        assert!(matches!(r, Some(Reveal::Placed(..))) && again);
+        // Past the time: let go, before anything's shown (the person may
+        // have scrolled away since: Astra's review, #34).
+        let (r, again) = next_reveal(r, Some("a"), gone, at, t0 + REVEAL_FOR + Duration::from_millis(1), |_| panic!("scrolled back after the window settled"));
+        assert!(r.is_none() && !again);
+        // Another chosen meanwhile: let go at once.
+        let (r, again) = next_reveal(Some(Reveal::Placed("a".into(), (3, 8), t0)), Some("b"), gone, at, t0, |_| panic!("shown though another was chosen"));
+        assert!(r.is_none() && !again);
+    }
+
+    /// This computer's sign-ins read one at a time: the same one asked for
+    /// again joins it (no second read, no second prompt), another waits its
+    /// turn, a cancelled one's answer is dropped, and Cancel lets go of
+    /// those waiting too (Astra's review, 2026-11-28).
+    #[test]
+    fn this_computers_sign_ins_are_read_one_at_a_time() {
+        let mut i = Imports::default();
+        let n = |n: u64| move || n;
+        assert_eq!(i.ask(Provider::Antigravity, None, n(7)), Some(7), "the first not read");
+        assert!(i.ask(Provider::Antigravity, None, n(8)).is_none() && i.queued.is_empty(), "the same one read twice");
+        assert!(i.ask(Provider::Claude, Some("acc".into()), n(9)).is_none());
+        assert!(i.ask(Provider::Claude, Some("acc".into()), n(10)).is_none(), "queued twice");
+        assert_eq!(i.queued.len(), 1);
+        assert_eq!(i.shown(), Some(Provider::Antigravity));
+        // Its answer: the next read, with the number it was asked as (one
+        // begun since for its account is taken over it: Astra's review, #31).
+        assert_eq!(i.answered(7), (true, Some((Provider::Claude, Some("acc".into()), 9))));
+        // Cancelled: its answer dropped, those waiting let go; but its
+        // worker (and the keyring's prompt it may have up) is there till its
+        // answer comes, and none begins beside it (#31).
+        assert!(i.ask(Provider::Codex, None, n(11)).is_none());
+        assert!(i.cancel() && i.queued.is_empty());
+        assert_eq!(i.shown(), None, "said as being read after Cancel");
+        assert!(i.ask(Provider::Codex, None, n(12)).is_none(), "a second read begun beside one still running");
+        // (Asked behind the one let go: shown, with its Cancel, never
+        // seeming ignored; Neon's second review, #5.)
+        assert_eq!(i.shown(), Some(Provider::Codex), "one asked for behind a cancelled read not shown");
+        assert_eq!(i.answered(9), (false, Some((Provider::Codex, None, 12))), "a cancelled read's answer taken, or the next not read");
+        assert_eq!(i.shown(), Some(Provider::Codex));
+        assert_eq!(i.answered(12), (true, None));
+        assert_eq!(i.ask(Provider::Codex, None, n(13)), Some(13), "nothing read after it");
+        // The footer says it while it's read.
+        assert_eq!(Note::reading(Provider::Antigravity).text, "Reading Antigravity sign-in…");
+    }
+
+    /// The same account's sign-in on this computer asked for again while
+    /// the first is read: no sign-in begun for the second, so the first's
+    /// answer is still the latest for its account and taken, never dropped
+    /// with none to come (Neon's and Astra's second reviews, 2026-11-28, #5
+    /// and #34).
+    #[test]
+    fn asking_twice_never_drops_the_first_answer() {
+        let ops = std::sync::Mutex::new(Ops::default());
+        let mut i = Imports::default();
+        let target = Some("acc".to_owned());
+        let begin = || ops.lock().unwrap().begin(target.as_deref());
+        let first = i.ask(Provider::Antigravity, target.clone(), begin).expect("the first not read");
+        let begin = || ops.lock().unwrap().begin(target.as_deref());
+        assert_eq!(i.ask(Provider::Antigravity, target.clone(), begin), None);
+        assert!(ops.lock().unwrap().current(first, target.as_deref()), "the first read's answer dropped by a second click");
+    }
+
+    /// What the hub tells the window of Sync All is the Remote Rex Hosts
+    /// heading's (`Told::hosts_note`), never This Computer's note
+    /// (`Told::note`).
+    #[test]
+    fn sync_all_is_the_hosts_headings_not_this_computers() {
+        let mut syncing = vec![("build".to_owned(), 0)];
+        let told = |syncing: &[(String, u64)], said: Option<Note>| Told { hosts_note: syncing_note(syncing.len()).or(said), ..Told::default() };
+        let t = told(&syncing, None);
+        assert_eq!((t.note.as_ref(), t.hosts_note.as_ref().map(|n| n.text.as_str())), (None, Some("Syncing 1 host…")));
+        assert!(still_syncing(&mut syncing, &[host("build", true, None, None)]));
+        assert_eq!(told(&syncing, None).hosts_note, None, "said after the host had finished");
+    }
+
     /// Machines' two columns only where the hosts have a list's room: a
     /// quarter (530 × 357) and a horizontal third, not a short third
     /// (346 × 400, 349 × 357: the hosts were 70 points wide) or 450.
     #[test]
     fn machines_stack_where_two_columns_dont_fit() {
-        for (w, h) in [(346.0, 400.0), (349.0, 357.0), (450.0, 357.0), (346.0, 220.0), (640.0, 712.0), (1104.0, 760.0)] {
+        for (w, h) in [(346.0, 400.0), (349.0, 357.0), (450.0, 357.0), (346.0, 220.0), (640.0, 712.0), (900.0, 760.0)] {
             assert!(!machines_two_col(w, h), "{w} × {h}");
         }
-        for (w, h) in [(530.0, 357.0), (1104.0, 233.0), (560.0, 400.0)] {
+        // (Wide, whatever its height, too: Opus's second look, #7.)
+        for (w, h) in [(530.0, 357.0), (1104.0, 233.0), (560.0, 400.0), (1104.0, 760.0), (1400.0, 900.0)] {
             assert!(machines_two_col(w, h), "{w} × {h}");
         }
     }
@@ -4370,8 +6316,8 @@ mod tests {
         // Everything inside the page: the pop-ups, the chart at its least
         // with its axes, the table at its least, 8 apart.
         assert!(fits(quarter, GRAPH_AXES, one_line, table));
-        let least = page_height(vp(346.0, 220.0));
-        assert!(!activity_chart_fits(least, one_line, table), "220 tall: the table alone");
+        let least = page_height(vp(346.0, LEAST_TALL));
+        assert!(!activity_chart_fits(least, one_line, table), "at its least: the table alone");
         assert!(m::CONTROL_HEIGHT + 8.0 + table <= least, "the table's least inside the page");
         // Where the chart just fits, its plot as short as it goes.
         let just = m::CONTROL_HEIGHT + 8.0 + chart_least(PLOT_LEAST, one_line) + 8.0 + table;
@@ -4407,7 +6353,7 @@ mod tests {
         }
         assert_eq!(recent_kept(table, activity_page(vp(530.0, 357.0), Some(0.0))), table, "a line's box: the table's whole least");
         assert_eq!(activity_page(vp(530.0, 357.0), None), quarter);
-        let squeezed = activity_page(vp(346.0, 220.0), Some(0.0));
+        let squeezed = activity_page(vp(346.0, LEAST_TALL), Some(0.0));
         assert!(!activity_chart_fits(squeezed, one_line, picked));
         assert_eq!(recent_kept(picked, squeezed), 0.0, "the table's least never more than the page");
     }
@@ -4447,25 +6393,25 @@ mod tests {
         assert!(waited_for(current(&waiting).as_ref(), &a));
         // Another begun (`sign_in_separately` marks the first): the first's
         // result, read just before, dropped; the new one's taken.
-        a.store(true, Ordering::Relaxed);
+        a.cancel();
         waiting = Some(wait(None));
         let b = current(&waiting).unwrap();
         assert!(!waited_for(current(&waiting).as_ref(), &a));
         assert!(waited_for(current(&waiting).as_ref(), &b));
         // Cancel Sign-In (marked, none waited for): dropped.
-        b.store(true, Ordering::Relaxed);
+        b.cancel();
         waiting = None;
         assert!(!waited_for(current(&waiting).as_ref(), &b));
         // Unmarked but not the one waited for: dropped too.
         waiting = Some(wait(Some("acc-b")));
-        assert!(!waited_for(current(&waiting).as_ref(), &Arc::new(AtomicBool::new(false))));
+        assert!(!waited_for(current(&waiting).as_ref(), &Arc::new(signin::Cancel::default())));
     }
 
     #[test]
     fn signed_in_notes_say_what_to_do() {
         let n = Note::signed_in("Workspace Dev", false, true);
-        assert_eq!((n.text.as_str(), n.name_len, n.error), ("Workspace Dev joined. You can quit agy.", 13, false));
-        assert_eq!(Note::signed_in("Pat", true, true).text, "Pat signed in. You can quit agy.");
+        assert_eq!((n.text.as_str(), n.name_len, n.error), ("Workspace Dev joined. Quit agy now.", 13, false));
+        assert_eq!(Note::signed_in("Pat", true, true).text, "Pat signed in. Quit agy now.");
         assert_eq!(Note::signed_in("Pat", false, false).text, "Pat joined the pool.");
         assert_eq!(Note::signed_in("Pat", true, false).text, "Pat is signed in again.");
         let plain: Note = ("Syncing 1 remote host…".to_owned(), false).into();
@@ -4489,19 +6435,19 @@ mod tests {
         };
         let n = Note::signed_in("Workspace Development", false, true);
         assert_eq!(fitted(&n, 60.0, width, cut).as_deref(), Some(n.text.as_str()));
-        assert_eq!(fitted(&n, 35.0, width, cut).as_deref(), Some("Workspac… joined. You can quit agy."));
-        assert_eq!(fitted(&n, 20.0, width, cut), None);
+        assert_eq!(fitted(&n, 31.0, width, cut).as_deref(), Some("Workspac… joined. Quit agy now."));
+        assert_eq!(fitted(&n, 12.0, width, cut), None);
         let e: Note = ("Your keyring is locked, and Antigravity keeps its sign-in in it.".to_owned(), true).into();
         assert_eq!(fitted(&e, 30.0, width, cut).as_deref(), Some("Your keyring is locked, and…"));
         assert_eq!(fitted(&e, 3.0, width, cut), None);
         // Never "… joined": a letter of the name at least, the whole in the
         // room (Neon's review, 2026-11-28: with a point for the name, it
         // was "… joined. You can quit agy.").
-        let rest = " joined. You can quit agy.".chars().count() as f32;
+        let rest = " joined. Quit agy now.".chars().count() as f32;
         for room in [rest, rest + 0.5, rest + 1.0, rest + 1.5] {
             assert_eq!(fitted(&n, room, width, cut), None, "{room}");
         }
-        assert_eq!(fitted(&n, rest + 2.0, width, cut).as_deref(), Some("W… joined. You can quit agy."));
+        assert_eq!(fitted(&n, rest + 2.0, width, cut).as_deref(), Some("W… joined. Quit agy now."));
         // The wait: the same words at every width, its time last.
         let w = Note::waiting(Provider::Antigravity, "4:12");
         assert_eq!(w.text, "Waiting for agy in Terminal… 4:12 left");
@@ -4587,6 +6533,12 @@ mod tests {
         let (said, discarded) = (std::cell::RefCell::new(Vec::new()), Cell::new(0));
         keep_taken(&shared, "acc-q", || discarded.set(discarded.get() + 1), |unsaved| said.borrow_mut().push(unsaved), || panic!("waited"));
         assert_eq!((said.into_inner(), discarded.get()), (vec![None], 1));
+        // In a copy that handed over (saving nothing): nothing said, its
+        // copy left for the next copy to take in.
+        shared.drain.retire();
+        let (said, discarded) = (std::cell::RefCell::new(Vec::new()), Cell::new(0));
+        keep_taken(&shared, "acc-q", || discarded.set(discarded.get() + 1), |unsaved| said.borrow_mut().push(unsaved), || panic!("waited"));
+        assert_eq!((said.into_inner(), discarded.get()), (vec![], 0), "a handed-over sign-in's only copy removed");
     }
 
     /// Sign-ins taken in one after another, in the order they came, each
@@ -4652,7 +6604,7 @@ mod tests {
     /// "Opening…" for ever).
     #[test]
     fn sign_ins_wait_in_order_for_the_accounts() {
-        let read = |op: u64| Read { found: Err(format!("{op}")), target: None, op, separate: None, unlocked: false };
+        let read = |op: u64| Read { found: Err(format!("{op}")), target: None, op, separate: None, unlocked: false, resumed: false };
         let mut held = Held::default();
         held.hold(read(1), 3);
         held.hold(read(2), 3);

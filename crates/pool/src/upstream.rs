@@ -560,25 +560,17 @@ fn agy_bucket(b: &Value, group: &str) -> Option<Window> {
         0.0
     };
     let resets_at = timestamp(&b["resetTime"]);
-    // Honor explicit `models` / `modelIds` arrays on the bucket first,
-    // falling back to inferring from bucketId / group / displayName only when
-    // no explicit model scope is given.
+    // The models the bucket names, each its own (`agy_family`: one
+    // generation's Flash is never another's, Astra's review, 2026-11-28);
+    // only a bucket that names none is scoped by what it's called
+    // (bucketId, group, displayName: a group known to share its quota).
     let mut models: Vec<String> = Vec::new();
     for key in ["models", "modelIds"] {
         if let Some(arr) = b.get(key).and_then(Value::as_array) {
             for m in arr.iter().filter_map(Value::as_str).map(str::trim).filter(|s| !s.is_empty()) {
-                let inferred = crate::model::infer_agy_models(m);
-                if inferred.is_empty() {
-                    let fam = crate::model::model_family(m);
-                    if !fam.is_empty() && !models.contains(&fam) {
-                        models.push(fam);
-                    }
-                } else {
-                    for f in inferred {
-                        if !models.contains(&f) {
-                            models.push(f);
-                        }
-                    }
+                let fam = crate::model::agy_family(m);
+                if !fam.is_empty() && !models.contains(&fam) {
+                    models.push(fam);
                 }
             }
         }
@@ -589,42 +581,28 @@ fn agy_bucket(b: &Value, group: &str) -> Option<Window> {
     Some(Window { name, label, used, resets_at, models })
 }
 
-/// Group a model id from `/v1internal:fetchAvailableModels` into a clean display
-/// bucket when `retrieveUserQuotaSummary` returns no buckets.
-fn agy_model_group(model_id: &str) -> (String, String, Vec<String>) {
-    let scoped = crate::model::infer_agy_models(model_id);
-    if scoped.iter().any(|s| s == "opus") {
-        ("models:opus".into(), "Claude Opus".into(), vec!["opus".into()])
-    } else if scoped.iter().any(|s| s == "sonnet") {
-        ("models:sonnet".into(), "Claude Sonnet".into(), vec!["sonnet".into()])
-    } else if scoped.iter().any(|s| s == "haiku") {
-        ("models:haiku".into(), "Claude Haiku".into(), vec!["haiku".into()])
-    } else if scoped.iter().any(|s| s == "fable") {
-        ("models:fable".into(), "Claude Fable".into(), vec!["fable".into()])
-    } else if scoped.iter().any(|s| s == "claude") {
-        ("models:claude".into(), "Claude".into(), vec!["claude".into()])
-    } else if scoped.iter().any(|s| s == "gemini-neon") {
-        ("models:gemini_neon".into(), "Gemini Neon".into(), vec!["gemini-neon".into()])
-    } else if scoped.iter().any(|s| s == "gemini-pro") {
-        ("models:gemini_pro".into(), "Gemini Pro".into(), vec!["gemini-pro".into()])
-    } else if scoped.iter().any(|s| s == "gemini-flash") {
-        ("models:gemini_flash".into(), "Gemini Flash".into(), vec!["gemini-flash".into()])
-    } else if scoped.iter().any(|s| s == "gemini") {
-        ("models:gemini".into(), "Gemini".into(), vec!["gemini".into()])
-    } else if scoped.iter().any(|s| s == "gpt") {
-        ("models:gpt".into(), "GPT".into(), vec!["gpt".into()])
-    } else {
-        let fam = crate::model::model_family(model_id);
-        let title = words(&fam.replace('-', "_"));
-        (format!("models:{}", slug(&fam)), if title.is_empty() { fam.clone() } else { title }, vec![fam])
-    }
+/// A model of `/v1internal:fetchAvailableModels` as a window of its own,
+/// when `retrieveUserQuotaSummary` returns no buckets: by its own id
+/// (`agy_family`), never folded into its kind ("Gemini Pro" for every Pro,
+/// the tightest of them for all: Astra's review, 2026-11-28), named as the
+/// provider names it (`displayName`), else by its id's words.
+fn agy_model_window(model_id: &str, display: &str) -> (String, String, Vec<String>) {
+    let fam = crate::model::agy_family(model_id);
+    let label = match display.trim() {
+        "" => {
+            let title = words(&fam.replace('-', "_"));
+            if title.is_empty() { fam.clone() } else { title }
+        }
+        shown => shown.to_owned(),
+    };
+    (format!("models:{}", slug(&fam)), label, vec![fam])
 }
 
 /// Fallback window parsing from `/v1internal:fetchAvailableModels`
-/// (`models.<id>.quotaInfo.{remainingFraction, resetTime}`). Always preserves
-/// per-family bucket identities (never invents a fake shared window across
-/// unrelated models, and keeps `(used, resets_at)` paired from the tightest
-/// entry in each family).
+/// (`models.<id>.quotaInfo.{remainingFraction, resetTime}`): a window for
+/// each model (its effort's and preview's ids one model,
+/// [`agy_model_window`]), never a shared one invented across models, its
+/// `(used, resets_at)` kept paired from the tightest of its ids.
 fn parse_agy_available_models(d: &Value) -> Vec<Window> {
     let Some(map) = d["models"].as_object() else { return Vec::new() };
     let mut by_group: std::collections::BTreeMap<String, Window> = std::collections::BTreeMap::new();
@@ -638,13 +616,13 @@ fn parse_agy_available_models(d: &Value) -> Vec<Window> {
             0.0
         };
         let resets_at = timestamp(&qi["resetTime"]);
-        let (name, label, models) = agy_model_group(id);
+        let (name, label, models) = agy_model_window(id, info["displayName"].as_str().unwrap_or(""));
         by_group
             .entry(name.clone())
             .and_modify(|w| {
-                // Keep (used, resets_at) paired from the tightest model in the
-                // group instead of mixing max used from one model with earliest
-                // reset from another.
+                // Keep (used, resets_at) paired from the tightest of the
+                // model's ids instead of mixing max used from one with
+                // earliest reset from another.
                 let replace = used > w.used || ((used - w.used).abs() < 1e-6 && resets_at.is_some() && w.resets_at.is_none_or(|cur| resets_at.unwrap() < cur));
                 if replace {
                     w.used = used;
@@ -1337,7 +1315,7 @@ pub fn agy_rejection(h: &axum::http::HeaderMap, body: &[u8], family: &str, now: 
                     quota_evidence = true;
                 }
                 if let Some(m) = meta["model"].as_str().map(str::trim).filter(|s| !s.is_empty()) {
-                    named_model = Some(crate::model::model_family(m));
+                    named_model = Some(crate::model::agy_family(m));
                 }
             }
         }
@@ -1848,8 +1826,11 @@ mod tests {
             ]
         });
         let (sub_ws, _) = parse_usage(Provider::Antigravity, &sub);
-        assert!(sub_ws[0].applies_to("opus") && !sub_ws[0].applies_to("sonnet"), "Claude Opus bucket must not match Sonnet: {:?}", sub_ws[0].models);
-        assert!(sub_ws[1].applies_to("gemini-flash") && sub_ws[1].applies_to("sonnet") && !sub_ws[1].applies_to("opus"), "{:?}", sub_ws[1].models);
+        let fam = |m: &str| crate::model::request_family(Provider::Antigravity, m);
+        assert!(sub_ws[0].applies_to(&fam("claude-opus-4-5-thinking")) && !sub_ws[0].applies_to(&fam("claude-sonnet-4-6")), "Claude Opus bucket must not match Sonnet: {:?}", sub_ws[0].models);
+        assert_eq!(sub_ws[1].models, vec!["gemini-3-flash", "claude-sonnet-4-6"]);
+        assert!(sub_ws[1].applies_to(&fam("gemini-3-flash-minimal")) && sub_ws[1].applies_to(&fam("claude-sonnet-4-6-thinking")), "{:?}", sub_ws[1].models);
+        assert!(!sub_ws[1].applies_to(&fam("claude-opus-4-5")) && !sub_ws[1].applies_to(&fam("gemini-3.5-flash")) && !sub_ws[1].applies_to(&fam("claude-sonnet-4-5")), "{:?}", sub_ws[1].models);
 
         // 4. `RATE_LIMIT_EXCEEDED` is capacity-only; bare unrecognized 429 returns None.
         let rle = json!({"error": {"code": 429, "status": "RESOURCE_EXHAUSTED", "details": [{"@type": "type.googleapis.com/google.rpc.ErrorInfo", "reason": "RATE_LIMIT_EXCEEDED"}, {"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": "7s"}]}});
@@ -1901,5 +1882,50 @@ mod tests {
 
         // 5. URL encoding for Google OAuth form-urlencoded refresh.
         assert_eq!(url_encode("1//0abc+def/ghi=jkl"), "1%2F%2F0abc%2Bdef%2Fghi%3Djkl");
+    }
+
+    /// A bucket or a model the provider names holds up that model alone:
+    /// another generation of its kind (a Flash, a Pro) still serves, and the
+    /// model-list fallback keeps each model's own capacity (Astra's review,
+    /// 2026-11-28: `gemini-3-flash` became `gemini-flash`, and every Pro one
+    /// tightest quota).
+    #[test]
+    fn antigravity_keeps_each_models_own_quota() {
+        let t = 1_000;
+        let fam = |m: &str| crate::model::request_family(Provider::Antigravity, m);
+        // An explicit bucket for one Flash, used up.
+        let summary = json!({"buckets": [{"bucketId": "b_flash3:5h", "displayName": "Gemini Flash", "models": ["gemini-3-flash"], "remainingFraction": 0.0, "resetTime": "2026-12-01T12:00:00Z"}]});
+        let (ws, _) = parse_usage(Provider::Antigravity, &summary);
+        assert_eq!(ws[0].models, vec!["gemini-3-flash"]);
+        let mut a = crate::model::Account::new("a".into(), "a".into(), Provider::Antigravity);
+        a.windows = ws;
+        assert!(crate::schedule::blocked_until(&a, &fam("gemini-3-flash-minimal"), t).is_some(), "the model it names waits");
+        assert!(crate::schedule::blocked_until(&a, &fam("gemini-3.5-flash"), t).is_none(), "another generation's Flash still serves");
+        // A bucket named for a group (no models listed) is the group's.
+        let group = json!({"buckets": [{"bucketId": "g_gemini_flash:5h", "displayName": "Gemini Flash", "remainingFraction": 0.0, "resetTime": "2026-12-01T12:00:00Z"}]});
+        a.windows = parse_usage(Provider::Antigravity, &group).0;
+        assert!(crate::schedule::blocked_until(&a, &fam("gemini-3.5-flash"), t).is_some(), "a group's bucket holds its every model");
+        // The fallback: two Pros, two windows, each its own.
+        let avail = json!({"models": {
+            "gemini-3-pro-high": {"displayName": "Gemini 3 Pro", "quotaInfo": {"remainingFraction": 0.0, "resetTime": "2026-12-01T12:00:00Z"}},
+            "gemini-3-pro-low": {"quotaInfo": {"remainingFraction": 0.5, "resetTime": "2026-12-01T13:00:00Z"}},
+            "gemini-3.5-pro": {"quotaInfo": {"remainingFraction": 0.9, "resetTime": "2026-12-01T12:00:00Z"}}
+        }});
+        let ws = parse_usage(Provider::Antigravity, &avail).0;
+        assert_eq!(ws.len(), 2, "{ws:?}");
+        let three = ws.iter().find(|w| w.applies_to(&fam("gemini-3-pro"))).unwrap();
+        assert_eq!((three.name.as_str(), three.used), ("models:gemini-3-pro", 100.0), "its ids one model, the tightest kept");
+        assert_eq!(three.label, "Gemini 3 Pro");
+        let later = ws.iter().find(|w| w.applies_to(&fam("gemini-3.5-pro"))).unwrap();
+        assert!((later.used - 10.0).abs() < 0.01 && later.name != three.name, "{later:?}");
+        a.windows = ws;
+        assert!(crate::schedule::blocked_until(&a, &fam("gemini-3.5-pro"), t).is_none());
+        // A refusal naming its model is that model's.
+        let body = serde_json::to_vec(&json!({"error": {"code": 429, "details": [{"@type": "type.googleapis.com/google.rpc.ErrorInfo", "reason": "QUOTA_EXHAUSTED", "metadata": {"model": "claude-sonnet-4-6-thinking", "quotaResetDelay": "60s"}}]}})).unwrap();
+        let rej = agy_rejection(&axum::http::HeaderMap::new(), &body, &fam("claude-sonnet-4-6"), t).unwrap();
+        assert_eq!(rej.model_family, "claude-sonnet-4-6");
+        // Claude's and Codex's requests keep their kinds.
+        assert_eq!(crate::model::request_family(Provider::Claude, "claude-sonnet-4-6"), "sonnet");
+        assert_eq!(crate::model::request_family(Provider::Codex, "gpt-6-astra[1m]"), "gpt-6-astra");
     }
 }

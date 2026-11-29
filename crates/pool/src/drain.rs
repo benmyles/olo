@@ -128,6 +128,27 @@ fn predecessor_from_env() -> Option<Predecessor> {
     Some(Predecessor::Pid(pid, started(pid)?, Instant::now()))
 }
 
+/// `fds` (close-on-exec here, and kept open until `cmd` has started)
+/// inherited by the program `cmd` starts and by nothing else: their
+/// close-on-exec cleared in its process alone, between its fork and its
+/// exec, so a program another thread starts meanwhile never has them.
+pub fn inherited_by(cmd: &mut std::process::Command, fds: Vec<RawFd>) {
+    use std::os::unix::process::CommandExt as _;
+    // SAFETY: between fork and exec only fcntl, which is
+    // async-signal-safe, on descriptor numbers the parent holds open
+    // across the spawn (the child has the same).
+    unsafe {
+        cmd.pre_exec(move || {
+            for &fd in &fds {
+                if libc::fcntl(fd, libc::F_SETFD, 0) != 0 {
+                    return Err(std::io::Error::last_os_error());
+                }
+            }
+            Ok(())
+        });
+    }
+}
+
 /// Whether the other end of pipe `fd` is closed: nobody holds it any more.
 fn hung_up(fd: &OwnedFd) -> bool {
     let mut p = libc::pollfd { fd: fd.as_raw_fd(), events: libc::POLLIN, revents: 0 };
@@ -198,10 +219,11 @@ impl Drain {
     }
 
     /// Retiring: the descriptor to hand the copy started now (inherited by
-    /// it, named to it in `FINISHING_ENV`, and let go here once it has
-    /// started), by which it knows this copy is still finishing: the read
-    /// end of a pipe whose other end is kept here until [`Drain::finished`],
-    /// or until this process ends or becomes another program (the keeper).
+    /// it alone, [`inherited_by`], named to it in `FINISHING_ENV`, and let
+    /// go here once it has started), by which it knows this copy is still
+    /// finishing: the read end of a pipe whose other end is kept here until
+    /// [`Drain::finished`], or until this process ends or becomes another
+    /// program (the keeper). Both ends close-on-exec here.
     pub fn finishing(&self) -> Option<OwnedFd> {
         let mut fds = [0; 2];
         // SAFETY: pipe2 into two ints, each then owned once; fcntl on one.
@@ -213,7 +235,7 @@ impl Drain {
         };
         // SAFETY: as above. (Its end here never waits: what's told the
         // new copy, `tell`, is dropped rather than wait for it.)
-        if unsafe { libc::fcntl(r.as_raw_fd(), libc::F_SETFD, 0) } != 0 || unsafe { libc::fcntl(w.as_raw_fd(), libc::F_SETFL, libc::O_NONBLOCK) } != 0 {
+        if unsafe { libc::fcntl(w.as_raw_fd(), libc::F_SETFL, libc::O_NONBLOCK) } != 0 {
             return None;
         }
         *self.finishing.lock().unwrap() = Some(w);
@@ -260,27 +282,31 @@ impl Drain {
         self.finishing.lock().unwrap().take();
     }
 
-    /// The listening sockets, made inheritable, as `LISTENERS_ENV` names
-    /// them, for a new copy started now; [`Drain::sealed`] makes them
-    /// close-on-exec again once it has.
-    pub fn for_a_copy(&self) -> Option<String> {
-        let kept = self.listeners.lock().unwrap();
-        let mut named = Vec::new();
-        for (port, fd) in kept.iter() {
-            // SAFETY: fcntl on a descriptor we own.
-            if unsafe { libc::fcntl(fd.as_raw_fd(), libc::F_SETFD, 0) } == 0 {
-                named.push(format!("{port}={}", fd.as_raw_fd()));
-            }
-        }
+    /// The listening sockets as `LISTENERS_ENV` names them (`PORT=FD`,
+    /// comma separated), none if there are none.
+    pub fn named(&self) -> Option<String> {
+        let named: Vec<String> = self.listeners.lock().unwrap().iter().map(|(port, fd)| format!("{port}={}", fd.as_raw_fd())).collect();
         (!named.is_empty()).then(|| named.join(","))
     }
 
-    /// The listening sockets close-on-exec again (after [`Drain::for_a_copy`]).
-    pub fn sealed(&self) {
-        for (_, fd) in self.listeners.lock().unwrap().iter() {
-            // SAFETY: fcntl on a descriptor we own.
-            unsafe { libc::fcntl(fd.as_raw_fd(), libc::F_SETFD, libc::FD_CLOEXEC) };
+    /// The listening sockets handed to the new copy `cmd` starts: named to
+    /// it (`LISTENERS_ENV`) and inherited by it alone ([`inherited_by`]),
+    /// never made inheritable here, where a Terminal or any other program
+    /// started meanwhile (a sign-in's, a client's) would have kept the
+    /// pool's ports open for its life (Astra's review, 2026-11-28, #13).
+    /// False: none to hand over. Kept here until the copy has started.
+    ///
+    /// Their names and descriptors are of one look at them, under one lock
+    /// (Astra's review, #24: a listener kept between two looks went to the
+    /// copy unnamed).
+    pub fn for_a_copy(&self, cmd: &mut std::process::Command) -> bool {
+        let (named, fds): (Vec<String>, Vec<RawFd>) = self.listeners.lock().unwrap().iter().map(|(port, fd)| (format!("{port}={}", fd.as_raw_fd()), fd.as_raw_fd())).unzip();
+        if named.is_empty() {
+            return false;
         }
+        cmd.env(LISTENERS_ENV, named.join(","));
+        inherited_by(cmd, fds);
+        true
     }
 
     /// The upgrade didn't happen (the new version wouldn't start): take
@@ -290,12 +316,6 @@ impl Drain {
             return;
         }
         *self.began.lock().unwrap() = None;
-        for (_, fd) in self.listeners.lock().unwrap().iter() {
-            // SAFETY: fcntl on a descriptor we own.
-            unsafe { libc::fcntl(fd.as_raw_fd(), libc::F_SETFD, libc::FD_CLOEXEC) };
-        }
-        // SAFETY: as in `hand_over`.
-        unsafe { std::env::remove_var(LISTENERS_ENV) };
         self.stop.send_replace(false);
         tracing::warn!("pool: the upgrade didn't come; taking connections again");
     }
@@ -374,25 +394,6 @@ impl Drain {
         match listener.as_fd().try_clone_to_owned() {
             Ok(fd) => self.listeners.lock().unwrap().push((port, fd)),
             Err(e) => tracing::warn!("pool: can't keep the listener on {port} to hand over: {e}"),
-        }
-    }
-
-    /// Ready the listening sockets for the new version: inherited across
-    /// its exec, named in `LISTENERS_ENV`. Only right before it.
-    pub fn hand_over(&self) {
-        let kept = self.listeners.lock().unwrap();
-        let mut named = Vec::new();
-        for (port, fd) in kept.iter() {
-            // SAFETY: fcntl on a descriptor we own.
-            let ok = unsafe { libc::fcntl(fd.as_raw_fd(), libc::F_SETFD, 0) } == 0;
-            if ok {
-                named.push(format!("{port}={}", fd.as_raw_fd()));
-            }
-        }
-        if !named.is_empty() {
-            // SAFETY: set just before the exec, with nothing else reading
-            // the environment by then.
-            unsafe { std::env::set_var(LISTENERS_ENV, named.join(",")) };
         }
     }
 
@@ -586,6 +587,35 @@ mod tests {
         assert!(d.busy());
         d.tunnel_closed();
         assert!(!d.busy());
+    }
+
+    /// The listening sockets and the finishing pipe go to the copy started
+    /// for them and to nothing else: close-on-exec here throughout, so a
+    /// program started meanwhile (a Terminal) never holds the pool's ports
+    /// (Astra's review, 2026-11-28, #13).
+    #[test]
+    fn listeners_are_inherited_by_the_copy_alone() {
+        let d = Drain::default();
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        d.keep(l.local_addr().unwrap().port(), &l);
+        let named = d.named().unwrap();
+        let fd: RawFd = named.split_once('=').unwrap().1.parse().unwrap();
+        let pipe = d.finishing().unwrap();
+        let has = |fds: &[RawFd]| {
+            let mut c = std::process::Command::new("/bin/sh");
+            c.arg("-c").arg(fds.iter().map(|f| format!("test -e /proc/self/fd/{f}")).collect::<Vec<_>>().join(" && "));
+            c
+        };
+        let mut copy = has(&[fd, pipe.as_raw_fd()]);
+        assert!(d.for_a_copy(&mut copy));
+        inherited_by(&mut copy, vec![pipe.as_raw_fd()]);
+        // SAFETY: fcntl on descriptors this test holds open.
+        let cloexec = |fd: RawFd| unsafe { libc::fcntl(fd, libc::F_GETFD) } & libc::FD_CLOEXEC != 0;
+        assert!(cloexec(fd) && cloexec(pipe.as_raw_fd()), "made inheritable here");
+        assert!(copy.status().unwrap().success(), "the copy hasn't them");
+        assert!(cloexec(fd) && cloexec(pipe.as_raw_fd()), "inheritable here after the copy started");
+        assert!(!has(&[fd]).status().unwrap().success(), "another program has the listener");
+        assert!(!has(&[pipe.as_raw_fd()]).status().unwrap().success(), "another program has the pipe");
     }
 
     #[test]

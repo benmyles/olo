@@ -253,6 +253,59 @@ async fn redeems_a_credit_when_all_are_out() {
     assert_eq!((a.redeeming.is_none(), a.cooldown_until), (true, None));
 }
 
+/// "Never use usage credits" (the person's switch): with every account
+/// out and no reset to claim, the pool stops (a 429, with the soonest
+/// reset) rather than turn to an account on its usage credits; the one
+/// answer paid for as an account tips over is all (Claude says so only
+/// in it). Turned off, the last resort is back.
+#[tokio::test(flavor = "multi_thread")]
+async fn never_using_usage_credits_stops_the_pool_instead() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    // "a" answers from usage credits, "b" refuses; no reset to claim.
+    let paid_for = Arc::new(AtomicUsize::new(0));
+    let n = paid_for.clone();
+    let fake = Router::new()
+        .route(
+            "/v1/messages",
+            post(move |h: HeaderMap| {
+                let paid_for = n.clone();
+                async move {
+                    let limits = |status: &str| {
+                        Response::builder()
+                            .header("anthropic-ratelimit-unified-status", status)
+                            .header("anthropic-ratelimit-unified-overage-status", "allowed")
+                            .header("anthropic-ratelimit-unified-representative-claim", "five_hour")
+                            .header("anthropic-ratelimit-unified-reset", (now() + 3600).to_string())
+                    };
+                    if token(&h) == "a" {
+                        paid_for.fetch_add(1, Ordering::SeqCst);
+                        limits("rejected").header("content-type", "application/json").body(Body::from(r#"{"usage":{"input_tokens":3,"output_tokens":4}}"#)).unwrap()
+                    } else {
+                        limits("rejected").status(429).body(Body::from("{}")).unwrap()
+                    }
+                }
+            }),
+        )
+        .route("/api/oauth/usage", get(|| async { axum::Json(json!({"seven_day": {"utilization": 40.0, "resets_at": now() + 90000}})) }));
+    let (shared, addr, _) = out_of_quota(&["a", "b"], &[], fake).await;
+    shared.pool.lock().unwrap().saved.accounts.iter_mut().for_each(|a| a.windows[0].used = 10.0);
+    shared.set_never_credits(true);
+    assert!(shared.never_credits() && shared.snapshot().saved.never_credits, "not kept with the accounts");
+    // "a" tips over: that answer is paid (Claude says so only in it), and
+    // the pool knows.
+    assert_eq!(ask_claude(addr).await, (200, "a".into()));
+    assert_eq!(paid_for.load(Ordering::SeqCst), 1);
+    // "b" refused, nothing to claim: the pool stops, never "a" on credits.
+    let (status, who) = ask_claude(addr).await;
+    assert_eq!((status, who.as_str()), (429, ""), "answered from usage credits though they're never used");
+    assert_eq!(ask_claude(addr).await.0, 429);
+    assert_eq!(paid_for.load(Ordering::SeqCst), 1, "usage credits spent");
+    // Turned off again: "a" on its credits, the last resort, as before.
+    shared.set_never_credits(false);
+    assert_eq!(ask_claude(addr).await, (200, "a".into()));
+    assert_eq!(paid_for.load(Ordering::SeqCst), 2);
+}
+
 /// Usage credits come last (Ben, 2026-11-26: "instead of switching to
 /// another account or using a reset token pool is letting the clients
 /// use usage credits first"). Claude goes on answering an account whose
@@ -2642,4 +2695,117 @@ async fn a_refusal_of_an_old_sign_in_signs_out_nothing_newer() {
             assert!(signed_out.is_some(), "a refused sign-in left signed in");
         }
     }
+}
+
+/// Signed in as another account between a request's tries (here, as its
+/// compressed body is refused, before it goes again plain): what goes next
+/// goes with the new sign-in's token, chosen again for it, never the old
+/// one's token under the new one's name (Neon's and Astra's second
+/// reviews, 2026-11-28, #1 and #23: A's 429 was then written on B).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_request_never_sends_an_old_sign_ins_token_as_the_new_ones() {
+    // What reached the fake: (content-encoding, token).
+    type Got = Arc<Mutex<Vec<(Option<String>, String)>>>;
+    let got: Got = Default::default();
+    let pool: Arc<std::sync::OnceLock<Arc<Shared>>> = Default::default();
+    let fake = Router::new().route(
+        "/responses",
+        post({
+            let (got, pool) = (got.clone(), pool.clone());
+            move |h: HeaderMap| {
+                let (got, pool) = (got.clone(), pool.clone());
+                async move {
+                    let coding = h.get("content-encoding").and_then(|v| v.to_str().ok()).map(str::to_owned);
+                    got.lock().unwrap().push((coding.clone(), token(&h)));
+                    if coding.is_some() {
+                        // (Signed in as another account as the old one's
+                        // compressed body is refused.)
+                        if token(&h) == "ok"
+                            && let Some(s) = pool.get()
+                        {
+                            let said = gateway::SignedInAs { email: Some("sam@example.com".into()), plan: None, org: None, separate: false };
+                            s.reauth_as("a", cred("other"), said).unwrap();
+                        }
+                        return Response::builder().status(400).header("content-type", "application/json").body(Body::from(r#"{"detail":"Bad Request"}"#)).unwrap();
+                    }
+                    Response::builder()
+                        .header("content-type", "text/event-stream")
+                        .body(Body::from("data: {\"type\":\"response.completed\",\"response\":{\"usage\":{\"input_tokens\":9,\"output_tokens\":2}}}\n\n"))
+                        .unwrap()
+                }
+            }
+        }),
+    );
+    let base = format!("http://{}", serve(fake).await);
+    let up = Upstreams {
+        claude: base.clone(),
+        codex: base.clone(),
+        chatgpt: base.clone(),
+        agy: base.clone(),
+        agy_prod: base.clone(),
+        claude_oauth: format!("{base}/oauth"),
+        codex_oauth: format!("{base}/oauth"),
+        agy_oauth: format!("{base}/oauth"),
+        origin: None,
+    };
+    let mut saved = Saved::default();
+    let mut a = Account::new("a".into(), "a".into(), Provider::Codex);
+    (a.created, a.email) = (1, Some("pat@example.com".into()));
+    saved.accounts.push(a);
+    saved.credentials.insert("a".into(), cred("ok"));
+    let shared = Shared::new(saved, None, up, || {});
+    let _ = pool.set(shared.clone());
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = l.local_addr().unwrap();
+    let app = gateway::router(shared.clone(), addr.port());
+    tokio::spawn(async move { axum::serve(l, app).await.unwrap() });
+    let json = serde_json::to_vec(&json!({"model": "gpt-6-astra", "input": []})).unwrap();
+    let packed = zstd::encode_all(&json[..], 3).unwrap();
+    let r = reqwest::Client::new().post(format!("http://{addr}/codex/v1/responses")).header("content-type", "application/json").header("content-encoding", "zstd").body(packed).send().await.unwrap();
+    assert_eq!(r.status(), 200);
+    let got = got.lock().unwrap().clone();
+    assert_eq!(got[0].1, "ok");
+    assert!(got.iter().skip(1).all(|(_, t)| t == "other"), "the old sign-in's token sent after it was signed in as another: {got:?}");
+}
+
+/// Signed in as another account while its reset claim renews its sign-in:
+/// the claim is given up, never made with the old one's grant as the new
+/// one's, nor anything of it settled on the new one (Neon's and Astra's
+/// second reviews, 2026-11-28, #2 and #24: the identity was taken only as
+/// the intent was kept, after the renewal and the profile read, and A's
+/// grant was claimed with B's sign-in).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_claim_is_given_up_when_its_account_is_signed_in_as_another() {
+    let state = claims_state();
+    let grants = [("a", "ga")];
+    let pool: Arc<std::sync::OnceLock<Arc<Shared>>> = Default::default();
+    let p2 = pool.clone();
+    let fake = claims_fake(state.clone(), grants.to_vec(), std::time::Duration::ZERO, Arc::new(|_, _, _| (200, json!({"result": "reset"})))).route(
+        "/oauth",
+        post(move || {
+            let p2 = p2.clone();
+            async move {
+                // (Signed in as another account as the old one's sign-in
+                // is renewed.)
+                if let Some(s) = p2.get() {
+                    let said = gateway::SignedInAs { email: Some("sam@example.com".into()), plan: None, org: None, separate: false };
+                    s.reauth_as("a", cred("b"), said).unwrap();
+                }
+                axum::Json(json!({"access_token": "a2", "refresh_token": "r-a2", "expires_in": 3600}))
+            }
+        }),
+    );
+    let (shared, addr, _) = out_of_quota(&["a"], &grants, fake).await;
+    let _ = pool.set(shared.clone());
+    {
+        let mut p = shared.pool.lock().unwrap();
+        p.account_mut("a").unwrap().email = Some("pat@example.com".into());
+        // (Due to be renewed as the claim gets it.)
+        p.saved.credentials.insert("a".into(), Credential { access: "a".into(), refresh: Some("r-a".into()), expires_at: Some(now() + 30), account_id: None });
+    }
+    let _ = ask_claude(addr).await;
+    assert!(claimed_grants(&state).is_empty(), "the old account's grant claimed after it was signed in as another");
+    let p = shared.snapshot();
+    let a = p.account("a").unwrap();
+    assert_eq!((a.email.as_deref(), &a.redeeming), (Some("sam@example.com"), &None), "the old account's claim left on the new one");
 }

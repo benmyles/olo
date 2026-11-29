@@ -45,7 +45,7 @@ pub fn more(accounts: &[Account], provider: Provider, family: &str, serving: Opt
             return true;
         }
         // Capacity-backed-off accounts cannot be automatically claimed right now.
-        if a.capacity_until.is_some_and(|c| c > now) || (!family.is_empty() && a.capacity_cooldowns.get(family).is_some_and(|&c| c > now)) {
+        if a.capacity_until.is_some_and(|c| c > now) || (!family.is_empty() && crate::model::wait_for(&a.capacity_cooldowns, family, now, |&c| c).is_some()) {
             return false;
         }
         // Match the scheduler's claim predicate: when `a` has exhausted windows
@@ -178,7 +178,7 @@ pub fn report_for(provider: Provider, d: &mut Value, has_more: impl Fn(&str) -> 
                 for key in ["models", "modelIds"] {
                     if let Some(arr) = obj.get(key).and_then(Value::as_array) {
                         for m in arr.iter().filter_map(Value::as_str) {
-                            let f = crate::model::model_family(m);
+                            let f = crate::model::agy_family(m);
                             if !f.is_empty() && !fams.contains(&f) {
                                 fams.push(f);
                             }
@@ -217,7 +217,7 @@ pub fn report_for(provider: Provider, d: &mut Value, has_more: impl Fn(&str) -> 
                 }
             }
             for (model_id, av) in d.get_mut("modelAvailabilities").and_then(Value::as_object_mut).into_iter().flatten() {
-                let fam = crate::model::model_family(model_id);
+                let fam = crate::model::agy_family(model_id);
                 if has_more(&fam)
                     && let Some(obj) = av.as_object_mut()
                     && obj.get("state").and_then(Value::as_str).is_some_and(|s| {
@@ -229,7 +229,7 @@ pub fn report_for(provider: Provider, d: &mut Value, has_more: impl Fn(&str) -> 
                 }
             }
             for (model_id, m) in d.get_mut("models").and_then(Value::as_object_mut).into_iter().flatten() {
-                let fam = crate::model::model_family(model_id);
+                let fam = crate::model::agy_family(model_id);
                 if has_more(&fam)
                     && let Some(qi) = m.get_mut("quotaInfo").and_then(Value::as_object_mut)
                 {

@@ -157,6 +157,19 @@ pub fn account_paid_scope(a: &Account, t: i64) -> Option<(Option<String>, i64)> 
     })
 }
 
+/// Whether account `a` is being answered from its usage credits now: a
+/// request under way (`open`) sent so, for a model its usage-credit mark
+/// covers (the account's own, or its model's). Never another's request on
+/// the same account, free on a model with allowance left; and one sent so
+/// before "Never Use Usage Credits" was set still is, till it's done
+/// (Astra's second review, 2026-11-28, #45).
+pub fn spending_now(open: &[olo_token_pool::gateway::Open], a: &Account, t: i64) -> bool {
+    open.iter().filter(|o| o.account_id == a.id && o.paid).any(|o| {
+        let family = olo_token_pool::model::request_family(o.provider, &o.model);
+        a.paid.as_ref().is_some_and(|p| p.until > t) || a.model_paid.iter().any(|(scope, p)| p.until > t && olo_token_pool::model::family_matches(scope, &family))
+    })
+}
+
 /// Returns accounts for `prov` sorted with problems first (signed out, then
 /// exhausted/blocked, then enabled, then paused) so tab alert badges point at
 /// visible rows without scrolling.
@@ -185,13 +198,17 @@ pub fn kept_names(pool: &Pool, host_id: Option<&str>) -> Vec<String> {
 /// Groups remotely kept accounts by host display name for `This Computer`'s
 /// custody summary ("Keeps Personal, Sandbox · From build: Work Max, Team Plus"),
 /// placing the source host name first so wrapping never strands it at the tail.
+/// Each account's name keeps together (no-break spaces in it): a line
+/// breaks after a comma, never inside a name ("Google / One AI": Neon's and
+/// Opus's looks, 2026-11-28).
 pub fn local_custody_summary(pool: &Pool, hosts: &[Stands]) -> Option<String> {
-    let local = kept_names(pool, None);
+    let whole = |n: &str| n.replace(' ', "\u{a0}");
+    let local: Vec<String> = kept_names(pool, None).iter().map(|n| whole(n)).collect();
     let mut by_host: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for a in &pool.saved.accounts {
         if let Some(hid) = a.kept_on.as_deref() {
             let name = hosts.iter().find(|h| h.id == hid).map(|h| h.name.clone()).unwrap_or_else(|| hid.to_owned());
-            by_host.entry(name).or_default().push(a.name.clone());
+            by_host.entry(name).or_default().push(whole(&a.name));
         }
     }
     let mut parts = Vec::new();
@@ -550,11 +567,17 @@ pub fn host_stands(s: &Stands) -> (Option<Light>, String) {
     if let Some(doing) = &s.doing {
         return (None, format!("{}…", olo_kit::words::of(doing.clone())));
     }
+    // (Its pool too old for a setting on here: said as that, never as up to
+    // date, nor as an error tried again; Neon's third review, #5.)
+    if s.wanted && s.unsupported {
+        return (Some(Light::Waiting), olo_kit::words::tr("Needs updating").into());
+    }
     match (s.wanted, s.in_step, &s.error, s.behind_since) {
         (false, _, Some(_), _) => (Some(Light::Down), olo_kit::words::tr("Can’t install").into()),
         (false, _, None, _) => (Some(Light::Off), olo_kit::words::tr("Not installed").into()),
-        (true, true, _, _) => (Some(Light::On), olo_kit::words::tr("Up to date").into()),
-        (true, false, Some(_), _) => (Some(Light::Down), olo_kit::words::tr("Can’t sync").into()),
+        // (Up to date with nothing wrong alone: #5.)
+        (true, true, None, _) => (Some(Light::On), olo_kit::words::tr("Up to date").into()),
+        (true, _, Some(_), _) => (Some(Light::Down), olo_kit::words::tr("Can’t sync").into()),
         (true, false, None, Some(since)) => (Some(Light::Waiting), olo_kit::tr!("Behind since {}", crate::clock(since))),
         (true, false, None, None) => (Some(Light::Waiting), olo_kit::words::tr("Behind").into()),
     }
@@ -567,28 +590,25 @@ pub fn sorted_providers(accounts: &[Account], _now_s: i64) -> Vec<Provider> {
     crate::PROVIDERS.into_iter().filter(|&p| accounts.iter().any(|a| a.provider == p)).collect()
 }
 
-/// Orders remote Rex hosts by severity first: errors -> installing/behind -> healthy -> not installed.
+/// The remote Rex hosts in one order whatever they're doing: by name
+/// (ignoring case), then by id. Never by how they stand: a row that moves
+/// as a sync begins or ends moves from under the pointer and takes the
+/// selection's place with it (Opus's and Neon's third looks, 2026-11-29,
+/// #1: Sync All sent nas from the first row to the third). Those with a
+/// problem are found by their red dot and word, and the heading's count.
 pub fn sorted_hosts(hosts: &[Stands]) -> Vec<Stands> {
-    let rank = |s: &Stands| -> u8 {
-        if s.doing.is_none() && s.error.is_some() {
-            0
-        } else if s.doing.is_some() || (s.wanted && !s.in_step) {
-            1
-        } else if s.wanted && s.in_step {
-            2
-        } else {
-            3
-        }
-    };
     let mut out = hosts.to_vec();
-    out.sort_by_key(rank);
+    out.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()).then_with(|| a.id.cmp(&b.id)));
     out
 }
 
-/// One concise summary line for a remote host's reported status:
-/// accounts, kept account names, today's requests, running count, and staleness.
-/// When `compact` is true, uses whole-segment fallbacks and never cuts inside a word.
-pub fn host_summary(status: &Value, kept: &[String], heard_at: Option<i64>, compact: bool) -> String {
+/// The parts of one concise summary line for a remote host's reported
+/// status, in the order they're said, for a line too short for them all to
+/// drop from its end, whole, never cut inside a word: what it keeps (the
+/// accounts counted, not named, where `compact`), today's requests, what's
+/// running now (in the compact line too: its one live number; Opus's third
+/// look, 2026-11-29, #8), and how old the answer is (not where `compact`).
+pub fn host_summary_parts(status: &Value, kept: &[String], heard_at: Option<i64>, compact: bool) -> Vec<String> {
     let accounts = status["accounts"].as_array().map(Vec::as_slice).unwrap_or_default();
     let today_reqs: u64 = accounts.iter().map(|a| a["today"]["requests"].as_u64().unwrap_or(0)).sum();
     let open = status["open"].as_array().map_or(0, Vec::len);
@@ -608,13 +628,11 @@ pub fn host_summary(status: &Value, kept: &[String], heard_at: Option<i64>, comp
             n => olo_kit::tr!("{} accounts", n).to_string(),
         });
     }
-    if !compact || parts[0].len() < 24 {
-        parts.push(match today_reqs {
-            1 => olo_kit::words::tr("1 request today").to_string(),
-            n => olo_kit::tr!("{} requests today", n).to_string(),
-        });
-    }
-    if open > 0 && !compact {
+    parts.push(match today_reqs {
+        1 => olo_kit::words::tr("1 request today").to_string(),
+        n => olo_kit::tr!("{} requests today", n).to_string(),
+    });
+    if open > 0 {
         parts.push(match open {
             1 => olo_kit::words::tr("1 running").to_string(),
             n => olo_kit::tr!("{} running", n).to_string(),
@@ -623,7 +641,7 @@ pub fn host_summary(status: &Value, kept: &[String], heard_at: Option<i64>, comp
     if !compact && let Some(at) = heard_at.filter(|at| now() - at > 120) {
         parts.push(olo_kit::tr!("as of {}", ago(at)).to_string());
     }
-    parts.join(" · ")
+    parts
 }
 
 /// Short human reason for a host error sentence ("No route to host").
@@ -702,6 +720,30 @@ pub fn demo_joined() -> Option<String> {
 /// for pictures of the wait.
 pub fn demo_waiting() -> bool {
     demo_enabled() && std::env::var("OLO_POOL_DEMO_WAITING").as_deref() == Ok("1")
+}
+
+/// The demo with "Never use usage credits" on (`OLO_POOL_DEMO_NEVER_CREDITS=1`),
+/// for pictures of it.
+pub fn demo_never_credits() -> bool {
+    demo_enabled() && std::env::var("OLO_POOL_DEMO_NEVER_CREDITS").as_deref() == Ok("1")
+}
+
+/// For pictures (`OLO_POOL_DEMO_SPENDING=1`): the demo's account its
+/// provider answers from usage credits is answering now, on them.
+pub fn demo_spending(id: &str) -> bool {
+    demo_enabled() && std::env::var("OLO_POOL_DEMO_SPENDING").as_deref() == Ok("1") && demo_data().pool.account(id).is_some_and(|a| a.paid.is_some() || !a.model_paid.is_empty())
+}
+
+/// The demo reading this computer's Antigravity sign-in
+/// (`OLO_POOL_DEMO_IMPORTING=1`), for pictures of it.
+pub fn demo_importing() -> bool {
+    demo_enabled() && std::env::var("OLO_POOL_DEMO_IMPORTING").as_deref() == Ok("1")
+}
+
+/// The demo's Sync All under way (`OLO_POOL_DEMO_SYNCING=1`), for pictures
+/// of the Remote Rex Hosts heading saying so, and the rows synced.
+pub fn demo_syncing() -> bool {
+    demo_enabled() && std::env::var("OLO_POOL_DEMO_SYNCING").as_deref() == Ok("1")
 }
 
 pub struct DemoData {
@@ -873,6 +915,7 @@ pub fn demo_data() -> DemoData {
         model: "claude-opus-5-5".into(),
         client: "Claude Code".into(),
         started: t_ms - 4_200,
+        paid: false,
     }];
     pool.served = VecDeque::from(vec![
         Served {
@@ -1035,6 +1078,14 @@ pub fn demo_data() -> DemoData {
         Stands { error: Some("Olo has no Token Pool for FreeBSD amd64.".into()), hopeless: true, ..host("bsd", "bsd", "alex@bsd.example") },
         host("dev-box", "dev-box", "alex@dev-box.example"),
     ];
+    // (Sync All under way, for pictures: the two it began, marked as it
+    // marks them, `Hosts::act`.)
+    let mut hosts = hosts;
+    if demo_syncing() {
+        for h in hosts.iter_mut().filter(|h| h.id == "build" || h.id == "nas") {
+            h.doing = Some("Syncing".into());
+        }
+    }
 
     // Keep local running count (1: Claude Code) + build (3) = 4 running,
     // matching Activity's 4 live requests while also showcasing Idle rows.
@@ -1142,10 +1193,18 @@ mod tests {
         assert_eq!(host_stands(&Stands { error: Some("no room".into()), ..base.clone() }), (Some(Light::Down), "Can’t install".into()));
         assert_eq!(host_stands(&Stands { wanted: true, in_step: true, ..base.clone() }), (Some(Light::On), "Up to date".into()));
         assert_eq!(host_stands(&Stands { wanted: true, error: Some("no route".into()), ..base.clone() }), (Some(Light::Down), "Can’t sync".into()));
-        assert_eq!(host_stands(&Stands { wanted: true, ..base }), (Some(Light::Waiting), "Behind".into()));
+        assert_eq!(host_stands(&Stands { wanted: true, ..base.clone() }), (Some(Light::Waiting), "Behind".into()));
+        // Up to date with nothing wrong alone; a pool too old for a setting
+        // on here, as that (Neon's third review, 2026-11-29, #5).
+        assert_eq!(host_stands(&Stands { wanted: true, in_step: true, error: Some("no route".into()), ..base.clone() }), (Some(Light::Down), "Can’t sync".into()));
+        let legacy = Stands { wanted: true, unsupported: true, error: Some("build’s pool is older than this Olo".into()), ..base };
+        assert_eq!(host_stands(&legacy), (Some(Light::Waiting), "Needs updating".into()));
 
         let status = serde_json::json!({"accounts": [{"today": {"requests": 3}}, {"today": {"requests": 4}}], "open": [{}, {}]});
-        assert_eq!(host_summary(&status, &["Work Max".into()], None, false), "Keeps Work Max · 7 requests today · 2 running");
+        assert_eq!(host_summary_parts(&status, &["Work Max".into()], None, false).join(" · "), "Keeps Work Max · 7 requests today · 2 running");
+        // The compact line counts what it keeps and keeps its live number
+        // (Opus's third look, 2026-11-29, #8).
+        assert_eq!(host_summary_parts(&status, &["Work Max".into(), "Team Plus".into(), "Google One AI".into()], None, true).join(" · "), "Keeps 3 accounts · 7 requests today · 2 running");
         assert_eq!(host_brief_sentence("ssh error: connect to nas.example:22 failed: No route to host"), "No route to host");
         assert_eq!(middle_truncate("/workspace/very-long-directory/olo", 20), "/workspac…ectory/olo");
 
@@ -1165,16 +1224,49 @@ mod tests {
         assert!(c_tot.requests <= 252 && c_tot.input_tokens <= 2_302_400);
         assert!(x_tot.requests <= 59 && x_tot.input_tokens <= 614_000);
         assert!(g_tot.requests <= 91 && g_tot.input_tokens <= 1_045_000);
-        // Severity-sorted hosts put error hosts first, installing next, healthy after
-        let sh = sorted_hosts(&d.hosts);
-        assert_eq!(sh[0].id, "nas");
-        assert_eq!(sh[1].id, "bsd");
-        assert_eq!(sh[2].id, "staging");
-        assert_eq!(sh[3].id, "build");
+        // Hosts in one order, by name, whatever they're doing: a sync
+        // begun moves no row (Opus's and Neon's third looks, 2026-11-29, #1).
+        let names = |hosts: &[Stands]| sorted_hosts(hosts).into_iter().map(|h| h.name).collect::<Vec<_>>();
+        let idle = names(&d.hosts);
+        assert_eq!(idle, ["bsd", "build", "dev-box", "nas", "staging"]);
+        let mut syncing = d.hosts.clone();
+        for h in syncing.iter_mut().filter(|h| h.wanted) {
+            (h.doing, h.error) = (Some("Syncing".into()), None);
+        }
+        assert_eq!(names(&syncing), idle, "rows moved as a sync began");
         // Activity tab has no permanent green dot; Accounts & Machines carry real Down badges
         assert_eq!(tab_lights(&d.pool, &d.hosts, Some(&d.running), Some(d.uses)), [Some(Light::Down), None, Some(Light::Down)]);
-        assert_eq!(local_custody_summary(&d.pool, &d.hosts).as_deref(), Some("Keeps Personal, Sandbox, Workspace Dev · From build: Work Max, Team Plus, Google One AI"));
+        // (Each name kept together: a line breaks after a comma, never in
+        // a name.)
+        assert_eq!(local_custody_summary(&d.pool, &d.hosts).as_deref(), Some("Keeps Personal, Sandbox, Workspace\u{a0}Dev · From build: Work\u{a0}Max, Team\u{a0}Plus, Google\u{a0}One\u{a0}AI"));
         assert!(last_checked_at(&d.hosts).is_some());
+    }
+
+    /// Spending is said of a request sent to be answered from usage
+    /// credits for a model its mark covers alone: never of a free request on
+    /// another model of the same account (Astra's second review,
+    /// 2026-11-28, #45).
+    #[test]
+    fn spending_is_said_of_a_paid_request_for_its_model_alone() {
+        let t = olo_token_pool::model::now();
+        let mut a = Account::new("g".into(), "Google".into(), Provider::Antigravity);
+        a.model_paid.insert("claude-opus-4-6".into(), olo_token_pool::model::PaidFor { until: t + 3600, meter: "Claude Opus".into(), at: 0 });
+        let open = |model: &str, paid: bool| olo_token_pool::gateway::Open {
+            id: 1,
+            account: "Google".into(),
+            account_id: "g".into(),
+            provider: Provider::Antigravity,
+            model: model.into(),
+            client: "agy".into(),
+            started: 0,
+            paid,
+        };
+        assert!(!spending_now(&[open("gemini-3-flash", false)], &a, t), "a free request on another model said spending");
+        // (One on the very model its mark covers, sent free before the mark
+        // came: not spending either.)
+        assert!(!spending_now(&[open("claude-opus-4-6", false)], &a, t), "a free request said spending");
+        assert!(spending_now(&[open("claude-opus-4-6", true)], &a, t));
+        assert!(!spending_now(&[open("gemini-3-pro", true)], &a, t), "spending said of a model its mark doesn't cover");
     }
 
     #[test]

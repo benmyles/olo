@@ -42,6 +42,119 @@ async fn provider(renewals: Arc<Mutex<Vec<String>>>) -> std::net::SocketAddr {
     at
 }
 
+/// A carry waits for a renewal of an account it hands over that's under
+/// way: the host is given the renewed sign-in, never the refresh token
+/// being spent, the renewed one dropped as custody moved (Astra's third
+/// review, 2026-11-29, #2).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_carry_waits_for_a_renewal_under_way() {
+    let (asked, gate) = (Arc::new(tokio::sync::Notify::new()), Arc::new(tokio::sync::Notify::new()));
+    let app = Router::new().route(
+        "/oauth",
+        post({
+            let (asked, gate) = (asked.clone(), gate.clone());
+            move |body: axum::Json<serde_json::Value>| {
+                let (asked, gate) = (asked.clone(), gate.clone());
+                async move {
+                    let token = body["refresh_token"].as_str().unwrap_or("").to_owned();
+                    asked.notify_one();
+                    gate.notified().await;
+                    Response::builder().body(Body::from(json!({"access_token": format!("fresh-{token}"), "refresh_token": format!("{token}+"), "expires_in": 3600}).to_string())).unwrap()
+                }
+            }
+        }),
+    );
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let up = l.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(l, app).await.unwrap() });
+    let mut saved = Saved::default();
+    saved.accounts.push(Account::new("claude-a".into(), "claude-a".into(), Provider::Claude));
+    saved.credentials.insert("claude-a".into(), Credential { access: "old".into(), refresh: Some("r1".into()), expires_at: Some(now() + 30), account_id: None });
+    let desktop = Shared::new(saved, None, Upstreams::fake(&format!("http://{up}")), || {});
+    let d = desktop.clone();
+    let renewal = tokio::spawn(async move { d.renewed("claude-a", Provider::Claude).await });
+    asked.notified().await;
+    let d = desktop.clone();
+    let mut carry = tokio::spawn(async move { d.carry_to_checked("build", "this computer").await });
+    assert!(tokio::time::timeout(std::time::Duration::from_millis(400), &mut carry).await.is_err(), "carried while a renewal of it was under way");
+    gate.notify_one();
+    renewal.await.unwrap().expect("the renewal");
+    let carried = carry.await.unwrap().expect("the carry").expect("nothing carried");
+    let c = carried.accounts.iter().find(|c| c.id == "claude-a").and_then(|c| c.credential.clone()).expect("its sign-in not carried");
+    assert_eq!((c.access.as_str(), c.refresh.as_deref()), ("fresh-r1", Some("r1+")), "the refresh token being spent handed over");
+}
+
+/// A borrower's claim that finds the account it was made on signed in as
+/// another as it was made is settled there: no other account's credit is
+/// spent under that same claim (Neon's third review, 2026-11-29, #3).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_claim_whose_account_was_signed_in_anew_spends_no_other() {
+    use axum::routing::get;
+    use olo_token_pool::{
+        gateway::{Claimed, SignedInAs},
+        model::{ResetCredit, Window},
+    };
+    use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+    let posts = Arc::new(AtomicUsize::new(0));
+    let (asked_tx, mut asked) = tokio::sync::mpsc::unbounded_channel::<String>();
+    let gate = Arc::new(tokio::sync::Notify::new());
+    let fake = Router::new()
+        .route(
+            "/api/organizations/{org}/reset_rate_limits",
+            post({
+                let (posts, gate) = (posts.clone(), gate.clone());
+                move |axum::extract::Path(org): axum::extract::Path<String>| {
+                    let (posts, gate, asked_tx) = (posts.clone(), gate.clone(), asked_tx.clone());
+                    async move {
+                        if posts.fetch_add(1, SeqCst) == 0 {
+                            let _ = asked_tx.send(org);
+                            gate.notified().await;
+                        }
+                        axum::Json(json!({"result": "reset"}))
+                    }
+                }
+            }),
+        )
+        .route("/api/oauth/usage", get(|| async { axum::Json(json!({"seven_day": {"utilization": 100.0, "resets_at": now() + 3 * 86400}})) }));
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let up = Upstreams::fake(&format!("http://{}", l.local_addr().unwrap()));
+    tokio::spawn(async move { axum::serve(l, fake).await.unwrap() });
+    let mut saved = Saved::default();
+    for (i, id) in ["a", "b"].into_iter().enumerate() {
+        let mut a = Account::new(id.into(), id.to_uppercase(), Provider::Claude);
+        (a.created, a.org, a.email) = (i as i64 + 1, Some(format!("org-{id}")), Some(format!("{id}@example.com")));
+        a.windows = vec![Window { name: "seven_day".into(), label: "Weekly".into(), used: 100.0, resets_at: Some(now() + 3 * 86400), models: vec![] }];
+        a.credits = vec![ResetCredit {
+            id: format!("g{id}"),
+            expires_at: Some(now() + 86400),
+            remaining: 1,
+            usable: true,
+            program: Some("cedar_ember".into()),
+            clears: vec!["seven_day".into()],
+            ..Default::default()
+        }];
+        a.synced = Some(now());
+        saved.accounts.push(a);
+        saved.credentials.insert(id.into(), Credential { access: id.into(), refresh: Some(format!("r{id}")), expires_at: Some(now() + 3600), account_id: None });
+    }
+    let keeper = Shared::new(saved, None, up, || {});
+    keeper.set_hosted();
+    let k = keeper.clone();
+    let claim = tokio::spawn(async move { k.handle_remote_redeem(None, None, Some(Provider::Claude), Some("opus".into()), Some("op-anew".into()), Some(30), false, Vec::new()).await });
+    // Signed in as another as its claim is made.
+    let org = tokio::time::timeout(std::time::Duration::from_secs(20), asked.recv()).await.expect("no claim made").unwrap();
+    let first = org.trim_start_matches("org-").to_owned();
+    keeper.reauth_as(
+        &first,
+        Credential { access: "new".into(), refresh: Some("rnew".into()), expires_at: Some(now() + 3600), account_id: None },
+        SignedInAs { email: Some("someone-else@example.com".into()), plan: None, org: None, separate: false },
+    );
+    gate.notify_one();
+    let r = tokio::time::timeout(std::time::Duration::from_secs(20), claim).await.expect("the claim hung").unwrap();
+    assert!(matches!(r, Err(Claimed::Refused(_))), "{r:?}");
+    assert_eq!(posts.load(SeqCst), 1, "another account's credit spent under the same claim");
+}
+
 fn sign_in(of: &Shared, id: &str) -> (String, Option<String>, Option<String>) {
     let p = of.pool.lock().unwrap();
     let c = &p.saved.credentials[id];
@@ -117,10 +230,10 @@ async fn a_sign_in_is_kept_by_the_host_and_borrowed_by_the_desktop() {
     // Given back whole (asked twice: the same), the desktop keeps it
     // again and renews it itself; the host is told and lets its
     // refresh token go.
-    let back = host.give_back("claude-a", "this computer").await.unwrap();
-    assert_eq!(host.give_back("claude-a", "this computer").await.unwrap().refresh, back.refresh);
+    let (back, _) = host.give_back("claude-a", "this computer").await.unwrap();
+    assert_eq!(host.give_back("claude-a", "this computer").await.unwrap().0.refresh, back.refresh);
     assert_eq!(back.refresh.as_deref(), Some("ra+"));
-    desktop.took_back("claude-a", back);
+    desktop.took_back("claude-a", back).unwrap();
     assert_eq!(sign_in(&desktop, "claude-a"), ("fresh-ra".into(), Some("ra+".into()), None));
     assert_eq!(sign_in(&host, "claude-a").2.as_deref(), Some("this computer"), "the host renews it no more");
     desktop.pool.lock().unwrap().saved.credentials.get_mut("claude-a").unwrap().expires_at = Some(now() + 30);
@@ -201,7 +314,7 @@ async fn promoting_borrower_to_keeper_with_same_access_token_keeps_refresh_and_r
     ovh.pool.lock().unwrap().account_mut("claude-1").unwrap().signed_out = Some("No refresh token: sign in again.".into());
 
     // Step 2: Account moves from old-host -> desktop -> OVH with the SAME access-X + refresh RT!
-    desktop.took_back_for("claude-1", Credential { access: "access-X".into(), refresh: Some("RT-1".into()), expires_at: Some(exp), account_id: None }, Some("ovh"));
+    desktop.took_back_for("claude-1", Credential { access: "access-X".into(), refresh: Some("RT-1".into()), expires_at: Some(exp), account_id: None }, Some("ovh")).unwrap();
     let promote = desktop.carry_to("ovh", "this computer");
     assert_eq!(desktop.unaccepted_handovers("ovh"), vec!["claude-1".to_owned()]);
     let status = ovh.carried(promote.clone()).unwrap();
@@ -1279,7 +1392,10 @@ async fn ownership_transfers_block_pending_redeeming_and_keeper_never_returns_bo
     let keeper = Shared::new(ksaved, None, up, || {});
     keeper.set_hosted();
     let res = keeper.handle_remote_redeem(None, None, Some(Provider::Claude), Some("opus".into()), Some("op-1".into()), None, false, Vec::new()).await;
-    assert!(matches!(res, Err(olo_token_pool::gateway::Claimed::NotNow(_))), "keeper must never return borrowed account b, got {res:?}");
+    // (Nothing of its own to claim, asked by a borrower's number: settled
+    // as refused, so a lost reply reconciles; Neon's third review,
+    // 2026-11-29, #3.)
+    assert!(matches!(res, Err(olo_token_pool::gateway::Claimed::Refused(_))), "keeper must never return borrowed account b, got {res:?}");
 }
 
 /// Regression for Fable R2 B1 / Astra R2 #3a:
@@ -2346,4 +2462,51 @@ async fn legacy_carry_preserves_kept_antigravity_and_replacement_identity_drops_
     }
     let _ = host.carried(replaced).unwrap();
     assert_eq!(host.snapshot().saved.credentials["g1"].account_id, None, "replacement identity must not inherit stale account_id");
+}
+
+/// Signed in as another account on the desktop, a row's copy on the host
+/// starts clean there too: no meter, wait, usage-credit mark or reset
+/// credit of the old account's turns the new one away (Astra's review,
+/// 2026-11-28, #12); signed in again as itself, what the host knew of it
+/// stays. And the desktop's "Never use usage credits" goes with the carry
+/// (#26), the host saying it follows it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_host_copy_signed_in_as_another_starts_clean() {
+    let up = Upstreams::fake("http://127.0.0.1:9");
+    let mut saved = Saved::default();
+    let mut a = Account::new("acc".into(), "Work".into(), Provider::Claude);
+    a.email = Some("pat@example.com".into());
+    a.created = 1;
+    saved.accounts.push(a);
+    saved.credentials.insert("acc".into(), Credential { access: "a1".into(), refresh: Some("ra".into()), expires_at: Some(now() + 3600), account_id: None });
+    let desktop = Shared::new(saved, None, up.clone(), || {});
+    let host = Shared::new(Saved::default(), None, up, || {});
+    host.set_hosted();
+    let status = host.carried(desktop.carry_to("build", "this computer")).unwrap();
+    assert!(desktop.handed_over("build", &status));
+    assert_eq!(status["never_credits"], false, "the host doesn't say it follows the preference");
+    // The host learns the old account's limits.
+    let out = |host: &Shared| {
+        let mut p = host.pool.lock().unwrap();
+        let a = p.account_mut("acc").unwrap();
+        a.windows = vec![olo_token_pool::model::Window { name: "five_hour".into(), label: "5-hour".into(), used: 100.0, resets_at: Some(now() + 3600), models: vec![] }];
+        a.cooldown_until = Some(now() + 600);
+        a.model_cooldowns.insert("opus".into(), now() + 600);
+    };
+    out(&host);
+    // Signed in again as itself on the desktop: kept on the host.
+    let again = Credential { access: "a2".into(), refresh: Some("ra2".into()), expires_at: Some(now() + 3600), account_id: None };
+    desktop.reauth_as("acc", again, olo_token_pool::gateway::SignedInAs { email: Some("pat@example.com".into()), plan: None, org: None, separate: false }).unwrap();
+    host.carried(desktop.carry_to("build", "this computer")).unwrap();
+    assert!(!host.pool.lock().unwrap().account("acc").unwrap().windows.is_empty(), "its own meters lost, signed in again as itself");
+    // As another: clean, and the preference carried.
+    let other = Credential { access: "b1".into(), refresh: Some("rb".into()), expires_at: Some(now() + 3600), account_id: None };
+    desktop.reauth_as("acc", other, olo_token_pool::gateway::SignedInAs { email: Some("sam@example.com".into()), plan: None, org: None, separate: false }).unwrap();
+    desktop.set_never_credits(true);
+    let status = host.carried(desktop.carry_to("build", "this computer")).unwrap();
+    let p = host.pool.lock().unwrap();
+    let a = p.account("acc").unwrap();
+    assert_eq!(a.email.as_deref(), Some("sam@example.com"));
+    assert!(a.windows.is_empty() && a.model_cooldowns.is_empty(), "the old account's limits kept on the host: {a:?}");
+    assert!(p.saved.never_credits && status["never_credits"] == true, "Never Use Usage Credits not carried");
 }
