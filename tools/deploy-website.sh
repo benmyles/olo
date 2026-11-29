@@ -2,9 +2,9 @@
 # Deploy olo-desktop.com (website/) to Cloudflare Pages, setting up what
 # isn't there yet.
 #
-#   tools/deploy-website.sh            check, set up, stage website/dist, deploy
+#   tools/deploy-website.sh            check, set up, stage privately, deploy
 #   tools/deploy-website.sh --check    check, and say what a deploy would do;
-#                                      change nothing
+#                                      change nothing (never touches website/dist)
 #   tools/deploy-website.sh --build    stage website/dist only (no Cloudflare)
 #   tools/deploy-website.sh --preview  deploy to a preview URL, not the site
 #   tools/deploy-website.sh --yes      don't ask before changing anything
@@ -26,8 +26,10 @@
 #   1. The Pages project (OLO_SITE_PROJECT, default "olo-desktop") is
 #      there: made with `cf pages create` if not, a Direct Upload project
 #      whose production branch is "main".
-#   2. website/dist holds what is served (index.html, index.md, llms.txt,
-#      assets/), copied from website/: the site needs no build.
+#   2. What is served (index.html, index.md, llms.txt, assets/) is staged
+#      from website/ into a private directory under /var/tmp for upload (or
+#      into website/dist with --build; --check verifies sources without
+#      writing anything). The site needs no build.
 #   3. It is deployed: `wrangler pages deploy` (cf has no command that
 #      uploads a deployment's files), to the production branch, or with
 #      --preview to the branch "preview" (a URL of its own).
@@ -45,12 +47,18 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 site=$here/website
 project=${OLO_SITE_PROJECT:-olo-desktop}
 domains=${OLO_SITE_DOMAINS-olo-desktop.com www.olo-desktop.com}
-mode=deploy preview=0 yes=0
+mode=deploy mode_set=0 preview=0 yes=0
 
 for arg in "$@"; do
   case $arg in
-    --check) mode=check ;;
-    --build) mode=build ;;
+    --check)
+      [ "$mode_set" = 0 ] || [ "$mode" = check ] || { echo "deploy-website: choose only one of --check and --build" >&2; exit 2; }
+      mode=check mode_set=1
+      ;;
+    --build)
+      [ "$mode_set" = 0 ] || [ "$mode" = build ] || { echo "deploy-website: choose only one of --check and --build" >&2; exit 2; }
+      mode=build mode_set=1
+      ;;
     --preview) preview=1 ;;
     --yes | -y) yes=1 ;;
     -h | --help)
@@ -63,6 +71,10 @@ for arg in "$@"; do
       ;;
   esac
 done
+if [ "$mode" = build ] && [ "$preview" = 1 ]; then
+  echo "deploy-website: --build cannot be combined with --preview" >&2
+  exit 2
+fi
 
 say() { printf '\n\033[1m%s\033[0m\n' "$*"; }
 ok() { printf '  \033[32m✓\033[0m %s\n' "$*"; }
@@ -91,24 +103,104 @@ json() { python3 -c "import json, sys; d = json.load(sys.stdin); $1"; }
 # A command that asks Cloudflare, given two minutes at most (so a network
 # that doesn't answer is said, not waited on).
 limited() {
-  if command -v timeout >/dev/null; then timeout 120 "$@"; else "$@"; fi
+  timeout -k 10 120 "$@"
 }
 
-# What is served, copied into website/dist.
-stage() {
-  rm -rf "$site/dist"
-  mkdir -p "$site/dist"
-  local f
-  for f in index.html index.md llms.txt assets; do
-    [ -e "$site/$f" ] || fail "website/ has no $f"
-    cp -r "$site/$f" "$site/dist/"
+# Temporary files/directories cleaned up on exit or termination signals.
+tmp_err=""
+tmp_stage=""
+cleanup() {
+  if [ -n "$tmp_err" ]; then rm -f "$tmp_err"; fi
+  if [ -n "$tmp_stage" ]; then rm -rf "$tmp_stage"; fi
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
+
+# Single manifest of served files/directories used by both --check and staging.
+SERVED=(index.html index.md llms.txt assets)
+
+# Verify all served site sources exist as plain readable files/directories
+# (rejecting symlinks so broken links can never slip past --check), without
+# creating or modifying website/dist.
+check_sources() {
+  local f p
+  local sources=()
+  for f in "${SERVED[@]}"; do
+    p="$site/$f"
+    [ ! -L "$p" ] || fail "website source must not be a symlink: $f"
+    if [ "$f" = assets ]; then
+      [ -d "$p" ] && [ -r "$p" ] && [ -x "$p" ] || fail "website/ has no readable $f directory"
+    else
+      [ -f "$p" ] && [ -r "$p" ] || fail "website/ has no readable $f file"
+    fi
+    sources+=("$p")
   done
-  files=$(find "$site/dist" -type f | wc -l)
-  size=$(du -sh "$site/dist" | cut -f1)
+  local link
+  link=$(find "${sources[@]}" -type l -print -quit)
+  [ -z "$link" ] || fail "website source contains symlink: ${link#"$site/"}"
+  while IFS= read -r -d '' p; do
+    [ -r "$p" ] || fail "website source isn't readable: ${p#"$site/"}"
+  done < <(find "${sources[@]}" -type f -print0)
+  files=$(find "${sources[@]}" -type f | wc -l)
+  size=$(du -ch "${sources[@]}" | tail -1 | cut -f1)
+}
+
+# Copy what is served into an explicit target directory.
+stage_into() {
+  local dest=$1 f
+  check_sources
+  mkdir -p "$dest"
+  for f in "${SERVED[@]}"; do
+    cp -r "$site/$f" "$dest/"
+  done
+  files=$(find "$dest" -type f | wc -l)
+  size=$(du -sh "$dest" | cut -f1)
+}
+
+# Atomically publish a staged sibling directory onto website/dist using Linux
+# renameat2 (RENAME_NOREPLACE for first publish, RENAME_EXCHANGE to swap live
+# directories with zero missing-dist gap and zero risk of mv nesting).
+publish_dist() {
+  local staged=$1 dest=$2
+  python3 - "$staged" "$dest" <<'PY'
+import ctypes, errno, os, platform, sys
+AT_FDCWD = -100
+RENAME_NOREPLACE = 1
+RENAME_EXCHANGE = 2
+SYS_RENAMEAT2 = {"x86_64": 316, "aarch64": 276}.get(platform.machine())
+if SYS_RENAMEAT2 is None:
+    sys.exit("unsupported arch for renameat2")
+libc = ctypes.CDLL(None, use_errno=True)
+src = os.fsencode(sys.argv[1])
+dst = os.fsencode(sys.argv[2])
+def renameat2(flags):
+    rc = libc.syscall(SYS_RENAMEAT2, AT_FDCWD, src, AT_FDCWD, dst, flags)
+    return 0 if rc == 0 else ctypes.get_errno()
+err = renameat2(RENAME_NOREPLACE)
+if err == 0:
+    sys.exit(0)
+if err != errno.EEXIST:
+    sys.exit(f"renameat2(RENAME_NOREPLACE) failed: {os.strerror(err)}")
+err = renameat2(RENAME_EXCHANGE)
+if err != 0:
+    sys.exit(f"renameat2(RENAME_EXCHANGE) failed: {os.strerror(err)}")
+PY
 }
 
 if [ "$mode" = build ]; then
-  stage
+  # Stage into a sibling temp dir on the destination filesystem with normal
+  # umask permissions, then swap atomically onto website/dist so interrupted
+  # or concurrent builds never expose a missing or nested dist directory.
+  tmp_stage=$(mktemp -d "$site/.dist-new-XXXXXX")
+  chmod "$(printf '%o' $((0777 & ~0$(umask))))" "$tmp_stage"
+  stage_into "$tmp_stage"
+  publish_dist "$tmp_stage" "$site/dist" || fail "couldn't atomically publish website/dist"
+  if [ -e "$tmp_stage" ] || [ -L "$tmp_stage" ]; then
+    rm -rf "$tmp_stage"
+  fi
+  tmp_stage=""
   echo "website/dist: $files files, $size."
   exit 0
 fi
@@ -121,11 +213,14 @@ PATH="$PATH:${PNPM_HOME:-$HOME/.local/share/pnpm}/bin"
 missing=()
 command -v python3 >/dev/null || missing+=("python3")
 command -v git >/dev/null || missing+=("git")
+command -v timeout >/dev/null || missing+=("timeout (GNU coreutils)")
 command -v cf >/dev/null || missing+=("cf (Cloudflare's CLI; then: cf auth login)")
 # (The array is `wr`, and the function below `run_wrangler`: a function named
 # as the command would call itself.)
+wr_installed=0
 if command -v wrangler >/dev/null; then
   wr=(wrangler)
+  wr_installed=1
 elif command -v npx >/dev/null; then
   wr=(npx --yes wrangler@4)
 else
@@ -137,7 +232,7 @@ if [ ${#missing[@]} -gt 0 ]; then
   printf '  %s\n' "${missing[@]}" >&2
   exit 1
 fi
-ok "python3, git, cf and ${wr[*]} are here"
+ok "python3, git, timeout, cf and ${wr[*]} are here"
 # (Run from website/, so no other project's wrangler config is read.)
 run_wrangler() { (cd "$site" && limited "${wr[@]}" "$@"); }
 
@@ -177,17 +272,22 @@ fi
 export CLOUDFLARE_ACCOUNT_ID=$want
 ok "cf is signed in to the site's account: \"$name\" ($want)"
 
-# wrangler: signed in, and to the same account.
-wwho=$(run_wrangler whoami 2>&1) || true
-echo "$wwho" | grep -q "You are logged in" || fail "wrangler isn't signed in (or Cloudflare didn't answer): wrangler login"
-echo "$wwho" | grep -q "$want" || fail "wrangler is signed in, but not to the site's account ($want): wrangler login"
-ok "wrangler is signed in to the same account"
+# wrangler: signed in, and to the same account. In --check mode, avoid
+# downloading wrangler into the npm cache via `npx --yes` when not installed.
+if [ "$mode" = check ] && [ "$wr_installed" = 0 ]; then
+  todo "wrangler isn't installed locally (a deploy would fetch wrangler@4 via npx)"
+else
+  wwho=$(run_wrangler whoami 2>&1) || true
+  echo "$wwho" | grep -q "You are logged in" || fail "wrangler isn't signed in (or Cloudflare didn't answer): wrangler login"
+  echo "$wwho" | grep -q "$want" || fail "wrangler is signed in, but not to the site's account ($want): wrangler login"
+  ok "wrangler is signed in to the same account"
+fi
 
 # ---- 1. the Pages project ----------------------------------------------------
 
 say "The Pages project \"$project\""
-err=$(mktemp /var/tmp/deploy-website-XXXXXX)
-trap 'rm -f "$err"' EXIT
+tmp_err=$(mktemp /var/tmp/deploy-website-XXXXXX)
+err=$tmp_err
 project_json() { limited cf pages get "$project" 2>"$err"; }
 if proj=$(project_json); then
   ok "it is there"
@@ -214,23 +314,29 @@ fi
 # ---- 2 and 3. staged and deployed ---------------------------------------------
 
 say "The deployment"
-stage
-ok "website/dist: $files files, $size"
 branch=$production
-[ "$preview" = 1 ] && branch=preview
+if [ "$preview" = 1 ]; then
+  [ "$production" != "preview" ] || fail "production branch is already \"preview\"; refusing to deploy --preview to production"
+  branch=preview
+fi
 commit=$(git -C "$here" rev-parse --short HEAD 2>/dev/null || echo unknown)
 dirty=false
-[ -n "$(git -C "$here" status --porcelain -- website 2>/dev/null)" ] && dirty=true
+[ -n "$(git -C "$here" status --porcelain -- website ':(exclude)website/.dist-new-*' 2>/dev/null)" ] && dirty=true
 message="olo $commit"
 [ "$dirty" = true ] && message="$message (website/ with uncommitted changes)"
 where="the site (branch \"$branch\")"
 [ "$preview" = 1 ] && where="a preview URL (branch \"preview\")"
 if [ "$mode" = check ]; then
-  todo "a deploy would send website/dist to $where, as \"$message\""
+  check_sources
+  ok "website/: $files files, $size"
+  todo "a deploy would stage and send website/ to $where, as \"$message\""
 else
-  ask "Deploy website/dist to $where?" || fail "not deployed"
+  tmp_stage=$(mktemp -d /var/tmp/deploy-website-stage-XXXXXX)
+  stage_into "$tmp_stage"
+  ok "staged: $files files, $size"
+  ask "Deploy staged website/ to $where?" || fail "not deployed"
   # (The upload is given ten minutes, not `limited`'s two.)
-  out=$(cd "$site" && "${wr[@]}" pages deploy "$site/dist" --project-name "$project" --branch "$branch" \
+  out=$(cd "$site" && timeout -k 15 600 "${wr[@]}" pages deploy "$tmp_stage" --project-name "$project" --branch "$branch" \
     --commit-hash "$commit" --commit-message "$message" --commit-dirty="$dirty" 2>&1) || {
     echo "$out" >&2
     fail "wrangler pages deploy failed"

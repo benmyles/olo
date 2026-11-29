@@ -143,7 +143,11 @@ impl Store {
 
     pub fn deleted(&mut self, chat: Option<ChatId>, ids: &[MsgId]) {
         for ((c, _), t) in self.threads.iter_mut() {
-            if chat.is_none_or(|x| x == *c) {
+            let matches = match chat {
+                Some(x) => x == *c,
+                None => !olo_tg::is_channel_peer(*c),
+            };
+            if matches {
                 let before = t.msgs.len();
                 t.msgs.retain(|id, _| !ids.contains(id));
                 if t.msgs.len() != before {
@@ -256,5 +260,17 @@ mod tests {
         assert_eq!(s.thread(7, None).all().map(|m| m.id).collect::<Vec<_>>(), [3, 4, 5, 6, 7]);
         s.deleted(Some(7), &[4]);
         assert_eq!(s.thread(7, None).msgs.len(), 4);
+    }
+
+    #[test]
+    fn peerless_delete_skips_channel_peers() {
+        let mut s = Store::default();
+        let dm = 7;
+        let chan = -1_001_234_567_890;
+        s.page(dm, None, vec![Message { id: 42, chat: dm, ..Message::default() }], false, true);
+        s.page(chan, None, vec![Message { id: 42, chat: chan, ..Message::default() }], false, true);
+        s.deleted(None, &[42]);
+        assert!(s.thread(dm, None).msgs.is_empty(), "private chat msg 42 must be deleted");
+        assert!(s.thread(chan, None).msgs.contains_key(&42), "supergroup/channel msg 42 must survive peerless delete");
     }
 }

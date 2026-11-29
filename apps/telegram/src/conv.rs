@@ -174,7 +174,7 @@ impl Conv {
         let painted = self.painted.borrow();
         painted.iter().filter(|p| p.whole.contains(&q)).find_map(|p| {
             let hit = bubble::hit_at(p.origin, &p.m, &p.laid, q);
-            (hit.is_some() || p.laid.bubble.at(p.origin).contains(&q)).then_some((p.m.id, hit))
+            (hit.is_some() || bubble::contains(p.origin, &p.m, &p.laid, q)).then_some((p.m.id, hit))
         })
     }
 }
@@ -615,24 +615,21 @@ pub fn render(tg: &mut Tg, rect: Bounds<Pixels>, cx: &mut Cx<Tg>) -> Element {
                     if laid.shape == bubble::Shape::Bubble && laid.avatar {
                         olo_kit::review::own_grid(gr, Bounds { origin: point(o.x, o.y + px(laid.bubble.bottom() - bubble::AVATAR)), size: size(px(bubble::AVATAR), px(bubble::AVATAR)) });
                     }
-                    // Compute local hit bounds once and translate by `b.origin`
-                    // for painting/accessibility instead of walking reactions twice.
+                    // Compute local hit bounds once for fast rejection; advertise
+                    // the visible message body (`bubble::item_bounds`) to agents
+                    // so `bounds.center()` always hits even on narrow stickers,
+                    // large emoji, or short bubbles with wide reaction rows.
                     let local_o = point(px(MARGIN), px(lift + *y));
                     let local_whole = message_bounds(local_o, laid);
-                    let whole = Bounds { origin: local_whole.origin + b.origin, size: local_whole.size };
-                    // For agents: each message as a list item, bounded by its
-                    // bubble/bare body so `bounds.center()` always hits the
-                    // message itself (even on short bubbles with wide reaction
-                    // rows where `whole.center()` falls in empty space).
                     let who = if m.out { "You".to_owned() } else { m.from.as_ref().map_or_else(String::new, |f| f.name.clone()) };
                     let said = if who.is_empty() { m.summary() } else { format!("{who}: {}", m.summary()) };
-                    crate::seen(gr, olo_kit::agent::Node { role: "ListItem", name: Some(said.into()), bounds: laid.bubble.at(o), enabled: true, clickable: true, ..Default::default() });
-                    // Where the pointer's moves matter: across a
-                    // message's edge (an animated sticker plays while
-                    // the pointer's on it), and a hand over what a click
-                    // acts on (links, names, quotes, media, reactions),
-                    // without Telegram hearing each move.
-                    gr.note_pointer_edge(whole);
+                    crate::seen(gr, olo_kit::agent::Node { role: "ListItem", name: Some(said.into()), bounds: bubble::item_bounds(o, m, laid), enabled: true, clickable: true, ..Default::default() });
+                    // Where the pointer's moves matter: across each painted hit
+                    // sub-rect edge (without duplicating rects already added by
+                    // `hit_rects` below) so animated stickers stop the moment
+                    // the pointer leaves the sticker or timestamp pill into blank
+                    // background.
+                    bubble::for_each_extra_pointer_edge(o, m, laid, |r| gr.note_pointer_edge(r));
                     for r in bubble::hit_rects(o, m, laid) {
                         gr.set_cursor_style(CursorStyle::PointingHand, r);
                     }
@@ -882,7 +879,8 @@ fn message_menu(m: &Message, chat: &olo_tg::Chat) -> Menu {
     let mine = m.out;
     let has_text = !m.text.is_empty();
     let file = matches!(m.media, Some(Media::Photo { .. } | Media::Video { .. } | Media::File { .. } | Media::Audio { .. } | Media::Voice { .. }));
-    let can_react = m.pending.is_none() && m.service.is_none();
+    let can_reply = m.pending.is_none() && m.service.is_none();
+    let can_react = m.can_react();
     let mut react = Menu::new("React");
     for e in ["👍", "❤️", "😂", "😮", "😢", "🙏", "🔥", "🎉", "👏", "🤔"] {
         let mine_too = m.reactions.iter().any(|r| r.mine && r.custom_id.is_none() && olo_tg::same_reaction_emoji(&r.emoji, e));
@@ -891,7 +889,7 @@ fn message_menu(m: &Message, chat: &olo_tg::Chat) -> Menu {
     // Any other, from Olo's emoji picker (as the chat allows it: Telegram
     // says if it doesn't).
     react = react.separator().item("Other…", "react-other").enabled(can_react);
-    let mut menu = Menu::new("").item("Reply", "reply").enabled(can_react);
+    let mut menu = Menu::new("").item("Reply", "reply").enabled(can_reply);
     if mine && has_text {
         menu = menu.item("Edit", "edit").enabled(m.pending.is_none());
     }
@@ -901,7 +899,7 @@ fn message_menu(m: &Message, chat: &olo_tg::Chat) -> Menu {
         .submenu(react)
         .separator()
         .item("Forward…", "forward")
-        .enabled(m.pending.is_none() && m.service.is_none())
+        .enabled(can_reply)
         .item(if m.pinned { "Unpin" } else { "Pin" }, "pin")
         .enabled(m.pending.is_none() && chat.kind != ChatKind::Channel || mine);
     if file {
@@ -1265,7 +1263,7 @@ mod tests {
 
     #[test]
     fn hit_at_matches_scroller_local_coordinates_and_wide_reactions() {
-        let mut conv = Conv::new(1, None);
+        let conv = Conv::new(1, None);
         let msg = Rc::new(Message {
             id: 42,
             chat: 1,
@@ -1327,11 +1325,66 @@ mod tests {
         assert_eq!(conv.hit_at(empty_bg), None, "empty background inside enclosing bbox must not hit message");
 
         // Bare stickers with `laid.avatar = true` do not paint an avatar, so
-        // `message_bounds` must not add an invisible avatar box on the left.
-        let bare = Laid {
+        // `message_bounds` must not add an invisible avatar box on the left,
+        // and empty space beside the floating timestamp pill must not hit.
+        let bare_msg = Rc::new(Message {
+            id: 43,
+            chat: 1,
+            out: true,
+            media: Some(Media::Sticker { emoji: "🐱".into(), animated: true, w: 120, h: 120 }),
+            reactions: vec![Reaction { emoji: "👍".into(), count: 1, mine: false, custom_id: None }],
+            ..Message::default()
+        });
+        let bare = Rc::new(Laid {
             shape: bubble::Shape::Bare,
-            bubble: bubble::R::new(40.0, 0.0, 120.0, 120.0),
+            bubble: bubble::R::new(40.0, 0.0, 120.0, 140.0),
             avatar: true,
+            name: None,
+            forward: None,
+            reply: None,
+            media: Some(bubble::R::new(40.0, 0.0, 120.0, 120.0)),
+            media_text: None,
+            page: None,
+            poll: None,
+            text: None,
+            // Timestamp pill sits right-aligned at x=104..160, y=124..140;
+            // x=40..104, y=124..140 beside it is transparent background.
+            meta: (dummy_line(28.0, 12.0), (104.0, 124.0)),
+            meta_over: true,
+            reactions: vec![(bubble::R::new(120.0, 144.0, 40.0, 24.0), dummy_line(14.0, 14.0), dummy_line(8.0, 12.0), olo_tg::ReactionChoice::Emoji("👍".into()), false)],
+            big_emoji: None,
+            height: 168.0,
+        });
+        let bare_o = point(px(MARGIN), px(0.0));
+        let bare_box = message_bounds(bare_o, &bare);
+        assert_eq!(bare_box.origin.x, px(MARGIN + 40.0), "bare sticker must not include unpainted avatar gutter");
+        let bare_conv = Conv::new(1, None);
+        bare_conv.painted.borrow_mut().push(Painted { whole: bare_box, origin: bare_o, m: bare_msg, laid: bare });
+
+        // Inside sticker -> Hit::Media
+        assert_eq!(bare_conv.hit_at(point(px(MARGIN + 80.0), px(60.0))), Some((43, Some(Hit::Media))));
+        // Inside timestamp pill -> message hit (no sub-action)
+        assert_eq!(bare_conv.hit_at(point(px(MARGIN + 130.0), px(130.0))), Some((43, None)));
+        // Inside reaction pill -> Hit::Reaction
+        assert_eq!(bare_conv.hit_at(point(px(MARGIN + 135.0), px(154.0))), Some((43, Some(Hit::Reaction(olo_tg::ReactionChoice::Emoji("👍".into()))))));
+        // Empty space beside the timestamp pill -> must NOT hit!
+        assert_eq!(bare_conv.hit_at(point(px(MARGIN + 60.0), px(132.0))), None, "empty space beside bare timestamp pill must not hit");
+        // Empty 4pt gap between sticker and timestamp pill -> must NOT hit!
+        assert_eq!(bare_conv.hit_at(point(px(MARGIN + 130.0), px(122.0))), None, "gap between bare sticker and timestamp pill must not hit");
+
+        // Service message reaction pills are hit-testable even though the pill has no other sub-areas.
+        let svc_msg = Rc::new(Message {
+            id: 44,
+            chat: 1,
+            service: Some("Ann pinned a message".into()),
+            reactions_are_possible: true,
+            reactions: vec![Reaction { emoji: "🎉".into(), count: 2, mine: false, custom_id: None }],
+            ..Message::default()
+        });
+        let svc_laid = Rc::new(Laid {
+            shape: bubble::Shape::Service,
+            bubble: bubble::R::new(100.0, 0.0, 140.0, 22.0),
+            avatar: false,
             name: None,
             forward: None,
             reply: None,
@@ -1340,14 +1393,16 @@ mod tests {
             page: None,
             poll: None,
             text: None,
-            meta: (dummy_line(28.0, 12.0), (132.0, 108.0)),
-            meta_over: true,
-            reactions: Vec::new(),
+            meta: (dummy_line(0.0, 0.0), (0.0, 0.0)),
+            meta_over: false,
+            reactions: vec![(bubble::R::new(150.0, 26.0, 40.0, 24.0), dummy_line(14.0, 14.0), dummy_line(8.0, 12.0), olo_tg::ReactionChoice::Emoji("🎉".into()), false)],
             big_emoji: None,
-            height: 120.0,
-        };
-        let bare_box = message_bounds(point(px(MARGIN), px(0.0)), &bare);
-        assert_eq!(bare_box.origin.x, px(MARGIN + 40.0), "bare sticker must not include unpainted avatar gutter");
+            height: 50.0,
+        });
+        let svc_o = point(px(MARGIN), px(200.0));
+        let svc_box = message_bounds(svc_o, &svc_laid);
+        bare_conv.painted.borrow_mut().push(Painted { whole: svc_box, origin: svc_o, m: svc_msg, laid: svc_laid });
+        assert_eq!(bare_conv.hit_at(point(px(MARGIN + 170.0), px(236.0))), Some((44, Some(Hit::Reaction(olo_tg::ReactionChoice::Emoji("🎉".into()))))));
     }
 
     #[test]
@@ -1366,9 +1421,9 @@ mod tests {
         });
         assert!(heart.expect("heart reaction item").checked, "heart reaction from MTProto without U+FE0F must check ❤️ item");
 
-        // Both service messages and pending messages disable all React submenu items.
+        // Non-reactable service messages and pending messages disable all React submenu items.
         for unreactable in [
-            Message { id: 8, service: Some("Ann joined".into()), ..Message::default() },
+            Message { id: 8, service: Some("Ann joined".into()), reactions_are_possible: false, ..Message::default() },
             Message { id: i32::MAX, text: "sending".into(), pending: Some((1, olo_tg::Pending::Sending)), ..Message::default() },
         ] {
             let m = message_menu(&unreactable, &chat);
@@ -1385,5 +1440,37 @@ mod tests {
                 _ => true,
             }));
         }
+
+        // Service messages with `reactions_are_possible` enable React while keeping Reply/Forward disabled.
+        let reactable_svc = Message {
+            id: 9,
+            service: Some("Ann pinned a message".into()),
+            reactions_are_possible: true,
+            reactions: vec![Reaction { emoji: "🎉".into(), count: 1, mine: true, custom_id: None }],
+            ..Message::default()
+        };
+        let svc_menu = message_menu(&reactable_svc, &chat);
+        let svc_react = svc_menu
+            .items
+            .iter()
+            .find_map(|it| match it {
+                olo_kit::MenuItem::Submenu(sub) if sub.title == "React" => Some(sub),
+                _ => None,
+            })
+            .expect("React submenu");
+        assert!(svc_react.items.iter().all(|it| match it {
+            olo_kit::MenuItem::Action(a) => a.enabled,
+            _ => true,
+        }));
+        let reply = svc_menu.items.iter().find_map(|it| match it {
+            olo_kit::MenuItem::Action(a) if a.command == "reply" => Some(a),
+            _ => None,
+        });
+        assert!(!reply.expect("reply item").enabled, "service message must keep Reply disabled even when reactable");
+        let forward = svc_menu.items.iter().find_map(|it| match it {
+            olo_kit::MenuItem::Action(a) if a.command == "forward" => Some(a),
+            _ => None,
+        });
+        assert!(!forward.expect("forward item").enabled, "service message must keep Forward disabled even when reactable");
     }
 }

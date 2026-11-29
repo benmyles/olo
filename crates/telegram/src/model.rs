@@ -388,6 +388,9 @@ pub struct Message {
     pub topic: Option<MsgId>,
     /// What a service message says ("Ann joined the group").
     pub service: Option<String>,
+    /// Whether Telegram reports that reactions are allowed on this service message.
+    #[serde(default)]
+    pub reactions_are_possible: bool,
     pub pinned: bool,
     pub mentioned: bool,
     /// Messages sent together as an album share this.
@@ -397,7 +400,30 @@ pub struct Message {
     pub pending: Option<(u64, Pending)>,
 }
 
+/// Whether `chat` is a Telegram channel or supergroup peer (`PeerKind::Channel`),
+/// where MTProto's `channels.deleteMessages` always deletes for everyone.
+pub fn is_channel_peer(chat: ChatId) -> bool {
+    grammers_session::types::PeerId::from_bot_api_dialog_id(chat).is_some_and(|p| p.kind() == grammers_session::types::PeerKind::Channel)
+}
+
+/// Effective deletion scope for a message in `chat`: returns `true` when
+/// executing `Cmd::Delete` removes the message for everyone in the chat
+/// (broadcast channels, supergroups/forums, or our own messages in 1:1 and
+/// legacy group chats), and `false` when it only deletes locally for us
+/// (incoming messages in 1:1 / legacy groups, or Saved Messages).
+pub fn deletes_for_everyone(chat: ChatId, kind: Option<ChatKind>, outgoing: bool) -> bool {
+    if kind == Some(ChatKind::Saved) {
+        return false;
+    }
+    kind == Some(ChatKind::Channel) || is_channel_peer(chat) || outgoing
+}
+
 impl Message {
+    /// Whether Telegram allows adding or toggling reactions on this message.
+    pub fn can_react(&self) -> bool {
+        self.pending.is_none() && (self.service.is_none() || self.reactions_are_possible)
+    }
+
     /// One line for a chat's row, a quote or a notification.
     pub fn summary(&self) -> String {
         if let Some(s) = &self.service {
@@ -611,5 +637,45 @@ mod tests {
         assert!(same_reaction_emoji("❤", "❤️"));
         assert!(same_reaction_emoji("⚡️", "⚡"));
         assert!(!same_reaction_emoji("👍", "❤️"));
+    }
+
+    #[test]
+    fn delete_scope_matches_channel_supergroup_saved_and_dm_rules() {
+        let channel_id = -1_001_234_567_890;
+        let basic_group_id = -42_000;
+        let dm_id = 123_456;
+
+        // Broadcast channel always deletes for everyone, outgoing or not.
+        assert!(deletes_for_everyone(channel_id, Some(ChatKind::Channel), true));
+        assert!(deletes_for_everyone(channel_id, Some(ChatKind::Channel), false));
+
+        // Supergroup / forum uses PeerKind::Channel -> always deletes for everyone.
+        assert!(deletes_for_everyone(channel_id, Some(ChatKind::Group), false));
+        assert!(deletes_for_everyone(channel_id, Some(ChatKind::Forum), false));
+        assert!(deletes_for_everyone(channel_id, None, false));
+
+        // Saved Messages only deletes locally for us.
+        assert!(!deletes_for_everyone(dm_id, Some(ChatKind::Saved), true));
+
+        // 1:1 DM and legacy basic group delete for everyone only when outgoing.
+        assert!(deletes_for_everyone(dm_id, Some(ChatKind::User), true));
+        assert!(!deletes_for_everyone(dm_id, Some(ChatKind::User), false));
+        assert!(deletes_for_everyone(basic_group_id, Some(ChatKind::Group), true));
+        assert!(!deletes_for_everyone(basic_group_id, Some(ChatKind::Group), false));
+    }
+
+    #[test]
+    fn can_react_honors_service_reactions_are_possible() {
+        let regular = Message { id: 1, text: "hi".into(), ..Message::default() };
+        assert!(regular.can_react());
+
+        let pending = Message { id: 2, text: "sending".into(), pending: Some((1, Pending::Sending)), ..Message::default() };
+        assert!(!pending.can_react());
+
+        let svc_off = Message { id: 3, service: Some("Ann joined".into()), reactions_are_possible: false, ..Message::default() };
+        assert!(!svc_off.can_react());
+
+        let svc_on = Message { id: 4, service: Some("Ann pinned a message".into()), reactions_are_possible: true, ..Message::default() };
+        assert!(svc_on.can_react());
     }
 }

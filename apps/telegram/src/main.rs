@@ -653,7 +653,7 @@ impl Tg {
                         self.pending_reactions.remove(&(c, *id));
                     }
                 } else {
-                    self.pending_reactions.retain(|(_, id), _| !ids.contains(id));
+                    self.pending_reactions.retain(|(c, id), _| olo_tg::is_channel_peer(*c) || !ids.contains(id));
                 }
                 self.store.deleted(chat, &ids);
             }
@@ -836,7 +836,7 @@ impl Tg {
     fn toggle_reaction(&mut self, chat: ChatId, topic: Option<MsgId>, id: MsgId, choice: olo_tg::ReactionChoice) {
         let m = self.store.threads.get(&(chat, topic)).or_else(|| self.store.threads.get(&(chat, None))).and_then(|t| t.msgs.get(&id));
         let Some(m) = m else { return };
-        if m.pending.is_some() || m.service.is_some() {
+        if !m.can_react() {
             return;
         }
         let current: Vec<olo_tg::ReactionChoice> = match self.pending_reactions.get(&(chat, id)) {
@@ -899,18 +899,18 @@ impl Tg {
                 );
             }
             "delete" => {
-                let mine = m.out;
-                let everyone = mine && self.store.chats.get(&chat).is_some_and(|c| c.kind != ChatKind::Channel);
+                let kind = self.store.chats.get(&chat).map(|c| c.kind);
+                let everyone = olo_tg::deletes_for_everyone(chat, kind, m.out);
                 let text = if everyone { "Delete this message for everyone in the chat?" } else { "Delete this message for you?" };
-                self.ask("Delete Message", text, "Delete", vec![Cmd::Delete { chat, ids: vec![id], everyone: mine }], cx);
+                self.ask("Delete Message", text, "Delete", vec![Cmd::Delete { chat, ids: vec![id], everyone }], cx);
             }
-            c2 if c2.starts_with("react:") && m.pending.is_none() && m.service.is_none() => {
+            c2 if c2.starts_with("react:") && m.can_react() => {
                 let e = c2.trim_start_matches("react:").to_owned();
                 self.toggle_reaction(chat, topic, id, olo_tg::ReactionChoice::Emoji(e));
             }
             // An emoji from the picker, on its thread (it waits for the
             // person), back as `Picked::React`.
-            "react-other" if m.pending.is_none() && m.service.is_none() => {
+            "react-other" if m.can_react() => {
                 let to = cx.messenger();
                 std::thread::spawn(move || {
                     if let Some(emoji) = olo_kit::pick_emoji() {

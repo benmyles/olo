@@ -309,13 +309,15 @@ pub fn lay(m: &Message, place: Place, look: &Look, col: f32, time: &str, sender_
         avatar: false,
     };
 
-    // A service message: a pill in the middle.
+    // A service message: a pill in the middle, plus any reactions below it.
     if let Some(s) = &m.service {
         let mut g = Para::plain(s, META + 0.5, normal.clone(), look.pill_text, (col - 80.0).max(100.0), None);
         g.align = TextAlign::Center;
         let (w, h) = (g.w + 20.0, g.h + 8.0);
         let r = R::new(col / 2.0 - w / 2.0, 0.0, w, h);
-        return Laid { shape: Shape::Service, height: h, bubble: r, text: Some((g, (r.x + 10.0, 4.0))), ..empty(meta_g) };
+        let reactions = lay_reactions(m, look, 0.0, col, h + 4.0, (col - 40.0).max(120.0), Align::Center);
+        let height = reactions.last().map_or(h, |r| r.0.bottom());
+        return Laid { shape: Shape::Service, height, bubble: r, text: Some((g, (r.x + 10.0, 4.0))), reactions, ..empty(meta_g) };
     }
 
     let bare_sticker = matches!(m.media, Some(Media::Sticker { .. }) | Some(Media::Dice { .. })) && m.text.is_empty() && m.reply_to.is_none() && m.forwarded.is_none();
@@ -340,7 +342,7 @@ pub fn lay(m: &Message, place: Place, look: &Look, col: f32, time: &str, sender_
         let bubble = R::new(x, 0.0, bw, h);
         let media = R::new(if ours { bubble.right() - content.0 } else { x }, 0.0, content.0, content.1);
         let meta_pos = (if ours { bubble.right() - meta_size.0 } else { x }, content.1 + 4.0);
-        let reactions = lay_reactions(m, look, bubble.x, bubble.right(), h + 4.0, MAX_WIDTH.min((col - left_room).max(1.0)), ours);
+        let reactions = lay_reactions(m, look, bubble.x, bubble.right(), h + 4.0, MAX_WIDTH.min((col - left_room).max(1.0)), if ours { Align::Right } else { Align::Left });
         let height = reactions.last().map_or(h, |r| r.0.bottom());
         return Laid {
             shape: Shape::Bare,
@@ -554,7 +556,7 @@ pub fn lay(m: &Message, place: Place, look: &Look, col: f32, time: &str, sender_
     let x = if ours { col - w } else { left_room };
     let bubble = R::new(x, 0.0, w, h);
     let meta_x = bubble.right() - pad_x - meta_w + if meta_over { -6.0 } else { 0.0 };
-    let reactions = lay_reactions(m, look, bubble.x, bubble.right(), bubble.bottom() + 4.0, max_w, ours);
+    let reactions = lay_reactions(m, look, bubble.x, bubble.right(), bubble.bottom() + 4.0, max_w, if ours { Align::Right } else { Align::Left });
     let height = reactions.last().map_or(bubble.bottom(), |r| r.0.bottom());
     let at = |p: (f32, f32)| (p.0 + x, p.1);
     Laid {
@@ -594,7 +596,7 @@ pub(crate) fn reaction_display_emoji(emoji: &str) -> String {
     out
 }
 
-fn lay_reactions(m: &Message, look: &Look, x: f32, right: f32, y: f32, max_w: f32, ours: bool) -> Vec<(R, Line, Line, olo_tg::ReactionChoice, bool)> {
+fn lay_reactions(m: &Message, look: &Look, x: f32, right: f32, y: f32, max_w: f32, align: Align) -> Vec<(R, Line, Line, olo_tg::ReactionChoice, bool)> {
     let mut rows: Vec<Vec<(f32, Line, Line, olo_tg::ReactionChoice, bool)>> = Vec::new();
     let mut row_w = 0.0_f32;
     let avail = max_w.max(1.0);
@@ -622,7 +624,12 @@ fn lay_reactions(m: &Message, look: &Look, x: f32, right: f32, y: f32, max_w: f3
         // Outgoing bubbles sit on the right edge: right-align each reaction
         // row to `bubble.right()` (clamped >= 0) so wide reaction rows on a
         // short "Hi" bubble never overflow off the right side of the pane.
-        let mut cx = if ours { (right - total_w).max(0.0) } else { x };
+        // Service messages centre their reaction pills under the pill.
+        let mut cx = match align {
+            Align::Left => x,
+            Align::Right => (right - total_w).max(0.0),
+            Align::Center => ((x + right - total_w) / 2.0).max(0.0),
+        };
         for (w, e, g, choice, mine) in row {
             out.push((R::new(cx, cy, w, REACTION_H), e, g, choice, mine));
             cx += w + 4.0;
@@ -675,6 +682,11 @@ fn pt(o: Point<Pixels>, p: (f32, f32)) -> Point<Pixels> {
 fn areas(o: Point<Pixels>, m: &Message, laid: &Laid) -> Vec<(Bounds<Pixels>, Hit)> {
     let mut areas: Vec<(Bounds<Pixels>, Hit)> = Vec::new();
     if laid.shape == Shape::Service {
+        if m.can_react() {
+            for (r, _, _, emoji, _) in &laid.reactions {
+                areas.push((r.at(o), Hit::Reaction(emoji.clone())));
+            }
+        }
         return areas;
     }
     // (A sticker or a picture alone has only itself and its reactions.)
@@ -707,8 +719,10 @@ fn areas(o: Point<Pixels>, m: &Message, laid: &Laid) -> Vec<(Bounds<Pixels>, Hit
         let whole = parts.iter().fold(r.at(o), |w, (g, p)| w.union(&Bounds { origin: pt(o, *p), size: size(px(g.w), px(g.h)) }));
         areas.push((whole, Hit::Link(url.clone())));
     }
-    for (r, _, _, emoji, _) in &laid.reactions {
-        areas.push((r.at(o), Hit::Reaction(emoji.clone())));
+    if m.can_react() {
+        for (r, _, _, emoji, _) in &laid.reactions {
+            areas.push((r.at(o), Hit::Reaction(emoji.clone())));
+        }
     }
     areas
 }
@@ -729,12 +743,81 @@ fn entity_hit(m: &Message, e: &Entity) -> Option<Hit> {
     }
 }
 
+/// Bounding box of the floating timestamp pill on a `Shape::Bare` sticker or
+/// large-emoji message (shared between painting, pointer edges, and hit-testing).
+pub fn bare_meta_rect(o: Point<Pixels>, m: &Message, laid: &Laid) -> Bounds<Pixels> {
+    let (g, mp) = &laid.meta;
+    Bounds { origin: pt(o, *mp), size: size(px(g.w + 12.0 + if m.out { TICKS } else { 0.0 }), px(g.h + 4.0)) }
+}
+
+/// Primary visible bounding box advertised for agent accessibility (`ListItem`)
+/// so `item_bounds(o, m, laid).center()` always falls inside `contains`.
+pub fn item_bounds(o: Point<Pixels>, m: &Message, laid: &Laid) -> Bounds<Pixels> {
+    match laid.shape {
+        Shape::Bare => {
+            if let Some(r) = laid.media {
+                r.at(o)
+            } else if let Some((g, p)) = &laid.big_emoji {
+                Bounds { origin: pt(o, *p), size: size(px(g.w), px(g.h)) }
+            } else {
+                bare_meta_rect(o, m, laid)
+            }
+        }
+        Shape::Bubble | Shape::Service => laid.bubble.at(o),
+    }
+}
+
+/// Emit painted hit-region edges not already covered by [`hit_rects`] (which
+/// registers `media`, links, and clickable reactions via cursor rects) so
+/// `moves_matter_at_edges` wakes hover transitions without duplicate entries
+/// or per-message allocations.
+pub fn for_each_extra_pointer_edge(o: Point<Pixels>, m: &Message, laid: &Laid, mut emit: impl FnMut(Bounds<Pixels>)) {
+    match laid.shape {
+        Shape::Bare => {
+            // `laid.media` is already registered by `hit_rects`; emit `big_emoji`
+            // and `bare_meta_rect` (plus non-clickable reaction pills).
+            if let Some((g, p)) = &laid.big_emoji {
+                emit(Bounds { origin: pt(o, *p), size: size(px(g.w), px(g.h)) });
+            }
+            emit(bare_meta_rect(o, m, laid));
+        }
+        Shape::Bubble => {
+            emit(laid.bubble.at(o));
+            if laid.avatar && m.from.is_none() {
+                emit(Bounds { origin: point(o.x, o.y + px(laid.bubble.bottom() - AVATAR)), size: size(px(AVATAR), px(AVATAR)) });
+            }
+        }
+        Shape::Service => {
+            emit(laid.bubble.at(o));
+        }
+    }
+    if !m.can_react() {
+        for (r, ..) in &laid.reactions {
+            emit(r.at(o));
+        }
+    }
+}
+
+/// Whether `q` falls on the visible painted body of `laid` at `o`.
+/// For `Shape::Bare` (stickers, dice, and standalone large emoji), tests only
+/// the media/emoji rect, timestamp pill, and reaction pills so empty background
+/// beside the timestamp pill does not open the menu or keep sticker playback
+/// active.
+pub fn contains(o: Point<Pixels>, m: &Message, laid: &Laid, q: Point<Pixels>) -> bool {
+    match laid.shape {
+        Shape::Bare => {
+            laid.media.is_some_and(|r| r.at(o).contains(&q))
+                || laid.big_emoji.as_ref().is_some_and(|(g, p)| Bounds { origin: pt(o, *p), size: size(px(g.w), px(g.h)) }.contains(&q))
+                || bare_meta_rect(o, m, laid).contains(&q)
+                || laid.reactions.iter().any(|(r, ..)| r.at(o).contains(&q))
+        }
+        Shape::Bubble | Shape::Service => laid.bubble.at(o).contains(&q) || laid.reactions.iter().any(|(r, ..)| r.at(o).contains(&q)),
+    }
+}
+
 /// What clicking `q` does in `laid`, painted with its top-left at `o`:
 /// a link or mention in the text, else the topmost area under it.
 pub fn hit_at(o: Point<Pixels>, m: &Message, laid: &Laid, q: Point<Pixels>) -> Option<Hit> {
-    if laid.shape == Shape::Service {
-        return None;
-    }
     if laid.shape == Shape::Bubble
         && let Some((g, p)) = &laid.text
     {
@@ -775,6 +858,7 @@ pub fn paint(gr: &mut Painter, o: Point<Pixels>, m: &Message, laid: &Laid, pp: &
             if let Some((g, p)) = &laid.text {
                 g.paint(gr, pt(o, *p));
             }
+            paint_reactions(gr, o, laid, look);
             return;
         }
         Shape::Bare => {
@@ -799,9 +883,8 @@ pub fn paint(gr: &mut Painter, o: Point<Pixels>, m: &Message, laid: &Laid, pp: &
             if let Some((g, p)) = &laid.big_emoji {
                 g.paint(gr, pt(o, *p));
             }
-            let (g, mp) = &laid.meta;
-            let mr = Bounds { origin: pt(o, *mp), size: size(px(g.w + 12.0 + if m.out { TICKS } else { 0.0 }), px(g.h + 4.0)) };
-            let mr = style::snap(gr, mr);
+            let (g, _) = &laid.meta;
+            let mr = style::snap(gr, bare_meta_rect(o, m, laid));
             fill(gr, mr, mr.size.height / 2.0, look.pill);
             g.paint(gr, point(mr.origin.x + px(6.0), mr.origin.y + px(2.0)));
             if m.out {
@@ -1232,6 +1315,90 @@ mod tests {
         for (rect, ..) in &laid.reactions {
             assert!(rect.x >= AVATAR + 8.0 - 0.5, "incoming group bare reaction x={} invaded avatar gutter", rect.x);
             assert!(rect.right() <= col + 0.5, "incoming group bare reaction right={} overflowed column width {col}", rect.right());
+        }
+    }
+
+    #[test]
+    fn service_message_reactions_lay_out_centered_and_respect_can_react() {
+        let col = 240.0_f32;
+        let reactions = vec![
+            olo_tg::Reaction { emoji: "👍".into(), count: 1, mine: true, custom_id: None },
+            olo_tg::Reaction { emoji: "❤".into(), count: 2, mine: false, custom_id: None },
+            olo_tg::Reaction { emoji: "🔥".into(), count: 3, mine: false, custom_id: None },
+            olo_tg::Reaction { emoji: "🎉".into(), count: 4, mine: false, custom_id: None },
+            olo_tg::Reaction { emoji: "😂".into(), count: 5, mine: false, custom_id: None },
+        ];
+        let m_reactable = Message { id: 10, service: Some("Ann pinned a message".into()), reactions_are_possible: true, reactions: reactions.clone(), ..Message::default() };
+        let look = Look::of(&olo_kit::theme::palette());
+        let laid = lay(&m_reactable, Place { first: true, last: true, many: true }, &look, col, "9:00 PM", None, true);
+        assert_eq!(laid.shape, Shape::Service);
+        assert_eq!(laid.reactions.len(), 5);
+        let first_y = laid.reactions[0].0.y;
+        let last_r = laid.reactions.last().unwrap().0;
+        assert!(last_r.y > first_y, "5 service reactions in 240 pt column should wrap to a second row");
+        assert!((laid.height - last_r.bottom()).abs() < 0.5, "service message height must extend to last reaction row");
+        // Verify each wrapped row is centered in `[0, col]` and non-negative.
+        for (rect, ..) in &laid.reactions {
+            assert!(rect.x >= 0.0 && rect.right() <= col + 0.5);
+        }
+        let row1: Vec<R> = laid.reactions.iter().filter(|(r, ..)| (r.y - first_y).abs() < 0.5).map(|(r, ..)| *r).collect();
+        let row1_mid = (row1.first().unwrap().x + row1.last().unwrap().right()) / 2.0;
+        assert!((row1_mid - col / 2.0).abs() < 1.0, "service reactions row1 midpoint {row1_mid} should be centered around {}", col / 2.0);
+        let o = point(px(12.0), px(100.0));
+        let last_center = last_r.at(o).center();
+        assert_eq!(hit_at(o, &m_reactable, &laid, last_center), Some(Hit::Reaction(olo_tg::ReactionChoice::Emoji("😂".into()))));
+
+        // When reactions_are_possible == false, lay out the read-only message
+        // itself and verify pills are still laid out, visible, and right-clickable
+        // via `contains`, while exposing neither Hit::Reaction nor a pointing hand.
+        let m_readonly = Message { id: 11, service: Some("Ann pinned a message".into()), reactions_are_possible: false, reactions, ..Message::default() };
+        let laid_readonly = lay(&m_readonly, Place { first: true, last: true, many: true }, &look, col, "9:00 PM", None, true);
+        assert_eq!(laid_readonly.shape, Shape::Service);
+        assert_eq!(laid_readonly.reactions.len(), 5);
+        assert!((laid_readonly.height - laid_readonly.reactions.last().unwrap().0.bottom()).abs() < 0.5);
+        let ro_last_center = laid_readonly.reactions.last().unwrap().0.at(o).center();
+        assert_eq!(hit_at(o, &m_readonly, &laid_readonly, ro_last_center), None);
+        assert!(hit_rects(o, &m_readonly, &laid_readonly).is_empty(), "read-only service reactions must not register pointing-hand cursor");
+        assert!(contains(o, &m_readonly, &laid_readonly, ro_last_center), "read-only service reaction pill remains inside message hit region");
+    }
+
+    #[test]
+    fn bare_narrow_wide_stickers_and_big_emoji_subrects_and_item_bounds() {
+        let look = Look::of(&olo_kit::theme::palette());
+        let o = point(px(16.0), px(40.0));
+        let cases = [
+            // Narrow incoming sticker (32x512): bubble wider than sticker due to timestamp.
+            Message { id: 20, out: false, media: Some(Media::Sticker { emoji: "🦒".into(), animated: true, w: 32, h: 512 }), ..Message::default() },
+            // Wide outgoing sticker (512x60): bubble center falls in 4pt gap between media and timestamp.
+            Message { id: 21, out: true, media: Some(Media::Sticker { emoji: "🚂".into(), animated: true, w: 512, h: 60 }), ..Message::default() },
+            // Outgoing large emoji with edited timestamp wider than the emoji.
+            Message { id: 22, out: true, text: "🎉".into(), edited: Some(1_700_000_000), ..Message::default() },
+            // Incoming large emoji.
+            Message { id: 23, out: false, text: "🎉".into(), ..Message::default() },
+        ];
+        for m in &cases {
+            let laid = lay(m, Place { first: true, last: true, many: true }, &look, 360.0, "12:34 PM", None, true);
+            assert_eq!(laid.shape, Shape::Bare);
+            let ib = item_bounds(o, m, &laid);
+            assert!(contains(o, m, &laid, ib.center()), "item_bounds center must hit for bare message id={}", m.id);
+            let meta = bare_meta_rect(o, m, &laid);
+            assert!(contains(o, m, &laid, meta.center()), "timestamp pill center must hit for bare message id={}", m.id);
+            let mut combined_edges = hit_rects(o, m, &laid);
+            for_each_extra_pointer_edge(o, m, &laid, |r| combined_edges.push(r));
+            assert!(combined_edges.contains(&meta), "combined pointer edges must include bare_meta_rect for id={}", m.id);
+            assert!(combined_edges.contains(&ib), "combined pointer edges must include primary media/emoji rect for id={}", m.id);
+            // Check empty horizontal strip beside whichever of content or timestamp is narrower.
+            let b = laid.bubble.at(o);
+            if meta.size.width + px(8.0) < b.size.width {
+                let blank_x = if m.out { b.origin.x + px(2.0) } else { b.right() - px(2.0) };
+                let blank = point(blank_x, meta.center().y);
+                assert!(!contains(o, m, &laid, blank), "blank strip beside bare timestamp must miss for id={}", m.id);
+            }
+            if ib.size.width + px(8.0) < b.size.width {
+                let blank_x = if m.out { b.origin.x + px(2.0) } else { b.right() - px(2.0) };
+                let blank = point(blank_x, ib.center().y);
+                assert!(!contains(o, m, &laid, blank), "blank strip beside narrow bare content must miss for id={}", m.id);
+            }
         }
     }
 }

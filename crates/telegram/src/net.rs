@@ -89,6 +89,141 @@ struct Ctx {
     /// choice can never overtake and overwrite a newer reaction on the same
     /// message.
     react_queues: Mutex<HashMap<(ChatId, MsgId), VecDeque<(u64, Vec<ReactionChoice>)>>>,
+    /// Per-message refresh generations ordering concurrent update-triggered
+    /// refreshes (`UpdateEditMessage`, `UpdateMessageReactions`) and command
+    /// refreshes (`apply_reactions`, `Cmd::Edit`) so stale snapshots waiting on
+    /// `by_ids` or `fetch_replies` can never overwrite newer ones.
+    refreshes: RefreshTracker,
+}
+
+#[derive(Default)]
+struct RefreshState {
+    next_seq: u64,
+    /// Per-message `(last_emitted_seq, in_flight_count)` while any refresh is active.
+    active: HashMap<(ChatId, MsgId), (u64, usize)>,
+    /// Messages recently mutated or deleted by a local command (`apply_reactions`,
+    /// `Cmd::Edit`, `Cmd::PinMessage`, `Cmd::Delete`) so a queued `UpdateEditMessage`
+    /// carrying a pre-mutation/pre-delete snapshot re-fetches current server state.
+    recent_mutations: HashMap<(ChatId, MsgId), std::time::Instant>,
+    /// Non-channel message IDs recently deleted via peerless `UpdateDeleteMessages`.
+    recent_peerless_deletes: HashMap<MsgId, std::time::Instant>,
+}
+
+const RECENT_MUTATION_WINDOW: Duration = Duration::from_secs(60);
+
+/// Orders concurrent refreshes of the same `(ChatId, MsgId)` without retaining
+/// active entries once all in-flight refreshes finish.
+///
+/// Tracks the highest *emitted* (or invalidated-by-delete) sequence rather than
+/// the highest started sequence, so a newer refresh that fails can never
+/// suppress an earlier successful snapshot, and a command refresh that is
+/// superseded only skips emission once the newer snapshot has already been
+/// published.
+#[derive(Default)]
+struct RefreshTracker {
+    state: Mutex<RefreshState>,
+}
+
+struct RefreshTicket<'a> {
+    tracker: &'a RefreshTracker,
+    key: (ChatId, MsgId),
+    seq: u64,
+    had_concurrent: bool,
+}
+
+impl RefreshTracker {
+    fn begin(&self, key: (ChatId, MsgId)) -> RefreshTicket<'_> {
+        let mut s = self.state.lock().unwrap();
+        s.next_seq = s.next_seq.wrapping_add(1);
+        let seq = s.next_seq;
+        let entry = s.active.entry(key).or_insert((0, 0));
+        entry.1 += 1;
+        let had_concurrent = entry.1 > 1;
+        RefreshTicket { tracker: self, key, seq, had_concurrent }
+    }
+
+    fn mark_mutated(&self, key: (ChatId, MsgId)) {
+        let now = std::time::Instant::now();
+        let mut s = self.state.lock().unwrap();
+        s.recent_mutations.retain(|_, at| now.saturating_duration_since(*at) < RECENT_MUTATION_WINDOW);
+        s.recent_mutations.insert(key, now);
+    }
+
+    fn was_recently_mutated(&self, key: (ChatId, MsgId)) -> bool {
+        let now = std::time::Instant::now();
+        let s = self.state.lock().unwrap();
+        if s.recent_mutations.get(&key).is_some_and(|at| now.saturating_duration_since(*at) < RECENT_MUTATION_WINDOW) {
+            return true;
+        }
+        !is_channel_peer(key.0) && s.recent_peerless_deletes.get(&key.1).is_some_and(|at| now.saturating_duration_since(*at) < RECENT_MUTATION_WINDOW)
+    }
+
+    /// Invalidate every in-flight refresh for deleted message(s), record the
+    /// deletions so queued pre-delete edits verify server existence before
+    /// publishing, and execute `f` (emitting `Event::Deleted`) under the same lock.
+    fn invalidate_deleted(&self, chat: Option<ChatId>, ids: &[MsgId], f: impl FnOnce()) {
+        let now = std::time::Instant::now();
+        let mut s = self.state.lock().unwrap();
+        s.next_seq = s.next_seq.wrapping_add(1);
+        let seq = s.next_seq;
+        for (&(c, id), entry) in s.active.iter_mut() {
+            let matches_chat = match chat {
+                Some(target) => c == target,
+                None => !is_channel_peer(c),
+            };
+            if matches_chat && ids.contains(&id) {
+                entry.0 = entry.0.max(seq);
+            }
+        }
+        s.recent_mutations.retain(|_, at| now.saturating_duration_since(*at) < RECENT_MUTATION_WINDOW);
+        s.recent_peerless_deletes.retain(|_, at| now.saturating_duration_since(*at) < RECENT_MUTATION_WINDOW);
+        match chat {
+            Some(target) => {
+                for &id in ids {
+                    s.recent_mutations.insert((target, id), now);
+                }
+            }
+            None => {
+                for &id in ids {
+                    s.recent_peerless_deletes.insert(id, now);
+                }
+            }
+        }
+        f();
+    }
+}
+
+impl RefreshTicket<'_> {
+    fn had_concurrent(&self) -> bool {
+        self.had_concurrent
+    }
+
+    /// Run `f` under the tracker lock iff no newer refresh (or deletion) for
+    /// `self.key` has already been committed. Never call async code inside `f`.
+    fn run_if_current(&self, f: impl FnOnce()) -> bool {
+        let mut s = self.tracker.state.lock().unwrap();
+        if let Some(entry) = s.active.get_mut(&self.key)
+            && self.seq > entry.0
+        {
+            entry.0 = self.seq;
+            f();
+            true
+        } else {
+            false
+        }
+    }
+}
+
+impl Drop for RefreshTicket<'_> {
+    fn drop(&mut self) {
+        let mut s = self.tracker.state.lock().unwrap();
+        if let Some(entry) = s.active.get_mut(&self.key) {
+            entry.1 = entry.1.saturating_sub(1);
+            if entry.1 == 0 {
+                s.active.remove(&self.key);
+            }
+        }
+    }
 }
 
 fn now() -> i64 {
@@ -97,6 +232,30 @@ fn now() -> i64 {
 
 fn id_of(peer: &tl::enums::Peer) -> ChatId {
     PeerId::from(peer).bot_api_dialog_id_unchecked()
+}
+
+/// Decode MTProto reactions and report whether Telegram marked the payload as
+/// `min` (omitting `chosen_order` for the current user).
+fn reactions_from_raw(raw: Option<&tl::enums::MessageReactions>) -> (Vec<Reaction>, bool) {
+    match raw {
+        Some(tl::enums::MessageReactions::Reactions(r)) => {
+            let list = r
+                .results
+                .iter()
+                .filter_map(|c| {
+                    let tl::enums::ReactionCount::Count(c) = c;
+                    let (emoji, custom_id) = match &c.reaction {
+                        tl::enums::Reaction::Emoji(e) => (e.emoticon.clone(), None),
+                        tl::enums::Reaction::CustomEmoji(ce) => ("⭐".into(), Some(ce.document_id)),
+                        _ => return None,
+                    };
+                    Some(Reaction { emoji, count: c.count.max(0) as u32, mine: c.chosen_order.is_some(), custom_id })
+                })
+                .collect();
+            (list, r.min)
+        }
+        _ => (Vec::new(), false),
+    }
 }
 
 /// Whether a dialog is in the archive: its own `folder_id` when Telegram
@@ -385,6 +544,7 @@ async fn run(mut from: UnboundedReceiver<Cmd>, sink: Sink) {
         outbox_total: AtomicI64::new(0),
         list_whole: std::sync::atomic::AtomicBool::new(false),
         react_queues: Mutex::new(HashMap::new()),
+        refreshes: RefreshTracker::default(),
     });
     ctx.emit_sync(None);
     // The account's own archive settings, for the log: Telegram archives
@@ -638,11 +798,34 @@ impl Ctx {
         })
         .await
         .map_err(|e| explain(&e))?;
-        let (msgs, _) = self.by_ids(chat, &[id]).await?;
-        for m in msgs {
-            self.emit(Event::Edited(m));
-        }
+        self.refreshes.mark_mutated((chat, id));
+        let ticket = self.refreshes.begin((chat, id));
+        let (msgs, raw_media) = self.by_ids_for_refresh(chat, &[id]).await?;
+        self.publish_refreshed(&ticket, msgs, raw_media);
         Ok(())
+    }
+
+    fn publish_refreshed(&self, ticket: &RefreshTicket<'_>, msgs: Vec<Message>, raw_media: Vec<Option<tl::enums::MessageMedia>>) {
+        if msgs.is_empty() {
+            return;
+        }
+        ticket.run_if_current(|| {
+            for (m, raw_md) in msgs.into_iter().zip(raw_media) {
+                {
+                    let mut media = self.media.lock().unwrap();
+                    match raw_md {
+                        Some(md) => {
+                            media.insert((m.chat, m.id), md);
+                        }
+                        None => {
+                            media.remove(&(m.chat, m.id));
+                        }
+                    }
+                }
+                self.touch_chat(&m, false);
+                self.emit(Event::Edited(m));
+            }
+        });
     }
 
     fn me(&self) -> i64 {
@@ -766,8 +949,10 @@ impl Ctx {
         r.into()
     }
 
-    /// A raw message, as the app shows it (None for an empty one).
-    fn convert(&self, raw: &tl::enums::Message) -> Option<Message> {
+    /// Pure conversion of a raw TL message into `(Message, raw_media, reactions_min)`
+    /// without mutating `self.media`, so deferred refresh paths only commit
+    /// attachment metadata once their refresh ticket wins.
+    fn convert_parts(&self, raw: &tl::enums::Message) -> Option<(Message, Option<tl::enums::MessageMedia>, bool)> {
         let me = self.me();
         match raw {
             tl::enums::Message::Empty(_) => None,
@@ -798,64 +983,73 @@ impl Ctx {
                         h.from_name.clone().or_else(|| h.from_id.as_ref().and_then(|p| self.name_of(id_of(p)))).or(h.post_author.clone()).unwrap_or_else(|| "Unknown".into())
                     }
                 });
-                let media = m.media.as_ref().and_then(|md| {
-                    self.media.lock().unwrap().insert((chat, m.id), md.clone());
-                    media_of(md)
-                });
-                let reactions = match &m.reactions {
-                    Some(tl::enums::MessageReactions::Reactions(r)) => r
-                        .results
-                        .iter()
-                        .filter_map(|c| {
-                            let tl::enums::ReactionCount::Count(c) = c;
-                            let (emoji, custom_id) = match &c.reaction {
-                                tl::enums::Reaction::Emoji(e) => (e.emoticon.clone(), None),
-                                tl::enums::Reaction::CustomEmoji(ce) => ("⭐".into(), Some(ce.document_id)),
-                                _ => return None,
-                            };
-                            Some(Reaction { emoji, count: c.count.max(0) as u32, mine: c.chosen_order.is_some(), custom_id })
-                        })
-                        .collect(),
-                    _ => Vec::new(),
-                };
-                let replies = match &m.replies {
-                    Some(tl::enums::MessageReplies::Replies(r)) => Some(r.replies.max(0) as u32),
-                    None => None,
-                };
-                Some(Message {
-                    id: m.id,
-                    chat,
-                    from,
-                    date: m.date as i64,
-                    edited: m.edit_date.filter(|_| !m.edit_hide).map(|d| d as i64),
-                    out: m.out,
-                    text: m.message.clone(),
-                    entities: m.entities.as_deref().map(|e| entities_of(&m.message, e)).unwrap_or_default(),
-                    reply_to,
-                    forwarded,
-                    media,
-                    reactions,
-                    views: m.views.map(|v| v.max(0) as u32),
-                    replies,
-                    topic,
-                    service: None,
-                    pinned: m.pinned,
-                    mentioned: m.mentioned,
-                    album: m.grouped_id,
-                    via_bot: m.via_bot_id.and_then(|b| self.name_of(b)),
-                    pending: None,
-                })
+                let media = m.media.as_ref().and_then(media_of);
+                let (reactions, min_reactions) = reactions_from_raw(m.reactions.as_ref());
+                let replies = m.replies.as_ref().map(|tl::enums::MessageReplies::Replies(r)| r.replies.max(0) as u32);
+                Some((
+                    Message {
+                        id: m.id,
+                        chat,
+                        from,
+                        date: m.date as i64,
+                        edited: m.edit_date.filter(|_| !m.edit_hide).map(|d| d as i64),
+                        out: m.out,
+                        text: m.message.clone(),
+                        entities: m.entities.as_deref().map(|e| entities_of(&m.message, e)).unwrap_or_default(),
+                        reply_to,
+                        forwarded,
+                        media,
+                        reactions,
+                        views: m.views.map(|v| v.max(0) as u32),
+                        replies,
+                        topic,
+                        service: None,
+                        reactions_are_possible: false,
+                        pinned: m.pinned,
+                        mentioned: m.mentioned,
+                        album: m.grouped_id,
+                        via_bot: m.via_bot_id.and_then(|b| self.name_of(b)),
+                        pending: None,
+                    },
+                    m.media.clone(),
+                    min_reactions,
+                ))
             }
             tl::enums::Message::Service(s) => {
                 let chat = id_of(&s.peer_id);
                 let actor = s.from_id.as_ref().map(id_of).and_then(|id| self.name_of(id)).unwrap_or_else(|| "Someone".into());
                 let topic = match &s.reply_to {
                     Some(tl::enums::MessageReplyHeader::Header(h)) if h.forum_topic => h.reply_to_top_id.or(h.reply_to_msg_id),
+                    _ if matches!(s.action, tl::enums::MessageAction::TopicCreate(_)) => Some(s.id),
                     _ => None,
                 };
-                Some(Message { id: s.id, chat, date: s.date as i64, out: s.out, service: Some(self.describe(&actor, &s.action)), topic, ..Message::default() })
+                let (reactions, min_reactions) = reactions_from_raw(s.reactions.as_ref());
+                Some((
+                    Message {
+                        id: s.id,
+                        chat,
+                        date: s.date as i64,
+                        out: s.out,
+                        reactions,
+                        service: Some(self.describe(&actor, &s.action)),
+                        reactions_are_possible: s.reactions_are_possible,
+                        topic,
+                        ..Message::default()
+                    },
+                    None,
+                    min_reactions,
+                ))
             }
         }
+    }
+
+    /// A raw message, as the app shows it (None for an empty one).
+    fn convert(&self, raw: &tl::enums::Message) -> Option<Message> {
+        let (msg, raw_media, _) = self.convert_parts(raw)?;
+        if let Some(md) = raw_media {
+            self.media.lock().unwrap().insert((msg.chat, msg.id), md);
+        }
+        Some(msg)
     }
 
     /// What a service message says.
@@ -1019,20 +1213,42 @@ impl Ctx {
             .collect())
     }
 
-    /// The messages in a `messages.Messages` reply, oldest first.
-    async fn messages_of(&self, r: tl::enums::messages::Messages) -> (Vec<Message>, Option<i32>) {
+    /// The messages in a `messages.Messages` reply along with their deferred raw
+    /// media metadata in parallel vectors (no message cloning when filling replies),
+    /// oldest first.
+    async fn messages_of_parts(&self, r: tl::enums::messages::Messages) -> (Vec<Message>, Vec<Option<tl::enums::MessageMedia>>, Option<i32>) {
         let (msgs, users, chats, count) = match r {
             tl::enums::messages::Messages::Messages(m) => (m.messages, m.users, m.chats, None),
             tl::enums::messages::Messages::Slice(m) => (m.messages, m.users, m.chats, Some(m.count)),
             tl::enums::messages::Messages::ChannelMessages(m) => (m.messages, m.users, m.chats, Some(m.count)),
-            tl::enums::messages::Messages::NotModified(_) => return (Vec::new(), None),
+            tl::enums::messages::Messages::NotModified(_) => return (Vec::new(), Vec::new(), None),
         };
         self.remember_users(&users).await;
         self.remember_chats(&chats).await;
-        let mut out: Vec<Message> = msgs.iter().filter_map(|m| self.convert(m)).collect();
-        out.sort_by_key(|m| m.id);
-        self.fill_replies(&mut out);
-        (out, count)
+        let mut pairs: Vec<(Message, Option<tl::enums::MessageMedia>)> = msgs.iter().filter_map(|m| self.convert_parts(m).map(|(msg, md, _)| (msg, md))).collect();
+        pairs.sort_by_key(|(m, _)| m.id);
+        let mut out_msgs = Vec::with_capacity(pairs.len());
+        let mut out_media = Vec::with_capacity(pairs.len());
+        for (m, md) in pairs {
+            out_msgs.push(m);
+            out_media.push(md);
+        }
+        self.fill_replies(&mut out_msgs);
+        (out_msgs, out_media, count)
+    }
+
+    /// The messages in a `messages.Messages` reply, oldest first.
+    async fn messages_of(&self, r: tl::enums::messages::Messages) -> (Vec<Message>, Option<i32>) {
+        let (msgs, raw_media, count) = self.messages_of_parts(r).await;
+        {
+            let mut media = self.media.lock().unwrap();
+            for (m, raw_md) in msgs.iter().zip(raw_media) {
+                if let Some(md) = raw_md {
+                    media.insert((m.chat, m.id), md);
+                }
+            }
+        }
+        (msgs, count)
     }
 
     /// Replies' quotes, from the messages at hand.
@@ -1064,7 +1280,9 @@ impl Ctx {
             self.client.invoke(&tl::functions::messages::GetMessages { id: ids }).await
         };
         let Ok(r) = r else { return };
-        let (got, _) = self.messages_of(r).await;
+        // Side-effect-free conversion: quote lookups must never overwrite
+        // `self.media` for a quoted message whose attachment may have changed.
+        let (got, _, _) = self.messages_of_parts(r).await;
         let by_id: HashMap<MsgId, &Message> = got.iter().map(|m| (m.id, m)).collect();
         for m in msgs.iter_mut() {
             if let Some(r) = &mut m.reply_to
@@ -1173,6 +1391,28 @@ impl Ctx {
 
     /// A new or edited message's effect on its chat's row.
     fn touch_chat(&self, m: &Message, new: bool) {
+        if !new {
+            // Apply edit/refresh preview updates atomically under one chats
+            // lock so concurrent incoming messages or unread counts are never
+            // overwritten, and never fabricate/resurrect unknown/deleted chats.
+            let updated = {
+                let mut chats = self.chats.lock().unwrap();
+                let Some(c) = chats.get_mut(&m.chat) else { return };
+                let prev_last = c.last.clone();
+                let prev_order = c.order;
+                if c.last.as_ref().is_none_or(|l| l.id <= m.id) {
+                    c.last = Some(Preview::of(m));
+                    c.order = c.order.max(m.date);
+                }
+                if c.last == prev_last && c.order == prev_order {
+                    return;
+                }
+                c.clone()
+            };
+            self.cache_due.notify_one();
+            self.emit(Event::Chat(updated));
+            return;
+        }
         let mut c = match self.known_chat(m.chat) {
             Some(c) => c,
             None => {
@@ -1194,10 +1434,10 @@ impl Ctx {
             }
         };
         // Writing back makes them known.
-        if new && m.out {
+        if m.out {
             c.unknown = false;
         }
-        let unread = new && counts_unread(&c, m);
+        let unread = counts_unread(&c, m);
         if c.last.as_ref().is_none_or(|l| l.id <= m.id) {
             c.last = Some(Preview::of(m));
             c.order = c.order.max(m.date);
@@ -1208,7 +1448,7 @@ impl Ctx {
                 c.mentions += 1;
             }
         }
-        if new && m.out {
+        if m.out {
             c.draft = None;
             c.read_inbox = c.read_inbox.max(m.id);
         }
@@ -1226,14 +1466,31 @@ impl Ctx {
                 }
             }
             U::EditMessage(tl::types::UpdateEditMessage { message, .. }) | U::EditChannelMessage(tl::types::UpdateEditChannelMessage { message, .. }) => {
-                if let Some(mut m) = self.convert(&message) {
-                    self.fetch_replies(m.chat, std::slice::from_mut(&mut m)).await;
-                    self.touch_chat(&m, false);
-                    self.emit(Event::Edited(m));
+                if let Some((mut m, raw_media, min_reactions)) = self.convert_parts(&message) {
+                    let key = (m.chat, m.id);
+                    let ticket = self.refreshes.begin(key);
+                    let need_server_read = min_reactions || ticket.had_concurrent() || self.refreshes.was_recently_mutated(key);
+                    if need_server_read {
+                        if let Ok((msgs, raws)) = self.by_ids_for_refresh(m.chat, &[m.id]).await {
+                            self.publish_refreshed(&ticket, msgs, raws);
+                        }
+                    } else {
+                        self.fetch_replies(m.chat, std::slice::from_mut(&mut m)).await;
+                        self.publish_refreshed(&ticket, vec![m], vec![raw_media]);
+                    }
                 }
             }
-            U::DeleteMessages(d) => self.emit(Event::Deleted { chat: None, ids: d.messages }),
-            U::DeleteChannelMessages(d) => self.emit(Event::Deleted { chat: Some(-1_000_000_000_000 - d.channel_id), ids: d.messages }),
+            U::DeleteMessages(d) => {
+                self.refreshes.invalidate_deleted(None, &d.messages, || {
+                    self.emit(Event::Deleted { chat: None, ids: d.messages.clone() });
+                });
+            }
+            U::DeleteChannelMessages(d) => {
+                let chat = -1_000_000_000_000 - d.channel_id;
+                self.refreshes.invalidate_deleted(Some(chat), &d.messages, || {
+                    self.emit(Event::Deleted { chat: Some(chat), ids: d.messages.clone() });
+                });
+            }
             U::ReadHistoryInbox(r) => self.read(id_of(&r.peer), false, r.max_id, Some(r.still_unread_count)),
             U::ReadChannelInbox(r) => self.read(-1_000_000_000_000 - r.channel_id, false, r.max_id, Some(r.still_unread_count)),
             U::ReadHistoryOutbox(r) => self.read(id_of(&r.peer), true, r.max_id, None),
@@ -1253,10 +1510,9 @@ impl Ctx {
             U::MessageReactions(r) => {
                 // Fetch the message again, to show it with its reactions.
                 let chat = id_of(&r.peer);
-                if let Ok((msgs, _)) = self.by_ids(chat, &[r.msg_id]).await {
-                    for m in msgs {
-                        self.emit(Event::Edited(m));
-                    }
+                let ticket = self.refreshes.begin((chat, r.msg_id));
+                if let Ok((msgs, raws)) = self.by_ids_for_refresh(chat, &[r.msg_id]).await {
+                    self.publish_refreshed(&ticket, msgs, raws);
                 }
             }
             U::DraftMessage(d) => {
@@ -1361,7 +1617,7 @@ impl Ctx {
         self.emit(Event::Read { chat, outbox, up_to });
     }
 
-    async fn by_ids(&self, chat: ChatId, ids: &[MsgId]) -> Result<(Vec<Message>, bool), String> {
+    async fn by_ids_for_refresh(&self, chat: ChatId, ids: &[MsgId]) -> Result<(Vec<Message>, Vec<Option<tl::enums::MessageMedia>>), String> {
         let peer = self.peer(chat).await?;
         let input: Vec<tl::enums::InputMessage> = ids.iter().map(|&id| tl::enums::InputMessage::Id(tl::types::InputMessageId { id })).collect();
         let r = if peer.id.kind() == PeerKind::Channel {
@@ -1370,9 +1626,9 @@ impl Ctx {
             self.client.invoke(&tl::functions::messages::GetMessages { id: input }).await
         }
         .map_err(|e| explain(&e))?;
-        let (mut msgs, _) = self.messages_of(r).await;
+        let (mut msgs, raw_media, _) = self.messages_of_parts(r).await;
         self.fetch_replies(chat, &mut msgs).await;
-        Ok((msgs, false))
+        Ok((msgs, raw_media))
     }
 
     /// The whole chat list (the main list, then the archive), in pages.
@@ -1951,11 +2207,10 @@ impl Ctx {
                 let peer = self.peer(chat).await?;
                 let ents: Vec<tl::enums::MessageEntity> = entities.iter().filter_map(|e| entity_to_raw(&text, e)).collect();
                 self.client.edit_message(peer, id, InputMessage::new().text(text).fmt_entities(ents)).await.map_err(|e| explain(&e))?;
-                let (msgs, _) = self.by_ids(chat, &[id]).await?;
-                for m in msgs {
-                    self.touch_chat(&m, false);
-                    self.emit(Event::Edited(m));
-                }
+                self.refreshes.mark_mutated((chat, id));
+                let ticket = self.refreshes.begin((chat, id));
+                let (msgs, raws) = self.by_ids_for_refresh(chat, &[id]).await?;
+                self.publish_refreshed(&ticket, msgs, raws);
             }
             Cmd::Delete { chat, ids, everyone } => {
                 let peer = self.peer(chat).await?;
@@ -1964,7 +2219,9 @@ impl Ctx {
                 } else {
                     self.client.invoke(&tl::functions::messages::DeleteMessages { revoke: false, id: ids.clone() }).await.map_err(|e| explain(&e))?;
                 }
-                self.emit(Event::Deleted { chat: Some(chat), ids });
+                self.refreshes.invalidate_deleted(Some(chat), &ids, || {
+                    self.emit(Event::Deleted { chat: Some(chat), ids: ids.clone() });
+                });
             }
             Cmd::Forward { from, ids, to } => {
                 let (src, dst) = (self.peer(from).await?, self.peer(to).await?);
@@ -2039,10 +2296,10 @@ impl Ctx {
                 } else {
                     self.client.unpin_message(peer, id).await.map_err(|e| explain(&e))?;
                 }
-                let (msgs, _) = self.by_ids(chat, &[id]).await?;
-                for m in msgs {
-                    self.emit(Event::Edited(m));
-                }
+                self.refreshes.mark_mutated((chat, id));
+                let ticket = self.refreshes.begin((chat, id));
+                let (msgs, raws) = self.by_ids_for_refresh(chat, &[id]).await?;
+                self.publish_refreshed(&ticket, msgs, raws);
             }
             Cmd::Fetch(pic) => self.fetch(pic).await?,
             Cmd::SaveFile { chat, id, to } => {
@@ -2645,5 +2902,112 @@ mod replay_tests {
                 "item 2 must wait until item 1 finishes while independent message 99 runs concurrently"
             );
         });
+    }
+
+    #[test]
+    fn refresh_tracker_orders_handles_failures_deletes_and_recent_mutations() {
+        let tracker = RefreshTracker::default();
+        let emitted: Mutex<Vec<&'static str>> = Mutex::new(Vec::new());
+
+        // Scenario 1: slow update starts first, then command starts and commits;
+        // the slow update is discarded once the command has emitted.
+        let update_ticket = tracker.begin((10, 42));
+        let cmd_ticket = tracker.begin((10, 42));
+        assert!(cmd_ticket.had_concurrent());
+        assert!(cmd_ticket.run_if_current(|| emitted.lock().unwrap().push("cmd")));
+        drop(cmd_ticket);
+        assert!(!update_ticket.run_if_current(|| emitted.lock().unwrap().push("stale_update")));
+        drop(update_ticket);
+        assert_eq!(*emitted.lock().unwrap(), vec!["cmd"]);
+        assert!(tracker.state.lock().unwrap().active.is_empty(), "tracker must drop entry once in-flight refreshes finish");
+
+        // Scenario 2: a newer refresh starts and FAILS without emitting; the
+        // earlier successful refresh must still emit (not be suppressed).
+        emitted.lock().unwrap().clear();
+        let good_edit = tracker.begin((10, 42));
+        let failed_newer = tracker.begin((10, 42));
+        drop(failed_newer);
+        assert!(good_edit.run_if_current(|| emitted.lock().unwrap().push("good_edit")));
+        drop(good_edit);
+        assert_eq!(*emitted.lock().unwrap(), vec!["good_edit"]);
+        assert!(tracker.state.lock().unwrap().active.is_empty());
+
+        // Scenario 3: an earlier refresh finishes first, then a newer one
+        // finishes second; both publish in monotonic order.
+        emitted.lock().unwrap().clear();
+        let older_cmd = tracker.begin((10, 42));
+        let newer_update = tracker.begin((10, 42));
+        assert!(older_cmd.run_if_current(|| emitted.lock().unwrap().push("cmd_first")));
+        assert!(newer_update.run_if_current(|| emitted.lock().unwrap().push("update_second")));
+        drop(older_cmd);
+        drop(newer_update);
+        assert_eq!(*emitted.lock().unwrap(), vec!["cmd_first", "update_second"]);
+        assert!(tracker.state.lock().unwrap().active.is_empty());
+
+        // Scenario 4: deletion invalidates in-flight refreshes in the matching
+        // namespace only (peerless delete skips channel peers).
+        emitted.lock().unwrap().clear();
+        let dm_refresh = tracker.begin((10, 42));
+        let chan_refresh = tracker.begin((-1_001_234_567_890, 42));
+        tracker.invalidate_deleted(None, &[42], || emitted.lock().unwrap().push("deleted_non_channel"));
+        assert!(!dm_refresh.run_if_current(|| emitted.lock().unwrap().push("resurrected_dm")));
+        assert!(chan_refresh.run_if_current(|| emitted.lock().unwrap().push("chan_survives")));
+        drop(dm_refresh);
+        drop(chan_refresh);
+        assert_eq!(*emitted.lock().unwrap(), vec!["deleted_non_channel", "chan_survives"]);
+        assert!(tracker.state.lock().unwrap().active.is_empty());
+
+        // Scenario 5: recent local mutation AND deletion both mark the key so a
+        // queued pre-mutation/pre-delete UpdateEditMessage verifies server state
+        // before publishing (never resurrecting a deleted message), while
+        // peerless deletes mark only the non-channel namespace.
+        assert!(!tracker.was_recently_mutated((10, 99)));
+        tracker.mark_mutated((10, 99));
+        assert!(tracker.was_recently_mutated((10, 99)));
+        tracker.invalidate_deleted(Some(10), &[100], || {});
+        assert!(tracker.was_recently_mutated((10, 100)), "local delete must force queued edits to verify server existence");
+        tracker.invalidate_deleted(None, &[101], || {});
+        assert!(tracker.was_recently_mutated((10, 101)), "peerless delete must mark non-channel IDs");
+        assert!(!tracker.was_recently_mutated((-1_001_234_567_890, 101)), "peerless delete must not mark channel peers");
+    }
+
+    #[test]
+    fn reactions_from_raw_decodes_standard_custom_and_min_flag() {
+        let raw = tl::enums::MessageReactions::Reactions(tl::types::MessageReactions {
+            min: false,
+            can_see_list: false,
+            reactions_as_tags: false,
+            results: vec![
+                tl::enums::ReactionCount::Count(tl::types::ReactionCount {
+                    chosen_order: Some(0), reaction: tl::enums::Reaction::Emoji(tl::types::ReactionEmoji { emoticon: "❤".into() }), count: 3
+                }),
+                tl::enums::ReactionCount::Count(tl::types::ReactionCount {
+                    chosen_order: None,
+                    reaction: tl::enums::Reaction::CustomEmoji(tl::types::ReactionCustomEmoji { document_id: 999_001 }),
+                    count: 2,
+                }),
+            ],
+            recent_reactions: None,
+            top_reactors: None,
+        });
+        let (got, is_min) = reactions_from_raw(Some(&raw));
+        assert!(!is_min);
+        assert_eq!(got, vec![Reaction { emoji: "❤".into(), count: 3, mine: true, custom_id: None }, Reaction { emoji: "⭐".into(), count: 2, mine: false, custom_id: Some(999_001) }]);
+        let raw_min = tl::enums::MessageReactions::Reactions(tl::types::MessageReactions {
+            min: true,
+            can_see_list: false,
+            reactions_as_tags: false,
+            results: vec![tl::enums::ReactionCount::Count(tl::types::ReactionCount {
+                chosen_order: None,
+                reaction: tl::enums::Reaction::Emoji(tl::types::ReactionEmoji { emoticon: "❤".into() }),
+                count: 3,
+            })],
+            recent_reactions: None,
+            top_reactors: None,
+        });
+        let (min_got, is_min) = reactions_from_raw(Some(&raw_min));
+        assert!(is_min, "min: true reaction payload must be flagged for server re-fetch");
+        assert_eq!(min_got.len(), 1);
+        assert_eq!(reactions_from_raw(None), (Vec::new(), false));
     }
 }
