@@ -157,6 +157,10 @@ pub type Key = (usize, Arc<str>, jiff::civil::DateTime);
 
 #[derive(Clone)]
 pub enum Msg {
+    /// A card's Undo (its change taken back), and a failed card's Try
+    /// Again.
+    UndoProposal(u64),
+    Retry(u64),
     /// The accounts, and what's kept of their calendars, read.
     Loaded(Vec<Source>, Vec<Arc<Cal>>),
     /// An account (by its id) asked what changed: its calendars now, if
@@ -188,7 +192,7 @@ pub enum Msg {
     Asked(Option<usize>),
     /// Something written to a calendar's server (its account, the
     /// calendar as it is now), and how it went.
-    Wrote(String, Arc<Cal>, Result<(), dav::Error>),
+    Wrote(String, Arc<Cal>, Result<(), dav::Error>, Option<u64>),
     /// Show this occurrence (its event's address, its start on the
     /// person's clock): a reminder's Show.
     Reveal(String, jiff::civil::DateTime),
@@ -204,9 +208,13 @@ pub enum Msg {
     Found(u64, model::Found),
     /// The assistant's answer, as it comes.
     Assistant(assistant::Asked),
-    /// One of what an answer proposes (which turn's, which of them):
+    /// One of what an answer proposes (by its id):
     /// opened in the event's window, to save or not.
-    Propose(usize, usize),
+    Propose(u64),
+    /// One of what an answer proposes, approved (written as the editor's
+    /// Save or Delete would write it), or cancelled (nothing written).
+    ProposalApprove(u64),
+    ProposalCancel(u64),
     /// One of what was found chosen (a click), or gone to (twice, Return).
     FoundChoose(usize),
     FoundOpen(usize),
@@ -226,6 +234,9 @@ pub struct Change {
     /// The calendar's address.
     calendar: String,
     back: Back,
+    /// Its own number: a card's Undo takes back its own step, never
+    /// another of the same name (Astra's review).
+    token: u64,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -295,16 +306,24 @@ fn to_reveal(args: &[String]) -> Option<(String, jiff::civil::DateTime)> {
 }
 
 /// A change waiting for the person's answer: which occurrences of a
-/// repeating event it's for, or whether to delete at all.
+/// repeating event it's for, or whether to delete at all; and the
+/// assistant's proposal it's for, if it's one (its card done or
+/// dismissed by the answer).
 enum Waiting {
-    Save(editor::Saving),
+    /// Its calendar by its address too: the calendars read again while
+    /// the question was open, its place was another's, and the answer
+    /// wrote there (Astra's review).
+    Save(editor::Saving, Option<u64>, String),
     /// A repeating event's occurrence: only it, or all.
-    DeleteWhich(editor::Target),
+    DeleteWhich(editor::Target, Option<u64>, String),
 }
 
 pub struct Calendar {
     pub settings: Settings,
     demo: bool,
+    /// The demo's conversation is to come once its events are shown
+    /// (`assistant::demo_turns`; not after a reload, which keeps its own).
+    demo_due: bool,
     pub zone: TimeZone,
     pub h24: bool,
     pub today: Date,
@@ -341,7 +360,25 @@ pub struct Calendar {
     pub turns: Vec<assistant::Turn>,
     pub answering: Option<Asking>,
     asks: u64,
+    /// A proposal (its id) approved, or opened to edit (`true`), whose
+    /// event wasn't among those shown: done once its day is, if it's still
+    /// being done (dismissed, or the conversation new, it's let go of).
+    /// Approvals (and Edit…s) waiting for their events' days to be shown,
+    /// each its own: two at once, the second took the first's place.
+    approving: Vec<(u64, bool)>,
+    /// The days whose occurrences have come (asked for isn't come: an
+    /// event of a day asked for and not yet here was said not to be
+    /// there: Astra's and Neon's reviews).
+    shown_range: Option<(Date, Date, u64)>,
+    /// The proposal the next write is for (its card done once it's
+    /// written), and the next proposal's id.
+    writing_for: Option<u64>,
+    proposals: u64,
     pub chat_scroll: ScrollHandle,
+    /// Whether the conversation had its scroll bar when last drawn.
+    pub chat_bar: bool,
+    /// The conversation to be shown at its end when it next shows.
+    pub chat_end_due: bool,
     /// The assistant's column and the calendars': beside the days while
     /// there's room, else giving way, in front alone when asked for (the
     /// kit's SidePane; View ▸ Show Assistant and Show Calendars).
@@ -388,10 +425,20 @@ pub struct Calendar {
     /// The accounts' file followed (kept while the window is).
     _accounts: Option<olo_kit::watch::Watch>,
     waiting: Option<Waiting>,
+    /// Repeating events' questions waiting for the one open to be answered
+    /// (a card's, the editor's): asked in turn. One asked over another
+    /// took its place, and the first's answer wrote the second (Astra's and
+    /// Neon's reviews).
+    asking_next: std::collections::VecDeque<Waiting>,
+    /// The numbers of Edit ▸ Undo's steps as they stand, the last on top,
+    /// and the last number given.
+    undo_tokens: Vec<u64>,
+    redo_tokens: Vec<u64>,
+    tokens: u64,
     /// What's to be written, in order: the calendar's account and
     /// address, and the job. One at a time an account, and never while
     /// it's being asked what changed.
-    writes: std::collections::VecDeque<(String, String, sync::Job)>,
+    writes: std::collections::VecDeque<(String, String, sync::Job, Option<u64>)>,
     /// How many are being written now.
     pub writing: usize,
 }
@@ -420,11 +467,13 @@ impl Calendar {
         let mut cursor = today;
         let mut finding = String::new();
         let mut turns: Vec<assistant::Turn> = Vec::new();
+        let mut demo_due = demo;
         if let Some(saved) = olo_kit::restored_state().and_then(|s| serde_json::from_str::<Saved>(&s).ok()) {
             settings.mode = saved.mode;
             cursor = saved.cursor.parse().unwrap_or(today);
             finding = saved.finding;
             turns = saved.turns.into_iter().map(|(question, answer, failed)| assistant::Turn { question, answer, failed, ..Default::default() }).collect();
+            demo_due = false;
         }
         // The assistant's field: Return asks.
         let question = olo_kit::widgets::text_field(cx, |f| f.name("Question").hint("Ask about your calendars"));
@@ -462,6 +511,7 @@ impl Calendar {
         let mut v = Calendar {
             settings,
             demo,
+            demo_due,
             zone,
             h24: true,
             today,
@@ -485,7 +535,13 @@ impl Calendar {
             turns,
             answering: None,
             asks: 0,
+            approving: Vec::new(),
+            shown_range: None,
+            writing_for: None,
+            proposals: 100,
             chat_scroll: ScrollHandle::new(),
+            chat_bar: false,
+            chat_end_due: false,
             assistant_pane: olo_kit::widgets::SidePane::new(view::ASSISTANT, view::ASSISTANT_MIN).first(olo_kit::widgets::Front::Rest),
             sidebar_pane: olo_kit::widgets::SidePane::new(view::SIDEBAR, view::SIDEBAR).first(olo_kit::widgets::Front::Rest),
             preview_fits: true,
@@ -513,6 +569,10 @@ impl Calendar {
             editor: None,
             _accounts: None,
             waiting: None,
+            asking_next: Default::default(),
+            undo_tokens: Vec::new(),
+            redo_tokens: Vec::new(),
+            tokens: 0,
             writes: Default::default(),
             writing: 0,
             agenda_scroll: ScrollHandle::new(),
@@ -685,7 +745,8 @@ impl Calendar {
             let (events, index) = assistant::listing(&shown, name);
             let calendars: Vec<String> = book.cals.iter().filter(|c| !choices.hidden.contains(&c.kept.href)).map(|c| c.kept.name.clone()).collect();
             let system = assistant::system(now, zone.iana_name().unwrap_or("the system's"), &calendars, &events, h24);
-            (system, Box::new(move |answer| assistant::read(answer, &index, &shown, h24)))
+            let calendars: Vec<(String, bool)> = book.cals.iter().map(|c| (c.kept.name.clone(), c.kept.writable)).collect();
+            (system, Box::new(move |answer| assistant::read(answer, &index, &shown, &calendars, h24)))
         };
         let send = cx.messenger();
         assistant::ask(n, question.clone(), given, history, cancel.clone(), move |a| {
@@ -709,22 +770,341 @@ impl Calendar {
     pub fn new_conversation(&mut self, cx: &mut Cx<Self>) {
         self.stop_asking();
         self.turns.clear();
+        // (Those waiting for their days, let go of: never done for a card
+        // that's gone, nor another put in its place.)
+        self.approving.clear();
         cx.invalidate();
     }
 
-    /// One of what an answer proposed, opened in the event's window: a
-    /// new event with its words and times, in the calendar new events
-    /// go in; saved only if the person saves it.
-    fn open_proposal(&mut self, turn: usize, i: usize, cx: &mut Cx<Self>) {
-        let Some(p) = self.turns.get(turn).and_then(|t| t.proposals.get(i)).cloned() else { return };
-        let Some(mut opening) = self.opening_new(p.start, p.all_day, cx) else { return };
+    /// The proposal of `id`, wherever it is in the conversation.
+    pub fn proposal(&self, id: u64) -> Option<&assistant::Proposal> {
+        self.turns.iter().flat_map(|t| &t.proposals).find(|p| p.id == id)
+    }
+
+    fn set_proposal(&mut self, id: u64, state: assistant::State) {
+        if let Some(p) = self.turns.iter_mut().flat_map(|t| &mut t.proposals).find(|p| p.id == id) {
+            p.state = state;
+        }
+    }
+
+    /// The occurrence a change or a deletion is of, if it's shown.
+    fn proposal_key(&self, p: &assistant::Proposal) -> Option<Key> {
+        let (assistant::Change::Edit { href, from } | assistant::Change::Delete { href, from }) = &p.change else { return None };
+        // (By which of a repeating event's it is: Astra's review.)
+        self.shown.iter().find(|s| *s.href == **href && s.key().2 == *from).map(|s| s.key())
+    }
+
+    /// A repeating event's question answered: written as asked, where its
+    /// calendar still is and can still be written (read again meanwhile,
+    /// one made read-only was written to all the same: Neon's review).
+    fn answered(&mut self, answered: Option<Waiting>, choice: Option<usize>, cx: &mut Cx<Self>) {
+        match (answered, choice) {
+            (Some(Waiting::Save(mut saving, for_, href)), Some(c @ (1 | 2))) => {
+                let Some(cal) = self.book.cals.iter().position(|k| k.kept.href == href) else { return self.gone_meanwhile(for_) };
+                if !self.book.cals[cal].kept.writable {
+                    return self.read_only_meanwhile(for_, cx);
+                }
+                saving.cal = cal;
+                if let editor::Target::Existing { cal: at, .. } = &mut saving.target {
+                    *at = cal;
+                }
+                self.writing_for = for_;
+                self.save_event(saving, c == 2, cx);
+            }
+            (Some(Waiting::DeleteWhich(mut target, for_, href)), Some(c @ (1 | 2))) => {
+                let Some(cal) = self.book.cals.iter().position(|k| k.kept.href == href) else { return self.gone_meanwhile(for_) };
+                if !self.book.cals[cal].kept.writable {
+                    return self.read_only_meanwhile(for_, cx);
+                }
+                if let editor::Target::Existing { cal: at, .. } = &mut target {
+                    *at = cal;
+                }
+                self.writing_for = for_;
+                self.delete_event(target, c == 2, cx);
+            }
+            (Some(Waiting::Save(_, Some(id), _) | Waiting::DeleteWhich(_, Some(id), _)), _) => self.set_proposal(id, assistant::State::Cancelled),
+            _ => {}
+        }
+    }
+
+    /// A write's calendar made read-only meanwhile: nothing written; a
+    /// card's said so, the editor's in an alert.
+    fn read_only_meanwhile(&mut self, for_: Option<u64>, cx: &mut Cx<Self>) {
+        match for_ {
+            Some(id) => self.set_proposal(id, assistant::State::Failed(olo_kit::words::tr("That event's calendar can't be changed here.").into())),
+            None => drop(olo_kit::widgets::open_alert(cx, "Calendar", "warning", "That event's calendar can't be changed here: nothing was written.", &["OK"], |_, _| {})),
+        }
+    }
+
+    /// A repeating event's question answered, its calendar gone meanwhile:
+    /// its card (if one asked) said so; nothing written.
+    fn gone_meanwhile(&mut self, for_: Option<u64>) {
+        if let Some(id) = for_ {
+            self.set_proposal(id, assistant::State::Failed(olo_kit::words::tr("Its calendar isn't here any more.").into()));
+        }
+    }
+
+    /// A time on the person's clock as the event of `key` has it on its
+    /// own, converted at that very time (a move across a daylight-saving
+    /// change in one zone and not the other was an hour off: Astra's
+    /// review).
+    fn on_its_clock(&self, key: &Key, t: jiff::civil::DateTime) -> jiff::civil::DateTime {
+        let Some(shown) = self.shown.iter().find(|s| s.key() == *key) else { return t };
+        let Some(stored) = self.book.stored(shown) else { return t };
+        let event = shown.id.as_ref().and_then(|id| stored.overrides.iter().find(|o| o.recurrence_id.as_ref().is_some_and(|r| olo_calendar::event::same(r, id, &self.zone)))).unwrap_or(&stored.event);
+        match &event.start {
+            olo_calendar::event::When::Zoned(z) => t.to_zoned(self.zone.clone()).map(|v| v.with_time_zone(z.time_zone().clone()).datetime()).unwrap_or(t),
+            _ => t,
+        }
+    }
+
+    /// Proposals just made, said as their cards will say them wherever
+    /// their days are: where a new one goes (chosen now, as the card
+    /// names it), and what a change's event was.
+    fn place(&self, proposals: &mut [assistant::Proposal]) {
+        let dest = self.new_destination();
+        for p in proposals {
+            match &p.change {
+                assistant::Change::Create => p.dest = dest.as_ref().map(|(_, _, href)| href.clone()),
+                assistant::Change::Edit { href, from } | assistant::Change::Delete { href, from } => {
+                    if let Some(s) = self.shown.iter().find(|s| *s.href == **href && s.key().2 == *from) {
+                        p.before = Some(assistant::Before {
+                            title: s.title.to_string(),
+                            start: s.start,
+                            end: s.end,
+                            all_day: s.all_day,
+                            calendar: self.book.cals.get(s.cal).map(|c| c.kept.name.clone()).unwrap_or_default(),
+                            read_only: !self.changeable(&s.key()),
+                        });
+                    }
+                }
+            }
+        }
+    }
+
+    /// Where a new event goes: the calendar the last one went in, where
+    /// it's still shown and can be written, else the first such (as the
+    /// editor chooses): its place, name and address.
+    fn new_destination(&self) -> Option<(usize, String, String)> {
+        let writable = self.writable();
+        let at = self.settings.calendar.as_ref().and_then(|href| writable.iter().position(|(i, _)| self.book.cals[*i].kept.href == *href)).unwrap_or(0);
+        writable.get(at).map(|(i, name)| (*i, name.clone(), self.book.cals[*i].kept.href.clone()))
+    }
+
+    /// `day` shown, to do what waited for it: gone to, or, the day shown
+    /// already, its occurrences asked for again (gone to, the day it was
+    /// on, nothing was asked, and the card waited for good: Neon's
+    /// review).
+    fn bring(&mut self, day: jiff::civil::Date, cx: &mut Cx<Self>) {
+        if day == self.cursor {
+            self.look(cx);
+        } else {
+            self.go(day, cx);
+        }
+    }
+
+    /// Whether the day `day` is among the days worked out (its events
+    /// shown, those there are).
+    fn day_covered(&self, day: jiff::civil::Date) -> bool {
+        // (Once its occurrences have come, of this generation; up to the
+        // range's end, not on it: the range is half-open.)
+        self.shown_for == self.generation && self.shown_range.is_some_and(|(from, to, generation)| generation == self.generation && from <= day && day < to)
+    }
+
+    /// One of what an answer proposed, opened in the event's window (its
+    /// Edit…): a new event with its words and times, in the calendar new
+    /// events go in, or the event it changes, changed; saved only if the
+    /// person saves it there. Its card handed to the editor (Approve after
+    /// it, an event made twice): it says so. An event not among those
+    /// shown is gone to first, and opened once its day is.
+    fn open_proposal(&mut self, id: u64, cx: &mut Cx<Self>) {
+        let Some(p) = self.proposal(id).cloned() else { return };
+        if p.state != assistant::State::Waiting {
+            return;
+        }
+        let opening = match &p.change {
+            assistant::Change::Create => self.proposed_new(&p, cx),
+            assistant::Change::Edit { .. } => match (self.proposal_key(&p), assistant::day_of(&p)) {
+                // (A calendar that can't be written: not opened to change
+                // it, whose Save went to the server all the same: Astra's
+                // review.)
+                (Some(key), _) if !self.changeable(&key) => {
+                    self.set_proposal(id, assistant::State::Failed(olo_kit::words::tr("That event's calendar can't be changed here.").into()));
+                    return;
+                }
+                (Some(key), _) => self.proposed_edit(&p, &key),
+                (None, Some(day)) if !self.day_covered(day) => {
+                    self.approving.push((id, true));
+                    self.set_proposal(id, assistant::State::Doing);
+                    self.bring(day, cx);
+                    return;
+                }
+                (None, _) => {
+                    self.set_proposal(id, assistant::State::Failed(olo_kit::words::tr("That event isn't there any more.").into()));
+                    return;
+                }
+            },
+            assistant::Change::Delete { .. } => None,
+        };
+        if let Some(opening) = opening {
+            self.open_editor(opening, cx);
+            self.set_proposal(id, assistant::State::Done(olo_kit::words::tr("Opened in its window: it's written when you save it there.").into()));
+        }
+    }
+
+    /// What the editor opens with for a proposed new event.
+    fn proposed_new(&mut self, p: &assistant::Proposal, cx: &mut Cx<Self>) -> Option<editor::Opening> {
+        let mut opening = self.opening_new(p.start, p.all_day, cx)?;
+        // (The calendar its card named, or none: another chosen was
+        // written to without its card saying so: Astra's review.)
+        if let Some(dest) = &p.dest {
+            opening.calendar = opening.calendars.iter().position(|(i, _)| self.book.cals[*i].kept.href == *dest)?;
+        }
         // (A whole day's ends, as people say it, on its last day.)
         let end = if p.all_day { p.end.date().yesterday().unwrap_or(p.end.date()).max(p.start.date()).at(0, 0, 0, 0) } else { p.end };
         let start = if p.all_day { p.start.date().at(0, 0, 0, 0) } else { p.start };
-        opening.draft = edit::Draft { title: p.title, location: p.location, notes: p.notes, all_day: p.all_day, start, end, ..opening.draft };
-        self.open_editor(opening, cx);
+        opening.draft = edit::Draft { title: p.title.clone(), location: p.location.clone(), notes: p.notes.clone(), all_day: p.all_day, start, end, ..opening.draft };
+        Some(opening)
     }
 
+    /// What the editor opens with for a proposed change to the
+    /// occurrence `key`: its times moved by as much as the proposal moves
+    /// them (on its own clock, which may be another zone's), its title,
+    /// place and notes as proposed (kept where none is said); made a
+    /// day's (or a time's) where the proposal says, as its card does.
+    fn proposed_edit(&self, p: &assistant::Proposal, key: &Key) -> Option<editor::Opening> {
+        let mut opening = self.opening_of(key)?;
+        let d = &mut opening.draft;
+        // (A day's: its days, the last its last, as the editor has them; a
+        // time's: the proposal's own times on the event's clock at those
+        // times, not its times moved by as much, an hour off across a
+        // daylight-saving change in one zone only: Astra's review.)
+        d.all_day = p.all_day;
+        (d.start, d.end) = if p.all_day {
+            (p.start.date().at(0, 0, 0, 0), p.end.date().yesterday().unwrap_or(p.end.date()).max(p.start.date()).at(0, 0, 0, 0))
+        } else {
+            (self.on_its_clock(key, p.start), self.on_its_clock(key, p.end))
+        };
+        if !p.title.is_empty() {
+            d.title.clone_from(&p.title);
+        }
+        if !p.location.is_empty() {
+            d.location.clone_from(&p.location);
+        }
+        if !p.notes.is_empty() {
+            d.notes.clone_from(&p.notes);
+        }
+        Some(opening)
+    }
+
+    /// One of what an answer proposed, its button pressed by the person
+    /// (no agent's command does this): written as the editor's Save or
+    /// Delete writes it (a repeating event asks which of it; Edit ▸ Undo
+    /// takes it back), its card done once it's written. An event not among
+    /// those shown is gone to first, and done once its day is, if it's
+    /// still to be done then; one whose day is shown and isn't there,
+    /// failed at once (it waited for a day that never came).
+    fn approve(&mut self, id: u64, cx: &mut Cx<Self>) {
+        let Some(p) = self.proposal(id).cloned() else { return };
+        if p.state != assistant::State::Waiting {
+            return;
+        }
+        // (A repeating event's question open: answered first. Another
+        // asked meanwhile took its place, and the first's answer wrote
+        // the second: Neon's review.)
+        if self.waiting.is_some() {
+            olo_kit::widgets::open_alert(cx, "Calendar", "warning", "Answer the question that's open first.", &["OK"], |_, _| {});
+            return;
+        }
+        match &p.change {
+            assistant::Change::Create => match self.proposed_new(&p, cx) {
+                Some(opening) => {
+                    let cal = opening.calendars.get(opening.calendar).map_or(0, |(c, _)| *c);
+                    self.set_proposal(id, assistant::State::Doing);
+                    self.save_asked(editor::Saving { target: editor::Target::New, draft: opening.draft, cal }, Some(id), cx);
+                }
+                None => self.set_proposal(id, assistant::State::Failed(olo_kit::words::tr("There's no calendar to put it in.").into())),
+            },
+            assistant::Change::Edit { .. } | assistant::Change::Delete { .. } => match (self.proposal_key(&p), assistant::day_of(&p)) {
+                (Some(key), _) => {
+                    self.set_proposal(id, assistant::State::Doing);
+                    let state = self.approve_on(id, &p, &key, cx);
+                    if state != assistant::State::Doing {
+                        self.set_proposal(id, state);
+                    }
+                }
+                (None, Some(day)) if !self.day_covered(day) => {
+                    self.approving.push((id, false));
+                    self.set_proposal(id, assistant::State::Doing);
+                    self.bring(day, cx);
+                }
+                (None, _) => self.set_proposal(id, assistant::State::Failed(olo_kit::words::tr("That event isn't there any more.").into())),
+            },
+        }
+        cx.invalidate();
+    }
+
+    /// A proposed change or deletion of the occurrence `key`, asked to be
+    /// written (its card done once it is): Doing; or why it can't be. Its
+    /// calendar must be one that can be changed, as the editor's must.
+    fn approve_on(&mut self, id: u64, p: &assistant::Proposal, key: &Key, cx: &mut Cx<Self>) -> assistant::State {
+        if !self.changeable(key) {
+            return assistant::State::Failed(olo_kit::words::tr("That event's calendar can't be changed here.").into());
+        }
+        match &p.change {
+            assistant::Change::Edit { .. } => match (self.proposed_edit(p, key), self.shown.iter().find(|s| s.key() == *key).map(|s| s.cal)) {
+                (Some(opening), Some(cal)) => {
+                    self.save_asked(editor::Saving { target: opening.target, draft: opening.draft, cal }, Some(id), cx);
+                    assistant::State::Doing
+                }
+                _ => assistant::State::Failed(olo_kit::words::tr("That event can't be changed here.").into()),
+            },
+            assistant::Change::Delete { .. } => {
+                let shown = self.shown.iter().find(|s| s.key() == *key);
+                let target = shown.map(|s| editor::Target::Existing { cal: s.cal, href: s.href.to_string(), id: s.id.clone(), from: s.start, repeats: s.repeats });
+                let title = shown.map(|s| s.title.to_string()).unwrap_or_default();
+                match target {
+                    Some(target) => {
+                        self.ask_delete(target, &title, Some(id), cx);
+                        assistant::State::Doing
+                    }
+                    None => assistant::State::Failed(olo_kit::words::tr("That event can't be deleted here.").into()),
+                }
+            }
+            assistant::Change::Create => assistant::State::Waiting,
+        }
+    }
+
+    /// A save asked for (the editor's, or an approved proposal's, `for_`):
+    /// a repeating event's occurrence asks which of it first (only it, or
+    /// all); else written now.
+    fn save_asked(&mut self, saving: editor::Saving, for_: Option<u64>, cx: &mut Cx<Self>) {
+        match &saving.target {
+            editor::Target::Existing { id: Some(_), repeats: true, .. } => {
+                let title = if saving.draft.title.trim().is_empty() { olo_kit::words::tr("This event").to_owned() } else { format!("“{}”", saving.draft.title.trim()) };
+                let href = self.book.cals.get(saving.cal).map(|c| c.kept.href.clone()).unwrap_or_default();
+                // (Another's question open: asked after it.)
+                if self.waiting.is_some() {
+                    self.asking_next.push_back(Waiting::Save(saving, for_, href));
+                    return;
+                }
+                self.waiting = Some(Waiting::Save(saving, for_, href));
+                let asked = cx.msg_with(|choice: &Option<usize>| Msg::Asked(*choice));
+                olo_kit::widgets::open_alert(
+                    cx,
+                    "Calendar",
+                    "warning",
+                    &olo_kit::tr!("{} repeats. Change only this one, or every one of them?", title),
+                    &["Cancel", "All of Them", "Only This One"],
+                    asked,
+                );
+            }
+            _ => {
+                self.writing_for = for_;
+                self.save_event(saving, false, cx);
+            }
+        }
+    }
     /// An invitation answered: the person's line among the event's guests
     /// says so, in the event and every occurrence of it (written to its
     /// server, which is what tells the organizer).
@@ -854,7 +1234,19 @@ impl Calendar {
 
     /// A job for calendar `cal` put in line, and the line looked at.
     fn write(&mut self, cal: usize, job: sync::Job, cx: &mut Cx<Self>) {
-        let Some(c) = self.book.cals.get(cal) else { return };
+        let Some(c) = self.book.cals.get(cal) else {
+            if let Some(id) = self.writing_for.take() {
+                self.set_proposal(id, assistant::State::Failed(olo_kit::words::tr("Its calendar isn't here any more.").into()));
+            }
+            return;
+        };
+        // (A calendar that can't be written: nothing sent to it, whoever
+        // asked: Neon's review.)
+        if !c.kept.writable {
+            let for_ = self.writing_for.take();
+            self.naming = None;
+            return self.read_only_meanwhile(for_, cx);
+        }
         // What would take it back: the event as it is now, before it's
         // written, named for what's done to it ("Delete “Dentist”").
         let was = |href: &String| c.kept.items.get(href).map(|item| item.ics.clone());
@@ -878,9 +1270,20 @@ impl Calendar {
             }
         };
         if let Some(back) = back {
-            self.history.record(purpose, name, Change { calendar: c.kept.href.clone(), back });
+            self.tokens += 1;
+            let token = self.tokens;
+            let calendar = c.kept.href.clone();
+            self.record(purpose, name, Change { calendar, back, token });
+            // (A card's change: the step it made, by its number, for its
+            // card's Undo; its change taken back, none.)
+            if let Some(id) = self.writing_for
+                && let Some(p) = self.turns.iter_mut().flat_map(|t| &mut t.proposals).find(|p| p.id == id)
+            {
+                p.undo = (purpose == olo_kit::undo::Purpose::Do).then_some(token);
+            }
         }
-        self.writes.push_back((c.kept.account.clone(), c.kept.href.clone(), job));
+        let Some(c) = self.book.cals.get(cal) else { return };
+        self.writes.push_back((c.kept.account.clone(), c.kept.href.clone(), job, self.writing_for.take()));
         self.run_writes(cx);
     }
 
@@ -894,6 +1297,35 @@ impl Calendar {
             return;
         }
         let Some(step) = (if redo { self.history.take_redo() } else { self.history.take_undo() }) else { return };
+        if redo {
+            self.redo_tokens.pop();
+        } else {
+            self.undo_tokens.pop();
+        }
+        self.undo_step(step, redo, cx);
+    }
+
+    /// A step put on Edit ▸ Undo's lists, its number with it.
+    fn record(&mut self, purpose: olo_kit::undo::Purpose, name: String, change: Change) {
+        use olo_kit::undo::Purpose;
+        match purpose {
+            Purpose::Do => {
+                self.redo_tokens.clear();
+                self.undo_tokens.push(change.token);
+            }
+            Purpose::Redo => self.undo_tokens.push(change.token),
+            Purpose::Undo => self.redo_tokens.push(change.token),
+        }
+        self.history.record(purpose, name, change);
+    }
+
+    /// The number of the step Edit ▸ Undo takes back next.
+    pub fn undo_top(&self) -> Option<u64> {
+        self.history.can_undo().then(|| self.undo_tokens.last().copied()).flatten()
+    }
+
+    /// A step taken back (`redo`: made again): written as a change is.
+    fn undo_step(&mut self, step: olo_kit::undo::Step<Change>, redo: bool, cx: &mut Cx<Self>) {
         let Some(cal) = self.book.cals.iter().position(|c| c.kept.href == step.change.calendar) else { return };
         let job = match step.change.back {
             Back::Put(href, ics) => sync::Job::PutBack(href, ics),
@@ -911,13 +1343,16 @@ impl Calendar {
     /// The first job in line whose account is free is done, on a worker.
     fn run_writes(&mut self, cx: &mut Cx<Self>) {
         let Some(at) = self.writes.iter().position(|(account, ..)| !self.standing.get(account).is_some_and(|s| s.syncing)) else { return };
-        let Some((account, href, job)) = self.writes.remove(at) else { return };
+        let Some((account, href, job, for_)) = self.writes.remove(at) else { return };
         let (Some(source), Some(kept)) = (self.sources.iter().find(|s| s.account.id() == account).cloned(), self.book.cals.iter().find(|c| c.kept.href == href).map(|c| c.kept.clone())) else {
+            if let Some(id) = for_ {
+                self.set_proposal(id, assistant::State::Failed(olo_kit::words::tr("Its calendar isn't here any more.").into()));
+            }
             return;
         };
         self.standing.entry(account.clone()).or_default().syncing = true;
         self.writing += 1;
-        cx.work(move || sync::write(&source, kept, job), move |(cal, result)| Msg::Wrote(account, Arc::new(cal), result));
+        cx.work(move || sync::write(&source, kept, job), move |(cal, result)| Msg::Wrote(account, Arc::new(cal), result, for_));
         cx.invalidate();
     }
 
@@ -980,11 +1415,20 @@ impl Calendar {
     /// Delete what `target` names: a repeating event's occurrence once
     /// the person has said which of it (only it, or all); anything else
     /// at once, with no asking (Edit ▸ Undo brings it back).
-    fn ask_delete(&mut self, target: editor::Target, title: &str, cx: &mut Cx<Self>) {
+    fn ask_delete(&mut self, target: editor::Target, title: &str, for_: Option<u64>, cx: &mut Cx<Self>) {
         let editor::Target::Existing { id, repeats, .. } = &target else { return };
         let asked = cx.msg_with(|choice: &Option<usize>| Msg::Asked(*choice));
         if *repeats && id.is_some() {
-            self.waiting = Some(Waiting::DeleteWhich(target));
+            let href = match &target {
+                editor::Target::Existing { cal, .. } => self.book.cals.get(*cal).map(|c| c.kept.href.clone()).unwrap_or_default(),
+                editor::Target::New => String::new(),
+            };
+            // (Another's question open: asked after it.)
+            if self.waiting.is_some() {
+                self.asking_next.push_back(Waiting::DeleteWhich(target, for_, href));
+                return;
+            }
+            self.waiting = Some(Waiting::DeleteWhich(target, for_, href));
             olo_kit::widgets::open_alert(
                 cx,
                 "Calendar",
@@ -994,6 +1438,7 @@ impl Calendar {
                 asked,
             );
         } else {
+            self.writing_for = for_;
             self.delete_event(target, false, cx);
         }
     }
@@ -1406,6 +1851,35 @@ impl View for Calendar {
                 self.shown = shown;
                 self.shown_version += 1;
                 self.shown_for = self.generation;
+                // (The demo's conversation, once its events are here.)
+                if self.demo_due {
+                    self.turns = assistant::demo_turns(&self.shown, self.today, self.h24);
+                    let mut placed: Vec<assistant::Proposal> = self.turns.iter().flat_map(|t| t.proposals.clone()).collect();
+                    self.place(&mut placed);
+                    for (p, placed) in self.turns.iter_mut().flat_map(|t| &mut t.proposals).zip(placed) {
+                        *p = placed;
+                    }
+                    self.proposals = self.proposals.max(4);
+                    // (Every state a card can be in, for pictures:
+                    // "settled-end", the conversation at its end; lunch
+                    // added as its button adds it.)
+                    if let Ok(how) = std::env::var("OLO_CALENDAR_DEMO_CARDS")
+                        && how.starts_with("settled")
+                    {
+                        assistant::settle_demo(&mut self.turns);
+                        let mut placed: Vec<assistant::Proposal> = self.turns.iter().flat_map(|t| t.proposals.clone()).collect();
+                        self.place(&mut placed);
+                        for (p, placed) in self.turns.iter_mut().flat_map(|t| &mut t.proposals).zip(placed) {
+                            *p = placed;
+                        }
+                        // (Once the conversation shows: opened later,
+                        // the end asked for now would be nowhere.)
+                        self.chat_end_due = how == "settled-end";
+                        self.demo_due = false;
+                        self.approve(1, cx);
+                    }
+                    self.demo_due = self.turns.is_empty();
+                }
                 // (What was selected and is no longer there isn't selected.)
                 // (One moved while selected: it's selected where it went.)
                 if let Some(key) = &self.selected
@@ -1414,6 +1888,44 @@ impl View for Calendar {
                     self.selected = self.moved_to.take().filter(|to| self.shown.iter().any(|s| s.key() == *to));
                 }
                 self.try_reveal();
+                // (A proposal approved, or opened to edit, whose event wasn't
+                // shown: done now its day is, if it's still being done (by
+                // its id: dismissed, or the conversation new, it's not); or
+                // said not to be there.)
+                self.shown_range = Some((from, to, self.generation));
+                let (generation, range) = (self.generation, self.shown_range);
+                let here = move |day: jiff::civil::Date| range.is_some_and(|(f, t, g)| g == generation && f <= day && day < t);
+                let (due, left) = assistant::due(&self.turns, &mut self.approving, here);
+                // (Its day not among the latest look's (the person went
+                // elsewhere before it came): said so, to be tried again,
+                // not "Working…" for good.)
+                for (id, open) in left {
+                    if let Some(p) = self.turns.iter_mut().flat_map(|t| &mut t.proposals).find(|p| p.id == id) {
+                        p.state = assistant::State::Failed(olo_kit::words::tr("Its day was left before its events came: nothing was changed.").into());
+                        p.retry = true;
+                        p.reopen = open;
+                    }
+                }
+                for (p, open) in due {
+                    let id = p.id;
+                    match self.proposal_key(&p) {
+                        Some(key) if open => match self.proposed_edit(&p, &key).filter(|_| self.changeable(&key)) {
+                            Some(opening) => {
+                                self.open_editor(opening, cx);
+                                self.set_proposal(id, assistant::State::Done(olo_kit::words::tr("Opened in its window: it's written when you save it there").into()));
+                            }
+                            // (Not to be opened: said, not left "Working…".)
+                            None => self.set_proposal(id, assistant::State::Failed(olo_kit::words::tr("That event can't be changed here.").into())),
+                        },
+                        Some(key) => {
+                            let state = self.approve_on(id, &p, &key, cx);
+                            if state != assistant::State::Doing {
+                                self.set_proposal(id, state);
+                            }
+                        }
+                        None => self.set_proposal(id, assistant::State::Failed(olo_kit::words::tr("That event isn't there any more.").into())),
+                    }
+                }
             }
             Msg::Move(key, start) => return self.move_event(&key, start, cx),
             Msg::Stretch(key, end) => return self.stretch_event(&key, end, cx),
@@ -1433,14 +1945,75 @@ impl View for Calendar {
                 assistant::Asked::Done(n, result) => {
                     let Some(asking) = self.answering.take_if(|a| a.n == n) else { return };
                     let turn = match result {
-                        Ok((answer, events, proposals)) => assistant::Turn { question: asking.question, answer, events, proposals, failed: false },
+                        Ok((answer, events, mut proposals)) => {
+                            // (Each its own number, never another's; what
+                            // each was, and where a new one goes, as its
+                            // card will say them, wherever its day is.)
+                            for p in &mut proposals {
+                                self.proposals += 1;
+                                p.id = self.proposals;
+                            }
+                            self.place(&mut proposals);
+                            assistant::Turn { question: asking.question, answer, events, proposals, failed: false }
+                        }
                         Err(e) => assistant::Turn { question: asking.question, answer: e, failed: true, ..Default::default() },
                     };
                     self.turns.push(turn);
                     self.chat_scroll.scroll_to_bottom(cx);
                 }
             },
-            Msg::Propose(turn, i) => return self.open_proposal(turn, i, cx),
+            Msg::Propose(id) => return self.open_proposal(id, cx),
+            Msg::ProposalApprove(id) => return self.approve(id, cx),
+            // (Only one still waiting: one being written isn't said to be
+            // dismissed; one waiting for its day is let go of.)
+            Msg::ProposalCancel(id) => assistant::dismiss(&mut self.turns, &mut self.approving, id),
+            // (A card's Undo, while its change is still the step Edit ▸
+            // Undo takes back; a failed card's Try Again.)
+            Msg::UndoProposal(id) => {
+                // (Its own step, by its number, checked on the step itself
+                // (two "Dentist"s, the first card's Undo took back the
+                // second's: Astra's review); its card told by the write that
+                // takes it back. Not while a change is being written: Edit ▸
+                // Undo waits too.)
+                let Some(token) = self.proposal(id).and_then(|p| p.undo) else { return };
+                if self.writing > 0 || !self.writes.is_empty() || self.undo_top() != Some(token) {
+                    return;
+                }
+                let Some(step) = self.history.take_undo() else { return };
+                self.undo_tokens.pop();
+                if step.change.token != token {
+                    self.record(olo_kit::undo::Purpose::Redo, step.name, step.change);
+                    return;
+                }
+                if let Some(p) = self.turns.iter_mut().flat_map(|t| &mut t.proposals).find(|p| p.id == id) {
+                    p.state = assistant::State::Doing;
+                    p.undo = None;
+                    p.undoing = true;
+                }
+                self.writing_for = Some(id);
+                self.undo_step(step, false, cx);
+                // (Nothing written (its event gone): the card as it was.)
+                if self.writing_for.take().is_some()
+                    && let Some(p) = self.turns.iter_mut().flat_map(|t| &mut t.proposals).find(|p| p.id == id && p.undoing)
+                {
+                    p.undoing = false;
+                    p.state = assistant::State::Failed(olo_kit::words::tr("It couldn’t be taken back: the event isn’t there any more.").into());
+                }
+            }
+            Msg::Retry(id) => {
+                if let Some(p) = self.turns.iter_mut().flat_map(|t| &mut t.proposals).find(|p| p.id == id && p.retry && matches!(p.state, assistant::State::Failed(_))) {
+                    p.state = assistant::State::Waiting;
+                    p.retry = false;
+                    let again = assistant::again(p);
+                    p.reopen = false;
+                    // (As it was asked: an Edit… opens the window again,
+                    // never writes.)
+                    return match again {
+                        assistant::Again::Open => self.open_proposal(id, cx),
+                        assistant::Again::Approve => self.approve(id, cx),
+                    };
+                }
+            }
             Msg::Found(n, found) => {
                 if n != self.finding_n.load(std::sync::atomic::Ordering::Relaxed) {
                     return;
@@ -1521,40 +2094,66 @@ impl View for Calendar {
                 self.open_event(&key, cx);
             }
             Msg::New(start, all_day) => self.open_new(start, all_day, cx),
-            Msg::Save(saving) => match &saving.target {
-                // A repeating event's occurrence: only it, or all of them?
-                editor::Target::Existing { id: Some(_), repeats: true, .. } => {
-                    let title = if saving.draft.title.trim().is_empty() { olo_kit::words::tr("This event").to_owned() } else { format!("“{}”", saving.draft.title.trim()) };
-                    self.waiting = Some(Waiting::Save(*saving));
-                    let asked = cx.msg_with(|choice: &Option<usize>| Msg::Asked(*choice));
-                    olo_kit::widgets::open_alert(
-                        cx,
-                        "Calendar",
-                        "warning",
-                        &olo_kit::tr!("{} repeats. Change only this one, or every one of them?", title),
-                        &["Cancel", "All of Them", "Only This One"],
-                        asked,
-                    );
-                }
-                _ => self.save_event(*saving, false, cx),
-            },
+            // (A repeating event's occurrence asks which of it first.)
+            Msg::Save(saving) => self.save_asked(*saving, None, cx),
             Msg::Delete(target) => {
                 let title = match &*target {
                     editor::Target::Existing { cal, href, .. } => self.book.cals.get(*cal).and_then(|c| c.events.iter().find(|s| s.href == *href)).map(|s| s.event.summary.clone()).unwrap_or_default(),
                     editor::Target::New => return,
                 };
                 let title = if title.trim().is_empty() { olo_kit::words::tr("this event").to_owned() } else { title };
-                self.ask_delete(*target, &title, cx);
+                self.ask_delete(*target, &title, None, cx);
             }
-            Msg::Asked(choice) => match (self.waiting.take(), choice) {
-                // (Only This One is Return's: the smaller change.)
-                (Some(Waiting::Save(saving)), Some(2)) => self.save_event(saving, true, cx),
-                (Some(Waiting::Save(saving)), Some(1)) => self.save_event(saving, false, cx),
-                (Some(Waiting::DeleteWhich(target)), Some(2)) => self.delete_event(target, true, cx),
-                (Some(Waiting::DeleteWhich(target)), Some(1)) => self.delete_event(target, false, cx),
-                _ => return,
-            },
-            Msg::Wrote(account, cal, result) => {
+            // (Only This One is Return's: the smaller change. A proposal's
+            // write carries its card; Cancel there dismisses its card, its
+            // change not made: it said "Changed" before the person had
+            // answered.)
+            Msg::Asked(choice) => {
+                let answered = self.waiting.take();
+                self.answered(answered, choice, cx);
+                // (The next question waiting, asked now.)
+                if self.waiting.is_none()
+                    && let Some(next) = self.asking_next.pop_front()
+                {
+                    match next {
+                        Waiting::Save(saving, for_, _) => self.save_asked(saving, for_, cx),
+                        Waiting::DeleteWhich(target, for_, _) => {
+                            let title = match &target {
+                                editor::Target::Existing { cal, href, .. } => {
+                                    self.book.cals.get(*cal).and_then(|c| c.events.iter().find(|s| s.href == *href)).map(|s| s.event.summary.clone()).unwrap_or_default()
+                                }
+                                editor::Target::New => String::new(),
+                            };
+                            let title = if title.trim().is_empty() { olo_kit::words::tr("this event").to_owned() } else { title };
+                            self.ask_delete(target, &title, for_, cx);
+                        }
+                    }
+                }
+            }
+            Msg::Wrote(account, cal, result, for_) => {
+                // (A proposal's write, done: its card says so, or why not.)
+                if let Some(id) = for_ {
+                    let undoing = self.proposal(id).is_some_and(|p| p.undoing);
+                    let done = match self.proposal(id).map(|p| &p.change) {
+                        _ if undoing => olo_kit::words::tr("Taken back"),
+                        Some(assistant::Change::Create) => olo_kit::words::tr("Added"),
+                        Some(assistant::Change::Delete { .. }) => olo_kit::words::tr("Deleted"),
+                        _ => olo_kit::words::tr("Changed"),
+                    };
+                    let state = match &result {
+                        Ok(()) => assistant::State::Done(done.into()),
+                        Err(e) if undoing => assistant::State::Failed(olo_kit::tr!("It couldn’t be taken back: {}.", e)),
+                        Err(e) => assistant::State::Failed(olo_kit::tr!("It couldn’t be written: {}.", e)),
+                    };
+                    // (Refused: a change or deletion may be tried again; a
+                    // new event not, made twice were the first written.)
+                    let retry = !undoing && result.is_err() && !matches!(self.proposal(id).map(|p| &p.change), Some(assistant::Change::Create) | None);
+                    if let Some(p) = self.turns.iter_mut().flat_map(|t| &mut t.proposals).find(|p| p.id == id) {
+                        p.state = state;
+                        p.retry = retry;
+                        p.undoing = false;
+                    }
+                }
                 let order: Vec<String> = self.sources.iter().map(|s| s.account.id()).collect();
                 self.standing.entry(account).or_default().syncing = false;
                 self.writing = self.writing.saturating_sub(1);
@@ -1605,7 +2204,7 @@ impl View for Calendar {
             }
             "delete-event" => {
                 let Some((target, title)) = self.selected_target() else { return false };
-                self.ask_delete(target, &title, cx);
+                self.ask_delete(target, &title, None, cx);
             }
             // (⌘F: the caret in the search field.)
             "find" => self.search.update(cx, |f, cx| f.focus(cx)),
@@ -1668,6 +2267,14 @@ impl View for Calendar {
                     return false;
                 }
                 self.ask(q, cx);
+            }
+            // (`dismiss:ID`: one of what was proposed, by its card's id
+            // (its buttons' `dismiss-ID`), let go of. There's no command
+            // that approves one: an agent that asked for a change can't
+            // make it itself; the person's click does: Astra's review.)
+            c if c.starts_with("dismiss:") || c.starts_with("cancel:") => {
+                let Some(id) = c.split_once(':').and_then(|(_, n)| n.parse::<u64>().ok()) else { return false };
+                cx.send(Msg::ProposalCancel(id));
             }
             "close" | "quit" => olo_kit::quit(),
             c if c.starts_with("answer:") => {

@@ -103,6 +103,7 @@ pub fn about(program: &str) -> (&str, &'static str) {
         "olo-diskbackup" => ("DiskBackup", "Backs up this computer’s disk when one is due."),
         "olo-calendar" => ("Calendar Reminders", "Reminds you of your events."),
         "olo-todo" => ("To-Do Reminders", "Reminds you of your to-dos."),
+        "olo-mail" => ("Mail", "Keeps your mail up to date and tells you when new mail comes."),
         "olo-passwords" => ("SSH Agent", "Your SSH keys from Passwords, for ssh and git."),
         "olo-secrets" => ("Login Keyring", "Keeps other apps’ passwords, unlocked as you log in."),
         "olo-terminal" => ("Agent Tab Titles", "Lets coding agents title their Terminal tab."),

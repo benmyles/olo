@@ -32,30 +32,63 @@ pub struct State {
     /// What there is to measure, read off the UI thread as the panel
     /// opens.
     sources: Arc<Mutex<Option<Sources>>>,
+    /// Mail's accounts, for its widget's Account menu (read as the panel
+    /// opens, off the UI thread).
+    mail_accounts: MailAccounts,
     /// The kind Add adds.
     add: usize,
+}
+
+/// The mail accounts set up, for Mail's widget's Account menu: each
+/// one's id and how it's said (its address; with its provider where two
+/// share one).
+type MailAccounts = Arc<Mutex<Vec<(String, String)>>>;
+
+/// The accounts as the menu says them. Blocking (reading them may ask
+/// the keyring): the panel's worker's.
+fn mail_accounts(accounts: Vec<olo_mail::Account>) -> Vec<(String, String)> {
+    accounts
+        .iter()
+        .map(|a| {
+            let shared = accounts.iter().filter(|b| b.address.eq_ignore_ascii_case(&a.address)).count() > 1;
+            (a.id(), if shared { format!("{} ({})", a.address, a.provider.name()) } else { a.address.clone() })
+        })
+        .collect()
 }
 
 impl State {
     pub fn new(_cx: &mut Cx<PanelView>) -> State {
         let sources = Arc::new(Mutex::new(None));
-        let (found, proxy) = (sources.clone(), olo_kit::proxy());
+        let accounts: MailAccounts = Arc::default();
+        let (found, mail, proxy) = (sources.clone(), accounts.clone(), olo_kit::proxy());
         std::thread::spawn(move || {
             *found.lock().unwrap_or_else(|e| e.into_inner()) = Some(meters::sources());
+            // (The person's accounts: never in a test, nor the lint, nor
+            // Mail's demo, where reading them reaches the keyring and moves
+            // old ones: the panel's own, set up for it then.)
+            let listed = if cfg!(test) {
+                Vec::new()
+            } else if std::env::var("OLO_MAIL_DEMO").is_ok_and(|v| v == "1") {
+                olo_mail::demo::accounts()
+            } else {
+                olo_mail::accounts()
+            };
+            *mail.lock().unwrap_or_else(|e| e.into_inner()) = mail_accounts(listed);
             proxy.send(crate::Msg::Redraw);
         });
-        State { list: ListModel::new(false), sources, add: 0 }
+        State { list: ListModel::new(false), sources, mail_accounts: accounts, add: 0 }
     }
 }
 
 /// For the lint: what there is to measure made up (`sources`, as long as
-/// real machines' and pools' come), and widget `chosen` chosen, its
-/// editor showing.
+/// real machines' and pools' come), Mail's accounts the demo's, and
+/// widget `chosen` chosen, its editor showing.
 #[cfg(test)]
 pub fn for_lint(st: &mut State, sources: Sources, chosen: usize) {
-    // (A new one: the real machine's, read as the panel opened, go to the
+    // (New ones: the real machine's, read as the panel opened, go to the
     // old.)
     st.sources = Arc::new(Mutex::new(Some(sources)));
+    st.mail_accounts = Arc::new(Mutex::new(mail_accounts(olo_mail::demo::accounts())));
     st.list.state_mut().select(chosen);
 }
 
@@ -117,6 +150,7 @@ fn shares(widgets: &[Widget], i: usize) -> bool {
 pub fn ui(ui: &mut Ui, st: &mut State) {
     let widgets = ui.s.deskbar.widgets.clone();
     let sources = st.sources.lock().unwrap_or_else(|e| e.into_inner()).clone().unwrap_or_default();
+    let mail = st.mail_accounts.lock().unwrap_or_else(|e| e.into_inner()).clone();
     let selected = st.list.state().single().filter(|i| *i < widgets.len());
     let list_model = st.list.clone();
     let left = ui.collect(|ui| {
@@ -217,7 +251,7 @@ pub fn ui(ui: &mut Ui, st: &mut State) {
         });
     });
     let right = ui.collect(|ui| match selected.and_then(|i| widgets.get(i)) {
-        Some(w) => editor(ui, w, selected.is_some_and(|i| widgets[..i].iter().any(|o| o.place == w.place)), &sources),
+        Some(w) => editor(ui, w, selected.is_some_and(|i| widgets[..i].iter().any(|o| o.place == w.place)), &sources, &mail),
         None => ui.bbox("Widget", |ui| ui.note("Choose a widget to change it, or add one.")),
     });
     ui.add_columns(left, right);
@@ -225,7 +259,7 @@ pub fn ui(ui: &mut Ui, st: &mut State) {
 
 /// The chosen widget's settings, each changing it (by id) at once
 /// (`after` one in its place: it can share that one's row).
-fn editor(ui: &mut Ui, w: &Widget, after: bool, sources: &Sources) {
+fn editor(ui: &mut Ui, w: &Widget, after: bool, sources: &Sources, mail: &[(String, String)]) {
     let id = w.id;
     // A change to the widget `id`, whatever its place in the list now.
     fn change(id: u32, f: impl Fn(&mut Widget) + 'static) -> impl Fn(&mut olo_protocol::Settings) + 'static {
@@ -256,7 +290,7 @@ fn editor(ui: &mut Ui, w: &Widget, after: bool, sources: &Sources) {
                 }
             },
         );
-        measure_options(ui, w, sources, DIVIDER);
+        measure_options(ui, w, sources, mail, DIVIDER);
         // Its own name (Ben, 2026-11-14: "let me provide a custom name for
         // the widget if i want to override/customize the name"), its name
         // by what it measures as the hint; emptied, that again.
@@ -338,7 +372,7 @@ fn editor(ui: &mut Ui, w: &Widget, after: bool, sources: &Sources) {
 
 /// The options of what `w` measures: which core, GPU, disk, volume,
 /// interface or sensor, and which of its series.
-fn measure_options(ui: &mut Ui, w: &Widget, sources: &Sources, divider: f32) {
+fn measure_options(ui: &mut Ui, w: &Widget, sources: &Sources, mail: &[(String, String)], divider: f32) {
     let id = w.id;
     let set = move |f: Box<dyn Fn(&mut Measure)>| {
         move |s: &mut olo_protocol::Settings| {
@@ -423,7 +457,7 @@ fn measure_options(ui: &mut Ui, w: &Widget, sources: &Sources, divider: f32) {
         Measure::Pool { provider, quotas, view, used, count_off, warn, notify } => {
             pool_options(ui, id, provider, quotas, *view, [*used, *count_off, *warn, *notify], w.look == Look::Heatmap, sources, divider)
         }
-        Measure::App { app, glance, options } => app_options(ui, id, app, glance, options, divider),
+        Measure::App { app, glance, options } => app_options(ui, id, app, glance, options, mail, divider),
         Measure::Divider { line, reach } => {
             use olo_protocol::deskbar::{DividerLine, DividerReach};
             ui.choose("widget-line", &DividerLine::ALL.map(|l| (l, l.name())), line, |f| f.label("Line:").divider(divider), {
@@ -457,9 +491,39 @@ fn measure_options(ui: &mut Ui, w: &Widget, sources: &Sources, divider: f32) {
 
 /// An app widget's options, as its kind offers them (`olo_protocol::glance`):
 /// a menu each.
-fn app_options(ui: &mut Ui, id: u32, app: &str, glance: &str, options: &std::collections::BTreeMap<String, String>, divider: f32) {
+fn app_options(ui: &mut Ui, id: u32, app: &str, glance: &str, options: &std::collections::BTreeMap<String, String>, mail: &[(String, String)], divider: f32) {
     let Some(kind) = olo_protocol::glance::kind(app, glance) else { return };
     ui.note(kind.about);
+    // Mail's: whose inbox, every account's together or one's (its
+    // `account` option, the account's id: an address can be a Gmail and a
+    // Fastmail account's; the accounts are the person's, not the kind's
+    // to list).
+    if app == "mail" {
+        let mut values: Vec<(String, &str)> = vec![("all".to_owned(), "All accounts")];
+        values.extend(mail.iter().map(|(id, said)| (id.clone(), said.as_str())));
+        // (One chosen by its address before: that account, where only one
+        // has it.)
+        let chosen = options.get("account").map(String::as_str).unwrap_or("all");
+        let by_address: Vec<&(String, String)> = mail.iter().filter(|(id, _)| id.split_once(':').is_some_and(|(_, a)| a.eq_ignore_ascii_case(chosen))).collect();
+        let now = match mail.iter().find(|(id, _)| id == chosen) {
+            Some((id, _)) => id.clone(),
+            None if by_address.len() == 1 => by_address[0].0.clone(),
+            None => "all".to_owned(),
+        };
+        ui.choose(
+            &format!("widget-{app}-account"),
+            &values,
+            &now,
+            |f| f.label("Account:").divider(divider),
+            move |s, v: String| {
+                if let Some(w) = s.deskbar.get_mut(id)
+                    && let Measure::App { options, .. } = &mut w.measure
+                {
+                    options.insert("account".to_owned(), v);
+                }
+            },
+        );
+    }
     for opt in kind.options {
         let values: Vec<(String, &str)> = opt.values.iter().map(|(v, name)| ((*v).to_owned(), *name)).collect();
         let now = kind.value(options, opt.id).to_owned();

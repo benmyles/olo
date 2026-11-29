@@ -5339,55 +5339,47 @@ something nobody here has is in "Blocked", with what it waits for.
   and the rest the pieces above: StyledEdit 261, Preferences 218, Rex
   93, Calendar 68, Terminal 65, Updates 60, Telegram 59, Doctor 58,
   Logs 38, Activity 36, Weather 32, then fewer than 20 each.
-- **A Mail app, native, every account in one place, and the assistant
-  in both Mail and Calendar** (Ben, 2026-11-17: "build a beautiful olo
-  native email app. use/extend the email integration support in prefs ->
-  mail supporting multiple google/gmail and fastmail accounts. make sure
-  it is full featured, integrates with all the olo stuff, looks
-  beautiful. it should also aggregate all the connected email accounts
-  into one unified place, and support read and write/send actions etc...
-  study up the most loved email apps by people in 2026 and use their
-  approaches and features as inspiration. also make sure both the email
-  app and calendar app integrate with the AI -- i like how you did it
-  with weather app so channel that. and similar to the weather app ai
-  the ai should be able to take actions like moving you to specific
-  events/emails, and it should also be able to be multi-turn and make
-  changes but should always ask for approval before making a change or
-  taking a non-read-only action"). `olo-mail`: any number of Gmail and
-  Fastmail accounts (Preferences ▸ Mail, extended), one unified inbox
-  and each account's own; reading, searching, threads, labels and
-  folders, archive, snooze, drafts, writing and sending, attachments.
-  First a study of the mail apps people love most in 2026, and what
-  each does best, kept in the docs. The assistant, as Weather's is, in
-  Mail and in Calendar: it answers from what's there, takes the person
-  to a message or an event, holds a conversation over several turns,
-  and proposes changes (a reply, a move, a new event) that are made
-  only once the person approves each: nothing but reading without
-  asking. Olo's own: notifications, the Inbox widget, the palette, the
-  phone, an agents' API, in-place reload, native in Rust.
-  **How it's built** (Ben, 2026-11-18: "when you write the mail app, i'd
-  like you to utilize codex astra 6.2 instances (on xhigh effort) to
-  help you do the work -- you should own all ux and design decisions and
-  orchestrate, but have codex instances work on the different pieces
-  for you in parallel just be very specific to it what you want for each
-  one"): the design, the UX and how the pieces fit are mine; each piece
-  (the engine's IMAP/SMTP and its store, threads and search, the
-  composer, the views, the assistant, the widget…) goes to a subagent
-  (Gemini 4 Neon in `agy` since 2026-11-22, where Ben's words then
-  say Codex) with a precise spec of what it builds,
-  how it looks and behaves, and how it's tested, working in parallel in
-  this working tree, a crate each (`tools/dev/agents`, the
-  `olo-agents` skill: CLAUDE.md, "Subagents"); I review, fit
-  together and judge every picture.
+- ~~**A Mail app, native, every account in one place, and the assistant
+  in both Mail and Calendar**~~ Done (Wave 1B: native `olo-mail` app,
+  `crates/mail` IMAP/SMTP/MIME/store/sync engine, Mail & Calendar
+  Assistant with human-click approval gating & Return safety,
+  `docs/MAIL-STUDY.md`). Remaining non-critical Round 3 follow-ups
+  (`astra-077039910d`, plus out-of-scope kit/app_server items):
+  - *Out-of-scope kit/app_server items (Astra R2 #2/#12, Opus R3):* (1)
+    Trusted human input origin on approval clicks in `crates/kit` /
+    `app_server`; (2) Quit from child dialog routing through parent's
+    unsaved-draft prompt (`crates/kit`); (3) `LinkButton` color role on
+    lifted dark cards (`crates/kit`).
+  - *Mail engine & sync follow-ups (`crates/mail`, Astra R3 #11, #15–#17,
+    #20, #24–#27, #29, #31, #34–#38, #44–#45, #47, #49–#50):* idempotent
+    Fastmail Sent-append replay protection (#11); single-thread local draft
+    Undo serialization (#15); late body-fetch revision guard on disk (#16);
+    cross-process draft write locking (#17); strict recipient separator
+    parsing (#20); full Gmail label snapshot on Trash Undo (#24); partial
+    sync visibility (#25); server-search blank-letter guard (#26); small-
+    mailbox backfill threshold (#27); Fastmail rapid flag-flip coalesce
+    (#29); interrupted server-search error surfacing (#31); Round 2 store/
+    demo path migration (#34/#47); legacy address-only draft matching (#35);
+    externally replaced draft conflict detection (#36); durable draft
+    unlink syncing (#37); `Worker::stop` callback draining (#38); non-
+    contention `service.lock` error reporting (#44); total demo-server
+    memory cap (#45); sleep-free `asking_whether_a_service_runs_is_quiet`
+    test (#49); checked `u16` MIME part index (#50).
+  - *Mail/Calendar/Deskbar UI follow-ups (Astra R3 #18–#19, #21, #40–#43,
+    #51–#53, #55–#58):* freeze pending attachment metadata on Send (#18)
+    and disable Composer Undo/Redo while sending (#19); distinguish
+    uncertain SMTP delivery on reply cards (#21); qualify shared Calendar
+    identities by account (#40) and persist pinned Create destination across
+    reload (#41); paragraph/assistant UI layout & body-budget caps
+    (#42/#43); preserve composer reply marker across Save/reopen (#51);
+    exact Delete vs. Move-to-Trash label in mixed threads (#52); off-UI
+    state-collection draft check (#53); sweep legacy Quick Look cache
+    entries (#55); respect folder visibility on server search (#56); target
+    context-menu row across selection changes (#57); second-accurate
+    reminder widget switch on minute-only Deskbar (#58).
 
-- **Mail in Deskbar: widgets of its own** (Ben, 2026-11-17: "both the
-  calendar and email should also integrate with deskbar and provide
-  widgets"). Calendar's are there (Next Event, The Day Ahead: under
-  Done, with Calendar). Mail's, with the Mail app above, as Weather's
-  and Notifications' are (`olo_protocol::glance::PROVIDERS`,
-  `olo_kit::glance::serve`): what's unread, by account or together;
-  with its options in Preferences ▸ Deskbar, and a click that opens the
-  message.
+- ~~**Mail in Deskbar: widgets of its own**~~ Done (Wave 1B: Mail
+  Unread/Inbox Deskbar glance widget + Preferences ▸ Deskbar options).
 
 - **To-Do: what's left after its first version** (from building it,
   2026-11-20; the app is under Done). In the order they'd matter:

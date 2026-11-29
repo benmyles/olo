@@ -44,7 +44,7 @@ fn a_fastmail_account_moves_with_its_password() {
     assert_eq!(olo_fastmail::password("ben@example.org").as_deref(), Some("fastmail-app-password"));
     // Mail's own list keeps the Gmail one alone, and let go of the
     // Fastmail one's password.
-    assert_eq!(olo_mail::own_accounts(), [gmail.clone()]);
+    assert_eq!(olo_mail::own_accounts(), std::slice::from_ref(&gmail));
     assert_eq!(olo_mail::password("ben@example.org"), None);
     assert_eq!(olo_mail::password("ann@example.com").as_deref(), Some("gmail-app-password"));
     // It signs in with the password moved.

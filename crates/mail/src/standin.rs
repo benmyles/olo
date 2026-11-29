@@ -1,17 +1,34 @@
-//! A stand-in IMAP server on loopback, for tests (this crate's, and the
-//! phone service's, which reads mail for codes): an inbox of messages,
-//! other mailboxes beside it (a folder, the junk, Gmail's All Mail, each
-//! with its special-use flags), a message delivered to one while a client
-//! waits (told at once, as IDLE tells, of the mailbox it has open), and
-//! what was asked of it. Any password but "wrong" signs in. Plain
-//! TCP: a session reaches it through `OLO_MAIL_IMAP` (`HOST:PORT`).
+//! Stand-in mail servers on loopback, for tests (this crate's, the
+//! phone service's, which reads mail for codes, and Mail's, whose demo
+//! and headless tests run on them): no real account, no network.
+//!
+//! [`Server`], IMAP: an inbox of messages, other mailboxes beside it
+//! (a folder, the junk, Gmail's All Mail, each with its special-use
+//! flags), a message delivered to one while a client waits (told at
+//! once, as IDLE tells, of the mailbox it has open), and what was asked
+//! of it. Messages keep their UIDs and flags; SEARCH, STORE, COPY and
+//! MOVE (with UIDPLUS's COPYUID), APPEND (APPENDUID) and EXPUNGE do what
+//! they say. Accounts of their own ([`Server::account`]) are signed in
+//! to by their address; one made `gmail` keeps every message in All Mail
+//! as Gmail does (a label's message is one message: archived, it leaves
+//! the inbox and stays there; in the trash, it leaves every label). Any
+//! password but "wrong" signs in. Plain TCP: a session reaches it
+//! through `OLO_MAIL_IMAP` (`HOST:PORT`).
+//!
+//! [`Smtp`]: submission, signed in as the IMAP stand-in is, each
+//! message kept as it came; given the IMAP stand-in, it delivers what's
+//! sent to one of its accounts, and puts it in a Gmail account's Sent
+//! Mail as Gmail does. Through `OLO_MAIL_SMTP`.
 
 use std::{
-    io::{BufRead, BufReader, Write},
+    collections::HashMap,
+    io::{BufRead, BufReader, Read as _, Write},
     net::{TcpListener, TcpStream},
     sync::{Arc, Mutex},
-    time::{Duration, SystemTime, UNIX_EPOCH},
+    time::{SystemTime, UNIX_EPOCH},
 };
+
+use base64::Engine as _;
 
 /// The password a session gives the stand-in (`crate::password` with
 /// `OLO_MAIL_IMAP` set).
@@ -25,50 +42,175 @@ pub fn ago(secs: u64) -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs()).saturating_sub(secs)
 }
 
-/// A mailbox: its name, its flags as LIST says them (`\\Junk`), and each
-/// message's arrival (Unix seconds) and bytes, its UID its place from 1.
+/// A message kept: its UID, arrival (Unix seconds), bytes and flags.
+#[derive(Debug, Clone)]
+pub struct Kept {
+    pub uid: u32,
+    pub at: u64,
+    pub raw: String,
+    pub flags: Vec<String>,
+}
+
+impl Kept {
+    fn id(&self) -> String {
+        crate::mime::read(self.raw.as_bytes()).id
+    }
+
+    fn has(&self, flag: &str) -> bool {
+        self.flags.iter().any(|f| f.eq_ignore_ascii_case(flag))
+    }
+}
+
+/// A mailbox: its name, its flags as LIST says them (`\\Junk`), its
+/// messages.
 struct Mailbox {
     name: String,
     flags: String,
-    messages: Vec<(u64, String)>,
+    validity: u32,
+    next: u32,
+    messages: Vec<Kept>,
+    /// Goes up at every change (a message come or gone, flags set), so
+    /// an IDLE is told.
+    changes: u64,
+}
+
+impl Mailbox {
+    fn new(name: &str, flags: &str) -> Mailbox {
+        Mailbox { name: name.into(), flags: flags.into(), validity: 1, next: 1, messages: Vec::new(), changes: 0 }
+    }
+
+    fn add(&mut self, at: u64, raw: &str, flags: Vec<String>) -> u32 {
+        let uid = self.next;
+        self.next += 1;
+        self.messages.push(Kept { uid, at, raw: raw.into(), flags });
+        self.changes += 1;
+        uid
+    }
+
+    fn role(&self, flag: &str) -> bool {
+        self.flags.split_whitespace().any(|f| f.eq_ignore_ascii_case(flag))
+    }
+}
+
+/// An account's mailboxes, the inbox first.
+struct Boxes {
+    boxes: Vec<Mailbox>,
+    gmail: bool,
+}
+
+impl Boxes {
+    fn new(gmail: bool) -> Boxes {
+        Boxes { boxes: vec![Mailbox::new("INBOX", "")], gmail }
+    }
+
+    fn find(&self, name: &str) -> Option<usize> {
+        self.boxes.iter().position(|b| b.name == name || b.name == "INBOX" && name.eq_ignore_ascii_case("INBOX"))
+    }
+
+    fn of_role(&self, flag: &str) -> Option<usize> {
+        self.boxes.iter().position(|b| b.role(flag))
+    }
+
+    /// A message put in mailbox `i`: in a Gmail account, in All Mail too
+    /// (where it isn't, by its Message-ID). Its UID there.
+    fn put(&mut self, i: usize, at: u64, raw: &str, flags: Vec<String>) -> u32 {
+        let uid = self.boxes[i].add(at, raw, flags.clone());
+        if self.gmail
+            && let Some(all) = self.of_role("\\All")
+            && all != i
+            && !self.boxes[i].role("\\Trash")
+            && !self.boxes[i].role("\\Junk")
+        {
+            let id = crate::mime::read(raw.as_bytes()).id;
+            if id.is_empty() || !self.boxes[all].messages.iter().any(|m| m.id() == id) {
+                self.boxes[all].add(at, raw, flags);
+            }
+        }
+        uid
+    }
 }
 
 struct State {
-    /// The inbox first.
-    boxes: Vec<Mailbox>,
+    /// The mailboxes of any sign-in that has no account of its own.
+    any: Boxes,
+    accounts: HashMap<String, Boxes>,
     logins: Vec<String>,
     said: Vec<String>,
     /// It lists with what each mailbox has (LIST-STATUS).
     list_status: bool,
+    /// It has MOVE (else a client copies and expunges).
+    moves: bool,
+    /// It says UIDPLUS (a server without it can't take only some
+    /// messages away).
+    uidplus: bool,
 }
 
 impl State {
-    fn find(&self, name: &str) -> Option<usize> {
-        self.boxes.iter().position(|b| b.name == name || b.name == "INBOX" && name.eq_ignore_ascii_case("INBOX"))
+    fn boxes(&mut self, user: &str) -> &mut Boxes {
+        match self.accounts.get_mut(&user.to_ascii_lowercase()) {
+            Some(b) => b,
+            None => &mut self.any,
+        }
     }
 }
 
-/// The server, running for as long as the test does.
+/// Rung at every change (a message come or gone, flags set): what a
+/// client in IDLE waits on, asleep until then (it was asked every 40 ms,
+/// 25 wakeups a second a connection, Mail's demo's two accounts 48 of a
+/// window at rest).
+struct Bell {
+    rung: Mutex<u64>,
+    cv: std::sync::Condvar,
+}
+
+impl Bell {
+    fn ring(&self) {
+        *self.rung.lock().unwrap_or_else(|e| e.into_inner()) += 1;
+        self.cv.notify_all();
+    }
+
+    fn now(&self) -> u64 {
+        *self.rung.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Asleep until it's rung past `heard`: what it's rung to now.
+    fn wait_past(&self, heard: u64) -> u64 {
+        let rung = self.rung.lock().unwrap_or_else(|e| e.into_inner());
+        *self.cv.wait_while(rung, |n| *n == heard).unwrap_or_else(|e| e.into_inner())
+    }
+}
+
+/// The IMAP server, running for as long as the test does.
 #[derive(Clone)]
 pub struct Server {
     address: String,
     state: Arc<Mutex<State>>,
+    bell: Arc<Bell>,
 }
 
 impl Server {
     pub fn start(messages: Vec<(u64, String)>) -> Server {
         let listener = TcpListener::bind("127.0.0.1:0").expect("a loopback port");
         let address = listener.local_addr().expect("its address").to_string();
-        let inbox = Mailbox { name: "INBOX".into(), flags: String::new(), messages };
-        let state = Arc::new(Mutex::new(State { boxes: vec![inbox], logins: Vec::new(), said: Vec::new(), list_status: true }));
-        let st = state.clone();
-        std::thread::spawn(move || {
+        let mut any = Boxes::new(false);
+        for (at, raw) in messages {
+            any.boxes[0].add(at, &raw, Vec::new());
+        }
+        let state = Arc::new(Mutex::new(State { any, accounts: HashMap::new(), logins: Vec::new(), said: Vec::new(), list_status: true, moves: true, uidplus: true }));
+        let bell = Arc::new(Bell { rung: Mutex::new(0), cv: std::sync::Condvar::new() });
+        let (st, b) = (state.clone(), bell.clone());
+        let _ = std::thread::Builder::new().name("standin-imap".into()).spawn(move || {
             for stream in listener.incoming().map_while(Result::ok) {
-                let st = st.clone();
-                std::thread::spawn(move || serve(stream, &st));
+                let (st, b) = (st.clone(), b.clone());
+                let _ = std::thread::Builder::new().name("standin-imap".into()).spawn(move || serve(stream, &st, &b));
             }
         });
-        Server { address, state }
+        Server { address, state, bell }
+    }
+
+    /// What changed told to every client in IDLE.
+    pub(crate) fn ring(&self) {
+        self.bell.ring();
     }
 
     /// Where it listens (`HOST:PORT`).
@@ -88,20 +230,66 @@ impl Server {
 
     /// A message in mailbox `name` that came at `at` (Unix seconds).
     pub fn put(&self, name: &str, at: u64, raw: &str) {
-        let mut st = self.lock();
-        let i = st.find(name).expect("a mailbox of the stand-in's");
-        st.boxes[i].messages.push((at, raw.to_owned()));
+        {
+            let mut st = self.lock();
+            let i = st.any.find(name).expect("a mailbox of the stand-in's");
+            st.any.put(i, at, raw, Vec::new());
+        }
+        self.ring();
     }
 
     /// A mailbox beside the inbox, its special-use flags as LIST says
     /// them (`"\\Junk"`, `"\\All"`, `""` for a folder of the person's).
     pub fn mailbox(&self, name: &str, flags: &str) {
-        self.lock().boxes.push(Mailbox { name: name.into(), flags: flags.into(), messages: Vec::new() });
+        self.lock().any.boxes.push(Mailbox::new(name, flags));
+    }
+
+    /// An account of its own (signed in to by `address`), with an inbox;
+    /// `gmail`: kept as Gmail keeps mail (All Mail has every message).
+    pub fn account(&self, address: &str, gmail: bool) {
+        self.lock().accounts.insert(address.to_ascii_lowercase(), Boxes::new(gmail));
+    }
+
+    /// A mailbox of `address`'s.
+    pub fn mailbox_of(&self, address: &str, name: &str, flags: &str) {
+        self.lock().boxes(address).boxes.push(Mailbox::new(name, flags));
+    }
+
+    /// A message in `address`'s mailbox `name`, come at `at`, with
+    /// `flags` (`\\Seen`): its UID.
+    pub fn put_of(&self, address: &str, name: &str, at: u64, raw: &str, flags: &[&str]) -> u32 {
+        let uid = {
+            let mut st = self.lock();
+            let b = st.boxes(address);
+            let i = b.find(name).unwrap_or_else(|| panic!("{address} has no mailbox {name}"));
+            b.put(i, at, raw, flags.iter().map(|f| f.to_string()).collect())
+        };
+        self.ring();
+        uid
+    }
+
+    /// The messages in `address`'s mailbox `name`, as they are now.
+    pub fn messages_of(&self, address: &str, name: &str) -> Vec<Kept> {
+        let mut st = self.lock();
+        let b = st.boxes(address);
+        b.find(name).map(|i| b.boxes[i].messages.clone()).unwrap_or_default()
     }
 
     /// It asks each mailbox's STATUS, not listing them with it.
     pub fn without_list_status(&self) {
         self.lock().list_status = false;
+    }
+
+    /// It has no MOVE: a client copies, flags deleted and expunges.
+    pub fn without_move(&self) {
+        self.lock().moves = false;
+    }
+
+    /// It has no UIDPLUS (nor MOVE: a server without it seldom has that).
+    pub fn without_uidplus(&self) {
+        let mut st = self.lock();
+        st.uidplus = false;
+        st.moves = false;
     }
 
     /// Each sign-in: "ADDRESS PASSWORD".
@@ -159,6 +347,34 @@ fn set(s: &str, last: u32) -> Vec<u32> {
     out
 }
 
+/// Of `uids` (a mailbox's, in order), those a UID set names: `*` the
+/// last of them.
+fn uid_set(s: &str, uids: &[u32]) -> Vec<u32> {
+    let last = uids.last().copied().unwrap_or(0);
+    let mut out: Vec<u32> = Vec::new();
+    for part in s.split(',') {
+        let (a, b) = part.split_once(':').unwrap_or((part, part));
+        let n = |x: &str| if x == "*" { Some(last) } else { x.parse::<u32>().ok() };
+        if let (Some(a), Some(b)) = (n(a), n(b)) {
+            let (lo, hi) = (a.min(b), a.max(b));
+            out.extend(uids.iter().copied().filter(|u| (lo..=hi).contains(u)));
+        }
+    }
+    out.sort_unstable();
+    out.dedup();
+    out
+}
+
+/// Gmail's ids of a message, as the stand-in makes them (X-GM-EXT-1):
+/// its conversation's (that of the first message it refers to, or its
+/// own) and its own (its Message-ID's: one message in every label).
+pub(crate) fn gmail_ids(raw: &str) -> (u64, u64) {
+    let m = crate::mime::read(raw.as_bytes());
+    let own = if m.id.is_empty() { crate::store::fnv(&[raw]) } else { crate::store::fnv(&[&m.id]) } >> 1;
+    let root = m.references.first().cloned().filter(|r| !r.is_empty()).or_else(|| Some(m.in_reply_to.clone()).filter(|r| !r.is_empty()));
+    (root.map_or(own, |r| crate::store::fnv(&[&r]) >> 1), own)
+}
+
 /// "17-Nov-2026 13:45:02 +0000".
 fn internal_date(secs: u64) -> String {
     let days = (secs / 86_400) as i64;
@@ -177,7 +393,95 @@ fn internal_date(secs: u64) -> String {
     format!("{day:02}-{}-{year} {:02}:{:02}:{:02} +0000", MONTHS[(month - 1) as usize], rest / 3600, rest % 3600 / 60, rest % 60)
 }
 
-fn serve(stream: TcpStream, state: &Mutex<State>) {
+/// A SEARCH's keys, read one at a time.
+struct Keys<'a> {
+    rest: &'a str,
+}
+
+impl Keys<'_> {
+    fn next(&mut self) -> Option<String> {
+        let s = self.rest.trim_start();
+        if s.is_empty() {
+            return None;
+        }
+        let (word, rest) = unquote(s);
+        self.rest = rest;
+        Some(word)
+    }
+}
+
+/// Whether `m` matches the next key of `keys` (and what it takes).
+fn matches(m: &Kept, keys: &mut Keys, uids: &[u32]) -> bool {
+    let Some(key) = keys.next() else { return true };
+    let read = || crate::mime::read(m.raw.as_bytes());
+    let has = |hay: &str, needle: &str| hay.to_lowercase().contains(&needle.to_lowercase());
+    let people = |ps: &[crate::mime::Person], w: &str| ps.iter().any(|p| has(&p.name, w) || has(&p.address, w));
+    match key.to_ascii_uppercase().as_str() {
+        "ALL" => true,
+        "SEEN" => m.has("\\Seen"),
+        "UNSEEN" => !m.has("\\Seen"),
+        "FLAGGED" => m.has("\\Flagged"),
+        "UNFLAGGED" => !m.has("\\Flagged"),
+        "ANSWERED" => m.has("\\Answered"),
+        "DELETED" => m.has("\\Deleted"),
+        "DRAFT" => m.has("\\Draft"),
+        "UID" => {
+            let s = keys.next().unwrap_or_default();
+            uid_set(&s, uids).contains(&m.uid)
+        }
+        "SUBJECT" => {
+            let w = keys.next().unwrap_or_default();
+            has(&read().subject, &w)
+        }
+        "FROM" => {
+            let w = keys.next().unwrap_or_default();
+            people(std::slice::from_ref(&read().from), &w)
+        }
+        "TO" => {
+            let w = keys.next().unwrap_or_default();
+            people(&read().to, &w)
+        }
+        "CC" => {
+            let w = keys.next().unwrap_or_default();
+            people(&read().cc, &w)
+        }
+        "TEXT" | "BODY" => {
+            let w = keys.next().unwrap_or_default();
+            has(&m.raw, &w)
+        }
+        "HEADER" => {
+            let (name, w) = (keys.next().unwrap_or_default(), keys.next().unwrap_or_default());
+            m.raw.lines().take_while(|l| !l.is_empty()).any(|l| l.split_once(':').is_some_and(|(n, v)| n.eq_ignore_ascii_case(&name) && has(v, &w)))
+        }
+        "SINCE" | "BEFORE" | "ON" | "SENTSINCE" | "SENTBEFORE" | "LARGER" | "SMALLER" => {
+            keys.next();
+            true
+        }
+        "NOT" => !matches(m, keys, uids),
+        "OR" => {
+            let before = keys.rest;
+            let a = matches(m, keys, uids);
+            let b = matches(m, keys, uids);
+            let _ = before;
+            a || b
+        }
+        // (A set of UIDs alone, as some write it.)
+        k if k.chars().all(|c| c.is_ascii_digit() || matches!(c, ':' | ',' | '*')) => uid_set(k, uids).contains(&m.uid),
+        _ => true,
+    }
+}
+
+/// What a client has: who signed in, the mailbox it has open and how,
+/// and how much of it it's been told of.
+struct Conn {
+    user: Option<String>,
+    current: usize,
+    read_only: bool,
+    told: u32,
+    changes: u64,
+}
+
+fn serve(stream: TcpStream, state: &Mutex<State>, bell: &Bell) {
     let lock = || state.lock().unwrap_or_else(|e| e.into_inner());
     let Ok(read) = stream.try_clone() else { return };
     let mut reader = BufReader::new(read);
@@ -186,21 +490,20 @@ fn serve(stream: TcpStream, state: &Mutex<State>) {
     if !say(&mut w, "* OK [CAPABILITY IMAP4rev1 IDLE] Stand-in ready\r\n") {
         return;
     }
-    // The mailbox this client has open, and how many of its messages it
-    // has been told of.
-    let mut current = 0usize;
-    let mut told = 0u32;
+    let mut c = Conn { user: None, current: 0, read_only: false, told: 0, changes: 0 };
     let mut line = String::new();
     loop {
         line.clear();
-        match reader.read_line(&mut line) {
-            Ok(n) if n > 0 => {}
+        // (At most a line a client may send: past it, it's no client of
+        // ours, and the connection ends: Astra's review.)
+        match std::io::Read::by_ref(&mut reader).take(MOST_COMMAND).read_line(&mut line) {
+            Ok(n) if n > 0 && line.ends_with('\n') => {}
             _ => return,
         }
         let Some((tag, cmd)) = line.trim_end().split_once(' ') else { continue };
         let (tag, cmd) = (tag.to_owned(), cmd.to_owned());
         let upper = cmd.to_ascii_uppercase();
-        let count = lock().boxes[current].messages.len() as u32;
+        let user = c.user.clone().unwrap_or_default();
         let reply = if let Some(args) = cmd.strip_prefix("LOGIN ") {
             lock().said.push("LOGIN".into());
             let (address, rest) = unquote(args);
@@ -209,16 +512,17 @@ fn serve(stream: TcpStream, state: &Mutex<State>) {
                 format!("{tag} NO [AUTHENTICATIONFAILED] Invalid credentials (Failure)\r\n")
             } else {
                 lock().logins.push(format!("{address} {password}"));
+                c.user = Some(address);
                 format!("{tag} OK signed in\r\n")
             }
         } else if let Some(said) = cmd.strip_prefix("AUTHENTICATE XOAUTH2 ") {
-            use base64::Engine as _;
             lock().said.push("AUTHENTICATE XOAUTH2".into());
             let text = base64::engine::general_purpose::STANDARD.decode(said.trim()).ok().and_then(|b| String::from_utf8(b).ok()).unwrap_or_default();
             let mut parts = text.split('\x01');
-            let (user, auth) = (parts.next().unwrap_or_default().trim_start_matches("user=").to_owned(), parts.next().unwrap_or_default().to_owned());
+            let (who, auth) = (parts.next().unwrap_or_default().trim_start_matches("user=").to_owned(), parts.next().unwrap_or_default().to_owned());
             if auth == format!("auth=Bearer {TOKEN}") {
-                lock().logins.push(format!("{user} token"));
+                lock().logins.push(format!("{who} token"));
+                c.user = Some(who);
                 format!("{tag} OK signed in\r\n")
             } else {
                 // (Why, base64, then it waits for a line before saying NO.)
@@ -228,94 +532,279 @@ fn serve(stream: TcpStream, state: &Mutex<State>) {
                 let _ = reader.read_line(&mut empty);
                 format!("{tag} NO [AUTHENTICATIONFAILED] Invalid credentials (Failure)\r\n")
             }
+        } else if let Some(rest) = cmd.strip_prefix("APPEND ") {
+            lock().said.push(format!("APPEND {}", rest.split(" {").next().unwrap_or(rest)));
+            let (name, after) = unquote(rest);
+            let flags: Vec<String> = after.split_once('(').and_then(|(_, f)| f.split_once(')')).map(|(f, _)| f.split_whitespace().map(str::to_owned).collect()).unwrap_or_default();
+            let size: usize = after.rsplit_once('{').and_then(|(_, n)| n.trim_end_matches('}').trim_end_matches('+').parse().ok()).unwrap_or(0);
+            // (Too big for a message, or for what it keeps: refused before
+            // anything's made of the size said.)
+            let held: usize = lock().accounts.values().flat_map(|a| &a.boxes).flat_map(|b| &b.messages).map(|m| m.raw.len()).sum();
+            if size > crate::MOST_LITERAL || held.saturating_add(size) > MOST_KEPT {
+                let _ = say(&mut w, &format!("{tag} NO [TOOBIG] too big\r\n"));
+                return;
+            }
+            if !say(&mut w, "+ Ready for literal data\r\n") {
+                return;
+            }
+            let mut bytes = vec![0u8; size];
+            if reader.read_exact(&mut bytes).is_err() {
+                return;
+            }
+            let mut end = String::new();
+            let _ = reader.read_line(&mut end);
+            let raw = String::from_utf8_lossy(&bytes).into_owned();
+            let mut st = lock();
+            let b = st.boxes(&user);
+            match b.find(&name) {
+                Some(i) => {
+                    let uid = b.put(i, ago(0), &raw, flags);
+                    format!("{tag} OK [APPENDUID {} {uid}] appended\r\n", b.boxes[i].validity)
+                }
+                None => format!("{tag} NO [TRYCREATE] no such mailbox\r\n"),
+            }
         } else {
             lock().said.push(cmd.clone());
+            let mut st = lock();
+            let (list_status, moves, st_uidplus) = (st.list_status, st.moves, st.uidplus);
+            let b = st.boxes(&user);
+            let current = c.current.min(b.boxes.len() - 1);
+            let count = b.boxes[current].messages.len() as u32;
             if upper == "CAPABILITY" {
-                let more = if lock().list_status { " LIST-STATUS" } else { "" };
-                format!("* CAPABILITY IMAP4rev1 IDLE{more}\r\n{tag} OK\r\n")
+                let more = format!("{}{}{}", if list_status { " LIST-STATUS" } else { "" }, if moves { " MOVE" } else { "" }, if b.gmail { " X-GM-EXT-1" } else { "" });
+                let uidplus = if st_uidplus { " UIDPLUS" } else { "" };
+                format!("* CAPABILITY IMAP4rev1 IDLE{uidplus} SPECIAL-USE{more}\r\n{tag} OK\r\n")
             } else if let Some((verb, name)) = cmd.split_once(' ').filter(|(v, _)| v.eq_ignore_ascii_case("SELECT") || v.eq_ignore_ascii_case("EXAMINE")) {
                 let (name, _) = unquote(name);
-                let st = lock();
-                match st.find(&name) {
+                match b.find(&name) {
                     Some(i) => {
-                        current = i;
-                        let n = st.boxes[i].messages.len() as u32;
-                        told = n;
-                        let how = if verb.eq_ignore_ascii_case("EXAMINE") { "READ-ONLY" } else { "READ-WRITE" };
-                        format!("* {n} EXISTS\r\n* OK [UIDNEXT {}] next\r\n{tag} OK [{how}] selected\r\n", n + 1)
+                        c.current = i;
+                        c.read_only = verb.eq_ignore_ascii_case("EXAMINE");
+                        let mb = &b.boxes[i];
+                        let n = mb.messages.len() as u32;
+                        (c.told, c.changes) = (n, mb.changes);
+                        let how = if c.read_only { "READ-ONLY" } else { "READ-WRITE" };
+                        format!(
+                            "* {n} EXISTS\r\n* FLAGS (\\Seen \\Answered \\Flagged \\Deleted \\Draft)\r\n* OK [UIDVALIDITY {}] valid\r\n* OK [UIDNEXT {}] next\r\n{tag} OK [{how}] selected\r\n",
+                            mb.validity, mb.next
+                        )
                     }
                     None => format!("{tag} NO no such mailbox\r\n"),
                 }
+            } else if upper == "CLOSE" || upper == "UNSELECT" {
+                if upper == "CLOSE" && !c.read_only {
+                    b.boxes[current].messages.retain(|m| !m.has("\\Deleted"));
+                }
+                format!("{tag} OK\r\n")
             } else if upper.starts_with("LIST \"\" \"*\"") {
-                let st = lock();
                 let with_status = upper.contains("RETURN (STATUS");
                 let mut out = String::new();
-                for b in &st.boxes {
-                    out.push_str(&format!("* LIST ({}) \"/\" \"{}\"\r\n", b.flags, b.name));
-                    if with_status && st.list_status {
-                        out.push_str(&format!("* STATUS \"{}\" (UIDNEXT {})\r\n", b.name, b.messages.len() + 1));
+                for mb in &b.boxes {
+                    out.push_str(&format!("* LIST ({}) \"/\" \"{}\"\r\n", mb.flags, mb.name));
+                    if with_status && list_status {
+                        out.push_str(&format!("* STATUS \"{}\" (UIDNEXT {})\r\n", mb.name, mb.next));
                     }
                 }
                 format!("{out}{tag} OK\r\n")
             } else if let Some(rest) = cmd.strip_prefix("STATUS ") {
                 let (name, _) = unquote(rest);
-                let st = lock();
-                match st.find(&name) {
-                    Some(i) => format!("* STATUS \"{}\" (UIDNEXT {})\r\n{tag} OK\r\n", st.boxes[i].name, st.boxes[i].messages.len() + 1),
+                match b.find(&name) {
+                    Some(i) => {
+                        let mb = &b.boxes[i];
+                        let unseen = mb.messages.iter().filter(|m| !m.has("\\Seen")).count();
+                        format!("* STATUS \"{}\" (MESSAGES {} UNSEEN {unseen} UIDNEXT {} UIDVALIDITY {})\r\n{tag} OK\r\n", mb.name, mb.messages.len(), mb.next, mb.validity)
+                    }
                     None => format!("{tag} NO no such mailbox\r\n"),
                 }
             } else if upper == "NOOP" {
-                let news = if count > told { format!("* {count} EXISTS\r\n") } else { String::new() };
-                told = count;
+                let mb = &b.boxes[current];
+                let news = if count != c.told || mb.changes != c.changes { format!("* {count} EXISTS\r\n") } else { String::new() };
+                (c.told, c.changes) = (count, mb.changes);
                 format!("{news}{tag} OK\r\n")
-            } else if let Some(s) = upper.strip_prefix("FETCH ").and_then(|r| r.strip_suffix(" (UID INTERNALDATE)")) {
-                let st = lock();
+            } else if let Some(rest) = upper.strip_prefix("UID SEARCH ") {
+                let uids: Vec<u32> = b.boxes[current].messages.iter().map(|m| m.uid).collect();
+                // (The criteria as written, quoted words and all.)
+                let criteria = &cmd[cmd.len() - rest.len()..];
+                let found: Vec<u32> = b.boxes[current]
+                    .messages
+                    .iter()
+                    .filter(|m| {
+                        let mut keys = Keys { rest: criteria };
+                        let mut all = true;
+                        while !keys.rest.trim().is_empty() {
+                            all &= matches(m, &mut keys, &uids);
+                        }
+                        all
+                    })
+                    .map(|m| m.uid)
+                    .collect();
+                // ("UID N:*" alone: the last too, as IMAP has it.)
+                let mut found = found;
+                if let Some(s) = rest.strip_prefix("UID ").filter(|s| s.ends_with(":*") && !s.contains(' '))
+                    && found.is_empty()
+                    && let Some(last) = uids.last()
+                {
+                    let _ = s;
+                    found.push(*last);
+                }
+                format!("* SEARCH{}\r\n{tag} OK\r\n", found.iter().map(|u| format!(" {u}")).collect::<String>())
+            } else if let Some((by_uid, rest)) = upper.strip_prefix("UID FETCH ").map(|r| (true, r)).or_else(|| upper.strip_prefix("FETCH ").map(|r| (false, r))) {
+                let (s, items) = rest.split_once(' ').unwrap_or((rest, "(UID)"));
+                let mb = &mut b.boxes[current];
+                let uids: Vec<u32> = mb.messages.iter().map(|m| m.uid).collect();
+                let places: Vec<usize> = if by_uid {
+                    uid_set(s, &uids).into_iter().filter_map(|u| mb.messages.iter().position(|m| m.uid == u)).collect()
+                } else {
+                    set(s, count).into_iter().map(|n| n as usize - 1).collect()
+                };
                 let mut out = String::new();
-                for n in set(s, count) {
-                    if let Some((at, _)) = st.boxes[current].messages.get(n as usize - 1) {
-                        out.push_str(&format!("* {n} FETCH (UID {n} INTERNALDATE \"{}\")\r\n", internal_date(*at)));
+                let marks = !c.read_only && items.contains("BODY[") && !items.contains("BODY.PEEK[");
+                for p in places {
+                    let m = &mut mb.messages[p];
+                    if marks && !m.has("\\Seen") {
+                        m.flags.push("\\Seen".into());
+                    }
+                    let mut parts = vec![format!("UID {}", m.uid)];
+                    if items.contains("FLAGS") {
+                        parts.push(format!("FLAGS ({})", m.flags.join(" ")));
+                    }
+                    if items.contains("INTERNALDATE") {
+                        parts.push(format!("INTERNALDATE \"{}\"", internal_date(m.at)));
+                    }
+                    if items.contains("RFC822.SIZE") {
+                        parts.push(format!("RFC822.SIZE {}", m.raw.len()));
+                    }
+                    if items.contains("X-GM-THRID") || items.contains("X-GM-MSGID") {
+                        let (thread, own) = gmail_ids(&m.raw);
+                        parts.push(format!("X-GM-THRID {thread} X-GM-MSGID {own}"));
+                    }
+                    let mut body = String::new();
+                    if let Some(at) = items.find("BODY") {
+                        let item = &items[at..];
+                        let section = item.split_once('[').and_then(|(_, r)| r.split_once(']')).map_or("", |(s, _)| s);
+                        let whole = if section.starts_with("HEADER") { m.raw.split("\r\n\r\n").next().map(|h| format!("{h}\r\n\r\n")).unwrap_or_default() } else { m.raw.clone() };
+                        let (from, most) = item
+                            .split_once(']')
+                            .and_then(|(_, r)| r.strip_prefix('<'))
+                            .and_then(|r| r.split_once('>'))
+                            .and_then(|(r, _)| r.split_once('.'))
+                            .and_then(|(a, n)| Some((a.parse::<usize>().ok()?, n.parse::<usize>().ok()?)))
+                            .unwrap_or((0, usize::MAX));
+                        let bytes = whole.as_bytes();
+                        let piece = &bytes[from.min(bytes.len())..from.saturating_add(most).min(bytes.len())];
+                        let origin = if item.split_once(']').is_some_and(|(_, r)| r.starts_with('<')) { format!("<{from}>") } else { String::new() };
+                        body = format!(" BODY[{section}]{origin} {{{}}}\r\n{}", piece.len(), String::from_utf8_lossy(piece));
+                    }
+                    out.push_str(&format!("* {} FETCH ({}{body})\r\n", p + 1, parts.join(" ")));
+                }
+                format!("{out}{tag} OK\r\n")
+            } else if let Some(rest) = upper.strip_prefix("UID STORE ") {
+                let mut words = rest.splitn(3, ' ');
+                let (s, how, list) = (words.next().unwrap_or_default(), words.next().unwrap_or_default(), words.next().unwrap_or_default());
+                let flags: Vec<String> = cmd[cmd.len() - list.len()..].trim_matches(['(', ')']).split_whitespace().map(str::to_owned).collect();
+                let gmail = b.gmail;
+                let mb = &mut b.boxes[current];
+                let uids: Vec<u32> = mb.messages.iter().map(|m| m.uid).collect();
+                let chosen = uid_set(s, &uids);
+                let mut out = String::new();
+                let mut ids = Vec::new();
+                for (p, m) in mb.messages.iter_mut().enumerate().filter(|(_, m)| chosen.contains(&m.uid)) {
+                    apply(&mut m.flags, how, &flags);
+                    ids.push((m.id(), m.flags.clone()));
+                    if !how.contains("SILENT") {
+                        out.push_str(&format!("* {} FETCH (UID {} FLAGS ({}))\r\n", p + 1, m.uid, m.flags.join(" ")));
+                    }
+                }
+                mb.changes += 1;
+                // (Gmail's flags are the message's, in every label.)
+                if gmail {
+                    for (i, other) in b.boxes.iter_mut().enumerate() {
+                        if i == current {
+                            continue;
+                        }
+                        for m in &mut other.messages {
+                            if let Some((_, f)) = ids.iter().find(|(id, _)| !id.is_empty() && *id == m.id()) {
+                                let deleted = m.has("\\Deleted");
+                                m.flags = f.iter().filter(|x| !x.eq_ignore_ascii_case("\\Deleted")).cloned().collect();
+                                if deleted {
+                                    m.flags.push("\\Deleted".into());
+                                }
+                                other.changes += 1;
+                            }
+                        }
                     }
                 }
                 format!("{out}{tag} OK\r\n")
-            } else if let Some(s) = upper.strip_prefix("UID SEARCH UID ") {
-                let uids = set(s, count);
-                format!("* SEARCH{}\r\n{tag} OK\r\n", uids.iter().map(|u| format!(" {u}")).collect::<String>())
-            } else if upper == "UID SEARCH ALL" {
-                format!("* SEARCH{}\r\n{tag} OK\r\n", (1..=count).map(|u| format!(" {u}")).collect::<String>())
-            } else if let Some(rest) = upper.strip_prefix("UID FETCH ") {
-                let s = rest.split(' ').next().unwrap_or_default();
-                let st = lock();
+            } else if let Some((moving, rest)) = upper.strip_prefix("UID MOVE ").map(|r| (true, r)).or_else(|| upper.strip_prefix("UID COPY ").map(|r| (false, r))) {
+                if moving && !moves {
+                    format!("{tag} BAD not known here\r\n")
+                } else {
+                    let (s, _) = rest.split_once(' ').unwrap_or((rest, ""));
+                    let (to, _) = unquote(&cmd[cmd.len() - rest.len() + s.len()..]);
+                    transfer(b, current, s, &to, moving, &tag)
+                }
+            } else if upper == "EXPUNGE" || upper.starts_with("UID EXPUNGE ") {
+                let only = upper.strip_prefix("UID EXPUNGE ").map(|s| s.to_owned());
+                let mb = &mut b.boxes[current];
+                let uids: Vec<u32> = mb.messages.iter().map(|m| m.uid).collect();
+                let chosen = only.as_deref().map(|s| uid_set(s, &uids));
                 let mut out = String::new();
-                for n in set(s, count) {
-                    if let Some((_, raw)) = st.boxes[current].messages.get(n as usize - 1) {
-                        out.push_str(&format!("* {n} FETCH (UID {n} BODY[]<0> {{{}}}\r\n{raw})\r\n", raw.len()));
+                let mut p = 0;
+                while p < mb.messages.len() {
+                    let m = &mb.messages[p];
+                    if m.has("\\Deleted") && chosen.as_ref().is_none_or(|c| c.contains(&m.uid)) {
+                        mb.messages.remove(p);
+                        out.push_str(&format!("* {} EXPUNGE\r\n", p + 1));
+                    } else {
+                        p += 1;
                     }
                 }
+                mb.changes += 1;
+                c.told = mb.messages.len() as u32;
                 format!("{out}{tag} OK\r\n")
             } else if upper == "IDLE" {
+                drop(st);
                 if !say(&mut w, "+ idling\r\n") {
                     return;
                 }
-                // Told of each message as it comes, until DONE.
-                let _ = reader.get_ref().set_read_timeout(Some(Duration::from_millis(40)));
-                let mut done = String::new();
-                loop {
-                    let now = lock().boxes[current].messages.len() as u32;
-                    if now > told {
-                        told = now;
-                        if !say(&mut w, &format!("* {now} EXISTS\r\n")) {
-                            return;
+                // Told of each change as it comes (asleep on the bell till
+                // then), until the client's DONE, which a helper waits for.
+                let finished = std::sync::atomic::AtomicBool::new(false);
+                let (gone, done) = std::thread::scope(|scope| {
+                    let helper = scope.spawn(|| {
+                        let mut line = String::new();
+                        let r = reader.read_line(&mut line);
+                        finished.store(true, std::sync::atomic::Ordering::SeqCst);
+                        bell.ring();
+                        r.ok().filter(|n| *n > 0).map(|_| line)
+                    });
+                    let mut heard = bell.now();
+                    let mut gone = false;
+                    loop {
+                        let news = {
+                            let mut st = lock();
+                            let b = st.boxes(&user);
+                            let mb = &b.boxes[current.min(b.boxes.len() - 1)];
+                            let now = mb.messages.len() as u32;
+                            (now != c.told || mb.changes != c.changes).then(|| {
+                                (c.told, c.changes) = (now, mb.changes);
+                                now
+                            })
+                        };
+                        if let Some(now) = news
+                            && !say(&mut w, &format!("* {now} EXISTS\r\n"))
+                        {
+                            gone = true;
+                            let _ = w.shutdown(std::net::Shutdown::Both);
                         }
+                        if gone || finished.load(std::sync::atomic::Ordering::SeqCst) {
+                            break;
+                        }
+                        heard = bell.wait_past(heard);
                     }
-                    match reader.read_line(&mut done) {
-                        Ok(0) => return,
-                        Ok(_) if done.ends_with('\n') => break,
-                        Ok(_) => {}
-                        Err(e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => {}
-                        Err(_) => return,
-                    }
-                }
-                let _ = reader.get_ref().set_read_timeout(None);
+                    (gone, helper.join().ok().flatten())
+                });
+                let Some(done) = done.filter(|_| !gone) else { return };
                 lock().said.push(done.trim().to_owned());
                 format!("{tag} OK IDLE terminated\r\n")
             } else if upper == "LOGOUT" {
@@ -325,7 +814,265 @@ fn serve(stream: TcpStream, state: &Mutex<State>) {
                 format!("{tag} BAD not known here\r\n")
             }
         };
+        // (Whatever it changed, told to whoever's in IDLE.)
+        bell.ring();
         if !say(&mut w, &reply) {
+            return;
+        }
+    }
+}
+
+/// Flags as STORE changes them (`+FLAGS`, `-FLAGS`, `FLAGS`).
+fn apply(flags: &mut Vec<String>, how: &str, given: &[String]) {
+    if how.starts_with('+') {
+        for f in given {
+            if !flags.iter().any(|x| x.eq_ignore_ascii_case(f)) {
+                flags.push(f.clone());
+            }
+        }
+    } else if how.starts_with('-') {
+        flags.retain(|x| !given.iter().any(|f| f.eq_ignore_ascii_case(x)));
+    } else {
+        *flags = given.to_vec();
+    }
+}
+
+/// A COPY or MOVE of messages `s` of mailbox `current` to `to`, as the
+/// account keeps mail (Gmail's: archived to All Mail, it's there
+/// already; to the trash, it leaves All Mail too): what's answered.
+fn transfer(b: &mut Boxes, current: usize, s: &str, to: &str, moving: bool, tag: &str) -> String {
+    let Some(dest) = b.find(to) else { return format!("{tag} NO [TRYCREATE] no such mailbox\r\n") };
+    let uids: Vec<u32> = b.boxes[current].messages.iter().map(|m| m.uid).collect();
+    let chosen = uid_set(s, &uids);
+    if chosen.is_empty() {
+        return format!("{tag} OK nothing to do\r\n");
+    }
+    let mut pairs: Vec<(u32, u32)> = Vec::new();
+    let going: Vec<Kept> = b.boxes[current].messages.iter().filter(|m| chosen.contains(&m.uid)).cloned().collect();
+    let to_trash = b.boxes[dest].role("\\Trash");
+    let gmail = b.gmail;
+    for m in &going {
+        let id = m.id();
+        let there = (gmail && !id.is_empty()).then(|| b.boxes[dest].messages.iter().find(|x| x.id() == id).map(|x| x.uid)).flatten();
+        let new = match there {
+            Some(uid) => uid,
+            None => b.boxes[dest].add(m.at, &m.raw, m.flags.iter().filter(|f| !f.eq_ignore_ascii_case("\\Deleted")).cloned().collect()),
+        };
+        pairs.push((m.uid, new));
+    }
+    // (Into Gmail's trash, it leaves every label: All Mail's copy too.)
+    if gmail && to_trash && moving {
+        let ids: Vec<String> = going.iter().map(Kept::id).filter(|i| !i.is_empty()).collect();
+        for (i, other) in b.boxes.iter_mut().enumerate() {
+            if i != dest && i != current {
+                let before = other.messages.len();
+                other.messages.retain(|m| !ids.contains(&m.id()));
+                if other.messages.len() != before {
+                    other.changes += 1;
+                }
+            }
+        }
+    }
+    let validity = b.boxes[dest].validity;
+    // (Each source UID beside its own destination UID, in the source's
+    // order: the two sorted apart, a Gmail move into a label holding both
+    // already paired them wrong: Astra's review.)
+    pairs.sort_by_key(|&(src, _)| src);
+    let list = |v: Vec<u32>| v.iter().map(u32::to_string).collect::<Vec<_>>().join(",");
+    let (src, dst): (Vec<u32>, Vec<u32>) = pairs.iter().copied().unzip();
+    let copyuid = format!("[COPYUID {validity} {} {}]", list(src), list(dst));
+    if !moving {
+        return format!("{tag} OK {copyuid} copied\r\n");
+    }
+    let mut out = format!("* OK {copyuid}\r\n");
+    let mb = &mut b.boxes[current];
+    let mut p = 0;
+    while p < mb.messages.len() {
+        if chosen.contains(&mb.messages[p].uid) {
+            mb.messages.remove(p);
+            out.push_str(&format!("* {} EXPUNGE\r\n", p + 1));
+        } else {
+            p += 1;
+        }
+    }
+    mb.changes += 1;
+    format!("{out}{tag} OK moved\r\n")
+}
+
+/// The longest line either stand-in reads (a client's command, a line
+/// of a message), and all the IMAP one keeps: what a buggy client sends
+/// past them isn't held in the process it runs in.
+const MOST_COMMAND: u64 = 1 << 20;
+const MOST_KEPT: usize = 512 << 20;
+
+/// A message as the SMTP stand-in took it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Sent {
+    /// Who signed in to send it.
+    pub user: String,
+    pub from: String,
+    pub to: Vec<String>,
+    /// Its bytes, dots undone.
+    pub data: String,
+}
+
+struct SmtpState {
+    sent: Vec<Sent>,
+    imap: Option<Server>,
+}
+
+/// The SMTP stand-in.
+#[derive(Clone)]
+pub struct Smtp {
+    address: String,
+    state: Arc<Mutex<SmtpState>>,
+}
+
+impl Smtp {
+    pub fn start() -> Smtp {
+        Smtp::start_with(None)
+    }
+
+    /// One that delivers to `imap`'s accounts.
+    pub fn start_with(imap: Option<Server>) -> Smtp {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("a loopback port");
+        let address = listener.local_addr().expect("its address").to_string();
+        let state = Arc::new(Mutex::new(SmtpState { sent: Vec::new(), imap }));
+        let st = state.clone();
+        std::thread::spawn(move || {
+            for stream in listener.incoming().map_while(Result::ok) {
+                let st = st.clone();
+                std::thread::spawn(move || serve_smtp(stream, &st));
+            }
+        });
+        Smtp { address, state }
+    }
+
+    pub fn address(&self) -> String {
+        self.address.clone()
+    }
+
+    /// What's been sent, in order.
+    pub fn sent(&self) -> Vec<Sent> {
+        self.state.lock().unwrap_or_else(|e| e.into_inner()).sent.clone()
+    }
+}
+
+fn serve_smtp(stream: TcpStream, state: &Mutex<SmtpState>) {
+    let Ok(read) = stream.try_clone() else { return };
+    let mut reader = BufReader::new(read);
+    let mut w = stream;
+    let say = |w: &mut TcpStream, s: &str| w.write_all(format!("{s}\r\n").as_bytes()).is_ok();
+    if !say(&mut w, "220 standin ESMTP ready") {
+        return;
+    }
+    let (mut user, mut from, mut to): (Option<String>, String, Vec<String>) = (None, String::new(), Vec::new());
+    let b64 = |s: &str| base64::engine::general_purpose::STANDARD.decode(s.trim()).ok().and_then(|b| String::from_utf8(b).ok()).unwrap_or_default();
+    let mut line = String::new();
+    loop {
+        line.clear();
+        match std::io::Read::by_ref(&mut reader).take(MOST_COMMAND).read_line(&mut line) {
+            Ok(n) if n > 0 && line.ends_with('\n') => {}
+            _ => return,
+        }
+        let l = line.trim_end().to_owned();
+        let upper = l.to_ascii_uppercase();
+        let ok = if upper.starts_with("EHLO") || upper.starts_with("HELO") {
+            say(&mut w, "250-standin\r\n250-AUTH PLAIN XOAUTH2\r\n250 8BITMIME")
+        } else if let Some(said) = l.strip_prefix("AUTH PLAIN ") {
+            let text = b64(said);
+            let mut parts = text.split('\0');
+            let (_, who, pass) = (parts.next(), parts.next().unwrap_or_default(), parts.next().unwrap_or_default());
+            if pass == "wrong" {
+                say(&mut w, "535 5.7.8 Username and Password not accepted")
+            } else {
+                user = Some(who.to_owned());
+                say(&mut w, "235 2.7.0 Accepted")
+            }
+        } else if let Some(said) = l.strip_prefix("AUTH XOAUTH2 ") {
+            let text = b64(said);
+            let mut parts = text.split('\x01');
+            let (who, auth) = (parts.next().unwrap_or_default().trim_start_matches("user=").to_owned(), parts.next().unwrap_or_default().to_owned());
+            if auth == format!("auth=Bearer {TOKEN}") {
+                user = Some(who);
+                say(&mut w, "235 2.7.0 Accepted")
+            } else {
+                let _ = say(&mut w, "334 eyJzdGF0dXMiOiI0MDAifQ==");
+                let mut empty = String::new();
+                let _ = reader.read_line(&mut empty);
+                say(&mut w, "535 5.7.8 Invalid credentials")
+            }
+        } else if upper.starts_with("MAIL FROM:") {
+            if user.is_none() {
+                say(&mut w, "530 5.7.0 Authentication Required")
+            } else {
+                from = l[10..].trim().trim_matches(['<', '>']).to_owned();
+                to.clear();
+                say(&mut w, "250 2.1.0 OK")
+            }
+        } else if upper.starts_with("RCPT TO:") {
+            to.push(l[8..].trim().trim_matches(['<', '>']).to_owned());
+            say(&mut w, "250 2.1.5 OK")
+        } else if upper == "DATA" {
+            if !say(&mut w, "354 Go ahead") {
+                return;
+            }
+            let mut data = String::new();
+            loop {
+                let mut l = String::new();
+                match std::io::Read::by_ref(&mut reader).take(MOST_COMMAND).read_line(&mut l) {
+                    Ok(n) if n > 0 => {}
+                    _ => return,
+                }
+                if l == ".\r\n" || l == ".\n" {
+                    break;
+                }
+                data.push_str(l.strip_prefix('.').filter(|_| l.starts_with("..")).unwrap_or(&l));
+                if data.len() > crate::MOST_LITERAL {
+                    let _ = say(&mut w, "552 5.3.4 Message too big");
+                    return;
+                }
+            }
+            let sent = Sent { user: user.clone().unwrap_or_default(), from: from.clone(), to: to.clone(), data: data.clone() };
+            let imap = {
+                let mut st = state.lock().unwrap_or_else(|e| e.into_inner());
+                st.sent.push(sent);
+                // (The last hundred kept: every one, for ever, grew the
+                // process that runs it.)
+                if st.sent.len() > 100 {
+                    st.sent.remove(0);
+                }
+                st.imap.clone()
+            };
+            // Delivered to the stand-in's own accounts; a Gmail one's own
+            // copy in its Sent Mail (as Gmail keeps one).
+            if let Some(imap) = imap {
+                {
+                    let mut st = imap.lock();
+                    for r in &to {
+                        if let Some(b) = st.accounts.get_mut(&r.to_ascii_lowercase()) {
+                            b.put(0, ago(0), &data, Vec::new());
+                        }
+                    }
+                    if let Some(b) = st.accounts.get_mut(&from.to_ascii_lowercase())
+                        && b.gmail
+                        && let Some(i) = b.of_role("\\Sent")
+                    {
+                        b.put(i, ago(0), &data, vec!["\\Seen".into()]);
+                    }
+                }
+                imap.ring();
+            }
+            say(&mut w, "250 2.0.0 OK queued")
+        } else if upper == "RSET" || upper == "NOOP" {
+            say(&mut w, "250 OK")
+        } else if upper == "QUIT" {
+            let _ = say(&mut w, "221 2.0.0 Bye");
+            return;
+        } else {
+            say(&mut w, "502 5.5.1 Not known here")
+        };
+        if !ok {
             return;
         }
     }
@@ -341,5 +1088,8 @@ mod tests {
         assert_eq!(super::set("1,3", 3), [1, 3]);
         assert_eq!(super::set("8:*", 7), [7]);
         assert_eq!(super::set("1:*", 0), [] as [u32; 0]);
+        assert_eq!(super::uid_set("4:*", &[2, 5, 9]), [5, 9]);
+        assert_eq!(super::uid_set("12:*", &[2, 5, 9]), [9], "past the last: the last");
+        assert_eq!(super::uid_set("1,5", &[2, 5, 9]), [5]);
     }
 }

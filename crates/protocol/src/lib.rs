@@ -1924,6 +1924,10 @@ pub struct AiSettings {
     /// the events of the calendars shown; it can point to events and
     /// propose new ones, which the person confirms.
     pub calendar: AiFeature,
+    /// Mail's assistant: questions about the mail kept, answered from
+    /// its conversations; it can point to conversations and propose
+    /// replies and changes, each done only once the person approves it.
+    pub mail: AiFeature,
     /// Agent Screens: how much of each screen's history (its actions and
     /// the frames it drew) is kept, in megabytes, and for how many days
     /// (0: for ever).
@@ -1966,6 +1970,7 @@ impl Default for AiSettings {
             ask: AiFeature { enabled: true, model: AI_MODELS[0].0.into(), effort: "low".into() },
             weather: AiFeature { enabled: true, model: AI_MODELS[0].0.into(), effort: "medium".into() },
             calendar: AiFeature { enabled: true, model: AI_MODELS[0].0.into(), effort: "medium".into() },
+            mail: AiFeature { enabled: true, model: AI_MODELS[0].0.into(), effort: "medium".into() },
             screen_history_mb: 512,
             screen_history_days: 30,
             claude_code: ClaudeCode::default(),

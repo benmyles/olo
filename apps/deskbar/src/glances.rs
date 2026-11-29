@@ -973,8 +973,17 @@ impl Glances {
                 card = card.part(Part::Rows { heading: None, rows });
             }
             Some(Body::Lines { lines }) => {
-                let rows = lines.iter().map(|l| Row::new(l.label.clone(), l.text.clone())).collect();
-                card = card.part(Part::Rows { heading: None, rows });
+                // (Drawn here as the widget draws them, bigger: a row's
+                // name and value, a long line ran out past the card's left
+                // edge over the labels; the other way round, its time read
+                // last, far from its event.)
+                let split = matches!(&w.measure, Measure::App { app, .. } if app == "mail");
+                let text = lines.iter().map(|l| format!("{} {}", l.label, l.text)).collect::<Vec<_>>().join("\n");
+                let height = lines.len() as f32 * CARD_LINE;
+                let lines = lines.clone();
+                let more = if split { mail_subjects(&gl.tip, &lines) } else { Vec::new() };
+                let paint: olo_kit::card::CardPaint = std::rc::Rc::new(move |g, b| card_lines(g, b, &lines, &more, split));
+                card = card.part(Part::Drawing { heading: None, height, paint, text: text.into() });
             }
             None => {}
         }
@@ -1002,6 +1011,88 @@ fn is_provider(pid: i32, program: &str) -> bool {
 /// One word of a command line, quoted for the shell that runs it.
 pub(crate) fn quoted(arg: &str) -> String {
     format!("'{}'", arg.replace('\'', "'\\''"))
+}
+
+/// A line's height on a card.
+const CARD_LINE: f32 = 19.0;
+
+/// Mail's lines' subjects, read from its tip ("Mail: 5 unread: Wed
+/// Charles Babbage: Design review on Thursday; Wed Acme Books: …"), in
+/// its lines' order: its widget's rows say who wrote alone (a subject cut
+/// two letters in was noise there: Opus's look); its card says what about
+/// after (Mail writes no "; " in a subject there).
+fn mail_subjects(tip: &str, lines: &[g::Line]) -> Vec<String> {
+    // (Its rows "; " apart, from the first's words on, the stop after the
+    // last its own: each row's subject in its own part only. Looked for
+    // through the rest, a row with none took the next one's, of the same
+    // time and sender: Neon's review.)
+    let Some(first) = lines.first() else { return Vec::new() };
+    let Some(at) = tip.find(&format!("{} {}", first.label, first.text)) else { return vec![String::new(); lines.len()] };
+    let body = &tip[at..];
+    let body = body.strip_suffix('.').unwrap_or(body);
+    let parts: Vec<&str> = body.split("; ").collect();
+    lines.iter().enumerate().map(|(i, l)| parts.get(i).and_then(|p| p.strip_prefix(&format!("{} {}: ", l.label, l.text))).unwrap_or("").to_owned()).collect()
+}
+
+/// A glance's lines on its card, as its widget has them, bigger: each
+/// label in a column of its own at the left (quiet, as wide as the
+/// widest, a third of the card at most), the line's mark where it has a
+/// colour of its own (an event's calendar's; a to-do's ring), then its
+/// words, cut with "…" where they must be, and more of each (`more`: a
+/// message's subject) quieter after them. Every card's labels one column
+/// wide, as wide as a time ("12:30 PM") at the least: Mail's card and
+/// Calendar's, one over the other, start their words on one line
+/// (Opus's look). `split` (an older Mail's, "who: what about" in its
+/// words): who in ink, what about quieter after it.
+fn card_lines(g: &mut olo_kit::Painter, b: olo_kit::Bounds<olo_kit::Pixels>, lines: &[g::Line], more: &[String], split: bool) {
+    use olo_kit::{FontWeight, px, style, style::Align};
+    let p = olo_kit::theme::palette();
+    let (ink, quiet) = (style::c(p.panel_text), style::secondary_text(&p));
+    let font = style::ui_font(FontWeight::NORMAL);
+    let size = style::PLAIN_SIZE;
+    let (left, right) = (f32::from(b.left()), f32::from(b.right()));
+    let widest = f32::from(style::text_width(olo_kit::SharedString::from("12:30 PM"), size, font.clone()));
+    let label_w = lines.iter().map(|l| f32::from(style::text_width(l.label.clone(), size, font.clone()))).fold(widest, f32::max).min((right - left) / 3.0);
+    let marks = lines.iter().any(|l| l.hue.is_some());
+    let mark_x = left + label_w + 8.0 + 3.5;
+    let text_x = if marks { mark_x + 3.5 + 6.0 } else { left + label_w + 8.0 };
+    for (i, l) in lines.iter().enumerate() {
+        let top = f32::from(b.top()) + CARD_LINE * i as f32;
+        let cy = px(top + CARD_LINE / 2.0);
+        style::label_fit(g, px(left), cy, Align::Left, l.label.clone(), size, font.clone(), quiet, px(label_w));
+        if let Some(h) = l.hue {
+            let mark = style::snap_centred(g, olo_kit::point(px(mark_x), cy), 7.0, 7.0);
+            let c = style::c(p.hue(h));
+            if l.ring {
+                style::frame_rect(g, mark, c);
+            } else {
+                style::fill_rect(g, mark, c);
+            }
+        }
+        let room = (right - text_x).max(0.0);
+        if let Some(more) = more.get(i).filter(|m| !m.is_empty()) {
+            let at = style::label_fit(g, px(text_x), cy, Align::Left, l.text.clone(), size, font.clone(), if l.dim { quiet } else { ink }, px(room));
+            let rest = f32::from(at.right()) + 6.0;
+            if rest < right {
+                style::label_fit(g, px(rest), cy, Align::Left, more.clone(), size, font.clone(), quiet, px(right - rest));
+            }
+        } else {
+            match l.text.split_once(": ").filter(|_| split) {
+                Some((who, what)) => {
+                    let at = style::label_fit(g, px(text_x), cy, Align::Left, who.to_owned(), size, font.clone(), ink, px(room));
+                    let rest = f32::from(at.right()) + 6.0;
+                    if rest < right {
+                        style::label_fit(g, px(rest), cy, Align::Left, what.to_owned(), size, font.clone(), quiet, px(right - rest));
+                    }
+                }
+                None => {
+                    style::label_fit(g, px(text_x), cy, Align::Left, l.text.clone(), size, font.clone(), if l.dim { quiet } else { ink }, px(room));
+                }
+            }
+        }
+        let row = olo_kit::Bounds::from_corners(olo_kit::point(px(left), px(top)), olo_kit::point(px(right), px(top + CARD_LINE)));
+        olo_kit::agent::record(g, olo_kit::agent::Node { role: "ListItem", name: Some(l.text.clone().into()), value: Some(l.label.clone().into()), bounds: row, enabled: true, ..Default::default() });
+    }
 }
 
 #[cfg(test)]
@@ -1070,6 +1161,17 @@ mod tests {
     /// Astra 4: clicking Undo while `ClearMany` is still in flight is preserved
     /// even when a new card arrives and closes the visible receipt before the
     /// `ClearMany` reply arrives.
+    /// Each Mail row's subject from its own part of the tip: one with
+    /// none never takes the next one's (same time, same sender).
+    #[test]
+    fn mail_rows_keep_their_own_subjects() {
+        let line = |label: &str, text: &str| g::Line { label: label.into(), text: text.into(), hue: None, dim: false, ring: false };
+        let lines = [line("9:00 AM", "Alice"), line("9:00 AM", "Alice"), line("Tue", "Bob")];
+        let tip = "Mail: 3 unread: 9:00 AM Alice; 9:00 AM Alice: Invoice; Tue Bob: Lunch, and more.";
+        assert_eq!(mail_subjects(tip, &lines), ["", "Invoice", "Lunch, and more"]);
+        assert_eq!(mail_subjects("Mail: nothing", &lines), ["", "", ""]);
+    }
+
     #[test]
     fn queued_undo_survives_new_arrival_before_clear_reply() {
         let mut gl = Glances::default();

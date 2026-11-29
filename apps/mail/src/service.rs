@@ -1,0 +1,380 @@
+//! Mail's service: `olo-mail --service`, which the session keeps running
+//! (no window). Every account is kept in step while Mail's window is
+//! shut (each its `sync::Live`: the inbox the moment its server says,
+//! IDLE; everything every ten minutes), so Deskbar's widget and the
+//! window, when it opens, have what's new. New mail is told of as a
+//! notification, a click opening it in Mail; a snoozed conversation
+//! comes back at its time, marked unread on its server, and is told of
+//! too. It holds `service.lock` in the store while it runs, its process
+//! id written in it: Mail's window, which watches the store's folder,
+//! sees it come (the file written) and go (the file closed, as its
+//! process ends however it ends), and leaves keeping in step to it while
+//! it's there (one IDLE an account, not two). Asleep otherwise: its
+//! accounts' connections wait on their servers, and its own thread on
+//! the next snooze's end, a snooze changed, or the accounts set up
+//! changed (none due: no timer at all). Not in the demo (`main`).
+
+use std::{
+    collections::HashMap,
+    fs::File,
+    io::Write as _,
+    sync::mpsc,
+    time::{Duration, Instant},
+};
+
+use olo_kit::notify::{Note, NoteEvent, NoteKind, Notifier};
+use olo_mail::{
+    Account,
+    book::Book,
+    store::{Snooze, Store},
+    sync::{Act, Job, Live, Told, Worker},
+};
+
+/// How long a snooze whose waking went wrong waits to be tried again.
+const RETRY: Duration = Duration::from_secs(5 * 60);
+
+/// Whether a service holds the store (another process's lock on
+/// `service.lock`). Asked with the file opened to read only, and a shared
+/// lock: opened to write, its closing was a write the store's watch heard,
+/// which asked again: forty times a second, at rest, for as long as the
+/// window was open (Astra's and Neon's reviews).
+pub fn running(store: &Store) -> bool {
+    let path = store.root().join("service.lock");
+    let Ok(f) = std::fs::File::open(&path) else { return false };
+    match f.try_lock_shared() {
+        Ok(()) => {
+            let _ = f.unlock();
+            false
+        }
+        Err(std::fs::TryLockError::WouldBlock) => true,
+        // (Can't be asked: taken as none, the window keeps in step itself.)
+        Err(std::fs::TryLockError::Error(e)) => {
+            tracing::info!("mail: whether the service runs couldn't be asked ({e})");
+            false
+        }
+    }
+}
+
+enum Ev {
+    Told(String, Told),
+    Accounts,
+    /// What's snoozed changed (the window snoozed one).
+    Snoozes,
+    /// A snooze woken: its conversation marked unread on its server (its
+    /// newest message's key, its subject), to tell of; or not (why).
+    Woke(Snooze, Result<String, String>),
+    /// A notification's Show (its message's key).
+    Show(String),
+}
+
+/// The accounts' files (`accounts`) and the store's snoozes watched, each
+/// change told on `tx`: an account come or gone, or `snoozed.json`
+/// written (a snooze the window made, or one let go of: the next wake
+/// worked out again at once; it was only read at the last wake, so a
+/// short snooze made since was missed for hours: Astra's and Neon's
+/// reviews).
+fn watch_changes(store: &Store, accounts: Vec<std::path::PathBuf>, tx: mpsc::Sender<Ev>) -> Option<olo_kit::watch::Watch> {
+    let snoozes = store.snoozed_path();
+    let mut followed = accounts.clone();
+    followed.push(store.root().to_path_buf());
+    olo_kit::watch::watch(followed, move |what| {
+        if what.iter().any(|p| accounts.contains(p)) {
+            let _ = tx.send(Ev::Accounts);
+        }
+        if what.contains(&snoozes) {
+            let _ = tx.send(Ev::Snoozes);
+        }
+    })
+}
+
+/// The service, until the session ends it.
+pub fn run() -> std::process::ExitCode {
+    use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};
+    let store = Store::open();
+    // (This person's only: the folder 0700, the lock 0600.)
+    let _ = std::fs::DirBuilder::new().recursive(true).mode(0o700).create(store.root());
+    let Ok(mut lock) = File::options().create(true).truncate(false).write(true).mode(0o600).open(store.root().join("service.lock")) else { return std::process::ExitCode::FAILURE };
+    // (A window asking whether a service runs holds it for a moment: asked
+    // again a few times before another service is taken to be running.)
+    let mut held = lock.try_lock().is_ok();
+    for _ in 0..10 {
+        if held {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+        held = lock.try_lock().is_ok();
+    }
+    if !held {
+        tracing::info!("mail: another service keeps the mail in step");
+        return std::process::ExitCode::SUCCESS;
+    }
+    // (Written: a window watching the store hears the service came.)
+    let _ = lock.set_len(0).and_then(|()| writeln!(lock, "{}", std::process::id()));
+    let (tx, rx) = mpsc::channel::<Ev>();
+    let shown = tx.clone();
+    let notes = Notifier::with_events("Mail", "olo-mail", move |e| {
+        if let NoteEvent::Action { key, .. } = e
+            && let Some(letter) = key.strip_prefix("show:")
+        {
+            let _ = shown.send(Ev::Show(letter.to_owned()));
+        }
+    });
+    let _watch = watch_changes(&store, olo_mail::watched(), tx.clone());
+    let mut lives: HashMap<String, Live> = HashMap::new();
+    let mut workers: HashMap<String, Worker> = HashMap::new();
+    let mut accounts: Vec<Account> = Vec::new();
+    // Snoozes being woken (not again till they're answered), and those
+    // whose waking went wrong (tried again after a while).
+    let mut waking: Vec<Snooze> = Vec::new();
+    let mut later: Vec<(Snooze, Instant)> = Vec::new();
+    let mut fresh = true;
+    loop {
+        if fresh {
+            fresh = false;
+            accounts = olo_mail::accounts();
+            let ids: Vec<String> = accounts.iter().map(Account::id).collect();
+            lives.retain(|a, _| ids.contains(a));
+            workers.retain(|a, _| ids.contains(a));
+            for a in &accounts {
+                let id = a.id();
+                if !lives.contains_key(&id) {
+                    let (send, told) = (tx.clone(), id.clone());
+                    lives.insert(
+                        id.clone(),
+                        Live::start(a.clone(), store.clone(), move |t| {
+                            let _ = send.send(Ev::Told(told.clone(), t));
+                        }),
+                    );
+                    workers.insert(id, Worker::start(a.clone(), store.clone()));
+                }
+            }
+        }
+        // What's due woken now (overdue at the start too: one that ended
+        // while the computer slept isn't waited on for hours). Due and the
+        // next one's time from one reading at one time: two, and one that
+        // ended between them was neither, and waited for anything else to
+        // come: Astra's review.
+        later.retain(|(_, at)| *at > Instant::now());
+        let now = crate::now();
+        let snoozed = store.snoozed();
+        let due: Vec<Snooze> = snoozed.iter().filter(|s| s.until <= now && !waking.contains(s) && !later.iter().any(|(l, _)| l == *s)).cloned().collect();
+        if !due.is_empty() {
+            waking.extend(wake(&store, &accounts, &workers, due, &tx));
+        }
+        // Asleep until something comes, or the next snooze ends (none:
+        // no timer at all).
+        let next = snoozed.iter().filter(|s| !waking.contains(s)).map(|s| s.until).filter(|u| *u > now).min();
+        let retry = later.iter().map(|(_, at)| *at).min();
+        let wait = [next.map(|u| Duration::from_secs((u - now).max(1) as u64)), retry.map(|at| at.saturating_duration_since(Instant::now()).max(Duration::from_secs(1)))].into_iter().flatten().min();
+        let ev = match wait {
+            Some(w) => match rx.recv_timeout(w) {
+                Ok(ev) => Some(ev),
+                Err(mpsc::RecvTimeoutError::Timeout) => None,
+                Err(mpsc::RecvTimeoutError::Disconnected) => break,
+            },
+            None => match rx.recv() {
+                Ok(ev) => Some(ev),
+                Err(_) => break,
+            },
+        };
+        match ev {
+            Some(Ev::Told(_, Told::Synced(synced))) => {
+                for (key, m) in synced.new.iter().take(5) {
+                    let note = Note::new(m.from.shown())
+                        .body(if m.snippet.is_empty() { m.subject.clone() } else { format!("{}\n{}", m.subject, m.snippet) })
+                        .icon("mail")
+                        .kind(NoteKind::Important)
+                        .action(format!("show:{key}"), olo_kit::words::tr("Show"))
+                        .shows(["--show".to_owned(), key.clone()]);
+                    notes.show(None, note);
+                }
+            }
+            Some(Ev::Told(id, Told::Failed(e))) => tracing::info!("mail: {id}: {e}"),
+            Some(Ev::Told(..)) | Some(Ev::Snoozes) | None => {}
+            Some(Ev::Accounts) => fresh = true,
+            Some(Ev::Woke(s, result)) => {
+                waking.retain(|w| *w != s);
+                match result {
+                    Ok(key) if !key.is_empty() => {
+                        let note = Note::new(olo_kit::words::tr("Back from snooze"))
+                            .body(s.subject.clone())
+                            .icon("mail")
+                            .kind(NoteKind::Important)
+                            .action(format!("show:{key}"), olo_kit::words::tr("Show"))
+                            .shows(["--show".to_owned(), key]);
+                        notes.show(None, note);
+                    }
+                    // (Its conversation not kept here (older than what's
+                    // kept): told of by the subject it was snoozed with.)
+                    Ok(_) if !s.subject.is_empty() => {
+                        notes.show(None, Note::new(olo_kit::words::tr("Back from snooze")).body(s.subject.clone()).icon("mail").kind(NoteKind::Important));
+                    }
+                    Ok(_) => {}
+                    Err(e) => {
+                        tracing::info!("mail: a snooze couldn't be woken ({e}): tried again later");
+                        later.push((s, Instant::now() + RETRY));
+                    }
+                }
+            }
+            Some(Ev::Show(key)) => show(&key),
+        }
+    }
+    std::process::ExitCode::SUCCESS
+}
+
+/// Mail opened on a message (a notification's Show).
+fn show(key: &str) {
+    let Ok(exe) = std::env::current_exe() else { return };
+    let exe = std::path::PathBuf::from(exe.to_string_lossy().trim_end_matches(" (deleted)"));
+    let _ = std::process::Command::new(exe).args(["--show", key]).stdin(std::process::Stdio::null()).spawn().map(olo_xdg::reap_child);
+}
+
+/// The snoozes `due` woken: each conversation's newest message marked
+/// unread on its server, the snooze let go of once that's done (gone
+/// wrong, it stays, tried again later: let go of first, a failed waking
+/// lost the reminder), and told of (`Ev::Woke`). One whose conversation
+/// a reply woke already, or that isn't kept any more, is let go of with
+/// nothing marked (a reply read since isn't marked unread again). Those
+/// being woken.
+fn wake(store: &Store, accounts: &[Account], workers: &HashMap<String, Worker>, due: Vec<Snooze>, tx: &mpsc::Sender<Ev>) -> Vec<Snooze> {
+    let now = crate::now();
+    let book = Book::new(store.load(accounts), &[], now);
+    let mut waking = Vec::new();
+    for s in due {
+        // (Its removal's own answer: let go of with an error dropped, it
+        // was told of as done, still due, told of again, for ever: Astra's
+        // review.)
+        let let_go = |s: &Snooze| store.change_snoozed(|all| all.retain(|x| x != s)).map(|_| ()).map_err(|e| e.to_string());
+        // (Each told of counted as being woken from the moment it's told:
+        // an answer waiting behind other events, it was woken again, and
+        // again: Neon's review.)
+        let mut tell = |s: Snooze, r: Result<String, String>| {
+            waking.push(s.clone());
+            let _ = tx.send(Ev::Woke(s, r));
+        };
+        // (Its account not here now (not yet read, signed out): kept, tried
+        // again later; let go of, the reminder was lost: Astra's review.)
+        if !accounts.iter().any(|a| a.is(&s.account)) {
+            tell(s, Err("its account isn't set up now".into()));
+            continue;
+        }
+        // (Its account's mail not read here yet (the service just started,
+        // nothing kept): kept, tried again later; taken for a conversation
+        // gone, it was let go of and never marked unread: Neon's review.)
+        if !book.accounts.iter().any(|m| m.account.is(&s.account) && !m.folders.is_empty()) {
+            tell(s, Err("its mail isn't read here yet".into()));
+            continue;
+        }
+        let Some(t) = book.threads.iter().find(|t| book.accounts[t.account].account.is(&s.account) && t.letters.iter().any(|&l| s.ids.contains(&book.letters[l].s.id))) else {
+            // (Not kept any more: told of all the same, by its subject.)
+            let r = let_go(&s).map(|()| String::new());
+            tell(s, r);
+            continue;
+        };
+        if t.latest > s.at {
+            if let Err(e) = let_go(&s) {
+                tell(s, Err(e));
+            }
+            continue;
+        }
+        let a = &book.accounts[t.account];
+        let newest = book.newest(t);
+        let (Some(w), Some((c, f))) = (workers.get(&a.account.id()), newest.copies.iter().find(|c| c.uid > 0).and_then(|c| Some((c, a.folders.get(c.folder)?)))) else {
+            tell(s, Err("its account isn't connected".into()));
+            continue;
+        };
+        let (send, store, snooze, key) = (tx.clone(), store.clone(), s.clone(), newest.key.clone());
+        w.ask(Job::Act {
+            act: Act::Flag { folder: f.name.clone(), validity: f.validity, uids: vec![c.uid], flag: "\\Seen".into(), on: false },
+            reply: Box::new(move |r| {
+                let r = r.and_then(|_| store.change_snoozed(|all| all.retain(|x| *x != snooze)).map(|_| key).map_err(|e| e.to_string()));
+                let _ = send.send(Ev::Woke(snooze, r));
+            }),
+        });
+        waking.push(s);
+    }
+    waking
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A snooze due as the service starts, its account's mail not read
+    /// here yet: kept, told of as not woken (tried again later), counted as
+    /// being woken meanwhile; taken for a conversation gone, it was let go
+    /// of and never marked unread (Neon's review).
+    #[test]
+    fn a_snooze_waits_for_its_mail_to_be_read() {
+        let dir = std::path::PathBuf::from(format!("/var/tmp/olo-mail-wake-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let store = Store::at(&dir);
+        let account = olo_mail::Account { provider: olo_mail::Provider::Fastmail, address: "ada@example.org".into() };
+        let s = Snooze { account: account.id(), ids: vec!["x@y".into()], until: 1, at: 0, subject: "Invoice".into() };
+        store.save_snoozed(std::slice::from_ref(&s)).unwrap();
+        let (tx, rx) = mpsc::channel();
+        let waking = wake(&store, std::slice::from_ref(&account), &HashMap::new(), vec![s.clone()], &tx);
+        assert_eq!(waking, std::slice::from_ref(&s), "counted as being woken");
+        assert!(matches!(rx.try_recv(), Ok(Ev::Woke(w, Err(_))) if w == s), "told of as not woken yet");
+        assert_eq!(store.snoozed(), [s], "kept, for later");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Asking whether a service runs (as the window does at each change in
+    /// the store) changes nothing the store's watch hears, with a service
+    /// holding the lock and after it's gone: no wake, no reading again, at
+    /// rest. (Opened to write, the asking woke the window, which asked
+    /// again: forty times a second: Astra's and Neon's reviews.)
+    #[test]
+    fn asking_whether_a_service_runs_is_quiet() {
+        let dir = std::path::PathBuf::from(format!("/var/tmp/olo-mail-quiet-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let store = Store::at(&dir);
+        std::fs::create_dir_all(store.root()).unwrap();
+        let lock = File::options().create(true).truncate(false).write(true).open(store.root().join("service.lock")).unwrap();
+        lock.lock().unwrap();
+        let heard = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let h = heard.clone();
+        let _watch = olo_kit::watch::watch(vec![store.root().to_path_buf()], move |_| {
+            h.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        })
+        .expect("watched");
+        std::thread::sleep(Duration::from_millis(100));
+        for _ in 0..20 {
+            assert!(running(&store), "the service's lock is held");
+        }
+        std::thread::sleep(Duration::from_millis(400));
+        assert_eq!(heard.load(std::sync::atomic::Ordering::SeqCst), 0, "asking woke the store's watchers");
+        // (The service gone: asked again, still quiet.)
+        drop(lock);
+        std::thread::sleep(Duration::from_millis(100));
+        heard.store(0, std::sync::atomic::Ordering::SeqCst);
+        for _ in 0..20 {
+            assert!(!running(&store));
+        }
+        std::thread::sleep(Duration::from_millis(400));
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(heard.load(std::sync::atomic::Ordering::SeqCst), 0, "asking woke the store's watchers, the service gone");
+    }
+
+    /// A snooze made (written by the window) wakes the service at once,
+    /// to work out its next wake again: one made after it last looked was
+    /// waited past.
+    #[test]
+    fn a_snooze_made_wakes_the_service() {
+        let dir = std::path::PathBuf::from(format!("/var/tmp/olo-mail-service-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let store = Store::at(&dir);
+        std::fs::create_dir_all(store.root()).unwrap();
+        let (tx, rx) = mpsc::channel();
+        let _watch = watch_changes(&store, Vec::new(), tx).expect("watched");
+        store.change_snoozed(|all| all.push(Snooze { account: "gmail:ada@example.com".into(), ids: vec!["a@x".into()], until: crate::now() + 60, ..Snooze::default() })).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(10);
+        let mut heard = false;
+        while !heard && Instant::now() < deadline {
+            heard = matches!(rx.recv_timeout(deadline.saturating_duration_since(Instant::now())), Ok(Ev::Snoozes));
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(heard, "snoozed.json written, and the service not told");
+    }
+}

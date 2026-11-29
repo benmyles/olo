@@ -138,6 +138,22 @@ pub const PROVIDERS: &[Provider] = &[
         ],
     },
     Provider {
+        app: "mail",
+        name: "Mail",
+        program: "olo-mail",
+        arg: "--glance",
+        icon: "mail",
+        kinds: &[Kind {
+            id: "unread",
+            menu: "Mail: Unread",
+            about: "How many conversations are unread in your inboxes, and the newest of them: when, who and what.",
+            // (Which account's inbox, or all of them: the widget's
+            // `account` option, an address, listed by Preferences from
+            // the accounts set up.)
+            options: &[Opt { id: "count", label: "Messages:", values: &[("5", "5 messages"), ("3", "3 messages"), ("8", "8 messages")] }],
+        }],
+    },
+    Provider {
         app: "todo",
         name: "To-Do",
         program: "olo-todo",

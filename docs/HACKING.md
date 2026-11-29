@@ -1211,7 +1211,7 @@ after a burst it says a change).
 | `crates/yuv` | `olo-yuv`: a video's picture as its decoder made it (`YuvFrame`: Y'CbCr 4:2:0 planes, or `YuvMemory`, the decoder's own memory) and the matrix that makes RGB of it. olo-interface draws it (`Painter::paint_yuv`) and re-exports it; what decodes (olo-images, olo-video, olo-vaapi) makes it. |
 | `crates/xdg` | `olo-xdg`: freedesktop plumbing shared by app_server and the kit: data dirs, `.desktop` entries, icon lookup/decoding (`load_icon`, in the current theme: `themes`; Olo's icons are drawings rendered for the size and kept, `svg`, a theme's colours over the classic set's, `svg::recolour`: docs/ICONS.md), our own apps (`apps::our_app`), MIME types (`mime::for_path`), opening files and URLs with the right app (`open::open`, `open::handler_cached`: never `xdg-open`; the person's own choice first (`open::set_default`, kept in `~/.config/olo/default-apps.list` in mimeapps.list's form and copied into `olo-mimeapps.list` for other programs; `handler_cached` notices it changed, in any process), then Olo's apps, except that links and web pages go to the browser chosen in mimeapps.list, else `olo-chrome`; Open With's few apps for a kind, `open::handlers_for`: as the person set them (`set_offered`, Preferences ▸ Default Apps ▸ Open With), else the one it opens in, Olo's own for it, then those whose entries claim it or a broader kind, by name, eight at most; worked out off the UI thread by `open::warm` (a folder's kinds, as Tracker lists it) and read by menus from `offer_cached`; `open::kind_of` names a kind by the file's name alone; `open::every_app` is every app whose command takes files (`DesktopEntry::takes_files`), Olo's first, and `Handler::icon` its icon; the person's own kinds of file are `mime::own_kinds` (`set_own_kinds`; `mime::type_for_extensions` keeps the type its extensions all share, else makes one of Olo's own, `application/x-olo-kind-EXT`, which `mime::from_name` gives first); desktop entries are kept until an applications folder changes, `desktop_entry::all_cached`; and the same for other programs: `open::for_others` gives the hidden `olo.viewer`, `olo.styled-edit` and `olo.tracker` desktop entries, each listing every type shared-mime-info knows that Olo opens with it, and an `olo-mimeapps.list` making them the defaults, which GIO, `gio open`/xdg-open and xdg-desktop-portal's OpenURI read before `mimeapps.list` while `XDG_CURRENT_DESKTOP` names Olo; olo-session writes them into `~/.local/share/applications` at start, makes that folder's `mimeinfo.cache` again when they change (`open::mime_cache`, as update-desktop-database would: GIO only finds an app for a type through it) and removes ones it wrote that are no longer wanted, `X-Olo-Written=true`; and, once Olo's Chrome is installed, `open::offer_browser` writes `~/.local/share/applications/olo-mimeapps.list` naming it for web pages and links, read after every `mimeapps.list` in the config directories so a browser the person chose wins, but ahead of the system's lists), `find_program`, `spawn_detached` (`spawn_detached_app` and `open::spawn_app` for a desktop entry's program, in a scope of its own: `scope`; Olo's own programs keep the launcher's stderr, the session's journal, so what Deskbar, Tracker or the palette starts logs like the rest; others' goes nowhere). Olo's own icons are drawings (`icons/svg/NAME.svg`), rendered for the size asked and kept once rendered (`svg`: the classes a drawing is drawn for its size by, `own`'s cache in `~/.cache/olo/icons`; docs/ICONS.md, "Drawings"); an icon not yet drawn uses its pre-scaled pictures. |
 | `crates/release` | `olo-release`: Olo's releases on GitHub (the newest, with its checksum file and commit's time; their list, `list`, and one by its tag, `install --tag`, for About Olo; downloaded, checked, unpacked, put in place): Setup's install, and the program an installed Olo's session asks for upgrades (`olo-release latest`, `install`). |
-| `crates/mail` | `olo-mail`: mail accounts read for one-time codes (see "Codes sent by mail"): Gmail and Fastmail over IMAP with an app password kept in the login keyring, natively (rustls with the system's certificates; IMAP: LOGIN, SELECT, SEARCH, FETCH, IDLE; MIME: encoded words, multipart, quoted-printable, base64, charsets, HTML made words); `Watch` an account's mail for a while on a thread of its own (the inbox told at once, IDLE; where else mail lands, a rule's folder or the junk, every five seconds); `standin`, a stand-in IMAP server for tests (an inbox and mailboxes beside it). |
+| `crates/mail` | `olo-mail`: mail accounts read for one-time codes (see "Codes sent by mail"): Gmail and Fastmail over IMAP with an app password kept in the login keyring, natively (rustls with the system's certificates; IMAP: LOGIN, SELECT, SEARCH, FETCH, IDLE; MIME: encoded words, multipart, quoted-printable, base64, charsets, HTML made words); `Watch` an account's mail for a while on a thread of its own (the inbox told at once, IDLE; where else mail lands, a rule's folder or the junk, every five seconds); and Mail's engine (see "Mail's engine"): the mail kept on disk (`store`), conversations and places (`book`), keeping it in step and acting on it (`sync`), SMTP (`smtp`), writing messages (`compose`), HTML read as blocks (`rich`); `standin`, stand-in IMAP and SMTP servers for tests and the demo (`demo`). |
 | `crates/calendar` | `olo-calendar`: Calendar's engine (see "Calendar's engine"): iCalendar read and written back whole (`ical`), repeating events worked out (`rrule`), events with their zones, exceptions and occurrences (`event`), CalDAV for every account (`dav`), the accounts and their sign-ins (`account`), calendars kept on disk in step with their servers (`store`), and a stand-in server (`standin`). |
 | `crates/google` | `olo-google`: signing in to Google with a person's own "Desktop app" OAuth client (the consent page in the browser, the answer to a loopback port, PKCE): `SignIn::start(client, endpoints, scopes, app)`, `access_token`, `agent(name)`. DiskBackup's Drive (`olo_diskbackup::oauth` is its scopes over this) and Calendar. |
 | `crates/net` | `olo-net`: the network changing under a program that talks over it (see "The network changing"): connections on a network that went cut at once, what's kept for the network (`PerNetwork`: an HTTP client) made again for the new one, requests tried again across a change (`across_changes`), waits for a network (`wait_online`), and with its `ureq` feature a download that goes on where it broke off (`http::Download`).; and one TCP connection as the kernel keeps it (`tcp_info`: `TCP_INFO`'s every figure, the congestion control read and set, BBR's model of the path, which BBR the kernel's own is). `examples/tcp-flow`: flows to measure a congestion control with (tools/dev/bbr3-check). |
@@ -25320,14 +25320,20 @@ app only to make what's next.
   Interview", as a Deskbar is narrow and what's cut is the end. The
   Day Ahead: "Wed 18 · 3 to come" over 3, 5 or 8 lines, another day's
   by its weekday with its time in the tip. Tested: `glance::tests`.
-  At rest the provider wakes 0 times a second.)
+  At rest the provider wakes 0 times a second.) Mail gives Unread Mail
+  (`apps/mail/src/glance.rs`, `olo-mail --glance`; see "Mail").
 * **What one shows**: a `Timeline` of `Entry`s, each a `Glance` from a
   minute on (`Timeline::at`): a headline (icon, value, title, detail),
   a note, a `Body` (`Slots` across: label, icon, value, level, drawn
   as small columns in the body's hue; `Spans` down: label, icon, low
   to high on the body's scale, coloured cold to warm, blue to orange in
   the look's hues; `Lines` down: a label, a mark in the line's hue and
-  its words, a day's events), and its tip in words. `plain` gives it a
+  its words, a day's events; on Deskbar's card as in the widget, its
+  label in a quiet column of its own at the left, as wide as the
+  widest, then the mark and its words cut with "…" at the card's
+  padding; Mail's "who: what" split, who in the text's colour and what
+  quieter), and its
+  tip in words. `plain` gives it a
   headline of ordinary words (a 16-point icon, the value bold and the
   title on one line, the detail quieter under it) for what isn't a
   figure to read from across the room (Ben, of Calendar's with the big
@@ -26467,12 +26473,58 @@ when and weekday, title, calendar, where, whether it repeats, an
 invitation's answer; worked out on the worker too, `ask`'s `given`).
 The answer is JSON (`schema`, `read`): its words, shown as they come;
 the events it's about, by their numbers (each a link under the answer:
-a click goes to it in the view, `Msg::Reveal`); and events it proposes
-when asked to add or plan something (each a link "Add Lunch · Thu, Nov
-19, 12 PM – 1 PM…": a click opens the event's window with it filled
-in, `open_proposal`, in the calendar new events go in). **It never
-writes anything**: a proposal is saved only by the person's Save, and
-it's told to say "I've drafted", never "I've added". Before a question
+a click goes to it in the view, `Msg::Reveal`); and the changes it
+proposes when asked to add, move, change or remove something
+(`changes`: `create`, or `edit` and `delete` of an event by its
+number). Each is a card under the answer, as Mail's are (`assistant::
+card`): what it would do in a line ("Add “Lunch with Kim” · Thu, Nov
+19, 12 PM – 1 PM", "Change “Interview” to Wed, Nov 18, 4 PM – 4:45 PM",
+"Delete “Dentist” · …"), all it would write as label and value rows
+(a rename's New title, When, Was (only as far as it differs: its
+times alone where the day stays, `was_said`), Where, Calendar, Notes),
+said of the event as it was when proposed wherever its day is
+(`Proposal::before`; a new event's calendar chosen then too and written
+there or not at all, `Proposal::dest`), and its buttons: Edit… a link
+under the details to adjust it in the event's window first
+(`open_proposal`; not on a calendar that can't be written), then
+Dismiss and the change's own (Add Event, Change Event, Delete Event), a
+pair 8 points apart at the right (`card_buttons`). None is the window's
+default: Return in the question field asks the question, and only that
+(an Approve that was the default took a Return typed after a question).
+Where it hasn't room for the pair as wide as each other, each is as
+wide as its words. The cards' states, lines and Undo and Try Again are
+Mail's (Try Again for a change or deletion the server refused, never a
+new event's). The demo (`OLO_CALENDAR_DEMO=1`)
+opens with a conversation of its own made from its events once they're
+shown (`demo_turns`: lunch with Kim tomorrow, and Friday's dinner with
+Dana half an hour later), two cards waiting, for pictures and the lint;
+`OLO_CALENDAR_DEMO_CARDS=settled` puts a card in each state (added by
+the window as its button adds it, on the demo's own server, so its Undo
+is a real step; waiting, failed, dismissed: `settle_demo`),
+`settled-end` with the conversation shown at its end.
+**Nothing is written until the person clicks that card's button**: it
+writes the change as the editor's Save or Delete does (`approve`,
+`approve_on`: a new event in the calendar its card names; an edit
+gives the event the proposal's times on its own clock at those times,
+`on_its_clock`, so an event in another zone keeps its clock across a
+daylight-saving change in one zone only; a repeating event asks "only
+this one, or all?" (its calendar held by its address, the card settled
+by the answer; another approval waits till it's answered); Edit ▸ Undo
+takes it back), and the card says it's done once it's written. An event
+not among those shown is gone to first (or, its day the one shown, its
+events asked for again) and done once its day's events have come
+(`approving`, every one waiting its own; `assistant::due`; `day_covered`,
+the days whose events came, of this generation; one whose day the latest
+look doesn't have, the person gone elsewhere first, says so, with Try
+Again, never "Working…" for good), unless its card was
+dismissed meanwhile (`assistant::dismiss`) or the conversation started
+over: by the card's own number, never another's. Occurrences are told
+apart by which of a repeating event's they are (`Shown::key`), not their
+start. Dismiss writes nothing. It's told to say
+"I can" or "I've drafted", never "I've added", "I've moved" or "I've
+deleted". Agents can dismiss a card (`dismiss:N`) but not approve one:
+there's no command for it, as an agent that could approve could write as
+the person without them. Before a question
 is asked the column offers nine (`suggestions`: today's become
 tomorrow's after five). A follow-up carries the conversation; Stop or
 Escape lets go of an answer on its way; New Conversation starts
@@ -26911,6 +26963,320 @@ shows every layout).
   0.34 ms a frame (slowest 3.0); a step of the selection 0.9 ms;
   checking one off 2.7 ms (slowest 5.7); a letter typed 0.7 ms; on a
   board of 900 cards, choosing one 0.9 ms.
+
+## Mail's engine (crates/mail, `olo-mail`)
+
+Ben, 2026-11-17: "build a beautiful olo native email app … any number
+of gmail and fastmail accounts … aggregate all the connected email
+accounts into one unified place, and support read and write/send
+actions". Why it's built as it is: docs/MAIL-STUDY.md. The crate began
+as the one-time codes' reader (the phone service's `Watch`, Preferences'
+`check`: above, "The phone"); Mail's engine is beside that, native
+throughout (rustls with the system's certificates, nothing shelled
+out to), each part tested by itself (`jato test -p olo-mail`):
+
+- **`imap`**: the rest of IMAP on `Session`: `list_all` (every
+  mailbox, its delimiter and special-use flags), `open_box` (EXAMINE to
+  look, nothing marked read; SELECT to change; its UIDVALIDITY and next
+  UID), `summaries`/`newest` (a list's read of each message: flags,
+  arrival, size and its first `SUMMARY_BYTES`, Gmail's X-GM-THRID and
+  X-GM-MSGID where it has X-GM-EXT-1), `whole` (BODY.PEEK[]: reading
+  marks nothing), `store_flags`, `transfer` (MOVE, else COPY, flagged
+  deleted and expunged; the new UIDs where UIDPLUS's COPYUID says
+  them), `expunge` (UID EXPUNGE where it can), `append` (APPENDUID),
+  and `changes` (IDLE that wakes for a message come or gone or its
+  flags changed; a server without IDLE asked every minute). A FETCH is
+  read item by item (`fetched`: literals in order, a header's name with
+  spaces in its brackets).
+- **`mime::read`**: a message whole: who it's from and to (address
+  lists with quoted names, comments, encoded words and groups:
+  `addresses`), its Date (`date`: zones by name too), Message-ID,
+  In-Reply-To and References, its plain text (`format=flowed` joined)
+  and its HTML, and its attachments, each where it is among the parts
+  (`Attachment::part`, its name by RFC 2231 or encoded words) so `part`
+  gives it whole later. `snippet` is a list's first words (what it
+  quotes left out).
+- **`rich`**: a message's words as blocks to read (`from_html`,
+  `from_text`, `blocks`): paragraphs, headings, list items with their
+  marks, preformatted text, rules, and what it quotes by depth; runs
+  bold, italic or a link (`safe_link`: the web and mail addresses only).
+  Nothing is fetched or run: a hidden preheader stays hidden, a picture
+  is its words only where it's all a link says. `quoted_tail` is where a
+  reply's quote begins (and "On … wrote:" before it), for the reader to
+  fold.
+- **`compose`**: mail as it's sent: `message(&Outgoing)` (encoded words
+  for headers that aren't ASCII, folded; quoted-printable UTF-8 text;
+  base64 attachments named by RFC 2231), `new_id`, `date_header`, and
+  what replies and forwards start with (`reply_to` for one or for all,
+  never the person themself; `references_after`; `quoted`;
+  `forwarded`).
+- **`smtp`**: submission (RFC 6409): TLS from the first byte on 465,
+  else STARTTLS on 587; `AUTH XOAUTH2` with a Google account's token,
+  `AUTH PLAIN` with an app password; dots stuffed. `Provider::
+  keeps_sent`: Gmail puts what's sent in Sent Mail itself, Fastmail's
+  is appended there by the app.
+- **`store`**: what's kept on this computer (`$XDG_DATA_HOME/olo/mail/`,
+  `OLO_MAIL_STORE`): each account's mailboxes as last seen
+  (`folders.json`: UIDVALIDITY, next UID) and each one's newest messages
+  as summaries (`f-HASH.json`), messages read whole (`bodies/`, the
+  oldest let go past 1,500), `snoozed.json` and `drafts/`. Every file
+  is written whole and renamed into place, its new copy made in `.new/`
+  so a watch of an account's folder hears one rename. `lock(account)`
+  holds an account's files (the app and the service both write);
+  `key_of` is a message's key, the same in every process (its
+  Message-ID; FNV, not Rust's hasher).
+- **`sync`**: `sync_in` keeps what's kept in step: each mailbox looked
+  at read only; a new UIDVALIDITY read afresh, else only what came since
+  its next UID fetched, and what's kept asked its flags (which says what
+  went too); merged under the account's lock with what's kept as it is
+  now, so a message new to what's kept is told of once (`Synced::new`,
+  for notifications, only what came in the last half hour). The newest
+  500 of the inbox and 250 of each other mailbox are kept. `act_in`
+  makes a change (`Act`: flags, a move or copy, one by Message-ID for
+  an undo, a delete) and keeps it at once. `Live`: an account kept in
+  step on a thread (IDLE on the inbox, everything every ten minutes,
+  `kick` for Refresh; tried again later, longer each time, when it
+  can't). `Worker`: an account's other connection, for what's asked now
+  (a message read whole, a change, a draft appended, the server
+  searched), one job at a time.
+- **`book`**: what's kept as Mail shows it, worked out off the UI
+  thread (`Book::new`): each message once however many mailboxes have
+  it (`Letter`), conversations (Gmail's thread ids where given; else
+  References and In-Reply-To, and a reply that says neither joined by
+  subject: `base_subject`), the places (`Place::All { of: Gathered }`:
+  All Inboxes, Unread, Starred, Snoozed, Sent, Drafts, Archive, Trash;
+  `Place::Folder`: an account's mailbox), what each shows (`list`) and
+  has unread (`unread`, conversations), and what a search finds
+  (`Query`: words, `from:`, `to:`, `subject:`, `has:attachment`,
+  `is:unread`/`read`/`starred`, `in:`; `Query::imap` the same for a
+  server). Snoozed: out of the inbox until its time, or until a reply
+  comes after it was snoozed. `set_flags`, `move_letter`, `snooze`: a
+  change shown at once, before the server's said so.
+- **`standin`**: IMAP on loopback with messages that keep their UIDs
+  and flags, SEARCH, STORE, COPY and MOVE with COPYUID, APPEND with
+  APPENDUID, EXPUNGE and IDLE (asleep on a condition variable rung at
+  each change: asking every 40 ms woke the demo's window 48 times a
+  second at rest); accounts of their own by address
+  (`account`, `mailbox_of`, `put_of`, `messages_of`), one made `gmail`
+  keeping every message in All Mail as Gmail does (archived, it leaves
+  the inbox and stays there; in the trash, it leaves every label; its
+  flags are the message's in each). `Smtp`: submission signed in as the
+  IMAP one is, each message kept as it came, delivered to the IMAP
+  stand-in's accounts, and in a Gmail account's Sent Mail. The old
+  calls (`Server::start`, `deliver`, `mailbox`) are as they were for the
+  phone service's tests.
+- **`demo`**: two accounts of Ada's (a Gmail one, a Fastmail one) on the
+  stand-ins in the process (`start`, which `use_standins` makes this
+  process's mail go to, no environment set), or as what's kept of them
+  (`kept`, for Deskbar's widget and tests): conversations of several
+  messages, replies sent, PDFs and pictures attached (made here:
+  `document`, `picture`), HTML mail, a star, a draft, a snooze, the
+  archive, the trash and the junk; every count agrees with every other
+  (`demo::tests`).
+
+End to end on the stand-ins: `tests/engine.rs` (both accounts synced
+and read as the app reads them; a message come since, kept once and
+told of once; read, starred, archived and taken back, to the trash and
+back by its id; read whole and kept; sent, in Gmail's Sent Mail, and
+appended to Fastmail's; a draft appended and replaced; the server
+searched; snoozed; and told at once of what comes, by IDLE, in 0.26 s
+all of it).
+
+## Mail (apps/mail, `olo-mail`; its package `olo-mail-app`)
+
+The app on the engine above: one window, a split view under its menu
+bar (as To-Do's): down the left the mailboxes (`mailboxes.rs`), every
+account's together (All Inboxes, Unread, Starred, Snoozed, Sent,
+Drafts, Archive, Trash) then each account's own under its address (in
+its own case, a click folding them away: a triangle in the margin
+says which, `Settings::folded`), text only, their words flush with the
+accounts' names, each with what it has unread (Drafts and Snoozed, how
+many), worked out once for each change of the book (`book_edits`), not
+at each drawing; beside them the conversations of the one chosen
+(`list.rs`: who wrote, bold and a blue dot inside the column's inset
+while any of it is unread, how many messages, when (snoozed: "Back Mon
+8:00 AM", a clock before it); the subject, a star and a paperclip; the
+first words; whose account it is isn't said on a row, the reader says
+it; each line cut with "…" and no stop before it, `fit_tidy`; rows
+made as they come into view and drawn again only when what they show
+changes, `row_key`; the row chosen in the selection's full fill while
+the list has the keyboard, which is wherever no field has it, its quiet
+words still quiet there; a draft's first words after "Draft:" in the
+failure's red; a search's words in bold where a row has them, `Marks`,
+`marked_runs`; "Me" where it starts a line), under a band as high as
+the reader's (beside the mailboxes, whose chosen row names the place,
+only what it has, quieter: unread, what a search found, how many
+conversations, or how things stand with the servers when they don't
+stand well; with them away, the place's name in bold and that beside
+it; New at its right), the search field the list's first row (its
+right edge the rows' times', the list's scroll bar come or gone; what
+a search found ends in a row of where it came from and Search on
+Server); then
+the conversation open (`reader.rs`) and, asked for, the assistant.
+Every column's first line of words is on one level: the mailboxes'
+first row, the band's name and the reader's buttons. Under 420 points
+high the band gives way: the search field takes its place, as high,
+New beside it. What's beside the conversations gives way to them
+(CLAUDE.md, "Every tiling layout"): the assistant first, then the
+mailboxes (a Mailboxes button at the band's left brings them in
+front), and in a window under 646 points the list alone, a conversation
+opened in front of it with a way back. The assistant opening in a
+window under 1400 points folds the mailboxes away to that button
+(`view::FOLD_UNDER`, `Mail::mailboxes_folded`; the button or View ▸
+Show Mailboxes brings them out meanwhile), back as they were when it
+closes. Given room past what the reader's 640-point measure needs, the
+list grows first, to 420 points (`LIST_MOST`), and the reader centres
+its column, its buttons on the column's edges. With no account yet, the window is the
+panel's ground with Mail's envelope at 64 points, a line, a sentence and
+Add an Account… (the default), a third of the way down.
+`tools/dev/ui-lint --tiles Mail`: 0 errors and nothing to look at in
+every layout, light and dark.
+
+- **Reading** (`reader.rs`, `body.rs`): its buttons (Reply, Reply All,
+  Forward; Archive and Trash at the right, on the words' right edge),
+  those there's no room for behind » (a menu of them); the subject,
+  then the conversation's messages, the newest and those unread open
+  whole, the others a line each (a click opens or folds one), all no
+  wider than 640 points. An open message: who and when (no dot hung in
+  the margin: the list marks what's unread; a folded one with files a
+  paperclip before its time), to whom a line's pitch
+  under, its words laid out with the kit's `para` from the engine's
+  blocks (headings 14-point semibold, under the subject's 17; list
+  items a line's pitch apart; quotes in behind a bar and quieter; links
+  in the look's link colour, in dark lightened to 7:1 on the page,
+  `link_ink`; the web and mail addresses in plain text found by
+  `olo_kit::links`); what a reply quotes folded behind Show Quoted Text;
+  its attachments a strip of their own (how many and how much, and Save
+  All… to Downloads; then a tile a file, its kind's icon, name and size:
+  a click opens it in the Viewer's Quick Look). Its words are selected
+  with the pointer (twice a word, three times all), ⌘C copies, a link
+  opens with a click. Opening a conversation marks it read; a message is
+  read whole on its account's worker (what's kept first) and laid out
+  once for a width; a draft saved again since it was read (a new UID
+  under the same Message-ID) is read again, from its server
+  (`read_at`, `Job::Whole`'s `fresh`); a draft kept only here is read
+  from its record.
+- **Changes** show at once and go to the server after (`perform`: the
+  book changed here and on every book read until the job's done,
+  `pending`): archive (Gmail's All Mail, Fastmail's Archive), move to
+  trash (Gmail's out of every label), move to a mailbox, back to the
+  inbox, read and unread, star, snooze (kept here: it comes back at its
+  time), and delete for good from the trash (asked first). Edit ▸ Undo
+  takes any of them back (`What`: by the messages' ids, wherever the
+  server put them; Gmail's archive taken back is a copy into the inbox,
+  as Gmail's own undo is); what's taken out of the place shown chooses
+  the next below. A change the server refuses is said, and what's kept
+  read again.
+- **Keys** (where nothing typed in has the keyboard; the menus show
+  them): J and K (or the arrows) step, Return opens, E archives, S
+  stars, U marks read or unread, H snoozes until tomorrow morning, R,
+  A and F reply, reply to all and forward, C writes, / searches, ⌫ to
+  the trash, Escape back to the list; Go ▸ Back and Forward (⌘[ ⌘],
+  the mouse's buttons) between places and conversations. (Mail's own ⌘
+  shortcuts for these want entries in `olo_protocol::app_keys`: TODO.)
+- **Writing** (`composer.rs`): a window of its own, 640 by 560: From
+  (an account pop-up), To (a Cc button at its right brings Cc and Bcc),
+  Subject, the labels right-aligned, the text, the files it takes
+  (Attach File…, or dropped on it). Save Draft keeps it here and in the
+  account's Drafts (replacing its last copy there, in the account it was
+  saved from); Send sends it on a worker, puts it in Sent where the
+  server doesn't, marks what it answers answered and lets the draft go;
+  what went wrong is said and nothing's lost. A draft kept only here
+  (saved with no way to its server) is in Drafts as the server's are
+  (`store::add_local_drafts`), and opened from there (twice, or Return)
+  it's in the composer again. Closing it with changes asks to
+  save them (`ask_to_save`). A reply starts with whom it goes to, "Re:",
+  the conversation's ids and the message quoted (its date whole); a
+  forward with the message under it and its attachments sent along.
+- **The assistant** (`assistant.rs`; View ▸ Show Assistant, a column at
+  the right; as Weather's and Calendar's are): a question goes to
+  Preferences ▸ AI's Mail model (`AiSettings::mail`: Astra 6 at Medium
+  by default, through the Token Pool) on a worker, with when it is, the
+  accounts and their mailboxes, the place shown, the newest 300
+  conversations one a line (`listing`) and the open one's words. Its
+  answer (`schema`, `read`): its words as they come; the conversations
+  it's about (links: a click opens each); and what it proposes (a reply
+  or one to all with its words, archive, trash, read or unread, star,
+  snooze until a time, move to a mailbox), each a card saying exactly
+  what it would do (its title a verb and what to, the line under it who
+  and when; a reply: from which account, then to whom by name, their
+  addresses under, its words whole in a well, all fixed when the card
+  is made), with Dismiss and the change's own button (Send, Archive,
+  Trash…), a pair 8 points apart, neither the window's default
+  (`card_buttons`: Return in the question field asks the question, and
+  only that). Each state looks its own: waiting, lifted off the ground,
+  its edge raised; done, on the ground with a hairline round it, "✓
+  Starred", and Undo while its change is the step Edit ▸ Undo would take
+  back (`Proposal::undo`); dismissed, the same and all of it quiet;
+  failed, lifted still, why in the failure's red (lighter in dark, to
+  read on the lifted ground), Dismiss, and Try Again where trying again
+  can help (`Proposal::retry`: a server's job that failed, a reply
+  surely not sent; never one that may have gone). Every line of every
+  card 22 points below the one before (`CARD_LINE`, Calendar's too);
+  the questions in a quiet block, their words as the answers'. **Nothing is
+  changed or sent until the person clicks that button**: the change is
+  done as the person would do it (Edit ▸ Undo takes it back), the reply
+  sent as written, quoting the message, and the card says it's done
+  only once the server has it (or why not); Dismiss does nothing.
+  Agents can dismiss a card (`dismiss:N`) but not approve one: there's
+  no command for it. It's told to say "I can" or "I've drafted", never
+  "I've sent" or "I've archived". Follow-ups carry the conversation;
+  Stop or Escape lets go of an answer; the conversation's words are
+  kept across an upgrade in place. A conversation at its end stays
+  there as its words wrap again when its scroll bar comes (`chat_bar`).
+- **New mail** is told of as a notification (who, the subject, the
+  first words; a click shows it: `olo-mail --show KEY`, which
+  Notifications may start: its `RELAUNCHES`) by whoever keeps the
+  account in step and finds it first: the session's service (`olo-mail
+  --service`, `service.rs`: each account's `Live` while the window's
+  shut; a snooze's end marks its conversation unread and tells of it;
+  it holds `service.lock`, and the window, seeing it held, leaves the
+  keeping in step to it), else the window, while it isn't in front.
+- **Deskbar's Unread Mail** (`glance.rs`, `olo-mail --glance`;
+  `olo_protocol::glance`'s "mail": "unread"): how many conversations are
+  unread in the inboxes (every account's, or one's: its `account`
+  option, which Preferences ▸ Deskbar offers from the accounts set up)
+  and the newest 3, 5 or 8 of them (when, and who: what about is on its
+  card, from its tip), how many in bold with "unread" after it, its tip
+  a card of them all; a click opens the newest. From what's kept, nothing asked of
+  a server: an entry now, one at midnight (where "9:41 AM" becomes
+  "Wed": kept till the next asking, six hours on, yesterday's time read
+  as today's) and one wherever a snooze ends, made again as what's kept
+  or the accounts change. A change in the window is kept as soon as the
+  server has it, so the widget follows at once. Deskbar's card of a
+  glance's lines (Mail's, Calendar's, To-Do's, Rex's: `Body::Lines`) is
+  drawn as the widget's lines are, larger (`card_lines`): the labels (a
+  time, a day) in a quiet column at the left as wide as the widest, the
+  mark, then the words, cut with "…" at the card's 12-point padding
+  (they ran out past the card's left edge when the labels came after
+  them); Mail's who in the text's colour, what about quieter.
+- **Agents**: the window's tree has each row (who, subject, when,
+  unread, starred; its key as its value), each message's words as a
+  Document, the cards' buttons by name; its commands: `place:ID`
+  (`inboxes`, `unread`… or `ADDRESS/MAILBOX`), `select:KEY`,
+  `search:WORDS`, `archive`, `trash`, `to-inbox`, `toggle-read`,
+  `toggle-star`, `snooze:UNIX`, `move:MAILBOX`, `reply`, `reply-all`,
+  `forward-message`, `compose:TO`, `draft:ID`, `refresh`,
+  `search-servers`, `ask:QUESTION`, `dismiss:N` (a card: never
+  approved by a command). `olo-mail --print [--place ID] [--search
+  WORDS]` prints the conversations as JSON, with no window.
+- **The demo** (`OLO_MAIL_DEMO=1`, `OLO_MAIL_NOW=2026-11-18T10:30` for
+  the same picture every day; `OLO_MAIL_ASSISTANT=1` with the assistant
+  showing its conversation and two cards, and with
+  `OLO_MAIL_DEMO_CARDS=settled` a card in each state, waiting, dismissed,
+  done (starred by the window as its button stars it, so its Undo is a
+  real step) and failed (`settle_demo`), `settled-end` the conversation shown
+  at its end; `OLO_MAIL_EMPTY=1` as before any account is connected):
+  the engine's demo on stand-ins in the
+  process, kept in a store of its own under the cache folder
+  (`mail-demo-DISPLAY`, made afresh as a window starts), the first
+  conversation open (and left unread: not the person's opening). The
+  demo's Deskbar widget reads and follows that store as the person's
+  follows theirs (the demo's own mail until a window has kept any), so
+  what's read or archived in the window leaves the widget too.
+- **In-place reload**: the place, the conversation open, its messages
+  open, what's searched and the assistant's conversation come back
+  (`save_state`).
 
 ## Passwords (apps/passwords, crates/onepassword)
 

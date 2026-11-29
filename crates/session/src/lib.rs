@@ -101,6 +101,10 @@ const REAL_SHELL: &[&[&str]] = &[
     &["olo-calendar", "--service"],
     // To-Do's reminders: asleep until one is due or a to-do changes.
     &["olo-todo", "--service"],
+    // Mail kept in step with its servers while the window's shut, new
+    // mail told of: asleep on its accounts' IDLE until something comes
+    // (with no account, until one is added).
+    &["olo-mail", "--service"],
     // The SSH agent (Passwords without a window; it exits, not wanted,
     // with the agent turned off).
     &["olo-passwords", "--agent"],

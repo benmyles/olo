@@ -1703,6 +1703,7 @@ pub fn own_program(desktop_entry: Option<&str>) -> Option<&'static str> {
 const RELAUNCHES: &[(&str, &str, usize)] = &[
     ("olo-calendar", "--show", 2),
     ("olo-todo", "--show", 1),
+    ("olo-mail", "--show", 1),
     ("olo-terminal", "--show-shell", 1),
     ("olo-rex", "--focus-block", 3),
     ("olo-rex", "--session", 2),

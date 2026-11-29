@@ -77,7 +77,7 @@ pub fn html_links(html: &str) -> Vec<Link> {
             continue;
         }
         let close = tag_end(html.as_bytes(), start);
-        let tag = &html[start + 1..close.saturating_sub(1).max(start + 1)];
+        let tag = tag_inside(html, start, close);
         let end = lower[close..].find("</a").map_or(html.len(), |e| close + e);
         if let Some(href) = attribute(tag, "href") {
             let url = entities(href.trim());
@@ -431,12 +431,12 @@ fn mailbox(from: &str) -> (String, String) {
 }
 
 /// Runs of white space made one space.
-fn squeeze(s: &str) -> String {
+pub(crate) fn squeeze(s: &str) -> String {
     s.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 /// The tags whose content is never words.
-const UNSEEN: &[&str] = &["style", "script", "head", "title", "noscript", "template", "svg"];
+pub(crate) const UNSEEN: &[&str] = &["style", "script", "head", "title", "noscript", "template", "svg"];
 
 /// Tags that begin or end a line of their own.
 const BLOCKS: &[&str] = &[
@@ -497,7 +497,7 @@ pub fn html_text(html: &str) -> String {
             continue;
         }
         let close = tag_end(b, i);
-        let tag = &html[i + 1..close.saturating_sub(1).max(i + 1)];
+        let tag = tag_inside(html, i, close);
         let closing = tag.starts_with('/');
         let name: String = tag.trim_start_matches('/').chars().take_while(|c| c.is_ascii_alphanumeric()).collect::<String>().to_ascii_lowercase();
         i = close;
@@ -532,7 +532,7 @@ pub fn html_text(html: &str) -> String {
 
 /// Where the tag that opens at `at` ends (just past its `>`), quotes in
 /// it passed over.
-fn tag_end(b: &[u8], at: usize) -> usize {
+pub(crate) fn tag_end(b: &[u8], at: usize) -> usize {
     let mut quote: Option<u8> = None;
     let mut i = at + 1;
     while i < b.len() {
@@ -547,13 +547,23 @@ fn tag_end(b: &[u8], at: usize) -> usize {
     b.len()
 }
 
-fn find_ignoring_case(hay: &str, needle: &str) -> Option<usize> {
+/// A tag's words, between its `<` at `at` and its end (`tag_end`'s
+/// `close`): up to its `>`, or to the end of what there is where it has
+/// none (a message cut short inside a tag). Taken as one byte before
+/// `close` always, a tag cut after a letter of two bytes or more ("é")
+/// was cut inside it, and the worker reading the mail panicked.
+pub(crate) fn tag_inside(html: &str, at: usize, close: usize) -> &str {
+    let end = if close > at + 1 && html.as_bytes()[close - 1] == b'>' { close - 1 } else { close };
+    html.get(at + 1..end.max(at + 1)).unwrap_or("")
+}
+
+pub(crate) fn find_ignoring_case(hay: &str, needle: &str) -> Option<usize> {
     let n = needle.len();
     hay.as_bytes().windows(n).position(|w| w.eq_ignore_ascii_case(needle.as_bytes()))
 }
 
 /// An attribute's value in a tag's text.
-fn attribute(tag: &str, name: &str) -> Option<String> {
+pub(crate) fn attribute(tag: &str, name: &str) -> Option<String> {
     let at = find_ignoring_case(tag, &format!("{name}="))?;
     let rest = &tag[at + name.len() + 1..];
     let value = match rest.chars().next()? {
@@ -564,7 +574,7 @@ fn attribute(tag: &str, name: &str) -> Option<String> {
 }
 
 /// Text with its entities as their characters.
-fn entities(s: &str) -> String {
+pub(crate) fn entities(s: &str) -> String {
     if !s.contains('&') {
         return s.to_owned();
     }
@@ -625,6 +635,533 @@ fn entity(name: &str) -> Option<String> {
 fn tidy(s: &str) -> String {
     let unseen = |c: char| matches!(c, '\u{200b}' | '\u{200c}' | '\u{200d}' | '\u{2060}' | '\u{feff}' | '\u{00ad}' | '\u{034f}' | '\u{061c}' | '\u{180e}');
     s.split('\n').map(|line| line.chars().filter(|c| !unseen(*c)).collect::<String>()).map(|line| squeeze(&line)).filter(|line| !line.is_empty()).collect::<Vec<_>>().join("\n")
+}
+
+/// Characters that show nothing (a preheader's padding), left out.
+pub(crate) fn visible(s: &str) -> String {
+    s.chars().filter(|c| !matches!(c, '\u{200b}' | '\u{200c}' | '\u{200d}' | '\u{2060}' | '\u{feff}' | '\u{00ad}' | '\u{034f}' | '\u{061c}' | '\u{180e}')).collect()
+}
+
+// Messages read whole, for Mail (`read`): who it's from and to, when,
+// what it answers, its text and its HTML, and its attachments, each
+// where it is among the parts so it can be had whole later (`part`).
+
+/// Someone a message is from or to: the name the message gives (its
+/// encoded words decoded), and the address, lower case.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct Person {
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub name: String,
+    pub address: String,
+}
+
+impl Person {
+    pub fn new(name: impl Into<String>, address: impl Into<String>) -> Person {
+        Person { name: name.into(), address: address.into().to_ascii_lowercase() }
+    }
+
+    /// How they're shown: their name, else their address.
+    pub fn shown(&self) -> &str {
+        if self.name.is_empty() { &self.address } else { &self.name }
+    }
+
+    /// Their first name ("Ada" of "Ada Lovelace"; of "Lovelace, Ada",
+    /// "Ada"), else what's before the @ of their address.
+    pub fn first(&self) -> &str {
+        let name = self.name.trim();
+        if name.is_empty() {
+            return self.address.split('@').next().unwrap_or(&self.address);
+        }
+        match name.split_once(", ") {
+            Some((_, given)) if !given.contains(' ') => given,
+            _ => name.split_whitespace().next().unwrap_or(name),
+        }
+    }
+}
+
+/// A message read whole.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Mail {
+    /// Its Message-ID, without its brackets ("" if it has none).
+    pub id: String,
+    /// The Message-ID it answers, and those of the conversation before
+    /// it (References), oldest first.
+    pub in_reply_to: String,
+    pub references: Vec<String>,
+    pub from: Person,
+    pub reply_to: Vec<Person>,
+    pub to: Vec<Person>,
+    pub cc: Vec<Person>,
+    pub bcc: Vec<Person>,
+    pub subject: String,
+    /// When it was written (its Date, in Unix seconds), if it says.
+    pub date: Option<i64>,
+    /// Its plain text part's words (`format=flowed` lines joined), else
+    /// its HTML part's.
+    pub text: String,
+    /// Its HTML part, as it came: what `rich::from_html` makes blocks of.
+    pub html: Option<String>,
+    pub attachments: Vec<Attachment>,
+}
+
+/// One of a message's attachments.
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct Attachment {
+    pub name: String,
+    /// Its type, lower case ("image/png").
+    pub kind: String,
+    /// How big it is undone (base64's three bytes in four).
+    pub size: usize,
+    /// Where it is: its place among each multipart's parts, from the top.
+    pub part: Vec<u16>,
+    /// Meant to be shown in the message (an image its HTML names).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub inline: bool,
+}
+
+/// The message in `raw`, read whole (as much as there is).
+pub fn read(raw: &[u8]) -> Mail {
+    let (head, body) = split(raw);
+    let headers = Headers::parse(head);
+    let get = |name: &str| headers.get(name).unwrap_or_default();
+    let ids = |v: &str| -> Vec<String> { v.split(['<', '>', ' ', '\t', ',']).map(str::trim).filter(|s| s.contains('@') || s.len() > 6).map(str::to_owned).collect() };
+    let mut found = Found::default();
+    let mut path = Vec::new();
+    walk_whole(&headers, body, &mut found, &mut path, 0);
+    let (plain, html) = (found.plain.take(), found.html.take());
+    let text = match (&plain, &html) {
+        (Some(p), _) if !p.trim().is_empty() => p.clone(),
+        (_, Some(h)) => html_text(h),
+        (Some(p), None) => p.clone(),
+        (None, None) => String::new(),
+    };
+    let from = addresses(get("from")).into_iter().next().unwrap_or_default();
+    Mail {
+        id: message_id(get("message-id")),
+        in_reply_to: ids(get("in-reply-to")).into_iter().next().unwrap_or_default(),
+        references: ids(get("references")),
+        from,
+        reply_to: addresses(get("reply-to")),
+        to: addresses(get("to")),
+        cc: addresses(get("cc")),
+        bcc: addresses(get("bcc")),
+        subject: squeeze(&decode_words(get("subject"))),
+        date: date(get("date")),
+        text: text.trim_end().to_owned(),
+        html,
+        attachments: found.attachments,
+    }
+}
+
+/// A message's own type, lower case ("multipart/mixed"), from its head.
+pub fn kind(raw: &[u8]) -> String {
+    let (head, _) = split(raw);
+    value_and_params(Headers::parse(head).get("content-type").unwrap_or("text/plain")).0
+}
+
+/// A Message-ID header's id, without its brackets.
+pub fn message_id(value: &str) -> String {
+    value.trim().trim_start_matches('<').split('>').next().unwrap_or_default().trim().to_owned()
+}
+
+/// What the walk finds.
+#[derive(Default)]
+struct Found {
+    plain: Option<String>,
+    html: Option<String>,
+    attachments: Vec<Attachment>,
+}
+
+/// An attachment's name: RFC 2231's (`filename*=utf-8''%E2%82%AC.pdf`,
+/// in pieces `filename*0*=`…), else the plain parameter (encoded words
+/// decoded: what many programs send).
+fn file_name(params: &[(String, String)], name: &str) -> Option<String> {
+    let mut pieces: Vec<(usize, bool, &str)> = Vec::new();
+    for (n, v) in params {
+        let Some(rest) = n.strip_prefix(name) else { continue };
+        let (number, encoded) = match rest {
+            "" => (usize::MAX, false),
+            "*" => (0, true),
+            r => {
+                let r = r.trim_start_matches('*');
+                let encoded = n.ends_with('*');
+                let digits = r.trim_end_matches('*');
+                match digits.parse::<usize>() {
+                    Ok(i) => (i, encoded),
+                    Err(_) => continue,
+                }
+            }
+        };
+        pieces.push((number, encoded, v.as_str()));
+    }
+    if pieces.iter().any(|(n, ..)| *n != usize::MAX) {
+        pieces.retain(|(n, ..)| *n != usize::MAX);
+        pieces.sort_by_key(|(n, ..)| *n);
+        let mut charset = "utf-8".to_owned();
+        let mut bytes = Vec::new();
+        for (i, (_, encoded, v)) in pieces.iter().enumerate() {
+            let mut v = *v;
+            if *encoded
+                && i == 0
+                && let Some((cs, rest)) = v.split_once('\'')
+            {
+                charset = cs.to_owned();
+                v = rest.split_once('\'').map_or(rest, |(_, r)| r);
+            }
+            if *encoded {
+                let b = v.as_bytes();
+                let mut j = 0;
+                while j < b.len() {
+                    if b[j] == b'%'
+                        && let (Some(h), Some(l)) = (b.get(j + 1).copied().and_then(hex), b.get(j + 2).copied().and_then(hex))
+                    {
+                        bytes.push(h << 4 | l);
+                        j += 3;
+                        continue;
+                    }
+                    bytes.push(b[j]);
+                    j += 1;
+                }
+            } else {
+                bytes.extend_from_slice(v.as_bytes());
+            }
+        }
+        let name = decode(&bytes, &charset);
+        return (!name.trim().is_empty()).then(|| name.trim().to_owned());
+    }
+    pieces.first().map(|(_, _, v)| decode_words(v).trim().to_owned()).filter(|n| !n.is_empty())
+}
+
+/// A part's bytes, its transfer encoding undone.
+fn undone(headers: &Headers, body: &[u8]) -> Vec<u8> {
+    let (encoding, _) = value_and_params(headers.get("content-transfer-encoding").unwrap_or("7bit"));
+    match encoding.as_str() {
+        "base64" => base64(body),
+        "quoted-printable" => quoted_printable(body),
+        _ => body.to_vec(),
+    }
+}
+
+/// A plain text part whose lines are `format=flowed` (RFC 3676): a line
+/// ending in a space goes on in the next (its space dropped too where
+/// `delsp=yes`); quoted lines join only lines of the same depth.
+fn unflowed(text: &str, delsp: bool) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut joining: Option<usize> = None;
+    for line in text.split('\n') {
+        let line = line.strip_suffix('\r').unwrap_or(line);
+        let depth = line.chars().take_while(|c| *c == '>').count();
+        let mut content = &line[depth..];
+        // (Space-stuffed: a leading space is the sender's, to protect it.)
+        if content.starts_with(' ') {
+            content = &content[1..];
+        }
+        match joining {
+            Some(d) if d == depth => {}
+            Some(_) => {
+                out.push('\n');
+                out.push_str(&">".repeat(depth));
+                if depth > 0 {
+                    out.push(' ');
+                }
+            }
+            None => {
+                if !out.is_empty() {
+                    out.push('\n');
+                }
+                out.push_str(&">".repeat(depth));
+                if depth > 0 {
+                    out.push(' ');
+                }
+            }
+        }
+        // (The signature's separator is never flowed.)
+        let soft = content.ends_with(' ') && content != "-- ";
+        if soft {
+            out.push_str(if delsp { &content[..content.len() - 1] } else { content });
+            joining = Some(depth);
+        } else {
+            out.push_str(content);
+            joining = None;
+        }
+    }
+    out
+}
+
+fn walk_whole(headers: &Headers, body: &[u8], found: &mut Found, path: &mut Vec<u16>, depth: usize) {
+    let (kind, params) = value_and_params(headers.get("content-type").unwrap_or("text/plain"));
+    let (disposition, dparams) = value_and_params(headers.get("content-disposition").unwrap_or_default());
+    if kind.starts_with("multipart/") {
+        let Some(boundary) = param(&params, "boundary") else { return };
+        if depth >= DEEPEST {
+            return;
+        }
+        for (i, part) in multipart(body, boundary).into_iter().enumerate() {
+            let (head, body) = split(part);
+            path.push(i as u16);
+            walk_whole(&Headers::parse(head), body, found, path, depth + 1);
+            path.pop();
+        }
+        return;
+    }
+    let name = file_name(&dparams, "filename").or_else(|| file_name(&params, "name"));
+    let text = kind == "text/plain" || kind.is_empty() || kind == "text/html";
+    if text && disposition != "attachment" && name.is_none() {
+        let bytes = undone(headers, body);
+        let words = decode(&bytes, param(&params, "charset").unwrap_or("utf-8"));
+        if kind == "text/html" {
+            if found.html.is_none() {
+                found.html = Some(words);
+                return;
+            }
+        } else if found.plain.is_none() {
+            let flowed = param(&params, "format").is_some_and(|f| f.eq_ignore_ascii_case("flowed"));
+            let delsp = param(&params, "delsp").is_some_and(|d| d.eq_ignore_ascii_case("yes"));
+            found.plain = Some(if flowed { unflowed(&words, delsp) } else { words.replace("\r\n", "\n") });
+            return;
+        }
+    }
+    // An attachment: anything else (a forwarded message among them).
+    let encoded_len = |b: &[u8]| b.iter().filter(|c| !c.is_ascii_whitespace() && **c != b'=').count();
+    let (encoding, _) = value_and_params(headers.get("content-transfer-encoding").unwrap_or("7bit"));
+    let size = if encoding == "base64" { encoded_len(body) * 3 / 4 } else { body.len() };
+    let name = name.unwrap_or_else(|| match kind.as_str() {
+        "message/rfc822" => {
+            let (h, _) = split(body);
+            let subject = squeeze(&decode_words(Headers::parse(h).get("subject").unwrap_or_default()));
+            if subject.is_empty() { "Forwarded Message.eml".to_owned() } else { format!("{subject}.eml") }
+        }
+        "text/calendar" => "Invitation.ics".to_owned(),
+        k if k.starts_with("image/") => format!("Picture.{}", k.trim_start_matches("image/").replace("jpeg", "jpg")),
+        _ => "Attachment".to_owned(),
+    });
+    let inline = disposition == "inline" || (disposition.is_empty() && headers.get("content-id").is_some() && kind.starts_with("image/"));
+    found.attachments.push(Attachment { name: visible(&name), kind: if kind.is_empty() { "application/octet-stream".into() } else { kind }, size, part: path.clone(), inline });
+}
+
+/// Part `path` of the message in `raw` (as `Attachment::part` says it):
+/// its type and its bytes, undone. None: no such part.
+pub fn part(raw: &[u8], path: &[u16]) -> Option<(String, Vec<u8>)> {
+    let (mut head, mut body) = split(raw);
+    for &i in path {
+        let headers = Headers::parse(head);
+        let (kind, params) = value_and_params(headers.get("content-type").unwrap_or("text/plain"));
+        if !kind.starts_with("multipart/") {
+            return None;
+        }
+        let boundary = param(&params, "boundary")?;
+        let parts = multipart(body, boundary);
+        (head, body) = split(parts.get(usize::from(i))?);
+    }
+    let headers = Headers::parse(head);
+    let (kind, _) = value_and_params(headers.get("content-type").unwrap_or("text/plain"));
+    Some((kind, undone(&headers, body)))
+}
+
+/// An address list's people (To, Cc: names quoted or not, comments,
+/// encoded words, groups), each with an address.
+/// The pieces of an address list, as its commas part them (not those
+/// in quotes or brackets), a group's name left out.
+fn pieces(value: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let mut piece = String::new();
+    let (mut quoted, mut escaped, mut angle, mut paren) = (false, false, 0usize, 0usize);
+    let flush = |piece: &mut String, out: &mut Vec<String>| {
+        if !piece.trim().is_empty() {
+            out.push(piece.trim().to_owned());
+        }
+        piece.clear();
+    };
+    for c in value.chars() {
+        if escaped {
+            piece.push(c);
+            escaped = false;
+            continue;
+        }
+        match c {
+            '\\' if quoted => {
+                escaped = true;
+                piece.push(c);
+            }
+            '"' if paren == 0 => {
+                quoted = !quoted;
+                piece.push(c);
+            }
+            '<' if !quoted => {
+                angle += 1;
+                piece.push(c);
+            }
+            '>' if !quoted => {
+                angle = angle.saturating_sub(1);
+                piece.push(c);
+            }
+            '(' if !quoted => {
+                paren += 1;
+                piece.push(c);
+            }
+            ')' if !quoted => {
+                paren = paren.saturating_sub(1);
+                piece.push(c);
+            }
+            // (A group's name, "Team: a@x, b@y;", isn't anyone.)
+            ':' if !quoted && angle == 0 && paren == 0 && !piece.contains('@') => piece.clear(),
+            ',' | ';' if !quoted && angle == 0 && paren == 0 => flush(&mut piece, &mut out),
+            _ => piece.push(c),
+        }
+    }
+    flush(&mut piece, &mut out);
+    out
+}
+
+pub fn addresses(value: &str) -> Vec<Person> {
+    pieces(value)
+        .iter()
+        .filter_map(|piece| {
+            let (name, address) = mailbox(piece);
+            address.contains('@').then(|| Person { name: squeeze(&decode_words(&name)), address })
+        })
+        .collect()
+}
+
+/// The addresses typed in a field (To, Cc, Bcc), each one: Err names one
+/// that isn't an address ("bob@example.org, carol" sent to Bob alone,
+/// as if carol weren't there: Astra's review).
+pub fn typed_addresses(value: &str) -> Result<Vec<Person>, String> {
+    let mut out = Vec::new();
+    for piece in pieces(value) {
+        let (name, address) = mailbox(&piece);
+        let (local, domain) = address.rsplit_once('@').unwrap_or_default();
+        if local.is_empty() || domain.is_empty() || address.contains(char::is_whitespace) {
+            return Err(format!("“{piece}” isn’t an address"));
+        }
+        out.push(Person { name: squeeze(&decode_words(&name)), address });
+    }
+    Ok(out)
+}
+
+/// Unix seconds of a date as its parts say it, at `offset` seconds east
+/// of UTC.
+pub(crate) fn unix(year: i64, month: i64, day: i64, h: i64, m: i64, s: i64, offset: i64) -> i64 {
+    // (Howard Hinnant's days_from_civil.)
+    let y = if month <= 2 { year - 1 } else { year };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let mp = (month + 9) % 12;
+    let doy = (153 * mp + 2) / 5 + day - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    let days = era * 146_097 + doe - 719_468;
+    days * 86_400 + h * 3600 + m * 60 + s - offset
+}
+
+/// A month's number from its name's first three letters.
+pub(crate) fn month_number(name: &str) -> Option<i64> {
+    let n = name.get(..3)?;
+    ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"].iter().position(|m| n.eq_ignore_ascii_case(m)).map(|i| i as i64 + 1)
+}
+
+/// A Date header in Unix seconds ("Tue, 17 Nov 2026 13:45:02 +0000", the
+/// weekday and seconds left out, an old zone's name, a comment after).
+pub fn date(value: &str) -> Option<i64> {
+    let mut clean = String::with_capacity(value.len());
+    let mut depth = 0usize;
+    for c in value.chars() {
+        match c {
+            '(' => depth += 1,
+            ')' => depth = depth.saturating_sub(1),
+            _ if depth == 0 => clean.push(c),
+            _ => {}
+        }
+    }
+    let mut words: Vec<&str> = clean.split(|c: char| c.is_whitespace() || c == ',').filter(|w| !w.is_empty()).collect();
+    if words.len() > 1 && words[0].chars().all(|c| c.is_ascii_alphabetic()) {
+        // A weekday before the day ("Tue, 17 Nov…"), not a month before
+        // it ("Nov 17 2026").
+        let month_first = month_number(words[0]).is_some() && words[1].parse::<i64>().is_ok() && words.get(2).is_some_and(|w| w.parse::<i64>().is_ok());
+        if !month_first {
+            words.remove(0);
+        }
+    }
+    // (Some write the month first: "Nov 17 2026".)
+    let (day, month) = match (words.first()?.parse::<i64>(), month_number(words.get(1)?)) {
+        (Ok(d), Some(m)) => (d, m),
+        _ => (words.get(1)?.parse::<i64>().ok()?, month_number(words.first()?)?),
+    };
+    let mut year: i64 = words.get(2)?.parse().ok()?;
+    if year < 50 {
+        year += 2000;
+    } else if year < 1000 {
+        year += 1900;
+    }
+    // (A year a message can have: one past i64's seconds, made into
+    // them, wrapped or panicked: Astra's review.)
+    if !(1900..=9999).contains(&year) {
+        return None;
+    }
+    let mut t = words.get(3).copied().unwrap_or("00:00").split(':').map(|p| p.parse::<i64>().ok());
+    let (h, m, s) = (t.next().flatten()?, t.next().flatten().unwrap_or(0), t.next().flatten().unwrap_or(0));
+    let offset = match words.get(4).copied().unwrap_or("+0000") {
+        // (Four digits, checked as digits: a zone of letters of two
+        // bytes, "+aéé", was sliced inside one, and panicked.)
+        z if z.starts_with(['+', '-']) && z.get(1..5).is_some_and(|d| d.bytes().all(|b| b.is_ascii_digit())) => {
+            let sign = if z.starts_with('-') { -1 } else { 1 };
+            let n: i64 = z.get(1..5)?.parse().ok()?;
+            sign * ((n / 100) * 3600 + (n % 100) * 60)
+        }
+        z => {
+            let hours = match z.to_ascii_uppercase().as_str() {
+                "EST" => -5,
+                "EDT" => -4,
+                "CST" => -6,
+                "CDT" => -5,
+                "MST" => -7,
+                "MDT" => -6,
+                "PST" => -8,
+                "PDT" => -7,
+                // (UT, UTC, GMT, Z, and what isn't known.)
+                _ => 0,
+            };
+            hours * 3600
+        }
+    };
+    ((1..=12).contains(&month) && (1..=31).contains(&day) && (0..24).contains(&h) && (0..60).contains(&m) && (0..61).contains(&s)).then(|| unix(year, month, day, h, m, s, offset))
+}
+
+/// The start of what a message says, for a list's second line: its own
+/// words (what it quotes, and the line that says who wrote that, left
+/// out), on one line, at most `most` characters, ending at a word.
+pub fn snippet(text: &str, most: usize) -> String {
+    let mut out = String::new();
+    for line in text.lines() {
+        let l = line.trim();
+        if l.starts_with('>') {
+            continue;
+        }
+        // ("On Tue, Nov 17, 2026 at 9:00 AM Ada <ada@x> wrote:")
+        if l.ends_with("wrote:") && (l.starts_with("On ") || l.contains('@')) {
+            break;
+        }
+        if l == "--" || l == "-- " {
+            break;
+        }
+        if l.is_empty() {
+            continue;
+        }
+        if !out.is_empty() {
+            out.push(' ');
+        }
+        out.push_str(&squeeze(&visible(l)));
+        if out.chars().count() > most {
+            break;
+        }
+    }
+    if out.chars().count() <= most {
+        return out;
+    }
+    let cut: String = out.chars().take(most).collect();
+    let at = cut.rfind(' ').filter(|&i| i > most / 2).unwrap_or(cut.len());
+    format!("{}…", cut[..at].trim_end_matches([',', '.', ';', ':', ' ']))
 }
 
 #[cfg(test)]
@@ -741,5 +1278,38 @@ mod tests {
         assert_eq!(html_text("<p>Use <span>4829</span>13</p><p>a&amp;b &#x41;&#66;</p>"), "Use 482913\na&b AB");
         assert_eq!(html_text("<img src=\"x.png\" alt='Code 482913'> <a href=\"x>y\">link</a>"), "Code 482913 link");
         assert_eq!(html_text("<STYLE>p{}</STYLE>Hi<SCRIPT>1</SCRIPT>"), "Hi");
+    }
+
+    /// Mail cut short inside a tag (a summary's first 12 KB) whose last
+    /// letter takes two bytes or more, and a Date with a zone of such
+    /// letters or a time before zero: read, none of it a panic (each of
+    /// these panicked a mail worker, Astra's and Neon's reviews).
+    #[test]
+    fn typed_addresses_and_far_years() {
+        // Each piece typed an address, or Err naming the one that isn't
+        // (a quoted name's comma isn't a piece's end).
+        assert_eq!(typed_addresses("\"Doe, John\" <j@x.example>, bob@y.example").unwrap().len(), 2);
+        assert_eq!(typed_addresses("bob@y.example, carol").unwrap_err(), "“carol” isn’t an address");
+        assert!(typed_addresses("").unwrap().is_empty());
+        // A year past what a message has: no date, not a wrap or a panic.
+        assert_eq!(date("Tue, 17 Nov 99999999999 13:45:02 +0000"), None);
+        assert_eq!(date("Tue, 17 Nov 9223372036854775807 13:45:02 +0000"), None);
+        assert!(date("Tue, 17 Nov 2026 13:45:02 +0000").is_some());
+    }
+
+    #[test]
+    fn cut_short_and_odd_dates() {
+        for cut in ["<p>Hi</p><a title=\"é", "<p>Hi</p><a href=\"https://x.example\">x</a><img alt=日本", "<b>Ada</b><span \u{FFFD}"] {
+            let _ = html_text(cut);
+            let _ = html_links(cut);
+            let _ = crate::rich::from_html(cut);
+            let raw = format!("Subject: Cut\r\nContent-Type: text/html; charset=utf-8\r\n\r\n{cut}");
+            let _ = read(raw.as_bytes());
+        }
+        assert_eq!(html_text("<p>Hi</p><a title=\"é"), "Hi");
+        assert_eq!(date("Tue, 17 Nov 2026 12:00:00 +aéé"), date("Tue, 17 Nov 2026 12:00:00 +0000"));
+        assert_eq!(date("Tue, 17 Nov 2026 -1:00:00 +0000"), None);
+        assert_eq!(date("Tue, 17 Nov 2026 12:-5:00 +0000"), None);
+        assert_eq!(date("Tue, 17 Nov 2026 12:00:00 -0500"), date("Tue, 17 Nov 2026 17:00:00 +0000"));
     }
 }

@@ -30,6 +30,7 @@ pub const OUR_APPS: &[(&str, &str, &str)] = &[
     ("olo-kache", "Kache", "kache"),
     ("olo-calendar", "Calendar", "calendar"),
     ("olo-todo", "To-Do", "todo"),
+    ("olo-mail", "Mail", "mail"),
 ];
 
 /// Our apps that are a web app in Olo's Chrome (olo-slack): the Wayland

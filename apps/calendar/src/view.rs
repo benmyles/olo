@@ -457,48 +457,70 @@ fn assistant_pane(v: &mut Calendar, column: f32, alone: bool, cx: &mut Cx<Calend
     let failure = style::c(p.failure);
     // (What's wider than the column wraps: its width less its well's
     // edges, its padding and the scroll bar's room while there is one.)
-    let bar = if v.chat_scroll.max_offset().height > px(0.5) { olo_kit::widgets::scroll::SCROLL_BAR } else { 0.0 };
+    // (The scroll bar come or gone, every line wraps again, the whole
+    // taller or shorter: a conversation at its end kept at its end. Asked
+    // for at its first layout, the end was the shorter one's, and the
+    // newest card's last line was left under the edge.)
+    if std::mem::take(&mut v.chat_end_due) {
+        v.chat_scroll.scroll_to_bottom(cx);
+    }
+    let has_bar = v.chat_scroll.max_offset().height > px(0.5);
+    if has_bar != v.chat_bar {
+        v.chat_bar = has_bar;
+        if v.chat_scroll.offset().y <= -(v.chat_scroll.max_offset().height - px(1.0)) {
+            v.chat_scroll.scroll_to_bottom(cx);
+        }
+    }
+    let bar = if has_bar { olo_kit::widgets::scroll::SCROLL_BAR } else { 0.0 };
     let wrap = column - 2.0 * e - 2.0 * m::SPACING - bar;
+    // (Words on the ground as wide as the blocks, their edge the blocks':
+    // they ran past the cards' right edge, to the scroll bar: Neon's look.)
+    let prose = |words: StringView| div().w(px(wrap)).child(words);
+    // (Undo on a done card while its change is the step Edit ▸ Undo takes
+    // back: none to take back, none.)
+    let undo = v.undo_top();
     let mut conv = div().w_full().flex().flex_col().gap(px(m::SPACING)).p(px(m::SPACING));
-    for (i, t) in v.turns.iter().enumerate() {
-        conv = conv.child(StringView::new(t.question.clone()).bold(true).wrap(true));
+    for t in v.turns.iter() {
+        conv = conv.child(crate::assistant::question(t.question.clone(), wrap));
         // (Stopped before a word came: said so, quietly.)
         let answer = if t.answer.is_empty() { StringView::new("Stopped.").dim(true) } else { StringView::new(t.answer.clone()).wrap(true) };
-        conv = conv.child(if t.failed { answer.color(failure) } else { answer });
-        if !t.events.is_empty() || !t.proposals.is_empty() {
+        conv = conv.child(prose(if t.failed { answer.color(failure) } else { answer }));
+        if !t.events.is_empty() {
             let mut list = div().flex().flex_col().gap(px(m::TIGHT)).mt(px(-(m::SPACING - m::TIGHT)));
-            // The events it points to: each goes to it in the view.
-            for (j, event) in t.events.iter().enumerate() {
+            // The events it points to, a line each: each goes to it in the
+            // view.
+            for event in &t.events {
                 let (href, start) = (event.href.clone(), event.start);
-                list = list.child(
-                    div().flex().child(LinkButton::new(event.said.clone()).wrap_at(wrap).id(format!("event-{i}-{j}")).on_click(cx.msg_with(move |_: &ClickEvent| Msg::Reveal(href.clone(), start)))),
-                );
-            }
-            // What it proposes: each opens in the event's window, to save or not.
-            for (j, proposal) in t.proposals.iter().enumerate() {
-                let said = format!("Add {}…", crate::assistant::proposal_said(proposal, v.h24));
-                list = list.child(div().flex().child(LinkButton::new(said).wrap_at(wrap).id(format!("proposal-{i}-{j}")).on_click(cx.msg(Msg::Propose(i, j)))));
+                let id = format!("event-{}-{}", event.href, event.start);
+                list = list.child(div().w(px(wrap)).flex().child(LinkButton::new(event.said.clone()).cut().id(id).on_click(cx.msg_with(move |_: &ClickEvent| Msg::Reveal(href.clone(), start)))));
             }
             conv = conv.child(list);
         }
+        // What it proposes: each a card, written only once its button's
+        // pressed.
+        for proposal in &t.proposals {
+            let beside = beside(v, proposal);
+            let can_undo = proposal.undo.is_some() && proposal.undo == undo;
+            conv = conv.child(crate::assistant::card(proposal, &beside, wrap, v.h24, can_undo, cx));
+        }
     }
     if let Some(a) = &v.answering {
-        conv = conv.child(StringView::new(a.question.clone()).bold(true).wrap(true));
+        conv = conv.child(crate::assistant::question(a.question.clone(), wrap));
         let words = match (a.so_far.is_empty(), a.model.is_empty()) {
             (true, true) => olo_kit::words::tr("Thinking…").to_owned(),
             (true, false) => olo_kit::tr!("Thinking ({})…", a.model),
             (false, _) => a.so_far.clone(),
         };
-        conv = conv.child(StringView::new(words).wrap(true).dim(a.so_far.is_empty()));
+        conv = conv.child(prose(StringView::new(words).wrap(true).dim(a.so_far.is_empty())));
     }
     if v.turns.is_empty() && v.answering.is_none() {
-        conv = conv.child(
+        conv = conv.child(prose(
             StringView::new(
-                "Ask about your calendars here: the assistant is given the events of the ones you show, a month back and four months on. It can draft events; nothing is added until you save it.",
+                "Ask about your calendars here: the assistant is given the events of the ones you show, a month back and four months on. It can propose new events and changes; nothing is written until you press the button on its card.",
             )
             .dim(true)
             .wrap(true),
-        );
+        ));
         let hour = crate::now(&v.zone).hour();
         for (i, s) in crate::assistant::suggestions(hour).into_iter().enumerate() {
             let q = s.clone();
@@ -525,9 +547,8 @@ fn assistant_pane(v: &mut Calendar, column: f32, alone: bool, cx: &mut Cx<Calend
         .children(alone.then(|| back(cx, true)))
         .child(StringView::new("Assistant").bold(true))
         .child(div().flex_1())
-        .child(
-            LinkButton::new("New Conversation").id("new-conversation").enabled(!v.turns.is_empty() || answering).on_click(cx.listener(|v: &mut Calendar, _: &ClickEvent, cx| v.new_conversation(cx))),
-        );
+        // (The size of the window's other buttons, as Mail's is.)
+        .child(Button::new("New Conversation").id("new-conversation").enabled(!v.turns.is_empty() || answering).on_click(cx.listener(|v: &mut Calendar, _: &ClickEvent, cx| v.new_conversation(cx))));
     div()
         .size_full()
         .flex()
@@ -537,6 +558,44 @@ fn assistant_pane(v: &mut Calendar, column: f32, alone: bool, cx: &mut Cx<Calend
         .child(div().flex_1().min_h_0().child(well(e, style::c(p.document_background), scroller)))
         .child(div().flex().flex_row().gap(px(m::TIGHT)).items_center().child(div().flex_1().min_w_0().child(TextControl::new(cx, &v.question))).child(button))
         .into_element()
+}
+
+/// What a proposal's card says beside its title: a new event's
+/// calendar (the one chosen for it as it was proposed, where it's still
+/// shown and can be written: the card named one and the write chose
+/// another, or named a hidden or read-only one: Astra's review); a
+/// change's event as it is now, or, its day not shown, as it was when it
+/// was proposed (its calendar and what it was went unsaid off screen);
+/// and whether its calendar can't be written.
+fn beside(v: &Calendar, p: &crate::assistant::Proposal) -> crate::assistant::Beside {
+    use crate::assistant::{Beside, Change, was_said};
+    match &p.change {
+        Change::Create => {
+            let writable = v.writable();
+            let cal = p.dest.as_ref().and_then(|h| writable.iter().find(|(i, _)| v.book.cals[*i].kept.href == *h));
+            match cal {
+                Some((_, name)) => Beside { calendar: name.clone(), ..Beside::default() },
+                None => Beside { read_only: true, ..Beside::default() },
+            }
+        }
+        Change::Edit { href, from } | Change::Delete { href, from } => {
+            let edit = matches!(p.change, Change::Edit { .. });
+            match v.shown.iter().find(|s| *s.href == **href && s.key().2 == *from) {
+                Some(s) => Beside {
+                    title: Some(s.title.to_string()),
+                    calendar: v.book.cals.get(s.cal).map(|c| c.kept.name.clone()).unwrap_or_default(),
+                    was: if edit { was_said(s.start, s.end, s.all_day, p, v.h24) } else { None },
+                    read_only: !v.changeable(&s.key()),
+                },
+                None => match &p.before {
+                    Some(b) => {
+                        Beside { title: Some(b.title.clone()), calendar: b.calendar.clone(), was: if edit { was_said(b.start, b.end, b.all_day, p, v.h24) } else { None }, read_only: b.read_only }
+                    }
+                    None => Beside::default(),
+                },
+            }
+        }
+    }
 }
 
 /// Day, Week, Month and Agenda, as tabs.

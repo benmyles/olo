@@ -1,0 +1,24 @@
+[package]
+name = "olo-mail-app"
+description = "Mail: every connected Gmail and Fastmail account in one place, read and written natively (IMAP, SMTP, MIME), with an assistant that asks before it changes anything"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "olo-mail"
+path = "src/main.rs"
+
+[dependencies]
+olo-ai.workspace = true
+olo-crash.workspace = true
+olo-kit.workspace = true
+olo-mail.workspace = true
+olo-protocol.workspace = true
+olo-theme.workspace = true
+olo-xdg.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+jiff = "0.2"

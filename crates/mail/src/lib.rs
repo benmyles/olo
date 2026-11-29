@@ -22,6 +22,15 @@
 //! junk, every few seconds), stopped when it's dropped. [`check`]: whether an account signs in
 //! (Preferences ▸ Integrations, adding one). [`standin`]: a stand-in
 //! server, for tests.
+//!
+//! And Olo Mail's engine (HACKING.md, "Mail's engine"): the rest of
+//! IMAP ([`imap`]: every mailbox, UIDs and flags, moving, appending,
+//! IDLE), messages read whole ([`mime::read`]) and made blocks to read
+//! ([`rich`]), written ([`compose`]) and sent ([`smtp`]); what's kept on
+//! this computer ([`store`]: each mailbox's messages, bodies read,
+//! snoozes, drafts), in step with the servers ([`sync`]), and the
+//! conversations, mailboxes and counts made of it ([`book`]). A demo of
+//! two accounts on the stand-ins ([`demo`]).
 
 use std::{
     io::{self, BufRead, BufReader, Read, Write},
@@ -36,10 +45,19 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
+pub mod book;
+pub mod compose;
+pub mod demo;
+pub mod imap;
 pub mod mime;
+pub mod rich;
+pub mod smtp;
 pub mod standin;
+pub mod store;
+pub mod sync;
 
 pub use mime::{Message, parse};
+pub use store::{Flags, Folder, Role, Store, Summary};
 
 /// Who keeps the mail.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -56,6 +74,14 @@ impl Provider {
         match self {
             Provider::Gmail => "Gmail",
             Provider::Fastmail => "Fastmail",
+        }
+    }
+
+    /// Its word in an account's id ([`Account::id`]).
+    pub fn id(self) -> &'static str {
+        match self {
+            Provider::Gmail => "gmail",
+            Provider::Fastmail => "fastmail",
         }
     }
 
@@ -77,11 +103,27 @@ impl Provider {
     }
 }
 
-/// A mail account Olo reads for codes.
+/// A mail account Olo reads (for codes, and in Mail).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Account {
     pub provider: Provider,
     pub address: String,
+}
+
+impl Account {
+    /// Who it is to what's kept and done ("gmail:ada@example.com"): its
+    /// provider's and its address. A Gmail and a Fastmail account of one
+    /// address are two mailboxes ([`accounts`] lists both): by the
+    /// address alone they shared a store, a worker and their messages'
+    /// keys (Astra's review, 2026-11-28).
+    pub fn id(&self) -> String {
+        format!("{}:{}", self.provider.id(), self.address.to_ascii_lowercase())
+    }
+
+    /// Whether `id` is this account's id.
+    pub fn is(&self, id: &str) -> bool {
+        id.eq_ignore_ascii_case(&self.id())
+    }
 }
 
 /// Where the accounts are listed (`OLO_MAIL_ACCOUNTS`: another file, a
@@ -208,7 +250,10 @@ fn adopt_fastmail() {
 /// address was ticked for Mail, 2026-11-18.)
 fn merged(mut all: Vec<Account>, own: Vec<Account>) -> Vec<Account> {
     for a in own {
-        let under_google = a.provider == Provider::Gmail && all.iter().any(|g| g.address.eq_ignore_ascii_case(&a.address));
+        // (Only a Google account of its address takes its place: a
+        // Fastmail one of the address isn't it, and dropped it: Astra's
+        // review.)
+        let under_google = a.provider == Provider::Gmail && all.iter().any(|g| g.provider == Provider::Gmail && g.address.eq_ignore_ascii_case(&a.address));
         if !under_google && !all.contains(&a) {
             all.push(a);
         }
@@ -254,15 +299,12 @@ impl From<&Auth> for Auth {
 /// from the keyring. Err: neither, in words. Blocking.
 pub fn auth_of(account: &Account) -> Result<Auth, String> {
     use olo_google::accounts::{self, Service};
-    if account.provider == Provider::Gmail
-        && std::env::var_os("OLO_MAIL_IMAP").is_none()
-        && accounts::accounts().iter().any(|a| a.address.eq_ignore_ascii_case(&account.address) && a.serves(Service::Mail))
-    {
+    if account.provider == Provider::Gmail && standin_imap().is_none() && accounts::accounts().iter().any(|a| a.address.eq_ignore_ascii_case(&account.address) && a.serves(Service::Mail)) {
         return accounts::token(&account.address, false, "Olo Mail").map(Auth::Token).map_err(|e| e.to_string());
     }
     // (A Fastmail account's, as Integrations ▸ Fastmail keeps it.)
     if account.provider == Provider::Fastmail
-        && std::env::var_os("OLO_MAIL_IMAP").is_none()
+        && standin_imap().is_none()
         && let Some(p) = olo_fastmail::password(&account.address)
     {
         return Ok(Auth::Password(p));
@@ -316,7 +358,7 @@ pub fn keep_password(address: &str, password: &str) -> Result<(), String> {
 /// `address`'s app password, if kept. Blocking. (Against a test's
 /// stand-in server, `OLO_MAIL_IMAP`, its own.)
 pub fn password(address: &str) -> Option<String> {
-    if std::env::var_os("OLO_MAIL_IMAP").is_some() {
+    if standin_imap().is_some() {
         return Some(standin::PASSWORD.into());
     }
     kept_password(address).ok().flatten().filter(|p| !p.is_empty())
@@ -334,6 +376,58 @@ pub fn forget_password(address: &str) {
 /// How long the server has to answer anything (an idle wait aside).
 const PATIENCE: Duration = Duration::from_secs(20);
 
+/// The longest line a server's answer is read in (a SEARCH of a big
+/// mailbox's UIDs is long; past this, it's no server's).
+const MOST_LINE: usize = 16 << 20;
+/// The biggest literal (a message whole) read; and all an answer holds.
+pub const MOST_LITERAL: usize = 100 << 20;
+const MOST_ANSWER: usize = 256 << 20;
+/// The most answers one command is read to (each a line, its literals).
+const MOST_ANSWERS: usize = 500_000;
+
+/// Stand-ins this process's mail goes to (IMAP's and SMTP's addresses),
+/// set once: the demo's, running in the process (`demo`).
+static STANDINS: std::sync::OnceLock<(String, String)> = std::sync::OnceLock::new();
+
+/// Every account's mail goes to these stand-ins from now on (before any
+/// is reached): the demo's.
+pub fn use_standins(imap: String, smtp: String) {
+    let _ = STANDINS.set((imap, smtp));
+}
+
+/// The IMAP stand-in mail goes to: the process's own, or a test's
+/// (`OLO_MAIL_IMAP`, `HOST:PORT`). With one, no account's own sign-in
+/// is ever looked up ([`auth_of`], [`password`]): the stand-in's.
+pub(crate) fn standin_imap() -> Option<String> {
+    STANDINS.get().map(|(imap, _)| imap.clone()).or_else(|| std::env::var("OLO_MAIL_IMAP").ok().filter(|v| !v.is_empty()))
+}
+
+/// The SMTP stand-in: the process's own, or a test's (`OLO_MAIL_SMTP`),
+/// only beside an IMAP stand-in, whose sign-in it's given. One set
+/// alone is refused (Err), nothing sent: it would be given an account's
+/// own sign-in (Astra's review, 2026-11-28).
+pub(crate) fn standin_smtp() -> Result<Option<String>, String> {
+    if let Some((_, smtp)) = STANDINS.get() {
+        return Ok(Some(smtp.clone()));
+    }
+    match (std::env::var("OLO_MAIL_SMTP").ok().filter(|v| !v.is_empty()), standin_imap()) {
+        (Some(smtp), Some(_)) => Ok(Some(smtp)),
+        (Some(_), None) => Err("OLO_MAIL_SMTP is set without OLO_MAIL_IMAP: nothing is sent".into()),
+        // (Reading from a stand-in, with none to send to: nothing sent,
+        // not to the provider's own server with the account's address:
+        // Astra's review.)
+        (None, Some(_)) => Err("OLO_MAIL_IMAP is set without OLO_MAIL_SMTP: nothing is sent".into()),
+        (None, None) => Ok(None),
+    }
+}
+
+/// Whether `host` is this computer: a stand-in's, the only one spoken
+/// to in plain words (no TLS).
+pub(crate) fn loopback(host: &str) -> bool {
+    let host = host.trim_start_matches('[').trim_end_matches(']');
+    host.eq_ignore_ascii_case("localhost") || host.parse::<std::net::IpAddr>().is_ok_and(|ip| ip.is_loopback())
+}
+
 /// Where a session connects: the provider's server (TLS), or a test's
 /// stand-in (plain, on loopback).
 #[derive(Debug, Clone)]
@@ -346,7 +440,7 @@ impl Server {
     /// The account's provider's server, or the stand-in a test names
     /// (`OLO_MAIL_IMAP`, `HOST:PORT`).
     pub fn of(account: &Account) -> Server {
-        match std::env::var("OLO_MAIL_IMAP").ok().filter(|v| !v.is_empty()) {
+        match standin_imap() {
             Some(at) => Server::Plain(at),
             None => Server::Tls(account.provider.host()),
         }
@@ -393,6 +487,11 @@ struct Untagged {
 
 /// Signed in to an account's inbox.
 pub struct Session {
+    /// Out of step with its server (an answer refused part way, too big
+    /// or too long coming): let go of, never used again (the next job read
+    /// the rest of the last one's message as the server's words: Astra's
+    /// and Neon's reviews).
+    broken: bool,
     stream: BufReader<Stream>,
     /// The connection itself: its waits, and stopping it from elsewhere.
     socket: TcpStream,
@@ -409,6 +508,10 @@ pub struct Session {
     list_status: bool,
     /// What's come of a line not ended yet (a wait that ran out in it).
     partial: Vec<u8>,
+    /// What it says it can do (CAPABILITY), upper case.
+    caps: Vec<String>,
+    /// The mailbox open (its name and UIDVALIDITY), if one is.
+    selected: Option<(String, u32)>,
 }
 
 /// The most mailboxes besides the inbox a watch looks in.
@@ -462,6 +565,11 @@ fn timed_out(e: &io::Error) -> bool {
 }
 
 impl Session {
+    /// Out of step with its server: to be let go of, not used again.
+    pub fn broken(&self) -> bool {
+        self.broken
+    }
+
     /// Sign in to `account` with `auth` (its app password: spaces, as
     /// Google shows it in fours, left out; or a Google token) and open
     /// its inbox.
@@ -495,6 +603,7 @@ impl Session {
             }
         }
         let caps = s.command("CAPABILITY")?;
+        s.caps = caps.iter().filter(|c| c.text.starts_with("* CAPABILITY")).flat_map(|c| c.text.split_whitespace().skip(2).map(str::to_ascii_uppercase)).collect();
         let can = |what: &str| caps.iter().any(|c| c.text.split_whitespace().any(|w| w.eq_ignore_ascii_case(what)));
         (s.idle, s.list_status) = (can("IDLE"), can("LIST-STATUS"));
         s.select_inbox()?;
@@ -585,6 +694,9 @@ impl Session {
         let (socket, raw) = match server {
             Server::Plain(at) => {
                 let (host, port) = at.rsplit_once(':').ok_or("no port")?;
+                if !loopback(host) {
+                    return Err(format!("{host} isn’t this computer: a stand-in is only spoken to on loopback"));
+                }
                 let socket = connect(host, port.parse().map_err(|_| "no port")?)?;
                 (socket.try_clone().map_err(|e| e.to_string())?, Stream::Plain(socket))
             }
@@ -602,7 +714,8 @@ impl Session {
         };
         socket.set_read_timeout(Some(PATIENCE)).map_err(|e| e.to_string())?;
         socket.set_write_timeout(Some(PATIENCE)).map_err(|e| e.to_string())?;
-        let mut s = Session { stream: BufReader::new(raw), socket, tag: 0, uid_next: 0, exists: 0, idle: false, list_status: false, partial: Vec::new() };
+        let mut s =
+            Session { broken: false, stream: BufReader::new(raw), socket, tag: 0, uid_next: 0, exists: 0, idle: false, list_status: false, partial: Vec::new(), caps: Vec::new(), selected: None };
         let greeting = s.line().map_err(|e| format!("the server didn’t greet ({e})"))?;
         if !greeting.starts_with("* OK") && !greeting.starts_with("* PREAUTH") {
             return Err(format!("the server didn’t greet: {}", greeting.trim()));
@@ -810,19 +923,32 @@ impl Session {
         let _ = self.command("LOGOUT");
     }
 
+    /// A command's line written. One with a line break or a NUL in it
+    /// (a mailbox's name an agent gave, say) is refused whole, nothing
+    /// of it written: it would be two commands, the second unasked.
     fn send(&mut self, line: &str) -> Result<(), String> {
+        if line.contains(['\r', '\n', '\0']) {
+            return Err("a name with a line break in it can’t be sent to the server".to_owned());
+        }
         let stream = self.stream.get_mut();
         stream.write_all(format!("{line}\r\n").as_bytes()).map_err(|e| format!("couldn’t write to the server ({e})"))?;
         stream.flush().map_err(|e| e.to_string())
     }
 
     /// One line from the server (up to its CRLF); a wait that runs out
-    /// keeps what had come of it.
+    /// keeps what had come of it. One longer than [`MOST_LINE`] is an
+    /// error, not held.
     fn line(&mut self) -> io::Result<String> {
-        match self.stream.read_until(b'\n', &mut self.partial) {
+        let room = (MOST_LINE as u64).saturating_sub(self.partial.len() as u64);
+        match io::Read::by_ref(&mut self.stream).take(room).read_until(b'\n', &mut self.partial) {
             Ok(_) if self.partial.ends_with(b"\n") => {
                 let line = std::mem::take(&mut self.partial);
                 Ok(String::from_utf8_lossy(&line).into_owned())
+            }
+            Ok(_) if self.partial.len() >= MOST_LINE => {
+                self.partial.clear();
+                self.broken = true;
+                Err(io::Error::other("the server sent a line too long to read"))
             }
             Ok(_) => Err(io::Error::new(io::ErrorKind::UnexpectedEof, "the server closed the connection")),
             Err(e) => Err(e),
@@ -832,12 +958,27 @@ impl Session {
     /// Send `cmd`, and read until its tagged answer: the untagged ones
     /// before it, or what was wrong.
     fn command(&mut self, cmd: &str) -> Result<Vec<Untagged>, String> {
+        self.command_said(cmd).map(|(answers, _)| answers)
+    }
+
+    /// [`Session::command`], with what its OK said (a COPYUID's UIDs).
+    fn command_said(&mut self, cmd: &str) -> Result<(Vec<Untagged>, String), String> {
         self.tag += 1;
         let tag = format!("o{}", self.tag);
         self.send(&format!("{tag} {cmd}"))?;
         let mut answers = Vec::new();
         let lost = |e: io::Error| format!("the server stopped answering ({e})");
+        // (What an answer may hold, in all, each line and each literal
+        // counted, and so many answers at most: past either, the answer is
+        // let go of, not held, and the connection with it (the rest of it
+        // is still coming). A literal's size is the server's word, checked
+        // before anything is added to or made of it.)
+        let mut held = 0usize;
         loop {
+            if answers.len() >= MOST_ANSWERS {
+                self.broken = true;
+                return Err("the server sent more answers than can be read at once".into());
+            }
             let mut line = self.line().map_err(lost)?;
             // (The server has more to say before it answers, and waits
             // for a line: a sign-in refused, saying why. An empty one.)
@@ -848,7 +989,7 @@ impl Session {
             if let Some(rest) = line.strip_prefix(&format!("{tag} ")) {
                 let rest = rest.trim_end().to_owned();
                 if rest.starts_with("OK") {
-                    return Ok(answers);
+                    return Ok((answers, rest));
                 }
                 return Err(rest);
             }
@@ -856,8 +997,20 @@ impl Session {
             // A line ending "{N}": N bytes follow, then the line goes on.
             loop {
                 let trimmed = line.trim_end_matches(['\r', '\n']);
+                // (Each answer charged what it costs to keep, beside its
+                // words: a million short ones are more than their bytes.)
+                held = held.saturating_add(trimmed.len()).saturating_add(64);
+                if held > MOST_ANSWER {
+                    self.broken = true;
+                    return Err("the server sent more than can be read at once".into());
+                }
                 match literal_size(trimmed) {
                     Some(n) => {
+                        if n > MOST_LITERAL || held.saturating_add(n) > MOST_ANSWER {
+                            self.broken = true;
+                            return Err(format!("the server sent more than can be read at once ({} MB)", n / 1_000_000));
+                        }
+                        held += n;
                         one.text.push_str(trimmed);
                         let mut bytes = vec![0u8; n];
                         self.stream.read_exact(&mut bytes).map_err(lost)?;
@@ -888,10 +1041,12 @@ fn literal_size(line: &str) -> Option<usize> {
     line.ends_with('}').then(|| line[open + 1..line.len() - 1].trim_end_matches('+').parse().ok()).flatten()
 }
 
-/// The number in "[KEY n]" of a line.
+/// The number in "[KEY n]" of a line, KEY in any case (a response
+/// code's name is: "[uidvalidity 3]" was read as no UIDVALIDITY at all,
+/// and the guard on renumbering let go: Astra's review).
 fn bracket_number(line: &str, key: &str) -> Option<u32> {
-    let at = line.find(&format!("[{key} "))? + key.len() + 2;
-    line[at..].split(|c: char| !c.is_ascii_digit()).next()?.parse().ok()
+    let at = line.to_ascii_uppercase().find(&format!("[{} ", key.to_ascii_uppercase()))? + key.len() + 2;
+    line.get(at..)?.split(|c: char| !c.is_ascii_digit()).next()?.parse().ok()
 }
 
 /// The number after `key` in a STATUS's list ("MESSAGES 3 UIDNEXT 42)").
@@ -922,10 +1077,28 @@ fn internal_date(line: &str) -> Option<u64> {
     let month_name = d.next()?;
     let month = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"].iter().position(|m| month_name.eq_ignore_ascii_case(m))? as i64 + 1;
     let year: i64 = d.next()?.parse().ok()?;
+    // (A year a message can have: one past i64's seconds wrapped, or
+    // panicked: Astra's review.)
+    if !(1970..=9999).contains(&year) || !(1..=31).contains(&day) {
+        return None;
+    }
     let mut t = time.split(':').map(|p| p.parse::<i64>().ok());
     let (h, m, s) = (t.next()??, t.next()??, t.next()??);
+    if !(0..24).contains(&h) || !(0..60).contains(&m) || !(0..=60).contains(&s) {
+        return None;
+    }
+    // (A zone of a sign and four digits, its hours and minutes as a
+    // clock's: an offset of eighteen digits overflowed the sum: Astra's
+    // and Neon's reviews.)
+    let digits = zone.strip_prefix(['+', '-'])?;
+    if digits.len() != 4 || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
     let sign = if zone.starts_with('-') { -1 } else { 1 };
-    let z: i64 = zone.trim_start_matches(['+', '-']).parse().ok()?;
+    let z: i64 = digits.parse().ok()?;
+    if z / 100 > 23 || z % 100 > 59 {
+        return None;
+    }
     let offset = sign * ((z / 100) * 3600 + (z % 100) * 60);
     // Days from 1970-01-01 (Howard Hinnant's days_from_civil).
     let y = if month <= 2 { year - 1 } else { year };
@@ -1121,6 +1294,17 @@ mod tests {
 
     #[test]
     fn imap_bits() {
+        // (A response code's name in any case: "[uidvalidity 3]" was no
+        // UIDVALIDITY at all.)
+        assert_eq!(bracket_number("* OK [uidvalidity 3] UIDs valid", "UIDVALIDITY"), Some(3));
+        assert_eq!(bracket_number("* OK [UIDNEXT 42]", "UIDNEXT"), Some(42));
+        assert_eq!(internal_date("* 1 FETCH (INTERNALDATE \"17-Nov-99999999999 13:45:02 +0000\")"), None);
+        // (A zone of a sign and four digits, a clock's hours and minutes:
+        // eighteen digits overflowed the sum.)
+        assert_eq!(internal_date("* 1 FETCH (INTERNALDATE \"17-Nov-2026 13:45:02 +999999999999999999\")"), None);
+        assert_eq!(internal_date("* 1 FETCH (INTERNALDATE \"17-Nov-2026 13:45:02 +2400\")"), None);
+        assert_eq!(internal_date("* 1 FETCH (INTERNALDATE \"17-Nov-2026 13:45:02 0000\")"), None);
+        assert_eq!(internal_date("* 1 FETCH (INTERNALDATE \"17-Nov-2026 15:15:02 +0130\")"), Some(1_794_923_102));
         assert_eq!(quoted(r#"pa"ss\"#), r#""pa\"ss\\""#);
         assert_eq!(literal_size("* 1 FETCH (UID 7 BODY[]<0> {123}"), Some(123));
         assert_eq!(literal_size("* OK done"), None);
@@ -1191,11 +1375,11 @@ mod tests {
     #[test]
     fn a_google_token() {
         let server = standin::Server::start(Vec::new());
-        let s = Session::open_at(&Server::Plain(server.address()), &account(), &Auth::Token(standin::TOKEN.into())).unwrap();
+        let s = Session::open_at(&Server::Plain(server.address()), &account(), Auth::Token(standin::TOKEN.into())).unwrap();
         assert_eq!(s.uid_next(), 1, "its inbox opened");
         s.close();
         assert_eq!(server.logins(), ["me@example.com token"]);
-        let e = Session::open_at(&Server::Plain(server.address()), &account(), &Auth::Token("stale".into())).err().unwrap();
+        let e = Session::open_at(&Server::Plain(server.address()), &account(), Auth::Token("stale".into())).err().unwrap();
         assert!(e.starts_with("Gmail didn’t take the account’s sign-in"), "{e}");
     }
 

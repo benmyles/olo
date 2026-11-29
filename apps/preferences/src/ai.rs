@@ -1,7 +1,7 @@
 //! AI: Olo's AI features, each on or off, with its model (OpenAI's,
 //! through the Token Pool's Codex accounts) and effort:
 //! the command palette's /ask, the emoji picker's suggestions and
-//! Weather's and Calendar's assistants; and
+//! Weather's, Calendar's and Mail's assistants; and
 //! the model and effort Olo starts Claude Code with for a task.
 
 use olo_kit::SharedString;
@@ -12,7 +12,7 @@ use crate::form::Ui;
 pub fn ui(ui: &mut Ui) {
     let s = ui.s.clone();
     // (Three columns, each a kind: what answers where you type (the
-    // models, /ask, emoji); the apps' assistants (Weather, Calendar);
+    // models, /ask, emoji); the apps' assistants (Weather, Calendar, Mail);
     // agents (their screens, Claude Code).)
     let typed = ui.collect(|ui| {
         ui.bbox("Models", |ui| {
@@ -39,7 +39,11 @@ pub fn ui(ui: &mut Ui) {
         });
         ui.bbox("Calendar", |ui| {
             feature(ui, "calendar", &s.ai.calendar, "Answer questions about your calendars", |s| &mut s.ai.calendar);
-            ui.note("Calendar’s assistant is handed the events of the calendars you show. It can draft events; nothing is added until you save it.");
+            ui.note("Calendar’s assistant is handed the events of the calendars you show. It can propose new events and changes; nothing is written until you approve it.");
+        });
+        ui.bbox("Mail", |ui| {
+            feature(ui, "mail", &s.ai.mail, "Answer questions about your mail", |s| &mut s.ai.mail);
+            ui.note("Mail’s assistant is handed what’s kept of your accounts and the conversation open. It can draft replies and propose changes; nothing is sent or changed until you approve it.");
         });
     });
     let agents = ui.collect(|ui| {

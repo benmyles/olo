@@ -8160,6 +8160,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "olo-mail-app"
+version = "0.1.0"
+dependencies = [
+ "jiff",
+ "olo-ai",
+ "olo-crash",
+ "olo-kit",
+ "olo-mail",
+ "olo-protocol",
+ "olo-theme",
+ "olo-xdg",
+ "serde",
+ "serde_json",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
 name = "olo-net"
 version = "0.1.0"
 dependencies = [
