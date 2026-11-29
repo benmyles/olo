@@ -385,6 +385,25 @@ are universal and non-negotiable:
   Doing Now, Up Next), a color progress bar with ASCII status art, and
   its todo checklist — driven by `inotify` (0% CPU at rest) and
   pre-allowed in `tools/dev/agents` so subagents update it unasked.
+- **The lead does the work itself: no minder, no builders fanned out.**
+  (Ben, 2026-11-29: "you can let the in flight builders finish but
+  after that i just want you to do the work yourself, no minder. you can
+  still use agents for review/prose/qa etc but no fanning out
+  builders.") The lead writes the code, one change at a time, and lands
+  it. Helpers are for what a second pair of eyes or hands is for and
+  nothing else: the code reviews and the looks of every change (below:
+  still required, still two rounds at most), prose (a README's, the
+  guide's), QA of what is built, and the second investigator on a bug.
+  The lead starts each itself (`tools/dev/astra-review`,
+  `tools/dev/agy-review`, `tools/dev/agy-look`, `tools/dev/opus-look`,
+  `tools/dev/agy-help`), watches it and reads what it brings. No
+  `tools/dev/agents start` of a builder, no `agents minder start`. What
+  the two rules below say of the minder and of builders is how the
+  tooling works, kept for a day he asks for them again: it is not the
+  way of working now. (Why, in the lead's reading of that day: four
+  builders at once each widened its brief, three rounds of review a
+  builder did not converge, and the lead spent the day cutting their
+  work down to what could land.)
 - **Agent hierarchy through `olo agent`: Lead ▸ Minder (Claude Fable
   5.2 `medium`) ▸ Builders & Reviewers.** (Ben, 2026-11-26, 2026-11-27 &
   2026-11-28: all helpers are native Rex subagents via `olo agent` —
