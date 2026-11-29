@@ -280,6 +280,10 @@ fn cli(args: &[String]) -> Option<Result<(), String>> {
     // the same generation is still present (Astra #10).
     let pre_gen = if (is_mutating || is_stop_or_delete) && !is_start { named.as_deref().filter(|n| screens::valid_name(n)).and_then(|n| read_runtime_screen_gen_in(&screens::dir(), n)) } else { None };
 
+    // (Whether the screen named is one there is, asked before the command:
+    // a stop takes a running screen that has no history yet out of the
+    // list, and its stop is its history still.)
+    let named_is_a_screen = named.as_deref().is_some_and(|n| screens::valid_name(n) && (history::has(n) || screens::get(n).is_ok()));
     let at = history::now_ms();
     ANSWER.with(|a| a.borrow_mut().take());
     let result = run_command(args)?;
@@ -296,14 +300,14 @@ fn cli(args: &[String]) -> Option<Result<(), String>> {
             eprintln!("olo-screen: warning: couldn't update Rex owner metadata for {target_name:?}: {e}");
         }
     }
-    // A history is a screen's: one this command started, one that has run
-    // before (its history is there), or one running now. A command that
-    // names no screen there is (a name mistyped, a refusal tried by a
-    // test) is told its error and leaves nothing. (Recording makes the
-    // history's folder, and a folder is a stopped screen in every list:
-    // `olo-screen click qaa 5 5` made a screen "qaa" whose whole History
-    // was that failure.)
-    let is_a_screen = |n: &str| (is_start && result.is_ok()) || history::has(n) || screens::get(n).is_ok();
+    // A history is a screen's: one this command started, or one there was
+    // as the command came: with a history the lists show, or running. A
+    // command that names no screen there is (a name mistyped, a refusal
+    // tried by a test) is told its error and leaves no history. (Recording
+    // writes the screen's actions, and a folder with actions in it is a
+    // stopped screen in every list: `olo-screen click qaa 5 5` made a
+    // screen "qaa" whose whole History was that failure.)
+    let is_a_screen = |n: &str| (is_start && result.is_ok()) || (named.as_deref() == Some(n) && named_is_a_screen) || history::has(n);
     if history::ACTIONS.contains(&command.as_str())
         && let Some(name) = name.filter(|n| is_a_screen(n))
     {
@@ -1225,7 +1229,14 @@ fn run_command(args: &[String]) -> Option<Result<(), String>> {
             Ok(())
         })(),
         "list" => list_screens_cli(rest),
-        "rename" => name().and_then(|n| history::set_title(&n, rest.get(1).map(String::as_str))),
+        "rename" => name().and_then(|n| {
+            // (A title is a screen's: for a name that names none it made a folder to keep the title in,
+            // and said it had renamed something: Opus's review, 2026-11-29.)
+            if !history::has(&n) {
+                screens::get(&n)?;
+            }
+            history::set_title(&n, rest.get(1).map(String::as_str))
+        }),
         "stop" => (|| {
             let n = name()?;
             let (_, expected_started, expected_last_used) = screens::parse_expected_flags_strict(&rest[1..], false)?;
@@ -3419,48 +3430,41 @@ mod tests {
         assert_eq!(positionals(&args(&["s", "--dx", "3", "--dy", "900"])), args(&["s"]));
     }
 
-    /// Folders of the tests' own for the screens and their histories:
-    /// every test here that runs a command calls it first, so none reads
-    /// or writes the person's (`screens::keep_under`). What earlier runs
-    /// left (their processes gone) is removed.
+    /// A folder of the tests' own for the screens and their histories
+    /// (`screens::keep_in_own_folders`: made new for this run, removed as
+    /// it ends): every test here that runs a command calls it first, and
+    /// none goes on unless both the screens and their histories are in it.
     fn own_folders() -> std::path::PathBuf {
-        static DIR: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
-        DIR.get_or_init(|| {
-            let all = std::path::PathBuf::from("/var/tmp/olo-screen-tests");
-            for old in std::fs::read_dir(&all).into_iter().flatten().flatten() {
-                let gone = old.file_name().to_str().and_then(|n| n.parse::<i32>().ok()).is_some_and(|pid| {
-                    // SAFETY: signal 0 sends nothing: it asks whether the process is there.
-                    unsafe { libc::kill(pid, 0) != 0 && *libc::__errno_location() == libc::ESRCH }
-                });
-                if gone {
-                    let _ = std::fs::remove_dir_all(old.path());
-                }
-            }
-            let dir = all.join(std::process::id().to_string());
-            let _ = std::fs::remove_dir_all(&dir);
-            std::fs::create_dir_all(dir.join("state/screens")).unwrap();
-            std::fs::create_dir_all(dir.join("runtime")).unwrap();
-            screens::keep_under(&dir);
-            dir
-        })
-        .clone()
+        let root = screens::keep_in_own_folders();
+        assert!(screens::dir().starts_with(&root) && history::root().starts_with(&root), "the tests' own folders: {:?}, {:?} under {root:?}", screens::dir(), history::root());
+        root
     }
 
-    /// A command that names no screen there is leaves nothing behind: no
-    /// history, so no screen in any list (it made the folder to write its
-    /// failure in: a mistyped name, and these tests' own "qa", became a
-    /// stopped screen whose History was the failures). On a screen that
-    /// has run, a command that fails is in its history, as before.
+    /// A command that names no screen there is leaves no history: so no
+    /// screen in any list (it wrote its failure as the named screen's
+    /// actions: a mistyped name, and these tests' own "qa", became a
+    /// stopped screen whose History was the failures). A folder that
+    /// holds a title alone is no screen either, and stays none. On a
+    /// screen that has run, a command that fails is in its history, as
+    /// before.
     #[test]
     fn a_command_for_no_screen_leaves_no_history() {
         let histories = own_folders().join("state/screens");
         for refused in [&["stop", "never-was", "--expected-started=0"][..], &["stop", "never-was", "--expected-last-used"], &["click", "never-was", "5", "5"], &["stop", "never-was"]] {
             assert!(cli(&args(refused)).is_some_and(|r| r.is_err()), "{refused:?}");
         }
+        assert!(cli(&args(&["rename", "never-was", "Draft"])).is_some_and(|r| r.is_err()), "a name that names no screen, renamed");
         assert!(!histories.join("never-was").exists(), "a history, and so a screen, made for a name that names none");
         assert!(!history::has("never-was"));
-        // One that has run before: what is tried on it is its history.
+        // A folder with a title in it and nothing else (a rename of a name that names nothing leaves one).
+        std::fs::create_dir_all(histories.join("only-a-title")).unwrap();
+        std::fs::write(histories.join("only-a-title/title"), "Draft").unwrap();
+        assert!(cli(&args(&["click", "only-a-title", "5", "5"])).is_some_and(|r| r.is_err()));
+        assert!(!histories.join("only-a-title/actions.jsonl").exists() && !history::has("only-a-title"), "made a screen of a folder that was none");
+        // One that has run before (what it was started with is kept): what is tried on it is its history.
         std::fs::create_dir_all(histories.join("ran-once")).unwrap();
+        std::fs::write(histories.join("ran-once/screen.json"), "{}").unwrap();
+        assert!(history::has("ran-once"));
         assert!(cli(&args(&["stop", "ran-once", "--expected-last-used"])).is_some_and(|r| r.is_err()));
         let kept = history::read("ran-once");
         assert_eq!(kept.len(), 1, "{kept:?}");
@@ -3551,6 +3555,9 @@ mod tests {
         assert!(!text.contains('\x1b') && !text.contains('\x07'), "control chars must be sanitized: {text:?}");
     }
 
+    /// What a guard flag is refused with, as its parsers say it.
+    const GUARD_REFUSALS: &[&str] = &["unexpected argument", "requires an integer", "must be a non-negative integer", "duplicate --", "--expected-"];
+
     #[test]
     fn final_pass_b3_b10_strict_guard_cli_and_colliding_host_key_listing() {
         use olo_screen_pane::rex_sock::{HostScreenState, RexHost, RexHostConn, RexScreen};
@@ -3570,7 +3577,9 @@ mod tests {
             &["history", "qa", "--clear", "--clear"],
         ] {
             let err = cli(&args(bad)).expect("strict guard error returns Some").unwrap_err();
-            assert!(!err.is_empty(), "expected error for {bad:?}");
+            // (The guard's own refusal, not the screen's absence: with no "qa" in the tests' folders, a
+            // command sent on unguarded fails too, for that.)
+            assert!(GUARD_REFUSALS.iter().any(|said| err.contains(said)), "{bad:?} refused for another reason: {err}");
         }
 
         // B.10 (#32): host 1 has key="lab" (label="Lab Primary"), host 2 has key="k2" (label="lab");

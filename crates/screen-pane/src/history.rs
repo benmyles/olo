@@ -128,14 +128,21 @@ pub fn root() -> PathBuf {
 
 /// Root folder holding all local screens' histories (`$XDG_STATE_HOME/olo/screens`).
 pub(crate) fn root_dir() -> PathBuf {
-    crate::screens::own_history_root().unwrap_or_else(|| olo_xdg::state_dir().join("screens"))
+    crate::screens::state_screens_dir()
 }
 
-/// Whether screen `name` has a history: it has run here before (its
-/// folder is there). Asked before an action is recorded: recording makes
-/// the folder, and a folder is a screen in every list.
+/// Whether screen `name` is one the lists show: its folder is there with
+/// what makes it a screen in it, its actions or what it was started with
+/// (`names_in`'s rule: a folder holding a title alone, left by a rename
+/// of a name that names nothing, is no screen). Asked before an action is
+/// recorded: recording writes its actions, and so makes a screen of it.
 pub fn has(name: &str) -> bool {
-    open_screen_dir_fd(&root_dir(), name).is_ok()
+    is_listed_in(&root_dir(), name)
+}
+
+/// [`has`], under `root`.
+pub(crate) fn is_listed_in(root: &Path, name: &str) -> bool {
+    open_screen_dir_fd(root, name).is_ok_and(|dfd| is_regular_at(&dfd, "actions.jsonl") || is_regular_at(&dfd, "screen.json"))
 }
 
 /// Open the configured screens `root` as a directory fd (`O_DIRECTORY | O_CLOEXEC`).
@@ -1078,7 +1085,7 @@ pub(crate) fn names_in(root: &Path) -> Vec<String> {
                 .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
                 .filter_map(|e| e.file_name().to_str().map(str::to_owned))
                 .filter(|name| crate::screens::valid_name(name))
-                .filter(|name| open_screen_dir_fd(root, name).is_ok_and(|dfd| is_regular_at(&dfd, "actions.jsonl") || is_regular_at(&dfd, "screen.json")))
+                .filter(|name| is_listed_in(root, name))
                 .collect()
         })
         .unwrap_or_default();
@@ -1424,8 +1431,10 @@ mod tests {
     fn round3_f20_f23_root_and_last_used_fast_tail() {
         // Finding 20: history::root() must sit directly under olo_xdg::state_dir()/screens,
         // never double-nesting `olo/olo/screens`.
-        let r = root();
-        assert_eq!(r, olo_xdg::state_dir().join("screens"));
+        // (In this crate's tests the root is the tests' own folder, never the person's:
+        // `screens::own_folders`. What a program gets is what is under it here.)
+        assert!(root().starts_with("/var/tmp") && root().ends_with("state/screens"), "{:?}", root());
+        let r = olo_xdg::state_dir().join("screens");
         let s = r.to_string_lossy();
         assert!(!s.ends_with("/olo/olo/screens"), "unexpected double-nested history root: {s}");
 

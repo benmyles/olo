@@ -17,7 +17,7 @@ pub fn rex_screens_dir() -> PathBuf {
     {
         return PathBuf::from(path);
     }
-    olo_xdg::runtime_dir().join("olo-rex-screens")
+    crate::screens::xdg_runtime_dir().join("olo-rex-screens")
 }
 
 /// Atomic state snapshot written by Rex for this Wayland display:

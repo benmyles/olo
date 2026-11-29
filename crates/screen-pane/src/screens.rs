@@ -88,34 +88,81 @@ pub(crate) fn fallback_runtime_dir() -> PathBuf {
     fallback
 }
 
-fn runtime_dir() -> PathBuf {
-    if let Some((runtime, _)) = OWN_FOLDERS.get() {
-        return runtime.clone();
+pub(crate) fn runtime_dir() -> PathBuf {
+    if let Some(root) = own_folders() {
+        return root.join("runtime");
     }
     std::env::var_os("XDG_RUNTIME_DIR").filter(|v| !v.is_empty()).map(PathBuf::from).unwrap_or_else(fallback_runtime_dir)
 }
 
-/// Folders of this process's own for the screens and their histories, in
-/// place of the person's ([`keep_under`]).
-static OWN_FOLDERS: std::sync::OnceLock<(PathBuf, PathBuf)> = std::sync::OnceLock::new();
-
-/// From now, for this process, screens are listed and their histories
-/// kept under `root` (`root/runtime`, `root/state`), never in the person's
-/// runtime and state folders: for the tests of a program that runs its
-/// commands in process. (`olo-screen`'s tests ran `stop qa
-/// --expected-started=0` to see it refused, and each refusal was written
-/// into the person's own screens: a screen "qa" that never was, with a
-/// hundred failed stops in its History, one pair for every run of the
-/// tests: Ben, 2026-11-29, "an agent repeatedly got this failed error".)
-/// The first call's folders stand for the life of the process.
-#[doc(hidden)]
-pub fn keep_under(root: &Path) {
-    let _ = OWN_FOLDERS.set((root.join("runtime"), root.join("state")));
+/// The runtime folder as `olo_xdg` gives it (the proxies' sockets, the
+/// Rex screens' folder), or this process's own.
+pub(crate) fn xdg_runtime_dir() -> PathBuf {
+    own_folders().map_or_else(olo_xdg::runtime_dir, |root| root.join("runtime"))
 }
 
-/// The histories' root where the process has folders of its own.
-pub(crate) fn own_history_root() -> Option<PathBuf> {
-    OWN_FOLDERS.get().map(|(_, state)| state.join("screens"))
+/// The state folder the screens' histories are under, or this process's own.
+pub(crate) fn state_screens_dir() -> PathBuf {
+    own_folders().map_or_else(|| olo_xdg::state_dir().join("screens"), |root| root.join("state/screens"))
+}
+
+/// A folder of this process's own for the screens and their histories, in
+/// place of the person's ([`keep_in_own_folders`]).
+static OWN_FOLDERS: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+/// This process's own folder, where it has one. This crate's own tests
+/// always do, without a word from any of them: one that stops a scratch
+/// session reached the person's runtime folder by the default paths
+/// (strays ended by name, recorders' frames swept, the proxies asked:
+/// Astra's review of 2026-11-29), and a test must not be able to forget.
+fn own_folders() -> Option<&'static PathBuf> {
+    #[cfg(test)]
+    {
+        Some(OWN_FOLDERS.get_or_init(fresh_folders))
+    }
+    #[cfg(not(test))]
+    {
+        OWN_FOLDERS.get()
+    }
+}
+
+/// A folder made new for this run alone (`mkdtemp`: never one that was
+/// there, never another run's), `runtime` and `state/screens` in it,
+/// removed as the process ends.
+fn fresh_folders() -> PathBuf {
+    let mut template = *b"/var/tmp/olo-screens-own-XXXXXX\0";
+    // SAFETY: `template` is a writable NUL-terminated buffer, as mkdtemp wants.
+    let made = unsafe { libc::mkdtemp(template.as_mut_ptr().cast()) };
+    assert!(!made.is_null(), "a folder of this run's own under /var/tmp: {}", std::io::Error::last_os_error());
+    let root = PathBuf::from(std::str::from_utf8(&template[..template.len() - 1]).expect("ASCII"));
+    std::fs::create_dir_all(root.join("runtime")).expect("its runtime folder");
+    std::fs::create_dir_all(root.join("state/screens")).expect("its state folder");
+    extern "C" fn remove_own() {
+        if let Some(root) = OWN_FOLDERS.get() {
+            let _ = std::fs::remove_dir_all(root);
+        }
+    }
+    // SAFETY: a plain function with no arguments, run once as the process ends.
+    unsafe { libc::atexit(remove_own) };
+    root
+}
+
+/// From now, for this process, screens are listed and their histories
+/// kept in a folder made new for it under /var/tmp (returned; removed as
+/// the process ends), never in the person's runtime and state folders:
+/// for the tests of a program that runs its commands in process.
+/// (`olo-screen`'s tests ran `stop qa --expected-started=0` to see it
+/// refused, and each refusal was written into the person's own screens:
+/// a screen "qa" that never was, with a hundred failed stops in its
+/// History, one pair for every run of the tests: Ben, 2026-11-29, "an
+/// agent repeatedly got this failed error".) It takes no folder to be
+/// told: nothing can aim it at one that is somebody's. This process
+/// only: a program it starts has the person's folders still (a test that
+/// starts a session or a recorder must run in a process given its own
+/// `XDG_RUNTIME_DIR` and `XDG_STATE_HOME`).
+#[doc(hidden)]
+pub fn keep_in_own_folders() -> PathBuf {
+    OWN_FOLDERS.get_or_init(fresh_folders).clone()
 }
 
 /// Where screens are listed (and their logs and settings kept).
@@ -958,7 +1005,7 @@ pub fn free_name() -> String {
 /// old archived/deleted screen instead of creating an actual new
 /// screen").
 pub fn new_name() -> String {
-    new_name_among(all().into_iter().map(|(n, _)| n).collect(), &olo_xdg::state_dir().join("screens"))
+    new_name_among(all().into_iter().map(|(n, _)| n).collect(), &state_screens_dir())
 }
 
 /// [`new_name`], with the screens there are and where screens keep

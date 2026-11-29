@@ -104,7 +104,7 @@ impl Place {
     /// Its app_server's socket for programs that come through a proxy.
     fn proxied(&self) -> PathBuf {
         let name = Path::new(&self.wayland_display).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        olo_xdg::legacy::runtime_file(&olo_xdg::runtime_dir(), &format!("olo-{name}-proxied"))
+        olo_xdg::legacy::runtime_file(&crate::screens::xdg_runtime_dir(), &format!("olo-{name}-proxied"))
     }
 }
 
@@ -112,7 +112,7 @@ impl Place {
 
 /// Every running olo-wlproxy's control socket (its pid's process alive).
 fn proxies() -> Vec<PathBuf> {
-    let Ok(dir) = std::fs::read_dir(olo_xdg::runtime_dir()) else { return Vec::new() };
+    let Ok(dir) = std::fs::read_dir(crate::screens::xdg_runtime_dir()) else { return Vec::new() };
     let mut out: Vec<PathBuf> = dir
         .flatten()
         .filter(|e| {
@@ -238,7 +238,7 @@ pub fn move_windows(from: &Place, ids: &[u64], to: &Place) -> Result<Outcome, St
                 continue;
             }
             // (No socket, or Chrome's tree server's: not on the kit.)
-            let kit = olo_xdg::runtime_dir().join(format!("olo-menus-{pid}.sock")).exists()
+            let kit = crate::screens::xdg_runtime_dir().join(format!("olo-menus-{pid}.sock")).exists()
                 && answer.error.as_deref() != Some(moving::NOT_KIT)
                 && !answer.error.as_deref().is_some_and(|e| e.starts_with("it didn't answer"));
             if !kit {
