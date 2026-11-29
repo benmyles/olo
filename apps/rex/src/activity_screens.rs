@@ -123,6 +123,23 @@ impl ActivityScreenItem {
         }
     }
 
+    /// Whether the row's context menu can offer `Archive Screen`, and why
+    /// not: a stopped screen (one that runs is stopped first; an archived
+    /// one isn't listed), its host there to ask. Agent Screens' rule for its
+    /// own Archive.
+    pub fn can_archive_from_menu(&self) -> Result<(), String> {
+        if self.is_running() {
+            return Err("Stop this screen before archiving it.".into());
+        }
+        if self.state == ScreenState::Archived {
+            return Err("This screen is already archived.".into());
+        }
+        if self.host_disconnected {
+            return Err(format!("“{}” is disconnected. Reconnect in Rex to archive screens.", self.run_host_label));
+        }
+        Ok(())
+    }
+
     /// Whether the row's context menu can offer `Stop Screen…`.
     /// Requires the atomic `stop-expected` capability on remote hosts — never
     /// legacy `stop-expected-started` alone (Astra #2 / Neon #7).
@@ -1738,6 +1755,13 @@ mod tests {
             depth: 1,
         };
         assert!(item_without_atomic_stop.can_stop_from_menu().is_err(), "can_stop_from_menu must require atomic stop-expected (Astra #2 / Neon #7)");
+        // Archive Screen: a stopped screen whose host is there; never one that runs, is archived already,
+        // or whose host has gone.
+        let stopped = ActivityScreenItem { state: ScreenState::Stopped, pid: None, started: None, host_disconnected: false, ..item_without_atomic_stop.clone() };
+        assert!(!stopped.is_running() && stopped.can_archive_from_menu().is_ok());
+        assert!(ActivityScreenItem { state: ScreenState::Running, ..stopped.clone() }.can_archive_from_menu().is_err(), "a screen that runs");
+        assert!(ActivityScreenItem { state: ScreenState::Archived, ..stopped.clone() }.can_archive_from_menu().is_err(), "archived already");
+        assert!(ActivityScreenItem { host_disconnected: true, ..stopped.clone() }.can_archive_from_menu().is_err(), "its host gone");
     }
 
     #[test]

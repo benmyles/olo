@@ -1276,6 +1276,8 @@ pub enum WinMsg {
     CloseScreen,
     ScreenStopConfirm(crate::activity_screens::ActivityScreenItem),
     ScreenStart(crate::activity_screens::ActivityScreenItem),
+    /// A stopped screen's row ▸ Archive Screen.
+    ScreenArchive(crate::activity_screens::ActivityScreenItem),
     ConfirmStopMinder {
         host_key: String,
         host_pin: Option<(u64, u64)>,
@@ -2437,6 +2439,59 @@ impl RexWindow {
             if let Err(err) = res {
                 let fb = Feedback::start(win_id);
                 fb.problem(&format!("Couldn’t start “{name}”."), err);
+            }
+        });
+    }
+
+    /// A stopped screen archived from its row in Activity, as Agent Screens'
+    /// Screen ▸ Archive does it (Ben, 2026-11-29: "i should be able to right
+    /// click and archive agent screens from within rex itself instead of
+    /// needing to go the agent screens app"): out of the lists until Agent
+    /// Screens' View ▸ Show Archived, nothing of it removed; there it is
+    /// taken out of the archive again. On a worker; a refusal (it runs
+    /// again, its host has gone) is told. Its row leaves Activity as the
+    /// screens are next read: Activity lists no archived screen.
+    fn archive_screen_from_menu(&mut self, item: crate::activity_screens::ActivityScreenItem, _cx: &mut olo_kit::Cx<Self>) {
+        if !item.can_archive_from_menu().is_ok() {
+            return;
+        }
+        let id = item.id.clone();
+        let host_key = item.run_host_key.clone();
+        let host_instance_id = item.host_instance_id;
+        let name = item.id.name.clone();
+        let win_id = self.id;
+        let hub = the_hub().clone();
+        if crate::server::demo_mode() {
+            let mut st = hub.state.lock().unwrap_or_else(|e| e.into_inner());
+            match &id.location {
+                olo_screen_pane::ScreenLocation::Local => {
+                    if let Some(sc) = st.desktop_screens.iter_mut().find(|s| s.name == name) {
+                        sc.state = olo_rex_link::screen_wire::HostScreenState::Archived;
+                    }
+                }
+                olo_screen_pane::ScreenLocation::Host { host_id, .. } => {
+                    if let Some(live) = st.host_screens.get_mut(host_id)
+                        && let Some(sc) = live.screens.iter_mut().find(|s| s.name == name)
+                    {
+                        sc.state = olo_rex_link::screen_wire::HostScreenState::Archived;
+                    }
+                }
+            }
+            st.screens_rev = st.screens_rev.wrapping_add(1);
+            drop(st);
+            broadcast_to_role(WinRole::Workspace, || WinMsg::ScreensMetaChanged);
+            return;
+        }
+        std::thread::spawn(move || {
+            let res = if id.is_local() {
+                // (Under the screen's own lock, and refused if it runs.)
+                olo_screen_pane::screens::archive(&name, true)
+            } else {
+                hub.rt_handle().block_on(hub.screens_service().archive_screen_for_host_instance(&host_key, host_instance_id, &name, true))
+            };
+            match res {
+                Ok(()) => broadcast_to_role(WinRole::Workspace, || WinMsg::ScreensMetaChanged),
+                Err(err) => Feedback::start(win_id).problem(&format!("Couldn’t archive “{name}”."), err),
             }
         });
     }
@@ -7664,6 +7719,9 @@ impl View for RexWindow {
             WinMsg::ScreenStart(item) => {
                 self.start_screen_from_menu(item, cx);
             }
+            WinMsg::ScreenArchive(item) => {
+                self.archive_screen_from_menu(item, cx);
+            }
             WinMsg::ConfirmStopMinder { host_key, host_pin, session_id, window_id, title, with_agents } => {
                 let hub = the_hub().clone();
                 // Astra #1 & #5: require a valid live `(host_instance_id, conn_id)`
@@ -11703,6 +11761,8 @@ fn render_activity_screen_row_with_menu(
         } else {
             menu = menu.item("Start Screen", "scr.start").enabled(!item.host_disconnected);
         }
+        // (Always there, so it can be found; a screen that runs is stopped first, as in Agent Screens.)
+        menu = menu.item("Archive Screen", "scr.archive").enabled(item.can_archive_from_menu().is_ok());
         menu::resolve(std::slice::from_mut(&mut menu), true);
         if let Some(slot) = wins().map.get(&win_id) {
             slot.handle.messenger().send(WinMsg::SetContextMenuRow(Some(menu_row_key.clone())));
@@ -11748,6 +11808,11 @@ fn render_activity_screen_row_with_menu(
                 "scr.start" if !item.is_running() && !item.host_disconnected => {
                     if let Some(slot) = wins().map.get(&win_id) {
                         slot.handle.messenger().send(WinMsg::ScreenStart(item.clone()));
+                    }
+                }
+                "scr.archive" if item.can_archive_from_menu().is_ok() => {
+                    if let Some(slot) = wins().map.get(&win_id) {
+                        slot.handle.messenger().send(WinMsg::ScreenArchive(item.clone()));
                     }
                 }
                 "scr.show_owner" => {

@@ -183,6 +183,7 @@ def main():
         shutil.rmtree(SCRATCH, ignore_errors=True)
 
 
-main()
-print("ALL OK" if ok else "SOMETHING FAILED")
-sys.exit(0 if ok else 1)
+if __name__ == "__main__":
+    main()
+    print("ALL OK" if ok else "SOMETHING FAILED")
+    sys.exit(0 if ok else 1)
