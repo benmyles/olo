@@ -27,6 +27,11 @@ pub fn blocked_until(a: &Account, family: &str, now: i64) -> Option<i64> {
     if let Some(c) = wait_for(&a.model_cooldowns, family, now, |&c| c) {
         block(c);
     }
+    // (One of its buckets Google turned it away for: until the time it
+    // gave, whatever the bucket reads since.)
+    if let Some(c) = a.bucket_refused_until(family, now) {
+        block(c);
+    }
     if let Some(c) = a.capacity_until.filter(|&c| c > now) {
         block(c);
     }
@@ -81,6 +86,7 @@ pub fn paid_for(a: &Account, provider: Provider, family: &str, now: i64, has_cre
         && a.paid_until(family, now).is_some()
         && a.cooldown_until.is_none_or(|c| c <= now)
         && wait_for(&a.model_cooldowns, family, now, |&c| c).is_none()
+        && a.bucket_refused_until(family, now).is_none()
         && a.capacity_until.is_none_or(|c| c <= now)
         && wait_for(&a.capacity_cooldowns, family, now, |&c| c).is_none()
 }

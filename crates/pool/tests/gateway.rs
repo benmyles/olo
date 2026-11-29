@@ -2177,11 +2177,15 @@ async fn antigravity_round1_accounting_allowlist_and_project_invariants() {
         )
         .route(
             "/v1internal:retrieveUserQuotaSummary",
-            post(|| async {
+            // (Its windows reset when the other accounts' do, `t + 7200`: read
+            // a second or more after the test began, as on a loaded machine,
+            // at `now() + 7200` they reset later, the others came first, and
+            // A was never asked.)
+            post(move || async move {
                 axum::Json(json!({
                     "buckets": [
-                        {"bucketId": "shared:5h", "displayName": "5-hour", "remainingFraction": 0.75, "resetTime": chrono::DateTime::from_timestamp(now() + 7200, 0).unwrap().to_rfc3339()},
-                        {"bucketId": "g_pro:5h", "displayName": "Gemini Pro", "remainingFraction": 0.40, "resetTime": chrono::DateTime::from_timestamp(now() + 7200, 0).unwrap().to_rfc3339(), "models": ["gemini-pro"]}
+                        {"bucketId": "shared:5h", "displayName": "5-hour", "remainingFraction": 0.75, "resetTime": chrono::DateTime::from_timestamp(t + 7200, 0).unwrap().to_rfc3339()},
+                        {"bucketId": "g_pro:5h", "displayName": "Gemini Pro", "remainingFraction": 0.40, "resetTime": chrono::DateTime::from_timestamp(t + 7200, 0).unwrap().to_rfc3339(), "models": ["gemini-pro"]}
                     ]
                 }))
             }),
@@ -2292,7 +2296,9 @@ async fn antigravity_round1_accounting_allowlist_and_project_invariants() {
     assert!(shared.snapshot().account("a").unwrap().paid_until("gemini-pro", now()).is_some(), "clean response for gemini-flash must not clear gemini-pro paid mark");
 
     // (c) Clear synthetic window on real sync of A, then hit gemini-3-pro:
-    //     A -> 429 QUOTA_EXHAUSTED (marks ONLY g_pro:5h 100%, preserves shared:5h at 25%!),
+    //     A -> 429 QUOTA_EXHAUSTED (both of A's buckets covering gemini-3-pro
+    //          reset at its time: neither is marked spent on a guess, the
+    //          model held alone until then; shared:5h stays at 25%!),
     //     B -> 429 RATE_LIMIT_EXCEEDED (transient capacity_cooldowns, preserves shared:5h at 10%!),
     //     C -> 401 refresh -> re-discovers proj-c-fresh -> 200 OK!
     shared.sync(Some("a")).await;
@@ -2311,7 +2317,15 @@ async fn antigravity_round1_accounting_allowlist_and_project_invariants() {
     let snap = shared.snapshot();
     let acct_a = snap.account("a").unwrap();
     assert_eq!(acct_a.windows.iter().find(|w| w.name == "shared:5h").unwrap().used, 25.0, "narrowest-window 429 must NOT poison shared window");
-    assert_eq!(acct_a.windows.iter().find(|w| w.name == "g_pro:5h").unwrap().used, 100.0);
+    // (Replaced 2026-11-29: "a model's refusal marks the narrowest bucket
+    // covering it spent", by the lead's decision, "where a shared bucket
+    // and the model's own reset at the refusal's time, neither is marked
+    // on a guess and the model's deadline alone stands" (Astra's second
+    // review, #4); g_pro:5h's banked reset is then not claimed
+    // automatically, which the lead accepted.)
+    assert_eq!(acct_a.windows.iter().find(|w| w.name == "g_pro:5h").unwrap().used, 60.0, "a bucket guessed spent of two that reset at the refusal's time");
+    assert!(acct_a.bucket_refusals.is_empty(), "{:?}", acct_a.bucket_refusals);
+    assert!(acct_a.model_cooldowns.get("gemini-3-pro").is_some_and(|&u| (u - (now() + 7200)).abs() <= 60), "gemini-3-pro not held until its time: {:?}", acct_a.model_cooldowns);
     let acct_b = snap.account("b").unwrap();
     assert_eq!(acct_b.windows.iter().find(|w| w.name == "shared:5h").unwrap().used, 10.0, "RATE_LIMIT_EXCEEDED must not mark quota 100%");
     assert!(acct_b.capacity_cooldowns.get("gemini-3-pro").is_some_and(|&u| u > now()), "RATE_LIMIT_EXCEEDED must set transient capacity_cooldowns: {acct_b:?}");
@@ -2325,7 +2339,7 @@ async fn antigravity_round1_accounting_allowlist_and_project_invariants() {
 ///   and NEVER guesses a bucket to blindly claim a banked reset (Astra #4 / Neon #1).
 /// - Pre-sync `consumedCredits` marks `model_paid` (not account-wide `paid`),
 ///   malformed 200 response never clears paid mark (Astra #5, #12), and real sync
-///   settles synthetic `model:*` paid + quota refusals while keeping capacity backoff (Astra #11).
+///   settles synthetic `model:*` paid while keeping quota refusals until their time and capacity backoff (Astra #11; refusals kept since 2026-11-29).
 /// - Capacity-backed-off account is excluded from automatic blocked claims (Astra #8).
 /// - 200 quota summary with credits + failing `fetchAvailableModels` fallback commits
 ///   credits without wiping existing healthy windows (Astra #9).
@@ -2434,6 +2448,21 @@ async fn antigravity_round2_quota_claims_body_validation_and_profile_coalescing(
                     )
                         .into_response();
                 }
+                if tok == "Bearer tok-refused" && model == "gemini-3-pro" {
+                    // A quota refusal of Google's, its time an hour off (no
+                    // bucket's reset: the model's alone).
+                    return (
+                        StatusCode::TOO_MANY_REQUESTS,
+                        axum::Json(json!({
+                            "error": {
+                                "code": 429,
+                                "status": "RESOURCE_EXHAUSTED",
+                                "details": [{"@type": "type.googleapis.com/google.rpc.ErrorInfo", "reason": "QUOTA_EXHAUSTED", "metadata": {"model": model, "quotaResetDelay": "1h"}}]
+                            }
+                        })),
+                    )
+                        .into_response();
+                }
                 if tok == "Bearer tok-presync" && model == "gemini-3-pro" {
                     return Response::builder()
                         .header("content-type", "text/event-stream")
@@ -2508,7 +2537,7 @@ async fn antigravity_round2_quota_claims_body_validation_and_profile_coalescing(
     }
 
     // 3. Pre-sync consumedCredits sets model_paid (NOT account-wide paid); malformed 200 does not clear it;
-    //    real sync settles synthetic model:* paid + quota cooldown while preserving capacity backoff;
+    //    real sync settles synthetic model:* paid, keeping the quota cooldown until its time and capacity backoff;
     //    summary 200 with credits + failing fallback commits credits without wiping healthy windows!
     {
         // Keep quota summary unavailable while testing pre-sync `consumedCredits`
@@ -2548,21 +2577,31 @@ async fn antigravity_round2_quota_claims_body_validation_and_profile_coalescing(
         tokio::time::sleep(Duration::from_millis(30)).await;
         assert!(s.snapshot().account("pre").unwrap().model_paid.contains_key("gemini-3-pro"), "malformed 200 must never clear paid mark");
 
-        // Real healthy sync settles synthetic model_paid + quota refusal while preserving capacity_cooldowns!
+        // Real healthy sync settles synthetic model_paid, while a quota
+        // refusal stands until the time Google gave, a healthy reading or
+        // not (it was settled here until 2026-11-29: the pool then went back
+        // to an account Google had turned away at every read), and capacity
+        // backoff stays.
         summary_mode.store(0, SeqCst);
-        {
-            let mut p = s.pool.lock().unwrap();
-            let acct = p.account_mut("pre").unwrap();
-            acct.model_cooldowns.insert("gemini-3-pro".into(), t + 3600);
-            acct.capacity_cooldowns.insert("gemini-3-pro".into(), t + 30);
-        }
+        // (The refusal Google's own, through the gateway: Astra's third
+        // review, #22, it was put in the account by hand.)
+        s.pool.lock().unwrap().saved.credentials.get_mut("pre").unwrap().access = "tok-refused".into();
+        let r = reqwest::Client::new().post(format!("http://{addr}/agy/v1internal:streamGenerateContent")).json(&json!({"model": "gemini-3-pro", "project": "x", "request": {}})).send().await.unwrap();
+        assert_eq!(r.status(), 429);
+        let _ = r.text().await.unwrap();
+        let refused = s.snapshot().account("pre").unwrap().model_cooldowns.get("gemini-3-pro").copied().expect("Google's refusal not kept");
+        assert!((refused - (now() + 3600)).abs() <= 60, "refused until {refused}");
+        s.pool.lock().unwrap().account_mut("pre").unwrap().capacity_cooldowns.insert("gemini-3-pro".into(), t + 30);
         s.sync(Some("pre")).await;
         let snap = s.snapshot();
         let acct = snap.account("pre").unwrap();
         assert!(acct.model_paid.is_empty(), "healthy real sync must settle synthetic model:* paid");
-        assert!(acct.model_cooldowns.is_empty(), "healthy real sync must reconcile quota refusal");
+        assert_eq!(acct.model_cooldowns.get("gemini-3-pro"), Some(&refused), "a healthy reading settled a quota refusal before its time");
         assert!(acct.capacity_cooldowns.contains_key("gemini-3-pro"), "healthy real sync must preserve capacity backoff");
-        assert_eq!(acct.windows.len(), 2);
+        // (Its two buckets as read, and the refusal shown by a window of its
+        // own while it holds: Opus's third review, #1.)
+        assert_eq!(acct.windows.iter().filter(|w| !w.name.starts_with("model:")).count(), 2);
+        assert!(acct.windows.iter().any(|w| w.name == "model:gemini-3-pro" && w.used >= 100.0 && w.resets_at == Some(refused)), "the refusal no longer shown: {:?}", acct.windows);
 
         // Now summary returns 200 with banked credits + empty buckets, and fetchAvailableModels returns 500:
         // credits MUST commit while existing 2 healthy windows stay intact!
@@ -2572,7 +2611,7 @@ async fn antigravity_round2_quota_claims_body_validation_and_profile_coalescing(
         let acct = snap.account("pre").unwrap();
         assert_eq!(acct.credits.len(), 1, "credits from 200 summary must commit despite fallback error");
         assert_eq!(acct.credits[0].id, "br-fresh");
-        assert_eq!(acct.windows.len(), 2, "existing healthy windows must not be wiped on fallback failure");
+        assert_eq!(acct.windows.iter().filter(|w| !w.name.starts_with("model:")).count(), 2, "existing healthy windows must not be wiped on fallback failure");
     }
 
     // 4. Concurrent profile discovery coalesces into ONE loadCodeAssist call, and HTTP 403 never forces refresh!
@@ -2808,4 +2847,1292 @@ async fn a_claim_is_given_up_when_its_account_is_signed_in_as_another() {
     let p = shared.snapshot();
     let a = p.account("a").unwrap();
     assert_eq!((a.email.as_deref(), &a.redeeming), (Some("sam@example.com"), &None), "the old account's claim left on the new one");
+}
+
+/// Antigravity accounts behind a stand-in Google, turned away as Google
+/// turns away one whose quota is spent; a reading of a spent window can
+/// still show a sliver of it left, and Google's refusal, not the reading,
+/// says it can't serve.
+mod agy_spent {
+    use super::*;
+    use olo_token_pool::schedule;
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
+    use std::time::Duration;
+
+    const WEEK: i64 = 7 * 86400;
+
+    /// A generation's answer, as Google streams one.
+    const ANSWERED: &str = "data: {\"response\":{\"usageMetadata\":{\"promptTokenCount\":4,\"candidatesTokenCount\":2}}}\n\n";
+
+    /// When a window resets, as Google says it.
+    fn at(t: i64) -> String {
+        chrono::DateTime::from_timestamp(t, 0).unwrap().to_rfc3339()
+    }
+
+    /// A Go duration of the time from now until `reset`.
+    fn delay(reset: i64) -> String {
+        let left = (reset - now()).max(1);
+        format!("{}h{}m{}s", left / 3600, left % 3600 / 60, left % 60)
+    }
+
+    /// A summary's bucket: what's `left` of it (None: left out, as Google
+    /// leaves out a fraction of 0) and when it resets (None: not started).
+    fn bucket(id: &str, name: &str, window: &str, left: Option<f64>, reset: Option<i64>) -> Value {
+        let mut b = json!({"bucketId": id, "displayName": name, "window": window});
+        if let Some(left) = left {
+            b["remainingFraction"] = json!(left);
+        }
+        if let Some(r) = reset {
+            b["resetTime"] = json!(at(r));
+        }
+        b
+    }
+
+    /// A quota summary of one group's two windows, as Google names them
+    /// ("Gemini Models": "Weekly", "Five Hour").
+    fn gemini_models(week: (Option<f64>, Option<i64>), five: (Option<f64>, Option<i64>)) -> Value {
+        let week = bucket("gemini-weekly", "Weekly", "7d", week.0, week.1);
+        let five = bucket("gemini-five-hour", "Five Hour", "5h", five.0, five.1);
+        json!({"groups": [{"displayName": "Gemini Models", "buckets": [week, five]}]})
+    }
+
+    /// What Google answers a generation on an account whose quota is spent
+    /// (Cloud Code's `RESOURCE_EXHAUSTED`: its reason, the model, when it
+    /// resets, and how long to wait), which agy shows as "Individual quota
+    /// reached. Please upgrade your subscription to increase your limits."
+    /// and "Resets in …".
+    pub(super) fn individual_quota_reached(reset: i64) -> Value {
+        let left = (reset - now()).max(1);
+        json!({"error": {
+            "code": 429,
+            "message": "Individual quota reached. Please upgrade your subscription to increase your limits.",
+            "status": "RESOURCE_EXHAUSTED",
+            "details": [
+                {
+                    "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+                    "reason": "QUOTA_EXHAUSTED",
+                    "domain": "cloudcode-pa.googleapis.com",
+                    "metadata": {"uiMessage": "true", "model": "gemini-4-neon-xhigh", "quotaResetDelay": format!("{}.25s", delay(reset).trim_end_matches('s')), "quotaResetTimeStamp": at(reset)}
+                },
+                {"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": format!("{left}.25s")}
+            ]
+        }})
+    }
+
+    /// The same said in words alone, no reason, no model, no fields: "on
+    /// this model".
+    fn in_words(reset: i64) -> Value {
+        json!({"error": {"code": 429, "status": "RESOURCE_EXHAUSTED", "message": format!("You have exhausted your capacity on this model. Your quota will reset after {}.", delay(reset))}})
+    }
+
+    /// The model a generation asks for.
+    fn model_of(body: &[u8]) -> String {
+        serde_json::from_slice::<Value>(body).ok().and_then(|v| v["model"].as_str().map(str::to_owned)).unwrap_or_default()
+    }
+
+    /// One turn of agy's for `model`, its answer read to its end (in time,
+    /// whole, a turn's answer where it is one), the request closed by then:
+    /// its status, the account that answered and when to come back.
+    async fn turn_for(shared: &Arc<Shared>, model: &str) -> (u16, String, Option<String>) {
+        turn_with(shared, model, true).await
+    }
+
+    /// As [`turn_for`]; `alone`: no other request of the pool's open, so
+    /// none is once this one's answer has ended.
+    async fn turn_with(shared: &Arc<Shared>, model: &str, alone: bool) -> (u16, String, Option<String>) {
+        let mut h = HeaderMap::new();
+        h.insert("content-type", "application/json".parse().unwrap());
+        h.insert("user-agent", "antigravity/1.5.20 linux/amd64".parse().unwrap());
+        let body = axum::body::Bytes::from(json!({"model": model, "project": "client", "request": {"contents": [{"role": "user", "parts": [{"text": "go on"}]}]}}).to_string());
+        // (The whole turn bounded, its answer read to the end: Astra's
+        // second review, #18.)
+        let (status, account, retry, read) = tokio::time::timeout(Duration::from_secs(10), async {
+            let r = gateway::serve(
+                shared.clone(),
+                Provider::Antigravity,
+                "v1internal:streamGenerateContent".into(),
+                Some("alt=sse".into()),
+                axum::http::Method::POST,
+                h,
+                axum::http::Extensions::new(),
+                body,
+            )
+            .await;
+            let status = r.status().as_u16();
+            let account = r.headers().get("x-olo-pool-account").map(|v| v.to_str().unwrap().to_owned()).unwrap_or_default();
+            let retry = r.headers().get("retry-after").map(|v| v.to_str().unwrap().to_owned());
+            (status, account, retry, axum::body::to_bytes(r.into_body(), 64 << 10).await)
+        })
+        .await
+        .expect("the turn ended in time");
+        let read = read.expect("the answer came whole");
+        if status == 200 {
+            assert_eq!(read, ANSWERED.as_bytes(), "a turn's answer");
+        }
+        assert!(!alone || shared.snapshot().open.is_empty(), "the request still open after its answer ended");
+        (status, account, retry)
+    }
+
+    /// One turn of agy's (Neon, as Rex starts it).
+    async fn turn(shared: &Arc<Shared>) -> (u16, String, Option<String>) {
+        turn_for(shared, "gemini-4-neon-xhigh").await
+    }
+
+    /// When the pool would next have an account for `family`, of `ids`.
+    fn back(shared: &Arc<Shared>, ids: &[&str], family: &str) -> Option<i64> {
+        let p = shared.snapshot();
+        ids.iter().filter_map(|id| schedule::blocked_until(p.account(id).unwrap(), family, now())).min()
+    }
+
+    /// The pool, with an Antigravity account for each of `names`, ids
+    /// `agy-1`…, tokens `tok-1`…, the oldest first.
+    fn pool(base: &str, names: &[&str]) -> Arc<Shared> {
+        let mut saved = Saved::default();
+        for (i, name) in names.iter().enumerate() {
+            let id = format!("agy-{}", i + 1);
+            let mut a = Account::new(id.clone(), (*name).into(), Provider::Antigravity);
+            a.created = i as i64 + 1;
+            saved.accounts.push(a);
+            let c = Credential { access: format!("tok-{}", i + 1), refresh: None, expires_at: Some(now() + 86400), account_id: Some(format!("proj-{}", i + 1)) };
+            saved.credentials.insert(id, c);
+        }
+        Shared::new(saved, None, Upstreams::fake(base), || {})
+    }
+
+    /// Each account's quota read again, as the pool does after a refusal
+    /// (`sync_soon`) and every five minutes.
+    async fn read_again(shared: &Arc<Shared>, ids: &[&str]) {
+        for id in ids {
+            tokio::time::timeout(Duration::from_secs(10), shared.sync(Some(id))).await.expect("the read ended in time");
+        }
+    }
+
+    fn of(token: &str) -> usize {
+        token.strip_prefix("tok-").and_then(|n| n.parse::<usize>().ok()).map(|n| n - 1).unwrap_or_else(|| panic!("a token no account has: {token}"))
+    }
+
+    /// Three accounts: `agy-1` nearly spent (its week 89% used, its five
+    /// hours 1%), `agy-2`, whose week runs out under a conversation, and
+    /// `agy-3`, fresh (neither window started; each starts as it's first
+    /// used, as Google's do). Each answers a generation until it is `out`,
+    /// then turns it away (`individual_quota_reached`) until its week's
+    /// reset and `offset` more: 0, its week's own; 20 minutes, no bucket of
+    /// its own (a limit the summary doesn't list); once it's out its week
+    /// reads `left_out` left.
+    struct Three {
+        out: [AtomicBool; 3],
+        asked: [AtomicUsize; 3],
+        /// How many times each one's quota was read.
+        reads: [AtomicUsize; 3],
+        left_out: Option<f64>,
+        offset: i64,
+        /// What's left of each one's week and five hours.
+        left: Mutex<[(f64, f64); 3]>,
+        /// When each one's week resets (None: not started).
+        week: Mutex<[Option<i64>; 3]>,
+        /// And its five hours.
+        five: Mutex<[Option<i64>; 3]>,
+    }
+
+    impl Three {
+        fn new(left_out: Option<f64>, offset: i64) -> Arc<Three> {
+            let t = now();
+            Arc::new(Three {
+                out: Default::default(),
+                asked: Default::default(),
+                reads: Default::default(),
+                left_out,
+                offset,
+                left: Mutex::new([(0.11, 0.99), (0.25, 0.6), (1.0, 1.0)]),
+                week: Mutex::new([Some(t + 3 * 86400), Some(t + 136 * 3600 + 54 * 60 + 39), None]),
+                five: Mutex::new([Some(t + 4 * 3600 + 50 * 60), Some(t + 2 * 3600), None]),
+            })
+        }
+
+        fn asked(&self) -> [usize; 3] {
+            [0, 1, 2].map(|i| self.asked[i].load(SeqCst))
+        }
+
+        fn spend(&self, i: usize) {
+            self.out[i].store(true, SeqCst);
+        }
+
+        fn week(&self, i: usize) -> i64 {
+            self.week.lock().unwrap()[i].expect("its week started")
+        }
+
+        /// Until when Google turns it away.
+        fn refused_until(&self, i: usize) -> i64 {
+            self.week(i) + self.offset
+        }
+
+        fn five(&self, i: usize) -> i64 {
+            self.five.lock().unwrap()[i].expect("its five hours started")
+        }
+
+        /// Used elsewhere: its windows started, its five hours resetting at
+        /// `five`, what's left of each `left`.
+        fn used_elsewhere(&self, i: usize, five: i64, left: (f64, f64)) {
+            self.week.lock().unwrap()[i].get_or_insert(now() + WEEK);
+            self.five.lock().unwrap()[i] = Some(five);
+            self.left.lock().unwrap()[i] = left;
+        }
+
+        fn summary(&self, i: usize) -> Value {
+            self.reads[i].fetch_add(1, SeqCst);
+            let (week_left, five_left) = self.left.lock().unwrap()[i];
+            let week_left = if self.out[i].load(SeqCst) { self.left_out } else { Some(week_left) };
+            gemini_models((week_left, self.week.lock().unwrap()[i]), (Some(five_left), self.five.lock().unwrap()[i]))
+        }
+
+        fn router(self: &Arc<Self>) -> Router {
+            let (made, sum) = (self.clone(), self.clone());
+            Router::new()
+                .route(
+                    "/v1internal:streamGenerateContent",
+                    post(move |h: HeaderMap| {
+                        let st = made.clone();
+                        async move {
+                            let i = of(&token(&h));
+                            st.asked[i].fetch_add(1, SeqCst);
+                            if st.out[i].load(SeqCst) {
+                                return (StatusCode::TOO_MANY_REQUESTS, axum::Json(individual_quota_reached(st.refused_until(i)))).into_response();
+                            }
+                            // (Its windows start as it's first used.)
+                            st.week.lock().unwrap()[i].get_or_insert(now() + WEEK);
+                            st.five.lock().unwrap()[i].get_or_insert(now() + 5 * 3600);
+                            Response::builder().header("content-type", "text/event-stream").body(Body::from(ANSWERED)).unwrap()
+                        }
+                    }),
+                )
+                .route(
+                    "/v1internal:retrieveUserQuotaSummary",
+                    post(move |h: HeaderMap| {
+                        let st = sum.clone();
+                        async move { axum::Json(st.summary(of(&token(&h)))) }
+                    }),
+                )
+        }
+    }
+
+    const THREE: [&str; 3] = ["agy-1", "agy-2", "agy-3"];
+
+    /// A conversation through the pool across a spent, a nearly spent and
+    /// a fresh account, the quota read again between turns as the pool
+    /// reads it: begun on the one whose five hours reset soonest (`agy-2`),
+    /// it moves on the moment Google turns that one away, to `agy-1`, and
+    /// stays there while another's five hours reset less than five minutes
+    /// sooner; it moves to `agy-3` the moment `agy-1` is turned away too,
+    /// never back to one turned away until its week resets, whatever
+    /// sliver its week reads; and with none left, the pool says when the
+    /// first comes back, asking none of them again. (On a gateway runtime,
+    /// so the read each refusal starts, `sync_soon`, runs as it does in the
+    /// pool, beside the reads between turns.)
+    async fn moves_on(left_out: Option<f64>, offset: i64) {
+        let st = Three::new(left_out, offset);
+        let base = format!("http://{}", serve(st.router()).await);
+        let shared = pool(&base, &["Agy 1", "Agy 2", "Agy 3"]);
+        shared.set_runtime(tokio::runtime::Handle::current());
+        let case = format!("{left_out:?} left, refused {offset} s past its week");
+        read_again(&shared, &THREE).await;
+        // As the Accounts tab shows them, in whole percents.
+        let p = shared.snapshot();
+        let shown = |id: &str| p.account(id).unwrap().windows.iter().map(|w| (w.label.clone(), w.used.round() as i64)).collect::<Vec<_>>();
+        let (week, five) = ("Gemini Models Weekly".to_owned(), "Gemini Models Five Hour".to_owned());
+        assert_eq!(shown("agy-1"), vec![(week.clone(), 89), (five.clone(), 1)]);
+        assert_eq!(shown("agy-2"), vec![(week.clone(), 75), (five.clone(), 40)]);
+        assert_eq!(shown("agy-3"), vec![(week.clone(), 0), (five.clone(), 0)]);
+        drop(p);
+
+        // Begun on agy-2: its five hours reset soonest.
+        assert_eq!(turn(&shared).await, (200, "Agy 2".into(), None), "{case}");
+        // Its week runs out: the turn goes on with agy-1, nearly spent.
+        st.spend(1);
+        let (reads, synced) = (st.reads[1].load(SeqCst), shared.snapshot().account("agy-2").unwrap().synced);
+        shared.pool.lock().unwrap().account_mut("agy-2").unwrap().synced = None;
+        assert_eq!(turn(&shared).await, (200, "Agy 1".into(), None), "{case}: the turn turned away from agy-2 didn't move on");
+        assert_eq!(st.asked(), [1, 2, 0], "{case}");
+        let shown = |s: &Arc<Shared>| s.snapshot().account("agy-2").unwrap().windows.iter().any(|w| w.used >= 100.0 && w.resets_at.is_some_and(|r| (r - st.refused_until(1)).abs() <= 60));
+        if offset > 0 {
+            // (Its refusal no bucket's: the read it starts, `sync_soon`,
+            // waited for to its end, before any read of the test's own;
+            // the hold stands, shown by a window of its own: Astra's and
+            // Opus's third reviews, #22 and #1.)
+            let deadline = std::time::Instant::now() + Duration::from_secs(10);
+            while st.reads[1].load(SeqCst) == reads || shared.snapshot().account("agy-2").unwrap().synced.is_none() {
+                assert!(std::time::Instant::now() < deadline, "{case}: the read the refusal starts never came");
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+            let held = back(&shared, &["agy-2"], "gemini-4-neon");
+            assert!(held.is_some_and(|b| (b - st.refused_until(1)).abs() <= 60), "{case}: agy-2 let go by the read its refusal started: held until {held:?}");
+            assert!(shown(&shared), "{case}: agy-2's refusal no longer shown: {:?}", shared.snapshot().account("agy-2").unwrap().windows);
+        } else {
+            shared.pool.lock().unwrap().account_mut("agy-2").unwrap().synced = synced;
+        }
+        // Never back to agy-2 while its week is out, read again or not.
+        for _ in 0..3 {
+            read_again(&shared, &THREE).await;
+            assert_eq!(turn(&shared).await, (200, "Agy 1".into(), None), "{case}");
+        }
+        assert_eq!(st.asked(), [4, 2, 0], "{case}: the conversation went back to agy-2, which Google turns away until its week resets");
+        let held = back(&shared, &["agy-2"], "gemini-4-neon");
+        assert!(held.is_some_and(|b| (b - st.refused_until(1)).abs() <= 60), "{case}: agy-2 held off until {held:?}, not until the time Google gave");
+        assert!(shown(&shared), "{case}: agy-2 shown with room while it's held: {:?}", shared.snapshot().account("agy-2").unwrap().windows);
+
+        // agy-3 used elsewhere, its five hours resetting two minutes before
+        // agy-1's: the conversation stays with agy-1...
+        st.used_elsewhere(2, st.five(0) - 120, (0.99, 0.95));
+        read_again(&shared, &THREE).await;
+        assert_eq!(turn(&shared).await, (200, "Agy 1".into(), None), "{case}: the account serving gave way to one less than five minutes sooner");
+        // ...until it's turned away: then at once to agy-3.
+        st.spend(0);
+        assert_eq!(turn(&shared).await, (200, "Agy 3".into(), None), "{case}: the fresh account wasn't taken up");
+        assert_eq!(st.asked(), [6, 2, 1], "{case}");
+        for _ in 0..2 {
+            read_again(&shared, &THREE).await;
+            assert_eq!(turn(&shared).await, (200, "Agy 3".into(), None), "{case}");
+        }
+        assert_eq!(st.asked(), [6, 2, 3], "{case}");
+
+        // None left: the pool's own answer, saying when the first comes
+        // back (agy-1's week), and the same read again, none asked.
+        st.spend(2);
+        for _ in 0..2 {
+            let before = now();
+            let (status, _, retry) = turn(&shared).await;
+            let after = now();
+            assert_eq!(status, 429, "{case}");
+            let first = back(&shared, &THREE, "gemini-4-neon").expect("held, each of them");
+            let retry: i64 = retry.expect("a retry-after").parse().unwrap();
+            // (Said between `before` and `after`: rounded, a second either way.)
+            assert!(retry >= first - after - 1 && retry <= first - before + 1, "{case}: come back in {retry} s, the first back at {first}");
+            assert!((first - st.refused_until(0)).abs() <= 60, "{case}: the first back at {first}, not agy-1's refusal's end");
+            assert_eq!(st.asked(), [6, 2, 4], "{case}: an account asked again with none left");
+            read_again(&shared, &THREE).await;
+        }
+    }
+
+    /// A spent week as Google reads it with a fraction of 0 left out.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn antigravity_moves_off_a_spent_account_to_the_next_and_the_fresh_one() {
+        moves_on(None, 0).await;
+    }
+
+    /// The same, Google's reading of a week it turns requests away from
+    /// still showing some of it left: 0.4%, exactly half a percent (both
+    /// "100%" in the Accounts tab) and 1%; and each with Google's refusal
+    /// running 20 minutes past the week's reset, a limit with no bucket of
+    /// its own in the summary: true until the time it gave all the same.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn antigravity_moves_off_an_account_turned_away_with_a_sliver_left() {
+        for offset in [0, 20 * 60] {
+            for left_out in [0.004, 0.005, 0.01] {
+                moves_on(Some(left_out), offset).await;
+            }
+        }
+    }
+
+    /// One account whose week reads `left`, turned away while `out`.
+    struct One {
+        out: AtomicBool,
+        asked: AtomicUsize,
+        left: Mutex<f64>,
+        week: i64,
+        /// Its week's reset as read, where not `week` (a new period).
+        reset: Mutex<Option<i64>>,
+    }
+
+    /// A reading alone never takes an account out of service, a sliver
+    /// left or not: whether it serves there is Google's to say. Once Google
+    /// turns it away, it is out until the time Google gave, whatever the
+    /// readings say: a sliver, exactly half a percent, one percent left, its
+    /// week read refilled with the same reset (a refill this pool didn't
+    /// claim). A reading of its week's next period (its reset moved on)
+    /// brings it back.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn antigravity_a_reading_alone_never_takes_an_account_out() {
+        let st = Arc::new(One { out: AtomicBool::new(false), asked: AtomicUsize::new(0), left: Mutex::new(0.004), week: now() + 136 * 3600, reset: Mutex::new(None) });
+        let (made, sum) = (st.clone(), st.clone());
+        let fake = Router::new()
+            .route(
+                "/v1internal:streamGenerateContent",
+                post(move || {
+                    let st = made.clone();
+                    async move {
+                        st.asked.fetch_add(1, SeqCst);
+                        if st.out.load(SeqCst) {
+                            return (StatusCode::TOO_MANY_REQUESTS, axum::Json(individual_quota_reached(st.week))).into_response();
+                        }
+                        Response::builder().header("content-type", "text/event-stream").body(Body::from(ANSWERED)).unwrap()
+                    }
+                }),
+            )
+            .route(
+                "/v1internal:retrieveUserQuotaSummary",
+                post(move || {
+                    let st = sum.clone();
+                    async move { axum::Json(gemini_models((Some(*st.left.lock().unwrap()), Some(st.reset.lock().unwrap().unwrap_or(st.week))), (Some(0.5), Some(now() + 3600)))) }
+                }),
+            );
+        let base = format!("http://{}", serve(fake).await);
+        let shared = pool(&base, &["Solo"]);
+        read_again(&shared, &["agy-1"]).await;
+        // The last account standing, a sliver of its week left: tried.
+        assert_eq!(turn(&shared).await, (200, "Solo".into(), None), "a reading took the account out before Google refused anything");
+        st.out.store(true, SeqCst);
+        assert_eq!(turn(&shared).await.0, 429);
+        assert_eq!(st.asked.load(SeqCst), 2);
+        for left in [0.004, 0.005, 0.01] {
+            *st.left.lock().unwrap() = left;
+            read_again(&shared, &["agy-1"]).await;
+            assert_eq!(turn(&shared).await.0, 429, "{left} left");
+            assert_eq!(st.asked.load(SeqCst), 2, "{left} left: asked again, turned away again");
+        }
+        // Its week read refilled, its reset the same (a reset this pool
+        // didn't claim): Google's time stands. (Replaced 2026-11-29: "a
+        // reading of the refused window under 90% used settles the
+        // refusal", by the review's rule, "a refusal Google gave is true
+        // until the time it gave"; the lead accepted that an account so
+        // refilled waits for Google's time, never looping.)
+        *st.left.lock().unwrap() = 0.95;
+        read_again(&shared, &["agy-1"]).await;
+        assert_eq!(turn(&shared).await.0, 429, "refilled by a reading alone, and the refusal settled");
+        assert_eq!(st.asked.load(SeqCst), 2);
+        let held = back(&shared, &["agy-1"], "gemini-4-neon");
+        assert!(held.is_some_and(|b| (b - st.week).abs() <= 60), "held until {held:?}, not its week's reset");
+        // Its week's next period read (its reset moved on): served again.
+        *st.reset.lock().unwrap() = Some(st.week + 7 * 86400);
+        st.out.store(false, SeqCst);
+        read_again(&shared, &["agy-1"]).await;
+        assert_eq!(turn(&shared).await, (200, "Solo".into(), None), "a new period, and still held");
+        assert_eq!(st.asked.load(SeqCst), 3);
+        assert!(shared.snapshot().account("agy-1").unwrap().bucket_refusals.is_empty());
+    }
+
+    /// A quota read asked for before Google turned an account away, its
+    /// answer coming after, settles nothing of the refusal (the refusal in
+    /// words alone, as `in_words` says it): the next turn doesn't go back
+    /// to the account that read showed with room.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn antigravity_a_read_asked_before_a_refusal_settles_nothing() {
+        struct Two {
+            out: AtomicBool,
+            asked: [AtomicUsize; 2],
+            hold: AtomicBool,
+            arrived: tokio::sync::Notify,
+            release: tokio::sync::Notify,
+            week: i64,
+        }
+        let st = Arc::new(Two {
+            out: AtomicBool::new(false),
+            asked: Default::default(),
+            hold: AtomicBool::new(false),
+            arrived: tokio::sync::Notify::new(),
+            release: tokio::sync::Notify::new(),
+            week: now() + 136 * 3600 + 54 * 60 + 39,
+        });
+        let (made, sum) = (st.clone(), st.clone());
+        let fake = Router::new()
+            .route(
+                "/v1internal:streamGenerateContent",
+                post(move |h: HeaderMap| {
+                    let st = made.clone();
+                    async move {
+                        let i = of(&token(&h));
+                        st.asked[i].fetch_add(1, SeqCst);
+                        if i == 0 && st.out.load(SeqCst) {
+                            return (StatusCode::TOO_MANY_REQUESTS, axum::Json(in_words(st.week))).into_response();
+                        }
+                        Response::builder().header("content-type", "text/event-stream").body(Body::from(ANSWERED)).unwrap()
+                    }
+                }),
+            )
+            .route(
+                "/v1internal:retrieveUserQuotaSummary",
+                post(move |h: HeaderMap| {
+                    let st = sum.clone();
+                    async move {
+                        let i = of(&token(&h));
+                        // (What it read as it was asked: 75% of agy-1's
+                        // week used, its five hours the soonest to reset.)
+                        let read = if i == 0 {
+                            gemini_models((Some(0.25), Some(st.week)), (Some(0.6), Some(now() + 2 * 3600)))
+                        } else {
+                            gemini_models((Some(0.5), Some(st.week + 86400)), (Some(0.9), Some(now() + 4 * 3600)))
+                        };
+                        if i == 0 && st.hold.swap(false, SeqCst) {
+                            st.arrived.notify_one();
+                            st.release.notified().await;
+                        }
+                        axum::Json(read)
+                    }
+                }),
+            );
+        let base = format!("http://{}", serve(fake).await);
+        let shared = pool(&base, &["Agy 1", "Agy 2"]);
+        let two = ["agy-1", "agy-2"];
+        read_again(&shared, &two).await;
+        assert_eq!(turn(&shared).await, (200, "Agy 1".into(), None));
+        // A read of agy-1 asked for, its answer held...
+        st.hold.store(true, SeqCst);
+        let reading = tokio::spawn({
+            let shared = shared.clone();
+            async move { shared.sync(Some("agy-1")).await }
+        });
+        tokio::time::timeout(std::time::Duration::from_secs(10), st.arrived.notified()).await.expect("the read reached the stand-in");
+        // ...while Google turns agy-1 away: on to agy-2.
+        st.out.store(true, SeqCst);
+        assert_eq!(turn(&shared).await, (200, "Agy 2".into(), None));
+        // The answer comes: the refusal stands, agy-1's week spent.
+        st.release.notify_one();
+        tokio::time::timeout(std::time::Duration::from_secs(10), reading).await.expect("the read ended").unwrap();
+        assert_eq!(turn(&shared).await, (200, "Agy 2".into(), None), "the read from before the refusal sent the turn back to agy-1");
+        assert_eq!([st.asked[0].load(SeqCst), st.asked[1].load(SeqCst)], [2, 2]);
+        let held = back(&shared, &["agy-1"], "gemini-4-neon");
+        assert!(held.is_some_and(|b| (b - st.week).abs() <= 60), "agy-1 held until {held:?}");
+        assert!(shared.snapshot().account("agy-1").unwrap().windows.iter().any(|w| w.name == "gemini-weekly" && w.used >= 100.0), "its week no longer shown spent");
+    }
+
+    /// A refusal in words alone ("You have exhausted your capacity on
+    /// this model. Your quota will reset after …") holds the model asked
+    /// for, not every model of the account for days: before its quota has
+    /// been read (its reads failing), and with one bucket for all its
+    /// models, Flash still serves.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn antigravity_a_refusal_in_words_holds_the_model_asked_for() {
+        for one_bucket in [false, true] {
+            let week = now() + 136 * 3600 + 54 * 60 + 39;
+            let asked = Arc::new(AtomicUsize::new(0));
+            let reads = Arc::new(AtomicUsize::new(0));
+            let (counted, read) = (asked.clone(), reads.clone());
+            let fake = Router::new()
+                .route(
+                    "/v1internal:streamGenerateContent",
+                    post(move |body: axum::body::Bytes| {
+                        let counted = counted.clone();
+                        async move {
+                            counted.fetch_add(1, SeqCst);
+                            if model_of(&body).starts_with("gemini-4-neon") {
+                                return (StatusCode::TOO_MANY_REQUESTS, axum::Json(in_words(week))).into_response();
+                            }
+                            Response::builder().header("content-type", "text/event-stream").body(Body::from(ANSWERED)).unwrap()
+                        }
+                    }),
+                )
+                .route(
+                    "/v1internal:retrieveUserQuotaSummary",
+                    post(move || {
+                        let read = read.clone();
+                        async move {
+                            read.fetch_add(1, SeqCst);
+                            if !one_bucket {
+                                return (StatusCode::SERVICE_UNAVAILABLE, "not now").into_response();
+                            }
+                            axum::Json(json!({"buckets": [bucket("all-models-weekly", "Weekly", "7d", Some(0.5), Some(week + 86400))]})).into_response()
+                        }
+                    }),
+                );
+            let base = format!("http://{}", serve(fake).await);
+            let shared = pool(&base, &["Agy A"]);
+            // (On a gateway runtime, so the read the refusal starts,
+            // `sync_soon`, runs as it does in the pool: Astra's third
+            // review, #22.)
+            shared.set_runtime(tokio::runtime::Handle::current());
+            if one_bucket {
+                read_again(&shared, &["agy-1"]).await;
+                let windows = shared.snapshot().account("agy-1").unwrap().windows.clone();
+                assert!(windows.len() == 1 && windows[0].is_shared(), "{windows:?}");
+            }
+            let before = reads.load(SeqCst);
+            shared.pool.lock().unwrap().account_mut("agy-1").unwrap().synced = None;
+            assert_eq!(turn(&shared).await.0, 429, "one bucket: {one_bucket}");
+            if one_bucket {
+                // The read the refusal starts, waited for to its end before
+                // any read of the test's own: Neon held, Flash not.
+                let deadline = std::time::Instant::now() + Duration::from_secs(10);
+                while reads.load(SeqCst) == before || shared.snapshot().account("agy-1").unwrap().synced.is_none() {
+                    assert!(std::time::Instant::now() < deadline, "the read the refusal starts never came");
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                }
+                let neon = back(&shared, &["agy-1"], "gemini-4-neon");
+                assert!(neon.is_some_and(|b| (b - week).abs() <= 60), "Neon let go by the read its refusal started: held until {neon:?}");
+                assert_eq!(back(&shared, &["agy-1"], "gemini-3-flash"), None, "Flash held by the read the Neon refusal started");
+            }
+            // The read the refusal starts (`sync_soon`), and more: a bucket
+            // for every model with room, the refusal no bucket of its own
+            // (its time not the bucket's), Neon held until its time all the
+            // same, never asked again meanwhile; Flash still serves.
+            for _ in 0..2 {
+                read_again(&shared, &["agy-1"]).await;
+                let neon = back(&shared, &["agy-1"], "gemini-4-neon");
+                assert!(neon.is_some_and(|b| (b - week).abs() <= 60), "one bucket: {one_bucket}: Neon held until {neon:?}");
+                assert_eq!(back(&shared, &["agy-1"], "gemini-3-flash"), None, "one bucket: {one_bucket}: Flash held too");
+                assert_eq!(turn(&shared).await.0, 429, "one bucket: {one_bucket}");
+            }
+            assert_eq!(asked.load(SeqCst), 1, "one bucket: {one_bucket}: Neon asked of it again, its refusal settled by a reading");
+            assert_eq!(turn_for(&shared, "gemini-3-flash").await, (200, "Agy A".into(), None), "one bucket: {one_bucket}");
+            assert_eq!(asked.load(SeqCst), 2);
+        }
+    }
+
+    /// Google's quota summary, of `buckets` (one group's), and the reset
+    /// credits it has (`banked`).
+    fn summary_of(buckets: Vec<Value>, banked: Vec<Value>) -> Value {
+        json!({"groups": [{"displayName": "Gemini Models", "buckets": buckets}], "bankedResets": banked})
+    }
+
+    /// Google's refusal of `model`'s quota until `reset`, its reason given.
+    fn quota_exhausted(model: &str, reset: i64) -> Value {
+        json!({"error": {"code": 429, "status": "RESOURCE_EXHAUSTED", "message": "Individual quota reached.", "details": [
+            {"@type": "type.googleapis.com/google.rpc.ErrorInfo", "reason": "QUOTA_EXHAUSTED", "metadata": {"model": model, "quotaResetTimeStamp": at(reset)}}
+        ]}})
+    }
+
+    /// A refusal whose time is a bucket's reset is that bucket's: a bucket
+    /// for every model refused under a Neon request has every model out with
+    /// it (what a spent shared bucket means), Flash too, until its time,
+    /// whatever the readings after say.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn antigravity_a_refusal_of_a_shared_bucket_holds_every_model() {
+        let week = now() + 136 * 3600 + 54 * 60 + 39;
+        let asked = Arc::new(AtomicUsize::new(0));
+        let counted = asked.clone();
+        let fake = Router::new()
+            .route(
+                "/v1internal:streamGenerateContent",
+                post(move |body: axum::body::Bytes| {
+                    let counted = counted.clone();
+                    async move {
+                        counted.fetch_add(1, SeqCst);
+                        // (Whatever the model: the bucket for every model is spent.)
+                        assert!(!model_of(&body).is_empty());
+                        (StatusCode::TOO_MANY_REQUESTS, axum::Json(in_words(week))).into_response()
+                    }
+                }),
+            )
+            .route("/v1internal:retrieveUserQuotaSummary", post(move || async move { axum::Json(json!({"buckets": [bucket("all-models-weekly", "Weekly", "7d", Some(0.004), Some(week))]})) }));
+        let base = format!("http://{}", serve(fake).await);
+        let shared = pool(&base, &["Agy A"]);
+        read_again(&shared, &["agy-1"]).await;
+        assert_eq!(turn(&shared).await.0, 429);
+        for _ in 0..2 {
+            read_again(&shared, &["agy-1"]).await;
+            for family in ["gemini-4-neon", "gemini-3-flash"] {
+                let held = back(&shared, &["agy-1"], family);
+                assert!(held.is_some_and(|b| (b - week).abs() <= 60), "{family} held until {held:?}");
+            }
+            assert_eq!(turn_for(&shared, "gemini-3-flash").await.0, 429);
+        }
+        assert_eq!(asked.load(SeqCst), 1, "asked again while its bucket for every model was refused");
+    }
+
+    /// Two refusals of one model under requests in flight together, of its
+    /// week (until Friday) and of its five hours (until tonight), in either
+    /// order: the later time holds, each bucket stays spent however it reads
+    /// after, and the turns go on with another account.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn antigravity_a_second_refusal_never_shortens_the_first() {
+        for week_first in [true, false] {
+            struct Held {
+                arrived: AtomicUsize,
+                both: tokio::sync::Notify,
+                go: [tokio::sync::Notify; 2],
+                asked: [AtomicUsize; 2],
+            }
+            let (week, five) = (now() + 4 * 86400, now() + 3 * 3600);
+            let st = Arc::new(Held { arrived: AtomicUsize::new(0), both: tokio::sync::Notify::new(), go: Default::default(), asked: Default::default() });
+            let (made, read) = (st.clone(), st.clone());
+            let fake = Router::new()
+                .route(
+                    "/v1internal:streamGenerateContent",
+                    post(move |h: HeaderMap| {
+                        let st = made.clone();
+                        async move {
+                            let i = of(&token(&h));
+                            st.asked[i].fetch_add(1, SeqCst);
+                            if i == 1 {
+                                return Response::builder().header("content-type", "text/event-stream").body(Body::from(ANSWERED)).unwrap();
+                            }
+                            // (agy-1: the first two held until both have come, then
+                            // each answered when the test says: the first that came
+                            // turned away for the bucket `week_first` says.)
+                            let n = st.arrived.fetch_add(1, SeqCst);
+                            if n == 1 {
+                                st.both.notify_one();
+                            }
+                            st.go[n.min(1)].notified().await;
+                            let until = if (n == 0) == week_first { week } else { five };
+                            (StatusCode::TOO_MANY_REQUESTS, axum::Json(quota_exhausted("gemini-4-neon-xhigh", until))).into_response()
+                        }
+                    }),
+                )
+                .route(
+                    "/v1internal:retrieveUserQuotaSummary",
+                    post(move |h: HeaderMap| {
+                        let _st = read.clone();
+                        async move {
+                            // (agy-1's five hours first; both its buckets read 99% used.)
+                            if of(&token(&h)) == 0 {
+                                axum::Json(gemini_models((Some(0.01), Some(week)), (Some(0.01), Some(five))))
+                            } else {
+                                axum::Json(gemini_models((Some(0.5), Some(week + 86400)), (Some(0.5), Some(now() + 4 * 3600))))
+                            }
+                        }
+                    }),
+                );
+            let base = format!("http://{}", serve(fake).await);
+            let shared = pool(&base, &["Agy 1", "Agy 2"]);
+            let two = ["agy-1", "agy-2"];
+            read_again(&shared, &two).await;
+            let turns = (tokio::spawn(turn_in(shared.clone())), tokio::spawn(turn_in(shared.clone())));
+            tokio::time::timeout(std::time::Duration::from_secs(10), st.both.notified()).await.expect("both turns at agy-1");
+            st.go[0].notify_one();
+            // (The first turn waited for to its end, its refusal kept, before
+            // the second is answered: Astra's third review, #22.)
+            let other = match tokio::time::timeout(std::time::Duration::from_secs(10), futures_util::future::select(turns.0, turns.1)).await.expect("the first turn ended") {
+                futures_util::future::Either::Left((done, other)) | futures_util::future::Either::Right((done, other)) => {
+                    assert_eq!(done.unwrap(), (200, "Agy 2".into(), None), "week first: {week_first}");
+                    other
+                }
+            };
+            st.go[1].notify_one();
+            let (status, account, _) = tokio::time::timeout(std::time::Duration::from_secs(10), other).await.expect("the turn ended").unwrap();
+            assert_eq!((status, account.as_str()), (200, "Agy 2"), "week first: {week_first}");
+            for _ in 0..2 {
+                read_again(&shared, &two).await;
+                let held = back(&shared, &["agy-1"], "gemini-4-neon");
+                assert!(held.is_some_and(|b| (b - week).abs() <= 60), "week first: {week_first}: held until {held:?}, not until Friday");
+                let spent: Vec<(String, bool)> = shared.snapshot().account("agy-1").unwrap().windows.iter().map(|w| (w.name.clone(), w.used >= 100.0)).collect();
+                assert_eq!(spent, vec![("gemini-weekly".into(), true), ("gemini-five-hour".into(), true)], "week first: {week_first}");
+                assert_eq!(turn(&shared).await, (200, "Agy 2".into(), None), "week first: {week_first}");
+            }
+            assert_eq!(st.asked[0].load(SeqCst), 2, "week first: {week_first}: agy-1 asked again");
+        }
+    }
+
+    /// A turn of agy's on a task of its own, beside another.
+    async fn turn_in(shared: Arc<Shared>) -> (u16, String, Option<String>) {
+        turn_with(&shared, "gemini-4-neon-xhigh", false).await
+    }
+
+    /// A reset this pool claims for Flash, Google's reply carrying a
+    /// summary read before Neon was turned away (its week with room): the
+    /// reply settles Flash's bucket alone, never Neon's refusal, which holds
+    /// until its time; Flash serves, Neon isn't asked again.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn antigravity_a_claims_reply_never_shortens_a_refusal() {
+        let (week, five) = (now() + 4 * 86400, now() + 3 * 3600);
+        let asked: Arc<[AtomicUsize; 2]> = Arc::new(Default::default());
+        let claimed = Arc::new(AtomicBool::new(false));
+        let (counted, made_claim, read_claim, set_claim) = (asked.clone(), claimed.clone(), claimed.clone(), claimed.clone());
+        let neon = move |used_left: f64| bucket("neon-weekly", "Gemini 4 Neon Weekly", "7d", Some(used_left), Some(week));
+        let flash = move |left: f64| json!({"bucketId": "flash-five-hour", "displayName": "Gemini 3 Flash Five Hour", "window": "5h", "remainingFraction": left, "resetTime": at(five), "models": ["gemini-3-flash"]});
+        let credit = json!({"resetId": "rst-flash", "displayLabel": "Flash reset", "remainingCount": 1, "claimable": true, "expireTime": at(now() + 10 * 86400), "bucketIds": ["flash-five-hour"]});
+        let (neon2, flash2, credit2) = (neon, flash, credit.clone());
+        let fake = Router::new()
+            .route(
+                "/v1internal:streamGenerateContent",
+                post(move |body: axum::body::Bytes| {
+                    let (counted, claimed) = (counted.clone(), made_claim.clone());
+                    async move {
+                        if model_of(&body).starts_with("gemini-4-neon") {
+                            counted[0].fetch_add(1, SeqCst);
+                            return (StatusCode::TOO_MANY_REQUESTS, axum::Json(quota_exhausted("gemini-4-neon-xhigh", week))).into_response();
+                        }
+                        counted[1].fetch_add(1, SeqCst);
+                        if !claimed.load(SeqCst) {
+                            return (StatusCode::TOO_MANY_REQUESTS, axum::Json(quota_exhausted("gemini-3-flash", five))).into_response();
+                        }
+                        Response::builder().header("content-type", "text/event-stream").body(Body::from(ANSWERED)).unwrap()
+                    }
+                }),
+            )
+            .route(
+                "/v1internal:retrieveUserQuotaSummary",
+                post(move || {
+                    let claimed = read_claim.clone();
+                    let credit = credit2.clone();
+                    async move {
+                        // (Neon's week read 99% used; Flash's five hours spent until claimed.)
+                        let flash_left = if claimed.load(SeqCst) { 1.0 } else { 0.0 };
+                        axum::Json(summary_of(vec![neon2(0.01), flash2(flash_left)], if claimed.load(SeqCst) { vec![] } else { vec![credit] }))
+                    }
+                }),
+            )
+            .route(
+                "/v1internal:claimBankedQuotaReset",
+                post(move || {
+                    let claimed = set_claim.clone();
+                    async move {
+                        claimed.store(true, SeqCst);
+                        // (Its summary read before Neon was turned away: its week with room.)
+                        axum::Json(json!({"quotaSummary": summary_of(vec![neon(0.7), flash(1.0)], vec![])}))
+                    }
+                }),
+            );
+        let base = format!("http://{}", serve(fake).await);
+        let shared = pool(&base, &["Agy A"]);
+        read_again(&shared, &["agy-1"]).await;
+        assert_eq!(turn(&shared).await.0, 429, "Neon turned away");
+        read_again(&shared, &["agy-1"]).await;
+        assert_eq!(turn_for(&shared, "gemini-3-flash").await, (200, "Agy A".into(), None), "Flash served after its reset was claimed");
+        assert!(claimed.load(SeqCst), "no reset claimed");
+        let held = back(&shared, &["agy-1"], "gemini-4-neon");
+        assert!(held.is_some_and(|b| (b - week).abs() <= 60), "Neon held until {held:?}");
+        // (And shown: its week spent after the claim's summary, never the 30%
+        // used it read before the refusal; Opus's third review, #7.)
+        let neon_week = shared.snapshot().account("agy-1").unwrap().windows.iter().find(|w| w.name == "neon-weekly").map(|w| w.used);
+        assert!(neon_week.is_some_and(|u| u >= 100.0), "Neon's week shown with room after the claim: {neon_week:?}");
+        assert_eq!(turn(&shared).await.0, 429);
+        assert_eq!(asked[0].load(SeqCst), 1, "Neon asked again, its refusal settled by the claim's reply");
+    }
+
+    /// A reading of a refused bucket that leaves out its reset (a sparse
+    /// summary), asked for before the refusal or after it, never unmarks
+    /// it: the bucket stays spent, kept with its reset, and the account
+    /// isn't asked again until the time Google gave.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn antigravity_a_sparse_reading_never_unmarks_a_refused_bucket() {
+        struct Sparse {
+            out: AtomicBool,
+            asked: [AtomicUsize; 2],
+            hold: AtomicBool,
+            arrived: tokio::sync::Notify,
+            release: tokio::sync::Notify,
+            week: i64,
+            /// What's left of agy-1's week in a sparse reading.
+            left: Mutex<f64>,
+        }
+        let st = Arc::new(Sparse {
+            out: AtomicBool::new(false),
+            asked: Default::default(),
+            hold: AtomicBool::new(false),
+            arrived: tokio::sync::Notify::new(),
+            release: tokio::sync::Notify::new(),
+            week: now() + 136 * 3600 + 54 * 60 + 39,
+            left: Mutex::new(0.25),
+        });
+        let (made, sum) = (st.clone(), st.clone());
+        let fake = Router::new()
+            .route(
+                "/v1internal:streamGenerateContent",
+                post(move |h: HeaderMap| {
+                    let st = made.clone();
+                    async move {
+                        let i = of(&token(&h));
+                        st.asked[i].fetch_add(1, SeqCst);
+                        if i == 0 && st.out.load(SeqCst) {
+                            return (StatusCode::TOO_MANY_REQUESTS, axum::Json(quota_exhausted("gemini-4-neon-xhigh", st.week))).into_response();
+                        }
+                        Response::builder().header("content-type", "text/event-stream").body(Body::from(ANSWERED)).unwrap()
+                    }
+                }),
+            )
+            .route(
+                "/v1internal:retrieveUserQuotaSummary",
+                post(move |h: HeaderMap| {
+                    let st = sum.clone();
+                    async move {
+                        let i = of(&token(&h));
+                        if i == 1 {
+                            return axum::Json(gemini_models((Some(0.5), Some(st.week + 86400)), (Some(0.9), Some(now() + 4 * 3600))));
+                        }
+                        // (agy-1 read with its week's reset left out once it's
+                        // been read in full: what's left, then nothing more.)
+                        let sparse = st.hold.load(SeqCst) || st.out.load(SeqCst);
+                        let left = *st.left.lock().unwrap();
+                        let read = gemini_models((Some(left), (!sparse).then_some(st.week)), (Some(0.6), Some(now() + 2 * 3600)));
+                        if st.hold.swap(false, SeqCst) {
+                            st.arrived.notify_one();
+                            st.release.notified().await;
+                        }
+                        axum::Json(read)
+                    }
+                }),
+            );
+        let base = format!("http://{}", serve(fake).await);
+        let shared = pool(&base, &["Agy 1", "Agy 2"]);
+        let two = ["agy-1", "agy-2"];
+        read_again(&shared, &two).await;
+        assert_eq!(turn(&shared).await, (200, "Agy 1".into(), None));
+        // A sparse read of agy-1 asked for, its answer held...
+        st.hold.store(true, SeqCst);
+        let reading = tokio::spawn({
+            let shared = shared.clone();
+            async move { shared.sync(Some("agy-1")).await }
+        });
+        tokio::time::timeout(std::time::Duration::from_secs(10), st.arrived.notified()).await.expect("the read reached the stand-in");
+        // ...while Google turns agy-1's week away: on to agy-2.
+        st.out.store(true, SeqCst);
+        assert_eq!(turn(&shared).await, (200, "Agy 2".into(), None));
+        st.release.notify_one();
+        tokio::time::timeout(std::time::Duration::from_secs(10), reading).await.expect("the read ended").unwrap();
+        let week_of = |s: &Arc<Shared>| s.snapshot().account("agy-1").unwrap().windows.iter().find(|w| w.name == "gemini-weekly").map(|w| (w.used >= 100.0, w.resets_at));
+        assert_eq!(week_of(&shared), Some((true, Some(st.week))), "its week unmarked by the sparse reading from before");
+        assert_eq!(turn(&shared).await, (200, "Agy 2".into(), None));
+        // A sparse read after the refusal, its week 99% used: the same.
+        *st.left.lock().unwrap() = 0.01;
+        read_again(&shared, &["agy-1"]).await;
+        assert_eq!(week_of(&shared), Some((true, Some(st.week))), "its week unmarked by a sparse reading after");
+        let held = back(&shared, &["agy-1"], "gemini-4-neon");
+        assert!(held.is_some_and(|b| (b - st.week).abs() <= 60), "agy-1 held until {held:?}");
+        assert_eq!(turn(&shared).await, (200, "Agy 2".into(), None));
+        assert_eq!(st.asked[0].load(SeqCst), 2, "agy-1 asked again");
+    }
+
+    /// A refusal of a model alone (its time no bucket's reset) stays shown
+    /// while it holds: a window of its own at every reading after, so the
+    /// Accounts tab and Deskbar never show the account usable for it; and
+    /// a reset this pool claims of a bucket shared by every model, which
+    /// isn't the refusal's scope, leaves it standing (Opus's third review,
+    /// #1: its window went at the read the refusal itself starts, and a
+    /// claim of the shared bucket then dropped the refusal).
+    #[tokio::test(flavor = "multi_thread")]
+    async fn antigravity_a_models_refusal_stays_shown_and_a_shared_claim_keeps_it() {
+        let (week, five) = (now() + 4 * 86400, now() + 3 * 3600);
+        struct St {
+            spent: AtomicBool,
+            claimed: AtomicBool,
+            asked: [AtomicUsize; 2],
+        }
+        let st = Arc::new(St { spent: AtomicBool::new(false), claimed: AtomicBool::new(false), asked: Default::default() });
+        let (made, read, claim) = (st.clone(), st.clone(), st.clone());
+        // (One bucket for every model, its five hours.)
+        let shared_bucket = move |left: Option<f64>| bucket("shared-5h", "5-hour", "5h", left, Some(five));
+        let credit = json!({"resetId": "rst-shared", "displayLabel": "5-hour reset", "remainingCount": 1, "claimable": true, "expireTime": at(now() + 10 * 86400), "bucketIds": ["shared-5h"]});
+        let fake = Router::new()
+            .route(
+                "/v1internal:streamGenerateContent",
+                post(move |body: axum::body::Bytes| {
+                    let st = made.clone();
+                    async move {
+                        if model_of(&body).starts_with("gemini-4-neon") {
+                            st.asked[0].fetch_add(1, SeqCst);
+                            return (StatusCode::TOO_MANY_REQUESTS, axum::Json(quota_exhausted("gemini-4-neon-xhigh", week))).into_response();
+                        }
+                        st.asked[1].fetch_add(1, SeqCst);
+                        Response::builder().header("content-type", "text/event-stream").body(Body::from(ANSWERED)).unwrap()
+                    }
+                }),
+            )
+            .route(
+                "/v1internal:retrieveUserQuotaSummary",
+                post(move || {
+                    let (st, credit) = (read.clone(), credit.clone());
+                    async move {
+                        let spent = st.spent.load(SeqCst) && !st.claimed.load(SeqCst);
+                        let banked = if spent { vec![credit] } else { vec![] };
+                        axum::Json(json!({"buckets": [shared_bucket(if spent { None } else { Some(0.5) })], "bankedResets": banked}))
+                    }
+                }),
+            )
+            .route(
+                "/v1internal:claimBankedQuotaReset",
+                post(move || {
+                    let st = claim.clone();
+                    async move {
+                        st.claimed.store(true, SeqCst);
+                        axum::Json(json!({"quotaSummary": {"buckets": [shared_bucket(Some(1.0))], "bankedResets": []}}))
+                    }
+                }),
+            );
+        let base = format!("http://{}", serve(fake).await);
+        let shared = pool(&base, &["Agy A"]);
+        read_again(&shared, &["agy-1"]).await;
+        // Neon turned away until a time no bucket resets at: Neon alone.
+        assert_eq!(turn(&shared).await.0, 429);
+        // Read again, as the pool does after: Neon held, and shown held.
+        let shown =
+            |s: &Arc<Shared>| s.snapshot().account("agy-1").unwrap().windows.iter().any(|w| w.name == "model:gemini-4-neon" && w.used >= 100.0 && w.resets_at.is_some_and(|r| (r - week).abs() <= 60));
+        for _ in 0..2 {
+            read_again(&shared, &["agy-1"]).await;
+            let held = back(&shared, &["agy-1"], "gemini-4-neon");
+            assert!(held.is_some_and(|b| (b - week).abs() <= 60), "Neon held until {held:?}");
+            assert!(shown(&shared), "Neon's refusal no longer shown: {:?}", shared.snapshot().account("agy-1").unwrap().windows);
+        }
+        // Its bucket for every model spent, a reset of it banked: a Flash
+        // turn has it claimed, and is answered.
+        st.spent.store(true, SeqCst);
+        read_again(&shared, &["agy-1"]).await;
+        assert_eq!(turn_for(&shared, "gemini-3-flash").await, (200, "Agy A".into(), None), "Flash not answered after the shared bucket's reset");
+        assert!(st.claimed.load(SeqCst), "no reset claimed");
+        // Neon's refusal, not that bucket's, stands, and is shown.
+        let held = back(&shared, &["agy-1"], "gemini-4-neon");
+        assert!(held.is_some_and(|b| (b - week).abs() <= 60), "Neon's refusal dropped by a claim of another scope: held until {held:?}");
+        assert!(shown(&shared), "Neon's refusal no longer shown after the claim");
+        assert_eq!(turn(&shared).await.0, 429);
+        assert_eq!(st.asked[0].load(SeqCst), 1, "Neon asked again");
+    }
+
+    /// A refusal is never discarded: Google's refusal of a Neon turn that
+    /// comes after this pool claimed a reset of another bucket (Flash's)
+    /// on the same account holds Neon until its time, and the turn isn't
+    /// sent there again (Astra's third review, #1: the claim moved the
+    /// account's reset revision, the refusal was dropped, and the turn
+    /// went back to the account to be turned away again).
+    #[tokio::test(flavor = "multi_thread")]
+    async fn antigravity_a_refusal_answered_across_another_buckets_claim_stands() {
+        let (week, five) = (now() + 4 * 86400, now() + 3 * 3600);
+        struct St {
+            claimed: AtomicBool,
+            asked: [AtomicUsize; 2],
+            arrived: tokio::sync::Notify,
+            go: tokio::sync::Notify,
+        }
+        let st = Arc::new(St { claimed: AtomicBool::new(false), asked: Default::default(), arrived: tokio::sync::Notify::new(), go: tokio::sync::Notify::new() });
+        let (made, read, claim) = (st.clone(), st.clone(), st.clone());
+        let neon = move |left: f64| bucket("neon-weekly", "Gemini 4 Neon Weekly", "7d", Some(left), Some(week));
+        let flash = move |left: f64| json!({"bucketId": "flash-five-hour", "displayName": "Gemini 3 Flash Five Hour", "window": "5h", "remainingFraction": left, "resetTime": at(five), "models": ["gemini-3-flash"]});
+        let credit = json!({"resetId": "rst-flash", "displayLabel": "Flash reset", "remainingCount": 1, "claimable": true, "expireTime": at(now() + 10 * 86400), "bucketIds": ["flash-five-hour"]});
+        let fake = Router::new()
+            .route(
+                "/v1internal:streamGenerateContent",
+                post(move |body: axum::body::Bytes| {
+                    let st = made.clone();
+                    async move {
+                        if model_of(&body).starts_with("gemini-4-neon") {
+                            // (The first held until the test says, Flash's
+                            // reset claimed meanwhile.)
+                            if st.asked[0].fetch_add(1, SeqCst) == 0 {
+                                st.arrived.notify_one();
+                                st.go.notified().await;
+                            }
+                            return (StatusCode::TOO_MANY_REQUESTS, axum::Json(quota_exhausted("gemini-4-neon-xhigh", week))).into_response();
+                        }
+                        st.asked[1].fetch_add(1, SeqCst);
+                        Response::builder().header("content-type", "text/event-stream").body(Body::from(ANSWERED)).unwrap()
+                    }
+                }),
+            )
+            .route(
+                "/v1internal:retrieveUserQuotaSummary",
+                post(move || {
+                    let (st, credit) = (read.clone(), credit.clone());
+                    async move {
+                        let claimed = st.claimed.load(SeqCst);
+                        axum::Json(summary_of(vec![neon(0.01), flash(if claimed { 1.0 } else { 0.0 })], if claimed { vec![] } else { vec![credit] }))
+                    }
+                }),
+            )
+            .route(
+                "/v1internal:claimBankedQuotaReset",
+                post(move || {
+                    let st = claim.clone();
+                    async move {
+                        st.claimed.store(true, SeqCst);
+                        axum::Json(json!({"quotaSummary": summary_of(vec![neon(0.01), flash(1.0)], vec![])}))
+                    }
+                }),
+            );
+        let base = format!("http://{}", serve(fake).await);
+        let shared = pool(&base, &["Agy A"]);
+        read_again(&shared, &["agy-1"]).await;
+        let neon_turn = tokio::spawn(turn_in(shared.clone()));
+        tokio::time::timeout(Duration::from_secs(10), st.arrived.notified()).await.expect("the Neon turn at agy-1");
+        // Flash's five hours spent, their reset banked: claimed, and answered.
+        assert_eq!(turn_with(&shared, "gemini-3-flash", false).await, (200, "Agy A".into(), None));
+        assert!(st.claimed.load(SeqCst), "no reset claimed");
+        // Google's answer to the Neon turn comes: its refusal stands.
+        st.go.notify_one();
+        let (status, _, _) = tokio::time::timeout(Duration::from_secs(10), neon_turn).await.expect("the Neon turn ended").unwrap();
+        assert_eq!(status, 429);
+        assert_eq!(st.asked[0].load(SeqCst), 1, "the refusal dropped, and the turn sent to agy-1 again");
+        let held = back(&shared, &["agy-1"], "gemini-4-neon");
+        assert!(held.is_some_and(|b| (b - week).abs() <= 60), "Neon held until {held:?}");
+    }
+
+    /// A reset this pool claims clears only the refusals recorded before
+    /// it was asked for: one Google gave while the claim was on its way (a
+    /// Flash turn sent before Flash's five hours ran out, answered while
+    /// their reset was being claimed) stands until its time (Astra's third
+    /// review, #2).
+    #[tokio::test(flavor = "multi_thread")]
+    async fn antigravity_a_claim_clears_only_refusals_from_before_it() {
+        let five = now() + 3 * 3600;
+        struct St {
+            spent: AtomicBool,
+            claimed: AtomicBool,
+            asked: [AtomicUsize; 2],
+            turn_at: tokio::sync::Notify,
+            turn_go: tokio::sync::Notify,
+            claim_at: tokio::sync::Notify,
+            claim_go: tokio::sync::Notify,
+        }
+        let st = Arc::new(St {
+            spent: AtomicBool::new(false),
+            claimed: AtomicBool::new(false),
+            asked: Default::default(),
+            turn_at: tokio::sync::Notify::new(),
+            turn_go: tokio::sync::Notify::new(),
+            claim_at: tokio::sync::Notify::new(),
+            claim_go: tokio::sync::Notify::new(),
+        });
+        let (made, read, claim) = (st.clone(), st.clone(), st.clone());
+        let flash = move |left: Option<f64>, reset: i64| {
+            let mut b = json!({"bucketId": "flash-five-hour", "displayName": "Gemini 3 Flash Five Hour", "window": "5h", "resetTime": at(reset), "models": ["gemini-3-flash"]});
+            if let Some(left) = left {
+                b["remainingFraction"] = json!(left);
+            }
+            b
+        };
+        let credit = json!({"resetId": "rst-flash", "displayLabel": "Flash reset", "remainingCount": 1, "claimable": true, "expireTime": at(now() + 10 * 86400), "bucketIds": ["flash-five-hour"]});
+        let fake = Router::new()
+            .route(
+                "/v1internal:streamGenerateContent",
+                post(move |h: HeaderMap| {
+                    let st = made.clone();
+                    async move {
+                        let i = of(&token(&h));
+                        if st.asked[i].fetch_add(1, SeqCst) == 0 && i == 0 {
+                            // (agy-1's first turn held: answered, turned
+                            // away, once the reset is being claimed.)
+                            st.turn_at.notify_one();
+                            st.turn_go.notified().await;
+                            return (StatusCode::TOO_MANY_REQUESTS, axum::Json(quota_exhausted("gemini-3-flash", five))).into_response();
+                        }
+                        Response::builder().header("content-type", "text/event-stream").body(Body::from(ANSWERED)).unwrap()
+                    }
+                }),
+            )
+            .route(
+                "/v1internal:retrieveUserQuotaSummary",
+                post(move |h: HeaderMap| {
+                    let (st, credit) = (read.clone(), credit.clone());
+                    async move {
+                        // (agy-2's five hours reset an hour later.)
+                        if of(&token(&h)) == 1 {
+                            return axum::Json(summary_of(vec![flash(Some(0.5), five + 3600)], vec![]));
+                        }
+                        let (spent, claimed) = (st.spent.load(SeqCst), st.claimed.load(SeqCst));
+                        let left = if claimed {
+                            Some(1.0)
+                        } else if spent {
+                            None
+                        } else {
+                            Some(0.5)
+                        };
+                        axum::Json(summary_of(vec![flash(left, five)], if spent && !claimed { vec![credit] } else { vec![] }))
+                    }
+                }),
+            )
+            .route(
+                "/v1internal:claimBankedQuotaReset",
+                post(move || {
+                    let st = claim.clone();
+                    async move {
+                        st.claim_at.notify_one();
+                        st.claim_go.notified().await;
+                        st.claimed.store(true, SeqCst);
+                        axum::Json(json!({"quotaSummary": summary_of(vec![flash(Some(1.0), five)], vec![])}))
+                    }
+                }),
+            );
+        let base = format!("http://{}", serve(fake).await);
+        let shared = pool(&base, &["Agy 1", "Agy 2"]);
+        let two = ["agy-1", "agy-2"];
+        read_again(&shared, &two).await;
+        // A Flash turn at agy-1 (its five hours the sooner to reset), its
+        // answer held...
+        let first = tokio::spawn({
+            let shared = shared.clone();
+            async move { turn_with(&shared, "gemini-3-flash", false).await }
+        });
+        tokio::time::timeout(Duration::from_secs(10), st.turn_at.notified()).await.expect("the turn at agy-1");
+        // ...while agy-1's five hours run out (used elsewhere) and their
+        // reset is claimed...
+        st.spent.store(true, SeqCst);
+        read_again(&shared, &["agy-1"]).await;
+        let claiming = tokio::spawn({
+            let shared = shared.clone();
+            async move { shared.redeem("agy-1").await }
+        });
+        tokio::time::timeout(Duration::from_secs(10), st.claim_at.notified()).await.expect("the claim at Google");
+        // ...Google turns the turn away: on to agy-2.
+        st.turn_go.notify_one();
+        let (status, account, _) = tokio::time::timeout(Duration::from_secs(10), first).await.expect("the turn ended").unwrap();
+        assert_eq!((status, account.as_str()), (200, "Agy 2"));
+        // The claim done: the refusal Google gave while it was on its way
+        // stands.
+        st.claim_go.notify_one();
+        tokio::time::timeout(Duration::from_secs(10), claiming).await.expect("the claim ended").unwrap().expect("claimed");
+        assert!(st.claimed.load(SeqCst));
+        let kept = shared.snapshot().account("agy-1").unwrap().bucket_refusals.get("flash-five-hour").map(|r| r.until);
+        assert!(kept.is_some_and(|u| (u - five).abs() <= 60), "the refusal given while the claim was on its way cleared: {kept:?}");
+        assert_eq!(turn_for(&shared, "gemini-3-flash").await, (200, "Agy 2".into(), None), "sent to agy-1, whose refusal from after the claim was asked for stands");
+        assert_eq!(st.asked[0].load(SeqCst), 1, "agy-1 asked again");
+    }
+
+    /// Two refusals of one bucket under turns in flight together, Google's
+    /// times 14 minutes either side of the bucket's reset as read, in
+    /// either order: both are the bucket's (matched by its reset as read,
+    /// never by the first refusal's time), the later time holds, and every
+    /// model of the bucket is out until then (Astra's third review, #5:
+    /// the first time put in place of the bucket's reset, the second
+    /// missed it by 28 minutes and held Neon alone, Flash let back 28
+    /// minutes early). The first turn is waited for to its end, its
+    /// refusal kept, before the second is answered.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn antigravity_two_refusals_of_one_bucket_both_take_it() {
+        for early_first in [true, false] {
+            struct Held {
+                arrived: AtomicUsize,
+                both: tokio::sync::Notify,
+                go: [tokio::sync::Notify; 2],
+            }
+            let noon = now() + 4 * 3600;
+            let (early, late) = (noon - 14 * 60, noon + 14 * 60);
+            let st = Arc::new(Held { arrived: AtomicUsize::new(0), both: tokio::sync::Notify::new(), go: Default::default() });
+            let made = st.clone();
+            let fake = Router::new()
+                .route(
+                    "/v1internal:streamGenerateContent",
+                    post(move |h: HeaderMap| {
+                        let st = made.clone();
+                        async move {
+                            if of(&token(&h)) == 1 {
+                                return Response::builder().header("content-type", "text/event-stream").body(Body::from(ANSWERED)).unwrap();
+                            }
+                            let n = st.arrived.fetch_add(1, SeqCst);
+                            if n == 1 {
+                                st.both.notify_one();
+                            }
+                            st.go[n.min(1)].notified().await;
+                            let until = if (n == 0) == early_first { early } else { late };
+                            (StatusCode::TOO_MANY_REQUESTS, axum::Json(quota_exhausted("gemini-4-neon-xhigh", until))).into_response()
+                        }
+                    }),
+                )
+                .route(
+                    "/v1internal:retrieveUserQuotaSummary",
+                    post(move |h: HeaderMap| async move {
+                        // (agy-1: one week for every Gemini model, resetting
+                        // at noon, 99% used.)
+                        if of(&token(&h)) == 0 {
+                            axum::Json(json!({"groups": [{"displayName": "Gemini Models", "buckets": [bucket("gemini-weekly", "Weekly", "7d", Some(0.01), Some(noon))]}]}))
+                        } else {
+                            axum::Json(gemini_models((Some(0.5), Some(noon + 86400)), (Some(0.5), Some(now() + 5 * 3600))))
+                        }
+                    }),
+                );
+            let base = format!("http://{}", serve(fake).await);
+            let shared = pool(&base, &["Agy 1", "Agy 2"]);
+            read_again(&shared, &["agy-1", "agy-2"]).await;
+            let turns = (tokio::spawn(turn_in(shared.clone())), tokio::spawn(turn_in(shared.clone())));
+            tokio::time::timeout(Duration::from_secs(10), st.both.notified()).await.expect("both turns at agy-1");
+            st.go[0].notify_one();
+            let other = match tokio::time::timeout(Duration::from_secs(10), futures_util::future::select(turns.0, turns.1)).await.expect("the first turn ended") {
+                futures_util::future::Either::Left((done, other)) | futures_util::future::Either::Right((done, other)) => {
+                    assert_eq!(done.unwrap(), (200, "Agy 2".into(), None), "early first: {early_first}");
+                    other
+                }
+            };
+            st.go[1].notify_one();
+            let (status, account, _) = tokio::time::timeout(Duration::from_secs(10), other).await.expect("the second turn ended").unwrap();
+            assert_eq!((status, account.as_str()), (200, "Agy 2"), "early first: {early_first}");
+            for family in ["gemini-4-neon", "gemini-3-flash"] {
+                let held = back(&shared, &["agy-1"], family);
+                assert!(held.is_some_and(|b| (b - late).abs() <= 60), "early first: {early_first}: {family} held until {held:?}, not until the later refusal's time");
+            }
+        }
+    }
 }

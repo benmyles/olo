@@ -73,6 +73,19 @@ impl Paces {
     }
 }
 
+/// Until when each model family's requests are refused: a refusal of the
+/// family's own, or of a bucket of its (`Account::bucket_refusals`).
+fn model_blocked(a: &crate::model::Account) -> std::collections::BTreeMap<String, i64> {
+    let mut blocked = a.model_cooldowns.clone();
+    for r in a.bucket_refusals.values() {
+        for family in &r.models {
+            let until = blocked.entry(family.clone()).or_insert(r.until);
+            *until = (*until).max(r.until);
+        }
+    }
+    blocked
+}
+
 /// The pool as its meters say it: each account's quotas, and where they
 /// stood as far back as an hour.
 pub fn of(p: &Pool, paused: &[Provider], paces: &Paces, pid: u32) -> PoolMeters {
@@ -88,8 +101,10 @@ pub fn of(p: &Pool, paused: &[Provider], paces: &Paces, pid: u32) -> PoolMeters 
             provider: provider(a.provider).into(),
             enabled: a.enabled,
             signed_out: a.signed_out.clone(),
-            blocked_until: a.cooldown_until,
-            model_blocked: a.model_cooldowns.clone(),
+            // (What holds it up, its buckets' refusals with the rest: one
+            // shared by every model holds every request.)
+            blocked_until: a.cooldown_until.into_iter().chain(a.bucket_refusals.values().filter(|r| r.models.is_empty()).map(|r| r.until)).max(),
+            model_blocked: model_blocked(a),
             in_flight: p.in_flight.get(&a.id).copied().unwrap_or(0),
             last_used: a.last_used,
             synced: a.synced,

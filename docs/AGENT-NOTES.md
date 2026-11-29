@@ -794,6 +794,47 @@ session gets its own…"). Look for it with `ss -ltnp` before and after a
 test of anything that listens, and read a test program's log for what
 it tried.
 
+### Whether an agy goes through the pool, and what the pool's traces say (2026-11-29)
+
+An `agy` uses the Token Pool only with the pool's proxy and certificate
+in its own environment: `HTTPS_PROXY` (the proxy, 17892) and
+`AGY_CA_CERT`, from `~/.config/olo/pool-agy.env`. An interactive shell
+gets them through `pool-agy.sh`'s `agy` wrapper; `olo agent start agy`
+runs `env … agy` straight in its tab, no shell, so its children have them
+only where the agents service adds them (`inject_pool_agy_env_async`,
+which also adds nothing when the file is missing or a launch sets its
+own proxy). Without them agy goes straight to Google on its own sign-in,
+whatever the pool knows of that account's quota. The check is the running
+agy's own environment: `HTTPS_PROXY` and `AGY_CA_CERT` in
+`/proc/PID/environ` (its PID from `olo agent status`), not which build
+of a helper names the file; and then the pool serving Antigravity (with
+no usable account for it, the proxy lets agy through on its own sign-in:
+`intercept::request`, `Shared::routes`).
+
+What the pool keeps of its requests: `~/.local/state/olo/pool-activity.json`
+counts each minute's attempts on an account, by client, for a day (a
+refused attempt that moved on included, as failed); a request the pool
+answers itself before choosing an account (every account out) is in no
+minute there. The Accounts tab's "N failed" is only `Outcome::Failed` of
+an account's recent requests, never a 429 that moved on (`RateLimited`).
+`olo-pool-host` installs no tracing subscriber: its `tracing` lines (its
+choices, its refusals) go nowhere, and its service's journal
+(`olo-logs --print --program olo-pool-host`) has only what it writes to
+stderr itself (its proxy failing to start, for one).
+
+### Running a test on the code before a change, with no `patch` (2026-11-29)
+
+This host has no `patch` program (`patch: command not found`), and a
+builder's brief refuses `git apply` with git's other writing commands, so
+"shown failing on the code as it was" is done by hand: keep a copy of each
+file the change touches before you change it (or rebuild it from a saved
+copy and the change's diff, each hunk's new side found exactly once and
+replaced by its old side), put the old files in the tree for one test run
+under a shell `trap` that copies the current ones back on exit, and `cmp`
+each against its copy afterwards. A test the old code can't build (it
+calls something the change added) gets a variant for that run, the
+difference stated beside its output.
+
 ### Nothing is committed while a push-then-publish runs
 
 `tools/publish-release.sh` publishes at HEAD as it is when its turn

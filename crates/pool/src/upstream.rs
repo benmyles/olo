@@ -622,8 +622,12 @@ fn parse_agy_available_models(d: &Value) -> Vec<Window> {
             .and_modify(|w| {
                 // Keep (used, resets_at) paired from the tightest of the
                 // model's ids instead of mixing max used from one with
-                // earliest reset from another.
-                let replace = used > w.used || ((used - w.used).abs() < 1e-6 && resets_at.is_some() && w.resets_at.is_none_or(|cur| resets_at.unwrap() < cur));
+                // earliest reset from another: the most used, as reported
+                // (a sliver left is not spent: taken for a tie within a
+                // millionth, a spent id's later reset went, by the order the
+                // ids came in; Astra's second review), and of two the same,
+                // the sooner reset.
+                let replace = used > w.used || (used == w.used && resets_at.is_some_and(|r| w.resets_at.is_none_or(|cur| r < cur)));
                 if replace {
                     w.used = used;
                     w.resets_at = resets_at;
@@ -1272,11 +1276,43 @@ pub fn parse_go_duration(s: &str) -> Option<i64> {
     Some((total.ceil() as i64).max(1))
 }
 
+/// The longest a moment's capacity or rate pressure is waited out
+/// (seconds): a refusal that says to wait longer is the quota's.
+pub const CAPACITY_MOST: i64 = 60;
+
+/// How long a refusal's words (lower case) say until the quota comes back
+/// ("Your quota will reset after 136h54m39s.", "resets in 2h"), if they do.
+fn said_reset(words: &str) -> Option<i64> {
+    words.match_indices("reset").find_map(|(at, _)| {
+        let rest = words[at + "reset".len()..].strip_prefix('s').unwrap_or(&words[at + "reset".len()..]).trim_start();
+        let rest = rest.strip_prefix("after ").or_else(|| rest.strip_prefix("in "))?;
+        rest.split_whitespace().next().map(|d| d.trim_end_matches(|c: char| !c.is_ascii_alphanumeric())).and_then(parse_go_duration)
+    })
+}
+
 /// Inspect an Antigravity HTTP 429 JSON error body (and `retry-after` header)
 /// to distinguish account/model `QUOTA_EXHAUSTED` from transient
 /// `MODEL_CAPACITY_EXHAUSTED` / `RATE_LIMIT_EXCEEDED` and extract reset
 /// timestamp / backoff delay. Returns `None` for unrecognized 429 bodies so
 /// transient or unrelated errors pass through without altering quota meters.
+///
+/// A body with no reason is read by its words: words that say the quota
+/// resets later than [`CAPACITY_MOST`] are the quota's, whatever else they
+/// say ("You have exhausted your capacity on this model. Your quota will
+/// reset after 136h54m39s.", "Too many requests. Your quota will reset
+/// after …"); otherwise rate-limit or capacity words are a moment's
+/// pressure, whatever advice about the quota comes with them ("Rate limit
+/// exceeded. Check your quota."), and the quota's words ("Individual quota
+/// reached.") are the quota, of the model asked for (the words name none).
+/// When the quota's refusal ends: its reset as Google's fields give it
+/// (`quotaResetTimeStamp`, `quotaResetDelay`), else the latest of the other
+/// times it gives (`RetryInfo`, `retry-after`, its words), bounded at 31
+/// days (`model::REFUSAL_MOST`). What it holds isn't decided here: the
+/// model named (by its field, or the one asked for) is the refusal's
+/// subject, and its scope is `gateway::Shared::keep_agy_refusal`'s: the
+/// bucket whose reset its time is, every model of that bucket out with it,
+/// a bucket shared by every model included (a spent shared bucket is spent
+/// for all of them), else the model alone.
 pub fn agy_rejection(h: &axum::http::HeaderMap, body: &[u8], family: &str, now: i64) -> Option<AgyRejection> {
     let parsed: Option<Value> = serde_json::from_slice(body).ok();
     let err = parsed.as_ref().and_then(|v| if let Some(arr) = v.as_array() { arr.first().and_then(|e| e.get("error")).or_else(|| arr.first()) } else { v.get("error").or(Some(v)) });
@@ -1287,6 +1323,11 @@ pub fn agy_rejection(h: &axum::http::HeaderMap, body: &[u8], family: &str, now: 
     let mut reset_ts: Option<i64> = None;
     let mut reset_delay: Option<i64> = None;
     let mut named_model: Option<String> = None;
+    // (What the words say: when it resets, whether they alone said it was
+    // the quota, and whether they say it's of "this model".)
+    let mut words_reset: Option<i64> = None;
+    let mut by_words = false;
+    let mut this_model = false;
     if let Some(err) = err {
         for d in err["details"].as_array().into_iter().flatten() {
             let ty = d["@type"].as_str().unwrap_or("");
@@ -1319,15 +1360,24 @@ pub fn agy_rejection(h: &axum::http::HeaderMap, body: &[u8], family: &str, now: 
                 }
             }
         }
-        if !explicit_quota
-            && !capacity_only
-            && let Some(msg) = err["message"].as_str()
-        {
+        if let Some(msg) = err["message"].as_str() {
             let l = msg.to_ascii_lowercase();
-            if l.contains("capacity") || l.contains("rate limit") || l.contains("too many requests") {
-                capacity_only = true;
-            } else if l.contains("quota") && (l.contains("exhausted") || l.contains("exceeded") || l.contains("limit")) {
-                quota_evidence = true;
+            words_reset = said_reset(&l);
+            this_model = l.contains("this model");
+            if !explicit_quota && !capacity_only {
+                // (Google says "capacity" of a spent quota too, which was
+                // read as a moment's and tried again in 15 s, the quota
+                // resetting in days; a rate limit that mentions the quota
+                // stays a rate limit.)
+                let rate = l.contains("rate limit") || l.contains("rate-limit") || l.contains("too many requests");
+                let quota = l.contains("quota") && (l.contains("exhausted") || l.contains("exceeded") || l.contains("limit") || l.contains("reached"));
+                let quota_resets_later = l.contains("quota") && words_reset.is_some_and(|s| s > CAPACITY_MOST);
+                if quota_resets_later || (quota && !rate && !l.contains("capacity")) {
+                    quota_evidence = true;
+                    by_words = true;
+                } else if rate || l.contains("capacity") {
+                    capacity_only = true;
+                }
             }
         }
     }
@@ -1338,14 +1388,29 @@ pub fn agy_rejection(h: &axum::http::HeaderMap, body: &[u8], family: &str, now: 
     if explicit_quota {
         capacity_only = false;
     }
+    // (A deadline past what a time can hold, from a malformed duration, is
+    // no deadline: the next one that is.)
+    let after = |secs: i64| now.checked_add(secs);
     let until = if capacity_only {
-        let secs = retry_delay.or_else(|| header_retry.map(|t| (t - now).max(1))).unwrap_or(15).clamp(2, 60);
+        let secs = retry_delay.or_else(|| header_retry.map(|t| t.saturating_sub(now).max(1))).or(words_reset).unwrap_or(15).clamp(2, CAPACITY_MOST);
         now + secs
     } else {
-        reset_ts.or_else(|| reset_delay.map(|s| now + s)).or_else(|| retry_delay.map(|s| now + s)).or(header_retry).unwrap_or(now + 60)
+        // (Without the quota's own reset, the latest of the times it gives:
+        // a wait shorter than the reset its words state is no time the
+        // quota is back. Astra's second review.)
+        let latest = [retry_delay.and_then(after), header_retry, words_reset.and_then(after)].into_iter().flatten().max();
+        // (Bounded: `model::REFUSAL_MOST`, 31 days, says what Google has
+        // been seen to send.)
+        crate::model::refusal_bound(reset_ts.or_else(|| reset_delay.and_then(after)).or(latest).unwrap_or(now + 60), now)
     };
+    // (A refusal by its words alone, or one whose words say "on this model",
+    // names no model: the one asked for is its subject. It holds that model
+    // alone, never the account's every model, unless its time is a bucket's
+    // reset: then the bucket's, every model of it with it, a bucket shared
+    // by every model included (`gateway::Shared::keep_agy_refusal`; the
+    // lead's decision, 2026-11-29).)
     let model_family = named_model.clone().unwrap_or_else(|| family.to_owned());
-    let model_only = !model_family.is_empty() && (named_model.is_some() || capacity_only);
+    let model_only = !model_family.is_empty() && (named_model.is_some() || capacity_only || by_words || this_model);
     Some(AgyRejection { until, model_only, model_family, capacity_only })
 }
 
@@ -1927,5 +1992,146 @@ mod tests {
         // Claude's and Codex's requests keep their kinds.
         assert_eq!(crate::model::request_family(Provider::Claude, "claude-sonnet-4-6"), "sonnet");
         assert_eq!(crate::model::request_family(Provider::Codex, "gpt-6-astra[1m]"), "gpt-6-astra");
+    }
+
+    /// An Antigravity reading is what Google reports, a sliver left
+    /// included (whether it still serves there is Google's to say, by a
+    /// refusal: `gateway::Shared::reconcile_agy_windows`), and the tightest
+    /// of a model's ids keeps its own reset.
+    #[test]
+    fn antigravity_readings_are_as_reported() {
+        let summary = json!({"groups": [{"displayName": "Gemini Models", "buckets": [
+            {"bucketId": "gemini-weekly", "displayName": "Weekly", "window": "7d", "remainingFraction": 0.004, "resetTime": "2026-12-04T22:12:00Z"},
+            {"bucketId": "gemini-five-hour", "displayName": "Five Hour", "window": "5h", "remainingFraction": 0.005, "resetTime": "2026-11-29T08:00:00Z"}
+        ]}]});
+        let (ws, _) = parse_usage(Provider::Antigravity, &summary);
+        assert_eq!(ws[0].label, "Gemini Models Weekly");
+        assert_eq!(ws[1].label, "Gemini Models Five Hour");
+        assert!((ws[0].used - 99.6).abs() < 1e-9 && (ws[1].used - 99.5).abs() < 1e-9, "{ws:?}");
+        assert_eq!(ws[0].models, vec!["gemini"], "the group's, every Gemini model's");
+        // The model list's ids of one model: the tightest (nothing left,
+        // until Friday) is kept with its reset, not a sliver's tonight.
+        let avail = json!({"models": {
+            "gemini-4-neon-high": {"quotaInfo": {"remainingFraction": 0.0, "resetTime": "2026-12-04T22:12:00Z"}},
+            "gemini-4-neon-low": {"quotaInfo": {"remainingFraction": 0.004, "resetTime": "2026-11-29T20:00:00Z"}}
+        }});
+        let ws = parse_usage(Provider::Antigravity, &avail).0;
+        assert_eq!(ws.len(), 1, "{ws:?}");
+        assert_eq!((ws[0].used, ws[0].resets_at), (100.0, timestamp(&json!("2026-12-04T22:12:00Z"))));
+        // However little another id has left, and in either order: a reset
+        // goes with the tightest reading alone, never with one a hair under
+        // it (Astra's second review, 2026-11-29, #17).
+        let friday = (100.0, timestamp(&json!("2026-12-04T22:12:00Z")));
+        for (first, second) in [("gemini-4-neon-high", "gemini-4-neon-low"), ("gemini-4-neon-low", "gemini-4-neon-high")] {
+            let mut models = serde_json::Map::new();
+            for id in [first, second] {
+                let qi = if id.ends_with("high") {
+                    json!({"remainingFraction": 0.0, "resetTime": "2026-12-04T22:12:00Z"})
+                } else {
+                    json!({"remainingFraction": 0.000000001, "resetTime": "2026-11-29T20:00:00Z"})
+                };
+                models.insert(id.to_owned(), json!({"quotaInfo": qi}));
+            }
+            let ws = parse_usage(Provider::Antigravity, &json!({"models": models})).0;
+            assert_eq!((ws[0].used, ws[0].resets_at), friday, "{first} first: {ws:?}");
+        }
+    }
+
+    /// Google's word that an account's quota is spent (what agy shows as
+    /// "Individual quota reached … Resets in 136h54m39s") is read as that in
+    /// each shape it comes in, of the model asked for where it names none;
+    /// a moment's pressure stays a moment's, whatever it says of the quota;
+    /// and when it resets, Google's fields first, then its words.
+    #[test]
+    fn antigravity_reads_a_quota_refusal_in_each_shape() {
+        let t = 1_000_000;
+        let left = 136 * 3600 + 54 * 60 + 39;
+        let reset = chrono::DateTime::from_timestamp(t + left, 0).unwrap().to_rfc3339();
+        let said = |message: &str, details: Value| json!({"error": {"code": 429, "status": "RESOURCE_EXHAUSTED", "message": message, "details": details}});
+        let reached = "Individual quota reached. Please upgrade your subscription to increase your limits.";
+        let in_days = "You have exhausted your capacity on this model. Your quota will reset after 136h54m39s.";
+        let retry = |delay: &str| json!({"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": delay});
+        let neon = "gemini-4-neon".to_owned();
+        // (What it is, then what it should be read as: capacity only, the
+        // model only, which, until when.)
+        let cases = [
+            // As Cloud Code says it: its reason, the model, its reset.
+            (
+                "the full refusal",
+                said(
+                    reached,
+                    json!([{"@type": "type.googleapis.com/google.rpc.ErrorInfo", "reason": "QUOTA_EXHAUSTED", "metadata": {"model": "gemini-4-neon-xhigh", "quotaResetDelay": "136h54m39.25s", "quotaResetTimeStamp": reset}}, retry("492879.25s")]),
+                ),
+                (false, true, neon.clone(), t + left),
+            ),
+            // Its words alone: the model asked for, never the whole account.
+            ("its words and a wait", said(reached, json!([retry("492879.25s")])), (false, true, neon.clone(), t + left + 1)),
+            // "Capacity" of a quota that resets in days: the quota, of this
+            // model, until then (15 s of capacity before round 1, then the
+            // account's every model for days).
+            ("capacity of a quota resetting in days", said(in_days, json!([])), (false, true, neon.clone(), t + left)),
+            ("its quota resetting in 2h", said("Your quota resets in 2h.", json!([])), (false, true, neon.clone(), t + 7200)),
+            // A moment's: capacity, a rate limit whatever it says of the
+            // quota, a quota "reset" sooner than a capacity's wait.
+            ("no capacity", said("No capacity available for model gemini-4-neon-xhigh on the server", json!([])), (true, true, neon.clone(), t + 15)),
+            ("a rate limit, and advice", said("Rate limit exceeded. Check your quota.", json!([])), (true, true, neon.clone(), t + 15)),
+            ("capacity, its quota back in 5 s", said("You have exhausted your capacity on this model. Your quota will reset after 5s.", json!([])), (true, true, neon.clone(), t + 5)),
+            // Its reason and only words for when: the words (a minute before).
+            ("its reason, its words for when", said(in_days, json!([{"@type": "type.googleapis.com/google.rpc.ErrorInfo", "reason": "QUOTA_EXHAUSTED"}])), (false, true, neon.clone(), t + left)),
+            // A wait shorter than the reset its words state never shortens
+            // the quota's time: the later of what it says (30 s before,
+            // the account tried at every turn while its quota was gone).
+            ("a short wait and its words", said(in_days, json!([retry("30s")])), (false, true, neon.clone(), t + left)),
+            // A quota reset stated later than a moment's wait is the
+            // quota's, whatever rate words come with it (a minute's
+            // capacity before); a rate limit with a hyphen is still one
+            // (quota before); "Individual quota reached" alone is the
+            // quota's word (passed by before: agy stopped on it with
+            // another account free); Astra's and Opus's second reviews.
+            ("too many requests, its quota back in days", said("Too many requests. Your quota will reset after 136h54m39s.", json!([])), (false, true, neon.clone(), t + left)),
+            ("a rate-limit, and advice", said("Rate-limit exceeded. Check your quota.", json!([])), (true, true, neon.clone(), t + 15)),
+            ("individual quota reached, a wait", said("Individual quota reached.", json!([retry("90s")])), (false, true, neon.clone(), t + 90)),
+        ];
+        let read =
+            |body: &Value| agy_rejection(&axum::http::HeaderMap::new(), &serde_json::to_vec(body).unwrap(), "gemini-4-neon", t).map(|r| (r.capacity_only, r.model_only, r.model_family, r.until));
+        let got: Vec<_> = cases.iter().map(|(what, body, _)| (*what, read(body))).collect();
+        let want: Vec<_> = cases.iter().map(|(what, _, read)| (*what, Some(read.clone()))).collect();
+        assert_eq!(got, want);
+    }
+
+    /// A refusal's time is bounded at 31 days (`REFUSAL_MOST`): Google has
+    /// been seen to say a week's quota resets in 136h54m39s, a week at
+    /// most. A year's `retry-after`, or a reset in milliseconds read as
+    /// seconds, holds no account for good, now that no reading shortens a
+    /// refusal (Opus's third review, #3).
+    #[test]
+    fn antigravity_a_refusals_time_is_bounded() {
+        let t = 1_000_000;
+        let most = t + 31 * 86400;
+        let mut year = axum::http::HeaderMap::new();
+        year.insert("retry-after", "31536000".parse().unwrap());
+        let retry = json!({"error": {"code": 429, "message": "Individual quota reached.", "details": [
+            {"@type": "type.googleapis.com/google.rpc.ErrorInfo", "reason": "QUOTA_EXHAUSTED", "metadata": {}},
+            {"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": "90s"}
+        ]}});
+        assert_eq!(agy_rejection(&year, &serde_json::to_vec(&retry).unwrap(), "gemini-4-neon", t).unwrap().until, most, "a year's retry-after");
+        let ms = json!({"error": {"code": 429, "details": [
+            {"@type": "type.googleapis.com/google.rpc.ErrorInfo", "reason": "QUOTA_EXHAUSTED", "metadata": {"quotaResetTimeStamp": "1796500000000"}}
+        ]}});
+        assert_eq!(agy_rejection(&axum::http::HeaderMap::new(), &serde_json::to_vec(&ms).unwrap(), "gemini-4-neon", t).unwrap().until, most, "a reset in milliseconds");
+    }
+
+    /// A refusal's wait past what a time can hold is no deadline: the next
+    /// one that is, never one that overflows.
+    #[test]
+    fn antigravity_a_wait_past_any_time_is_none() {
+        let t = 1_000_000;
+        let read = |body: Value| agy_rejection(&axum::http::HeaderMap::new(), &serde_json::to_vec(&body).unwrap(), "gemini-4-neon", t).unwrap().until;
+        assert_eq!(read(json!({"error": {"code": 429, "message": "Your quota will reset after 9999999999999999999h."}})), t + 60);
+        let huge = json!({"error": {"code": 429, "message": "Individual quota reached.", "details": [
+            {"@type": "type.googleapis.com/google.rpc.ErrorInfo", "reason": "QUOTA_EXHAUSTED", "metadata": {"quotaResetDelay": "9999999999999999999h"}},
+            {"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": "90s"}
+        ]}});
+        assert_eq!(read(huge), t + 90);
     }
 }

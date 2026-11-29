@@ -1782,6 +1782,7 @@ async fn unreachable_keeper_allows_local_claim_and_not_running_keeps_pending_cla
         family: "opus".into(),
         at: now() - 30,
         tried_at: now() - 30,
+        asked_ms: 0,
     });
     let desk_b = Shared::new(saved_b, None, up, || {});
     desk_b.set_claimer(Some(Arc::new(|_, _| Box::pin(async { Err(Claimed::Unreachable("The Token Pool isn’t running here.".into())) }))));

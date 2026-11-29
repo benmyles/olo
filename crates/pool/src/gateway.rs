@@ -45,7 +45,8 @@ pub use hosted::{Carried, CarriedAccount, ClaimAsk, Claimer, Hosting, Lender};
 use crate::{
     activity::Activity,
     model::{
-        Account, ClearedScope, Credential, ObservedLimit, Outcome, PendingRemoteClaim, Provider, RemoteClaim, RemoteClaimRecord, Request, Usage, Window, model_family, now, request_family, today,
+        Account, BucketRefusal, ClearedScope, Credential, ObservedLimit, Outcome, PendingRemoteClaim, Provider, RemoteClaim, RemoteClaimRecord, Request, Usage, Window, model_family, now,
+        request_family, today,
     },
     schedule,
     store::{Saved, Store},
@@ -395,6 +396,34 @@ const SYNC_EVERY: i64 = 5 * 60;
 const CREDITS_EVERY: i64 = 30 * 60;
 /// The longest wait after the provider asks the pool to slow down.
 const SYNC_BACKOFF_MAX: i64 = 30 * 60;
+/// How near a bucket's reset is to the time of a refusal for the refusal
+/// to be the bucket's (seconds), and how far it moves and is still the
+/// same period's (Google's two clocks for one reset differ by seconds).
+const BUCKET_SAME: u64 = 900;
+
+/// What a reset of a time unknown here is ordered after: a keeper's, first
+/// heard of in its "already ready" (`RemoteClaim::AlreadyReady`), or one
+/// of a claim asked for before claims were stamped. It clears only the
+/// refusals of a time unknown too (recorded before refusals were stamped,
+/// `BucketRefusal::at`, `Account::cooldown_at`, `model_cooldown_at`), never
+/// one this pool recorded (Astra's third review, #2: a keeper's reset of
+/// Monday, first heard of on Wednesday, cleared Tuesday's refusal).
+const UNORDERED: i64 = 1;
+
+/// The window that shows a refusal of `family` alone (none: of every
+/// model) until `until`: spent, named `model:<family>` (`quota`).
+fn refusal_window(family: &str, until: i64) -> Window {
+    if family.is_empty() {
+        Window { name: "quota".to_owned(), label: "Quota".to_owned(), used: 100.0, resets_at: Some(until), models: Vec::new() }
+    } else {
+        Window { name: format!("model:{family}"), label: family.to_owned(), used: 100.0, resets_at: Some(until), models: vec![family.to_owned()] }
+    }
+}
+
+/// A refusal kept on an account (`Shared::keep_agy_refusal`), as the copy
+/// at work is told it (`Late::Seen`): the window it marked or made, and
+/// the account's cooldown, a model's, or a bucket's refusal.
+type KeptRefusal = (Vec<Window>, Option<i64>, Option<(String, i64)>, Option<(String, BucketRefusal)>);
 
 impl Shared {
     /// The TCP port this gateway actually bound to (or 0 if not listening).
@@ -1779,7 +1808,7 @@ impl Shared {
             let claimer = self.claimer().ok_or_else(|| Claimed::NotNow(format!("This account’s reset credits are claimed by {keeper}, which keeps its sign-in.")))?;
             let op_id = crate::store::new_uuid();
             let observed = self.observed_limit_for_account(id, &keeper);
-            let t = now();
+            let (t, asked) = (now(), now_ms());
             // Persist the pending remote op BEFORE dispatching to the keeper so
             // cancellation or crash mid-RPC reconciles the exact op_id on retry.
             self.persist_pending_remote_claim(PendingRemoteClaim {
@@ -1791,13 +1820,14 @@ impl Shared {
                 family: String::new(),
                 at: t,
                 tried_at: t,
+                asked_ms: asked,
             })
             .await?;
             let ask = ClaimAsk::Account { id: id.to_owned(), credit: credit.map(str::to_owned), op_id: op_id.clone(), timeout_secs: Some(90), reconcile_only: false, observed };
             match claimer(keeper.clone(), ask).await {
                 Ok(claim) => {
                     self.clear_pending_remote_claim(provider, &op_id).await;
-                    let _ = self.apply_remote_claim(&keeper, claim, "", &HashMap::new());
+                    let _ = self.apply_remote_claim(&keeper, claim, "", &HashMap::new(), asked);
                     return Ok(());
                 }
                 Err(Claimed::Unsupported(_)) => {
@@ -2083,7 +2113,7 @@ impl Shared {
         match claimer(pending.keeper.clone(), ask).await {
             Ok(claim) => {
                 self.clear_pending_remote_claim(provider, &pending.op_id).await;
-                Ok(self.apply_remote_claim(&pending.keeper, claim, family, tried))
+                Ok(self.apply_remote_claim(&pending.keeper, claim, family, tried, pending.asked_ms))
             }
             Err(Claimed::NoRecord(_) | Claimed::Refused(_) | Claimed::Unsupported(_)) => {
                 // Keeper explicitly confirmed this op_id did not spend a credit: safe to clear!
@@ -2098,59 +2128,141 @@ impl Shared {
         }
     }
 
+    /// Google's refusal of `family` on `a` until `until`, kept (under the
+    /// pool's lock, as it's decided): of the bucket whose reset its time is,
+    /// where exactly one bucket covering `family` resets then (every model
+    /// of the bucket out with it: what a spent bucket means), that bucket
+    /// marked spent; else of the model alone (two buckets resetting then:
+    /// neither marked spent on a guess), with a window of its own to show
+    /// it; of the account where the request named no model. Its time only
+    /// ever moves later. What the copy at work is told of it, handed over.
+    fn keep_agy_refusal(a: &mut Account, family: &str, until: i64) -> KeptRefusal {
+        let synthetic = |w: &Window| w.name.starts_with("model:") || w.name == "quota";
+        let matched: Vec<usize> =
+            a.windows.iter().enumerate().filter(|(_, w)| !synthetic(w) && w.applies_to(family) && w.resets_at.is_some_and(|r| r.abs_diff(until) <= BUCKET_SAME)).map(|(i, _)| i).collect();
+        if let [i] = matched[..] {
+            // (The bucket keeps its reset as read: what a second refusal of
+            // it is matched by, never this one's time; Astra's third review,
+            // #5: put in its place, a second refusal 28 minutes the other
+            // side of the reset missed the bucket.)
+            let (name, models, reset) = (a.windows[i].name.clone(), a.windows[i].models.clone(), a.windows[i].resets_at);
+            a.refuse_bucket(&name, &models, reset, until);
+            let kept = a.bucket_refusals.get(&name).cloned();
+            let w = &mut a.windows[i];
+            w.used = w.used.max(100.0);
+            return (vec![w.clone()], None, None, kept.map(|r| (name, r)));
+        }
+        let model_only = !family.is_empty();
+        let held = if model_only {
+            a.refuse_model(family, until);
+            a.model_cooldowns.get(family).copied().unwrap_or(until)
+        } else {
+            a.refuse_all(until);
+            a.cooldown_until.unwrap_or(until)
+        };
+        let synth = refusal_window(family, held);
+        a.merge_windows(vec![synth.clone()]);
+        if model_only { (vec![synth], None, Some((family.to_owned(), held)), None) } else { (vec![synth], Some(held), None, None) }
+    }
+
     /// Drop synthetic Antigravity fallback/429 windows once authoritative real
-    /// buckets arrive, and reconcile quota refusals (`cooldown_until`,
-    /// `model_cooldowns`) covered by healthy real buckets while keeping
-    /// transient capacity backoffs (`capacity_until`, `capacity_cooldowns`) intact.
-    fn reconcile_agy_windows(a: &mut Account, real_windows: &[Window], t: i64) {
+    /// buckets arrive, and set what's read against the refusals Google gave.
+    ///
+    /// A refusal is true until the time Google gave (`Account::
+    /// bucket_refusals`, `model_cooldowns`, `cooldown_until`): nothing a
+    /// reading says shortens one, whenever it was asked and whatever it
+    /// shows (a sliver left, a refill, its reset left out), so a reading
+    /// arriving late has nothing to get wrong. A refused bucket stays spent
+    /// in what's read, and ends early only where this reading shows its own
+    /// reset moved on past the one it had when refused (a new period).
+    /// (Before, a reading that showed a refused window under 100% settled
+    /// the refusal: the pool went back at every read to an account Google
+    /// had turned away, to be turned away again.)
+    fn reconcile_agy_windows(a: &mut Account, real_windows: &mut [Window], t: i64) {
         if a.provider != Provider::Antigravity || real_windows.is_empty() {
             return;
         }
         a.windows.retain(|w| !w.name.starts_with("model:") && w.name != "quota" && !w.name.starts_with("models:") && w.name != "available_models");
-        if a.cooldown_until.is_some_and(|c| c > t) && real_windows.iter().all(|w| !w.exhausted(t)) {
-            a.cooldown_until = None;
-        }
-        a.model_cooldowns.retain(|fam, &mut c| {
-            if c <= t {
+        a.bucket_refusals.retain(|name, r| {
+            if r.until <= t {
                 return false;
             }
-            let mut matching = real_windows.iter().filter(|w| w.applies_to(fam)).peekable();
-            let covered_healthy = matching.peek().is_some() && matching.all(|w| !w.exhausted(t));
-            !covered_healthy
+            let Some(w) = real_windows.iter_mut().find(|w| &w.name == name) else { return true };
+            if let (Some(now_resets), Some(then)) = (w.resets_at, r.reset)
+                && now_resets > then.saturating_add(BUCKET_SAME as i64)
+            {
+                return false;
+            }
+            // (Spent, its reset as read: `keep_agy_refusal`.)
+            w.used = w.used.max(100.0);
+            true
         });
+        Self::show_refusals(a, t);
+    }
+
+    /// Each refusal of an Antigravity model alone, or of every model,
+    /// that holds now, shown by a window of its own (`refusal_window`),
+    /// whatever a reading or a claim did to the windows. Dropped with the
+    /// synthetic windows at the read the refusal itself starts, it was
+    /// shown nowhere for days: the Accounts tab and Deskbar showed the
+    /// account usable, and a claim of a bucket shared by every model,
+    /// finding nothing of the model's own spent, dropped the refusal
+    /// (Opus's third review, #1).
+    fn show_refusals(a: &mut Account, t: i64) {
+        if a.provider != Provider::Antigravity {
+            return;
+        }
+        let mut shown: Vec<Window> = a.model_cooldowns.iter().filter(|&(_, &c)| c > t).map(|(family, &c)| refusal_window(family, c)).collect();
+        if let Some(c) = a.cooldown_until.filter(|&c| c > t) {
+            shown.push(refusal_window("", c));
+        }
+        a.merge_windows(shown);
     }
 
     /// Selectively clear ONLY the windows, cooldowns, and paid marks proven by
     /// a keeper reset scope (`cleared_shared`, `cleared_models`, `cleared_windows`),
     /// preserving any omitted exhausted windows (such as `five_hour`) not cleared.
+    /// An Antigravity refusal recorded at or after `since` (milliseconds:
+    /// when the claim was asked for; [`UNORDERED`] for a reset of a time
+    /// unknown here) stands: a reset gives back what was refused before it
+    /// (Astra's third review, #2).
     #[allow(clippy::too_many_arguments)]
     fn apply_cleared_scope(
         a: &mut Account,
         cleared_shared: bool,
         cleared_models: &[String],
         cleared_windows: &[String],
-        windows: Vec<Window>,
+        mut windows: Vec<Window>,
         credits: Vec<crate::model::ResetCredit>,
         force_credits: bool,
         t: i64,
+        since: i64,
     ) {
         let clears_window = |w: &Window| {
             cleared_windows.iter().any(|c| c == &w.name)
                 || (cleared_shared && cleared_windows.is_empty() && w.is_shared())
                 || (w.name.starts_with("model:") && w.models.iter().any(|m| cleared_models.iter().any(|scope| crate::model::family_matches(scope, m))))
         };
+        let agy = a.provider == Provider::Antigravity;
+        let model_at = a.model_cooldown_at.clone();
+        let stands = |at: Option<i64>| agy && at.is_some_and(|at| at >= since);
         if cleared_shared {
-            a.cooldown_until = None;
+            if !stands(a.cooldown_at) {
+                a.cooldown_until = None;
+                a.cooldown_at = None;
+            }
             if a.paid.as_ref().is_none_or(|paid| cleared_windows.is_empty() || cleared_windows.iter().any(|w| w == &paid.meter)) {
                 a.paid = None;
             }
         }
-        a.model_cooldowns.retain(|k, _| !cleared_models.iter().any(|scope| crate::model::family_matches(scope, k)));
+        a.model_cooldowns.retain(|k, _| stands(model_at.get(k).copied()) || !cleared_models.iter().any(|scope| crate::model::family_matches(scope, k)));
         a.model_paid.retain(|k, _| !cleared_models.iter().any(|scope| crate::model::family_matches(scope, k)));
-        if cleared_shared && a.provider == Provider::Antigravity {
-            a.model_cooldowns.retain(|k, _| a.windows.iter().any(|w| !w.is_shared() && !clears_window(w) && w.applies_to(k) && w.exhausted(t)));
+        a.buckets_given_back(cleared_shared, cleared_windows, since);
+        if cleared_shared && agy {
+            a.model_cooldowns.retain(|k, _| stands(model_at.get(k).copied()) || a.windows.iter().any(|w| !w.is_shared() && !clears_window(w) && w.applies_to(k) && w.exhausted(t)));
             a.model_paid.retain(|k, _| a.windows.iter().any(|w| !w.is_shared() && !clears_window(w) && w.applies_to(k) && w.exhausted(t)));
         }
+        a.model_cooldown_at.retain(|k, _| a.model_cooldowns.contains_key(k));
         for w in &mut a.windows {
             if clears_window(w) {
                 w.used = 0.0;
@@ -2158,11 +2270,13 @@ impl Shared {
         }
         if !windows.is_empty() {
             a.paid_settled(Some(&windows), t);
+            Self::reconcile_agy_windows(a, &mut windows, t);
             let fresh_ok = |name: &str| windows.iter().any(|w| w.name == name && w.used < 100.0);
-            Self::reconcile_agy_windows(a, &windows, t);
             a.windows.retain(|w| !clears_window(w) && w.resets_at.is_some_and(|r| r > t) && (w.name.starts_with("model:") || (w.used >= 100.0 && !fresh_ok(&w.name))));
             a.merge_windows(windows);
         }
+        // (A refusal that stands, shown, whatever was cleared above.)
+        Self::show_refusals(a, t);
         if !credits.is_empty() || force_credits {
             a.credits = credits;
         }
@@ -2178,7 +2292,13 @@ impl Shared {
     ///   current revision, UNLESS the keeper attaches a strictly unseen causal
     ///   `last_reset` (`ClearedScope`), in which case ONLY that reset's proven
     ///   scope is cleared (never unrelated windows or shared cooldowns).
-    fn apply_remote_claim(&self, keeper: &str, claim: RemoteClaim, family: &str, tried: &HashMap<String, u64>) -> Option<String> {
+    ///
+    /// `asked`: when this pool asked for the claim (milliseconds; 0: not
+    /// known), what a `Redeemed` reset is ordered after: it clears only the
+    /// refusals recorded before (`apply_cleared_scope`). An `AlreadyReady`
+    /// reset this pool hadn't seen is the keeper's, of a time unknown here
+    /// ([`UNORDERED`]): it clears none this pool recorded.
+    fn apply_remote_claim(&self, keeper: &str, claim: RemoteClaim, family: &str, tried: &HashMap<String, u64>, asked: i64) -> Option<String> {
         let t = now();
         let mut p = self.pool.lock().unwrap();
         let account_id = claim.account().to_owned();
@@ -2194,7 +2314,7 @@ impl Shared {
                     p.keeper_reset_id.insert((keeper.to_owned(), account.clone()), rid);
                 }
                 if let Some(a) = p.account_mut(&account) {
-                    Self::apply_cleared_scope(a, cleared_shared, &cleared_models, &cleared_windows, windows, credits, !credit_id.is_empty(), t);
+                    Self::apply_cleared_scope(a, cleared_shared, &cleared_models, &cleared_windows, windows, credits, !credit_id.is_empty(), t, asked.max(UNORDERED));
                 }
                 drop(p);
                 self.touch();
@@ -2216,13 +2336,14 @@ impl Shared {
                         // Apply ONLY the keeper reset's proven cleared scope so an
                         // unrelated Fable reset NEVER discards an exhausted five_hour
                         // window or shared cooldown.
-                        Self::apply_cleared_scope(a, scope.cleared_shared, &scope.cleared_models, &scope.cleared_windows, windows, credits, false, t);
+                        Self::apply_cleared_scope(a, scope.cleared_shared, &scope.cleared_models, &scope.cleared_windows, windows, credits, false, t, UNORDERED);
                     } else {
                         if !credits.is_empty() {
                             a.credits = credits;
                         }
                         let local_blocked = a.cooldown_until.is_some_and(|c| c > t)
                             || (!family.is_empty() && crate::model::wait_for(&a.model_cooldowns, family, t, |&c| c).is_some())
+                            || a.bucket_refused_until(family, t).is_some()
                             || a.paid_until(family, t).is_some();
                         if !already_tried && !local_blocked && !windows.is_empty() {
                             a.merge_windows(windows);
@@ -2248,11 +2369,14 @@ impl Shared {
         let paid = a.paid.as_ref().filter(|pf| pf.until > t).map(|pf| (family.to_owned(), false, pf.until, pf.meter.clone())).or_else(|| {
             (!family.is_empty()).then(|| crate::model::matched_wait(&a.model_paid, family, t, |pf| pf.until).map(|(scope, pf, until)| (scope.to_owned(), true, until, pf.meter.clone()))).flatten()
         });
-        if windows.is_empty() && cooldown_until.is_none() && model_cooldown.is_none() && paid.is_none() {
+        // (Asked for no model, as a claim for the account is: every one.)
+        let buckets: Vec<(String, BucketRefusal)> =
+            a.bucket_refusals.iter().filter(|(_, r)| r.until > t && (family.is_empty() || r.covers(family))).map(|(name, r)| (name.clone(), r.clone())).collect();
+        if windows.is_empty() && cooldown_until.is_none() && model_cooldown.is_none() && paid.is_none() && buckets.is_empty() {
             return None;
         }
         let last_reset_id = p.keeper_reset_id.get(&(keeper.to_owned(), a.id.clone())).cloned();
-        Some(ObservedLimit { account: a.id.clone(), last_reset_id, windows, cooldown_until, model_cooldown, paid })
+        Some(ObservedLimit { account: a.id.clone(), last_reset_id, windows, cooldown_until, model_cooldown, paid, buckets })
     }
 
     fn observed_limits_for(&self, provider: Provider, keeper: &str, family: &str) -> Vec<ObservedLimit> {
@@ -2498,6 +2622,9 @@ impl Shared {
             }
             return Err(Claimed::NotNow(e));
         }
+        // (When it was asked for: an Antigravity refusal recorded since
+        // stands, whatever the reset clears; Astra's third review, #2.)
+        let sent = now_ms();
         let result = upstream::redeem(&self.client_for(id), &self.up, provider, &cred, org.as_deref(), &credit, &request, self.like(id).as_ref()).await;
         let mut info = RedeemedInfo { account: id.to_owned(), credit_id: credit.id.clone(), reset_id: None, cleared_shared: false, cleared_models: Vec::new(), cleared_windows: Vec::new() };
         let mut resolved_pending_ops = false;
@@ -2547,8 +2674,14 @@ impl Shared {
                             || credit.clears.is_empty()
                             || credit.clears.iter().any(|c| c == "five_hour" || c == "seven_day")
                             || credit.gives_back_weekly;
+                        let agy = provider == Provider::Antigravity;
+                        let model_at = a.model_cooldown_at.clone();
+                        let stands = |at: Option<i64>| agy && at.is_some_and(|at| at >= sent);
                         if cleared_shared {
-                            a.cooldown_until = None;
+                            if !stands(a.cooldown_at) {
+                                a.cooldown_until = None;
+                                a.cooldown_at = None;
+                            }
                             // Clear `paid` only when this reset actually covers
                             // the meter that put the account on usage credits.
                             if a.paid.as_ref().is_none_or(|paid| {
@@ -2567,19 +2700,25 @@ impl Shared {
                         if credit.clears.iter().any(|c| c == "seven_day_overage_included") && !cleared_models.iter().any(|m| m == "fable") {
                             cleared_models.push("fable".to_owned());
                         }
-                        a.model_cooldowns.retain(|k, _| !cleared_models.iter().any(|scope| crate::model::family_matches(scope, k)));
+                        a.model_cooldowns.retain(|k, _| stands(model_at.get(k).copied()) || !cleared_models.iter().any(|scope| crate::model::family_matches(scope, k)));
                         a.model_paid.retain(|k, _| !cleared_models.iter().any(|scope| crate::model::family_matches(scope, k)));
-                        if cleared_shared && provider == Provider::Antigravity {
+                        a.buckets_given_back(cleared_shared, &cleared_windows, sent);
+                        if cleared_shared && agy {
                             let t = now();
-                            a.model_cooldowns.retain(|k, _| a.windows.iter().any(|w| !w.is_shared() && !credit.clears(provider, w) && w.applies_to(k) && w.exhausted(t)));
+                            a.model_cooldowns
+                                .retain(|k, _| stands(model_at.get(k).copied()) || a.windows.iter().any(|w| !w.is_shared() && !credit.clears(provider, w) && w.applies_to(k) && w.exhausted(t)));
                             a.model_paid.retain(|k, _| a.windows.iter().any(|w| !w.is_shared() && !credit.clears(provider, w) && w.applies_to(k) && w.exhausted(t)));
                         }
+                        a.model_cooldown_at.retain(|k, _| a.model_cooldowns.contains_key(k));
+                        // (A refusal that stands, shown, whatever was cleared.)
+                        Self::show_refusals(a, now());
                         if let Some(summary) = summary {
                             let t = now();
                             if !summary.windows.is_empty() {
                                 a.paid_settled(Some(&summary.windows), t);
-                                Self::reconcile_agy_windows(a, &summary.windows, t);
-                                a.merge_windows(summary.windows.clone());
+                                let mut windows = summary.windows.clone();
+                                Self::reconcile_agy_windows(a, &mut windows, t);
+                                a.merge_windows(windows);
                                 a.synced = Some(t);
                             }
                             a.credits = summary.credits.clone();
@@ -2734,19 +2873,21 @@ impl Shared {
                 };
                 (fetched_windows, fetched_org, fetched_credits)
             };
-            if self.sync_gen(&id) != sgen || !self.commit_sync_seq(&id, seq) {
+            if self.sync_gen(&id) != sgen {
                 continue;
             }
             let found_candidate = {
                 let mut p = self.pool.lock().unwrap();
-                if p.reset_revision(&id) != revision || p.identity(&id) != identity {
+                // (Its order against the other reads checked, and kept, under
+                // the pool's lock with what it writes: one critical section.)
+                if p.reset_revision(&id) != revision || p.identity(&id) != identity || !self.commit_sync_seq(&id, seq) {
                     continue;
                 }
                 if let Some(a) = p.account_mut(&id) {
                     let t = now();
-                    if let Some(w) = fetched_windows {
+                    if let Some(mut w) = fetched_windows {
                         a.paid_settled(Some(&w), t);
-                        Self::reconcile_agy_windows(a, &w, t);
+                        Self::reconcile_agy_windows(a, &mut w, t);
                         a.merge_windows(w);
                         changed = true;
                     }
@@ -2954,13 +3095,15 @@ impl Shared {
                 a.merge_windows(obs.windows.clone());
             }
             if let Some(u) = obs.cooldown_until.filter(|&u| u > t) {
-                a.cooldown_until = Some(a.cooldown_until.map_or(u, |cur| cur.max(u)));
+                a.refuse_all(u);
             }
             if let Some((ref f, u)) = obs.model_cooldown
                 && u > t
             {
-                let entry = a.model_cooldowns.entry(f.clone()).or_insert(0);
-                *entry = (*entry).max(u);
+                a.refuse_model(f, u);
+            }
+            for (name, r) in obs.buckets.iter().filter(|(_, r)| r.until > t) {
+                a.refuse_bucket(name, &r.models, r.reset, r.until);
             }
             if let Some((ref f, model_only, u, ref meter)) = obs.paid
                 && u > t
@@ -3316,7 +3459,7 @@ impl Shared {
                         tried_keepers.push(keeper.clone());
                         let op_id = crate::store::new_uuid();
                         let observed = self.observed_limits_for(provider, &keeper, family);
-                        let t = now();
+                        let (t, asked) = (now(), now_ms());
                         if self
                             .persist_pending_remote_claim(PendingRemoteClaim {
                                 provider,
@@ -3327,6 +3470,7 @@ impl Shared {
                                 family: family.to_owned(),
                                 at: t,
                                 tried_at: t,
+                                asked_ms: asked,
                             })
                             .await
                             .is_err()
@@ -3338,7 +3482,7 @@ impl Shared {
                             Ok(claim) => {
                                 self.clear_pending_remote_claim(provider, &op_id).await;
                                 self.keeper_unreachable.lock().unwrap().remove(&keeper);
-                                if let Some(ready) = self.apply_remote_claim(&keeper, claim, family, tried) {
+                                if let Some(ready) = self.apply_remote_claim(&keeper, claim, family, tried, asked) {
                                     return RedeemOutcome::Ready(ready);
                                 }
                                 // Keeper said AlreadyReady for an account we already
@@ -3419,9 +3563,19 @@ impl Shared {
             }
             let op_id = crate::store::new_uuid();
             let observed = self.observed_limits_for(provider, &keeper, family);
-            let t = now();
+            let (t, asked) = (now(), now_ms());
             if self
-                .persist_pending_remote_claim(PendingRemoteClaim { provider, keeper: keeper.clone(), op_id: op_id.clone(), account: None, credit: None, family: family.to_owned(), at: t, tried_at: t })
+                .persist_pending_remote_claim(PendingRemoteClaim {
+                    provider,
+                    keeper: keeper.clone(),
+                    op_id: op_id.clone(),
+                    account: None,
+                    credit: None,
+                    family: family.to_owned(),
+                    at: t,
+                    tried_at: t,
+                    asked_ms: asked,
+                })
                 .await
                 .is_err()
             {
@@ -3432,7 +3586,7 @@ impl Shared {
                 Ok(claim) => {
                     self.clear_pending_remote_claim(provider, &op_id).await;
                     self.keeper_unreachable.lock().unwrap().remove(&keeper);
-                    if let Some(ready) = self.apply_remote_claim(&keeper, claim, family, tried) {
+                    if let Some(ready) = self.apply_remote_claim(&keeper, claim, family, tried, asked) {
                         return RedeemOutcome::Ready(ready);
                     }
                     self.remote_claim_tried.lock().unwrap().insert((keeper, provider, family.to_owned()), now());
@@ -3647,11 +3801,13 @@ impl Shared {
                 };
                 (report, fetched_org, credits)
             };
-            if self.sync_gen(&id) != sgen || !self.commit_sync_seq(&id, seq) {
+            if self.sync_gen(&id) != sgen {
                 continue;
             }
             let mut p = self.pool.lock().unwrap();
-            if p.reset_revision(&id) != revision || p.identity(&id) != identity {
+            // (Its order against the other reads checked, and kept, under the
+            // pool's lock with what it writes: one critical section.)
+            if p.reset_revision(&id) != revision || p.identity(&id) != identity || !self.commit_sync_seq(&id, seq) {
                 continue;
             }
             let Some(a) = p.account_mut(&id) else { continue };
@@ -3662,15 +3818,17 @@ impl Shared {
                 a.credits = c;
             }
             match report {
-                Ok((windows, plan)) => {
+                Ok((mut windows, plan)) => {
                     // The report is the truth; preserve per-model windows AND
                     // any unexpired exhausted header window (e.g. `five_hour`)
                     // omitted from a sparse report until it resets or the report
-                    // explicitly shows headroom (< 100%).
+                    // explicitly shows headroom (< 100%), and a window Google
+                    // turned the account away for while that refusal stands
+                    // (`reconcile_agy_windows`).
                     let t = now();
                     a.paid_settled(Some(&windows), t);
+                    Self::reconcile_agy_windows(a, &mut windows, t);
                     let fresh_ok = |name: &str| windows.iter().any(|w| w.name == name && w.used < 100.0);
-                    Self::reconcile_agy_windows(a, &windows, t);
                     a.windows.retain(|w| w.resets_at.is_some_and(|r| r > t) && (w.name.starts_with("model:") || (w.used >= 100.0 && !fresh_ok(&w.name))));
                     a.merge_windows(windows);
                     if plan.is_some() {
@@ -3679,8 +3837,11 @@ impl Shared {
                     a.synced = Some(t);
                     if a.cooldown_until.is_some_and(|c| c <= t) {
                         a.cooldown_until = None;
+                        a.cooldown_at = None;
                     }
                     a.model_cooldowns.retain(|_, &mut c| c > t);
+                    a.model_cooldown_at.retain(|k, _| a.model_cooldowns.contains_key(k));
+                    a.bucket_refusals.retain(|_, r| r.until > t);
                     if a.capacity_until.is_some_and(|c| c <= t) {
                         a.capacity_until = None;
                     }
@@ -4287,7 +4448,7 @@ fn pick_narrowest_agy_window(a: &Account, family: &str, model_only: bool, until:
     // otherwise return `None` so callers record a refusal and trigger sync
     // instead of guessing which bucket to auto-claim.
     let best = until.and_then(|u| {
-        let mut close: Vec<usize> = candidates.iter().copied().filter(|&i| a.windows[i].resets_at.is_some_and(|r| (r - u).abs() <= 900)).collect();
+        let mut close: Vec<usize> = candidates.iter().copied().filter(|&i| a.windows[i].resets_at.is_some_and(|r| r.abs_diff(u) <= BUCKET_SAME)).collect();
         (close.len() == 1).then(|| close.remove(0))
     });
     (best, scoped_only || (best.is_none() && !family.is_empty()), true)
@@ -4854,12 +5015,24 @@ pub async fn serve_host(
             match inspect_agy_429(r, finish, &family, t).await {
                 Ok(rej) => {
                     let target_family = if rej.model_family.is_empty() { family.clone() } else { rej.model_family.clone() };
-                    let mut late_windows = Vec::new();
+                    // (What the copy at work is told of it, handed over.)
+                    let mut late = None;
                     let mut need_summary_sync = false;
-                    let mut late_model_only = rej.model_only && !target_family.is_empty();
                     {
+                        // A refusal is true until the time Google gave, for its
+                        // scope, kept with the account: the time only ever moves
+                        // later, and nothing a reading, a keeper or a claim's
+                        // reply says shortens it (`reconcile_agy_windows`).
+                        // Decided and kept under this one lock.
                         let mut p = s.pool.lock().unwrap();
-                        if p.still(&id, revision, identity)
+                        // (Kept whatever was claimed since the request went:
+                        // only a reading is ordered against a refusal, and a
+                        // refusal always holds; a reset claimed of another
+                        // bucket meanwhile dropped it, and the turn went back
+                        // to be turned away again (Astra's third review, #1).
+                        // Of the old account's where another was signed in in
+                        // its place since.)
+                        if p.identity(&id) == identity
                             && let Some(a) = p.account_mut(&id)
                         {
                             if rej.capacity_only {
@@ -4867,46 +5040,24 @@ pub async fn serve_host(
                                 // capacity fields so quota resets never discard active capacity
                                 // backoff, and never mark quota windows 100% spent.
                                 if rej.model_only && !target_family.is_empty() {
-                                    a.capacity_cooldowns.insert(target_family.clone(), rej.until);
+                                    let c = a.capacity_cooldowns.entry(target_family.clone()).or_insert(rej.until);
+                                    *c = (*c).max(rej.until);
                                 } else {
-                                    a.capacity_until = Some(rej.until);
+                                    a.capacity_until = a.capacity_until.max(Some(rej.until));
                                 }
                             } else {
-                                let (chosen_idx, scoped_only, multi) = pick_narrowest_agy_window(a, &target_family, rej.model_only, Some(rej.until), t);
-                                need_summary_sync = multi || chosen_idx.is_none();
-                                late_model_only = (scoped_only || rej.model_only) && !target_family.is_empty();
-                                if let Some(idx) = chosen_idx {
-                                    let w = &mut a.windows[idx];
-                                    w.used = w.used.max(100.0);
-                                    if w.resets_at.is_none() || w.resets_at.is_some_and(|r| (r - rej.until).abs() <= 900) {
-                                        w.resets_at = Some(rej.until);
-                                    }
-                                    late_windows.push(w.clone());
-                                } else {
-                                    let synth = Window {
-                                        name: if late_model_only { format!("model:{target_family}") } else { "quota".to_owned() },
-                                        label: if late_model_only { target_family.clone() } else { "Quota".to_owned() },
-                                        used: 100.0,
-                                        resets_at: Some(rej.until),
-                                        models: if late_model_only { vec![target_family.clone()] } else { Vec::new() },
-                                    };
-                                    late_windows.push(synth.clone());
-                                    a.merge_windows(vec![synth]);
-                                }
-                                if late_model_only {
-                                    a.model_cooldowns.insert(target_family.clone(), rej.until);
-                                } else {
-                                    a.cooldown_until = Some(rej.until);
-                                }
+                                let kept = Shared::keep_agy_refusal(a, &target_family, rej.until);
+                                // (No bucket of its own: its buckets read now.)
+                                need_summary_sync = kept.3.is_none();
+                                late = Some(kept);
                             }
                         }
                     }
                     if need_summary_sync {
                         s.sync_soon(Some(id.clone()));
                     }
-                    if s.drain.retired() && !rej.capacity_only {
-                        let (cooldown, model_cooldown) = if late_model_only { (None, Some((target_family, rej.until))) } else { (Some(rej.until), None) };
-                        s.tell_late(&Late::Seen { id: id.clone(), at: dispatched_at, windows: late_windows, cooldown, model_cooldown, paid: None });
+                    if let Some((windows, cooldown, model_cooldown, bucket)) = late.filter(|_| s.drain.retired()) {
+                        s.tell_late(&Late::Seen { id: id.clone(), at: dispatched_at, windows, cooldown, model_cooldown, paid: None, bucket });
                     }
                     s.noted();
                     tried.insert(id.clone(), revision);
@@ -4929,7 +5080,7 @@ pub async fn serve_host(
                 None => (None, None),
             };
             let paid = paid.as_ref().map(|p| (family.clone(), p.model_only, p.until, p.meter.clone()));
-            s.tell_late(&Late::Seen { id: id.clone(), at: finish.dispatched_at, windows: windows.clone(), cooldown, model_cooldown, paid });
+            s.tell_late(&Late::Seen { id: id.clone(), at: finish.dispatched_at, windows: windows.clone(), cooldown, model_cooldown, paid, bucket: None });
         }
         {
             let mut p = s.pool.lock().unwrap();
@@ -5604,7 +5755,7 @@ impl Shared {
                     });
                 }
                 if self.drain.retired() {
-                    self.tell_late(&Late::Seen { id: turns.id.clone(), at: turns.dispatched_at, windows: windows.clone(), cooldown: None, model_cooldown: None, paid: None });
+                    self.tell_late(&Late::Seen { id: turns.id.clone(), at: turns.dispatched_at, windows: windows.clone(), cooldown: None, model_cooldown: None, paid: None, bucket: None });
                 }
                 a.merge_windows(windows);
             }
@@ -5640,7 +5791,7 @@ impl Shared {
                 return;
             }
             if self.drain.retired() {
-                self.tell_late(&Late::Seen { id: turns.id.clone(), at: turns.dispatched_at, windows: windows.clone(), cooldown: Some(until), model_cooldown: None, paid: None });
+                self.tell_late(&Late::Seen { id: turns.id.clone(), at: turns.dispatched_at, windows: windows.clone(), cooldown: Some(until), model_cooldown: None, paid: None, bucket: None });
             }
             if let Some(a) = p.account_mut(&turns.id) {
                 a.merge_windows(windows);
@@ -5679,6 +5830,10 @@ pub(crate) enum Late {
         /// family, whether its own meter alone, until when, the meter.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         paid: Option<(String, bool, i64, String)>,
+        /// A refusal of one of its buckets (Antigravity's): the bucket's
+        /// name, and the refusal (`Account::bucket_refusals`).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        bucket: Option<(String, BucketRefusal)>,
     },
 }
 
@@ -5714,7 +5869,7 @@ impl Shared {
                         p.served.pop_front();
                     }
                 }
-                Late::Seen { id, at, windows, cooldown, model_cooldown, paid } => {
+                Late::Seen { id, at, windows, cooldown, model_cooldown, paid, bucket } => {
                     let to_ms = |v: i64| if v > 0 && v < 10_000_000_000 { v.saturating_mul(1000) } else { v };
                     // (Of the old account's, where it was signed in as another
                     // here since: Astra's second review, #10.)
@@ -5723,10 +5878,14 @@ impl Shared {
                     }
                     if let Some(a) = p.account_mut(&id) {
                         a.merge_windows(windows);
-                        a.cooldown_until = a.cooldown_until.max(cooldown);
+                        if let Some(c) = cooldown {
+                            a.refuse_all(c);
+                        }
                         if let Some((family, until)) = model_cooldown {
-                            let kept = a.model_cooldowns.entry(family).or_insert(until);
-                            *kept = (*kept).max(until);
+                            a.refuse_model(&family, until);
+                        }
+                        if let Some((name, r)) = bucket {
+                            a.refuse_bucket(&name, &r.models, r.reset, r.until);
                         }
                         if let Some((family, model_only, until, meter)) = paid {
                             a.now_paid(&family, model_only, until, &meter);
@@ -6039,7 +6198,7 @@ impl Drop for Finish {
         // (Handed over: booked where it's saved.)
         if s.drain.retired() {
             if let Some((windows, paid)) = late_paid {
-                s.tell_late(&Late::Seen { id: self.id.clone(), at: self.dispatched_at, windows, cooldown: None, model_cooldown: None, paid: Some(paid) });
+                s.tell_late(&Late::Seen { id: self.id.clone(), at: self.dispatched_at, windows, cooldown: None, model_cooldown: None, paid: Some(paid), bucket: None });
             }
             s.tell_late(&Late::Turn { id: self.id.clone(), name: self.name.clone(), provider: self.provider, usage, passed, request });
         }
@@ -6518,7 +6677,11 @@ fn taken_in(p: &mut Pool, id: &str) {
 fn new_identity(p: &mut Pool, id: &str) {
     if let Some(a) = p.account_mut(id) {
         a.windows.clear();
+        a.cooldown_until = None;
+        a.cooldown_at = None;
         a.model_cooldowns.clear();
+        a.model_cooldown_at.clear();
+        a.bucket_refusals.clear();
         a.capacity_until = None;
         a.capacity_cooldowns.clear();
         a.paid = None;
@@ -6558,7 +6721,13 @@ fn reauth_locked(p: &mut Pool, id: &str, credential: Credential, update: impl Fn
     let a = p.account_mut(id)?;
     let was = a.email.clone();
     a.signed_out = None;
-    a.cooldown_until = None;
+    // (Not an Antigravity account's refusals: they're of its quota at
+    // Google, not of a sign-in. Signed in as another account, they're
+    // cleared, `new_identity`; Opus's and Astra's third reviews, #4 and
+    // #6.)
+    if a.provider != Provider::Antigravity {
+        a.cooldown_until = None;
+    }
     // Invalidate any stale org UUID so `/api/oauth/profile` heals the new
     // sign-in's real organization; its plan as the new sign-in says, the
     // old one's kept only for the same account (Neon's review, 2026-11-28,
@@ -6780,6 +6949,7 @@ mod tests {
             family: String::new(),
             at: 1,
             tried_at: 1,
+            asked_ms: 0,
         });
         // (What a borrower asked this keeper to claim on it, unclear still;
         // and its resets' history.)
@@ -6816,7 +6986,7 @@ mod tests {
         assert!(s.due.lock().unwrap().get("a").is_none() && s.credits_due.lock().unwrap().get("a").is_none() && s.credits_fetched.lock().unwrap().get("a").is_none());
         assert!(s.profile_tried.lock().unwrap().get("a").is_none());
         let window = crate::model::Window { name: "five_hour".into(), label: String::new(), used: 100.0, resets_at: Some(now() + 3600), models: vec![] };
-        s.book_late(Late::Seen { id: "a".into(), at: before, windows: vec![window], cooldown: Some(now() + 600), model_cooldown: None, paid: None });
+        s.book_late(Late::Seen { id: "a".into(), at: before, windows: vec![window], cooldown: Some(now() + 600), model_cooldown: None, paid: None, bucket: None });
         let p = s.snapshot();
         let a = p.account("a").unwrap();
         assert!(a.windows.is_empty() && a.cooldown_until.is_none(), "what the copy before saw of the old account booked on the new one");
@@ -6877,6 +7047,172 @@ mod tests {
         assert!(p.account("a").unwrap().credits.is_empty() && p.identity("a") > rev);
     }
 
+    /// A keeper told of a refusal by a borrower (`merge_observed_limits`)
+    /// keeps it until the time Google gave, whatever its own reading says
+    /// after (one begun before the word, the bucket half used), and a word
+    /// of the same refusal with a sooner time shortens nothing (Astra's
+    /// second review, #7: a keeper's reading begun before the word cleared
+    /// it at once). The word is what a borrower sends (`build_observed_limit`
+    /// of its own refusals, through JSON as it travels: Astra's third
+    /// review, #22, it was made by hand).
+    #[test]
+    fn a_keepers_word_of_a_refusal_stands_against_its_readings() {
+        let t = now();
+        let week = t + 136 * 3600;
+        let weekly = |used: f64| vec![Window { name: "gemini-weekly".into(), label: "Gemini Models Weekly".into(), used, resets_at: Some(week), models: vec!["gemini".into()] }];
+        // What a borrower refused until `until` says of account "a".
+        let word_of = |until: i64| {
+            let mut saved = Saved::default();
+            let mut a = Account::new("a".into(), "A".into(), Provider::Antigravity);
+            a.kept_on = Some("keeper".into());
+            a.windows = weekly(99.0);
+            a.refuse_model("gemini-4-flash", until);
+            a.refuse_bucket("gemini-weekly", &["gemini".into()], Some(week), until);
+            saved.accounts.push(a);
+            let b = Shared::new(saved, None, Upstreams::fake("http://127.0.0.1:9"), || {});
+            let p = b.pool.lock().unwrap();
+            let word = Shared::build_observed_limit(&p, p.account("a").unwrap(), "keeper", "gemini-4-flash", now()).expect("the borrower's refusals left out");
+            serde_json::from_str::<ObservedLimit>(&serde_json::to_string(&word).unwrap()).unwrap()
+        };
+        let mut saved = Saved::default();
+        saved.accounts.push(Account::new("a".into(), "A".into(), Provider::Antigravity));
+        let s = Shared::new(saved, None, Upstreams::fake("http://127.0.0.1:9"), || {});
+        assert_eq!(s.merge_observed_limits(Provider::Antigravity, &[word_of(week)], None), vec!["a".to_owned()]);
+        // Its own reading, begun before the word, applied after it.
+        {
+            let mut p = s.pool.lock().unwrap();
+            let a = p.account_mut("a").unwrap();
+            let mut read = weekly(50.0);
+            Shared::reconcile_agy_windows(a, &mut read, t);
+            a.merge_windows(read);
+        }
+        // A word of the same refusal, its time sooner.
+        s.merge_observed_limits(Provider::Antigravity, &[word_of(t + 60)], None);
+        let p = s.snapshot();
+        let a = p.account("a").unwrap();
+        assert_eq!(a.model_cooldowns.get("gemini-4-flash"), Some(&week), "{:?}", a.model_cooldowns);
+        assert_eq!(a.bucket_refusals.get("gemini-weekly").map(|r| r.until), Some(week));
+        assert_eq!(schedule::blocked_until(a, "gemini-4-neon", t), Some(week), "the bucket's every model out");
+        assert!(a.windows.iter().any(|w| w.name == "gemini-weekly" && w.used >= 100.0), "{:?}", a.windows);
+    }
+
+    /// A refusal a peer tells (`merge_observed_limits`), or the copy handed
+    /// over from (`book_late`), and one kept by its own name
+    /// (`Account::refuse_model`, `refuse_bucket`) is bounded at 31 days:
+    /// a year's time from a peer holds no account for good, now that no
+    /// reading shortens a refusal (Opus's third review, #3).
+    #[test]
+    fn a_refusal_a_peer_or_the_copy_before_tells_is_bounded() {
+        let mut saved = Saved::default();
+        saved.accounts.push(Account::new("a".into(), "A".into(), Provider::Antigravity));
+        let s = Shared::new(saved, None, Upstreams::fake("http://127.0.0.1:9"), || {});
+        let year = now() + 365 * 86400;
+        let word = ObservedLimit { account: "a".into(), cooldown_until: Some(year), model_cooldown: Some(("gemini-4-neon".into(), year)), ..Default::default() };
+        s.merge_observed_limits(Provider::Antigravity, &[word], None);
+        s.book_late(Late::Seen { id: "a".into(), at: now(), windows: vec![], cooldown: Some(year), model_cooldown: Some(("gemini-3-flash".into(), year)), paid: None, bucket: None });
+        s.pool.lock().unwrap().account_mut("a").unwrap().refuse_bucket("gemini-weekly", &["gemini".into()], Some(year), year);
+        let p = s.snapshot();
+        let a = p.account("a").unwrap();
+        let most = now() + 31 * 86400 + 5;
+        assert!(a.cooldown_until.is_some_and(|c| c <= most), "{:?}", a.cooldown_until);
+        assert!(!a.model_cooldowns.is_empty() && a.model_cooldowns.values().all(|&c| c <= most), "{:?}", a.model_cooldowns);
+        assert!(a.bucket_refusals.get("gemini-weekly").is_some_and(|r| r.until <= most), "{:?}", a.bucket_refusals);
+    }
+
+    /// An Antigravity account kept on "keeper", its week (every Gemini
+    /// model's) 99% used until `week`, as a borrower has it.
+    fn borrowing(week: i64) -> Arc<Shared> {
+        let mut saved = Saved::default();
+        let mut a = Account::new("a".into(), "A".into(), Provider::Antigravity);
+        a.kept_on = Some("keeper".into());
+        a.windows = vec![Window { name: "gemini-weekly".into(), label: "Gemini Models Weekly".into(), used: 99.0, resets_at: Some(week), models: vec!["gemini".into()] }];
+        saved.accounts.push(a);
+        saved.credentials.insert("a".into(), Credential { access: "t".into(), refresh: None, expires_at: Some(now() + 3600), account_id: Some("p".into()) });
+        Shared::new(saved, None, Upstreams::fake("http://127.0.0.1:9"), || {})
+    }
+
+    /// What a keeper says of a reset it made at a time this pool can't
+    /// order against its own refusals (`AlreadyReady` with a reset not
+    /// seen here) clears none of them (Astra's third review, #2: a
+    /// keeper's reset of Monday, first heard of on Wednesday, cleared
+    /// Tuesday's refusal).
+    #[test]
+    fn a_keepers_reset_of_a_time_unknown_here_clears_no_refusal() {
+        let week = now() + 4 * 86400;
+        let s = borrowing(week);
+        s.pool.lock().unwrap().account_mut("a").unwrap().refuse_bucket("gemini-weekly", &["gemini".into()], Some(week), week);
+        let scope = ClearedScope { reset_id: "monday".into(), cleared_shared: false, cleared_models: vec!["gemini".into()], cleared_windows: vec!["gemini-weekly".into()] };
+        let weekly = vec![Window { name: "gemini-weekly".into(), label: "Gemini Models Weekly".into(), used: 50.0, resets_at: Some(week), models: vec!["gemini".into()] }];
+        let ready = RemoteClaim::AlreadyReady { account: "a".into(), last_reset: Some(scope), windows: weekly, credits: vec![] };
+        s.apply_remote_claim("keeper", ready, "gemini-4-neon", &HashMap::new(), now_ms());
+        assert_eq!(schedule::blocked_until(s.snapshot().account("a").unwrap(), "gemini-4-neon", now()), Some(week), "a keeper's reset of a time unknown here cleared a refusal");
+    }
+
+    /// A receipt for a claim this pool asked its keeper for (`Redeemed`),
+    /// coming after Google refused the account once the claim was asked
+    /// for, leaves that refusal; it clears one from before the claim was
+    /// asked for (Astra's third review, #2: a delayed receipt applied its
+    /// scope whatever came after).
+    #[test]
+    fn a_receipt_clears_only_refusals_from_before_its_claim() {
+        let week = now() + 4 * 86400;
+        let refuse = |s: &Shared| s.pool.lock().unwrap().account_mut("a").unwrap().refuse_bucket("gemini-weekly", &["gemini".into()], Some(week), week);
+        let held = |s: &Shared| schedule::blocked_until(s.snapshot().account("a").unwrap(), "gemini-4-neon", now());
+        let redeemed = |reset: &str| RemoteClaim::Redeemed {
+            account: "a".into(),
+            credit_id: "rst".into(),
+            reset_id: Some(reset.into()),
+            cleared_shared: false,
+            cleared_models: vec!["gemini".into()],
+            cleared_windows: vec!["gemini-weekly".into()],
+            windows: vec![Window { name: "gemini-weekly".into(), label: "Gemini Models Weekly".into(), used: 0.0, resets_at: Some(week), models: vec!["gemini".into()] }],
+            credits: vec![],
+        };
+        // Refused once the claim was asked for: the refusal stands.
+        let s = borrowing(week);
+        let asked = now_ms();
+        std::thread::sleep(Duration::from_millis(5));
+        refuse(&s);
+        s.apply_remote_claim("keeper", redeemed("r1"), "gemini-4-neon", &HashMap::new(), asked);
+        assert_eq!(held(&s), Some(week), "a receipt cleared a refusal Google gave once its claim was asked for");
+        // Refused before the claim was asked for: cleared.
+        let s = borrowing(week);
+        refuse(&s);
+        std::thread::sleep(Duration::from_millis(5));
+        let asked = now_ms();
+        s.apply_remote_claim("keeper", redeemed("r2"), "gemini-4-neon", &HashMap::new(), asked);
+        assert_eq!(held(&s), None, "a receipt left a refusal from before its claim");
+    }
+
+    /// Signing an Antigravity account in again as itself keeps its
+    /// refusals: they're of its quota at Google, not of a sign-in. Another
+    /// account signed in in its place clears them (Opus's third review,
+    /// #4; Astra's, #6).
+    #[test]
+    fn signed_in_again_as_itself_an_account_keeps_its_refusals() {
+        let t = now();
+        let mut saved = Saved::default();
+        let mut a = Account::new("a".into(), "A".into(), Provider::Antigravity);
+        a.email = Some("pat@example.com".into());
+        a.cooldown_until = Some(t + 86400);
+        a.refuse_model("gemini-4-neon", t + 2 * 86400);
+        a.refuse_bucket("gemini-weekly", &["gemini".into()], Some(t + 3 * 86400), t + 3 * 86400);
+        saved.accounts.push(a);
+        saved.credentials.insert("a".into(), Credential { access: "t1".into(), refresh: None, expires_at: None, account_id: None });
+        let s = Shared::new(saved, None, Upstreams::fake("http://127.0.0.1:9"), || {});
+        let cred = |t: &str| Credential { access: t.into(), refresh: None, expires_at: None, account_id: None };
+        let said = |email: &str| SignedInAs { email: Some(email.into()), plan: None, org: None, separate: false };
+        let refusals = |s: &Shared| {
+            let p = s.snapshot();
+            let a = p.account("a").unwrap();
+            (a.cooldown_until, a.model_cooldowns.get("gemini-4-neon").copied(), a.bucket_refusals.get("gemini-weekly").map(|r| r.until))
+        };
+        s.reauth_as("a", cred("t2"), said("pat@example.com")).unwrap();
+        assert_eq!(refusals(&s), (Some(t + 86400), Some(t + 2 * 86400), Some(t + 3 * 86400)), "signed in again as itself, its refusals cleared");
+        s.reauth_as("a", cred("t3"), said("sam@example.com")).unwrap();
+        assert_eq!(refusals(&s), (None, None, None), "another account's row kept the old one's refusals");
+    }
+
     /// What the copy handed over from tells is booked as this copy's own,
     /// but what it saw before a reset confirmed here is old: it doesn't
     /// put the account back at its former limit.
@@ -6886,7 +7222,7 @@ mod tests {
         saved.accounts.push(Account::new("a".into(), "a".into(), Provider::Codex));
         let s = Shared::new(saved, None, Upstreams::fake("http://127.0.0.1:9"), || {});
         let window = |used: f64| crate::model::Window { name: "primary_window".into(), label: String::new(), used, resets_at: Some(now() + 3600), models: vec![] };
-        let seen = |at: i64, used: f64| Late::Seen { id: "a".into(), at, windows: vec![window(used)], cooldown: Some(now() + 600), model_cooldown: None, paid: None };
+        let seen = |at: i64, used: f64| Late::Seen { id: "a".into(), at, windows: vec![window(used)], cooldown: Some(now() + 600), model_cooldown: None, paid: None, bucket: None };
         let base = now_ms();
         s.pool.lock().unwrap().reset_at.insert("a".into(), base - 10_000);
         s.book_late(seen(base - 60_000, 100.0));

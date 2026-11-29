@@ -1276,7 +1276,313 @@ something nobody here has is in "Blocked", with what it waits for.
   - *A Stop saved by an older build* (Astra R2 #6): "A Stop saved by tag v2026.11.29 matches neither key"; and (Opus R2) "Rex keeps the old saved key, so every box sharing it stays held back until the person acts."
   - *Words* (Astra R1 #8, Opus R1 #7): HACKING's and `state.rs`'s accounts of the key ("every digit aside" has been false since `ff91be384`).
 - **Redo the README in the style of the Olo User's Guide, with an install section at the top (Ben, 2026-11-29):** "redo the readme in the style of the olo user guide (with an install section at the top though). use an agy agent for the readme prose and opus for the actual styling/building". So: `README.md` written again as the guide is written (`website/assets/manual.html`, the User's Guide: its chapters' voice, its figures and callouts, its order of telling), opening with how to install (the Installer, as the website's Install section and `docs/HACKING.md`, "The Installer", have it), then the rest. Two helpers, by his word, the one case where a helper is an Antigravity `agy` after 2026-11-29: an **agy** (Gemini 4 Neon at `xhigh`, started with `olo agent start agy …`: `tools/dev/agents` starts none; it goes through the Token Pool since the host's service was handed over that day) writes the prose, from the guide and the README as it is; a **Claude Opus 5.5** (a builder: `tools/dev/agents start`) does the styling and the building: what GitHub's Markdown can carry of the guide's look (headings, figures with captions, tables, the pictures from `tools/dev/readme-shots`, light and dark variants by `<picture>`), every figure made again where it is stale, links checked. To settle first: how far the guide's look goes in a README (GitHub strips styles and scripts), and whether the website's guide and the README then share their figures. Reviews as any change: the prose read against the guide and against what Olo does (nothing claimed that isn't so), the page looked at as GitHub draws it, light and dark, wide and on a phone.
-- **Token Pool: an Antigravity account that still has quota isn't picked up, so `agy` stops working (Ben, 2026-11-29):** "token pool is refusing to pickup the third agy account that still has quota so agy won't work". His Accounts tab then (on the host's pool, three Antigravity accounts, all checked, all Google AI Ultra): the first at 89% of "Gemini Models Weekly…" (1% of the five-hour window), the second at 100% of the weekly (15 requests today, "1 failed"), the third at 0% of both ("not started", "Today: 0 requests"): nothing was ever sent to it, while `agy` on this host failed with its quota error ("Resets in 136h56m", the lead's minder, the same morning). To find: why the pool's choice of account for an Antigravity request stays on the spent one (the weekly limit read as "has more to draw from"? a request pinned to the account its conversation began on? the third account's sign-in never usable, and nothing saying so?), with a test of the choice across a spent, a nearly spent and a fresh account; and what the person is told when a request fails for quota while another account has room. The foot of the same window still read "Syncing 1 remote host…" (his report of 2026-11-28, "it is just stuck on 'Syncing 1 remote host ...'"): check that against the build he runs.
+- ~~**Token Pool: an Antigravity account that still has quota isn't picked up, so `agy` stops working (Ben, 2026-11-29)**~~ — **Done (2026-11-29)**, two causes. (1) Outside the pool: the host's agents service was the build of 2026-11-28 04:43 UTC, four minutes older than the change that gives `olo agent start agy` children the pool's proxy (`d36219767`), and the standing hold kept later builds from taking over; every `agy` child of the host went by agy's own sign-in and spent that one account's week ("Resets in 136h54m": its weekly reset to the minute) while the pool saw nothing. The service was handed over to `v2026.11.29.4`'s at 07:00 UTC that day (notice given, 15 of 15 children kept), and an `agy` child then answered through the pool. (2) In the pool (builder `pool-agy-pick`): an account Google had turned away was put back in play by the next reading of its quota (a spent week reported with a sliver left read as usable, and earliest-expiry-first then tried it first), and a refusal given only in words was read as fifteen seconds of pressure. Now one rule: a refusal Google gave is true until the time it gave (`Account::bucket_refusals`, `refuse_model`, `refuse_all`; HACKING, the Token Pool). What its three rounds of review left is the next entry.
+- **Token Pool, a refusal through the keeper, borrower, hand-over and peer paths; its host's logging; an account Google has no project for (left by `pool-agy-pick`, 2026-11-29; reviews `astra-eb8d851c30`, `agyrev-01a1b077c2`, `astra-ba3983b3b6`, `agyrev-44e9f8fd65`, `astra-805496ebe9`, `agyrev-302e97e085`; the builder's reports and its two patches are kept in `/var/tmp/olo-hs/pool-followups/`):**
+  - *The two decisions the lead accepted:*
+    - **A shared bucket and the model's own reset at the refusal's time:**
+      neither is marked on a guess, and the model's deadline alone stands, so
+      "its banked reset is then not claimed automatically: known, accepted".
+      - Opus R3 2(b)'s case: "Accounts A and B both have Gemini Pro refused
+        until 14:00. A has a banked reset for `g_pro:5h`, and A's `shared:5h`
+        also resets at 14:00. … Now: both accounts are held by model cooldowns,
+        the clients get a 429 until 14:00, and the reset goes unused."
+      - What would settle it: whether Google's buckets take this shape. Opus:
+        "the real 'Gemini Models' groups are scoped, not shared."
+    - **A reset claimed outside this pool** doesn't bring an account back
+      before Google's time unless the bucket's reset moves on. Accepted: "it
+      waits; it never loops".
+      - What would settle it: seeing what Google's summary returns after such a
+        claim, whether the bucket's `resetTime` moves on (then the new-period
+        ending already catches it) or stays.
+  - *Astra R3, by number:*
+    - **1, its second half:** "The same account-wide filter exists for a
+      predecessor's late refusal and a borrower's observation with an older
+      reset ID. Keep the identity check account-wide. Compare intervening resets
+      with the refused scope before discarding a 429 or an observation." This
+      pass did the 429 half, item (c). The handover's (`book_late`) and the
+      peer's (`merge_observed_limits`, `last_reset_id`) filters are as before.
+    - **3:** "A banked reset for one meter can be spent on an unidentified
+      refusal and erase it. … Include outstanding refusals in the predicate
+      that a credit clears every blocker. Clear an unidentified hold only when
+      the grant proves it restores that scope. Use the same predicate for local
+      claims, remote receipts and the headroom advertised to clients." (Item
+      (a)'s window now keeps a model refusal through a shared bucket's claim
+      and makes `told::more` agree with `claims_for`. The general predicate,
+      a credit clearing every blocker including refusals, is as before.)
+    - **4:** "A confirmed reset recovered after a lost reply can leave its own
+      bucket blocked for days. … Persist the selected grant's scope with the
+      request ID before posting. Apply that saved scope through the normal
+      success path when the existing recovery mechanism confirms use. Test a
+      lost response, a restart and a same-cadence refill."
+    - **6, its other half:** "Also preserve refusals added by
+      already-dispatched requests during a same-identity carry that fails to
+      save. Its rollback currently restores the entire earlier row over those
+      writes." (This pass did the first half, item (e).)
+    - **7:** "The production successor rejects a predecessor's valid refusal on
+      initial vault load. … Start consuming predecessor observations after the
+      initial load, or buffer them until then. Distinguish initial load from a
+      backup restore and validate the observation against the actual sign-in
+      identity."
+    - **8:** "There is a gap between the last save and forwarding late
+      refusals. … Establish a handover boundary under the state lock so every
+      subsequent refusal is queued for delivery or included in the snapshot. …
+      `Late::Seen` serializes a bucket's full model list twice. A list whose
+      encoded size is 2.2 KiB fits once but makes the new record exceed Linux's
+      4 KiB atomic pipe-write limit. The writer drops it. Encode the scope once
+      and give refusal delivery a bounded recovery path for an oversized record
+      or a full pipe."
+    - **9:** "Merging by maximum deadline can still shorten the hold for a
+      sibling model. … `until >= r.until` replaces the whole record, including
+      its model list and period baseline. … In the other direction, a sparse
+      same-period reading of an opaque bucket can omit its model list. …
+      Merge live coverage and deadlines per affected scope, retaining the actual
+      period baseline. When projecting a refusal onto a sparse reading, apply it
+      to the coverage supported by the refusal."
+    - **10:** "A peer can restore a refusal whose period has already advanced,
+      or apply it to another identity. … Compare the incoming period with the
+      local reported period before merging windows. Carry and verify the
+      sign-in identity for observations and claim replies. Apply the same period
+      check to late handover records."
+    - **11:** "An 'already ready' reply can erase the window evidence for a
+      different family. … Reconcile the returned windows individually against
+      all local refusals before merging them. Make reset eligibility consult the
+      same evidence as routing." Opus R3 6 found the same; see below.
+    - **12:** "A fallback model window is treated as a banked-reset bucket ID.
+      … The 429 matcher excludes `model:` and `quota` but accepts `models:`. …
+      Distinguish provider bucket IDs from fallback and display windows
+      explicitly. Store an unmatched fallback as a model refusal."
+    - **13:** "A model-less request can evade its own refusal. … Keep the
+      requested family available separately when selecting the fallback scope.
+      For this case, store the account deadline required by the rule and verify
+      a second model-less request makes zero upstream attempts."
+    - **14:** "A new keeper and an older keeper receive different guarantees.
+      … Specify the per-pool guarantee, advertise support for sticky refusals,
+      and transmit scoped evidence on the claim exchanges meant to share it.
+      Preserve it across supported rollback saves. A missing field default
+      solves decoding only."
+    - **15:** "A turn selected before a refusal can still be sent after it. …
+      Recheck the relevant ordinary or paid eligibility when committing a
+      dispatch after an await, and reselect on a new blocker. Exercise this with
+      the second turn held before dispatch."
+    - **16:** "Rate words can override an explicit structured quota reset. …
+      Resolve the explicit reasons first, then valid dedicated quota-reset
+      fields, then the wording."
+    - **17:** "The deadline can still depend on field or sentence order. …
+      Accumulate valid deadlines and associate a prose reset with the quota
+      clause it describes. … If the absolute timestamp is authoritative, say so
+      in the acceptance rule. Otherwise take the maximum across the valid fields
+      and change that test."
+    - **18:** "A locally invented retry time can mark a real shared bucket
+      spent. … Keep the fallback wait for retry scheduling, and pass the
+      provenance of the deadline to scope selection. Require a provider-supplied
+      time before attributing a refusal to a bucket."
+    - **19:** "A sufficiently small positive alias still ties an exhausted one.
+      … In binary64, `1.0 - 1e-18` rounds to exactly `1.0`. … Compare raw
+      remaining fractions when choosing an alias and preserve the distinction
+      between a reported zero and a positive balance when projecting to
+      `Window::used`."
+    - **20:** "Superseded reads can still change the next read's timing. …
+      Commit response-derived timers and account data after the same sequence,
+      identity, revision and capture-generation validation. Keep any intentional
+      request-start throttle distinct."
+    - **21:** "Deskbar and status can advertise allowance for a refused model.
+      … Meters export the broad key `gemini`. Availability for the Flash window
+      looks up its exact `gemini-3-flash` key and reports the 50% as usable,
+      though the scheduler rejects every Flash turn. … Use the scheduler's
+      coverage semantics in the meter consumer, or expand the projection to the
+      concrete window families. Include effective model deadlines in status."
+      (Item (a) answers its second half for model refusals: they keep a window
+      of their own. The broad-key lookup in `crates/protocol` is as before;
+      that crate is outside this change.)
+    - **23:** "Two guide statements and a helper comment can misdirect
+      diagnosis."
+      - Already done: the guide's "a reading alone never takes an account out
+        of service" now reads "a reading showing some left …" in the rewritten
+        paragraph.
+      - Still open: "The tracing note still implies choice and refusal events
+        exist for ordinary turns", in AGENT-NOTES; and "`pick_narrowest_agy_window`
+        still documents 429 selection, although its only production caller now
+        handles `consumedCredits` … Point 429 readers to `keep_agy_refusal`."
+  - *Opus R3, its other points:*
+    - **1, its smaller point:** "a model refusal made before the buckets were
+      read, or against stale resets, stays model-only after the read it starts.
+      That holds even when the read shows exactly one bucket resetting at its
+      time. … Optional fix: in reconcile, turn a live model cooldown into a
+      bucket refusal when exactly one covering bucket resets within
+      `BUCKET_SAME` of its time."
+    - **5:** "At upgrade, an account-wide refusal that the old build saved now
+      stands until its time. … Smallest fix: either accept this and say so in
+      the release note, or, once at the first load of this build, apply the old
+      rule to Antigravity `cooldown_until`: keep it only if a real window is
+      exhausted." For the release note at least.
+    - **6:** "A keeper's 'already ready' snapshot can show a refused bucket
+      under 100% here. … Smallest fix: call `Self::reconcile_agy_windows(a,
+      &mut windows, t)` before that `merge_windows`." This is display only, and
+      the same as Astra 11.
+    - **7, its untested parts:** "No test holds these: the handover of a bucket
+      refusal (`Late::Seen.bucket`, `gateway.rs:5798`); … the meters' new
+      `blocked_until` and `model_blocked` (`meters.rs:78-107`)." Its other parts
+      are done: the claim test now checks the window, and the keeper test now
+      builds its word with `build_observed_limit`.
+  - *From earlier rounds, still open:*
+    - **Opus R2 5:** AI-credit marks are settled by a sliver reading. It's a
+      paid mark, not a refusal, and predates this change.
+    - **The 10 switches a minute at rest:** the existing 10-second
+      `codex_daemon::keep_following` poll.
+    - **`inject_pool_agy_env_async`** (`crates/rex-link`, the lead's) adds
+      nothing, silently, when `pool-agy.env` is missing or a launch sets its
+      own proxy.
+    - **The two follow-ups of Round 3:** the host's logging and the no-project
+      row, each from `logging-and-row-only.patch`, as `report-round3.md`
+      section 1 sets out.
+  - *Follow-up A: logging for `olo-pool-host`:*
+    The reviewers' findings on it, in their words:
+
+    - **Astra R2 1:** "Default warnings can write an upstream response body
+      and the full account ID to the journal. Certain. A quota-summary error
+      mentioning the account email or project goes through `http_failure`
+      or `ok_json` into `Failure`. The credit-read warning formats that
+      error verbatim with `{id}`. The host's new default enables this
+      warning. Limiting a snippet to 200 characters still exposes an
+      identifier or credential at its start. A renewal failure while the old
+      access token is still usable also reaches a default warning. Give
+      journal events a projection containing just the operation, safe
+      account label, HTTP status and error category. Apply it to the
+      existing warning and info paths enabled by the subscriber. Exercise a
+      failed summary containing a private sentinel in the log test."
+    - **Astra R2 2:** "Choice events also interpolate unrestricted strings.
+      Certain. A model field containing a private deployment name or an
+      email survives family normalization. A switch writes it as `what`, and
+      an Antigravity refusal can write Google's `metadata.model` as `scope`.
+      Also, local account creation generates hex IDs, but a carried row
+      accepts its ID as a string. Taking six characters of a short
+      name-shaped ID can print that entire name. Use known public model
+      names or a generic scope in journal text. Only print an ID prefix
+      after checking the generated ID format, with a safe fallback for older
+      or noncanonical rows. Test both sources of free text."
+    - **Astra R2 9:** "A projectless account produces two switch messages
+      per successful turn. Certain. … Record the serving transition when an
+      account actually serves, or keep tentative selection distinct from
+      the last account that served. Keep the existing discovery retry.
+      Assert that two more successful turns on B produce no switch lines."
+    - **Astra R2 10:** "Real refusals are missing from the host log on
+      Codex's normal socket path and on credential renewal. Certain. … Emit
+      one safe refusal event where each of these state changes is accepted,
+      including the final socket 401. Check them with a single account so a
+      switch cannot mask a missing event."
+    - **Astra R2 11:** "A stalled journal writer can hold the pool mutex.
+      Certain for a blocked writer. `Pool::serving` writes its event while
+      the caller holds `Shared::pool`. Project discovery and HTTP refusal
+      logging also write under that lock. … Capture the transition and the
+      safe labels under the lock, release it, then emit the event."
+    - **Astra R2 19:** "The logging regression can pass with the host filter
+      or a streamed turn broken. Certain. The test reconstructs the filter,
+      uses five-character IDs, and discards the inner body-read result. …
+      Use the host's actual default-filter constructor, production-shaped
+      IDs with distinguishable suffixes, and require the exact expected SSE
+      bytes. The guide also points to an old test name in the wrong file."
+    - **Opus R2 2:** "Per-request log lines at the default level: 'goes to …
+      not …' is logged when an account is picked, not when it serves." Its
+      fix: "Keep `sticky.insert` where it is. Log the switch only once a try
+      is passed on (at `respond`), comparing with the account that last
+      served. … Log 'busy' at debug, or only when the account had no
+      capacity hold for that family before. Add a logs test: a no-project
+      account first in line, three turns, and still only two lines in
+      total."
+    - **Opus R2 7, the at-rest point:** "Logging: 'at rest it writes
+      nothing' isn't true, and some lines are written while the pool's mutex
+      is held. … (a) Warnings at rest. The default filter turns on every
+      `warn!` in the process for the first time. A quota read that keeps
+      failing writes a line such as 'pool: reading reset credits for <id>:
+      Reading the quota: HTTP 403 (<body snippet>)'. … That happens at
+      every periodic read … while nothing else is happening. … (c)
+      `RUST_LOG` replaces the default." Its fixes: "Log a failing read only
+      when its state changes (or at info level) …; Take the label inside
+      the lock and log after releasing it …; A doc change only: '`RUST_LOG`
+      replaces the default (`warn,olo_token_pool::choices=info`)'."
+    - **Opus R2 8, its first point:** "Stale test reference.
+      `docs/HACKING.md:28222-28223` cites `tests/gateway.rs` and
+      `antigravity_logs_an_account_turned_away_and_given_up_by_its_label`.
+      The real test is `crates/pool/tests/logs.rs::an_account_turned_away_and_one_given_up_are_logged_by_their_labels`,
+      and it doesn't check 'at rest'. Certain."
+  - *Follow-up B: the row for an account Google has no project for:*
+    The reviewers' findings on the mark, in their words:
+
+    - **Astra R2 12:** "A working account can keep 'Can't take requests'
+      indefinitely after a loan or carry. Certain. A borrower discovers no
+      project and sets the flag. The keeper later supplies a renewed
+      credential with a populated project. Loan and carry paths install it
+      without clearing the flag. … Clear the flag atomically when accepting
+      a credential with a known project, and invalidate the old mark when a
+      replacement sign-in is accepted. Include give-back and rollback in
+      that update. Test a loan restoring service without a new local profile
+      lookup."
+    - **Astra R2 13:** "Status omits the new field, and availability
+      consumers count the unusable account. Certain. … The HTTP status
+      object has no `no_project` member because it is assembled by hand. …
+      Deskbar's meter still counts the 80% as usable. … Emit the flag in the
+      status projection, carry it as a defaulted field in the meter format,
+      and exclude known projectless accounts from advertised headroom. Keep
+      their factual quota visible in Accounts."
+    - **Opus R2 3:** "The no-project mark is shown, but nothing acts on it.
+      … (a) Every Antigravity account in the pool has no project. `serves()`
+      still returns true, so the proxy doesn't let agy through on its own
+      sign-in. Every turn ends in a 502 … (b) A has no project and B is
+      spent. The answer is that same 502 …, not a 429 carrying B's
+      Retry-After. (c) Everything is out, and A has a banked reset. The pool
+      can claim that reset on A, which still can't take the request."
+      Smallest fix: "add `&& !a.no_project` to `Pool::usable`".
+    - **Opus R2 6:** "`no_project` survives a sign-in as another account,
+      and a project that arrives with a carried sign-in never clears it. …
+      Smallest fix: add `a.no_project = false;` in `new_identity`. Also clear
+      it wherever a credential with a project is stored, or in
+      `ensure_agy_project`'s re-check under the lock."
+    - **Opus R2 8, its second point:** "Sign In… may not help a no-project
+      row. … The doc names 'a plan that wants a project of its own' as one
+      cause. Signing in again can't create a project for that. What happens
+      instead: `reauth_locked` clears the flag, then the next lookup sets it
+      again. To check: what `sign_in_separately` runs for Antigravity, and
+      whether it onboards the account."
+
+    The looks' four points (agy-look and opus-look agree on each):
+
+    1. **The error row still shows quota bars and a Today line.**
+       - agy-look 5: "Under `Can't take requests` the row still shows normal
+         5-hour/Weekly bars (19%, 37%) and `Today: 18 requests · 193k in ·
+         10k out`. The existing error row, Sandbox (`Signed out`), shows
+         only the meta line and the reason … It should match Sandbox."
+       - opus-look 1: "In this state, remove both bars and the Today line.
+         … That is Sandbox's shape and Sandbox's 80 pt."
+    2. **The reason states the error a second time.**
+       - agy-look 3: "`so no request can go to it` says the same as `Can't
+         take requests`, so the error is stated twice. … It should be:
+         **`Google has no Antigravity project for this account yet.`**"
+       - opus-look 2 says the same, with the same sentence.
+    3. **Shorten the status so the name wins in the narrowest tile.**
+       - agy-look 1: "The name tells you which account this is, so it should
+         be the last thing to lose. … e.g. **`Not set up`**."
+       - opus-look 3: "'Can’t be used' (≈74 pt). … It keeps the house's
+         'Can’t …' form."
+    4. **The apostrophe is straight.**
+       - agy-look 4: "It should be the curly ’, the same as Machines."
+       - opus-look 7: "Use ’ (U+2019) in the status, whichever wording is
+         chosen."
+
+    Both also found the account line cut at the button's column in the
+    narrowest tile (agy-look 2, opus-look 6).
+
+    **Their question, which nobody here can answer yet: is it an
+    Antigravity or a Cloud Code project, and does Sign In fix it?**
+
+    - agy-look: "the brief says Google has no *Cloud Code* project, but the
+      row says *Antigravity project*. A user who goes to Google to fix this
+      will look for whatever Google calls it. Check which term is correct."
+      And: "Check whether signing in again actually creates or attaches the
+      missing project. If the fix happens on Google's side, the button's
+      label promises something it can't do."
+    - opus-look 2: "If a fresh sign-in is what gets Google to create the
+      project, say so in the button's tooltip … If it isn't, Sign In… is
+      the wrong action for this row."
 - **Rex: Permanent fix for forwarded SSH agent dropping while QUIC stays connected (Ben, 2026-11-29; `crates/rex/src/ssh.rs:1637-1680`, `apps/rex/src/hub.rs:8008,10144`):**
   - `SshSessionPool::forward_agent` starts `AGENT_KEPT` (`ln -sfn "$SSH_AUTH_SOCK" ~/.local/state/olo-rex/agent.sock && exec cat`) and stores the `GuardedChannel` passively in `self.agent_channels` without watching it for EOF/close. When the SSH session drops while Rex's QUIC control link remains alive, `sshd` removes `~/.ssh/agent/s.*.sshd.*` and Rex never re-forwards until `allow_ssh_agent` is toggled or the host reconnects. Watch the `AGENT_KEPT` channel for EOF/close (and primary SSH reconnect) and re-forward with bounded backoff while connected and `allow_ssh_agent` is enabled (zero polling).
 - ~~**Rex: Cmd+click on OSC 8 / plain `file://` links in remote panes opens local Viewer ("can't be found") instead of resolving on the remote host (Ben, 2026-11-29)**~~ — **Done (2026-11-29)**: RFC 8089 `file://` & `file:/` parsing in Rex (`apps/rex/src/{links,hub,ui,files_sock}.rs`), `olo-kit-base` (`RexPath::new` preserving exact trailing spaces/newlines), and `olo-xdg` (`parse_local_file_url` with `gethostname()` parity, `InvalidInput` before MIME/handler lookup, FIFO-safe `mime::for_path`, `Handler::Entry` non-UTF-8 Olo guard, word-level `%F`/`%U` expansion, relative `%u` resolution). Non-critical follow-ups from Round 2 (`astra-4b6d7b0f65`):

@@ -798,7 +798,8 @@ mod tests {
         let later = dir.path().join(LATER);
         let store = Store::with_key(path.clone(), [9; 32]);
         let cred = |t: &str, exp: i64| Credential { access: t.into(), refresh: Some(format!("{t}-refresh")), expires_at: Some(exp), account_id: None };
-        let pending = |provider, op: &str| PendingRemoteClaim { provider, keeper: "build".into(), op_id: op.into(), account: None, credit: None, family: String::new(), at: 1, tried_at: 1 };
+        let pending =
+            |provider, op: &str| PendingRemoteClaim { provider, keeper: "build".into(), op_id: op.into(), account: None, credit: None, family: String::new(), at: 1, tried_at: 1, asked_ms: 0 };
         let mut s = Saved::default();
         s.accounts.push(Account::new("c1".into(), "Work".into(), Provider::Claude));
         s.accounts.push(Account::new("g1".into(), "Google".into(), Provider::Antigravity));

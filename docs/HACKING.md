@@ -28761,6 +28761,96 @@ on `127.0.0.1:17892` (`OLO_POOL_PROXY_PORT`) as the clients' proxy.
   to share its quota ("Gemini Pro" for every Pro), and the model list's
   fallback has a window for each model (Astra's review, 2026-11-28;
   `upstream::tests::antigravity_keeps_each_models_own_quota`).
+  An Antigravity refusal is true until the time Google gave
+  (`gateway::Shared::keep_agy_refusal`; the review's one rule,
+  2026-11-29). Each refusal sets a deadline for its scope, kept with the
+  account, and a deadline only ever moves later: a second refusal of the
+  same scope takes the later of the two. A refusal's time is bounded at
+  31 days (`model::REFUSAL_MOST`: Google has been seen to say a week's
+  quota resets in 136h54m39s; a year's `retry-after`, or a reset in
+  milliseconds read as seconds, holds no account for good). Its scope:
+  - a refusal whose time is a bucket's reset (within 15 minutes,
+    `BUCKET_SAME`, of the bucket's reset as read, never of an earlier
+    refusal's time) takes that bucket, every model of it out with it, a
+    bucket shared by every model included: a spent shared bucket is
+    spent for all of them (`Account::bucket_refusals`, the bucket kept
+    spent). That holds whether the refusal names a model or says "on
+    this model";
+  - where two buckets reset at its time (a shared bucket and the model's
+    own, say), neither is marked on a guess and the model's deadline
+    alone stands; a banked reset of the model's bucket is then not
+    claimed automatically (the lead's decision, 2026-11-29: known and
+    accepted);
+  - otherwise the model alone (`model_cooldowns`), or the account where
+    the request named no model (`cooldown_until`). Each is shown by a
+    window of its own while it holds (`model:<model>`, `quota`:
+    `Shared::show_refusals`), so the Accounts tab and Deskbar never show
+    the account usable for it.
+
+  Nothing a quota reading, a keeper's word or a claim's reply says
+  shortens a refusal, whatever order they arrive in, so there is no order
+  to get wrong (`reconcile_agy_windows` keeps a refused bucket spent in
+  each reading). A refusal always applies: one that comes after a reset
+  was claimed since its request was sent (of another bucket or its own)
+  is kept; only another account signed in in the slot since drops it, as
+  that account isn't the one refused. One ends:
+  - at its time;
+  - when this pool claims a banked reset for its scope
+    (`apply_cleared_scope`, `Account::buckets_given_back`), clearing only
+    the refusals recorded before the claim was asked for (each is
+    stamped: `BucketRefusal::at`, `Account::cooldown_at`,
+    `model_cooldown_at`; a borrower's ask, `PendingRemoteClaim::asked_ms`).
+    A keeper's reset first heard of in its "already ready" is of a time
+    unknown here, and clears none this pool recorded;
+  - for a bucket's, when a reading shows the bucket's reset moved on past
+    the one it had when refused (a new period);
+  - when another account is signed in in its slot (`new_identity`).
+    Signing the same account in again, or a carry of it, keeps its
+    refusals: they're of its quota at Google, not of a sign-in.
+
+  A reading of it refilled with the same reset (a reset claimed outside
+  this pool) doesn't end it: the account waits until Google's time, and
+  never loops (the lead's decision, 2026-11-29: accepted; what would
+  settle it is seeing what Google's summary says after such a claim).
+  Before, readings settled refusals: one showing some left (a
+  sliver, 1%, which Google can go on reporting of a window it turns
+  requests away from), the read the refusal itself starts included, put
+  the account back in play, its five hours, the soonest to reset, putting
+  it first, so each turn went there to be turned away before moving on. A
+  borrower tells its keeper the bucket refusals it holds
+  (`ObservedLimit::buckets`), and the meters show them (`blocked_until`
+  for a bucket shared by every model, `model_blocked` by a bucket's
+  models). `tests/gateway.rs` (`agy_spent`; the read each refusal starts
+  runs, `Shared::set_runtime`, and is waited for, or is made after it):
+  a conversation across a spent, a nearly spent and a fresh account
+  moves off each the moment Google turns it away, never back while its
+  week is out, with the spent week read as left out, 0.4%, exactly 0.5%
+  and 1% left, and with the refusal's time 20 minutes past its week's
+  reset (the model's deadline, not its bucket's, still shown after the
+  read it starts); a reading showing some left never takes an account out
+  of service, and once it's refused a refill read keeps it out, a new
+  period brings it back; a refusal of a bucket shared by every model holds
+  them all; a second refusal never shortens the first, and two of one
+  bucket either side of its reset both take it; neither a late reading,
+  a sparse one, a claim's reply nor a claim of another bucket undoes a
+  refusal, nor one of a shared bucket a model's own; a claim clears only
+  the refusals from before it. A refusal with no reason given is read by
+  its words (`upstream::agy_rejection`): words saying the quota resets
+  later than `CAPACITY_MOST` are the quota's, whatever else they say
+  ("You have exhausted your capacity on this model. Your quota will reset
+  after 136h54m39s.", "Too many requests. Your quota will reset after
+  …"); otherwise rate-limit words ("rate limit", "rate-limit", "too many
+  requests") and "capacity" are a moment's pressure whatever they say of
+  the quota, and the quota's words ("Individual quota reached.") are the
+  quota of the model asked for, its scope as above. A quota's refusal
+  ends at its reset as Google's fields give it (`quotaResetTimeStamp`,
+  `quotaResetDelay`), else at the latest of the other times it gives
+  (`RetryInfo`, `retry-after`, the words' "reset after"/"resets in"),
+  bounded as above, a deadline past what a time holds none
+  (`upstream::tests::antigravity_reads_a_quota_refusal_in_each_shape`).
+  Of a model's several ids the most used is kept, exactly as reported (a
+  sliver left is not spent), and of two the same, the sooner reset
+  (`upstream::tests::antigravity_readings_are_as_reported`).
 - **Usage** is read from the answers as they stream through: only
   `usage` objects (SSE lines containing "usage", or a JSON body's), the
   content discarded as it passes. Quota comes from every answer's

@@ -428,6 +428,49 @@ impl PaidFor {
     }
 }
 
+/// The longest a refusal holds an account (seconds). Google has been seen
+/// to say a week's quota resets in 136h54m39s (Cloud Code's refusal,
+/// 2026-11-28), a week at most; a time past this is a misread one (a
+/// year's `retry-after`, a reset in milliseconds read as seconds) which,
+/// now that no reading shortens a refusal, would hold the account for
+/// good (Opus's third review, #3).
+pub const REFUSAL_MOST: i64 = 31 * 86400;
+
+/// `until`, a refusal's time, bounded at [`REFUSAL_MOST`] from `now`.
+pub fn refusal_bound(until: i64, now: i64) -> i64 {
+    until.min(now.saturating_add(REFUSAL_MOST))
+}
+
+/// Google's refusal of one of an Antigravity account's buckets
+/// (`Account::bucket_refusals`): true until the time Google gave, every
+/// model of the bucket out with it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BucketRefusal {
+    /// Until when (only ever later: a second refusal of the bucket takes
+    /// the later time of the two).
+    pub until: i64,
+    /// The models the bucket covers (`Window::models`; none: every model).
+    #[serde(default)]
+    pub models: Vec<String>,
+    /// The bucket's own reset as read when it was refused: what a second
+    /// refusal is matched by, and once a reading shows it has moved on
+    /// past that (a new period), the refusal is over.
+    #[serde(default)]
+    pub reset: Option<i64>,
+    /// When it was last recorded here (milliseconds; 0: before this was
+    /// kept): a reset claimed is ordered by it, clearing only refusals
+    /// recorded before the claim was asked for.
+    #[serde(default)]
+    pub at: i64,
+}
+
+impl BucketRefusal {
+    /// Whether it holds a request for `family`.
+    pub fn covers(&self, family: &str) -> bool {
+        self.models.is_empty() || self.models.iter().any(|m| family_matches(m, family))
+    }
+}
+
 /// Unexpired exhaustion evidence observed by a borrower pool for one of a
 /// keeper's accounts, carried in `Ask::Redeem` so the keeper never mistakes an
 /// account refused on a sparse/unlisted meter (e.g. `five_hour`) for ready.
@@ -446,6 +489,11 @@ pub struct ObservedLimit {
     pub model_cooldown: Option<(String, i64)>,
     #[serde(default)]
     pub paid: Option<(String, bool, i64, String)>,
+    /// The refusals of its buckets that hold the request up
+    /// (`Account::bucket_refusals`), by bucket name: the keeper keeps them
+    /// as its own, until the time Google gave.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub buckets: Vec<(String, BucketRefusal)>,
 }
 
 /// Proven scope of a completed reset on a keeper, attached to `AlreadyReady`
@@ -538,6 +586,11 @@ pub struct PendingRemoteClaim {
     pub family: String,
     pub at: i64,
     pub tried_at: i64,
+    /// When it was asked for (milliseconds; 0: by a build before this was
+    /// kept): what its reset is ordered after, clearing only the refusals
+    /// recorded before (`gateway::Shared::apply_cleared_scope`).
+    #[serde(default)]
+    pub asked_ms: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -560,6 +613,16 @@ pub struct Account {
     /// The same, for one model family (its own meter ran out).
     #[serde(default)]
     pub model_cooldowns: BTreeMap<String, i64>,
+    /// When `cooldown_until` was last recorded here, where it was a
+    /// refusal kept by [`Account::refuse_all`] (milliseconds): an
+    /// Antigravity reset claimed clears it only if it was recorded before
+    /// the claim was asked for. None: of a time unknown, cleared as ever.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cooldown_at: Option<i64>,
+    /// The same, for each of `model_cooldowns` kept by
+    /// [`Account::refuse_model`].
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub model_cooldown_at: BTreeMap<String, i64>,
     /// Transient capacity / rate-limit backoff (separate from quota exhaustion
     /// so claiming a quota reset never discards an active capacity cooldown).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -568,6 +631,14 @@ pub struct Account {
     /// `RATE_LIMIT_EXCEEDED`).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub capacity_cooldowns: BTreeMap<String, i64>,
+    /// Antigravity's buckets Google turned it away for, by name
+    /// (`Window::name`), each until the time Google gave
+    /// (`schedule::blocked_until`): no quota reading, keeper's word or
+    /// claim's reply shortens one; it ends at its time, with a reset this
+    /// pool claims for it, or when its bucket's reset has moved on
+    /// (`gateway::Shared::reconcile_agy_windows`).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub bucket_refusals: BTreeMap<String, BucketRefusal>,
     /// Its own allowance is out and its provider goes on answering it
     /// from usage credits (Claude's "overage": paid for beyond the
     /// plan), until the meter that ran out resets. Not chosen while
@@ -763,8 +834,11 @@ impl Account {
             windows: Vec::new(),
             cooldown_until: None,
             model_cooldowns: BTreeMap::new(),
+            cooldown_at: None,
+            model_cooldown_at: BTreeMap::new(),
             capacity_until: None,
             capacity_cooldowns: BTreeMap::new(),
+            bucket_refusals: BTreeMap::new(),
             paid: None,
             model_paid: BTreeMap::new(),
             signed_out: None,
@@ -807,6 +881,52 @@ impl Account {
         while self.recent.len() > RECENT {
             self.recent.pop_front();
         }
+    }
+
+    /// Until when a refusal of one of its buckets holds `family` up
+    /// (`bucket_refusals`), if one does now.
+    pub fn bucket_refused_until(&self, family: &str, now: i64) -> Option<i64> {
+        self.bucket_refusals.values().filter(|r| r.until > now && r.covers(family)).map(|r| r.until).max()
+    }
+
+    /// Google turned it away for its bucket `name` (covering `models`, its
+    /// reset as read `reset`) until `until` (bounded, [`refusal_bound`]):
+    /// kept, a time it had already only ever made later, and recorded now.
+    pub fn refuse_bucket(&mut self, name: &str, models: &[String], reset: Option<i64>, until: i64) {
+        let (until, at) = (refusal_bound(until, now()), now_ms());
+        let r = self.bucket_refusals.entry(name.to_owned()).or_insert_with(|| BucketRefusal { until, models: models.to_vec(), reset, at });
+        if until >= r.until {
+            *r = BucketRefusal { until, models: models.to_vec(), reset: reset.or(r.reset), at };
+        }
+        r.at = at;
+    }
+
+    /// Google turned it away for `family` alone until `until` (no bucket
+    /// of its own; bounded, [`refusal_bound`]): kept, a time it had already
+    /// only ever made later, and recorded now.
+    pub fn refuse_model(&mut self, family: &str, until: i64) {
+        let until = refusal_bound(until, now());
+        let c = self.model_cooldowns.entry(family.to_owned()).or_insert(until);
+        *c = (*c).max(until);
+        self.model_cooldown_at.insert(family.to_owned(), now_ms());
+    }
+
+    /// Google turned it away for every model until `until` (bounded,
+    /// [`refusal_bound`]): kept, a time it had already only ever made
+    /// later, and recorded now.
+    pub fn refuse_all(&mut self, until: i64) {
+        self.cooldown_until = self.cooldown_until.max(Some(refusal_bound(until, now())));
+        self.cooldown_at = Some(now_ms());
+    }
+
+    /// A reset this pool claimed gave back `cleared_windows` (buckets by
+    /// name, as Antigravity's credits name them: `ResetCredit::clears`;
+    /// none named, and `cleared_shared`: every bucket shared by all
+    /// models): the refusals of those buckets recorded before `since`
+    /// (when the claim was asked for, milliseconds) are over; one recorded
+    /// since stands.
+    pub fn buckets_given_back(&mut self, cleared_shared: bool, cleared_windows: &[String], since: i64) {
+        self.bucket_refusals.retain(|name, r| r.at >= since || !(cleared_windows.iter().any(|c| c == name) || (cleared_shared && cleared_windows.is_empty() && r.models.is_empty())));
     }
 
     /// Until when its provider answers `family`'s requests from usage

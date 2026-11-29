@@ -641,7 +641,14 @@ impl Shared {
                 }
                 if is_renewed {
                     a.signed_out = None;
-                    a.cooldown_until = None;
+                    // (Not an Antigravity account's refusals, carried as
+                    // itself: they're of its quota at Google, not of a
+                    // sign-in. Another account carried in has them cleared,
+                    // `new_identity`; Opus's and Astra's third reviews, #4
+                    // and #6.)
+                    if a.provider != Provider::Antigravity {
+                        a.cooldown_until = None;
+                    }
                 }
             }
             // Only remove omitted accounts whose provider is authoritatively
@@ -1157,6 +1164,44 @@ mod tests {
         // A replay of the sign-in it has (its number), lasting less: not taken.
         host.carried(keep_this(credential("old", now() + 60), 7, Some("pat@example.com"))).unwrap();
         assert_eq!(host.pool.lock().unwrap().saved.credentials["a"].access, "d", "a replay taken over the sign-in it has");
+    }
+
+    /// A carry of an Antigravity account signed in anew as itself keeps its
+    /// refusals (of its quota at Google, not of a sign-in); another
+    /// account carried into its place clears them (Opus's third review,
+    /// #4; Astra's, #6).
+    #[test]
+    fn a_carry_of_the_same_account_keeps_its_refusals() {
+        let host = || {
+            let mut saved = crate::store::Saved::default();
+            let mut a = Account::new("a".into(), "Work".into(), Provider::Antigravity);
+            (a.email, a.login) = (Some("pat@example.com".into()), 3);
+            a.cooldown_until = Some(now() + 86400);
+            a.refuse_model("gemini-4-neon", now() + 2 * 86400);
+            a.refuse_bucket("gemini-weekly", &["gemini".into()], Some(now() + 3 * 86400), now() + 3 * 86400);
+            saved.accounts.push(a);
+            saved.credentials.insert("a".into(), credential("a", now() + 3600));
+            Shared::new(saved, None, crate::upstream::Upstreams::fake("http://127.0.0.1:9"), || {})
+        };
+        let agy = |c: Credential, email: &str| {
+            let mut carry = keep_this(c, 7, Some(email));
+            carry.accounts[0].provider = Provider::Antigravity;
+            carry.covered_providers = Some(vec![Provider::Claude, Provider::Codex, Provider::Antigravity]);
+            carry
+        };
+        let held = |s: &Shared| {
+            let p = s.pool.lock().unwrap();
+            let a = p.account("a").unwrap();
+            (a.cooldown_until.is_some(), a.model_cooldowns.contains_key("gemini-4-neon"), a.bucket_refusals.contains_key("gemini-weekly"))
+        };
+        let same = host();
+        same.carried(agy(credential("d", now() + 7200), "PAT@example.com")).unwrap();
+        assert_eq!(same.pool.lock().unwrap().saved.credentials["a"].access, "d", "the sign-in made anew not taken");
+        assert_eq!(held(&same), (true, true, true), "a carry of the same account cleared its refusals");
+        let other = host();
+        other.carried(agy(credential("e", now() + 7200), "sam@example.com")).unwrap();
+        assert_eq!(other.pool.lock().unwrap().saved.credentials["a"].access, "e", "another account's sign-in not taken");
+        assert_eq!(held(&other), (false, false, false), "another account carried in kept the old one's refusals");
     }
 
     /// A host whose vault can't be written says it keeps nothing a carry
