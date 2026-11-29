@@ -1,5 +1,5 @@
 #!/bin/bash
-# A designer's review of what a change looks like, from Claude Opus 5.5 at max
+# A designer's review of what a change looks like, from Claude Opus 5.5 at xhigh
 # (Ben, 2026-11-27 & 2026-11-28: any visual design work gets this beside the
 # look by the pixel, tools/dev/agy-look, and the two code reviews,
 # tools/dev/astra-review and tools/dev/agy-review; non-visual changes get the

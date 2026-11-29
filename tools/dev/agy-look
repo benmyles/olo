@@ -12,7 +12,7 @@
 # It prints its findings and writes them to agy-look.md beside the first
 # picture (what it did, to agy-look.log). Check each finding against the
 # picture yourself, and fix what's real. Beside tools/dev/opus-look
-# (Claude Opus 5.5 at max, for the design itself) and tools/dev/astra-review +
+# (Claude Opus 5.5 at xhigh, for the design itself) and tools/dev/astra-review +
 # tools/dev/agy-review (for code): changes with visual design work use all
 # three reviews.
 #

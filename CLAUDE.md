@@ -151,10 +151,13 @@ are universal and non-negotiable:
 - **Reviewers on every change: Codex Astra 6.2 (`xhigh`) and Claude
   Opus 5.5 (`xhigh`) for code, and for visual design work two looks
   more, Claude Opus 5.5 by the pixel (`xhigh`) and of the design
-  (`max`).** (Ben, 2026-11-27 & 2026-11-28: builders get code reviews
+  (`xhigh`).** (Ben, 2026-11-29: "moving forward let's use xhigh not
+  max for all opus agents": every Opus helper, the builders and the
+  look of the design among them, `max` until then. Ben, 2026-11-27 &
+  2026-11-28: builders get code reviews
   from a Codex Astra 6.2 on `xhigh` (max 2 rounds) as well as a second
   reviewer (max 2 rounds); any change with visual design work is also
-  reviewed by Claude Opus 5.5 on `max` with auto-memory disabled. Ben,
+  reviewed by Claude Opus 5.5 on `xhigh` with auto-memory disabled. Ben,
   2026-11-29: "for any agents that we currently use agy for please
   change them to use opus 5.5 on xhigh": the second code review and the
   look by the pixel, Antigravity Gemini 4 Neon's until then, are Claude
@@ -179,7 +182,7 @@ are universal and non-negotiable:
     `tools/dev/agy-look --about "WHAT CHANGED" PICTURE.png…` (Claude
     Opus 5.5 at `xhigh`: pixel-level spacing, alignment, edges) and
     `tools/dev/opus-look --about "WHAT IT IS, WHAT CHANGED"
-    PICTURE.png…` (Claude Opus 5.5 at `max` with auto-memory disabled:
+    PICTURE.png…` (Claude Opus 5.5 at `xhigh` with auto-memory disabled:
     design quality, hierarchy, rhythm, colour, native feel), alongside
     the `astra-review` and `agy-review` code reviews. Something new (an
     app, a window, a widget) goes to visual review early, before it is
@@ -438,8 +441,10 @@ are universal and non-negotiable:
   else, and none of them an Antigravity `agy` (Ben, 2026-11-29: "for
   any agents that we currently use agy for please change them to use
   opus 5.5 on xhigh ... minders should change to be fable 5.2 on
-  medium"; Ben, 2026-11-28: builders and `opus-look` are Claude Opus 5.5
-  on `max`; every Claude helper has auto-memory disabled).
+  medium"; Ben, 2026-11-29: "moving forward let's use xhigh not max for
+  all opus agents": builders and `opus-look`, on `max` since 2026-11-28,
+  are on `xhigh` as every other Opus helper is; every Claude helper has
+  auto-memory disabled).
   `tools/dev/agents` holds each to its own (`agents-check` checks it):
   - **Minders:** **Claude Fable 5.2 on `medium`** (`claude-fable-5-2`,
     `--effort medium`, `--permission-mode auto`, auto-memory disabled,
@@ -448,8 +453,8 @@ are universal and non-negotiable:
     watch` run as a background command of its harness, never on laps of
     a short one in the foreground: the Antigravity minder before it
     spent its whole allowance in ten hours of 90-second laps.
-  - **Builders:** **Claude Opus 5.5 on `max`** (`claude-opus-5-5`,
-    `--effort max`, `--permission-mode auto`, with
+  - **Builders:** **Claude Opus 5.5 on `xhigh`** (`claude-opus-5-5`,
+    `--effort xhigh`, `--permission-mode auto`, with
     `"autoMemoryEnabled": false` + `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`;
     Ben, 2026-11-28).
     Started, watched, and steered with `tools/dev/agents` (the
@@ -484,7 +489,7 @@ are universal and non-negotiable:
        screenshots, by the pixel + `tools/dev/agy-review` for code).
     2. **Codex Astra 6.2 on `xhigh`** (`tools/dev/astra-review` for
        code).
-    3. **Claude Opus 5.5 on `max`** (`claude-opus-5-5`, `--effort max`,
+    3. **Claude Opus 5.5 on `xhigh`** (`claude-opus-5-5`, `--effort xhigh`,
        `--permission-mode auto`, with `"autoMemoryEnabled": false` +
        `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`) via `tools/dev/opus-look` for
        visual design review of screenshots.

@@ -136,7 +136,7 @@ it starts, then every six hours: `crates/session/src/upgrade.rs`).
   in `~/.codex/models_cache.json` (Astra 6.2 is `gpt-6.2-astra`: low
   to ultra; Olo's code reviewer uses `xhigh`).
 - **Claude Code** (every other helper: the minder, Fable 5.2 at
-  `medium`; builders and `tools/dev/opus-look`, Opus 5.5 at `max`; the
+  `medium`; builders and `tools/dev/opus-look`, Opus 5.5 at `xhigh`; the
   second investigator, the second code reviewer and the look by the
   pixel, `tools/dev/agy-help`, `agy-review` and `agy-look`, Opus 5.5 at
   `xhigh`) asks once per computer whether to trust a folder; each is

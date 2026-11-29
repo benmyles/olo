@@ -23697,8 +23697,8 @@ product's and stays.
   alive, unsticking or restarting it if wedged so the person never has
   to approve or unstick the minder).
 - **Builders** (`tools/dev/agents start [--tree DIR] NAME CRATE
-  BRIEF.md`, `agents resume`): **Claude Opus 5.5 on `max`**
-  (`claude-opus-5-5`, `--effort max`, `--permission-mode auto`,
+  BRIEF.md`, `agents resume`): **Claude Opus 5.5 on `xhigh`**
+  (`claude-opus-5-5`, `--effort xhigh`, `--permission-mode auto`,
   `"autoMemoryEnabled": false` + `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`,
   `--disallowed-tools Agent Workflow`; Ben, 2026-11-28), up to four active
   builders at once across worktrees, each scoped to its own crate(s) with
@@ -23743,7 +23743,7 @@ product's and stays.
   `tools/dev/agy-look` (**Claude Opus 5.5 on `xhigh`**, pixel-level
   spacing/alignment, run as `opus-look` is but for its effort and its
   brief) and `tools/dev/opus-look` (**Claude Opus 5.5 on
-  `max`**, `claude --model claude-opus-5-5 --effort max --permission-mode
+  `max`**, `claude --model claude-opus-5-5 --effort xhigh --permission-mode
   auto --settings '{"autoMemoryEnabled":false}' --restricted --tools
   Read,Write`, product/visual design quality). Changes with no visual
   design work use only the `agy-review` (Opus 5.5 `xhigh`) and
@@ -23925,7 +23925,7 @@ investigator's is.
 `agents look --by opus`): `opus-look --about "WHAT IT IS, WHAT CHANGED"
 PICTURE.png…` hands copies of the same pictures to Claude Opus 5.5 at
 `max` in a session named `opus-FOLDER` (`claude --model claude-opus-5-5
---effort max --restricted --strict-mcp-config --tools Read,Write
+--effort xhigh --restricted --strict-mcp-config --tools Read,Write
 --permission-mode auto --settings '{"autoMemoryEnabled":false}'`: no tool
 that runs anything, the file tools kept to the look's folder, none of the
 person's settings, hooks or MCP servers, auto-memory disabled) with a

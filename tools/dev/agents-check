@@ -48,7 +48,7 @@ for what, got, want in wrong:
 if wrong:
     sys.exit(1)
 
-# 1. Exact model / effort policy (Ben, 2026-11-28: builders and opus-look = Opus 5.5 max w/ auto-memory off;
+# 1. Exact model / effort policy (Ben, 2026-11-28: builders and opus-look = Opus 5.5 xhigh w/ auto-memory off;
 #    Ben, 2026-11-29: what was agy's = Opus 5.5 xhigh, the minder = Fable 5.2 medium, and nothing starts an agy):
 assert agents.MOST == 4, agents.MOST
 assert agents.MINDER_CLI == "claude", agents.MINDER_CLI
@@ -63,11 +63,11 @@ for _gone in ('"agy", "--model"', "gemini-4-neon", "def launch(", "def launch_ag
     assert _gone not in _launch_src, f"tools/dev/agents must start no agy: found {_gone!r}"
 assert agents.BUILDER_CLI == "claude", agents.BUILDER_CLI
 assert agents.BUILDER_MODEL == "claude-opus-5-5", agents.BUILDER_MODEL
-assert agents.BUILDER_EFFORT == "max", agents.BUILDER_EFFORT
+assert agents.BUILDER_EFFORT == "xhigh", agents.BUILDER_EFFORT
 assert agents.ASTRA == "gpt-6.2-astra", agents.ASTRA
 assert agents.ASTRA_EFFORT == "xhigh", agents.ASTRA_EFFORT
 assert agents.OPUS == "claude-opus-5-5", agents.OPUS
-assert agents.OPUS_EFFORT == "max", agents.OPUS_EFFORT
+assert agents.OPUS_EFFORT == "xhigh", agents.OPUS_EFFORT
 
 # 2. Minder vs reviewer permissions, ancestor own-dir handling, Default mode, and agent-board allow:
 with tempfile.TemporaryDirectory(dir="/var/tmp", prefix="olo-agents-settings-") as td:
@@ -1436,7 +1436,7 @@ try:
         finally:
             agents.which_clean = _which_before
         # What was Antigravity's (investigator, code review 2, the look by the pixel) runs on Opus 5.5 at xhigh
-        # and the minder on Fable 5.2 at medium (Ben, 2026-11-29); builders and opus-look on Opus 5.5 at max
+        # and the minder on Fable 5.2 at medium (Ben, 2026-11-29); builders and opus-look on Opus 5.5 at xhigh
         # (Ben, 2026-11-28); every one a claude, with auto-memory disabled:
         seen_launch = []
         seen_where = {}
@@ -1523,27 +1523,27 @@ try:
         assert rv_native.index("--restricted") > rv_native.index("--"), f"claude's own options go after `--` to olo agent start: {rv_native}"
         assert seen_where["agyrev-x"] == (rvd, True), seen_where["agyrev-x"]
         assert arg_after(rv_native, "--add-dir") == agents.ROOT and "--trust" in rv_native, rv_native
-        # launch_opus ALWAYS runs Opus 5.5 on max with auto-approval mode and auto-memory disabled:
+        # launch_opus ALWAYS runs Opus 5.5 on xhigh with auto-approval mode and auto-memory disabled:
         opus_env, opus_cmd, opus_native, opus_em = seen_launch[2][1], seen_launch[2][2], seen_launch[2][3], seen_launch[2][4]
         assert opus_em.get("permission_mode") == "auto", opus_em
         assert "CLAUDE_CODE_DISABLE_AUTO_MEMORY=1" in opus_env, opus_env
         for argv in (opus_cmd, opus_native):
             assert argv[argv.index("--model") + 1] == "claude-opus-5-5", argv
-            assert argv[argv.index("--effort") + 1] == "max", argv
+            assert argv[argv.index("--effort") + 1] == "xhigh", argv
             assert argv[argv.index("--permission-mode") + 1] == "auto", argv
             assert "--settings" in argv, argv
             cfg = json.loads(argv[argv.index("--settings") + 1])
             assert cfg.get("autoMemoryEnabled") is False, cfg
             # (Its brief and its record are not a look's to write over: Astra R2 #5.)
             assert cfg["permissions"]["deny"] == [f"Edit(//{bd.lstrip('/')}/brief.md)", f"Edit(//{bd.lstrip('/')}/meta.json)"], cfg
-        # launch_claude_builder ALWAYS runs Opus 5.5 on max with auto-approval mode, auto-memory disabled & Agent/Workflow disallowed:
+        # launch_claude_builder ALWAYS runs Opus 5.5 on xhigh with auto-approval mode, auto-memory disabled & Agent/Workflow disallowed:
         cb_env, cb_cmd, cb_native, cb_em = seen_launch[4][1], seen_launch[4][2], seen_launch[4][3], seen_launch[4][4]
         assert cb_em.get("permission_mode") == "auto", cb_em
         assert "CLAUDE_CODE_DISABLE_AUTO_MEMORY=1" in cb_env, cb_env
         assert any(e.startswith("CARGO_TARGET_DIR=") for e in cb_env), cb_env
         for argv in (cb_cmd, cb_native):
             assert argv[argv.index("--model") + 1] == "claude-opus-5-5", argv
-            assert argv[argv.index("--effort") + 1] == "max", argv
+            assert argv[argv.index("--effort") + 1] == "xhigh", argv
             assert argv[argv.index("--permission-mode") + 1] == "auto", argv
             assert "--disallowed-tools" in argv and "Agent" in argv and "Workflow" in argv, argv
             sp = argv[argv.index("--settings") + 1]
@@ -1706,7 +1706,7 @@ try:
             agents.look(["--no-wait", "--about", "a trial", pic])
             agents.look(["--no-wait", "--by", "gemini", "--about", "a trial", pic])
             agents.look(["--no-wait", "--by", "opus", "--about", "a trial", pic])
-            assert [(n, e) for n, e, _b in looked] == [("agy-look-pics", "xhigh"), ("agy-look-pics", "xhigh"), ("opus-look-pics", "max")], [(n, e) for n, e, _b in looked]
+            assert [(n, e) for n, e, _b in looked] == [("agy-look-pics", "xhigh"), ("agy-look-pics", "xhigh"), ("opus-look-pics", "xhigh")], [(n, e) for n, e, _b in looked]
             assert "second pair of eyes" in looked[0][2] and "senior product" in looked[2][2], "each look has its own brief"
             assert (agents.trusted_meta("agy-look-pics") or {}).get("cli") == "claude", agents.trusted_meta("agy-look-pics")
             # A look of before, still running as an agy, is not taken for this one (Astra R1 #9):
@@ -2178,4 +2178,4 @@ finally:
     agents._SUBTREE_IDS[0] = orig_sub3
     agents.session = orig_sess3
 
-print(f"ok: field reader ({len(CASES)} screens), policy, held reviews, clean PATH, multi-lead isolation, trusted_meta, fail-closed ownership, collisions, collect_one, git_bounded, agent-board, verified say(), and 4-builder Opus-max / helper Opus-xhigh / minder Fable-medium policy")
+print(f"ok: field reader ({len(CASES)} screens), policy, held reviews, clean PATH, multi-lead isolation, trusted_meta, fail-closed ownership, collisions, collect_one, git_bounded, agent-board, verified say(), and 4-builder Opus-xhigh / helper Opus-xhigh / minder Fable-medium policy")

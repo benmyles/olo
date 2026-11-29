@@ -1,9 +1,9 @@
 ---
 name: olo-agents
-description: "Run Olo's native Rex subagent hierarchy through `olo agent` and `tools/dev/agents`: Lead (Claude Fable 5.2) -> Minder (Claude Fable 5.2 medium) -> Builders (Claude Opus 5.5 max, auto-memory off, max 4 at once) & Second Investigator (agy-help: Claude Opus 5.5 xhigh), Code Reviewers (Codex Astra 6.2 xhigh + agy-review: Claude Opus 5.5 xhigh, max 2 rounds each), and Visual Design Reviewers (agy-look: Claude Opus 5.5 xhigh by the pixel, opus-look: Claude Opus 5.5 max of the design, alongside the code reviewers whenever visual design work is involved). No helper is an Antigravity agy any more; the agy-* front doors keep their names. Use for parallel crate work, managing the minder, running code/visual reviews, and handling review escalations."
+description: "Run Olo's native Rex subagent hierarchy through `olo agent` and `tools/dev/agents`: Lead (Claude Fable 5.2) -> Minder (Claude Fable 5.2 medium) -> Builders (Claude Opus 5.5 xhigh, auto-memory off, max 4 at once) & Second Investigator (agy-help: Claude Opus 5.5 xhigh), Code Reviewers (Codex Astra 6.2 xhigh + agy-review: Claude Opus 5.5 xhigh, max 2 rounds each), and Visual Design Reviewers (agy-look: Claude Opus 5.5 xhigh by the pixel, opus-look: Claude Opus 5.5 xhigh of the design, alongside the code reviewers whenever visual design work is involved). No helper is an Antigravity agy any more; the agy-* front doors keep their names. Use for parallel crate work, managing the minder, running code/visual reviews, and handling review escalations."
 ---
 
-# Subagents: Lead ▸ Minder (Fable 5.2 `medium`) ▸ Builders (`Opus 5.5 max`) & Reviewers
+# Subagents: Lead ▸ Minder (Fable 5.2 `medium`) ▸ Builders (`Opus 5.5 xhigh`) & Reviewers
 
 Every helper runs as a native Rex child tab through `olo agent` (never the harness Agent tool, never headless print scripts; tmux only where there is no Rex pane).
 
@@ -12,19 +12,19 @@ Every helper runs as a native Rex child tab through `olo agent` (never the harne
 ```text
 Lead (autonomous coordinator, claude, Fable 5.2)
 └── minder  (ALWAYS claude, Fable 5.2 at medium: claude-fable-5-2)
-    ├── builders       (claude, Opus 5.5 at max, --permission-mode auto, auto-memory off, max 4 at once)
+    ├── builders       (claude, Opus 5.5 at xhigh, --permission-mode auto, auto-memory off, max 4 at once)
     ├── investigator   (claude, Opus 5.5 at xhigh: tools/dev/agy-help)
     ├── code review 1  (codex, Astra 6.2 at xhigh: tools/dev/astra-review, max 2 rounds)
     ├── code review 2  (claude, Opus 5.5 at xhigh: tools/dev/agy-review, max 2 rounds)
     └── visual design  (changes with visual design work use ALL THREE reviews:
-                        agy-look [Opus 5.5 xhigh, by the pixel] + opus-look [Opus 5.5 max, the design]
+                        agy-look [Opus 5.5 xhigh, by the pixel] + opus-look [Opus 5.5 xhigh, the design]
                         + astra-review [Astra 6.2 xhigh] & agy-review [Opus 5.5 xhigh])
 ```
 
 **No helper is an Antigravity (`agy`, Gemini 4 Neon) one any more** (Ben, 2026-11-29: "for any agents that we currently use agy for please change them to use opus 5.5 on xhigh and also replace any still running with that. minders should change to be fable 5.2 on medium"). The front doors `tools/dev/agy-help`, `agy-review` and `agy-look` keep their names (and the names of what they start and write: `help-…`, `agyrev-…`, `agy-…`, `agy-review.md`, `agy-look.md`): the role each names is the same, the program behind it is a Claude Opus 5.5 at `xhigh`. `tools/dev/agents resume` refuses a helper that was an Antigravity one: start it anew with a brief that says what it did. (Olo's own support for Antigravity, in Terminal, Rex and the Token Pool, is the product's, and stays.)
 
 - **Minders:** ALWAYS **Claude Fable 5.2 on `medium`** (`claude-fable-5-2`, `--effort medium`, `--permission-mode auto`, auto-memory off, `--role tab-minder`, `OLO_MINDER` set, the harness's own `Agent`/`Workflow` tools off). Its settings let what it coordinates with go ahead unasked (`olo agent list|status|read|watch|approve|send|stop|escalate|focus`, `tools/dev/agents` and the front doors, `agent-board`, reading), refuse what a builder is refused, `agents minder`, and the service's own `olo agent resume` (a helper comes back through `tools/dev/agents resume`, which knows whose it is and what program it was), and keep its file tools out of the repository, the reviews, the worktrees and the parent's records of every helper (`/var/tmp/olo-agents/.meta`): it writes in its own folder, less its own settings, brief and record. The shared folders are its to read by rule, not working directories (`--add-dir`): in one of those its file tools write unasked, and `--trust` would put each among the person's trusted folders. Started directly under the lead with `tools/dev/agents minder start [BRIEF.md]`. All builders, investigators, and reviewers run as child tabs under the minder.
-- **Builders:** ALWAYS **Claude Opus 5.5 on `max`** (`claude-opus-5-5`, `--effort max`, `--permission-mode auto`, `"autoMemoryEnabled": false` + `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`; Ben, 2026-11-28). **At most four active builders at once** (across worktrees), each scoped to its own crate(s) so none clobbers another. Builders get `OLO_SUBAGENT=<name>` and `--disallowed-tools Agent Workflow` so they cannot spawn subagents of their own.
+- **Builders:** ALWAYS **Claude Opus 5.5 on `xhigh`** (`claude-opus-5-5`, `--effort xhigh`, `--permission-mode auto`, `"autoMemoryEnabled": false` + `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`; Ben, 2026-11-28). **At most four active builders at once** (across worktrees), each scoped to its own crate(s) so none clobbers another. Builders get `OLO_SUBAGENT=<name>` and `--disallowed-tools Agent Workflow` so they cannot spawn subagents of their own.
 - **Second investigator:** **Claude Opus 5.5 on `xhigh`** (`tools/dev/agy-help BRIEF.md [DIR]`), run as a builder is (auto mode, auto-memory off, no agents of its own), in the repository, with its file tools kept out of it (an `Edit(…)` deny on the working tree) and the formatter and `clippy --fix` refused it there (they rewrite the tree where they are run): it writes in its own folder and its scratch, and builds a candidate fix in a worktree under its scratch. Its scratch (DIR, the brief's folder by default) is never in the repository: the front door refuses one that is.
 - **Code Reviews (non-visual and visual changes, max 2 rounds each):**
   1. **Codex Astra 6.2 on `xhigh`** (`tools/dev/astra-review [--about "..."] [--tree DIR] [--no-wait] --working [PATH…] | FROM..TO [PATH…]`)
@@ -33,7 +33,7 @@ Lead (autonomous coordinator, claude, Fable 5.2)
 - **Visual Design Reviews (any change with visual design work — all three reviews):**
   1. **Claude Opus 5.5 on `xhigh`**: `tools/dev/agy-look` (pixel-level screenshot review: `--restricted`, the Read and Write tools alone, held to its own folder; its brief and record denied it) + `tools/dev/agy-review` (code review)
   2. **Codex Astra 6.2 on `xhigh`**: `tools/dev/astra-review` (code review)
-  3. **Claude Opus 5.5 on `max`** (`--permission-mode auto`, auto-memory disabled): `tools/dev/opus-look` (product/visual design review of screenshots)
+  3. **Claude Opus 5.5 on `xhigh`** (`--permission-mode auto`, auto-memory disabled): `tools/dev/opus-look` (product/visual design review of screenshots)
 - **Every Claude helper: auto-memory ALWAYS disabled, and the mode its role needs (Ben, 2026-11-28 & 2026-11-29):** `"autoMemoryEnabled": false` (in its `--settings`) + `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` (`--restricted` ignores `~/.claude/settings.json`), and `--permission-mode auto` (so routine commands auto-approve and only important/blocked prompts reach the minder), but the second code reviewer's `dontAsk` (and the service-created restricted Claude minders', which keep theirs). `tools/dev/agents` enforces each helper's model, effort, mode and settings (`launch_claude_builder`, `launch_investigator`, `launch_review`, `launch_opus`, `launch_minder`), and `tools/dev/agents-check` checks them: start helpers through it, never with a bare `claude` or `olo agent start`.
 - **Claude Code says what is wrong with a helper's settings when it starts** (the first lines of its screen: `tools/dev/agents peek NAME`). Two it said of ours, 2026-11-29, both fixed and checked: a deny written `Write(//dir/**)` "never matches" (the rule for every file tool is `Edit(…)`), and a `*` before `:*` (`Bash(cargo +* install:*)`) "reads its * literally" (a pattern is written `Bash(cargo +* install)` and `Bash(cargo +* install *)`: ended at its word).
 - **Escalation after 2 rounds:** Each builder gets at most 2 review rounds per reviewer by default. If critical outstanding issues remain after 2 rounds, the minder escalates to the lead (`olo agent escalate "..."`) so the lead can decide whether the builder misaligned, whether the design needs rethinking, how to steer it, and whether to authorize additional review rounds.
@@ -59,7 +59,7 @@ Lead (autonomous coordinator, claude, Fable 5.2)
 tools/dev/agents minder start [BRIEF.md] [--name minder]
 tools/dev/agents minder peek|log|say|stop
 
-# Minder: start / resume / steer / approve / stop builders (Claude Opus 5.5 max, auto-memory off, max 4 at once)
+# Minder: start / resume / steer / approve / stop builders (Claude Opus 5.5 xhigh, auto-memory off, max 4 at once)
 # (resume: never a helper that was an Antigravity one: start it anew)
 tools/dev/agents start [--tree DIR] NAME CRATE BRIEF.md
 tools/dev/agents resume NAME [--result FILE] [--session ID] "TEXT…"
@@ -80,7 +80,7 @@ tools/dev/agy-review   [--about "…"] [--tree DIR] [--no-wait] --working [PATH�
 tools/dev/astra-review [--about "…"] [--tree DIR] [--no-wait] FROM..TO [PATH…]
 tools/dev/agy-review   [--about "…"] [--tree DIR] [--no-wait] FROM..TO [PATH…]
 
-# Visual design reviews (visual changes only; run alongside code reviews: Opus 5.5 xhigh by the pixel, Opus 5.5 max of the design)
+# Visual design reviews (visual changes only; run alongside code reviews: Opus 5.5 xhigh by the pixel, Opus 5.5 xhigh of the design)
 tools/dev/agy-look  [--about "…"] [--no-wait] PICTURE.png…
 tools/dev/opus-look [--about "…"] [--no-wait] PICTURE.png…
 

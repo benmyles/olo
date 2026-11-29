@@ -10,7 +10,7 @@ Hierarchy and exact models / efforts (Ben, 2026-11-27, 2026-11-28 & 2026-11-29):
     change them to use opus 5.5 on xhigh ... minders should change to be fable
     5.2 on medium"). The front doors keep their names (`agy-help`, `agy-review`,
     `agy-look`): the role each names is the same, the program behind it is not.
-  - Builders and `opus-look` stay Claude Opus 5.5 at `max`.
+  - Builders and `opus-look` stay Claude Opus 5.5 at `xhigh`.
   - Every Claude helper runs with auto-memory disabled
     (`"autoMemoryEnabled": false` + `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`) and
     `--permission-mode auto`, but the code reviewer, which is held to what it
@@ -18,12 +18,12 @@ Hierarchy and exact models / efforts (Ben, 2026-11-27, 2026-11-28 & 2026-11-29):
     never asked).
   Lead  (claude, Fable 5.2)
   └── minder  (claude, Fable 5.2 at medium: claude-fable-5-2)
-      ├── builders      (claude, Opus 5.5 at max, --permission-mode auto, auto-memory off, max 4 at once)
+      ├── builders      (claude, Opus 5.5 at xhigh, --permission-mode auto, auto-memory off, max 4 at once)
       ├── investigator  (claude, Opus 5.5 at xhigh: tools/dev/agy-help)
       ├── code review 1 (codex, Astra 6.2 at xhigh: tools/dev/astra-review, max 2 rounds)
       ├── code review 2 (claude, Opus 5.5 at xhigh: tools/dev/agy-review, max 2 rounds)
       └── visual design (any visual change uses all three reviews:
-                         agy-look [Opus 5.5 xhigh, by the pixel], opus-look [Opus 5.5 max, the design],
+                         agy-look [Opus 5.5 xhigh, by the pixel], opus-look [Opus 5.5 xhigh, the design],
                          plus astra-review [Astra 6.2 xhigh] & agy-review [Opus 5.5 xhigh])
 
 If critical outstanding issues remain after 2 review rounds, the minder
@@ -36,7 +36,7 @@ authorize additional review rounds.
                                      so it can launch/watch/approve/review
                                      builders and reviewers under itself)
   agents start [--tree DIR] NAME CRATE BRIEF.md
-                                     start a builder (Claude Opus 5.5 max,
+                                     start a builder (Claude Opus 5.5 xhigh,
                                      --permission-mode auto, auto-memory off) on
                                      CRATE with the task in BRIEF.md; at most 4 at once
   agents investigate BRIEF.md [DIR]  start a second investigator (Opus 5.5 xhigh;
@@ -44,7 +44,7 @@ authorize additional review rounds.
   agents look [--by pixel|opus] [--about TEXT] [--no-wait] PICTURE…
                                      visual review of screenshots: by the pixel,
                                      Opus 5.5 xhigh (tools/dev/agy-look), or of
-                                     the design, Opus 5.5 max (--by opus:
+                                     the design, Opus 5.5 xhigh (--by opus:
                                      tools/dev/opus-look); both auto-memory off
   agents review [--by astra|agy] [--about TEXT] [--tree DIR] [--dry-run] [--no-wait] FROM..TO [PATH…]
   agents review [--by astra|agy] [--about TEXT] [--tree DIR] [--dry-run] [--no-wait] --working [PATH…]
@@ -94,9 +94,11 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 HOME = os.environ.get("OLO_AGENTS_DIR") or "/var/tmp/olo-agents"
 SOCKET = "olo-agents"
 MOST = 4
-# Builders and opus-look: Claude Opus 5.5 at max with auto-memory disabled (Ben, 2026-11-28).
+# Builders and opus-look: Claude Opus 5.5 at xhigh with auto-memory disabled.
+# (At `max` from 2026-11-28; Ben, 2026-11-29: "moving forward let's use xhigh
+# not max for all opus agents". Every Opus helper is at xhigh now.)
 OPUS = "claude-opus-5-5"
-OPUS_EFFORT = "max"
+OPUS_EFFORT = "xhigh"
 BUILDER_CLI = "claude"
 BUILDER_MODEL = OPUS
 BUILDER_EFFORT = OPUS_EFFORT
@@ -1695,8 +1697,8 @@ REWRITES = ["jato cargo fmt", "cargo fmt", "rustfmt", "cargo +* fmt", "jato carg
 
 
 def claude_builder_settings(folders, own=(), jato_available=None, jato_semantic=None, keep=()):
-    """Settings JSON for a Claude Opus 5.5 builder (at max) or second
-    investigator (at xhigh): ALWAYS disables Claude auto-memory
+    """Settings JSON for a Claude Opus 5.5 builder or second
+    investigator (both at xhigh): ALWAYS disables Claude auto-memory
     (`autoMemoryEnabled: false`), disables the rust-analyzer plugin (Olo
     builds/checks with jato/cargo), pre-allows Olo's safe builder prefixes,
     and denies forbidden git/system/subagent commands, and its file tools
@@ -1720,7 +1722,7 @@ def claude_builder_settings(folders, own=(), jato_available=None, jato_semantic=
 
 def launch_claude_builder(name, d, cwd, others, target=None, again=None, jato_available=None, jato_semantic=None,
                           model=None, effort=None, keep=()):
-    """Claude Opus 5.5 at max, for a builder: working in `cwd` (and reading
+    """Claude Opus 5.5 at xhigh, for a builder: working in `cwd` (and reading
     `d` and `others`), with auto-approval mode (`--permission-mode auto`) so
     routine commands auto-approve and only important/blocked prompts reach the
     minder, auto-memory disabled (`autoMemoryEnabled: false` in settings +
@@ -2576,7 +2578,7 @@ def look(args):
     until it needs the lead or has written its review, and print it.
     Opus 5.5's look (at xhigh) at what's wrong by a pixel (`--by pixel`,
     the default: tools/dev/agy-look), or with `--by opus` Opus 5.5's review
-    (at max) of the design itself. (`--by astra`: Astra 6.2's, by name only.
+    (at xhigh) of the design itself. (`--by astra`: Astra 6.2's, by name only.
     `--by gemini`: what `pixel` was called when it was Antigravity's.)"""
     refuse_nested()
     by, about, wait = "pixel", "", True
