@@ -1280,6 +1280,7 @@ something nobody here has is in "Blocked", with what it waits for.
   - *Left out of what landed, by the lead's look:* an overdue date in red on a chosen row measures 3.40:1 light and 3.29:1 dark ("the fix is a theme value, not its file": a red for text on the selection's fill); Underline's new slate mark beside Bold, Italic and Strikeout in the older embossed style (the four redrawn as one family, or none).
   - *Telegram's least width*: one tile-fit error at 2208 points wide from main's least width of 400 (the builder's report; `telegram.patch` lowered it to 352).
 - **Calendar's small month in a horizontal third, what the picture of 2026-11-29 shows beside the fix (the lead's own look; `apps/calendar/src/view.rs`, the sidebar):** with the column's scroll bar beside it the month's name starts flush against the well's left edge (the bar takes its width from a month centred with 2 points to spare); and the layout review's two notes there: "“18” sits 2 px high in its 17-px band: centre it", "“18” has 2.1 pt of its 17-pt band over its capitals" (the compact month's boxed day, as the regular one's eleven notes: the kit's choice of one baseline for a row).
+  - *From the fix's reviews (`astra-3c35f48c56`, `agyrev-2f23c803d3`; their words):* "between 159 and 189 pt none of the check boxes show until the column is scrolled" (Opus: the lead's decision, kept: in a strip that short the month is the way around the calendar, the calendars' ticks a scroll away; below 174 points they showed and the month did not); "a one-point resize (246 to 247 pt) can carry the list scroll position into the month" (Astra 2); "the scrollbar leaves the side-by-side month 2 pt too wide for its viewport" (Astra 3: the month's name against the well's edge, above); To-Do's details have a month in a column that scrolls too (Opus: the kit's fix covers it; not looked at there).
 - **A path that isn't there, followed in a busy folder; and a tree that shows what its window can't yet (the second investigator's findings of 2026-11-29, `/var/tmp/olo-hs/tracker-wakes/answer.md`; its words):**
   - *kit-base's watch of a missing path (`crates/kit-base/src/watch.rs`):* "Waiting for a missing path in a busy folder wakes for every write there. Narrowing that folder's mask to `IN_CREATE|IN_MOVED_TO|IN_DELETE_SELF|IN_MOVE_SELF`, and reading events before starting the gather, would bring an unrelated write from 2 wakeups to about 1. Only a path that exists, or a folder of its own that is quiet, brings it to 0." (Tracker's follow of DiskBackup's state file, 56 wakeups in 20 s with a folder window open on a host with no DiskBackup, and Deskbar's fifteen runtime-folder paths, 130 in 20 s, are with the Wave 2 Tracker builder: each followed only while what writes it is set up. Every other app that follows a file under `/run/user/UID` wants the same look: `rg "watch::watch\(" apps crates`.)
   - *`tools/dev/shot-note-check`, left by its fix's reviews (`astra-3f70fdb855`, `agyrev-9aa919aaa8`; their words):* "The capture can show a banner before the display does … `tsession shot` … renders the current surfaces into a separate target for it … Use the existing screenshot IPC option `as_shown: true` for both the clear reference and the readiness sample" (Astra #2: `tsession shot` has no flag for it yet); "A slow capture can outlive the card … Move the pointer onto the bounded candidate before taking the readiness sample so normal hover holds the card. Bound the capture by the remaining deadline and discard a late result" (Astra #4); "step 9 (History card place read before the window settles) is the same kind of race" and "the variant that failed 6 of 6 is not kept, so nothing re-provokes the race if the fix is undone" (Opus: the investigator's `fastpoll-check.py`, a check that only looks more often, as a mode of the check).
@@ -6519,9 +6520,11 @@ something nobody here has is in "Blocked", with what it waits for.
     line … so nothing truncates"; Opus 5.5: "labels are never cut but
     values are, even though the values are the data"). A Facts that
     puts a value under its label, or wraps it, where the card is narrow.
-  - `MonthGrid` is always six weeks at 22 points: a horizontal third
+  - ~~`MonthGrid` is always six weeks at 22 points: a horizontal third
     now shows it whole only by dropping its padding (Calendar's
-    `month_pad`). Opus 5.5: "6-week months: tighten the pitch to 19pt …
+    `month_pad`).~~ **Done (2026-11-29)**: the kit's compact month
+    (Wave 1A), and Calendar's sidebar uses it where the regular one
+    doesn't fit. Opus 5.5: "6-week months: tighten the pitch to 19pt …
     dim the dots under out-of-month dates along with their numbers";
     Neon 4: "`11`'s dot sits about 1px from the top of the blue selection
     frame around `18`, and `18`'s own event dot is missing/obscured".
@@ -6632,7 +6635,9 @@ something nobody here has is in "Blocked", with what it waits for.
     Month's all-day bars, "“Weekend o…” has 2.2 pt of its band after
     it: give its words room (3.5 pt at least either side)" (a vertical
     half), and the title row's "“Week…” has 1.5 pt" (a vertical third).
-    In a horizontal third, with the small month given way, the
+    In a horizontal third, with the small month given way (it no longer
+    gives way there since 2026-11-29: the compact month shows, and the
+    calendars are reached by scrolling the column), the
     calendars' rows fall 1–3 px from the day's lines beside them, in
     another well ("“Holidays” and “Wednesday, November 18” beside it are
     almost level, 3 px apart"): the check might leave words in two wells

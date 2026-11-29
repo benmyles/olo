@@ -444,6 +444,12 @@ fn month_compact(shown: f32) -> bool {
     shown < mini::HEIGHT + 2.0 * m::TIGHT
 }
 
+/// The small month as a column `shown` tall has it: the compact one
+/// where the regular one doesn't fit.
+fn sized(month: MonthGrid, shown: f32) -> MonthGrid {
+    month.compact(month_compact(shown))
+}
+
 /// The small month's height in a column `shown` tall.
 fn month_height(shown: f32) -> f32 {
     if month_compact(shown) { mini::COMPACT_HEIGHT } else { mini::HEIGHT }
@@ -683,8 +689,7 @@ fn sidebar_column(v: &mut Calendar, alone: bool, cx: &mut Cx<Calendar>) -> Eleme
     let e = edge(cx);
     let room = f32::from(cx.viewport_size().height) - olo_kit::menu::BAR_HEIGHT - m::SPACING - m::WINDOW_INSET - if alone { m::CONTROL_HEIGHT + m::TIGHT } else { 0.0 };
     let month_h = month_height(room - 2.0 * e);
-    let month = MonthGrid::new("Small Month", v.mini.0 as i32, v.mini.1 as u8, words::day_of(v.today))
-        .compact(month_compact(room - 2.0 * e))
+    let month = sized(MonthGrid::new("Small Month", v.mini.0 as i32, v.mini.1 as u8, words::day_of(v.today)), room - 2.0 * e)
         .week_start(v.week_start())
         .chosen(words::day_of(from), words::day_of(to))
         .marked(marked)
@@ -801,6 +806,10 @@ mod tests {
     #[test]
     fn the_small_month_shows_whole() {
         assert!(month_compact(177.0) && !month_compact(400.0));
+        // (The month drawn is the one its room is reckoned for: with the
+        // regular one drawn in the compact one's room it is cut.)
+        let drawn = |shown: f32| sized(MonthGrid::new("Small Month", 2026, 11, mini::Day::new(2026, 11, 18)), shown).is_compact();
+        assert!(drawn(177.0) && drawn(171.0) && !drawn(400.0));
         let h = month_height(177.0);
         assert_eq!(h, mini::COMPACT_HEIGHT);
         assert_eq!(month_pad(177.0, h), m::TIGHT, "its spacing whole: the compact month leaves the room");

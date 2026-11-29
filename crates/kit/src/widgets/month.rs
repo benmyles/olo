@@ -22,7 +22,7 @@
 use std::rc::Rc;
 
 use olo_interface::{
-    Bounds, Element, FontWeight, InteractiveElement as _, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent, Pixels, SharedString, Styled as _, WindowCx, agent, canvas, point, px, size,
+    Bounds, Element, FontWeight, InteractiveElement as _, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent, Pixels, Point, SharedString, Styled as _, WindowCx, agent, canvas, point, px, size,
 };
 use olo_kit_base::metrics as m;
 
@@ -241,6 +241,11 @@ impl MonthGrid {
         self
     }
 
+    /// Whether it is the compact one ([`MonthGrid::compact`]).
+    pub fn is_compact(&self) -> bool {
+        self.compact
+    }
+
     /// A day was clicked.
     pub fn on_pick(mut self, f: impl Fn(&Day, &mut WindowCx) + 'static) -> Self {
         self.on_pick = Some(Rc::new(f));
@@ -265,8 +270,22 @@ enum Part {
 /// Where its parts were drawn, and which the pointer is over.
 #[derive(Default)]
 struct State {
+    /// Its parts as painted, each from the month's own corner
+    /// ([`part_at`]): the painting is kept while nothing of it changes, and
+    /// a column that scrolls it moves it without painting it again.
     parts: Vec<(Bounds<Pixels>, Part)>,
     hover: Option<Part>,
+}
+
+/// The part of a month under `position` (in the window), the month's own
+/// corner now at `corner` there (`listener_bounds`). (By where its parts
+/// were when painted, a month scrolled since by its column answered for
+/// the days a week up: scrolled 19 points, a click on the 16th went to
+/// the 9th. Found in Calendar's sidebar once its compact month showed
+/// where the column scrolls: two reviews, 2026-11-29. There before.)
+fn part_at(parts: &[(Bounds<Pixels>, Part)], corner: Point<Pixels>, position: Point<Pixels>) -> Option<Part> {
+    let at = point(position.x - corner.x, position.y - corner.y);
+    parts.iter().find(|(r, _)| r.contains(&at)).map(|(_, part)| *part)
 }
 
 impl IntoElement for MonthGrid {
@@ -294,6 +313,7 @@ impl IntoElement for MonthGrid {
             let marks = Marks::of(pitch);
             let hover = g.node_state::<State>().hover;
             let mut parts: Vec<(Bounds<Pixels>, Part)> = Vec::with_capacity(WEEKS * 7 + 2);
+            let corner = b.origin;
             // Centred in what it's given, on device pixels.
             let b = style::snap(g, Bounds { origin: point(b.left() + (b.size.width - px(WIDTH)) / 2.0, b.top()), size: size(px(WIDTH), px(height)) });
             crate::review::own_grid(g, b);
@@ -387,6 +407,10 @@ impl IntoElement for MonthGrid {
                 }
                 parts.push((cell, Part::Day(day)));
             }
+            // (Kept from its own corner: `part_at`.)
+            for (r, _) in &mut parts {
+                r.origin = point(r.origin.x - corner.x, r.origin.y - corner.y);
+            }
             g.node_state::<State>().parts = parts;
         })
         .paint_key(key)
@@ -395,8 +419,9 @@ impl IntoElement for MonthGrid {
         .flex_shrink_0()
         .moves_matter_at_edges()
         .on_mouse_move(|e: &MouseMoveEvent, cx| {
+            let corner = cx.listener_bounds().origin;
             let state = cx.node_state::<State>();
-            let over = state.parts.iter().find(|(r, _)| r.contains(&e.position)).map(|(_, part)| *part);
+            let over = part_at(&state.parts, corner, e.position);
             if state.hover != over {
                 state.hover = over;
                 cx.repaint();
@@ -409,7 +434,8 @@ impl IntoElement for MonthGrid {
         });
         if pickable || turnable {
             element = element.on_mouse_down(MouseButton::Left, move |e: &MouseDownEvent, cx| {
-                let over = cx.node_state::<State>().parts.iter().find(|(r, _)| r.contains(&e.position)).map(|(_, part)| *part);
+                let corner = cx.listener_bounds().origin;
+                let over = part_at(&cx.node_state::<State>().parts, corner, e.position);
                 match over {
                     Some(Part::Day(day)) => {
                         if let Some(f) = &on_pick {
@@ -433,6 +459,27 @@ impl IntoElement for MonthGrid {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A click goes to the day under it wherever the month's column has
+    /// scrolled it to: by its parts from its own corner, not by where they
+    /// were painted (scrolled up a compact week, a click on the 16th went
+    /// to the 9th).
+    #[test]
+    fn a_month_scrolled_by_its_column_answers_for_the_day_under_the_pointer() {
+        let cell = |row: f32| Bounds { origin: point(px(24.0), px(45.0 + row * COMPACT_ROW)), size: size(px(COLUMN), px(COMPACT_ROW)) };
+        let (ninth, sixteenth) = (Day::new(2026, 11, 9), Day::new(2026, 11, 16));
+        let parts = vec![(cell(1.0), Part::Day(ninth)), (cell(2.0), Part::Day(sixteenth))];
+        // Painted with its corner at (10, 100); the pointer in the middle of the 16th's cell.
+        let painted = point(px(10.0), px(100.0));
+        let over_16 = |corner: Point<Pixels>| point(corner.x + px(24.0 + 12.0), corner.y + px(45.0 + 2.0 * COMPACT_ROW + 9.0));
+        assert_eq!(part_at(&parts, painted, over_16(painted)), Some(Part::Day(sixteenth)));
+        // Its column scrolled a week up: the same day, where it is now.
+        let scrolled = point(px(10.0), px(100.0 - COMPACT_ROW));
+        assert_eq!(part_at(&parts, scrolled, over_16(scrolled)), Some(Part::Day(sixteenth)));
+        // (What the old reckoning did: the pointer taken against the cells as painted.)
+        assert_eq!(part_at(&parts, painted, over_16(scrolled)), Some(Part::Day(ninth)), "a week up: the fault");
+        assert_eq!(part_at(&parts, scrolled, point(px(0.0), px(0.0))), None);
+    }
 
     /// In a regular month and a compact one, a day's box is its cell less
     /// a point all round (two between neighbours); its number and its dot

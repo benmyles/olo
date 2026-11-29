@@ -4618,6 +4618,8 @@ above is of the days before). What met:
   `pool_agy_env()` the Antigravity lead left in the working tree (the
   pool's proxy for `agy` children) went with the agy launches.
 
+**A change to a kit crate is landed with the tests of the apps that use what it changed** (2026-11-29): Wave 1A made the kit's small month three points taller, and Calendar's own test of its sidebar (`the_small_month_shows_whole`) failed on main for half a day: the landing ran `jato test` for the kit crates and Doctor, and the pre-push checks build and lint but run no app's unit tests. Before landing a change to `crates/kit`, `crates/interface` or `crates/kit-base`: `rg -l 'WidgetOrFnChanged' apps crates` and `jato test --no-fail-fast -p` each package it names (without `--no-fail-fast` the first failing package hides the rest: it hid five). The same landing's second lesson, from its fix's review: a widget that keeps where it painted its parts must reckon a click from its own corner now (`cx.listener_bounds()`), not from where it was painted: a kept painting is moved by a scrolling parent without being painted again (`MonthGrid`, `part_at`).
+
 **A builder's brief: one kind of change, and nothing added while it is read** (2026-11-29, the lead's own lesson from four changes in one day):
 - Wave 2's briefs each gave one builder a dozen apps and every open item
   in them: looks and layout, and beside them things that delete files,
