@@ -430,13 +430,29 @@ fn today_width(full: f32, word: f32, left: f32) -> f32 {
 /// of the smallest screen, 177 points, cut its sixth week in half under
 /// a scroll bar, with 14 points over its name: Opus's and Neon's
 /// reviews, 2026-11-28.)
-fn month_pad(shown: f32) -> f32 {
-    ((shown - mini::HEIGHT) / 2.0).floor().clamp(0.0, m::TIGHT)
+fn month_pad(shown: f32, month: f32) -> f32 {
+    ((shown - month) / 2.0).floor().clamp(0.0, m::TIGHT)
 }
 
-/// Whether the small month shows in a column `shown` tall: only whole.
+/// Whether the small month is the kit's compact one (its weeks 19 points
+/// apart, `MonthGrid::compact`) in a column `shown` tall: where the
+/// regular one and its spacing don't fit, a horizontal third of a screen.
+/// (The kit's month grew three points with its weekday row, 2feac8006,
+/// and at 177 points stood with no room over or under it; this test's
+/// own failing said so, unrun at that landing.)
+fn month_compact(shown: f32) -> bool {
+    shown < mini::HEIGHT + 2.0 * m::TIGHT
+}
+
+/// The small month's height in a column `shown` tall.
+fn month_height(shown: f32) -> f32 {
+    if month_compact(shown) { mini::COMPACT_HEIGHT } else { mini::HEIGHT }
+}
+
+/// Whether the small month shows in a column `shown` tall: only whole
+/// (the compact one, at the least).
 fn month_shows(shown: f32) -> bool {
-    shown >= mini::HEIGHT
+    shown >= mini::COMPACT_HEIGHT
 }
 
 /// Whether the title goes under the toolbar's row: there's `room`
@@ -662,7 +678,13 @@ fn sidebar_column(v: &mut Calendar, alone: bool, cx: &mut Cx<Calendar>) -> Eleme
         Mode::Week => (first, last),
         _ => (v.cursor, v.cursor),
     };
+    // (What the column has for it: the compact month where the regular
+    // one and its spacing don't fit.)
+    let e = edge(cx);
+    let room = f32::from(cx.viewport_size().height) - olo_kit::menu::BAR_HEIGHT - m::SPACING - m::WINDOW_INSET - if alone { m::CONTROL_HEIGHT + m::TIGHT } else { 0.0 };
+    let month_h = month_height(room - 2.0 * e);
     let month = MonthGrid::new("Small Month", v.mini.0 as i32, v.mini.1 as u8, words::day_of(v.today))
+        .compact(month_compact(room - 2.0 * e))
         .week_start(v.week_start())
         .chosen(words::day_of(from), words::day_of(to))
         .marked(marked)
@@ -710,29 +732,24 @@ fn sidebar_column(v: &mut Calendar, alone: bool, cx: &mut Cx<Calendar>) -> Eleme
         );
     }
     let heading = div().px(px(m::TIGHT + 2.0)).pt(px(m::TIGHT)).child(StringView::new("Calendars").bold(true).height(m::LABEL_ROW));
-    let e = edge(cx);
     // The calendars scroll under the small month; in a window too short
     // for the month and a few of them (a third of a screen's height), the
     // whole column does, the month with them, not cut off.
-    let room = f32::from(cx.viewport_size().height) - olo_kit::menu::BAR_HEIGHT - m::SPACING - m::WINDOW_INSET - if alone { m::CONTROL_HEIGHT + m::TIGHT } else { 0.0 };
-    let pad = month_pad(room - 2.0 * e);
+    let pad = month_pad(room - 2.0 * e, month_h);
     let month = div().w_full().flex().justify_center().pt(px(pad)).pb(px(pad)).child(month);
-    let short = room < mini::HEIGHT + 2.0 * m::TIGHT + m::LABEL_ROW + m::TIGHT + 3.0 * m::MARK_ROW + 2.0 * e;
+    let short = room < month_h + 2.0 * m::TIGHT + m::LABEL_ROW + m::TIGHT + 3.0 * m::MARK_ROW + 2.0 * e;
     let content = if !month_shows(room - 2.0 * e) {
-        // (Not even its weeks alone fit, a horizontal third of the
-        // smallest screen beside Deskbar having 171 points for its 174:
-        // the small month gives way, the calendars in its place. Cut in
-        // half under a scroll bar, it looked broken (Opus's and Neon's
-        // reviews, 2026-11-28); the toolbar's arrows and Today still go
-        // anywhere. A month the kit draws tighter where it's short:
-        // docs/TODO.md.)
+        // (Not even the compact month's weeks fit: the small month
+        // gives way, the calendars in its place. Cut in half under a
+        // scroll bar, it looked broken (Opus's and Neon's reviews,
+        // 2026-11-28); the toolbar's arrows and Today still go anywhere.)
         div().size_full().flex().flex_col().child(heading).child(div().flex_1().min_h_0().child(ScrollView::new(&v.calendars_scroll).border(false).auto_hide(true).child(list)))
     } else if short {
         // (What shows of it before it's scrolled: the small month whole,
         // and the calendars' heading under it whole or not at all, just
         // past the column's foot: a horizontal third of 1440 × 900 cut it
         // in half there, QA 2026-11-28.)
-        let gap = fold_gap(room - 2.0 * e, mini::HEIGHT + 2.0 * pad, m::TIGHT + m::LABEL_ROW + m::MARK_ROW);
+        let gap = fold_gap(room - 2.0 * e, month_h + 2.0 * pad, m::TIGHT + m::LABEL_ROW + m::MARK_ROW);
         div()
             .size_full()
             .child(ScrollView::new(&v.calendars_scroll).border(false).auto_hide(true).child(div().w_full().flex().flex_col().child(month).child(div().h(px(gap))).child(heading).child(list)))
@@ -779,16 +796,23 @@ mod tests {
     }
 
     /// The small month whole in a horizontal third of the smallest
-    /// screen (177 points), its spacing where there's room for it.
+    /// screen (177 points): the kit's compact one there, with its spacing;
+    /// the regular one where there's room for it and its spacing.
     #[test]
     fn the_small_month_shows_whole() {
-        assert_eq!(month_pad(177.0), 1.0);
-        assert!(mini::HEIGHT + 2.0 * month_pad(177.0) <= 177.0);
-        assert_eq!(month_pad(400.0), m::TIGHT);
-        assert_eq!(month_pad(100.0), 0.0);
-        // Shorter than its weeks (a horizontal third beside Deskbar, 171
-        // points): not shown at all, never cut.
-        assert!(!month_shows(171.0) && month_shows(mini::HEIGHT));
+        assert!(month_compact(177.0) && !month_compact(400.0));
+        let h = month_height(177.0);
+        assert_eq!(h, mini::COMPACT_HEIGHT);
+        assert_eq!(month_pad(177.0, h), m::TIGHT, "its spacing whole: the compact month leaves the room");
+        assert!(h + 2.0 * month_pad(177.0, h) <= 177.0);
+        assert_eq!(month_pad(400.0, month_height(400.0)), m::TIGHT);
+        assert_eq!(month_pad(100.0, mini::COMPACT_HEIGHT), 0.0);
+        // Beside Deskbar (171 points) the compact month shows whole, with
+        // what spacing there is; shorter than its weeks, not at all,
+        // never cut.
+        assert!(month_shows(171.0) && month_compact(171.0));
+        assert!(mini::COMPACT_HEIGHT + 2.0 * month_pad(171.0, mini::COMPACT_HEIGHT) <= 171.0);
+        assert!(!month_shows(mini::COMPACT_HEIGHT - 1.0) && month_shows(mini::COMPACT_HEIGHT) && month_shows(mini::HEIGHT + 2.0 * m::TIGHT));
     }
 
     /// The toolbar's title goes under it where even its shortest form
