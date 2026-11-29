@@ -2558,8 +2558,12 @@ def sweep_builds(now=None, home=None, is_live=None):
         # folder, not a link to somewhere else.)
         if not os.path.isfile(os.path.join(home, n, "meta.json")) or os.path.islink(target) or not os.path.isdir(target):
             continue
+        # (A target/ with no build in it has nothing to free and no age to
+        # go by: left. It was taken for an old one and removed at the next
+        # start, "ended over a day ago" said of a builder stopped seconds
+        # before: the minder's catch, 2026-11-29.)
         built = last_build(target)
-        if is_live(n) or (built is not None and now - built < BUILDS_KEPT):
+        if is_live(n) or built is None or now - built < BUILDS_KEPT:
             continue
         size = sum(os.lstat(os.path.join(d, f)).st_blocks * 512 for d, _, fs in os.walk(target) for f in fs)
         shutil.rmtree(target, ignore_errors=True)

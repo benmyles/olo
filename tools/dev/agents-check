@@ -495,10 +495,14 @@ try:
         assert agents.is_ours("foreign-repo") is False
         assert agents.is_ours("legacy-noroot") is False
 
+        # (A stopped helper whose target/ holds no build yet: nothing to free, no age: left.)
+        make_helper("mine-nobuild", {"via": "rex", "rex_id": "sa-nobuild", "owner_window": "win-lead-a", "root": agents.ROOT, "ended": 1000.0})
+        os.makedirs(os.path.join(home, "mine-nobuild", "target"))
         # sweep_builds on HOME only removes mine-trimmed/target, leaving foreign targets intact:
         swept = agents.sweep_builds(now=1e12, home=home, is_live=lambda n: n == "mine-live")
         assert [n for n, _ in swept] == ["mine-trimmed"], swept
         assert not os.path.exists(os.path.join(home, "mine-trimmed", "target"))
+        assert os.path.isdir(os.path.join(home, "mine-nobuild", "target")), "a target with no build in it was swept"
         assert os.path.exists(os.path.join(home, "other-trimmed", "target"))
         assert os.path.exists(os.path.join(home, "foreign-tab", "target"))
         assert os.path.exists(os.path.join(home, "foreign-repo", "target"))
