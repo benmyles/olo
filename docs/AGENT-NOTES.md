@@ -4662,7 +4662,16 @@ above is of the days before). What met:
   stays connected (`rex client list`), and the person brings it back by
   upgrading, or in Preferences ▸ Rex by turning SSH keys off and on for
   the host. It dropped twice in one night (23:42 and 09:34 UTC). Say so
-  to the person; the commit waits locally, nothing is lost.
+  to the person; the commit waits locally, nothing is lost. Where it
+  stays gone for hours and `gh` is signed in on the host (`gh auth
+  status`: https, the `repo` scope), the project's own push and release
+  tools reach GitHub by that sign-in for one command, with nothing
+  configured: `GIT_CONFIG_COUNT=2
+  GIT_CONFIG_KEY_0=url.https://github.com/.insteadOf
+  GIT_CONFIG_VALUE_0=git@github.com: GIT_CONFIG_KEY_1=credential.helper
+  GIT_CONFIG_VALUE_1='!gh auth git-credential' tools/dev/push` (the
+  checks run as ever; LFS goes the same way). Tell the person that it
+  was done so (done once, 2026-11-29, after seven and a half hours).
 - Six `olo-app-server --headless` of a lead's measurement of 2026-11-26
   were still running three days on, reparented to the user's systemd,
   each a `wayland-N` in the real `XDG_RUNTIME_DIR`: a builder's demo
