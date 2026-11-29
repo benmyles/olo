@@ -3217,8 +3217,12 @@ impl ScreenPane {
             "Take Control"
         };
         // Opus #6: draw `Stop Controlling` as a normal regular-weight button
-        // (no `.pushed(controlling)` double state).
-        let control = Button::new(control_label).id("take-control").min_width(140.0).enabled(can_control).on_click(cx.listener(|p: &mut ScreenPane, _, cx| {
+        // (no `.pushed(controlling)` double state). As wide as the widest of
+        // its words, so it keeps its width as they change, and no wider (140
+        // points, it ran past the well's edge in a vertical third: Opus's
+        // look of Wave 2A's tiles).
+        let control_w = ["Stop Controlling", "Taking Control…", "Take Control"].iter().map(|l| olo_kit::widgets::button_width(l, false)).fold(0.0, f32::max);
+        let control = Button::new(control_label).id("take-control").min_width(control_w).enabled(can_control).on_click(cx.listener(|p: &mut ScreenPane, _, cx| {
             if p.state.controlling() || p.state.control_pending {
                 p.stop_controlling(cx);
             } else {

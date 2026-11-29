@@ -74,7 +74,6 @@ struct TailPalette {
     rule: Hsla,
     red: Hsla,
     green: Hsla,
-    blue: Hsla,
     cyan: Hsla,
     code_pill_bg: Hsla,
     diff_add_bg: Hsla,
@@ -100,7 +99,6 @@ impl TailPalette {
         };
         let red_rgb = pick(1, 9);
         let green_rgb = pick(2, 10);
-        let blue_rgb = pick(4, 12);
         let cyan_rgb = pick(6, 14);
 
         let surface_rgb = if is_light { mix(fg, bg, 0.04) } else { mix(fg, bg, 0.055) };
@@ -135,7 +133,6 @@ impl TailPalette {
             rule: hsla(rule_rgb),
             red: hsla(red_rgb),
             green: hsla(green_rgb),
-            blue: hsla(blue_rgb),
             cyan: hsla(cyan_rgb),
             code_pill_bg: hsla(code_pill_rgb),
             diff_add_bg: hsla(diff_add_rgb),
@@ -161,7 +158,7 @@ enum HeaderStatus {
 }
 
 /// Shared BeOS `STRIP_HEIGHT (34 pt)` viewer header strip:
-/// - Leading group (identity + state): `Back` + icon + title + 12 pt gap + live status (`● Working`, `● Waiting`, `Done`, `● Failed`).
+/// - Leading group (identity + state): `Back` + icon + title + 12 pt gap + live status (Working's arc, `● Waiting`, `Done`, `● Failed`).
 /// - Trailing group (actions): `Find` (transcript only), plus `16 pt` gap + `Transcript | Terminal` ONLY when the view actually has a terminal.
 #[allow(clippy::too_many_arguments)]
 fn viewer_header(
@@ -230,8 +227,12 @@ fn viewer_header(
     .h(px(m::CONTROL_HEIGHT));
 
     let p = theme::palette();
+    // (Working: the kit's neutral three-quarter arc, still, where the
+    // list's turns; never health's green, which is a screen's and the
+    // connection's, nor a closed ring, which reads as at rest: the looks of
+    // Wave 2A.)
     let (dot_color, word, word_color, bold_word) = match status {
-        HeaderStatus::Working => (Some(p.success), olo_kit::words::tr("Working"), None, false),
+        HeaderStatus::Working => (None, olo_kit::words::tr("Working"), None, false),
         HeaderStatus::Waiting => (Some(p.hue(olo_theme::Hue::Orange)), olo_kit::words::tr("Waiting"), Some(waiting_chrome_color(&p)), true),
         HeaderStatus::Done => (None, olo_kit::words::tr("Done"), None, false),
         HeaderStatus::Failed => (Some(p.failure), olo_kit::words::tr("Failed"), Some(style::c(p.failure)), true),
@@ -239,7 +240,18 @@ fn viewer_header(
     let badge_text = if read_only_suffix { format!("{word} · {}", olo_kit::words::tr("Read-only")) } else { word.to_owned() };
 
     let status_inner = {
-        let mut row = div().flex().flex_row().items_center().gap(px(5.0)).flex_shrink_0();
+        let mut row = div().flex().flex_row().items_center().gap(px(4.0)).flex_shrink_0();
+        if status == HeaderStatus::Working {
+            let ring = canvas(move |g, b| {
+                let mid = style::baseline_at(g, b.center().y, style::PLAIN_SIZE) - px(style::SMALL_SIZE * style::CAP_HEIGHT / 2.0);
+                olo_kit::widgets::paint_busy(g, point(b.center().x, mid), 7.0);
+            })
+            .paint_key(style::key(("tr-head-busy", status as u8)))
+            .w(px(8.0))
+            .h(px(m::CONTROL_HEIGHT))
+            .flex_shrink_0();
+            row = row.child(ring);
+        }
         if let Some(dc) = dot_color {
             let dot = canvas(move |g, b| {
                 let mid = style::baseline_at(g, b.center().y, style::PLAIN_SIZE) - px(style::SMALL_SIZE * style::CAP_HEIGHT / 2.0);
@@ -484,7 +496,8 @@ pub fn render_transcript_view(
     };
 
     let tp = TailPalette::from_theme(active_theme);
-    let agent_icon = if target.has_terminal() { "terminal" } else { "text" };
+    // (An agent's: the icon its row and its pane have.)
+    let agent_icon = "ai";
 
     let hdr_status = if error.is_some() {
         HeaderStatus::Failed
@@ -560,7 +573,7 @@ pub fn render_transcript_view(
                     } else {
                         None
                     };
-                    stream_items.push(wrap_row(render_speaker_line(&tp, kind, agent_icon, speaker_name, model_tag, ts_for_turn)));
+                    stream_items.push(wrap_row(render_speaker_line(&tp, kind, speaker_name, model_tag, ts_for_turn)));
                     active_turn = Some(kind);
                     prev_block_kind = None;
                 }
@@ -773,43 +786,32 @@ fn turn_separator(tp: &TailPalette) -> Element {
     )
 }
 
-/// Clean speaker heading without stray vertical bars:
-/// - User: bold ANSI blue `You` on the body column (`LATCH_W`).
-/// - Assistant/subagent: crisp 16 pt icon inline before bold ANSI cyan name,
-///   and its mono model tag.
-/// - The turn's time after them, on the same line ("You  14:52:10",
-///   "Claude Code  claude-opus-5-5 · 14:52:12"). It stood at the pane's
-///   right edge: in a wide window 1,500 points from the name it is the
-///   time of, and no nearer in any. (Capping the whole stream at a
-///   measure was tried first, 2026-11-26: both reviewers took the empty
-///   ground beside it for a pane that had failed to resize. Opus 5.5:
-///   "putting the metadata next to what it describes".)
-fn render_speaker_line(tp: &TailPalette, speaker: Speaker, icon_name: &'static str, name: String, model: Option<String>, timestamp: String) -> Element {
+/// Clean speaker heading without stray vertical bars, every speaker's
+/// name on the body column (`LATCH_W`), the edge the words under it, the
+/// tool rows and the Summary keep (an icon before the agent's name set it
+/// 22 points in from "You": the head shows the agent's icon already):
+/// - User: bold `You` in the text's own colour (link blue, it read as a
+///   link and took the focus ring's hue for a speaker: both looks).
+/// - Assistant/subagent: its bold ANSI cyan name.
+/// - After the name, in the small size and the secondary ink, its mono
+///   model tag, then the turn's time ("Claude Code  claude-opus-5-5 ·
+///   14:52:12"), two labels, as agents read them. It stood at
+///   the pane's right edge: in a wide window 1,500 points from the name
+///   it is the time of, and no nearer in any. (Capping the whole stream
+///   at a measure was tried first, 2026-11-26: both reviewers took the
+///   empty ground beside it for a pane that had failed to resize. Opus
+///   5.5: "putting the metadata next to what it describes".)
+fn render_speaker_line(tp: &TailPalette, speaker: Speaker, name: String, model: Option<String>, timestamp: String) -> Element {
     let accent = match speaker {
-        Speaker::User => tp.blue,
+        Speaker::User => tp.fg,
         Speaker::Assistant => tp.cyan,
         Speaker::System => tp.secondary,
     };
     let spk_size = style::PLAIN_SIZE + 1.0;
 
-    let mut row = div().w_full().pl(px(LATCH_W)).pb(px(4.0)).flex().flex_row().items_center();
+    let mut row = div().w_full().pl(px(LATCH_W)).pb(px(4.0)).flex().flex_row().items_center().child(StringView::new(name).bold(true).size(spk_size).color(accent).height(20.0));
 
-    if speaker == Speaker::Assistant {
-        let icon_el = canvas(move |g, b| {
-            let text_mid = style::baseline_at(g, b.center().y, spk_size) - px(spk_size * style::CAP_HEIGHT / 2.0);
-            let icon_b = style::snap_centred(g, point(b.left() + px(8.0), text_mid), 16.0, 16.0);
-            icons::paint(g, icon_b, icon_name);
-        })
-        .paint_key(style::key(("tr-spk-icon", icon_name)))
-        .w(px(16.0))
-        .h(px(20.0))
-        .mr(px(6.0))
-        .flex_shrink_0();
-        row = row.child(icon_el);
-    }
-
-    row = row.child(StringView::new(name).bold(true).size(spk_size).color(accent).height(20.0));
-
+    // (The model's name and the time two labels, as agents read them.)
     let model_shown = model.is_some();
     if let Some(m) = model {
         row = row.child(div().pl(px(8.0)).child(StringView::new(m).mono(true).size(style::SMALL_SIZE).beside(spk_size).color(tp.secondary).height(20.0)));
@@ -1026,8 +1028,13 @@ fn terminal_well(tp: &TailPalette, top_gap: f32, accent_rail: Option<Hsla>, is_e
     let fill = if is_error { tp.err_well_bg } else { tp.surface };
     let border = tp.surface_border;
     let key = style::key(("tr-term-well", tp.key, is_error, accent_rail.map(|c| style::ink_key(Some(c)))));
+    let ground = canvas(move |g, b| style::fill_rect(g, b, fill)).paint_key(style::key(("tr-term-well-ground", key))).absolute().inset_0();
+    // (Its outline and rail drawn over what it holds, so a diff's bands,
+    // which run to them, never cover them at any scale: under the bands
+    // they were washed out where a band's edge fell on their pixels, the
+    // Neon look's "Diff highlight bands paint over and wash out the Edit
+    // well's vertical borders". It takes no pointer.)
     let frame = canvas(move |g, b| {
-        style::fill_rect(g, b, fill);
         style::frame_rect(g, b, border);
         if let Some(rail) = accent_rail {
             let strip = Bounds::new(point(b.left() + px(1.0), b.top() + px(1.0)), size(px(2.5), (b.size.height - px(2.0)).max(px(0.0))));
@@ -1049,7 +1056,7 @@ fn terminal_well(tp: &TailPalette, top_gap: f32, accent_rail: Option<Hsla>, is_e
         inner = inner.child(if raw_padded { div().pl(px(LATCH_W)).pr(px(12.0)).child(cap_el) } else { div().child(cap_el) });
     }
     inner = inner.child(body);
-    div().relative().w_full().mt(px(top_gap)).child(frame).child(inner)
+    div().relative().w_full().mt(px(top_gap)).child(ground).child(inner).child(frame)
 }
 
 /// Render unified diff lines with code text in `tp.fg`, hue ONLY on `-`/`+` signs,

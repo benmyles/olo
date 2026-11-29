@@ -154,8 +154,14 @@ pub fn tall_at(entries: &[Entry], i: usize) -> f32 {
     ROW_H + gap_above(entries, i)
 }
 
+/// The room above a list's first row: its first heading's cap top on the
+/// pane header's title's (and icon's), beside it (Opus's review, #10: it
+/// stood 7 points higher; measured 8.5 at 2×, the title's cap 1.5 under
+/// its icon's top: 8 puts it between them).
+pub(crate) const LIST_TOP: f32 = m::TIGHT + 8.0;
+
 fn top_of(entries: &[Entry], i: usize) -> f32 {
-    m::TIGHT + (0..i.min(entries.len())).map(|n| tall_at(entries, n)).sum::<f32>()
+    LIST_TOP + (0..i.min(entries.len())).map(|n| tall_at(entries, n)).sum::<f32>()
 }
 
 /// Next entry in direction `step` (`-1` up, `+1` down) over ALL visible rows
@@ -304,7 +310,7 @@ impl MultiSidebar {
         // instead of O(N*M) `also.contains(&i)` slice scanning.
         let also_set: Option<HashSet<usize>> = (!also.is_empty()).then(|| also.iter().copied().collect());
 
-        let list = div().w_full().flex().flex_col().pt(px(m::TIGHT)).pb(px(m::TIGHT)).children(entries.iter().enumerate().map(|(i, entry)| {
+        let list = div().w_full().flex().flex_col().pt(px(LIST_TOP)).pb(px(m::TIGHT)).children(entries.iter().enumerate().map(|(i, entry)| {
             let gap = gap_above(&entries, i);
             let selected = chosen == Some(i) || (entry.is_screen() && also_set.as_ref().is_some_and(|s| s.contains(&i)));
             let key = style::key((entry, selected, selected && focused));
@@ -615,6 +621,10 @@ pub fn sidebar_ground_rgba(p: &olo_kit::palette::Palette) -> olo_theme::Rgba {
 pub struct LocalSidebar {
     id: SharedString,
     rows: Rc<[kit_sidebar::Row]>,
+    /// How each row's screen stands, by its index (none: a heading): its
+    /// status dot in its icon's place and its name's ink, as the hosts'
+    /// tree has them ([`LocalSidebar::dots`]).
+    dots: Rc<[Option<DotKind>]>,
     chosen: usize,
     also: Rc<[usize]>,
     scroll: Option<ScrollHandle>,
@@ -634,7 +644,7 @@ struct LocalSidebarState {
 }
 
 fn local_top_of(rows: &[kit_sidebar::Row], i: usize) -> f32 {
-    m::TIGHT + (0..i.min(rows.len())).map(|n| kit_sidebar::tall_at(rows, n)).sum::<f32>()
+    LIST_TOP + (0..i.min(rows.len())).map(|n| kit_sidebar::tall_at(rows, n)).sum::<f32>()
 }
 
 fn local_stepped(rows: &[kit_sidebar::Row], from: usize, step: i32) -> Option<usize> {
@@ -655,6 +665,7 @@ impl LocalSidebar {
         LocalSidebar {
             id: id.into(),
             rows: rows.into(),
+            dots: Rc::from([]),
             chosen,
             also: Rc::from([]),
             scroll: None,
@@ -666,6 +677,19 @@ impl LocalSidebar {
             on_menu: None,
             on_select_all: None,
         }
+    }
+
+    /// How each row's screen stands (`None` for a heading): a row with one
+    /// is drawn as the hosts' tree draws a screen, its status dot where its
+    /// icon would be (the success green while it runs, the neutral grey
+    /// stopped) and its name and age in the secondary ink while stopped,
+    /// the tertiary archived; no monitor icon, which is a host's mark in
+    /// the tree (the flat list's stopped screens, a full-colour monitor and
+    /// a full-strength name, were told from its running ones by their
+    /// heading alone: the looks of Wave 2A's two rounds).
+    pub fn dots(mut self, dots: impl Into<Rc<[Option<DotKind>]>>) -> Self {
+        self.dots = dots.into();
+        self
     }
 
     pub fn bare(mut self, on: bool) -> Self {
@@ -717,7 +741,7 @@ impl LocalSidebar {
         let state =
             cx.keyed_state(SharedString::from(format!("olo-local-sidebar-{}", self.id)), |_| LocalSidebarState { focus: FocusHandle::new(), scroll: ScrollHandle::new(), revealed: Cell::new(None) });
         let focused = state.focus.contains_focused(cx);
-        let LocalSidebar { id, rows, chosen, also, scroll, suppress_reveal, bare, edge, on_choose, on_pick, on_menu, on_select_all } = self;
+        let LocalSidebar { id, rows, dots, chosen, also, scroll, suppress_reveal, bare, edge, on_choose, on_pick, on_menu, on_select_all } = self;
         let scroll = scroll.unwrap_or_else(|| state.scroll.clone());
         if suppress_reveal {
             state.revealed.set(Some(chosen));
@@ -727,13 +751,14 @@ impl LocalSidebar {
         }
         let line = 1.0 / cx.scale_factor();
         let also_set: Option<HashSet<usize>> = (!also.is_empty()).then(|| also.iter().copied().collect());
-        let list = div().w_full().flex().flex_col().pt(px(m::TIGHT)).children(rows.iter().enumerate().map(|(i, row)| {
+        let list = div().w_full().flex().flex_col().pt(px(LIST_TOP)).children(rows.iter().enumerate().map(|(i, row)| {
             let tall = kit_sidebar::tall_at(&rows, i);
             if row.heading && row.label.is_empty() {
                 return div().h(px(tall)).flex_shrink_0();
             }
             let selected = !row.heading && (i == chosen || also_set.as_ref().is_some_and(|s| s.contains(&i)));
-            let key = style::key((row, selected, selected && focused));
+            let dot = dots.get(i).copied().flatten();
+            let key = style::key((row, selected, selected && focused, dot.map(|d| d as u8)));
             let painted = row.clone();
             let el = control_canvas(move |g, r, cstate| {
                 let p = theme::palette();
@@ -760,18 +785,43 @@ impl LocalSidebar {
                 }
                 let text = style::c(if selected { style::selection_text(&p, p.panel_text, focused) } else { p.panel_text });
                 let icon = Bounds { origin: point(r.left() + px(m::WINDOW_INSET), r.center().y - px(8.0)), size: olo_kit::size(px(16.0), px(16.0)) };
-                if let Some(hue) = row.dot {
-                    kit_sidebar::paint_dot(g, icon, p.hue(hue), &p);
-                } else if !row.icon.is_empty() {
-                    icons::paint(g, icon, &row.icon);
-                }
+                // (A screen's row as the hosts' tree has it: `dots`.)
+                let tert = tertiary_ink(&p, sidebar_ground_rgba(&p));
+                let (name_ink, value_ink) = match dot {
+                    Some(kind) => {
+                        let mark = match (kind, selected) {
+                            (DotKind::Running, _) => style::c(p.success),
+                            (DotKind::Stopped, true) => text.opacity(0.65),
+                            (_, true) => text.opacity(0.55),
+                            (_, false) => tert,
+                        };
+                        if kind == DotKind::Disconnected {
+                            paint_status_ring(g, icon.center(), DOT_SIZE, mark);
+                        } else {
+                            paint_status_dot(g, icon.center(), DOT_SIZE, mark);
+                        }
+                        match (kind, selected) {
+                            (_, true) => (text, text.opacity(0.9)),
+                            (DotKind::Running, false) => (text, style::secondary_text(&p)),
+                            (DotKind::Stopped, false) => (style::secondary_text(&p), style::secondary_text(&p)),
+                            (_, false) => (tert, tert),
+                        }
+                    }
+                    None => {
+                        if let Some(hue) = row.dot {
+                            kit_sidebar::paint_dot(g, icon, p.hue(hue), &p);
+                        } else if !row.icon.is_empty() {
+                            icons::paint(g, icon, &row.icon);
+                        }
+                        (text, if selected { text } else { style::secondary_text(&p) })
+                    }
+                };
                 let value_w = row.value.as_ref().map_or(0.0, |v| f32::from(style::text_width(v.clone(), style::PLAIN_SIZE, plain.clone())) + m::SPACING);
                 let left = icon.right() + px(6.0);
                 let room = (r.right() - px(m::WINDOW_INSET + value_w) - left).max(px(0.0));
-                style::label_fit(g, left, r.center().y, style::Align::Left, row.label.clone(), style::PLAIN_SIZE, plain.clone(), text, room);
+                style::label_fit(g, left, r.center().y, style::Align::Left, row.label.clone(), style::PLAIN_SIZE, plain.clone(), name_ink, room);
                 if let Some(v) = &row.value {
-                    let quiet = if selected { text } else { style::secondary_text(&p) };
-                    style::label(g, r.right() - px(m::WINDOW_INSET), r.center().y, style::Align::Right, v.clone(), style::PLAIN_SIZE, plain, quiet);
+                    style::label(g, r.right() - px(m::WINDOW_INSET), r.center().y, style::Align::Right, v.clone(), style::PLAIN_SIZE, plain, value_ink);
                 }
                 g.agent(agent::Node {
                     role: "ListItem",

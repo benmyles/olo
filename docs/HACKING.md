@@ -3919,8 +3919,11 @@ it.
   its check from 7 device pixels up (a plain disc at 1× and 1.25×,
   where a check was a smudge), and Keep It Going's solid blue triangle,
   a shape of its own at every size; each rimmed in what it is drawn
-  on: Terminal's tabs, and Rex's tabs, pane heads, Sessions and
-  Activity rows),
+  on: Terminal's tabs, and Rex's tabs and pane heads, where Rex draws
+  Keep It Going as its own loop for the triangle
+  (`activity_marks::paint_icon_loop`); Activity's rows draw their
+  state and marks with Rex's `activity_marks`, Auto Approve's check
+  alone from here, `auto_approve_mark`),
   `widgets::heading(text)` (bold, a label row tall) and
   `widgets::separator()` (a groove across).
 - `widgets::TabStrip::new(id, tabs, active)`: a row of document tabs
@@ -4977,22 +4980,25 @@ it.
   of the kit's own parts: the trough is a sunken well with round
   corners (one line all round, shade along its top and left and light
   along its foot and right, softer than the plate's outline, which is
-  the crisp edge; its ground a step under the panel), and the chosen
-  segment is a raised plate set in it, a push button's outline, bevel
-  and face (`Button`'s colours), its corners round the trough's own
-  centre. The trough's inside is shared equally between the segments
+  the crisp edge; its ground a step under the panel), and every segment
+  is a plate set in it, a push button's outline, bevel and face
+  (`Button`'s colours), its corners round the trough's own centre: the
+  ones not chosen raised, as a push button at rest, the chosen one
+  pushed in, as the push button that stays down (a chosen tool's: its
+  bevel the other way round, its face a step darker, in the dark look
+  the recess of a toggle that is on). In this desktop pressed means on
+  (Opus 5.5's look at Rex, 2026-11-24: the chosen one raised and the
+  others on the trough's grey read as inverted; and in the dark look
+  Rex's chosen Transcript was the lightest thing there). The trough's inside is shared equally between the segments
   and a plate is its share less a point of ground on all four sides, in
   whole device pixels (`slots`), so a plate is the same size first,
   middle or last and evenly set in at every scale. It has one size, a
   push button's height (24 points): the plate is 20 and its face 16, so
   a name has 3.7 points of the face over and under its capitals (a
   smaller one, 20 points with 2 over and under, Ben called "way too
-  squashed" in Phone's header, and it is gone). The others are their
-  names on the trough's ground, every name in the text's own colour and
-  the chosen one's in semibold (bold, as a chosen tab's name is, was a
-  touch too strong on its plate: Ben), a short line between two
-  neighbours neither
-  of which is chosen. One that can't be used draws its own look (it is
+  squashed" in Phone's header, and it is gone). Every name is in the
+  text's own colour and the chosen one's in semibold (bold, as a chosen
+  tab's name is, was a touch too strong on its plate: Ben). One that can't be used draws its own look (it is
   not faded besides): names and marks in the colour for text that can't
   be used, the plate and the trough's shade half way to the ground,
   the same in the light look and the dark. It was chosen of five looks
@@ -32510,9 +32516,9 @@ to set them up").
   many they are ("Set Up 3"), is Stop while something is being done
   and "All Set" when nothing is left. Every row is one height, so
   nothing moves between states. While the host is asked, grey rings
-  and "Checking…" (the amber ring is a thing being done); of a host
-  that isn't connected, a dash on each row, no buttons, and Connect at
-  the foot. Git's name there differing from this computer's is green
+  and "Checking…" (the kit's neutral arc is a thing being done); of a
+  host that isn't connected, a dash on each row, no buttons, and Connect
+  at the foot. Git's name there differing from this computer's is green
   (it is set, and counted), says so, has both names under it and
   offers Use Mine: never put over it unasked. The head says which of a
   run is being done ("Setting up 2 of 3…") and that something couldn't
@@ -33978,16 +33984,49 @@ connected to, is off). The port a pane's program listens on and
   (`invoke_subagent` + child `conversationId`), shell/pty descendant agents
   in `/proc`, and tmux-launched child agents (scanning tmux sockets and
   recording `window_width`, `window_height`, and `status` rows).
-- **Nested Activity tree**: Activity rows are grouped under host section
-  headers (`This computer`, …) with `"Add Host…"` hidden outside Sessions.
-  Parent rows with subagents carry a BeOS disclosure latch (`style::latch`)
-  centred on the name line and a connected vertical tree guide running from
-  2 pt below the parent icon down to the last child (`└`). Collapsed parent
-  rows show a right-aligned summary on line 2 (`N subagents`, or `N failed`
-  in `p.failure` when any child failed). Subagent rows sit at a compact
-  38 pt pitch (`Working` green live dot, no badge on `Done`, orange `!` on
-  `Waiting`, red `×` on `Failed`; terminal vs document icon indicates
-  whether Terminal mode is available).
+- **Nested Activity tree** (`ui::paint_activity_row`, its geometry and
+  marks `activity_marks`): Activity rows are grouped under host section
+  headers (`This computer`, …) with `"Add Host…"` (a full-height button)
+  hidden outside Sessions. It is BeOS's outline list: a latch
+  (`style::latch`) for a row with rows under it, each level in by one step
+  of 18 points (latch, icon and words together: the latch had moved 17.5 a
+  level and the words 15), and no lines between them (they stabbed through
+  `▾`: Opus R1 #7). The latch's ink starts at the row's left, the
+  segmented control's edge over the list; the icon follows it, a 16-point
+  box with its words 6 points after it at every level. Every row of the
+  three kinds (an agent at the top, a subagent or a command, a screen) is
+  one painter and one geometry (`RowLook`): an agent's icon (where an
+  agent runs or works) is Olo's AI icon (`AGENT_ICON`), a shell's and a
+  command's the terminal, a screen's its monitor,
+  each carrying its own state at its top right as a 6-point badge in an
+  8-point rim of what it is on (`Badge`: a neutral three-quarter ring
+  turning while at work, the asking orange, the failure red, a grey check
+  when done so a finished row leaves no hole, a hollow grey ring at rest):
+  the row's own state, folded or not (Opus R2 #6). A row's words end at
+  the list's margin, 12 points in from its edge or its scroll bar, where
+  the filter field and the pop-ups over it end (`activity_marks::
+  RIGHT_PAD`, none past the row's own: 8 more left every subtitle short).
+  Its right end has a status slot for the agents' words, as wide as the
+  widest of Waiting, Failed and Done where any agent row says one
+  (`activity_status_slot`; none where none does), wider on a row whose
+  folded count is wider, a screen's word (Stopped, Disconnected) as wide
+  as itself, each right-aligned at the row's end; a folded row's count
+  of what wants the person takes it whenever there is one, the row's
+  own state on its badge; the marks follow the name, 4 points after it,
+  Keep It Going's first (`activity_marks::trailing`: properties of the
+  agent, read with its name; in a slot of their own they floated
+  mid-row), and the name is cut short of the status slot only where the
+  row has a word in it (a row with nothing there kept the slot's room and
+  cut its name beside it). Keep It Going's mark is a drawn 10-point ring
+  with one arrowhead in the secondary grey (`paint_loop`: the `↻` after a
+  name read as part of it, and the kit's `▶` already meant a folded
+  latch, a submenu and play), Auto Approve's a check. A tab's and a pane
+  head's icon draw the loop where the kit drew `▶` (`paint_activity_icon`,
+  `activity_marks::paint_icon_loop`). A name or a line cut short is cut
+  at the end of a word where a word stays whole (`fit_clean_ellipsis`:
+  "schemas i…" left a stub). A folded row with a child waiting or failed
+  says how many in its status slot; otherwise what folds under it on
+  line 2 (`N subagents`).
 - **Safe read-only tmux attach (`tmux -S <sock> attach -r -f ignore-size`)**:
   Opening a tmux-launched subagent allocates a read-only PTY (local
   `openpty` or remote SSH `exec_pty`) sized to `TmuxTarget::attach_size()`
@@ -34006,11 +34045,15 @@ connected to, is off). The port a pane's program listens on and
   plain `Collapse`/`Expand` for a row with both; none for a row with
   neither); then **`Keep It Going` and `Auto Approve` for that row's
   own pane**, ticked in the check column while on (no glyph beside the
-  label: the row itself shows Keep It Going's `↻`); then what stops
+  label: the row itself shows Keep It Going's loop); then what stops
   (`Stop N Subagents…`, counted for one too, "Stop 1 Subagent…", apart
   from a child's own `Stop Subagent`; a child: `Stop Subagent`, `Stop
   Subagent & Children`, `Force Close Tab`: a child's act at once, so a
-  slip of one row from a view item must not be one of them). The two
+  slip of one row from a view item must not be one of them). While a
+  row's menu is open on a row that isn't the selected one, the selection
+  is drawn in the panel's neutral tint and only the menu's row has the
+  blue (its 1-point outline): two rows highlighted read as one choice
+  (`activity_row_ground`). The two
   settings are the tab menu's along the top (`RexHub::set_help`,
   `toggle_auto_approve`: asked for through the commands socket, Auto
   Approve asks the person first), on every row: a child's row had
@@ -34054,11 +34097,18 @@ connected to, is off). The port a pane's program listens on and
   Antigravity CLI, and plain-text logs, pairing tool calls with results.
   The 34-pt header (matching `TabStrip`) places `Back` at the leading edge,
   bold agent name + regular em-dash description, matching status readout
-  (`● Working`, `Done`, `● Failed`, plus `· Read-only` in Terminal mode),
+  (`Working` with the kit's arc, `Done`, `● Failed`, plus `· Read-only`
+  in Terminal mode),
   `Find` and `Follow` toggle buttons (`Button::pushed` recessed in light
   and dark), and pins the `Transcript | Terminal` `SegmentedControl` (using
   per-segment `Segment::enabled`) to the trailing edge so switching modes
-  never shifts the control under the pointer. The document body uses two
+  never shifts the control under the pointer. Working, the head marks it
+  with the kit's neutral three-quarter arc (`paint_busy`, still, where
+  the list's turns), never a closed ring. Every speaker's name is on the
+  body's edge, `You` in the text's own colour (link blue read as a link),
+  no icon before an agent's name (the head has it), and its mono model
+  tag and the time after it in the small size, two labels. The document
+  body uses two
   treatments only: turn-grouped messages on `document_background` (prose
   capped at 560 pt with backtick-stripped inline monospace) and unified
   22-pt latch event rows with a fixed 64-pt label column and single BeOS
@@ -36121,6 +36171,26 @@ for repeated SSH, HTTP/TLS, transfer, forwarding and connection-loss checks.
   0 errors; `tsession review`: 0 findings across Workspace, Settings,
   Hosts, and Diagnostics).
 
+**The Host window's Tweaks.** The limits table's group names are bold,
+and a change of settings asked first has its title and its cost in the
+primary ink and how it goes in the quieter words under them, so the
+table reads next.
+
+**The Account window.** Every row's note runs to the column's right
+edge (it is under the button's line, not beside it), and a failing row
+says why in the error's red, in the UI's face.
+
+**Add Host's confirm list.** Its title is 2 points over its groups'
+headings. The key alerts of Add Host and the Server window have one
+Key pop-up width.
+
+**A floating pane's shadow** is the kit's soft shadow in a light look,
+and in a dark one the same rings in black from 60% (`float_card_shadow`),
+which a dark terminal under it doesn't swallow. The port a pane listens on
+is faded to 90% in a dark head that hasn't the keyboard, not 70%. A
+transcript's well draws its outline and rail over what it holds, so a
+diff's bands never wash out its borders at any scale.
+
 ## Agent Screens across Rex hosts
 
 Agent Screens (`apps/screen`) now shows both `This Computer` and every
@@ -36154,7 +36224,15 @@ four-layer stack with zero polling at rest:
    `MultiSidebar` uses a left outline latch, aligned dots/rings,
    middle-truncated names (`style::label_fit_middle`), uniform 8 pt
    inter-host gaps, host overview panels, and automatic disconnect /
-   reconnect / Rex-restart / reload-in-place recovery. Remote host
+   reconnect / Rex-restart / reload-in-place recovery. A screen's row
+   is one look in both layouts, the hosts' tree and this computer's
+   list alone (`LocalSidebar::dots`): its status dot where an icon
+   would be (green while it runs, the neutral grey stopped), its name
+   and age in the secondary ink while stopped; the monitor is a host's
+   mark, never a screen's. The list's first heading has its cap on the
+   pane header's title's (`sidebar::LIST_TOP`), and New Screen… sits on
+   Take Control's line (`FOOTER_H`), with no rule over it. Take Control
+   is as wide as its widest label. Remote host
    screens keep `PasswordsMode::Unavailable` rather than copying host
    vaults to desktop disk. Release `olo-screen` idle cost: `0.0%` CPU,
    `0` wakeups/s (measured headless via `tools/dev/cost PID 10`).

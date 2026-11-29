@@ -3,11 +3,11 @@
 //! two or three lists of the same standing (Rex's Sessions and Activity,
 //! Phone's Messages and Contacts) or choosing one of a few modes
 //! (Screenshot's shapes, Viewer's tools). Each segment is its name, with
-//! a mark before it and a count after it if it has them. The chosen one
-//! is a raised plate set in the trough, a button's face with a button's
-//! bevel, its name in semibold; the others are their names on the trough's
-//! ground, a short line between two neighbours neither of which is
-//! chosen.
+//! a mark before it and a count after it if it has them. Each is a plate
+//! set in the trough, a button's face with a button's bevel: the ones not
+//! chosen raised, as a push button at rest, and the chosen one pushed in,
+//! as a toggle that is on (in this desktop pressed means on), its name in
+//! semibold.
 //!
 //! It is made of what Olo's windows are made of already, a sunken well
 //! and a bevelled button, which is why it was chosen of five looks drawn
@@ -413,27 +413,51 @@ fn paint_trough(g: &mut Painter, outer: Bounds<Pixels>, radius: Pixels, p: &olo_
     crate::review::gradient(g, ground);
 }
 
-/// The chosen segment's plate: a push button at rest (its outline, its
-/// light along the top and left and its shade along the foot and right,
-/// its face: `Button`'s colours) with round corners. In a control that
-/// can't be used it is half way to the trough's ground, outline, bevel
-/// and face alike: still seen to be the chosen one, in the light look
-/// and the dark the same.
-fn paint_plate(g: &mut Painter, plate: Bounds<Pixels>, radius: Pixels, p: &olo_theme::Palette, enabled: bool) {
+/// A segment's plate, with round corners, in `Button`'s colours: one not
+/// chosen is a push button at rest (its outline, its light along the top
+/// and left and its shade along the foot and right, its face), and the
+/// chosen one (`pushed`) is the push button that stays down, a chosen
+/// tool's (its bevel the other way round, its face a step darker, in the
+/// dark look the recess a toggle that is on has): in this desktop pressed
+/// means on. (The chosen one was the raised plate and the others the
+/// trough's grey, which read as pressed in: "Rex's Sessions/Activity
+/// switch looks inverted … In this desktop, pressed means 'on'", Opus
+/// 5.5's look, 2026-11-24; and in the dark look Rex's Transcript, chosen,
+/// was the lightest thing there.) In a control that can't be used each is
+/// half way to the trough's ground, outline, bevel and face alike: the
+/// chosen one still seen to be chosen, in the light look and the dark.
+fn paint_plate(g: &mut Painter, plate: Bounds<Pixels>, radius: Pixels, p: &olo_theme::Palette, enabled: bool, pushed: bool) {
     let (bg, base) = (p.panel_background, p.control_background);
+    let dark = p.mode == olo_theme::ThemeMode::Dark;
     let line = style::hairline(g);
     let ground = p.shade(bg, 1.1);
     let role = |c: olo_theme::Rgba| style::c(if enabled { c } else { olo_theme::mix(c, ground, 0.5) });
     g.paint_quad(fill(plate, role(p.shade(bg, 1.6))).corner_radii(radius));
+    // (The bevel: the first colour stays along the foot and the right,
+    // the second along the top and the left, the face over the rest.)
+    let (foot_right, top_left) = match (pushed, dark) {
+        (false, _) => (p.shade(base, 1.2), p.shine),
+        (true, false) => (p.shine, p.shade(base, 1.38)),
+        (true, true) => (olo_theme::mix(base, p.panel_text, 0.22), olo_theme::mix(bg, [0, 0, 0, 255], 0.55)),
+    };
     let bevel = style::inset(g, plate, 1.0);
-    g.paint_quad(fill(bevel, role(p.shade(base, 1.2))).corner_radii((radius - line).max(px(0.0))));
-    g.paint_quad(fill(less(bevel, line), role(p.shine)).corner_radii((radius - line).max(px(0.0))));
+    g.paint_quad(fill(bevel, role(foot_right)).corner_radii((radius - line).max(px(0.0))));
+    g.paint_quad(fill(less(bevel, line), role(top_left)).corner_radii((radius - line).max(px(0.0))));
     let face = style::inset(g, plate, 2.0);
-    g.paint_quad(fill(face, shaded(role(olo_theme::tint(base, 0.85)), role(p.shade(base, 1.06)))).corner_radii((radius - line * 2.0).max(px(0.0))));
+    let (top, foot) = match (pushed, dark) {
+        (false, _) => (olo_theme::tint(base, 0.85), p.shade(base, 1.06)),
+        (true, false) => (p.shade(base, 1.24), p.shade(base, 1.14)),
+        // (In the dark look a step above the window's ground, half way to a
+        // raised plate's face, never below it: at the document's near-black
+        // it read as a hole, the raised ones as the chosen: Opus's look of
+        // Wave 2A. The bevel the other way round says it is pressed.)
+        (true, true) => (olo_theme::mix(bg, olo_theme::tint(base, 0.85), 0.5), olo_theme::mix(bg, p.shade(base, 1.06), 0.5)),
+    };
+    g.paint_quad(fill(face, shaded(role(top), role(foot))).corner_radii((radius - line * 2.0).max(px(0.0))));
     // (The layout review is told of each ground this control paints,
-    // since it paints its rounded shapes itself: its names are judged
-    // in the plate's face and the trough's ground, centred and with
-    // room, and the numerals in their disc.)
+    // since it paints its rounded shapes itself: each name is judged on
+    // its plate's face, centred and with room, and the numerals in their
+    // disc.)
     crate::review::gradient(g, face);
 }
 
@@ -450,17 +474,10 @@ fn paint(g: &mut Painter, outer: Bounds<Pixels>, segments: &[Segment], shares: &
     // ("Sessi…" beside a mark said less than "Sessions" without).
     let marks = segments.iter().zip(&at).all(|(seg, slot)| content_width(seg, sz) <= f32::from(slot.size.width) - 2.0 * LEAST_PAD);
     paint_trough(g, outer, px(sz.radius), &p, enabled);
-    // A short line between two neighbours neither of which is chosen,
-    // in the middle of the ground between their places.
-    for (i, r) in rects.iter().enumerate().skip(1) {
-        if i != chosen && i - 1 != chosen {
-            let slot = at[i];
-            style::vline(g, r.left(), slot.top() + px(3.0), slot.bottom() - px(3.0), if enabled { style::well_rim(&p, 1.4) } else { style::disabled_text(&p).opacity(0.6) });
-        }
-    }
-    if let Some(slot) = at.get(chosen) {
-        // (Its corners round the trough's own centre.)
-        paint_plate(g, *slot, px(sz.radius - 1.0 - sz.ground), &p, enabled);
+    // Every segment a plate in its place, the chosen one pushed in (its
+    // corners round the trough's own centre).
+    for (i, slot) in at.iter().enumerate() {
+        paint_plate(g, *slot, px(sz.radius - 1.0 - sz.ground), &p, enabled && segments.get(i).is_none_or(|seg| seg.enabled || i == chosen), i == chosen);
         crate::review::frame(g, *slot);
     }
     crate::review::own_grid(g, outer);
@@ -477,24 +494,28 @@ fn paint(g: &mut Painter, outer: Bounds<Pixels>, segments: &[Segment], shares: &
         let (mark, name_room, count) = parts(seg, sz);
         let mark = if marks { mark } else { 0.0 };
         // What it holds, as one group with the same gaps whichever it
-        // is, centred in its place: its name as wide as it is drawn
-        // (the room a segment has was measured at the chosen weight, so the
-        // segment never changes width; a lighter name leaves a little
-        // more either side of the group, and its mark and its count
-        // stay as near it as the chosen one's).
+        // is, centred in its place as it is drawn at the chosen weight
+        // (the room a segment has was measured at that weight, so the
+        // segment never changes width): its mark before that room, its
+        // count after it, and a lighter name at the room's left, its
+        // spare room on its right.
         let drawn = f32::from(style::text_width(seg.name.clone(), sz.font, font.clone())).ceil().min(name_room);
         let room = f32::from(slot.size.width) - 2.0 * if marks { LEAST_PAD } else { TIGHT_PAD };
         let badge = seg.badge();
         let disc = badge.as_deref().map_or(0.0, |b| count_width(b, sz));
-        // (Centred as what is drawn: a name with nothing waiting sits
-        // in the middle of its place, and moves over when its first
-        // count comes. Kept to one side for a count that wasn't there,
-        // it looked off its centre all the time it had none. The room
-        // `count` keeps is for what fits, not for where things go.)
+        // (Centred as what is drawn at the chosen weight, whichever
+        // weight it is: its mark, name and count keep their places as the
+        // choice moves (centred as drawn, a lighter name moved them a
+        // point or two each time: Gemini's look of Wave 2A). A name with
+        // nothing waiting sits in the middle of its place, and moves over
+        // when its first count comes; kept to one side for a count that
+        // wasn't there, it looked off its centre all the time it had none.
+        // The room `count` keeps is for what fits, not for where things go.)
         let _ = count;
         let around = mark + if mark > 0.0 { MARK_GAP } else { 0.0 } + if disc > 0.0 { GAP + disc } else { 0.0 };
-        let name_width = drawn.min((room - around).max(0.0));
-        let mut x = slot.center().x - px((around + name_width) / 2.0);
+        let placed = name_room.min((room - around).max(0.0));
+        let name_width = drawn.min(placed);
+        let mut x = slot.center().x - px((around + placed) / 2.0);
         // (Its name's line, on a device pixel: the mark is centred on
         // that line's capitals and the count stands on it, or each is a
         // pixel off the name at some scales, as the review found.)
@@ -527,7 +548,7 @@ fn paint(g: &mut Painter, outer: Bounds<Pixels>, segments: &[Segment], shares: &
             // was about 2.6 to 1 there, and smeared at 1×. Opus's look.)
             let ink_on = |tone| if seg.waiting { style::c([0x2b, 0x16, 0x00, 0xff]) } else { style::ink_on(tone) };
             let (ground, numerals) = if seg_enabled { (style::c(tone), ink_on(tone)) } else { (ink, style::shade(&p, p.panel_background, 1.1)) };
-            let middle = point(x + px(name_width + GAP + disc / 2.0), baseline - px(sz.font * style::CAP_HEIGHT / 2.0));
+            let middle = point(x + px(placed + GAP + disc / 2.0), baseline - px(sz.font * style::CAP_HEIGHT / 2.0));
             let disc_at = style::snap_centred(g, middle, disc, h);
             g.paint_quad(fill(disc_at, ground).corner_radii(disc_at.size.height / 2.0));
             crate::review::fill(g, disc_at);

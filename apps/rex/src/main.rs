@@ -6,6 +6,7 @@
 
 mod account;
 mod account_panel;
+mod activity_marks;
 mod activity_screens;
 mod activity_watch;
 mod agent;

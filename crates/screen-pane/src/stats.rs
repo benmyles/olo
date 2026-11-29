@@ -24,6 +24,8 @@ use crate::{
 
 const MIN_CARD: f32 = 250.0;
 const GRAPH_H: f32 = 96.0;
+/// Round the cards in their well.
+const OUTER_PAD: f32 = 12.0;
 
 /// "14 min", "2 h 3 min", "45 s".
 pub(crate) fn span(ms: u64) -> String {
@@ -92,7 +94,7 @@ pub(crate) fn view(replay: &Child<Replay>, running: bool, width: f32, scroll: &S
     }
     let p = theme::palette();
     let now = history::now_ms();
-    let inner = width - 2.0 * GAP;
+    let inner = width - 2.0 * OUTER_PAD;
     let columns = if inner >= 2.0 * MIN_CARD + GAP { 2 } else { 1 };
     let w = ((inner - GAP * (columns - 1) as f32) / columns as f32).floor();
     let total: usize = st.actions.values().sum();
@@ -137,7 +139,8 @@ pub(crate) fn view(replay: &Child<Replay>, running: bool, width: f32, scroll: &S
     };
 
     let cards = vec![use_card, actions_card, activity_card, programs_card];
-    let mut grid = div().flex().flex_col().gap(px(GAP)).p(px(GAP));
+    // (Twelve points round the cards, the well's own inset.)
+    let mut grid = div().flex().flex_col().gap(px(GAP)).p(px(OUTER_PAD));
     let mut cards = cards.into_iter().peekable();
     while cards.peek().is_some() {
         let mut row = div().flex().flex_row().gap(px(GAP));

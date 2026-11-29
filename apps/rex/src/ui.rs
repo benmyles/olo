@@ -1743,8 +1743,6 @@ impl RexWindow {
                     capabilities: olo_screen_pane::PaneCapabilities::local(&sc.name),
                     owner_bk: None,
                     depth: 0,
-                    is_last: false,
-                    guides: Vec::new(),
                 })
             }
             olo_screen_pane::ScreenLocation::Host { host_id, host_label } => {
@@ -1785,8 +1783,6 @@ impl RexWindow {
                     capabilities: caps,
                     owner_bk: None,
                     depth: 0,
-                    is_last: false,
-                    guides: Vec::new(),
                 })
             }
         }
@@ -5137,10 +5133,10 @@ impl RexWindow {
                     accum_block(BlockKey { host_key: hk.clone(), session_id: sess.session_id.clone(), block_id: row.entry.block_id.clone() });
                 }
                 let label = names.get(w_idx).cloned().unwrap_or_default();
-                // Opus Minor: when a tab has a waiting/error badge, suppress the
-                // secondary blue Keep It Going dot so the two badges don't blur at 1×.
+                // Opus Minor: when a tab has a waiting/error badge, suppress
+                // Keep It Going's loop so the two marks don't blur at 1×.
                 let icon_help = if matches!(tab_act, AgentActivity::Blocked | AgentActivity::Error) { crate::agent::Help { keep_going: false, ..tab_help.clone() } } else { tab_help.clone() };
-                let icon_fn: Option<olo_kit::widgets::strip::PaintFn> = Some(widgets::agent_marks::icon("terminal", marks_of(tab_act, &icon_help, false)));
+                let icon_fn: Option<olo_kit::widgets::strip::PaintFn> = Some(Rc::new(move |g: &mut Painter, r: Bounds<Pixels>| paint_activity_icon(g, r, tab_act, &icon_help)));
                 let what = match tab_act {
                     AgentActivity::Blocked => Some(olo_kit::words::tr("Waiting for approval").to_string()),
                     AgentActivity::Working => Some(olo_kit::words::tr("Working").to_string()),
@@ -6064,10 +6060,11 @@ impl RexWindow {
             .w_full()
             .h(px(widgets::STRIP_HEIGHT))
             .flex_shrink_0()
-            // Opus Minor: align `Sessions | Activity` labels closely with the
-            // `olo-rex / server-logs` tab labels on the same 34 pt strip while
-            // keeping a clean 2 pt gap above the bottom rule (`7 + 24 + 2 + 1 = 34`).
-            .pt(px(7.0))
+            // (Its top level with the tabs' tops, 8 points down the 34-point
+            // strip, so its names sit on the tab titles' line within a point
+            // and a point clear of the rule under it (`8 + 24 + 1 + 1`): at 7
+            // they sat 2 to 4 points higher than "bash", Opus's look.)
+            .pt(px(8.0))
             .px(px(m::SPACING))
             .flex()
             .flex_row()
@@ -6368,6 +6365,11 @@ impl RexWindow {
             }
             let active_view = crate::activity_watch::active_view_target();
             let win_id = self.id;
+            // (The list's status slot: as wide as the widest status word,
+            // where any row says one; the marks keep left of it.)
+            let says = |a: AgentActivity| matches!(a, AgentActivity::Blocked | AgentActivity::Error | AgentActivity::Done);
+            let status_slot = activity_status_slot(filtered_items.iter().any(|(row, _, subs, ..)| says(row.act) || subs.iter().any(|c| !c.command && says(c.act))));
+            let menu_open = self.context_menu_row.is_some();
             // Group Activity rows and standalone running screens by host in
             // canonical `host_order` under clean section headers (aligned flush
             // with the sidebar filter controls above).
@@ -6405,20 +6407,6 @@ impl RexWindow {
                         && active_screen_id.as_ref().is_some_and(|aid| direct_screens.iter().any(|s| &s.id == aid) || subs.iter().any(|c| c.screens.iter().any(|s| &s.id == aid)));
                     let active_in_collapsed = has_children && !expanded && (subs.iter().any(|c| shown.as_ref() == Some(&c.bk)) || screen_in_collapsed);
                     let selected = !ancestor_only && (shown.as_ref() == Some(&row.bk) || active_in_collapsed);
-                    // Opus #8: when collapsed with hidden urgent children, elevate the
-                    // parent's icon badge to its most urgent hidden child (Error > Blocked).
-                    let icon_act = if !ancestor_only && has_children && !expanded {
-                        let hidden_urg = if failed_children > 0 {
-                            AgentActivity::Error
-                        } else if waiting_children > 0 {
-                            AgentActivity::Blocked
-                        } else {
-                            AgentActivity::Idle
-                        };
-                        higher_activity(row.act, hidden_urg)
-                    } else {
-                        row.act
-                    };
                     let running_kids: Vec<RunningChild> = subs
                         .iter()
                         .filter(|c| c.command || matches!(c.act, AgentActivity::Working | AgentActivity::Blocked | AgentActivity::Error))
@@ -6437,18 +6425,16 @@ impl RexWindow {
                     let parent_el = olo_kit::tip::on_row(
                         sidebar_activity_row(
                             row,
-                            icon_act,
                             selected,
                             parent_menu_target,
+                            menu_open && !parent_menu_target,
                             ancestor_only,
                             has_children,
                             expanded,
-                            total_children,
-                            total_screens,
-                            failed_children,
-                            waiting_children,
+                            (total_children, total_screens, failed_children, waiting_children),
                             &query_terms,
                             width - 2.0 * m::SPACING,
+                            status_slot,
                             cx.msg_with(move |_: &()| WinMsg::FocusBlock(bk_jump.clone())),
                             cx.msg_with(move |_: &()| WinMsg::ToggleActivityFold(bk_fold.clone())),
                         )
@@ -6524,16 +6510,23 @@ impl RexWindow {
                     if expanded {
                         // 1. Direct screens of this top-level agent appear FIRST,
                         //    immediately below the agent and before its child subagents.
-                        let direct_len = direct_screens.len();
-                        for (s_idx, mut scr) in direct_screens.into_iter().enumerate() {
+                        for mut scr in direct_screens.into_iter() {
                             scr.depth = 1;
-                            scr.is_last = s_idx + 1 == direct_len && subs.is_empty();
-                            scr.guides = Vec::new();
                             let is_sel = active_screen_id.as_ref() == Some(&scr.id);
                             let you_ctrl = is_sel && active_screen_controlling;
                             let scr_menu_key = format!("scr:{}", scr.id.key());
                             let scr_menu_target = self.context_menu_row.as_deref() == Some(scr_menu_key.as_str());
-                            rows = rows.child(render_activity_screen_row_with_menu(scr, is_sel, scr_menu_target, you_ctrl, filter_active, &query_terms, width - 2.0 * m::SPACING, win_id, cx));
+                            rows = rows.child(render_activity_screen_row_with_menu(
+                                scr,
+                                is_sel,
+                                scr_menu_target,
+                                menu_open && !scr_menu_target,
+                                you_ctrl,
+                                &query_terms,
+                                width - 2.0 * m::SPACING,
+                                win_id,
+                                cx,
+                            ));
                         }
 
                         // 2. Child & grandchild subagents, each with its own screens
@@ -6561,28 +6554,8 @@ impl RexWindow {
                                 && !child_expanded
                                 && active_screen_id.as_ref().is_some_and(|aid| child.screens.iter().any(|s| &s.id == aid) || sub_kids.iter().any(|k| k.screens.iter().any(|s| &s.id == aid)));
                             let active_in_folded_child = child_has_kids && !child_expanded && (sub_kids.iter().any(|k| shown.as_ref() == Some(&k.bk)) || active_scr_in_folded);
-                            // Opus #8: when a child parent (e.g. `API Audit`) is collapsed with
-                            // urgent descendants, elevate its icon badge to Error > Blocked!
-                            let child_icon_act = if !child.ancestor_only && child_has_kids && !child_expanded {
-                                let hidden_urg = if sub_failed > 0 {
-                                    AgentActivity::Error
-                                } else if sub_waiting > 0 {
-                                    AgentActivity::Blocked
-                                } else {
-                                    AgentActivity::Idle
-                                };
-                                higher_activity(child.act, hidden_urg)
-                            } else {
-                                child.act
-                            };
-
-                            // Recompute exact `is_last` & ancestor `guides` against the filtered `subs` list
-                            // so filtered trees never draw dangling vertical guide lines.
                             let mut child_for_draw = child.clone();
                             child_for_draw.has_children = child_has_kids;
-                            let (c_is_last, c_guides) = recompute_sub_guides(&subs, c_idx);
-                            child_for_draw.row.is_last = c_is_last;
-                            child_for_draw.row.guides = c_guides.clone();
 
                             let child_bk_click = child.bk.clone();
                             let child_bk_fold = child.bk.clone();
@@ -6604,13 +6577,14 @@ impl RexWindow {
                             let sub_el = olo_kit::tip::on_row(
                                 sidebar_native_child_row(
                                     child_for_draw,
-                                    child_icon_act,
                                     sub_selected,
                                     sub_menu_target,
+                                    menu_open && !sub_menu_target,
                                     child_expanded,
                                     (sub_total, sub_screens_total, sub_failed, sub_waiting),
                                     &query_terms,
                                     width - 2.0 * m::SPACING,
+                                    status_slot,
                                     cx.msg_with(move |_: &()| WinMsg::FocusBlock(child_bk_click.clone())),
                                     cx.msg_with(move |_: &()| WinMsg::ToggleActivityFold(child_bk_fold.clone())),
                                 )
@@ -6744,30 +6718,23 @@ impl RexWindow {
                             // immediately below it (before any deeper subagent children).
                             if child_expanded && !child.screens.is_empty() {
                                 let scr_depth = (child.row.depth + 1).clamp(1, 4);
-                                let mut scr_guides = c_guides;
-                                let want_len = scr_depth.saturating_sub(1);
-                                while scr_guides.len() < want_len {
-                                    scr_guides.push(!c_is_last);
-                                }
-                                scr_guides.truncate(want_len);
-                                // Neon #11.2: only assign `!c_is_last` to the new guide slot when
-                                // `scr_depth` actually increased past `child.row.depth` (not when
-                                // clamped at depth 4, which would overwrite depth 3's guide).
-                                if scr_depth > child.row.depth
-                                    && let Some(last_g) = scr_guides.last_mut()
-                                {
-                                    *last_g = !c_is_last;
-                                }
-                                let n_scr = child.screens.len();
-                                for (s_idx, mut scr) in child.screens.iter().cloned().enumerate() {
+                                for mut scr in child.screens.iter().cloned() {
                                     scr.depth = scr_depth;
-                                    scr.is_last = s_idx + 1 == n_scr && !child_has_sub_kids;
-                                    scr.guides = scr_guides.clone();
                                     let is_sel = active_screen_id.as_ref() == Some(&scr.id);
                                     let you_ctrl = is_sel && active_screen_controlling;
                                     let scr_menu_key = format!("scr:{}", scr.id.key());
                                     let scr_menu_target = self.context_menu_row.as_deref() == Some(scr_menu_key.as_str());
-                                    rows = rows.child(render_activity_screen_row_with_menu(scr, is_sel, scr_menu_target, you_ctrl, filter_active, &query_terms, width - 2.0 * m::SPACING, win_id, cx));
+                                    rows = rows.child(render_activity_screen_row_with_menu(
+                                        scr,
+                                        is_sel,
+                                        scr_menu_target,
+                                        menu_open && !scr_menu_target,
+                                        you_ctrl,
+                                        &query_terms,
+                                        width - 2.0 * m::SPACING,
+                                        win_id,
+                                        cx,
+                                    ));
                                 }
                             }
                         }
@@ -6777,13 +6744,11 @@ impl RexWindow {
                 // Standalone running screens appear at depth 0 after this host's agents.
                 for mut scr in host_standalones {
                     scr.depth = 0;
-                    scr.is_last = true;
-                    scr.guides = Vec::new();
                     let is_sel = active_screen_id.as_ref() == Some(&scr.id);
                     let you_ctrl = is_sel && active_screen_controlling;
                     let scr_menu_key = format!("scr:{}", scr.id.key());
                     let scr_menu_target = self.context_menu_row.as_deref() == Some(scr_menu_key.as_str());
-                    rows = rows.child(render_activity_screen_row_with_menu(scr, is_sel, scr_menu_target, you_ctrl, filter_active, &query_terms, width - 2.0 * m::SPACING, win_id, cx));
+                    rows = rows.child(render_activity_screen_row_with_menu(scr, is_sel, scr_menu_target, menu_open && !scr_menu_target, you_ctrl, &query_terms, width - 2.0 * m::SPACING, win_id, cx));
                 }
             }
             // Astra #19 / Neon #5: when no `is_local` Rex server exists, render standalone
@@ -6801,13 +6766,11 @@ impl RexWindow {
                 );
                 for mut scr in filtered_standalone_desktop {
                     scr.depth = 0;
-                    scr.is_last = true;
-                    scr.guides = Vec::new();
                     let is_sel = active_screen_id.as_ref() == Some(&scr.id);
                     let you_ctrl = is_sel && active_screen_controlling;
                     let scr_menu_key = format!("scr:{}", scr.id.key());
                     let scr_menu_target = self.context_menu_row.as_deref() == Some(scr_menu_key.as_str());
-                    rows = rows.child(render_activity_screen_row_with_menu(scr, is_sel, scr_menu_target, you_ctrl, filter_active, &query_terms, width - 2.0 * m::SPACING, win_id, cx));
+                    rows = rows.child(render_activity_screen_row_with_menu(scr, is_sel, scr_menu_target, menu_open && !scr_menu_target, you_ctrl, &query_terms, width - 2.0 * m::SPACING, win_id, cx));
                 }
             }
             // Opus #10, #16 / Neon-look #11: align flush with section headers (12 pt = `pl(0)`
@@ -6848,7 +6811,7 @@ impl RexWindow {
                 .flex_row()
                 .items_center()
                 .child(footer_bg)
-                .child(Button::new("Add Host…").small().on_click(cx.msg_with(|_: &olo_kit::ClickEvent| WinMsg::Command("app.add_host".into()))))
+                .child(Button::new("Add Host…").on_click(cx.msg_with(|_: &olo_kit::ClickEvent| WinMsg::Command("app.add_host".into()))))
         });
 
         div()
@@ -9177,7 +9140,7 @@ impl View for PanesView {
                 // (Its head put away: the same icon and name, so it is the same pane brought back.)
                 let chip = fl.blocks.first().map(|b| {
                     let bk = BlockKey { host_key: host_key.clone(), session_id: sess.session_id.clone(), block_id: b.block_id.clone() };
-                    let (title, activity) = float_said(&bk, &b.label, is_local);
+                    let (title, activity, _) = float_said(&bk, &b.label, is_local);
                     (title, activity, crate::hub::help_of(&bk))
                 });
                 let (title, activity, help) = chip.unwrap_or_else(|| ("Floating Terminal".to_owned(), AgentActivity::Idle, crate::agent::Help::default()));
@@ -9206,7 +9169,7 @@ impl View for PanesView {
                 let focused = win_view.focused_block_id.as_deref() == Some(b.block_id.as_str());
                 let (hk, sid, lid) = (host_key.clone(), sess.session_id.clone(), fl.layer_id.clone());
                 // (Named as every pane is, with the icon of what runs in it.)
-                let (fl_title, fl_activity) = float_said(&bk, &b.label, is_local);
+                let (fl_title, fl_activity, fl_runs) = float_said(&bk, &b.label, is_local);
                 let fl_help = crate::hub::help_of(&bk);
                 let init_bounds = fl.bounds;
                 // Brought to the front and typed into: by a press anywhere on it.
@@ -9296,7 +9259,7 @@ impl View for PanesView {
                                     }
                                 })
                                 .child(head_ground(focused, style::key(("float-head", focused))))
-                                .child(head_icon(fl_activity, fl_help))
+                                .child(head_icon(fl_activity, fl_help, fl_runs || fl_activity != AgentActivity::Idle))
                                 .child(div().flex_1().min_w_0().child(head_title(fl_title, focused)))
                                 .child(
                                     // (A press on a button is the button's, not the beginning of a move.)
@@ -9592,7 +9555,7 @@ fn render_single_pane(
         return div().size_full().child(StringView::new("Attaching terminal stream…").dim(true));
     };
 
-    let (creator_name, title, pwd, activity, ports_list, password_prompt, scrolled, counting) = {
+    let (creator_name, title, pwd, activity, ports_list, password_prompt, scrolled, counting, runs_agent) = {
         let g = br.lock().unwrap_or_else(|e| e.into_inner());
         (
             g.creator_name.clone(),
@@ -9605,6 +9568,7 @@ fn render_single_pane(
             // (Auto Approve's question, and how long till it's answered:
             // what the countdown says.)
             g.watch.counting(Instant::now()).map(|(_, left)| left.as_secs_f32().ceil() as u64),
+            g.runs_agent(),
         )
     };
 
@@ -9674,7 +9638,7 @@ fn render_single_pane(
         let key = style::key((focused, pane_w as i32));
 
         let head_bg = head_ground(focused, key);
-        let icon_el = head_icon(activity, pane_help.clone());
+        let icon_el = head_icon(activity, pane_help.clone(), runs_agent || activity != AgentActivity::Idle);
         let title_el = head_title(title_paint.clone(), focused);
 
         let mut bar = div()
@@ -9709,10 +9673,13 @@ fn render_single_pane(
                 // were bevelled wells drawn here, which read as fields
                 // to type in.)
                 // (Quieter in a pane without the keyboard, as its title and
-                // marks are: the link's blue was the loudest thing there.)
+                // marks are: the link's blue was the loudest thing there. In
+                // a dark look less so: faded on the dark head it went a
+                // medium-dark blue, the Neon look's R1 #9.)
+                let quiet_link = if theme::palette().mode == olo_theme::ThemeMode::Dark { 0.9 } else { 0.7 };
                 bar = bar.child(
                     div()
-                        .opacity(if focused { 1.0 } else { 0.7 })
+                        .opacity(if focused { 1.0 } else { quiet_link })
                         .child(widgets::LinkButton::new(pp).beside(style::PLAIN_SIZE).id(format!("rex-ports-{}", bk.block_id)).on_click(move |_, _| open_or_raise_panel(WinRole::Hosts))),
                 );
             }
@@ -10210,9 +10177,6 @@ fn render_single_pane(
 /// "Activity" was cut once an agent waited).
 const SIDE_LEAST: f32 = widgets::STRIP_SIDE_WIDTH;
 const ROW_ICON: f32 = 16.0;
-/// An Activity row: its name's line and one line under it; a second line
-/// under it adds [`ACTIVITY_LINE`].
-const ACTIVITY_ROW: f32 = 38.0;
 
 /// `text` in at most two lines of `size` points, the first no wider than
 /// `room` (broken where a word ends: a word longer than that alone on it),
@@ -10350,9 +10314,13 @@ fn capture_live_host_pin(hub: &Arc<crate::hub::RexHub>, host_key: &str) -> Optio
     hub.host_live_pin(host_key)
 }
 
-/// Strip dangling trailing connectors (`&`, `·`, `-`, `–`, `,`, `/`, `:`) and
-/// whitespace before appending `…` when a label must be shortened to `max_w`
-/// (Opus #19: `"Billing Checkout Flow &…"` -> `"Billing Checkout Flow…"`).
+/// `text` shortened to `max_w` where it must be: at the end of a word
+/// where a whole word stays (cut in the middle of one, "Checking action
+/// schemas i…" and "token r…" left one-letter stubs: Opus's look of Wave
+/// 2A's second round), else at the last letter that fits; dangling
+/// trailing connectors (`&`, `·`, `-`, `–`, `,`, `/`, `:`) and whitespace
+/// stripped before the `…` (Opus #19: `"Billing Checkout Flow &…"` ->
+/// `"Billing Checkout Flow…"`).
 fn fit_clean_ellipsis(text: &str, size: f32, font: &olo_kit::Font, max_w: Pixels) -> String {
     if style::text_width(text.to_owned(), size, font.clone()) <= max_w {
         return text.to_owned();
@@ -10367,6 +10335,12 @@ fn fit_clean_ellipsis(text: &str, size: f32, font: &olo_kit::Font, max_w: Pixels
         } else {
             break;
         }
+    }
+    // (Back to the word's start where the cut is inside a word and a word
+    // before it stays whole.)
+    let inside_word = text[end..].chars().next().is_some_and(|c| !c.is_whitespace()) && text[..end].chars().next_back().is_some_and(|c| !c.is_whitespace());
+    if inside_word && let Some(space) = text[..end].rfind(char::is_whitespace).filter(|&i| !text[..i].trim().is_empty()) {
+        end = space;
     }
     let cleaned = trim_dangling_ellipsis_prefix(&text[..end]);
     if cleaned.is_empty() { "…".to_owned() } else { format!("{cleaned}…") }
@@ -10558,15 +10532,15 @@ fn head_ground(focused: bool, key: u64) -> Element {
 }
 
 /// The icon in a pane's head: what runs in it, and how it stands.
-fn head_icon(activity: AgentActivity, pane_help: crate::agent::Help) -> Element {
-    let ikey = style::key(("pane-icon", activity as u8, &pane_help));
+fn head_icon(activity: AgentActivity, pane_help: crate::agent::Help, agent: bool) -> Element {
+    let ikey = style::key(("pane-icon", activity as u8, &pane_help, agent));
     canvas(move |g, b| {
         // Same `m::LABEL_ROW` box as title, pills, and LinkButton so
         // every element in the pane header shares one snapped baseline
         // at 1×, 1.25×, 1.5×, 1.75×, and 2×.
         let text_middle = style::baseline_at(g, b.center().y, style::PLAIN_SIZE) - px(style::PLAIN_SIZE * style::CAP_HEIGHT / 2.0);
         let icon_b = style::snap_centred(g, point(b.left() + px(ROW_ICON / 2.0), text_middle), ROW_ICON, ROW_ICON);
-        paint_activity_icon(g, icon_b, activity, &pane_help);
+        paint_activity_icon_of(g, icon_b, activity, &pane_help, agent);
     })
     .paint_key(ikey)
     .w(px(ROW_ICON))
@@ -10596,13 +10570,13 @@ fn head_title(title: String, focused: bool) -> Element {
 /// What a floating pane is called (as every pane is: `hub::pane_title`)
 /// and how what runs in it stands; its label, where the pane isn't
 /// known yet.
-fn float_said(bk: &BlockKey, label: &str, is_local: bool) -> (String, AgentActivity) {
+fn float_said(bk: &BlockKey, label: &str, is_local: bool) -> (String, AgentActivity, bool) {
     let br = the_hub().state.lock().unwrap_or_else(|e| e.into_inner()).blocks.get(bk).cloned();
     br.map(|br| {
         let g = br.lock().unwrap_or_else(|e| e.into_inner());
-        (g.said(if is_local { crate::hub::local_home() } else { None }.as_deref()), g.agent_activity)
+        (g.said(if is_local { crate::hub::local_home() } else { None }.as_deref()), g.agent_activity, g.runs_agent())
     })
-    .unwrap_or_else(|| (if label.is_empty() { "Floating Terminal".to_owned() } else { label.to_owned() }, AgentActivity::Idle))
+    .unwrap_or_else(|| (if label.is_empty() { "Floating Terminal".to_owned() } else { label.to_owned() }, AgentActivity::Idle, false))
 }
 
 /// A floating pane put away: its head alone, small, at the panes' foot
@@ -10649,7 +10623,7 @@ const FLOAT_CHIP_NAME: f32 = 180.0;
 fn float_shadow() -> Element {
     canvas(|g, b| {
         let card = style::snap(g, Bounds::from_corners(point(b.left() + px(FLOAT_SHADOW), b.top() + px(FLOAT_SHADOW)), point(b.right() - px(FLOAT_SHADOW), b.bottom() - px(FLOAT_SHADOW))));
-        style::soft_shadow(g, card, &theme::palette());
+        float_card_shadow(g, card, &theme::palette());
     })
     .paint_key(74)
     .absolute()
@@ -10660,6 +10634,23 @@ fn float_shadow() -> Element {
     .into_element()
 }
 
+/// The shadow round something floating over the panes: the kit's soft
+/// shadow in a light look; in a dark one the same rings in black from 60%
+/// at the card's edge, which a dark terminal under it doesn't swallow
+/// (Opus's look at the floating pane: "black at about 60% in dark").
+fn float_card_shadow(g: &mut Painter, card: Bounds<Pixels>, p: &olo_theme::Palette) {
+    if p.mode != olo_theme::ThemeMode::Dark {
+        style::soft_shadow(g, card, p);
+        return;
+    }
+    for i in 1..=6u32 {
+        let a = (153 * (26 - i * 4) / 40) as u8;
+        let grow = px(i as f32);
+        let ring = style::snap(g, Bounds::from_corners(point(card.left() - grow, card.top() - grow + grow * 0.5), point(card.right() + grow, card.bottom() + grow + grow * 0.5)));
+        g.paint_quad(olo_kit::fill(ring, style::c([0, 0, 0, a])).corner_radii(px(4.0 + i as f32)));
+    }
+}
+
 /// Under a floating pane's card: its ground, the panel's, and round it
 /// a soft shadow, as whatever floats over the rest has. Larger than the
 /// card by [`FLOAT_SHADOW`] on each side, for the shadow.
@@ -10667,7 +10658,7 @@ fn float_under() -> Element {
     canvas(|g, b| {
         let p = theme::palette();
         let card = style::snap(g, Bounds::from_corners(point(b.left() + px(FLOAT_SHADOW), b.top() + px(FLOAT_SHADOW)), point(b.right() - px(FLOAT_SHADOW), b.bottom() - px(FLOAT_SHADOW))));
-        style::soft_shadow(g, card, &p);
+        float_card_shadow(g, card, &p);
         style::fill_rect(g, card, style::c(p.panel_background));
         g.agent(agent::Node { role: "Dialog", name: Some("Floating Terminal".into()), bounds: card, enabled: true, ..Default::default() });
     })
@@ -10795,11 +10786,6 @@ fn bevel_colors(p: &olo_theme::Palette) -> (olo_kit::Hsla, olo_kit::Hsla) {
         (style::shade(p, p.panel_background, 1.45), style::shade(p, p.panel_background, 0.72))
     }
 }
-
-/// Dedicated horizontal column for the parent row's disclosure button so
-/// clicking the latch never depends on paint-cached hit rects and never collides
-/// with the pane icon.
-const ACTIVITY_FOLD_W: f32 = 20.0;
 
 /// Native BeOS child-tab breadcrumb header bar matching [`crate::settings::PANE_HEADER`]
 /// (`22 pt`, identical to pane title bars so parent↔child switching never jumps terminal text):
@@ -10951,8 +10937,316 @@ fn paint_collapsed_sub_line(g: &mut olo_kit::Painter, left_x: Pixels, y_center: 
     }
 }
 
-/// Compact single-line height for non-matching context-only filter ancestors (Opus #8).
-const ANCESTOR_ROW_H: f32 = 22.0;
+/// The icon of an agent's row in Activity (and of nothing else there): an
+/// agent, where a command of the asker's own is a terminal and a screen
+/// its monitor (Opus R2 #3: every agent row an Olo icon of an agent's).
+const AGENT_ICON: &str = "ai";
+
+/// What an Activity row's icon is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum RowIcon {
+    /// An agent in a pane.
+    Agent,
+    /// A command of the asker's own (a terminal, as any pane running a
+    /// program is), or a pane with no agent.
+    Command,
+    /// A screen, how it stands.
+    Screen { running: bool, disconnected: bool, controlling: bool },
+}
+
+/// The colour a row's status word is drawn in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum WordInk {
+    /// The asking orange, bold.
+    Waiting,
+    /// The failure red, bold.
+    Failed,
+    /// The disabled grey: finished, stopped, disconnected.
+    Muted,
+}
+
+impl WordInk {
+    fn bold(self) -> bool {
+        matches!(self, WordInk::Waiting | WordInk::Failed)
+    }
+}
+
+/// A row's second line.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+enum Line2 {
+    None,
+    /// What it says of itself, fitted to the line already.
+    Plain(String),
+    /// Under a folded row: what is folded (`<cli> · <count>`), urgent in
+    /// its colour.
+    Rollup(Option<String>, String, u8),
+    /// A screen's parts, fitted as it is drawn; in the controlling blue
+    /// where the person has it (`true`).
+    Screen(Vec<String>, bool),
+}
+
+/// Everything an Activity row draws, whichever row it is (an agent at
+/// the top, a subagent or a command, a screen): one painter for all, so
+/// every kind and every level has one geometry (`activity_marks`).
+#[derive(Clone, Debug, PartialEq, Hash)]
+struct RowLook {
+    depth: usize,
+    /// One line (a filter's ancestor) or two.
+    one_line: bool,
+    title: String,
+    bold: bool,
+    /// The title in the secondary grey (an ancestor shown only on the way
+    /// to a row that matched, a screen of a host that has gone).
+    quiet: bool,
+    icon: RowIcon,
+    badge: crate::activity_marks::Badge,
+    /// Its icon at 60%: an ancestor, so a grey unlit icon only ever
+    /// means stopped.
+    dimmed: bool,
+    word: Option<(String, WordInk)>,
+    keep_going: bool,
+    auto_approve: bool,
+    line2: Line2,
+    selected: bool,
+    menu_target: bool,
+    /// A row's menu is open on another row: the selection drawn without
+    /// its blue (Opus R1 #5).
+    menu_elsewhere: bool,
+    terms: Vec<String>,
+    /// The list's status slot, in hundredths of a point.
+    status_slot: u32,
+}
+
+impl RowLook {
+    fn height(&self) -> f32 {
+        if self.one_line { crate::activity_marks::ANCESTOR_ROW } else { crate::activity_marks::ROW }
+    }
+}
+
+/// An Activity row's ground where it is filled: the selection's on the
+/// chosen row; while a row's menu is open on another row, the panel's
+/// neutral tint in its place, so the one row in the selection's blue is
+/// the menu's, by its outline (Opus R1 #5: "two rows highlighted while a
+/// row's menu is open").
+fn activity_row_ground(p: &olo_theme::Palette, selected: bool, menu_elsewhere: bool) -> Option<olo_theme::Rgba> {
+    match (selected, menu_elsewhere) {
+        (false, _) => None,
+        (true, true) => Some(p.shade(p.panel_background, 1.1)),
+        (true, false) => Some(style::selection_ground(p, p.panel_background, false)),
+    }
+}
+
+/// The font of a status word drawn in `ink`.
+fn word_font(ink: WordInk) -> olo_kit::Font {
+    style::ui_font(if ink.bold() { FontWeight::BOLD } else { FontWeight::NORMAL })
+}
+
+/// How wide a status word is drawn.
+fn word_width(word: &str, ink: WordInk) -> f32 {
+    f32::from(style::text_width(word.to_owned(), style::SMALL_SIZE, word_font(ink))).ceil()
+}
+
+/// The list's status slot: as wide as the widest status word an agent's
+/// row can show (Opus, 2026-11-27: "Right-align every status word in a
+/// fixed slot as wide as the widest status word"), where any row shows
+/// one; none where no row does, so the marks keep to the right edge.
+fn activity_status_slot(any_word: bool) -> f32 {
+    if !any_word {
+        return 0.0;
+    }
+    [("Waiting", WordInk::Waiting), ("Failed", WordInk::Failed), ("Done", WordInk::Muted)].into_iter().map(|(w, ink)| word_width(olo_kit::words::tr(w), ink)).fold(0.0, f32::max)
+}
+
+/// How wide a row's name is drawn, whole (`trailing` cuts it).
+fn row_title_width(look: &RowLook) -> f32 {
+    f32::from(style::text_width(look.title.clone(), style::PLAIN_SIZE, style::ui_font(if look.bold { FontWeight::BOLD } else { FontWeight::NORMAL }))).ceil()
+}
+
+/// Paints an Activity row (`look`) in `b`.
+fn paint_activity_row(g: &mut Painter, b: Bounds<Pixels>, look: &RowLook) {
+    use crate::activity_marks as am;
+    let p = theme::palette();
+    let ground_rgba = activity_row_ground(&p, look.selected, look.menu_elsewhere);
+    // (The selection, greyed or not, and a menu's outline on one rectangle,
+    // square: the row's own, where its handlers are (drawn 12 points past
+    // it, a press there missed the row's menu: Astra's confirming review);
+    // the outline on the fill's edge, never inside it beside it.)
+    let full = b;
+    if let Some(fill) = ground_rgba {
+        style::fill_rect(g, full, style::c(fill));
+    }
+    let ground = style::c(ground_rgba.unwrap_or(p.panel_background));
+    if look.menu_target {
+        g.paint_quad(olo_kit::outline(style::snap(g, full), style::c(p.keyboard_navigation), olo_kit::BorderStyle::Solid));
+    }
+    let (ink, quiet, muted) = (style::c(p.panel_text), style::secondary_text(&p), style::disabled_text(&p));
+    let line1_y = b.top() + px(am::line1(look.height()));
+    let baseline = style::baseline_at(g, line1_y, style::PLAIN_SIZE);
+    let name_mid = baseline - px(style::PLAIN_SIZE * style::CAP_HEIGHT / 2.0);
+    let icon_b = style::snap_centred(g, point(b.left() + px(am::icon_x(look.depth) + am::ICON / 2.0), name_mid), am::ICON, am::ICON);
+    let icon = look.icon;
+    let badge = look.badge;
+    let draw_icon = |g: &mut Painter| {
+        match icon {
+            RowIcon::Agent => {
+                icons::paint(g, icon_b, AGENT_ICON);
+            }
+            RowIcon::Command => {
+                icons::paint(g, icon_b, "terminal");
+            }
+            RowIcon::Screen { running, disconnected, controlling } => crate::activity_screens::paint_neutral_screen_icon(g, icon_b, ground, running, disconnected, controlling),
+        }
+        am::paint_badge(g, icon_b, badge, ground);
+    };
+    if look.dimmed {
+        g.with_element_opacity(Some(0.60), draw_icon);
+    } else {
+        draw_icon(g);
+    }
+
+    // The line's end: the status word right-aligned in the list's slot,
+    // the marks right after the name, and the name stopping short of both.
+    let width = f32::from(b.size.width);
+    let word_w = look.word.as_ref().map_or(0.0, |(w, k)| word_width(w, *k));
+    let t = am::trailing(width, word_w, look.status_slot as f32 / 100.0, am::text_x(look.depth), row_title_width(look), look.keep_going, look.auto_approve);
+    if let Some((word, kind)) = &look.word {
+        let color = match kind {
+            WordInk::Waiting => crate::transcript_view::waiting_chrome_color(&p),
+            WordInk::Failed => style::c(p.failure),
+            WordInk::Muted => muted,
+        };
+        style::label_on_baseline(g, b.left() + px(t.word_right), baseline, style::Align::Right, word.clone(), style::SMALL_SIZE, word_font(*kind), color);
+    }
+    for (mark, x) in &t.marks {
+        let at = point(b.left() + px(*x), name_mid);
+        match mark {
+            am::Mark::KeepGoing => am::paint_loop(g, at, am::LOOP, quiet),
+            am::Mark::AutoApprove => widgets::agent_marks::auto_approve_mark(g, at, am::CHECK, ground),
+        }
+    }
+    let left_x = b.left() + px(am::text_x(look.depth));
+    // (What room is left before the marks, never more: given 24 points at
+    // the least, a long name in a deep row was drawn over them. Astra.)
+    let title_max = (b.left() + px(t.title_right) - left_x).max(px(0.0));
+    let title_ink = if look.quiet { quiet } else { ink };
+    paint_query_label(g, left_x, line1_y, &look.title, style::PLAIN_SIZE, if look.bold { FontWeight::BOLD } else { FontWeight::NORMAL }, title_ink, title_max, &look.terms, &p);
+
+    if !look.one_line {
+        let line2_y = b.top() + px(am::LINE2);
+        let sub_max = (b.left() + px(t.word_right) - left_x).max(px(24.0));
+        match &look.line2 {
+            Line2::None => {}
+            Line2::Plain(text) => paint_query_label(g, left_x, line2_y, text, style::SMALL_SIZE, FontWeight::NORMAL, quiet, sub_max, &look.terms, &p),
+            Line2::Rollup(pfx, rollup, urg) => paint_collapsed_sub_line(g, left_x, line2_y, pfx.as_deref(), rollup, *urg, sub_max, &p),
+            Line2::Screen(parts, controlled) => {
+                let fitted = crate::activity_screens::fit_screen_subtitle(parts, f32::from(sub_max), style::SMALL_SIZE);
+                if !fitted.is_empty() {
+                    let sub_ink = if *controlled {
+                        // (A deep blue at 7:1 on the light selection, a light one at 5.5:1 in dark: Opus.)
+                        let dark = p.mode == olo_theme::ThemeMode::Dark;
+                        let seed = if dark { [0x96, 0xcc, 0xff, 0xff] } else { [0x06, 0x36, 0x82, 0xff] };
+                        style::c(olo_theme::readable(seed, ground_rgba.unwrap_or(p.panel_background), if dark { 5.5 } else { 7.0 }))
+                    } else {
+                        quiet
+                    };
+                    paint_query_label(g, left_x, line2_y, &fitted, style::SMALL_SIZE, FontWeight::NORMAL, sub_ink, sub_max, &look.terms, &p);
+                }
+            }
+        }
+    }
+}
+
+/// A row's latch where it has rows under it: whether open, its name for
+/// agents, and what a click on it does.
+type FoldLatch = Option<(bool, String, Rc<dyn Fn(&(), &mut WindowCx)>)>;
+
+/// What a click on an Activity row does, told how many clicks it was.
+type RowClick = Rc<dyn Fn(&ClickInfo, &mut WindowCx)>;
+
+/// An Activity row's element: its canvas (`look`, with `agent_node`
+/// describing it) and its latch where it has rows under it. `row_id`
+/// names the row (its menu's key): with what agents read of it, in its
+/// paint key and its latch's, so a row in another's place is drawn and
+/// read as itself, as main's keys had the row's id.
+fn activity_row_element(look: RowLook, agent_node: agent::Node, latch: FoldLatch, row_id: String, on_click: RowClick) -> Element {
+    use crate::activity_marks as am;
+    let height = look.height();
+    let key = style::key((&look, &row_id, agent_node.name.as_deref(), agent_node.value.as_deref()));
+    let depth = look.depth;
+    let look_paint = look.clone();
+    let row_canvas = canvas(move |g, b| {
+        paint_activity_row(g, b, &look_paint);
+        g.agent(agent::Node { bounds: b, ..agent_node.clone() });
+    })
+    .paint_key(key)
+    .size_full()
+    .cursor(CursorStyle::PointingHand)
+    .on_mouse_down(MouseButton::Left, move |e, cx| {
+        on_click(&ClickInfo { count: e.click_count }, cx);
+        cx.stop_propagation();
+    });
+
+    let mut wrapper = div().relative().w_full().h(px(height)).child(row_canvas);
+    if let Some((expanded, name, on_fold)) = latch {
+        // (Main's band: a top row's first 20 points, a child's 16 centred
+        // on its latch.)
+        let (left, band) = if depth == 0 { (0.0, 20.0) } else { ((am::latch_x(depth) - 8.0).max(0.0), 16.0) };
+        let centre_x = am::latch_x(depth) - left;
+        let one_line = look.one_line;
+        let latch_key = style::key(("act-latch", expanded, one_line, depth, &row_id, &name));
+        let latch_btn = canvas(move |g, b| {
+            let p = theme::palette();
+            let line1_y = b.top() + px(am::line1(if one_line { am::ANCESTOR_ROW } else { am::ROW }));
+            let baseline = style::baseline_at(g, line1_y, style::PLAIN_SIZE);
+            let name_mid = baseline - px(style::PLAIN_SIZE * style::CAP_HEIGHT / 2.0);
+            crate::transcript_view::paint_disclosure(g, point(b.left() + px(centre_x), name_mid), expanded, style::secondary_text(&p));
+            g.agent(agent::Node { role: "Button", name: Some(name.clone().into()), bounds: b, enabled: true, clickable: true, ..Default::default() });
+        })
+        .paint_key(latch_key)
+        .absolute()
+        .left(px(left))
+        .top(px(0.0))
+        .w(px(band))
+        .h(px(height))
+        .cursor(CursorStyle::PointingHand)
+        .on_mouse_down(MouseButton::Left, move |_, cx| {
+            on_fold(&(), cx);
+            cx.stop_propagation();
+        });
+        wrapper = wrapper.child(latch_btn);
+    }
+    wrapper.into_element()
+}
+
+/// What a click on a row was: a double click opens a screen in Agent
+/// Screens.
+#[derive(Clone, Copy, Debug)]
+struct ClickInfo {
+    count: usize,
+}
+
+/// The status word of an agent's row and its colour: what the row's own
+/// state is, unless it is folded with rows under it that want the person
+/// (failed, waiting), whose count then takes the slot while the row's own
+/// state stays on its icon (Opus R2 #6: "Use the leading slot for the
+/// row's own state … Put the child's status only in the trailing slot").
+fn agent_row_word(act: AgentActivity, folded_urgent: Option<&(String, u8)>) -> Option<(String, WordInk)> {
+    let own = activity_state_word(act, false);
+    // (Whenever there is one, even where the row itself waits or failed:
+    // its own state is on its badge, and the count may be the only sign of
+    // a failed child. Astra's confirming review.)
+    if let Some((words, urg)) = folded_urgent {
+        return Some((words.clone(), if *urg >= 2 { WordInk::Failed } else { WordInk::Waiting }));
+    }
+    own.map(|(word, urgent)| {
+        let ink = match urgent {
+            Some(_) if act == AgentActivity::Error => WordInk::Failed,
+            Some(_) => WordInk::Waiting,
+            None => WordInk::Muted,
+        };
+        (olo_kit::words::tr(word).to_string(), ink)
+    })
+}
 
 /// Where a row's menu in Activity opens, the row right-clicked at `at`:
 /// under the row, so its second line stays in sight, at the pointer's x,
@@ -10975,202 +11269,77 @@ fn row_menu_at(row: Bounds<Pixels>, at: Point<Pixels>) -> Point<Pixels> {
 #[allow(clippy::too_many_arguments)]
 fn sidebar_activity_row(
     row: ActivityRow,
-    icon_act: AgentActivity,
     selected: bool,
     menu_target: bool,
+    menu_elsewhere: bool,
     ancestor_only: bool,
     has_children: bool,
     expanded: bool,
-    total_children: usize,
-    total_screens: usize,
-    failed_children: usize,
-    waiting_children: usize,
+    (total_children, total_screens, failed_children, waiting_children): (usize, usize, usize, usize),
     query_terms: &[String],
     width: f32,
+    status_slot: f32,
     on_click: impl Fn(&(), &mut WindowCx) + 'static,
     on_toggle_fold: impl Fn(&(), &mut WindowCx) + 'static,
 ) -> Element {
+    use crate::activity_marks as am;
+    let row_id = format!("row:{}:{}:{}", row.bk.host_key, row.bk.session_id, row.bk.block_id);
     let ActivityRow { title, detail, act, help, running, parent_agent, .. } = row;
-    let own_state = if ancestor_only { None } else { activity_state_word(act, running) };
-    let left = ACTIVITY_FOLD_W + ROW_ICON + m::TIGHT;
-    let sub_room = (width - left - 8.0).max(48.0);
-    // Opus #8: when collapsed with urgent hidden children (`failed_children > 0 || waiting_children > 0`),
-    // place the urgent rollup (`1 waiting` / `1 failed`) in the right-hand status slot on line 1
-    // and keep line 2 showing the agent's normal activity detail! Neutral rollups (`4 screens`,
-    // `1 subagent · 4 screens`) stay on line 2 as `<cli> · <rollup>`.
-    let urgent_collapsed_status: Option<(String, u8)> = if !ancestor_only && has_children && !expanded && (failed_children > 0 || waiting_children > 0) {
-        crate::activity_screens::format_collapsed_rollup(total_children, total_screens, failed_children, waiting_children)
-    } else {
-        None
-    };
+    let folded = !ancestor_only && has_children && !expanded;
+    let sub_room = (width - am::text_x(0) - am::RIGHT_PAD).max(48.0);
+    let urgent_collapsed_status: Option<(String, u8)> =
+        if folded && (failed_children > 0 || waiting_children > 0) { crate::activity_screens::format_collapsed_rollup(total_children, total_screens, failed_children, waiting_children) } else { None };
     let cli_prefix_owned: Option<String> = detail_cli_prefix(&detail).map(str::to_owned).or_else(|| parent_agent.map(|h| if h == "agy" { "antigravity".to_owned() } else { h }));
-    let collapsed_rollup: Option<(Option<String>, String, u8)> = if !ancestor_only && has_children && !expanded && urgent_collapsed_status.is_none() {
+    let collapsed_rollup = if folded && urgent_collapsed_status.is_none() {
         crate::activity_screens::fit_collapsed_rollup_line(cli_prefix_owned.as_deref(), total_children, total_screens, failed_children, waiting_children, sub_room, style::SMALL_SIZE)
     } else {
         None
     };
-    let sub_line = if ancestor_only || detail.is_empty() || collapsed_rollup.is_some() {
-        String::new()
+    let line2 = if ancestor_only {
+        Line2::None
+    } else if let Some((pfx, rollup, urg)) = collapsed_rollup {
+        Line2::Rollup(pfx, rollup, urg)
+    } else if detail.is_empty() {
+        Line2::None
     } else if query_terms.is_empty() {
-        fit_clean_line(&detail, sub_room, style::SMALL_SIZE)
+        Line2::Plain(fit_clean_line(&detail, sub_room, style::SMALL_SIZE))
     } else {
-        fit_query_snippet(&detail, query_terms, sub_room, style::SMALL_SIZE)
+        Line2::Plain(fit_query_snippet(&detail, query_terms, sub_room, style::SMALL_SIZE))
     };
-    let height = if ancestor_only { ANCESTOR_ROW_H } else { ACTIVITY_ROW };
-    let terms_owned: Vec<String> = query_terms.to_vec();
-    let key = style::key((
-        (&title, &sub_line, &collapsed_rollup, &urgent_collapsed_status, act as u8, icon_act as u8, &help, running),
-        (selected, menu_target, ancestor_only, has_children, expanded, total_children, total_screens, failed_children, waiting_children, &terms_owned),
-    ));
-    let words = activity_row_words(act, running, &help);
-    let on_toggle_fold = Rc::new(on_toggle_fold);
-
-    let row_canvas = canvas(move |g, b| {
-        let p = theme::palette();
-        let dark = p.mode == olo_theme::ThemeMode::Dark;
-        let ground = if selected { style::c(style::selection_ground(&p, p.panel_background, false)) } else { style::c(p.panel_background) };
-        if selected {
-            style::fill_rect(g, b, ground);
-        }
-        if menu_target {
-            // Opus #11 / Neon-look #1: inset 2 pt vertically and 1 pt horizontally so
-            // the target outline never merges with an adjacent selected row's fill.
-            let outline_r = style::snap(g, Bounds::from_corners(point(b.left() + px(1.0), b.top() + px(2.0)), point(b.right() - px(1.0), b.bottom() - px(2.0))));
-            g.paint_quad(olo_kit::outline(outline_r, style::c(p.keyboard_navigation), olo_kit::BorderStyle::Solid));
-        }
-        let (ink, quiet, muted) = (style::c(p.panel_text), style::secondary_text(&p), style::disabled_text(&p));
-        let title_ink = if ancestor_only { quiet } else { ink };
-        let line1_y = if ancestor_only { b.center().y } else { b.top() + px(12.0) };
-        let baseline = style::baseline_at(g, line1_y, style::PLAIN_SIZE);
-        let name_mid = baseline - px(style::PLAIN_SIZE * style::CAP_HEIGHT / 2.0);
-        let icon_b = style::snap_centred(g, point(b.left() + px(ACTIVITY_FOLD_W + ROW_ICON / 2.0), name_mid), ROW_ICON, ROW_ICON);
-        if ancestor_only {
-            // Opus Minor: dimmed context ancestors paint their coloured icon at 60%
-            // opacity so a grey unlit icon ALWAYS means Stopped.
-            g.with_element_opacity(Some(0.60), |g| {
-                if icon_act == AgentActivity::Done {
-                    icons::paint(g, icon_b, "terminal");
-                } else {
-                    widgets::strip::drawn_on(ground, || {
-                        widgets::agent_marks::paint(g, icon_b, "terminal", marks_of(icon_act, &crate::agent::Help::default(), running));
-                    });
-                }
-            });
-        } else if icon_act == AgentActivity::Done {
-            icons::paint(g, icon_b, "terminal");
-        } else {
-            widgets::strip::drawn_on(ground, || {
-                widgets::agent_marks::paint(g, icon_b, "terminal", marks_of(icon_act, &crate::agent::Help::default(), running));
-            });
-        }
-        if has_children && expanded {
-            let guide_x = style::snap_coord(g, icon_b.center().x);
-            let sel_rgba = style::selection_ground(&p, p.panel_background, false);
-            let guide_c = if dark {
-                let base_g = if selected { sel_rgba } else { p.panel_background };
-                style::c(olo_theme::mix(base_g, p.panel_text, if selected { 0.42 } else { 0.34 }))
-            } else {
-                style::shade(&p, if selected { sel_rgba } else { p.panel_background }, 1.32)
-            };
-            let stem_top = (icon_b.bottom() + px(2.0)).min(b.bottom());
-            if b.bottom() - stem_top >= px(2.0) {
-                style::vline(g, guide_x, stem_top, b.bottom(), guide_c);
-            }
-        }
-
-        let right_edge = b.right() - px(8.0);
-        let mut right = right_edge;
-        if !ancestor_only && help.auto_approve {
-            widgets::agent_marks::auto_approve_mark(g, point(right - px(4.5), name_mid), 9.0, ground);
-            right -= px(9.0 + m::MARK_GAP);
-        }
-        let left_x = b.left() + px(left);
-        if let Some((ref uword, urg)) = urgent_collapsed_status
-            && !own_state.as_ref().is_some_and(|(_, u)| u.is_some())
-        {
-            let color = if urg >= 2 { style::c(p.failure) } else { crate::transcript_view::waiting_chrome_color(&p) };
-            let at = style::label_on_baseline(g, right, baseline, style::Align::Right, uword.clone(), style::SMALL_SIZE, style::ui_font(FontWeight::BOLD), color);
-            right = at.left();
-        } else if let Some((word, urgent)) = own_state {
-            let color = match urgent {
-                Some(_) if act == AgentActivity::Error => style::c(p.failure),
-                Some(_) => crate::transcript_view::waiting_chrome_color(&p),
-                None if act == AgentActivity::Done => muted,
-                None => quiet,
-            };
-            let weight = if urgent.is_some() { FontWeight::BOLD } else { FontWeight::NORMAL };
-            let at = style::label_on_baseline(g, right, baseline, style::Align::Right, olo_kit::words::tr(word).to_string(), style::SMALL_SIZE, style::ui_font(weight), color);
-            right = at.left();
-        }
-        let title_gap = if right < right_edge { px(8.0) } else { px(0.0) };
-        let title_weight = if ancestor_only { FontWeight::NORMAL } else { FontWeight::BOLD };
-        // Opus #11 & Agy-look Check #3: crisp secondary-size `↻` with strong
-        // light/dark contrast so it remains readable at 1×.
-        let show_loop = !ancestor_only && help.keep_going;
-        let loop_reserve = if show_loop { px(14.0) } else { px(0.0) };
-        let title_max = (right - title_gap - loop_reserve - left_x).max(px(24.0));
-        paint_query_label(g, left_x, line1_y, &title, style::PLAIN_SIZE, title_weight, title_ink, title_max, &terms_owned, &p);
-        if show_loop {
-            let tw = style::text_width(title.clone(), style::PLAIN_SIZE, style::ui_font(title_weight)).min(title_max);
-            let loop_ink = if dark { quiet } else { style::c(olo_theme::readable(p.panel_text, p.panel_background, 5.2)) };
-            style::label_on_baseline(g, left_x + tw + px(4.0), baseline, style::Align::Left, "↻", style::SMALL_SIZE, style::ui_font(FontWeight::NORMAL), loop_ink);
-        }
-
-        if !ancestor_only {
-            let sub_max = (right_edge - left_x).max(px(24.0));
-            if let Some((ref pfx, ref rtext, urg)) = collapsed_rollup {
-                paint_collapsed_sub_line(g, left_x, b.top() + px(26.0), pfx.as_deref(), rtext, urg, sub_max, &p);
-            } else if !sub_line.is_empty() {
-                paint_query_label(g, left_x, b.top() + px(26.0), &sub_line, style::SMALL_SIZE, FontWeight::NORMAL, quiet, sub_max, &terms_owned, &p);
-            }
-        }
-        g.agent(agent::Node {
-            role: "ListItem",
-            name: Some(title.clone().into()),
-            value: words.clone().map(Into::into),
-            bounds: b,
-            selected: Some(selected),
-            enabled: true,
-            clickable: true,
-            ..Default::default()
-        });
-    })
-    .paint_key(key)
-    .size_full()
-    .cursor(CursorStyle::PointingHand)
-    .on_mouse_down(MouseButton::Left, move |_, cx| {
-        on_click(&(), cx);
-        cx.stop_propagation();
-    });
-
-    let mut wrapper = div().relative().w_full().h(px(height)).child(row_canvas);
-    if has_children {
-        let fold_cb = on_toggle_fold.clone();
-        let fold_label = if expanded { "Collapse subagents" } else { "Expand subagents" };
-        let latch_key = style::key(("act-fold-btn", expanded, selected, ancestor_only));
-        let latch_btn = canvas(move |g, b| {
-            let p = theme::palette();
-            let quiet = style::secondary_text(&p);
-            let line1_y = if ancestor_only { b.center().y } else { b.top() + px(12.0) };
-            let baseline = style::baseline_at(g, line1_y, style::PLAIN_SIZE);
-            let name_mid = baseline - px(style::PLAIN_SIZE * style::CAP_HEIGHT / 2.0);
-            crate::transcript_view::paint_disclosure(g, point(b.left() + px(11.0), name_mid), expanded, quiet);
-            g.agent(agent::Node { role: "Button", name: Some(fold_label.into()), bounds: b, enabled: true, clickable: true, ..Default::default() });
-        })
-        .paint_key(latch_key)
-        .absolute()
-        .left(px(0.0))
-        .top(px(0.0))
-        .w(px(ACTIVITY_FOLD_W))
-        .h(px(height))
-        .cursor(CursorStyle::PointingHand)
-        .on_mouse_down(MouseButton::Left, move |_, cx| {
-            fold_cb(&(), cx);
-            cx.stop_propagation();
-        });
-        wrapper = wrapper.child(latch_btn);
-    }
-    wrapper
+    let word = if ancestor_only { None } else { agent_row_word(act, urgent_collapsed_status.as_ref()) };
+    let look = RowLook {
+        depth: 0,
+        one_line: ancestor_only,
+        title: title.clone(),
+        bold: !ancestor_only,
+        quiet: ancestor_only,
+        // (An agent's icon where an agent runs or works in the pane; a
+        // shell's the terminal's: Astra's confirming review.)
+        icon: if running || act != AgentActivity::Idle { RowIcon::Agent } else { RowIcon::Command },
+        badge: am::badge_of(act, running, false),
+        dimmed: ancestor_only,
+        word,
+        keep_going: !ancestor_only && help.keep_going,
+        auto_approve: !ancestor_only && help.auto_approve,
+        line2,
+        selected,
+        menu_target,
+        menu_elsewhere,
+        terms: query_terms.to_vec(),
+        status_slot: (status_slot * 100.0).round() as u32,
+    };
+    let node = agent::Node {
+        role: "ListItem",
+        name: Some(title.into()),
+        value: activity_row_words(act, running, &help).map(Into::into),
+        selected: Some(selected),
+        enabled: true,
+        clickable: true,
+        ..Default::default()
+    };
+    let fold_name = if expanded { "Collapse subagents" } else { "Expand subagents" };
+    let latch: FoldLatch = has_children.then(|| (expanded, fold_name.to_owned(), Rc::new(on_toggle_fold) as Rc<dyn Fn(&(), &mut WindowCx)>));
+    activity_row_element(look, node, latch, row_id, Rc::new(move |_: &ClickInfo, cx: &mut WindowCx| on_click(&(), cx)))
 }
 
 /// Live native child-tab subagent row rendered inside the Activity sidebar tree.
@@ -11295,269 +11464,100 @@ fn detect_agent_harness(program: Option<&str>, title: &str) -> Option<String> {
     }
 }
 
-/// Compact 2-line native nested subagent row (`38 pt`) supporting arbitrary
-/// parent -> child -> grandchild tree depth with connected 1px BeOS tree guides,
-/// collapsible intermediate parents (disclosure triangle on branch + rollup),
-/// and full-width character-accurate subtitle fitting.
+/// A subagent's row (a child tab's agent, or a command of the asker's
+/// own) in Activity's tree, at its depth under its top row, two lines:
+/// its name and what it says it is doing; folded with rows under it, what
+/// is folded under its name.
 #[allow(clippy::too_many_arguments)]
 fn sidebar_native_child_row(
     child: NativeChildItem,
-    icon_act: AgentActivity,
     selected: bool,
     menu_target: bool,
+    menu_elsewhere: bool,
     expanded: bool,
     (sub_total, sub_screens, sub_failed, sub_waiting): (usize, usize, usize, usize),
     query_terms: &[String],
     width: f32,
+    status_slot: f32,
     on_click: impl Fn(&(), &mut WindowCx) + 'static,
     on_toggle_fold: impl Fn(&(), &mut WindowCx) + 'static,
 ) -> Element {
-    const CHILD_INDENT: f32 = 15.0;
-    const SUB_ROW_H: f32 = 38.0;
-
+    use crate::activity_marks as am;
+    let row_id = format!("sub:{}", child.row.entry.id);
     let depth = child.row.depth.clamp(1, 4);
-    let indent = (depth as f32) * CHILD_INDENT;
-    // (Its name as far from its icon as a top row's is: with 4 points a
-    // child's mark crowded its name, and the gap differed by level, Opus
-    // 5.5's look of 2026-11-26.)
-    let left = ACTIVITY_FOLD_W + indent + ROW_ICON + m::TIGHT;
     let title = child.row.entry.display_title();
     let command = child.command;
     let ancestor_only = child.ancestor_only;
-    // Opus #1: drop redundant "Working"/"Running" words; keep Waiting, Failed, Done.
-    let own_state = if ancestor_only || command { None } else { activity_state_word(child.act, child.running) };
     let has_children = child.has_children;
-
-    let desc_room = (width - left - 8.0).max(48.0);
+    let folded = !ancestor_only && has_children && !expanded;
+    let desc_room = (width - am::text_x(depth) - am::RIGHT_PAD).max(48.0);
     let cli_word = child.row.entry.cli.chrome_name();
-    // Opus #8: for a collapsed parent with urgent hidden children (e.g. `API Audit` ->
-    // `1 waiting`), put the bold urgent rollup in the right-hand status slot on line 1
-    // and keep line 2 showing the parent's live activity detail (`claude · Checking…`)!
-    let urgent_collapsed_status: Option<(String, u8)> = if !ancestor_only && has_children && !expanded && (sub_failed > 0 || sub_waiting > 0) {
-        crate::activity_screens::format_collapsed_rollup(sub_total, sub_screens, sub_failed, sub_waiting)
-    } else {
-        None
-    };
-    let collapsed_rollup: Option<(Option<String>, String, u8)> = if !ancestor_only && has_children && !expanded && urgent_collapsed_status.is_none() {
+    let urgent_collapsed_status: Option<(String, u8)> =
+        if folded && (sub_failed > 0 || sub_waiting > 0) { crate::activity_screens::format_collapsed_rollup(sub_total, sub_screens, sub_failed, sub_waiting) } else { None };
+    let collapsed_rollup = if folded && urgent_collapsed_status.is_none() {
         let pfx = if command { None } else { Some(cli_word) };
         crate::activity_screens::fit_collapsed_rollup_line(pfx, sub_total, sub_screens, sub_failed, sub_waiting, desc_room, style::SMALL_SIZE)
     } else {
         None
     };
-
-    let desc = if ancestor_only || child.detail.is_empty() || collapsed_rollup.is_some() {
-        String::new()
+    let line2 = if ancestor_only {
+        Line2::None
+    } else if let Some((pfx, rollup, urg)) = collapsed_rollup {
+        Line2::Rollup(pfx, rollup, urg)
+    } else if child.detail.is_empty() {
+        Line2::None
     } else if !query_terms.is_empty() {
-        fit_query_snippet(&child.detail, query_terms, desc_room, style::SMALL_SIZE)
+        Line2::Plain(fit_query_snippet(&child.detail, query_terms, desc_room, style::SMALL_SIZE))
     } else if command {
-        fit_command_line(&child.detail, desc_room, style::SMALL_SIZE)
+        Line2::Plain(fit_command_line(&child.detail, desc_room, style::SMALL_SIZE))
     } else {
-        fit_clean_line(&child.detail, desc_room, style::SMALL_SIZE)
+        Line2::Plain(fit_clean_line(&child.detail, desc_room, style::SMALL_SIZE))
     };
-
-    let row_h = if ancestor_only { ANCESTOR_ROW_H } else { SUB_ROW_H };
-    let terms_owned: Vec<String> = query_terms.to_vec();
-    let guides = child.row.guides.clone();
-    let is_last = child.row.is_last;
-    let act = child.act;
-    let running = child.running;
-    let help = child.help;
-    let state_val = urgent_collapsed_status.as_ref().map(|(w, _)| w.as_str()).or_else(|| own_state.map(|(w, _)| w)).unwrap_or(if command || running { "Working" } else { "Idle" });
-    let agent_val = format!("{cli_word}; {state_val}");
-    let key = style::key((
-        (&child.row.entry.id, &title, &desc, &collapsed_rollup, &urgent_collapsed_status, act as u8, icon_act as u8, running, command, ancestor_only, &help),
-        (depth, is_last, has_children, expanded, sub_total, sub_screens, sub_failed, sub_waiting, &guides, selected, menu_target, &terms_owned),
-    ));
-
-    let title_for_fold = title.clone();
-    let row_canvas = canvas(move |g, b| {
-        let p = theme::palette();
-        let dark = p.mode == olo_theme::ThemeMode::Dark;
-        let sel_rgba = style::selection_ground(&p, p.panel_background, false);
-        let ground = if selected { style::c(sel_rgba) } else { style::c(p.panel_background) };
-        if selected {
-            style::fill_rect(g, b, ground);
-        }
-        if menu_target {
-            // Opus #11 / Neon-look #1: inset 2 pt vertically and 1 pt horizontally.
-            let outline_r = style::snap(g, Bounds::from_corners(point(b.left() + px(1.0), b.top() + px(2.0)), point(b.right() - px(1.0), b.bottom() - px(2.0))));
-            g.paint_quad(olo_kit::outline(outline_r, style::c(p.keyboard_navigation), olo_kit::BorderStyle::Solid));
-        }
-        let (ink, quiet, muted) = (style::c(p.panel_text), style::secondary_text(&p), style::disabled_text(&p));
-        let line1_y = if ancestor_only { b.center().y } else { b.top() + px(11.5) };
-        let baseline1 = style::baseline_at(g, line1_y, style::PLAIN_SIZE);
-        let name_mid = baseline1 - px(style::PLAIN_SIZE * style::CAP_HEIGHT / 2.0);
-        let icon_b = style::snap_centred(g, point(b.left() + px(ACTIVITY_FOLD_W + indent + ROW_ICON / 2.0), name_mid), ROW_ICON, ROW_ICON);
-
-        let guide_c = if dark {
-            let base_g = if selected { sel_rgba } else { p.panel_background };
-            style::c(olo_theme::mix(base_g, p.panel_text, if selected { 0.48 } else { 0.34 }))
-        } else {
-            style::shade(&p, if selected { sel_rgba } else { p.panel_background }, 1.32)
-        };
-
-        // Ancestor continuation guides for nested depth >= 2.
-        for (lvl, &more) in guides.iter().take(depth.saturating_sub(1)).enumerate() {
-            if more {
-                let gx = style::snap_coord(g, b.left() + px(ACTIVITY_FOLD_W + (lvl as f32) * CHILD_INDENT + ROW_ICON / 2.0));
-                style::vline(g, gx, b.top(), b.bottom(), guide_c);
-            }
-        }
-        // Own connector elbow from direct parent's icon center into this row's icon.
-        let parent_x = style::snap_coord(g, b.left() + px(ACTIVITY_FOLD_W + ((depth - 1) as f32) * CHILD_INDENT + ROW_ICON / 2.0));
-        if has_children {
-            // Neon-look #3: descend the parent trunk cleanly down to a tight 5 pt
-            // collar around the disclosure triangle (never stopping mid-air above
-            // the row!) and continue cleanly beneath when `!is_last`.
-            let clear = px(5.0);
-            let gap_top = (name_mid - clear).max(b.top());
-            if gap_top - b.top() >= px(1.5) {
-                style::vline(g, parent_x, b.top(), gap_top, guide_c);
-            }
-            if !is_last {
-                let gap_bot = (name_mid + clear).min(b.bottom());
-                if b.bottom() - gap_bot >= px(2.0) {
-                    style::vline(g, parent_x, gap_bot, b.bottom(), guide_c);
-                }
-            }
-        } else {
-            let guide_end = if is_last { name_mid } else { b.bottom() };
-            style::vline(g, parent_x, b.top(), guide_end, guide_c);
-            style::hline(g, parent_x, icon_b.left() - px(2.0), name_mid, guide_c);
-        }
-
-        // Downward stem connecting to nested grandchildren directly beneath this child's icon.
-        if has_children && expanded {
-            let own_x = style::snap_coord(g, icon_b.center().x);
-            let stem_top = (icon_b.bottom() + px(2.0)).min(b.bottom());
-            if b.bottom() - stem_top >= px(2.0) {
-                style::vline(g, own_x, stem_top, b.bottom(), guide_c);
-            }
-        }
-
-        if ancestor_only {
-            // Opus Minor: dimmed filter ancestors paint their coloured icon at 60%
-            // opacity so grey icons exclusively mean Stopped.
-            g.with_element_opacity(Some(0.60), |g| {
-                if icon_act == AgentActivity::Done {
-                    icons::paint(g, icon_b, "terminal");
-                } else {
-                    widgets::strip::drawn_on(ground, || {
-                        widgets::agent_marks::paint(g, icon_b, "terminal", marks_of(icon_act, &crate::agent::Help::default(), running && !command));
-                    });
-                }
-            });
-        } else if icon_act == AgentActivity::Done {
-            icons::paint(g, icon_b, "terminal");
-        } else {
-            // (No agent's mark on a command of the asker's own: a terminal,
-            // as any pane that runs a program is. What is under it folded
-            // still shows through.)
-            widgets::strip::drawn_on(ground, || {
-                widgets::agent_marks::paint(g, icon_b, "terminal", marks_of(icon_act, &crate::agent::Help::default(), running && !command));
-            });
-        }
-
-        let right_edge = b.right() - px(8.0);
-        let mut right = right_edge;
-        if !ancestor_only && help.auto_approve {
-            widgets::agent_marks::auto_approve_mark(g, point(right - px(4.5), name_mid), 9.0, ground);
-            right -= px(9.0 + m::MARK_GAP);
-        }
-        if let Some((ref uword, urg)) = urgent_collapsed_status
-            && !own_state.as_ref().is_some_and(|(_, u)| u.is_some())
-        {
-            let state_color = if urg >= 2 { style::c(p.failure) } else { crate::transcript_view::waiting_chrome_color(&p) };
-            let at = style::label_on_baseline(g, right, baseline1, style::Align::Right, uword.clone(), style::SMALL_SIZE, style::ui_font(FontWeight::BOLD), state_color);
-            right = at.left();
-        } else if let Some((word, urgent)) = own_state {
-            let state_color = match urgent {
-                Some(_) if act == AgentActivity::Error => style::c(p.failure),
-                Some(_) => crate::transcript_view::waiting_chrome_color(&p),
-                None if act == AgentActivity::Done => muted,
-                None => quiet,
-            };
-            let state_weight = if urgent.is_some() { FontWeight::BOLD } else { FontWeight::NORMAL };
-            let at = style::label_on_baseline(g, right, baseline1, style::Align::Right, olo_kit::words::tr(word).to_string(), style::SMALL_SIZE, style::ui_font(state_weight), state_color);
-            right = at.left();
-        }
-        let left_x = b.left() + px(left);
-        let title_ink = if ancestor_only { quiet } else { ink };
-        // Opus #7: keep all nested child titles regular weight so tree depth hierarchy
-        // stays clear (urgent state is already carried by orange badge + bold status word).
-        let title_weight = FontWeight::NORMAL;
-        let title_gap = if right < right_edge { px(8.0) } else { px(0.0) };
-        let show_loop = !ancestor_only && help.keep_going;
-        let loop_reserve = if show_loop { px(14.0) } else { px(0.0) };
-        let title_max = (right - title_gap - loop_reserve - left_x).max(px(24.0));
-        paint_query_label(g, left_x, line1_y, &title, style::PLAIN_SIZE, title_weight, title_ink, title_max, &terms_owned, &p);
-        if show_loop {
-            let tw = style::text_width(title.clone(), style::PLAIN_SIZE, style::ui_font(title_weight)).min(title_max);
-            let loop_ink = if dark { quiet } else { style::c(olo_theme::readable(p.panel_text, p.panel_background, 5.2)) };
-            style::label_on_baseline(g, left_x + tw + px(4.0), baseline1, style::Align::Left, "↻", style::SMALL_SIZE, style::ui_font(FontWeight::NORMAL), loop_ink);
-        }
-
-        if !ancestor_only {
-            let sub_max = (right_edge - left_x).max(px(24.0));
-            if let Some((ref pfx, ref rtext, urg)) = collapsed_rollup {
-                paint_collapsed_sub_line(g, left_x, b.top() + px(25.5), pfx.as_deref(), rtext, urg, sub_max, &p);
-            } else if !desc.is_empty() {
-                paint_query_label(g, left_x, b.top() + px(25.5), &desc, style::SMALL_SIZE, FontWeight::NORMAL, quiet, sub_max, &terms_owned, &p);
-            }
-        }
-
-        g.agent(agent::Node {
-            role: "ListItem",
-            name: Some(title.clone().into()),
-            value: Some(agent_val.clone().into()),
-            bounds: b,
-            selected: Some(selected),
-            enabled: true,
-            clickable: true,
-            ..Default::default()
-        });
-    })
-    .paint_key(key)
-    .size_full()
-    .cursor(CursorStyle::PointingHand)
-    .on_mouse_down(MouseButton::Left, move |_, cx| {
-        on_click(&(), cx);
-        cx.stop_propagation();
-    });
-
-    let mut wrapper = div().relative().w_full().h(px(row_h)).child(row_canvas);
-    if has_children {
-        let latch_x = ACTIVITY_FOLD_W + ((depth - 1) as f32) * CHILD_INDENT + ROW_ICON / 2.0;
-        let fold_label = format!("{} {}", if expanded { "Collapse" } else { "Expand" }, title_for_fold);
-        let latch_key = style::key(("act-sub-fold", &child.row.entry.id, expanded, selected, ancestor_only));
-        let latch_btn = canvas(move |g, b| {
-            let p = theme::palette();
-            let quiet = style::secondary_text(&p);
-            let line1_y = if ancestor_only { b.center().y } else { b.top() + px(11.5) };
-            let baseline = style::baseline_at(g, line1_y, style::PLAIN_SIZE);
-            let name_mid = baseline - px(style::PLAIN_SIZE * style::CAP_HEIGHT / 2.0);
-            // Neon-look #3: align the disclosure triangle center with the exact
-            // pixel center of the parent's vertical trunk (`snap_coord + line/2`).
-            let scale = g.scale_factor();
-            let line_w = style::line_pixels(scale) / scale;
-            let trunk_cx = style::snap_coord(g, b.center().x) + px(line_w / 2.0);
-            crate::transcript_view::paint_disclosure(g, point(trunk_cx, name_mid), expanded, quiet);
-            g.agent(agent::Node { role: "Button", name: Some(fold_label.clone().into()), bounds: b, enabled: true, clickable: true, ..Default::default() });
-        })
-        .paint_key(latch_key)
-        .absolute()
-        .left(px((latch_x - 8.0).max(0.0)))
-        .top(px(0.0))
-        .w(px(16.0))
-        .h(px(row_h))
-        .cursor(CursorStyle::PointingHand)
-        .on_mouse_down(MouseButton::Left, move |_, cx| {
-            on_toggle_fold(&(), cx);
-            cx.stop_propagation();
-        });
-        wrapper = wrapper.child(latch_btn);
-    }
-    wrapper
+    // (No word for a command's work, or an agent's: its icon says it,
+    // and its name has the row's width. Opus #1.)
+    let word = if ancestor_only || command {
+        urgent_collapsed_status.as_ref().filter(|_| !ancestor_only).map(|(w, u)| (w.clone(), if *u >= 2 { WordInk::Failed } else { WordInk::Waiting }))
+    } else {
+        agent_row_word(child.act, urgent_collapsed_status.as_ref())
+    };
+    // (What agents read of it, as main computes it: a folded count that
+    // wants the person first, else its own state's word in English, else
+    // Working or Idle; the word drawn is the person's language's.)
+    let own_state = if ancestor_only || command { None } else { activity_state_word(child.act, child.running) };
+    let state_val = urgent_collapsed_status.as_ref().map(|(w, _)| w.as_str()).or_else(|| own_state.map(|(w, _)| w)).unwrap_or(if command || child.running { "Working" } else { "Idle" }).to_owned();
+    let look = RowLook {
+        depth,
+        one_line: ancestor_only,
+        title: title.clone(),
+        // (Every level under the top regular, so the tree's depth reads
+        // by the weight too: Opus #7.)
+        bold: false,
+        quiet: ancestor_only,
+        icon: if command { RowIcon::Command } else { RowIcon::Agent },
+        badge: am::badge_of(child.act, child.running, command),
+        dimmed: ancestor_only,
+        word,
+        keep_going: !ancestor_only && child.help.keep_going,
+        auto_approve: !ancestor_only && child.help.auto_approve,
+        line2,
+        selected,
+        menu_target,
+        menu_elsewhere,
+        terms: query_terms.to_vec(),
+        status_slot: (status_slot * 100.0).round() as u32,
+    };
+    let node = agent::Node {
+        role: "ListItem",
+        name: Some(title.clone().into()),
+        value: Some(format!("{cli_word}; {state_val}").into()),
+        selected: Some(selected),
+        enabled: true,
+        clickable: true,
+        ..Default::default()
+    };
+    let fold_name = format!("{} {}", if expanded { "Collapse" } else { "Expand" }, title);
+    let latch: FoldLatch = has_children.then(|| (expanded, fold_name, Rc::new(on_toggle_fold) as Rc<dyn Fn(&(), &mut WindowCx)>));
+    activity_row_element(look, node, latch, row_id, Rc::new(move |_: &ClickInfo, cx: &mut WindowCx| on_click(&(), cx)))
 }
 
 /// What an Activity row is called: its tab's name, as the tab strip
@@ -11587,30 +11587,6 @@ struct ActivityRow {
     children: Vec<NativeChildItem>,
 }
 
-/// Recompute exact `(is_last, guides)` for visible child `idx` in a filtered
-/// preorder `subs` list so filtered trees never draw dangling vertical guide lines.
-fn recompute_sub_guides(subs: &[NativeChildItem], idx: usize) -> (bool, Vec<bool>) {
-    let depth = subs[idx].row.depth.clamp(1, 4);
-    let has_later_sibling_at = |target_depth: usize, from_idx: usize| -> bool {
-        for item in &subs[from_idx + 1..] {
-            let d = item.row.depth.clamp(1, 4);
-            if d < target_depth {
-                return false;
-            }
-            if d == target_depth {
-                return true;
-            }
-        }
-        false
-    };
-    let is_last = !has_later_sibling_at(depth, idx);
-    let mut guides = Vec::with_capacity(depth.saturating_sub(1));
-    for lvl in 1..depth {
-        guides.push(has_later_sibling_at(lvl, idx));
-    }
-    (is_last, guides)
-}
-
 /// Render a 2-line Agent Screen leaf row in Activity (nested under its controlling
 /// agent at `depth = 1..=4`, or standalone at `depth = 0`) with its context menu
 /// and hover tooltip.
@@ -11619,22 +11595,16 @@ fn render_activity_screen_row_with_menu(
     item: crate::activity_screens::ActivityScreenItem,
     selected: bool,
     menu_target: bool,
+    menu_elsewhere: bool,
     you_control: bool,
-    filter_active: bool,
     query_terms: &[String],
     width: f32,
     win_id: WinId,
     cx: &mut olo_kit::Cx<RexWindow>,
 ) -> Element {
-    const CHILD_INDENT: f32 = 15.0;
-    const SUB_ROW_H: f32 = 38.0;
-
     let depth = item.depth.min(4);
-    let indent = (depth as f32) * CHILD_INDENT;
-    let left = ACTIVITY_FOLD_W + indent + ROW_ICON + m::TIGHT;
     let title = item.display_title.clone();
-    // Opus #1: drop redundant "Running" word on active screen rows (the 6 pt dot carries it);
-    // keep "Stopped" and "Disconnected" in tertiary grey.
+    // (No "Running" word on a screen that runs: its light says it. Opus #1.)
     let state_word: Option<&'static str> = if item.host_disconnected {
         Some("Disconnected")
     } else if item.is_running() {
@@ -11646,7 +11616,11 @@ fn render_activity_screen_row_with_menu(
     let running = item.is_running();
     let disconnected = item.host_disconnected;
     let sub_parts = crate::activity_screens::screen_subtitle_segments(&item, you_control, None);
-    let sub_room_est = (width - left - 22.0).max(48.0);
+    // (What agents read of its second line, fitted to the room main's row
+    // gave it, 20 points of latch, 15 a level, the icon and its gap, and 22
+    // at the end: the line drawn is fitted to its own room as it's painted.)
+    let main_left = 20.0 + depth as f32 * 15.0 + ROW_ICON + m::TIGHT;
+    let sub_room_est = (width - main_left - 22.0).max(48.0);
     let sub_line_est = crate::activity_screens::fit_screen_subtitle(&sub_parts, sub_room_est, style::SMALL_SIZE);
 
     let tip_key = format!("rex-scr-row-{}", item.id.key());
@@ -11673,108 +11647,48 @@ fn render_activity_screen_row_with_menu(
     let id_dbl = item.id.clone();
     let item_menu = item.clone();
     let menu_row_key = format!("scr:{}", item.id.key());
-    let guides = item.guides.clone();
-    let is_last = item.is_last;
-    let terms_owned: Vec<String> = query_terms.to_vec();
-    let agent_val = format!("Screen; {state_a11y}; {sub_line_est}");
-    let key = style::key(((&item.id, &title, &sub_parts, running, disconnected, you_control), (filter_active, selected, menu_target, depth, is_last, &guides, &terms_owned)));
-
+    let controlled = you_control && running && !disconnected;
+    let look = RowLook {
+        depth,
+        one_line: false,
+        title: title.clone(),
+        // (A screen at the top bold, as a top row is, in every filter's
+        // state; one under an agent regular: Opus #9.)
+        bold: depth == 0,
+        quiet: disconnected,
+        icon: RowIcon::Screen { running, disconnected, controlling: controlled },
+        badge: crate::activity_marks::Badge::None,
+        dimmed: false,
+        word: state_word.map(|w| (olo_kit::words::tr(w).to_string(), WordInk::Muted)),
+        keep_going: false,
+        auto_approve: false,
+        line2: if sub_parts.is_empty() { Line2::None } else { Line2::Screen(sub_parts, controlled) },
+        selected,
+        menu_target,
+        menu_elsewhere,
+        terms: query_terms.to_vec(),
+        status_slot: 0,
+    };
+    let node = agent::Node {
+        role: "ListItem",
+        name: Some(title.into()),
+        value: Some(format!("Screen; {state_a11y}; {sub_line_est}").into()),
+        selected: Some(selected),
+        enabled: true,
+        clickable: true,
+        ..Default::default()
+    };
     let open_cb = cx.msg(WinMsg::OpenScreen { id: id_click, tab: None, take_control: false, expected_host_instance_id: None, expected_started: None });
-    let row_canvas = canvas(move |g, b| {
-        let p = theme::palette();
-        let dark = p.mode == olo_theme::ThemeMode::Dark;
-        let sel_rgba = style::selection_ground(&p, p.panel_background, false);
-        let ground_rgba = if selected { sel_rgba } else { p.panel_background };
-        let ground = style::c(ground_rgba);
-        if selected {
-            style::fill_rect(g, b, ground);
-        }
-        if menu_target {
-            // Opus #11 / Neon-look #1: inset 2 pt vertically and 1 pt horizontally.
-            let outline_r = style::snap(g, Bounds::from_corners(point(b.left() + px(1.0), b.top() + px(2.0)), point(b.right() - px(1.0), b.bottom() - px(2.0))));
-            g.paint_quad(olo_kit::outline(outline_r, style::c(p.keyboard_navigation), olo_kit::BorderStyle::Solid));
-        }
-        let (ink, quiet, muted) = (style::c(p.panel_text), style::secondary_text(&p), style::disabled_text(&p));
-        let baseline1 = style::baseline_at(g, b.top() + px(11.5), style::PLAIN_SIZE);
-        let name_mid = baseline1 - px(style::PLAIN_SIZE * style::CAP_HEIGHT / 2.0);
-        let icon_b = style::snap_centred(g, point(b.left() + px(ACTIVITY_FOLD_W + indent + ROW_ICON / 2.0), name_mid), ROW_ICON, ROW_ICON);
-
-        if depth >= 1 {
-            let guide_c = if dark {
-                let base_g = if selected { sel_rgba } else { p.panel_background };
-                style::c(olo_theme::mix(base_g, p.panel_text, if selected { 0.48 } else { 0.34 }))
-            } else {
-                style::shade(&p, if selected { sel_rgba } else { p.panel_background }, 1.32)
-            };
-            for (lvl, &more) in guides.iter().take(depth.saturating_sub(1)).enumerate() {
-                if more {
-                    let gx = style::snap_coord(g, b.left() + px(ACTIVITY_FOLD_W + (lvl as f32) * CHILD_INDENT + ROW_ICON / 2.0));
-                    style::vline(g, gx, b.top(), b.bottom(), guide_c);
-                }
-            }
-            let parent_x = style::snap_coord(g, b.left() + px(ACTIVITY_FOLD_W + ((depth - 1) as f32) * CHILD_INDENT + ROW_ICON / 2.0));
-            let guide_end = if is_last { name_mid } else { b.bottom() };
-            style::vline(g, parent_x, b.top(), guide_end, guide_c);
-            style::hline(g, parent_x, icon_b.left() - px(2.0), name_mid, guide_c);
-        }
-
-        crate::activity_screens::paint_neutral_screen_icon(g, icon_b, ground, running, disconnected, you_control && running && !disconnected);
-
-        let right_edge = b.right() - px(8.0);
-        let mut right = right_edge;
-        if let Some(word) = state_word {
-            let at = style::label_on_baseline(g, right_edge, baseline1, style::Align::Right, olo_kit::words::tr(word).to_string(), style::SMALL_SIZE, style::ui_font(FontWeight::NORMAL), muted);
-            right = at.left();
-        }
-        let left_x = b.left() + px(left);
-        // Opus #9: keep depth-0 standalone screen rows bold in EVERY filter state
-        // (matching top-level root rows), while depth 1+ child screens stay regular.
-        let title_weight = if depth == 0 { FontWeight::BOLD } else { FontWeight::NORMAL };
-        // Neon #5: keep stopped screen titles crisp (matching Done agent rows, stronger than dimmed ancestors).
-        let title_ink = if disconnected { quiet } else { ink };
-        let title_gap = if right < right_edge { px(8.0) } else { px(0.0) };
-        paint_query_label(g, left_x, b.top() + px(11.5), &title, style::PLAIN_SIZE, title_weight, title_ink, (right - title_gap - left_x).max(px(24.0)), &terms_owned, &p);
-
-        if !sub_parts.is_empty() {
-            let sub_max = (right_edge - left_x).max(px(24.0));
-            let fitted = crate::activity_screens::fit_screen_subtitle(&sub_parts, f32::from(sub_max), style::SMALL_SIZE);
-            if !fitted.is_empty() {
-                if you_control && running && !disconnected {
-                    // Opus Minor: crisp >=7.0:1 readable deep blue on light selection fill.
-                    let ctrl_seed = if dark { [0x96, 0xcc, 0xff, 0xff] } else { [0x06, 0x36, 0x82, 0xff] };
-                    let ctrl_ink = style::c(olo_theme::readable(ctrl_seed, ground_rgba, if dark { 5.5 } else { 7.0 }));
-                    paint_query_label(g, left_x, b.top() + px(25.5), &fitted, style::SMALL_SIZE, FontWeight::NORMAL, ctrl_ink, sub_max, &terms_owned, &p);
-                } else {
-                    paint_query_label(g, left_x, b.top() + px(25.5), &fitted, style::SMALL_SIZE, FontWeight::NORMAL, quiet, sub_max, &terms_owned, &p);
-                }
-            }
-        }
-
-        g.agent(agent::Node {
-            role: "ListItem",
-            name: Some(title.clone().into()),
-            value: Some(agent_val.clone().into()),
-            bounds: b,
-            selected: Some(selected),
-            enabled: true,
-            clickable: true,
-            ..Default::default()
-        });
-    })
-    .paint_key(key)
-    .size_full()
-    .cursor(CursorStyle::PointingHand)
-    .on_mouse_down(MouseButton::Left, move |e, cx| {
-        if e.click_count >= 2 {
+    let on_click = Rc::new(move |click: &ClickInfo, cx: &mut WindowCx| {
+        if click.count >= 2 {
             if let Err(why) = crate::activity_screens::open_in_agent_screens(&id_dbl) {
                 Feedback::start(win_id).problem("Couldn’t open Agent Screens.", why);
             }
         } else {
             open_cb(&(), cx);
         }
-        cx.stop_propagation();
-    })
-    .on_mouse_down(MouseButton::Right, move |e, cx| {
+    });
+    let row = activity_row_element(look, node, None, menu_row_key.clone(), on_click).on_mouse_down(MouseButton::Right, move |e, cx| {
         let item = item_menu.clone();
         let can_ctrl = item.can_take_control_from_menu().is_ok();
         let can_stop = item.can_stop_from_menu().is_ok();
@@ -11854,7 +11768,7 @@ fn render_activity_screen_row_with_menu(
         cx.stop_propagation();
     });
 
-    olo_kit::tip::on_row(div().relative().w_full().h(px(SUB_ROW_H)).child(row_canvas), tip_key, tip_text)
+    olo_kit::tip::on_row(div().relative().w_full().child(row), tip_key, tip_text)
 }
 
 fn screen_matches_filter(item: &crate::activity_screens::ActivityScreenItem, host_label: &str, owner_title: Option<&str>, terms: &[String], tf: &ActivityTypeFilter, sf: ActivityStateFilter) -> bool {
@@ -12071,15 +11985,29 @@ fn folder_name(pwd: &str, home: Option<&str>) -> String {
 
 /// they are on.
 fn paint_activity_icon(g: &mut Painter, b: Bounds<Pixels>, act: AgentActivity, help: &crate::agent::Help) {
-    widgets::agent_marks::paint(g, b, "terminal", marks_of(act, help, false));
+    paint_activity_icon_of(g, b, act, help, false);
 }
 
-fn marks_of(act: AgentActivity, help: &crate::agent::Help, running: bool) -> widgets::agent_marks::Marks {
+/// [`paint_activity_icon`], an agent's pane's (`agent`) with the agent's
+/// icon, as its Activity row and its transcript have it: the terminal's
+/// beside the row's AI icon said a second thing of one agent (both looks
+/// of Wave 2A).
+fn paint_activity_icon_of(g: &mut Painter, b: Bounds<Pixels>, act: AgentActivity, help: &crate::agent::Help, agent: bool) {
+    // (Keep It Going as Rex's loop, not the kit's triangle: "▶ already
+    // means three things in this window", the tree's folded latch, a
+    // submenu's arrow and play. Opus's look, 2026-11-27.)
+    let marks = marks_of(act, help);
+    widgets::agent_marks::paint(g, b, if agent { AGENT_ICON } else { "terminal" }, widgets::agent_marks::Marks { keep_going: false, ..marks });
+    if marks.keep_going {
+        let p = theme::palette();
+        let rim = widgets::strip::drawn_over().unwrap_or_else(|| style::c(p.panel_background));
+        crate::activity_marks::paint_icon_loop(g, b, rim);
+    }
+}
+
+fn marks_of(act: AgentActivity, help: &crate::agent::Help) -> widgets::agent_marks::Marks {
     use widgets::agent_marks::AgentMark;
     let agent = match act {
-        // (At rest, where an agent runs: Activity's rows, where every row
-        // is one and a quiet one still reads as there.)
-        AgentActivity::Idle if running => AgentMark::AtRest,
         AgentActivity::Idle => AgentMark::None,
         AgentActivity::Working => AgentMark::Working,
         AgentActivity::Blocked => AgentMark::Asking,
@@ -12206,6 +12134,25 @@ mod child_words_tests {
         let second = RunningChild { minder: true, ..kid("minder-2", false) };
         assert_eq!(stop_order(&[minder, kid("a", false), kid("b", false), second, kid("c", false), kid("log", true)]), ["win-a", "win-b", "win-c", "win-log", "win-minder", "win-minder-2"]);
         assert!(stop_order(&[]).is_empty());
+    }
+
+    /// A row's words are cut at the end of a word where one stays whole,
+    /// never leaving a stub of the next ("schemas i…": Opus's look of
+    /// Wave 2A's second round), and a single word too long for its room is
+    /// cut where it must be.
+    #[test]
+    fn a_rows_words_are_cut_at_a_word() {
+        let font = style::ui_font(FontWeight::NORMAL);
+        let size = style::SMALL_SIZE;
+        let room = style::text_width("Checking action schemas i…".to_owned(), size, font.clone());
+        assert_eq!(fit_clean_ellipsis("Checking action schemas in keymap.rs", size, &font, room), "Checking action schemas…");
+        let room = style::text_width("Auditing OAuth token r…".to_owned(), size, font.clone());
+        assert_eq!(fit_clean_ellipsis("Auditing OAuth token refresh paths", size, &font, room), "Auditing OAuth token…");
+        // (Whole: as it is.)
+        assert_eq!(fit_clean_ellipsis("Done", size, &font, room), "Done");
+        // (One long word: cut inside it, there being no word to keep.)
+        let room = style::text_width("bridge_sk…".to_owned(), size, font.clone());
+        assert!(fit_clean_ellipsis("bridge_skills_and_more.rs", size, &font, room).starts_with("bridge_s"));
     }
 
     /// A command's line keeps its end where it is cut: the folders of
@@ -12544,8 +12491,6 @@ mod activity_tests {
             capabilities: olo_screen_pane::PaneCapabilities::remote_default(),
             owner_bk: owner,
             depth: 1,
-            is_last: true,
-            guides: Vec::new(),
         };
         let bk = BlockKey { host_key: "dev-box".into(), session_id: "s1".into(), block_id: "b1".into() };
         let running = mk_scr(olo_screen_pane::ScreenId::host("dev-box", "dev-box", "verify-1"), "Verify Build", olo_screen_pane::ScreenState::Running, false, Some(bk.clone()));
@@ -12639,8 +12584,6 @@ mod activity_tests {
             capabilities: olo_screen_pane::PaneCapabilities::remote_default(),
             owner_bk: Some(BlockKey { host_key: "dev-box".into(), session_id: "s1".into(), block_id: "b-builder".into() }),
             depth: 3,
-            is_last: true,
-            guides: Vec::new(),
         };
         let row = ActivityRow {
             bk: BlockKey { host_key: "dev-box".into(), session_id: "s1".into(), block_id: "b-lead".into() },

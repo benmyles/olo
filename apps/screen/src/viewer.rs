@@ -52,8 +52,12 @@ const MULTI_SIDEBAR_MIN_W: f32 = 184.0;
 /// Minimum right-pane width before the sidebar gives way cleanly in narrow
 /// tiling layouts (vertical half / quarter of 1280 × 800).
 const PANE_MIN_BESIDE: f32 = 460.0;
-/// New Screen…'s place under the sidebar.
-const FOOTER_H: f32 = m::CONTROL_HEIGHT + 2.0 * m::SPACING;
+/// New Screen…'s place under the sidebar: its button on the line of the
+/// pane's own bottom buttons (Take Control's, inside its tab card: the
+/// card's padding and the pane's, a window inset each, under them; Opus's
+/// review, #10: it sat 20 points lower than Take Control), with no rule
+/// over it (`wrap_sidebar`).
+const FOOTER_H: f32 = m::SPACING + m::CONTROL_HEIGHT + 2.0 * m::WINDOW_INSET;
 /// Row height inside the selected host's screen list well.
 const HOST_LIST_ROW_H: f32 = 28.0;
 /// Deadline for initial Rex `follow` connect + mandatory `Snapshot`.
@@ -3038,12 +3042,21 @@ impl Viewer {
         let groups = self.local_groups();
         let mut items = Vec::new();
         let mut names: Vec<Option<String>> = Vec::new();
+        // (Each row's state, for its dot and its ink: as the hosts' tree
+        // draws a screen, in both layouts.)
+        let mut dots: Vec<Option<DotKind>> = Vec::new();
         for (heading, rs) in &groups {
             if rs.is_empty() {
                 continue;
             }
             items.push(sidebar::Row::heading(*heading));
             names.push(None);
+            dots.push(None);
+            let kind = match *heading {
+                "Running" => DotKind::Running,
+                "Archived" => DotKind::Archived,
+                _ => DotKind::Stopped,
+            };
             for r in rs {
                 let row = sidebar::Row::new("agent-screens", r.shown().to_owned());
                 items.push(match last_used(r) {
@@ -3051,6 +3064,7 @@ impl Viewer {
                     None => row,
                 });
                 names.push(Some(r.name.clone()));
+                dots.push(Some(kind));
             }
         }
         let selected_name = self.selected_screen().filter(|id| id.is_local()).map(|id| id.name.as_str());
@@ -3064,6 +3078,7 @@ impl Viewer {
             self.suppress_sidebar_reveal = false;
         }
         let list = LocalSidebar::new("screens", items, chosen)
+            .dots(dots)
             .bare(true)
             .edge(!alone)
             .also(also)
@@ -3334,9 +3349,11 @@ impl Viewer {
             if !alone {
                 style::vline_left_of(g, b.right(), b.top(), b.bottom(), sidebar::edge(&p));
             }
-            let top = b.bottom() - px(FOOTER_H);
-            let right = if alone { b.right() } else { b.right() - style::hairline(g) };
-            style::hline(g, b.left(), right, top, style::shade(&p, p.panel_background, 1.18));
+            // (No rule over New Screen…: it is on the line of the pane's
+            // bottom buttons, and a rule over it, level with the well's
+            // ground, made its band look top-heavy, the button 14 points
+            // under it and 33 over the window's edge: the looks of Wave 2A's
+            // two rounds. The list's scroll bar says what is under it.)
         })
         .absolute()
         .inset_0();

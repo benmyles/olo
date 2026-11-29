@@ -446,12 +446,13 @@ pub fn lit_cell(g: &mut olo_kit::Painter, cell: &mut olo_kit::widgets::Cell, lig
     cell.say(words.to_owned());
 }
 
-/// [`lit_cell`] for a thing being done now: a ring in the waiting
-/// light's colour where the light would be (the kit's `busy_of`, in a
-/// list's cell), the words after it.
+/// [`lit_cell`] for a thing being done now: the kit's neutral
+/// three-quarter arc where the light would be (`busy_of`'s, in a list's
+/// cell; a closed ring in the waiting light's colour read as waiting, or
+/// at rest), the words after it.
 pub fn ring_cell(g: &mut olo_kit::Painter, cell: &mut olo_kit::widgets::Cell, words: &str) {
     let b = cell.bounds;
-    style::ring(g, point(b.left() + px(m::CELL_INSET + LIGHT / 2.0), b.center().y), LIGHT, Light::Waiting.color(&theme::palette()));
+    olo_kit::widgets::paint_busy(g, point(b.left() + px(m::CELL_INSET + LIGHT / 2.0), b.center().y), LIGHT);
     let x = b.left() + px(m::CELL_INSET + LIGHT + m::TIGHT);
     style::label_fit(g, x, b.center().y, style::Align::Left, words.to_owned(), style::PLAIN_SIZE, style::ui_font(olo_kit::FontWeight::NORMAL), cell.text_color, b.right() - px(m::CELL_INSET) - x);
     cell.say(words.to_owned());
@@ -1030,7 +1031,10 @@ pub fn render_setup_panel(setup: &crate::setup::Setup, phase: f32, on_do: impl F
                 list = list.child(div().flex().flex_row().items_start().w_full().child(div().w(px(number)).flex_shrink_0().child(body(format!("{}.", n + 1)))).child(said));
             }
             let go = if *ends_sessions { "Stop Server and Set Up" } else { "Set Up" };
-            col().child(head(heading.into())).child(list.pt(px(m::SPACING))).child(buttons().child(button("Back", SetupDo::Back)).child(button(go, SetupDo::Go).default(true)))
+            // (The window's title 2 points over its groups' headings, so the
+            // eye starts at the top: Opus's look, "Heading sizes are flat".)
+            let title = StringView::new(heading).bold(true).size(style::PLAIN_SIZE + 2.0).wrap(true);
+            col().child(title).child(list.pt(px(m::SPACING))).child(buttons().child(button("Back", SetupDo::Back)).child(button(go, SetupDo::Go).default(true)))
         }
         // What needs the person: an alert.
         Stage::RootKey { keys, .. } if keys.is_empty() => AlertFrame::new("key")

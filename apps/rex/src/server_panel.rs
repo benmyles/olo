@@ -471,7 +471,13 @@ pub fn render_stage(
                         .into()
                     }),
                     gap(m::SPACING),
-                    MenuField::new("server-root-key", keys.iter().map(panels::key_called).collect(), *chosen).label("Key:").on_change(on_key).into_element(),
+                    // (As wide as Add Host's, whose alert this is too: Opus's
+                    // and Astra's looks, "its Key pop-up is narrower".)
+                    MenuField::new("server-root-key", keys.iter().map(panels::key_called).collect(), *chosen)
+                        .label("Key:")
+                        .width(panels::ADD_HOST_WIDTH - olo_kit::widgets::ALERT_TEXT_X - m::WINDOW_INSET)
+                        .on_change(on_key)
+                        .into_element(),
                 ],
                 button_row().child(button("Cancel", ServerDo::Close)).child(button("Try Again", ServerDo::Again).default(true)),
             ),
@@ -530,6 +536,12 @@ pub fn render_stage(
                         .child(StringView::new(cmd.to_owned()).mono(true).size(panels::COMMAND_SIZE).height(m::LABEL_ROW).beside(style::PLAIN_SIZE))
                         .into_element();
                     said.extend([gap(m::TIGHT), body(olo_kit::words::of(prose.to_owned()).to_string()), gap(m::TIGHT), restart_line]);
+                } else if matches!(action, Action::Tune(_) | Action::Untune(_)) {
+                    // (A change of settings: its title and its cost in the
+                    // primary ink, how it goes in the quieter words under
+                    // them, so the table reads next: five lines of primary
+                    // were a wall, Opus's look of Wave 2A.)
+                    said.extend([gap(m::TIGHT), small(olo_kit::words::of(what).to_string()).into_element()]);
                 } else {
                     said.extend([gap(m::TIGHT), body(olo_kit::words::of(what).to_string())]);
                 }
@@ -770,7 +782,11 @@ fn changes_well(changes: &[olo_rex_client::manage::Change], in_tab: bool, confir
                 if i > 0 {
                     rows.push(apart());
                 }
-                rows.push(div().w_full().h(px(row)).flex().flex_row().items_center().child(words(name)).into_element());
+                // (A group's name in the heavier weight and the primary ink:
+                // in the rows' own, the headings, the only landmarks while
+                // the table scrolls, read as rows. Opus's look at the
+                // confirmations beside the limits tweak.)
+                rows.push(div().w_full().h(px(row)).flex().flex_row().items_center().child(words(name).bold(true)).into_element());
             }
             Change::Value { name, now, new, plain, inside, .. } => {
                 // (A tweak that is one line is a group of one: apart

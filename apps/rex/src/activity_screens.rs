@@ -91,10 +91,6 @@ pub struct ActivityScreenItem {
     pub owner_bk: Option<BlockKey>,
     /// Tree depth when rendered (`0` for standalone, `1..=4` under an agent).
     pub depth: usize,
-    /// Whether this row is the last visible sibling under its parent.
-    pub is_last: bool,
-    /// Ancestor continuation guide flags for `0..depth-1`.
-    pub guides: Vec<bool>,
 }
 
 impl ActivityScreenItem {
@@ -389,8 +385,6 @@ pub fn resolve_activity_screens(
             capabilities: PaneCapabilities::local(&sc.name),
             owner_bk: resolved_owner.clone(),
             depth: 0,
-            is_last: false,
-            guides: Vec::new(),
         };
         out.by_id.insert(item.id.clone(), item.clone());
         if let Some(bk) = resolved_owner {
@@ -452,8 +446,6 @@ pub fn resolve_activity_screens(
                 capabilities: caps.clone(),
                 owner_bk: resolved_owner.clone(),
                 depth: 0,
-                is_last: false,
-                guides: Vec::new(),
             };
             out.by_id.insert(item.id.clone(), item.clone());
             if let Some(bk) = resolved_owner {
@@ -1744,8 +1736,6 @@ mod tests {
             capabilities: pane_caps,
             owner_bk: None,
             depth: 1,
-            is_last: true,
-            guides: Vec::new(),
         };
         assert!(item_without_atomic_stop.can_stop_from_menu().is_err(), "can_stop_from_menu must require atomic stop-expected (Astra #2 / Neon #7)");
     }
@@ -1775,8 +1765,6 @@ mod tests {
             capabilities: olo_screen_pane::PaneCapabilities::remote_default(),
             owner_bk: owner,
             depth: 1,
-            is_last: true,
-            guides: Vec::new(),
         };
 
         // Opus #4: every screen row (owned, cross-host, standalone, stopped with kept size)

@@ -393,7 +393,9 @@ pub fn head_state(host: &HostStands, shown: &Shown) -> (Lamp, String) {
         None => (Lamp::Queued, tr("Checking…").into()),
         Some((0, _, _)) => (Lamp::Light(Light::Off), format!("{}{failed}", tr("Not set up"))),
         Some((done, all, _)) if done == all => (Lamp::Light(Light::On), tr("Ready").into()),
-        Some((done, all, _)) => (Lamp::Light(Light::Waiting), format!("{}{failed}", olo_kit::tr!("{} of {} ready", done, all))),
+        // (A neutral ring: the count says how far it is, and the orange
+        // ring had no role among the window's marks: Opus's look.)
+        Some((done, all, _)) => (Lamp::Queued, format!("{}{failed}", olo_kit::tr!("{} of {} ready", done, all))),
     }
 }
 
@@ -545,13 +547,25 @@ pub fn render_account_panel(host: &HostStands, shown: &Shown, on_do: impl Fn(&Ac
                     .on_change(move |i: &usize, cx| on_do(&AccountDo::Window(windows[*i]), cx));
                 line = line.child(field);
             }
-            // (Under it, begun where its name begins and ended clear of
-            // the buttons' column: what it is; or what the host wrote,
-            // in the letters a host's words are always in here, one
-            // line, its whole in its tip.)
+            // (Under it, begun where its name begins and run to the
+            // column's right edge: what it is; or what the host wrote, in
+            // the letters a host's words are in here, one line, its whole
+            // in its tip; a failing row's in the error's words.)
             let row_h = style::line_row(style::SMALL_SIZE);
+            // (A row whose light is down says why in the error's words, as
+            // every window here does: the UI's face, the error's red, under
+            // its name; never the typed face for a sentence: Opus's look of
+            // Wave 2A. Its whole in its tip where it's cut.)
+            let failing = matches!(r.lamp, Lamp::Light(Light::Down));
             let words_under = |text: String, mono: bool| {
-                if mono { StringView::new(text).mono(true).size(MONO_SIZE).dim(true).cut(true).height(row_h) } else { StringView::new(text).size(style::SMALL_SIZE).dim(true).cut(true).height(row_h) }
+                let p = olo_kit::theme::palette();
+                if failing {
+                    StringView::new(text).size(style::SMALL_SIZE).color(style::c(olo_theme::readable(p.failure, p.panel_background, 5.5))).cut(true).height(row_h)
+                } else if mono {
+                    StringView::new(text).mono(true).size(MONO_SIZE).dim(true).cut(true).height(row_h)
+                } else {
+                    StringView::new(text).size(style::SMALL_SIZE).dim(true).cut(true).height(row_h)
+                }
             };
             let note = match (&r.host_said, &r.note) {
                 (Some(said), _) => words_under(said.clone(), true).into_element(),
@@ -584,10 +598,11 @@ pub fn render_account_panel(host: &HostStands, shown: &Shown, on_do: impl Fn(&Ac
             // (A bar and its label run to the controls' right edge, the
             // label there: ended short of the buttons' column, the bar
             // stopped in the middle of Copy, lined up with nothing.)
-            let note = match r.bar.is_some() && r.host_said.is_none() {
-                true => div().w_full().pl(px(under)).child(note),
-                false => div().w_full().pl(px(under)).pr(px(wide + m::SPACING)).child(note),
-            };
+            // (Every row's note to the column's right edge: under the
+            // button's line, not beside the button, it needn't stop short
+            // of it; one way in this window and the Server window, both
+            // looks of both rounds.)
+            let note = div().w_full().pl(px(under)).child(note);
             rows.push(div().w_full().flex().flex_col().child(line).child(note).into_element());
         }
         page.push(
@@ -742,7 +757,7 @@ mod tests {
         assert_eq!(row(&h, &shown, CODEX), Row { lamp: Lamp::Light(Light::Off), said: "Not installed".into(), host_said: None, note: None, button: Some(("Install", Press::Run, true)), bar: None });
         assert_eq!(row(&h, &shown, Item::Skill).button, Some(("Install", Press::Run, true)));
         assert_eq!(left(&h, &shown), [CODEX, AGY, Item::Skill]);
-        assert_eq!(head_state(&h, &shown), (Lamp::Light(Light::Waiting), "4 of 7 ready".into()));
+        assert_eq!(head_state(&h, &shown), (Lamp::Queued, "4 of 7 ready".into()));
         // (The person's settings: how many would be copied; conflicts open Review…; as here, nothing to press unless remembered choices exist.)
         let lacking = HostStands { carried: Some(olo_rex_client::carry::Summary { to_copy_files: 12, new_items: 12, same_files: 2, ..Default::default() }), ..h.clone() };
         assert_eq!(
