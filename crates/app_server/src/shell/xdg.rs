@@ -443,7 +443,10 @@ impl<BackendData: Backend> XdgShellHandler for AnvilState<BackendData> {
             let pointer = state.pointer.clone();
             let location = pointer.current_location();
             let under = state.surface_under(location);
+            // (Where it is: not brought there.)
+            state.repointing = true;
             pointer.motion(state, under, &MotionEvent { location, serial: smithay::utils::SERIAL_COUNTER.next_serial(), time: InputTime::now() });
+            state.repointing = false;
             pointer.frame(state);
         });
     }
@@ -1169,7 +1172,26 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         }
     }
 
-    pub(crate) fn place_on_content(&mut self, surface: &WlSurface) {
+    pub(crate) fn place_on_content(&mut self, surface: &WlSurface, window: &WindowElement) {
+        // (Placed before: only a move asked for before it showed, now.
+        // Nothing else is looked up at its every commit: a video's window
+        // found itself among the windows at each frame: Astra's review,
+        // 2026-11-28.)
+        if window.meta().placed.get() {
+            self.move_asked_before(window);
+            return;
+        }
+        // (Placed now, its first content: its alerts opened before it
+        // showed go over it where it is, below.)
+        let first = surface_initial_mapped(surface);
+        self.place_first_content(surface, window);
+        if first {
+            self.recentre_children(surface);
+        }
+    }
+
+    /// [`Self::place_on_content`]'s placing.
+    fn place_first_content(&mut self, surface: &WlSurface, window: &WindowElement) {
         if surface_initial_mapped(surface) && !self.place_pip(surface) && self.restore_placement(surface) {
             self.place_over_parent(surface);
             self.place_alert(surface);
@@ -1179,17 +1201,17 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             self.place_beside_deskbar(surface);
             // New (not one coming back as it was): it glows a moment, if asked.
             let a = &self.settings.appearance;
-            if a.glow_new_windows
-                && a.glow_seconds > 0
-                && let Some(w) = self.space.elements().find(|w| w.wl_surface().as_deref() == Some(surface))
-            {
-                w.meta().glow.set(Some((std::time::Instant::now(), std::time::Duration::from_secs(a.glow_seconds.min(60) as u64))));
+            if a.glow_new_windows && a.glow_seconds > 0 {
+                window.meta().glow.set(Some((std::time::Instant::now(), std::time::Duration::from_secs(a.glow_seconds.min(60) as u64))));
             }
         }
-        // A move asked for before it showed: now, from where it is.
-        let window = self.space.elements().find(|w| w.wl_surface().as_deref() == Some(surface)).cloned();
-        if let Some(window) = window
-            && window.meta().placed.get()
+        self.move_asked_before(window);
+    }
+
+    /// A move asked for before it showed: now, from where it is, once it's
+    /// placed.
+    fn move_asked_before(&mut self, window: &WindowElement) {
+        if window.meta().placed.get()
             && let Some(serial) = window.meta().pending_move.take()
             && let Some(toplevel) = window.0.toplevel().cloned()
         {

@@ -112,6 +112,14 @@ pub struct Placement {
     pub tile: Option<olo_protocol::Tile>,
     #[serde(default)]
     pub part: Option<(f32, f32, f32, f32)>,
+    /// Zoomed to a part of its display (0.75, 0.5), and its own frame to
+    /// go back to (x, y, width, height): so again after a reload (they
+    /// were lost, and a window that fits what it shows took its own size
+    /// back from the part: Astra's review, 2026-11-29).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to_part: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub own_frame: Option<(i32, i32, i32, i32)>,
     pub minimized: bool,
     pub focused: bool,
     /// Rolled up to its tab.
@@ -317,12 +325,16 @@ impl<B: Backend + 'static> AnvilState<B> {
         });
         let size = w.content_size();
         let (tile, part) = Self::tile_state(w);
+        let to_part = Self::part_zoomed(w);
+        let own_frame = to_part.and_then(|_| self.own_frame(w)).map(|r| (r.loc.x, r.loc.y, r.size.w, r.size.h));
         // (Before the decoration is borrowed below: the geometry borrows it.)
         let screen = self.screen_of(w);
         let screen_key = self.display_of(w).map(|o| crate::desktop::display_key(&o));
         Some(Placement {
             tile,
             part,
+            to_part,
+            own_frame,
             app_id: olo_xdg::legacy::new_app_id(&app_id),
             title: w.title(),
             x: loc.x,
@@ -369,12 +381,19 @@ impl<B: Backend + 'static> AnvilState<B> {
     /// otherwise for now: found one by one after a restart, each shifting
     /// the rest; or set up in another order). Else where it was saved.
     pub(crate) fn saved_location(&self, p: &Placement) -> Point<i32, smithay::utils::Logical> {
+        Point::from((p.x, p.y)) + self.saved_shift(p)
+    }
+
+    /// How far what `p` saved moves to be on its display as the displays
+    /// are now: its frame, and the own frame a part zoom kept (none: its
+    /// display isn't here, or it saved none).
+    pub(crate) fn saved_shift(&self, p: &Placement) -> Point<i32, smithay::utils::Logical> {
         let on = |o: smithay::output::Output| {
             let (_, [x, y, _, _]) = p.screen.as_ref()?;
             let g = self.space.output_geometry(&o)?;
-            Some(Point::from((g.loc.x + p.x - x, g.loc.y + p.y - y)))
+            Some(display_shift(Point::from((*x, *y)), g.loc))
         };
-        self.saved_display(p).and_then(on).unwrap_or_else(|| Point::from((p.x, p.y)))
+        self.saved_display(p).and_then(on).unwrap_or_default()
     }
 
     /// The display `w` is on (away, the one it left), its name and place.
@@ -697,6 +716,18 @@ impl<B: Backend + 'static> AnvilState<B> {
         meta.restored_part.set(p.tile.map(|t| p.part.unwrap_or(t.fraction())));
         if !in_tile {
             Self::set_tile_state(&window, p.tile, p.part);
+            // (Zoomed to a part again, with its own frame to go back to.)
+            if let Some(part) = p.to_part {
+                Self::set_zoomed_to_part(&window, Some(part));
+                // (On its display as it is now, as its place is: kept
+                // as saved, with the displays changed round since, Restore
+                // took it to the one now where its display was: Astra's
+                // review, 2026-11-29.)
+                if let Some((x, y, w, h)) = p.own_frame {
+                    let at = Point::from((x, y)) + self.saved_shift(&p);
+                    Self::keep_own_frame(&window, smithay::utils::Rectangle::new(at, (w, h).into()));
+                }
+            }
         }
         window.decoration().rolled = p.rolled;
         window.meta().on_top.set(p.on_top);
@@ -747,6 +778,10 @@ impl<B: Backend + 'static> AnvilState<B> {
             }
         } else if p.workspace != self.workspace_of(&window) {
             self.move_to_workspace(&window, p.workspace);
+        } else if let Some(child) = self.modal_child_focused(&window) {
+            // An alert it opened as its app started, shown before it, has
+            // the keyboard: it keeps it, over it.
+            self.focus_window(&child);
         } else if p.focused {
             self.focus_window(&window);
         } else if alone {
@@ -878,6 +913,48 @@ impl<B: Backend + 'static> AnvilState<B> {
         self.space.map_element(window, loc + Point::from((x - g.loc.x, y - g.loc.y)), true);
     }
 
+    /// The window with the keyboard, where it is `window`'s own over it: a
+    /// dialog or an alert naming it as parent, or an alert of its app
+    /// naming none. An app that asks something as it starts (Rex showing
+    /// a move it closed in the middle of; every demo window the lint
+    /// opens) opens the alert before its window has shown; the window,
+    /// put back where it was as it then shows, took the keyboard back
+    /// (`restore_placement`), and the alert sat grey, Return and Escape
+    /// going to the window under it (Opus 5.5's look at the Move window,
+    /// 2026-11-25: "a dialog with a grey tab looks dead"). It keeps it.
+    fn modal_child_focused(&self, window: &WindowElement) -> Option<WindowElement> {
+        use smithay::reexports::wayland_server::Resource;
+        let focused = self.focused_window().filter(|f| f != window)?;
+        let names_it = focused.0.toplevel().and_then(|t| t.parent()).is_some_and(|p| window.wl_surface().as_deref() == Some(&p));
+        let client = |w: &WindowElement| w.wl_surface().and_then(|s| s.client()).map(|c| c.id());
+        let its_apps_alert = crate::shell::groups::is_parentless_alert(&focused) && client(&focused).is_some() && client(&focused) == client(window);
+        (names_it || its_apps_alert).then_some(focused)
+    }
+
+    /// `parent` has just been placed (put back where it was, or where a
+    /// new window goes): each of its windows centred over it before it
+    /// showed (`place_over_parent`) and not moved since goes over it as it
+    /// is now. One opened as its app started had been centred over where
+    /// the window was before it showed (its cascade slot, a window with no
+    /// size yet), and sat at the screen's corner while the window came
+    /// back elsewhere (Opus 5.5's look at the Move window, 2026-11-25).
+    pub fn recentre_children(&mut self, parent: &WlSurface) {
+        let children: Vec<WlSurface> = self
+            .space
+            .elements()
+            .filter(|w| w.0.toplevel().and_then(|t| t.parent()).as_ref() == Some(parent))
+            .filter(|w| w.meta().centred.get().is_some_and(|(at, _)| self.space.element_geometry(w).is_some_and(|g| g.loc == at)))
+            .filter_map(|w| w.wl_surface().map(std::borrow::Cow::into_owned))
+            .collect();
+        // (Moved, not raised or made active: placed again as its parent
+        // came, it was raised over the window the person had gone to
+        // meanwhile, and looked active over the one typed into: Astra's
+        // review, 2026-11-28.)
+        for child in children {
+            self.place_over_parent_as(&child, false);
+        }
+    }
+
     /// Open a window that names a parent (an alert, a dialog) over it, as
     /// Haiku's BAlert does: centred across, a quarter of the way down.
     /// (Over a short window its tab is on the window's head, About's
@@ -886,6 +963,13 @@ impl<B: Backend + 'static> AnvilState<B> {
     /// the tab: both of Opus's looks, 2026-11-24. BeOS's alerts have no
     /// tab, B_MODAL_WINDOW_LOOK: in the TODO.)
     pub fn place_over_parent(&mut self, surface: &WlSurface) {
+        self.place_over_parent_as(surface, true);
+    }
+
+    /// [`Self::place_over_parent`]; `raise`: as it first shows, raised and
+    /// made active; else (placed again) only moved, where it is among the
+    /// others and as active as it was.
+    fn place_over_parent_as(&mut self, surface: &WlSurface, raise: bool) {
         let Some(window) = self.space.elements().find(|w| w.wl_surface().as_deref() == Some(surface)).cloned() else {
             return;
         };
@@ -896,8 +980,7 @@ impl<B: Backend + 'static> AnvilState<B> {
         let (Some(pg), Some(g)) = (self.space.element_geometry(&parent), self.space.element_geometry(&window)) else {
             return;
         };
-        let mut x = pg.loc.x + (pg.size.w - g.size.w) / 2;
-        let mut y = (pg.loc.y + pg.size.h / 4 - g.size.h / 3).max(pg.loc.y);
+        let Point { mut x, mut y, .. } = over_parent(pg, g.size);
         // A child bigger than its parent (Quick Look) mustn't hang off the
         // screen or under Deskbar: it rises above the parent's top if it
         // has to.
@@ -908,7 +991,12 @@ impl<B: Backend + 'static> AnvilState<B> {
         }
         let loc = self.space.element_location(&window).unwrap_or_default();
         window.meta().centred.set(Some((Point::from((x, y)), g.size)));
-        self.space.map_element(window, loc + Point::from((x - g.loc.x, y - g.loc.y)), true);
+        let to = loc + Point::from((x - g.loc.x, y - g.loc.y));
+        if raise {
+            self.space.map_element(window, to, true);
+        } else {
+            self.space.relocate_element(&window, to);
+        }
     }
 
     /// A window centred over its parent that changed its own size since
@@ -927,7 +1015,7 @@ impl<B: Backend + 'static> AnvilState<B> {
             window.meta().centred.set(None);
             return;
         }
-        self.place_over_parent(surface);
+        self.place_over_parent_as(surface, false);
     }
 }
 
@@ -974,6 +1062,11 @@ impl<B: Backend + 'static> AnvilState<B> {
                 self.space.map_element(window.clone(), at, false);
             }
             self.restore_placement(&surface);
+            // (Its dialogs, over it where it is now, moved but not raised:
+            // centred as its first content came, they found it unmapped
+            // and stayed where they were put meanwhile: Astra's review,
+            // 2026-11-29.)
+            self.recentre_children(&surface);
         }
         if over {
             self.display_wait_until = None;
@@ -982,8 +1075,11 @@ impl<B: Backend + 'static> AnvilState<B> {
         self.windows_back_home();
         // A display came or went: told at once (Deskbar puts a bar on it,
         // and the tiles there stop beside it), not only when something
-        // else about the displays happens to change.
+        // else about the displays happens to change; and where windows go
+        // on each (a display with no panel on it never has a layer commit
+        // to tell it: Astra's and Neon's reviews, 2026-11-29).
         self.ipc.broadcast(olo_protocol::Event::OutputsChanged { outputs: self.output_infos() });
+        self.tell_usable_areas();
         self.remote_displays_changed();
     }
 
@@ -1014,7 +1110,11 @@ impl<B: Backend + 'static> AnvilState<B> {
             let minimized = window.meta().minimized.get();
             let on = self.screen_of(&window).map(|(n, _)| n);
             let wanted_display = p.screen.as_ref().map(|(n, _)| n.clone());
-            let place_ok = minimized || shown.is_none() || shown == Some(Point::from((p.x, p.y)));
+            // (Where it was to go: its place on its display as the
+            // displays are now, as `restore_placement` put it, not the
+            // place saved: Astra's review, 2026-11-29.)
+            let target = self.saved_location(&p);
+            let place_ok = minimized || shown.is_none() || shown == Some(target);
             let ok = place_ok && workspace == p.workspace && minimized == p.minimized && (shown.is_none() || wanted_display.is_none() || on == wanted_display);
             if ok {
                 same += 1;
@@ -1025,7 +1125,7 @@ impl<B: Backend + 'static> AnvilState<B> {
             let tiled = self.auto_tiled(&window) || self.groups.mates(&window).iter().any(|m| self.auto_tiled(m));
             warn!(
                 window = window.id(), app_id = window.app_id(), title = %window.title(),
-                was = ?(p.x, p.y, p.workspace, p.minimized, &wanted_display),
+                was = ?(target.x, target.y, p.workspace, p.minimized, &wanted_display),
                 now = ?(shown.map(|l| (l.x, l.y)), workspace, minimized, &on),
                 tiled,
                 "came back from the restart other than it was"
@@ -1038,7 +1138,7 @@ impl<B: Backend + 'static> AnvilState<B> {
                 self.move_to_workspace(&window, p.workspace);
             }
             if !p.minimized && !minimized && self.space.element_location(&window).is_some() {
-                self.space.map_element(window.clone(), Point::from((p.x, p.y)), false);
+                self.space.map_element(window.clone(), target, false);
                 self.keep_children_above();
             }
             fixed += 1;
@@ -1049,9 +1149,59 @@ impl<B: Backend + 'static> AnvilState<B> {
     }
 }
 
+/// How far a display saved at `then` has moved, being at `now`: what was
+/// saved on it moves as much.
+pub(crate) fn display_shift(then: Point<i32, smithay::utils::Logical>, now: Point<i32, smithay::utils::Logical>) -> Point<i32, smithay::utils::Logical> {
+    now - then
+}
+
+/// Where a child window of `size` goes over its parent `parent` (both
+/// as the space has them, their tabs over them): across the parent's
+/// middle, its top a quarter down the parent less a third of its own
+/// height, but never on the parent's tab: at least a tab and 8 points
+/// under the parent's top, so the parent's tab stays whole behind it
+/// (at the parent's top, a short parent's tab ran on from the alert's,
+/// "Erase|ks ⧉": Opus's look, 2026-11-28).
+pub(crate) fn over_parent(parent: smithay::utils::Rectangle<i32, smithay::utils::Logical>, size: smithay::utils::Size<i32, smithay::utils::Logical>) -> Point<i32, smithay::utils::Logical> {
+    let x = parent.loc.x + (parent.size.w - size.w) / 2;
+    let under_tab = parent.loc.y + olo_theme::deco::TAB_HEIGHT + 8;
+    Point::from((x, (parent.loc.y + parent.size.h / 4 - size.h / 3).max(under_tab)))
+}
+
 #[cfg(test)]
 mod tests {
+
+    /// What was saved on a display moves as far as the display has: a part
+    /// zoom's own frame with it, as its place (Astra's review, 2026-11-29:
+    /// kept as saved, Restore took it to the display now where its own
+    /// was).
+    #[test]
+    fn what_was_saved_on_a_display_moves_with_it() {
+        let then = smithay::utils::Point::from((0, 0));
+        let now = smithay::utils::Point::from((1920, 0));
+        let shift = super::display_shift(then, now);
+        let own = smithay::utils::Point::<i32, smithay::utils::Logical>::from((300, 200));
+        assert_eq!(own + shift, smithay::utils::Point::from((2220, 200)));
+        assert_eq!(super::display_shift(now, now), smithay::utils::Point::from((0, 0)), "not moved: as saved");
+    }
+
     use super::*;
+
+    /// A child goes across its parent's middle, a quarter down it, and
+    /// never on the parent's tab: under a short parent, a tab and 8 points
+    /// under the parent's top (Opus's look, 2026-11-28: the alert's tab
+    /// at the parent's top cut the parent's short).
+    #[test]
+    fn a_child_never_covers_its_parents_tab() {
+        use smithay::utils::{Rectangle, Size};
+        let parent = |h: i32| Rectangle::new(Point::from((100, 200)), Size::from((240, h)));
+        let alert = Size::from((400, 150));
+        let short = over_parent(parent(100), alert);
+        assert_eq!(short, Point::from((100 + (240 - 400) / 2, 200 + olo_theme::deco::TAB_HEIGHT + 8)), "under the short parent's tab");
+        let tall = over_parent(Rectangle::new(Point::from((0, 0)), Size::from((1000, 900))), alert);
+        assert_eq!(tall, Point::from((300, 900 / 4 - 50)), "a quarter down a tall one");
+        assert!(tall.y >= olo_theme::deco::TAB_HEIGHT + 8);
+    }
 
     /// Windows that went just before app_server did keep their places
     /// among those still showing, whatever of them went and in whatever
@@ -1114,5 +1264,21 @@ mod tests {
         let saved = serde_json::to_string(&[Placement { showing: Some(1), displays, ..list[0].clone() }]).unwrap();
         let map = showing(&serde_json::from_slice::<Vec<Placement>>(saved.as_bytes()).unwrap(), 4);
         assert_eq!((map.get("eDP-1"), map.get("Dell Inc. DELL S2425HS 8K08534"), map.get(EVERY)), (Some(&1), Some(&3), None));
+    }
+
+    /// A window zoomed to a part of its display is saved so, with its own
+    /// frame to go back to, and comes back so; one saved before either was
+    /// kept comes back with neither (Astra's review, 2026-11-29).
+    #[test]
+    fn a_part_zoom_comes_back_with_its_own_frame() {
+        let old = r#"[{"app_id":"olo.tracker","title":"Home","x":200,"y":600,"workspace":2,"minimized":false,"focused":true,"at":1}]"#;
+        let list: Vec<Placement> = serde_json::from_str(old).unwrap();
+        assert_eq!((list[0].to_part, list[0].own_frame), (None, None));
+        let zoomed = Placement { to_part: Some(0.5), own_frame: Some((48, 40, 600, 400)), ..list[0].clone() };
+        let saved = serde_json::to_string(&[zoomed]).unwrap();
+        let back: Vec<Placement> = serde_json::from_str(&saved).unwrap();
+        assert_eq!((back[0].to_part, back[0].own_frame), (Some(0.5), Some((48, 40, 600, 400))));
+        // (Not zoomed: nothing more written.)
+        assert!(!serde_json::to_string(&list[0]).unwrap().contains("to_part"));
     }
 }

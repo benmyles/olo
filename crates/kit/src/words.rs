@@ -11,6 +11,21 @@ pub use olo_kit_base::words::*;
 
 use crate::SharedString;
 
+/// A command's words as the kit's buttons and menus show them: ending in
+/// the one ellipsis character (…) where they were written with three full
+/// stops ("Open..."), as every other Olo label and text cut short ends
+/// ("The buttons use three wider-spaced ASCII periods (`...`), whereas the
+/// truncated note right beside `Edit Account...` ends with a noticeably
+/// tighter single-glyph ellipsis": Gemini 4 Neon's look, 2026-11-26).
+/// Only at the end, as a command's ellipsis is: a name with dots inside
+/// it, and an ellipsis of four or more stops, is as it was written.
+pub fn ellipsis(text: SharedString) -> SharedString {
+    match text.strip_suffix("...") {
+        Some(rest) if !rest.is_empty() && !rest.ends_with('.') => SharedString::from(format!("{rest}…")),
+        _ => text,
+    }
+}
+
 /// `text` as a widget shows it: a literal in the language chosen (the
 /// same string, in English and where the language has no word for it:
 /// nothing is made); anything else as it is.
@@ -78,5 +93,25 @@ pub fn of_text(text: &str) -> SharedString {
     match lookup(text) {
         Some(said) => SharedString::new(said),
         None => SharedString::new(text.to_owned()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Three full stops at a command's end are the one ellipsis; dots
+    /// anywhere else, an ellipsis already, or more than three are as
+    /// written.
+    #[test]
+    fn a_commands_three_stops_are_one_ellipsis() {
+        let shown = |t: &'static str| ellipsis(SharedString::from(t)).to_string();
+        assert_eq!(shown("Open..."), "Open…");
+        assert_eq!(shown("Edit Account..."), "Edit Account…");
+        assert_eq!(shown("Open…"), "Open…");
+        assert_eq!(shown("notes...txt"), "notes...txt");
+        assert_eq!(shown("Wait...."), "Wait....");
+        assert_eq!(shown("..."), "...");
+        assert_eq!(shown("Save"), "Save");
     }
 }

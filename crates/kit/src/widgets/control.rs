@@ -43,6 +43,8 @@ pub struct Control {
     /// Not enabled, it draws its own look for that, unfaded
     /// (`Control::unfaded`).
     unfaded: bool,
+    /// What it shows at rest, in from its sides (`Control::agent_inset`).
+    agent_inset: (f32, f32),
 }
 
 /// A control `width` by `height`, drawn by `paint`.
@@ -63,6 +65,7 @@ pub fn control(id: impl Into<ElementId>, width: f32, height: f32, paint: impl Fn
         shrinks: false,
         tip: None,
         unfaded: false,
+        agent_inset: (0.0, 0.0),
     }
 }
 
@@ -145,6 +148,15 @@ impl Control {
         self.shrinks = true;
         self
     }
+
+    /// Agents (and the layout lint) read it as what it shows at rest,
+    /// `left` and `right` points in from where it takes clicks: a flat
+    /// button's words or mark, its face reaching past them
+    /// (`InteractiveElement::agent_inset`).
+    pub fn agent_inset(mut self, left: f32, right: f32) -> Self {
+        self.agent_inset = (left, right);
+        self
+    }
 }
 
 impl IntoElement for Control {
@@ -165,7 +177,10 @@ impl IntoElement for Control {
             .w(self.width)
             .h(self.height)
             .flex_shrink_0()
-            .disabled(!self.enabled);
+            .disabled(!self.enabled)
+            // (Come under a still pointer since a click there, it isn't
+            // that click's second press: `InteractiveElement::guards_clicks`.)
+            .guards_clicks();
         if self.unfaded {
             element = element.unfaded();
         }
@@ -187,13 +202,22 @@ impl IntoElement for Control {
             }
         }
         if let Some((role, name, checked)) = self.node {
-            element = element.agent(role, name).agent_checked(checked).agent_clickable(true);
+            element = element.agent(role, name).agent_checked(checked).agent_clickable(true).agent_inset(self.agent_inset.0, self.agent_inset.1);
             if let Some(value) = self.value {
                 element = element.agent_value(value);
             }
         }
         if let Some(f) = self.on_click {
-            element = element.on_click(move |event, cx| f(event, cx));
+            // A primary click or the keyboard's (Space, Return for a
+            // default button): a right press and release is a context
+            // menu's, never a press of the button under it (Notifications'
+            // buttons had heard one as a click: `ClickEvent::standard_click`,
+            // now every control's).
+            element = element.on_click(move |event, cx| {
+                if event.standard_click() {
+                    f(event, cx)
+                }
+            });
         }
         if let Some(text) = self.tip {
             element = crate::tip::on(element, format!("{tip_key:?}"), text);

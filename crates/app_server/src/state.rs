@@ -138,6 +138,9 @@ pub struct AnvilState<BackendData: Backend + 'static> {
     /// or back, changes it, and windows arranged in it follow
     /// (`deskbar_drew`).
     pub usable_was: std::collections::HashMap<String, Rectangle<i32, Logical>>,
+    /// Where windows go on each display, as last told
+    /// (`Event::UsableAreasChanged`, `tell_usable_areas`).
+    pub usable_told: Vec<olo_protocol::UsableArea>,
     /// Each menu's (popup grab's) saved keyboard focus and clipboard
     /// grace, by the menu (`shell::MenuBook`): what had the keyboard as it
     /// began, for when it goes (the grab itself remembers only the menu's
@@ -185,6 +188,11 @@ pub struct AnvilState<BackendData: Backend + 'static> {
     pub held_stop: Option<(WlSurface, std::time::Instant)>,
     /// A `repoint` waits for the end of this turn of the loop.
     pub repoint_queued: bool,
+    /// The pointer's focus is being set where the pointer already is
+    /// (what's under it changed: a window shown or moved under it, a
+    /// display's windows put back), not because it moved: what it comes
+    /// into isn't told it was brought there (`focus::PointerFocusTarget`).
+    pub repointing: bool,
     /// Programs controlling the computer over libei (`remote.rs`).
     pub remote: crate::remote::Remote,
     /// When the pacer last sent a move.
@@ -1309,6 +1317,7 @@ impl<BackendData: Backend + 'static> AnvilState<BackendData> {
             space: Space::default(),
             popups: PopupManager::default(),
             usable_was: Default::default(),
+            usable_told: Vec::new(),
             menus: Default::default(),
             popup_grab: None,
             pacer: Default::default(),
@@ -1321,6 +1330,7 @@ impl<BackendData: Backend + 'static> AnvilState<BackendData> {
             scroll_direction: (smithay::backend::input::AxisRelativeDirection::Identical, smithay::backend::input::AxisRelativeDirection::Identical),
             held_stop: None,
             repoint_queued: false,
+            repointing: false,
             remote: Default::default(),
             last_paced_move: None,
             compositor_state,

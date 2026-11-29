@@ -364,10 +364,28 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             w.meta().moved_on_purpose.set(true);
         }
         let workspaces = self.settings.workspace_count.max(1);
+        // (A part zoom's own frame to go back to, taken before Focus or
+        // full screen is left below: left first, the screen-sized buffer
+        // the window still had was taken for it: Astra's review,
+        // 2026-11-29.)
+        let own_before = if matches!(shortcut, S::ZoomTo75 | S::ZoomTo50) { focused.as_ref().and_then(|w| self.own_frame_before_leaving(w)) } else { None };
         // Arranging leaves Focus mode (which zooms every window) first.
         if matches!(
             shortcut,
-            S::Tile(_) | S::ZoomVertical | S::ZoomHorizontal | S::Restore | S::RestoreOrHide | S::Center | S::TileAll | S::ZoomAll | S::CascadeAll | S::FanOut | S::CascadeOthers | S::FanOutOthers
+            S::Tile(_)
+                | S::ZoomVertical
+                | S::ZoomHorizontal
+                | S::ZoomTo75
+                | S::ZoomTo50
+                | S::Restore
+                | S::RestoreOrHide
+                | S::Center
+                | S::TileAll
+                | S::ZoomAll
+                | S::CascadeAll
+                | S::FanOut
+                | S::CascadeOthers
+                | S::FanOutOthers
         ) {
             self.arranging(focused.as_ref().and_then(|w| self.window_output(w)));
         }
@@ -649,7 +667,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
                     self.resize_toward(&w, dir);
                 }
             }
-            S::Tile(_) | S::Zoom | S::ZoomVertical | S::ZoomHorizontal | S::Restore | S::RestoreOrHide | S::Center | S::Hide | S::NextDisplay | S::PreviousDisplay => {
+            S::Tile(_) | S::Zoom | S::ZoomVertical | S::ZoomHorizontal | S::ZoomTo75 | S::ZoomTo50 | S::Restore | S::RestoreOrHide | S::Center | S::Hide | S::NextDisplay | S::PreviousDisplay => {
                 let Some(w) = focused else { return };
                 // Windows' ⊞↓: a window arranged goes back to its own
                 // size, one at its own size hides.
@@ -685,6 +703,21 @@ impl<BackendData: Backend> AnvilState<BackendData> {
                         if !self.auto_zoom_along(&w, axis) {
                             self.toggle_zoom_along(&w, axis);
                         }
+                    }
+                    // To a part of the display, in its middle: a tile
+                    // floats over the tiles first (Ben, 2026-11-20: "if
+                    // in tiling mode and it's not already a floated
+                    // window choosing that should float it too").
+                    S::ZoomTo75 | S::ZoomTo50 => {
+                        // (Its own frame as it is before floating: what
+                        // Restore takes it back to; as it was before Focus
+                        // or full screen was left, above.)
+                        let own = own_before.or_else(|| self.own_frame(&w));
+                        if self.auto_tiled(&w) {
+                            self.set_floating(&w, Some(true));
+                        }
+                        let part = if shortcut == S::ZoomTo75 { 0.75 } else { 0.5 };
+                        self.glided(|s| s.zoom_to_part(&w, part, own));
                     }
                     // A tile given its own frame floats over the tiles.
                     S::Restore | S::Center => {
@@ -1023,6 +1056,58 @@ impl<BackendData: Backend> AnvilState<BackendData> {
                     keyboard.set_focus(self, None, serial);
                 }
             };
+        }
+    }
+
+    /// What the pointer is over if it isn't window `window` (its surface,
+    /// a subsurface or menu of it, its tab or frame), said for an error
+    /// ("window 12 “Untitled”", "Deskbar", "nothing"); None where it is
+    /// (`SyntheticEvent::ButtonOn`). As `hints::clicks_reach` asks it of
+    /// a hint's target.
+    pub fn pointer_misses(&mut self, window: olo_protocol::WindowId) -> Option<String> {
+        // (Who a press goes to: the pointer's focus as a press finds it,
+        // the surface under it, brought up to date; or, while a grab holds
+        // the pointer (a button held down in another window), the grab's,
+        // whatever is under it: Astra's review, 2026-11-28.)
+        self.repoint();
+        // (What app_server draws itself takes a press before any window
+        // does: the window switcher over one of its windows, the overview
+        // of the windows. Let through, the press chose a switcher's window
+        // and the one named had none: Astra's review, 2026-11-29.)
+        if self.twitch.is_some() && self.twitch_cell_at(self.pointer.current_location()).is_some() {
+            return Some("the window switcher".into());
+        }
+        if self.overview.as_ref().is_some_and(|o| !o.leaving()) {
+            return Some("the overview of the windows".into());
+        }
+        let Some(under) = self.pointer.current_focus() else { return Some("nothing".into()) };
+        let owner = match &under {
+            PointerFocusTarget::SSD(ssd) => Some(ssd.0.clone()),
+            PointerFocusTarget::WlSurface(surface) => {
+                // Up from subsurfaces and popups to the window or layer.
+                let mut s = surface.clone();
+                for _ in 0..16 {
+                    if let Some(parent) = smithay::wayland::compositor::get_parent(&s) {
+                        s = parent;
+                    } else if let Some(root) = self.popups.find_popup(&s).and_then(|p| smithay::desktop::find_popup_root_surface(&p).ok()) {
+                        s = root;
+                    } else {
+                        break;
+                    }
+                }
+                match self.window_for_surface(&s) {
+                    Some(w) => Some(w),
+                    None => {
+                        let layer = self.space.outputs().find_map(|o| layer_map_for_output(o).layer_for_surface(&s, WindowSurfaceType::TOPLEVEL).map(|l| l.namespace().to_owned()));
+                        return Some(layer.map_or_else(|| "another surface".to_owned(), |name| format!("the {name} layer")));
+                    }
+                }
+            }
+        };
+        match owner {
+            Some(w) if w.id() == window => None,
+            Some(w) => Some(format!("window {} “{}”", w.id(), w.title())),
+            None => Some("nothing".into()),
         }
     }
 
@@ -1401,6 +1486,24 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         handle.down(self, under, &DownEvent { slot: touch_slot, location: touch_location, serial, time });
     }
 
+    /// The finger in `slot` lifted where what it was put down by has gone:
+    /// the pointer it was is let go (its button, if a drag pressed it),
+    /// with no tap made on what's there now; else lifted as any.
+    fn touch_forget(&mut self, slot: input::TouchSlot, time: InputTime) {
+        let id = i32::from(slot);
+        if let Some(tp) = self.touch_pointer
+            && tp.scroll.is_none()
+            && tp.slot == id
+        {
+            if tp.pressed {
+                self.pointer_button(BTN_LEFT, wl_pointer::ButtonState::Released, time);
+            }
+            self.touch_pointer = None;
+            return;
+        }
+        self.touch_up(slot, time);
+    }
+
     fn touch_up(&mut self, slot: input::TouchSlot, time: InputTime) {
         let id = i32::from(slot);
         if let Some(mut tp) = self.touch_pointer {
@@ -1730,7 +1833,9 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         let location = pointer.current_location();
         let under = self.surface_under(location);
         if under != pointer.current_focus_at() {
+            self.repointing = true;
             pointer.motion(self, under, &MotionEvent { location, serial: SCOUNTER.next_serial(), time: InputTime::now() });
+            self.repointing = false;
             pointer.frame(self);
         }
         self.timings.phase("repoint", t);
@@ -1767,7 +1872,10 @@ impl<BackendData: Backend> AnvilState<BackendData> {
     pub fn warp_pointer(&mut self, pos: Point<f64, Logical>) {
         let under = self.surface_under(pos);
         let pointer = self.pointer.clone();
+        // (Not brought anywhere: its display went.)
+        self.repointing = true;
         pointer.motion(self, under, &MotionEvent { location: pos, serial: SCOUNTER.next_serial(), time: InputTime::now() });
+        self.repointing = false;
         pointer.frame(self);
     }
 
@@ -1800,21 +1908,28 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         }
     }
 
-    pub fn synthetic_input(&mut self, event: olo_protocol::SyntheticEvent) {
+    /// Makes `event` as input. False where it can't be made as it is (what
+    /// it names, a window to move or put a finger down by, is gone): not
+    /// kept as made (`ipc::PutDown`).
+    pub fn synthetic_input(&mut self, event: olo_protocol::SyntheticEvent) -> bool {
         use olo_protocol::SyntheticEvent as S;
         // (A sensor's reading, not input: nothing wakes for it.)
         if let S::Presence { present, attentive } = event {
             self.presence_changed(olo_system::presence::Presence { present, attentive });
-            return;
+            return true;
+        }
+        if !deliverable(&event, |window| crate::render::content_origin(&self.space, window).is_some()) {
+            return false;
         }
         // As real input wakes the displays (`process_input_event`).
         let before = self.pointer.current_location();
         let pointing = matches!(event, S::Move { .. } | S::MoveBy { .. } | S::MoveOn { .. } | S::Scroll { .. } | S::Touch { .. });
         // (Counted as real input is, for Activity Monitor ▸ Inputs.)
         let counted = match &event {
-            S::Button { pressed: true, .. } | S::Touch { phase: olo_protocol::TouchPhase::Down, .. } => Some(crate::input_counts::Input::Click),
+            S::Button { pressed: true, .. } | S::ButtonOn { pressed: true, .. } | S::Touch { phase: olo_protocol::TouchPhase::Down, .. } => Some(crate::input_counts::Input::Click),
             S::Key { pressed: true, .. } | S::Keysym { pressed: true, .. } => Some(crate::input_counts::Input::Key),
             S::Scroll { .. } | S::Wheel { .. } => Some(crate::input_counts::Input::Scroll),
+            S::Swipe { .. } => Some(crate::input_counts::Input::Gesture),
             _ => None,
         };
         if let Some(what) = counted {
@@ -1826,6 +1941,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         } else {
             self.backend_data.wake(None);
         }
+        true
     }
 
     fn synthetic_input_inner(&mut self, event: olo_protocol::SyntheticEvent) {
@@ -1846,6 +1962,15 @@ impl<BackendData: Backend> AnvilState<BackendData> {
                 if let Some(at) = crate::render::content_origin(&self.space, window) {
                     self.synthetic_input_inner(S::Move { x: at.x as f64 + x, y: at.y as f64 + y });
                 }
+            }
+            // (Where the pointer is over `window`: `Request::Synthetic`
+            // looked before it came here.)
+            S::ButtonOn { button, pressed, .. } => self.synthetic_input_inner(S::Button { button, pressed }),
+            // A whole swipe, as a touchpad's would come.
+            S::Swipe { fingers, dx, dy } => {
+                pointer.gesture_swipe_begin(self, &GestureSwipeBeginEvent { serial, time, fingers });
+                pointer.gesture_swipe_update(self, &GestureSwipeUpdateEvent { time, delta: (dx, dy).into() });
+                pointer.gesture_swipe_end(self, &GestureSwipeEndEvent { serial: SCOUNTER.next_serial(), time, cancelled: false });
             }
             S::Keysym { keysym, pressed } => {
                 let _ = (serial, time, pointer);
@@ -1919,6 +2044,20 @@ impl<BackendData: Backend> AnvilState<BackendData> {
                 // control).
                 let _ = pointer;
                 let slot = input::TouchSlot::from(Some(slot));
+                // A finger lifted by its slot, wherever it went down: by a
+                // window that has gone since too (looked up first, it was
+                // left down, and the next tap read as a second finger), a
+                // tap it was making let go of, not clicked on what's there
+                // now (Astra's review, 2026-11-29).
+                if matches!(phase, olo_protocol::TouchPhase::Up) {
+                    if window.is_some_and(|w| crate::render::content_origin(&self.space, w).is_none()) {
+                        self.touch_forget(slot, time);
+                    } else {
+                        self.touch_up(slot, time);
+                    }
+                    self.touch_frame();
+                    return;
+                }
                 let origin = match window {
                     Some(w) => match crate::render::content_origin(&self.space, w) {
                         Some(o) => o.to_f64(),
@@ -2067,7 +2206,10 @@ impl AnvilState<UdevData> {
                         crate::shell::fixup_positions(&mut self.space, &self.settings.display, pointer_location);
                         let pointer = self.pointer.clone();
                         let under = self.surface_under(pointer_location);
+                        // (The windows put back under a still pointer.)
+                        self.repointing = true;
                         pointer.motion(self, under, &MotionEvent { location: pointer_location, serial: SCOUNTER.next_serial(), time: InputTime::now() });
+                        self.repointing = false;
                         pointer.frame(self);
                         self.backend_data.reset_buffers(&output);
                     }
@@ -2091,7 +2233,10 @@ impl AnvilState<UdevData> {
                         crate::shell::fixup_positions(&mut self.space, &self.settings.display, pointer_location);
                         let pointer = self.pointer.clone();
                         let under = self.surface_under(pointer_location);
+                        // (The windows put back under a still pointer.)
+                        self.repointing = true;
                         pointer.motion(self, under, &MotionEvent { location: pointer_location, serial: SCOUNTER.next_serial(), time: InputTime::now() });
+                        self.repointing = false;
                         pointer.frame(self);
                         self.backend_data.reset_buffers(&output);
                     }
@@ -2559,4 +2704,37 @@ pub struct TouchPointer {
     /// Where the two were as the second came, and what they do.
     pub started: [Point<f64, Logical>; 2],
     pub two: TwoFingers,
+}
+
+/// Whether a synthetic `event` can be made as it is: what it names is
+/// there (`there`: whether a window is), for a move over a window or a
+/// finger put down or moved by one. A finger lifted is always (by its
+/// slot), as is everything else.
+fn deliverable(event: &olo_protocol::SyntheticEvent, there: impl Fn(olo_protocol::WindowId) -> bool) -> bool {
+    use olo_protocol::{SyntheticEvent as S, TouchPhase as P};
+    match event {
+        S::MoveOn { window, .. } => there(*window),
+        S::Touch { window: Some(w), phase: P::Down | P::Motion, .. } => there(*w),
+        _ => true,
+    }
+}
+
+#[cfg(test)]
+mod deliverable_tests {
+    use olo_protocol::{SyntheticEvent as S, TouchPhase as P};
+
+    /// A finger put down or moved by a window that has gone isn't made (and
+    /// so isn't kept as down); one lifted is, by its slot, gone or not
+    /// (Astra's review, 2026-11-29).
+    #[test]
+    fn a_finger_by_a_window_gone_goes_down_nowhere_and_lifts_all_the_same() {
+        let touch = |phase| S::Touch { slot: 0, phase, x: 1.0, y: 1.0, window: Some(9) };
+        let gone = |_| false;
+        assert!(!super::deliverable(&touch(P::Down), gone), "down by a window gone: not made");
+        assert!(!super::deliverable(&touch(P::Motion), gone));
+        assert!(super::deliverable(&touch(P::Up), gone), "lifted by its slot, always");
+        assert!(super::deliverable(&touch(P::Down), |_| true));
+        assert!(!super::deliverable(&S::MoveOn { window: 9, x: 1.0, y: 1.0 }, gone));
+        assert!(super::deliverable(&S::Key { key: 30, pressed: true }, gone));
+    }
 }

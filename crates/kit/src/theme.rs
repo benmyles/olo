@@ -2,19 +2,63 @@
 //! has it, light or dark) every window draws from, its icon set, the keyboard profile (for menus'
 //! keys, `olo_kit_base::keys`), and the person's choice of how text is
 //! drawn on each display (Preferences ▸ Display,
-//! `olo_protocol::panels`). A thread listens for app_server's events (it
-//! sleeps until one comes); when the look changes, every window draws
-//! itself again. Outside Olo (no `$OLO_SOCKET`), the default look, or
+//! `olo_protocol::panels`), and where windows go on each display (what a
+//! window that fits what it shows fits in: [`usable_area_in`]). A thread
+//! listens for app_server's events (it sleeps until one comes); when the
+//! look changes, every window draws itself again. Outside Olo (no `$OLO_SOCKET`), the default look, or
 //! the one `$OLO_LOOK` (a theme's id) and `$OLO_THEME` (`light`, `dark`)
 //! name.
 
 use std::{sync::Arc, time::Duration};
 
-use olo_protocol::{Appearance, Client, Event, EventKind, OutputInfo, Reply, Request};
+use olo_protocol::{Appearance, Client, Event, EventKind, OutputInfo, Reply, Request, UsableArea};
 use olo_sync::RwLock;
 use olo_theme::{Palette, ThemeMode};
 
 static PALETTE: RwLock<Option<Arc<Palette>>> = RwLock::new(None);
+
+/// Where windows go on each display, as app_server last said
+/// (`Request::UsableAreas`, `Event::UsableAreasChanged`): empty until it
+/// has, or from an app_server that doesn't say.
+static USABLE: RwLock<Vec<UsableArea>> = RwLock::new(Vec::new());
+
+/// The room for windows on the display whose bounds (in the desktop's
+/// points) are `display`: all of it but Deskbar's column and its gap (all
+/// of its width with Deskbar folded away) and the panels' zones, as
+/// app_server last said. None until it has said.
+pub(crate) fn usable_area_in(display: olo_interface::Bounds<olo_interface::Pixels>) -> Option<olo_protocol::Frame> {
+    let (x, y) = (f32::from(display.origin.x), f32::from(display.origin.y));
+    let (w, h) = (f32::from(display.size.width), f32::from(display.size.height));
+    // (The one whose middle is on that display: an area is always within
+    // its own.)
+    let on = |a: &olo_protocol::Frame| {
+        let (mx, my) = (a.x as f32 + a.width as f32 / 2.0, a.y as f32 + a.height as f32 / 2.0);
+        (x..x + w).contains(&mx) && (y..y + h).contains(&my)
+    };
+    USABLE.read().unwrap_or_else(|e| e.into_inner()).iter().map(|u| u.area).find(on)
+}
+
+/// Where windows go, asked on `client` (None: an app_server that doesn't
+/// say).
+fn usable_areas(client: &mut Client) -> Option<Vec<UsableArea>> {
+    match client.request(&Request::UsableAreas).ok()? {
+        Reply::UsableAreas { areas } => Some(areas),
+        _ => None,
+    }
+}
+
+/// Where windows go now, kept: if it changed, the windows that fit what
+/// they show fit it again (their frames, each on its looper).
+fn apply_usable(areas: Vec<UsableArea>) {
+    {
+        let mut kept = USABLE.write().unwrap_or_else(|e| e.into_inner());
+        if *kept == areas {
+            return;
+        }
+        *kept = areas;
+    }
+    olo_interface::all_windows(|cx| cx.send_root::<crate::app::Frame>(crate::app::FrameMessage::Displays));
+}
 
 /// The palette windows draw in. From any thread: a looper reads it as it
 /// draws, and is told to draw again when it changes.
@@ -104,21 +148,35 @@ pub(crate) fn init() {
                 {
                     olo_interface::refresh_all_windows();
                 }
-                if let Ok(client) = Client::connect()
-                    && let Ok(events) = client.into_events_of(&[EventKind::Settings, EventKind::Outputs])
-                {
-                    for event in events {
-                        match event {
-                            Ok(Event::SettingsChanged { settings }) => look(settings),
-                            // (Displays come, go and move often: drawn
-                            // again, everything afresh, only when text is
-                            // to be drawn otherwise.)
-                            Ok(Event::OutputsChanged { outputs }) => {
-                                if apply_outputs(&outputs) {
-                                    olo_interface::refresh_all_windows();
+                // (Where windows go, followed only where app_server says:
+                // one from before it would refuse the kind, and the look
+                // would go unfollowed.)
+                // (From one that doesn't say, none: a restarted older one's
+                // displays aren't the last one's.)
+                // (Asked and followed on one connection: asked of an
+                // app_server that went and followed on its replacement,
+                // the kind went unasked and where windows go stayed
+                // unknown: Astra's review, 2026-11-29.)
+                if let Ok(mut client) = Client::connect() {
+                    let usable = usable_areas(&mut client);
+                    let follows_usable = usable.is_some();
+                    apply_usable(usable.unwrap_or_default());
+                    let kinds: &[EventKind] = if follows_usable { &[EventKind::Settings, EventKind::Outputs, EventKind::UsableAreas] } else { &[EventKind::Settings, EventKind::Outputs] };
+                    if let Ok(events) = client.into_events_of(kinds) {
+                        for event in events {
+                            match event {
+                                Ok(Event::SettingsChanged { settings }) => look(settings),
+                                // (Displays come, go and move often: drawn
+                                // again, everything afresh, only when text is
+                                // to be drawn otherwise.)
+                                Ok(Event::OutputsChanged { outputs }) => {
+                                    if apply_outputs(&outputs) {
+                                        olo_interface::refresh_all_windows();
+                                    }
                                 }
+                                Ok(Event::UsableAreasChanged { areas }) => apply_usable(areas),
+                                _ => continue,
                             }
-                            _ => continue,
                         }
                     }
                 }
@@ -165,4 +223,24 @@ fn apply_outputs(outputs: &[OutputInfo]) -> bool {
         olo_interface::set_display_hdr(&o.name, o.hdr == Some(true));
     }
     changed
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use olo_interface::{Bounds, point, px, size};
+
+    /// A window's display (its bounds, in the desktop's points) finds its
+    /// own room for windows among what app_server said: the area whose
+    /// middle is on it; none for a display it said nothing of.
+    #[test]
+    fn a_display_finds_its_own_usable_area() {
+        let area = |x, w| olo_protocol::Frame { x, y: 0, width: w, height: 800 };
+        *USABLE.write().unwrap() = vec![UsableArea { output: "eDP-1".into(), area: area(0, 1104) }, UsableArea { output: "DP-1".into(), area: area(1280, 1920) }];
+        let display = |x: f32, w: f32| Bounds::new(point(px(x), px(0.0)), size(px(w), px(800.0)));
+        assert_eq!(usable_area_in(display(0.0, 1280.0)), Some(area(0, 1104)));
+        assert_eq!(usable_area_in(display(1280.0, 1920.0)), Some(area(1280, 1920)));
+        assert_eq!(usable_area_in(display(-1920.0, 1920.0)), None);
+        USABLE.write().unwrap().clear();
+    }
 }

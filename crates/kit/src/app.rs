@@ -299,6 +299,9 @@ pub struct Frame {
     fit: Option<Fit>,
     /// A control lit to say "here" (`spotlight`): where, and since when.
     lit: Option<(Bounds<Pixels>, Instant)>,
+    /// It draws the window's menu bar itself, over what it scrolls
+    /// (`menu::BarPinned`).
+    bar_pinned: bool,
 }
 
 /// A window that follows what it shows: its size as designed, what its
@@ -322,6 +325,13 @@ struct Fit {
     scrolls: (bool, bool),
     /// What it waits for before it's first shown ([`hold_first_show`]).
     first: Arc<FirstShow>,
+    /// Whether the compositor held its size as it last followed what it
+    /// shows: held another way since (put in a tile, let go of), it
+    /// follows again.
+    held: bool,
+    /// The room it last fitted in ([`frame_room`]): another since (put on
+    /// another display, Deskbar folded away there), it fits again.
+    room: (f32, f32),
 }
 
 /// What a window's frame is told.
@@ -335,6 +345,15 @@ pub enum FrameMessage {
     HoldLetGo,
     /// A display came or went: the room there is may be another.
     Displays,
+    /// The bar it pins over what it scrolls has other titles, or none
+    /// (`menu::BarPinned`): drawn again, and followed (no bar, nothing
+    /// to pin).
+    BarChanged,
+    /// A menu of the window's bar opened or went where the bar's own
+    /// element isn't known yet (opened by its title for an agent or a
+    /// test, before any pointer was on the bar): its bar said again by
+    /// what shows it, so its open title is lit (`menu::repaint_bar`).
+    BarOpened,
     /// What it shows needs this height (`set_content_height`).
     ContentHeight(Option<f32>),
     /// A control here is lit for a moment (`spotlight::show`).
@@ -466,10 +485,14 @@ fn scrolls_at(design: (f32, f32), narrowest: f32, fixed: bool, now: Size<Pixels>
 /// Room left above a window's tab and around it on a screen.
 const SCREEN_EDGES: f32 = 64.0;
 
+/// A window's frame, both sides together (app_server's decorator: 5
+/// points each side).
+const WINDOW_SIDES: f32 = 2.0 * 5.0;
+
 /// Room across a screen that isn't a window's: Deskbar's column, the gap
 /// beside it (app_server's `usable_area`, which windows stop at as on
 /// BeOS) and a window's frame each side.
-const BESIDE_DESKBAR: f32 = crate::metrics::DESKBAR_WIDTH + 4.0 + 2.0 * 5.0;
+const BESIDE_DESKBAR: f32 = crate::metrics::DESKBAR_WIDTH + 4.0 + WINDOW_SIDES;
 
 /// The height of the smallest screen Olo is made for (1280 × 800), in
 /// points.
@@ -499,6 +522,45 @@ pub fn screen_room_across() -> f32 {
 fn room_across(width: f32) -> f32 {
     let beside = BESIDE_DESKBAR.max(SCREEN_EDGES);
     width.max(320.0 + beside) - beside
+}
+
+/// The room a window that fits what it shows has (across, down): once
+/// it's on a display whose room for windows app_server has said (its
+/// usable area: all of it but Deskbar's column and its gap, so all of its
+/// width with Deskbar folded away), that room less the window's frame
+/// each side; until then, the narrowest display's less Deskbar's column
+/// ([`screen_room_across`]: a window opened before it's placed fits
+/// wherever it goes). As tall as [`screen_room`], and no taller than the
+/// usable area's height allows (`room_down_in`) where that's known.
+/// (Folded away, Deskbar's room was kept from fitted panels: Astra,
+/// 2026-11-28.)
+fn frame_room(cx: &olo_interface::WindowCx) -> (f32, f32) {
+    let estimate = (screen_room_across(), screen_room());
+    // (The lint's screen is the one it gives, not this one's.)
+    #[cfg(feature = "lint")]
+    if crate::lint::room_across_for_tests().is_some() {
+        return estimate;
+    }
+    match cx.display_bounds().and_then(crate::theme::usable_area_in) {
+        // (Down, no taller than its display's room either: a panel's zone
+        // over it, 120 points of an 800-point display, left 680, and the
+        // window's 736 ran past it: Astra's review, 2026-11-28.)
+        Some(area) => (room_in(area.width as f32), estimate.1.min(room_down_in(area.height as f32))),
+        None => estimate,
+    }
+}
+
+/// The room down for a window in a usable area `height` points tall: all
+/// of it but room for its tab and edges, as [`screen_room`] leaves (never
+/// under 240).
+fn room_down_in(height: f32) -> f32 {
+    height.max(240.0 + SCREEN_EDGES) - SCREEN_EDGES
+}
+
+/// The room across for a window in a usable area `width` points wide:
+/// all of it but the window's frame (never under 320).
+fn room_in(width: f32) -> f32 {
+    (width - WINDOW_SIDES).max(320.0)
 }
 
 /// The height in points of the display `cx`'s window is on; until it's
@@ -553,6 +615,15 @@ impl Frame {
     fn follow(&mut self, cx: &mut Cx<Self>) {
         let Some(fit) = self.fit.as_mut() else { return };
         let Some(need) = fit.need else { return };
+        // (The room it fits in from now, noted before anything else: a
+        // window held back from showing still knows what it fitted for,
+        // so its body doesn't ask again, `FrameMessage::Displays`.)
+        let room = frame_room(cx);
+        fit.room = room;
+        // (And how it's held, so too: noted after the hold below, a window
+        // opened in a tile asked to follow again at every body while it
+        // was held back: Neon's review, 2026-11-28.)
+        fit.held = cx.held_state().held();
         // (Not shown at all while what it asked for as it opened is
         // still to come: `hold_first_show`.)
         if !fit.first.over.load(Ordering::SeqCst) {
@@ -572,12 +643,12 @@ impl Frame {
         // Its size the compositor's (a tile, a zoom): as given, asking
         // for nothing (and asking again once it isn't), scrolled if what
         // it shows needs more.
-        let scrolls = if cx.held_state().held() {
+        let scrolls = if fit.held {
             fit.resizing = None;
             fit.asked = None;
             scrolls_at(fit.design, fit.narrowest, fit.fixed, now, need)
         } else {
-            let ((w, h), mut scrolls) = fitted(fit.design, fit.narrowest, fit.fixed, now, need, (screen_room_across(), screen_room()));
+            let ((w, h), mut scrolls) = fitted(fit.design, fit.narrowest, fit.fixed, now, need, room);
             let off = (f32::from(now.width) - w).abs() > 0.5 || (f32::from(now.height) - h).abs() > 0.5;
             // (A size asked for and got is forgotten: sized another way
             // after (by its app: Quick Look to its next picture), it's
@@ -616,6 +687,19 @@ impl Frame {
         if fit.resizing.is_none() {
             cx.release_commit();
         }
+        // Scrolled, down or across, its menu bar stays at its top, the
+        // rest scrolled under it (`menu::BarPinned`): scrolled across
+        // with it, File and Edit went off the window's left (Neon's
+        // review, 2026-11-28).
+        let pin = (scrolls.0 || scrolls.1) && crate::menu::has_bar(cx);
+        if pin != self.bar_pinned {
+            self.bar_pinned = pin;
+            cx.window_state::<crate::menu::BarPinned>().0 = pin;
+            // (Its view's bar is nothing while pinned, its own again
+            // after: said again.)
+            self.content.invalidate(cx);
+            cx.invalidate();
+        }
     }
 }
 
@@ -625,8 +709,11 @@ impl View for Frame {
     fn message(&mut self, message: FrameMessage, cx: &mut Cx<Self>) {
         match message {
             FrameMessage::Measured(need) => {
+                // (With its bar pinned, what it lays out is the rest: the
+                // bar's height is still needed.)
+                let bar = if self.bar_pinned { crate::menu::BAR_HEIGHT } else { 0.0 };
                 if let Some(fit) = self.fit.as_mut() {
-                    fit.need = Some(need);
+                    fit.need = Some(need + bar);
                 }
                 self.follow(cx);
             }
@@ -650,6 +737,14 @@ impl View for Frame {
                     fit.asked = None;
                 }
                 self.follow(cx);
+            }
+            FrameMessage::BarChanged => {
+                cx.invalidate();
+                self.follow(cx);
+            }
+            FrameMessage::BarOpened => {
+                self.content.invalidate(cx);
+                cx.invalidate();
             }
             FrameMessage::ContentHeight(height) => {
                 if self.content_height != height {
@@ -682,6 +777,18 @@ impl View for Frame {
     }
 
     fn body(&mut self, cx: &mut Cx<Self>) -> Element {
+        // Held another way than it followed by (put in a tile at the size
+        // it had, let go of): it follows again, asking for nothing while
+        // it's held (a size it asked for before, left asked, said it was
+        // resizing for good: QA's tile check, 2026-11-28).
+        if self.fit.as_ref().is_some_and(|fit| fit.held != cx.held_state().held()) {
+            cx.after(Duration::ZERO, FrameMessage::HoldLetGo);
+        }
+        // On another display than it fitted on (its room another): it fits
+        // that one's (`frame_room`).
+        if self.fit.as_ref().is_some_and(|fit| !fit.held && fit.need.is_some() && fit.room != frame_room(cx)) {
+            cx.after(Duration::ZERO, FrameMessage::Displays);
+        }
         let shown = self.shown(cx);
         // Over all of it: a control lit to say "here" (`spotlight`).
         match self.lit {
@@ -766,6 +873,17 @@ impl Frame {
                     }
                     _ => {}
                 }
+                // ⌘, (the profile's `app.settings`) not taken by the bar:
+                // the window's own bar's first enabled settings, none if it
+                // has none enabled, and the app's only for a window with no
+                // bar (`app_menu::settings_now`; an enabled item took it as
+                // its own).
+                if crate::keys::opens_settings(&e.keystroke, olo_kit_base::keys::terminal_app())
+                    && let Some(target) = crate::app_menu::settings_now(cx)
+                {
+                    crate::app_menu::open_settings(&target);
+                    cx.stop_propagation();
+                }
             })
             .font_family(style::UI_FONT)
             .text_size(px(style::PLAIN_SIZE))
@@ -782,7 +900,12 @@ impl Frame {
             // its content needs: so as tall as the larger. One the person
             // or the app sizes: as the window, or what its content needs
             // if more.)
-            let basis = if fit.fixed { fit.design.1 } else { 0.0 };
+            // (Under a pinned bar, its room is the rest of the design's:
+            // the bar is the Frame's then, and its height is added back to
+            // what's measured, `Measured`, so counted in the basis too it
+            // was counted twice: Neon's review, 2026-11-28.)
+            let pinned = if self.bar_pinned { crate::menu::BAR_HEIGHT } else { 0.0 };
+            let basis = if fit.fixed { (fit.design.1 - pinned).max(0.0) } else { 0.0 };
             let mut laid = div()
                 .relative()
                 .w_full()
@@ -805,8 +928,10 @@ impl Frame {
                 (down, across) => {
                     // (Less the bar along its foot, scrolled across: the
                     // window's whole height left that much past the
-                    // view, scrolled to as nothing, or cut off.)
-                    let tall = (cx.viewport_size().height - px(if across { crate::widgets::SCROLL_BAR } else { 0.0 })).max(px(0.0));
+                    // view, scrolled to as nothing, or cut off. And less
+                    // the menu bar pinned over it.)
+                    let pinned = if self.bar_pinned { crate::menu::BAR_HEIGHT } else { 0.0 };
+                    let tall = (cx.viewport_size().height - px(pinned + if across { crate::widgets::SCROLL_BAR } else { 0.0 })).max(px(0.0));
                     let inside = div().min_h(tall).flex().flex_col().child(laid);
                     // (Scrolled across: laid out as narrow as it can be.)
                     let inside = if across { inside.w(px(fit.narrowest.min(fit.design.0))).flex_shrink_0() } else { inside.w_full() };
@@ -815,7 +940,12 @@ impl Frame {
                     crate::widgets::ScrollView::new(&self.scroll).border(false).vertical(down).horizontal(across).child(inside).into_element()
                 }
             };
-            return root.flex().flex_col().child(content);
+            // (The window's bar over what scrolls, pinned: `BarPinned`.)
+            let bar = if self.bar_pinned { crate::menu::pinned_bar(cx) } else { None };
+            return match bar {
+                Some(bar) => root.flex().flex_col().child(bar).child(div().flex_1().min_h_0().flex().flex_col().child(content)),
+                None => root.flex().flex_col().child(content),
+            };
         }
         // Taller than the window (a short screen): laid out at its own
         // height all the same, and scrolled.
@@ -952,8 +1082,9 @@ fn framed<V: View, B: FnOnce(&mut Cx<V>) -> V>(mut options: WindowOptions, build
             keep,
             content_height,
             scroll: ScrollHandle::new(),
-            fit: fit_content.then(|| Fit { design, narrowest, fixed, need: None, asked: None, resizing: None, scrolls: (false, false), first }),
+            fit: fit_content.then(|| Fit { design, narrowest, fixed, need: None, asked: None, resizing: None, scrolls: (false, false), first, held: false, room: (0.0, 0.0) }),
             lit: None,
+            bar_pinned: false,
         }
     };
     (spec, frame)
@@ -1166,6 +1297,27 @@ mod tests {
         assert!(room_across(1280.0) >= 950.0);
         // Never under 320.
         assert_eq!(room_across(200.0), 320.0);
+    }
+
+    /// On a display whose room app_server has said, a window has all of
+    /// it but its frame: beside Deskbar the same room as the estimate
+    /// (the smallest screen's 1,104 less 10, 1,094), and with Deskbar
+    /// folded away its whole width (1,280 less 10), a 1,200-point panel
+    /// fitting whole there; never under 320.
+    #[test]
+    fn the_room_is_the_displays_once_it_is_known() {
+        assert_eq!(room_in(1104.0), room_across(1280.0));
+        assert_eq!(room_in(1280.0), 1270.0);
+        let ((w, _), (down, across)) = fitted((1200.0, 160.0), 1200.0, true, now(1094.0, 160.0), 150.0, (room_in(1280.0), 736.0));
+        assert_eq!((w, down, across), (1200.0, false, false));
+        let ((w, _), (_, across)) = fitted((1200.0, 160.0), 1200.0, true, now(1094.0, 160.0), 150.0, (room_in(1104.0), 736.0));
+        assert_eq!((w, across), (1094.0, true));
+        assert_eq!(room_in(200.0), 320.0);
+        // Down, its display's room less the tab's and edges' (a panel's
+        // zone of 120 over an 800-point display: 680, so 616).
+        assert_eq!(room_down_in(680.0), 616.0);
+        assert_eq!(room_down_in(800.0), 736.0);
+        assert_eq!(room_down_in(100.0), 240.0);
     }
 
     /// Held at a size (a tile, a zoom, given less than asked): scrolled

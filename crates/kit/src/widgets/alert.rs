@@ -73,9 +73,16 @@ impl IntoElement for AlertFrame {
         let backdrop = canvas(move |g, b| {
             let p = theme::palette();
             let stripe = Bounds::from_corners(b.origin, point(b.left() + px(ALERT_STRIPE), b.bottom()));
-            style::fill_rect(g, stripe, style::shade(&p, p.panel_background, 1.1));
+            style::fill_rect(g, stripe, style::c(stripe_ground(&p)));
             if !icon.is_empty() {
-                let at = Bounds { origin: point(b.left() + px(ALERT_STRIPE - ALERT_ICON / 2.0), b.top() + px(m::WINDOW_INSET + lower)), size: size(px(ALERT_ICON), px(ALERT_ICON)) };
+                // (Its art's top level with the first line's capitals, a
+                // margin down: the icon's picture has room above its art,
+                // and set by its box it stood that much lower than the
+                // title's capitals, `icons::headroom`.)
+                let s = g.scale_factor();
+                let room = icons::headroom(&icon, (ALERT_ICON * s).round() as u32).map_or(0.0, |rows| rows as f32 / s);
+                let top = style::snap_coord(g, b.top() + px(m::WINDOW_INSET + lower - room));
+                let at = Bounds { origin: point(b.left() + px(ALERT_STRIPE - ALERT_ICON / 2.0), top), size: size(px(ALERT_ICON), px(ALERT_ICON)) };
                 icons::paint(g, at, &icon);
             }
         })
@@ -92,6 +99,18 @@ impl IntoElement for AlertFrame {
         let column = div().flex_1().min_w_0().flex().flex_col().child(gap(0.0, m::WINDOW_INSET + lower)).children(self.children).child(gap(0.0, m::WINDOW_INSET));
         div().relative().size_full().flex().child(backdrop).child(gap(ALERT_TEXT_X, 0.0)).child(column).child(gap(m::WINDOW_INSET, 0.0))
     }
+}
+
+/// The stripe down an alert's left: a step darker than the panel, in a
+/// dark look towards the well of an empty bar and as far from the panel
+/// by contrast as the light look's step (1.25 to 1 each). (A step
+/// darker by the light look's shade was 1.1 to 1 by night, "a shadow you
+/// have to look for": Opus 5.5's look at Preferences' alerts,
+/// 2026-11-24; lifted a step instead, lighter than the alert, the icon
+/// over its edge lost its footing, the stripe "only a couple of percent"
+/// from the panel: Opus's look, 2026-11-29.)
+fn stripe_ground(p: &olo_theme::Palette) -> olo_theme::Rgba {
+    if p.mode == olo_theme::ThemeMode::Dark { olo_theme::mix(p.panel_background, olo_theme::BLACK, 0.45) } else { p.shade(p.panel_background, 1.1) }
 }
 
 /// Buttons along the bottom right, in reading order (the default last),
@@ -282,8 +301,40 @@ pub fn paragraph_height(text: &str, width: f32) -> f32 {
 pub fn alert_width(buttons: &[&str]) -> f32 {
     let font = style::ui_font(FontWeight::NORMAL);
     let each = |label: &str| ((style::text_width_app(label, style::PLAIN_SIZE, &font) + 2.0 * m::CONTROL_PAD).max(m::BUTTON_MIN_WIDTH) / 2.0).ceil() * 2.0;
-    let row = buttons.iter().map(|b| each(b)).sum::<f32>() + (m::SPACING + 2.0) * buttons.len().saturating_sub(1) as f32;
-    ((ALERT_TEXT_X + row + m::WINDOW_INSET + 4.0).ceil()).max(ALERT_WIDTH)
+    row_width(buttons.iter().map(|b| each(b)))
+}
+
+/// How wide an alert whose buttons are `widths` side by side must be.
+fn row_width(widths: impl ExactSizeIterator<Item = f32>) -> f32 {
+    let gaps = (m::SPACING + 2.0) * widths.len().saturating_sub(1) as f32;
+    // (The default one, the last, with its ring's room either side.)
+    let row = widths.sum::<f32>() + gaps + 2.0 * super::DEFAULT_RING;
+    ((ALERT_TEXT_X + row + m::WINDOW_INSET).ceil()).max(ALERT_WIDTH)
+}
+
+/// How wide each of the kit's alert's buttons is: as wide as the widest,
+/// as BeOS's BAlert could set them (`B_WIDTH_FROM_WIDEST`): Cancel, Don't
+/// Save and Save were 80, 83 and 80 points, a row of near misses (Opus's
+/// look, 2026-11-28).
+fn alert_button_width(buttons: &[&str]) -> f32 {
+    buttons.iter().map(|b| super::button_width(b, false)).fold(0.0, f32::max)
+}
+
+/// An alert's buttons in a row: right-aligned in reading order, the last
+/// the default; with three or more, the first (Cancel, Don't Save, Deny)
+/// set apart at the text's left edge and the room between it and the
+/// rest, as Haiku's BAlert and a Mac's alerts set a third button ("Align
+/// Deny's left edge exactly with the text's left edge. Keep [the others]
+/// as a right-aligned pair … and let the free space fall between Deny
+/// and that pair": Opus 5.5's look at Passwords' approvals, 2026-11-24).
+fn alert_buttons(buttons: impl IntoIterator<Item = Element>) -> Element {
+    let mut buttons: Vec<Element> = buttons.into_iter().collect();
+    if buttons.len() < 3 {
+        return button_row().children(buttons);
+    }
+    let rest = buttons.split_off(1);
+    let first = buttons.pop().expect("three or more");
+    div().flex().flex_row().items_center().child(first).child(div().flex_1().min_w(px(m::SPACING + 2.0))).child(button_row().children(rest))
 }
 
 /// How far an alert's message is raised into its top margin, so its
@@ -439,11 +490,12 @@ impl View for Alert {
 
     fn body(&mut self, cx: &mut Cx<Self>) -> Element {
         let n = self.buttons.len();
-        let mut row = button_row();
+        let labels: Vec<&str> = self.buttons.iter().map(|b| b.as_ref()).collect();
+        let each = alert_button_width(&labels);
         // (Return takes the last: the window's default button.)
-        for (i, label) in self.buttons.iter().enumerate() {
-            row = row.child(super::Button::new(label.clone()).default(i + 1 == n).on_click(cx.msg(AlertMessage::Choose(i))));
-        }
+        let row = alert_buttons(
+            self.buttons.iter().enumerate().map(|(i, label)| super::Button::new(label.clone()).min_width(each).default(i + 1 == n).on_click(cx.msg(AlertMessage::Choose(i))).into_element()),
+        );
         let countdown = self.countdown(cx);
         div()
             .size_full()
@@ -485,7 +537,8 @@ fn alert(title: &str, icon: &str, message: &str, buttons: &[&str], timeout: Opti
     let said: Vec<SharedString> = buttons.iter().map(|b| crate::words::of_text(b)).collect();
     let labels: Vec<&str> = said.iter().map(|b| b.as_ref()).collect();
     let buttons: &[&str] = &labels;
-    let width = alert_width(buttons);
+    let each = alert_button_width(buttons);
+    let width = row_width(buttons.iter().map(|_| each));
     // The countdown's line under the message, as long as it gets.
     let shown = match &timeout {
         Some(t) => format!("{message}\n{}", (t.says)(t.left().max(1))),
@@ -596,7 +649,11 @@ pub enum Unsaved {
 /// asked). The alert's window, for an app that brings it forward when
 /// asked again.
 pub fn ask_to_save(cx: &mut WindowCx, app: &str, name: &str, doing: &str, then: impl Fn(&Option<Unsaved>, &mut WindowCx) + 'static) -> Option<LocalWindow<Alert>> {
-    let message = format!("Save changes to “{name}” before {doing}?");
+    // (The question in bold over what it means, as every alert of the
+    // kit's says it: the question alone, in the body's weight, read as
+    // a weaker, other kind of alert beside Erase's: Opus's look,
+    // 2026-11-28.)
+    let message = format!("Save changes to “{name}” before {doing}?\n\nYour changes will be lost if you don’t save them.");
     open_alert(cx, app, "warning", &message, &["Cancel", "Don't Save", "Save"], move |choice, cx| {
         then(
             &match choice {
@@ -611,6 +668,21 @@ pub fn ask_to_save(cx: &mut WindowCx, app: &str, name: &str, doing: &str, then: 
 
 #[cfg(test)]
 mod tests {
+    /// The stripe is darker than the panel in both looks, by about as
+    /// much contrast in each (Opus's look, 2026-11-29: by night it was
+    /// lighter, and nearly gone).
+    #[test]
+    fn the_stripe_steps_down_alike_by_day_and_night() {
+        let (light, dark) = (olo_theme::Palette::light(), olo_theme::Palette::dark());
+        let step = |p: &olo_theme::Palette| {
+            let s = super::stripe_ground(p);
+            assert!(olo_theme::luminance(s) < olo_theme::luminance(p.panel_background), "{:?}: darker than the panel", p.mode);
+            olo_theme::contrast(s, p.panel_background)
+        };
+        let (by_day, by_night) = (step(&light), step(&dark));
+        assert!(by_night >= 1.18 && (by_night - by_day).abs() <= 0.08, "{by_day} by day, {by_night} by night");
+    }
+
     use std::{
         cell::Cell,
         rc::Rc,

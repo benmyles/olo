@@ -11,6 +11,8 @@
 //! coming over a control, or a press on it, draws that control again
 //! and nothing else. No view's `body` runs for it.
 
+use std::time::{Duration, Instant};
+
 use smallvec::SmallVec;
 
 use crate::{
@@ -172,22 +174,160 @@ impl WindowCore {
     }
 }
 
+/// What a press on a guarded element (`InteractiveElement::guards_clicks`)
+/// is checked against: when and where the last click was let go (or the
+/// window opened under the pointer) and what was under the pointer then.
+pub(crate) struct ClickGuard {
+    pub(crate) at: Instant,
+    pub(crate) position: Point<Pixels>,
+    pub(crate) under: Vec<NodeId>,
+}
+
+/// How long after a click (or a window's opening) a guarded element that
+/// wasn't under the pointer then isn't pressed where the click was.
+pub(crate) const CLICK_GUARD: Duration = Duration::from_millis(500);
+
+/// How far the pointer may have moved from the click and still be on its
+/// way to the same place, in points.
+const GUARD_REACH: f32 = 4.0;
+
+impl ClickGuard {
+    /// Whether a press at `at` on `id`, `now`, is let go by: it comes in
+    /// the guard's half second, where the click was, on what wasn't under
+    /// it.
+    fn guards(&self, id: NodeId, at: Point<Pixels>, now: Instant) -> bool {
+        now.saturating_duration_since(self.at) < CLICK_GUARD && self.near(at) && !self.under.contains(&id)
+    }
+
+    /// Whether `at` is still where the click was.
+    fn near(&self, at: Point<Pixels>) -> bool {
+        let (dx, dy) = (f32::from(at.x - self.position.x), f32::from(at.y - self.position.y));
+        dx * dx + dy * dy <= GUARD_REACH * GUARD_REACH
+    }
+}
+
+/// Whether clicks are guarded at all: from the person's input (`from`:
+/// not 0, the looper's own `click_at`), on a display (not a headless
+/// run's, which tests drive). Neither the looper's own clicks nor a
+/// headless run's are ever let go by (Neon's review, 2026-11-29: a
+/// second `click_at` where the first had put another button was).
+pub(crate) fn guarding(from: u64, headless: bool) -> bool {
+    !headless && from != 0
+}
+
+/// Whether the pointer's first coming into a window (`came`: it had come
+/// before) arms its guard as new: in its first half second, clicks
+/// guarded at all ([`guarding`]). Disarmed at once if app_server says the
+/// pointer was brought there (`PlatformInput::PointerArrived`: a hand's
+/// move, an agent's), so only a window that appeared under a still
+/// pointer keeps it. (A window's first frame was the clock before, and an
+/// agent's click 30 ms after it was let go by, while a still pointer
+/// whose window was slow to come wasn't guarded: Astra's and Neon's
+/// reviews, 2026-11-29.)
+pub(crate) fn arms_on_entry(came: bool, opened: Instant, from: u64, headless: bool, now: Instant) -> bool {
+    !came && guarding(from, headless) && now.saturating_duration_since(opened) < CLICK_GUARD
+}
+
+/// What a window's guard does as the pointer comes, is brought, moves,
+/// leaves and presses (`dispatch_input`): its guard, and whether it was
+/// armed by the pointer coming in.
+#[derive(Default)]
+pub(crate) struct Guarding {
+    pub(crate) guard: Option<ClickGuard>,
+    /// The guard was armed by the pointer's coming in: the pointer being
+    /// brought there takes it away.
+    pub(crate) by_entry: bool,
+}
+
+impl Guarding {
+    /// The pointer came into the window at `at`: guarded as new if
+    /// `arms` ([`arms_on_entry`]).
+    pub(crate) fn came(&mut self, at: Point<Pixels>, arms: bool, now: Instant) {
+        if arms {
+            self.guard = Some(ClickGuard { at: now, position: at, under: Vec::new() });
+            self.by_entry = true;
+        }
+    }
+
+    /// app_server says the pointer was brought where it came in: not a
+    /// window that appeared under it.
+    pub(crate) fn arrived(&mut self) {
+        if std::mem::take(&mut self.by_entry) {
+            self.guard = None;
+        }
+    }
+
+    /// The pointer is at `at`: gone from where the guard was, whatever it
+    /// presses next it was brought to.
+    pub(crate) fn moved(&mut self, at: Point<Pixels>) {
+        if self.guard.as_ref().is_some_and(|g| !g.near(at)) {
+            self.guard = None;
+            self.by_entry = false;
+        }
+    }
+
+    /// The pointer left the window: nothing in it is guarded when it
+    /// comes back (it came back from elsewhere).
+    pub(crate) fn left(&mut self) {
+        self.guard = None;
+        self.by_entry = false;
+    }
+
+    /// A click was let go at `at` with `under` under the pointer: a
+    /// guarded element that comes there next is guarded.
+    pub(crate) fn clicked(&mut self, at: Point<Pixels>, under: Vec<NodeId>, now: Instant) {
+        self.guard = Some(ClickGuard { at: now, position: at, under });
+        self.by_entry = false;
+    }
+
+    /// Whether a press at `at`, `now`, on a guarded element `id` is let
+    /// go by.
+    pub(crate) fn guards(&self, id: NodeId, at: Point<Pixels>, now: Instant) -> bool {
+        self.guard.as_ref().is_some_and(|g| g.guards(id, at, now))
+    }
+}
+
 impl WindowCx<'_> {
     pub(crate) fn dispatch_input(&mut self, input: PlatformInput) {
         self.core.propagate = true;
         self.core.default_prevented = false;
+        // A window that appeared under a still pointer: nothing in it was
+        // under the pointer before it came (`ClickGuard`). Armed as the
+        // pointer first comes, in the window's first half second; taken
+        // away when app_server says the pointer was brought there (a
+        // person's move, an agent's onto a button: `PointerArrived`),
+        // when it moves away, and when it leaves. Never for the looper's
+        // own clicks (`click_at`) or a headless run's.
+        let now = Instant::now();
+        match &input {
+            PlatformInput::MouseMove(crate::MouseMoveEvent { position, .. }) | PlatformInput::MouseDown(crate::MouseDownEvent { position, .. }) => {
+                if !self.core.pointer_in {
+                    let arms = arms_on_entry(self.core.pointer_came, self.core.opened_at, self.core.mouse_from, crate::display::display().headless, now);
+                    self.core.guarding.came(*position, arms, now);
+                }
+                self.core.pointer_came = true;
+                self.core.guarding.moved(*position);
+            }
+            PlatformInput::PointerArrived(crate::MouseMoveEvent { position, .. }) => {
+                self.core.pointer_came = true;
+                self.core.guarding.arrived();
+                self.core.guarding.moved(*position);
+            }
+            PlatformInput::MouseExited(_) => self.core.guarding.left(),
+            _ => {}
+        }
         // Whether the pointer is over the window: what's laid out under
         // where it last was (or under the corner, before it ever came:
         // a new Deskbar's Olo tile was lit until the pointer first
         // moved over it) isn't under the pointer.
         match &input {
-            PlatformInput::MouseMove(_) | PlatformInput::MouseDown(_) | PlatformInput::MouseUp(_) | PlatformInput::ScrollWheel(_) => self.core.pointer_in = true,
+            PlatformInput::MouseMove(_) | PlatformInput::PointerArrived(_) | PlatformInput::MouseDown(_) | PlatformInput::MouseUp(_) | PlatformInput::ScrollWheel(_) => self.core.pointer_in = true,
             PlatformInput::FileDrop(crate::FileDropEvent::Entered { .. } | crate::FileDropEvent::Pending { .. } | crate::FileDropEvent::Submit { .. }) => self.core.pointer_in = true,
             PlatformInput::MouseExited(_) | PlatformInput::FileDrop(crate::FileDropEvent::Exited) => self.core.pointer_in = false,
             _ => {}
         }
         match input {
-            PlatformInput::MouseMove(event) => {
+            PlatformInput::MouseMove(event) | PlatformInput::PointerArrived(event) => {
                 self.core.mouse = event.position;
                 self.core.modifiers = event.modifiers;
                 self.update_hover();
@@ -499,6 +639,17 @@ impl WindowCx<'_> {
         self.update_hover();
         self.to_window_listeners(|i| &i.window_mouse_down, &event);
         let hovered = self.core.hovered.clone();
+        // Come under a still pointer since a click there (`ClickGuard`): a
+        // guarded element under it takes the press for itself and does
+        // nothing with it, and nothing behind it gets it either (passed
+        // over, the press went on to a card or a row under the button:
+        // Neon's review, 2026-11-28).
+        if event.button == MouseButton::Left && guarding(self.core.mouse_from, crate::display::display().headless) {
+            let now = Instant::now();
+            if hovered.iter().any(|id| self.core.nodes.get(*id).and_then(|n| n.inter.as_ref()).is_some_and(|i| i.guarded) && self.core.guarding.guards(*id, event.position, now)) {
+                return;
+            }
+        }
         // What it went down on is held until it's let go: a click is
         // both on the same thing.
         let mut focus = None;
@@ -571,6 +722,13 @@ impl WindowCx<'_> {
                 listener(&click, self);
             }
             self.core.current = None;
+        }
+        // (What a guarded element's next press is checked against: what's
+        // under the pointer as this click is let go; for the person's
+        // clicks, not the looper's own or a headless run's.)
+        if button == MouseButton::Left && guarding(self.core.mouse_from, crate::display::display().headless) {
+            let under = self.core.hovered.clone();
+            self.core.guarding.clicked(event.position, under, Instant::now());
         }
     }
 
@@ -751,9 +909,10 @@ impl WindowCx<'_> {
     pub(crate) fn focus_node(&mut self, to: Option<NodeId>) {
         let from = self.core.focus;
         // (Something has the keyboard now: what waited to take it once
-        // shown doesn't take it away later.)
+        // shown, or turned on, doesn't take it away later.)
         if to.is_some() {
             self.core.pending_focus_handle = None;
+            self.core.pending_focus = None;
         }
         if from == to {
             return;
@@ -895,5 +1054,83 @@ mod typed_tests {
         assert_eq!(typed_by(&key("enter", None, Modifiers::none())), None);
         assert_eq!(typed_by(&key("tab", Some("\t"), Modifiers::none())), None);
         assert_eq!(typed_by(&key("escape", None, Modifiers::none())), None);
+    }
+}
+
+#[cfg(test)]
+mod guard_tests {
+    use std::time::{Duration, Instant};
+
+    use super::{CLICK_GUARD, ClickGuard};
+    use crate::{point, px, tree::NodeId};
+
+    /// A guarded element's press is let go by only in the guard's half
+    /// second, a few points from the click, and where it wasn't under
+    /// the pointer then; anything there then, or reached from elsewhere,
+    /// or after, is pressed. (The time is given, so a test thread put to
+    /// sleep can't outlive its own guard.)
+    #[test]
+    fn a_press_on_what_came_under_a_still_pointer() {
+        let mut ids: slotmap::SlotMap<NodeId, ()> = slotmap::SlotMap::with_key();
+        let (was, came) = (ids.insert(()), ids.insert(()));
+        let at = Instant::now();
+        let guard = ClickGuard { at, position: point(px(100.0), px(50.0)), under: vec![was] };
+        let soon = at + Duration::from_millis(100);
+        assert!(guard.guards(came, point(px(102.0), px(51.0)), soon), "came under the click");
+        assert!(!guard.guards(was, point(px(100.0), px(50.0)), soon), "under it then: a double-click's second press");
+        assert!(!guard.guards(came, point(px(120.0), px(50.0)), soon), "reached from elsewhere");
+        assert!(!guard.guards(came, point(px(100.0), px(50.0)), at + CLICK_GUARD + Duration::from_millis(1)), "after half a second");
+    }
+
+    /// The pointer's first coming into a window in its first half second
+    /// arms its guard, from the person's input on a display: not as it
+    /// comes back after leaving, not for the looper's own clicks
+    /// (`click_at`, input 0), not headless, not after half a second.
+    #[test]
+    fn the_pointer_coming_in_arms_a_new_windows_guard() {
+        let opened = Instant::now();
+        let soon = opened + Duration::from_millis(30);
+        assert!(super::arms_on_entry(false, opened, 7, false, soon), "a new window");
+        assert!(!super::arms_on_entry(true, opened, 7, false, soon), "back after leaving");
+        assert!(!super::arms_on_entry(false, opened, 0, false, soon), "the looper's own click");
+        assert!(!super::arms_on_entry(false, opened, 7, true, soon), "headless");
+        assert!(!super::arms_on_entry(false, opened, 7, false, opened + CLICK_GUARD), "after half a second");
+        assert!(!super::guarding(0, false) && !super::guarding(7, true) && super::guarding(7, false));
+    }
+
+    /// Two windows the pointer comes into 30 ms after they opened, at the
+    /// same place: one that appeared under the still pointer keeps its
+    /// guard, and a guarded button's press there is let go by; one the
+    /// pointer was brought to (app_server's `PointerArrived`: a hand's
+    /// move, an agent's onto the button) has none, and the press goes
+    /// through. Leaving takes a guard away, so coming back isn't guarded
+    /// (Astra's review, 2026-11-29); so does moving off the place.
+    #[test]
+    fn a_window_that_appeared_under_the_pointer_is_guarded_and_one_it_was_brought_to_is_not() {
+        let mut ids: slotmap::SlotMap<NodeId, ()> = slotmap::SlotMap::with_key();
+        let button = ids.insert(());
+        let at = point(px(100.0), px(50.0));
+        let now = Instant::now();
+        let press = now + Duration::from_millis(30);
+        let mut appeared = super::Guarding::default();
+        appeared.came(at, true, now);
+        assert!(appeared.guards(button, at, press), "appeared under the pointer: its button's press let go by");
+        let mut brought = super::Guarding::default();
+        brought.came(at, true, now);
+        brought.arrived();
+        assert!(!brought.guards(button, at, press), "brought there: pressed");
+        // (Left and come back: not guarded.)
+        appeared.left();
+        assert!(!appeared.guards(button, at, press), "left");
+        // (Moved off the place it came in at: not guarded.)
+        let mut moved = super::Guarding::default();
+        moved.came(at, true, now);
+        moved.moved(point(px(130.0), px(50.0)));
+        assert!(!moved.guards(button, point(px(130.0), px(50.0)), press), "moved away");
+        // (A click's guard isn't one the pointer's being brought takes away.)
+        let mut clicked = super::Guarding::default();
+        clicked.clicked(at, Vec::new(), now);
+        clicked.arrived();
+        assert!(clicked.guards(button, at, press), "a click's guard stays");
     }
 }

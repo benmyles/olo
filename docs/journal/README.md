@@ -4,6 +4,26 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 (images are stored with Git LFS; run `git lfs pull` after cloning).
 `tools/journal_html.py` builds the whole of it as one page to share.
 
+## 2026-11-29
+
+### Tabs, months and graphs in the dark look
+
+*05:57* — Wave 1A: inactive tabs a step darker, a tab view that can be turned off, a tab's status light, the month grid's marks centred in each day's box (regular and compact), whole ticks on a graph.
+
+![Tabs, months and graphs in the dark look](2026-11-29/055705-tabs-months-and-graphs-in-the-dark-look.png)
+
+### The kit's controls after the polish pass
+
+*05:57* — Wave 1A: the default ring counted in the layout, text buttons in the link blue, a hollow amber ring for Waiting, a barber pole for work of unknown length, the focused error ring over the field's own rim.
+
+![The kit's controls after the polish pass](2026-11-29/055705-the-kit-s-controls-after-the-polish-pass.png)
+
+### Raised menus, key symbols on one advance
+
+*05:57* — Wave 1A: a menu is a raised surface a step lighter than the panel, its separators inset on whole pixels, the check column centred, the key symbols on one advance; a row that can't be chosen lights nothing.
+
+![Raised menus, key symbols on one advance](2026-11-29/055705-raised-menus-key-symbols-on-one-advance.png)
+
 ## 2026-11-28
 
 ### Calendar vertical-third Week view polish

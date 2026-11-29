@@ -263,7 +263,10 @@ impl<V: View> Child<V> {
         self.downgrade().send(cx, message)
     }
 
-    /// Gives it the keyboard (the first thing in it that takes it).
+    /// Gives it the keyboard (the first thing in it that takes it); where
+    /// nothing in it does yet (turned off, its body not made), the window
+    /// keeps the ask and gives it once something does, without making the
+    /// view again for it.
     pub fn focus(&self, cx: &mut WindowCx) {
         cx.focus_view(self.id);
     }
@@ -295,6 +298,13 @@ impl AnyChild {
     /// Where it goes in its owner's `body`.
     pub fn element(&self) -> Element {
         Element::new(Kind::View(self.id))
+    }
+
+    /// Its `body` said again: what it shows goes by something of its
+    /// window's that isn't its own to watch (the kit's frame pinning the
+    /// window's menu bar over what it scrolls).
+    pub fn invalidate(&self, cx: &mut crate::WindowCx) {
+        cx.core.invalidate_view(self.id);
     }
 }
 
@@ -368,7 +378,10 @@ impl<V: View> ViewRef<V> {
         cx.looper.defer(move |looper| deliver_to_view::<V>(looper, window, view, f));
     }
 
-    /// Gives it the keyboard (the first thing in it that takes it).
+    /// Gives it the keyboard (the first thing in it that takes it); where
+    /// nothing in it does yet (turned off, its body not made), the window
+    /// keeps the ask and gives it once something does, without making the
+    /// view again for it.
     pub fn focus(&self, cx: &mut WindowCx) {
         cx.focus_view(self.id);
     }

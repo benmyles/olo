@@ -95,9 +95,15 @@ type TurnFn = Rc<dyn Fn(&(i32, u8), &mut WindowCx)>;
 /// A column's width and a week's height.
 pub const COLUMN: f32 = 24.0;
 pub const ROW: f32 = 22.0;
-/// The month's name's row, and the weekdays'.
+/// The month's name's row, and the weekdays' (their letters' middle
+/// [`NAMES_MIDDLE`] down it): from the letters' middle to the first
+/// week's numbers' as far as from week to week, near enough (21 points
+/// to a regular month's 22, 20 to a compact one's 19). (In an 18-point
+/// row, the first week stood nearer the letters than the weeks to each
+/// other, a compact month's against them: Neon's look, 2026-11-29.)
 const TITLE: f32 = m::CONTROL_HEIGHT;
-const NAMES: f32 = 18.0;
+const NAMES: f32 = 21.0;
+const NAMES_MIDDLE: f32 = 8.0;
 /// Six weeks always, so nothing under it moves as the months turn.
 const WEEKS: usize = 6;
 /// An arrow's square.
@@ -105,6 +111,87 @@ const ARROW: f32 = 20.0;
 
 pub const WIDTH: f32 = 7.0 * COLUMN;
 pub const HEIGHT: f32 = TITLE + NAMES + WEEKS as f32 * ROW;
+/// A week's height where the month is short of room
+/// ([`MonthGrid::compact`]), and the month's then.
+pub const COMPACT_ROW: f32 = 19.0;
+pub const COMPACT_HEIGHT: f32 = TITLE + NAMES + WEEKS as f32 * COMPACT_ROW;
+
+/// A marked day's dot: round, this wide, under its number in its box
+/// ([`Marks`]). (Squares of the secondary grey a point under the numbers,
+/// specks of dirt at 1×, the one under today on its outline in a compact
+/// month: Opus's and Neon's looks, 2026-11-28.)
+const DOT: f32 = 3.0;
+
+/// The least room between a day's number's baseline and its dot's top, in a
+/// regular month and in a compact one ([`Marks::under`]). (Compact, three
+/// points left the number and the dot half a point from today's outline in
+/// its 17-point box, set against its line; two leave a point clear:
+/// measured in the final pass after Round 3's looks, 2026-11-29.)
+const DOT_UNDER: f32 = 3.0;
+const COMPACT_DOT_UNDER: f32 = 2.0;
+
+/// Where a day's marks go in its cell, from the cell's top: the box that
+/// is filled where it's chosen and outlined where it's today, the cell
+/// less a point all round; in it, its number, and its dot
+/// [`DOT_UNDER`] under the number's baseline ([`COMPACT_DOT_UNDER`] in a
+/// compact month), the two in the box's middle together, a point clear of
+/// today's outline above and below. So a day boxed has its dot inside its box, in the box's own
+/// ink, never hanging under it beside the day below; two days marked side
+/// by side, one over the other, or corner to corner keep two points
+/// between them; and a dot is nearer its own number than the week under
+/// it. (The box stopped above the dot, which hung a point and a half
+/// under it, a bead beside the day under; a dot under 11 a point over
+/// 18's box: Opus's and Neon's looks, 2026-11-29. Before that the marks
+/// filled their cells, a chosen day's corner on today's, and the dot sat
+/// a point and a half under the number: their looks, 2026-11-28.)
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Marks {
+    /// The box's top and height.
+    top: f32,
+    box_h: f32,
+    /// The room under the number before its dot ([`Marks::under`]).
+    under: f32,
+    /// The number's middle, and the dot's.
+    number: f32,
+    dot: f32,
+}
+
+/// How far in from a cell's sides, top and foot its box is.
+const BOX_IN: f32 = 1.0;
+
+impl Marks {
+    /// The room between the number's baseline and its dot's top in a cell
+    /// `pitch` tall: [`COMPACT_DOT_UNDER`] in a compact month's.
+    fn under(pitch: f32) -> f32 {
+        if pitch < ROW { COMPACT_DOT_UNDER } else { DOT_UNDER }
+    }
+
+    /// A cell `pitch` tall's marks.
+    fn of(pitch: f32) -> Marks {
+        let box_h = pitch - 2.0 * BOX_IN;
+        let under = Marks::under(pitch);
+        let (number, dot) = Marks::placed(box_h, under);
+        Marks { top: BOX_IN, box_h, under, number: BOX_IN + number, dot: BOX_IN + dot }
+    }
+
+    /// Where the number's middle and its dot's go in a box `box_h` tall,
+    /// from the box's top: from the capitals' top to the dot's foot, in
+    /// the box's middle.
+    fn placed(box_h: f32, under: f32) -> (f32, f32) {
+        let half_cap = style::DETAIL_SIZE * style::CAP_HEIGHT / 2.0;
+        let group = 2.0 * half_cap + under + DOT;
+        let number = (box_h - group) / 2.0 + half_cap;
+        (number, number + half_cap + under + DOT / 2.0)
+    }
+
+    /// The same in the box as it's drawn, `height` tall, its edges on
+    /// whole device pixels. (Placed from the cell's top, they stood half a
+    /// pixel high at 1.5×, the number against today's outline, two pixels
+    /// thick there: measured in the final pass after Round 3, 2026-11-29.)
+    fn in_box(&self, height: f32) -> (f32, f32) {
+        Marks::placed(height, self.under)
+    }
+}
 
 pub struct MonthGrid {
     name: SharedString,
@@ -116,12 +203,14 @@ pub struct MonthGrid {
     week_start: u8,
     on_pick: Option<DayFn>,
     on_turn: Option<TurnFn>,
+    /// Its weeks [`COMPACT_ROW`] apart (`compact`).
+    compact: bool,
 }
 
 impl MonthGrid {
     /// `year`'s `month` (1 to 12), with `today` marked.
     pub fn new(name: impl Into<SharedString>, year: i32, month: u8, today: Day) -> MonthGrid {
-        MonthGrid { name: name.into(), year, month: month.clamp(1, 12), today, chosen: None, marked: Rc::from([]), week_start: 0, on_pick: None, on_turn: None }
+        MonthGrid { name: name.into(), year, month: month.clamp(1, 12), today, chosen: None, marked: Rc::from([]), week_start: 0, on_pick: None, on_turn: None, compact: false }
     }
 
     /// The days chosen: from the first to the last, both included.
@@ -139,6 +228,16 @@ impl MonthGrid {
     /// The day weeks start on: 0 Monday … 6 Sunday.
     pub fn week_start(mut self, day: u8) -> Self {
         self.week_start = day % 7;
+        self
+    }
+
+    /// Its six weeks closer together, [`COMPACT_ROW`] apart rather than
+    /// [`ROW`] ([`COMPACT_HEIGHT`] in all): where it's short of room (a
+    /// window in a horizontal third), rather than its padding given up
+    /// ("6-week months: tighten the pitch to 19pt": Opus 5.5's look at
+    /// Calendar, 2026-11-28).
+    pub fn compact(mut self, on: bool) -> Self {
+        self.compact = on;
         self
     }
 
@@ -172,26 +271,39 @@ struct State {
 
 impl IntoElement for MonthGrid {
     fn into_element(self) -> Element {
-        let MonthGrid { name, year, month, today, chosen, marked, week_start, on_pick, on_turn } = self;
+        let MonthGrid { name, year, month, today, chosen, marked, week_start, on_pick, on_turn, compact } = self;
+        let (pitch, height) = if compact { (COMPACT_ROW, COMPACT_HEIGHT) } else { (ROW, HEIGHT) };
         let first = Day::new(year, month, 1);
         // The grid starts on the week holding the 1st.
         let start = first.plus(-(((first.weekday() + 7 - week_start) % 7) as i64));
-        let key = style::key((year, month, today, chosen, &marked[..], week_start));
+        let key = style::key((year, month, today, chosen, &marked[..], week_start, compact));
         let (pickable, turnable) = (on_pick.is_some(), on_turn.is_some());
         let mut element = canvas(move |g, b| {
             let p = theme::palette();
             // (Three steps: the month's days, the weekdays' letters over
             // them quieter, the days of the months either side quietest.)
             let (text, quiet, dim) = (style::c(p.list_item_text), style::secondary_text(&p), style::disabled_text(&p));
+            // The days chosen: the look's highlight, as a menu's item chosen
+            // and its open title, the number on it readable, in both looks
+            // (by night the list's dim navy was quieter than today's
+            // outline, the order of light mode turned round: Opus's looks,
+            // 2026-11-28 and 29). The dots in the accent; by night the
+            // links' lighter blue, the accent dim on slate.
+            let (chosen_ground, on_chosen) = (style::c(p.menu_selected_background), style::c(p.menu_selected_item_text));
+            let accent = if p.is_dark() { style::c(olo_theme::readable(p.hue(olo_theme::Hue::Blue), p.panel_background, 4.5)) } else { style::c(p.control_highlight) };
+            let marks = Marks::of(pitch);
             let hover = g.node_state::<State>().hover;
             let mut parts: Vec<(Bounds<Pixels>, Part)> = Vec::with_capacity(WEEKS * 7 + 2);
             // Centred in what it's given, on device pixels.
-            let b = style::snap(g, Bounds { origin: point(b.left() + (b.size.width - px(WIDTH)) / 2.0, b.top()), size: size(px(WIDTH), px(HEIGHT)) });
+            let b = style::snap(g, Bounds { origin: point(b.left() + (b.size.width - px(WIDTH)) / 2.0, b.top()), size: size(px(WIDTH), px(height)) });
             crate::review::own_grid(g, b);
             // Its month and year; the arrows that turn it.
             let title = format!("{} {year}", MONTHS[(month as usize + 11) % 12]);
             let mid = b.top() + px(TITLE / 2.0);
-            let t = style::label(g, b.left() + px(COLUMN / 2.0 - 5.0), mid, style::Align::Left, title.clone(), style::PLAIN_SIZE, style::ui_font(FontWeight::BOLD), text);
+            // (On the grid's left edge, the edge what's above and below it
+            // share: seven points in, it stood on an edge of its own:
+            // Opus's look, 2026-11-29.)
+            let t = style::label(g, b.left(), mid, style::Align::Left, title.clone(), style::PLAIN_SIZE, style::ui_font(FontWeight::BOLD), text);
             g.agent(agent::Node { role: "Heading", name: Some(title.into()), bounds: t, enabled: true, ..Default::default() });
             if turnable {
                 for (i, (part, said)) in [(Part::Back, "Previous Month"), (Part::On, "Next Month")].into_iter().enumerate() {
@@ -210,42 +322,64 @@ impl IntoElement for MonthGrid {
             for col in 0..7 {
                 let x = b.left() + px(col as f32 * COLUMN + COLUMN / 2.0);
                 let letter = &WEEKDAYS[((week_start as usize) + col) % 7][..1];
-                style::label(g, x, top + px(NAMES / 2.0), style::Align::Center, letter, style::SMALL_SIZE, style::ui_font(FontWeight::NORMAL), quiet);
+                style::label(g, x, top + px(NAMES_MIDDLE), style::Align::Center, letter, style::SMALL_SIZE, style::ui_font(FontWeight::NORMAL), quiet);
             }
             let top = top + px(NAMES);
             for i in 0..WEEKS * 7 {
                 let day = start.plus(i as i64);
                 let (row, col) = (i / 7, i % 7);
-                let cell = style::snap(g, Bounds { origin: point(b.left() + px(col as f32 * COLUMN), top + px(row as f32 * ROW)), size: size(px(COLUMN), px(ROW)) });
+                let cell = style::snap(g, Bounds { origin: point(b.left() + px(col as f32 * COLUMN), top + px(row as f32 * pitch)), size: size(px(COLUMN), px(pitch)) });
                 let inside = day.month == month && day.year == year;
                 let picked = chosen.is_some_and(|(a, z)| a <= day && day <= z);
-                if picked {
-                    style::fill_rect(g, cell, style::c(p.list_selected_background));
-                } else if hover == Some(Part::Day(day)) && pickable {
-                    style::fill_rect(g, cell, style::shade(&p, p.list_background, 0.93));
-                }
-                let centre = cell.center();
                 let is_today = day == today;
+                // Today's outline: a point wide in whole device pixels.
+                let s = g.scale_factor();
+                let line = px(s.round().max(1.0) / s);
+                // Its box: a point in from the cell's sides and top.
+                let mark = style::snap(g, Bounds { origin: point(cell.left() + px(BOX_IN), cell.top() + px(marks.top)), size: size(cell.size.width - px(2.0 * BOX_IN), px(marks.box_h)) });
+                if picked {
+                    style::fill_rect(g, mark, chosen_ground);
+                } else if hover == Some(Part::Day(day)) && pickable {
+                    style::fill_rect(g, mark, style::shade(&p, p.list_background, 0.93));
+                }
                 if is_today {
-                    // Today: its box outlined in the look's highlight, a
-                    // point wide in whole device pixels.
-                    let s = g.scale_factor();
-                    let line = px(s.round().max(1.0) / s);
-                    g.paint_quad(olo_interface::outline(cell, style::c(p.control_highlight), Default::default()).border_widths(line));
+                    // Today: its box outlined in the look's highlight;
+                    // chosen too, a device pixel of the list's ground
+                    // inside the outline, so the two are still both seen.
+                    g.paint_quad(olo_interface::outline(mark, style::c(p.control_highlight), Default::default()).border_widths(line));
+                    if picked {
+                        let gap = style::inset(g, mark, s.round().max(1.0));
+                        g.paint_quad(olo_interface::outline(gap, style::c(p.list_background), Default::default()).border_widths(style::hairline(g)));
+                    }
                 }
                 let ink = if picked {
-                    style::c(p.list_selected_item_text)
+                    on_chosen
                 } else if inside || is_today {
                     text
                 } else {
                     dim
                 };
                 let weight = if picked { FontWeight::BOLD } else { FontWeight::NORMAL };
-                style::label(g, centre.x, centre.y, style::Align::Center, day.day.to_string(), style::DETAIL_SIZE, style::ui_font(weight), ink);
-                // Something's on it: a dot under its number.
-                if marked.binary_search(&day).is_ok() && !is_today {
-                    let dot = style::snap_centred(g, point(centre.x, cell.bottom() - px(3.0)), 3.0, 3.0);
-                    style::fill_rect(g, dot, if picked { style::c(p.list_selected_item_text) } else { style::secondary_text(&p) });
+                // (With its dot, in the middle of its box as it's drawn:
+                // `Marks::in_box`.)
+                let (number_at, dot_at) = marks.in_box(f32::from(mark.size.height));
+                let mid = mark.top() + px(number_at);
+                style::label(g, mark.center().x, mid, style::Align::Center, day.day.to_string(), style::DETAIL_SIZE, style::ui_font(weight), ink);
+                // Something's on it: a dot under its number, inside its
+                // box, in the box's own ink where it's boxed (white on the
+                // chosen fill, the accent inside today's outline), dim
+                // where its day is (Opus 5.5: "dim the dots under
+                // out-of-month dates along with their numbers").
+                if marked.binary_search(&day).is_ok() {
+                    let dot = style::snap_centred(g, point(mark.center().x, mark.top() + px(dot_at)), DOT, DOT);
+                    let dot_ink = if picked {
+                        on_chosen
+                    } else if inside || is_today {
+                        accent
+                    } else {
+                        dim
+                    };
+                    g.paint_quad(olo_interface::fill(dot, dot_ink).corner_radii(dot.size.width / 2.0));
                 }
                 g.agent(agent::Node { role: "Button", name: Some(day.said().into()), bounds: cell, enabled: true, clickable: pickable, selected: Some(picked), ..Default::default() });
                 if pickable {
@@ -257,7 +391,7 @@ impl IntoElement for MonthGrid {
         })
         .paint_key(key)
         .w(px(WIDTH))
-        .h(px(HEIGHT))
+        .h(px(height))
         .flex_shrink_0()
         .moves_matter_at_edges()
         .on_mouse_move(|e: &MouseMoveEvent, cx| {
@@ -299,6 +433,65 @@ impl IntoElement for MonthGrid {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// In a regular month and a compact one, a day's box is its cell less
+    /// a point all round (two between neighbours); its number and its dot
+    /// in the box's middle together, the dot its room (`Marks::under`)
+    /// under the baseline, both a point clear of the outline's line inside
+    /// the box (a boxed day's dot never hangs under it, nor sits on its
+    /// line), nearer its own number than the week under it; and the first
+    /// week about a week's pitch under the weekdays' letters (Opus's and
+    /// Neon's looks, 2026-11-29).
+    #[test]
+    fn a_days_marks_keep_their_room() {
+        for pitch in [ROW, COMPACT_ROW] {
+            let m = Marks::of(pitch);
+            let half_cap = style::DETAIL_SIZE * style::CAP_HEIGHT / 2.0;
+            let (cap_top, baseline) = (m.number - half_cap, m.number + half_cap);
+            let (dot_top, dot_foot) = (m.dot - DOT / 2.0, m.dot + DOT / 2.0);
+            let (box_top, box_foot) = (m.top, m.top + m.box_h);
+            // (The weekdays' letters to the first week's numbers about a
+            // week's pitch.)
+            let first = NAMES - NAMES_MIDDLE + m.number;
+            assert!((first - pitch).abs() <= 1.0 + 1e-3, "{pitch}: the first week {first} under the letters");
+            // A point in from the cell all round: two between neighbours.
+            assert_eq!((box_top, pitch - box_foot), (BOX_IN, BOX_IN), "{pitch}: the box a point in");
+            // The dot clear of the number by its room under it; the number
+            // and the dot inside the box, a point clear of the line today's
+            // outline draws inside it (a point thick), not set against it.
+            assert!(dot_top - baseline >= Marks::under(pitch) - 1e-3, "{pitch}: the dot {} under the baseline", dot_top - baseline);
+            assert!(box_foot - dot_foot >= 2.0 - 1e-3, "{pitch}: the dot {} over the box's foot: its line, then a point clear", box_foot - dot_foot);
+            assert!(cap_top - box_top >= 2.0 - 1e-3, "{pitch}: the number {} under the box's top: its line, then a point clear", cap_top - box_top);
+            // Number and dot in the box's middle together.
+            assert!(((cap_top + dot_foot) / 2.0 - (box_top + box_foot) / 2.0).abs() < 1e-3, "{pitch}: centred");
+            // Nearer its own number than the week under it.
+            let next_cap_top = pitch + cap_top;
+            assert!(next_cap_top - dot_foot > dot_top - baseline, "{pitch}: nearer its own day");
+        }
+    }
+
+    /// A day's number and dot stay in the middle of its box as it's drawn,
+    /// whatever height its edges on whole device pixels give it at each
+    /// scale (the floor or the ceiling of its height in pixels), and clear
+    /// of today's outline (a point in whole device pixels: two at 1.5×).
+    #[test]
+    fn marks_sit_in_the_box_as_drawn() {
+        let half_cap = style::DETAIL_SIZE * style::CAP_HEIGHT / 2.0;
+        for pitch in [ROW, COMPACT_ROW] {
+            let m = Marks::of(pitch);
+            let (number, dot) = m.in_box(m.box_h);
+            assert!((number - (m.number - m.top)).abs() < 1e-4 && (dot - (m.dot - m.top)).abs() < 1e-4, "{pitch}: drawn as laid out at a whole scale");
+            for s in [1.0f32, 1.25, 1.5, 1.75, 2.0] {
+                let line = s.round().max(1.0) / s;
+                for height in [(m.box_h * s).floor() / s, (m.box_h * s).ceil() / s] {
+                    let (number, dot) = m.in_box(height);
+                    let (cap_top, dot_foot) = (number - half_cap, dot + DOT / 2.0);
+                    assert!((cap_top - (height - dot_foot)).abs() < 1e-3, "{pitch} at {s}×, {height}: centred");
+                    assert!(cap_top - line >= 0.5 - 1e-3, "{pitch} at {s}×, {height}: the number {} clear of the line", cap_top - line);
+                }
+            }
+        }
+    }
 
     #[test]
     fn days_counted_and_named() {

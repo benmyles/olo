@@ -275,11 +275,14 @@ impl TextField {
     }
 
     /// Whether it takes typing and the keyboard (drawn dim when not).
+    /// Not: out of the tab order, no pointer or keys, and agents read it
+    /// as disabled (`body`); the keyboard leaves it if it had it.
     pub fn set_enabled(&mut self, on: bool, cx: &mut Cx<Self>) {
         if self.enabled != on {
-            // (Tab passes over a field that can't be used: its `body`
-            // leaves it out of the tab order.)
             self.enabled = on;
+            if !on && cx.is_focused() {
+                cx.blur();
+            }
             cx.notify();
         }
     }
@@ -1056,7 +1059,11 @@ impl View for TextField {
         }
         let mut root = div()
             .size_full()
-            .cursor(CursorStyle::IBeam)
+            // (Not to be used: no caret pointer, no keyboard, no pointer,
+            // and agents read it so, `Interactivity::disabled`; it draws
+            // its own dim look, `paint`, rather than fade.)
+            .disabled(!self.enabled)
+            .unfaded()
             .focusable()
             .on_key_down(cx.listener(Self::key_down))
             .on_focus_changed(cx.listener(|_: &mut Self, _, cx| cx.notify()))
@@ -1075,7 +1082,7 @@ impl View for TextField {
             root = self.scrolled(root, &handle, cx);
         }
         if self.enabled {
-            root = root.tab_stop().on_text_input(cx.text_input());
+            root = root.cursor(CursorStyle::IBeam).tab_stop().on_text_input(cx.text_input());
         }
         root
     }

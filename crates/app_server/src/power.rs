@@ -1136,6 +1136,7 @@ impl<B: Backend> AnvilState<B> {
     pub fn ipc_closed(&mut self, conn: &std::rc::Rc<crate::ipc::Conn>) {
         self.grabs_closed(conn);
         self.input_closed(conn);
+        self.ipc.put_down.closed(conn);
         let before = self.power.keep_awake.len();
         self.power.keep_awake.retain(|(c, _)| !std::rc::Rc::ptr_eq(c, conn));
         if self.power.keep_awake.len() != before {

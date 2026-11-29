@@ -605,9 +605,14 @@ How Olo keeps it (do the same):
   the status line, not the window between them. Where a drawing was
   made again in the same place (a text area painted again for a key),
   the stage compares it with the one it replaces thing by thing
-  (`Scene::changed_since`) and damages only what differs, where the
+  (`Scene::changed_since`: quads, glyphs, sprites, rings (sectors) and
+  paths each where it shows; only shadows, pictures' triangles and
+  videos are compared whole) and damages only what differs, where the
   drawing is a sixteenth of the window or more (a smaller one that
-  differs is drawn again whole); a frame then takes from each
+  differs is drawn again whole). (With rings and paths compared whole,
+  a menu whose keys are drawn as them, ⌘ ⇧ ⌥, was drawn again whole,
+  in the app and in app_server, each time its lit row passed over one:
+  a hover cost llvmpipe 2.3× a frame.) A frame then takes from each
   drawing only what falls in a rectangle (`stage::assemble`).
   **The same picture is never a frame**: a drawing of any size made
   again the same as the one it replaces (a view whose body ran and
@@ -1974,9 +1979,12 @@ shown, and agents read it as the item's `value`. A shortcut on = is
 pressed with + too (⇧= types +), as ⌘+ zooms in on a Mac.
 
 In a list of windows, `.minimized(true)` after an item marks a minimized
-one: a hollow diamond where the check mark goes and a lighter label
-(`style::diamond`), still enabled (choosing it brings the window back);
-agents read `minimized` on its `MenuItem` node.
+one: a hollow diamond where the check mark goes (`style::diamond`), its
+label as any item's that can be chosen (it can: choosing it brings the
+window back); agents read `minimized` on its `MenuItem` node. A note
+(`Menu::note`) is in the detail size and the secondary text's grey, a
+look of its own beside an item that can't be chosen now (the disabled
+grey): three greys there read as a mistake.
 
 ### Tips (`olo_kit::tip`)
 
@@ -2111,6 +2119,11 @@ gives, `olo_protocol::glance`), and served by it (`glance::serve`: the
 provider's loop; `glance::serve_following` where the paths it follows
 come and go, a store that is a folder of folders). See Deskbar, "An
 app's widgets", and the Olo Book.
+
+A tip of one line is set on one line, centred in its box, its words a
+point higher than the middle (`LIFT_Y`: the caps' weight, as a
+menu's), so the space over and under the text looks even; its size is
+`tip::text_size(text)` (one line: no wrapping width asked of it).
 
 ### Text cut short (`olo_kit::cut`)
 
@@ -2533,9 +2546,11 @@ pattern (the Olo Book's "Acting on what's chosen"):
   push button's baseline, `LinkButton::beside`) and `act` (the default
   button, its words `label(counts)`: "Fix 2 Problems", "Apply 1
   Suggestion", "Fix 2 and Apply 3", kinds sharing a verb counted
-  together; dimmed with nothing checked; as wide as its widest words
-  over every mix of whole kinds, so nothing beside it moves as it
-  counts). `counts` is `[(kind, checked, of)]`, in the kinds' order;
+  together; dimmed with nothing checked, its ring with it: the
+  default always, as the ring's room is the button's in its row
+  (`DEFAULT_RING`, below) and it moved by that as it counted; as wide
+  as its widest words over every mix of whole kinds, so nothing beside
+  it moves as it counts). `counts` is `[(kind, checked, of)]`, in the kinds' order;
   `of` counts items being acted on too, so the width holds while they
   run. Ids: `{id}-all`, `{id}-kind-N`, `{id}-none`, `{id}-act`.
 - `chosen::bar_within(id, counts, enabled, room, row, on_choice,
@@ -2594,7 +2609,9 @@ over what's below); it emits `SearchEvent::Changed` and
 filters or their values change, not their counts, which change with
 every new list), `set_text` (no event), `choose` (set, and said as
 `Changed`, as typing it would be: a bar's choice), `focus` (⌘F,
-its text selected). Tab and Return take suggestions by capturing the
+its text selected), `set_enabled(false, cx)` (its well and words
+greyed, nothing typed or chosen: an empty window's search, Calendar's
+with no calendars). Tab and Return take suggestions by capturing the
 field's own actions (`FocusNext`, the field's `Enter`): bindings run
 before key listeners. `FilterBar::new(id, text, facets).max_width(w)
 .on_change(|text, cx| …)` is the bar as an element
@@ -2997,7 +3014,31 @@ it.
   `hline`/`vline` (and `_above`/`_left_of`), `frame_rect`, `bevel`,
   `sunken`, `raised`, `vgradient`, `inset`, `snap`, `hairline`, and
   `label` (one line, capitals centred on a y, baseline on a pixel).
-  Colours: `c(rgba)`, `tint`, `shade`.
+  Colours: `c(rgba)`, `tint`, `shade`. Keys as menus show them:
+  `key_combo`, `key_combo_column` (`KeySymbol`: ⌘ ⇧ ⌥ ⌃, arrows and
+  minus drawn as heavy as the letters' stems at every scale, whole
+  pixels at whole scales and the stem's own width between (`key_stroke`),
+  every fill still on whole device pixels: a row of pixels a stroke's
+  edge covers only partly is drawn at that much of the colour
+  (`covered_rect`), so the layout review's `off-pixel` holds; two points
+  between symbols, a point between a symbol and a letter; letters set
+  in the font; the four modifiers one advance, `MODIFIER_ADVANCE`, so
+  ⌃⌥⇧⌘ reads as one even run; ⌘'s loops and the square between them
+  two device pixels open at least (`command_box`: at 1×, 1.25× and
+  1.5× it takes a pixel more, over its foot's room and above the
+  capitals as a round letter does); ⌃ a caret three fifths of the
+  capitals tall, a little over their middle (a quarter of the room
+  left above it, three quarters under: in their middle it read low
+  beside ⌥ ⇧ ⌘ and the arrows), its slanting strokes a quarter heavier
+  under 1.5× (`slant_stroke`: spread over two pixels, a slant of a
+  stem's width reads lighter). In a column (`key_combo_column`) the
+  keys before the last stand against its cell a letter's gap away
+  whatever the last key is, a drawn key's extra room its bearing in the
+  cell (`key_bearing`): ⌘ before − and ↑ stood a point left of ⌘ before
+  = and 0. The last key is set at its cell's left, as macOS sets it,
+  so ⌘, has room after its comma where ⌘W fills the cell: the
+  modifiers stand in one column);
+  `heading` (a section's words), `meet` (two lines' join on a pixel).
 - `agent`: widgets say what they are as they paint (`agent::record(g,
   Node::button(name, bounds))`; an element with `.agent(role, name)`),
   kept with each drawing, so a window always has a tree the socket
@@ -3189,8 +3230,17 @@ it.
   an item checked to be acted on with others, `chosen`; `tip`: what it
   says when the pointer rests on it, enabled or not, for a greyed mark
   why it is: what isn't enabled hears nothing of the pointer, so its
-  tip is its place's), `RadioButton`
-  (`on_select`),
+  tip is its place's; its check a point clear of its well's lines at
+  each end, `CHECK_IN`, set further in at its foot where the mitre
+  reaches), `RadioButton`
+  (`on_select`; its ring a point wider than a check box's well, to look
+  the same size, its label where a check box's starts,
+  `RadioButton::LABEL_INSET`, so a box's marks' words line up; not
+  enabled, it draws its own dimness as a check box does, unfaded: by
+  night as a dark check box, its face the panel's and its rim, dot and
+  words the disabled grey, by day each colour as far to the panel as
+  fading takes it; faded whole, its circles showed through each other,
+  a face heavier than an enabled one's),
   `PaneSwitch` (BeOS's Installer's "More Options": a latch,
   `style::latch`, and beside it what it opens; `on_toggle` gets whether
   it's open now, and whoever shows it keeps that, puts the pane under
@@ -3228,9 +3278,28 @@ it.
   `action` for a `LinkButton` at the top line's end, `grow` for a box
   with a list in it: it takes the height the window's designed size
   leaves and its `flex_1().min_h_0()` scroll view scrolls the rest;
-  agents read it as a `Group` named by its label, round what's in it), `LinkButton` (only
+  agents read it as a `Group` named by its label, round what's in it),
+  `TextButton` (only its words, a push button's label's size, in the
+  links' blue readable on the panel, no underline; under the pointer a
+  push button's face, as a `GlyphButton`'s; held, a well a line deep
+  and its words a deeper blue (in the label colour it read as a label):
+  by day the well a shade under the panel and the words a shade darker,
+  by night the well darker than the panel inside a check box's light rim
+  and the words brighter (a darker blue was lost in it):
+  Haiku's flat button, for an action beside what it acts on where a
+  push button is too loud, a box's Reset or Select None under a list.
+  It lines up by its words: its face reaches `TEXT_BUTTON_PAD` past
+  them into the margin, its element's margins as much less
+  (`mx(-TEXT_BUTTON_PAD)`, as a default button's ring reaches past its
+  face), and agents and the layout lint read it as its words
+  (`Control::agent_inset`, the element's `agent_inset`: what it shows at
+  rest, its face only under the pointer). `text_button_width(label)` is
+  its room in a row. A row of actions as blue links was the one idiom
+  of the web left in the window: Opus's look, 2026-11-29),
+  `LinkButton` (only
   its words, small, in the link blue, underlined under the pointer,
-  `LABEL_ROW` tall: an action in a line with no room for a button;
+  `LABEL_ROW` tall: what takes you somewhere, a page, a place, an item,
+  in a line with no room for a button (what acts is a `TextButton`);
   `beside(size)` puts its words on the baseline a push button's label
   of that size has in the same row, so links and buttons in one row
   read as one line; `wrap_at(width)` breaks words that don't fit onto
@@ -3268,11 +3337,32 @@ it.
   disabled field drops out), and every button, check box, radio button
   and menu field (`Control::focusable`: a tab stop,
   `InteractiveElement::tab_stop`, the label underlined in the
-  navigation colour while it has the keyboard, Space clicks it). A
+  navigation colour while it has the keyboard, a point (in whole device
+  pixels) under its descenders, `focus_underline`: on them, the line ran
+  against By hand's y; on a push button's face, 2 points under the
+  baseline and broken a point either side of a descender, so it stays a
+  mark under the words, clear of the face's bottom bevel,
+  `focus_underline_broken`; Space clicks it). A
   default button (`Button::default`, `Control::default_key`) answers
   Return from anywhere in its window when what has the keyboard
   doesn't take Return itself (a field's Return is its own, an alert's
-  is its action). A canvas
+  is its action). Its ring is drawn 3 points outside its face
+  (`DEFAULT_RING`) and that room is the button's in its row (`mx`), so
+  nothing beside it touches the ring; so a button made default only
+  some of the time moves by the ring as that changes: make the window's
+  default button default always (its ring dims with it when it can't
+  be clicked), as `chosen::act` is. By night the ring's near edge is
+  the well's rim (`style::well_rim`), to stand off a dark window.
+  Dimmed (by night): a flat face halfway to the panel, its frame at
+  half contrast, its words `style::disabled_text`; a check box's mark
+  isn't faded with it, its well's rim the disabled ink. A sunken well's
+  far edge (right and foot) in the light look is a step darker than the
+  ground (`WELL_FAR`: #c9d0da on Classic's #dbe3ee). A text field whose
+  words are wrong (a name taken) has its well's inner line in the
+  error's red (`TextControl::error`, `style::sunken_ringed`), with an
+  `inline_error` under it whose words start under the field's
+  (`TextControl::label_room(label)` in). A close box's × is drawn pixel for pixel at whole
+  scales (`style::close_mark`), its arms the same width each way. A canvas
   absolutely placed in a padded element needs `.inset_0()`, not
   `.size_full()`: without insets it starts after the padding.
 - `widgets::ToolBar` (`toolbar.rs`): the window's menu commands as
@@ -3357,6 +3447,76 @@ it.
   it's open and not between: for a change that may have left the
   person unable to answer (a display gone dark), undone unless kept.
   Preferences ▸ Display asks so after a new resolution and HDR on.
+  An alert is one size (`one_size` in app_server: its least and
+  largest the same), so its tab has no zoom box; its stripe is a step
+  darker than the panel in both looks, by night towards an empty bar's
+  well and as far from the panel by contrast as by day (1.25 to 1:
+  `stripe_ground`; lifted lighter, the icon over its edge lost its
+  footing); its stripe's icon
+  sits with its art's top on the title's cap height
+  (`icons::headroom`: the rows above an icon's art, by its picture);
+  with three buttons or more, the first is set apart at the left
+  (`alert_buttons`: Don't Save · Cancel, Save), and every button is as
+  wide as the widest (`alert_button_width`, as BeOS's BAlert could set
+  them, `B_WIDTH_FROM_WIDEST`). Its message's first paragraph, where a
+  second follows it ("\n\n"), is its title in bold, the rest the body
+  (`ask_to_save`: the question, then what not saving loses). Its tab
+  says the app's name. Where its action can't be undone, its app puts
+  Cancel last, the default (Return) and Escape both. Opened as its app
+  starts, it has the keyboard and stays over its window's middle: a
+  parent put back where it was (`restore_placement`) no longer takes
+  the focus from a modal child, and its children are centred on it
+  again once it's placed (`recentre_children`), moved there, not raised
+  or made active (a window the person went to meanwhile stays in front
+  and active). It never covers its parent's tab: its top at least a tab
+  and 8 points under the parent's top (`place_over_parent`), so the
+  parent's tab stays whole behind it.
+- `ScrollHandle::visual_offset()`: where what it holds is shown now
+  (where it's drawn this frame, as the stage has it), not where it was
+  last asked to go; for what's placed over a scrolled list (a field's
+  editor on a row, a badge) to follow what's seen.
+- `widgets::inline_error(text)`: an error said on its own row under
+  the control it's of (`error_mark`: a disc in the red the field is
+  ringed in, a white "!" on it, its foot on the words' baseline, and
+  the words in the failure colour made readable on the panel, 5 points
+  between: mark, words and ring one severity, where an amber triangle
+  beside red words said two at once; `warning_mark` is the amber
+  triangle, for a warning), the
+  whole row one "Error" to agents with its words as its name; for a
+  form's field or a row's action that went wrong, said once where it
+  happened, `metrics::TIGHT` under the field and in from its left
+  (`TextControl::label_room`), the field ringed in red
+  (`TextControl::error`): the well's inner line by itself; while it has
+  the keyboard both of the well's lines, two points from its own edge,
+  so a wrong field shows the keyboard on it too (the error's line took
+  the keyboard's place) with its edges, its inside and its words where
+  they are (drawn inward as well, it was a heavy red box that ate the
+  words' room).
+- `menu_field::line_up(fields, least)`: menu fields one under another
+  with one label divider (the widest label's, and `least`), so their
+  pop-ups start on one left edge. It sets only the divider: each field
+  is as wide as its own choices make it, so two fields' right edges
+  differ where their longest choices do.
+- `InteractiveElement::guards_clicks()`: a control that acts at once
+  (a push button, a check box) takes no click from a pointer that was
+  already where it appeared. A window the pointer first comes into in
+  its first half second (`CLICK_GUARD`) is guarded as new
+  (`dispatch::arms_on_entry`), and its guarded controls under the
+  pointer let a press go by, consumed, until the pointer moves off that
+  place or leaves the window (`dispatch::Guarding`: a double click on a
+  list's row pressed the alert's default button that opened under it).
+  app_server tells a window the pointer was brought into it, by a hand
+  or an agent's `MoveOn`, with a move to where it came in, right after
+  it came (`focus::PointerFocusTarget::enter`); the client hands that
+  on as `PlatformInput::PointerArrived`, which takes the new window's
+  guard away. Only a window that appeared under a still pointer
+  (app_server's `repoint`, `repointing`) keeps it. Likewise, a click let
+  go guards what comes under the pointer where it was, for half a second
+  (Continue becoming Cancel). The looper's own clicks (`click_at`) and a
+  headless run's are never guarded (`dispatch::guarding`); a press
+  elsewhere in the window is the window's as ever. Kit controls (`Control`) take only the
+  primary button's click (`ClickEvent::standard_click`); a right click
+  is for a menu.
 - `widgets::ScrollView::new(id, &handle)` (a `ScrollHandle` kept in the
   view's state): what it holds scrolled in a sunken frame with BeOS
   scroll bars (`horizontal`, `vertical`, `border`, `focused`,
@@ -3408,9 +3568,9 @@ it.
   label cut short ("…", its whole in a tip) to the room it leaves, so a
   label that changes as work goes on never runs into the note nor
   widens the bar's box. **Work whose end isn't known**
-  (`StatusBar::busy(phase)`, `busy_bar`, `busy_span`): a block a
-  quarter of the bar long that goes along it and back, where it is at
-  `phase` of its run. The app moves it while it waits, by a timer of
+  (`StatusBar::busy(phase)`, `busy_bar`): a barber pole the whole
+  length of the bar, its diagonal stripes moved along by `phase` (a
+  stripe each turn), on a paler ground of its fill. The app moves it while it waits, by a timer of
   its own (`cx.every`, a tenth of a second a step; cancelled when the
   wait ends), so nothing is drawn between its steps and nothing at all
   once the wait is over: Rex's Add Host, a host being looked at, is 10
@@ -3418,7 +3578,21 @@ it.
   of that the test session's software renderer; release build,
   `tools/dev/cost`), and 0 frames, 0.0% before and after. In the place
   the filled bar takes once the work's steps are counted, so waiting
-  and working are one layout. Agents read its value as "busy".
+  and working are one layout. Agents read its value as "busy". The
+  pole (`status::barber_pole`: diagonal stripes 12 points apart, from
+  its left) fills the bar's length, the trough a step darker
+  than the panel by night (`trough`), and a filled bar's fill in it
+  (`filled_part`); its words over it, their baseline
+  `BASELINE_TO_BAR` (6 points) over the bar's top (`STATUS_GAP`, 2
+  points under their row, for a window that lays out its own line over
+  a bar), so in a column of bars a 12-point gap leaves 16 points from a
+  bar to the capitals of the words under it: the words are their own
+  bar's, not halfway to the one over them. The pole's ground is its
+  stripes' colour at 60 % on white by day, 35 % of the way to the
+  track's dark by night (`stripe_ground`), so a busy bar is no louder
+  than the default button beside it; its stripes stay inside the well's
+  inner lines on all four sides (`busy_bar`: run over the bottom and
+  right ones, they met the rim with no line of the well's between).
 - `copy::secret(text, clear_after)`: a password or one-time code on
   the clipboard, marked for clipboard managers to leave alone
   (`x-kde-passwordManagerHint`), and taken off after `clear_after` if
@@ -3594,9 +3768,18 @@ it.
 - `widgets::Graph::new(id, series, now)` (live series of timed samples,
   time running right to left, `now` at the right edge: lines drawn as GPU segments over faint
   fills, a grid in quarters and time lines that move with the samples,
-  a hover readout, `on_click`/`on_hover` with the time, the next frame
+  a hover readout, `on_click`/`on_hover` with the time (a click past
+  the plot's ends, on its axis band, the first or last time: `time_at`
+  clamped), the next frame
   when the samples have moved a device pixel when `smooth`; agents read
-  each series' latest value), `widgets::CellGrid` (Pulse's LED wells,
+  each series' latest value; `.counts()` for whole things counted, its
+  axis ticks whole numbers only (`whole_axis`: no "2.5 requests"; with
+  a top of its own, `whole_steps`: the most steps to it that divide it
+  whole); in a well, its newest sample `LINE_END` (4 points) inside the
+  right edge; the time lines' ticks on its foot only where times are
+  said under them (`x_labels`); a
+  sparkline, too short for an axis, keeps a little headroom over its
+  peak and is inset from its well, `SPARK_INSET`), `widgets::CellGrid` (Pulse's LED wells,
   `GridCell`s lit in colours, `on_click` with the cell; a click either
   takes is its own, not the clickable card's it's on), and
   `charts::paint_trace`/`paint_bars`/`paint_meter`/`paint_heatmap`/
@@ -3681,6 +3864,9 @@ it.
   `panels::well`: the panel's ground shaded, a field's bevel), never a
   field's white, which says "type here" (Opus's look at Rex's Add
   Host: wells of the field's white read as editable).
+- `StringView::unlabelled()`: its words read by agents only through
+  what holds it, not as a label of their own (an inline error's row is
+  one "Error" named by them).
 - `StringView::wrap(true)` (a paragraph, as tall as it wraps to),
   `StringView::cut(true)` (one line as wide as it's given, not as its
   text, cut short with "…" and its whole in a tip and to agents: a path
@@ -3944,13 +4130,28 @@ it.
   app's menus. also standardize the olo apps menus"). The first menu
   starts with `Menu::app_items(&[panels])`: About *App* (`about-app`:
   an alert of the app's icon, its name from `olo_xdg::apps::OUR_APPS`,
-  Olo's version, and About Olo Desktop…, Preferences' About), Keyboard
-  Shortcuts (`keyboard-shortcuts`: `olo-palette --shortcuts`, the sheet
-  of the front app's keys then the desktop's, showing the profile's
-  keys for it), then a "*Panel* Settings…" item for each panel
+  Olo's version, and About Olo Desktop…, Preferences' About) and a
+  separator, then a "*Panel* Settings…" item for each panel
   (`pref:PANEL` or `pref:PANEL/TAB`: `olo-preferences PANEL --tab TAB`,
   `app_menu::open_settings`; Deskbar's items use the same commands and
-  labels, `settings_label`), and a separator. It ends with
+  labels, `settings_label`), the first of them ⌘, (`app-settings:PANEL`,
+  `app_menu::settings_command`: `app_keys`' `app.settings`, every app's,
+  as a Mac's Settings… is; it opens that window's own first panel, so
+  two windows of an app with different menus each open their own: the
+  bare command, an agent's or a profile's own key for it (F6, with no
+  ⌃: `keys::opens_settings` matches the binding as it is), is read
+  against the asking window's bar first (`app_menu::settings_now`): a
+  window with a bar opens its first enabled settings item's panel, or
+  none (a dimmed Settings…, or a bar with none, opens nothing), and only
+  a window with no bar opens the one its app's last bar named, or none;
+  only an enabled item is ever left for that (`first_settings`,
+  `note_bar`)),
+  then Keyboard Shortcuts… (`keyboard-shortcuts`: `olo-palette
+  --shortcuts`, the sheet of the front app's keys then the desktop's,
+  showing the profile's keys for it; its "…" as it opens a window), and
+  a separator. An item or button whose words end in three dots has
+  them made one "…" (`words::ellipsis`, in `Menu::item` and
+  `Button::new`), so "Open..." and "Open…" are said the same. It ends with
   `close_quit()` (Close ⌘W, Quit ⌘Q) or, for a window of a program
   that keeps running, `close_item()`. `MenuBar` and agents' `invoke`
   run these three kinds of command themselves (`app_menu::run`) before
@@ -3988,7 +4189,9 @@ it.
   `menu::context_menu(cx, menu, position, on_choose)` and
   `menu::popup(cx, menu, anchor, corner, on_choose)`. Drawn as
   BeOS drew them; ↑ ↓ → ← Enter Space Escape; a submenu opens
-  beside its item; items are `MenuItem`s to agents. `Menu::entries`
+  beside its item; the pointer on a row that can't be chosen (dimmed,
+  a note, a separator) lights none (`lit_after`); items are
+  `MenuItem`s to agents. `Menu::entries`
   flattens one for the palette (`agent::set_menus`). `Menu::sorted()`
   puts a list's items in alphabetical order by what they say (natural
   order, case aside), each run between separators on its own, its
@@ -3997,8 +4200,30 @@ it.
   the kit's key combos (`style::key_combo`: each symbol on its own, ⌘
   and ⇧ tightened and lifted onto the capitals' line). `.minimized(on)`
   marks an item a minimized window (a hollow diamond where the check
-  goes, a lighter label, `minimized` to agents), as a Mac's Window menu
-  does. `.tree(depth, is_last, guides)` paints continuous pixel-snapped
+  goes, `minimized` to agents), as a Mac's Window menu does. A menu
+  hung from a control narrower than a menu (a menu button) is as wide as
+  the control (a button's least width at least) or its words, whichever
+  is wider, not a menu's least width (`menu::popup`, `hung_from`); words
+  within 8 points of the control's width (`SNUG`) make it as wide as
+  the control, its right margin the less, so the two right edges meet
+  (New ▾'s menu stood 4 points past New ▾, a slip to the eye:
+  `popup_size_hung`). A context menu, or one hung from something wide,
+  is at least `MIN_WIDTH`, whichever way it's asked
+  (`context_menu` and `context_menu_then` both: `context_place`). A
+  menu counts its rows, separators and what each item is once, when
+  it's made (`MenuPopup::counts`), not at each frame; a wheel or the
+  keys moving its rows under a still pointer light the row then under
+  it (`follow_pointer`, from the wheel event's own place), never a
+  separator or a row that's off, and close a submenu of a row it has
+  left; a click and the wheel find a row by one test, each row from its
+  top to (not including) its bottom, so the line between two rows is
+  the lower's (`row_hit`: a click took the upper where the wheel lit the
+  lower). `menu::open_bar_menu_titled(cx,
+  title)` opens the window's menu bar's menu so titled as a click on
+  its title does, hung from the title, which is lit while it's open
+  (for an agent or a test: opened at a place of its own, a menu stood
+  under another title, its own unlit); a title folded into the bar's
+  "more" title (a narrow window) opens nothing, its menu in "more"'s. `.tree(depth, is_last, guides)` paints continuous pixel-snapped
   1 px BeOS hierarchy guides (`├─`, `└─`, `│`) for nested tree items
   (such as `TabStrip` child-tab switchers), `.detail(text)` adds quiet
   baseline-matched secondary metadata in `SMALL_SIZE`, and
@@ -4273,6 +4498,20 @@ it.
   node comes from, or to the nearest that holds it and takes the
   keyboard (an editor's text, said by its drawing). The kits had
   answered `focus` with nothing, so picking a field did nothing.
+- `Child::focus(cx)` (and a view handle's): the keyboard to the first
+  thing in the view that takes it and is shown (`first_focusable_shown`:
+  not in a hidden part, nor under one, as a tab's page not chosen is:
+  laid out all the same, a field turned on there took the keys unseen).
+  Where nothing in it does yet (a
+  password field turned off until its prompt comes, a page not showing,
+  a body not made),
+  the window keeps the ask (`pending_focus`) and gives it the first
+  flush there is something to take it, without making the view again
+  for it; meanwhile the window's own first focusable has it, and a
+  view that goes forgets it. (Asked again at every pass of every
+  flush, a view turned off was made eight times a flush for as long as
+  it stayed off: Neon's review, 2026-11-29;
+  `crates/interface/tests/focus_waits.rs`.)
 - Upgrades: when olo-session signals an upgrade (SIGURG) and the app's
   binary was replaced, or app_server restarts in place, `on_upgrade`'s
   state is saved and the app re-executes (as the new version), finding
@@ -4417,9 +4656,36 @@ it.
   the month its arrows ask for, and its owner shows that. `month::Day`
   is a plain day (`number()` days from 1970, `plus`, `weekday`, `said`:
   "Wednesday, November 18, 2026"), so the widget ties no app to a date
-  library; `month::turned(year, month, by)`. 168 × 174 points
-  (`month::WIDTH`, `HEIGHT`). Agents: each day a Button named in full.
-  Calendar's small month; `examples/month.rs`.
+  library; `month::turned(year, month, by)`. 168 × 177 points
+  (`month::WIDTH`, `HEIGHT`); `compact(true)` sets its weeks 19 points
+  apart (`COMPACT_ROW`, `COMPACT_HEIGHT`) for a panel short of room
+  (its marks as a regular month's). Its title starts on the grid's
+  left edge, the edge what's above and below it share. The weekdays'
+  row is 21 points, its letters 8 down it (`NAMES`, `NAMES_MIDDLE`), so
+  the first week's numbers are about a week's pitch under them. Each
+  day's marks are in a box, its cell less a point all round (`Marks`),
+  its number and its dot together in the box's middle, the dot at least
+  3 points under the baseline (`DOT_UNDER`; 2 in a compact month,
+  `COMPACT_DOT_UNDER`, so its 17-point box keeps both a point clear of
+  today's outline, where 3 set them against its line), placed in the box
+  as it's drawn, its edges on whole pixels (`Marks::in_box`: from the
+  cell, they stood half a pixel high at 1.5×), so a day boxed
+  has its dot inside its box, in the box's own ink (white on the chosen
+  fill, the accent inside today's outline), never hanging under it
+  beside the day below: the days chosen fill it
+  with the look's highlight in both looks (a menu's chosen item's and
+  its open title's), their numbers bold and readable on it, louder
+  than today's outline; today outlines it in the highlight, chosen
+  too with a device pixel of the list's ground inside the outline. So
+  two marked days side by side, one over the other or corner to corner
+  keep two points between them (filling their cells, a chosen day's
+  corner met today's). A marked day's dot is round, 3 points across,
+  in the accent (by night the links' lighter blue, the accent dim on
+  slate), nearer its own number than the week under it; a marked day of
+  the months either side has a
+  dimmer dot, as its number is.
+  Agents: each day a Button named in full. Calendar's small month;
+  `examples/month.rs`.
 - `widgets::ArrowButton::back(name)` / `::on(name)`: a square push
   button with an arrow (`style::arrow`), for stepping through what a
   window shows, in a pair set flush. No words on it, so `name`
@@ -4433,12 +4699,18 @@ it.
   only its mark, 18 points square (`GLYPH_BUTTON`), for an action set
   right against what it acts on in a dense row (a pane's head: split
   it, close it; a heading in a list: add to it). At rest the mark
-  alone in the secondary text colour, as a tab's × and a tab strip's +
-  are (the same marks: one look for + and × in Olo); under the pointer
-  a push button's face. `name` is what agents read and its tip; give
+  alone in the secondary text colour, as a tab's × is; its + a point
+  thick and nine across, as heavy as the split mark's lines and the ×'s
+  strokes beside it (a tab strip's +, alone at its end, is heavier);
+  under the pointer a push button's face. `name` is what agents read and its tip; give
   each of several that do the same to different things its own `id`;
   `.quiet(true)` draws the mark fainter at rest, on something that
-  isn't the one in use (a pane without the keyboard).
+  isn't the one in use (a pane without the keyboard). `.flush()` lines
+  it up by its mark, first in a row at a content edge: its mark on the
+  edge and its face (under the pointer) over the margin, by
+  `glyph_inset(glyph)`, and agents and the layout lint read it from its
+  mark's side (a row of them stood the ×'s five points in from the edge
+  every block above it shares: Opus's look, 2026-11-29).
   `widgets::button_face(g, bounds, state)` is that face by itself,
   raised, and sunk while pressed: for a control of an app's own
   drawing (`widgets::control`) that is a button under the pointer
@@ -4585,12 +4857,23 @@ it.
   says how a thing stands, 8 points across (`LIGHT`), in the look's
   own colours: `Light::On` (green), `Waiting` (the look's orange),
   `Down` (red: something went wrong) and `Off` (grey: nothing wrong,
-  not in use); and a ring in its place for a thing being done now. A
-  round dot on whole device pixels at any scale (`style::dot`). Rex's
+  not in use); and `busy_of`, three quarters of a ring in its place for
+  a thing being done now, in the neutral slate of what says how far and
+  nothing more (`style::neutral_bar`; `paint_busy` drawn by hand): not
+  a light's colour, as the design lessons have in-progress marks (an
+  orange ring, it was the waiting light to a still eye: Opus's look,
+  2026-11-29). A round dot on whole device pixels at any scale
+  (`style::dot`); `Down` a square, seven eighths of the dot across, so
+  it is told from `On` by its shape too, in grey and to an eye that
+  doesn't tell red from green. Rex's
   windows had them first (its `panels`); the Token Pool's Hosts
   window is the second app to, so they are the kit's (2026-11-23).
   What a light means for a thing is the app's to say (Rex:
-  `panels::light_for` a connection).
+  `panels::light_for` a connection). `Waiting` is a hollow ring two
+  points wide in amber (`AMBER_RING`), so it isn't read as `On` or
+  `Down` by its colour alone. A light drawn by hand (in a list's cell,
+  a canvas) is `widgets::paint_light(g, centre, across, light)`, the
+  same pixels.
 - `widgets::Indicator::new(name, mark).on(bool).says(tip)`: a small
   mark that is on or off, for a status bar: what a thing has or
   hasn't, at a glance (Rex's: Olo's typing helper, its bridge and the
@@ -4797,6 +5080,18 @@ it.
   (`ScrollHandle::max_offset`), so its column and buttons line up with
   the other pages'; while it's chosen the review's pane is the frame's
   inside.
+- `TabView::enabled(false)`: every tab's name greyed and its frame's
+  lines half way to the panel, as a control that can't be used is faded
+  (grey names over a frame at full strength read as a fault; what its
+  page shows is its app's to grey), nothing chosen by a click or a key
+  (agents read it as disabled); `light_room()`
+  keeps a status light's room after each tab's name whether it has
+  one or not (`lights`), so the names don't move as lights come and go;
+  a tab with no light has its name in its middle all the same (left of
+  it, General stood off centre for a mark it hadn't).
+  A tab's mark is the status light itself at its own size (`LIGHT`, 8
+  points): the waiting light a ring, a failure a red square, so the
+  two differ by shape as by colour.
 - `widgets::dashboard`: `Card::new(id, title)
   .figure(..).caption(..).selected(..).figure_ink(..).on_click(..)`
   holds its content as children under its head (`Card::height(content,
@@ -4812,7 +5107,17 @@ it.
   hand, `across(width, least, most)` for a grid of them (`grid_cols`: as
   many across as fit, so they reflow in a third of a screen rather than
   be cut: Weather's), `GAP`, `FACT_ROW`, `gutter(p)`. Cards in a flex row
-  are as tall as the tallest. `style::card(window, r, p, hover, selected)` paints a
+  are as tall as the tallest. `Facts::stack_when_narrow()`: where its
+  labels and values don't fit side by side in the width it's given, each
+  value goes under its label (`facts_layout`, measured with the width:
+  the element is as tall as it lays out), wrapped at that width (give it
+  its pane's whole width: in a narrower box it wrapped where it had no
+  need), a label, its value and the lines that wraps onto all a row
+  apart (two points nearer, the wrapped line read as another fact) and
+  eight more before the next label, so each pair reads as one
+  (`STACKED_PAIR`, now 0, `STACKED_GAP`); asked its least
+  and most widths (`MinContent`, `MaxContent`), it says its own
+  (`facts_widths`: stacked at the least, side by side at the most). `style::card(window, r, p, hover, selected)` paints a
   card's paper and shadow; `style::thousands(n)` writes "12,345".
 - `menu::shortcut_command(cx, keystroke)`: the menu bar command
   a keystroke chooses, for a view that takes the keys itself and lets
@@ -7185,7 +7490,47 @@ the Wayland window draws a frame skipped for a resize it can't make
 showed nothing at all, its Deskbar entry the only sign of it (Ben,
 2026-11-08: "an entry in the deskbar but no windows"): the frame asked
 for its content's size, Focus kept it zoomed, and every frame was
-skipped while it waited.
+skipped while it waited. Held another way at the same size (put in a
+tile at the size it had just been given, the tiled states coming in a
+configure of their own), the Wayland window tells the looper as a new
+size would (the stage's `tell_state`), and the Frame follows again on
+any change of how it's held (`Fit::held`): untold, a window fitting
+its content arranged into a quarter right after it settled went on
+asking for its own size from the tile, and said `resizing` for good.
+A configure of states alone that comes while the window's frames are
+throttled (hidden, waiting for a frame callback) is kept for the next
+one that isn't: what it held is told then, not lost (`held_after`).
+
+Across, the room is the display's it's on once it's placed and
+app_server has said where windows go there (`Request::UsableAreas`,
+`Event::UsableAreasChanged`, asked by name, and told once at once as
+it's subscribed to, so a change between asking and subscribing isn't
+lost; asked and subscribed on one connection (`theme::usable_areas`),
+so the answer can't overtake a change sent on another; told again
+when a layer surface's exclusive zone changes or one goes, and only to
+the displays it was on, and to every display when displays come and
+go (`displays_changed`) or Rescue's mode starts and ends: the kit's
+theme watch keeps them, `theme::usable_area_in`): all of it but
+Deskbar's column and its
+gap, so all of its width with Deskbar folded away, less the window's
+frame each side (`frame_room`). Until then (a window opened before
+it's placed, or an app_server that doesn't say), the narrowest
+display's less Deskbar's column (`screen_room_across`). A change of
+either (Deskbar folded or brought back, the window put on another
+display) has each such window fit again. A 1,200-point panel on the
+smallest screen: 1,104 wide (scrolled across) beside Deskbar, 1,210
+with it folded.
+
+Scrolled down or across past the screen's room, a window's menu bar
+stays at its top, the rest scrolled under it (`menu::BarPinned`: the
+bar is drawn by the Frame over the scroll view, the view's own bar
+nothing meanwhile; the view's bar's titles changing say so to the
+Frame, `FrameMessage::BarChanged`, so the pinned bar shows them as they
+are, also where it asks for its menus again on its own, not from its
+body: `MenuBar::with`'s `made` keeps a `BarHeld`, whose drop says so
+when the bar goes; and a bar that's gone is let go of, the Frame told,
+not drawn on), so its menus are always in reach; the content's room is
+the window's less the pinned bar.
 
 It opens at that size: nobody sees it at its designed size first and
 then grow. The Frame measures the content as each frame is painted; a
@@ -7321,7 +7666,10 @@ time. `build` is `Fn(&mut Cx<V>) -> V + Clone + Send`.
 `crates/kit/tests/lint.rs` lints the kit's own form (and checks that
 every look and scale was drawn), Terminal's tab strip, and that `Due`
 wakes its view once. Each
-time it is reviewed (the errors above), every tab of its tab views too,
+time it is reviewed (the errors above), every tab of its tab views too
+(those that can be chosen: a tab view turned off is reviewed as the
+page it shows, its tabs not clicked or waited for; `Lint::tabs_clicked`
+counts the tabs it clicked),
 and the lint's `fit` check runs over all of them: the window fits what
 it shows, nothing running out of its boxes or pane (it says how much
 taller: "make it 742 tall"), each page ending the window's inset
@@ -8658,8 +9006,8 @@ menu's Show All does the same. The right button (or a long touch) lists
 its windows (`team_menu`), as holding the button did in BeOS's Deskbar:
 the focused one checked, one on another workspace with that workspace's
 number, and a minimized one marked as a Mac's Window menu does, a hollow
-diamond and a lighter label (`.minimized(true)`, `Action::minimized`;
-agents read `minimized` on its `MenuItem`). Choosing one brings it back.
+diamond (`.minimized(true)`, `Action::minimized`; agents read
+`minimized` on its `MenuItem`). Choosing one brings it back.
 Below Hide All, Show All and Close All it moves the app's windows (those
 the row stands for) as a window's tab menu moves one: Move to Workspace ▸
 (Move All to Workspace with several), every display's workspaces left
@@ -10060,6 +10408,47 @@ an app sizing itself (Terminal keeping its columns as its text size
 changes) asks only for what it may have: the kit keeps the held size
 (`Kit` `held`) rather than flicker to one that is put back.
 
+Zoom to 75% and Zoom to 50% (`zoom_to_part`; ⌃⌥⌘Z 7 and 5, `zoom-75`,
+`zoom-50`; Ben, 2026-11-20: "under the Zoom menu for a window let's
+have an option to Zoom to 75% and Zoom to 50% … if in tiling mode and
+it's not already a floated window choosing that should float it too.
+if it's a window with a max size … just center it at the max size"):
+that much of the tiling area each way, in its middle (`part_frame`: at
+its largest if that's less, its least if more, never past the area); an
+auto-tiled window floats first. Not xdg's zoom (it isn't maximized): its
+own frame is kept as a zoom keeps it (`PreZoom`), so Restore takes it
+back there, and it counts as arranged (`ToPart`, forgotten by
+`set_tiled` as every hand move and arrangement is) with all four sides
+held, so a window that fits its content scrolls in it rather than take
+its height back. That it was zoomed to a part is kept with it through
+an arrangement saved and put back, Undo, a tab switch and a display
+coming back (`Arrangement::to_part`, `Placed::to_part`); a window
+floated by it keeps its frame from before as its `PreZoom`, and a
+group's least size is its windows' largest (`least_frame`). The part
+is kept as a fraction (`ToPart`, `Option<f64>`), so when the usable
+area changes (Deskbar folded, a display's size) the window is that
+much of the new one (`part_zoom_frame` in `refit`), and the fraction
+and its own frame from before go with its saved place through a
+reload (`Placement::to_part`, `own_frame`). Zoomed from Focus or full
+screen, the frame it keeps is the one it had before those
+(`own_frame_before_leaving`: a zoom's own frame first, else full
+screen's place with the decoration round its content again, no offset
+added, `frame_to_go_back_to`), so Restore takes it back to its own
+place and size, not to the screen's or a tile's. Zoomed to a part, a
+window isn't of its own size (`of_own_size`: put back after a restart,
+it's refitted to its part) and follows its display to another as a
+tile does (`follows_display`); its saved own frame moves with its
+display as its place does (`saved_shift`), and the check after a
+restart compares a window with where its place resolves on the
+displays now (`saved_location`), not the place saved. A largest frame
+counts the decoration it's about to have, as a least frame does
+(`most_outer`, `least_outer`: a point of content each way at least,
+the sums saturating). The window menu's Zoom ▸ is to have them by
+their ids, as its other items (`shortcut:zoom-75`: pending, with the
+palette's window menu, `apps/palette/src/window_menu.rs`, and
+`tools/dev/chord-check`'s Zoom list). Agents:
+`{"type":"run_shortcut","id":"zoom-75","window":ID}`.
+
 A window that comes back (from another workspace, from being hidden) is
 left exactly where it was unless the displays changed while it was away
 (`welcome_back`: then it is rehomed, having first moved as far as its
@@ -10171,7 +10560,11 @@ A window that joins a group it can't be as small as draws bigger only
 on that side: `keep_on_screen` fits to the screen only the sides an app
 chose itself, never one it took as asked, so a Tracker put in a Terminal
 group sized by hand taller than its display is wider, as tall, and
-doesn't pull the group back onto the screen. A window brought back into
+doesn't pull the group back onto the screen. A window put back where it
+was stays there only while its foot is 8 points or more above the
+display's (`put_back` with `MARGIN`), and is fitted as any otherwise:
+put back at a place it had at another scale, a tall window's bottom
+border and scroll arrow were off the screen. A window brought back into
 its group (from hidden) likewise only grows it to that window's least
 size, where it is. Tiled (by a tile shortcut), a group grown past its
 tile for a window that needed it is its tile's size again once that
@@ -10230,7 +10623,66 @@ cells: undoable, and tiled as `Tile::Cell` so their edges move together.
 It is for an arranger outside app_server (an agent, a script; the
 window-manager fuzzer does it): Smart Tiling, a model that looked at
 the screen and arranged it, was its first user and is gone (Ben,
-2026-11-16: "it never worked well and is, frankly, silly").
+2026-11-16: "it never worked well and is, frankly, silly"). The batch
+is settled as a whole before anything moves (`settle_cells`): a window
+whose least size is more than its part takes the room from the ones
+beside it, across their shared edges, as far as they have room over
+their own least. Edges are settled as lines, each the edges that lie
+on it (so a T-junction moves as one, and a push carries on through a
+third window), the gaps between them kept, each line as early as the
+least sizes before it let it be and no later than those after it
+allow. A line is the edges that touch along it, facing each other
+along some of their length: two windows' edges on one x that don't
+meet across (a window over another's bottom left, one under a third's
+right), or meet only at a corner (diagonal quarters with no gap), are
+lines of their own, each settled by what it divides. Every window keeps a point of content at least, and its
+frame (`least_frame`), however small it says it may be; parts in the
+order asked keep that order and the gap between them even where they
+don't face each other, and a part that can't be as small as its room
+is refused. The sums are in whole numbers wide enough for any screen
+(i64), checked when done. Where no such lines exist (the parts asked
+for overlap at the windows' least sizes), or one frame is named twice
+(a window twice, or two tabs of one group, which has one place:
+`ipc::asked_twice`, looked up in one pass over the groups),
+nothing is moved and the request answers so (`arrangement_refused`: "those windows
+can't be made that small: at their least sizes the parts asked for
+overlap, and nothing was moved").
+
+An agent's click on a window it names (`olo-screen click --window`,
+the point from that window's tree, once olo-screen and screen-pane send
+it: pending, they still send `Button`; a helper that forwards a batch
+event by event, Rex's screen stream, is to refuse the whole batch it
+can't send whole) presses with
+`SyntheticEvent::ButtonOn { window, button, pressed }`: pressed only
+where the pointer is over that window (its surface, a subsurface or
+menu of it, its tab or frame, or what holds the pointer's grab:
+`pointer_misses`, with what's under the pointer found afresh), else
+nothing is pressed and the request answers what's there ("the pointer
+is over window 12 “Untitled”, not window 7"): a button of a window
+behind another, covered by one of the front window's, isn't clicked in
+the front one; nor is one under the window switcher or the windows'
+overview, which are app_server's own (a press there is theirs). What a
+sender has put down (a button, a key, a finger) is kept for it across
+its batches (`ipc::PutDown`), one sender at a time: a press takes the
+thing from whoever had it, and letting it go, however it's named (a
+button named for another window lets go of the seat's one button),
+takes it off every list. It's kept only once it's made (a finger put
+down by a window that has gone isn't), and a press it couldn't be kept
+as holding (`OWNED_MOST`) isn't made but answered so (`room_for`). A
+finger is lifted by its slot, before its window is looked up: by a
+window gone since, a tap it was making is let go of, not clicked on
+what's there now (`touch_forget`). Whatever comes after a refused press in
+the same batch is left out (`ipc::Sift`) but the letting go of what
+that sender put down (in that batch or an earlier one), so a press let
+through is never left held by a refusal; the letting go of a press it
+skipped, or of what someone else holds (a person's Ctrl, another
+connection's button), goes nowhere. Without a refusal a release goes
+as asked, whoever pressed (`tsession down` and `up` are two
+connections), and a connection that ends leaves what it put down down,
+unless it owns its input (`Request::OwnInput`: let go when it ends). `SyntheticEvent::Swipe { fingers, dx, dy }` is a touchpad's
+swipe, begun, moved and ended at once (pointer-gestures), for agents
+and tests: a kit window takes one of three fingers or more, sideways,
+as the mouse's Back or Forward (below, "The touchpad").
 
 ## Shortcuts of two parts (olo_protocol::shortcuts::Keys, app_server chord.rs, the palette's chord.rs)
 
@@ -10250,7 +10702,8 @@ modifiers, `Chord`: the two-part kind is `Keys` with a `then`.)
 
 **The groups that come with Olo**, the same keys in every profile (on
 ⌃⌥⌘, where Olo's own extras are): ⌃⌥⌘Z begins Zoom's (Z zoom, V
-vertically, H horizontally, B back to its own size), ⌃⌥⌘F Float's (F
+vertically, H horizontally, 7 to 75% and 5 to 50% of the display, B
+back to its own size), ⌃⌥⌘F Float's (F
 the window, with its group; W the window alone; A its application
 always), ⌃⌥⌘V Move's (1 to 9 a workspace, ← → the one before or after,
 N P the next or previous display). They are second keys of those
@@ -10287,14 +10740,26 @@ started once a group has waited `SHOW_AFTER` (350 ms: keys typed
 straight through show nothing), handed to the running palette: a panel
 at the foot of the display, as wide as what it says (220 to 420
 points), with the group's name, the chord that began it, each second
-key on a cap with what it does (the shortcuts' titles, as Preferences
-and the shortcuts sheet list them, through the words layer), and "Esc
-cancels" under a rule. What it lists is what can be done here, as a
+key on a cap with what it does, and "Esc cancels" under a rule. A
+group that is one of the window menu's says each key in the menu's
+words for the focused window as it is (`shortcuts::menu_name` with its
+`WindowFacts`, one place for the menu and the panel: "Unfloat" for a
+window floating, "Float Its Group" for one in a group, "Workspace 2",
+"Zoom to 75%"; Always Float Its App checked while its app floats);
+any other, the shortcuts' titles, as Preferences and the shortcuts
+sheet list them; through the words layer either way. What it lists is what can be done here, as a
 menu would (`chord_info`): the workspaces there are, another display
 only where there is one, the number keys first as Move's menu has its
-workspaces, and what's so already checked and stepped back
-(`ChordOption::current`: the workspace the window is on, as its menu's
-item is). It takes no keys
+workspaces (named as Move names them, the display's number first where
+there are two: `WindowFacts::display`), the items its menu shows for
+this window only (`shortcuts::in_menu`: Float This Window only for a
+window in a group that doesn't float), what's so already checked and
+stepped back (`ChordOption::current`: the workspace the window is on,
+as its menu's item is), and a setting that's on checked but still to
+be chosen (`ChordOption::checked`: Always Float Its App). Whether the
+group is named, and so said in the menu's words, is settled before its
+options are (an app's command among them: the shortcuts' own titles
+throughout). It takes no keys
 and no pointer; it goes at `Event::Chord` with no first (or when a
 group can wait no longer). Agents: `{"type":"chord"}` answers the group
 that's waiting (`ChordInfo`: first, name, each option's keys, id and
@@ -10360,6 +10825,56 @@ outline, over the inner lines on both sides alike. Measured at 1, 1.25,
 end and the frame's line on either side; the corners each one colour;
 the last item's highlight clear of the foot's line. The light look is as
 it was but for the separator's ends at 1.5×.
+
+Raised as a panel is (2026-11-28, the menus' review): a point of the
+window frame's colour all round, a lit line on the top and left (the
+palette's `shine`) and a shaded one on the right and foot, on a ground
+a step lighter than the panel's in both looks (`LIGHT_GROUND`;
+`FAR_EDGE` by night). Its rows are laid out in whole device pixels
+(`Pitch`: each item and separator a whole number of them at the
+display's scale, `olo_interface::scale_factor()`), so every separator
+is the same line at 1.25× and 1.75× and none falls between pixels; the
+popup is as tall as its pitch makes it (`Pitch::popup_height`) and a
+field's list opens with its row's label on the field's (`popup_over`).
+A label sits a point above the middle of its highlight (`LABEL_LIFT`:
+caps and descenders weigh the same), the ✓ is centred in the gutter
+before the labels (`CHECK_MIDDLE`, four or five points each side), and a
+row's keys are drawn, not set in a font (`style::KeySymbol`: ⌘ ⇧ ⌥ ⌃,
+the arrows and the minus at one weight, one width each, two points apart:
+Noto's ⌃ read as a caret, its ⌘ heavier than its ⌥). Dimmed rows use
+`style::menu_disabled_text`. app_server throws a soft shadow under it,
+two points down and right, six soft (`shell::shadow`; below).
+
+A button that opens a menu stays pressed while its menu is open
+(`Button::menu`: `hold_menu_button` on open, let go when the menu
+closes or after `MENU_BUTTON_WAIT` if it never opened), as BeOS's
+menu fields do.
+
+### A popup's shadow (app_server shell/shadow.rs)
+
+Every popup whose surface is all of what it shows (no margin of its
+own round it: the kit's menus, tips, a field's suggestions; not a
+toolkit's popup that draws its own shadow in a margin, `shadow::casts`)
+has a shadow under it, the window's menus' and Deskbar's alike
+(`WindowElement::menu_elements`, `render.rs`'s layer menus): 2 points
+down and right, a falloff 6 points each side of its edge, 25% at its
+darkest in a light look and 50% in a dark one. It's drawn from eight
+pieces one texture pixel to a device pixel (`render::exact`): four
+corners painted, and a one-pixel strip of the falloff stretched along
+each side (a rectangle's blur is the product of its two falloffs). The
+pieces are kept with the popup's surface (their textures' ids are their
+elements': a menu and its submenu open at once each have their own),
+a few at once, one for each scale and look it's drawn at (`KEPT`: a
+menu across two displays of different scales keeps both), and made
+only for one not kept; a popup under twice their reach each way throws
+none. The shadow goes round the popup's surfaces' box, so a popup that
+says no window geometry throws one too, and the Overlay layer's menus
+have theirs as Deskbar's do (`render.rs`); a full-screen window's own
+menus have theirs too (drawn as a window's, `menu_elements` then its
+parts). An output keeps a window or popup whose shadow reaches it,
+not only its box (`shadow::REACH`, its drop and its blur, in the
+culling of what each output draws): a menu at a display's edge threw
+half its shadow there.
 
 ## Menus in groups (the window menu, Deskbar's; every menu of Olo's)
 
@@ -12771,6 +13286,18 @@ whenever a pointing device comes or goes (`EventKind::InputDevices`:
 the panel waits on it, nothing is polled). Headless, a test names the
 devices in a JSON file (`OLO_HEADLESS_INPUT_DEVICES`, as
 `Reply::InputDevices` lists them).
+
+**A swipe goes Back and Forward.** app_server hands a pad's swipes of
+three fingers or more to the window under the pointer
+(pointer-gestures, `on_gesture_swipe_*`); the kit's Wayland client
+takes them (`zwp_pointer_gesture_swipe_v1`, beside the pinch) and, as
+one ends that went at least 80 points across (`SWIPE_TRAVEL`), twice as
+far across as down and wasn't cancelled (`swiped_to`), presses and lets
+go of the mouse's Back button (fingers to the right) or Forward (to the
+left), as pages turn on a Mac. So every window that takes those
+buttons (the kit's history: `olo_kit::history`, Tracker's folders,
+Passwords) takes the swipe with no code of its own; two fingers stay a
+scroll.
 
 **Mice** (protocol `mice.rs`, the Mouse tab): each mouse is named by
 maker and model (`mice::identify`: its USB or Bluetooth ids first, then

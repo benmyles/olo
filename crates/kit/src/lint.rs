@@ -138,6 +138,8 @@ pub struct Lint {
     /// Room the next window keeps below what the lint draws of it, for a
     /// state it doesn't draw (`Lint::keeps_room`).
     room: f32,
+    /// Tabs it has clicked to look at their pages (`Lint::tabs_clicked`).
+    clicked: usize,
     _one: MutexGuard<'static, ()>,
 }
 
@@ -204,24 +206,33 @@ const SETTLE_POLL: Duration = Duration::from_millis(4);
 const SETTLE_MOST: Duration = Duration::from_secs(20);
 
 /// The window's tabs, as agents find them: each one's name, its middle,
-/// and whether it's the one showing.
+/// and whether it's the one showing; only those that can be chosen (a tab
+/// view turned off shows the page it shows, and clicking its tabs waited
+/// out the wait for each, its page then counted as theirs: Astra's review,
+/// 2026-11-29).
 fn tabs<V: View>(window: &WindowHandle<V>) -> Vec<(String, Point<Pixels>, bool)> {
-    nodes(window).into_iter().filter(|n| n.role == "Tab").map(|n| (n.name.unwrap_or_default(), point(px(n.x + n.width / 2.0), px(n.y + n.height / 2.0)), n.selected == Some(true))).collect()
+    nodes(window)
+        .into_iter()
+        .filter(|n| n.role == "Tab" && (n.enabled || n.selected == Some(true)))
+        .map(|n| (n.name.unwrap_or_default(), point(px(n.x + n.width / 2.0), px(n.y + n.height / 2.0)), n.selected == Some(true)))
+        .collect()
 }
 
 fn nodes<V: View>(window: &WindowHandle<V>) -> Vec<UiNode> {
     on(window, |cx| crate::agent::tree(cx).nodes).unwrap_or_default()
 }
 
-/// Clicks the tab named `name` at `at`, and waits for it to show.
-fn click_tab<V: View>(window: &WindowHandle<V>, name: &str, at: Point<Pixels>) {
+/// Clicks the tab named `name` at `at`, and waits for it to show: whether
+/// it did.
+fn click_tab<V: View>(window: &WindowHandle<V>, name: &str, at: Point<Pixels>) -> bool {
     on(window, move |cx| cx.headless_click(at));
     let name = name.to_owned();
-    until(window, move |cx| {
+    let shown = until(window, move |cx| {
         cx.flush_now();
         crate::agent::tree(cx).nodes.iter().any(|n| n.role == "Tab" && n.selected == Some(true) && n.name.as_deref() == Some(name.as_str()))
     });
     settle(window);
+    shown
 }
 
 /// The window drawn once more, recorded and checked: the review's
@@ -259,7 +270,13 @@ fn check<V: View>(window: &WindowHandle<V>, dark: bool) -> (Vec<(String, String)
 impl Lint {
     pub fn new() -> Self {
         program();
-        Lint { room: 0.0, _one: ONE.lock().unwrap_or_else(|e| e.into_inner()) }
+        Lint { room: 0.0, clicked: 0, _one: ONE.lock().unwrap_or_else(|e| e.into_inner()) }
+    }
+
+    /// How many tabs it has clicked so far, to look at their pages: none
+    /// of a tab view turned off (its tabs can't be chosen).
+    pub fn tabs_clicked(&self) -> usize {
+        self.clicked
     }
 
     /// The next window keeps `points` more room below what it shows than
@@ -302,7 +319,13 @@ impl Lint {
                     if *selected {
                         continue;
                     }
-                    click_tab(&window, name, *at);
+                    // (A tab that can be chosen and isn't, clicked: said,
+                    // and its page not counted as the one still showing.)
+                    self.clicked += 1;
+                    if !click_tab(&window, name, *at) {
+                        found.push(Found { look, scale, kind: "tab".into(), text: format!("{name} tab: clicked, and not chosen") });
+                        continue;
+                    }
                     let (errors, over, slack, lowest) = check(&window, dark);
                     for (kind, text) in errors {
                         found.push(Found { look, scale, kind, text: format!("{name} tab: {text}") });
@@ -313,7 +336,8 @@ impl Lint {
                     found.push(Found { look, scale, kind: "fit".into(), text });
                 }
                 if let Some((name, at, _)) = first.iter().find(|t| t.2) {
-                    click_tab(&window, name, *at);
+                    self.clicked += 1;
+                    let _ = click_tab(&window, name, *at);
                 }
             }
             window.close();
@@ -339,11 +363,29 @@ impl Lint {
             if *selected {
                 continue;
             }
-            click_tab(&window, name, *at);
-            out.push((Some(name.clone()), nodes(&window)));
+            self.clicked += 1;
+            if click_tab(&window, name, *at) {
+                out.push((Some(name.clone()), nodes(&window)));
+            }
         }
         window.close();
         out
+    }
+
+    /// What agents read of a window (as [`Self::trees`] as it opens) after
+    /// `change` is made to its view, on its looper, and the window has
+    /// come to rest again: for a test of what follows a change (a bar's
+    /// menus said again while it's pinned).
+    pub fn tree_after<V: View>(&mut self, options: &WindowOptions, build: impl Fn(&mut Cx<V>) -> V + Send + 'static, change: impl FnOnce(&mut V, &mut Cx<V>) + Send + 'static) -> Vec<UiNode> {
+        crate::theme::set_palette(looks()[0].1.clone());
+        let window = crate::open_window(options.clone(), build);
+        on(&window, |cx| cx.set_headless_scale(1.0));
+        settle(&window);
+        window.update(change);
+        settle(&window);
+        let after = nodes(&window);
+        window.close();
+        after
     }
 }
 

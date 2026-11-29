@@ -113,7 +113,7 @@ impl HeldInput {
         match event {
             S::Key { key, pressed } => Some((Self::Key(*key), *pressed)),
             S::Keysym { keysym, pressed } => Some((Self::Keysym(*keysym), *pressed)),
-            S::Button { button, pressed } => Some((Self::Button(*button), *pressed)),
+            S::Button { button, pressed } | S::ButtonOn { button, pressed, .. } => Some((Self::Button(*button), *pressed)),
             // (Not a finger on a touch screen: lifting one for a
             // connection that has gone can press and let go the button
             // under the pointer, wherever that is by then, and a finger
@@ -170,6 +170,181 @@ pub fn owners_after<T>(owners: &mut [(T, Vec<HeldInput>)], sender: Option<usize>
     true
 }
 
+/// What a placement of an arrangement puts somewhere: a window's frame,
+/// or a group's (each of its tabs).
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum Frameish {
+    Window(u64),
+    Group(u64),
+}
+
+/// The first two windows (in the order asked) of `asked` (each with the
+/// frame it is in) that would put one frame in two places: the same
+/// window twice, or two tabs of one group.
+pub fn asked_twice(asked: &[(Frameish, u64)]) -> Option<(u64, u64)> {
+    let mut seen = std::collections::HashMap::new();
+    asked.iter().find_map(|&(frame, id)| seen.insert(frame, id).map(|first| (first, id)))
+}
+
+/// Something a synthetic event puts down and a later one lets go: a key,
+/// a keysym, a button (named for a window, `ButtonOn`, or not), a finger
+/// on the touch screen (its slot).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Down {
+    Key(u32),
+    Keysym(u32),
+    Button(u32),
+    ButtonOn(olo_protocol::WindowId, u32),
+    Touch(u32),
+}
+
+impl Down {
+    /// What `event` puts down or lets go (true: down), if anything.
+    pub fn of(event: &olo_protocol::SyntheticEvent) -> Option<(Self, bool)> {
+        use olo_protocol::{SyntheticEvent as S, TouchPhase as P};
+        match event {
+            S::Key { key, pressed } => Some((Self::Key(*key), *pressed)),
+            S::Keysym { keysym, pressed } => Some((Self::Keysym(*keysym), *pressed)),
+            S::Button { button, pressed } => Some((Self::Button(*button), *pressed)),
+            S::ButtonOn { window, button, pressed } => Some((Self::ButtonOn(*window, *button), *pressed)),
+            S::Touch { slot, phase: P::Down, .. } => Some((Self::Touch(*slot), true)),
+            S::Touch { slot, phase: P::Up, .. } => Some((Self::Touch(*slot), false)),
+            _ => None,
+        }
+    }
+
+    /// Whether `self` and `other` are the same thing on the seat: the same
+    /// key, keysym or finger, or the same button however named (a button
+    /// named for a window presses and lets go the seat's one button).
+    pub fn same_input(self, other: Down) -> bool {
+        match (self, other) {
+            (Self::Button(a) | Self::ButtonOn(_, a), Self::Button(b) | Self::ButtonOn(_, b)) => a == b,
+            (a, b) => a == b,
+        }
+    }
+
+    /// Whether letting go of `self` lets go of `held`, put down before: the
+    /// same key, keysym or finger; a button let go unnamed, the same button
+    /// however it was pressed; one named for a window, the same button
+    /// pressed unnamed or for that window (not for another: that is the
+    /// letting go of another press). What a sender may let go of after a
+    /// press of its was refused (`Sift`); what's retired once it's let go
+    /// is every record of the same input (`PutDown::made`).
+    pub fn lets_go(self, held: Down) -> bool {
+        match (self, held) {
+            (Self::Button(b), Self::Button(h) | Self::ButtonOn(_, h)) => b == h,
+            (Self::ButtonOn(w, b), Self::ButtonOn(hw, h)) => w == hw && b == h,
+            (Self::ButtonOn(_, b), Self::Button(h)) => b == h,
+            (a, h) => a == h,
+        }
+    }
+}
+
+/// What each connection's synthetic events have put down and not yet let
+/// go, kept from one request of its to the next while it's connected:
+/// after a press of its is refused, it may let go of these and nothing
+/// else (`Sift`). One connection at a time holds a thing on the seat: a
+/// press takes it from whoever had it (two that both pressed Shift had
+/// it on both lists, and the first, once refused, let go of the second's:
+/// Astra's review, 2026-11-29). Letting it go, however it's named (a
+/// button named for another window lets go of the seat's one button),
+/// takes it off every list: it's up now, whoever let it go (`tsession
+/// down` and `up` are two connections).
+#[derive(Default)]
+pub struct PutDown {
+    by: Vec<(Rc<Conn>, Vec<Down>)>,
+}
+
+impl PutDown {
+    /// What `conn` has down.
+    pub fn of(&self, conn: &Rc<Conn>) -> &[Down] {
+        self.by.iter().find(|(who, _)| Rc::ptr_eq(who, conn)).map_or(&[], |(_, held)| held.as_slice())
+    }
+
+    /// `event`, sent by `conn`, was made: a press is `conn`'s now and no
+    /// one else's; a letting go retires every record of the thing.
+    pub fn made(&mut self, conn: &Rc<Conn>, event: &olo_protocol::SyntheticEvent) {
+        let Some((what, down)) = Down::of(event) else { return };
+        for (_, held) in &mut self.by {
+            held.retain(|h| !what.same_input(*h));
+        }
+        if down {
+            let held = match self.by.iter().position(|(who, _)| Rc::ptr_eq(who, conn)) {
+                Some(at) => &mut self.by[at].1,
+                None => {
+                    self.by.push((conn.clone(), Vec::new()));
+                    &mut self.by.last_mut().expect("just put there").1
+                }
+            };
+            // (Room asked for before it was made: `room_for`.)
+            if held.len() < OWNED_MOST {
+                held.push(what);
+            }
+        }
+        self.by.retain(|(_, held)| !held.is_empty());
+    }
+
+    /// Whether `event`, from `conn`, can be kept if it's made: anything but
+    /// a press of something new to it once it holds [`OWNED_MOST`]. Asked
+    /// before it's made: made and not kept, a press was down with nobody to
+    /// let it go after a refusal (Astra's review, 2026-11-29).
+    pub fn room_for(&self, conn: &Rc<Conn>, event: &olo_protocol::SyntheticEvent) -> bool {
+        match Down::of(event) {
+            Some((what, true)) => {
+                let held = self.of(conn);
+                held.len() < OWNED_MOST || held.iter().any(|h| what.same_input(*h))
+            }
+            _ => true,
+        }
+    }
+
+    /// `conn` ended: what it had down stays down (`tsession down` ends
+    /// before its `up`), no longer its own to let go.
+    pub fn closed(&mut self, conn: &Rc<Conn>) {
+        self.by.retain(|(who, _)| !Rc::ptr_eq(who, conn));
+    }
+}
+
+/// What of a synthetic batch goes through, as it goes: a named press
+/// (`ButtonOn`) where its window isn't the pointer's (`misses` says what
+/// is) is refused, and with it what comes after it in the batch but the
+/// letting go of what this connection put down (`PutDown`: in this batch
+/// or an earlier one), never left down. Before a refusal, everything is
+/// made as asked, a press named for a window only where the pointer is
+/// over it (its letting go always: wherever the pointer has gone since,
+/// or the button stayed down). After one, a key, a button or a finger
+/// is let go only if it's one this connection put down: the letting go
+/// of a press it skipped, or of what someone else holds (a person's
+/// Ctrl, another connection's Shift, a drag in another window), is not
+/// made (Neon's and Astra's reviews, 2026-11-28 and 29).
+#[derive(Default)]
+pub struct Sift {
+    /// Why the batch stopped short, for its answer.
+    pub missed: Option<String>,
+}
+
+impl Sift {
+    /// Whether `e` is made, `held` being what its sender has down.
+    pub fn admit(&mut self, e: &olo_protocol::SyntheticEvent, held: &[Down], mut misses: impl FnMut(olo_protocol::WindowId) -> Option<String>) -> bool {
+        use olo_protocol::SyntheticEvent as S;
+        match Down::of(e) {
+            Some((what, false)) => self.missed.is_none() || held.iter().any(|h| what.lets_go(*h)),
+            Some((_, true)) if self.missed.is_some() => false,
+            Some((_, true)) => match e {
+                S::ButtonOn { window, button, .. } => match misses(*window) {
+                    Some(there) => {
+                        self.missed = Some(format!("button {button} not pressed: the pointer is over {there}, not window {window}"));
+                        false
+                    }
+                    None => true,
+                },
+                _ => true,
+            },
+            None => self.missed.is_none(),
+        }
+    }
+}
+
 #[derive(Default)]
 pub struct IpcState {
     pub path: PathBuf,
@@ -185,6 +360,9 @@ pub struct IpcState {
     /// somebody holds input so: nothing is kept for any other
     /// connection's synthetic input.
     pub owned_input: Vec<(Rc<Conn>, Vec<HeldInput>)>,
+    /// What each connection's synthetic events put down and haven't let
+    /// go: after a press of its is refused, all it may let go (`Sift`).
+    pub put_down: PutDown,
     /// Pictures to take with the next frame (see screenshot.rs).
     pub pending_screenshots: Vec<crate::screenshot::Shot>,
     /// Frames being recorded (`Request::Record`, headless).
@@ -217,7 +395,7 @@ impl Subscriber {
         match &self.kinds {
             Some(k) => k.contains(&kind),
             // (Frames only by name: they come as often as frames do.)
-            None => !matches!(kind, EventKind::Painted | EventKind::TouchContacts | EventKind::PowerButton | EventKind::Chord),
+            None => !matches!(kind, EventKind::Painted | EventKind::TouchContacts | EventKind::PowerButton | EventKind::Chord | EventKind::UsableAreas),
         }
     }
 }
@@ -343,6 +521,7 @@ pub fn init<B: Backend + 'static>(handle: &LoopHandle<'static, AnvilState<B>>, w
         subscribers: Vec::new(),
         key_grabs: Vec::new(),
         owned_input: Vec::new(),
+        put_down: PutDown::default(),
         pending_screenshots: Vec::new(),
         recording: None,
         saving: Default::default(),
@@ -460,6 +639,7 @@ impl<B: Backend + 'static> AnvilState<B> {
                 | Request::GetSettings
                 | Request::Workspaces
                 | Request::Outputs
+                | Request::UsableAreas
                 | Request::PointerDisplay
                 | Request::PowerStatus
                 | Request::ActivationToken
@@ -483,7 +663,17 @@ impl<B: Backend + 'static> AnvilState<B> {
                 Reply::Ok
             }
             Request::SubscribeTo { events } => {
+                let usable = events.contains(&EventKind::UsableAreas);
                 self.ipc.subscribe(conn, Some(events));
+                // Where windows go now, right after the answer, to one
+                // that asks to be told as it changes: one told only of
+                // changes missed a fold between its question and its
+                // subscription (Astra's review, 2026-11-28).
+                if usable {
+                    conn.send(&Reply::Ok);
+                    conn.send(&Reply::Event { event: Event::UsableAreasChanged { areas: self.usable_areas() } });
+                    return None;
+                }
                 Reply::Ok
             }
             Request::ListWindows => Reply::Windows { windows: self.window_infos_with_frames() },
@@ -603,11 +793,36 @@ impl<B: Backend + 'static> AnvilState<B> {
                 }
                 None => Reply::Error { message: "no display to arrange".into() },
             },
+            Request::UsableAreas => Reply::UsableAreas { areas: self.usable_areas() },
             Request::Arrange { windows } => {
+                // (Each frame once: a window asked for twice was settled
+                // against its own copy, at a cost that grew with the copies,
+                // and counted as two placed (Astra's review, 2026-11-28);
+                // two tabs of one group are one frame, which went where the
+                // last of them said, both "placed".)
+                // (Each window's group looked up once, from one list of the
+                // windows: by id each, the whole list was made again for
+                // every placement asked: Astra's review, 2026-11-29.)
+                let group_of: std::collections::HashMap<u64, u64> = self.all_windows().iter().filter_map(|w| Some((w.id(), self.groups.number_of(w)?))).collect();
+                let frames: Vec<(Frameish, u64)> = windows
+                    .iter()
+                    .map(|p| match group_of.get(&p.id) {
+                        Some(&group) => (Frameish::Group(group), p.id),
+                        None => (Frameish::Window(p.id), p.id),
+                    })
+                    .collect();
+                if let Some((first, again)) = asked_twice(&frames) {
+                    let message = if first == again {
+                        format!("window {again} is asked for more than once: nothing was moved")
+                    } else {
+                        format!("windows {first} and {again} are tabs of one group, which has one place: nothing was moved")
+                    };
+                    return Some(Reply::Error { message });
+                }
                 // (Worked out first: refused, nothing is done for it, Focus
                 // left as it is with its windows; review, 2026-11-28.)
                 let plan = self.plan_arrangement(&windows);
-                match crate::shell::tiling::arrangement_refused(plan.placed.len(), plan.floating) {
+                match crate::shell::tiling::arrangement_refused(plan.placed.len(), plan.floating, plan.conflict) {
                     Some(why) => Reply::Error { message: why.into() },
                     None => {
                         self.arranging(None);
@@ -1071,7 +1286,22 @@ impl<B: Backend + 'static> AnvilState<B> {
                 // kept while nobody does, and the seat is asked only
                 // for an owner's own press of something new to it.)
                 let mut refused = false;
+                // (A press for one window where another is: what's there.
+                // What came after it in the batch went with it, but for
+                // letting go of what's down: a key or a button pressed
+                // before it, never left down.)
+                let mut sift = Sift::default();
+                let mut full = false;
                 for e in events {
+                    let held = self.ipc.put_down.of(conn).to_vec();
+                    if !sift.admit(&e, &held, |window| self.pointer_misses(window)) {
+                        continue;
+                    }
+                    // (A press it couldn't be kept as holding isn't made.)
+                    if !self.ipc.put_down.room_for(conn, &e) {
+                        full = true;
+                        continue;
+                    }
                     if !self.ipc.owned_input.is_empty() {
                         let sender = self.ipc.owned_input.iter().position(|(who, _)| Rc::ptr_eq(who, conn));
                         let seat = &self.seat;
@@ -1086,9 +1316,23 @@ impl<B: Backend + 'static> AnvilState<B> {
                             continue;
                         }
                     }
-                    self.synthetic_input(e);
+                    // (Kept as made only once it was: a finger put down by a
+                    // window that has gone wasn't, and kept, it was down on
+                    // the list with nothing down on the seat.)
+                    let what = e.clone();
+                    if self.synthetic_input(e) {
+                        self.ipc.put_down.made(conn, &what);
+                    }
                 }
-                if refused { Reply::Error { message: format!("a connection that owns its input holds no more than {OWNED_MOST} keys and buttons at once: not pressed") } } else { Reply::Ok }
+                if let Some(message) = sift.missed {
+                    Reply::Error { message }
+                } else if full {
+                    Reply::Error { message: format!("a connection holds no more than {OWNED_MOST} keys, buttons and fingers at once: not pressed") }
+                } else if refused {
+                    Reply::Error { message: format!("a connection that owns its input holds no more than {OWNED_MOST} keys and buttons at once: not pressed") }
+                } else {
+                    Reply::Ok
+                }
             }
             Request::OwnInput => {
                 if !self.ipc.owned_input.iter().any(|(who, _)| Rc::ptr_eq(who, conn)) {
@@ -1188,6 +1432,161 @@ fn inherited_ipc_socket() -> Option<UnixListener> {
     // SAFETY: called during single-threaded start-up.
     unsafe { std::env::remove_var("OLO_IPC_FD") };
     Some(listener)
+}
+
+#[cfg(test)]
+mod sift_tests {
+    use std::{cell::RefCell, os::unix::net::UnixStream, rc::Rc};
+
+    use olo_protocol::SyntheticEvent as S;
+
+    use super::{Conn, Down, PutDown, Sift};
+
+    /// One frame, one place: a window named twice, or two tabs of one
+    /// group, is refused; windows apart are not.
+    #[test]
+    fn one_frame_is_given_one_place() {
+        use super::{Frameish::*, asked_twice};
+        assert_eq!(asked_twice(&[(Window(1), 1), (Window(2), 2)]), None);
+        assert_eq!(asked_twice(&[(Window(1), 1), (Window(1), 1)]), Some((1, 1)), "a window twice");
+        assert_eq!(asked_twice(&[(Group(7), 3), (Window(1), 1), (Group(7), 4)]), Some((3, 4)), "two tabs of one group");
+        assert_eq!(asked_twice(&[(Group(7), 3), (Group(8), 4)]), None, "two groups");
+    }
+
+    /// A batch as the request makes it: each event sifted against what its
+    /// sender has down, with room to keep it, the made ones kept
+    /// (`PutDown`). What was made.
+    fn run(put_down: &mut PutDown, conn: &Rc<Conn>, events: &[S], over: u64) -> (Vec<S>, Option<String>) {
+        let mut sift = Sift::default();
+        let mut made = Vec::new();
+        for e in events {
+            let held = put_down.of(conn).to_vec();
+            if sift.admit(e, &held, |window| (window != over).then(|| format!("window {over}"))) && put_down.room_for(conn, e) {
+                put_down.made(conn, e);
+                made.push(e.clone());
+            }
+        }
+        (made, sift.missed)
+    }
+
+    /// One sender holds a thing at a time: a second's press of Shift takes
+    /// it from the first, which, once refused, can't let go of it; a button
+    /// let go named for another window retires its press (the seat has one
+    /// button); and a sender holding the most it may can't press one thing
+    /// more, though it may press again what it holds and let anything go
+    /// (Astra's review, 2026-11-29).
+    #[test]
+    fn one_sender_holds_a_thing_and_its_letting_go_retires_it() {
+        let mut put_down = PutDown::default();
+        let (one, two) = (conn(), conn());
+        run(&mut put_down, &one, &[S::Key { key: 42, pressed: true }], 5);
+        run(&mut put_down, &two, &[S::Key { key: 42, pressed: true }], 5);
+        assert!(put_down.of(&one).is_empty(), "taken by the second: {:?}", put_down.of(&one));
+        assert_eq!(put_down.of(&two), [Down::Key(42)]);
+        let (made, missed) = run(&mut put_down, &one, &[S::ButtonOn { window: 6, button: 272, pressed: true }, S::Key { key: 42, pressed: false }], 5);
+        assert!(missed.is_some() && made.is_empty(), "refused, and its Shift let go of nothing: {made:?}");
+        assert_eq!(put_down.of(&two), [Down::Key(42)], "still the second's");
+        run(&mut put_down, &one, &[S::ButtonOn { window: 5, button: 272, pressed: true }], 5);
+        run(&mut put_down, &one, &[S::ButtonOn { window: 6, button: 272, pressed: false }], 5);
+        assert!(put_down.of(&one).is_empty(), "the button up, its press retired: {:?}", put_down.of(&one));
+        let mut full = PutDown::default();
+        for k in 0..super::OWNED_MOST as u32 {
+            full.made(&one, &S::Key { key: 1000 + k, pressed: true });
+        }
+        assert!(!full.room_for(&one, &S::Key { key: 9, pressed: true }), "one thing more: no room, so not made");
+        assert!(full.room_for(&one, &S::Key { key: 1000, pressed: true }), "one it holds: as before");
+        assert!(full.room_for(&one, &S::Key { key: 9, pressed: false }), "letting go: always");
+        assert!(full.room_for(&two, &S::Key { key: 9, pressed: true }), "another sender: its own room");
+    }
+
+    fn conn() -> Rc<Conn> {
+        let (ours, _theirs) = UnixStream::pair().expect("a socket pair");
+        Rc::new(Conn { stream: ours, dead: RefCell::new(false) })
+    }
+
+    /// A named press where its window is: made, and its letting go, even
+    /// with the pointer gone elsewhere since (it was dropped, and the
+    /// button stayed down). A named press where another window is:
+    /// refused, and after it only the letting go of what this sender put
+    /// down: a key it pressed before, a finger it put down, an earlier
+    /// press named for the window it was over (not the refused press's
+    /// own letting go, not a key whose press was skipped).
+    #[test]
+    fn a_named_press_and_what_comes_after_it() {
+        let mut put_down = PutDown::default();
+        let a = conn();
+        let (made, missed) = run(&mut put_down, &a, &[S::ButtonOn { window: 5, button: 272, pressed: true }], 5);
+        assert_eq!((made.len(), missed), (1, None));
+        // (Its letting go where the pointer is over window 6 now.)
+        let (made, _) = run(&mut put_down, &a, &[S::ButtonOn { window: 5, button: 272, pressed: false }], 6);
+        assert_eq!(made.len(), 1, "its letting go");
+        assert!(put_down.of(&a).is_empty());
+
+        let finger = S::Touch { slot: 0, phase: olo_protocol::TouchPhase::Down, x: 1.0, y: 1.0, window: None };
+        let lift = S::Touch { slot: 0, phase: olo_protocol::TouchPhase::Up, x: 1.0, y: 1.0, window: None };
+        let events = [
+            S::Key { key: 29, pressed: true },
+            finger.clone(),
+            S::ButtonOn { window: 5, button: 272, pressed: true },
+            S::ButtonOn { window: 7, button: 272, pressed: true },
+            S::ButtonOn { window: 7, button: 272, pressed: false },
+            S::Key { key: 30, pressed: true },
+            S::Key { key: 30, pressed: false },
+            S::ButtonOn { window: 5, button: 272, pressed: false },
+            lift.clone(),
+            S::Key { key: 29, pressed: false },
+        ];
+        let (made, missed) = run(&mut put_down, &a, &events, 5);
+        assert!(missed.as_deref().is_some_and(|m| m.contains("window 5")), "{missed:?}");
+        assert_eq!(
+            made,
+            vec![
+                S::Key { key: 29, pressed: true },
+                finger,
+                S::ButtonOn { window: 5, button: 272, pressed: true },
+                S::ButtonOn { window: 5, button: 272, pressed: false },
+                lift,
+                S::Key { key: 29, pressed: false }
+            ],
+            "after the refusal: the letting go of its own press on window 5, its finger and its key, nothing else"
+        );
+        assert!(put_down.of(&a).is_empty(), "all let go");
+    }
+
+    /// After a refusal, a connection doesn't let go of what another holds
+    /// (its Shift, a drag's button), in this request or a later one; it
+    /// may let go of what it put down itself in an earlier request.
+    #[test]
+    fn a_refused_press_lets_go_only_of_its_senders_own() {
+        let mut put_down = PutDown::default();
+        let (one, two) = (conn(), conn());
+        // (One holds Shift and a button; two's press is refused, then it
+        // asks for Shift and the button to be let go.)
+        run(&mut put_down, &one, &[S::Key { key: 42, pressed: true }, S::Button { button: 272, pressed: true }], 5);
+        let (made, missed) = run(
+            &mut put_down,
+            &two,
+            &[S::ButtonOn { window: 5, button: 273, pressed: true }, S::Key { key: 42, pressed: true }, S::Key { key: 42, pressed: false }, S::Button { button: 272, pressed: false }],
+            6,
+        );
+        assert!(missed.is_some() && made.is_empty(), "nothing of one's let go by two: {made:?}");
+        assert_eq!(put_down.of(&one), [Down::Key(42), Down::Button(272)]);
+        // (One, refused in a later request, lets go of its own.)
+        let (made, _) = run(&mut put_down, &one, &[S::ButtonOn { window: 5, button: 273, pressed: true }, S::Key { key: 42, pressed: false }, S::Button { button: 272, pressed: false }], 6);
+        assert_eq!(made, vec![S::Key { key: 42, pressed: false }, S::Button { button: 272, pressed: false }]);
+        assert!(put_down.of(&one).is_empty());
+        // (Two letting go of a press of one's, with nothing refused, is
+        // made, and it's up for both: `tsession down` and `up` are two
+        // connections.)
+        run(&mut put_down, &one, &[S::Button { button: 272, pressed: true }], 5);
+        let (made, _) = run(&mut put_down, &two, &[S::Button { button: 272, pressed: false }], 5);
+        assert_eq!(made.len(), 1);
+        assert!(put_down.of(&one).is_empty(), "let go, it's no longer one's");
+        // (A connection that ends leaves what it put down where it is.)
+        run(&mut put_down, &one, &[S::Key { key: 56, pressed: true }], 5);
+        put_down.closed(&one);
+        assert!(put_down.of(&one).is_empty());
+    }
 }
 
 #[cfg(test)]

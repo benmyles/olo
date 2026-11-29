@@ -26,6 +26,21 @@ pub fn divider_for(labels: &[&str]) -> f32 {
     labels.iter().map(|l| f32::from(style::text_width(crate::words::of_text(l), style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL))).ceil()).fold(0.0, f32::max) + m::LABEL_GAP
 }
 
+/// Labelled menu fields set one under another in a form, lined up: each
+/// given the divider of the widest of their labels as shown (in the
+/// person's language) and the gap after it, so their fields begin on one
+/// edge, at least `least` in (the column's own, where other fields under
+/// them have one). A form's pop-ups each begun after their own label
+/// began at as many places as there were labels ("one edge, after the
+/// longest label; the kit's forms to offer": Opus 5.5's look at
+/// Preferences, 2026-11-20). Fields without a label are as they were.
+pub fn line_up(fields: Vec<MenuField>, least: f32) -> Vec<MenuField> {
+    let font = style::ui_font(FontWeight::NORMAL);
+    let widest = fields.iter().filter_map(|f| f.label.as_ref()).map(|l| f32::from(style::text_width(l.clone(), style::PLAIN_SIZE, font.clone())).ceil()).fold(0.0, f32::max);
+    let divider = (widest + m::LABEL_GAP).max(least);
+    fields.into_iter().map(|f| if f.label.is_some() { f.divider(divider) } else { f }).collect()
+}
+
 type OnChange = Rc<dyn Fn(&usize, &mut WindowCx)>;
 
 pub struct MenuField {

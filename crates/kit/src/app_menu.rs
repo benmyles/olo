@@ -28,6 +28,87 @@ pub const ABOUT: &str = "about-app";
 pub const SHORTCUTS: &str = "keyboard-shortcuts";
 /// `pref:PANEL`, or `pref:PANEL/TAB`: Preferences at that panel (and tab).
 pub const PREF: &str = "pref:";
+/// The app's first settings item ([`Menu::app_items`]), with ⌘, (the
+/// keyboard profile's `app.settings`): its command is this and its
+/// panel, `app-settings:sound` ([`settings_command`]), so each window's
+/// item opens its own (one slot for the process, written by whichever
+/// menu was made last, had ⌘, in one window open another's panel:
+/// Astra's and Neon's reviews, 2026-11-28).
+pub const SETTINGS: &str = "app-settings";
+
+/// The first settings item's command for `target`.
+pub fn settings_command(target: &str) -> String {
+    format!("{SETTINGS}:{target}")
+}
+
+/// The panel a first settings item's command opens ([`settings_command`]).
+pub fn settings_target(command: &str) -> Option<&str> {
+    command.strip_prefix(SETTINGS)?.strip_prefix(':')
+}
+
+/// The command `known` keys a menu item's command by: a first settings
+/// item's is [`SETTINGS`]'s (the profile's `app.settings`), whatever its
+/// panel.
+pub fn keyed_as(command: &str) -> &str {
+    if settings_target(command).is_some() { SETTINGS } else { command }
+}
+
+/// Whether the keyboard profile has keys for the menu command `command`
+/// (`olo_protocol::app_keys`), as its menus look them up (`keyed_as`: a
+/// window's own ⌘, by the one entry every app's has). (By the command
+/// alone, every app's first settings item said its keys weren't there:
+/// the live lint, 2026-11-29.)
+pub fn in_profile(command: &str) -> bool {
+    olo_kit_base::keys::known(keyed_as(command), false).is_some()
+}
+
+/// The panel ⌘, opens in the window `cx`: its own bar's first enabled
+/// settings item's (none, if its bar has none enabled), and only for a
+/// window with no bar the app's, as its last bar had it
+/// (`barless_settings`). (A two-part chord bound to Settings comes as the
+/// bare command, and opened another window's panel; a dimmed Settings…
+/// opened its panel, or another window's, all the same: Astra's and
+/// Neon's reviews, 2026-11-29.)
+pub fn settings_now(cx: &mut WindowCx) -> Option<String> {
+    match crate::menu::bar_settings(cx) {
+        Some(own) => own,
+        None => barless_settings(),
+    }
+}
+
+/// The panel the first enabled settings item of `menus` opens (in a
+/// submenu too), if any: what a window's bar offers for ⌘,, and what it
+/// leaves the app's windows with no bar ([`note_bar`]).
+pub fn first_settings(menus: &[Menu]) -> Option<String> {
+    fn first(items: &[MenuItem]) -> Option<String> {
+        items.iter().find_map(|item| match item {
+            MenuItem::Action(a) if a.enabled => settings_target(&a.command).map(str::to_owned),
+            MenuItem::Submenu(m) => first(&m.items),
+            _ => None,
+        })
+    }
+    menus.iter().find_map(|m| first(&m.items))
+}
+
+/// The panel ⌘, opens from a window with no menu bar of its own (a
+/// dialog, an alert): the first settings item of the last menu bar a
+/// window of the app put up, as ⌘Q quits from any of its windows
+/// (`menu::app_quits`). None until one has.
+static BARLESS_SETTINGS: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+/// A window put up `menus` as its bar: its first enabled settings item, if
+/// it has one, is what ⌘, opens in the app's windows with no bar of their
+/// own ([`first_settings`]: a dimmed one isn't offered, there either).
+pub fn note_bar(menus: &[Menu]) {
+    if let Some(first) = first_settings(menus) {
+        *BARLESS_SETTINGS.lock().unwrap_or_else(|e| e.into_inner()) = Some(first);
+    }
+}
+
+/// What ⌘, opens in a window with no bar of its own ([`note_bar`]).
+pub fn barless_settings() -> Option<String> {
+    BARLESS_SETTINGS.lock().unwrap_or_else(|e| e.into_inner()).clone()
+}
 
 /// The app's name as people know it ("Activity Monitor"), from its id.
 pub fn app_name() -> String {
@@ -69,10 +150,31 @@ pub fn settings_english(target: &str) -> String {
 }
 
 /// The name Preferences gives the panel of `target` ("sound",
-/// "security/Passwords").
+/// "security/Passwords"), as a word before "Settings" says it: a plural
+/// name in the singular, as a noun before another goes ("Notification
+/// Settings…", not "Notifications Settings…": both looks at the first
+/// menu, 2026-11-27, and the catalogs had it so already).
 fn panel_name(target: &str) -> &str {
     let panel = target.split_once('/').map_or(target, |(p, _)| p);
-    olo_xdg::apps::PREFERENCE_PANELS.iter().find(|(arg, ..)| *arg == panel).map_or(panel, |(_, name, _)| name)
+    let name = olo_xdg::apps::PREFERENCE_PANELS.iter().find(|(arg, ..)| *arg == panel).map_or(panel, |(_, name, _)| *name);
+    singular(name)
+}
+
+/// A plural panel name as the singular a modifier takes; any other as it
+/// is. By the panels' own names (`olo_xdg::apps::PREFERENCE_PANELS`), not
+/// by a rule an "s" would break.
+fn singular(name: &str) -> &str {
+    const PLURALS: &[(&str, &str)] = &[
+        ("Backgrounds", "Background"),
+        ("Default Apps", "Default App"),
+        ("Integrations", "Integration"),
+        ("Notifications", "Notification"),
+        ("Services", "Service"),
+        ("Themes", "Theme"),
+        ("Windows", "Window"),
+        ("Workspaces", "Workspace"),
+    ];
+    PLURALS.iter().find(|(plural, _)| *plural == name).map_or(name, |(_, one)| one)
 }
 
 /// The shortcuts sheet's keys, as the profile writes them (app_server's:
@@ -101,16 +203,29 @@ impl Menu {
     /// that look's own words; they had been under them. Ben, 2026-11-27:
     /// "settings above kb shortcuts in every app's first menu makes
     /// sense to me".)
+    ///
+    /// The first settings item has ⌘, (as on a Mac: Opus 5.5's look at
+    /// the first menu, 2026-11-27, "put ⌘, in the existing column (on the
+    /// first settings item only, if an app ever has two)"): its command is
+    /// [`SETTINGS`], which opens its panel. Keyboard Shortcuts… opens the
+    /// shortcuts sheet, a window, so its words end as such a command's do.
     pub fn app_items(self, settings: &[&str]) -> Menu {
         // (In the person's language, the app's name as its catalog has
         // it; the English kept for the menus' check.)
         let name = app_name();
         let about = crate::tr!("About {}", crate::words::of_text(&name)).to_string();
         let mut m = self.item(about, ABOUT).english(format!("About {name}")).separator();
-        for s in settings {
-            m = m.item(settings_label(s), format!("{PREF}{s}")).english(settings_english(s));
+        for (n, s) in settings.iter().enumerate() {
+            if n == 0 {
+                m = m.item(settings_label(s), settings_command(s)).english(settings_english(s)).key(",");
+            } else {
+                m = m.item(settings_label(s), format!("{PREF}{s}")).english(settings_english(s));
+            }
         }
-        m = m.item("Keyboard Shortcuts", SHORTCUTS);
+        // (The catalogs have "Keyboard Shortcuts": its words in the
+        // person's language with the ellipsis after them.)
+        let shortcuts = olo_kit_base::words::fill("{}…", &[&crate::words::of_text("Keyboard Shortcuts")]);
+        m = m.item(shortcuts, SHORTCUTS).english("Keyboard Shortcuts…");
         if let Some(keys) = shortcuts_keys() {
             m = m.keys(keys);
         }
@@ -158,6 +273,20 @@ pub fn run(command: &str, cx: &mut WindowCx) -> bool {
         }
         SHORTCUTS => {
             spawn("olo-palette --shortcuts");
+            true
+        }
+        // (Its own panel, the item chosen or its ⌘, pressed in the window
+        // whose bar it's in.)
+        c if let Some(target) = settings_target(c) => {
+            open_settings(target);
+            true
+        }
+        // (⌘, asked for by its command, as a two-part chord's second
+        // part comes: `settings_now`.)
+        SETTINGS => {
+            if let Some(target) = settings_now(cx) {
+                open_settings(&target);
+            }
             true
         }
         c if c.starts_with(PREF) => {
@@ -251,11 +380,12 @@ pub fn review(menus: &[Menu]) -> Vec<(String, String)> {
     for (i, menu) in menus.iter().enumerate() {
         for a in actions(menu) {
             let Some((_, home, label)) = STANDARD.iter().find(|(c, ..)| *c == a.command.as_ref()) else {
-                if a.command.starts_with(PREF) && i != 0 {
+                let settings = a.command.starts_with(PREF) || settings_target(&a.command).is_some();
+                if settings && i != 0 {
                     say(format!("{} ▸ {}: settings go in the first menu", menu.title, a.label));
                 }
                 let english = if a.english.is_empty() { &a.label } else { &a.english };
-                if a.command.starts_with(PREF) && !english.ends_with(" Settings…") {
+                if settings && !english.ends_with(" Settings…") {
                     say(format!("{} ▸ {}: a settings item says “… Settings…”", menu.title, a.label));
                 }
                 continue;
@@ -295,7 +425,7 @@ pub fn review(menus: &[Menu]) -> Vec<(String, String)> {
     let app = !olo_kit_base::keys::app_id().is_empty();
     for menu in menus.iter().filter(|_| app) {
         for a in actions(menu) {
-            if a.shortcut.is_some() && olo_kit_base::keys::known(&a.command, false).is_none() {
+            if a.shortcut.is_some() && !in_profile(&a.command) {
                 say(format!("{} ▸ {}: its keys aren’t in the keyboard profile (olo_protocol::app_keys, command “{}”)", menu.title, a.label, a.command));
             }
         }
@@ -345,6 +475,49 @@ mod tests {
     fn settings_say_their_panel() {
         assert_eq!(settings_label("sound"), "Sound Settings…");
         assert_eq!(settings_label("security/Passwords"), "Security Settings…");
+        // (A plural name before "Settings" goes singular.)
+        assert_eq!(settings_label("notifications"), "Notification Settings…");
+        assert_eq!(settings_english("windows"), "Window Settings…");
+        assert_eq!(settings_english("default-apps"), "Default App Settings…");
+    }
+
+    /// A window's own ⌘, (`app-settings:PANEL`) is in the keyboard
+    /// profile as its menu looks it up, as the review asks of every item
+    /// with keys (the live lint, 2026-11-29: by its command alone, every
+    /// app's first settings item said its keys weren't there).
+    #[test]
+    fn a_windows_settings_item_is_in_the_keyboard_profile() {
+        assert!(in_profile(&settings_command("performance")), "a window's own first panel");
+        assert!(in_profile(SETTINGS) && in_profile("copy"));
+        assert!(!in_profile("no-such-command"));
+    }
+
+    /// The first menu's settings: the first with ⌘, (its command the
+    /// kit's, opening its panel), any other as it was; Keyboard
+    /// Shortcuts… ends as a command opening a window does.
+    #[test]
+    fn the_first_settings_item_has_the_settings_key() {
+        let mut menus = vec![Menu::new("File").app_items(&["sound", "notifications"]).close_quit()];
+        crate::menu::resolve(&mut menus, false);
+        let items: Vec<&crate::menu::Action> = menus[0].items.iter().filter_map(|i| if let MenuItem::Action(a) = i { Some(a) } else { None }).collect();
+        let first = items.iter().find(|a| settings_target(&a.command).is_some()).expect("the first settings item");
+        assert_eq!(first.english, "Sound Settings…");
+        assert!(first.shortcut.is_some_and(|s| s.key == crate::keys::evdev(",")), "{:?}", first.shortcut);
+        assert!(first.keys.as_ref().is_some_and(|k| k.ends_with(',')), "{:?}", first.keys);
+        let second = items.iter().find(|a| a.command == "pref:notifications").expect("the second");
+        assert!(second.shortcut.is_none() && second.english == "Notification Settings…");
+        // Each window's first item opens its own panel: one menu made
+        // after another names its own, not the other's.
+        assert_eq!(settings_target(&first.command), Some("sound"));
+        let mut other = vec![Menu::new("File").app_items(&["notifications"]).close_quit()];
+        crate::menu::resolve(&mut other, false);
+        let others: Vec<&crate::menu::Action> = other[0].items.iter().filter_map(|i| if let MenuItem::Action(a) = i { Some(a) } else { None }).collect();
+        let theirs = others.iter().find(|a| settings_target(&a.command).is_some()).expect("its first settings item");
+        assert_eq!((settings_target(&theirs.command), settings_target(&first.command)), (Some("notifications"), Some("sound")));
+        assert!(theirs.shortcut.is_some_and(|s| s.key == crate::keys::evdev(",")), "{:?}", theirs.shortcut);
+        let shortcuts = items.iter().find(|a| a.command == SHORTCUTS).expect("Keyboard Shortcuts…");
+        assert_eq!((shortcuts.label.as_ref(), shortcuts.english.as_ref()), ("Keyboard Shortcuts…", "Keyboard Shortcuts…"));
+        assert_eq!(review(&menus), Vec::<(String, String)>::new());
     }
 
     #[test]

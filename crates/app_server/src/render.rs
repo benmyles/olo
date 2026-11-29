@@ -303,23 +303,41 @@ where
         map.layers().rev().filter(|l| crate::rescue::shows_layer(l)).filter(|l| !left_out(capturing, l.namespace())).filter_map(|l| map.layer_geometry(l).map(|g| (l.clone(), g.loc))).collect()
     };
     let mut out = Vec::new();
-    // A layer surface with its menus, or (`tree`) a surface alone.
-    let whole = |renderer: &mut R, out: &mut Vec<_>, layer: Layer| {
-        for (l, at) in layers.iter().filter(|(l, _)| l.layer() == layer) {
-            let start = std::time::Instant::now();
-            let elements: Vec<WaylandSurfaceRenderElement<R>> = AsRenderElements::<R>::render_elements(l, renderer, at.to_physical_precise_round(scale), scale.into(), 1.0);
-            slow_elements(start, || format!("layer {}", l.namespace()));
-            out.extend(elements.into_iter().map(|e| OutputRenderElements::Space(SpaceRenderElements::Surface(e))));
-        }
-    };
+    // A surface alone (`tree`): the Overlay layer's with its menus below.
     let tree = |renderer: &mut R, out: &mut Vec<_>, surface: &WlSurface, at: Point<i32, Logical>| {
         let elements: Vec<WaylandSurfaceRenderElement<R>> = render_elements_from_surface_tree(renderer, surface, at.to_physical_precise_round(scale), scale, 1.0, Kind::Unspecified);
         out.extend(elements.into_iter().map(|e| OutputRenderElements::Space(SpaceRenderElements::Surface(e))));
     };
     let t = std::time::Instant::now();
-    whole(renderer, &mut out, Layer::Overlay);
+    // The Overlay layer, its menus over each surface with their shadows
+    // under them (`shell::shadow`), as Smithay draws a layer and its
+    // popups but for the shadows: drawn whole, its menus had none
+    // (Astra's review, 2026-11-28).
+    for (l, at) in layers.iter().filter(|(l, _)| l.layer() == Layer::Overlay) {
+        let start = std::time::Instant::now();
+        let location = at.to_physical_precise_round(scale);
+        for (popup, offset) in smithay::desktop::PopupManager::popups_for_surface(l.wl_surface()) {
+            let from = (offset - popup.geometry().loc).to_f64().to_physical(scale).to_i32_round();
+            let elements: Vec<WaylandSurfaceRenderElement<R>> = render_elements_from_surface_tree(renderer, popup.wl_surface(), location + from, scale, 1.0, Kind::Unspecified);
+            out.extend(elements.into_iter().map(|e| OutputRenderElements::Space(SpaceRenderElements::Surface(e))));
+            if let Some(shown) = crate::shell::shadow::casts(popup.wl_surface()) {
+                let rect = Rectangle::new(location + from + shown.loc.to_physical_precise_round(scale), shown.size.to_physical_precise_round(scale));
+                let shadow = crate::shell::shadow::elements(renderer, popup.wl_surface(), rect, scale, 1.0);
+                out.extend(shadow.into_iter().map(|e| OutputRenderElements::Space(SpaceRenderElements::Element(Wrap::from(crate::shell::WindowRenderElement::Tab(e))))));
+            }
+        }
+        let elements: Vec<WaylandSurfaceRenderElement<R>> = render_elements_from_surface_tree(renderer, l.wl_surface(), location, scale, 1.0, Kind::Unspecified);
+        out.extend(elements.into_iter().map(|e| OutputRenderElements::Space(SpaceRenderElements::Surface(e))));
+        slow_elements(start, || format!("layer {}", l.namespace()));
+    }
     for (menu, at) in crate::shell::layer_menus(output, &crate::shell::MENU_LAYERS) {
         tree(renderer, &mut out, &menu, at);
+        // Its shadow, under it (`shell::shadow`), as a window's menu has.
+        if let Some(shown) = crate::shell::shadow::casts(&menu) {
+            let rect = Rectangle::new((at + shown.loc).to_physical_precise_round(scale), shown.size.to_physical_precise_round(scale));
+            let shadow = crate::shell::shadow::elements(renderer, &menu, rect, scale, 1.0);
+            out.extend(shadow.into_iter().map(|e| OutputRenderElements::Space(SpaceRenderElements::Element(Wrap::from(crate::shell::WindowRenderElement::Tab(e))))));
+        }
     }
     // The windows' menus go here, over Deskbar (gathered with them).
     let menus_at = out.len();
@@ -342,6 +360,11 @@ where
         let presel = crate::shell::autotile::presel_shown();
         for w in space.elements().rev() {
             let (Some(bbox), Some(at)) = (space.element_bbox(w), space.element_location(w)) else { continue };
+            // (Its menus' shadows reach past it: a menu at a display's edge
+            // throws one onto the display beside it: Astra's review,
+            // 2026-11-29.)
+            let reach = crate::shell::shadow::REACH;
+            let bbox = Rectangle::new(bbox.loc - Point::from((reach, reach)), bbox.size + Size::from((2 * reach, 2 * reach)));
             // Behind the window Focus shows (`shell::modes`), or filling
             // a display (drawn by that one).
             // (Kept to another display: not drawn on this one.)
@@ -667,7 +690,11 @@ where
     // (In Rescue a full-screen window is put away with the rest.)
     if let Some(window) = crate::shell::shown_fullscreen(space, output) {
         let scale = output.current_scale().fractional_scale().into();
-        let window_render_elements: Vec<WindowRenderElement<R>> = AsRenderElements::<R>::render_elements(&window, renderer, (0, 0).into(), scale, 1.0);
+        // (Its menus drawn as every window's are, with their shadows, then
+        // the window: drawn whole, its own context menu had none: Astra's
+        // review, 2026-11-29.)
+        let mut window_render_elements: Vec<WindowRenderElement<R>> = window.menu_elements(renderer, (0, 0).into(), scale, 1.0);
+        window_render_elements.extend(window.render_parts::<R, WindowRenderElement<R>>(renderer, (0, 0).into(), scale, 1.0, false));
         // What's in front of it (a dialog, a new window), over it, as
         // `space_elements` draws windows, their menus over them all.
         let mut front = Vec::new();

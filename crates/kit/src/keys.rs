@@ -186,6 +186,14 @@ pub fn closes_or_quits(k: &Keystroke, raw: bool) -> Option<Leave> {
     }
 }
 
+/// Whether `k` is the profile's ⌘, (`app.settings`: the app's first
+/// settings), matched as a menu bar's items are: by its keys, whatever
+/// they are (a key of its own, F6, was refused before it was looked at
+/// for want of Ctrl: Astra's review, 2026-11-29).
+pub fn opens_settings(k: &Keystroke, raw: bool) -> bool {
+    olo_kit_base::keys::known(crate::app_menu::SETTINGS, raw).and_then(|known| known.keys).and_then(|(s, _)| s).is_some_and(|s| pressed(&s, k))
+}
+
 pub fn pressed(s: &Shortcut, k: &Keystroke) -> bool {
     let Some(name) = key_name(s.key) else { return false };
     let key = k.key.to_ascii_lowercase();

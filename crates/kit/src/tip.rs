@@ -85,6 +85,13 @@ const MAX_LINES: usize = 12;
 const MAX_CHARS: usize = 600;
 const PAD_X: f32 = m::TIGHT + 1.0;
 const PAD_Y: f32 = 2.0;
+/// How far a text tip's lines stand above the middle of its padding: a
+/// line's box has its accents' room over the capitals and only the
+/// descenders' under its baseline, and centred so, its words sat low
+/// ("the clearance between the bottom border and the descenders … about
+/// 2–3pt" against 5–6 over them: Opus 5.5 and Gemini 4 Neon's looks at
+/// Token Pool's footer, 2026-11-27).
+const LIFT_Y: f32 = 1.0;
 
 /// What a tip shows: words, or a card.
 #[derive(Clone)]
@@ -139,11 +146,15 @@ impl View for TipView {
         };
         let p = theme::palette();
         let s = cx.scale_factor();
-        div()
-            .size_full()
-            .px(px(PAD_X))
-            .py(px(PAD_Y))
-            .bg(style::c(p.tooltip_background))
+        // (One line: as wide as its words are shaped, never wrapped, its
+        // padding the same either side. Laid out by the wrapper's advances,
+        // a line was given points more than its words, all of it after
+        // them: "padding 7 pt on the left against 10 … on the right",
+        // the same looks.)
+        let one_line = !text.contains('\n') && one_line(&text);
+        let tip = div().size_full().px(px(PAD_X)).pt(px(PAD_Y - LIFT_Y)).pb(px(PAD_Y + LIFT_Y));
+        let tip = if one_line { tip.whitespace_nowrap().flex().flex_row().justify_center() } else { tip };
+        tip.bg(style::c(p.tooltip_background))
             .border(px(style::line_pixels(s) / s))
             .border_color(style::shade(&p, p.tooltip_background, 1.4))
             .text_color(style::c(p.tooltip_text))
@@ -668,6 +679,18 @@ pub fn paragraph_height(text: &str, width: f32) -> f32 {
     (lines as f32 * style::PLAIN_SIZE * style::LINE_HEIGHT).ceil()
 }
 
+/// The size, in points, of the tip a text tip saying `text` opens as:
+/// for what lays something out beside where it will be (a footer whose
+/// note's tip runs over a list's end: Token Pool's).
+pub fn text_size(text: &str) -> (f32, f32) {
+    tip_size(&clipped(SharedString::from(text.to_owned())))
+}
+
+/// Whether `text` is one line in a tip: no wider than a tip grows.
+fn one_line(text: &str) -> bool {
+    f32::from(style::text_width(text.to_owned(), style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL))) <= MAX_WIDTH - 2.0 * PAD_X - 2.0
+}
+
 /// A tip's size for `text`: one line as wide as it is, up to
 /// [`MAX_WIDTH`], wrapped past it; on whole points.
 fn tip_size(text: &str) -> (f32, f32) {
@@ -680,6 +703,10 @@ fn tip_size(text: &str) -> (f32, f32) {
     // (A hairline frame each side; two points: whole device pixels.)
     let frame = 2.0;
     let most = MAX_WIDTH - 2.0 * PAD_X - frame;
+    // One line, never wrapped (`TipView`): as wide as its words.
+    if !text.contains('\n') && one_line <= most {
+        return ((one_line + 2.0 * PAD_X + frame).ceil(), (paragraph_height("X", most) + 2.0 * PAD_Y + frame).ceil());
+    }
     let mut inner = one_line.ceil().min(most);
     // Lines are wrapped by their letters' advances, which add up to a
     // little more than the shaped line where pairs of letters are set

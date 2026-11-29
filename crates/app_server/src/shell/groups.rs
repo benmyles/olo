@@ -403,7 +403,12 @@ fn may_group(w: &WindowElement) -> bool {
 pub(crate) fn least_frame(w: &WindowElement) -> Size<i32, Logical> {
     use smithay::wayland::{compositor::with_states, shell::xdg::SurfaceCachedState};
     let content = w.wl_surface().map(|s| with_states(&s, |st| st.cached_state.get::<SurfaceCachedState>().current().min_size)).unwrap_or_default();
-    w.outer_size(content)
+    // (A point of what it draws each way at least, inside its tab and
+    // border: an app that says no least size was given a frame its tab
+    // and border filled, with nothing of it in it: Astra's review,
+    // 2026-11-29. The sum saturating: `least_outer`.)
+    let extra = if w.decorated() { super::deco::extra_size() } else { Size::default() };
+    super::tiling::least_outer(content, extra)
 }
 
 /// How long a window put in a group by hand shows only its tab, at most,

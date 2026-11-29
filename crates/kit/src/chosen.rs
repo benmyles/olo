@@ -188,10 +188,12 @@ const SEPARATOR: &str = "·";
 /// The counted default button: [`label`] of what's checked, dimmed with
 /// nothing checked or `enabled` false. As wide as its widest words could
 /// be (every one of each kind checked, in any mix), so nothing beside it
-/// moves as it counts.
+/// moves as it counts; the default always, its ring dimmed with it (the
+/// ring's room is the button's in its row, `DEFAULT_RING`: made default
+/// only when something was checked, it moved by the ring as it counted).
 pub fn act(id: &str, counts: &[Count], enabled: bool, on_act: impl Fn(&ClickEvent, &mut WindowCx) + 'static) -> Element {
     let any = counts.iter().any(|(_, n, _)| *n > 0);
-    Button::new(label(&checked(counts))).id(format!("{id}-act")).min_width(act_width(counts)).default(any && enabled).enabled(any && enabled).on_click(on_act).into_element()
+    Button::new(label(&checked(counts))).id(format!("{id}-act")).min_width(act_width(counts)).default(true).enabled(any && enabled).on_click(on_act).into_element()
 }
 
 /// How wide [`act`] is: its widest words, every one of each kind
@@ -214,9 +216,12 @@ pub fn choose_width(counts: &[Count]) -> f32 {
     small("Choose:") + links.iter().map(|l| link_button_width(l) + m::TIGHT).sum::<f32>() + dots
 }
 
-/// How wide [`bar`] is.
+/// How wide [`bar`] is: its button with its ring's room each side (a
+/// default button's, `widgets::DEFAULT_RING`, kept in its row: counted
+/// as the face alone, a row that "fit" ran 6 points past its room:
+/// Astra's and Neon's reviews, 2026-11-28).
 pub fn bar_width(counts: &[Count]) -> f32 {
-    choose_width(counts) + m::SPACING + act_width(counts)
+    choose_width(counts) + m::SPACING + act_width(counts) + 2.0 * crate::widgets::DEFAULT_RING
 }
 
 /// The two in a row under such a list, the button at its right.
@@ -362,7 +367,7 @@ mod tests {
     #[test]
     fn the_bar_knows_its_width() {
         let counts: [Count; 2] = [(&FIX, 2, 3), (&APPLY, 0, 2)];
-        assert_eq!(bar_width(&counts), choose_width(&counts) + m::SPACING + act_width(&counts));
+        assert_eq!(bar_width(&counts), choose_width(&counts) + m::SPACING + act_width(&counts) + 2.0 * crate::widgets::DEFAULT_RING);
         assert!(act_width(&counts) >= button_width("Fix 3 and Apply 2", false));
         assert!(choose_width(&counts) > link_button_width("Suggestions"));
         assert!(fits(&counts, bar_width(&counts)) && !fits(&counts, bar_width(&counts) - 1.0));

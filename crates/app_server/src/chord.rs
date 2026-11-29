@@ -130,26 +130,51 @@ impl<B: Backend + 'static> AnvilState<B> {
             "window-to-next-workspace" | "window-to-previous-workspace" => workspaces > 1,
             id => id.strip_prefix("window-to-workspace-").and_then(|n| n.parse::<u32>().ok()).is_none_or(|n| n <= workspaces),
         });
+        let focused = self.focused_window();
         // (Where the focused window is already: its workspace.)
-        let on = self.focused_window().and_then(|w| w.meta().workspace.get().or_else(|| self.display_of(&w).map(|o| self.showing(&o))));
+        let on = focused.as_ref().and_then(|w| w.meta().workspace.get().or_else(|| self.display_of(w).map(|o| self.showing(&o))));
+        // How it is, for what its menu calls each of a menu's group now
+        // ("Unfloat", "Float Its Group": `shortcuts::menu_name`), and
+        // whether its app floats always (Float's check).
+        let outputs = self.output_infos();
+        let facts = focused.as_ref().map_or_else(Default::default, |w| shortcuts::WindowFacts {
+            floating: self.floats(w),
+            grouped: self.groups.mates(w).len() > 1,
+            display: self.display_of(w).and_then(|o| olo_protocol::display_number(&outputs, &o.name())),
+        });
+        let app_floats = focused.as_ref().is_some_and(|w| {
+            let app = w.app_id();
+            !app.is_empty() && self.settings.tiling.floating_apps.contains(&app)
+        });
         let option = |then: Chord, id: &str, title: &str| ChordOption {
             keys: then.to_string(),
             label: then.label(profile.platform),
             id: id.to_owned(),
             title: title.to_owned(),
             current: on.is_some() && id.strip_prefix("window-to-workspace-").and_then(|n| n.parse::<u32>().ok()).is_some_and(|n| Some(n - 1) == on),
+            checked: id == "float-app" && app_floats,
         };
-        let mut options: Vec<ChordOption> = own.iter().map(|(then, info)| option(*then, info.id, info.title)).collect();
         // The focused app's own (and every app's) that begin with it.
         let app = self.chord_app.as_deref();
-        for (keys, of, id) in self.app_chords.iter().filter(|(k, of, _)| k.first == chord && of.is_none_or(|a| Some(a) == app)) {
-            let _ = of;
-            if let (Some(then), Some(entry)) = (keys.then, shortcuts::entry(id)) {
-                options.push(option(then, entry.id, entry.title));
-            }
+        let apps: Vec<(Chord, shortcuts::Entry)> =
+            self.app_chords.iter().filter(|(k, of, _)| k.first == chord && of.is_none_or(|a| Some(a) == app)).filter_map(|(keys, _, id)| Some((keys.then?, shortcuts::entry(id)?))).collect();
+        // (A name only for a group that's all one menu's, apps' aside:
+        // settled before its options are named, so a group with an app's
+        // command in it says the shortcuts' own titles throughout: Astra's
+        // review, 2026-11-28.)
+        let name = name.filter(|_| apps.is_empty());
+        // (A menu's group as the window menu shows it for this window: its
+        // items there (`in_menu`), in its words, what each key does now.)
+        if name.is_some() {
+            own.retain(|(_, info)| shortcuts::in_menu(info.id, facts));
         }
-        // (A name only for a group that's all one menu's, apps' aside.)
-        let name = name.filter(|_| options.len() == own.len()).map(str::to_owned);
+        let named = |info: &shortcuts::ShortcutInfo| match name {
+            Some(_) => shortcuts::menu_name(info.id, facts).map_or_else(|| info.title.to_owned(), |n| n.into_owned()),
+            None => info.title.to_owned(),
+        };
+        let mut options: Vec<ChordOption> = own.iter().map(|(then, info)| option(*then, info.id, &named(info))).collect();
+        options.extend(apps.iter().map(|(then, entry)| option(*then, entry.id, entry.title)));
+        let name = name.map(str::to_owned);
         ChordInfo { first: Some(chord.to_string()), label: chord.label(profile.platform), name, waiting: waiting == Some(chord), options }
     }
 

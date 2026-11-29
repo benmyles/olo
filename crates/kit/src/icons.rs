@@ -187,6 +187,39 @@ pub fn bitmap(name: &str, px: u32) -> Option<Arc<RenderImage>> {
     image(name, px)
 }
 
+/// How many device pixels of icon `name`, drawn `px` pixels square (as
+/// [`paint`] draws it: its bitmap centred in its box), stand clear above
+/// its art: the rows before the first with ink. For setting an icon by
+/// where its art begins rather than by its box (an alert's icon level
+/// with its title's capitals: its picture icons' art begins a tenth of
+/// the way down, and set by the box it stood lower than the words beside
+/// it; a card's room over its art, Viewer's `CARD_HEADROOM`). None while
+/// the bitmap loads, or if there's no such icon. Worked out once a
+/// bitmap, kept with the theme.
+pub fn headroom(name: &str, px: u32) -> Option<u32> {
+    type Kept = HashMap<(&'static str, u32), HashMap<String, u32>>;
+    static KEPT: OnceLock<Mutex<Kept>> = OnceLock::new();
+    let kept = KEPT.get_or_init(Default::default);
+    let theme = olo_xdg::themes::current().id;
+    if let Some(&rows) = kept.lock().unwrap().get(&(theme, px)).and_then(|m| m.get(name)) {
+        return Some(rows);
+    }
+    let img = image(name, px)?;
+    let size = img.size(0);
+    let (w, h) = (size.width.0.max(0) as usize, size.height.0.max(0) as usize);
+    let bytes = img.as_bytes(0)?;
+    let rows = art_top(bytes, w, h) + px.saturating_sub(h as u32) / 2;
+    kept.lock().unwrap().entry((theme, px)).or_default().insert(name.to_owned(), rows);
+    Some(rows)
+}
+
+/// The first row of a `w` × `h` bitmap (four bytes a pixel, alpha last)
+/// with a pixel more than faintly there; `h` for one with none.
+fn art_top(bytes: &[u8], w: usize, h: usize) -> u32 {
+    const INK: u8 = 24;
+    (0..h).find(|&y| bytes.get(y * w * 4..(y + 1) * w * 4).is_some_and(|row| row.as_chunks::<4>().0.iter().any(|p| p[3] > INK))).unwrap_or(h) as u32
+}
+
 /// Draws icon `name` filling `b` (square), from the bitmap made for its
 /// device size, a texture pixel to a device pixel, centred on whole
 /// pixels. Returns false if there's no such icon (true while it loads).
@@ -250,4 +283,20 @@ fn paint_themed(g: &mut Painter, b: Bounds<Pixels>, theme: &'static str, name: &
     }
     crate::review::icon(g, at, [s.width.0 as usize, s.height.0 as usize]);
     true
+}
+
+#[cfg(test)]
+mod tests {
+    /// The art's first row: the first with a pixel more than faintly
+    /// there; a picture with none is all room.
+    #[test]
+    fn where_an_icons_art_begins() {
+        let (w, h) = (4usize, 5usize);
+        let mut bytes = vec![0u8; w * h * 4];
+        // (A faint pixel on row 1, ink on row 3.)
+        bytes[(w + 2) * 4 + 3] = 10;
+        bytes[(3 * w + 1) * 4 + 3] = 200;
+        assert_eq!(super::art_top(&bytes, w, h), 3);
+        assert_eq!(super::art_top(&vec![0u8; w * h * 4], w, h), h as u32);
+    }
 }

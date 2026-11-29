@@ -49,6 +49,7 @@ pub mod modes;
 pub mod pip;
 pub mod reshape;
 pub mod rounds;
+pub mod shadow;
 pub mod snap;
 pub mod spring;
 pub mod tabdrag;
@@ -269,7 +270,18 @@ impl<BackendData: Backend + 'static> AnvilState<BackendData> {
                     if window.decorated() && groups::drew_while_fronting(&mut window.decoration()) {
                         self.backend_data.wake(None);
                     }
-                    self.place_on_content(surface);
+                    // Of one size both ways (an alert): no zoom box on its
+                    // tab (`Decoration::fixed`), as its sizes say now.
+                    let fixed = with_states(surface, |st| {
+                        let mut cached = st.cached_state.get::<SurfaceCachedState>();
+                        let c = cached.current();
+                        one_size(c.min_size, c.max_size)
+                    });
+                    if window.decoration().fixed != fixed {
+                        window.decoration().fixed = fixed;
+                        self.backend_data.wake(None);
+                    }
+                    self.place_on_content(surface, &window);
                     // Come on screen: if under the pointer, it has it
                     // (its cursor) without waiting for the pointer to move;
                     // fitted to displays that changed before it drew.
@@ -435,12 +447,20 @@ impl<BackendData: Backend> WlrLayerShellHandler for AnvilState<BackendData> {
         // of the space): a bar closed because its display began mirroring
         // would stay in its map, empty, and count as there when the
         // display comes back (Deskbar's, moving the tiling area over).
-        if let Some((mut map, layer)) = self.space.outputs().chain(self.mirrors.iter()).find_map(|o| {
+        let mut unmapped_on = None;
+        if let Some((mut map, layer, output)) = self.space.outputs().chain(self.mirrors.iter()).find_map(|o| {
             let map = layer_map_for_output(o);
             let layer = map.layers().find(|&layer| layer.layer_surface() == &surface).cloned();
-            layer.map(|layer| (map, layer))
+            layer.map(|layer| (map, layer, o.clone()))
         }) {
             map.unmap_layer(&layer);
+            unmapped_on = Some(output);
+        }
+        // (The room it kept from the windows is theirs again: Deskbar quit
+        // with its room unfolded, the windows fitted beside it were never
+        // told: Neon's and Astra's reviews, 2026-11-28.)
+        if let Some(output) = unmapped_on {
+            self.usable_maybe_changed(&[output]);
         }
         // It had the keyboard (the palette, Quick Look's overlay…): give
         // it back to the window in front, or nothing would have it and
@@ -588,10 +608,14 @@ fn keep_on_screen(space: &mut Space<WindowElement>, surface: &WlSurface, window:
     }) else {
         return;
     };
-    if window.meta().put_back.replace(false) && zone.contains(geo.loc) {
+    const MARGIN: i32 = 8;
+    // (Put back where it was, it stays there: but not with its foot off
+    // the display, as a window put back at a place it had on another
+    // scale was, its bottom border and scroll arrow gone: Opus's and
+    // Neon's looks, 2026-11-29.)
+    if window.meta().put_back.replace(false) && zone.contains(geo.loc) && geo.loc.y + geo.size.h + MARGIN <= zone.loc.y + zone.size.h {
         return;
     }
-    const MARGIN: i32 = 8;
     // A side it took as it was asked is Olo's too: a window put in a
     // group is asked for the group's size, and one that can't be as
     // narrow is wider, but as tall as the group (fitting that would
@@ -623,6 +647,13 @@ fn keep_on_screen(space: &mut Space<WindowElement>, surface: &WlSurface, window:
 /// Whether a layer surface had a buffer at its last commit
 /// (`focus_shown_layer`).
 struct LayerShown(std::cell::Cell<bool>);
+
+/// Whether a window whose app gives it these least and most sizes is of
+/// one size both ways (an alert; a most of 0 is none), so can't be
+/// zoomed (`Decoration::fixed`).
+fn one_size(min: Size<i32, Logical>, max: Size<i32, Logical>) -> bool {
+    max.w > 0 && max.h > 0 && min.w == max.w && min.h == max.h
+}
 
 /// Whether a window's surface had a buffer at its last commit (`shown_transition`).
 struct WindowShown(std::cell::Cell<bool>);

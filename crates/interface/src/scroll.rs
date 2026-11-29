@@ -152,6 +152,18 @@ impl ScrollHandle {
         self.0.offset.get()
     }
 
+    /// Where its content shows from: [`Self::offset`], and past an end by
+    /// as far as it's stretched there while it's pulled (two fingers
+    /// holding a list past its start: the elastic stretch). What a view
+    /// placing its own hits goes by (a list of cards drawn on one canvas),
+    /// as the window's own hits do: by the offset alone, its cards were a
+    /// stretch away from where they were drawn while it was pulled, the
+    /// pointer over one lighting another (Screenshot's History,
+    /// 2026-11-28). The same as the offset at rest.
+    pub fn visual_offset(&self) -> Point<Pixels> {
+        self.0.shown.get()
+    }
+
     /// How far it scrolls, each way.
     pub fn max_offset(&self) -> Size<Pixels> {
         self.0.max.get()

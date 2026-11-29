@@ -73,6 +73,14 @@ pub struct Decoration {
     /// hide the zoom button on window tabs since it wouldn't do anything
     /// as we are already always zoomed"). The title has its room.
     pub zoomless: bool,
+    /// Its window is of one size both ways (an alert, a fixed panel): its
+    /// tab has no zoom box, which would do nothing ("An alert can't be
+    /// zoomed, so the zoom box is a dead control", Opus 5.5's look at
+    /// the kit's alerts, 2026-11-24; "a fixed-size modal alert should not
+    /// carry a zoom/resize control on its tab", Gemini 4 Neon, 2026-11-26;
+    /// BeOS's B_NOT_ZOOMABLE). Kept from its sizes as it commits
+    /// (`AnvilState::commit_inner`), apart from Focus's `zoomless`.
+    pub fixed: bool,
     /// Behind another window of its group: only the tab shows, as when
     /// rolled up (`groups::mark_behind`).
     pub behind: bool,
@@ -376,6 +384,7 @@ impl Default for Decoration {
             last_press: None,
             rolled: false,
             zoomless: false,
+            fixed: false,
             behind: false,
             fronted: false,
             tab_width: None,
@@ -459,7 +468,13 @@ pub fn set_title_chars(n: u32) {
 
 /// `title` cut to the most a tab shows, with an ellipsis if it was cut.
 fn cut(title: &str) -> std::borrow::Cow<'_, str> {
-    let max = TITLE_CHARS.load(std::sync::atomic::Ordering::Relaxed);
+    cut_to(title, TITLE_CHARS.load(std::sync::atomic::Ordering::Relaxed))
+}
+
+/// `title` cut to `max` characters, with an ellipsis if it was cut. (Its
+/// test gives its own `max`: setting the tabs' own for it raced the other
+/// tests' titles: Astra's review, 2026-11-28.)
+fn cut_to(title: &str, max: usize) -> std::borrow::Cow<'_, str> {
     match title.char_indices().nth(max) {
         Some(_) => {
             let end = title.char_indices().nth(max.saturating_sub(1)).map_or(title.len(), |(i, _)| i);
@@ -482,9 +497,15 @@ impl Decoration {
         }
     }
 
+    /// Whether its tab has a zoom box: not in Focus (`zoomless`), nor on a
+    /// window of one size (`fixed`).
+    pub fn zoomable(&self) -> bool {
+        !self.zoomless && !self.fixed
+    }
+
     /// How wide a tab wants to be for `title`, with room for it all.
     pub fn wanted_tab_width(&mut self, title: &str) -> i32 {
-        (beside_title(!self.zoomless, self.dot, self.locked) + self.title_width(title)).max(MIN_TAB_WIDTH)
+        (beside_title(self.zoomable(), self.dot, self.locked) + self.title_width(title)).max(MIN_TAB_WIDTH)
     }
 
     pub fn tab_layout(&mut self, title: &str, content: Size<i32, Logical>) -> TabLayout {
@@ -495,11 +516,11 @@ impl Decoration {
         };
         // Docked: its place among another frame's tabs, wherever that is.
         if self.docked {
-            return TabLayout { x: self.tab_offset.max(0), width: wanted.max(1), zoom: !self.zoomless, dot: self.dot, locked: self.locked };
+            return TabLayout { x: self.tab_offset.max(0), width: wanted.max(1), zoom: self.zoomable(), dot: self.dot, locked: self.locked };
         }
         let width = wanted.min(frame_w).max(1);
         let x = self.tab_offset.clamp(0, (frame_w - width).max(0));
-        TabLayout { x, width, zoom: !self.zoomless, dot: self.dot, locked: self.locked }
+        TabLayout { x, width, zoom: self.zoomable(), dot: self.dot, locked: self.locked }
     }
 
     /// Where the tab's title is (element-local), if the tab cuts it short
@@ -1122,13 +1143,38 @@ mod title_tests {
         assert_eq!(d.hit("Network", content, (f64::from(set.close_rect().loc.x + 2), 4.0).into()), Part::Close);
     }
 
+    /// A window of one size both ways (an alert) has no zoom box on its
+    /// tab, whatever Focus says; its close box stays.
+    #[test]
+    fn a_fixed_windows_tab_has_no_zoom_box() {
+        let mut d = Decoration::default();
+        d.enabled = true;
+        let content: Size<i32, Logical> = (380, 140).into();
+        let with = d.tab_layout("Erase the Disk", content);
+        let at_zoom: Point<f64, Logical> = (f64::from(with.zoom_rect().loc.x + 2), 4.0).into();
+        d.fixed = true;
+        assert!(!d.zoomable());
+        let without = d.tab_layout("Erase the Disk", content);
+        assert!(!without.zoom);
+        assert_eq!(with.width - without.width, BOX_SIZE);
+        assert_ne!(d.hit("Erase the Disk", content, at_zoom), Part::Zoom, "no zoom box to press");
+        assert_eq!(d.hit("Erase the Disk", content, (f64::from(without.close_rect().loc.x + 2), 4.0).into()), Part::Close);
+        // (Leaving Focus gives a fixed window no box back.)
+        d.zoomless = false;
+        assert!(!d.tab_layout("Erase the Disk", content).zoom);
+        // One size both ways only: a panel as tall as what it shows, of
+        // any width, keeps its box.
+        assert!(super::super::one_size((380, 140).into(), (380, 140).into()));
+        assert!(!super::super::one_size((380, 140).into(), (0, 140).into()));
+        assert!(!super::super::one_size((300, 140).into(), (900, 140).into()));
+        assert!(!super::super::one_size((0, 0).into(), (0, 0).into()));
+    }
+
     #[test]
     fn long_titles_are_cut() {
-        set_title_chars(5);
-        assert_eq!(cut("abcde"), "abcde");
-        assert_eq!(cut("abcdef"), "abcd…");
-        assert_eq!(cut("ab  défg"), "ab…");
-        set_title_chars(100);
+        assert_eq!(cut_to("abcde", 5), "abcde");
+        assert_eq!(cut_to("abcdef", 5), "abcd…");
+        assert_eq!(cut_to("ab  défg", 5), "ab…");
     }
 
     /// Rolled up, a tab is closed along its bottom by its own outline and

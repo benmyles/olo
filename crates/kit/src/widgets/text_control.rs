@@ -20,11 +20,12 @@ pub struct TextControl {
     label: Option<SharedString>,
     divider: Option<f32>,
     width: Option<f32>,
+    error: bool,
 }
 
 impl TextControl {
     pub fn new(cx: &WindowCx, field: &Child<TextField>) -> TextControl {
-        TextControl { field: field.downgrade(), holds: field.element(), enabled: field.read(cx).enabled(), label: None, divider: None, width: None }
+        TextControl { field: field.downgrade(), holds: field.element(), enabled: field.read(cx).enabled(), label: None, divider: None, width: None, error: false }
     }
 
     pub fn label(mut self, label: impl Into<SharedString>) -> Self {
@@ -42,6 +43,23 @@ impl TextControl {
         self.width = Some(w);
         self
     }
+
+    /// What it holds is wrong (a name taken): the well's inner line in
+    /// the error's red, the keyboard's or not, while an
+    /// [`inline_error`](super::inline_error) under it says why
+    /// ([`TextControl::label_room`] in, so its words start under the
+    /// field's). Taken away as the words change, with the error.
+    pub fn error(mut self, on: bool) -> Self {
+        self.error = on;
+        self
+    }
+
+    /// Where the well of a control labelled `label` begins (its label and
+    /// `LABEL_GAP`): what goes under the field and with it (an inline
+    /// error) starts there.
+    pub fn label_room(label: &str) -> f32 {
+        f32::from(style::text_width(crate::words::of(label.to_owned()), style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL))).ceil() + m::LABEL_GAP
+    }
 }
 
 impl IntoElement for TextControl {
@@ -50,7 +68,7 @@ impl IntoElement for TextControl {
         // (At the least where it was told, as a menu field's: a wider label
         // pushes the field over.)
         let divider = self.label.as_ref().map(|l| {
-            let own = f32::from(style::text_width(l.clone(), style::PLAIN_SIZE, font.clone())).ceil() + m::LABEL_GAP;
+            let own = f32::from(style::text_width(l.clone(), style::PLAIN_SIZE, font)).ceil() + m::LABEL_GAP;
             self.divider.map_or(own, |d| d.max(own))
         });
         // A field that can't be used (`TextField::set_enabled(false)`):
@@ -75,7 +93,7 @@ impl IntoElement for TextControl {
                 .inset_0(),
             );
         }
-        let field = self.field;
+        let (field, error) = (self.field, self.error);
         // The well: drawn again, alone, when the keyboard comes to its
         // field or leaves it.
         let well = control_canvas(move |g, b, state| {
@@ -84,9 +102,24 @@ impl IntoElement for TextControl {
             // (The field is seen by its frame: the review's gaps.)
             crate::review::frame(g, b);
             style::fill_rect(g, style::inset(g, b, 2.0), fill);
-            g.with_element_opacity((!enabled).then_some(super::control::DISABLED_OPACITY), |g| style::sunken(g, b, &p, state.focused));
+            let wrong = style::c(olo_theme::readable(p.failure, p.panel_background, 3.0));
+            let ring = if error && enabled { Some(wrong) } else { state.focused.then(|| style::c(p.keyboard_navigation)) };
+            g.with_element_opacity((!enabled).then_some(super::control::DISABLED_OPACITY), |g| style::sunken_ringed(g, b, &p, ring));
+            // Wrong and with the keyboard: both of the well's lines in the
+            // error's red, a ring two lines (points, in whole device pixels)
+            // wide from the field's own edge, where the keyboard's ring and
+            // the bevel round it stand on a field that's right: so the
+            // keyboard is seen on it too (the error's line took the place of
+            // the keyboard's, and a focused field looked as one without it),
+            // and its edges, its inside and its words stay where they are.
+            // (Drawn inside the ring as well, three lines more, it was a
+            // heavy red box that ate the words' room: Opus's and Neon's
+            // looks, 2026-11-29.)
+            if error && enabled && state.focused {
+                style::frame_rect(g, b, wrong);
+            }
         })
-        .paint_key(enabled as u64)
+        .paint_key(enabled as u64 | (error as u64) << 1)
         .focus_within()
         .absolute()
         .left(px(divider.unwrap_or(0.0)))

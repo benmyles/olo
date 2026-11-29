@@ -40,7 +40,16 @@ pub use crate::style::check_mark;
 
 pub const ITEM_HEIGHT: f32 = 20.0;
 const SEPARATOR_HEIGHT: f32 = 10.0;
-const ITEM_LEFT: f32 = 20.0;
+/// Where an item's label begins, from its left: past the check column,
+/// whose mark stands midway between the frame's inner line and the label
+/// ([`CHECK_MIDDLE`]), about five points clear of each (both looks at
+/// the menus, 2026-11-27 and 28: "Give the checkmark column slightly
+/// more breathing room (~4–5pt on each side of ✓)"; "Move it to an 8pt
+/// inset at about 8pt tall").
+const ITEM_LEFT: f32 = 21.0;
+/// The check column's middle, from an item's left: halfway between the
+/// frame's inner line (a line in from the item's left) and the label.
+const CHECK_MIDDLE: f32 = (1.0 + ITEM_LEFT) / 2.0;
 const ITEM_RIGHT: f32 = 14.0;
 const SHORTCUT_GAP: f32 = 28.0;
 const POPUP_BORDER: f32 = 1.0;
@@ -50,7 +59,25 @@ const POPUP_BORDER: f32 = 1.0;
 /// Neon found it "too faint to separate the menu cleanly"; Opus 5.5,
 /// "don't dim the far edge further".)
 const FAR_EDGE: f32 = 0.8;
-const POPUP_PAD: f32 = 4.0;
+/// The room above a menu's first item and under its last: a separator's
+/// half and a point, so a group at either end of a menu is as far from
+/// the frame's inner line as one is from a separator (its capitals'
+/// tops under a separator or the top, its baseline over one or the
+/// foot). At 4, the first and last groups sat tighter than the rest
+/// ("`Quit` sits closer to the bottom menu border than `About …` sits to
+/// the top border"; "it sits visibly above vertical centre in its top
+/// compartment": Gemini 4 Neon's looks, 2026-11-26 and 27).
+const POPUP_PAD: f32 = SEPARATOR_HEIGHT / 2.0 + 1.0;
+/// How far an item's label stands above its row's middle: centred by its
+/// capitals, a label's lowercase and descenders sat low in the selection
+/// bar, and a separator looked nearer the row above it than the one
+/// under it ("Shift menu item text baselines upward by about 1.5–2px (at
+/// 1x) so the text sits visually centered inside the hover highlight
+/// bar"; "every etched separator sits visibly closer to the baseline of
+/// the row above it than to the cap-top of the row below it": Gemini 4
+/// Neon's looks at the menus, 2026-11-27 and 28). Its check mark, icon,
+/// keys and submenu triangle stand on the label's line with it.
+const LABEL_LIFT: f32 = 1.0;
 const MIN_WIDTH: f32 = 120.0;
 /// A menu taller than its display: kept this far from the display's top
 /// and bottom, with a scroll arrow this tall at each end there's more
@@ -75,9 +102,10 @@ fn columns(menu: &Menu) -> (Option<f32>, f32) {
 }
 
 /// An item's icon in its column (the generic application's if there's
-/// no such icon), faded when it can't be chosen.
-fn item_icon(g: &mut Painter, row: Bounds<Pixels>, left: f32, name: &str, enabled: bool) {
-    let r = style::snap_centred(g, point(row.left() + px(left + ICON_SIZE / 2.0), row.center().y), ICON_SIZE, ICON_SIZE);
+/// no such icon), faded when it can't be chosen: centred on `middle`, its
+/// label's capitals' middle.
+fn item_icon(g: &mut Painter, row: Bounds<Pixels>, middle: Pixels, left: f32, name: &str, enabled: bool) {
+    let r = style::snap_centred(g, point(row.left() + px(left + ICON_SIZE / 2.0), middle), ICON_SIZE, ICON_SIZE);
     g.with_element_opacity(Some(if enabled { 1.0 } else { 110.0 / 255.0 }), |g| {
         if !crate::icons::paint(g, r, name) {
             crate::icons::paint(g, r, "application");
@@ -203,14 +231,16 @@ pub struct Action {
     /// Color menu's choices).
     pub swatch: Option<Hsla>,
     /// It stands for a minimized window, in a list of windows: a hollow
-    /// diamond where the check mark goes and a lighter label, as a Mac's
-    /// Window menu shows one. It can still be chosen (to bring it back).
+    /// diamond where the check mark goes, as a Mac's Window menu shows
+    /// one. It can still be chosen (to bring it back), so its label is
+    /// as any that can (lighter, it was a third grey beside a note's and
+    /// a dimmed item's: Opus's look, 2026-11-28).
     pub minimized: bool,
 }
 
 impl Menu {
     pub fn new(title: impl Into<SharedString>) -> Menu {
-        Menu { title: crate::words::of(title), items: Vec::new(), icon: None }
+        Menu { title: crate::words::ellipsis(crate::words::of(title)), items: Vec::new(), icon: None }
     }
 
     /// The last item's (an action's or a submenu's) icon.
@@ -233,13 +263,18 @@ impl Menu {
     }
 
     /// Adds a command.
+    /// Adds a command. (Its words written with three full stops at their
+    /// end are shown with the one ellipsis: `words::ellipsis`.)
     pub fn item(mut self, label: impl Into<SharedString>, command: impl Into<SharedString>) -> Menu {
-        let english = label.into();
-        self.items.push(MenuItem::Action(Action { label: crate::words::of(english.clone()), english, command: command.into(), enabled: true, ..Default::default() }));
+        let written: SharedString = label.into();
+        let label = crate::words::ellipsis(crate::words::of(written.clone()));
+        self.items.push(MenuItem::Action(Action { label, english: crate::words::ellipsis(written), command: command.into(), enabled: true, ..Default::default() }));
         self
     }
 
-    /// A status line in the popup, skipped by keyboard and pointer selection.
+    /// A status line in the popup, skipped by keyboard and pointer
+    /// selection: in the detail size and the secondary text's grey, so
+    /// it reads as said, not as an item that can't be chosen now.
     pub fn note(mut self, label: impl Into<SharedString>) -> Menu {
         let english = label.into();
         self.items.push(MenuItem::Action(Action { label: crate::words::of(english.clone()), english, informational: true, ..Default::default() }));
@@ -533,7 +568,7 @@ pub fn resolve(menus: &mut [Menu], raw: bool) {
     fn walk(items: &mut [MenuItem], raw: bool) {
         for item in items {
             match item {
-                MenuItem::Action(a) => match olo_kit_base::keys::known(&a.command, raw) {
+                MenuItem::Action(a) => match olo_kit_base::keys::known(crate::app_menu::keyed_as(&a.command), raw) {
                     // (Keys of two parts are shown, and pressed nowhere in
                     // the app: app_server takes both and chooses the item.)
                     Some(known) if known.own || a.shortcut.is_some() => {
@@ -604,9 +639,84 @@ fn detail_columns(menu: &Menu) -> (f32, f32) {
     (pref_w, stat_w)
 }
 
-/// A popup's size for `menu`.
-fn popup_size(menu: &Menu) -> (f32, f32) {
-    let (mut label_w, mut key_w, mut h) = (0.0f32, 0.0f32, 0.0f32);
+/// A popup's rows as they stand on the device's pixels, `scale` of them
+/// to a point: every item the same whole number of pixels tall, every
+/// separator too, and the pad over the first item, each row from where
+/// the one before it ended. (Laid out in points, a separator was 12.5
+/// pixels at 1.25× and came out 12 or 13 by where it fell, so a menu's
+/// separators stood unlike one another and a pixel nearer one row than
+/// the next: "At 1.25x, 1.5x, and 1.75x, the separators within the same
+/// menu visibly differ from one another", Gemini 4 Neon's look at Rex's
+/// menus, 2026-11-28.) At 1×, 1.5× and 2× it is the points as they are.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Pitch {
+    scale: f32,
+    /// Device pixels: the pad over the first item, an item, a separator.
+    pad: f32,
+    item: f32,
+    separator: f32,
+}
+
+impl Pitch {
+    fn at(scale: f32) -> Pitch {
+        let s = if scale.is_finite() && scale > 0.0 { scale } else { 1.0 };
+        Pitch { scale: s, pad: (POPUP_PAD * s).round(), item: (ITEM_HEIGHT * s).round(), separator: (SEPARATOR_HEIGHT * s).round() }
+    }
+
+    /// How tall `item` is, in device pixels.
+    fn pixels(&self, item: &MenuItem) -> f32 {
+        if matches!(item, MenuItem::Separator) { self.separator } else { self.item }
+    }
+
+    /// How tall `item` is, in points.
+    fn height(&self, item: &MenuItem) -> f32 {
+        self.pixels(item) / self.scale
+    }
+
+    /// An item's height in points (the scroll arrows count by them).
+    fn item_points(&self) -> f32 {
+        self.item / self.scale
+    }
+
+    /// The pad over the first item, in points.
+    fn pad_points(&self) -> f32 {
+        self.pad / self.scale
+    }
+
+    /// Where item `i` of `menu` begins below its first, in device pixels.
+    fn offset_pixels(&self, menu: &Menu, i: usize) -> f32 {
+        menu.items.iter().take(i).map(|item| self.pixels(item)).sum()
+    }
+
+    /// The same in points.
+    fn offset(&self, menu: &Menu, i: usize) -> f32 {
+        self.offset_pixels(menu, i) / self.scale
+    }
+
+    /// A popup's height for `content` points of rows: whole points (a
+    /// popup's size is), with at least the pad over and under them.
+    fn popup_height(&self, content: f32) -> f32 {
+        (2.0 * self.pad_points() + content - 1e-3).ceil()
+    }
+}
+
+/// A popup's size for `menu`, at `scale` (its window's: [`Pitch`]).
+#[cfg(test)]
+fn popup_size(menu: &Menu, scale: f32, least: f32) -> (f32, f32) {
+    popup_size_hung(menu, scale, least, false)
+}
+
+/// How much less than [`ITEM_RIGHT`] a menu hung from a control may keep
+/// at its right, to end where the control ends.
+const SNUG: f32 = 8.0;
+
+/// [`popup_size`]; `snug`, hung from a control (`least` its width): within
+/// [`SNUG`] of it, as wide as it, its right margin the less, so the two
+/// right edges meet. (New ▾'s menu stood 4 points past New ▾, near enough
+/// to read as a slip: Opus's and Neon's looks, 2026-11-29.)
+fn popup_size_hung(menu: &Menu, scale: f32, least: f32, snug: bool) -> (f32, f32) {
+    let pitch = Pitch::at(scale);
+    let (mut label_w, mut key_w) = (0.0f32, 0.0f32);
     // (The widest label with nothing to its right: see below.)
     let mut alone_w = 0.0f32;
     let mut has_detail = false;
@@ -627,23 +737,23 @@ fn popup_size(menu: &Menu) -> (f32, f32) {
                 } else {
                     alone_w = alone_w.max(w);
                 }
-                h += ITEM_HEIGHT;
             }
             MenuItem::Submenu(m) => {
                 label_w = label_w.max(f32::from(style::text_width(m.title.clone(), style::PLAIN_SIZE, font.clone())));
                 has_keys = true;
                 key_w = key_w.max(10.0);
-                h += ITEM_HEIGHT;
             }
-            MenuItem::Separator => h += SEPARATOR_HEIGHT,
+            MenuItem::Separator => {}
         }
     }
     let (pref_w, stat_w) = if has_detail { detail_columns(menu) } else { (0.0, 0.0) };
     let detail_total = pref_w + if pref_w > 0.0 && stat_w > 0.0 { DETAIL_COL_GAP } else { 0.0 } + stat_w;
     let labels = labels_width(label_w, alone_w, has_keys.then_some(key_w), detail_total);
     // On the two-point grid: whole device pixels at 1×, 1.5× and 2×.
-    let w = ((columns(menu).1 + labels + ITEM_RIGHT).max(MIN_WIDTH) / 2.0).ceil() * 2.0;
-    (w + 2.0 * POPUP_BORDER, h + 2.0 * POPUP_PAD)
+    let natural = columns(menu).1 + labels + ITEM_RIGHT;
+    let inner = if snug && natural > least && natural - least <= SNUG { least } else { natural.max(least) };
+    let w = (inner / 2.0).ceil() * 2.0;
+    (w + 2.0 * POPUP_BORDER, pitch.popup_height(pitch.offset(menu, menu.items.len())))
 }
 
 /// The room a popup's labels and what stands right of them take:
@@ -668,7 +778,31 @@ fn labels_width(beside: f32, alone: f32, keys: Option<f32>, detail: f32) -> f32 
 /// (in the window's content). `on_choose` gets the command chosen, in
 /// the window.
 pub fn popup(cx: &mut WindowCx, menu: Menu, anchor: Bounds<Pixels>, corner: Corner, on_choose: impl Fn(&str, &mut WindowCx) + 'static) -> Option<LocalWindow<MenuPopup>> {
-    open_first(cx, menu, Place { anchor, corner, ..Place::default() }, Rc::new(on_choose), None)
+    open_first(cx, menu, Place { anchor, corner, least: hung_from(anchor), ..Place::default() }, Rc::new(on_choose), None)
+}
+
+/// What a menu's lit row becomes as the pointer moves over `row` (None:
+/// over none of its rows, in its padding), `selectable` whether that row
+/// can be chosen: that row; none over one that can't be (dimmed, a note,
+/// a separator), as BeOS's menus and a Mac's have it; as it was off the
+/// rows. (Kept lit over a dimmed row, Return chose the row the pointer
+/// had left: the Round 2 pictures, 2026-11-29.)
+fn lit_after(selected: Option<usize>, row: Option<usize>, selectable: bool) -> Option<usize> {
+    match row {
+        Some(i) => selectable.then_some(i),
+        None => selected,
+    }
+}
+
+/// How narrow a menu hung from `anchor` may be: from a control narrower
+/// than a menu (a menu button), as wide as the control (a button's least
+/// width at least) or what it says, whichever is wider, not
+/// [`MIN_WIDTH`] (New ▾'s Folder and Text File were 122 points for 45 of
+/// words, 42 wider than the button: Opus's look, 2026-11-28); from a wider
+/// one, or a point (a context menu), as menus are.
+fn hung_from(anchor: Bounds<Pixels>) -> Option<f32> {
+    // (A point, a pointer's place, is no control.)
+    (anchor.size.width > px(1.0)).then(|| f32::from(anchor.size.width).clamp(olo_kit_base::metrics::BUTTON_MIN_WIDTH, MIN_WIDTH + 2.0 * POPUP_BORDER) - 2.0 * POPUP_BORDER)
 }
 
 /// [`popup`], and `on_close` once it has gone, chosen from or not (after
@@ -682,30 +816,87 @@ pub fn popup_then(
     on_choose: impl Fn(&str, &mut WindowCx) + 'static,
     on_close: impl Fn(&mut WindowCx) + 'static,
 ) -> Option<LocalWindow<MenuPopup>> {
-    open_first(cx, menu, Place { anchor, corner, ..Place::default() }, Rc::new(on_choose), Some(Rc::new(on_close)))
+    open_first(cx, menu, Place { anchor, corner, least: hung_from(anchor), ..Place::default() }, Rc::new(on_choose), Some(Rc::new(on_close)))
 }
 
 /// Opens `menu` over `field` (in the window's content) with item
 /// `current` lying over it, chosen, as a menu field's on BeOS, and at
 /// least as wide as the field.
 pub fn popup_over(cx: &mut WindowCx, menu: Menu, field: Bounds<Pixels>, current: usize, on_choose: impl Fn(&str, &mut WindowCx) + 'static) -> Option<LocalWindow<MenuPopup>> {
-    let dy = POPUP_PAD + item_offset(&menu, current) - (f32::from(field.size.height) - ITEM_HEIGHT) / 2.0;
+    // (The chosen item's words on the field's: its label stands
+    // `LABEL_LIFT` over its row's middle, the field's on its own.)
+    let pitch = Pitch::at(olo_interface::scale_factor());
+    let dy = pitch.pad_points() + pitch.offset(&menu, current) + pitch.item_points() / 2.0 - LABEL_LIFT - f32::from(field.size.height) / 2.0;
     // (Its words over the field's: the chosen item's on the field's own,
     // as far left as its check column, and as much wider, so the field is
     // still covered to its right end. At the field's left edge, the words
     // stood a check mark's width right of the field's: both looks at Rex's
     // Agent sessions row.)
     let dx = (POPUP_BORDER + columns(&menu).1 - olo_kit_base::metrics::TEXT_INSET).max(0.0).round();
-    let place = Place { anchor: field, corner: Corner::TopLeft, offset: point(px(-dx), px(-dy.round())), min_width: (f32::from(field.size.width) + dx).round(), selected: Some(current) };
+    let place = Place { anchor: field, corner: Corner::TopLeft, offset: point(px(-dx), px(-dy.round())), min_width: (f32::from(field.size.width) + dx).round(), least: None, selected: Some(current) };
     open_first(cx, menu, place, Rc::new(on_choose), None)
 }
 
 /// The menu open over a window (not its menu bar's, which keeps its
-/// own), from where, and the one a press in the window just put away.
+/// own), from where, and the one a press in the window just put away;
+/// a button that opens a menu just clicked ([`menu_button_clicked`]),
+/// and those held down while the menus they opened are open.
 #[derive(Default)]
 struct Popped {
     menu: Option<(LocalWindow<MenuPopup>, Bounds<Pixels>)>,
     closed: Option<Bounds<Pixels>>,
+    clicked: Option<MenuButton>,
+    held: Vec<(WindowId, Rc<Cell<bool>>, NodeRef)>,
+}
+
+/// A button that opens a menu, just clicked: where it is, what says
+/// it's held down (its drawing reads it), its element, and when.
+struct MenuButton {
+    bounds: Bounds<Pixels>,
+    held: Rc<Cell<bool>>,
+    node: NodeRef,
+    at: Instant,
+}
+
+/// How long after a menu button's click the menu it opens may come
+/// (an app may open it from a message of its own, a moment later).
+const MENU_BUTTON_WAIT: Duration = Duration::from_secs(2);
+
+/// A button that opens a menu (`Button::menu`) was clicked, in the
+/// handler of its click, before its own: the menu that opens next over
+/// the window from a place within it holds it down while it's open
+/// (`held` set, its element drawn again, and again as it goes), as
+/// BeOS's menu fields and a Mac's pop-up buttons stay pressed (Opus's
+/// look at Passwords' SSH key editor, 2026-11-24: "New should also look
+/// pressed (sunken bevel) while its menu is open").
+pub(crate) fn menu_button_clicked(cx: &mut WindowCx, held: Rc<Cell<bool>>) {
+    let Some(node) = cx.listener_node() else { return };
+    let bounds = cx.listener_bounds();
+    cx.window_state::<Popped>().clicked = Some(MenuButton { bounds, held, node, at: Instant::now() });
+}
+
+/// The menu `menu` opened from `anchor`: a menu button clicked just
+/// before, within which it opens, is held down while it's open.
+fn hold_menu_button(cx: &mut WindowCx, menu: WindowId, anchor: Bounds<Pixels>) {
+    let popped = cx.window_state::<Popped>();
+    let Some(button) = popped.clicked.take() else { return };
+    if button.at.elapsed() > MENU_BUTTON_WAIT || !button.bounds.contains(&anchor.origin) {
+        return;
+    }
+    button.held.set(true);
+    popped.held.push((menu, button.held, button.node));
+    cx.repaint_node(button.node);
+}
+
+/// The menu `menu` has gone: what it held down is let go.
+fn let_go_menu_buttons(cx: &mut WindowCx, menu: Option<WindowId>) {
+    let popped = cx.window_state::<Popped>();
+    let (gone, kept): (Vec<_>, Vec<_>) = std::mem::take(&mut popped.held).into_iter().partition(|(w, ..)| Some(*w) == menu);
+    popped.held = kept;
+    for (_, held, node) in gone {
+        held.set(false);
+        cx.repaint_node(node);
+    }
 }
 
 /// A press in the window (its frame sees every one): a menu open over it
@@ -748,6 +939,7 @@ fn open_first(cx: &mut WindowCx, menu: Menu, place: Place, on_choose: OnChoose, 
     let popped = cx.window_state::<Popped>();
     // The press that put it away, on what opened it: away it stays.
     if popped.closed.take() == Some(place.anchor) {
+        popped.clicked = None;
         if let Some(f) = on_close {
             f(cx);
         }
@@ -767,6 +959,7 @@ fn open_first(cx: &mut WindowCx, menu: Menu, place: Place, on_choose: OnChoose, 
         if popped.menu.as_ref().is_some_and(|(m, _)| Some(m.id()) == closing.get()) {
             popped.menu = None;
         }
+        let_go_menu_buttons(cx, closing.get());
         if let Some(f) = &on_close {
             f(cx);
         }
@@ -774,12 +967,8 @@ fn open_first(cx: &mut WindowCx, menu: Menu, place: Place, on_choose: OnChoose, 
     let handle = open(cx, menu, place, on_choose, None, origin, Some(gone))?;
     mine.set(Some(handle.id()));
     cx.window_state::<Popped>().menu = Some((handle, anchor));
+    hold_menu_button(cx, handle.id(), anchor);
     Some(handle)
-}
-
-/// Where item `i` begins below the menu's first.
-fn item_offset(menu: &Menu, i: usize) -> f32 {
-    menu.items.iter().take(i).map(|it| if matches!(it, MenuItem::Separator) { SEPARATOR_HEIGHT } else { ITEM_HEIGHT }).sum()
 }
 
 /// Where a popup opens and how it starts.
@@ -789,19 +978,29 @@ struct Place {
     corner: Corner,
     offset: Point<Pixels>,
     min_width: f32,
+    /// How narrow it may be ([`MIN_WIDTH`] where None).
+    least: Option<f32>,
     selected: Option<usize>,
 }
 
 impl Default for Place {
     fn default() -> Place {
-        Place { anchor: Bounds::default(), corner: Corner::TopLeft, offset: Point::default(), min_width: 0.0, selected: None }
+        Place { anchor: Bounds::default(), corner: Corner::TopLeft, offset: Point::default(), min_width: 0.0, least: None, selected: None }
     }
 }
 
 /// A context menu at `position` (the pointer, in the window's content).
 pub fn context_menu(cx: &mut WindowCx, menu: Menu, position: Point<Pixels>, on_choose: impl Fn(&str, &mut WindowCx) + 'static) -> Option<LocalWindow<MenuPopup>> {
-    let anchor = Bounds { origin: position, size: size(px(1.0), px(1.0)) };
-    popup(cx, menu, anchor, Corner::TopLeft, on_choose)
+    open_first(cx, menu, context_place(position), Rc::new(on_choose), None)
+}
+
+/// Where a context menu opens: at the pointer's point, as wide as menus
+/// are at least ([`MIN_WIDTH`]), whichever way it's opened. (Through
+/// `popup`, its point was taken for a narrow control's width, and the
+/// same menu was 42 points narrower than `context_menu_then`'s: Astra's
+/// review, 2026-11-29.)
+fn context_place(position: Point<Pixels>) -> Place {
+    Place { anchor: Bounds { origin: position, size: size(px(1.0), px(1.0)) }, corner: Corner::TopLeft, ..Place::default() }
 }
 
 /// [`context_menu`], and `on_close` once it has gone, chosen from or not
@@ -814,8 +1013,7 @@ pub fn context_menu_then(
     on_choose: impl Fn(&str, &mut WindowCx) + 'static,
     on_close: impl Fn(&mut WindowCx) + 'static,
 ) -> Option<LocalWindow<MenuPopup>> {
-    let anchor = Bounds { origin: position, size: size(px(1.0), px(1.0)) };
-    open_first(cx, menu, Place { anchor, ..Place::default() }, Rc::new(on_choose), Some(Rc::new(on_close)))
+    open_first(cx, menu, context_place(position), Rc::new(on_choose), Some(Rc::new(on_close)))
 }
 
 /// Opens a menu over the window `cx` is (the window itself, or the menu
@@ -823,26 +1021,30 @@ pub fn context_menu_then(
 fn open(cx: &mut WindowCx, menu: Menu, place: Place, on_choose: OnChoose, parent_menu: Option<LocalWindow<MenuPopup>>, origin: WindowId, on_close: Option<OnClose>) -> Option<LocalWindow<MenuPopup>> {
     // (A menu field's items stay as counted: one of them lies over it.)
     let menu = if place.selected.is_none() { menu.tidied() } else { menu };
-    let (w, full_h) = popup_size(&menu);
+    // (On the pixels of the window it opens over, as it will be.)
+    let scale = olo_interface::scale_factor();
+    let pitch = Pitch::at(scale);
+    let (w, full_h) = popup_size_hung(&menu, scale, place.least.unwrap_or(MIN_WIDTH), place.least.is_some());
     let w = w.max(place.min_width);
     let Place { anchor, corner, mut offset, selected, .. } = place;
     // Taller than the display: as tall as it allows, its items scrolled
     // (the one chosen in view: a pop-up field's over the field still).
     let room = crate::app::display_height(cx) - 2.0 * SCREEN_MARGIN;
+    let (pad, item) = (pitch.pad_points(), pitch.item_points());
     let h = if full_h <= room {
         full_h
     } else {
         // Whole items and one arrow: at either end, nothing half shown.
-        let n = ((room - 2.0 * POPUP_PAD - ARROW_HEIGHT) / ITEM_HEIGHT).floor().max(4.0);
-        2.0 * POPUP_PAD + ARROW_HEIGHT + n * ITEM_HEIGHT
+        let n = ((room - 2.0 * pad - ARROW_HEIGHT) / item).floor().max(4.0);
+        (2.0 * pad + ARROW_HEIGHT + n * item).ceil()
     };
-    let content = full_h - 2.0 * POPUP_PAD;
+    let content = pitch.offset(&menu, menu.items.len());
     let mut scroll = 0.0;
     if h < full_h
         && let Some(i) = selected
     {
-        let view = h - 2.0 * POPUP_PAD - 2.0 * ARROW_HEIGHT;
-        scroll = (item_offset(&menu, i) - (view - ITEM_HEIGHT) / 2.0).clamp(0.0, content - (h - 2.0 * POPUP_PAD));
+        let view = h - 2.0 * pad - 2.0 * ARROW_HEIGHT;
+        scroll = (pitch.offset(&menu, i) - (view - item) / 2.0).clamp(0.0, (content - (h - 2.0 * pad)).max(0.0));
         offset.y += px(scroll);
     }
     let owner = cx.window_id();
@@ -850,7 +1052,23 @@ fn open(cx: &mut WindowCx, menu: Menu, place: Place, on_choose: OnChoose, parent
     cx.open_window_here(spec, move |cx| {
         // (A menu isn't a window's layout: the review leaves it out.)
         cx.window_state::<crate::review::NotReviewed>().0 = true;
-        MenuPopup { menu, selected, on_choose, origin, parent_menu, sub: None, pressed_inside: false, scroll, content, view_h: h - 2.0 * POPUP_PAD, scrolling: None, pointer: None, on_close }
+        let counts = counts(&menu);
+        MenuPopup {
+            menu,
+            selected,
+            on_choose,
+            origin,
+            parent_menu,
+            sub: None,
+            pressed_inside: false,
+            scroll,
+            height: h,
+            scrolling: None,
+            pointer: None,
+            on_close,
+            scale: Cell::new(pitch.scale),
+            counts,
+        }
     })
 }
 
@@ -869,10 +1087,13 @@ pub struct MenuPopup {
     /// press that opened it).
     pressed_inside: bool,
     /// Scrolled this far down its items (a menu taller than its display),
-    /// of `content` in all, `view_h` showing (arrows included).
+    /// of [`Self::content`] in all, [`Self::view_h`] showing (arrows
+    /// included): both from its pitch at the scale it's drawn at, and its
+    /// height as it opened (kept as it opened, an open menu moved to
+    /// another scale could no longer scroll to its last items: Astra's
+    /// review, 2026-11-28).
     scroll: f32,
-    content: f32,
-    view_h: f32,
+    height: f32,
     /// Scrolling while the pointer rests on an arrow: which way, the
     /// ticks doing it and when the last was; and where the pointer last
     /// was (the item under it is the one lit as the items scroll by).
@@ -880,6 +1101,35 @@ pub struct MenuPopup {
     pointer: Option<Point<Pixels>>,
     /// Told, in the window it opened over, once it has gone.
     on_close: Option<OnClose>,
+    /// The scale it was last drawn at: its rows stand on that one's
+    /// pixels ([`Pitch`]), and the pointer finds them there.
+    scale: Cell<f32>,
+    /// How many items and separators it has: its height at any pitch
+    /// worked out at once, not summed row by row at each move of the
+    /// pointer (`content`; Astra's review, 2026-11-29).
+    counts: (usize, usize),
+}
+
+/// The row of `rows` under `p`: each from its top and left to (not
+/// including) its bottom and right, so a point on the line between two
+/// rows is the lower's. One test for a click and for the wheel's lit row:
+/// a click took the upper (both edges in) where the wheel lit the lower,
+/// and Return and a click at one still pointer ran two commands, or none
+/// where the upper was dimmed (Astra's review, 2026-11-29).
+fn row_hit(mut rows: impl Iterator<Item = (usize, Bounds<Pixels>)>, p: Point<Pixels>) -> Option<usize> {
+    rows.find(|(_, r)| p.x >= r.left() && p.x < r.right() && p.y >= r.top() && p.y < r.bottom()).map(|(i, _)| i)
+}
+
+/// How tall a menu of `counts` items and separators is at `pitch`, in
+/// points: its rows' device pixels, summed as they're laid.
+fn content_of(counts: (usize, usize), pitch: &Pitch) -> f32 {
+    (counts.0 as f32 * pitch.item + counts.1 as f32 * pitch.separator) / pitch.scale
+}
+
+/// How many items (submenus too) and separators `menu` has.
+fn counts(menu: &Menu) -> (usize, usize) {
+    let separators = menu.items.iter().filter(|i| matches!(i, MenuItem::Separator)).count();
+    (menu.items.len() - separators, separators)
 }
 
 /// What a menu is told: a moment has passed with the pointer resting on
@@ -910,38 +1160,74 @@ impl MenuPopup {
         None
     }
 
-    /// Where item `i` is in a menu `width` wide (as scrolled now).
-    fn row(&self, i: usize, width: Pixels) -> Bounds<Pixels> {
-        let h = px(if matches!(self.menu.items[i], MenuItem::Separator) { SEPARATOR_HEIGHT } else { ITEM_HEIGHT });
-        let y = px(POPUP_PAD - self.scroll + item_offset(&self.menu, i));
-        Bounds::from_corners(point(px(POPUP_BORDER), y), point(width - px(POPUP_BORDER), y + h))
+    /// How its rows stand on the pixels it was last drawn on.
+    fn pitch(&self) -> Pitch {
+        Pitch::at(self.scale.get())
     }
 
+    /// Each item's index and where it is in a menu `width` wide (as
+    /// scrolled now), on device pixels.
+    fn rows(&self, width: Pixels) -> impl Iterator<Item = (usize, Bounds<Pixels>)> + '_ {
+        let pitch = self.pitch();
+        let s = pitch.scale;
+        let mut top = pitch.pad - (self.scrolled() * s).round();
+        self.menu.items.iter().enumerate().map(move |(i, item)| {
+            let h = pitch.pixels(item);
+            let row = Bounds::from_corners(point(px(POPUP_BORDER), px(top / s)), point(width - px(POPUP_BORDER), px((top + h) / s)));
+            top += h;
+            (i, row)
+        })
+    }
+
+    /// Where item `i` is in a menu `width` wide (as scrolled now).
+    fn row(&self, i: usize, width: Pixels) -> Bounds<Pixels> {
+        self.rows(width).nth(i).map_or_else(Bounds::default, |(_, r)| r)
+    }
+
+    /// The row under `p` in a menu `width` wide, as a click and the wheel
+    /// both find it (`row_hit`; not under a scroll arrow).
     fn row_at(&self, p: Point<Pixels>, width: Pixels) -> Option<usize> {
         // (Not under a scroll arrow.)
         if self.arrow_at(p).is_some() {
             return None;
         }
-        (0..self.menu.items.len()).find(|&i| self.row(i, width).contains(&p))
+        row_hit(self.rows(width), p)
     }
 
     /// How far it can scroll.
     fn max_scroll(&self) -> f32 {
-        (self.content - self.view_h).max(0.0)
+        (self.content() - self.view_h()).max(0.0)
+    }
+
+    /// How tall all its items are, at its pitch now.
+    fn content(&self) -> f32 {
+        content_of(self.counts, &self.pitch())
+    }
+
+    /// How much of them shows: its height less its pads, at its pitch now.
+    fn view_h(&self) -> f32 {
+        self.height - 2.0 * self.pitch().pad_points()
+    }
+
+    /// How far down it's scrolled, kept within what it can scroll at its
+    /// pitch now.
+    fn scrolled(&self) -> f32 {
+        self.scroll.clamp(0.0, self.max_scroll())
     }
 
     /// The arrows shown: more above, more below.
     fn arrows(&self) -> (bool, bool) {
-        (self.scroll > 0.5, self.scroll < self.max_scroll() - 0.5)
+        (self.scrolled() > 0.5, self.scrolled() < self.max_scroll() - 0.5)
     }
 
     /// The scroll arrow under `p` (window coordinates): -1 up, 1 down.
     fn arrow_at(&self, p: Point<Pixels>) -> Option<f32> {
         let (up, down) = self.arrows();
         let y = f32::from(p.y);
-        if up && y < POPUP_PAD + ARROW_HEIGHT {
+        let pad = self.pitch().pad_points();
+        if up && y < pad + ARROW_HEIGHT {
             Some(-1.0)
-        } else if down && y > POPUP_PAD + self.view_h - ARROW_HEIGHT {
+        } else if down && y > pad + self.view_h() - ARROW_HEIGHT {
             Some(1.0)
         } else {
             None
@@ -950,27 +1236,28 @@ impl MenuPopup {
 
     fn scroll_to(&mut self, to: f32) -> bool {
         let to = to.clamp(0.0, self.max_scroll());
-        let moved = (to - self.scroll).abs() > 0.01;
+        let moved = (to - self.scrolled()).abs() > 0.01;
         self.scroll = to;
-        if moved {
-            self.follow_pointer();
-        }
         moved
     }
 
-    /// The item now under the pointer lit (the items moved under it).
-    fn follow_pointer(&mut self) {
+    /// The items moved under a still pointer (the wheel, an arrow rested
+    /// on): what's under it now lit as the pointer moving there would light
+    /// it (`lit_after`: none over a row that can't be chosen, and a
+    /// submenu of the row that went by shut). (Only the lit row that could
+    /// be was, and Return chose the item that had scrolled away: Astra's
+    /// review, 2026-11-29. Not for the keys' own scrolling: the item they
+    /// chose stays chosen.)
+    fn follow_pointer(&mut self, cx: &mut WindowCx) {
         let Some(p) = self.pointer.filter(|p| self.arrow_at(*p).is_none()) else { return };
-        let mut y = f32::from(p.y) - POPUP_PAD + self.scroll;
-        for (i, item) in self.menu.items.iter().enumerate() {
-            let h = if matches!(item, MenuItem::Separator) { SEPARATOR_HEIGHT } else { ITEM_HEIGHT };
-            if y < h {
-                if self.selectable(i) && self.sub.is_none() {
-                    self.selected = Some(i);
-                }
-                return;
+        // (The row a click there takes: `row_at`.)
+        let under = self.row_at(p, cx.viewport_size().width);
+        let now = lit_after(self.selected, under, under.is_some_and(|i| self.selectable(i)));
+        if now != self.selected {
+            self.selected = now;
+            if self.sub.as_ref().is_some_and(|(i, _)| Some(*i) != now) {
+                self.close_sub(cx);
             }
-            y -= h;
         }
     }
 
@@ -980,13 +1267,14 @@ impl MenuPopup {
         if self.max_scroll() <= 0.0 {
             return;
         }
-        let top = item_offset(&self.menu, i);
-        let h = if matches!(self.menu.items[i], MenuItem::Separator) { SEPARATOR_HEIGHT } else { ITEM_HEIGHT };
-        let (lo, hi) = (self.scroll + ARROW_HEIGHT, self.scroll + self.view_h - ARROW_HEIGHT);
+        let pitch = self.pitch();
+        let top = pitch.offset(&self.menu, i);
+        let h = pitch.height(&self.menu.items[i]);
+        let (lo, hi) = (self.scrolled() + ARROW_HEIGHT, self.scrolled() + self.view_h() - ARROW_HEIGHT);
         if top < lo {
             self.scroll_to(top - ARROW_HEIGHT);
         } else if top + h > hi {
-            self.scroll_to(top + h - self.view_h + ARROW_HEIGHT);
+            self.scroll_to(top + h - self.view_h() + ARROW_HEIGHT);
         }
     }
 
@@ -1031,7 +1319,7 @@ impl MenuPopup {
         // own pad above its first item: a point less set every submenu's
         // first label a point under its item's, 2 px at 2×; Astra's look
         // at the window menu, 2026-11-20), overlapping this menu's edge.
-        let anchor = Bounds { origin: point(row.left(), row.top() - px(POPUP_PAD)), size: size(row.size.width - px(2.0), row.size.height) };
+        let anchor = Bounds { origin: point(row.left(), row.top() - px(self.pitch().pad_points())), size: size(row.size.width - px(2.0), row.size.height) };
         let place = Place { anchor, corner: Corner::TopRight, ..Place::default() };
         if let Some(handle) = open(cx, menu, place, self.on_choose.clone(), Some(me), self.origin, None) {
             self.sub = Some((i, handle));
@@ -1096,8 +1384,9 @@ impl MenuPopup {
     fn mouse_move(&mut self, e: &MouseMoveEvent, cx: &mut Cx<Self>) {
         self.pointer = Some(e.position);
         self.rest_on_arrow(self.arrow_at(e.position), cx);
-        let over = self.row_at(e.position, cx.viewport_size().width).filter(|&i| self.selectable(i));
-        if over != self.selected && over.is_some() {
+        let row = self.row_at(e.position, cx.viewport_size().width);
+        let over = lit_after(self.selected, row, row.is_some_and(|i| self.selectable(i)));
+        if over != self.selected {
             self.selected = over;
             match over {
                 Some(i) if matches!(self.menu.items[i], MenuItem::Submenu(_)) => self.open_sub(i, cx),
@@ -1108,8 +1397,12 @@ impl MenuPopup {
     }
 
     fn wheel(&mut self, e: &ScrollWheelEvent, cx: &mut Cx<Self>) {
+        // (Where the wheel turned is where the pointer is: the row lit after
+        // it is the row a click there takes.)
+        self.pointer = Some(e.position);
         let dy = f32::from(e.delta.pixel_delta(px(ITEM_HEIGHT)).y);
-        if self.scroll_to(self.scroll - dy) {
+        if self.scroll_to(self.scrolled() - dy) {
+            self.follow_pointer(cx);
             cx.invalidate();
         }
     }
@@ -1125,45 +1418,25 @@ impl MenuPopup {
 
     fn paint(&self, g: &mut Painter, b: Bounds<Pixels>) {
         let p = theme::palette();
+        // (Its rows on this window's pixels, where the pointer finds them
+        // too.)
+        self.scale.set(g.scale_factor());
+        let pitch = self.pitch();
         let menu = &self.menu;
         let selected = self.selected;
         let open = self.sub.map(|(i, _)| i);
         let (icon_left, label_left) = columns(menu);
         let (arrow_up, arrow_down) = self.arrows();
-        // (In a dark look, a step lighter than the window and the bar it opens
-        // over, as what is above shows in the dark: on their own ground it
-        // read as a box drawn on the page, "almost the same colour as the
-        // window" (Opus's look at Rex's Agent sessions row).)
-        let ground = if p.mode == olo_theme::ThemeMode::Dark { olo_theme::mix(p.menu_background, p.menu_item_text, 0.06) } else { p.menu_background };
-        style::fill_rect(g, b, style::c(ground));
-        // The outline (near-black window frame in dark mode so popups separate cleanly
-        // over dark bars/headers), then a light inner edge on top and left.
-        let outline = if p.mode == olo_theme::ThemeMode::Dark { style::c(p.frame_focused[0]) } else { style::tint(ground, 1.55) };
-        style::frame_rect(g, b, outline);
-        let lined = style::inset(g, b, 1.0);
-        if p.mode == olo_theme::ThemeMode::Dark {
-            // In a dark look the far sides have an edge of their own, a
-            // step dimmer than the near ones (the light still from the top
-            // left). The outline is nearly black, and on a dark panel or a
-            // dark document that is no edge at all: 1.2 to 1 against the
-            // panel, the menu's own ground 1.3 to 1, so a menu's right
-            // side and foot ran into what was under them (Opus 5.5 on
-            // Token Pool, 2026-11-25: "give dark popup menus stronger
-            // border contrast … so they separate cleanly from dark panels
-            // behind them").
-            let far = style::c(olo_theme::mix(ground, p.shine, FAR_EDGE));
-            style::hline_above(g, lined.left(), lined.right(), lined.bottom(), far);
-            style::vline_left_of(g, lined.right(), lined.top(), lined.bottom(), far);
-        }
-        style::hline(g, lined.left(), lined.right(), lined.top(), style::c(p.shine));
-        style::vline(g, lined.left(), lined.top(), lined.bottom(), style::c(p.shine));
+        let ground = menu_ground(&p);
+        paint_frame(g, b, &p, ground);
         let (detail_pref_w, detail_stat_w) = detail_columns(menu);
         let (left, right) = (b.left() + px(POPUP_BORDER), b.right() - px(POPUP_BORDER));
         // Scrolled: the items between the arrows, each arrow on the
         // menu's ground.
-        let items_top = b.top() + px(POPUP_PAD + if arrow_up { ARROW_HEIGHT } else { 0.0 });
-        let items_bottom = b.bottom() - px(POPUP_PAD + if arrow_down { ARROW_HEIGHT } else { 0.0 });
-        for (on, dir, top) in [(arrow_up, -1.0f32, b.top() + px(POPUP_PAD)), (arrow_down, 1.0, b.bottom() - px(POPUP_PAD + ARROW_HEIGHT))] {
+        let pad = pitch.pad_points();
+        let items_top = b.top() + px(pad + if arrow_up { ARROW_HEIGHT } else { 0.0 });
+        let items_bottom = b.bottom() - px(pad + if arrow_down { ARROW_HEIGHT } else { 0.0 });
+        for (on, dir, top) in [(arrow_up, -1.0f32, b.top() + px(pad)), (arrow_down, 1.0, b.bottom() - px(pad + ARROW_HEIGHT))] {
             if on {
                 let c = style::snap_centred(g, point(b.center().x, top + px(ARROW_HEIGHT / 2.0)), 8.0, 8.0).center();
                 let mut path = PathBuilder::fill();
@@ -1179,57 +1452,53 @@ impl MenuPopup {
         }
         let mask = ContentMask { bounds: Bounds::from_corners(point(b.left(), items_top), point(b.right(), items_bottom)) };
         let font = style::ui_font(FontWeight::NORMAL);
+        // The selection and the separators run between the frame's inner
+        // lines, two lines in on device pixels as the frame is: the raised
+        // edge stays whole on all four sides (a bar over the inner lines
+        // broke it at the item under the pointer; Gemini 4 Neon's look at
+        // the menus, 2026-11-28: "Inset separators inside the 1px inner
+        // bevel so the raised frame stays unbroken around all four
+        // sides").
+        let within = style::inset(g, b, 2.0);
+        let disabled = menu_disabled_text(&p, ground);
         g.with_content_mask(Some(mask), |g| {
-            for (i, item) in menu.items.iter().enumerate() {
-                let row = self.row(i, b.size.width);
+            for (i, row) in self.rows(b.size.width) {
+                let item = &menu.items[i];
                 let row = Bounds { origin: row.origin + b.origin, size: row.size };
                 let selectable = self.selectable(i);
                 let lit = selectable && (selected == Some(i) || open == Some(i));
-                let face = Bounds::from_corners(point(lined.left(), row.top()), point(lined.right(), row.bottom()));
+                let face = Bounds::from_corners(point(within.left(), row.top()), point(within.right(), row.bottom()));
                 let text = |enabled: bool| {
                     if !enabled {
-                        style::disabled_text(&p)
+                        disabled
                     } else if lit {
                         style::c(p.menu_selected_item_text)
                     } else {
                         style::c(p.menu_item_text)
                     }
                 };
-                let cy = row.center().y;
+                // Its words stand `LABEL_LIFT` over the row's middle; its
+                // mark, icon and triangle on their capitals' middle, where
+                // `style::label` puts it on the pixels.
+                let cy = row.center().y - px(LABEL_LIFT);
+                let caps = style::baseline_at(g, cy, style::PLAIN_SIZE) - px(style::PLAIN_SIZE * style::CAP_HEIGHT / 2.0);
+                let mark_x = row.left() + px(CHECK_MIDDLE);
                 match item {
-                    MenuItem::Separator => {
-                        // Visually centred between the rows above and below (groove shadow + shine).
-                        let gy = style::snap_coord(g, cy + px(0.5));
-                        // From the frame's inner line to its inner line (two
-                        // lines in, on device pixels as the frame is), not
-                        // two points in: at 1.5x a line is one pixel and a
-                        // point one and a half, and each end stood a pixel
-                        // short of the line it meets at 1x and 2x.
-                        let within = style::inset(g, b, 2.0);
-                        style::hline_above(g, within.left(), within.right(), gy, style::shade(&p, p.menu_background, 1.16));
-                        style::hline(g, within.left(), within.right(), gy, style::c(p.shine));
-                    }
+                    MenuItem::Separator => groove(g, within, row, &p, ground),
                     MenuItem::Action(a) => {
                         if lit {
                             style::fill_rect(g, face, style::c(p.menu_selected_background));
                         }
-                        let ink = if a.informational {
-                            style::secondary_text(&p)
-                        } else if a.minimized && a.enabled && !lit {
-                            style::c(olo_theme::mix(p.menu_item_text, p.menu_background, 0.38))
-                        } else {
-                            text(a.enabled)
-                        };
-                        let m = Bounds { origin: point(row.left() + px(10.0 - 4.5), cy - px(4.5)), size: size(px(9.0), px(9.0)) };
+                        let ink = if a.informational { style::secondary_text(&p) } else { text(a.enabled) };
                         if a.checked {
-                            check_mark(g, m, ink);
+                            menu_check(g, point(mark_x, caps), ink);
                         } else if a.minimized {
-                            diamond(g, m, ink);
+                            diamond(g, Bounds::centered_at(point(mark_x, caps), size(px(9.0), px(9.0))), ink);
                         }
                         if let (Some(left), Some(icon)) = (icon_left, &a.icon) {
-                            item_icon(g, row, left, icon, a.enabled);
+                            item_icon(g, row, caps, left, icon, a.enabled);
                         } else if let (Some(left), Some(color)) = (icon_left, a.swatch) {
-                            let r = style::snap_centred(g, point(row.left() + px(left + ICON_SIZE / 2.0), row.center().y), ICON_SIZE - 2.0, ICON_SIZE - 2.0);
+                            let r = style::snap_centred(g, point(row.left() + px(left + ICON_SIZE / 2.0), caps), ICON_SIZE - 2.0, ICON_SIZE - 2.0);
                             g.with_element_opacity((!a.enabled).then_some(110.0 / 255.0), |g| style::paint_swatch(g, r, color, &p));
                         }
                         let mut text_left = label_left;
@@ -1238,11 +1507,11 @@ impl MenuPopup {
                             let guide_c = if lit {
                                 style::c(olo_theme::mix(p.menu_selected_item_text, p.menu_selected_background, 0.35))
                             } else if p.mode == olo_theme::ThemeMode::Dark {
-                                style::c(olo_theme::mix(p.menu_background, p.menu_item_text, 0.34))
+                                style::c(olo_theme::mix(ground, p.menu_item_text, 0.34))
                             } else {
-                                style::shade(&p, p.menu_background, 1.32)
+                                style::shade(&p, ground, 1.32)
                             };
-                            let stem_y = style::snap_coord(g, cy);
+                            let stem_y = style::snap_coord(g, caps);
                             for (lvl, &more) in tr.guides.iter().take(depth.saturating_sub(1)).enumerate() {
                                 if more {
                                     let gx = style::snap_coord(g, row.left() + px(label_left + (lvl as f32) * TREE_INDENT + 4.0));
@@ -1256,7 +1525,10 @@ impl MenuPopup {
                             style::hline(g, px_x, elbow_end, stem_y, guide_c);
                             text_left += (depth as f32) * TREE_INDENT;
                         }
-                        style::label(g, row.left() + px(text_left), cy, style::Align::Left, a.label.clone(), style::PLAIN_SIZE, font.clone(), ink);
+                        // (A note in the detail size: a look of its own, not
+                        // a grey between the items' and a dimmed one's.)
+                        let size = if a.informational { style::DETAIL_SIZE } else { style::PLAIN_SIZE };
+                        style::label(g, row.left() + px(text_left), cy, style::Align::Left, a.label.clone(), size, font.clone(), ink);
                         if let Some(keys) = &a.keys {
                             style::key_combo_column(g, point(row.right() - px(ITEM_RIGHT), cy), keys, ink);
                         } else if let Some(detail) = &a.detail {
@@ -1312,15 +1584,15 @@ impl MenuPopup {
                         }
                         let ink = text(selectable);
                         if let (Some(left), Some(icon)) = (icon_left, &m.icon) {
-                            item_icon(g, row, left, icon, selectable);
+                            item_icon(g, row, caps, left, icon, selectable);
                         }
                         style::label(g, row.left() + px(label_left), cy, style::Align::Left, m.title.clone(), style::PLAIN_SIZE, font.clone(), ink);
-                        // A triangle pointing right.
+                        // A triangle pointing right, on the label's line.
                         let tx = row.right() - px(ITEM_RIGHT);
                         let mut path = PathBuilder::fill();
-                        path.move_to(point(tx - px(3.0), cy - px(4.0)));
-                        path.line_to(point(tx + px(1.0), cy));
-                        path.line_to(point(tx - px(3.0), cy + px(4.0)));
+                        path.move_to(point(tx - px(3.0), caps - px(4.0)));
+                        path.line_to(point(tx + px(1.0), caps));
+                        path.line_to(point(tx - px(3.0), caps + px(4.0)));
                         path.close();
                         if let Ok(path) = path.build() {
                             g.paint_path(path, ink);
@@ -1341,6 +1613,78 @@ impl MenuPopup {
     }
 }
 
+/// A popup menu's ground: a step lighter than the window it opens over,
+/// in both looks, so it reads as lifted off what's under it, not a patch
+/// of it (Opus 5.5's looks: "the menu is the same colour as the sidebar,
+/// or within a shade of it in dark … Give menus their own background
+/// colour one step lighter than the panel in both themes", 2026-11-27;
+/// "a fill one step lighter than the panel", 2026-11-28).
+pub(crate) fn menu_ground(p: &olo_theme::Palette) -> olo_theme::Rgba {
+    if p.mode == olo_theme::ThemeMode::Dark { olo_theme::mix(p.menu_background, p.menu_item_text, 0.06) } else { olo_theme::mix(p.menu_background, olo_theme::WHITE, LIGHT_GROUND) }
+}
+
+/// How far a light look's menu ground is towards white from the panel's.
+const LIGHT_GROUND: f32 = 0.35;
+/// How dark a light look's far inner line is against the menu's ground.
+const LIGHT_FAR_EDGE: f32 = 1.12;
+
+/// What a menu's item that can't be chosen says in: as far towards the
+/// menu's own ground as a disabled control is faded, as `disabled_text`
+/// is towards the panel's (on the lighter ground the panel's grey stood
+/// a step fainter in the dark look).
+fn menu_disabled_text(p: &olo_theme::Palette, ground: olo_theme::Rgba) -> Hsla {
+    style::c(olo_theme::mix(p.menu_item_text, ground, 1.0 - olo_interface::DISABLED_OPACITY))
+}
+
+/// A popup's frame filling `b`, as BeOS raised one: its ground, an outer
+/// line in the window frame's dark role, and inside it a light line on
+/// the top and left and a shade on the bottom and right. In a dark look
+/// the far line is a dimmer light, not a shade: next to the nearly black
+/// outline a darker line is no edge at all (1.2 to 1 against a dark
+/// panel), and a menu's right side and foot ran into what was under them
+/// (Opus 5.5 on Token Pool, 2026-11-25). The near lines own the corners.
+fn paint_frame(g: &mut Painter, b: Bounds<Pixels>, p: &olo_theme::Palette, ground: olo_theme::Rgba) {
+    style::fill_rect(g, b, style::c(ground));
+    style::frame_rect(g, b, style::c(p.frame_focused[0]));
+    let lined = style::inset(g, b, 1.0);
+    let far = if p.mode == olo_theme::ThemeMode::Dark { style::c(olo_theme::mix(ground, p.shine, FAR_EDGE)) } else { style::tint(ground, LIGHT_FAR_EDGE) };
+    style::hline_above(g, lined.left(), lined.right(), lined.bottom(), far);
+    style::vline_left_of(g, lined.right(), lined.top(), lined.bottom(), far);
+    style::hline(g, lined.left(), lined.right(), lined.top(), style::c(p.shine));
+    style::vline(g, lined.left(), lined.top(), lined.bottom(), style::c(p.shine));
+}
+
+/// A separator's groove across `row` (its device pixels), from the
+/// frame's inner line to its inner line (`within`): a shade line over a
+/// light one, the two in the row's middle as its pixels allow, at the
+/// same place in every separator's row (they are all as many pixels
+/// tall: [`Pitch`]).
+fn groove(g: &mut Painter, within: Bounds<Pixels>, row: Bounds<Pixels>, p: &olo_theme::Palette, ground: olo_theme::Rgba) {
+    let s = g.scale_factor();
+    let line = style::hairline(g);
+    let (top, tall) = ((f32::from(row.top()) * s).round(), (f32::from(row.size.height) * s).round());
+    let y = px((top + ((tall - 2.0 * f32::from(line) * s) / 2.0).round()) / s);
+    style::hline(g, within.left(), within.right(), y, style::shade(p, ground, 1.16));
+    style::hline(g, within.left(), within.right(), y + line, style::c(p.shine));
+}
+
+/// A menu item's check mark, its ink centred on `at` (the check column's
+/// middle, the label's capitals' middle) and as tall as the capitals:
+/// BeOS's stroke down and up, its foot's point on the label's baseline
+/// rather than a point and more under it (Gemini's look at the kit's
+/// menus: "Checkmarks hang below the label baselines … its bottom vertex
+/// drops about 1.5–2 logical px below the text baseline"). The path is
+/// 8 × 7; its ink, with the stroke's square ends and the foot's mitre,
+/// reaches 0.60 left of it and 0.65 right, 0.46 over it and 1.29 under
+/// (lyon's mitred 1.6-point stroke), so centred it is moved by half the
+/// difference.
+fn menu_check(g: &mut Painter, at: Point<Pixels>, ink: Hsla) {
+    const W: f32 = 8.0;
+    const H: f32 = 7.0;
+    let origin = point(at.x - px((W + 0.65 - 0.60) / 2.0), at.y - px((H + 1.29 - 0.46) / 2.0));
+    check_mark(g, Bounds { origin, size: size(px(W), px(H)) }, ink);
+}
+
 impl View for MenuPopup {
     type Message = PopupMessage;
 
@@ -1352,7 +1696,8 @@ impl View for MenuPopup {
                 let step = ARROW_SPEED * (now - *last).as_secs_f32();
                 *last = now;
                 let dir = *dir;
-                if self.scroll_to(self.scroll + dir * step) {
+                if self.scroll_to(self.scrolled() + dir * step) {
+                    self.follow_pointer(cx);
                     cx.invalidate();
                 } else if let Some((_, timer, _)) = self.scrolling.take() {
                     cx.looper().cancel(timer);
@@ -1439,6 +1784,28 @@ struct Bar {
     /// The menus as things are now, asked of the window's view
     /// ([`MenuBar::of`]).
     now: Option<MenusNow>,
+    /// The titles the frame last drew pinned (`pinned_bar`): menus said
+    /// again with other titles, however they came (its view's body, or
+    /// asked for as they're used, `menus_now`), are told it.
+    drawn: Vec<SharedString>,
+    /// Held by each bar its view makes, in what the window shows: none
+    /// left, the view makes no bar any more, and the window has none (its
+    /// last menus were kept, pinned and their keys taken: Astra's review,
+    /// 2026-11-29).
+    made: Rc<()>,
+}
+
+impl Bar {
+    /// Whether the window has a bar now: menus its view makes a bar of.
+    fn here(&self) -> bool {
+        !self.menus.is_empty() && Rc::strong_count(&self.made) > 1
+    }
+
+    /// Whether the frame's pinned bar shows other titles than its menus'
+    /// now.
+    fn drawn_otherwise(&self) -> bool {
+        self.drawn.len() != self.menus.len() || self.drawn.iter().zip(&self.menus).any(|(was, now)| *was != now.title)
+    }
 }
 
 /// A window's menus as its view would say them now (None: the view is
@@ -1447,13 +1814,33 @@ type MenusNow = Rc<dyn Fn(&mut WindowCx) -> Option<Vec<Menu>>>;
 
 impl Default for Bar {
     fn default() -> Bar {
-        Bar { menus: Vec::new(), on_command: Rc::new(on_command), open: None, pressed: false, closed: None, shared: Rc::default(), node: None, raw: false, now: None }
+        Bar {
+            menus: Vec::new(),
+            on_command: Rc::new(on_command),
+            open: None,
+            pressed: false,
+            closed: None,
+            shared: Rc::default(),
+            node: None,
+            raw: false,
+            now: None,
+            drawn: Vec::new(),
+            made: Rc::default(),
+        }
     }
 }
 
 fn repaint_bar(cx: &mut WindowCx) {
-    if let Some(node) = cx.window_state::<Bar>().node {
-        cx.repaint_node(node);
+    let repainted = match cx.window_state::<Bar>().node {
+        Some(node) => cx.repaint_node(node),
+        None => false,
+    };
+    // (Its element not known (no pointer on it yet: a menu opened by its
+    // title, `open_bar_menu_titled`), or gone: the bar said again, its
+    // look with the open title in it. Opened so, the title stayed unlit:
+    // review of the menus, 2026-11-28.)
+    if !repainted {
+        cx.send_root::<crate::app::Frame>(crate::app::FrameMessage::BarOpened);
     }
 }
 
@@ -1469,6 +1856,65 @@ fn repaint_bar(cx: &mut WindowCx) {
 pub struct MenuBar {
     titles: Vec<(SharedString, f32)>,
     shared: Rc<BarShared>,
+    /// The window's frame draws it, over what it scrolls (`BarPinned`):
+    /// here, nothing.
+    pinned: bool,
+    /// The window's `Bar::made`, for a bar its view makes (not the
+    /// frame's pinned copy): held while it's in what the window shows.
+    made: Option<BarHeld>,
+}
+
+/// A bar its view made, held in what the window shows: the last let go
+/// (the view made no bar this time), the window's frame is told, so a
+/// bar it pins goes too (`Bar::here`).
+struct BarHeld {
+    made: Rc<()>,
+    looper: olo_interface::LooperHandle,
+    window: olo_interface::WindowId,
+}
+
+impl Drop for BarHeld {
+    fn drop(&mut self) {
+        // (The window's own and this one: no other bar of its view's.)
+        if Rc::strong_count(&self.made) == 2 {
+            let window = self.window;
+            self.looper.post(move |looper| {
+                olo_interface::with_window_on(looper, window, |cx| cx.send_root::<crate::app::Frame>(crate::app::FrameMessage::BarChanged));
+            });
+        }
+    }
+}
+
+/// The window's bar is drawn by its frame, pinned over what the frame
+/// scrolls (a window that follows what it shows, held shorter than that:
+/// a tile), and the bar its view says is nothing there. Scrolled with the
+/// rest, a window's bar went up out of sight with it, its scroll bar
+/// starting level with File and Edit ("No native window does this":
+/// Opus 5.5's look at Speed Test in a tile, 2026-11-28).
+#[derive(Default)]
+pub(crate) struct BarPinned(pub bool);
+
+/// Whether the window has a menu bar (its view said one), as last said.
+pub(crate) fn has_bar(cx: &mut WindowCx) -> bool {
+    cx.window_state::<Bar>().here()
+}
+
+/// The window's bar as its frame pins it over what it scrolls
+/// ([`BarPinned`]): its menus as its view last said them. None for a
+/// window without one.
+pub(crate) fn pinned_bar(cx: &mut WindowCx) -> Option<MenuBar> {
+    let bar = cx.window_state::<Bar>();
+    if !bar.here() {
+        return None;
+    }
+    bar.drawn = bar.menus.iter().map(|m| m.title.clone()).collect();
+    Some(MenuBar { titles: bar_titles(&bar.menus), shared: bar.shared.clone(), pinned: false, made: None })
+}
+
+/// A bar's titles, each with its width there.
+fn bar_titles(menus: &[Menu]) -> Vec<(SharedString, f32)> {
+    let font = style::ui_font(FontWeight::NORMAL);
+    menus.iter().map(|m| (m.title.clone(), f32::from(style::text_width(m.title.clone(), style::PLAIN_SIZE, font.clone())) + 2.0 * BAR_PAD)).collect()
 }
 
 impl MenuBar {
@@ -1551,10 +1997,20 @@ impl MenuBar {
         if menus.iter().any(|m| m.find_action("quit").is_some()) {
             QUITS.store(true, std::sync::atomic::Ordering::Relaxed);
         }
-        let font = style::ui_font(FontWeight::NORMAL);
-        let titles = menus.iter().map(|m| (SharedString::from(m.title.clone()), f32::from(style::text_width(m.title.clone(), style::PLAIN_SIZE, font.clone())) + 2.0 * BAR_PAD)).collect();
+        crate::app_menu::note_bar(&menus);
+        let titles = bar_titles(&menus);
+        let pinned = cx.window_state::<BarPinned>().0;
+        let (looper, window) = (cx.looper().handle(), cx.window_id());
         let bar = cx.window_state::<Bar>();
         bar.menus = menus;
+        // (Pinned, the frame draws the bar from the titles it last drew:
+        // other titles, or none, are told it, or the old Edit opened the
+        // new View by its place: Astra's and Neon's reviews, 2026-11-28.
+        // Held against what it drew, not the menus last said, which an
+        // on-demand saying may have changed already: 2026-11-29.)
+        let retitled = pinned && bar.drawn_otherwise();
+        let made = bar.made.clone();
+        let held = BarHeld { made, looper, window };
         bar.raw = raw;
         bar.now = None;
         // (The kit's own first: About, Keyboard Shortcuts, settings.)
@@ -1563,7 +2019,11 @@ impl MenuBar {
                 on_command(command, cx);
             }
         });
-        MenuBar { titles, shared: bar.shared.clone() }
+        let shared = bar.shared.clone();
+        if retitled {
+            cx.send_root::<crate::app::Frame>(crate::app::FrameMessage::BarChanged);
+        }
+        MenuBar { titles, shared, pinned, made: Some(held) }
     }
 }
 
@@ -1581,11 +2041,22 @@ impl MenuBar {
 /// opens, or they're told to the palette or an agent.
 fn menus_now(cx: &mut WindowCx) {
     let bar = cx.window_state::<Bar>();
+    // (A view that makes no bar any more: none, its keys not taken.)
+    if !bar.menus.is_empty() && !bar.here() {
+        bar.menus.clear();
+        bar.now = None;
+    }
     if let (Some(now), raw) = (bar.now.clone(), bar.raw)
         && let Some(mut menus) = now(cx)
     {
         resolve(&mut menus, raw);
-        cx.window_state::<Bar>().menus = menus;
+        let pinned = cx.window_state::<BarPinned>().0;
+        let bar = cx.window_state::<Bar>();
+        bar.menus = menus;
+        // (Other titles while pinned: the frame draws them.)
+        if pinned && bar.drawn_otherwise() {
+            cx.send_root::<crate::app::Frame>(crate::app::FrameMessage::BarChanged);
+        }
     }
     // (And what a window offers without a bar: `offer`.)
     if let Some(now) = cx.window_state::<Offered>().1.clone()
@@ -1608,9 +2079,14 @@ pub(crate) fn bar_is_current(cx: &mut WindowCx) -> bool {
 }
 
 pub fn menus_beginning(cx: &mut WindowCx, mut menus: Vec<Menu>) {
+    let pinned = cx.window_state::<BarPinned>().0;
     let bar = cx.window_state::<Bar>();
     resolve(&mut menus, bar.raw);
     bar.menus = menus;
+    // (Other titles while pinned: the frame draws them.)
+    if pinned && bar.drawn_otherwise() {
+        cx.send_root::<crate::app::Frame>(crate::app::FrameMessage::BarChanged);
+    }
 }
 
 /// The » title's width: what doesn't fit a bar is in its menu.
@@ -1780,6 +2256,37 @@ fn open_bar_menu(cx: &mut WindowCx, i: usize, title: Bounds<Pixels>, pressed: bo
     repaint_bar(cx);
 }
 
+/// Opens the window's menu bar's menu titled `title`, as a click on its
+/// title does: hung from the title, which is lit while it's open. For an
+/// agent or a test that opens a menu by its name (the bar is across the
+/// window's top). Whether it did: false where the bar has no such title
+/// shown, as for one folded into the » of a bar too narrow for it (open
+/// that, "More Menus", to reach it). (One at the »'s place opened More
+/// Menus and said it had opened the menu asked for: Astra's and Neon's
+/// reviews, 2026-11-29.)
+pub fn open_bar_menu_titled(cx: &mut WindowCx, title: &str) -> bool {
+    menus_now(cx);
+    let titles = bar_titles(&cx.window_state::<Bar>().menus);
+    let bar = Bounds { origin: point(px(0.0), px(0.0)), size: size(cx.viewport_size().width, px(BAR_HEIGHT)) };
+    let (rects, more) = title_rects(&titles, bar);
+    let shown = more.unwrap_or(rects.len());
+    let Some(i) = titles.iter().position(|(t, _)| t.as_ref() == title).filter(|&i| i < shown && i < rects.len()) else { return false };
+    open_bar_menu(cx, i, rects[i], false, more);
+    true
+}
+
+/// The window's own bar's settings (`app_menu::settings_now`): None for a
+/// window with no bar; for one with a bar, the panel its first enabled
+/// settings item opens, or none (no settings item, or only a dimmed one:
+/// a bar that doesn't offer them isn't a bar that has none, and the app's
+/// last one's opened in its place: Astra's and Neon's reviews,
+/// 2026-11-29).
+pub(crate) fn bar_settings(cx: &mut WindowCx) -> Option<Option<String>> {
+    menus_now(cx);
+    let menus = &cx.window_state::<Bar>().menus;
+    (!menus.is_empty()).then(|| crate::app_menu::first_settings(menus))
+}
+
 /// Puts the bar's open menu away.
 fn close_bar_menu(cx: &mut WindowCx) {
     let bar = cx.window_state::<Bar>();
@@ -1792,6 +2299,18 @@ fn close_bar_menu(cx: &mut WindowCx) {
 
 impl IntoElement for MenuBar {
     fn into_element(self) -> Element {
+        // (Its frame draws it, pinned: `BarPinned`.)
+        let made = self.made;
+        if self.pinned {
+            // (Nothing, holding the window's bar as its view's.)
+            return canvas(move |_, _| {
+                let _ = &made;
+            })
+            .w_full()
+            .h(px(0.0))
+            .flex_shrink_0()
+            .into_element();
+        }
         let (titles, shared) = (Rc::new(self.titles), self.shared);
         let (down, slide) = (titles.clone(), titles.clone());
         // Kept while the titles and the open one are the same (a key
@@ -1807,6 +2326,8 @@ impl IntoElement for MenuBar {
             hasher.finish()
         };
         canvas(move |g, b| {
+            // (Held while it's shown: the window's bar is its view's.)
+            let _ = &made;
             let p = theme::palette();
             style::fill_rect(g, b, style::c(p.menu_background));
             // BeOS's bevel: light top and left, dark bottom.
@@ -1828,7 +2349,10 @@ impl IntoElement for MenuBar {
                 // (The » of the menus that didn't fit.)
                 let title = if more == Some(i) {
                     crate::widgets::toolbar::chevrons(g, r, ink, false);
-                    SharedString::from("More Menus")
+                    // (Said in the language chosen, as its menu's title is:
+                    // English here, a lint in French found no "Autres
+                    // menus": Astra's review, 2026-11-29.)
+                    SharedString::from(crate::words::tr("More Menus"))
                 } else {
                     let title = titles[i].0.clone();
                     style::label(g, r.left() + px(BAR_PAD), r.center().y, style::Align::Left, title.clone(), style::PLAIN_SIZE, font.clone(), ink);
@@ -1895,6 +2419,79 @@ mod tests {
         assert_eq!(labels_width(100.0, 190.0, Some(40.0), 120.0), 190.0 + SHORTCUT_GAP + 120.0);
         // (Neither: the widest label.)
         assert_eq!(labels_width(0.0, 190.0, None, 0.0), 190.0);
+    }
+
+    /// A menu's height from its counts is the height its rows make, laid
+    /// one by one, at every scale.
+    #[test]
+    fn a_menus_height_from_its_counts_is_its_rows() {
+        let menu = Menu::new("File").item("New", "new").item("Open", "open").separator().item("Close", "close").separator().separator().item("Quit", "quit");
+        assert_eq!(counts(&menu), (4, 3));
+        for scale in [1.0, 1.25, 1.5, 1.75, 2.0] {
+            let pitch = Pitch::at(scale);
+            assert_eq!(content_of(counts(&menu), &pitch), pitch.offset(&menu, menu.items.len()), "at {scale}×");
+        }
+    }
+
+    /// On the line between two rows the pointer is on the lower, for a
+    /// click and for the wheel's lit row alike; over a dimmed upper row
+    /// at its last pixel, still the dimmed one (lighting nothing), never
+    /// the action under it (Astra's review, 2026-11-29).
+    #[test]
+    fn a_row_boundary_is_the_lower_rows_for_clicks_and_the_wheel() {
+        let row = |i: usize, top: f32| (i, Bounds::from_corners(point(px(1.0), px(top)), point(px(199.0), px(top + 20.0))));
+        let rows = || [row(0, 4.0), row(1, 24.0), row(2, 44.0)].into_iter();
+        assert_eq!(row_hit(rows(), point(px(50.0), px(24.0))), Some(1), "on the line: the lower");
+        assert_eq!(row_hit(rows(), point(px(50.0), px(23.9))), Some(0));
+        assert_eq!(row_hit(rows(), point(px(50.0), px(64.0))), None, "past the last: none");
+        assert_eq!(row_hit(rows(), point(px(199.0), px(30.0))), None, "on the right edge: off the rows");
+        // (Row 0 dimmed: on its last pixel the wheel lights nothing, the
+        // row lit before staying as it was off the rows; a click finds the
+        // same row, which takes nothing.)
+        let under = row_hit(rows(), point(px(50.0), px(23.5)));
+        assert_eq!(under, Some(0));
+        assert_eq!(lit_after(Some(2), under, false), None, "a dimmed row lights nothing");
+    }
+
+    /// The pointer on a row lights it if it can be chosen, and lights
+    /// none if it can't (a dimmed row, a note, a separator); off the
+    /// rows, what was lit stays lit.
+    #[test]
+    fn a_row_that_cant_be_chosen_lights_nothing() {
+        assert_eq!(lit_after(Some(1), Some(2), true), Some(2), "another row");
+        assert_eq!(lit_after(Some(1), Some(5), false), None, "a dimmed row: none lit, not the row left");
+        assert_eq!(lit_after(Some(1), None, false), Some(1), "in the padding");
+        assert_eq!(lit_after(None, Some(0), true), Some(0));
+    }
+
+    /// A menu hung from a button narrower than a menu is as narrow as the
+    /// button (a button's least width at least) where its words allow; a
+    /// context menu, or one hung from something wide, is a menu's least
+    /// width, as before (Opus's look, 2026-11-28: New ▾'s menu 42 points
+    /// wider than New ▾).
+    #[test]
+    fn a_menu_hung_from_a_button_is_as_narrow_as_the_button() {
+        let menu = Menu::new("New").item("Folder", "folder").item("Text File", "text");
+        let from = |w: f32| hung_from(Bounds { origin: point(px(0.0), px(0.0)), size: size(px(w), px(24.0)) });
+        let wide = |least: Option<f32>| popup_size_hung(&menu, 1.0, least.unwrap_or(MIN_WIDTH), least.is_some()).0;
+        // (What its words need, borders and all.)
+        let need = popup_size(&menu, 1.0, 0.0).0;
+        assert!(need < MIN_WIDTH, "its words narrower than a menu: {need}");
+        assert_eq!(from(0.0), None, "a context menu");
+        assert_eq!(from(1.0), None, "a point");
+        // (Both ways of opening a context menu: a menu's least width.)
+        assert_eq!(context_place(point(px(40.0), px(40.0))).least, None);
+        // (Its words need a few points more than the 80-point button: as
+        // wide as the button, the right margin the less.)
+        assert!(need > 80.0 && need - 80.0 <= SNUG, "{need}");
+        assert_eq!(wide(from(80.0)), 80.0, "as wide as its 80-point button");
+        assert_eq!(wide(from(24.0)), olo_kit_base::metrics::BUTTON_MIN_WIDTH, "from a small icon: a button's least width");
+        assert_eq!(wide(from(110.0)), 110.0);
+        assert_eq!(wide(from(300.0)), MIN_WIDTH + 2.0 * POPUP_BORDER, "from a wide row: as menus are");
+        assert_eq!(wide(from(0.0)), MIN_WIDTH + 2.0 * POPUP_BORDER);
+        // (Words wider than the button: as wide as they need.)
+        let long = Menu::new("New").item("A Folder of Many Long Words", "folder");
+        assert_eq!(popup_size(&long, 1.0, from(80.0).unwrap()).0, popup_size(&long, 1.0, 0.0).0);
     }
 
     /// A bar's titles where they fit; where they don't, as many as fit

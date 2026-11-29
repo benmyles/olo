@@ -484,7 +484,11 @@ impl WaylandWindowState {
 
     pub fn primary_output_scale(&mut self) -> i32 {
         let mut scale = 1;
-        let mut current_output = self.display.take();
+        // (The display it's on stays its own only while it's still on it:
+        // one it has left is no longer its display, whatever its scale.
+        // Kept, a window moved between two displays of one scale went on
+        // fitting the one it had left: Astra's review, 2026-11-28.)
+        let mut current_output = self.display.take().filter(|(id, _)| self.outputs.contains_key(id));
         for (id, output) in self.outputs.iter() {
             if let Some((_, output_data)) = &current_output {
                 if output.scale > output_data.scale {
@@ -855,6 +859,20 @@ impl WaylandWindow {
         }
         Ok((this, surface.id()))
     }
+}
+
+/// How a window is held: full screen, maximized, its tiled edges.
+type Held = (bool, bool, Tiling);
+
+/// The held state a configure saying `said` leaves, from `before`, and
+/// whether the looper is to be told it changed: none while the configure
+/// waits for the next frame (`throttled`: a resize by hand's, done then),
+/// so it's told then, against the state as it was. (Taken at once, the
+/// configure done later found nothing changed, and a tile's edges taken
+/// at the same size during a resize were never told: Astra's review,
+/// 2026-11-29.)
+fn held_after(before: Held, said: Held, throttled: bool) -> (Held, bool) {
+    if throttled { (before, false) } else { (said, said != before) }
 }
 
 impl WaylandWindowStatePtr {
@@ -1242,10 +1260,7 @@ impl WaylandWindowStatePtr {
                     state.window_controls = window_controls;
 
                     drop(state);
-                    let mut callbacks = self.callbacks.borrow_mut();
-                    if let Some(appearance_changed) = callbacks.appearance_changed.as_mut() {
-                        appearance_changed();
-                    }
+                    self.tell_appearance();
                 }
             }
             {
@@ -1253,9 +1268,10 @@ impl WaylandWindowStatePtr {
 
                 if let Some(mut configure) = state.in_progress_configure.take() {
                     let got_unmaximized = state.maximized && !configure.maximized;
-                    state.fullscreen = configure.fullscreen;
-                    state.maximized = configure.maximized;
-                    state.tiling = configure.tiling;
+                    // (How it's held, before: told again below if it
+                    // changed with no new size to tell it with.)
+                    let held_before = (state.fullscreen, state.maximized, state.tiling);
+                    let held_said = (configure.fullscreen, configure.maximized, configure.tiling);
                     // Olo: a resize by hand starts (the press, before
                     // anything moves): room to grow made now, so the
                     // sizes it goes through cost nothing; it ends: made
@@ -1276,12 +1292,15 @@ impl WaylandWindowStatePtr {
                     }
                     // Limit interactive resizes to once per vblank
                     // (Olo: the one that came meanwhile done then).
-                    if configure.resizing && state.resize_throttle {
+                    let throttled = configure.resizing && state.resize_throttle;
+                    let (held_now, tell_held) = held_after(held_before, held_said, throttled);
+                    if throttled {
                         state.throttled_configure = Some((serial, configure));
                         return;
                     } else if configure.resizing {
                         state.resize_throttle = true;
                     }
+                    (state.fullscreen, state.maximized, state.tiling) = held_now;
                     if !configure.fullscreen && !configure.maximized {
                         // (Olo: the size it was before being maximized
                         // only if the compositor leaves it to the window:
@@ -1298,6 +1317,18 @@ impl WaylandWindowStatePtr {
                     drop(state);
                     if let Some(size) = configure.size {
                         self.resize(size);
+                    }
+                    // Olo: held another way at the same size (put in a
+                    // tile at the size it was given just before, the tiled
+                    // states coming in a configure of their own): the
+                    // looper is told, as a new size would have told it
+                    // (the stage's `tell_state`, which the appearance's
+                    // change runs, and says only what changed). Untold, a
+                    // window fitting what it shows went on asking for its
+                    // own size from its tile, and said it was resizing for
+                    // good (QA's tile check, 2026-11-28).
+                    if tell_held {
+                        self.tell_appearance();
                     }
                 }
             }
@@ -1339,8 +1370,15 @@ impl WaylandWindowStatePtr {
         }
     }
 
-    /// One of the displays changed (its scale, its subpixel layout).
+    /// One of the displays changed (its scale, its subpixel layout, its
+    /// place or size).
     pub fn output_changed(&self, id: ObjectId, output: &Output) {
+        let before = self.shown_on();
+        self.output_changed_inner(id, output);
+        self.tell_display(before);
+    }
+
+    fn output_changed_inner(&self, id: ObjectId, output: &Output) {
         let mut state = self.state.borrow_mut();
         if let Some(known) = state.outputs.get_mut(&id) {
             *known = output.clone();
@@ -1370,13 +1408,24 @@ impl WaylandWindowStatePtr {
             // plain after, and its looper, not told, kept whichever it
             // had drawn first: the same window came out either way from
             // one run to the next.
-            let told = self.callbacks.borrow_mut().appearance_changed.take();
-            if let Some(mut told) = told {
-                told();
-                let mut callbacks = self.callbacks.borrow_mut();
-                if callbacks.appearance_changed.is_none() {
-                    callbacks.appearance_changed = Some(told);
-                }
+            self.tell_appearance();
+        }
+    }
+
+    /// Whoever draws the window is told its look changed (how it's held,
+    /// its text, its decorations): the callback taken out while it runs,
+    /// so what it asks of the window (its text's rendering, which can
+    /// change it and tell again) never finds it borrowed: borrowed
+    /// across the call, a states-only configure whose text rendering had
+    /// just changed panicked on the display thread (Astra's review,
+    /// 2026-11-28).
+    fn tell_appearance(&self) {
+        let told = self.callbacks.borrow_mut().appearance_changed.take();
+        if let Some(mut told) = told {
+            told();
+            let mut callbacks = self.callbacks.borrow_mut();
+            if callbacks.appearance_changed.is_none() {
+                callbacks.appearance_changed = Some(told);
             }
         }
     }
@@ -1387,17 +1436,13 @@ impl WaylandWindowStatePtr {
                 WEnum::Value(zxdg_toplevel_decoration_v1::Mode::ServerSide) => {
                     self.state.borrow_mut().decorations = WindowDecorations::Server;
                     self.update_text_rendering();
-                    if let Some(mut appearance_changed) = self.callbacks.borrow_mut().appearance_changed.as_mut() {
-                        appearance_changed();
-                    }
+                    self.tell_appearance();
                 }
                 WEnum::Value(zxdg_toplevel_decoration_v1::Mode::ClientSide) => {
                     self.state.borrow_mut().decorations = WindowDecorations::Client;
                     self.update_text_rendering();
                     // Update background to be transparent
-                    if let Some(mut appearance_changed) = self.callbacks.borrow_mut().appearance_changed.as_mut() {
-                        appearance_changed();
-                    }
+                    self.tell_appearance();
                 }
                 WEnum::Value(_) => {
                     log::warn!("Unknown decoration mode");
@@ -1508,8 +1553,44 @@ impl WaylandWindowStatePtr {
         }
     }
 
+    /// The display it's on and where that is (in points), to tell when it
+    /// changes ([`Self::tell_display`]).
+    fn shown_on(&self) -> Option<(ObjectId, Bounds<Pixels>)> {
+        let state = self.state.borrow();
+        state.display.as_ref().map(|(id, output)| (id.clone(), output.bounds_in_points()))
+    }
+
+    /// Whoever lays the window out is told which display it's on now, if
+    /// that changed since `before` (its stage's moved callback: the
+    /// display's bounds as `WindowEvent::Display`, which a kit window
+    /// fitting what it shows fits the room of). Entering a display,
+    /// leaving one and a display's own change all come through here: the
+    /// moved callback was never called by this backend, and a window
+    /// fitted to the narrowest display's room stayed so on a large one
+    /// (Astra's review, 2026-11-28).
+    fn tell_display(&self, before: Option<(ObjectId, Bounds<Pixels>)>) {
+        if self.shown_on() == before {
+            return;
+        }
+        let told = self.callbacks.borrow_mut().moved.take();
+        if let Some(mut told) = told {
+            told();
+            let mut callbacks = self.callbacks.borrow_mut();
+            if callbacks.moved.is_none() {
+                callbacks.moved = Some(told);
+            }
+        }
+    }
+
     #[allow(clippy::mutable_key_type)]
     pub fn handle_surface_event(&self, event: wl_surface::Event, outputs: FxHashMap<ObjectId, Output>) {
+        let before = self.shown_on();
+        self.handle_surface_event_inner(event, outputs);
+        self.tell_display(before);
+    }
+
+    #[allow(clippy::mutable_key_type)]
+    fn handle_surface_event_inner(&self, event: wl_surface::Event, outputs: FxHashMap<ObjectId, Output>) {
         let mut state = self.state.borrow_mut();
 
         match event {
@@ -2620,5 +2701,25 @@ mod timer_tests {
         if heard {
             assert_eq!(WARNED.load(std::sync::atomic::Ordering::SeqCst), 0, "calloop had an event for a source taken away");
         }
+    }
+}
+
+#[cfg(test)]
+mod held_tests {
+    use super::held_after;
+    use crate::Tiling;
+
+    /// A configure that tiles a window's edges at the size it has, held
+    /// for the next frame during a resize by hand, leaves the held state
+    /// as it was and tells nothing; done at that frame, it takes the new
+    /// state and tells the looper (Astra's review, 2026-11-29: done, it
+    /// found nothing changed, and was never told).
+    #[test]
+    fn a_held_configure_tells_its_tiling_when_its_done() {
+        let floating = (false, false, Tiling::default());
+        let tiled = (false, false, Tiling { top: true, left: true, right: false, bottom: true });
+        assert_eq!(held_after(floating, tiled, true), (floating, false), "held for the next frame: nothing yet");
+        assert_eq!(held_after(floating, tiled, false), (tiled, true), "done: taken, and told");
+        assert_eq!(held_after(tiled, tiled, false), (tiled, false), "the same: nothing told");
     }
 }

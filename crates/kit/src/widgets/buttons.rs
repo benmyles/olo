@@ -10,7 +10,9 @@ use olo_kit_base::metrics as m;
 use super::control::{ControlState, control};
 use crate::{style, theme};
 
-// The radio's circular bevel is one point wider than a checkbox.
+// The radio's circular bevel is one point wider than a checkbox (its
+// label starts where a check box's does all the same:
+// `RadioButton::LABEL_INSET`).
 const RADIO_WIDTH: f32 = 13.0;
 
 fn described(mark: impl IntoElement, width: f32, text: impl Into<SharedString>) -> Element {
@@ -35,10 +37,15 @@ pub const SMALL_BUTTON_HEIGHT: f32 = 20.0;
 
 type Handler = Rc<dyn Fn(&ClickEvent, &mut WindowCx)>;
 
-/// How far the default button's ring is drawn outside its bounds, each
-/// side. (A row of buttons lines up by their bounds; a window whose
-/// default button is at its corner keeps this much more room there, so
-/// the ring keeps the window's inset, flush with a field above.)
+/// How far the default button's ring is drawn outside its face, each
+/// side. A default button keeps that room beside it in its row (its
+/// layout's margins), so it lines up by its ring: at a column's right
+/// edge the ring is flush with the edge, not 3 points past it ("Place
+/// the default button by its ring, not its face … fix it once in the
+/// desktop's button": both looks at Preferences' alerts, 2026-11-24;
+/// the Weather's Ask, Rex's Apply and Put Back, 2026-11-24 to 27). Above
+/// and under it the ring reaches past the row, as a window's foot keeps
+/// room for (`alert`'s).
 pub const DEFAULT_RING: f32 = 3.0;
 
 /// BButton: a bevelled push button. The default one sits in a recessed
@@ -66,9 +73,14 @@ pub struct Button {
 /// room before it.
 pub const MENU_MARK_ROOM: f32 = 14.0;
 
+/// Whether a button that opens a menu is held down by the menu it opened,
+/// kept with its element (its drawing and its click both read it).
+#[derive(Default)]
+struct MenuHeld(Rc<std::cell::Cell<bool>>);
+
 impl Button {
     pub fn new(label: impl Into<SharedString>) -> Button {
-        let label = crate::words::of(label);
+        let label = crate::words::ellipsis(crate::words::of(label));
         Button {
             id: label.clone(),
             label,
@@ -196,7 +208,10 @@ impl IntoElement for Button {
         let mut c = control(self.id.clone(), w, h, move |g, r, s| match working {
             Some(done) => paint_working(g, r, &label, done, font_size),
             None => {
-                paint_button(g, r, s, &label, default, pushed, font_size, menu);
+                // (One that opens a menu is held down while the menu it
+                // opened is open: `menu::menu_button_clicked`.)
+                let held = menu && g.node_state::<MenuHeld>().0.get();
+                paint_button(g, r, ControlState { pressed: s.pressed || held, ..s }, &label, default, pushed, font_size, menu);
             }
         })
         // (How far, to a thousandth: drawn again as it moves, not for
@@ -218,15 +233,23 @@ impl IntoElement for Button {
             c = c.default_key();
         }
         if let Some(f) = self.on_click {
-            c = c.on_click(move |event, cx| f(event, cx));
+            c = c.on_click(move |event, cx| {
+                if menu {
+                    let held = cx.node_state::<MenuHeld>().0.clone();
+                    crate::menu::menu_button_clicked(cx, held);
+                }
+                f(event, cx)
+            });
         }
-        match self.tip {
+        let element = match self.tip {
             Some(text) if self.enabled => c.tip(text).into_element(),
             // (What isn't enabled hears nothing of the pointer: its tip
             // is its place's, around it, as a check box's.)
             Some(text) => crate::tip::on(div().flex_shrink_0().child(c.into_element()), format!("tip-{}", self.id), text),
             None => c.into_element(),
-        }
+        };
+        // (The default one by its ring: `DEFAULT_RING`.)
+        if default { element.mx(px(DEFAULT_RING)) } else { element }
     }
 }
 
@@ -308,6 +331,9 @@ pub enum Glyph {
 /// eleven points across at most.
 pub const GLYPH_BUTTON: (f32, f32) = (18.0, 18.0);
 
+/// A glyph button's + across: the split mark's height.
+const GLYPH_PLUS: f32 = 9.0;
+
 /// A small button that is only its mark, for an action set right
 /// against what it acts on in a dense row: a pane's header (split it,
 /// close it), a heading in a list (add to it). At rest the mark alone,
@@ -325,6 +351,8 @@ pub struct GlyphButton {
     glyph: Glyph,
     enabled: bool,
     quiet: bool,
+    /// Lined up by its mark at its left (`GlyphButton::flush`).
+    flush: bool,
     on_click: Option<Handler>,
 }
 
@@ -333,7 +361,18 @@ impl GlyphButton {
     /// and its tip.
     pub fn new(name: impl Into<SharedString>, glyph: Glyph) -> GlyphButton {
         let name = crate::words::of(name);
-        GlyphButton { id: name.clone(), name, glyph, enabled: true, quiet: false, on_click: None }
+        GlyphButton { id: name.clone(), name, glyph, enabled: true, quiet: false, flush: false, on_click: None }
+    }
+
+    /// Lined up by its mark, not its face: first in a row at a content
+    /// edge, its mark on the edge and its face (under the pointer) over
+    /// the margin, as a [`TextButton`]'s words are. At rest only the mark
+    /// is seen, and a row of them stood the mark's inset (five points for
+    /// the ×) in from the edge every block above it shares (Opus's look,
+    /// 2026-11-29).
+    pub fn flush(mut self) -> Self {
+        self.flush = true;
+        self
     }
 
     /// Its mark fainter at rest: on something that isn't the one in use
@@ -381,7 +420,13 @@ impl IntoElement for GlyphButton {
             let off = if s.pressed { style::hairline(g) } else { px(0.0) };
             let center = point(r.center().x + off, r.center().y + off);
             match glyph {
-                Glyph::Plus => style::plus_mark(g, center, 10.0, 1.5, ink),
+                // (A point thick, as the split mark's lines and the ×'s
+                // strokes are, and as tall as the split mark: a point and
+                // a half, it was two pixels at 1× beside their one, the
+                // loudest of a row of them: Opus's and Neon's looks,
+                // 2026-11-28. A tab strip's +, alone at its end, keeps its
+                // own: `strip`.)
+                Glyph::Plus => style::plus_mark(g, center, GLYPH_PLUS, 1.0, ink),
                 Glyph::Close => style::close_mark(g, center, 7.0, ink),
                 Glyph::Minimize => style::minimize_mark(g, center, 8.0, ink),
                 Glyph::SplitRight => style::split_mark(g, center, false, ink),
@@ -394,7 +439,11 @@ impl IntoElement for GlyphButton {
         if let Some(f) = self.on_click {
             c = c.on_click(move |event, cx| f(event, cx));
         }
-        crate::tip::on(c.into_element(), self.id, self.name)
+        if self.flush {
+            c = c.agent_inset(glyph_inset(glyph), 0.0);
+        }
+        let element = crate::tip::on(c.into_element(), self.id, self.name);
+        if self.flush { element.ml(px(-glyph_inset(glyph))) } else { element }
     }
 }
 
@@ -420,7 +469,7 @@ pub struct LinkButton {
 
 impl LinkButton {
     pub fn new(label: impl Into<SharedString>) -> LinkButton {
-        let label = crate::words::of(label);
+        let label = crate::words::ellipsis(crate::words::of(label));
         LinkButton { id: label.clone(), label, enabled: true, beside: None, wrap: None, size: style::DETAIL_SIZE, line: None, cut: false, on_click: None }
     }
 
@@ -479,6 +528,131 @@ impl LinkButton {
     pub fn on_click(mut self, f: impl Fn(&ClickEvent, &mut WindowCx) + 'static) -> Self {
         self.on_click = Some(Rc::new(f));
         self
+    }
+}
+
+/// How far a glyph button's mark is in from its left: its face's width
+/// less the mark's, halved (the mark is in the middle).
+pub fn glyph_inset(glyph: Glyph) -> f32 {
+    let mark = match glyph {
+        Glyph::Plus => GLYPH_PLUS,
+        Glyph::Close => 7.0,
+        Glyph::Minimize => 8.0,
+        Glyph::SplitRight | Glyph::SplitDown => 11.0,
+    };
+    ((GLYPH_BUTTON.0 - mark) / 2.0).floor()
+}
+
+/// How far a text button's face reaches past its words, each side.
+pub const TEXT_BUTTON_PAD: f32 = m::TIGHT;
+
+/// A button that is only its words, for an action beside what it acts on
+/// where a push button would be too loud (a box's Reset, Select None
+/// under a list): its words in the links' blue, a push button's label's
+/// size, no underline; under the pointer a push button's face, as a
+/// [`GlyphButton`]'s is (Haiku's flat button); held, a well a line deep,
+/// its words a shade darker. It lines up by its words, its face reaching
+/// [`TEXT_BUTTON_PAD`] past them into the margin, as a default button's
+/// ring reaches past its face. Dimmed, its words in a greyed label's ink.
+/// What takes you somewhere (a page, a place, an item) is a
+/// [`LinkButton`]; what acts is this. (A row of actions as blue links was
+/// the one idiom of the web left in the window: Opus's look, 2026-11-29.)
+pub struct TextButton {
+    id: SharedString,
+    label: SharedString,
+    enabled: bool,
+    on_click: Option<Handler>,
+}
+
+impl TextButton {
+    pub fn new(label: impl Into<SharedString>) -> TextButton {
+        let label = crate::words::ellipsis(crate::words::of(label));
+        TextButton { id: label.clone(), label, enabled: true, on_click: None }
+    }
+
+    /// Its id, when two in a window share a label.
+    pub fn id(mut self, id: impl Into<SharedString>) -> Self {
+        self.id = id.into();
+        self
+    }
+
+    pub fn enabled(mut self, on: bool) -> Self {
+        self.enabled = on;
+        self
+    }
+
+    pub fn on_click(mut self, f: impl Fn(&ClickEvent, &mut WindowCx) + 'static) -> Self {
+        self.on_click = Some(Rc::new(f));
+        self
+    }
+}
+
+/// A text button's width for `label`, as it takes room in a row: its
+/// words' (its face reaches past them).
+pub fn text_button_width(label: &str) -> f32 {
+    link_width(&crate::words::of_text(label), style::PLAIN_SIZE)
+}
+
+impl IntoElement for TextButton {
+    fn into_element(self) -> Element {
+        let label = self.label.clone();
+        let w = link_width(&label, style::PLAIN_SIZE) + 2.0 * TEXT_BUTTON_PAD;
+        let mut c = control(self.id.clone(), w, SMALL_BUTTON_HEIGHT, move |g, r, s| {
+            let p = theme::palette();
+            // Its words in the links' blue (readable on the panel), so it
+            // reads as something to press without a frame or an underline
+            // (in the label colour it read as a label: Opus's look,
+            // 2026-11-29); under the pointer a push button's face; held, a
+            // well a line deep and its words a shade darker.
+            let link = olo_theme::readable(p.hue(olo_theme::Hue::Blue), p.panel_background, 4.5);
+            let dark = p.mode == olo_theme::ThemeMode::Dark;
+            if s.enabled && s.pressed {
+                // (By night the well a dark look's: darker than the panel,
+                // its rim light all round, as a check box's; its edges a
+                // shade darker than the panel were nothing on it.)
+                if dark {
+                    style::fill_rect(g, style::inset(g, r, 1.0), style::c(olo_theme::mix(p.panel_background, olo_theme::BLACK, 0.25)));
+                    style::frame_rect(g, r, style::well_rim(&p, 1.3));
+                } else {
+                    style::fill_rect(g, style::inset(g, r, 1.0), style::shade(&p, p.panel_background, 1.06));
+                    style::bevel(g, r, style::shade(&p, p.panel_background, 1.3), style::c(p.shine));
+                }
+            } else if s.enabled && s.hovered {
+                paint_button(g, r, s, "", false, false, style::PLAIN_SIZE, false);
+            }
+            // (Held, a deeper tint: darker by day; by night brighter, the
+            // blue a darker shade was hard to read in the dark well.)
+            let ink = if !s.enabled {
+                style::disabled_text(&p)
+            } else if s.pressed && dark {
+                style::c(olo_theme::mix(link, p.panel_text, 0.3))
+            } else if s.pressed {
+                style::shade(&p, link, 1.25)
+            } else {
+                style::c(link)
+            };
+            let off = if s.pressed { style::hairline(g) } else { px(0.0) };
+            let font = style::ui_font(FontWeight::NORMAL);
+            let text = style::label(g, r.left() + px(TEXT_BUTTON_PAD) + off, r.center().y + off, style::Align::Left, label.to_string(), style::PLAIN_SIZE, font, ink);
+            if s.focused {
+                focus_underline(g, text, &p);
+            }
+        })
+        .look(&self.label)
+        .enabled(self.enabled)
+        .focusable()
+        .agent("Button", self.label.clone(), None)
+        .agent_inset(TEXT_BUTTON_PAD, TEXT_BUTTON_PAD);
+        // (Not enabled, it's in a greyed label's ink already, as a
+        // link's is: faded on top, it was twice dimmed.)
+        if !self.enabled {
+            c = c.unfaded();
+        }
+        if let Some(f) = self.on_click {
+            c = c.on_click(move |event, cx| f(event, cx));
+        }
+        // (By its words: its face reaches past them.)
+        c.into_element().mx(px(-TEXT_BUTTON_PAD))
     }
 }
 
@@ -654,11 +828,19 @@ fn paint_button(g: &mut Painter, r: Bounds<Pixels>, s: ControlState, label: &str
     let own_dim = !s.enabled && dims_itself();
     let fade = |c: olo_interface::Hsla| if own_dim { c.opacity(olo_interface::DISABLED_OPACITY) } else { c };
     if default {
-        // A recessed groove the button sits in.
+        // A recessed groove the button sits in. In a dark look its edge is
+        // light all round (the well rim's light on top and left, the shine
+        // under and right): a shade there is a near-black line on a
+        // near-black window, and the default looked like the buttons
+        // beside it ("draw the default ring … in the light-edge
+        // (highlight) role in dark, so it is the highest-contrast edge in
+        // the button row in both looks": Opus 5.5, 2026-11-24; Gemini 4
+        // Neon on the Move window's, 2026-11-25).
         let ring = px(DEFAULT_RING);
         let outer = style::snap(g, Bounds::from_corners(point(r.left() - ring, r.top() - ring), point(r.right() + ring, r.bottom() + ring)));
         style::fill_rect(g, outer, fade(style::shade(&p, bg, 1.06)));
-        style::bevel(g, outer, fade(style::shade(&p, bg, 1.3)), fade(style::c(p.shine)));
+        let near = if p.mode == olo_theme::ThemeMode::Dark { style::well_rim(&p, 1.3) } else { style::shade(&p, bg, 1.3) };
+        style::bevel(g, outer, fade(near), fade(style::c(p.shine)));
     }
     let pressed = s.pressed || pushed;
     let dark = p.mode == olo_theme::ThemeMode::Dark;
@@ -678,16 +860,33 @@ fn paint_button(g: &mut Painter, r: Bounds<Pixels>, s: ControlState, label: &str
     };
     let border = if s.enabled || own_dim { style::shade(&p, bg, 1.6) } else { style::shade(&p, bg, 1.3) };
     let inner = style::inset(g, r, 1.0);
-    style::vgradient(g, inner, fade(top), fade(bottom));
-    style::frame_rect(g, r, border);
-    if pressed {
-        if dark {
-            style::bevel(g, inner, fade(style::c([0, 0, 0, 180])), fade(style::c(olo_theme::mix(base, p.panel_text, 0.22))));
-        } else {
-            style::bevel(g, inner, fade(style::shade(&p, base, 1.38)), fade(style::c(p.shine)));
-        }
+    if own_dim {
+        // Dimmed in a dark look: flat, a shade lighter than the panel,
+        // with a faint light along its top and left, its frame half as
+        // far from the panel, its label greyed. Faded whole, its face came
+        // out darker than the panel and it read as a sunken well, not a
+        // button that can't be pressed now ("keep the raised fill and
+        // bevel and dim only the label"; "Drop the bevel's light and dark
+        // edges and draw the frame at about half contrast against the
+        // panel": Opus 5.5's looks, 2026-11-24 and 25).
+        let face = olo_theme::mix(bg, base, 0.5);
+        style::fill_rect(g, inner, style::c(face));
+        style::frame_rect(g, r, style::c(olo_theme::mix(bg, p.shade(bg, 1.6), 0.5)));
+        let lit = style::c(olo_theme::mix(face, p.shine, 0.35));
+        style::hline(g, inner.left(), inner.right(), inner.top(), lit);
+        style::vline(g, inner.left(), inner.top(), inner.bottom(), lit);
     } else {
-        style::bevel(g, inner, fade(style::c(p.shine)), fade(style::shade(&p, base, 1.2)));
+        style::vgradient(g, inner, fade(top), fade(bottom));
+        style::frame_rect(g, r, border);
+        if pressed {
+            if dark {
+                style::bevel(g, inner, fade(style::c([0, 0, 0, 180])), fade(style::c(olo_theme::mix(base, p.panel_text, 0.22))));
+            } else {
+                style::bevel(g, inner, fade(style::shade(&p, base, 1.38)), fade(style::c(p.shine)));
+            }
+        } else {
+            style::bevel(g, inner, fade(style::c(p.shine)), fade(style::shade(&p, base, 1.2)));
+        }
     }
     // Held by the pointer, the label gives a device pixel; one that
     // stays down (a chosen tool) keeps it level with its row, in semibold.
@@ -725,7 +924,7 @@ fn paint_button(g: &mut Painter, r: Bounds<Pixels>, s: ControlState, label: &str
         }
     }
     if s.focused {
-        focus_underline(g, text, &p);
+        focus_underline_broken(g, text, style::baseline_at(g, c.y - lift + off, font_size), label, font_size, &style::ui_font(weight), &p);
     }
 }
 
@@ -789,8 +988,57 @@ fn ink_over_fill(fill: olo_theme::Rgba) -> olo_theme::Rgba {
 
 /// BeOS marks the control with the keyboard by underlining its label in
 /// the navigation colour.
+/// The keyboard's line under a push button's words (`text`, set on
+/// `baseline`): 2 points under the baseline, in whole device pixels, and
+/// broken a point either side of each letter that runs below it, so it
+/// stays a mark under the words, clear of the face's bottom bevel. (Under
+/// the descenders, as a check box's and a radio button's words have it,
+/// it ran on a 24-point button's bottom bevel, a blue piece of its edge:
+/// Opus's look, 2026-11-29.)
+pub(crate) fn focus_underline_broken(g: &mut Painter, text: Bounds<Pixels>, baseline: Pixels, label: &str, font_size: f32, font: &olo_interface::Font, p: &olo_theme::Palette) {
+    let s = g.scale_factor();
+    let y = px(((f32::from(baseline) + 2.0) * s).round() / s);
+    let run = olo_interface::TextRun { len: label.len(), font: font.clone(), color: olo_interface::Hsla::default(), background_color: None, underline: None, strikethrough: None, size: None };
+    let line = g.text_system().shape_line(SharedString::from(label.to_owned()), px(font_size), &[run], None);
+    let left = f32::from(text.left());
+    let gaps: Vec<(f32, f32)> =
+        label.char_indices().filter(|(_, ch)| descends(*ch)).map(|(i, ch)| (left + f32::from(line.x_for_index(i)), left + f32::from(line.x_for_index(i + ch.len_utf8())))).collect();
+    let ink = style::c(p.keyboard_navigation);
+    for (a, b) in underline_runs(left, f32::from(text.right()), &gaps, 1.0) {
+        style::hline(g, px(a), px(b), y, ink);
+    }
+}
+
+/// Whether `ch` runs below the baseline (its tail would cross a line drawn
+/// close under the words).
+fn descends(ch: char) -> bool {
+    "gjpqyQ,;()[]{}|@ç".contains(ch)
+}
+
+/// The runs of a line from `from` to `to` with each of `gaps` (sorted by
+/// where they start) left out, `room` either side of each.
+fn underline_runs(from: f32, to: f32, gaps: &[(f32, f32)], room: f32) -> Vec<(f32, f32)> {
+    let mut runs = Vec::new();
+    let mut at = from;
+    for &(a, b) in gaps {
+        if a - room > at {
+            runs.push((at, a - room));
+        }
+        at = at.max(b + room);
+    }
+    if to > at {
+        runs.push((at, to));
+    }
+    runs
+}
+
 pub(crate) fn focus_underline(g: &mut Painter, text: Bounds<Pixels>, p: &olo_theme::Palette) {
-    style::hline_above(g, text.left(), text.right(), text.bottom(), style::c(p.keyboard_navigation));
+    // (A point under the words' descent, in whole device pixels: on it,
+    // the line ran against the tail of By hand's y: Neon's look,
+    // 2026-11-29.)
+    let s = g.scale_factor();
+    let below = px(s.round().max(1.0) / s);
+    style::hline(g, text.left(), text.right(), text.bottom() + below, style::c(p.keyboard_navigation));
 }
 
 /// The sunken well check boxes share.
@@ -807,8 +1055,10 @@ fn mark_well(g: &mut Painter, r: Bounds<Pixels>, p: &olo_theme::Palette, pressed
     let inner = style::inset(g, r, 1.0);
     if p.mode == olo_theme::ThemeMode::Dark {
         // (By night the rim all round, lighter than the panel: see
-        // `style::well_rim`.)
-        let rim = style::well_rim(p, 1.6);
+        // `style::well_rim`; one that can't be used, in the disabled
+        // words' grey, its label's: a dark look's check box dims itself,
+        // `CheckBox`.)
+        let rim = if enabled { style::well_rim(p, 1.6) } else { style::disabled_text(p) };
         style::bevel(g, inner, rim, rim);
     } else {
         style::bevel(g, inner, style::shade(p, p.panel_background, 1.6), style::shade(p, p.panel_background, 1.08));
@@ -905,8 +1155,13 @@ impl IntoElement for CheckBox {
         let (label, checked, mixed) = (self.label.clone(), self.checked, self.mixed);
         let mut c = control(self.id.clone(), w, self.height, move |g, r, s| {
             let p = theme::palette();
-            // Centred on the label's x-height, on the device grid.
-            let top = style::snap_coord(g, px((f32::from(r.center().y) - 6.5).round()));
+            // Its middle half a point under the label's capitals' middle,
+            // between it and the lowercase letters' (`MARK_DROP`), on the
+            // device grid: centred on the capitals it stood a pixel high
+            // against the words beside it ("the checkbox squares sit about
+            // 1px high relative to the visual middle of the lowercase label
+            // text": Gemini 4 Neon, 2026-11-25).
+            let top = style::snap_coord(g, px((f32::from(r.center().y) + MARK_DROP - m::MARK_SIZE / 2.0).round()));
             let well = Bounds { origin: point(style::snap_coord(g, r.left()), top), size: size(px(m::MARK_SIZE), px(m::MARK_SIZE)) };
             mark_well(g, well, &p, s.pressed, s.enabled);
             let ink = if s.enabled { style::c(p.control_mark) } else { style::disabled_text(&p) };
@@ -915,8 +1170,7 @@ impl IntoElement for CheckBox {
                 let h = style::snap_coord(g, px(1.5)).max(style::hairline(g));
                 style::fill_rect(g, Bounds::from_corners(point(well.left() + px(3.5), y), point(well.right() - px(3.5), y + h)), ink);
             } else if checked {
-                let mark = Bounds::from_corners(point(well.left() + px(3.0), well.top() + px(3.5)), point(well.right() - px(2.5), well.bottom() - px(3.5)));
-                style::check_mark(g, mark, ink);
+                style::check_mark(g, check_in(well), ink);
             }
             if mark_only {
                 // (The keyboard's line under the mark, clear of its well.)
@@ -936,6 +1190,15 @@ impl IntoElement for CheckBox {
         .enabled(self.enabled)
         .focusable()
         .agent("CheckBox", self.label.clone(), Some(checked && !mixed));
+        // (Not enabled in a dark look, it draws its own dimness, its
+        // frame, mark and label in the disabled words' grey, a step under
+        // the secondary text's as a dimmed button's label is: faded whole,
+        // its label stood level with the secondary notes beside it, "Match
+        // the disabled checkbox text contrast to the window's disabled
+        // button text", Gemini 4 Neon's look at Preferences, 2026-11-28.)
+        if !self.enabled && dims_itself() {
+            c = c.unfaded();
+        }
         if let Some(f) = self.on_toggle {
             let next = mixed || !checked;
             c = c.on_click(move |_, cx| f(&next, cx));
@@ -1021,13 +1284,32 @@ impl IntoElement for PaneSwitch {
     }
 }
 
+/// How far under its row's middle a check box's well is centred.
+const MARK_DROP: f32 = 0.5;
+
+/// Where a check box's mark goes in its `well`: as far from the right
+/// inner line as from the left one (its stroke's top right end stood
+/// a hair from the right bevel: Gemini 4 Neon, 2026-11-25).
+fn check_in(well: Bounds<Pixels>) -> Bounds<Pixels> {
+    let (side, top, foot) = CHECK_IN;
+    Bounds::from_corners(point(well.left() + px(side), well.top() + px(top)), point(well.right() - px(side), well.bottom() - px(foot)))
+}
+
+/// How far in from a check box's well its check's corners are: from its
+/// sides, its top, its foot. So each end of the check's stroke (1.6
+/// points, its ends square and its corner mitred) is a point clear of the
+/// well's lines (two points in): set a point and a half further in at its
+/// foot than its top, where the mitre reaches down. (Its right end ran
+/// into the well's top right corner and its foot onto the bottom line:
+/// Neon's look, 2026-11-29.)
+const CHECK_IN: (f32, f32, f32) = (3.6, 3.5, 4.25);
+
 /// A check box's look alone, in `well` (`MARK_SIZE` square), checked or
 /// not: what isn't a control but shows one (a document's task list).
 pub fn check_box_look(g: &mut Painter, well: Bounds<Pixels>, p: &olo_theme::Palette, checked: bool) {
     mark_well(g, well, p, false, true);
     if checked {
-        let mark = Bounds::from_corners(point(well.left() + px(3.0), well.top() + px(3.5)), point(well.right() - px(2.5), well.bottom() - px(3.5)));
-        style::check_mark(g, mark, style::c(p.control_mark));
+        style::check_mark(g, check_in(well), style::c(p.control_mark));
     }
 }
 
@@ -1046,7 +1328,11 @@ impl RadioButton {
     /// How far in from its left edge its label begins (its mark and
     /// the gap): where a line of an app's own that goes with the
     /// choices lines up with their words.
-    pub const LABEL_INSET: f32 = RADIO_WIDTH + m::MARK_GAP;
+    /// (A check box's: its ring a point wider than a check box's well,
+    /// to look the same size, the gap after it a point less, so the
+    /// labels of a box's marks start on one line: Neon's look,
+    /// 2026-11-28, "Automatically" a point right of "Wrap lines".)
+    pub const LABEL_INSET: f32 = m::MARK_SIZE + m::MARK_GAP;
 
     pub fn new(label: impl Into<SharedString>, selected: bool) -> RadioButton {
         let label = crate::words::of(label);
@@ -1055,7 +1341,7 @@ impl RadioButton {
 
     /// Add a wrapped explanation directly beneath this mark's label.
     pub fn description(self, text: impl Into<SharedString>) -> Element {
-        described(self, RADIO_WIDTH, text)
+        described(self, m::MARK_SIZE, text)
     }
 
     /// The same in a note's small dim words (`style::SMALL_SIZE`), where
@@ -1063,7 +1349,7 @@ impl RadioButton {
     /// choice means, under it).
     pub fn note(self, text: impl Into<SharedString>) -> Element {
         let enabled = self.enabled;
-        noted(self, RADIO_WIDTH, text, enabled)
+        noted(self, m::MARK_SIZE, text, enabled)
     }
 
     /// As tall as what's beside it, as [`CheckBox::height`]: beside a
@@ -1096,40 +1382,72 @@ impl IntoElement for RadioButton {
         // (As a CheckBox: without a label, an id of its own.)
         debug_assert!(!self.id.is_empty(), "a RadioButton without a label needs an id of its own (RadioButton::id)");
         let tw = f32::from(style::text_width(self.label.clone(), style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL))).ceil();
-        let w = RADIO_WIDTH + m::MARK_GAP + tw;
+        let w = Self::LABEL_INSET + tw;
         let (label, selected) = (self.label.clone(), self.selected);
         let mut c = control(self.id.clone(), w, self.height, move |g, r, s| {
             let p = theme::palette();
             let bg = p.panel_background;
-            let cx0 = r.left() + px(6.5);
+            let cx0 = r.left() + px(RADIO_WIDTH / 2.0);
             let cy0 = px(f32::from(r.center().y).round() - 0.5);
             let circle = |g: &mut Painter, x: Pixels, y: Pixels, radius: f32, color: olo_interface::Hsla| {
                 let b = Bounds { origin: point(x - px(radius), y - px(radius)), size: size(px(2.0 * radius), px(2.0 * radius)) };
                 g.paint_quad(fill(b, color).corner_radii(px(radius)));
             };
+            // Not enabled, it draws its own dimness, as a check box's: in a
+            // dark look as a dark check box (its face the panel's, its rim,
+            // dot and words the disabled words' grey); in a light one each
+            // colour as far towards the panel as fading takes it. Faded
+            // whole, its circles over each other showed through each
+            // other, and its face was a grey heavier than an enabled one's
+            // (Neon's look, 2026-11-29: "Give disabled radio wells the
+            // same muted interior treatment as disabled checkboxes").
+            let lit = s.enabled;
+            let dark = dims_itself();
+            let ground = olo_interface::Rgba::from(style::c(bg));
+            let dim = |c: olo_interface::Hsla| -> olo_interface::Hsla {
+                if lit {
+                    return c;
+                }
+                let a = olo_interface::Rgba::from(c);
+                let k = super::control::DISABLED_OPACITY;
+                olo_interface::Rgba { r: ground.r + (a.r - ground.r) * k, g: ground.g + (a.g - ground.g) * k, b: ground.b + (a.b - ground.b) * k, a: 1.0 }.into()
+            };
+            let off = |c: olo_interface::Hsla| {
+                if lit {
+                    c
+                } else if dark {
+                    style::disabled_text(&p)
+                } else {
+                    dim(c)
+                }
+            };
             // The outer ring: dark upper left, light lower right.
-            circle(g, cx0 + px(0.5), cy0 + px(0.5), 6.5, style::c(p.shine));
-            circle(g, cx0 - px(0.3), cy0 - px(0.3), 6.5, style::shade(&p, bg, 1.25));
+            circle(g, cx0 + px(0.5), cy0 + px(0.5), 6.5, dim(style::c(p.shine)));
+            circle(g, cx0 - px(0.3), cy0 - px(0.3), 6.5, dim(style::shade(&p, bg, 1.25)));
             let face = if s.pressed {
                 style::shade(&p, p.document_background, 1.12)
-            } else if s.enabled {
+            } else if lit {
                 style::c(p.document_background)
-            } else {
+            } else if dark {
                 style::c(bg)
+            } else {
+                dim(style::c(p.document_background))
             };
             // The ring a point wide outside the face.
-            circle(g, cx0, cy0, 6.5, style::well_rim(&p, 1.55));
+            circle(g, cx0, cy0, 6.5, off(style::well_rim(&p, 1.55)));
             circle(g, cx0, cy0, 5.5, face);
             if selected {
-                let ink = if s.enabled { p.control_mark } else { olo_theme::mix(p.panel_text, p.panel_background, 0.55) };
-                circle(g, cx0, cy0, 3.0, style::c(ink));
+                circle(g, cx0, cy0, 3.0, off(style::c(p.control_mark)));
                 // A small highlight keeps the dot from looking flat: the
                 // mark's colour, half again as bright.
-                let lit = [ink[0], ink[1], ink[2]].map(|v| (f32::from(v) * 1.4).min(255.0) as u8);
-                circle(g, cx0 - px(1.0), cy0 - px(1.0), 0.9, style::c([lit[0], lit[1], lit[2], 255]));
+                if lit {
+                    let ink = p.control_mark;
+                    let shine = [ink[0], ink[1], ink[2]].map(|v| (f32::from(v) * 1.4).min(255.0) as u8);
+                    circle(g, cx0 - px(1.0), cy0 - px(1.0), 0.9, style::c([shine[0], shine[1], shine[2], 255]));
+                }
             }
-            let color = if s.enabled { style::c(p.panel_text) } else { style::disabled_text(&p) };
-            let text = style::label(g, r.left() + px(RADIO_WIDTH + m::MARK_GAP), r.center().y, style::Align::Left, label.clone(), style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL), color);
+            let color = off(style::c(p.panel_text));
+            let text = style::label(g, r.left() + px(Self::LABEL_INSET), r.center().y, style::Align::Left, label.clone(), style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL), color);
             if s.focused {
                 focus_underline(g, text, &p);
             }
@@ -1138,10 +1456,63 @@ impl IntoElement for RadioButton {
         .enabled(self.enabled)
         .focusable()
         .agent("RadioButton", self.label.clone(), Some(selected));
+        if !self.enabled {
+            c = c.unfaded();
+        }
         if let Some(f) = self.on_select {
             c = c.on_click(move |_, cx| f(&(), cx));
         }
         c.into_element()
+    }
+}
+
+#[cfg(test)]
+mod underline_tests {
+    /// A push button's keyboard line is broken a point either side of a
+    /// letter that runs below the baseline, whole where none does
+    /// (Opus's look, 2026-11-29: "Open…"'s p).
+    #[test]
+    fn the_buttons_line_breaks_round_descenders() {
+        assert!(super::descends('p') && super::descends('y') && !super::descends('O') && !super::descends('n'));
+        assert_eq!(super::underline_runs(10.0, 60.0, &[], 1.0), [(10.0, 60.0)], "Cancel: whole");
+        assert_eq!(super::underline_runs(10.0, 60.0, &[(18.0, 25.0)], 1.0), [(10.0, 17.0), (26.0, 60.0)], "Open…: round its p");
+        assert_eq!(super::underline_runs(10.0, 60.0, &[(10.0, 16.0), (16.5, 20.0)], 1.0), [(21.0, 60.0)], "two together at its start");
+        assert_eq!(super::underline_runs(10.0, 60.0, &[(55.0, 60.0)], 1.0), [(10.0, 54.0)], "at its end");
+    }
+}
+
+#[cfg(test)]
+mod check_tests {
+    /// Each end of a check's stroke, and its mitred corner, keeps a point
+    /// clear of the well's lines (two points in from its edge), within a
+    /// tenth either way.
+    #[test]
+    fn the_check_keeps_clear_of_its_well() {
+        let (side, top, foot) = super::CHECK_IN;
+        let size = olo_kit_base::metrics::MARK_SIZE;
+        let (l, t, r, b) = (side, top, size - side, size - foot);
+        let (w, h) = (r - l, b - t);
+        let half = 0.8;
+        let unit = |x: f32, y: f32| {
+            let n = (x * x + y * y).sqrt();
+            (x / n, y / n)
+        };
+        let d1 = unit(0.38 * w, 0.5 * h);
+        let d2 = unit(w - 0.38 * w, -h);
+        // The ends, square: half the stroke across the line at each.
+        let left = l - d1.1 * half;
+        let right = r + (-d2.1) * half;
+        let topmost = t - d2.0 * half;
+        // The corner, mitred: half the stroke over the sine of half the
+        // angle between the lines, down along the angle's bisector.
+        let cos = -(d1.0 * d2.0 + d1.1 * d2.1);
+        let half_angle = cos.clamp(-1.0, 1.0).acos() / 2.0;
+        let bisector = unit(-d1.0 + d2.0, -d1.1 + d2.1);
+        let lowest = b - bisector.1 * half / half_angle.sin();
+        let inside = 2.0;
+        for (what, clear) in [("left", left - inside), ("right", size - inside - right), ("top", topmost - inside), ("foot", size - inside - lowest)] {
+            assert!((clear - 1.0).abs() <= 0.1, "{what}: {clear}");
+        }
     }
 }
 

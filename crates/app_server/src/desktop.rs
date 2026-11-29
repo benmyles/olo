@@ -1573,7 +1573,7 @@ impl<B: Backend + 'static> AnvilState<B> {
 
     /// The Twitcher cell under `pos` (global logical), in the copy of the
     /// panel on the display there.
-    fn twitch_cell_at(&self, pos: Point<f64, Logical>) -> Option<(usize, usize)> {
+    pub(crate) fn twitch_cell_at(&self, pos: Point<f64, Logical>) -> Option<(usize, usize)> {
         let shown = self.twitcher_entries()?;
         let output = self.space.output_under(pos).next()?;
         let geo = self.space.output_geometry(output)?;
@@ -2089,6 +2089,7 @@ impl<B: Backend + 'static> AnvilState<B> {
         }
         self.tell_workspaces();
         self.ipc.broadcast(Event::OutputsChanged { outputs: self.output_infos() });
+        self.tell_usable_areas();
     }
 
     /// Something of app_server's own is moving (a scroll being paced or
@@ -2200,6 +2201,7 @@ impl<B: Backend + 'static> AnvilState<B> {
         self.windows_back_home();
         self.lock_outputs_changed();
         self.ipc.broadcast(Event::OutputsChanged { outputs: self.output_infos() });
+        self.tell_usable_areas();
     }
 
     /// Layer surfaces that didn't ask for an output (Deskbar, the desktop)
@@ -2291,6 +2293,7 @@ impl<B: Backend + 'static> AnvilState<B> {
             update_entry(r.real.display.config_mut(&display_key(&output), name), &config);
             save_settings(&r.real);
             self.ipc.broadcast(Event::OutputsChanged { outputs: self.output_infos() });
+            self.tell_usable_areas();
             return Ok(());
         }
         if let Some(mode) = &config.mode {
@@ -2324,6 +2327,7 @@ impl<B: Backend + 'static> AnvilState<B> {
             self.apply_mirroring();
             save_settings(&self.settings);
             self.ipc.broadcast(Event::OutputsChanged { outputs: self.output_infos() });
+            self.tell_usable_areas();
             return Ok(());
         }
         self.space.map_output(&output, before.map(|g| g.loc).unwrap_or_default());
@@ -2338,6 +2342,7 @@ impl<B: Backend + 'static> AnvilState<B> {
         save_settings(&self.settings);
         self.lock_outputs_changed();
         self.ipc.broadcast(Event::OutputsChanged { outputs: self.output_infos() });
+        self.tell_usable_areas();
         Ok(())
     }
 
@@ -2500,6 +2505,7 @@ impl<B: Backend + 'static> AnvilState<B> {
             }
             self.apply_mirroring();
             self.ipc.broadcast(Event::OutputsChanged { outputs: self.output_infos() });
+            self.tell_usable_areas();
         }
         if space_changed {
             self.tiling_space_changed();

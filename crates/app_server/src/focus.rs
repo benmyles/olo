@@ -116,7 +116,18 @@ impl PointerFocusTarget {
 
 impl<BackendData: Backend> PointerTarget<AnvilState<BackendData>> for PointerFocusTarget {
     fn enter(&self, seat: &Seat<AnvilState<BackendData>>, data: &mut AnvilState<BackendData>, event: &MotionEvent) {
-        self.inner_pointer_target().enter(seat, data, event)
+        self.inner_pointer_target().enter(seat, data, event);
+        // Brought there (a hand's move, an agent's): told with a move to
+        // where it came in, right after it came, which a surface that the
+        // pointer came into as it appeared under it, still, doesn't get
+        // (`repointing`). Olo's apps guard what appeared under a still
+        // pointer from the second press of a double click aimed at what
+        // was there before, and press at once what the pointer was
+        // brought to (the kit's `PlatformInput::PointerArrived`; Astra's
+        // and Neon's reviews, 2026-11-29).
+        if !data.repointing && matches!(self, Self::WlSurface(_)) {
+            self.inner_pointer_target().motion(seat, data, event);
+        }
     }
     fn motion(&self, seat: &Seat<AnvilState<BackendData>>, data: &mut AnvilState<BackendData>, event: &MotionEvent) {
         self.inner_pointer_target().motion(seat, data, event)

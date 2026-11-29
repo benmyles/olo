@@ -97,6 +97,8 @@ pub struct SearchField {
     /// The pointer is over the clear button.
     over_clear: bool,
     focused: bool,
+    /// It can be searched with (`set_enabled`).
+    enabled: bool,
 }
 
 /// What a search field is told (by what's in it).
@@ -120,7 +122,7 @@ pub fn search_field<V: View>(cx: &mut Cx<V>, hint: impl Into<SharedString>) -> C
             TextFieldEvent::Entered => cx.emit(SearchEvent::Entered),
             TextFieldEvent::Typed(_) => {}
         });
-        SearchField { field, facets: Rc::default(), chosen: None, hover: None, closed_for: None, list: Vec::new(), over_clear: false, focused: false }
+        SearchField { field, facets: Rc::default(), chosen: None, hover: None, closed_for: None, list: Vec::new(), over_clear: false, focused: false, enabled: true }
     })
 }
 
@@ -181,8 +183,37 @@ impl SearchField {
         cx.invalidate();
     }
 
-    /// The keyboard to it, its text selected (Find, ⌘F).
+    /// Whether it can be searched with now: not, with nothing to search
+    /// (no calendars, nothing read yet), it says "not now" in its place,
+    /// as a text field does (its well the panel's, its words and
+    /// magnifier greyed, no clear button, passed by Tab and agents read it
+    /// as not enabled) rather than going ("Search and the view popup stay
+    /// live with nothing to search or show": Opus 5.5's look at Calendar's
+    /// empty state, 2026-11-28). Its text is kept.
+    pub fn set_enabled(&mut self, on: bool, cx: &mut Cx<Self>) {
+        if self.enabled != on {
+            self.enabled = on;
+            // (Nothing of it to be taken now: its suggestions, the one
+            // chosen, the clear button lit; the field leaves the keyboard,
+            // `TextField::set_enabled`.)
+            if !on {
+                (self.chosen, self.hover, self.over_clear) = (None, None, false);
+            }
+            self.field.update(cx, |f, cx| f.set_enabled(on, cx));
+            cx.invalidate();
+        }
+    }
+
+    pub fn enabled(&self) -> bool {
+        self.enabled
+    }
+
+    /// The keyboard to it, its text selected (Find, ⌘F); nothing while it
+    /// can't be searched with.
     pub fn focus(&self, cx: &mut WindowCx) {
+        if !self.enabled {
+            return;
+        }
         self.field.update(cx, |f, cx| f.select_all_text(cx));
         self.field.focus(cx);
     }
@@ -201,7 +232,7 @@ impl SearchField {
     fn suggestions(&self, cx: &WindowCx) -> Vec<Suggestion> {
         let f = self.field.read(cx);
         let s = f.selection();
-        if !self.field.is_focused(cx) || s.start != s.end || self.closed_for.as_deref() == Some(f.text()) {
+        if !self.enabled || !self.field.is_focused(cx) || s.start != s.end || self.closed_for.as_deref() == Some(f.text()) {
             return Vec::new();
         }
         suggest(f.text(), s.end, &self.facets)
@@ -234,7 +265,9 @@ impl SearchField {
 
     /// Keys for the list (before the field sees them); whether taken.
     fn key(&mut self, e: &KeyDownEvent, cx: &mut Cx<Self>) -> bool {
-        if e.keystroke.modifiers.modified() {
+        // (Not to be searched with: Escape doesn't clear it, Tab and
+        // Return take nothing.)
+        if !self.enabled || e.keystroke.modifiers.modified() {
             return false;
         }
         let list = self.suggestions(cx);
@@ -270,7 +303,10 @@ impl SearchField {
 
     fn paint_well(&self, g: &mut Painter, b: Bounds<Pixels>, has_text: bool) {
         let p = theme::palette();
-        style::fill_rect(g, style::inset(g, b, 2.0), c(p.document_background));
+        let has_text = has_text && self.enabled;
+        // (Not to be searched with now: the panel's ground, as a text
+        // field that can't be typed in.)
+        style::fill_rect(g, style::inset(g, b, 2.0), c(if self.enabled { p.document_background } else { p.panel_background }));
         style::sunken(g, b, &p, self.focused);
         let dim = style::disabled_text(&p);
         let cy = style::snap_coord(g, px(f32::from(b.center().y).round()));
@@ -282,7 +318,19 @@ impl SearchField {
             let k = clear_bounds(g.scale_factor(), b);
             // (The pointer over it lights it: only its edge matters.)
             g.note_pointer_edge(k);
-            let fill = if self.over_clear { style::shade(&p, p.document_background, 1.45) } else { style::shade(&p, p.document_background, 1.3) };
+            // (By night the field's colour darkened was a near-black disc
+            // on a near-black field, a hole: there, the secondary text's
+            // grey, lighter under the pointer, the × cut out of it in the
+            // field's colour as by day: Opus's and Neon's looks,
+            // 2026-11-28.)
+            let fill = if p.is_dark() {
+                let grey = olo_theme::mix(p.panel_text, p.panel_background, 0.37);
+                c(if self.over_clear { olo_theme::mix(grey, p.document_text, 0.35) } else { grey })
+            } else if self.over_clear {
+                style::shade(&p, p.document_background, 1.45)
+            } else {
+                style::shade(&p, p.document_background, 1.3)
+            };
             g.paint_quad(olo_interface::fill(k, fill).corner_radii(px(6.0)));
             let x = Bounds { origin: point(k.left() + px(3.5), k.top() + px(3.5)), size: size(px(5.0), px(5.0)) };
             let ink = c(p.document_background);
@@ -393,9 +441,11 @@ impl View for SearchField {
             .top(px(0.0))
             .size_full()
             .moves_matter_at_edges()
-            .on_mouse_move(cx.listener(move |_: &mut Self, e: &MouseMoveEvent, cx| {
-                let over = has_text && clear_bounds(cx.scale_factor(), cx.listener_bounds()).contains(&e.position);
-                cx.send(SearchMsg::OverClear(over));
+            .on_mouse_move(cx.listener(move |s: &mut Self, e: &MouseMoveEvent, cx| {
+                let over = has_text && s.enabled && clear_bounds(cx.scale_factor(), cx.listener_bounds()).contains(&e.position);
+                if over != s.over_clear {
+                    cx.send(SearchMsg::OverClear(over));
+                }
             }))
             .on_hover(cx.listener(|_: &mut Self, over: &bool, cx| {
                 if !over {
@@ -405,7 +455,7 @@ impl View for SearchField {
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |s: &mut Self, e: &MouseDownEvent, cx| {
-                    if has_text && clear_bounds(cx.scale_factor(), cx.listener_bounds()).contains(&e.position) {
+                    if has_text && s.enabled && clear_bounds(cx.scale_factor(), cx.listener_bounds()).contains(&e.position) {
                         s.clear(cx);
                         s.field.focus(cx);
                         cx.stop_propagation();

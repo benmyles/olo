@@ -569,6 +569,11 @@ pub enum PlatformInput {
     Pinch(PinchEvent),
     /// Files were dragged and dropped onto the window.
     FileDrop(FileDropEvent),
+    /// Olo: the pointer that just came into the window was brought there
+    /// (a hand's move, an agent's), not the window appearing under it
+    /// where it was still: app_server says so with a move to where the
+    /// pointer came in, right after it came (`dispatch::ClickGuard`).
+    PointerArrived(MouseMoveEvent),
 }
 
 impl PlatformInput {}

@@ -58,6 +58,11 @@ pub struct Arrangement {
     zoomed: bool,
     pre: Option<Rectangle<i32, Logical>>,
     zoomed_from: Option<Rectangle<i32, Logical>>,
+    /// Zoomed to a part of its display (`zoom_to_part`), which part:
+    /// kept with the rest, or a group's tab clicked, a display left and
+    /// come back to, lost it (and its size was the window's again):
+    /// Astra's and Neon's reviews, 2026-11-28.
+    to_part: Option<f64>,
 }
 
 /// Where a window was before an arrangement moved it, all Undo Window
@@ -101,6 +106,8 @@ pub struct Placed {
     along: Option<ZoomedAlong>,
     zoomed_from: Option<Rectangle<i32, Logical>>,
     tab_offset: i32,
+    /// Zoomed to a part of its display, which: so again after Undo.
+    to_part: Option<f64>,
 }
 
 /// The part a tiled window has after its edges were dragged, in place of
@@ -140,6 +147,90 @@ pub(crate) struct ZoomedAlong {
 
 #[derive(Default)]
 struct Along(Cell<Option<ZoomedAlong>>);
+
+/// Zoomed to a part of its display (`zoom_to_part`), which part (0.75,
+/// 0.5), until it's moved, sized or arranged otherwise (`set_tiled`): the
+/// part, so the room changing (Deskbar coming or going, another display)
+/// has it that part of the room again. (Kept as zoomed or not, a window
+/// at 50% of 1,000 stayed 500 as the room became 800: Astra's review,
+/// 2026-11-29.)
+#[derive(Default)]
+struct ToPart(Cell<Option<f64>>);
+
+/// The least frame of content at least `content` (its app's least size,
+/// its group's; 0: none that way), its decoration `extra` round it: a
+/// point of content each way at least (a window that says no least size
+/// still draws something: its tab and border alone were taken for a
+/// frame), the sum saturating (an app may say any size: added as i32, a
+/// huge one wrapped round: Astra's review, 2026-11-29).
+pub(crate) fn least_outer(content: Size<i32, Logical>, extra: Size<i32, Logical>) -> Size<i32, Logical> {
+    Size::from((content.w.max(1).saturating_add(extra.w), content.h.max(1).saturating_add(extra.h)))
+}
+
+/// The largest frame of content at most `most` (0: no largest that way),
+/// its decoration `extra` round it, the sum saturating.
+fn most_outer(most: Size<i32, Logical>, extra: Size<i32, Logical>) -> Size<i32, Logical> {
+    let side = |most: i32, extra: i32| if most > 0 { most.saturating_add(extra) } else { 0 };
+    Size::from((side(most.w, extra.w), side(most.h, extra.h)))
+}
+
+/// Whether a window held so is at a size of its own: not a tile's, a
+/// zoom's (along an axis too) or a part of its display's. (Zoomed to a
+/// part, it was taken for one of its own size: put back after a restart,
+/// it was left at the size it asked for, off its part: Astra's and Neon's
+/// reviews, 2026-11-29.)
+fn of_own_size(tiled: bool, zoomed: bool, zoomed_along: bool, to_part: bool) -> bool {
+    !tiled && !zoomed && !zoomed_along && !to_part
+}
+
+/// Whether a window held so is worked out again on a display it's moved
+/// to, as a part of it (its frame not carried): zoomed, tiled, or zoomed
+/// to a part. (Carried at the old display's size, a part zoom's trip
+/// there and back wasn't known for one: Neon's review, 2026-11-29.)
+fn follows_display(zoomed: bool, tiled: bool, to_part: bool) -> bool {
+    zoomed || tiled || to_part
+}
+
+/// The frame Restore takes a window back to, asked before full screen or
+/// Focus is left: the own frame a zoom kept (`pre`) first; else, full
+/// screen, where it was (`before`: its frame's place then, and its
+/// content's size) with its decoration round it again (`extra`, none for
+/// a window that draws its own); else none (its frame as it is). (Full
+/// screen first, a tiled or zoomed window that went full screen was given
+/// its tile's size back; and its frame was taken as its content's size,
+/// a window full screen having no decoration then, so Restore shrank it
+/// by its tab and border, a little more each time: Astra's and Neon's
+/// reviews, 2026-11-29.)
+fn frame_to_go_back_to(pre: Option<Rectangle<i32, Logical>>, before: Option<Rectangle<i32, Logical>>, fullscreen: bool, extra: Size<i32, Logical>) -> Option<Rectangle<i32, Logical>> {
+    pre.or_else(|| before.filter(|_| fullscreen).map(|b| Rectangle::new(b.loc, Size::from((b.size.w.saturating_add(extra.w), b.size.h.saturating_add(extra.h))))))
+}
+
+/// The frame for a window zoomed to `part` of `area` each way
+/// (`zoom_to_part`), in its middle: at its largest `most` if that's less
+/// (0: none that way), its least `least` if that's more, and within the
+/// area whatever it asks.
+fn part_frame(area: Rectangle<i32, Logical>, part: f64, least: Size<i32, Logical>, most: Size<i32, Logical>) -> Rectangle<i32, Logical> {
+    let along = |room: i32, least: i32, most: i32| {
+        let wanted = (f64::from(room) * part).round() as i32;
+        let wanted = if most > 0 { wanted.min(most) } else { wanted };
+        wanted.max(least).min(room)
+    };
+    let size: Size<i32, Logical> = Size::from((along(area.size.w, least.w, most.w), along(area.size.h, least.h, most.h)));
+    Rectangle::new(area.loc + Point::from(((area.size.w - size.w) / 2, (area.size.h - size.h) / 2)), size)
+}
+
+/// The largest frame `window`'s app draws it at, each way (0: no
+/// largest that way), its decoration round it.
+fn most_frame(window: &WindowElement) -> Size<i32, Logical> {
+    use smithay::wayland::{compositor::with_states, shell::xdg::SurfaceCachedState};
+    let most = window.wl_surface().map(|s| with_states(&s, |st| st.cached_state.get::<SurfaceCachedState>().current().max_size)).unwrap_or_default();
+    // (Its decoration as it's about to be, as `least_frame` has it: just
+    // out of full screen, it has none yet, and its largest frame was taken
+    // without it, then asked a size its tab and border smaller: Neon's
+    // review, 2026-11-29.)
+    let extra = if window.decorated() || window.will_be_decorated() { super::deco::extra_size() } else { Size::default() };
+    most_outer(most, extra)
+}
 
 /// What goes along when a window moves to another display: its frame,
 /// unless it follows the display (tiled or zoomed; zoomed along one axis,
@@ -633,6 +724,9 @@ pub struct ArrangePlan {
     /// The frames the windows Focus zoomed go back to as it is left, for
     /// Undo (`unzoomed_frame`).
     pub own: Vec<(WindowElement, Rectangle<i32, Logical>)>,
+    /// The windows' least sizes don't fit the parts asked for, settled
+    /// together (`settle_cells`): refused, nothing moved.
+    pub conflict: bool,
 }
 
 /// `window`'s frame in `own` (what leaving Focus gives it back), if any.
@@ -645,11 +739,13 @@ fn own_frame_of<W: PartialEq>(window: &W, own: &[(W, Rectangle<i32, Logical>)]) 
 pub type ArrangedWindow = (WindowElement, Rectangle<i32, Logical>, Rectangle<i32, Logical>);
 
 /// Why an arrangement placing `placed` windows, `floating` of those asked
-/// for floating, is refused; None if it goes ahead.
-pub fn arrangement_refused(placed: usize, floating: usize) -> Option<&'static str> {
+/// for floating, is refused (`conflict`: their least sizes don't fit the
+/// parts asked for); None if it goes ahead.
+pub fn arrangement_refused(placed: usize, floating: usize, conflict: bool) -> Option<&'static str> {
     match (placed, floating) {
         (0, 0) => Some("none of those windows are on the active display"),
         (0, _) => Some("those windows float (an alert, a dialog or a fixed-size panel) or are full screen: they are left as they are"),
+        _ if conflict => Some("those windows can't be made that small: at their least sizes the parts asked for overlap, and nothing was moved"),
         _ => None,
     }
 }
@@ -670,6 +766,190 @@ pub fn placement_fraction(p: &olo_protocol::Placement) -> (f32, f32, f32, f32) {
 
 pub fn arranged_frame(area: Rectangle<i32, Logical>, fraction: (f32, f32, f32, f32), gap: i32, least: Size<i32, Logical>, tiles: bool) -> Option<Rectangle<i32, Logical>> {
     tiles.then(|| give_way(part(area, fraction, gap), least, area))
+}
+
+/// Windows asked into `cells` side by side in `area` (`gap` between
+/// them), each with its least frame (`least`, a point each way at least),
+/// settled together, across and then down, by the lines between them.
+/// A line is the edges that touch: a cell's edge and the edge a gap on of
+/// a cell beside it, and the edges along one divider of cells stacked on
+/// it (a T's stem and both its arms are one line); edges at one place
+/// that don't touch (two rows split at the same place, a full-width row
+/// between them) are lines of their own. Each line keeps its place where
+/// every cell is at least its least and every two cells facing each
+/// other across empty space keep their gap (or what they had, if less);
+/// where that isn't so, the lines move as little as makes it so, pushing
+/// on through cells with no room to spare to those with some (three
+/// columns of 300 at least 400, 300 and 200: 400, 300, 200), never past
+/// the area's sides. The cells as settled, which are the windows' frames;
+/// None where they can't all be their least in the area with their gaps
+/// (no window moves then: the batch is refused before any does).
+/// (Each given way on its own, a window 600 wide at the least asked into
+/// the left half of 1,000 overlapped the one beside it: Astra's review of
+/// the arranger. Moved only into its next neighbour, a feasible three
+/// columns were refused, and one grown into its neighbour's gap ate the
+/// gap: Astra's and Neon's reviews, 2026-11-28. Lines by their place
+/// alone, two rows split at one place were held to one split, and cells
+/// apart from each other had no gap kept between them; a cell of no width
+/// was taken; sizes summed past what an i32 holds: their reviews,
+/// 2026-11-29.)
+pub fn settle_cells(cells: &[Rectangle<i32, Logical>], least: &[Size<i32, Logical>], area: Rectangle<i32, Logical>, gap: i32) -> Option<Vec<Rectangle<i32, Logical>>> {
+    let mut cells: Vec<Rectangle<i32, Logical>> = cells.to_vec();
+    let gap = i64::from(gap.max(0));
+    let near = |a: i64, b: i64| (a - b).abs() <= 1;
+    for axis in [0, 1] {
+        // (Along the axis, and across it.)
+        let span = |r: &Rectangle<i32, Logical>| -> (i64, i64) {
+            if axis == 0 { (i64::from(r.loc.x), i64::from(r.loc.x) + i64::from(r.size.w)) } else { (i64::from(r.loc.y), i64::from(r.loc.y) + i64::from(r.size.h)) }
+        };
+        let across = |r: &Rectangle<i32, Logical>| -> (i64, i64) {
+            if axis == 0 { (i64::from(r.loc.y), i64::from(r.loc.y) + i64::from(r.size.h)) } else { (i64::from(r.loc.x), i64::from(r.loc.x) + i64::from(r.size.w)) }
+        };
+        let need = |s: &Size<i32, Logical>| i64::from(if axis == 0 { s.w } else { s.h }).max(1);
+        let (a0, a1) = span(&area);
+        if least.iter().any(|l| need(l) > a1 - a0) {
+            return None;
+        }
+        // The edges: each cell's near (2i) and far (2i + 1), where each is.
+        let n = cells.len();
+        let at: Vec<i64> = cells.iter().flat_map(|c| [span(c).0, span(c).1]).collect();
+        // Which touch, joined into lines (the area's own sides one each).
+        let mut line: Vec<usize> = (0..2 * n).collect();
+        fn root(line: &mut [usize], mut e: usize) -> usize {
+            while line[e] != e {
+                line[e] = line[line[e]];
+                e = line[e];
+            }
+            e
+        }
+        let join = |line: &mut Vec<usize>, a: usize, b: usize| {
+            let (ra, rb) = (root(line, a), root(line, b));
+            if ra != rb {
+                line[ra] = rb;
+            }
+        };
+        let touch = |i: usize, j: usize, reach: i64| {
+            let ((ia, ib), (ja, jb)) = (across(&cells[i]), across(&cells[j]));
+            ia < jb + reach && ja < ib + reach
+        };
+        for i in 0..n {
+            for j in 0..n {
+                if i == j {
+                    continue;
+                }
+                // (Side by side across the gap: one's far edge, the
+                // other's near, where they face each other along some of
+                // their length: two cells meeting only at a corner, as
+                // diagonal quarters with no gap do, face nothing, and
+                // joined, the two were held to one split: Astra's and
+                // Neon's reviews, 2026-11-29.)
+                if (near(at[2 * i + 1] + gap, at[2 * j]) || near(at[2 * i + 1], at[2 * j])) && touch(i, j, 0) {
+                    join(&mut line, 2 * i + 1, 2 * j);
+                }
+                // (One over the other, edges along one divider: near with
+                // near, far with far, where the cells meet across the gap.)
+                if j > i && touch(i, j, gap + 1) {
+                    if near(at[2 * i], at[2 * j]) {
+                        join(&mut line, 2 * i, 2 * j);
+                    }
+                    if near(at[2 * i + 1], at[2 * j + 1]) {
+                        join(&mut line, 2 * i + 1, 2 * j + 1);
+                    }
+                }
+            }
+        }
+        let lines: Vec<usize> = (0..2 * n).map(|e| root(&mut line, e)).collect();
+        // Each line's place: its first edge's; each edge, so far from it.
+        let mut home = vec![0i64; 2 * n];
+        for e in 0..2 * n {
+            home[lines[e]] = at[lines[e]];
+        }
+        let off = |e: usize| at[e] - home[lines[e]];
+        // How far each line may go: inside the area (an edge on a side
+        // stays there).
+        let mut low = vec![i64::MIN / 4; 2 * n];
+        let mut high = vec![i64::MAX / 4; 2 * n];
+        for e in 0..2 * n {
+            let l = lines[e];
+            let (lo_ok, hi_ok) = (a0 - off(e), a1 - off(e));
+            low[l] = low[l].max(lo_ok);
+            high[l] = high[l].min(hi_ok);
+            if near(at[e], a0) || near(at[e], a1) {
+                low[l] = low[l].max(home[l]);
+                high[l] = high[l].min(home[l]);
+            }
+        }
+        // What lines keep from each other: P[b] - P[a] >= w.
+        let mut keep: Vec<(usize, usize, i64)> = Vec::new();
+        for (i, l) in least.iter().enumerate() {
+            let (ne, fe) = (2 * i, 2 * i + 1);
+            keep.push((lines[ne], lines[fe], need(l) + off(ne) - off(fe)));
+        }
+        for i in 0..n {
+            for j in 0..n {
+                let (hi, lo) = (at[2 * i + 1], at[2 * j]);
+                // (Facing each other across empty space: the gap kept, or
+                // what they had if less.)
+                if i != j && hi <= lo && lines[2 * i + 1] != lines[2 * j] && touch(i, j, 0) {
+                    keep.push((lines[2 * i + 1], lines[2 * j], (lo - hi).min(gap) + off(2 * i + 1) - off(2 * j)));
+                }
+            }
+        }
+        if keep.iter().any(|&(a, b, w)| a == b && w > 0) {
+            return None;
+        }
+        // The earliest and latest each line can be (none can be both
+        // where that isn't so).
+        let mut earliest = low.clone();
+        let mut latest = high.clone();
+        for _ in 0..=2 * n {
+            let mut moved = false;
+            for &(a, b, w) in &keep {
+                if earliest[a] + w > earliest[b] {
+                    earliest[b] = earliest[a] + w;
+                    moved = true;
+                }
+                if latest[b] - w < latest[a] {
+                    latest[a] = latest[b] - w;
+                    moved = true;
+                }
+            }
+            if !moved {
+                break;
+            }
+        }
+        if (0..2 * n).any(|l| lines[l] == l && earliest[l] > latest[l]) {
+            return None;
+        }
+        // Each line where it was if it may be, pushed on as little as what
+        // it keeps from the lines before it asks.
+        let mut place: Vec<i64> = (0..2 * n).map(|l| home[l].clamp(earliest[l], latest[l].max(earliest[l]))).collect();
+        for _ in 0..=2 * n {
+            let mut moved = false;
+            for &(a, b, w) in &keep {
+                if place[a] + w > place[b] {
+                    place[b] = (place[a] + w).min(latest[b]);
+                    moved = true;
+                }
+            }
+            if !moved {
+                break;
+            }
+        }
+        if keep.iter().any(|&(a, b, w)| place[b] - place[a] < w) {
+            return None;
+        }
+        for (i, c) in cells.iter_mut().enumerate() {
+            let (lo, hi) = (place[lines[2 * i]] + off(2 * i), place[lines[2 * i + 1]] + off(2 * i + 1));
+            let (lo, hi) = (i32::try_from(lo).ok()?, i32::try_from(hi).ok()?);
+            *c = if axis == 0 { Rectangle::new((lo, c.loc.y).into(), (hi - lo, c.size.h).into()) } else { Rectangle::new((c.loc.x, lo).into(), (c.size.w, hi - lo).into()) };
+        }
+    }
+    let overlap =
+        |a: &Rectangle<i32, Logical>, b: &Rectangle<i32, Logical>| a.loc.x < b.loc.x + b.size.w && b.loc.x < a.loc.x + a.size.w && a.loc.y < b.loc.y + b.size.h && b.loc.y < a.loc.y + a.size.h;
+    let short = cells.iter().zip(least).any(|(c, l)| c.size.w < l.w.max(1) || c.size.h < l.h.max(1));
+    let clash = (0..cells.len()).any(|i| (i + 1..cells.len()).any(|j| overlap(&cells[i], &cells[j])));
+    (!short && !clash).then_some(cells)
 }
 
 impl<BackendData: Backend> AnvilState<BackendData> {
@@ -755,6 +1035,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         window.user_data().get::<Tiled>().unwrap().0.set(tile);
         Self::set_part(window, None);
         Self::set_zoomed_along(window, None);
+        Self::set_zoomed_to_part(window, None);
     }
 
     fn zoomed_along(window: &WindowElement) -> Option<ZoomedAlong> {
@@ -774,7 +1055,10 @@ impl<BackendData: Backend> AnvilState<BackendData> {
     /// Which ways (width, height) Olo holds a window to the size it gave
     /// it: both, zoomed or tiled; the one way, zoomed along one axis.
     pub fn held_size(&self, window: &WindowElement) -> (bool, bool) {
-        if self.is_zoomed(window) || Self::tiled(window).is_some() {
+        // (Zoomed to a part of its display too: a size it was given, as a
+        // zoom's is, so a window that fits what it shows scrolls in it
+        // rather than taking its own height back.)
+        if self.is_zoomed(window) || Self::tiled(window).is_some() || Self::zoomed_to_part(window) {
             return (true, true);
         }
         match Self::zoomed_axis(window) {
@@ -918,6 +1202,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             zoomed: t.with_pending_state(|s| s.states.contains(xdg_toplevel::State::Maximized)),
             pre: w.user_data().get::<PreZoom>().and_then(|p| *p.0.borrow()),
             zoomed_from: w.user_data().get::<ZoomedFrom>().and_then(|z| *z.0.borrow()),
+            to_part: Self::part_zoomed(w),
         }
     }
 
@@ -927,6 +1212,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
     pub(crate) fn rearrange(w: &WindowElement, a: Arrangement) {
         Self::set_tile_state(w, a.tile, a.part);
         Self::set_zoomed_along(w, a.along);
+        Self::set_zoomed_to_part(w, a.to_part);
         w.user_data().insert_if_missing(PreZoom::default);
         w.user_data().insert_if_missing(ZoomedFrom::default);
         *w.user_data().get::<PreZoom>().unwrap().0.borrow_mut() = a.pre;
@@ -952,6 +1238,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
     pub(super) fn share_arrangement(&mut self, leader: &WindowElement, w: &WindowElement) {
         Self::set_tile_state(w, Self::tiled(leader), Self::custom_part(leader));
         Self::set_zoomed_along(w, Self::zoomed_along(leader));
+        Self::set_zoomed_to_part(w, Self::part_zoomed(leader));
         let pre = leader.user_data().get::<PreZoom>().and_then(|p| *p.0.borrow());
         let from = leader.user_data().get::<ZoomedFrom>().and_then(|z| *z.0.borrow());
         w.user_data().insert_if_missing(PreZoom::default);
@@ -996,8 +1283,24 @@ impl<BackendData: Backend> AnvilState<BackendData> {
     pub fn retile(&mut self, window: &WindowElement, tile: Tile) {
         let Some(custom) = Self::custom_part(window) else { return self.tile_window(window, tile) };
         let Some((area, gap)) = self.tile_area_of(window) else { return };
-        let frame = self.given_way(window, part(area, custom, gap), area);
+        let frame = self.arranged_frame(window, area, gap).unwrap_or_else(|| self.given_way(window, part(area, custom, gap), area));
         self.set_frame(window, frame, true);
+    }
+
+    /// Where an arranged window (its own part of the tiling area,
+    /// `custom_part`) goes in `area`: settled with the others arranged in
+    /// it, as they were when arranged (`settle_cells`), so the area
+    /// changing (Deskbar coming, going) keeps them side by side. (Each
+    /// given way on its own from its part, halves settled to 600 and 400
+    /// overlapped by 60 in an area of 900: Astra's review, 2026-11-29.)
+    /// None where they can't all be settled there.
+    fn arranged_frame(&self, window: &WindowElement, area: Rectangle<i32, Logical>, gap: i32) -> Option<Rectangle<i32, Logical>> {
+        let mates: Vec<WindowElement> =
+            self.space.elements().filter(|w| !self.behind_in_group(w) && Self::custom_part(w).is_some() && self.tile_area_of(w).is_some_and(|(a, _)| a == area)).cloned().collect();
+        let at = mates.iter().position(|w| w == window)?;
+        let cells: Vec<Rectangle<i32, Logical>> = mates.iter().filter_map(|w| Self::custom_part(w).map(|f| part(area, f, gap))).collect();
+        let leasts: Vec<Size<i32, Logical>> = mates.iter().map(|w| self.least_frame(w)).collect();
+        settle_cells(&cells, &leasts, area, gap).map(|settled| settled[at])
     }
 
     /// Where a tiled window belongs now (what `retile` would make it): its
@@ -1006,6 +1309,11 @@ impl<BackendData: Backend> AnvilState<BackendData> {
     pub(super) fn tile_frame(&self, window: &WindowElement) -> Option<Rectangle<i32, Logical>> {
         let tile = Self::tiled(window)?;
         let (area, gap) = self.tile_area_of(window)?;
+        if Self::custom_part(window).is_some()
+            && let Some(frame) = self.arranged_frame(window, area, gap)
+        {
+            return Some(frame);
+        }
         let fraction = Self::custom_part(window).unwrap_or_else(|| tile.fraction());
         Some(self.given_way(window, part(area, fraction, gap), area))
     }
@@ -1085,10 +1393,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         // its frame less its content now (before it first draws, that is
         // something else, and the tile beside it would move as it does).
         let extra = if window.decorated() || window.will_be_decorated() { super::deco::extra_size() } else { Size::default() };
-        if content.w <= 0 && content.h <= 0 {
-            return Size::default();
-        }
-        Size::from((content.w + extra.w, content.h + extra.h))
+        least_outer(content, extra)
     }
 
     /// `frame`, a part of `area`, for `window`: no smaller than its app
@@ -1381,7 +1686,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
 
     /// In a tile or zoomed (Restore would change it).
     pub fn arranged(&self, window: &WindowElement) -> bool {
-        Self::tiled(window).is_some() || self.is_zoomed(window) || self.auto_tiled(window)
+        Self::tiled(window).is_some() || self.is_zoomed(window) || Self::zoomed_to_part(window) || self.auto_tiled(window)
     }
 
     /// Back to how it was before it was tiled or zoomed.
@@ -1413,9 +1718,21 @@ impl<BackendData: Backend> AnvilState<BackendData> {
     }
 
     /// A window's own size (not tiled or zoomed), as it is now.
-    fn own_frame(&self, window: &WindowElement) -> Option<Rectangle<i32, Logical>> {
+    pub(crate) fn own_frame(&self, window: &WindowElement) -> Option<Rectangle<i32, Logical>> {
         let pre = window.user_data().get::<PreZoom>().and_then(|p| *p.0.borrow());
         pre.or_else(|| self.space.element_geometry(window))
+    }
+
+    /// [`Self::own_frame`] as leaving full screen or Focus will make it,
+    /// asked before either is left: full screen, the frame it had before
+    /// (its content's size then, as a frame); zoomed by Focus, the frame
+    /// it was zoomed from (`PreZoom`, which leaving takes).
+    pub(crate) fn own_frame_before_leaving(&self, window: &WindowElement) -> Option<Rectangle<i32, Logical>> {
+        let pre = window.user_data().get::<PreZoom>().and_then(|p| *p.0.borrow());
+        // (Its decoration as it will be again: `decoration().enabled`
+        // stays while it's full screen, where `decorated` doesn't.)
+        let extra = if window.decoration().enabled { super::deco::extra_size() } else { Size::default() };
+        frame_to_go_back_to(pre, window.meta().before_fullscreen.get(), window.meta().fullscreen.get(), extra).or_else(|| self.space.element_geometry(window))
     }
 
     /// `window` out of full screen, as if its app asked (back where it
@@ -1450,6 +1767,66 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             p.0.borrow_mut().take();
         }
         self.set_frame(window, Rectangle::new(loc, size), false);
+    }
+
+    /// Zoom to `part` of its display each way (Zoom ▸ Zoom to 75%, Zoom
+    /// to 50%), in the middle of the tiling area: no larger than its app
+    /// draws it (a window with a largest size is centred at that: Ben,
+    /// 2026-11-20, "if it's a window with a max size … just center it at
+    /// the max size") and no smaller than its least. Not xdg's zoom (it
+    /// isn't maximized), and no longer in a tile; its own frame is kept
+    /// as a zoom keeps it, so Restore ("Back to Its Own Size") takes it
+    /// back there.
+    /// `own`: its own frame as it was before it was floated out of a tile
+    /// for this (floating puts the tile's size back only as its app draws
+    /// it, after: read from the space then, the tile's frame was kept as
+    /// its own, and Restore gave it the tile's: Astra's review,
+    /// 2026-11-28); None, as it is now.
+    pub fn zoom_to_part(&mut self, window: &WindowElement, part: f64, own: Option<Rectangle<i32, Logical>>) {
+        let (Some(area), Some(own)) = (self.zoom_area(window), own.or_else(|| self.own_frame(window))) else { return };
+        window.user_data().insert_if_missing(PreZoom::default);
+        window.user_data().get::<PreZoom>().unwrap().0.borrow_mut().get_or_insert(own);
+        Self::set_tiled(window, None);
+        if let Some(z) = window.user_data().get::<ZoomedFrom>() {
+            z.0.borrow_mut().take();
+        }
+        // (The least of its group's tabs, as they're kept one size: by its
+        // own least alone, a group put in the middle at 500 grew to its
+        // other tab's 700 from the same left: Astra's review, 2026-11-28.)
+        let frame = part_frame(area, part, self.least_frame(window), most_frame(window));
+        self.set_frame(window, frame, false);
+        Self::set_zoomed_to_part(window, Some(part));
+    }
+
+    /// Zoomed to a part of its display ([`Self::zoom_to_part`]), and not
+    /// moved or sized since: Restore has somewhere to take it back from.
+    pub fn zoomed_to_part(window: &WindowElement) -> bool {
+        Self::part_zoomed(window).is_some()
+    }
+
+    /// `frame` kept as the window's own, for Restore to take it back to
+    /// (a part zoom's, put back after a reload).
+    pub(crate) fn keep_own_frame(window: &WindowElement, frame: Rectangle<i32, Logical>) {
+        window.user_data().insert_if_missing(PreZoom::default);
+        window.user_data().get::<PreZoom>().unwrap().0.replace(Some(frame));
+    }
+
+    /// The part of its display it's zoomed to, if it is.
+    pub fn part_zoomed(window: &WindowElement) -> Option<f64> {
+        window.user_data().get::<ToPart>().and_then(|t| t.0.get())
+    }
+
+    pub(crate) fn set_zoomed_to_part(window: &WindowElement, part: Option<f64>) {
+        window.user_data().insert_if_missing(ToPart::default);
+        window.user_data().get::<ToPart>().unwrap().0.set(part);
+    }
+
+    /// Where a window zoomed to a part of its display goes in the room as
+    /// it is now (`part_zoomed`): that part of it, in its middle.
+    fn part_zoom_frame(&self, window: &WindowElement) -> Option<Rectangle<i32, Logical>> {
+        let part = Self::part_zoomed(window)?;
+        let area = self.zoom_area(window)?;
+        Some(part_frame(area, part, self.least_frame(window), most_frame(window)))
     }
 
     /// The displays left to right (then top to bottom).
@@ -1590,7 +1967,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
     fn carried(&self, window: &WindowElement) -> Option<Carried> {
         let frame = self.space.element_geometry(window)?;
         let along = Self::zoomed_along(window);
-        let follows = self.is_zoomed(window) || Self::tiled(window).is_some();
+        let follows = follows_display(self.is_zoomed(window), Self::tiled(window).is_some(), Self::zoomed_to_part(window));
         Some(Carried {
             frame: (!follows).then_some(frame),
             pre: window.user_data().get::<PreZoom>().and_then(|p| *p.0.borrow()),
@@ -1697,7 +2074,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
     /// Neither in a tile nor zoomed (wholly or along an axis): a window of
     /// its own size, where it was put.
     pub(crate) fn own_size(&self, window: &WindowElement) -> bool {
-        Self::tiled(window).is_none() && !self.is_zoomed(window) && Self::zoomed_along(window).is_none()
+        of_own_size(Self::tiled(window).is_some(), self.is_zoomed(window), Self::zoomed_along(window).is_some(), Self::zoomed_to_part(window))
     }
 
     /// Fit a window to the display it is on now: re-tile or re-zoom it
@@ -1727,6 +2104,13 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         }
         if let Some(tile) = Self::tiled(window) {
             self.retile(window, tile);
+            return;
+        }
+        // (Zoomed to a part: that part of the room as it is now.)
+        if let Some(frame) = self.part_zoom_frame(window) {
+            if self.space.element_geometry(window) != Some(frame) {
+                self.set_frame(window, frame, false);
+            }
             return;
         }
         if let Some(z) = Self::zoomed_along(window) {
@@ -1787,6 +2171,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
                     along: Self::zoomed_along(w),
                     zoomed_from: w.user_data().get::<ZoomedFrom>().and_then(|f| *f.0.borrow()),
                     tab_offset: w.decoration().tab_offset,
+                    to_part: Self::part_zoomed(w),
                 })
             })
             .collect()
@@ -1922,6 +2307,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             Self::set_tiled(&p.window, p.tile);
             Self::set_part(&p.window, p.tile.and(p.part));
             Self::set_zoomed_along(&p.window, p.along);
+            Self::set_zoomed_to_part(&p.window, p.to_part);
             p.window.user_data().insert_if_missing(PreZoom::default);
             p.window.user_data().get::<PreZoom>().unwrap().0.replace(p.pre);
             p.window.user_data().insert_if_missing(ZoomedFrom::default);
@@ -2108,7 +2494,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
     /// beside them, and Speed Test's too: QA, 2026-11-28.) How many it
     /// placed, and how many of those asked for it left floating.
     pub fn arrange(&mut self, plan: ArrangePlan) -> (usize, usize) {
-        let ArrangePlan { area, placed, floating, own } = plan;
+        let ArrangePlan { area, placed, floating, own, .. } = plan;
         if placed.is_empty() {
             return (0, floating);
         }
@@ -2146,11 +2532,12 @@ impl<BackendData: Backend> AnvilState<BackendData> {
     /// anything is done for it: Focus left for Standard, its windows put
     /// back: review, 2026-11-28.)
     pub fn plan_arrangement(&self, placements: &[olo_protocol::Placement]) -> ArrangePlan {
-        let Some((_, area, windows)) = self.arrangement() else { return ArrangePlan { area: Rectangle::default(), placed: Vec::new(), floating: 0, own: Vec::new() } };
+        let Some((_, area, windows)) = self.arrangement() else { return ArrangePlan { area: Rectangle::default(), placed: Vec::new(), floating: 0, own: Vec::new(), conflict: false } };
         let gap = self.tile_gap();
         let mut floating = 0;
-        // (Each window, the part it was asked into and its frame there.)
-        let mut placed = Vec::new();
+        // (Each window that tiles, its part and its least frame.)
+        type Asked = (WindowElement, Rectangle<i32, Logical>, Size<i32, Logical>);
+        let mut asked: Vec<Asked> = Vec::new();
         for p in placements {
             let Some(w) = windows.iter().find(|w| w.meta().id == p.id) else { continue };
             let fraction = placement_fraction(p);
@@ -2158,21 +2545,31 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             // it was told a tile's size and kept full screen, the tile's
             // bookkeeping and the screen's at odds: review, 2026-11-28.)
             let tiles = resizable(w) && !self.floats(w) && !w.meta().fullscreen.get();
-            match arranged_frame(area, fraction, gap, self.least_frame(w), tiles) {
-                // (Its part is the one asked for: put back in it later,
-                // `retile` gives way again from there.)
-                Some(frame) => placed.push((w.clone(), part(area, fraction, gap), frame)),
-                None => {
-                    info!(window = w.id(), app_id = w.app_id(), "arranging: it floats, left as it is");
-                    floating += 1;
-                }
+            if tiles {
+                asked.push((w.clone(), part(area, fraction, gap), self.least_frame(w)));
+            } else {
+                info!(window = w.id(), app_id = w.app_id(), "arranging: it floats, left as it is");
+                floating += 1;
             }
         }
+        // Settled together: a shared edge moved where one needs the room
+        // and its neighbour has it, the cells kept as settled (put back in
+        // them later, `retile` gives way again from there); refused where
+        // they still overlap.
+        let cells: Vec<Rectangle<i32, Logical>> = asked.iter().map(|(_, cell, _)| *cell).collect();
+        let leasts: Vec<Size<i32, Logical>> = asked.iter().map(|(.., least)| *least).collect();
+        let (placed, conflict) = match settle_cells(&cells, &leasts, area, gap) {
+            Some(frames) => (asked.into_iter().zip(frames).map(|((w, ..), frame)| (w, frame, frame)).collect::<Vec<_>>(), false),
+            None => {
+                info!(windows = asked.len(), "arranging: at their least sizes the parts overlap: refused");
+                (asked.into_iter().map(|(w, cell, _)| (w, cell, cell)).collect(), true)
+            }
+        };
         // What leaving Focus gives each placed window back (`unzoom_window`),
         // when the arrangement will leave it (`arranging`).
         let leaving = self.active_output().is_some_and(|o| self.mode_now(&o) == olo_protocol::WindowingMode::Focus);
         let own = if leaving { placed.iter().filter_map(|(w, ..)| Some((w.clone(), self.unzoomed_frame(w)?))).collect() } else { Vec::new() };
-        ArrangePlan { area, placed, floating, own }
+        ArrangePlan { area, placed, floating, own, conflict }
     }
 
     /// The frame a window Focus zoomed goes back to as Focus is left
@@ -2299,7 +2696,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
     pub fn welcome_back(&mut self, w: &WindowElement, displays_changed: bool) {
         if displays_changed {
             self.rehome_window(w);
-        } else if Self::tiled(w).is_some() || self.is_zoomed(w) || Self::zoomed_along(w).is_some() {
+        } else if Self::tiled(w).is_some() || self.is_zoomed(w) || Self::zoomed_along(w).is_some() || Self::zoomed_to_part(w) {
             self.refit(w);
         }
     }
@@ -2376,6 +2773,167 @@ pub fn same_place(r: Rectangle<i32, Logical>, src: Rectangle<i32, Logical>, dst:
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Zoom to 75% and 50%: that much of the tiling area each way, in
+    /// its middle; a window with a largest size centred at it; one whose
+    /// least is more, at its least; never past the area.
+    #[test]
+    fn zoomed_to_a_part_of_the_display() {
+        let area = Rectangle::new(Point::from((8, 8)), Size::from((1096, 784)));
+        let none = Size::default();
+        assert_eq!(part_frame(area, 0.75, none, none), Rectangle::new(Point::from((145, 106)), Size::from((822, 588))));
+        assert_eq!(part_frame(area, 0.5, none, none), Rectangle::new(Point::from((282, 204)), Size::from((548, 392))));
+        // A largest size: centred at it (each way it has one).
+        assert_eq!(part_frame(area, 0.75, none, Size::from((500, 0))), Rectangle::new(Point::from((306, 106)), Size::from((500, 588))));
+        // A least size more than the part: at the least, still centred.
+        assert_eq!(part_frame(area, 0.5, Size::from((700, 300)), none), Rectangle::new(Point::from((206, 204)), Size::from((700, 392))));
+        // Never past the area, whatever it asks.
+        assert_eq!(part_frame(area, 0.5, Size::from((2000, 2000)), none), area);
+    }
+
+    /// Restore after full screen, Focus or a zoom: the own frame a zoom
+    /// kept first; full screen, where it was with its decoration round its
+    /// content again (no offset added: the place saved is its frame's);
+    /// else nothing kept (its frame as it is). (Astra's and Neon's reviews,
+    /// 2026-11-29: a 650 × 511 frame came back 640 × 480, and a tiled
+    /// window that went full screen came back at its tile's size.)
+    #[test]
+    fn restore_goes_back_to_the_frame_it_had() {
+        let r = |x, y, w, h| Rectangle::<i32, Logical>::new((x, y).into(), (w, h).into());
+        let deco = Size::<i32, Logical>::from((10, 31));
+        let before = Some(r(72, 64, 640, 480));
+        assert_eq!(frame_to_go_back_to(None, before, true, deco), Some(r(72, 64, 650, 511)), "full screen: its frame round its content");
+        assert_eq!(frame_to_go_back_to(None, before, true, Size::default()), Some(r(72, 64, 640, 480)), "one that draws its own frame");
+        let kept = Some(r(100, 90, 700, 500));
+        assert_eq!(frame_to_go_back_to(kept, before, true, deco), kept, "a zoom's own frame first");
+        assert_eq!(frame_to_go_back_to(None, before, false, deco), None, "not full screen: its frame as it is");
+    }
+
+    /// A least frame has a point of content each way and its decoration;
+    /// a largest frame its decoration where it has a largest; neither
+    /// wraps round for an app that says a huge size (Astra's review,
+    /// 2026-11-29).
+    #[test]
+    fn least_and_largest_frames_hold_their_decoration() {
+        let deco = Size::<i32, Logical>::from((10, 31));
+        assert_eq!(least_outer(Size::from((0, 0)), deco), Size::from((11, 32)), "no least said: a point of content");
+        assert_eq!(least_outer(Size::from((300, 200)), deco), Size::from((310, 231)));
+        assert_eq!(least_outer(Size::from((i32::MAX, i32::MAX - 5)), deco), Size::from((i32::MAX, i32::MAX)), "saturating");
+        assert_eq!(most_outer(Size::from((600, 0)), deco), Size::from((610, 0)), "no largest that way: none");
+        assert_eq!(most_outer(Size::from((i32::MAX, 400)), deco), Size::from((i32::MAX, 431)));
+    }
+
+    /// A window zoomed to a part isn't of its own size, and follows its
+    /// display to another as a tile does (Astra's and Neon's reviews,
+    /// 2026-11-29).
+    #[test]
+    fn a_part_zoom_is_the_displays_not_its_own() {
+        assert!(of_own_size(false, false, false, false));
+        assert!(!of_own_size(false, false, false, true), "zoomed to a part");
+        assert!(!of_own_size(true, false, false, false) && !of_own_size(false, true, false, false) && !of_own_size(false, false, true, false));
+        assert!(follows_display(false, false, true), "zoomed to a part");
+        assert!(follows_display(true, false, false) && follows_display(false, true, false));
+        assert!(!follows_display(false, false, false));
+    }
+
+    /// With no gap, two cells meeting only at a corner (diagonal quarters)
+    /// face nothing and settle apart; a decorated window's least is a
+    /// point of content and its frame, so a remainder smaller than that is
+    /// refused (Astra's and Neon's reviews, 2026-11-29).
+    #[test]
+    fn cells_at_a_corner_settle_apart_and_a_frame_needs_its_decoration() {
+        let r = |x, y, w, h| Rectangle::<i32, Logical>::new((x, y).into(), (w, h).into());
+        let area = r(0, 0, 1000, 600);
+        let quarters = [r(0, 0, 500, 300), r(500, 300, 500, 300)];
+        let wide = [Size::from((700, 100)), Size::from((700, 100))];
+        let settled = settle_cells(&quarters, &wide, area, 0).expect("diagonal quarters, each 700 wide: they fit");
+        assert_eq!((settled[0].size.w, settled[1].size.w), (700, 700));
+        assert!(settled[0].loc.x == 0 && settled[1].loc.x + settled[1].size.w == 1000);
+        // A decorated window with no least of its own beside one that
+        // takes 995: five points left, eleven needed.
+        let halves = [r(0, 0, 500, 600), r(500, 0, 500, 600)];
+        let deco = Size::<i32, Logical>::from((10, 31));
+        let leasts = [Size::from((995, 100)), least_outer(Size::from((0, 0)), deco)];
+        assert_eq!(settle_cells(&halves, &leasts, area, 0), None, "five points can't hold a frame of eleven");
+        let leasts = [Size::from((989, 100)), least_outer(Size::from((0, 0)), deco)];
+        let fits = settle_cells(&halves, &leasts, area, 0).expect("eleven left: it fits");
+        assert_eq!((fits[0].size.w, fits[1].size.w), (989, 11));
+    }
+
+    /// Windows arranged side by side settle their shared edges together:
+    /// one wider at its least than its half takes the room from the one
+    /// beside it, as far as that has room over its own least, and their
+    /// frames never overlap; where they would, the batch is refused.
+    #[test]
+    fn arranged_windows_settle_their_shared_edges() {
+        let r = |x, y, w, h| Rectangle::<i32, Logical>::new((x, y).into(), (w, h).into());
+        let s = |w, h| Size::<i32, Logical>::from((w, h));
+        let area = r(0, 0, 1000, 600);
+        // (Astra's case: halves of 1,000 with no gap, least 600 and 300.)
+        let halves = [r(0, 0, 500, 600), r(500, 0, 500, 600)];
+        assert_eq!(settle_cells(&halves, &[s(600, 100), s(300, 100)], area, 0), Some(vec![r(0, 0, 600, 600), r(600, 0, 400, 600)]));
+        // (The one on the right the wider: its near edge moves.)
+        assert_eq!(settle_cells(&halves, &[s(300, 100), s(700, 100)], area, 0), Some(vec![r(0, 0, 300, 600), r(300, 0, 700, 600)]));
+        // (Nothing short: as asked.)
+        assert_eq!(settle_cells(&halves, &[s(200, 100), s(200, 100)], area, 0), Some(halves.to_vec()));
+        // (Not room enough over the other's least: refused.)
+        assert_eq!(settle_cells(&halves, &[s(600, 100), s(450, 100)], area, 0), None);
+        // (With a gap: the gap kept between the settled edges.)
+        let gapped = [r(0, 0, 492, 600), r(508, 0, 492, 600)];
+        let settled = settle_cells(&gapped, &[s(600, 100), s(300, 100)], area, 16).expect("room for both");
+        assert_eq!(settled, vec![r(0, 0, 600, 600), r(616, 0, 384, 600)]);
+        // (Down too: a top half too short for its least, over a bottom
+        // half with room; and a quarter beside them untouched.)
+        let quarters = [r(0, 0, 500, 300), r(0, 300, 500, 300), r(500, 0, 500, 600)];
+        let settled = settle_cells(&quarters, &[s(100, 380), s(100, 100), s(100, 100)], area, 0).expect("room below");
+        assert_eq!(settled, vec![r(0, 0, 500, 380), r(0, 380, 500, 220), r(500, 0, 500, 600)]);
+        // (A window alone too big for its part, nothing beside it: given
+        // way inwards, as before.)
+        assert_eq!(settle_cells(&[r(800, 0, 200, 600)], &[s(300, 100)], area, 0), Some(vec![r(700, 0, 300, 600)]));
+        // (Three columns of 300, at least 400, 300 and 200: the push goes
+        // on through the middle one, which has no room, to the last;
+        // and the same the other way round.)
+        let thirds = [r(0, 0, 300, 600), r(300, 0, 300, 600), r(600, 0, 300, 600)];
+        let area3 = r(0, 0, 900, 600);
+        assert_eq!(settle_cells(&thirds, &[s(400, 100), s(300, 100), s(200, 100)], area3, 0), Some(vec![r(0, 0, 400, 600), r(400, 0, 300, 600), r(700, 0, 200, 600)]));
+        assert_eq!(settle_cells(&thirds, &[s(200, 100), s(300, 100), s(400, 100)], area3, 0), Some(vec![r(0, 0, 200, 600), r(200, 0, 300, 600), r(500, 0, 400, 600)]));
+        // (The gap is kept: halves with a gap of 16 at least 500 and 492
+        // need 1,008 of 1,000: refused, not grown into the gap.)
+        assert_eq!(settle_cells(&gapped, &[s(500, 100), s(492, 100)], area, 16), None);
+        // (A T: two cells on the left, one on the right, one line between
+        // them all: it goes to the wider left one's least, 650, both left
+        // ones with it, nothing left between.)
+        let t = [r(0, 0, 500, 300), r(0, 300, 500, 300), r(500, 0, 500, 600)];
+        assert_eq!(settle_cells(&t, &[s(600, 100), s(650, 100), s(300, 100)], area, 0), Some(vec![r(0, 0, 650, 300), r(0, 300, 650, 300), r(650, 0, 350, 600)]));
+        // (A cell of no width isn't taken: halves, the first at least the
+        // whole width, the other saying no least size: refused, not the
+        // second given 0 at the right edge: Astra's review, 2026-11-29.)
+        assert_eq!(settle_cells(&halves, &[s(1000, 100), s(0, 100)], area, 0), None);
+        // (Least sizes past what fits, as big as an i32 holds: refused,
+        // not summed past it.)
+        assert_eq!(settle_cells(&halves, &[s(i32::MAX, 100), s(i32::MAX, 100)], area, 0), None);
+        assert_eq!(settle_cells(&quarters, &[s(100, i32::MAX - 5), s(100, 100), s(100, 100)], area, 0), None);
+        // (Cells apart across empty space keep their gap: the left and
+        // right thirds with a gap of 16, at least 670 and 322, need
+        // 1,008: refused, not 8 between them; at least 700 and 250, there
+        // is room, and the one on the right gives way: Neon's review,
+        // 2026-11-29.)
+        let apart = [r(0, 0, 322, 600), r(678, 0, 322, 600)];
+        assert_eq!(settle_cells(&apart, &[s(670, 100), s(322, 100)], area, 16), None);
+        assert_eq!(settle_cells(&apart, &[s(700, 100), s(250, 100)], area, 16), Some(vec![r(0, 0, 700, 600), r(716, 0, 284, 600)]));
+        // (Two rows split at one place, a full-width row between them:
+        // each split its own line, the top's to 600 and the bottom's to
+        // 400, not both held to one and refused: Astra's review,
+        // 2026-11-29.)
+        let rows = [r(0, 0, 500, 300), r(500, 0, 500, 300), r(0, 300, 1000, 100), r(0, 400, 500, 200), r(500, 400, 500, 200)];
+        let leasts = [s(600, 1), s(300, 1), s(1, 1), s(300, 1), s(600, 1)];
+        assert_eq!(settle_cells(&rows, &leasts, area, 0), Some(vec![r(0, 0, 600, 300), r(600, 0, 400, 300), r(0, 300, 1000, 100), r(0, 400, 400, 200), r(400, 400, 600, 200)]));
+        // (Settled again in a narrower area, as Deskbar's coming makes it:
+        // halves of 900 at least 600 and 300 are 600 and 300, not two
+        // halves of 450 each settled alone and overlapping.)
+        let narrower = r(0, 0, 900, 600);
+        assert_eq!(settle_cells(&[r(0, 0, 450, 600), r(450, 0, 450, 600)], &[s(600, 100), s(300, 100)], narrower, 0), Some(vec![r(0, 0, 600, 600), r(600, 0, 300, 600)]));
+    }
 
     /// A frame carried to another display: the same place on it, as big
     /// as fits.
@@ -2625,10 +3183,11 @@ mod tests {
     /// only one with something goes ahead (leaving Focus for it).
     #[test]
     fn an_arrangement_with_nothing_to_place_is_refused() {
-        assert_eq!(arrangement_refused(0, 0), Some("none of those windows are on the active display"));
-        assert!(arrangement_refused(0, 2).is_some_and(|why| why.contains("float")));
-        assert_eq!(arrangement_refused(1, 0), None);
-        assert_eq!(arrangement_refused(2, 1), None);
+        assert_eq!(arrangement_refused(0, 0, false), Some("none of those windows are on the active display"));
+        assert!(arrangement_refused(0, 2, false).is_some_and(|why| why.contains("float")));
+        assert_eq!(arrangement_refused(1, 0, false), None);
+        assert_eq!(arrangement_refused(2, 1, false), None);
+        assert!(arrangement_refused(2, 0, true).is_some_and(|why| why.contains("overlap")));
     }
 
     /// Which windows can be sized both ways, by their least and most

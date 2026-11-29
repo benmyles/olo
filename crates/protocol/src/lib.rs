@@ -475,6 +475,13 @@ pub enum Request {
     /// The active display's tiling area and the windows on it (front
     /// first, with frames), for an arranger (an agent, a script).
     Arrangement,
+    /// Where windows go on each display (`Reply::UsableAreas`): what a
+    /// window sized to what it shows fits in there. Told as it changes
+    /// (Deskbar folded away or back, a panel's zone, a display come or
+    /// gone) by `Event::UsableAreasChanged` to those who subscribe to
+    /// `EventKind::UsableAreas` by name, which are told it at once as they
+    /// subscribe too; `OutputsChanged` doesn't say a fold.
+    UsableAreas,
     /// Put windows of the active display in parts of its tiling area,
     /// tiled there (dragging an edge resizes the neighbours) and undoable
     /// with Undo Window Arrangement. Windows not listed stay as they are.
@@ -804,6 +811,23 @@ pub enum SyntheticEvent {
     /// Move the pointer to a point in a window's content, logical (as a
     /// screen share of the window counts them); nothing if it isn't shown.
     MoveOn { window: WindowId, x: f64, y: f64 },
+    /// Press or let go of `button` (as [`Self::Button`]) only where the
+    /// pointer is over window `window`: its content, a menu of its, its
+    /// tab or frame. Over anything else there (another window in front
+    /// of it, Deskbar, a notification) nothing is pressed, and the
+    /// request answers an error saying what is there. So a click on a
+    /// window by name, at a point its own tree gave, can't go to the
+    /// window in front of it (Astra's review, 2026-11-28: "the front
+    /// button receives the click and the result names the rear match").
+    /// An app_server from before it refuses the request whole.
+    ButtonOn { window: WindowId, button: u32, pressed: bool },
+    /// A touchpad's swipe of `fingers` fingers, `dx`, `dy` points in all,
+    /// begun, moved and ended at once, to the window under the pointer
+    /// (pointer-gestures' swipe): for agents and tests, a page turned (a
+    /// kit window takes three fingers or more to the right as Back, to
+    /// the left as Forward). An app_server from before it refuses the
+    /// request whole.
+    Swipe { fingers: u32, dx: f64, dy: f64 },
     /// Press or let go of the key that types `keysym` (an XKB keysym) on
     /// the keyboard's layout, with Shift (or AltGr) as that takes; one
     /// the layout has no key for is typed as it's pressed.
@@ -932,6 +956,10 @@ pub enum Reply {
         output: String,
         area: Frame,
         windows: Vec<WindowInfo>,
+    },
+    /// [`Request::UsableAreas`]'s answer: each display's room for windows.
+    UsableAreas {
+        areas: Vec<UsableArea>,
     },
     /// [`Request::AutoTiling`]'s answer: each display, on the workspace
     /// asked about (`workspace`: the active display's showing if none was).
@@ -1210,6 +1238,10 @@ pub enum EventKind {
     /// [`Event::Chord`]: only by name (the palette's, which shows what
     /// a group begun can be finished with).
     Chord,
+    /// [`Event::UsableAreasChanged`]: only by name (the kit's, for the
+    /// windows that fit what they show), so a program from before it,
+    /// subscribed to all, never meets it.
+    UsableAreas,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -1259,6 +1291,13 @@ pub enum Event {
     /// the group waits no more (None: picked from, or let go of).
     Chord {
         first: Option<String>,
+    },
+    /// Where windows go on the displays changed (Deskbar folded away or
+    /// came back, a display came, went or was set another way): each
+    /// display's room now, as [`Reply::UsableAreas`]. Only to those who
+    /// ask for it by name ([`EventKind::UsableAreas`]).
+    UsableAreasChanged {
+        areas: Vec<UsableArea>,
     },
     /// A key taken with [`Request::GrabKeys`] went down or up (sent only
     /// to the connection that took it).
@@ -1320,6 +1359,7 @@ impl Event {
             Event::InputDevicesChanged { .. } => EventKind::InputDevices,
             Event::PowerButton { .. } => EventKind::PowerButton,
             Event::Chord { .. } => EventKind::Chord,
+            Event::UsableAreasChanged { .. } => EventKind::UsableAreas,
             Event::KeyGrab { .. } => return None,
         })
     }
@@ -1540,6 +1580,16 @@ pub struct Frame {
     pub y: i32,
     pub width: i32,
     pub height: i32,
+}
+
+/// Where windows go on a display (`Reply::UsableAreas`), in the
+/// desktop's points: all of it but Deskbar (beside it and its gap;
+/// folded away, it takes none) and the panels' zones.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct UsableArea {
+    /// The display's connector.
+    pub output: String,
+    pub area: Frame,
 }
 
 /// Whether auto-tiling is on for a display (its connector).
@@ -3379,6 +3429,12 @@ pub struct ChordOption {
     /// stepped back, as its menu's item is checked and dimmed.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub current: bool,
+    /// A setting that's on (Always Float Its App while its app floats):
+    /// shown checked as its menu's item is, and still to be chosen (it
+    /// turns it off), not stepped back as `current` is (Neon's review,
+    /// 2026-11-28).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub checked: bool,
 }
 
 /// [`Request::Snap`]'s answer: the window being dragged and its places.

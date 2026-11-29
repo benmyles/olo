@@ -198,6 +198,9 @@ pub struct Facts {
     colors: Option<(Hsla, Hsla)>,
     label_w: Option<f32>,
     row: Option<f32>,
+    /// Where a value doesn't fit beside its label, every label over its
+    /// value (`stack_when_narrow`).
+    stack: bool,
 }
 
 impl Facts {
@@ -205,7 +208,7 @@ impl Facts {
         // (Each label in the language chosen: a literal looked up.)
         let rows: Rc<[(SharedString, SharedString)]> = rows.into();
         let rows = rows.iter().map(|(label, value)| (crate::words::of(label.clone()), value.clone())).collect();
-        Facts { rows, colors: None, label_w: None, row: None }
+        Facts { rows, colors: None, label_w: None, row: None, stack: false }
     }
 
     /// Its rows `height` apart, where they would be [`FACT_ROW`]: under
@@ -241,11 +244,105 @@ impl Facts {
         self.colors = Some((label, value));
         self
     }
+
+    /// Where it's too narrow for a value beside its label (a card in a
+    /// third of a screen), each label over its value, the value wrapping
+    /// onto more lines where one is too short, rather than cut: its
+    /// values are the data ("labels are never cut but values are, even
+    /// though the values are the data": Opus 5.5; "let long values wrap
+    /// onto a second line … so nothing truncates": Gemini 4 Neon, Speed
+    /// Test in a third, 2026-11-28). All its rows at once, so they read as
+    /// one list; as tall as that takes, at the width it's given
+    /// ([`facts_layout`] says how tall before it's drawn).
+    pub fn stack_when_narrow(mut self) -> Self {
+        self.stack = true;
+        self
+    }
+}
+
+/// How facts are set at a width: beside their labels, or each value under
+/// its label in lines (each value's lines, as byte ranges of it).
+#[derive(Debug, Clone, PartialEq)]
+pub enum FactsLayout {
+    Beside,
+    Stacked(Vec<Vec<std::ops::Range<usize>>>),
+}
+
+/// Stacked, how much nearer its label a value's first line is than a
+/// row: none, a label, its value's first line and the lines it wraps
+/// onto all a row apart (two points nearer, the wrapped line read as
+/// another fact: Opus's look, 2026-11-29); and the room before each
+/// label after the first (one fact apart from the next): as one list,
+/// "912.4 Mb/s" belonged as much to "Latency" under it as to "Download"
+/// over it (Opus's and Neon's looks, 2026-11-28).
+pub const STACKED_PAIR: f32 = 0.0;
+pub const STACKED_GAP: f32 = 8.0;
+
+impl FactsLayout {
+    /// How many lines it takes: a row each beside, a label's and its
+    /// value's lines each stacked.
+    pub fn lines(&self, rows: usize) -> usize {
+        match self {
+            FactsLayout::Beside => rows,
+            FactsLayout::Stacked(values) => values.iter().map(|v| 1 + v.len().max(1)).sum(),
+        }
+    }
+
+    /// How tall it is with rows `row` apart (and `inset` over and under):
+    /// stacked, each value [`STACKED_PAIR`] nearer its label and
+    /// [`STACKED_GAP`] before each fact after the first.
+    pub fn height(&self, rows: usize, row: f32, inset: f32) -> f32 {
+        let facts = match self {
+            FactsLayout::Beside => rows as f32 * row,
+            FactsLayout::Stacked(values) => values.iter().enumerate().map(|(i, v)| if i > 0 { STACKED_GAP } else { 0.0 } + row - STACKED_PAIR + v.len().max(1) as f32 * row).sum(),
+        };
+        facts + 2.0 * inset
+    }
+}
+
+/// The widths `rows` can be laid out at, their values `label_w` from their
+/// labels' left: the narrowest (stacked, each label and each value's
+/// longest word whole), and the widest it needs (each value beside its
+/// label). What a parent sized by its content asks of it, not the room's
+/// whole width (it said a million points: Astra's and Neon's reviews,
+/// 2026-11-28).
+pub fn facts_widths(rows: &[(SharedString, SharedString)], label_w: f32) -> (f32, f32) {
+    let font = style::ui_font(FontWeight::NORMAL);
+    let width = |t: &str| style::text_width_app(t, style::PLAIN_SIZE, &font);
+    let least = rows.iter().flat_map(|(l, v)| std::iter::once(width(l)).chain(v.split_whitespace().map(width))).fold(0.0, f32::max).ceil();
+    let most = rows.iter().map(|(_, v)| width(v)).fold(0.0, f32::max).ceil() + label_w;
+    (least, most.max(least))
+}
+
+/// How `rows` of facts are set `width` wide, their values `label_w` from
+/// their labels' left: beside them where every value fits there; else
+/// stacked, each value wrapped to `width`.
+pub fn facts_layout(rows: &[(SharedString, SharedString)], label_w: f32, width: f32) -> FactsLayout {
+    let font = style::ui_font(FontWeight::NORMAL);
+    let fits = rows.iter().all(|(_, v)| f32::from(style::text_width(v.clone(), style::PLAIN_SIZE, font.clone())) <= width - label_w);
+    if fits {
+        return FactsLayout::Beside;
+    }
+    let mut wrapper = olo_interface::text_system().line_wrapper(font, px(style::PLAIN_SIZE));
+    FactsLayout::Stacked(
+        rows.iter()
+            .map(|(_, v)| {
+                let mut lines = Vec::new();
+                let mut start = 0;
+                for b in wrapper.wrap_line(&[olo_interface::LineFragment::text(v)], px(width.max(1.0))) {
+                    lines.push(start..b.ix);
+                    start = b.ix;
+                }
+                lines.push(start..v.len());
+                lines
+            })
+            .collect(),
+    )
 }
 
 impl IntoElement for Facts {
     fn into_element(self) -> Element {
-        let Facts { rows, colors, label_w, row } = self;
+        let Facts { rows, colors, label_w, row, stack } = self;
         // (Rows a fraction of a point apart, as a paragraph's lines are,
         // have a point over and a point under them: a row's text is set
         // on whole pixels, and the first's or the last's would stand a
@@ -256,8 +353,9 @@ impl IntoElement for Facts {
         let inset = if row.is_some() { 1.0 } else { 0.0 };
         let row = row.unwrap_or(FACT_ROW);
         let h = rows.len() as f32 * row + 2.0 * inset;
-        let key = style::key((&rows, colors.map(|(label, value)| (style::ink_key(Some(label)), style::ink_key(Some(value)))), label_w.map(f32::to_bits), row.to_bits()));
-        canvas(move |g, b| {
+        let key = style::key((&rows, colors.map(|(label, value)| (style::ink_key(Some(label)), style::ink_key(Some(value)))), label_w.map(f32::to_bits), row.to_bits(), stack));
+        let measured_rows = rows.clone();
+        let facts = canvas(move |g, b| {
             let p = theme::palette();
             let (dim, text) = colors.unwrap_or_else(|| {
                 let ink = style::card_ink(&p);
@@ -266,19 +364,58 @@ impl IntoElement for Facts {
             let font = style::ui_font(FontWeight::NORMAL);
             let own = facts_label_width(rows.iter().map(|(l, _)| l.as_ref()));
             let label_w = px(label_w.map_or(own, |w| w.max(own)));
-            g.with_content_mask(Some(olo_interface::ContentMask { bounds: b }), |g| {
-                for (i, (label, value)) in rows.iter().enumerate() {
-                    let mid = b.top() + px(inset + i as f32 * row + row / 2.0);
-                    let l = style::label(g, b.left(), mid, style::Align::Left, label.clone(), style::PLAIN_SIZE, font.clone(), dim);
-                    let v = style::label_fit(g, b.left() + label_w, mid, style::Align::Left, value.clone(), style::PLAIN_SIZE, font.clone(), text, (b.size.width - label_w).max(px(0.0)));
-                    g.agent(agent::Node { value: Some(value.clone()), ..agent::Node::label(label.clone(), l.union(&v)) });
+            let layout = if stack { facts_layout(&rows, f32::from(label_w), f32::from(b.size.width)) } else { FactsLayout::Beside };
+            g.with_content_mask(Some(olo_interface::ContentMask { bounds: b }), |g| match &layout {
+                FactsLayout::Beside => {
+                    for (i, (label, value)) in rows.iter().enumerate() {
+                        let mid = b.top() + px(inset + i as f32 * row + row / 2.0);
+                        let l = style::label(g, b.left(), mid, style::Align::Left, label.clone(), style::PLAIN_SIZE, font.clone(), dim);
+                        let v = style::label_fit(g, b.left() + label_w, mid, style::Align::Left, value.clone(), style::PLAIN_SIZE, font.clone(), text, (b.size.width - label_w).max(px(0.0)));
+                        g.agent(agent::Node { value: Some(value.clone()), ..agent::Node::label(label.clone(), l.union(&v)) });
+                    }
+                }
+                // Each label, then its value's lines under it at its left,
+                // the first a little nearer it, and a gap before the next
+                // label (`STACKED_PAIR`, `STACKED_GAP`).
+                FactsLayout::Stacked(values) => {
+                    let mut top = inset;
+                    for (i, ((label, value), lines)) in rows.iter().zip(values).enumerate() {
+                        if i > 0 {
+                            top += STACKED_GAP;
+                        }
+                        let mid = |y: f32| b.top() + px(y + row / 2.0);
+                        let mut at = style::label(g, b.left(), mid(top), style::Align::Left, label.clone(), style::PLAIN_SIZE, font.clone(), dim);
+                        top += row - STACKED_PAIR;
+                        for range in lines {
+                            let piece = SharedString::from(value[range.clone()].trim().to_owned());
+                            at = at.union(&style::label_fit(g, b.left(), mid(top), style::Align::Left, piece, style::PLAIN_SIZE, font.clone(), text, b.size.width));
+                            top += row;
+                        }
+                        g.agent(agent::Node { value: Some(value.clone()), ..agent::Node::label(label.clone(), at) });
+                    }
                 }
             });
         })
         .paint_key(key)
         .w_full()
-        .h(px(h))
-        .flex_shrink_0()
+        .flex_shrink_0();
+        if !stack {
+            return facts.h(px(h));
+        }
+        facts.measured(move |known, available, _| {
+            let own = facts_label_width(measured_rows.iter().map(|(l, _)| l.as_ref()));
+            let label_w = label_w.map_or(own, |w| w.max(own));
+            // (Asked how wide it is, not given a width: its own widths,
+            // `facts_widths`.)
+            let (least, most) = facts_widths(&measured_rows, label_w);
+            let width = known.width.map(f32::from).unwrap_or(match available.width {
+                olo_interface::AvailableSpace::Definite(w) => f32::from(w),
+                olo_interface::AvailableSpace::MinContent => least,
+                olo_interface::AvailableSpace::MaxContent => most,
+            });
+            let height = facts_layout(&measured_rows, label_w, width).height(measured_rows.len(), row, inset);
+            olo_interface::size(px(width), px(height))
+        })
     }
 }
 
@@ -345,6 +482,25 @@ pub fn flow_rows(width: f32, n: usize, min_width: f32, max_columns: usize) -> us
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Stacked facts asked for their width by a parent sized by its
+    /// content say their own (the narrowest: a label or a value's word
+    /// whole; the widest: each value beside its label), not the room's;
+    /// and stacked, a label and its value's lines a row apart, a gap
+    /// before the next fact.
+    #[test]
+    fn facts_say_their_own_widths_and_stack_in_pairs() {
+        let rows: Vec<(SharedString, SharedString)> = vec![("Download".into(), "912.4 Mb/s".into()), ("Server".into(), "speed.example.net".into())];
+        let label_w = facts_label_width(rows.iter().map(|(l, _)| l.as_ref()));
+        let (least, most) = facts_widths(&rows, label_w);
+        assert!(least > 0.0 && least <= most && most < 400.0, "{least} {most}");
+        assert_eq!(facts_layout(&rows, label_w, most), FactsLayout::Beside);
+        let stacked = facts_layout(&rows, label_w, least);
+        assert!(matches!(stacked, FactsLayout::Stacked(ref v) if v.iter().all(|lines| lines.len() == 1)), "{stacked:?}");
+        // (18 + 18) + (8 + 18 + 18).
+        assert_eq!(stacked.height(rows.len(), 18.0, 0.0), 80.0);
+        assert_eq!(FactsLayout::Beside.height(rows.len(), 18.0, 1.0), 38.0);
+    }
 
     #[test]
     fn flows_into_columns() {

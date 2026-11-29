@@ -1291,10 +1291,18 @@ impl Folder {
         let mix = |a, c, t| style::c(olo_theme::mix(a, c, t));
         let frame = p.frame_focused[0];
         let (front, front_ink) = content.unwrap_or((style::c(p.document_background), style::c(p.document_text)));
+        // (In a dark look the tabs not chosen are a step darker than the
+        // chosen one, the content's colour, or the strip's where that is
+        // darker: as in a light look, they recede. A shade lighter than
+        // the strip, they stood level with a chosen tab in a dark
+        // content's colour, the bold name the only difference ("Make
+        // inactive tabs one step darker … as the light theme already
+        // does": Opus 5.5's look at Rex, 2026-11-27).)
+        let under = if front.l < style::c(panel).l { front } else { style::c(panel) };
         Folder {
             dark,
             ground: style::c(panel),
-            behind: if dark { mix(panel, w, 0.04) } else { mix(panel, b, 0.04) },
+            behind: if dark { lerp(under, black(), 0.22) } else { mix(panel, b, 0.04) },
             hover: if dark { mix(panel, w, 0.09) } else { mix(panel, w, 0.3) },
             soft: mix(frame, panel, if dark { 0.25 } else { 0.4 }),
             light: if dark { mix(panel, w, 0.12) } else { mix(panel, w, 0.8) },

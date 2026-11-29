@@ -98,10 +98,20 @@ pub fn selection_over(p: &Palette, active: bool) -> Hsla {
 /// drawn in this colour (a slider's label, a field's) and the words of
 /// a control that is faded whole (a check box's, a button's) are one
 /// grey side by side: they were a shade apart in the light look, and
-/// before that twice as far (a reviewer's eye, 2026-11-20).
+/// before that twice as far (a reviewer's eye, 2026-11-20). In a dark
+/// look a step further, clearly under [`secondary_text`] as it is in a
+/// light one ("In dark, move the disabled-text role one more step toward
+/// the panel colour so it's clearly below the secondary-text role": Opus
+/// 5.5's look at Preferences, 2026-11-28): the controls a dark look dims
+/// draw their own dimness in it (a button's label, a check box's), so it
+/// is still one grey beside them.
 pub fn disabled_text(p: &Palette) -> Hsla {
-    c(olo_theme::mix(p.panel_text, p.panel_background, 1.0 - olo_interface::DISABLED_OPACITY))
+    let toward = if p.mode == olo_theme::ThemeMode::Dark { DARK_DISABLED } else { 1.0 - olo_interface::DISABLED_OPACITY };
+    c(olo_theme::mix(p.panel_text, p.panel_background, toward))
 }
+
+/// How far a dark look's disabled words are towards the panel.
+const DARK_DISABLED: f32 = 0.6;
 
 /// Secondary text (`StringView::dim`: a note under a setting, a file's
 /// size and dates, a status line): quieter than the text, and still
@@ -273,19 +283,36 @@ pub fn neutral_bar(palette: &Palette) -> Hsla {
 
 /// The BeOS sunken well of text fields, lists and scroll views: a dark
 /// and light outer bevel and a darker inner line on top and left (the
-/// keyboard's colour all round when focused).
+/// keyboard's colour all round when focused). In a light look the outer
+/// bevel's bottom and right are a step darker than the panel, not white:
+/// set on a white field (a level bar in a list, a field on a card) its
+/// white lines vanished and it "reads as ruled on top and left … only
+/// bolder" ("make the outer bottom/right line one step darker than the
+/// ground (#c9d0da) for wells only": Opus 5.5's look at Rex's panels,
+/// 2026-11-24).
 pub fn sunken(g: &mut Painter, b: Bounds<Pixels>, palette: &Palette, focused: bool) {
+    sunken_ringed(g, b, palette, focused.then(|| c(palette.keyboard_navigation)));
+}
+
+/// [`sunken`], its inner line `ring` all round where there is one: the
+/// keyboard's colour on a field that has it, the error's on one whose
+/// words are wrong ([`crate::widgets::TextControl::error`]).
+pub fn sunken_ringed(g: &mut Painter, b: Bounds<Pixels>, palette: &Palette, ring: Option<Hsla>) {
     let bg = palette.panel_background;
     let d = snap(g, b);
     let w = hairline(g);
-    bevel_on_pixels(g, d, w, tint(bg, 1.147), c(palette.shine));
+    let far = if palette.mode == olo_theme::ThemeMode::Dark { c(palette.shine) } else { tint(bg, WELL_FAR) };
+    bevel_on_pixels(g, d, w, tint(bg, 1.147), far);
     let inner = Bounds::from_corners(point(d.origin.x + w, d.origin.y + w), point(d.right() - w, d.bottom() - w));
-    if focused {
-        frame_on_pixels(g, inner, w, c(palette.keyboard_navigation));
-    } else {
-        bevel_on_pixels(g, inner, w, tint(bg, 1.55), tint(bg, 1.06));
+    match ring {
+        Some(ring) => frame_on_pixels(g, inner, w, ring),
+        None => bevel_on_pixels(g, inner, w, tint(bg, 1.55), tint(bg, 1.06)),
     }
 }
+
+/// How dark a light look's well is along its bottom and right, against
+/// the panel (`sunken`): #c9d0da on Classic's #dbe3ee.
+const WELL_FAR: f32 = 1.08;
 
 /// A raised panel edge (light top and left, dark bottom and right).
 pub fn raised(g: &mut Painter, b: Bounds<Pixels>, palette: &Palette) {
@@ -750,30 +777,71 @@ fn cut_short(text: &str, end: usize) -> String {
 
 /// Keys as menus and the shortcuts sheet write them ("⇧⌘P", "Ctrl+Q"),
 /// in the plain size, `right_center` their right edge and middle: each
-/// symbol laid out on its own, ⌘ and ⇧ a point closer to what follows
-/// than their advance, all on one baseline on a device pixel. Returns
-/// where they were drawn.
+/// symbol laid out on its own, all on one baseline on a device pixel, the
+/// modifiers, the arrows and the minus key drawn by the kit at the
+/// letters' weight ([`KeySymbol`]) with room between them. Returns where
+/// they were drawn.
 pub fn key_combo(g: &mut Painter, right_center: Point<Pixels>, keys: &str, color: Hsla) -> Bounds<Pixels> {
     let font = ui_font(FontWeight::NORMAL);
     let parts = combo_parts(keys);
+    let baseline = baseline_at(g, right_center.y, PLAIN_SIZE);
     let mut x = right_center.x;
     for (i, part) in parts.iter().enumerate().rev() {
-        let lift = px(symbol_lift(g, part, &font));
-        let lift = snap_coord(g, lift);
-        let at = label(g, x, right_center.y + lift, Align::Right, part.clone(), PLAIN_SIZE, font.clone(), color);
-        x = at.left();
+        x = key_part(g, x, right_center.y, baseline, part, &font, color);
         if i > 0 {
-            x += px(SHORTCUT_KERN);
+            x -= px(part_gap(&parts[i - 1], part));
         }
     }
     Bounds::from_corners(point(x, right_center.y - px(PLAIN_SIZE / 2.0)), point(right_center.x, right_center.y + px(PLAIN_SIZE / 2.0)))
+}
+
+/// One part of a combination drawn with its right edge at `right`: a
+/// symbol the kit draws, else in the face, on `baseline` (a symbol from
+/// a fallback face lifted onto the capitals' line: [`symbol_lift`]).
+/// Returns its left edge.
+fn key_part(g: &mut Painter, right: Pixels, middle: Pixels, baseline: Pixels, part: &str, font: &Font, color: Hsla) -> Pixels {
+    if let Some(symbol) = KeySymbol::of(part) {
+        return symbol.paint(g, right, baseline, color);
+    }
+    let lift = snap_coord(g, px(symbol_lift(g, part, font)));
+    label(g, right, middle + lift, Align::Right, part.to_owned(), PLAIN_SIZE, font.clone(), color).left()
 }
 
 /// The width of keys as [`key_combo`] draws them.
 pub fn key_combo_width(keys: &str) -> f32 {
     let font = ui_font(FontWeight::NORMAL);
     let parts = combo_parts(keys);
-    parts.iter().map(|t| f32::from(text_width(t.clone(), PLAIN_SIZE, font.clone()))).sum::<f32>() - SHORTCUT_KERN * parts.len().saturating_sub(1) as f32
+    let gaps: f32 = parts.windows(2).map(|w| part_gap(&w[0], &w[1])).sum();
+    parts.iter().map(|t| part_width(t, &font)).sum::<f32>() + gaps
+}
+
+/// A part's width: a drawn symbol's own, else as the face sets it.
+fn part_width(part: &str, font: &Font) -> f32 {
+    match KeySymbol::of(part) {
+        Some(symbol) => symbol.width(),
+        None => f32::from(text_width(part.to_owned(), PLAIN_SIZE, font.clone())),
+    }
+}
+
+/// The room between two parts of a combination side by side: between two
+/// drawn symbols two points (they have no side bearings), beside
+/// letters a point (theirs give the rest), and none within a run of
+/// letters ("Ctrl+" and "Q", "Z  " and "V": set as they are). Where they
+/// were set a point closer than their advance, Noto's ⇧ and ⌘ touched at
+/// 1× (Gemini 4 Neon's looks at the menus, 2026-11-26 and 27: "⇧, ⌘, and
+/// / sit jammed together with almost no spacing").
+fn part_gap(before: &str, after: &str) -> f32 {
+    match (KeySymbol::of(before).is_some(), KeySymbol::of(after).is_some()) {
+        // (Two points between drawn symbols: at a point and a half, ⌥⌘
+        // stood a pixel apart at 1× and ⇧⌘ two, by where each fell:
+        // Neon's look, 2026-11-28.)
+        (true, true) => 2.0,
+        (true, false) | (false, true) => 1.0,
+        (false, false) => {
+            let ascii = |s: &str, last: bool| if last { s.chars().next_back() } else { s.chars().next() }.is_some_and(|c| c.is_ascii());
+            if ascii(before, true) && ascii(after, false) { 0.0 } else { 1.0 }
+        }
+    }
 }
 
 /// Keys where they're listed one under another (a menu's items, the
@@ -788,17 +856,25 @@ pub fn key_combo_width(keys: &str) -> f32 {
 pub fn key_combo_column(g: &mut Painter, right_center: Point<Pixels>, keys: &str, color: Hsla) -> Bounds<Pixels> {
     let font = ui_font(FontWeight::NORMAL);
     let (before, key) = combo_split(keys);
-    let left = right_center.x - px(key_cell(key, &font));
-    let lift = snap_coord(g, px(symbol_lift(g, key, &font)));
-    let at = label(g, left, right_center.y + lift, Align::Left, key.to_owned(), PLAIN_SIZE, font.clone(), color);
+    let baseline = baseline_at(g, right_center.y, PLAIN_SIZE);
     let parts = combo_parts(before);
-    let mut x = at.left() + px(if combo_kerned(before, key) { SHORTCUT_KERN } else { 0.0 });
+    let last = parts.last().map(|l| l.as_str());
+    let left = right_center.x - px(key_cell(last, key, &font));
+    // (The key at the cell's left, after its bearing: drawn from its
+    // right edge there.)
+    key_part(g, left + px(key_bearing(last, key) + part_width(key, &font)), right_center.y, baseline, key, &font, color);
+    // The keys before it against the cell, a gap as from a letter
+    // whatever the key: so they stand in one column, a drawn key's room
+    // its bearing in the cell. (From the key itself, ⌘ before − and ↑
+    // stood a point left of ⌘ before = and 0: Neon's look, 2026-11-29.)
+    let mut x = left;
+    if let Some(last) = last {
+        x -= px(part_gap(last, "W"));
+    }
     for (i, part) in parts.iter().enumerate().rev() {
-        let lift = snap_coord(g, px(symbol_lift(g, part, &font)));
-        let at = label(g, x, right_center.y + lift, Align::Right, part.clone(), PLAIN_SIZE, font.clone(), color);
-        x = at.left();
+        x = key_part(g, x, right_center.y, baseline, part, &font, color);
         if i > 0 {
-            x += px(SHORTCUT_KERN);
+            x -= px(part_gap(&parts[i - 1], part));
         }
     }
     Bounds::from_corners(point(x, right_center.y - px(PLAIN_SIZE / 2.0)), point(right_center.x, right_center.y + px(PLAIN_SIZE / 2.0)))
@@ -808,26 +884,28 @@ pub fn key_combo_column(g: &mut Painter, right_center: Point<Pixels>, keys: &str
 pub fn key_combo_column_width(keys: &str) -> f32 {
     let font = ui_font(FontWeight::NORMAL);
     let (before, key) = combo_split(keys);
-    let before_w = if before.is_empty() { 0.0 } else { key_combo_width(before) - if combo_kerned(before, key) { SHORTCUT_KERN } else { 0.0 } };
-    before_w + key_cell(key, &font)
+    let parts = combo_parts(before);
+    let last = parts.last().map(|l| l.as_str());
+    let before_w = match last {
+        Some(last) => key_combo_width(before) + part_gap(last, "W"),
+        None => 0.0,
+    };
+    before_w + key_cell(last, key, &font)
+}
+
+/// How far into its cell a combination's last key is set: the room a
+/// drawn key wants after a drawn symbol beyond what a letter gets (the
+/// keys before it stand against the cell as before a letter).
+fn key_bearing(last: Option<&str>, key: &str) -> f32 {
+    last.map_or(0.0, |last| part_gap(last, key) - part_gap(last, "W")).max(0.0)
 }
 
 /// The cell a combination's last key is set in ([`key_combo_column`]):
-/// a capital W's width, or the key's own if that's more, in whole
-/// points.
-fn key_cell(key: &str, font: &Font) -> f32 {
-    let w = |t: &str| f32::from(text_width(t.to_owned(), PLAIN_SIZE, font.clone()));
-    w(key).max(w("W")).ceil()
-}
-
-/// Whether the keys before the last key sit [`SHORTCUT_KERN`] closer to
-/// it, as two parts of [`key_combo`] do: not where both are of one run
-/// of letters ("Z  " and "V", "Ctrl+" and "Q"), which is set as it is.
-fn combo_kerned(before: &str, key: &str) -> bool {
-    match (before.chars().next_back(), key.chars().next()) {
-        (Some(a), Some(b)) => !(a.is_ascii() && b.is_ascii()),
-        _ => false,
-    }
+/// a capital W's width, or the key's own (and its bearing) if that's
+/// more, in whole points.
+fn key_cell(last: Option<&str>, key: &str, font: &Font) -> f32 {
+    let w = |t: &str| part_width(t, font);
+    (w(key) + key_bearing(last, key)).max(w("W")).ceil()
 }
 
 /// Keys split where their last key begins: what's before it, and the
@@ -843,8 +921,333 @@ fn combo_split(keys: &str) -> (&str, &str) {
     keys.split_at(start)
 }
 
-/// ⌘ and ⇧ sit this much closer to what follows than their advance width.
-const SHORTCUT_KERN: f32 = 1.0;
+/// A key's symbol the kit draws itself, at the weight of the plain size's
+/// letters and as tall as its capitals, rather than taking it from a
+/// face: Noto's ⇧ is a thin outline, fainter and a pixel lower than its
+/// ⌘ beside it, its ⌃ an ASCII caret, its arrows lighter than the
+/// letters and its minus key a hair-thin hyphen ("one face at one
+/// weight, or drawn as the kit draws its check marks": the reviews of
+/// the menus and the shortcuts panel, 2026-11-20; "⇧ has a noticeably
+/// thinner stroke weight than ⌘", Gemini 4 Neon, 2026-11-26). Every
+/// straight line on whole device pixels, each symbol's box too; the
+/// slants and ⌘'s loops antialiased.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum KeySymbol {
+    Command,
+    Shift,
+    Option,
+    Control,
+    Left,
+    Right,
+    Up,
+    Down,
+    Minus,
+}
+
+/// A drawn key symbol's strokes, in points at the plain size: Noto Sans
+/// Regular's stem there.
+const KEY_STEM: f32 = 1.05;
+
+/// The four modifiers' advance, in capitals' heights ([`KeySymbol::width`]).
+const MODIFIER_ADVANCE: f32 = 1.05;
+
+/// ⌘'s square and its loops' radius, in device pixels, for a box `n`
+/// across and strokes `t` at the scale `s`: the radius `(n - t) / 6` on
+/// half pixels (quarters at a scale between whole ones, where the
+/// strokes are between pixels too), at least what leaves a loop's hole
+/// two pixels across; the square at least what leaves the room inside
+/// it two pixels too.
+fn command_box(n: f32, t: f32, s: f32) -> (f32, f32) {
+    let step = if (s - s.round()).abs() < 1e-3 { 2.0 } else { 4.0 };
+    let r = (((n - t) / 3.0).round() / 2.0).max(((2.0 + t) / 2.0 * step).ceil() / step);
+    let loop_across = 2.0 * r + t;
+    (n.max((2.0 * loop_across + 2.0).ceil()), r)
+}
+
+/// A slanting stroke's width for a straight one `t` wide at the scale
+/// `s`: a quarter heavier under 1.5× (spread over two pixels, a slant of
+/// a stem's width reads lighter than the stem), as it is above.
+fn slant_stroke(t: f32, s: f32) -> f32 {
+    if s < 1.5 { t * 1.25 } else { t }
+}
+
+/// The spans of whole device pixels from `a` to `z` (device pixels) and
+/// how much of each they cover: (from, to, coverage), the first and last
+/// partly, those between whole.
+fn covered_spans(a: f32, z: f32) -> Vec<(f32, f32, f32)> {
+    let (a0, z1) = (a.floor(), z.ceil());
+    if z1 - a0 <= 1.0 {
+        return vec![(a0, z1, z - a)];
+    }
+    let (a1, z0) = (a.ceil(), z.floor());
+    let mut out = Vec::with_capacity(3);
+    if a1 > a {
+        out.push((a0, a1, a1 - a));
+    }
+    if z0 > a1 {
+        out.push((a1, z0, 1.0));
+    }
+    if z > z0 {
+        out.push((z0, z1, z - z0));
+    }
+    out
+}
+
+/// A rectangle from `l`, `t` to `r`, `b` (device pixels, `s` to a point)
+/// in `color` on whole device pixels: the pixels it covers whole in
+/// `color`, a row or column of pixels an edge covers only partly in as
+/// much of it as it covers. A drawn key symbol's stroke the width of the
+/// letters' stems between whole pixels so has its far edge antialiased
+/// as theirs is, and no fill with an edge between device pixels (which
+/// the layout review's `off-pixel` holds against it: the live lint,
+/// 2026-11-29).
+fn covered_rect(g: &mut Painter, s: f32, l: f32, t: f32, r: f32, b: f32, color: Hsla) {
+    if r <= l || b <= t {
+        return;
+    }
+    for (x0, x1, across) in covered_spans(l, r) {
+        for (y0, y1, down) in covered_spans(t, b) {
+            let k = across * down;
+            if k > 0.004 {
+                rect(g, point(px(x0 / s), px(y0 / s)), point(px(x1 / s), px(y1 / s)), if k >= 0.999 { color } else { color.opacity(k) });
+            }
+        }
+    }
+}
+
+/// A drawn key symbol's strokes at the scale `s`, in device pixels: whole
+/// pixels at a whole scale (as the letters' stems are drawn there), the
+/// stem's own width between.
+fn key_stroke(s: f32) -> f32 {
+    if (s - s.round()).abs() < 1e-3 { (KEY_STEM * s).round().max(1.0) } else { (KEY_STEM * s).max(1.0) }
+}
+
+impl KeySymbol {
+    /// The symbol `part` of a combination is, if the kit draws it.
+    pub fn of(part: &str) -> Option<KeySymbol> {
+        Some(match part {
+            "⌘" => KeySymbol::Command,
+            "⇧" => KeySymbol::Shift,
+            "⌥" => KeySymbol::Option,
+            "⌃" => KeySymbol::Control,
+            "←" => KeySymbol::Left,
+            "→" => KeySymbol::Right,
+            "↑" => KeySymbol::Up,
+            "↓" => KeySymbol::Down,
+            "-" | "−" => KeySymbol::Minus,
+            _ => return None,
+        })
+    }
+
+    /// Its width, in points (it's as tall as the capitals).
+    pub fn width(self) -> f32 {
+        PLAIN_SIZE
+            * CAP_HEIGHT
+            * match self {
+                // (The four modifiers one advance, so ⌃⌥⇧⌘ reads as one
+                // even run: ⌃ and ⇧ narrower than ⌘ and ⌥ wider, the
+                // caret read as the odd one out: Opus's look, 2026-11-29.
+                // The arrows a little narrower than they were, so ← in a
+                // menu's column runs on no more than a point past an S:
+                // Opus's and Neon's looks, 2026-11-28.)
+                KeySymbol::Command | KeySymbol::Shift | KeySymbol::Option | KeySymbol::Control => MODIFIER_ADVANCE,
+                KeySymbol::Left | KeySymbol::Right => 0.9,
+                KeySymbol::Up | KeySymbol::Down => 0.8,
+                KeySymbol::Minus => 0.62,
+            }
+    }
+
+    /// Draws it in `color`, its right edge at `right` and its foot on
+    /// `baseline` (a text's, on a device pixel). Returns its left edge.
+    pub fn paint(self, g: &mut Painter, right: Pixels, baseline: Pixels, color: Hsla) -> Pixels {
+        let s = g.scale_factor();
+        // Its box in whole device pixels; its strokes as heavy as the
+        // letters' stems beside it: whole pixels at a whole scale, where
+        // the letters' are, else the stem's own width, each stroke's edge
+        // that lines up with the box on a pixel and its other edge
+        // antialiased. (Rounded to whole pixels, they were a third
+        // heavier than the letters at 1.5×, a fifth lighter at 1.25×:
+        // Opus's look, 2026-11-28.)
+        let w = (self.width() * s).round().max(3.0);
+        let h = (PLAIN_SIZE * CAP_HEIGHT * s).round().max(3.0);
+        let t = key_stroke(s);
+        let x1 = (f32::from(right) * s + 0.01).floor();
+        let (x0, y1) = (x1 - w, (f32::from(baseline) * s).round());
+        let y0 = y1 - h;
+        let at = |x: f32, y: f32| point(px(x / s), px(y / s));
+        // (Its edges where it's given them: the box's and whole pixels,
+        // or a stroke's width from one, drawn on whole pixels all the
+        // same: `covered_rect`.)
+        let bar = |g: &mut Painter, l: f32, t0: f32, r: f32, b: f32| covered_rect(g, s, l, t0, r, b, color);
+        let shape = |g: &mut Painter, contours: &[Vec<(f32, f32)>]| {
+            let mut path = PathBuilder::fill();
+            for c in contours {
+                path.add_polygon(&c.iter().map(|&(x, y)| at(x, y)).collect::<Vec<_>>(), true);
+            }
+            if let Ok(path) = path.build() {
+                g.paint_path(path, color);
+            }
+        };
+        match self {
+            KeySymbol::Command => {
+                // A square whose sides run on into a loop at each corner,
+                // three quarters of a ring: the lines on whole pixels, the
+                // loops' radius a half pixel so (two of them and the
+                // square between, as wide as a loop) they meet the lines.
+                // (Where that leaves a loop's hole or the square under two
+                // device pixels, a little larger, over its foot's room to
+                // its left and above the capitals as a round letter is:
+                // at 1× and 1.25× its loops all but closed, the whole
+                // denser than the symbols beside it: Neon's look,
+                // 2026-11-29.)
+                let (n, r) = command_box(w.min(h), t, s);
+                let (l, tp) = if n > w.min(h) { (x1 - n, y1 - n) } else { (x0 + ((w - n) / 2.0).floor(), y0 + ((h - n) / 2.0).floor()) };
+                let (cl, cr) = (l + t / 2.0 + r, l + n - t / 2.0 - r);
+                let (ct, cb) = (tp + t / 2.0 + r, tp + n - t / 2.0 - r);
+                // (The sides, a pixel on into each loop's end so no seam
+                // opens where they meet.)
+                bar(g, cl.floor(), tp + 2.0 * r, cr.ceil(), tp + 2.0 * r + t);
+                bar(g, cl.floor(), tp + n - 2.0 * r - t, cr.ceil(), tp + n - 2.0 * r);
+                bar(g, l + 2.0 * r, ct.floor(), l + 2.0 * r + t, cb.ceil());
+                bar(g, l + n - 2.0 * r - t, ct.floor(), l + n - 2.0 * r, cb.ceil());
+                let quarter = std::f32::consts::FRAC_PI_2;
+                // (Each loop open towards the square: from 12 o'clock,
+                // clockwise, where the ring starts and goes three
+                // quarters round.)
+                for (cx, cy, start) in [(cl, ct, 2.0), (cr, ct, 3.0), (cr, cb, 0.0), (cl, cb, 1.0)] {
+                    g.paint_sector(at(cx, cy), px((r - t / 2.0) / s), px((r + t / 2.0) / s), start * quarter, 3.0 * quarter, color);
+                }
+            }
+            KeySymbol::Shift => {
+                // An arrow up drawn as its outline: its head across the
+                // box, its stem half as wide, the line `t` all round.
+                let (stem, shoulder) = ((w * 0.27).round(), (h * 0.52).round());
+                let outer = vec![(x0 + w / 2.0, y0), (x0 + w, y0 + shoulder), (x0 + w - stem, y0 + shoulder), (x0 + w - stem, y1), (x0 + stem, y1), (x0 + stem, y0 + shoulder), (x0, y0 + shoulder)];
+                let mut inner = inset_polygon(&outer, t);
+                inner.reverse();
+                shape(g, &[outer, inner]);
+            }
+            KeySymbol::Option => {
+                // A line along the top's left, slanting down to run along
+                // the foot to the right; a line apart along the top's right.
+                let (a, b, c) = ((x0 + w * 0.36).round(), (x0 + w * 0.64).round(), (x0 + w * 0.6).round());
+                let slant = t * ((b - a).powi(2) + h * h).sqrt() / h;
+                bar(g, x0, y0, a, y0 + t);
+                bar(g, b, y1 - t, x1, y1);
+                bar(g, c.max((a + slant + t).round()), y0, x1, y0 + t);
+                shape(g, &[vec![(a - slant, y0), (a, y0), (b + slant, y1), (b, y1)]]);
+            }
+            KeySymbol::Control => {
+                // A caret across the box, as tall as three fifths of the
+                // capitals and in the middle of them, its strokes as heavy
+                // to the eye as the straight ones beside it: a slanting
+                // line of a stem's width is spread over two pixels at 1×,
+                // greyer (a small thin caret high over the line, the odd
+                // one out of ⌃⌥⇧⌘: Opus's look, 2026-11-29).
+                let t = slant_stroke(t, s);
+                let half = w / 2.0;
+                let tall = (h * 0.6).round();
+                // (A little over the capitals' middle, as macOS sets it:
+                // in their middle, it read as sitting low beside ⌥, ⇧, ⌘
+                // and the arrows, its weight in its arms: Neon's look,
+                // 2026-11-29.)
+                let top = y0 + ((h - tall) * 0.25).round();
+                let tip = top + (t / 2.0) * (half * half + tall * tall).sqrt() / half;
+                shape(g, &[stroked(&[(x0 + t / 2.0, top + tall), (x0 + half, tip), (x1 - t / 2.0, top + tall)], t)]);
+            }
+            KeySymbol::Left | KeySymbol::Right => {
+                // A shaft across the middle, on whole pixels, and a head
+                // of two strokes at right angles to each other.
+                let mid = ((y0 + y1) / 2.0 - t / 2.0).round();
+                let head = (h * 0.42).round();
+                let reach = t * std::f32::consts::FRAC_1_SQRT_2;
+                let (tip, back) = if self == KeySymbol::Left { (x0 + reach, 1.0) } else { (x1 - reach, -1.0) };
+                // (The shaft from the head's point to the box's far side.)
+                let (l, r) = if self == KeySymbol::Left { (x0 + t, x1) } else { (x0, x1 - t) };
+                bar(g, l, mid, r, mid + t);
+                let c = mid + t / 2.0;
+                shape(g, &[stroked(&[(tip + back * head, c - head), (tip, c), (tip + back * head, c + head)], t)]);
+            }
+            KeySymbol::Up | KeySymbol::Down => {
+                let mid = ((x0 + x1) / 2.0 - t / 2.0).round();
+                let head = (w * 0.5 - t / 2.0).round().max(2.0);
+                let reach = t * std::f32::consts::FRAC_1_SQRT_2;
+                let (tip, back) = if self == KeySymbol::Up { (y0 + reach, 1.0) } else { (y1 - reach, -1.0) };
+                let (top, foot) = if self == KeySymbol::Up { (y0 + t, y1) } else { (y0, y1 - t) };
+                bar(g, mid, top, mid + t, foot);
+                let c = mid + t / 2.0;
+                shape(g, &[stroked(&[(c - head, tip + back * head), (c, tip), (c + head, tip + back * head)], t)]);
+            }
+            KeySymbol::Minus => {
+                // At the height of a plus's bar, as wide as the box.
+                let y = (y1 - h * 0.47 - t / 2.0).round();
+                bar(g, x0, y, x1, y + t);
+            }
+        }
+        px(x0 / s)
+    }
+}
+
+/// The point where the line through `a` going `da` meets the one through
+/// `b` going `db` (None: they're parallel).
+fn meet(a: (f32, f32), da: (f32, f32), b: (f32, f32), db: (f32, f32)) -> Option<(f32, f32)> {
+    let cross = da.0 * db.1 - da.1 * db.0;
+    if cross.abs() < 1e-6 {
+        return None;
+    }
+    let k = ((b.0 - a.0) * db.1 - (b.1 - a.1) * db.0) / cross;
+    Some((a.0 + k * da.0, a.1 + k * da.1))
+}
+
+/// The direction from `a` to `b`, a unit long.
+fn heading(a: (f32, f32), b: (f32, f32)) -> (f32, f32) {
+    let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+    let l = (dx * dx + dy * dy).sqrt().max(1e-6);
+    (dx / l, dy / l)
+}
+
+/// The polygon `points` (closed) with each side moved `by` inwards, the
+/// corners where the moved sides meet: its outline's inner edge.
+fn inset_polygon(points: &[(f32, f32)], by: f32) -> Vec<(f32, f32)> {
+    let n = points.len();
+    // (Which way is in: by the polygon's winding on the screen.)
+    let area: f32 = (0..n).map(|i| points[i].0 * points[(i + 1) % n].1 - points[(i + 1) % n].0 * points[i].1).sum();
+    let k = by * area.signum();
+    let side = |i: usize| heading(points[i], points[(i + 1) % n]);
+    (0..n)
+        .map(|i| {
+            let (d0, d1) = (side((i + n - 1) % n), side(i));
+            let a = (points[i].0 - d0.1 * k, points[i].1 + d0.0 * k);
+            let b = (points[i].0 - d1.1 * k, points[i].1 + d1.0 * k);
+            meet(a, d0, b, d1).unwrap_or(a)
+        })
+        .collect()
+}
+
+/// The outline of the open line through `points` drawn `width` wide:
+/// square ends, mitred corners.
+fn stroked(points: &[(f32, f32)], width: f32) -> Vec<(f32, f32)> {
+    let n = points.len();
+    let half = width / 2.0;
+    let side = |sign: f32| -> Vec<(f32, f32)> {
+        (0..n)
+            .map(|i| {
+                let off = |d: (f32, f32)| (points[i].0 - d.1 * half * sign, points[i].1 + d.0 * half * sign);
+                if i == 0 {
+                    off(heading(points[0], points[1]))
+                } else if i == n - 1 {
+                    off(heading(points[n - 2], points[n - 1]))
+                } else {
+                    let (d0, d1) = (heading(points[i - 1], points[i]), heading(points[i], points[i + 1]));
+                    meet(off(d0), d0, off(d1), d1).unwrap_or_else(|| off(d0))
+                }
+            })
+            .collect()
+    };
+    let mut outline = side(1.0);
+    outline.extend(side(-1.0).into_iter().rev());
+    outline
+}
 
 thread_local! {
     static LIFTS: std::cell::RefCell<std::collections::HashMap<char, f32>> = Default::default();
@@ -892,7 +1295,17 @@ fn combo_parts(label: &str) -> Vec<String> {
         }
     }
     if !run.is_empty() {
-        parts.push(run);
+        // (A key named after the run's last `+` or space is its own part,
+        // as `combo_split` makes it for a menu's column: "Ctrl+-" draws
+        // its minus as `KeySymbol::Minus` there and here alike, not the
+        // face's hair-thin hyphen: Neon's review, 2026-11-28.)
+        let (mods, key) = combo_split(&run);
+        if !mods.is_empty() && KeySymbol::of(key).is_some() {
+            parts.push(mods.to_owned());
+            parts.push(key.to_owned());
+        } else {
+            parts.push(run);
+        }
     }
     parts
 }
@@ -1652,9 +2065,15 @@ pub fn dot(g: &mut Painter, center: Point<Pixels>, across: f32, color: Hsla) {
 /// half of line in whole device pixels (a thing being done, where a
 /// light would be: `widgets::ring_of`, and a list's cell).
 pub fn ring(g: &mut Painter, center: Point<Pixels>, across: f32, color: Hsla) {
+    ring_of_width(g, center, across, 1.5, color);
+}
+
+/// [`ring`] with a line `width` points wide (whole device pixels): the
+/// waiting light's, two points, hollow in the middle (`widgets::Light`).
+pub fn ring_of_width(g: &mut Painter, center: Point<Pixels>, across: f32, width: f32, color: Hsla) {
     let s = g.scale_factor();
     let r = snap_centred(g, center, across, across);
-    let line = (1.5 * s).round().max(1.0) / s;
+    let line = (width * s).round().max(1.0) / s;
     g.paint_quad(olo_interface::quad(r, r.size.width / 2.0, olo_interface::transparent_black(), px(line), color, olo_interface::BorderStyle::Solid));
 }
 
@@ -1689,11 +2108,50 @@ pub fn minimize_mark(g: &mut Painter, center: Point<Pixels>, across: f32, color:
 /// A close ×, `across` points across centred on `center`, its strokes
 /// as thick as a tab's close × has them (one look for × in Olo: a
 /// tab's, a glyph button's).
+///
+/// At a whole-number scale it is drawn on whole pixels, as the marks beside
+/// it are (a tab strip's +, a split mark): each diagonal a run of pixels a
+/// row, one pixel wide at 1×, three at 2×, so it is as crisp as they are
+/// (antialiased, at 1× it "reads softer than the crisp marks beside it …
+/// at whole-number scales, draw the cross on whole pixels": Opus 5.5's
+/// look at Rex's floating pane, 2026-11-27). Between them, antialiased.
 pub fn close_mark(g: &mut Painter, center: Point<Pixels>, across: f32, color: Hsla) {
+    let s = g.scale_factor();
+    if (s - s.round()).abs() < 1e-3 && s >= 1.0 {
+        let n = (across * s).round().max(3.0) as i32;
+        let k = snap_centred(g, center, n as f32 / s, n as f32 / s);
+        for (y, from, to) in cross_runs(n, s.round() as i32 - 1) {
+            let at = |x: i32| px(f32::from(k.left()) + x as f32 / s);
+            let top = px(f32::from(k.top()) + y as f32 / s);
+            rect(g, point(at(from), top), point(at(to), top + px(1.0 / s)), color);
+        }
+        return;
+    }
     let k = snap_centred(g, center, across, across);
-    let w = px((1.3 * g.scale_factor()).max(1.2) / g.scale_factor());
+    let w = px((1.3 * s).max(1.2) / s);
     g.paint_segment(k.origin, k.bottom_right(), w, true, color);
     g.paint_segment(point(k.right(), k.top()), point(k.left(), k.bottom()), w, true, color);
+}
+
+/// The pixels of an × `n` pixels square, as runs along each row: (row,
+/// first pixel, the one after the last), each diagonal's pixels those
+/// within `band` of it across, the two runs of a row made one where they
+/// meet (a see-through colour would show the crossing darker drawn
+/// twice).
+fn cross_runs(n: i32, band: i32) -> Vec<(i32, i32, i32)> {
+    let mut runs = Vec::with_capacity(2 * n as usize);
+    for y in 0..n {
+        let a = ((y - band).max(0), (y + band + 1).min(n));
+        let b = ((n - 1 - y - band).max(0), (n - y + band).min(n));
+        let (first, second) = if a.0 <= b.0 { (a, b) } else { (b, a) };
+        if second.0 <= first.1 {
+            runs.push((y, first.0, first.1.max(second.1)));
+        } else {
+            runs.push((y, first.0, first.1));
+            runs.push((y, second.0, second.1));
+        }
+    }
+    runs
 }
 
 /// A pane and the line a split would draw across it, centred on
@@ -1736,6 +2194,53 @@ pub fn paint_swatch(g: &mut Painter, b: Bounds<Pixels>, color: Hsla, p: &Palette
 
 #[cfg(test)]
 mod tests {
+
+    /// Keys down a menu's column stand in one column whatever the key:
+    /// the modifiers' right edge as far from the column's right before a
+    /// drawn key as before a letter (Neon's look, 2026-11-29: ⌘ before −
+    /// and ↑ a point left of ⌘ before = and 0).
+    #[test]
+    fn modifiers_stand_in_one_column() {
+        let font = ui_font(FontWeight::NORMAL);
+        let from_right = |keys: &str| {
+            let (before, key) = combo_split(keys);
+            let parts = combo_parts(before);
+            let last = parts.last().map(|l| l.as_str());
+            key_cell(last, key, &font) + last.map_or(0.0, |l| part_gap(l, "W"))
+        };
+        let ruled = from_right("⌘=");
+        for keys in ["⌘−", "⌘0", "⌥⌘S", "⇧⌘↑", "⇧⌘↓", "⌃⌥⇧⌘F", "⌘,", "⇧⌘/", "⌘W"] {
+            assert_eq!(from_right(keys), ruled, "{keys}");
+        }
+        // (A drawn key keeps its two points after a drawn symbol: its
+        // bearing in the cell.)
+        assert_eq!(key_bearing(Some("⌥"), "←"), 1.0);
+        assert_eq!(key_bearing(Some("⌘"), "S"), 0.0);
+        assert_eq!(key_bearing(None, "←"), 0.0);
+    }
+
+    /// ⌘'s loops and the square between them keep two device pixels of
+    /// room at every scale, a pixel larger at most than its box; the four
+    /// modifiers share one advance (Neon's and Opus's looks, 2026-11-29).
+    #[test]
+    fn command_keeps_its_loops_open() {
+        for s in [1.0f32, 1.25, 1.5, 1.75, 2.0] {
+            let w = (KeySymbol::Command.width() * s).round();
+            let h = (PLAIN_SIZE * CAP_HEIGHT * s).round();
+            let t = key_stroke(s);
+            let (n, r) = command_box(w.min(h), t, s);
+            let hole = 2.0 * r - t;
+            let inside = n - 2.0 * (2.0 * r + t);
+            assert!(hole >= 2.0 - 1e-3, "{s}×: a loop's hole {hole}");
+            assert!(inside >= 2.0 - 1e-3, "{s}×: inside the square {inside}");
+            assert!(n - w.min(h) <= 1.0, "{s}×: {n} for a box of {}", w.min(h));
+        }
+        let advance = KeySymbol::Command.width();
+        for k in [KeySymbol::Shift, KeySymbol::Option, KeySymbol::Control] {
+            assert_eq!(k.width(), advance, "{k:?}");
+        }
+    }
+
     use super::*;
 
     /// A selection without the keyboard: in a light look six lightness units
@@ -1787,8 +2292,97 @@ mod tests {
         assert_eq!(combo_split("F3"), ("", "F3"));
         assert_eq!(combo_split("⌃⌥↵,   ⌃⌥⌘Z  Z"), ("⌃⌥↵,   ⌃⌥⌘Z  ", "Z"));
         assert_eq!(combo_split(""), ("", ""));
-        // A symbol and what follows sit a point closer; letters of one run don't.
-        assert!(combo_kerned("⌘", "M") && combo_kerned("⌃⌥", "←") && !combo_kerned("Z  ", "V") && !combo_kerned("Ctrl+", "Q") && !combo_kerned("", "F3"));
+        // A combination's parts, as `key_combo` draws them, the key a
+        // symbol of its own as in a menu's column: "Ctrl+-"'s minus.
+        assert_eq!(combo_parts("Ctrl+-"), ["Ctrl+", "-"]);
+        assert_eq!(combo_parts("Alt+-"), ["Alt+", "-"]);
+        assert_eq!(combo_parts("⌘-"), ["⌘", "-"]);
+        assert_eq!(combo_parts("Ctrl+Q"), ["Ctrl+Q"]);
+        assert_eq!(combo_parts("⌥⌘S"), ["⌥", "⌘", "S"]);
+        // Room between two drawn symbols, less beside letters, none within
+        // a run of letters.
+        assert_eq!(part_gap("⇧", "⌘"), 2.0);
+        assert_eq!((part_gap("⌘", "M"), part_gap("⌃", "↵")), (1.0, 1.0));
+        assert_eq!((part_gap("Z  ", "V"), part_gap("Ctrl+", "Q")), (0.0, 0.0));
+    }
+
+    /// A drawn key symbol's strokes are as heavy as a letter's stem at
+    /// every scale, within a twentieth of a point: whole pixels at whole
+    /// scales, the stem's own width between (rounded to whole pixels
+    /// they were 1.33 points at 1.5× and 0.8 at 1.25×: Opus's look,
+    /// 2026-11-28).
+    #[test]
+    fn key_symbols_are_as_heavy_as_the_letters_at_every_scale() {
+        for s in [1.0f32, 1.25, 1.5, 1.75, 2.0] {
+            let points = key_stroke(s) / s;
+            assert!((points - KEY_STEM).abs() <= 0.051, "{points} points at {s}×");
+        }
+        assert_eq!([key_stroke(1.0), key_stroke(2.0)], [1.0, 2.0], "whole pixels at whole scales");
+    }
+
+    /// A stroke between whole pixels is drawn on them: the pixels it covers
+    /// whole, and the one its far edge crosses as much as it covers.
+    #[test]
+    fn a_stroke_between_pixels_is_drawn_on_whole_ones() {
+        let stem = covered_spans(10.0, 11.575);
+        assert_eq!((stem.len(), stem[0], (stem[1].0, stem[1].1)), (2, (10.0, 11.0, 1.0), (11.0, 12.0)));
+        assert!((stem[1].2 - 0.575).abs() < 1e-4, "{stem:?}");
+        assert_eq!(covered_spans(10.0, 12.0), vec![(10.0, 12.0, 1.0)]);
+        assert_eq!(covered_spans(9.5, 10.25), vec![(9.0, 10.0, 0.5), (10.0, 11.0, 0.25)]);
+        assert_eq!(covered_spans(3.25, 3.75), vec![(3.0, 4.0, 0.5)]);
+        // (Every span on whole pixels.)
+        for (a, z) in [(0.3f32, 7.9f32), (2.0, 3.6), (5.5, 5.75)] {
+            assert!(covered_spans(a, z).iter().all(|&(f, t, k)| f.fract() == 0.0 && t.fract() == 0.0 && k > 0.0 && k <= 1.0));
+        }
+    }
+
+    /// A pixel ×: each row's pixels on its two diagonals, the middle row's
+    /// one run, mirrored top to bottom and side to side, each pixel once.
+    #[test]
+    fn a_cross_on_whole_pixels() {
+        let runs = cross_runs(7, 0);
+        assert_eq!(runs.iter().filter(|r| r.0 == 0).copied().collect::<Vec<_>>(), [(0, 0, 1), (0, 6, 7)]);
+        assert_eq!(runs.iter().filter(|r| r.0 == 3).copied().collect::<Vec<_>>(), [(3, 3, 4)]);
+        assert_eq!(runs.iter().map(|r| r.2 - r.1).sum::<i32>(), 13);
+        // (At 2×: three pixels a row across each diagonal, fourteen
+        // square, the same either way up and either way round.)
+        let runs = cross_runs(14, 1);
+        let pixels: std::collections::HashSet<(i32, i32)> = runs.iter().flat_map(|&(y, a, b)| (a..b).map(move |x| (x, y))).collect();
+        assert_eq!(pixels.len(), runs.iter().map(|r| (r.2 - r.1) as usize).sum::<usize>(), "no pixel twice");
+        for &(x, y) in &pixels {
+            assert!(pixels.contains(&(13 - x, y)) && pixels.contains(&(x, 13 - y)), "({x}, {y}) mirrored");
+        }
+        assert!(runs.iter().filter(|r| r.0 == 0).all(|r| r.2 - r.1 == 2), "{runs:?}");
+    }
+
+    /// The symbols the kit draws itself, and those it takes from the face.
+    #[test]
+    fn the_key_symbols_drawn() {
+        for (part, symbol) in
+            [("⌘", KeySymbol::Command), ("⇧", KeySymbol::Shift), ("⌥", KeySymbol::Option), ("⌃", KeySymbol::Control), ("←", KeySymbol::Left), ("↓", KeySymbol::Down), ("-", KeySymbol::Minus)]
+        {
+            assert_eq!(KeySymbol::of(part), Some(symbol), "{part}");
+        }
+        for part in ["⌫", "↵", "M", "F3", "Ctrl+"] {
+            assert_eq!(KeySymbol::of(part), None, "{part}");
+        }
+    }
+
+    /// An outline's inner edge: each side moved in, its corners where
+    /// they meet (a square either way round); a line drawn wide: its two
+    /// sides, square ends, a mitre at its corner.
+    #[test]
+    fn outlines_moved_in_and_lines_drawn_wide() {
+        let square = [(0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (0.0, 10.0)];
+        let close = |a: (f32, f32), b: (f32, f32)| (a.0 - b.0).abs() < 1e-4 && (a.1 - b.1).abs() < 1e-4;
+        let inner = inset_polygon(&square, 1.0);
+        assert!(inner.iter().zip([(1.0, 1.0), (9.0, 1.0), (9.0, 9.0), (1.0, 9.0)]).all(|(a, b)| close(*a, b)), "{inner:?}");
+        let mut backwards = square;
+        backwards.reverse();
+        assert!(inset_polygon(&backwards, 1.0).iter().all(|p| p.0 > 0.5 && p.0 < 9.5 && p.1 > 0.5 && p.1 < 9.5));
+        let corner = stroked(&[(0.0, 0.0), (10.0, 0.0), (10.0, 10.0)], 2.0);
+        assert_eq!(corner.len(), 6);
+        assert!(close(corner[0], (0.0, 1.0)) && close(corner[1], (9.0, 1.0)) && close(corner[4], (11.0, -1.0)) && close(corner[5], (0.0, -1.0)), "{corner:?}");
     }
 
     /// Cut short, a text ends at a word, never at the space, dash or stop

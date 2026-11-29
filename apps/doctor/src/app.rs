@@ -35,7 +35,7 @@ use olo_kit::{
     div, icons,
     instance::{self, Launch},
     metrics as m, px, style, theme,
-    widgets::{Button, CheckBox, LinkButton, MENU_MARK_ROOM, PaneSwitch, ScrollView, StringView, Tag, button_width, link_button_width},
+    widgets::{Button, CheckBox, DEFAULT_RING, LinkButton, MENU_MARK_ROOM, PaneSwitch, ScrollView, StringView, Tag, button_width, link_button_width},
 };
 use serde::{Deserialize, Serialize};
 
@@ -167,11 +167,6 @@ struct FooterFit {
     under: bool,
 }
 
-/// A default button's ring, outside its face: the face is set in by it
-/// at the footer's end, so the ring ends where everything else does
-/// (Opus's review, 2026-11-28).
-const DEFAULT_RING: f32 = 3.0;
-
 /// [`FooterFit`] for a footer `room` wide, `beside` of it beside Check
 /// Again; the links `links_w` wide, Choose ▾ `menu_w`, the button `act`
 /// (its own width, by the rule every button has, its ring's room after
@@ -214,8 +209,11 @@ fn footer(
     let any = counts.iter().any(|(_, n, _)| *n > 0);
     let beside = room - button_width("Check Again", false) - m::SPACING;
     let menu_w = link_button_width(olo_kit::words::tr("Choose")) + MENU_MARK_ROOM;
-    let fit = footer_fit(room, beside, chosen::choose_width(counts), menu_w, button_width(&label, false) + DEFAULT_RING);
-    let act = div().mr(px(DEFAULT_RING)).child(Button::new(label).id("chosen-act").default(any && enabled).enabled(any && enabled).on_click(on_act));
+    // (The button with its ring's room each side, which the kit keeps in
+    // its row (`widgets::DEFAULT_RING`): the default always, its ring
+    // dimmed with it, so nothing moves as it counts, as `chosen::act`.)
+    let fit = footer_fit(room, beside, chosen::choose_width(counts), menu_w, button_width(&label, false) + 2.0 * DEFAULT_RING);
+    let act = Button::new(label).id("chosen-act").default(true).enabled(any && enabled).on_click(on_act);
     let choose = if fit.menu { chosen::choose_menu("chosen", counts, enabled, on_choice) } else { chosen::choose("chosen", counts, enabled, on_choice) };
     let (over, beside_act) = if fit.links_over { (Some(div().flex().justify_end().child(choose).into_element()), None) } else { (None, Some(choose)) };
     let group = div().flex().items_center().gap(px(m::SPACING)).children(beside_act).child(act);
@@ -225,7 +223,11 @@ fn footer(
     if fit.under {
         rows.child(div().flex().child(check_again)).child(div().flex().justify_end().child(group)).into_element()
     } else {
-        rows.child(div().flex().items_center().gap(px(m::SPACING)).child(check_again).child(div().flex_1()).child(group)).into_element()
+        // (Check Again at the left, the group at the right, one gap at
+        // least between: as `footer_fit` counts them. A spacer between
+        // them was a second gap, and a row that just fit ran 12 points
+        // over: Astra's review, 2026-11-29.)
+        rows.child(div().flex().items_center().justify_between().gap(px(m::SPACING)).child(check_again).child(group)).into_element()
     }
 }
 
@@ -1445,8 +1447,8 @@ mod tests {
     /// widest it can say; wider still, all on one row.
     #[test]
     fn the_footer_keeps_one_row() {
-        // ("Fix 10", 80 points, and its ring's 3 after it.)
-        let act = 80.0 + DEFAULT_RING;
+        // ("Fix 10", 80 points, and its ring's room each side.)
+        let act = 80.0 + 2.0 * DEFAULT_RING;
         let third = footer_fit(317.0, 207.0, 330.0, 54.0, act);
         assert_eq!(third, FooterFit { links_over: false, links_beside: false, menu: true, under: false });
         // (Its own width: at 560 all of it on one row, the links beside.)
@@ -1455,6 +1457,37 @@ mod tests {
         assert_eq!(footer_fit(900.0, 790.0, 330.0, 54.0, act), FooterFit { links_over: false, links_beside: true, menu: false, under: false });
         // Narrower than even that: a row of its own, under Check Again.
         assert!(footer_fit(220.0, 110.0, 330.0, 54.0, act).under);
+    }
+
+    /// A footer just wide enough for Check Again, a gap, Choose ▾, a gap
+    /// and its button lays out within its width: the button ends at its
+    /// right edge, not a gap past it (Astra's review, 2026-11-29).
+    #[test]
+    fn the_footer_at_its_least_one_row_fits_its_width() {
+        use olo_kit::{Cx, IntoElement as _, ParentElement as _, Styled as _, View, WindowOptions, div, lint::Lint};
+        struct Footered {
+            room: f32,
+        }
+        impl View for Footered {
+            type Message = ();
+            fn body(&mut self, _: &mut Cx<Self>) -> Element {
+                // (Many to choose, so the links go over the row.)
+                let counts = [(KINDS[0], 30, 30), (KINDS[2], 40, 40), (KINDS[1], 50, 50)];
+                div().p(px(16.0)).child(div().w(px(self.room)).child(footer(&counts, true, self.room, Button::new("Check Again").id("check-again"), |_, _| {}, |_, _| {}))).into_element()
+            }
+        }
+        let counts: [chosen::Count<'static>; 3] = [(KINDS[0], 30, 30), (KINDS[2], 40, 40), (KINDS[1], 50, 50)];
+        let checked: Vec<(&Kind, usize)> = counts.iter().map(|&(k, n, _)| (k, n)).collect();
+        let act = button_width(&chosen::label(&checked), false) + 2.0 * DEFAULT_RING;
+        let menu_w = link_button_width(olo_kit::words::tr("Choose")) + MENU_MARK_ROOM;
+        let room = button_width("Check Again", false) + m::SPACING + menu_w + m::SPACING + act;
+        let fit = footer_fit(room, room - button_width("Check Again", false) - m::SPACING, chosen::choose_width(&counts), menu_w, act);
+        assert!(fit.menu && !fit.under, "the case asked for: {fit:?}");
+        let mut lint = Lint::new();
+        let (_, nodes) = lint.trees(&WindowOptions::new("Footer", room + 32.0, 160.0), move |_| Footered { room }).remove(0);
+        let button = nodes.iter().find(|n| n.role == "Button" && n.name.as_deref().is_some_and(|l| l.starts_with(olo_kit::words::tr("Fix")))).unwrap_or_else(|| panic!("the button: {nodes:#?}"));
+        let right = button.x + button.width + DEFAULT_RING;
+        assert!(right <= 16.0 + room + 0.5, "the button ends at {right}, the footer at {}", 16.0 + room);
     }
 
     /// What the window shows has its apostrophes curled; a quoted word

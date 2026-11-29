@@ -184,6 +184,10 @@ pub const APP_KEYS: &[AppKey] = &[
     // Token Pool's is its own, "Read Quota Now"; StyledEdit's Print).
     k("app.refresh", None, "refresh", "Refresh", &["Cmd+R"], &["F5"], &["Alt+R"]),
     k("app.print", None, "print", "Print", &["Cmd+P"], &["Ctrl+P"], &["Alt+P"]),
+    // The app's settings in Preferences: its first menu's first settings
+    // item (the kit's `Menu::app_items`), ⌘, as on a Mac ("It's the key
+    // people try first": Opus 5.5's look at the first menu, 2026-11-27).
+    k("app.settings", None, "app-settings", "The app's settings", &["Cmd+Comma"], &["Ctrl+Comma"], &["Alt+Comma"]),
     // Go ▸ Back and Forward, wherever an app shows one place after another
     // (`olo_kit::history`): the platform's (a browser's and Finder's ⌘[ and
     // ⌘], Explorer's Alt+← and Alt+→), as Tracker's and Logs' have been.

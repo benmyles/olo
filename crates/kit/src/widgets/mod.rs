@@ -41,8 +41,8 @@ pub use alert::{
 };
 pub use banner::{Banner, Tone, banner_back, banner_height, countdown_box, verdict_mark};
 pub use buttons::{
-    ArrowButton, Button, CheckBox, DEFAULT_RING, GLYPH_BUTTON, Glyph, GlyphButton, LinkButton, MENU_MARK_ROOM, PaneSwitch, RadioButton, SMALL_BUTTON_HEIGHT, button_face, button_width, check_box_look,
-    link_button_width,
+    ArrowButton, Button, CheckBox, DEFAULT_RING, GLYPH_BUTTON, Glyph, GlyphButton, LinkButton, MENU_MARK_ROOM, PaneSwitch, RadioButton, SMALL_BUTTON_HEIGHT, TEXT_BUTTON_PAD, TextButton, button_face,
+    button_width, check_box_look, glyph_inset, link_button_width, text_button_width,
 };
 pub use charts::{CellGrid, Graph, GridCell, LegendItem, SPECTRUM_LABELS, Series, Spectrum, SpectrumSeries, legend, legend_height, nice_ceiling};
 pub use color::{ColorControl, ColorWell, color_control_height};
@@ -51,9 +51,9 @@ pub use find_bar::{find_bar, find_said};
 pub use image_view::{ImageView, image_view};
 pub use indicator::{INDICATOR_GAP, Indicator, indicators};
 pub use key_hint::KeyHint;
-pub use light::{LIGHT, Light, busy_of, light, light_of, ring_of};
+pub use light::{LIGHT, Light, busy_of, light, light_of, paint as paint_light, paint_busy, ring_of};
 pub use list::{Cell, Column, ColumnListView, HEADER_HEIGHT, ListModel, list_height};
-pub use menu_field::{MenuField, NONE_CHOSEN, divider_for};
+pub use menu_field::{MenuField, NONE_CHOSEN, divider_for, line_up};
 pub use month::MonthGrid;
 pub use picture_text::TextLine;
 pub use scroll::{SCROLL_BAR, ScrollBar, ScrollView};
@@ -62,7 +62,7 @@ pub use side_pane::{Front, Panes, SidePane, side_divider, side_divider_within};
 pub use sidebar::Sidebar;
 pub use slider::Slider;
 pub use slim_scroll::{SLIM_BAR, SLIM_NEAR, SlimScrollBar};
-pub use status::{StatusBar, level_bar};
+pub use status::{BASELINE_TO_BAR, STATUS_GAP, StatusBar, level_bar};
 pub use strip::{STRIP_FADED, STRIP_HEIGHT, STRIP_ROW, STRIP_SIDE_HEAD, STRIP_SIDE_MAX, STRIP_SIDE_MIN, STRIP_SIDE_WIDTH, StripAction, StripGroup, StripTab, TabStrip};
 pub use tabs::{TAB_HEIGHT, TabView, tabs_width};
 pub use text_control::TextControl;
@@ -71,4 +71,4 @@ pub use text_view::{TextView, text_view};
 pub use thumbs::{Thumbnail, ThumbnailPicker};
 pub use timeline::Timeline;
 pub use toolbar::{TOOL, ToolBar};
-pub use views::{BBox, EmptyState, Separator, StringView, Tag, heading, separator};
+pub use views::{BBox, EmptyState, Separator, StringView, Tag, error_mark, heading, inline_error, separator, warning_mark};

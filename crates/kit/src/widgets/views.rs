@@ -1,7 +1,9 @@
 //! Text and grouping: BStringView (a line of text, or a paragraph) and
 //! BBox (an etched frame with its label set into the top edge).
 
-use olo_interface::{AnyElement, Bounds, ClickEvent, Element, FontWeight, Hsla, IntoElement, Painter, ParentElement, Pixels, SharedString, Styled as _, WindowCx, canvas, div, point, px};
+use olo_interface::{
+    AnyElement, Bounds, ClickEvent, Element, FontWeight, Hsla, InteractiveElement as _, IntoElement, Painter, ParentElement, Pixels, SharedString, Styled as _, WindowCx, canvas, div, point, px,
+};
 use olo_kit_base::metrics as m;
 use smallvec::SmallVec;
 
@@ -24,6 +26,8 @@ pub struct StringView {
     beside: Option<f32>,
     /// On a paragraph's line this tall ([`StringView::line`]).
     line: Option<f32>,
+    /// Not told to agents as a label of its own ([`StringView::unlabelled`]).
+    unlabelled: bool,
 }
 
 impl StringView {
@@ -41,6 +45,7 @@ impl StringView {
             size: style::PLAIN_SIZE,
             beside: None,
             line: None,
+            unlabelled: false,
         }
     }
 
@@ -137,6 +142,14 @@ impl StringView {
         self.color = Some(color);
         self
     }
+
+    /// Not told to agents as a label of its own: what holds it says what it
+    /// is (an inline error's words are its "Error"'s name: said twice, a
+    /// query by name found both, Astra's review, 2026-11-29).
+    pub fn unlabelled(mut self) -> Self {
+        self.unlabelled = true;
+        self
+    }
 }
 
 impl IntoElement for StringView {
@@ -154,9 +167,14 @@ impl IntoElement for StringView {
             if mono {
                 d = d.font_family(style::MONO_FONT);
             }
+            // (Its text node is what says it: told so there.)
+            if self.unlabelled {
+                return d.child(self.text.into_element().unlabelled());
+            }
             return d.child(self.text);
         }
         let size = self.size;
+        let said = !self.unlabelled;
         if self.cut {
             let (text, dim, color, beside, words) = (self.text, self.dim, self.color, self.beside, self.cut_words);
             let key = style::key((&text, dim, style::ink_key(color), size.to_bits(), self.bold, mono, beside.map(f32::to_bits), words));
@@ -170,7 +188,9 @@ impl IntoElement for StringView {
                     None if words => style::label_fit_words(g, b.left(), b.center().y, style::Align::Left, text.clone(), size, font.clone(), ink, b.size.width),
                     None => style::label_fit(g, b.left(), b.center().y, style::Align::Left, text.clone(), size, font.clone(), ink, b.size.width),
                 };
-                g.agent(agent::Node::label(text.clone(), r));
+                if said {
+                    g.agent(agent::Node::label(text.clone(), r));
+                }
             })
             .paint_key(key)
             .w_full()
@@ -188,7 +208,9 @@ impl IntoElement for StringView {
                 (None, Some(of)) => style::label_on_baseline(g, b.left(), style::baseline_at(g, b.center().y, of), style::Align::Left, text.clone(), size, font.clone(), ink),
                 (None, None) => style::label(g, b.left(), b.center().y, style::Align::Left, text.clone(), size, font.clone(), ink),
             };
-            g.agent(agent::Node::label(text.clone(), r));
+            if said {
+                g.agent(agent::Node::label(text.clone(), r));
+            }
         })
         .paint_key(key)
         .w(px(w))
@@ -200,6 +222,108 @@ impl IntoElement for StringView {
 /// A bold section heading, as in preference panels.
 pub fn heading(text: impl Into<SharedString>) -> StringView {
     StringView::new(text).bold(true).height(m::LABEL_ROW)
+}
+
+/// The room between an inline error's mark and its words.
+const ERROR_GAP: f32 = 5.0;
+/// An inline error's mark's room across.
+const ERROR_MARK: f32 = 12.0;
+
+/// What's wrong with what was just typed or chosen, said where it was:
+/// the error's mark ([`error_mark`]: a disc in the error's red with a
+/// white "!", the red the field it's about is ringed in; an amber
+/// triangle beside red words and a red ring said two things at once:
+/// Opus's look, 2026-11-29; Olo's isometric icon, with its depth and
+/// shadow, was a smudge at 1×, its "!" barely there: Opus's and Neon's
+/// looks, 2026-11-28), on the first line's baseline, then the words in
+/// the error ink, wrapping
+/// under themselves where they're long. One look for every app's inline error
+/// (Find's, Viewer's and DeskCalc's each said theirs their own way:
+/// "Define one inline error style: text in the error colour … after a
+/// 12pt version of Olo's warning triangle. Clear it as soon as the input
+/// changes", Opus 5.5's look at the QA fixes, 2026-11-28): the app shows
+/// it while it's so, and takes it away as what it's about changes.
+/// Agents read the whole row, mark and words, as one "Error" with the
+/// words as its name.
+pub fn inline_error(text: impl Into<SharedString>) -> Element {
+    let text: SharedString = crate::words::of(text);
+    let said = text.clone();
+    let line = style::PLAIN_SIZE * style::LINE_HEIGHT;
+    let mark = canvas(move |g, b| {
+        let baseline = style::paragraph_baseline(g, b.top(), line, style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL));
+        error_mark(g, b.left(), baseline);
+    })
+    .paint_key(style::key("inline-error-mark"))
+    .w(px(ERROR_MARK))
+    .h(px(line))
+    .flex_shrink_0();
+    let p = theme::palette();
+    div()
+        .flex()
+        .flex_row()
+        .items_start()
+        .gap(px(ERROR_GAP))
+        .agent("Error", said)
+        .child(mark)
+        .child(div().flex_1().min_w_0().child(StringView::new(text).color(style::c(olo_theme::readable(p.failure, p.panel_background, 4.5))).wrap(true).unlabelled()))
+        .into_element()
+}
+
+/// An error's mark for beside text: a disc in the error's red (as a
+/// field with an error is ringed: `TextControl::error`), a white "!" on
+/// it, [`ERROR_MARK`] across at most, its foot on `baseline` and its top a
+/// point and a half over the capitals, on whole device pixels at any
+/// scale (`inline_error`).
+pub fn error_mark(g: &mut Painter, left: Pixels, baseline: Pixels) {
+    let s = g.scale_factor();
+    let p = theme::palette();
+    let red = olo_theme::readable(p.failure, p.panel_background, 3.0);
+    // (An even number of pixels across, so the "!" is in its middle.)
+    let d = (((style::PLAIN_SIZE * style::CAP_HEIGHT + 1.5) * s / 2.0).round() * 2.0).min((ERROR_MARK * s).floor());
+    let x0 = (f32::from(left) * s).round() + ((ERROR_MARK * s).round() - d / 2.0 * 2.0).max(0.0).div_euclid(2.0).floor();
+    let y1 = (f32::from(baseline) * s).round();
+    let y0 = y1 - d;
+    let at = |x: f32, y: f32| point(px(x / s), px(y / s));
+    let disc = Bounds::from_corners(at(x0, y0), at(x0 + d, y1));
+    g.paint_quad(olo_interface::fill(disc, style::c(red)).corner_radii(px(d / 2.0 / s)));
+    // The "!": a stem and a dot, as wide as a stroke of the text beside.
+    let stem = ((1.5 * s).round().max(1.0) / 2.0).ceil() * 2.0;
+    let sx = x0 + (d - stem) / 2.0;
+    let (top, bottom, dot) = ((y0 + d * 0.22).round(), (y0 + d * 0.6).round(), (y0 + d * 0.7).round());
+    let ink = style::ink_on(red);
+    style::fill_rect(g, Bounds::from_corners(at(sx, top), at(sx + stem, bottom)), ink);
+    style::fill_rect(g, Bounds::from_corners(at(sx, dot), at(sx + stem, dot + stem)), ink);
+}
+
+/// The warning's amber, as Olo's warning fills are, in both looks (its
+/// "!" dark on it).
+const WARNING_FILL: [u8; 4] = [0xE3, 0xA0, 0x08, 0xFF];
+const WARNING_INK: [u8; 4] = [0x1F, 0x1A, 0x10, 0xFF];
+
+/// A flat warning triangle for beside text: [`ERROR_MARK`] across, its
+/// base on `baseline` and its top a point and a half over the capitals,
+/// amber with a dark "!", every edge and stroke on whole device pixels at
+/// any scale (`inline_error`).
+pub fn warning_mark(g: &mut Painter, left: Pixels, baseline: Pixels) {
+    let s = g.scale_factor();
+    let w = (ERROR_MARK * s).round();
+    let h = ((style::PLAIN_SIZE * style::CAP_HEIGHT + 1.5) * s).round();
+    let x0 = (f32::from(left) * s).round();
+    let y1 = (f32::from(baseline) * s).round();
+    let (y0, mid) = (y1 - h, x0 + w / 2.0);
+    let at = |x: f32, y: f32| point(px(x / s), px(y / s));
+    let mut path = olo_interface::PathBuilder::fill();
+    path.add_polygon(&[at(mid, y0), at(x0 + w, y1), at(x0, y1)], true);
+    if let Ok(path) = path.build() {
+        g.paint_path(path, style::c(WARNING_FILL));
+    }
+    // The "!": a stem and a dot, as wide as a stroke of the text beside.
+    let stem = (1.5 * s).round().max(1.0);
+    let sx = (mid - stem / 2.0).round();
+    let (top, bottom, dot) = ((y0 + h * 0.36).round(), (y0 + h * 0.7).round(), (y0 + h * 0.8).round());
+    let ink = style::c(WARNING_INK);
+    style::fill_rect(g, Bounds::from_corners(at(sx, top), at(sx + stem, bottom)), ink);
+    style::fill_rect(g, Bounds::from_corners(at(sx, dot), at(sx + stem, (dot + stem).min(y1 - 1.0))), ink);
 }
 
 /// A short tag in a pill, saying what kind a thing is (Olo Doctor's

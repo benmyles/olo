@@ -443,11 +443,59 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         if smithay::wayland::compositor::get_role(surface) != Some(LAYER_SURFACE_ROLE) {
             return;
         }
-        let of = |o: &smithay::output::Output| layer_map_for_output(o).layer_for_surface(surface, WindowSurfaceType::TOPLEVEL).is_some_and(|l| l.namespace() == "deskbar");
+        // (Any layer surface's: Deskbar's room, or a panel's zone kept
+        // from the windows, changes the room for them as much: Astra's
+        // review, 2026-11-28.)
+        let of = |o: &smithay::output::Output| layer_map_for_output(o).layer_for_surface(surface, WindowSurfaceType::TOPLEVEL).is_some();
         let Some(output) = self.space.outputs().find(|o| of(o)).cloned() else { return };
-        let Some(area) = self.usable_area(&output) else { return };
-        if self.usable_was.insert(output.name(), area).is_some_and(|was| was != area) {
+        self.usable_maybe_changed(&[output]);
+    }
+
+    /// The room for windows on `outputs` may be another (a layer surface
+    /// drew, changed its zone or went): windows arranged in it take their
+    /// places again, and those who asked are told (`tell_usable_areas`).
+    /// A few rectangles compared at a layer's commit.
+    pub fn usable_maybe_changed(&mut self, outputs: &[smithay::output::Output]) {
+        let mut moved = false;
+        let mut new = false;
+        for output in outputs {
+            let Some(area) = self.usable_area(output) else { continue };
+            let was = self.usable_was.insert(output.name(), area);
+            moved |= was.is_some_and(|w| w != area);
+            new |= was != Some(area);
+        }
+        if moved {
             self.tiling_space_changed();
+        }
+        // (Windows sized to what they show fit the room as it is now,
+        // Deskbar folded or not.)
+        if new {
+            self.tell_usable_areas();
+        }
+    }
+
+    /// Where windows go on each display ([`Self::usable_area`]), as
+    /// `Request::UsableAreas` answers.
+    pub fn usable_areas(&self) -> Vec<olo_protocol::UsableArea> {
+        self.space
+            .outputs()
+            .filter_map(|o| {
+                let a = self.usable_area(o)?;
+                Some(olo_protocol::UsableArea { output: o.name(), area: olo_protocol::Frame { x: a.loc.x, y: a.loc.y, width: a.size.w, height: a.size.h } })
+            })
+            .collect()
+    }
+
+    /// Tells those who asked (`EventKind::UsableAreas`: the kit, for its
+    /// windows that fit what they show) where windows go now, if that
+    /// changed since it last told: Deskbar folded away or back, a display
+    /// come, gone or set another way. (Asked as Deskbar's room changes and
+    /// as the displays do; a few rectangles compared.)
+    pub fn tell_usable_areas(&mut self) {
+        let areas = self.usable_areas();
+        if areas != self.usable_told {
+            self.usable_told = areas.clone();
+            self.ipc.broadcast(olo_protocol::Event::UsableAreasChanged { areas });
         }
     }
 

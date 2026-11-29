@@ -107,21 +107,21 @@ impl Scene {
     /// (what each shows: its bounds in its clip). Into `out`, in the
     /// coordinates they were painted in; false (and `out` as it was) when
     /// it can't tell where: among the things it only compares whole
-    /// (paths, sectors, pictures' triangles, videos, shadows) something
-    /// isn't as it was. Where those are all the same, as in a drawing made
-    /// again of what it already showed (a view whose body ran and painted
-    /// the same chart, the same shadowed card), the rest is compared and
-    /// `out` is left as it was for a drawing that is the same throughout:
-    /// nothing to show, so no frame. (It used to say it couldn't tell
-    /// whenever there was a path or a shadow at all, and every such
-    /// drawing made again was a frame.)
+    /// (pictures' triangles, videos, shadows) something isn't as it was.
+    /// Where those are all the same, as in a drawing made again of what it
+    /// already showed (a view whose body ran and painted the same chart,
+    /// the same shadowed card), the rest is compared and `out` is left as
+    /// it was for a drawing that is the same throughout: nothing to show,
+    /// so no frame. (It used to say it couldn't tell whenever there was a
+    /// path or a shadow at all, and every such drawing made again was a
+    /// frame. Paths and sectors are compared as quads are, each where it
+    /// shows: compared whole, a menu whose keys are drawn as paths and
+    /// rings, ⌘ ⇧ ⌥, was drawn again whole each time its lit row passed
+    /// over one, in the app and in app_server, where only two rows
+    /// changed: a menu's hover cost llvmpipe 74 % more a frame, Neon's
+    /// and Astra's reviews of the measurements, 2026-11-29.)
     pub(crate) fn changed_since(&self, was: &Scene, out: &mut Vec<Bounds<ScaledPixels>>) -> bool {
-        if self.shadows != was.shadows
-            || self.sectors != was.sectors
-            || self.image_triangles != was.image_triangles
-            || !same_paths(&self.paths, &was.paths)
-            || !same_surfaces(&self.surfaces, &was.surfaces)
-        {
+        if self.shadows != was.shadows || self.image_triangles != was.image_triangles || !same_surfaces(&self.surfaces, &was.surfaces) {
             return false;
         }
         // (`same`: whether two stretches as long as each other are; the
@@ -153,6 +153,13 @@ impl Scene {
         }
         let len = out.len();
         kind(&was.quads, &self.quads, equal, |q| q.bounds.intersect(&q.content_mask.bounds), out);
+        // (A ring and a path paint nothing outside their bounds: a ring's
+        // carry its smoothed edge, a pixel more all round (`Painter`), and
+        // its quad is drawn within them; a path is copied to the screen
+        // within its clipped bounds. Damage is rounded out to whole pixels:
+        // the old one's bounds and the new one's are all there is to draw.)
+        kind(&was.sectors, &self.sectors, equal, |s| s.bounds.intersect(&s.content_mask.bounds), out);
+        kind(&was.paths, &self.paths, |a, b| a.len() == b.len() && a.iter().zip(b).all(|(a, b)| same_path(a, b)), |p| p.bounds.intersect(&p.content_mask.bounds), out);
         kind(&was.underlines, &self.underlines, equal, |u| u.bounds.intersect(&u.content_mask.bounds), out);
         kind(&was.segments, &self.segments, same_sprites, |g| g.bounds.intersect(&g.content_mask.bounds), out);
         self.glyphs_changed_since(was, out);
@@ -1911,7 +1918,8 @@ unsafe impl Packed for Segment {}
 /// Olo: whether two drawings' paths are the same to draw: where they are,
 /// their fill, their triangles, and what they were built from (the same
 /// one, or one built the same: its curves, how it is stroked or filled).
-fn same_paths(a: &[Path<ScaledPixels>], b: &[Path<ScaledPixels>]) -> bool {
+/// Whether two paths draw the same thing in the same place.
+fn same_path(a: &Path<ScaledPixels>, b: &Path<ScaledPixels>) -> bool {
     fn same_outline(a: &Option<Arc<crate::outline::PathOutline>>, b: &Option<Arc<crate::outline::PathOutline>>) -> bool {
         match (a, b) {
             (None, None) => true,
@@ -1919,10 +1927,7 @@ fn same_paths(a: &[Path<ScaledPixels>], b: &[Path<ScaledPixels>]) -> bool {
             _ => false,
         }
     }
-    a.len() == b.len()
-        && a.iter()
-            .zip(b)
-            .all(|(a, b)| a.order == b.order && a.bounds == b.bounds && a.content_mask == b.content_mask && a.color == b.color && a.vertices == b.vertices && same_outline(&a.outline, &b.outline))
+    a.order == b.order && a.bounds == b.bounds && a.content_mask == b.content_mask && a.color == b.color && a.vertices == b.vertices && same_outline(&a.outline, &b.outline)
 }
 
 /// Olo: whether two drawings show the same videos' pictures in the same
@@ -2257,6 +2262,56 @@ mod cull_tests {
             half_width: ScaledPixels(1.0),
             bottom: ScaledPixels(0.0),
         }
+    }
+
+    /// A drawing whose ring (a sector) and path change colour, beside quads
+    /// that don't: only where the changed ones show is different, not the
+    /// whole drawing; made again the same, nothing is. (A menu's keys are
+    /// drawn as rings and paths, ⌘ ⇧ ⌥: compared whole, the menu was drawn
+    /// again whole each time its lit row passed over one: Neon's and
+    /// Astra's reviews of the hover measurements, 2026-11-29.)
+    #[test]
+    fn a_changed_ring_or_path_is_different_only_where_it_shows() {
+        let everywhere = ContentMask { bounds: rect(0.0, 0.0, 4000.0, 4000.0) };
+        let sector = |color: Hsla, at: f32| Sector {
+            order: 1,
+            pad: 0,
+            bounds: rect(at, 10.0, 20.0, 20.0),
+            content_mask: everywhere.clone(),
+            color,
+            center: point(ScaledPixels(at + 10.0), ScaledPixels(20.0)),
+            inner: ScaledPixels(6.0),
+            outer: ScaledPixels(10.0),
+            start: 0.0,
+            sweep: 4.0,
+        };
+        let path = |color: Hsla, at: f32| Path::<ScaledPixels> {
+            id: PathId(0),
+            order: 2,
+            bounds: rect(at, 50.0, 20.0, 20.0),
+            content_mask: everywhere.clone(),
+            vertices: Vec::new(),
+            color: solid_background(color),
+            start: Default::default(),
+            current: Default::default(),
+            contour_count: 0,
+            outline: None,
+        };
+        let (black, white) = (hsla(0.0, 0.0, 0.0, 1.0), hsla(0.0, 0.0, 1.0, 1.0));
+        let drawing = |lit: Hsla| {
+            let mut s = Scene::recording();
+            s.quads = (0..8).map(|i| quad(0, rect(0.0, i as f32 * 100.0, 300.0, 90.0), 1.0)).collect();
+            s.sectors = vec![sector(black, 0.0), sector(lit, 200.0)];
+            s.paths = vec![path(black, 0.0), path(lit, 200.0)];
+            s
+        };
+        let was = drawing(black);
+        let mut out = Vec::new();
+        assert!(drawing(white).changed_since(&was, &mut out), "where it changed can be told");
+        let all = out.iter().copied().reduce(|a, b| a.union(&b));
+        assert_eq!(all, Some(rect(200.0, 10.0, 20.0, 60.0)), "the second ring and path, not the drawing");
+        out.clear();
+        assert!(drawing(black).changed_since(&was, &mut out) && out.is_empty(), "the same drawing: nothing");
     }
 
     /// Segments clipped away whole are left out as they're recorded, the
@@ -2865,9 +2920,12 @@ mod tests {
         assert!(out.is_empty());
     }
 
-    /// The things compared only whole: a drawing with a ring's slice, a
-    /// path and a picture's triangle made again the same is the same; any
-    /// one of them changed, and it can't tell where.
+    /// A drawing with a ring's slice and a path made again the same is the
+    /// same; one of them changed, where it changed is told: round it, not
+    /// the whole drawing. (Compared only whole, a menu whose keys are drawn
+    /// with rings and paths was drawn again whole at each move of its lit
+    /// row: 4.56M llvmpipe instructions a frame against 2.62M before, found
+    /// in the final pass after Round 3's reviews, 2026-11-29.)
     #[test]
     fn a_drawing_with_paths_made_again_the_same_is_the_same() {
         let sector = |sweep: f32| Sector {
@@ -2903,9 +2961,17 @@ mod tests {
         let mut out = Vec::new();
         assert!(paint(1.0, 50.0).changed_since(&was, &mut out));
         assert!(out.is_empty(), "{out:?}");
-        assert!(!paint(1.5, 50.0).changed_since(&was, &mut out), "the slice went further round");
-        assert!(!paint(1.0, 60.0).changed_since(&was, &mut out), "the path reaches further");
-        assert!(out.is_empty());
+        // (Round what changed: inside the slice's 40 square and the path's
+        // 60 by 30.)
+        let within = |out: &[Bounds<ScaledPixels>], w: f32, h: f32| {
+            !out.is_empty() && out.iter().all(|r| r.origin.x.0 >= 0.0 && r.origin.y.0 >= 0.0 && r.origin.x.0 + r.size.width.0 <= w && r.origin.y.0 + r.size.height.0 <= h)
+        };
+        assert!(paint(1.5, 50.0).changed_since(&was, &mut out), "the slice went further round: where can be told");
+        assert!(within(&out, 40.0, 40.0), "round the slice: {out:?}");
+        out.clear();
+        assert!(paint(1.0, 60.0).changed_since(&was, &mut out), "the path reaches further: where can be told");
+        assert!(within(&out, 60.0, 30.0), "round the path, old and new: {out:?}");
+        out.clear();
         // One built the same from its curves, a path of its own.
         let outlined = |x: f32| {
             let mut b = crate::PathBuilder::fill();
@@ -2923,7 +2989,8 @@ mod tests {
         let was = outlined(40.0);
         assert!(outlined(40.0).changed_since(&was, &mut out));
         assert!(out.is_empty());
-        assert!(!outlined(41.0).changed_since(&was, &mut out));
+        assert!(outlined(41.0).changed_since(&was, &mut out));
+        assert!(within(&out, 41.0, 20.0), "round the outline: {out:?}");
     }
 
     /// A line painted again whole (`insert_kept_run`, what it reaches

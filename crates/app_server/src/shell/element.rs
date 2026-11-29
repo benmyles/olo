@@ -485,13 +485,19 @@ impl WindowElement {
         let alpha = if self.meta().ghost.get() { alpha * 0.45 } else { alpha };
         let location = location + self.client_render_offset().to_physical_precise_round(scale);
         let geo = SpaceElement::geometry(&self.0);
-        smithay::desktop::PopupManager::popups_for_surface(&surface)
-            .flat_map(|(popup, offset)| {
-                let at = location + (geo.loc + offset - popup.geometry().loc).to_physical_precise_round(scale);
-                smithay::backend::renderer::element::surface::render_elements_from_surface_tree(renderer, popup.wl_surface(), at, scale, alpha, smithay::backend::renderer::element::Kind::Unspecified)
-            })
-            .map(WindowRenderElement::Window)
-            .collect()
+        let mut out = Vec::new();
+        for (popup, offset) in smithay::desktop::PopupManager::popups_for_surface(&surface) {
+            let at = location + (geo.loc + offset - popup.geometry().loc).to_physical_precise_round(scale);
+            let drawn =
+                smithay::backend::renderer::element::surface::render_elements_from_surface_tree(renderer, popup.wl_surface(), at, scale, alpha, smithay::backend::renderer::element::Kind::Unspecified);
+            out.extend(drawn.into_iter().map(WindowRenderElement::Window));
+            // Its shadow, under it (elements go topmost first).
+            if let Some(shown) = super::shadow::casts(popup.wl_surface()) {
+                let rect = Rectangle::new(at + shown.loc.to_physical_precise_round(scale), shown.size.to_physical_precise_round(scale));
+                out.extend(super::shadow::elements(renderer, popup.wl_surface(), rect, scale.x, alpha).into_iter().map(WindowRenderElement::Tab));
+            }
+        }
+        out
     }
 
     /// Which of its menus' surfaces is at `location` (from where it is

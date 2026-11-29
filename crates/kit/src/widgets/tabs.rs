@@ -34,19 +34,25 @@ use crate::{style, theme};
 pub const TAB_HEIGHT: f32 = 22.0;
 /// How far in from the panel's left the first tab is.
 const FIRST: f32 = 8.0;
-/// Gap and badge sizes for a tab's optional status mark (`TabView::lights`):
-/// a 6 pt dot for waiting/update, and a 10 pt red disc with white `!` for failure
-/// so failure differs by shape as well as hue.
+/// The gap before a tab's status mark (`TabView::lights`), and the mark:
+/// the status light itself, as a line of status shows it ([`LIGHT`]
+/// across: the waiting light a ring, a failure a red square). (A failure
+/// was a 10-point red disc with a `!`, a waiting tab a 6-point dot, and
+/// neither the size of the lights beside them: Opus's and Neon's looks,
+/// 2026-11-28. A failure and waiting still differ by shape, ring and
+/// square.)
 const TAB_DOT_GAP: f32 = 6.0;
-const TAB_DOT: f32 = 6.0;
-const TAB_ALERT: f32 = 10.0;
+const TAB_DOT: f32 = super::LIGHT;
 
 fn tab_mark_width(light: Option<Light>) -> f32 {
-    match light {
-        Some(Light::Down) => TAB_DOT_GAP + TAB_ALERT,
-        Some(_) => TAB_DOT_GAP + TAB_DOT,
-        None => 0.0,
-    }
+    if light.is_some() { TAB_DOT_GAP + TAB_DOT } else { 0.0 }
+}
+
+/// The room a tab keeps beside its name for a status mark: its own mark's,
+/// or, where every tab keeps room for one (`TabView::light_room`), the
+/// widest mark's whether it has one or not.
+fn mark_room(light: Option<Light>, keep: bool) -> f32 {
+    if keep { TAB_DOT_GAP + TAB_DOT } else { tab_mark_width(light) }
 }
 
 type SelectFn = Rc<dyn Fn(&usize, &mut WindowCx)>;
@@ -63,6 +69,10 @@ pub struct TabView {
     paged: bool,
     /// The pages that fill the panel to its frame (`fill_page`).
     fill: SmallVec<[usize; 2]>,
+    /// Its tabs can be chosen (`enabled`).
+    enabled: bool,
+    /// Every tab keeps room for a status mark (`light_room`).
+    light_room: bool,
 }
 
 impl TabView {
@@ -77,11 +87,37 @@ impl TabView {
             grows: false,
             paged: false,
             fill: SmallVec::new(),
+            enabled: true,
+            light_room: false,
         }
     }
 
+    /// Its tabs can't be chosen now (with nothing to show: Calendar with
+    /// no calendars, OS Updates with nothing read): their names greyed,
+    /// clicks and the tab keys passing them by, read by agents as not
+    /// enabled. What the chosen tab shows is as the app says. ("Search
+    /// and the view popup stay live with nothing to search or show":
+    /// Opus 5.5's look at Calendar's empty state, 2026-11-28.)
+    pub fn enabled(mut self, on: bool) -> Self {
+        self.enabled = on;
+        self
+    }
+
+    /// Every tab keeps room beside its name for a status mark
+    /// ([`TabView::lights`]) whether it has one now or not, its name where
+    /// it stands with one: a mark coming or going changes no tab's width
+    /// and moves no name ("Reserve the space for it so the tab width
+    /// doesn't change": Opus 5.5's look at Rex's Host window,
+    /// 2026-11-24). For tabs whose marks come and go as things happen.
+    pub fn light_room(mut self) -> Self {
+        self.light_room = true;
+        self
+    }
+
     /// Optional status dot placed 6 pt after each tab's label (e.g. amber for
-    /// available updates, red for a failure on that tab).
+    /// available updates, red for a failure on that tab): the waiting
+    /// light a ring, as the kit's lights draw it (`Light`). Where they come
+    /// and go, keep their room ([`TabView::light_room`]).
     pub fn lights(mut self, lights: impl Into<Rc<[Option<Light>]>>) -> Self {
         self.lights = lights.into();
         self
@@ -183,7 +219,7 @@ pub fn tabs_width(tabs: &[&str]) -> f32 {
     // its tab, as the tab view draws it, chosen and so in bold.)
     let whole = |w: f32| {
         let outer = Bounds { origin: point(px(0.0), px(0.0)), size: olo_interface::size(px(w), px(TAB_HEIGHT)) };
-        [1.0, 1.25, 1.5, 1.75, 2.0].iter().all(|&s| places(s, outer, &shown, &[]).iter().zip(&names).all(|(r, n)| f32::from(r.size.width) - 2.0 * least >= *n + HINTING))
+        [1.0, 1.25, 1.5, 1.75, 2.0].iter().all(|&s| places(s, outer, &shown, &[], false).iter().zip(&names).all(|(r, n)| f32::from(r.size.width) - 2.0 * least >= *n + HINTING))
     };
     let sum: f32 = names.iter().sum();
     let (mut lo, mut hi) = (sum, sum + 64.0 * names.len().max(1) as f32 + 2.0 * FIRST);
@@ -199,7 +235,7 @@ pub fn tabs_width(tabs: &[&str]) -> f32 {
 /// either side; where they don't all fit, with less room (to the least),
 /// then the widest cut back, their names cut short
 /// ([`strip::fit_widths`]).
-fn places(scale: f32, outer: Bounds<Pixels>, tabs: &[SharedString], lights: &[Option<Light>]) -> Vec<Bounds<Pixels>> {
+fn places(scale: f32, outer: Bounds<Pixels>, tabs: &[SharedString], lights: &[Option<Light>], keep: bool) -> Vec<Bounds<Pixels>> {
     let sh = Shape::now();
     let (pad, least) = sh.name_pads();
     let bold = style::ui_font(FontWeight::BOLD);
@@ -207,7 +243,7 @@ fn places(scale: f32, outer: Bounds<Pixels>, tabs: &[SharedString], lights: &[Op
         .iter()
         .enumerate()
         .map(|(i, t)| {
-            let dot = tab_mark_width(lights.get(i).copied().flatten());
+            let dot = mark_room(lights.get(i).copied().flatten(), keep);
             f32::from(style::text_width(t.clone(), style::PLAIN_SIZE, bold.clone())) + dot
         })
         .collect();
@@ -230,7 +266,7 @@ fn places(scale: f32, outer: Bounds<Pixels>, tabs: &[SharedString], lights: &[Op
 
 impl IntoElement for TabView {
     fn into_element(self) -> Element {
-        let TabView { id, tabs, lights, selected, on_select, children, grows, paged, fill: fills } = self;
+        let TabView { id, tabs, lights, selected, on_select, children, grows, paged, fill: fills, enabled, light_room } = self;
         let filled = paged && fills.contains(&selected);
         // (Every page in one grid cell, as tall as the tallest: the one
         // chosen shown.)
@@ -248,15 +284,16 @@ impl IntoElement for TabView {
         let (painted, pressed) = (tabs.clone(), tabs.clone());
         let (painted_lights, pressed_lights) = (lights.clone(), lights.clone());
         let (clicked, keys) = (on_select.clone(), on_select);
-        let face = canvas(move |g, outer| paint_face(g, outer, &painted, &painted_lights, selected, filled))
-            .paint_key(style::key((&*tabs, &*lights, selected, filled)))
+        let face = canvas(move |g, outer| paint_face(g, outer, &painted, &painted_lights, selected, filled, enabled, light_room))
+            .paint_key(style::key((&*tabs, &*lights, selected, filled, enabled, light_room)))
             .absolute()
             .inset_0()
             .on_mouse_down(MouseButton::Left, move |e, cx| {
-                let at = places(cx.scale_factor(), cx.listener_bounds(), &pressed, &pressed_lights);
+                let at = places(cx.scale_factor(), cx.listener_bounds(), &pressed, &pressed_lights, light_room);
                 let hit = at.iter().position(|r| r.contains(&e.position));
                 if let (Some(i), Some(f)) = (hit, &clicked)
                     && i != selected
+                    && enabled
                 {
                     f(&i, cx);
                 }
@@ -267,6 +304,7 @@ impl IntoElement for TabView {
                 let step = crate::tab_step(&e.keystroke);
                 if step != 0
                     && n > 1
+                    && enabled
                     && let Some(f) = &keys
                 {
                     f(&((selected as i32 + step).rem_euclid(n as i32) as usize), cx);
@@ -300,14 +338,29 @@ impl IntoElement for TabView {
 /// shade off the panel and behind its edge, the chosen one in the
 /// panel's colour and open into it; the panel outlined, lit along its
 /// top and left and shaded along its bottom and right.
-fn paint_face(g: &mut Painter, outer: Bounds<Pixels>, tabs: &[SharedString], lights: &[Option<Light>], selected: usize, filled: bool) {
+#[allow(clippy::too_many_arguments)]
+fn paint_face(g: &mut Painter, outer: Bounds<Pixels>, tabs: &[SharedString], lights: &[Option<Light>], selected: usize, filled: bool, enabled: bool, keep: bool) {
     let p = theme::palette();
     let sh = Shape::now();
     let least = sh.name_pads().1;
-    let f = Folder::of(Some((style::c(p.panel_background), style::c(p.panel_text))));
+    let mut f = Folder::of(Some((style::c(p.panel_background), style::c(p.panel_text))));
     // (Raised, its light must read at night too: a strip's chosen tab is
     // lit 8% toward white there, the panel 17%; Astra, 2026-11-14.)
-    let lit = if p.mode == olo_theme::ThemeMode::Dark { style::c(olo_theme::mix(p.panel_background, olo_theme::WHITE, 0.17)) } else { f.front_light };
+    let mut lit = if p.mode == olo_theme::ThemeMode::Dark { style::c(olo_theme::mix(p.panel_background, olo_theme::WHITE, 0.17)) } else { f.front_light };
+    // Turned off: its frame's lines half way to the panel, as a control
+    // that can't be used is faded, so the panel reads as off with its
+    // greyed names (its names grey over a frame at full strength read as
+    // a fault: Opus's look, 2026-11-29). What its page shows is its app's.
+    if !enabled {
+        let ground = olo_interface::Rgba::from(style::c(p.panel_background));
+        let dim = |c: olo_interface::Hsla| -> olo_interface::Hsla {
+            let a = olo_interface::Rgba::from(c);
+            let k = super::control::DISABLED_OPACITY;
+            olo_interface::Rgba { r: ground.r + (a.r - ground.r) * k, g: ground.g + (a.g - ground.g) * k, b: ground.b + (a.b - ground.b) * k, a: 1.0 }.into()
+        };
+        (f.outline, f.front_shadow, f.shadow, f.soft, f.light) = (dim(f.outline), dim(f.front_shadow), dim(f.shadow), dim(f.soft), dim(f.light));
+        lit = dim(lit);
+    }
     let s = g.scale_factor();
     let (hair, bev) = strip::lines(g);
     let at = |v: f32| px(v / s);
@@ -316,7 +369,7 @@ fn paint_face(g: &mut Painter, outer: Bounds<Pixels>, tabs: &[SharedString], lig
             style::fill_rect(g, Bounds::from_corners(point(at(l), at(t)), point(at(r), at(b))), c);
         }
     };
-    let rects = places(s, outer, tabs, lights);
+    let rects = places(s, outer, tabs, lights, keep);
     // (The panel's edge: its outline's row, on a device pixel.)
     let y0 = strip::dev(g, outer.top() + px(TAB_HEIGHT));
     let (l, rr, b) = (strip::dev(g, outer.left()), strip::dev(g, outer.right()), strip::dev(g, outer.bottom()));
@@ -357,8 +410,10 @@ fn paint_face(g: &mut Painter, outer: Bounds<Pixels>, tabs: &[SharedString], lig
         let on = i == selected;
         let label = tabs.get(i).cloned().unwrap_or_default();
         let dot = lights.get(i).copied().flatten();
-        let dot_extra = tab_mark_width(dot);
+        let dot_extra = mark_room(dot, keep);
         let (font, ink) = if on { (style::ui_font(FontWeight::BOLD), f.front_ink) } else { (style::ui_font(FontWeight::NORMAL), f.ink) };
+        // (Not to be chosen now: every name greyed, the chosen one's too.)
+        let ink = if enabled { ink } else { style::disabled_text(&p) };
         let room = r.size.width - px(2.0 * least + dot_extra);
         let text_w = style::text_width(label.clone(), style::PLAIN_SIZE, font.clone());
         // (A page's name cut short hides what the page is for: the
@@ -367,43 +422,24 @@ fn paint_face(g: &mut Painter, outer: Bounds<Pixels>, tabs: &[SharedString], lig
         if crate::review::recording(g) && text_w > room {
             crate::review::cut_name(g, *r, &label);
         }
-        if let Some(light) = dot {
+        // (A tab with no mark has its name in the middle, its room kept
+        // where every tab keeps room for one: General stood to the left of
+        // the middle of its tab for a mark it hadn't: Neon's look,
+        // 2026-11-29.)
+        if dot.is_some() {
             let shown_w = text_w.min(room);
             let total_w = shown_w + px(dot_extra);
             // 1 pt optical nudge left so a lighter trailing badge balances the leading capital.
             let left_x = r.center().x - total_w / 2.0 - px(1.0);
             style::label_fit(g, left_x, cy, style::Align::Left, label.clone(), style::PLAIN_SIZE, font, ink, room);
             let cap_mid = style::baseline_at(g, cy, style::PLAIN_SIZE) - px(style::PLAIN_SIZE * style::CAP_HEIGHT / 2.0);
-            if light == Light::Down {
-                // Distinct shape + hue for failure: 10 pt red disc with crisp white `!`
-                // so it is unmistakable beside a 6 pt amber update dot (even at 1× / colour-blind).
-                let cx = left_x + shown_w + px(TAB_DOT_GAP + TAB_ALERT / 2.0);
-                let fill_c = style::c(olo_theme::readable(p.failure, p.panel_background, 4.5));
-                style::dot(g, point(cx, cap_mid), TAB_ALERT, fill_c);
-                let white = style::c(olo_theme::WHITE);
-                let s = g.scale_factor();
-                // Snap stem + guaranteed ≥1 device-pixel gap + dot in integer
-                // device pixels so `!` stays unmistakable even at 1×.
-                let cx_px = (f32::from(cx) * s).round();
-                let cy_px = (f32::from(cap_mid) * s).round();
-                let bw_px = if s <= 1.25 { 1.0 } else { (1.5 * s).round().max(2.0) };
-                let gap_px = (1.0 * s).round().max(1.0);
-                let stem_h = (3.5 * s).round().max(3.0);
-                let pip_h = bw_px;
-                let total_h = stem_h + gap_px + pip_h;
-                let top_px = (cy_px - total_h / 2.0).round();
-                let left_px = (cx_px - bw_px / 2.0).round();
-                let stem = Bounds::new(point(px(left_px / s), px(top_px / s)), olo_interface::size(px(bw_px / s), px(stem_h / s)));
-                let pip = Bounds::new(point(px(left_px / s), px((top_px + stem_h + gap_px) / s)), olo_interface::size(px(bw_px / s), px(pip_h / s)));
-                style::fill_rect(g, stem, white);
-                style::fill_rect(g, pip, white);
-            } else {
+            if let Some(light) = dot {
                 let dot_cx = left_x + shown_w + px(TAB_DOT_GAP + TAB_DOT / 2.0);
-                style::dot(g, point(dot_cx, cap_mid), TAB_DOT, light.color(&p));
+                super::paint_light(g, point(dot_cx, cap_mid), TAB_DOT, light);
             }
         } else {
             style::label_fit(g, r.center().x, cy, style::Align::Center, label.clone(), style::PLAIN_SIZE, font, ink, room);
         }
-        g.agent(agent::Node { role: "Tab", name: Some(label), bounds: *r, enabled: true, clickable: true, selected: Some(on), ..Default::default() });
+        g.agent(agent::Node { role: "Tab", name: Some(label), bounds: *r, enabled, clickable: enabled, selected: Some(on), ..Default::default() });
     }
 }

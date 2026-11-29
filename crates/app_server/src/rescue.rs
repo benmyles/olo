@@ -306,6 +306,8 @@ impl<B: Backend + 'static> AnvilState<B> {
         self.tell_workspaces();
         self.power_changed();
         self.ipc.broadcast(olo_protocol::Event::OutputsChanged { outputs: self.output_infos() });
+        // (Its displays' modes and scales: where windows go there too.)
+        self.tell_usable_areas();
         self.backend_data.wake(None);
         if !self.lock.locked() {
             self.start_rescue_app();
@@ -351,6 +353,7 @@ impl<B: Backend + 'static> AnvilState<B> {
         self.power_changed();
         self.ipc.broadcast(olo_protocol::Event::SettingsChanged { settings: self.told_settings() });
         self.ipc.broadcast(olo_protocol::Event::OutputsChanged { outputs: self.output_infos() });
+        self.tell_usable_areas();
         self.backend_data.wake(None);
         info!(secs = r.since.elapsed().as_secs(), "left Olo Rescue");
     }

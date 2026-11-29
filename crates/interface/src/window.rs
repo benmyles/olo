@@ -215,6 +215,16 @@ pub(crate) struct WindowCore {
     /// number): what's committed says so (`Commit::answered`).
     pub(crate) answered: u64,
     pub(crate) entered: Instant,
+    /// When it was made: a pointer it opened under may have been on its
+    /// way to click what was there before (`dispatch::ClickGuard`).
+    pub(crate) opened_at: Instant,
+    /// The pointer has come into it at least once: a guard for a window
+    /// that appeared under the pointer is set only then, not as it comes
+    /// back after leaving.
+    pub(crate) pointer_came: bool,
+    /// The last click let go, or the window's opening under the pointer:
+    /// what a guarded element's press is checked against.
+    pub(crate) guarding: crate::dispatch::Guarding,
     pub(crate) mouse: Point<Pixels>,
     /// The number of the input `mouse` came with (0: one the looper made
     /// itself, `click_at`).
@@ -632,6 +642,9 @@ impl WindowCore {
             busy: Duration::ZERO,
             answered: 0,
             entered: Instant::now(),
+            opened_at: Instant::now(),
+            pointer_came: false,
+            guarding: Default::default(),
             mouse: Point::default(),
             mouse_from: 0,
             pointer: opened.pointer,
@@ -741,13 +754,29 @@ impl WindowCore {
         drop(slot);
     }
 
-    /// The first node under `id` (or it) that can have the keyboard.
-    fn first_focusable(&self, id: NodeId) -> Option<NodeId> {
-        let node = self.nodes.get(id)?;
-        if node.inter.as_ref().is_some_and(|i| i.focusable && !i.disabled) {
-            return Some(id);
+    /// The first node under `id` (or it) that can have the keyboard, among
+    /// what's shown: none if it or what holds it is hidden (a tab's page
+    /// not chosen is laid out all the same), and none in a hidden part of
+    /// it. A view asked to take
+    /// the keyboard (`focus_view`, then while it waits) takes it only
+    /// there: a field turned on in a page not showing took the keyboard
+    /// from the window's fallback, and keys went to it unseen (Astra's
+    /// review, 2026-11-29).
+    pub(crate) fn first_focusable_shown(&self, id: NodeId) -> Option<NodeId> {
+        fn within(core: &WindowCore, id: NodeId) -> Option<NodeId> {
+            let node = core.nodes.get(id)?;
+            if node.style.visibility == crate::Visibility::Hidden {
+                return None;
+            }
+            if node.inter.as_ref().is_some_and(|i| i.focusable && !i.disabled) {
+                return Some(id);
+            }
+            node.children.iter().find_map(|child| within(core, *child))
         }
-        node.children.iter().find_map(|child| self.first_focusable(*child))
+        if !self.is_shown(id) {
+            return None;
+        }
+        within(self, id)
     }
 
     /// Whether a node is in what the window shows (not in a view that
@@ -1154,7 +1183,7 @@ impl WindowCore {
                 role: agent.role,
                 name: agent.name.clone(),
                 value: agent.value.clone(),
-                bounds: shown(node.bounds),
+                bounds: inset_across(shown(node.bounds), agent.inset),
                 enabled: !inter.disabled,
                 clickable: !inter.disabled && agent.clickable.unwrap_or(!inter.click.is_empty() || !inter.mouse_down.is_empty()),
                 focused: node.focused,
@@ -1287,7 +1316,7 @@ impl<'a> WindowCx<'a> {
             WindowEvent::Input(input, number, command) => {
                 self.core.answered = self.core.answered.max(number);
                 use crate::PlatformInput as I;
-                if matches!(input, I::MouseMove(_) | I::MouseDown(_) | I::MouseUp(_) | I::MouseExited(_) | I::ScrollWheel(_) | I::Pinch(_) | I::FileDrop(_)) {
+                if matches!(input, I::MouseMove(_) | I::PointerArrived(_) | I::MouseDown(_) | I::MouseUp(_) | I::MouseExited(_) | I::ScrollWheel(_) | I::Pinch(_) | I::FileDrop(_)) {
                     self.core.mouse_from = number;
                 }
                 crate::platform::taking_input(command);
@@ -1313,7 +1342,15 @@ impl<'a> WindowCx<'a> {
                 }
             }
             WindowEvent::Moved => {}
-            WindowEvent::Display(display) => self.core.display = display,
+            WindowEvent::Display(display) => {
+                // (On another display: the window's first view lays out by
+                // it, a kit's frame fitting the room there.)
+                if std::mem::replace(&mut self.core.display, display) != display
+                    && let Some(root) = self.core.root_view
+                {
+                    self.core.invalidate_view(root);
+                }
+            }
             WindowEvent::CloseRequested => {
                 let may = match self.core.main_view.or(self.core.root_view) {
                     Some(view) => self.with_any_view(view, |v, id, cx| v.close_requested(id, cx)).unwrap_or(true),
@@ -1624,10 +1661,26 @@ impl<'a> WindowCx<'a> {
                     eprintln!("body of {name}: {:.3} ms, and {:.3} putting it in the tree", said.as_secs_f64() * 1000.0, (began.elapsed() - said).as_secs_f64() * 1000.0);
                 }
             }
-            // The keyboard to a view that asked for it before it was
-            // shown.
-            if let Some(view) = self.core.pending_focus.take() {
-                self.focus_view(view);
+            // The keyboard to a view that asked for it before it could
+            // take it: once what takes it is there. Built with nothing
+            // that does (a field turned off), it waits, not made again
+            // for it: asked again each pass, a field turned off was made
+            // eight times a flush, at every flush, and the window's own
+            // fallback never had the keyboard (Neon's review,
+            // 2026-11-29).
+            if let Some(view) = self.core.pending_focus {
+                match self.core.views.get(view).map(|v| v.root) {
+                    // (Gone.)
+                    None => self.core.pending_focus = None,
+                    // (Not made yet: its first `body` is to come.)
+                    Some(None) => {}
+                    Some(Some(root)) => {
+                        if let Some(node) = self.core.first_focusable_shown(root) {
+                            self.core.pending_focus = None;
+                            self.focus_node(Some(node));
+                        }
+                    }
+                }
             }
             // What was made anew round what has the keyboard has it
             // within it.
@@ -1655,14 +1708,20 @@ impl<'a> WindowCx<'a> {
                 self.core.pending_focus_handle = None;
                 self.focus_node(Some(node));
             }
-            // (Nothing has the keyboard: what takes it then does.)
+            // (Nothing has the keyboard: what takes it then does, unless a
+            // view not made yet is to have it. One made, waiting for what
+            // takes it to be turned on, still has it then: kept waiting,
+            // not dropped as a focus given on purpose drops it.)
+            let waits_for_body = self.core.pending_focus.is_some_and(|view| self.core.views.get(view).is_some_and(|v| v.root.is_none()));
             if self.core.focus.is_none()
-                && self.core.pending_focus.is_none()
+                && !waits_for_body
                 && let Some(handle) = self.core.fallback_focus
                 && let Some(node) =
                     self.core.nodes.iter().find(|(id, n)| n.inter.as_ref().is_some_and(|i| i.focus_handle == Some(handle) && !i.disabled) && self.core.is_attached(*id)).map(|(id, _)| id)
             {
+                let waiting = self.core.pending_focus;
                 self.focus_node(Some(node));
+                self.core.pending_focus = waiting;
             }
             bodies_done += bodies.elapsed();
             let core = &mut *self.core;
@@ -1949,7 +2008,7 @@ impl<'a> WindowCx<'a> {
     /// Gives the keyboard to the first thing in a view that takes it
     /// (once it's shown, if it isn't yet).
     pub(crate) fn focus_view(&mut self, view: ViewId) {
-        let found = self.core.views.get(view).and_then(|v| v.root).and_then(|root| self.core.first_focusable(root));
+        let found = self.core.views.get(view).and_then(|v| v.root).and_then(|root| self.core.first_focusable_shown(root));
         match found {
             Some(node) => self.focus_node(Some(node)),
             None => {
@@ -2839,4 +2898,15 @@ impl<'a> WindowCx<'a> {
     pub fn working_for(&self) -> Duration {
         self.core.started.map(|s| s.elapsed()).unwrap_or_default()
     }
+}
+
+/// `b` less `left` and `right` points across (never narrower than
+/// nothing): what an element shows at rest, for agents
+/// (`InteractiveElement::agent_inset`).
+fn inset_across(b: Bounds<Pixels>, (left, right): (f32, f32)) -> Bounds<Pixels> {
+    if left == 0.0 && right == 0.0 {
+        return b;
+    }
+    let width = (b.size.width - px(left + right)).max(px(0.0));
+    Bounds { origin: point(b.origin.x + px(left), b.origin.y), size: size(width, b.size.height) }
 }

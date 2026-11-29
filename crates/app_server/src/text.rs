@@ -192,6 +192,37 @@ fn draw_with(fonts: &mut Fonts, pixmap: &mut Pixmap, text: &str, x: f32, y: f32,
 mod tests {
     use super::*;
 
+    /// Tabs' titles at every scale, light and dark, bold and plain,
+    /// written out to look at (`cargo test -p app_server --lib
+    /// titles_to_look_at -- --ignored`; `OLO_CAPS_SHEET` says where, as
+    /// for `caps_to_look_at`).
+    #[test]
+    #[ignore]
+    fn titles_to_look_at() {
+        let Some(dir) = std::env::var_os("OLO_CAPS_SHEET") else { return };
+        let titles = ["Erase the Disk", "Terminal — ~/src/olo", "Preferences", "Keyboard Shortcuts…", "Mail (3 unread)"];
+        // A focused tab's yellow with black, a dark look's grey with white.
+        let looks = [([255u8, 203, 0], [0u8, 0, 0, 255]), ([58, 58, 64], [236, 236, 236, 255])];
+        for s in [1.0f32, 1.25, 1.5, 1.75, 2.0] {
+            let size = olo_theme::fonts::TAB_SIZE * s;
+            let (line, half) = ((21.0 * s).round() as u32, (260.0 * s).round() as u32);
+            let mut sheet = Pixmap::new(half * 2, line * (titles.len() * looks.len()) as u32).unwrap();
+            for (l, (ground, ink)) in looks.into_iter().enumerate() {
+                for (i, title) in titles.iter().enumerate() {
+                    let y = (l * titles.len() + i) as u32 * line;
+                    let row = tiny_skia::Rect::from_xywh(0.0, y as f32, (half * 2) as f32, line as f32).unwrap();
+                    let paint = tiny_skia::Paint { shader: tiny_skia::Shader::SolidColor(tiny_skia::Color::from_rgba8(ground[0], ground[1], ground[2], 255)), ..Default::default() };
+                    sheet.fill_rect(row, &paint, tiny_skia::Transform::identity(), None);
+                    for (j, bold) in [true, false].into_iter().enumerate() {
+                        let top = top_for_centre(y as f32 + line as f32 / 2.0, size, bold);
+                        draw(&mut sheet, title, (j as u32 * half) as f32 + (6.0 * s).round(), top, size, bold, ink);
+                    }
+                }
+            }
+            sheet.save_png(std::path::Path::new(&dir).join(format!("titles-{s}.png"))).unwrap();
+        }
+    }
+
     /// A capital drawn at `top_for_centre` has its middle there, give or
     /// take the half pixel the baseline is rounded to, at every scale.
     #[test]

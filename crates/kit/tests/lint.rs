@@ -902,6 +902,25 @@ fn ui_lint_a_list_acted_on_by_whats_checked_is_clean() {
     assert!(widths.iter().all(|w| (w.1, w.2) == (widths[0].1, widths[0].2)), "the button moved or changed width as it counted: {widths:?}");
 }
 
+/// The bar takes no more of its row than it says it does (`bar_width`):
+/// from "Choose:" to its button's ring, laid out with room to spare
+/// (Astra's and Neon's reviews, 2026-11-28: the default button's ring
+/// room wasn't counted, and a bar that "fit" ran 6 points over).
+#[test]
+fn the_bar_is_as_wide_as_it_says() {
+    let mut lint = Lint::new();
+    let counts = [(&PROBLEM, 2, 2), (&SUGGESTION, 1, 1)];
+    let said = olo_kit::chosen::bar_width(&counts);
+    let (_, nodes) = lint.trees(&WindowOptions::new("Picks", 700.0, 146.0), |_| Picks { checked: [2, 1] }).remove(0);
+    let named = |name: &str| nodes.iter().find(|n| n.name.as_deref() == Some(name)).unwrap_or_else(|| panic!("no {name:?} in {nodes:#?}")).clone();
+    let words = olo_kit::chosen::label(&[(&PROBLEM, 2), (&SUGGESTION, 1)]);
+    let (choose, button) = (named(olo_kit::words::tr("Choose:")), named(&words));
+    // (Never less than it takes, so a row it "fits" holds it; a little
+    // more at most: the links' last gap.)
+    let laid = button.x + button.width + olo_kit::widgets::DEFAULT_RING - choose.x;
+    assert!(laid <= said + 0.5 && said - laid <= 6.0, "laid out {laid}, said {said}");
+}
+
 /// Text measured without a window (`style::text_width_app`) counts the
 /// characters its font hasn't, drawn from another: Deskbar's "↓12K ↑3K"
 /// beside a widget's name was measured without its arrows, and drawn
@@ -1064,7 +1083,12 @@ fn ui_lint_a_segment_clicked_leaves_the_keyboard_where_it_was() {
     assert!(ask(&window, |v, cx| v.field.is_focused(cx)), "the field has the keyboard to begin with");
     // (The second segment: right of the control's middle.)
     let at = ask(&window, |_, cx| {
-        let c = cx.agent_nodes().into_iter().find(|n| n.role == "Segment" && n.name.as_ref().is_some_and(|s| s.as_ref() == "Activity")).map(|n| n.bounds).expect("the Activity segment");
+        let c = cx
+            .agent_nodes()
+            .into_iter()
+            .find(|n| n.role == "Segment" && n.name.as_ref().is_some_and(|s| s.as_ref() == olo_kit::words::tr("Activity")))
+            .map(|n| n.bounds)
+            .expect("the Activity segment");
         olo_kit::point(c.origin.x + c.size.width / 2.0, c.origin.y + c.size.height / 2.0)
     });
     ask(&window, move |_, cx| cx.headless_click(at));
@@ -1072,4 +1096,493 @@ fn ui_lint_a_segment_clicked_leaves_the_keyboard_where_it_was() {
     assert_eq!(ask(&window, |v, _| v.chosen), 1, "the segment is chosen");
     assert!(ask(&window, |v, cx| v.field.is_focused(cx)), "and the field keeps the keyboard");
     window.close();
+}
+
+/// A search field that can't be searched with now (`set_enabled(false)`)
+/// holding text: agents read its text input as not enabled and not to be
+/// clicked, as it draws (Astra's and Neon's reviews, 2026-11-28: it was
+/// still an enabled, clickable `TextInput`, which a click or ⌘F focused).
+struct Searches {
+    search: Child<olo_kit::search::SearchField>,
+}
+
+impl View for Searches {
+    type Message = ();
+
+    fn body(&mut self, _: &mut Cx<Self>) -> Element {
+        div().size_full().p(px(m::WINDOW_INSET)).child(div().w(px(200.0)).child(&self.search))
+    }
+}
+
+#[test]
+fn a_disabled_search_field_is_not_enabled_to_agents() {
+    let mut lint = Lint::new();
+    let options = WindowOptions::new("Searches", 260.0, 80.0);
+    let (_, nodes) = lint
+        .trees(&options, |cx| {
+            let search = olo_kit::search::search_field(cx, "Search");
+            search.update(cx, |s, cx| {
+                s.set_text("pdf", cx);
+                s.set_enabled(false, cx);
+            });
+            Searches { search }
+        })
+        .remove(0);
+    let input = nodes.iter().find(|n| n.role == "TextInput").unwrap_or_else(|| panic!("no TextInput in {nodes:#?}"));
+    assert!(!input.enabled && !input.clickable, "a disabled search's input: {input:#?}");
+}
+
+/// A window taller than the room, its menu bar pinned over what it
+/// scrolls: its view saying other menus while pinned has the pinned bar
+/// say their titles (Astra's and Neon's reviews, 2026-11-28: the frame
+/// kept the old titles, and the old Edit opened the new View by its
+/// place).
+struct Retitled {
+    edit: bool,
+}
+
+impl View for Retitled {
+    type Message = ();
+
+    fn body(&mut self, cx: &mut Cx<Self>) -> Element {
+        use olo_kit::{Menu, menu::MenuBar, widgets::StringView};
+        let bar = MenuBar::of(self, cx, |v: &mut Retitled, _| vec![Menu::new("File").item("Close", "close"), Menu::new(if v.edit { "Edit" } else { "View" }).item("Copy", "copy")]);
+        div().size_full().flex().flex_col().child(bar).child(div().flex().flex_col().p(px(m::WINDOW_INSET)).children((1..=90).map(|i| StringView::new(format!("Line {i}")))))
+    }
+}
+
+#[test]
+fn a_pinned_bar_says_its_menus_titles_as_they_change() {
+    let mut lint = Lint::new();
+    let options = WindowOptions::new("Retitled", 300.0, 200.0).fits_content();
+    let titles = |nodes: &[olo_kit_base::commands::UiNode]| nodes.iter().filter(|n| n.role == "MenuBarItem").filter_map(|n| n.name.clone()).collect::<Vec<_>>();
+    let before = lint.tree_after(&options, |_| Retitled { edit: true }, |_, _| {});
+    // (In the language the lint runs in, `OLO_LANGUAGE`: Astra's review,
+    // 2026-11-29, in French "Fichier" and "Édition".)
+    let tr = |t: &'static str| olo_kit::words::tr(t).to_owned();
+    assert_eq!(titles(&before), [tr("File"), tr("Edit")], "pinned, as it opens");
+    let after = lint.tree_after(
+        &options,
+        |_| Retitled { edit: true },
+        |v, cx| {
+            v.edit = false;
+            cx.invalidate();
+        },
+    );
+    assert_eq!(titles(&after), [tr("File"), tr("View")], "its menus said again while pinned");
+}
+
+/// A pinned bar's menus said again as they're used (a key looked up,
+/// an agent asking), before its view's body runs again, are drawn so: the
+/// shown Edit opened View by its place (Astra's review, 2026-11-29).
+#[test]
+fn a_pinned_bar_says_its_menus_said_as_theyre_used() {
+    let mut lint = Lint::new();
+    let options = WindowOptions::new("Retitled", 300.0, 200.0).fits_content();
+    let titles = |nodes: &[olo_kit_base::commands::UiNode]| nodes.iter().filter(|n| n.role == "MenuBarItem").filter_map(|n| n.name.clone()).collect::<Vec<_>>();
+    let tr = |t: &'static str| olo_kit::words::tr(t).to_owned();
+    let after = lint.tree_after(
+        &options,
+        |_| Retitled { edit: true },
+        |v, cx| {
+            // (Said otherwise, the body not run again: a key looked up
+            // afterwards, the view not in use, asks for the menus as they
+            // are.)
+            v.edit = false;
+            let window = cx.window_id();
+            cx.looper().handle().post(move |looper| {
+                olo_kit::with_window_on(looper, window, |cx| {
+                    let key = olo_kit::Keystroke { modifiers: Default::default(), key: "f13".into(), key_char: None };
+                    let _ = olo_kit::menu::shortcut_command(cx, &key);
+                });
+            });
+        },
+    );
+    assert_eq!(titles(&after), [tr("File"), tr("View")], "drawn as said");
+}
+
+/// A window taller than the room whose view stops making its bar.
+struct Unbarred {
+    bar: bool,
+}
+
+impl View for Unbarred {
+    type Message = ();
+
+    fn body(&mut self, cx: &mut Cx<Self>) -> Element {
+        use olo_kit::{Menu, menu::MenuBar, widgets::StringView};
+        let lines = div().flex().flex_col().p(px(m::WINDOW_INSET)).children((1..=90).map(|i| StringView::new(format!("Line {i}"))));
+        let mut column = div().size_full().flex().flex_col();
+        if self.bar {
+            column = column.child(MenuBar::of(self, cx, |_: &mut Unbarred, _| vec![Menu::new("File").item("Close", "close")]));
+        }
+        column.child(lines)
+    }
+}
+
+/// A pinned bar whose view makes no bar any more is gone, its menus not
+/// drawn nor their keys taken (Astra's review, 2026-11-29: the last ones
+/// stayed).
+#[test]
+fn a_pinned_bar_its_view_no_longer_makes_is_gone() {
+    let mut lint = Lint::new();
+    let options = WindowOptions::new("Unbarred", 300.0, 200.0).fits_content();
+    let bars = |nodes: &[olo_kit_base::commands::UiNode]| nodes.iter().filter(|n| n.role == "MenuBarItem").count();
+    let before = lint.tree_after(&options, |_| Unbarred { bar: true }, |_, _| {});
+    assert_eq!(bars(&before), 1, "pinned, as it opens");
+    let after = lint.tree_after(
+        &options,
+        |_| Unbarred { bar: true },
+        |v, cx| {
+            v.bar = false;
+            cx.invalidate();
+        },
+    );
+    assert_eq!(bars(&after), 0, "no bar: {after:#?}");
+}
+
+/// An inline error is one "Error" to agents, as wide as its mark and its
+/// words (Neon's review, 2026-11-28: it was the 12-point mark's box
+/// alone).
+struct Erred;
+
+impl View for Erred {
+    type Message = ();
+
+    fn body(&mut self, _: &mut Cx<Self>) -> Element {
+        div().size_full().p(px(m::WINDOW_INSET)).child(div().w(px(300.0)).child(olo_kit::widgets::inline_error("That name is taken.")))
+    }
+}
+
+#[test]
+fn an_inline_error_is_one_error_with_its_words() {
+    let mut lint = Lint::new();
+    let (_, nodes) = lint.trees(&WindowOptions::new("Erred", 340.0, 80.0), |_| Erred).remove(0);
+    let errors: Vec<_> = nodes.iter().filter(|n| n.role == "Error").collect();
+    assert_eq!(errors.len(), 1, "{nodes:#?}");
+    assert_eq!(errors[0].name.as_deref(), Some("That name is taken."));
+    assert!(errors[0].width > 100.0, "the mark and its words: {:#?}", errors[0]);
+    // (Its words said once in all, as the Error's name: not as a Label
+    // too, Astra's review, 2026-11-29.)
+    let said = nodes.iter().filter(|n| n.name.as_deref() == Some("That name is taken.")).count();
+    assert_eq!(said, 1, "said once across every role: {nodes:#?}");
+}
+
+/// A box of marks: check boxes and a radio button under them, each named
+/// with the same words.
+struct Marks;
+
+impl View for Marks {
+    type Message = ();
+
+    fn body(&mut self, _: &mut Cx<Self>) -> Element {
+        div().p(px(m::WINDOW_INSET)).child(BBox::new("Options").child(CheckBox::new("Wrap lines", true)).child(CheckBox::new("Same words", false)).child(RadioButton::new("Same words", true)))
+    }
+}
+
+/// A radio button's label starts where a check box's does, so a box's
+/// marks' labels line up, its ring a point wider than a check box's well
+/// all the same (Neon's look, 2026-11-28: "Automatically" stood a point
+/// right of "Wrap lines" over it): the same words take the same width.
+#[test]
+fn a_radio_buttons_label_starts_where_a_check_boxs_does() {
+    let mut lint = Lint::new();
+    let (_, nodes) = lint.trees(&WindowOptions::new("Marks", 320.0, 160.0), |_| Marks).remove(0);
+    let of = |role: &str| nodes.iter().find(|n| n.role == role && n.name.as_deref() == Some("Same words")).unwrap_or_else(|| panic!("no {role} in {nodes:#?}")).clone();
+    let (check, radio) = (of("CheckBox"), of("RadioButton"));
+    assert_eq!(radio.x, check.x, "both on the box's inset");
+    assert_eq!(radio.width, check.width, "the radio's label {} points right of the check box's", radio.width - check.width);
+    assert_eq!(olo_kit::widgets::RadioButton::LABEL_INSET, m::MARK_SIZE + m::MARK_GAP);
+}
+
+/// A window with a menu bar of three menus.
+struct Barred;
+
+impl View for Barred {
+    type Message = ();
+
+    fn body(&mut self, cx: &mut Cx<Self>) -> Element {
+        use olo_kit::{Menu, menu::MenuBar, widgets::StringView};
+        let bar = MenuBar::of(self, cx, |_: &mut Barred, _| vec![Menu::new("File").item("Close", "close"), Menu::new("Edit").item("Copy", "copy"), Menu::new("View").item("As List", "list")]);
+        div().size_full().flex().flex_col().child(bar).child(div().p(px(m::WINDOW_INSET)).child(StringView::new("Nothing chosen yet.")))
+    }
+}
+
+/// A menu of the bar opened by its title (for an agent or a test, no
+/// pointer on the bar yet) has its title lit, as a click on it does
+/// (review of the menus, 2026-11-28: opened so, the title stayed unlit,
+/// and the menu read as nobody's).
+#[test]
+fn a_bar_menu_opened_by_its_title_lights_the_title() {
+    let mut lint = Lint::new();
+    let options = WindowOptions::new("Barred", 360.0, 200.0);
+    let lit = |nodes: &[olo_kit_base::commands::UiNode]| nodes.iter().filter(|n| n.role == "MenuBarItem" && n.selected == Some(true)).filter_map(|n| n.name.clone()).collect::<Vec<_>>();
+    let shut = lint.tree_after(&options, |_| Barred, |_, _| {});
+    assert!(lit(&shut).is_empty(), "nothing open: {:?}", lit(&shut));
+    let view = olo_kit::words::tr("View");
+    let open = lint.tree_after(
+        &options,
+        |_| Barred,
+        move |_, cx| {
+            assert!(olo_kit::menu::open_bar_menu_titled(cx, view), "the bar has a View menu");
+        },
+    );
+    assert_eq!(lit(&open), [view], "View lit as its menu opens");
+}
+
+/// A bar too narrow for its titles folds the rest into its »: a title
+/// shown opens by its name; one folded away doesn't, the » isn't opened
+/// in its place, and nothing is lit (Astra's and Neon's reviews,
+/// 2026-11-29: the title at the »'s place opened More Menus and said it
+/// had opened the one asked for).
+/// A window with more menus than its bar has room for.
+struct Crowded;
+
+impl View for Crowded {
+    type Message = ();
+
+    fn body(&mut self, cx: &mut Cx<Self>) -> Element {
+        use olo_kit::{Menu, menu::MenuBar};
+        let names = ["File", "Edit", "View", "Window", "Help", "Bookmarks", "History", "Develop"];
+        div().size_full().child(MenuBar::of(self, cx, move |_: &mut Crowded, _| names.iter().map(|n| Menu::new(*n).item("Do It", "do-it")).collect()))
+    }
+}
+
+#[test]
+fn a_bar_menu_folded_into_the_more_title_isnt_opened_by_its_title() {
+    let mut lint = Lint::new();
+    let options = WindowOptions::new("Crowded", 240.0, 120.0);
+    let lit = |nodes: &[olo_kit_base::commands::UiNode]| nodes.iter().filter(|n| n.role == "MenuBarItem" && n.selected == Some(true)).filter_map(|n| n.name.clone()).collect::<Vec<_>>();
+    let shown = |nodes: &[olo_kit_base::commands::UiNode]| nodes.iter().filter(|n| n.role == "MenuBarItem").filter_map(|n| n.name.clone()).collect::<Vec<_>>();
+    let bar = lint.tree_after(&options, |_| Crowded, |_, _| {});
+    let titles = shown(&bar);
+    let more = olo_kit::words::tr("More Menus");
+    assert!(titles.last().is_some_and(|t| t == more) && titles.len() < 8, "a narrow bar: {titles:?}");
+    let first = titles[0].clone();
+    // (The first title folded away: at the »'s own place.)
+    let names = ["File", "Edit", "View", "Window", "Help", "Bookmarks", "History", "Develop"];
+    let folded = olo_kit::words::tr(names[titles.len() - 1]);
+    assert!(!titles.iter().any(|t| t == folded), "{folded} folded away: {titles:?}");
+    let opened = std::sync::Arc::new(std::sync::Mutex::new(None));
+    let said = opened.clone();
+    let after = lint.tree_after(
+        &options,
+        |_| Crowded,
+        move |_, cx| {
+            *said.lock().unwrap() = Some(olo_kit::menu::open_bar_menu_titled(cx, folded));
+        },
+    );
+    assert_eq!(*opened.lock().unwrap(), Some(false), "a folded title isn't opened by its name");
+    assert!(lit(&after).is_empty(), "nothing lit, the » not opened: {:?}", lit(&after));
+    let said = opened.clone();
+    let after = lint.tree_after(
+        &options,
+        |_| Crowded,
+        move |_, cx| {
+            let first: &'static str = Box::leak(first.into_boxed_str());
+            *said.lock().unwrap() = Some(olo_kit::menu::open_bar_menu_titled(cx, first));
+        },
+    );
+    assert_eq!(*opened.lock().unwrap(), Some(true));
+    assert_eq!(lit(&after).len(), 1, "the first title, shown, lit");
+}
+
+/// A window whose bar's first settings item is Sound.
+struct Sounds;
+
+impl View for Sounds {
+    type Message = ();
+
+    fn body(&mut self, cx: &mut Cx<Self>) -> Element {
+        use olo_kit::{Menu, menu::MenuBar};
+        div().size_full().child(MenuBar::of(self, cx, |_: &mut Sounds, _| vec![Menu::new("File").app_items(&["sound"]).close_quit()]))
+    }
+}
+
+/// A window whose bar's first settings item is Notifications.
+struct Notes;
+
+impl View for Notes {
+    type Message = ();
+
+    fn body(&mut self, cx: &mut Cx<Self>) -> Element {
+        use olo_kit::{Menu, menu::MenuBar};
+        div().size_full().child(MenuBar::of(self, cx, |_: &mut Notes, _| vec![Menu::new("File").app_items(&["notifications"]).close_quit()]))
+    }
+}
+
+/// A window whose bar's Settings… is dimmed.
+struct DimmedSettings;
+
+impl View for DimmedSettings {
+    type Message = ();
+
+    fn body(&mut self, cx: &mut Cx<Self>) -> Element {
+        use olo_kit::{Menu, menu::MenuBar};
+        div().size_full().child(MenuBar::of(self, cx, |_: &mut DimmedSettings, _| vec![Menu::new("File").item("Sound Settings…", "app-settings:sound").enabled(false).close_quit()]))
+    }
+}
+
+/// A window with a bar that has no Settings….
+struct NoSettings;
+
+impl View for NoSettings {
+    type Message = ();
+
+    fn body(&mut self, cx: &mut Cx<Self>) -> Element {
+        use olo_kit::{Menu, menu::MenuBar};
+        div().size_full().child(MenuBar::of(self, cx, |_: &mut NoSettings, _| vec![Menu::new("File").close_quit()]))
+    }
+}
+
+/// A window with no bar of its own (a dialog).
+struct Barless;
+
+impl View for Barless {
+    type Message = ();
+
+    fn body(&mut self, _: &mut Cx<Self>) -> Element {
+        div().size_full()
+    }
+}
+
+/// ⌘, asked for by its command (as a two-part chord bound to Settings
+/// comes) opens the asking window's own first panel, whatever bar another
+/// window put up last; a window with no bar opens the app's (the last
+/// bar's). Bound to a key of its own, F6, it's taken by that key with no
+/// Ctrl (Astra's and Neon's reviews, 2026-11-29).
+#[test]
+fn settings_asked_for_by_command_are_the_asking_windows_own() {
+    let mut lint = Lint::new();
+    let options = WindowOptions::new("Settings", 300.0, 120.0);
+    let asked = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let ask = |asked: &std::sync::Arc<std::sync::Mutex<Vec<Option<String>>>>| {
+        let asked = asked.clone();
+        move |cx: &mut olo_kit::WindowCx| asked.lock().unwrap().push(olo_kit::app_menu::settings_now(cx))
+    };
+    let one = ask(&asked);
+    lint.tree_after(&options, |_| Sounds, move |_: &mut Sounds, cx| one(cx));
+    let two = ask(&asked);
+    lint.tree_after(&options, |_| Notes, move |_: &mut Notes, cx| two(cx));
+    // (Sound's window open while another window puts up a bar whose
+    // first is Notifications, the last bar put up: Sound's asks, its own.)
+    let three = ask(&asked);
+    lint.tree_after(
+        &options,
+        |_| Sounds,
+        move |_: &mut Sounds, cx| {
+            olo_kit::app_menu::note_bar(&[olo_kit::Menu::new("File").app_items(&["notifications"])]);
+            three(cx)
+        },
+    );
+    let four = ask(&asked);
+    lint.tree_after(&options, |_| Barless, move |_: &mut Barless, cx| four(cx));
+    // (A bar whose Settings… is dimmed, and a bar with none: nothing,
+    // not the app's last bar's; and a dimmed one isn't left for the
+    // windows with no bar either: Astra's and Neon's reviews, 2026-11-29.)
+    let five = ask(&asked);
+    lint.tree_after(&options, |_| DimmedSettings, move |_: &mut DimmedSettings, cx| five(cx));
+    let six = ask(&asked);
+    lint.tree_after(&options, |_| NoSettings, move |_: &mut NoSettings, cx| six(cx));
+    let seven = ask(&asked);
+    lint.tree_after(&options, |_| Barless, move |_: &mut Barless, cx| seven(cx));
+    let asked = asked.lock().unwrap().clone();
+    assert_eq!(asked[0].as_deref(), Some("sound"));
+    assert_eq!(asked[1].as_deref(), Some("notifications"));
+    assert_eq!(asked[2].as_deref(), Some("sound"), "its own, not the last bar's");
+    assert_eq!(asked[3].as_deref(), Some("notifications"), "no bar: the app's last one's");
+    assert_eq!(asked[4], None, "a dimmed Settings…: nothing");
+    assert_eq!(asked[5], None, "a bar with no Settings…: nothing");
+    assert_eq!(asked[6].as_deref(), Some("notifications"), "no bar: still the last enabled one, not the dimmed Sound");
+    // (A key of its own.)
+    let mut profile = olo_protocol::shortcuts::KeyboardProfile::builtin(olo_protocol::shortcuts::Platform::Mac);
+    profile.shortcuts.insert("app.settings".into(), vec!["F6".into()]);
+    olo_kit_base::keys::set(&profile);
+    let f6 = olo_kit::Keystroke { modifiers: Default::default(), key: "f6".into(), key_char: None };
+    let taken = olo_kit::keys::opens_settings(&f6, false);
+    olo_kit_base::keys::set(&olo_protocol::shortcuts::KeyboardProfile::builtin(olo_protocol::shortcuts::Platform::Mac));
+    assert!(taken, "F6, bound to Settings, opens them");
+}
+
+/// A tab view turned off, three tabs, the second showing.
+struct TabsOff;
+
+impl View for TabsOff {
+    type Message = ();
+
+    fn body(&mut self, _: &mut Cx<Self>) -> Element {
+        use olo_kit::{
+            IntoElement as _,
+            widgets::{StringView, TabView},
+        };
+        let tabs: std::rc::Rc<[olo_kit::SharedString]> = std::rc::Rc::from(vec!["General".into(), "Files".into(), "Updates".into()]);
+        div().size_full().p(px(m::WINDOW_INSET)).child(
+            TabView::new("off", tabs, 1)
+                .enabled(false)
+                .pages([StringView::new("In general").into_element(), StringView::new("The files").into_element(), StringView::new("The updates").into_element()])
+                .grows(),
+        )
+    }
+}
+
+/// The lint looks at the page a tab view turned off shows, and doesn't
+/// click its tabs: it waited out the wait for each and counted the page
+/// still showing as theirs (Astra's review, 2026-11-29).
+#[test]
+fn a_tab_view_turned_off_is_looked_at_as_it_shows() {
+    let mut lint = Lint::new();
+    let trees = lint.trees(&WindowOptions::new("Tabs off", 320.0, 160.0), |_| TabsOff);
+    let pages: Vec<Option<String>> = trees.iter().map(|(tab, _)| tab.clone()).collect();
+    assert_eq!(pages, [Some(olo_kit::words::tr("Files").to_owned())], "only the page it shows");
+    // (Not one of its tabs clicked, and so none waited for: counted, not
+    // timed, which a busy machine failed: Astra's review, 2026-11-29.)
+    assert_eq!(lint.tabs_clicked(), 0, "no tab that can't be chosen is clicked");
+}
+
+/// Actions as text buttons and a row of glyph buttons, under a box, in a
+/// window's inset.
+struct Actions;
+
+impl View for Actions {
+    type Message = ();
+
+    fn body(&mut self, _: &mut Cx<Self>) -> Element {
+        use olo_kit::widgets::{Glyph, GlyphButton, TextButton};
+        let row = || div().flex().flex_row().items_center().gap(px(m::SPACING));
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .gap(px(m::SPACING))
+            .p(px(m::WINDOW_INSET))
+            .child(BBox::new("Options").child(CheckBox::new("Wrap lines", true)))
+            .child(row().child(TextButton::new("Reset")).child(TextButton::new("Select None").enabled(false)))
+            .child(row().child(GlyphButton::new("Close", Glyph::Close).flush()).child(GlyphButton::new("Add", Glyph::Plus)))
+    }
+}
+
+/// A text button lines up by its words and a flush glyph button by its
+/// mark, on the edge the box above them shares, their faces over the
+/// margin; the two text buttons' words a gap apart; and the window is
+/// clean (Opus's look, 2026-11-29: Reset as a blue link, and the ×
+/// five points in from the edge).
+#[test]
+fn actions_line_up_by_what_they_show() {
+    use olo_kit::widgets::{Glyph, TEXT_BUTTON_PAD, glyph_inset, text_button_width};
+    let mut lint = Lint::new();
+    let options = WindowOptions::new("Actions", 320.0, 152.0);
+    assert_clean("the actions", &lint.window(&options, |_| Actions));
+    let (_, nodes) = lint.trees(&options, |_| Actions).remove(0);
+    let named = |name: &'static str| nodes.iter().find(|n| n.role == "Button" && n.name.as_deref() == Some(olo_kit::words::tr(name))).unwrap_or_else(|| panic!("{name}: {nodes:#?}"));
+    let edge = m::WINDOW_INSET;
+    // (Agents read each as what it shows at rest: the words, the mark's
+    // side.)
+    let (reset, none) = (named("Reset"), named("Select None"));
+    assert_eq!(reset.x, edge, "Reset's words on the edge");
+    assert_eq!(reset.width, text_button_width("Reset"), "read as its words");
+    assert_eq!(none.x - (reset.x + reset.width), m::SPACING, "the words a gap apart");
+    let close = named("Close");
+    assert_eq!(close.x, edge, "the ×'s side on the edge");
+    assert_eq!(close.width, olo_kit::widgets::GLYPH_BUTTON.0 - glyph_inset(Glyph::Close));
+    let _ = TEXT_BUTTON_PAD;
 }

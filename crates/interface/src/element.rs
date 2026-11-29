@@ -220,6 +220,9 @@ pub(crate) struct AgentSpec {
     /// Whether it takes clicks, if that isn't to be read off its
     /// handlers.
     pub(crate) clickable: Option<bool>,
+    /// How far in from its left and right what it shows at rest is, in
+    /// points ([`InteractiveElement::agent_inset`]).
+    pub(crate) inset: (f32, f32),
 }
 
 /// How the pointer's moves over something matter
@@ -298,6 +301,9 @@ pub struct Interactivity {
     /// A press on it leaves the keyboard where it is
     /// ([`InteractiveElement::keeps_focus`]).
     pub(crate) keeps_focus: bool,
+    /// A press on it is checked against the last click
+    /// ([`InteractiveElement::guards_clicks`]).
+    pub(crate) guarded: bool,
     /// Tab reaches it.
     pub(crate) tab_stop: bool,
     /// It counts as having the keyboard while anything it holds has it.
@@ -943,6 +949,25 @@ pub trait InteractiveElement: Sized {
         self
     }
 
+    /// A press on it is taken only from a pointer that came to it: one
+    /// within half a second of a click let go where it is, by a pointer
+    /// that hasn't moved off since (a few points), when it wasn't under
+    /// the pointer then, is let go by; so is one in a window that appeared
+    /// under a still pointer, in its first half second, until the pointer
+    /// moves off or leaves (`dispatch::Guarding`). For a button: what took
+    /// the place of what was clicked (Continue becoming Cancel; an alert
+    /// opening over a double-click) isn't pressed by a second click meant
+    /// for that ("For about 0.5 s, ignore clicks on a button that has just
+    /// appeared under the pointer": Opus 5.5's look at Rex's Move window,
+    /// 2026-11-25). A pointer brought to it, a hand's or an agent's
+    /// (app_server says so: `PlatformInput::PointerArrived`), presses it at
+    /// once, however soon after the window opened; so do the looper's own
+    /// clicks (`click_at`) and a headless run's.
+    fn guards_clicks(mut self) -> Self {
+        self.interactivity().guarded = true;
+        self
+    }
+
     /// It can have the keyboard, and a click on it gives it (something
     /// typed into; `Cx::focus` gives it too).
     fn focusable(mut self) -> Self {
@@ -1097,6 +1122,16 @@ pub trait InteractiveElement: Sized {
     /// Whether agents read it as selected (a list's row, a tab).
     fn agent_selected(mut self, selected: Option<bool>) -> Self {
         self.interactivity().agent.get_or_insert_with(Default::default).selected = selected;
+        self
+    }
+
+    /// Agents read it as what it shows at rest, `left` and `right` points
+    /// in from where it takes clicks: a flat button's words, its face
+    /// (under the pointer only) reaching past them. So it lines up, for
+    /// agents and the layout lint, by what is seen of it (Olo: a text
+    /// button's and a glyph button's face over the margin).
+    fn agent_inset(mut self, left: f32, right: f32) -> Self {
+        self.interactivity().agent.get_or_insert_with(Default::default).inset = (left, right);
         self
     }
 }

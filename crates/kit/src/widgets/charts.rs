@@ -102,17 +102,35 @@ struct GraphState {
     hover: Option<Point<Pixels>>,
     /// Where its samples are drawn.
     inner: Bounds<Pixels>,
-    /// The time at its right edge, and the seconds across it.
+    /// The time at its newest sample's place ([`LINE_END`] in from its
+    /// right edge), and the seconds from there to its left edge.
     now: f64,
     span: f64,
+    /// How far in from its right edge the newest sample is.
+    end: f32,
 }
 
 impl GraphState {
     /// The time at `x` (in the window).
     fn time_at(&self, x: Pixels) -> f64 {
-        self.now - (f32::from(self.inner.right() - x) / f32::from(self.inner.size.width).max(1.0)) as f64 * self.span
+        time_at(self.inner, self.end, self.now, self.span, x)
     }
 }
+
+/// The time at `x` on a graph whose samples are drawn in `plot`, the
+/// newest (at `now`) `end` points in from its right edge, `span` seconds
+/// from there to its left edge: within those times (right of the newest,
+/// in the inset, it's `now`, as the readout says: it said 61.2 s of a
+/// graph whose newest sample was at 60, Astra's review, 2026-11-29).
+fn time_at(plot: Bounds<Pixels>, end: f32, now: f64, span: f64, x: Pixels) -> f64 {
+    let t = now - (f32::from(plot.right() - px(end) - x) / (f32::from(plot.size.width) - end).max(1.0)) as f64 * span;
+    t.clamp(now - span, now)
+}
+
+/// How far in from a graph's right edge its newest sample is drawn, in a
+/// well: run to the edge, its line ended mid-segment against the well's
+/// frame (Opus's look, 2026-11-28).
+const LINE_END: f32 = 4.0;
 
 type TimeFn = Rc<dyn Fn(&f64, &mut WindowCx)>;
 
@@ -138,6 +156,39 @@ fn nice_axis_ceiling(v: f64) -> (f64, usize) {
     (10.0 * p, 2)
 }
 
+/// How far a sparkline stands in from its well's sides, and its zero over
+/// the well's foot less a point (`Graph`).
+const SPARK_INSET: f32 = 3.0;
+
+/// A count axis's top and how many steps to it, every tick a whole
+/// number (`Graph::counts`): a step of 1, 2 or 5 times a power of ten,
+/// two to `most` of them, the lowest top at or over `v` they make ("use
+/// whole-number ticks (0, 5, 10, 15)" for counts, not "0 / 7.5 / 15":
+/// Opus 5.5's look at Token Pool's charts, 2026-11-28).
+fn whole_axis(v: f64, most: usize) -> (f64, usize) {
+    let v = if v.is_finite() { v.max(1.0) } else { 1.0 };
+    let most = most.max(2);
+    let mut p = 1.0;
+    loop {
+        for k in [1.0, 2.0, 5.0] {
+            let step = k * p;
+            let steps = ((v / step) - 1e-9).ceil().max(2.0) as usize;
+            if steps <= most {
+                return (step * steps as f64, steps);
+            }
+        }
+        p *= 10.0;
+    }
+}
+
+/// How many steps a count axis to a top of its own (`Graph::max` with
+/// `counts`) takes, each a whole number: the most up to `most` it divides
+/// into whole, else one (its two ends): `.counts().max(15.0)` drew 7.5
+/// (Astra's review, 2026-11-28).
+fn whole_steps(top: f64, most: usize) -> usize {
+    (2..=most.max(2)).rev().find(|&n| ((top / n as f64) - (top / n as f64).round()).abs() < 1e-9).unwrap_or(1)
+}
+
 /// A live graph of [`Series`]; it fills the box it's given.
 #[derive(Clone)]
 pub struct Graph {
@@ -155,6 +206,8 @@ pub struct Graph {
     x_labels: Option<Rc<dyn Fn(f64) -> String>>,
     on_click: Option<TimeFn>,
     on_hover: Option<TimeFn>,
+    /// Its values are counts: whole numbers at every tick (`counts`).
+    counts: bool,
 }
 
 impl Graph {
@@ -176,7 +229,15 @@ impl Graph {
             x_labels: None,
             on_click: None,
             on_hover: None,
+            counts: false,
         }
+    }
+
+    /// Its values are counts (requests, failures, files): the Y axis's
+    /// ticks whole numbers, its top one of them ([`Graph::y_labels`]).
+    pub fn counts(mut self) -> Self {
+        self.counts = true;
+        self
     }
 
     /// A graph of `series` that moves as time passes: `clock` says what
@@ -259,7 +320,7 @@ impl Graph {
 
 impl IntoElement for Graph {
     fn into_element(self) -> Element {
-        let Graph { id, series, now, clock, span, max, unit, grid_seconds, smooth, well, y_labels, x_labels, on_click, on_hover } = self;
+        let Graph { id, series, now, clock, span, max, unit, grid_seconds, smooth, well, y_labels, x_labels, on_click, on_hover, counts } = self;
         let clickable = on_click.is_some();
         let mut element = canvas(move |g, b| {
             let p = theme::palette();
@@ -279,16 +340,25 @@ impl IntoElement for Graph {
             let plot_bottom = inner.bottom() - px(x_strip_h);
             let shown = |s: &Series| s.samples.iter().filter(|(t, _)| *t >= now - span).map(|(_, v)| *v).filter(|v| v.is_finite()).fold(0.0f64, f64::max);
             let raw_max = series.iter().filter(|s| s.top.is_none()).map(shown).fold(0.0, f64::max);
+            // (A short plot has room for two steps.)
+            let most_steps = if f32::from(plot_bottom - inner.top()) < 72.0 { 2 } else { 4 };
             let (top, y_steps) = match max {
+                Some(m) if counts => (m, whole_steps(m, most_steps)),
                 Some(m) => (m, 2),
+                None if y_labels && !sparkline && counts => whole_axis(raw_max * 1.15, most_steps),
                 None if y_labels && !sparkline => nice_axis_ceiling((raw_max * 1.15).max(1.0)),
+                // A sparkline to a nice number just over its peak: to the
+                // 1-2-5 ceiling, its highest peak stood at half its height
+                // ("the highest peak reaches only 54% of the plot height":
+                // Opus 5.5's look at Token Pool in a quarter, 2026-11-28).
+                None if sparkline => (nice_axis_ceiling(raw_max).0.max(if counts { 1.0 } else { 0.0 }), 2),
                 None => (nice_ceiling(raw_max), 2),
             };
             let label_font = style::ui_font(FontWeight::NORMAL);
             let label_size = style::SMALL_SIZE - 1.0;
             let show_y = !sparkline && y_labels && f32::from(inner.size.width) >= 120.0;
             let y_ticks: Vec<f64> = if show_y {
-                let steps = if f32::from(plot_bottom - inner.top()) < 72.0 { 2 } else { y_steps };
+                let steps = if counts { y_steps } else { y_steps.min(most_steps) };
                 (0..=steps).map(|i| top * (i as f64) / (steps as f64)).collect()
             } else {
                 Vec::new()
@@ -299,10 +369,18 @@ impl IntoElement for Graph {
             } else {
                 0.0
             };
-            let plot = Bounds::from_corners(point(inner.left() + px(gutter_w), inner.top()), point(inner.right(), plot_bottom));
+            // (A sparkline a few points in from the well's sides, as its
+            // line is from its foot: run to the well's edges, it read as
+            // the well's own border ("inset the plotted sparkline about
+            // 3–4pt from the bottom (and side) inner bevels of the well":
+            // Gemini 4 Neon, 2026-11-28).)
+            let side = if sparkline && well { SPARK_INSET } else { 0.0 };
+            let plot = Bounds::from_corners(point(inner.left() + px(gutter_w + side), inner.top()), point(inner.right() - px(side), plot_bottom));
+            // (A sparkline's is its inset already.)
+            let end = if well && !sparkline { LINE_END } else { 0.0 };
             let hover = {
                 let state = g.node_state::<GraphState>();
-                (state.inner, state.now, state.span) = (plot, now, span);
+                (state.inner, state.now, state.span, state.end) = (plot, now, span, end);
                 state.hover
             };
             // The next drawing when the samples have moved a device
@@ -310,16 +388,22 @@ impl IntoElement for Graph {
             if smooth && clock.is_some() {
                 g.paint_again_within(span / (f32::from(plot.size.width) * s).max(1.0) as f64);
             }
-            let width = f32::from(plot.size.width);
-            let x_of = move |t: f64| plot.right() - px(((now - t) / span) as f32 * width);
-            let time_at = move |x: Pixels| now - (f32::from(plot.right() - x) / width) as f64 * span;
+            let width = (f32::from(plot.size.width) - end).max(1.0);
+            let x_of = move |t: f64| plot.right() - px(end) - px(((now - t) / span) as f32 * width);
+            let time_at = move |x: Pixels| time_at(plot, end, now, span, x);
             let say = |series: &Series, v: f64| match (&series.format, &unit) {
                 (Some(f), _) | (None, Some(f)) => f(v),
                 (None, None) => format!("{v:.1}"),
             };
             let h = f32::from(plot.size.height);
             let top_pad = if show_y { 8.0 } else { 4.0 };
-            let bot_pad = if show_y { 7.0 } else { 4.0 };
+            let bot_pad = if show_y {
+                7.0
+            } else if sparkline {
+                SPARK_INSET + 1.0
+            } else {
+                4.0
+            };
             let usable_h = (h - top_pad - bot_pad).max(1.0);
             let grid = style::c(olo_theme::mix(p.document_text, p.document_background, 0.9));
             let tick_ink = style::c(olo_theme::mix(p.document_text, p.document_background, 0.65));
@@ -366,7 +450,11 @@ impl IntoElement for Graph {
                             let gx = x_of(t);
                             if gx > plot.left() + px(6.0) && gx < plot.right() - px(6.0) {
                                 style::vline(g, gx, plot.top(), plot.bottom(), grid);
-                                if show_y || show_x {
+                                // (A tick where a time is said under it:
+                                // without one, three stubs on the well's
+                                // foot that said nothing: Opus's and
+                                // Neon's looks, 2026-11-28.)
+                                if show_x {
                                     style::vline(g, gx, plot.bottom() - px(3.0), plot.bottom(), tick_ink);
                                 }
                                 grid_times.push((t, gx));
@@ -963,6 +1051,55 @@ mod tests {
         assert_eq!((wrapped[0].0, wrapped[2].0), (0.0, 0.0));
         assert_eq!(wrapped[1].0, wrapped[3].0, "the second column lined up");
         assert!(legend_places(1.0, &items).iter().enumerate().all(|(i, (x, row))| *x == 0.0 && *row == i), "one a row where none fit beside another");
+    }
+
+    #[test]
+    fn whole_number_axes() {
+        // (Peak, room for steps: the top and its steps, each tick whole.)
+        assert_eq!(super::whole_axis(12.65, 4), (15.0, 3));
+        assert_eq!(super::whole_axis(8.05, 4), (10.0, 2));
+        assert_eq!(super::whole_axis(3.45, 4), (4.0, 4));
+        assert_eq!(super::whole_axis(3.45, 2), (4.0, 2));
+        assert_eq!(super::whole_axis(12.65, 2), (20.0, 2));
+        assert_eq!(super::whole_axis(0.0, 4), (2.0, 2));
+        assert_eq!(super::whole_axis(f64::NAN, 4), (2.0, 2));
+        for v in [0.3, 1.0, 1.15, 2.5, 7.0, 15.0, 33.0, 99.0, 101.0, 1234.0] {
+            for most in [2, 3, 4] {
+                let (top, steps) = super::whole_axis(v, most);
+                assert!(top >= v && steps >= 2 && steps <= most, "{v} {most}: {top} {steps}");
+                let step = top / steps as f64;
+                assert!((step - step.round()).abs() < 1e-9 && step >= 1.0, "{v} {most}: step {step}");
+            }
+        }
+    }
+
+    /// In a well, the newest sample is [`LINE_END`] in from the right
+    /// edge and the oldest on the left one; the pointer's time follows
+    /// the same places (Opus's look, 2026-11-28: the line ran into the
+    /// frame).
+    #[test]
+    fn the_newest_sample_stands_inside_the_wells_right_edge() {
+        let plot = Bounds { origin: point(px(10.0), px(0.0)), size: size(px(104.0), px(50.0)) };
+        let at = |x: f32| time_at(plot, LINE_END, 60.0, 60.0, px(x));
+        assert_eq!(at(10.0 + 104.0 - LINE_END), 60.0, "now, inside the edge");
+        assert_eq!(at(10.0), 0.0, "a span ago, on the left edge");
+        assert_eq!(at(10.0 + 50.0), 30.0);
+        // (In the inset right of the newest sample: now, not after it.)
+        assert_eq!(at(10.0 + 104.0 - 2.0), 60.0, "inside the inset");
+        assert_eq!(at(5.0), 0.0, "left of the plot: a span ago");
+        // (Out of a well: on the edge, as before.)
+        assert_eq!(time_at(plot, 0.0, 60.0, 60.0, px(114.0)), 60.0);
+    }
+
+    /// A count axis to a top of its own has whole-number ticks too: the
+    /// most steps up to the room's it divides into whole, else its ends.
+    #[test]
+    fn a_count_axis_to_a_given_top_has_whole_ticks() {
+        assert_eq!((whole_steps(15.0, 4), whole_steps(16.0, 4), whole_steps(10.0, 2), whole_steps(7.0, 4)), (3, 4, 2, 1));
+        for (top, most) in [(15.0, 4), (7.0, 4), (100.0, 4), (9.0, 2)] {
+            let steps = whole_steps(top, most);
+            assert!((0..=steps).all(|i| (top * i as f64 / steps as f64).fract() == 0.0), "{top} in {steps}");
+        }
     }
 
     #[test]

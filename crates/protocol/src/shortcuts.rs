@@ -347,6 +347,13 @@ pub enum Shortcut {
     ZoomVertical,
     /// Zoom the focused window side to side only, or unzoom it that way.
     ZoomHorizontal,
+    /// The focused window to three quarters of its display each way, in
+    /// its middle (Zoom ▸ Zoom to 75%: floated first where it's a tile;
+    /// a window with a largest size at that).
+    ZoomTo75,
+    /// The focused window to half its display each way, in its middle
+    /// (Zoom ▸ Zoom to 50%).
+    ZoomTo50,
     /// The focused window back as it was before it was tiled or zoomed.
     Restore,
     /// The focused window to the middle of its display.
@@ -904,6 +911,11 @@ pub const SHORTCUTS: &[ShortcutInfo] = &[
         &["Ctrl+Alt+Cmd+Z H"],
         &["Ctrl+Shift+Cmd+Left", "Ctrl+Shift+Cmd+Right", "Ctrl+Alt+Cmd+Z H"],
     ),
+    // Zoom to 75% and 50% (Ben, 2026-11-20: "under the Zoom menu for a
+    // window let's have an option to Zoom to 75% and Zoom to 50%"): the
+    // group's number keys, 7 and 5, in every profile.
+    s(Shortcut::ZoomTo75, "zoom-75", WINDOWS, "Zoom to 75%", &["Ctrl+Alt+Cmd+Z 7"], &["Ctrl+Alt+Cmd+Z 7"], &["Ctrl+Alt+Cmd+Z 7"]),
+    s(Shortcut::ZoomTo50, "zoom-50", WINDOWS, "Zoom to 50%", &["Ctrl+Alt+Cmd+Z 5"], &["Ctrl+Alt+Cmd+Z 5"], &["Ctrl+Alt+Cmd+Z 5"]),
     s(Shortcut::Restore, "restore", WINDOWS, "Back to its own size", &["Ctrl+Alt+Backspace", "Ctrl+Alt+Cmd+Z B"], &["Ctrl+Alt+Cmd+Z B"], &["Ctrl+Cmd+Backspace", "Ctrl+Alt+Cmd+Z B"]),
     s(Shortcut::RestoreOrHide, "restore-or-hide", WINDOWS, "Back to its own size, or hide", &[], &["Cmd+Down"], &[]),
     s(Shortcut::Center, "center", WINDOWS, "Center", &["Ctrl+Alt+C"], &["Alt+Cmd+C"], &["Ctrl+Cmd+C"]),
@@ -1167,7 +1179,7 @@ pub fn bindings(profile: &KeyboardProfile) -> Vec<(Keys, Shortcut)> {
 /// (app_server's `chord`), if everything the chord begins is in one.
 pub fn menu_of(id: &str) -> Option<&'static str> {
     match id {
-        "zoom" | "zoom-vertical" | "zoom-horizontal" | "restore" => Some("Zoom"),
+        "zoom" | "zoom-vertical" | "zoom-horizontal" | "zoom-75" | "zoom-50" | "restore" => Some("Zoom"),
         "float-window" | "float-alone" | "float-app" => Some("Float"),
         "next-display" | "previous-display" | "window-to-next-workspace" | "window-to-previous-workspace" => Some("Move"),
         id if id.starts_with("window-to-workspace-") => Some("Move"),
@@ -1175,10 +1187,70 @@ pub fn menu_of(id: &str) -> Option<&'static str> {
     }
 }
 
+/// How a window is, for what its menu calls the commands of a group
+/// ([`menu_name`]): the window menu's facts, which the chord panel shows
+/// too while a group waits.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct WindowFacts {
+    /// It floats over the tiles (Float's "Unfloat").
+    pub floating: bool,
+    /// It's one of a group of tabs (Float's "Float Its Group" and "Float
+    /// This Window").
+    pub grouped: bool,
+    /// The number of the display it's on (`display_number`: None with one
+    /// display), as Move's menu names its workspaces ("D2 Workspace 2").
+    pub display: Option<i32>,
+}
+
+/// Whether the shortcut `id`, one of a menu's group, is one its menu
+/// shows for a window that is as `facts` say: Float This Window only for
+/// a window in a group that doesn't float (for one alone it's Float, for
+/// one floating Unfloat: two keys then said the same, "Unfloat",
+/// "Unfloat": Neon's review, 2026-11-28).
+pub fn in_menu(id: &str, facts: WindowFacts) -> bool {
+    match id {
+        "float-alone" => facts.grouped && !facts.floating,
+        _ => true,
+    }
+}
+
+/// What the window menu calls the shortcut `id`, one of a menu's group
+/// ([`menu_of`]), for a window that is as `facts` say: what choosing it
+/// does now ("Unfloat", "Float Its Group", "Workspace 2"), not what the
+/// shortcut is ("Float over the tiles, or tile"). The chord panel names
+/// each second key so while a group waits, in the menu's words (each a
+/// catalog's: the palette says them in the person's language); None for
+/// a shortcut that isn't a menu group's (its own title stands).
+pub fn menu_name(id: &str, facts: WindowFacts) -> Option<std::borrow::Cow<'static, str>> {
+    let name = match id {
+        "zoom" => "Zoom",
+        "zoom-vertical" => "Zoom Vertically",
+        "zoom-horizontal" => "Zoom Horizontally",
+        "zoom-75" => "Zoom to 75%",
+        "zoom-50" => "Zoom to 50%",
+        "restore" => "Back to Its Own Size",
+        // (Floating, each takes it back into the tiles.)
+        "float-window" | "float-alone" if facts.floating => "Unfloat",
+        "float-window" if facts.grouped => "Float Its Group",
+        "float-alone" if facts.grouped => "Float This Window",
+        "float-window" | "float-alone" => "Float",
+        "float-app" => "Always Float Its App",
+        "next-display" => "Next Display",
+        "previous-display" => "Previous Display",
+        id => {
+            let n = id.strip_prefix("window-to-workspace-")?.parse::<u32>().ok().filter(|n| *n >= 1)?;
+            return Some(crate::workspace_name(facts.display, n - 1).into());
+        }
+    };
+    Some(name.into())
+}
+
 /// What a first chord begins in `profile`: each second chord and its
-/// shortcut, the number keys first (as Move's menu has its workspaces),
-/// in the order Preferences lists them otherwise, and what the group is
-/// called (if all of it is one menu's). Empty: the chord begins nothing.
+/// shortcut, the workspaces' number keys first (as Move's menu has its
+/// workspaces), in the order Preferences lists them otherwise (Zoom's 7
+/// and 5 where its menu has them, after the three zooms), and what the
+/// group is called (if all of it is one menu's). Empty: the chord begins
+/// nothing.
 pub fn begun_by(first: Chord, profile: &KeyboardProfile) -> (Option<&'static str>, Vec<(Chord, &'static ShortcutInfo)>) {
     let mut out: Vec<(Chord, &'static ShortcutInfo)> = Vec::new();
     for info in SHORTCUTS {
@@ -1190,8 +1262,9 @@ pub fn begun_by(first: Chord, profile: &KeyboardProfile) -> (Option<&'static str
             }
         }
     }
-    // (1 to 9 and 0: the top row's keys, 2 to 11.)
-    out.sort_by_key(|(c, _)| !(2..=11).contains(&c.key));
+    // (A workspace's number key: 1 to 9 and 0, the top row's keys, 2 to
+    // 11.)
+    out.sort_by_key(|(c, i)| !((2..=11).contains(&c.key) && i.id.starts_with("window-to-workspace-")));
     let name = out.first().and_then(|(_, i)| menu_of(i.id)).filter(|n| out.iter().all(|(_, i)| menu_of(i.id) == Some(*n)));
     (name, out)
 }
@@ -1953,7 +2026,7 @@ mod tests {
         assert_eq!(name, Some("Zoom"));
         assert_eq!(
             group.iter().map(|(then, i)| (then.to_string(), i.id)).collect::<Vec<_>>(),
-            [("Z".to_owned(), "zoom"), ("V".to_owned(), "zoom-vertical"), ("H".to_owned(), "zoom-horizontal"), ("B".to_owned(), "restore")]
+            [("Z".to_owned(), "zoom"), ("V".to_owned(), "zoom-vertical"), ("H".to_owned(), "zoom-horizontal"), ("7".to_owned(), "zoom-75"), ("5".to_owned(), "zoom-50"), ("B".to_owned(), "restore")]
         );
         assert_eq!(begun_by(c("Ctrl+Alt+Cmd+F"), &p).0, Some("Float"));
         let (name, moves) = begun_by(c("Ctrl+Alt+Cmd+V"), &p);
@@ -1961,6 +2034,29 @@ mod tests {
         // (The number keys first, as Move's menu has its workspaces.)
         assert_eq!((moves[0].0.key, moves[0].1.id, moves[8].1.id, moves[9].1.id), (2, "window-to-workspace-1", "window-to-workspace-9", "next-display"));
         assert!(begun_by(c("Ctrl+Alt+Return"), &p).1.is_empty());
+        // What each is called while it waits: the menu's names for the
+        // window as it is.
+        let alone = WindowFacts::default();
+        let grouped = WindowFacts { grouped: true, ..alone };
+        let floating = WindowFacts { floating: true, grouped: true, display: None };
+        let name = |id: &str, f| menu_name(id, f).map(|n| n.into_owned());
+        assert_eq!([name("float-window", alone), name("float-window", grouped), name("float-window", floating)], [Some("Float".into()), Some("Float Its Group".into()), Some("Unfloat".into())]);
+        assert_eq!([name("float-alone", alone), name("float-alone", grouped), name("float-alone", floating)], [Some("Float".into()), Some("Float This Window".into()), Some("Unfloat".into())]);
+        // (And only where its menu shows it: Float This Window in a group,
+        // not floating.)
+        assert_eq!([in_menu("float-alone", alone), in_menu("float-alone", grouped), in_menu("float-alone", floating), in_menu("float-window", alone)], [false, true, false, true]);
+        // (A workspace on the second of two displays, as Move names it.)
+        assert_eq!(name("window-to-workspace-2", WindowFacts { display: Some(1), ..alone }), Some(crate::workspace_name(Some(1), 1)));
+        assert_eq!(
+            (name("window-to-workspace-2", alone), name("zoom-vertical", alone), name("restore", alone)),
+            (Some("Workspace 2".into()), Some("Zoom Vertically".into()), Some("Back to Its Own Size".into()))
+        );
+        assert_eq!((name("window-to-next-workspace", alone), name("lock", alone), name("window-to-workspace-0", alone)), (None, None, None));
+        // Every group's own has a name there but Move's next and previous
+        // workspace (its menu lists the workspaces by number).
+        for (_, info) in [c("Ctrl+Alt+Cmd+Z"), c("Ctrl+Alt+Cmd+F"), c("Ctrl+Alt+Cmd+V")].into_iter().flat_map(|first| begun_by(first, &p).1) {
+            assert!(menu_name(info.id, alone).is_some() || info.id.ends_with("-workspace") && info.id.starts_with("window-to-"), "{}", info.id);
+        }
         // Both of a shortcut's keys work.
         let b = bindings(&p);
         assert!(b.contains(&(one, Shortcut::Zoom)) && b.contains(&("Ctrl+Alt+Cmd+Z Z".parse().unwrap(), Shortcut::Zoom)));
@@ -1968,7 +2064,7 @@ mod tests {
         // with it any more (it is taken from Zoom's four), and one from
         // a profile saved before the groups keeps it too.
         let mut p = KeyboardProfile::default();
-        assert_eq!(assign(&mut p, "lock", Some(z)), ["Zoom or unzoom", "Zoom vertically", "Zoom horizontally", "Back to its own size"]);
+        assert_eq!(assign(&mut p, "lock", Some(z)), ["Zoom or unzoom", "Zoom vertically", "Zoom horizontally", "Zoom to 75%", "Zoom to 50%", "Back to its own size"]);
         assert!(begun_by(c("Ctrl+Alt+Cmd+Z"), &p).1.is_empty() && bindings(&p).contains(&(z, Shortcut::Lock)));
         assert_eq!(entry("zoom").unwrap().keys(&p), [one]);
         let mut old = KeyboardProfile::default();

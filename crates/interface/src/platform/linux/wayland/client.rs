@@ -35,7 +35,7 @@ use wayland_protocols::wp::cursor_shape::v1::client::{wp_cursor_shape_device_v1,
 use wayland_protocols::wp::fractional_scale::v1::client::{wp_fractional_scale_manager_v1, wp_fractional_scale_v1};
 use wayland_protocols::wp::idle_inhibit::zv1::client::{zwp_idle_inhibit_manager_v1, zwp_idle_inhibitor_v1};
 use wayland_protocols::wp::linux_dmabuf::zv1::client::{zwp_linux_buffer_params_v1, zwp_linux_dmabuf_v1};
-use wayland_protocols::wp::pointer_gestures::zv1::client::{zwp_pointer_gesture_pinch_v1, zwp_pointer_gestures_v1};
+use wayland_protocols::wp::pointer_gestures::zv1::client::{zwp_pointer_gesture_pinch_v1, zwp_pointer_gesture_swipe_v1, zwp_pointer_gestures_v1};
 use wayland_protocols::wp::text_input::zv3::client::zwp_text_input_v3::{ContentHint, ContentPurpose};
 use wayland_protocols::wp::text_input::zv3::client::{zwp_text_input_manager_v3, zwp_text_input_v3};
 use wayland_protocols::wp::viewporter::client::{wp_viewport, wp_viewporter};
@@ -303,6 +303,10 @@ pub(crate) struct WaylandClientState {
     /// Olo: the pointer's pinches, and the last scale one said.
     pinch: Option<zwp_pointer_gesture_pinch_v1::ZwpPointerGesturePinchV1>,
     pinch_scale: f32,
+    /// Olo: the pointer's swipes (a touchpad's three fingers or more),
+    /// and the one going on: its fingers, and how far it has gone.
+    swipe: Option<zwp_pointer_gesture_swipe_v1::ZwpPointerGestureSwipeV1>,
+    swiped: (u32, f64, f64),
     wl_keyboard: Option<wl_keyboard::WlKeyboard>,
     cursor_shape_device: Option<wp_cursor_shape_device_v1::WpCursorShapeDeviceV1>,
     data_device: Option<wl_data_device::WlDataDevice>,
@@ -331,6 +335,11 @@ pub(crate) struct WaylandClientState {
     /// Olo: what the scroll going on comes from (fingers, their glide).
     scroll_kind: crate::ScrollKind,
     pub mouse_location: Option<Point<Pixels>>,
+    /// Where the pointer came into a window, until its first move after:
+    /// a move to the very place it came in is app_server saying it was
+    /// brought there, not that the window appeared under it
+    /// (`PlatformInput::PointerArrived`).
+    pub entered_at: Option<Point<Pixels>>,
     continuous_scroll_delta: Option<Point<Pixels>>,
     /// A wheel's notches this pointer frame.
     discrete_scroll_delta: Option<Point<f32>>,
@@ -854,6 +863,8 @@ impl WaylandClient {
             wl_pointer: None,
             pinch: None,
             pinch_scale: 1.0,
+            swipe: None,
+            swiped: (0, 0.0, 0.0),
             wl_keyboard: None,
             cursor_shape_device: None,
             data_device,
@@ -881,6 +892,7 @@ impl WaylandClient {
             axis_source: AxisSource::Wheel,
             scroll_kind: crate::ScrollKind::Wheel,
             mouse_location: None,
+            entered_at: None,
             continuous_scroll_delta: None,
             discrete_scroll_delta: None,
             vertical_modifier: -1.0,
@@ -1276,6 +1288,63 @@ impl Dispatch<zwp_pointer_gesture_pinch_v1::ZwpPointerGesturePinchV1, ()> for Wa
         window.handle_input(PlatformInput::Pinch(crate::PinchEvent { position, scale, step, phase, modifiers }));
     }
 }
+/// Olo: a swipe of three fingers or more across a touchpad, mostly
+/// sideways and far enough (`swiped_to`), is the mouse's Back or Forward
+/// button on the window the pointer is on, pressed and let go as it ends:
+/// fingers to the right go back, to the left forward, as pages turn on a
+/// Mac. So every window that takes those buttons (the kit's history,
+/// `olo_kit::history`: Go ▸ Back and Forward) takes the swipe too.
+impl Dispatch<zwp_pointer_gesture_swipe_v1::ZwpPointerGestureSwipeV1, ()> for WaylandClientStatePtr {
+    fn event(this: &mut Self, _: &zwp_pointer_gesture_swipe_v1::ZwpPointerGestureSwipeV1, event: zwp_pointer_gesture_swipe_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        use zwp_pointer_gesture_swipe_v1::Event;
+        let client = this.get_client();
+        let mut state = client.borrow_mut();
+        let direction = match event {
+            Event::Begin { fingers, .. } => {
+                state.swiped = (fingers, 0.0, 0.0);
+                return;
+            }
+            Event::Update { dx, dy, .. } => {
+                state.swiped.1 += dx;
+                state.swiped.2 += dy;
+                return;
+            }
+            Event::End { cancelled, .. } => {
+                let (fingers, dx, dy) = std::mem::take(&mut state.swiped);
+                match swiped_to(fingers, dx, dy, cancelled != 0) {
+                    Some(direction) => direction,
+                    None => return,
+                }
+            }
+            _ => return,
+        };
+        let (Some(window), Some(position)) = (state.mouse_focused_window.clone(), state.mouse_location) else {
+            return;
+        };
+        let modifiers = state.modifiers;
+        drop(state);
+        let button = MouseButton::Navigate(direction);
+        window.handle_input(PlatformInput::MouseDown(MouseDownEvent { button, position, modifiers, click_count: 1, first_mouse: false }));
+        window.handle_input(PlatformInput::MouseUp(MouseUpEvent { button, position, modifiers, click_count: 1 }));
+    }
+}
+
+/// How far a swipe goes across, at least, to go Back or Forward (points
+/// of the pointer's travel).
+const SWIPE_TRAVEL: f64 = 80.0;
+
+/// Where a swipe of `fingers` that went `dx`, `dy` (summed) goes: Back
+/// for one to the right, Forward to the left; nowhere if it was
+/// cancelled, of fewer than three fingers (two scroll), short of
+/// [`SWIPE_TRAVEL`], or not mostly sideways (twice as far across as
+/// down, at least).
+fn swiped_to(fingers: u32, dx: f64, dy: f64, cancelled: bool) -> Option<NavigationDirection> {
+    if cancelled || fingers < 3 || dx.abs() < SWIPE_TRAVEL || dx.abs() < 2.0 * dy.abs() {
+        return None;
+    }
+    Some(if dx > 0.0 { NavigationDirection::Back } else { NavigationDirection::Forward })
+}
+
 delegate_noop!(WaylandClientStatePtr: ignore wl_compositor::WlCompositor);
 delegate_noop!(WaylandClientStatePtr: ignore wp_cursor_shape_device_v1::WpCursorShapeDeviceV1);
 delegate_noop!(WaylandClientStatePtr: ignore wp_cursor_shape_manager_v1::WpCursorShapeManagerV1);
@@ -1660,6 +1729,10 @@ impl Dispatch<wl_seat::WlSeat, ()> for WaylandClientStatePtr {
                     pinch.destroy();
                 }
                 state.pinch = state.globals.pointer_gestures.as_ref().map(|g| g.get_pinch_gesture(&pointer, qh, ()));
+                if let Some(swipe) = state.swipe.take() {
+                    swipe.destroy();
+                }
+                state.swipe = state.globals.pointer_gestures.as_ref().map(|g| g.get_swipe_gesture(&pointer, qh, ()));
 
                 if let Some(wl_pointer) = &state.wl_pointer {
                     wl_pointer.release();
@@ -1967,6 +2040,7 @@ impl Dispatch<wl_pointer::WlPointer, ()> for WaylandClientStatePtr {
             wl_pointer::Event::Enter { serial, surface, surface_x, surface_y, .. } => {
                 state.serial_tracker.update(SerialKind::MouseEnter, serial);
                 state.mouse_location = Some(point(px(surface_x as f32), px(surface_y as f32)));
+                state.entered_at = state.mouse_location;
                 state.button_pressed = None;
 
                 if let Some(window) = get_window(&mut state, &surface.id()) {
@@ -2001,6 +2075,7 @@ impl Dispatch<wl_pointer::WlPointer, ()> for WaylandClientStatePtr {
                     let input = PlatformInput::MouseExited(MouseExitEvent { position: state.mouse_location.unwrap(), pressed_button: state.button_pressed, modifiers: state.modifiers });
                     state.mouse_focused_window = None;
                     state.mouse_location = None;
+                    state.entered_at = None;
                     state.button_pressed = None;
 
                     drop(state);
@@ -2013,18 +2088,24 @@ impl Dispatch<wl_pointer::WlPointer, ()> for WaylandClientStatePtr {
                     return;
                 }
                 state.mouse_location = Some(point(px(surface_x as f32), px(surface_y as f32)));
+                // (The first move after coming in, to the very place it
+                // came in: app_server's word that the pointer was brought
+                // here, not the window appearing under it.)
+                let arrived = state.entered_at.take() == state.mouse_location;
 
                 if let Some(window) = state.mouse_focused_window.clone() {
                     if state.keyboard_focused_window.as_ref().is_some_and(|keyboard_window| window.ptr_eq(keyboard_window)) {
                         state.enter_token = None;
                     }
-                    let input = PlatformInput::MouseMove(MouseMoveEvent { position: state.mouse_location.unwrap(), pressed_button: state.button_pressed, modifiers: state.modifiers });
+                    let event = MouseMoveEvent { position: state.mouse_location.unwrap(), pressed_button: state.button_pressed, modifiers: state.modifiers };
+                    let input = if arrived { PlatformInput::PointerArrived(event) } else { PlatformInput::MouseMove(event) };
                     drop(state);
                     window.handle_input(input);
                 }
             }
             wl_pointer::Event::Button { serial, button, state: WEnum::Value(button_state), .. } => {
                 state.serial_tracker.update(SerialKind::MousePress, serial);
+                state.entered_at = None;
                 let button = linux_button(button);
                 let Some(button) = button else { return };
                 if state.mouse_focused_window.is_none() {
@@ -2741,6 +2822,24 @@ fn compositor_lost_check(state: &Rc<RefCell<WaylandClientState>>, ended: bool) {
 /// Olo: the paths in a `text/uri-list`.
 fn uri_paths(data: &[u8]) -> Vec<std::path::PathBuf> {
     String::from_utf8_lossy(data).lines().filter(|l| !l.starts_with('#')).filter_map(|l| crate::file_uri_path(l.trim())).collect()
+}
+
+#[cfg(test)]
+mod swipe_tests {
+    use super::{NavigationDirection, swiped_to};
+
+    /// Three fingers or more, far enough and mostly sideways: to the
+    /// right Back, to the left Forward; two fingers (a scroll), a short
+    /// or a slanting swipe, or one the compositor cancelled, nothing.
+    #[test]
+    fn a_sideways_swipe_goes_back_or_forward() {
+        assert_eq!(swiped_to(3, 120.0, 10.0, false), Some(NavigationDirection::Back));
+        assert_eq!(swiped_to(4, -150.0, -30.0, false), Some(NavigationDirection::Forward));
+        assert_eq!(swiped_to(2, 300.0, 0.0, false), None);
+        assert_eq!(swiped_to(3, 60.0, 0.0, false), None);
+        assert_eq!(swiped_to(3, 120.0, 80.0, false), None);
+        assert_eq!(swiped_to(3, 200.0, 0.0, true), None);
+    }
 }
 
 #[cfg(test)]
