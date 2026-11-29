@@ -4618,6 +4618,27 @@ above is of the days before). What met:
   `pool_agy_env()` the Antigravity lead left in the working tree (the
   pool's proxy for `agy` children) went with the agy launches.
 
+**A push refused with `Permission denied (publickey)`, and stale displays in the runtime folder** (2026-11-29):
+- `git push` here goes by the SSH agent forwarded from the person's
+  Passwords: `~/.local/state/olo-rex/agent.sock`, a link to a socket of
+  sshd's under `~/.ssh/agent/`. When the SSH channel under Rex's link
+  drops, sshd removes the socket and the link points at nothing (`ls
+  ~/.ssh/agent` is empty; `ssh-add -l` with `SSH_AUTH_SOCK` set to the
+  link says "No such file"). A desktop from `v2026.11.29.3` on forwards
+  it again by itself (`862828485`); an older one doesn't, though its Rex
+  stays connected (`rex client list`), and the person brings it back by
+  upgrading, or in Preferences ▸ Rex by turning SSH keys off and on for
+  the host. It dropped twice in one night (23:42 and 09:34 UTC). Say so
+  to the person; the commit waits locally, nothing is lost.
+- Six `olo-app-server --headless` of a lead's measurement of 2026-11-26
+  were still running three days on, reparented to the user's systemd,
+  each a `wayland-N` in the real `XDG_RUNTIME_DIR`: a builder's demo
+  started with the wrong `WAYLAND_DISPLAY` opened on one of them for
+  seven seconds. `tsession` keeps its servers in folders of their own;
+  one started by hand in the real runtime folder is a display anyone's
+  mistake can reach. Before ending a piece of work: `ls
+  "$XDG_RUNTIME_DIR" | grep wayland`, and end what is yours by its pid.
+
 **Sending submitted messages to `olo agent` subagents & opening right-pane standup boards**
 (2026-11-27):
 - Bare `olo agent send <ID> "TEXT"` **does not press Enter** (`spec.rs`
