@@ -10954,7 +10954,6 @@ fn paint_collapsed_sub_line(g: &mut olo_kit::Painter, left_x: Pixels, y_center: 
 /// Compact single-line height for non-matching context-only filter ancestors (Opus #8).
 const ANCESTOR_ROW_H: f32 = 22.0;
 
-#[allow(clippy::too_many_arguments)]
 /// Where a row's menu in Activity opens, the row right-clicked at `at`:
 /// under the row, so its second line stays in sight, at the pointer's x,
 /// 12 points in at least. `row`: where the row is NOW
@@ -10973,6 +10972,7 @@ fn row_menu_at(row: Bounds<Pixels>, at: Point<Pixels>) -> Point<Pixels> {
     point(at.x.max(row.left() + px(12.0)), row.bottom() + px(2.0))
 }
 
+#[allow(clippy::too_many_arguments)]
 fn sidebar_activity_row(
     row: ActivityRow,
     icon_act: AgentActivity,
