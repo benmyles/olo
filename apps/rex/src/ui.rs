@@ -182,6 +182,8 @@ fn agent_row_menu(prefix: &str, viewing_transcript: bool, help: &crate::agent::H
         .separator()
         .item(olo_kit_base::tracker::LABEL, format!("{prefix}.open_in_tracker"))
         .enabled(tracker);
+    // (With what looks at the row: a reference to it, to paste to another agent.)
+    menu = menu.item("Copy Reference", format!("{prefix}.copy_ref"));
     if let Some(fold) = fold {
         menu = menu.item(fold, format!("{prefix}.toggle_fold"));
     }
@@ -6526,6 +6528,7 @@ impl RexWindow {
                                     "row.open_in_tracker" if tracker_pin.is_some() => {
                                         open_block_in_tracker(the_hub(), &bk, crate::hub::HostPin::MustMatch(tracker_pin));
                                     }
+                                    "row.copy_ref" => copy_agent_reference(&bk, &title),
                                     "row.keep_going" => {
                                         the_hub().set_help(&bk, |h| h.keep_going = !h.keep_going);
                                     }
@@ -6681,6 +6684,7 @@ impl RexWindow {
                                             "sub.open_in_tracker" if tracker_pin.is_some() => {
                                                 open_block_in_tracker(the_hub(), &bk, crate::hub::HostPin::MustMatch(tracker_pin));
                                             }
+                                            "sub.copy_ref" => copy_agent_reference(&bk, &title),
                                             "sub.keep_going" => {
                                                 the_hub().set_help(&bk, |h| h.keep_going = !h.keep_going);
                                             }
@@ -11755,7 +11759,7 @@ fn render_activity_screen_row_with_menu(
         if item.owner_bk.is_some() {
             menu = menu.item("Show Controlling Agent", "scr.show_owner");
         }
-        menu = menu.separator();
+        menu = menu.item("Copy Reference", "scr.copy_ref").separator();
         if item.is_running() {
             menu = menu.item("Stop Screen…", "scr.stop").enabled(can_stop);
         } else {
@@ -11810,6 +11814,7 @@ fn render_activity_screen_row_with_menu(
                         slot.handle.messenger().send(WinMsg::ScreenStart(item.clone()));
                     }
                 }
+                "scr.copy_ref" => copy_screen_reference(&item),
                 "scr.archive" if item.can_archive_from_menu().is_ok() => {
                     if let Some(slot) = wins().map.get(&win_id) {
                         slot.handle.messenger().send(WinMsg::ScreenArchive(item.clone()));
@@ -11834,6 +11839,24 @@ fn render_activity_screen_row_with_menu(
     });
 
     olo_kit::tip::on_row(div().relative().w_full().child(row), tip_key, tip_text)
+}
+
+/// Copy Reference on an agent's (or a command's) row: its reference on
+/// the clipboard (`hub::agent_reference`). A row whose host Rex no longer
+/// has copies nothing.
+fn copy_agent_reference(bk: &BlockKey, name: &str) {
+    if let Some(authority) = the_hub().reference_authority(&bk.host_key) {
+        olo_kit::clipboard::write(olo_kit::ClipboardItem::new_string(crate::hub::agent_reference(&authority, &bk.block_id, name)));
+    }
+}
+
+/// Copy Reference on a screen's row (`hub::screen_reference`): by the host
+/// it runs on.
+fn copy_screen_reference(item: &crate::activity_screens::ActivityScreenItem) {
+    let authority = if item.id.is_local() { Some(olo_kit_base::tracker::LOCAL_HOST.to_owned()) } else { the_hub().reference_authority(&item.run_host_key) };
+    if let Some(authority) = authority {
+        olo_kit::clipboard::write(olo_kit::ClipboardItem::new_string(crate::hub::screen_reference(&authority, &item.id.name, &item.display_title)));
+    }
 }
 
 fn screen_matches_filter(item: &crate::activity_screens::ActivityScreenItem, host_label: &str, owner_title: Option<&str>, terms: &[String], tf: &ActivityTypeFilter, sf: ActivityStateFilter) -> bool {
@@ -12375,16 +12398,18 @@ mod activity_tests {
         for prefix in ["row", "sub"] {
             let menu = said(&agent_row_menu(prefix, false, &help, true, Some("Collapse Subagents")));
             let labels: Vec<&str> = menu.iter().map(|(l, ..)| l.as_str()).collect();
-            assert_eq!(labels, ["Show Transcript", "Show Terminal", "—", olo_kit_base::tracker::LABEL, "Collapse Subagents", "—", "Keep It Going", "Auto Approve"], "{prefix}");
+            assert_eq!(labels, ["Show Transcript", "Show Terminal", "—", olo_kit_base::tracker::LABEL, "Copy Reference", "Collapse Subagents", "—", "Keep It Going", "Auto Approve"], "{prefix}");
             assert_eq!(menu[3], (olo_kit_base::tracker::LABEL.to_owned(), format!("{prefix}.open_in_tracker"), true, false));
-            assert_eq!(menu[4].1, format!("{prefix}.toggle_fold"));
+            // (A reference to the row, to paste to another agent: always there, always on.)
+            assert_eq!(menu[4], ("Copy Reference".to_owned(), format!("{prefix}.copy_ref"), true, false));
+            assert_eq!(menu[5].1, format!("{prefix}.toggle_fold"));
             assert!(menu[1].3 && !menu[0].3, "the view shown, checked");
-            assert!(menu[6].3 && !menu[7].3, "Keep It Going on: checked; Auto Approve off: not");
+            assert!(menu[7].3 && !menu[8].3, "Keep It Going on: checked; Auto Approve off: not");
             // A leaf (no subagents, no screens): no fold, the rest the same.
             let leaf = said(&agent_row_menu(prefix, true, &crate::agent::Help::default(), true, None));
             let labels: Vec<&str> = leaf.iter().map(|(l, ..)| l.as_str()).collect();
-            assert_eq!(labels, ["Show Transcript", "Show Terminal", "—", olo_kit_base::tracker::LABEL, "—", "Keep It Going", "Auto Approve"], "{prefix}");
-            assert!(leaf[0].3 && !leaf[5].3);
+            assert_eq!(labels, ["Show Transcript", "Show Terminal", "—", olo_kit_base::tracker::LABEL, "Copy Reference", "—", "Keep It Going", "Auto Approve"], "{prefix}");
+            assert!(leaf[0].3 && !leaf[6].3);
             let off = said(&agent_row_menu(prefix, false, &help, false, None));
             assert_eq!((off[3].1.as_str(), off[3].2), (format!("{prefix}.open_in_tracker").as_str(), false), "off where Tracker can't reach the host");
         }

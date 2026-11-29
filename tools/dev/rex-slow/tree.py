@@ -190,8 +190,8 @@ def main():
         # the view shown; what to do with it, Open in Tracker (its folder) and what folds under it; its
         # two settings; what stops it. Open in Tracker offered: the demo's agents are this computer's.
         for who, expected in (
-            ("olo-rex", ["Show Transcript", "Show Terminal", "Open in Tracker", "Collapse Subagents", "Keep It Going", "Auto Approve", "Stop 2 Subagents…"]),
-            ("API Audit", ["Show Transcript", "Show Terminal", "Open in Tracker", "Collapse Subagents", "Keep It Going", "Auto Approve", "Stop Subagent", "Stop Subagent & Children", "Force Close Tab"]),
+            ("olo-rex", ["Show Transcript", "Show Terminal", "Open in Tracker", "Copy Reference", "Collapse Subagents", "Keep It Going", "Auto Approve", "Stop 2 Subagents…"]),
+            ("API Audit", ["Show Transcript", "Show Terminal", "Open in Tracker", "Copy Reference", "Collapse Subagents", "Keep It Going", "Auto Approve", "Stop Subagent", "Stop Subagent & Children", "Force Close Tab"]),
         ):
             row = named(nodes(pid), "ListItem", who)
             spot = centre(row)

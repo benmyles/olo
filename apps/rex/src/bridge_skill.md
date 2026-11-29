@@ -442,6 +442,34 @@ model or reasoning effort is used.
   changed. (Rex's own `rex forward new`, `open` and `share`, run here,
   listen on this host, where `rex` runs, not on the desktop: the
   desktop's side is `olo forward`'s.)
+- **A reference to an agent or a screen (`rex-agent://…`, `rex-screen://…`)**:
+  in Rex's Activity list the person can right-click any agent, command or
+  agent screen and choose Copy Reference, then paste it into what they
+  write to you ("tell rex-agent://… about the failing test"). It is one
+  word and says exactly which one they mean:
+  - `rex-agent://HOST/block:ID?name=NAME`: the agent (or command) in the
+    Rex pane `block:ID` on `HOST`. `HOST` is named as in a `rex://HOST/PATH`
+    file address: `local` is the person's own computer, a host's label
+    otherwise (`id:KEY` where a label is ambiguous). `NAME` (percent-
+    encoded) is what its row is called, for you to check you have the
+    right one. A pane's `block:ID` is the handle you already use for your
+    own (`REX_BLOCK`), so the `rex` CLI takes it anywhere a block goes: to
+    read what it shows, `rex capture -b block:ID`; to tell it something,
+    `rex send -b block:ID 'TEXT'` then `rex send-key -b block:ID enter`
+    (add `-S HOST` when `HOST` is another computer than the one you run
+    on: `rex hosts` lists what this one reaches). If it is a child tab of
+    your own, `olo agent send ID "TEXT" --enter --paste --verify` is the
+    surer way (`olo agent list` shows your children by name). Before you
+    write to it, read it (`rex capture`): say who you are and who asked,
+    since it did not ask to hear from you, and never press keys in a pane
+    that is waiting on an approval box of its own.
+  - `rex-screen://HOST/NAME` (with `?title=TITLE` where its row has one):
+    the agent screen `NAME` on `HOST`: `olo screen look NAME`, `olo screen
+    tree NAME` and the rest take that name.
+  If the block or the screen is no longer there, or answers to another
+  name than the reference says, tell the person instead of guessing at a
+  neighbour. A reference to a host you cannot reach (`rex hosts`) is one
+  you cannot act on: say so.
 - **Local desktop files (`rex://local/…`)**: When the person pastes a file
   or folder path from their Olo desktop into a remote Rex terminal, Rex
   rewrites it as a `rex://local/ABS/PATH` URI (for example

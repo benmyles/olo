@@ -33910,6 +33910,31 @@ down after two up sent nothing). Tried headless with a program that
 writes down what it's sent (a click, a drag, a notch each way, the
 right button), as vim and as a pager.
 
+**A row's menu in Activity: Copy Reference and Archive Screen** (Ben,
+2026-11-29). Every row (a tab's own agent, a child, a command, a screen)
+has **Copy Reference**, with what looks at the row: one word on the
+clipboard that any agent in a Rex pane can act on, to paste into what is
+written to another ("tell REF about …"). `hub::agent_reference`:
+`rex-agent://HOST/block:ID?name=NAME`: the pane's own id, which the `rex`
+CLI takes wherever a block goes (`rex capture -b`, `rex send -b`, `-S
+HOST` from another computer) and every agent knows as its own
+`REX_BLOCK`; the host named as a `rex://` file address names it
+(`RexHub::reference_authority`: `local`, a label, or `id:KEY`); the row's
+name, percent-encoded, as a check. `hub::screen_reference`:
+`rex-screen://HOST/NAME?title=TITLE`, the name `olo screen` takes.
+Schemes of their own, never read as a file's address. The
+`olo-rex-bridge` skill (`apps/rex/src/bridge_skill.md`) tells agents how
+to read one and what to do when what it names has gone. A screen's row
+also has **Archive Screen** under Start Screen / Stop Screen…, by Agent
+Screens' own rule (`ActivityScreenItem::can_archive_from_menu`: a stopped
+screen whose host is there; shown and off for one that runs): a local
+screen by `screens::archive`, a host's by `archive NAME` to the
+connection its row was read from
+(`archive_screen_for_host_instance`), on a worker; its row then leaves
+Activity, which lists no archived screen (Agent Screens' View ▸ Show
+Archived has it). `tools/dev/rex-slow/screen_menu.py` tries it on the
+demo's screens, the list scrolled first.
+
 **Activity is a list to choose from** (Ben, 2026-11-24, with a picture:
 "rex activity doesn't have a selected state like i'd expect Activity
 shows each agent that is running and lets me select the one i want to
