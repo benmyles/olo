@@ -4,7 +4,7 @@
 //! shows what the service says.
 
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet},
     path::Path,
     time::{SystemTime, UNIX_EPOCH},
 };
@@ -375,6 +375,44 @@ pub struct SubagentRegistry {
     /// collide across handover restarts.
     #[serde(default)]
     pub service_gen: u64,
+    /// Each child's approval boxes as the service numbered them, by the
+    /// child's id ([`BoxSeq`]): kept with the registry, not only in the
+    /// event log's last 2,000 events, so numbers go on across a restart
+    /// (an old `--box b1-…` is never a later box's) and a box still open
+    /// keeps its number and when it opened.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub boxes: BTreeMap<String, BoxSeq>,
+}
+
+/// A child's approval boxes as the service numbered them
+/// ([`SubagentRegistry::boxes`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BoxSeq {
+    /// The last number given to one of its boxes.
+    #[serde(default)]
+    pub last: u64,
+    /// The box that stood open when this was written, where one did.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub open: Option<OpenBox>,
+}
+
+/// A box standing open on a child's screen, as kept ([`BoxSeq::open`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OpenBox {
+    pub number: u64,
+    /// Its content's hash, as its key says it (`state::box_hash`, low 32 bits).
+    pub hash: u32,
+    /// When the service first saw it (unix ms).
+    pub opened_ms: u64,
+    /// When its CLI said it would refuse it by itself (unix ms), as last
+    /// read: a restart on a still frame goes on with it, never a later one
+    /// (Astra, round 2).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub blocks_at_ms: Option<u64>,
+    /// The hash its events are keyed by, where that isn't its own: a box
+    /// taken up from the build before by that build's key (round 2).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key_hash: Option<u32>,
 }
 
 const MAX_EXITED_HISTORY: usize = 200;
@@ -414,6 +452,7 @@ impl SubagentRegistry {
         };
         let mut reg = serde_json::from_str::<Self>(&raw).map_err(|e| format!("the registry at {} can't be read: {e} (it is left as it is; nothing is listed from another)", path.display()))?;
         reg.forget_guesses();
+        reg.drop_orphan_boxes();
         Ok(reg)
     }
 
@@ -455,6 +494,7 @@ impl SubagentRegistry {
         match serde_json::from_str::<Self>(&raw) {
             Ok(mut reg) => {
                 reg.forget_guesses();
+                reg.drop_orphan_boxes();
                 reg
             }
             Err(e) => {
@@ -644,6 +684,21 @@ impl SubagentRegistry {
         (changed, newly_exited)
     }
 
+    /// Lets go of the box records ([`Self::boxes`]) of children no longer
+    /// in the registry: pruned, trimmed, a start undone, or left so by a
+    /// build before (Astra and Neon, round 1: they were kept for ever).
+    /// One whose child exited stays while its entry does: a child seen
+    /// again goes on with its numbers. Whether any went.
+    pub fn drop_orphan_boxes(&mut self) -> bool {
+        if self.boxes.is_empty() {
+            return false;
+        }
+        let ids: HashSet<&str> = self.entries.iter().map(|e| e.id.as_str()).collect();
+        let before = self.boxes.len();
+        self.boxes.retain(|id, _| ids.contains(id.as_str()));
+        self.boxes.len() != before
+    }
+
     fn trim_old_exited(&mut self) -> bool {
         let cutoff = (now_unix_ms() as i64) - EXITED_TTL_MS;
         let before = self.entries.len();
@@ -660,6 +715,7 @@ impl SubagentRegistry {
                 }
             });
         }
+        self.drop_orphan_boxes();
         self.entries.len() != before
     }
 

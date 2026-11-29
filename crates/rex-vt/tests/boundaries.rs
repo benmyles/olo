@@ -239,3 +239,73 @@ fn a_mark_joined_later_is_seen() {
     assert_eq!(t.viewport_row_text(0), "e\u{301}\u{302}");
     assert_eq!(seen, "e\u{301}\u{302}");
 }
+
+/// What a program draws now is read from the active screen, whatever
+/// the pane shows: one scrolled up into its history still has its prompt
+/// at the active foot (`active_row_text`), where the viewport's rows are
+/// history (an agent run with its full-screen mode off, scrolled up while
+/// its question waits: 2026-11-27). And a question taller than the rows
+/// usually read is read back to, and no further (`active_bottom_text`).
+#[test]
+fn the_active_screen_is_read_whatever_the_pane_shows() {
+    let mut t = GhosttyTerminal::new(60, 12).unwrap();
+    for i in 0..40 {
+        t.vt_write(format!("history line {i}\r\n").as_bytes());
+    }
+    t.vt_write(b"Do you want to proceed?\r\n> 1. Yes\r\n  2. No\r\nEsc to cancel");
+    assert_eq!(t.active_row_text(11), "Esc to cancel");
+    assert_eq!(t.viewport_row_text(11), "Esc to cancel", "at the bottom, the two are one");
+    t.scroll_delta(-20).unwrap();
+    assert!(!t.is_viewport_at_bottom());
+    assert!(t.viewport_row_text(11).starts_with("history line"), "the viewport shows history: {:?}", t.viewport_row_text(11));
+    assert_eq!(t.active_row_text(11), "Esc to cancel", "the active screen is where it is drawn");
+    assert_eq!(t.active_row_text(8), "Do you want to proceed?");
+    assert_eq!(t.active_row_text(12), "", "past the screen: nothing");
+    // Read from the foot, as much as is asked for and never past the top.
+    let mut asked = 0;
+    let foot = t.active_bottom_text(3, |text| {
+        asked += 1;
+        text.contains("Do you want to proceed?")
+    });
+    assert_eq!(foot, "history line 38\nhistory line 39\nDo you want to proceed?\n> 1. Yes\n  2. No\nEsc to cancel");
+    assert_eq!(asked, 2, "three rows, then three more: the question");
+    // Enough at once: one reading of the rows asked for.
+    let mut once = 0;
+    assert_eq!(
+        t.active_bottom_text(2, |_| {
+            once += 1;
+            true
+        }),
+        "  2. No\nEsc to cancel"
+    );
+    assert_eq!(once, 1);
+    // Never enough: the whole screen, and no more.
+    assert_eq!(t.active_bottom_text(5, |_| false).lines().count(), 12);
+    // Asked with no lock held: a predicate that asks the terminal itself
+    // (its size) is answered, never left waiting on the reading's own lock
+    // (Astra, round 1: it waited for ever, and every write with it).
+    let t = std::sync::Arc::new(t);
+    let (said, heard) = std::sync::mpsc::channel();
+    let reader = t.clone();
+    std::thread::spawn(move || {
+        let read = reader.active_bottom_text(3, |text| reader.size().1 > 0 && text.contains("Do you want to proceed?"));
+        let _ = said.send(read);
+    });
+    let read = heard.recv_timeout(std::time::Duration::from_secs(5)).expect("a predicate that asks the terminal its size is answered");
+    assert!(read.starts_with("history line 38\nhistory line 39\nDo you want to proceed?"), "{read}");
+    // A screen that won't hold still (its revision moved at every asking: a
+    // search moving through it): one coherent reading after the fourth time,
+    // its rows the screen's own from the foot, and an end (round 2).
+    let t = std::sync::Arc::try_unwrap(t).ok().expect("the one handle");
+    let mut search = TerminalSearch::new(&t).unwrap();
+    search.set_needle(Some("history")).unwrap();
+    search.run().unwrap();
+    let mut asked = 0;
+    let read = t.active_bottom_text(3, |text| {
+        asked += 1;
+        let _ = search.select_next();
+        text.contains("Do you want to proceed?")
+    });
+    assert_eq!(read, "history line 38\nhistory line 39\nDo you want to proceed?\n> 1. Yes\n  2. No\nEsc to cancel");
+    assert!(asked < 20, "asked {asked} times");
+}

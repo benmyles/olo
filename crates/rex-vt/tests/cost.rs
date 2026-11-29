@@ -80,3 +80,34 @@ fn pane_memory() {
     drop(panes);
     println!("32 panes: grid resident {pages} B, grid virtual {virtual_bytes} B, counted heap {heap} B, images {images} B; RSS KiB before {base}, live {live}, after {}", rss_kib());
 }
+
+/// What reading an agent's foot costs: 30 rows of the viewport joined
+/// (as Rex read them), the same rows of the active screen, and
+/// `active_bottom_text` asked once (the common case) or back to a question
+/// 35 rows up in a 60-row pane.
+#[test]
+#[ignore = "release timing, run with --ignored --nocapture"]
+fn agent_foot_cost() {
+    let mut term = GhosttyTerminal::new(160, 60).unwrap();
+    for i in 0..60 {
+        term.vt_write(format!("line {i} of what an agent drew, \x1b[32man ordinary length\x1b[0m for its screen\r\n").as_bytes());
+    }
+    term.vt_write(b"Do you want to proceed?\r\n");
+    for i in 0..34 {
+        term.vt_write(format!("     line {i} of a script an answer quotes\r\n").as_bytes());
+    }
+    term.vt_write(b"Esc to cancel");
+    let (_, rows) = term.size();
+    timed("viewport, 30 rows joined", 2000, || {
+        black_box((rows - 30..rows).map(|r| term.viewport_row_text(u32::from(r))).collect::<Vec<_>>().join("\n"));
+    });
+    timed("active, 30 rows joined", 2000, || {
+        black_box((rows - 30..rows).map(|r| term.active_row_text(u32::from(r))).collect::<Vec<_>>().join("\n"));
+    });
+    timed("active_bottom_text(30), enough at once", 2000, || {
+        black_box(term.active_bottom_text(30, |_| true));
+    });
+    timed("active_bottom_text(30), back to a question 35 up", 1000, || {
+        black_box(term.active_bottom_text(30, |t| t.contains("Do you want to proceed?")));
+    });
+}

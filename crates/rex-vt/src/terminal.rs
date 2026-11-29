@@ -801,6 +801,93 @@ impl GhosttyTerminal {
     /// Extract visible plain text of viewport row `row` (0-indexed from top of viewport).
     pub fn viewport_row_text(&self, row: u32) -> String {
         let _access = self.lock();
+        self.row_text_locked(ffi::GHOSTTY_POINT_TAG_VIEWPORT, row)
+    }
+
+    /// Plain text of the *active* screen's row `row` (0-indexed from its
+    /// top): where the program draws now, whether or not the pane is
+    /// scrolled up into its history. What is read of an agent's screen
+    /// (its prompt, its question, its state): a pane left scrolled up had
+    /// no question as far as Auto Approve, Keep It Going and Activity could
+    /// tell, its viewport's rows being history (`viewport_row_text`; the
+    /// investigator of the Auto Approve report, 2026-11-27). On the
+    /// alternate screen, which has no history, the two are one.
+    pub fn active_row_text(&self, row: u32) -> String {
+        let _access = self.lock();
+        self.row_text_locked(ffi::GHOSTTY_POINT_TAG_ACTIVE, row)
+    }
+
+    /// The active screen's last rows as text, a line each, from the
+    /// fewest `least` rows back as far as `enough` asks, and never past
+    /// the screen's top: for what an agent shows at its foot, where a
+    /// question can stand taller than the rows usually read (two wrapped
+    /// answers put Claude Code's question 35 rows over its footer in a
+    /// 60-row pane, and the 30 rows read held its answers alone: a code
+    /// review's 19, 2026-11-27). `enough` is asked of the text read so
+    /// far (top row first) and says whether it is all that's wanted
+    /// (`olo_agent_screen::question_above` says when it isn't); rows
+    /// are read `least` more at a time. One reading where it is enough
+    /// at once, as before: nothing is read that isn't asked for.
+    pub fn active_bottom_text(&self, least: u16, mut enough: impl FnMut(&str) -> bool) -> String {
+        // (`enough` is the caller's, asked with no lock held: one that asked
+        // this terminal anything itself, its size, waited on its own lock
+        // for ever, and every write and render with it (Astra, round 1).
+        // Rows read after it was asked are of the screen it was asked of,
+        // its revision unchanged; one changed meanwhile is read again from
+        // its foot, four times at most for one that won't hold still.)
+        let foot = |rows: u16| -> (std::collections::VecDeque<String>, u16, u16) {
+            let step = least.max(1).min(rows.max(1));
+            let top = rows.saturating_sub(step);
+            ((top..rows).map(|r| self.row_text_locked(ffi::GHOSTTY_POINT_TAG_ACTIVE, u32::from(r))).collect(), top, step)
+        };
+        let (mut lines, mut top, mut step, mut seen) = {
+            let access = self.lock();
+            let (lines, top, step) = foot(self.size_locked().1);
+            (lines, top, step, *access)
+        };
+        let mut again = 0;
+        loop {
+            let text = lines.iter().map(String::as_str).collect::<Vec<_>>().join("\n");
+            if top == 0 || enough(&text) {
+                return text;
+            }
+            let access = self.lock();
+            if *access != seen && again < 4 {
+                again += 1;
+                seen = *access;
+                (lines, top, step) = foot(self.size_locked().1);
+                continue;
+            }
+            if *access != seen {
+                // (A screen that won't hold still: all of it read at once,
+                // under the lock, one screen, and the rows asked for found in
+                // that, the predicate asked with no lock held. Rows of two
+                // screens were joined, a question of one over the answers of
+                // another: Astra, round 2.)
+                let (_, rows) = self.size_locked();
+                let all: Vec<String> = (0..rows).map(|r| self.row_text_locked(ffi::GHOSTTY_POINT_TAG_ACTIVE, u32::from(r))).collect();
+                drop(access);
+                let step = usize::from(least.max(1).min(rows.max(1)));
+                let mut from = all.len().saturating_sub(step);
+                loop {
+                    let text = all[from..].join("\n");
+                    if from == 0 || enough(&text) {
+                        return text;
+                    }
+                    from = from.saturating_sub(step);
+                }
+            }
+            let from = top.saturating_sub(step);
+            for r in (from..top).rev() {
+                lines.push_front(self.row_text_locked(ffi::GHOSTTY_POINT_TAG_ACTIVE, u32::from(r)));
+            }
+            top = from;
+        }
+    }
+
+    /// A row's plain text by the point kind `tag` (viewport or active),
+    /// trailing blanks trimmed, under the caller's access lock.
+    fn row_text_locked(&self, tag: ffi::GhosttyPointTag, row: u32) -> String {
         let (cols, rows) = self.size_locked();
         if row >= rows as u32 {
             return String::new();
@@ -808,11 +895,10 @@ impl GhosttyTerminal {
         let mut out = String::with_capacity(cols as usize);
         let mut cp_buf = [0u32; 8];
         for col in 0..cols {
-            let mut pt = ffi::GhosttyPoint::default();
-            pt.tag = ffi::GHOSTTY_POINT_TAG_VIEWPORT;
+            let mut pt = ffi::GhosttyPoint { tag, ..Default::default() };
             pt.value.coordinate = ffi::GhosttyPointCoordinate { x: col, y: row };
             let mut gref = ffi::GhosttyGridRef::default();
-            // SAFETY: The VIEWPORT tag selects coordinate; the output is used only on success under this lock.
+            // SAFETY: Both tags (viewport, active) select a coordinate; the output is used only on success under the caller's access lock.
             if unsafe { ffi::ghostty_terminal_grid_ref(self.raw(), pt, &mut gref) } != ffi::GHOSTTY_SUCCESS {
                 out.push(' ');
                 continue;

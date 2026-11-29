@@ -80,7 +80,9 @@ pub fn run(mut args: Vec<String>) -> i32 {
             drop(exit);
             code
         }
-        "follow" => follow(&server, &paths),
+        // (`--escalations`: each escalation too, a line of its own beside the
+        // frames, `wire::Told`. A helper of before passes the word over.)
+        "follow" => follow(&server, &paths, rest.iter().any(|a| a == "--escalations")),
         "request" => {
             // The desktop's: one request as JSON on the input, its answer as JSON.
             let mut text = String::new();
@@ -90,8 +92,26 @@ pub fn run(mut args: Vec<String>) -> i32 {
                 return 2;
             };
             req.proto = PROTO;
-            let answer = ask(&server, &paths, &req, retriable(&req.op));
-            println!("{}", serde_json::to_string(&answer).unwrap_or_default());
+            // (Asked through the desktop: answered as such askings were
+            // before `Request::caps`, standing prompts caught up; and a
+            // delivery kept until this helper has read it whole.)
+            for cap in caps() {
+                if !req.caps.contains(&cap) {
+                    req.caps.push(cap);
+                }
+            }
+            // (Its receipt given only once the answer is on this helper's
+            // output, flushed: given as it was read, an answer this helper
+            // never passed on was taken to have reached the desktop, and
+            // its standing prompt was never told again. Astra, round 1.)
+            let (answer, receipt) = ask_held(&server, &paths, &req, retriable(&req.op));
+            let line = serde_json::to_string(&answer).unwrap_or_default() + "\n";
+            let mut out = std::io::stdout().lock();
+            if out.write_all(line.as_bytes()).and_then(|()| out.flush()).is_ok()
+                && let Some(receipt) = receipt
+            {
+                receipt.give();
+            }
             0
         }
         "adopt" => {
@@ -109,7 +129,14 @@ pub fn run(mut args: Vec<String>) -> i32 {
             // (Never starts one: says whether one is there.)
             let env = |name: &str| std::env::var(name).unwrap_or_default();
             let req = Request { proto: PROTO, op: sub.clone(), args: rest.clone(), block: env("REX_BLOCK"), session: env("REX_SESSION"), ..Default::default() };
-            match UnixStream::connect(&paths.socket).map(|stream| exchange(stream, &req)) {
+            let asked = UnixStream::connect(&paths.socket).map(|stream| match exchange(stream, &req) {
+                Asked::Held(answer, receipt) => {
+                    receipt.give();
+                    Asked::Answer(answer)
+                }
+                other => other,
+            });
+            match asked {
                 // (A service that is held says why it stays.)
                 Ok(Asked::Answer(answer)) if !answer.ok => print_answer(answer),
                 Ok(Asked::Answer(answer)) => {
@@ -133,7 +160,7 @@ pub fn run(mut args: Vec<String>) -> i32 {
             let env = |name: &str| std::env::var(name).unwrap_or_default();
             let cwd = Some(env("PWD")).filter(|p| p.starts_with('/')).or_else(|| std::env::current_dir().ok().map(|p| p.display().to_string())).unwrap_or_default();
             let req =
-                Request { proto: PROTO, op: "send".into(), args: rest, obj: None, cwd, block: env("REX_BLOCK"), session: env("REX_SESSION"), inherit: inherited(), wait: false, standing_after: None };
+                Request { proto: PROTO, op: "send".into(), args: rest, obj: None, cwd, block: env("REX_BLOCK"), session: env("REX_SESSION"), inherit: inherited(), caps: caps(), ..Default::default() };
             print_answer(ask(&server, &paths, &req, false))
         }
         _ => {
@@ -149,19 +176,29 @@ pub fn run(mut args: Vec<String>) -> i32 {
             };
             let env = |name: &str| std::env::var(name).unwrap_or_default();
             let cwd = Some(env("PWD")).filter(|p| p.starts_with('/')).or_else(|| std::env::current_dir().ok().map(|p| p.display().to_string())).unwrap_or_default();
-            let req = Request { proto: PROTO, op: sub.clone(), args, obj: None, cwd, block: env("REX_BLOCK"), session: env("REX_SESSION"), inherit: inherited(), wait: false, standing_after: None };
+            let req = Request { proto: PROTO, op: sub.clone(), args, obj: None, cwd, block: env("REX_BLOCK"), session: env("REX_SESSION"), inherit: inherited(), caps: caps(), ..Default::default() };
             // Two commands are several askings, made here: one agent for
             // one prompt, start to finish; and a watch that goes on.
             let asked = |op: &str, args: Vec<String>| ask(&server, &paths, &Request { op: op.to_owned(), args, ..req.clone() }, retriable(op));
-            let asked_watch = |args: Vec<String>, standing_after: Option<u64>| ask(&server, &paths, &Request { op: "watch".to_owned(), args, standing_after, ..req.clone() }, true);
+            let asked_watch = |args: Vec<String>, standing_after: Option<u64>| ask_held(&server, &paths, &Request { op: "watch".to_owned(), args, standing_after, ..req.clone() }, true);
+            // (The one wait for a turn's end, under a watcher of its own:
+            // never the tab's, which a `watch --follow` beside it keeps.)
+            let turn_watcher = turn_watcher_label();
+            // (Its label in its arguments too, `--watcher`, as a service of the
+            // build before reads it: one held at that build keeps the wait
+            // apart from the tab's watcher all the same. Astra, round 1.)
+            let asked_turn_watch = |args: Vec<String>, standing_after: Option<u64>| turn_watch(&|r: &Request| ask(&server, &paths, r, true), &req, args, standing_after, &turn_watcher);
             let asked_send_wait = |args: Vec<String>| ask(&server, &paths, &Request { op: "send".to_owned(), args, wait: true, ..req.clone() }, false);
             let has_wait_flag = req.args.iter().take_while(|a| a.as_str() != "--").any(|a| a == "--wait");
             match sub.as_str() {
-                "run" => one_shot(req.args.clone(), &asked, &asked_watch),
+                "run" => one_shot(req.args.clone(), &asked, &asked_turn_watch),
                 "send" if req.args.first().is_some_and(|a| a == "--all-errored") => send_to_all_errored(req.args[1..].to_vec(), &asked),
-                "send" if has_wait_flag => send_and_wait(req.args.clone(), &asked_send_wait, &asked, &asked_watch),
+                "send" if has_wait_flag => send_and_wait(req.args.clone(), &asked_send_wait, &asked, &asked_turn_watch),
                 "watch" | "wait" if req.args.iter().any(|a| a == "--follow") => follow_watch(req.args.clone(), &asked, &asked_watch),
-                _ => print_answer(ask(&server, &paths, &req, retriable(&sub))),
+                _ => {
+                    let (answer, receipt) = ask_held(&server, &paths, &req, retriable(&sub));
+                    print_held(answer, receipt)
+                }
             }
         }
     }
@@ -283,6 +320,40 @@ fn send_to_all_errored(rest: Vec<String>, asked: &dyn Fn(&str, Vec<String>) -> R
 }
 
 pub const RUN_USAGE: &str = "usage: olo agent run <claude|codex|agy> --model MODEL --effort EFFORT (--prompt TEXT | --prompt-file FILE) [--name NAME] [--out FILE] [--keep-tab] [--timeout SECS] [--json] [what `olo agent start` takes: --cwd, --trust, --env, --minder … --rules …]\n\nOne agent for one prompt: starts it, waits for the prompt's own turn to end, prints its whole last message (and writes it to --out), and stops its tab (unless --keep-tab).\nStatus: 0 its turn ended; 1 it failed or exited before that; 3 it stands on a question or asks leave (its tab is kept: answer it, or look); 124 --timeout passed (its tab is kept).";
+
+/// What every asker of this build understands of the service's answers
+/// (`Request::caps`).
+fn caps() -> Vec<String> {
+    vec![olo_rex_link::agents::wire::CAP_STANDING.to_owned(), olo_rex_link::agents::wire::CAP_RECEIPT.to_owned()]
+}
+
+/// A turn's one wait (`send --wait`, `run`), asked under its own label:
+/// `--watcher LABEL` in its arguments, as a service of the build before
+/// reads it, and `Request::watcher`. A service from before watcher labels
+/// refuses the option ("unknown watch option `--watcher`"): this read-only
+/// watch, and it alone, is asked again without it; the start or the send
+/// before it is never asked again (Astra, round 2: the wait failed after
+/// its child had been given its message).
+fn turn_watch(ask: &dyn Fn(&Request) -> Response, base: &Request, args: Vec<String>, standing_after: Option<u64>, label: &str) -> Response {
+    let asked = |args: Vec<String>| Request { op: "watch".to_owned(), args, standing_after, watcher: Some(label.to_owned()), ..base.clone() };
+    let mut labelled = args.clone();
+    if !labelled.iter().any(|a| a == "--watcher" || a.starts_with("--watcher=")) {
+        labelled.extend(["--watcher".to_owned(), label.to_owned()]);
+    }
+    let answer = ask(&asked(labelled));
+    if !answer.ok && answer.code == 2 && answer.stderr.contains("unknown watch option `--watcher`") {
+        return ask(&asked(args));
+    }
+    answer
+}
+
+/// The watcher a `send --wait` or a `run` waits for its turn's end as
+/// (`Request::watcher`): its own for as long as it waits (this process,
+/// and when it began), a valid `--watcher` label.
+fn turn_watcher_label() -> String {
+    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos() as u64);
+    format!("turn-{}-{nanos:x}", std::process::id())
+}
 
 /// `olo agent run …`: one agent for one prompt, start to finish (the
 /// ShiftUp lead's item 36, 2026-11-27: "One command for a one-shot
@@ -574,7 +645,7 @@ fn one_shot(args: Vec<String>, asked: &dyn Fn(&str, Vec<String>) -> Response, as
 /// parent with no wait of its own to keep: an escalation, a turn's end
 /// with its message whole, a failure, an end, each once. Without
 /// `--since` it begins from now (nothing that was is said again).
-fn follow_watch(args: Vec<String>, asked: &dyn Fn(&str, Vec<String>) -> Response, asked_watch: &dyn Fn(Vec<String>, Option<u64>) -> Response) -> i32 {
+fn follow_watch(args: Vec<String>, asked: &dyn Fn(&str, Vec<String>) -> Response, asked_watch: &dyn Fn(Vec<String>, Option<u64>) -> (Response, Option<Receipt>)) -> i32 {
     let (mut rest, mut since, mut as_json) = (Vec::with_capacity(args.len()), None::<u64>, false);
     let mut it = args.into_iter();
     while let Some(arg) = it.next() {
@@ -610,7 +681,7 @@ fn follow_watch(args: Vec<String>, asked: &dyn Fn(&str, Vec<String>) -> Response
     loop {
         let mut args = rest.clone();
         args.extend(["--since".to_owned(), cursor.to_string(), "--timeout".to_owned(), "90".to_owned(), "--json".to_owned()]);
-        let told = asked_watch(args, standing_after);
+        let (told, receipt) = asked_watch(args, standing_after);
         if let Some(c) = told.data["cursor"].as_u64() {
             cursor = c;
         }
@@ -618,7 +689,7 @@ fn follow_watch(args: Vec<String>, asked: &dyn Fn(&str, Vec<String>) -> Response
             if told.code == 124 {
                 continue;
             }
-            return print_answer(told);
+            return print_held(told, receipt);
         }
         if told.data["event"].as_str() == Some("reset") && standing_after.is_some() {
             standing_after = Some(cursor);
@@ -651,7 +722,12 @@ fn follow_watch(args: Vec<String>, asked: &dyn Fn(&str, Vec<String>) -> Response
                 None => println!("{head} (cursor {cursor})"),
             }
         }
-        let _ = std::io::stdout().flush();
+        // (Its receipt once it is out: `Receipt`.)
+        if std::io::stdout().flush().is_ok()
+            && let Some(receipt) = receipt
+        {
+            receipt.give();
+        }
     }
 }
 
@@ -862,6 +938,19 @@ fn retriable(op: &str) -> bool {
     matches!(op, "list" | "ls" | "status" | "read" | "tail" | "watch" | "wait" | "focus" | "prune")
 }
 
+/// [`print_answer`], and the answer's receipt given once its output is
+/// written and flushed ([`Receipt`]): never where it couldn't be.
+fn print_held(answer: Response, receipt: Option<Receipt>) -> i32 {
+    let mut out = std::io::stdout().lock();
+    if out.write_all(answer.stdout.as_bytes()).and_then(|()| out.flush()).is_ok()
+        && let Some(receipt) = receipt
+    {
+        receipt.give();
+    }
+    drop(out);
+    print_answer(Response { stdout: String::new(), ..answer })
+}
+
 fn print_answer(answer: Response) -> i32 {
     let _ = std::io::stdout().write_all(answer.stdout.as_bytes());
     let _ = std::io::stdout().flush();
@@ -875,9 +964,35 @@ fn print_answer(answer: Response) -> i32 {
     }
 }
 
+/// The receipt of an answer the service keeps until it is known to have
+/// arrived (`wire::CAP_RECEIPT`): given on the connection the answer came
+/// by, once what it says has been passed on (printed and flushed,
+/// [`print_held`]; at once where it is only read, [`ask`]). Dropped
+/// ungiven, the connection ends and the service tells it again.
+struct Receipt {
+    stream: UnixStream,
+    token: u64,
+}
+
+impl Receipt {
+    fn give(mut self) {
+        if self.stream.write_all(format!("{} {}\n", olo_rex_link::agents::wire::RECEIPT_ACK, self.token).as_bytes()).is_ok() {
+            let _ = self.stream.flush();
+            // Wait (bounded) for the service to finish persisting the watermark
+            // and shut down its write half (older services already shut down
+            // immediately, returning Ok(0) with zero delay).
+            let _ = self.stream.set_read_timeout(Some(Duration::from_secs(5)));
+            let mut eof = [0u8; 1];
+            let _ = self.stream.read(&mut eof);
+        }
+    }
+}
+
 /// How asking went.
 enum Asked {
     Answer(Response),
+    /// An answer the service keeps until its [`Receipt`] is given.
+    Held(Response, Receipt),
     /// The connection ended before the service took the request:
     /// nothing was done.
     NotTaken,
@@ -948,8 +1063,23 @@ fn exchange_within(mut stream: UnixStream, req: &Request, within: Duration) -> A
     } else {
         taken.as_str()
     };
-    match serde_json::from_str(said.trim()) {
-        Ok(answer) => Asked::Answer(answer),
+    match serde_json::from_str::<Response>(said.trim()) {
+        Ok(mut answer) => match answer.data["receipt"].as_u64() {
+            // (A delivery the service keeps for this asker until it is
+            // known to have arrived, its line not ended: not known to be
+            // whole, and never said to have come, so the service tells it
+            // again: lost here too, as the two sides agree. Astra, round 1.)
+            Some(_) if !said.ends_with('\n') => Asked::Lost,
+            // (Its receipt, to be given once it is passed on: the token is
+            // the wire's, never part of what is printed.)
+            Some(token) => {
+                if let Some(data) = answer.data.as_object_mut() {
+                    data.remove("receipt");
+                }
+                Asked::Held(answer, Receipt { stream: lines.into_inner(), token })
+            }
+            None => Asked::Answer(answer),
+        },
         Err(_) => Asked::Lost,
     }
 }
@@ -1066,6 +1196,9 @@ fn service_env_from<F: Fn(&str) -> Option<std::ffi::OsString>>(get: F) -> Vec<(&
         "OLO_REX_AGENTS_TEST_WRITER_BARRIER",
         "OLO_REX_AGENTS_TEST_DRAIN_MS",
         "OLO_REX_AGENTS_HANDOVER_WAIT_MS",
+        "OLO_REX_AGENTS_TEST_RING",
+        "OLO_REX_AGENTS_RECEIPT_MS",
+        "OLO_REX_AGENTS_TEST_COMMIT_HOLD_MS",
     ];
     let isolated = olo_rex_link::agents::wire::is_isolated_agents_dir(get("OLO_REX_AGENTS_DIR").as_deref());
     let mut out = Vec::new();
@@ -1084,6 +1217,88 @@ fn service_env_from<F: Fn(&str) -> Option<std::ffi::OsString>>(get: F) -> Vec<(&
     out
 }
 
+/// The build a service is started as: this one's, but while a hold is
+/// there the build whose service last served (`wire::SERVING_BUILD`), where
+/// its file is still there, the account's own and a program: the hold holds
+/// the build, and a service of it that ended by itself is started again as
+/// it, whichever build asks (L328: "a held service that has ended by
+/// itself is started again by whichever build asks next").
+/// The held build is opened once and checked through that very file (the
+/// account's, a program, the identity its service said), and started
+/// through it (`/proc/self/fd/N`, the second of what is returned held open
+/// until it is): a file installed over its name between the look and the
+/// start is never the one started (Astra, round 2). One replaced before the
+/// look is said, and this build started in its place.
+fn build_to_start(paths: &Paths, own: PathBuf) -> (PathBuf, Option<std::fs::File>) {
+    use std::os::unix::fs::MetadataExt as _;
+    // (Told to pass the hold: `tools/dev/host-upgrade --even-if-held`
+    // starts the build it puts.)
+    if std::env::var_os("OLO_REX_AGENTS_EVEN_IF_HELD").is_some_and(|v| !v.is_empty()) {
+        return (own, None);
+    }
+    // (Where a service of this folder keeps to a hold: two folders up, as
+    // `Service::hold_file` has it.)
+    let hold = paths.dir.parent().and_then(|p| p.parent()).unwrap_or(&paths.dir).join("host-upgrade.hold");
+    if !hold.exists() {
+        return (own, None);
+    }
+    // (Its word read through one descriptor that never waits, a regular
+    // file of a few lines at most: anything else in its place is no word.
+    // Astra, round 3: a pipe there waited the command for ever.)
+    let Some(said) = read_small(&paths.dir.join(olo_rex_link::agents::wire::SERVING_BUILD), 64 << 10) else { return (own, None) };
+    use std::os::unix::ffi::OsStrExt as _;
+    // Its path, and the identity of the file that served (a line each).
+    let mut lines = said.split(|b| *b == b'\n');
+    let held = PathBuf::from(std::ffi::OsStr::from_bytes(lines.next().unwrap_or_default()));
+    let id: Option<(u64, u64)> = lines.next().and_then(|l| std::str::from_utf8(l).ok()).and_then(|l| {
+        let (dev, ino) = l.split_once(' ')?;
+        Some((dev.parse().ok()?, ino.parse().ok()?))
+    });
+    if !held.is_absolute() {
+        return (own, None);
+    }
+    // (Opened `O_PATH`: nothing of it read, no wait on a pipe put at its
+    // name; checked through what was opened, and started through it.
+    // Astra, round 3: the open waited on such a pipe for ever.)
+    let pinned = {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        std::fs::OpenOptions::new()
+            .read(true)
+            .custom_flags(libc::O_PATH | libc::O_CLOEXEC)
+            .open(&held)
+            .ok()
+            .filter(|f| f.metadata().is_ok_and(|m| m.is_file() && m.uid() == uid() && m.mode() & 0o111 != 0 && id == Some((m.dev(), m.ino()))))
+    };
+    match pinned {
+        Some(file) => {
+            use std::os::fd::AsRawFd as _;
+            (PathBuf::from(format!("/proc/self/fd/{}", file.as_raw_fd())), Some(file))
+        }
+        None => {
+            // (The build the hold holds isn't there as it served: said, and
+            // this build started in its place.)
+            eprintln!("olo agent: the held build ({}) is gone or was replaced since it served: this build's service is started instead", held.display());
+            (own, None)
+        }
+    }
+}
+
+/// The small file at `path`, read through one descriptor that never waits
+/// and never follows a link: a regular file of `most` bytes at most, or
+/// none (a pipe, a device, a link, one too long, one that can't be read).
+fn read_small(path: &Path, most: u64) -> Option<Vec<u8>> {
+    use std::io::Read as _;
+    use std::os::unix::fs::OpenOptionsExt as _;
+    let file = std::fs::OpenOptions::new().read(true).custom_flags(libc::O_NONBLOCK | libc::O_NOFOLLOW).open(path).ok()?;
+    let meta = file.metadata().ok()?;
+    if !meta.is_file() || meta.len() > most {
+        return None;
+    }
+    let mut said = Vec::new();
+    file.take(most + 1).read_to_end(&mut said).ok()?;
+    (said.len() as u64 <= most).then_some(said)
+}
+
 /// Starts this build's service, apart from this command (a session and
 /// a process group of its own: it outlives the pane it was started
 /// from), saying what it has to say in its log.
@@ -1094,7 +1309,9 @@ fn start_service(server: &Path, paths: &Paths) -> std::io::Result<std::process::
     // (Its log begun again where it has grown: the last service's words are enough.)
     let grown = std::fs::metadata(&paths.log).is_ok_and(|m| m.len() > 1 << 20);
     let log = std::fs::OpenOptions::new().create(true).append(!grown).write(true).truncate(grown).mode(0o600).open(&paths.log)?;
-    let mut command = std::process::Command::new(std::env::current_exe()?);
+    // (`_held`: the held build's file, open until the service is started from it.)
+    let (program, _held) = build_to_start(paths, std::env::current_exe()?);
+    let mut command = std::process::Command::new(program);
     command.args(["agent", "--server"]).arg(server).arg("serve").stdin(std::process::Stdio::null()).stdout(log.try_clone()?).stderr(log).current_dir("/");
     // The same service whoever starts it (a pane's shell, an agent in a
     // child tab, the desktop over SSH): of the asking shell's
@@ -1167,6 +1384,18 @@ fn wait_for_handover_socket(path: &Path, prev_id: Option<(u64, u64)>, prev_pid: 
 /// service whatever it is; one it took and didn't answer (it was killed)
 /// is asked again only where asking twice does nothing twice.
 fn ask(server: &Path, paths: &Paths, req: &Request, again: bool) -> Response {
+    let (answer, receipt) = ask_held(server, paths, req, again);
+    // (Read here, and used here: arrived.)
+    if let Some(receipt) = receipt {
+        receipt.give();
+    }
+    answer
+}
+
+/// [`ask`], with the receipt of an answer the service keeps until it is
+/// known to have arrived, for its caller to give once it has passed the
+/// answer on ([`Receipt`]).
+fn ask_held(server: &Path, paths: &Paths, req: &Request, again: bool) -> (Response, Option<Receipt>) {
     let lost = || Response {
         ok: false,
         stdout: String::new(),
@@ -1177,32 +1406,36 @@ fn ask(server: &Path, paths: &Paths, req: &Request, again: bool) -> Response {
     for _ in 0..8 {
         let (stream, sock_id, peer) = match connected(server, paths) {
             Ok(conn) => conn,
-            Err(unavailable) => return *unavailable,
+            Err(unavailable) => return (*unavailable, None),
         };
         match exchange(stream, req) {
             // (Its handing over: wait until its socket disappears, changes inode, or answers from a new PID.)
             Asked::Answer(answer) if !answer.ok && answer.data["handover"] == true => {
                 wait_for_handover_socket(&paths.socket, sock_id, peer);
             }
-            Asked::Answer(answer) => return answer,
+            Asked::Answer(answer) => return (answer, None),
+            Asked::Held(answer, receipt) => return (answer, Some(receipt)),
             Asked::NotTaken => std::thread::sleep(Duration::from_millis(30)),
             Asked::Lost if again => std::thread::sleep(Duration::from_millis(30)),
-            Asked::Lost => return lost(),
+            Asked::Lost => return (lost(), None),
             Asked::Late(secs) => {
-                return Response {
-                    ok: false,
-                    stdout: String::new(),
-                    stderr: format!(
-                        "olo agent {}: the agents service took this and had not answered after {secs} s: it may be stuck (`olo agent ping` says whether it answers at all). What was done isn't known: look (`olo agent list`) before asking again\n",
-                        req.op
-                    ),
-                    code: AGAIN,
-                    data: Value::Null,
-                };
+                return (
+                    Response {
+                        ok: false,
+                        stdout: String::new(),
+                        stderr: format!(
+                            "olo agent {}: the agents service took this and had not answered after {secs} s: it may be stuck (`olo agent ping` says whether it answers at all). What was done isn't known: look (`olo agent list`) before asking again\n",
+                            req.op
+                        ),
+                        code: AGAIN,
+                        data: Value::Null,
+                    },
+                    None,
+                );
             }
         }
     }
-    lost()
+    (lost(), None)
 }
 
 /// Decodes the line following a blank preamble line on a `follow` stream:
@@ -1236,9 +1469,10 @@ fn classify_follow_after_blank(second: Option<std::io::Result<String>>) -> Follo
 /// line each, for as long as this command's input stays open (the
 /// desktop closes it to end the following). Its status says why it
 /// ended: 0 asked to, 75 the service went away (follow again).
-fn follow(server: &Path, paths: &Paths) -> i32 {
+fn follow(server: &Path, paths: &Paths, escalations: bool) -> i32 {
     let env = |name: &str| std::env::var(name).unwrap_or_default();
-    let req = Request { proto: PROTO, op: "follow".into(), block: env("REX_BLOCK"), session: env("REX_SESSION"), ..Default::default() };
+    let caps = if escalations { vec![olo_rex_link::agents::wire::CAP_ESCALATION.to_owned()] } else { Vec::new() };
+    let req = Request { proto: PROTO, op: "follow".into(), block: env("REX_BLOCK"), session: env("REX_SESSION"), caps, ..Default::default() };
     let Ok(mut line) = serde_json::to_string(&req) else { return 1 };
     line.push('\n');
     for _ in 0..6 {
@@ -1314,6 +1548,127 @@ fn follow(server: &Path, paths: &Paths) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The held build is started through the very file that was checked: a
+    /// file put over its name after the look is never the one started
+    /// (Astra, round 2), and one put there before it is said, and this build
+    /// started in its place.
+    #[test]
+    fn the_held_build_is_started_through_the_file_checked() {
+        use std::os::unix::fs::MetadataExt as _;
+        let dir = std::path::PathBuf::from(format!("/var/tmp/olo-agent-held-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let svc = dir.join("st/olo/agents/svc");
+        std::fs::create_dir_all(&svc).unwrap();
+        std::fs::write(dir.join("st/olo/host-upgrade.hold"), "held\n").unwrap();
+        let paths = Paths { dir: svc.clone(), registry: svc.join("registry.json"), events: svc.join("events.jsonl"), lock: svc.join("lock"), log: svc.join("log"), socket: svc.join("sock") };
+        let held = dir.join("olo-rex-link-held");
+        std::fs::copy("/usr/bin/true", &held).unwrap();
+        let m = std::fs::metadata(&held).unwrap();
+        std::fs::write(svc.join(olo_rex_link::agents::wire::SERVING_BUILD), format!("{}\n{} {}\n", held.display(), m.dev(), m.ino())).unwrap();
+        let own = PathBuf::from("/usr/bin/false");
+        let (program, pinned) = build_to_start(&paths, own.clone());
+        assert!(program.starts_with("/proc/self/fd/") && pinned.is_some(), "started through the file checked: {}", program.display());
+        // Another build put over its name after the look: the one checked is the one started.
+        let other = dir.join("olo-rex-link-other");
+        std::fs::copy("/usr/bin/false", &other).unwrap();
+        std::fs::rename(&other, &held).unwrap();
+        let status = std::process::Command::new(&program).status().unwrap();
+        assert!(status.success(), "the file put over its name was started");
+        drop(pinned);
+        // Put there before the look: this build, and said.
+        let (program, pinned) = build_to_start(&paths, own.clone());
+        assert_eq!((program, pinned.is_none()), (own, true));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Nothing put in the place of the held build or of its word waits a
+    /// command for ever: a pipe with no writer at either is refused, at
+    /// once, and this build started (Astra, round 3: the open of the build
+    /// and the read of its word each waited on such a pipe for ever).
+    #[test]
+    fn a_pipe_in_the_place_of_the_held_build_never_waits() {
+        use std::os::unix::fs::MetadataExt as _;
+        let dir = std::path::PathBuf::from(format!("/var/tmp/olo-agent-held-pipe-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let svc = dir.join("st/olo/agents/svc");
+        std::fs::create_dir_all(&svc).unwrap();
+        std::fs::write(dir.join("st/olo/host-upgrade.hold"), "held\n").unwrap();
+        let paths = Paths { dir: svc.clone(), registry: svc.join("registry.json"), events: svc.join("events.jsonl"), lock: svc.join("lock"), log: svc.join("log"), socket: svc.join("sock") };
+        let fifo = |at: &std::path::Path| {
+            let c = std::ffi::CString::new(at.as_os_str().as_encoded_bytes()).unwrap();
+            // SAFETY: a NUL-terminated path of this test's own folder.
+            assert_eq!(unsafe { libc::mkfifo(c.as_ptr(), 0o700) }, 0);
+        };
+        // (Asked in a thread of its own, its answer awaited three seconds at
+        // most; a pipe waited on is then let go by a writer.)
+        let asked = |unstick: std::path::PathBuf| {
+            let (said, heard) = std::sync::mpsc::channel();
+            let paths =
+                Paths { dir: paths.dir.clone(), registry: paths.registry.clone(), events: paths.events.clone(), lock: paths.lock.clone(), log: paths.log.clone(), socket: paths.socket.clone() };
+            std::thread::spawn(move || {
+                let _ = said.send(build_to_start(&paths, PathBuf::from("/usr/bin/false")).0);
+            });
+            let answer = heard.recv_timeout(std::time::Duration::from_secs(3)).ok();
+            if answer.is_none() {
+                let _ = std::fs::OpenOptions::new().write(true).open(&unstick);
+            }
+            answer
+        };
+        let mut wrong = Vec::new();
+        // A pipe at the held build's name, its word naming it as it was.
+        let held = dir.join("olo-rex-link-held");
+        std::fs::copy("/usr/bin/true", &held).unwrap();
+        let m = std::fs::metadata(&held).unwrap();
+        std::fs::write(svc.join(olo_rex_link::agents::wire::SERVING_BUILD), format!("{}\n{} {}\n", held.display(), m.dev(), m.ino())).unwrap();
+        std::fs::remove_file(&held).unwrap();
+        fifo(&held);
+        match asked(held.clone()) {
+            Some(program) if program == std::path::Path::new("/usr/bin/false") => {}
+            Some(program) => wrong.push(format!("a pipe at the held build's name, started: {}", program.display())),
+            None => wrong.push("a pipe at the held build's name: waited on".to_owned()),
+        }
+        // A pipe in the place of its word.
+        let word = svc.join(olo_rex_link::agents::wire::SERVING_BUILD);
+        std::fs::remove_file(&word).unwrap();
+        fifo(&word);
+        match asked(word.clone()) {
+            Some(program) if program == std::path::Path::new("/usr/bin/false") => {}
+            Some(program) => wrong.push(format!("a pipe for its word, read as one: {}", program.display())),
+            None => wrong.push("a pipe in the place of its word: waited on".to_owned()),
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// A turn's wait asked of a service from before watcher labels: refused
+    /// the option, asked again without it, once; refused for anything else,
+    /// told that, never asked again (Astra, round 2).
+    #[test]
+    fn a_turn_wait_is_asked_again_without_a_label_its_service_doesnt_know() {
+        let asked = std::cell::RefCell::new(Vec::<Vec<String>>::new());
+        let refusing = |why: &'static str| {
+            let asked = &asked;
+            move |r: &Request| {
+                asked.borrow_mut().push(r.args.clone());
+                if r.args.iter().any(|a| a == "--watcher") {
+                    Response { ok: false, stdout: String::new(), stderr: format!("olo agent watch: {why}\n"), code: 2, data: Value::Null }
+                } else {
+                    Response::ok(String::new(), serde_json::json!({ "ok": true }))
+                }
+            }
+        };
+        let base = Request { proto: PROTO, op: "watch".into(), ..Default::default() };
+        let args = vec!["sa-1".to_owned(), "--since".to_owned(), "4".to_owned()];
+        let old = refusing("unknown watch option `--watcher`");
+        let answer = turn_watch(&old, &base, args.clone(), Some(4), "turn-1-ab");
+        assert!(answer.ok, "{answer:?}");
+        assert_eq!(*asked.borrow(), [[args.clone(), vec!["--watcher".to_owned(), "turn-1-ab".to_owned()]].concat(), args.clone()], "asked with its label, then without");
+        asked.borrow_mut().clear();
+        let other = refusing("no child `sa-1`");
+        let answer = turn_watch(&other, &base, args.clone(), Some(4), "turn-1-ab");
+        assert!(!answer.ok && asked.borrow().len() == 1, "a refusal of something else is said, never asked again: {answer:?}");
+    }
 
     /// No request waits for ever on a service that took it: its time
     /// is its own (a watch's) or two minutes, and when it passes the

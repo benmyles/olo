@@ -123,6 +123,28 @@ impl RexEndpoint {
         }
     }
 
+    /// [`Self::connect_control_stream`], and the Unix socket the
+    /// connection was made on, where it was one: this computer's own
+    /// server's (`Local`: which of the places its socket can be,
+    /// `rex/server.sock` or `rex/rex.sock`, is found as it connects), or the
+    /// one named (`Unix`). What the app says of its own panes' owners goes by
+    /// the socket it is truly connected to, not the first a guess would
+    /// name (Astra's Step 7 review, its 24). None over SSH or the web.
+    pub async fn connect_control_stream_on(&self) -> Result<(RexStream, String, Option<PathBuf>), RexError> {
+        match self {
+            Self::Local { autostart } => {
+                let sock = discover_or_start_local_socket(*autostart).await?;
+                let stream = UnixStream::connect(&sock).await.map_err(|e| RexError::ServerUnavailable(format!("connect {}: {e}", sock.display())))?;
+                Ok((RexStream::Unix(stream), "localhost".to_owned(), Some(sock)))
+            }
+            Self::Unix(path) => {
+                let stream = UnixStream::connect(path).await?;
+                Ok((RexStream::Unix(stream), "localhost".to_owned(), Some(path.clone())))
+            }
+            _ => self.connect_control_stream().await.map(|(stream, host)| (stream, host, None)),
+        }
+    }
+
     /// The host is reached, as far as that can be said before a stream
     /// is opened to it: over SSH, connected and signed in to (the
     /// person asked what there is to ask, once). After it, streams
@@ -387,6 +409,22 @@ async fn probe_rex_cli_socket() -> Option<PathBuf> {
 #[cfg(test)]
 mod handshake_tests {
     use super::*;
+
+    /// A connection over a Unix socket says which socket it was made on.
+    #[test]
+    fn a_unix_connection_says_its_socket() {
+        let dir = PathBuf::from(format!("/var/tmp/olo-rex-transport-sock-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let sock = dir.join("server.sock");
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        runtime.block_on(async {
+            let _listener = tokio::net::UnixListener::bind(&sock).unwrap();
+            let (_, host, on) = RexEndpoint::Unix(sock.clone()).connect_control_stream_on().await.expect("connected");
+            assert_eq!((host.as_str(), on.as_deref()), ("localhost", Some(sock.as_path())));
+        });
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn a_handshake_cut_short_is_the_ways_not_tls() {

@@ -566,7 +566,9 @@ pub struct SshSessionPool {
     /// The hosts' agent relays, and the channels that keep a forwarded
     /// agent's socket there ([`Self::forward_agent`]).
     agents: std::sync::Mutex<HashMap<SshTarget, AgentCell>>,
-    agent_channels: std::sync::Mutex<HashMap<SshTarget, GuardedChannel>>,
+    /// Each with the network it was had on ([`Self::on_network_change`]
+    /// lets go of one had before the change alone).
+    agent_channels: std::sync::Mutex<HashMap<SshTarget, (u64, GuardedChannel)>>,
     /// Olo's helper on the hosts: the name of the build the app
     /// carries ([`Self::set_helper`]).
     helper: std::sync::Mutex<Option<String>>,
@@ -595,6 +597,8 @@ struct PooledHandle {
     runtime: tokio::runtime::Handle,
     pinned: PinnedEndpoint,
     verified: Option<Verified>,
+    /// Its transport's own end, from this side ([`Severable`]).
+    cut: Arc<Cut>,
 }
 
 impl PooledHandle {
@@ -931,6 +935,18 @@ impl std::fmt::Debug for SshSessionPool {
     }
 }
 
+/// A link let go of by the pool, ended: a live one's QUIC connection
+/// closed at once, so every stream still open on it ends with it (a
+/// terminal's data on a route gone, its new control connection answering
+/// meanwhile: Astra and Neon, round 1). Dropping it closed only a bootstrap
+/// in progress; its streams kept the connection itself open.
+fn end_link(gone: Option<Link>) {
+    if let Some(Link::Up { link, .. }) = &gone {
+        link.close_now();
+    }
+    drop(gone);
+}
+
 impl SshSessionPool {
     fn alloc_gen(&self) -> u64 {
         self.next_gen.fetch_add(1, Ordering::AcqRel) + 1
@@ -961,26 +977,67 @@ impl SshSessionPool {
     /// say the change let go of what the first had made on the new one
     /// (its link, its agent's channel: Astra R2 #9). Whether it let go.
     pub fn on_network_change(&self, target: &SshTarget, network: u64) -> bool {
-        {
+        // (What was had before the change is let go of, chosen by its
+        // generation, never by the host's name alone: a pool, a link or an
+        // agent's channel a later change's new connection made since stays.
+        // Astra, round 2: a change that waited between its number and its
+        // eviction severed the newer network's connection, and a link begun
+        // between the pool's eviction and the link's went with them.
+        // `fence`: the last generation handed out as the number is set; a
+        // pool made after it has a higher one.)
+        let fence = {
             let mut networks = self.networks.lock().unwrap_or_else(|e| e.into_inner());
             let of = networks.entry(target.clone()).or_insert(0);
             if *of >= network {
                 return false;
             }
             *of = network;
-        }
-        if let Some(tp) = self.targets.lock().unwrap_or_else(|e| e.into_inner()).remove(target) {
+            self.next_gen.load(Ordering::Acquire)
+        };
+        let had = {
+            let mut targets = self.targets.lock().unwrap_or_else(|e| e.into_inner());
+            if targets.get(target).is_some_and(|tp| tp.generation <= fence) { targets.remove(target) } else { None }
+        };
+        if let Some(tp) = had {
             // (Kept whoever waits: `send` keeps nothing while nobody has
             // subscribed yet, and a wait begun after it never ended.)
             tp.closed_tx.send_replace(true);
             let mut st = tp.state.lock().unwrap_or_else(|e| e.into_inner());
-            st.primary = None;
-            st.further.clear();
-            st.screens.clear();
+            // The old network's connections ended, not only let go of: a
+            // stream still open on one (a terminal's data, its route gone)
+            // was left half open with no EOF ever while control, on a new
+            // connection, answered (Astra R2 #6). Ended, each of its streams
+            // ends with it, and what read it reattaches on the new network.
+            // Ended here, its transport cut ([`Severable`]), whatever its
+            // driver waits on: asked to disconnect, one whose channel's data
+            // waited for window never read the asking (Astra, round 1). Not
+            // waited for: the old connections may never answer.
+            let mut old: Vec<Arc<PooledHandle>> = st.primary.take().into_iter().collect();
+            old.append(&mut st.further);
+            old.extend(st.screens.drain(..).map(|s| s.pooled.clone()));
             st.screen_secondary_disabled_gen = None;
+            drop(st);
+            for pooled in old {
+                pooled.cut.sever();
+            }
         }
-        self.agent_channels.lock().unwrap_or_else(|e| e.into_inner()).remove(target);
-        self.links.lock().unwrap_or_else(|e| e.into_inner()).remove(target);
+        let channel = {
+            let mut channels = self.agent_channels.lock().unwrap_or_else(|e| e.into_inner());
+            if channels.get(target).is_some_and(|(on, _)| *on < network) { channels.remove(target) } else { None }
+        };
+        drop(channel);
+        // (A link of a pool had before the change, or a link that couldn't
+        // be made: a new network tries again at once.)
+        let gone = {
+            let mut links = self.links.lock().unwrap_or_else(|e| e.into_inner());
+            let before = match links.get(target) {
+                Some(Link::Up { target_gen, .. } | Link::Starting { target_gen, .. }) => *target_gen <= fence,
+                Some(Link::Down(_)) => true,
+                None => false,
+            };
+            if before { links.remove(target) } else { None }
+        };
+        end_link(gone);
         true
     }
 
@@ -1015,10 +1072,11 @@ impl SshSessionPool {
         self.keys.lock().unwrap_or_else(|e| e.into_inner()).remove(target);
         // (A link that is up or starting went with its SSH lifecycle; one that
         // couldn't be made is still not tried before its time.)
-        let mut links = self.links.lock().unwrap_or_else(|e| e.into_inner());
-        if matches!(links.get(target), Some(Link::Up { .. } | Link::Starting { .. })) {
-            links.remove(target);
-        }
+        let gone = {
+            let mut links = self.links.lock().unwrap_or_else(|e| e.into_inner());
+            if matches!(links.get(target), Some(Link::Up { .. } | Link::Starting { .. })) { links.remove(target) } else { None }
+        };
+        end_link(gone);
     }
 
     fn peer_cell(&self, target: &SshTarget) -> PeerCell {
@@ -1124,14 +1182,32 @@ impl SshSessionPool {
         if knob.as_deref() == Some("no") {
             return None;
         }
-        let helper = self.helper.lock().unwrap_or_else(|e| e.into_inner()).clone()?;
-        let tp = self.target_pool(target);
-        let target_gen = tp.generation;
         let wait_sync = knob.as_deref() == Some("yes");
 
         let mut wait_rx: Option<tokio::sync::watch::Receiver<bool>> = None;
-        {
+        let mut evicted = None;
+        // (The helper and the pool it read, checked again under the locks an
+        // eviction takes, `helper` and then `links`, the order the bootstrap
+        // publishes in: one changed since is looked for again, and what stands
+        // there now is never taken for stale. Astra, round 3: a lookup that
+        // read before a change removed and closed the newer link the change's
+        // own lookup had made, and every stream on it ended.)
+        let mut tries = 0;
+        let (helper, target_gen) = loop {
+            tries += 1;
+            let helper = self.helper.lock().unwrap_or_else(|e| e.into_inner()).clone()?;
+            let tp = self.target_pool(target);
+            let target_gen = tp.generation;
+            let helper_cur = self.helper.lock().unwrap_or_else(|e| e.into_inner());
             let mut links = self.links.lock().unwrap_or_else(|e| e.into_inner());
+            if helper_cur.as_deref() != Some(helper.as_str()) || !self.target_pool_if_same(target, target_gen) {
+                drop(links);
+                drop(helper_cur);
+                if tries < 4 {
+                    continue;
+                }
+                return None;
+            }
             match links.get(target) {
                 Some(Link::Up { link, helper_id, screens_supported, target_gen: g, .. }) if link.alive() && *helper_id == helper && *g == target_gen => {
                     return Some((link.clone(), screens_supported.clone()));
@@ -1147,8 +1223,10 @@ impl SshSessionPool {
                 _ => {
                     // Evict stale / dead / old-helper link immediately so its
                     // `GuardedChannel` keeper sends SSH EOF + CLOSE right away
-                    // or its stale `Starting` task aborts.
-                    links.remove(target);
+                    // or its stale `Starting` task aborts; and ended, once the
+                    // lock is let go of, its streams with it (round 2: only
+                    // its keeper went, the old helper kept by its streams).
+                    evicted = links.remove(target);
                 }
             }
             if wait_rx.is_none() {
@@ -1185,7 +1263,11 @@ impl SshSessionPool {
                 });
                 links.insert(target.clone(), Link::Starting { generation: link_gen, target_gen, helper_id: helper.clone(), abort: join.abort_handle(), done: done_tx });
             }
-        }
+            drop(links);
+            drop(helper_cur);
+            break (helper, target_gen);
+        };
+        end_link(evicted);
 
         if let Some(mut rx) = wait_rx {
             let _ = rx.wait_for(|&done| done).await;
@@ -1591,16 +1673,20 @@ impl SshSessionPool {
         }
         *helper_guard = new_id.clone();
         let mut links = self.links.lock().unwrap_or_else(|e| e.into_inner());
-        match new_id {
-            None => {
-                links.retain(|_, link| matches!(link, Link::Down(_)));
-            }
-            Some(ref id) => {
-                links.retain(|_, link| match link {
-                    Link::Up { helper_id, .. } | Link::Starting { helper_id, .. } => helper_id == id,
-                    Link::Down(_) => false,
-                });
-            }
+        let stays = |link: &Link| match (&new_id, link) {
+            (None, link) => matches!(link, Link::Down(_)),
+            (Some(id), Link::Up { helper_id, .. } | Link::Starting { helper_id, .. }) => helper_id == id,
+            (Some(_), Link::Down(_)) => false,
+        };
+        let going: Vec<SshTarget> = links.iter().filter(|(_, link)| !stays(link)).map(|(target, _)| target.clone()).collect();
+        let gone: Vec<Link> = going.iter().filter_map(|target| links.remove(target)).collect();
+        drop(links);
+        drop(helper_guard);
+        // (The old helper's links ended, their streams with them, not only
+        // their keepers let go of: round 2, the old helper kept serving the
+        // streams of a link its keeper had gone from.)
+        for link in gone {
+            end_link(Some(link));
         }
     }
 
@@ -1673,7 +1759,7 @@ impl SshSessionPool {
         // network change put its old channel in place of the new one's,
         // Astra R2 #10.)
         let relay_given = self.agent_cell(target).lock().unwrap_or_else(|e| e.into_inner()).is_some();
-        if !relay_given || !self.keep_if_network(&self.agent_channels, target, network, channel) {
+        if !relay_given || !self.keep_if_network(&self.agent_channels, target, network, (network, channel)) {
             return Err(RexError::Ssh(format!("the agent forwarded to {} on a network since left, or since taken back, was let go of", target.display())));
         }
         Ok(path)
@@ -2075,17 +2161,18 @@ impl SshSessionPool {
     /// cancelling any pending opens/connects on that host without blocking on
     /// or stalling any other host (Findings 8 & 12).
     pub async fn close(&self, target: &SshTarget) {
-        {
+        let gone = {
             let mut links = self.links.lock().unwrap_or_else(|e| e.into_inner());
-            if matches!(links.get(target), Some(Link::Up { .. } | Link::Starting { .. })) {
-                links.remove(target);
-            }
-        }
+            if matches!(links.get(target), Some(Link::Up { .. } | Link::Starting { .. })) { links.remove(target) } else { None }
+        };
+        end_link(gone);
         self.agent_channels.lock().unwrap_or_else(|e| e.into_inner()).remove(target);
         self.keys.lock().unwrap_or_else(|e| e.into_inner()).remove(target);
         let mut handles = Vec::new();
         if let Some(tp) = self.targets.lock().unwrap_or_else(|e| e.into_inner()).remove(target) {
-            let _ = tp.closed_tx.send(true);
+            // (Kept for whoever waits, later too: `send` keeps nothing while
+            // nobody has subscribed, and a wait begun after it never ended.)
+            tp.closed_tx.send_replace(true);
             let mut st = tp.state.lock().unwrap_or_else(|e| e.into_inner());
             if let Some(h) = st.primary.take() {
                 handles.push(h);
@@ -3162,6 +3249,76 @@ fn expand_tilde(path: &Path, home: &str) -> PathBuf {
     path.to_path_buf()
 }
 
+/// A connection's transport that this side can end at once, whatever its
+/// driver waits on ([`Cut::sever`]): its reads end there (end of file),
+/// its writes fail, and a task waiting on either is woken. A network change
+/// ends its old connections so: a disconnect asked of the driver waits in a
+/// queue it doesn't read while a channel's data waits for window, and a
+/// stream on the gone route waited with it (Astra, round 1).
+struct Severable<S> {
+    inner: S,
+    cut: Arc<Cut>,
+}
+
+/// The end of a [`Severable`] transport, kept by its connection.
+#[derive(Default)]
+struct Cut {
+    severed: AtomicBool,
+    reader: futures_util::task::AtomicWaker,
+    writer: futures_util::task::AtomicWaker,
+}
+
+impl Cut {
+    /// Ends the transport: what reads it is told of its end, what writes
+    /// it fails, now.
+    fn sever(&self) {
+        self.severed.store(true, Ordering::SeqCst);
+        self.reader.wake();
+        self.writer.wake();
+    }
+
+    fn is_severed(&self) -> bool {
+        self.severed.load(Ordering::SeqCst)
+    }
+}
+
+impl<S: AsyncRead + Unpin> AsyncRead for Severable<S> {
+    fn poll_read(mut self: Pin<&mut Self>, cx: &mut std::task::Context<'_>, buf: &mut ReadBuf<'_>) -> std::task::Poll<io::Result<()>> {
+        // (Its waker kept before it is looked at again: a cut between the two
+        // still wakes it.)
+        self.cut.reader.register(cx.waker());
+        if self.cut.is_severed() {
+            return std::task::Poll::Ready(Ok(()));
+        }
+        Pin::new(&mut self.inner).poll_read(cx, buf)
+    }
+}
+
+impl<S: AsyncWrite + Unpin> AsyncWrite for Severable<S> {
+    fn poll_write(mut self: Pin<&mut Self>, cx: &mut std::task::Context<'_>, data: &[u8]) -> std::task::Poll<io::Result<usize>> {
+        self.cut.writer.register(cx.waker());
+        if self.cut.is_severed() {
+            return std::task::Poll::Ready(Err(io::Error::new(io::ErrorKind::BrokenPipe, "the connection was ended here")));
+        }
+        Pin::new(&mut self.inner).poll_write(cx, data)
+    }
+
+    fn poll_flush(mut self: Pin<&mut Self>, cx: &mut std::task::Context<'_>) -> std::task::Poll<io::Result<()>> {
+        self.cut.writer.register(cx.waker());
+        if self.cut.is_severed() {
+            return std::task::Poll::Ready(Err(io::Error::new(io::ErrorKind::BrokenPipe, "the connection was ended here")));
+        }
+        Pin::new(&mut self.inner).poll_flush(cx)
+    }
+
+    fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut std::task::Context<'_>) -> std::task::Poll<io::Result<()>> {
+        if self.cut.is_severed() {
+            return std::task::Poll::Ready(Ok(()));
+        }
+        Pin::new(&mut self.inner).poll_shutdown(cx)
+    }
+}
+
 struct ChildStdioStream {
     _child: tokio::process::Child,
     stdout: tokio::process::ChildStdout,
@@ -3284,6 +3441,7 @@ async fn connect_and_authenticate(target: &SshTarget, askpass: Option<Arc<dyn Ss
     };
     let connected_addr: Arc<std::sync::Mutex<Option<std::net::SocketAddr>>> = Arc::new(std::sync::Mutex::new(pinned_addr));
     let connected_addr_w = connected_addr.clone();
+    let cut = Arc::new(Cut::default());
     let connection = async {
         if let Some(pc) = &resolved.proxy_command {
             let expanded = expand_proxy(pc, &resolved)?;
@@ -3298,7 +3456,7 @@ async fn connect_and_authenticate(target: &SshTarget, askpass: Option<Arc<dyn Ss
                 .map_err(|e| RexError::Ssh(format!("ProxyCommand `{expanded}` failed: {e}")))?;
             let stdin = child.stdin.take().ok_or_else(|| RexError::Ssh("ProxyCommand missing stdin".into()))?;
             let stdout = child.stdout.take().ok_or_else(|| RexError::Ssh("ProxyCommand missing stdout".into()))?;
-            let stream = ChildStdioStream { _child: child, stdout, stdin };
+            let stream = Severable { inner: ChildStdioStream { _child: child, stdout, stdin }, cut: cut.clone() };
             client::connect_stream(packed(config, None), stream, handler).await.map_err(|e| failed_at("SSH connect via ProxyCommand", e))
         } else {
             // (The connection is opened here, not by russh, to know
@@ -3323,6 +3481,7 @@ async fn connect_and_authenticate(target: &SshTarget, askpass: Option<Arc<dyn Ss
             *connected_addr_w.lock().unwrap_or_else(|e| e.into_inner()) = peer_sock;
             *peer.lock().unwrap_or_else(|e| e.into_inner()) = peer_sock.map(|a| (a.ip(), opened_in));
             stream.set_nodelay(true).map_err(failed)?;
+            let stream = Severable { inner: stream, cut: cut.clone() };
             client::connect_stream(packed(config, Some(opened_in)), stream, handler).await.map_err(|e| failed_at(&format!("SSH connect {}:{}", resolved.hostname, resolved.port), e))
         }
     };
@@ -3340,7 +3499,7 @@ async fn connect_and_authenticate(target: &SshTarget, askpass: Option<Arc<dyn Ss
         .or_else(|| expected_key.clone().map(|key| Verified { hostname: resolved.hostname.clone(), port: resolved.port, user: resolved.user.clone(), key }));
     *verified.lock().unwrap_or_else(|e| e.into_inner()) = handle_verified.clone();
     let verified_key = expected_key.or_else(|| handle_verified.as_ref().map(|v| v.key.clone()));
-    Ok(PooledHandle { handle, runtime: tokio::runtime::Handle::current(), pinned: PinnedEndpoint { resolved, peer_addr, verified_key, generation }, verified: handle_verified })
+    Ok(PooledHandle { handle, runtime: tokio::runtime::Handle::current(), pinned: PinnedEndpoint { resolved, peer_addr, verified_key, generation }, verified: handle_verified, cut })
 }
 
 fn expand_proxy(command: &str, resolved: &ResolvedSshConfig) -> Result<String, RexError> {
@@ -4119,6 +4278,21 @@ mod dial_tests {
         assert!(!kept.is_closed() && Arc::ptr_eq(&pool.target_pool(&other), &kept));
     }
 
+    /// A host let go of (`close`) is closed for every wait on it, one
+    /// begun after the close too: a watch channel's `send` keeps nothing
+    /// while nobody has subscribed, and a wait begun after it never ended
+    /// (found writing `on_network_change`, which keeps it).
+    #[tokio::test]
+    async fn a_wait_begun_after_a_close_ends_at_once() {
+        let pool = SshSessionPool::default();
+        let here = SshTarget::parse("ssh://you@dev-box:22").unwrap();
+        let tp = pool.target_pool(&here);
+        pool.close(&here).await;
+        assert!(tp.is_closed(), "closed, with nobody waiting when it was");
+        tokio::time::timeout(Duration::from_secs(2), tp.until_closed()).await.expect("a wait begun after the close ends at once");
+        assert!(!Arc::ptr_eq(&pool.target_pool(&here), &tp), "the next channel goes on a pool of its own");
+    }
+
     /// Two saved hosts that reach the same account share its connections:
     /// the second to say a network's change lets go of nothing the first
     /// made on the new network (Astra R2 #9: it let go of the first's new
@@ -4136,6 +4310,68 @@ mod dial_tests {
         assert!(!pool.on_network_change(&target, 3), "an older network's word");
         assert!(pool.on_network_change(&target, 5), "the next network");
         assert!(made_on_new.is_closed());
+    }
+
+    /// What a transport made severable costs a transfer (Astra, round 2: its
+    /// wakers are kept at every read and write): a copy of 1 GiB through
+    /// TCP on this machine's own address and through a pipe in memory,
+    /// as it is and made severable at both ends, best of five each.
+    #[test]
+    #[ignore = "release timing, run with --release --ignored --nocapture"]
+    fn the_cost_of_a_severable_transport() {
+        use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+        const TOTAL: usize = 1 << 30;
+        const CHUNK: usize = 32 * 1024;
+        async fn copy<R: AsyncRead + Unpin, W: AsyncWrite + Unpin + Send + 'static>(mut from: R, mut to: W) -> Duration {
+            let at = std::time::Instant::now();
+            let writer = tokio::spawn(async move {
+                let chunk = vec![7u8; CHUNK];
+                let mut sent = 0;
+                while sent < TOTAL {
+                    to.write_all(&chunk).await.unwrap();
+                    sent += CHUNK;
+                }
+                to.shutdown().await.unwrap();
+            });
+            let mut buf = vec![0u8; CHUNK];
+            let mut got = 0;
+            loop {
+                let n = from.read(&mut buf).await.unwrap();
+                if n == 0 {
+                    break;
+                }
+                got += n;
+            }
+            writer.await.unwrap();
+            assert_eq!(got, TOTAL);
+            at.elapsed()
+        }
+        let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap();
+        rt.block_on(async {
+            for (what, severable) in [("as it is", false), ("severable", true)] {
+                let mut tcp = Vec::new();
+                let mut pipe = Vec::new();
+                for _ in 0..5 {
+                    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+                    let addr = listener.local_addr().unwrap();
+                    let (to, from) = tokio::join!(tokio::net::TcpStream::connect(addr), listener.accept());
+                    let (to, (from, _)) = (to.unwrap(), from.unwrap());
+                    let (a, b) = tokio::io::duplex(64 * 1024);
+                    if severable {
+                        let cut = Arc::new(Cut::default());
+                        tcp.push(copy(Severable { inner: from, cut: cut.clone() }, Severable { inner: to, cut }).await);
+                        let cut = Arc::new(Cut::default());
+                        pipe.push(copy(Severable { inner: b, cut: cut.clone() }, Severable { inner: a, cut }).await);
+                    } else {
+                        tcp.push(copy(from, to).await);
+                        pipe.push(copy(b, a).await);
+                    }
+                }
+                let best = |v: &[Duration]| v.iter().min().copied().unwrap();
+                let rate = |d: Duration| TOTAL as f64 / d.as_secs_f64() / (1u64 << 20) as f64;
+                println!("1 GiB {what}: TCP best {:?} ({:.0} MiB/s), pipe best {:?} ({:.0} MiB/s)", best(&tcp), rate(best(&tcp)), best(&pipe), rate(best(&pipe)));
+            }
+        });
     }
 
     /// What a forward had on a network since left is never put in place
@@ -4868,6 +5104,68 @@ mod round3_mock_server_tests {
     /// access!) to a mock `russh::server` and install it as the primary
     /// `PooledHandle` in `pool` so tests exercise the REAL public pool methods.
     async fn attach_mock_primary(pool: &SshSessionPool, target: &SshTarget, stats: Arc<MockStats>, initial_window: u32) -> (Arc<PooledHandle>, tokio::task::JoinHandle<()>) {
+        attach_mock_primary_via(pool, target, stats, initial_window, None).await
+    }
+
+    /// A route between a client and its server that goes dead as a network
+    /// does ([`Self::die`]): everything passed until then, and nothing after,
+    /// either way, with nothing closed.
+    #[derive(Default)]
+    struct DeadRoute {
+        dead: Arc<AtomicBool>,
+        task: std::sync::Mutex<Option<tokio::task::JoinHandle<()>>>,
+        /// The client's keys made again so often (`rekey_time_limit`), where set.
+        rekey_every: Option<Duration>,
+    }
+
+    impl DeadRoute {
+        /// Where to dial for `server`, by this route.
+        async fn relay_to(&self, server: std::net::SocketAddr) -> std::net::SocketAddr {
+            let up = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let at = up.local_addr().unwrap();
+            let dead = self.dead.clone();
+            let task = tokio::spawn(async move {
+                let Ok((client, _)) = up.accept().await else { return };
+                let Ok(far) = tokio::net::TcpStream::connect(server).await else { return };
+                let pass = |mut from: tokio::net::tcp::OwnedReadHalf, mut to: tokio::net::tcp::OwnedWriteHalf, dead: Arc<AtomicBool>| async move {
+                    let mut buf = vec![0u8; 16 * 1024];
+                    while let Ok(n) = from.read(&mut buf).await {
+                        if n == 0 || dead.load(Ordering::SeqCst) || to.write_all(&buf[..n]).await.is_err() {
+                            break;
+                        }
+                    }
+                    // (Gone: held open, nothing more passed.)
+                    std::future::pending::<()>().await;
+                    drop((from, to));
+                };
+                let ((cr, cw), (fr, fw)) = (client.into_split(), far.into_split());
+                tokio::join!(pass(cr, fw, dead.clone()), pass(fr, cw, dead));
+            });
+            *self.task.lock().unwrap() = Some(task);
+            at
+        }
+
+        fn die(&self) {
+            self.dead.store(true, Ordering::SeqCst);
+        }
+    }
+
+    impl Drop for DeadRoute {
+        fn drop(&mut self) {
+            if let Some(task) = self.task.lock().unwrap().take() {
+                task.abort();
+            }
+        }
+    }
+
+    /// [`attach_mock_primary`], dialled by `route` where there is one.
+    async fn attach_mock_primary_via(
+        pool: &SshSessionPool,
+        target: &SshTarget,
+        stats: Arc<MockStats>,
+        initial_window: u32,
+        route: Option<&DeadRoute>,
+    ) -> (Arc<PooledHandle>, tokio::task::JoinHandle<()>) {
         use russh::server::Server as _;
         let seed = crate::quic::new_token().unwrap();
         let key = russh::keys::PrivateKey::from(russh::keys::ssh_key::private::Ed25519Keypair::from_seed(&seed));
@@ -4881,8 +5179,16 @@ mod round3_mock_server_tests {
             let mut srv = MockServer { stats };
             let _ = srv.run_on_socket(Arc::new(cfg), &listener).await;
         });
-        let client_cfg = Arc::new(client::Config::default());
-        let tcp = tokio::net::TcpStream::connect(addr).await.unwrap();
+        let mut client_cfg = client::Config::default();
+        if let Some(every) = route.and_then(|r| r.rekey_every) {
+            client_cfg.limits.rekey_time_limit = every;
+        }
+        let client_cfg = Arc::new(client_cfg);
+        let dial = match route {
+            Some(route) => route.relay_to(addr).await,
+            None => addr,
+        };
+        let tcp = tokio::net::TcpStream::connect(dial).await.unwrap();
         let handler = SshClientHandler {
             host: "127.0.0.1".into(),
             port: addr.port(),
@@ -4895,11 +5201,13 @@ mod round3_mock_server_tests {
             verified: KeyCell::default(),
             expected_key: Some(pub_openssh.clone()),
         };
-        let mut handle = client::connect_stream(client_cfg, tcp, handler).await.unwrap();
+        let cut = Arc::new(Cut::default());
+        let mut handle = client::connect_stream(client_cfg, Severable { inner: tcp, cut: cut.clone() }, handler).await.unwrap();
         assert!(handle.authenticate_none("tester").await.unwrap().success());
         let tp = pool.target_pool(target);
         let pooled = Arc::new(PooledHandle {
             handle,
+            cut,
             runtime: tokio::runtime::Handle::current(),
             pinned: PinnedEndpoint {
                 resolved: ResolvedSshConfig {
@@ -4921,6 +5229,68 @@ mod round3_mock_server_tests {
         });
         tp.state.lock().unwrap().primary = Some(pooled.clone());
         (pooled, srv_task)
+    }
+
+    /// A network change ends the old network's connections, and with them
+    /// every stream still open on one (Astra R2 #6: a terminal's data stream
+    /// on a connection whose route had gone was left half open, with no EOF
+    /// ever, while control, on a new connection, answered its pings): what
+    /// read it is told at once, and reattaches on the new network. Nothing
+    /// waits on a clock for it.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_network_change_ends_the_streams_on_its_old_connections() {
+        let pool = SshSessionPool::default();
+        let target = SshTarget::parse("ssh://tester@127.0.0.1:22").unwrap();
+        let stats = Arc::new(MockStats::default());
+        let (pooled, srv) = attach_mock_primary(&pool, &target, stats.clone(), 65536).await;
+        let rt = tokio::runtime::Handle::current();
+        // A stream that stays open and says nothing (as a quiet terminal's does).
+        let mut ch = GuardedChannel::new(pooled.handle.channel_open_session().await.unwrap(), rt);
+        ch.exec_and_confirm("echo", Duration::from_secs(2), "refused").await.unwrap();
+        let mut stream = ch.into_exec_stream(ExecKind::Command);
+        let mut buf = [0u8; 16];
+        assert!(tokio::time::timeout(Duration::from_millis(200), stream.read(&mut buf)).await.is_err(), "open and quiet before the change");
+        assert!(pool.on_network_change(&target, 1));
+        let ended = tokio::time::timeout(Duration::from_secs(3), stream.read(&mut buf)).await.expect("the stream on the old network's connection ends at the change");
+        assert!(matches!(ended, Ok(0) | Err(_)), "{ended:?}");
+        srv.abort();
+    }
+
+    /// A network change ends a connection whose route has gone while its
+    /// driver waits on a key exchange it can't finish (begun once the route
+    /// had gone, the peer's answer gone with it, nothing closed): ended from
+    /// here, its transport cut, its stream told at once (Astra, round 1: the
+    /// disconnect asked of its driver waited in a queue the driver doesn't
+    /// read during a key exchange, or while data waits for window, and the
+    /// stream on the gone route waited with it).
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_network_change_ends_a_connection_its_driver_cant_take_a_word_for() {
+        let pool = SshSessionPool::default();
+        let target = SshTarget::parse("ssh://tester@127.0.0.1:22").unwrap();
+        let stats = Arc::new(MockStats::default());
+        let mut route = DeadRoute::default();
+        route.rekey_every = Some(Duration::from_millis(150));
+        let (pooled, srv) = attach_mock_primary_via(&pool, &target, stats.clone(), 65536, Some(&route)).await;
+        let rt = tokio::runtime::Handle::current();
+        let mut ch = GuardedChannel::new(pooled.handle.channel_open_session().await.unwrap(), rt);
+        ch.exec_and_confirm("echo", Duration::from_secs(2), "refused").await.unwrap();
+        let mut stream = ch.into_exec_stream(ExecKind::Command);
+        route.die();
+        // (Its next key exchange begun, on a route that answers nothing.)
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        assert!(pool.on_network_change(&target, 1));
+        let ended = tokio::time::timeout(Duration::from_secs(3), async {
+            let mut buf = [0u8; 4096];
+            loop {
+                match stream.read(&mut buf).await {
+                    Ok(0) | Err(_) => break,
+                    Ok(_) => {}
+                }
+            }
+        })
+        .await;
+        assert!(ended.is_ok(), "the stream on the old route ends at the change, whatever its driver waits on");
+        srv.abort();
     }
 
     /// Findings 2, 3, 5: verify every line of the final Command/Screen ending rule:
@@ -5358,6 +5728,230 @@ mod round3_mock_server_tests {
         }
     }
 
+    /// A link the pool lets go of, on a network change or as its host is
+    /// let go of, ends its open QUIC streams, not only the pool's word for
+    /// it (Astra's 7 and Neon's 13, round 1: a terminal read on a stream of
+    /// the old route, with no end, while its new control connection worked).
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_link_let_go_of_ends_its_open_streams() {
+        use tokio::io::AsyncReadExt as _;
+        let stats = Arc::new(MockStats::default());
+        let (ssh_h, srv) = start_mock_ssh(stats.clone(), 65536).await;
+        let rt = tokio::runtime::Handle::current();
+        let (cert_der, key_der, print) = crate::quic::make_test_quic_cert();
+        let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+        let mut tls = rustls::ServerConfig::builder_with_provider(provider)
+            .with_protocol_versions(&[&rustls::version::TLS13])
+            .unwrap()
+            .with_no_client_auth()
+            .with_single_cert(vec![rustls::pki_types::CertificateDer::from(cert_der)], rustls::pki_types::PrivateKeyDer::Pkcs8(key_der.into()))
+            .unwrap();
+        tls.alpn_protocols = vec![olo_rex_link::quic_wire::ALPN.to_vec()];
+        let scfg = quinn::ServerConfig::with_crypto(Arc::new(quinn::crypto::rustls::QuicServerConfig::try_from(tls).unwrap()));
+        let qsrv = quinn::Endpoint::server(scfg, (std::net::Ipv4Addr::LOCALHOST, 0).into()).unwrap();
+        let qaddr = qsrv.local_addr().unwrap();
+        // (A helper that takes every connection and stream and answers nothing.)
+        let qtask = tokio::spawn(async move {
+            let mut kept = Vec::new();
+            while let Some(inc) = qsrv.accept().await {
+                if let Ok(c) = inc.await {
+                    kept.push(c);
+                }
+            }
+        });
+        let pool = SshSessionPool::default();
+        let target = SshTarget::parse("ssh://tester@127.0.0.1:2214").unwrap();
+        let token = crate::quic::new_token().unwrap();
+        let mut wrong = Vec::new();
+        for how in ["a network change", "its host let go of", "its session dropped"] {
+            let link = Arc::new(crate::quic::QuicLink::connect(qaddr, &print, token).await.unwrap());
+            let keeper = GuardedChannel::new(ssh_h.channel_open_session().await.unwrap(), rt.clone());
+            let tgen = pool.target_pool(&target).generation;
+            pool.links.lock().unwrap().insert(target.clone(), Link::Up { link: link.clone(), keeper, helper_id: "h1".into(), target_gen: tgen, screens_supported: Arc::new(AtomicBool::new(true)) });
+            let mut stream = link.open(false).await.unwrap();
+            match how {
+                "a network change" => assert!(pool.on_network_change(&target, 1)),
+                "its host let go of" => pool.close(&target).await,
+                _ => pool.invalidate(&target).await,
+            }
+            let mut buf = [0u8; 16];
+            if tokio::time::timeout(Duration::from_secs(2), stream.read(&mut buf)).await.is_err() {
+                wrong.push(format!("{how}: its open stream never ended"));
+            }
+            if link.alive() {
+                wrong.push(format!("{how}: its link still up"));
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+        qtask.abort();
+        srv.abort();
+    }
+
+    /// A network's change lets go of what was had before it alone: a later
+    /// change's new pool, link and agent channel, made while it waited
+    /// between its number and its eviction, stay; and so does a link begun
+    /// between its eviction of the pool and of the link (Astra, round 2:
+    /// both went, by the host's name). Interleaved by holding the pool's own
+    /// locks where the change waits on them.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_network_change_lets_go_only_of_what_was_had_before_it() {
+        let stats = Arc::new(MockStats::default());
+        let (ssh_h, srv) = start_mock_ssh(stats.clone(), 65536).await;
+        let rt = tokio::runtime::Handle::current();
+        let pool = Arc::new(SshSessionPool::default());
+        let target = SshTarget::parse("ssh://tester@127.0.0.1:2213").unwrap();
+        let starting = |pool: &SshSessionPool, target_gen: u64| {
+            let (done, _) = tokio::sync::watch::channel(false);
+            let j = tokio::spawn(std::future::pending::<()>());
+            Link::Starting { generation: pool.alloc_gen(), target_gen, helper_id: "h1".into(), abort: j.abort_handle(), done }
+        };
+        let link_gen = |pool: &SshSessionPool| match pool.links.lock().unwrap().get(&target) {
+            Some(Link::Up { target_gen, .. } | Link::Starting { target_gen, .. }) => Some(*target_gen),
+            _ => None,
+        };
+        let wait_for = |what: &str, done: &dyn Fn() -> bool| {
+            let until = std::time::Instant::now() + Duration::from_secs(5);
+            while !done() {
+                assert!(std::time::Instant::now() < until, "never: {what}");
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        };
+        let mut wrong = Vec::new();
+
+        // 1. A change that waits on the pools once its number is set; a later
+        // change, and the new connection's pool, link and channel, meanwhile.
+        let old = pool.target_pool(&target);
+        pool.links.lock().unwrap().insert(target.clone(), starting(&pool, old.generation));
+        let old_channel = GuardedChannel::new(ssh_h.channel_open_session().await.unwrap(), rt.clone());
+        pool.agent_channels.lock().unwrap().insert(target.clone(), (0, old_channel));
+        let new_channel = GuardedChannel::new(ssh_h.channel_open_session().await.unwrap(), rt.clone());
+        let new = {
+            let mut targets = pool.targets.lock().unwrap();
+            let (p, t) = (pool.clone(), target.clone());
+            let waited = std::thread::spawn(move || p.on_network_change(&t, 1));
+            wait_for("the first change's number", &|| pool.network_of(&target) == 1);
+            // (The later change, done by hand where the first waits.)
+            targets.remove(&target);
+            *pool.networks.lock().unwrap().entry(target.clone()).or_insert(0) = 2;
+            pool.agent_channels.lock().unwrap().insert(target.clone(), (2, new_channel));
+            let new = Arc::new(TargetPool::new(pool.alloc_gen()));
+            targets.insert(target.clone(), new.clone());
+            pool.links.lock().unwrap().insert(target.clone(), starting(&pool, new.generation));
+            drop(targets);
+            assert!(waited.join().unwrap(), "the first change, its number set");
+            new
+        };
+        if !pool.targets.lock().unwrap().get(&target).is_some_and(|tp| Arc::ptr_eq(tp, &new)) || new.is_closed() {
+            wrong.push("the later change's pool went with the change before it".to_owned());
+        }
+        if link_gen(&pool) != Some(new.generation) {
+            wrong.push(format!("the later change's link went with the change before it: {:?}", link_gen(&pool)));
+        }
+        if pool.agent_channels.lock().unwrap().get(&target).map(|(on, _)| *on) != Some(2) {
+            wrong.push("the agent's channel had on the later network went with the change before it".to_owned());
+        }
+
+        // 2. A link begun between the change's eviction of the pool and of the link.
+        let newer = {
+            let mut links = pool.links.lock().unwrap();
+            let (p, t) = (pool.clone(), target.clone());
+            let waited = std::thread::spawn(move || p.on_network_change(&t, 3));
+            wait_for("the pool's eviction", &|| pool.targets.lock().unwrap().get(&target).is_none());
+            let newer = pool.target_pool(&target);
+            links.insert(target.clone(), starting(&pool, newer.generation));
+            drop(links);
+            assert!(waited.join().unwrap(), "the change");
+            newer
+        };
+        if !new.is_closed() {
+            wrong.push("the pool had before the change wasn't let go of".to_owned());
+        }
+        if link_gen(&pool) != Some(newer.generation) {
+            wrong.push(format!("a link begun during the change went with it: {:?}", link_gen(&pool)));
+        }
+        if pool.agent_channels.lock().unwrap().contains_key(&target) {
+            wrong.push("the agent's channel had before the change was kept".to_owned());
+        }
+        // (And what is had before a change is let go of by the next.)
+        assert!(pool.on_network_change(&target, 4));
+        if link_gen(&pool).is_some() || !newer.is_closed() {
+            wrong.push("what was had before the next change was kept".to_owned());
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+        srv.abort();
+    }
+
+    /// A lookup of a host's link that read its helper and pool before a
+    /// change, and finds the newer link the change's own lookup made, looks
+    /// again and takes that link: it never closes it as stale (Astra, round
+    /// 3: every stream on the new link ended). Interleaved by holding the
+    /// pool's links where the lookup waits on them.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_lookup_that_read_before_a_change_never_closes_the_newer_link() {
+        let stats = Arc::new(MockStats::default());
+        let (ssh_h, srv) = start_mock_ssh(stats.clone(), 65536).await;
+        let rt = tokio::runtime::Handle::current();
+        let (cert_der, key_der, print) = crate::quic::make_test_quic_cert();
+        let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+        let mut tls = rustls::ServerConfig::builder_with_provider(provider)
+            .with_protocol_versions(&[&rustls::version::TLS13])
+            .unwrap()
+            .with_no_client_auth()
+            .with_single_cert(vec![rustls::pki_types::CertificateDer::from(cert_der)], rustls::pki_types::PrivateKeyDer::Pkcs8(key_der.into()))
+            .unwrap();
+        tls.alpn_protocols = vec![olo_rex_link::quic_wire::ALPN.to_vec()];
+        let scfg = quinn::ServerConfig::with_crypto(Arc::new(quinn::crypto::rustls::QuicServerConfig::try_from(tls).unwrap()));
+        let qsrv = quinn::Endpoint::server(scfg, (std::net::Ipv4Addr::LOCALHOST, 0).into()).unwrap();
+        let qaddr = qsrv.local_addr().unwrap();
+        let qtask = tokio::spawn(async move {
+            let mut _conns = Vec::new();
+            while let Some(inc) = qsrv.accept().await {
+                if let Ok(c) = inc.await {
+                    _conns.push(c);
+                }
+            }
+        });
+        if std::env::var("OLO_REX_QUIC").as_deref() == Ok("no") {
+            return;
+        }
+        let pool = Arc::new(SshSessionPool::default());
+        let target = SshTarget::parse("ssh://tester@127.0.0.1:1").unwrap();
+        pool.set_helper(Some("h1"));
+        let newer = Arc::new(crate::quic::QuicLink::connect(qaddr, &print, crate::quic::new_token().unwrap()).await.unwrap());
+        let keeper = GuardedChannel::new(ssh_h.channel_open_session().await.unwrap(), rt.clone());
+        let lookup = {
+            let mut links = pool.links.lock().unwrap();
+            let (p, t) = (pool.clone(), target.clone());
+            let lookup = tokio::spawn(async move { p.link_entry(&t, None).await.map(|(link, _)| link) });
+            // (The lookup has read its helper and made its pool: it waits on the links.)
+            let until = std::time::Instant::now() + Duration::from_secs(5);
+            while !pool.targets.lock().unwrap().contains_key(&target) {
+                assert!(std::time::Instant::now() < until, "the lookup never made its pool");
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            std::thread::sleep(Duration::from_millis(50));
+            // (Meanwhile: a change, and the newer pool's live link, made by its own lookup.)
+            let fresh = Arc::new(TargetPool::new(pool.alloc_gen()));
+            pool.targets.lock().unwrap().insert(target.clone(), fresh.clone());
+            links.insert(target.clone(), Link::Up { link: newer.clone(), keeper, helper_id: "h1".into(), target_gen: fresh.generation, screens_supported: Arc::new(AtomicBool::new(true)) });
+            lookup
+        };
+        let found = lookup.await.unwrap();
+        let mut wrong = Vec::new();
+        if !newer.alive() {
+            wrong.push("the newer link was closed".to_owned());
+        }
+        if !found.as_ref().is_some_and(|l| Arc::ptr_eq(l, &newer)) {
+            wrong.push(format!("the lookup didn't take the newer link: {}", found.is_some()));
+        }
+        if !matches!(pool.links.lock().unwrap().get(&target), Some(Link::Up { link, .. }) if Arc::ptr_eq(link, &newer)) {
+            wrong.push("the newer link was let go of".to_owned());
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+        qtask.abort();
+        srv.abort();
+    }
+
     /// Finding 12: `set_helper(None)` and changing helper ID immediately drop
     /// `Link::Up` (closing its SSH keeper) and abort `Link::Starting`; `close`
     /// and `invalidate` clear `Link::Starting`; and shutting down a bootstrap's
@@ -5398,10 +5992,12 @@ mod round3_mock_server_tests {
         let qlink = Arc::new(crate::quic::QuicLink::connect(qaddr, &print, token).await.unwrap());
         let keeper = GuardedChannel::new(ssh_h.channel_open_session().await.unwrap(), rt.clone());
         let tgen = pool.target_pool(&target).generation;
-        pool.links.lock().unwrap().insert(target.clone(), Link::Up { link: qlink, keeper, helper_id: "h1".into(), target_gen: tgen, screens_supported: Arc::new(AtomicBool::new(true)) });
+        pool.links.lock().unwrap().insert(target.clone(), Link::Up { link: qlink.clone(), keeper, helper_id: "h1".into(), target_gen: tgen, screens_supported: Arc::new(AtomicBool::new(true)) });
         assert!(pool.linked(&target).await);
         pool.set_helper(None);
         assert!(!pool.linked(&target).await, "set_helper(None) must immediately clear linked()");
+        // (Ended, its streams with it, though a stream still holds it: round 2.)
+        assert!(!qlink.alive(), "set_helper(None) must end the old helper's link, not only let go of it");
         let deadline = std::time::Instant::now() + Duration::from_secs(2);
         while ssh_h.open_channel_count().await.unwrap() != (0, 0) && std::time::Instant::now() < deadline {
             tokio::time::sleep(Duration::from_millis(10)).await;
@@ -5412,10 +6008,28 @@ mod round3_mock_server_tests {
         pool.set_helper(Some("h1"));
         let qlink2 = Arc::new(crate::quic::QuicLink::connect(qaddr, &print, token).await.unwrap());
         let keeper2 = GuardedChannel::new(ssh_h.channel_open_session().await.unwrap(), rt.clone());
-        pool.links.lock().unwrap().insert(target.clone(), Link::Up { link: qlink2, keeper: keeper2, helper_id: "h1".into(), target_gen: tgen, screens_supported: Arc::new(AtomicBool::new(true)) });
+        pool.links
+            .lock()
+            .unwrap()
+            .insert(target.clone(), Link::Up { link: qlink2.clone(), keeper: keeper2, helper_id: "h1".into(), target_gen: tgen, screens_supported: Arc::new(AtomicBool::new(true)) });
         assert!(pool.linked(&target).await);
         pool.set_helper(Some("h2"));
         assert!(!pool.linked(&target).await, "changing helper ID must evict old Link::Up immediately");
+        assert!(!qlink2.alive(), "changing helper ID must end the old helper's link, not only let go of it");
+        // 2b. A link of a helper no longer the host's, met by the next stream
+        // (its helper's word changed past `set_helper`): ended there too, not
+        // only let go of (round 2: only its keeper went).
+        let qlink3 = Arc::new(crate::quic::QuicLink::connect(qaddr, &print, token).await.unwrap());
+        let keeper3 = GuardedChannel::new(ssh_h.channel_open_session().await.unwrap(), rt.clone());
+        pool.links
+            .lock()
+            .unwrap()
+            .insert(target.clone(), Link::Up { link: qlink3.clone(), keeper: keeper3, helper_id: "h1".into(), target_gen: tgen, screens_supported: Arc::new(AtomicBool::new(true)) });
+        if std::env::var("OLO_REX_QUIC").as_deref() != Ok("no") {
+            assert!(pool.link_entry(&target, None).await.is_none(), "an old helper's link isn't used");
+            assert!(!qlink3.alive(), "the next stream must end an old helper's link, not only let go of it");
+        }
+        pool.links.lock().unwrap().remove(&target);
         let deadline = std::time::Instant::now() + Duration::from_secs(2);
         while ssh_h.open_channel_count().await.unwrap() != (0, 0) && std::time::Instant::now() < deadline {
             tokio::time::sleep(Duration::from_millis(10)).await;

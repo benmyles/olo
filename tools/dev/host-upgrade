@@ -59,6 +59,19 @@ What it does, each as the desktop's own install does it
    of a page; it says which run, and is done at the next upgrade that
    finds none (`--under-screens`: all the same).
 
+One at a time: an upgrade holds ~/.local/state/olo/host-upgrade.lock
+while it runs (a second waits for it, fifteen minutes at most, and says
+whose it is), and asks a service to retire only by its pid (`retire
+--expect-pid`: a service that is another by then refuses), so two
+upgrades that both saw the old service never hand the new one over again.
+A running service is found by what it runs and listens on (its pidfd
+and its `/proc/PID/exe` held open first, then the socket its own
+descriptors name) and asked by this tool itself, `ping` in the service's
+own protocol on that socket: no helper is run to ask it, so no service
+takes the asking for a later build's and hands itself over. One whose
+file was replaced or taken away since it started is still found, and
+retired.
+
 A hold: while ~/.local/state/olo/host-upgrade.hold is there, nothing is
 replaced (its words say why and whose it is); --even-if-held goes ahead
 all the same. Whoever has agents at work on the host may put it there.
@@ -89,6 +102,8 @@ import glob
 import json
 import os
 import platform
+import select
+import stat
 import subprocess
 import sys
 import time
@@ -98,6 +113,9 @@ LINKS = os.path.join(HOME, ".local/share/olo/rex-link")
 SKILL = os.path.join(HOME, ".claude/skills/olo-rex-bridge")
 COMMANDS = os.path.join(HOME, ".local/share/olo/rex-commands")
 HOLD = os.path.join(HOME, ".local/state/olo/host-upgrade.hold")
+LOCK = os.path.join(HOME, ".local/state/olo/host-upgrade.lock")
+# (How long a second upgrade waits for the first.)
+LOCK_WAIT = 15 * 60
 # (The order the app's build.rs takes them in for its ID.)
 MACHINES = ["x86_64", "aarch64"]
 
@@ -133,15 +151,64 @@ def put(path, data, mode, dry):
     return True
 
 
-def asked(helper, *args, timeout=60):
+def asked(helper, *args, timeout=60, fds=()):
+    """`helper agent ARGS…`: its answer as JSON, or None and why. `fds`:
+    descriptors handed to the program. (A running service is never asked
+    so, [`probe`].)"""
+    said, err, _ = asked_status(helper, *args, timeout=timeout, fds=fds)
+    return said, err
+
+
+def asked_status(helper, *args, timeout=60, fds=()):
+    """[`asked`] and the command's status (None where it didn't run)."""
     try:
-        r = subprocess.run([helper, "agent", *args], capture_output=True, text=True, timeout=timeout)
+        r = subprocess.run([helper, "agent", *args], capture_output=True, text=True, timeout=timeout, pass_fds=fds)
     except (OSError, subprocess.SubprocessError) as e:
-        return None, str(e)
+        return None, str(e), None
     try:
-        return json.loads(r.stdout), r.stderr.strip()
+        return json.loads(r.stdout), r.stderr.strip(), r.returncode
     except ValueError:
-        return None, (r.stderr or r.stdout).strip()
+        return None, (r.stderr or r.stdout).strip() or f"nothing said (status {r.returncode})", r.returncode
+
+
+def one_at_a_time(dry):
+    """Waits for any other upgrade of this host to end, and holds the lock
+    for this one's whole run (dropped with the process). Woken by the
+    lock's own release, not by looking again: `flock` waits, an alarm
+    ends the wait at its deadline. A dry run changes nothing: not held."""
+    if dry:
+        return None
+    import signal
+    os.makedirs(os.path.dirname(LOCK), exist_ok=True)
+    fd = os.open(LOCK, os.O_RDWR | os.O_CREAT | os.O_CLOEXEC, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        whose = os.pread(fd, 64, 0).decode(errors="replace").strip() or "?"
+        print(f"host-upgrade: another upgrade of this host runs (pid {whose}): waiting for it to end", flush=True)
+        def late(_sig, _frame):
+            fail(f"another upgrade of this host (pid {whose}) still runs after {LOCK_WAIT // 60} minutes: look at it ({LOCK})")
+        was = signal.signal(signal.SIGALRM, late)
+        signal.alarm(LOCK_WAIT)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX)
+        finally:
+            signal.alarm(0)
+            signal.signal(signal.SIGALRM, was)
+    os.ftruncate(fd, 0)
+    os.pwrite(fd, f"{os.getpid()}\n".encode(), 0)
+    return fd
+
+
+def identity(path):
+    """A file's (device, inode), followed where it is a link (`/proc/PID/exe`
+    followed is the program's very file, gone from its name or not), or
+    None."""
+    try:
+        st = os.stat(path)
+    except OSError:
+        return None
+    return (st.st_dev, st.st_ino)
 
 
 def running(pid):
@@ -161,58 +228,197 @@ def same_file(a, b):
     by device and inode, never by name. `/proc/PID/exe` of a program
     whose file was replaced since it started is a file that is gone
     (its name says " (deleted)"): not the one now at that name."""
+    ia, ib = identity(a), identity(b)
+    return ia is not None and ia == ib
+
+
+def runs_helper(pid, helper):
+    """Whether process `pid` runs the very file `helper` is now."""
+    return same_file(f"/proc/{pid}/exe", helper)
+
+
+class Seen:
+    """A running service as it was found ([`quietly`], [`service`]): `state`
+    "found" (its pid, its file, whether it starts its successor itself,
+    whether it keeps to `retire --expect-pid`, and a pidfd of it, opened as
+    it was found and before it was asked), "absent" (none runs), or
+    "unverified" (one runs and couldn't be pinned or asked: never the same
+    as none, Astra, rounds 1 and 2). `why` says what was met. Its pidfd is
+    the finder's to close ([`Seen.close`]) once it is done with."""
+
+    def __init__(self, state, why, pid=None, exe=None, hands_over=False, expects=False, pidfd=None):
+        self.state, self.why, self.pid, self.exe, self.hands_over, self.expects, self.pidfd = state, why, pid, exe, hands_over, expects, pidfd
+
+    def close(self):
+        if self.pidfd is not None:
+            os.close(self.pidfd)
+            self.pidfd = None
+
+    def ended(self):
+        """Whether the service it found has ended, by its pidfd (never by a
+        number another process can have by then: Neon, round 2)."""
+        if self.pidfd is None:
+            return not running(self.pid)
+        poller = select.poll()
+        poller.register(self.pidfd, select.POLLIN)
+        return bool(poller.poll(0))
+
+
+def pidfd_of(pid):
+    """A pidfd of `pid`, its exit to be waited on without asking its
+    number again (which another process can have by then); None where the
+    kernel has none to give."""
     try:
-        sa, sb = os.stat(a), os.stat(b)
-    except OSError:
-        return False
-    return (sa.st_dev, sa.st_ino) == (sb.st_dev, sb.st_ino)
+        return os.pidfd_open(pid)
+    except (AttributeError, OSError):
+        return None
 
 
-def quietly(helper):
+def socket_of(pid):
+    """The Unix socket the service `pid` listens on, as its own descriptors
+    say it (their inodes in its `/proc/PID/net/unix`): the very one it
+    serves, wherever its folder is. None where it listens on none (one
+    waiting for the service's lock)."""
+    try:
+        inodes = set()
+        for fd in os.listdir(f"/proc/{pid}/fd"):
+            try:
+                link = os.readlink(f"/proc/{pid}/fd/{fd}")
+            except OSError:
+                continue
+            if link.startswith("socket:[") and link.endswith("]"):
+                inodes.add(link[len("socket:["):-1])
+        with open(f"/proc/{pid}/net/unix") as table:
+            next(table, None)
+            for line in table:
+                cols = line.split(None, 7)
+                # (Num RefCount Protocol Flags Type St Inode Path: listening,
+                # __SO_ACCEPTCON in its flags, and bound to a path.)
+                if len(cols) == 8 and cols[6] in inodes and int(cols[3], 16) & 0x10000:
+                    return cols[7].strip()
+    except (OSError, ValueError):
+        return None
+    return None
+
+
+def probe(sock, timeout):
+    """`ping` asked of the service at `sock` by this tool itself, in the
+    service's own protocol: an asker that is no build of the helper, so the
+    asking never hands the service over, whatever its build (Astra, round 2:
+    asked through a pinned helper, an older service in its place took that
+    helper for a later build and handed itself over, in a dry run too). Its
+    answer, or None and why."""
+    import socket as unix
+    try:
+        with unix.socket(unix.AF_UNIX, unix.SOCK_STREAM) as conn:
+            conn.settimeout(timeout)
+            conn.connect(sock)
+            conn.sendall(json.dumps({"proto": 1, "op": "ping"}).encode() + b"\n")
+            with conn.makefile("rb") as answers:
+                line = answers.readline()
+                # (Its mark that it took the asking, an empty line, where it says one.)
+                if line.strip() == b"":
+                    line = answers.readline()
+        said = json.loads(line)
+        data = said.get("data") if isinstance(said, dict) else None
+        if not isinstance(data, dict) or "pid" not in data:
+            return None, (said.get("stderr") if isinstance(said, dict) else None) or "an answer that says no pid"
+        return data, ""
+    except (OSError, ValueError) as e:
+        return None, str(e)
+
+
+def quietly(helper, tries=2):
     """The running service `helper`'s would take over, found without
-    disturbing it: (pid, its file, whether it starts its successor
-    itself), or (None, why, False) where none answers. A service hands
-    itself to the first asker of a *later* build, and that is the step
-    this tool means to take with care, not by asking; and the oldest
-    helper kept on a host may be from before there was a service at
-    all. So: the services run from a file beside `helper` (as a service
-    itself judges who may take it over), for the Rex server asked of
-    here where one is named; and the one that serves among them (the
-    others wait for its lock a moment and go) is asked for through the
-    oldest of *their* files, which any of them answers as it is."""
+    disturbing it ([`Seen`]). The services run from a file beside `helper`
+    (as a service itself judges who may take it over), for the Rex server
+    asked of here where one is named, each pinned as it is found: its pidfd
+    and its very file opened before anything is asked of it, so the answer is
+    known to be its own (Astra, round 2: the pidfd was opened after the ping,
+    another process by then able to have its number). The one that serves
+    among them, the one listening, is asked by this tool itself ([`probe`]),
+    and found where it answers as itself, still running. One that can't be
+    pinned or asked is unverified: looked for once more, then said so."""
     beside, want = os.path.dirname(os.path.realpath(helper)), os.environ.get("REX_SERVER_SOCKET") or None
     # (As the helper keeps a server's address in its own arguments: the
     # path, without the scheme it may be given with.)
     if want and want.startswith("unix://"):
         want = want[len("unix://"):]
-    found = {}
-    for entry in os.listdir("/proc"):
-        if not entry.isdigit():
-            continue
-        try:
-            if os.stat(f"/proc/{entry}").st_uid != os.getuid():
+    found, unpinned = {}, []
+    keep = None
+    try:
+        for entry in os.listdir("/proc"):
+            if not entry.isdigit():
                 continue
-            cmd = open(f"/proc/{entry}/cmdline", "rb").read().split(b"\0")
-            if cmd[1:3] != [b"agent", b"--server"] or cmd[4:5] != [b"serve"] or (want and os.fsdecode(cmd[3]) != want):
+            try:
+                if os.stat(f"/proc/{entry}").st_uid != os.getuid():
+                    continue
+                cmd = open(f"/proc/{entry}/cmdline", "rb").read().split(b"\0")
+                if cmd[1:3] != [b"agent", b"--server"] or cmd[4:5] != [b"serve"] or (want and os.fsdecode(cmd[3]) != want):
+                    continue
+                exe = os.readlink(f"/proc/{entry}/exe")
+                gone = exe.endswith(" (deleted)")
+                named = exe[: -len(" (deleted)")] if gone else exe
+                if os.path.dirname(os.path.realpath(named) if not gone else named) != beside or not running(entry):
+                    continue
+            except (OSError, IndexError):
                 continue
-            exe = os.readlink(f"/proc/{entry}/exe")
-            # (A file still there: one replaced since is not a helper to ask through.)
-            if exe.endswith(" (deleted)") or os.path.dirname(os.path.realpath(exe)) != beside or not running(entry):
+            # Pinned: its pidfd, then its very file. One that can't be is
+            # unverified, never passed over (Astra, round 2).
+            pidfd = pidfd_of(int(entry))
+            try:
+                fd = os.open(f"/proc/{entry}/exe", os.O_RDONLY | os.O_CLOEXEC)
+            except OSError as e:
+                if pidfd is not None:
+                    os.close(pidfd)
+                unpinned.append(f"pid {entry}: {e}")
                 continue
-            found[int(entry)] = (exe, os.path.getmtime(exe))
-        except (OSError, IndexError):
-            continue
-    if not found:
-        return None, "no agents service is running", False
-    said, err = asked(min(found.values(), key=lambda f: f[1])[0], "ping")
-    if not said or said.get("pid") not in found:
-        return None, err or "none answers yet", False
-    return said["pid"], found[said["pid"]][0], bool(said.get("hands_over"))
+            if pidfd is None:
+                os.close(fd)
+                unpinned.append(f"pid {entry}: no pidfd")
+                continue
+            found[int(entry)] = (fd, exe, pidfd)
+        if not found and not unpinned:
+            return Seen("absent", "no agents service is running")
+        # (`OLO_HOST_UPGRADE_ASK_S`: how long it is given, for tests.)
+        timeout = float(os.environ.get("OLO_HOST_UPGRADE_ASK_S") or 60)
+        why = "; ".join(unpinned)
+        for pid, (fd, exe, pidfd) in sorted(found.items()):
+            sock = socket_of(pid)
+            if sock is None:
+                continue
+            said, err = probe(sock, timeout)
+            if said is None:
+                why = err
+                continue
+            ended = Seen("found", "", pid, exe, pidfd=pidfd).ended()
+            if int(said.get("pid", -1)) != pid or ended:
+                why = f"pid {pid} listens and doesn't answer as itself (said pid {said.get('pid')})"
+                continue
+            keep = pid
+            return Seen("found", "", pid, exe, bool(said.get("hands_over")), bool(said.get("expects")), pidfd)
+        if tries > 1:
+            for pid, (fd, _, pidfd) in found.items():
+                os.close(fd)
+                os.close(pidfd)
+            found.clear()
+            return quietly(helper, tries - 1)
+        return Seen("unverified", why or f"pid {', '.join(map(str, found))} runs and doesn't answer")
+    finally:
+        for pid, (fd, _, pidfd) in found.items():
+            os.close(fd)
+            if pid != keep:
+                os.close(pidfd)
 
 
-def service(helper):
-    """The running service's process and the file it runs, asked through
-    `helper` (which starts one if none runs): (pid, exe) or (None, why)."""
+def service(helper, even_if_held=False):
+    """The service that runs now, asked through `helper` (which starts one
+    if none runs), then found as [`quietly`] finds one: pinned, asked by this
+    tool itself, with its own word of what it keeps to (`expects`: never
+    taken for granted, Neon, round 2). `even_if_held`: the one started is
+    `helper`'s, the hold passed (`OLO_REX_AGENTS_EVEN_IF_HELD`)."""
+    if even_if_held:
+        os.environ["OLO_REX_AGENTS_EVEN_IF_HELD"] = "1"
     said, err = asked(helper, "ping")
     if not said or "pid" not in said:
         # (None answers just now, whatever `ping` said of it: it starts
@@ -222,15 +428,96 @@ def service(helper):
         # running from this moment, not whichever an asker of an old
         # build starts first, and nobody waits a second for a service
         # (the upgrades of 09:43 and 10:50, 2026-11-26).)
-        asked(helper, "list", "--fast", "--json")
-        said, err = asked(helper, "ping")
-    if not said or "pid" not in said:
-        return None, err or "no answer"
-    pid = int(said["pid"])
+        _, err = asked(helper, "list", "--fast", "--json")
+    seen = quietly(helper)
+    if seen.state == "absent" and err:
+        seen.why = err
+    return seen
+
+
+def rex_server_up():
+    """Whether a Rex server answers here, at the socket the helper finds
+    one at (`wire::server_socket`: `REX_SERVER_SOCKET` where set, else the
+    first socket there of the places Rex puts it)."""
+    import socket as unix
+    named = os.environ.get("REX_SERVER_SOCKET")
+    if named:
+        places = [named[len("unix://"):] if named.startswith("unix://") else named]
+    else:
+        home, uid = os.path.expanduser("~"), os.getuid()
+        places = [f"/run/user/{uid}/rex/server.sock"]
+        runtime = os.environ.get("XDG_RUNTIME_DIR")
+        if runtime and os.path.isabs(runtime):
+            places += [os.path.join(runtime, "rex/server.sock"), os.path.join(runtime, "rex/rex.sock")]
+        places += [os.path.join(home, ".local/state/rex/server.sock"), os.path.join(home, ".local/state/rex/rex.sock"), "/run/rex/server.sock"]
+        def is_socket(place):
+            try:
+                return stat.S_ISSOCK(os.stat(place).st_mode)
+            except OSError:
+                return False
+        places = [p for p in places if is_socket(p)][:1]
+    for place in places:
+        try:
+            with unix.socket(unix.AF_UNIX, unix.SOCK_STREAM) as conn:
+                conn.settimeout(2)
+                conn.connect(place)
+                return True
+        except OSError:
+            return False
+    return False
+
+
+def held_builds():
+    """The builds the hold's words on disk name (`serving-build` in each
+    agents folder): the builds the next asker starts while the hold is
+    there."""
+    root = os.environ.get("OLO_REX_AGENTS_DIR") or os.path.join(os.path.expanduser("~"), ".local/state/olo/rex-agents")
+    names = []
     try:
-        return pid, os.readlink(f"/proc/{pid}/exe")
-    except OSError as e:
-        return None, str(e)
+        entries = sorted(os.listdir(root))
+    except OSError:
+        return names
+    for entry in entries:
+        marker = os.path.join(root, entry, "serving-build")
+        try:
+            if not stat.S_ISREG(os.lstat(marker).st_mode):
+                continue
+            with open(marker, "rb") as said:
+                first = said.read(4096).split(b"\n", 1)[0].decode(errors="replace").strip()
+        except OSError:
+            continue
+        if first:
+            names.append(os.path.basename(first))
+    return names
+
+
+def ended_within(seen, seconds):
+    """Waits for the service `seen` found to end, `seconds` at most, by the
+    monotonic clock: on its pidfd where there is one (woken by its end, and
+    never by another process given its number since: Astra, round 1); else
+    by looking at its number. Whether it did."""
+    until = time.monotonic() + seconds
+    if seen.pidfd is not None:
+        poller = select.poll()
+        poller.register(seen.pidfd, select.POLLIN)
+        while True:
+            left = until - time.monotonic()
+            if left <= 0:
+                return bool(poller.poll(0))
+            try:
+                if poller.poll(int(left * 1000) + 1):
+                    return True
+            except InterruptedError:
+                continue
+    while running(seen.pid) and time.monotonic() < until:
+        time.sleep(0.05)
+    return not running(seen.pid)
+
+
+# How long a retire is given: the service's own budget for it, its drain
+# (45 s) and its wait for the outcome (75 s), and some (Astra, round 2: a
+# healthy 35-second drain was reported a failure at 30 s).
+RETIRE_BUDGET = 130
 
 
 def hand_over(helper, args, keep_service):
@@ -239,52 +526,129 @@ def hand_over(helper, args, keep_service):
     None where none runs.) A service that was there and is gone with
     none of the new helper's in its place is a failure, said as one."""
     did, kept = None, None
-    flags = ["--even-if-held"] if "--even-if-held" in args else []
+    even = "--even-if-held" in args
+    flags = ["--even-if-held"] if even else []
     # (Found without asking through the new helper: asked so, a service
     # that isn't held hands itself over at that very question.)
-    was, runs, hands_over = quietly(helper)
+    seen = quietly(helper)
+    if seen.state == "unverified":
+        fail(f"an agents service runs here and couldn't be asked ({' '.join(seen.why.split())[:200]}): nothing was handed over; `{helper} agent ping` and look")
+    was, runs, hands_over = seen.pid, seen.exe, seen.hands_over
     if keep_service:
-        if was is not None and not same_file(runs, helper):
+        seen.close()
+        if was is not None and not runs_helper(was, helper):
             kept = f"the agents service left as it is (pid {was}, {os.path.basename(runs)})"
         return did, kept, was
-    if was is None:
+    if seen.state == "absent":
         # (None runs, or no Rex server here: nothing to hand over. The
-        # new helper's starts at the next `olo agent`.)
-        return did, kept, None
-    if same_file(runs, helper):
+        # new helper's starts at the next `olo agent`; where the hold is
+        # passed, it is started now, so no held build is started instead,
+        # and it must be the new helper's that answers: round 2.)
+        if not even:
+            return did, kept, None
+        now = service(helper, even_if_held=True)
+        now.close()
+        if now.state == "absent":
+            # (A Rex server here, and the service started past the hold isn't
+            # there: a failure, said as one; with none, nothing could be
+            # started, said as it stands: a hold's word on disk names the
+            # build the next asker starts, never the new helper's. Astra and
+            # Neon, round 3: a failed start ended well, saying the new
+            # helper's would start next.)
+            why = " ".join(now.why.split())[:200]
+            if rex_server_up():
+                fail(f"the agents service couldn't be started past the hold ({why}): {os.path.basename(helper)} isn't serving; `{helper} agent ping` and look")
+            held = held_builds()
+            if held:
+                print(f"host-upgrade: no Rex server runs here: no agents service was started; the hold's word for {', '.join(held)} stays (serving-build): the next asker starts that build, not {os.path.basename(helper)}", flush=True)
+            else:
+                print(f"host-upgrade: no Rex server runs here: no agents service was started; {os.path.basename(helper)}'s starts with the next `olo agent`", flush=True)
+            return did, kept, None
+        if now.state != "found" or not runs_helper(now.pid, helper):
+            fail(f"the agents service started past the hold isn't the new helper's ({now.state}: {now.exe or now.why}): `{helper} agent ping` and look")
+        return f"the agents service (pid {now.pid}, the new helper's, started past the hold)", kept, now.pid
+    if runs_helper(was, helper):
+        seen.close()
         return did, kept, was
-    retired, pid, exe = [], was, runs
+    current = seen
     for attempt in range(1, 13):
         # (`--to`: a service that knows the word starts the new helper's
         # itself as it ends, its lock handed down, so no asker of an
         # older build can start theirs in between: one step. One from
         # before the word just ends, and whoever asks first starts the
         # next, so it is asked until the service is the new helper's:
-        # the handover of 06:15, 2026-11-27, took six of these. For the
-        # one handover to the first build that had the word, this tool
-        # stood in for the retiring service itself (a child asleep on
-        # its lock); every service since has the word, and that is
-        # gone: what is true once is not kept.)
-        said, err = asked(helper, "retire", "--to", helper, *flags, timeout=30)
+        # the handover of 06:15, 2026-11-27, took six of these.)
+        # (`--expect-pid`: this very service and no other, given always: a
+        # service that knows the word refuses another's asking, nothing
+        # done, and one from before passes words it doesn't know over; given
+        # only where the service seen said `expects`, a modern service in
+        # an older one's place since was retired unguarded: round 2.)
+        said, err, status = asked_status(helper, "retire", "--to", helper, "--expect-pid", str(current.pid), *flags, timeout=RETIRE_BUDGET)
+        if status is None and said is None and "timed out" in (err or ""):
+            # (Its whole budget gone: what runs now is looked at before
+            # anything is said, round 2.)
+            now = quietly(helper)
+            if now.state == "found" and runs_helper(now.pid, helper):
+                current.close()
+                current = now
+                did = f"the agents service (pid {was} retired, pid {now.pid} is the new helper's, after a long drain)"
+                break
+            now.close()
+            fail(f"the agents service (pid {current.pid}) was asked to retire and hasn't after {RETIRE_BUDGET} s ({now.state}): `{helper} agent ping` and look")
         if said is None and "held" in (err or ""):
             # (It keeps to a hold this tool wasn't told to pass.)
             fail(f"the agents service is held at the build it runs ({' '.join(err.split())[:200]})")
-        retired.append(pid)
-        until = time.time() + 30
-        while running(pid) and time.time() < until:
-            time.sleep(0.05)
+        if said is None and "handed over since" in (err or ""):
+            # (Another asker handed it over meanwhile: what runs now is
+            # looked at by this tool itself, never asked through the new
+            # helper, which would be a handover of its own: round 1.)
+            now = quietly(helper)
+            if now.state == "unverified":
+                fail(f"the agents service was handed over meanwhile and the one in its place couldn't be asked ({' '.join(now.why.split())[:200]})")
+            if now.state == "absent":
+                now = service(helper, even_if_held=even)
+                if now.state != "found":
+                    fail(f"the agents service was handed over meanwhile and none answers in its place ({now.why}): `{helper} agent list` and look")
+            current.close()
+            current = now
+            if runs_helper(current.pid, helper):
+                did = f"the agents service (pid {was} retired, pid {current.pid} is the new helper's, by another asker meanwhile)"
+                break
+            continue
+        # (Status 75: it ends, handing itself over: to this asker of a
+        # later build, or having taken the retire up as it went. Gone
+        # meanwhile: none answers. Anything else, while it runs, is a
+        # refusal or no asking at all: said as it is, never waited on as if
+        # it were ending: Astra's third review, its 36.)
+        ending = said is not None or status == 75 or "no agents service is running" in (err or "")
+        if not ending and not current.ended():
+            fail(f"the agents service (pid {current.pid}) couldn't be asked to retire ({' '.join((err or 'no answer').split())[:200]})")
+        if not ended_within(current, 30):
+            fail(f"the agents service (pid {current.pid}) was asked to retire and still runs after 30 s: `{helper} agent ping` and look")
+        current.close()
         # (The new helper's is asked for now: with none running, this
         # asking starts it.)
-        pid, exe = service(helper)
-        if pid is None:
-            fail(f"the agents service (pid {was}, {os.path.basename(runs)}) was retired and none answers in its place ({exe}): `{helper} agent list` and look")
-        if same_file(exe, helper):
+        current = service(helper, even_if_held=even)
+        if current.state != "found":
+            fail(f"the agents service (pid {was}, {os.path.basename(runs)}) was retired and none answers in its place ({current.state}: {current.why}): `{helper} agent list` and look")
+        if runs_helper(current.pid, helper):
             how = "in one step" if hands_over and attempt == 1 else f"asked {attempt} time{'s' if attempt > 1 else ''}"
-            did = f"the agents service (pid {was} retired, pid {pid} is the new helper's, {how})"
+            did = f"the agents service (pid {was} retired, pid {current.pid} is the new helper's, {how})"
             break
     else:
-        fail(f"the agents service is still pid {pid} running {exe} after 12 askings: an asker of the old build starts it again each time; `{helper} agent retire` and look")
-    return did, kept, pid
+        fail(f"the agents service is still pid {current.pid} running {current.exe} after 12 askings: an asker of the old build starts it again each time; `{helper} agent retire` and look")
+    current.close()
+    return did, kept, current.pid
+
+
+def seen_said(seen):
+    """What a dry run says of the service it found: each of the three ways
+    apart (round 2: an unverified one was said absent)."""
+    if seen.state == "found":
+        return f"pid {seen.pid} running {os.path.basename(seen.exe)}"
+    if seen.state == "unverified":
+        return f"there, and couldn't be asked ({' '.join(seen.why.split())[:200]})"
+    return f"not there ({seen.why})"
 
 
 def main():
@@ -308,18 +672,25 @@ def main():
         i += 1
     if "--service-only" in args and "--keep-service" in args:
         fail("--service-only hands the service over and --keep-service leaves it: one or the other")
+    # (One upgrade of this host at a time, for its whole run.)
+    lock = one_at_a_time("--dry-run" in args)
     if "--service-only" in args:
         helper = os.path.abspath(args[args.index("--service-only") + 1])
         if not os.access(helper, os.X_OK):
             fail(f"{helper} isn't a helper that can be run")
         if "--dry-run" in args:
-            was, runs, hands_over = quietly(helper)
+            seen = quietly(helper)
+            seen.close()
+            if seen.state == "unverified":
+                print(f"host-upgrade: dry run: the agents service is {seen_said(seen)}: nothing would be handed over")
+                return
+            was, runs, hands_over = seen.pid, (seen.exe if seen.state == "found" else seen.why), seen.hands_over
             # (What it would do, as it would do it: held, it would do nothing.)
             if os.path.exists(HOLD) and "--even-if-held" not in args:
                 print(f"host-upgrade: dry run: held by {HOLD}: nothing would be done (--even-if-held: all the same)" + (f"; the agents service is pid {was} running {os.path.basename(runs)}" if was is not None else ""))
             elif was is None:
                 print(f"host-upgrade: dry run: no agents service to hand over ({runs})")
-            elif same_file(runs, helper):
+            elif runs_helper(was, helper):
                 print(f"host-upgrade: dry run: the agents service (pid {was}) runs {os.path.basename(helper)} already: nothing to hand over")
             else:
                 print(f"host-upgrade: dry run: the agents service is pid {was} running {os.path.basename(runs)}; it would be handed to {os.path.basename(helper)}" + (" in one step" if hands_over else ", asked until it is (it doesn't start its own successor)"))
@@ -420,8 +791,9 @@ def main():
     if dry:
         # (Looked at, never asked through a helper that could start one
         # or be handed it: a dry run changes nothing.)
-        pid, exe, _ = quietly(helper)
-        print(f"host-upgrade: dry run for release {commit} (helper {build}): would put " + ("; ".join(did) or "nothing") + "; the service is " + (f"pid {pid} running {os.path.basename(exe)}" if pid is not None else f"not there ({exe})"))
+        seen = quietly(helper)
+        seen.close()
+        print(f"host-upgrade: dry run for release {commit} (helper {build}): would put " + ("; ".join(did) or "nothing") + "; the service is " + seen_said(seen))
         return
     # (The service's pid is the summary's last word: it was this
     # function's own until the step became `hand_over`, and the summary

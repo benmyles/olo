@@ -115,15 +115,35 @@ pub fn agy_tasks(screen: &str) -> u32 {
 }
 
 /// What makes an approval box the box it is: its tool, its command as
-/// the box shows it, its question and its choices, to the letter (the
-/// question's digits aside: a count that runs down in it is the same
-/// box a second later). Two boxes whose commands differ by a digit are
+/// the box shows it, its question and its choices, to the letter. A
+/// countdown is no part of it: the parser sets Claude Code's aside before
+/// the box is read (`olo_agent_screen::AutoBlock`), and nothing else in a
+/// question is taken for one (round 2: "… edit in 5s?" and "… in 9s?",
+/// two folders, were one box). Two boxes whose commands differ by a digit are
 /// two boxes: the screen's own key for a dialog
 /// (`olo_agent_screen::ApprovalPrompt::key`) has every digit aside, to
 /// be still across a countdown anywhere in it, and so held `sleep 5`
 /// and `sleep 9` for one. What an answer is checked against before it
 /// is given, and again before a second Enter.
 pub fn box_hash(ap: &olo_agent_screen::ApprovalPrompt) -> u64 {
+    use std::hash::{Hash as _, Hasher as _};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    ap.tool.hash(&mut h);
+    ap.command.hash(&mut h);
+    ap.folded_lines.hash(&mut h);
+    ap.question.hash(&mut h);
+    for c in &ap.choices {
+        (c.index, c.kind.as_str(), &c.label).hash(&mut h);
+    }
+    h.finish()
+}
+
+/// [`box_hash`] as the build before this one made it: every digit of its
+/// question aside. The key a service of that build logged for a box still
+/// open when this one took over is in it (`box:b{n}-{hash}`), and that box
+/// is adopted by it, its number and opening kept (Astra, round 1: it was
+/// numbered again). Never a box's identity otherwise.
+pub fn legacy_box_hash(ap: &olo_agent_screen::ApprovalPrompt) -> u64 {
     use std::hash::{Hash as _, Hasher as _};
     let mut h = std::collections::hash_map::DefaultHasher::new();
     ap.tool.hash(&mut h);
@@ -137,15 +157,26 @@ pub fn box_hash(ap: &olo_agent_screen::ApprovalPrompt) -> u64 {
 }
 
 /// Identity of an approval prompt independent of its rendered choice list
-/// (tool + command + normalized question): lets the service tell an incomplete
-/// repaint of the same prompt from a genuinely different replacement prompt.
+/// (tool + command + question, to the letter): lets the service tell an
+/// incomplete repaint of the same prompt from a genuinely different
+/// replacement prompt.
 pub fn prompt_hash(ap: &olo_agent_screen::ApprovalPrompt) -> u64 {
     use std::hash::{Hash as _, Hasher as _};
     let mut h = std::collections::hash_map::DefaultHasher::new();
     ap.tool.hash(&mut h);
     ap.command.hash(&mut h);
-    ap.question.chars().map(|c| if c.is_ascii_digit() { '#' } else { c }).collect::<String>().hash(&mut h);
+    ap.question.hash(&mut h);
     h.finish()
+}
+
+/// Whether `tool` is one by which an agent asks the person something and
+/// waits for the answer: Claude Code's `AskUserQuestion` and
+/// `ExitPlanMode`, Antigravity's `ask_question`, Codex's
+/// `request_user_input` (round 2: Codex's was none of them, its question
+/// told by its idle screen, and its key made of every call waiting beside
+/// it). One list, read wherever a question in a transcript is.
+pub fn is_question_tool(tool: &str) -> bool {
+    matches!(tool, "AskUserQuestion" | "ExitPlanMode" | "ask_question" | "AskQuestion" | "request_user_input")
 }
 
 /// Rich screen classification without false positives from bare `"esc to cancel"` or empty repaint tails.
@@ -220,6 +251,24 @@ pub fn doing_line(screen_text: &str) -> Option<String> {
     let last_said = || above.iter().rev().copied().find(|l| said(l));
     let working = above.iter().rev().take(20).copied().find(|l| l.contains("Working (") || l.contains("esc to interrupt)"));
     working.or_else(last_said).map(str::to_owned)
+}
+
+/// [`doing_line`] read as `agent` draws: for Antigravity, from above the
+/// upper edge of its field as its own reader finds it
+/// (`olo_agent_screen::field_rows`): a draft in the field with a row of
+/// dashes of its own was taken for the field's rules, and what the draft
+/// said for what the agent was doing (a code review's 11, 2026-11-27:
+/// "Pass the recognized upper edge to the agy summary reader").
+pub fn doing_line_of(agent: olo_agent_screen::Agent, screen_text: &str) -> Option<String> {
+    match olo_agent_screen::field_rows(agent, screen_text) {
+        Some((top, _)) => {
+            let above: Vec<&str> = screen_text.lines().take(top).collect();
+            // (What stands over the field, read as `doing_line` reads it:
+            // with the field's own rule under it.)
+            doing_line(&format!("{}\n{}\n{}\n", above.join("\n"), "─".repeat(40), "─".repeat(40)))
+        }
+        None => doing_line(screen_text),
+    }
 }
 
 /// What is said of a tab in which nothing has been drawn yet: at work,
@@ -621,7 +670,7 @@ pub fn classify_screen_rich(cli: AgentCli, activity: Activity, screen_text: &str
     if olo_agent_screen::classify(agent, screen_text) == olo_agent_screen::State::Working {
         return ScreenClassification {
             state: SubagentLiveState::Working,
-            summary: doing_line(screen_text),
+            summary: doing_line_of(agent, screen_text),
             approval: None,
             folder_trust: None,
             api_error: None,
@@ -669,7 +718,7 @@ pub fn classify_screen_rich(cli: AgentCli, activity: Activity, screen_text: &str
         // too: its spinner's words as a summary would count as work seen.)
         Activity::Working if agent == olo_agent_screen::Agent::Antigravity && olo_agent_screen::is_agy_signing_in(screen_text) => (SubagentLiveState::Working, Some(STARTING.into())),
         Activity::Working if agent != olo_agent_screen::Agent::Codex && olo_agent_screen::at_prompt(agent, screen_text) => (SubagentLiveState::Idle, Some(AT_PROMPT.into())),
-        Activity::Working => (SubagentLiveState::Working, doing_line(screen_text)),
+        Activity::Working => (SubagentLiveState::Working, doing_line_of(agent, screen_text)),
         Activity::Blocked => {
             if screen_text.trim().is_empty() || (agent == olo_agent_screen::Agent::Antigravity && olo_agent_screen::is_agy_signing_in(screen_text)) {
                 (SubagentLiveState::Working, Some(STARTING.into()))
@@ -763,7 +812,10 @@ pub fn effective_state(cls: &ScreenClassification, tx_state: Option<&str>, tx_er
 pub fn approval_to_json(ap: &olo_agent_screen::ApprovalPrompt, pending_tools: &[Value]) -> Value {
     let squeezed = |s: &str| s.chars().filter(|c| !c.is_whitespace()).collect::<String>().to_ascii_lowercase();
     let screen = ap.command.as_deref().map(squeezed).unwrap_or_default();
-    let cut = ap.folded_lines.is_some() || screen.ends_with('…') || screen.ends_with("...");
+    // (The parser's one word of it: folded, cut, or hanging on an operator
+    // (`cargo test &&`): never told as a whole command from the screen.
+    // Astra, round 1.)
+    let cut = !ap.command_whole || ap.folded_lines.is_some() || screen.ends_with('…') || screen.ends_with("...");
     let shown = screen.trim_end_matches('…').trim_end_matches("...");
     let whole_of = |t: &Value| t.get("command").and_then(Value::as_str).map(squeezed).filter(|c| !c.is_empty());
     let screen_tool_norm = ap.tool.as_deref().map(|s| s.to_ascii_lowercase());
@@ -840,6 +892,43 @@ pub fn approval_to_json(ap: &olo_agent_screen::ApprovalPrompt, pending_tools: &[
         out["transcript_candidates"] = Value::Array(pending_tools.to_vec());
     }
     out
+}
+
+/// What a question its agent asks says, in a line, from the call that
+/// asks it as its conversation's file has it (`pending_tools`): Claude
+/// Code's `AskUserQuestion` (its first question's words, "and N more"
+/// where it asks several), `ExitPlanMode` (a plan to approve),
+/// Antigravity's `ask_question`. For a question told from the file
+/// alone, the screen showing it at rest: its summary was what the idle
+/// screen's last line said ("at prompt"), never what was asked (a code
+/// review's 26, 2026-11-28).
+pub fn question_of_tools(pending_tools: &[Value]) -> Option<String> {
+    let asking = pending_tools.iter().find(|t| t["tool"].as_str().is_some_and(is_question_tool))?;
+    // (Antigravity gives its arguments as a JSON string.)
+    let args = match &asking["arguments"] {
+        Value::String(s) => serde_json::from_str::<Value>(s).unwrap_or(Value::Null),
+        v => v.clone(),
+    };
+    let one_line = |s: &str| -> Option<String> {
+        let line = s.split_whitespace().collect::<Vec<_>>().join(" ");
+        let cut: String = line.chars().take(200).collect();
+        (!cut.is_empty()).then(|| if cut.len() < line.len() { format!("{cut}…") } else { cut })
+    };
+    if asking["tool"] == "ExitPlanMode" {
+        return Some("asks to approve its plan".into());
+    }
+    let questions = args["questions"].as_array();
+    let first = questions
+        .and_then(|q| q.first())
+        .and_then(|q| q["question"].as_str().or_else(|| q["header"].as_str()))
+        .or_else(|| args["question"].as_str())
+        .or_else(|| args["Question"].as_str())
+        .or_else(|| args["prompt"].as_str());
+    let mut said = one_line(first?)?;
+    if let Some(more) = questions.map(|q| q.len().saturating_sub(1)).filter(|n| *n > 0) {
+        said.push_str(&format!(" (and {more} more)"));
+    }
+    Some(said)
 }
 
 pub fn summary_json(entry: &NativeSubagent, state: SubagentLiveState, summary: Option<&str>, depth: usize, children: usize) -> Value {

@@ -489,6 +489,27 @@ impl Rig {
         lines.read_line(&mut line).unwrap();
         serde_json::from_str(&line).unwrap_or(Value::Null)
     }
+
+    /// [`Self::raw`], and then what `ack` makes of its answer's receipt
+    /// token written back on the same connection, which is then closed
+    /// (`wire::CAP_RECEIPT`).
+    fn raw_acking(&self, request: Value, ack: impl Fn(u64) -> String) -> Value {
+        use std::io::BufRead as _;
+        let socket = std::fs::read_dir(self.dir.join("agents")).unwrap().flatten().map(|d| d.path().join("sock")).find(|s| s.exists()).expect("the service's socket");
+        let mut stream = std::os::unix::net::UnixStream::connect(socket).expect("the service");
+        stream.write_all(format!("{request}\n").as_bytes()).unwrap();
+        let mut lines = std::io::BufReader::new(stream);
+        let (mut taken, mut line) = (String::new(), String::new());
+        lines.read_line(&mut taken).unwrap();
+        assert_eq!(taken, "\n", "the service says it took a request before it does it");
+        lines.read_line(&mut line).unwrap();
+        let answer: Value = serde_json::from_str(&line).unwrap_or(Value::Null);
+        if let Some(token) = answer["data"]["receipt"].as_u64() {
+            lines.get_mut().write_all(ack(token).as_bytes()).unwrap();
+            let _ = lines.get_mut().shutdown(std::net::Shutdown::Write);
+        }
+        answer
+    }
 }
 
 /// Item 19, whole: a child started, read, answered, told, stopped and
@@ -731,6 +752,101 @@ fn a_child_is_known_by_its_process_and_keeps_to_its_own() {
     let stopped = rig.json(&["stop", "alpha", "--tree", "--force", "--json"]);
     assert_eq!(stopped["stopped"].as_array().unwrap().len(), 2, "{stopped}");
     rig.json(&["stop", "beta", "--force", "--json"]);
+}
+
+/// A follower that asks for them (`agent follow --escalations`) is told
+/// each escalation as it is written, once, a line of its own beside the
+/// frames, with its cursor and whose it is to see (Astra R2 #3: a shared
+/// minder's escalation reached no follower, and Rex showed nothing). A
+/// follower that doesn't ask is told nothing new: frames alone.
+#[test]
+fn a_follower_that_asks_is_told_each_escalation() {
+    use std::io::BufRead as _;
+    let Some(rig) = Rig::start("follow-esc") else { return };
+    rig.stand_in("claude");
+    let follower = |more: &[&str]| {
+        let mut child = rig.helper().args(["agent", "follow"]).args(more).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+        let lines = std::io::BufReader::new(child.stdout.take().unwrap()).lines();
+        let (tx, rx) = std::sync::mpsc::channel::<String>();
+        std::thread::spawn(move || {
+            for line in lines.map_while(Result::ok) {
+                if tx.send(line).is_err() {
+                    break;
+                }
+            }
+        });
+        (child, rx)
+    };
+    let (mut asks, heard) = follower(&["--escalations"]);
+    let (mut plain, plain_heard) = follower(&[]);
+    for rx in [&heard, &plain_heard] {
+        let first: Value = serde_json::from_str(&rx.recv_timeout(Duration::from_secs(15)).expect("a snapshot")).unwrap();
+        assert_eq!(first["t"], "snapshot");
+    }
+    rig.start_child("claude", "beta", &[]);
+    let helper = format!("OLO_REX_AGENTS_DIR={} REX_SERVER_SOCKET={} {HELPER} agent", rig.dir.join("agents").display(), rig.sock.display());
+    rig.tell("beta", &format!("run {helper} escalate 'beta needs a word from the lead.'"));
+    let until = Instant::now() + Duration::from_secs(15);
+    let escalation = loop {
+        let line = heard.recv_timeout(until.saturating_duration_since(Instant::now())).expect("the escalation, told");
+        let v: Value = serde_json::from_str(&line).unwrap();
+        if v["t"] == "escalation" {
+            break v;
+        }
+    };
+    let ev = &escalation["event"];
+    assert_eq!((&ev["event"], &ev["name"], &ev["parent_window_id"]), (&json!("escalation"), &json!("beta"), &json!(rig.lead_window)), "{escalation}");
+    assert!(ev["summary"].as_str().unwrap_or_default().contains("beta needs a word") || ev["last_message"].as_str().unwrap_or_default().contains("beta needs a word"), "{escalation}");
+    let cursor = ev["seq"].as_u64().expect("its cursor");
+    // The same, by `watch` from just before it: one event, the one told.
+    let watched = rig.json(&["watch", "--all", "--since", &(cursor - 1).to_string(), "--on", "escalation", "--timeout", "10", "--json"]);
+    assert_eq!(watched["cursor"].as_u64(), Some(cursor), "{watched}");
+    // Told once: a second escalation as a mark (told after the first, in
+    // the one order the service writes them), then both followers ended
+    // and every line each was given read to its end (round 1: a look at
+    // what had arrived so far proved nothing of what came after).
+    rig.tell("beta", &format!("run {helper} escalate 'the mark.'"));
+    let until = Instant::now() + Duration::from_secs(15);
+    let mut asked_lines = vec![escalation.to_string()];
+    loop {
+        let line = heard.recv_timeout(until.saturating_duration_since(Instant::now())).expect("the mark, told");
+        let marked = line.contains("the mark.");
+        asked_lines.push(line);
+        if marked {
+            break;
+        }
+    }
+    // (A barrier both followers pass: beta's end, a frame written to each
+    // after both escalations. Then each is asked to end, its input closed,
+    // and read to its end: round 2, a plain follower killed at once could
+    // have had a line it was sent still on its way.)
+    rig.json(&["stop", "beta", "--force", "--json"]);
+    let mut plain_lines = Vec::new();
+    for (rx, lines) in [(&heard, &mut asked_lines), (&plain_heard, &mut plain_lines)] {
+        let until = Instant::now() + Duration::from_secs(15);
+        loop {
+            let line = rx.recv_timeout(until.saturating_duration_since(Instant::now())).expect("beta's end, told to each");
+            let ended = serde_json::from_str::<Value>(&line).is_ok_and(|v| v["t"] == "agent" && v["agent"]["name"] == "beta" && v["agent"]["state"] == "exited");
+            lines.push(line);
+            if ended {
+                break;
+            }
+        }
+    }
+    for f in [&mut asks, &mut plain] {
+        drop(f.stdin.take());
+        let ended_by = Instant::now() + Duration::from_secs(10);
+        while f.try_wait().ok().flatten().is_none() && Instant::now() < ended_by {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let _ = f.kill();
+        let _ = f.wait();
+    }
+    asked_lines.extend(heard.iter());
+    plain_lines.extend(plain_heard.iter());
+    let escalations = |lines: &[String]| lines.iter().filter(|l| serde_json::from_str::<Value>(l).is_ok_and(|v| v["t"] == "escalation")).count();
+    assert_eq!(escalations(&asked_lines), 2, "each once: {asked_lines:#?}");
+    assert_eq!(escalations(&plain_lines), 0, "a plain follower is sent frames alone: {plain_lines:#?}");
 }
 
 /// What a desktop that connects is told: everything, then each change.
@@ -1096,14 +1212,33 @@ fn forty_children_are_started_together_and_listed_quickly() {
 #[test]
 fn a_later_build_takes_over_and_kept_children_are_adopted() {
     let Some(rig) = Rig::start("handover") else { return };
+    rig.stand_in("claude");
     let started = rig.json(&["start", "--command", "--name", "steady", "--json", "--", "sleep", "300"]);
+    rig.json(&["start", "--command", "--name", "second", "--json", "--", "sleep", "300"]);
+    // (An agent whose conversation is known, by its own id: what a handover
+    // must keep is what a launcher goes by. Round 1: two commands had none
+    // to keep, and its loss would have passed.)
+    const CONVERSATION: &str = "11111111-2222-4333-8444-555555555555";
+    rig.start_child("claude", "talker", &["--resume", CONVERSATION]);
     let first = rig.service_pid().expect("a service");
+    // What `list` says of each live child, as a launcher keeps it.
+    let of_each = |listed: &Value| -> Vec<Value> {
+        let mut rows: Vec<Value> = listed["subagents"].as_array().unwrap().iter().map(|s| json!([s["id"], s["name"], s["state"], s["window_id"], s["cli_session_id"], s["started_at"]])).collect();
+        rows.sort_by_key(|r| r[0].to_string());
+        rows
+    };
+    let before = of_each(&rig.json(&["list", "--json"]));
+    assert_eq!(before.len(), 3, "{before:?}");
+    assert!(before.iter().any(|row| row[4] == CONVERSATION), "its conversation, before: {before:?}");
     let answer = rig.raw(json!({ "proto": 999, "op": "list" }));
     assert_eq!(answer["data"]["handover"], true, "{answer}");
     rig.wait("the first service to end", || !Path::new(&format!("/proc/{first}")).exists());
-    // (This build's command starts its own, and the child is there.)
+    // (This build's command starts its own, and every live child is
+    // there as it was: the ShiftUp lead's 31, "`list` keeps every live
+    // child through a handover".)
     let listed = rig.json(&["list", "--json"]);
-    assert_eq!(listed["subagents"][0]["id"], started["id"]);
+    assert_eq!(of_each(&listed), before, "{listed}");
+    assert!(listed["subagents"].as_array().unwrap().iter().any(|s| s["id"] == started["id"]));
     assert_ne!(rig.service_pid(), Some(first));
 
     // A tab made by an earlier desktop, whose record that desktop kept.
@@ -1133,6 +1268,8 @@ fn a_later_build_takes_over_and_kept_children_are_adopted() {
     assert!(again_out.status.success() && String::from_utf8_lossy(&again_out.stdout).contains("Took over 0"), "{again_out:?}");
     rig.json(&["stop", "old", "--force", "--json"]);
     rig.json(&["stop", "steady", "--force", "--json"]);
+    rig.json(&["stop", "second", "--force", "--json"]);
+    rig.json(&["stop", "talker", "--force", "--json"]);
 }
 
 /// An upgrade that speaks the same protocol takes over too: a helper put
@@ -1360,6 +1497,214 @@ fn the_upgrade_tool_hands_a_service_over_in_one_step() {
     the_tool_hands_it_over("toolstep", Path::new(HELPER), false);
 }
 
+/// A hold holds the build, running or not (L328: "a held service that has
+/// ended by itself is started again by whichever build asks next"): with
+/// the hold there, a service of build A that has gone is started again as
+/// A when B asks; with the hold gone, B's asking hands it to B as ever.
+#[test]
+fn a_held_service_that_ended_is_started_again_as_the_held_build() {
+    let Some(rig) = Rig::start("heldbuild") else { return };
+    let kept = rig.dir.join("home/.local/share/olo/rex-link");
+    std::fs::create_dir_all(&kept).unwrap();
+    let build = |n: u32| kept.join(format!("olo-rex-link-000{n}-x86_64"));
+    std::fs::copy(HELPER, build(1)).unwrap();
+    let asking = |helper: &Path, args: &[&str]| {
+        let mut cmd = Command::new(helper);
+        cmd.current_dir(rig.dir.join("work")).env("PWD", rig.dir.join("work"));
+        Rig::scratch_env(&rig.dir, &rig.sock, &mut cmd);
+        cmd.env("REX_BLOCK", &rig.lead_block);
+        cmd.arg("agent").args(args);
+        cmd
+    };
+    let ask = |helper: &Path, args: &[&str]| -> Value {
+        let out = run_just_written(&mut asking(helper, args));
+        serde_json::from_slice(&out.stdout).unwrap_or_else(|e| panic!("{args:?}: {e}: {}\n{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr)))
+    };
+    ask(&build(1), &["start", "--command", "--name", "steady", "--json", "--", "sleep", "300"]);
+    let first = ask(&build(1), &["ping"])["pid"].as_i64().unwrap() as i32;
+    // A later build put beside it, and a hold.
+    std::fs::copy(HELPER, build(2)).unwrap();
+    std::fs::write(rig.dir.join("host-upgrade.hold"), "Held by this test.\n").unwrap();
+    // The held service ends by itself (killed, as a host's login ending kills it).
+    assert_eq!(unsafe { libc::kill(first, libc::SIGKILL) }, 0);
+    rig.wait("the held service to be gone", || std::fs::read_to_string(format!("/proc/{first}/stat")).map_or(true, |s| s.rsplit(')').next().is_some_and(|rest| rest.trim_start().starts_with('Z'))));
+    // B asks: the service is started again as A, the held build.
+    let listed = ask(&build(2), &["list", "--fast", "--json"]);
+    assert!(listed["subagents"].as_array().is_some_and(|a| a.iter().any(|s| s["name"] == "steady")), "{listed}");
+    let again = ask(&build(2), &["ping"])["pid"].as_i64().unwrap() as i32;
+    assert_ne!(again, first);
+    assert_eq!(std::fs::read_link(format!("/proc/{again}/exe")).unwrap(), build(1), "the hold holds the build, running or not\n{}", rig.said());
+    // A's file replaced at the same path (another inode): never started as
+    // A; said, and B's own started (round 1).
+    assert_eq!(unsafe { libc::kill(again, libc::SIGKILL) }, 0);
+    rig.wait("the held service to be gone again", || {
+        std::fs::read_to_string(format!("/proc/{again}/stat")).map_or(true, |s| s.rsplit(')').next().is_some_and(|rest| rest.trim_start().starts_with('Z')))
+    });
+    let swapped = kept.join("olo-rex-link-swap");
+    std::fs::copy(HELPER, &swapped).unwrap();
+    std::fs::rename(&swapped, build(1)).unwrap();
+    let out = run_just_written(&mut asking(&build(2), &["list", "--fast", "--json"]));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("gone or was replaced"), "{}", String::from_utf8_lossy(&out.stderr));
+    let third = ask(&build(2), &["ping"])["pid"].as_i64().unwrap() as i32;
+    assert_eq!(std::fs::read_link(format!("/proc/{third}/exe")).unwrap(), build(2), "not the file at A's path, which is another");
+    // Retired past its hold, no successor named: the hold holds no build now.
+    let marker = std::fs::read_dir(rig.dir.join("agents")).unwrap().flatten().map(|d| d.path().join("serving-build")).find(|p| p.exists()).expect("the marker");
+    let retired = run_just_written(&mut asking(&build(2), &["retire", "--even-if-held"]));
+    assert!(retired.status.success(), "{}", String::from_utf8_lossy(&retired.stderr));
+    assert!(!marker.exists(), "an --even-if-held retire with no successor takes the marker away");
+    // The hold gone: B's asking hands it to B, as ever.
+    std::fs::remove_file(rig.dir.join("host-upgrade.hold")).unwrap();
+    ask(&build(2), &["list", "--fast", "--json"]);
+    rig.wait("the service to be the later build's", || {
+        let out = run_just_written(&mut asking(&build(2), &["ping"]));
+        serde_json::from_slice::<Value>(&out.stdout).ok().and_then(|v| v["pid"].as_i64()).is_some_and(|pid| std::fs::read_link(format!("/proc/{pid}/exe")).is_ok_and(|exe| exe == build(2)))
+    });
+    ask(&build(2), &["stop", "steady", "--force", "--json"]);
+}
+
+/// A service that runs and can't be asked is no service to hand over, and
+/// never "nothing to do" (Astra, round 1: a probe that failed was reported
+/// as no service at all, the old one left running, the tool done).
+#[test]
+fn a_service_that_cant_be_asked_fails_the_upgrade() {
+    let Some(rig) = Rig::start("unasked") else { return };
+    let kept = rig.dir.join("home/.local/share/olo/rex-link");
+    std::fs::create_dir_all(&kept).unwrap();
+    let build = |n: u32| kept.join(format!("olo-rex-link-000{n}-x86_64"));
+    std::fs::copy(HELPER, build(1)).unwrap();
+    let mut ping = Command::new(build(1));
+    Rig::scratch_env(&rig.dir, &rig.sock, &mut ping);
+    ping.env("REX_BLOCK", &rig.lead_block).args(["agent", "list", "--fast", "--json"]);
+    assert!(run_just_written(&mut ping).status.success());
+    let mut ping = Command::new(build(1));
+    Rig::scratch_env(&rig.dir, &rig.sock, &mut ping);
+    ping.args(["agent", "ping"]);
+    let said: Value = serde_json::from_slice(&run_just_written(&mut ping).stdout).unwrap();
+    let pid = said["pid"].as_i64().unwrap() as i32;
+    std::fs::copy(HELPER, build(2)).unwrap();
+    // (Stopped: it runs, and answers nothing. Pinned by a pidfd as it was
+    // found, and resumed whatever becomes of the test, before the rig ends
+    // it: round 2, a failure on the way left a stopped service, signalled
+    // later by a number another process could have had by then.)
+    struct Resumed(std::os::fd::OwnedFd);
+    impl Drop for Resumed {
+        fn drop(&mut self) {
+            use std::os::fd::AsRawFd as _;
+            unsafe { libc::syscall(libc::SYS_pidfd_send_signal, self.0.as_raw_fd(), libc::SIGCONT, std::ptr::null::<libc::siginfo_t>(), 0) };
+        }
+    }
+    let pidfd = unsafe { libc::syscall(libc::SYS_pidfd_open, pid, 0) };
+    assert!(pidfd >= 0, "a pidfd of the service");
+    let pinned = Resumed(unsafe { <std::os::fd::OwnedFd as std::os::fd::FromRawFd>::from_raw_fd(pidfd as i32) });
+    // (Still the service that said it, the pidfd held: what it pins is that service.)
+    let mut again = Command::new(build(1));
+    Rig::scratch_env(&rig.dir, &rig.sock, &mut again);
+    again.args(["agent", "ping"]);
+    let said_again: Value = serde_json::from_slice(&run_just_written(&mut again).stdout).unwrap();
+    assert_eq!(said_again["pid"].as_i64(), Some(i64::from(pid)), "the service the pidfd pins");
+    {
+        use std::os::fd::AsRawFd as _;
+        assert_eq!(unsafe { libc::syscall(libc::SYS_pidfd_send_signal, pinned.0.as_raw_fd(), libc::SIGSTOP, std::ptr::null::<libc::siginfo_t>(), 0) }, 0);
+    }
+    let tree = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let tool = |more: &[&str]| {
+        let mut tool = Command::new("/usr/bin/python3");
+        tool.arg(tree.join("tools/dev/host-upgrade")).arg("--service-only").arg(build(2)).args(more).env("OLO_HOST_UPGRADE_ASK_S", "1");
+        Rig::scratch_env(&rig.dir, &rig.sock, &mut tool);
+        let out = tool.output().unwrap();
+        (out.status.success(), String::from_utf8_lossy(&out.stdout).into_owned())
+    };
+    // A dry run says so too: there, and not asked; never "no service" (round 2).
+    let (_, dry) = tool(&["--dry-run"]);
+    let (ok, said) = tool(&[]);
+    drop(pinned);
+    assert!(dry.contains("couldn't be asked") && !dry.contains("no agents service"), "{dry}");
+    assert!(!ok && said.contains("couldn't be asked"), "{said}");
+    assert!(!said.contains("nothing to do"), "{said}");
+}
+
+/// The upgrade tool finds a service whose file was taken away since it
+/// started (Astra's third review, its 17: "a running service with an
+/// unlinked executable is reported absent", and was left running), asks
+/// it through its very file, and hands it over; a retire that names
+/// another service is refused, nothing done (its 18); and a second
+/// upgrade waits for the first to end (one at a time, its lock).
+#[test]
+fn the_tool_takes_over_a_service_whose_file_is_gone_one_at_a_time() {
+    let Some(rig) = Rig::start("gonefile") else { return };
+    let kept = rig.dir.join("home/.local/share/olo/rex-link");
+    std::fs::create_dir_all(&kept).unwrap();
+    let build = |n: u32| kept.join(format!("olo-rex-link-000{n}-x86_64"));
+    std::fs::copy(HELPER, build(1)).unwrap();
+    let asking = |helper: &Path, args: &[&str]| {
+        let mut cmd = Command::new(helper);
+        cmd.current_dir(rig.dir.join("work")).env("PWD", rig.dir.join("work"));
+        Rig::scratch_env(&rig.dir, &rig.sock, &mut cmd);
+        cmd.env("REX_BLOCK", &rig.lead_block);
+        cmd.arg("agent").args(args);
+        cmd
+    };
+    let ask = |helper: &Path, args: &[&str]| -> Value {
+        let out = run_just_written(&mut asking(helper, args));
+        serde_json::from_slice(&out.stdout).unwrap_or_else(|e| panic!("{args:?}: {e}: {}\n{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr)))
+    };
+    ask(&build(1), &["start", "--command", "--name", "steady", "--json", "--", "sleep", "300"]);
+    let first = ask(&build(1), &["ping"])["pid"].as_i64().unwrap() as i32;
+    assert_eq!(ask(&build(1), &["ping"])["expects"], true);
+    // A retire that names another service: refused, and it stays; from a
+    // later build too, which is never handed it before the pid is read
+    // (round 1); and a word without a number is no word.
+    let refused = run_just_written(&mut asking(&build(1), &["retire", "--expect-pid", "1"]));
+    assert_eq!(refused.status.code(), Some(75), "{}", String::from_utf8_lossy(&refused.stderr));
+    assert!(String::from_utf8_lossy(&refused.stderr).contains("handed over since"));
+    std::fs::copy(HELPER, kept.join("olo-rex-link-0009-x86_64")).unwrap();
+    for args in [&["retire", "--expect-pid", "1"][..], &["retire", "--expect-pid=1"][..]] {
+        let later = run_just_written(&mut asking(&kept.join("olo-rex-link-0009-x86_64"), args));
+        assert_eq!(later.status.code(), Some(75), "{args:?}: {}", String::from_utf8_lossy(&later.stderr));
+    }
+    let bare = run_just_written(&mut asking(&kept.join("olo-rex-link-0009-x86_64"), &["retire", "--expect-pid"]));
+    assert_eq!(bare.status.code(), Some(2), "{}", String::from_utf8_lossy(&bare.stderr));
+    std::fs::remove_file(kept.join("olo-rex-link-0009-x86_64")).unwrap();
+    assert!(Path::new(&format!("/proc/{first}")).exists(), "the service named by nobody stays");
+    assert_eq!(ask(&build(1), &["ping"])["pid"].as_i64(), Some(i64::from(first)), "and serves");
+    // Its file taken away, the next helper put beside it.
+    std::fs::remove_file(build(1)).unwrap();
+    assert!(std::fs::read_link(format!("/proc/{first}/exe")).unwrap().to_string_lossy().ends_with(" (deleted)"));
+    std::fs::copy(HELPER, build(2)).unwrap();
+    // Another upgrade under way: its lock held, as the tool holds it.
+    let lock_path = rig.dir.join("home/.local/state/olo/host-upgrade.lock");
+    std::fs::create_dir_all(lock_path.parent().unwrap()).unwrap();
+    let held = std::fs::OpenOptions::new().create(true).truncate(false).read(true).write(true).open(&lock_path).unwrap();
+    use std::os::fd::AsRawFd as _;
+    assert_eq!(unsafe { libc::flock(held.as_raw_fd(), libc::LOCK_EX) }, 0);
+    let tree = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut tool = Command::new("/usr/bin/python3");
+    tool.arg(tree.join("tools/dev/host-upgrade")).arg("--service-only").arg(build(2)).arg("--even-if-held").stdout(Stdio::piped()).stderr(Stdio::piped());
+    Rig::scratch_env(&rig.dir, &rig.sock, &mut tool);
+    let mut child = tool.spawn().unwrap();
+    let (tx, rx) = std::sync::mpsc::channel();
+    let stdout = child.stdout.take().unwrap();
+    let reader = std::thread::spawn(move || {
+        use std::io::BufRead as _;
+        for line in std::io::BufReader::new(stdout).lines().map_while(Result::ok) {
+            let _ = tx.send(line);
+        }
+    });
+    let waiting = rx.recv_timeout(Duration::from_secs(20)).expect("the second upgrade says it waits");
+    assert!(waiting.contains("another upgrade of this host runs"), "{waiting}");
+    assert!(Path::new(&format!("/proc/{first}")).exists(), "nothing done while the other runs");
+    drop(held);
+    let out = child.wait_with_output().unwrap();
+    let _ = reader.join();
+    let said: Vec<String> = rx.try_iter().collect();
+    let last = said.last().cloned().unwrap_or_default();
+    assert!(out.status.success() && last.starts_with(&format!("host-upgrade: done: the agents service (pid {first} retired")), "{said:?}\n{}\n{}", String::from_utf8_lossy(&out.stderr), rig.said());
+    let now = ask(&build(2), &["ping"])["pid"].as_i64().unwrap() as i32;
+    assert_ne!(now, first);
+    assert_eq!(std::fs::read_link(format!("/proc/{now}/exe")).unwrap(), build(2), "the new helper's service");
+    ask(&build(2), &["stop", "steady", "--force", "--json"]);
+}
+
 /// `tools/dev/host-upgrade` against a held service of the helper `old`,
 /// twenty watches and six askers of that build going on: one service
 /// after it, the new helper's. From before: the service's step alone
@@ -1437,7 +1782,11 @@ fn the_tool_hands_it_over(name: &str, old: &Path, from_before: bool) {
     std::thread::sleep(Duration::from_millis(700));
     let served: Vec<String> = rig.said().lines().filter(|l| l.contains("olo agents: serving (pid")).map(str::to_owned).collect();
     eprintln!("the tool, {took:.1?}: {}\nserved:\n{}", said.trim(), served.join("\n"));
-    assert!(out.status.success() && said.contains("the agents service (pid") && said.contains("in one step"), "{said}\n{}\n{}", String::from_utf8_lossy(&out.stderr), rig.said());
+    // (One that starts its own successor, in one step; one from before,
+    // asked as many times as an asker of its build starts it again: Astra's
+    // third review, its 40, and round 1.)
+    let how = if from_before { "asked " } else { "in one step" };
+    assert!(out.status.success() && said.contains("the agents service (pid") && said.contains(how), "{how}: {said}\n{}\n{}", String::from_utf8_lossy(&out.stderr), rig.said());
     let last = said.trim().lines().last().unwrap_or_default();
     let second = pid(&build(1));
     let new = runs(second);
@@ -1459,10 +1808,14 @@ fn the_tool_hands_it_over(name: &str, old: &Path, from_before: bool) {
         assert!(std::fs::read_to_string(rig.dir.join("home/.claude/CLAUDE.md")).unwrap().contains("olo:rex-host:begin"), "what agents are told, in the scratch home");
     }
     assert_eq!(pid(&new), second, "and it stays, the old build's askers answered by it");
-    // Between the first and the new one: only what the tool says got in (none, but for a few times in a hundred).
+    // Between the first and the new one: only services of the old build
+    // that an asker of it started again, each a retire more the tool says it
+    // made ("asked N times": N - 1 of them); none for one that starts its
+    // own successor (round 1: the count came from words the tool no longer
+    // says).
     let between = served.iter().skip(1).filter(|l| l.contains("olo-rex-link-0001")).count();
-    let told = if said.contains("but for") { said.split("but for ").nth(1).and_then(|t| t.split(' ').next()).and_then(|n| n.parse::<usize>().ok()).unwrap_or(0) } else { 0 };
-    assert_eq!(between, told, "every service in between is one the tool says it retired: {served:#?}\n{said}");
+    let asked = said.split("asked ").nth(1).and_then(|t| t.split(' ').next()).and_then(|n| n.parse::<usize>().ok()).unwrap_or(1);
+    assert_eq!(between, if from_before { asked - 1 } else { 0 }, "every service in between is one the tool says it retired: {served:#?}\n{said}");
     assert!(served.last().unwrap().contains(&format!("pid {second}, {}", new.file_name().unwrap().to_str().unwrap())), "{served:#?}");
 
     stop.store(true, std::sync::atomic::Ordering::Relaxed);
@@ -1774,6 +2127,582 @@ fn a_question_is_answered_by_what_a_choice_means() {
     rig.typed_since("walker", before, b"\x1b[B\r", "what was typed into it");
     rig.json(&["stop", "reader", "--force", "--json"]);
     rig.json(&["stop", "walker", "--force", "--json"]);
+}
+
+/// Claude Code's box as it counts down to refusing itself ("will
+/// automatically block this request in M:SS", redrawn every second),
+/// its countdown wrapped in a narrow pane and standing right under its
+/// last answer.
+fn counting_down(command: &str, marked: usize, left: &str) -> String {
+    asking(command, marked).replace(" Esc to cancel", &format!(" ⚠ Claude Code will automatically block this request in\n {left}, to avoid holding up an unattended session\n Esc to cancel"))
+}
+
+/// A box that counts down is one box from one second to the next: `no`
+/// goes down to its No and presses Return there while its countdown
+/// goes on (the ShiftUp lead's 29: "aborted ('approval dialog changed
+/// during navigation') on a box whose countdown line is redrawn every
+/// second"), and what is told of it says when it opened and when its
+/// CLI will refuse it by itself (their 28).
+#[test]
+fn a_box_that_counts_down_is_one_box_and_says_when_it_ends() {
+    let Some(rig) = Rig::start("countdown") else { return };
+    rig.stand_in("claude");
+    let unix_ms = || std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as u64;
+    let copyweb = rig.start_child("claude", "copyweb", &[]);
+    let shown = unix_ms();
+    rig.show("copyweb", &counting_down("cp -r web/dist /srv/www", 0, "1:50"));
+    let asked = rig.json(&["watch", "copyweb", "--since", &copyweb["cursor"].to_string(), "--on", "approval", "--timeout", "15", "--json"]);
+    let told = &asked["approval"];
+    assert_eq!(told["choices"][2]["label"], "No", "its last answer is its own: {asked}");
+    let opened = told["opened_at"].as_u64().unwrap_or_else(|| panic!("when it opened: {asked}"));
+    assert!(opened >= shown.saturating_sub(1_000) && opened <= unix_ms(), "{opened} after {shown}");
+    let ends = told["auto_block_at"].as_u64().unwrap_or_else(|| panic!("when it is refused: {asked}"));
+    assert!(ends >= opened + 108_000 && ends <= unix_ms() + 111_000, "about 110 s on: {ends} against {opened}");
+    // Its countdown goes on between the arrows: still the one box.
+    let ticked = rig.when_typed("copyweb", b"\x1b[B", counting_down("cp -r web/dist /srv/www", 1, "1:49"));
+    let moved = rig.when_typed("copyweb", b"\x1b[B\x1b[B", counting_down("cp -r web/dist /srv/www", 2, "1:48"));
+    let gone = rig.when_typed("copyweb", b"\r", idle("Not copied."));
+    let before = rig.keys("copyweb").len();
+    let refused = rig.json(&["approve", "copyweb", "--no", "--json"]);
+    assert!(ticked.join().unwrap() && moved.join().unwrap() && gone.join().unwrap());
+    assert_eq!(refused["chosen_label"], "No", "{refused}");
+    rig.typed_since("copyweb", before, b"\x1b[B\x1b[B\r", "down to No and Return there");
+    // `status` says the same of a box standing.
+    rig.show("copyweb", &counting_down("rm -rf /srv/www/old", 0, "0:42"));
+    rig.wait_state("copyweb", "waiting_approval");
+    let status = rig.json(&["status", "copyweb", "--json"]);
+    let ends = status["approval"]["auto_block_at"].as_u64().unwrap_or_else(|| panic!("{status}"));
+    assert!(ends >= unix_ms() + 30_000 && ends <= unix_ms() + 43_000, "about 42 s on: {status}");
+    assert!(status["approval"]["opened_at"].as_u64().is_some(), "{status}");
+    rig.json(&["stop", "copyweb", "--force", "--json"]);
+}
+
+/// An answer by meaning whose last reading finds no box on the screen for a
+/// moment (a repaint, or the box gone: nobody can say which) presses nothing
+/// more, and the box stands as it stood: drawn again, it is the same box,
+/// its key and its opening the supervisor's still (Astra, round 2: it was
+/// ended there, and drawn again was another box).
+#[test]
+fn a_box_not_seen_at_the_last_reading_is_kept() {
+    let Some(rig) = Rig::start("lastblank") else { return };
+    rig.stand_in("claude");
+    let worker = rig.start_child("claude", "worker", &[]);
+    rig.show("worker", &asking("rm -rf build", 0));
+    let asked = rig.json(&["watch", "worker", "--since", &worker["cursor"].to_string(), "--on", "approval", "--timeout", "15", "--json"]);
+    let (key, opened) = (asked["approval"]["box"].clone(), asked["approval"]["opened_at"].clone());
+    assert!(key.is_string(), "{asked}");
+    // Down to its No, and the screen drawn with nothing on it as the last arrow lands.
+    let before = rig.keys("worker").len();
+    let blank = rig.when_typed("worker", b"\x1b[B\x1b[B", "\n".to_owned());
+    let (code, _, err) = rig.olo(&["approve", "worker", "--no", "--json"]);
+    assert!(blank.join().unwrap());
+    assert_eq!(code, 1, "{err}");
+    rig.typed_since("worker", before, b"\x1b[B\x1b[B", "two arrows, and no Return");
+    // Drawn again where the arrows left its mark: the same box.
+    rig.show("worker", &asking("rm -rf build", 2));
+    let until = Instant::now() + Duration::from_secs(10);
+    let status = loop {
+        let status = rig.json(&["status", "worker", "--json"]);
+        if status["approval"].is_object() || Instant::now() >= until {
+            break status;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    };
+    assert_eq!((&status["approval"]["box"], &status["approval"]["opened_at"]), (&key, &opened), "the same box, as it was told: {status}");
+    rig.json(&["stop", "worker", "--force", "--json"]);
+}
+
+/// An answer by meaning goes down to its choice by where the mark is
+/// seen, not by the count it began with (a code review's 7: "the arrow
+/// loop also sends the original count even if a person moves the mark
+/// between steps"): a mark that someone else took further on, toward the
+/// choice, is followed with fewer arrows; one taken off the way is
+/// theirs, and nothing more is pressed.
+#[test]
+fn a_mark_moved_by_someone_else_is_followed_or_left() {
+    let Some(rig) = Rig::start("othermark") else { return };
+    rig.stand_in("claude");
+    let read_outside = |marked: usize| {
+        let mark = |i: usize| if i == marked { "❯" } else { " " };
+        format!(
+            " Read(/var/tmp/other/notes.md)\n Allow this read?\n {} 1. Yes, and keep allowing any reads outside the working directories\n {} 2. No, and block reads\n {} 3. No, and ask again next time\n {} 4. Yes, but ask again next time\n Esc to cancel\n",
+            mark(0),
+            mark(1),
+            mark(2),
+            mark(3)
+        )
+    };
+    let reader = rig.start_child("claude", "reader", &[]);
+    rig.show("reader", &read_outside(0));
+    rig.json(&["watch", "reader", "--since", &reader["cursor"].to_string(), "--on", "approval", "--timeout", "15", "--json"]);
+    // `--no` is two down (the third). After the first, the mark is seen on
+    // the third already: somebody else's Down too. No second arrow.
+    let before = rig.keys("reader").len();
+    let ahead = rig.when_typed("reader", b"\x1b[B", read_outside(2));
+    let gone = rig.when_typed("reader", b"\r", idle("Not read."));
+    let refused = rig.json(&["approve", "reader", "--no", "--json"]);
+    assert!(ahead.join().unwrap() && gone.join().unwrap());
+    assert_eq!(refused["chosen_label"], "No, and ask again next time", "{refused}");
+    rig.typed_since("reader", before, b"\x1b[B\r", "one arrow, the other was someone else's");
+    // Taken off the way (past the choice, to the fourth): theirs.
+    rig.show("reader", &read_outside(0));
+    rig.wait_state("reader", "waiting_approval");
+    let before = rig.keys("reader").len();
+    let off = rig.when_typed("reader", b"\x1b[B", read_outside(3));
+    let (code, _, err) = rig.olo(&["approve", "reader", "--no", "--json"]);
+    assert!(off.join().unwrap());
+    assert_eq!(code, 1, "{err}");
+    assert!(err.contains("moved by someone else"), "{err}");
+    rig.typed_since("reader", before, b"\x1b[B", "nothing more pressed: no arrow, no Return, no Escape");
+    // Seen on its way, then moved back (round 1: taken for a redraw to come, and
+    // pressed on from where the person put it): theirs, nothing more pressed.
+    rig.show("reader", &read_outside(0));
+    rig.wait_state("reader", "waiting_approval");
+    let before = rig.keys("reader").len();
+    let on_way = rig.when_typed("reader", b"\x1b[B", read_outside(1));
+    let back = rig.when_typed("reader", b"\x1b[B\x1b[B", read_outside(0));
+    let (code, out, err) = rig.olo(&["approve", "reader", "--once", "--json"]);
+    let typed = String::from_utf8_lossy(&rig.keys("reader")[before..]).into_owned();
+    assert!(on_way.join().unwrap() && back.join().unwrap(), "{code} {out} {err} typed {typed:?}");
+    assert_eq!(code, 1, "{err}");
+    assert!(err.contains("moved back by someone else"), "{err}");
+    rig.typed_since("reader", before, b"\x1b[B\x1b[B", "two arrows, then nothing: no third, no Return");
+    rig.json(&["stop", "reader", "--force", "--json"]);
+}
+
+/// A standing prompt caught up for a watcher is told again where its
+/// answer never reached the asker (a code review's 3 and 15: "a
+/// disconnect during the socket write loses the reply. Retrying from 20
+/// finds 11 already seen"): an asker of this build says it has read an
+/// answer whole (`ack TOKEN`); one that reads it and goes without a word
+/// has it again on its next asking, and an asker that said so is told it
+/// once.
+#[test]
+fn a_standing_prompt_whose_answer_never_arrived_is_told_again() {
+    let Some(rig) = Rig::start("receipt") else { return };
+    rig.stand_in("claude");
+    let asker = rig.start_child("claude", "asker", &[]);
+    rig.show("asker", &asking("git push origin main", 0));
+    rig.json(&["watch", "asker", "--since", &asker["cursor"].to_string(), "--on", "approval", "--timeout", "15", "--json"]);
+    // (Its prompt from before the cursor watched from.)
+    let later = rig.json(&["start", "--command", "--name", "later", "--json", "--", "sleep", "300"]);
+    let since = later["cursor"].to_string();
+    let watch = |caps: Value| json!({ "proto": 1, "op": "watch", "args": ["asker", "--since", since, "--on", "approval", "--timeout", "5", "--json"], "cwd": "/", "caps": caps, "watcher": "rcpt-1" });
+    // An asker that reads its answer and goes without saying so …
+    let first = rig.raw(watch(json!(["standing", "receipt"])));
+    assert_eq!((&first["data"]["standing"], first["data"]["receipt"].is_u64()), (&json!(true), true), "{first}");
+    // … has it again: the CLI, under the same watcher, is told it …
+    let again = rig.json(&["watch", "asker", "--since", &since, "--on", "approval", "--watcher", "rcpt-1", "--timeout", "10", "--json"]);
+    assert_eq!((&again["state"], &again["standing"]), (&json!("waiting_approval"), &json!(true)), "{again}");
+    // … and having said it read it, isn't told it twice.
+    let (code, out, _) = rig.olo(&["watch", "asker", "--since", &since, "--on", "approval", "--watcher", "rcpt-1", "--timeout", "2", "--json"]);
+    assert_eq!(code, 124, "told once to an asker that said it arrived: {out}");
+    // An asker of before receipts: seen as its answer is written, as ever.
+    let old =
+        rig.raw(json!({ "proto": 1, "op": "watch", "args": ["asker", "--since", since, "--on", "approval", "--timeout", "5", "--json"], "cwd": "/", "caps": ["standing"], "watcher": "rcpt-old" }));
+    assert!(old["data"]["receipt"].is_null() && old["data"]["standing"] == true, "{old}");
+    let (code, out, _) = rig.olo(&["watch", "asker", "--since", &since, "--on", "approval", "--watcher", "rcpt-old", "--timeout", "2", "--json"]);
+    assert_eq!(code, 124, "{out}");
+    rig.json(&["stop", "asker", "--force", "--json"]);
+    rig.json(&["stop", "later", "--force", "--json"]);
+}
+
+/// Every delivery that moves a watcher's watermark is kept for its receipt
+/// (round 1), not only a standing one caught up: an ordinary one from the
+/// ring whose answer never arrived is told again, by the standing catch-up
+/// once the ring can't (Astra's 8); a receipt is its words and its newline,
+/// and one unended is none (Astra's 10); the token is never in what is
+/// printed (Neon's 7); and the CLI and the desktop's proxy give it only
+/// once what they were told is on their output (Astra's 9): with their
+/// output closed, it is told again.
+#[test]
+fn every_delivery_is_kept_for_its_receipt_until_it_is_passed_on() {
+    let Some(rig) = Rig::start("receipts") else { return };
+    rig.stand_in("claude");
+    let asker = rig.start_child("claude", "asker", &[]);
+    let before = asker["cursor"].to_string();
+    rig.show("asker", &asking("git push origin main", 0));
+    rig.json(&["watch", "asker", "--since", &before, "--on", "approval", "--timeout", "15", "--json"]);
+    // (A cursor past its prompt: told from there by the standing catch-up
+    // alone, as once the ring has moved on past its event.)
+    let later = rig.json(&["start", "--command", "--name", "later", "--json", "--", "sleep", "300"]);
+    let after = later["cursor"].to_string();
+    let watch = |since: &str, watcher: &str| json!({ "proto": 1, "op": "watch", "args": ["asker", "--since", since, "--on", "approval", "--timeout", "5", "--json"], "cwd": "/", "caps": ["standing", "receipt"], "watcher": watcher });
+    // (Each way it can go wrong, said together.)
+    let wrong = std::cell::RefCell::new(Vec::<String>::new());
+    let check = |ok: bool, what: String| {
+        if !ok {
+            wrong.borrow_mut().push(what);
+        }
+    };
+    let told_again = |watcher: &str| {
+        let (code, out, err) = rig.olo(&["watch", "asker", "--since", &after, "--on", "approval", "--watcher", watcher, "--timeout", "10", "--json"]);
+        check(code == 0 && out.contains("waiting_approval"), format!("{watcher}: not told again: {code} {out} {err}"));
+        check(!out.contains("receipt"), format!("{watcher}: the token in what is printed: {out}"));
+    };
+    // From the ring, read and gone without a word: kept for its receipt, told again.
+    let ordinary = rig.raw(watch(&before, "rcpt-ring"));
+    check(ordinary["data"]["receipt"].is_u64() && ordinary["data"]["standing"].is_null(), format!("an ordinary delivery, not kept: {ordinary}"));
+    told_again("rcpt-ring");
+    // Its receipt without its newline: none.
+    let unended = rig.raw_acking(watch(&after, "rcpt-unended"), |token| format!("ack {token}"));
+    check(unended["data"]["receipt"].is_u64(), format!("{unended}"));
+    check(!unended["stdout"].as_str().unwrap_or_default().contains("receipt"), format!("the token in what is printed: {unended}"));
+    told_again("rcpt-unended");
+    // Its words and its newline: arrived, told once.
+    let acked = rig.raw_acking(watch(&after, "rcpt-acked"), |token| format!("ack {token}\n"));
+    assert!(acked["data"]["receipt"].is_u64(), "{acked}");
+    let (code, out, _) = rig.olo(&["watch", "asker", "--since", &after, "--on", "approval", "--watcher", "rcpt-acked", "--timeout", "2", "--json"]);
+    assert_eq!(code, 124, "told once: {out}");
+    // The CLI and the desktop's proxy, their output closed: never said to have arrived.
+    let unread = |args: &[&str], input: Option<String>| {
+        let mut cmd = rig.helper();
+        cmd.env("REX_BLOCK", &rig.lead_block).arg("agent").args(args).stdout(Stdio::piped()).stderr(Stdio::null()).stdin(if input.is_some() { Stdio::piped() } else { Stdio::null() });
+        let mut child = cmd.spawn().unwrap();
+        drop(child.stdout.take());
+        if let Some(text) = input {
+            child.stdin.take().unwrap().write_all(text.as_bytes()).unwrap();
+        }
+        child.wait().unwrap();
+    };
+    unread(&["watch", "asker", "--since", &after, "--on", "approval", "--watcher", "rcpt-cli", "--timeout", "10", "--json"], None);
+    told_again("rcpt-cli");
+    unread(
+        &["request"],
+        Some(json!({ "proto": 1, "op": "watch", "args": ["asker", "--since", after, "--on", "approval", "--timeout", "10", "--json"], "cwd": "/", "watcher": "rcpt-desk" }).to_string()),
+    );
+    told_again("rcpt-desk");
+    // A labelled watcher of the build before (its label in its arguments, no
+    // caps, no `standing_after`): caught up as that build caught it up (Astra's 25).
+    let theirs = rig.raw(json!({ "proto": 1, "op": "watch", "args": ["asker", "--watcher", "lead-before", "--since", after, "--on", "approval", "--timeout", "5", "--json"], "cwd": "/" }));
+    check(theirs["data"]["standing"] == true && theirs["data"]["state"] == "waiting_approval", format!("the build before's labelled watcher not caught up: {theirs}"));
+    let wrong = wrong.into_inner();
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    rig.json(&["stop", "asker", "--force", "--json"]);
+    rig.json(&["stop", "later", "--force", "--json"]);
+}
+
+/// A question asked in the conversation's file alone (the screen at rest)
+/// is told by what it asks in every view of it alike: `status`, `list`, a
+/// watch with no cursor, and what is followed (Astra's 20 and Neon's 5,
+/// round 1: all but `status` said "at prompt").
+#[test]
+fn a_question_asked_in_the_file_alone_is_told_alike_everywhere() {
+    use std::io::BufRead as _;
+    let Some(rig) = Rig::start("file-question") else { return };
+    rig.stand_in("claude");
+    let sid = "33333333-4444-4555-8666-777777777777";
+    let folder: String = rig.work().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect();
+    let dir = rig.dir.join("home/.claude/projects").join(folder);
+    std::fs::create_dir_all(&dir).unwrap();
+    let lines = [
+        json!({ "type": "user", "message": { "role": "user", "content": "start task" } }),
+        json!({ "type": "assistant", "message": { "id": "msg_q", "role": "assistant", "stop_reason": "tool_use",
+            "content": [{ "type": "tool_use", "id": "tu_1", "name": "AskUserQuestion", "input": { "questions": [{ "question": "Ship it to staging first?", "header": "Ship" }] } }] } }),
+    ];
+    std::fs::write(dir.join(format!("{sid}.jsonl")), lines.iter().map(|l| format!("{l}\n")).collect::<String>()).unwrap();
+    // What is followed, from before it asks.
+    let mut follow = rig.helper().args(["agent", "follow"]).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+    let heard = std::io::BufReader::new(follow.stdout.take().unwrap()).lines();
+    let (tx, rx) = std::sync::mpsc::channel::<String>();
+    std::thread::spawn(move || {
+        for line in heard.map_while(Result::ok) {
+            if tx.send(line).is_err() {
+                break;
+            }
+        }
+    });
+    rig.start_child("claude", "asker", &["--session-id", sid]);
+    rig.show("asker", &idle("Waiting for your choice."));
+    rig.wait_state("asker", "waiting_question");
+    let asked = json!("Ship it to staging first?");
+    let mut wrong = Vec::new();
+    let status = rig.json(&["status", "asker", "--json"]);
+    if status["summary"] != asked {
+        wrong.push(format!("status: {status}"));
+    }
+    let listed = rig.json(&["list", "--json"]);
+    let row = listed["subagents"].as_array().and_then(|a| a.iter().find(|r| r["name"] == "asker")).cloned().unwrap_or_default();
+    if row["summary"] != asked {
+        wrong.push(format!("list: {row}"));
+    }
+    let (_, text, _) = rig.olo(&["list"]);
+    if !text.contains("Ship it to staging first?") {
+        wrong.push(format!("list's text: {text}"));
+    }
+    // (A watch with no cursor, begun once its question's event is written:
+    // round 1, the screen at rest was all it read, and it waited for ever.)
+    rig.json(&["watch", "asker", "--since", "0", "--on", "question", "--timeout", "10", "--json"]);
+    let (code, out, err) = rig.olo(&["watch", "asker", "--on", "question", "--timeout", "10", "--json"]);
+    let watched: Value = serde_json::from_str(out.trim()).unwrap_or_default();
+    if code != 0 || watched["summary"] != asked {
+        wrong.push(format!("a watch with no cursor: {code} {out} {err}"));
+    }
+    // (What the follower was last told of it, once its state says so.)
+    let until = Instant::now() + Duration::from_secs(10);
+    let mut last = Value::Null;
+    while let Ok(line) = rx.recv_timeout(until.saturating_duration_since(Instant::now())) {
+        let v: Value = serde_json::from_str(&line).unwrap_or_default();
+        if v["t"] == "agent" && v["agent"]["name"] == "asker" && v["agent"]["state"] == "waiting_question" {
+            last = v["agent"].clone();
+            if last["summary"] == asked {
+                break;
+            }
+        }
+    }
+    if last["summary"] != asked {
+        wrong.push(format!("followed: {last}"));
+    }
+    // A working indicator over it, a call beside the question at work: the
+    // question still told, to the follower, in a later follower's snapshot,
+    // and to a watch with no cursor (round 2: Working took its place).
+    rig.show("asker", &working());
+    std::thread::sleep(Duration::from_millis(1500));
+    let mut replaced = None;
+    while let Ok(line) = rx.recv_timeout(Duration::from_millis(200)) {
+        let v: Value = serde_json::from_str(&line).unwrap_or_default();
+        if v["t"] == "agent" && v["agent"]["name"] == "asker" && v["agent"]["state"] != "waiting_question" {
+            replaced = Some(v);
+        }
+    }
+    if let Some(v) = replaced {
+        wrong.push(format!("followed, the question replaced: {v}"));
+    }
+    let mut late = rig.helper().args(["agent", "follow"]).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+    let mut first = String::new();
+    let _ = std::io::BufReader::new(late.stdout.take().unwrap()).read_line(&mut first);
+    let snap: Value = serde_json::from_str(&first).unwrap_or_default();
+    let shown = snap["agents"].as_array().and_then(|a| a.iter().find(|x| x["name"] == "asker")).cloned().unwrap_or_default();
+    if shown["state"] != "waiting_question" {
+        wrong.push(format!("a later follower's snapshot: {shown}"));
+    }
+    let _ = late.kill();
+    let _ = late.wait();
+    let (code, out, err) = rig.olo(&["watch", "asker", "--on", "question", "--timeout", "10", "--json"]);
+    if code != 0 || !out.contains("waiting_question") {
+        wrong.push(format!("a watch with no cursor, over a working screen: {code} {out} {err}"));
+    }
+    let _ = follow.kill();
+    let _ = follow.wait();
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    rig.json(&["stop", "asker", "--force", "--json"]);
+}
+
+/// A receipt holds where it is most needed (Astra, round 2): a second asking
+/// for one watcher and child waits while the first's receipt is out; a
+/// delivery lost and then rolled out of the ring is told again from the
+/// cursor first asked; one lost from a watch with no cursor is told again;
+/// and one whose receipt was still out when its service was killed is told
+/// again by the next.
+#[test]
+fn a_receipt_holds_across_a_second_asking_the_ring_and_a_restart() {
+    use std::io::BufRead as _;
+    let Some(rig) = Rig::start_with_env("rcptring", &[("OLO_REX_AGENTS_TEST_RING", "6"), ("OLO_REX_AGENTS_RECEIPT_MS", "3000")]) else { return };
+    rig.stand_in("claude");
+    let asker = rig.start_child("claude", "asker", &[]);
+    let before = asker["cursor"].to_string();
+    rig.show("asker", &asking("git push origin main", 0));
+    let first = rig.json(&["watch", "asker", "--since", &before, "--on", "approval", "--timeout", "15", "--json"]);
+    let asked_at = first["cursor"].as_u64().expect("its cursor");
+    let watch = |since: Option<&str>, watcher: &str, secs: &str| {
+        let mut args = vec!["asker".to_owned()];
+        if let Some(since) = since {
+            args.extend(["--since".to_owned(), since.to_owned()]);
+        }
+        args.extend(["--on", "approval", "--timeout", secs, "--json"].map(str::to_owned));
+        json!({ "proto": 1, "op": "watch", "args": args, "cwd": "/", "caps": ["standing", "receipt"], "watcher": watcher })
+    };
+    // (An asking whose answer is read and whose connection is kept, its receipt never given.)
+    let held = |request: Value| {
+        let socket = std::fs::read_dir(rig.dir.join("agents")).unwrap().flatten().map(|d| d.path().join("sock")).find(|s| s.exists()).expect("the service's socket");
+        let mut stream = std::os::unix::net::UnixStream::connect(socket).expect("the service");
+        stream.write_all(format!("{request}\n").as_bytes()).unwrap();
+        let mut lines = std::io::BufReader::new(stream);
+        let (mut taken, mut line) = (String::new(), String::new());
+        lines.read_line(&mut taken).unwrap();
+        lines.read_line(&mut line).unwrap();
+        (serde_json::from_str::<Value>(&line).unwrap_or(Value::Null), lines)
+    };
+    let mut wrong = Vec::new();
+    let told_again = |watcher: &str, since: &str| {
+        let (code, out, err) = rig.olo(&["watch", "asker", "--since", since, "--on", "approval", "--watcher", watcher, "--timeout", "10", "--json"]);
+        (code == 0 && out.contains("waiting_approval")).then_some(()).ok_or_else(|| format!("{watcher}: not told again from {since}: {code} {out} {err}"))
+    };
+    // A second asking while the first's receipt is out: it waits, never told past it.
+    let (one, kept) = held(watch(Some(&before), "rcpt-pair", "5"));
+    if !one["data"]["receipt"].is_u64() {
+        wrong.push(format!("the first asking, no receipt: {one}"));
+    }
+    let (code, out, _) = rig.olo(&["watch", "asker", "--since", &before, "--on", "approval", "--watcher", "rcpt-pair", "--timeout", "1", "--json"]);
+    if code != 124 {
+        wrong.push(format!("a second asking told while the first's receipt was out: {code} {out}"));
+    }
+    drop(kept);
+    std::thread::sleep(Duration::from_millis(300));
+    let later = rig.json(&["start", "--command", "--name", "later", "--json", "--", "sleep", "300"]);
+    let after = later["cursor"].to_string();
+    told_again("rcpt-pair", &after).unwrap_or_else(|e| wrong.push(e));
+    // Lost, then rolled out of the ring by others' events: told again from the cursor first asked.
+    let lost = rig.raw(watch(Some(&before), "rcpt-roll", "5"));
+    if !lost["data"]["receipt"].is_u64() {
+        wrong.push(format!("a delivery kept for no receipt: {lost}"));
+    }
+    // (Another child's boxes, each an event of its own, each waited for.)
+    let noisy = rig.start_child("claude", "noisy", &[]);
+    let mut cur = noisy["cursor"].to_string();
+    for i in 0..7 {
+        rig.show("noisy", &asking(&format!("echo {i}"), 0));
+        cur = rig.json(&["watch", "noisy", "--since", &cur, "--on", "approval", "--timeout", "15", "--json"])["cursor"].to_string();
+    }
+    let now = rig.json(&["list", "--fast", "--json"])["cursor"].as_u64().unwrap_or(0);
+    assert!(now >= asked_at + 6, "this test's premise: its event rolled out of a ring of six ({asked_at} then {now})");
+    told_again("rcpt-roll", &before).unwrap_or_else(|e| wrong.push(e));
+    // Lost from a watch with no cursor: told again.
+    let cursorless = rig.raw(watch(None, "rcpt-live", "5"));
+    if !cursorless["data"]["receipt"].is_u64() {
+        wrong.push(format!("a cursorless delivery kept for no receipt: {cursorless}"));
+    }
+    told_again("rcpt-live", &after).unwrap_or_else(|e| wrong.push(e));
+    // Its receipt still out when its service is killed: told again by the next.
+    let (out_still, conn) = held(watch(Some(&after), "rcpt-kill", "5"));
+    if !out_still["data"]["receipt"].is_u64() {
+        wrong.push(format!("no receipt to be out: {out_still}"));
+    }
+    let pid = rig.service_pid().expect("its service");
+    assert_eq!(unsafe { libc::kill(pid, libc::SIGKILL) }, 0);
+    rig.wait("the service killed", || !Path::new(&format!("/proc/{pid}")).exists());
+    drop(conn);
+    told_again("rcpt-kill", &after).unwrap_or_else(|e| wrong.push(e));
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    for name in ["asker", "later", "noisy"] {
+        rig.json(&["stop", name, "--force", "--json"]);
+    }
+}
+
+/// A minder's deliveries are kept for their receipts too (Astra, round 2):
+/// its agent's revised rules, read and lost, are told again, and its gate
+/// on the agent stays shut until they arrive; its agent's approval, told and
+/// lost, is told again, never past it.
+#[test]
+fn a_minders_deliveries_are_kept_for_their_receipts() {
+    let Some(rig) = Rig::start("mindrcpt") else { return };
+    rig.stand_in("claude");
+    Minding::expect(&rig, "rm1");
+    let alpha = rig.start_child("claude", "alpha", &["--minder", "claude:stand-in-big:max", "--rules-text", "rules one", "--minder-env", "STAND_IN_NAME=rm1"]);
+    let minder_id = alpha["minder"]["id"].as_str().unwrap().to_owned();
+    let minder = Minding::of(&rig, "rm1", &minder_id);
+    let added = minder.mind("watch --since 0 --on minding --timeout 15 --json");
+    assert_eq!(added["minding"]["action"], "added", "{added}");
+    let minder_block = rig.status(&minder_id)["block_id"].as_str().unwrap().to_owned();
+    // (The minder's own `mind watch`, its output closed: its answer never passed on.)
+    let unread = |args: &[&str]| {
+        let mut cmd = Command::new(minder.dir.join("mind"));
+        Rig::scratch_env(&rig.dir, &rig.sock, &mut cmd);
+        cmd.env("REX_SESSION", &rig.session).env("REX_BLOCK", &minder_block).args(args).stdout(Stdio::piped()).stderr(Stdio::null());
+        let mut child = cmd.spawn().unwrap();
+        drop(child.stdout.take());
+        child.wait().unwrap();
+    };
+    let mut wrong = Vec::new();
+    // Its rules revised, the minder's reply lost: told again.
+    rig.json(&["mind", "alpha", "--rules-text", "rules two", "--json"]);
+    unread(&["watch", "--since", "0", "--on", "minding", "--timeout", "10", "--json"]);
+    let again = minder.mind("watch --since 0 --on minding --timeout 10 --json");
+    if again["minding"]["action"] != "rules" {
+        wrong.push(format!("its revised rules, lost, not told again: {again}"));
+    }
+    // Its approval, told and lost: no leave given by it (Astra, round 3: the
+    // grant was given as it was told, and an answer with no box key used it),
+    // and told again.
+    rig.show("alpha", &asking("git push origin main", 0));
+    rig.wait_state("alpha", "waiting_approval");
+    unread(&["watch", "--since", "0", "--on", "approval", "--timeout", "10", "--json"]);
+    let typed = rig.keys("alpha").len();
+    let unasked = minder.run(&format!("{} {} approve alpha --once --json", minder.env(), minder.dir.join("mind").display()));
+    if rig.keys("alpha").len() != typed {
+        wrong.push(format!("an approval its minder never read was answered: {unasked}"));
+    }
+    let asked = minder.mind("watch --since 0 --on approval --timeout 10 --json");
+    if asked["state"] != "waiting_approval" {
+        wrong.push(format!("its approval, lost, not told again: {asked}"));
+    }
+    // Read, its receipt given: the leave is there.
+    let gone = rig.when_typed("alpha", b"\r", working());
+    let approved = minder.mind("approve alpha --once --json");
+    if !gone.join().unwrap() || approved["dismissed"] != true {
+        wrong.push(format!("an approval its minder read couldn't be answered: {approved}"));
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    rig.json(&["stop", "alpha", "--force", "--json"]);
+}
+
+/// A retire is done as said, and only once done (Astra and Neon, round 2):
+/// one in a later protocol than its service's, or with its guard given
+/// twice, is refused, nothing done; and one past its hold that is undone
+/// (its drain not over in time, a start still being made) leaves the hold's
+/// word for its build where it was.
+#[test]
+fn a_retire_is_done_as_said_and_only_once_done() {
+    let Some(rig) = Rig::start_with_env("retiredone", &[("OLO_REX_AGENTS_TEST_DRAIN_MS", "300"), ("OLO_REX_AGENTS_TEST_START_HOLD_MS", "4000")]) else { return };
+    rig.json(&["list", "--fast", "--json"]);
+    let pid = rig.service_pid().expect("its service");
+    let mut wrong = Vec::new();
+    let later = rig.raw(json!({ "proto": 999, "op": "retire", "args": ["--expect-pid", pid.to_string()] }));
+    if later["code"] != 69 {
+        wrong.push(format!("a retire of a later protocol: {later}"));
+    }
+    let twice = rig.raw(json!({ "proto": 1, "op": "retire", "args": ["--expect-pid", "1", "--expect-pid", pid.to_string()] }));
+    if twice["code"] != 2 {
+        wrong.push(format!("a guard given twice: {twice}"));
+    }
+    std::thread::sleep(Duration::from_millis(300));
+    if rig.service_pid() != Some(pid) {
+        wrong.push("the service retired by a retire it couldn't read".to_owned());
+    }
+    // Held, then a retire past its hold that is undone: the hold's word kept.
+    std::fs::write(rig.dir.join("host-upgrade.hold"), "Held by this test.\n").unwrap();
+    let marker = std::fs::read_dir(rig.dir.join("agents")).unwrap().flatten().map(|d| d.path().join("serving-build")).find(|p| p.exists()).expect("the hold's word for its build");
+    // (A minded start, held four seconds before it is done, `OLO_REX_AGENTS_TEST_START_HOLD_MS`:
+    // a drain of 300 ms can't end with it on.)
+    rig.stand_in("claude");
+    Minding::expect(&rig, "rdm");
+    assert!(Command::new("mkfifo").arg(rig.staged("slow", "fifo")).status().unwrap().success());
+    let mut start = rig.helper();
+    start.env("REX_SESSION", &rig.session).env("REX_BLOCK", &rig.lead_block).args([
+        "agent",
+        "start",
+        "claude",
+        "--model",
+        "stand-in",
+        "--effort",
+        "none",
+        "--name",
+        "slow",
+        "--json",
+        "--env",
+        &format!("STAND_IN_DIR={}", rig.dir.join("stage").display()),
+        "--env",
+        "STAND_IN_NAME=slow",
+        "--env",
+        &format!("PATH={}:/usr/bin:/bin", rig.dir.join("bin").display()),
+        "--minder",
+        "claude:stand-in-big:max",
+        "--rules-text",
+        "r",
+        "--minder-env",
+        "STAND_IN_NAME=rdm",
+    ]);
+    let mut start = start.stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap();
+    std::thread::sleep(Duration::from_millis(1500));
+    let (code, _, err) = rig.olo(&["retire", "--even-if-held"]);
+    if code == 0 {
+        wrong.push(format!("a retire whose drain couldn't end said it was done: {err}"));
+    }
+    if !marker.exists() {
+        wrong.push("the hold's word taken away by a retire that was undone".to_owned());
+    }
+    let _ = start.wait();
+    assert!(wrong.is_empty(), "{wrong:#?}\n{}", rig.said());
 }
 
 /// What a child is started with reaches it: each `--env` set, each
@@ -6698,4 +7627,432 @@ fn round3_unread_minded_approval_survives_handover_and_drain_timeout_aborts_clea
     assert!(rig_d.said().contains("handover aborted"), "log should record handover abort: {}", rig_d.said());
     assert_eq!(rig_d.status("slowstart")["running"], json!(true));
     rig_d.json(&["stop", "slowstart", "--force", "--json"]);
+}
+
+/// What a watch for a question costs over many children at rest while it
+/// waits (Astra, round 2: each wake looked at each resting child's process
+/// and conversation by itself, one after another): 24 Claude Code children
+/// at rest, each its conversation's file at the end of a turn; a watch for a
+/// question with no cursor over all of them, woken forty times by one of
+/// them set to work and back; the service's processor time a wake.
+#[test]
+#[ignore = "release timing, run with --release --ignored --nocapture"]
+fn the_cost_of_a_question_watch_over_many_children() {
+    let Some(rig) = Rig::start("many-watch") else { return };
+    rig.stand_in("claude");
+    let folder: String = rig.work().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect();
+    let dir = rig.dir.join("home/.claude/projects").join(folder);
+    std::fs::create_dir_all(&dir).unwrap();
+    let resting: usize = std::env::var("OLO_TEST_RESTING").ok().and_then(|v| v.parse().ok()).unwrap_or(24);
+    let mut names = Vec::new();
+    for i in 0..resting {
+        let sid = format!("00000000-0000-4000-8000-{i:012}");
+        let lines = [
+            json!({ "type": "user", "message": { "role": "user", "content": "start task" } }),
+            json!({ "type": "assistant", "message": { "id": format!("msg_{i}"), "role": "assistant", "stop_reason": "end_turn", "content": [{ "type": "text", "text": "Done." }] } }),
+        ];
+        std::fs::write(dir.join(format!("{sid}.jsonl")), lines.iter().map(|l| format!("{l}\n")).collect::<String>()).unwrap();
+        let name = format!("rest{i}");
+        rig.start_child("claude", &name, &["--session-id", &sid]);
+        rig.show(&name, &idle("Done."));
+        names.push(name);
+    }
+    // (At rest: a turn done, its screen at its prompt.)
+    for name in &names {
+        rig.wait_state(name, "done");
+    }
+    let pid = rig.service_pid().expect("the service");
+    let cpu = || -> u64 {
+        let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).unwrap();
+        let fields: Vec<&str> = stat.rsplit(')').next().unwrap().split_whitespace().collect();
+        fields[11].parse::<u64>().unwrap() + fields[12].parse::<u64>().unwrap()
+    };
+    // SAFETY: sysconf reads a constant of the system's.
+    let ticks = unsafe { libc::sysconf(libc::_SC_CLK_TCK) } as f64;
+    const WAKES: usize = 40;
+    // (One child set to work and back: a wake each way.)
+    let wakes = |round: &str| -> f64 {
+        let before = cpu();
+        for i in 0..WAKES / 2 {
+            rig.show(&names[0], &working());
+            std::thread::sleep(Duration::from_millis(400));
+            rig.show(&names[0], &idle(&format!("Done again, {round} {i}.")));
+            std::thread::sleep(Duration::from_millis(400));
+        }
+        (cpu() - before) as f64 / ticks * 1000.0 / WAKES as f64
+    };
+    // (The same changes with no watch: what the service does for them anyway.)
+    let alone = wakes("alone");
+    let mut watch = rig.helper();
+    watch.env("REX_BLOCK", &rig.lead_block).arg("agent").arg("watch").args(&names).args(["--on", "question", "--timeout", "120", "--json"]).stdout(Stdio::piped()).stderr(Stdio::piped());
+    let mut watch = watch.spawn().unwrap();
+    std::thread::sleep(Duration::from_millis(1500));
+    // (Its rest, then its wakes.)
+    let rest_before = cpu();
+    std::thread::sleep(Duration::from_secs(4));
+    let at_rest = cpu() - rest_before;
+    let watched = wakes("watched");
+    assert!(watch.try_wait().unwrap().is_none(), "the watch still waits: nothing asked");
+    let _ = watch.kill();
+    let _ = watch.wait();
+    println!(
+        "a question watch over {resting} children at rest: the service's processor time {:.0} ms in 4 s at rest; a wake {watched:.2} ms watched, {alone:.2} ms with no watch: the watch's own {:.2} ms a wake",
+        at_rest as f64 / ticks * 1000.0,
+        watched - alone
+    );
+}
+
+/// A question asked in the conversation's file alone, a working indicator
+/// drawn over it (a call beside it at work): told once, never again for the
+/// redraw; answered while the indicator stays, Working is told, to a later
+/// follower too, and no "working" event is written; and one answered before
+/// any redraw likewise (Astra and Neon, round 3: the redraw wrote the
+/// question a second time; an answer under the indicator left it told for
+/// the rest of the turn; an answer the confirmation found wrote a "working"
+/// event).
+#[test]
+fn a_question_under_a_working_indicator_is_told_once_and_ends_with_its_answer() {
+    use std::io::BufRead as _;
+    let Some(rig) = Rig::start("question-working") else { return };
+    rig.stand_in("claude");
+    let folder: String = rig.work().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect();
+    let dir = rig.dir.join("home/.claude/projects").join(folder);
+    std::fs::create_dir_all(&dir).unwrap();
+    let write = |file: &Path, lines: &[Value], append: bool| {
+        let mut f = std::fs::OpenOptions::new().create(true).append(append).write(true).truncate(!append).open(file).unwrap();
+        f.write_all(lines.iter().map(|l| format!("{l}\n")).collect::<String>().as_bytes()).unwrap();
+    };
+    let asking = [
+        json!({ "type": "user", "message": { "role": "user", "content": "start task" } }),
+        json!({ "type": "assistant", "message": { "id": "msg_q", "role": "assistant", "stop_reason": "tool_use",
+            "content": [{ "type": "tool_use", "id": "tu_1", "name": "AskUserQuestion", "input": { "questions": [{ "question": "Ship it to staging first?", "header": "Ship" }] } }] } }),
+    ];
+    let answered = [
+        json!({ "type": "user", "message": { "role": "user", "content": [{ "type": "tool_result", "tool_use_id": "tu_1", "content": "Yes" }] } }),
+        json!({ "type": "assistant", "message": { "id": "msg_w", "role": "assistant", "stop_reason": "tool_use",
+            "content": [{ "type": "tool_use", "id": "tu_2", "name": "Bash", "input": { "command": "make deploy-staging" } }] } }),
+    ];
+    let events = |name: &str, what: &str| -> usize {
+        let Some(service_dir) = std::fs::read_dir(rig.dir.join("agents")).ok().into_iter().flatten().flatten().map(|d| d.path()).find(|d| d.join("events.jsonl").exists()) else {
+            return 0;
+        };
+        std::fs::read_to_string(service_dir.join("events.jsonl"))
+            .unwrap_or_default()
+            .lines()
+            .filter_map(|l| serde_json::from_str::<Value>(l).ok())
+            .filter(|ev| ev["name"] == name && ev["event"] == what)
+            .count()
+    };
+    let snapshot = |name: &str| -> Value {
+        let mut follow = rig.helper().args(["agent", "follow"]).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+        let mut first = String::new();
+        let _ = std::io::BufReader::new(follow.stdout.take().unwrap()).read_line(&mut first);
+        let _ = follow.kill();
+        let _ = follow.wait();
+        let snap: Value = serde_json::from_str(&first).unwrap_or_default();
+        snap["agents"].as_array().and_then(|a| a.iter().find(|x| x["name"] == name)).cloned().unwrap_or_default()
+    };
+    // (Told to followers, as a snapshot says it: what `status` says is
+    // worked out as it is asked, before the service has told anybody.)
+    let told = |name: &str, state: &str, draw: &dyn Fn(u32)| -> Value {
+        let until = Instant::now() + Duration::from_secs(8);
+        let mut tick = 0;
+        loop {
+            let shown = snapshot(name);
+            if shown["state"] == state || Instant::now() > until {
+                return shown;
+            }
+            draw(tick);
+            tick += 1;
+            std::thread::sleep(Duration::from_millis(400));
+        }
+    };
+    let mut wrong = Vec::new();
+    let working_at = |t: u32| working().replace("(12s)", &format!("({}s)", 13 + t));
+
+    // 1. Asked, then a working indicator over it, drawing on: told once.
+    let (sid, file) = ("44444444-5555-4666-8777-888888888888", dir.join("44444444-5555-4666-8777-888888888888.jsonl"));
+    write(&file, &asking, false);
+    rig.start_child("claude", "asker", &["--session-id", sid]);
+    rig.show("asker", &idle("Waiting for your choice."));
+    let shown = told("asker", "waiting_question", &|_| {});
+    assert_eq!(shown["state"], "waiting_question", "the question told: {shown}");
+    let asked = events("asker", "waiting_question");
+    rig.show("asker", &working());
+    std::thread::sleep(Duration::from_millis(1000));
+    rig.show("asker", &working_at(0));
+    std::thread::sleep(Duration::from_millis(1000));
+    if events("asker", "waiting_question") != asked {
+        wrong.push(format!("the question told again for a redraw: {} events, {asked} before", events("asker", "waiting_question")));
+    }
+    if snapshot("asker")["state"] != "waiting_question" {
+        wrong.push(format!("the question no longer told while it stands: {}", snapshot("asker")));
+    }
+    // Answered, the indicator still there and drawing: Working, and no "working" event.
+    write(&file, &answered, true);
+    let shown = told("asker", "working", &|t| rig.show("asker", &working_at(1 + t)));
+    if shown["state"] != "working" {
+        wrong.push(format!("answered under the indicator, still told: {shown}"));
+    }
+    if events("asker", "working") != 0 {
+        wrong.push(format!("{} \"working\" events written for asker", events("asker", "working")));
+    }
+
+    // 2. Asked, answered before any redraw, then the indicator: Working, no "working" event.
+    let (sid2, file2) = ("55555555-6666-4777-8888-999999999999", dir.join("55555555-6666-4777-8888-999999999999.jsonl"));
+    write(&file2, &asking, false);
+    rig.start_child("claude", "asker2", &["--session-id", sid2]);
+    rig.show("asker2", &idle("Waiting for your choice."));
+    let shown = told("asker2", "waiting_question", &|_| {});
+    assert_eq!(shown["state"], "waiting_question", "the second question told: {shown}");
+    write(&file2, &answered, true);
+    rig.show("asker2", &working());
+    let shown = told("asker2", "working", &|t| rig.show("asker2", &working_at(t)));
+    if shown["state"] != "working" {
+        wrong.push(format!("answered before the indicator, still told: {shown}"));
+    }
+    if events("asker2", "working") != 0 {
+        wrong.push(format!("{} \"working\" events written for asker2", events("asker2", "working")));
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    rig.json(&["stop", "asker", "--force", "--json"]);
+    rig.json(&["stop", "asker2", "--force", "--json"]);
+}
+
+/// (An asking whose answer is read and whose connection is kept, its
+/// receipt never given: the answer, and the connection.)
+fn held_watch(rig: &Rig, request: Value) -> (Value, std::io::BufReader<std::os::unix::net::UnixStream>) {
+    use std::io::BufRead as _;
+    let socket = std::fs::read_dir(rig.dir.join("agents")).unwrap().flatten().map(|d| d.path().join("sock")).find(|s| s.exists()).expect("the service's socket");
+    let mut stream = std::os::unix::net::UnixStream::connect(socket).expect("the service");
+    stream.write_all(format!("{request}\n").as_bytes()).unwrap();
+    let mut lines = std::io::BufReader::new(stream);
+    let (mut taken, mut line) = (String::new(), String::new());
+    lines.read_line(&mut taken).unwrap();
+    lines.read_line(&mut line).unwrap();
+    (serde_json::from_str::<Value>(&line).unwrap_or(Value::Null), lines)
+}
+
+fn watch_request(names: &[&str], since: &str, on: &str, watcher: &str, secs: &str) -> Value {
+    let mut args: Vec<String> = names.iter().map(|n| (*n).to_owned()).collect();
+    args.extend(["--since", since, "--on", on, "--timeout", secs, "--json"].map(str::to_owned));
+    json!({ "proto": 1, "op": "watch", "args": args, "cwd": "/", "caps": ["standing", "receipt"], "watcher": watcher })
+}
+
+/// A prompt held for one watch's receipt holds back nothing of its
+/// siblings', and a watch that times out meanwhile is given a cursor
+/// before it, from which it is told again once lost (Astra and Neon,
+/// round 3: the held prompt was found first and set aside, the sibling's
+/// exit after it waited behind it, and the timeout's cursor went past both).
+#[test]
+fn a_held_prompt_holds_back_no_sibling_and_no_cursor_passes_it() {
+    let Some(rig) = Rig::start_with_env("rcpt-sib", &[("OLO_REX_AGENTS_RECEIPT_MS", "6000")]) else { return };
+    rig.stand_in("claude");
+    let asker = rig.start_child("claude", "asker", &[]);
+    rig.start_child("claude", "sib", &[]);
+    let before = asker["cursor"].as_u64().unwrap().to_string();
+    rig.show("asker", &asking("git push origin main", 0));
+    let first = rig.json(&["watch", "asker", "--since", &before, "--on", "approval", "--timeout", "15", "--json"]);
+    let asked_at = first["cursor"].as_u64().expect("its cursor");
+    let mut wrong = Vec::new();
+    // Held: told to W, its receipt never given.
+    let (one, kept) = held_watch(&rig, watch_request(&["asker", "sib"], &before, "approval,exited", "rcpt-sib", "5"));
+    if !one["data"]["receipt"].is_u64() || one["data"]["cursor"].as_u64() != Some(asked_at) {
+        wrong.push(format!("the first asking: {one}"));
+    }
+    // The sibling's exit after it: told to W's next asking, whatever is held.
+    rig.json(&["stop", "sib", "--force", "--json"]);
+    let next = rig.raw(watch_request(&["asker", "sib"], &before, "approval,exited", "rcpt-sib", "3"));
+    if next["data"]["event"] != "exited" {
+        wrong.push(format!("the sibling's exit held back behind a held prompt: {next}"));
+    }
+    // An asking that only the held prompt would answer: it times out, its
+    // cursor before the prompt.
+    let waited = rig.raw(watch_request(&["asker"], &before, "approval", "rcpt-sib", "2"));
+    let cursor = waited["data"]["cursor"].as_u64().unwrap_or(u64::MAX);
+    if waited["code"] != 124 || cursor >= asked_at {
+        wrong.push(format!("a timeout's cursor past the held prompt (at {asked_at}): {waited}"));
+    }
+    // Lost: told again from that cursor.
+    drop(kept);
+    std::thread::sleep(Duration::from_millis(300));
+    let (code, out, err) = rig.olo(&["watch", "asker", "--since", &cursor.min(asked_at - 1).to_string(), "--on", "approval", "--watcher", "rcpt-sib", "--timeout", "10", "--json"]);
+    if code != 0 || !out.contains("waiting_approval") {
+        wrong.push(format!("not told again from the timeout's cursor: {code} {out} {err}"));
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    rig.json(&["stop", "asker", "--force", "--json"]);
+}
+
+/// Two askings of one watcher for one child's prompt, at once: one is told
+/// it and holds its receipt; the other is told nothing while that receipt
+/// is out (Astra and Neon, round 3: each passed the check before either
+/// moved the watermark, and both were told, one with no receipt). Held
+/// together just before the watermark moves (`OLO_REX_AGENTS_TEST_COMMIT_HOLD_MS`).
+#[test]
+fn two_askings_at_once_are_told_one_prompt_once() {
+    let Some(rig) = Rig::start_with_env("rcpt-race", &[("OLO_REX_AGENTS_RECEIPT_MS", "6000"), ("OLO_REX_AGENTS_TEST_COMMIT_HOLD_MS", "700")]) else { return };
+    rig.stand_in("claude");
+    let asker = rig.start_child("claude", "asker", &[]);
+    let before = asker["cursor"].as_u64().unwrap().to_string();
+    rig.show("asker", &asking("git push origin main", 0));
+    let first = rig.json(&["watch", "asker", "--since", &before, "--on", "approval", "--timeout", "15", "--json"]);
+    let asked_at = first["cursor"].as_u64().expect("its cursor");
+    let ask = || {
+        let (dir, sock) = (rig.dir.clone(), rig.sock.clone());
+        let request = watch_request(&["asker"], &before, "approval", "rcpt-race", "3");
+        std::thread::spawn(move || {
+            let rig_dir = dir;
+            let _ = sock;
+            use std::io::BufRead as _;
+            let socket = std::fs::read_dir(rig_dir.join("agents")).unwrap().flatten().map(|d| d.path().join("sock")).find(|s| s.exists()).expect("the service's socket");
+            let mut stream = std::os::unix::net::UnixStream::connect(socket).expect("the service");
+            stream.write_all(format!("{request}\n").as_bytes()).unwrap();
+            let mut lines = std::io::BufReader::new(stream);
+            let (mut taken, mut line) = (String::new(), String::new());
+            lines.read_line(&mut taken).unwrap();
+            lines.read_line(&mut line).unwrap();
+            // (Kept open past the other's timeout: no receipt given.)
+            std::thread::sleep(Duration::from_secs(4));
+            serde_json::from_str::<Value>(&line).unwrap_or(Value::Null)
+        })
+    };
+    let (a, b) = (ask(), ask());
+    let (a, b) = (a.join().unwrap(), b.join().unwrap());
+    let told: Vec<&Value> = [&a, &b].into_iter().filter(|v| v["data"]["cursor"].as_u64() == Some(asked_at)).collect();
+    let mut wrong = Vec::new();
+    if told.len() != 1 {
+        wrong.push(format!("told {} times: {a} / {b}", told.len()));
+    }
+    if !told.iter().all(|v| v["data"]["receipt"].is_u64()) {
+        wrong.push(format!("told with no receipt: {a} / {b}"));
+    }
+    let other = if told.first().is_some_and(|t| std::ptr::eq(*t, &a)) { &b } else { &a };
+    if told.len() == 1 && (other["code"] != 124 || other["data"]["cursor"].as_u64().unwrap_or(u64::MAX) >= asked_at) {
+        wrong.push(format!("the other asking: {other}"));
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    rig.json(&["stop", "asker", "--force", "--json"]);
+}
+
+/// An upgrade past the hold whose new service can't be started is a
+/// failure said as one; with no Rex server at all nothing could be started,
+/// and that is said as it stands: the hold's word for the build before,
+/// still on disk, names the build the next asker starts, never the new
+/// helper's (Astra and Neon, round 3: a failed start ended well, saying the
+/// new helper's would start next).
+#[test]
+fn a_forced_start_that_fails_fails_the_upgrade() {
+    let Some(rig) = Rig::start("forcedfail") else { return };
+    let broken = rig.dir.join("bin/olo-rex-link-broken");
+    std::fs::write(&broken, "#!/bin/sh\necho 'olo agent: this build starts nothing' >&2\nexit 70\n").unwrap();
+    std::fs::set_permissions(&broken, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let tree = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let upgrade = |server: Option<&Path>| {
+        let mut tool = Command::new("/usr/bin/python3");
+        tool.arg(tree.join("tools/dev/host-upgrade")).arg("--service-only").arg(&broken).arg("--even-if-held").env("OLO_HOST_UPGRADE_ASK_S", "2");
+        Rig::scratch_env(&rig.dir, &rig.sock, &mut tool);
+        if let Some(server) = server {
+            tool.env("REX_SERVER_SOCKET", server);
+        }
+        let out = tool.output().unwrap();
+        (out.status.success(), format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr)))
+    };
+    let mut wrong = Vec::new();
+    // A Rex server, and the new service started past the hold fails: a failure.
+    let (ok, said) = upgrade(None);
+    if ok || said.contains("starts with the next") {
+        wrong.push(format!("a forced start that failed: {ok} {said}"));
+    }
+    // No Rex server, the hold's word for an old build on disk: nothing done, said as it stands.
+    let marker = rig.dir.join("agents/0123456789abcdef/serving-build");
+    std::fs::create_dir_all(marker.parent().unwrap()).unwrap();
+    std::fs::write(&marker, "/var/tmp/olo-old-build/olo-rex-link-0001-x86_64\n1 2\n").unwrap();
+    let (ok, said) = upgrade(Some(&rig.dir.join("no-server.sock")));
+    if !ok || said.contains("starts with the next") || !said.contains("olo-rex-link-0001-x86_64") {
+        wrong.push(format!("no Rex server, an old build's word on disk: {ok} {said}"));
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// A successor named to a retire is the file checked as it was named,
+/// started through what was opened then, whatever is put at its name while
+/// the service drains (Astra, round 3: the file at the name was started by
+/// then, another than the one checked, and the retire said it was handed
+/// over though no service took over).
+#[test]
+fn a_named_successor_is_the_file_checked() {
+    let Some(rig) = Rig::start_with_env("succpin", &[("OLO_REX_AGENTS_TEST_START_HOLD_MS", "2500")]) else { return };
+    rig.json(&["list", "--fast", "--json"]);
+    let first = rig.service_pid().expect("its service");
+    let successor = rig.dir.join("bin/olo-rex-link-succ");
+    std::fs::copy(HELPER, &successor).unwrap();
+    std::fs::set_permissions(&successor, std::fs::Permissions::from_mode(0o755)).unwrap();
+    use std::os::unix::fs::MetadataExt as _;
+    let checked = std::fs::metadata(&successor).map(|m| (m.dev(), m.ino())).unwrap();
+    let ran = rig.dir.join("stage/replaced-ran");
+    let other = rig.dir.join("bin/olo-rex-link-other");
+    std::fs::write(&other, format!("#!/bin/sh\n/usr/bin/touch {}\n", ran.display())).unwrap();
+    std::fs::set_permissions(&other, std::fs::Permissions::from_mode(0o755)).unwrap();
+    // (A minded start, held 2.5 s before it is done: the drain waits for it.)
+    rig.stand_in("claude");
+    Minding::expect(&rig, "spm");
+    let mut start = rig.helper();
+    start.env("REX_BLOCK", &rig.lead_block).args([
+        "agent",
+        "start",
+        "claude",
+        "--model",
+        "stand-in",
+        "--effort",
+        "none",
+        "--name",
+        "slow",
+        "--json",
+        "--env",
+        &format!("STAND_IN_DIR={}", rig.dir.join("stage").display()),
+        "--env",
+        "STAND_IN_NAME=slow",
+        "--env",
+        &format!("PATH={}:/usr/bin:/bin", rig.dir.join("bin").display()),
+        "--minder",
+        "claude:stand-in-big:max",
+        "--rules-text",
+        "r",
+        "--minder-env",
+        "STAND_IN_NAME=spm",
+    ]);
+    let mut start = start.stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap();
+    std::thread::sleep(Duration::from_millis(800));
+    let (dir, sock, block, named) = (rig.dir.clone(), rig.sock.clone(), rig.lead_block.clone(), successor.clone());
+    let retire = std::thread::spawn(move || {
+        let mut cmd = Command::new(HELPER);
+        Rig::scratch_env(&dir, &sock, &mut cmd);
+        cmd.env("REX_BLOCK", block).args(["agent", "retire", "--to"]).arg(named).output().unwrap()
+    });
+    // (Named and checked: then another file put at its name while it drains.)
+    std::thread::sleep(Duration::from_millis(400));
+    std::fs::rename(&other, &successor).unwrap();
+    let retired = retire.join().unwrap();
+    let _ = start.wait();
+    let mut wrong = Vec::new();
+    if ran.exists() {
+        wrong.push(format!("the file put at its name was started: {}", String::from_utf8_lossy(&retired.stderr)));
+    }
+    let until = Instant::now() + Duration::from_secs(10);
+    let mut now = rig.service_pid();
+    while now.is_none_or(|p| p == first) && Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(100));
+        now = rig.service_pid();
+    }
+    match now {
+        Some(pid) if pid != first => {
+            let exe = std::fs::metadata(format!("/proc/{pid}/exe")).map(|m| (m.dev(), m.ino())).ok();
+            if exe != Some(checked) {
+                wrong.push(format!("the service that took over isn't the file checked: {exe:?} vs {checked:?}"));
+            }
+        }
+        _ => wrong.push(format!("no service took over: {} / {}", String::from_utf8_lossy(&retired.stdout), String::from_utf8_lossy(&retired.stderr))),
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}\n{}", rig.said());
 }

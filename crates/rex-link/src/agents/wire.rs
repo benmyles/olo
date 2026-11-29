@@ -60,7 +60,54 @@ pub struct Request {
     /// optional JSON field so held older `PROTO == 1` services ignore it cleanly.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub standing_after: Option<u64>,
+    /// Whom a `watch`'s standing-prompt catch-up is kept for, where its
+    /// arguments name nobody (`--watcher ID`): the one wait a `send
+    /// --wait` or a `run` makes for a turn's end, under a label of its
+    /// own, so it never shares a tab's `win:WIN` watermark with a `watch
+    /// --follow` going on in the same tab (what one was told the other
+    /// was not: a code review's Neon 8 and Astra 17, 2026-11-28), and a
+    /// wait from outside Rex has an identity at all. Validated as
+    /// `--watcher` is; optional on the wire (an earlier service ignores
+    /// it).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub watcher: Option<String>,
+    /// What the asker understands of the service's answers, by name
+    /// ([`CAP_STANDING`], [`CAP_RECEIPT`], [`CAP_ESCALATION`]). Standing
+    /// prompts are caught up for every watcher the service can tell by its
+    /// pane, its child or its label, whatever it says here (as the build
+    /// before caught up its own askers, which said nothing: round 2); a
+    /// `watch --follow` is kept from prompts older than its own start by its
+    /// `standing_after`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub caps: Vec<String>,
 }
+
+/// [`Request::caps`]: the asker understands standing-prompt catch-up: a
+/// `watch --since CURSOR` may be answered with a prompt that still stands
+/// from before `CURSOR`, once for each watcher. Every asker of this build
+/// says it; the service catches up every watcher it can tell all the same,
+/// one that says nothing too (round 2: a gate on this word took catch-up
+/// from a plain `watch --since` in a pane, which the build before had
+/// given it), so it is the asker's word of what it reads, and gates nothing.
+pub const CAP_STANDING: &str = "standing";
+
+/// [`Request::caps`]: the asker says when a delivery has reached it.
+/// An answer that hands over what a watermark then keeps from being
+/// told again (a standing prompt caught up, from before the watch's
+/// cursor: told once to each watcher) has `receipt: TOKEN` in its data;
+/// once the asker has read that answer's whole line it writes
+/// `ack TOKEN` ([`RECEIPT_ACK`]) on the same connection. Until then the
+/// watermark is the service's alone (never on disk), and an answer never
+/// read whole (the connection gone during the write, the asker killed,
+/// no word within a few seconds) is put back to be told again (a code
+/// review's 3 and 15, 2026-11-28: one cut off mid-write was told to
+/// nobody, its retry finding it already seen). An asker that doesn't
+/// say it is answered as before: seen as the answer is written.
+pub const CAP_RECEIPT: &str = "receipt";
+
+/// What an asker writes for a delivery's receipt ([`CAP_RECEIPT`]):
+/// `ack TOKEN`, a line.
+pub const RECEIPT_ACK: &str = "ack";
 
 /// What the service writes the moment it has read a request and is
 /// about to do what it asks, before the answer: an empty line. An asker
@@ -108,6 +155,42 @@ pub struct AgentView {
     #[serde(default)]
     pub summary: Option<String>,
 }
+
+/// [`Request::caps`] of a `follow`: the follower is sent [`Told`] lines
+/// too, beside the frames: each escalation, once, as it is written.
+pub const CAP_ESCALATION: &str = "escalation";
+
+/// A line a follower is sent beside the [`Frame`]s where it asked for
+/// them ([`CAP_ESCALATION`]): a line of its own, tagged as frames are,
+/// that a follower of before (which reads frames alone, and passes over
+/// a line that isn't one) is never sent and could pass over all the same.
+/// Not a kind of `Frame`: what reads frames knows every kind of them.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(tag = "t", rename_all = "snake_case")]
+pub enum Told {
+    /// An escalation (`olo agent escalate`: a minder's word for the parent
+    /// of what it couldn't judge, or a child's own), the moment it is
+    /// written: the event whole, its `seq` the cursor to watch on from,
+    /// its `parent_window_id` and `ancestor_windows` whose it is to see
+    /// (Astra R2 #3, 2026-11-28: a shared minder's escalation of a worker's
+    /// open approval reached no follower, Rex showed nothing, and the
+    /// worker's own approval stayed kept back as the minder's).
+    Escalation { event: Box<super::SubagentEvent> },
+    /// Escalations after `after` were let go of before they could be told
+    /// (the follower fell behind further than the service keeps them in
+    /// memory, and the event log's ring has moved on past some of them):
+    /// what is left of them is a `watch --on escalation --since AFTER` away.
+    /// Never silence where something was missed (Astra, round 1).
+    Gap { after: u64 },
+}
+
+/// In a service's folder ([`Paths::dir`]): the file of the helper whose
+/// service last began to serve (its whole path). While a hold is there
+/// (`~/.local/state/olo/host-upgrade.hold`), a service that has ended by
+/// itself is started again as that build, whichever build asks next: the
+/// hold holds the build, running or not (it held only one that ran, and a
+/// later build's asker started its own in the ended one's place).
+pub const SERVING_BUILD: &str = "serving-build";
 
 /// What a follower is sent: everything once, then each change.
 #[derive(Clone, Debug, Serialize, Deserialize)]

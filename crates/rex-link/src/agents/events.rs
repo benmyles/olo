@@ -64,13 +64,29 @@ const MAX_EVENT_LOG: usize = 2000;
 pub struct SubagentEventLog {
     next_seq: u64,
     events: VecDeque<SubagentEvent>,
+    /// How many it keeps, where not [`MAX_EVENT_LOG`] (a test's, `with_max`).
+    max: Option<usize>,
     /// Last `(state, dedupe_key, seq)` pushed per child `id` so duplicate pushes are dropped cleanly (`H7`).
     last_by_id: HashMap<String, (SubagentLiveState, String, u64)>,
 }
 
 impl SubagentEventLog {
     pub fn with_start_seq(start_seq: u64) -> Self {
-        Self { next_seq: start_seq, events: VecDeque::new(), last_by_id: HashMap::new() }
+        Self { next_seq: start_seq, events: VecDeque::new(), max: None, last_by_id: HashMap::new() }
+    }
+
+    /// The log keeping `max` events at most (a test's: its ring rolled by a
+    /// few events, not thousands), the oldest let go of at once.
+    pub fn with_max(mut self, max: usize) -> Self {
+        self.max = Some(max.max(1));
+        while self.events.len() > self.cap() {
+            self.events.pop_front();
+        }
+        self
+    }
+
+    fn cap(&self) -> usize {
+        self.max.unwrap_or(MAX_EVENT_LOG)
     }
 
     /// The log as a service before this one wrote it down: its events
@@ -125,7 +141,7 @@ impl SubagentEventLog {
         ev.seq = self.next_seq;
         self.last_by_id.insert(ev.id.clone(), (ev.state, key, self.next_seq));
         self.events.push_back(ev);
-        while self.events.len() > MAX_EVENT_LOG {
+        while self.events.len() > self.cap() {
             self.events.pop_front();
         }
         self.next_seq
@@ -140,7 +156,7 @@ impl SubagentEventLog {
         self.next_seq += 1;
         ev.seq = self.next_seq;
         self.events.push_back(ev);
-        while self.events.len() > MAX_EVENT_LOG {
+        while self.events.len() > self.cap() {
             self.events.pop_front();
         }
         self.next_seq

@@ -25,9 +25,9 @@ pub mod state;
 pub mod wire;
 
 pub use events::{SubagentEvent, SubagentEventLog};
-pub use model::{AgentCli, DesktopPolicy, NativeSubagent, SubagentRegistry, TreeRow, new_subagent_id, now_unix_ms, screen_target_name, to_unix_ms};
+pub use model::{AgentCli, BoxSeq, DesktopPolicy, NativeSubagent, OpenBox, SubagentRegistry, TreeRow, new_subagent_id, now_unix_ms, screen_target_name, to_unix_ms};
 pub use spec::{Answer, ApproveSpec, Pressed, SendPayload, StartSpec, WatchSpec, ctrl_byte, is_minder_chooser_key, parse_send_payload, pressed_key, sanitize_paste_text, special_key, start_usage};
-pub use state::{Activity, ScreenClassification, SubagentLiveState, approval_to_json, classify_screen_rich, effective_state, summary_json};
+pub use state::{Activity, ScreenClassification, SubagentLiveState, approval_to_json, classify_screen_rich, effective_state, question_of_tools, summary_json};
 
 #[cfg(test)]
 mod tests {
@@ -182,6 +182,14 @@ mod tests {
             "{rule}\n> Read /var/tmp/x/brief.md and do what it says.\n⣾  Generating...\n{rule}\n> Accept-edits mode: file edits auto-approved (shift+tab to cycle)\n{rule}\nesc to cancel          accept-edits · Gemini 4 Neon · xhigh\n"
         );
         assert_eq!(doing_line(&agy).as_deref(), Some("⣾  Generating..."));
+        // A draft in its field with a row of dashes of its own: the field's upper edge is the one
+        // its reader finds, and the draft is never what it is doing (a code review's 11, 2026-11-27).
+        let drafted = format!("⣾  Generating...\n{rule}\n> Draft for later\n{rule}\nand a second row\n{rule}\nesc to cancel          accept-edits · Gemini 4 Neon · xhigh\n");
+        assert_eq!(doing_line(&drafted).as_deref(), Some("> Draft for later"), "(what the rules alone said: this test's premise)");
+        assert_eq!(super::state::doing_line_of(olo_agent_screen::Agent::Antigravity, &drafted).as_deref(), Some("⣾  Generating..."));
+        assert_eq!(super::state::doing_line_of(olo_agent_screen::Agent::Antigravity, &agy).as_deref(), Some("⣾  Generating..."));
+        let cls = classify_screen_rich(AgentCli::Agy, Activity::Working, &drafted, true);
+        assert_ne!(cls.summary.as_deref(), Some("> Draft for later"), "{cls:?}");
         // A tip under its work isn't what it is doing.
         let tipped = format!("✻ Thinking… (12s)\n└ Tip: press shift+tab to cycle modes\n{rule}\n❯ \n{rule}\n  ? for shortcuts\n");
         assert_eq!(doing_line(&tipped).as_deref(), Some("✻ Thinking… (12s)"));
@@ -451,6 +459,15 @@ mod tests {
         // (The same command asked twice is one command.)
         let told = approval_to_json(&box_of(head, Some(2)), &[call(own), call(own)]);
         assert_eq!(told["command"], json!(own));
+        // Hanging on an operator (`cargo test &&` its last row, the rest out of
+        // sight): the head of a command, as the parser says, never told whole
+        // from the screen (Astra, round 1).
+        let hanging = olo_agent_screen::ApprovalPrompt { command: Some("cargo test &&".into()), folded_lines: None, command_whole: false, ..ap_prompt.clone() };
+        let told = approval_to_json(&hanging, &[call("cargo test && cargo fmt")]);
+        assert_eq!((&told["command"], &told["command_from"]), (&json!("cargo test && cargo fmt"), &json!("transcript")), "{told}");
+        let told = approval_to_json(&hanging, &[]);
+        assert_eq!((&told["command"], &told["screen_command"]), (&serde_json::Value::Null, &json!("cargo test &&")), "{told}");
+        assert!(told["command_note"].as_str().is_some_and(|n| n.contains("only the head")), "{told}");
 
         // Claude folder-trust dialog is WaitingQuestion (never WaitingApproval)
         let trust = "────────────────────\n Accessing workspace:\n /var/tmp/wt\n Quick safety check: Is this a project you created or one you trust?\n ❯ No, exit\n   Yes, I trust this folder\n Enter to confirm · Esc to cancel\n";
@@ -615,15 +632,37 @@ mod tests {
             parse_approval(Agent::Claude, &screen).unwrap_or_else(|| panic!("not read as a box:\n{screen}"))
         };
         let (five, nine) = (asks("sleep 5", "Do you want to proceed?", 0), asks("sleep 9", "Do you want to proceed?", 0));
-        // (The screen's own key holds these two for one: every digit is aside in it.)
-        assert_eq!(five.key, nine.key, "the screen's key has changed: this test's premise");
+        // (The screen's own key is the box's words to the digit too, as Auto
+        // Approve's timer reads it: round 3, every digit was aside in it.)
+        assert_ne!(five.key, nine.key, "a command a digit different, the screen's key the same");
         assert_ne!(box_hash(&five), box_hash(&nine), "a command a digit different is another box");
         // The mark moved to another choice: the same box.
         assert_eq!(box_hash(&five), box_hash(&asks("sleep 5", "Do you want to proceed?", 2)));
-        // A count in its question, a second later: the same box.
-        assert_eq!(box_hash(&asks("sleep 5", "Do you want to proceed (blocked in 1:53)?", 0)), box_hash(&asks("sleep 5", "Do you want to proceed (blocked in 1:52)?", 0)));
+        // Its question to the letter: a clock-like word in it is the question's
+        // (round 2: "… in 5s?" and "… in 9s?" were one box; a countdown is set
+        // aside by the parser before the box is read, and nothing else is one).
+        assert_ne!(box_hash(&asks("sleep 5", "Do you want to proceed (blocked in 1:53)?", 0)), box_hash(&asks("sleep 5", "Do you want to proceed (blocked in 1:52)?", 0)));
         // Another question, the same command: another box.
         assert_ne!(box_hash(&five), box_hash(&asks("sleep 5", "Do you want to run this in the background?", 0)));
+        // Two edits that show no command, their files a digit apart: two boxes (a code
+        // review's 6, 2026-11-27: every digit of the question was aside, and they were one).
+        let edit = |file: &str| {
+            let screen = format!("{rule}\n Do you want to make this edit to {file}?\n ❯ 1. Yes\n   2. Yes, allow all edits during this session (shift+tab)\n   3. No\n Esc to cancel\n");
+            parse_approval(Agent::Claude, &screen).unwrap_or_else(|| panic!("not read as a box:\n{screen}"))
+        };
+        let (one, two) = (edit("main1.rs"), edit("main2.rs"));
+        assert_eq!((one.command.as_deref(), one.tool.as_deref()), (None, Some("Edit")), "a box that shows no command: this test's premise");
+        assert_ne!(box_hash(&one), box_hash(&two), "{one:?}\n{two:?}");
+        assert_ne!(crate::agents::state::prompt_hash(&one), crate::agents::state::prompt_hash(&two));
+        assert_eq!(box_hash(&one), box_hash(&edit("main1.rs")));
+        // Nor files named as clocks are: `5s` and `9s` are two boxes, "in 5s"
+        // and "in 9s" too (Astra, rounds 1 and 2).
+        assert_ne!(box_hash(&edit("5s")), box_hash(&edit("9s")));
+        let edit_in = |dir: &str| {
+            let screen = format!("{rule}\n Do you want to make this edit in {dir}?\n ❯ 1. Yes\n   2. Yes, allow all edits during this session (shift+tab)\n   3. No\n Esc to cancel\n");
+            parse_approval(Agent::Claude, &screen).unwrap_or_else(|| panic!("not read as a box:\n{screen}"))
+        };
+        assert_ne!(box_hash(&edit_in("5s")), box_hash(&edit_in("9s")), "two folders, two boxes");
     }
 
     /// What says a child has taken up what it was given: its own

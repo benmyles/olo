@@ -18,7 +18,24 @@ struct Helper {
 }
 
 async fn helper(token: &[u8]) -> Helper {
-    let mut child = tokio::process::Command::new(env!("CARGO_BIN_EXE_olo-rex-link")).args(["quic", "--", "cat"]).stdin(Stdio::piped()).stdout(Stdio::piped()).kill_on_drop(true).spawn().unwrap();
+    helper_lingering(token, None).await
+}
+
+/// [`helper`], waiting `linger_ms` for another link once the app's has
+/// ended (`OLO_REX_QUIC_LINGER_MS`; the helper's own wait where none).
+async fn helper_lingering(token: &[u8], linger_ms: Option<u64>) -> Helper {
+    let env: Vec<(&str, String)> = linger_ms.map(|ms| ("OLO_REX_QUIC_LINGER_MS", ms.to_string())).into_iter().collect();
+    helper_with(token, &["cat"], &env).await
+}
+
+/// The helper dialling `dial` for each stream, with `env` its own.
+async fn helper_with(token: &[u8], dial: &[&str], env: &[(&str, String)]) -> Helper {
+    let mut command = tokio::process::Command::new(env!("CARGO_BIN_EXE_olo-rex-link"));
+    command.args(["quic", "--"]).args(dial).stdin(Stdio::piped()).stdout(Stdio::piped()).kill_on_drop(true);
+    for (name, value) in env {
+        command.env(name, value);
+    }
+    let mut child = command.spawn().unwrap();
     let mut input = child.stdin.take().unwrap();
     input.write_all(format!("{}\n", hex(token)).as_bytes()).await.unwrap();
     let mut line = String::new();
@@ -94,6 +111,171 @@ async fn nobody_else_gets_a_stream() {
     assert!(QuicLink::connect(h.to, &wrong, token).await.is_err());
     // And the right ones still do.
     QuicLink::connect(h.to, &h.print, token).await.unwrap().hello().await.expect("the app's own token is answered");
+}
+
+/// The app's link come and gone ends the helper even where the SSH
+/// channel that started it stays open: a session ended at once (the rig's
+/// test desktop, stopped) can leave that connection half open on the host
+/// for hours, and the helper stayed after it, three times, ended by hand
+/// (2026-11-27). The app never takes up a helper whose link has ended: it
+/// starts another. A stranger's link (another token) is no link of the
+/// app's, and ends nothing.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_apps_link_gone_ends_the_helper_whatever_its_channel_says() {
+    let token = new_token().unwrap();
+    let mut h = helper_lingering(&token, Some(600)).await;
+    // A stranger first: its link closed, the helper there for the app, well
+    // past its wait (Neon, round 1: a look before the wait was up proved
+    // nothing of it).
+    let stranger = QuicLink::connect(h.to, &h.print, new_token().unwrap()).await.expect("the handshake is anybody's");
+    assert!(tokio::time::timeout(Duration::from_secs(5), stranger.hello()).await.expect("an end to it").is_err());
+    drop(stranger);
+    tokio::time::sleep(Duration::from_millis(1300)).await;
+    assert!(h.child.try_wait().unwrap().is_none(), "a stranger's link ends nothing");
+    // The app's link, used, then closed by the app; dialled again at once (a
+    // helper is there for another link a moment); then closed for good,
+    // the channel (its input) still open.
+    let link = QuicLink::connect(h.to, &h.print, token).await.expect("the link");
+    link.hello().await.expect("the app's own token is answered");
+    link.close_now();
+    drop(link);
+    let link = QuicLink::connect(h.to, &h.print, token).await.expect("dialled again within its wait");
+    link.hello().await.expect("answered again");
+    assert!(h.child.try_wait().unwrap().is_none());
+    link.close_now();
+    // (The close goes out with the link's endpoint still there; dropped
+    // at once, the helper is left to time the link out, 30 s.)
+    let began = std::time::Instant::now();
+    let ended = tokio::time::timeout(Duration::from_secs(40), h.child.wait()).await.expect("the helper ends once the app's link is gone, its channel open or not").unwrap();
+    println!("the helper ended {:.1} s after the app closed its link (its wait: 0.6 s)", began.elapsed().as_secs_f64());
+    drop(link);
+    assert!(ended.success());
+    drop(h.input.take());
+}
+
+/// A link dialled again partway through the wait is given a wait of its
+/// own once it ends (round 1: the first link's nearly spent wait was kept
+/// for the second, and ended the helper a moment after it).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_link_dialled_again_has_a_wait_of_its_own() {
+    let token = new_token().unwrap();
+    let mut h = helper_lingering(&token, Some(1500)).await;
+    let link = QuicLink::connect(h.to, &h.print, token).await.expect("the link");
+    link.hello().await.expect("answered");
+    link.close_now();
+    let first_closed = std::time::Instant::now();
+    tokio::time::sleep(Duration::from_millis(900)).await;
+    drop(link);
+    let again = QuicLink::connect(h.to, &h.print, token).await.expect("dialled again within the wait");
+    again.hello().await.expect("answered again");
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    again.close_now();
+    // (The first wait would have ended it 1.5 s after the first close: past
+    // that, well within the second's own wait, a link dialled then is
+    // answered, never only a helper still on its way out. Round 2.)
+    tokio::time::sleep((first_closed + Duration::from_millis(1900)).saturating_duration_since(std::time::Instant::now())).await;
+    let third = QuicLink::connect(h.to, &h.print, token).await.expect("dialled within the second link's own wait");
+    tokio::time::timeout(Duration::from_secs(2), third.hello()).await.expect("answered in time").expect("answered");
+    third.close_now();
+    let ended = tokio::time::timeout(Duration::from_secs(10), h.child.wait()).await.expect("ended after its own wait").unwrap();
+    assert!(ended.success());
+    drop((again, third));
+    drop(h.input.take());
+}
+
+/// A dialled child whose own link is lost ends with that link, whatever
+/// keeps the helper going for another (Astra, round 2: a quiet child that
+/// paid its input's end no heed lived on as long as a second link did).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_lost_links_child_ends_while_another_link_keeps_the_helper() {
+    let token = new_token().unwrap();
+    let dir = std::path::PathBuf::from(format!("/var/tmp/olo-quic-lost-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let pid_file = dir.join("pid");
+    let script = format!("echo $$ > {}; exec sleep 300", pid_file.display());
+    let mut h = helper_with(&token, &["sh", "-c", &script], &[]).await;
+    let lost = QuicLink::connect(h.to, &h.print, token).await.expect("the link");
+    let stream = lost.open(false).await.expect("a stream, dialled");
+    let until = std::time::Instant::now() + Duration::from_secs(10);
+    let pid: i32 = loop {
+        if let Some(pid) = std::fs::read_to_string(&pid_file).ok().and_then(|s| s.trim().parse().ok()) {
+            break pid;
+        }
+        assert!(std::time::Instant::now() < until, "the dialled command never started");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    };
+    // Another link, healthy and kept; then the first lost.
+    let kept = QuicLink::connect(h.to, &h.print, token).await.expect("another link");
+    kept.hello().await.expect("answered");
+    lost.close_now();
+    let gone_by = std::time::Instant::now() + Duration::from_secs(5);
+    let alive = |pid: i32| std::fs::read_to_string(format!("/proc/{pid}/stat")).is_ok_and(|s| !s.rsplit(')').next().unwrap_or_default().trim_start().starts_with('Z'));
+    while alive(pid) {
+        assert!(std::time::Instant::now() < gone_by, "the lost link's child (pid {pid}) lived on beside another link");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert!(h.child.try_wait().unwrap().is_none(), "the helper goes on for the kept link");
+    kept.hello().await.expect("the kept link still answered");
+    drop((stream, lost));
+    kept.close_now();
+    drop(h.input.take());
+    let _ = tokio::time::timeout(Duration::from_secs(15), h.child.wait()).await;
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// An app that never makes its link ends the helper at the first deadline,
+/// a stranger's link open or not, and nothing spins meanwhile (round 1: the
+/// deadline, passed with a stranger's handshake open, was polled again at
+/// once for as long as that link stayed).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_strangers_link_keeps_no_helper_past_its_first_deadline() {
+    let token = new_token().unwrap();
+    let mut h = helper_with(&token, &["cat"], &[("OLO_REX_QUIC_FIRST_LINK_MS", "500".into())]).await;
+    // (A stranger's handshake, kept open with no stream on it.)
+    let stranger = QuicLink::connect(h.to, &h.print, new_token().unwrap()).await.expect("the handshake is anybody's");
+    let ended = tokio::time::timeout(Duration::from_secs(10), h.child.wait()).await.expect("ended at its first deadline").unwrap();
+    assert!(ended.success());
+    drop(stranger);
+    drop(h.input.take());
+}
+
+/// A dialled command that pays its input's end no heed ends with the
+/// helper all the same (round 1: the helper's `exit` with its runtime alive
+/// left a stream's `kill_on_drop` child running after it).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_dialled_child_ends_with_the_helper() {
+    let token = new_token().unwrap();
+    let dir = std::path::PathBuf::from(format!("/var/tmp/olo-quic-child-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let pid_file = dir.join("pid");
+    let script = format!("echo $$ > {}; exec sleep 300", pid_file.display());
+    let mut h = helper_with(&token, &["sh", "-c", &script], &[("OLO_REX_QUIC_LINGER_MS", "200".into())]).await;
+    let link = QuicLink::connect(h.to, &h.print, token).await.expect("the link");
+    let stream = link.open(false).await.expect("a stream, dialled");
+    let until = std::time::Instant::now() + Duration::from_secs(10);
+    let pid: i32 = loop {
+        if let Some(pid) = std::fs::read_to_string(&pid_file).ok().and_then(|s| s.trim().parse().ok()) {
+            break pid;
+        }
+        assert!(std::time::Instant::now() < until, "the dialled command never started");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    };
+    // Its channel's end, then the link's: the helper goes.
+    drop(h.input.take());
+    link.close_now();
+    let ended = tokio::time::timeout(Duration::from_secs(15), h.child.wait()).await.expect("the helper ends").unwrap();
+    assert!(ended.success());
+    drop(stream);
+    let gone_by = std::time::Instant::now() + Duration::from_secs(5);
+    while std::path::Path::new(&format!("/proc/{pid}")).exists()
+        && std::fs::read_to_string(format!("/proc/{pid}/stat")).is_ok_and(|s| !s.rsplit(')').next().unwrap_or_default().trim_start().starts_with('Z'))
+    {
+        assert!(std::time::Instant::now() < gone_by, "the dialled child (pid {pid}) outlived its helper");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// QUIC `SCREEN` stream (`quic_wire::SCREEN = 3`): dispatches `olo-rex-link screen follow`

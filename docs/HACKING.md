@@ -17412,7 +17412,64 @@ very question; its dry runs only look; a service retired with none of
 the new helper's in its place is a failure, said as one; and a held
 service stops it at once. `host-upgrade --service-only HELPER` is the
 service's step alone (`the_upgrade_tool_hands_a_service_over_in_one_step`
-runs the whole tool against a release folder made for it). **What ends it
+runs the whole tool against a release folder made for it). **One upgrade
+at a time, of the service it saw** (Astra's third review, its 16 to 18
+and 36; 2026-11-28): the tool holds `~/.local/state/olo/host-upgrade.lock`
+for its whole run (a second waits for it, woken by the lock itself, fifteen
+minutes at most), asks a service to retire by its pid (`retire
+--expect-pid PID`, refused with 75 by a service that is another by then,
+nothing done; `ping` says `expects`), asks a running service itself, at
+the socket it listens on (its own descriptors say which), with `ping` in
+the service's own protocol, its pidfd and its very file (`/proc/PID/exe`)
+held open first: no helper is run to ask it, so no service takes the
+asking for a later build's (round 2; it was run as `/proc/self/fd/N`
+before), finds a service whose file was taken away since it started (it
+was "reported
+absent" and left running), and is never kept waiting thirty seconds by a
+retire that was refused: status 75 (it hands itself over) is waited on,
+any other with the service still there is a failure said as one
+(`the_tool_takes_over_a_service_whose_file_is_gone_one_at_a_time`). And
+(round 1, 2026-11-28): a service that runs and can't be asked is a
+failure said as one, never "nothing to do"
+(`a_service_that_cant_be_asked_fails_the_upgrade`); `--expect-pid` is read
+strictly (a value, or code 2) and checked as the request comes in, before
+any handover, so a later build's asking is refused too where the pid isn't
+the service's; the tool waits for the service's end on a pidfd opened as
+it was found, by the monotonic clock, never on a number another process
+can have by then; a retire answered "handed over since" is looked at again
+through the new service's own file, never asked through the new helper;
+and with `--even-if-held` the services it starts are the new helper's,
+the hold passed (`OLO_REX_AGENTS_EVEN_IF_HELD`). The `serving-build`
+marker says the file's device and inode on its second line, and a held
+build is started only while it is still that file, through that very
+file (`/proc/self/fd/N`, held open across the spawn, never its name
+again). And (round 2, 2026-11-29): `--expect-pid` said twice is refused
+(code 2), and a retire of a later protocol than the service's (69), each
+before anything is done; past its hold with no successor named, the
+hold's word for its build goes as the retirement is committed, never as
+it is asked, stays where the retirement is undone, and where it can't be
+taken away the retire is told so (every failure to write it is in the
+log). The tool pins each service it finds (its pidfd, then its very
+file) before it asks it anything, asks the one listening (its own
+descriptors say which socket) itself, in the service's protocol, never
+through a helper an older service could take for a later build's (a dry
+run handed one over), gives `--expect-pid` always (a service of before
+passes the word over; given only where the service said `expects`, a
+newer one in an older one's place since was retired unguarded), waits
+on a retire the service's own budget for it (130 s: its drain and its
+wait for the outcome), looked at again once spent, and says a service
+it couldn't pin unverified, never none
+(`a_retire_is_done_as_said_and_only_once_done`). And (round 3's last
+pass): a start past the hold that fails is a failure, said as one; with no
+Rex server nothing is started, and a hold's word left on disk is named as
+the build the next asker starts (`a_forced_start_that_fails_fails_the_upgrade`).
+The hold's word goes only once a retirement is done and its final save
+made; a successor named is opened `O_PATH` as it is checked and started
+through that, whatever is put at its name meanwhile, and one that doesn't
+start is said, never "handed over" (`a_named_successor_is_the_file_checked`,
+`a_retirement_ends_as_it_was_done`). The held build is opened `O_PATH`
+and its word read through a small non-blocking reader: a pipe at either
+name waits nobody (`a_pipe_in_the_place_of_the_held_build_never_waits`). **What ends it
 is in its log with its sender**: `SIGTERM`
 and `SIGINT` are held back before the runtime starts and read from a
 `signalfd` (`end_signals`), so the log says "told to end by SIGTERM from
@@ -20165,8 +20222,13 @@ quoted words moved choices between "this conversation" and "kept in
 settings". A yes for this once is only ever one of a list of whole
 labels, and only a key in brackets after it is a shortcut ("Yes
 (always)" read as one). The last answer's label is read to the foot. Reading a box is one pass over its rows
-(`the_cost_of_reading_a_box`: 13 µs a plain box; 78 µs one whose
-answers quote two hundred lines, 809 µs before). And Antigravity's "⋯ (19
+(`the_cost_of_reading_a_box`, release, 2026-11-29: 12.9 µs a plain box;
+69.5 µs one whose answers quote two hundred lines, 809 µs before). Its
+key, Auto Approve's timer, is what the box asks as read, word for word
+and digit for digit (question, tool, command, answers), its countdown and
+its mark no part of it: a box for `main2.rs` in the place of one for
+`main1.rs` is another box, its time its own (round 3,
+`auto_approve_times_each_box_by_its_own_words`). And Antigravity's "⋯ (19
 lines hidden)" is read with its brackets, which it never was, and only
 from its own line, never from words in a command:
 `ApprovalPrompt::folded_lines`)
@@ -30618,7 +30680,38 @@ the world": quinn, rustls with aws-lc, rcgen).
   no other: SSH vouches for both ends, and whoever else reaches the
   port can shake hands and no more (a stream begins with the token; one
   that doesn't closes the link). The helper lives while that SSH
-  channel is open or a link is up, and waits on no clock.
+  channel is open or a link is up, **and ends ten seconds after the app's
+  link has come and gone** (2026-11-28; seen three times on the rig,
+  `olo-rex-link … quic -- rex -S …` left on the far host after the app's
+  session was stopped, ended by hand): a session ended at once can leave
+  its SSH connection half open on the host for hours. A link that carried
+  the app's token, gone with no other up, starts that wait whatever the
+  channel says (`LINGER`; a link dialled again meanwhile, as
+  `screen_transport` does, finds it there; a stranger's link, another
+  token, starts nothing). And an app that makes no link within two
+  minutes of the helper's word ends it too. Neither clock runs while a
+  link is up. And it ends without its runtime being dropped: tokio's
+  reader of standard input is a blocking read on a thread of its own
+  that nothing cancels, and a runtime dropped waits for it, for ever with
+  the channel open (`the_apps_link_gone_ends_the_helper_whatever_its_channel_says`:
+  over in its 0.6 s test wait; before, still there at 40 s). What it counts
+  is the app's links (a link becomes the app's at its first token-checked
+  stream; a stranger's handshake counts for nothing), each turn from some
+  to none starting a wait of its own (a link dialled again and gone keeps
+  no part of the wait before it), the first-link deadline used once; and
+  at its end it lets its streams end, four seconds at most, its runtime
+  shut down within half a second (round 1: a quiet dial's child outlived
+  it; the deadline spun once spent). A wait ends the helper only at its
+  own turn: a link come and gone as it ran out, not yet heard by the
+  loop, is given a wait of its own (`at_lingers_end`); the first deadline
+  isn't looked at once the app's link has been; and a stream's dialled
+  child ends with its own link, lost or closed, whatever keeps the
+  helper for another (round 2, 2026-11-29,
+  `a_wait_ends_the_helper_only_at_its_own_turn`,
+  `a_lost_links_child_ends_while_another_link_keeps_the_helper`). With
+  the channel ended, a link up of any kind keeps it no longer than the
+  wait or the first deadline: an app's own link dialled again has no
+  token-checked stream yet when it is up.
 - *What goes over it.* Every stream to the host's Rex server opened
   while it is up (`SshSessionPool::open_rex_channel`): each a QUIC
   stream that the helper joins to a `rex … dial-stdio` of its own (as
@@ -30903,7 +30996,19 @@ to set them up").
   Codex's and the Antigravity CLI's: each one's settings file, its
   instructions (`CLAUDE.md`, `AGENTS.md`, `GEMINI.md`), key bindings,
   and its folders of skills, agents, commands, output styles and
-  prompts (not Olo's own skill; not a repository's `.git`; a file over
+  prompts, Antigravity's global rules and skills among them
+  (`~/.gemini/config/rules`, `~/.gemini/config/skills`, which it reads
+  in every workspace; never the hooks there, which run this computer's
+  programs) (not Olo's own skill, nor Olo's own rule there,
+  `rules/olo-rex.md`, which each host is given by its helper; not a
+  repository's `.git`; a link that leads anywhere but into a carried
+  folder, past nothing a walk leaves out: one in Antigravity's rules to
+  the settings or the hooks beside them, or to a folder of keys, carried
+  those under its own name, round 2; walked by descriptor, each folder held
+  open, each link's place the kernel's word for what was opened and read
+  through it, what is left out judged by where a thing is, never by the
+  name it is reached by: Olo's own rule through a folder of another name
+  is left out too, round 3; a file over
   1 MB isn't a setting; 2,000 files and 32 MB at most). Never a
   sign-in, history, sessions or a cache (none is on the list); in a
   settings file, never an entry of the environment whose name looks
@@ -31524,8 +31629,22 @@ Rex server, as every Rex client offers its own
     asks each one question whose answer is only in the file):
     Claude Code, `CLAUDE.md` in its folder (`~/.claude`, or
     `CLAUDE_CONFIG_DIR`); Codex, `AGENTS.md` in its folder (`~/.codex`,
-    or `CODEX_HOME`; a person's `AGENTS.override.md` there is read
-    *instead*, and Olo's block then isn't); Antigravity, a rule file in
+    or `CODEX_HOME`; where a person's `AGENTS.override.md` there has
+    words in it, Codex reads it *instead*, an empty or blank one it
+    passes over: Codex 0.172's own word, `codex debug prompt-input`,
+    2026-11-28. Olo's block goes in the one Codex reads, and is never
+    what makes an override one: taken out of an override whose words
+    are gone, where alone it would hide the person's `AGENTS.md`;
+    `remove` takes it from both; an override is read once, through one
+    descriptor that never waits, a regular file of 1 MiB at most: one of
+    mode 0200, a FIFO, one too long is an error from status, install and
+    remove, never taken for none, round 1; and never written longer than
+    that: a person's with no room for Olo's block beside it is left as it
+    is, and said; `remove` reads both files before it writes either, and
+    room for one block past the most, so one an earlier build made longer
+    is cleaned; each batch line's file is its operation's own reading,
+    round 2; `remove` takes the block out of the override first and says
+    the file that failed, round 3); Antigravity, a rule file in
     its machine-wide folder, `~/.gemini/config/rules/olo-rex.md`, which
     it reads only with `trigger: always_on` in its front matter
     (without it the file is ignored; no variable moves that folder).
@@ -31537,7 +31656,25 @@ Rex server, as every Rex client offers its own
     block repaired to one; written by a temporary file and a rename).
     Antigravity's rule file is Olo's whole. Nothing is made for an
     agent whose own folder isn't on the machine, and a second install
-    writes nothing, not even the file's time.
+    writes nothing, not even the file's time. The folders an install
+    makes for Olo's pieces (`~/.gemini/config/rules`, `~/.agents/skills`
+    and their parents) are said in `~/.local/state/olo/agent-context-made`,
+    and `remove` takes those away again where nothing else is in them:
+    one that was there before stays, and one the person has put
+    something in. Each is said as Olo made it, by its own `mkdir` (never
+    by a look before and after, which took another installer's for Olo's),
+    with its device and inode (`PATH DEV INO`, parents first), under a
+    lock beside it; `remove` takes only one still that very folder, and a
+    record that can't be written is said (round 1). Only folders
+    something will go in are made: Antigravity's where it is on the host,
+    the shared skills' where Codex or Antigravity is and the bridge's
+    skill is there to put, so a host with Claude Code alone is given none,
+    not even for a moment; each is said by its identity read as it was
+    made, so one put in its place meanwhile is somebody's, left and never
+    said Olo's; and a lock or a record that can't be had stops `install`
+    whole (nothing made or written) and leaves every folder to `remove`,
+    said either way (round 2, 2026-11-29). What stays open: a folder
+    checked and then taken away by its name, and an inode used again.
   - *The bridge's skill where the others look*: Rex puts
     `olo-rex-bridge` in `~/.claude/skills`, which only Claude Code
     reads; Codex and Antigravity read `~/.agents/skills`. Where the
@@ -32253,7 +32390,27 @@ over.
   (`SshSessionPool::on_network_change`: the old network's connections
   leave the pool, whoever waits on them is told at once, and the
   forwarded agent's channel and the helper's link go with them, a link
-  refused on the old network tried again on the new). The pool lets go
+  refused on the old network tried again on the new). They are ended
+  from this side: each connection's transport is cut (`Severable`,
+  `Cut::sever`: its reads end, its writes fail, whatever its driver
+  waits on), never only asked to disconnect, which waited in a queue the
+  driver doesn't read during a key exchange or while data waits for
+  window; and a live QUIC link let go of is closed at once
+  (`close_now`), so a stream still open on it ends too (round 1,
+  `a_network_change_ends_a_connection_its_driver_cant_take_a_word_for`,
+  `a_link_let_go_of_ends_its_open_streams`). What is let go of is what
+  was had before the change, by its generation, never by the host's name
+  (round 2, 2026-11-29): the pool, link and forwarded agent's channel (kept
+  with the network it was had on) of before the change's number was set,
+  so a change that waited never takes what a later change's new
+  connection made, nor a link begun during it
+  (`a_network_change_lets_go_only_of_what_was_had_before_it`). A helper
+  that is no longer the host's has its link ended, its streams with it,
+  not only its keeper let go of (`set_helper`, and the next stream that
+  meets it). A lookup checks the helper and pool it read again under the
+  locks an eviction takes, and looks again where either changed: a newer
+  link is never taken for stale and closed
+  (`a_lookup_that_read_before_a_change_never_closes_the_newer_link`). The pool lets go
   of a target's connections once a network, however many saved hosts
   reach that account (the second to say it let go of what the first
   had made on the new one); an agent's channel had on a network since
@@ -32795,7 +32952,41 @@ agents through the night, could not move to it.
   service at a time (a lock); a service of an earlier build hands over
   to a later one's at the first command of that build (`PROTO`): it
   finishes what it is doing, writes what it knows and ends, the children
-  untouched.
+  untouched. **`list` keeps every live child through a handover**, with
+  its name, state, tab and conversation's id the moment after, so no
+  launcher keeps a reading of its own of a child's process to know it is
+  still there (the ShiftUp lead's 31; said in the bridge's skill, and
+  `a_later_build_takes_over_and_kept_children_are_adopted` compares
+  every child's row before and after). Each child's approval boxes are
+  numbered on from the registry's own record of them
+  (`SubagentRegistry::boxes`: the last number given and the box standing
+  open, with when it opened), not from the event log's last 2,000
+  events alone: an open box keeps its number and its time across a
+  restart however far the log has gone on, and a later box is never
+  numbered as an earlier one was. A box stands through a reading with
+  nothing on it (a repaint between two seconds of its countdown: there is
+  nothing to answer then, and its number and opening are kept); only the
+  agent seen elsewhere or another box ends it, and the record says so at
+  once (`box_finish`, `box_gone`); an adopted box not seen again yet is
+  open in it too. The build before's key adopts its box
+  (`state::legacy_box_hash`, every digit of the question aside), an event's
+  `opened_at` is kept where that event wins, its deadline is the reading's
+  that first said its clock (a still frame read again moves nothing) and
+  none once a whole reading says none, and a child's record goes with it
+  from the registry (round 1). A box taken up is that box, with its key
+  and its deadline (round 2, 2026-11-29): the record keeps the hash its
+  events were told by (`OpenBox::key_hash`: the build before's, where
+  its key took it up) and its CLI's deadline as last read
+  (`blocks_at_ms`), so a `--box` key a watcher had before a restart or a
+  handover is the same box's after it, a question with digits in it
+  too, and a refresh, a standing check and the first event here say it
+  alike (`LookedBox::dedupe_key`); the build before's key takes up only
+  the box that build recorded (its question, command and answers'
+  labels: never an edit of `main2.rs` for one of `main1.rs`); a box's own
+  key is its question to the digit (`(blocked in 1:53)` and `1:52` are
+  two); and one not seen at the last reading is kept, its key and
+  deadline with it (`a_box_taken_up_is_that_box_with_its_key_and_its_deadline`,
+  `a_box_not_seen_at_the_last_reading_is_kept`).
 - *The app follows* (`hub.rs`, `follow_agents`): as a host connects it
   runs `olo-rex-link agent follow` there (locally, or over the host's
   SSH connection) and reads a line a frame (`wire::Frame`): everything
@@ -32803,6 +32994,68 @@ agents through the night, could not move to it.
   is the app's whole knowledge of children (`HubState::subagents`, no
   file of its own): they are all there the moment a host connects,
   however long they ran unseen. A service that goes is followed again.
+  **A follower that asks is told each escalation** (`agent follow
+  --escalations`, `wire::CAP_ESCALATION`; 2026-11-28, Astra R2 #3: a
+  shared minder's escalation of a worker's still-open approval reached no
+  follower, so Rex showed nothing while the worker's own approval stayed
+  kept back as the minder's): a line of its own beside the frames
+  (`wire::Told::Escalation`: the event whole, its `seq` the cursor to watch
+  on from, its `parent_window_id` and `ancestor_windows` whose it is),
+  written as the event is, once. Not a kind of `Frame` (the app's reading
+  of frames knows every kind of them), and only to a follower that asked:
+  one of before is sent frames alone, and a helper of before passes the
+  word over. Rex's showing of it is the app's to do. A child's follower,
+  or one in a lead's pane, is told only its own subtree's (a host-wide
+  asker, the desktop's, all of them); one that falls behind is caught up
+  from the event log, in order, and where the log has moved past some of
+  them it is told so, `{"t":"gap","after":N}`, its cursor to watch on from
+  (`wire::Told::Gap`; round 1). **A follower is told what its pane may
+  see** (round 2, 2026-11-29): its frames as its escalations, a snapshot
+  of its own subtree, an agent of it, a record gone of one it was shown
+  (`FollowScope`, `Service::scoped_frame`); a pane or a session that
+  can't be found is told nothing (75: it asks again, and is), never
+  everything; a child's following ends with the child; and its cursor
+  goes past every escalation it receives, its own or not, so one left
+  behind by others' is never a gap (`a_follower_is_told_what_its_pane_may_see`,
+  `a_followers_cursor_goes_past_every_escalation`). A pane's window is
+  known from a reading of its session that could be made, or that nothing
+  has changed since: an old map the server can't give again verifies
+  nothing; and a pane's following keeps its block, read again where the
+  session changed, ending once the pane is in another window
+  (`a_follower_is_scoped_by_a_fresh_reading_of_its_pane`).
+  **A delivery that moves a watcher's watermark is kept for its receipt**
+  (`wire::CAP_RECEIPT`, `ack TOKEN` on the same connection): a standing
+  prompt caught up, an event from the ring, one found on the screens alike,
+  held under the same lock that moved the watermark, written once the
+  receipt is in (the accounting that holds a handover kept until then, the
+  write's 10 s and `receipt_within` at most), and put back to be told again
+  where none comes. A receipt is its words and its newline, read no
+  further; one unended is none, and an answer of the client's that is
+  unended is lost to it too. The token is the wire's: never in what is
+  printed. The CLI and the desktop's `agent request` give it only once what
+  they were told is on their output, flushed
+  (`every_delivery_is_kept_for_its_receipt_until_it_is_passed_on`).
+  A minder's deliveries are kept for theirs alike (round 2, 2026-11-29):
+  its roster and rules updates, its children's states (`Moved::Minding`,
+  `Moved::Seen`), the rules revision a delivery tells let go of once its
+  receipt is in, never before; one delivery a watermark at a time, the
+  next told once that one's receipt is in or lost, so two in flight never
+  write one's watermark for both; a delivery lost and then rolled out of
+  the ring is told again from the cursor first asked, one lost from a
+  watch with no cursor too, and one whose receipt was still out when its
+  service was killed is told again by the next (each watermark saved as
+  it stood before the delivery). And (round 3's last pass): a prompt held
+  for a watcher's receipt is passed over by the ring's own look, so a
+  sibling's event after it is told; the pair is checked again under the
+  lock that moves the watermark, so two askings at once tell it once; a
+  watch that times out meanwhile is given a cursor before the held prompt;
+  and a minder's leave to answer a prompt (`State::told`) is given when
+  its receipt comes, the box, the minding and the rules the same still,
+  never as it is told (`a_held_prompt_holds_back_no_sibling_and_no_cursor_passes_it`,
+  `two_askings_at_once_are_told_one_prompt_once`). A turn's wait asked of a service of before that doesn't
+  know `--watcher` is asked again without it
+  (`a_receipt_holds_across_a_second_asking_the_ring_and_a_restart`,
+  `a_minders_deliveries_are_kept_for_their_receipts`).
   The window's Stop asks the service (`stop_subagent`); `rex do
   olo.agent.…` (and an `olo` from before the service) is passed to it
   (`ask_agents`, `agent request`), so the commands answer the same
@@ -32910,7 +33163,57 @@ agents through the night, could not move to it.
   same exact identity is what `approve` itself checks before a second
   Enter, and what an approval's event is told once by: the screen's own
   key for a dialog has every digit aside, so `sleep 5` and `sleep 9`
-  were one box to both. A question is answered by what a
+  were one box to both. **A box's countdown is no part of it**
+  (`olo_agent_screen::AutoBlock`, 2026-11-28; the ShiftUp lead's 29:
+  "`approve copyweb no` aborted ('approval dialog changed during
+  navigation') on a box whose countdown line is redrawn every second: a
+  dialog's identity is its call and its choices, never its countdown"):
+  Claude Code's "⚠ Claude Code will automatically block this request in
+  1:50, to avoid holding up an unattended session" is found row by row
+  (a narrow pane wraps it onto two or three, each row the sentence's own
+  words or its clock) and set aside before the box is read, so it never
+  becomes its command's last line or the rest of its last answer (where
+  it stood right under "3. No", the No read as `no_always`, and `approve
+  --no` had no plain No to choose). Its clock is read all the same
+  (`ApprovalPrompt::auto_block_secs`), and every approval told says
+  **when its box opened and when its CLI will refuse it by itself**
+  (`opened_at`, `auto_block_at`, unix ms; the lead's 28): when the
+  service first saw it, and the latest reading's clock from then (null
+  where the box says nothing of one). Between two arrows of an answer by
+  meaning, a frame read with no box on it while the agent is nowhere
+  else (a redraw caught half drawn) is read once more as the next
+  output lands, for 600 ms at most, before the box is taken for gone.
+  `a_box_that_counts_down_is_one_box_and_says_when_it_ends` (stand-ins)
+  and `a_countdown_is_no_part_of_its_box` (the reader) try both. It is
+  that sentence only ("automatically block this request in" and a clock),
+  only in the box asking now (from the rule over its question), and only
+  at the column of the box's own words: a line of a command in its words
+  is the command's, and one left higher by a box before lends a new box
+  no clock (round 1). And (round 2, 2026-11-29) it is that sentence word
+  for word, its clock a clock, the ⚠ optional: a row is set aside only
+  where it is all of the sentence's own words; read for Claude Code
+  alone; never a row of a dashed command block (`╌╌╌╌`); a question
+  wrapped onto two rows is read whole, above its answers, from its first
+  row; and an empty field is one: Claude Code's suggestion by its
+  `<…>` placeholder, Codex's by blank rows down to its status line,
+  never a draft with a blank second line (`the_box_is_read_by_its_own_words_alone`).
+  A question asked in a conversation's file is told while it stands
+  (round 2): a working indicator redrawn over it, a call beside the
+  question at work, is read again with the file before Working takes
+  its place, for followers and a later snapshot alike; a watch for a
+  question with no cursor reads it over a working screen as `status`
+  does, every child of a scan by one inspection, within the watch's own
+  time; it is told once for a redraw (its dedupe kept), each output under
+  the indicator read again with the file, one confirmation at a time, so
+  an answer given there ends it, and Working is told for it with no event
+  written (`a_question_under_a_working_indicator_is_told_once_and_ends_with_its_answer`); Antigravity's answer names its call by the call's own id (an
+  answer to a call no longer waiting answers nothing), a question open
+  beside a running call still waits; and one list says which tools ask
+  (`state::is_question_tool`: Codex's `request_user_input` with Claude
+  Code's and Antigravity's)
+  (`a_question_asked_in_the_file_alone_is_told_alike_everywhere`,
+  `a_question_beside_an_answered_call_still_waits`). A
+  question is answered by what a
   choice means, wherever it stands (`approve --once | --session | --no`,
   `spec::Answer`): the one choice of that kind, the mark seen on its very
   label before Return (and aborting cleanly without sending Escape if the
@@ -33837,6 +34140,13 @@ agents through the night, could not move to it.
   once in its log), one that speaks what it doesn't is told why it
   can't be answered (69), and `agent retire` is refused without
   `--even-if-held` (`tools/dev/host-upgrade --even-if-held` passes it).
+  **It holds the build, running or not** (2026-11-28): each service says
+  the file it runs as it begins to serve (`serving-build` in its folder,
+  `wire::SERVING_BUILD`), and while the hold is there an asker that finds
+  none running starts that build, not its own, where its file is still
+  there (the account's, a program): a held service that ended by itself
+  was started again by whichever build asked next
+  (`a_held_service_that_ended_is_started_again_as_the_held_build`).
   Before, the hold held only that tool, and a desktop that upgraded and
   connected replaced the service of a host with twenty agents at work,
   twenty minutes before the time their lead had been given (2026-11-26,
@@ -34342,7 +34652,29 @@ the library's headers: its callbacks were registered by the address of
 a local variable; a search outlived its terminal; snapshots, pictures,
 grids and scrollback had no bounds (`limits.rs` has them now: 256 MiB of
 the engine's heap a pane, 128 MiB of snapshot, 64 MiB a picture, 4096
-cells an axis).
+cells an axis). **What a program draws now is read from the active
+screen** (`GhosttyTerminal::active_row_text`, Ghostty's active point,
+beside `viewport_row_text`; 2026-11-28): a pane scrolled up into its
+history shows history in its viewport, and an agent run with its
+full-screen mode off, scrolled up while its question waited, had no
+question as far as Auto Approve, Keep It Going and Activity could tell.
+And a question taller than the rows read is read back to
+(`active_bottom_text(LEAST, ENOUGH)`: the last LEAST rows, LEAST more at
+a time while ENOUGH says it isn't, never past the screen's top), with
+`olo_agent_screen::question_above` as ENOUGH's word: answers under no
+question of their own (a code review's 19: two wrapped answers put the
+question 35 rows over its footer in a 60-row pane). A screen that won't
+hold still while it is read back is read whole, once, under the lock,
+after four tries, and ENOUGH asked of that one screen with no lock held
+(round 2, 2026-11-29: rows of two screens were joined, a question of one
+over the answers of another). Measured on release
+builds, a 160 × 60 pane: 30 rows of the viewport joined 117.2 µs, of the
+active screen 117.1 µs, `active_bottom_text(30)` enough at once 116.9
+µs, back to a question 35 rows up 234.9 µs (only where answers stand with
+no question over them); `question_above` 1.5 to 1.8 µs a reading. No
+timer, nothing at rest: a reading is made where it always was, on a
+change (`agent_foot_cost`, `the_cost_of_reading_a_box`). Rex's own reading
+of a pane (`BlockRuntime::screen_bottom`) is the app's to move to them.
 
 **Testing.** `OLO_REX_DEMO=1` starts an isolated demo workspace (no real
 Rex socket touched; used by `tools/dev/ui-lint --tiles`; with

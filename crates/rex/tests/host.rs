@@ -16,6 +16,37 @@ use olo_rex_client::{
 };
 use zeroize::Zeroizing;
 
+/// What a control connection went over, said as a measurement says it:
+/// an SSH host's, over the helper's own link (UDP) where it is up, else
+/// over SSH; a server reached otherwise, over that (a `unix://` address,
+/// as `tools/dev/rex-slow/try.py timed` gives, has no SSH target to ask
+/// of: parsed as one, it panicked before a letter was timed).
+async fn over_what(endpoint: &olo_rex_client::RexEndpoint, pool: &SshSessionPool) -> &'static str {
+    use olo_rex_client::RexEndpoint;
+    match endpoint {
+        RexEndpoint::Ssh { target, .. } => {
+            if pool.linked(target).await {
+                "over the helper's own link (UDP)"
+            } else {
+                "over SSH"
+            }
+        }
+        RexEndpoint::Unix(_) | RexEndpoint::Local { .. } => "over Unix socket",
+        RexEndpoint::Http { .. } | RexEndpoint::Https { .. } => "over HTTP",
+    }
+}
+
+/// A connection's way is said by its address, and a host's link asked
+/// of an SSH host alone: never a parse of a `unix://` address as one.
+#[test]
+fn what_a_connection_goes_over_is_said_for_every_address() {
+    let pool = Arc::new(SshSessionPool::default());
+    let said = |address: &str| block(over_what(&olo_rex_client::RexEndpoint::parse(address, pool.clone(), None).expect("an address"), &pool));
+    assert_eq!(said("unix:///var/tmp/no-such-rex.sock"), "over Unix socket");
+    assert_eq!(said("ssh://you@dev-box:22"), "over SSH", "no link up to a host never reached");
+    assert!(SshTarget::parse("unix:///var/tmp/no-such-rex.sock").is_err(), "(what panicked: a Unix address is no SSH target)");
+}
+
 /// Trusts no host it doesn't know and answers no question.
 #[derive(Debug)]
 struct Nobody;
@@ -224,9 +255,12 @@ fn typing_over_the_link_is_timed() {
         let (stream, host) = endpoint.connect_control_stream().await.expect("the host's Rex server is reached");
         let (ctrl, _events) = ControlClient::connect(stream, &host, ClientIdentity::a_test(), None).await.expect("the control connection");
         // (The helper's own link over UDP, where the helper put there
-        // has it and UDP gets through: `OLO_REX_QUIC=no` for without.)
-        let linked = pool.linked(&SshTarget::parse(&address).expect("an ssh:// address")).await;
-        println!("the control connection was up {} ms after it was asked for, {}", began.elapsed().as_millis(), if linked { "over the helper's own link (UDP)" } else { "over SSH" });
+        // has it and UDP gets through: `OLO_REX_QUIC=no` for without.
+        // Asked of an SSH host alone: a `unix://` address, as
+        // `tools/dev/rex-slow/try.py timed` gives, has no SSH target, and
+        // parsing it as one panicked before a letter was timed.)
+        let over = over_what(&endpoint, &pool).await;
+        println!("the control connection was up {} ms after it was asked for, {over}", began.elapsed().as_millis());
         let in_order = ctrl.keeps_typing_in_order();
         println!(
             "{}",

@@ -362,11 +362,13 @@ pub struct Live {
     pub latest_event: Option<SubagentEvent>,
     /// The `event_gen` at which `latest_event` was confirmed and recorded.
     pub(super) latest_event_gen: u64,
-    /// Adopted pre-handover approval box `(number, hash32)` restored from the
-    /// event log in `reconcile()` so a standing box #2+ keeps its original
-    /// content dedupe key (`box:b{n}-{hash}`) across handover while minting a
-    /// fresh generation-specific `--box` key (Astra R2 #5).
-    adopted_box: Option<(u64, u32)>,
+    /// Adopted pre-handover approval box ([`AdoptedBox`]) restored in
+    /// `reconcile()` (from the registry's own record of the child's boxes,
+    /// `SubagentRegistry::boxes`, or else the event log) so a standing box
+    /// #2+ keeps its original content dedupe key (`box:b{n}-{hash}`), its
+    /// opening time and its deadline across handover while minting a fresh
+    /// generation-specific `--box` key (Astra R2 #5).
+    adopted_box: Option<AdoptedBox>,
     /// Consecutive standing-probe RPC failures and earliest backoff retry instant
     /// so a persistently unreadable pane never turns `watch` into a 250 ms spin
     /// loop or starves healthy siblings (Astra R2 #6 & #21).
@@ -406,6 +408,85 @@ struct BoxNow {
     service_gen: u64,
     incarnation: u32,
     answered: bool,
+    /// When the service first saw it (unix ms): when it opened, as far
+    /// as anyone here can know (the ShiftUp lead's item 28).
+    opened_ms: u64,
+    /// When its CLI says it will refuse it by itself (unix ms), as the
+    /// latest reading of it says (Claude Code's "will automatically
+    /// block this request in 1:50": `ApprovalPrompt::auto_block_secs`
+    /// from the reading that first said what it says now). None where it
+    /// says nothing of it.
+    blocks_at_ms: Option<u64>,
+    /// The seconds that reading said: read again unchanged, its deadline
+    /// is the same one (round 1: a still frame read twice moved it on).
+    blocks_secs: Option<u32>,
+    /// The hash its events are keyed by (`box:b{n}-{hash}`): its own, or
+    /// the build before's where it was taken up by that build's key, so
+    /// what that build told of it is the same box still (round 2).
+    dedupe_hash: u32,
+}
+
+/// What a service before this one recorded of a box it told as open:
+/// its question, the command its box showed and its answers' labels.
+/// A box taken up by the build before's key must be this very box, that
+/// key setting every digit of its question aside (round 2: an edit of
+/// `main2.rs` took up the number of one of `main1.rs`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct RecordedBox {
+    question: String,
+    command: Option<String>,
+    labels: Vec<String>,
+}
+
+impl RecordedBox {
+    fn of(approval: &Value) -> Option<Self> {
+        Some(Self {
+            question: approval["question"].as_str()?.to_owned(),
+            command: approval["screen_command"].as_str().map(str::to_owned),
+            labels: approval["choices"].as_array().map(|c| c.iter().filter_map(|c| c["label"].as_str().map(str::to_owned)).collect()).unwrap_or_default(),
+        })
+    }
+
+    fn is(&self, ap: &olo_agent_screen::ApprovalPrompt) -> bool {
+        self.question == ap.question
+            && self.command.as_deref().is_none_or(|c| Some(c) == ap.command.as_deref())
+            && (self.labels.is_empty() || self.labels.iter().map(String::as_str).eq(ap.choices.iter().map(|c| c.label.as_str())))
+    }
+}
+
+/// A box a service before this one left standing open, taken up when it
+/// is seen again ([`Live::restore_boxes`], [`Live::box_after`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct AdoptedBox {
+    number: u64,
+    /// Its hash as its key says it, low 32 bits: this build's
+    /// (`state::box_hash`) or the build before's (`state::legacy_box_hash`).
+    hash: u32,
+    opened_ms: u64,
+    /// Its deadline as last told (unix ms).
+    blocks_at_ms: Option<u64>,
+    /// The hash its events are keyed by, where that isn't `hash`.
+    key_hash: Option<u32>,
+    /// What its event recorded of it, where there is one.
+    recorded: Option<RecordedBox>,
+}
+
+impl AdoptedBox {
+    /// One as an event of this build's logged it: its number, hash and opening.
+    #[cfg(test)]
+    fn logged(number: u64, hash: u32, opened_ms: u64) -> Self {
+        Self { number, hash, opened_ms, blocks_at_ms: None, key_hash: None, recorded: None }
+    }
+
+    fn of_open(open: olo_rex_link::agents::OpenBox) -> Self {
+        Self { number: open.number, hash: open.hash, opened_ms: open.opened_ms, blocks_at_ms: open.blocks_at_ms, key_hash: open.key_hash, recorded: None }
+    }
+
+    /// Whether `ap` is this box (its hash `what`): by this build's identity,
+    /// or by the build before's with what was recorded of it.
+    fn is(&self, ap: &olo_agent_screen::ApprovalPrompt, what: u64) -> bool {
+        self.hash == what as u32 || (self.hash == state::legacy_box_hash(ap) as u32 && self.recorded.as_ref().is_some_and(|r| r.is(ap)))
+    }
 }
 
 impl BoxNow {
@@ -418,7 +499,7 @@ impl BoxNow {
     }
 
     fn as_looked(self) -> LookedBox {
-        LookedBox { key: self.key(), number: self.number, hash: self.hash, answered: self.answered }
+        LookedBox { key: self.key(), number: self.number, hash: self.hash, answered: self.answered, opened_ms: self.opened_ms, blocks_at_ms: self.blocks_at_ms, dedupe_hash: self.dedupe_hash }
     }
 }
 
@@ -429,6 +510,22 @@ pub struct LookedBox {
     pub number: u64,
     pub hash: u64,
     pub answered: bool,
+    /// When it was first seen (unix ms).
+    pub opened_ms: u64,
+    /// When its CLI will refuse it by itself (unix ms), where it says.
+    pub blocks_at_ms: Option<u64>,
+    /// The hash its events are keyed by ([`BoxNow::dedupe_hash`]).
+    pub dedupe_hash: u32,
+}
+
+impl LookedBox {
+    /// What its events are deduplicated by: `box:b{n}-{hash}`, with the
+    /// hash they were told with (the build before's, for a box taken up
+    /// by its key: a refresh of its event, its standing check and its
+    /// first event here are the same box's, not another's).
+    pub fn dedupe_key(&self) -> String {
+        format!("box:b{}-{:08x}", self.number, self.dedupe_hash)
+    }
 }
 
 /// A showing-scoped list suppression entry with no wall-clock expiry.
@@ -481,6 +578,20 @@ pub(super) fn is_positively_elsewhere(cls: &ScreenClassification) -> bool {
         && (cls.in_turn || cls.summary.as_deref() == Some(state::AT_PROMPT))
 }
 
+/// What an approval as it is told (`approval_to_json`) says of the box
+/// it is: its key (`box`), when the service first saw it (`opened_at`,
+/// unix ms) and when its CLI says it will refuse it by itself
+/// (`auto_block_at`, unix ms: Claude Code's "will automatically block
+/// this request in M:SS", as last read; null where it says nothing of
+/// it). The ShiftUp lead's item 28: "when the box opened, and when its
+/// CLI will refuse it by itself … so nobody counts it from a
+/// transcript".
+pub(super) fn stamp_box(told: &mut Value, boxed: Option<&LookedBox>) {
+    told["box"] = json!(boxed.map(|b| &b.key));
+    told["opened_at"] = json!(boxed.map(|b| b.opened_ms).filter(|ms| *ms > 0));
+    told["auto_block_at"] = json!(boxed.and_then(|b| b.blocks_at_ms));
+}
+
 /// The box `ap` is, where it is the one held as standing: its key, number,
 /// hash and whether its answer has been written. Read-only.
 fn peek_box(live: &Live, ap: Option<&olo_agent_screen::ApprovalPrompt>) -> Option<LookedBox> {
@@ -519,9 +630,14 @@ impl Live {
                 if self.adopted_pending && self.survey == SurveyState::Idle {
                     self.adopted_pending = false;
                 }
-            } else if !self.navigating && !self.box_now.is_some_and(|b| b.answered) {
-                self.box_now = None;
             }
+            // (A reading with no box on it and nothing to say where its
+            // agent is, a repaint between two seconds of a countdown, is
+            // nobody's word that the box went: none to answer now, and the
+            // box that stood keeps its number and opening for the reading
+            // that shows it again. Only the agent seen elsewhere, or
+            // another box in its place, ends it. Astra, round 1: it was
+            // numbered again, its key gone from under its supervisor.)
             return (None, retired_answered);
         };
         let what = state::box_hash(ap);
@@ -531,25 +647,57 @@ impl Live {
         if self.list_skip.is_some_and(|skip| !skip.matches(ap)) {
             self.list_skip = None;
         }
+        // (What its countdown says, anchored to the reading that first
+        // said it: the same clock read again is the same deadline, never a
+        // later one; a clock that says another second is read from now;
+        // and a whole reading of the box with no countdown on it says none.
+        // Astra, round 1: a still frame read twice moved it on, and one
+        // gone from the box stayed.)
+        let now = now_unix_ms();
+        let blocks = |cur: Option<BoxNow>| -> Option<u64> {
+            let secs = ap.auto_block_secs?;
+            match cur {
+                Some(c) if c.blocks_secs == Some(secs) && c.blocks_at_ms.is_some() => c.blocks_at_ms,
+                _ => Some(now + u64::from(secs) * 1000),
+            }
+        };
         let cur = match self.box_now {
             Some(cur) if cur.hash == what => cur,
             Some(cur) if cur.answered && cur.prompt_hash == ph => cur,
             _ => {
-                let number = match self.adopted_box.take() {
-                    Some((ad_n, ad_hash)) if ad_hash == (what as u32) => {
-                        self.boxes = self.boxes.max(ad_n);
-                        ad_n
+                // (A box a service before this one logged as open is taken up
+                // by this build's identity, or by the build before's with what
+                // its event recorded of it: `AdoptedBox::is`. Taken up, it
+                // keeps its number, its opening, the hash its events are keyed
+                // by and its deadline, where its box still says one: round 2.)
+                let (number, opened_ms, dedupe_hash, told_deadline) = match self.adopted_box.take() {
+                    Some(ad) if ad.is(ap, what) => {
+                        self.boxes = self.boxes.max(ad.number);
+                        let key_hash = ad.key_hash.unwrap_or(ad.hash);
+                        (ad.number, if ad.opened_ms > 0 { ad.opened_ms } else { now }, key_hash, ad.blocks_at_ms)
                     }
-                    Some((ad_n, _)) => {
-                        self.boxes = self.boxes.max(ad_n) + 1;
-                        self.boxes
+                    Some(ad) => {
+                        self.boxes = self.boxes.max(ad.number) + 1;
+                        (self.boxes, now, what as u32, None)
                     }
                     None => {
                         self.boxes += 1;
-                        self.boxes
+                        (self.boxes, now, what as u32, None)
                     }
                 };
-                let cur = BoxNow { hash: what, prompt_hash: ph, choice_count: choices, number, service_gen, incarnation, answered: false };
+                let cur = BoxNow {
+                    hash: what,
+                    prompt_hash: ph,
+                    choice_count: choices,
+                    number,
+                    service_gen,
+                    incarnation,
+                    answered: false,
+                    opened_ms,
+                    blocks_at_ms: if ap.auto_block_secs.is_some() { told_deadline.or_else(|| blocks(None)) } else { None },
+                    blocks_secs: ap.auto_block_secs,
+                    dedupe_hash,
+                };
                 self.box_now = Some(cur);
                 if adopted {
                     self.list_skip = Some(ListSkip::from_box(cur));
@@ -557,10 +705,73 @@ impl Live {
                 cur
             }
         };
+        let at = blocks(Some(cur));
+        let cur = if at != cur.blocks_at_ms || ap.auto_block_secs != cur.blocks_secs {
+            let moved = BoxNow { blocks_at_ms: at, blocks_secs: ap.auto_block_secs, ..cur };
+            self.box_now = Some(moved);
+            moved
+        } else {
+            cur
+        };
         if adopted {
             self.adopted_pending = false;
         }
         (Some(cur.as_looked()), false)
+    }
+
+    /// A child taken over (`reconcile`) goes on with its boxes where the
+    /// service before left them: `logged`, the box its last recorded
+    /// event says stood (`box:b{n}-{hash}`, where that event is still in
+    /// the log's ring); `kept`, the registry's own record of them
+    /// (`SubagentRegistry::boxes`), which no number of later events puts
+    /// out of it (#23: numbers went back to 1 once the ring had moved
+    /// on, and an open box lost its number and its time). Numbers go on
+    /// from the highest given; the box that stood open keeps its number
+    /// and when it opened, should it still stand. The record is written
+    /// as each box comes and goes, and the log as each is told: where the
+    /// log has told of a later box than the record's last (a write that
+    /// hadn't landed when the service before was killed), the log's is
+    /// the box that stood; otherwise the record's (none, where its last
+    /// box had gone).
+    fn restore_boxes(&mut self, logged: Option<AdoptedBox>, kept: Option<olo_rex_link::agents::BoxSeq>) {
+        let kept_last = kept.map_or(0, |k| k.last);
+        self.boxes = self.boxes.max(kept_last);
+        let from_record = kept.and_then(|k| k.open).map(AdoptedBox::of_open);
+        self.adopted_box = match (logged, from_record) {
+            // (With when it opened, as its event says: Astra, round 1.)
+            (Some(logged), _) if logged.number > kept_last => {
+                self.boxes = self.boxes.max(logged.number);
+                Some(logged)
+            }
+            // (The record's, with what its event recorded of it where they
+            // are one box: the proof a box taken up by the build before's key
+            // needs, across a restart before it was seen again. Round 2.)
+            (Some(logged), Some(rec)) if logged.number == rec.number && logged.hash == rec.hash => {
+                Some(AdoptedBox { recorded: logged.recorded, blocks_at_ms: rec.blocks_at_ms.or(logged.blocks_at_ms), ..rec })
+            }
+            (_, rec) => rec,
+        };
+    }
+
+    /// What it has numbered of its boxes, as the registry keeps it
+    /// (`SubagentRegistry::boxes`).
+    /// The box adopted and not yet seen again stands open in it too:
+    /// written without it, a restart on the frame before it was seen lost
+    /// it (Astra, round 1).
+    fn box_seq(&self) -> olo_rex_link::agents::BoxSeq {
+        let open = self
+            .box_now
+            .map(|b| olo_rex_link::agents::OpenBox {
+                number: b.number,
+                hash: b.hash as u32,
+                opened_ms: b.opened_ms,
+                blocks_at_ms: b.blocks_at_ms,
+                key_hash: (b.dedupe_hash != b.hash as u32).then_some(b.dedupe_hash),
+            })
+            .or_else(|| {
+                self.adopted_box.as_ref().map(|ad| olo_rex_link::agents::OpenBox { number: ad.number, hash: ad.hash, opened_ms: ad.opened_ms, blocks_at_ms: ad.blocks_at_ms, key_hash: ad.key_hash })
+            });
+        olo_rex_link::agents::BoxSeq { last: self.boxes, open }
     }
 
     fn new() -> Self {
@@ -735,6 +946,14 @@ pub struct State {
     /// cursor bumped by `status`) without ever spin-looping on an already-seen
     /// standing prompt.
     pub watcher_seen: HashMap<(String, String), u64>,
+    /// Deliveries told and not yet known to have arrived, by their token
+    /// (`wire::CAP_RECEIPT`): the watermark each moved, in `watcher_seen`
+    /// for the service's own use (a second watch of the same watcher isn't
+    /// told it twice meanwhile) and never on disk, where the watermark
+    /// before it is written instead ([`MinderStateDisk::from_state`]).
+    pub pending_receipts: HashMap<u64, PendingReceipt>,
+    /// The last receipt token given.
+    pub receipt_seq: u64,
     /// By `minder_id`: exited agents whose exit has not yet been reported
     /// via `escalate`. Early shutdown after a report waits until all
     /// pending exits for this minder have been reported.
@@ -819,6 +1038,22 @@ pub(super) fn standing(
     (state, error, aborted)
 }
 
+/// The words a child is told with, standing as `state` ([`standing`]):
+/// where it asks a question its screen doesn't show (told from its
+/// conversation's file alone, the screen at rest), what the call that
+/// asks says (`question_of_tools`: an `AskUserQuestion`'s question);
+/// otherwise what its screen says. (A code review's 26, 2026-11-28: the
+/// idle screen's "at prompt" was what such a question was told as.)
+pub(super) fn summary_of(state: SubagentLiveState, cls: &ScreenClassification, info: Option<&Value>) -> Option<String> {
+    if state == SubagentLiveState::WaitingQuestion
+        && cls.state != SubagentLiveState::WaitingQuestion
+        && let Some(asked) = olo_rex_link::agents::question_of_tools(&Service::pending_tools(info))
+    {
+        return Some(asked);
+    }
+    cls.summary.clone()
+}
+
 /// Most live agents one shared minder minds before a second minder of
 /// the same `CLI:MODEL:EFFORT` is started under the asking tab
 /// (default 12; `OLO_REX_AGENTS_MINDS_MOST` for tests).
@@ -891,6 +1126,9 @@ pub struct Service {
     /// a question come or gone, an exit.
     pub changed: Notify,
     frames: broadcast::Sender<Frame>,
+    /// What followers that asked for it are told beside the frames
+    /// (`wire::Told`: each escalation as it is written).
+    told: broadcast::Sender<olo_rex_link::agents::wire::Told>,
     /// `watch --match` and `--regex` in progress: only then is every
     /// reading of a screen a reason to wake the watchers.
     pub text_watchers: AtomicUsize,
@@ -921,7 +1159,7 @@ pub struct Service {
     /// The helper whose service takes over when this one retires
     /// (`retire --to`, or the later build that asked): started by this
     /// service as it ends, with this service's lock ([`start_successor`]).
-    successor: std::sync::Mutex<Option<PathBuf>>,
+    successor: std::sync::Mutex<Option<(PathBuf, std::fs::File)>>,
     /// Said in the log once: a later build asked while the service was
     /// held.
     said_held: std::sync::atomic::AtomicBool,
@@ -949,6 +1187,10 @@ pub struct Service {
     /// Explicit `retire` callers waiting on the handover outcome (drained +
     /// saved vs aborted) outside `st.doing` accounting (Neon #1 / Astra #22).
     retire_waiters: Mutex<Vec<tokio::sync::oneshot::Sender<Result<(), String>>>>,
+    /// A retire past its hold with no successor named was asked: the
+    /// hold's word for this build (`wire::SERVING_BUILD`) is taken away as
+    /// the retirement is committed, and stays if it is undone (round 2).
+    clear_serving_build: std::sync::atomic::AtomicBool,
 }
 
 fn exited(summary: String) -> ScreenClassification {
@@ -1009,6 +1251,119 @@ pub(super) fn parse_box_dedupe_key(dedupe: &str) -> Option<(u64, u32)> {
     Some((n, h))
 }
 
+/// What a follower is told of (`follow`): everything, for the desktop's,
+/// which names no pane; a child's or a pane's own subtree, in its own
+/// session, for one that does (Astra and Neon, round 2: a pane whose block
+/// couldn't be found was told every lead's escalations, and every follower
+/// every agent's frames, a sibling's question with them).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) enum FollowScope {
+    Host,
+    Subtree {
+        session: String,
+        window: String,
+        /// The child that follows, where one does: its following ends with it.
+        child: Option<String>,
+        /// The pane that follows, where one does: its following ends once a
+        /// fresh reading of its session puts it in another window, or none
+        /// can be made (Astra, round 3).
+        block: Option<String>,
+    },
+}
+
+impl FollowScope {
+    /// Whether an escalation's event is one of this scope's.
+    fn sees_event(&self, ev: &SubagentEvent) -> bool {
+        match self {
+            FollowScope::Host => true,
+            FollowScope::Subtree { session, window, .. } => ev.session_id == *session && (ev.parent_window_id == *window || ev.ancestor_windows.iter().any(|a| a == window)),
+        }
+    }
+
+    /// Whether an agent is one of this scope's, by its place in `reg`.
+    fn sees_agent(&self, reg: &SubagentRegistry, entry: &NativeSubagent) -> bool {
+        match self {
+            FollowScope::Host => true,
+            FollowScope::Subtree { session, window, .. } => {
+                entry.session_id == *session && (entry.parent_window_id == *window || reg.ancestor_windows(&entry.host_key, session, &entry.window_id).iter().any(|a| a == window))
+            }
+        }
+    }
+}
+
+/// A follower's scope ([`FollowScope`]) from who asks: a child's subtree;
+/// a pane's, where the pane it names is found; everything where it names
+/// none; and none at all where it names a pane or a session that can't be
+/// found (fails closed: asked again in a moment, it is).
+pub(super) fn follow_scope(req: &Request, caller: &super::ops::Caller) -> Result<FollowScope, Box<Response>> {
+    if let Some(c) = &caller.child {
+        return Ok(FollowScope::Subtree { session: c.session_id.clone(), window: c.window_id.clone(), child: Some(c.id.clone()), block: None });
+    }
+    if req.block.trim().is_empty() && req.session.trim().is_empty() {
+        return Ok(FollowScope::Host);
+    }
+    match (&caller.session, &caller.window, caller.window_from_block) {
+        (Some(session), Some(window), true) => Ok(FollowScope::Subtree { session: session.clone(), window: window.clone(), child: None, block: caller.block.clone() }),
+        _ => Err(Box::new(Response::err(
+            "follow",
+            "olo agent follow: the pane this asks from isn't known to the agents service yet (its block in its session): nothing is told it; follow again in a moment",
+            75,
+        ))),
+    }
+}
+
+/// What a follower of escalations is told of `note`, and its cursor after
+/// (`follow --escalations`): an escalation of its own, once; on falling
+/// behind, what the log still has of its own after its cursor, in order, and
+/// a word where the log has moved past some (`Told::Gap`, with the cursor to
+/// watch on from). Its cursor goes past every escalation received, its own
+/// or not: one left behind by others' said a gap that wasn't (round 2).
+pub(super) fn told_after(
+    note: Result<olo_rex_link::agents::wire::Told, broadcast::error::RecvError>,
+    last_told: u64,
+    sees: impl Fn(&SubagentEvent) -> bool,
+    log: &SubagentEventLog,
+) -> (Vec<olo_rex_link::agents::wire::Told>, u64) {
+    use olo_rex_link::agents::wire::Told;
+    match note {
+        Ok(Told::Escalation { event }) => {
+            let seq = event.seq;
+            if seq > last_told && sees(&event) { (vec![Told::Escalation { event }], seq) } else { (Vec::new(), last_told.max(seq)) }
+        }
+        Ok(_) | Err(broadcast::error::RecvError::Closed) => (Vec::new(), last_told),
+        Err(broadcast::error::RecvError::Lagged(_)) => {
+            let mut out = Vec::new();
+            if log.oldest_seq() > last_told + 1 {
+                out.push(Told::Gap { after: last_told });
+            }
+            for ev in log.after_seq(last_told) {
+                if ev.event == olo_rex_link::agents::minder::ESCALATION && sees(&ev) {
+                    out.push(Told::Escalation { event: Box::new(ev) });
+                }
+            }
+            (out, log.latest_seq().max(last_told))
+        }
+    }
+}
+
+/// The box a child's last recorded event says stood open, as the service
+/// that told it keyed it (`box:b{n}-{hash}`), and when it opened as that
+/// event says (0 where it says nothing: a build before `opened_at`): what
+/// a service taking the child over adopts (`Live::restore_boxes`).
+pub(super) fn logged_box_of(log: &SubagentEventLog, id: &str) -> Option<AdoptedBox> {
+    let ev = log.last_state_of(id).filter(|ev| ev.state == SubagentLiveState::WaitingApproval)?;
+    let (number, hash) = parse_box_dedupe_key(&ev.dedupe_key)?;
+    let approval = ev.approval.as_ref();
+    Some(AdoptedBox {
+        number,
+        hash,
+        opened_ms: approval.and_then(|a| a["opened_at"].as_u64()).unwrap_or(0),
+        blocks_at_ms: approval.and_then(|a| a["auto_block_at"].as_u64()),
+        key_hash: None,
+        recorded: approval.and_then(RecordedBox::of),
+    })
+}
+
 /// Stable question identity for a transcript-only `WaitingQuestion` combining
 /// turn start time and pending tool call identity (or last message) so a
 /// second transcript question B cannot validate an earlier saved event A
@@ -1017,7 +1372,17 @@ pub(super) fn transcript_question_key(info: Option<&Value>, turn_ms: Option<u64>
     use std::hash::{Hash as _, Hasher as _};
     let mut h = std::collections::hash_map::DefaultHasher::new();
     let pending = Service::pending_tools(info);
-    if !pending.is_empty() {
+    // The pending question itself where one call asks it (its own id
+    // with what it asks: a code review's 12, 2026-11-28): the same
+    // question asked twice in one turn is two, and a sibling call that
+    // completes beside it leaves it the one question it was.
+    let asking = pending.iter().find(|t| t["tool"].as_str().is_some_and(olo_rex_link::agents::state::is_question_tool));
+    if let Some(q) = asking {
+        "q".hash(&mut h);
+        q["id"].to_string().hash(&mut h);
+        q["tool"].to_string().hash(&mut h);
+        q["arguments"].to_string().hash(&mut h);
+    } else if !pending.is_empty() {
         for p in &pending {
             p.to_string().hash(&mut h);
         }
@@ -1072,8 +1437,191 @@ pub(super) fn record_watcher_seen_locked(st: &mut State, wk: String, agent_id: S
     Some(prev)
 }
 
+/// Which watermark a delivery moved ([`PendingReceipt`]): a watcher's
+/// (`watcher_seen`), a minder's of an agent's roster and rules updates
+/// (`minding_seen`), or a minder's of its states (`seen`). Round 2: the
+/// minder's two were moved with no receipt, and a lost reply hid a worker's
+/// approval or its revised rules from its minder.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Moved {
+    Watcher,
+    Minding,
+    Seen,
+}
+
+/// A delivery told and not yet known to have arrived
+/// (`State::pending_receipts`): the watermark it moved, and what it was.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PendingReceipt {
+    pub moved: Moved,
+    pub wk: String,
+    pub agent_id: String,
+    pub inserted_seq: u64,
+    pub prev: Option<u64>,
+    /// The rules revision this delivery tells (`pending_rules_rev`, the
+    /// minder's gate on the agent): let go of once its receipt comes, where
+    /// it is that revision still, and never before.
+    pub clears_rev: Option<u64>,
+    /// The leave a minder is given by this delivery of its agent's prompt
+    /// (`State::told`): given once its receipt comes, where the box, the
+    /// minding and the rules are those it was told with still, and never
+    /// before. Astra, round 3: given as it was told, a lost reply left the
+    /// minder leave to answer a box it never saw.
+    pub grant: Option<ToldGrant>,
+}
+
+/// The watermarks `moved` names.
+fn watermarks(st: &mut State, moved: Moved) -> &mut HashMap<(String, String), u64> {
+    match moved {
+        Moved::Watcher => &mut st.watcher_seen,
+        Moved::Minding => &mut st.minding_seen,
+        Moved::Seen => &mut st.seen,
+    }
+}
+
+/// Whether a delivery that moved `moved` of `(wk, agent_id)` waits for its
+/// receipt: one at a time for each, the next told once that one's receipt
+/// is in or lost (round 2: two in flight for one pair wrote one's watermark
+/// for both, and a loss after the other's rolled back a confirmed one).
+pub(super) fn receipt_pending_locked(st: &State, moved: Moved, wk: &str, agent_id: &str) -> bool {
+    st.pending_receipts.values().any(|r| r.moved == moved && r.wk == wk && r.agent_id == agent_id)
+}
+
+/// How long a delivery is kept for its asker's receipt once its answer
+/// is written (`wire::CAP_RECEIPT`); `OLO_REX_AGENTS_RECEIPT_MS` for tests.
+pub(super) fn receipt_within() -> Duration {
+    std::env::var("OLO_REX_AGENTS_RECEIPT_MS").ok().and_then(|v| v.parse().ok()).map_or(Duration::from_secs(5), Duration::from_millis)
+}
+
+/// Keeps the delivery that moved `(wk, agent_id)` to `inserted_seq` (from
+/// `prev`) for its asker's receipt: its token. Under the same lock as
+/// [`record_watcher_seen_locked`] moved it, so no save between the two
+/// writes the watermark as if it had arrived (Neon, round 1).
+pub(super) fn hold_for_receipt_locked(st: &mut State, moved: Moved, wk: &str, agent_id: &str, inserted_seq: u64, prev: Option<u64>, clears_rev: Option<u64>) -> u64 {
+    st.receipt_seq += 1;
+    let token = st.receipt_seq;
+    st.pending_receipts.insert(token, PendingReceipt { moved, wk: wk.to_owned(), agent_id: agent_id.to_owned(), inserted_seq, prev, clears_rev, grant: None });
+    token
+}
+
+impl Service {
+    /// The asker read the delivery `token` whole: its watermark stands
+    /// (written by the caller, `write_now`, before the accounting that
+    /// holds a handover is let go). Whether it was still kept.
+    pub(super) fn receipt_arrived(&self, token: u64) -> bool {
+        {
+            let mut st = self.lock();
+            let Some(r) = st.pending_receipts.remove(&token) else { return false };
+            // (A rules revision read: the minder's gate on the agent opens now,
+            // where it is that revision still.)
+            if let Some(rev) = r.clears_rev {
+                let pair = (r.wk.clone(), r.agent_id.clone());
+                if st.pending_rules_rev.get(&pair).is_some_and(|(g, _)| *g <= rev) {
+                    st.pending_rules_rev.remove(&pair);
+                }
+            }
+            // (Its prompt read by its minder: the leave it was told with, where
+            // the box, the minding and the rules are those still.)
+            if let Some(grant) = r.grant
+                && Self::grant_stands_locked(&st, &r.wk, &r.agent_id, &grant)
+            {
+                st.told.insert((r.wk, r.agent_id), grant);
+            }
+        }
+        // (Its pair free again: the next delivery for it may be told.)
+        self.changed.notify_waiters();
+        true
+    }
+
+    /// Whether the leave `grant`, told to minder `minder` of agent
+    /// `agent_id`, may be given now: the minder still minds it, under the
+    /// rules it was told with (none on their way), and what it asks is that
+    /// box still unanswered, or that question still standing.
+    pub(super) fn grant_stands_locked(st: &State, minder: &str, agent_id: &str, grant: &ToldGrant) -> bool {
+        let Some(me) = st.reg.entries.iter().rev().find(|e| e.id == minder && e.exited_at.is_none()) else { return false };
+        if !Self::minder_owns(st, me, agent_id) {
+            return false;
+        }
+        let pair = (minder.to_owned(), agent_id.to_owned());
+        if st.rules_gen.get(agent_id).copied().unwrap_or(0) != grant.rules_gen || st.pending_rules_rev.contains_key(&pair) {
+            return false;
+        }
+        let Some(live) = st.live.get(agent_id) else { return false };
+        if grant.is_approval {
+            live.box_now.is_some_and(|b| !b.answered && b.key() == grant.token)
+        } else {
+            live.latest_event.as_ref().is_some_and(|e| e.state == SubagentLiveState::WaitingQuestion && (e.dedupe_key == grant.token || (e.dedupe_key.is_empty() && grant.token == "tx:waiting")))
+        }
+    }
+
+    /// The delivery `token` never reached its asker: its watermark goes
+    /// back to what it was (where nothing has moved it since), and every
+    /// watch is woken to tell it again.
+    pub(super) fn receipt_lost(&self, token: u64) {
+        let reverted = {
+            let mut st = self.lock();
+            let Some(r) = st.pending_receipts.remove(&token) else { return };
+            let pair = (r.wk, r.agent_id);
+            let marks = watermarks(&mut st, r.moved);
+            if marks.get(&pair).copied() == Some(r.inserted_seq) {
+                match r.prev {
+                    Some(old) => marks.insert(pair, old),
+                    None => marks.remove(&pair),
+                };
+                true
+            } else {
+                false
+            }
+        };
+        if reverted {
+            self.saved();
+        }
+        // (Its pair free again either way: told again, or the next told.)
+        self.changed.notify_waiters();
+    }
+}
+
 pub fn tail_of(screen: &str, lines: usize) -> Vec<String> {
     screen.lines().rev().filter(|l| !l.trim().is_empty()).take(lines).map(str::to_owned).collect::<Vec<_>>().into_iter().rev().collect()
+}
+
+/// How many escalations a follower may fall behind by before it is caught
+/// up from the event log (`OLO_REX_AGENTS_TEST_TOLD_CAP` for tests).
+fn told_cap() -> usize {
+    std::env::var("OLO_REX_AGENTS_TEST_TOLD_CAP").ok().filter(|_| Service::test_env_allowed()).and_then(|v| v.parse().ok()).filter(|n| *n > 0).unwrap_or(64)
+}
+
+/// `retire --expect-pid PID` (or `--expect-pid=PID`): the service the
+/// asker saw, and no other (two upgrades that both saw the old service, the
+/// first done: the second's retire reached the new one and handed it over
+/// again: Astra's third review, its 18). The refusal, where there is one: a
+/// word without a number (2), or another service by now (75, nothing done).
+pub(super) fn expect_pid_refusal(args: &[String]) -> Option<Response> {
+    let mut said: Option<Option<&str>> = None;
+    let mut times = 0;
+    let mut it = args.iter();
+    while let Some(arg) = it.next() {
+        if arg == "--expect-pid" {
+            said = Some(it.next().map(String::as_str));
+            times += 1;
+        } else if let Some(value) = arg.strip_prefix("--expect-pid=") {
+            said = Some(Some(value));
+            times += 1;
+        }
+    }
+    // (Said once, whole: a second word, the pid meant after one that isn't,
+    // was the last one alone read. Astra, round 2.)
+    if times > 1 {
+        return Some(Response::err("retire", "--expect-pid is given once, the pid of the service meant: nothing was done", 2));
+    }
+    let said = said?;
+    match said.and_then(|p| p.parse::<u32>().ok()) {
+        None => Some(Response::err("retire", "--expect-pid needs the pid of the service meant", 2)),
+        Some(pid) if pid != std::process::id() => {
+            Some(Response::err("retire", format!("this host's agents service is pid {}, not the one asked to retire: it was handed over since; nothing was done", std::process::id()), 75))
+        }
+        Some(_) => None,
+    }
 }
 
 /// Whether the process that asks runs another file of the helper than
@@ -1122,6 +1670,10 @@ impl Service {
     }
 
     fn notify_retire_waiters(&self, outcome: Result<(), String>) {
+        // (A retirement undone: the hold's word for this build stays.)
+        if outcome.is_err() {
+            self.clear_serving_build.store(false, std::sync::atomic::Ordering::SeqCst);
+        }
         let waiters: Vec<_> = self.retire_waiters.lock().unwrap_or_else(|e| e.into_inner()).drain(..).collect();
         for tx in waiters {
             let _ = tx.send(outcome.clone());
@@ -1155,9 +1707,9 @@ impl Service {
 
     /// The hold's own words, while it is there: this service is then
     /// handed to no later build and retired by no one who doesn't say
-    /// they know of it. (A service that is running: one that has ended
-    /// by itself, with no child alive and nothing asked, is started
-    /// again by whichever build asks next.)
+    /// they know of it. (And one that has ended by itself is started
+    /// again as this build, whichever build asks next: the asker starts
+    /// the build `wire::SERVING_BUILD` names while the hold is there.)
     fn held(&self) -> Option<String> {
         let words = std::fs::read_to_string(self.hold_file()).ok()?;
         Some(words.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(240).collect())
@@ -1372,6 +1924,7 @@ impl Service {
         let mut ordered = false;
         let mut survey_pending = false;
         let mut notify_state = None;
+        let mut box_record: Option<olo_rex_link::agents::BoxSeq> = None;
         let service_gen = st.reg.service_gen;
         if let Some(live) = st.live.get_mut(&entry.id) {
             // (Taken in the order the screen RPCs were begun: one begun before
@@ -1405,6 +1958,7 @@ impl Service {
                 if retired_answered {
                     notify_state = Some(live.state_notify.clone());
                 }
+                box_record = Some(live.box_seq());
                 b
             } else {
                 peek_box(live, cls.approval.as_ref())
@@ -1419,7 +1973,13 @@ impl Service {
             }
             (out, chg, pid, reports, expects) = (live.last_output_at, live.last_state_change_at, live.pid.or(entry.last_pid), live.reported, live.expects);
         }
+        // (What it numbered, kept with the registry where it changed: a
+        // new box, or one gone. Not its countdown, which is no box's.)
+        let save = box_record.is_some_and(|rec| Self::box_recorded_locked(&mut st, &entry.id, rec));
         drop(st);
+        if save {
+            self.saved();
+        }
         if let Some(n) = notify_state {
             n.notify_waiters();
             self.changed.notify_waiters();
@@ -2194,9 +2754,10 @@ impl Service {
     /// Also resets dedupe ONLY if no post-answer event (`latest_event_gen >= answer_event_gen`)
     /// has already been recorded — independent of the 2,000-event ring!
     pub fn box_finish(&self, id: &str, number: u64, end: BoxEnd, answer_event_gen: Option<u64>) {
-        {
+        let recorded = {
             let mut st = self.lock();
             let mut should_reset = false;
+            let mut rec = None;
             if let Some(live) = st.live.get_mut(id) {
                 if let Some(cur) = live.box_now
                     && cur.number == number
@@ -2205,6 +2766,7 @@ impl Service {
                         live.list_skip = Some(ListSkip::from_box(cur));
                     }
                     live.box_now = None;
+                    rec = Some(live.box_seq());
                 }
                 live.read = None;
                 live.pending_handoff = true;
@@ -2219,32 +2781,51 @@ impl Service {
             if should_reset {
                 st.log.reset_child_dedupe(id);
             }
+            rec.is_some_and(|rec| Self::box_recorded_locked(&mut st, id, rec))
+        };
+        if recorded {
+            self.saved();
         }
         self.notify_child_state(id);
         self.changed.notify_waiters();
         self.poke(id);
     }
 
+    /// The registry's record of a child's boxes (`SubagentRegistry::boxes`)
+    /// made `rec`, where that changes it: whether it did, for a save. A
+    /// box answered and gone is so in it at once, never left open there
+    /// for a restart to adopt again (Neon, round 1).
+    fn box_recorded_locked(st: &mut State, id: &str, rec: olo_rex_link::agents::BoxSeq) -> bool {
+        if st.reg.boxes.get(id) == Some(&rec) || (rec == olo_rex_link::agents::BoxSeq::default() && !st.reg.boxes.contains_key(id)) {
+            return false;
+        }
+        st.reg.boxes.insert(id.to_owned(), rec);
+        true
+    }
+
     /// Conditionally clears `box_now` ONLY if it is still `expected_number`
     /// so a stale miss during navigation can never wipe a successor box.
     pub fn box_gone(&self, id: &str, expected_number: u64) {
-        if let Some(live) = self.lock().live.get_mut(id)
-            && live.box_now.is_some_and(|cur| cur.number == expected_number)
-        {
-            live.box_now = None;
-            live.read = None;
+        let recorded = {
+            let mut st = self.lock();
+            let rec = st.live.get_mut(id).filter(|live| live.box_now.is_some_and(|cur| cur.number == expected_number)).map(|live| {
+                live.box_now = None;
+                live.read = None;
+                live.box_seq()
+            });
+            rec.is_some_and(|rec| Self::box_recorded_locked(&mut st, id, rec))
+        };
+        if recorded {
+            self.saved();
         }
     }
 
     /// Checks `list_allows` under an already-held state lock (assuming
     /// `self.leave_of(id)` has loaded the child's leave list into `st.leave`).
     pub(super) fn list_allows_locked(st: &State, id: &str, ap: &olo_agent_screen::ApprovalPrompt) -> Option<String> {
-        let cut = ap.folded_lines.is_some()
-            || ap.command.as_deref().is_some_and(|c| {
-                let t = c.trim_end();
-                t.ends_with('…') || t.ends_with("...")
-            });
-        if cut {
+        // (The parser's one word of whether the box shows all of what it
+        // asks: folded, cut, or hanging on an operator, it is asked.)
+        if !ap.command_whole {
             return None;
         }
         let asked = super::leave::asked(ap.tool.as_deref(), ap.command.as_deref(), &ap.question)?;
@@ -2265,10 +2846,21 @@ impl Service {
 
     /// An approval as it is told (`approval_to_json`), labelled with the
     /// exact `box_key` captured on the reading that produced `ap` (never
-    /// re-reading live `box_now` after `inspect`).
+    /// re-reading live `box_now` after `inspect`). The tests' shorter
+    /// form of [`Self::approval_json_of`].
+    #[cfg(test)]
     pub fn approval_json_with_box(ap: &olo_agent_screen::ApprovalPrompt, pending: &[Value], box_key: Option<&str>) -> Value {
         let mut told = olo_rex_link::agents::approval_to_json(ap, pending);
         told["box"] = json!(box_key);
+        told
+    }
+
+    /// [`Self::approval_json_with_box`] for the box `boxed` as the
+    /// reading that produced `ap` held it, with when it opened and when
+    /// its CLI says it will refuse it by itself ([`stamp_box`]).
+    pub fn approval_json_of(ap: &olo_agent_screen::ApprovalPrompt, pending: &[Value], boxed: Option<&LookedBox>) -> Value {
+        let mut told = olo_rex_link::agents::approval_to_json(ap, pending);
+        stamp_box(&mut told, boxed);
         told
     }
 
@@ -2392,6 +2984,12 @@ impl Service {
                 if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&self.paths.events) {
                     let _ = f.write_all(line.as_bytes());
                 }
+            }
+            // (Followers that asked: told of an escalation as it is
+            // written, under the same lock, so a follower's order is the
+            // log's.)
+            if event.event == olo_rex_link::agents::minder::ESCALATION {
+                let _ = self.told.send(olo_rex_link::agents::wire::Told::Escalation { event: Box::new(event) });
             }
             seq
         };
@@ -3132,12 +3730,26 @@ impl Service {
         let started_ms = to_unix_ms(entry.started_at).max(0) as u64;
         let at_prompt = cls.summary.as_deref() == Some(state::AT_PROMPT);
         let mut look_again = None;
+        // (A question told, and now a working indicator on the screen with no
+        // box on it, a call beside the question at work: read again, with
+        // its conversation's file, before Working is told in its place, as
+        // `status` reads the two together. Round 2: Working replaced a
+        // question for followers and new snapshots while it still stood.)
+        let asked_still;
         let confirm_token = {
             let mut st = self.lock();
             if st.frozen {
                 return;
             }
-            if cls.state == SubagentLiveState::Working
+            // (Worked out before anything is taken for gone: a working
+            // indicator over a question told is no proof the question is
+            // gone, and only its confirmation says. Neon and Astra, round 3:
+            // the question's dedupe was reset first, and its confirmation
+            // wrote the question again.)
+            asked_still =
+                cls.state == SubagentLiveState::Working && cls.approval.is_none() && st.live.get(id).is_some_and(|l| l.told.as_ref().is_some_and(|(s, _)| *s == SubagentLiveState::WaitingQuestion));
+            if !asked_still
+                && cls.state == SubagentLiveState::Working
                 && is_positively_elsewhere(&cls)
                 && matches!(st.log.last_recorded_of(id), Some((SubagentLiveState::WaitingApproval | SubagentLiveState::WaitingQuestion, _)))
             {
@@ -3146,7 +3758,7 @@ impl Service {
             let Some(live) = st.live.get_mut(id) else { return };
             // A confirmed positive `Working` reading proves any prior prompt
             // is gone, so a pending post-answer handoff is satisfied.
-            if cls.state == SubagentLiveState::Working && is_positively_elsewhere(&cls) {
+            if !asked_still && cls.state == SubagentLiveState::Working && is_positively_elsewhere(&cls) {
                 live.pending_handoff = false;
                 live.handoff_failures = 0;
                 live.unconfirmed = false;
@@ -3177,7 +3789,12 @@ impl Service {
             // confirmation with NO active confirmation already in flight —
             // folding `pending_handoff` under `confirm_in_flight.is_none()`
             // ensures blinking screens cannot livelock an active confirmation.)
-            let needs_confirm_retry = (live.unconfirmed || live.pending_handoff) && live.confirm_in_flight.is_none();
+            // (A question told and the indicator over it drawing on: each
+            // output read again with the file, one confirmation at a time, so
+            // an answer given under the indicator ends the question. Round 3:
+            // the same screen was passed over, the question told for the rest
+            // of the turn.)
+            let needs_confirm_retry = (live.unconfirmed || live.pending_handoff || asked_still) && live.confirm_in_flight.is_none();
             if live.last_state == Some(cls.state) && live.last_key.as_deref() == Some(key.as_str()) && !was_kept && kept.is_none() && live.expects.is_none() && !needs_confirm_retry {
                 return;
             }
@@ -3185,7 +3802,7 @@ impl Service {
             live.last_key = Some(key.clone());
             live.last_state_change_at = now_unix_ms();
             live.check_gen = live.check_gen.wrapping_add(1);
-            if (kept.is_some() && live.expects.is_none()) || cls.state == SubagentLiveState::Working {
+            if ((kept.is_some() && live.expects.is_none()) || cls.state == SubagentLiveState::Working) && !asked_still {
                 live.unconfirmed = false;
                 live.confirm_in_flight = None;
                 None
@@ -3204,7 +3821,7 @@ impl Service {
                 }
             });
         }
-        if !(entry.cli == olo_rex_link::agents::AgentCli::Codex && cls.state == SubagentLiveState::Idle && confirm_token.is_some()) {
+        if !(entry.cli == olo_rex_link::agents::AgentCli::Codex && cls.state == SubagentLiveState::Idle && confirm_token.is_some()) && !asked_still {
             self.tell(id, cls.state, cls.summary.clone());
         }
         // (A question come or gone: who waits on that looks at once.)
@@ -3303,12 +3920,39 @@ impl Service {
             let last_message = info.and_then(|v| v["last_message"].as_str()).map(str::to_owned);
             let pending = Self::pending_tools(info);
             // Label with the EXACT box key captured on `again`, never re-reading live `box_now`.
-            let approval = again.cls.approval.as_ref().map(|ap| Self::approval_json_with_box(ap, &pending, again_box.as_deref()));
+            let approval = again.cls.approval.as_ref().map(|ap| Self::approval_json_of(ap, &pending, again.boxed.as_ref()));
             let given = service.lock().live.get(&id).and_then(|l| l.expects);
             let turn_ms = info.and_then(|v| v["turn_started_ms"].as_u64());
             let its_turn = state::of_the_turn_given(turn_ms, given);
             let tx = info.and_then(|v| v["transcript_state"].as_str()).filter(|_| its_turn);
             let (state, error, _) = olo_rex_link::agents::effective_state(&again.cls, tx, info.and_then(|v| v["transcript_error"].as_str()).filter(|_| its_turn), true);
+            // (A question told, the indicator over it, and its file asks no
+            // longer: answered. Working is told as any working reading is,
+            // and no event written: no reading of Working writes one. Neon,
+            // round 3: a "working" event was written, and the ring moved.)
+            if state == SubagentLiveState::Working && cls.state == SubagentLiveState::Working {
+                {
+                    let mut st = service.lock();
+                    if st.frozen {
+                        return;
+                    }
+                    if !st.live.get(&id).is_some_and(|l| l.check_gen == generation && l.event_gen == confirm_event_gen) {
+                        return;
+                    }
+                    if matches!(st.log.last_recorded_of(&id), Some((SubagentLiveState::WaitingApproval | SubagentLiveState::WaitingQuestion, _))) {
+                        st.log.reset_child_dedupe(&id);
+                    }
+                    if let Some(live) = st.live.get_mut(&id) {
+                        live.unconfirmed = false;
+                        live.confirm_in_flight = None;
+                        live.pending_handoff = false;
+                        live.handoff_failures = 0;
+                    }
+                }
+                service.tell(&id, SubagentLiveState::Working, None);
+                service.changed.notify_waiters();
+                return;
+            }
             if state == SubagentLiveState::Idle
                 && !again.reports
                 && entry.cli == olo_rex_link::agents::AgentCli::Codex
@@ -3444,7 +4088,7 @@ impl Service {
                 // standing box while `approval["box"]` (`b{n}-g{gen}-{hash}`)
                 // still uniquely binds every `--box` / `ToldGrant` token to
                 // this service generation!
-                format!("box:b{}-{:08x}", lb.number, lb.hash as u32)
+                lb.dedupe_key()
             } else if !key.is_empty() {
                 key
             } else if state == SubagentLiveState::WaitingQuestion {
@@ -3459,7 +4103,7 @@ impl Service {
             };
             let err_for_minder = error.clone();
             let sum_for_minder = again.cls.summary.clone();
-            let mut event = service.event_of(&entry, state, again.cls.summary.clone(), dedupe);
+            let mut event = service.event_of(&entry, state, summary_of(state, &again.cls, info), dedupe);
             event.last_message = last_message;
             event.approval = approval;
             event.error = super::ops::error_words(state, error, &again.screen);
@@ -3469,8 +4113,12 @@ impl Service {
                 event.summary = Some(why.clone());
             }
             event.tail = tail_of(&again.screen, 10);
+            // (Followers are told what the event says, its question from the
+            // conversation's file where the screen is at rest: never the
+            // screen's own "at prompt". Astra and Neon, round 1.)
+            let told = event.summary.clone();
             if service.record_confirmed(&id, generation, confirm_event_gen, &again.cls, again.boxed.as_ref(), event).is_some() {
-                service.tell(&id, state, again.cls.summary);
+                service.tell(&id, state, told);
                 if entry.is_shared_minder() {
                     if state == SubagentLiveState::Error {
                         let how = err_for_minder.as_deref().or(sum_for_minder.as_deref()).unwrap_or("API error");
@@ -3925,13 +4573,8 @@ impl Service {
                     // child so a still-open box #2+ keeps its original `box:b{n}-{hash}`
                     // dedupe identity across handover while minting a fresh generation key
                     // (Astra R2 #5).
-                    if let Some(last_ev) = st.log.last_state_of(&entry.id)
-                        && last_ev.state == SubagentLiveState::WaitingApproval
-                        && let Some((bn, bh)) = parse_box_dedupe_key(&last_ev.dedupe_key)
-                    {
-                        live.boxes = bn;
-                        live.adopted_box = Some((bn, bh));
-                    }
+                    let logged = logged_box_of(&st.log, &entry.id);
+                    live.restore_boxes(logged, st.reg.boxes.get(&entry.id).copied());
                     if let Some(minder_id) = st.reg.minder_of(&entry.id).map(|m| m.id.clone())
                         && let Some((last_state, last_seq)) = st.log.last_recorded_of(&entry.id)
                         && (last_state == SubagentLiveState::WaitingApproval
@@ -4855,11 +5498,15 @@ impl Service {
             None
         };
         let (reg, minder_state, persisted_recovery_ids) = {
-            let st = self.lock();
+            let mut st = self.lock();
+            // (Box records go with their children, wherever those went:
+            // pruned, trimmed, a start undone. Astra and Neon, round 1.)
+            st.reg.drop_orphan_boxes();
             let ms = MinderStateDisk::from_state(&st);
             let mut reg = st.reg.clone();
             if !st.provisional_ids.is_empty() {
                 reg.entries.retain(|e| !st.provisional_ids.contains(&e.id) || committing_ids.contains(&e.id.as_str()));
+                reg.drop_orphan_boxes();
             }
             let rec_ids: Vec<String> = reg.entries.iter().filter(|e| st.unsaved_recovery_ids.contains(&e.id)).map(|e| e.id.clone()).collect();
             (reg, ms, rec_ids)
@@ -4914,6 +5561,47 @@ impl Service {
     }
 
     // ---- Those that ask ----
+
+    /// `frame` as a follower of `scope` is told it ([`FollowScope`]): a
+    /// snapshot of what it may see; an agent of its own; a record gone of
+    /// one it was shown; nothing else. `shown`: what it has been shown.
+    fn scoped_frame(&self, frame: Frame, scope: &FollowScope, shown: &mut HashSet<String>) -> Option<Frame> {
+        if *scope == FollowScope::Host {
+            return Some(frame);
+        }
+        match frame {
+            Frame::Snapshot { proto, cursor, agents } => {
+                let st = self.lock();
+                let agents: Vec<AgentView> = agents.into_iter().filter(|a| scope.sees_agent(&st.reg, &a.entry)).collect();
+                *shown = agents.iter().map(|a| a.entry.id.clone()).collect();
+                Some(Frame::Snapshot { proto, cursor, agents })
+            }
+            Frame::Agent { agent } => {
+                let sees = scope.sees_agent(&self.lock().reg, &agent.entry);
+                if sees {
+                    shown.insert(agent.entry.id.clone());
+                }
+                sees.then_some(Frame::Agent { agent })
+            }
+            Frame::Gone { id } => shown.remove(&id).then_some(Frame::Gone { id }),
+        }
+    }
+
+    /// Whether a follower of `scope` may go on being told: a child's, while
+    /// it runs (round 2: an exited child's following went on); a pane's,
+    /// while its session, read again where it has changed, puts the pane in
+    /// the window it was scoped by (round 3: a pane moved to another window
+    /// was told its old one's questions; a session that can't be read ends
+    /// it, and the follower asks again).
+    async fn scope_stands(&self, scope: &FollowScope) -> bool {
+        match scope {
+            FollowScope::Subtree { child: Some(id), .. } => self.lock().reg.entries.iter().rev().any(|e| e.id == *id && e.exited_at.is_none()),
+            FollowScope::Subtree { session, window, block: Some(block), .. } => {
+                self.seen(session).await.is_ok() && self.lock().sessions.get(session).is_some_and(|s| s.blocks.get(block) == Some(window))
+            }
+            _ => true,
+        }
+    }
 
     /// Builds a consistent `Frame::Snapshot` under a single lock acquisition
     /// (avoiding the self-deadlock when a temporary guard lived across `views()`),
@@ -5172,6 +5860,28 @@ impl Service {
             let _ = write.shutdown().await;
             return;
         }
+        // A retire that names the service it means (`--expect-pid PID`),
+        // read before anything else is done with it: another service by
+        // now refuses it, nothing done, and a word without a number is no
+        // word (Astra and Neon, round 1: a later build's retire was a
+        // handover before the pid was looked at, and `--expect-pid` with
+        // no value, or as `--expect-pid=PID`, retired whatever ran).
+        // (A retire in a later protocol than this build's: its words may mean
+        // what this build can't read, and nothing is done by them. Round 2:
+        // it passed both the version gate and the hold's.)
+        if req.op == "retire" && req.proto > PROTO {
+            let refused = Response::err("retire", format!("this host's agents service speaks protocol {PROTO}, and a retire of protocol {} is not one it can read: nothing was done", req.proto), 69);
+            let _ = write.write_all(format!("\n{}", said(&refused)).as_bytes()).await;
+            let _ = write.shutdown().await;
+            return;
+        }
+        if req.op == "retire"
+            && let Some(refused) = expect_pid_refusal(&req.args)
+        {
+            let _ = write.write_all(format!("\n{}", said(&refused)).as_bytes()).await;
+            let _ = write.shutdown().await;
+            return;
+        }
         // An asker of a later build: its own service takes over. This
         // one finishes what it is doing, writes down what it knows and
         // ends; the children are the server's and go on. Later by what
@@ -5179,15 +5889,19 @@ impl Service {
         // one was (an upgrade that speaks the same) is asked through at
         // once, and a service that had no such word ran the old build for
         // as long as anything kept it busy: on a host whose agents never
-        // rest, for good (2026-11-26).
-        if req.proto > PROTO || peer_pid.is_some_and(asker_is_a_later_build) {
+        // rest, for good (2026-11-26). Not a retire: that is answered by
+        // its own word, which says how the handover went.
+        if req.op != "retire" && (req.proto > PROTO || peer_pid.is_some_and(asker_is_a_later_build)) {
             match self.held() {
                 None => {
                     let _ = write.write_all(format!("\n{}", said(&Response { ok: false, stdout: String::new(), stderr: String::new(), code: 75, data: json!({ "handover": true }) })).as_bytes()).await;
                     // (The asker's own helper is the one that takes over:
                     // started by this service as it ends.)
-                    if let Some(theirs) = peer_pid.and_then(|pid| std::fs::read_link(format!("/proc/{pid}/exe")).ok()).filter(|exe| successor_ok(exe).is_ok()) {
-                        *self.successor.lock().unwrap_or_else(|e| e.into_inner()) = Some(theirs);
+                    if let Some(pid) = peer_pid
+                        && let Ok(theirs) = std::fs::read_link(format!("/proc/{pid}/exe"))
+                        && let Ok(pinned) = successor_pinned(&theirs, std::path::Path::new(&format!("/proc/{pid}/exe")))
+                    {
+                        *self.successor.lock().unwrap_or_else(|e| e.into_inner()) = Some((theirs, pinned));
                     }
                     self.retire.notify_one();
                     return;
@@ -5215,16 +5929,53 @@ impl Service {
             if self.lock().retiring {
                 return;
             }
+            // (Whose agents and words it is told: `FollowScope`. A pane named
+            // and not found is told nothing at all.)
+            let scope = match follow_scope(&req, &caller) {
+                Ok(scope) => scope,
+                Err(refused) => {
+                    let _ = write.write_all(said(&refused).as_bytes()).await;
+                    let _ = write.shutdown().await;
+                    return;
+                }
+            };
             // (Asked for before the picture is taken: nothing between the two is missed.)
             let mut frames = self.frames.subscribe();
-            let first = self.snapshot();
+            // (Escalations beside the frames, for a follower that asked:
+            // `wire::CAP_ESCALATION`. None for one of before.)
+            let mut told = req.caps.iter().any(|c| c == olo_rex_link::agents::wire::CAP_ESCALATION).then(|| self.told.subscribe());
+            let mut last_told = self.lock().log.latest_seq();
+            let mut shown: HashSet<String> = HashSet::new();
+            let Some(first) = self.scoped_frame(self.snapshot(), &scope, &mut shown) else { return };
             if write.write_all((serde_json::to_string(&first).unwrap_or_default() + "\n").as_bytes()).await.is_err() {
                 return;
             }
-            let mut gone = String::new();
+            // (What a follower sends is no part of the protocol: read into a
+            // buffer of its own size, and let go, never gathered: Astra, round 2.)
+            let mut sent = [0u8; 256];
             loop {
                 tokio::select! {
                     _ = self.wait_retiring() => return,
+                    note = async { told.as_mut().expect("guarded").recv().await }, if told.is_some() => {
+                        if !self.scope_stands(&scope).await {
+                            return;
+                        }
+                        if matches!(note, Err(broadcast::error::RecvError::Closed)) {
+                            told = None;
+                            continue;
+                        }
+                        let notes = {
+                            let st = self.lock();
+                            let (notes, now) = told_after(note, last_told, |ev| scope.sees_event(ev), &st.log);
+                            last_told = now;
+                            notes
+                        };
+                        for note in notes {
+                            if write.write_all((serde_json::to_string(&note).unwrap_or_default() + "\n").as_bytes()).await.is_err() {
+                                return;
+                            }
+                        }
+                    }
                     frame = frames.recv() => {
                         let frame = match frame {
                             Ok(frame) => frame,
@@ -5232,12 +5983,16 @@ impl Service {
                             Err(broadcast::error::RecvError::Lagged(_)) => self.snapshot(),
                             Err(broadcast::error::RecvError::Closed) => return,
                         };
+                        if !self.scope_stands(&scope).await {
+                            return;
+                        }
+                        let Some(frame) = self.scoped_frame(frame, &scope, &mut shown) else { continue };
                         if write.write_all((serde_json::to_string(&frame).unwrap_or_default() + "\n").as_bytes()).await.is_err() {
                             return;
                         }
                     }
                     // (The follower went, or closed its side.)
-                    n = lines.read_line(&mut gone) => if n.unwrap_or(0) == 0 { return } else { gone.clear() },
+                    n = lines.read(&mut sent) => if n.unwrap_or(0) == 0 { return },
                 }
             }
         }
@@ -5287,12 +6042,17 @@ impl Service {
         // (An asker that goes away while a watch is waited for is let
         // go: nobody waits for it any more. What is done once is done to
         // its end, asker or no asker.)
-        let mut gone = String::new();
+        // (An asker sends nothing between its request and the answer's end:
+        // its end is read for, into a buffer of its own size, and anything it
+        // sends then is no part of the protocol and lets the watch go, never
+        // gathered into a line that has no end (Astra, round 2). Its receipt
+        // is read only after the answer, `RECEIPT_ACK`.)
+        let mut sent = [0u8; 64];
         let answer = if waits {
             tokio::select! {
                 answer = self.answer(&req, &caller) => Some(answer),
                 _ = self.wait_retiring() => None,
-                _ = async { while lines.read_line(&mut gone).await.unwrap_or(0) > 0 { gone.clear(); } } => None,
+                _ = lines.read(&mut sent) => None,
             }
         } else {
             Some(self.answer(&req, &caller).await)
@@ -5300,22 +6060,64 @@ impl Service {
         // End mutation accounting (`st.doing` / `st.active_watches`) as soon as
         // the operation itself finishes, BEFORE writing the reply over the client
         // socket, and bound reply delivery so a stalled client reader can NEVER
-        // block handover drain!
-        drop(active_guard);
+        // block handover drain! Save a delivery kept for its receipt
+        // (`wire::CAP_RECEIPT`): its accounting stands until the receipt is in
+        // and written, or its time is up (the write's 10 s, `receipt_within`),
+        // so a handover's last save never writes it as it was while it is on
+        // its way, to be told again by the successor (Neon, round 1).
+        let receipt = answer.as_ref().and_then(|a| a.data["receipt"].as_u64());
+        if receipt.is_none() {
+            drop(active_guard);
+        }
         if let Some(answer) = answer {
             let bytes = said(&answer);
-            let _ = tokio::time::timeout(Duration::from_secs(10), async {
-                let _ = write.write_all(bytes.as_bytes()).await;
-                let _ = write.shutdown().await;
+            let written = tokio::time::timeout(Duration::from_secs(10), async {
+                let whole = write.write_all(bytes.as_bytes()).await.is_ok();
+                if receipt.is_some() {
+                    let _ = write.flush().await;
+                } else {
+                    let _ = write.shutdown().await;
+                }
+                whole
             })
-            .await;
+            .await
+            .unwrap_or(false);
+            // A delivery kept for its receipt (`wire::CAP_RECEIPT`): it
+            // stands once the asker says it read the answer whole, and is
+            // put back to be told again where it never says so. The write
+            // half stays open until the watermark is durable on disk so the
+            // client's bounded EOF wait never races a `kill -9` crash.
+            if let Some(token) = receipt {
+                // (Its words and its newline, and not a byte more read: a
+                // line that runs on, or ends unended, is no receipt. Astra,
+                // round 1.)
+                let want = format!("{} {token}\n", olo_rex_link::agents::wire::RECEIPT_ACK);
+                let mut ack = Vec::with_capacity(want.len() + 1);
+                let mut bounded = (&mut lines).take(want.len() as u64 + 1);
+                let arrived = written && matches!(tokio::time::timeout(receipt_within(), bounded.read_until(b'\n', &mut ack)).await, Ok(Ok(_))) && ack == want.as_bytes();
+                if arrived {
+                    if self.receipt_arrived(token)
+                        && let Err(e) = self.write_now().await
+                    {
+                        logged!("olo agents: a delivery's receipt came and its watermark couldn't be written: {e}");
+                    }
+                } else {
+                    logged!("olo agents: a delivery's answer wasn't seen to arrive (receipt {token}): kept to be told again");
+                    self.receipt_lost(token);
+                }
+                let _ = write.shutdown().await;
+            }
         }
     }
 
     async fn answer(self: &Arc<Self>, req: &Request, caller: &super::ops::Caller) -> Response {
         match req.op.as_str() {
-            // (`hands_over`: it starts its successor itself, `retire --to`.)
-            "ping" => Response::ok(String::new(), json!({ "ok": true, "proto": PROTO, "pid": std::process::id(), "cursor": self.lock().log.latest_seq(), "hands_over": true })),
+            // (`hands_over`: it starts its successor itself, `retire --to`;
+            // `expects`: it is retired only by an asker that names it,
+            // `retire --expect-pid PID`.)
+            "ping" => Response::ok(String::new(), json!({ "ok": true, "proto": PROTO, "pid": std::process::id(), "cursor": self.lock().log.latest_seq(), "hands_over": true, "expects": true })),
+            // (`--expect-pid PID`: checked as the request came in,
+            // `expect_pid_refusal`, before any handover.)
             // (Held: only one that says it knows of the hold ends this
             // service; `tools/dev/host-upgrade --even-if-held`.)
             "retire" if !req.args.iter().any(|a| a == "--even-if-held") && self.held().is_some() => Response::err(
@@ -5330,12 +6132,20 @@ impl Service {
                 // `st.doing` accounting) so callers receive a non-zero error
                 // if handover aborts on drain timeout or failed save (Neon #1 / Astra #22)!
                 let to = req.args.iter().position(|a| a == "--to").map(|i| req.args.get(i + 1).map(PathBuf::from));
+                let names_successor = to.is_some();
                 if let Some(to) = to {
                     let Some(to) = to else { return Response::err("retire", "--to requires the helper that takes over (its whole path)", 2) };
-                    if let Err(why) = successor_ok(&to) {
-                        return Response::err("retire", format!("--to {}: {why}", to.display()), 2);
-                    }
-                    *self.successor.lock().unwrap_or_else(|e| e.into_inner()) = Some(to);
+                    let pinned = match successor_pinned(&to, &to) {
+                        Ok(pinned) => pinned,
+                        Err(why) => return Response::err("retire", format!("--to {}: {why}", to.display()), 2),
+                    };
+                    *self.successor.lock().unwrap_or_else(|e| e.into_inner()) = Some((to, pinned));
+                }
+                // (Ended past its hold with no successor named: the hold no
+                // longer holds this build, and the next asker starts its own;
+                // said so once the retirement is committed, `serve`.)
+                if !names_successor && req.args.iter().any(|a| a == "--even-if-held") {
+                    self.clear_serving_build.store(true, std::sync::atomic::Ordering::SeqCst);
                 }
                 let (tx, rx) = tokio::sync::oneshot::channel();
                 self.retire_waiters.lock().unwrap_or_else(|e| e.into_inner()).push(tx);
@@ -5390,7 +6200,7 @@ fn reap_stale_temps(dir: &std::path::Path) {
     for ent in entries.flatten() {
         let name = ent.file_name();
         let s = name.to_string_lossy();
-        if s.starts_with("events.jsonl.tmp.") || s.starts_with("registry.json.tmp.") || s.starts_with("minder-state.json.tmp.") {
+        if s.starts_with("events.jsonl.tmp.") || s.starts_with("registry.json.tmp.") || s.starts_with("minder-state.json.tmp.") || s.starts_with("serving-build.tmp.") {
             let _ = std::fs::remove_file(ent.path());
         }
     }
@@ -5417,10 +6227,22 @@ struct MinderStateDisk {
 
 impl MinderStateDisk {
     fn from_state(st: &State) -> Self {
+        // (A watermark a delivery moved that isn't known to have arrived
+        // is written as it stood before: a service that ends meanwhile
+        // leaves the prompt to be told again, never told to nobody.)
+        let before_receipt = |moved: Moved, w: &str, a: &str, seq: u64| -> Option<u64> {
+            match st.pending_receipts.values().find(|r| r.moved == moved && r.wk == w && r.agent_id == a && r.inserted_seq == seq) {
+                Some(r) => r.prev,
+                None => Some(seq),
+            }
+        };
+        let kept = |moved: Moved, marks: &HashMap<(String, String), u64>| -> Vec<(String, String, u64)> {
+            marks.iter().filter_map(|((w, a), s)| before_receipt(moved, w, a, *s).map(|s| (w.clone(), a.clone(), s))).collect()
+        };
         Self {
-            seen: st.seen.iter().map(|((m, a), s)| (m.clone(), a.clone(), *s)).collect(),
-            minding_seen: st.minding_seen.iter().map(|((m, a), s)| (m.clone(), a.clone(), *s)).collect(),
-            watcher_seen: st.watcher_seen.iter().map(|((w, a), s)| (w.clone(), a.clone(), *s)).collect(),
+            seen: kept(Moved::Seen, &st.seen),
+            minding_seen: kept(Moved::Minding, &st.minding_seen),
+            watcher_seen: kept(Moved::Watcher, &st.watcher_seen),
             rules_gen: st.rules_gen.clone(),
             pending_rules_rev: st.pending_rules_rev.iter().map(|((m, a), (g, p))| (m.clone(), a.clone(), *g, p.clone())).collect(),
             pending_exit_reports: st.pending_exit_reports.iter().map(|(m, s)| (m.clone(), s.iter().cloned().collect())).collect(),
@@ -5481,7 +6303,13 @@ impl MinderStateDisk {
 
 fn load_events(paths: &Paths, start_seq: u64) -> SubagentEventLog {
     let events: Vec<SubagentEvent> = std::fs::read_to_string(&paths.events).map(|all| all.lines().filter_map(|l| serde_json::from_str(l).ok()).collect()).unwrap_or_default();
-    SubagentEventLog::restored(events, start_seq)
+    let log = SubagentEventLog::restored(events, start_seq);
+    // (`OLO_REX_AGENTS_TEST_RING`: a ring of so many, for a test that rolls
+    // it with a few events.)
+    match std::env::var("OLO_REX_AGENTS_TEST_RING").ok().filter(|_| Service::test_env_allowed()).and_then(|v| v.parse::<usize>().ok()) {
+        Some(max) => log.with_max(max),
+        None => log,
+    }
 }
 
 /// Runs the service for the Rex server at `server` until it has nothing
@@ -5562,16 +6390,46 @@ async fn wait_fd_eof(owned: std::os::fd::OwnedFd, wait_dur: Duration) -> Result<
     }
 }
 
-/// Whether a file may be the helper whose service takes over: a
-/// program of this account's own, named as a helper is.
-fn successor_ok(exe: &std::path::Path) -> Result<(), String> {
-    use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
-    let meta = std::fs::metadata(exe).map_err(|e| e.to_string())?;
+/// How a retirement ends once its final save is done: whether the hold's
+/// word for this build is taken away (`clear_asked`: a retire past its
+/// hold with no successor), and what its waiters are told. `successor`:
+/// how starting a successor named went, where one was started.
+fn retired_as(effective_why: &str, saved: bool, clear_asked: bool, successor: Option<&Result<(), String>>) -> (bool, Result<(), String>) {
+    // (Done: the retirement asked for, and saved. The hold's word goes
+    // only then, and a successor named is said to have taken over only
+    // where it started. Astra, round 3.)
+    let done = effective_why == "handed over" && saved;
+    let told = match successor {
+        _ if !done && !saved => Err(format!("handover ended without successor ({effective_why}): its final save failed")),
+        _ if !done => Err(format!("handover ended without successor ({effective_why})")),
+        Some(Err(e)) => Err(format!("its successor couldn't be started ({e}): whoever asks next starts a service")),
+        _ => Ok(()),
+    };
+    (clear_asked && done, told)
+}
+
+/// A helper named to take over (`exe`, its whole path), opened as it is
+/// checked (`at`: `exe` itself, or the very file a process runs,
+/// `/proc/PID/exe`), and checked through what was opened: a program
+/// named olo-rex-link…, a regular file of this account's that it may run.
+/// `O_PATH`: nothing of it read, no wait on a pipe put at its name. It is
+/// started through what was opened as this service ends, whatever is put
+/// at its name meanwhile (Astra, round 3: the file at the name by then was
+/// started, another than the one checked).
+fn successor_pinned(exe: &std::path::Path, at: &std::path::Path) -> Result<std::fs::File, String> {
+    use std::os::unix::fs::{MetadataExt as _, OpenOptionsExt as _, PermissionsExt as _};
+    let refused = || "not a helper of this account's own (a program named olo-rex-link…, by its whole path)".to_owned();
     let named = exe.is_absolute() && exe.file_name().is_some_and(|n| n.to_string_lossy().starts_with("olo-rex-link"));
-    if !named || !meta.is_file() || meta.permissions().mode() & 0o111 == 0 || meta.uid() != unsafe { libc::geteuid() } {
-        return Err("not a helper of this account's own (a program named olo-rex-link…, by its whole path)".to_owned());
+    if !named {
+        return Err(refused());
     }
-    Ok(())
+    let pinned = std::fs::OpenOptions::new().read(true).custom_flags(libc::O_PATH | libc::O_CLOEXEC).open(at).map_err(|e| e.to_string())?;
+    let meta = pinned.metadata().map_err(|e| e.to_string())?;
+    // SAFETY: geteuid has no preconditions.
+    if !meta.is_file() || meta.permissions().mode() & 0o111 == 0 || meta.uid() != unsafe { libc::geteuid() } {
+        return Err(refused());
+    }
+    Ok(pinned)
 }
 
 /// Starts the service that takes over from this one, as this one ends:
@@ -5759,6 +6617,31 @@ pub async fn serve(server: PathBuf, paths: Paths, signals: Option<std::os::fd::O
         return ServeExit::exit(1);
     }
     let incarnation = new_service_incarnation();
+    // (The build that serves, said where the next asker looks while a hold
+    // is there: one that has ended by itself is started again as this
+    // build, whoever asks: `wire::SERVING_BUILD`.)
+    // Its path and its file's identity (`/proc/self/exe`, device and
+    // inode): a file installed over that path since is another build, and
+    // never started for this one (Astra, round 1).
+    if let (Ok(exe), Ok(id)) = (std::env::current_exe(), std::fs::metadata("/proc/self/exe")) {
+        use std::os::unix::ffi::OsStrExt as _;
+        use std::os::unix::fs::MetadataExt as _;
+        let mut said = exe.as_os_str().as_bytes().to_vec();
+        said.extend_from_slice(format!("\n{} {}\n", id.dev(), id.ino()).as_bytes());
+        let tmp = paths.dir.join(format!("{}.tmp.{}", olo_rex_link::agents::wire::SERVING_BUILD, std::process::id()));
+        if let Err(e) = std::fs::write(&tmp, &said).and_then(|()| std::fs::rename(&tmp, paths.dir.join(olo_rex_link::agents::wire::SERVING_BUILD))) {
+            let _ = std::fs::remove_file(&tmp);
+            // (The build before's word left in place would name another
+            // build than this one: taken away; and said either way, round 2.)
+            match std::fs::remove_file(paths.dir.join(olo_rex_link::agents::wire::SERVING_BUILD)) {
+                Ok(()) => logged!("olo agents: couldn't say which build serves ({e}): the build before's word taken away; a held service that ends is started as its asker's build"),
+                Err(gone) if gone.kind() == std::io::ErrorKind::NotFound => logged!("olo agents: couldn't say which build serves ({e}): a held service that ends is started as its asker's build"),
+                Err(kept) => logged!("olo agents: couldn't say which build serves ({e}), nor take the build before's word away ({kept}): a held service that ends may be started as another"),
+            }
+        }
+    } else {
+        logged!("olo agents: couldn't tell which file this build is: a held service that ends is started as its asker's build");
+    }
     logged!(
         "olo agents: serving (pid {}, {}, gen {})",
         std::process::id(),
@@ -5812,12 +6695,15 @@ pub async fn serve(server: PathBuf, paths: Paths, signals: Option<std::os::fd::O
             seen: minder_disk.seen.into_iter().map(|(m, a, s)| ((m, a), s)).collect(),
             minding_seen: minder_disk.minding_seen.into_iter().map(|(m, a, s)| ((m, a), s)).collect(),
             watcher_seen,
+            pending_receipts: HashMap::new(),
+            receipt_seq: 0,
             pending_exit_reports: minder_disk.pending_exit_reports.into_iter().map(|(m, v)| (m, v.into_iter().collect())).collect(),
             pending_minds: HashMap::new(),
             leave: HashMap::new(),
         }),
         changed: Notify::new(),
         frames,
+        told: broadcast::channel(told_cap()).0,
         text_watchers: AtomicUsize::new(0),
         save: Notify::new(),
         idle: Notify::new(),
@@ -5834,6 +6720,7 @@ pub async fn serve(server: PathBuf, paths: Paths, signals: Option<std::os::fd::O
         timers: Mutex::new(Vec::new()),
         leave_locks: Mutex::new(HashMap::new()),
         retire_waiters: Mutex::new(Vec::new()),
+        clear_serving_build: std::sync::atomic::AtomicBool::new(false),
     });
     let (stop_writer, writer_stops) = tokio::sync::oneshot::channel();
     let writer = tokio::spawn(service.clone().writer(writer_stops));
@@ -6121,22 +7008,46 @@ pub async fn serve(server: PathBuf, paths: Paths, signals: Option<std::os::fd::O
     }
     let effective_why = fatal_before_spawn.unwrap_or(why);
     let can_spawn = effective_why == "handed over" && final_save.is_ok();
+    let clear_asked = service.clear_serving_build.swap(false, std::sync::atomic::Ordering::SeqCst);
+    // (A successor named: started through the file opened as it was
+    // checked, held until it has started.)
     let heir = service.successor.lock().unwrap_or_else(|e| e.into_inner()).take().filter(|_| can_spawn);
-    let successor_pipe = heir.and_then(|exe| match start_successor(&exe, &server, &paths, &lock) {
-        Ok(held) => {
-            logged!("olo agents: its successor is started ({}): it has this service's lock, and serves once this one has ended", exe.display());
-            Some(held)
-        }
-        Err(e) => {
-            logged!("olo agents: its successor ({}) couldn't be started ({e}): whoever asks next starts a service", exe.display());
-            None
+    let mut spawned: Option<Result<(), String>> = None;
+    let successor_pipe = heir.and_then(|(exe, pinned)| {
+        use std::os::fd::AsRawFd as _;
+        let through = PathBuf::from(format!("/proc/self/fd/{}", pinned.as_raw_fd()));
+        match start_successor(&through, &server, &paths, &lock) {
+            Ok(held) => {
+                logged!("olo agents: its successor is started ({}): it has this service's lock, and serves once this one has ended", exe.display());
+                spawned = Some(Ok(()));
+                Some(held)
+            }
+            Err(e) => {
+                logged!("olo agents: its successor ({}) couldn't be started ({e}): whoever asks next starts a service", exe.display());
+                spawned = Some(Err(e.to_string()));
+                None
+            }
         }
     });
-    if can_spawn {
-        service.notify_retire_waiters(Ok(()));
-    } else {
-        service.notify_retire_waiters(Err(format!("handover ended without successor ({effective_why})")));
+    let (take_marker, mut told) = retired_as(effective_why, final_save.is_ok(), clear_asked, spawned.as_ref());
+    // (Its retirement done and saved: a retire past its hold with no
+    // successor takes the hold's word for this build away now, and says
+    // where it couldn't; not done, the word stays.)
+    if take_marker {
+        match std::fs::remove_file(paths.dir.join(olo_rex_link::agents::wire::SERVING_BUILD)) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                logged!("olo agents: retired past its hold, and the hold's word for this build couldn't be taken away ({e}): the next asker may start this build again");
+                told = Err(format!("ended, and the hold's word for this build couldn't be taken away: {e}"));
+            }
+            _ => {}
+        }
+    } else if clear_asked {
+        logged!(
+            "olo agents: a retire past its hold ended as it wasn't asked ({effective_why}{}): the hold's word for this build stays",
+            if final_save.is_ok() { "" } else { ", its final save failed" }
+        );
     }
+    service.notify_retire_waiters(told);
     // Let any waiting `retire` connection flush its outcome reply before exit.
     tokio::time::sleep(Duration::from_millis(20)).await;
     logged!("olo agents: ending ({effective_why})");
@@ -6146,6 +7057,37 @@ pub async fn serve(server: PathBuf, paths: Paths, signals: Option<std::os::fd::O
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A retirement ends as it was done: the hold's word for this build
+    /// taken away only where the retirement asked for was done and saved;
+    /// handed over only where a successor named was started (Astra, round
+    /// 3: the word went after a failed final save, and a successor that
+    /// never started was said to have taken over).
+    #[test]
+    fn a_retirement_ends_as_it_was_done() {
+        let started: Result<(), String> = Ok(());
+        let failed: Result<(), String> = Err("No such file or directory".into());
+        let mut wrong = Vec::new();
+        if retired_as("handed over", false, true, None).0 {
+            wrong.push("the hold's word taken away after a failed final save");
+        }
+        if retired_as("told to end", true, true, None).0 {
+            wrong.push("the hold's word taken away for an end that was no retirement");
+        }
+        if retired_as("handed over", true, true, None) != (true, Ok(())) {
+            wrong.push("a retirement done and saved, its word kept");
+        }
+        if retired_as("handed over", true, false, Some(&failed)).1.is_ok() {
+            wrong.push("a successor that never started, said to have taken over");
+        }
+        if retired_as("handed over", true, false, Some(&started)) != (false, Ok(())) {
+            wrong.push("a successor started, not said so");
+        }
+        if retired_as("handed over", false, false, Some(&started)).1.is_ok() {
+            wrong.push("a failed final save said to be handed over");
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
 
     /// The log's time is the calendar's: the first second, a leap day,
     /// and the handover its want was found at.
@@ -6213,8 +7155,13 @@ mod box_tests {
         // Another box in its place is another, unanswered.
         let second = live.box_after(Some(&b), false, 1, 0x1111_2222).0.unwrap();
         assert!(second.key.starts_with("b3-g1-11112222-") && !second.answered);
-        // One not answered goes with the first frame that has none (the very same asked again after is another).
+        // One not answered stays through a frame that has none, nothing to answer on it (round 1:
+        // a repaint between two seconds of a countdown numbered it again) …
         assert_eq!(live.box_after(None, false, 1, 0x1111_2222), (None, false));
+        assert_eq!(live.box_now.map(|x| x.number), Some(3));
+        assert_eq!(live.box_after(Some(&b), false, 1, 0x1111_2222).0.unwrap().key, second.key);
+        // … and goes with the agent seen elsewhere: the very same asked again after that is another.
+        live.box_after(None, true, 1, 0x1111_2222);
         assert!(live.box_now.is_none());
         assert!(live.box_after(Some(&b), false, 1, 0x1111_2222).0.unwrap().key.starts_with("b4-g1-11112222-"));
         // A box kept from the list stays so through frames with none (no wall-clock expiry!), and is let go by another box.
@@ -6237,6 +7184,361 @@ mod box_tests {
         taken_over.box_after(Some(&a), false, 1, 0x1111_2222);
         assert!(!taken_over.adopted_pending);
         assert!(taken_over.list_skip.is_some_and(|s| s.matches(&a)));
+    }
+
+    /// Claude Code's box as it counts down ("will automatically block
+    /// this request in M:SS"), its countdown right under its last
+    /// answer, in a pane narrow enough to wrap it.
+    fn counting_down(command: &str, left: &str) -> String {
+        let rule = "─".repeat(60);
+        let dashed = "╌".repeat(60);
+        format!(
+            "● Bash({command})\n{rule}\n Bash command\n Make it so\n{dashed}\n │ {command}\n{dashed}\n Do you want to proceed?\n ❯ 1. Yes\n   2. Yes, and don’t ask again for: {command}\n   3. No\n ⚠ Claude Code will automatically block this request in\n {left}, to avoid holding up an unattended session\n Esc to cancel · Tab to amend\n"
+        )
+    }
+
+    /// A box is the same box from one second of its countdown to the next
+    /// (the ShiftUp lead's 29), says when it opened and when its CLI will
+    /// refuse it by itself (their 28), and its number and opening go on
+    /// across a restart from the registry's own record, wherever the event
+    /// log's ring has got to (#23).
+    #[test]
+    fn a_counting_down_box_is_one_box_with_its_times_kept() {
+        let t0 = now_unix_ms();
+        let a = parse_approval(Agent::Claude, &counting_down("make deploy", "1:50")).expect("a box");
+        let a_later = parse_approval(Agent::Claude, &counting_down("make deploy", "1:49")).expect("the same box a second on");
+        assert_eq!(state::box_hash(&a), state::box_hash(&a_later), "its countdown is no part of it");
+        assert_eq!((a.auto_block_secs, a_later.auto_block_secs), (Some(110), Some(109)));
+        let mut live = Live::new();
+        let first = live.box_after(Some(&a), false, 3, 0x1111_2222).0.unwrap();
+        let t1 = now_unix_ms();
+        assert!((t0..=t1).contains(&first.opened_ms), "opened between {t0} and {t1}: {}", first.opened_ms);
+        let blocks = first.blocks_at_ms.expect("when it is refused");
+        assert!((t0 + 110_000..=t1 + 110_000).contains(&blocks), "{blocks}");
+        let again = live.box_after(Some(&a_later), false, 3, 0x1111_2222).0.unwrap();
+        assert_eq!((&again.key, again.number, again.opened_ms), (&first.key, first.number, first.opened_ms), "the same box, opened when it was");
+        assert!(again.blocks_at_ms.is_some_and(|at| at <= blocks + 1_000 && at + 2_000 >= blocks), "as the latest reading says: {again:?} against {blocks}");
+        // As it is told.
+        let told = Service::approval_json_of(&a_later, &[], Some(&again));
+        assert_eq!(told["box"], json!(again.key));
+        assert_eq!(told["opened_at"], json!(first.opened_ms));
+        assert_eq!(told["auto_block_at"], json!(again.blocks_at_ms));
+        assert_eq!(told["choices"][2]["label"], json!("No"), "its last answer is its own");
+        // A box with no countdown says nothing of one.
+        let plain = parse_approval(Agent::Claude, &asking_screen("ls")).expect("a plain box");
+        let plain_box = Live::new().box_after(Some(&plain), false, 3, 0x1111_2222).0.unwrap();
+        let told_plain = Service::approval_json_of(&plain, &[], Some(&plain_box));
+        assert!(told_plain["auto_block_at"].is_null() && told_plain["opened_at"].is_u64());
+        assert!(Service::approval_json_of(&plain, &[], None)["opened_at"].is_null());
+
+        // Kept: the last number and the open box, for the registry.
+        let rec = live.box_seq();
+        assert_eq!((rec.last, rec.open.map(|o| (o.number, o.hash, o.opened_ms, o.key_hash))), (1, Some((1, first.hash as u32, first.opened_ms, None))));
+        assert!(rec.open.is_some_and(|o| o.blocks_at_ms.is_some()), "its deadline kept with it: {rec:?}");
+        // A restart with the box's event gone from the ring: the same box,
+        // still standing, keeps its number and its time …
+        let mut after = Live::new();
+        after.restore_boxes(None, Some(rec));
+        let kept = after.box_after(Some(&a_later), false, 4, 0x3333_4444).0.unwrap();
+        assert_eq!((kept.number, kept.opened_ms), (1, first.opened_ms));
+        assert_ne!(kept.key, first.key, "a new service's key all the same");
+        // … and the next box is numbered after every one before.
+        let other = parse_approval(Agent::Claude, &counting_down("make test", "1:50")).unwrap();
+        assert_eq!(after.box_after(Some(&other), false, 4, 0x3333_4444).0.unwrap().number, 2);
+        let mut later = Live::new();
+        later.restore_boxes(None, Some(olo_rex_link::agents::BoxSeq { last: 7, open: None }));
+        assert!(later.box_after(Some(&a), false, 5, 0x5555_6666).0.unwrap().key.starts_with("b8-g5-"), "numbers go on from the last given");
+        // The log's word where the registry is of an older service …
+        let mut older = Live::new();
+        older.restore_boxes(Some(AdoptedBox::logged(4, first.hash as u32, 0)), None);
+        assert_eq!(older.box_after(Some(&a), false, 5, 0x5555_6666).0.unwrap().number, 4, "the box the log says stood keeps its number");
+        assert_eq!(older.box_after(Some(&other), false, 5, 0x5555_6666).0.unwrap().number, 5);
+        // … the record's where it has seen further (box 4 told, then gone,
+        // up to box 9, which went too) …
+        let mut newer = Live::new();
+        newer.restore_boxes(Some(AdoptedBox::logged(4, first.hash as u32, 0)), Some(olo_rex_link::agents::BoxSeq { last: 9, open: None }));
+        assert_eq!(newer.box_after(Some(&a), false, 5, 0x5555_6666).0.unwrap().number, 10, "what the log last told is gone by the record");
+        // … and the log's where the record's last write hadn't landed.
+        let mut ahead = Live::new();
+        ahead.restore_boxes(
+            Some(AdoptedBox::logged(11, first.hash as u32, 0)),
+            Some(olo_rex_link::agents::BoxSeq { last: 9, open: Some(olo_rex_link::agents::OpenBox { number: 9, hash: 1, opened_ms: 5, blocks_at_ms: None, key_hash: None }) }),
+        );
+        assert_eq!(ahead.box_after(Some(&a), false, 5, 0x5555_6666).0.unwrap().number, 11);
+        // The record goes to disk and back, and a registry without it reads.
+        let mut reg = SubagentRegistry::default();
+        reg.boxes.insert("sa-1".into(), rec);
+        let back: SubagentRegistry = serde_json::from_str(&serde_json::to_string(&reg).unwrap()).unwrap();
+        assert_eq!(back.boxes.get("sa-1"), Some(&rec));
+        let old: SubagentRegistry = serde_json::from_str(r#"{"entries":[],"event_seq":3,"service_gen":2}"#).unwrap();
+        assert!(old.boxes.is_empty());
+        assert!(!serde_json::to_string(&old).unwrap().contains("boxes"), "nothing written where nothing is kept");
+    }
+
+    /// A box taken up from the build before by that build's key is that very
+    /// box, by what its event recorded of it, and keeps the key its events
+    /// were told with, across restarts and once seen; and a restart on a
+    /// still frame goes on with the deadline told before, from the record
+    /// or the event (Astra and Neon, round 2).
+    #[test]
+    fn a_box_taken_up_is_that_box_with_its_key_and_its_deadline() {
+        let mut wrong = Vec::new();
+        let rule = "─".repeat(60);
+        let edit = |file: &str| {
+            parse_approval(
+                Agent::Claude,
+                &format!("{rule}\n Do you want to make this edit to {file}?\n ❯ 1. Yes\n   2. Yes, allow all edits during this session (shift+tab)\n   3. No\n Esc to cancel\n"),
+            )
+            .unwrap()
+        };
+        let (one, two) = (edit("main1.rs"), edit("main2.rs"));
+        assert_eq!(state::legacy_box_hash(&one), state::legacy_box_hash(&two), "this test's premise: the build before's key holds them for one");
+        // (An event as a service wrote it: its key, and what it recorded of the box.)
+        let logged = |dedupe: String, approval: Value| -> SubagentEventLog {
+            let ev: SubagentEvent = serde_json::from_value(json!({
+                "seq": 11, "timestamp_ms": 1, "host_key": "local", "session_id": "s", "parent_window_id": "w0", "id": "sa-1", "name": "one",
+                "window_id": "w1", "cli_session_id": null, "event": "waiting_approval", "state": "waiting_approval", "summary": null,
+                "last_message": null, "approval": approval, "error": null, "tail": [], "dedupe_key": dedupe
+            }))
+            .expect("an event as it was written");
+            let mut log = SubagentEventLog::default();
+            log.push(ev);
+            log
+        };
+        let theirs = state::legacy_box_hash(&one) as u32;
+        let key = format!("box:b7-{theirs:08x}");
+        let recorded = json!({ "question": one.question, "screen_command": one.command, "choices": one.choices.iter().map(|c| json!({ "label": c.label })).collect::<Vec<_>>() });
+        let before = logged(key.clone(), recorded);
+        // Another edit in its place, seen first: another box.
+        let mut taken = Live::new();
+        taken.restore_boxes(logged_box_of(&before, "sa-1"), None);
+        let other = taken.box_after(Some(&two), false, 3, 1).0.unwrap();
+        if other.number == 7 {
+            wrong.push(format!("main2.rs took up main1.rs's box: {other:?}"));
+        }
+        // The very box: box 7, its events' key kept, so what was told of it is it still.
+        let mut same = Live::new();
+        same.restore_boxes(logged_box_of(&before, "sa-1"), None);
+        let seen = same.box_after(Some(&one), false, 3, 1).0.unwrap();
+        if (seen.number, seen.dedupe_key()) != (7, key.clone()) {
+            wrong.push(format!("the very box, not taken up as it was told: {seen:?}"));
+        }
+        // ... across a restart before it was seen again (the record, with its event's proof) ...
+        let mut first = Live::new();
+        first.restore_boxes(logged_box_of(&before, "sa-1"), None);
+        first.box_after(None, false, 3, 1);
+        let mut second = Live::new();
+        second.restore_boxes(logged_box_of(&before, "sa-1"), Some(first.box_seq()));
+        let again = second.box_after(Some(&one), false, 4, 1).0.unwrap();
+        if (again.number, again.dedupe_key()) != (7, key.clone()) {
+            wrong.push(format!("lost across a restart before it was seen: {again:?}"));
+        }
+        // ... and across one after (its record keeps the key its events are keyed by).
+        let mut third = Live::new();
+        third.restore_boxes(None, Some(same.box_seq()));
+        let later = third.box_after(Some(&one), false, 5, 1).0.unwrap();
+        if (later.number, later.dedupe_key()) != (7, key.clone()) {
+            wrong.push(format!("lost across a restart after it was seen: {later:?}"));
+        }
+        // A deadline told, then a restart on a still frame: the same deadline, never a later one.
+        let a = parse_approval(Agent::Claude, &counting_down("make deploy", "0:42")).unwrap();
+        let mut told = Live::new();
+        let at = told.box_after(Some(&a), false, 3, 1).0.unwrap().blocks_at_ms;
+        std::thread::sleep(Duration::from_millis(30));
+        let mut kept = Live::new();
+        kept.restore_boxes(None, Some(told.box_seq()));
+        let still = kept.box_after(Some(&a), false, 4, 1).0.unwrap();
+        if still.blocks_at_ms != at {
+            wrong.push(format!("a restart on a still frame moved its deadline: {at:?} then {:?}", still.blocks_at_ms));
+        }
+        // ... and from its event's word, where the event is ahead of the record.
+        let from_event = logged(format!("box:b11-{:08x}", state::box_hash(&a) as u32), json!({ "question": a.question, "auto_block_at": at }));
+        let mut ahead = Live::new();
+        ahead.restore_boxes(logged_box_of(&from_event, "sa-1"), Some(olo_rex_link::agents::BoxSeq { last: 10, open: None }));
+        let by_event = ahead.box_after(Some(&a), false, 4, 1).0.unwrap();
+        if (by_event.number, by_event.blocks_at_ms) != (11, at) {
+            wrong.push(format!("the event's deadline let go: {by_event:?} against {at:?}"));
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// A box keeps what it is as it is (round 1): one box across a reading
+    /// with nothing on it (a repaint between two seconds of its countdown),
+    /// and so across a restart on that reading (Astra's 12); the build
+    /// before's key for a box still open adopts it, its number kept (their
+    /// 13), and an event's opening is kept where that event wins (their
+    /// 14); its deadline is the reading's that first said it, and none once
+    /// a whole reading says none (their 15).
+    #[test]
+    fn a_box_keeps_its_number_and_its_times_as_they_are() {
+        let mut wrong = Vec::new();
+        let a = parse_approval(Agent::Claude, &counting_down("make deploy", "1:50")).unwrap();
+        let a_later = parse_approval(Agent::Claude, &counting_down("make deploy", "1:49")).unwrap();
+        // A blank between two seconds of it.
+        let mut live = Live::new();
+        let first = live.box_after(Some(&a), false, 3, 0x1111_2222).0.unwrap();
+        live.box_after(None, false, 3, 0x1111_2222);
+        let again = live.box_after(Some(&a_later), false, 3, 0x1111_2222).0.unwrap();
+        if (&again.key, again.opened_ms) != (&first.key, first.opened_ms) {
+            wrong.push(format!("numbered again after a blank: {first:?} then {again:?}"));
+        }
+        // A restart whose first reading is a blank: still open in the record, for the restart after.
+        let mut restarted = Live::new();
+        restarted.restore_boxes(None, Some(live.box_seq()));
+        restarted.box_after(None, false, 4, 0x3333_4444);
+        let mut twice = Live::new();
+        twice.restore_boxes(None, Some(restarted.box_seq()));
+        let found = twice.box_after(Some(&a), false, 5, 0x5555_6666).0.unwrap();
+        if (found.number, found.opened_ms) != (first.number, first.opened_ms) {
+            wrong.push(format!("lost across two restarts, the first on a blank: {found:?}"));
+        }
+        // The build before's own event for an open edit to main1.rs, as it wrote it: its
+        // key made by its own identity (`box_hash` as it was, every digit of the question aside).
+        let rule = "─".repeat(60);
+        let edit = parse_approval(
+            Agent::Claude,
+            &format!("{rule}\n Do you want to make this edit to main1.rs?\n ❯ 1. Yes\n   2. Yes, allow all edits during this session (shift+tab)\n   3. No\n Esc to cancel\n"),
+        )
+        .unwrap();
+        let theirs = {
+            use std::hash::{Hash as _, Hasher as _};
+            let mut h = std::collections::hash_map::DefaultHasher::new();
+            edit.tool.hash(&mut h);
+            edit.command.hash(&mut h);
+            edit.folded_lines.hash(&mut h);
+            edit.question.chars().map(|c| if c.is_ascii_digit() { '#' } else { c }).collect::<String>().hash(&mut h);
+            for c in &edit.choices {
+                (c.index, c.kind.as_str(), &c.label).hash(&mut h);
+            }
+            h.finish()
+        };
+        assert_ne!(theirs as u32, state::box_hash(&edit) as u32, "this test's premise: the two identities differ for it");
+        let logged_by = |dedupe: String, approval: Value| -> SubagentEventLog {
+            let ev: SubagentEvent = serde_json::from_value(json!({
+                "seq": 11, "timestamp_ms": 1, "host_key": "local", "session_id": "s", "parent_window_id": "w0", "id": "sa-1", "name": "one",
+                "window_id": "w1", "cli_session_id": null, "event": "waiting_approval", "state": "waiting_approval", "summary": null,
+                "last_message": null, "approval": approval, "error": null, "tail": [], "dedupe_key": dedupe
+            }))
+            .expect("an event as it was written");
+            let mut log = SubagentEventLog::default();
+            log.push(ev);
+            log
+        };
+        let before = logged_by(format!("box:b7-{:08x}", theirs as u32), json!({ "question": edit.question, "box": format!("b7-g2-{:08x}", theirs as u32) }));
+        let mut taken_over = Live::new();
+        taken_over.restore_boxes(logged_box_of(&before, "sa-1"), None);
+        let adopted = taken_over.box_after(Some(&edit), false, 3, 0x7777_8888).0.unwrap();
+        if adopted.number != 7 {
+            wrong.push(format!("the build before's open box numbered again: {adopted:?}"));
+        }
+        // An event of this build's, with when it opened: kept where it wins over the record.
+        let opened = 1_700_000_000_000u64;
+        let ours = logged_by(format!("box:b11-{:08x}", state::box_hash(&a) as u32), json!({ "question": a.question, "opened_at": opened }));
+        let mut ahead = Live::new();
+        ahead.restore_boxes(logged_box_of(&ours, "sa-1"), Some(olo_rex_link::agents::BoxSeq { last: 10, open: None }));
+        let kept = ahead.box_after(Some(&a), false, 4, 0x1111_2222).0.unwrap();
+        if (kept.number, kept.opened_ms) != (11, opened) {
+            wrong.push(format!("the logged opening let go: {kept:?}"));
+        }
+        // Its deadline: the same clock read again is the same deadline, however late
+        // the second reading; a whole reading without it says none.
+        let mut ticking = Live::new();
+        let at = ticking.box_after(Some(&a), false, 3, 0x1111_2222).0.unwrap().blocks_at_ms;
+        std::thread::sleep(Duration::from_millis(30));
+        let read_again = ticking.box_after(Some(&a), false, 3, 0x1111_2222).0.unwrap().blocks_at_ms;
+        if read_again != at {
+            wrong.push(format!("a still frame read again moved its deadline: {at:?} then {read_again:?}"));
+        }
+        let mut no_clock = a.clone();
+        no_clock.auto_block_secs = None;
+        let gone = ticking.box_after(Some(&no_clock), false, 3, 0x1111_2222).0.unwrap();
+        if gone.blocks_at_ms.is_some() {
+            wrong.push(format!("a countdown gone from the box still told: {gone:?}"));
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// A box answered and gone is so in the registry's record at once
+    /// (Neon's 6: left open there, a restart adopted it again), and the
+    /// record goes with its child (Astra's 24: kept for ever), from what
+    /// is written and from what is read back.
+    #[tokio::test]
+    async fn a_box_record_follows_its_box_and_its_child() {
+        let mock = spawn_mock_service("box-record", Arc::new(move |_idx, _method, _payload| Box::pin(async move { Ok(json!({ "modes": [] })) }))).await;
+        let (a, b) = (asking("rm -rf build"), asking("rm -rf dist"));
+        let mut wrong = Vec::new();
+        let open_one = |ap: &olo_agent_screen::ApprovalPrompt| {
+            let mut st = mock.service.lock();
+            if !st.reg.entries.iter().any(|e| e.id == "sa-1") {
+                st.reg.entries.push(test_entry("sa-1", "one"));
+            }
+            let live = st.live.entry("sa-1".into()).or_insert_with(Live::new);
+            let number = live.box_after(Some(ap), false, 1, 1).0.unwrap().number;
+            let rec = live.box_seq();
+            st.reg.boxes.insert("sa-1".into(), rec);
+            number
+        };
+        let open_in_record = || mock.service.lock().reg.boxes.get("sa-1").and_then(|r| r.open).map(|o| o.number);
+        let n = open_one(&a);
+        mock.service.box_finish("sa-1", n, BoxEnd::Gone, None);
+        if open_in_record().is_some() {
+            wrong.push(format!("answered and gone, still open in the record: {:?}", mock.service.lock().reg.boxes.get("sa-1")));
+        }
+        let n = open_one(&b);
+        mock.service.box_gone("sa-1", n);
+        if open_in_record().is_some() {
+            wrong.push(format!("gone, still open in the record: {:?}", mock.service.lock().reg.boxes.get("sa-1")));
+        }
+        // Its child let go of: its record too, in memory and on disk.
+        mock.service.lock().reg.entries.retain(|e| e.id != "sa-1");
+        mock.service.write_now().await.unwrap();
+        if !mock.service.lock().reg.boxes.is_empty() {
+            wrong.push("a pruned child's box record kept in memory".to_owned());
+        }
+        let registry = std::fs::read_to_string(&mock.service.paths.registry).unwrap_or_default();
+        if registry.contains("sa-1") {
+            wrong.push(format!("a pruned child's box record written: {registry}"));
+        }
+        // A registry written so before: read without it.
+        let mut old = SubagentRegistry::default();
+        old.boxes.insert("sa-gone".into(), olo_rex_link::agents::BoxSeq { last: 3, open: None });
+        let file = mock.service.paths.dir.join("old-registry.json");
+        std::fs::write(&file, serde_json::to_string(&old).unwrap()).unwrap();
+        if !SubagentRegistry::read_from(&file).unwrap().boxes.is_empty() || !SubagentRegistry::load_from(&file).boxes.is_empty() {
+            wrong.push("an orphan box record read back".to_owned());
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// A question told from the conversation's file alone (the screen at
+    /// rest) says what its `AskUserQuestion` asks, not the idle screen's
+    /// "at prompt"; and the same question asked twice in one turn, two
+    /// calls with ids of their own, is two questions (a code review's 26
+    /// and 12, 2026-11-28).
+    #[test]
+    fn a_question_from_the_file_is_told_by_what_it_asks() {
+        let rule = "─".repeat(60);
+        let idle_screen = format!("● Let me ask.\n{rule}\n❯ \n{rule}\n  ? for shortcuts\n");
+        let cls = olo_rex_link::agents::classify_screen_rich(olo_rex_link::agents::AgentCli::Claude, olo_rex_link::agents::Activity::Idle, &idle_screen, true);
+        assert_eq!(cls.summary.as_deref(), Some(state::AT_PROMPT));
+        let info = |id: &str| json!({ "transcript_state": "waiting", "pending_tools": [{ "id": id, "tool": "AskUserQuestion", "arguments": { "questions": [{ "question": "Ship it to staging first?", "header": "Ship" }] } }] });
+        let entry = test_entry("sa-ask", "asker");
+        let (a, b) = (info("toolu_a"), info("toolu_b"));
+        let (st, ..) = standing(&entry, &cls, Some(&a), true, (0, false, None));
+        assert_eq!(st, SubagentLiveState::WaitingQuestion);
+        assert_eq!(summary_of(st, &cls, Some(&a)).as_deref(), Some("Ship it to staging first?"));
+        // (Shown on the screen, the screen's words: what is drawn is what is asked.)
+        let mut shown = cls.clone();
+        shown.state = SubagentLiveState::WaitingQuestion;
+        shown.summary = Some("Ship it to staging first? (on screen)".into());
+        assert_eq!(summary_of(SubagentLiveState::WaitingQuestion, &shown, Some(&a)), shown.summary);
+        assert_eq!(summary_of(SubagentLiveState::Idle, &cls, Some(&a)), cls.summary, "only a question is told by its question");
+        assert_ne!(transcript_question_key(Some(&a), Some(1)), transcript_question_key(Some(&b), Some(1)), "asked again: another question");
+        assert_eq!(transcript_question_key(Some(&a), Some(1)), transcript_question_key(Some(&a), Some(1)));
+        // A sibling call that waits beside it, then completes: still the one question.
+        let mut beside = a.clone();
+        beside["pending_tools"].as_array_mut().unwrap().insert(0, json!({ "id": "toolu_ls", "tool": "Bash", "command": "ls" }));
+        assert_eq!(transcript_question_key(Some(&beside), Some(1)), transcript_question_key(Some(&a), Some(1)), "a sibling's completion changes no question");
     }
 
     // ---- Deterministic mock `rex.control.v1` harness for real RPC/concurrency tests ----
@@ -6409,12 +7711,16 @@ mod box_tests {
                 seen: HashMap::new(),
                 minding_seen: HashMap::new(),
                 watcher_seen: HashMap::new(),
+                pending_receipts: HashMap::new(),
+                receipt_seq: 0,
                 pending_exit_reports: HashMap::new(),
                 pending_minds: HashMap::new(),
                 leave: HashMap::new(),
             }),
             changed: Notify::new(),
             frames,
+            // (Two: a follower falls behind at the third, `follow_escalations_*`.)
+            told: broadcast::channel(2).0,
             text_watchers: AtomicUsize::new(0),
             save: Notify::new(),
             idle: Notify::new(),
@@ -6431,6 +7737,7 @@ mod box_tests {
             timers: Mutex::new(Vec::new()),
             leave_locks: Mutex::new(HashMap::new()),
             retire_waiters: Mutex::new(Vec::new()),
+            clear_serving_build: std::sync::atomic::AtomicBool::new(false),
         });
         MockRex { dir, service, _task: task }
     }
@@ -6972,7 +8279,10 @@ mod box_tests {
             block: Some(minder.block_id.clone()),
             child: Some(minder.clone()),
         };
-        let w_resp = mock.service.agent_op(&Request { op: "watch".into(), args: vec!["--all".into(), "--json".into()], ..Default::default() }, &m_caller).await;
+        let w_resp = mock
+            .service
+            .agent_op(&Request { op: "watch".into(), args: vec!["--all".into(), "--json".into()], caps: vec![olo_rex_link::agents::wire::CAP_STANDING.into()], ..Default::default() }, &m_caller)
+            .await;
         assert!(!w_resp.ok && w_resp.code == 75 && w_resp.data["handover"] == true, "retiring minder watch must return handover:true: {w_resp:?}");
         assert_eq!(mock.service.lock().log.latest_seq(), seq_before, "retiring minder watch must not append to event log");
 
@@ -7672,6 +8982,432 @@ mod box_tests {
     }
 
     /// Regression for the `watch --all --since CURSOR` standing-approval race:
+    /// A follower of escalations has its cursor past every one received, its
+    /// own or not: fallen behind later with all of its own still in the log,
+    /// it is told them and no gap; with the log moved past some, a gap
+    /// (Neon and Astra, round 2: one left behind by others' said a gap that
+    /// wasn't).
+    #[test]
+    fn a_followers_cursor_goes_past_every_escalation() {
+        use olo_rex_link::agents::wire::Told;
+        let entry = |name: &str, parent: &str| {
+            let mut e = test_entry(&format!("sa-{name}"), name);
+            e.parent_window_id = parent.into();
+            e
+        };
+        let escalation = |name: &str, parent: &str, seq: u64| SubagentEvent {
+            seq,
+            timestamp_ms: 1,
+            host_key: HOST.into(),
+            session_id: "sess-1".into(),
+            parent_window_id: parent.into(),
+            ancestor_windows: Vec::new(),
+            id: format!("sa-{name}"),
+            name: Some(name.into()),
+            window_id: entry(name, parent).window_id,
+            block_id: String::new(),
+            resume_id: None,
+            cli_session_id: None,
+            event: olo_rex_link::agents::minder::ESCALATION.into(),
+            state: SubagentLiveState::WaitingQuestion,
+            summary: Some(format!("{name} needs a word")),
+            last_message: None,
+            approval: None,
+            error: None,
+            tail: Vec::new(),
+            dedupe_key: String::new(),
+            answers: None,
+            minding: None,
+        };
+        let scope = FollowScope::Subtree { session: "sess-1".into(), window: "win-lead".into(), child: None, block: None };
+        let mut log = SubagentEventLog::default();
+        let mut wrong = Vec::new();
+        // Others' escalations, received one by one: no line, and the cursor past each.
+        let mut last = 0;
+        for _ in 0..2100 {
+            let seq = log.push_beside(escalation("theirs", "win-sibling", 0));
+            let mut ev = escalation("theirs", "win-sibling", seq);
+            ev.seq = seq;
+            let (said, now) = told_after(Ok(Told::Escalation { event: Box::new(ev) }), last, |e| scope.sees_event(e), &log);
+            if !said.is_empty() {
+                wrong.push(format!("another's escalation told: {said:?}"));
+                break;
+            }
+            last = now;
+        }
+        if last != log.latest_seq() {
+            wrong.push(format!("the cursor left behind at {last}, the log at {}", log.latest_seq()));
+        }
+        // Its own, then fallen behind with them still in the log: told them, no gap.
+        for i in 0..3 {
+            log.push_beside(escalation(&format!("ours{i}"), "win-lead", 0));
+        }
+        let (said, after) = told_after(Err(broadcast::error::RecvError::Lagged(3)), last, |e| scope.sees_event(e), &log);
+        let names: Vec<String> = said.iter().map(|t| serde_json::to_value(t).unwrap()).map(|v| v["event"]["name"].as_str().unwrap_or("gap").to_owned()).collect();
+        if names != ["ours0", "ours1", "ours2"] {
+            wrong.push(format!("fallen behind with its own in the log: {names:?}"));
+        }
+        // The log moved past some of its own: said so, its cursor given.
+        for _ in 0..2100 {
+            log.push_beside(escalation("ours-lost", "win-lead", 0));
+        }
+        let (said, _) = told_after(Err(broadcast::error::RecvError::Lagged(2100)), after, |e| scope.sees_event(e), &log);
+        if !said.first().is_some_and(|t| matches!(t, Told::Gap { after: a } if *a == after)) {
+            wrong.push(format!("the log moved past its own, no gap said: {:?}", said.first()));
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// A pane's window is known by a fresh reading of its session alone:
+    /// where the session has changed and can't be read again, a follower
+    /// naming the pane is told nothing; and one whose pane has moved since
+    /// it began is told nothing more of the window it was in (Astra, round
+    /// 3: the old map was taken as read, and a pane moved kept its old
+    /// window's following).
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_follower_is_scoped_by_a_fresh_reading_of_its_pane() {
+        // (Where `session.view` says the lead's pane is, or no answer at all.)
+        let lead_in: Arc<std::sync::Mutex<Option<&'static str>>> = Arc::new(std::sync::Mutex::new(None));
+        let said = lead_in.clone();
+        let mock = spawn_mock_service(
+            "follow-fresh",
+            Arc::new(move |_idx, method, _payload| {
+                let (method, at) = (method.to_owned(), *said.lock().unwrap());
+                Box::pin(async move {
+                    if method != "session.view" {
+                        return Ok(json!({ "modes": [] }));
+                    }
+                    let Some(at) = at else { return Err(("unavailable", "the server is busy".to_owned())) };
+                    let blocks = |w: &str| if w == at { json!([{ "block_id": "blk-lead" }, { "block_id": format!("blk-{w}") }]) } else { json!([{ "block_id": format!("blk-{w}") }]) };
+                    Ok(json!({ "active_window_id": "win-lead", "windows": [
+                        { "window_id": "win-lead", "layers": [{ "blocks": blocks("win-lead") }] },
+                        { "window_id": "win-sibling", "layers": [{ "blocks": blocks("win-sibling") }] },
+                    ] }))
+                })
+            }),
+        )
+        .await;
+        {
+            let mut st = mock.service.lock();
+            st.sessions.insert(
+                "sess-1".into(),
+                Sess {
+                    windows: HashSet::from(["win-lead".into(), "win-sibling".into()]),
+                    blocks: HashMap::from([("blk-lead".into(), "win-lead".into()), ("blk-sibling".into(), "win-sibling".into())]),
+                    active: Some("win-lead".into()),
+                    fresh: false,
+                    attached: true,
+                },
+            );
+            let ours = test_entry("sa-ours", "ours");
+            let mut theirs = test_entry("sa-theirs", "theirs");
+            theirs.parent_window_id = "win-sibling".into();
+            theirs.parent_block_id = Some("blk-sibling".into());
+            for e in [ours, theirs] {
+                st.live.insert(e.id.clone(), Live::new());
+                st.reg.entries.push(e);
+            }
+        }
+        let open = |req: Request| {
+            let service = mock.service.clone();
+            async move {
+                use tokio::io::AsyncWriteExt as _;
+                let (ours, theirs) = tokio::net::UnixStream::pair().unwrap();
+                tokio::spawn(service.serve_one(theirs));
+                let (read, mut write) = ours.into_split();
+                write.write_all(format!("{}\n", serde_json::to_string(&req).unwrap()).as_bytes()).await.unwrap();
+                (tokio::io::BufReader::new(read), write)
+            }
+        };
+        async fn line(r: &mut tokio::io::BufReader<tokio::net::unix::OwnedReadHalf>) -> (Option<usize>, String) {
+            use tokio::io::AsyncBufReadExt as _;
+            let mut l = String::new();
+            let n = tokio::time::timeout(Duration::from_secs(5), r.read_line(&mut l)).await.ok().and_then(Result::ok);
+            (n, l)
+        }
+        let follow = || Request { op: "follow".into(), block: "blk-lead".into(), session: "sess-1".into(), ..Default::default() };
+        let mut wrong = Vec::new();
+        // Changed, and not to be read again: refused, nothing told.
+        let (mut r, _w) = open(follow()).await;
+        let (_, first) = line(&mut r).await;
+        let refused: Value = serde_json::from_str(first.trim()).unwrap_or_default();
+        if refused["code"] != 75 {
+            wrong.push(format!("a pane known by an old map alone, told: {first}"));
+        }
+        // Read fresh: its own window's. Then moved to the sibling's window.
+        *lead_in.lock().unwrap() = Some("win-lead");
+        let (mut r, _w) = open(follow()).await;
+        let (_, snap) = line(&mut r).await;
+        if !snap.contains("\"sa-ours\"") || snap.contains("sa-theirs") {
+            wrong.push(format!("the lead's snapshot: {snap}"));
+        }
+        *lead_in.lock().unwrap() = Some("win-sibling");
+        if let Some(sess) = mock.service.lock().sessions.get_mut("sess-1") {
+            sess.fresh = false;
+        }
+        mock.service.tell("sa-ours", SubagentLiveState::WaitingQuestion, Some("our question?".into()));
+        let (_, after) = line(&mut r).await;
+        if after.contains("our question?") {
+            wrong.push(format!("a pane moved away was told its old window's question: {after}"));
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// A follower is told what its own pane or child may see (Astra and Neon,
+    /// round 2): a pane named and not found is told nothing; a lead's pane its
+    /// own subtree, in its snapshot and its updates, never a sibling's agent
+    /// or its question; a child's following ends with the child; and what a
+    /// follower or a watch sends that is no part of the protocol is let go,
+    /// never gathered.
+    #[tokio::test]
+    async fn a_follower_is_told_what_its_pane_may_see() {
+        use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+        let mock = spawn_mock_service("follow-scope", Arc::new(move |_idx, _method, _payload| Box::pin(async move { Ok(json!({ "modes": [] })) }))).await;
+        {
+            let mut st = mock.service.lock();
+            st.sessions.insert(
+                "sess-1".into(),
+                Sess {
+                    windows: HashSet::from(["win-lead".into(), "win-sibling".into()]),
+                    blocks: HashMap::from([("blk-lead".into(), "win-lead".into()), ("blk-sibling".into(), "win-sibling".into())]),
+                    active: Some("win-lead".into()),
+                    fresh: true,
+                    attached: true,
+                },
+            );
+            let ours = test_entry("sa-ours", "ours");
+            let mut theirs = test_entry("sa-theirs", "theirs");
+            theirs.parent_window_id = "win-sibling".into();
+            theirs.parent_block_id = Some("blk-sibling".into());
+            for e in [ours, theirs] {
+                st.live.insert(e.id.clone(), Live::new());
+                st.reg.entries.push(e);
+            }
+        }
+        let mut wrong = Vec::new();
+        let open = |req: Request| {
+            let service = mock.service.clone();
+            async move {
+                let (ours, theirs) = tokio::net::UnixStream::pair().unwrap();
+                tokio::spawn(service.serve_one(theirs));
+                let (read, mut write) = ours.into_split();
+                write.write_all(format!("{}\n", serde_json::to_string(&req).unwrap()).as_bytes()).await.unwrap();
+                (tokio::io::BufReader::new(read), write)
+            }
+        };
+        async fn line(r: &mut tokio::io::BufReader<tokio::net::unix::OwnedReadHalf>) -> (Option<usize>, String) {
+            use tokio::io::AsyncBufReadExt as _;
+            let mut l = String::new();
+            let n = tokio::time::timeout(Duration::from_secs(5), r.read_line(&mut l)).await.ok().and_then(Result::ok);
+            (n, l)
+        }
+        // A pane named and not found: refused, nothing told.
+        let (mut r, _w) =
+            open(Request { op: "follow".into(), block: "blk-nowhere".into(), session: "sess-1".into(), caps: vec![olo_rex_link::agents::wire::CAP_ESCALATION.into()], ..Default::default() }).await;
+        let (_, first) = line(&mut r).await;
+        let refused: Value = serde_json::from_str(first.trim()).unwrap_or_default();
+        if refused["ok"] != false || refused["code"] != 75 {
+            wrong.push(format!("a pane not found, told: {first}"));
+        }
+        // A lead's pane: its own subtree, in the snapshot and the updates.
+        let (mut r, mut w) = open(Request { op: "follow".into(), block: "blk-lead".into(), session: "sess-1".into(), ..Default::default() }).await;
+        let (_, snap) = line(&mut r).await;
+        if !snap.contains("\"sa-ours\"") || snap.contains("sa-theirs") {
+            wrong.push(format!("the lead's snapshot: {snap}"));
+        }
+        mock.service.tell("sa-theirs", SubagentLiveState::WaitingQuestion, Some("their secret question?".into()));
+        mock.service.tell("sa-ours", SubagentLiveState::WaitingQuestion, Some("our question?".into()));
+        let (_, update) = line(&mut r).await;
+        if !update.contains("our question?") || update.contains("their secret question") {
+            wrong.push(format!("the lead's first update after a sibling's: {update}"));
+        }
+        // (What it sends, no part of the protocol: let go, the following goes on.)
+        w.write_all(&vec![b'x'; 64 * 1024]).await.unwrap();
+        mock.service.tell("sa-ours", SubagentLiveState::Idle, Some("at prompt".into()));
+        let (_, more) = line(&mut r).await;
+        if !more.contains("\"sa-ours\"") {
+            wrong.push(format!("the following, after what its follower sent: {more}"));
+        }
+        // A watch whose asker sends a line with no end before its answer: let go at once.
+        let began = Instant::now();
+        let (mut r, mut w) = open(Request {
+            op: "watch".into(),
+            args: vec!["ours".into(), "--on".into(), "exited".into(), "--timeout".into(), "5".into(), "--json".into()],
+            block: "blk-lead".into(),
+            session: "sess-1".into(),
+            ..Default::default()
+        })
+        .await;
+        let (_, taken) = line(&mut r).await;
+        w.write_all(&vec![b'y'; 64 * 1024]).await.unwrap();
+        let mut rest = Vec::new();
+        let _ = tokio::time::timeout(Duration::from_secs(8), r.read_to_end(&mut rest)).await;
+        if taken != "\n" || began.elapsed() >= Duration::from_secs(3) {
+            wrong.push(format!("a watch sent a line with no end kept on for {:?} ({taken:?})", began.elapsed()));
+        }
+        // A child's following: its own subtree, and over once the child is.
+        let (mut r, _w) = open(Request { op: "follow".into(), block: "blk-sa-ours".into(), session: "sess-1".into(), ..Default::default() }).await;
+        let (_, snap) = line(&mut r).await;
+        if snap.contains("sa-theirs") || !snap.contains("\"agents\":[]") {
+            wrong.push(format!("the child's snapshot: {snap}"));
+        }
+        mock.service.lock().reg.entries.iter_mut().filter(|e| e.id == "sa-ours").for_each(|e| e.exited_at = Some(1));
+        mock.service.said(Frame::Gone { id: "sa-else".into() });
+        let (n, after) = line(&mut r).await;
+        if n != Some(0) {
+            wrong.push(format!("an exited child's following went on: {n:?} {after}"));
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// A follower that asks for escalations is told only its own
+    /// subtree's (round 1: a lead's pane, or a child, was told a sibling
+    /// lead's words), and one that falls behind is caught up from the log,
+    /// in order, with a word where the log has moved past some of them.
+    #[tokio::test]
+    async fn follow_escalations_keep_to_their_subtree_and_are_caught_up() {
+        use tokio::io::{AsyncBufReadExt as _, AsyncWriteExt as _};
+        let mock = spawn_mock_service("follow-esc", Arc::new(move |_idx, _method, _payload| Box::pin(async move { Ok(json!({ "modes": [] })) }))).await;
+        {
+            let mut st = mock.service.lock();
+            st.sessions.insert(
+                "sess-1".into(),
+                Sess { windows: HashSet::from(["win-lead".into()]), blocks: HashMap::from([("blk-lead".into(), "win-lead".into())]), active: Some("win-lead".into()), fresh: true, attached: true },
+            );
+        }
+        let escalation = |name: &str, parent: &str| {
+            let mut e = test_entry(&format!("sa-{name}"), name);
+            e.parent_window_id = parent.into();
+            let mut ev = mock.service.event_of(&e, SubagentLiveState::WaitingQuestion, Some(format!("{name} needs a word")), String::new());
+            ev.event = olo_rex_link::agents::minder::ESCALATION.to_owned();
+            ev
+        };
+        // A follower in the lead's pane (its block named), asking for escalations.
+        let (ours, theirs) = tokio::net::UnixStream::pair().unwrap();
+        let serving = tokio::spawn(mock.service.clone().serve_one(theirs));
+        let (read, mut write) = ours.into_split();
+        let mut lines = tokio::io::BufReader::new(read).lines();
+        let req = Request { op: "follow".into(), block: "blk-lead".into(), session: "sess-1".into(), caps: vec![olo_rex_link::agents::wire::CAP_ESCALATION.into()], ..Default::default() };
+        write.write_all(format!("{}\n", serde_json::to_string(&req).unwrap()).as_bytes()).await.unwrap();
+        let first = tokio::time::timeout(Duration::from_secs(5), lines.next_line()).await.unwrap().unwrap().unwrap();
+        assert!(first.contains("\"snapshot\""), "{first}");
+        async fn next(lines: &mut tokio::io::Lines<tokio::io::BufReader<tokio::net::unix::OwnedReadHalf>>) -> Value {
+            serde_json::from_str::<Value>(&tokio::time::timeout(Duration::from_secs(5), lines.next_line()).await.expect("a line").unwrap().unwrap()).unwrap()
+        }
+        // One of a sibling lead's, then one of its own: told its own alone.
+        mock.service.record_beside(escalation("other", "win-sibling"));
+        mock.service.record_beside(escalation("ours", "win-lead"));
+        let told = next(&mut lines).await;
+        assert_eq!((&told["t"], &told["event"]["name"]), (&json!("escalation"), &json!("ours")), "{told}");
+        // Five at once, the channel holding two: caught up from the log, in order.
+        for i in 0..5 {
+            mock.service.record_beside(escalation(&format!("burst{i}"), "win-lead"));
+        }
+        for i in 0..5 {
+            let told = next(&mut lines).await;
+            assert_eq!(told["event"]["name"], json!(format!("burst{i}")), "{told}");
+        }
+        // Behind past the log's ring: said, with the cursor to watch on from, then what is left.
+        let before = mock.service.lock().log.latest_seq();
+        for i in 0..3 {
+            mock.service.record_beside(escalation(&format!("lost{i}"), "win-lead"));
+        }
+        for _ in 0..2100 {
+            mock.service.record_beside(escalation("noise", "win-sibling"));
+        }
+        mock.service.record_beside(escalation("after", "win-lead"));
+        let gap = next(&mut lines).await;
+        assert_eq!((&gap["t"], &gap["after"]), (&json!("gap"), &json!(before)), "{gap}");
+        let after = next(&mut lines).await;
+        assert_eq!(after["event"]["name"], json!("after"), "{after}");
+        serving.abort();
+    }
+
+    /// A watch is told the prompt that stands, its asker of this build or
+    /// of the build before (no `caps`, no `standing_after`: a pane's watch
+    /// of before was caught up, and round 2 took a gate on such askers
+    /// away). And a turn's one wait (`send --wait`, `run`:
+    /// `Request::watcher`) is told it under its own label, never the
+    /// tab's, so a `watch --follow` in the same tab is told it all the
+    /// same (Neon 8, Astra 17).
+    #[tokio::test]
+    async fn a_watch_is_answered_as_its_asker_understands_and_a_turn_wait_keeps_its_own() {
+        let mock = spawn_mock_service(
+            "watch-caps",
+            Arc::new(move |_idx, method, _payload| {
+                let method = method.to_owned();
+                Box::pin(async move {
+                    if method == "com.superlogical.terminal.format" {
+                        return Ok(json!({ "content": asking_screen("cargo publish") }));
+                    }
+                    Ok(json!({ "modes": [] }))
+                })
+            }),
+        )
+        .await;
+        let mut child = test_entry("sa-cap", "publisher");
+        child.block_id = "blk-cap".into();
+        child.window_id = "win-cap".into();
+        {
+            let mut st = mock.service.lock();
+            st.sessions.insert(
+                "sess-1".into(),
+                Sess {
+                    windows: HashSet::from(["win-lead".into(), "win-cap".into()]),
+                    blocks: HashMap::from([("blk-lead".into(), "win-lead".into()), ("blk-cap".into(), "win-cap".into())]),
+                    active: Some("win-lead".into()),
+                    fresh: true,
+                    attached: true,
+                },
+            );
+            st.reg.register(child.clone());
+            st.live.insert(child.id.clone(), Live::new());
+        }
+        let looked = mock.service.look(&child, false).await;
+        let mut ev = mock.service.event_of(&child, SubagentLiveState::WaitingApproval, Some("cargo publish".into()), "ap:standing".into());
+        ev.approval = looked.cls.approval.as_ref().map(|ap| Service::approval_json_of(ap, &[], looked.boxed.as_ref()));
+        let asked_at = mock.service.record(ev);
+        let later = mock.service.record(mock.service.event_of(&test_entry("sa-other", "other"), SubagentLiveState::Working, Some("busy".into()), "w".into()));
+        assert!(later > asked_at);
+        let lead = crate::agentd::ops::Caller { session: Some("sess-1".into()), window: Some("win-lead".into()), window_from_block: true, block: Some("blk-lead".into()), child: None };
+        // (A watch that is to be answered gets ten seconds, and is answered at once; one that is
+        // to time out, one.)
+        let watch_within = |caps: Vec<String>, watcher: Option<&str>, secs: &str| Request {
+            op: "watch".into(),
+            args: vec!["publisher".into(), "--since".into(), later.to_string(), "--on".into(), "approval".into(), "--timeout".into(), secs.into(), "--json".into()],
+            caps,
+            watcher: watcher.map(str::to_owned),
+            ..Default::default()
+        };
+        let watch = |caps: Vec<String>, watcher: Option<&str>| watch_within(caps, watcher, "1");
+        let answered = |caps: Vec<String>, watcher: Option<&str>| watch_within(caps, watcher, "10");
+        let seen = |key: &str| mock.service.lock().watcher_seen.get(&(key.to_owned(), child.id.clone())).copied();
+        let standing = || vec![olo_rex_link::agents::wire::CAP_STANDING.to_owned()];
+
+        // An asker of the build before (no caps, no `standing_after`), from a pane:
+        // told the prompt that stands, as that build told it (round 2: a gate on
+        // such askers took it from them).
+        let old = mock.service.agent_op(&answered(Vec::new(), None), &lead).await;
+        assert!(old.ok && old.data["standing"] == true, "the build before's pane watch, caught up as it was: {old:?}");
+        assert_eq!(seen("win:win-lead"), Some(asked_at));
+        // (The tab's watermark put back, for what follows.)
+        mock.service.lock().watcher_seen.remove(&("win:win-lead".to_owned(), child.id.clone()));
+        // A turn's wait: told it, under its own label.
+        let turn = mock.service.agent_op(&answered(standing(), Some("turn-77-1f")), &lead).await;
+        assert!(turn.ok && turn.data["standing"] == true, "{turn:?}");
+        assert_eq!(seen("watcher:turn-77-1f"), Some(asked_at));
+        assert_eq!(seen("win:win-lead"), None, "the tab's own watermark is not the wait's to move");
+        // The tab's follow beside it: told it all the same, once.
+        let follow = mock.service.agent_op(&answered(standing(), None), &lead).await;
+        assert!(follow.ok && follow.data["standing"] == true, "{follow:?}");
+        assert_eq!(seen("win:win-lead"), Some(asked_at));
+        let again = mock.service.agent_op(&watch(standing(), None), &lead).await;
+        assert_eq!(again.code, 124, "told once: {again:?}");
+        // (A label that isn't one is no label: the tab's, as before.)
+        let bad = mock.service.agent_op(&watch(standing(), Some("no spaces allowed")), &lead).await;
+        assert_eq!(bad.code, 124, "{bad:?}");
+    }
+
     /// when a tab-minder or lead starts multiple children back-to-back (or bumps its
     /// cursor from `status`) and child A enters `waiting_approval` at or before `since`,
     /// `watch --all --since` must immediately catch A's standing approval without
@@ -7765,6 +9501,7 @@ mod box_tests {
                 &Request {
                     op: "watch".into(),
                     args: vec!["--all".into(), "--since".into(), later_cursor.to_string(), "--on".into(), "approval,question".into(), "--timeout".into(), "1".into(), "--json".into()],
+                    caps: vec![olo_rex_link::agents::wire::CAP_STANDING.into()],
                     ..Default::default()
                 },
                 &caller,
@@ -7783,6 +9520,7 @@ mod box_tests {
                 &Request {
                     op: "watch".into(),
                     args: vec!["--all".into(), "--since".into(), later_cursor.to_string(), "--on".into(), "approval,question".into(), "--timeout".into(), "1".into(), "--json".into()],
+                    caps: vec![olo_rex_link::agents::wire::CAP_STANDING.into()],
                     ..Default::default()
                 },
                 &caller,
@@ -7800,6 +9538,7 @@ mod box_tests {
                 &Request {
                     op: "watch".into(),
                     args: vec!["--all".into(), "--since".into(), later_cursor.to_string(), "--on".into(), "approval,question".into(), "--timeout".into(), "1".into(), "--json".into()],
+                    caps: vec![olo_rex_link::agents::wire::CAP_STANDING.into()],
                     ..Default::default()
                 },
                 &caller,
@@ -7825,7 +9564,8 @@ mod box_tests {
             .agent_op(
                 &Request {
                     op: "watch".into(),
-                    args: vec!["--all".into(), "--since".into(), jump_cursor.to_string(), "--on".into(), "approval,question".into(), "--timeout".into(), "1".into(), "--json".into()],
+                    args: vec!["--all".into(), "--since".into(), jump_cursor.to_string(), "--on".into(), "approval,question".into(), "--timeout".into(), "10".into(), "--json".into()],
+                    caps: vec![olo_rex_link::agents::wire::CAP_STANDING.into()],
                     ..Default::default()
                 },
                 &caller,
@@ -7987,6 +9727,7 @@ mod box_tests {
                         "1".into(),
                         "--json".into(),
                     ],
+                    caps: vec![olo_rex_link::agents::wire::CAP_STANDING.into()],
                     ..Default::default()
                 },
                 &follow_caller,
@@ -8004,6 +9745,7 @@ mod box_tests {
                 &Request {
                     op: "watch".into(),
                     args: vec!["--all".into(), "--since".into(), bump.to_string(), "--on".into(), "approval,done".into(), "--timeout".into(), "1".into(), "--json".into()],
+                    caps: vec![olo_rex_link::agents::wire::CAP_STANDING.into()],
                     ..Default::default()
                 },
                 &caller,
@@ -8023,6 +9765,7 @@ mod box_tests {
                 &Request {
                     op: "watch".into(),
                     args: vec!["--all".into(), "--since".into(), bump.to_string(), "--on".into(), "approval,done".into(), "--timeout".into(), "1".into(), "--json".into()],
+                    caps: vec![olo_rex_link::agents::wire::CAP_STANDING.into()],
                     ..Default::default()
                 },
                 &caller,
@@ -8039,7 +9782,8 @@ mod box_tests {
             .agent_op(
                 &Request {
                     op: "watch".into(),
-                    args: vec!["sa-a".into(), "--watcher".into(), "det-1".into(), "--on".into(), "approval".into(), "--timeout".into(), "2".into(), "--json".into()],
+                    args: vec!["sa-a".into(), "--watcher".into(), "det-1".into(), "--on".into(), "approval".into(), "--timeout".into(), "10".into(), "--json".into()],
+                    caps: vec![olo_rex_link::agents::wire::CAP_STANDING.into()],
                     ..Default::default()
                 },
                 &w2_caller,
@@ -8064,6 +9808,7 @@ mod box_tests {
                         "1".into(),
                         "--json".into(),
                     ],
+                    caps: vec![olo_rex_link::agents::wire::CAP_STANDING.into()],
                     ..Default::default()
                 },
                 &w2_caller,
@@ -8106,6 +9851,7 @@ mod box_tests {
                         "1".into(),
                         "--json".into(),
                     ],
+                    caps: vec![olo_rex_link::agents::wire::CAP_STANDING.into()],
                     ..Default::default()
                 },
                 &w2_caller,
@@ -8124,6 +9870,7 @@ mod box_tests {
                 &Request {
                     op: "watch".into(),
                     args: vec!["sa-q".into(), "--since".into(), q_bump.to_string(), "--on".into(), "question".into(), "--timeout".into(), "1".into(), "--json".into()],
+                    caps: vec![olo_rex_link::agents::wire::CAP_STANDING.into()],
                     ..Default::default()
                 },
                 &caller,
@@ -8155,6 +9902,7 @@ mod box_tests {
                         "1".into(),
                         "--json".into(),
                     ],
+                    caps: vec![olo_rex_link::agents::wire::CAP_STANDING.into()],
                     ..Default::default()
                 },
                 &w2_caller,
@@ -8180,6 +9928,7 @@ mod box_tests {
                         "1".into(),
                         "--json".into(),
                     ],
+                    caps: vec![olo_rex_link::agents::wire::CAP_STANDING.into()],
                     ..Default::default()
                 },
                 &w2_caller,
@@ -8236,7 +9985,10 @@ mod box_tests {
             .agent_op(
                 &Request {
                     op: "watch".into(),
-                    args: vec!["--all".into(), "--since".into(), before_evict.to_string(), "--on".into(), "approval".into(), "--timeout".into(), "1".into(), "--json".into()],
+                    // (A delivery expected: answered as soon as it is there, so a budget past a
+                    // loaded host's probe costs nothing; one second failed in a whole-suite run.)
+                    args: vec!["--all".into(), "--since".into(), before_evict.to_string(), "--on".into(), "approval".into(), "--timeout".into(), "10".into(), "--json".into()],
+                    caps: vec![olo_rex_link::agents::wire::CAP_STANDING.into()],
                     ..Default::default()
                 },
                 &caller,
@@ -8388,7 +10140,7 @@ mod box_tests {
             let sample_cls = classify_screen_rich(ca.cli, Activity::Idle, &asking_screen("cargo test --box-a"), true);
             let h = olo_rex_link::agents::state::box_hash(sample_cls.approval.as_ref().unwrap()) as u32;
             adopted_live.boxes = 2;
-            adopted_live.adopted_box = Some((2, h));
+            adopted_live.adopted_box = Some(AdoptedBox::logged(2, h, 0));
             let (b_adopted, _) = adopted_live.box_after(sample_cls.approval.as_ref(), false, 2, 0xabcdef01);
             let b_adopted = b_adopted.expect("adopted box");
             assert_eq!(b_adopted.number, 2, "adopted standing box #2 must keep number 2 across handover");
@@ -8401,7 +10153,8 @@ mod box_tests {
             .agent_op(
                 &Request {
                     op: "watch".into(),
-                    args: vec!["sa-a".into(), "--watcher".into(), "curless-1".into(), "--on".into(), "approval".into(), "--timeout".into(), "2".into(), "--json".into()],
+                    args: vec!["sa-a".into(), "--watcher".into(), "curless-1".into(), "--on".into(), "approval".into(), "--timeout".into(), "10".into(), "--json".into()],
+                    caps: vec![olo_rex_link::agents::wire::CAP_STANDING.into()],
                     ..Default::default()
                 },
                 &det_caller,
@@ -8426,6 +10179,7 @@ mod box_tests {
                         "1".into(),
                         "--json".into(),
                     ],
+                    caps: vec![olo_rex_link::agents::wire::CAP_STANDING.into()],
                     ..Default::default()
                 },
                 &det_caller,
@@ -8440,7 +10194,8 @@ mod box_tests {
             .agent_op(
                 &Request {
                     op: "watch".into(),
-                    args: vec!["--all".into(), "--since".into(), "0".into(), "--on".into(), "approval".into(), "--timeout".into(), "1".into(), "--json".into()],
+                    args: vec!["--all".into(), "--since".into(), "0".into(), "--on".into(), "approval".into(), "--timeout".into(), "5".into(), "--json".into()],
+                    caps: vec![olo_rex_link::agents::wire::CAP_STANDING.into()],
                     ..Default::default()
                 },
                 &focus_caller,
@@ -8471,6 +10226,7 @@ mod box_tests {
                             "5".into(),
                             "--json".into(),
                         ],
+                        caps: vec![olo_rex_link::agents::wire::CAP_STANDING.into()],
                         ..Default::default()
                     },
                     &det_c,
@@ -8507,6 +10263,7 @@ mod box_tests {
                         "2".into(),
                         "--json".into(),
                     ],
+                    caps: vec![olo_rex_link::agents::wire::CAP_STANDING.into()],
                     ..Default::default()
                 },
                 &det_caller,
@@ -8549,6 +10306,7 @@ mod box_tests {
                         "2".into(),
                         "--json".into(),
                     ],
+                    caps: vec![olo_rex_link::agents::wire::CAP_STANDING.into()],
                     ..Default::default()
                 },
                 &det_caller,
@@ -8569,6 +10327,7 @@ mod box_tests {
                 &Request {
                     op: "watch".into(),
                     args: vec!["--all".into(), "--since".into(), bump_2.to_string(), "--on".into(), "approval".into(), "--timeout".into(), "5".into(), "--json".into()],
+                    caps: vec![olo_rex_link::agents::wire::CAP_STANDING.into()],
                     ..Default::default()
                 },
                 &tm_caller,
@@ -8610,6 +10369,7 @@ mod box_tests {
                             "4".into(),
                             "--json".into(),
                         ],
+                        caps: vec![olo_rex_link::agents::wire::CAP_STANDING.into()],
                         ..Default::default()
                     },
                     &det_n1,
@@ -8648,6 +10408,7 @@ mod box_tests {
                 &Request {
                     op: "watch".into(),
                     args: vec!["sa-q".into(), "--watcher".into(), "q7-1".into(), "--since".into(), qb.to_string(), "--on".into(), "question".into(), "--timeout".into(), "1".into(), "--json".into()],
+                    caps: vec![olo_rex_link::agents::wire::CAP_STANDING.into()],
                     ..Default::default()
                 },
                 &det_caller,
@@ -8672,7 +10433,8 @@ mod box_tests {
             .agent_op(
                 &Request {
                     op: "watch".into(),
-                    args: vec!["sa-q".into(), "--watcher".into(), "q7-1".into(), "--since".into(), qb.to_string(), "--on".into(), "question".into(), "--timeout".into(), "1".into(), "--json".into()],
+                    args: vec!["sa-q".into(), "--watcher".into(), "q7-1".into(), "--since".into(), qb.to_string(), "--on".into(), "question".into(), "--timeout".into(), "10".into(), "--json".into()],
+                    caps: vec![olo_rex_link::agents::wire::CAP_STANDING.into()],
                     ..Default::default()
                 },
                 &det_caller,
@@ -8687,6 +10449,7 @@ mod box_tests {
                 &Request {
                     op: "watch".into(),
                     args: vec!["sa-q".into(), "--watcher".into(), "q8-1".into(), "--since".into(), qb.to_string(), "--on".into(), "question".into(), "--timeout".into(), "1".into(), "--json".into()],
+                    caps: vec![olo_rex_link::agents::wire::CAP_STANDING.into()],
                     ..Default::default()
                 },
                 &det_caller,
@@ -8754,7 +10517,8 @@ mod box_tests {
             .agent_op(
                 &Request {
                     op: "watch".into(),
-                    args: vec!["sa-a".into(), "--watcher".into(), "since0".into(), "--since".into(), "0".into(), "--on".into(), "approval".into(), "--timeout".into(), "1".into(), "--json".into()],
+                    args: vec!["sa-a".into(), "--watcher".into(), "since0".into(), "--since".into(), "0".into(), "--on".into(), "approval".into(), "--timeout".into(), "5".into(), "--json".into()],
+                    caps: vec![olo_rex_link::agents::wire::CAP_STANDING.into()],
                     ..Default::default()
                 },
                 &det_caller,
@@ -8780,6 +10544,7 @@ mod box_tests {
                         "--json".into(),
                     ],
                     standing_after: Some(seq_r3),
+                    caps: vec![olo_rex_link::agents::wire::CAP_STANDING.into()],
                     ..Default::default()
                 },
                 &det_caller,
@@ -8805,6 +10570,7 @@ mod box_tests {
                         "--json".into(),
                     ],
                     standing_after: Some(pre_r3),
+                    caps: vec![olo_rex_link::agents::wire::CAP_STANDING.into()],
                     ..Default::default()
                 },
                 &det_caller,
@@ -8830,6 +10596,7 @@ mod box_tests {
                         "1".into(),
                         "--json".into(),
                     ],
+                    caps: vec![olo_rex_link::agents::wire::CAP_STANDING.into()],
                     ..Default::default()
                 },
                 &tm_caller,
@@ -8868,6 +10635,7 @@ mod box_tests {
                         "2".into(),
                         "--json".into(),
                     ],
+                    caps: vec![olo_rex_link::agents::wire::CAP_STANDING.into()],
                     ..Default::default()
                 },
                 &det_caller,
@@ -8899,7 +10667,13 @@ mod box_tests {
             let capped = st.watcher_seen.keys().filter(|(w, _)| is_capped_watcher_key(w)).count();
             assert!(capped <= MAX_DETACHED_WATCHER_SEEN, "labelled child:ID:label keys must stay bounded at {MAX_DETACHED_WATCHER_SEEN}, got {capped}");
         }
-        let r_empty_p = mock.service.agent_op(&Request { op: "watch".into(), args: vec!["--parent".into(), "".into(), "--json".into()], ..Default::default() }, &det_caller).await;
+        let r_empty_p = mock
+            .service
+            .agent_op(
+                &Request { op: "watch".into(), args: vec!["--parent".into(), "".into(), "--json".into()], caps: vec![olo_rex_link::agents::wire::CAP_STANDING.into()], ..Default::default() },
+                &det_caller,
+            )
+            .await;
         assert!(!r_empty_p.ok && r_empty_p.code == 2, "empty --parent must be rejected (Astra R3 #21): {r_empty_p:?}");
 
         let floor_w = mock.service.cursor();
@@ -8924,6 +10698,7 @@ mod box_tests {
                                 "1".into(),
                                 "--json".into(),
                             ],
+                            caps: vec![olo_rex_link::agents::wire::CAP_STANDING.into()],
                             ..Default::default()
                         },
                         &det_w,

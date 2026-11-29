@@ -219,6 +219,13 @@ pub(crate) struct InspectItemRequest {
 
 #[derive(Debug, Clone, Serialize)]
 struct PendingToolInfo {
+    /// The call's own id in its conversation (Claude Code's `tool_use`
+    /// id, Codex's `call_id`, Antigravity's where it gives one): two
+    /// calls that ask the very same thing in one turn are two calls, and
+    /// a question asked twice is two questions (a code review's 12,
+    /// 2026-11-28).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    id: Option<String>,
     tool: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     command: Option<String>,
@@ -895,7 +902,13 @@ fn inspect_claude_transcript(path: &Path) -> TranscriptInspection {
         .and_then(iso_ms);
 
     // Determine tail state, error, and any uncompleted pending tool_use by scanning backwards.
-    for v in parsed.iter().rev() {
+    // (What tools gave back, a line of its own, is passed over to the calls
+    // that asked for it: one call's result beside a question still asked is
+    // no end of the waiting, and every line of a message, by its id, has its
+    // calls in it. Astra, round 1: a sibling's result was read as at work,
+    // the question beside it never seen.)
+    let mut results_since = false;
+    for (at, v) in parsed.iter().enumerate().rev() {
         let ty = v["type"].as_str().unwrap_or("");
         match ty {
             "api-request-blob"
@@ -933,6 +946,10 @@ fn inspect_claude_transcript(path: &Path) -> TranscriptInspection {
                 }
             }
             "user" => {
+                if v.pointer("/message/content").and_then(Value::as_array).is_some_and(|parts| !parts.is_empty() && parts.iter().all(|p| p["type"].as_str() == Some("tool_result"))) {
+                    results_since = true;
+                    continue;
+                }
                 let raw_txt = extract_claude_text(v).unwrap_or_default();
                 let is_meta = v["isMeta"].as_bool().unwrap_or(false) || raw_txt.contains("<local-command-") || raw_txt.contains("<command-name>");
                 if raw_txt.contains("[Request interrupted by user") {
@@ -950,28 +967,38 @@ fn inspect_claude_transcript(path: &Path) -> TranscriptInspection {
                     error = extract_claude_text(v).or_else(|| Some("API Error".into()));
                     break;
                 }
-                if pending_tools.is_empty()
-                    && let Some(arr) = v.pointer("/message/content").and_then(Value::as_array)
-                {
-                    for b in arr {
+                if pending_tools.is_empty() {
+                    let mid = v.pointer("/message/id").and_then(Value::as_str);
+                    let lines: Vec<&Value> = match mid {
+                        Some(m) => parsed[..=at].iter().filter(|c| c["type"].as_str() == Some("assistant") && c.pointer("/message/id").and_then(Value::as_str) == Some(m)).collect(),
+                        None => vec![v],
+                    };
+                    for b in lines.iter().filter_map(|l| l.pointer("/message/content").and_then(Value::as_array)).flatten() {
                         if b["type"].as_str() == Some("tool_use") {
                             let tid = b["id"].as_str().unwrap_or("");
-                            if tid.is_empty() || !completed_tool_ids.contains(tid) {
+                            let seen = !tid.is_empty() && pending_tools.iter().any(|t| t.id.as_deref() == Some(tid));
+                            if !seen && (tid.is_empty() || !completed_tool_ids.contains(tid)) {
                                 let tool = b["name"].as_str().unwrap_or("tool").to_owned();
                                 let input = b.get("input").cloned();
                                 let command = input.as_ref().and_then(|i| i["command"].as_str().or_else(|| i["file_path"].as_str()).or_else(|| i["path"].as_str())).map(str::to_owned);
-                                pending_tools.push(PendingToolInfo { tool, command, arguments: input });
+                                pending_tools.push(PendingToolInfo { id: (!tid.is_empty()).then(|| tid.to_owned()), tool, command, arguments: input });
                             }
                         }
                     }
                 }
+                let asks_user = pending_tools.iter().any(|t| olo_rex_link::agents::state::is_question_tool(&t.tool));
                 match v.pointer("/message/stop_reason").and_then(Value::as_str) {
-                    Some("end_turn" | "stop_sequence" | "max_tokens") => {
+                    Some("end_turn" | "stop_sequence" | "max_tokens") if !results_since => {
                         state = "done";
                         break;
                     }
+                    // (Its calls made, what came back of them passed over: a
+                    // question still asked waits, the rest is at work.)
                     Some("tool_use") => {
-                        let asks_user = pending_tools.iter().any(|t| matches!(t.tool.as_str(), "AskUserQuestion" | "ExitPlanMode"));
+                        state = if asks_user { "waiting" } else { "working" };
+                        break;
+                    }
+                    _ if results_since => {
                         state = if asks_user { "waiting" } else { "working" };
                         break;
                     }
@@ -983,6 +1010,10 @@ fn inspect_claude_transcript(path: &Path) -> TranscriptInspection {
             }
             _ => continue,
         }
+    }
+    // (Results with no call of theirs in what was read: at work on them.)
+    if state == "unknown" && results_since {
+        state = "working";
     }
 
     // Extract complete last assistant text message (combining chunks that share the final message.id).
@@ -1074,9 +1105,10 @@ fn inspect_agy_transcript(path: &Path) -> TranscriptInspection {
                     && !calls.is_empty()
                 {
                     pending_count = calls.len();
-                    let asking = calls.iter().any(|c| c["name"].as_str() == Some("ask_question"));
+                    let asking = calls.iter().any(|c| c["name"].as_str().is_some_and(olo_rex_link::agents::state::is_question_tool));
                     pending_tools.clear();
                     for call in calls {
+                        let id = ["id", "toolCallId", "tool_call_id", "call_id"].iter().find_map(|k| call[*k].as_str()).filter(|s| !s.is_empty()).map(str::to_owned);
                         let tool = call["name"].as_str().unwrap_or("tool").to_owned();
                         let args = call.get("arguments").cloned().or_else(|| call.get("args").cloned());
                         let command = args.as_ref().and_then(|a| {
@@ -1089,7 +1121,7 @@ fn inspect_agy_transcript(path: &Path) -> TranscriptInspection {
                                 .and_then(Value::as_str)
                                 .map(str::to_owned)
                         });
-                        pending_tools.push(PendingToolInfo { tool, command, arguments: args });
+                        pending_tools.push(PendingToolInfo { id, tool, command, arguments: args });
                     }
                     state = if asking { "waiting" } else { "working" };
                 } else if st == "ERROR" || st == "FAILED" {
@@ -1103,12 +1135,34 @@ fn inspect_agy_transcript(path: &Path) -> TranscriptInspection {
             }
             "GENERIC" | "TOOL_RESPONSE" => {
                 if st != "RUNNING" {
-                    pending_count = pending_count.saturating_sub(1);
+                    // (The call it answers: by the call's own id where it names
+                    // one (never a record's id of its own), else by its tool's
+                    // name, else, said nothing of, the next in their order, the
+                    // CLI running them one after another. One that names a call
+                    // no longer waiting, or none that ever was, answers nothing:
+                    // Astra, round 2, such a one took the question's place.)
+                    let call = ["toolCallId", "tool_call_id", "call_id"]
+                        .iter()
+                        .find_map(|k| v[*k].as_str())
+                        .or_else(|| ["id", "toolCallId", "tool_call_id", "call_id"].iter().find_map(|k| v["tool_call"][*k].as_str()))
+                        .filter(|s| !s.is_empty());
+                    let name = ["name", "tool_name", "toolName"].iter().find_map(|k| v[*k].as_str()).filter(|s| !s.is_empty());
+                    let answered = match (call, name) {
+                        (Some(id), _) => pending_tools.iter().position(|t| t.id.as_deref() == Some(id)),
+                        (None, Some(n)) => pending_tools.iter().position(|t| t.tool == n),
+                        (None, None) => (!pending_tools.is_empty()).then_some(0),
+                    };
+                    if let Some(at) = answered {
+                        pending_tools.remove(at);
+                        pending_count = pending_count.saturating_sub(1);
+                    }
                     if pending_count == 0 {
                         pending_tools.clear();
                     }
                 }
-                state = "working";
+                // (At work, or waiting while a question it asked is still
+                // open, a call beside it running or done: round 2.)
+                state = if pending_tools.iter().any(|t| olo_rex_link::agents::state::is_question_tool(&t.tool)) { "waiting" } else { "working" };
             }
             "ERROR" | "API_ERROR" => {
                 state = "error";
@@ -1192,7 +1246,7 @@ fn inspect_codex_transcript(path: &Path) -> TranscriptInspection {
                     let tool = p["name"].as_str().unwrap_or("tool").to_owned();
                     let args_val = p["arguments"].as_str().and_then(|s| serde_json::from_str::<Value>(s).ok()).or_else(|| p.get("arguments").cloned());
                     let command = args_val.as_ref().and_then(|a| a["cmd"].as_str().or_else(|| a["command"].as_str())).map(str::to_owned);
-                    pending_tools.push(PendingToolInfo { tool, command, arguments: args_val });
+                    pending_tools.push(PendingToolInfo { id: (!cid.is_empty()).then(|| cid.to_owned()), tool, command, arguments: args_val });
                 }
             }
         }
@@ -1429,6 +1483,49 @@ pub(crate) fn trust(home_override: Option<&str>, config_dir_override: Option<&st
 
 #[cfg(test)]
 mod tests {
+    /// A call that waits is told with its own id (Claude Code's
+    /// `tool_use` id, Codex's `call_id`), so the same question asked twice
+    /// in one turn is two questions; and what an `AskUserQuestion` asks is
+    /// what a question told from the file alone says (a code review's 12
+    /// and 26, 2026-11-28).
+    #[test]
+    fn a_waiting_call_is_told_by_its_own_id_and_its_question() {
+        let dir = std::path::PathBuf::from(format!("/var/tmp/olo-call-ids-{}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos())));
+        std::fs::create_dir(&dir).unwrap();
+        let ask = |id: &str| json!({ "type": "assistant", "timestamp": "2026-11-28T10:00:01.000Z", "message": { "id": format!("m-{id}"), "role": "assistant", "content": [{ "type": "tool_use", "id": id, "name": "AskUserQuestion", "input": { "questions": [{ "question": "Which   port should the dev server use?", "header": "Port", "options": [{ "label": "3000" }, { "label": "8080" }], "multiSelect": false }, { "question": "And its host?", "header": "Host", "options": [] }] } }], "stop_reason": "tool_use" } });
+        let user = json!({ "type": "user", "timestamp": "2026-11-28T10:00:00.000Z", "message": { "role": "user", "content": "Set up the dev server." } });
+        let claude = dir.join("c.jsonl");
+        let read_with = |id: &str| {
+            std::fs::write(&claude, format!("{user}\n{}\n", ask(id))).unwrap();
+            let read = inspect_claude_transcript(&claude);
+            assert_eq!(read.state, "waiting");
+            serde_json::to_value(&read.pending_tools).unwrap()
+        };
+        let first = read_with("toolu_01");
+        let again = read_with("toolu_02");
+        assert_eq!(first[0]["id"], "toolu_01", "{first}");
+        assert_ne!(first, again, "the same question asked again is another call");
+        assert_eq!(olo_rex_link::agents::question_of_tools(first.as_array().unwrap()).as_deref(), Some("Which port should the dev server use? (and 1 more)"));
+        // Codex: its `call_id`.
+        let codex = dir.join("x.jsonl");
+        let lines = [
+            json!({ "timestamp": "2026-11-28T10:00:00.000Z", "type": "event_msg", "payload": { "type": "task_started" } }),
+            json!({ "timestamp": "2026-11-28T10:00:01.000Z", "type": "response_item", "payload": { "type": "function_call", "name": "exec_command", "call_id": "call_9", "arguments": "{\"cmd\":\"cargo test\"}" } }),
+        ];
+        std::fs::write(&codex, lines.iter().map(|l| format!("{l}\n")).collect::<String>()).unwrap();
+        let read = inspect_codex_transcript(&codex);
+        let pending = serde_json::to_value(&read.pending_tools).unwrap();
+        assert_eq!((&pending[0]["id"], &pending[0]["command"]), (&json!("call_9"), &json!("cargo test")), "{pending}");
+        // A plan to approve, and nothing where no call asks.
+        assert_eq!(olo_rex_link::agents::question_of_tools(&[json!({ "tool": "ExitPlanMode", "arguments": { "plan": "…" } })]).as_deref(), Some("asks to approve its plan"));
+        assert_eq!(
+            olo_rex_link::agents::question_of_tools(&[json!({ "tool": "ask_question", "arguments": "{\"question\":\"Proceed with the migration?\"}" })]).as_deref(),
+            Some("Proceed with the migration?")
+        );
+        assert_eq!(olo_rex_link::agents::question_of_tools(&[json!({ "tool": "Bash", "command": "ls" })]), None);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// A background shell's command is told whole (it was cut at 240 characters), up to a cap that says so.
     /// When the last turn in a conversation's file began, by the file's own word.
     #[test]
@@ -1625,6 +1722,99 @@ mod tests {
         assert_eq!(r_agy.last_message.as_deref(), Some("DONE: full untruncated antigravity reply\nwith multiple lines"));
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A question asked beside another call still waits once the other's
+    /// answer is in, in the order the CLI writes them (Astra, round 1: the
+    /// sibling's result was read as at work, the question never seen):
+    /// Claude Code's call, the sibling's result, then the question's own;
+    /// its message's calls on lines of their own too; and Antigravity's.
+    #[test]
+    fn a_question_beside_an_answered_call_still_waits() {
+        let dir = PathBuf::from(format!("/var/tmp/olo-inspect-sibling-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut wrong = Vec::new();
+        let ask = r#"{"type":"tool_use","id":"tu_q","name":"AskUserQuestion","input":{"questions":[{"question":"Ship it?","header":"Ship"}]}}"#;
+        let ls = r#"{"type":"tool_use","id":"tu_ls","name":"Bash","input":{"command":"ls"}}"#;
+        let result = |id: &str| format!(r#"{{"type":"user","message":{{"role":"user","content":[{{"type":"tool_result","tool_use_id":"{id}","content":"ok"}}]}}}}"#);
+        let asked = format!(r#"{{"type":"assistant","message":{{"id":"m1","stop_reason":"tool_use","content":[{ls},{ask}]}}}}"#);
+        let chunked = [
+            format!(r#"{{"type":"assistant","message":{{"id":"m2","stop_reason":null,"content":[{ask}]}}}}"#),
+            format!(r#"{{"type":"assistant","message":{{"id":"m2","stop_reason":"tool_use","content":[{ls}]}}}}"#),
+        ];
+        let claude = |name: &str, lines: &[String]| {
+            let path = dir.join(name);
+            std::fs::write(&path, std::iter::once(r#"{"type":"user","message":{"role":"user","content":"Go"}}"#.to_owned()).chain(lines.iter().cloned()).map(|l| l + "\n").collect::<String>())
+                .unwrap();
+            let read = inspect_claude_transcript(&path);
+            (read.state, read.pending_tools.iter().map(|t| t.tool.clone()).collect::<Vec<_>>())
+        };
+        for (what, lines, want) in [
+            ("its sibling answered", vec![asked.clone(), result("tu_ls")], ("waiting", vec!["AskUserQuestion".to_owned()])),
+            ("its lines its own, its sibling answered", vec![chunked[0].clone(), chunked[1].clone(), result("tu_ls")], ("waiting", vec!["AskUserQuestion".to_owned()])),
+            ("both answered", vec![asked.clone(), result("tu_ls"), result("tu_q")], ("working", vec![])),
+        ] {
+            let got = claude(&format!("{}.jsonl", what.replace(' ', "-")), &lines);
+            if got != want {
+                wrong.push(format!("Claude, {what}: {got:?}"));
+            }
+        }
+        let agy = |lines: &[&str]| {
+            let path = dir.join("transcript.jsonl");
+            std::fs::write(&path, lines.iter().map(|l| format!("{l}\n")).collect::<String>()).unwrap();
+            let read = inspect_agy_transcript(&path);
+            (read.state, read.pending_tools.iter().map(|t| t.tool.clone()).collect::<Vec<_>>())
+        };
+        // (Its answers that name their calls: by the call's own id, and one that
+        // names a call no longer waiting answers nothing; a call beside the
+        // question running leaves it waiting: round 2.)
+        let named = r#"{"type":"PLANNER_RESPONSE","status":"DONE","content":"","tool_calls":[{"id":"w1","name":"run_command","args":{"CommandLine":"ls"}},{"id":"q1","name":"ask_question","args":{"question":"Ship it?"}}]}"#;
+        let w_done = r#"{"type":"GENERIC","status":"DONE","id":"step-9","toolCallId":"w1","content":"OK"}"#;
+        let w_again = r#"{"type":"GENERIC","status":"DONE","toolCallId":"w1","content":"OK"}"#;
+        let w_running = r#"{"type":"GENERIC","status":"RUNNING","toolCallId":"w1","content":""}"#;
+        for (what, lines) in [
+            ("its sibling answered by its own id", vec![r#"{"type":"USER_INPUT","content":"Go"}"#, named, w_done]),
+            ("its sibling answered twice", vec![r#"{"type":"USER_INPUT","content":"Go"}"#, named, w_done, w_again]),
+            ("its sibling running", vec![r#"{"type":"USER_INPUT","content":"Go"}"#, named, w_running]),
+        ] {
+            let got = agy(&lines);
+            if got.0 != "waiting" || !got.1.contains(&"ask_question".to_owned()) {
+                wrong.push(format!("Antigravity, {what}: {got:?}"));
+            }
+        }
+        // Codex's own question, a call beside it done: told by what it asks, keyed by its own call.
+        let codex = dir.join("rollout-codex-question.jsonl");
+        let call = |id: &str, name: &str, args: &str| {
+            format!(r#"{{"type":"response_item","payload":{{"type":"function_call","call_id":"{id}","name":"{name}","arguments":{}}}}}"#, serde_json::to_string(args).unwrap())
+        };
+        let done = |id: &str| format!(r#"{{"type":"response_item","payload":{{"type":"function_call_output","call_id":"{id}","output":"ok"}}}}"#);
+        let asked = r#"{"type":"event_msg","payload":{"type":"request_user_input"}}"#;
+        let lines = [
+            r#"{"type":"event_msg","payload":{"type":"task_started"}}"#.to_owned(),
+            call("c1", "shell", r#"{"command":["ls"]}"#),
+            call("c2", "request_user_input", r#"{"questions":[{"question":"Ship it to staging first?"}]}"#),
+            done("c1"),
+            asked.to_owned(),
+        ];
+        std::fs::write(&codex, lines.iter().map(|l| format!("{l}\n")).collect::<String>()).unwrap();
+        let read = inspect_codex_transcript(&codex);
+        let tools: Vec<Value> = read.pending_tools.iter().map(|t| serde_json::json!({ "id": t.id, "tool": t.tool, "arguments": t.arguments })).collect();
+        if read.state != "waiting" || olo_rex_link::agents::question_of_tools(&tools).as_deref() != Some("Ship it to staging first?") {
+            wrong.push(format!("Codex's question, its words: {} {tools:?}", read.state));
+        }
+        let begun = r#"{"type":"USER_INPUT","content":"Go"}"#;
+        let calls =
+            r#"{"type":"PLANNER_RESPONSE","status":"DONE","content":"","tool_calls":[{"name":"run_command","args":{"CommandLine":"ls"}},{"name":"ask_question","args":{"question":"Ship it?"}}]}"#;
+        let done = r#"{"type":"GENERIC","status":"DONE","content":"OK"}"#;
+        if agy(&[begun, calls, done]) != ("waiting", vec!["ask_question".to_owned()]) {
+            wrong.push(format!("Antigravity, its sibling answered: {:?}", agy(&[begun, calls, done])));
+        }
+        if agy(&[begun, calls, done, done]).0 != "working" {
+            wrong.push(format!("Antigravity, both answered: {:?}", agy(&[begun, calls, done, done])));
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(wrong.is_empty(), "{wrong:#?}");
     }
 
     /// A background shell spawned by the agent after `inspect_items` begins

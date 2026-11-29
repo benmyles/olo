@@ -66,6 +66,18 @@ pub struct FsEntry {
     pub lstat_mtime_nanos: u32,
     pub lstat_ctime_secs: i64,
     pub lstat_ctime_nanos: u32,
+    /// For a link, whether what it names can't be reached (gone, a loop,
+    /// no leave to look): its other fields are then the link's own. Not
+    /// said of what isn't a link, and absent from a helper of before it:
+    /// a reader knows then only that following failed where the fields
+    /// say so (Astra #13, 2026-11-28: Tracker showed a dangling remote
+    /// `.txt` as Text with a byte count, and Open tried a transfer).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub broken: Option<bool>,
+    /// For a link, what it names, as it is written (`readlink`), lossy
+    /// where it isn't UTF-8: what a broken link's alert says it points to.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub link_target: Option<String>,
 }
 
 fn home_dir() -> io::Result<PathBuf> {
@@ -120,7 +132,13 @@ fn stat_entry(path: &Path) -> io::Result<FsEntry> {
     let lstat_mtime_nanos = lmeta.mtime_nsec().clamp(0, 999_999_999) as u32;
     let lstat_ctime_secs = lmeta.ctime();
     let lstat_ctime_nanos = lmeta.ctime_nsec().clamp(0, 999_999_999) as u32;
-    let meta = if is_link { fs::metadata(path).unwrap_or(lmeta) } else { lmeta };
+    let followed = is_link.then(|| fs::metadata(path));
+    let broken = followed.as_ref().map(Result::is_err);
+    let link_target = is_link.then(|| fs::read_link(path).ok()).flatten().map(|t| t.to_string_lossy().into_owned());
+    let meta = match followed {
+        Some(Ok(target)) => target,
+        _ => lmeta,
+    };
     let is_dir = meta.is_dir();
     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "/".into());
     Ok(FsEntry {
@@ -142,6 +160,8 @@ fn stat_entry(path: &Path) -> io::Result<FsEntry> {
         lstat_mtime_nanos,
         lstat_ctime_secs,
         lstat_ctime_nanos,
+        broken,
+        link_target,
     })
 }
 
@@ -1251,6 +1271,40 @@ mod tests {
         assert!(do_remove(&user_dir, &IdentityExpect::default(), true).is_err());
         assert!(user_dir.exists());
 
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// A link says whether what it names is there (Astra #13, 2026-11-28:
+    /// "both list and stat conversions hard-code `broken: false`", and a
+    /// dangling remote `.txt` showed as Text with a byte count, Open
+    /// trying a transfer): `broken` and the link's own target, for a link
+    /// alone, on the wire only where they say something.
+    #[test]
+    fn a_link_says_whether_what_it_names_is_there() {
+        use std::os::unix::fs::symlink;
+        let dir = PathBuf::from(format!("/var/tmp/olo-rex-link-fs-links-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("there.txt"), b"hello").unwrap();
+        symlink("there.txt", dir.join("good.txt")).unwrap();
+        symlink(dir.join("gone.txt"), dir.join("dangling.txt")).unwrap();
+        symlink("loop-b", dir.join("loop-a")).unwrap();
+        symlink("loop-a", dir.join("loop-b")).unwrap();
+        let good = stat_entry(&dir.join("good.txt")).unwrap();
+        assert_eq!((good.is_link, good.broken, good.size, good.link_target.as_deref()), (true, Some(false), 5, Some("there.txt")));
+        let dangling = stat_entry(&dir.join("dangling.txt")).unwrap();
+        assert_eq!((dangling.is_link, dangling.broken, dangling.is_dir), (true, Some(true), false));
+        assert_eq!(dangling.link_target.as_deref(), Some(dir.join("gone.txt").to_str().unwrap()));
+        assert_eq!(dangling.size, dangling.lstat_size, "a broken link's fields are the link's own");
+        let looped = stat_entry(&dir.join("loop-a")).unwrap();
+        assert_eq!(looped.broken, Some(true), "a loop is broken too");
+        let plain = stat_entry(&dir.join("there.txt")).unwrap();
+        assert_eq!((plain.is_link, plain.broken, plain.link_target.as_deref()), (false, None, None));
+        // (On the wire: absent where it isn't a link, so readers of before see what they saw.)
+        let wire = serde_json::to_value(&plain).unwrap();
+        assert!(wire.get("broken").is_none() && wire.get("link_target").is_none(), "{wire}");
+        let wire = serde_json::to_value(&dangling).unwrap();
+        assert_eq!(wire["broken"], true, "{wire}");
         fs::remove_dir_all(dir).unwrap();
     }
 }

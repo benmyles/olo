@@ -60,8 +60,16 @@ pub const CODEX_CONFIG: &str = ".codex/config.toml";
 const WHOLE: [&str; 6] = [".claude/CLAUDE.md", ".claude/keybindings.json", ".codex/AGENTS.md", ".gemini/GEMINI.md", ".gemini/AGENTS.md", ".gemini/antigravity-cli/keybindings.json"];
 /// Markdown instruction files whose conflicting sections can be compared and merged.
 const MARKDOWN_INSTRUCTIONS: [&str; 4] = [".claude/CLAUDE.md", ".codex/AGENTS.md", ".gemini/GEMINI.md", ".gemini/AGENTS.md"];
-/// Folders carried with all that is in them.
-const FOLDERS: [&str; 6] = [".claude/skills", ".claude/agents", ".claude/commands", ".claude/output-styles", ".codex/prompts", ".gemini/antigravity-cli/skills"];
+/// Folders carried with all that is in them. Antigravity's global
+/// folder too (`~/.gemini/config`: its rules and its skills, which it
+/// reads in every workspace), never its hooks there, which run programs of
+/// this computer's.
+const FOLDERS: [&str; 8] = [".claude/skills", ".claude/agents", ".claude/commands", ".claude/output-styles", ".codex/prompts", ".gemini/antigravity-cli/skills", GEMINI_RULES, ".gemini/config/skills"];
+/// Antigravity's global rules, and Olo's own among them: what every agent on
+/// a host is told, put there by the helper on each host (`olo_agent_context`),
+/// never the person's to carry.
+const GEMINI_RULES: &str = ".gemini/config/rules";
+const OLOS_RULE: &str = "olo-rex.md";
 /// Settings files, each looked through before it is carried.
 const SETTINGS: [&str; 3] = [CLAUDE_SETTINGS, CODEX_CONFIG, AGY_SETTINGS];
 
@@ -103,8 +111,14 @@ pub fn gather(home: &Path) -> (Vec<File>, bool) {
             files.push(file);
         }
     }
-    for folder in FOLDERS {
-        walk(home, folder, 0, &mut files, &mut short);
+    // (Each carried folder held open as it is found, its own link followed
+    // where it is one: what is read of it is read through what was opened,
+    // and what a link in one may lead to is where these are.)
+    let pinned: Vec<(&str, std::os::fd::OwnedFd, std::path::PathBuf)> =
+        FOLDERS.iter().filter_map(|folder| open_dir(&home.join(folder)).and_then(|fd| where_open(&fd).map(|at| (*folder, fd, at)))).collect();
+    let roots: Vec<(&str, std::path::PathBuf)> = pinned.iter().map(|(folder, _, at)| (*folder, at.clone())).collect();
+    for (folder, fd, _) in &pinned {
+        walk(fd, folder, folder, 0, &roots, &mut files, &mut short);
     }
     files.sort_by(|a, b| a.path.cmp(&b.path));
     files.dedup_by(|a, b| a.path == b.path);
@@ -137,25 +151,123 @@ fn read(home: &Path, path: &str) -> Option<File> {
     Some(File { path: path.to_owned(), bytes: std::fs::read(&full).ok()?, runs: meta.permissions().mode() & 0o111 != 0, taken_back: None })
 }
 
-fn walk(home: &Path, folder: &str, depth: usize, files: &mut Vec<File>, short: &mut bool) {
-    let Ok(entries) = std::fs::read_dir(home.join(folder)) else { return };
+/// What a carried folder's walk leaves where it is: a repository's own
+/// folder, a cache, an editor's leavings; and Olo's skill and rule, which
+/// each host is given by itself. `folder`: the one `name` is in.
+fn left_out(folder: &str, name: &str) -> bool {
+    name.starts_with('.') || name == "node_modules" || name == "__pycache__" || name == OLOS || (folder == GEMINI_RULES && name == OLOS_RULE)
+}
+
+/// Where `to`, a place a link led to, is in what is carried: its carried
+/// folder (`roots`, each where it was opened) and the path in it, as
+/// `left_out` reads a folder ("{folder}/{a}/{b}"); none where it is in no
+/// carried folder, or past something a walk leaves out. Round 2: a link
+/// in Antigravity's rules to the hooks or the settings beside them carried
+/// those under its own name, and a linked folder whatever was in it.
+fn carried_at(to: &Path, roots: &[(&str, std::path::PathBuf)]) -> Option<String> {
+    roots.iter().find_map(|(folder, root)| {
+        let rest = to.strip_prefix(root).ok()?;
+        let mut within = (*folder).to_owned();
+        for part in rest.components() {
+            let std::path::Component::Normal(name) = part else { return None };
+            let name = name.to_str()?;
+            if left_out(&within, name) {
+                return None;
+            }
+            within = format!("{within}/{name}");
+        }
+        Some(within)
+    })
+}
+
+/// `O_NONBLOCK`, `O_NOFOLLOW` and the rest of an open that never waits on a
+/// pipe, never takes a terminal, and leaves nothing to a child.
+const OPEN_FLAGS: i32 = libc::O_RDONLY | libc::O_CLOEXEC | libc::O_NOCTTY | libc::O_NONBLOCK;
+
+/// The folder at `path`, open (its own link followed).
+fn open_dir(path: &Path) -> Option<std::os::fd::OwnedFd> {
+    use std::os::unix::ffi::OsStrExt as _;
+    let c = std::ffi::CString::new(path.as_os_str().as_bytes()).ok()?;
+    // SAFETY: a NUL-terminated path; the descriptor returned is owned here.
+    let fd = unsafe { libc::open(c.as_ptr(), OPEN_FLAGS | libc::O_DIRECTORY) };
+    // SAFETY: a descriptor just opened, owned by nothing else.
+    (fd >= 0).then(|| unsafe { <std::os::fd::OwnedFd as std::os::fd::FromRawFd>::from_raw_fd(fd) })
+}
+
+/// `name` in the folder open as `dir`, opened there (`follow`: a link
+/// followed; else a link is never opened).
+fn open_in(dir: &std::os::fd::OwnedFd, name: &str, follow: bool) -> Option<std::os::fd::OwnedFd> {
+    use std::os::fd::AsRawFd as _;
+    let c = std::ffi::CString::new(name).ok()?;
+    let flags = OPEN_FLAGS | if follow { 0 } else { libc::O_NOFOLLOW };
+    // SAFETY: an open directory descriptor and a NUL-terminated name in it.
+    let fd = unsafe { libc::openat(dir.as_raw_fd(), c.as_ptr(), flags) };
+    // SAFETY: a descriptor just opened, owned by nothing else.
+    (fd >= 0).then(|| unsafe { <std::os::fd::OwnedFd as std::os::fd::FromRawFd>::from_raw_fd(fd) })
+}
+
+/// Whether `name` in the folder open as `dir` is a link (none where it
+/// can't be looked at).
+fn link_in(dir: &std::os::fd::OwnedFd, name: &str) -> Option<bool> {
+    use std::os::fd::AsRawFd as _;
+    let c = std::ffi::CString::new(name).ok()?;
+    // SAFETY: zeroed is a valid `stat` to be written over.
+    let mut st: libc::stat = unsafe { std::mem::zeroed() };
+    // SAFETY: an open directory descriptor, a NUL-terminated name, a `stat` to fill.
+    (unsafe { libc::fstatat(dir.as_raw_fd(), c.as_ptr(), &mut st, libc::AT_SYMLINK_NOFOLLOW) } == 0).then_some((st.st_mode & libc::S_IFMT) == libc::S_IFLNK)
+}
+
+/// Where the file open as `fd` is, as the kernel says.
+fn where_open(fd: &std::os::fd::OwnedFd) -> Option<std::path::PathBuf> {
+    use std::os::fd::AsRawFd as _;
+    std::fs::read_link(format!("/proc/self/fd/{}", fd.as_raw_fd())).ok()
+}
+
+/// What is in the folder open as `dir`, carried as `carried`, and as it
+/// resolves `within` (what `left_out` reads): each thing in it opened
+/// there and read through what was opened, a link's place checked as the
+/// kernel says it is and read through the same descriptor (Astra, round
+/// 3: a link looked at, and its name opened again, could lead elsewhere by
+/// then; and what a folder of another name held was left out by that
+/// name, never by what it was, Olo's own rule carried through it).
+fn walk(dir: &std::os::fd::OwnedFd, carried: &str, within: &str, depth: usize, roots: &[(&str, std::path::PathBuf)], files: &mut Vec<File>, short: &mut bool) {
+    use std::io::Read as _;
+    use std::os::fd::AsRawFd as _;
+    use std::os::unix::fs::PermissionsExt as _;
+    let Ok(entries) = std::fs::read_dir(format!("/proc/self/fd/{}", dir.as_raw_fd())) else { return };
     let mut names: Vec<String> = entries.flatten().filter_map(|e| e.file_name().into_string().ok()).collect();
     names.sort();
     for name in names {
-        // (A repository's own folder, a cache, an editor's leavings;
-        // and Olo's skill, which each host is given by itself.)
-        if name.starts_with('.') || name == "node_modules" || name == "__pycache__" || name == OLOS {
+        if left_out(within, &name) {
             continue;
         }
         if files.len() >= MOST || files.iter().map(|f| f.bytes.len()).sum::<usize>() >= MOST_BYTES {
             *short = true;
             return;
         }
-        let path = format!("{folder}/{name}");
-        match std::fs::metadata(home.join(&path)) {
-            Ok(meta) if meta.is_dir() && depth < 8 => walk(home, &path, depth + 1, files, short),
-            Ok(meta) if meta.is_file() => files.extend(read(home, &path)),
-            _ => {}
+        let path = format!("{carried}/{name}");
+        let Some(link) = link_in(dir, &name) else { continue };
+        let Some(fd) = open_in(dir, &name, link) else { continue };
+        // (A link followed only where it leads into what is carried.)
+        let at = if link {
+            match where_open(&fd).and_then(|to| carried_at(&to, roots)) {
+                Some(at) => at,
+                None => continue,
+            }
+        } else {
+            format!("{within}/{name}")
+        };
+        let file = std::fs::File::from(fd);
+        let Ok(meta) = file.metadata() else { continue };
+        if meta.is_dir() {
+            if depth < 8 {
+                walk(&std::os::fd::OwnedFd::from(file), &path, &at, depth + 1, roots, files, short);
+            }
+        } else if meta.is_file() && meta.len() <= LARGEST {
+            let mut bytes = Vec::with_capacity(meta.len() as usize);
+            if file.take(LARGEST + 1).read_to_end(&mut bytes).is_ok() && bytes.len() as u64 <= LARGEST {
+                files.push(File { path, bytes, runs: meta.permissions().mode() & 0o111 != 0, taken_back: None });
+            }
         }
     }
 }
@@ -1633,6 +1745,31 @@ mod tests {
         write(&home, ".codex/auth.json", "{\"made\":\"up\"}");
         write(&home, ".codex/AGENTS.md", "Tests first.\n");
         write(&home, ".gemini/antigravity-cli/settings.json", "{\"theme\":\"dark\"}");
+        // (Antigravity's global folder: the person's rules and skills; Olo's
+        // own rule, which each host is given by itself; its hooks, which
+        // run programs of this computer's.)
+        write(&home, ".gemini/config/rules/house-style.md", "Short sentences.\n");
+        write(&home, ".gemini/config/rules/olo-rex.md", "Olo's own\n");
+        write(&home, ".gemini/config/skills/review/SKILL.md", "---\nname: review\n---\n");
+        write(&home, ".gemini/config/skills/olo-rex-bridge/SKILL.md", "Olo's own\n");
+        write(&home, ".gemini/config/hooks.json", "{\"hooks\":{}}");
+        // (Links in the carried folders: to the hooks and the settings
+        // beside them, to a folder of keys, to Olo's own rule, a link of a
+        // linked folder's; and one to a rule beside it, which is carried.
+        // Round 2.)
+        write(&home, ".gemini/config/config.json", "{\"key\":\"made-up\"}");
+        write(&home, ".ssh/id_made_up", "made-up\n");
+        let link = |to: &str, at: &str| std::os::unix::fs::symlink(to, home.join(at)).unwrap();
+        link("../hooks.json", ".gemini/config/rules/hooks.md");
+        link("../config.json", ".gemini/config/rules/settings.md");
+        link("../../../.ssh", ".gemini/config/skills/keys");
+        link("../../.claude/settings.json", ".claude/commands/settings.md");
+        link("olo-rex.md", ".gemini/config/rules/olos.md");
+        link("house-style.md", ".gemini/config/rules/style.md");
+        // (A folder of another name for the rules: what is in it is carried
+        // by what it is, never by the name it is reached by, Olo's own rule
+        // left out there too. Astra, round 3.)
+        link("../rules", ".gemini/config/skills/alias");
         use std::os::unix::fs::PermissionsExt as _;
         std::fs::set_permissions(home.join(".claude/skills/mine/run.sh"), std::fs::Permissions::from_mode(0o755)).unwrap();
         home
@@ -1653,7 +1790,12 @@ mod tests {
                 ".claude/skills/mine/run.sh",
                 ".codex/AGENTS.md",
                 ".codex/config.toml",
-                ".gemini/antigravity-cli/settings.json"
+                ".gemini/antigravity-cli/settings.json",
+                ".gemini/config/rules/house-style.md",
+                ".gemini/config/rules/style.md",
+                ".gemini/config/skills/alias/house-style.md",
+                ".gemini/config/skills/alias/style.md",
+                ".gemini/config/skills/review/SKILL.md"
             ]
         );
         assert!(!short);

@@ -217,6 +217,20 @@ fn agy_input_box(lines: &[&str]) -> Option<(usize, usize, bool)> {
     None
 }
 
+/// Where `agent`'s own chat field stands among `screen`'s lines, as its
+/// reader finds it: its upper and lower rules (Antigravity's: the field
+/// whose first line inside is its mark, however many rows of dashes a
+/// draft in it has). None where the agent's field isn't one so drawn.
+pub fn field_rows(agent: Agent, screen: &str) -> Option<(usize, usize)> {
+    match agent {
+        Agent::Antigravity => {
+            let lines: Vec<&str> = screen.lines().collect();
+            agy_input_box(&lines).filter(|(_, _, chat)| *chat).map(|(top, bottom, _)| (top, bottom))
+        }
+        Agent::Claude | Agent::Codex => None,
+    }
+}
+
 /// Whether `screen` is Antigravity's pre-chat `"Signing in..."` splash
 /// (before its chat input field is drawn, and before any interactive
 /// `"Select login method:"` chooser appears). `agy` emits
@@ -235,7 +249,13 @@ pub fn is_agy_signing_in(screen: &str) -> bool {
     if tail.iter().any(|l| agy_chooser_foot(l)) {
         return false;
     }
-    tail.iter().any(|l| agy_status(l).is_some_and(|said| said.trim_end_matches(['.', '…', ' ']).eq_ignore_ascii_case("signing in")))
+    let signing_in = |said: &str| said.trim_end_matches(['.', '…', ' ']).eq_ignore_ascii_case("signing in");
+    // (Its status alone on its row, or wrapped by a narrow pane onto the
+    // next: "⣷  Signing" / "in...", read as the one status it is. A code
+    // review's 7, 2026-11-27.)
+    tail.iter().enumerate().any(|(i, l)| {
+        agy_status(l).is_some_and(|said| signing_in(said) || tail.get(i + 1).is_some_and(|next| agy_status(next).is_none() && signing_in(&format!("{} {}", said.trim_end(), next.trim()))))
+    })
 }
 
 /// The foot of one of Antigravity's choosers: its keys for moving among
@@ -765,6 +785,80 @@ pub fn at_prompt(agent: Agent, screen: &str) -> bool {
     })
 }
 
+/// `agent`'s own field at its prompt ([`at_prompt`]) with nothing of
+/// anybody's typed in it: what types by itself (Keep It Going, a refusal's
+/// reason, a notice) types into, and nothing else. A field holding a draft
+/// is at its prompt all the same, and a Return after the words typed there
+/// would send the draft with them (a code review's 2, 2026-11-27: "`at_prompt`
+/// accepts every one-line `> …` field between rules … Give automatic typing
+/// its own empty-field check"). Empty: Antigravity's blank field, or its
+/// mode's word there ("Accept-edits mode: file edits auto-approved (shift+tab
+/// to cycle)"); Claude Code's bare "❯", or its own suggestion (`Try "…"`);
+/// Codex's bare "›", or one of its own hints for an empty field.
+pub fn field_empty(agent: Agent, screen: &str) -> bool {
+    if !at_prompt(agent, screen) {
+        return false;
+    }
+    let lines: Vec<&str> = screen.lines().collect();
+    match agent {
+        Agent::Antigravity => {
+            let Some((top, bottom, true)) = agy_input_box(&lines) else { return false };
+            let inside: Vec<&str> = lines[top + 1..bottom].iter().map(|l| l.trim()).filter(|l| !l.is_empty()).collect();
+            let [only] = inside.as_slice() else { return false };
+            let typed = only.strip_prefix('>').unwrap_or(only).trim();
+            // (Its mode's own word, of the modes it has, alone or with its
+            // own hint: "Accept-edits mode: file edits auto-approved
+            // (shift+tab to cycle)". A draft that begins with a word and
+            // "mode:" is a draft: round 1.)
+            const MODES: [&str; 5] = ["accept-edits", "plan", "auto", "manual", "default"];
+            let mode = typed.split_once(" mode").is_some_and(|(name, after)| {
+                MODES.contains(&name.to_ascii_lowercase().as_str()) && (after.is_empty() || (after.starts_with(':') && after.trim_end().ends_with("(shift+tab to cycle)")))
+            });
+            typed.is_empty() || mode
+        }
+        Agent::Claude => prompt_line_indices(agent, &lines).last().is_some_and(|&i| {
+            let t = lines[i].trim_start();
+            let typed = t.strip_prefix('❯').or_else(|| t.strip_prefix("│ >")).or_else(|| t.strip_prefix("│ ❯")).unwrap_or(t).trim().trim_end_matches('│').trim();
+            // (And nothing on the field's rows under it, to its rule: a draft
+            // begun with Shift+Enter has its words there. Round 1.)
+            let rule = |l: &str| l.contains("────") && (l.starts_with('─') || l.ends_with('─') || l.starts_with('╰') || l.starts_with('╭'));
+            let below = lines[i + 1..].iter().map(|l| l.trim()).take_while(|l| !rule(l)).all(|l| l.trim_matches(|c: char| c == '│' || c.is_whitespace()).is_empty());
+            // (Its own suggestion only as it makes them, a placeholder in it,
+            // `Try "refactor <filepath>"`: a draft that begins "Try" is a
+            // draft. Round 2.)
+            let suggestion = typed.starts_with("Try \"") && typed.ends_with('"') && typed.find('<').is_some_and(|a| typed[a..].contains('>'));
+            below && (typed.is_empty() || suggestion)
+        }),
+        Agent::Codex => prompt_line_indices(agent, &lines).last().is_some_and(|&i| {
+            // (And every row under its mark blank down to Codex's own status
+            // line: a draft begun with line breaks has its words further down;
+            // with no status line in sight, nobody can say: a draft. Rounds 1
+            // and 2.)
+            let status = |l: &str| {
+                let t = l.trim();
+                t.contains("% left") || t.contains("for shortcuts")
+            };
+            let Some(to) = lines[i + 1..].iter().position(|l| status(l)) else { return false };
+            if lines[i + 1..i + 1 + to].iter().any(|l| !l.trim().is_empty()) {
+                return false;
+            }
+            let typed = lines[i].trim_start().strip_prefix('›').unwrap_or_default().trim();
+            const HINTS: [&str; 9] = [
+                "Ask Codex to do anything",
+                "Implement {feature}",
+                "Find and fix a bug in @filename",
+                "Explain this codebase",
+                "Summarize recent commits",
+                "Write tests for @filename",
+                "Improve documentation in @filename",
+                "Run /review on my current changes",
+                "Use /skills to list available skills",
+            ];
+            typed.is_empty() || HINTS.contains(&typed)
+        }),
+    }
+}
+
 /// A question its agent asks that Auto Approve may answer Yes to: one
 /// asking leave to go on ("Do you want to proceed?", "Do you want to make
 /// this edit to …?", Codex's "Would you like to run the following
@@ -795,7 +889,9 @@ pub struct Ask {
 /// Not a plan waiting to be approved (Claude Code's "No, keep planning"):
 /// that answer is the person's.
 pub fn approvable(screen: &str) -> Option<Ask> {
-    let lines: Vec<&str> = screen.lines().collect();
+    // (Without its countdown's rows: see [`AutoBlock`].)
+    let all: Vec<&str> = screen.lines().collect();
+    let (lines, _) = without_auto_block(&all);
     // (Antigravity's chooser is a plain ">", which is also where a
     // message is typed: taken for a chooser only on a screen that has
     // its line of keys.)
@@ -913,6 +1009,61 @@ pub fn approvable_for(agent: Agent, screen: &str) -> Option<Ask> {
         _ => return None,
     };
     Some(Ask { key: asked.key, question: asked.question, down })
+}
+
+/// Whether `bottom`, the last rows of an agent's screen as they are read
+/// (the bottom 30, where its prompt, its dialogs and its state are),
+/// holds the lower part of a question whose own line is above them: a
+/// chooser's answers ("1. …", the mark on one, or under a chooser's foot,
+/// "Esc to cancel"), with no line above its first answer that asks
+/// anything. Rows further up are then to be read before the screen is
+/// judged (`olo_rex_vt::GhosttyTerminal::active_bottom_text`, as far as
+/// the screen goes): two wrapped answers put Claude Code's question 35
+/// rows over its footer in a 60-row pane, and the 30 rows read held its
+/// answers alone, so Auto Approve never saw it (a code review's 19,
+/// 2026-11-27). One pass over the rows and nothing parsed: asked of every
+/// reading, it costs that (`the_cost_of_reading_a_box`).
+pub fn question_above(agent: Agent, bottom: &str) -> bool {
+    let lines: Vec<&str> = bottom.lines().collect();
+    let answer = |l: &str| {
+        let t = l.trim_start().trim_start_matches(['❯', '›', '>']).trim_start();
+        t.split_once(". ").is_some_and(|(n, rest)| !n.is_empty() && n.len() <= 2 && n.bytes().all(|b| b.is_ascii_digit()) && !rest.trim().is_empty())
+    };
+    let marked = |l: &str| {
+        let t = l.trim_start();
+        t.starts_with(['❯', '›']) || (t.starts_with('>') && agent == Agent::Antigravity)
+    };
+    let foot = lines.iter().rev().filter(|l| !l.trim().is_empty()).take(6).any(|l| {
+        let t = l.trim().to_ascii_lowercase();
+        t.starts_with("↑/↓ navigate")
+            || t.starts_with("enter to select")
+            || t.starts_with("tab to amend")
+            || t.contains("enter to confirm")
+            || (agent != Agent::Antigravity && t.starts_with("esc to cancel"))
+    });
+    // (A chooser's foot with no answer in sight: the rows read are the
+    // rest of a last answer that wraps further than they go. Round 1.)
+    let Some(first) = lines.iter().position(|l| answer(l)) else { return foot };
+    let chooser = foot || lines[first..].iter().any(|l| answer(l) && marked(l));
+    if !chooser {
+        return false;
+    }
+    // (Its first answer out of sight: the question is further up.)
+    let number = |l: &str| l.trim_start().trim_start_matches(['❯', '›', '>']).trim_start().split_once(". ").and_then(|(n, _)| n.parse::<u32>().ok());
+    if number(lines[first]) != Some(1) {
+        return true;
+    }
+    // (A question of its own above it. For Claude Code and Codex, a box's
+    // own question, on one row or wrapped onto two: never a line that
+    // only ends with "?", a wrapped reason's or a path's (round 2: the read
+    // stopped short of the real one). Antigravity's chooser asks anything.)
+    if agent == Agent::Antigravity {
+        return !lines[..first].iter().any(|l| {
+            let t = l.trim();
+            t.ends_with('?') && !t.starts_with("Reason:")
+        });
+    }
+    box_question_at(&lines[..first]).is_none()
 }
 
 /// A folder an agent asks to trust before it begins, as Auto Approve
@@ -1180,6 +1331,248 @@ pub struct ApprovalPrompt {
     pub folded_lines: Option<usize>,
     pub choices: Vec<ApprovalChoice>,
     pub selected_index: Option<usize>,
+    /// How long its CLI says it will wait before it refuses the box by
+    /// itself, in seconds, as this reading shows it ([`auto_block`]:
+    /// Claude Code's "will automatically block this request in 1:50").
+    /// Never a part of what the box is ([`Self::key`], its command, its
+    /// choices): it counts down every second.
+    pub auto_block_secs: Option<u32>,
+    /// Whether the box shows the whole of its command: not folded
+    /// ([`Self::folded_lines`]), not cut with an ellipsis, and not left
+    /// hanging on its last row by an operator that needs more (`&&`, `||`,
+    /// `|`, a line's `\`). The one word for whatever allows a box by what
+    /// it reads of it (a list, `--approve-all-but`): a command the box
+    /// shows part of is nobody's to allow unread (a code review's 3,
+    /// 2026-11-27: `cargo test &&` on one row, `cargo fmt` on the next,
+    /// once read as the first alone). True of a box with no command.
+    pub command_whole: bool,
+}
+
+/// Whether `command`, as a box shows it, is all of it: not cut with an
+/// ellipsis and not hanging on an operator at its end ([`ApprovalPrompt::command_whole`]).
+fn shows_whole(command: Option<&str>, folded: Option<usize>) -> bool {
+    if folded.is_some() {
+        return false;
+    }
+    let Some(command) = command else { return true };
+    let last = command.lines().rev().map(str::trim_end).find(|l| !l.trim().is_empty()).unwrap_or_default();
+    !(last.ends_with('…') || last.ends_with("...") || last.ends_with("&&") || last.ends_with("||") || last.ends_with('|') || last.ends_with('\\'))
+}
+
+/// Claude Code's word on a box it will refuse by itself where nobody
+/// answers ("⚠ Claude Code will automatically block this request in
+/// 1:50, to avoid holding up an unattended session": Claude Code 2.1.33x,
+/// as Ben's screenshot of 2026-11-09 has it), redrawn every second as it
+/// counts down: the rows it takes (a narrow pane wraps the one sentence
+/// onto two or three) and the seconds it says are left. Never a part of
+/// what the box is: a box is its call and its choices, and a countdown
+/// that wrapped into its command, or stood right under its last answer,
+/// made it another box each second (the ShiftUp lead, 2026-11-26, item
+/// 29: "`approve copyweb no` aborted ('approval dialog changed during
+/// navigation') on a box whose countdown line is redrawn every second").
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AutoBlock {
+    /// Its first row of the screen's lines, and the row after its last.
+    pub start: usize,
+    pub end: usize,
+    /// What it says is left, in seconds ("in 1:50": 110), where it says.
+    pub secs_left: Option<u32>,
+}
+
+/// Seconds a countdown's clock says: "1:50", "0:05", "1:02:03", "45s",
+/// "2m", "1m30s" (a comma or a full stop after it aside).
+fn clock_secs(word: &str) -> Option<u32> {
+    let w = word.trim_end_matches([',', '.', ';', ')']).trim_start_matches('(');
+    if w.is_empty() {
+        return None;
+    }
+    if w.contains(':') {
+        let parts: Vec<&str> = w.split(':').collect();
+        if parts.len() > 3 || parts.iter().any(|p| p.is_empty() || p.len() > 3 || !p.bytes().all(|b| b.is_ascii_digit())) || parts[1..].iter().any(|p| p.len() != 2) {
+            return None;
+        }
+        return parts.iter().try_fold(0u32, |acc, p| acc.checked_mul(60)?.checked_add(p.parse::<u32>().ok()?));
+    }
+    // "45s", "2m", "1m30s", "1h".
+    let (mut total, mut num, mut any) = (0u32, String::new(), false);
+    for c in w.chars() {
+        match c {
+            '0'..='9' => num.push(c),
+            'h' | 'm' | 's' if !num.is_empty() => {
+                let n: u32 = num.parse().ok()?;
+                total = total.checked_add(n.checked_mul(match c {
+                    'h' => 3600,
+                    'm' => 60,
+                    _ => 1,
+                })?)?;
+                num.clear();
+                any = true;
+            }
+            _ => return None,
+        }
+    }
+    (any && num.is_empty()).then_some(total)
+}
+
+/// The countdowns on `lines` ([`AutoBlock`]), top to bottom: a run of
+/// rows, each of the sentence's own words and nothing else (or its
+/// clock), whose words joined say "automatically block". Only as many
+/// rows as the one sentence takes: back to its start ("⚠", "Claude
+/// Code will") where the row holding its verb doesn't begin it, on to
+/// its end ("session") where that row doesn't end it.
+fn auto_blocks(lines: &[&str]) -> Vec<AutoBlock> {
+    const WORDS: &[&str] = &["⚠", "⚠️", "claude", "code", "will", "automatically", "block", "this", "request", "in", "to", "avoid", "holding", "up", "an", "unattended", "session"];
+    let words_of = |l: &str| -> Vec<String> { l.split_whitespace().map(|w| w.trim_end_matches([',', '.', ';']).to_lowercase()).filter(|w| !w.is_empty()).collect() };
+    let its_own = |l: &str| {
+        let ws = words_of(l);
+        !ws.is_empty() && ws.iter().all(|w| WORDS.contains(&w.as_str()) || clock_secs(w).is_some())
+    };
+    let begins = |l: &str| words_of(l).first().is_some_and(|w| matches!(w.as_str(), "⚠" | "⚠️" | "claude"));
+    let ends = |l: &str| words_of(l).last().is_some_and(|w| w == "session");
+    let mut out: Vec<AutoBlock> = Vec::new();
+    let mut i = 0;
+    while i < lines.len() {
+        // (Its verb, on one row or across two: "will automatically" /
+        // "block this request in 1:50".)
+        let here = words_of(lines[i]);
+        let says = |ws: &[String]| ws.windows(2).any(|p| p[0] == "automatically" && p[1] == "block");
+        let verb_end = if !its_own(lines[i]) {
+            None
+        } else if says(&here) {
+            Some(i + 1)
+        } else if here.last().is_some_and(|w| w == "automatically") && lines.get(i + 1).is_some_and(|n| its_own(n) && words_of(n).first().is_some_and(|w| w == "block")) {
+            Some(i + 2)
+        } else {
+            None
+        };
+        let Some(mut end) = verb_end else {
+            i += 1;
+            continue;
+        };
+        let mut start = i;
+        // Back to its start, two rows at most.
+        while !begins(lines[start]) && start > 0 && i - start < 2 && its_own(lines[start - 1]) {
+            start -= 1;
+        }
+        // On to its end, three rows at most.
+        while !ends(lines[end - 1]) && end < lines.len() && end - start < 4 && its_own(lines[end]) {
+            end += 1;
+        }
+        let joined: Vec<String> = lines[start..end].iter().flat_map(|l| words_of(l)).collect();
+        // (Its own sentence, whole, in its own order, from its warning sign
+        // to its end: "⚠ Claude Code will automatically block this request
+        // in 1:50, to avoid holding up an unattended session". Rows that
+        // only say some of it, a line of a command among them, are the
+        // command's: Astra, rounds 1 and 2.)
+        let words: Vec<&str> = joined.iter().map(String::as_str).collect();
+        let words = match words.first() {
+            Some(&("⚠" | "⚠️")) => &words[1..],
+            _ => &words[..],
+        };
+        const BEGINS: [&str; 8] = ["claude", "code", "will", "automatically", "block", "this", "request", "in"];
+        const ENDS: [&str; 7] = ["to", "avoid", "holding", "up", "an", "unattended", "session"];
+        let whole = words.len() == BEGINS.len() + 1 + ENDS.len() && words[..BEGINS.len()] == BEGINS && words[BEGINS.len() + 1..] == ENDS;
+        let Some(secs_left) = whole.then(|| clock_secs(words[BEGINS.len()])).flatten() else {
+            i += 1;
+            continue;
+        };
+        out.push(AutoBlock { start, end, secs_left: Some(secs_left) });
+        i = end;
+    }
+    out
+}
+
+/// Where the box asking now begins among `lines`, and the column its own
+/// words stand at: the rule over its question (its last question: "Do
+/// you want to …?", "Would you like to …?", "Allow …?"), or, with none, 24
+/// rows above it, as `parse_approval` reads its head; and that question's
+/// indent. None where no such question stands.
+fn box_top(lines: &[&str]) -> Option<(usize, usize)> {
+    let (q, _) = box_question_at(lines)?;
+    let ruled = lines[..q].iter().rposition(|l| {
+        let t = l.trim();
+        t.chars().count() >= 8 && t.chars().all(|c| c == '─')
+    });
+    Some((ruled.unwrap_or(q.saturating_sub(24)), indent_of(lines[q])))
+}
+
+/// Whether `q` is a question an approval box asks in its CLI's own words:
+/// "Do you want to …?", "Would you like to …?", "Run this command?",
+/// "Allow …?".
+fn is_box_question(q: &str) -> bool {
+    let t = q.trim().to_ascii_lowercase();
+    t.ends_with('?') && (t.starts_with("do you want to ") || t.starts_with("would you like to ") || t.starts_with("run this command") || t.starts_with("allow "))
+}
+
+/// The last box question among `lines`, on one row or wrapped onto two
+/// ("Do you want to make this edit to" / "path/to/file.rs?", as
+/// `parse_approval` reads it): the rows it begins and ends on. Round 2: one
+/// wrapped was no box's question here, and its countdown stayed in it.
+fn box_question_at(lines: &[&str]) -> Option<(usize, usize)> {
+    lines.iter().enumerate().rev().find_map(|(i, l)| {
+        let t = l.trim();
+        if !t.ends_with('?') {
+            return None;
+        }
+        if is_box_question(t) {
+            return Some((i, i));
+        }
+        let (pi, prev) = lines[..i].iter().enumerate().rev().find(|(_, pl)| !pl.trim().is_empty())?;
+        is_box_question(&format!("{} {t}", prev.trim())).then_some((pi, i))
+    })
+}
+
+/// The rows of `lines` from `top` on that a box's dashed fences (`╌╌╌╌`,
+/// in pairs) hold its command between: nothing in them is the box's own
+/// words, a countdown least of all (Neon, round 2).
+fn fenced(lines: &[&str], top: usize) -> Vec<bool> {
+    let fence = |l: &str| {
+        let t = l.trim();
+        t.chars().count() >= 8 && t.chars().all(|c| c == '╌')
+    };
+    let mut inside = vec![false; lines.len()];
+    let mut open = None;
+    for (i, l) in lines.iter().enumerate().skip(top) {
+        if fence(l) {
+            match open.take() {
+                Some(from) => (from + 1..i).for_each(|r| inside[r] = true),
+                None => open = Some(i),
+            }
+        }
+    }
+    inside
+}
+
+/// A row's indent: the whitespace it begins with, in characters.
+fn indent_of(line: &str) -> usize {
+    line.chars().take_while(|c| c.is_whitespace()).count()
+}
+
+/// The countdown Claude Code shows on a box it will refuse by itself
+/// ([`AutoBlock`]), the last on `screen`: where it stands among the
+/// screen's lines and the seconds it says are left.
+pub fn auto_block(screen: &str) -> Option<AutoBlock> {
+    let lines: Vec<&str> = screen.lines().collect();
+    auto_blocks(&lines).pop()
+}
+
+/// `lines` without the rows of the countdown of the box asking now
+/// ([`auto_blocks`], within [`box_top`] and after, at the column of the
+/// box's own words), and the seconds it says are left. One left higher on
+/// the screen, of a box before, is no part of this one, its clock least of
+/// all; and a line of a command that says the same words, further in, is
+/// the command's (Neon and Astra, round 1).
+fn without_auto_block<'a>(lines: &[&'a str]) -> (Vec<&'a str>, Option<u32>) {
+    let Some((top, column)) = box_top(lines) else { return (lines.to_vec(), None) };
+    let fenced = fenced(lines, top);
+    let found: Vec<AutoBlock> =
+        auto_blocks(lines).into_iter().filter(|b| b.start >= top && lines[b.start..b.end].iter().all(|l| indent_of(l) <= column) && !(b.start..b.end).any(|r| fenced[r])).collect();
+    if found.is_empty() {
+        return (lines.to_vec(), None);
+    }
+    let secs = found.last().and_then(|b| b.secs_left);
+    let kept = lines.iter().enumerate().filter(|(i, _)| !found.iter().any(|b| (b.start..b.end).contains(i))).map(|(_, l)| *l).collect();
+    (kept, secs)
 }
 
 /// Startup folder-trust safety dialog (Claude Code workspace/`--add-dir` trust or Codex directory trust).
@@ -1539,7 +1932,12 @@ pub fn parse_approval(agent: Agent, screen: &str) -> Option<ApprovalPrompt> {
     if parse_folder_trust(screen).is_some() {
         return None;
     }
-    let lines: Vec<&str> = screen.lines().collect();
+    // (Its countdown, where its CLI shows one, is read and set aside
+    // first: it is no part of the box, its command, its last answer or
+    // its key, which would otherwise change with every second of it.)
+    let all: Vec<&str> = screen.lines().collect();
+    // (Claude Code's alone: another CLI's box keeps every row it shows.)
+    let (lines, auto_block_secs) = if agent == Agent::Claude { without_auto_block(&all) } else { (all.clone(), None) };
     let navigated = screen.contains("↑/↓ Navigate") || agent == Agent::Antigravity;
     let marks: &[char] = if navigated { &['❯', '›', '>'] } else { &['❯', '›'] };
     let parse_numbered = |raw: &str| -> Option<(bool, u32, String)> {
@@ -1629,10 +2027,21 @@ pub fn parse_approval(agent: Agent, screen: &str) -> Option<ApprovalPrompt> {
     // line that only looks like one, quoted in an answer's label
     // ("Ctrl+G opens the editor", in a script an answer shows), ended
     // the chooser where it stood, the answers under it and its No lost
-    // (a code review, 2026-11-27).
-    let foot = rest.iter().rposition(|l| footer_marker(l)).map(|mut at| {
+    // (a code review, 2026-11-27). Never one above every numbered line:
+    // a line of a footerless Codex's command shown above its answers was
+    // that foot, and the box had no answers (a code review's 29). Its
+    // first run after the last answer is then the foot (below).
+    // (The first answer with the mark on it: a line of a command shown
+    // above the answers, numbered of its own, is no answer. Neon, round 1.)
+    let first_numbered = rest.iter().position(|l| numbered_at(l).is_some_and(|(selected, ..)| selected)).unwrap_or(rest.len());
+    // (And no further in than that answer's own column: a row of a label
+    // that begins "Ctrl+…", before the last answer, is the label's, and as
+    // the foot it cut every answer under it away. Round 2.)
+    let marked_col = rest.get(first_numbered).and_then(|l| numbered_at(l)).map(|(.., col)| col);
+    let foot_at = |l: &str| footer_marker(l) && marked_col.is_none_or(|c| indent_of(l) <= c);
+    let foot = rest.iter().rposition(|l| foot_at(l)).filter(|at| *at > first_numbered).map(|mut at| {
         while let Some(before) = rest[..at].iter().rposition(|l| !l.trim().is_empty()) {
-            if !footer_marker(rest[before]) {
+            if before <= first_numbered || !foot_at(rest[before]) {
                 break;
             }
             at = before;
@@ -1665,6 +2074,16 @@ pub fn parse_approval(agent: Agent, screen: &str) -> Option<ApprovalPrompt> {
     if answers.first().map(|a| a.2) != Some(1) || !answers.windows(2).all(|w| w[1].2 > w[0].2 && w[1].2 <= w[0].2 + 3) {
         return None;
     }
+    // The chooser's own foot: the first after its last answer. What is
+    // drawn under that (a status row, another shortcut: "ctrl+t to show
+    // todos") was the last such line, and was read as the rest of "No"
+    // (a code review's 29: "constrain footer candidates to the actual
+    // menu").
+    let last_answer = answers.last().map_or(0, |a| a.0);
+    // (No further in than the answers' own column: a row of a last answer's
+    // label that begins "Ctrl+…" is the label's, further in. Round 1.)
+    let foot = rest[last_answer + 1..].iter().position(|l| footer_marker(l) && indent_of(l) <= choice_col).map(|at| last_answer + 1 + at);
+    let region = &rest[..foot.unwrap_or(rest.len())];
     let first_choice_rel = answers[0].0;
     if rest[..first_choice_rel].iter().map(|l| l.trim()).any(|l| l.ends_with('?') && !l.starts_with("Reason:")) {
         return None;
@@ -1863,13 +2282,21 @@ pub fn parse_approval(agent: Agent, screen: &str) -> Option<ApprovalPrompt> {
 
     let command = (!cmd_lines.is_empty()).then(|| cmd_lines.join("\n"));
 
+    // (The box's key, its timer's for Auto Approve: what it asks as it was
+    // read, word for word and digit for digit, its countdown (taken out
+    // before it was read) and its mark (no part of an answer's label) no
+    // part of it. Astra, round 3: every digit read as `#`, a box for
+    // `main2.rs` in the place of one for `main1.rs` was the same box, and
+    // answered at the first one's time.)
     use std::hash::{Hash, Hasher};
     let mut h = std::collections::hash_map::DefaultHasher::new();
-    for l in &lines[q_start_idx.saturating_sub(12)..] {
-        l.chars().filter(|c| c.is_alphanumeric()).map(|c| if c.is_ascii_digit() { '#' } else { c }).collect::<String>().hash(&mut h);
+    ("approval", &question_text, &tool, &command, folded_lines).hash(&mut h);
+    for c in &choices {
+        (&c.label, c.kind).hash(&mut h);
     }
 
-    Some(ApprovalPrompt { key: h.finish(), question: question_text, tool, command, folded_lines, choices, selected_index: Some(selected_index) })
+    let command_whole = shows_whole(command.as_deref(), folded_lines);
+    Some(ApprovalPrompt { key: h.finish(), question: question_text, tool, command, folded_lines, choices, selected_index: Some(selected_index), auto_block_secs, command_whole })
 }
 
 /// Detects whether a genuine interactive question / non-approval chooser is active on screen
@@ -2058,6 +2485,26 @@ mod tests {
         assert_ne!(fingerprint("✻ Pondering… (12s)"), fingerprint("✻ Pondering… (13s)"));
     }
 
+    /// Auto Approve's timer is the box's own: a box for `main2.rs` in the
+    /// place of one for `main1.rs` is another box, its time its own; the
+    /// same box as its countdown runs, its mark where it was, is the same
+    /// (Astra, round 3: every digit read as `#`, the two were one box, and
+    /// the second was answered at the first one's time).
+    #[test]
+    fn auto_approve_times_each_box_by_its_own_words() {
+        let claude = |file: &str, left: &str| {
+            format!(
+                " Edit file\n   src/{file}\n ⚠ Claude Code will automatically block this request in {left}, to avoid holding up an unattended session\n\n Do you want to make this edit to {file}?\n ❯ 1. Yes\n   2. Yes, allow all edits during this session (shift+tab)\n   3. No\n\n Esc to cancel · Tab to amend\n"
+            )
+        };
+        let key = |screen: &str| approvable_for(Agent::Claude, screen).map(|a| a.key);
+        let one = key(&claude("main1.rs", "1:50")).expect("main1.rs's box");
+        assert_eq!(key(&claude("main1.rs", "1:49")), Some(one), "the same box as its countdown runs");
+        assert_ne!(key(&claude("main2.rs", "1:49")), Some(one), "main2.rs's box is another");
+        let codex = |n: u32| format!("Would you like to run the following command?\n  $ cargo test -p olo-{n}\n› 1. Yes, proceed (y)\n  2. No (esc)\n");
+        assert_ne!(key(&codex(1)), key(&codex(2)), "Codex's, a digit of its command apart");
+    }
+
     /// What Auto Approve answers: leave to go on, "1. Yes" chosen (Claude
     /// Code's, as Ben's screenshot of 2026-11-09 has it, and Codex's); the
     /// same question as it counts down; not a plan, nor another answer
@@ -2100,6 +2547,361 @@ mod tests {
         assert!(approvable(" Which database?\n ❯ 1. Postgres\n   2. SQLite\n").is_none());
         // Another question's answers under words that ask.
         assert!(approvable("Do you want to keep the old API?\n\n Which one should go?\n ❯ 1. Yes, the old\n   2. The new\n").is_none());
+    }
+
+    /// A box with Claude Code's countdown under it is the same box from
+    /// one second to the next, however the pane wraps the countdown and
+    /// wherever it stands: its command, its answers and its key are its
+    /// own, and the seconds left are read (the ShiftUp lead's items 28
+    /// and 29, 2026-11-26).
+    #[test]
+    fn a_countdown_is_no_part_of_its_box() {
+        let sentence = |left: &str| format!("⚠ Claude Code will automatically block this request in {left}, to avoid holding up an unattended session");
+        // The older layout, the command under "Bash command", in a pane
+        // narrow enough to wrap the countdown before its clock: the row
+        // with the clock was read as the command's last line.
+        let wrapped = |left: &str| {
+            format!(
+                " Bash command\n   cp -r web/dist /srv/www\n   Copy the site\n ⚠ Claude Code will automatically block this request in\n {left}, to avoid holding up an unattended session\n\n Do you want to proceed?\n ❯ 1. Yes\n   2. Yes, and don't ask again for cp commands\n   3. No\n\n Esc to cancel · Tab to amend\n"
+            )
+        };
+        // The dashed layout with the countdown right under its last
+        // answer: it was read as the rest of "No".
+        let under = |left: &str| {
+            let dashed = "╌".repeat(40);
+            format!(
+                "● Bash(cp -r web/dist /srv/www)\n{rule}\n Bash command\n Copy the site\n{dashed}\n cp -r web/dist /srv/www\n{dashed}\n Do you want to proceed?\n ❯ 1. Yes\n   2. Yes, and don't ask again for cp commands\n   3. No\n {}\n Esc to cancel · Tab to amend\n",
+                sentence(left),
+                rule = "─".repeat(40)
+            )
+        };
+        for (name, screen) in [("wrapped", &wrapped as &dyn Fn(&str) -> String), ("under", &under)] {
+            let a = parse_approval(Agent::Claude, &screen("1:50")).unwrap_or_else(|| panic!("{name}: a box"));
+            // (The older layout reads its description as the command's
+            // last line, as it did before: its countdown, never.)
+            let command = if name == "under" { "cp -r web/dist /srv/www" } else { "cp -r web/dist /srv/www\nCopy the site" };
+            assert_eq!(a.command.as_deref(), Some(command), "{name}: its command alone");
+            assert_eq!(a.choices.iter().map(|c| c.label.as_str()).collect::<Vec<_>>(), ["Yes", "Yes, and don't ask again for cp commands", "No"], "{name}: its answers alone");
+            assert_eq!(a.choices[2].kind, ChoiceKind::No);
+            assert_eq!(a.auto_block_secs, Some(110), "{name}: what is left");
+            for later in ["1:49", "0:59", "0:05"] {
+                let b = parse_approval(Agent::Claude, &screen(later)).unwrap_or_else(|| panic!("{name} at {later}: a box"));
+                assert_eq!((b.key, &b.command, &b.choices), (a.key, &a.command, &a.choices), "{name} at {later}: the same box");
+                assert_eq!(b.auto_block_secs, clock_secs(later));
+            }
+            // From ten minutes to under: a digit fewer, the same box.
+            let ten = parse_approval(Agent::Claude, &screen("10:00")).expect("ten minutes");
+            let nine = parse_approval(Agent::Claude, &screen("9:59")).expect("under ten");
+            assert_eq!((ten.key, &ten.command, &ten.choices), (nine.key, &nine.command, &nine.choices), "{name}: across ten minutes");
+            assert_eq!((ten.auto_block_secs, nine.auto_block_secs), (Some(600), Some(599)));
+            // Auto Approve's own key, the same.
+            assert_eq!(approvable(&screen("10:00")).map(|x| x.key), approvable(&screen("9:59")).map(|x| x.key), "{name}: Auto Approve's key");
+        }
+        // Wrapped in three, and before its verb: the one sentence still.
+        let three = " Bash command\n   make deploy\n ⚠ Claude Code will\n automatically block this request in 0:42, to\n avoid holding up an unattended session\n Do you want to proceed?\n ❯ 1. Yes\n   2. No\n Esc to cancel\n";
+        let lines: Vec<&str> = three.lines().collect();
+        assert_eq!(auto_block(three), Some(AutoBlock { start: 2, end: 5, secs_left: Some(42) }), "{lines:?}");
+        assert_eq!(parse_approval(Agent::Claude, three).and_then(|a| a.command), Some("make deploy".into()));
+        // A box without one says nothing is left; a command that only
+        // speaks of blocking isn't a countdown.
+        let plain = " Bash command\n   echo will automatically block this request\n Do you want to proceed?\n ❯ 1. Yes\n   2. No\n Esc to cancel\n";
+        assert_eq!(auto_block(plain), None);
+        let p = parse_approval(Agent::Claude, plain).expect("a plain box");
+        assert_eq!((p.auto_block_secs, p.command.as_deref()), (None, Some("echo will automatically block this request")));
+        assert_eq!(auto_block(&sentence("2:00")).map(|b| b.secs_left), Some(Some(120)));
+        for (said, secs) in [("1:50,", Some(110)), ("45s", Some(45)), ("1m30s", Some(90)), ("1:02:03", Some(3723)), ("1:5", None), ("abc", None), ("5", None)] {
+            assert_eq!(clock_secs(said), secs, "{said}");
+        }
+    }
+
+    /// Antigravity signing in, its status wrapped onto two rows by a narrow
+    /// pane, is signing in (a code review's 7: "`⣷  Signing` and `in...`,
+    /// neither row satisfies the predicate"); and at work with up to seven
+    /// checklist rows between its spinner and its field, its foot not drawn,
+    /// is at work (its 8).
+    #[test]
+    fn antigravity_signing_in_narrow_and_at_work_with_its_checklist() {
+        let splash = |status: &str| format!("\n     ▄▀▀▄\n    ▀▀▀▀▀▀\n\n Welcome to the Antigravity CLI.\n\n{status}\n");
+        assert!(is_agy_signing_in(&splash(" ⣷  Signing in...")));
+        assert!(is_agy_signing_in(&splash(" ⣷  Signing\n in...")), "wrapped onto two rows");
+        assert!(is_agy_signing_in(&splash(" ⣷  Signing in\n ...")));
+        assert!(!is_agy_signing_in(&splash(" ⣷  Signing\n invoices")), "another word");
+        assert!(!is_agy_signing_in(&splash(" ⣷  Designing\n interfaces")));
+        for steps in [1, 4, 7] {
+            let checklist: String = (0..steps).map(|i| format!("     ● Step {i} of the plan\n")).collect();
+            let screen = format!("⡿  Generating...\n{checklist}{AGY_RULE}\n> Accept-edits mode\n{AGY_RULE}\n");
+            assert_eq!(classify(Agent::Antigravity, &screen), State::Working, "{steps} steps, no foot:\n{screen}");
+        }
+    }
+
+    /// What types by itself (Keep It Going, a refusal's reason) types only
+    /// into a field with nothing of anybody's in it (`field_empty`):
+    /// Antigravity's blank field or its mode's word there, Claude Code's
+    /// bare mark, Codex's own hint; never a draft, which its Return would
+    /// send with it (a code review's 2, 2026-11-27: `at_prompt` takes any
+    /// one-line field between the rules).
+    #[test]
+    fn what_types_by_itself_types_only_into_an_empty_field() {
+        let agy = |field: &str| format!("● Done.\n{AGY_RULE}\n{field}\n{AGY_RULE}\n? for shortcuts        accept-edits · gemini-4-neon\n");
+        for empty in ["> ", ">", "> Accept-edits mode: file edits auto-approved (shift+tab to cycle)", "> Accept-edits mode", "> Plan mode"] {
+            assert!(at_prompt(Agent::Antigravity, &agy(empty)) && field_empty(Agent::Antigravity, &agy(empty)), "{empty:?}");
+        }
+        let draft = agy("> Draft for later");
+        assert!(at_prompt(Agent::Antigravity, &draft), "(at its prompt all the same)");
+        assert!(!field_empty(Agent::Antigravity, &draft), "a draft is no empty field");
+        let rule = "─".repeat(40);
+        let claude = |field: &str| format!("● Done.\n{rule}\n{field}\n{rule}\n  ? for shortcuts\n");
+        assert!(field_empty(Agent::Claude, &claude("❯ ")));
+        assert!(field_empty(Agent::Claude, &claude("❯ Try \"refactor <filepath>\"")), "its own suggestion");
+        assert!(!field_empty(Agent::Claude, &claude("❯ fix the flaky test and then")));
+        let codex = |field: &str| format!("• Did it.\n\n{field}\n\n  GPT-6.2-Astra max · /var/tmp/x · Context 52% left\n");
+        assert!(field_empty(Agent::Codex, &codex("› Ask Codex to do anything")) && field_empty(Agent::Codex, &codex("› ")));
+        assert!(!field_empty(Agent::Codex, &codex("› rerun the failing test")));
+        // Not at its prompt: never.
+        assert!(!field_empty(Agent::Claude, " Do you want to proceed?\n ❯ 1. Yes\n   2. No\n"));
+    }
+
+    /// A chooser ends at its own foot: the first foot after its last
+    /// answer, not the last thing on the screen that looks like one (a
+    /// status row and a shortcut drawn after the real foot were read as the
+    /// rest of "No"), and never a line above its answers (a footerless Codex
+    /// box whose command has a `Ctrl+G` line had its foot there and no
+    /// answers at all: a code review's 29, 2026-11-27).
+    #[test]
+    fn a_chooser_ends_at_its_own_foot() {
+        let dashed = "╌".repeat(40);
+        let after = format!(
+            " Bash command\n Make it so\n{dashed}\n cargo test\n{dashed}\n Do you want to proceed?\n ❯ 1. Yes\n   2. No\n Esc to cancel · Tab to amend\n ✻ Thinking… (3s)\n ctrl+t to show todos\n"
+        );
+        let ap = parse_approval(Agent::Claude, &after).expect("a box");
+        assert_eq!(ap.choices.iter().map(|c| (c.label.as_str(), c.kind)).collect::<Vec<_>>(), [("Yes", ChoiceKind::Once), ("No", ChoiceKind::No)], "{ap:?}");
+        // A foot quoted in an answer's label is still the label's.
+        let quoted = format!(
+            " Bash command\n Make it so\n{dashed}\n ./edit.sh\n{dashed}\n Do you want to proceed?\n ❯ 1. Yes\n   2. Yes, and don't ask again for:\n      ./edit.sh # Ctrl+G opens the editor\n   3. No\n Esc to cancel · Tab to amend\n"
+        );
+        let ap = parse_approval(Agent::Claude, &quoted).expect("a box");
+        assert_eq!(ap.choices.len(), 3, "{ap:?}");
+        assert_eq!(ap.choices[2].kind, ChoiceKind::No);
+        // Codex, its foot not drawn, a line of its command that looks like one.
+        let codex = "  Would you like to run the following command?\n\n  $ printf 'one\n  Ctrl+G opens the editor'\n\n› 1. Yes, proceed (y)\n  2. No, and tell Codex what to do differently (esc)\n";
+        let ap = parse_approval(Agent::Codex, codex).expect("read, as it was before");
+        assert_eq!(ap.choices.iter().map(|c| c.kind).collect::<Vec<_>>(), [ChoiceKind::Once, ChoiceKind::No], "{ap:?}");
+        // And a numbered line of its own above that, further in: no answer, and
+        // the foot-like line under it no foot (Neon, round 1: the first numbered
+        // line was taken for the answers' start, and the box had no answers).
+        let numbered = "  Would you like to run the following command?\n\n  $ printf 'steps:\n    1. step one\n  Ctrl+G opens the editor'\n\n› 1. Yes, proceed (y)\n  2. No, and tell Codex what to do differently (esc)\n";
+        let ap = parse_approval(Agent::Codex, numbered).expect("read");
+        assert_eq!(ap.choices.iter().map(|c| c.kind).collect::<Vec<_>>(), [ChoiceKind::Once, ChoiceKind::No], "{ap:?}");
+        // A last answer's label whose next row begins with a shortcut's words: the
+        // label's, the foot under it (Astra, round 1: it was the foot, the label cut).
+        let wrapped = format!(
+            " Bash command\n Make it so\n{dashed}\n ./edit.sh\n{dashed}\n Do you want to proceed?\n ❯ 1. Yes\n   2. No, and tell Claude what to do: press\n      Ctrl+G to open the editor\n Esc to cancel · Tab to amend\n"
+        );
+        let ap = parse_approval(Agent::Claude, &wrapped).expect("a box");
+        assert_eq!(ap.choices.last().map(|c| c.label.as_str()), Some("No, and tell Claude what to do: press Ctrl+G to open the editor"), "{ap:?}");
+    }
+
+    /// The parser takes for the box's own words only what are (Astra and
+    /// Neon, round 2): a countdown under a question wrapped onto two rows is
+    /// set aside; one in a command's dashed fences, or in another CLI's box,
+    /// is the command's; the read goes on past a question cut in two, or a
+    /// reason's wrapped "?"; a "Ctrl+…" row of an answer's label before the
+    /// last answer is no foot; and a field is empty only where all of it is,
+    /// a suggestion only as the CLI makes them.
+    #[test]
+    fn the_box_is_read_by_its_own_words_alone() {
+        let mut wrong = Vec::new();
+        let rule = "─".repeat(40);
+        let dashed = "╌".repeat(40);
+        let warning = " ⚠ Claude Code will automatically block this request in 1:50, to avoid holding up an unattended session";
+        // A question wrapped onto two rows, its countdown under its last answer.
+        let wrapped = format!(
+            "{rule}\n Do you want to make this edit to\n crates/rex-link/src/agentd/service.rs?\n ❯ 1. Yes\n   2. Yes, allow all edits during this session (shift+tab)\n   3. No\n{warning}\n Esc to cancel\n"
+        );
+        match parse_approval(Agent::Claude, &wrapped) {
+            Some(ap) if ap.auto_block_secs == Some(110) && ap.choices.last().is_some_and(|c| c.label == "No" && c.kind == ChoiceKind::No) => {}
+            other => wrong.push(format!("a wrapped question's countdown: {other:?}")),
+        }
+        // A line of a command in its fences, at the box's own column, in the countdown's words.
+        let fenced = format!("{rule}\n Bash command\n Write the notes\n{dashed}\n cat > notes.txt <<'EOF'\n{warning}\n EOF\n{dashed}\n Do you want to proceed?\n ❯ 1. Yes\n   2. No\n Esc to cancel\n");
+        match parse_approval(Agent::Claude, &fenced) {
+            Some(ap) if ap.auto_block_secs.is_none() && ap.command.as_deref().is_some_and(|c| c.contains("automatically block this request")) => {}
+            other => wrong.push(format!("a command's line in its fences: {other:?}")),
+        }
+        // Codex's command, the same words at its question's column: its command's.
+        let codex = format!(
+            "  Would you like to run the following command?\n\n  $ cat > docs.md <<'EOF'\n {warning}\n  EOF\n\n› 1. Yes, proceed (y)\n  2. No, and tell Codex what to do differently (esc)\n\n  Press enter to confirm or esc to cancel\n"
+        );
+        match parse_approval(Agent::Codex, &codex) {
+            Some(ap) if ap.auto_block_secs.is_none() => {}
+            other => wrong.push(format!("Codex's command, its line kept: {other:?}")),
+        }
+        // Read on: a question cut in two at the rows' top, a reason's wrapped "?".
+        let cut = " crates/rex-link/src/agentd/service.rs?\n ❯ 1. Yes\n   2. No\n Esc to cancel\n";
+        if !question_above(Agent::Claude, cut) {
+            wrong.push("the second row of a wrapped question taken for its question".to_owned());
+        }
+        if question_above(Agent::Claude, &format!(" Do you want to make this edit to\n{cut}")) {
+            wrong.push("a wrapped question whole, not taken for one".to_owned());
+        }
+        let reason = "  Reason: should we run\n  the tests first?\n\n› 1. Yes, proceed (y)\n  2. No, and tell Codex what to do differently (esc)\n\n  Press enter to confirm or esc to cancel\n";
+        if !question_above(Agent::Codex, reason) {
+            wrong.push("a reason's wrapped \"?\" taken for the question".to_owned());
+        }
+        // A footerless chooser whose first answer's label has a "Ctrl+…" row: no foot.
+        let footless = " Do you want to proceed?\n ❯ 1. Yes\n   2. Yes, and don't ask again for:\n      Ctrl+G opens the editor\n   3. No\n";
+        match parse_approval(Agent::Claude, footless) {
+            Some(ap) if ap.choices.len() == 3 && ap.choices[2].kind == ChoiceKind::No => {}
+            other => wrong.push(format!("a label's Ctrl+ row taken for the foot: {other:?}")),
+        }
+        // Fields: a Codex draft under two line breaks; Claude Code's own suggestion, and a draft like one.
+        let codex_draft = "• Did it.\n\n› \n\n  rerun the failing test\n\n  GPT-6.2-Astra max · /var/tmp/x · Context 52% left\n";
+        if field_empty(Agent::Codex, codex_draft) {
+            wrong.push("a Codex draft under two line breaks taken for an empty field".to_owned());
+        }
+        let claude = |field: &str| format!("● Done.\n{rule}\n{field}\n{rule}\n  ? for shortcuts\n");
+        if field_empty(Agent::Claude, &claude("❯ Try \"the second approach\"")) {
+            wrong.push("a draft that begins `Try \"` taken for a suggestion".to_owned());
+        }
+        if !field_empty(Agent::Claude, &claude("❯ Try \"refactor <filepath>\"")) {
+            wrong.push("Claude Code's own suggestion not taken for one".to_owned());
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// A countdown is Claude Code's own sentence, in the box asking now, at
+    /// the column of the box's own words (round 1): a line of a command that
+    /// says the same words is the command's, and one left higher on the
+    /// screen by a box before lends a new box no clock.
+    #[test]
+    fn a_countdown_is_the_own_sentence_of_the_box_asking_now() {
+        let mut wrong = Vec::new();
+        let quoting = " Bash command\n   cat > notes.txt <<'EOF'\n   Claude Code will automatically block this request\n   EOF\n   Write the notes\n\n Do you want to proceed?\n ❯ 1. Yes\n   2. No\n\n Esc to cancel · Tab to amend\n";
+        let ap = parse_approval(Agent::Claude, quoting).expect("a box");
+        if !ap.command.as_deref().is_some_and(|c| c.contains("Claude Code will automatically block this request")) || ap.auto_block_secs.is_some() {
+            wrong.push(format!("a command's line in its words: {ap:?}"));
+        }
+        // The same with a clock, further in than the box's own words: still the command's.
+        let clocked = quoting.replace("this request\n", "this request in 1:50\n");
+        let ap = parse_approval(Agent::Claude, &clocked).expect("a box");
+        if !ap.command.as_deref().is_some_and(|c| c.contains("this request in 1:50")) || ap.auto_block_secs.is_some() {
+            wrong.push(format!("a command's line in its words, with a clock: {ap:?}"));
+        }
+        // A countdown of a box before, above a new box's rule: no clock of this one's.
+        let rule = "─".repeat(40);
+        let after = format!(
+            " ⚠ Claude Code will automatically block this request in 0:05, to avoid holding up an unattended session\n ⎿  Interrupted\n{rule}\n Bash command\n   ls\n   List the files\n\n Do you want to proceed?\n ❯ 1. Yes\n   2. No\n\n Esc to cancel · Tab to amend\n"
+        );
+        let ap = parse_approval(Agent::Claude, &after).expect("a box");
+        if ap.auto_block_secs.is_some() {
+            wrong.push(format!("a box before's countdown: {ap:?}"));
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+        // Its own, in it: read, as before.
+        let own = after.replace(" Do you want to proceed?", " ⚠ Claude Code will automatically block this request in 0:42, to avoid holding up an unattended session\n\n Do you want to proceed?");
+        assert_eq!(parse_approval(Agent::Claude, &own).expect("a box").auto_block_secs, Some(42));
+    }
+
+    /// A field is empty only where all of it is (round 1): a draft whose
+    /// first row is blank and whose words are on the next (Shift+Enter) is
+    /// a draft, and one that begins "<word> mode:" is no mode's word.
+    #[test]
+    fn a_draft_on_its_fields_next_row_is_no_empty_field() {
+        let rule = "─".repeat(40);
+        let agy = |field: &str| format!("● Done.\n{AGY_RULE}\n{field}\n{AGY_RULE}\n? for shortcuts        accept-edits · gemini-4-neon\n");
+        let mut drafts = vec![
+            (Agent::Claude, format!("● Done.\n{rule}\n❯ \n  check the auth migration\n{rule}\n  ? for shortcuts\n")),
+            (Agent::Codex, "• Did it.\n\n› \n  rerun the failing test\n\n  GPT-6.2-Astra max · /var/tmp/x · Context 52% left\n".to_owned()),
+        ];
+        drafts.extend(["> dark mode: fix the contrast", "> plan mode: add step 3", "> Review mode"].map(|d| (Agent::Antigravity, agy(d))));
+        for (agent, screen) in &drafts {
+            assert!(at_prompt(*agent, screen), "(at its prompt all the same):\n{screen}");
+        }
+        let taken: Vec<&String> = drafts.iter().filter(|(agent, screen)| field_empty(*agent, screen)).map(|(_, screen)| screen).collect();
+        assert!(taken.is_empty(), "drafts taken for an empty field: {taken:#?}");
+    }
+
+    /// The rows read are enough only with the question in them (round 1):
+    /// a foot with no answer in sight (a last answer wrapped further than
+    /// the rows go), a first answer in sight that isn't the first (a "?"
+    /// over it is the answer before's), and Codex's reason for its command
+    /// ("Reason: …?") are each read further up for.
+    #[test]
+    fn a_question_out_of_sight_is_read_for() {
+        let codex = "  $ cargo test --workspace\n    --features all\n\n  Reason: Should we run the tests?\n\n› 1. Yes, proceed (y)\n  2. No, and tell Codex what to do differently (esc)\n\n  Press enter to confirm or esc to cancel\n";
+        let cases = [
+            ("a foot, no answer", Agent::Claude, "      the rest of a label that wraps\n      on and on\n Esc to cancel · Tab to amend\n"),
+            ("its third answer first", Agent::Claude, "      is it ready?\n   3. No\n\n Esc to cancel · Tab to amend\n"),
+            ("a reason is no question", Agent::Codex, codex),
+        ];
+        let stopped: Vec<&str> = cases.iter().filter(|(_, agent, bottom)| !question_above(*agent, bottom)).map(|(what, ..)| *what).collect();
+        assert!(stopped.is_empty(), "read no further: {stopped:?}");
+        // Its question in sight: enough, as before.
+        assert!(!question_above(Agent::Codex, &format!("  Would you like to run the following command?\n\n{codex}")));
+    }
+
+    /// Whether a box shows the whole of its command is the parser's one
+    /// word (`command_whole`), for whatever allows by what it reads (a
+    /// list, `--approve-all-but`): folded, cut with an ellipsis, or left
+    /// hanging on an operator that needs more (`cargo test &&` on the last
+    /// row the box shows) is not whole (a code review's 3, 2026-11-27).
+    #[test]
+    fn a_box_says_whether_its_command_is_whole() {
+        let older = |rows: &str| format!(" Bash command\n{rows}\n Do you want to proceed?\n ❯ 1. Yes\n   2. No\n\n Esc to cancel\n");
+        let whole = parse_approval(Agent::Claude, &older("   cargo test &&\n   cargo fmt\n   Test and format")).unwrap();
+        assert!(whole.command_whole, "{whole:?}");
+        assert!(whole.command.as_deref().is_some_and(|c| c.contains("cargo fmt")), "every row read: {whole:?}");
+        for hanging in ["   cargo test &&", "   cargo test ||", "   ls | \\", "   make \\", "   cat build.log |"] {
+            let ap = parse_approval(Agent::Claude, &older(hanging)).unwrap_or_else(|| panic!("{hanging}"));
+            assert!(!ap.command_whole, "{hanging:?} leaves its command hanging: {ap:?}");
+        }
+        let cut = parse_approval(Agent::Claude, &older("   cargo test --workspace --all-features --no-fail-fast…")).unwrap();
+        assert!(!cut.command_whole);
+        let dashed = "╌".repeat(40);
+        let folded = format!(" Bash command\n Make it so\n{dashed}\n cargo test\n ⋯ 12 lines hidden\n{dashed}\n Do you want to proceed?\n ❯ 1. Yes\n   2. No\n Esc to cancel\n");
+        let folded = parse_approval(Agent::Claude, &folded).unwrap();
+        assert!(folded.folded_lines.is_some() && !folded.command_whole);
+        let plain = format!(" Bash command\n Make it so\n{dashed}\n cargo test -p olo-kit\n{dashed}\n Do you want to proceed?\n ❯ 1. Yes\n   2. No\n Esc to cancel\n");
+        assert!(parse_approval(Agent::Claude, &plain).unwrap().command_whole);
+        // (A box with no command to show, an edit's: nothing of a command is missing.)
+        let edit = parse_approval(Agent::Claude, " Do you want to make this edit to main.rs?\n ❯ 1. Yes\n   2. No\n Esc to cancel\n").unwrap();
+        assert!(edit.command.is_none() && edit.command_whole);
+    }
+
+    /// A question taller than the rows read is asked to be read back to
+    /// (a code review's 19: in a 60-row pane two wrapped answers put the
+    /// question 35 rows over its footer, the 30 rows read held only its
+    /// answers); a box read whole, a screen at work or at rest, and a list
+    /// in the agent's prose are not.
+    #[test]
+    fn a_tall_question_is_read_back_to() {
+        let wrapped = |n: usize, what: &str| (0..n).map(|i| format!("     {what} line {i} of the quoted script")).collect::<Vec<_>>().join("\n");
+        let screen = format!(
+            " Bash command\n   python3 tools/migrate.py\n Do you want to proceed?\n ❯ 1. Yes\n   2. Yes, and don't ask again for:\n{}\n   3. No, and tell Claude what to do differently\n{}\n\n Esc to cancel · Tab to amend\n",
+            wrapped(16, "allow"),
+            wrapped(14, "more")
+        );
+        let lines: Vec<&str> = screen.lines().collect();
+        let foot = lines.iter().rposition(|l| l.contains("Esc to cancel")).unwrap();
+        let asked = lines.iter().position(|l| l.contains("Do you want to proceed?")).unwrap();
+        assert!(foot - asked > 30, "the question stands {} rows over its foot", foot - asked);
+        let bottom = |n: usize| lines[lines.len().saturating_sub(n)..].join("\n");
+        assert!(question_above(Agent::Claude, &bottom(30)), "its answers alone: read further up");
+        assert!(parse_approval(Agent::Claude, &bottom(30)).is_none(), "(the 30 rows don't make a box)");
+        assert!(!question_above(Agent::Claude, &screen), "read back to its question: enough");
+        assert!(parse_approval(Agent::Claude, &screen).is_some(), "the whole of it is a box");
+        // A box read whole, at work, at rest, a list of its own words: enough as read.
+        let rule = "─".repeat(40);
+        for enough in [
+            " Do you want to proceed?\n ❯ 1. Yes\n   2. No\n Esc to cancel\n".to_owned(),
+            format!("● Plan:\n  1. Read the code\n  2. Fix it\n✻ Thinking… (3s)\n{rule}\n❯ \n{rule}\n  esc to interrupt\n"),
+            format!("● Done.\n{rule}\n❯ \n{rule}\n  ? for shortcuts\n"),
+            "• Running\n  1. cargo build\n  2. cargo test\n\n› Ask Codex\n".to_owned(),
+        ] {
+            assert!(!question_above(Agent::Claude, &enough), "{enough}");
+        }
+        // Antigravity's chooser, its question cut off.
+        assert!(question_above(Agent::Antigravity, "> 1. Yes, run command\n  2. Yes, and always allow in this conversation\n  3. No\n↑/↓ Navigate · Enter to select\n"));
     }
 
     /// Keep It Going types only at the agent's own prompt (Claude Code
@@ -2498,6 +3300,28 @@ mod tests {
                         std::hint::black_box(parse_approval(Agent::Antigravity, std::hint::black_box(screen)));
                     }
                     t.elapsed() / 200
+                })
+                .min()
+                .unwrap();
+            println!("{what} ({} lines): {least:?} a reading", screen.lines().count());
+        }
+        // What every reading now costs besides: whether a question stands
+        // above the rows read (`question_above`), on a 30-row foot at
+        // work, and on a box's own (where it reads on).
+        let rule = "─".repeat(100);
+        let at_work = format!(
+            "{}\n✻ Thinking… (3s)\n{rule}\n❯ \n{rule}\n  esc to interrupt\n",
+            (0..25).map(|i| format!("● step {i} of the work, said in a line of ordinary length")).collect::<Vec<_>>().join("\n")
+        );
+        let boxed = (0..24).map(|i| format!("     line {i} of a script an answer quotes, an ordinary length")).collect::<Vec<_>>().join("\n") + "\n   3. No\n\n Esc to cancel · Tab to amend\n";
+        for (what, screen) in [("question_above, at work", &at_work), ("question_above, a box's answers", &boxed)] {
+            let least = (0..20)
+                .map(|_| {
+                    let t = std::time::Instant::now();
+                    for _ in 0..2000 {
+                        std::hint::black_box(question_above(Agent::Claude, std::hint::black_box(screen)));
+                    }
+                    t.elapsed() / 2000
                 })
                 .min()
                 .unwrap();
@@ -2952,9 +3776,11 @@ mod tests {
         assert!(approvable(&plain.replace(" ❯ 1. Yes", "   1. Yes").replace("   2. Yes, and", " ❯ 2. Yes, and")).is_none());
 
         // Every agent's question, by the one reader (`approvable_for`).
+        // (Its key the box's own as the service reads it, word for word,
+        // its mark no part of it: round 3.)
         let for_claude = approvable_for(Agent::Claude, &dialog(0)).expect("Claude Code's read outside");
-        assert_eq!((for_claude.down, for_claude.key), (3, asked.key), "the same question, the same key");
-        assert_eq!(approvable_for(Agent::Claude, &dialog(3)).map(|a| a.down), Some(0));
+        assert_eq!((for_claude.down, for_claude.key), (3, parsed.key), "the same question, the same key");
+        assert_eq!(approvable_for(Agent::Claude, &dialog(3)).map(|a| (a.down, a.key)), Some((0, for_claude.key)), "its mark moved, the same box");
         assert!(approvable_for(Agent::Claude, &dialog(2)).is_none(), "the mark on a no: the person's");
         assert_eq!(approvable_for(Agent::Claude, plain).map(|a| a.down), Some(0));
         let agy = |marked: usize| {

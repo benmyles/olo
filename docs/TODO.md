@@ -325,8 +325,11 @@ something nobody here has is in "Blocked", with what it waits for.
   - `mind NAME --rules` begins the minder anew (its conversation isn't
     kept); a minder attached later has only the `--env` of that
     command.
-  - A held service that has ended by itself is started again by
-    whichever build asks next (the hold holds one that runs).
+  - ~~A held service that has ended by itself is started again by
+    whichever build asks next (the hold holds one that runs).~~ Done
+    (Wave 1D): each service persists `serving-build` and `start_service`
+    re-launches that build (pinned via `O_PATH`) while
+    `host-upgrade.hold` is present.
 - **The ShiftUp lead's items 26 to 33** (`/var/tmp/shiftup/olo-agent-
   needs.md`, 2026-11-26 21:10 and 22:08 UTC; "Ben, today … 'just
   rewrite the launchers/tools/scripts to work properly with olo rex
@@ -340,16 +343,19 @@ something nobody here has is in "Blocked", with what it waits for.
     yet, can still be told the other's. Its own open rollout is the
     sure word; whether Codex holds it open from its start wants a look
     (nobody here runs Codex children now).
-  - 29: "`approve copyweb no` aborted ('approval dialog changed during
+  - ~~29: "`approve copyweb no` aborted ('approval dialog changed during
     navigation') on a box whose countdown line is redrawn every second:
     a dialog's identity is its call and its choices, never its
-    countdown."
+    countdown."~~ Done (Wave 1D: `without_auto_block()` strips Claude
+    Code's wrapped countdown before box parsing, and navigation re-reads
+    transient empty redraws).
   - 26 is done (HACKING, "An agent's own shells").
   - 27 and 34 are done together (HACKING, "Which turn a rest belongs
     to").
-  - 28: "In `approval`: when the box opened, and when its CLI will
+  - ~~28: "In `approval`: when the box opened, and when its CLI will
     refuse it by itself (Claude Code 2.1.332's 'will automatically
-    block this request in M:SS')."
+    block this request in M:SS')."~~ Done (Wave 1D: `opened_at` and
+    `auto_block_at` unix ms in every approval payload).
   - 30 and 48 are done (HACKING, "That box is known to the service
     since"): told, said in `status`, nothing typed into it. To check
     against a capture of the real box when one is met.
@@ -924,24 +930,15 @@ something nobody here has is in "Blocked", with what it waits for.
     outlasts it.
   - Left by the code review of "a question is answered once" (Astra
     6.2, `/var/tmp/olo-reviews/astra-42fbdd0225/astra-review.md`, 15
-    findings, "hold the change"; fixed: its 1, 2, 3, 4 for a box and
-    a survey that stand at a takeover, 5, 6's list, 7's Escape, 8, 9,
-    10, 11, 13, 14 in part, 15). Its words for the rest: 4, "Box
-    numbers also restart at one, so an old parent's `--box b1-…` can
-    match a later identical first box after restart"; 6, "`--box` also
-    relies on `state.rs:99`, which normalizes every digit in the
-    question. Two commandless Edit boxes with" numbers alone between
-    them have one key; 7, "While `navigating` is set, a live reading
-    that actually sees A close preserves A's number. If an identical B
-    appears with the requested choice marked before the third missing
-    read, verification accepts B under A's key … The arrow loop also
-    sends the original count even if a person moves the mark between
-    steps"; 12, "If A becomes identical B without an observed change
-    … B is escalated under a fresh key and the list skips it …
-    Automatically distinguishing these showings requires a trustworthy
-    per-question identifier from the child"; 14, "Trust navigation
-    also wakes for unrelated children's changes" (`Service::changed`
-    is one bell for every child).
+    findings, "hold the change"; fixed: its 1–11, 13–15; Wave 1D
+    persisted per-child box numbers & open box identity across restarts
+    [#4], kept non-clock digits in `question_words()` [#6], and made the
+    arrow loop follow cursor mark progress while waiting on redraws
+    [#7]; #14 already uses per-child notifies). Still left: 12, "If A
+    becomes identical B without an observed change … B is escalated
+    under a fresh key and the list skips it … Automatically
+    distinguishing these showings requires a trustworthy per-question
+    identifier from the child".
 - **A helper's test that failed once under load** (2026-11-27, the
   whole suite beside thirty test desktops and two container trials):
   `leave_is_given_by_a_list_and_what_it_names_is_asked`, "the service
@@ -1448,7 +1445,7 @@ something nobody here has is in "Blocked", with what it waits for.
   - *Tracker's List View (`tsession review`, every look and scale, before this change too):* "error window-edge: Button "Scroll Up" is 2.0 pt from the window's right edge: inset it" (and "Scroll Down"); and to look at: "“View” (x 89) and “/var/tmp/…” under it (x 90) almost line up on the left".
 - **Rex polish (Activity "Open in Tracker", blank panes after a network change, TUIs on a larger display): what Round 1's reviews found outside the change (`astra-5f86c5f21e`, `agyrev-66ccb626cb`, `opus-look`, `agy-look`, 2026-11-28; reviewers' words):**
   - *Tracker's resolver for two hosts of one name and a host named "Local" (Astra R1 #3, `apps/tracker`):* "Cover two identically named hosts and a remote named `Local` through Tracker's resolver." (Rex now names such a host `rex://id:KEY/…`, which `files_sock` finds exactly, and its answers name it the same way; an untagged name is found as before, a label first. Tracker's own resolution and an end-to-end test through it, `stat` → `open_folder` → `list` → a child's path, are Tracker's.)
-  - *`SshSessionPool::close` keeps nothing of its close for late waiters:* its `closed_tx.send(true)` stores nothing while nobody has subscribed yet, so a wait begun after it never ends (found writing `on_network_change`, which uses `send_replace`; `crates/rex/src/ssh.rs`).
+  - ~~*`SshSessionPool::close` keeps nothing of its close for late waiters*~~ Done (Wave 1D: uses `send_replace`).
   - *Force Close Tab on a subagent's row (Opus R1 #2):* "It acts on a tab, not on the row clicked, and it's the most destructive command in the menu. … remove it from the subagent menu. Force-closing a tab is a tab command; it belongs in the Tabs menu and on the tab itself. If the sidebar must have it, show it only on the top-level row, as the last line of the destructive group. Give it no separator of its own, write it as "Force Close Tab…", and confirm before acting." (A decision for Ben; for now it ends the destructive group, no separator of its own.)
   - *Stop commands' words (Opus R1 #3):* "Write "Stop API Audit…" and "Stop API Audit & 1 Subagent…": the row's own name, a count, one noun. Use the single … character (U+2026), and make all of them confirm. Cut names longer than 12 characters with …"; Neon look: "Check whether any of those subagent actions prompt for confirmation and should likewise end in `...`."
   - *Two rows highlighted while a row's menu is open (Opus R1 #5):* "While a context menu is open on a row that isn't selected, draw the existing selection in an inactive style: no blue, just the panel's darker neutral tint. … Keep the target's 1pt outline in full selection blue."
@@ -1517,11 +1514,15 @@ something nobody here has is in "Blocked", with what it waits for.
   - "Require a positive receipt from a daemon implementing durable adoption before the helper prints the success phrase, including for duplicates" (protocol v2 `adopt` receipt handshake against legacy pre-Update-11 incumbents, Astra #2).
   - "Require a checked PID and evidence of a common PID namespace, or obtain the verified foreground cwd from Rex" (cross-PID-namespace pathless trust when Rex runs in a different PID namespace from `agentd`, Astra Add'l #2).
   - "Drain admitted mutations to a safe point on every shutdown reason, or persist enough of each in-flight operation to finish or roll it back" (persistent in-flight start journal beyond the 65 s `SIGTERM` drain budget, Astra #12).
-  - *Standing-prompt watch socket-drop receipt (`astra-a95b7a6843` #3 & `astra-ec656c059e` #15, 2026-11-28):* "For a standing prompt at 11 and a request from 20, the service marks 11 seen before writing the reply. If the connection closes during the write, the helper retries the same watch (`client.rs:1169`). … Make a catch-up delivery replayable until the client acknowledges it, using a persisted receipt or a watcher-specific event with an advancing cursor." (Crash-before-save and handover cancellation during `write_now()` are already closed via synchronous `write_now()` + `WatcherSeenGuard`; mid-write Unix-socket disconnect needs a wire-protocol receipt extension.)
-  - *Standing-prompt watch Round 3 non-critical follow-ups (`astra-ec656c059e` #12/#16/#23/#26 & `agyrev-b01d39661a` #8, 2026-11-28; reviewers' words):* (1) Carry provider `tool_use.id` into `PendingToolInfo` and key the pending question itself so identical repeated questions within one user turn hash distinctly (`#12`). (2) Add an explicit opt-in capability field on `Request` if long-lived pre-upgrade `--follow` clients must keep legacy historical cursor semantics across service handover (`#16`). (3) Persist each live child's last open box identity/sequence independently of the 2,000-event ring across restarts (`#23`). (4) Derive transcript-only `WaitingQuestion` display summary from the pending `AskUserQuestion` arguments rather than the idle screen summary (`#26`). (5) Give `turn_end` (`send --wait` / `run`) an isolated optional `Request::watcher` label so one-shot turn waits cannot share `win:<win>` watermarks with a concurrent tab-wide `--follow` (`Neon #8`).
+  - ~~*Standing-prompt watch socket-drop receipt & Round 3 follow-ups*~~ Done in Wave 1D (`CAP_RECEIPT`/`CAP_STANDING`, `pending_receipts` + `ack TOKEN` held until `write_now()` finishes, `PendingToolInfo::id`, persisted `SubagentRegistry::boxes`, transcript question summary, isolated `Request::watcher` for `turn_end`).
+  - *Wave 1D (`rex-agentd-backend`) Round 3 deferrals & non-critical residuals (`astra-ed5785bf17`, `agyrev-8db80ec720`, 2026-11-29):*
+    - *Desktop end-to-end receipt ACK (Astra R3 #7, Wave 2A):* the host proxy acks once its stdout pipe takes the reply; an SSH drop while buffered on the host can lose a standing delivery already marked seen. Have the desktop (`apps/rex/src/hub.rs`) ack its parsed reply, or keep proxy deliveries replayable until a later request confirms them.
+    - *Backward cursor movement during approve arrows (Astra R3 #31):* if a person moves the selection mark backward between arrows before the service samples the forward step, the next arrow moves their selection; waiting for positive movement before each arrow breaks CLIs that coalesce redraws and needs a per-CLI policy decision.
+    - *Minor residuals left stated:* `context` check-to-`rmdir` window / reused inode (no `rmdir`-by-identity on Linux); a forwarded agent channel or QUIC `Down` marker created in the instant between `on_network_change`'s two steps (`Down` is untagged so QUIC retries immediately); Carry no longer follows symlinks out of carried roots (a whole symlinked root still works); pre-existing load flake in `ssh::round3_mock_server_tests::final_f9_f10_f11_f15_public_pty_and_bounded_stderr` (`crates/rex/src/ssh.rs:5630`, first poll came back ready under 32-binary parallel load, passes 5/5 alone).
+    - *Jato stale test binary investigation (`~/src/jato`):* swapping a source file, running `jato test`, and restoring the original source caused a subsequent `jato` run to touch Cargo fingerprint files forward and serve the stale `olo-agent-context` test binary until `touch` + `JATO_WHOLE_BUILDS=0` forced a rebuild.
   - Lead-deferred architectural items from Round 2 (A19/A20/A33): move `events.jsonl` journal I/O off the single-thread Tokio runtime, add durable journal write-failure escalation, and bound/backoff repeated startup-save recovery loops.
 - **Rex minded-subagent notifications non-critical follow-ups (Round 2 reviews `astra-51c1ceff75`, `opus-look`, `agy-look`, 2026-11-28; reviewers' words):**
-  - *Shared-minder escalation forwarding (Astra R2 #3):* "A shared minder escalates a worker's still-open approval. The service writes a distinct escalation event and wakes watchers. Its follower protocol carries only Snapshot, Agent and Gone. Rex therefore receives no escalation to display, and the worker's original approval stays suppressed. … Forward the escalation once, with its event cursor and lead target, through the existing follower connection." (Requires `crates/rex-link` follower wire-protocol extension.)
+  - *Shared-minder escalation forwarding (Astra R2 #3):* backend done in Wave 1D (`wire::Told::Escalation`, `olo-rex-link agent follow --escalations` / `CAP_ESCALATION`); desktop UI display in `apps/rex` left for Wave 2A (`rex-ui-screens`).
   - *Pre-existing Preferences / kit visual polish (Opus R2 #2–#6, Neon-look R2 #2–#3):* (1) Disabled `CheckBox` contrast in dark mode and 1× light mode ("Draw the disabled checkbox frame in the disabled-text colour … In dark, move the disabled-text role one more step toward the panel colour so it's clearly below the secondary-text role, as it already is in light"; Neon-look: "Match the disabled checkbox text contrast to the window's disabled button text (`Use Default`, `Defaults`, `Revert`)"). (2) Two different reset idioms in neighbouring boxes (`Use Default` button in `Keep It Going` vs. frame `Reset` link in `Notifications`; aligning `Reset`'s right ink edge by ~1 pt). (3) Narrow editable `TextField` draws a trailing `…` ellipsis instead of clipping at the inner right padding (`rex-narrow-*-2x.png`). (4) Narrow `General` tab pane right gutter slightly wider than left gutter (`rex-narrow-*-2x.png`).
 - **`tools/dev/agents` non-critical hardening remainders (Round 2 code reviews `astra-36ecf4e49a` & `agyrev-89352811d0`, 2026-11-27; reviewers' words):**
   - "Require a certain parent before every native launch and bind the launch to that verified window. A failed service probe inside Rex should report the failure instead of silently selecting the shared tmux server."
@@ -2301,20 +2302,11 @@ something nobody here has is in "Blocked", with what it waits for.
     Return and the existing 'answered by list' record."
 
 - **An agent's screen is read from what the pane shows, not from where
-  the program is drawing** (found by the investigator of the Auto
-  Approve report, 2026-11-27: "`BlockRuntime::screen_bottom` reads
-  `viewport_row_text` (`GHOSTTY_POINT_TAG_VIEWPORT`), so for a
-  non-alt-screen agent scrolled up in Ghostty scrollback,
-  `agent_screen()` reads the scrolled viewport until scrolled back
-  down"). A pane left scrolled up into its history has no question as
-  far as Auto Approve, Keep It Going and the Activity row can tell.
-  The three agents draw on the alternate screen today (no history to
-  scroll), so it bites an agent run with its full-screen mode off, or
-  a command of the person's own. To do: read the active screen's rows
-  (`crates/rex-vt`: a row's text by the active point, beside
-  `viewport_row_text`), with a rig check that scrolls a stand-in's
-  pane up while its question waits. Terminal's reading to be checked
-  for the same.
+  the program is drawing** (2026-11-27): `crates/rex-vt` done in Wave 1D
+  (`GhosttyTerminal::active_row_text` / `active_bottom_text` and
+  `olo_agent_screen::question_above`). Left: wire `BlockRuntime::screen_bottom`
+  in `apps/rex` (and check Terminal's reader) to read the active screen when
+  scrolled up in history, with a rig test.
 
 - **Agent Screens on the Rex host itself: what is left** (Ben,
   2026-11-26: "there should be an option for agents on a rex host to use

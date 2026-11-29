@@ -9,7 +9,12 @@
 //! goes on through a change of the network under it.
 //!
 //! It lives while the SSH channel that started it is open or a link is
-//! up, and waits on nothing else: no clock of its own.
+//! up, and for a moment more once the app's link has come and gone
+//! ([`LINGER`], for one dialled again): a session ended at once can leave
+//! that SSH connection half open on the host for hours (the rig's test
+//! desktop, stopped: the helper stayed after it three times, 2026-11-27).
+//! Its other clock is for an app that never comes: a first link not made
+//! within [`FIRST_LINK`] ends it too. Neither runs while a link is up.
 
 use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::path::{Path, PathBuf};
@@ -26,6 +31,23 @@ use tokio::sync::{Notify, OwnedSemaphorePermit};
 
 /// Deadline for reading a stream's token/kind header and `SCREEN` selector.
 const SELECTOR_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// How long the app has to make its link once the helper has said where
+/// it listens (it does at once: the round trips of a handshake).
+const FIRST_LINK: Duration = Duration::from_secs(120);
+
+/// How long the helper waits for another link once the app's last one has
+/// ended, its SSH channel still open (`OLO_REX_QUIC_LINGER_MS` for tests).
+const LINGER: Duration = Duration::from_secs(10);
+
+fn linger() -> Duration {
+    std::env::var("OLO_REX_QUIC_LINGER_MS").ok().and_then(|v| v.parse().ok()).map_or(LINGER, Duration::from_millis)
+}
+
+/// [`FIRST_LINK`], or `OLO_REX_QUIC_FIRST_LINK_MS` for tests.
+fn first_link() -> Duration {
+    std::env::var("OLO_REX_QUIC_FIRST_LINK_MS").ok().and_then(|v| v.parse().ok()).map_or(FIRST_LINK, Duration::from_millis)
+}
 
 #[cfg(feature = "screens")]
 struct ScreenLimits {
@@ -83,16 +105,23 @@ pub fn run(mut args: Vec<String>) -> ! {
     if args.is_empty() {
         args = ["rex", "__internal", "dial-stdio"].map(str::to_owned).to_vec();
     }
-    let code = match tokio::runtime::Builder::new_current_thread().enable_all().build() {
-        Ok(runtime) => runtime.block_on(serve(args)).unwrap_or_else(|why| {
-            eprintln!("olo-rex-link: {why}");
-            1
-        }),
+    let runtime = match tokio::runtime::Builder::new_current_thread().enable_all().build() {
+        Ok(runtime) => runtime,
         Err(e) => {
             eprintln!("olo-rex-link: {e}");
-            1
+            std::process::exit(1)
         }
     };
+    let code = runtime.block_on(serve(args)).unwrap_or_else(|why| {
+        eprintln!("olo-rex-link: {why}");
+        1
+    });
+    // (Shut down with a bound: what is left of its tasks is dropped, and
+    // with them any child a stream still had (`kill_on_drop`), but its
+    // reader of the SSH channel is a blocking read on a thread of its own
+    // that nothing can cancel, which a runtime dropped outright waits for:
+    // with the channel still open, for ever.)
+    runtime.shutdown_timeout(Duration::from_millis(500));
     std::process::exit(code)
 }
 
@@ -109,9 +138,58 @@ fn same(a: &[u8], b: &[u8]) -> bool {
 struct Life {
     /// The SSH channel that started the helper is still open.
     held: AtomicBool,
-    /// The links that are up.
+    /// The links that are up, the app's or not.
     links: AtomicUsize,
+    /// Of them, the app's: links a stream with its token came over
+    /// ([`LinkState`]). Its every change is a turn of `app_gen`.
+    app_links: AtomicUsize,
+    app_gen: AtomicUsize,
+    /// A link of the app's has been up: with none up now, the helper's
+    /// work is over (after [`LINGER`]).
+    served: AtomicBool,
+    /// Streams being relayed: waited for (with a bound) before the end,
+    /// so a child of one is ended as its stream ends it, a screen's given
+    /// its own ending.
+    streams: AtomicUsize,
+    drained: Notify,
     changed: Notify,
+}
+
+/// One link's word for [`Life`]: whether it is the app's, and whether it
+/// has ended, kept together so a stream that finds the app's token after
+/// its link has ended counts nothing that is never let go of again.
+#[derive(Default)]
+struct LinkState {
+    app: bool,
+    ended: bool,
+}
+
+impl Life {
+    /// A stream on `link` carried the app's token.
+    fn app_seen(&self, link: &std::sync::Mutex<LinkState>) {
+        let mut st = link.lock().unwrap_or_else(|e| e.into_inner());
+        if !st.app {
+            st.app = true;
+            self.served.store(true, Ordering::Release);
+            if !st.ended {
+                self.app_links.fetch_add(1, Ordering::AcqRel);
+                self.app_gen.fetch_add(1, Ordering::AcqRel);
+            }
+            self.changed.notify_one();
+        }
+    }
+
+    /// `link` has ended.
+    fn link_ended(&self, link: &std::sync::Mutex<LinkState>) {
+        let mut st = link.lock().unwrap_or_else(|e| e.into_inner());
+        st.ended = true;
+        if st.app {
+            self.app_links.fetch_sub(1, Ordering::AcqRel);
+            self.app_gen.fetch_add(1, Ordering::AcqRel);
+        }
+        self.links.fetch_sub(1, Ordering::AcqRel);
+        self.changed.notify_one();
+    }
 }
 
 /// Maximum byte length accepted for the initial hex token line on stdin
@@ -184,7 +262,16 @@ async fn serve(dial: Vec<String>) -> Result<i32, String> {
     out.write_all(format!("{} {} {port} {print}\n", wire::ANNOUNCE, wire::VERSION).as_bytes()).await.map_err(|e| e.to_string())?;
     out.flush().await.map_err(|e| e.to_string())?;
 
-    let life = Arc::new(Life { held: AtomicBool::new(true), links: AtomicUsize::new(0), changed: Notify::new() });
+    let life = Arc::new(Life {
+        held: AtomicBool::new(true),
+        links: AtomicUsize::new(0),
+        app_links: AtomicUsize::new(0),
+        app_gen: AtomicUsize::new(0),
+        served: AtomicBool::new(false),
+        streams: AtomicUsize::new(0),
+        drained: Notify::new(),
+        changed: Notify::new(),
+    });
     // The SSH channel's end: discard any unexpected trailing bytes in a fixed
     // buffer until EOF so a faulty peer can never grow host memory.
     let held = life.clone();
@@ -196,10 +283,20 @@ async fn serve(dial: Vec<String>) -> Result<i32, String> {
                 Ok(_) => {}
             }
         }
-        held.held.store(false, Ordering::Relaxed);
+        held.held.store(false, Ordering::Release);
         held.changed.notify_one();
     });
     let (token, dial, screen_limits) = (Arc::new(token), Arc::new(dial), Arc::new(ScreenLimits::from_env()));
+    // (Once: an app that hasn't made its link by then never will. A
+    // stranger's link up meanwhile keeps nothing: Astra and Neon, round 1:
+    // an expired first deadline with a stranger's link open was polled
+    // again at once, for ever, a core spinning.)
+    let first_link = tokio::time::sleep(first_link());
+    tokio::pin!(first_link);
+    let mut first_link_done = false;
+    // (Armed, fresh, as the app's links come to none, the channel open;
+    // let go of as one comes again: the turn of `app_gen` it was armed at.)
+    let mut lingering: Option<(std::pin::Pin<Box<tokio::time::Sleep>>, usize)> = None;
     loop {
         tokio::select! {
             incoming = endpoint.accept() => {
@@ -207,23 +304,111 @@ async fn serve(dial: Vec<String>) -> Result<i32, String> {
                 let (life, token, dial, screen_limits) = (life.clone(), token.clone(), dial.clone(), screen_limits.clone());
                 tokio::spawn(async move {
                     let Ok(link) = incoming.await else { return };
-                    life.links.fetch_add(1, Ordering::Relaxed);
-                    while let Ok((send, recv)) = link.accept_bi().await {
-                        tokio::spawn(stream(link.clone(), send, recv, token.clone(), dial.clone(), screen_limits.clone()));
-                    }
-                    life.links.fetch_sub(1, Ordering::Relaxed);
+                    life.links.fetch_add(1, Ordering::AcqRel);
                     life.changed.notify_one();
+                    let state = Arc::new(std::sync::Mutex::new(LinkState::default()));
+                    while let Ok((send, recv)) = link.accept_bi().await {
+                        life.streams.fetch_add(1, Ordering::AcqRel);
+                        let (life, state) = (life.clone(), state.clone());
+                        let relay = stream(link.clone(), send, recv, token.clone(), dial.clone(), screen_limits.clone(), life.clone(), state);
+                        tokio::spawn(async move {
+                            relay.await;
+                            life.streams.fetch_sub(1, Ordering::AcqRel);
+                            life.drained.notify_waiters();
+                        });
+                    }
+                    life.link_ended(&state);
                 });
             }
             () = life.changed.notified() => {
-                if !life.held.load(Ordering::Relaxed) && life.links.load(Ordering::Relaxed) == 0 {
+                if life.links.load(Ordering::Acquire) == 0 && !life.held.load(Ordering::Acquire) {
+                    break;
+                }
+                let turn = life.app_gen.load(Ordering::Acquire);
+                let idle = life.served.load(Ordering::Acquire) && life.app_links.load(Ordering::Acquire) == 0;
+                lingering = match lingering.take() {
+                    Some((timer, at)) if idle && at == turn => Some((timer, at)),
+                    _ if idle => Some((Box::pin(tokio::time::sleep(linger())), turn)),
+                    _ => None,
+                };
+            }
+            () = async { lingering.as_mut().expect("guarded").0.as_mut().await }, if lingering.is_some() => {
+                // (The end of its own turn's wait alone: a link come and gone
+                // since, not yet heard by this loop, is given a wait of its
+                // own. Neon and Astra, round 2: the old wait ended the helper a
+                // moment after the newer link went.)
+                let at = lingering.as_ref().expect("guarded").1;
+                match at_lingers_end(at, life.app_gen.load(Ordering::Acquire), life.app_links.load(Ordering::Acquire)) {
+                    LingerEnd::Over => break,
+                    LingerEnd::Again(turn) => lingering = Some((Box::pin(tokio::time::sleep(linger())), turn)),
+                    LingerEnd::Up => lingering = None,
+                }
+            }
+            // (Its first deadline, not looked at once an app's link has been
+            // served: neither clock runs while a link is up.)
+            () = &mut first_link, if !first_link_done && !life.served.load(Ordering::Acquire) => {
+                first_link_done = true;
+                if !life.served.load(Ordering::Acquire) {
                     break;
                 }
             }
         }
     }
     endpoint.close(0u32.into(), b"");
+    // (Its streams' ends, a bounded wait: a dialled command's child ended
+    // with its stream, a screen's given its own cleanup, before the helper
+    // goes; `run` then drops whatever is left.)
+    let drained_by = tokio::time::Instant::now() + Duration::from_secs(4);
+    while life.streams.load(Ordering::Acquire) > 0 {
+        let drained = life.drained.notified();
+        tokio::pin!(drained);
+        drained.as_mut().enable();
+        if life.streams.load(Ordering::Acquire) == 0 || tokio::time::timeout_at(drained_by, drained).await.is_err() {
+            break;
+        }
+    }
     Ok(0)
+}
+
+/// What the end of a wait for another link means ([`LINGER`]).
+#[derive(Debug, PartialEq, Eq)]
+enum LingerEnd {
+    /// No link of the app's has come since it was armed: the helper's
+    /// work is over.
+    Over,
+    /// One came and went since, at this turn of `app_gen`: a wait of its
+    /// own, from now.
+    Again(usize),
+    /// One is up: no wait.
+    Up,
+}
+
+/// A wait armed at turn `at` of `app_gen` ends with `app_gen` at `turn`
+/// and `app_links` of the app's links up. Its own turn's alone ends the
+/// helper (Neon and Astra, round 2: a link come and gone as the old wait
+/// ran out, not yet heard by the loop, had its wait ended by the old one).
+fn at_lingers_end(at: usize, turn: usize, app_links: usize) -> LingerEnd {
+    if app_links > 0 {
+        LingerEnd::Up
+    } else if turn == at {
+        LingerEnd::Over
+    } else {
+        LingerEnd::Again(turn)
+    }
+}
+
+#[cfg(test)]
+mod linger_tests {
+    use super::*;
+
+    /// The wait's end, whichever way the loop hears of it: a link come and
+    /// gone since it was armed is given a wait of its own (round 2).
+    #[test]
+    fn a_wait_ends_the_helper_only_at_its_own_turn() {
+        assert_eq!(at_lingers_end(2, 2, 0), LingerEnd::Over, "nobody since");
+        assert_eq!(at_lingers_end(2, 4, 0), LingerEnd::Again(4), "a link come and gone since, unheard");
+        assert_eq!(at_lingers_end(2, 3, 1), LingerEnd::Up, "a link up");
+    }
 }
 
 #[cfg(feature = "screens")]
@@ -291,7 +476,17 @@ async fn terminate_and_reap_screen_child(mut child: tokio::process::Child, permi
 
 /// One stream of the app's: its token and kind, then joined to what it
 /// asked for until either side ends.
-async fn stream(link: quinn::Connection, mut send: quinn::SendStream, mut recv: quinn::RecvStream, token: Arc<Vec<u8>>, dial: Arc<Vec<String>>, screen_limits: Arc<ScreenLimits>) {
+#[allow(clippy::too_many_arguments)]
+async fn stream(
+    link: quinn::Connection,
+    mut send: quinn::SendStream,
+    mut recv: quinn::RecvStream,
+    token: Arc<Vec<u8>>,
+    dial: Arc<Vec<String>>,
+    screen_limits: Arc<ScreenLimits>,
+    life: Arc<Life>,
+    state: Arc<std::sync::Mutex<LinkState>>,
+) {
     let mut head = [0u8; wire::TOKEN + 1];
     let Ok(Ok(())) = tokio::time::timeout(SELECTOR_TIMEOUT, recv.read_exact(&mut head)).await else {
         let _ = send.reset(2u32.into());
@@ -302,6 +497,8 @@ async fn stream(link: quinn::Connection, mut send: quinn::SendStream, mut recv: 
         link.close(1u32.into(), b"");
         return;
     }
+    // (The app's own link: once it is gone, so is the helper's work.)
+    life.app_seen(&state);
     let is_screen = head[wire::TOKEN] == wire::SCREEN;
     let mut _screen_permit: Option<OwnedSemaphorePermit> = None;
     let _ = &screen_limits;
@@ -458,6 +655,14 @@ async fn stream(link: quinn::Connection, mut send: quinn::SendStream, mut recv: 
     tokio::select! {
         () = up => {}
         () = down => {}
+        // (Its own connection gone, lost or closed: its child ended and
+        // collected with it, whatever keeps the helper going for another
+        // link. Round 2: a quiet child that took no notice of its input's
+        // end lived on as long as some other link did.)
+        _ = link.closed() => {
+            let _ = child.start_kill();
+            let _ = tokio::time::timeout(Duration::from_secs(2), child.wait()).await;
+        }
     }
 }
 

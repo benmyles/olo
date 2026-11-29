@@ -660,14 +660,20 @@ impl Service {
         {
             session = self.session_of_block(block).await;
         }
-        if let Some(sid) = &session {
-            let _ = self.seen(sid).await;
-        }
+        // (A block's window is known from a reading of its session that
+        // could be made now, or that nothing has changed since: one the
+        // server couldn't give again is an old map, its windows guesses.
+        // Astra, round 3: a pane moved, and the session not read again, was
+        // taken for one of its old window and told that window's questions.)
+        let read = match &session {
+            Some(sid) => self.seen(sid).await.is_ok(),
+            None => false,
+        };
         let (window, window_from_block) = session.as_deref().map_or((None, false), |sid| {
             let st = self.lock();
             let Some(sess) = st.sessions.get(sid) else { return (None, false) };
             match claimed.and_then(|b| sess.blocks.get(b).cloned()) {
-                Some(w) => (Some(w), true),
+                Some(w) => (Some(w), read),
                 None => (sess.active.clone(), false),
             }
         });
@@ -1810,18 +1816,18 @@ impl Service {
             }
         }
         let pending = Self::pending_tools(info);
-        let approval = looked.cls.approval.as_ref().map(|ap| Self::approval_json_with_box(ap, &pending, looked.boxed.as_ref().map(|b| b.key.as_str())));
+        let approval = looked.cls.approval.as_ref().map(|ap| Self::approval_json_of(ap, &pending, looked.boxed.as_ref()));
         let key = super::service::subkey(&looked.cls);
         let dedupe = if eff_state == SubagentLiveState::WaitingApproval
             && let Some(lb) = looked.boxed.as_ref()
         {
-            format!("box:b{}-{:08x}", lb.number, lb.hash as u32)
+            lb.dedupe_key()
         } else if !key.is_empty() {
             key
         } else {
             super::service::transcript_question_key(info, info.and_then(|v| v["turn_started_ms"].as_u64()))
         };
-        let mut ev = self.event_of(&entry, eff_state, looked.cls.summary.clone(), dedupe);
+        let mut ev = self.event_of(&entry, eff_state, super::service::summary_of(eff_state, &looked.cls, info), dedupe);
         ev.last_message = info.and_then(|v| v["last_message"].as_str()).map(str::to_owned);
         ev.approval = approval;
         ev.error = error;
@@ -2264,8 +2270,11 @@ impl Service {
             let (cls, how) = (looked.cls, (looked.last_output_at, looked.reports, looked.expects));
             let info = inspected.get(&row.entry.id);
             let (state, _, _) = super::service::standing(&row.entry, &cls, info, true, how);
+            // (Its question by what it asks, where the conversation's file alone
+            // asks it, as `status` says it: round 1.)
+            let said = super::service::summary_of(state, &cls, info);
             let kids = self.lock().reg.direct_children(HOST, &sid, &row.entry.window_id, &live_windows).len();
-            let mut item = summary_json(&row.entry, state, cls.summary.as_deref(), row.depth, kids);
+            let mut item = summary_json(&row.entry, state, said.as_deref(), row.depth, kids);
             let minder = self.lock().reg.minder_of(&row.entry.id).map(|m| m.id.clone());
             item["minder"] = json!(minder);
             if shared_minder_id.is_some() {
@@ -2295,7 +2304,7 @@ impl Service {
                 row.entry.display_title(),
                 what,
                 state.as_str(),
-                cls.summary.as_deref().map(|s| format!(" — {s}")).unwrap_or_default(),
+                said.as_deref().map(|s| format!(" — {s}")).unwrap_or_default(),
                 minder_extra
             ));
         }
@@ -2425,7 +2434,8 @@ impl Service {
         let (state, error, aborted) = super::service::standing(&entry, &cls, info, alive, (looked.last_output_at, looked.reports, looked.expects));
         let tail = tail_of(&screen, 8);
 
-        let mut payload = summary_json(&entry, state, cls.summary.as_deref(), 1, 0);
+        let said = super::service::summary_of(state, &cls, info);
+        let mut payload = summary_json(&entry, state, said.as_deref(), 1, 0);
         payload["minder"] = json!(self.lock().reg.minder_of(&entry.id).map(|m| m.id.clone()));
         // (The turn it is in, or last ended: the cursor of what it answers.)
         let (answers, live_pid) = {
@@ -2447,7 +2457,7 @@ impl Service {
         payload["last_message"] = json!(last_message);
         // Label the approval payload strictly with the box captured on THIS
         // `looked` reading — never re-reading live `box_now` after `inspect`!
-        let approval_val = cls.approval.as_ref().map(|ap| Self::approval_json_with_box(ap, &pending, looked.boxed.as_ref().map(|b| b.key.as_str())));
+        let approval_val = cls.approval.as_ref().map(|ap| Self::approval_json_of(ap, &pending, looked.boxed.as_ref()));
         payload["approval"] = json!(approval_val);
         // (A minder that looks is told what stands asked — bound to the exact
         // box instance, current rules generation, and reading sequence — ONLY
@@ -2530,7 +2540,7 @@ impl Service {
             if let Some(sid) = entry.effective_session_id() {
                 s.push_str(&format!("session: {sid}\n"));
             }
-            if let Some(sum) = &cls.summary {
+            if let Some(sum) = &said {
                 s.push_str(&format!("summary: {sum}\n"));
             }
             if let Some(err) = &error {
@@ -2623,6 +2633,15 @@ impl Service {
             Err(e) => return Response::err("watch", e, 2),
         };
         let standing_after = req.standing_after;
+        // (Whom it is kept for, where its arguments name nobody: the label a
+        // turn's one wait gives itself, `Request::watcher`, validated as
+        // `--watcher` is; one that isn't valid is no label at all.)
+        if spec.watcher.is_none()
+            && let Some(w) = req.watcher.as_deref().filter(|w| !w.is_empty() && w.len() <= 64 && w.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b':' | b'-')))
+        {
+            spec.watcher = Some(w.to_owned());
+        }
+        let takes_receipt = req.caps.iter().any(|c| c == olo_rex_link::agents::wire::CAP_RECEIPT);
         // Rollback guard for `watcher_seen` across `write_now().await`: if a
         // graceful handover (`wait_retiring()`) or client EOF cancels this
         // watch before the reply is returned, `Drop` reverts `watcher_seen`
@@ -2635,6 +2654,8 @@ impl Service {
             inserted_seq: u64,
             prev: Option<u64>,
             armed: bool,
+            /// The delivery's receipt, where it is kept for one (`wire::CAP_RECEIPT`).
+            receipt: Option<u64>,
         }
         impl Drop for WatcherSeenGuard {
             fn drop(&mut self) {
@@ -2643,6 +2664,9 @@ impl Service {
                 }
                 let reverted = {
                     let mut st = self.service.lock();
+                    if let Some(token) = self.receipt {
+                        st.pending_receipts.remove(&token);
+                    }
                     let pair = (self.wk.clone(), self.agent_id.clone());
                     if st.watcher_seen.get(&pair).copied() == Some(self.inserted_seq) {
                         match self.prev {
@@ -2663,6 +2687,17 @@ impl Service {
                     self.service.changed.notify_waiters();
                 }
             }
+        }
+        // A delivery's receipt token, on the wire's answer alone (`with_receipt`),
+        // and the save a delivery makes before it is told (`saved_unless`).
+        fn with_receipt(mut resp: Response, receipt: Option<u64>) -> Response {
+            if let Some(token) = receipt {
+                resp.data["receipt"] = json!(token);
+            }
+            resp
+        }
+        async fn saved_unless(waits_for_receipt: bool, deadline: tokio::time::Instant, service: &Arc<Service>) -> Result<std::io::Result<()>, tokio::time::error::Elapsed> {
+            if waits_for_receipt { Ok(Ok(())) } else { tokio::time::timeout_at(deadline, service.write_now()).await }
         }
         let box_is_current_service = |box_key: &str, service_gen: u64, incarnation: u32| -> bool {
             match (service_gen, incarnation) {
@@ -2851,6 +2886,7 @@ impl Service {
             live_ids.contains(&ev.id) || scope_parent.as_deref().is_some_and(|p| ev.parent_window_id == p || ev.ancestor_windows.iter().any(|a| a == p))
         };
         let wants_done = spec.events.iter().any(|e| e == "done");
+        let wants_question = spec.matches_state(SubagentLiveState::WaitingQuestion);
         // Stable, verified watcher identity for standing-prompt catch-up when a
         // non-service-minder caller (tab-minder, lead, or `--watcher ID`) watches
         // with `--since`:
@@ -2885,7 +2921,23 @@ impl Service {
                 data: payload,
             }
         };
-        let timeout_response = || timeout_response_at(self.cursor());
+        // (The cursor of a watch that times out passes no prompt held for
+        // this watcher's receipt: once lost, it is told again from there.
+        // Astra, round 3: the cursor went past it, and the asker resumed
+        // past it and past a sibling's event after it.)
+        let timeout_response = || {
+            let st = self.lock();
+            let latest = st.log.latest_seq();
+            let held = watcher_key.as_ref().and_then(|wk| {
+                st.log.find_since(since_floor, |ev| {
+                    ev.event != minder::ESCALATION
+                        && matches!(ev.state, SubagentLiveState::WaitingApproval | SubagentLiveState::WaitingQuestion)
+                        && super::service::receipt_pending_locked(&st, super::service::Moved::Watcher, wk, &ev.id)
+                })
+            });
+            drop(st);
+            timeout_response_at(held.map_or(latest, |ev| ev.seq.saturating_sub(1).max(since_floor)))
+        };
 
         loop {
             // Pin and enable `changed` BEFORE inspecting `st.log` or awaiting
@@ -2949,41 +3001,60 @@ impl Service {
                                 && ev.minding.as_ref().and_then(|m| m["minder_id"].as_str()) == Some(me.id.as_str())
                                 && (spec.all || explicit_ids.contains(&ev.id))
                                 && ev.seq > st.minding_seen.get(&(me.id.clone(), ev.id.clone())).copied().unwrap_or(0)
+                                && !super::service::receipt_pending_locked(&st, super::service::Moved::Minding, &me.id, &ev.id)
                         });
                         if let Some(ev) = found {
                             let pair = (me.id.clone(), ev.id.clone());
-                            st.minding_seen.insert(pair.clone(), ev.seq);
+                            let prev = st.minding_seen.insert(pair.clone(), ev.seq);
                             let action = ev.minding.as_ref().and_then(|m| m["action"].as_str());
+                            // (The revision it tells: its gate let go of now for an asker
+                            // of before receipts, and for one of this build once its
+                            // receipt comes, never before: round 2.)
+                            let mut clears = None;
                             if matches!(action, Some("rules" | "added"))
                                 && let Some(&(req_gen, _)) = st.pending_rules_rev.get(&pair)
                             {
                                 let ev_gen = ev.minding.as_ref().and_then(|m| m["rules_gen"].as_u64());
                                 let cur_gen = st.rules_gen.get(&ev.id).copied().unwrap_or(0);
                                 if ev_gen.is_some_and(|g| g >= req_gen) || (ev_gen.is_none() && cur_gen == req_gen) {
-                                    st.pending_rules_rev.remove(&pair);
+                                    if takes_receipt {
+                                        clears = Some(req_gen);
+                                    } else {
+                                        st.pending_rules_rev.remove(&pair);
+                                    }
                                 }
                             }
-                            Some(ev)
+                            let receipt = takes_receipt.then(|| super::service::hold_for_receipt_locked(&mut st, super::service::Moved::Minding, &me.id, &ev.id, ev.seq, prev, clears));
+                            Some((ev, receipt))
                         } else {
                             None
                         }
                     };
-                    if let Some(ev) = roster_ev {
+                    if let Some((ev, receipt)) = roster_ev {
                         self.saved();
-                        return answer(&ev, None, false);
+                        return with_receipt(answer(&ev, None, false), receipt);
                     }
                     // If the 2,000-event log ring evicted an unread `rules` revision
                     // (or handover restored `pending_rules_rev` without the ring entry),
                     // synthesize and deliver it atomically under ONE lock hold (never
                     // appending to `events.jsonl` while retiring!).
-                    let synthesized_ev: Option<SubagentEvent> = {
+                    let synthesized_ev: Option<(SubagentEvent, Option<u64>)> = {
                         let mut st = self.lock();
                         if st.retiring || st.frozen {
                             return retiring_handover();
                         }
-                        let found = st.pending_rules_rev.iter().find(|((mid, aid), _)| mid == &me.id && (spec.all || explicit_ids.contains(aid)) && Self::minder_owns(&st, me, aid)).and_then(
-                            |((_, aid), (rev_gen, rpath))| st.reg.entries.iter().rev().find(|e| e.id == *aid && e.exited_at.is_none()).cloned().map(|agent| (agent, *rev_gen, PathBuf::from(rpath))),
-                        );
+                        let found = st
+                            .pending_rules_rev
+                            .iter()
+                            .find(|((mid, aid), _)| {
+                                mid == &me.id
+                                    && (spec.all || explicit_ids.contains(aid))
+                                    && Self::minder_owns(&st, me, aid)
+                                    && !super::service::receipt_pending_locked(&st, super::service::Moved::Minding, mid, aid)
+                            })
+                            .and_then(|((_, aid), (rev_gen, rpath))| {
+                                st.reg.entries.iter().rev().find(|e| e.id == *aid && e.exited_at.is_none()).cloned().map(|agent| (agent, *rev_gen, PathBuf::from(rpath)))
+                            });
                         if let Some((agent, req_gen, rpath)) = found {
                             let state = st.live.get(&agent.id).and_then(|l| l.last_state).unwrap_or(SubagentLiveState::Working);
                             let rules_gen = st.rules_gen.get(&agent.id).copied().unwrap_or(0);
@@ -3034,19 +3105,25 @@ impl Service {
                                 }
                             }
                             let pair = (me.id.clone(), agent.id.clone());
-                            st.minding_seen.insert(pair.clone(), seq);
+                            let prev = st.minding_seen.insert(pair.clone(), seq);
+                            let mut clears = None;
                             if st.pending_rules_rev.get(&pair).is_some_and(|(g, _)| *g <= req_gen) {
-                                st.pending_rules_rev.remove(&pair);
+                                if takes_receipt {
+                                    clears = Some(req_gen);
+                                } else {
+                                    st.pending_rules_rev.remove(&pair);
+                                }
                             }
-                            Some(event)
+                            let receipt = takes_receipt.then(|| super::service::hold_for_receipt_locked(&mut st, super::service::Moved::Minding, &me.id, &agent.id, seq, prev, clears));
+                            Some((event, receipt))
                         } else {
                             None
                         }
                     };
-                    if let Some(ev) = synthesized_ev {
+                    if let Some((ev, receipt)) = synthesized_ev {
                         self.saved();
                         self.changed.notify_waiters();
-                        return answer(&ev, None, false);
+                        return with_receipt(answer(&ev, None, false), receipt);
                     }
                 }
                 let candidates: Vec<(NativeSubagent, SubagentEvent)> = {
@@ -3133,7 +3210,7 @@ impl Service {
                         continue;
                     }
                     let told_to = st.seen.get(&pair).copied().unwrap_or(0);
-                    if last.seq <= told_to {
+                    if last.seq <= told_to || super::service::receipt_pending_locked(&st, super::service::Moved::Seen, &me.id, &agent.id) {
                         continue;
                     }
                     if let Some(ref ll) = live_looked
@@ -3146,7 +3223,11 @@ impl Service {
                     // (What it asks, bound to its exact unanswered box instance and
                     // current rules generation: never grant an answered box, never
                     // relabel box 1's stale payload with box 2's key, and never grant
-                    // for folder_trust or unrecognised Blocked dialogs.)
+                    // for folder_trust or unrecognised Blocked dialogs. Given at
+                    // once only to an asker that gives no receipt; to one that does,
+                    // once its receipt comes, the box and minding the same still:
+                    // Astra, round 3. Leave taken away is taken at once.)
+                    let mut grant: Option<super::service::ToldGrant> = None;
                     match last.state {
                         SubagentLiveState::WaitingApproval => {
                             let ev_box = last.approval.as_ref().and_then(|a| a["box"].as_str());
@@ -3166,7 +3247,7 @@ impl Service {
                             if Self::question_suppressed_locked(&st, &agent.id, &live_looked.as_ref().unwrap().cls, Some(lb)) {
                                 continue;
                             }
-                            st.told.insert(pair.clone(), super::service::ToldGrant { token: lb.key.clone(), is_approval: true, rules_gen, read_seq });
+                            grant = Some(super::service::ToldGrant { token: lb.key.clone(), is_approval: true, rules_gen, read_seq });
                         }
                         SubagentLiveState::WaitingQuestion => {
                             let allow_q = live_looked
@@ -3174,7 +3255,7 @@ impl Service {
                                 .is_none_or(|ll| ll.cls.folder_trust.is_none() && !ll.cls.approval_fragment && (ll.cls.recognized_question || ll.cls.state != SubagentLiveState::WaitingQuestion));
                             if allow_q {
                                 let tok = if last.dedupe_key.is_empty() { "tx:waiting".to_owned() } else { last.dedupe_key.clone() };
-                                st.told.insert(pair.clone(), super::service::ToldGrant { token: tok, is_approval: false, rules_gen, read_seq });
+                                grant = Some(super::service::ToldGrant { token: tok, is_approval: false, rules_gen, read_seq });
                             } else {
                                 st.told.remove(&pair);
                             }
@@ -3183,10 +3264,21 @@ impl Service {
                             st.told.remove(&pair);
                         }
                     };
-                    st.seen.insert(pair, last.seq);
+                    if !takes_receipt && let Some(grant) = grant.take() {
+                        st.told.insert(pair.clone(), grant);
+                    }
+                    // (Kept for its receipt where it gives one: a lost reply leaves
+                    // the prompt to be told again, never past its minder. Round 2.)
+                    let prev = st.seen.insert(pair, last.seq);
+                    let receipt = takes_receipt.then(|| super::service::hold_for_receipt_locked(&mut st, super::service::Moved::Seen, &me.id, &agent.id, last.seq, prev, None));
+                    if let Some(token) = receipt
+                        && let Some(pending) = st.pending_receipts.get_mut(&token)
+                    {
+                        pending.grant = grant;
+                    }
                     drop(st);
                     self.saved();
-                    return answer(&last, None, false);
+                    return with_receipt(answer(&last, None, false), receipt);
                 }
             } else {
                 // 1a. Peek the earliest queued event strictly after `since_floor` AND
@@ -3204,14 +3296,25 @@ impl Service {
                     let ring_oldest = st.log.oldest_seq();
                     let now_inst = tokio::time::Instant::now();
                     let found = st.log.find_since(since_floor, |ev| {
-                        // (`minding` events are strictly for the shared minder they target.)
+                        // (`minding` events are strictly for the shared minder they target;
+                        // and a prompt held for this watcher's receipt is passed over, so a
+                        // sibling's event after it is found, never held back behind it.
+                        // Astra and Neon, round 3.)
                         ev.event != minder::MINDING
                             && event_in_scope(ev, &live_ids)
                             && if ev.event == minder::ESCALATION { spec.wants_escalations() } else { spec.matches_state(ev.state) && !Self::minders_own(&st.reg, caller, &ev.id, ev.state) }
+                            && !(ev.event != minder::ESCALATION
+                                && matches!(ev.state, SubagentLiveState::WaitingApproval | SubagentLiveState::WaitingQuestion)
+                                && watcher_key.as_ref().is_some_and(|wk| super::service::receipt_pending_locked(&st, super::service::Moved::Watcher, wk, &ev.id)))
                     });
                     let mut next_backoff: Option<tokio::time::Instant> = None;
                     let candidates = if spec.since.is_some()
                         && !spec.no_standing
+                        // (Every watcher the service knows, by its pane, its child or
+                        // its label, as the build before caught every one of them up:
+                        // its askers sent neither caps nor `standing_after`, and a gate
+                        // on those took it from a plain `watch --since` in a pane.
+                        // Round 2.)
                         && wants_standing_prompt
                         && let Some(ref wk) = watcher_key
                     {
@@ -3247,6 +3350,10 @@ impl Service {
                                     }
                                     let already = st.watcher_seen.get(&(wk.clone(), agent.id.clone())).copied().unwrap_or(0);
                                     if latest.seq <= already {
+                                        return None;
+                                    }
+                                    // (One held for this watcher's receipt: not probed for.)
+                                    if super::service::receipt_pending_locked(&st, super::service::Moved::Watcher, wk, &agent.id) {
                                         return None;
                                     }
                                     // Defer `minders_own` until cheap O(1) sequence & watermark filters pass (Astra R2 #22).
@@ -3338,16 +3445,16 @@ impl Service {
                                 continue;
                             }
 
-                            let mut refreshed_box_key: Option<String> = None;
+                            let mut refreshed_box: Option<super::service::LookedBox> = None;
                             let mut positively_cleared = false;
                             let holds = match last.state {
                                 SubagentLiveState::WaitingApproval => {
                                     if looked.cls.state == SubagentLiveState::WaitingApproval
                                         && let Some(lb) = looked.boxed.as_ref().filter(|b| !b.answered)
                                     {
-                                        let content_key = format!("box:b{}-{:08x}", lb.number, lb.hash as u32);
+                                        let content_key = lb.dedupe_key();
                                         if still_stands(&last, &looked.cls, Some(&lb.key)) || last.dedupe_key == content_key {
-                                            refreshed_box_key = Some(lb.key.clone());
+                                            refreshed_box = Some(lb.clone());
                                             true
                                         } else {
                                             positively_cleared = true;
@@ -3484,15 +3591,15 @@ impl Service {
                             // so we NEVER attach a new box's actionable key to a stale pre-handover
                             // command description! (Same-generation exact matches keep their already
                             // verified `delivered.approval` untouched.)
-                            let refreshed_approval = if let Some(ref key) = refreshed_box_key
-                                && last.approval.as_ref().and_then(|a| a["box"].as_str()) != Some(key.as_str())
+                            let refreshed_approval = if let Some(ref lb) = refreshed_box
+                                && last.approval.as_ref().and_then(|a| a["box"].as_str()) != Some(lb.key.as_str())
                                 && let Some(ap) = looked.cls.approval.as_ref()
                             {
                                 let inspect_deadline = (tokio::time::Instant::now() + STANDING_PROBE_TIMEOUT).min(deadline);
                                 match tokio::time::timeout_at(inspect_deadline, self.inspect(std::slice::from_ref(&agent))).await {
                                     Ok(inspected) => {
                                         let pending = Self::pending_tools(inspected.get(&agent.id));
-                                        Some(Self::approval_json_with_box(ap, &pending, Some(key)))
+                                        Some(Self::approval_json_of(ap, &pending, Some(lb)))
                                     }
                                     Err(_) => {
                                         note_retry(tokio::time::Instant::now() + Duration::from_millis(250));
@@ -3504,7 +3611,7 @@ impl Service {
                             };
 
                             enum AcceptOutcome {
-                                Accepted(Option<u64>),
+                                Accepted(Option<u64>, Option<u64>),
                                 StaleReadRetry,
                                 Skip,
                                 Retiring,
@@ -3526,6 +3633,7 @@ impl Service {
                                         || !latest_unchanged
                                         || !gen_unchanged
                                         || last.seq <= already
+                                        || super::service::receipt_pending_locked(&st, super::service::Moved::Watcher, wk, &agent.id)
                                         || Self::minders_own(&st.reg, caller, &agent.id, last.state)
                                         || Self::question_suppressed_locked(&st, &agent.id, &looked.cls, looked.boxed.as_ref())
                                     {
@@ -3535,23 +3643,31 @@ impl Service {
                                         // promptly instead of stalling until timeout (Astra R2 #9, Neon R2 #3).
                                         AcceptOutcome::StaleReadRetry
                                     } else if let Some(prev) = super::service::record_watcher_seen_locked(&mut st, wk.clone(), agent.id.clone(), last.seq) {
-                                        AcceptOutcome::Accepted(prev)
+                                        // (Kept for the asker's receipt where it gives one,
+                                        // under this same lock: the watermark goes to disk
+                                        // only once the delivery is known to have arrived.)
+                                        let receipt = takes_receipt.then(|| super::service::hold_for_receipt_locked(&mut st, super::service::Moved::Watcher, wk, &agent.id, last.seq, prev, None));
+                                        AcceptOutcome::Accepted(prev, receipt)
                                     } else {
                                         AcceptOutcome::Skip
                                     }
                                 }
                             };
-                            let prev_seen = match outcome {
+                            let (prev_seen, receipt) = match outcome {
                                 AcceptOutcome::Retiring => return retiring_handover(),
                                 AcceptOutcome::StaleReadRetry => {
                                     note_retry(tokio::time::Instant::now() + Duration::from_millis(250));
                                     continue;
                                 }
                                 AcceptOutcome::Skip => continue,
-                                AcceptOutcome::Accepted(prev) => prev,
+                                AcceptOutcome::Accepted(prev, receipt) => (prev, receipt),
                             };
-                            let mut seen_guard = WatcherSeenGuard { service: self.clone(), wk: wk.clone(), agent_id: agent.id.clone(), inserted_seq: last.seq, prev: prev_seen, armed: true };
-                            let post_write_ok = match tokio::time::timeout_at(deadline, self.write_now()).await {
+                            let mut seen_guard = WatcherSeenGuard { service: self.clone(), wk: wk.clone(), agent_id: agent.id.clone(), inserted_seq: last.seq, prev: prev_seen, armed: true, receipt };
+                            // (Written now where no receipt is to come: one that
+                            // waits for its receipt would write the watermark as it
+                            // was, and is written when the receipt comes. Neon,
+                            // round 1.)
+                            let post_write_ok = match saved_unless(receipt.is_some(), deadline, self).await {
                                 Err(_) => return timeout_response_at(since_floor),
                                 Ok(Err(e)) => return Response::err("watch", format!("couldn't save watcher state: {e}"), 1),
                                 Ok(Ok(())) => {
@@ -3581,11 +3697,11 @@ impl Service {
                             let mut delivered = last;
                             if let Some(fresh_ap) = refreshed_approval {
                                 delivered.approval = Some(fresh_ap);
-                            } else if let Some(ref key) = refreshed_box_key {
-                                if let Some(obj) = delivered.approval.as_mut().and_then(Value::as_object_mut) {
-                                    obj.insert("box".into(), json!(key));
+                            } else if let Some(ref lb) = refreshed_box {
+                                if let Some(told) = delivered.approval.as_mut().filter(|a| a.is_object()) {
+                                    super::service::stamp_box(told, Some(lb));
                                 } else if let Some(ap) = looked.cls.approval.as_ref() {
-                                    delivered.approval = Some(Self::approval_json_with_box(ap, &[], Some(key)));
+                                    delivered.approval = Some(Self::approval_json_of(ap, &[], Some(lb)));
                                 }
                             }
                             let reply_gap = gap_now || (delivered.seq > since_floor && self.lock().log.oldest_seq() > delivered.seq);
@@ -3595,12 +3711,17 @@ impl Service {
                             if spec.json {
                                 resp.stdout = format!("{}\n", resp.data);
                             }
-                            return resp;
+                            // (The wire's, after what is printed is made: never in
+                            // a `--json` line. Neon, round 1.)
+                            return with_receipt(resp, receipt);
                         }
                     }
                 }
 
                 // 1b. Normal ordered delivery from the event ring (`seq > since_floor`).
+                // (One delivery in flight for each watcher and child: the next of
+                // a pair whose last is waiting for its receipt waits for it too,
+                // woken as it comes or is lost. Round 2.)
                 if let Some(mut ev) = queued_peek {
                     // Re-evaluate minder ownership and caller liveness after any
                     // standing-candidate awaits above (Astra R2 #10).
@@ -3661,13 +3782,13 @@ impl Service {
                             && let Some(lb) = looked.boxed.as_ref().filter(|b| !b.answered)
                             && let Some(ap) = looked.cls.approval.as_ref()
                         {
-                            let content_key = format!("box:b{}-{:08x}", lb.number, lb.hash as u32);
+                            let content_key = lb.dedupe_key();
                             if still_stands(&ev, &looked.cls, Some(&lb.key)) || ev.dedupe_key == content_key {
                                 let inspect_deadline = (tokio::time::Instant::now() + STANDING_PROBE_TIMEOUT).min(deadline);
                                 match tokio::time::timeout_at(inspect_deadline, self.inspect(std::slice::from_ref(&agent))).await {
                                     Ok(inspected) => {
                                         let pending = Self::pending_tools(inspected.get(&agent.id));
-                                        ev.approval = Some(Self::approval_json_with_box(ap, &pending, Some(&lb.key)));
+                                        ev.approval = Some(Self::approval_json_of(ap, &pending, Some(lb)));
                                     }
                                     Err(_) => {
                                         if tokio::time::Instant::now() >= deadline {
@@ -3692,6 +3813,11 @@ impl Service {
                             continue;
                         }
                     }
+                    // (Tests alone, an isolated agents folder's: two askings held
+                    // together just before the watermark moves.)
+                    if let Some(ms) = std::env::var("OLO_REX_AGENTS_TEST_COMMIT_HOLD_MS").ok().and_then(|v| v.parse::<u64>().ok()).filter(|ms| *ms > 0) {
+                        tokio::time::sleep(Duration::from_millis(ms)).await;
+                    }
                     let seen_guard = if ev.event != minder::ESCALATION
                         && matches!(ev.state, SubagentLiveState::WaitingApproval | SubagentLiveState::WaitingQuestion)
                         && let Some(ref wk) = watcher_key
@@ -3708,16 +3834,29 @@ impl Service {
                         if !caller_alive {
                             return Response::err("watch", "this child tab has exited and may no longer act on the agents service", 69);
                         }
+                        // (Another asking of this watcher's told it, or another of
+                        // this child's, since it was found: its receipt out, this one
+                        // waits, under the lock that moves the watermark. Astra and
+                        // Neon, round 3: both were told, one with no receipt.)
+                        if super::service::receipt_pending_locked(&st, super::service::Moved::Watcher, wk, &ev.id) {
+                            continue;
+                        }
                         if agent_alive && let Some(prev) = super::service::record_watcher_seen_locked(&mut st, wk.clone(), ev.id.clone(), ev.seq) {
-                            Some(WatcherSeenGuard { service: self.clone(), wk: wk.clone(), agent_id: ev.id.clone(), inserted_seq: ev.seq, prev, armed: true })
+                            // (Kept for its receipt as a standing one is: a reply
+                            // lost here, its event then gone from the ring, was
+                            // never told again, the watermark past it. Astra,
+                            // round 1.)
+                            let receipt = takes_receipt.then(|| super::service::hold_for_receipt_locked(&mut st, super::service::Moved::Watcher, wk, &ev.id, ev.seq, prev, None));
+                            Some(WatcherSeenGuard { service: self.clone(), wk: wk.clone(), agent_id: ev.id.clone(), inserted_seq: ev.seq, prev, armed: true, receipt })
                         } else {
                             None
                         }
                     } else {
                         None
                     };
+                    let receipt = seen_guard.as_ref().and_then(|g| g.receipt);
                     if let Some(mut guard) = seen_guard {
-                        let post_ok = match tokio::time::timeout_at(deadline, self.write_now()).await {
+                        let post_ok = match saved_unless(receipt.is_some(), deadline, self).await {
                             Err(_) => return timeout_response_at(since_floor),
                             Ok(Err(e)) => return Response::err("watch", format!("couldn't save watcher state: {e}"), 1),
                             Ok(Ok(())) => {
@@ -3737,7 +3876,7 @@ impl Service {
                         }
                         guard.armed = false;
                     }
-                    return answer(&ev, None, gap_now);
+                    return with_receipt(answer(&ev, None, gap_now), receipt);
                 }
             }
 
@@ -3747,6 +3886,9 @@ impl Service {
             let check_live = spec.since.is_none() && minding.is_none();
             if check_live || check_text {
                 let mut turned_down: std::collections::HashSet<String> = std::collections::HashSet::new();
+                // (What the children's files say, read once a scan where a
+                // question is asked for.)
+                let mut inspected_now: Option<HashMap<String, Value>> = None;
                 'scan: loop {
                     let mut candidate: Option<(NativeSubagent, ScreenClassification, String, Option<String>)> = None;
                     for entry in current.iter().filter(|e| !turned_down.contains(&e.id)) {
@@ -3765,6 +3907,34 @@ impl Service {
                             }
                         }
                         if check_live {
+                            // (A question of a child at rest that its conversation's file
+                            // asks and its screen doesn't, an `AskUserQuestion` on a screen at
+                            // rest: looked for before the rest's own baseline passes it over.
+                            // Round 1: one asked before the watch began was never told, the
+                            // screen's own word, at rest, the only one read.)
+                            // (Over a working screen too, as `status` reads a question
+                            // its file asks; and every child looked at by one inspection
+                            // a scan, cut short at the watch's own deadline. Round 2:
+                            // one child at a time, each awaited whole, ran a watch past
+                            // its time, and a working indicator hid the question.)
+                            if wants_question && matches!(cls.state, SubagentLiveState::Idle | SubagentLiveState::Working) {
+                                if inspected_now.is_none() {
+                                    match tokio::time::timeout_at(deadline, self.inspect(&current)).await {
+                                        Ok(map) => inspected_now = Some(map),
+                                        Err(_) => return timeout_response(),
+                                    }
+                                }
+                                let info = inspected_now.as_ref().and_then(|m| m.get(&entry.id));
+                                let (eff, _, _) = super::service::standing(entry, &cls, info, true, (looked.last_output_at, looked.reports, looked.expects));
+                                let suppressed = {
+                                    let st = self.lock();
+                                    Self::question_suppressed_locked(&st, &entry.id, &cls, looked.boxed.as_ref()) || Self::minders_own(&st.reg, caller, &entry.id, eff)
+                                };
+                                if eff == SubagentLiveState::WaitingQuestion && !suppressed {
+                                    candidate = Some((entry.clone(), cls, eff.as_str().to_owned(), None));
+                                    break;
+                                }
+                            }
                             if cls.state == SubagentLiveState::Idle && baseline_idle.get(&entry.id).is_some_and(|fp| *fp == olo_agent_screen::fingerprint(&screen)) {
                                 continue;
                             }
@@ -3844,20 +4014,20 @@ impl Service {
                                 } else if state == SubagentLiveState::WaitingApproval
                                     && let Some(lb) = now.boxed.as_ref()
                                 {
-                                    format!("box:b{}-{:08x}", lb.number, lb.hash as u32)
+                                    lb.dedupe_key()
                                 } else if state == SubagentLiveState::WaitingQuestion {
                                     let qk = super::service::subkey(&now.cls);
                                     if qk.is_empty() { super::service::transcript_question_key(info, turn_ms) } else { qk }
                                 } else {
                                     String::new()
                                 };
-                                let mut ev = self.event_of(&entry, state, now.cls.summary.clone(), dedupe);
+                                let mut ev = self.event_of(&entry, state, super::service::summary_of(state, &now.cls, info), dedupe);
                                 ev.seq = self.cursor();
                                 if is_text {
                                     ev.event = name;
                                 }
                                 ev.last_message = info.and_then(|v| v["last_message"].as_str()).map(str::to_owned);
-                                ev.approval = now.cls.approval.as_ref().map(|ap| Self::approval_json_with_box(ap, &pending, now.boxed.as_ref().map(|b| b.key.as_str())));
+                                ev.approval = now.cls.approval.as_ref().map(|ap| Self::approval_json_of(ap, &pending, now.boxed.as_ref()));
                                 ev.error = error_words(state, error, &now.screen);
                                 ev.tail = tail_of(&now.screen, 10);
                                 // Atomically bind this cursorless prompt delivery to its exact
@@ -3906,6 +4076,7 @@ impl Service {
                                             false
                                         } else if !agent_alive
                                             || !live_fresh
+                                            || super::service::receipt_pending_locked(&st, super::service::Moved::Watcher, wk, &entry.id)
                                             || list_would_auto
                                             || Self::minders_own(&st.reg, caller, &entry.id, state)
                                             || Self::question_suppressed_locked(&st, &entry.id, &now.cls, now.boxed.as_ref())
@@ -3933,8 +4104,17 @@ impl Service {
                                             }
                                             ev.seq = committed_seq.max(st.log.latest_seq());
                                             if let Some(prev) = super::service::record_watcher_seen_locked(&mut st, wk.clone(), entry.id.clone(), committed_seq) {
-                                                guard_opt =
-                                                    Some(WatcherSeenGuard { service: self.clone(), wk: wk.clone(), agent_id: entry.id.clone(), inserted_seq: committed_seq, prev, armed: true });
+                                                let receipt =
+                                                    takes_receipt.then(|| super::service::hold_for_receipt_locked(&mut st, super::service::Moved::Watcher, wk, &entry.id, committed_seq, prev, None));
+                                                guard_opt = Some(WatcherSeenGuard {
+                                                    service: self.clone(),
+                                                    wk: wk.clone(),
+                                                    agent_id: entry.id.clone(),
+                                                    inserted_seq: committed_seq,
+                                                    prev,
+                                                    armed: true,
+                                                    receipt,
+                                                });
                                             }
                                             true
                                         }
@@ -3949,8 +4129,9 @@ impl Service {
                                         turned_down.insert(turned);
                                         continue 'scan;
                                     }
+                                    let receipt = guard_opt.as_ref().and_then(|g| g.receipt);
                                     if let Some(mut guard) = guard_opt {
-                                        let post_ok = match tokio::time::timeout_at(deadline, self.write_now()).await {
+                                        let post_ok = match saved_unless(receipt.is_some(), deadline, self).await {
                                             Err(_) => return timeout_response_at(since_floor),
                                             Ok(Err(e)) => return Response::err("watch", format!("couldn't save watcher state: {e}"), 1),
                                             Ok(Ok(())) => {
@@ -3971,6 +4152,7 @@ impl Service {
                                         }
                                         guard.armed = false;
                                     }
+                                    return with_receipt(answer(&ev, matched_line, had_gap), receipt);
                                 }
                                 return answer(&ev, matched_line, had_gap);
                             }
@@ -4045,7 +4227,7 @@ impl Service {
         // Query bracketed-paste mode BEFORE reading the screen so no intervening
         // RPC await sits between the screen/survey gate and writing into the PTY.
         let use_paste = if !body.is_empty() { self.bracketed_paste(&entry).await } else { false };
-        let mut before = self.look(&entry, true).await;
+        let mut before = self.look_ordered(&entry, None).await;
         // If another reader owns an active feedback-survey dismissal (`Claimed`
         // or `Submitted`), wait briefly on `survey_notify` (zero polling) so we
         // never type text or `--key 2` into an active survey.
@@ -4068,7 +4250,7 @@ impl Service {
                     }
                 }
             }
-            before = self.look(&entry, true).await;
+            before = self.look_ordered(&entry, None).await;
             if before.survey_pending {
                 return err(format!("`{}` has a feedback survey dismissal pending: nothing was sent; try again in a moment", entry.id), 1);
             }
@@ -4802,7 +4984,26 @@ impl Service {
             let _nav_guard = NavigatingGuard { service: self, id: &entry.id };
             let mut last_out = self.out_seq(&entry.id);
             let mut last_sgen = self.stream_gen(&entry.id);
-            for step in 0..delta.unsigned_abs() {
+            // Where the mark began, and how many arrows it is to its choice:
+            // read again at each step (a code review's 7, 2026-11-27: "the
+            // arrow loop also sends the original count even if a person
+            // moves the mark between steps"). A mark seen behind where the
+            // arrows sent would have it is a redraw not yet drawn (or a
+            // stand-in that draws its mark once all are in): the count goes
+            // on. One seen further on than they could have taken it, on the
+            // way, was moved there by somebody else too: fewer arrows. One
+            // seen off the way, past the choice or back of where it began,
+            // is someone else's doing: nothing more is pressed.
+            let start = ap.selected_index.unwrap_or(0) as isize;
+            let dir: isize = if delta > 0 { 1 } else { -1 };
+            let mut todo = delta.unsigned_abs();
+            let mut step = 0usize;
+            // (The furthest along a reading has seen the mark: one seen back of
+            // it was moved back by somebody else, and no arrow follows it.
+            // One not yet as far as the arrows sent is a redraw to come, as a
+            // CLI that draws several arrows at once draws it. Astra, round 1.)
+            let mut best_along = 0isize;
+            while step < todo {
                 if self.survey_active(&entry.id) {
                     return err("a feedback survey appeared over the approval dialog during navigation; aborted without further input".into(), 1);
                 }
@@ -4810,13 +5011,42 @@ impl Service {
                 // the live foreground screen before sending the next arrow so a
                 // survey or replacement dialog never receives arrow keys!
                 if step > 0 {
-                    let step_now = self.look_ordered(&entry, None).await;
-                    if !step_now.is_fresh_ordered() || step_now.survey || step_now.survey_pending || self.survey_active(&entry.id) {
-                        return err("a feedback survey or screen change interrupted approval navigation; aborted without further input".into(), 1);
-                    }
-                    if !same_instance(&step_now) {
-                        return err("approval dialog changed during navigation; nothing more was pressed".into(), 1);
-                    }
+                    // The very box, read again before the next arrow. A frame
+                    // with no box on it while the agent is nowhere else is a
+                    // redraw caught half drawn (a countdown under the box
+                    // redraws it every second): read once more as the next
+                    // output lands, for a moment, before it is taken for gone.
+                    let settle_by = tokio::time::Instant::now() + Duration::from_millis(600);
+                    let step_now = loop {
+                        let out_before = self.out_seq(&entry.id);
+                        let now = self.look_ordered(&entry, Some(settle_by)).await;
+                        if !now.is_fresh_ordered() || now.survey || now.survey_pending || self.survey_active(&entry.id) {
+                            return err("a feedback survey or screen change interrupted approval navigation; aborted without further input".into(), 1);
+                        }
+                        if same_instance(&now) {
+                            break now;
+                        }
+                        let half_drawn = now.cls.approval.is_none() && now.cls.state != SubagentLiveState::Exited && !super::service::is_positively_elsewhere(&now.cls);
+                        if !half_drawn || tokio::time::Instant::now() >= settle_by {
+                            return err("approval dialog changed during navigation; nothing more was pressed".into(), 1);
+                        }
+                        // (Read again when its output says it was drawn, or at the
+                        // moment's end: never every 150 ms while that output is
+                        // heard. Read so only with no stream to hear it by.
+                        // Astra, round 1.)
+                        let wake = if self.stream_connected(&entry.id) { settle_by } else { (tokio::time::Instant::now() + Duration::from_millis(150)).min(settle_by) };
+                        match notifies.as_ref() {
+                            Some((out_n, _, _)) => {
+                                let next = out_n.notified();
+                                tokio::pin!(next);
+                                next.as_mut().enable();
+                                if self.out_seq(&entry.id) == out_before {
+                                    let _ = tokio::time::timeout_at(wake, next).await;
+                                }
+                            }
+                            None => tokio::time::sleep_until(wake).await,
+                        }
+                    };
                     if let Some(cur) = step_now.cls.approval.as_ref() {
                         if !grant_holds(cur) {
                             return err(
@@ -4829,6 +5059,24 @@ impl Service {
                             );
                         }
                         verified_ap = cur.clone();
+                        if let Some(at) = cur.selected_index.map(|i| i as isize) {
+                            // (How far along the way to the choice the mark stands,
+                            // and how far the arrows sent could have taken it.)
+                            let along = (at - start) * dir;
+                            if along < 0 || along > delta.abs() {
+                                return err(format!("the mark was moved by someone else during navigation (it stands on choice {}): nothing more was pressed", at + 1), 1);
+                            }
+                            if along < best_along {
+                                return err(format!("the mark was moved back by someone else during navigation (it stands on choice {}): nothing more was pressed", at + 1), 1);
+                            }
+                            best_along = along;
+                            if along as usize > step {
+                                todo = delta.unsigned_abs() - along as usize + step;
+                            }
+                            if step >= todo {
+                                break;
+                            }
+                        }
                     }
                 }
                 if !grant_holds(&verified_ap) {
@@ -4841,11 +5089,28 @@ impl Service {
                         1,
                     );
                 }
+                let out_before_arrow = self.out_seq(&entry.id);
                 if let Err(e) = write(if delta > 0 { "\x1b[B" } else { "\x1b[A" }).await {
                     return err(format!("failed to navigate approval dialog: {e}"), 1);
                 }
-                if step + 1 < delta.unsigned_abs() {
-                    tokio::time::sleep(Duration::from_millis(45)).await;
+                step += 1;
+                if step < todo {
+                    // (The next look once the agent has drawn what the arrow did:
+                    // its output, or half a second. A fixed pause was read before a
+                    // slow redraw, and a mark moved by somebody else meanwhile was
+                    // taken for one not yet redrawn.)
+                    let drawn_by = tokio::time::Instant::now() + Duration::from_millis(500);
+                    match notifies.as_ref() {
+                        Some((out_n, _, _)) => {
+                            let next = out_n.notified();
+                            tokio::pin!(next);
+                            next.as_mut().enable();
+                            if self.out_seq(&entry.id) == out_before_arrow {
+                                let _ = tokio::time::timeout_at(drawn_by, next).await;
+                            }
+                        }
+                        None => tokio::time::sleep(Duration::from_millis(45)).await,
+                    }
                 }
             }
             // Wait for cursor to land using per-child `output_notify` + `state_notify`
@@ -4893,11 +5158,15 @@ impl Service {
                                 self.box_gone(&entry.id, standing_box.number);
                                 return err("approval dialog disappeared before confirmation".into(), 1);
                             }
+                            // (No box for a moment, the agent nowhere else: a repaint,
+                            // or the box gone, and nobody can say which. Nothing more
+                            // is pressed, and the box is kept as it stood: its key and
+                            // its opening are the supervisor's still if it is drawn
+                            // again (Astra, round 2). Only the agent seen elsewhere,
+                            // or the child gone, ends it.)
                             None => match none_since {
                                 Some(since) if since.elapsed() >= Duration::from_millis(180) => {
-                                    drop(_nav_guard);
-                                    self.box_gone(&entry.id, standing_box.number);
-                                    return err("approval dialog disappeared before confirmation".into(), 1);
+                                    return err("the approval dialog wasn't seen to stand before confirmation (a frame with none on it): nothing more was pressed".into(), 1);
                                 }
                                 Some(_) => {}
                                 None => none_since = Some(tokio::time::Instant::now()),
@@ -5806,6 +6075,9 @@ fn is_safe_reason_target(agent: olo_agent_screen::Agent, now: &super::service::L
     {
         return false;
     }
+    // (Whether the field holds a draft is each phase's own to say: empty
+    // before the reason is pasted, `input_field_is_empty_or_placeholder`;
+    // the reason itself and nothing else before Return.)
     olo_agent_screen::at_prompt(agent, &now.screen) || is_refusal_reason_field(agent, &now.screen, &now.cls)
 }
 

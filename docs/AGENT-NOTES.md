@@ -4637,3 +4637,21 @@ prompts while staying sandboxed to its scratch cwd.
   caller's cgroup (e.g. `rex.service`), so `olo-supervisor` keeps per-process
   lowering for `jato` and excludes shared interactive services from whole-unit
   lowering (`priority::unit_lowerable`).
+
+**Tokio `stdin()`, piped Python, and Jato hermetic test cache / binary wipes** (2026-11-29):
+- Dropping a Tokio runtime after calling `tokio::io::stdin()` blocks
+  indefinitely while an open pipe has no EOF (its blocking read thread cannot
+  be cancelled). Use explicit non-blocking/owned descriptors or exit cleanly
+  rather than relying on runtime drop when stdin may stay open.
+- Piped Python helper scripts block-buffer stdout: always `flush=True` every
+  line a test harness waits on.
+- `jato test` caches and replays stdout from passing hermetic tests; always
+  run timing/benchmark tests with `JATO_CACHE_TESTS=0` so each run measures
+  fresh execution rather than replaying prior timings.
+- `jato test -p PKG` and `jato clippy -p PKG` can remove `target/debug/<bin>`
+  while a parallel headless session or screenshot batch is launching it; avoid
+  running `test`/`clippy` concurrently with live `tsession` shots against the
+  same target directory (and rebuild with `jato build -p PKG` before shots).
+- Lock-ordering races between two lock steps can be tested deterministically
+  without production hooks by holding the contested mutex (e.g. a pool's lock)
+  at the exact point where the code under test waits on it.
