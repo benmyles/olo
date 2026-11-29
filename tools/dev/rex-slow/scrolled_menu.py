@@ -12,20 +12,46 @@ The window is tiled into the top of a tall screen, so the list scrolls and a men
 wheel notch; the row under the pointer right-clicked; "Keep It Going" clicked where the menu must be (under
 the row as the window's tree now gives it); the menu opened again has it ticked. With the menu elsewhere the
 click lands on another item, or on none.
+
+A child agent's row is what the demo has to scroll: it has no screens, so a screen's row (the one Ben met it
+on) is not tried here. The three kinds of row ask the same `row_menu_at` of `cx.listener_bounds()`.
 """
-import json, os, socket, subprocess, sys, time
+import json, os, shutil, socket, subprocess, sys, tempfile, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-NAME = os.environ.get("REX_TREE_NAME", "rex-scrolled-menu")
-SCRATCH = os.environ.get("REX_TREE_DIR", "/var/tmp/olo-rex-scrolled-menu")
+# A folder and a session of this run's own (two checkouts running this at once had one session name between
+# them, and each stopped the other's desktop: Astra's review, 2026-11-29). The session ends with this process.
+SCRATCH = tempfile.mkdtemp(prefix="olo-rex-scrolled-menu-", dir="/var/tmp")
+NAME = os.path.basename(SCRATCH)
 TARGET = os.environ.get("REX_TREE_TARGET", f"{ROOT}/target")
 BIN = sys.argv[1] if len(sys.argv) > 1 else f"{TARGET}/debug/olo-rex"
-ENV = {k: v for k, v in os.environ.items() if k not in ("WAYLAND_DISPLAY", "DISPLAY")} | {"CARGO_TARGET_DIR": TARGET}
+# Nothing of the caller's session or state: no display of theirs, no XDG folder of theirs (an unfinished
+# Rex move in their state would open its window here), no screens service of theirs.
+DROP = ("WAYLAND_DISPLAY", "DISPLAY", "OLO_REX_SCREENS_DIR", "OLO_REX_SCREENS_SOCKET")
+OWN = {"XDG_STATE_HOME": f"{SCRATCH}/state", "XDG_CACHE_HOME": f"{SCRATCH}/cache", "XDG_DATA_HOME": f"{SCRATCH}/data"}
+ENV = {k: v for k, v in os.environ.items() if k not in DROP and not k.startswith("XDG_")} | OWN | {"CARGO_TARGET_DIR": TARGET}
 ok = True
 
 
-def ts(*a):
-    return subprocess.run(["/usr/bin/python3", f"{ROOT}/tools/dev/tsession", *a], capture_output=True, text=True, env=ENV).stdout
+def ts(*a, within=60):
+    """`tsession A…`: what it printed; said, and nothing, where it failed or took longer than `within`."""
+    cmd = ["/usr/bin/python3", f"{ROOT}/tools/dev/tsession", *a]
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, env=ENV, timeout=within)
+    except subprocess.TimeoutExpired:
+        print(f"tsession {' '.join(a[:3])}: no answer in {within} s", flush=True)
+        return ""
+    if r.returncode != 0 and a[0] not in ("stop",):
+        print(f"tsession {' '.join(a[:3])}: exit {r.returncode}: {r.stderr.strip()[-300:]}", flush=True)
+    return r.stdout
+
+
+def runtime():
+    """The session's own runtime folder (its programs' sockets are there, whoever runs this)."""
+    try:
+        return json.load(open(f"/var/tmp/olo-dev/{NAME}/env.json"))["XDG_RUNTIME_DIR"]
+    except (OSError, ValueError, KeyError):
+        return f"/run/user/{os.getuid()}"
 
 
 def check(what, passed, shown):
@@ -45,10 +71,18 @@ def nodes(pid, within=3.0):
     """What agents read of the app's windows; None if it doesn't answer in time."""
     s = socket.socket(socket.AF_UNIX)
     s.settimeout(within)
+    until = time.monotonic() + within
     try:
-        s.connect(f"/run/user/{os.getuid()}/olo-menus-{pid}.sock")
+        s.connect(f"{runtime()}/olo-menus-{pid}.sock")
         s.sendall(b'{"tree":true}\n')
-        tree = json.loads(s.makefile().readline() or "[]")
+        got = b""
+        # (One line, 8 MB at most, in `within` whatever comes or doesn't.)
+        while not got.endswith(b"\n") and len(got) < 8 << 20 and time.monotonic() < until:
+            more = s.recv(1 << 16)
+            if not more:
+                break
+            got += more
+        tree = json.loads(got or b"[]")
     except (OSError, ValueError):
         return None
     finally:
@@ -84,11 +118,11 @@ def rows(pid):
 
 
 def main():
-    os.makedirs(f"{SCRATCH}/home", exist_ok=True)
-    ts("stop", NAME)
-    ts("start", NAME, "1280x800", "--light", "--scale", "1", "--home", f"{SCRATCH}/home", "--owner", "none")
+    for d in ("home", "state", "cache", "data"):
+        os.makedirs(f"{SCRATCH}/{d}", exist_ok=True)
+    ts("start", NAME, "1280x800", "--light", "--scale", "1", "--home", f"{SCRATCH}/home", "--owner", str(os.getpid()))
     try:
-        ts("run", NAME, "OLO_REX_DEMO=1", "RUST_BACKTRACE=1", BIN)
+        ts("run", NAME, *[f"{k}={v}" for k, v in OWN.items()], "OLO_REX_DEMO=1", "RUST_BACKTRACE=1", BIN)
         win = wait(lambda: next((w for w in windows() if w.get("title") == "Rex" and w["content"]["width"] > 0), None), 25)
         if not win:
             return check("Rex's window", False, [w.get("title") for w in windows()])
@@ -98,23 +132,27 @@ def main():
             return check("Rex's window is drawn", False, None)
         at = win["content"]
         ts("click", NAME, str(int(at["x"] + tab["x"] + tab["width"] / 2)), str(int(at["y"] + tab["y"] + tab["height"] / 2)))
-        if not wait(lambda: len(rows(pid)) >= 4, 8):
-            return check("Activity lists its rows", False, [n.get("name") for n in rows(pid)])
+        # (The row by its name, not its place: the demo's waiting child.)
+        WHO = "Schema Diff"
+        row_now = lambda: next((n for n in rows(pid) if n.get("name") == WHO), None)
+        if not wait(row_now, 8):
+            return check(f"Activity lists {WHO}", False, [n.get("name") for n in rows(pid)])
         # Into the top of the screen: the list scrolls, and a menu has the rest of the screen under it.
         ts("ipc", NAME, json.dumps({"type": "arrange", "windows": [{"id": win["id"], "x": 0.0, "y": 0.0, "w": 1.0, "h": 0.36}]}))
-        time.sleep(2.0)
-        at = next(w for w in windows() if w["id"] == win["id"])["content"]
-        before = rows(pid)
-        second = before[1]
-        spot = int(at["x"] + second["x"] + 150), int(at["y"] + second["y"] + 12)
-        ts("move", NAME, str(spot[0]), str(spot[1]))
+        short = wait(lambda: next((w["content"] for w in windows() if w["id"] == win["id"] and w["content"]["height"] < 400), None), 8)
+        if not short:
+            return check("the window tiled into the top of the screen", False, [w.get("content") for w in windows()])
+        at = short
+        time.sleep(0.5)
+        before = wait(row_now, 5)
+        # (Over the row above it, which stays in sight a notch on.)
+        over = int(at["x"] + before["x"] + 150), int(at["y"] + before["y"] - 20)
+        ts("move", NAME, str(over[0]), str(over[1]))
         ts("wheel", NAME, "1")
-        moved = wait(lambda: (lambda r: r if r and r[1]["y"] != second["y"] else None)(rows(pid)), 5)
-        if not moved:
-            return check("the list scrolls in a short window", False, [(n.get("name"), n["y"]) for n in rows(pid)])
-        row = next((n for n in moved if n["y"] <= spot[1] - at["y"] < n["y"] + n["height"]), None)
+        row = wait(lambda: (lambda r: r if r and r["y"] != before["y"] else None)(row_now()), 5)
         if not row:
-            return check("a row under the pointer once scrolled", False, [(n.get("name"), n["y"]) for n in moved])
+            return check("the list scrolls in a short window", False, [(n.get("name"), n["y"]) for n in rows(pid)])
+        spot = int(at["x"] + row["x"] + 150), int(at["y"] + row["y"] + 12)
         # (Where the menu must open: under the row as it is now, at the pointer's x, 12 points in at least.)
         menu_at = max(spot[0], at["x"] + row["x"] + 12), at["y"] + row["y"] + row["height"] + 2
 
@@ -136,12 +174,13 @@ def main():
         time.sleep(0.3)
         now = ticked()
         check(
-            f"a scrolled row's menu opens under the row ({row.get('name')}, scrolled {int(second['y'] - moved[1]['y'])} points): Keep It Going, clicked there, is ticked",
+            f"a scrolled row's menu opens under the row ({WHO}, scrolled {int(before['y'] - row['y'])} points): Keep It Going, clicked there, is ticked",
             was is False and now is True,
             {"ticked before": was, "after": now, "menu expected at": [int(v) for v in menu_at]},
         )
     finally:
         ts("stop", NAME)
+        shutil.rmtree(SCRATCH, ignore_errors=True)
 
 
 main()

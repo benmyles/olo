@@ -267,6 +267,10 @@ fn read_direct_rex_env(get: impl Fn(&str) -> Option<String>) -> (Option<String>,
 /// screen goes in that screen's history (`history`), with what it
 /// answered and how it went.
 fn cli(args: &[String]) -> Option<Result<(), String>> {
+    // (This program's tests run commands in process: never on the person's
+    // screens, whichever test runs first or alone.)
+    #[cfg(test)]
+    screens::keep_in_own_folders();
     let command = args.first()?.clone();
     let (norm_rest, _) = strip_quick_flag(&command, &args[1..]);
     let named = norm_rest.first().filter(|a| !a.starts_with("--")).cloned();
@@ -280,10 +284,11 @@ fn cli(args: &[String]) -> Option<Result<(), String>> {
     // the same generation is still present (Astra #10).
     let pre_gen = if (is_mutating || is_stop_or_delete) && !is_start { named.as_deref().filter(|n| screens::valid_name(n)).and_then(|n| read_runtime_screen_gen_in(&screens::dir(), n)) } else { None };
 
-    // (Whether the screen named is one there is, asked before the command:
-    // a stop takes a running screen that has no history yet out of the
-    // list, and its stop is its history still.)
-    let named_is_a_screen = named.as_deref().is_some_and(|n| screens::valid_name(n) && (history::has(n) || screens::get(n).is_ok()));
+    // (A stop takes a running screen that has no history yet out of the
+    // list, and its stop is its history still: whether it was one is asked
+    // before, for a stop alone. Everything else is asked after, so a
+    // screen deleted meanwhile isn't written back.)
+    let stopped_was_a_screen = command == "stop" && named.as_deref().is_some_and(|n| screens::valid_name(n) && (history::has(n) || screens::get(n).is_ok()));
     let at = history::now_ms();
     ANSWER.with(|a| a.borrow_mut().take());
     let result = run_command(args)?;
@@ -300,14 +305,14 @@ fn cli(args: &[String]) -> Option<Result<(), String>> {
             eprintln!("olo-screen: warning: couldn't update Rex owner metadata for {target_name:?}: {e}");
         }
     }
-    // A history is a screen's: one this command started, or one there was
-    // as the command came: with a history the lists show, or running. A
+    // A history is a screen's: one this command started or stopped, one
+    // with a history the lists show, or one running. A
     // command that names no screen there is (a name mistyped, a refusal
     // tried by a test) is told its error and leaves no history. (Recording
     // writes the screen's actions, and a folder with actions in it is a
     // stopped screen in every list: `olo-screen click qaa 5 5` made a
     // screen "qaa" whose whole History was that failure.)
-    let is_a_screen = |n: &str| (is_start && result.is_ok()) || (named.as_deref() == Some(n) && named_is_a_screen) || history::has(n);
+    let is_a_screen = |n: &str| (is_start && result.is_ok()) || (stopped_was_a_screen && result.is_ok() && named.as_deref() == Some(n)) || history::has(n) || screens::get(n).is_ok();
     if history::ACTIONS.contains(&command.as_str())
         && let Some(name) = name.filter(|n| is_a_screen(n))
     {
