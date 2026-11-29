@@ -501,6 +501,15 @@ try:
         assert os.path.exists(os.path.join(home, "foreign-tab", "target"))
         assert os.path.exists(os.path.join(home, "foreign-repo", "target"))
 
+        # `forget` reaches this tab's ended helper whose Rex record was
+        # trimmed (its folder could never be removed otherwise), and no
+        # other lead's:
+        expect_exit(lambda: agents.forget("other-trimmed"), "does not belong")
+        assert os.path.isdir(os.path.join(home, "other-trimmed"))
+        expect_exit(lambda: agents.forget("legacy-no-owner"), "does not belong")
+        agents.forget("mine-trimmed")
+        assert not os.path.exists(os.path.join(home, "mine-trimmed")), "this tab's trimmed, ended helper is forgotten"
+
         # Collision check refuses foreign active, foreign ended, and bare directories:
         expect_exit(lambda: agents.check_collision("foreign-tab"), "belongs to")
         expect_exit(lambda: agents.check_collision("foreign-ended"), "belongs to")

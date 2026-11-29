@@ -3943,7 +3943,14 @@ def resume(name, text, result=None, session=None):
 def forget(name):
     refuse_nested()
     with agents_lock():
-        require_ours(name)
+        # (An ended helper whose Rex record the service has since trimmed
+        # is still this tab's to forget, by the window that started it, as
+        # it is `tidy`'s to sweep: without that nobody could forget a
+        # builder stopped some hours before, the lead and its minder both
+        # refused and its folder left for good, 2026-11-29. Another
+        # lead's stays refused.)
+        if not is_ours(name, allow_trimmed=True):
+            sys.exit(f"agents: `{name}` does not belong to this tab/checkout: nothing done")
         if live(name):
             sys.exit(f"agents: {name} is running: stop it first")
         kept = keep_result(name)
