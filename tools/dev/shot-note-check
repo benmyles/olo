@@ -285,10 +285,31 @@ class Desk:
             if t.get("layer") != "notifications":
                 continue
             n = next((n for n in t.get("nodes", []) if (n.get("name") or "").startswith(name)), None)
-            if not n or n["x"] + n["width"] > t["width"] or n["y"] + n["height"] > t["height"]:
+            # (Inside on every side, and of some size: a node hanging off the left or the top would pass
+            # a check of the right and the bottom alone, its middle outside the surface.)
+            if not n or n["width"] <= 0 or n["height"] <= 0 or n["x"] < 0 or n["y"] < 0 or n["x"] + n["width"] > t["width"] or n["y"] + n["height"] > t["height"]:
                 return None
             return dict(n, x=n["x"] + SCREEN[0] - GAP - t["width"], y=n["y"] + SCREEN[1] - GAP - t["height"])
         return None
+
+    def cards(self, name):
+        """How many nodes of the banners' surface have a name starting with `name` (0 with no surface)."""
+        return sum(1 for t in ask_app(self.pid, {"tree": True}) or [] if t.get("layer") == "notifications" for n in t.get("nodes", []) if (n.get("name") or "").startswith(name))
+
+    def clear(self, name):
+        """The screen's lower right with no banner on it, as it is now: waited for (no banners' surface in
+        the tree, and two looks at the corner the same), then kept as `name`. What a step's banner is told
+        from: the corner changes between steps (a file dropped on Tracker's window is in it), and compared
+        with an older picture of it anything there read as "the banner is on the screen"."""
+        until("no banner in the tree", lambda: not any(t.get("layer") == "notifications" for t in ask_app(self.pid, {"tree": True}) or []), 20)
+        was = [screen_corner(name)]
+        def still():
+            now = screen_corner(name)
+            same = not differs(now, was[0])
+            was[0] = now
+            return same
+        until("the corner at rest", still, 10)
+        return was[0]
 
     def menu_items(self):
         """The items of a menu of the service's that's up (a card's, opened with a right click), by name."""
@@ -464,8 +485,9 @@ def main():
         # 5. The banner's picture (where the agent tree says) dragged onto Tracker's window: the file there,
         # whole; the note read and gone from the screen.
         until("no banner", lambda: not differs(screen_corner("clear.png"), base), 20)
+        clear = desk.clear("clear-5.png")
         shot = shoot()
-        picture = until("its banner's picture on the screen", lambda: drawn(desk.banner(f"Picture: {os.path.basename(shot)} (drag it out"), base), 10)
+        picture = until("its banner's picture on the screen", lambda: drawn(desk.banner(f"Picture: {os.path.basename(shot)} (drag it out"), clear), 10)
         drag(middle(picture), into_tracker)
         ts("shot", NAME, os.path.join(OUT, "dragging.png"), "--pointer")
         ts("up", NAME, check=True)
@@ -478,8 +500,9 @@ def main():
 
         # 5b. Pressed and let go of where it was: a click (its default, Open): the file opened in the person's
         # viewer (the test's own, for a PNG), the note read and off the screen, no file dragged.
+        clear = desk.clear("clear-5b.png")
         shot = shoot()
-        picture = until("its banner's picture on the screen", lambda: drawn(desk.banner(f"Picture: {os.path.basename(shot)} (drag it out"), base), 10)
+        picture = until("its banner's picture on the screen", lambda: drawn(desk.banner(f"Picture: {os.path.basename(shot)} (drag it out"), clear), 10)
         held = set(os.listdir(drop))
         at = middle(picture)
         ts("move", NAME, *map(str, at), check=True)
@@ -494,8 +517,12 @@ def main():
         print("ok: pressed and let go of where it was, the picture is a click: the file opened in the viewer, the note read and off the screen, nothing dragged")
 
         # 5c. A right click on its Delete: the card's menu (its actions, Delete last), and nothing deleted.
+        clear = desk.clear("clear-5c.png")
         shot = shoot()
-        delete = until("its banner's Delete on the screen", lambda: drawn((lambda b: b and b.get("role") == "Button" and b)(desk.banner("Delete")), base), 10)
+        # (This shot's own card, and the only one: the Delete of an older card left up would open a menu
+        # just like it, and the step would pass on the wrong card.)
+        until("this shot's card, alone", lambda: desk.banner(f"Picture: {os.path.basename(shot)} (drag it out") and desk.cards("Picture: ") == 1 and desk.cards("Delete") == 1, 10)
+        delete = until("its banner's Delete on the screen", lambda: drawn((lambda b: b and b.get("role") == "Button" and b)(desk.banner("Delete")), clear), 10)
         ts("click", NAME, *map(str, middle(delete)), "right", check=True)
         items = until("the card's menu", lambda: desk.menu_items(), 5)
         ts("shot", NAME, os.path.join(OUT, "right-click-delete.png"), check=True)
