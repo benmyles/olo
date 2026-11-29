@@ -4618,6 +4618,39 @@ above is of the days before). What met:
   `pool_agy_env()` the Antigravity lead left in the working tree (the
   pool's proxy for `agy` children) went with the agy launches.
 
+**A builder's brief: one kind of change, and nothing added while it is read** (2026-11-29, the lead's own lesson from four changes in one day):
+- Wave 2's briefs each gave one builder a dozen apps and every open item
+  in them: looks and layout, and beside them things that delete files,
+  send keys, stop processes, take locks or write to a person's server.
+  Three of three came back from their second round on hold with 26 to
+  31 findings, the reviewers agreeing on the looks and disagreeing or
+  finding new hazards in the rest, and each had to be cut in two by the
+  lead (the file-moving out of Tracker's, the CalDAV sync out of the
+  productivity apps', the key-sending and process-stopping out of
+  Rex's). Two rounds do not close 8,000 lines over six areas.
+- So: a brief is ONE kind of change. What changes how a file is moved or
+  deleted, what answers or types for the person, what stops or starts a
+  process, what takes a lock, what writes to an account: each is a
+  change of its own, begun from rules ("nothing deleted on an absence
+  not established"), with tests against a stand-in of its own, never a
+  line item in a polish pass. A visual pass says so and touches none of
+  those.
+- Nothing is added to a change while its reviews read it. The Token
+  Pool fix grew from four files to twelve at Round 1 by the lead's own
+  yes to two extras, and took three rounds; taking them out again is
+  what let it land. A builder that asks for another file mid-review is
+  told no, and the item goes to docs/TODO.md.
+- When two rounds don't converge, the fix is rarely a third round of
+  patches: it is a narrower change (cut the part that didn't converge,
+  keep it as a patch with the findings in the reviewers' words) or a
+  simpler rule that fails closed (the approval box's identity: every
+  row it shows, and nothing answers a box not seen whole), then one
+  bounded pass.
+- Where the reviewers disagree and what is at stake is a person's files
+  or session, the certain finding counts, not the absence of one.
+- A minder that says so early is worth hearing: each of these cuts was
+  the minder's suggestion first.
+
 **A push refused with `Permission denied (publickey)`, and stale displays in the runtime folder** (2026-11-29):
 - `git push` here goes by the SSH agent forwarded from the person's
   Passwords: `~/.local/state/olo-rex/agent.sock`, a link to a socket of
