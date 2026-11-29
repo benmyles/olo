@@ -89,7 +89,33 @@ pub(crate) fn fallback_runtime_dir() -> PathBuf {
 }
 
 fn runtime_dir() -> PathBuf {
+    if let Some((runtime, _)) = OWN_FOLDERS.get() {
+        return runtime.clone();
+    }
     std::env::var_os("XDG_RUNTIME_DIR").filter(|v| !v.is_empty()).map(PathBuf::from).unwrap_or_else(fallback_runtime_dir)
+}
+
+/// Folders of this process's own for the screens and their histories, in
+/// place of the person's ([`keep_under`]).
+static OWN_FOLDERS: std::sync::OnceLock<(PathBuf, PathBuf)> = std::sync::OnceLock::new();
+
+/// From now, for this process, screens are listed and their histories
+/// kept under `root` (`root/runtime`, `root/state`), never in the person's
+/// runtime and state folders: for the tests of a program that runs its
+/// commands in process. (`olo-screen`'s tests ran `stop qa
+/// --expected-started=0` to see it refused, and each refusal was written
+/// into the person's own screens: a screen "qa" that never was, with a
+/// hundred failed stops in its History, one pair for every run of the
+/// tests: Ben, 2026-11-29, "an agent repeatedly got this failed error".)
+/// The first call's folders stand for the life of the process.
+#[doc(hidden)]
+pub fn keep_under(root: &Path) {
+    let _ = OWN_FOLDERS.set((root.join("runtime"), root.join("state")));
+}
+
+/// The histories' root where the process has folders of its own.
+pub(crate) fn own_history_root() -> Option<PathBuf> {
+    OWN_FOLDERS.get().map(|(_, state)| state.join("screens"))
 }
 
 /// Where screens are listed (and their logs and settings kept).

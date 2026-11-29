@@ -128,7 +128,14 @@ pub fn root() -> PathBuf {
 
 /// Root folder holding all local screens' histories (`$XDG_STATE_HOME/olo/screens`).
 pub(crate) fn root_dir() -> PathBuf {
-    olo_xdg::state_dir().join("screens")
+    crate::screens::own_history_root().unwrap_or_else(|| olo_xdg::state_dir().join("screens"))
+}
+
+/// Whether screen `name` has a history: it has run here before (its
+/// folder is there). Asked before an action is recorded: recording makes
+/// the folder, and a folder is a screen in every list.
+pub fn has(name: &str) -> bool {
+    open_screen_dir_fd(&root_dir(), name).is_ok()
 }
 
 /// Open the configured screens `root` as a directory fd (`O_DIRECTORY | O_CLOEXEC`).

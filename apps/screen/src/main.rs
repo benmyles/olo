@@ -296,8 +296,16 @@ fn cli(args: &[String]) -> Option<Result<(), String>> {
             eprintln!("olo-screen: warning: couldn't update Rex owner metadata for {target_name:?}: {e}");
         }
     }
+    // A history is a screen's: one this command started, one that has run
+    // before (its history is there), or one running now. A command that
+    // names no screen there is (a name mistyped, a refusal tried by a
+    // test) is told its error and leaves nothing. (Recording makes the
+    // history's folder, and a folder is a stopped screen in every list:
+    // `olo-screen click qaa 5 5` made a screen "qaa" whose whole History
+    // was that failure.)
+    let is_a_screen = |n: &str| (is_start && result.is_ok()) || history::has(n) || screens::get(n).is_ok();
     if history::ACTIONS.contains(&command.as_str())
-        && let Some(name) = name
+        && let Some(name) = name.filter(|n| is_a_screen(n))
     {
         let args = if named.is_some() { norm_rest[1..].to_vec() } else { norm_rest.clone() };
         let action = history::Action { at, ms: history::now_ms().saturating_sub(at), kind: command, args, result: answer, error: result.as_ref().err().cloned() };
@@ -3411,8 +3419,57 @@ mod tests {
         assert_eq!(positionals(&args(&["s", "--dx", "3", "--dy", "900"])), args(&["s"]));
     }
 
+    /// Folders of the tests' own for the screens and their histories:
+    /// every test here that runs a command calls it first, so none reads
+    /// or writes the person's (`screens::keep_under`). What earlier runs
+    /// left (their processes gone) is removed.
+    fn own_folders() -> std::path::PathBuf {
+        static DIR: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+        DIR.get_or_init(|| {
+            let all = std::path::PathBuf::from("/var/tmp/olo-screen-tests");
+            for old in std::fs::read_dir(&all).into_iter().flatten().flatten() {
+                let gone = old.file_name().to_str().and_then(|n| n.parse::<i32>().ok()).is_some_and(|pid| {
+                    // SAFETY: signal 0 sends nothing: it asks whether the process is there.
+                    unsafe { libc::kill(pid, 0) != 0 && *libc::__errno_location() == libc::ESRCH }
+                });
+                if gone {
+                    let _ = std::fs::remove_dir_all(old.path());
+                }
+            }
+            let dir = all.join(std::process::id().to_string());
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(dir.join("state/screens")).unwrap();
+            std::fs::create_dir_all(dir.join("runtime")).unwrap();
+            screens::keep_under(&dir);
+            dir
+        })
+        .clone()
+    }
+
+    /// A command that names no screen there is leaves nothing behind: no
+    /// history, so no screen in any list (it made the folder to write its
+    /// failure in: a mistyped name, and these tests' own "qa", became a
+    /// stopped screen whose History was the failures). On a screen that
+    /// has run, a command that fails is in its history, as before.
+    #[test]
+    fn a_command_for_no_screen_leaves_no_history() {
+        let histories = own_folders().join("state/screens");
+        for refused in [&["stop", "never-was", "--expected-started=0"][..], &["stop", "never-was", "--expected-last-used"], &["click", "never-was", "5", "5"], &["stop", "never-was"]] {
+            assert!(cli(&args(refused)).is_some_and(|r| r.is_err()), "{refused:?}");
+        }
+        assert!(!histories.join("never-was").exists(), "a history, and so a screen, made for a name that names none");
+        assert!(!history::has("never-was"));
+        // One that has run before: what is tried on it is its history.
+        std::fs::create_dir_all(histories.join("ran-once")).unwrap();
+        assert!(cli(&args(&["stop", "ran-once", "--expected-last-used"])).is_some_and(|r| r.is_err()));
+        let kept = history::read("ran-once");
+        assert_eq!(kept.len(), 1, "{kept:?}");
+        assert_eq!((kept[0].kind.as_str(), kept[0].error.is_some()), ("stop", true));
+    }
+
     #[test]
     fn review2_f42_start_and_history_reject_invalid_and_option_names_before_fs() {
+        own_folders();
         // Invalid/path-shaped/single-dash names must be rejected before
         // reading kept options or clearing history, never touching disk.
         for bad in ["../escape", "a/b", "..", "-bad"] {
@@ -3497,6 +3554,7 @@ mod tests {
     #[test]
     fn final_pass_b3_b10_strict_guard_cli_and_colliding_host_key_listing() {
         use olo_screen_pane::rex_sock::{HostScreenState, RexHost, RexHostConn, RexScreen};
+        own_folders();
 
         // B.3 (#2–#4): malformed/duplicate/unknown guard flags MUST fail cleanly before
         // dispatching unguarded delete/stop/history!
