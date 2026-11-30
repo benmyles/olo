@@ -68,6 +68,7 @@ something nobody here has is in "Blocked", with what it waits for.
   | Codex's findings, round 2 | 18, "hold": back twice, design re-agreed (cut to the essentials) | |
   | Codex's findings, the cut (round 3) | 10, "hold": Sol stopped, a new pi builder takes BUG-1 over (Ben: "if any more fixes are needed for the sol builder's work let's spin up a new pi builder and have it finish") | |
   | Codex's findings, pi's takeover (round 4) | 16, "hold": the lead cut the new cache guard (BUG-17, BUG-18 filed) and sent the rest as one fix | |
+  | Codex's findings, the takeover's fix (round 6) | 14, "hold": the lead named what blocks landing (regressions the last fixes made, the validator, the docs) and filed the rest (BUG-20) | |
   | FIX rounds to COMMIT | (in hand: pi's) | |
   | QA's findings on the landing | | |
   1t. [ ] **TEST-AUDIT: every existing test audited, the useless ones
@@ -217,6 +218,13 @@ something nobody here has is in "Blocked", with what it waits for.
      the request (the parent's, or any in the session's last view); when
      ownership is unsure, report the id for recovery. Test: a malformed
      reply naming the lead dispatches no close.
+  8d+. The same review's last note, with BUG-14: a start whose approval-list
+     file can't be neutralized calls rollback before registration and
+     discards the close-confirmation result; if Rex refuses and the window
+     survives, the warning promises a kept recovery id that no record
+     holds (`crates/rex-link/src/agentd/service.rs` ~4842, ~4853, ~4758).
+     Report the surviving window id; keep "kept live record" for callers
+     that keep one.
   8e. [ ] **BUG-15: Stop and Stop Tree from an old Activity menu can
      reach a replacement service** (Codex 5's second half, the same
      review): they take the host pin apart from the row's snapshot
@@ -236,6 +244,16 @@ something nobody here has is in "Blocked", with what it waits for.
      "until a poll finds nothing more"): find why lines that came wait,
      or never come, and test it as a script reads it (a pipe, lines
      arriving while it follows).
+  8j. [ ] **BUG-20: Activity's "wasn't closed" notice can't be seen in a
+     short or narrow window** (Codex Astra, BUG-1's sixth read, its 3:
+     `/var/tmp/olo-reviews/astra-10fee01069/astra-review.md`): below 300
+     points with an embedded Agent Screen active and no problem banner,
+     the whole status bar is hidden (`apps/rex/src/ui.rs` ~5781), so a
+     refused close's four-second feedback is never shown; in a narrow
+     vertical tile the sentence is one fixed-width line and its reason is
+     cut. Show the bar while it holds action feedback; a width-aware
+     presentation for the whole reason; checked in the short and narrow
+     layouts with the refusal on screen.
   8i. [ ] **BUG-19: `screens_sock::tests::lifecycle_cases_host_order_last_used_debounce_and_install_transition`
      fails now and then** (the pi builder's BUG-1 runs, 2026-11-30: 2
      failures in about 35 runs of `jato test -p olo-rex --bin olo-rex`,
