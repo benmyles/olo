@@ -13694,6 +13694,9 @@ Ce que règle chaque mode
 What You Did
 Ce que vous avez fait
 
+What couldn’t be put back is in “{}”.
+Ce qui n’a pas pu être remis est dans « {} ».
+
 What does my week look like?
 À quoi ressemble ma semaine ?
 
@@ -15370,6 +15373,9 @@ other: {n} fichiers à copier
 one: {n} film en lecture sur un récepteur AirPlay. Cliquez pour le mettre en pause ou l’arrêter.
 other: {n} films en lecture sur des récepteurs AirPlay. Cliquez pour les mettre en pause ou les arrêter.
 
+“{}” and {} more stayed in the Trash: {}
+« {} » est resté dans la corbeille, et {} de plus : {}
+
 {n} folders couldn’t be read
 one: {n} dossier n’a pas pu être lu
 other: {n} dossiers n’ont pas pu être lus
@@ -16682,6 +16688,12 @@ Heure « {} » non reconnue. Essayez 14:30 ou 2:30 PM.
 
 “{}” repeats. Delete only this one, or every one of them?
 « {} » se répète. Supprimer seulement celui-ci, ou tous ?
+
+“{}” stayed in the Trash: {}
+« {} » est resté dans la corbeille : {}
+
+“{}” stayed in the Trash: {} (some of what was in it went)
+« {} » est resté dans la corbeille : {} (une partie de son contenu a déjà été supprimée)
 
 “{}” wants to pair with this computer.
 « {} » veut se jumeler avec cet ordinateur.

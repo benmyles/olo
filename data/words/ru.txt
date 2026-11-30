@@ -13762,6 +13762,9 @@ What Each Mode Sets
 What You Did
 История действий
 
+What couldn’t be put back is in “{}”.
+То, что не удалось вернуть, находится в «{}».
+
 What does my week look like?
 Что у меня на этой неделе?
 
@@ -15520,6 +15523,9 @@ few: На приёмниках AirPlay воспроизводится видео
 many: На приёмниках AirPlay воспроизводится видео: {n}. Нажмите, чтобы приостановить или остановить показ.
 other: На приёмниках AirPlay воспроизводится видео: {n}. Нажмите, чтобы приостановить или остановить показ.
 
+“{}” and {} more stayed in the Trash: {}
+«{}» остался в Корзине, и ещё {}: {}
+
 {n} folders couldn’t be read
 one: Не удалось прочитать {n} папку
 few: Не удалось прочитать {n} папки
@@ -16920,6 +16926,12 @@ StyledEdit не может прочитать изображение «{}».
 
 “{}” repeats. Delete only this one, or every one of them?
 «{}» повторяется. Удалить только это событие или все повторы?
+
+“{}” stayed in the Trash: {}
+«{}» остался в Корзине: {}
+
+“{}” stayed in the Trash: {} (some of what was in it went)
+«{}» остался в Корзине: {} (часть содержимого уже удалена)
 
 “{}” wants to pair with this computer.
 «{}» запрашивает сопряжение с этим компьютером.

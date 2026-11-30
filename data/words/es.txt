@@ -13694,6 +13694,9 @@ Lo que fija cada modo
 What You Did
 Lo que hiciste
 
+What couldn’t be put back is in “{}”.
+Lo que no se pudo devolver está en «{}».
+
 What does my week look like?
 ¿Cómo es mi semana?
 
@@ -15370,6 +15373,9 @@ other: {n} archivos por copiar
 one: {n} película en un receptor AirPlay. Haz clic para pausarla o detenerla.
 other: {n} películas en receptores AirPlay. Haz clic para pausarlas o detenerlas.
 
+“{}” and {} more stayed in the Trash: {}
+«{}» se quedó en la Papelera, y {} más: {}
+
 {n} folders couldn’t be read
 one: no se pudo leer {n} carpeta
 other: no se pudieron leer {n} carpetas
@@ -16682,6 +16688,12 @@ No se reconoce la hora «{}». Prueba con 14:30 o 2:30 PM.
 
 “{}” repeats. Delete only this one, or every one of them?
 «{}» se repite. ¿Eliminar solo este o todos?
+
+“{}” stayed in the Trash: {}
+«{}» se quedó en la Papelera: {}
+
+“{}” stayed in the Trash: {} (some of what was in it went)
+«{}» se quedó en la Papelera: {} (parte de su contenido ya se borró)
 
 “{}” wants to pair with this computer.
 «{}» quiere enlazarse con este ordenador.

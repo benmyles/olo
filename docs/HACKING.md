@@ -16373,7 +16373,10 @@ window gives them in the person's language with `words::of_said(text)`,
 which finds the sentence by its words, whole or around the parts put
 in it (a path, a number, the system's own message), and puts the parts
 in the translation's places (of two that fit, the one with more words
-of its own; a count's `{n}` must be a number; too few words of their
+of its own; a count's `{n}` must be a number, and the sentence's first
+part, for one of its forms to be chosen (a count said after the first
+item, "“Reports” and 2 more", keeps its words plain and is worded so no
+language's agreement breaks); too few words of their
 own, "{}: {}", is no sentence). What it finds is kept (a window shows the
 same few at each progress tick). A service whose own words reach the
 person (Calendar's reminders, a notification) chooses the language
@@ -20253,6 +20256,33 @@ Tracker's Empty Trash is instant to see: the Trash's
 Trash window change at once), and what was in them is deleted in
 `Trash/.emptying…` with progress; cancelled or failed, what is left goes
 back (`ops::put_back`); one cut short is finished by the next.
+
+**The removal is one walk, `ops::remove_tree`**, the stages' and Empty
+Trash's (`remove_tree_fd` is its descriptor step): it opens a folder with
+`O_NOFOLLOW | O_DIRECTORY`, refuses one that isn't the person's own
+(`st_uid == geteuid`, so another user's folder is never made writable),
+adds the owner's write and search bits (`0700`) where they are missing —
+a `0555` folder of the person's becomes `0755` while it is emptied, and a
+folder that survives a failure or a Stop has its own mode again — unlinks
+its entries (a symlink goes as a link: nothing it names is opened, made
+writable or removed), and only where
+`unlinkat` says `EISDIR`/`EPERM` opens the child with `O_NOFOLLOW` and
+recurses — all by descriptor from the folder it was given, so nothing
+outside that tree is ever reached. The stages pass a callback that does
+nothing; Empty Trash passes one that tells the progress the path and
+checks Stop, so a read-only folder a stick or share brought in (BUG-11
+keeps a folder's permissions) is emptied as Finder and Files empty one.
+**One item that still can't go — another user's folder, an immutable
+file, an I/O error — doesn't stop the rest**: it is left, `put_back`
+returns it and its record to the Trash without replacing anything (a name
+taken there is numbered, and the line names the one it got), and one plain
+line says so ("“Reports” stayed in the Trash: Permission denied (os error
+13)", with "(some of what was in it went)" where removal had begun). What
+can't even be put back stays in the stage, and the line says where
+(`close_stage` removes a stage's folders only when they are empty, and the
+next emptying takes up what is left). A Stop is the person's own: what is
+left goes back, the job is cancelled, and no alert is opened — only an
+unreadable stage is a failure, with the red alert (BUG-36).
 
 ## Terminal (apps/terminal)
 

@@ -13660,6 +13660,9 @@ What Each Mode Sets
 What You Did
 작업 기록
 
+What couldn’t be put back is in “{}”.
+되돌리지 못한 항목은 ‘{}’에 있습니다.
+
 What does my week look like?
 이번 주 일정은 어떻게 되나요?
 
@@ -15295,6 +15298,9 @@ other: 복사할 파일 {n}개
 {n} films playing on AirPlay receivers. Click to pause or stop them.
 other: AirPlay 수신기에서 동영상 {n}개를 재생 중입니다. 클릭해 일시 정지하거나 중지하세요.
 
+“{}” and {} more stayed in the Trash: {}
+‘{}’ 항목이 휴지통에 남았습니다. 그 밖에 {}개: {}
+
 {n} folders couldn’t be read
 other: 폴더 {n}개를 읽을 수 없음
 
@@ -16563,6 +16569,12 @@ Tracker에서 ‘{}’ 항목을 표시할 수 없습니다. {}
 
 “{}” repeats. Delete only this one, or every one of them?
 ‘{}’ 일정이 반복됩니다. 이번 일정만 삭제할까요, 모두 삭제할까요?
+
+“{}” stayed in the Trash: {}
+‘{}’ 항목이 휴지통에 남았습니다: {}
+
+“{}” stayed in the Trash: {} (some of what was in it went)
+‘{}’ 항목이 휴지통에 남았습니다: {} (내용 일부는 이미 삭제되었습니다)
 
 “{}” wants to pair with this computer.
 ‘{}’에서 이 컴퓨터와 페어링을 요청합니다.

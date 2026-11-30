@@ -13660,6 +13660,9 @@ What Each Mode Sets
 What You Did
 操作記錄
 
+What couldn’t be put back is in “{}”.
+無法放回的內容在「{}」中。
+
 What does my week look like?
 這週有什麼安排？
 
@@ -15295,6 +15298,9 @@ other: 有 {n} 個檔案待複製
 {n} films playing on AirPlay receivers. Click to pause or stop them.
 other: AirPlay 接收器正在播放 {n} 部影片。點按暫停或停止。
 
+“{}” and {} more stayed in the Trash: {}
+「{}」留在回收筒，另有 {} 個：{}
+
 {n} folders couldn’t be read
 other: 有 {n} 個資料夾無法讀取
 
@@ -16563,6 +16569,12 @@ other: 「{}」和另外 {n} 個程式仍在此視窗中執行。仍要關閉嗎
 
 “{}” repeats. Delete only this one, or every one of them?
 「{}」是重復行程。只刪除本次，還是刪除全部？
+
+“{}” stayed in the Trash: {}
+「{}」留在回收筒：{}
+
+“{}” stayed in the Trash: {} (some of what was in it went)
+「{}」留在回收筒：{}（其中一部分已被刪除）
 
 “{}” wants to pair with this computer.
 「{}」想與此電腦配對。

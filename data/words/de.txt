@@ -13694,6 +13694,9 @@ Was jeder Modus einstellt
 What You Did
 Was Sie getan haben
 
+What couldn’t be put back is in “{}”.
+Was nicht zurückgelegt werden konnte, ist in „{}“.
+
 What does my week look like?
 Wie sieht meine Woche aus?
 
@@ -15370,6 +15373,9 @@ other: {n} Dateien zu kopieren
 one: {n} Film läuft auf einem AirPlay-Empfänger. Klicken, um ihn zu pausieren oder zu stoppen.
 other: {n} Filme laufen auf AirPlay-Empfängern. Klicken, um sie zu pausieren oder zu stoppen.
 
+“{}” and {} more stayed in the Trash: {}
+„{}“ blieb im Papierkorb, und dazu {} mehr: {}
+
 {n} folders couldn’t be read
 one: {n} Ordner konnte nicht gelesen werden
 other: {n} Ordner konnten nicht gelesen werden
@@ -16682,6 +16688,12 @@ other: „{}“ und {n} weitere Programme laufen noch in diesem Fenster. Trotzde
 
 “{}” repeats. Delete only this one, or every one of them?
 „{}“ wiederholt sich. Nur diesen löschen oder alle?
+
+“{}” stayed in the Trash: {}
+„{}“ blieb im Papierkorb: {}
+
+“{}” stayed in the Trash: {} (some of what was in it went)
+„{}“ blieb im Papierkorb: {} (ein Teil des Inhalts ging schon verloren)
 
 “{}” wants to pair with this computer.
 „{}“ möchte sich mit diesem Computer koppeln.

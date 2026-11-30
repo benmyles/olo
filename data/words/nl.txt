@@ -13694,6 +13694,9 @@ Instellingen per modus
 What You Did
 Uw handelingen
 
+What couldn’t be put back is in “{}”.
+Wat niet teruggezet kon worden, staat in ‘{}’.
+
 What does my week look like?
 Hoe ziet mijn week eruit?
 
@@ -15370,6 +15373,9 @@ other: {n} bestanden te kopiëren
 one: {n} film op AirPlay. Klik om te pauzeren of te stoppen.
 other: {n} films op AirPlay. Klik om te pauzeren of te stoppen.
 
+“{}” and {} more stayed in the Trash: {}
+‘{}’ bleef in de Prullenbak, en {} meer: {}
+
 {n} folders couldn’t be read
 one: {n} map kon niet worden gelezen
 other: {n} mappen konden niet worden gelezen
@@ -16682,6 +16688,12 @@ Ongeldige begintijd ‘{}’. Probeer 14:30 of 2:30 PM.
 
 “{}” repeats. Delete only this one, or every one of them?
 ‘{}’ wordt herhaald. Alleen deze afspraak verwijderen of de hele reeks?
+
+“{}” stayed in the Trash: {}
+‘{}’ bleef in de Prullenbak: {}
+
+“{}” stayed in the Trash: {} (some of what was in it went)
+‘{}’ bleef in de Prullenbak: {} (een deel van de inhoud is al weg)
 
 “{}” wants to pair with this computer.
 ‘{}’ wil koppelen met deze computer.

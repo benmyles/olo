@@ -161,6 +161,9 @@ pub struct Outcome {
     /// An archive wants a password: none was given (false), or the one
     /// given was wrong (true).
     pub needs_password: Option<bool>,
+    /// What an emptying couldn't remove, as one plain line ("“Reports”
+    /// stayed in the Trash: …"): the rest went, and this is no failure.
+    pub stayed: Option<String>,
 }
 
 fn title(kind: Kind, sources: &[PathBuf], dest: Option<&Path>) -> String {
@@ -407,43 +410,7 @@ impl Worker<'_> {
             }
             // (Run by `archive` or `run_remote`.)
             Kind::Compress(_) | Kind::Extract | Kind::Delete => {}
-            Kind::EmptyTrash => {
-                // Empty at once, as far as anyone looking can tell: the
-                // Trash's files and info are swapped for empty folders (one
-                // atomic rename each), so its icon and any Trash window
-                // change now; what was in them is deleted where it went,
-                // with progress. Cancelled or failed, what's left goes back.
-                let trash = fs::trash_dir();
-                let (files, info) = (fs::trash_files(), trash.join("info"));
-                sfs::create_dir_all(&files)?;
-                sfs::create_dir_all(&info)?;
-                let stage = fs::unique(&trash, EMPTYING);
-                let (old_files, old_info) = (stage.join("files"), stage.join("info"));
-                sfs::create_dir_all(&old_files)?;
-                sfs::create_dir_all(&old_info)?;
-                if exchange(&files, &old_files).is_err() {
-                    // (A file system that can't swap: emptied in place.)
-                    let _ = sfs::remove_dir_all(&stage);
-                    return self.empty_in(&files, &info);
-                }
-                let _ = exchange(&info, &old_info);
-                // Left by an emptying that was cut short: going too.
-                let earlier: Vec<PathBuf> = sfs::read_dir(&trash)?.flatten().filter(|e| e.file_name().to_string_lossy().starts_with(EMPTYING) && e.path() != stage).map(|e| e.path()).collect();
-                let r = self.empty_in(&old_files, &old_info).and_then(|()| {
-                    for e in &earlier {
-                        self.remove(e).map_err(|err| context(err, e))?;
-                    }
-                    Ok(())
-                });
-                match r {
-                    Ok(()) => sfs::remove_dir_all(&stage)?,
-                    Err(e) => {
-                        put_back(&old_files, &old_info, &files, &info);
-                        let _ = sfs::remove_dir_all(&stage);
-                        return Err(e);
-                    }
-                }
-            }
+            Kind::EmptyTrash => out.stayed = self.empty_trash_at(&fs::trash_dir())?,
         }
         Ok(())
     }
@@ -467,8 +434,9 @@ impl Worker<'_> {
         self.check()?;
         self.p.total_items.fetch_add(1, Ordering::Relaxed);
         if sfs::symlink_metadata(p)?.is_dir() {
-            for e in sfs::read_dir(p)?.flatten() {
-                self.count_items(&e.path())?;
+            // (A folder that can't be read is an error, not an empty one.)
+            for e in sfs::read_dir(p)? {
+                self.count_items(&e?.path())?;
             }
         }
         Ok(())
@@ -548,35 +516,162 @@ impl Worker<'_> {
     }
 
     /// Delete `p` (recursively), counting items as it goes.
-    fn remove(&self, p: &Path) -> io::Result<()> {
+    /// `p` removed (a folder through the permission-aware walk, which makes
+    /// the person's own folders writable as it goes, as Finder and Files do,
+    /// and never follows a link). `gone` counts the entries removed, so an
+    /// item that stopped part way is known to have lost some of what was in
+    /// it.
+    fn remove(&self, p: &Path, gone: &mut u64) -> io::Result<()> {
         self.check()?;
         self.p.set_current(p);
         let md = sfs::symlink_metadata(p)?;
         if md.is_dir() {
-            for e in sfs::read_dir(p)?.flatten() {
-                self.remove(&e.path())?;
-            }
-            sfs::remove_dir(p)?;
+            self.p.done_items.fetch_add(1, Ordering::Relaxed);
+            // (What it removed, on the way out as on the way through: a
+            // folder that fails part way still says what went.)
+            remove_tree(
+                p,
+                &mut |q| {
+                    self.p.set_current(q);
+                    self.p.done_items.fetch_add(1, Ordering::Relaxed);
+                    Ok(())
+                },
+                &mut || self.check(),
+                gone,
+            )
         } else {
             sfs::remove_file(p)?;
+            *gone += 1;
+            self.p.done_items.fetch_add(1, Ordering::Relaxed);
+            Ok(())
         }
-        self.p.done_items.fetch_add(1, Ordering::Relaxed);
-        Ok(())
     }
 
-    /// Delete everything in a Trash's `files` and the `info` beside it.
-    fn empty_in(&self, files: &Path, info: &Path) -> io::Result<()> {
-        let items: Vec<PathBuf> = sfs::read_dir(files)?.flatten().map(|e| e.path()).collect();
+    /// Empty the Trash at `trash` (the person's own, or a test's): at once,
+    /// as far as anyone looking can tell, its files and info are swapped for
+    /// empty folders (one atomic rename each), so its icon and any Trash
+    /// window change now; what was in them is deleted where it went, with
+    /// progress. Cancelled or failed, what's left goes back. What can't be
+    /// removed stays in the Trash with its record, and is said in one plain
+    /// line (returned here); what can't even be put back stays in the stage
+    /// it was moved to, said there, for the next emptying to take up.
+    fn empty_trash_at(&self, trash: &Path) -> io::Result<Option<String>> {
+        self.empty_trash_at_with(trash, &mut |p, gone| self.remove(p, gone))
+    }
+
+    /// `empty_trash_at`, its removal given (`remove` is the Worker's in
+    /// life, and a test's to fail one item where it wants to): how many
+    /// entries it removed, so an item that stopped part way is said so.
+    fn empty_trash_at_with(&self, trash: &Path, remove: &mut dyn FnMut(&Path, &mut u64) -> io::Result<()>) -> io::Result<Option<String>> {
+        let (files, info) = (trash.join("files"), trash.join("info"));
+        sfs::create_dir_all(&files)?;
+        sfs::create_dir_all(&info)?;
+        let stage = fs::unique(trash, EMPTYING);
+        let (old_files, old_info) = (stage.join("files"), stage.join("info"));
+        sfs::create_dir_all(&old_files)?;
+        sfs::create_dir_all(&old_info)?;
+        if exchange(&files, &old_files).is_err() {
+            // (A file system that can't swap: emptied in place — what stays
+            // is where it is, with its record.)
+            close_stage(&stage);
+            let mut stayed = Vec::new();
+            self.empty_in(&files, &info, remove, &mut stayed)?;
+            return Ok(stayed_line(&stayed, &[]));
+        }
+        let _ = exchange(&info, &old_info);
+        // (What an emptying cut short left is taken up too, oldest first: its
+        // items are deleted or put back as this one's are, and nothing in it
+        // is deleted unseen.)
+        let mut stages: Vec<PathBuf> = Vec::new();
+        for e in sfs::read_dir(trash)? {
+            let e = e?;
+            if e.file_name().to_string_lossy().starts_with(EMPTYING) && e.path() != stage {
+                stages.push(e.path());
+            }
+        }
+        stages.push(stage.clone());
+        let mut stayed: Vec<Stayed> = Vec::new();
+        let mut unrecovered: Vec<PathBuf> = Vec::new();
+        for (i, e) in stages.iter().enumerate() {
+            let (old_files, old_info) = (e.join("files"), e.join("info"));
+            let before = stayed.len();
+            let emptied = self.empty_in(&old_files, &old_info, remove, &mut stayed);
+            // (What stayed goes back with its record, without replacing
+            // anything; what can't stays in the stage, and is said there.)
+            let (back, kept) = put_back(&old_files, &old_info, &files, &info);
+            // (A record whose item went, whose own removal failed: the item
+            // is gone, so the record can go now and the stage close.)
+            sweep_orphan_records(&old_files, &old_info);
+            // (Only this stage's own: another stage's put-back can't rename
+            // what this one said.)
+            for s in &mut stayed[before..] {
+                if let Some((_, now)) = back.iter().find(|(was, _)| was == &s.name) {
+                    s.name = now.clone();
+                }
+            }
+            if !kept.is_empty() {
+                unrecovered.push(e.clone());
+            }
+            close_stage(e);
+            if let Err(err) = emptied {
+                // (A Stop, or a stage that couldn't be read, ends it: every
+                // stage not yet taken up goes back too — the one the person
+                // just emptied is the last — so the Trash is as it was.)
+                for later in &stages[i + 1..] {
+                    let (later_files, later_info) = (later.join("files"), later.join("info"));
+                    put_back(&later_files, &later_info, &files, &info);
+                    sweep_orphan_records(&later_files, &later_info);
+                    close_stage(later);
+                }
+                return Err(err);
+            }
+        }
+        Ok(stayed_line(&stayed, &unrecovered))
+    }
+
+    /// Delete everything in a Trash's `files`, and the `info` records of what
+    /// went; what can't be removed is left, with why, and said (`remove` is
+    /// the removal: the Worker's, which makes the person's own folders
+    /// writable, or a test's; what it removed says whether some of an item
+    /// went before it stopped).
+    fn empty_in(&self, files: &Path, info: &Path, remove: &mut dyn FnMut(&Path, &mut u64) -> io::Result<()>, stayed: &mut Vec<Stayed>) -> io::Result<()> {
+        let mut items: Vec<PathBuf> = Vec::new();
+        for e in sfs::read_dir(files)? {
+            items.push(e?.path());
+        }
         for i in &items {
-            self.count_items(i)?;
+            // (Its count is the progress's, not a reason to stop — but a
+            // Stop is, and so is a folder that can't be read.)
+            match self.count_items(i) {
+                Ok(()) => {}
+                Err(e) if e.kind() == io::ErrorKind::Interrupted => return Err(e),
+                Err(_) => {
+                    self.p.total_items.fetch_add(1, Ordering::Relaxed);
+                }
+            }
         }
         self.p.counting.store(false, Ordering::Relaxed);
         for i in &items {
-            self.remove(i).map_err(|e| context(e, i))?;
-            if let Some(name) = i.file_name() {
-                let mut record = name.to_os_string();
-                record.push(".trashinfo");
-                let _ = sfs::remove_file(info.join(record));
+            let mut gone = 0;
+            match remove(i, &mut gone) {
+                Ok(()) => {
+                    if let Some(name) = i.file_name() {
+                        let mut record = name.to_os_string();
+                        record.push(".trashinfo");
+                        // (A record that can't go with its item is left: the
+                        // stage is kept, and the next emptying takes it up.)
+                        let _ = sfs::remove_file(info.join(record));
+                    }
+                }
+                Err(e) => {
+                    // (A Stop ends the emptying, and what's left goes back;
+                    // an item that can't go is left in the Trash, and said
+                    // once — with whether some of it went first.)
+                    if self.cancel.load(Ordering::Relaxed) {
+                        return Err(e);
+                    }
+                    stayed.push(Stayed { name: i.file_name().unwrap_or_default().to_os_string(), why: e.to_string(), partial: gone > 0 });
+                }
             }
         }
         Ok(())
@@ -1034,7 +1129,7 @@ impl StageDir {
     /// It, and what a copy left inside it, removed (through the
     /// permission-aware walk; a stage already gone is not an error).
     fn remove(&self) -> io::Result<()> {
-        remove_stage_dir(&self.0)
+        remove_tree(&self.0, &mut |_| Ok(()), &mut || Ok(()), &mut 0)
     }
 }
 
@@ -1048,7 +1143,15 @@ impl Drop for StageDirGuard {
     }
 }
 
-fn remove_stage_dir(dir: &Path) -> io::Result<()> {
+/// Remove `dir` and what is in it: the stages' and Empty Trash's removal,
+/// one walk. Its entries are unlinked (a symlink goes as a link: nothing it
+/// names is opened), its folders are made writable first where they are the
+/// person's own (another user's is refused, and stays), and it is all done
+/// by descriptor from `dir` down — `O_NOFOLLOW` throughout, so nothing
+/// outside the tree is ever reached. `at` is told each path as it is
+/// reached (progress, and a Stop) and may fail the walk. A `dir` already
+/// gone is not an error.
+fn remove_tree(dir: &Path, at: &mut dyn FnMut(&Path) -> io::Result<()>, check: &mut dyn FnMut() -> io::Result<()>, gone: &mut u64) -> io::Result<()> {
     use std::os::unix::ffi::OsStrExt;
     let c_dir = std::ffi::CString::new(dir.as_os_str().as_bytes()).map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "path contains NUL byte"))?;
     let flags = libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC;
@@ -1060,30 +1163,71 @@ fn remove_stage_dir(dir: &Path) -> io::Result<()> {
     }
     // SAFETY: `raw_fd` is newly opened and owned here.
     let fd = unsafe { OwnedFd::from_raw_fd(raw_fd) };
-    empty_stage_dir(fd)?;
-    match sfs::remove_dir(dir) {
-        Ok(()) => Ok(()),
+    let survivor = remove_tree_fd(fd, dir, at, check, gone)?;
+    // (An empty folder can still be a Stop's: what is left of a whole chain
+    // of them stays, rather than all of it going unasked — and with its own
+    // mode.)
+    let removed = check().and_then(|()| match sfs::remove_dir(dir) {
+        Ok(()) => {
+            *gone += 1;
+            Ok(())
+        }
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
         Err(e) => Err(e),
+    });
+    if removed.is_err() {
+        survivor.keep();
+    }
+    removed
+}
+
+/// A folder the walk has emptied: its descriptor and its own mode, so a
+/// caller that can't remove it now (a Stop, a folder that won't go) gives
+/// it back the mode it had.
+struct Survivor(OwnedFd, u32);
+impl Survivor {
+    fn keep(&self) {
+        keep_mode(&self.0, self.1);
     }
 }
 
-fn empty_stage_dir(fd: OwnedFd) -> io::Result<()> {
-    use std::os::fd::IntoRawFd as _;
+fn remove_tree_fd(fd: OwnedFd, base: &Path, at: &mut dyn FnMut(&Path) -> io::Result<()>, check: &mut dyn FnMut() -> io::Result<()>, gone: &mut u64) -> io::Result<Survivor> {
     let mut st: libc::stat = unsafe { std::mem::zeroed() };
     if unsafe { libc::fstat(fd.as_raw_fd(), &mut st) } != 0 {
         return Err(io::Error::last_os_error());
     }
+    // (What a person reads where one of these keeps something in the Trash:
+    // plain words, not the walk's own.)
     if (st.st_mode & libc::S_IFMT) != libc::S_IFDIR {
-        return Err(io::Error::new(io::ErrorKind::InvalidInput, "hop stage is not a directory"));
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "not a folder"));
     }
     let euid = unsafe { libc::geteuid() };
     if st.st_uid != euid {
-        return Err(io::Error::new(io::ErrorKind::PermissionDenied, "hop stage not owned by current user"));
+        return Err(io::Error::new(io::ErrorKind::PermissionDenied, "not yours to remove"));
     }
+    // (Its own mode, kept: a folder that survives a failure or a Stop goes
+    // back to it, not to the one this walk gave it.)
+    let original = st.st_mode & 0o7777;
     if (st.st_mode & 0o700) != 0o700 {
-        let _ = unsafe { libc::fchmod(fd.as_raw_fd(), (st.st_mode & 0o7777) | 0o700) };
+        let _ = unsafe { libc::fchmod(fd.as_raw_fd(), original | 0o700) };
     }
+    // (A descriptor of its own for that: the walk's is closed with the
+    // folder's listing.)
+    let keep = fd.try_clone()?;
+    match walk(fd, base, at, check, gone) {
+        Ok(()) => Ok(Survivor(keep, original)),
+        Err(e) => {
+            // (It survives the failure: its own mode again.)
+            keep_mode(&keep, original);
+            Err(e)
+        }
+    }
+}
+
+/// What is in `fd`, a folder made writable where it is the person's own: its
+/// entries unlinked (a link as a link), its folders walked by descriptor.
+fn walk(fd: OwnedFd, base: &Path, at: &mut dyn FnMut(&Path) -> io::Result<()>, check: &mut dyn FnMut() -> io::Result<()>, gone: &mut u64) -> io::Result<()> {
+    use std::os::fd::IntoRawFd as _;
     let raw = fd.into_raw_fd();
     let dirp = unsafe { libc::fdopendir(raw) };
     if dirp.is_null() {
@@ -1094,7 +1238,12 @@ fn empty_stage_dir(fd: OwnedFd) -> io::Result<()> {
     let guard = StageDirGuard(dirp);
     let dir_fd = unsafe { libc::dirfd(guard.0) };
     let mut names: Vec<std::ffi::CString> = Vec::new();
+    let mut listed = 0usize;
     loop {
+        // (A Stop while a wide folder is listed: not after all of it.)
+        if listed % 64 == 0 {
+            check()?;
+        }
         unsafe { *libc::__errno_location() = 0 };
         let ent = unsafe { libc::readdir(guard.0) };
         if ent.is_null() {
@@ -1109,10 +1258,18 @@ fn empty_stage_dir(fd: OwnedFd) -> io::Result<()> {
         if bytes == b"." || bytes == b".." {
             continue;
         }
+        listed += 1;
         names.push(cname.to_owned());
     }
+    check()?;
     for name in names {
+        // (Its path, for the progress and the Stop; the bytes as they are,
+        // so a name that isn't UTF-8 is still told right.)
+        let leaf: &std::ffi::OsStr = std::os::unix::ffi::OsStrExt::from_bytes(name.to_bytes());
+        let path = base.join(leaf);
+        at(&path)?;
         if unsafe { libc::unlinkat(dir_fd, name.as_ptr(), 0) } == 0 {
+            *gone += 1;
             continue;
         }
         let err = io::Error::last_os_error();
@@ -1120,12 +1277,27 @@ fn empty_stage_dir(fd: OwnedFd) -> io::Result<()> {
             let open_flags = libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC;
             let child_raw = unsafe { libc::openat(dir_fd, name.as_ptr(), open_flags) };
             if child_raw < 0 {
-                return Err(io::Error::last_os_error());
+                // (An immutable file: `unlinkat` says EPERM and there is
+                // nothing to open, ENOTDIR — the error to say is the
+                // unlink's own, "Operation not permitted".)
+                let open_err = io::Error::last_os_error();
+                return Err(if open_err.raw_os_error() == Some(libc::ENOTDIR) { err } else { open_err });
             }
             let child_fd = unsafe { OwnedFd::from_raw_fd(child_raw) };
-            empty_stage_dir(child_fd)?;
-            if unsafe { libc::unlinkat(dir_fd, name.as_ptr(), libc::AT_REMOVEDIR) } != 0 {
-                return Err(io::Error::last_os_error());
+            let survivor = remove_tree_fd(child_fd, &path, at, check, gone)?;
+            // (A Stop before what is left of it goes: the folder stays, with
+            // its own mode, and so does the chain above it.)
+            let removed = check().and_then(|()| {
+                if unsafe { libc::unlinkat(dir_fd, name.as_ptr(), libc::AT_REMOVEDIR) } == 0 {
+                    *gone += 1;
+                    Ok(())
+                } else {
+                    Err(io::Error::last_os_error())
+                }
+            });
+            if let Err(e) = removed {
+                survivor.keep();
+                return Err(e);
             }
         } else if err.kind() != io::ErrorKind::NotFound {
             return Err(err);
@@ -1134,9 +1306,50 @@ fn empty_stage_dir(fd: OwnedFd) -> io::Result<()> {
     Ok(())
 }
 
+/// A folder that survives a failure or a Stop: its own mode again, not the
+/// one the walk gave it (best effort: it is going back, not gone).
+fn keep_mode(fd: &OwnedFd, mode: u32) {
+    let _ = unsafe { libc::fchmod(fd.as_raw_fd(), mode) };
+}
+
+/// The one plain line about what stayed in the Trash, if anything did:
+/// "“Reports” stayed in the Trash: Permission denied (os error 13)".
+/// One item an emptying couldn't remove: the name it has in the Trash now
+/// (its own, or the number it was put back under), why, and whether some of
+/// what was in it went before it stopped.
+struct Stayed {
+    name: std::ffi::OsString,
+    why: String,
+    partial: bool,
+}
+
+/// The one plain line about what stayed in the Trash, if anything did:
+/// "“Reports” stayed in the Trash: Permission denied (os error 13)", and
+/// where anything that couldn't be put back is. (`gone` is the empty list
+/// where it all went back.)
+fn stayed_line(stayed: &[Stayed], unrecovered: &[PathBuf]) -> Option<String> {
+    let line = match stayed {
+        [] => None,
+        [one] if one.partial => Some(olo_kit::tr!("“{}” stayed in the Trash: {} (some of what was in it went)", one.name.to_string_lossy(), one.why)),
+        [one] => Some(olo_kit::tr!("“{}” stayed in the Trash: {}", one.name.to_string_lossy(), one.why)),
+        // (The first item's name, then how many more: the count's form can't
+        // be picked (`with_parts` reads it as the first part), so every
+        // catalog words it so no agreement is needed — French's "et 1 de
+        // plus" is as right as "et 2 de plus".)
+        [first, rest @ ..] => Some(olo_kit::tr!("“{}” and {} more stayed in the Trash: {}", first.name.to_string_lossy(), rest.len(), first.why)),
+    };
+    let where_it_is = unrecovered.first().map(|left| olo_kit::tr!("What couldn’t be put back is in “{}”.", left.display().to_string()));
+    match (line, where_it_is) {
+        (Some(line), Some(where_it_is)) => Some(format!("{line} {where_it_is}")),
+        (Some(line), None) => Some(line),
+        (None, Some(where_it_is)) => Some(where_it_is),
+        (None, None) => None,
+    }
+}
+
 impl Drop for StageDir {
     fn drop(&mut self) {
-        let _ = remove_stage_dir(&self.0);
+        let _ = remove_tree(&self.0, &mut |_| Ok(()), &mut || Ok(()), &mut 0);
     }
 }
 
@@ -1154,19 +1367,121 @@ fn exchange(a: &Path, b: &Path) -> io::Result<()> {
 
 /// An emptying cut short: what is left in `old_files` (and its records in
 /// `old_info`) back in the Trash, under names free there.
-fn put_back(old_files: &Path, old_info: &Path, files: &Path, info: &Path) {
-    let Ok(left) = sfs::read_dir(old_files) else { return };
-    for e in left.flatten() {
-        let name = e.file_name();
-        let target = fs::unique(files, &name.to_string_lossy());
-        if sfs::rename(e.path(), &target).is_err() {
-            continue;
+fn put_back(old_files: &Path, old_info: &Path, files: &Path, info: &Path) -> (Vec<(std::ffi::OsString, std::ffi::OsString)>, Vec<(std::ffi::OsString, String)>) {
+    let mut back: Vec<(std::ffi::OsString, std::ffi::OsString)> = Vec::new();
+    let mut kept: Vec<(std::ffi::OsString, String)> = Vec::new();
+    let mut names: Vec<std::ffi::OsString> = Vec::new();
+    match sfs::read_dir(old_files) {
+        Ok(left) => {
+            for e in left {
+                match e {
+                    Ok(e) => names.push(e.file_name()),
+                    Err(e) => kept.push((std::ffi::OsString::new(), e.to_string())),
+                }
+            }
         }
-        let mut record = name.clone();
-        record.push(".trashinfo");
-        let mut to = target.file_name().unwrap_or_default().to_os_string();
-        to.push(".trashinfo");
-        let _ = sfs::rename(old_info.join(record), info.join(to));
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return (back, kept),
+        Err(e) => {
+            kept.push((std::ffi::OsString::new(), e.to_string()));
+            return (back, kept);
+        }
+    }
+    names.sort();
+    for name in names {
+        let from = old_files.join(&name);
+        let from_record = old_info.join(record_name(&name));
+        let has_record = sfs::symlink_metadata(&from_record).is_ok();
+        let mut trouble = None;
+        let mut done = false;
+        // (Its own name first, then 2, 3, …: a name is taken only where both
+        // it and its record are free, and moved without replacing anything.)
+        for attempt in 0..1000u32 {
+            let target = numbered_name(&name, attempt);
+            let (to, to_record) = (files.join(&target), info.join(record_name(&target)));
+            if sfs::symlink_metadata(&to).is_ok() || sfs::symlink_metadata(&to_record).is_ok() {
+                continue;
+            }
+            match fs::rename_new(&from, &to) {
+                Ok(()) => {
+                    if has_record {
+                        match fs::rename_new(&from_record, &to_record) {
+                            Ok(()) => {}
+                            Err(e) => {
+                                // (The pair stays together in the stage.)
+                                let _ = sfs::rename(&to, &from);
+                                trouble = Some(e.to_string());
+                                break;
+                            }
+                        }
+                    }
+                    back.push((name.clone(), target));
+                    done = true;
+                    break;
+                }
+                Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
+                Err(e) => {
+                    trouble = Some(e.to_string());
+                    break;
+                }
+            }
+        }
+        if !done {
+            kept.push((name, trouble.unwrap_or_else(|| "no free name".into())));
+        }
+    }
+    (back, kept)
+}
+
+/// `name` as it is, or with ` n` after its stem for the nth try (2, 3, …):
+/// a name to try, never a reservation (the rename that takes it is the
+/// no-replace one).
+fn numbered_name(name: &std::ffi::OsStr, attempt: u32) -> std::ffi::OsString {
+    if attempt == 0 {
+        return name.to_os_string();
+    }
+    let path = Path::new(name);
+    let (stem, ext) = match (path.file_stem(), path.extension()) {
+        (Some(stem), Some(ext)) if !stem.is_empty() => (stem.to_os_string(), Some(ext.to_os_string())),
+        _ => (name.to_os_string(), None),
+    };
+    let mut out = stem;
+    out.push(format!(" {}", attempt + 1));
+    if let Some(ext) = ext {
+        out.push(".");
+        out.push(ext);
+    }
+    out
+}
+
+/// An item's record's name: its own and ".trashinfo".
+fn record_name(name: &std::ffi::OsStr) -> std::ffi::OsString {
+    let mut record = name.to_os_string();
+    record.push(".trashinfo");
+    record
+}
+
+/// A stage's folders removed — `files`, `info`, then the stage — each only
+/// when empty: what couldn't be put back stays there, for the next emptying.
+/// Records in a stage's `info` whose item isn't in its `files`: the item
+/// went, its record couldn't, so the record goes now (and the stage can
+/// close). A record that names something still there is left alone.
+fn sweep_orphan_records(files: &Path, info: &Path) {
+    // (Not read: nothing swept — the stage simply doesn't close, and the
+    // next emptying takes it up.)
+    let Ok(entries) = sfs::read_dir(info) else { return };
+    for e in entries {
+        let Ok(e) = e else { return };
+        let name = e.file_name();
+        let Some(stem) = name.to_str().and_then(|n| n.strip_suffix(".trashinfo")) else { continue };
+        if sfs::symlink_metadata(files.join(stem)).is_err() {
+            let _ = sfs::remove_file(e.path());
+        }
+    }
+}
+
+fn close_stage(stage: &Path) {
+    for d in [stage.join("files"), stage.join("info"), stage.to_path_buf()] {
+        let _ = sfs::remove_dir(&d);
     }
 }
 
@@ -1260,6 +1575,239 @@ mod tests {
         assert_eq!(sfs::read_to_string(files.join("a 2.txt")).unwrap(), "a");
         assert!(info.join("a 2.txt.trashinfo").exists() && sfs::read_dir(&old_files).unwrap().next().is_none());
         let _ = sfs::remove_dir_all(&dir);
+    }
+
+    /// A Trash holding a folder with a read-only part, as a stick or share
+    /// brings in (BUG-11 keeps a folder's permissions), and plain files
+    /// beside it: Empty Trash empties it. (Before, the first folder that
+    /// couldn't be emptied failed the whole emptying, and `put_back` put
+    /// everything back: the person's Trash couldn't be emptied at all —
+    /// QA 026, BUG-36.)
+    #[test]
+    fn emptying_removes_a_read_only_folder_and_the_files_beside_it() {
+        let trash = PathBuf::from(format!("/var/tmp/olo-ops-empty-{}", std::process::id()));
+        let _ = sfs::remove_dir_all(&trash);
+        let (files, info) = (trash.join("files"), trash.join("info"));
+        sfs::create_dir_all(files.join("Reports/locked")).unwrap();
+        sfs::create_dir_all(&info).unwrap();
+        sfs::write(files.join("Reports/locked/b.txt"), "b").unwrap();
+        sfs::write(files.join("Reports/locked/c.txt"), "c").unwrap();
+        sfs::write(files.join("Reports/top.txt"), "t").unwrap();
+        sfs::write(files.join("screenshot1.png"), "1").unwrap();
+        sfs::write(files.join("screenshot1 2.png"), "2").unwrap();
+        sfs::set_permissions(files.join("Reports/locked"), sfs::Permissions::from_mode(0o555)).unwrap();
+        for name in ["Reports", "screenshot1.png", "screenshot1 2.png"] {
+            sfs::write(info.join(format!("{name}.trashinfo")), "[Trash Info]\nPath=/var/tmp/x\n").unwrap();
+        }
+        let (p, cancel, wake) = (Progress::default(), AtomicBool::new(false), CancelWake::new());
+        let w = Worker { p: &p, cancel: &cancel, cancel_wake: &wake };
+        let stayed = w.empty_trash_at(&trash).expect("the Trash is emptied");
+        assert_eq!(stayed, None, "nothing stayed");
+        assert!(sfs::read_dir(&files).unwrap().next().is_none(), "the Trash's files are gone");
+        assert!(sfs::read_dir(&info).unwrap().next().is_none(), "and their records");
+        // (No stage of its own left behind: what is there is the Trash's own
+        // two folders, in whatever order the folder lists them.)
+        let mut left: Vec<_> = sfs::read_dir(&trash).unwrap().flatten().map(|e| e.file_name()).collect();
+        left.sort();
+        assert_eq!(left, ["files", "info"], "no .emptying left");
+        let _ = sfs::remove_dir_all(&trash);
+    }
+
+    /// One item that can't go doesn't stop the rest: it goes back into the
+    /// Trash with its record, the others are removed, and one plain line
+    /// says what stayed and why. (The failure is the removal's own, given
+    /// here, as a file another user owns or an immutable one would fail.)
+    #[test]
+    fn an_item_that_cant_go_stays_with_its_record_and_the_rest_go() {
+        let trash = PathBuf::from(format!("/var/tmp/olo-ops-stay-{}", std::process::id()));
+        let _ = sfs::remove_dir_all(&trash);
+        let (files, info) = (trash.join("files"), trash.join("info"));
+        sfs::create_dir_all(files.join("Reports")).unwrap();
+        sfs::create_dir_all(&info).unwrap();
+        sfs::write(files.join("Reports/top.txt"), "t").unwrap();
+        sfs::write(files.join("screenshot1.png"), "1").unwrap();
+        sfs::write(files.join("screenshot1 2.png"), "2").unwrap();
+        for name in ["Reports", "screenshot1.png", "screenshot1 2.png"] {
+            sfs::write(info.join(format!("{name}.trashinfo")), "[Trash Info]\nPath=/var/tmp/x\n").unwrap();
+        }
+        let (p, cancel, wake) = (Progress::default(), AtomicBool::new(false), CancelWake::new());
+        let w = Worker { p: &p, cancel: &cancel, cancel_wake: &wake };
+        let stayed = w
+            .empty_trash_at_with(&trash, &mut |q, gone| {
+                if q.file_name().is_some_and(|n| n == "Reports") { Err(io::Error::new(io::ErrorKind::PermissionDenied, "Permission denied (os error 13)")) } else { w.remove(q, gone) }
+            })
+            .expect("the emptying goes on");
+        assert_eq!(stayed.as_deref(), Some("“Reports” stayed in the Trash: Permission denied (os error 13)"), "one plain line, naming it and why");
+        assert_eq!(sfs::read_to_string(files.join("Reports/top.txt")).unwrap(), "t", "it is back in the Trash, whole");
+        assert!(info.join("Reports.trashinfo").exists(), "with its record");
+        assert!(!files.join("screenshot1.png").exists() && !files.join("screenshot1 2.png").exists(), "the rest went");
+        assert!(!info.join("screenshot1.png.trashinfo").exists());
+        let _ = sfs::remove_dir_all(&trash);
+    }
+
+    /// What can't be put back is not deleted with the stage: it stays there,
+    /// with its record, the line says where, and the next emptying takes it
+    /// up. (A stage an emptying left behind, whose folder can't be written
+    /// to: its item can neither be removed nor renamed out of it.)
+    #[test]
+    fn what_cant_be_put_back_stays_in_its_stage_and_is_said_there() {
+        let trash = PathBuf::from(format!("/var/tmp/olo-ops-kept-{}", std::process::id()));
+        let _ = sfs::remove_dir_all(&trash);
+        let (files, info) = (trash.join("files"), trash.join("info"));
+        sfs::create_dir_all(&files).unwrap();
+        sfs::create_dir_all(&info).unwrap();
+        let stage = trash.join(format!("{EMPTYING} 2"));
+        sfs::create_dir_all(stage.join("files")).unwrap();
+        sfs::create_dir_all(stage.join("info")).unwrap();
+        sfs::write(stage.join("files/Reports.txt"), "r").unwrap();
+        sfs::write(stage.join("info/Reports.txt.trashinfo"), "[Trash Info]\nPath=/var/tmp/x\n").unwrap();
+        sfs::set_permissions(stage.join("files"), sfs::Permissions::from_mode(0o555)).unwrap();
+        let (p, cancel, wake) = (Progress::default(), AtomicBool::new(false), CancelWake::new());
+        let w = Worker { p: &p, cancel: &cancel, cancel_wake: &wake };
+        let line = w.empty_trash_at(&trash).expect("the emptying goes on").expect("a line about it");
+        assert!(line.starts_with("“Reports.txt” stayed in the Trash: Permission denied"), "{line}");
+        assert!(line.contains(&stage.display().to_string()), "the line says where it is: {line}");
+        assert_eq!(sfs::read_to_string(stage.join("files/Reports.txt")).unwrap(), "r", "the item is there, not deleted");
+        assert!(stage.join("info/Reports.txt.trashinfo").exists(), "with its record");
+        // (Its folder writable again: the next emptying takes it up.)
+        sfs::set_permissions(stage.join("files"), sfs::Permissions::from_mode(0o755)).unwrap();
+        assert_eq!(w.empty_trash_at(&trash).expect("the next emptying"), None);
+        assert!(sfs::read_dir(&files).unwrap().next().is_none(), "the Trash is empty");
+        assert!(sfs::read_dir(&trash).unwrap().flatten().all(|e| !e.file_name().to_string_lossy().starts_with(EMPTYING)), "and no stage is left");
+        let _ = sfs::remove_dir_all(&trash);
+    }
+
+    /// A folder that survives a failure or a Stop has its own mode again, not
+    /// the one the walk gave it to get in (a `0555` folder went back as
+    /// `0755` before).
+    #[test]
+    fn a_folder_that_survives_a_stop_has_its_own_mode_again() {
+        let dir = PathBuf::from(format!("/var/tmp/olo-ops-mode-{}", std::process::id()));
+        let _ = sfs::remove_dir_all(&dir);
+        sfs::create_dir_all(dir.join("box")).unwrap();
+        sfs::write(dir.join("box/a.txt"), "a").unwrap();
+        sfs::write(dir.join("box/b.txt"), "b").unwrap();
+        sfs::set_permissions(dir.join("box"), sfs::Permissions::from_mode(0o555)).unwrap();
+        // (A Stop after the first entry: the folder stays, part of it gone.)
+        let told = std::cell::Cell::new(0u32);
+        let e = remove_tree(
+            &dir.join("box"),
+            &mut |_| {
+                told.set(told.get() + 1);
+                Ok(())
+            },
+            // (The Stop comes once an entry has gone: the folder is then part
+            // emptied, and must still be the folder it was.)
+            &mut || if told.get() >= 1 { Err(cancelled()) } else { Ok(()) },
+            &mut 0,
+        )
+        .expect_err("a Stop ends it");
+        assert_eq!(e.kind(), io::ErrorKind::Interrupted);
+        assert!(told.get() >= 1, "an entry was reached");
+        assert_eq!(sfs::metadata(dir.join("box")).unwrap().permissions().mode() & 0o777, 0o555, "its own mode again");
+        assert!(dir.join("box").exists(), "the folder survives");
+        sfs::set_permissions(dir.join("box"), sfs::Permissions::from_mode(0o755)).unwrap();
+        let _ = sfs::remove_dir_all(&dir);
+    }
+
+    /// An item that stopped part way — some of what was in it gone — is said
+    /// so, not left looking whole.
+    #[test]
+    fn a_walk_that_stops_part_way_says_what_it_removed() {
+        let dir = PathBuf::from(format!("/var/tmp/olo-ops-walk-{}", std::process::id()));
+        let _ = sfs::remove_dir_all(&dir);
+        sfs::create_dir_all(dir.join("box")).unwrap();
+        sfs::write(dir.join("box/a.txt"), "a").unwrap();
+        sfs::write(dir.join("box/b.txt"), "b").unwrap();
+        sfs::set_permissions(dir.join("box"), sfs::Permissions::from_mode(0o555)).unwrap();
+        // (A folder that fails part way — not a Stop: the second entry's
+        // failure, after the first went — tells its caller exactly what it
+        // removed, so the item is known to have lost some of its contents.)
+        let mut gone = 0u64;
+        let mut told = 0u32;
+        let e = remove_tree(
+            &dir.join("box"),
+            &mut |_: &Path| {
+                told += 1;
+                if told >= 2 { Err(io::Error::new(io::ErrorKind::PermissionDenied, "Permission denied (os error 13)")) } else { Ok(()) }
+            },
+            &mut || Ok(()),
+            &mut gone,
+        )
+        .expect_err("it fails part way");
+        assert_eq!(e.kind(), io::ErrorKind::PermissionDenied);
+        assert_eq!(gone, 1, "exactly what it removed");
+        assert_eq!(sfs::metadata(dir.join("box")).unwrap().permissions().mode() & 0o777, 0o555, "its own mode again");
+        assert!(dir.join("box").exists(), "the folder survives");
+        sfs::set_permissions(dir.join("box"), sfs::Permissions::from_mode(0o755)).unwrap();
+        let _ = sfs::remove_dir_all(&dir);
+    }
+
+    /// A Stop while an earlier emptying's stage is taken up leaves the Trash
+    /// as it was: that stage's item and the person's own (in the stage this
+    /// emptying made) are all back with their records, and no stage is left.
+    #[test]
+    fn a_stop_leaves_the_trash_as_it_was() {
+        let trash = PathBuf::from(format!("/var/tmp/olo-ops-stop-{}", std::process::id()));
+        let _ = sfs::remove_dir_all(&trash);
+        let (files, info) = (trash.join("files"), trash.join("info"));
+        sfs::create_dir_all(&files).unwrap();
+        sfs::create_dir_all(&info).unwrap();
+        // (An emptying cut short before: a stage holding one item.)
+        let earlier = trash.join(".emptying 7");
+        sfs::create_dir_all(earlier.join("files")).unwrap();
+        sfs::create_dir_all(earlier.join("info")).unwrap();
+        sfs::write(earlier.join("files/earlier.txt"), "e").unwrap();
+        sfs::write(earlier.join("info/earlier.txt.trashinfo"), "[Trash Info]\nPath=/var/tmp/x\n").unwrap();
+        // (And what the person just emptied: two items with their records.)
+        for n in ["a.txt", "b.txt"] {
+            sfs::write(files.join(n), n).unwrap();
+            sfs::write(info.join(format!("{n}.trashinfo")), "[Trash Info]\nPath=/var/tmp/x\n").unwrap();
+        }
+        let (p, cancel, wake) = (Progress::default(), AtomicBool::new(false), CancelWake::new());
+        let w = Worker { p: &p, cancel: &cancel, cancel_wake: &wake };
+        let e = w
+            .empty_trash_at_with(&trash, &mut |q, _gone| {
+                if q.ends_with("earlier.txt") {
+                    cancel.store(true, Ordering::Relaxed);
+                    return Err(cancelled());
+                }
+                Ok(())
+            })
+            .expect_err("a Stop ends the emptying");
+        assert_eq!(e.kind(), io::ErrorKind::Interrupted);
+        for n in ["a.txt", "b.txt", "earlier.txt"] {
+            assert!(files.join(n).exists(), "{n} is in the Trash");
+            assert!(info.join(format!("{n}.trashinfo")).exists(), "{n}'s record is too");
+        }
+        let stages: Vec<String> = sfs::read_dir(&trash).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).filter(|n| n.starts_with(".emptying")).collect();
+        assert!(stages.is_empty(), "no stage is left: {stages:?}");
+        let _ = sfs::remove_dir_all(&trash);
+    }
+
+    /// A link in the Trash is removed as a link: what it names, a read-only
+    /// folder outside it, is neither opened nor made writable nor touched.
+    #[test]
+    fn a_link_in_the_trash_goes_and_what_it_names_is_untouched() {
+        let base = PathBuf::from(format!("/var/tmp/olo-ops-link-{}", std::process::id()));
+        let _ = sfs::remove_dir_all(&base);
+        let (trash, outside) = (base.join("Trash"), base.join("outside"));
+        let (files, info) = (trash.join("files"), trash.join("info"));
+        sfs::create_dir_all(&files).unwrap();
+        sfs::create_dir_all(&info).unwrap();
+        sfs::create_dir_all(&outside).unwrap();
+        sfs::write(outside.join("mine.txt"), "mine").unwrap();
+        sfs::set_permissions(&outside, sfs::Permissions::from_mode(0o555)).unwrap();
+        std::os::unix::fs::symlink(&outside, files.join("a link")).unwrap();
+        sfs::write(info.join("a link.trashinfo"), "[Trash Info]\nPath=/var/tmp/x\n").unwrap();
+        let (p, cancel, wake) = (Progress::default(), AtomicBool::new(false), CancelWake::new());
+        let w = Worker { p: &p, cancel: &cancel, cancel_wake: &wake };
+        assert_eq!(w.empty_trash_at(&trash).expect("the Trash is emptied"), None);
+        assert!(!files.join("a link").exists(), "the link went");
+        assert_eq!(sfs::read_to_string(outside.join("mine.txt")).unwrap(), "mine", "what it named is there");
+        assert_eq!(sfs::metadata(&outside).unwrap().permissions().mode() & 0o777, 0o555, "and its mode is as it was");
+        sfs::set_permissions(&outside, sfs::Permissions::from_mode(0o755)).unwrap();
+        let _ = sfs::remove_dir_all(&base);
     }
 
     fn run_pw(kind: Kind, sources: Vec<PathBuf>, dest: Option<PathBuf>, password: Option<&str>) -> Outcome {

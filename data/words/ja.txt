@@ -13660,6 +13660,9 @@ What Each Mode Sets
 What You Did
 操作履歴
 
+What couldn’t be put back is in “{}”.
+戻せなかったものは「{}」にあります。
+
 What does my week look like?
 今週の予定は？
 
@@ -15295,6 +15298,9 @@ other: コピー対象 {n}ファイル
 {n} films playing on AirPlay receivers. Click to pause or stop them.
 other: AirPlayで{n}本の動画を再生中です。クリックで一時停止または停止。
 
+“{}” and {} more stayed in the Trash: {}
+「{}」はゴミ箱に残りました。ほかに {} 件: {}
+
 {n} folders couldn’t be read
 other: {n}個のフォルダーを読み取れませんでした
 
@@ -16563,6 +16569,12 @@ other: このウィンドウで「{}」とほか{n}個のプログラムが実�
 
 “{}” repeats. Delete only this one, or every one of them?
 「{}」は繰り返しの予定です。今回だけ削除しますか？ それともすべて削除しますか？
+
+“{}” stayed in the Trash: {}
+「{}」はゴミ箱に残りました: {}
+
+“{}” stayed in the Trash: {} (some of what was in it went)
+「{}」はゴミ箱に残りました: {}（中身の一部は既に削除されました）
 
 “{}” wants to pair with this computer.
 「{}」がこのコンピューターとのペアリングを求めています。

@@ -4661,6 +4661,7 @@ Welcome to Olo Rex
 What
 What Each Mode Sets
 What You Did
+What couldn’t be put back is in “{}”.
 What does my week look like?
 What follows them is from an older Olo: Apply to bring it up to date (an administrator's password is asked).
 What is made from it (shades, edges, text that has to read on it) follows.
@@ -5220,6 +5221,7 @@ your own picture
 {n} files couldn’t be read.
 {n} files to copy
 {n} films playing on AirPlay receivers. Click to pause or stop them.
+“{}” and {} more stayed in the Trash: {}
 {n} folders couldn’t be read
 {n} folders taken
 {n} forwarded ports are waiting.
@@ -5679,6 +5681,8 @@ your own picture
 “{}” isn’t in reach. Is it nearby, unlocked, with Bluetooth on?
 “{}” may have closed: Rex couldn’t confirm it.
 “{}” repeats. Delete only this one, or every one of them?
+“{}” stayed in the Trash: {}
+“{}” stayed in the Trash: {} (some of what was in it went)
 “{}” wants to pair with this computer.
 “{}” wants you to sign in before it lets anything through. Click to open its sign-in page.
 “{}” was copied to “{}”, but what it came from, “{}”, couldn’t all be removed: {}

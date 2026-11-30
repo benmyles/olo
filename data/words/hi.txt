@@ -13694,6 +13694,9 @@ What Each Mode Sets
 What You Did
 आपके किए काम
 
+What couldn’t be put back is in “{}”.
+जो वापस नहीं रखा जा सका वह “{}” में है।
+
 What does my week look like?
 इस हफ़्ते मेरा क्या कार्यक्रम है?
 
@@ -15370,6 +15373,9 @@ other: {n} फ़ाइलें कॉपी करनी हैं
 one: AirPlay रिसीवर पर {n} फ़िल्म चल रही है। थामने या बंद करने के लिए क्लिक करें।
 other: AirPlay रिसीवर पर {n} फ़िल्में चल रही हैं। थामने या बंद करने के लिए क्लिक करें।
 
+“{}” and {} more stayed in the Trash: {}
+“{}” ट्रैश में रह गया, साथ में {} और: {}
+
 {n} folders couldn’t be read
 one: {n} फ़ोल्डर नहीं पढ़ सके
 other: {n} फ़ोल्डर नहीं पढ़ सके
@@ -16682,6 +16688,12 @@ other: इस विंडो में “{}” और {n} अन्य प्�
 
 “{}” repeats. Delete only this one, or every one of them?
 “{}” दोहराया जाता है। सिर्फ़ इस बार का कार्यक्रम मिटाएँ या सभी?
+
+“{}” stayed in the Trash: {}
+“{}” ट्रैश में रह गया: {}
+
+“{}” stayed in the Trash: {} (some of what was in it went)
+“{}” ट्रैश में रह गया: {} (इसका कुछ हिस्सा पहले ही चला गया)
 
 “{}” wants to pair with this computer.
 “{}” इस कंप्यूटर से पेयर होना चाहता है।

@@ -13694,6 +13694,9 @@ Ajustes de cada modo
 What You Did
 Suas ações
 
+What couldn’t be put back is in “{}”.
+O que não pôde ser devolvido está em “{}”.
+
 What does my week look like?
 Como está minha semana?
 
@@ -15370,6 +15373,9 @@ other: {n} arquivos para copiar
 one: {n} filme em reprodução no AirPlay. Clique para pausar ou parar.
 other: {n} filmes em reprodução no AirPlay. Clique para pausar ou parar.
 
+“{}” and {} more stayed in the Trash: {}
+“{}” ficou na Lixeira, e mais {}: {}
+
 {n} folders couldn’t be read
 one: não foi possível ler {n} pasta
 other: não foi possível ler {n} pastas
@@ -16682,6 +16688,12 @@ Endereço de convidado “{}” inválido. Use nome@example.org e separe vários
 
 “{}” repeats. Delete only this one, or every one of them?
 “{}” se repete. Excluir só esta ocorrência ou todas?
+
+“{}” stayed in the Trash: {}
+“{}” ficou na Lixeira: {}
+
+“{}” stayed in the Trash: {} (some of what was in it went)
+“{}” ficou na Lixeira: {} (parte do conteúdo já foi apagada)
 
 “{}” wants to pair with this computer.
 “{}” quer emparelhar com este computador.

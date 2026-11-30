@@ -1390,9 +1390,17 @@ impl Hub {
         {
             f.messenger().send(FolderMsg::Select(outcome.created.clone()));
         }
+        // What an emptying couldn't remove stayed in the Trash, and why: one
+        // plain line, always (it is no failure, and the person should know
+        // before they try again). It is the emptying's only note: a second,
+        // "Finished emptying the Trash", says nothing more.
+        let stayed = outcome.stayed.clone();
+        if let Some(stayed) = &stayed {
+            self.notes.show(None, Note::new(stayed));
+        }
         // A long job may have been left to run in the background: say it's
         // done.
-        if outcome.error.is_none() && !outcome.cancelled && job.started.elapsed() >= notify_after() {
+        if stayed.is_none() && outcome.error.is_none() && !outcome.cancelled && job.started.elapsed() >= notify_after() {
             let note = Note::new(&job.finished);
             let note = if job.dest.is_some() { note.action("default", "Show") } else { note };
             let n = self.notes.show(None, note);

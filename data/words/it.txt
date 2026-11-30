@@ -13694,6 +13694,9 @@ Impostazioni di ogni modalità
 What You Did
 Azioni eseguite
 
+What couldn’t be put back is in “{}”.
+Ciò che non è stato possibile rimettere è in “{}”.
+
 What does my week look like?
 Quali impegni ho questa settimana?
 
@@ -15370,6 +15373,9 @@ other: {n} file da copiare
 one: {n} film in riproduzione su AirPlay. Fai clic per sospendere o interrompere.
 other: {n} film in riproduzione su AirPlay. Fai clic per sospendere o interrompere.
 
+“{}” and {} more stayed in the Trash: {}
+“{}” è rimasto nel Cestino, e {} in più: {}
+
 {n} folders couldn’t be read
 one: impossibile leggere {n} cartella
 other: impossibile leggere {n} cartelle
@@ -16682,6 +16688,12 @@ Indirizzo di invito “{}” non valido. Usa nome@example.org e separa più indi
 
 “{}” repeats. Delete only this one, or every one of them?
 “{}” si ripete. Eliminare solo questa occorrenza o tutte?
+
+“{}” stayed in the Trash: {}
+“{}” è rimasto nel Cestino: {}
+
+“{}” stayed in the Trash: {} (some of what was in it went)
+“{}” è rimasto nel Cestino: {} (una parte del contenuto è già stata eliminata)
 
 “{}” wants to pair with this computer.
 “{}” richiede l’abbinamento a questo computer.
