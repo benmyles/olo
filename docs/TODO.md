@@ -52,54 +52,53 @@ something nobody here has is in "Blocked", with what it waits for.
   | Codex's verification of the last fix | 10 "blocking" (six where the last fixes weren't yet right, three small new ones, the message's numbers) and a nit: all fixed in one small pass the lead read alone | |
   | FIX rounds to COMMIT | 7 (Sol's 3, pi's 4); landed `f5332afbe`, 28 files, +1462/−290 | 4 (a design agreed again after the second); landed `b005682b0`, 22 files, +1713/−181 |
   | QA's findings on the landing | | |
-  1b0. [ ] **BUG-21: Activity's child menu misstates or hides what its
-     items did: Force Close on a tab already gone says it "wasn't
-     closed", with a raw window id; Stop says nothing when refused; a
-     stale list looks live** (QA finding 015 on BUG-1's landing,
-     `/var/tmp/olo-pair/qa/findings/015-already-gone-says-wasnt-closed.md`):
-     a child's tab closed on its own while its row's menu was open (as an
-     agent exiting does); Force Close then said: “Grandchild” wasn’t
-     closed: window window:01a22cb3-86f1-7451-937a-f16072d22e3b not found.
-     It says the opposite of what happened and shows Rex's raw message
-     (Rex answered 404; `close_said` puts any API error's message after
-     "wasn't closed"). Rex's "not found" for that window (`not_found`,
-     `window_not_found`, as `agentd/rex.rs` already reads them) is the
-     person's wish already met: Closed, nothing said (or "had already
-     closed"); a refusal is said in plain words, never an internal id (a
-     code Olo knows in its own words, another the generic sentence, the
-     raw reply in the log). And the menu stayed open after its row left
-     Activity, standing beside another row ("Agent child"): a row's menu
-     goes when its row does (BeOS: a menu follows its target).
-     With it, QA finding 016 (the same menu, the same kind: an outcome
-     not said; `/var/tmp/olo-pair/qa/findings/016-stop-refusal-silent.md`,
-     before BUG-1): Stop Subagent and Stop Subagent & Children say
-     nothing when the agents service refuses ("there is no matching
-     service record" reaches only the log, `hub.rs` ~6276 and ~6309, `if
-     !answer.ok { tracing::warn!(…) }`): the rows stay Working and the
-     tabs stay, so the person can't tell to try Force Close Tab. Each of
-     the menu's items says its outcome in the window it was chosen from,
-     in plain words, as Force Close now does.
-     And QA finding 017 (`…/017-gap-force-close-off-no-word.md`): while
-     Rex can't hear the agents service (its follow refused, retried),
-     Force Close Tab is off, as BUG-1 meant (a row can't be trusted
-     without a confirmed list), but nothing says why and every row still
-     says "Working" from the last list. Stale rows are said to be stale:
-     a quiet line in Activity while the follow is down ("Agents service
-     not answering: the list may be out of date"), its rows shown as of
-     then, so the item's being off has its reason on screen (the tab
-     strip's own close still works meanwhile).
-     And BUG-1's own check, `tools/dev/activity-close-check`, starts its
-     test desktop with no `--home`: a `tsession` without one keeps the
-     person's HOME and `~/.local/share` (only config, state and cache are
-     the session's), so the check's Rex reads and writes the person's
-     data; QA wouldn't run it for that (its pass on 62ba48178). A home of
-     its own in its scratch folder.
-     AGENT-NOTES, with it: the plain `olo-rex-link` (`target/debug`,
-     `target/release`, a release's `olo/bin`) is built without the
-     `agents` feature and holds no agents service; the service is the
-     static helper `apps/rex/build.rs` builds into
-     `target/rex-link/<triple>/release/olo-rex-link`. QA and the lead both
-     took the plain one's age for a stale build (2026-11-30).
+  1a0. [ ] **BUG-29: on an installed Olo, Activity never lists the
+     desktop's own agents** (Astra's spec review of BUG-21, `/var/tmp/olo-reviews/astra-ce2a2cb8b7/astra-review.md`, its
+     11; confirmed by the lead in the code): `apps/rex/src/activity_watch.rs`
+     `local_helper_path` prefers any sibling named `olo-rex-link` beside
+     Rex's binary, and every release puts the plain one there
+     (`tools/release.sh` copies every `target/release/olo-*` into
+     `olo/bin`), built without the `agents` feature: the local follow and
+     requests run it and it exits 126 ("built without agent support"),
+     so the local host's agents list never comes (remote hosts use the
+     carried static build and work). Agents operations use the
+     agents-capable helper (the embedded build), the sibling only through
+     an explicit override a fixture sets; test it as a release lays it
+     out.
+  1b0. [ ] **BUG-21: Activity's child menu says what its items did**
+     (QA 015, 016, 017 on BUG-1's landing; the first item made
+     spec-first, Ben 2026-11-30: Astra reviewed the lead's draft against
+     the tree before any code, `/var/tmp/olo-reviews/astra-ce2a2cb8b7/astra-review.md`). The review shows four items and two
+     dependencies, built one after another:
+     - **21a: Force Close's outcomes**: classify the close's answer before
+       its code is discarded (stale pin: nothing sent; can't send; a
+       refusal in plain translated words; lost after sending:
+       "couldn't confirm"); a "not found" is closed only on evidence the
+       whole window is gone on that connection (a fresh, complete view
+       without it, or a session list without the session), else a
+       refusal or unconfirmed; no internal id on screen (the fallback
+       title holds the service id: a neutral translated noun); "Force
+       Close Tab" into the English catalog.
+     - **21b: a row's menu follows its row**: the popup's handle kept in
+       its workspace and closed through it; a typed target (host
+       instance, session, record, window, block) checked against the
+       rows this workspace draws; a delayed close callback clearing only
+       its own instance; the cases in the review's table.
+     - **21c: the stale list says so** (with BUG-20, the feedback seen in a
+       short or narrow window): pending, unavailable, out of date and
+       disabled told apart, per host, by its label; cleared only by the
+       current follower's next full snapshot; the layout's room in a
+       short tile; no alarm from silence.
+     - **21d: Stop and Stop Tree say their outcome** (with BUG-15, the
+       reconnect pin through confirmation and dispatch): one result per
+       action from the structured reply (`stopped`, `failed`, `ended`,
+       `programs`), partial and unknown said as such, a stable
+       missing-record reason added to the reply's `data` (older helpers'
+       exact reply recognised), Force Close pointed to only for a
+       definitive miss with the row still there.
+     And `tools/dev/activity-close-check`: `--home` (and the XDG data,
+     state and cache paths) for `tsession start`, a real child and
+     grandchild, every request recorded in order (with 21a to 21d).
   1t. [~] **TEST-AUDIT: every existing test audited, the useless ones
      pruned** (Ben, 2026-11-30: "after this bugfix let's put a builder on
      auditing all the existing tests and cleaning them up and pruning
