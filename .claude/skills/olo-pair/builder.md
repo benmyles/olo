@@ -123,8 +123,12 @@ person's name, email and hostnames out of commits.
 ## Before you send READY
 
 1. `jato check -p PKG --all-targets` (or `jato diag FILE` between
-   edits), `jato clippy -p PKG --all-targets`, and `jato test -p PKG`
-   for each package you changed pass; `jato cargo fmt -p PKG`.
+   edits) and `jato clippy -p PKG --all-targets` for each package you
+   changed pass; `jato cargo fmt -p PKG`. Tests **always focused** (Ben,
+   2026-11-30): the fast tests of the packages you changed, and live
+   tests (real servers, processes, rendering, codecs) only for the area
+   you changed (`tools/dev/test-changed`); never the whole workspace's
+   suite for an item (`tools/dev/test-budget` is for before a release).
 2. Every new test failed before your fix: keep its failing output for
    the report (one plain `jato test -p PKG TESTNAME` on the old code: a
    changed binary is never replayed from jato's cache and a failure is

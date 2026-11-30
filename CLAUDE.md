@@ -483,8 +483,15 @@ are universal and non-negotiable:
        agent what landed (`tools/dev/pair qa land "WHAT LANDED"`, in the
        background), and, once a release's worth is in (a feature, or a
        batch of fixes), a release published in the background (below).
-  - **What the builder checks before `READY`:** `jato check`, `jato
-    clippy` and `jato test` for each package it changed, every new test
+  - **What the builder checks before `READY`:** `jato check` and `jato
+    clippy` for each package it changed, and its tests **focused on what
+    it changed** (Ben, 2026-11-30: "we shouldn't be doing a full suite of
+    live tests each time, we should only run live tests for the changed
+    area -- always focused"): the fast tests of the changed packages, and
+    live tests (real servers, processes, rendering, codecs: marked as
+    such) only for the area changed (`tools/dev/test-changed`, from
+    DEVLOOP-1); never the whole workspace's suite for an item (that runs
+    before a release: `tools/dev/test-budget`), every new test
     failing before the fix (its output kept); pictures of every window
     and state it touched, light and dark, at 1×, 1.5× and 2× (1.25× and
     1.75× where drawing depends on the scale), judged closely by itself
