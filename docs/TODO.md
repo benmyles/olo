@@ -709,8 +709,10 @@ something nobody here has is in "Blocked", with what it waits for.
       predecessor chain propagation (#35), inspect non-regular file type
       on inotify `CREATE` (#36), return op number from Sync All
       reservation (#37), bound `capture::save_to` against `MAX_CAPTURE`
-      (#39), move capture lock cleanup off UI thread (#40), check exact
-      `OLO_TEST_SKIP_BUS=1` (#41).
+      (#39), move capture lock cleanup off UI thread (#40); (#41, check
+      exact `OLO_TEST_SKIP_BUS=1`, is gone with the variable: the private-bus
+      tests skip, saying so, where no `dbus-daemon` is installed:
+      DEVLOOP-1, 2026-11-30).
     - Extra tests noted in `pool-hardening` R2/R3: three-copy drain test,
       private-bus takeover test for owner pinning, end-to-end Preferences
       restore under a live pool, wrapper login-child process group, and
