@@ -70,6 +70,32 @@ something nobody here has is in "Blocked", with what it waits for.
      (the lead and Astra), and Codex reads it. The host's live Token Pool
      (`olo-pool-host`, 17891/17892) is replaced only by a release's own
      step after a timed note, as always.
+  1a056. [ ] **POOL-HOST: a Rex host's Token Pool is its own, managed in
+     Rex** (Ben, 2026-11-30: "i want to get rid of the whole complex token
+     pool sharing between a rex host and a desktop token pool -- it's far
+     too complicated. instead, let's just let a rex host have its own token
+     pool configuration, and have the whole configuration and monitoring
+     etc all live inside the rex app (reusing maybe from a shared module or
+     something the appropriate token pool stuff). so that accounts are
+     managed separately and live on the rex host and need to be added in
+     e.g. a new \"Manage Host Token Pool\" or something"). After POOL-AGY
+     (both reshape the pool; POOL-AGY keeps its peer handling minimal, as
+     the sharing goes here). What goes: the desktop's pool and a host's
+     sharing accounts, credentials, quotas and activity between them (the
+     peer/host wire, the hosted gateway's use for it, the desktop Token
+     Pool app's host rows). What comes: each host's pool (`olo-pool-host`,
+     already the host's own service) holds its own accounts; Rex gets a
+     "Manage Host Token Pool" window per host (its accounts, adding and
+     signing one in on that host, quotas, health, activity), built from the
+     Token Pool app's pieces moved into a shared module rather than copied;
+     the desktop Token Pool app manages the desktop's own pool only. The
+     transition: a host that today uses accounts shared from the desktop
+     must not lose access on upgrade without being told; what it keeps or
+     is asked to add, said plainly in Rex. **This host's live pool serves
+     other projects' agents**: its upgrade waits until the person has added
+     its accounts (or they carry over), after the timed note. Spec-first
+     (the lead and Astra), Codex reads it; secrets, the wire, the host's
+     service.
   1a06. [ ] **BUG-37: Supervisor's look can stall for minutes behind one
      process** (DEVLOOP-1's measurements,
      `/var/tmp/olo-pair/builder/DEVLOOP-1-phase1.md`): `tick()` runs on its
