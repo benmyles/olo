@@ -52,19 +52,6 @@ something nobody here has is in "Blocked", with what it waits for.
   | Codex's verification of the last fix | 10 "blocking" (six where the last fixes weren't yet right, three small new ones, the message's numbers) and a nit: all fixed in one small pass the lead read alone | |
   | FIX rounds to COMMIT | 7 (Sol's 3, pi's 4); landed `f5332afbe`, 28 files, +1462/−290 | 4 (a design agreed again after the second); landed `b005682b0`, 22 files, +1713/−181 |
   | QA's findings on the landing | | |
-  1a0. [ ] **BUG-29: on an installed Olo, Activity never lists the
-     desktop's own agents** (Astra's spec review of BUG-21, `/var/tmp/olo-reviews/astra-ce2a2cb8b7/astra-review.md`, its
-     11; confirmed by the lead in the code): `apps/rex/src/activity_watch.rs`
-     `local_helper_path` prefers any sibling named `olo-rex-link` beside
-     Rex's binary, and every release puts the plain one there
-     (`tools/release.sh` copies every `target/release/olo-*` into
-     `olo/bin`), built without the `agents` feature: the local follow and
-     requests run it and it exits 126 ("built without agent support"),
-     so the local host's agents list never comes (remote hosts use the
-     carried static build and work). Agents operations use the
-     agents-capable helper (the embedded build), the sibling only through
-     an explicit override a fixture sets; test it as a release lays it
-     out.
   1a05. [ ] **DEVLOOP-1: the test suite under five minutes, and a fast dev
      loop** (Ben, 2026-11-30: "the test suite needs to run in <5 minutes.
      we can't have long race tests etc … making this all go faster and
@@ -14519,6 +14506,8 @@ people.
   meeting), which needs Slack's client to build against.
 
 ## Done (most recently finished first)
+
+- ~~**BUG-29: on an installed Olo, Activity never listed the desktop's own agents**~~ (done 2026-11-30, `90d4b7a80`; found by Astra's spec review of BUG-21). Rex took any `olo-rex-link` beside its binary before the agents-capable build it carries, and every release shipped the plain one there (exit 126 for everything a local host asks; `olo agent` through the bridge broke too). Rex now runs the build it carries (a fixture names its own with `OLO_REX_LINK_LOCAL`), told which server its control is on (`REX_SERVER_SOCKET`), written out off the window thread and published whole; a release no longer ships the plain helper, and fails to publish if the carried one is missing or answers 126. Built by the pi builder; Codex read it once (the server, the thread, the write-out, the check; its handover point is BUG-34). Left: BUG-34.
 
 - ~~**BUG-11: two Deletes at once could overwrite a Trash entry**~~ (done 2026-11-30, `b005682b0`; data loss, from Astra's first review of the screenshot notifications). A place in the Trash is reserved by an exclusively created record and the item moved in with a no-replace rename, so two Deletes of one name keep both; Tracker's moves across volumes copy into a private claimed stage on the destination's volume, publish it whole with a no-replace rename (one copy for any number of taken names) and remove from the source only what was copied and still matches; Move, Restore and Put Back never replace what is there; a 255-byte name can be trashed and put back; To-Do's list Delete and Undo go the same way. Built by the pi builder (DeepSeek V4.1 Flash); Codex Astra 6.2 read it three times (a cross-volume Move into a taken name deleting the folder there, a staging routine weaker than Tracker's own, a fallback looking up the wrong path), the design agreed again after the second. Left: BUG-22 to BUG-28.
 
