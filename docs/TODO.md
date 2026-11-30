@@ -23,6 +23,12 @@ something nobody here has is in "Blocked", with what it waits for.
   completed then pause further work"). Features stay where they are
   (Mail's assistant, the system apps' looks, everything not a defect);
   when the last bug is done, the builder and QA are paused and Ben told.
+  **Then (Ben, 2026-11-30, later): "change of plan: once the current in
+  flight stuff the builder is working on is done please pause all work on
+  olo".** BUG-1 is finished (read, reviewed, committed, pushed); then the
+  builder, QA and the desktop's stall catcher are stopped (their
+  conversations kept), and nothing else is started (not BUG-11's Astra
+  experiment, not a QA pass, not a release) until he says.
   1. [~] **BUG-1: a child tab's window outlives its agent and can't be
      removed** (Ben, 2026-11-30: "can you also stop the site preview
      rex agent it is stuck and i can't remove it … (another bug)"). The
