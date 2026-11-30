@@ -388,6 +388,15 @@ something nobody here has is in "Blocked", with what it waits for.
      `info`. The Trash's writers and Empty Trash serialized on a lock
      they share, the swap made recoverable, the stage kept while anything
      in it couldn't be restored.
+     More from Codex's read of BUG-36 (`/var/tmp/olo-reviews/astra-e084d281d3/astra-review.md`,
+     its 1, 2, 3, 5's second half, 6, 7): a `files` or `info` that is a
+     link is followed (open the containers by descriptor, refuse a link);
+     the count pass can follow a folder swapped for a link; a bind mount
+     inside a trashed folder is emptied through it (no crossing mounts);
+     a Restore during an in-place emptying can have its folder emptied at
+     home; two emptyings at once take each other's stage (and any
+     `.emptying…` name counts as one); a long name's put-back record name
+     can be too long.
   8l. [ ] **BUG-23: Tracker's cross-volume move deletes source children it
      never copied, and a FIFO hangs it** (the same review, 8's second half
      and its table; before BUG-11): `remove(from)` reads the source again
