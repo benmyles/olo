@@ -1,49 +1,92 @@
 #!/usr/bin/python3
 """The whole suite, every test forced to run, against the five-minute budget.
 
-  tools/dev/test-budget [--seconds N] [--keep]
+  tools/dev/test-budget [--seconds N] [--release] [--keep]
 
-Runs `jato test --workspace --no-fail-fast` with every test binary forced
-to run (JATO_CACHE_TESTS=0: no cached pass is replayed, and the run stays
-parallel — jato 1a4c03d), times it, and prints the slowest tests out of
+Builds the test binaries first (`jato test --workspace --no-run`, untimed:
+compiling is not the suite's time, and in a release's fresh checkout it is
+the minutes), then runs `jato test --workspace --no-fail-fast` with every
+test binary forced to run (JATO_CACHE_TESTS=0: no cached pass is replayed,
+and the run stays parallel — jato 1a4c03d), times the run, and prints the
+slowest tests out of
 libtest's own `--report-time` and the slowest binaries out of jato's log.
 It fails past the budget (five minutes: Ben, 2026-11-30, "the test suite
 needs to run in <5 minutes") or where the suite fails — but where the
-machine was too busy for a wall time to mean anything (a load average
-over 20 on its first figure: other agents' builds here, four evals of 360
-threads, headless Chromium), it says so plainly, lists what it can, and
-judges nothing.
+machine was too busy for a wall time to mean anything (more than one and
+a half times the cores running, sampled every second: other agents'
+builds here, four evals of 360 threads, headless Chromium), it says so
+plainly, lists what it can, and judges nothing.
 
-The builder runs it before a READY that touched tests (HACKING,
-"Testing"). Its output is kept under /var/tmp, never /tmp (which is
-memory).
+It runs before a release, in the release's own job — never per item: an
+item's run is `tools/dev/test-changed`, focused on what changed (Ben,
+2026-11-30: "we shouldn't be doing a full suite of live tests each time,
+we should only run live tests for the changed area -- always focused").
+Its output is kept under /var/tmp, never /tmp (which is memory).
 """
 import os
 import re
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
 repo = Path(__file__).resolve().parent.parent.parent
 budget = 300
 keep = "--keep" in sys.argv
+# (A release's own job runs the release profile's tests: what it built.)
+profile = ["--release"] if "--release" in sys.argv else []
 if "--seconds" in sys.argv:
     budget = int(sys.argv[sys.argv.index("--seconds") + 1])
 
 def load() -> str:
     return " ".join(Path("/proc/loadavg").read_text().split()[:3])
 
+build_log = Path(f"/var/tmp/olo-test-budget-{os.getpid()}.build")
 out = Path(f"/var/tmp/olo-test-budget-{os.getpid()}.out")
 jato_log = Path(f"/var/tmp/olo-test-budget-{os.getpid()}.jato.log")
 before = load()
+# (The load while it runs, every two seconds: jato runs test binaries at
+# once, and each binary's own threads, so a run's first minute is where
+# the machine is asked for the most — and a test that needs its seconds
+# is the one that breaks there.)
+cores = os.cpu_count() or 1
+peak = [float(before.split()[0])]
+peak_running = [0]
+stop = threading.Event()
+
+def sample() -> None:
+    while not stop.wait(1.0):
+        try:
+            fields = Path("/proc/loadavg").read_text().split()
+        except OSError:
+            continue
+        peak[0] = max(peak[0], float(fields[0]))
+        # (What was running *then*, not the minute's average: another
+        # agent's burst decays out of that one long after it ended.)
+        peak_running[0] = max(peak_running[0], int(fields[3].split("/")[0]))
+
+watcher = threading.Thread(target=sample, daemon=True)
+watcher.start()
+# (What it builds is not the suite's time: in a release's fresh checkout
+# that is minutes of compiling, and the budget is about the run.)
+build_began = time.monotonic()
+with build_log.open("w") as log:
+    built = subprocess.run(["jato", "test", *profile, "--workspace", "--no-run"],
+                           cwd=repo, stdout=log, stderr=subprocess.STDOUT)
+build = time.monotonic() - build_began
+if built.returncode:
+    print(f"test-budget: the test binaries don't build ({build:.1f} s; output {build_log})")
+    sys.exit(1)
 began = time.monotonic()
 with out.open("w") as log:
     run = subprocess.run(
-        ["jato", "test", "--workspace", "--no-fail-fast", "--", "-Z", "unstable-options", "--report-time"],
+        ["jato", "test", *profile, "--workspace", "--no-fail-fast", "--", "-Z", "unstable-options", "--report-time"],
         cwd=repo, env=dict(os.environ, JATO_CACHE_TESTS="0", JATO_LOG=str(jato_log)), stdout=log, stderr=subprocess.STDOUT,
     )
 wall = time.monotonic() - began
+stop.set()
+watcher.join(timeout=5)
 after = load()
 text = out.read_text(errors="replace")
 
@@ -55,7 +98,7 @@ for line in text.splitlines():
 slowest = sorted(((s, v, n) for n, (s, v) in times.items()), reverse=True)[:20]
 failed = sorted(n for n, (_, v) in times.items() if v == "FAILED")
 
-print(f"test-budget: {len(times)} tests, {wall:.1f} s wall (budget {budget} s), load {before} -> {after}")
+print(f"test-budget: {len(times)} tests, {wall:.1f} s to run (budget {budget} s; {build:.0f} s to build), load {before} -> {after}, running peaked at {peak_running[0]} of {cores} cores")
 print("slowest 20 tests:")
 for secs, verdict, name in slowest:
     print(f"  {secs:7.3f} s  {verdict:<7} {name}")
@@ -73,13 +116,14 @@ if failed:
     print(f"failed ({len(failed)}):")
     for name in failed:
         print(f"  {name}")
-busy = float(before.split()[0]) > 20 or float(after.split()[0]) > 20
+busy = peak_running[0] > cores * 1.5
 verdict = []
 if busy:
-    print(f"test-budget: the machine was too busy (load {before} -> {after}) for the {budget} s judgement to count; what is above is the tests' and binaries' own times")
+    print(f"test-budget: the machine was too busy ({peak_running[0]} running of {cores} cores) for the {budget} s judgement to count; what is above is the tests' and binaries' own times")
     if not keep:
         out.unlink(missing_ok=True)
         jato_log.unlink(missing_ok=True)
+        build_log.unlink(missing_ok=True)
     sys.exit(0 if not failed else 1)
 if wall > budget:
     verdict.append(f"over the {budget} s budget by {wall - budget:.0f} s")
@@ -88,7 +132,11 @@ if run.returncode and not failed:
 if verdict:
     print("test-budget: " + "; ".join(verdict) + f" (output {out})")
     sys.exit(1)
-print(f"test-budget: within the {budget} s budget" + ("" if failed else ", and green"))
+if failed:
+    print(f"test-budget: within the {budget} s budget, but {len(failed)} failing (output {out})")
+    sys.exit(1)
+print(f"test-budget: within the {budget} s budget, and green")
 if not keep:
     out.unlink(missing_ok=True)
     jato_log.unlink(missing_ok=True)
+    build_log.unlink(missing_ok=True)

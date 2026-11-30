@@ -28,6 +28,8 @@
 #     another system, a release may not start on Fedora at all), with
 #     Jato, in a target folder and a Jato cache of the release's own.
 #  3. Makes the files with tools/release.sh, in the same container.
+#  1b. The whole suite, every test forced to run, under five minutes, in
+#      this host's dev profile (the checkout being released).
 #  3b. The helper Rex carries for this machine is there, and answers for
 #     agents (tools/dev/rex-carried-check: an installed Olo's own agents
 #     run it).
@@ -110,6 +112,15 @@ git merge-base --is-ancestor "$SHA" origin/main || fail "HEAD ($SHA) isn't on or
 ROOT=$(tools/hooks/checkout-at "$SHA" "$WORK/src" 2>> "$LOG") || fail "couldn't check out $SHA (see $LOG)"
 cd "$ROOT"
 say "HEAD $SHA, on origin/main, checked out in $ROOT"
+
+step "1b. the suite, every test forced to run"
+# (The whole suite, under its five minutes, in the release's own checkout
+# and on this host, in the dev profile: a release is the one place it runs
+# (DEVLOOP-1). Jato restores what it built before, so this is about a
+# minute; the same suite in release inside the image would build every
+# test target again, close to a second release build.)
+SUITE=$(tools/dev/test-budget 2>> "$LOG") || fail "the suite is over five minutes, or failing (see $LOG)"
+say "$(printf '%s\n' "$SUITE" | grep -E '^test-budget: ' | tail -1)"
 
 step "2. the release build, in Fedora 44"
 $DOCKER build -q --build-arg UID="$(id -u)" --build-arg GID="$(id -g)" -t "$IMAGE" tools/release-image >> "$LOG" 2>&1 || fail "the build image couldn't be made"

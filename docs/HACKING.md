@@ -6613,16 +6613,32 @@ race.
 
 ### The suite's budget, and the loop
 
-`tools/dev/test-budget` runs the whole suite with every test forced to
-run (no cached pass replayed, and parallel), times it, prints the slowest
-tests and fails past five minutes (Ben, 2026-11-30: "the test suite needs
-to run in <5 minutes"). Run it before a READY that touched tests.
+`tools/dev/test-budget` builds the test binaries (untimed: compiling is
+not the suite's time), then runs the whole suite with every test forced to
+run (no cached pass replayed, and parallel), times the run, prints the
+slowest tests and fails past five minutes (Ben, 2026-11-30: "the test
+suite needs to run in <5 minutes"). It runs before a release, in the
+release's own checkout on this host and in the dev profile
+(`tools/publish-release.sh`'s step 1b, before the image is built) — never
+per item.
 
-While working: `jato test -p PACKAGE` for what changed, and a single
-named test (`jato test -p PACKAGE NAME`) to chase one; the workspace
-once, at READY. A deterministic test runs once — a loop of runs chases a
-flake actually seen, and then only that test, never a suite. No timing
-runs unless performance is the item's point.
+**An item's run is `tools/dev/test-changed [BASE]`**: it maps what changed
+(the working tree, and the commits since BASE, default HEAD) to its
+packages and modules, runs those packages' fast tests, and the live tests
+of the modules that changed, saying what it ran and why. Live — a real
+server, helper, daemon or desktop, rendering, a codec, a machine-wide read
+— is marked out of a package's default run:
+
+```rust
+#[ignore = "live: rex, a real server over sockets"]
+```
+
+so `jato test -p PACKAGE` is the fast tests alone (Ben, the same evening:
+"we shouldn't be doing a full suite of live tests each time, we should
+only run live tests for the changed area -- always focused"). A
+deterministic test runs once — a loop of runs chases a flake actually
+seen, and then only that test, never a suite. No timing runs unless
+performance is the item's point.
 
 Never open windows on the user's screen. `tools/dev/tsession` runs a
 headless app_server (offscreen, 2560×1600 device pixels at 2× by
