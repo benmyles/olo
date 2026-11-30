@@ -40,11 +40,11 @@ something nobody here has is in "Blocked", with what it waits for.
   reviewing its own model's work in BUG-11's case):
   | | BUG-1, Sol max | BUG-11, pi (Ben's endpoint) max |
   |---|---|---|
-  | plan rounds to GO | 1 (one part cut) | |
-  | ITEM → first READY | about 2 h 20 min | |
-  | lead's findings, round 1 | 1 (a nit) | |
-  | Codex's findings, round 1 | 11, "hold" | |
-  | Codex's findings, round 2 | 18, "hold": back twice, design re-agreed (cut to the essentials) | |
+  | plan rounds to GO | 1 (one part cut) | 1 (cut: Screenshot and the extras out) |
+  | ITEM → first READY | about 2 h 20 min | about 25 min (its plan made read-only beforehand) |
+  | lead's findings, round 1 | 1 (a nit) | 3 (Tracker's moves failing on a FUSE mount, a wrong FAT claim, a test of a copy routine of its own) |
+  | Codex's findings, round 1 | 11, "hold" | 10 and 11 smaller, "hold" for data loss (a cross-volume Move into a taken name deleted the folder there); 5 pre-existing filed (BUG-22 to BUG-26) |
+  | Codex's findings, round 2 | 18, "hold": back twice, design re-agreed (cut to the essentials) | 12 blocking and 6, "hold": a new staging routine weaker than Tracker's own; back twice, design re-agreed (reuse Tracker's staging and verified removal, the rollback dropped) |
   | Codex's findings, the cut (round 3) | 10, "hold": Sol stopped, a new pi builder takes BUG-1 over (Ben: "if any more fixes are needed for the sol builder's work let's spin up a new pi builder and have it finish") | |
   | Codex's findings, pi's takeover (round 4) | 16, "hold": the lead cut the new cache guard (BUG-17, BUG-18 filed) and sent the rest as one fix | |
   | Codex's findings, the takeover's fix (round 6) | 14, "hold": the lead named what blocks landing (regressions the last fixes made, the validator, the docs) and filed the rest (BUG-20) | |
