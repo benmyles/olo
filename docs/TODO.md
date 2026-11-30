@@ -50,21 +50,37 @@ something nobody here has is in "Blocked", with what it waits for.
      leave), then it is the builder's to root-cause and fix in Olo.
      Related: "Nothing may hold the desktop up, whatever the load"
      (Not started).
-  3. [ ] **BUG-3: a window switched to by Deskbar or ⌘Tab doesn't take
-     typing** (Ben, 2026-11-24; the entry under Not started).
-  4. [ ] **BUG-4: Rex: a tab switched to opens with text selected**
-     (Ben, 2026-11-24; the entry under Not started).
-  5. [ ] **BUG-5: an upgrade of Olo cuts the Token Pool's answers
-     mid-stream** (Ben, 2026-11-25; the entry under Not started).
-  6. [ ] **BUG-6: Rex: the forwarded SSH agent drops while QUIC stays
-     connected** (Ben, 2026-11-29; the entry under Not started, and the
-     auto-reforward follow-ups below).
-  7. [ ] **BUG-7: Terminal asks GitHub about each tab's branch once a
-     minute at rest** (the entry under Not started: idle must cost
-     nothing).
+  3. [ ] **QA-001-004: Tracker, from QA's first walk** (below, 9).
+  4. [ ] **BUG-7: Terminal asks GitHub about each tab's branch once a
+     minute at rest** (the entry under Not started, `apps/terminal/src/
+     git.rs`'s `github` thread: `PR_EVERY` 60 s with a token,
+     `PR_EVERY_ANON` 300 s without; idle must cost nothing).
+  5. [ ] **PAIR-2: the launcher and the watch** (below, 10): ahead of
+     the rest while what it fixes can tell an agent to do something
+     wrong.
+  6. [ ] **BUG-3b: a press on one of the kit's controls takes the
+     keyboard from a text field** (left of "A window switched to by
+     Deskbar or ⌘Tab takes typing at once", done 2026-11-24; its last
+     note): a button's or a check box's press, or a click on empty
+     space, lets the window's root take the keyboard, though
+     `tab_stop`'s note says a press leaves it where it was (BeOS's way):
+     controls keep it as their note says (`dispatch::mouse_down`),
+     after looking at every form that relies on a press ending an edit.
+  7. [ ] **BUG-6b: the forwarded SSH agent, what its fix left** (Ben,
+     2026-11-29; the fix landed, "Rex SSH agent auto-reforward — non-
+     critical Round 2 follow-ups" below): re-wake when Olo Passwords
+     unlocks, an ownership-checked `agent.sock` for two desktops on one
+     account, the hub-level end-to-end test.
   8. [ ] **BUG-8: the command key's Shift in a terminal** (the entry
-     under Not started).
-  9. [ ] **QA-001-004: Tracker, from QA's first walk** (2026-11-30, on
+     under Not started: a design across app_server and the apps, every
+     constraint it lists held; Codex reads it).
+  Checked and done before this queue (the lead's first list had them):
+  "A window switched to … takes typing at once" (2026-11-24; Ben to say
+  whether Chrome takes the typing now), "Rex: a tab switched to opens
+  with text selected" (2026-11-24), "An upgrade of Olo cuts the Token
+  Pool's answers mid-stream" (2026-11-25), and the SSH agent's
+  re-forwarding (2026-11-29).
+  9. **QA-001-004: Tracker, from QA's first walk** (2026-11-30, on
      update 8; files in `/var/tmp/olo-pair/qa/findings/`): 001 the
      Trash window calls itself "files" (Go ▸ Favorites offers to add
      "files"; its path field shows `~/.local/share/Trash/files` while
@@ -74,7 +90,7 @@ something nobody here has is in "Blocked", with what it waits for.
      rename that clashes throws away what was typed (after the alert's
      OK the field is gone), and its alert wears the information icon,
      not a warning's.
-  10. [ ] **PAIR-2: the launcher and the watch, from Codex's review**
+  10. **PAIR-2: the launcher and the watch, from Codex's review**
      (`/var/tmp/olo-reviews/astra-841a91d2ca/astra-review.md`, 30
      findings on `tools/dev/pair` and `tools/dev/follow`; 1 is fixed,
      3f888ea26; 10 and 14 went with the Agent Screen QA used). First:
