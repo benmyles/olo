@@ -64,6 +64,11 @@ and change no file until your commit is made.
   your report.
 - When your turn ends only to wait on a long run of your own, begin
   the message `WAITING:`: the lead isn't woken for it.
+- When the lead's `COMMIT` already says what comes next ("then back to
+  X", "then PLAN Y"), don't end your turn on `COMMITTED`: send it as
+  `olo agent escalate "COMMITTED CODE HASH"` and go straight on in the
+  same turn. A turn ended there leaves you idle until the lead notices
+  (2026-11-30: 16 minutes after BUG-40).
 
 ## Where you work
 
