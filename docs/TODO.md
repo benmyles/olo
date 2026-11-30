@@ -122,7 +122,15 @@ something nobody here has is in "Blocked", with what it waits for.
      `/var/tmp/olo-hs/nvidia-judder/catcher.py`, run there with Ben's
      leave), then it is the builder's to root-cause and fix in Olo.
      Related: "Nothing may hold the desktop up, whatever the load"
-     (Not started).
+     (Not started). The lead's catchers so far (3 h with the card idle;
+     `/var/tmp/olo-hs/nvidia-judder/lead-notes.md`): 23 dropped frames,
+     20 exactly one 40 Hz frame late, drawn in a median 10.3 ms against
+     about 2 ms of timed work; no Olo thread short of a processor, but
+     per-CPU kernel workers on CPU 2 (keep-core's kept core, where
+     app_server's loop and input thread run SCHED_RR) starved 40–50 ms
+     and the i915 flip worker blocked: a priority inversion to prove or
+     rule out (trace a drop on CPU 2; keep-core off or another core). A
+     CUDA/encode load during a catcher run is still owed by Ben.
   3. [ ] **QA-001-004: Tracker, from QA's first walk** (below, 9).
   3a. [ ] **QA-P: Preferences, from QA's pass on 659581e56** (2026-11-30;
      files in `/var/tmp/olo-pair/qa/findings/`): 005 Keyboard ▸ Shortcuts
