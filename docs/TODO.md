@@ -45,6 +45,7 @@ something nobody here has is in "Blocked", with what it waits for.
   | lead's findings, round 1 | 1 (a nit) | 3 (Tracker's moves failing on a FUSE mount, a wrong FAT claim, a test of a copy routine of its own) |
   | Codex's findings, round 1 | 11, "hold" | 10 and 11 smaller, "hold" for data loss (a cross-volume Move into a taken name deleted the folder there); 5 pre-existing filed (BUG-22 to BUG-26) |
   | Codex's findings, round 2 | 18, "hold": back twice, design re-agreed (cut to the essentials) | 12 blocking and 6, "hold": a new staging routine weaker than Tracker's own; back twice, design re-agreed (reuse Tracker's staging and verified removal, the rollback dropped) |
+  | Codex's findings, round 3 (the agreed design) | — | 12 "blocking", "hold": the lead took the real ones (a fallback looking up the staged copy instead of the target, Stop, wording, a hidden name) and filed the hardening against a process renaming the stage (BUG-27) and hard links (BUG-28) |
   | Codex's findings, the cut (round 3) | 10, "hold": Sol stopped, a new pi builder takes BUG-1 over (Ben: "if any more fixes are needed for the sol builder's work let's spin up a new pi builder and have it finish") | |
   | Codex's findings, pi's takeover (round 4) | 16, "hold": the lead cut the new cache guard (BUG-17, BUG-18 filed) and sent the rest as one fix | |
   | Codex's findings, the takeover's fix (round 6) | 14, "hold": the lead named what blocks landing (regressions the last fixes made, the validator, the docs) and filed the rest (BUG-20) | |
@@ -344,6 +345,27 @@ something nobody here has is in "Blocked", with what it waits for.
      `0xff` comes back as U+FFFD at a different path; carry `OsStr`
      through. `apps/screenshot/src/library.rs` ~270/~330 calls `put_back`
      on the UI thread (the responsiveness rule): to a worker.
+  8p. [ ] **BUG-27: Tracker's staged copy, hardened against a process
+     renaming it** (Codex Astra's last read of BUG-11, `/var/tmp/olo-reviews/astra-a35d774524/astra-review.md`, its 1, 2, 9
+     and 10): the stage is published through the claim's descriptor, but
+     copied into and cleaned up by its path, so a same-user process that
+     renames the stage aside and puts a directory at its name mid-copy can
+     get a partial copy published, or its own files removed by the
+     cleanup; most cleanup failures are silent (`Drop`); a stage made
+     `0700` isn't private on a FAT volume mounted with a permissive mask.
+     Copy and clean up through the claim's descriptor, say a cleanup
+     failure on every terminal path, check the claim's effective access
+     before writing. With them: a mixed Move counts a local copy's bytes
+     twice; the partial-removal error doesn't say when the record can no
+     longer be trusted.
+  8q. [ ] **BUG-28: a folder with hard links, moved across volumes, says
+     its source "couldn't all be removed"** (the same read, its 6):
+     `LocalSourceManifest`'s check compares each leaf's ctime, and
+     unlinking one name of an inode changes the other name's ctime, so the
+     second name reads as changed by someone else; the destination is
+     whole and the data safe, but the person is told of a partial failure.
+     Group a manifest's leaves by device and inode and account for the
+     worker's own unlinks, keeping the check for outside changes.
   8i. [ ] **BUG-19: `screens_sock::tests::lifecycle_cases_host_order_last_used_debounce_and_install_transition`
      fails now and then** (the pi builder's BUG-1 runs, 2026-11-30: 2
      failures in about 35 runs of `jato test -p olo-rex --bin olo-rex`,
