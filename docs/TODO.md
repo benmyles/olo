@@ -66,7 +66,8 @@ something nobody here has is in "Blocked", with what it waits for.
   | lead's findings, round 1 | 1 (a nit) | |
   | Codex's findings, round 1 | 11, "hold" | |
   | Codex's findings, round 2 | 18, "hold": back twice, design re-agreed (cut to the essentials) | |
-  | FIX rounds to COMMIT | (in hand) | |
+  | Codex's findings, the cut (round 3) | 10, "hold": Sol stopped, a new pi builder takes BUG-1 over (Ben: "if any more fixes are needed for the sol builder's work let's spin up a new pi builder and have it finish") | |
+  | FIX rounds to COMMIT | (in hand: pi's) | |
   | QA's findings on the landing | | |
   1a. [ ] **BUG-11: two Deletes at once can overwrite a Trash entry**
      (data loss; Astra #8 of the screenshot notifications' first review,
