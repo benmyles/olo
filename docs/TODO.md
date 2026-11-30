@@ -119,8 +119,13 @@ something nobody here has is in "Blocked", with what it waits for.
      and merges; (6) the pool's gateway rows and its twelve long sagas;
      (7) Rex's ssh pool table; (8) five helper-table cuts; (9)
      `docs/IGNORED-TESTS.md` current (111 of 234 ignored tests missing);
-     (10) review-named tests renamed. The survey of the rest goes on
-     read-only meanwhile, in `REST.md`'s order. 4,213 test
+     (10) review-named tests renamed. The survey of the rest finished at
+     15:00 (`SURVEY.md`): all 118 areas read, ~4,000 tests; the second
+     half found only 7 cuts, 3 fixes, 5 merges and 13 renames in ~2,500,
+     so the noise is in the first seven; `docs/IGNORED-TESTS.md` misses
+     105 of 212 ignored tests, so item 9 regenerates it from the tree
+     rather than patching it. The surveyor is stopped; its files stay in
+     `/var/tmp/olo-pair/builder/test-audit/`. 4,213 test
      functions in 944 files (most in rex-link 357, Rex 317, app_server
      303, system 219, kit 183, pool 182) and ~35 `tools/dev/*-check`
      scripts. First a read-only survey, started when BUG-1 lands, beside
