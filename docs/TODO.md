@@ -50,7 +50,7 @@ something nobody here has is in "Blocked", with what it waits for.
   | Codex's findings, pi's takeover (round 4) | 16, "hold": the lead cut the new cache guard (BUG-17, BUG-18 filed) and sent the rest as one fix | |
   | Codex's findings, the takeover's fix (round 6) | 14, "hold": the lead named what blocks landing (regressions the last fixes made, the validator, the docs) and filed the rest (BUG-20) | |
   | Codex's verification of the last fix | 10 "blocking" (six where the last fixes weren't yet right, three small new ones, the message's numbers) and a nit: all fixed in one small pass the lead read alone | |
-  | FIX rounds to COMMIT | 7 (Sol's 3, pi's 4); landed `f5332afbe`, 28 files, +1462/−290 | |
+  | FIX rounds to COMMIT | 7 (Sol's 3, pi's 4); landed `f5332afbe`, 28 files, +1462/−290 | 4 (a design agreed again after the second); landed `b005682b0`, 22 files, +1713/−181 |
   | QA's findings on the landing | | |
   1b0. [ ] **BUG-21: Activity's child menu misstates or hides what its
      items did: Force Close on a tab already gone says it "wasn't
@@ -138,19 +138,6 @@ something nobody here has is in "Blocked", with what it waits for.
      still covers the behaviour; the lead reads every cut, Codex the large
      ones (was a real guard lost?). The first item puts the rule in
      HACKING's Testing section.
-  1a. [~] **BUG-11: two Deletes at once can overwrite a Trash entry**
-     (data loss; Astra #8 of the screenshot notifications' first review,
-     2026-11-28, filed under "Screenshot notifications: follow-ups from
-     the Round 1 reviews"): "The shared Trash helper
-     (`crates/xdg/src/trash.rs`) picks a name by checking for absence,
-     then writes its info file without exclusive creation. Two processes
-     can choose the same slot before either moves its file. The second
-     rename replaces the first trashed file, so Restore cannot recover
-     both. Reserve the slot exclusively, retry name collisions, and use
-     a no-replace move into it." Screenshot's own Delete already does
-     (`O_EXCL` `.trashinfo`, `RENAME_NOREPLACE`, `EXDEV` copies into an
-     exclusively created file): the shared helper every app uses
-     (Tracker's Move to Trash among them) does the same.
   1b. [ ] **BUG-12: Rex's host tweaks can lose a host's own files**
      (data loss on another person's machine; "Rex server limits (the
      Host window's tweak): left by its reviews", below): "The older
@@ -14412,6 +14399,8 @@ people.
   meeting), which needs Slack's client to build against.
 
 ## Done (most recently finished first)
+
+- ~~**BUG-11: two Deletes at once could overwrite a Trash entry**~~ (done 2026-11-30, `b005682b0`; data loss, from Astra's first review of the screenshot notifications). A place in the Trash is reserved by an exclusively created record and the item moved in with a no-replace rename, so two Deletes of one name keep both; Tracker's moves across volumes copy into a private claimed stage on the destination's volume, publish it whole with a no-replace rename (one copy for any number of taken names) and remove from the source only what was copied and still matches; Move, Restore and Put Back never replace what is there; a 255-byte name can be trashed and put back; To-Do's list Delete and Undo go the same way. Built by the pi builder (DeepSeek V4.1 Flash); Codex Astra 6.2 read it three times (a cross-volume Move into a taken name deleting the folder there, a staging routine weaker than Tracker's own, a fallback looking up the wrong path), the design agreed again after the second. Left: BUG-22 to BUG-28.
 
 - ~~**BUG-1: a child tab's window outlived its agent and couldn't be removed**~~ (done 2026-11-30, `f5332afbe`; Ben: "can you also stop the site preview rex agent it is stuck and i can't remove it … (another bug)"). Activity's Force Close Tab closes the tab itself, on the connection its row was drawn from (it asked the agents service to Stop, which left the window open); a refusal, or an answer lost on the way, is said in the window it was chosen from. The agents service counts a child's window gone only on proof (Rex's acknowledgement, a validated view without the window, or a validated list without the session), never on a view that contradicts itself or an empty reply. `tools/dev/agents ensure-boards` opens boards only for live Claude, Codex and Antigravity children. Built by GPT-6.2 Sol, then by the pi builder (DeepSeek V4.1 Flash); Codex Astra 6.2 read it six times and verified the last fix once. Left: BUG-17 and BUG-18 (the service's startup shortcuts and cache freshness), BUG-14's note, BUG-19, BUG-20.
 
