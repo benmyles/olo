@@ -52,24 +52,29 @@ something nobody here has is in "Blocked", with what it waits for.
   | Codex's verification of the last fix | 10 "blocking" (six where the last fixes weren't yet right, three small new ones, the message's numbers) and a nit: all fixed in one small pass the lead read alone | |
   | FIX rounds to COMMIT | 7 (Sol's 3, pi's 4); landed `f5332afbe`, 28 files, +1462/−290 | 4 (a design agreed again after the second); landed `b005682b0`, 22 files, +1713/−181 |
   | QA's findings on the landing | | |
-  1a055. [ ] **POOL-AGY: Antigravity (agy) out of the Token Pool** (Ben,
+  1a055. [ ] **POOL-AGY-1: the Token Pool stops taking Antigravity** (Ben,
      2026-11-30, high priority: "please remove antigravity/agy support
      from token pool (it doesn't work properly with google)"). Next after
-     BUG-36. About 1,100 mentions in 27 files of `crates/pool` and
-     `apps/pool` (its provider, sign-in and capture, the gateway's routes
-     and the hosted gateway, likeness, import, hosts, peers, activity, the
-     model, the host's `olo-pool-host`), with Preferences' backup
-     (`apps/preferences/src/backup.rs`) and the Token Pool app's rows. A
-     vault that already holds an Antigravity account must still open and
-     its other accounts work: what is stored for agy is dropped or left
-     unread on purpose, said once, never a load failure; a peer or host on
-     an older build that still offers agy must not break the newer one.
-     Docs (HACKING, the Pool's book chapter) and the tests that only
-     existed for agy go with it (the audit's rule: cut, don't keep). It
-     holds secrets and speaks the pool's wire to other builds: spec-first
-     (the lead and Astra), and Codex reads it. The host's live Token Pool
-     (`olo-pool-host`, 17891/17892) is replaced only by a release's own
-     step after a timed note, as always.
+     BUG-36. Spec with Astra (`/var/tmp/olo-pair/items/POOL-AGY-1.md`, its
+     review `/var/tmp/olo-reviews/astra-afe28afb8b/astra-review.md`):
+     `Provider::SERVED` (Claude, Codex) drives all the pool does, offers
+     and shows; an agy account stays in the vault, dormant and unseen (no
+     vault write, rollback-safe); no Google traffic (`/agy/` 404, Cloud
+     Code hosts an opaque tunnel); Antigravity's setup put back
+     (`pool-agy.env`/`.sh`, the rc and fish blocks only where they are
+     exactly Olo's, the manifest's other entries kept, Codex's daemon not
+     restarted), the agents service's agy hook gone; carry and redeem
+     minimal; told once, durably. Codex reads it.
+  1a057. [ ] **POOL-AGY-2: Antigravity's code and data gone** (after
+     POOL-HOST, which removes the desktop–host wire it would otherwise
+     have to keep compatible): the variant and all Google code; the vault
+     pair and sidecar migrated (Astra's 1–3: filtered by account ID across
+     both files before typed decoding, the spending preference kept,
+     committed under the store lock before the notice, every read path);
+     captures, activity minutes, the CA companion pair (its 4: never the
+     shared CA); Backup's exclusions kept for old archives; Rex moves;
+     docs and words. Spec-first with Astra again (the wire part shrinks to
+     nothing once POOL-HOST is in).
   1a056. [ ] **POOL-HOST: a Rex host's Token Pool is its own, managed in
      Rex** (Ben, 2026-11-30: "i want to get rid of the whole complex token
      pool sharing between a rex host and a desktop token pool -- it's far
