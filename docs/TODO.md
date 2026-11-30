@@ -65,16 +65,6 @@ something nobody here has is in "Blocked", with what it waits for.
      exactly Olo's, the manifest's other entries kept, Codex's daemon not
      restarted), the agents service's agy hook gone; carry and redeem
      minimal; told once, durably. Codex reads it.
-  1a057. [ ] **POOL-AGY-2: Antigravity's code and data gone** (after
-     POOL-HOST, which removes the desktop–host wire it would otherwise
-     have to keep compatible): the variant and all Google code; the vault
-     pair and sidecar migrated (Astra's 1–3: filtered by account ID across
-     both files before typed decoding, the spending preference kept,
-     committed under the store lock before the notice, every read path);
-     captures, activity minutes, the CA companion pair (its 4: never the
-     shared CA); Backup's exclusions kept for old archives; Rex moves;
-     docs and words. Spec-first with Astra again (the wire part shrinks to
-     nothing once POOL-HOST is in).
   1a056. [ ] **POOL-HOST: a Rex host's Token Pool is its own, managed in
      Rex** (Ben, 2026-11-30: "i want to get rid of the whole complex token
      pool sharing between a rex host and a desktop token pool -- it's far
@@ -101,6 +91,16 @@ something nobody here has is in "Blocked", with what it waits for.
      its accounts (or they carry over), after the timed note. Spec-first
      (the lead and Astra), Codex reads it; secrets, the wire, the host's
      service.
+  1a057. [ ] **POOL-AGY-2: Antigravity's code and data gone** (after
+     POOL-HOST, which removes the desktop–host wire it would otherwise
+     have to keep compatible): the variant and all Google code; the vault
+     pair and sidecar migrated (Astra's 1–3: filtered by account ID across
+     both files before typed decoding, the spending preference kept,
+     committed under the store lock before the notice, every read path);
+     captures, activity minutes, the CA companion pair (its 4: never the
+     shared CA); Backup's exclusions kept for old archives; Rex moves;
+     docs and words. Spec-first with Astra again (the wire part shrinks to
+     nothing once POOL-HOST is in).
   1a06. [ ] **BUG-37: Supervisor's look can stall for minutes behind one
      process** (DEVLOOP-1's measurements,
      `/var/tmp/olo-pair/builder/DEVLOOP-1-phase1.md`): `tick()` runs on its
