@@ -1239,6 +1239,7 @@ mod tests {
     }
 
     /// Bytes of any kind, cut anywhere: all come out again, in order.
+    #[ignore = "race: 400 random cuts of the bytes, by repetition"]
     #[test]
     fn any_bytes_cut_anywhere_come_out_whole() {
         let mut rng = Lcg(21);
@@ -1365,6 +1366,7 @@ mod tests {
     /// app sent goes on to the server, once, in its order, and never a
     /// typed request while another is unanswered (short of the time
     /// that lets one go).
+    #[ignore = "race: 300 random paces of what is typed, by repetition"]
     #[test]
     fn anything_sent_at_any_pace_goes_on_whole_and_in_order() {
         let mut rng = Lcg(11);

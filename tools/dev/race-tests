@@ -1,0 +1,68 @@
+#!/usr/bin/python3
+"""The tests that prove a race by repetition or by real concurrency.
+
+  tools/dev/race-tests [PACKAGE…]        (default: every package with one)
+
+A test of that kind is marked out of the default run, its name telling
+what it guards:
+
+    #[ignore = "race: the store's lock is given up on, by repetition"]
+
+and HACKING ("Races") says when to run them: an item that touches that
+code, and its reviewer asks. A deterministic sibling — the same race
+forced by channels, a barrier, a held callback — stays in the default
+run, and a hang is fixed, never moved here.
+
+Each marked test is run through `jato test -p PACKAGE NAME -- --ignored`,
+so a failure names its test as usual (the names are long and are what
+tells which code each guards). Nothing else ignored is
+run: the measurements stay in `docs/IGNORED-TESTS.md`.
+"""
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+repo = Path(__file__).resolve().parent.parent.parent
+marker = re.compile(r'#\[ignore\s*=\s*"race: ([^"]*)"\]\s*(?:\n\s*#\[[^\]]*\]\s*)*\n\s*(?:pub )?(?:async )?fn (\w+)')
+
+def package_of(path: Path) -> str | None:
+    for parent in [path.parent, *path.parents]:
+        manifest = parent / "Cargo.toml"
+        if manifest.is_file():
+            text = manifest.read_text()
+            name = re.search(r'^name\s*=\s*"([^"]+)"', text, re.M)
+            return name.group(1) if name else None
+    return None
+
+found = []
+for path in sorted(repo.glob("**/*.rs")):
+    if "target" in path.parts or "vendor" in path.parts:
+        continue
+    text = path.read_text(errors="replace")
+    if "#[ignore" not in text or "race:" not in text:
+        continue
+    for why, name in marker.findall(text):
+        package = package_of(path)
+        if package:
+            found.append((package, name, why, path.relative_to(repo)))
+
+wanted = set(sys.argv[1:])
+if wanted:
+    found = [f for f in found if f[0] in wanted]
+if not found:
+    sys.exit("race-tests: no test is marked race: here" + (f" in {', '.join(sorted(wanted))}" if wanted else ""))
+
+print(f"race-tests: {len(found)} marked", flush=True)
+failed = []
+for package, name, why, path in found:
+    print(f"  {package} {name}  ({why})", flush=True)
+    began = subprocess.run(["jato", "test", "-p", package, name, "--", "--ignored"], cwd=repo)
+    if began.returncode:
+        failed.append((package, name, path))
+if failed:
+    print("\nrace-tests: failed:", flush=True)
+    for package, name, path in failed:
+        print(f"  {package} {name}  ({path})", flush=True)
+    sys.exit(1)
+print(f"race-tests: all {len(found)} passed", flush=True)

@@ -8,6 +8,10 @@ after the whole workspace's 1,546 other tests passed). Run one with
 `cargo test --release -p CRATE [--lib|--test T] -- --ignored --nocapture
 --exact PATH`, with what its row says set.
 
+Tests that prove a race by repetition or real concurrency are not here:
+they are marked `#[ignore = "race: …"]` and run with
+`tools/dev/race-tests` (HACKING, "Races, on request").
+
 Ways in that keep the person's session out of it:
 
 - **Private keyring** (`tools/dev/private-keyring start`, a fresh one
