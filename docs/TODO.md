@@ -53,7 +53,8 @@ something nobody here has is in "Blocked", with what it waits for.
   | QA's findings on the landing | | |
   1b0. [ ] **BUG-21: Activity's child menu misstates or hides what its
      items did: Force Close on a tab already gone says it "wasn't
-     closed", with a raw window id; Stop says nothing when refused** (QA finding 015 on BUG-1's landing,
+     closed", with a raw window id; Stop says nothing when refused; a
+     stale list looks live** (QA finding 015 on BUG-1's landing,
      `/var/tmp/olo-pair/qa/findings/015-already-gone-says-wasnt-closed.md`):
      a child's tab closed on its own while its row's menu was open (as an
      agent exiting does); Force Close then said: “Grandchild” wasn’t
@@ -77,6 +78,15 @@ something nobody here has is in "Blocked", with what it waits for.
      tabs stay, so the person can't tell to try Force Close Tab. Each of
      the menu's items says its outcome in the window it was chosen from,
      in plain words, as Force Close now does.
+     And QA finding 017 (`…/017-gap-force-close-off-no-word.md`): while
+     Rex can't hear the agents service (its follow refused, retried),
+     Force Close Tab is off, as BUG-1 meant (a row can't be trusted
+     without a confirmed list), but nothing says why and every row still
+     says "Working" from the last list. Stale rows are said to be stale:
+     a quiet line in Activity while the follow is down ("Agents service
+     not answering: the list may be out of date"), its rows shown as of
+     then, so the item's being off has its reason on screen (the tab
+     strip's own close still works meanwhile).
   1t. [~] **TEST-AUDIT: every existing test audited, the useless ones
      pruned** (Ben, 2026-11-30: "after this bugfix let's put a builder on
      auditing all the existing tests and cleaning them up and pruning
