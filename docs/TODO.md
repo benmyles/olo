@@ -521,6 +521,11 @@ something nobody here has is in "Blocked", with what it waits for.
      conversation; `pair status` doesn't list the builder beside; and a
      pi agent's turn end never reaches the lead unless it escalates (the
      surveyor's PLAN sat unseen on its screen).
+     And a way for QA to start agents only inside its private test world
+     (its deny list rightly refuses `olo agent start`, so BUG-29's pass
+     couldn't list a local agent in Activity): a wrapper that refuses
+     unless the private Rex socket and agents folder are set, allowed
+     where the bare command isn't.
   11. Then the rest of the bugs below, as the lead sorts them out of the
      reviews' leftovers, QA's findings as they come; then features. Not
      resumed, by Ben's word: the old builders' trees
