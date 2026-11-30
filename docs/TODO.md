@@ -65,6 +65,24 @@ something nobody here has is in "Blocked", with what it waits for.
      exactly Olo's, the manifest's other entries kept, Codex's daemon not
      restarted), the agents service's agy hook gone; carry and redeem
      minimal; told once, durably. Codex reads it.
+  1a0555. [ ] **BUG-39: the person's own read-only folder can't be moved or
+     trashed on its own disk** (QA 027, blocks work:
+     `/var/tmp/olo-pair/qa/findings/027-read-only-folder-cant-be-trashed-or-moved.md`).
+     A `0555` folder of the person's own: ⌘⌫ says "An error occurred while
+     moving “HomeRO” to the Trash: “HomeRO”: Permission denied (os error
+     13)", and so does a drag into a sibling folder. The kernel's rule:
+     moving a folder to another parent needs it writable (its `..`
+     changes). Older than BUG-36. One rename helper for every place Tracker
+     moves a folder to another parent on the same disk: Move, Move to
+     Trash, Restore from the Trash, and Empty Trash's put-back (BUG-36's
+     `put_back` meets the same rule for a `0555` folder that stayed, which
+     then waits in its stage instead of the Trash). It opens the folder by
+     descriptor (`O_NOFOLLOW`), and only when it is the person's own adds
+     the owner's write bit, renames, and puts its own mode back (on
+     failure too). Another user's folder gets a plain sentence (read-only,
+     not yours), never the name twice and "(os error 13)". The
+     cross-volume Move's removal of the source goes through BUG-36's walk
+     (check it does). Next after POOL-AGY-1.
   1a056. [ ] **POOL-HOST: a Rex host's Token Pool is its own, managed in
      Rex** (Ben, 2026-11-30: "i want to get rid of the whole complex token
      pool sharing between a rex host and a desktop token pool -- it's far
