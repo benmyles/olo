@@ -54,6 +54,7 @@ something nobody here has is in "Blocked", with what it waits for.
   | ITEM → first READY | about 2 h 20 min | |
   | lead's findings, round 1 | 1 (a nit) | |
   | Codex's findings, round 1 | 11, "hold" | |
+  | Codex's findings, round 2 | 18, "hold": back twice, design re-agreed (cut to the essentials) | |
   | FIX rounds to COMMIT | (in hand) | |
   | QA's findings on the landing | | |
   1a. [ ] **BUG-11: two Deletes at once can overwrite a Trash entry**
