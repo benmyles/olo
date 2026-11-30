@@ -138,6 +138,24 @@ something nobody here has is in "Blocked", with what it waits for.
   8. [ ] **BUG-8: the command key's Shift in a terminal** (the entry
      under Not started: a design across app_server and the apps, every
      constraint it lists held; Codex reads it).
+  8d. [ ] **BUG-14: a partial creation reply can get an existing window
+     closed** (Codex Astra, BUG-1's second round, its 2b,
+     `/var/tmp/olo-reviews/astra-c568e87037/astra-review.md`): in
+     `crates/rex-link/src/agentd/ops.rs` (~2085), a `session.new_window`
+     reply with a window id and no block id is answered by closing that
+     window; a reply naming the lead's own window (or any window that
+     existed before) closes it. Never close a window that existed before
+     the request (the parent's, or any in the session's last view); when
+     ownership is unsure, report the id for recovery. Test: a malformed
+     reply naming the lead dispatches no close.
+  8e. [ ] **BUG-15: Stop and Stop Tree from an old Activity menu can
+     reach a replacement service** (Codex 5's second half, the same
+     review): they take the host pin apart from the row's snapshot
+     (`apps/rex/src/ui.rs` ~6467), and the local host check accepts the
+     same instance across reconnects (`hub.rs` ~16846): an open menu can
+     send Stop to a restored server that knows the same window id. Carry
+     the connection generation from the row to the dispatch, as BUG-1
+     does for Force Close Tab.
   8c. [ ] **BUG-13: `olo-logs --print --follow` holds its lines back**
      (the lead, 2026-11-30, on the person's desktop, for BUG-2's
      catcher): following `--query '"a frame dropped"' --level warning
