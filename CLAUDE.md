@@ -381,11 +381,13 @@ are universal and non-negotiable:
       every item before its commit, every push and release, what the QA
       agent tests, and every decision on what it finds.
     - **Builder:** the **pi** harness, on an OpenAI-compatible endpoint
-      of Ben's at **`max` thinking with a 500k context** (Ben,
-      2026-11-30: "i want the builder to change to using the pi agent
-      harness … use max for the reasoning level and 500k token
-      context"; the model has a 1M window, so 500k leaves room behind
-      it). Its endpoint, model and key are this host's and never the
+      of Ben's at **`max` thinking with a 768k context and up to 256k
+      out** (Ben, 2026-11-30: "i want the builder to change to using the
+      pi agent harness … use max for the reasoning level"; then "the max
+      out tokens needs to be 256k to handle the large reasoning outputs"
+      and "change the context window to 768k"; the model's window is
+      1M, and 768,000 with a 262,144-token reply and pi's 32k reserve
+      fits under 1M however it is counted). Its endpoint, model and key are this host's and never the
       repository's, which is public: `~/.config/olo-pair/pi-builder.json`
       and the key in a file of its own beside it, read from Olo
       Passwords (`olo op read`), given to pi by a `!cat` at each request
