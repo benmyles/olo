@@ -3440,6 +3440,17 @@ struct AgentWatcher {
     cancel: tokio::sync::watch::Sender<bool>,
 }
 
+/// How long to wait before trying a host again after `attempt` failures:
+/// 1 s, 2 s, 4 s, 8 s, then 15 s — or `OLO_REX_RETRY_MS` where a test sets
+/// it, its cases about the states a cut and a return leave, not about
+/// sitting through those seconds (DEVLOOP-1).
+fn reconnect_backoff(attempt: u32) -> Duration {
+    if let Some(ms) = std::env::var("OLO_REX_RETRY_MS").ok().and_then(|v| v.parse().ok()) {
+        return Duration::from_millis(ms);
+    }
+    Duration::from_secs((1u64 << attempt.min(4)).min(15))
+}
+
 /// Pure bounded backoff policy for automatic SSH agent re-forwarding:
 /// - If the previous channel stayed healthy for >= 10 s, recover promptly (250 ms)
 ///   and reset failure backoff to 1 s.
@@ -11185,7 +11196,7 @@ usage: olo sync PATH [--from-host | --to-host | --two-way] [--mirror] [--shallow
                 }
             }
 
-            let backoff = Duration::from_secs((1u64 << attempt.min(4)).min(15));
+            let backoff = reconnect_backoff(attempt);
             tokio::select! { _ = tokio::time::sleep(backoff) => {}, _ = retry.notified() => {} }
         }
     }

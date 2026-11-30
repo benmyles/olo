@@ -467,7 +467,9 @@ mod tests {
         assert!(matches!(result, Err(RexError::Closed(_))));
     }
 
-    #[tokio::test]
+    /// (A clock of the test's own: the 30 s a stalled transfer waits are
+    /// driven to their end at once, never sat through — DEVLOOP-1.)
+    #[tokio::test(start_paused = true)]
     async fn stalled_transfer_times_out_in_both_directions() {
         async fn stream() -> (BytesDataStream<tokio::io::DuplexStream>, tokio::io::DuplexStream) {
             let (client, peer) = tokio::io::duplex(256);

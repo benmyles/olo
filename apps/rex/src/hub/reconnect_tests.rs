@@ -1207,6 +1207,9 @@ fn fixture(case: &str) {
             .env("XDG_STATE_HOME", dir.join("state-home"))
             .env("TMPDIR", &dir)
             .env("REX_SERVER_SOCKET", dir.join("rex.sock"))
+            // (These cases are about the states a cut and a return leave,
+            // not about the seconds a retry waits: 1 s, 2 s, 4 s, 8 s.)
+            .env("OLO_REX_RETRY_MS", "50")
             .env("OLO_REX_RECONNECT_CASE", case)
             .current_dir(&dir);
         if let Some(path) = std::env::var_os("LD_LIBRARY_PATH") {

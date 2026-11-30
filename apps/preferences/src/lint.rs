@@ -342,8 +342,31 @@ fn ui_lint_the_palm_trainer() {
     let mut lint = Lint::new();
     fresh();
     let mut found = Vec::new();
+    // (Every state at the smallest screen every window must fit, and the
+    // steps of their own — the introduction, the training, the summary,
+    // the try — at the person's too: an exercise's twelve states are one
+    // layout with other words, and 12 × 6 × 2 windows took 8 s of the
+    // suite's time for the same finding — DEVLOOP-1.)
     for (w, h) in [(1280.0, 800.0), (1512.0, 982.0)] {
         for (name, step, v) in crate::palm_trainer::lint_states() {
+            let an_exercise = matches!(
+                step,
+                crate::palm_trainer::Step::RestPalms
+                    | crate::palm_trainer::Step::EdgeLeft
+                    | crate::palm_trainer::Step::EdgeRight
+                    | crate::palm_trainer::Step::TypeWithPalms
+                    | crate::palm_trainer::Step::Point
+                    | crate::palm_trainer::Step::Scroll
+                    | crate::palm_trainer::Step::Taps
+                    | crate::palm_trainer::Step::Clicks
+                    | crate::palm_trainer::Step::PointWithPalm
+                    | crate::palm_trainer::Step::LowPalm
+                    | crate::palm_trainer::Step::ThumbClicks
+                    | crate::palm_trainer::Step::Shirt
+            );
+            if an_exercise && (w, h) != (1280.0, 800.0) {
+                continue;
+            }
             let options = WindowOptions::new("Train for Your Palm", w, h).fullscreen();
             for f in lint.window(&options, move |cx| crate::palm_trainer::TrainerWindow::for_lint(step, v, cx)) {
                 found.push(olo_kit::lint::Found { text: format!("{w}×{h}, {name}: {}", f.text), ..f });

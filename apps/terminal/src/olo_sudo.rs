@@ -513,6 +513,9 @@ exit 1
         out: UnixStream,
         dir: PathBuf,
         asked: std::thread::JoinHandle<bool>,
+        /// The sensor folder is the test's own (it made it, as
+        /// `sudo::Approval` holds one): nothing gives it up but the test.
+        sensor_held: bool,
     }
 
     impl Window {
@@ -531,12 +534,20 @@ exit 1
             std::fs::write(&sudo, STAND_IN).unwrap();
             std::fs::set_permissions(&sudo, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
             // (The stand-in reads these; tests in one process share them,
-            // so each sets its own before its checks start.)
+            // so each window says all of them: what it doesn't set is
+            // cleared, or a case that ran before it would say what this
+            // one is — a face where it asks for none, a listening that
+            // never gives up.)
             // SAFETY: the tests that set them run one at a time (TESTS).
             unsafe {
+                for knob in ["OLO_TEST_FACE", "OLO_TEST_NO_FINGER", "OLO_SUDO_APPROVED"] {
+                    std::env::remove_var(knob);
+                }
                 std::env::set_var("OLO_TEST_DIR", &dir);
-                std::env::set_var("OLO_TEST_LISTEN", "40");
-                std::env::remove_var("OLO_TEST_NO_FINGER");
+                // (Half a second's listening, not four: the give-up is a
+                // state the test waits for, not seconds it sits through —
+                // DEVLOOP-1. A case that is about the wait sets its own.)
+                std::env::set_var("OLO_TEST_LISTEN", "5");
                 for (k, v) in env {
                     std::env::set_var(k, v);
                 }
@@ -546,7 +557,7 @@ exit 1
             }
             let (ours, theirs) = UnixStream::pair().unwrap();
             let asked = std::thread::spawn(move || matches!(ask(&sudo, theirs, &[OsString::from("true")], false), Outcome::Yes));
-            let mut w = Window { lines: BufReader::new(ours.try_clone().unwrap()).lines(), out: ours, dir, asked };
+            let mut w = Window { lines: BufReader::new(ours.try_clone().unwrap()).lines(), out: ours, dir, asked, sensor_held: approved };
             assert!(matches!(w.next(), Ask::Begin { .. }));
             if approved {
                 w.reply(Reply::Approved);
@@ -578,8 +589,15 @@ exit 1
 
         fn finish(self) -> bool {
             let ok = self.asked.join().unwrap();
-            // The first check, left listening, gives up on its own.
-            std::thread::sleep(std::time::Duration::from_millis(4500));
+            // (The first check, left listening, gives up on its own: it
+            // lets the sensor folder go when it does — waited for, with a
+            // deadline, never sat through.)
+            let sensor = self.dir.join("sensor");
+            let began = std::time::Instant::now();
+            while !self.sensor_held && sensor.exists() {
+                assert!(began.elapsed() < std::time::Duration::from_secs(30), "the first check never let the sensor go ({})", sensor.display());
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
             let _ = std::fs::remove_dir_all(&self.dir);
             ok
         }
