@@ -5635,6 +5635,7 @@ your own picture
 “{}” couldn't be shown in Tracker. {}
 “{}” couldn't be written. {}
 “{}” couldn't be written: {}
+“{}” couldn’t be put in place: {} Its copy is at “{}”, and couldn’t be removed: {}
 “{}” doesn’t say where its packages are (no baseurl, metalink or mirrorlist).
 “{}” has no sessions.
 “{}” has no terminals.
@@ -5680,6 +5681,7 @@ your own picture
 “{}” repeats. Delete only this one, or every one of them?
 “{}” wants to pair with this computer.
 “{}” wants you to sign in before it lets anything through. Click to open its sign-in page.
+“{}” was copied to “{}”, but what it came from, “{}”, couldn’t all be removed: {}
 “{}” wasn’t closed: the list changed since you opened the menu. Try again.
 “{}” wasn’t closed: {}.
 “{}”, made {}{}. What's checked comes back:

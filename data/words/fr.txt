@@ -16697,3 +16697,9 @@ Heure « {} » non reconnue. Essayez 14:30 ou 2:30 PM.
 
 ⌘ Command (the Super key)
 ⌘ Commande (touche Super)
+
+“{}” was copied to “{}”, but what it came from, “{}”, couldn’t all be removed: {}
+« {} » a été copié vers « {} », mais ce dont il venait, « {} », n’a pas pu être entièrement supprimé : {}
+
+“{}” couldn’t be put in place: {} Its copy is at “{}”, and couldn’t be removed: {}
+« {} » n’a pas pu être mis en place : {} Sa copie est dans « {} » et n’a pas pu être supprimée : {}

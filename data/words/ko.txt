@@ -16578,3 +16578,9 @@ Tracker에서 ‘{}’ 항목을 표시할 수 없습니다. {}
 
 ⌘ Command (the Super key)
 ⌘ Command (Super 키)
+
+“{}” was copied to “{}”, but what it came from, “{}”, couldn’t all be removed: {}
+‘{}’을(를) ‘{}’에 복사했지만, 원본인 ‘{}’을(를) 모두 제거할 수 없습니다: {}
+
+“{}” couldn’t be put in place: {} Its copy is at “{}”, and couldn’t be removed: {}
+‘{}’을(를) 제자리에 둘 수 없습니다: {} 복사본이 ‘{}’에 있으며 제거할 수 없습니다: {}

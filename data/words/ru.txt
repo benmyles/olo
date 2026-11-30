@@ -16935,3 +16935,9 @@ StyledEdit не может прочитать изображение «{}».
 
 ⌘ Command (the Super key)
 ⌘ Command (клавиша Super)
+
+“{}” was copied to “{}”, but what it came from, “{}”, couldn’t all be removed: {}
+«{}» скопировано в «{}», но откуда оно пришло, «{}», удалить полностью не удалось: {}
+
+“{}” couldn’t be put in place: {} Its copy is at “{}”, and couldn’t be removed: {}
+Не удалось поместить «{}» на место: {} Копия находится в «{}», удалить её не удалось: {}

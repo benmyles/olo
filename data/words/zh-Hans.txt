@@ -16578,3 +16578,9 @@ other: “{}”和另外 {n} 个程序仍在此窗口中运行。仍要关闭吗
 
 ⌘ Command (the Super key)
 ⌘ Command（Super 键）
+
+“{}” was copied to “{}”, but what it came from, “{}”, couldn’t all be removed: {}
+“{}”已复制到“{}”，但无法完全删除它的来源“{}”：{}
+
+“{}” couldn’t be put in place: {} Its copy is at “{}”, and couldn’t be removed: {}
+无法将“{}”放到位置：{} 副本位于“{}”，且无法删除：{}

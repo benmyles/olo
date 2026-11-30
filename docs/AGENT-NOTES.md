@@ -1105,6 +1105,33 @@ folder), which is also how to see none is left. Its pictures name the
 machine (Tracker's disk, a terminal's prompt and title): crop or mask
 before one leaves it.
 
+### A move that never replaces: what a link does, and which file systems can't (2026-11-30, BUG-11)
+
+- **`std::fs::hard_link` is `link(2)`, and on Linux that does not follow a
+  symlink**: the new name is a link to the same symlink (measured: same
+  inode, `readlink` gives the target). **Python's `os.link` default is not
+  one to rely on**: on this machine's `/usr/bin/python3` (3.14.10)
+  `os.link(link, new)` follows the symlink, while Codex read CPython 3.13's
+  `posixmodule.c` as calling plain `link` when both paths are given; with
+  `follow_symlinks=False` it keeps the symlink here (measured). A test
+  written in Python must say so, or it proves the opposite of what Rust
+  does. (Olo's Trash no longer links at all: see the fallback below.)
+- **Which file systems here can rename without replacing**
+  (`renameat2(RENAME_NOREPLACE)`): btrfs (`/var/tmp`), tmpfs (`/dev/shm`)
+  and ramfs all can — a name taken is `EEXIST`, for a file or a folder; vfat
+  can too (Codex, Linux's `namei_vfat.c`) and has no hard links at all. One
+  that can't answers `EINVAL` (the flag isn't supported), `ENOSYS` (no
+  `renameat2`) or `EOPNOTSUPP`. None is reachable here without root: a loop
+  mount in a user namespace says "failed to setup loop device", and
+  `fuse2fs` won't write for me. So `olo_xdg::file`'s fallback (the name seen
+  free, then renamed) has no test here, and which error enters it is read in
+  review — say so rather than pretend a test covers it.
+- **A Trash test never sets `XDG_DATA_HOME` in its own process** (tests in a
+  binary run side by side, and it would move the person's Trash under the
+  others): `olo_xdg::trash`'s `move_to_trash_in` takes the Trash's path, so
+  each test has its own under /var/tmp. Only `move_to_trash`,
+  `move_to_trash_in`'s wrapper, reads the real one.
+
 ## Measuring
 
 - **Which programs have a maker's libraries loaded: `/proc/PID/maps`.**
@@ -4893,3 +4920,15 @@ above is of the days before). What met:
 - Lock-ordering races between two lock steps can be tested deterministically
   without production hooks by holding the contested mutex (e.g. a pool's lock)
   at the exact point where the code under test waits on it.
+
+**Sizes and words while a tree is uncommitted** (2026-11-30, BUG-11's last pass):
+- `git diff <commit> -- PATH` reads an *untracked* file as deleted, so a size
+  claim measured that way counted the new `crates/xdg/src/file.rs` as −42
+  lines instead of +81 (Codex caught it in review). `git add -N PATH` first,
+  or count the file itself.
+- A catalog in `data/words` that is behind `en.txt` (the translations are
+  still under way: `words gather --write` found 442 missing words on
+  2026-11-30) makes `words merge LANG` refuse, since it wants every word of
+  `en.txt`. Add one new word by appending its block to each catalog by hand
+  (the reader doesn't care about order; the next merge rewrites it in
+  `en.txt`'s), and check it parses with `jato test -p olo-kit-base words`.

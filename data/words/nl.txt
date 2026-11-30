@@ -16697,3 +16697,9 @@ Kies een app met ↑↓.
 
 ⌘ Command (the Super key)
 ⌘ Command (de Super-toets)
+
+“{}” was copied to “{}”, but what it came from, “{}”, couldn’t all be removed: {}
+‘{}’ is gekopieerd naar ‘{}’, maar waar het vandaan kwam, ‘{}’, kon niet helemaal worden verwijderd: {}
+
+“{}” couldn’t be put in place: {} Its copy is at “{}”, and couldn’t be removed: {}
+‘{}’ kon niet op zijn plaats worden gezet: {} De kopie staat in ‘{}’ en kon niet worden verwijderd: {}

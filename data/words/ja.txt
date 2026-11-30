@@ -16578,3 +16578,9 @@ other: このウィンドウで「{}」とほか{n}個のプログラムが実�
 
 ⌘ Command (the Super key)
 ⌘ Command（Superキー）
+
+“{}” was copied to “{}”, but what it came from, “{}”, couldn’t all be removed: {}
+「{}」を「{}」にコピーしましたが、コピー元の「{}」をすべて削除できませんでした：{}
+
+“{}” couldn’t be put in place: {} Its copy is at “{}”, and couldn’t be removed: {}
+「{}」を所定の位置に置けませんでした：{} コピーは「{}」にあり、削除できませんでした：{}

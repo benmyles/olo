@@ -16697,3 +16697,9 @@ other: इस विंडो में “{}” और {n} अन्य प्�
 
 ⌘ Command (the Super key)
 ⌘ Command (Super कुंजी)
+
+“{}” was copied to “{}”, but what it came from, “{}”, couldn’t all be removed: {}
+“{}” को “{}” में कॉपी किया गया, लेकिन जहाँ से यह आया, “{}”, वह पूरा नहीं हटाया जा सका: {}
+
+“{}” couldn’t be put in place: {} Its copy is at “{}”, and couldn’t be removed: {}
+“{}” को उसकी जगह नहीं रखा जा सका: {} इसकी कॉपी “{}” में है और हटाई नहीं जा सकी: {}

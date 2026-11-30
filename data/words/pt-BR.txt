@@ -16697,3 +16697,9 @@ Entre em “{}” para poder navegar. Clique para abrir a página de login da re
 
 ⌘ Command (the Super key)
 ⌘ Command (tecla Super)
+
+“{}” was copied to “{}”, but what it came from, “{}”, couldn’t all be removed: {}
+“{}” foi copiado para “{}”, mas de onde veio, “{}”, não pôde ser todo removido: {}
+
+“{}” couldn’t be put in place: {} Its copy is at “{}”, and couldn’t be removed: {}
+Não foi possível colocar “{}” no lugar: {} A cópia está em “{}” e não pôde ser removida: {}

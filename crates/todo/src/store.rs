@@ -259,19 +259,19 @@ pub fn change_list(root: &Path, was: Option<&List>, list: &List) -> io::Result<(
 }
 
 /// A list's folder moved to the Trash (where Tracker puts it back from):
-/// where it went.
+/// where it went. (A place reserved for it alone: never over another, and an
+/// id that isn't one name — empty, "..", a slash — refused before a path is
+/// made from it.)
 pub fn trash_list(root: &Path, id: &str) -> io::Result<PathBuf> {
-    let dir = root.join(id);
-    let (target, info) = olo_xdg::trash::trash_slot(&dir)?;
-    std::fs::rename(&dir, &target).inspect_err(|_| {
-        let _ = std::fs::remove_file(&info);
-    })?;
-    Ok(target)
+    olo_xdg::trash::check_name(id)?;
+    olo_xdg::trash::move_to_trash(&root.join(id))
 }
 
-/// A list's folder brought back from where `trash_list` put it.
+/// A list's folder brought back from where `trash_list` put it: never over a
+/// folder that has its id now (nor from an id that isn't one name).
 pub fn untrash_list(root: &Path, id: &str, from: &Path) -> io::Result<()> {
-    std::fs::rename(from, root.join(id))?;
+    olo_xdg::trash::check_name(id)?;
+    olo_xdg::file::rename_new(from, &root.join(id))?;
     if let Ok((_, info)) = olo_xdg::trash::trash_origin(from) {
         let _ = std::fs::remove_file(info);
     }

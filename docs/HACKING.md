@@ -20069,14 +20069,62 @@ shown and the Collector; after a re-exec it scans again and goes back.
 Test against a fixture home (`fallocate` files under /var/tmp) with
 `tsession run NAME HOME=… target/debug/olo-disk-usage DIR`.
 
-The freedesktop Trash helpers Tracker and DiskUsage share are
-`olo_xdg::trash`: `trash_slot` reserves a name and writes the
-.trashinfo, `trash_origin` reads it back, `move_to_trash` renames into
-the Trash when on the same volume (Tracker copies across volumes with
-progress instead), `put_back` renames an item back where it came from
-(its folder made again, a number added if something new has its name:
-DiskUsage's Edit ▸ Undo Move to Trash, Redo moving it again; a new scan
-forgets the steps). Tracker's Empty Trash is instant to see: the Trash's
+The freedesktop Trash helpers Tracker, DiskUsage, To-Do and Agent
+Screens share are `olo_xdg::trash`. **A place in the Trash is reserved,
+never found**: `move_to_trash` (and `move_to_trash_in`, a Trash of one's
+own) makes the `.trashinfo` with `O_EXCL` — a name taken is passed over,
+and every name it tries is budgeted whole, ending and number and
+".trashinfo" included, so a 255-byte name can be trashed and put back —
+and moves the item in with `renameat2(RENAME_NOREPLACE)`
+(`olo_xdg::file::rename_new`): a file in the way, put there by a program
+that doesn't write the record, is left alone and the next name used. A
+file system that can't rename without replacing (some FUSE and network
+ones: `EINVAL`, `ENOSYS`, `EOPNOTSUPP` — vfat can, and needs no link)
+looks the name up: nothing there is renamed over, an entry is `EEXIST`,
+and a lookup that fails for another reason is returned — a window it
+leaves open, said in `rename_new`'s own words, and nothing is ever removed
+to make room (no link and unlink, which would take a newer file of that
+name with it). A move that fails lets go of only the record it made — the
+same file, with the text it wrote, its descriptor still open so the
+inode can't be another's — and an item that lands where the Trash has been
+emptied, or its record taken, as it moved **stays where it landed**: the
+error says where this call put it and that what is at that place now can't
+be verified as its own, so it can't be put back from there (and is never
+taken for the item, which may be another's file). `trash_origin`
+reads a record back (once, without following a link, never waiting, never
+more than a record can be); `put_back` moves an item back where it came
+from (its folder made again, a number added if something new has its
+name, never over it: DiskUsage's Edit ▸ Undo Move to Trash, Redo moving
+it again; a new scan forgets the steps). `move_to_trash` is a rename, so
+the same volume only; across volumes is the caller's — Tracker claims a
+private directory of its own on the destination's volume (0700, a unique
+name, and only a name it claimed is ever removed), copies the item into it
+as its child, publishes the child through that directory's own descriptor
+(`rename_new_from`: a rename of the stage's name can't redirect it) and
+only then lets go of the source, leaf by leaf, each verified against the
+manifest it took before the copy, folders removed bottom-up so a child
+added or changed since is not removed where it is seen — BUG-23 holds what
+a walk like that can't promise (a child added to a folder already walked, a
+leaf checked and then unlinked). A name taken at the publish is the
+caller's numbering to answer, and the copy is kept across it: one copy,
+however many names are taken. A failure before the publish leaves the name
+it was going to untouched; one after it says where the item is and where
+what is left of the source is. Every move Tracker makes — a Move, a
+Restore, a Put Back, the Trash, on one volume or across — goes through that
+same no-replace rename, so the fallback's window (a lookup, then a rename)
+is the same for every one of them: no kind of move has a sturdier path.
+Two hard links to one file in a folder moved across volumes read as a
+changed source (unlinking the first moves the inode's ctime), so the move
+says the source couldn't all be removed and leaves it: the data is at both
+names, and BUG-28 has it.
+
+**One limit cannot be closed here:** an older build's Trash writer looks
+a name up and then writes and renames over it, so it can still replace an
+entry this build made; until every writer is this build, a person running
+two versions at once keeps that risk, and nothing on this side can stop
+it.
+
+Tracker's Empty Trash is instant to see: the Trash's
 `files` and `info` are swapped for empty folders (`renameat2`
 `RENAME_EXCHANGE`, so the paths always exist and the Trash icon and any
 Trash window change at once), and what was in them is deleted in

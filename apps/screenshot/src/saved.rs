@@ -894,7 +894,7 @@ mod tests {
             (self.0.join("state").join("saved.jsonl"), self.0.join("state").join("saved.lock"))
         }
 
-        /// A trash of its own (what `trash_slot` gives): a file for it and its record.
+        /// A trash of its own (a reserved Trash entry): a file for it and its record.
         fn slot(&self) -> impl FnOnce(&Path) -> std::io::Result<(PathBuf, PathBuf)> + use<> {
             let dir = self.0.join("trash");
             move |p: &Path| {

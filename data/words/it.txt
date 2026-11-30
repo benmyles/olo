@@ -16697,3 +16697,9 @@ Indirizzo di invito “{}” non valido. Usa nome@example.org e separa più indi
 
 ⌘ Command (the Super key)
 ⌘ Comando (tasto Super)
+
+“{}” was copied to “{}”, but what it came from, “{}”, couldn’t all be removed: {}
+“{}” è stato copiato in “{}”, ma da dove veniva, “{}”, non è stato possibile rimuoverlo del tutto: {}
+
+“{}” couldn’t be put in place: {} Its copy is at “{}”, and couldn’t be removed: {}
+Impossibile mettere “{}” al suo posto: {} La copia è in “{}” e non è stato possibile rimuoverla: {}

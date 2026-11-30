@@ -16697,3 +16697,9 @@ other: „{}“ und {n} weitere Programme laufen noch in diesem Fenster. Trotzde
 
 ⌘ Command (the Super key)
 ⌘ Befehl (Super-Taste)
+
+“{}” was copied to “{}”, but what it came from, “{}”, couldn’t all be removed: {}
+„{}“ wurde nach „{}“ kopiert, aber woraus es kam, „{}“, konnte nicht vollständig entfernt werden: {}
+
+“{}” couldn’t be put in place: {} Its copy is at “{}”, and couldn’t be removed: {}
+„{}“ konnte nicht an seinen Platz gebracht werden: {} Seine Kopie liegt unter „{}“ und konnte nicht entfernt werden: {}

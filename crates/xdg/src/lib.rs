@@ -12,6 +12,7 @@ use std::{
 pub mod apps;
 pub mod desktop_entry;
 pub mod electron;
+pub mod file;
 pub mod legacy;
 pub mod locale;
 pub mod mime;
