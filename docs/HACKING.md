@@ -6584,6 +6584,46 @@ flag and sleeps can't be trusted to end: one such harness spun for 13
 minutes at 193% of a core on a case that should have failed (BUG-11,
 2026-11-30). The deadline is well under the minute.
 
+### Races, on request
+
+A test that proves a race by repetition (so many rounds of a random
+sequence that a fault is nearly certain to show) or by real concurrency
+(a live server, real sockets, real time) is marked out of the default
+run, its name saying what it guards:
+
+```rust
+#[ignore = "race: the store's lock is given up on, by repetition"]
+```
+
+and `tools/dev/race-tests [PACKAGE…]` runs the marked ones — each through
+`jato test -p PACKAGE NAME -- --ignored`, so a failure names its test as
+usual. They run when the item touches that code and its reviewer asks,
+never as a loop and never before every commit (Ben, 2026-11-30: "make the
+race test part of a race test group or something that only runs when
+explicitly requested and only request it when it is relevant").
+
+What a race leaves can usually be had deterministically — the
+interleaving forced by channels, a barrier, a held callback, a clock the
+test drives (BUG-11's `a_held_delete_leaves_the_next_its_own_place`) —
+and that sibling stays in the default run. A hang is a bug to fix, with a
+deadline on every wait: never a test to move here. A test that measures
+this machine (a timing, a look at every process) is a measurement:
+`#[ignore]`d and listed in [IGNORED-TESTS.md](IGNORED-TESTS.md), not a
+race.
+
+### The suite's budget, and the loop
+
+`tools/dev/test-budget` runs the whole suite with every test forced to
+run (no cached pass replayed, and parallel), times it, prints the slowest
+tests and fails past five minutes (Ben, 2026-11-30: "the test suite needs
+to run in <5 minutes"). Run it before a READY that touched tests.
+
+While working: `jato test -p PACKAGE` for what changed, and a single
+named test (`jato test -p PACKAGE NAME`) to chase one; the workspace
+once, at READY. A deterministic test runs once — a loop of runs chases a
+flake actually seen, and then only that test, never a suite. No timing
+runs unless performance is the item's point.
+
 Never open windows on the user's screen. `tools/dev/tsession` runs a
 headless app_server (offscreen, 2560×1600 device pixels at 2× by
 default, i.e. 1280×800 logical; drawn in software, below) and drives
