@@ -122,7 +122,11 @@ something nobody here has is in "Blocked", with what it waits for.
      system's words, never says what stayed; and the move isn't in Undo
      (the Move branch returns at `?` before `moved.push`). One plain
      sentence (it was moved; what stayed behind and why; the copy is
-     whole), and the move recorded for Undo like any other.
+     whole), and the move recorded for Undo like any other. Into the
+     Trash the same: it says "the Trash", never its folder
+     (`~/.local/share/Trash/files/…`), and the alert broke that path in
+     the middle of a name ("…/Trash/files/R" / "eports”"): a path wraps at
+     its separators.
   1b1. [ ] **BUG-30: the Trash can't say where an item came from** (QA
      finding 018 on BUG-11's landing,
      `/var/tmp/olo-pair/qa/findings/018-trash-items-dont-say-where-from.md`):
