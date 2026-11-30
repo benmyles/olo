@@ -92,6 +92,17 @@ something nobody here has is in "Blocked", with what it waits for.
      another parent (Move, Trash, Restore, Put Back, Empty Trash's
      put-back); what stayed in a BeOS warning alert over the Trash
      window, in plain words. Next after POOL-AGY-1; Codex reads it.
+  1a0556. [ ] **BUG-41: Auto Approve answers a box only after two countdowns
+     in a pane 15 columns wide** (QA 031, annoying:
+     `/var/tmp/olo-pair/qa/findings/031-rex-15-columns-box-answered-after-two-countdowns.md`).
+     BUG-38's narrow-pane promise holds at 20 columns (a box ~24 rows:
+     answered at 12 s) but not at 15 (the countdown a word a row, the box
+     ~30 rows): "Yes in 1 s" passes without an answer, the countdown
+     starts again and answers on the second round (25 s at a 12 s wait;
+     60 s at the real 30 s). QA's guess (a judgement): what `Watch::due`
+     reads when the time comes isn't the rows that started the countdown,
+     so the key doesn't match. Root-cause first; agent-screen's live tests
+     of the narrow pane. After BUG-39.
   1a056. [ ] **POOL-HOST: a Rex host's Token Pool is its own, managed in
      Rex** (Ben, 2026-11-30: "i want to get rid of the whole complex token
      pool sharing between a rex host and a desktop token pool -- it's far
