@@ -106,7 +106,21 @@ something nobody here has is in "Blocked", with what it waits for.
      example"; the rule: CLAUDE.md, "No useless, noisy tests"). The survey began
      2026-11-30 after BUG-1 landed: a read-only pi beside the builder
      (`/var/tmp/olo-pair/items/TEST-AUDIT-survey.md`; its files in
-     `/var/tmp/olo-pair/builder/test-audit/`). 4,213 test
+     `/var/tmp/olo-pair/builder/test-audit/`). Its first part is in (14:30):
+     seven crates read test by test (rex-link, Rex's crate and app,
+     app_server, system, kit, pool: 1,877 tests, 1,788 keep, 3 merge, 7
+     cut, 79 fix, 40 of them private state where a public result
+     exists), `REST.md` mapping the other 2,461 by their suspects, and
+     `PLAN.md`'s ten items, each one commit, after BUG-11 and BUG-21: (1)
+     the rule's practice in HACKING's Testing section; (2) rex-link's five
+     round-named service suites onto the ops (~1,500 lines out; Codex
+     reads it); (3) rex-link's point tests and two helper cuts; (4) Rex's
+     hub read where the window would do; (5) Rex's screens service, names
+     and merges; (6) the pool's gateway rows and its twelve long sagas;
+     (7) Rex's ssh pool table; (8) five helper-table cuts; (9)
+     `docs/IGNORED-TESTS.md` current (111 of 234 ignored tests missing);
+     (10) review-named tests renamed. The survey of the rest goes on
+     read-only meanwhile, in `REST.md`'s order. 4,213 test
      functions in 944 files (most in rex-link 357, Rex 317, app_server
      303, system 219, kit 183, pool 182) and ~35 `tools/dev/*-check`
      scripts. First a read-only survey, started when BUG-1 lands, beside
