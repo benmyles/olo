@@ -51,6 +51,22 @@ something nobody here has is in "Blocked", with what it waits for.
   | Codex's verification of the last fix | 10 "blocking" (six where the last fixes weren't yet right, three small new ones, the message's numbers) and a nit: all fixed in one small pass the lead read alone | |
   | FIX rounds to COMMIT | 7 (Sol's 3, pi's 4); landed `f5332afbe`, 28 files, +1462/−290 | |
   | QA's findings on the landing | | |
+  1b0. [ ] **BUG-21: Force Close on a tab already gone says it "wasn't
+     closed", with a raw window id** (QA finding 015 on BUG-1's landing,
+     `/var/tmp/olo-pair/qa/findings/015-already-gone-says-wasnt-closed.md`):
+     a child's tab closed on its own while its row's menu was open (as an
+     agent exiting does); Force Close then said: “Grandchild” wasn’t
+     closed: window window:01a22cb3-86f1-7451-937a-f16072d22e3b not found.
+     It says the opposite of what happened and shows Rex's raw message
+     (Rex answered 404; `close_said` puts any API error's message after
+     "wasn't closed"). Rex's "not found" for that window (`not_found`,
+     `window_not_found`, as `agentd/rex.rs` already reads them) is the
+     person's wish already met: Closed, nothing said (or "had already
+     closed"); a refusal is said in plain words, never an internal id (a
+     code Olo knows in its own words, another the generic sentence, the
+     raw reply in the log). And the menu stayed open after its row left
+     Activity, standing beside another row ("Agent child"): a row's menu
+     goes when its row does (BeOS: a menu follows its target).
   1t. [~] **TEST-AUDIT: every existing test audited, the useless ones
      pruned** (Ben, 2026-11-30: "after this bugfix let's put a builder on
      auditing all the existing tests and cleaning them up and pruning
