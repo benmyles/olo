@@ -730,81 +730,90 @@ mod tests {
         assert_eq!(format_command(&["echo".into(), "hello world".into(), "a'b".into()]), "echo 'hello world' 'a'\\''b'");
     }
 
+    /// The jobs of `olo run`: denied, allowed and streamed, and a long one
+    /// cancelled. Each is answered when its prompt is *enqueued* (the
+    /// approvals' own callback wakes the answer), never by asking the queue
+    /// every 10 ms for half a second: `UnlockWays::find` before the prompt
+    /// can take longer than that window, and a job whose answer never came
+    /// waited for it forever — these loops had no deadline at all (DEVLOOP-1:
+    /// a full suite run hung here for 9 minutes). Every wait now has one, and
+    /// fails saying what it waited for.
     #[tokio::test]
     async fn run_job_allow_deny_stream_and_cancel() {
+        const WAIT: Duration = Duration::from_secs(10);
         let jobs = RunJobs::new();
         let notes = Arc::new(Mutex::new(Vec::<(String, String)>::new()));
         let notes_cb = notes.clone();
         let quiet = Arc::new(move |t: String, b: String| {
             notes_cb.lock().unwrap().push((t, b));
         });
+        // (One queue per run, whose own prompt wakes its answer.)
+        let answering = |for_id: &'static str, allow: bool| -> Arc<RunApprovals> {
+            let asked = Arc::new(tokio::sync::Notify::new());
+            let (opened, changed) = (asked.clone(), asked.clone());
+            let approvals = RunApprovals::new(move || opened.notify_one(), move || changed.notify_one());
+            let (app, waiting) = (approvals.clone(), asked.clone());
+            tokio::spawn(async move {
+                waiting.notified().await;
+                app.respond(for_id, allow);
+            });
+            approvals
+        };
+        // (Each poll takes what came since the last, so what it said is
+        // kept as it goes. The whole run has one deadline: a count of polls
+        // is not one — a poll waits up to `POLL_WAIT` each time, and two
+        // hundred of those is a quarter of an hour.)
+        async fn until_done(r: &mut Value, said: &mut String, jobs: &RunJobs, id: &str, what: &str) {
+            let within = Duration::from_secs(40);
+            let ran = tokio::time::timeout(within, async {
+                while r.get("done").and_then(Value::as_bool) != Some(true) {
+                    *r = jobs.poll(id).await;
+                    said.push_str(r.get("stdout").and_then(Value::as_str).unwrap_or(""));
+                }
+            })
+            .await;
+            assert!(ran.is_ok(), "the {what} run never finished within {within:?}: {r}");
+        }
 
         // 1. Denied
-        let approvals = RunApprovals::new(|| {}, || {});
-        let app_clone = approvals.clone();
-        tokio::spawn(async move {
-            for _ in 0..50 {
-                if let Some(p) = app_clone.current() {
-                    app_clone.respond(&p.id, false);
-                    return;
-                }
-                tokio::time::sleep(Duration::from_millis(10)).await;
-            }
-        });
-        let mut r = jobs.start(Some("deny-1".into()), "far".into(), RunAsk::parse(&["echo".into(), "nope".into()]).unwrap(), approvals.clone(), quiet.clone()).await;
-        while r.get("done").and_then(Value::as_bool) != Some(true) {
-            r = jobs.poll("deny-1").await;
-        }
+        let mut r = tokio::time::timeout(WAIT, jobs.start(Some("deny-1".into()), "far".into(), RunAsk::parse(&["echo".into(), "nope".into()]).unwrap(), answering("deny-1", false), quiet.clone()))
+            .await
+            .expect("the denied run was never answered");
+        until_done(&mut r, &mut String::new(), &jobs, "deny-1", "denied").await;
         assert_eq!(r["ok"], false);
         assert_eq!(r["data"]["code"], 126);
 
         // 2. Allowed & streamed
-        let app_clone = approvals.clone();
-        tokio::spawn(async move {
-            for _ in 0..50 {
-                if let Some(p) = app_clone.current() {
-                    app_clone.respond(&p.id, true);
-                    return;
-                }
-                tokio::time::sleep(Duration::from_millis(10)).await;
-            }
-        });
-        let mut r =
-            jobs.start(Some("ok-1".into()), "far".into(), RunAsk::parse(&["sh".into(), "-c".into(), "echo one; sleep 0.05; echo two; exit 0".into()]).unwrap(), approvals.clone(), quiet.clone()).await;
+        let mut r = tokio::time::timeout(
+            WAIT,
+            jobs.start(Some("ok-1".into()), "far".into(), RunAsk::parse(&["sh".into(), "-c".into(), "echo one; sleep 0.05; echo two; exit 0".into()]).unwrap(), answering("ok-1", true), quiet.clone()),
+        )
+        .await
+        .expect("the allowed run was never answered");
         let mut collected = r.get("stdout").and_then(Value::as_str).unwrap_or("").to_owned();
-        while r.get("done").and_then(Value::as_bool) != Some(true) {
-            r = jobs.poll("ok-1").await;
-            collected.push_str(r.get("stdout").and_then(Value::as_str).unwrap_or(""));
-        }
+        until_done(&mut r, &mut collected, &jobs, "ok-1", "allowed").await;
         assert_eq!(r["ok"], true);
         assert_eq!(r["data"]["code"], 0);
         assert!(collected.contains("one") && collected.contains("two"), "got: {collected:?}");
 
         // 3. Long command cancelled
-        let app_clone = approvals.clone();
-        tokio::spawn(async move {
-            for _ in 0..50 {
-                if let Some(p) = app_clone.current() {
-                    app_clone.respond(&p.id, true);
-                    return;
-                }
-                tokio::time::sleep(Duration::from_millis(10)).await;
-            }
-        });
-        let mut r = jobs.start(Some("cancel-1".into()), "far".into(), RunAsk::parse(&["sh".into(), "-c".into(), "echo started; sleep 30".into()]).unwrap(), approvals.clone(), quiet).await;
+        let mut r = tokio::time::timeout(
+            WAIT,
+            jobs.start(Some("cancel-1".into()), "far".into(), RunAsk::parse(&["sh".into(), "-c".into(), "echo started; sleep 30".into()]).unwrap(), answering("cancel-1", true), quiet),
+        )
+        .await
+        .expect("the long run was never answered");
         let mut out = r.get("stdout").and_then(Value::as_str).unwrap_or("").to_owned();
-        for _ in 0..20 {
-            if out.contains("started") {
-                break;
+        let started = tokio::time::timeout(WAIT, async {
+            while !out.contains("started") {
+                r = jobs.poll("cancel-1").await;
+                out.push_str(r.get("stdout").and_then(Value::as_str).unwrap_or(""));
             }
-            r = jobs.poll("cancel-1").await;
-            out.push_str(r.get("stdout").and_then(Value::as_str).unwrap_or(""));
-        }
-        assert!(out.contains("started"), "expected streamed line before cancel, got {out:?}");
+        })
+        .await;
+        assert!(started.is_ok(), "the long run never said it started within {WAIT:?}: {r}");
         jobs.cancel("cancel-1");
-        while r.get("done").and_then(Value::as_bool) != Some(true) {
-            r = jobs.poll("cancel-1").await;
-        }
+        until_done(&mut r, &mut out, &jobs, "cancel-1", "cancelled").await;
         assert_eq!(r["ok"], false);
         assert_eq!(r["data"]["code"], 130);
     }
