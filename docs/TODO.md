@@ -397,6 +397,14 @@ something nobody here has is in "Blocked", with what it waits for.
      turns that reach the lead (16, 18), stop and resume keeping the
      right conversation (6, 7, 8), the snapshot read once and `same`
      checking ancestry (12, 13).
+     And what the builder beside showed (the lead, 2026-11-30): `pair stop
+     next` writes its transcript over the builder's own
+     (`home_of(SIDE)/transcript.txt` is the builder's folder), and `pair
+     resume next`, which `stop` offers, takes the QA branch (`resume`
+     knows only `builder` and `qa`) and would start Claude on a pi
+     conversation; `pair status` doesn't list the builder beside; and a
+     pi agent's turn end never reaches the lead unless it escalates (the
+     surveyor's PLAN sat unseen on its screen).
   11. Then the rest of the bugs below, as the lead sorts them out of the
      reviews' leftovers, QA's findings as they come; then features. Not
      resumed, by Ben's word: the old builders' trees
