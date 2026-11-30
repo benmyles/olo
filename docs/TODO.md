@@ -37,6 +37,30 @@ something nobody here has is in "Blocked", with what it waits for.
      the way Ben tried) must remove its window whatever else is split
      into it, and the service must not forget a tab whose window is
      still there.
+  1a. [ ] **BUG-11: two Deletes at once can overwrite a Trash entry**
+     (data loss; Astra #8 of the screenshot notifications' first review,
+     2026-11-28, filed under "Screenshot notifications: follow-ups from
+     the Round 1 reviews"): "The shared Trash helper
+     (`crates/xdg/src/trash.rs`) picks a name by checking for absence,
+     then writes its info file without exclusive creation. Two processes
+     can choose the same slot before either moves its file. The second
+     rename replaces the first trashed file, so Restore cannot recover
+     both. Reserve the slot exclusively, retry name collisions, and use
+     a no-replace move into it." Screenshot's own Delete already does
+     (`O_EXCL` `.trashinfo`, `RENAME_NOREPLACE`, `EXDEV` copies into an
+     exclusively created file): the shared helper every app uses
+     (Tracker's Move to Trash among them) does the same.
+  1b. [ ] **BUG-12: Rex's host tweaks can lose a host's own files**
+     (data loss on another person's machine; "Rex server limits (the
+     Host window's tweak): left by its reviews", below): "The older
+     SSH-session tweak overwrites its fixed drop-in and deletes it if
+     `sshd -t` fails. A pre-existing site file at that path is lost";
+     "A foreign file saved during Apply or Put Back can be lost … Use a
+     no-replace install for an absent destination" (6); "Rollback can
+     lose the previous version while saying it was restored … a full
+     destination filesystem" (9). Nothing of a host's own is ever
+     overwritten or removed without being kept and put back whole.
+     Codex reads it (root, another machine's config).
   2. [ ] **BUG-2: the desktop judders while the NVIDIA card is busy**
      (Ben, 2026-11-29: "when the nvidia card is maxxing out for
      cuda/encoding in my desktop it is making everything judder and go
