@@ -7,7 +7,7 @@ tree for review and the Codex reviewer for a complex item.
   pair builder start [BRIEF.md] [--model pi|gpt-6.2-sol|gpt-6.2-astra]
                                       the builder: the pi harness on this host's
                                       endpoint (~/.config/olo-pair/pi-builder.json:
-                                      its model, max thinking, a 500k context, the
+                                      its model, max thinking, a 768k context, the
                                       key in its own file), or a Codex one Ben has
                                       named, in this checkout on main, with no
                                       sandbox and no prompts
@@ -83,7 +83,7 @@ BRIEFS = {"builder": os.path.join(SKILL, "builder.md"), "qa": os.path.join(SKILL
 # want you to use gpt 6.2 sol max"; then, to try, "astra 6.2 xhigh as the
 # builder for the next work item"; then "i want the builder to change to
 # using the pi agent harness", on an endpoint of his own at max thinking
-# and a 500k context. pi's endpoint, model and key are this host's
+# and a 768k context with 256k out. pi's endpoint, model and key are this host's
 # (PI_CONFIG, its key from Olo Passwords), never the repository's: it is
 # public. `builder start --model NAME` chooses another of these.
 BUILDERS = {
@@ -264,7 +264,7 @@ def write_pi_agent_dir(cfg):
     """The pi builder's own agent folder (the person's ~/.pi untouched): its
     one provider, the key read at each request from its file (`!cat`), so it
     is never on a command line nor in an environment the agents service
-    keeps; max thinking; compaction when the 500k window runs short."""
+    keeps; max thinking; compaction when the window runs short."""
     key = os.path.expanduser(cfg["keyFile"])
     if not (os.path.isfile(key) and os.path.getsize(key) > 0):
         sys.exit(f"pair: the pi builder's key isn't there ({key}): `umask 077; olo op read "
