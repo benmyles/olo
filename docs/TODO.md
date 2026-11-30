@@ -110,6 +110,18 @@ something nobody here has is in "Blocked", with what it waits for.
      Get Info and the preview say where it was and when it was deleted,
      and List View has those two columns (as Files does in its Trash),
      read from the records once, as the window lists them.
+  1b2. [ ] **BUG-31: Tracker's progress across file systems counts wrong
+     and goes backwards** (QA finding 019 on BUG-11's landing,
+     `/var/tmp/olo-pair/qa/findings/019-progress-counts-across-volumes.md`;
+     before BUG-11, kept by its mover): the count starts at the items
+     chosen and each item copied across file systems adds one more item
+     and its bytes only as its own copy starts (`measure` per item), so
+     "Moving 2 items" reads "3 of 4 items", one file to the Trash "0 of 2
+     items", and the bar fills at "2.0 GB of 2.0 GB" then falls back to
+     "3.3 of 5.0". Measure what will be copied once, up front, on the
+     worker; count items as chosen; the bar only goes forward. With it,
+     BUG-27's note: a mixed Rex/local Move counts a local copy's bytes
+     twice.
   1t. [~] **TEST-AUDIT: every existing test audited, the useless ones
      pruned** (Ben, 2026-11-30: "after this bugfix let's put a builder on
      auditing all the existing tests and cleaning them up and pruning
