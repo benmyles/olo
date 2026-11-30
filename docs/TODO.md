@@ -104,6 +104,9 @@ something nobody here has is in "Blocked", with what it waits for.
      Trash as soon as it is seen (Tracker's start, the Trash shown, its
      count asked), never only by the next emptying; two emptyings of one
      Trash take turns on the same lock. The rest of BUG-22 stays there.
+     Also (QA, same pass): a crash leaves the owner bits the walk added
+     (Big's top `0755`, not `0555`): the walk keeps each folder's own mode
+     where recovery can find it (its stage), and putting back restores it.
      After BUG-39 (the same code).
   1a0556. [ ] **BUG-41: Auto Approve answers a box only after two countdowns
      in a pane 15 columns wide** (QA 031, annoying:
