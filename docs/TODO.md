@@ -67,6 +67,7 @@ something nobody here has is in "Blocked", with what it waits for.
   | Codex's findings, round 1 | 11, "hold" | |
   | Codex's findings, round 2 | 18, "hold": back twice, design re-agreed (cut to the essentials) | |
   | Codex's findings, the cut (round 3) | 10, "hold": Sol stopped, a new pi builder takes BUG-1 over (Ben: "if any more fixes are needed for the sol builder's work let's spin up a new pi builder and have it finish") | |
+  | Codex's findings, pi's takeover (round 4) | 16, "hold": the lead cut the new cache guard (BUG-17, BUG-18 filed) and sent the rest as one fix | |
   | FIX rounds to COMMIT | (in hand: pi's) | |
   | QA's findings on the landing | | |
   1t. [ ] **TEST-AUDIT: every existing test audited, the useless ones
@@ -166,6 +167,28 @@ something nobody here has is in "Blocked", with what it waits for.
   8. [ ] **BUG-8: the command key's Shift in a terminal** (the entry
      under Not started: a design across app_server and the apps, every
      constraint it lists held; Codex reads it).
+  8g. [ ] **BUG-17: the agents service ends a running child on one
+     error at startup** (Codex Astra, BUG-1's takeover review, its 2 and
+     4's second half: `/var/tmp/olo-reviews/astra-22c4b85048/astra-review.md`):
+     reconciliation drops a still-listed session on a `session_not_found`
+     view and exits its children; `session.attach` returning that error
+     ends the child; the watcher's shortcuts take a generic `not_found`
+     from a data-ticket request as gone; a delayed negative presence
+     reading from before a move can exit a live child. The close path's
+     evidence rule (a validated session list; a superseded negative
+     reading verified again) applies to every lifecycle decision.
+  8h. [ ] **BUG-18: the agents service's session cache can be stale but
+     called fresh** (the same review, its 3, 4 and 5; BUG-1 dropped a
+     first guard for it): a first refresh missing an invalidation (no
+     entry yet to invalidate), a destroyed session recreated by an
+     in-flight read, two overlapping reads keeping the older revision,
+     `caller` taking its block mapping under a second lock after an event
+     made it stale, `place` accepting the earlier window, `scope_stands`;
+     each can report a lead's children under the window it left, with
+     `parent_certain = true` (so `ensure-boards` splits the wrong subtree).
+     Design first (an invalidation generation per entry, reserved before
+     the read; the highest revision within one), its tests driving a real
+     list or Stop through delayed replies.
   8f. [ ] **BUG-16: a name chosen by looking, then a write that replaces
      whatever took it meanwhile** (the pi builder's BUG-11 plan, its 7.4
      and 7.5, 2026-11-30: the Trash's bug in other places): Tracker's
