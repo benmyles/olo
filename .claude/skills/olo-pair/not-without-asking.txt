@@ -8,7 +8,8 @@
 \bgh\s+(pr|release|repo|api|issue)\b
 
 # the person's desktop, and this host's live services
-\bolo\s+(run|open|op|send|get|notify|clipboard|forward|sync|agent)\b
+\bolo\s+(run|open|op|send|get|notify|clipboard|forward|sync)\b
+\bolo\s+agent\s+(start|run|send|stop|approve|prune|mind|focus)\b
 \bolo\s+screen\s+.*(--on\s+desktop|\bdefault\b|\binstall\b|\bremove\b|\bdelete\b|\barchive\b)
 \bolo-screen\b
 \brex\s+(send|send-key|run|close|kill|exec|split)\b

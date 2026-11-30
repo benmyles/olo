@@ -214,7 +214,10 @@ def qa_settings():
                f"{home}/.config/olo/pool-ca.key", f"{home}/.ssh/**", f"{home}/.gnupg/**",
                f"{home}/.codex/auth.json", f"{home}/.claude/.credentials.json"]
     deny = [f"{t}(/{p})" for t in ("Read", "Edit", "Grep") for p in secrets]
-    deny += ["Bash(git push:*)", "Bash(sudo:*)", "Bash(olo agent:*)", "Bash(olo run:*)", "Bash(olo open:*)"]
+    # (`olo agent escalate` is how it tells the lead of a finding: every
+    # other `olo agent` command is refused it.)
+    deny += ["Bash(git push:*)", "Bash(sudo:*)", "Bash(olo run:*)", "Bash(olo open:*)"]
+    deny += [f"Bash(olo agent {c}:*)" for c in ("start", "run", "send", "stop", "approve", "prune", "mind", "focus")]
     return {"autoMemoryEnabled": False, "hooks": {}, "permissions": {"deny": deny},
             "enabledPlugins": {"rust-analyzer-lsp@claude-plugins-official": False}}
 
@@ -240,6 +243,14 @@ def qa_args(which, prompt, screen):
         *(["--prompt", prompt] if prompt else []),
         "--approve-all-but", LEAVE_LIST, "--json",
     ]
+
+
+def leave_list():
+    """The backstop list's expressions (what `--approve-all-but` reads)."""
+    try:
+        return [ln.strip() for ln in open(LEAVE_LIST) if ln.strip() and not ln.lstrip().startswith("#")]
+    except OSError:
+        return []
 
 
 def ids_of(got):
@@ -579,6 +590,13 @@ def self_test():
     check("QA has no backstop list", has(q, "--approve-all-but", LEAVE_LIST) and os.path.isfile(LEAVE_LIST))
     check("QA keeps auto-memory", has(q, "--env", "CLAUDE_CODE_DISABLE_AUTO_MEMORY=1") and qa_settings()["autoMemoryEnabled"] is False)
     check("QA may push or sudo", {"Bash(git push:*)", "Bash(sudo:*)"} <= set(qa_settings()["permissions"]["deny"]))
+    import re
+    qdeny = qa_settings()["permissions"]["deny"]
+    check("QA may not escalate (its findings never reach the lead)",
+          not any(r in qdeny for r in ("Bash(olo agent:*)", "Bash(olo agent escalate:*)"))
+          and not any(re.search(rx, "Bash: olo agent escalate \"FINDING 001 (polish): x\"") for rx in leave_list()))
+    check("QA may start or message agents", "Bash(olo agent start:*)" in qdeny and "Bash(olo agent send:*)" in qdeny
+          and any(re.search(rx, "Bash: olo agent start claude --model x") for rx in leave_list()))
     check("QA may read the pool's vault", any("pool.vault" in r and r.startswith("Read(") for r in qa_settings()["permissions"]["deny"]))
     check("QA does not resume its conversation", has(qa_args(["--resume", "s1"], "x", "qa"), "--resume", "s1"))
     check("--dangerously-skip-permissions given to QA", not any("dangerously" in x for x in q))
