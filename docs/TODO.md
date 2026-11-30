@@ -52,6 +52,24 @@ something nobody here has is in "Blocked", with what it waits for.
   | Codex's verification of the last fix | 10 "blocking" (six where the last fixes weren't yet right, three small new ones, the message's numbers) and a nit: all fixed in one small pass the lead read alone | |
   | FIX rounds to COMMIT | 7 (Sol's 3, pi's 4); landed `f5332afbe`, 28 files, +1462/−290 | 4 (a design agreed again after the second); landed `b005682b0`, 22 files, +1713/−181 |
   | QA's findings on the landing | | |
+  1a055. [ ] **POOL-AGY: Antigravity (agy) out of the Token Pool** (Ben,
+     2026-11-30, high priority: "please remove antigravity/agy support
+     from token pool (it doesn't work properly with google)"). Next after
+     BUG-36. About 1,100 mentions in 27 files of `crates/pool` and
+     `apps/pool` (its provider, sign-in and capture, the gateway's routes
+     and the hosted gateway, likeness, import, hosts, peers, activity, the
+     model, the host's `olo-pool-host`), with Preferences' backup
+     (`apps/preferences/src/backup.rs`) and the Token Pool app's rows. A
+     vault that already holds an Antigravity account must still open and
+     its other accounts work: what is stored for agy is dropped or left
+     unread on purpose, said once, never a load failure; a peer or host on
+     an older build that still offers agy must not break the newer one.
+     Docs (HACKING, the Pool's book chapter) and the tests that only
+     existed for agy go with it (the audit's rule: cut, don't keep). It
+     holds secrets and speaks the pool's wire to other builds: spec-first
+     (the lead and Astra), and Codex reads it. The host's live Token Pool
+     (`olo-pool-host`, 17891/17892) is replaced only by a release's own
+     step after a timed note, as always.
   1a06. [ ] **BUG-37: Supervisor's look can stall for minutes behind one
      process** (DEVLOOP-1's measurements,
      `/var/tmp/olo-pair/builder/DEVLOOP-1-phase1.md`): `tick()` runs on its
