@@ -52,7 +52,7 @@ something nobody here has is in "Blocked", with what it waits for.
   | Codex's verification of the last fix | 10 "blocking" (six where the last fixes weren't yet right, three small new ones, the message's numbers) and a nit: all fixed in one small pass the lead read alone | |
   | FIX rounds to COMMIT | 7 (Sol's 3, pi's 4); landed `f5332afbe`, 28 files, +1462/−290 | 4 (a design agreed again after the second); landed `b005682b0`, 22 files, +1713/−181 |
   | QA's findings on the landing | | |
-  1a054. [ ] **BUG-40 (URGENT, data loss in v2026.11.30.5): Empty Trash
+  1a054. [x] **BUG-40 (done, `83b9ff6b4`; URGENT, data loss in v2026.11.30.5): Empty Trash
      deletes what the person never saw** (QA 030:
      `/var/tmp/olo-pair/qa/findings/030-stop-hides-read-only-items-then-deletes-them.md`).
      A Stop during Empty Trash can't put a `0555` folder back (BUG-39's
