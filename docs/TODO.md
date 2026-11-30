@@ -52,6 +52,16 @@ something nobody here has is in "Blocked", with what it waits for.
   | Codex's verification of the last fix | 10 "blocking" (six where the last fixes weren't yet right, three small new ones, the message's numbers) and a nit: all fixed in one small pass the lead read alone | |
   | FIX rounds to COMMIT | 7 (Sol's 3, pi's 4); landed `f5332afbe`, 28 files, +1462/−290 | 4 (a design agreed again after the second); landed `b005682b0`, 22 files, +1713/−181 |
   | QA's findings on the landing | | |
+  1a054. [ ] **BUG-40 (URGENT, data loss in v2026.11.30.5): Empty Trash
+     deletes what the person never saw** (QA 030:
+     `/var/tmp/olo-pair/qa/findings/030-stop-hides-read-only-items-then-deletes-them.md`).
+     A Stop during Empty Trash can't put a `0555` folder back (BUG-39's
+     rename rule), so it waits in the hidden `Trash/.emptying`, and the
+     next Empty Trash (its confirm counting only what shows) took that
+     stage up and deleted it. Root: BUG-36's fix rule "the next emptying
+     takes it up" (the lead's). An emptying deletes only what it swapped
+     out itself; an earlier stage is only ever put back, and what can't
+     be stays untouched. POOL-AGY-1 paused for it; its own release.
   1a055. [ ] **POOL-AGY-1: the Token Pool stops taking Antigravity** (Ben,
      2026-11-30, high priority: "please remove antigravity/agy support
      from token pool (it doesn't work properly with google)"). Next after
