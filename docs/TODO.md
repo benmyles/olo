@@ -99,8 +99,10 @@ something nobody here has is in "Blocked", with what it waits for.
      And `tools/dev/activity-close-check`: `--home` (and the XDG data,
      state and cache paths) for `tsession start`, a real child and
      grandchild, every request recorded in order (with 21a to 21d).
-  1b05. [ ] **BUG-32: a refused Undo drops its step silently, and the next
-     ⌘Z undoes an older move** (QA finding 020 on BUG-11's landing,
+  1b05. [ ] **BUG-32: Tracker's Undo after a move that only partly
+     worked: a refused Undo drops its step silently and the next ⌘Z undoes
+     an older move; a move whose source was partly left isn't in Undo, and
+     says so badly** (QA finding 020 on BUG-11's landing,
      `/var/tmp/olo-pair/qa/findings/020-refused-undo-drops-step-next-undoes-older.md`;
      the rule is older, `apps/tracker/src/undo.rs`, BUG-11 makes Put Back
      refuse more often): after two moves, ⌘Z was refused ("something else
@@ -110,6 +112,17 @@ something nobody here has is in "Blocked", with what it waits for.
      an older move back across file systems instead. A refused step stays
      (⌘Z tries it again once the name is free), and the Edit menu names
      what Undo takes back ("Undo Move of “notes 3.txt”").
+     With it, QA finding 021 (`…/021-partial-removal-words-and-no-undo.md`,
+     BUG-11's new sentence): a folder moved across file systems whose
+     source couldn't all be removed (a read-only subfolder) says "An error
+     occurred while moving “Reports” to “Work”: “Reports”: “Reports” was
+     copied to … couldn’t all be removed: Permission denied (os error
+     13)": it opens with an error though the move happened, names the item
+     three times (`context` wraps the mover's own sentence), ends on the
+     system's words, never says what stayed; and the move isn't in Undo
+     (the Move branch returns at `?` before `moved.push`). One plain
+     sentence (it was moved; what stayed behind and why; the copy is
+     whole), and the move recorded for Undo like any other.
   1b1. [ ] **BUG-30: the Trash can't say where an item came from** (QA
      finding 018 on BUG-11's landing,
      `/var/tmp/olo-pair/qa/findings/018-trash-items-dont-say-where-from.md`):
