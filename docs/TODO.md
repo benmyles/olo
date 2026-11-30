@@ -51,6 +51,26 @@ something nobody here has is in "Blocked", with what it waits for.
      Related: "Nothing may hold the desktop up, whatever the load"
      (Not started).
   3. [ ] **QA-001-004: Tracker, from QA's first walk** (below, 9).
+  3a. [ ] **QA-P: Preferences, from QA's pass on 659581e56** (2026-11-30;
+     files in `/var/tmp/olo-pair/qa/findings/`): 005 Keyboard ▸ Shortcuts
+     still says "^⌥F was taken from “Center third”" after Revert gave it
+     its keys back; 006 Date & Time ▸ Clock's "Show the day of the week"
+     never reaches Deskbar (Deskbar drops it on purpose: its date line
+     names the day) and the panel's "Deskbar shows: Mon 6:42 AM" isn't
+     what Deskbar shows: the setting does what it says or goes, and the
+     preview shows what Deskbar does; 007 Backup ▸ Export's status line
+     is drawn on a bare canvas, not in the agent tree; 009 Default Apps ▸
+     Your Own Kinds' Add Kind is live with empty fields and does nothing;
+     013 Default Apps' note breaks its second line early; 014 panel
+     windows titled two ways ("Keyboard" but "Rex Preferences",
+     "Terminal Preferences", …), and two of Default Apps' notes reworded.
+  3b. [ ] **QA-R: Rex, from QA's pass on 659581e56**: 008 in Activity,
+     about a second after a screen row's right-click, its tooltip is
+     drawn over the open menu, hiding "Show Screen" (seen three times);
+     010 Archive Screen makes the row vanish with no word that it's kept
+     or how to get it back; 011 Rex Preferences ▸ Hosts inset about 30 pt
+     against General's 16; 012 a selected Activity row's status word
+     against the selection band's edge.
   4. [ ] **BUG-7: Terminal asks GitHub about each tab's branch once a
      minute at rest** (the entry under Not started, `apps/terminal/src/
      git.rs`'s `github` thread: `PR_EVERY` 60 s with a token,
@@ -74,6 +94,16 @@ something nobody here has is in "Blocked", with what it waits for.
   8. [ ] **BUG-8: the command key's Shift in a terminal** (the entry
      under Not started: a design across app_server and the apps, every
      constraint it lists held; Codex reads it).
+  8a. [ ] **BUG-9: a test session's apps can see this host's real Agent
+     Screens** (the QA agent, 2026-11-30, declining to test Agent
+     Screens in its `tsession`: the app "would read this host's real
+     screens through the shared runtime folder"). A test session shares
+     the host's runtime folder, so what reads screens there (the Agent
+     Screens app, `olo-screen`) reaches the real ones: a test can watch,
+     drive or stop another agent's screen. Give a test session a runtime
+     folder (or a screens folder) of its own, as it has a home, Rex
+     server and agents folder of its own; then the QA agent can test
+     Agent Screens too.
   Checked and done before this queue (the lead's first list had them):
   "A window switched to … takes typing at once" (2026-11-24; Ben to say
   whether Chrome takes the typing now), "Rex: a tab switched to opens
