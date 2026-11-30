@@ -273,6 +273,46 @@ something nobody here has is in "Blocked", with what it waits for.
      cut. Show the bar while it holds action feedback; a width-aware
      presentation for the whole reason; checked in the short and narrow
      layouts with the refusal on screen.
+  8k. [ ] **BUG-22: Empty Trash and a Delete at the same moment can
+     lose a record or a file** (Codex Astra on BUG-11, `/var/tmp/olo-reviews/astra-4751b3332e/astra-review.md`, its 3, 5 and
+     7; before BUG-11): Tracker's Empty Trash swaps `files` out, then
+     `info`: a Delete between the two leaves a live file whose record is
+     deleted with the old `info`; a crash between them leaves the two
+     from different generations; cancelling restores staged entries with
+     `unique` and a replacing rename (a new Delete's file overwritten),
+     and deletes the stage even after an entry failed to come back; a
+     move's cleanup can remove a record reserved meanwhile in the new
+     `info`. The Trash's writers and Empty Trash serialized on a lock
+     they share, the swap made recoverable, the stage kept while anything
+     in it couldn't be restored.
+  8l. [ ] **BUG-23: Tracker's cross-volume move deletes source children it
+     never copied, and a FIFO hangs it** (the same review, 8's second half
+     and its table; before BUG-11): `remove(from)` reads the source again
+     after the copy, so a child a sync client added meanwhile is deleted
+     uncopied; a named pipe in a folder reaches `File::open` with no
+     writer, which Stop can't wake. Remove only what was copied and still
+     matches; refuse (or recreate) entry types it can't copy before
+     opening them.
+  8m. [ ] **BUG-24: Restore and Undo trust a Trash name that can be
+     reused** (the same review, its 9; before BUG-11): two restorers of
+     one item can take a new Delete's entry that reused the slot (and
+     remove its record); To-Do's undo of a list's deletion after an Empty
+     Trash and a reuse renames an unrelated item into its list root
+     before reading the record. One restore that claims the payload and
+     its record together; Undo carries the entry's identity from Delete.
+  8n. [ ] **BUG-25: the Trash after a power cut** (the same review, its
+     10): a record written and closed may not be on disk when the move is;
+     a cross-volume move removes the source before the copy is synced; a
+     crash just after a reservation leaves a record that takes a name on
+     every retry. Sync the record and its folder before the move, the copy
+     before the source goes; reconcile stale reservations when no writer
+     is active.
+  8o. [ ] **BUG-26: a name that isn't UTF-8 changes on Put Back, and
+     Screenshot's Undo puts back on its UI thread** (the same review's
+     table; before BUG-11): names go through `to_string_lossy`, so a byte
+     `0xff` comes back as U+FFFD at a different path; carry `OsStr`
+     through. `apps/screenshot/src/library.rs` ~270/~330 calls `put_back`
+     on the UI thread (the responsiveness rule): to a worker.
   8i. [ ] **BUG-19: `screens_sock::tests::lifecycle_cases_host_order_last_used_debounce_and_install_transition`
      fails now and then** (the pi builder's BUG-1 runs, 2026-11-30: 2
      failures in about 35 runs of `jato test -p olo-rex --bin olo-rex`,
