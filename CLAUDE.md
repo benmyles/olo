@@ -385,6 +385,14 @@ are universal and non-negotiable:
       builder start`, tab `olo-builder`). The lead's partner: it
       designs each change with the lead, builds it in `main`, checks it
       and commits it after the lead's review.
+      (Ben, 2026-11-30, as an experiment: "let's try using astra 6.2
+      xhigh as the builder for the next work item after this one and see
+      if it does a better job with fewer qa rounds / bugs": the item
+      after BUG-1 is built by the Codex CLI on **GPT-6.2 Astra at
+      `xhigh`**, `tools/dev/pair builder start --model gpt-6.2-astra`;
+      the Sol builder's conversation is kept, `tools/dev/pair resume
+      builder --model gpt-6.2-sol`. The two are compared in
+      `docs/TODO.md`, and Ben chooses.)
     - **QA agent:** Claude Code, **Claude Opus 5.5 at `xhigh`** (Ben,
       2026-11-29: "xhigh not max for all opus agents"), auto mode,
       auto-memory off (`tools/dev/pair qa start`, tab `olo-qa`). It

@@ -37,6 +37,20 @@ something nobody here has is in "Blocked", with what it waits for.
      the way Ben tried) must remove its window whatever else is split
      into it, and the service must not forget a tab whose window is
      still there.
+  Experiment (Ben, 2026-11-30): "let's try using astra 6.2 xhigh as the
+  builder for the next work item after this one and see if it does a
+  better job with fewer qa rounds / bugs". BUG-1 is the Sol builder's
+  (GPT-6.2 Sol at `max`); BUG-11 goes to a GPT-6.2 Astra `xhigh` builder.
+  Measured the same for both (the reviewer is Astra 6.2 `xhigh` for both:
+  reviewing its own model's work in BUG-11's case):
+  | | BUG-1, Sol max | BUG-11, Astra xhigh |
+  |---|---|---|
+  | plan rounds to GO | 1 (one part cut) | |
+  | ITEM → first READY | about 2 h 20 min | |
+  | lead's findings, round 1 | 1 (a nit) | |
+  | Codex's findings, round 1 | 11, "hold" | |
+  | FIX rounds to COMMIT | (in hand) | |
+  | QA's findings on the landing | | |
   1a. [ ] **BUG-11: two Deletes at once can overwrite a Trash entry**
      (data loss; Astra #8 of the screenshot notifications' first review,
      2026-11-28, filed under "Screenshot notifications: follow-ups from

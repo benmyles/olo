@@ -29,6 +29,10 @@ Every command runs from the lead's Rex tab.
    tools/dev/pair builder start
    tools/dev/pair qa start          # reads its brief, opens its board, says STANDING BY
    ```
+   Another builder Ben has named: `tools/dev/pair builder start --model
+   gpt-6.2-astra` (stop the one running first; its conversation is kept
+   by its model, and `tools/dev/pair resume builder --model gpt-6.2-sol`
+   goes back to it).
    QA does nothing until a landing (§ 4): it tests what you tell it
    landed, on the QA tree's build, in a test desktop of its own, and
    ends each pass with `QA HASH: N findings`.

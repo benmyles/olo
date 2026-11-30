@@ -4,16 +4,20 @@
 the lead's Rex tab through `olo agent`, plus snapshots of the working
 tree for review and the Codex reviewer for a complex item.
 
-  pair builder start [BRIEF.md]       the builder: the Codex CLI, GPT-6.2 Sol at
-                                      max, in this checkout on main, with no
-                                      sandbox and no prompts (Ben, 2026-11-30)
+  pair builder start [BRIEF.md] [--model MODEL]
+                                      the builder: the Codex CLI, GPT-6.2 Sol at
+                                      max (or another Ben has named: --model
+                                      gpt-6.2-astra, at xhigh), in this checkout
+                                      on main, with no sandbox and no prompts
   pair qa start [BRIEF.md]            the QA agent: Claude Opus 5.5 at xhigh in
                                       auto mode; it stands by and tests each
                                       landing in a test desktop of its own (Ben,
                                       2026-11-30: "standing by to qa new stuff as
                                       it lands in main")
   pair resume builder|qa [TEXT...]    a fresh tab resuming its conversation (from
-                                      meta.json: survives a restart of this host)
+                                      meta.json: survives a restart of this host);
+                                      `resume builder --model MODEL` goes back to
+                                      that builder's own conversation
   pair say builder|qa TEXT...         a message, Enter pressed and checked
   pair tell builder|qa FILE           "read FILE in full, now, and do what it says"
   pair last builder|qa                its last message and state
@@ -65,6 +69,11 @@ BRIEFS = {"builder": os.path.join(SKILL, "builder.md"), "qa": os.path.join(SKILL
 # The QA agent: Opus 5.5 at xhigh (Ben, 2026-11-29: "xhigh not max for
 # all opus agents").
 BUILDER_CLI, BUILDER_MODEL, BUILDER_EFFORT = "codex", "gpt-6.2-sol", "max"
+# The builders Ben has named, each at its effort, and what it is called.
+# Ben, 2026-11-30, as an experiment: "let's try using astra 6.2 xhigh as
+# the builder for the next work item after this one and see if it does a
+# better job with fewer qa rounds / bugs" (`builder start --model`).
+BUILDERS = {"gpt-6.2-sol": ("max", "GPT-6.2 Sol"), "gpt-6.2-astra": ("xhigh", "GPT-6.2 Astra")}
 QA_CLI, QA_MODEL, QA_EFFORT = "claude", "claude-opus-5-5", "xhigh"
 # What the QA agent tests: a checkout of its own, at the last commit landed
 # and built, never the builder's working tree.
@@ -188,13 +197,13 @@ def env_args(sets):
     return a
 
 
-def builder_args(prompt, resume=None):
+def builder_args(prompt, resume=None, model=BUILDER_MODEL):
     """What `olo agent start codex` is given for the builder: GPT-6.2 Sol at
     max in this checkout, no sandbox and no approvals (Ben: "a loose leash
     -- no sandbox or locked down perms"), no desktop, no agents of its own."""
     sets = {"OLO_SUBAGENT": "builder", "PATH": clean_path(), **TMP_ENV, **NO_PUSH_ENV}
     return [
-        BUILDER_CLI, "--model", BUILDER_MODEL, "--effort", BUILDER_EFFORT,
+        BUILDER_CLI, "--model", model, "--effort", BUILDERS[model][0],
         *(["--resume", resume] if resume else []),
         "--name", NAMES["builder"], "--title", NAMES["builder"], "--role", "builder",
         "--trust", "--no-auto", "--dangerously-bypass-approvals-and-sandbox",
@@ -318,11 +327,38 @@ def qa_first_prompt():
     return f"Read {home_of('qa')}/brief.md in full and do what it says."
 
 
-def start(who, brief):
+def builder_brief(text, model):
+    """The standing brief, naming the builder it is given to."""
+    name, effort = BUILDERS[model][1], BUILDERS[model][0]
+    for old, new in (("GPT-6.2 Sol at `max`", f"{name} at `{effort}`"), ("GPT-6.2 Sol max", f"{name} {effort}"),
+                     ("GPT-6.2 Sol <noreply", f"{name} <noreply")):
+        text = text.replace(old, new)
+    return text
+
+
+def model_meta_path(model):
+    return os.path.join(home_of("builder"), f"meta.{model}.json")
+
+
+def keep_builder_record(m):
+    """A builder's record kept by its model too, so a switch of model can
+    come back to the conversation it left (`resume builder --model`)."""
+    if m and m.get("model") in BUILDERS:
+        write_json(model_meta_path(m["model"]), m)
+
+
+def start(who, brief, model=None):
     refuse_nested()
     need_rex()
     text = load_brief(who, brief)
+    model = model or BUILDER_MODEL
+    if who == "builder" and model not in BUILDERS:
+        sys.exit(f"pair: the builders Ben has named are {', '.join(BUILDERS)}, not {model!r}")
+    if who == "builder":
+        text = builder_brief(text, model)
     ensure_stopped(who)
+    if who == "builder":
+        keep_builder_record(read_meta("builder"))
     d = home_of(who)
     os.makedirs(d, mode=0o700, exist_ok=True)
     write_text(os.path.join(d, "brief.md"), text)
@@ -330,7 +366,7 @@ def start(who, brief):
         head = subprocess.run(["git", "-C", ROOT, "rev-parse", "--abbrev-ref", "HEAD"], capture_output=True, text=True)
         if head.stdout.strip() != "main":
             sys.exit(f"pair: {ROOT} is on {head.stdout.strip() or '?'}, not main")
-        args, session = builder_args(builder_first_prompt()), ""
+        args, session = builder_args(builder_first_prompt(), model=model), ""
     else:
         for sub in ("findings", "shots", "home"):
             os.makedirs(os.path.join(d, sub), exist_ok=True)
@@ -340,17 +376,20 @@ def start(who, brief):
         got = olo("start", *args, echo=True)
     except Olo as e:
         sys.exit(f"pair: {who} did not start: {e} (look at `olo agent list` before starting again)")
-    write_json(meta_path(who), {
+    record = {
         "agent": who, "cli": BUILDER_CLI if who == "builder" else QA_CLI,
-        "model": BUILDER_MODEL if who == "builder" else QA_MODEL,
-        "effort": BUILDER_EFFORT if who == "builder" else QA_EFFORT,
+        "model": model if who == "builder" else QA_MODEL,
+        "effort": BUILDERS[model][0] if who == "builder" else QA_EFFORT,
         "session": got.get("cli_session_id") or session,
         "started": time.time(), "olo": ids_of(got),
-    })
+    }
+    write_json(meta_path(who), record)
+    if who == "builder":
+        keep_builder_record(record)
     print(f"pair: {who} started (tab {got.get('id')}); its folder is {d}")
 
 
-def resume(who, text):
+def resume(who, text, model=None):
     refuse_nested()
     need_rex()
     m = read_meta(who)
@@ -360,13 +399,25 @@ def resume(who, text):
         keep_session(who, status_of(who))
         m = read_meta(who) or m
     ensure_stopped(who)
+    if who == "builder" and model and model != m.get("model"):
+        # (Back to the other builder's own conversation: the one in hand
+        # kept by its model first.)
+        if model not in BUILDERS:
+            sys.exit(f"pair: the builders Ben has named are {', '.join(BUILDERS)}, not {model!r}")
+        keep_builder_record(m)
+        try:
+            with open(model_meta_path(model)) as f:
+                m = json.load(f)
+        except (OSError, ValueError):
+            sys.exit(f"pair: no conversation of the {model} builder is on record: `pair builder start --model {model}`")
+        write_text(os.path.join(home_of("builder"), "brief.md"), builder_brief(load_brief("builder", None), model))
     session = m.get("session")
     if not session:
         sys.exit(f"pair: no conversation of {who}'s is on record: `pair {who} start` a fresh one")
     if who == "builder":
         args = builder_args(text or (f"You were stopped and resumed as the same conversation. Read {ROOT}/CLAUDE.md "
                                      f"and {home_of('builder')}/brief.md again if you need to, look at `git status`, "
-                                     "and go on."), resume=session)
+                                     "and go on."), resume=session, model=m.get("model") if m.get("model") in BUILDERS else BUILDER_MODEL)
     else:
         args = qa_args(["--resume", session], text or (
             f"You were stopped and resumed as the same conversation. Read {home_of('qa')}/progress.md, stop any "
@@ -378,6 +429,8 @@ def resume(who, text):
     m.update({"olo": ids_of(got), "resumed": time.time()})
     m.pop("ended", None)
     write_json(meta_path(who), m)
+    if who == "builder":
+        keep_builder_record(m)
     print(f"pair: {who} resumed (tab {got.get('id')}, conversation {session})")
 
 
@@ -586,6 +639,14 @@ def self_test():
     check("the builder's TMPDIR is not /var/tmp", has(b, "--env", "TMPDIR=/var/tmp"))
     check("the tabs are not named as Olo's", has(b, "--name", "olo-builder") and has(qa_args([], "x"), "--name", "olo-qa"))
     check("the builder resumes no conversation", has(builder_args("x", resume="abc"), "--resume", "abc"))
+    ab = builder_args("x", model="gpt-6.2-astra")
+    check("the Astra builder is not GPT-6.2 Astra at xhigh", has(ab, "--model", "gpt-6.2-astra", "--effort", "xhigh")
+          and "--dangerously-bypass-approvals-and-sandbox" in ab)
+    bt = builder_brief(load_brief("builder", None), "gpt-6.2-astra")
+    check("the Astra builder's brief names Sol", "GPT-6.2 Sol" not in bt and "GPT-6.2 Astra at `xhigh`" in bt
+          and "Co-Authored-By: GPT-6.2 Astra <noreply@openai.com>" in bt)
+    check("the Sol builder's brief isn't its own", builder_brief(load_brief("builder", None), "gpt-6.2-sol")
+          == load_brief("builder", None))
     q = qa_args(["--session-id", "s1"], "go")
     check("QA is not Claude Opus 5.5 at xhigh", q[0] == "claude" and has(q, "--model", "claude-opus-5-5", "--effort", "xhigh"))
     check("QA is not in auto mode", has(q, "--permission-mode", "auto"))
@@ -662,14 +723,18 @@ def main(a):
         return qa_land(" ".join(a[2:]))
     if len(a) >= 2 and a[0] in WHO and a[1] == "start":
         rest = a[2:]
-        brief = None
+        brief, model = None, None
         while rest:
-            if not rest[0].startswith("-") and brief is None:
+            if rest[0] == "--model" and len(rest) > 1 and a[0] == "builder":
+                model, rest = rest[1], rest[2:]
+            elif not rest[0].startswith("-") and brief is None:
                 brief, rest = rest[0], rest[1:]
             else:
                 sys.exit(f"pair: {rest[0]!r}?\n{__doc__}")
-        return start(a[0], brief)
+        return start(a[0], brief, model)
     if a[:1] == ["resume"] and len(a) >= 2:
+        if a[1] == "builder" and a[2:3] == ["--model"] and len(a) >= 4:
+            return resume("builder", " ".join(a[4:]), model=a[3])
         return resume(a[1], " ".join(a[2:]))
     if a[:1] == ["say"] and len(a) >= 3:
         return say(a[1], " ".join(a[2:]))
