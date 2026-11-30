@@ -52,28 +52,6 @@ something nobody here has is in "Blocked", with what it waits for.
   | Codex's verification of the last fix | 10 "blocking" (six where the last fixes weren't yet right, three small new ones, the message's numbers) and a nit: all fixed in one small pass the lead read alone | |
   | FIX rounds to COMMIT | 7 (Sol's 3, pi's 4); landed `f5332afbe`, 28 files, +1462/−290 | 4 (a design agreed again after the second); landed `b005682b0`, 22 files, +1713/−181 |
   | QA's findings on the landing | | |
-  1a05. [ ] **DEVLOOP-1: the test suite under five minutes, and a fast dev
-     loop** (Ben, 2026-11-30: "the test suite needs to run in <5 minutes.
-     we can't have long race tests etc … making this all go faster and
-     accelerating the dev loop must be the next item worked on"). Next
-     after BUG-29. The lead's measure of the builder's own log (BUG-11 and
-     BUG-29, 4.2 h): 52% running tests (~50 min of it a whole suite in 10×
-     and 20× loops), 13% builds and checks, 15% the model, 18% waiting on
-     review; and `JATO_CACHE_TESTS=0`, which the flow asked for, makes jato
-     pass the run to plain `cargo test` (serial binaries, uncached). Phase
-     1 measures the suite (warm: cached, forced parallel, serial) and every
-     test's time; phase 2 fixes jato's forced run to stay parallel, makes
-     the slow tests fast (deterministic interleavings, not rounds; events,
-     not sleeps; a drivable clock; small fixtures; live and benchmark runs
-     `#[ignore]`d), adds `tools/dev/test-budget` (fails past five minutes),
-     and writes the loop's rules down. Item file:
-     `/var/tmp/olo-pair/items/DEVLOOP-1.md`. Ben, the same hour: "let's
-     drop the timing runs requirement that is too slow" (done in
-     CLAUDE.md and the builder's brief: no routine before/after timing
-     runs) and "make the race test part of a race test group or something
-     that only runs when explicitly requested and only request it when it
-     is relevant": a race group, out of the default run, run by a tool on
-     request (with DEVLOOP-1).
   1a06. [ ] **BUG-37: Supervisor's look can stall for minutes behind one
      process** (DEVLOOP-1's measurements,
      `/var/tmp/olo-pair/builder/DEVLOOP-1-phase1.md`): `tick()` runs on its
@@ -14543,6 +14521,8 @@ people.
   meeting), which needs Slack's client to build against.
 
 ## Done (most recently finished first)
+
+- ~~**DEVLOOP-1: the test suite under five minutes, and a fast dev loop**~~ (done 2026-11-30, `a22bd30b4` to `c9970cef2`, eleven commits; Ben: "the test suite needs to run in <5 minutes … making this all go faster and accelerating the dev loop must be the next item worked on"). The whole suite, every test forced: 214 s to 32–46 s on a quiet host (4,188 tests, green but BUG-38's). The cause of most of it: jato ran 32 test binaries at once and each ran a test per core (2,048 at once on 64 cores, the load at 617): `test-threads = 4` in Cargo.toml. The two Supervisor tests read a /proc of their own (205 s to 0.07 s); the bridge test that could hang waits with deadlines; real time is a driven clock or a short wait; races (`#[ignore = "race: …"]`, `tools/dev/race-tests`) and 308 live tests (`#[ignore = "live: …"]`) run on request; `tools/dev/test-changed` runs what a change touches (the builder's run); `tools/dev/test-budget` runs the whole suite before every release (`tools/publish-release.sh` step 1b, red fails it). jato: a forced run stays parallel (`1a4c03d` in ~/src/jato); its observer's cost on file-heavy tests, its queue and its cache's hit rate went to Ben's jato agent. Rules: no routine timing runs, tests always focused, the whole suite a release's. Left: BUG-37, BUG-38.
 
 - ~~**BUG-29: on an installed Olo, Activity never listed the desktop's own agents**~~ (done 2026-11-30, `90d4b7a80`; found by Astra's spec review of BUG-21). Rex took any `olo-rex-link` beside its binary before the agents-capable build it carries, and every release shipped the plain one there (exit 126 for everything a local host asks; `olo agent` through the bridge broke too). Rex now runs the build it carries (a fixture names its own with `OLO_REX_LINK_LOCAL`), told which server its control is on (`REX_SERVER_SOCKET`), written out off the window thread and published whole; a release no longer ships the plain helper, and fails to publish if the carried one is missing or answers 126. Built by the pi builder; Codex read it once (the server, the thread, the write-out, the check; its handover point is BUG-34). Left: BUG-34.
 
