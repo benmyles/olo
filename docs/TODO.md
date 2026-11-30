@@ -127,6 +127,11 @@ something nobody here has is in "Blocked", with what it waits for.
      (`~/.local/share/Trash/files/…`), and the alert broke that path in
      the middle of a name ("…/Trash/files/R" / "eports”"): a path wraps at
      its separators.
+     And QA 023 (`…/023-undo-after-empty-trash.md`): after Empty Trash,
+     Edit still offers "Undo Move to Trash", which says "An error occurred
+     while restoring “notes 3.txt”: “notes 3.txt” isn't in the Trash any
+     more": emptying the Trash ends what can be undone into it (the step
+     goes, or Undo says in one plain line that it can't come back).
   1b1. [ ] **BUG-30: the Trash can't say where an item came from** (QA
      finding 018 on BUG-11's landing,
      `/var/tmp/olo-pair/qa/findings/018-trash-items-dont-say-where-from.md`):
@@ -138,6 +143,11 @@ something nobody here has is in "Blocked", with what it waits for.
      Get Info and the preview say where it was and when it was deleted,
      and List View has those two columns (as Files does in its Trash),
      read from the records once, as the window lists them.
+     With it, QA 022 (`/var/tmp/olo-pair/qa/findings/022-todo-list-in-trash-as-list-id.md`):
+     a deleted To-Do list shows in the Trash as "list-fdad417c", not
+     "Groceries" (Restore works). The Trash helper takes a name apart from
+     the origin: To-Do trashes a list under its title (made one safe name),
+     its record still pointing at the list's folder.
   1b2. [ ] **BUG-31: Tracker's progress across file systems counts wrong
      and goes backwards** (QA finding 019 on BUG-11's landing,
      `/var/tmp/olo-pair/qa/findings/019-progress-counts-across-volumes.md`;
@@ -150,6 +160,12 @@ something nobody here has is in "Blocked", with what it waits for.
      worker; count items as chosen; the bar only goes forward. With it,
      BUG-27's note: a mixed Rex/local Move counts a local copy's bytes
      twice.
+  1b3. [ ] **BUG-33: Tracker cuts a long name at its end, hiding the
+     number that tells two apart** (QA 024 on BUG-11's landing,
+     `…/024-long-names-cut-hide-number.md`): two 255-byte names kept as
+     "MMMM…M.txt" and "MMMM…M 2.txt" both read "MMMMMMMMM…" in List and
+     Column View; the " 2" and ".txt" are cut off. Cut in the middle, the
+     end (number, extension) kept, as names are elsewhere in Tracker.
   1t. [~] **TEST-AUDIT: every existing test audited, the useless ones
      pruned** (Ben, 2026-11-30: "after this bugfix let's put a builder on
      auditing all the existing tests and cleaning them up and pruning
