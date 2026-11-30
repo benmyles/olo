@@ -18,7 +18,7 @@ something nobody here has is in "Blocked", with what it waits for.
   GPT-6.2 Sol at `max`) takes one item at a time, in this order; the
   lead keeps it current (CLAUDE.md, "Who does the work"). `[~]` is in
   the builder's hands.
-  1. [ ] **BUG-1: a child tab's window outlives its agent and can't be
+  1. [~] **BUG-1: a child tab's window outlives its agent and can't be
      removed** (Ben, 2026-11-30: "can you also stop the site preview
      rex agent it is stuck and i can't remove it … (another bug)"). The
      lead's look: `site-preview` (`sa-4d7837`) was a command tab of the

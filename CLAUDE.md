@@ -328,9 +328,10 @@ are universal and non-negotiable:
   the QA agent (its self-test checks it). The builder is Codex, whose
   memories are off by the same rule: what it learns goes in
   `docs/AGENT-NOTES.md`.
-- **A work list beside you.** At the start of every session, open a
-  pane to the right of yours with the list of the work (the
-  `olo-worklist` skill: `tools/dev/worklist open`), one short line an
+- **A work list beside the lead.** At the start of every lead session,
+  open a pane to the right of yours with the list of the work (the
+  `olo-worklist` skill: `tools/dev/worklist open`; the builder and the
+  QA agent keep their boards instead, below), one short line an
   item, and keep it current as you go: an item started, checked off
   when done, added the moment the person asks for more, dropped or
   blocked (Ben, 2026-11-24: "keep in there for me an up to date todo
