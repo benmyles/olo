@@ -27,29 +27,8 @@ something nobody here has is in "Blocked", with what it waits for.
   again: i want you to continue work but i want the builder to change to
   using the pi agent harness"); bug fixes only still holds. Before that:
   "change of plan: once the current in flight stuff the builder is
-  working on is done please pause all work on olo". BUG-1 is finished (read, reviewed, committed, pushed); then the
-  builder, QA and the desktop's stall catcher are stopped (their
-  conversations kept), and nothing else is started (not BUG-11's Astra
-  experiment, not a QA pass, not a release) until he says.
-  1. [~] **BUG-1: a child tab's window outlives its agent and can't be
-     removed** (Ben, 2026-11-30: "can you also stop the site preview
-     rex agent it is stuck and i can't remove it … (another bug)"). The
-     lead's look: `site-preview` (`sa-4d7837`) was a command tab of the
-     lead's (`olo agent start --command … python3 -m http.server 18765`,
-     in `website/dist`). A Standup board had been opened beside it
-     (block `Standup [3f3b9c6d]`, `tools/dev/agent-board`'s renderer):
-     a board for something that is no agent. When its program ended
-     (exit 0) the agents service dropped its record (`olo agent status
-     sa-4d7837`: "subagent … not found"; not in `list --all`), but its
-     Rex window stayed, held up by the board pane, which never ends
-     with the tab it stands beside; Ben could not remove it from Rex.
-     `rex window close` closed it. To fix at the root: what opened a
-     board for a command tab (`tools/dev/agents ensure-boards`, the
-     board's auto-open) and the board's renderer outliving its anchor;
-     and in the product, what Rex offers to remove an agent's tab (find
-     the way Ben tried) must remove its window whatever else is split
-     into it, and the service must not forget a tab whose window is
-     still there.
+  working on is done please pause all work on olo", lifted by the line
+  above.
   Experiment (Ben, 2026-11-30): "let's try using astra 6.2 xhigh as the
   builder for the next work item after this one and see if it does a
   better job with fewer qa rounds / bugs". BUG-1 is the Sol builder's
@@ -69,7 +48,8 @@ something nobody here has is in "Blocked", with what it waits for.
   | Codex's findings, the cut (round 3) | 10, "hold": Sol stopped, a new pi builder takes BUG-1 over (Ben: "if any more fixes are needed for the sol builder's work let's spin up a new pi builder and have it finish") | |
   | Codex's findings, pi's takeover (round 4) | 16, "hold": the lead cut the new cache guard (BUG-17, BUG-18 filed) and sent the rest as one fix | |
   | Codex's findings, the takeover's fix (round 6) | 14, "hold": the lead named what blocks landing (regressions the last fixes made, the validator, the docs) and filed the rest (BUG-20) | |
-  | FIX rounds to COMMIT | (in hand: pi's) | |
+  | Codex's verification of the last fix | 10 "blocking" (six where the last fixes weren't yet right, three small new ones, the message's numbers) and a nit: all fixed in one small pass the lead read alone | |
+  | FIX rounds to COMMIT | 7 (Sol's 3, pi's 4); landed `f5332afbe`, 28 files, +1462/−290 | |
   | QA's findings on the landing | | |
   1t. [ ] **TEST-AUDIT: every existing test audited, the useless ones
      pruned** (Ben, 2026-11-30: "after this bugfix let's put a builder on
@@ -14292,6 +14272,8 @@ people.
   meeting), which needs Slack's client to build against.
 
 ## Done (most recently finished first)
+
+- ~~**BUG-1: a child tab's window outlived its agent and couldn't be removed**~~ (done 2026-11-30, `f5332afbe`; Ben: "can you also stop the site preview rex agent it is stuck and i can't remove it … (another bug)"). Activity's Force Close Tab closes the tab itself, on the connection its row was drawn from (it asked the agents service to Stop, which left the window open); a refusal, or an answer lost on the way, is said in the window it was chosen from. The agents service counts a child's window gone only on proof (Rex's acknowledgement, a validated view without the window, or a validated list without the session), never on a view that contradicts itself or an empty reply. `tools/dev/agents ensure-boards` opens boards only for live Claude, Codex and Antigravity children. Built by GPT-6.2 Sol, then by the pi builder (DeepSeek V4.1 Flash); Codex Astra 6.2 read it six times and verified the last fix once. Left: BUG-17 and BUG-18 (the service's startup shortcuts and cache freshness), BUG-14's note, BUG-19, BUG-20.
 
 - ~~**Auto Approve in Rex: no countdown on a real Claude Code question**~~ (done 2026-11-27; Ben, of a question that had waited minutes with Auto Approve on: "it seems auto approve still doesn't work in rex terminal? i see no countdown... unless i just need to upgrade maybe there's a fix in a newer build?"). Not the build. Claude Code and Codex ask their terminal to be told of every move of the pointer, and Rex counted each report as the person typing: the pointer crossing the pane, a click to bring it forward, or the wheel turned to read a long command made the question "the person's" for good. Found twice over: a second investigator with the real Claude Code 2.1.332 against a mock model on the rig's far host (untouched: counted down and answered; the pointer moved 25 px, one click, or one notch of the wheel: the countdown gone at once, never answered), and my own stand-in once it asked for the mouse. The pointer's reports are no longer typing (`RexHub::send_pointer`); and the reverse was wrong too and is fixed: keys the server encodes (Escape and every key with Control or Alt, for a program that asked for the kitty protocol's) did not count as typing, so Return was pressed four seconds after an Escape. `try.py agents` tries both with stand-ins that now ask for what the real programs ask; it fails on the build before (no countdown for Claude Code and Codex; a second Return after the person's key).
 
