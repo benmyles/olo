@@ -6517,6 +6517,63 @@ sample-file and fixture-making ones) are in
 touching the person's session and how it last went. Run it after a change that crosses
 crates, and before saying a change is done.
 
+### What earns a test its keep
+
+A test stays because it would catch a fault a person or another
+program would meet, and proves it by failing without the fix (run it on
+the code before, `JATO_CACHE_TESTS=0` so the cache doesn't replay a
+pass; keep the output). It drives what the code is for — a window
+someone uses (through `tsession`), a command, a protocol another
+program speaks (a socket, a frame, a file an older build reads), a file
+on disk, a format something else parses, an API another crate calls —
+and checks what comes out, not how it got there. Two tests for one
+behaviour (a window's words as drawn and the model behind them) are one
+too many, and a name says the behaviour ("a name taken keeps both"),
+never the review or round that found it. TEST-AUDIT, which read every
+test Olo has (4,363, 2026-11-30), found the suite mostly this way; these
+five kinds are what it cut, each a real test here:
+
+- **A private helper's argument table**:
+  `crates/rex-link/src/agentd/rex.rs`'s `a_ticket_is_sixteen_bytes`
+  checks a base64url decoder's two cases, where every screen connection
+  decodes a real ticket: a fault there is caught where it is met. Drive
+  the path that calls it.
+- **A constant restated**: `crates/app_server/src/power.rs`'s
+  `built_in_panels` asserts that three connector names are internal and
+  three others aren't — a table read back to itself. What a person
+  meets is a built-in panel's brightness, which
+  `the_bottom_of_the_brightness_is_off_and_a_session_never_starts_there`
+  drives on the real panels.
+- **A review-round suite**: `crates/rex-link/src/agentd/service.rs`'s
+  `round3_review_regression_suite` holds nine behaviours, re-tests the
+  round's own review items, and is named after the round. A round's
+  findings end as tests of their behaviours, in the file of what they
+  test.
+- **Private state where a public result exists**: the same file's
+  `a_box_is_what_the_latest_reading_says` drives `Live::box_after`
+  where `status`'s `approval.box` and `approve --box` are what a
+  caller gets; ask those.
+- **A test that can't fail**: `apps/doctor/src/suggest.rs`'s
+  `programs_suggested_or_said_installed` asserts only that no tool is
+  both suggested and installed, which holds on a machine with neither:
+  it passes without exercising anything.
+
+A measurement is a test kept but not run: `#[ignore]`d, listed in
+[IGNORED-TESTS.md](IGNORED-TESTS.md) with how to run it without
+touching the person's session and its numbers
+(`crates/app_server/src/touch_filter.rs`'s `frame_cost`: 25.7 µs a
+frame with Olo's palm model), its numbers said in the commit that
+changes what it measures. That doc is being regenerated (the audit's
+item 9: 105 of the tree's ignored tests were missing on 2026-11-30), so
+a new one is listed there as it is written.
+
+**Every wait in a test blocks on an event with a deadline** — a
+`recv_timeout`, a `Condvar`'s timed wait, a thread joined with one —
+and says what it was waiting for when it gives up. A loop that reads a
+flag and sleeps can't be trusted to end: one such harness spun for 13
+minutes at 193% of a core on a case that should have failed (BUG-11,
+2026-11-30). The deadline is well under the minute.
+
 Never open windows on the user's screen. `tools/dev/tsession` runs a
 headless app_server (offscreen, 2560×1600 device pixels at 2× by
 default, i.e. 1280×800 logical; drawn in software, below) and drives
