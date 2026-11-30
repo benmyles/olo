@@ -18,6 +18,11 @@ something nobody here has is in "Blocked", with what it waits for.
   GPT-6.2 Sol at `max`) takes one item at a time, in this order; the
   lead keeps it current (CLAUDE.md, "Who does the work"). `[~]` is in
   the builder's hands.
+  **Bug fixes only, until Ben says otherwise** (2026-11-30: "please limit
+  work to bug fixes until i tell you otherwise -- if all bug fixes get
+  completed then pause further work"). Features stay where they are
+  (Mail's assistant, the system apps' looks, everything not a defect);
+  when the last bug is done, the builder and QA are paused and Ben told.
   1. [~] **BUG-1: a child tab's window outlives its agent and can't be
      removed** (Ben, 2026-11-30: "can you also stop the site preview
      rex agent it is stuck and i can't remove it … (another bug)"). The

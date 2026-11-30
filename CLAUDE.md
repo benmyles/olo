@@ -497,7 +497,11 @@ are universal and non-negotiable:
     `docs/TODO.md`, the most misleading or most often met first); then
     features, in `docs/TODO.md`'s order. Work on these rules, the
     launchers and the skills comes first only while they tell an agent
-    to do something wrong.
+    to do something wrong. **For now, bug fixes only** (Ben, 2026-11-30:
+    "please limit work to bug fixes until i tell you otherwise -- if all
+    bug fixes get completed then pause further work"): no feature work
+    is started until he says otherwise; when the bugs are done, the lead
+    pauses the builder and QA and tells him.
   - **The QA agent stands by, and tests each landing.** Between
     landings it does nothing (Ben: "don't have it looping
     continuously"). When the lead says `LANDED: HASH …`, the QA tree
