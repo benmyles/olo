@@ -99,6 +99,17 @@ something nobody here has is in "Blocked", with what it waits for.
      And `tools/dev/activity-close-check`: `--home` (and the XDG data,
      state and cache paths) for `tsession start`, a real child and
      grandchild, every request recorded in order (with 21a to 21d).
+  1b1. [ ] **BUG-30: the Trash can't say where an item came from** (QA
+     finding 018 on BUG-11's landing,
+     `/var/tmp/olo-pair/qa/findings/018-trash-items-dont-say-where-from.md`):
+     with BUG-11 every repeated name is kept, numbered ("shots", "shots
+     2", …), and nothing in the Trash tells them apart before Restore:
+     List View's columns are Name, Size, Modified, Kind; Get Info says
+     "Where: ~/.local/share/Trash/files"; the preview pane says size and
+     dates. Each record has `Path=` and `DeletionDate=`. In the Trash:
+     Get Info and the preview say where it was and when it was deleted,
+     and List View has those two columns (as Files does in its Trash),
+     read from the records once, as the window lists them.
   1t. [~] **TEST-AUDIT: every existing test audited, the useless ones
      pruned** (Ben, 2026-11-30: "after this bugfix let's put a builder on
      auditing all the existing tests and cleaning them up and pruning
