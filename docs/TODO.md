@@ -118,6 +118,17 @@ something nobody here has is in "Blocked", with what it waits for.
   8. [ ] **BUG-8: the command key's Shift in a terminal** (the entry
      under Not started: a design across app_server and the apps, every
      constraint it lists held; Codex reads it).
+  8c. [ ] **BUG-13: `olo-logs --print --follow` holds its lines back**
+     (the lead, 2026-11-30, on the person's desktop, for BUG-2's
+     catcher): following `--query '"a frame dropped"' --level warning
+     --since 10s` from a script delivered none of the fourteen drops
+     app_server logged over 76 minutes (`journalctl --user` had all of
+     them); asked `--since 10m`, it gave one line in 20 s where the
+     last ten minutes held four. `--print` is "for agents and scripts"
+     (`apps/logs/src/main.rs`, `print`: the newest line is held back
+     "until a poll finds nothing more"): find why lines that came wait,
+     or never come, and test it as a script reads it (a pipe, lines
+     arriving while it follows).
   8b. [ ] **BUG-10: `live_mock_api_concurrent_3_harness_fuzz` fails now
      and then** (`crates/rex-link/tests/agents_live.rs:944`; the
      builder's BUG-1 run, 2026-11-30, `/var/tmp/olo-pair/builder/BUG-1/
