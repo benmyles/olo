@@ -87,6 +87,12 @@ something nobody here has is in "Blocked", with what it waits for.
      not answering: the list may be out of date"), its rows shown as of
      then, so the item's being off has its reason on screen (the tab
      strip's own close still works meanwhile).
+     And BUG-1's own check, `tools/dev/activity-close-check`, starts its
+     test desktop with no `--home`: a `tsession` without one keeps the
+     person's HOME and `~/.local/share` (only config, state and cache are
+     the session's), so the check's Rex reads and writes the person's
+     data; QA wouldn't run it for that (its pass on 62ba48178). A home of
+     its own in its scratch folder.
   1t. [~] **TEST-AUDIT: every existing test audited, the useless ones
      pruned** (Ben, 2026-11-30: "after this bugfix let's put a builder on
      auditing all the existing tests and cleaning them up and pruning
