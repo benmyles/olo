@@ -94,6 +94,16 @@ something nobody here has is in "Blocked", with what it waits for.
   8. [ ] **BUG-8: the command key's Shift in a terminal** (the entry
      under Not started: a design across app_server and the apps, every
      constraint it lists held; Codex reads it).
+  8b. [ ] **BUG-10: `live_mock_api_concurrent_3_harness_fuzz` fails now
+     and then** (`crates/rex-link/tests/agents_live.rs:944`; the
+     builder's BUG-1 run, 2026-11-30, `/var/tmp/olo-pair/builder/BUG-1/
+     rex-link-tests.txt`): `olo agent approve fz-claude --once` answered
+     "`sa-967b58`'s screen couldn't be read reliably just now: nothing
+     was answered; try again" and the test took that for a failure; the
+     rerun and the baseline passed. Find why the screen couldn't be read
+     (load, a redraw mid-read, the fresh-screen guard) and whether the
+     test or the product is wrong: a caller told "try again" must be
+     able to, and a test of it must not depend on timing.
   8a. [ ] **BUG-9: a test session's apps can see this host's real Agent
      Screens** (the QA agent, 2026-11-30, declining to test Agent
      Screens in its `tsession`: the app "would read this host's real
