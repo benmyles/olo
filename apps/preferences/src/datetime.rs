@@ -277,13 +277,7 @@ pub fn ui(ui: &mut Ui, st: &mut State) {
         cx.notify();
     });
     let tabs: Vec<SharedString> = ["Date & Time", "Time Zone", "Clock"].into_iter().map(SharedString::from).collect();
-    ui.add(
-        div()
-            .flex_1()
-            .flex()
-            .flex_col()
-            .child(TabView::new("datetime-tabs", tabs, st.tab).grows().on_select(pick).child(div().flex_1().flex().flex_col().gap(px(m::SPACING)).p(px(m::SPACING)).children(items))),
-    );
+    ui.add(div().flex_1().flex().flex_col().child(TabView::new("datetime-tabs", tabs, st.tab).grows().on_select(pick).child(div().flex_1().flex().flex_col().gap(px(m::SPACING)).children(items))));
 }
 
 // ---- Date & Time ---------------------------------------------------------------

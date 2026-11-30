@@ -54,12 +54,12 @@ use chacha20poly1305::{
     aead::{Aead, KeyInit, Payload},
 };
 use olo_kit::{
-    Child, ClickEvent, Cx, Element, FontWeight, IntoElement as _, ParentElement as _, ScrollHandle, Styled as _, WindowCx, canvas, div,
+    Bounds, Child, ClickEvent, Cx, Element, FontWeight, InteractiveElement as _, IntoElement as _, Painter, ParentElement as _, Pixels, ScrollHandle, Styled as _, WindowCx, canvas, div,
     file_panel::{self, FilePanel, PanelResult},
     metrics as m, px,
     style::{self, c},
     theme,
-    widgets::{Button, CheckBox, ScrollView, StatusBar, StringView, TextControl, TextField},
+    widgets::{Button, CheckBox, DEFAULT_RING, EmptyState, ScrollView, StatusBar, StringView, TextControl, TextField},
 };
 use olo_protocol::Settings;
 use olo_system::{
@@ -1810,6 +1810,15 @@ fn line(text: String, color: olo_kit::Hsla) -> impl olo_kit::IntoElement {
     .h(px(m::CONTROL_HEIGHT))
 }
 
+/// The well a list of parts is in, as a `ScrollView` draws its own: the
+/// document's ground inside the frame's two lines, and the sunken frame
+/// (an empty one holds its empty state, not a list).
+fn sunken_well(g: &mut Painter, b: Bounds<Pixels>) {
+    let p = theme::palette();
+    style::fill_rect(g, style::inset(g, b, 2.0), c(p.document_background));
+    style::sunken(g, b, &p, false);
+}
+
 /// Progress, and Cancel if it can be.
 fn progress(done: u64, total: u64, cancel: &Arc<AtomicBool>, cancellable: bool) -> Element {
     let fraction = if total > 0 { done as f32 / total as f32 } else { 0.0 };
@@ -1878,35 +1887,61 @@ fn shown_rows(scroll: &ScrollHandle, rows: f32) -> std::ops::Range<usize> {
     (top / PART_ROW).floor() as usize..((top + height - 4.0) / PART_ROW).ceil().max(0.0) as usize
 }
 
-/// Select All and Select None over a list of parts (`id` tells the two
-/// lists' apart): all of `parts` in, or none; each enabled while it would
-/// change something. They end flush with the list's right edge, as the
-/// fields and the button under it do (at the "sealed" column's they
-/// stopped short of everything: Gemini's look, 2026-11-28).
-fn all_or_none(ui: &Ui, id: &str, parts: Vec<String>, choice: &Choice, enabled: bool, set: fn(&mut State) -> &mut Choice) -> olo_kit::Element {
-    let some_out = parts.iter().any(|p| !choice.has(p));
-    let some_in = parts.iter().any(|p| choice.has(p));
-    let all = ui.on_click_view(move |v, cx| {
+/// One check box over a list of parts for all of them (`id` tells the
+/// two lists' apart): checked with every one of `parts` in, a dash with
+/// some, empty with none; a click puts every one in, or (all in) takes
+/// every one out. Its box over the list's boxes, at their left (Opus's
+/// look, 2026-11-28: Select All and Select None were "web links in a
+/// desktop panel"; "one tri-state "All" checkbox", "its box at the
+/// list's checkboxes' x").
+fn all_box(ui: &Ui, id: &str, parts: Vec<String>, choice: &Choice, enabled: bool, set: fn(&mut State) -> &mut Choice) -> olo_kit::Element {
+    let (all, some) = all_marked(&parts, choice);
+    let toggle = ui.on_view(move |v, all: &bool, cx| {
         if let Some(st) = state_of(v) {
-            *set(st) = Choice::all();
+            if *all {
+                *set(st) = Choice::all();
+            } else {
+                set(st).left_out = parts.iter().cloned().collect();
+            }
         }
         cx.notify();
     });
-    let none = ui.on_click_view(move |v, cx| {
-        if let Some(st) = state_of(v) {
-            set(st).left_out = parts.iter().cloned().collect();
-        }
-        cx.notify();
-    });
+    // (The list's rim, then its rows' inset: where their boxes are. `TIGHT`
+    // over the list it heads, not a stack: midway between the description
+    // and the list, it belonged to neither: Opus's look, 2026-11-29.)
+    let rim = olo_kit::widgets::list_height(0, 0.0, false) / 2.0;
     div()
+        .h(px(ALL_ROW))
+        .mb(px(m::TIGHT - m::STACK))
         .flex()
         .flex_row()
-        .justify_end()
-        .gap(px(m::SPACING))
-        .child(olo_kit::widgets::LinkButton::new("Select All").id(format!("{id}-all")).enabled(enabled && some_out).on_click(all))
-        .child(olo_kit::widgets::LinkButton::new("Select None").id(format!("{id}-none")).enabled(enabled && some_in).on_click(none))
+        .items_center()
+        .pl(px(rim + m::TEXT_INSET))
+        .child(mixed_to_agents(CheckBox::new("All", all).mixed(some).id(format!("{id}-all")).enabled(enabled).on_toggle(toggle).into_element(), some))
         .into_element()
 }
+
+/// The check box for all of a list's parts, as agents read it: a dash is
+/// "mixed", neither checked nor not (the kit's check box says unchecked
+/// for a dash, as for none: both reviews, 2026-11-29). Its own node, its
+/// role, name and handlers as they are.
+fn mixed_to_agents(boxed: olo_kit::Element, mixed: bool) -> olo_kit::Element {
+    if mixed { boxed.agent_checked(None).agent_value("mixed") } else { boxed }
+}
+
+/// The check box for all of `parts`: checked with every one in (the
+/// first), a dash with some in and some out (the second); empty with
+/// none in, or none to choose.
+fn all_marked(parts: &[String], choice: &Choice) -> (bool, bool) {
+    let some_in = parts.iter().any(|p| choice.has(p));
+    let some_out = parts.iter().any(|p| !choice.has(p));
+    (some_in && !some_out, some_in && some_out)
+}
+
+/// The row the check box for all of a list's parts takes over it (and
+/// what the Import box keeps in its place while nothing is chosen, so its
+/// list starts where Export's does).
+const ALL_ROW: f32 = m::MARK_ROW;
 
 /// "3 files, 12 KB", or what a part with none is.
 fn part_detail(files: usize, bytes: u64, none: &str) -> String {
@@ -1928,10 +1963,10 @@ pub fn ui(ui: &mut Ui, st: &mut State) {
     let ink = |ok: bool| if ok { c(p.panel_text) } else { c(p.failure) };
 
     // Side by side: one over the other, the panel was taller than a
-    // 1280×800 screen once the lists had Select All and None. Level, their
-    // lists' tops and their feet lined up: Import's list takes what's
-    // spare, and has its Select All and None as Export's has (Gemini's
-    // look, 2026-11-28).
+    // 1280×800 screen once the lists had a row over them for all of their
+    // parts. Level, their lists' tops and their feet lined up: Import's
+    // list takes what's spare, and has its All box as Export's has
+    // (Gemini's look, 2026-11-28).
     // Narrower than the two need (beside Deskbar at 2×): one over the
     // other, scrolled only down (side by side, scrolled across, Import was
     // cut mid-word and Export… half under the bar: Opus's look,
@@ -1967,8 +2002,9 @@ pub fn ui(ui: &mut Ui, st: &mut State) {
             }
             // (Those a backup that isn't sealed can't hold aren't counted.)
             let usable: Vec<String> = st.parts.iter().flatten().filter(|(_, files, _)| *files > 0 || sealed).map(|(p, ..)| p.clone()).collect();
-            let links = all_or_none(ui, "export-parts", usable, &st.export_choice, idle && st.parts.is_some(), |st| &mut st.export_choice);
-            ui.add(links);
+            let some = !usable.is_empty();
+            let all = all_box(ui, "export-parts", usable, &st.export_choice, idle && some, |st| &mut st.export_choice);
+            ui.add(all);
             // (As tall as its rows, its frame and their room above and
             // below: at the rows and 4, the last was 2 points down,
             // under the bottom bevel.)
@@ -2019,8 +2055,10 @@ pub fn ui(ui: &mut Ui, st: &mut State) {
                 let from = if manifest.from_elsewhere(&Origin::here()) { ", on another computer" } else { "" };
                 ui.add(StringView::new(olo_kit::tr!("“{}”, made {}{}. What’s checked comes back:", name_of(src), manifest.created_text(), from)).wrap(true));
                 let parts: Vec<String> = manifest.parts().into_iter().map(|p| p.0).collect();
-                let links = all_or_none(ui, "import-parts", parts, &st.import_choice, idle, |st| &mut st.import_choice);
-                ui.add(links);
+                // (Greyed with nothing in it to choose, as Export's is.)
+                let some = !parts.is_empty();
+                let all = all_box(ui, "import-parts", parts, &st.import_choice, idle && some, |st| &mut st.import_choice);
+                ui.add(all);
                 let shown = shown_rows(&st.scroll, WELL_ROWS * m::LIST_ROW / PART_ROW);
                 for (i, (part, files, bytes)) in manifest.parts().into_iter().enumerate() {
                     if !shown.contains(&i) {
@@ -2045,27 +2083,59 @@ pub fn ui(ui: &mut Ui, st: &mut State) {
                     rows.push(text(format!("• {note}"), c(p.document_text)));
                 }
             }
-            if rows.is_empty() {
-                rows.push(text(olo_kit::words::tr("Choose a backup to see what it holds before importing it.").into(), style::disabled_text(&p)));
-            }
-            // (Nothing chosen: the room Select All and None take when
-            // something is, so its list starts where Export's does.
-            // Room, not the links greyed: they'd be settings to the
+            // (Nothing chosen: the room the check box for all of them takes
+            // when something is, so its well starts where Export's list
+            // does. Room, not the box greyed: it would be a setting to the
             // palette's index of what panels hold.)
             if st.chosen.is_none() {
-                ui.add(div().h(px(m::LABEL_ROW)).flex_shrink_0());
+                ui.add(div().h(px(ALL_ROW)).mb(px(m::TIGHT - m::STACK)).flex_shrink_0());
             }
             // (Taking what the box has spare, so its foot is level with
             // Export's.)
-            ui.add(
-                if stacked { div().h(px(WELL_ROWS * m::LIST_ROW + 4.0)) } else { div().flex_1().min_h(px(WELL_ROWS * m::LIST_ROW + 4.0)) }.child(
-                    ScrollView::new(&st.scroll)
-                        .background(p.document_background)
-                        .auto_hide(true)
-                        .on_scroll(ui.cx.listener(|_: &mut PanelView, _: &olo_kit::Point<olo_kit::Pixels>, cx| cx.notify()))
-                        .child(div().flex().flex_col().py(px(2.0)).children(rows)),
-                ),
-            );
+            let well = if stacked { div().h(px(WELL_ROWS * m::LIST_ROW + 4.0)) } else { div().flex_1().min_h(px(WELL_ROWS * m::LIST_ROW + 4.0)) };
+            if rows.is_empty() {
+                // Nothing chosen yet, nothing imported: what the well is
+                // for, a third of the way down it (an empty state, not a
+                // grey sentence at its top: Opus's look, 2026-11-28, "Make
+                // it a designed empty state"). A backup chosen that holds
+                // nothing says so, as the same empty state (it said to
+                // choose a backup, under the one chosen: both looks,
+                // 2026-11-29).
+                let empty = match st.chosen {
+                    None => EmptyState::new("None chosen").icon("backup").detail("Choose a backup to see what it holds before importing it."),
+                    Some(_) => EmptyState::new("Empty").icon("backup"),
+                };
+                // (As tall as it is, the room above it a third of what's
+                // spare and below two thirds: the kit's empty state fills
+                // what it's given, and stood in the middle.)
+                let room = || div().flex_1();
+                ui.add(
+                    well.child(
+                        div()
+                            .relative()
+                            .size_full()
+                            .flex()
+                            .flex_col()
+                            .items_center()
+                            .px(px(m::SPACING))
+                            .child(canvas(sunken_well).absolute().inset_0())
+                            .child(room())
+                            .child(div().flex_none().w_full().child(empty))
+                            .child(room())
+                            .child(room()),
+                    ),
+                );
+            } else {
+                ui.add(
+                    well.child(
+                        ScrollView::new(&st.scroll)
+                            .background(p.document_background)
+                            .auto_hide(true)
+                            .on_scroll(ui.cx.listener(|_: &mut PanelView, _: &olo_kit::Point<olo_kit::Pixels>, cx| cx.notify()))
+                            .child(div().flex().flex_col().py(px(2.0)).children(rows)),
+                    ),
+                );
+            }
             let locked = st.chosen.as_ref().is_some_and(|(_, m)| m.needs_passphrase());
             ui.enabled_if(idle && locked, |ui| ui.add(TextControl::new(ui.cx, &st.unlock).label("Password:").divider(divider)));
             let some = st.chosen.as_ref().is_some_and(|(_, m)| m.parts().iter().any(|(part, ..)| st.import_choice.has(part)));
@@ -2097,7 +2167,15 @@ pub fn ui(ui: &mut Ui, st: &mut State) {
                     .gap(px(m::SPACING))
                     .child(div().flex_1().child(status))
                     .child(Button::new("Choose…").enabled(idle).on_click(choose_it))
-                    .child(Button::new("Import").default(st.chosen.is_some()).enabled(can).on_click(go)),
+                    // (The default only while it can import: greyed,
+                    // it wore the default ring: both looks, 2026-11-29.
+                    // The ring's room kept beside it either way, so
+                    // Choose… stays where it is as parts are checked: the
+                    // kit gives that room to a default button alone.)
+                    .child({
+                        let import = Button::new("Import").default(can).enabled(can).on_click(go).into_element();
+                        if can { import } else { import.mx(px(DEFAULT_RING)) }
+                    }),
             );
         });
     };
@@ -2127,6 +2205,22 @@ fn boxed<'a, 'b, 'c>(ui: &mut Ui<'a, 'b, 'c>, stacked: bool, title: &str, build:
 mod tests {
     use super::*;
     use std::{collections::HashMap, sync::Mutex};
+
+    /// The check box for all of a list's parts: checked with all of them
+    /// in, a dash with some, empty with none (or none to choose).
+    #[test]
+    fn all_of_a_list_in_one_box() {
+        let parts: Vec<String> = ["Mail", "Terminal", "Deskbar"].map(String::from).to_vec();
+        let mut choice = Choice::all();
+        assert_eq!(all_marked(&parts, &choice), (true, false));
+        choice.set("Mail", false);
+        assert_eq!(all_marked(&parts, &choice), (false, true));
+        for p in &parts {
+            choice.set(p, false);
+        }
+        assert_eq!(all_marked(&parts, &choice), (false, false));
+        assert_eq!(all_marked(&[], &Choice::all()), (false, false));
+    }
 
     /// What a test's keyring keeps: each item by its attributes, with its
     /// label and secret.

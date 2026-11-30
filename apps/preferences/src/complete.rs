@@ -20,7 +20,7 @@ use olo_complete::{
     train::Tuned,
 };
 use olo_kit::{
-    SharedString, style, theme,
+    ParentElement as _, SharedString, Styled as _, style, theme,
     widgets::{Button, CheckBox, StringView},
 };
 use olo_sync::Mutex;
@@ -215,7 +215,11 @@ pub fn ui(ui: &mut Ui) {
         (s.shell.clone(), s.on, s.learning, s.stats.clone(), s.error.clone())
     };
     let usable = matches!(shell, Shell::Brush | Shell::OldBrush);
-    ui.bbox("Command Suggestions", |ui| {
+    // (Growing: the last box of Terminal's right column, down to the foot
+    // of the left one, Coding Agents', so the two end on one line: an
+    // empty patch of window under it read as a mistake: Opus's look,
+    // 2026-11-29.)
+    ui.growing_bbox("Command Suggestions", |ui| {
         let tx = link.tx.clone();
         let enabled = ui.enabled() && usable && !learning;
         ui.add_mark(CheckBox::new(LABEL, on).enabled(enabled).on_toggle(move |v, _| {
@@ -245,9 +249,14 @@ pub fn ui(ui: &mut Ui) {
             ui.add(StringView::new(SharedString::from(e)).color(style::c(p.failure)).wrap(true));
         }
         if matches!(shell, Shell::Other(_) | Shell::OldBrush) {
-            ui.add(Button::new("Open Olo Doctor…").enabled(ui.enabled()).on_click(|_, _| {
+            // (Set in where its check box's words begin, as the note over
+            // it is: from the box's edge it read as the box's own, not the
+            // setting's way out. Opus's look, 2026-11-28: "Indent "Open
+            // Olo Doctor…"".)
+            let doctor = Button::new("Open Olo Doctor…").enabled(ui.enabled()).on_click(|_, _| {
                 let _ = olo_xdg::open::spawn_app(&["olo-doctor".into()], "olo.doctor");
-            }));
+            });
+            ui.add(olo_kit::div().pl(olo_kit::px(olo_kit::metrics::MARK_SIZE + olo_kit::metrics::MARK_GAP)).child(doctor));
         }
     });
 }

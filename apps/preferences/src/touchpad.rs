@@ -148,13 +148,7 @@ pub fn ui(ui: &mut Ui, st: &mut State) {
         cx.notify();
     });
     let tabs: Vec<SharedString> = ["Touchpad", "Touch", "Gestures", "Mouse"].into_iter().map(SharedString::from).collect();
-    ui.add(
-        div()
-            .flex_1()
-            .flex()
-            .flex_col()
-            .child(TabView::new("touchpad-tabs", tabs, st.tab).grows().on_select(pick).child(div().flex_1().flex().flex_col().gap(px(m::SPACING)).p(px(m::SPACING)).children(items))),
-    );
+    ui.add(div().flex_1().flex().flex_col().child(TabView::new("touchpad-tabs", tabs, st.tab).grows().on_select(pick).child(div().flex_1().flex().flex_col().gap(px(m::SPACING)).children(items))));
 }
 
 fn profile_name(id: &str) -> &str {
@@ -162,12 +156,94 @@ fn profile_name(id: &str) -> &str {
 }
 
 const ACCELS: [(&str, &str); 2] = [("adaptive", "Adaptive"), ("flat", "None (flat)")];
+const SCROLL_METHODS: [(&str, &str); 2] = [("two-finger", "Two fingers"), ("edge", "The right edge")];
+const BUTTON_MAPS: [(&str, &str); 2] = [("lrm", "Secondary click (three: middle)"), ("lmr", "Middle click (three: secondary)")];
+const DRAGS: [(u8, &str); 3] = [(0, "Click and hold"), (3, "Three fingers"), (4, "Four fingers")];
+const DRAG_LOCKS: [(&str, &str); 3] = [("off", "Drop on lift"), ("timeout", "Keep briefly"), ("sticky", "Keep until tapped")];
+const WHILE_TYPING: [(u32, &str); 5] = [(0, "libinput's default"), (300, "0.3 seconds"), (500, "0.5 seconds"), (1000, "1 second"), (2000, "2 seconds")];
+const MOUSE_SETTINGS: [(&str, &str); 3] = [("recommended", "Recommended for it"), ("others", "As the other mice"), ("custom", "Its own")];
+
+/// Where the panel's pop-ups' fields begin after their labels.
+const DIVIDER: f32 = 130.0;
+
+/// The panel's pop-ups: each one's label and its choices (Click
+/// pressure's own, made, at its longest).
+fn menus() -> Vec<(&'static str, Vec<&'static str>)> {
+    let names = |choices: &[(&'static str, &'static str)]| choices.iter().map(|(_, n)| *n).collect::<Vec<_>>();
+    vec![
+        ("Profile:", PROFILES.iter().map(|(_, n, _)| *n).collect()),
+        ("Click pressure:", CLICK_PRESSURES.iter().map(|(n, _, _)| *n).chain(["Custom (999/999)"]).collect()),
+        ("For:", WHILE_TYPING.iter().map(|(_, n)| *n).collect()),
+        ("Scroll with:", names(&SCROLL_METHODS)),
+        ("Two fingers:", names(&BUTTON_MAPS)),
+        ("Drag with:", DRAGS.iter().map(|(_, n)| *n).collect()),
+        ("After tap and drag:", names(&DRAG_LOCKS)),
+        ("Acceleration:", names(&ACCELS)),
+        ("Settings:", names(&MOUSE_SETTINGS)),
+        ("Tooltips show after:", TIP_WAITS.iter().map(|(_, n)| *n).collect()),
+    ]
+}
+
+/// How wide a box's inside must be for a pop-up labelled `label` with
+/// `choices`: its label's column (the divider, or the label and its gap
+/// where wider: the field is pushed over), its text's inset, its longest
+/// choice (as written or in the language shown, the wider) and its mark's
+/// room.
+fn popup_needs(label: &'static str, choices: &[&'static str]) -> f32 {
+    let font = style::ui_font(olo_kit::FontWeight::NORMAL);
+    let w = |s: SharedString| f32::from(style::text_width(s, style::PLAIN_SIZE, font.clone()));
+    let label = (w(olo_kit::words::of_text(label)) + m::LABEL_GAP).max(DIVIDER);
+    let widest = choices.iter().map(|c| w(SharedString::from(*c)).max(w(olo_kit::words::of_text(c)))).fold(0.0, f32::max);
+    label + m::TEXT_INSET + widest + POPUP_MARK
+}
+
+/// The window's width: its two columns as wide as a box needs for the
+/// most any of its pop-ups needs in the language shown (a pop-up fills its
+/// box: `popup_width`), 784 at the least. At 784, "Secondary click
+/// (three: middle)" was cut short in Gestures' box. Measured once for each
+/// language.
+pub fn window_width() -> u32 {
+    thread_local! {
+        static KEPT: std::cell::Cell<Option<(&'static str, u32)>> = const { std::cell::Cell::new(None) };
+    }
+    let code = olo_kit::words::current().code;
+    KEPT.with(|kept| match kept.get() {
+        Some((of, width)) if of == code => width,
+        _ => {
+            let popup = menus().iter().map(|(label, choices)| popup_needs(label, choices)).fold(0.0, f32::max);
+            // (Then the box's insets, two columns, the gutter, the page's.)
+            let width = (2.0 * (popup + 2.0 * m::BOX_INSET) + crate::form::COLUMN_GAP + 4.0 * m::WINDOW_INSET).max(784.0);
+            let width = ((width / 2.0).ceil() * 2.0) as u32;
+            kept.set(Some((code, width)));
+            width
+        }
+    })
+}
+
+/// What a pop-up's field has after its words (`MenuField`'s own room for
+/// its mark).
+const POPUP_MARK: f32 = 30.0;
+
+/// How wide a pop-up is in one of the panel's boxes: the whole of the
+/// box's inside, so its right edge is its sliders' (every tab is two
+/// columns, the tab's page inside the window's inset and the tab view's,
+/// split by the gutter). As wide as its words, "the `Adaptive` dropdown
+/// sits floating partway across the box … its right edge stops well short
+/// of aligning with the `Mouse speed` slider's right edge" (Gemini 4
+/// Neon's look, 2026-11-26).
+fn popup_width(ui: &Ui) -> f32 {
+    let page = f32::from(ui.cx.viewport_size().width) - 4.0 * m::WINDOW_INSET;
+    // (Its label and a field, at the least, before the window has a size
+    // to go by.)
+    ((page - crate::form::COLUMN_GAP) / 2.0 - 2.0 * m::BOX_INSET).floor().max(DIVIDER + 80.0)
+}
 
 /// A menu of `choices` (value, name) for a string setting.
 fn strings(ui: &mut Ui, id: &str, label: &str, choices: &[(&str, &str)], value: &str, set: impl Fn(&mut Settings, String) + 'static) {
     let owned: Vec<(String, &str)> = choices.iter().map(|(v, n)| (v.to_string(), *n)).collect();
     let label = olo_kit::words::of_text(label);
-    ui.choose(id, &owned, &value.to_owned(), |f| f.label(label).divider(130.0), set);
+    let width = popup_width(ui);
+    ui.choose(id, &owned, &value.to_owned(), |f| f.label(label).divider(DIVIDER).width(width), set);
 }
 
 fn touchpad(ui: &mut Ui, t: &TouchpadSettings, asked: bool, pad: Option<&InputDeviceInfo>) {
@@ -185,11 +261,14 @@ fn touchpad(ui: &mut Ui, t: &TouchpadSettings, asked: bool, pad: Option<&InputDe
                 }
                 let names: Vec<SharedString> = PROFILES.iter().map(|(_, name, _)| SharedString::from(*name)).collect();
                 let i = PROFILES.iter().position(|(id, _, _)| *id == t.profile).unwrap_or(PROFILES.len() - 1);
+                // (On the panel's one divider, as wide as the box, as every
+                // pop-up of the panel's.)
+                let width = popup_width(ui);
                 ui.menu(
                     "profile",
                     names,
                     i,
-                    |f| f.label("Profile:").divider(70.0),
+                    |f| f.label("Profile:").divider(DIVIDER).width(width),
                     |s, i| {
                         if let Some((id, _, _)) = PROFILES.get(i)
                             && *id != s.touchpad.profile
@@ -332,12 +411,16 @@ fn touch(ui: &mut Ui, t: &TouchpadSettings, pad: Option<&InputDeviceInfo>) {
                             names.len() - 1
                         }
                     };
+                    // (On the panel's one divider, as wide as its box, as
+                    // every pop-up of the panel's: Opus's review,
+                    // 2026-11-29.)
+                    let width = popup_width(ui);
                     ui.enabled_if(f.enabled && f.palm_proof_click, |ui| {
                         ui.menu(
                             "click-pressure",
                             names,
                             i,
-                            |m| m.label("Click pressure:").divider(110.0),
+                            |m| m.label("Click pressure:").divider(DIVIDER).width(width),
                             |s, i| {
                                 if let Some((_, press, release)) = CLICK_PRESSURES.get(i) {
                                     tuned(s, |t| (t.filter.click_press, t.filter.click_release) = (*press, *release));
@@ -353,8 +436,9 @@ fn touch(ui: &mut Ui, t: &TouchpadSettings, pad: Option<&InputDeviceInfo>) {
             ui.bbox("While Typing", |ui| {
                 ui.check("Ignore the touchpad while typing", t.disable_while_typing, |s, v| tuned(s, |t| t.disable_while_typing = v));
                 ui.enabled_if(t.disable_while_typing, |ui| {
-                    let choices = [(0u32, "libinput's default"), (300, "0.3 seconds"), (500, "0.5 seconds"), (1000, "1 second"), (2000, "2 seconds")];
-                    ui.choose("dwt-timeout", &choices, &t.dwt_timeout_ms, |f| f.label("For:").divider(130.0), |s, v| tuned(s, |t| t.dwt_timeout_ms = v));
+                    let choices = WHILE_TYPING;
+                    let width = popup_width(ui);
+                    ui.choose("dwt-timeout", &choices, &t.dwt_timeout_ms, |f| f.label("For:").divider(DIVIDER).width(width), |s, v| tuned(s, |t| t.dwt_timeout_ms = v));
                 });
                 ui.check("Ignore the touchpad while the pointing stick is used", t.dwtp, |s, v| tuned(s, |t| t.dwtp = v));
                 ui.check("Turn the touchpad off while a mouse is plugged in", t.off_with_mouse, |s, v| tuned(s, |t| t.off_with_mouse = v));
@@ -380,24 +464,23 @@ fn gestures(ui: &mut Ui, t: &TouchpadSettings) {
                 ui.enabled_if(t.momentum, |ui| {
                     ui.slider("glide", glide, 0.25..=3.0, |s| s.step(0.05).label("Glide").value_text(format!("{glide:.2}×")).limits("Short", "Long"), |s, v| tuned(s, |t| t.glide = v as f64));
                 });
-                strings(ui, "scroll-method", "Scroll with:", &[("two-finger", "Two fingers"), ("edge", "The right edge")], &t.scroll_method, |s, v| tuned(s, |t| t.scroll_method = v));
+                strings(ui, "scroll-method", "Scroll with:", &SCROLL_METHODS, &t.scroll_method, |s, v| tuned(s, |t| t.scroll_method = v));
                 ui.check("Pinch to zoom", t.pinch_zoom, |s, v| tuned(s, |t| t.pinch_zoom = v));
             });
         },
         |ui| {
             ui.bbox("Clicking and Dragging", |ui| {
-                strings(ui, "button-map", "Two fingers:", &[("lrm", "Secondary click (three: middle)"), ("lmr", "Middle click (three: secondary)")], &t.tap_button_map, |s, v| {
+                strings(ui, "button-map", "Two fingers:", &BUTTON_MAPS, &t.tap_button_map, |s, v| {
                     tuned(s, |t| {
                         t.clickfinger_button_map = v.clone();
                         t.tap_button_map = v;
                     })
                 });
-                let drags = [(0u8, "Click and hold"), (3, "Three fingers"), (4, "Four fingers")];
-                ui.choose("three-finger-drag", &drags, &t.three_finger_drag, |f| f.label("Drag with:").divider(130.0), |s, v| tuned(s, |t| t.three_finger_drag = v));
+                let drags = DRAGS;
+                let width = popup_width(ui);
+                ui.choose("three-finger-drag", &drags, &t.three_finger_drag, |f| f.label("Drag with:").divider(DIVIDER).width(width), |s, v| tuned(s, |t| t.three_finger_drag = v));
                 ui.enabled_if(t.tap_to_click && t.tap_and_drag, |ui| {
-                    strings(ui, "drag-lock", "After tap and drag:", &[("off", "Drop on lift"), ("timeout", "Keep briefly"), ("sticky", "Keep until tapped")], &t.drag_lock, |s, v| {
-                        tuned(s, |t| t.drag_lock = v)
-                    });
+                    strings(ui, "drag-lock", "After tap and drag:", &DRAG_LOCKS, &t.drag_lock, |s, v| tuned(s, |t| t.drag_lock = v));
                 });
                 strings(ui, "accel", "Acceleration:", &ACCELS, &t.accel_profile, |s, v| tuned(s, |t| t.accel_profile = v));
             });
@@ -510,14 +593,16 @@ fn tips(ui: &mut Ui) {
     let chosen = tip_choice(ui.s.tip_delay_ms);
     let names = TIP_WAITS.iter().map(|(_, name)| olo_kit::words::of_text(*name)).collect();
     let label = olo_kit::words::of_text("Tooltips show after:");
-    // (Its menu under Acceleration's, a box up: one divider for both.)
+    // (Its menu under Acceleration's, a box up: one divider for both, and
+    // one right edge, the box's.)
     // (Written only as the choice changes: a wait set elsewhere to what
     // is between two of them stays as it is until another is chosen.)
+    let width = popup_width(ui);
     ui.menu(
         "tip-delay",
         names,
         chosen,
-        |f| f.label(label).divider(130.0),
+        |f| f.label(label).divider(DIVIDER).width(width),
         |s, i| {
             let to = i.min(TIP_WAITS.len() - 1);
             if tip_choice(s.tip_delay_ms) != to {
@@ -565,7 +650,7 @@ fn one_mouse(ui: &mut Ui, d: &InputDeviceInfo) {
             Some(_) => "recommended",
         };
         let (k, name, vendor, product) = (key.clone(), d.name.clone(), d.vendor, d.product);
-        strings(ui, &format!("mouse-{key}"), "Settings:", &[("recommended", "Recommended for it"), ("others", "As the other mice"), ("custom", "Its own")], current, move |s, chosen| {
+        strings(ui, &format!("mouse-{key}"), "Settings:", &MOUSE_SETTINGS, current, move |s, chosen| {
             match chosen.as_str() {
                 "others" => drop(s.mice.remove(&k)),
                 "recommended" => drop(s.mice.insert(k.clone(), MouseTuning::default())),
@@ -661,5 +746,33 @@ mod tip_tests {
         assert_eq!((ms(1100), ms(590), ms(0), ms(9000)), (1000, 500, 200, 3000));
         assert_eq!(TIP_WAITS.last().unwrap().0, olo_protocol::TIP_DELAY_MOST_MS);
         assert!(TIP_WAITS.windows(2).all(|w| w[0].0 < w[1].0));
+    }
+}
+
+#[cfg(test)]
+mod width_tests {
+    use super::*;
+
+    /// The window leaves each of its pop-ups, a box's width, room for its
+    /// label and the longest of its choices: none of them cut short
+    /// ("Secondary click (three: middle)" was, at 784). Every menu of the
+    /// panel's is in `menus` (Click pressure and Profile were left out).
+    #[test]
+    fn every_choice_fits_its_popup() {
+        let width = window_width() as f32;
+        assert!(width >= 784.0 && width % 2.0 == 0.0, "{width}");
+        let room = ((width - 4.0 * m::WINDOW_INSET - crate::form::COLUMN_GAP) / 2.0 - 2.0 * m::BOX_INSET).floor();
+        let menus = menus();
+        assert_eq!(menus.len(), 10);
+        let font = style::ui_font(olo_kit::FontWeight::NORMAL);
+        for (label, choices) in &menus {
+            for choice in choices {
+                let needs = DIVIDER.max(f32::from(style::text_width(*label, style::PLAIN_SIZE, font.clone())) + m::LABEL_GAP)
+                    + m::TEXT_INSET
+                    + f32::from(style::text_width(*choice, style::PLAIN_SIZE, font.clone()))
+                    + POPUP_MARK;
+                assert!(needs <= room, "{label} {choice}: needs {needs}, has {room}");
+            }
+        }
     }
 }

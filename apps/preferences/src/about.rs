@@ -318,14 +318,39 @@ fn next_change(up: Duration, looked_ago: Option<Duration>) -> Duration {
     uptime.min(looked.unwrap_or(Duration::MAX)).max(Duration::from_millis(20))
 }
 
+/// The facts' labels: their column, from the well's left, as wide as the
+/// longest of them in the language shown after a box's inset, and a
+/// `LABEL_GAP` after it, so the longest starts where Software Update's
+/// words do (at a fixed 90, "Processor:" started 7 points right of them:
+/// both looks, 2026-11-29).
+const FACTS: [&str; 5] = ["Machine:", "Processor:", "Memory:", "Kernel:", "Uptime:"];
+fn facts_labels() -> f32 {
+    let font = style::ui_font(olo_kit::FontWeight::NORMAL);
+    let widest = FACTS.iter().map(|l| f32::from(style::text_width(olo_kit::words::of_text(l), style::PLAIN_SIZE, font.clone()))).fold(0.0, f32::max);
+    (m::BOX_INSET + widest + m::LABEL_GAP).ceil()
+}
+/// The facts well's room over its first row and under its last.
+const FACTS_PAD: f32 = 4.0;
+
+/// How far in from its square Olo's ring is drawn at 64 points (its
+/// outline's outer edge: measured, 6 device pixels at 2×).
+const RING_INSET: f32 = 3.0;
+
+/// The least the Release menu is across, label and field.
+const MENU_LEAST: f32 = 200.0;
+
 pub fn ui(ui: &mut Ui, st: &mut State) {
     let dark = theme::palette().mode == olo_kit::palette::ThemeMode::Dark;
     let word_w = brand::wordmark_width(30.0, dark);
+    // (Its ring's edge on the boxes' under it: the drawing's ring starts
+    // `RING_INSET` in from its square, and stood that far right of them,
+    // "about 2 pt inside the boxes' left edge": Opus's look, 2026-11-25.)
     let icon = canvas(|g, b| {
         icons::paint(g, b, "olo");
     })
     .w(px(64.0))
     .h(px(64.0))
+    .ml(px(-RING_INSET))
     .flex_shrink_0();
     let title = match word_w {
         Some(w) => canvas(move |g, b| {
@@ -340,31 +365,48 @@ pub fn ui(ui: &mut Ui, st: &mut State) {
     ui.add(div().flex().flex_row().gap(px(m::SPACING)).child(icon).child(div().flex().flex_col().pt(px(6.0)).child(title).child(StringView::new(version_line(&st.update.lock().unwrap())).dim(true))));
     let facts = st.facts.lock().unwrap().clone();
     let up = facts.as_ref().and_then(|f| f.uptime).map(|(d, at)| d + at.elapsed());
-    let rows = ui.collect(|ui| {
-        let Some(f) = facts else {
-            ui.note("Looking…");
-            return;
-        };
-        let uptime = f.uptime.map(|(d, at)| uptime_text(d + at.elapsed())).unwrap_or_default();
-        // (Each value a paragraph that may wrap, its label on its first
-        // line: the same top, the line as tall as the paragraph's.)
-        let top = (m::CONTROL_HEIGHT - style::line_row(style::PLAIN_SIZE)) / 2.0;
-        let line = style::PLAIN_SIZE * style::LINE_HEIGHT;
-        for (label, value) in [("Machine:", &f.machine), ("Processor:", &f.processor), ("Memory:", &f.memory), ("Kernel:", &f.kernel), ("Uptime:", &uptime)] {
-            // The label right-aligned in its column, as BeOS's.
-            ui.add(
-                div()
-                    .flex()
-                    .flex_row()
-                    .min_h(px(m::CONTROL_HEIGHT))
-                    .child(div().w(px(90.0)).flex_shrink_0().flex().justify_end().pr(px(m::LABEL_GAP)).pt(px(top)).child(StringView::new(label).line(line)))
-                    // (A long name wraps, under itself: a ThinkPad's model,
-                    // a kernel's build.)
-                    .child(div().flex_1().min_w(px(0.0)).pt(px(top)).child(StringView::new(value.clone()).wrap(true))),
-            );
+    let p = theme::palette();
+    let ink = style::c(p.document_text);
+    let rows: Vec<olo_kit::Element> = match facts {
+        None => vec![div().px(px(m::BOX_INSET)).h(px(m::CONTROL_HEIGHT)).flex().items_center().child(StringView::new("Looking…").color(style::disabled_text(&p))).into_element()],
+        Some(f) => {
+            let uptime = f.uptime.map(|(d, at)| uptime_text(d + at.elapsed())).unwrap_or_default();
+            // (Each value a paragraph that may wrap, its label on its first
+            // line: the same top, the line as tall as the paragraph's.)
+            let top = (m::CONTROL_HEIGHT - style::line_row(style::PLAIN_SIZE)) / 2.0;
+            let line = style::PLAIN_SIZE * style::LINE_HEIGHT;
+            let labels = facts_labels();
+            FACTS
+                .into_iter()
+                .zip([&f.machine, &f.processor, &f.memory, &f.kernel, &uptime])
+                .map(|(label, value)| {
+                    // The label right-aligned in its column, as BeOS's.
+                    div()
+                        .flex()
+                        .flex_row()
+                        .min_h(px(m::CONTROL_HEIGHT))
+                        .child(div().w(px(labels)).flex_shrink_0().flex().justify_end().pr(px(m::LABEL_GAP)).pt(px(top)).child(StringView::new(label).line(line).color(ink)))
+                        // (A long name wraps, under itself: a ThinkPad's model,
+                        // a kernel's build.)
+                        .child(div().flex_1().min_w(px(0.0)).pt(px(top)).child(StringView::new(value.clone()).wrap(true).color(ink)))
+                        .into_element()
+                })
+                .collect()
         }
-    });
-    ui.add(BBox::plain().children(rows));
+    };
+    // The facts in a well sunken as a list's is, on its white (BeOS's
+    // About had them on white), a row every `CONTROL_HEIGHT`: 24 points
+    // apart, where a box's spacing between them made 34 ("Bring the well
+    // down to a 22–24 pt pitch"; "The info well isn't sunken": Opus's
+    // look, 2026-11-25).
+    let well = canvas(|g, b| {
+        let p = theme::palette();
+        style::fill_rect(g, b, style::c(p.document_background));
+        style::sunken(g, b, &p, false);
+    })
+    .absolute()
+    .inset_0();
+    ui.add(div().relative().child(well).flex().flex_col().py(px(FACTS_PAD)).pr(px(m::BOX_INSET)).children(rows));
     // The uptime, and how long ago Olo looked, as they change.
     if !st.ticking {
         st.ticking = true;
@@ -397,14 +439,16 @@ pub fn ui(ui: &mut Ui, st: &mut State) {
         }
         cx.notify();
     });
+    // (Why, on the window's left edge, the ring's, the well's and the
+    // box's, its button at the right: against the button, it began on no
+    // line at all: Opus's look, 2026-11-29.)
     ui.add(
         div()
             .flex()
             .flex_row()
             .items_center()
-            .justify_end()
             .gap(px(m::SPACING))
-            .child(StringView::new(note).dim(true))
+            .child(div().flex_1().min_w_0().child(StringView::new(note).dim(true).wrap(true)))
             // (Not while a release installs: a restart halfway through.)
             .child(Button::new("Reload Olo").min_width(update_button()).enabled(pid.is_some() && !settling && !st.update.lock().unwrap().available["installing"].is_object()).on_click(restart_now)),
     );
@@ -606,7 +650,15 @@ fn software_update(ui: &mut Ui, st: &mut State) {
                     .collect();
                 let at = st.chosen.as_ref().and_then(|t| list.iter().position(|r| &r.tag == t)).or_else(|| list.iter().position(|r| Some(&r.version) == u.installed.as_ref())).unwrap_or(0);
                 let tags: Vec<String> = list.iter().map(|r| r.tag.clone()).collect();
-                let chooser = MenuField::new("about-releases", names, at).label("Release:").enabled(can && !busy).on_change(ui.on_view(move |v, i: &usize, cx| {
+                // (As wide as its row leaves beside Install…, a spacing from
+                // it, as Install… is a box's inset from the box's edge: as
+                // wide as its longest release, it ended well short of the
+                // button, a gap that read as a mistake: Astra's look,
+                // 2026-11-25.)
+                // (Its label and a field, at the least, before the window
+                // has a size to go by.)
+                let room = (f32::from(ui.cx.viewport_size().width) - 2.0 * (m::WINDOW_INSET + m::BOX_INSET) - m::SPACING - column).max(MENU_LEAST);
+                let chooser = MenuField::new("about-releases", names, at).label("Release:").width(room.floor()).enabled(can && !busy).on_change(ui.on_view(move |v, i: &usize, cx| {
                     if let Some(st) = state_of(v) {
                         st.chosen = tags.get(*i).cloned();
                     }

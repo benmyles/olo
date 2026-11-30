@@ -7940,7 +7940,15 @@ lint at a time).
   `ui.add_columns` when both sides need the panel's state, as Sound's
   and AI's): boxes that belong together go in one column, and the
   window is widened (Sound 800, AI 760, AirPods 960) rather than made a
-  scroll. Rows of choices in a column wrap (`flex_wrap`, `STACK` apart).
+  scroll. The gutter between two columns is `form::COLUMN_GAP`, 20
+  points (Themes' beside its lists too), wider than the boxes' 16 from the window's edge or a tab
+  view's frame (a spacing beside 28-point margins read as cramped; the
+  design lessons ask at least 20), and a tab view's page has the kit's
+  own inset and no more (each panel added a spacing of its own inside
+  it: 28 points in all). Rows of choices in a column wrap (`flex_wrap`,
+  `STACK` apart). A page's sections stand further apart than the gaps
+  inside them (`Ui::apart_last(gap, normal)`: Keyboard's boxes and Num
+  Lock `SECTIONS_APART`, 20, its sliders 16).
   Workers (Bluetooth, the clock, sound, the battery) keep what they read
   behind a lock and send `Msg::Redraw`. A panel's window is opened by `Prefs::open`, never from
   inside `prefs()`'s lock: its view takes the lock as it's built. Panels that change settings get Defaults and
@@ -7965,7 +7973,16 @@ lint at a time).
   every panel with tabs has `TabView::grows()`. The lint draws them on
   a 1280 × 800-point screen beside the fixture's two (`lint::outputs`);
   every panel fits it unscrolled. Display has its settings and its
-  panel's facts side by side (940 wide); Performance has two tabs
+  panel's facts side by side (940 wide), every pop-up of the window
+  (Resolution, Refresh rate, Scale, Rotation, Use as with its mirrors,
+  and the panel box's Technology, Stripes and Text) one width, 112
+  points or what the widest of their choices needs, as written or
+  translated (`field_width`, `panel_choices`);
+  Themes lays its columns one over the other where the window is
+  narrower than they need (`Panel::least_width`), as Display
+  and Backup do (Themes' list over its preview, Customize ▸ Colors' list
+  over its editor where the two don't fit side by side, and Customize ▸
+  Icons' samples under each set's words); Performance has two tabs
   (Supervisor, Watchdog: the thresholds two by two), and a button to
   Power, where the power mode is.
 * New panel: add it to `Panel` (arg, title, icon, size, reset), write the
@@ -7976,8 +7993,10 @@ lint at a time).
   window of the app's own (Ben, 2026-11-21: "some stuff that doesn't
   integrate properly with olo"). Notifications across the top: which
   changes of an agent in a pane that isn't in front become an Olo
-  notification (waiting, finished, failed), and a button to Preferences
-  ▸ Notifications, which decides how they show and sound. Hosts under
+  notification (waiting, finished, failed: one over another where the
+  three don't fit a row), and a button to Preferences ▸ Notifications,
+  which decides how they show and sound (beside its line, or under it
+  at the right where the two don't fit one line). Hosts under
   it: a list of names, This computer always first (it is
   `settings.rex.local`, never removed or renamed), then the hosts in
   their order, each kept by an id of its own (a name and an address
@@ -7998,11 +8017,14 @@ lint at a time).
   documents, … Pictures, Movies, Music, … Folders, Web pages and links,
   Email links; each a few MIME types) with the app it opens in, a
   pop-up of the apps Open With offers for it
-  (`olo_xdg::open::handlers_for`, of its first type), all one width; a
+  (`olo_xdg::open::handlers_for`, of its first type), all one width,
+  their boxes' inside (`in_box`); a
   choice is made for every type of the kind (`open::set_default`: for
   Olo and, in `olo-mimeapps.list`, for other programs). *Your Own
   Kinds*: the person's kinds (`olo_xdg::mime::own_kinds`: a name and
-  its extensions), each with its app (any of `open::every_app`) and
+  its extensions), each its name and its extensions (as kept: lower
+  case, no dots) in the labels' column, its app's pop-up on the
+  window's one column (any of `open::every_app`, `apps_field`) and
   Remove; Add a Kind takes a name, extensions ("sav, sv2", dots and
   case don't matter) and an app; an extension another kind had is the
   new one's. *Open With*: for a kind (the built-in ones and the
@@ -8096,14 +8118,19 @@ lint at a time).
   2026-11-17: "the worktrees location should also have a button to pick
   the folder"): a folder panel opened at the folder set, or the nearest
   above it that there is; what's chosen is written from `~` where it's
-  under the home folder.
+  under the home folder. The panel's notes are in the detail size
+  (`Ui::small_notes`: 11 points on a 15-point line), as Rex's.
   Terminal follows them live (`settings::watch`).
 * Windows (`windows.rs`) sets the space Olo leaves around the windows it
   arranges (`Settings::tiling`: margin at the display's edges, gap
   between windows), with a miniature of the main display tiled three
   ways that follows the sliders. app_server refits arranged windows as
   they change, so the sliders move them live. Deskbar's Window
-  Arrangement menu ends with Windows Preferences….
+  Arrangement menu ends with Windows Preferences…. Its windowing mode's
+  menus begin on one edge (`divider_for` their labels) and its four text
+  menus are one width, as wide as their longest choice needs in the
+  language shown (`mode_menus`); the window is as wide as two columns of
+  that need, 820 at the least (`windows::window_width`).
 * Network (`network/`) reads NetworkManager through
   `olo_system::network` on a worker thread (devices, addresses,
   networks in range merged by SSID, saved connections; a scan every 30 s)
@@ -8263,9 +8290,19 @@ lint at a time).
   opens and after each export and import), each a check box with what
   it holds, those only a sealed backup holds disabled while it isn't
   sealed; the Import box lists the chosen backup's (`Manifest::parts`).
-  Each list has Select All and Select None over it (`all_or_none`), and
-  the two boxes stand side by side (one over the other, the panel was
-  taller than a 1280×800 screen).
+  Each list has one check box over it for all of its parts (`all_box`,
+  its box over theirs, `TIGHT` over the list: checked with all in, a dash
+  with some, empty with none, greyed with none to choose; a click puts
+  all in, or all of them out, where Select All and Select None were
+  links; agents read a dash as "mixed", neither checked nor not, on the
+  box's own node, `mixed_to_agents`: the kit's `CheckBox` says unchecked
+  for a dash), and the two boxes stand side by side (one
+  over the other, the panel was taller than a 1280×800 screen). With
+  none chosen, Import's well is an empty state (`EmptyState`: Backup's
+  icon, "None chosen"), a third of the way down, and a backup chosen that
+  holds nothing says "Empty" there the same way; Choose… is at the box's
+  foot beside Import, greyed while an export or an import runs, and
+  Import is the default button only while it can import.
   Both lists build only the rows they show (`shown_rows`: a control
   scrolled out of sight would still say it's there to agents, and the
   palette's settings index would take it for one of the panel's), each
@@ -8681,9 +8718,16 @@ lint at a time).
   `OLO_ICON_THEME=id` picks an icon set and `OLO_LOOK=id` a theme.
   `find_icon` looks in the set's `themes/<id>/icons` in every data
   directory, then in `icons` (docs/ICONS.md).
-* About (`about.rs`) has Restart Olo: SIGHUP to `$OLO_SESSION_PID`,
-  the same in-place reload as `olo-session reload` (disabled outside
-  a session).
+* About (`about.rs`): the release installed under the wordmark, the
+  machine's facts in a well sunken as a list's, on its white, a row every
+  `CONTROL_HEIGHT` (labels right-aligned in their column, as BeOS's, the
+  longest starting where Software Update's words do, `facts_labels`), and
+  Software Update, its Release menu as wide as its row leaves beside
+  Install…. Reload Olo: SIGHUP to `$OLO_SESSION_PID`, the same in-place
+  reload as `olo-session reload`; outside a session it and Software
+  Update are greyed, "Not running under olo-session." on the window's
+  left edge beside Reload Olo. The window is as tall as what it shows
+  (its size's height a least).
 
 Appearance ▸ Longest window title is `Settings::tab_title_chars` (100):
 app_server's decorations cut a title to it with an ellipsis
@@ -10805,9 +10849,17 @@ Key then records the chord to press after it. It's asked for, not
 waited for after every chord: the next key typed after giving a
 shortcut its keys is as likely the shortcut being tried. The shortcut
 last changed stays lit, faintly, till another is clicked (the one Add
-a Second Key is for, at the left under the note about it); while the second
-key is waited for its row reads "⌃⌥⌘J  …", the ellipsis where the key
-will be. The note is the list's caption: a line of its own right under
+a Second Key is for, at the left under the note about it). The row
+whose keys are waited for is chosen, and its keys' place a field
+waiting for them (`waiting_field`: a text field's white in the
+keyboard's ring, the row's height, which has no room for a field's
+sunken bevel and a line of text, its right edge the keys column's; the
+caret as a text field's), "Type the keys…" in a hint's grey just after
+the caret, or, while a second key is waited for, the first and an
+ellipsis where the second goes ("⌃⌥⌘J  …", as agents read the row too)
+and the caret after them: chosen and nothing more, it looked like any
+chosen row. While keys are waited for, Defaults, Revert and All Default Keys
+can't be pressed. The note is the list's caption: a line of its own right under
 it (`TIGHT`), over the buttons (beside both it had half the width, and
 wrapped in English too), dimmed only as the idle hint. All Default Keys
 (it was Default Keys, read by both reviewers as the lit shortcut's
@@ -13287,7 +13339,14 @@ whatever it says (they drive it, not the hardware). Agents set it with
 ## The touchpad (app_server udev.rs, momentum.rs, touch_filter.rs)
 
 [TOUCHPAD.md](TOUCHPAD.md) has the measurements and the reasoning.
-Preferences ▸ Touchpad & Mouse has four tabs (Touchpad, Touch, Gestures, Mouse)
+Preferences ▸ Touchpad & Mouse has four tabs (Touchpad, Touch, Gestures, Mouse),
+each two columns of boxes whose pop-ups are as wide as the box's inside
+(`popup_width`: their right edges the sliders'; as wide as their words,
+"Adaptive" stopped well short of the Mouse speed slider's end), all on
+one divider, Click pressure's too, the window as wide as the most any
+of them needs, its label (a wider one pushes its field over) and its
+longest choice in the language shown (`menus`, `popup_needs`,
+`touchpad::window_width`, 784 at the least),
 and a tuning profile (protocol `touchpad.rs`: `PROFILES`,
 `apply_profile`; changing any tuning by hand makes it "custom"); the
 pad and the profile it suits come from `Request::InputDevices`

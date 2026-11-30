@@ -249,7 +249,13 @@ impl Panel {
     /// other), where it can be narrower than its size: on a screen with
     /// less room, as wide as there is, scrolled only down.
     pub fn least_width(self) -> Option<f32> {
-        matches!(self, Panel::Display | Panel::Backup).then_some(480.0)
+        match self {
+            Panel::Display | Panel::Backup => Some(480.0),
+            // (Its list over the chosen theme, on a screen under the
+            // smallest: a fixed 824 points, it scrolled across.)
+            Panel::Themes => Some(crate::themes::LEAST_WIDTH),
+            _ => None,
+        }
     }
 
     pub fn size(self) -> (u32, u32) {
@@ -265,13 +271,20 @@ impl Panel {
             // goes in (or comes back) and what an import left behind.
             Panel::Backup => (920, 400),
             Panel::Bluetooth => (560, 340),
-            Panel::DateTime => (460, 370),
-            Panel::DefaultApps => (520, 662),
+            // (The calendar, the clock beside it and the zones' list are
+            // 372 points across: the tab's page, within the window's inset
+            // and the tab view's, 16 each side.)
+            Panel::DateTime => (436, 370),
+            // (Its pop-ups as wide as their boxes' inside, 404 points in
+            // this, within the window's inset and the tab view's.)
+            Panel::DefaultApps => (496, 662),
             // The widgets beside the chosen one's settings.
             Panel::Deskbar => (760, 470),
             // With its panel beside it: what it is, how Olo draws for it
-            // and why. As tall as the display's rows (`Fit`).
-            Panel::Display => (940, 520),
+            // and why. As tall as the display's rows (`Fit`): at 520 at
+            // least, a display with fewer rows than the lint's left 30
+            // points empty at the window's foot.
+            Panel::Display => (940, 300),
             // GitHub and Mail beside Telegram.
             Panel::Integrations => (900, 480),
             Panel::Keyboard => (520, 736),
@@ -307,12 +320,19 @@ impl Panel {
             // The themes, the chosen one's colour sets beside them.
             Panel::Themes => (824, 600),
             // Tall enough for Touch with both of its notes (a pad with no
-            // pressure and the Apple driver's click thresholds).
-            Panel::Touchpad => (784, 600),
+            // pressure and the Apple driver's click thresholds); as wide as
+            // its longest pop-up's choice needs (`window_width`).
+            Panel::Touchpad => (crate::touchpad::window_width(), 600),
             Panel::Tracker => (300, 222),
-            Panel::Windows => (760, 420),
+            // (Its windowing mode's menus begin on one edge, after "Number
+            // of main windows:": at 760 the longest choice, "First, as the
+            // main window", was cut short there.)
+            Panel::Windows => (crate::windows::window_width(), 420),
             Panel::Workspaces => (360, 230),
-            Panel::About => (crate::about::window_width(), 392),
+            // (As tall as what it shows: its facts on a 24-point pitch, a
+            // floor of 392 left a source build's window 52 points taller
+            // than its content: both looks, 2026-11-29.)
+            Panel::About => (crate::about::window_width(), 200),
         }
     }
 

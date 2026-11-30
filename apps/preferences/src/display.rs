@@ -204,11 +204,49 @@ pub fn ui(ui: &mut Ui, outputs: &[OutputInfo], power: Option<&PowerStatus>, serv
     panel(ui, outputs, power, server, st);
 }
 
-/// A pop-up menu that does something other than change the settings.
-fn menu(ui: &mut Ui, id: String, names: Vec<String>, selected: usize, label: &str, divider: f32, on: impl Fn(usize) + 'static) {
+/// A pop-up menu that does something other than change the settings;
+/// its field `field` wide, if given (`popup_width`).
+#[allow(clippy::too_many_arguments)]
+fn menu(ui: &mut Ui, id: String, names: Vec<String>, selected: usize, label: &str, divider: f32, field: Option<f32>, on: impl Fn(usize) + 'static) {
     let names = names.into_iter().map(SharedString::from).collect();
-    let f = MenuField::new(id, names, selected).label(SharedString::from(label.to_owned())).divider(divider).enabled(ui.enabled()).on_change(move |i, _| on(*i));
+    let mut f = MenuField::new(id, names, selected).label(SharedString::from(label.to_owned())).divider(divider).enabled(ui.enabled()).on_change(move |i, _| on(*i));
+    if let Some(field) = field {
+        f = f.width(popup_width(label, divider, field));
+    }
     ui.add(f);
+}
+
+/// The least a display's own pop-ups' fields are across (Resolution,
+/// Refresh rate, Scale, Rotation): one width for the four, so their right
+/// edges are one line ("ragged pop-ups", Opus's look at Display at 2×,
+/// 2026-11-28: "all four 112 pt").
+const FIELD: f32 = 112.0;
+
+/// The width of the fields of pop-ups offering `choices`: `FIELD`, or as
+/// wide as the widest choice among them needs (as `MenuField` sizes
+/// itself: its text's inset, the words, the room for its mark), each as
+/// written or in the language shown, the wider (some are offered
+/// translated, some as they are: measured only translated, an English
+/// one shown could be cut: Astra's review, 2026-11-29), on the two-point
+/// grid (whole device pixels at 1×, 1.5× and 2×: "200% (Retina)" needs
+/// 113).
+fn field_width<'a>(choices: impl IntoIterator<Item = &'a String>) -> f32 {
+    let font = style::ui_font(FontWeight::NORMAL);
+    let w = |s: SharedString| f32::from(style::text_width(s, style::PLAIN_SIZE, font.clone()));
+    let widest = choices.into_iter().map(|o| w(SharedString::from(o.clone())).max(w(olo_kit::words::of_text(o)))).fold(0.0, f32::max);
+    (((m::TEXT_INSET + widest + FIELD_MARK) / 2.0).ceil() * 2.0).max(FIELD)
+}
+
+/// What a pop-up's field has after its words: the room before its mark,
+/// and the mark's (`MenuField`'s own 12 and 18).
+const FIELD_MARK: f32 = 30.0;
+
+/// A pop-up's whole width for a field `field` wide after `label`, in a
+/// column of labels `divider` wide (a longer label, another language's,
+/// pushes its field over, as `MenuField` does).
+fn popup_width(label: &str, divider: f32, field: f32) -> f32 {
+    let own = f32::from(style::text_width(olo_kit::words::of_text(label), style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL))).ceil() + m::LABEL_GAP;
+    divider.max(own) + field
 }
 
 fn panel(ui: &mut Ui, outputs: &[OutputInfo], power: Option<&PowerStatus>, server: &Server, st: &mut State) {
@@ -247,13 +285,20 @@ fn panel(ui: &mut Ui, outputs: &[OutputInfo], power: Option<&PowerStatus>, serve
     // The display's settings, and beside them its panel: what it is and
     // how Olo draws for it (side by side, so a laptop's short screen has
     // room for both).
-    let settings = ui.collect(|ui| ui.bbox(&title, |ui| display_box(ui, &o, outputs, power, server, st, label_w)));
+    // (The window's pop-ups one width: the panel box's choices measured
+    // first, the display's box gives the width for both.)
+    let panel_field = o.panel.as_ref().map_or(0.0, |p| {
+        let [techs, stripes, texts] = panel_choices(p);
+        field_width(techs.iter().chain(&stripes).chain(&texts))
+    });
+    let mut field = panel_field;
+    let settings = ui.collect(|ui| ui.bbox(&title, |ui| field = display_box(ui, &o, outputs, power, server, st, label_w, panel_field)));
     // The panel, and beside it in a tab its colours (when it says what
     // they are): the column as tall as one of them.
     let has_color = o.color.as_ref().is_some_and(|c| c.primaries().is_some());
     let facts = if has_color {
         let tab = st.side_tab.min(1);
-        let items = ui.collect(|ui| if tab == 0 { panel_box(ui, &o, label_w, server) } else { color_box(ui, &o, &title, label_w, server, st) });
+        let items = ui.collect(|ui| if tab == 0 { panel_box(ui, &o, label_w, server, field) } else { color_box(ui, &o, &title, label_w, server, st) });
         let pick = ui.on_view(|v, i: &usize, cx| {
             if let Some(st) = state_of(v) {
                 st.side_tab = *i;
@@ -261,15 +306,9 @@ fn panel(ui: &mut Ui, outputs: &[OutputInfo], power: Option<&PowerStatus>, serve
             cx.notify();
         });
         let tabs: Vec<SharedString> = ["Panel", "Colour"].into_iter().map(SharedString::from).collect();
-        vec![
-            TabView::new(format!("display-side-{}", o.name), tabs, tab)
-                .grows()
-                .on_select(pick)
-                .child(div().flex_1().flex().flex_col().gap(px(m::SPACING)).p(px(m::SPACING)).children(items))
-                .into_element(),
-        ]
+        vec![TabView::new(format!("display-side-{}", o.name), tabs, tab).grows().on_select(pick).child(div().flex_1().flex().flex_col().gap(px(m::SPACING)).children(items)).into_element()]
     } else {
-        ui.collect(|ui| ui.bbox("Panel", |ui| panel_box(ui, &o, label_w, server)))
+        ui.collect(|ui| ui.bbox("Panel", |ui| panel_box(ui, &o, label_w, server, field)))
     };
     // (Narrower than the two need, beside Deskbar at 2×: the panel's box
     // under the display's, scrolled only down; side by side, scrolled
@@ -279,7 +318,7 @@ fn panel(ui: &mut Ui, outputs: &[OutputInfo], power: Option<&PowerStatus>, serve
         ui.add(div().w_full().flex().flex_col().gap(px(m::SPACING)).child(column(settings)).child(column(facts)));
     } else {
         let column = |items: Vec<olo_kit::Element>| div().flex_1().min_w_0().flex().flex_col().children(items);
-        ui.add(div().flex().flex_row().items_start().gap(px(m::SPACING)).child(column(settings)).child(column(facts)));
+        ui.add(div().flex().flex_row().items_start().gap(px(crate::form::COLUMN_GAP)).child(column(settings)).child(column(facts)));
     }
     forget_gone(ui, outputs, st);
     graphics(ui, outputs, st);
@@ -401,18 +440,38 @@ fn map(ui: &mut Ui, all: &[OutputInfo], server: &Server, st: &State) {
 }
 
 /// The chosen display's resolution, refresh rate, scale, rotation, use,
-/// main display and brightness.
-fn display_box(ui: &mut Ui, o: &OutputInfo, outputs: &[OutputInfo], power: Option<&PowerStatus>, server: &Server, st: &mut State, label_w: f32) {
+/// main display and brightness. Its pop-ups' fields one width with the
+/// panel box's (`panel_field`, the widest of theirs): that width, which
+/// the panel box's take too.
+#[allow(clippy::too_many_arguments)]
+fn display_box(ui: &mut Ui, o: &OutputInfo, outputs: &[OutputInfo], power: Option<&PowerStatus>, server: &Server, st: &mut State, label_w: f32, panel_field: f32) -> f32 {
     // Resolutions, largest first; the refresh rate is a separate choice.
     let mut sizes: Vec<(i32, i32)> = o.modes.iter().map(|m| (m.width, m.height)).collect();
     sizes.sort_by(|a, b| (b.0 * b.1).cmp(&(a.0 * a.1)).then(b.0.cmp(&a.0)));
     sizes.dedup();
     let Some(current) = o.current_mode.clone().or_else(|| o.modes.first().cloned()) else {
         ui.note("This display reports no modes.");
-        return;
+        return panel_field;
     };
     let names: Vec<String> = sizes.iter().map(|&(w, h)| mode_text(&Mode { width: w, height: h, refresh: 0 })).collect();
     let i = sizes.iter().position(|&(w, h)| (w, h) == (current.width, current.height)).unwrap_or(0);
+    let mut rates: Vec<i32> = o.modes.iter().filter(|m| (m.width, m.height) == (current.width, current.height)).map(|m| m.refresh).collect();
+    rates.sort_by(|a, b| b.cmp(a));
+    rates.dedup();
+    let rate_texts: Vec<String> = rates.iter().map(|&r| hz_text(r)).collect();
+    let scale_texts: Vec<String> = SCALES.iter().map(|&s| scale_text(s)).collect();
+    let rotation_texts: Vec<String> = ROTATION_NAMES.iter().map(|s| s.to_string()).collect();
+    // With other displays: extend the desktop, or show another display's
+    // picture.
+    let sources: Vec<OutputInfo> = outputs.iter().filter(|x| x.name != o.name && x.mirror_of.is_none()).cloned().collect();
+    let mut uses: Vec<String> = vec![olo_kit::words::tr("Extended desktop").into()];
+    uses.extend(sources.iter().map(|x| olo_kit::tr!("Mirror of {}", shown_name(x, outputs))));
+    let uses = if outputs.len() > 1 { uses } else { Vec::new() };
+    // (Every pop-up of the window one width, this box's and the panel's,
+    // as wide as the widest of their choices, a mirror's too: two widths
+    // side by side, 112 beside 240, read as a mistake, and a mirror's name
+    // was cut short: both looks and Opus's review, 2026-11-29.)
+    let field = field_width(names.iter().chain(&rate_texts).chain(&scale_texts).chain(&rotation_texts).chain(&uses)).max(panel_field);
     // A new mode, to be kept or reverted (to what worked before, even
     // after several changes).
     let change = {
@@ -436,12 +495,9 @@ fn display_box(ui: &mut Ui, o: &OutputInfo, outputs: &[OutputInfo], power: Optio
             cx.notify();
         });
         let names = names.into_iter().map(SharedString::from).collect();
-        ui.add(MenuField::new(format!("res-{}", o.name), names, i).label("Resolution:").divider(label_w).on_change(on));
+        ui.add(MenuField::new(format!("res-{}", o.name), names, i).label("Resolution:").divider(label_w).width(popup_width("Resolution:", label_w, field)).on_change(on));
     }
-    let mut rates: Vec<i32> = o.modes.iter().filter(|m| (m.width, m.height) == (current.width, current.height)).map(|m| m.refresh).collect();
-    rates.sort_by(|a, b| b.cmp(a));
-    rates.dedup();
-    let rate_names: Vec<SharedString> = rates.iter().map(|&r| hz_text(r).into()).collect();
+    let rate_names: Vec<SharedString> = rate_texts.into_iter().map(SharedString::from).collect();
     let ri = rates.iter().position(|&r| r == current.refresh).unwrap_or(0);
     let several = rates.len() > 1;
     {
@@ -450,7 +506,7 @@ fn display_box(ui: &mut Ui, o: &OutputInfo, outputs: &[OutputInfo], power: Optio
             change(v, Mode { refresh: rates[*i], ..current.clone() }, cx);
             cx.notify();
         });
-        ui.add(MenuField::new(format!("hz-{}", o.name), rate_names, ri).label("Refresh rate:").divider(label_w).enabled(several).on_change(on));
+        ui.add(MenuField::new(format!("hz-{}", o.name), rate_names, ri).label("Refresh rate:").divider(label_w).width(popup_width("Refresh rate:", label_w, field)).enabled(several).on_change(on));
     }
     // A display that can vary its refresh rate (VRR): each frame shown as
     // it comes, within its range.
@@ -464,12 +520,12 @@ fn display_box(ui: &mut Ui, o: &OutputInfo, outputs: &[OutputInfo], power: Optio
     let si = SCALES.iter().position(|&s| (s - o.scale).abs() < 0.01).unwrap_or(4);
     if o.mirror_of.is_none() {
         let (name, to) = (o.name.clone(), server.clone());
-        menu(ui, format!("scale-{}", o.name), SCALES.iter().map(|&s| scale_text(s)).collect(), si, "Scale:", label_w, move |i| {
+        menu(ui, format!("scale-{}", o.name), scale_texts, si, "Scale:", label_w, Some(field), move |i| {
             to.configure_output(&name, OutputConfig { scale: Some(SCALES[i]), ..Default::default() });
         });
         let ri = olo_protocol::ROTATIONS.iter().position(|&r| r == o.rotation).unwrap_or(0);
         let (name, to) = (o.name.clone(), server.clone());
-        menu(ui, format!("rotation-{}", o.name), ROTATION_NAMES.iter().map(|s| s.to_string()).collect(), ri, "Rotation:", label_w, move |i| {
+        menu(ui, format!("rotation-{}", o.name), rotation_texts, ri, "Rotation:", label_w, Some(field), move |i| {
             to.configure_output(&name, OutputConfig { rotation: Some(olo_protocol::ROTATIONS[i]), ..Default::default() });
         });
     }
@@ -481,16 +537,13 @@ fn display_box(ui: &mut Ui, o: &OutputInfo, outputs: &[OutputInfo], power: Optio
         ui.add(div().pl(px(label_w)).child(check));
     }
     // Extend the desktop, or show another display's picture.
-    if outputs.len() > 1 {
-        let sources: Vec<OutputInfo> = outputs.iter().filter(|x| x.name != o.name && x.mirror_of.is_none()).cloned().collect();
-        let mut uses: Vec<String> = vec![olo_kit::words::tr("Extended desktop").into()];
-        uses.extend(sources.iter().map(|x| olo_kit::tr!("Mirror of {}", shown_name(x, outputs))));
+    if !uses.is_empty() {
         let now = o.mirror_of.as_ref().and_then(|m| sources.iter().position(|x| &x.name == m)).map_or(0, |i| i + 1);
         // A display others mirror can't mirror in turn.
         let mirrored = outputs.iter().any(|x| x.mirror_of.as_ref() == Some(&o.name));
         let (name, server) = (o.name.clone(), server.clone());
         ui.enabled_if(!mirrored, |ui| {
-            menu(ui, format!("use-{}", o.name), uses, now, "Use as:", label_w, move |i| {
+            menu(ui, format!("use-{}", o.name), uses, now, "Use as:", label_w, Some(field), move |i| {
                 let mirror = match i.checked_sub(1).and_then(|i| sources.get(i)) {
                     None => String::new(),
                     Some(x) if x.key.is_empty() => x.name.clone(),
@@ -542,19 +595,15 @@ fn display_box(ui: &mut Ui, o: &OutputInfo, outputs: &[OutputInfo], power: Optio
         });
         ui.add(Slider::new(format!("brightness-{}", o.name), v, 0.0..=1.0).step(1.0 / 64.0).label("Brightness").value_text(format!("{:.0}%", v * 100.0)).on_change(on));
     }
+    field
 }
 
 /// The display's panel: what it is, how Olo draws for it and why, and
 /// the person's corrections (`olo_protocol::panels`). (Its rows: in a
 /// box of their own, or a tab beside Colour's.)
-fn panel_box(ui: &mut Ui, o: &OutputInfo, label_w: f32, server: &Server) {
+fn panel_box(ui: &mut Ui, o: &OutputInfo, label_w: f32, server: &Server, field: f32) {
     use olo_protocol::panels::{Source, Subpixel, Technology, TextMode};
     let Some(panel) = o.panel.clone() else { return };
-    let from = |source: Source| match source {
-        Source::Display => "the display says",
-        Source::Guess => "Olo's guess",
-        Source::Setting => "your choice",
-    };
     (|ui: &mut Ui| {
         // A label in the fields' label column, its value under their text,
         // a control's height (so beside the display's settings, the rows
@@ -585,46 +634,76 @@ fn panel_box(ui: &mut Ui, o: &OutputInfo, label_w: f32, server: &Server) {
         row(ui, "Size:", &size);
         row(ui, "Refresh:", &format!("{:.0} Hz", panel.refresh_hz));
 
-        // Each correction: Automatic (Olo's, with what it is) or a choice.
-        const TECHS: [Technology; 3] = [Technology::Lcd, Technology::MiniLed, Technology::Oled];
-        let auto = |what: &str, why: &str| format!("Automatic: {what} ({why})");
-        let mut names = vec![if panel.technology_from == Source::Setting { "Automatic".to_string() } else { auto(panel.technology.label(), from(panel.technology_from)) }];
-        names.extend(TECHS.iter().map(|t| t.label().to_string()));
+        // Each correction: Automatic (Olo's, with what it is) or a choice,
+        // the field the window's one width (`field`: the display's box's
+        // and this one's choices).
+        let [techs, stripes, texts] = panel_choices(&panel);
+        let current = panel.text.unwrap_or(TextMode::Hinted);
+
         let i = if panel.technology_from == Source::Setting { TECHS.iter().position(|t| *t == panel.technology).map_or(0, |i| i + 1) } else { 0 };
         let (name, server2) = (o.name.clone(), server.clone());
-        menu(ui, format!("technology-{}", o.name), names, i, "Technology:", label_w, move |i| {
+        menu(ui, format!("technology-{}", o.name), techs, i, "Technology:", label_w, Some(field), move |i| {
             let technology = Some(if i == 0 { Technology::Unknown } else { TECHS[i - 1] });
             server2.configure_output(&name, OutputConfig { technology, ..Default::default() });
         });
 
-        const STRIPES: [Subpixel; 5] = [Subpixel::Rgb, Subpixel::Bgr, Subpixel::VerticalRgb, Subpixel::VerticalBgr, Subpixel::None];
-        let mut names = vec![if panel.subpixel_from == Source::Setting { "Automatic".to_string() } else { auto(panel.subpixel.label(), from(panel.subpixel_from)) }];
-        names.extend(STRIPES.iter().map(|s| s.label().to_string()));
         let i = if panel.subpixel_from == Source::Setting { STRIPES.iter().position(|s| *s == panel.subpixel).map_or(0, |i| i + 1) } else { 0 };
         let (name, server2) = (o.name.clone(), server.clone());
-        menu(ui, format!("stripes-{}", o.name), names, i, "Stripes:", label_w, move |i| {
+        menu(ui, format!("stripes-{}", o.name), stripes, i, "Stripes:", label_w, Some(field), move |i| {
             let subpixel = Some(if i == 0 { Subpixel::Unknown } else { STRIPES[i - 1] });
             server2.configure_output(&name, OutputConfig { subpixel, ..Default::default() });
         });
 
-        const MODES: [TextMode; 4] = [TextMode::Hinted, TextMode::Unhinted, TextMode::Subpixel(Subpixel::Rgb), TextMode::Subpixel(Subpixel::Bgr)];
-        let label = |t: TextMode| match t {
-            TextMode::Subpixel(Subpixel::Bgr) => olo_kit::words::tr("Subpixel, BGR order").to_string(),
-            TextMode::Subpixel(_) => olo_kit::words::tr("Subpixel, RGB order").to_string(),
-            t => t.label().to_string(),
-        };
-        let current = panel.text.unwrap_or(TextMode::Hinted);
-        let mut names = vec![if panel.text_from == Source::Setting { "Automatic".to_string() } else { format!("Automatic: {}", label(current)) }];
-        names.extend(MODES.iter().map(|t| label(*t)));
         let i = if panel.text_from == Source::Setting { MODES.iter().position(|t| *t == current).map_or(0, |i| i + 1) } else { 0 };
         let (name, server2) = (o.name.clone(), server.clone());
-        menu(ui, format!("text-{}", o.name), names, i, "Text:", label_w, move |i| {
+        menu(ui, format!("text-{}", o.name), texts, i, "Text:", label_w, Some(field), move |i| {
             let text = Some(if i == 0 { TextMode::Auto } else { MODES[i - 1] });
             server2.configure_output(&name, OutputConfig { text, ..Default::default() });
         });
         // Why, under the fields' text.
         ui.add(div().pl(px(label_w + m::TEXT_INSET)).child(StringView::new(panel.text_why.clone()).dim(true).wrap(true)));
     })(ui);
+}
+
+/// A panel's technologies, stripes and text modes, as offered after
+/// Automatic.
+const TECHS: [olo_protocol::panels::Technology; 3] = {
+    use olo_protocol::panels::Technology;
+    [Technology::Lcd, Technology::MiniLed, Technology::Oled]
+};
+const STRIPES: [olo_protocol::panels::Subpixel; 5] = {
+    use olo_protocol::panels::Subpixel;
+    [Subpixel::Rgb, Subpixel::Bgr, Subpixel::VerticalRgb, Subpixel::VerticalBgr, Subpixel::None]
+};
+const MODES: [olo_protocol::panels::TextMode; 4] = {
+    use olo_protocol::panels::{Subpixel, TextMode};
+    [TextMode::Hinted, TextMode::Unhinted, TextMode::Subpixel(Subpixel::Rgb), TextMode::Subpixel(Subpixel::Bgr)]
+};
+
+/// The panel box's three pop-ups' choices, as they are offered:
+/// Technology's, Stripes' and Text's, each Automatic (Olo's, with what
+/// it takes it to be and why) and then each choice.
+fn panel_choices(panel: &olo_protocol::panels::Panel) -> [Vec<String>; 3] {
+    use olo_protocol::panels::{Source, Subpixel, TextMode};
+    let from = |source: Source| match source {
+        Source::Display => "the display says",
+        Source::Guess => "Olo's guess",
+        Source::Setting => "your choice",
+    };
+    let auto = |what: &str, why: &str| format!("Automatic: {what} ({why})");
+    let mut techs = vec![if panel.technology_from == Source::Setting { "Automatic".to_string() } else { auto(panel.technology.label(), from(panel.technology_from)) }];
+    techs.extend(TECHS.iter().map(|t| t.label().to_string()));
+    let mut stripes = vec![if panel.subpixel_from == Source::Setting { "Automatic".to_string() } else { auto(panel.subpixel.label(), from(panel.subpixel_from)) }];
+    stripes.extend(STRIPES.iter().map(|s| s.label().to_string()));
+    let label = |t: TextMode| match t {
+        TextMode::Subpixel(Subpixel::Bgr) => olo_kit::words::tr("Subpixel, BGR order").to_string(),
+        TextMode::Subpixel(_) => olo_kit::words::tr("Subpixel, RGB order").to_string(),
+        t => t.label().to_string(),
+    };
+    let current = panel.text.unwrap_or(TextMode::Hinted);
+    let mut texts = vec![if panel.text_from == Source::Setting { "Automatic".to_string() } else { format!("Automatic: {}", label(current)) }];
+    texts.extend(MODES.iter().map(|t| label(*t)));
+    [techs, stripes, texts]
 }
 
 /// The display's colours: what it can show, how sRGB's colours are shown
@@ -662,7 +741,7 @@ fn color_box(ui: &mut Ui, o: &OutputInfo, shown: &str, label_w: f32, server: &Se
         if let Some(mode) = o.color_mode {
             let (name, to) = (o.name.clone(), server.clone());
             let i = usize::from(mode == ColorMode::Vivid);
-            menu(ui, format!("colors-{}", o.name), vec!["Accurately".into(), "Vivid".into()], i, "Show sRGB:", label_w, move |i| {
+            menu(ui, format!("colors-{}", o.name), vec!["Accurately".into(), "Vivid".into()], i, "Show sRGB:", label_w, None, move |i| {
                 let color_mode = Some(if i == 1 { ColorMode::Vivid } else { ColorMode::Accurate });
                 to.configure_output(&name, OutputConfig { color_mode, ..Default::default() });
             });
@@ -846,6 +925,19 @@ fn graphics(ui: &mut Ui, outputs: &[OutputInfo], st: &mut State) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The display's pop-ups are one width: 112 points, or as wide as the
+    /// widest choice among them needs; a long label pushes its field over.
+    #[test]
+    fn its_popups_are_one_width() {
+        let short: Vec<String> = vec!["60 Hz".into(), "Standard".into(), "90°".into()];
+        assert_eq!(field_width(&short), FIELD);
+        let long = vec!["Automatic: RGB stripes (Olo's guess)".to_owned(), "200% (Retina)".to_owned()];
+        let wide = field_width(short.iter().chain(&long));
+        assert!(wide > FIELD && wide % 2.0 == 0.0, "{wide}: wider, on the two-point grid");
+        assert_eq!(popup_width("Scale:", 90.0, FIELD), 90.0 + FIELD);
+        assert!(popup_width("A label much longer than its column:", 90.0, FIELD) > 90.0 + FIELD);
+    }
 
     #[test]
     fn snaps_edge_to_edge() {

@@ -24,7 +24,7 @@ use std::sync::{Arc, mpsc};
 use olo_kit::{
     self, Child, ParentElement as _, SharedString, Styled as _, WindowCx, div, metrics as m, px,
     widgets::{
-        BBox, Button, EmptyState, ListModel, MenuField, TabView, TextControl, TextField,
+        BBox, Button, EmptyState, ListModel, MenuField, StringView, TabView, TextControl, TextField, button_width,
         list::{Column, ColumnListView},
     },
 };
@@ -70,10 +70,22 @@ pub const KINDS: &[(&str, &[(&str, &[&str])])] = &[
 
 const TABS: [&str; 3] = ["Default Apps", "Your Own Kinds", "Open With"];
 
-/// The labels' column, and every pop-up's width (one column of them,
-/// whatever each offers).
+/// The labels' column, and the Open With tab's pop-ups' width (one column
+/// of them, whatever each offers).
 const LABEL_W: f32 = 150.0;
 const MENU_W: f32 = 230.0;
+/// The least a field in a box is, after its label's column.
+const FIELD_LEAST: f32 = 160.0;
+
+/// How wide a pop-up or a field in one of the panel's boxes is: the box's
+/// inside (the window's inset, the tab view's and the box's), its right
+/// edge as far in from the box's as its label is on the left. At a fixed
+/// 380 in a box 404 wide inside, the pop-ups stopped 24 short of its
+/// right edge, and a kind of one's own, with its Remove button beside it,
+/// ran past it.
+fn in_box(ui: &Ui) -> f32 {
+    (f32::from(ui.cx.viewport_size().width) - 4.0 * m::WINDOW_INSET - 2.0 * m::BOX_INSET).floor().max(LABEL_W + FIELD_LEAST)
+}
 /// The Open With tab's kind label, and its buttons' least width.
 const KIND_W: f32 = 50.0;
 const BUTTON_W: f32 = 80.0;
@@ -281,39 +293,39 @@ pub fn ui(ui: &mut Ui, st: &mut State) {
         cx.notify();
     });
     let tabs: Vec<SharedString> = TABS.into_iter().map(SharedString::from).collect();
-    ui.add(
-        div()
-            .flex_1()
-            .flex()
-            .flex_col()
-            .child(TabView::new("default-apps-tabs", tabs, st.tab).grows().on_select(pick).child(div().flex_1().flex().flex_col().gap(px(m::SPACING)).p(px(m::SPACING)).children(items))),
-    );
+    ui.add(div().flex_1().flex().flex_col().child(TabView::new("default-apps-tabs", tabs, st.tab).grows().on_select(pick).child(div().flex_1().flex().flex_col().gap(px(m::SPACING)).children(items))));
 }
 
-/// A kind's pop-up: its apps, the one it opens in chosen; `send` the job
-/// for another.
-fn app_menu(ui: &mut Ui, id: String, label: String, row: &Row, send: impl Fn(String) + 'static) {
+/// A kind's pop-up, `width` wide: its apps, the one it opens in chosen
+/// (greyed with none); `send` the job for another.
+fn apps_field(id: String, row: &Row, width: f32, send: impl Fn(String) + 'static) -> MenuField {
     if row.apps.is_empty() {
-        ui.add(MenuField::new(id, vec![olo_kit::words::tr("No app opens these").into()], 0).label(label).divider(LABEL_W).width(LABEL_W + MENU_W).enabled(false));
-        return;
+        return MenuField::new(id, vec![olo_kit::words::tr("No app opens these").into()], 0).width(width).enabled(false);
     }
     let names = row.apps.iter().map(|a| a.name.clone().into()).collect();
     let (ids, current) = (row.apps.iter().map(|a| a.id.clone()).collect::<Vec<_>>(), row.current);
-    ui.add(MenuField::new(id, names, current.unwrap_or(0)).label(label).divider(LABEL_W).width(LABEL_W + MENU_W).on_change(move |i, _| {
+    MenuField::new(id, names, current.unwrap_or(0)).width(width).on_change(move |i, _| {
         if Some(*i) != current
             && let Some(id) = ids.get(*i)
         {
             send(id.clone());
         }
-    }));
+    })
+}
+
+/// A kind's pop-up with its label, on the labels' column, `width` wide
+/// with it.
+fn app_menu(ui: &mut Ui, id: String, label: String, row: &Row, width: f32, send: impl Fn(String) + 'static) {
+    ui.add(apps_field(id, row, width, send).label(label).divider(LABEL_W));
 }
 
 fn defaults(ui: &mut Ui, st: &State, found: &Found) {
+    let width = in_box(ui);
     for (b, ((title, kinds), rows)) in KINDS.iter().zip(&found.builtin).enumerate() {
         ui.bbox(title, |ui| {
             for (k, ((name, _), row)) in kinds.iter().zip(rows).enumerate() {
                 let tx = st.tx.clone();
-                app_menu(ui, format!("default-app-{b}-{k}"), format!("{name}:"), row, move |id| {
+                app_menu(ui, format!("default-app-{b}-{k}"), format!("{name}:"), row, width, move |id| {
                     let _ = tx.send(Job::Default(b, k, id));
                 });
             }
@@ -326,18 +338,37 @@ fn defaults(ui: &mut Ui, st: &State, found: &Found) {
 }
 
 fn own_kinds(ui: &mut Ui, st: &State, found: &Found) {
+    let width = in_box(ui);
+    // (A kind's name, and its extensions as they're typed under it, in the
+    // labels' column, so its pop-up starts where every other does and
+    // takes what its Remove button leaves: the name as the label, a long
+    // one pushed the pop-up to "No app ope…" and into Remove: Astra's
+    // review and both looks, 2026-11-29.)
+    let menu = width - LABEL_W - m::SPACING - button_width("Remove", false);
     ui.bbox("Your Kinds", |ui| {
         if found.own.is_empty() {
             ui.note("None yet: add one below, named by its extensions.");
         }
         for (i, (kind, row)) in found.own.iter().enumerate() {
-            let exts = kind.extensions.iter().map(|e| format!(".{e}")).collect::<Vec<_>>().join(" ");
             let tx = st.tx.clone();
+            let words = div()
+                .w(px(LABEL_W - m::SPACING))
+                .flex_shrink_0()
+                .flex()
+                .flex_col()
+                .child(StringView::new(kind.name.clone()).wrap(true))
+                .child(StringView::new(kind.extensions.join(", ")).dim(true).wrap(true));
             ui.row(|ui| {
                 let send = tx.clone();
-                app_menu(ui, format!("own-kind-{i}"), format!("{} ({exts}):", kind.name), row, move |id| {
-                    let _ = send.send(Job::OwnDefault(i, id));
-                });
+                ui.add(words);
+                ui.add(
+                    apps_field(format!("own-kind-{i}"), row, menu, move |id| {
+                        let _ = send.send(Job::OwnDefault(i, id));
+                    })
+                    // (Named for agents as main's label named it: the kind
+                    // and its extensions, which tell two of a name apart.)
+                    .name(format!("{} ({})", kind.name, kind.extensions.iter().map(|e| format!(".{e}")).collect::<Vec<_>>().join(" "))),
+                );
                 ui.button("Remove", move |_, _| {
                     let _ = tx.send(Job::RemoveKind(i));
                 });
@@ -345,8 +376,8 @@ fn own_kinds(ui: &mut Ui, st: &State, found: &Found) {
         }
     });
     ui.bbox("Add a Kind", |ui| {
-        ui.add(TextControl::new(ui.cx, &st.name).label("Name:").divider(LABEL_W).width(LABEL_W + MENU_W));
-        ui.add(TextControl::new(ui.cx, &st.extensions).label("Extensions:").divider(LABEL_W).width(LABEL_W + MENU_W));
+        ui.add(TextControl::new(ui.cx, &st.name).label("Name:").divider(LABEL_W).width(width));
+        ui.add(TextControl::new(ui.cx, &st.extensions).label("Extensions:").divider(LABEL_W).width(width));
         let names: Vec<SharedString> = found.every.iter().map(|a| a.name.clone().into()).collect();
         let choose = ui.on_view(|v, i: &usize, cx| {
             if let Some(st) = state_of(v) {
@@ -355,7 +386,7 @@ fn own_kinds(ui: &mut Ui, st: &State, found: &Found) {
             cx.notify();
         });
         if !names.is_empty() {
-            ui.add(MenuField::new("new-kind-app", names, st.new_app.min(found.every.len() - 1)).label("Opens in:").divider(LABEL_W).width(LABEL_W + MENU_W).on_change(choose));
+            ui.add(MenuField::new("new-kind-app", names, st.new_app.min(found.every.len() - 1)).label("Opens in:").divider(LABEL_W).width(width).on_change(choose));
         }
         let every = found.every.clone();
         let add = ui.on_click_view(move |v, cx| {
@@ -391,7 +422,10 @@ fn offered(ui: &mut Ui, st: &State, found: &Found) {
         }
         cx.notify();
     });
-    ui.add(MenuField::new("open-with-kind", names, at).label("Kind:").divider(KIND_W).width(KIND_W + MENU_W).on_change(choose));
+    // (As wide as the box under it: at its own width it ended on no line,
+    // 151 points short of the box's edge: both looks, 2026-11-29.)
+    let across = in_box(ui) + 2.0 * m::BOX_INSET;
+    ui.add(MenuField::new("open-with-kind", names, at).label("Kind:").divider(KIND_W).width(across).on_change(choose));
     let (_, mime, offer) = &found.offered[at];
     let ids: Vec<String> = offer.apps.iter().map(|a| a.id.clone()).collect();
     let selected = st.offers.state().single().filter(|&i| i < ids.len());

@@ -53,6 +53,23 @@ const PREVIEW_ASPECT: f32 = 0.625;
 /// The icons each icon set is shown with in Customize, and their size.
 const SAMPLES: &[&str] = &["folder", "text", "application", "terminal", "mail", "disk", "trash-full"];
 const ICON: f32 = 32.0;
+/// How wide a set's name and its line about it are at the least, beside
+/// its samples.
+const SET_WORDS: f32 = 250.0;
+
+/// How wide an icon set's samples are, side by side.
+fn samples_width() -> f32 {
+    SAMPLES.len() as f32 * (ICON + m::SPACING) - m::SPACING
+}
+
+/// Whether Customize ▸ Icons sets each set's samples under its words: when
+/// they don't fit beside them in the tab (the window's inset and the tab
+/// view's, and room for a scroll bar). At 640, beside them, they had 6
+/// points to spare with no scroll bar, and none with one.
+fn icons_stacked(ui: &Ui) -> bool {
+    let room = f32::from(ui.cx.viewport_size().width) - 4.0 * m::WINDOW_INSET - SCROLL_BAR;
+    room < SET_WORDS + m::SECTION + samples_width()
+}
 /// The Olo mark beside a theme's name (the brand's, the same in every
 /// theme).
 const MARK: f32 = 24.0;
@@ -66,6 +83,23 @@ const LIST_PAD: f32 = 6.0;
 /// as wide as what's left beside the scroll bar, so it never scrolls
 /// sideways.
 const LIST_FRAME: f32 = 8.0;
+
+/// How wide the panel is at least for its list beside the chosen theme
+/// (and Customize's colours beside their control); narrower, the list is
+/// over it, as wide as the window and `STACKED_ROWS` tall. A fixed 824
+/// points, it scrolled across on a screen under the smallest (1440 × 900
+/// at 2×, 534 across: the tiled lint, 2026-11-28).
+const TWO_COLUMNS: f32 = 640.0;
+const STACKED_ROWS: f32 = 6.0;
+
+/// The narrowest its window is laid out, its list over the theme
+/// (`Panel::least_width`).
+pub const LEAST_WIDTH: f32 = 480.0;
+
+/// Whether the panel is too narrow for its list beside what it chooses.
+fn stacked(ui: &Ui) -> bool {
+    f32::from(ui.cx.viewport_size().width) < TWO_COLUMNS
+}
 
 pub struct State {
     themes: ListModel,
@@ -128,7 +162,9 @@ fn browse(ui: &mut Ui, st: &mut State, s: &Settings, chosen: &'static Theme) {
     let a = s.appearance.clone();
     let dark = a.effective_theme == ThemeMode::Dark;
     let wide = f32::from(ui.cx.viewport_size().width) - 2.0 * m::WINDOW_INSET;
-    let right_w = wide - LIST_W - m::SPACING;
+    let stacked = stacked(ui);
+    let right_w = if stacked { wide } else { wide - LIST_W - crate::form::COLUMN_GAP };
+    let list_w = if stacked { wide } else { LIST_W };
 
     // The list: each theme's colours, light and dark, then its name. (Made
     // as the panel is built, not as a row is drawn.)
@@ -136,7 +172,7 @@ fn browse(ui: &mut Ui, st: &mut State, s: &Settings, chosen: &'static Theme) {
     let names: Rc<Vec<SharedString>> = Rc::new(THEMES.iter().map(|t| if a.custom_of(t.id).is_some() { format!("{}, customized", t.name).into() } else { t.name.into() }).collect());
     let choose = ui.edit(|s, id: String| choose(s, &id));
     let model = st.themes.clone();
-    let list = ColumnListView::new(ui.cx, "themes", &st.themes, vec![Column::new("Theme", LIST_W - SCROLL_BAR - LIST_FRAME)], THEMES.len(), {
+    let list = ColumnListView::new(ui.cx, "themes", &st.themes, vec![Column::new("Theme", list_w - SCROLL_BAR - LIST_FRAME)], THEMES.len(), {
         let (glances, names) = (glances.clone(), names.clone());
         move |_: &PanelView, cell, g| {
             let b = cell.bounds;
@@ -229,13 +265,25 @@ fn browse(ui: &mut Ui, st: &mut State, s: &Settings, chosen: &'static Theme) {
                 .child(div().flex_1().min_w(px(0.0)).child(StringView::new(facts).dim(true).wrap(true)))
                 .child(Button::new("Customize…").id("customize").on_click(customize)),
         );
+    if stacked {
+        // (Whole rows, as tall as `STACKED_ROWS` of them. The theme in use
+        // isn't scrolled into them: a theme past the sixth row is out of
+        // sight until the list is scrolled, both reviews, 2026-11-29, for
+        // later.)
+        let tall = olo_kit::widgets::list_height(STACKED_ROWS as usize, ROW, false);
+        ui.add(div().flex().flex_col().gap(px(m::SPACING)).child(div().w_full().h(px(tall)).flex_shrink_0().child(list)).child(right));
+        return;
+    }
     ui.add(
         div()
             .flex_1()
             .min_h(px(0.0))
             .flex()
             .flex_row()
-            .gap(px(m::SPACING))
+            // (Beside the list, the gutter between two columns: a spacing,
+            // 12, read as 14 beside the window's 16: both looks,
+            // 2026-11-29.)
+            .gap(px(crate::form::COLUMN_GAP))
             .child(div().w(px(LIST_W)).flex_shrink_0().flex().flex_col().child(div().flex_1().min_h(px(3.0 * ROW)).child(list)))
             .child(right),
     );
@@ -265,7 +313,7 @@ fn customize(ui: &mut Ui, st: &mut State, s: &Settings, t: &'static Theme) {
             .min_h(px(0.0))
             .flex()
             .flex_col()
-            .child(TabView::new("customize-tabs", tabs, tab).grows().on_select(pick).child(div().flex_1().min_h(px(0.0)).flex().flex_col().gap(px(m::SPACING)).p(px(m::SPACING)).children(items))),
+            .child(TabView::new("customize-tabs", tabs, tab).grows().on_select(pick).child(div().flex_1().min_h(px(0.0)).flex().flex_col().gap(px(m::SPACING)).children(items))),
     );
     // Everything back as the theme comes; and back to the list.
     let revert = ui.edit_click(move |s| {
@@ -332,7 +380,17 @@ fn colors(ui: &mut Ui, st: &mut State, a: &Appearance, t: &'static Theme) {
         }
     });
     let chosen = st.roles.state().single().filter(|i| *i < ROLES.len()).unwrap_or(0);
-    let list = ColumnListView::new(ui.cx, "theme-colors", &st.roles, vec![Column::new("Color", ROLES_W - SCROLL_BAR - LIST_FRAME)], ROLES.len(), {
+    // (Narrow: the colours over the chosen one's control, as the themes
+    // are over the theme; that is, where the list and the editor at its
+    // least don't fit side by side (its box's insets, the swatch, the ramps
+    // at their least and the fields: at 640 side by side, the fields were
+    // 48 points short: Astra's review, 2026-11-29).)
+    // (The tab's page: inside the window's inset and the tab view's.)
+    let inside = f32::from(ui.cx.viewport_size().width) - 4.0 * m::WINDOW_INSET;
+    let editor_least = 2.0 * m::BOX_INSET + color_control_height() + m::SPACING + 160.0 + m::SPACING + 96.0;
+    let stacked = stacked(ui) || inside < ROLES_W + crate::form::COLUMN_GAP + editor_least;
+    let roles_w = if stacked { inside } else { ROLES_W };
+    let list = ColumnListView::new(ui.cx, "theme-colors", &st.roles, vec![Column::new("Color", roles_w - SCROLL_BAR - LIST_FRAME)], ROLES.len(), {
         let (now, changed) = (now.clone(), changed.clone());
         move |_: &PanelView, cell, g| {
             let b = cell.bounds;
@@ -356,7 +414,7 @@ fn colors(ui: &mut Ui, st: &mut State, a: &Appearance, t: &'static Theme) {
     let [r, g, b, _] = now[chosen];
     let set = ui.bind([r, g, b], move |s, rgb: [u8; 3]| set_colour(s, id, mode, role.id, Some(rgb)));
     let h = color_control_height();
-    let wide = f32::from(ui.cx.viewport_size().width) - 2.0 * (m::WINDOW_INSET + m::SPACING) - ROLES_W - m::SPACING - 2.0 * m::BOX_INSET;
+    let wide = if stacked { inside } else { inside - ROLES_W - crate::form::COLUMN_GAP } - 2.0 * m::BOX_INSET;
     let ramps = (wide - h - m::SPACING - 96.0 - m::SPACING).clamp(160.0, 260.0);
     let control = ColorControl::new(format!("theme-colour-{}-{}-{}", id, if mode == ThemeMode::Dark { "dark" } else { "light" }, role.id), [r, g, b]).ramp_width(ramps).on_change(set).build(ui.cx);
     let back = ui.edit_click(move |s| set_colour(s, id, mode, role.id, None));
@@ -370,13 +428,18 @@ fn colors(ui: &mut Ui, st: &mut State, a: &Appearance, t: &'static Theme) {
         .child(div().flex().flex_row().gap(px(m::SPACING)).child(ColorWell::new(hsla(now[chosen]), h)).child(control))
         .child(StringView::new("What is made from it (shades, edges, text that has to read on it) follows.").dim(true).wrap(true))
         .child(div().flex().flex_row().child(Button::new("The Theme’s Own").id("revert-colour").enabled(changed[chosen]).on_click(back)));
+    if stacked {
+        let tall = olo_kit::widgets::list_height(STACKED_ROWS as usize, m::LIST_ROW, false);
+        ui.add(div().flex().flex_col().gap(px(m::SPACING)).child(div().w_full().h(px(tall)).flex_shrink_0().child(list)).child(editor));
+        return;
+    }
     ui.add(
         div()
             .flex_1()
             .min_h(px(0.0))
             .flex()
             .flex_row()
-            .gap(px(m::SPACING))
+            .gap(px(crate::form::COLUMN_GAP))
             .child(div().w(px(ROLES_W)).flex_shrink_0().flex().flex_col().child(div().flex_1().min_h(px(3.0 * m::LIST_ROW)).child(list)))
             .child(div().flex_1().min_w(px(0.0)).flex().flex_col().child(editor)),
     );
@@ -386,6 +449,7 @@ fn colors(ui: &mut Ui, st: &mut State, a: &Appearance, t: &'static Theme) {
 fn icon_sets(ui: &mut Ui, a: &Appearance, t: &'static Theme) {
     let id = t.id;
     let now = a.icons_of(id);
+    let stacked = icons_stacked(ui);
     ui.add(StringView::new(olo_kit::tr!("The icons {} is drawn with, everywhere.", t.name)).wrap(true));
     for set in ICON_SETS {
         let (set_id, own) = (set.id, set.id == t.icons);
@@ -402,27 +466,25 @@ fn icon_sets(ui: &mut Ui, a: &Appearance, t: &'static Theme) {
                 icons::paint_in(g, at, set_id, name);
             }
         })
-        .w(px(SAMPLES.len() as f32 * (ICON + m::SPACING) - m::SPACING))
+        .w(px(samples_width()))
         .h(px(ICON))
         .flex_shrink_0();
         let name = if own { olo_kit::tr!("{} (the theme’s own)", set.name) } else { set.name.to_owned() };
-        ui.add(
-            div()
-                .flex()
-                .flex_row()
-                .items_center()
-                .gap(px(m::SECTION))
-                .child(
-                    div()
-                        .w(px(250.0))
-                        .flex_shrink_0()
-                        .flex()
-                        .flex_col()
-                        .child(RadioButton::new(name, set_id == now).id(format!("icons-{set_id}")).on_select(pick))
-                        .child(div().pl(px(m::MARK_SIZE + m::MARK_GAP)).child(StringView::new(set.about).dim(true).wrap(true))),
-                )
-                .child(samples),
-        );
+        // (Beside its samples, its words take what they leave, the samples
+        // at the right: in 250 points they wrapped while 200 stood empty
+        // beside the samples: both looks, 2026-11-29.)
+        let named = if stacked { div().w_full().flex_shrink_0() } else { div().flex_1().min_w(px(SET_WORDS)) }
+            .flex()
+            .flex_col()
+            .child(RadioButton::new(name, set_id == now).id(format!("icons-{set_id}")).on_select(pick))
+            .child(div().pl(px(m::MARK_SIZE + m::MARK_GAP)).child(StringView::new(set.about).dim(true).wrap(true)));
+        // (Narrow: its icons under its name, set in where its words are, as
+        // its line about it is.)
+        if stacked {
+            ui.add(div().flex().flex_col().gap(px(m::TIGHT)).child(named).child(div().pl(px(m::MARK_SIZE + m::MARK_GAP)).child(samples)));
+        } else {
+            ui.add(div().flex().flex_row().items_center().gap(px(m::SECTION)).child(named).child(samples));
+        }
     }
 }
 
@@ -486,7 +548,9 @@ fn wallpaper(ui: &mut Ui, st: &mut State, s: &Settings, t: &'static Theme) {
             s.wallpaper = Some(s.appearance.wallpaper_of(id));
         }
     });
-    let wide = f32::from(ui.cx.viewport_size().width) - 2.0 * (m::WINDOW_INSET + m::SPACING) - SCROLL_BAR - 2.0 * LIST_PAD - 4.0;
+    // (The tab's page, inside the window's inset and the tab view's, less
+    // the scroll view's bar, its pad and its frame.)
+    let wide = f32::from(ui.cx.viewport_size().width) - 4.0 * m::WINDOW_INSET - SCROLL_BAR - 2.0 * LIST_PAD - 4.0;
     let picker = ThumbnailPicker::new("theme-wallpaper", items, selected).picture_size(WALLPAPER.0, WALLPAPER.1).width(wide).on_select(move |i: &usize, cx| set(i, cx));
     let row = olo_kit::widgets::thumbs::cell_size(WALLPAPER).1 + 2.0 * LIST_PAD + 2.0;
     ui.add(div().flex_1().min_h(px(row)).child(ScrollView::new(&st.scroll).child(div().p(px(LIST_PAD)).child(picker))));
@@ -595,19 +659,25 @@ fn paint_theme_preview(g: &mut Painter, r: Bounds<Pixels>, look: &Palette, icons
     let desk = 2.0 * PREVIEW_ICON + 8.0;
     let margin = (h * 0.09).round();
     let win = Bounds { origin: point(well.left() + px(margin), well.top() + px(margin)), size: size(px(w - desk - 2.0 * margin), px(h - 2.0 * margin)) };
-    g.with_content_mask(Some(olo_kit::ContentMask { bounds: well }), |g| {
-        preview_window(g, win, look, icons);
-        let x = well.right() - px((desk / 2.0 + PREVIEW_ICON / 2.0).round());
-        let spots = [("disk", margin), ("home", margin + CELL.1 + 6.0), ("trash-full", h - margin - CELL.1 + 6.0)];
-        for (name, y) in spots {
-            let at = Bounds { origin: point(x, well.top() + px(y)), size: size(px(PREVIEW_ICON), px(PREVIEW_ICON)) };
-            icons::paint_in(g, at, icons, name);
-            // Its name, as the desktop writes one: light, a shadow under it.
-            let bar = |dy: f32| Bounds { origin: point(at.center().x - px(13.0), at.bottom() + px(5.0 + dy)), size: size(px(26.0), px(3.0)) };
-            let (shadow, text) = (style::snap(g, bar(1.0)), style::snap(g, bar(0.0)));
-            style::fill_rect(g, shadow, c(look.desktop_text_shadow));
-            style::fill_rect(g, text, c(look.desktop_text));
-        }
+    // (A picture of a desktop, not one: its little window's icons and bars
+    // are an illustration, kept from the layout review, which took the
+    // window's folder over its name's bar for an icon set high in its band
+    // in a window under about 675 points: the tiled lint, 2026-11-28.)
+    olo_kit::review::unrecorded(g, |g| {
+        g.with_content_mask(Some(olo_kit::ContentMask { bounds: well }), |g| {
+            preview_window(g, win, look, icons);
+            let x = well.right() - px((desk / 2.0 + PREVIEW_ICON / 2.0).round());
+            let spots = [("disk", margin), ("home", margin + CELL.1 + 6.0), ("trash-full", h - margin - CELL.1 + 6.0)];
+            for (name, y) in spots {
+                let at = Bounds { origin: point(x, well.top() + px(y)), size: size(px(PREVIEW_ICON), px(PREVIEW_ICON)) };
+                icons::paint_in(g, at, icons, name);
+                // Its name, as the desktop writes one: light, a shadow under it.
+                let bar = |dy: f32| Bounds { origin: point(at.center().x - px(13.0), at.bottom() + px(5.0 + dy)), size: size(px(26.0), px(3.0)) };
+                let (shadow, text) = (style::snap(g, bar(1.0)), style::snap(g, bar(0.0)));
+                style::fill_rect(g, shadow, c(look.desktop_text_shadow));
+                style::fill_rect(g, text, c(look.desktop_text));
+            }
+        })
     });
     let inner = style::inset(g, frame, 1.0);
     style::bevel(g, inner, style::shade(&p, p.panel_background, 1.45), c(p.shine));

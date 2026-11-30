@@ -50,6 +50,14 @@ pub struct Fields {
 /// note) is under the note (`add`).
 const SETTING_GAP: f32 = 14.0;
 
+/// How far apart two columns of boxes are: 20 points, wider than the
+/// boxes' 16 from the window's edge or a tab view's frame, so the gutter
+/// reads as one between two columns (it was a spacing, 12, beside margins
+/// of 28: "noticeably narrower … than the outer left/right margins", the
+/// looks at Touchpad & Mouse, 2026-11-26; CLAUDE.md's design lessons: "Use
+/// ≥20 pt gutters in two-column tiling layouts").
+pub const COLUMN_GAP: f32 = 20.0;
+
 pub struct Ui<'a, 'b, 'c> {
     pub cx: &'a mut Cx<'b, 'c, PanelView>,
     /// The settings as they are now.
@@ -72,11 +80,23 @@ pub struct Ui<'a, 'b, 'c> {
     /// The last thing added was a note under one: what comes next is
     /// `SETTING_GAP` under it (`add`).
     after_setting: bool,
+    /// Notes in the detail size (`small_notes`).
+    small_notes: bool,
 }
 
 impl<'a, 'b, 'c> Ui<'a, 'b, 'c> {
     pub fn new(cx: &'a mut Cx<'b, 'c, PanelView>, s: &'a Settings, fields: &'a mut Fields) -> Self {
-        Ui { cx, s, fields, items: Vec::new(), enabled: true, boxes: Vec::new(), resets: false, titles: Vec::new(), in_row: false, after_mark: false, after_setting: false }
+        Ui { cx, s, fields, items: Vec::new(), enabled: true, boxes: Vec::new(), resets: false, titles: Vec::new(), in_row: false, after_mark: false, after_setting: false, small_notes: false }
+    }
+
+    /// The panel's notes from here on in the detail size, 11 points on a
+    /// 15-point line (`style::DETAIL_SIZE`): a panel that says a lot of
+    /// each setting (Terminal's coding agents, Rex's), where the panel's
+    /// own size made walls of grey prose (Opus's looks, 2026-11-28: "Set
+    /// descriptions at 11 pt on a 15 pt line, in the secondary-text
+    /// grey"; Rex's "help text is too loud in size").
+    pub fn small_notes(&mut self, on: bool) {
+        self.small_notes = on;
     }
 
     /// Boxes whose settings aren't their defaults get a Reset.
@@ -249,10 +269,10 @@ impl<'a, 'b, 'c> Ui<'a, 'b, 'c> {
     pub fn columns_level(&mut self, left: impl FnOnce(&mut Self), right: impl FnOnce(&mut Self)) {
         let (l, r) = (self.collect(left), self.collect(right));
         let column = |items: Vec<Element>| div().flex_1().min_w(px(0.0)).flex().flex_col().gap(px(m::SPACING)).children(items);
-        self.add(div().flex().flex_row().gap(px(m::SPACING)).child(column(l)).child(column(r)));
+        self.add(div().flex().flex_row().gap(px(COLUMN_GAP)).child(column(l)).child(column(r)));
     }
 
-    /// Two columns side by side, `SPACING` apart, each as wide as the
+    /// Two columns side by side, `COLUMN_GAP` apart, each as wide as the
     /// other, their tops lined up: a wide panel's boxes in two stacks
     /// rather than one tall one.
     pub fn columns(&mut self, left: impl FnOnce(&mut Self), right: impl FnOnce(&mut Self)) {
@@ -270,7 +290,7 @@ impl<'a, 'b, 'c> Ui<'a, 'b, 'c> {
     /// columns hold within the smallest screen's height).
     pub fn add_columns_of(&mut self, columns: Vec<Vec<Element>>) {
         let column = |items: Vec<Element>| div().flex_1().min_w(px(0.0)).flex().flex_col().gap(px(m::SPACING)).children(items);
-        self.add(div().flex().flex_row().items_start().gap(px(m::SPACING)).children(columns.into_iter().map(column)));
+        self.add(div().flex().flex_row().items_start().gap(px(COLUMN_GAP)).children(columns.into_iter().map(column)));
     }
 
     pub fn row(&mut self, build: impl FnOnce(&mut Self)) {
@@ -287,6 +307,15 @@ impl<'a, 'b, 'c> Ui<'a, 'b, 'c> {
 
     pub fn space(&mut self, h: f32) {
         self.add(div().h(px(h)).flex_shrink_0());
+    }
+
+    /// What was added last, `gap` points under what's above it, where it
+    /// would be `normal` (a box's stack, `STACK`; a tab's page's spacing):
+    /// sliders a group each in one box, a page's sections apart.
+    pub fn apart_last(&mut self, gap: f32, normal: f32) {
+        if let Some(last) = self.items.pop() {
+            self.items.push(div().mt(px(gap - normal)).child(last).into_element());
+        }
     }
 
     pub fn label(&mut self, text: impl Into<SharedString>) {
@@ -327,7 +356,10 @@ impl<'a, 'b, 'c> Ui<'a, 'b, 'c> {
         // edge it read as the box's, not the setting's. Opus's look at
         // Rex's settings, 2026-11-24.)
         let set_in = if under_mark { m::MARK_SIZE + m::MARK_GAP } else { 0.0 };
-        let words = if self.enabled { StringView::new(text).dim(true) } else { StringView::new(text).color(olo_kit::style::disabled_text(&olo_kit::theme::palette())) };
+        let mut words = if self.enabled { StringView::new(text).dim(true) } else { StringView::new(text).color(olo_kit::style::disabled_text(&olo_kit::theme::palette())) };
+        if self.small_notes {
+            words = words.size(olo_kit::style::DETAIL_SIZE);
+        }
         self.add(div().mt(px(pull)).pl(px(set_in)).child(words.wrap(true)));
         self.after_setting = under_mark;
     }

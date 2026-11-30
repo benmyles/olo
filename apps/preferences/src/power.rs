@@ -347,7 +347,7 @@ pub fn ui(ui: &mut Ui, power: Option<&PowerStatus>, server: &Server, st: &mut St
             TabView::new("power-tabs", TABS.into_iter().map(SharedString::from).collect::<Vec<_>>(), st.tab)
                 .grows()
                 .on_select(pick)
-                .child(div().flex_1().flex().flex_col().gap(px(m::SPACING)).p(px(m::SPACING)).children(items)),
+                .child(div().flex_1().flex().flex_col().gap(px(m::SPACING)).children(items)),
         ),
     );
 }

@@ -12,7 +12,7 @@
 
 use olo_kit::{
     Bounds, ContentMask, Painter, Pixels, SharedString, Styled as _, canvas,
-    metrics::DESKBAR_WIDTH,
+    metrics::{self as m, DESKBAR_WIDTH},
     palette::Palette,
     point, px, rgb, size,
     style::{self, c},
@@ -36,15 +36,63 @@ const MIN_TAB_H: f32 = 7.0;
 /// tab keeps a size that reads.
 const MIN_GAP: f32 = 4.0;
 
+/// The windowing mode's text menus' width, label and field (Number of
+/// main windows' its own): their fields on one edge after the longest
+/// label, as wide as the longest of their choices needs, as written or in
+/// the language shown (`MenuField`'s room for its text and mark), so
+/// their right edges are one (five ragged edges: both looks, 2026-11-29).
+/// Measured once for each language.
+fn mode_menus() -> f32 {
+    thread_local! {
+        static KEPT: std::cell::Cell<Option<(&'static str, f32)>> = const { std::cell::Cell::new(None) };
+    }
+    let code = olo_kit::words::current().code;
+    KEPT.with(|kept| match kept.get() {
+        Some((of, w)) if of == code => w,
+        _ => {
+            let font = style::ui_font(olo_kit::FontWeight::NORMAL);
+            let w = |s: &'static str| f32::from(style::text_width(s, style::PLAIN_SIZE, font.clone())).max(f32::from(style::text_width(olo_kit::words::of_text(s), style::PLAIN_SIZE, font.clone())));
+            let titles = WindowingMode::ALL
+                .iter()
+                .map(|x| x.title())
+                .chain(TilingLayout::ALL.iter().map(|x| x.title()))
+                .chain(NewWindows::ALL.iter().map(|x| x.title()))
+                .chain(Tile::CHOOSABLE.iter().map(|x| x.title()));
+            let widest = titles.map(w).fold(0.0, f32::max);
+            let menus = (crate::form::divider_for(&MODE_LABELS) + m::TEXT_INSET + widest + 30.0).ceil();
+            kept.set(Some((code, menus)));
+            menus
+        }
+    })
+}
+
+/// The panel's window's width: its two columns side by side, the
+/// windowing mode's menus as wide as they need (`mode_menus`) in their
+/// box, 820 at the least (at 760, "First, as the main window" was cut; at
+/// 820, French's "En premier, comme fenêtre principale" was: Astra's
+/// review, 2026-11-29).
+pub fn window_width() -> u32 {
+    let w = (2.0 * (mode_menus() + 2.0 * m::BOX_INSET) + crate::form::COLUMN_GAP + 2.0 * m::WINDOW_INSET).max(820.0);
+    ((w / 2.0).ceil() * 2.0) as u32
+}
+
+/// The windowing mode box's menus' labels: their fields begin on one edge,
+/// after the longest as shown (each after its own, five began at five
+/// places: Opus's look, 2026-11-20, "one edge, after the longest label").
+const MODE_LABELS: [&str; 5] = ["Default mode:", "Auto-tiling layout:", "New windows go:", "Main window:", "Number of main windows:"];
+
 pub fn ui(ui: &mut Ui, outputs: &[OutputInfo]) {
     // (Two columns: in one, with the apps that float, it was taller than
-    // the smallest screen.)
+    // the smallest screen. One over the other where they don't fit.)
     let s = ui.s.clone();
+    let divider = crate::form::divider_for(&MODE_LABELS);
+    // (The text menus one width.)
+    let menus = mode_menus();
     let left = ui.collect(|ui| {
         ui.bbox("Windowing Mode", |ui| {
             let names: Vec<SharedString> = WindowingMode::ALL.iter().map(|m| SharedString::from(m.title())).collect();
             let i = WindowingMode::ALL.iter().position(|m| *m == s.tiling.default_mode).unwrap_or(0);
-            ui.menu("default-mode", names, i, |f| f.label("Default mode:"), |s, i| s.tiling.default_mode = WindowingMode::ALL[i]);
+            ui.menu("default-mode", names, i, |f| f.label("Default mode:").divider(divider).width(menus), |s, i| s.tiling.default_mode = WindowingMode::ALL[i]);
             let what = match s.tiling.default_mode {
                 WindowingMode::Standard => "Windows stay where you put them.",
                 WindowingMode::AutoTiling => "Each new window takes a tile, and the others make room.",
@@ -56,7 +104,7 @@ pub fn ui(ui: &mut Ui, outputs: &[OutputInfo]) {
             ui.note(olo_kit::tr!("{} Choose a workspace's own from Deskbar's tray.", olo_kit::words::tr(what)));
             let layouts: Vec<SharedString> = TilingLayout::ALL.iter().map(|l| SharedString::from(l.title())).collect();
             let i = TilingLayout::ALL.iter().position(|l| *l == s.tiling.layout).unwrap_or(0);
-            ui.menu("tiling-layout", layouts, i, |f| f.label("Auto-tiling layout:"), |s, i| s.tiling.layout = TilingLayout::ALL[i]);
+            ui.menu("tiling-layout", layouts, i, |f| f.label("Auto-tiling layout:").divider(divider).width(menus), |s, i| s.tiling.layout = TilingLayout::ALL[i]);
             // (The one a workspace starts with: each keeps its own, chosen
             // from Deskbar's tray.)
             ui.note(olo_kit::tr!("{} A workspace starts with this; choose its own from Deskbar's tray.", olo_kit::words::tr(s.tiling.layout.detail())));
@@ -65,18 +113,18 @@ pub fn ui(ui: &mut Ui, outputs: &[OutputInfo]) {
             let news: Vec<SharedString> = NewWindows::ALL.iter().map(|n| SharedString::from(n.title())).collect();
             let i = NewWindows::ALL.iter().position(|n| *n == s.tiling.new_windows).unwrap_or(0);
             ui.enabled_if(s.tiling.layout != TilingLayout::Halves, |ui| {
-                ui.menu("new-windows", news, i, |f| f.label("New windows go:"), |s, i| s.tiling.new_windows = NewWindows::ALL[i]);
+                ui.menu("new-windows", news, i, |f| f.label("New windows go:").divider(divider).width(menus), |s, i| s.tiling.new_windows = NewWindows::ALL[i]);
             });
             // Where Main and Stack's main window goes on a workspace that
             // hasn't a place of its own (Deskbar's tray ▸ Main Window).
             let places: Vec<(Tile, &str)> = Tile::CHOOSABLE.iter().map(|t| (*t, t.title())).collect();
             ui.enabled_if(s.tiling.layout == TilingLayout::MainAndStack, |ui| {
-                ui.choose("main-place", &places, &s.tiling.main_place, |f| f.label("Main window:"), |s, t| s.tiling.main_place = t);
+                ui.choose("main-place", &places, &s.tiling.main_place, |f| f.label("Main window:").divider(divider).width(menus), |s, t| s.tiling.main_place = t);
                 // How many share its place (dwm's nmaster), on a workspace
                 // without its own number (Deskbar's tray ▸ Number of Main Windows).
                 let counts: Vec<SharedString> = (1..=MAX_MAINS).map(|n| SharedString::from(n.to_string())).collect();
                 let i = (s.tiling.main_count.clamp(1, MAX_MAINS) - 1) as usize;
-                ui.menu("main-count", counts, i, |f| f.label("Number of main windows:"), |s, i| s.tiling.main_count = i as u32 + 1);
+                ui.menu("main-count", counts, i, |f| f.label("Number of main windows:").divider(divider), |s, i| s.tiling.main_count = i as u32 + 1);
             });
         });
         // The apps whose windows always float over the tiles (a window's

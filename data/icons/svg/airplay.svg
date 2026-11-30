@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-<!-- AirPlay: a flat monitor on its stand, the white mark of a picture sent to it on its blue screen. -->
+<!-- AirPlay: a flat screen on its stand, rings broadcast from the triangle of a picture sent to it on its blue screen. -->
 <style>.o{paint-order:stroke;stroke:#1b1b1f;stroke-width:1.2;stroke-linejoin:round}.h{fill:none;stroke:#fff;stroke-linecap:round}</style>
 <defs>
 <radialGradient id="shadow" cx="34" cy="59.6" r="22" gradientUnits="userSpaceOnUse" gradientTransform="translate(0 51.85) scale(1 .13)"><stop offset="0" stop-opacity=".32"/><stop offset="1" stop-opacity="0"/></radialGradient>
@@ -19,7 +19,10 @@
 <rect x="0" y="0" width="47" height="32" rx="1.4" fill="url(#bezel)"/>
 <rect x="2.6" y="2.6" width="41.8" height="26.8" rx=".6" fill="#111318"/>
 <rect x="3" y="3" width="41" height="26" rx=".4" fill="url(#screen)"/>
-<path fill="#fff" stroke="#0b3fa6" stroke-opacity=".5" stroke-width=".4" stroke-linejoin="round" d="M11.6 29L23.5 13.4L35.4 29Z"/>
+<!-- What it shows: rings broadcast from where the picture comes in, the triangle under them. -->
+<g class="from32" fill="none" stroke="#fff" stroke-linecap="round" stroke-width="2.2"><path d="M18.77 20.91A6 6 0 0 1 28.23 20.91"/><path d="M14.83 17.83A11 11 0 0 1 32.17 17.83"/><path stroke-opacity=".75" d="M10.89 14.75A16 16 0 0 1 36.11 14.75"/></g>
+<g class="upto24" fill="none" stroke="#fff" stroke-linecap="round" stroke-width="4"><path d="M17.75 19.78A7.5 7.5 0 0 1 29.25 19.78"/><path d="M12.78 15.6A14 14 0 0 1 34.22 15.6"/></g>
+<path fill="#fff" stroke="#0b3fa6" stroke-opacity=".5" stroke-width=".4" stroke-linejoin="round" d="M16 29L23.5 21.6L31 29Z"/>
 <path class="from48" fill="url(#shine)" d="M3 3H24L6 29H3Z"/>
 <path class="h from48" stroke-opacity=".5" stroke-width=".45" d="M.8 31V1.6Q.8 .8 1.6 .8H45.4"/>
 </g>

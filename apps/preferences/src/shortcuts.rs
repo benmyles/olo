@@ -15,7 +15,9 @@
 use std::rc::Rc;
 
 use olo_kit::{
-    Bounds, Child, Cx, FontWeight, InteractiveElement as _, MouseButton, MouseDownEvent, ParentElement as _, ScrollHandle, Styled as _, canvas, div, metrics as m, point, px, size,
+    Bounds, Child, Cx, FontWeight, InteractiveElement as _, MouseButton, MouseDownEvent, Painter, ParentElement as _, Pixels, ScrollHandle, Styled as _, canvas, div, metrics as m,
+    palette::Palette,
+    point, px, size,
     style::{self, c},
     theme,
     widgets::{Button, ScrollView, StringView, TextField},
@@ -81,6 +83,54 @@ fn rows() -> Vec<Row> {
     }
     rows
 }
+
+/// The keys' place in the row whose keys are being typed: a field waiting
+/// for them, as a text field with the keyboard is (its white in the
+/// keyboard's ring, the caret drawn as the kit draws one), at the row's
+/// right where the keys go. `words` is the first chord, typed (the caret
+/// after it, for the second), or what to do, in a hint's grey with the
+/// caret at its start as an empty field's. (A row being recorded looked
+/// like any chosen row: the looks at Keyboard, 2026-11-20, "a well, a
+/// caret".)
+fn waiting_field(g: &mut Painter, row: Bounds<Pixels>, words: &str, typed: bool, p: &Palette) {
+    let font = style::ui_font(FontWeight::NORMAL);
+    let w = f32::from(style::text_width(words.to_owned(), style::PLAIN_SIZE, font.clone())).ceil();
+    let width = (w + 2.0 * m::TEXT_INSET + 2.0 * CARET_ROOM).max(KEYS_FIELD);
+    // (A list's row is 20 points: a field's two-line sunken bevel in it
+    // left a line of text no room for its descenders, so the field is a
+    // text field's white and the keyboard's ring, one line, the row's
+    // height (a point in from the row, the descenders touched the ring:
+    // both looks, 2026-11-29), its right edge the keys column's.)
+    let field = style::snap(g, Bounds { origin: point(row.right() - px(FIELD_END + width), row.top()), size: size(px(width), row.size.height) });
+    style::fill_rect(g, field, c(p.document_background));
+    style::frame_rect(g, field, c(p.keyboard_navigation));
+    let (x, y) = (style::snap_coord(g, field.left() + px(m::TEXT_INSET)), row.center().y);
+    let caret_at = if typed {
+        let drawn = style::label(g, x, y, style::Align::Left, words.to_owned(), style::PLAIN_SIZE, font, c(p.document_text));
+        drawn.right() + px(CARET_ROOM)
+    } else {
+        // (Clear of the caret before it: at the caret, its "T" touched
+        // it.)
+        style::label(g, x + px(CARET_ROOM), y, style::Align::Left, words.to_owned(), style::PLAIN_SIZE, font, style::disabled_text(p));
+        x
+    };
+    // (As tall as the words' capitals and descenders, in from the ring.)
+    let tall = CARET.min(f32::from(field.size.height) - 6.0);
+    let caret = Bounds { origin: point(style::snap_coord(g, caret_at), style::snap_coord(g, y - px(tall / 2.0))), size: size(style::hairline(g), px(tall)) };
+    style::fill_rect(g, caret, c(p.navigation_base));
+}
+
+/// The caret's height in the field.
+const CARET: f32 = 13.0;
+
+/// The field a shortcut's keys are typed into: as wide as its words, this
+/// at least (a chord of four keys and a second), its right edge where the
+/// keys column ends (as far in from the row's as the keys are: at 4 it
+/// stood 4 points past them, near the scroll bar: both looks,
+/// 2026-11-29), and the room between its caret and its words.
+const KEYS_FIELD: f32 = 112.0;
+const FIELD_END: f32 = 8.0;
+const CARET_ROOM: f32 = 3.0;
 
 /// How a shortcut's keys read: "⇧⌘←", several with a comma between
 /// (two chords in turn have room between: "⌃⌥⌘Z  V"), or "None".
@@ -204,10 +254,10 @@ pub fn ui(ui: &mut Ui, server: &Server, st: &mut State) {
                     let title = olo_kit::words::tr(info.title);
                     style::label(g, r.left() + px(18.0), r.center().y, style::Align::Left, title, style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL), fg);
                     let right = point(r.right() - px(8.0), r.center().y);
-                    if on || keys == "None" {
-                        let ink = if on { fg } else { style::disabled_text(&p) };
-                        let keys = if on { keys.clone() } else { olo_kit::words::tr("None").to_owned() };
-                        style::label(g, right.x, right.y, style::Align::Right, keys, style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL), ink);
+                    if on {
+                        waiting_field(g, r, &keys, has_first.is_some(), &p);
+                    } else if keys == "None" {
+                        style::label(g, right.x, right.y, style::Align::Right, olo_kit::words::tr("None"), style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL), style::disabled_text(&p));
                     } else {
                         style::key_combo_column(g, right, &keys, fg);
                     }
@@ -251,9 +301,12 @@ pub fn ui(ui: &mut Ui, server: &Server, st: &mut State) {
     // (The note a line of its own under the list, whose caption it is,
     // nearer it than the buttons are: beside two buttons it had half
     // the width, and English's wrapped too. It wraps where a language's
-    // words are longer.)
+    // words are longer. A section under the profile's box, more than the
+    // gaps inside it: at the page's spacing, it was no further from the box
+    // than the box's own rows were apart: both looks, 2026-11-29.)
     ui.add(
         div()
+            .mt(px(keyboard::SECTIONS_APART - m::SPACING))
             .flex_1()
             .min_h_0()
             .flex()

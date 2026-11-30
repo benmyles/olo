@@ -233,13 +233,7 @@ pub fn ui(ui: &mut Ui, power: Option<&PowerStatus>, server: &Server, st: &mut St
     // the keys' repeat here, each keyboard's own there; the reviews'
     // leftovers, 2026-11-20.)
     let tabs: Vec<SharedString> = ["Typing", "Shortcuts", "Keyboards", "Power Button"].into_iter().map(SharedString::from).collect();
-    ui.add(
-        div()
-            .flex_1()
-            .flex()
-            .flex_col()
-            .child(TabView::new("keyboard-tabs", tabs, st.tab).grows().on_select(pick).child(div().flex_1().flex().flex_col().gap(px(m::SPACING)).p(px(m::SPACING)).children(items))),
-    );
+    ui.add(div().flex_1().flex().flex_col().child(TabView::new("keyboard-tabs", tabs, st.tab).grows().on_select(pick).child(div().flex_1().flex().flex_col().gap(px(m::SPACING)).children(items))));
 }
 
 fn keyboard(ui: &mut Ui, power: Option<&PowerStatus>, server: &Server, st: &mut State) {
@@ -275,6 +269,12 @@ fn keyboard(ui: &mut Ui, power: Option<&PowerStatus>, server: &Server, st: &mut 
             |s| s.step(1.0).label("Repeat rate").value_text(olo_kit::tr!("{} per second", format!("{:.0}", rate))).limits("Slow", "Fast"),
             |s, v| s.keyboard.repeat_rate_hz = v as i32,
         );
+        // (Each slider with its ends a group of its own, and the typing
+        // test under them, `SLIDERS_APART` apart: a stack apart, "Slow/
+        // Fast" read about as much as part of the Delay slider under them
+        // as of their own (the looks at Keyboard, 2026-11-20); 32 apart, it
+        // was wider than the gaps between the tab's sections (both looks,
+        // 2026-11-29).)
         let delay = k.repeat_delay_ms as f32;
         ui.slider(
             "repeat-delay",
@@ -283,10 +283,16 @@ fn keyboard(ui: &mut Ui, power: Option<&PowerStatus>, server: &Server, st: &mut 
             |s| s.step(25.0).label("Delay until repeat").value_text(format!("{delay:.0} ms")).limits("Short", "Long"),
             |s, v| s.keyboard.repeat_delay_ms = v as i32,
         );
+        ui.apart_last(SLIDERS_APART, m::STACK);
         ui.add(TextControl::new(ui.cx, test).label("Typing test:"));
+        ui.apart_last(SLIDERS_APART, m::STACK);
     });
 
+    // (The tab's sections `SECTIONS_APART`, more than the 16 between the
+    // sliders inside Key Repeat: at the page's spacing, they were no further
+    // apart than those: both looks, 2026-11-29.)
     ui.check("Num Lock on when Olo starts", k.num_lock, |s, v| s.keyboard.num_lock = v);
+    ui.apart_last(SECTIONS_APART, m::SPACING);
 
     ui.bbox("Keyboard Hints", |ui| {
         ui.check("Press Control twice for keyboard hints", k.hints, |s, v| s.keyboard.hints = v);
@@ -302,6 +308,7 @@ fn keyboard(ui: &mut Ui, power: Option<&PowerStatus>, server: &Server, st: &mut 
         });
         ui.note("A letter goes on everything you can pick: controls, menu items, windows, Deskbar. Type one to pick it, or to letter what’s inside; Backspace goes back, Esc puts them away.");
     });
+    ui.apart_last(SECTIONS_APART, m::SPACING);
 
     ui.bbox("Backlight", |ui| match power.and_then(|p| p.keyboard_backlight) {
         Some(level) => {
@@ -323,6 +330,7 @@ fn keyboard(ui: &mut Ui, power: Option<&PowerStatus>, server: &Server, st: &mut 
         }
         None => ui.note("This keyboard has no backlight."),
     });
+    ui.apart_last(SECTIONS_APART, m::SPACING);
 }
 
 /// Whether Olo's helper for Immediately is installed. Never, to the
@@ -397,6 +405,10 @@ fn power_button(ui: &mut Ui) {
 /// the name being typed for Save As, while it is.
 pub fn profile(ui: &mut Ui, saving: Option<&Child<TextField>>) {
     let k = ui.s.keyboard.clone();
+    // (Its fields on one edge after the longest label as shown: a fixed
+    // divider let a longer label, another language's, push its own field
+    // out of line: Opus's look, 2026-11-20.)
+    let divider = crate::form::divider_for(&["Profile:", "Command key:", "Name:"]).max(DIVIDER);
     ui.bbox("Keyboard Profile", |ui| {
         let saved = !Platform::ALL.iter().any(|p| p.name() == k.profile.name);
         match saving {
@@ -447,7 +459,7 @@ pub fn profile(ui: &mut Ui, saving: Option<&Child<TextField>>) {
                             div().flex_1().min_w_0().child(
                                 MenuField::new("profile", names, i)
                                     .label("Profile:")
-                                    .divider(DIVIDER)
+                                    .divider(divider)
                                     .room_for(Platform::ALL.iter().map(|p| SharedString::from(KeyboardProfile::customized_name(*p))))
                                     .on_change(pick),
                             ),
@@ -485,7 +497,7 @@ pub fn profile(ui: &mut Ui, saving: Option<&Child<TextField>>) {
                         .flex()
                         .flex_row()
                         .gap(px(m::SPACING))
-                        .child(div().flex_1().child(TextControl::new(ui.cx, &field).label("Name:").divider(DIVIDER)))
+                        .child(div().flex_1().child(TextControl::new(ui.cx, field).label("Name:").divider(divider)))
                         .child(Button::new("Save").default(true).enabled(ok).on_click(save))
                         .child(Button::new("Cancel").on_click(cancel)),
                 );
@@ -498,7 +510,7 @@ pub fn profile(ui: &mut Ui, saving: Option<&Child<TextField>>) {
             "command-key",
             titles,
             c,
-            |f| f.label("Command key:").divider(DIVIDER),
+            |f| f.label("Command key:").divider(divider),
             |s, i| {
                 if s.keyboard.profile.command_key != CommandKey::ALL[i] {
                     s.keyboard.profile.command_key = CommandKey::ALL[i];
@@ -527,3 +539,13 @@ pub fn profile(ui: &mut Ui, saving: Option<&Child<TextField>>) {
 
 /// Where the profile box's fields begin.
 const DIVIDER: f32 = 96.0;
+
+/// How far one of Key Repeat's sliders' ends are from the next slider's
+/// label, and from the typing test: more than a stack, less than the tab's
+/// sections are apart.
+const SLIDERS_APART: f32 = 16.0;
+
+/// How far the tabs' sections are apart (a box, Num Lock, the shortcuts'
+/// list): more than the gaps inside them, within the panel's height (at 24,
+/// Typing no longer kept the window's inset under it).
+pub const SECTIONS_APART: f32 = 20.0;

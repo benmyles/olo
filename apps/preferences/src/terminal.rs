@@ -6,14 +6,19 @@
 //! Terminal follows them live. And brush's suggestions from Olo's model
 //! (complete.rs).
 
-use olo_kit::{ClickEvent, Font, ParentElement as _, Styled as _, WindowCx, div, metrics as m, px, widgets::Button};
+use olo_kit::{ClickEvent, ParentElement as _, Styled as _, WindowCx, div, metrics as m, px, widgets::Button};
 
 use crate::form::Ui;
 
 pub fn ui(ui: &mut Ui) {
+    // (What they say of each setting in the small size, on its 15-point
+    // line: at the panel's own size, three boxes of it read as walls of
+    // grey prose: Opus's looks, 2026-11-28.)
+    ui.small_notes(true);
     // (Side by side: Coding Agents, then worktrees and suggestions, so the
-    // tallest of Suggestions' states still fits 1280 × 800.)
-    ui.columns(coding_agents, |ui| {
+    // tallest of Suggestions' states still fits 1280 × 800; level, the
+    // suggestions' box growing to Coding Agents' foot.)
+    ui.columns_level(coding_agents, |ui| {
         worktrees(ui);
         crate::complete::ui(ui);
     });
@@ -22,8 +27,10 @@ pub fn ui(ui: &mut Ui) {
 fn worktrees(ui: &mut Ui) {
     let t = ui.s.terminal.clone();
     ui.bbox("Git Worktrees", |ui| {
-        let mono: Font = olo_kit::style::mono_font(olo_kit::FontWeight::NORMAL);
-        ui.field("worktrees", &t.worktrees, |f| f.hint("~/worktrees").font(mono).name("New ones go in"), |s, v| s.terminal.worktrees = v);
+        // (In the panel's own face, as every field of Preferences: a
+        // folder is chosen and read here, not typed as a command. Opus's
+        // look, 2026-11-28: "Use the UI font in both text fields.")
+        ui.field("worktrees", &t.worktrees, |f| f.hint("~/worktrees").name("New ones go in"), |s, v| s.terminal.worktrees = v);
         let base = t.worktrees.trim().trim_end_matches('/');
         let base = if base.is_empty() { "~/worktrees" } else { base };
         // The folder chosen in a panel too (Ben, 2026-11-17: "the

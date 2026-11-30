@@ -249,13 +249,7 @@ pub fn ui(ui: &mut Ui, st: &mut State) {
         cx.notify();
     });
     let tabs: Vec<SharedString> = TABS.into_iter().map(SharedString::from).collect();
-    ui.add(
-        div()
-            .flex_1()
-            .flex()
-            .flex_col()
-            .child(TabView::new("integrations-tabs", tabs, st.tab).grows().on_select(pick).child(div().flex_1().flex().flex_col().gap(px(m::SPACING)).p(px(m::SPACING)).children(items))),
-    );
+    ui.add(div().flex_1().flex().flex_col().child(TabView::new("integrations-tabs", tabs, st.tab).grows().on_select(pick).child(div().flex_1().flex().flex_col().gap(px(m::SPACING)).children(items))));
 }
 
 /// GitHub's box: how Terminal is signed in to it, and a token to connect with.

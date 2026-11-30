@@ -118,6 +118,10 @@ fn add_host(hosts: &mut Vec<RexHost>) -> Selection {
 }
 
 pub fn ui(ui: &mut Ui, st: &mut State) {
+    // (What it says of each setting in the detail size, as Terminal's
+    // pane, whose Keep It Going this one's is beside: "The help text is
+    // too loud in size", Opus's look, 2026-11-28.)
+    ui.small_notes(true);
     let items = ui.collect(|ui| match st.tab {
         // (The agents' two first, what people come here for; typing, set
         // once and left, last: Opus's review, 2026-11-24.)
@@ -135,13 +139,7 @@ pub fn ui(ui: &mut Ui, st: &mut State) {
         cx.notify();
     });
     let tabs: Vec<SharedString> = TABS.into_iter().map(SharedString::from).collect();
-    ui.add(
-        div()
-            .flex_1()
-            .flex()
-            .flex_col()
-            .child(TabView::new("rex-tabs", tabs, st.tab).grows().on_select(pick).child(div().flex_1().flex().flex_col().gap(px(m::SPACING)).p(px(m::SPACING)).children(items))),
-    );
+    ui.add(div().flex_1().flex().flex_col().child(TabView::new("rex-tabs", tabs, st.tab).grows().on_select(pick).child(div().flex_1().flex().flex_col().gap(px(m::SPACING)).children(items))));
 }
 
 /// Typing over a slow link (Rex's Settings menu had these two, as items).
@@ -203,21 +201,38 @@ fn notifications(ui: &mut Ui) {
         // Keep the baseline-to-baseline pitch from the event row to "Also…"
         // equal to the intro-to-event pitch (27 pt) so it continues the same
         // thought rather than sitting 3 pt looser (Opus's look, 2026-11-28).
-        ui.add(
-            div().flex().flex_col().gap(px(m::STACK - 3.0)).child(div().flex().flex_row().flex_wrap().items_center().gap_x(px(2.0 * m::STACK)).gap_y(px(m::TIGHT)).children(triggers)).children(minded),
-        );
-        // Distinct separation above the footer even when wrapped in narrow
-        // layouts; `BBox` itself supplies the matching bottom inset.
-        ui.add(
-            div()
-                .mt(px(4.0))
-                .flex()
-                .flex_row()
-                .items_center()
-                .gap(px(m::SPACING))
-                .child(div().flex_1().min_w_0().child(StringView::new("Choose how these alerts look and sound in Notifications.").dim(true).wrap(true)))
-                .child(Button::new("Open Notifications").on_click(|_, _| prefs().open("notifications"))),
-        );
+        // (The three on one row where they fit; where they don't, one over
+        // another, as the check box under them is: wrapped, "Has failed"
+        // stood alone under the other two, as if one of the next group:
+        // both looks, 2026-11-29.)
+        let inside = f32::from(ui.cx.viewport_size().width) - 4.0 * m::WINDOW_INSET - 2.0 * m::BOX_INSET;
+        let font = olo_kit::style::ui_font(olo_kit::FontWeight::NORMAL);
+        let w = |s: &'static str, size: f32| f32::from(olo_kit::style::text_width(olo_kit::words::of_text(s), size, font.clone()));
+        let row_of_three = ["Is waiting for me", "Has finished", "Has failed"].iter().map(|s| m::MARK_SIZE + m::MARK_GAP + w(s, olo_kit::style::PLAIN_SIZE)).sum::<f32>() + 4.0 * m::STACK;
+        let triggers = if row_of_three <= inside {
+            div().flex().flex_row().items_center().gap_x(px(2.0 * m::STACK)).children(triggers)
+        } else {
+            div().flex().flex_col().gap(px(m::STACK - 3.0)).children(triggers)
+        };
+        ui.add(div().flex().flex_col().gap(px(m::STACK - 3.0)).child(triggers).children(minded));
+        // Where they look and sound as they do, and the way there: a note
+        // in the detail size as the pane's others are, a stack under the
+        // check boxes as its button is a control (4 points further, in the
+        // panel's size, it floated 35 points under them: "The help line in
+        // the Notifications group floats", Opus's look, 2026-11-28);
+        // `BBox` supplies the bottom inset. Where it and its button don't
+        // fit on one line, it's the box's width and the button under it, at
+        // the right (beside it, a narrow window squeezed it to three lines,
+        // a word alone on the last: both looks, 2026-11-29).
+        const HELP: &str = "Choose how these alerts look and sound in Notifications.";
+        let button = olo_kit::widgets::button_width("Open Notifications", false);
+        let help = div().flex_1().min_w_0().child(StringView::new(HELP).size(olo_kit::style::DETAIL_SIZE).dim(true).wrap(true));
+        let open = Button::new("Open Notifications").on_click(|_, _| prefs().open("notifications"));
+        if w(HELP, olo_kit::style::DETAIL_SIZE) + m::SPACING + button <= inside {
+            ui.add(div().flex().flex_row().items_center().gap(px(m::SPACING)).child(help).child(open));
+        } else {
+            ui.add(div().flex().flex_col().gap(px(m::TIGHT)).child(help).child(div().flex().flex_row().justify_end().child(open)));
+        }
     });
 }
 
