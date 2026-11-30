@@ -75,6 +75,15 @@ something nobody here has is in "Blocked", with what it waits for.
      exactly Olo's, the manifest's other entries kept, Codex's daemon not
      restarted), the agents service's agy hook gone; carry and redeem
      minimal; told once, durably. Codex reads it.
+  1a0554. [ ] **DEVLOOP-2: the test budget voids its own judgement** (seen
+     by the lead in both of tonight's releases: "the machine was too busy
+     (294 / 296 running of 64 cores) for the 300 s judgement to count").
+     `tools/dev/test-budget` starts its load sampler before its own build
+     (`jato test --workspace --no-run`, every core compiling) and counts
+     its own test threads too, so in a release's fresh checkout the five
+     minute budget is never enforced. Sample only the run, and count what
+     is running outside its own process tree (or against what ran before
+     it started); say both numbers. Small; between POOL-AGY-1 and BUG-39.
   1a0555. [ ] **BUG-39: Tracker and the person's own restricted folders;
      Empty Trash's leftovers seen** (QA 027, 028, 029:
      `/var/tmp/olo-pair/qa/findings/`; the item `/var/tmp/olo-pair/items/BUG-39.md`).
