@@ -3031,6 +3031,15 @@ Couldn’t change this vault in 1Password. {}
 Couldn’t clone
 Не удалось клонировать
 
+“{}” may have closed: Rex couldn’t confirm it.
+«{}», возможно, закрыто: Rex не смог это подтвердить.
+
+“{}” wasn’t closed: the list changed since you opened the menu. Try again.
+«{}» не закрыто: список изменился с тех пор, как вы открыли меню. Попробуйте снова.
+
+“{}” wasn’t closed: {}.
+«{}» не закрыто: {}.
+
 Couldn’t copy the file from the host.
 Не удалось скопировать файл с узла.
 

@@ -2986,6 +2986,15 @@ Couldn’t change this vault in 1Password. {}
 Couldn’t clone
 クローン失敗
 
+“{}” may have closed: Rex couldn’t confirm it.
+「{}」は閉じた可能性があります：Rex が確認できませんでした。
+
+“{}” wasn’t closed: the list changed since you opened the menu. Try again.
+「{}」は閉じられませんでした：メニューを開いた後に一覧が変わりました。もう一度お試しください。
+
+“{}” wasn’t closed: {}.
+「{}」は閉じられませんでした：{}。
+
 Couldn’t copy the file from the host.
 ホストからファイルをコピーできませんでした。
 

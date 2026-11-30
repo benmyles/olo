@@ -3001,6 +3001,15 @@ Dieser Tresor konnte in 1Password nicht geändert werden. {}
 Couldn’t clone
 Klonen fehlgeschlagen
 
+“{}” may have closed: Rex couldn’t confirm it.
+„{}“ wurde vielleicht geschlossen: Rex konnte es nicht bestätigen.
+
+“{}” wasn’t closed: the list changed since you opened the menu. Try again.
+„{}“ wurde nicht geschlossen: die Liste hat sich geändert, seit du das Menü geöffnet hast. Versuch es noch einmal.
+
+“{}” wasn’t closed: {}.
+„{}“ wurde nicht geschlossen: {}.
+
 Couldn’t copy the file from the host.
 Die Datei konnte nicht vom Host kopiert werden.
 

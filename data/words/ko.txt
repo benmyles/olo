@@ -2986,6 +2986,15 @@ Couldn’t change this vault in 1Password. {}
 Couldn’t clone
 복제할 수 없음
 
+“{}” may have closed: Rex couldn’t confirm it.
+‘{}’이(가) 닫혔을 수 있습니다: Rex가 확인하지 못했습니다.
+
+“{}” wasn’t closed: the list changed since you opened the menu. Try again.
+‘{}’이(가) 닫히지 않았습니다: 메뉴를 연 뒤 목록이 바뀌었습니다. 다시 시도하세요.
+
+“{}” wasn’t closed: {}.
+‘{}’이(가) 닫히지 않았습니다: {}.
+
 Couldn’t copy the file from the host.
 호스트에서 파일을 복사할 수 없습니다.
 

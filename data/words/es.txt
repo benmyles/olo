@@ -3001,6 +3001,15 @@ No se pudo cambiar esta bóveda en 1Password. {}
 Couldn’t clone
 No se pudo clonar
 
+“{}” may have closed: Rex couldn’t confirm it.
+«{}» puede que se haya cerrado: Rex no pudo confirmarlo.
+
+“{}” wasn’t closed: the list changed since you opened the menu. Try again.
+«{}» no se cerró: la lista cambió desde que abriste el menú. Inténtalo otra vez.
+
+“{}” wasn’t closed: {}.
+«{}» no se cerró: {}.
+
 Couldn’t copy the file from the host.
 No se pudo copiar el archivo desde el host.
 

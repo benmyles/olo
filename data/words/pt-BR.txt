@@ -3001,6 +3001,15 @@ Não foi possível alterar este cofre no 1Password. {}
 Couldn’t clone
 Não foi possível clonar
 
+“{}” may have closed: Rex couldn’t confirm it.
+“{}” pode ter fechado: o Rex não conseguiu confirmar.
+
+“{}” wasn’t closed: the list changed since you opened the menu. Try again.
+“{}” não foi fechado: a lista mudou desde que você abriu o menu. Tente de novo.
+
+“{}” wasn’t closed: {}.
+“{}” não foi fechado: {}.
+
 Couldn’t copy the file from the host.
 Não foi possível copiar o arquivo do host.
 

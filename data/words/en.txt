@@ -5676,9 +5676,12 @@ your own picture
 “{}” isn’t an address I can invite: write each as name@example.org, with commas between.
 “{}” isn’t here yet: it comes from 1Password with the next sync.
 “{}” isn’t in reach. Is it nearby, unlocked, with Bluetooth on?
+“{}” may have closed: Rex couldn’t confirm it.
 “{}” repeats. Delete only this one, or every one of them?
 “{}” wants to pair with this computer.
 “{}” wants you to sign in before it lets anything through. Click to open its sign-in page.
+“{}” wasn’t closed: the list changed since you opened the menu. Try again.
+“{}” wasn’t closed: {}.
 “{}”, made {}{}. What's checked comes back:
 ↑↓ choose an app.
 ⌘ Command (the Super key)

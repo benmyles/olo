@@ -419,6 +419,20 @@ orig_at_rest = agents.at_rest
 orig_env_sub = os.environ.get("OLO_SUBAGENT")
 orig_env_minder = os.environ.get("OLO_MINDER")
 
+@_cl.contextmanager
+def as_lead():
+    """(A builder's shell carries OLO_SUBAGENT/OLO_MINDER, which the front
+    door refuses: the fixtures that call it run as a lead's shell.)"""
+    kept = {k: os.environ.pop(k, None) for k in ("OLO_SUBAGENT", "OLO_MINDER")}
+    try:
+        yield
+    finally:
+        for k, v in kept.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+
 def expect_exit(fn, substr):
     try:
         fn()
@@ -1622,7 +1636,8 @@ try:
                         return subprocess.CompletedProcess(list(args), 0, json.dumps({"cli_session_id": "22222222-3333-4444-5555-666666666666"}), "")
                     return subprocess.CompletedProcess(list(args), 0, "{}", "")
                 agents.olo = fail_if_olo_resume
-                agents.resume(case_name, "continue work")
+                with as_lead():
+                    agents.resume(case_name, "continue work")
                 assert len(seen_launch) == 1, seen_launch
                 res_native = seen_launch[0][3]
                 expected_sid = "11111111-2222-3333-4444-555555555555" if has_meta_sid else "22222222-3333-4444-5555-666666666666"
@@ -1651,7 +1666,8 @@ try:
                     raise AssertionError(f"pre-upgrade kind:look Claude helper must not call olo resume: {args}")
                 return subprocess.CompletedProcess(list(args), 0, "{}", "")
             agents.olo = fail_look_resume
-            expect_exit(lambda: agents.resume("pre-opus-look", "again"), "refusing to replay acceptEdits")
+            with as_lead():
+                expect_exit(lambda: agents.resume("pre-opus-look", "again"), "refusing to replay acceptEdits")
         finally:
             agents.olo = orig_olo_l
             agents.live = orig_live_l
@@ -1676,7 +1692,8 @@ try:
                 inv_trusted_at_launch.append(agents.trusted_meta(name))
             agents.launch_investigator = fake_launch_i
             try:
-                agents.investigate(inv_brief, inv_work, wait=False)
+                with as_lead():
+                    agents.investigate(inv_brief, inv_work, wait=False)
             except SystemExit as e:
                 assert e.code == 0, e
             assert inv_trusted_at_launch and inv_trusted_at_launch[0].get("work") == inv_work and inv_trusted_at_launch[0].get("done") == os.path.join(inv_work, "answer.md"), inv_trusted_at_launch
@@ -1692,11 +1709,13 @@ try:
         # working tree would be a deny on its own folder: Astra R1 #4) before anything of it is moved aside, and `look`
         # hands the pixel look its own effort, not the designer's.
         in_repo_brief = os.path.join(agents.ROOT, "docs", "TODO.md")
-        expect_exit(lambda: agents.investigate(in_repo_brief, None, wait=False), "is in the repository")
-        expect_exit(lambda: agents.investigate(inv_brief, os.path.join(agents.ROOT, "docs"), wait=False), "is in the repository")
+        with as_lead():
+            expect_exit(lambda: agents.investigate(in_repo_brief, None, wait=False), "is in the repository")
+            expect_exit(lambda: agents.investigate(inv_brief, os.path.join(agents.ROOT, "docs"), wait=False), "is in the repository")
         # ... nor a folder that holds other helpers' or the reviews (a brief saved straight in the scratch root: Astra R2 #3):
-        expect_exit(lambda: agents.investigate(inv_brief, agents.HOME, wait=False), "the helper's scratch is a folder of its own")
-        expect_exit(lambda: agents.investigate(inv_brief, os.path.dirname(agents.HOME), wait=False), "the helper's scratch is a folder of its own")
+        with as_lead():
+            expect_exit(lambda: agents.investigate(inv_brief, agents.HOME, wait=False), "the helper's scratch is a folder of its own")
+            expect_exit(lambda: agents.investigate(inv_brief, os.path.dirname(agents.HOME), wait=False), "the helper's scratch is a folder of its own")
         pic_dir = os.path.join(td, "look-pics")
         os.makedirs(pic_dir, exist_ok=True)
         pic = os.path.join(pic_dir, "one.png")
@@ -1707,9 +1726,10 @@ try:
             agents.room = lambda *_a, **_kw: None
             agents.live = lambda _n: False
             agents.launch_opus = lambda name, cwd, brief, effort=agents.OPUS_EFFORT: looked.append((name, effort, brief))
-            agents.look(["--no-wait", "--about", "a trial", pic])
-            agents.look(["--no-wait", "--by", "gemini", "--about", "a trial", pic])
-            agents.look(["--no-wait", "--by", "opus", "--about", "a trial", pic])
+            with as_lead():
+                agents.look(["--no-wait", "--about", "a trial", pic])
+                agents.look(["--no-wait", "--by", "gemini", "--about", "a trial", pic])
+                agents.look(["--no-wait", "--by", "opus", "--about", "a trial", pic])
             assert [(n, e) for n, e, _b in looked] == [("agy-look-pics", "xhigh"), ("agy-look-pics", "xhigh"), ("opus-look-pics", "xhigh")], [(n, e) for n, e, _b in looked]
             assert "second pair of eyes" in looked[0][2] and "senior product" in looked[2][2], "each look has its own brief"
             assert (agents.trusted_meta("agy-look-pics") or {}).get("cli") == "claude", agents.trusted_meta("agy-look-pics")
@@ -1718,7 +1738,8 @@ try:
             old_look = dict(agents.trusted_meta("agy-look-pics"), cli="agy")
             agents.save_meta("agy-look-pics", old_look)
             agents.save_trusted_meta("agy-look-pics", old_look)
-            expect_exit(lambda: agents.look(["--no-wait", "--about", "a trial", pic]), "still running as a agy helper of before")
+            with as_lead():
+                expect_exit(lambda: agents.look(["--no-wait", "--about", "a trial", pic]), "still running as a agy helper of before")
         finally:
             agents.launch_opus, agents.room, agents.live = orig_lo, orig_room_l, orig_live_lk
         # A record in another role's mode is not replayed by the service (Astra R1 #8): a code review marked `auto`,
@@ -1738,7 +1759,8 @@ try:
                         raise AssertionError(f"a record in another role's mode must not be replayed: {args}")
                     return subprocess.CompletedProcess(list(args), 0, "{}", "")
                 agents.olo = fail_swapped_resume
-                expect_exit(lambda: agents.resume(swap_name, "go on"), "couldn't be brought back")
+                with as_lead():
+                    expect_exit(lambda: agents.resume(swap_name, "go on"), "couldn't be brought back")
             finally:
                 agents.olo, agents.live = orig_olo_s, orig_live_s
 
@@ -1764,7 +1786,8 @@ try:
                 def fail_relaunch(*_a, **_kw):
                     raise AssertionError("a record in another role's mode must not be relaunched as a builder")
                 agents.launch_claude_builder = fail_relaunch
-                expect_exit(lambda: agents.resume(odd_name, "go on", **odd_kw), odd_says)
+                with as_lead():
+                    expect_exit(lambda: agents.resume(odd_name, "go on", **odd_kw), odd_says)
             finally:
                 agents.olo, agents.live, agents.room, agents.check_crate_overlap, agents.launch_claude_builder = orig_olo_d, orig_live_d, orig_room_d, orig_ovl_d, orig_lcb_d
         # A minder brings back no minder (Opus R2 #5), and one standing by with no child is not tidied away as left over (Opus R2 #6):
@@ -1774,10 +1797,10 @@ try:
         orig_live_me = agents.live
         try:
             agents.live = lambda _n: False
-            os.environ["OLO_MINDER"] = "minder-now"
-            expect_exit(lambda: agents.resume("minder-ended", "go on"), "a minder starts none")
+            with as_lead():
+                os.environ["OLO_MINDER"] = "minder-now"
+                expect_exit(lambda: agents.resume("minder-ended", "go on"), "a minder starts none")
         finally:
-            os.environ.pop("OLO_MINDER", None)
             agents.live = orig_live_me
         orig_state_t, orig_end_t = agents.state, agents.end
         try:
@@ -1823,7 +1846,8 @@ try:
                         raise AssertionError(f"an Antigravity helper must not be started again: {args}")
                     return subprocess.CompletedProcess(list(args), 0, "{}", "")
                 agents.olo = fail_agy_resume
-                expect_exit(lambda: agents.resume(old_name, "go on"), "Antigravity")
+                with as_lead():
+                    expect_exit(lambda: agents.resume(old_name, "go on"), "Antigravity")
             finally:
                 agents.olo, agents.live = orig_olo_o, orig_live_o
 
@@ -1853,7 +1877,8 @@ try:
                     return (nm, os.path.join(dd, "board.json"), receipt.get("block_id"), receipt.get("rex_id"))
                 agents._seed_initial_board = rec_seed
                 agents._open_initial_board_pane = lambda *h, **_kw: opened_handles.append(h) or True
-                agents.resume(res_name, "continue")
+                with as_lead():
+                    agents.resume(res_name, "continue")
                 if expect_role is None:
                     assert not seeded_roles and not opened_handles, (res_name, seeded_roles)
                 else:
@@ -1912,7 +1937,8 @@ try:
                 agents.launch_minder = lambda *_a, **_kw: None
                 agents._seed_initial_board = lambda *_a, **_kw: None
                 agents._open_initial_board_pane = lambda *_a, **_kw: False
-                agents.start_minder(name="arch-minder")
+                with as_lead():
+                    agents.start_minder(name="arch-minder")
                 archived = [f for f in os.listdir(arch_dir) if f.startswith("board.json.before.")]
                 assert archived and not os.path.exists(old_b), (archived, os.listdir(arch_dir))
                 # Symlink minder folder refused before archiving victim's board.json:
@@ -1921,7 +1947,8 @@ try:
                 open(os.path.join(sym_target_dir, "board.json"), "w").write('{"keep":true}\n')
                 os.symlink(sym_target_dir, os.path.join(td, "sym-minder"))
                 agents.save_trusted_meta("sym-minder", {"role": "minder", "via": "tmux", "root": agents.ROOT, "ended": True})
-                expect_exit(lambda: agents.start_minder(name="sym-minder"), "refusing unsafe minder directory")
+                with as_lead():
+                    expect_exit(lambda: agents.start_minder(name="sym-minder"), "refusing unsafe minder directory")
                 assert os.path.isfile(os.path.join(sym_target_dir, "board.json")), "symlink minder start must not archive target board.json"
                 os.unlink(os.path.join(td, "sym-minder"))
             finally:
@@ -1956,7 +1983,8 @@ try:
                 import contextlib as _cnb, io as _inb
                 nb_err = _inb.StringIO()
                 with _cnb.redirect_stderr(nb_err):
-                    agents.resume("res-noblock", "go")
+                    with as_lead():
+                        agents.resume("res-noblock", "go")
                 assert agents.trusted_meta("res-noblock").get("block_id") is None, agents.trusted_meta("res-noblock")
                 assert "without a block_id" in nb_err.getvalue(), nb_err.getvalue()
             finally:
@@ -2037,7 +2065,7 @@ try:
             f"    lbl = a[a.index('--label') + 1] if '--label' in a else 'Standup'\n"
             f"    bid = 'block:standup-' + b\n"
             f"    blocks = json.load(open(pf)) if os.path.exists(pf) else []\n"
-            f"    blocks.append({{'block_id': bid, 'window_id': 'w-' + b, 'label': lbl, 'placement': 'placed'}})\n"
+            f"    blocks.append({{'block_id': bid, 'window_id': 'w-' + b, 'label': lbl, 'placement': 'placed', 'split_args': a}})\n"
             f"    json.dump(blocks, open(pf, 'w'))\n"
             f"    open({split_log!r}, 'a').write(b + '\\n')\n"
             f"    print(json.dumps({{'block_ids': [bid]}}))\n"
@@ -2056,20 +2084,33 @@ try:
                 open(cwd_qa_bp, "w").write(json.dumps({"title": "qa-cwd", "status": "working", "now": "initial"}) + "\n")
                 open(f"{cwd_qa_bp}.meta.json", "w").write(json.dumps({"anchor_block": "block:qa-cwd", "pane_block": "", "path": cwd_qa_bp}))
                 open(os.path.join(stub_r2, "olo"), "w").write(
-                    "#!/usr/bin/python3\nimport json, sys\n"
+                    "#!/usr/bin/python3\nimport json, os, sys\n"
                     "if sys.argv[1:3] == ['agent', 'list']:\n"
-                    f"    print(json.dumps({{'parent_certain': True, 'session_id': 's1', 'subagents': [\n"
-                    f"        {{'id': 'sa-real1', 'name': 'real-init-board', 'window_id': 'w-block:real-child', 'block_id': 'block:real-child', 'state': 'working'}},\n"
-                    f"        {{'id': 'sa-agyqa', 'name': 'agy-qa', 'role': 'qa-explorer', 'title': '--no-open', 'window_id': 'w-agy', 'block_id': 'block:agy-qa', 'state': 'waiting_approval'}},\n"
-                    f"        {{'id': 'sa-idle', 'name': 'idle-qa', 'window_id': 'w-idle', 'block_id': 'block:idle-qa', 'state': 'idle'}},\n"
-                    f"        {{'id': 'sa-cwd', 'name': 'qa-cwd', 'cwd': {cwd_qa_dir!r}, 'window_id': 'w-cwd', 'block_id': 'block:qa-cwd', 'state': 'working'}},\n"
-                    f"        {{'id': 'sa-evil', 'name': '../escape', 'window_id': 'w-evil', 'block_id': 'block:evil', 'state': 'working'}},\n"
-                    f"        {{'id': 'sa-fake-rev', 'name': 'astra-deadbeef00', 'window_id': 'w-frev', 'block_id': 'block:fake-rev', 'state': 'working'}},\n"
-                    f"        {{'id': 'sa-rev1', 'name': 'astra-1234567890', 'window_id': 'w-rev', 'block_id': 'block:rev', 'state': 'working'}},\n"
-                    f"        {{'id': 'sa-look1', 'name': 'opus-ui', 'window_id': 'w-look', 'block_id': 'block:look', 'state': 'working'}},\n"
-                    f"        {{'id': ['bad-id-type'], 'name': 'malformed', 'window_id': 'w-m', 'block_id': 'b-m', 'state': 'working'}},\n"
-                    f"        {{'id': 'sa-nob', 'name': 'broken-child', 'window_id': '', 'block_id': '', 'state': 'working'}}\n"
-                    f"    ]}}))\n"
+                    "    commands = [\n"
+                    "        {'id': 'sa-cmd', 'cli': 'command', 'name': 'site-preview', 'window_id': 'w-cmd', 'block_id': 'block:cmd', 'state': 'working'},\n"
+                    "        {'id': 'sa-other', 'cli': 'python3', 'name': 'other', 'window_id': 'w-other', 'block_id': 'block:other', 'state': 'working'},\n"
+                    "    ]\n"
+                    "    agents = [\n"
+                    "        {'id': 'sa-real1', 'cli': 'claude', 'name': 'real-init-board', 'window_id': 'w-block:real-child', 'block_id': 'block:real-child', 'state': 'working'},\n"
+                    "        {'id': 'sa-agyqa', 'cli': 'agy', 'name': 'agy-qa', 'role': 'qa-explorer', 'title': '--no-open', 'window_id': 'w-agy', 'block_id': 'block:agy-qa', 'state': 'waiting_approval'},\n"
+                    "        {'id': 'sa-idle', 'cli': 'codex', 'name': 'idle-qa', 'window_id': 'w-idle', 'block_id': 'block:idle-qa', 'state': 'idle'},\n"
+                    f"        {{'id': 'sa-cwd', 'cli': 'claude', 'name': 'qa-cwd', 'cwd': {cwd_qa_dir!r}, 'window_id': 'w-cwd', 'block_id': 'block:qa-cwd', 'state': 'working'}},\n"
+                    "        {'id': 'sa-evil', 'cli': 'claude', 'name': '../escape', 'window_id': 'w-evil', 'block_id': 'block:evil', 'state': 'working'},\n"
+                    "        {'id': 'sa-fake-rev', 'cli': 'codex', 'name': 'astra-deadbeef00', 'window_id': 'w-frev', 'block_id': 'block:fake-rev', 'state': 'working'},\n"
+                    "        {'id': 'sa-rev1', 'cli': 'codex', 'name': 'astra-1234567890', 'window_id': 'w-rev', 'block_id': 'block:rev', 'state': 'working'},\n"
+                    "        {'id': 'sa-look1', 'cli': 'claude', 'name': 'opus-ui', 'window_id': 'w-look', 'block_id': 'block:look', 'state': 'working'},\n"
+                    "        {'id': ['bad-id-type'], 'cli': 'claude', 'name': 'malformed', 'window_id': 'w-m', 'block_id': 'b-m', 'state': 'working'},\n"
+                    "        {'id': 'sa-nob', 'cli': 'claude', 'name': 'broken-child', 'window_id': '', 'block_id': '', 'state': 'working'},\n"
+                    "        {'id': 'sa-ended', 'cli': 'claude', 'name': 'ended', 'window_id': 'w-ended', 'block_id': 'block:ended', 'state': 'exited'},\n"
+                    "    ]\n"
+                    "    if os.environ.get('BOARD_CHECK_BAD_CLI'):\n"
+                    "        children = [\n"
+                    "            {'id': 'sa-nocli', 'name': 'nocli', 'window_id': 'w-nocli', 'block_id': 'block:nocli', 'state': 'working'},\n"
+                    "            {'id': 'sa-listcli', 'cli': ['x'], 'name': 'listcli', 'window_id': 'w-listcli', 'block_id': 'block:listcli', 'state': 'working'},\n"
+                    "        ]\n"
+                    "    else:\n"
+                    "        children = commands if os.environ.get('BOARD_CHECK_COMMAND_ONLY') else agents + commands\n"
+                    "    print(json.dumps({'parent_certain': True, 'session_id': 's1', 'subagents': children}))\n"
                 )
                 os.chmod(os.path.join(stub_r2, "olo"), 0o755)
                 os.environ["PATH"] = f"{stub_r2}:{saved_env['PATH'] or ''}"
@@ -2114,12 +2155,31 @@ try:
                 open(os.path.join(foreign_qa_dir, "board.json.meta.json"), "w").write(json.dumps({"anchor_block": "block:other-lead"}))
                 # Direct `ensure_boards()` run in a bounded subprocess (so a FIFO regression fails fast instead of hanging, Astra R3 #22):
                 open(split_log, "w").write("")
+                audit = ["/usr/bin/python3", os.path.join(HERE, "agents"), "ensure-boards"]
+                # (The help must say whose boards the audit opens, without
+                # pinning the whole sentence.)
+                help_text = subprocess.run(["/usr/bin/python3", os.path.join(HERE, "agents"), "--help"], capture_output=True, text=True, timeout=20).stdout
+                entry = help_text.split("agents ensure-boards", 1)[1].split("\n\n", 1)[0]
+                for named in ("Claude", "Codex", "Antigravity"):
+                    assert named in entry, f"ensure-boards' help must name {named}: {entry}"
+                bad_cli = subprocess.run(audit, capture_output=True, text=True, timeout=20, env=dict(os.environ, BOARD_CHECK_BAD_CLI="1"))
+                assert bad_cli.returncode == 1, f"a live row with no kind must fail the audit: {bad_cli}"
+                assert "sa-nocli" in bad_cli.stderr and "sa-listcli" in bad_cli.stderr, bad_cli.stderr
+                assert "missing or non-string cli" in bad_cli.stderr, bad_cli.stderr
+                assert not open(split_log).read(), "the bad-cli audit split a tab"
+                assert not os.path.exists(os.path.join(eb_qa, board.block_board_subdir("block:nocli"))), os.listdir(eb_qa)
+                command_only = subprocess.run(audit, capture_output=True, text=True, timeout=20, env=dict(os.environ, BOARD_CHECK_COMMAND_ONLY="1"))
+                assert command_only.returncode == 0 and command_only.stdout.strip() == "agents: ensure-boards: no live agent children need boards", command_only
+                assert not open(split_log).read(), "the command-only audit split a tab"
                 sub_eb = subprocess.run(
-                    ["/usr/bin/python3", os.path.join(HERE, "agents"), "ensure-boards"],
+                    audit,
                     capture_output=True, text=True, timeout=20, env=dict(os.environ),
                 )
                 assert sub_eb.returncode == 1, f"missing/malformed children must return rc=1, got {sub_eb.returncode}: {sub_eb.stderr}"
                 splits = open(split_log).read().splitlines()
+                for skipped in ("block:cmd", "block:other", "block:ended"):
+                    assert skipped not in splits, f"the audit opened a board for {skipped}: {splits}"
+                    assert not os.path.exists(os.path.join(eb_qa, board.block_board_subdir(skipped)))
                 # 1) `real-init-board` stayed bound to `td/real-init-board/board.json` (already open -> NOT re-split!) with ZERO orphan under eb_qa:
                 assert "block:real-child" not in splits, f"already-open real-init-board must not be re-split: {splits}"
                 assert not os.path.exists(os.path.join(eb_qa, "sa-real1")) and not os.path.exists(os.path.join(eb_qa, board.block_board_subdir("block:real-child"))), os.listdir(eb_qa)
@@ -2127,6 +2187,16 @@ try:
                 #    `idle-qa` (state `idle`) got status="idle" (Astra R3 #19), leaving other-lead's `eb_qa/agy-qa/board.json` untouched:
                 agy_qa_bp = os.path.join(eb_qa, board.block_board_subdir("block:agy-qa"), "board.json")
                 idle_qa_bp = os.path.join(eb_qa, board.block_board_subdir("block:idle-qa"), "board.json")
+                expected_paths = {"block:agy-qa": agy_qa_bp, "block:idle-qa": idle_qa_bp, "block:qa-cwd": cwd_qa_bp}
+                with open(panes_r2) as f:
+                    for pane in json.load(f):
+                        args = pane["split_args"]
+                        target = args[args.index("-b") + 1]
+                        if target in expected_paths:
+                            assert args[:5] == ["split", "-s", "s1", "-b", target], args
+                            assert "--split=right" in args, args
+                            assert args[args.index("--") + 1:] == ["/usr/bin/python3", "-I", agents.BOARD_BIN, "show", expected_paths.pop(target)], args
+                assert not expected_paths, f"missing renderer invocations: {expected_paths}"
                 assert "block:agy-qa" in splits and os.path.isfile(agy_qa_bp), splits
                 assert board.load_board(agy_qa_bp)["status"] == "blocked", board.load_board(agy_qa_bp)
                 assert board.load_board(agy_qa_bp)["goal"] == "--no-open", board.load_board(agy_qa_bp)
@@ -2160,14 +2230,17 @@ try:
                 assert "block:look" not in splits, f"receipted visual reviewer must be exempt: {splits}"
                 # 8) Astra R2 #13 + R3 #16: missing/non-list `subagents` fails closed; invalid row fails without aborting; `_run_bounded` enforces `max_bytes`:
                 agents.olo = lambda *a, **kw: subprocess.CompletedProcess(list(a), 0, json.dumps({"parent_certain": True}), "")
-                expect_exit(lambda: agents.ensure_boards(), "missing subagents list")
+                with as_lead():
+                    expect_exit(lambda: agents.ensure_boards(), "missing subagents list")
                 agents.olo = lambda *a, **kw: subprocess.CompletedProcess(list(a), 0, json.dumps({"parent_certain": True, "subagents": ["bad-row"]}), "")
-                assert agents.ensure_boards() == 1
+                with as_lead():
+                    assert agents.ensure_boards() == 1
                 rb_over = agents._run_bounded(["/usr/bin/python3", "-c", "print('x' * 5000)"], timeout=5, max_bytes=1024)
                 assert rb_over.returncode != 0 and "exceeded" in rb_over.stderr, rb_over
                 # Failed `olo agent list` inside a Rex pane exits non-zero (never prints 'not in Rex', Astra #10):
                 agents.olo = lambda *a, **kw: subprocess.CompletedProcess(list(a), 1, "", "service down")
-                expect_exit(lambda: agents.ensure_boards(), "failed")
+                with as_lead():
+                    expect_exit(lambda: agents.ensure_boards(), "failed")
         finally:
             agents.olo = orig_olo_eb
             for k, v in saved_env.items():

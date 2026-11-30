@@ -83,7 +83,7 @@ const IDLE_EXIT: Duration = Duration::from_secs(600);
 const REQUEST_MOST: usize = 8 << 20;
 
 /// A session of the server, as last seen.
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct Sess {
     pub windows: HashSet<String>,
     /// Each block's window.
@@ -94,6 +94,134 @@ pub struct Sess {
     /// Whether this connection follows it (its blocks' events, their
     /// streams).
     attached: bool,
+}
+
+impl Sess {
+    fn has_anchor(&self, entry: &NativeSubagent) -> bool {
+        self.windows.contains(&entry.window_id) && self.blocks.get(&entry.block_id) == Some(&entry.window_id)
+    }
+}
+
+fn valid_id(id: &str) -> bool {
+    !id.is_empty() && !id.chars().any(|c| c.is_whitespace() || c.is_control())
+}
+
+fn inventory_id(value: &Value) -> Option<&str> {
+    value.as_str().filter(|id| valid_id(id))
+}
+
+fn session_missing(error: &RexErr) -> bool {
+    matches!(error, RexErr::Api { code, .. } if code == "session_not_found")
+}
+
+/// What a `session.view` reply says, validated whole.
+///
+/// A view that contradicts itself is no proof of anything: a reply that
+/// names an active window it doesn't list, or a window's focus, zoom or
+/// layer layout naming a block that window or layer doesn't hold, is
+/// refused as incomplete. So is a missing or duplicated id. Nothing
+/// supplied is nothing checked (Astra, BUG-1 2).
+fn inventory_of(view: &Value, session: &str) -> Result<Sess, RexErr> {
+    let invalid = |problem: &str| RexErr::Api { code: "incomplete_reply".into(), message: format!("session.view {problem}") };
+    if view["session_id"].as_str() != Some(session) {
+        return Err(invalid("did not identify the requested session"));
+    }
+    let windows = view["windows"].as_array().ok_or_else(|| invalid("is missing the windows array"))?;
+    // (Omitted or null optional data is nothing checked; a supplied one
+    // of the wrong shape is a malformed reply, not an omission.)
+    let active = match view.get("active_window_id") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(id)) if valid_id(id) => Some(id.clone()),
+        Some(_) => return Err(invalid("has an invalid active window id")),
+    };
+    let mut inventory = Sess { active, fresh: true, ..Default::default() };
+    for w in windows {
+        let wid = inventory_id(&w["window_id"]).ok_or_else(|| invalid("has an invalid window id"))?;
+        if !inventory.windows.insert(wid.to_owned()) {
+            return Err(invalid("has a duplicate window id"));
+        }
+        let mut in_window: HashSet<&str> = HashSet::new();
+        let layers = w["layers"].as_array().ok_or_else(|| invalid("is missing a window's layers array"))?;
+        for layer in layers {
+            let blocks = layer["blocks"].as_array().ok_or_else(|| invalid("is missing a layer's blocks array"))?;
+            let mut in_layer: HashSet<&str> = HashSet::new();
+            for block in blocks {
+                let bid = inventory_id(&block["block_id"]).ok_or_else(|| invalid("has an invalid block id"))?;
+                if inventory.blocks.insert(bid.to_owned(), wid.to_owned()).is_some() {
+                    return Err(invalid("has a duplicate block id"));
+                }
+                in_layer.insert(bid);
+                in_window.insert(bid);
+            }
+            match layer.get("layout") {
+                None | Some(Value::Null) => {}
+                Some(layout) => {
+                    let leaves = layout_leaves(layout).ok_or_else(|| invalid("has a malformed layout"))?;
+                    for leaf in leaves {
+                        if !in_layer.contains(leaf) {
+                            return Err(invalid("has a layout naming a block its layer doesn't hold"));
+                        }
+                    }
+                }
+            }
+        }
+        for key in ["focused_block_id", "zoomed_block_id"] {
+            match w.get(key) {
+                None | Some(Value::Null) => {}
+                Some(Value::String(id)) if in_window.contains(id.as_str()) => {}
+                Some(Value::String(_)) => return Err(invalid("names a window's block it doesn't hold")),
+                Some(_) => return Err(invalid("has an invalid block reference")),
+            }
+        }
+    }
+    if let Some(active) = &inventory.active
+        && !inventory.windows.contains(active)
+    {
+        return Err(invalid("names an active window it doesn't list"));
+    }
+    Ok(inventory)
+}
+
+/// The blocks a layer's layout tree names, each as the server wrote it.
+///
+/// A node is exactly one of a leaf (a valid `block_id`, its `split`
+/// absent or null) or a split (both `before` and `after`, its
+/// `block_id` absent or null): one that is both, neither, or a split
+/// missing a branch is no layout at all, and neither is one naming a
+/// block twice (Astra, BUG-1 1 and 6). `"split": null` on a leaf is
+/// how the desktop's own `LayoutNode` writes an absent split
+/// (`crates/rex/src/model.rs`), so it is valid.
+fn layout_leaves(layout: &Value) -> Option<HashSet<&str>> {
+    let mut out: HashSet<&str> = HashSet::new();
+    let mut stack = vec![layout];
+    while let Some(node) = stack.pop() {
+        if !node.is_object() {
+            return None;
+        }
+        let block = match node.get("block_id") {
+            None | Some(Value::Null) => None,
+            Some(Value::String(id)) if valid_id(id) => Some(id.as_str()),
+            Some(_) => return None,
+        };
+        match node.get("split") {
+            None | Some(Value::Null) => {
+                // (A block named twice in one layout is no layout: a failed
+                // insert says so, once.)
+                if !out.insert(block?) {
+                    return None;
+                }
+            }
+            Some(split) => {
+                if block.is_some() {
+                    return None;
+                }
+                let split = split.as_object()?;
+                stack.push(split.get("before")?);
+                stack.push(split.get("after")?);
+            }
+        }
+    }
+    Some(out)
 }
 
 /// A reading of a child's screen: what it showed, and what that means.
@@ -1061,7 +1189,7 @@ pub fn minds_most() -> usize {
     std::env::var("OLO_REX_AGENTS_MINDS_MOST").ok().and_then(|v| v.parse::<usize>().ok()).filter(|n| *n >= 1).unwrap_or(olo_rex_link::agents::minder::DEFAULT_MINDS_MOST)
 }
 
-/// Three-way tab presence returned by [`Service::tab_presence`].
+/// Three-way presence of a Rex window or its anchor.
 pub(super) enum TabPresence {
     Present,
     Gone,
@@ -1717,32 +1845,32 @@ impl Service {
 
     // ---- The server's sessions ----
 
-    /// Reads a session's windows and blocks from the server.
-    /// Requires the `windows` array to be present before replacing cached
-    /// inventory so an incomplete/malformed reply never looks like `"gone"` (Astra #5).
-    pub async fn refresh(&self, session: &str) -> Result<(), RexErr> {
+    /// Reads a session's windows and blocks from the server, validated
+    /// whole, and publishes nothing: what a presence check stands on is
+    /// the reply it read, never what the cache holds a moment later.
+    async fn read_inventory(&self, session: &str) -> Result<Sess, RexErr> {
         let view = self.rex.call("session.view", json!({ "session_id": session })).await?;
-        let Some(windows) = view["windows"].as_array() else {
-            return Err(RexErr::Api { code: "incomplete_reply".into(), message: "session.view reply missing `windows` array".into() });
-        };
+        inventory_of(&view, session)
+    }
+
+    /// Reads a session again and keeps it (the reading moved in, not
+    /// copied: Astra, BUG-1 6).
+    pub async fn refresh(&self, session: &str) -> Result<(), RexErr> {
+        self.refresh_saying(session, |_| ()).await
+    }
+
+    /// The same, and what `says` decides of the reading, answered before
+    /// it is moved into the cache: a caller decides on what it read, not
+    /// on what the cache holds a moment later, and keeps only its
+    /// decision (Astra, BUG-1 6).
+    async fn refresh_saying<T>(&self, session: &str, says: impl FnOnce(&Sess) -> T) -> Result<T, RexErr> {
+        let inventory = self.read_inventory(session).await?;
+        let answer = says(&inventory);
         let mut st = self.lock();
         let sess = st.sessions.entry(session.to_owned()).or_default();
-        sess.windows.clear();
-        sess.blocks.clear();
-        sess.active = view["active_window_id"].as_str().map(str::to_owned);
-        for w in windows {
-            let Some(wid) = w["window_id"].as_str() else { continue };
-            sess.windows.insert(wid.to_owned());
-            for layer in w["layers"].as_array().into_iter().flatten() {
-                for b in layer["blocks"].as_array().into_iter().flatten() {
-                    if let Some(bid) = b["block_id"].as_str() {
-                        sess.blocks.insert(bid.to_owned(), wid.to_owned());
-                    }
-                }
-            }
-        }
-        sess.fresh = true;
-        Ok(())
+        let attached = sess.attached;
+        *sess = Sess { attached, ..inventory };
+        Ok(answer)
     }
 
     /// The session as the server has it now (read again only where
@@ -1761,7 +1889,15 @@ impl Service {
         let Some(sessions) = list["sessions"].as_array() else {
             return Err(RexErr::Api { code: "incomplete_reply".into(), message: "session.list reply missing `sessions` array".into() });
         };
-        Ok(sessions.iter().filter_map(|s| s["session_id"].as_str().map(str::to_owned)).collect())
+        let mut seen = HashSet::with_capacity(sessions.len());
+        let mut ids = Vec::with_capacity(sessions.len());
+        for s in sessions {
+            let Some(id) = inventory_id(&s["session_id"]).filter(|id| seen.insert(*id)) else {
+                return Err(RexErr::Api { code: "incomplete_reply".into(), message: "session.list has an invalid or duplicate session id".into() });
+            };
+            ids.push(id.to_owned());
+        }
+        Ok(ids)
     }
 
     /// The session a block is in, looked for in every session.
@@ -3679,7 +3815,7 @@ impl Service {
         // comes first: this, or the server's own event that the tab
         // closed. Never as a state that held.
         if cls.state == SubagentLiveState::Exited {
-            if matches!(self.tab_presence(&entry).await, TabPresence::Gone) {
+            if matches!(self.anchor_presence(&entry).await, TabPresence::Gone) {
                 self.exit(id, None);
             }
             return;
@@ -4169,7 +4305,7 @@ impl Service {
                 if !svc_stream.lock().sessions.get(&ent_stream.session_id).is_some_and(|s| s.attached)
                     && let Err(e) = svc_stream.attach(&ent_stream.session_id).await
                 {
-                    if e.gone() || matches!(svc_stream.tab_presence(&ent_stream).await, TabPresence::Gone) {
+                    if session_missing(&e) || matches!(svc_stream.anchor_presence(&ent_stream).await, TabPresence::Gone) {
                         svc_stream.exit(&ent_stream.id, None);
                         return;
                     }
@@ -4180,7 +4316,7 @@ impl Service {
                 let mut stream = match svc_stream.rex.stream(&ent_stream.session_id, &ent_stream.block_id).await {
                     Ok(stream) => stream,
                     Err(e) => {
-                        if e.gone() || matches!(svc_stream.tab_presence(&ent_stream).await, TabPresence::Gone) {
+                        if e.gone() || matches!(svc_stream.anchor_presence(&ent_stream).await, TabPresence::Gone) {
                             svc_stream.exit(&ent_stream.id, None);
                             return;
                         }
@@ -4237,7 +4373,7 @@ impl Service {
                         }
                     }
                 }
-                if matches!(svc_stream.tab_presence(&ent_stream).await, TabPresence::Gone) {
+                if matches!(svc_stream.anchor_presence(&ent_stream).await, TabPresence::Gone) {
                     svc_stream.exit(&ent_stream.id, None);
                     return;
                 }
@@ -4291,25 +4427,22 @@ impl Service {
         }
     }
 
-    /// Three-way check for whether a child's tab still exists on the Rex server:
-    /// distinguishes a confirmed `Gone` (absent from `session.view` or `e.gone()`)
-    /// from an `Unknown` transient RPC error/timeout so two RPC failures never
-    /// count as a closed tab.
-    pub(super) async fn tab_presence(&self, entry: &NativeSubagent) -> TabPresence {
-        match self.refresh(&entry.session_id).await {
-            Ok(()) => {
-                // Astra #5: Verify the block's mapped window matches `entry.window_id`
-                // (not just independent membership in `windows` and `blocks`).
-                let there = self
-                    .lock()
-                    .sessions
-                    .get(&entry.session_id)
-                    .is_some_and(|s| s.windows.contains(&entry.window_id) && s.blocks.get(&entry.block_id).map(String::as_str) == Some(entry.window_id.as_str()));
-                if there { TabPresence::Present } else { TabPresence::Gone }
-            }
-            Err(e) if e.gone() => TabPresence::Gone,
-            Err(RexErr::Api { code, .. }) if code == "bad_request" => match self.session_ids().await {
-                Ok(ids) if !ids.iter().any(|s| s == &entry.session_id) => TabPresence::Gone,
+    async fn anchor_presence(&self, entry: &NativeSubagent) -> TabPresence {
+        self.inventory_presence(&entry.session_id, |s| s.has_anchor(entry)).await
+    }
+
+    pub(super) async fn window_presence(&self, entry: &NativeSubagent) -> TabPresence {
+        self.inventory_presence(&entry.session_id, |s| s.windows.contains(&entry.window_id)).await
+    }
+
+    async fn inventory_presence(&self, session: &str, present: impl FnOnce(&Sess) -> bool) -> TabPresence {
+        match self.read_inventory(session).await {
+            Ok(inventory) if present(&inventory) => TabPresence::Present,
+            Ok(_) => TabPresence::Gone,
+            // (A session the server says it doesn't have is gone only if
+            // the list agrees: a view error alone proves nothing.)
+            Err(e) if session_missing(&e) || matches!(&e, RexErr::Api { code, .. } if code == "bad_request") => match self.session_ids().await {
+                Ok(ids) if !ids.iter().any(|s| s == session) => TabPresence::Gone,
                 Ok(_) => TabPresence::Unknown("session.view rejected a listed session id".into()),
                 Err(e2) => TabPresence::Unknown(e2.to_string()),
             },
@@ -4475,12 +4608,10 @@ impl Service {
     /// whose tab is confirmed gone has exited (after a restart of the server
     /// every one has, and keeps its conversation's id to be taken up again).
     ///
-    /// Uses three-way presence (`Present` / `Gone` / `Unknown`): a temporary
-    /// Rex failure (`session_ids`, `refresh`, or `attach` with `!e.gone()`)
-    /// NEVER permanently stamps running children as exited.
+    /// Keeps a running child when its anchor's presence is unknown.
     async fn reconcile(self: &Arc<Self>) -> Result<(), String> {
         let mine: Vec<NativeSubagent> = self.lock().reg.entries.iter().filter(|e| e.exited_at.is_none()).cloned().collect();
-        let sessions: HashSet<String> = {
+        let mut sessions: HashSet<String> = {
             let mut last_err = None;
             let mut found = None;
             for attempt in 0..3 {
@@ -4507,17 +4638,20 @@ impl Service {
         };
         let wanted: HashSet<String> = mine.iter().map(|e| e.session_id.clone()).filter(|s| sessions.contains(s)).collect();
         let mut unknown_sessions: HashSet<String> = HashSet::new();
+        // (Only the decisions the reading is for: the children whose
+        // anchor it found. The reading itself is in the cache.)
+        let mut anchored: HashSet<String> = HashSet::new();
         for session in &wanted {
-            let mut ok = false;
-            let mut gone = false;
+            let children: Vec<&NativeSubagent> = mine.iter().filter(|e| &e.session_id == session).collect();
+            let mut got = None;
             for attempt in 0..3 {
-                match self.refresh(session).await {
-                    Ok(()) => {
-                        ok = true;
+                match self.refresh_saying(session, |s| children.iter().filter(|e| s.has_anchor(e)).map(|e| e.id.clone()).collect::<Vec<_>>()).await {
+                    Ok(found) => {
+                        got = Some(found);
                         break;
                     }
-                    Err(e) if e.gone() => {
-                        gone = true;
+                    Err(e) if session_missing(&e) => {
+                        sessions.remove(session);
                         break;
                     }
                     Err(_) if attempt < 2 => {
@@ -4526,24 +4660,24 @@ impl Service {
                     Err(_) => break,
                 }
             }
-            if !ok && !gone {
-                unknown_sessions.insert(session.clone());
+            match got {
+                Some(found) => anchored.extend(found),
+                None if sessions.contains(session) => {
+                    unknown_sessions.insert(session.clone());
+                }
+                None => {}
             }
         }
         for entry in mine {
             let session_exists = sessions.contains(&entry.session_id);
             let session_unknown = unknown_sessions.contains(&entry.session_id);
-            let there = self
-                .lock()
-                .sessions
-                .get(&entry.session_id)
-                .is_some_and(|s| s.windows.contains(&entry.window_id) && s.blocks.get(&entry.block_id).map(String::as_str) == Some(entry.window_id.as_str()));
+            let there = anchored.contains(&entry.id);
             let keep_live = if session_unknown {
                 true
             } else if session_exists && there {
                 match self.attach(&entry.session_id).await {
                     Ok(()) => true,
-                    Err(e) if e.gone() => false,
+                    Err(e) if session_missing(&e) => false,
                     Err(e) => {
                         logged!("olo agents: reconcile attach failed transiently for {} ({}): keeping live and retrying via watcher", entry.id, e);
                         true
@@ -4618,18 +4752,13 @@ impl Service {
     /// failure, rolls back memory + leave file, aborts tasks, verifies tab
     /// close, and re-arms empty-minder shutdown once.
     /// Helper to close a newly created tab on registration failure (2 attempts
-    /// + three-way `tab_presence` confirmation). Returns `(tab_closed, warning)`.
+    /// + whole-window confirmation). Returns `(tab_closed, warning)`.
     async fn rollback_close_tab(&self, entry: &NativeSubagent) -> (bool, Option<String>) {
         let mut tab_closed = false;
         let mut last_close_err = None;
         for attempt in 0..2 {
             match self.rex.call("session.close_window", json!({ "session_id": entry.session_id, "window_id": entry.window_id })).await {
                 Ok(_) => {
-                    tab_closed = true;
-                    last_close_err = None;
-                    break;
-                }
-                Err(ce) if ce.gone() => {
                     tab_closed = true;
                     last_close_err = None;
                     break;
@@ -4643,7 +4772,7 @@ impl Service {
             }
         }
         if !tab_closed {
-            if matches!(self.tab_presence(entry).await, TabPresence::Gone) {
+            if matches!(self.window_presence(entry).await, TabPresence::Gone) {
                 tab_closed = true;
             } else if let Some(ce) = last_close_err {
                 logged!("olo agents: rollback failed to close tab {} for {}: {ce}", entry.window_id, entry.id);
@@ -5646,7 +5775,7 @@ impl Service {
     /// - Validates batch-internal duplicates/conflicts AND checks in-flight
     ///   `provisional_ids`/`reserved_ids` and durable committed records
     ///   (flushing any `unsaved_recovery_ids` before acknowledging duplicates).
-    /// - Uses three-way `tab_presence` (`Present` / `Gone` / `Unknown`) so a
+    /// - Uses three-way anchor presence (`Present` / `Gone` / `Unknown`) so a
     ///   temporary Rex error never stamps a live child as exited.
     /// - Fails WITHOUT `"Took over"` in stdout if ANY live registration or
     ///   durable ended-record persistence fails.
@@ -5754,7 +5883,7 @@ impl Service {
                 }
             }
             if entry.exited_at.is_none() {
-                match self.tab_presence(&entry).await {
+                match self.anchor_presence(&entry).await {
                     TabPresence::Present => {
                         if let Err(e) = self.begin(entry, true).await {
                             if !ended_added.is_empty() {
@@ -7548,6 +7677,10 @@ mod box_tests {
 
     type MockHandler = Arc<dyn Fn(usize, &str, &Value) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<Value, (&'static str, String)>> + Send>> + Send + Sync>;
 
+    /// The handler's word for "answer with no payload at all" (a malformed
+    /// acknowledgement, as a broken server might send it).
+    const NO_PAYLOAD_ACK: &str = "\u{0}no-payload";
+
     struct MockRex {
         dir: PathBuf,
         service: Arc<Service>,
@@ -7668,6 +7801,8 @@ mod box_tests {
                         tokio::spawn(async move {
                             let resp = match handler(idx, &method, &payload).await {
                                 Ok(val) => json!({ "type": "response", "id": id, "ok": true, "payload": val }),
+                                // (A server that says nothing of what it answered: no payload at all.)
+                                Err((NO_PAYLOAD_ACK, _)) => json!({ "type": "response", "id": id, "ok": false }),
                                 Err((code, message)) => json!({ "type": "response", "id": id, "ok": false, "error": { "code": code, "message": message } }),
                             };
                             let _ = out_tx.send(resp.to_string());
@@ -8102,6 +8237,169 @@ mod box_tests {
         assert!(mock.service.lock().reg.entries.is_empty());
         assert_eq!(closed_windows.lock().unwrap().as_slice(), [entry.window_id.as_str()]);
         assert!(follower_rx.try_recv().is_err(), "rolled-back child must NEVER broadcast Frame::Agent to followers");
+    }
+
+    #[tokio::test]
+    async fn window_inventory_must_prove_the_whole_window_gone_after_a_close_error() {
+        let entry = test_entry("sa-close", "close");
+        let view = |windows: Value| Ok(json!({ "session_id": entry.session_id, "windows": windows }));
+        let sibling = json!({ "window_id": entry.window_id, "layers": [{ "blocks": [{ "block_id": "sibling" }] }] });
+        let other = json!({ "window_id": "other", "layers": [{ "blocks": [{ "block_id": "other-block" }] }] });
+        let no_sessions = || Ok(json!({ "sessions": [] }));
+        // (One malformed or contradicting reference a case, the target
+        // window absent: a reply accepted anyway would prove it gone.)
+        let cases = [
+            ("sibling remains", "denied", view(json!([sibling])), no_sessions(), false),
+            ("a close acknowledged with no payload", NO_PAYLOAD_ACK, view(json!([sibling])), no_sessions(), false),
+            ("active window absent from its list", "denied", Ok(json!({ "session_id": entry.session_id, "active_window_id": entry.window_id, "windows": [other.clone()] })), no_sessions(), false),
+            ("active window id of the wrong shape", "denied", Ok(json!({ "session_id": entry.session_id, "active_window_id": 7, "windows": [other.clone()] })), no_sessions(), false),
+            ("focus of the wrong shape", "denied", view(json!([{ "window_id": "other", "focused_block_id": true, "layers": [{ "blocks": [{ "block_id": "other-block" }] }] }])), no_sessions(), false),
+            (
+                "zoom of the wrong shape",
+                "denied",
+                view(json!([{ "window_id": "other", "zoomed_block_id": ["other-block"], "layers": [{ "blocks": [{ "block_id": "other-block" }] }] }])),
+                no_sessions(),
+                false,
+            ),
+            ("a layout that is not a node", "denied", view(json!([{ "window_id": "other", "layers": [{ "blocks": [{ "block_id": "other-block" }], "layout": "x" }] }])), no_sessions(), false),
+            (
+                "a node both a leaf and a split",
+                "denied",
+                view(
+                    json!([{ "window_id": "other", "layers": [{ "blocks": [{ "block_id": "hybrid-root" }, { "block_id": "hybrid-a" }, { "block_id": "hybrid-b" }], "layout": { "block_id": "hybrid-root", "split": { "before": { "block_id": "hybrid-a" }, "after": { "block_id": "hybrid-b" } } } }] }]),
+                ),
+                no_sessions(),
+                false,
+            ),
+            (
+                "a block named twice in one layout",
+                "denied",
+                view(
+                    json!([{ "window_id": "other", "layers": [{ "blocks": [{ "block_id": "other-block" }, { "block_id": "second" }], "layout": { "split": { "before": { "block_id": "other-block" }, "after": { "block_id": "other-block" } } } }] }]),
+                ),
+                no_sessions(),
+                false,
+            ),
+            (
+                "a split with a branch missing",
+                "denied",
+                view(json!([{ "window_id": "other", "layers": [{ "blocks": [{ "block_id": "other-block" }], "layout": { "split": { "before": { "block_id": "other-block" } } } }] }])),
+                no_sessions(),
+                false,
+            ),
+            (
+                "a nested leaf its layer doesn't hold",
+                "denied",
+                view(
+                    json!([{ "window_id": "other", "layers": [{ "blocks": [{ "block_id": "other-block" }], "layout": { "split": { "before": { "block_id": "other-block" }, "after": { "block_id": "ghost" } } } }] }]),
+                ),
+                no_sessions(),
+                false,
+            ),
+            ("unscoped close error", "window_not_found", view(json!([sibling])), no_sessions(), false),
+            ("wrong session", "denied", Ok(json!({ "session_id": "another", "windows": [] })), no_sessions(), false),
+            ("empty session view with omitted windows", "denied", Ok(json!({ "session_id": entry.session_id })), no_sessions(), false),
+            ("missing window id", "denied", view(json!([{}])), no_sessions(), false),
+            ("empty window id", "denied", view(json!([{ "window_id": "", "layers": [] }])), no_sessions(), false),
+            ("duplicate window id", "denied", view(json!([other, other])), no_sessions(), false),
+            ("missing layers", "denied", view(json!([{ "window_id": "other" }])), no_sessions(), false),
+            ("missing blocks", "denied", view(json!([{ "window_id": "other", "layers": [{}] }])), no_sessions(), false),
+            ("duplicate block", "denied", view(json!([other, { "window_id": "another", "layers": [{ "blocks": [{ "block_id": "other-block" }] }] }])), no_sessions(), false),
+            ("block error from view", "denied", Err(("block_not_found", "no such block".into())), no_sessions(), false),
+            ("malformed session list", "denied", Err(("bad_request", "session view failed".into())), Ok(json!({ "sessions": [{}] })), false),
+            ("session absent from the list", "denied", Err(("bad_request", "session view failed".into())), no_sessions(), true),
+            ("explicitly absent session", "denied", Err(("session_not_found", "no such session".into())), no_sessions(), true),
+            ("session_not_found for a listed session", "denied", Err(("session_not_found", "no such session".into())), Ok(json!({ "sessions": [{ "session_id": entry.session_id }] })), false),
+            ("session_not_found, and the list fails", "denied", Err(("session_not_found", "no such session".into())), Err(("unavailable", "the server is busy".into())), false),
+            ("whole window absent", "denied", view(json!([{ "window_id": "other", "layers": [] }])), no_sessions(), true),
+            (
+                "whole window absent, its layout's leaves nullable",
+                "denied",
+                view(
+                    json!([{ "window_id": "other", "layers": [{ "blocks": [{ "block_id": "other-block" }, { "block_id": "second" }], "layout": { "split": { "before": { "block_id": "other-block", "split": Value::Null }, "after": { "block_id": "second", "split": Value::Null } } } }] }]),
+                ),
+                no_sessions(),
+                true,
+            ),
+        ];
+        let caller = crate::agentd::ops::Caller { session: Some(entry.session_id.clone()), window: Some("win-lead".into()), window_from_block: true, block: Some("blk-lead".into()), child: None };
+        let mut bad = Vec::new();
+        for (case, close_code, view, list, gone) in cases {
+            let mock = spawn_mock_service(
+                "close-proof",
+                Arc::new(move |_, method, _| {
+                    let reply = match method {
+                        "session.close_window" => Err((close_code, "close refused".into())),
+                        "session.view" => view.clone(),
+                        "session.list" => list.clone(),
+                        _ => Ok(json!({})),
+                    };
+                    Box::pin(async move { reply })
+                }),
+            )
+            .await;
+            let svc = &mock.service;
+            svc.lock().reg.register(entry.clone());
+            let request = Request { op: "stop".into(), args: vec![entry.window_id.clone(), "--force".into(), "--json".into()], ..Default::default() };
+            let reply = svc.agent_op(&request, &caller).await;
+            let stopped: Vec<&str> = reply.data["stopped"].as_array().map(|a| a.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
+            let failed = reply.data["failed"].as_array().map_or(0, Vec::len);
+            let want_stopped: &[&str] = if gone { &[entry.id.as_str()] } else { &[] };
+            let said_stopped = stopped.as_slice() == want_stopped;
+            if !said_stopped || failed != usize::from(!gone) || reply.ok != gone {
+                bad.push(format!("{case}: Stop said stopped={stopped:?}, failed={failed}, ok={}: {}", reply.ok, reply.stderr.trim()));
+            }
+        }
+        assert!(bad.is_empty(), "incorrect results: {bad:#?}");
+    }
+
+    /// What a service does at startup with a persisted live child whose
+    /// session's view contradicts itself: the child stays live (the service
+    /// says so to followers), and a Stop that cannot close its tab says it
+    /// failed (Astra, BUG-1 9).
+    #[tokio::test]
+    async fn a_contradicting_view_at_startup_keeps_the_persisted_child_live() {
+        let entry = test_entry("sa-start", "start");
+        let mock = spawn_mock_service(
+            "startup-view",
+            Arc::new(move |_, method, _| {
+                let reply = match method {
+                    "session.list" => Ok(json!({ "sessions": [{ "session_id": "sess-1" }] })),
+                    // (Another window and block, its focus naming one it
+                    // doesn't hold: no proof of anything, and no anchor —
+                    // accepted anyway, it would end the child at startup.)
+                    "session.view" => Ok(json!({
+                        "session_id": "sess-1",
+                        "windows": [{ "window_id": "win-other", "focused_block_id": "blk-ghost", "layers": [{ "blocks": [{ "block_id": "blk-other" }] }] }]
+                    })),
+                    "session.close_window" => Err(("denied", "close refused".into())),
+                    _ => Ok(json!({})),
+                };
+                Box::pin(async move { reply })
+            }),
+        )
+        .await;
+        let svc = &mock.service;
+        // (Written down and read back as a starting service reads it, not
+        // registered in memory.)
+        let mut seeded = SubagentRegistry::default();
+        seeded.register(entry.clone());
+        std::fs::write(&svc.paths.registry, serde_json::to_vec(&seeded).unwrap()).unwrap();
+        svc.lock().reg = SubagentRegistry::read_from(&svc.paths.registry).unwrap();
+        svc.reconcile().await.unwrap();
+        let reported = |svc: &Arc<super::Service>| match svc.snapshot() {
+            olo_rex_link::agents::wire::Frame::Snapshot { agents, .. } => agents.into_iter().find(|a| a.entry.id == entry.id).map(|a| a.state),
+            _ => None,
+        };
+        assert_eq!(reported(svc), Some(olo_rex_link::agents::SubagentLiveState::Working), "a contradicting view must keep the child live");
+        // (Stop: the close is refused and the view still contradicts itself,
+        // so the child is not ended, and Stop says it failed.)
+        let caller = crate::agentd::ops::Caller { session: Some(entry.session_id.clone()), window: Some("win-lead".into()), window_from_block: true, block: Some("blk-lead".into()), child: None };
+        let request = Request { op: "stop".into(), args: vec![entry.window_id.clone(), "--force".into(), "--json".into()], ..Default::default() };
+        let reply = svc.agent_op(&request, &caller).await;
+        assert!(!reply.ok, "Stop must not say it stopped a child it couldn't: {reply:?}");
+        assert_eq!(reply.data["failed"][0]["id"], entry.id.as_str(), "Stop must say which child it couldn't: {reply:?}");
+        assert_eq!(reported(svc), Some(olo_rex_link::agents::SubagentLiveState::Working), "the child is still live after a Stop that could not close it");
     }
 
     /// Addendum Item 1: `wait_fd_eof` on an inherited handover pipe whose write end stays open
@@ -9079,7 +9377,7 @@ mod box_tests {
                     }
                     let Some(at) = at else { return Err(("unavailable", "the server is busy".to_owned())) };
                     let blocks = |w: &str| if w == at { json!([{ "block_id": "blk-lead" }, { "block_id": format!("blk-{w}") }]) } else { json!([{ "block_id": format!("blk-{w}") }]) };
-                    Ok(json!({ "active_window_id": "win-lead", "windows": [
+                    Ok(json!({ "session_id": "sess-1", "active_window_id": "win-lead", "windows": [
                         { "window_id": "win-lead", "layers": [{ "blocks": blocks("win-lead") }] },
                         { "window_id": "win-sibling", "layers": [{ "blocks": blocks("win-sibling") }] },
                     ] }))

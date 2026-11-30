@@ -5769,12 +5769,8 @@ impl Service {
                     self.exit(&t.id, None);
                     stopped.push(t.id.clone());
                 }
-                Err(e) if e.gone() => {
-                    self.exit(&t.id, None);
-                    stopped.push(t.id.clone());
-                }
                 Err(e) => {
-                    match self.tab_presence(t).await {
+                    match self.window_presence(t).await {
                         super::service::TabPresence::Gone => {
                             self.exit(&t.id, None);
                             stopped.push(t.id.clone());

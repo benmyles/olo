@@ -2986,6 +2986,15 @@ Couldn’t change this vault in 1Password. {}
 Couldn’t clone
 未能克隆
 
+“{}” may have closed: Rex couldn’t confirm it.
+“{}”可能已关闭：Rex 无法确认。
+
+“{}” wasn’t closed: the list changed since you opened the menu. Try again.
+“{}”未能关闭：打开菜单后列表已变化。请重试。
+
+“{}” wasn’t closed: {}.
+“{}”未能关闭：{}。
+
 Couldn’t copy the file from the host.
 无法从主机复制文件。
 

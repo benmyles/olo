@@ -68,8 +68,9 @@ authorize additional review rounds.
                                      bring a stopped worker back with its
                                      conversation (under the caller's tab)
   agents tidy                        end stale/exited helpers of THIS subtree
-  agents ensure-boards               audit live children and open any missing
-                                     right-hand Standup split pane
+  agents ensure-boards               audit live Claude, Codex and Antigravity
+                                     children and open any missing right-hand
+                                     Standup split pane
   agents forget NAME                 remove a stopped one's folder
   agents attach NAME                 how the person can watch it live
   agents allowed                     what goes ahead unasked, what is refused
@@ -2208,7 +2209,7 @@ def _starter_status_for_state(child_state):
 
 
 def ensure_boards():
-    """Audit every live Rex child in this tab's subtree (builders, minders,
+    """Audit every live Rex agent in this tab's subtree (builders, minders,
     investigators, QA explorers — excluding verified short-lived reviewers)
     and auto-open/verify its right-hand Standup split pane."""
     refuse_nested()
@@ -2236,10 +2237,18 @@ def ensure_boards():
         if raw_state is not None and not isinstance(raw_state, str):
             failed.append(("(invalid row)", f"malformed state field in `olo agent list`: {raw_state!r}"))
             continue
-        if raw_state != "exited":
+        if raw_state == "exited":
+            continue
+        raw_cli = row.get("cli")
+        if not isinstance(raw_cli, str):
+            # (A live row with no kind at all is a malformed list, not a
+            # command: say so rather than call the audit clean.)
+            failed.append((row.get("id") if isinstance(row.get("id"), str) else "(invalid row)", f"missing or non-string cli on a live row: {raw_cli!r}"))
+            continue
+        if raw_cli in ("claude", "codex", "agy"):
             subs.append(row)
     if not subs and not failed:
-        print("agents: ensure-boards: no live children")
+        print("agents: ensure-boards: no live agent children need boards")
         return 0
     receipt_index = _managed_receipt_by_rex_id()
     qa_root = _resolve_qa_root()

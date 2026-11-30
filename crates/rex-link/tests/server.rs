@@ -92,6 +92,14 @@ async fn what_the_helper_says_of_a_real_terminal_is_what_the_server_says_asked()
     assert!(took < Duration::from_millis(1500), "said {took:?} after the line was taken");
     eprintln!("a line over at once: the shell said to read {} ms after the server took the line", took.as_millis());
 
+    // A window close is not typing: it goes now on the same connection
+    // ([`ControlClient::send_raw`]) and must leave the last typed number
+    // alone, or the helper's word naming this line would stop counting as
+    // the prompt's confirmation (Astra, BUG-1 4).
+    let typed_before_close = ctrl.last_typed();
+    let _ = ctrl.send_raw("session.close_window", Some(serde_json::json!({ "session_id": sid, "window_id": "win:none" })))?.await;
+    assert_eq!(ctrl.last_typed(), typed_before_close, "a window close must not count as typing");
+
     // Letters: nothing said (the shell reads as it did).
     for letter in ["s", "l"] {
         ctrl.send_terminal_write(&sid, &bid, letter)?.await?;

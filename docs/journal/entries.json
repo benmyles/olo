@@ -5722,5 +5722,11 @@
   "title": "Tabs, months and graphs in the dark look",
   "caption": "Wave 1A: inactive tabs a step darker, a tab view that can be turned off, a tab's status light, the month grid's marks centred in each day's box (regular and compact), whole ticks on a graph.",
   "image": "2026-11-29/055705-tabs-months-and-graphs-in-the-dark-look.png"
+ },
+ {
+  "time": "2026-11-30T11:35:20",
+  "title": "Rex: Activity's Force Close Tab, and why it closed nothing",
+  "caption": "A child row's Force Close now closes the window through the row it was drawn from, and only while that row's agents snapshot still stands: the item is off when no snapshot stands, and a refused close says why in the window it was chosen in (\"\u201cIsolated preview\u201d wasn\u2019t closed: the list changed since you opened the menu. Try again.\").",
+  "image": "2026-11-30/113520-rex-activity-s-force-close-tab-and-why-it-closed.png"
  }
 ]

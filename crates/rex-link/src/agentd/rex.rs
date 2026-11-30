@@ -350,11 +350,7 @@ async fn run(mut ws: WebSocketStream<UnixStream>, mut rx: mpsc::UnboundedReceive
                     match v["type"].as_str() {
                         Some("response") => {
                             let Some(reply) = v["id"].as_str().and_then(|id| pending.remove(id)) else { continue };
-                            let answer = match v.get("error").filter(|e| !e.is_null()) {
-                                Some(e) => Err(RexErr::Api { code: e["code"].as_str().unwrap_or("error").to_owned(), message: e["message"].as_str().unwrap_or_default().to_owned() }),
-                                None => Ok(v["payload"].take()),
-                            };
-                            let _ = reply.send(answer);
+                            let _ = reply.send(answer(&mut v));
                         }
                         Some("event") => {
                             let mut inner = v["payload"].take();
@@ -390,6 +386,20 @@ async fn run(mut ws: WebSocketStream<UnixStream>, mut rx: mpsc::UnboundedReceive
         let _ = reply.send(Err(RexErr::Closed(why.clone())));
     }
     let _ = events.send(Event::Closed(why));
+}
+
+/// What a response frame answers: the server's refusal, or the payload
+/// it carries. A frame with neither is malformed and is no answer: a
+/// payload is said even when it is `{}` or `null`, so its absence is not
+/// taken for success (Astra, BUG-1 4).
+fn answer(frame: &mut Value) -> Result<Value, RexErr> {
+    if let Some(error) = frame.get("error").filter(|e| !e.is_null()) {
+        return Err(RexErr::Api { code: error["code"].as_str().unwrap_or("error").to_owned(), message: error["message"].as_str().unwrap_or_default().to_owned() });
+    }
+    match frame.get_mut("payload") {
+        Some(payload) => Ok(payload.take()),
+        None => Err(RexErr::Protocol("a response without a payload".to_owned())),
+    }
 }
 
 /// What a terminal's stream says, as far as the service reads it.

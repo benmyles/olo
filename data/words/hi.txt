@@ -3001,6 +3001,15 @@ Couldn’t change this vault in 1Password. {}
 Couldn’t clone
 क्लोन नहीं कर सके
 
+“{}” may have closed: Rex couldn’t confirm it.
+“{}” शायद बंद हो गया: Rex इसे पुष्ट नहीं कर सका।
+
+“{}” wasn’t closed: the list changed since you opened the menu. Try again.
+“{}” बंद नहीं हुआ: मेन्यू खोलने के बाद सूची बदल गई है। फिर से कोशिश करें।
+
+“{}” wasn’t closed: {}.
+“{}” बंद नहीं हुआ: {}।
+
 Couldn’t copy the file from the host.
 होस्ट से फ़ाइल कॉपी नहीं कर सके।
 

@@ -3001,6 +3001,15 @@ Deze kluis wijzigen in 1Password is mislukt. {}
 Couldn’t clone
 Klonen mislukt
 
+“{}” may have closed: Rex couldn’t confirm it.
+‘{}’ is misschien gesloten: Rex kon het niet bevestigen.
+
+“{}” wasn’t closed: the list changed since you opened the menu. Try again.
+‘{}’ werd niet gesloten: de lijst is veranderd sinds je het menu opende. Probeer het opnieuw.
+
+“{}” wasn’t closed: {}.
+‘{}’ werd niet gesloten: {}.
+
 Couldn’t copy the file from the host.
 Kan het bestand niet van de host kopiëren.
 

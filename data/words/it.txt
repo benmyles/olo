@@ -3001,6 +3001,15 @@ Impossibile modificare questa cassaforte in 1Password. {}
 Couldn’t clone
 Impossibile clonare
 
+“{}” may have closed: Rex couldn’t confirm it.
+“{}” potrebbe essersi chiuso: Rex non è riuscito a confermarlo.
+
+“{}” wasn’t closed: the list changed since you opened the menu. Try again.
+“{}” non è stato chiuso: l’elenco è cambiato da quando hai aperto il menu. Riprova.
+
+“{}” wasn’t closed: {}.
+“{}” non è stato chiuso: {}.
+
 Couldn’t copy the file from the host.
 Impossibile copiare il file dall’host.
 

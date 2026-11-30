@@ -2752,6 +2752,46 @@ fn preview_complete(bytes: &mut Vec<u8>, expected: u64, next: Result<Option<Vec<
     }
 }
 
+/// The Rex connection and agents snapshot that supplied an Activity child row.
+pub(crate) struct ChildTabClosePin {
+    control: ControlClient,
+    /// Which full snapshot the row was drawn from: a row drawn from one
+    /// the host has since replaced may name a window another pane holds
+    /// now, so its close is refused (Astra, BUG-1 1).
+    snapshot: u64,
+}
+
+/// What a row's Force Close came to, said in the window the menu was
+/// opened in (its own feedback for that action), never as a passing word
+/// to whichever window is in front when the answer comes (Astra, BUG-1 7).
+/// An unconfirmed close is said too: the window may be gone.
+fn close_said(feedback: crate::ui::Feedback, title: &str, what: &CloseChildTab) {
+    let said = match what {
+        CloseChildTab::Closed => return,
+        CloseChildTab::Stale => olo_kit::tr!("“{}” wasn’t closed: the list changed since you opened the menu. Try again.", title),
+        CloseChildTab::Failed(why) => olo_kit::tr!("“{}” wasn’t closed: {}.", title, why.trim().trim_end_matches('.')),
+        CloseChildTab::Unconfirmed(_) => olo_kit::tr!("“{}” may have closed: Rex couldn’t confirm it.", title),
+    };
+    // (The token was taken when the person chose: a newer action's
+    // feedback is never cleared by a late reply; Astra, BUG-1 2.)
+    feedback.say(&said);
+}
+
+/// What a row's Force Close came to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum CloseChildTab {
+    /// The whole window was asked to close.
+    Closed,
+    /// The row's snapshot is no longer the host's: what it named may be
+    /// gone, and its window another pane's.
+    Stale,
+    /// Rex refused the close, in its own words.
+    Failed(String),
+    /// Rex may have closed it and the answer was lost: the connection
+    /// or the protocol failed after the ask (Astra, BUG-1 5).
+    Unconfirmed(String),
+}
+
 /// Shared state protected by `olo_sync::Mutex` (never held across `.await`!).
 pub struct HubState {
     pub hosts: HashMap<String, HostRuntime>,
@@ -2794,6 +2834,11 @@ pub struct HubState {
     /// Monotonic generation per host for `follow_agents` so superseded
     /// followers can never overwrite or clear a newer follower's confirmation.
     agents_follow_gen: HashMap<String, u64>,
+    /// The identity of each host's agents snapshot that stands: given to
+    /// each full snapshot accepted, never reused (not even across a
+    /// follower's streams), so a row drawn from one is known to be from
+    /// the one that stands.
+    agents_snapshot: HashMap<String, u64>,
     /// Hosts with a fresh follower generation awaiting its first `Frame::Snapshot`
     /// (bounded by `NEW_PANE_OWNERSHIP_GRACE`).
     agents_snapshot_pending: HashMap<String, Instant>,
@@ -2960,6 +3005,13 @@ impl HostRuntime {
 }
 
 impl HubState {
+    pub(crate) fn child_tab_close_pin(&self, host_key: &str) -> Option<Arc<ChildTabClosePin>> {
+        if !self.agents_told.contains(host_key) {
+            return None;
+        }
+        Some(Arc::new(ChildTabClosePin { control: self.hosts.get(host_key)?.control.clone()?, snapshot: *self.agents_snapshot.get(host_key)? }))
+    }
+
     fn now(&self) -> Instant {
         #[cfg(test)]
         if let Some(t) = self.test_now {
@@ -3061,6 +3113,7 @@ impl HubState {
             subagents: crate::subagents::SubagentRegistry::default(),
             agents_told: HashSet::new(),
             agents_follow_gen: HashMap::new(),
+            agents_snapshot: HashMap::new(),
             agents_snapshot_pending: HashMap::new(),
             agent_states: HashMap::new(),
             desktop_screen_owners: HashMap::new(),
@@ -4374,6 +4427,7 @@ impl RexHub {
             subagents: crate::subagents::SubagentRegistry::default(),
             agents_told: HashSet::new(),
             agents_follow_gen: HashMap::new(),
+            agents_snapshot: HashMap::new(),
             agents_snapshot_pending: HashMap::new(),
             agent_states: HashMap::new(),
             desktop_screen_owners: HashMap::new(),
@@ -6095,6 +6149,87 @@ impl RexHub {
                 inner.ingest_session(&hk, &ctrl, &ep, v.payload, v.seq, &[]).await;
             }
         });
+    }
+
+    pub(crate) fn close_child_window(
+        &self,
+        host_key: &str,
+        session_id: &str,
+        window_id: &str,
+        pin: Arc<ChildTabClosePin>,
+        title: String,
+        feedback: crate::ui::Feedback,
+    ) -> tokio::task::JoinHandle<CloseChildTab> {
+        let (hk, sid, wid) = (host_key.to_owned(), session_id.to_owned(), window_id.to_owned());
+        let (inner, closing) = (self.inner.clone(), self.inner.clone());
+        let st = inner.state.lock().unwrap_or_else(|e| e.into_inner());
+        let stands = st.agents_told.contains(&hk)
+            && st.agents_snapshot.get(&hk) == Some(&pin.snapshot)
+            && st.hosts.get(&hk).is_some_and(|host| host.control.as_ref().is_some_and(|ctrl| ctrl.same_connection(&pin.control)));
+        let endpoint = st.hosts.get(&hk).and_then(|host| host.endpoint.clone());
+        // (The request is enqueued on the pinned connection while the lock
+        // that said the row still stands is held: a replacement snapshot
+        // can't slip between the check and the ask. Its answer is awaited
+        // outside the lock.)
+        let ask = if stands { pin.control.send_raw("session.close_window", Some(json!({ "session_id": sid, "window_id": wid }))).map_err(|e| e.to_string()) } else { Err(String::new()) };
+        let task = match ask {
+            Ok(reply) => {
+                let ctrl = pin.control.clone();
+                self.rt.spawn(async move {
+                    // (The answer is awaited whether or not an endpoint is
+                    // known: the request is on the wire, and a window that
+                    // was closed must not be called unclosed because this
+                    // side had nothing to refresh from.)
+                    let what = match reply.await {
+                        Ok(_) => {
+                            if let Some(ep) = endpoint
+                                && let Ok(view) = ctrl.session_view(&sid).await
+                            {
+                                closing.ingest_session(&hk, &ctrl, &ep, view.payload, view.seq, &[]).await;
+                            }
+                            CloseChildTab::Closed
+                        }
+                        // (A refusal in Rex's own words, falling back to its
+                        // code where it gave no words; anything else is an
+                        // answer lost on the way, and the window may be
+                        // gone: Astra, BUG-1 5 and 8.)
+                        Err(olo_rex_client::RexError::Api(e)) => {
+                            let why = if e.message.trim().is_empty() { e.code.clone() } else { e.message.clone() };
+                            CloseChildTab::Failed(why)
+                        }
+                        Err(e) => {
+                            tracing::warn!("Closing a child tab: the answer was lost: {e}");
+                            CloseChildTab::Unconfirmed(e.to_string())
+                        }
+                    };
+                    close_said(feedback, &title, &what);
+                    what
+                })
+            }
+            Err(why) if !why.is_empty() => self.rt.spawn(async move {
+                let what = CloseChildTab::Failed(why);
+                close_said(feedback, &title, &what);
+                what
+            }),
+            _ => self.rt.spawn(async move {
+                let what = CloseChildTab::Stale;
+                close_said(feedback, &title, &what);
+                what
+            }),
+        };
+        drop(st);
+        task
+    }
+
+    /// Whether the pin a row was drawn with still stands: the same full
+    /// snapshot, on the same connection, still the host's. A menu asks
+    /// this as it opens, so an item drawn in a follower gap is off
+    /// (Astra, BUG-1 8).
+    pub(crate) fn child_tab_close_pin_stands(&self, host_key: &str, pin: &ChildTabClosePin) -> bool {
+        let st = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        st.agents_told.contains(host_key)
+            && st.agents_snapshot.get(host_key) == Some(&pin.snapshot)
+            && st.hosts.get(host_key).is_some_and(|host| host.control.as_ref().is_some_and(|ctrl| ctrl.same_connection(&pin.control)))
     }
 
     /// Verify that `host_key` currently matches a live pinned `(host_instance_id, conn_id)` (Astra #1).
@@ -13309,19 +13444,26 @@ usage: olo sync PATH [--from-host | --to-host | --two-way] [--mirror] [--shallow
     /// superseded generations so an old follower can never strip a newer
     /// follower's `agents_told`. Returns `true` if `epoch` is still current.
     fn agents_follower_ended(&self, host_key: &str, epoch: u64) -> bool {
-        let (current, to_emit) = {
+        let (current, lost, to_emit) = {
             let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());
             if st.agents_follow_gen.get(host_key).copied() != Some(epoch) {
                 return false;
             }
             let was_minded: HashSet<BlockKey> = st.blocks.keys().filter(|bk| bk.host_key == host_key && st.is_minded_subagent(bk)).cloned().collect();
-            st.agents_told.remove(host_key);
+            let lost = st.agents_told.remove(host_key);
             st.agents_snapshot_pending.remove(host_key);
             let to_emit = Self::reconcile_locked(&mut st, host_key, &was_minded, true, false);
-            (true, to_emit)
+            (true, lost, to_emit)
         };
         for notice in to_emit {
             (self.notify)(notice);
+        }
+        // (Only where a snapshot actually stood: its rows' Force Close is
+        // off now, so draw them again. A host with no helper never told
+        // one, and a retry that told none must cost nothing at rest:
+        // Astra, BUG-1 6.)
+        if lost {
+            (self.notify)(HubNotice::StateChanged);
         }
         current
     }
@@ -13348,6 +13490,8 @@ usage: olo sync PATH [--from-host | --to-host | --two-way] [--mirror] [--shallow
                     }
                     st.agents_snapshot_pending.remove(host_key);
                     st.agents_told.insert(host_key.to_owned());
+                    let next = st.agents_snapshot.entry(host_key.to_owned()).or_insert(0);
+                    *next = next.wrapping_add(1);
                 }
                 Frame::Agent { agent } => {
                     let state = agent.state;

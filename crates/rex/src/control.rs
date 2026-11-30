@@ -160,8 +160,8 @@ pub struct ControlClient {
     /// said in the upgrade's answer (`olo_rex_link::VERSION`); 0 where
     /// the connection doesn't go through one.
     link: u32,
-    /// The number of the last request sent by [`Self::send_raw`]: the
-    /// last thing typed ([`Self::last_typed`]).
+    /// The number of the last thing typed ([`Self::last_typed`]): the
+    /// two input methods, never any other request ([`Self::send_raw`]).
     typed: Arc<AtomicU64>,
 }
 
@@ -444,10 +444,23 @@ impl ControlClient {
     /// otherwise this is for what has no order to keep, and for
     /// measuring (`tests/host.rs`).
     pub fn send_raw(&self, method: &str, payload: Option<Value>) -> Result<impl Future<Output = Result<RpcResult<Value>, RexError>> + Send + 'static + use<>, RexError> {
+        self.send_raw_typed(method, payload, false)
+    }
+
+    /// [`Self::send_raw`], saying whether this is typed: only the two
+    /// input methods are ([`Self::send_client_key`],
+    /// [`Self::send_terminal_write`]), and only they move the last
+    /// typed number ([`Self::last_typed`]). A window close, sent now on
+    /// the same connection, is not typing: were it counted, the helper's
+    /// word naming the last key would look stale and the prompt's
+    /// confirmation be lost (Astra, BUG-1 4).
+    fn send_raw_typed(&self, method: &str, payload: Option<Value>, typed: bool) -> Result<impl Future<Output = Result<RpcResult<Value>, RexError>> + Send + 'static + use<>, RexError> {
         let number = self.next_id.fetch_add(1, Ordering::Relaxed);
-        // (Said typed before it leaves: a word of the helper's that
-        // names an earlier one is of before this from here on.)
-        self.typed.fetch_max(number, Ordering::Relaxed);
+        if typed {
+            // (Said typed before it leaves: a word of the helper's that
+            // names an earlier one is of before this from here on.)
+            self.typed.fetch_max(number, Ordering::Relaxed);
+        }
         let id = number.to_string();
         let req = match payload {
             Some(p) => json!({ "type": "request", "id": id, "method": method, "payload": p }),
@@ -916,7 +929,7 @@ impl ControlClient {
     /// waited for apart ([`Self::send_raw`]): for a connection that
     /// [`Self::keeps_typing_in_order`].
     pub fn send_client_key(&self, session_id: &str, block_id: Option<&str>, key: &KeyEvent) -> Result<impl Future<Output = Result<RpcResult<Value>, RexError>> + Send + 'static + use<>, RexError> {
-        self.send_raw("client.key", Some(Self::key_payload(session_id, block_id, key, None)))
+        self.send_raw_typed("client.key", Some(Self::key_payload(session_id, block_id, key, None)), true)
     }
 
     pub async fn client_keymap(&self, actions: &[KeymapAction], defaults: &[KeymapLayer], overrides: &[KeymapLayer]) -> Result<RpcResult<KeymapResponse>, RexError> {
@@ -1001,7 +1014,7 @@ impl ControlClient {
     /// be waited for apart ([`Self::send_raw`], and why typing doesn't
     /// go this way).
     pub fn send_terminal_write(&self, session_id: &str, block_id: &str, data: &str) -> Result<impl Future<Output = Result<RpcResult<Value>, RexError>> + Send + 'static + use<>, RexError> {
-        self.send_raw("com.superlogical.terminal.write", Some(json!({ "session_id": session_id, "block_id": block_id, "args": { "data": data } })))
+        self.send_raw_typed("com.superlogical.terminal.write", Some(json!({ "session_id": session_id, "block_id": block_id, "args": { "data": data } })), true)
     }
 
     pub async fn terminal_resize(&self, session_id: &str, block_id: &str, columns: u16, rows: u16, cell_width_px: Option<u16>, cell_height_px: Option<u16>) -> Result<RpcResult<Value>, RexError> {

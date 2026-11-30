@@ -1,0 +1,364 @@
+#!/usr/bin/python3
+"""The real Activity popup's Force Close, in a Rex window of its own.
+
+  activity-close-check [--measure] [--expect-rejected] [PATH-TO-olo-rex]
+
+Starts a private Rex server and a headless `tsession` desktop, gives Rex a
+session whose lead tab has a child tab (with a sibling pane) and an agents
+snapshot that says so, then right-clicks the child's row in Activity and
+takes Force Close as a person would: synthetic input, the real popup, the
+real synthetic Enter. What a unit test can't reach is here: that the row
+the sidebar draws offers the item, that the right-click handler dispatches
+the choice through the production path, and that the window that closes is
+the child's and not a sibling's (Astra, BUG-1 6/7).
+
+The host's agents service is never asked: the helper this session runs
+(`olo-rex-link`) answers every service request with "no matching service
+record", and its follow wire holds one snapshot. The session, its HOME and
+its Rex server are this script's own (`OLO_POOL_PORT=0`).
+
+Before the close it opens the menu once while a replacement snapshot is
+on its way (the row's title changes in it, which the sidebar must draw
+before the choice: no sleep), and then chooses: the child must stay open
+and the window itself must say why ("the list changed since you opened the
+menu"), which a unit test cannot see. `--measure` reports Activity UI frame times (p50/p95), right-click to
+popup latency and idle CPU/wakeups (tools/dev/cost) instead of closing.
+`--expect-rejected` is the baseline's behaviour: the row offers Force Close,
+but the UI asks the agents service to stop the window and leaves it open;
+the check exits 0 when it sees that (and fails on a fixed build).
+
+PATH-TO-olo-rex defaults to target/debug/olo-rex.
+"""
+import importlib.machinery
+import importlib.util
+import json
+import os
+from pathlib import Path
+import socket
+import statistics
+import subprocess
+import sys
+import tempfile
+import time
+
+repo = Path(__file__).resolve().parent.parent.parent
+program = Path(next((a for a in sys.argv[1:] if not a.startswith("--")), repo / "target/debug/olo-rex")).resolve()
+measure = "--measure" in sys.argv
+if not program.is_file():
+    sys.exit(f"activity-close-check: no Rex binary at {program} (build it, or name one)")
+expect = "--expect-rejected" not in sys.argv
+if measure and not expect:
+    sys.exit("activity-close-check: --measure and --expect-rejected ask for different runs: pick one")
+mode = "measure" if measure else "close"
+name = f"bug1-cut-{mode}-{os.getpid()}"
+tsession = repo / "tools/dev/tsession"
+label = "Isolated preview"
+shell = "com.superlogical.terminal.shell"
+
+loader = importlib.machinery.SourceFileLoader("scratch_tsession", str(tsession))
+ts_api = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+loader.exec_module(ts_api)
+
+def until(what, read, period=0.025, seconds=10):
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        answer = read()
+        if answer:
+            return answer
+        time.sleep(period)
+    raise AssertionError(f"timed out waiting for {what}")
+
+def run(root):
+    runtime = root / "run"
+    runtime.mkdir(mode=0o700)
+    sock = root / "rex.sock"
+    endpoint = f"unix://{sock}"
+    rex_args = ["/usr/bin/rex", f"--server={endpoint}", "--autostart=false"]
+    env = {
+        "PATH": "/usr/bin:/bin", "SHELL": "/bin/sh", "HOME": str(root),
+        "XDG_RUNTIME_DIR": str(runtime), "XDG_CACHE_HOME": str(root / "cache"),
+        "XDG_STATE_HOME": str(root / "state"), "XDG_CONFIG_HOME": str(root / "config"),
+        "REX_SERVER_SOCKET": str(sock), "OLO_REX_AGENTS_DIR": str(root / "agents"),
+        "OLO_POOL_PORT": "0", "OLO_POOL_PROXY_PORT": "0",
+    }
+    # Use the normal follow wire and refuse every service-side stop. The
+    # Activity popup must send the ordinary Rex RPC for the visible child.
+    subprocess.run(["cp", "--reflink=always", program, root / "olo-rex"], timeout=20, check=True)
+    helper = root / "olo-rex-link"
+    helper.write_text("""#!/usr/bin/python3
+import json, pathlib, sys, time
+root = pathlib.Path(__file__).parent
+if sys.argv[1:] == ["agent", "follow"]:
+    # (One snapshot, then as many more as the check asks for, each with a
+    # cursor of its own: a replacement the check can time.)
+    frame = json.loads((root / "snapshot.json").read_text())
+    print(json.dumps(frame), flush=True)
+    seen = 0
+    while True:
+        time.sleep(0.02)
+        try:
+            want = int((root / "snapshot-now").read_text().strip())
+        except (OSError, ValueError):
+            continue
+        while seen < want:
+            seen += 1
+            replacement = root / "snapshot-next.json"
+            if replacement.exists():
+                frame = json.loads(replacement.read_text())
+            frame["cursor"] = seen
+            print(json.dumps(frame), flush=True)
+            (root / "snapshot-sent").write_text(str(seen))
+elif sys.argv[1:3] == ["agent", "request"]:
+    request = json.loads(sys.stdin.readline())
+    if request["op"] == "stop":
+        (root / "service-stop").write_text(json.dumps(request))
+    print(json.dumps(dict(ok=False, code=1, stderr="there is no matching service record")))
+""")
+    helper.chmod(0o755)
+    server = subprocess.Popen([*rex_args, "server", "run", "--listen", endpoint, "--restore=false", "--state-dir", str(root / "rex-state")],
+                              env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    def rex(method, **data):
+        command = subprocess.run([*rex_args, "api", "call", method, json.dumps(data)], env=env, capture_output=True, text=True, timeout=8, check=True)
+        return json.loads(command.stdout)
+
+    def ts(method, *args):
+        command = subprocess.run(["/usr/bin/python3", "-BI", tsession, method, name, *map(str, args)], capture_output=True, text=True, timeout=38)
+        if command.returncode:
+            raise RuntimeError(f"tsession {method}: {command.stdout}{command.stderr}")
+        return command.stdout
+
+    def win(pid=None):
+        windows = (fast_ipc({"type": "list_windows"}) or {}).get("windows") or []
+        return next((w for w in windows
+                     if w["pid"] == pid or (pid is None and w.get("app_id") in ("olo.rex", "olo-rex", "com.olo.rex"))), None)
+
+    def reply_line(connection, deadline, limit=1 << 20):
+        # (One line, at most `limit` bytes, within the exchange's absolute
+        # deadline: a peer that sends a byte at a time can't hold the
+        # check, and one that never ends its line can't grow it without
+        # bound.)
+        data = b""
+        while not data.endswith(b"\n"):
+            if len(data) >= limit:
+                raise ValueError("a reply over the limit")
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError("no reply")
+            connection.settimeout(remaining)
+            chunk = connection.recv(min(4096, limit - len(data)))
+            if not chunk:
+                break
+            data += chunk
+        return data
+
+    def ipc_line(path, data, seconds=2.0):
+        # (One deadline for connect, send and read: a listener that stops
+        # accepting, or a socket whose backlog is full, can't hold the
+        # check past it.)
+        deadline = time.monotonic() + seconds
+        with socket.socket(socket.AF_UNIX) as connection:
+            connection.settimeout(max(0.0, deadline - time.monotonic()))
+            connection.connect(str(path))
+            connection.sendall(json.dumps(data).encode() + b"\n")
+            return reply_line(connection, deadline)
+
+    def fast_ipc(data):
+        try:
+            line = ipc_line(ts_api.load_env(name)["OLO_SOCKET"], data)
+            return json.loads(line) if line else None
+        except (OSError, ValueError, TimeoutError):
+            return None
+
+    def query(pid, data):
+        try:
+            line = ipc_line(runtime / f"olo-menus-{pid}.sock", data)
+            return json.loads(line) if line else []
+        except (OSError, ValueError, TimeoutError):
+            return []
+
+    def item(pid, text, role):
+        return next((node for tree in query(pid, {"tree": True}) for node in tree.get("nodes", [])
+                     if node.get("name") == text and node["role"] == role), None)
+
+    def add_window(session, title):
+        return rex("session.new_window", session_id=session, window_label=title,
+                   layout={"block": {"flavor": shell, "options": {"command": ["/bin/sleep", "300"]}}})
+
+    started = False
+    try:
+        until("the private Rex server", sock.exists)
+        session = rex("session.create", label="Scratch Rex")["session_id"]
+        lead = add_window(session, "Fixture lead")
+        child = add_window(session, "Fixture child tab")
+        anchor = child["block_ids"][0]
+        rex("session.new_split", session_id=session, anchor_id=anchor, direction="horizontal", side="after",
+            layout={"block": {"flavor": shell, "label": "Sibling", "options": {"command": ["/bin/sleep", "300"]}}})
+        children = [(child, label)]
+        for index in range(24 if measure else 0):
+            title = f"Fixture preview {index:02}"
+            children.append((add_window(session, f"Tab {index:02}"), title))
+        agents = [dict(id=f"sa-{i}", name=title, host_key="", session_id=session,
+                       window_id=w["window_id"], block_id=w["block_ids"][0],
+                       parent_window_id=lead["window_id"], parent_block_id=lead["block_ids"][0],
+                       cli="command", model="", effort="", title=title, state="working", command=["sleep", "300"])
+                  for i, (w, title) in enumerate(children)]
+        (root / "snapshot.json").write_text(json.dumps({"t": "snapshot", "proto": 1, "cursor": 0, "agents": agents}))
+        # (Cleanup is due before the start is tried: a start that makes its
+        # private bus and then fails still has one to stop.)
+        started = True
+        print(ts("start", "1600x1200", "--scale", "1", "--light").strip(), flush=True)
+        metadata = json.loads((Path("/var/tmp/olo-dev") / name / "env.json").read_text())
+        config = Path(metadata["XDG_CONFIG_HOME"]) / "olo"
+        (config / "rex.json").write_text(json.dumps({"sidebar_mode": "Activity", "activity_include_idle": True}))
+        display = metadata["WAYLAND_DISPLAY"]
+        (runtime / display).symlink_to(Path(metadata["XDG_RUNTIME_DIR"]) / display)
+        ts_api.RUNTIME = str(runtime)
+        launch = {key: value for key, value in env.items() if key not in ("PATH", "XDG_CONFIG_HOME")}
+        ts("run", *(f"{key}={value}" for key, value in launch.items()), root / "olo-rex", "--session", "local", session)
+        window = until("Rex's headless window", win)
+        pid = window["pid"]
+        row = until("the actual child Activity row", lambda: item(pid, label, "ListItem"))
+        # (A window that has just started may not be listed, or have no
+        # content rect yet, or one of its sides not positive: all pending.)
+        def content():
+            window = win(pid)
+            rect = (window or {}).get("content") or {}
+            return rect if rect.get("width", 0) > 0 and rect.get("height", 0) > 0 else None
+
+        coords = until("the window's content", content)
+        x = round(coords["x"] + row["x"] + min(110, row["width"] / 2))
+        y = round(coords["y"] + row["y"] + row["height"] / 2)
+
+        def popup():
+            return next((p for p in (win(pid) or {}).get("popups", []) if p["height"] > 80), None)
+
+        def dismissed():
+            # (A window the compositor doesn't list this moment is pending,
+            # not proof that the popup closed.)
+            window = win(pid)
+            return window is not None and not any(p["height"] > 80 for p in window.get("popups", []))
+
+        def synth(*events):
+            return fast_ipc({"type": "synthetic", "events": list(events)})
+
+        if measure:
+            ts("click", x, y)
+            synth({"type": "move", "x": x, "y": y})
+            time.sleep(0.15)
+            idle = subprocess.run(["/usr/bin/python3", repo / "tools/dev/cost", str(pid), "5", "--json"], env=env,
+                                  capture_output=True, text=True, timeout=10, check=True)
+            print("idle:", json.loads(idle.stdout)["total"], flush=True)
+            samples = []
+            for i in range(29):
+                if i == 4:
+                    query(pid, {"frames": True})
+                start = time.monotonic_ns()
+                synth({"type": "button", "button": 0x111, "pressed": True})
+                until("Activity popup placement", popup, period=0.001, seconds=3)
+                elapsed = (time.monotonic_ns() - start) / 1000
+                synth({"type": "button", "button": 0x111, "pressed": False})
+                ts("key", 1)  # menu Escape that was verified in menu.rs
+                until("popup dismissal", dismissed, period=0.002, seconds=3)
+                if i >= 4:
+                    samples.append(round(elapsed))
+                time.sleep(0.045)
+            title = until("the window's title", lambda: (w := win(pid)) and w.get("title"))
+            seen = query(pid, {"frames": True})
+            marks = [m["ui_us"] for w in seen if w["title"] == title for m in w.get("marks", [])]
+            def stat(values):
+                return {"n": len(values), "p50_us": statistics.median(values), "p95_us": sorted(values)[round((len(values)-1)*0.95)]}
+            print("Activity UI frames:", stat(marks))
+            print("right-click to popup:", stat(samples))
+            return
+
+        def open_menu(title=label):
+            fresh = until("the actual child Activity row", lambda: item(pid, title, "ListItem"))
+            where = until("the window's content", content)
+            mx = round(where["x"] + fresh["x"] + min(110, fresh["width"] / 2))
+            my = round(where["y"] + fresh["y"] + fresh["height"] / 2)
+            synth({"type": "move", "x": mx, "y": my - 45})
+            synth({"type": "move", "x": mx, "y": my},
+                  {"type": "button", "button": 0x111, "pressed": True})
+            close = until("Force Close Tab in the real popup (button held)", lambda: item(pid, "Force Close Tab", "MenuItem"))
+            synth({"type": "button", "button": 0x111, "pressed": False})
+            return close
+
+        def take_close():
+            for _ in range(12):
+                node = item(pid, "Force Close Tab", "MenuItem")
+                assert node is not None, "the child menu disappeared"
+                if node.get("selected"):
+                    break
+                ts("key", 103)  # Up wraps from no selection to the last item
+            assert item(pid, "Force Close Tab", "MenuItem")["selected"]
+            ts("key", 28)  # Enter takes the selected item
+            until("the chosen popup to close", dismissed)
+
+        def live():
+            return {w["window_id"] for w in rex("session.view", session_id=session)["windows"]}
+
+        if not expect:
+            close = open_menu()
+            assert close["enabled"], close
+            take_close()
+            stopped = json.loads(until("the obsolete service call", lambda: (root / "service-stop").read_text() if (root / "service-stop").exists() else None))
+            assert stopped["op"] == "stop", stopped
+            assert stopped["session"] == session, stopped
+            assert stopped["args"][0] == child["window_id"], stopped
+            assert "--force" in stopped["args"] and "--tree" not in stopped["args"], stopped
+            windows = live()
+            assert child["window_id"] in windows and lead["window_id"] in windows, "the baseline unexpectedly closed a window"
+            print("PASS (baseline): the UI asked the service to stop", stopped, "and left both windows open")
+            return
+
+        # (The row's snapshot is replaced while its menu is open: the
+        # window stays, and the window itself says why.)
+        close = open_menu()
+        assert close["enabled"], close
+        moved = f"{label} · moved"
+        replacement = json.loads((root / "snapshot.json").read_text())
+        for agent in replacement["agents"]:
+            if agent["name"] == label:
+                agent["name"] = moved
+                agent["title"] = moved
+        (root / "snapshot-next.json").write_text(json.dumps(replacement))
+        (root / "snapshot-now").write_text("1")
+        until("the replacement snapshot to be served", lambda: (root / "snapshot-sent").exists() and (root / "snapshot-sent").read_text().strip() == "1")
+        # (The workspace has consumed it once it draws the new title: the
+        # open menu's pin is stale from that moment on.)
+        until("the replaced row in the sidebar", lambda: item(pid, moved, "ListItem"))
+        take_close()
+        assert child["window_id"] in live(), "a stale row closed the child"
+        text = until("the window's own word why", lambda: next((n.get("name") for tree in query(pid, {"tree": True}) for n in tree.get("nodes", [])
+                                                               if "wasn’t closed" in str(n.get("name", ""))), None))
+        assert "list changed" in text, text
+
+        # (A menu opened now stands: its close goes through, and the
+        # sibling pane's window goes with it, the lead's alone surviving.)
+        close = open_menu(moved)
+        assert close["enabled"], close
+        take_close()
+        until("the whole child window to close", lambda: child["window_id"] not in live())
+        assert lead["window_id"] in live(), "the lead window closed"
+        assert not (root / "service-stop").exists(), "Force Close tried the agents service"
+        print("PASS: the real Activity popup refused a stale row in its own window, then closed the child, leaving the lead window")
+    finally:
+        try:
+            if started:
+                ts("stop")
+        finally:
+            server.terminate()
+            try:
+                server.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                server.kill()
+                server.wait(timeout=5)
+
+def main():
+    with tempfile.TemporaryDirectory(prefix="olo-activity-close-", dir="/var/tmp") as scratch:
+        with tempfile.TemporaryDirectory(prefix="gui-", dir=scratch) as folder:
+            run(Path(folder))
+
+if __name__ == "__main__":
+    main()

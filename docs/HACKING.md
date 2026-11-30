@@ -400,6 +400,17 @@ message):
   libinput on its own thread
   (Preferences ▸ Performance ▸ Scheduler ▸ Pointer) the pointer keeps moving meanwhile ("The pointer
   on a thread of its own").
+* `tools/dev/activity-close-check [--measure] [--expect-rejected]
+  [PATH-TO-olo-rex]`: the real Activity popup's Force Close in a headless
+  Rex window of its own (a private Rex server, its own `tsession`, a
+  child tab with a sibling pane, a mock follow wire, synthetic
+  right-click and Enter). It covers what `hub/agents_tests.rs` can't:
+  that the row the sidebar draws offers the item, and that the
+  production handler closes the child's window and not a sibling's.
+  `--measure` reports Activity frame times, the right-click's latency
+  and idle CPU (the numbers a change on that path needs);
+  `--expect-rejected` is the old behaviour (the UI asks the agents
+  service and leaves the window open), for a baseline build.
 * `tools/dev/bench` (every app's frames against the budget; `--env
   K=V` gives every app a switch, to compare without a rebuild, as
   `--env OLO_EXACT_PATHS=0`),
@@ -33918,9 +33929,28 @@ connected to, is off). The port a pane's program listens on and
   (`Stop N Subagents…`, counted for one too, "Stop 1 Subagent…", apart
   from a child's own `Stop Subagent`; a child: `Stop Subagent`, `Stop
   Subagent & Children`, `Force Close Tab`: a child's act at once, so a
-  slip of one row from a view item must not be one of them). While a
-  row's menu is open on a row that isn't the selected one, the selection
-  is drawn in the panel's neutral tint and only the menu's row has the
+  slip of one row from a view item must not be one of them). A child's
+  **Force Close Tab** sends the ordinary Rex window-close request on the
+  connection captured with the row, and only while the agents snapshot
+  that row was drawn from still stands: each full snapshot the host's
+  follower accepts has an identity of its own, the row keeps it, and a
+  close is refused when that snapshot was replaced (a stream's
+  replacement snapshot included), when the follower's stream was lost,
+  or when the host's control connection was replaced. Incremental
+  `Agent` and `Gone` frames keep the identity. The request is enqueued
+  on the captured connection under the same lock that checks the pin,
+  so a replacement can't slip between the check and the ask; its answer
+  is awaited outside the lock. The item is off when the row's pin no
+  longer stands (the menu asks as it opens), and a refused close says
+  why in the window the menu was in (its own user-action feedback), never
+  silently and never in whichever window is in front by then: a refusal in
+  Rex's words, or, where the answer was lost on the way (a transport or
+  protocol failure after the ask), that Rex couldn't confirm the close (the
+  window may be gone). The feedback token is taken as the person chooses and
+  carried into the reply, so a late answer never clears a newer action's
+  feedback. While a row's
+  menu is open on a row that isn't the selected one, the selection is
+  drawn in the panel's neutral tint and only the menu's row has the
   blue (its 1-point outline): two rows highlighted read as one choice
   (`activity_row_ground`). The two
   settings are the tab menu's along the top (`RexHub::set_help`,
@@ -35207,6 +35237,25 @@ agents through the night, could not move to it.
   The answer has `ended` (all of them) and `programs` (each: `id`,
   `name`, `pid`, `ended`), and in words says which still runs, with its
   pid. `--keep-tab` only interrupts: its program goes on, said at once.
+  If closing the tab fails, Stop and a registered start's rollback use
+  a complete inventory of the requested Rex session or confirm that the
+  session is gone. A sibling pane can keep the window alive
+  after its agent's terminal closes. The lifecycle checks use the
+  terminal's exact block-to-window mapping. An inventory that
+  contradicts itself is no proof of anything: a supplied
+  `active_window_id` its `windows` array doesn't list, a layer's
+  `layout` naming a block its `blocks` array doesn't hold (or naming one
+  twice), a layout node that is both a leaf and a split, neither, or a
+  split missing a branch, or a window's
+  `focused_block_id`/`zoomed_block_id` naming a block it doesn't hold
+  makes the reading unknown (never "gone", so a live child is kept).
+  `"split": null` on a leaf is how the desktop's own `LayoutNode` writes
+  an absent split, so it is valid. A presence check reads and answers
+  without publishing its reading; an ordinary refresh keeps what it read
+  at once. Two overlapping reads can still install out of order (BUG-18
+  in `docs/TODO.md`). A response
+  frame with neither a payload nor an error is no answer: a malformed
+  close acknowledgement must not count as a close.
 - *One agent for one prompt, and a watch that goes on* (`agentd/
   client.rs`, `one_shot` and `follow_watch`; the ShiftUp lead's items
   36 and 38, 2026-11-27, with Ben's words through them: "ergonomics

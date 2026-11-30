@@ -4734,6 +4734,33 @@ above is of the days before). What met:
   `tools/dev/agent-board`) discover `session_id` and `window_id` from
   `rex block inspect "$REX_BLOCK" --json` rather than requiring
   `REX_SESSION`.
+- `tools/dev/agents ensure-boards` audits Claude, Codex and Antigravity
+  children. A Standup pane added to a command tab can hold that tab
+  open after the command exits. An agent's board stays with its
+  transcript until its tab closes.
+- A scratch Rex probe of `session.view` after its last window closed
+  returned the session ID and revision with the `windows` field
+  omitted. A failed close still treats an omitted array as unknown.
+  A successful close of the requested window or a complete inventory
+  confirming absence supplies the proof.
+- `tools/dev/activity-close-check` is the live half of the Activity
+  Force Close: a real popup, a real synthetic click and Enter, a stale
+  row refused in the window's own word, and then a close that takes the
+  child's window (the sibling pane is inside it) while the lead's window
+  survives. The replacement snapshot changes the row's title and the
+  check waits for the sidebar to draw it before choosing (no sleep). It
+  needs a built `olo-rex` (dev is enough) and runs in its own `/var/tmp`
+  folder; `--measure` prints the Activity frame times,
+  the right-click's latency and idle CPU; `--expect-rejected` is a
+  baseline build's behaviour (it asks the agents service and leaves the
+  window open) and exits 0 when it sees it.
+- `tools/dev/agents-check` runs green from a builder's own shell: the
+  fixtures that call the front door in process (`resume`, `investigate`,
+  `look`, `start_minder`, `ensure-boards`) each run inside `as_lead()`,
+  which takes `OLO_SUBAGENT`/`OLO_MINDER` out for that fixture and puts
+  them back after it (a fixture that needs one sets it itself, inside).
+  Before, the fixture that checked a review dry run put the caller's
+  back and every later in-process front-door call refused.
 
 **Checking `website/` as a phone sees it** (2026-11-29, the website's fix for iPhones; `website/tools/check-mobile.mjs`):
 - A phone lays the whole page out as wide as its widest thing: one grid

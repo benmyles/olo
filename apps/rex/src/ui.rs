@@ -36,7 +36,7 @@ use crate::{
     attention::{Attention, Target},
     bridge,
     copy_mode::{CopyMode, CopyModeAction},
-    hub::{BlockKey, HostConnState, HubNotice, RexHub},
+    hub::{BlockKey, ChildTabClosePin, CloseChildTab, HostConnState, HostPin, HubNotice, HubState, RexHub},
     keymap::{self, KeyMatch, KeymapEngine},
     links::{self, LinkTarget},
     overlays::{self, ActiveOverlay, JumpTarget},
@@ -979,7 +979,7 @@ pub struct Feedback {
 }
 
 impl Feedback {
-    fn start(window: WinId) -> Self {
+    pub(crate) fn start(window: WinId) -> Self {
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
         let out = Self { window, serial: NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed) };
         out.send(WinMsg::StartFeedback(out.serial));
@@ -5943,40 +5943,7 @@ impl RexWindow {
                             if is_child || mode != SidebarMode::Activity {
                                 continue;
                             }
-                            let descendants = st.subagents.descendants_tree(&h.key, &v.session_id, &w.window_id, &live);
-                            let mut children_items: Vec<NativeChildItem> = Vec::with_capacity(descendants.len());
-                            for (d_idx, trow) in descendants.iter().enumerate() {
-                                let child_bk = BlockKey { host_key: h.key.clone(), session_id: v.session_id.clone(), block_id: trow.entry.block_id.clone() };
-                                let command = !trow.entry.cli.is_agent();
-                                let (act, running, detail) = if command {
-                                    (AgentActivity::Idle, true, trow.entry.what())
-                                } else if let Some(br) = st.blocks.get(&child_bk) {
-                                    let g = br.lock().unwrap_or_else(|e| e.into_inner());
-                                    let live_msg = g.program_statuses.first().and_then(|r| r.msg.clone().or_else(|| r.title.clone()));
-                                    let detail = match live_msg {
-                                        Some(msg) if !msg.trim().is_empty() => format!("{} · {}", trow.entry.cli.chrome_name(), msg.trim()),
-                                        _ => trow.entry.what(),
-                                    };
-                                    (g.agent_activity, g.runs_agent() || g.agent_activity != AgentActivity::Idle, detail)
-                                } else {
-                                    (AgentActivity::Idle, false, trow.entry.what())
-                                };
-                                let child_screens = resolved_screens.as_ref().and_then(|r| r.by_owner.get(&child_bk)).cloned().unwrap_or_default();
-                                let has_children = descendants.get(d_idx + 1).is_some_and(|next| next.depth > trow.depth) || !child_screens.is_empty();
-                                let help = crate::hub::help_of(&child_bk);
-                                children_items.push(NativeChildItem {
-                                    row: trow.clone(),
-                                    bk: child_bk,
-                                    act,
-                                    detail,
-                                    running,
-                                    command,
-                                    help,
-                                    has_children,
-                                    screens: child_screens,
-                                    ancestor_only: false,
-                                });
-                            }
+                            let mut children_items = activity_children_for_window(&st, &h.key, &v.session_id, w, &live, resolved_screens.as_deref());
 
                             let agents_here = w
                                 .all_blocks()
@@ -5992,9 +5959,9 @@ impl RexWindow {
                             let mut attached_children = false;
                             let child_target_bid: Option<String> = (!children_items.is_empty())
                                 .then(|| {
-                                    descendants
+                                    children_items
                                         .iter()
-                                        .find_map(|d| d.entry.parent_block_id.as_deref())
+                                        .find_map(|d| d.row.entry.parent_block_id.as_deref())
                                         .filter(|pid| w.all_blocks().any(|b| b.block_id == *pid))
                                         .or_else(|| {
                                             w.all_blocks().find_map(|b| {
@@ -6618,11 +6585,9 @@ impl RexWindow {
 
                             let child_bk_click = child.bk.clone();
                             let child_bk_fold = child.bk.clone();
-                            let child_bk_menu = child.bk.clone();
-                            let child_wid_menu = child.row.entry.window_id.clone();
-                            let child_minds = child.row.entry.is_shared_minder();
                             let child_title = child.row.entry.display_title();
                             let child_help = child.help.clone();
+                            let menu_row = ChildMenuRow::from(child);
                             let viewing_child_tr = matches!(&active_view, Some(crate::activity_watch::ViewTarget::PaneTranscript { bk, .. }) if bk == &child.bk);
                             let sub_selected = !child.ancestor_only && (shown.as_ref() == Some(&child.bk) || active_in_folded_child);
                             let sub_menu_key = format!("sub:{}", child.row.entry.id);
@@ -6648,118 +6613,22 @@ impl RexWindow {
                                     cx.msg_with(move |_: &()| WinMsg::ToggleActivityFold(child_bk_fold.clone())),
                                 )
                                 .on_mouse_down(MouseButton::Right, move |e, cx| {
-                                    let bk = child_bk_menu.clone();
-                                    let wid = child_wid_menu.clone();
-                                    let title = child_title.clone();
-                                    let minds = child_minds;
-                                    let child_has_agents = minds && the_hub().minder_and_its_agents(&bk.host_key, &bk.session_id, &wid).len() > 1;
                                     let fold_word = fold_label(child_has_sub_kids, child_has_screens, child_expanded);
-                                    // (What ends it, together, last.)
-                                    let mut menu = agent_row_menu("sub", viewing_child_tr, &child_help, tracker_pin.is_some(), fold_word)
-                                        .separator()
-                                        .item(if minds { "Stop Minder…" } else { "Stop Subagent" }, "sub.stop");
-                                    if (minds && child_has_agents) || (!minds && child_has_sub_kids) {
-                                        menu = menu.item(if minds { "Stop Minder & Its Subagents…" } else { "Stop Subagent & Children" }, "sub.stop_tree");
-                                    }
-                                    menu = menu.item("Force Close Tab", "sub.force_stop");
+                                    let (mut menu, close_tab) = activity_child_menu(the_hub(), &menu_row, viewing_child_tr, tracker_pin.is_some(), fold_word, child_has_sub_kids);
                                     menu::resolve(std::slice::from_mut(&mut menu), true);
                                     if let Some(slot) = wins().map.get(&win_id) {
                                         slot.handle.messenger().send(WinMsg::SetContextMenuRow(Some(sub_menu_key.clone())));
                                     }
                                     let menu_at = row_menu_at(cx.listener_bounds(), e.position);
+                                    // (Astra #1: the host pin and the row's snapshot are the ones
+                                    // captured when the row was drawn, never a replacement's.)
+                                    let choice = ActivityChildCommand::for_row(&menu_row, close_tab, host_pin, tracker_pin, win_id);
                                     menu::context_menu_then(
                                         cx,
                                         menu,
                                         menu_at,
-                                        move |cmd, _| match cmd {
-                                            "sub.terminal" => {
-                                                if let Some(slot) = wins().map.get(&win_id) {
-                                                    slot.handle.messenger().send(WinMsg::FocusBlock(bk.clone()));
-                                                }
-                                            }
-                                            "sub.transcript" => {
-                                                if let Some(slot) = wins().map.get(&win_id) {
-                                                    slot.handle.messenger().send(WinMsg::OpenPaneTranscript(bk.clone(), title.clone()));
-                                                }
-                                            }
-                                            "sub.open_in_tracker" if tracker_pin.is_some() => {
-                                                open_block_in_tracker(the_hub(), &bk, crate::hub::HostPin::MustMatch(tracker_pin));
-                                            }
-                                            "sub.copy_ref" => copy_agent_reference(win_id, &bk, &title),
-                                            "sub.keep_going" => {
-                                                the_hub().set_help(&bk, |h| h.keep_going = !h.keep_going);
-                                            }
-                                            "sub.auto_approve" => {
-                                                toggle_auto_approve(the_hub(), &bk, &title);
-                                            }
-                                            "sub.toggle_fold" => {
-                                                if let Some(slot) = wins().map.get(&win_id) {
-                                                    slot.handle.messenger().send(WinMsg::ToggleActivityFold(bk.clone()));
-                                                }
-                                            }
-                                            "sub.stop" if minds => {
-                                                // Astra #1: use `host_pin` captured with the row when building
-                                                // the menu (never re-reading a replacement host at click time).
-                                                if let Some(slot) = wins().map.get(&win_id) {
-                                                    slot.handle.messenger().send(WinMsg::ConfirmStopMinder {
-                                                        host_key: bk.host_key.clone(),
-                                                        host_pin,
-                                                        session_id: bk.session_id.clone(),
-                                                        window_id: wid.clone(),
-                                                        title: title.clone(),
-                                                        with_agents: false,
-                                                    });
-                                                }
-                                            }
-                                            "sub.stop" => {
-                                                if let Some(slot) = wins().map.get(&win_id) {
-                                                    slot.handle.messenger().send(WinMsg::StopSubagent {
-                                                        host_key: bk.host_key.clone(),
-                                                        host_pin,
-                                                        session_id: bk.session_id.clone(),
-                                                        window_id: wid.clone(),
-                                                        force: false,
-                                                        tree: false,
-                                                    });
-                                                }
-                                            }
-                                            "sub.stop_tree" if minds => {
-                                                if let Some(slot) = wins().map.get(&win_id) {
-                                                    slot.handle.messenger().send(WinMsg::ConfirmStopMinder {
-                                                        host_key: bk.host_key.clone(),
-                                                        host_pin,
-                                                        session_id: bk.session_id.clone(),
-                                                        window_id: wid.clone(),
-                                                        title: title.clone(),
-                                                        with_agents: true,
-                                                    });
-                                                }
-                                            }
-                                            "sub.stop_tree" => {
-                                                if let Some(slot) = wins().map.get(&win_id) {
-                                                    slot.handle.messenger().send(WinMsg::StopSubagent {
-                                                        host_key: bk.host_key.clone(),
-                                                        host_pin,
-                                                        session_id: bk.session_id.clone(),
-                                                        window_id: wid.clone(),
-                                                        force: false,
-                                                        tree: true,
-                                                    });
-                                                }
-                                            }
-                                            "sub.force_stop" => {
-                                                if let Some(slot) = wins().map.get(&win_id) {
-                                                    slot.handle.messenger().send(WinMsg::StopSubagent {
-                                                        host_key: bk.host_key.clone(),
-                                                        host_pin,
-                                                        session_id: bk.session_id.clone(),
-                                                        window_id: wid.clone(),
-                                                        force: true,
-                                                        tree: false,
-                                                    });
-                                                }
-                                            }
-                                            _ => {}
+                                        move |cmd, _| {
+                                            choice.run(the_hub(), cmd);
                                         },
                                         move |_| {
                                             if let Some(slot) = wins().map.get(&win_id) {
@@ -11407,9 +11276,10 @@ fn sidebar_activity_row(
 
 /// Live native child-tab subagent row rendered inside the Activity sidebar tree.
 #[derive(Clone)]
-struct NativeChildItem {
-    row: crate::subagents::TreeRow,
+pub(crate) struct NativeChildItem {
+    pub(crate) row: crate::subagents::TreeRow,
     bk: BlockKey,
+    close_pin: Option<Arc<ChildTabClosePin>>,
     act: AgentActivity,
     detail: String,
     running: bool,
@@ -11422,6 +11292,187 @@ struct NativeChildItem {
     screens: Vec<crate::activity_screens::ActivityScreenItem>,
     /// True when shown only as a muted ancestor on the way to a matched child or screen.
     ancestor_only: bool,
+}
+
+fn activity_child_items(
+    st: &HubState,
+    host_key: &str,
+    session_id: &str,
+    descendants: &[crate::subagents::TreeRow],
+    screens: Option<&crate::activity_screens::ResolvedActivityScreens>,
+) -> Vec<NativeChildItem> {
+    if descendants.is_empty() {
+        return Vec::new();
+    }
+    let close_pin = st.child_tab_close_pin(host_key);
+    let mut items = Vec::with_capacity(descendants.len());
+    for (index, row) in descendants.iter().enumerate() {
+        let bk = BlockKey { host_key: host_key.to_owned(), session_id: session_id.to_owned(), block_id: row.entry.block_id.clone() };
+        let command = !row.entry.cli.is_agent();
+        let (act, running, detail) = if command {
+            (AgentActivity::Idle, true, row.entry.what())
+        } else if let Some(br) = st.blocks.get(&bk) {
+            let g = br.lock().unwrap_or_else(|e| e.into_inner());
+            let live_msg = g.program_statuses.first().and_then(|r| r.msg.clone().or_else(|| r.title.clone()));
+            let detail = match live_msg {
+                Some(msg) if !msg.trim().is_empty() => format!("{} · {}", row.entry.cli.chrome_name(), msg.trim()),
+                _ => row.entry.what(),
+            };
+            (g.agent_activity, g.runs_agent() || g.agent_activity != AgentActivity::Idle, detail)
+        } else {
+            (AgentActivity::Idle, false, row.entry.what())
+        };
+        let screens = screens.and_then(|r| r.by_owner.get(&bk)).cloned().unwrap_or_default();
+        let has_children = descendants.get(index + 1).is_some_and(|next| next.depth > row.depth) || !screens.is_empty();
+        let help = crate::hub::help_of(&bk);
+        items.push(NativeChildItem { row: row.clone(), bk, close_pin: close_pin.clone(), act, detail, running, command, help, has_children, screens, ancestor_only: false });
+    }
+    items
+}
+
+/// The facts a child row's menu and its choices are made from, owned so
+/// the right-click handler holds nothing borrowed from the frame.
+pub(crate) struct ChildMenuRow {
+    pub(crate) bk: BlockKey,
+    pub(crate) window_id: String,
+    pub(crate) title: String,
+    pub(crate) help: crate::agent::Help,
+    pub(crate) minds: bool,
+    pub(crate) close_pin: Option<Arc<ChildTabClosePin>>,
+}
+
+impl From<&NativeChildItem> for ChildMenuRow {
+    fn from(child: &NativeChildItem) -> Self {
+        Self {
+            bk: child.bk.clone(),
+            window_id: child.row.entry.window_id.clone(),
+            title: child.row.entry.display_title(),
+            help: child.help.clone(),
+            minds: child.row.entry.is_shared_minder(),
+            close_pin: child.close_pin.clone(),
+        }
+    }
+}
+
+/// The child rows Activity draws under one of a session's tabs: the
+/// sidebar's own per-window step (the live popup check drives it through
+/// the real window).
+pub(crate) fn activity_children_for_window(
+    st: &HubState,
+    host_key: &str,
+    session_id: &str,
+    window: &olo_rex_client::WindowView,
+    live: &HashSet<String>,
+    screens: Option<&crate::activity_screens::ResolvedActivityScreens>,
+) -> Vec<NativeChildItem> {
+    let descendants = st.subagents.descendants_tree(host_key, session_id, &window.window_id, live);
+    activity_child_items(st, host_key, session_id, &descendants, screens)
+}
+
+/// The Force Close Tab item of a child row's menu: the snapshot the row
+/// was drawn from, and the name to say if nothing closes.
+#[derive(Clone)]
+pub(crate) struct ForceCloseChildTab {
+    pin: Option<Arc<ChildTabClosePin>>,
+    title: String,
+}
+
+impl ForceCloseChildTab {
+    const COMMAND: &str = "sub.force_stop";
+
+    fn choose(&self, hub: &RexHub, command: &str, bk: &BlockKey, window_id: &str, win: WinId) -> Option<tokio::task::JoinHandle<CloseChildTab>> {
+        if command != Self::COMMAND {
+            return None;
+        }
+        let pin = self.pin.clone()?;
+        // (The feedback token is taken now, as the person chooses, and
+        // carried into the reply: a late refusal never clears a newer
+        // action's feedback; Astra, BUG-1 2.)
+        let feedback = crate::ui::Feedback::start(win);
+        Some(hub.close_child_window(&bk.host_key, &bk.session_id, window_id, pin, self.title.clone(), feedback))
+    }
+}
+
+/// A child row's menu, as its right-click makes it: what the row shows
+/// (its view, its help, its fold), what may stop it, and Force Close Tab
+/// enabled only while the row's snapshot stands (Astra, BUG-1 7).
+pub(crate) fn activity_child_menu(hub: &RexHub, child: &ChildMenuRow, viewing_transcript: bool, tracker: bool, fold: Option<&'static str>, has_sub_kids: bool) -> (Menu, ForceCloseChildTab) {
+    let minds = child.minds;
+    let child_has_agents = minds && hub.minder_and_its_agents(&child.bk.host_key, &child.bk.session_id, &child.window_id).len() > 1;
+    let can_stop_tree = if minds { child_has_agents } else { has_sub_kids };
+    let mut menu = agent_row_menu("sub", viewing_transcript, &child.help, tracker, fold).separator().item(if minds { "Stop Minder…" } else { "Stop Subagent" }, "sub.stop");
+    if can_stop_tree {
+        menu = menu.item(if minds { "Stop Minder & Its Subagents…" } else { "Stop Subagent & Children" }, "sub.stop_tree");
+    }
+    // (The pin is the one the row was drawn with: a menu opened in a
+    // follower gap, or after a replacement snapshot, is off.)
+    let stands = child.close_pin.as_ref().is_some_and(|pin| hub.child_tab_close_pin_stands(&child.bk.host_key, pin));
+    let menu = menu.item("Force Close Tab", ForceCloseChildTab::COMMAND).enabled(stands);
+    (menu, ForceCloseChildTab { pin: child.close_pin.clone(), title: child.title.clone() })
+}
+
+/// What choosing an item in a child row's menu does: the right-click
+/// handler's `on_choose` calls `run`.
+pub(crate) struct ActivityChildCommand {
+    pub(crate) bk: BlockKey,
+    pub(crate) window_id: String,
+    pub(crate) title: String,
+    pub(crate) minds: bool,
+    pub(crate) host_pin: Option<(u64, u64)>,
+    pub(crate) tracker_pin: Option<(u64, u64)>,
+    pub(crate) win_id: WinId,
+    pub(crate) close: ForceCloseChildTab,
+}
+
+impl ActivityChildCommand {
+    /// The choices a child row's menu makes, from the row it was drawn
+    /// from (the right-click handler's).
+    pub(crate) fn for_row(row: &ChildMenuRow, close: ForceCloseChildTab, host_pin: Option<(u64, u64)>, tracker_pin: Option<(u64, u64)>, win_id: WinId) -> Self {
+        Self { bk: row.bk.clone(), window_id: row.window_id.clone(), title: row.title.clone(), minds: row.minds, host_pin, tracker_pin, win_id, close }
+    }
+
+    fn send(&self, message: WinMsg) {
+        if let Some(slot) = wins().map.get(&self.win_id) {
+            slot.handle.messenger().send(message);
+        }
+    }
+
+    pub(crate) fn run(&self, hub: &Arc<RexHub>, command: &str) -> Option<tokio::task::JoinHandle<CloseChildTab>> {
+        let (bk, wid, title) = (&self.bk, &self.window_id, &self.title);
+        match command {
+            "sub.terminal" => self.send(WinMsg::FocusBlock(bk.clone())),
+            "sub.transcript" => self.send(WinMsg::OpenPaneTranscript(bk.clone(), title.clone())),
+            "sub.open_in_tracker" if self.tracker_pin.is_some() => open_block_in_tracker(hub, bk, HostPin::MustMatch(self.tracker_pin)),
+            "sub.copy_ref" => copy_agent_reference(self.win_id, bk, title),
+            "sub.keep_going" => hub.set_help(bk, |h| h.keep_going = !h.keep_going),
+            "sub.auto_approve" => toggle_auto_approve(hub, bk, title),
+            "sub.toggle_fold" => self.send(WinMsg::ToggleActivityFold(bk.clone())),
+            "sub.stop" if self.minds => self.send(WinMsg::ConfirmStopMinder {
+                host_key: bk.host_key.clone(),
+                host_pin: self.host_pin,
+                session_id: bk.session_id.clone(),
+                window_id: wid.clone(),
+                title: title.clone(),
+                with_agents: false,
+            }),
+            "sub.stop" => {
+                self.send(WinMsg::StopSubagent { host_key: bk.host_key.clone(), host_pin: self.host_pin, session_id: bk.session_id.clone(), window_id: wid.clone(), force: false, tree: false })
+            }
+            "sub.stop_tree" if self.minds => self.send(WinMsg::ConfirmStopMinder {
+                host_key: bk.host_key.clone(),
+                host_pin: self.host_pin,
+                session_id: bk.session_id.clone(),
+                window_id: wid.clone(),
+                title: title.clone(),
+                with_agents: true,
+            }),
+            "sub.stop_tree" => {
+                self.send(WinMsg::StopSubagent { host_key: bk.host_key.clone(), host_pin: self.host_pin, session_id: bk.session_id.clone(), window_id: wid.clone(), force: false, tree: true })
+            }
+            other => return self.close.choose(hub, other, bk, wid, self.win_id),
+        }
+        None
+    }
 }
 
 /// A child of a tab that stopping its children would stop: its tab, its
@@ -12498,6 +12549,7 @@ mod activity_tests {
                 },
             },
             bk: BlockKey { host_key: "local".into(), session_id: "s1".into(), block_id: format!("b-{id}") },
+            close_pin: None,
             act,
             detail: detail.into(),
             running: true,
@@ -12653,6 +12705,7 @@ mod activity_tests {
                 guides: Vec::new(),
             },
             bk: BlockKey { host_key: "dev-box".into(), session_id: "s1".into(), block_id: format!("b-{id}") },
+            close_pin: None,
             act: AgentActivity::Working,
             detail: "codex · working".into(),
             running: true,

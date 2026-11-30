@@ -4,6 +4,14 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 (images are stored with Git LFS; run `git lfs pull` after cloning).
 `tools/journal_html.py` builds the whole of it as one page to share.
 
+## 2026-11-30
+
+### Rex: Activity's Force Close Tab, and why it closed nothing
+
+*11:35* — A child row's Force Close now closes the window through the row it was drawn from, and only while that row's agents snapshot still stands: the item is off when no snapshot stands, and a refused close says why in the window it was chosen in ("“Isolated preview” wasn’t closed: the list changed since you opened the menu. Try again.").
+
+![Rex: Activity's Force Close Tab, and why it closed nothing](2026-11-30/113520-rex-activity-s-force-close-tab-and-why-it-closed.png)
+
 ## 2026-11-29
 
 ### Tabs, months and graphs in the dark look
