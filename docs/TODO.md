@@ -162,6 +162,14 @@ something nobody here has is in "Blocked", with what it waits for.
      worker; count items as chosen; the bar only goes forward. With it,
      BUG-27's note: a mixed Rex/local Move counts a local copy's bytes
      twice.
+  1b25. [ ] **BUG-35: Cut, then Paste in the same folder, renames the
+     item** (QA 025 on BUG-11's landing,
+     `/var/tmp/olo-pair/qa/findings/025-cut-paste-same-folder-renames.md`;
+     older, with `unique`, kept by `move_into_free`): "shots" became "shots
+     2", ~/Work/photos "photos 3", with no word, because the item's own
+     name counts as taken; dragging it onto its own folder rightly does
+     nothing. A Move of an item into the folder it is already in does
+     nothing (and leaves no Undo step).
   1b3. [ ] **BUG-33: Tracker cuts a long name at its end, hiding the
      number that tells two apart** (QA 024 on BUG-11's landing,
      `…/024-long-names-cut-hide-number.md`): two 255-byte names kept as
