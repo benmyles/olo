@@ -97,7 +97,9 @@ something nobody here has is in "Blocked", with what it waits for.
        exact reply recognised), Force Close pointed to only for a
        definitive miss with the row still there.
      And `tools/dev/activity-close-check`: `--home` (and the XDG data,
-     state and cache paths) for `tsession start`, a real child and
+     state and cache paths) for `tsession start` (which also keeps its
+     override from reaching other shells through the account-wide bridge
+     link: Codex's read of BUG-29, its 8), a real child and
      grandchild, every request recorded in order (with 21a to 21d).
   1b05. [ ] **BUG-32: Tracker's Undo after a move that only partly
      worked: a refused Undo drops its step silently and the next ⌘Z undoes
@@ -419,6 +421,17 @@ something nobody here has is in "Blocked", with what it waits for.
      whole and the data safe, but the person is told of a partial failure.
      Group a manifest's leaves by device and inode and account for the
      worker's own unlinks, keeping the check for outside changes.
+  8r. [ ] **BUG-34: an older Rex re-extracting its helper can take the
+     local agents service back from a newer one** (Codex's read of BUG-29,
+     `/var/tmp/olo-reviews/astra-33b725b539/astra-review.md`, its 2): the
+     service hands over to a helper by its file's write time in its
+     directory (`crates/rex-link/src/agentd/service.rs` ~1775, ~6023), and
+     an extraction stamps the current time; with a newer Rex's service
+     running and an older Rex still open whose cache entry was evicted, the
+     older one's next request re-extracts and the newer service retires in
+     its favour. A stable installation order independent of cache writes,
+     or same-protocol handover authorised only from the selected
+     installation; the hold kept.
   8i. [ ] **BUG-19: `screens_sock::tests::lifecycle_cases_host_order_last_used_debounce_and_install_transition`
      fails now and then** (the pi builder's BUG-1 runs, 2026-11-30: 2
      failures in about 35 runs of `jato test -p olo-rex --bin olo-rex`,
