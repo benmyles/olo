@@ -4,11 +4,13 @@
 the lead's Rex tab through `olo agent`, plus snapshots of the working
 tree for review and the Codex reviewer for a complex item.
 
-  pair builder start [BRIEF.md] [--model MODEL]
-                                      the builder: the Codex CLI, GPT-6.2 Sol at
-                                      max (or another Ben has named: --model
-                                      gpt-6.2-astra, at xhigh), in this checkout
-                                      on main, with no sandbox and no prompts
+  pair builder start [BRIEF.md] [--model pi|gpt-6.2-sol|gpt-6.2-astra]
+                                      the builder: the pi harness on this host's
+                                      endpoint (~/.config/olo-pair/pi-builder.json:
+                                      its model, max thinking, a 500k context, the
+                                      key in its own file), or a Codex one Ben has
+                                      named, in this checkout on main, with no
+                                      sandbox and no prompts
   pair qa start [BRIEF.md]            the QA agent: Claude Opus 5.5 at xhigh in
                                       auto mode; it stands by and tests each
                                       landing in a test desktop of its own (Ben,
@@ -68,17 +70,27 @@ BRIEFS = {"builder": os.path.join(SKILL, "builder.md"), "qa": os.path.join(SKILL
 # Ben, 2026-11-30: "for our builder i want you to use gpt 6.2 sol max".
 # The QA agent: Opus 5.5 at xhigh (Ben, 2026-11-29: "xhigh not max for
 # all opus agents").
-BUILDER_CLI, BUILDER_MODEL, BUILDER_EFFORT = "codex", "gpt-6.2-sol", "max"
-# The builders Ben has named, each at its effort, and what it is called.
-# Ben, 2026-11-30, as an experiment: "let's try using astra 6.2 xhigh as
-# the builder for the next work item after this one and see if it does a
-# better job with fewer qa rounds / bugs" (`builder start --model`).
-BUILDERS = {"gpt-6.2-sol": ("max", "GPT-6.2 Sol"), "gpt-6.2-astra": ("xhigh", "GPT-6.2 Astra")}
+# The builders Ben has named. Ben, 2026-11-30: first "for our builder i
+# want you to use gpt 6.2 sol max"; then, to try, "astra 6.2 xhigh as the
+# builder for the next work item"; then "i want the builder to change to
+# using the pi agent harness", on an endpoint of his own at max thinking
+# and a 500k context. pi's endpoint, model and key are this host's
+# (PI_CONFIG, its key from Olo Passwords), never the repository's: it is
+# public. `builder start --model NAME` chooses another of these.
+BUILDERS = {
+    "pi": {"cli": "pi"},
+    "gpt-6.2-sol": {"cli": "codex", "effort": "max", "name": "GPT-6.2 Sol",
+                    "trailer": "Co-Authored-By: GPT-6.2 Sol <noreply@openai.com>"},
+    "gpt-6.2-astra": {"cli": "codex", "effort": "xhigh", "name": "GPT-6.2 Astra",
+                      "trailer": "Co-Authored-By: GPT-6.2 Astra <noreply@openai.com>"},
+}
+BUILDER_MODEL = "pi"
+PI_CONFIG = os.path.expanduser(os.environ.get("OLO_PAIR_PI_CONFIG") or "~/.config/olo-pair/pi-builder.json")
+PI_FIELDS = ("name", "trailer", "provider", "baseUrl", "model", "keyFile", "thinking", "contextWindow", "maxTokens")
 QA_CLI, QA_MODEL, QA_EFFORT = "claude", "claude-opus-5-5", "xhigh"
 # What the QA agent tests: a checkout of its own, at the last commit landed
 # and built, never the builder's working tree.
 QA_TREE = os.environ.get("OLO_PAIR_QA_TREE") or os.path.join(HOME, "qa-tree")
-BUILDER_TRAILER = "Co-Authored-By: GPT-6.2 Sol <noreply@openai.com>"
 
 # CLAUDE.md is longer than the 32 KiB Codex reads of AGENTS.md by default.
 CODEX_DOC_BYTES = 262144
@@ -197,13 +209,80 @@ def env_args(sets):
     return a
 
 
-def builder_args(prompt, resume=None, model=BUILDER_MODEL):
-    """What `olo agent start codex` is given for the builder: GPT-6.2 Sol at
-    max in this checkout, no sandbox and no approvals (Ben: "a loose leash
-    -- no sandbox or locked down perms"), no desktop, no agents of its own."""
-    sets = {"OLO_SUBAGENT": "builder", "PATH": clean_path(), **TMP_ENV, **NO_PUSH_ENV}
+def load_pi_config():
+    """This host's pi builder: its endpoint, model, key file and limits."""
+    try:
+        with open(PI_CONFIG) as f:
+            cfg = json.load(f)
+    except (OSError, ValueError) as e:
+        sys.exit(f"pair: the pi builder's config ({PI_CONFIG}) can't be read: {e}")
+    missing = [k for k in PI_FIELDS if not cfg.get(k)]
+    if missing:
+        sys.exit(f"pair: {PI_CONFIG} lacks {', '.join(missing)}")
+    return cfg
+
+
+def builder_spec(model):
+    """What a builder runs on: its CLI, effort, name and commit trailer."""
+    if model not in BUILDERS:
+        sys.exit(f"pair: the builders Ben has named are {', '.join(BUILDERS)}, not {model!r}")
+    spec = dict(BUILDERS[model])
+    if spec["cli"] == "pi":
+        cfg = load_pi_config()
+        spec.update(effort=cfg["thinking"], name=cfg["name"], trailer=cfg["trailer"], pi=cfg)
+    return spec
+
+
+def pi_agent_dir():
+    return os.path.join(home_of("builder"), "pi-agent")
+
+
+def write_pi_agent_dir(cfg):
+    """The pi builder's own agent folder (the person's ~/.pi untouched): its
+    one provider, the key read at each request from its file (`!cat`), so it
+    is never on a command line nor in an environment the agents service
+    keeps; max thinking; compaction when the 500k window runs short."""
+    key = os.path.expanduser(cfg["keyFile"])
+    if not (os.path.isfile(key) and os.path.getsize(key) > 0):
+        sys.exit(f"pair: the pi builder's key isn't there ({key}): `umask 077; olo op read "
+                 f"'{cfg.get('keyFrom', 'op://…')}' > {key}`")
+    models = {"providers": {cfg["provider"]: {
+        "baseUrl": cfg["baseUrl"], "api": cfg.get("api", "openai-completions"), "apiKey": f"!cat {key}",
+        **({"compat": cfg["compat"]} if cfg.get("compat") else {}),
+        "models": [{"id": cfg["model"], "name": cfg["name"], "reasoning": True,
+                    "input": cfg.get("input", ["text"]), "contextWindow": cfg["contextWindow"],
+                    "maxTokens": cfg["maxTokens"], "thinkingLevelMap": {"xhigh": "xhigh", "max": "max"}}],
+    }}}
+    settings = {"defaultProvider": cfg["provider"], "defaultModel": cfg["model"],
+                "defaultThinkingLevel": cfg["thinking"], "quietStartup": "header",
+                "compaction": {"reserveTokens": cfg.get("reserveTokens", 32768), "keepRecentTokens": 40000}}
+    d = pi_agent_dir()
+    os.makedirs(d, mode=0o700, exist_ok=True)
+    write_json(os.path.join(d, "models.json"), models)
+    write_json(os.path.join(d, "settings.json"), settings)
+
+
+def builder_args(prompt, resume=None, model=BUILDER_MODEL, session=None):
+    """What `olo agent start` is given for the builder, in this checkout with
+    no sandbox and no approvals (Ben: "a loose leash -- no sandbox or locked
+    down perms"), no desktop, no agents of its own. pi, a program Olo's
+    service doesn't know as an agent, runs as a command tab: its session is
+    the one id given (`--session-id`), and it says when its turn ends with
+    `olo agent escalate` (its brief)."""
+    spec = builder_spec(model)
+    sets = {"OLO_SUBAGENT": "builder", "OLO_AGENTS_DIR": HOME, "PATH": clean_path(), **TMP_ENV, **NO_PUSH_ENV}
+    if spec["cli"] == "pi":
+        cfg = spec["pi"]
+        return [
+            "--command", "--name", NAMES["builder"], "--title", NAMES["builder"], "--cwd", ROOT,
+            "--desktop", "none", *env_args(sets), "--json", "--",
+            "pi", "--agent-dir", pi_agent_dir(), "--approve", "--offline",
+            "--session-id", session or resume or str(uuid.uuid4()),
+            "--model", f"{cfg['provider']}/{cfg['model']}", "--thinking", cfg["thinking"],
+            *(["--", prompt] if prompt else []),
+        ]
     return [
-        BUILDER_CLI, "--model", model, "--effort", BUILDERS[model][0],
+        spec["cli"], "--model", model, "--effort", spec["effort"],
         *(["--resume", resume] if resume else []),
         "--name", NAMES["builder"], "--title", NAMES["builder"], "--role", "builder",
         "--trust", "--no-auto", "--dangerously-bypass-approvals-and-sandbox",
@@ -327,12 +406,29 @@ def qa_first_prompt():
     return f"Read {home_of('qa')}/brief.md in full and do what it says."
 
 
+PI_TURNS = """- **Olo doesn't read pi's screen, so the end of your turn doesn't reach
+  the lead by itself.** Every message that ends a turn goes with `olo
+  agent escalate` too: a plan or a report written whole to
+  `/var/tmp/olo-pair/builder/CODE-plan.md` (or `CODE-ready.md`), then
+  `olo agent escalate "READY CODE: /var/tmp/olo-pair/builder/CODE-ready.md"`;
+  `HELLO`, `COMMITTED CODE HASH` and `QUESTION: …` in a line of their
+  own (`olo agent escalate "COMMITTED CODE HASH"`). Then end your turn.
+"""
+
+
 def builder_brief(text, model):
-    """The standing brief, naming the builder it is given to."""
-    name, effort = BUILDERS[model][1], BUILDERS[model][0]
-    for old, new in (("GPT-6.2 Sol at `max`", f"{name} at `{effort}`"), ("GPT-6.2 Sol max", f"{name} {effort}"),
-                     ("GPT-6.2 Sol <noreply", f"{name} <noreply")):
+    """The standing brief, naming the builder it is given to (its harness,
+    model and effort, its commit trailer) and, for pi, how its turn's end
+    reaches the lead."""
+    spec = builder_spec(model)
+    harness = "the pi harness" if spec["cli"] == "pi" else "the Codex CLI"
+    for old, new in (("the Codex CLI, GPT-6.2 Sol at `max`", f"{harness}, {spec['name']} at `{spec['effort']}`"),
+                     ("GPT-6.2 Sol at `max`", f"{spec['name']} at `{spec['effort']}`"),
+                     ("GPT-6.2 Sol max", f"{spec['name']} {spec['effort']}"),
+                     ("`Co-Authored-By: GPT-6.2 Sol <noreply@openai.com>`", f"`{spec['trailer']}`")):
         text = text.replace(old, new)
+    if spec["cli"] == "pi":
+        text = text.replace("### Talking to the lead\n\n", "### Talking to the lead\n\n" + PI_TURNS, 1)
     return text
 
 
@@ -352,9 +448,10 @@ def start(who, brief, model=None):
     need_rex()
     text = load_brief(who, brief)
     model = model or BUILDER_MODEL
-    if who == "builder" and model not in BUILDERS:
-        sys.exit(f"pair: the builders Ben has named are {', '.join(BUILDERS)}, not {model!r}")
     if who == "builder":
+        spec = builder_spec(model)
+        if spec["cli"] == "pi":
+            write_pi_agent_dir(spec["pi"])
         text = builder_brief(text, model)
     ensure_stopped(who)
     if who == "builder":
@@ -366,7 +463,8 @@ def start(who, brief, model=None):
         head = subprocess.run(["git", "-C", ROOT, "rev-parse", "--abbrev-ref", "HEAD"], capture_output=True, text=True)
         if head.stdout.strip() != "main":
             sys.exit(f"pair: {ROOT} is on {head.stdout.strip() or '?'}, not main")
-        args, session = builder_args(builder_first_prompt(), model=model), ""
+        session = str(uuid.uuid4()) if spec["cli"] == "pi" else ""
+        args = builder_args(builder_first_prompt(), model=model, session=session or None)
     else:
         for sub in ("findings", "shots", "home"):
             os.makedirs(os.path.join(d, sub), exist_ok=True)
@@ -377,9 +475,9 @@ def start(who, brief, model=None):
     except Olo as e:
         sys.exit(f"pair: {who} did not start: {e} (look at `olo agent list` before starting again)")
     record = {
-        "agent": who, "cli": BUILDER_CLI if who == "builder" else QA_CLI,
+        "agent": who, "cli": spec["cli"] if who == "builder" else QA_CLI,
         "model": model if who == "builder" else QA_MODEL,
-        "effort": BUILDERS[model][0] if who == "builder" else QA_EFFORT,
+        "effort": spec["effort"] if who == "builder" else QA_EFFORT,
         "session": got.get("cli_session_id") or session,
         "started": time.time(), "olo": ids_of(got),
     }
@@ -402,8 +500,7 @@ def resume(who, text, model=None):
     if who == "builder" and model and model != m.get("model"):
         # (Back to the other builder's own conversation: the one in hand
         # kept by its model first.)
-        if model not in BUILDERS:
-            sys.exit(f"pair: the builders Ben has named are {', '.join(BUILDERS)}, not {model!r}")
+        builder_spec(model)
         keep_builder_record(m)
         try:
             with open(model_meta_path(model)) as f:
@@ -415,9 +512,11 @@ def resume(who, text, model=None):
     if not session:
         sys.exit(f"pair: no conversation of {who}'s is on record: `pair {who} start` a fresh one")
     if who == "builder":
+        if builder_spec(m.get("model") if m.get("model") in BUILDERS else "gpt-6.2-sol")["cli"] == "pi":
+            write_pi_agent_dir(builder_spec("pi")["pi"])
         args = builder_args(text or (f"You were stopped and resumed as the same conversation. Read {ROOT}/CLAUDE.md "
                                      f"and {home_of('builder')}/brief.md again if you need to, look at `git status`, "
-                                     "and go on."), resume=session, model=m.get("model") if m.get("model") in BUILDERS else BUILDER_MODEL)
+                                     "and go on."), resume=session, model=m.get("model") if m.get("model") in BUILDERS else "gpt-6.2-sol")
     else:
         args = qa_args(["--resume", session], text or (
             f"You were stopped and resumed as the same conversation. Read {home_of('qa')}/progress.md, stop any "
@@ -455,7 +554,14 @@ def last(who):
     if not got:
         sys.exit(f"pair: {who} could not be asked (tab {tab(who)})")
     keep_session(who, got)
-    print(got.get("last_message") or f"(nothing said yet; {got.get('state')})")
+    said = got.get("last_message")
+    if not said and (read_meta(who) or {}).get("cli") == "pi":
+        # (Olo doesn't read pi's screen: its last lines are what it said.)
+        try:
+            said = olo("read", tab(who), "--lines", "40", timeout=60)
+        except Olo:
+            said = None
+    print(said or f"(nothing said yet; {got.get('state')})")
     print(f"--- {who}: {got.get('state')}")
 
 
@@ -623,8 +729,8 @@ def self_test():
 
     def has(argv, *seq):
         return any(argv[i:i + len(seq)] == list(seq) for i in range(len(argv)))
-    b = builder_args("go")
-    check("the builder is not Codex GPT-6.2 Sol at max", b[0] == "codex" and has(b, "--model", "gpt-6.2-sol", "--effort", "max"))
+    b = builder_args("go", model="gpt-6.2-sol")
+    check("the Sol builder is not Codex GPT-6.2 Sol at max", b[0] == "codex" and has(b, "--model", "gpt-6.2-sol", "--effort", "max"))
     check("the builder does not work in this checkout", has(b, "--cwd", ROOT))
     check("the builder is not on a loose leash", "--dangerously-bypass-approvals-and-sandbox" in b and has(b, "--no-auto")
           and "--sandbox" not in b and "--approve-all-but" not in b and "--minder" not in b)
@@ -638,7 +744,7 @@ def self_test():
     check("the builder keeps the person's display", has(b, "--unset-env", "WAYLAND_DISPLAY") and has(b, "--unset-env", "OLO_SOCKET"))
     check("the builder's TMPDIR is not /var/tmp", has(b, "--env", "TMPDIR=/var/tmp"))
     check("the tabs are not named as Olo's", has(b, "--name", "olo-builder") and has(qa_args([], "x"), "--name", "olo-qa"))
-    check("the builder resumes no conversation", has(builder_args("x", resume="abc"), "--resume", "abc"))
+    check("the builder resumes no conversation", has(builder_args("x", resume="abc", model="gpt-6.2-sol"), "--resume", "abc"))
     ab = builder_args("x", model="gpt-6.2-astra")
     check("the Astra builder is not GPT-6.2 Astra at xhigh", has(ab, "--model", "gpt-6.2-astra", "--effort", "xhigh")
           and "--dangerously-bypass-approvals-and-sandbox" in ab)
@@ -647,6 +753,45 @@ def self_test():
           and "Co-Authored-By: GPT-6.2 Astra <noreply@openai.com>" in bt)
     check("the Sol builder's brief isn't its own", builder_brief(load_brief("builder", None), "gpt-6.2-sol")
           == load_brief("builder", None))
+    check("the default builder isn't pi", BUILDER_MODEL == "pi" and BUILDERS["pi"]["cli"] == "pi")
+    # pi, against a config and a key of the test's own (never this host's).
+    import tempfile
+    global PI_CONFIG, HOME
+    keep = (PI_CONFIG, HOME)
+    with tempfile.TemporaryDirectory(dir="/var/tmp") as t:
+        key = os.path.join(t, "key")
+        secret = "sk-test-" + uuid.uuid4().hex
+        with open(key, "w") as f:
+            f.write(secret)
+        cfg = {"name": "Model X", "trailer": "Co-Authored-By: Model X <noreply@x.example>", "provider": "ep",
+               "baseUrl": "https://ep.example/v1", "model": "model-x", "keyFile": key, "thinking": "max",
+               "contextWindow": 500000, "maxTokens": 131072, "input": ["text", "image"]}
+        PI_CONFIG, HOME = os.path.join(t, "pi.json"), os.path.join(t, "pair")
+        try:
+            write_json(PI_CONFIG, cfg)
+            pb = builder_args("go", model="pi", session="11111111-2222-3333-4444-555555555555")
+            check("the pi builder isn't a command tab running pi", pb[0] == "--command" and "pi" in pb
+                  and pb.index("--json") + 1 == pb.index("--") == pb.index("pi") - 1)
+            check("the pi builder isn't at max on the config's model", has(pb, "--thinking", "max") and has(pb, "--model", "ep/model-x"))
+            check("the pi builder loses its session", has(pb, "--session-id", "11111111-2222-3333-4444-555555555555")
+                  and has(builder_args("x", model="pi", resume="abc"), "--session-id", "abc"))
+            check("the pi builder has its own agent folder", has(pb, "--agent-dir", os.path.join(HOME, "builder", "pi-agent")))
+            check("the pi builder isn't on the leash", has(pb, "--desktop", "none") and has(pb, "--env", "OLO_SUBAGENT=builder")
+                  and has(pb, "--env", f"GIT_CONFIG_VALUE_0={NOWHERE}") and has(pb, "--unset-env", "WAYLAND_DISPLAY")
+                  and has(pb, "--cwd", ROOT))
+            check("the pi builder's prompt can be read as an option", pb[-2:] == ["--", "go"])
+            check("the key is on the pi builder's command line", not any(secret in a for a in pb))
+            write_pi_agent_dir(cfg)
+            models = open(os.path.join(HOME, "builder", "pi-agent", "models.json")).read()
+            settings = json.load(open(os.path.join(HOME, "builder", "pi-agent", "settings.json")))
+            check("the key is written into pi's config", secret not in models and f'"!cat {key}"' in models)
+            check("pi's model isn't 500k with images and max", '"contextWindow": 500000' in models and '"image"' in models
+                  and settings["defaultThinkingLevel"] == "max" and '"max": "max"' in models)
+            pt = builder_brief(load_brief("builder", None), "pi")
+            check("the pi builder's brief isn't its own", "the pi harness, Model X at `max`" in pt and "GPT-6.2 Sol" not in pt
+                  and "Co-Authored-By: Model X <noreply@x.example>" in pt and "olo agent escalate \"READY CODE" in pt)
+        finally:
+            PI_CONFIG, HOME = keep
     q = qa_args(["--session-id", "s1"], "go")
     check("QA is not Claude Opus 5.5 at xhigh", q[0] == "claude" and has(q, "--model", "claude-opus-5-5", "--effort", "xhigh"))
     check("QA is not in auto mode", has(q, "--permission-mode", "auto"))

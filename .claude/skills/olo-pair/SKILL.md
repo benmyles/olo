@@ -1,6 +1,6 @@
 ---
 name: olo-pair
-description: How the lead runs Olo's pair flow (Ben, 2026-11-30) - starting, resuming and stopping the builder (the Codex CLI, GPT-6.2 Sol at max, in /home/ben/src/olo on main, no sandbox) and the QA agent (Claude Opus 5.5 at xhigh, standing by to test each landing in main on a build of it, in a headless test desktop of its own) with tools/dev/pair, keeping tools/dev/follow armed, the item loop (ITEM, PLAN, GO, READY, FIX, COMMIT, COMMITTED), writing item files, snapshotting and reading every line, the Codex Astra 6.2 xhigh reviewer on complex items, landing (push, the QA tree moved to the commit and built for QA, releases) and triaging QA's findings within the hour. Use at the start of every lead session and whenever the builder or the QA agent needs anything.
+description: How the lead runs Olo's pair flow (Ben, 2026-11-30) - starting, resuming and stopping the builder (the pi harness on this host's endpoint at max thinking with a 500k context, in /home/ben/src/olo on main, no sandbox) and the QA agent (Claude Opus 5.5 at xhigh, standing by to test each landing in main on a build of it, in a headless test desktop of its own) with tools/dev/pair, keeping tools/dev/follow armed, the item loop (ITEM, PLAN, GO, READY, FIX, COMMIT, COMMITTED), writing item files, snapshotting and reading every line, the Codex Astra 6.2 xhigh reviewer on complex items, landing (push, the QA tree moved to the commit and built for QA, releases) and triaging QA's findings within the hour. Use at the start of every lead session and whenever the builder or the QA agent needs anything.
 ---
 
 # The pair flow: the lead's playbook
@@ -29,10 +29,15 @@ Every command runs from the lead's Rex tab.
    tools/dev/pair builder start
    tools/dev/pair qa start          # reads its brief, opens its board, says STANDING BY
    ```
-   Another builder Ben has named: `tools/dev/pair builder start --model
-   gpt-6.2-astra` (stop the one running first; its conversation is kept
-   by its model, and `tools/dev/pair resume builder --model gpt-6.2-sol`
-   goes back to it).
+   The builder is pi on this host's endpoint (`~/.config/olo-pair/
+   pi-builder.json`, the key in its own file; nothing of either in the
+   repository). If the key file is missing, the start says how to read
+   it from Olo Passwords. pi is a command tab to Olo: its turn's end
+   comes as an escalation it sends (`READY CODE: FILE`), and `tools/dev/
+   pair last builder` shows its screen's last lines. The Codex builders
+   Ben named before: `--model gpt-6.2-sol` or `--model gpt-6.2-astra`
+   (stop the one running first; each conversation is kept by its model,
+   `tools/dev/pair resume builder --model NAME` goes back to it).
    QA does nothing until a landing (§ 4): it tests what you tell it
    landed, on the QA tree's build, in a test desktop of its own, and
    ends each pass with `QA HASH: N findings`.

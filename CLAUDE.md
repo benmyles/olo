@@ -380,19 +380,27 @@ are universal and non-negotiable:
       decisions, `docs/TODO.md` and the order of work, the reading of
       every item before its commit, every push and release, what the QA
       agent tests, and every decision on what it finds.
-    - **Builder:** the Codex CLI, **GPT-6.2 Sol at `max`**
-      (`gpt-6.2-sol`, `model_reasoning_effort="max"`; `tools/dev/pair
-      builder start`, tab `olo-builder`). The lead's partner: it
-      designs each change with the lead, builds it in `main`, checks it
-      and commits it after the lead's review.
-      (Ben, 2026-11-30, as an experiment: "let's try using astra 6.2
-      xhigh as the builder for the next work item after this one and see
-      if it does a better job with fewer qa rounds / bugs": the item
-      after BUG-1 is built by the Codex CLI on **GPT-6.2 Astra at
-      `xhigh`**, `tools/dev/pair builder start --model gpt-6.2-astra`;
-      the Sol builder's conversation is kept, `tools/dev/pair resume
-      builder --model gpt-6.2-sol`. The two are compared in
-      `docs/TODO.md`, and Ben chooses.)
+    - **Builder:** the **pi** harness, on an OpenAI-compatible endpoint
+      of Ben's at **`max` thinking with a 500k context** (Ben,
+      2026-11-30: "i want the builder to change to using the pi agent
+      harness … use max for the reasoning level and 500k token
+      context"; the model has a 1M window, so 500k leaves room behind
+      it). Its endpoint, model and key are this host's and never the
+      repository's, which is public: `~/.config/olo-pair/pi-builder.json`
+      and the key in a file of its own beside it, read from Olo
+      Passwords (`olo op read`), given to pi by a `!cat` at each request
+      so it is on no command line and in no environment the agents
+      service keeps. `tools/dev/pair builder start` (tab `olo-builder`)
+      runs it as a command tab with an agent folder of its own (the
+      person's `~/.pi` untouched); Olo's service doesn't read pi's
+      screen, so pi says when its turn ends with `olo agent escalate`
+      (its brief). The lead's partner: it designs each change with the
+      lead, builds it in `main`, checks it and commits it after the
+      lead's review. The Codex builders Ben named before stay
+      startable (`--model gpt-6.2-sol`, Sol at `max`, which built
+      BUG-1; `--model gpt-6.2-astra`, Astra at `xhigh`), each
+      conversation kept by its model (`tools/dev/pair resume builder
+      --model …`).
     - **QA agent:** Claude Code, **Claude Opus 5.5 at `xhigh`** (Ben,
       2026-11-29: "xhigh not max for all opus agents"), auto mode,
       auto-memory off (`tools/dev/pair qa start`, tab `olo-qa`). It

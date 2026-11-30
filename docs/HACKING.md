@@ -23710,15 +23710,37 @@ that skill**: it is the map a stranger's agent follows.
 **Help with Olo's development: the pair flow** (Ben, 2026-11-30;
 CLAUDE.md, "Who does the work"; the `olo-pair` skill;
 `tools/dev/pair`, `tools/dev/follow`). The lead (a Claude Code session)
-pairs with one builder, **the Codex CLI on GPT-6.2 Sol at `max`**, which
-works in this checkout on `main` with no sandbox and no prompts, one
-item and one commit at a time; one **QA agent, Claude Opus 5.5 at
+pairs with one builder, **the pi harness at `max` thinking with a 500k
+context** on an endpoint configured on this host (until 2026-11-30 the
+Codex CLI on GPT-6.2 Sol at `max`), which works in this checkout on
+`main` with no sandbox and no prompts, one item and one commit at a
+time; one **QA agent, Claude Opus 5.5 at
 `xhigh`**, stands by and tests each landing on a build of `main` in a
 headless test desktop of its own, and reports what it finds; **Codex Astra 6.2 at `xhigh`**
 reads a complex item. Nothing else is started. It follows ShiftUp V2's
 pair flow (`~/src/shiftup-v2`, `scripts/pair.py`), adapted:
 
-- `tools/dev/pair builder start` is one `olo agent start codex --model
+- `tools/dev/pair builder start` runs **pi** as a command tab (`olo agent
+  start --command … -- pi --agent-dir … --approve --offline --session-id
+  ID --model PROVIDER/MODEL --thinking max -- PROMPT`). Its endpoint,
+  model and limits are in `~/.config/olo-pair/pi-builder.json`, and its
+  key in a file of its own beside it (read once from Olo Passwords):
+  neither is in the repository, which is public. The launcher writes pi
+  an agent folder of its own (`/var/tmp/olo-pair/builder/pi-agent`:
+  `models.json` with one OpenAI-compatible provider whose `apiKey` is
+  `!cat KEYFILE`, so pi reads the key at each request and it is on no
+  command line and in no environment the agents service keeps;
+  `settings.json` with the model, `max` and compaction), and the
+  person's `~/.pi` is untouched. pi asks no permission for its tools
+  (its own docs: it "does not ask for approval before every tool
+  call"), so the leash is the same as Codex's. Olo's agents service
+  doesn't read pi's screen (it knows claude, codex and agy), so no
+  turn's end reaches the lead from it: pi sends each one with `olo
+  agent escalate` (its brief), and `tools/dev/pair last builder` shows
+  its screen. `--session-id` is given at start and again at resume, so
+  the same pi session goes on.
+- `tools/dev/pair builder start --model gpt-6.2-sol` (or `gpt-6.2-astra`)
+  is one `olo agent start codex --model
   gpt-6.2-sol --effort max --no-auto
   --dangerously-bypass-approvals-and-sandbox --desktop none --cwd
   /home/ben/src/olo … -- -c project_doc_max_bytes=262144 --disable

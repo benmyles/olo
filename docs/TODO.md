@@ -23,9 +23,11 @@ something nobody here has is in "Blocked", with what it waits for.
   completed then pause further work"). Features stay where they are
   (Mail's assistant, the system apps' looks, everything not a defect);
   when the last bug is done, the builder and QA are paused and Ben told.
-  **Then (Ben, 2026-11-30, later): "change of plan: once the current in
-  flight stuff the builder is working on is done please pause all work on
-  olo".** BUG-1 is finished (read, reviewed, committed, pushed); then the
+  **The pause is off** (Ben, 2026-11-30, later still: "ok change of plan
+  again: i want you to continue work but i want the builder to change to
+  using the pi agent harness"); bug fixes only still holds. Before that:
+  "change of plan: once the current in flight stuff the builder is
+  working on is done please pause all work on olo". BUG-1 is finished (read, reviewed, committed, pushed); then the
   builder, QA and the desktop's stall catcher are stopped (their
   conversations kept), and nothing else is started (not BUG-11's Astra
   experiment, not a QA pass, not a release) until he says.
@@ -51,10 +53,13 @@ something nobody here has is in "Blocked", with what it waits for.
   Experiment (Ben, 2026-11-30): "let's try using astra 6.2 xhigh as the
   builder for the next work item after this one and see if it does a
   better job with fewer qa rounds / bugs". BUG-1 is the Sol builder's
-  (GPT-6.2 Sol at `max`); BUG-11 goes to a GPT-6.2 Astra `xhigh` builder.
+  (GPT-6.2 Sol at `max`). Superseded the same day before it began: "i want
+  the builder to change to using the pi agent harness" (an endpoint of
+  his, `max` thinking, a 500k context): BUG-11 on goes to the pi builder,
+  and its column below is pi's.
   Measured the same for both (the reviewer is Astra 6.2 `xhigh` for both:
   reviewing its own model's work in BUG-11's case):
-  | | BUG-1, Sol max | BUG-11, Astra xhigh |
+  | | BUG-1, Sol max | BUG-11, pi (Ben's endpoint) max |
   |---|---|---|
   | plan rounds to GO | 1 (one part cut) | |
   | ITEM → first READY | about 2 h 20 min | |
