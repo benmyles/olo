@@ -113,7 +113,7 @@ something nobody here has is in "Blocked", with what it waits for.
      cut, 79 fix, 40 of them private state where a public result
      exists), `REST.md` mapping the other 2,461 by their suspects, and
      `PLAN.md`'s ten items, each one commit, after BUG-11 and BUG-21: (1)
-     the rule's practice in HACKING's Testing section; (2) rex-link's five
+     the rule's practice in HACKING's Testing section (done, `e44d1bb67`); (2) rex-link's five
      round-named service suites onto the ops (~1,500 lines out; Codex
      reads it); (3) rex-link's point tests and two helper cuts; (4) Rex's
      hub read where the window would do; (5) Rex's screens service, names
