@@ -111,7 +111,7 @@ something nobody here has is in "Blocked", with what it waits for.
      quiet), and findings, lowering and the published state freeze until it
      returns. A look bounded in time, a process that can't be read in time
      passed over and said, nothing waiting on it.
-  1a1. [ ] **BUG-36: Empty Trash empties nothing while the Trash holds a
+  1a1. [x] **BUG-36 (done, `0635ea129`): Empty Trash empties nothing while the Trash holds a
      folder with a read-only part** (QA 026 on BUG-11's landing, blocks
      work: `/var/tmp/olo-pair/qa/findings/026-empty-trash-fails-on-read-only-folder.md`;
      Empty Trash is older, but BUG-11's cross-volume Trash keeps a folder's
