@@ -183,6 +183,118 @@ fn the_app_shows_and_asks_what_a_hosts_service_says() {
     });
 }
 
+/// `olo agent ARGS` on this host, for the Rex server at `sock`: the
+/// helper's own words for which server, `REX_SERVER_SOCKET`, as a pane's
+/// shell has it.
+fn olo_agent_at(helper: &Path, sock: &Path, block: &str, args: &[&str]) -> Value {
+    let out = Command::new(helper).arg("agent").args(args).env("REX_BLOCK", block).env("REX_SERVER_SOCKET", sock).output().unwrap();
+    assert!(out.status.success(), "olo agent {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+    serde_json::from_slice(&out.stdout).unwrap_or(Value::Null)
+}
+
+/// A server of the test's own, listening at `sock`.
+fn a_server(dir: &Path, sock: &Path) -> Server {
+    let at = format!("unix://{}", sock.display());
+    let server = Server(
+        Command::new("/usr/bin/rex")
+            .args(["-S", &at, "server", "run", "--listen", &at, "--restore=false", "--state-dir"])
+            .arg(dir.join("state"))
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap(),
+    );
+    let began = Instant::now();
+    while !sock.exists() {
+        assert!(began.elapsed() < Duration::from_secs(8), "the scratch Rex server at {} didn't begin to listen", sock.display());
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    server
+}
+
+/// A lead window on `sock`: the session it is in, and its block.
+fn a_lead(sock: &Path) -> (String, String) {
+    let sid = rex(sock, "session.create", json!({ "label": "lead" }))["session_id"].as_str().unwrap().to_owned();
+    let lead = rex(sock, "session.new_window", json!({ "session_id": sid, "window_label": "lead", "layout": { "block": { "flavor": "com.superlogical.terminal.shell" } } }));
+    (sid, lead["block_ids"][0].as_str().unwrap().to_owned())
+}
+
+/// The children the app is showing for a host.
+fn shown_names(hub: &Arc<RexHub>, host_key: &str) -> Vec<String> {
+    hub.state.lock().unwrap().subagents.entries.iter().filter(|e| e.host_key == host_key).filter_map(|e| e.name.clone()).collect()
+}
+
+/// The app follows the Rex server its own control is on, and no other:
+/// two servers here, a child on each, and Rex set to the second one's
+/// socket. The helper it runs is told which server (`REX_SERVER_SOCKET`),
+/// so the second's child is the one shown — a helper left to find the
+/// account's default would show the first's (BUG-29).
+#[test]
+fn the_app_follows_the_server_its_control_is_on() {
+    const CASE: &str = "OLO_REX_AGENTS_TWO_SERVERS";
+    if !Path::new("/usr/bin/rex").is_file() {
+        eprintln!("skipping: /usr/bin/rex unavailable");
+        return;
+    }
+    if std::env::var_os(CASE).is_none() {
+        let dir = PathBuf::from(format!("/var/tmp/rx-two-{}", uuid::Uuid::new_v4().simple()));
+        std::fs::create_dir(&dir).unwrap();
+        let mut cmd = Command::new(std::env::current_exe().unwrap());
+        cmd.args(["--exact", "hub::agents_tests::the_app_follows_the_server_its_control_is_on", "--nocapture"])
+            .env_clear()
+            .env("PATH", "/usr/bin:/bin")
+            .env("SHELL", "/bin/sh")
+            .env("HOME", &dir)
+            .env("XDG_RUNTIME_DIR", &dir)
+            .env("XDG_CONFIG_HOME", dir.join("config"))
+            .env("XDG_CACHE_HOME", dir.join("cache"))
+            .env("XDG_STATE_HOME", dir.join("state-home"))
+            .env("TMPDIR", &dir)
+            // (No REX_SERVER_SOCKET: the app is told which server by its
+            // settings, and the helper's own default is the first one.)
+            .env("OLO_REX_AGENTS_DIR", dir.join("agents"))
+            .env(CASE, "1")
+            .current_dir(&dir);
+        if let Some(path) = std::env::var_os("LD_LIBRARY_PATH") {
+            cmd.env("LD_LIBRARY_PATH", path);
+        }
+        let output = cmd.output().unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(output.status.success(), "{}\n{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
+        return;
+    }
+    let dir = PathBuf::from(std::env::var_os("HOME").unwrap());
+    // (The first at the place a helper finds by itself, the second at a
+    // path only Rex's settings name.)
+    let first = dir.join("rex").join("server.sock");
+    std::fs::create_dir_all(first.parent().unwrap()).unwrap();
+    let second = dir.join("second.sock");
+    let _first = a_server(&dir, &first);
+    let _second = a_server(&dir, &second);
+    let (_, first_block) = a_lead(&first);
+    let (_, second_block) = a_lead(&second);
+    let helper = crate::activity_watch::local_helper_path().expect("the helper the app carries");
+    // (Each server's own service: `Paths` keys them by the server's socket.)
+    olo_agent_at(&helper, &first, &first_block, &["start", "--command", "--name", "first-kid", "--json", "--", "sleep", "300"]);
+    olo_agent_at(&helper, &second, &second_block, &["start", "--command", "--name", "second-kid", "--json", "--", "sleep", "300"]);
+
+    let settings = Settings { home_server_address: format!("unix://{}", second.display()), ..Settings::default() };
+    let hub = RexHub::start(settings, TerminalTheme::default(), None, None, |_| {});
+    let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap();
+    rt.block_on(async {
+        until("the second server's child to be shown", || shown_names(&hub, "local").contains(&"second-kid".to_owned()).then_some(())).await;
+        // (The first server's child is the other service's: never here.)
+        let names = shown_names(&hub, "local");
+        assert!(!names.iter().any(|n| n == "first-kid"), "the app followed the wrong server: {names:?}");
+        assert_eq!(names, ["second-kid"], "{names:?}");
+        // (Its own control's socket, as the transport gave it.)
+        let sock = hub.state.lock().unwrap().hosts.get("local").and_then(|h| h.server_socket.clone());
+        assert_eq!(sock.as_deref(), Some(second.as_path()));
+    });
+    let _ = olo_agent_at(&helper, &first, &first_block, &["stop", "first-kid", "--force", "--json"]);
+    let _ = olo_agent_at(&helper, &second, &second_block, &["stop", "second-kid", "--force", "--json"]);
+}
+
 /// A minder's agents are the ones it minds, whoever stands under its
 /// row in a list: stopped before it, and nobody else's with them.
 #[test]

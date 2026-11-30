@@ -49,7 +49,11 @@ for b in target/release/olo-*; do
     # (Not the scheduler, scx_lavd as Olo carries it: a GPL program is
     # passed on with its source, which is the publisher's to arrange:
     # tools/build-scheduler.sh.)
-    case "$name" in *.*) continue ;; olo-installer | olo-scx-lavd) continue ;; esac
+    # (Nor Olo's helper for hosts: a workspace builds `olo-rex-link` without
+    # its agents service, so it answers 126 for what Rex asks a local host.
+    # Rex carries the agents-capable build itself and installs it on a host
+    # — HACKING, "A helper on the host"; BUG-29.)
+    case "$name" in *.*) continue ;; olo-installer | olo-scx-lavd | olo-rex-link) continue ;; esac
     strip -o "$STAGE/olo/bin/$name" "$b"
 done
 strip -o "$STAGE/olo/bin/pam_olo_keyring.so" target/release/libpam_olo_keyring.so

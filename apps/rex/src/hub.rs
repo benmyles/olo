@@ -2629,6 +2629,12 @@ pub struct HostRuntime {
     pub endpoint_raw: String,
     pub endpoint: Option<RexEndpoint>,
     pub is_local: bool,
+    /// The Unix socket this host's control connection is on, where it is a
+    /// local one (the transport's own word for it, never a guess): what a
+    /// helper Rex runs here is told to talk to (`REX_SERVER_SOCKET`), so a
+    /// Rex set to another server's socket follows and stops agents there
+    /// and never the account's default (BUG-29).
+    pub server_socket: Option<PathBuf>,
     pub conn_state: HostConnState,
     pub connection_lost: Option<SystemTime>,
     pub client_id: Option<String>,
@@ -2904,6 +2910,7 @@ impl HostRuntime {
             endpoint_raw: endpoint.to_owned(),
             endpoint: None,
             is_local: false,
+            server_socket: None,
             conn_state: HostConnState::Connected,
             connection_lost: None,
             client_id: None,
@@ -2959,6 +2966,7 @@ impl HostRuntime {
             endpoint_raw: format!("ssh://{key}"),
             endpoint: None,
             is_local: false,
+            server_socket: None,
             conn_state: HostConnState::Connected,
             connection_lost: None,
             client_id: None,
@@ -4276,7 +4284,11 @@ impl RexHub {
             .build()
             .expect("create Rex tokio runtime");
 
-        let local_bin_dir = bridge::ensure_local_bin_dir();
+        // (The bridge's folder is named here — a pane's PATH is a string,
+        // not a file — and what goes in it, and the helper Rex runs on this
+        // computer, are written out below on this runtime's IO workers: the
+        // first window opens without waiting on a file write — BUG-29.)
+        let local_bin_dir = Some(bridge::local_bin_dir());
         let ssh_pool = Arc::new(SshSessionPool::default());
         // (Olo's helper on the hosts: a control connection goes through
         // it where it is. `link`.)
@@ -4302,6 +4314,7 @@ impl RexHub {
                 endpoint_raw: home_addr,
                 endpoint: None,
                 is_local: home_is_local,
+                server_socket: None,
                 conn_state: HostConnState::Disconnected,
                 connection_lost: None,
                 client_id: None,
@@ -4360,6 +4373,7 @@ impl RexHub {
                         endpoint_raw: sh.endpoint.clone(),
                         endpoint: None,
                         is_local: false,
+                        server_socket: None,
                         conn_state: HostConnState::Disconnected,
                         connection_lost: None,
                         client_id: None,
@@ -4633,6 +4647,18 @@ impl RexHub {
         });
 
         let hub = Arc::new(Self { state, rt, notify, inner });
+
+        // (The bridge — its links and the `olo` command — and the helper Rex
+        // runs on this computer, written out on an IO worker: nothing of it
+        // on the thread that opens the first window. A local operation that
+        // needs the helper waits for it where it runs.)
+        hub.rt.spawn(async move {
+            let _ = tokio::task::spawn_blocking(|| {
+                let _ = bridge::ensure_local_bin_dir();
+                let _ = crate::activity_watch::local_helper_path();
+            })
+            .await;
+        });
 
         // Isolated demo workspace (`OLO_REX_DEMO=1`) for `tools/dev/ui-lint` and offline visual QA:
         // populates realistic multi-pane splits, agent activity, git status, and a remote host
@@ -5164,6 +5190,7 @@ impl RexHub {
             endpoint_raw: endpoint.to_owned(),
             endpoint: None,
             is_local: false,
+            server_socket: None,
             conn_state,
             connection_lost: None,
             client_id: None,
@@ -5528,6 +5555,7 @@ impl RexHub {
                     endpoint_raw: endpoint.clone(),
                     endpoint: None,
                     is_local: false,
+                    server_socket: None,
                     conn_state: init_conn_state,
                     connection_lost: None,
                     client_id: None,
@@ -10678,6 +10706,7 @@ usage: olo sync PATH [--from-host | --to-host | --two-way] [--mirror] [--shallow
                 // round trip for all of it. A server that doesn't take
                 // it so is connected to the plain way.
                 let mut flown = None;
+                let mut sock: Option<PathBuf> = None;
                 if endpoint.takes_a_flight() {
                     let asked = vec![
                         ("server.status", None),
@@ -10686,9 +10715,13 @@ usage: olo sync PATH [--from-host | --to-host | --two-way] [--mirror] [--shallow
                         ("client.keymap", Some(ControlClient::keymap_request(&km_actions, &[], &user_overrides)?)),
                         ("session.bootstrap", Some(ControlClient::bootstrap_request("all", None, None, &ticket_req)?)),
                     ];
-                    let (stream, host_hdr) = endpoint.connect_control_stream().await?;
+                    let (stream, host_hdr, on) = endpoint.connect_control_stream_on().await?;
                     match ControlClient::connect_asking(stream, &host_hdr, olo_rex_client::ClientIdentity::olo_rex(label.clone()), reconnect_token.as_deref(), asked).await {
-                        Ok(connected) => flown = Some(connected),
+                        Ok(connected) => {
+                            // (Which socket it is: a helper Rex runs here is told.)
+                            sock = on;
+                            flown = Some(connected);
+                        }
                         Err(e) => tracing::info!("Rex: {host_key} didn't take the hello and the first requests together ({e}); connecting the plain way"),
                     }
                 }
@@ -10709,7 +10742,8 @@ usage: olo sync PATH [--from-host | --to-host | --two-way] [--mirror] [--shallow
                         )
                     }
                     None => {
-                        let (stream, host_hdr) = endpoint.connect_control_stream().await?;
+                        let (stream, host_hdr, on) = endpoint.connect_control_stream_on().await?;
+                        sock = on;
                         let (ctrl, events) = ControlClient::connect(stream, &host_hdr, olo_rex_client::ClientIdentity::olo_rex(label), reconnect_token.as_deref()).await?;
                         // (Asked together even so: one round trip.)
                         let (status, version, hosts, keys, boot) = tokio::join!(
@@ -10725,11 +10759,11 @@ usage: olo sync PATH [--from-host | --to-host | --two-way] [--mirror] [--shallow
                 let client_id = ctrl.client_id().map(str::to_owned);
                 let token = ctrl.reconnect_token().map(str::to_owned);
                 let (status, version, hosts_resp, km_resp, boot) = (status.ok(), version.ok().map(|r| r.payload), hosts_resp.ok().map(|r| r.payload), km_resp.ok().map(|r| r.payload), boot?);
-                Ok::<_, olo_rex_client::RexError>((ctrl, events, client_id, token, status, version, hosts_resp, km_resp, boot, spares, verified_ssh))
+                Ok::<_, olo_rex_client::RexError>((ctrl, events, client_id, token, status, version, hosts_resp, km_resp, boot, spares, verified_ssh, sock))
             }
             .await;
             match connected {
-                Ok((ctrl, mut events, client_id, token, status, version, hosts_resp, km_resp, boot, spares, verified_ssh)) => {
+                Ok((ctrl, mut events, client_id, token, status, version, hosts_resp, km_resp, boot, spares, verified_ssh, sock)) => {
                     let SessionSnapshot { seq: boot_seq, rows: summaries, views: initial_views, tickets: pre_tickets } = boot;
 
                     // Spawn one strictly-FIFO input writer task for this host connection so rapid
@@ -10918,6 +10952,7 @@ usage: olo sync PATH [--from-host | --to-host | --two-way] [--mirror] [--shallow
                         if let Some(h) = st.hosts.get_mut(&host_key).filter(|h| h.host_instance_id == host_inst_id && h.retry.as_ref().is_some_and(|r| Arc::ptr_eq(r, &retry))) {
                             h.conn_state = HostConnState::Connected;
                             h.connection_lost = None;
+                            h.server_socket = sock.clone();
                             h.endpoint = Some(endpoint.clone());
                             h.verified_ssh = verified_ssh;
                             h.client_id = client_id;

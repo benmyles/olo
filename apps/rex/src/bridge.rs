@@ -37,13 +37,21 @@ use serde_json::{Value, json};
 
 use crate::{links::parse_localhost_url, settings::HostBridgePolicy};
 
+/// The bridge's folder, `~/.local/state/olo/rex/bin`, where it is (a
+/// shell's PATH names it before the links are written: what is in it is
+/// written on an IO worker, and a pane made a moment too early finds them
+/// there when it runs anything — BUG-29).
+pub fn local_bin_dir() -> PathBuf {
+    olo_xdg::state_dir().join("rex").join("bin")
+}
+
 /// Prepare `~/.local/state/olo/rex/bin` with symlinks to `olo-open` (`xdg-open`),
 /// `olo-sudo` (`sudo`), and `olo-op` (`op`), plus the `olo` + `olo.lua` Rex bridge
 /// command (for `olo agent ...`, `olo open`, etc.), so local Rex shells work
 /// seamlessly with Olo's native tools and child-tab subagents!
 pub fn ensure_local_bin_dir() -> Option<PathBuf> {
     use std::os::unix::fs::PermissionsExt as _;
-    let dir = olo_xdg::state_dir().join("rex").join("bin");
+    let dir = local_bin_dir();
     std::fs::create_dir_all(&dir).ok()?;
     let pairs = [("xdg-open", "olo-open"), ("sudo", "olo-sudo"), ("op", "olo-op")];
     for (link_name, prog) in pairs {

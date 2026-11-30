@@ -1,7 +1,8 @@
 #!/usr/bin/python3
 """The real Activity popup's Force Close, in a Rex window of its own.
 
-  activity-close-check [--measure] [--expect-rejected] [PATH-TO-olo-rex]
+  activity-close-check [--measure] [--expect-rejected] [--release-layout]
+                       [PATH-TO-olo-rex]
 
 Starts a private Rex server and a headless `tsession` desktop, gives Rex a
 session whose lead tab has a child tab (with a sibling pane) and an agents
@@ -12,10 +13,26 @@ the sidebar draws offers the item, that the right-click handler dispatches
 the choice through the production path, and that the window that closes is
 the child's and not a sibling's (Astra, BUG-1 6/7).
 
-The host's agents service is never asked: the helper this session runs
-(`olo-rex-link`) answers every service request with "no matching service
-record", and its follow wire holds one snapshot. The session, its HOME and
-its Rex server are this script's own (`OLO_POOL_PORT=0`).
+The host's agents service is never asked: the helper this session runs is
+a mock, named by `OLO_REX_LINK_LOCAL` (never taken for being a file beside
+Rex), which answers every service request with "no matching service
+record", and its follow wire holds one snapshot. It is written as the old
+sibling name too (`olo-rex-link`), which is all a pre-BUG-1 binary knows
+(`--expect-rejected`). The session, its HOME and its Rex server are this
+script's own (`OLO_POOL_PORT=0`).
+
+`--release-layout` checks what a release ships (BUG-29): the Rex binary
+with the plain `olo-rex-link` a workspace builds beside it, and no
+override — that is the old release layout, which an installed Olo had.
+The plain sibling must answer 126 first (a feature-enabled build could sit
+at that path: then there is nothing to check, and it says so). Rex must
+run the helper it carries (the agents-capable build, written out under the
+cache) — and the check proves it end to end: it starts a child on the
+private service with that helper, and waits for the child's row in the
+real Activity sidebar, which only a follow that reached the service, and a
+service that reached this Rex server, can draw. It needs
+`target/{debug,release}/olo-rex-link` (`jato build -p olo-rex-link`), and
+says so and exits when it is missing.
 
 Before the close it opens the menu once while a replacement snapshot is
 on its way (the row's title changes in it, which the sidebar must draw
@@ -44,12 +61,23 @@ import time
 repo = Path(__file__).resolve().parent.parent.parent
 program = Path(next((a for a in sys.argv[1:] if not a.startswith("--")), repo / "target/debug/olo-rex")).resolve()
 measure = "--measure" in sys.argv
+layout = "--release-layout" in sys.argv
 if not program.is_file():
     sys.exit(f"activity-close-check: no Rex binary at {program} (build it, or name one)")
 expect = "--expect-rejected" not in sys.argv
-if measure and not expect:
-    sys.exit("activity-close-check: --measure and --expect-rejected ask for different runs: pick one")
-mode = "measure" if measure else "close"
+if sum((measure, layout, not expect)) > 1:
+    sys.exit("activity-close-check: --measure, --release-layout and --expect-rejected ask for different runs: pick one")
+# (What a workspace builds: the plain helper, with no agents service.)
+plain = None
+if layout:
+    for profile in ("debug", "release"):
+        candidate = repo / f"target/{profile}/olo-rex-link"
+        if candidate.is_file():
+            plain = candidate
+            break
+    if plain is None:
+        sys.exit("activity-close-check: --release-layout needs the plain helper a workspace builds: run `jato build -p olo-rex-link` (target/debug/olo-rex-link)")
+mode = "measure" if measure else ("layout" if layout else "close")
 name = f"bug1-cut-{mode}-{os.getpid()}"
 tsession = repo / "tools/dev/tsession"
 label = "Isolated preview"
@@ -59,33 +87,7 @@ loader = importlib.machinery.SourceFileLoader("scratch_tsession", str(tsession))
 ts_api = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
 loader.exec_module(ts_api)
 
-def until(what, read, period=0.025, seconds=10):
-    deadline = time.monotonic() + seconds
-    while time.monotonic() < deadline:
-        answer = read()
-        if answer:
-            return answer
-        time.sleep(period)
-    raise AssertionError(f"timed out waiting for {what}")
-
-def run(root):
-    runtime = root / "run"
-    runtime.mkdir(mode=0o700)
-    sock = root / "rex.sock"
-    endpoint = f"unix://{sock}"
-    rex_args = ["/usr/bin/rex", f"--server={endpoint}", "--autostart=false"]
-    env = {
-        "PATH": "/usr/bin:/bin", "SHELL": "/bin/sh", "HOME": str(root),
-        "XDG_RUNTIME_DIR": str(runtime), "XDG_CACHE_HOME": str(root / "cache"),
-        "XDG_STATE_HOME": str(root / "state"), "XDG_CONFIG_HOME": str(root / "config"),
-        "REX_SERVER_SOCKET": str(sock), "OLO_REX_AGENTS_DIR": str(root / "agents"),
-        "OLO_POOL_PORT": "0", "OLO_POOL_PROXY_PORT": "0",
-    }
-    # Use the normal follow wire and refuse every service-side stop. The
-    # Activity popup must send the ordinary Rex RPC for the visible child.
-    subprocess.run(["cp", "--reflink=always", program, root / "olo-rex"], timeout=20, check=True)
-    helper = root / "olo-rex-link"
-    helper.write_text("""#!/usr/bin/python3
+MOCK_HELPER = """#!/usr/bin/python3
 import json, pathlib, sys, time
 root = pathlib.Path(__file__).parent
 if sys.argv[1:] == ["agent", "follow"]:
@@ -113,8 +115,54 @@ elif sys.argv[1:3] == ["agent", "request"]:
     if request["op"] == "stop":
         (root / "service-stop").write_text(json.dumps(request))
     print(json.dumps(dict(ok=False, code=1, stderr="there is no matching service record")))
-""")
-    helper.chmod(0o755)
+"""
+
+def until(what, read, period=0.025, seconds=10):
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        answer = read()
+        if answer:
+            return answer
+        time.sleep(period)
+    raise AssertionError(f"timed out waiting for {what}")
+
+def run(root):
+    runtime = root / "run"
+    runtime.mkdir(mode=0o700)
+    sock = root / "rex.sock"
+    endpoint = f"unix://{sock}"
+    rex_args = ["/usr/bin/rex", f"--server={endpoint}", "--autostart=false"]
+    env = {
+        "PATH": "/usr/bin:/bin", "SHELL": "/bin/sh", "HOME": str(root),
+        "XDG_RUNTIME_DIR": str(runtime), "XDG_CACHE_HOME": str(root / "cache"),
+        "XDG_STATE_HOME": str(root / "state"), "XDG_CONFIG_HOME": str(root / "config"),
+        "REX_SERVER_SOCKET": str(sock), "OLO_REX_AGENTS_DIR": str(root / "agents"),
+        "OLO_POOL_PORT": "0", "OLO_POOL_PROXY_PORT": "0",
+    }
+    # Use the normal follow wire and refuse every service-side stop. The
+    # Activity popup must send the ordinary Rex RPC for the visible child.
+    subprocess.run(["cp", "--reflink=always", program, root / "olo-rex"], timeout=20, check=True)
+    # (What a release ships, or a mock of this check's own: named by the
+    # override, never taken by being a file beside Rex.)
+    if layout:
+        subprocess.run(["cp", "--reflink=auto", str(plain), root / "olo-rex-link"], timeout=20, check=True)
+        (root / "olo-rex-link").chmod(0o755)
+        # (The plain helper is only worth passing over if it is plain: a
+        # build with agents at that path can serve a local host, and then
+        # nothing here would be proved.)
+        probe = subprocess.run([str(root / "olo-rex-link"), "agent"], env=env, capture_output=True, text=True, timeout=20)
+        if probe.returncode != 126 or "built without agent support" not in probe.stderr:
+            sys.exit(f"activity-close-check: {plain} answers for agents (a feature-enabled build): --release-layout needs the plain one a workspace builds")
+    else:
+        mock = root / "mock-olo-rex-link"
+        mock.write_text(MOCK_HELPER)
+        mock.chmod(0o755)
+        # (The old sibling name as well: a pre-BUG-1 binary looks for that
+        # and knows no override. Rex's own selection names the mock, so the
+        # sibling being there changes nothing for a build of today.)
+        sibling = root / "olo-rex-link"
+        sibling.write_text(MOCK_HELPER)
+        sibling.chmod(0o755)
     server = subprocess.Popen([*rex_args, "server", "run", "--listen", endpoint, "--restore=false", "--state-dir", str(root / "rex-state")],
                               env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
@@ -215,8 +263,42 @@ elif sys.argv[1:3] == ["agent", "request"]:
         (runtime / display).symlink_to(Path(metadata["XDG_RUNTIME_DIR"]) / display)
         ts_api.RUNTIME = str(runtime)
         launch = {key: value for key, value in env.items() if key not in ("PATH", "XDG_CONFIG_HOME")}
+        # (`tsession run` starts with this shell's environment and adds to
+        # it: what is empty here is what this run must not inherit — a
+        # helper named by whoever ran the check, and the pane and session
+        # variables of whatever shell it ran in.)
+        launch.update({"OLO_REX_LINK_LOCAL": "", "REX_BLOCK": "", "REX_SESSION": "", "REX_PANE": ""})
+        if not layout:
+            # (The mock, asked for by name: a file beside Rex is never taken.)
+            launch["OLO_REX_LINK_LOCAL"] = str(mock)
         ts("run", *(f"{key}={value}" for key, value in launch.items()), root / "olo-rex", "--session", "local", session)
         window = until("Rex's headless window", win)
+
+        if layout:
+            # (Rex must run the helper it carries — never the plain one beside
+            # it — and that build answers for agents.)
+            def carried():
+                dir = root / "cache/olo/rex-link"
+                found = sorted(dir.glob("olo-rex-link-*")) if dir.is_dir() else []
+                return found[0] if found else None
+            helper = until("the helper Rex carries, written out", carried, seconds=20)
+            out = subprocess.run([str(helper), "agent"], env=env, capture_output=True, text=True, timeout=20)
+            assert out.returncode != 126, f"Rex ran the plain helper beside it: {out.stderr}"
+            assert "built without agent support" not in out.stderr, out.stderr
+            assert "usage: olo agent" in out.stderr, out.stderr
+            # (And it works: a child started on the private service with that
+            # helper must reach Activity through the follow Rex ran — the
+            # whole path a release's user has, and no mock anywhere.)
+            kid = f"layout-kid-{os.getpid()}"
+            started_child = subprocess.run([str(helper), "agent", "start", "--command", "--name", kid, "--json", "--", "/bin/sleep", "300"],
+                                           env={**env, "REX_BLOCK": lead["block_ids"][0]}, capture_output=True, text=True, timeout=30)
+            assert started_child.returncode == 0, f"the carried helper couldn't start a child: {started_child.stdout}{started_child.stderr}"
+            pid = window["pid"]
+            row = until("the child's row in Activity", lambda: item(pid, kid, "ListItem"), seconds=25)
+            assert row.get("width", 0) > 0, row
+            subprocess.run([str(helper), "agent", "stop", kid, "--force", "--json"], env=env, capture_output=True, text=True, timeout=20)
+            print(f"PASS (release layout): the plain olo-rex-link beside Rex was passed over; Rex runs the helper it carries ({helper.name}), and the child it started on the private service is in Activity")
+            return
         pid = window["pid"]
         row = until("the actual child Activity row", lambda: item(pid, label, "ListItem"))
         # (A window that has just started may not be listed, or have no

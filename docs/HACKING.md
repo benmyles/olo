@@ -401,16 +401,22 @@ message):
   (Preferences ▸ Performance ▸ Scheduler ▸ Pointer) the pointer keeps moving meanwhile ("The pointer
   on a thread of its own").
 * `tools/dev/activity-close-check [--measure] [--expect-rejected]
-  [PATH-TO-olo-rex]`: the real Activity popup's Force Close in a headless
-  Rex window of its own (a private Rex server, its own `tsession`, a
-  child tab with a sibling pane, a mock follow wire, synthetic
-  right-click and Enter). It covers what `hub/agents_tests.rs` can't:
-  that the row the sidebar draws offers the item, and that the
-  production handler closes the child's window and not a sibling's.
-  `--measure` reports Activity frame times, the right-click's latency
-  and idle CPU (the numbers a change on that path needs);
-  `--expect-rejected` is the old behaviour (the UI asks the agents
-  service and leaves the window open), for a baseline build.
+  [--release-layout] [PATH-TO-olo-rex]`: the real Activity popup's Force
+  Close in a headless Rex window of its own (a private Rex server, its
+  own `tsession`, a child tab with a sibling pane, a mock follow wire
+  named by `OLO_REX_LINK_LOCAL`, synthetic right-click and Enter). It
+  covers what `hub/agents_tests.rs` can't: that the row the sidebar
+  draws offers the item, and that the production handler closes the
+  child's window and not a sibling's. `--measure` reports Activity frame
+  times, the right-click's latency and idle CPU (the numbers a change on
+  that path needs); `--expect-rejected` is the old behaviour (the UI asks
+  the agents service and leaves the window open), for a baseline build;
+  `--release-layout` lays Rex out as the *old* release layout (the plain
+  `olo-rex-link` a workspace builds beside it, no override: what an
+  installed Olo had before BUG-29, and no release ships now), requires
+  that plain one to answer 126, then starts a child on the private service
+  with the helper Rex carries and waits for its row in Activity — the
+  whole path a local host has, with no mock in it.
 * `tools/dev/bench` (every app's frames against the budget; `--env
   K=V` gives every app a switch, to compare without a rebuild, as
   `--env OLO_EXACT_PATHS=0`),
@@ -6521,11 +6527,15 @@ crates, and before saying a change is done.
 
 A test stays because it would catch a fault a person or another
 program would meet, and proves it by failing without the fix (run it on
-the code before, `JATO_CACHE_TESTS=0` so the cache doesn't replay a
-pass; keep the output). It drives what the code is for — a window
-someone uses (through `tsession`), a command, a protocol another
-program speaks (a socket, a frame, a file an older build reads), a file
-on disk, a format something else parses, an API another crate calls —
+the code before — a plain `jato test -p PKG TESTNAME`: a cached pass is
+keyed on the test binary's own content and every file it touched, so a
+changed binary is never replayed, and a failure is never cached; keep the
+output. `JATO_CACHE_TESTS=0` is for timing runs, where a replay would
+skew the numbers, and it makes the run serial). It drives what the code
+is for — a window someone uses (through `tsession`), a command, a
+protocol another program speaks (a socket, a frame, a file an older build
+reads), a file on disk, a format something else parses, an API another
+crate calls —
 and checks what comes out, not how it got there. Two tests for one
 behaviour (a window's words as drawn and the model behind them) are one
 too many, and a name says the behaviour ("a name taken keeps both"),
@@ -31853,6 +31863,28 @@ what it does today:
   (`OLO_REX_LINK_SKIP` builds without any). The build's name
   (`link::ID`, a hash of what is carried) is in the file's name on the
   host.
+- *Run on this computer too* (`activity_watch::local_helper_path`): a
+  local host runs the same carried build, written out under the cache
+  (`~/.cache/olo/rex-link/olo-rex-link-ID-MACHINE`), never a file named
+  `olo-rex-link` beside Rex's own binary. A workspace's and a release's
+  of that file are built without `agents` (`crates/rex-link/Cargo.toml`)
+  and answer "built without agent support", exit 126, for everything a
+  local host asks of its helper — a follow, a request, a transcript —
+  which is how an installed Olo came to show none of the desktop's own
+  agents in Activity (BUG-29); a release ships no such file
+  (`tools/release.sh`). A fixture names its own with
+  `OLO_REX_LINK_LOCAL=<path>` (the live check's mock does), which is the
+  only way one is taken by name, and a relative one is made absolute
+  before it is returned (the bridge's link and the command run must be
+  the file that was checked). The helper is written out on an IO worker,
+  never on the thread that opens the first window: an extraction's own
+  temporary (`create_new`), written whole and made executable, published
+  with `rename_new` so a good one is never replaced, and a cached file is
+  taken only if its size and executable mode are right. A local host's
+  helper is told which server Rex is connected to (`REX_SERVER_SOCKET`,
+  the transport's own word for the socket), so a Rex set to another
+  server's socket follows and stops agents there, never the account's
+  default.
 - *Put there by the app, by itself* (`olo_rex_client::helper`,
   `hub::look_after_helper`). The file is
   `~/.local/share/olo/rex-link/olo-rex-link-ID-MACHINE` in the

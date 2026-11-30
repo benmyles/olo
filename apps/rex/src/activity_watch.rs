@@ -6,8 +6,8 @@
 
 use std::{
     collections::{HashMap, HashSet},
-    os::unix::fs::PermissionsExt,
-    path::PathBuf,
+    io,
+    path::{Path, PathBuf},
     process::Stdio,
     sync::{Arc, OnceLock},
 };
@@ -220,32 +220,124 @@ pub fn manager() -> &'static Arc<Mutex<ActivityManager>> {
     MGR.get_or_init(|| Arc::new(Mutex::new(ActivityManager::default())))
 }
 
-/// Locate (or extract from the bundled static builds) a local `olo-rex-link`
-/// binary so local hosts use the exact same transcript tailing helper as remote hosts.
+/// The override a fixture names its own helper with (`OLO_REX_LINK_LOCAL`:
+/// a path), so a check can serve what it likes.
+pub const LOCAL_HELPER_ENV: &str = "OLO_REX_LINK_LOCAL";
+
+/// The `olo-rex-link` Rex runs on this computer (a local host): the one
+/// `OLO_REX_LINK_LOCAL` names, else the agents-capable build Rex carries,
+/// written out under the cache. A plain `olo-rex-link` beside Rex's own
+/// binary is never taken: a workspace's and a release's are built without
+/// `agents` (`crates/rex-link/Cargo.toml`), and everything a local host
+/// asks of its helper — a follow, a request, a transcript — needs it, so
+/// one chosen by its presence answered 126 and the desktop's own agents
+/// never appeared (BUG-29).
 pub fn local_helper_path() -> Option<PathBuf> {
-    if let Ok(exe) = std::env::current_exe() {
-        let sibling = exe.with_file_name("olo-rex-link");
-        if sibling.is_file() {
-            return Some(sibling);
+    if let Some(named) = std::env::var_os(LOCAL_HELPER_ENV).filter(|v| !v.is_empty()).map(PathBuf::from) {
+        // (One spelling for every caller: the file checked here, the one
+        // run, and the one the bridge links to — a relative path would be
+        // three different files.)
+        if let Ok(named) = std::path::absolute(&named) {
+            if named.is_file() {
+                return Some(named);
+            }
+            tracing::warn!("{} names {}, which isn't a file: using the helper Rex carries", LOCAL_HELPER_ENV, named.display());
         }
     }
+    carried_helper()
+}
+
+/// [`local_helper_path`], on a thread of the runtime's own: a local
+/// operation waits for the helper Rex carries to be there rather than
+/// writing it out on the thread that opened the window (BUG-29). Asked
+/// each time, as it is cheap: what is in the cache can be gone (a cleaned
+/// cache, another build's eviction) and is written out again here.
+pub async fn local_helper_ready() -> Option<PathBuf> {
+    tokio::task::spawn_blocking(local_helper_path).await.ok().flatten()
+}
+
+/// What a helper Rex runs on this computer is told to talk to: the socket
+/// this host's control connection is on, where the transport said which
+/// (never the account's default: a Rex set to another server's socket
+/// follows and stops agents there — BUG-29).
+fn server_socket(state: &Arc<Mutex<crate::hub::HubState>>, host_key: &str) -> Option<PathBuf> {
+    state.lock().unwrap_or_else(|e| e.into_inner()).hosts.get(host_key).and_then(|h| h.server_socket.clone())
+}
+
+/// The helper Rex carries, written out under the cache (the same build as
+/// the hosts' helpers, `agents` included).
+fn carried_helper() -> Option<PathBuf> {
     let arch = std::env::consts::ARCH;
     let build = crate::link::BUILDS.iter().find(|b| !b.bytes.is_empty() && b.machines.contains(&arch))?;
-    let dir = olo_xdg::cache_dir().join("rex-link");
-    let _ = std::fs::create_dir_all(&dir);
-    let path = dir.join(format!("olo-rex-link-{}-{arch}", crate::link::ID));
-    if path.is_file() && std::fs::metadata(&path).is_ok_and(|m| m.len() == build.bytes.len() as u64) {
-        return Some(path);
+    match write_helper(&olo_xdg::cache_dir().join("rex-link"), &format!("olo-rex-link-{}-{arch}", crate::link::ID), build.bytes) {
+        Ok(path) => Some(path),
+        Err(e) => {
+            tracing::warn!("Rex couldn't write out the helper it carries: {e}");
+            None
+        }
     }
-    let tmp = dir.join(format!(".new-{}", std::process::id()));
-    std::fs::write(&tmp, build.bytes).ok()?;
-    let _ = std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o755));
-    if std::fs::rename(&tmp, &path).is_ok() {
-        Some(path)
-    } else {
+}
+
+/// `bytes` written to `dir/name` whole, and published without replacing a
+/// good one there: an extraction's own temporary (`create_new`, so two at
+/// once never write one file), written and made executable, then renamed
+/// into place with [`olo_xdg::file::rename_new`]. What is already there is
+/// taken only if it is all there and executable (a cut-short or `0644`
+/// file was accepted for good before: BUG-29), and only such a file is
+/// replaced, by a rename of the whole one over it. The temporary is
+/// removed whatever happens.
+fn write_helper(dir: &Path, name: &str, bytes: &[u8]) -> io::Result<PathBuf> {
+    use std::io::Write as _;
+    use std::os::unix::fs::PermissionsExt as _;
+    std::fs::create_dir_all(dir)?;
+    let path = dir.join(name);
+    if helper_is_whole(&path, bytes.len()) {
+        return Ok(path);
+    }
+    static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let seq = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
+    let tmp = dir.join(format!(".new-{}-{seq}-{nanos}", std::process::id()));
+    let made = (|| -> io::Result<()> {
+        let mut f = std::fs::OpenOptions::new().write(true).create_new(true).open(&tmp)?;
+        f.write_all(bytes)?;
+        // (An error here is an error: a helper that can't be run is no
+        // helper.)
+        f.set_permissions(std::fs::Permissions::from_mode(0o755))?;
+        f.sync_all()?;
+        Ok(())
+    })();
+    if let Err(e) = made {
         let _ = std::fs::remove_file(&tmp);
-        path.is_file().then_some(path)
+        return Err(e);
     }
+    let published = match olo_xdg::file::rename_new(&tmp, &path) {
+        Ok(()) => Ok(path.clone()),
+        Err(e) if e.raw_os_error() == Some(libc::EEXIST) => {
+            if helper_is_whole(&path, bytes.len()) {
+                // (Another extraction published its own first: that one.)
+                Ok(path.clone())
+            } else {
+                // (What is there is cut short, or can't be run: no helper.
+                // It is replaced, never removed first — two Rex processes
+                // finding one stale file would each remove it, and the
+                // second would take away the first's fresh helper just
+                // before the first ran it. Every write of one ID is the
+                // same bytes, and a process already running the old file
+                // keeps its inode.)
+                std::fs::rename(&tmp, &path).map(|()| path.clone())
+            }
+        }
+        Err(e) => Err(e),
+    };
+    let _ = std::fs::remove_file(&tmp);
+    published
+}
+
+/// Whether `path` is all of a helper and can be run.
+fn helper_is_whole(path: &Path, len: usize) -> bool {
+    use std::os::unix::fs::PermissionsExt as _;
+    std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.len() == len as u64 && m.permissions().mode() & 0o111 != 0)
 }
 
 /// Ensure the remote host has this build's `olo-rex-link` installed before invoking it.
@@ -458,13 +550,15 @@ fn start_transcript_stream(hub: &Arc<RexHub>, bk: BlockKey, target: ViewTarget, 
             crate::ui::activity_changed();
 
             if is_local {
-                let Some(helper) = local_helper_path() else {
+                let Some(helper) = local_helper_ready().await else {
                     set_transcript_err(&sess_clone, "Local olo-rex-link helper unavailable.");
                     return;
                 };
-                let Ok(mut child) =
-                    tokio::process::Command::new(&helper).args(["activity", "tail", &path]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).kill_on_drop(true).spawn()
-                else {
+                let mut cmd = tokio::process::Command::new(&helper);
+                if let Some(sock) = server_socket(&hub_clone.state, &bk.host_key) {
+                    cmd.env("REX_SERVER_SOCKET", sock);
+                }
+                let Ok(mut child) = cmd.args(["activity", "tail", &path]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).kill_on_drop(true).spawn() else {
                     set_transcript_err(&sess_clone, "Couldn’t start transcript stream.");
                     return;
                 };
@@ -555,8 +649,13 @@ pub async fn run_host_link_within_pinned(
         check_pin(&st)?
     };
     if is_local {
-        let helper = local_helper_path()?;
-        let mut child = tokio::process::Command::new(&helper).args(args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).kill_on_drop(true).spawn().ok()?;
+        let helper = local_helper_ready().await?;
+        let mut cmd = tokio::process::Command::new(&helper);
+        // (The server Rex is connected to, never the account's default.)
+        if let Some(sock) = server_socket(state, host_key) {
+            cmd.env("REX_SERVER_SOCKET", sock);
+        }
+        let mut child = cmd.args(args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).kill_on_drop(true).spawn().ok()?;
         if let Some(mut stdin) = child.stdin.take() {
             if let Some(payload) = stdin_payload {
                 let _ = stdin.write_all(payload.as_bytes()).await;
@@ -601,8 +700,13 @@ pub async fn follow_host_link(state: &Arc<Mutex<crate::hub::HubState>>, host_key
     let is_local = state.lock().unwrap_or_else(|e| e.into_inner()).hosts.get(host_key).is_some_and(|h| h.is_local);
     let mut any = false;
     if is_local {
-        let Some(helper) = local_helper_path() else { return false };
-        let Ok(mut child) = tokio::process::Command::new(&helper).args(args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).kill_on_drop(true).spawn() else { return false };
+        let Some(helper) = local_helper_ready().await else { return false };
+        let mut cmd = tokio::process::Command::new(&helper);
+        // (The server Rex is connected to, never the account's default.)
+        if let Some(sock) = server_socket(state, host_key) {
+            cmd.env("REX_SERVER_SOCKET", sock);
+        }
+        let Ok(mut child) = cmd.args(args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).kill_on_drop(true).spawn() else { return false };
         let _held_open = child.stdin.take();
         let Some(stdout) = child.stdout.take() else { return false };
         let mut lines = BufReader::new(stdout).lines();
@@ -644,8 +748,12 @@ async fn resolve_pane_transcript_once(hub: &Arc<RexHub>, bk: &BlockKey, is_local
     }
     let payload = format!("{}\n", serde_json::json!({"panes": one}));
     let output = if is_local {
-        let helper = local_helper_path()?;
-        let mut child = tokio::process::Command::new(&helper).args(["activity", "once"]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).kill_on_drop(true).spawn().ok()?;
+        let helper = local_helper_ready().await?;
+        let mut cmd = tokio::process::Command::new(&helper);
+        if let Some(sock) = server_socket(&hub.state, &bk.host_key) {
+            cmd.env("REX_SERVER_SOCKET", sock);
+        }
+        let mut child = cmd.args(["activity", "once"]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).kill_on_drop(true).spawn().ok()?;
         if let Some(mut stdin) = child.stdin.take() {
             let _ = stdin.write_all(payload.as_bytes()).await;
             let _ = stdin.shutdown().await;
@@ -841,6 +949,107 @@ fn open_demo_transcript(bk: BlockKey, title: String) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A scratch folder of this test's own, in /var/tmp (never /tmp: it
+    /// is memory).
+    fn scratch(what: &str) -> PathBuf {
+        let dir = PathBuf::from(format!("/var/tmp/olo-rex-{what}-{}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos())));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    /// What is in `dir` besides `path` (an extraction's temporary, if one
+    /// was left).
+    fn left_besides(dir: &Path, path: &Path) -> Vec<String> {
+        std::fs::read_dir(dir).unwrap().filter_map(|e| e.ok()).map(|e| e.path()).filter(|p| p != path).map(|p| p.display().to_string()).collect()
+    }
+
+    fn inode(path: &Path) -> u64 {
+        use std::os::unix::fs::MetadataExt as _;
+        std::fs::metadata(path).unwrap().ino()
+    }
+
+    fn can_be_run(path: &Path) -> bool {
+        use std::os::unix::fs::PermissionsExt as _;
+        std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+    }
+
+    /// A helper that is there whole and can be run is taken as it is: not
+    /// written again beside itself, and not replaced.
+    #[test]
+    fn a_helper_already_there_whole_is_taken_as_it_is() {
+        let dir = scratch("whole");
+        let first = write_helper(&dir, "olo-rex-link", b"a helper").expect("written");
+        assert!(can_be_run(&first), "{} can't be run", first.display());
+        let there = (inode(&first), std::fs::metadata(&first).unwrap().modified().unwrap());
+        let second = write_helper(&dir, "olo-rex-link", b"a helper").expect("taken");
+        assert_eq!(second, first);
+        assert_eq!(std::fs::read(&first).unwrap(), b"a helper");
+        assert_eq!((inode(&first), std::fs::metadata(&first).unwrap().modified().unwrap()), there, "it was replaced or written again");
+        assert!(left_besides(&dir, &first).is_empty(), "{:?}", left_besides(&dir, &first));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A file that is all there but can't be run (a write whose mode was
+    /// never set, `0644`) is no helper: it is written out again, whole and
+    /// executable. (Before BUG-29 it was accepted for good, its length all
+    /// that was checked.)
+    #[test]
+    fn a_cached_helper_that_cannot_be_run_is_written_again() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let dir = scratch("not-runnable");
+        let path = dir.join("olo-rex-link");
+        std::fs::write(&path, b"a helper").unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
+        let written = write_helper(&dir, "olo-rex-link", b"a helper").expect("written again");
+        assert_eq!(written, path);
+        assert!(can_be_run(&written), "{} still can't be run", written.display());
+        assert_eq!(std::fs::read(&written).unwrap(), b"a helper");
+        assert!(left_besides(&dir, &written).is_empty(), "{:?}", left_besides(&dir, &written));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The helper Rex carries answers for agents: `agent` says its usage,
+    /// never "built without agent support" (exit 126). A fault here is a
+    /// build of Rex carrying a helper that can't serve a local host at all
+    /// — what a plain workspace build of `olo-rex-link` does (BUG-29). (A
+    /// build that carries none for this machine has nothing to check: said,
+    /// and passed over.)
+    #[test]
+    fn the_helper_rex_carries_answers_for_agents() {
+        // (In a process of its own, with no other test's thread in it: a
+        // fork made while this one wrote the copy held its write end, and
+        // the exec then failed `ETXTBSY` — seen twice in a full suite.)
+        const CASE: &str = "OLO_REX_HELPER_PROBE";
+        if std::env::var_os(CASE).is_none() {
+            let status = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "activity_watch::tests::the_helper_rex_carries_answers_for_agents", "--nocapture"])
+                .env(CASE, "1")
+                .status()
+                .unwrap();
+            assert!(status.success(), "the helper Rex carries doesn't answer for agents");
+            return;
+        }
+        let Some(build) = crate::link::BUILDS.iter().find(|b| !b.bytes.is_empty() && b.machines.contains(&std::env::consts::ARCH)) else {
+            eprintln!("olo-rex: no helper is carried for this machine (its target isn't installed); not checked");
+            return;
+        };
+        // (In /var/tmp, as all scratch is: /tmp is memory.)
+        let dir = PathBuf::from(format!("/var/tmp/olo-rex-carried-{}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos())));
+        std::fs::create_dir_all(&dir).unwrap();
+        let helper = dir.join("olo-rex-link");
+        std::fs::write(&helper, build.bytes).unwrap();
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            std::fs::set_permissions(&helper, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        let out = std::process::Command::new(&helper).arg("agent").stdin(std::process::Stdio::null()).output().unwrap();
+        let err = String::from_utf8_lossy(&out.stderr);
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_ne!(out.status.code(), Some(126), "the helper Rex carries was built without agents: {err}");
+        assert!(!err.contains("built without agent support"), "{err}");
+        assert!(err.contains("usage: olo agent"), "it says what it is for: {err}");
+    }
 
     #[test]
     fn close_viewer_if_atomically_closes_only_matching_transcript() {

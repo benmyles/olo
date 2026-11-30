@@ -28,6 +28,9 @@
 #     another system, a release may not start on Fedora at all), with
 #     Jato, in a target folder and a Jato cache of the release's own.
 #  3. Makes the files with tools/release.sh, in the same container.
+#  3b. The helper Rex carries for this machine is there, and answers for
+#     agents (tools/dev/rex-carried-check: an installed Olo's own agents
+#     run it).
 #  4. Unpacks them as Setup does (olo-release's a_real_release_unpacks).
 #  5. Unpacks Olo in plain Fedora 44 and Fedora 45 containers and asks
 #     every program what it can't find (ldd): none may lack a library.
@@ -122,6 +125,14 @@ VERSION=$(basename "$ARCHIVE" | sed -E 's/^olo-(.*)-x86_64\.tar\.zst$/\1/')
 FILES=("$DIST/olo-installer-x86_64" "$DIST/olo-installer-x86_64.sha256" "$ARCHIVE" "$ARCHIVE.sha256" "$DIST/olo-wallpapers-$VERSION.tar.zst")
 for f in "${FILES[@]}"; do [ -s "$f" ] || fail "tools/release.sh didn't make $(basename "$f")"; done
 say "Olo $VERSION: $(du -ch "${FILES[@]}" | tail -1 | cut -f1) in five files"
+
+step "3b. the helper Rex carries"
+# (What an installed Olo's own agents run: a release whose native helper
+# didn't build carries an empty one, and Activity then shows nothing of the
+# desktop's agents at all. It must be there for this machine, and answer
+# for agents — `agent --protocol` and `agent` (BUG-29).)
+IN="tools/dev/rex-carried-check target/release" in_image >> "$LOG" 2>&1 || fail "Rex carries no helper that answers for agents (see $LOG)"
+say "$(grep -E '^PASS: ' "$LOG" | tail -1)"
 
 step "4. unpacked as Setup does"
 IN="jato test --release -p olo-release a_real_release -- --ignored --nocapture" in_image -e "OLO_RELEASE=$ROOT/target/dist/$(basename "$ARCHIVE")" >> "$LOG" 2>&1 || fail "the release doesn't unpack (see $LOG)"

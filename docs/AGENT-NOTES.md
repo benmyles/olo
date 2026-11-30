@@ -913,6 +913,28 @@ which is what a host gets. And a clean-up that ends programs by their
 command line (`kill` of whatever's `cmdline` holds a word) ends the
 shell that typed the word too: the same trap as `pkill -f`, by hand.
 
+**Which helper Rex runs on this computer** (2026-11-30, BUG-29). Rex runs
+the helper it carries for a local host — the agents-capable build, written
+out under `~/.cache/olo/rex-link/olo-rex-link-<ID>-<arch>` — and never a
+file named `olo-rex-link` beside its own binary. It used to take that
+sibling if one was there, and both a workspace build
+(`target/debug/olo-rex-link`) and a release's `olo/bin/olo-rex-link` are
+built without the `agents` feature: it answers "built without agent
+support" and exits 126 for everything a local host asks (a follow, a
+request, a transcript), so the desktop's own agents never appeared in
+Activity and `olo agent` through the bridge was broken too. A release no
+longer ships it (`tools/release.sh` skips it); a fixture names its own
+with `OLO_REX_LINK_LOCAL=<path>` (the live check's mock does). "The plain
+helper holds no agents service" is the fact to remember when a local
+follow or stop seems to do nothing at all — and the app's log has no 126
+to find: it drops a local helper's stderr and its exit status, so what the
+helper said went nowhere. Probe the helper itself instead: `olo-rex-link
+agent --protocol` (the protocol it speaks, and no home or server looked
+for), then `agent` (its usage; the plain build says "built without agent
+support" and exits 126). `tools/dev/rex-carried-check [PROFILE-DIR]` does
+that to the helper a build carries, which is what a release runs before
+publishing it.
+
 ### What was unit-tested "for want of a Chrome" can be tried now
 
 (2026-11-26.) The dev server has Chrome since a host's own screens: in
