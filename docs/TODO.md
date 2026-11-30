@@ -65,6 +65,22 @@ something nobody here has is in "Blocked", with what it waits for.
      agents-capable helper (the embedded build), the sibling only through
      an explicit override a fixture sets; test it as a release lays it
      out.
+  1a05. [ ] **DEVLOOP-1: the test suite under five minutes, and a fast dev
+     loop** (Ben, 2026-11-30: "the test suite needs to run in <5 minutes.
+     we can't have long race tests etc … making this all go faster and
+     accelerating the dev loop must be the next item worked on"). Next
+     after BUG-29. The lead's measure of the builder's own log (BUG-11 and
+     BUG-29, 4.2 h): 52% running tests (~50 min of it a whole suite in 10×
+     and 20× loops), 13% builds and checks, 15% the model, 18% waiting on
+     review; and `JATO_CACHE_TESTS=0`, which the flow asked for, makes jato
+     pass the run to plain `cargo test` (serial binaries, uncached). Phase
+     1 measures the suite (warm: cached, forced parallel, serial) and every
+     test's time; phase 2 fixes jato's forced run to stay parallel, makes
+     the slow tests fast (deterministic interleavings, not rounds; events,
+     not sleeps; a drivable clock; small fixtures; live and benchmark runs
+     `#[ignore]`d), adds `tools/dev/test-budget` (fails past five minutes),
+     and writes the loop's rules down. Item file:
+     `/var/tmp/olo-pair/items/DEVLOOP-1.md`.
   1a1. [ ] **BUG-36: Empty Trash empties nothing while the Trash holds a
      folder with a read-only part** (QA 026 on BUG-11's landing, blocks
      work: `/var/tmp/olo-pair/qa/findings/026-empty-trash-fails-on-read-only-folder.md`;
