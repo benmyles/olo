@@ -256,8 +256,7 @@ are universal and non-negotiable:
   soon as they're ready"). That is this host's own pieces only: the
   desktop's session is still never touched. (Under the pair flow the
   lead publishes with `OLO_NO_HOST_UPGRADE=1` and replaces the host's
-  agents service only by the timed note above; once the release is up,
-  `tools/dev/pair qa land` brings the QA screen's Olo to it.)
+  agents service only by the timed note above.)
 - **Build what you change, in dev, while you work.** While editing,
   build and test only the packages you change, in the dev profile
   (optimized too): `jato build -p`, `jato test -p`, pictures from dev
@@ -388,10 +387,12 @@ are universal and non-negotiable:
       and commits it after the lead's review.
     - **QA agent:** Claude Code, **Claude Opus 5.5 at `xhigh`** (Ben,
       2026-11-29: "xhigh not max for all opus agents"), auto mode,
-      auto-memory off, on an Agent Screen of this host's
-      (`tools/dev/pair qa start`, tab `olo-qa`, screen `qa`). It uses
-      the latest release as people do, all the time, and reports every
-      usability, functional and visual defect it finds.
+      auto-memory off (`tools/dev/pair qa start`, tab `olo-qa`). It
+      stands by, and each time an item lands in `main` it uses it as
+      people would, on a build of `main` in a test desktop of its own,
+      and reports every usability, functional and visual defect it
+      finds (Ben, 2026-11-30: "don't have it looping continuously just
+      have it standing by to qa new stuff as it lands in main").
     - **Codex reviewer, for a complex item only:** Codex Astra 6.2 at
       `xhigh` ("Reviews", above).
     - Nothing else is started: no minder, no second builder, no second
@@ -440,10 +441,10 @@ are universal and non-negotiable:
        (`tools/dev/pair same "$SNAP"`).
     8. The lead lands it: the item to Done in `docs/TODO.md`, `main`
        pushed (`tools/dev/push`), the next item handed over at once,
-       and, once a release's worth is in (a feature, or a batch of
-       fixes), a release published in the background (below). When it
-       is up, the lead brings the QA screen to it (`tools/dev/pair qa
-       land`) and tells the QA agent what landed.
+       the QA tree moved to the commit and built, which tells the QA
+       agent what landed (`tools/dev/pair qa land "WHAT LANDED"`, in the
+       background), and, once a release's worth is in (a feature, or a
+       batch of fixes), a release published in the background (below).
   - **What the builder checks before `READY`:** `jato check`, `jato
     clippy` and `jato test` for each package it changed, every new test
     failing before the fix (its output kept); pictures of every window
@@ -489,22 +490,24 @@ are universal and non-negotiable:
     features, in `docs/TODO.md`'s order. Work on these rules, the
     launchers and the skills comes first only while they tell an agent
     to do something wrong.
-  - **The QA agent.** It runs all the time on the latest release
-    installed on this host (`olo screen install`; work in progress
-    never reaches it), on its own Agent Screen of this host's (`qa`),
-    never on the person's desktop. What landed it tests first, at every
-    scale, in light and dark; otherwise it walks every app by a
-    coverage list it keeps, the one walked longest ago first. Each
-    finding is a file with a picture, the exact words, what it expected
-    and how to see it again, told to the lead at once (`olo agent
-    escalate "FINDING NNN …"`), and it goes on. The apps on its screen
-    run as this host's account, so outside its own folder it changes
-    nothing, and on this host's live services (Rex's hosts and agents,
-    the Token Pool, Passwords, accounts) it walks up to a confirmation
-    and cancels. The lead decides on every finding within the hour: a
-    real defect becomes an item (or joins one), a duplicate joins its
-    item, anything else is closed with the reason, which the QA agent
-    keeps.
+  - **The QA agent stands by, and tests each landing.** Between
+    landings it does nothing (Ben: "don't have it looping
+    continuously"). When the lead says `LANDED: HASH …`, the QA tree
+    (`/var/tmp/olo-pair/qa-tree`, a checkout of its own that only the
+    lead moves, to each landed commit, and builds; work in progress
+    never reaches it) holds that commit, built. The QA agent starts a
+    headless test desktop from it (`tsession --session --shell`, with a
+    home of its own, a Rex server, agents folder and Token Pool port of
+    its own, never the person's desktop or this host's live services:
+    inside it, it may press anything), tries what changed first and
+    most, at every scale, in light and dark and tiled, then what it
+    could have broken, and stops the session. Each finding is a file
+    with a picture, the exact words, what it expected and how to see it
+    again, told to the lead at once (`olo agent escalate "FINDING NNN
+    …"`); the pass ends with a line, `QA HASH: N findings`, and it
+    waits. The lead decides on every finding within the hour: a real
+    defect becomes an item (or joins one), a duplicate joins its item,
+    anything else is closed with the reason, which the QA agent keeps.
   - **Watching them.** The lead keeps `tools/dev/follow --once
     --timeout 600` running in the background at all times and starts
     it again at every wake: every turn's end, escalation, question,

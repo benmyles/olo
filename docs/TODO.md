@@ -64,7 +64,25 @@ something nobody here has is in "Blocked", with what it waits for.
      nothing).
   8. [ ] **BUG-8: the command key's Shift in a terminal** (the entry
      under Not started).
-  9. Then the rest of the bugs below, as the lead sorts them out of the
+  9. [ ] **QA-001-004: Tracker, from QA's first walk** (2026-11-30, on
+     update 8; files in `/var/tmp/olo-pair/qa/findings/`): 001 the
+     Trash window calls itself "files" (Go ▸ Favorites offers to add
+     "files"; its path field shows `~/.local/share/Trash/files` while
+     its tab says Trash); 002 Go to File or Folder (⇧⌘G) lists a
+     folder's names in raw disk order, not by name; 003 Get Info draws
+     the kind ("Text") under the name but the tree lacks it; 004 a
+     rename that clashes throws away what was typed (after the alert's
+     OK the field is gone), and its alert wears the information icon,
+     not a warning's.
+  10. [ ] **PAIR-2: the launcher and the watch, from Codex's review**
+     (`/var/tmp/olo-reviews/astra-841a91d2ca/astra-review.md`, 30
+     findings on `tools/dev/pair` and `tools/dev/follow`; 1 is fixed,
+     3f888ea26; 10 and 14 went with the Agent Screen QA used). First:
+     the builder started with `--no-daemon` (3), exits and interrupted
+     turns that reach the lead (16, 18), stop and resume keeping the
+     right conversation (6, 7, 8), the snapshot read once and `same`
+     checking ancestry (12, 13).
+  11. Then the rest of the bugs below, as the lead sorts them out of the
      reviews' leftovers, QA's findings as they come; then features. Not
      resumed, by Ben's word: the old builders' trees
      (`/var/tmp/olo-hs/mail-assistant/tree`: Mail's composer, built but

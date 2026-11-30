@@ -1,6 +1,6 @@
 ---
 name: olo-pair
-description: How the lead runs Olo's pair flow (Ben, 2026-11-30) - starting, resuming and stopping the builder (the Codex CLI, GPT-6.2 Sol at max, in /home/ben/src/olo on main, no sandbox) and the continuous QA agent (Claude Opus 5.5 at xhigh on this host's Agent Screen `qa`, walking the latest release) with tools/dev/pair, keeping tools/dev/follow armed, the item loop (ITEM, PLAN, GO, READY, FIX, COMMIT, COMMITTED), writing item files, snapshotting and reading every line, the Codex Astra 6.2 xhigh reviewer on complex items, landing (push, release, the QA screen brought to it) and triaging QA's findings within the hour. Use at the start of every lead session and whenever the builder or the QA agent needs anything.
+description: How the lead runs Olo's pair flow (Ben, 2026-11-30) - starting, resuming and stopping the builder (the Codex CLI, GPT-6.2 Sol at max, in /home/ben/src/olo on main, no sandbox) and the QA agent (Claude Opus 5.5 at xhigh, standing by to test each landing in main on a build of it, in a headless test desktop of its own) with tools/dev/pair, keeping tools/dev/follow armed, the item loop (ITEM, PLAN, GO, READY, FIX, COMMIT, COMMITTED), writing item files, snapshotting and reading every line, the Codex Astra 6.2 xhigh reviewer on complex items, landing (push, the QA tree moved to the commit and built for QA, releases) and triaging QA's findings within the hour. Use at the start of every lead session and whenever the builder or the QA agent needs anything.
 ---
 
 # The pair flow: the lead's playbook
@@ -8,7 +8,9 @@ description: How the lead runs Olo's pair flow (Ben, 2026-11-30) - starting, res
 The rules, and Ben's words, are in `CLAUDE.md` ("Who does the work").
 This is how the lead runs it day to day. It follows ShiftUp V2's pair
 flow (`~/src/shiftup-v2`, `.claude/skills/pair/`), with Olo's builder
-on Codex and Olo's QA on an Agent Screen of this host's.
+on Codex and Olo's QA standing by for each landing (Ben, 2026-11-30:
+"don't have it looping continuously just have it standing by to qa new
+stuff as it lands in main").
 
 | File | What it is |
 | --- | --- |
@@ -25,12 +27,11 @@ Every command runs from the lead's Rex tab.
 1. **Start both:**
    ```bash
    tools/dev/pair builder start
-   tools/dev/pair qa start          # starts this host's screen `qa` too (--keep), if it isn't running
+   tools/dev/pair qa start          # reads its brief, opens its board, says STANDING BY
    ```
-   The QA screen runs the Olo installed on this host (`olo screen
-   status`: `installed`); bring it to the newest release first if it is
-   behind (`tools/dev/pair qa land "…"` once QA runs, or `olo screen
-   install` before it starts).
+   QA does nothing until a landing (§ 4): it tests what you tell it
+   landed, on the QA tree's build, in a test desktop of its own, and
+   ends each pass with `QA HASH: N findings`.
 2. **Keep the watch armed, always:** `tools/dev/follow --once --timeout
    600` as a background command, started again at every wake. Every
    turn's end, escalation, question, approval and exit of the builder,
@@ -118,7 +119,7 @@ answer it (`olo agent approve ID --once` for a read in the repository,
 again. It stops itself once its review is written; if not, stop it
 (`tools/dev/agents stop astra-…`).
 
-## 4. Landing, releases, and the QA screen
+## 4. Landing: the push, QA, releases
 
 1. After `COMMITTED`: the item to Done in `docs/TODO.md` (struck, with
    its commit), committed alone; then push `main`:
@@ -128,18 +129,25 @@ again. It stops itself once its review is written; if not, stop it
    ```
    (the pre-push hook builds the release workspace: run it in the
    background and hand over the next item meanwhile).
-2. **A release** when a feature is in, or a batch of fixes worth having:
+2. **QA, right after the push:** `tools/dev/pair qa land "WHAT LANDED,
+   IN A LINE OR TWO: WHAT TO TRY"` (in the background: it builds). It
+   moves the QA tree (`/var/tmp/olo-pair/qa-tree`, a detached checkout
+   nobody works in) to main's HEAD, builds it as `tsession` runs it
+   (`jato build --workspace`, dev profile; log
+   `/var/tmp/olo-pair/qa-build.log`), and tells the QA agent `LANDED:
+   HASH — …`. A build that fails tells QA nothing and is the builder's
+   next item. More than two lines to say: write a file and
+   `tools/dev/pair tell qa FILE` after. QA ends its pass with `QA HASH:
+   N findings`.
+3. **A release** when a feature is in, or a batch of fixes worth having:
    notes in `/var/tmp/olo-pair/notes-*.md`, then
    `OLO_NO_HOST_UPGRADE=1 tools/publish-release.sh NOTES.md` in the
-   background (the host's agents service is replaced only by
-   `tools/dev/host-upgrade` after the timed note in
-   `/var/tmp/shiftup/olo-agent-needs-answers.md`: CLAUDE.md, "Leave the
-   host's agents alone too"). Read its last line when it ends.
-3. **When the release is up:** `tools/dev/pair qa land "WHAT LANDED, IN
-   A LINE OR TWO"` stops the QA screen, runs `olo screen install` (this
-   host's Olo to the newest release), starts the screen again and tells
-   the QA agent `LANDED: …`. Longer than two lines: write it to a file
-   and `tools/dev/pair tell qa FILE` after.
+   background, never with a commit made between the push and its first
+   step (it publishes the HEAD it finds there, which must be on origin).
+   The host's agents service is replaced only by `tools/dev/host-upgrade`
+   after the timed note in `/var/tmp/shiftup/olo-agent-needs-answers.md`
+   (CLAUDE.md, "Leave the host's agents alone too"). Read its last line
+   when it ends.
 4. A release that fails, or a push the hook refuses: that is the
    builder's next item.
 

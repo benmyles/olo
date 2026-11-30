@@ -23713,8 +23713,8 @@ CLAUDE.md, "Who does the work"; the `olo-pair` skill;
 pairs with one builder, **the Codex CLI on GPT-6.2 Sol at `max`**, which
 works in this checkout on `main` with no sandbox and no prompts, one
 item and one commit at a time; one **QA agent, Claude Opus 5.5 at
-`xhigh`**, walks the latest release on an Agent Screen of this host's
-all the time and reports what it finds; **Codex Astra 6.2 at `xhigh`**
+`xhigh`**, stands by and tests each landing on a build of `main` in a
+headless test desktop of its own, and reports what it finds; **Codex Astra 6.2 at `xhigh`**
 reads a complex item. Nothing else is started. It follows ShiftUp V2's
 pair flow (`~/src/shiftup-v2`, `scripts/pair.py`), adapted:
 
@@ -23737,15 +23737,21 @@ pair flow (`~/src/shiftup-v2`, `scripts/pair.py`), adapted:
   claude-opus-5-5 --effort xhigh --permission-mode auto` in its folder
   (`/var/tmp/olo-pair/qa`), auto-memory off, no plugins, the tools that
   start agents or publish refused, the host's secrets denied to its
-  file tools, `--desktop none` with `OLO_SCREENS_ON=host` (a child needs
-  no leave for this host's screens), and the backstop list
-  `.claude/skills/olo-pair/not-without-asking.txt`
+  file tools, `--desktop none`, the QA tree added to what it reads, and
+  the backstop list `.claude/skills/olo-pair/not-without-asking.txt`
   (`--approve-all-but`): what it runs that matches goes to the lead.
-  Its screen, `qa`, is started with `--keep` so it outlives the tab that
-  made it. The apps on a host's screen run as the host's account, with
-  its files and settings (`screen-pane`'s `Screen::run` gives them the
-  screen's display, not a home of their own), which is why its brief
-  keeps it to looking outside its folder.
+  The list matches a command where one begins (`Bash: `, after `;`,
+  `&`, `|`, a parenthesis or a path), so the words of a finding it
+  escalates are never taken for a command. It stands by (Ben,
+  2026-11-30: "don't have it looping continuously just have it standing
+  by to qa new stuff as it lands in main"): each landing it tests in a
+  `tsession --session --shell` of the QA tree with a home of its own,
+  which has its own Rex server, agents folder and Token Pool port, so
+  inside it anything may be pressed. (It first walked the installed
+  release on an Agent Screen of this host's; the apps on a host's
+  screen run as the host's account, with its files and settings:
+  `screen-pane`'s `Screen::run` gives them the screen's display, not a
+  home of their own.)
 - Both agents' tab ids and conversation ids are kept in
   `/var/tmp/olo-pair/WHO/meta.json`, so `tools/dev/pair resume WHO`
   starts a fresh tab on the same conversation after a restart of this
@@ -23757,9 +23763,11 @@ pair flow (`~/src/shiftup-v2`, `scripts/pair.py`), adapted:
   later compared with what was committed (`tools/dev/pair same SNAP`:
   the same paths, each the same mode and content; the lead's
   `docs/TODO.md` commits between don't count).
-- `tools/dev/pair qa land TEXT` stops the QA screen, runs `olo screen
-  install` (which leaves this host's Olo as it is while any screen runs
-  on it), starts the screen again and tells the QA agent `LANDED: TEXT`.
+- `tools/dev/pair qa land [--at COMMIT] TEXT` moves the QA tree
+  (`/var/tmp/olo-pair/qa-tree`, a detached worktree made the first
+  time, refused if anyone changed a file in it) to the landed commit,
+  builds it as `tsession` runs it (`jato build --workspace`), and only
+  then tells the QA agent `LANDED: HASH — TEXT`.
 - `tools/dev/follow --once --timeout SECS` is the lead's watch: `olo
   agent watch --all --follow`, each event of the lead's own children
   printed whole, its cursor kept in `/var/tmp/olo-pair/follow` so the

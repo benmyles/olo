@@ -7,10 +7,11 @@ tree for review and the Codex reviewer for a complex item.
   pair builder start [BRIEF.md]       the builder: the Codex CLI, GPT-6.2 Sol at
                                       max, in this checkout on main, with no
                                       sandbox and no prompts (Ben, 2026-11-30)
-  pair qa start [BRIEF.md] [--screen NAME]
-                                      the QA agent: Claude Opus 5.5 at xhigh in
-                                      auto mode, on this host's Agent Screen NAME
-                                      (`qa`, started here if it isn't running)
+  pair qa start [BRIEF.md]            the QA agent: Claude Opus 5.5 at xhigh in
+                                      auto mode; it stands by and tests each
+                                      landing in a test desktop of its own (Ben,
+                                      2026-11-30: "standing by to qa new stuff as
+                                      it lands in main")
   pair resume builder|qa [TEXT...]    a fresh tab resuming its conversation (from
                                       meta.json: survives a restart of this host)
   pair say builder|qa TEXT...         a message, Enter pressed and checked
@@ -28,14 +29,16 @@ tree for review and the Codex reviewer for a complex item.
   pair review TITLE [SNAPSHOT]        Codex Astra 6.2 at xhigh on HEAD..SNAPSHOT
                                       (tools/dev/astra-review; run it in the
                                       background: it returns when written)
-  pair qa land TEXT...                bring the QA screen's Olo to the newest
-                                      release (screen stopped, `olo screen
-                                      install`, started again) and tell the QA
-                                      agent "LANDED: TEXT"
+  pair qa land [--at COMMIT] TEXT...  the QA tree (/var/tmp/olo-pair/qa-tree, a
+                                      checkout of its own) moved to COMMIT (main's
+                                      HEAD) and built (`jato build --workspace`),
+                                      then the QA agent told "LANDED: HASH TEXT";
+                                      run it in the background
   pair self-test                      what the launcher starts, checked
 
-Folders: /var/tmp/olo-pair/builder, /var/tmp/olo-pair/qa, and the lead's
-item files in /var/tmp/olo-pair/items.
+Folders: /var/tmp/olo-pair/builder, /var/tmp/olo-pair/qa, the QA tree
+/var/tmp/olo-pair/qa-tree, and the lead's item files in
+/var/tmp/olo-pair/items.
 """
 import json
 import os
@@ -63,8 +66,9 @@ BRIEFS = {"builder": os.path.join(SKILL, "builder.md"), "qa": os.path.join(SKILL
 # all opus agents").
 BUILDER_CLI, BUILDER_MODEL, BUILDER_EFFORT = "codex", "gpt-6.2-sol", "max"
 QA_CLI, QA_MODEL, QA_EFFORT = "claude", "claude-opus-5-5", "xhigh"
-QA_SCREEN = "qa"
-QA_SCREEN_SIZE = "1440x900"
+# What the QA agent tests: a checkout of its own, at the last commit landed
+# and built, never the builder's working tree.
+QA_TREE = os.environ.get("OLO_PAIR_QA_TREE") or os.path.join(HOME, "qa-tree")
 BUILDER_TRAILER = "Co-Authored-By: GPT-6.2 Sol <noreply@openai.com>"
 
 # CLAUDE.md is longer than the 32 KiB Codex reads of AGENTS.md by default.
@@ -227,17 +231,19 @@ def pool_env():
     return {k: os.environ[k] for k in ("HTTPS_PROXY", "NODE_EXTRA_CA_CERTS", "NO_PROXY") if os.environ.get(k)}
 
 
-def qa_args(which, prompt, screen):
+def qa_args(which, prompt):
     """What `olo agent start claude` is given for the QA agent: Opus 5.5 at
-    xhigh in auto mode, in its folder, on this host's screens only (no
-    desktop), the backstop list sending what it holds to the lead."""
-    sets = {"OLO_SUBAGENT": "qa", "OLO_SCREENS_ON": "host", "OLO_PAIR_QA_SCREEN": screen,
+    xhigh in auto mode, in its folder, reading the QA tree and driving test
+    sessions of it (no desktop), the backstop list sending what it holds to
+    the lead."""
+    sets = {"OLO_SUBAGENT": "qa", "OLO_AGENTS_DIR": HOME,
             "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1", "CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY": "1",
             "PATH": clean_path(), **TMP_ENV, **NO_PUSH_ENV, **pool_env()}
     return [
         QA_CLI, "--model", QA_MODEL, "--effort", QA_EFFORT, "--permission-mode", "auto",
         *which, "--strict-mcp-config", "--disallowed-tools", *QA_NO_TOOLS,
-        "--add-dir", home_of("qa"), "--settings", json.dumps(qa_settings(), separators=(",", ":")),
+        "--add-dir", home_of("qa"), "--add-dir", QA_TREE,
+        "--settings", json.dumps(qa_settings(), separators=(",", ":")),
         "--name", NAMES["qa"], "--title", NAMES["qa"], "--role", "qa", "--trust", "--desktop", "none",
         "--cwd", home_of("qa"), *env_args(sets),
         *(["--prompt", prompt] if prompt else []),
@@ -312,29 +318,6 @@ def qa_first_prompt():
     return f"Read {home_of('qa')}/brief.md in full and do what it says."
 
 
-def screens_here():
-    try:
-        r = subprocess.run(["olo", "screen", "--on", "host", "list"], capture_output=True, text=True, timeout=90)
-        data = json.loads(r.stdout or "[]")
-    except (OSError, ValueError, subprocess.TimeoutExpired):
-        return {}
-    return {s.get("name"): s.get("state") for s in data if isinstance(s, dict)}
-
-
-def screen(*args, timeout=600):
-    r = subprocess.run(["olo", "screen", "--on", "host", *args], capture_output=True, text=True, timeout=timeout)
-    if r.returncode:
-        sys.exit(f"pair: olo screen {' '.join(args)}: {(r.stderr or r.stdout).strip()[:300]}")
-    return r.stdout
-
-
-def start_qa_screen(name):
-    """The QA agent's screen on this host, kept past this tab (`--keep`)."""
-    if screens_here().get(name) != "running":
-        screen("start", name, "--size", QA_SCREEN_SIZE, "--keep")
-        screen("rename", name, "QA: the latest release, walked as people use it")
-
-
 def start(who, brief):
     refuse_nested()
     need_rex()
@@ -347,14 +330,12 @@ def start(who, brief):
         head = subprocess.run(["git", "-C", ROOT, "rev-parse", "--abbrev-ref", "HEAD"], capture_output=True, text=True)
         if head.stdout.strip() != "main":
             sys.exit(f"pair: {ROOT} is on {head.stdout.strip() or '?'}, not main")
-        args, session, screen_name = builder_args(builder_first_prompt()), "", ""
+        args, session = builder_args(builder_first_prompt()), ""
     else:
-        screen_name = START_SCREEN[0] or QA_SCREEN
-        start_qa_screen(screen_name)
-        for sub in ("findings", "shots", "play"):
+        for sub in ("findings", "shots", "home"):
             os.makedirs(os.path.join(d, sub), exist_ok=True)
         session = str(uuid.uuid4())
-        args = qa_args(["--session-id", session], qa_first_prompt(), screen_name)
+        args = qa_args(["--session-id", session], qa_first_prompt())
     try:
         got = olo("start", *args, echo=True)
     except Olo as e:
@@ -363,13 +344,10 @@ def start(who, brief):
         "agent": who, "cli": BUILDER_CLI if who == "builder" else QA_CLI,
         "model": BUILDER_MODEL if who == "builder" else QA_MODEL,
         "effort": BUILDER_EFFORT if who == "builder" else QA_EFFORT,
-        "screen": screen_name, "session": got.get("cli_session_id") or session,
+        "session": got.get("cli_session_id") or session,
         "started": time.time(), "olo": ids_of(got),
     })
     print(f"pair: {who} started (tab {got.get('id')}); its folder is {d}")
-
-
-START_SCREEN = [None]
 
 
 def resume(who, text):
@@ -390,10 +368,9 @@ def resume(who, text):
                                      f"and {home_of('builder')}/brief.md again if you need to, look at `git status`, "
                                      "and go on."), resume=session)
     else:
-        start_qa_screen(m.get("screen") or QA_SCREEN)
         args = qa_args(["--resume", session], text or (
-            f"You were stopped and resumed as the same conversation. Read {home_of('qa')}/progress.md and "
-            f"coverage.md, look at screen {m.get('screen') or QA_SCREEN}, and go on with QA."), m.get("screen") or QA_SCREEN)
+            f"You were stopped and resumed as the same conversation. Read {home_of('qa')}/progress.md, stop any "
+            "test session of yours left running, and stand by for the next landing."))
     try:
         got = olo("start", *args, echo=True)
     except Olo as e:
@@ -545,19 +522,46 @@ def review(title, snap):
     sys.exit(subprocess.run([os.path.join(HERE, "astra-review"), "--about", title, f"{base}..{snap}"]).returncode)
 
 
-def qa_land(text):
-    """The newest release onto this host's Olo for the QA screen (`olo
-    screen install` holds while a screen runs), then LANDED to the QA agent."""
+def qa_tree_at(commit):
+    """The QA tree, a detached worktree of this repository, moved to
+    `commit` (made the first time). Nobody works in it: the lead moves it,
+    the QA agent reads it and runs test sessions from its build."""
+    def git(*a, cwd=ROOT):
+        r = subprocess.run(["git", "-C", cwd, *a], capture_output=True, text=True, timeout=600)
+        if r.returncode:
+            sys.exit(f"pair: git {' '.join(a)}: {(r.stderr or r.stdout).strip()[:300]}")
+        return r.stdout.strip()
+    full = git("rev-parse", "--verify", f"{commit}^{{commit}}")
+    if not os.path.exists(os.path.join(QA_TREE, ".git")):
+        git("worktree", "add", "--detach", QA_TREE, full)
+    else:
+        dirty = git("status", "--porcelain", "--untracked-files=no", cwd=QA_TREE)
+        if dirty:
+            sys.exit(f"pair: the QA tree has changes of someone's ({QA_TREE}): nothing moved\n{dirty[:400]}")
+        git("checkout", "-q", "--detach", full, cwd=QA_TREE)
+    return full
+
+
+def qa_land(text, commit=None):
+    """A landing for the QA agent: the QA tree at the landed commit (main's
+    HEAD unless given), built in the dev profile as tsession runs it (`jato
+    build --workspace`), then "LANDED: HASH TEXT" to the QA agent. Nothing is
+    said when the build fails: that is the builder's next item."""
     refuse_nested()
-    name = (read_meta("qa") or {}).get("screen") or QA_SCREEN
-    if screens_here().get(name) == "running":
-        screen("stop", name)
-    print(screen("install", timeout=1800).strip().splitlines()[-1:] or "", flush=True)
-    start_qa_screen(name)
-    say("qa", f"LANDED: {text}")
+    tab("qa")
+    full = qa_tree_at(commit or "HEAD")
+    log = os.path.join(HOME, "qa-build.log")
+    print(f"pair: the QA tree is at {full[:9]}; building it (log: {log})", flush=True)
+    with open(log, "w") as f:
+        r = subprocess.run(["jato", "build", "--workspace"], cwd=QA_TREE, stdout=f, stderr=subprocess.STDOUT,
+                           env={**os.environ, "PATH": clean_path()})
+    if r.returncode:
+        sys.exit(f"pair: the QA tree's build failed (exit {r.returncode}; {log}): the QA agent was told nothing")
+    say("qa", f"LANDED: {full[:9]} — {text} The QA tree ({QA_TREE}) is at it, built.")
 
 
 def self_test():
+    import re
     fails = []
 
     def check(what, ok):
@@ -580,17 +584,24 @@ def self_test():
     check("the builder's pushes go somewhere", has(b, "--env", f"GIT_CONFIG_VALUE_0={NOWHERE}"))
     check("the builder keeps the person's display", has(b, "--unset-env", "WAYLAND_DISPLAY") and has(b, "--unset-env", "OLO_SOCKET"))
     check("the builder's TMPDIR is not /var/tmp", has(b, "--env", "TMPDIR=/var/tmp"))
-    check("the tabs are not named as Olo's", has(b, "--name", "olo-builder") and has(qa_args([], "x", "qa"), "--name", "olo-qa"))
+    check("the tabs are not named as Olo's", has(b, "--name", "olo-builder") and has(qa_args([], "x"), "--name", "olo-qa"))
     check("the builder resumes no conversation", has(builder_args("x", resume="abc"), "--resume", "abc"))
-    q = qa_args(["--session-id", "s1"], "go", "qa")
+    q = qa_args(["--session-id", "s1"], "go")
     check("QA is not Claude Opus 5.5 at xhigh", q[0] == "claude" and has(q, "--model", "claude-opus-5-5", "--effort", "xhigh"))
     check("QA is not in auto mode", has(q, "--permission-mode", "auto"))
     check("QA may start agents or publish", has(q, "--disallowed-tools", *QA_NO_TOOLS))
-    check("QA is given the desktop", has(q, "--desktop", "none") and has(q, "--env", "OLO_SCREENS_ON=host"))
+    check("QA is given the desktop", has(q, "--desktop", "none") and not any("OLO_SCREENS_ON" in x for x in q))
+    check("QA can't read the QA tree", has(q, "--add-dir", QA_TREE))
+    check("QA's board isn't in the pair folder", has(q, "--env", f"OLO_AGENTS_DIR={HOME}"))
+    check("QA may not run its test sessions", not any(re.search(rx, f"Bash: {QA_TREE}/tools/dev/tsession start qa-1 1440x900 --session --shell") for rx in leave_list()))
+    check("QA may build", any(re.search(rx, "Bash: jato build --workspace") for rx in leave_list()))
+    words = 'Bash: olo agent escalate "FINDING 009 (annoying): the dialog doesn\'t make it clear, kill the git commit view? rm -ing it, su"'
+    check("a finding's words are held as commands", not any(re.search(rx, words) for rx in leave_list()))
+    check("a removal, a sudo or a build after ; isn't held", all(any(re.search(rx, c) for rx in leave_list()) for c in (
+        "Bash: rm -rf /home/ben/src", "Bash: ls; sudo dnf install x", "Bash: cd /x && cargo build", "Bash: /usr/bin/jato test")))
     check("QA has no backstop list", has(q, "--approve-all-but", LEAVE_LIST) and os.path.isfile(LEAVE_LIST))
     check("QA keeps auto-memory", has(q, "--env", "CLAUDE_CODE_DISABLE_AUTO_MEMORY=1") and qa_settings()["autoMemoryEnabled"] is False)
     check("QA may push or sudo", {"Bash(git push:*)", "Bash(sudo:*)"} <= set(qa_settings()["permissions"]["deny"]))
-    import re
     qdeny = qa_settings()["permissions"]["deny"]
     check("QA may not escalate (its findings never reach the lead)",
           not any(r in qdeny for r in ("Bash(olo agent:*)", "Bash(olo agent escalate:*)"))
@@ -598,7 +609,7 @@ def self_test():
     check("QA may start or message agents", "Bash(olo agent start:*)" in qdeny and "Bash(olo agent send:*)" in qdeny
           and any(re.search(rx, "Bash: olo agent start claude --model x") for rx in leave_list()))
     check("QA may read the pool's vault", any("pool.vault" in r and r.startswith("Read(") for r in qa_settings()["permissions"]["deny"]))
-    check("QA does not resume its conversation", has(qa_args(["--resume", "s1"], "x", "qa"), "--resume", "s1"))
+    check("QA does not resume its conversation", has(qa_args(["--resume", "s1"], "x"), "--resume", "s1"))
     check("--dangerously-skip-permissions given to QA", not any("dangerously" in x for x in q))
     for f in ("SKILL.md", "builder.md", "qa.md", "item.md", "not-without-asking.txt"):
         p = os.path.join(SKILL, f)
@@ -646,15 +657,14 @@ def main(a):
     if a == ["self-test"]:
         return self_test()
     if a[:2] == ["qa", "land"] and len(a) > 2:
+        if a[2] == "--at" and len(a) > 4:
+            return qa_land(" ".join(a[4:]), commit=a[3])
         return qa_land(" ".join(a[2:]))
     if len(a) >= 2 and a[0] in WHO and a[1] == "start":
         rest = a[2:]
         brief = None
         while rest:
-            if rest[0] == "--screen" and len(rest) > 1 and a[0] == "qa":
-                START_SCREEN[0] = rest[1]
-                rest = rest[2:]
-            elif not rest[0].startswith("-") and brief is None:
+            if not rest[0].startswith("-") and brief is None:
                 brief, rest = rest[0], rest[1:]
             else:
                 sys.exit(f"pair: {rest[0]!r}?\n{__doc__}")
