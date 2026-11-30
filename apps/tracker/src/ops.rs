@@ -579,9 +579,11 @@ impl Worker<'_> {
             return Ok(stayed_line(&stayed, &[]));
         }
         let _ = exchange(&info, &old_info);
-        // (What an emptying cut short left is taken up too, oldest first: its
-        // items are deleted or put back as this one's are, and nothing in it
-        // is deleted unseen.)
+        // (What an emptying cut short left — a Stop, a crash, an item that
+        // couldn't go back — is only ever put back into the Trash, never
+        // emptied: this emptying deletes what it swapped out itself, what
+        // the person saw when they confirmed, and nothing else. What still
+        // can't be put back stays in its stage, untouched.)
         let mut stages: Vec<PathBuf> = Vec::new();
         for e in sfs::read_dir(trash)? {
             let e = e?;
@@ -589,42 +591,36 @@ impl Worker<'_> {
                 stages.push(e.path());
             }
         }
-        stages.push(stage.clone());
-        let mut stayed: Vec<Stayed> = Vec::new();
         let mut unrecovered: Vec<PathBuf> = Vec::new();
-        for (i, e) in stages.iter().enumerate() {
+        for e in &stages {
             let (old_files, old_info) = (e.join("files"), e.join("info"));
-            let before = stayed.len();
-            let emptied = self.empty_in(&old_files, &old_info, remove, &mut stayed);
-            // (What stayed goes back with its record, without replacing
-            // anything; what can't stays in the stage, and is said there.)
-            let (back, kept) = put_back(&old_files, &old_info, &files, &info);
-            // (A record whose item went, whose own removal failed: the item
-            // is gone, so the record can go now and the stage close.)
+            // (Without replacing anything, an item and its record together.)
+            let (_, kept) = put_back(&old_files, &old_info, &files, &info);
+            // (A record whose item went before its record could: the item is
+            // gone, so the record can go and the stage close.)
             sweep_orphan_records(&old_files, &old_info);
-            // (Only this stage's own: another stage's put-back can't rename
-            // what this one said.)
-            for s in &mut stayed[before..] {
-                if let Some((_, now)) = back.iter().find(|(was, _)| was == &s.name) {
-                    s.name = now.clone();
-                }
-            }
             if !kept.is_empty() {
                 unrecovered.push(e.clone());
             }
             close_stage(e);
-            if let Err(err) = emptied {
-                // (A Stop, or a stage that couldn't be read, ends it: every
-                // stage not yet taken up goes back too — the one the person
-                // just emptied is the last — so the Trash is as it was.)
-                for later in &stages[i + 1..] {
-                    let (later_files, later_info) = (later.join("files"), later.join("info"));
-                    put_back(&later_files, &later_info, &files, &info);
-                    sweep_orphan_records(&later_files, &later_info);
-                    close_stage(later);
-                }
-                return Err(err);
+        }
+        // (This emptying's own stage: emptied, and what stayed goes back
+        // with its record.)
+        let mut stayed: Vec<Stayed> = Vec::new();
+        let emptied = self.empty_in(&old_files, &old_info, remove, &mut stayed);
+        let (back, kept) = put_back(&old_files, &old_info, &files, &info);
+        sweep_orphan_records(&old_files, &old_info);
+        for s in &mut stayed {
+            if let Some((_, now)) = back.iter().find(|(was, _)| was == &s.name) {
+                s.name = now.clone();
             }
+        }
+        if !kept.is_empty() {
+            unrecovered.push(stage.clone());
+        }
+        close_stage(&stage);
+        if let Err(err) = emptied {
+            return Err(err);
         }
         Ok(stayed_line(&stayed, &unrecovered))
     }
@@ -1646,9 +1642,11 @@ mod tests {
     }
 
     /// What can't be put back is not deleted with the stage: it stays there,
-    /// with its record, the line says where, and the next emptying takes it
-    /// up. (A stage an emptying left behind, whose folder can't be written
-    /// to: its item can neither be removed nor renamed out of it.)
+    /// with its record, and the line says where. An earlier stage is never
+    /// emptied — the next emptying puts it back once it can — so nothing of
+    /// it is ever deleted unseen. (A stage an emptying left behind, whose
+    /// folder can't be written to: its item can neither be removed nor
+    /// renamed out of it.)
     #[test]
     fn what_cant_be_put_back_stays_in_its_stage_and_is_said_there() {
         let trash = PathBuf::from(format!("/var/tmp/olo-ops-kept-{}", std::process::id()));
@@ -1665,14 +1663,15 @@ mod tests {
         let (p, cancel, wake) = (Progress::default(), AtomicBool::new(false), CancelWake::new());
         let w = Worker { p: &p, cancel: &cancel, cancel_wake: &wake };
         let line = w.empty_trash_at(&trash).expect("the emptying goes on").expect("a line about it");
-        assert!(line.starts_with("“Reports.txt” stayed in the Trash: Permission denied"), "{line}");
+        assert!(line.contains("couldn’t be put back"), "the line says it couldn't come back: {line}");
         assert!(line.contains(&stage.display().to_string()), "the line says where it is: {line}");
         assert_eq!(sfs::read_to_string(stage.join("files/Reports.txt")).unwrap(), "r", "the item is there, not deleted");
         assert!(stage.join("info/Reports.txt.trashinfo").exists(), "with its record");
-        // (Its folder writable again: the next emptying takes it up.)
+        // (Its folder writable again: the next emptying puts it back.)
         sfs::set_permissions(stage.join("files"), sfs::Permissions::from_mode(0o755)).unwrap();
         assert_eq!(w.empty_trash_at(&trash).expect("the next emptying"), None);
-        assert!(sfs::read_dir(&files).unwrap().next().is_none(), "the Trash is empty");
+        assert_eq!(sfs::read_to_string(files.join("Reports.txt")).unwrap(), "r", "back in the Trash");
+        assert!(info.join("Reports.txt.trashinfo").exists(), "with its record");
         assert!(sfs::read_dir(&trash).unwrap().flatten().all(|e| !e.file_name().to_string_lossy().starts_with(EMPTYING)), "and no stage is left");
         let _ = sfs::remove_dir_all(&trash);
     }
@@ -1743,9 +1742,68 @@ mod tests {
         let _ = sfs::remove_dir_all(&dir);
     }
 
-    /// A Stop while an earlier emptying's stage is taken up leaves the Trash
-    /// as it was: that stage's item and the person's own (in the stage this
-    /// emptying made) are all back with their records, and no stage is left.
+    /// An emptying deletes what it swapped out itself and nothing else: an
+    /// earlier emptying's stage (a Stop's, a crash's) is put back into the
+    /// Trash, its item and record, never emptied — the person sees it again.
+    #[test]
+    fn an_earlier_stages_item_comes_back_instead_of_being_deleted() {
+        let trash = PathBuf::from(format!("/var/tmp/olo-ops-earlier-{}", std::process::id()));
+        let _ = sfs::remove_dir_all(&trash);
+        let (files, info) = (trash.join("files"), trash.join("info"));
+        sfs::create_dir_all(&files).unwrap();
+        sfs::create_dir_all(&info).unwrap();
+        // (What a Stop left: an item and its record in an earlier stage.)
+        let earlier = trash.join(".emptying 3");
+        sfs::create_dir_all(earlier.join("files")).unwrap();
+        sfs::create_dir_all(earlier.join("info")).unwrap();
+        sfs::write(earlier.join("files/kept.txt"), "k").unwrap();
+        sfs::write(earlier.join("info/kept.txt.trashinfo"), "[Trash Info]\nPath=/var/tmp/x\n").unwrap();
+        // (And what the person just emptied.)
+        sfs::write(files.join("gone.txt"), "g").unwrap();
+        sfs::write(info.join("gone.txt.trashinfo"), "[Trash Info]\nPath=/var/tmp/y\n").unwrap();
+        let (p, cancel, wake) = (Progress::default(), AtomicBool::new(false), CancelWake::new());
+        let w = Worker { p: &p, cancel: &cancel, cancel_wake: &wake };
+        assert_eq!(w.empty_trash_at(&trash).expect("the Trash is emptied"), None);
+        assert!(!files.join("gone.txt").exists(), "what the person emptied went");
+        assert_eq!(sfs::read_to_string(files.join("kept.txt")).unwrap(), "k", "the earlier stage's item is back");
+        assert!(info.join("kept.txt.trashinfo").exists(), "with its record");
+        assert!(!earlier.exists(), "and its stage is closed");
+        let _ = sfs::remove_dir_all(&trash);
+    }
+
+    /// A folder that can't be put back (a `0555` one, renamed to another
+    /// parent: refused) stays in its earlier stage, with its record, and is
+    /// never deleted by the next emptying.
+    #[test]
+    fn a_folder_that_cant_be_put_back_stays_in_its_stage() {
+        let trash = PathBuf::from(format!("/var/tmp/olo-ops-earlier-ro-{}", std::process::id()));
+        let _ = sfs::remove_dir_all(&trash);
+        let (files, info) = (trash.join("files"), trash.join("info"));
+        sfs::create_dir_all(&files).unwrap();
+        sfs::create_dir_all(&info).unwrap();
+        let earlier = trash.join(".emptying 4");
+        sfs::create_dir_all(earlier.join("files/Reports")).unwrap();
+        sfs::create_dir_all(earlier.join("info")).unwrap();
+        sfs::write(earlier.join("files/Reports/a.txt"), "a").unwrap();
+        sfs::set_permissions(earlier.join("files/Reports"), sfs::Permissions::from_mode(0o555)).unwrap();
+        sfs::write(earlier.join("info/Reports.trashinfo"), "[Trash Info]\nPath=/var/tmp/z\n").unwrap();
+        sfs::write(files.join("gone.txt"), "g").unwrap();
+        sfs::write(info.join("gone.txt.trashinfo"), "[Trash Info]\nPath=/var/tmp/y\n").unwrap();
+        let (p, cancel, wake) = (Progress::default(), AtomicBool::new(false), CancelWake::new());
+        let w = Worker { p: &p, cancel: &cancel, cancel_wake: &wake };
+        let stayed = w.empty_trash_at(&trash).expect("the Trash is emptied");
+        assert!(!files.join("gone.txt").exists(), "what the person emptied went");
+        assert!(earlier.join("files/Reports").exists(), "the folder stays in its stage");
+        assert_eq!(sfs::read_to_string(earlier.join("files/Reports/a.txt")).unwrap(), "a", "with what was in it");
+        assert!(earlier.join("info/Reports.trashinfo").exists(), "and its record");
+        assert!(stayed.as_ref().is_some_and(|l| l.contains("couldn’t be put back")), "and is said where it is: {stayed:?}");
+        sfs::set_permissions(earlier.join("files/Reports"), sfs::Permissions::from_mode(0o755)).unwrap();
+        let _ = sfs::remove_dir_all(&trash);
+    }
+
+    /// A Stop leaves the Trash as it was: the earlier emptying's stage is put
+    /// back (never emptied), and this emptying's own items — nothing removed
+    /// yet — are all back with their records, and no stage is left.
     #[test]
     fn a_stop_leaves_the_trash_as_it_was() {
         let trash = PathBuf::from(format!("/var/tmp/olo-ops-stop-{}", std::process::id()));
@@ -1767,12 +1825,10 @@ mod tests {
         let (p, cancel, wake) = (Progress::default(), AtomicBool::new(false), CancelWake::new());
         let w = Worker { p: &p, cancel: &cancel, cancel_wake: &wake };
         let e = w
-            .empty_trash_at_with(&trash, &mut |q, _gone| {
-                if q.ends_with("earlier.txt") {
-                    cancel.store(true, Ordering::Relaxed);
-                    return Err(cancelled());
-                }
-                Ok(())
+            .empty_trash_at_with(&trash, &mut |_q, _gone| {
+                // (Before anything of this emptying's own has gone.)
+                cancel.store(true, Ordering::Relaxed);
+                Err(cancelled())
             })
             .expect_err("a Stop ends the emptying");
         assert_eq!(e.kind(), io::ErrorKind::Interrupted);

@@ -20255,7 +20255,10 @@ Tracker's Empty Trash is instant to see: the Trash's
 `RENAME_EXCHANGE`, so the paths always exist and the Trash icon and any
 Trash window change at once), and what was in them is deleted in
 `Trash/.emptying…` with progress; cancelled or failed, what is left goes
-back (`ops::put_back`); one cut short is finished by the next.
+back (`ops::put_back`); one cut short is put back by the next — its items
+and records returned to the Trash, never emptied, since an emptying
+deletes only what it swapped out itself, what the person saw when they
+confirmed.
 
 **The removal is one walk, `ops::remove_tree`**, the stages' and Empty
 Trash's (`remove_tree_fd` is its descriptor step): it opens a folder with
@@ -20279,10 +20282,11 @@ taken there is numbered, and the line names the one it got), and one plain
 line says so ("“Reports” stayed in the Trash: Permission denied (os error
 13)", with "(some of what was in it went)" where removal had begun). What
 can't even be put back stays in the stage, and the line says where
-(`close_stage` removes a stage's folders only when they are empty, and the
-next emptying takes up what is left). A Stop is the person's own: what is
-left goes back, the job is cancelled, and no alert is opened — only an
-unreadable stage is a failure, with the red alert (BUG-36).
+(`close_stage` removes a stage's folders only when they are empty, and an
+earlier stage's leftovers are only ever put back, never deleted). A Stop
+is the person's own: what is left goes back, the job is cancelled, and no
+alert is opened — only an unreadable stage is a failure, with the red
+alert (BUG-36).
 
 ## Terminal (apps/terminal)
 
