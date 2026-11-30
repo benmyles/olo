@@ -99,6 +99,17 @@ something nobody here has is in "Blocked", with what it waits for.
      And `tools/dev/activity-close-check`: `--home` (and the XDG data,
      state and cache paths) for `tsession start`, a real child and
      grandchild, every request recorded in order (with 21a to 21d).
+  1b05. [ ] **BUG-32: a refused Undo drops its step silently, and the next
+     ⌘Z undoes an older move** (QA finding 020 on BUG-11's landing,
+     `/var/tmp/olo-pair/qa/findings/020-refused-undo-drops-step-next-undoes-older.md`;
+     the rule is older, `apps/tracker/src/undo.rs`, BUG-11 makes Put Back
+     refuse more often): after two moves, ⌘Z was refused ("something else
+     is called “notes.txt” there now", rightly, nothing replaced); the
+     alert never says the step is gone, the menu still reads "Undo Move",
+     and the next ⌘Z, after the person freed the name, moved 20 files of
+     an older move back across file systems instead. A refused step stays
+     (⌘Z tries it again once the name is free), and the Edit menu names
+     what Undo takes back ("Undo Move of “notes 3.txt”").
   1b1. [ ] **BUG-30: the Trash can't say where an item came from** (QA
      finding 018 on BUG-11's landing,
      `/var/tmp/olo-pair/qa/findings/018-trash-items-dont-say-where-from.md`):
