@@ -51,11 +51,14 @@ something nobody here has is in "Blocked", with what it waits for.
   | Codex's verification of the last fix | 10 "blocking" (six where the last fixes weren't yet right, three small new ones, the message's numbers) and a nit: all fixed in one small pass the lead read alone | |
   | FIX rounds to COMMIT | 7 (Sol's 3, pi's 4); landed `f5332afbe`, 28 files, +1462/−290 | |
   | QA's findings on the landing | | |
-  1t. [ ] **TEST-AUDIT: every existing test audited, the useless ones
+  1t. [~] **TEST-AUDIT: every existing test audited, the useless ones
      pruned** (Ben, 2026-11-30: "after this bugfix let's put a builder on
      auditing all the existing tests and cleaning them up and pruning
      useless ones so that moving forward the codebase sets a good
-     example"; the rule: CLAUDE.md, "No useless, noisy tests"). 4,213 test
+     example"; the rule: CLAUDE.md, "No useless, noisy tests"). The survey began
+     2026-11-30 after BUG-1 landed: a read-only pi beside the builder
+     (`/var/tmp/olo-pair/items/TEST-AUDIT-survey.md`; its files in
+     `/var/tmp/olo-pair/builder/test-audit/`). 4,213 test
      functions in 944 files (most in rex-link 357, Rex 317, app_server
      303, system 219, kit 183, pool 182) and ~35 `tools/dev/*-check`
      scripts. First a read-only survey, started when BUG-1 lands, beside
@@ -67,7 +70,7 @@ something nobody here has is in "Blocked", with what it waits for.
      still covers the behaviour; the lead reads every cut, Codex the large
      ones (was a real guard lost?). The first item puts the rule in
      HACKING's Testing section.
-  1a. [ ] **BUG-11: two Deletes at once can overwrite a Trash entry**
+  1a. [~] **BUG-11: two Deletes at once can overwrite a Trash entry**
      (data loss; Astra #8 of the screenshot notifications' first review,
      2026-11-28, filed under "Screenshot notifications: follow-ups from
      the Round 1 reviews"): "The shared Trash helper
