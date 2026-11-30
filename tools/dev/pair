@@ -16,6 +16,15 @@ tree for review and the Codex reviewer for a complex item.
                                       landing in a test desktop of its own (Ben,
                                       2026-11-30: "standing by to qa new stuff as
                                       it lands in main")
+  pair builder start --beside --read-only
+                                      a pi builder beside the one in hand (tab
+                                      olo-builder-next, `next` to say, tell, last,
+                                      peek and stop it), with no edit or write
+                                      tool: it reads and plans while the other
+                                      finishes
+  pair builder adopt                  the one beside becomes the builder (the one
+                                      in hand stopped first); `stop builder` and
+                                      `resume builder` give it every tool
   pair resume builder|qa [TEXT...]    a fresh tab resuming its conversation (from
                                       meta.json: survives a restart of this host);
                                       `resume builder --model MODEL` goes back to
@@ -135,14 +144,28 @@ def clean_path(raw=None):
     return ":".join(dirs)
 
 
+# A builder started beside the one in hand (`builder start --beside`): it
+# reads and plans while the other finishes, then is adopted
+# (`builder adopt`). Its record and brief are its own; `next` names it to
+# say, tell, last, peek and stop.
+SIDE = "next"
+SIDE_NAME = "olo-builder-next"
+
+
 def home_of(who):
+    if who == SIDE:
+        return os.path.join(HOME, "builder")
     if who not in WHO:
-        sys.exit(f"pair: {who!r} is one of: {', '.join(WHO)}")
+        sys.exit(f"pair: {who!r} is one of: {', '.join(WHO)} (or {SIDE}, a builder beside)")
     return os.path.join(HOME, who)
 
 
 def meta_path(who):
-    return os.path.join(home_of(who), "meta.json")
+    return os.path.join(home_of(who), "meta.next.json" if who == SIDE else "meta.json")
+
+
+def brief_path(who):
+    return os.path.join(home_of(who), "brief.next.md" if who == SIDE else "brief.md")
 
 
 def read_meta(who):
@@ -262,7 +285,7 @@ def write_pi_agent_dir(cfg):
     write_json(os.path.join(d, "settings.json"), settings)
 
 
-def builder_args(prompt, resume=None, model=BUILDER_MODEL, session=None):
+def builder_args(prompt, resume=None, model=BUILDER_MODEL, session=None, name=None, read_only=False):
     """What `olo agent start` is given for the builder, in this checkout with
     no sandbox and no approvals (Ben: "a loose leash -- no sandbox or locked
     down perms"), no desktop, no agents of its own. pi, a program Olo's
@@ -270,15 +293,21 @@ def builder_args(prompt, resume=None, model=BUILDER_MODEL, session=None):
     the one id given (`--session-id`), and it says when its turn ends with
     `olo agent escalate` (its brief)."""
     spec = builder_spec(model)
+    name = name or NAMES["builder"]
     sets = {"OLO_SUBAGENT": "builder", "OLO_AGENTS_DIR": HOME, "PATH": clean_path(), **TMP_ENV, **NO_PUSH_ENV}
+    if read_only and spec["cli"] != "pi":
+        sys.exit("pair: --read-only is for the pi builder (its edit and write tools left out)")
     if spec["cli"] == "pi":
         cfg = spec["pi"]
         return [
-            "--command", "--name", NAMES["builder"], "--title", NAMES["builder"], "--cwd", ROOT,
+            "--command", "--name", name, "--title", name, "--cwd", ROOT,
             "--desktop", "none", *env_args(sets), "--json", "--",
             "pi", "--agent-dir", pi_agent_dir(), "--approve", "--offline",
             "--session-id", session or resume or str(uuid.uuid4()),
             "--model", f"{cfg['provider']}/{cfg['model']}", "--thinking", cfg["thinking"],
+            # (Read-only while another builder works in the tree: no edit or
+            # write tool; its brief says to change nothing by any other way.)
+            *(["--exclude-tools", "edit,write"] if read_only else []),
             *(["--", prompt] if prompt else []),
         ]
     return [
@@ -397,9 +426,16 @@ def load_brief(who, path):
     return text + "\n"
 
 
-def builder_first_prompt():
-    return (f"First read {ROOT}/CLAUDE.md in full, to its last line (AGENTS.md is a link to it; every rule in it "
-            f"binds you). Then read {home_of('builder')}/brief.md in full and do what it says.")
+READ_ONLY = ("You start READ-ONLY: another builder is finishing an item in this same working tree. Change no file "
+             "anywhere in {root} by any means (no edits, no writes, no git that writes, no formatting, no builds that "
+             "write there: write only under /var/tmp/olo-pair/builder/), until the lead tells you that you are the "
+             "builder. ")
+
+
+def builder_first_prompt(brief=None, read_only=False):
+    return ((READ_ONLY.format(root=ROOT) if read_only else "")
+            + f"First read {ROOT}/CLAUDE.md in full, to its last line (AGENTS.md is a link to it; every rule in it "
+            f"binds you). Then read {brief or brief_path('builder')} in full and do what it says.")
 
 
 def qa_first_prompt():
@@ -443,28 +479,32 @@ def keep_builder_record(m):
         write_json(model_meta_path(m["model"]), m)
 
 
-def start(who, brief, model=None):
+def start(who, brief, model=None, beside=False, read_only=False):
     refuse_nested()
     need_rex()
     text = load_brief(who, brief)
     model = model or BUILDER_MODEL
+    if beside and who != "builder":
+        sys.exit("pair: only a builder is started beside another")
     if who == "builder":
         spec = builder_spec(model)
         if spec["cli"] == "pi":
             write_pi_agent_dir(spec["pi"])
         text = builder_brief(text, model)
-    ensure_stopped(who)
-    if who == "builder":
+    rec_who = SIDE if beside else who
+    ensure_stopped(rec_who)
+    if who == "builder" and not beside:
         keep_builder_record(read_meta("builder"))
     d = home_of(who)
     os.makedirs(d, mode=0o700, exist_ok=True)
-    write_text(os.path.join(d, "brief.md"), text)
+    write_text(brief_path(rec_who), text)
     if who == "builder":
         head = subprocess.run(["git", "-C", ROOT, "rev-parse", "--abbrev-ref", "HEAD"], capture_output=True, text=True)
         if head.stdout.strip() != "main":
             sys.exit(f"pair: {ROOT} is on {head.stdout.strip() or '?'}, not main")
         session = str(uuid.uuid4()) if spec["cli"] == "pi" else ""
-        args = builder_args(builder_first_prompt(), model=model, session=session or None)
+        args = builder_args(builder_first_prompt(brief_path(rec_who), read_only), model=model, session=session or None,
+                            name=SIDE_NAME if beside else None, read_only=read_only)
     else:
         for sub in ("findings", "shots", "home"):
             os.makedirs(os.path.join(d, sub), exist_ok=True)
@@ -480,11 +520,31 @@ def start(who, brief, model=None):
         "effort": spec["effort"] if who == "builder" else QA_EFFORT,
         "session": got.get("cli_session_id") or session,
         "started": time.time(), "olo": ids_of(got),
+        **({"read_only": True} if read_only else {}),
     }
-    write_json(meta_path(who), record)
-    if who == "builder":
+    write_json(meta_path(rec_who), record)
+    if who == "builder" and not beside:
         keep_builder_record(record)
-    print(f"pair: {who} started (tab {got.get('id')}); its folder is {d}")
+    print(f"pair: {rec_who} started (tab {got.get('id')}{', read-only' if read_only else ''}); its folder is {d}")
+
+
+def adopt():
+    """The builder beside becomes the builder (the one in hand stopped first,
+    its record kept by its model). It goes on read-only until `resume
+    builder` starts it again, on the same conversation, with every tool."""
+    refuse_nested()
+    nxt = read_meta(SIDE)
+    if not nxt:
+        sys.exit(f"pair: no builder beside is on record ({meta_path(SIDE)})")
+    ensure_stopped("builder")
+    keep_builder_record(read_meta("builder"))
+    write_json(meta_path("builder"), nxt)
+    keep_builder_record(nxt)
+    if os.path.exists(brief_path(SIDE)):
+        os.replace(brief_path(SIDE), brief_path("builder"))
+    os.remove(meta_path(SIDE))
+    print(f"pair: the builder beside (tab {(nxt.get('olo') or {}).get('id')}) is the builder now"
+          + ("; it is read-only: `pair stop builder` and `pair resume builder` give it every tool" if nxt.get("read_only") else ""))
 
 
 def resume(who, text, model=None):
@@ -527,6 +587,7 @@ def resume(who, text, model=None):
         sys.exit(f"pair: {who} did not resume: {e}")
     m.update({"olo": ids_of(got), "resumed": time.time()})
     m.pop("ended", None)
+    m.pop("read_only", None)
     write_json(meta_path(who), m)
     if who == "builder":
         keep_builder_record(m)
@@ -787,6 +848,11 @@ def self_test():
             check("the key is written into pi's config", secret not in models and f'"!cat {key}"' in models)
             check("pi's model isn't 500k with images and max", '"contextWindow": 500000' in models and '"image"' in models
                   and settings["defaultThinkingLevel"] == "max" and '"max": "max"' in models)
+            nb = builder_args("go", model="pi", session="s", name=SIDE_NAME, read_only=True)
+            check("the builder beside isn't named for it", has(nb, "--name", "olo-builder-next"))
+            check("the read-only builder can edit", has(nb, "--exclude-tools", "edit,write") and not has(pb, "--exclude-tools", "edit,write"))
+            check("the read-only prompt doesn't say read-only", builder_first_prompt(read_only=True).startswith("You start READ-ONLY"))
+            check("the builder beside shares a record", meta_path(SIDE) != meta_path("builder") and brief_path(SIDE) != brief_path("builder"))
             pt = builder_brief(load_brief("builder", None), "pi")
             check("the pi builder's brief isn't its own", "the pi harness, Model X at `max`" in pt and "GPT-6.2 Sol" not in pt
                   and "Co-Authored-By: Model X <noreply@x.example>" in pt and "olo agent escalate \"READY CODE" in pt)
@@ -868,15 +934,21 @@ def main(a):
         return qa_land(" ".join(a[2:]))
     if len(a) >= 2 and a[0] in WHO and a[1] == "start":
         rest = a[2:]
-        brief, model = None, None
+        brief, model, beside, read_only = None, None, False, False
         while rest:
             if rest[0] == "--model" and len(rest) > 1 and a[0] == "builder":
                 model, rest = rest[1], rest[2:]
+            elif rest[0] == "--beside" and a[0] == "builder":
+                beside, rest = True, rest[1:]
+            elif rest[0] == "--read-only" and a[0] == "builder":
+                read_only, rest = True, rest[1:]
             elif not rest[0].startswith("-") and brief is None:
                 brief, rest = rest[0], rest[1:]
             else:
                 sys.exit(f"pair: {rest[0]!r}?\n{__doc__}")
-        return start(a[0], brief, model)
+        return start(a[0], brief, model, beside, read_only)
+    if a == ["builder", "adopt"]:
+        return adopt()
     if a[:1] == ["resume"] and len(a) >= 2:
         if a[1] == "builder" and a[2:3] == ["--model"] and len(a) >= 4:
             return resume("builder", " ".join(a[4:]), model=a[3])
