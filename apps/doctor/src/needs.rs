@@ -28,6 +28,10 @@ pub const PACKAGES: &[&str] = &[
     "pixman",
     "lua-libs",
     "libgudev",
+    // (Linked by olo-nvidia and the system kit, through olo-kmod. Every
+    // Fedora has it with `kmod`; a plain Fedora 45 container doesn't, and
+    // the release's library check failed on it, 2026-11-30.)
+    "kmod-libs",
     "pipewire",
     "pipewire-libs",
     "wireplumber",
