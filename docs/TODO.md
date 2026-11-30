@@ -92,6 +92,19 @@ something nobody here has is in "Blocked", with what it waits for.
      another parent (Move, Trash, Restore, Put Back, Empty Trash's
      put-back); what stayed in a BeOS warning alert over the Trash
      window, in plain words. Next after POOL-AGY-1; Codex reads it.
+  1a05555. [ ] **BUG-42: after Tracker dies during Empty Trash, what was left
+     is hidden until something else is emptied** (QA 032:
+     `/var/tmp/olo-pair/qa/findings/032-crash-leaves-trash-items-hidden-empty-trash-off.md`).
+     The Trash says "0 items", Empty Trash is greyed out (window and
+     desktop icon), 555 MB hidden in `Trash/.emptying`; it comes back only
+     after another item is trashed and emptied (BUG-40 puts an earlier
+     stage back only from inside an emptying). The fix takes BUG-22's
+     stage half: an emptying holds a lock on its own stage (`flock`, gone
+     with its process), and a stage nobody holds is put back into the
+     Trash as soon as it is seen (Tracker's start, the Trash shown, its
+     count asked), never only by the next emptying; two emptyings of one
+     Trash take turns on the same lock. The rest of BUG-22 stays there.
+     After BUG-39 (the same code).
   1a0556. [ ] **BUG-41: Auto Approve answers a box only after two countdowns
      in a pane 15 columns wide** (QA 031, annoying:
      `/var/tmp/olo-pair/qa/findings/031-rex-15-columns-box-answered-after-two-countdowns.md`).
