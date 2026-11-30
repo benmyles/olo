@@ -93,6 +93,12 @@ something nobody here has is in "Blocked", with what it waits for.
      the session's), so the check's Rex reads and writes the person's
      data; QA wouldn't run it for that (its pass on 62ba48178). A home of
      its own in its scratch folder.
+     AGENT-NOTES, with it: the plain `olo-rex-link` (`target/debug`,
+     `target/release`, a release's `olo/bin`) is built without the
+     `agents` feature and holds no agents service; the service is the
+     static helper `apps/rex/build.rs` builds into
+     `target/rex-link/<triple>/release/olo-rex-link`. QA and the lead both
+     took the plain one's age for a stale build (2026-11-30).
   1t. [~] **TEST-AUDIT: every existing test audited, the useless ones
      pruned** (Ben, 2026-11-30: "after this bugfix let's put a builder on
      auditing all the existing tests and cleaning them up and pruning
