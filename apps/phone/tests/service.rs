@@ -34,6 +34,7 @@ impl Drop for Ended {
 /// stay, and "unasked" to say its tabs wait without being asked). It
 /// prints each thing the service says, a line each, and says a code put
 /// in at once was put in.
+#[ignore = "live: the phone, a real service"]
 #[test]
 fn a_browser() {
     let Ok(plan) = std::env::var("OLO_PHONE_TEST_BROWSER") else { return };
@@ -111,6 +112,7 @@ fn wait_for(what: &str, mut ready: impl FnMut() -> bool) {
 /// watch ends after its minute (a thirtieth of it here) and signs out; a
 /// code in a message that comes goes to the tab as a texted one does; an
 /// account left out (Security ▸ Passwords) isn't looked in.
+#[ignore = "live: the phone, a real service"]
 #[test]
 fn a_code_from_mail_to_the_tab_waiting_for_it() {
     let Ok(address) = std::env::var("OLO_TEST_BUS") else { return };
@@ -217,6 +219,7 @@ static BUS: std::sync::Mutex<()> = std::sync::Mutex::new(());
 /// at once), a link dropped as a message is sent, a phone that doesn't
 /// tell of its messages. The service's waits are a thirtieth of
 /// themselves here (`OLO_PHONE_PACE`).
+#[ignore = "live: the phone, a real service"]
 #[test]
 fn a_flaky_phone() {
     let Ok(address) = std::env::var("OLO_TEST_BUS") else { return };
@@ -412,6 +415,7 @@ fn a_flaky_phone() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+#[ignore = "live: the phone, a real service"]
 #[test]
 fn messages_and_a_code_to_the_tab_waiting_for_it() {
     let Ok(address) = std::env::var("OLO_TEST_BUS") else { return };
@@ -635,6 +639,7 @@ fn messages_and_a_code_to_the_tab_waiting_for_it() {
 /// from the MAP `sent` folder), appear as outgoing & read without firing unread
 /// badges or OTP detection, fetch long bodies whole, and never duplicate replies
 /// sent from Olo itself.
+#[ignore = "live: the phone, a real service"]
 #[test]
 fn outgoing_replies_sent_from_the_phone() {
     let Ok(address) = std::env::var("OLO_TEST_BUS") else { return };

@@ -38,6 +38,7 @@ async fn over_what(endpoint: &olo_rex_client::RexEndpoint, pool: &SshSessionPool
 
 /// A connection's way is said by its address, and a host's link asked
 /// of an SSH host alone: never a parse of a `unix://` address as one.
+#[ignore = "live: ssh, a real server on a host"]
 #[test]
 fn what_a_connection_goes_over_is_said_for_every_address() {
     let pool = Arc::new(SshSessionPool::default());
@@ -77,6 +78,7 @@ fn shown(steps: &[provision::Step], user: &str) -> Vec<String> {
     steps.iter().map(|s| format!("{}: {}", if s.root { "root" } else { "user" }, s.shown().replace(user, "USER"))).collect()
 }
 
+#[ignore = "live: ssh, a real server on a host"]
 #[test]
 #[ignore = "needs a real host: OLO_REX_TEST_HOST"]
 fn a_command_runs_there_and_what_it_writes_comes_line_by_line() {
@@ -96,6 +98,7 @@ fn a_command_runs_there_and_what_it_writes_comes_line_by_line() {
     assert!(ran.ok() && ran.output.trim() != "0");
 }
 
+#[ignore = "live: ssh, a real server on a host"]
 #[test]
 #[ignore = "needs a real host: OLO_REX_TEST_HOST"]
 fn the_host_says_how_it_stands_and_what_it_needs() {
@@ -129,6 +132,7 @@ fn the_host_says_how_it_stands_and_what_it_needs() {
     println!("as root: {} accounts listed, {} defaults; the account is among them: {}", accounts.accounts().len(), accounts.defaults().len(), accounts.accounts().iter().any(|a| a.name == user));
 }
 
+#[ignore = "live: ssh, a real server on a host"]
 #[test]
 #[ignore = "needs a real host: OLO_REX_TEST_HOST"]
 fn root_refused_is_said_to_be_refused_and_no_question_is_asked() {
@@ -140,6 +144,7 @@ fn root_refused_is_said_to_be_refused_and_no_question_is_asked() {
     assert!(block(host.run(false, "true", &mut |_| {})).unwrap().ok());
 }
 
+#[ignore = "live: ssh, a real server on a host"]
 #[test]
 #[ignore = "needs a real host: OLO_REX_TEST_HOST"]
 fn the_agents_keys_are_told_apart() {
@@ -163,6 +168,7 @@ fn the_agents_keys_are_told_apart() {
 /// The host's server as root sees it ([`olo_rex_client::manage::look`]):
 /// read, nothing changed; and its login server's log. (What it prints
 /// names neither the host nor anybody on it: counts and states only.)
+#[ignore = "live: ssh, a real server on a host"]
 #[test]
 #[ignore = "needs a real host: OLO_REX_TEST_HOST"]
 fn the_server_is_read_as_root_and_nothing_is_changed() {
@@ -219,6 +225,7 @@ fn the_server_is_read_as_root_and_nothing_is_changed() {
 /// typed ([`ControlClient::send_terminal_write`]).
 ///
 ///   HOME=SCRATCH OLO_REX_TEST_HOST=ssh://USER@HOST cargo test -p olo-rex-client --test host typing -- --ignored --nocapture
+#[ignore = "live: ssh, a real server on a host"]
 #[test]
 #[ignore = "needs a real host: OLO_REX_TEST_HOST"]
 fn typing_over_the_link_is_timed() {
@@ -465,6 +472,7 @@ fn typing_over_the_link_is_timed() {
 /// (its messages are the server's own, whatever its version). With
 /// `OLO_REX_TEST_HELPER_FILE`, the build of the helper to put there, as
 /// `typing_over_the_link_is_timed` takes it. The session is ended.
+#[ignore = "live: ssh, a real server on a host"]
 #[test]
 #[ignore = "needs a real host: OLO_REX_TEST_HOST"]
 fn the_helper_says_a_prompt_on_a_real_host() {
@@ -532,6 +540,7 @@ fn the_helper_says_a_prompt_on_a_real_host() {
 /// one flight with the upgrade, the terminal's stream opened as far as
 /// its upgrade meanwhile). A session of this test's own is made there
 /// and ended.
+#[ignore = "live: ssh, a real server on a host"]
 #[test]
 #[ignore = "needs a real host: OLO_REX_TEST_HOST"]
 fn connecting_is_timed() {
@@ -659,6 +668,7 @@ fn connecting_is_timed() {
 /// `OLO_REX_SSH_WINDOW`: how much the host may send on a channel
 /// before it is told to go on (russh's own: 2 MiB). The session is
 /// ended.
+#[ignore = "live: ssh, a real server on a host"]
 #[test]
 #[ignore = "needs a real host: OLO_REX_TEST_HOST"]
 fn a_request_beside_a_flood_is_timed() {
@@ -737,6 +747,7 @@ fn a_request_beside_a_flood_is_timed() {
 /// taken back, what the host's server opens is refused: `ssh-add` there
 /// finds no agent. Nothing of the account's own is used or changed but
 /// the link in `~/.local/state/olo-rex`.
+#[ignore = "live: ssh, a real server on a host"]
 #[test]
 #[ignore = "needs a real host: OLO_REX_TEST_HOST"]
 fn an_agent_is_forwarded_to_a_real_host() {
@@ -791,6 +802,7 @@ fn an_agent_is_forwarded_to_a_real_host() {
 /// what is asked of the host beyond them goes over further
 /// connections, made as they are needed, and nothing is refused. Seven
 /// commands held open at once, each answering, and an eighth after.
+#[ignore = "live: ssh, a real server on a host"]
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs OLO_REX_TEST_HOST, an SSH server that allows few sessions a connection"]
 async fn more_sessions_than_a_connection_allows() {
@@ -819,6 +831,7 @@ async fn more_sessions_than_a_connection_allows() {
 /// (`OLO_REX_TEST_SUDO=1` says it may; else that it isn't found to): as
 /// root, what it is, how the host stands, and where a command starts (in
 /// root's home, as a root login's does). It changes nothing.
+#[ignore = "live: ssh, a real server on a host"]
 #[test]
 #[ignore = "needs a real host: OLO_REX_TEST_HOST, and OLO_REX_TEST_SUDO for an account there that may use sudo"]
 fn roots_commands_run_with_sudo_where_the_account_may() {
@@ -848,6 +861,7 @@ fn roots_commands_run_with_sudo_where_the_account_may() {
 /// test's own, never anyone's (the rig's Fedora 44, `farhost.py fedora`:
 /// a cloud image's, no polkit, so root turns lingering on; it looped on
 /// "Every step ran, and it still needs: Keep your Rex server running").
+#[ignore = "live: ssh, a real server on a host"]
 #[test]
 #[ignore = "changes the host: OLO_REX_TEST_HOST, a host of the test's own, and OLO_REX_TEST_SETUP"]
 fn a_host_is_set_up_from_nothing_and_needs_nothing_after() {

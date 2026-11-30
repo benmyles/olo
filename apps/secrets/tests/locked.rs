@@ -103,6 +103,7 @@ impl Notifications {
     async fn action_invoked(emitter: &zbus::object_server::SignalEmitter<'_>, id: u32, key: &str) -> zbus::Result<()>;
 }
 
+#[ignore = "live: secrets, a private bus daemon"]
 #[test]
 fn locked_is_said_and_unlocked_and_moved_from_gnome_natively() {
     let dir = PathBuf::from(format!("/var/tmp/olo-secrets-locked-{}", std::process::id()));

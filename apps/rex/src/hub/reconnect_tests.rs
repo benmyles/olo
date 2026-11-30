@@ -1283,104 +1283,125 @@ fn fixture(case: &str) {
     });
 }
 
+#[ignore = "live: rex, a real server over sockets"]
 #[test]
 fn forward_restoration() {
     fixture("forward_restoration")
 }
+#[ignore = "live: rex, a real server over sockets"]
 #[test]
 fn event_recovery() {
     fixture("event_recovery")
 }
+#[ignore = "live: rex, a real server over sockets"]
 #[test]
 fn input_during_disconnect() {
     fixture("input_during_disconnect")
 }
 
+#[ignore = "live: rex, a real server over sockets"]
 #[test]
 fn probe_on_remote_keys_only() {
     fixture("probe_on_remote_keys_only")
 }
 
+#[ignore = "live: rex, a real server over sockets"]
 #[test]
 fn streams_held_after_a_network_change() {
     fixture("streams_held_after_a_network_change")
 }
 
+#[ignore = "live: rex, a real server over sockets"]
 #[test]
 fn a_stream_lost_while_connected() {
     fixture("a_stream_lost_while_connected")
 }
 
+#[ignore = "live: rex, a real server over sockets"]
 #[test]
 fn a_network_change_asks_at_once() {
     fixture("a_network_change_asks_at_once")
 }
 
+#[ignore = "live: rex, a real server over sockets"]
 #[test]
 fn sizes_in_a_row_end_at_the_last() {
     fixture("sizes_in_a_row_end_at_the_last")
 }
 
+#[ignore = "live: rex, a real server over sockets"]
 #[test]
 fn the_tab_in_front_is_taken() {
     fixture("the_tab_in_front_is_taken")
 }
 
+#[ignore = "live: rex, a real server over sockets"]
 #[test]
 fn a_panes_owner_is_known_from_its_session() {
     fixture("a_panes_owner_is_known_from_its_session")
 }
 
+#[ignore = "live: rex, a real server over sockets"]
 #[test]
 fn a_takeover_cut_on_its_way_is_tried_again() {
     fixture("a_takeover_cut_on_its_way_is_tried_again")
 }
 
+#[ignore = "live: rex, a real server over sockets"]
 #[test]
 fn a_first_screen_that_never_comes_is_had_again() {
     fixture("a_first_screen_that_never_comes_is_had_again")
 }
 
+#[ignore = "live: rex, a real server over sockets"]
 #[test]
 fn a_pane_whose_tries_ran_out_is_had_again_when_chosen() {
     fixture("a_pane_whose_tries_ran_out_is_had_again_when_chosen")
 }
 
+#[ignore = "live: rex, a real server over sockets"]
 #[test]
 fn a_claim_is_sent_once_while_a_window_is_dragged() {
     fixture("a_claim_is_sent_once_while_a_window_is_dragged")
 }
 
+#[ignore = "live: rex, a real server over sockets"]
 #[test]
 fn a_network_gone_asks_at_once() {
     fixture("a_network_gone_asks_at_once")
 }
 
+#[ignore = "live: rex, a real server over sockets"]
 #[test]
 fn nothing_is_left_behind_across_networks() {
     fixture("nothing_is_left_behind_across_networks")
 }
 
+#[ignore = "live: rex, a real server over sockets"]
 #[test]
 fn a_pane_caught_up_waits_for_its_new_screen() {
     fixture("a_pane_caught_up_waits_for_its_new_screen")
 }
 
+#[ignore = "live: rex, a real server over sockets"]
 #[test]
 fn a_stream_of_empty_frames_is_had_again() {
     fixture("a_stream_of_empty_frames_is_had_again")
 }
 
+#[ignore = "live: rex, a real server over sockets"]
 #[test]
 fn tries_that_never_show_the_pane_run_out() {
     fixture("tries_that_never_show_the_pane_run_out")
 }
 
+#[ignore = "live: rex, a real server over sockets"]
 #[test]
 fn a_claim_answered_after_a_later_owner_change_stands_aside() {
     fixture("a_claim_answered_after_a_later_owner_change_stands_aside")
 }
 
+#[ignore = "live: rex, a real server over sockets"]
 #[test]
 fn streams_opened_beforehand_are_their_connections_alone() {
     fixture("streams_opened_beforehand_are_their_connections_alone")

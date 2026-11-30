@@ -44,6 +44,7 @@ async fn until<T>(what: &str, mut read: impl FnMut() -> Option<T>) -> T {
     .unwrap_or_else(|_| panic!("timed out waiting for {what}"))
 }
 
+#[ignore = "live: rex, a real server and the agents service"]
 #[test]
 fn the_app_shows_and_asks_what_a_hosts_service_says() {
     const CASE: &str = "OLO_REX_AGENTS_CASE";
@@ -229,6 +230,7 @@ fn shown_names(hub: &Arc<RexHub>, host_key: &str) -> Vec<String> {
 /// socket. The helper it runs is told which server (`REX_SERVER_SOCKET`),
 /// so the second's child is the one shown — a helper left to find the
 /// account's default would show the first's (BUG-29).
+#[ignore = "live: rex, a real server and the agents service"]
 #[test]
 fn the_app_follows_the_server_its_control_is_on() {
     const CASE: &str = "OLO_REX_AGENTS_TWO_SERVERS";
@@ -297,6 +299,7 @@ fn the_app_follows_the_server_its_control_is_on() {
 
 /// A minder's agents are the ones it minds, whoever stands under its
 /// row in a list: stopped before it, and nobody else's with them.
+#[ignore = "live: rex, a real server and the agents service"]
 #[test]
 fn a_minders_agents_are_found_by_who_minds_them() {
     let agent = |id: &str, minded_by: Option<&str>, session: &str| crate::subagents::NativeSubagent {

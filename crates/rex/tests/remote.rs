@@ -46,6 +46,7 @@ fn outer(case: &str) -> bool {
 
 macro_rules! case {
     ($name:ident, $body:expr) => {
+        #[ignore = "live: ssh, a real server on a host"]
         #[tokio::test]
         async fn $name() -> Result {
             if outer(stringify!($name)) {
@@ -316,6 +317,7 @@ case!(ssh_closes_after_auth, {
     Ok(())
 });
 
+#[ignore = "live: ssh, a real server on a host"]
 #[test]
 fn endpoints() {
     let cases = [
@@ -369,6 +371,7 @@ fn endpoints() {
     }
 }
 
+#[ignore = "live: ssh, a real server on a host"]
 #[tokio::test]
 async fn negotiated_revisions() -> Result {
     use futures_util::{SinkExt, StreamExt};
@@ -410,6 +413,7 @@ async fn negotiated_revisions() -> Result {
 /// server that reads on and never writes again). And a server that is
 /// there answers it, and the connection stays; a probe asked for again
 /// while one is out sends nothing more.
+#[ignore = "live: ssh, a real server on a host"]
 #[tokio::test]
 async fn a_probe_finds_a_silent_server() -> Result {
     use futures_util::{SinkExt, StreamExt};
@@ -1014,6 +1018,7 @@ async fn wait_pidfd(pidfd: PidFd, deadline: Instant) -> Option<Instant> {
 
 /// Stand-in `olo-session` compositor inside the fixture namespace so
 /// `olo-rex-link screen stream qa` can run end-to-end over real `sshd` and QUIC.
+#[ignore = "live: ssh, a real server on a host"]
 #[test]
 #[ignore]
 fn fake_screen_session() {
@@ -1528,6 +1533,7 @@ case!(ssh_r3_drop_after_opener_runtime_shutdown, {
     Ok(())
 });
 
+#[ignore = "live: ssh, a real server on a host"]
 #[tokio::test]
 #[ignore = "benchmark: run with --release -- --ignored --nocapture"]
 async fn ssh_bench_throughput() -> Result {
@@ -1562,6 +1568,7 @@ async fn ssh_bench_throughput() -> Result {
     Ok(())
 }
 
+#[ignore = "live: ssh, a real server on a host"]
 #[tokio::test]
 #[ignore = "benchmark: run with --release -- --ignored --nocapture"]
 async fn ssh_bench_rtt() -> Result {

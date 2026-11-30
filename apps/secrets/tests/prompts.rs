@@ -39,6 +39,7 @@ fn wait_for(what: &str, mut ready: impl FnMut() -> bool) {
     }
 }
 
+#[ignore = "live: secrets, a private bus daemon"]
 #[test]
 fn a_dismissed_prompt_answered_after_opens_nothing() {
     let dir = PathBuf::from(format!("/var/tmp/olo-secrets-prompts-{}", std::process::id()));

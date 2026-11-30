@@ -35,6 +35,7 @@ fn wait_for(what: &str, mut ready: impl FnMut() -> bool) {
     }
 }
 
+#[ignore = "live: secrets, a private bus daemon"]
 #[test]
 fn a_session_is_closed_by_its_opener_alone() {
     let dir = PathBuf::from(format!("/var/tmp/olo-secrets-sessions-{}", std::process::id()));

@@ -57,6 +57,7 @@ fn run(dir: &Path, bus: &str, login: &[u8; 32]) -> serde_json::Value {
     v
 }
 
+#[ignore = "live: secrets, a private bus daemon"]
 #[test]
 fn the_login_password_opens_the_store() {
     let dir = PathBuf::from(format!("/var/tmp/olo-secrets-login-{}", std::process::id()));

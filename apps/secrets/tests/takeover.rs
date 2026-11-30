@@ -129,6 +129,7 @@ fn join_new_session_keyring() {
     assert!(unsafe { libc::syscall(libc::SYS_keyctl, 1 as libc::c_long, std::ptr::null::<libc::c_char>()) } > 0);
 }
 
+#[ignore = "live: secrets, a private bus daemon"]
 #[test]
 #[ignore]
 fn takes_over_from_a_running_gnome_keyring() {

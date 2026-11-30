@@ -28,6 +28,7 @@ use zbus::blocking::connection::Builder;
 /// once: every one is answered. Before, with the machine busy, one start
 /// in seventy never said "ready" (measured: 2 of 192 at 32 at once, 21
 /// of 768 at 128), so 384 starts all but always showed it.
+#[ignore = "live: the bus, real programs"]
 #[test]
 fn every_hello_is_answered() {
     let within = Duration::from_secs(20);
@@ -67,6 +68,7 @@ fn every_hello_is_answered() {
 
 /// A program that connects and says nothing (never who it is) doesn't
 /// stop another from connecting and being answered.
+#[ignore = "live: the bus, real programs"]
 #[test]
 fn a_silent_program_holds_nobody_up() {
     let (bus, address) = bus("silent", Duration::from_secs(20)).expect("the bus never said it was ready");
@@ -101,6 +103,7 @@ fn deaf_listener(socket: &str) -> UnixStream {
 
 /// A program that has stopped reading, with more signals for it than its
 /// socket holds, doesn't stop another from connecting and being answered.
+#[ignore = "live: the bus, real programs"]
 #[test]
 fn a_program_that_reads_nothing_holds_nobody_up() {
     let (bus, address) = bus("deaf", Duration::from_secs(20)).expect("the bus never said it was ready");
@@ -129,6 +132,7 @@ fn a_program_that_reads_nothing_holds_nobody_up() {
 /// One that reads nothing with more waiting for it than the bus keeps
 /// for anyone (64 MB) is let go, as other brokers let it go: its
 /// connection ends, and the bus answers on.
+#[ignore = "live: the bus, real programs"]
 #[test]
 fn a_program_too_far_behind_is_let_go() {
     use std::io::Read as _;

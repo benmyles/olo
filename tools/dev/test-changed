@@ -1,0 +1,95 @@
+#!/usr/bin/python3
+"""The tests an item needs: its changed packages' fast tests, and only the
+changed modules' live ones.
+
+  tools/dev/test-changed [BASE]        (default: HEAD)
+
+What changed is `git diff --name-only BASE` — the working tree, and the
+commits since BASE. Each path is mapped to its package (the nearest
+Cargo.toml's name) and to the live tests marked in it:
+
+    #[ignore = "live: AREA …"]
+
+live being a real server, helper, daemon or desktop, rendering, a codec, a
+machine-wide read — a test that needs the machine rather than the code, and
+so is out of a package's default run (Ben, 2026-11-30: "we shouldn't be
+doing a full suite of live tests each time, we should only run live tests
+for the changed area -- always focused"). Then:
+
+- every changed package's fast tests, `jato test -p PACKAGE`;
+- the live tests of the modules that changed, each by name,
+  `jato test -p PACKAGE NAME -- --ignored`.
+
+It says what it ran and why, and fails where a test fails. The whole suite
+(`tools/dev/test-budget`) runs before a release, not per item.
+"""
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+repo = Path(__file__).resolve().parent.parent.parent
+base = sys.argv[1] if len(sys.argv) > 1 else "HEAD"
+
+def git(*args: str) -> str:
+    return subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True, check=True).stdout
+
+changed = [p for p in git("diff", "--name-only", base).splitlines() if p]
+if not changed:
+    print(f"test-changed: nothing changed since {base}")
+    sys.exit(0)
+
+def package_of(path: Path) -> str | None:
+    for parent in [path.parent, *path.parents]:
+        manifest = parent / "Cargo.toml"
+        if manifest.is_file():
+            name = re.search(r'^name\s*=\s*"([^"]+)"', manifest.read_text(), re.M)
+            return name.group(1) if name else None
+    return None
+
+live_marker = re.compile(r'#\[ignore\s*=\s*"live: ([^"]*)"\]\s*(?:\n\s*#\[[^\]]*\]\s*)*\n\s*(?:pub )?(?:async )?fn (\w+)')
+
+packages: dict[str, list[str]] = {}
+live: list[tuple[str, str, str, str]] = []   # package, test, why, path
+skipped: list[str] = []
+for rel in changed:
+    path = repo / rel
+    if not path.is_file():
+        skipped.append(rel)
+        continue
+    package = package_of(path)
+    if package is None:
+        skipped.append(rel)
+        continue
+    packages.setdefault(package, []).append(rel)
+    if path.suffix == ".rs":
+        for why, name in live_marker.findall(path.read_text(errors="replace")):
+            live.append((package, name, why, rel))
+
+if not packages:
+    print(f"test-changed: {len(changed)} changed, none in a package: {', '.join(skipped[:6])}{'…' if len(skipped) > 6 else ''}")
+    sys.exit(0)
+
+print(f"test-changed: {len(changed)} changed since {base}, {len(packages)} package(s)")
+for package, files in sorted(packages.items()):
+    print(f"  {package}: {', '.join(files)}")
+print(f"  live tests in the changed modules: {len(live)}")
+for package, name, why, rel in live:
+    print(f"    {package} {name}  ({why}; {rel})")
+
+failed: list[str] = []
+for package in sorted(packages):
+    print(f"\n== fast tests: {package}", flush=True)
+    if subprocess.run(["jato", "test", "-p", package], cwd=repo).returncode:
+        failed.append(f"{package} (fast)")
+for package, name, why, rel in live:
+    print(f"\n== live: {package} {name}  ({why})", flush=True)
+    if subprocess.run(["jato", "test", "-p", package, name, "--", "--ignored"], cwd=repo).returncode:
+        failed.append(f"{package} {name} (live)")
+
+if failed:
+    print("\ntest-changed: failed:")
+    for what in failed:
+        print(f"  {what}")
+    sys.exit(1)
+print(f"\ntest-changed: {len(packages)} package(s)' fast tests and {len(live)} live test(s) passed")

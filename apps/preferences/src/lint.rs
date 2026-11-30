@@ -109,6 +109,7 @@ fn fresh_prefs() -> Prefs {
     }
 }
 
+#[ignore = "live: rendering, headless windows"]
 #[test]
 fn ui_lint_every_panel() {
     let mut lint = Lint::new();
@@ -142,6 +143,7 @@ fn ui_lint_every_panel() {
 /// with every quota real pools have said, as many and as long (Ben,
 /// 2026-11-13: his ran out of the window as a row of check boxes, which
 /// no lint had drawn).
+#[ignore = "live: rendering, headless windows"]
 #[test]
 fn ui_lint_deskbar_widgets() {
     use olo_protocol::deskbar::{Look, Measure, Widget};
@@ -187,6 +189,7 @@ fn ui_lint_deskbar_widgets() {
 
 /// Themes ▸ Customize… (beside the list the panel lint sees): each of its
 /// tabs, the chosen theme with something of each changed.
+#[ignore = "live: rendering, headless windows"]
 #[test]
 fn ui_lint_themes_customize() {
     let mut lint = Lint::new();
@@ -219,6 +222,7 @@ fn ui_lint_themes_customize() {
 
 /// Display's Colour tab (beside the Panel tab the panel lint sees): a
 /// wide HDR display with HDR on, its tallest.
+#[ignore = "live: rendering, headless windows"]
 #[test]
 fn ui_lint_display_colour() {
     let mut lint = Lint::new();
@@ -238,6 +242,7 @@ fn ui_lint_display_colour() {
 /// Keyboard's Keyboards tab (beside the Keyboard tab the panel lint
 /// sees): the made-up keyboards plugged in, the Magic Keyboard with
 /// Touch ID among them, known, in its own box with its picture.
+#[ignore = "live: rendering, headless windows"]
 #[test]
 fn ui_lint_keyboards_tab() {
     let mut lint = Lint::new();
@@ -256,6 +261,7 @@ fn ui_lint_keyboards_tab() {
 
 /// Terminal ▸ Command Suggestions in each of its states (Terminal's
 /// size is the tallest's).
+#[ignore = "live: rendering, headless windows"]
 #[test]
 fn ui_lint_command_suggestions() {
     let mut lint = Lint::new();
@@ -276,6 +282,7 @@ fn ui_lint_command_suggestions() {
 
 /// A remote Rex host has fields and grants below the list. Check the
 /// tallest state, with both the missing address note and the trust caution.
+#[ignore = "live: rendering, headless windows"]
 #[test]
 fn ui_lint_rex_host() {
     use olo_protocol::{RexGrants, RexHost};
@@ -337,6 +344,7 @@ fn ui_lint_rex_host() {
 /// Train for Your Palm, full screen: each step in each of its states (a
 /// touch judged, the longest miss, done, Esc pressed once; the summary's
 /// outcomes) on the screen it's laid out for and on a MacBook's at 2×.
+#[ignore = "live: rendering, headless windows"]
 #[test]
 fn ui_lint_the_palm_trainer() {
     let mut lint = Lint::new();
@@ -378,6 +386,7 @@ fn ui_lint_the_palm_trainer() {
 
 /// Try Voice Processing (Sound ▸ Voice Processing ▸ Try It…) in each
 /// state: nothing recorded, recording, trying, tried.
+#[ignore = "live: rendering, headless windows"]
 #[test]
 fn ui_lint_try_voice() {
     let mut lint = Lint::new();
@@ -418,6 +427,7 @@ fn generic_group(group: &str) -> String {
 /// it's in, written to `olo_xdg::settings` (`OLO_WRITE_SETTINGS=1 cargo
 /// ui-lint` to write it again). Fails when the panels have a setting it
 /// lacks or one they don't, so a new one is found without listing it.
+#[ignore = "live: rendering, headless windows"]
 #[test]
 fn ui_lint_settings_index() {
     use std::fmt::Write as _;

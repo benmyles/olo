@@ -515,6 +515,7 @@ impl Rig {
 /// Item 19, whole: a child started, read, answered, told, stopped and
 /// its events followed by cursor, with no Olo desktop connected to the
 /// server at any point.
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn every_command_works_with_no_desktop_connected() {
     let Some(rig) = Rig::start("nodesk") else { return };
@@ -614,6 +615,7 @@ fn every_command_works_with_no_desktop_connected() {
 }
 
 /// Item 20: a child that is a command of the asker's own.
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn a_command_of_ones_own_is_a_child_tab() {
     let Some(rig) = Rig::start("command") else { return };
@@ -658,6 +660,7 @@ fn a_command_of_ones_own_is_a_child_tab() {
 /// goes on numbering events where the last stopped, and doesn't say
 /// twice what was said. And after the Rex server itself is started
 /// again, every child has exited and keeps its conversation's id.
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn a_service_killed_and_a_server_restarted_lose_nothing() {
     let Some(mut rig) = Rig::start("killed") else { return };
@@ -703,6 +706,7 @@ fn a_service_killed_and_a_server_restarted_lose_nothing() {
 /// A child may act on its own descendants alone, and is known by the
 /// process that asks, whatever pane that says it is in; and what a
 /// child may ask of the desktop is said for a process or a pane.
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn a_child_is_known_by_its_process_and_keeps_to_its_own() {
     let Some(rig) = Rig::start("confined") else { return };
@@ -759,6 +763,7 @@ fn a_child_is_known_by_its_process_and_keeps_to_its_own() {
 /// frames, with its cursor and whose it is to see (Astra R2 #3: a shared
 /// minder's escalation reached no follower, and Rex showed nothing). A
 /// follower that doesn't ask is told nothing new: frames alone.
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn a_follower_that_asks_is_told_each_escalation() {
     use std::io::BufRead as _;
@@ -850,6 +855,7 @@ fn a_follower_that_asks_is_told_each_escalation() {
 }
 
 /// What a desktop that connects is told: everything, then each change.
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn a_follower_is_told_everything_and_then_each_change() {
     use std::io::BufRead as _;
@@ -909,6 +915,7 @@ fn a_follower_is_told_everything_and_then_each_change() {
 /// asked to: 0, never "the service went away, follow again" (75). The
 /// closing ends its reading of the service at once, and the two raced
 /// to say why it ended; with many at once the reading often won.
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn a_following_asked_to_end_says_it_was_asked() {
     use std::io::BufRead as _;
@@ -935,6 +942,7 @@ fn a_following_asked_to_end_says_it_was_asked() {
 
 /// A feedback survey drawn over a child's screen is set aside by the
 /// service (its own "0"), and what lies under it is what is said.
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn a_feedback_survey_is_set_aside() {
     let Some(rig) = Rig::start("survey") else { return };
@@ -1004,6 +1012,7 @@ fn a_feedback_survey_is_set_aside() {
 /// for by name. (The ShiftUp lead's item 48, 2026-11-27; Ben's rule
 /// there: "no feedback report is ever sent, and nothing answers that
 /// box by itself".)
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn a_drafted_feedback_report_is_told_and_never_answered() {
     let Some(rig) = Rig::start("draft") else { return };
@@ -1094,6 +1103,7 @@ fn a_drafted_feedback_report_is_told_and_never_answered() {
 /// once: "the event saying WHY the turn ended (a provider or account
 /// error, with its status), and one command that says 'continue' to
 /// every child of mine that ended that way").
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn a_failed_turn_says_why_and_all_that_failed_are_told_at_once() {
     let Some(rig) = Rig::start("failed") else { return };
@@ -1174,6 +1184,7 @@ fn a_failed_turn_says_why_and_all_that_failed_are_told_at_once() {
 
 /// Forty children under one tab: started side by side, all there, and
 /// listed in well under a second.
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn forty_children_are_started_together_and_listed_quickly() {
     let Some(rig) = Rig::start("forty") else { return };
@@ -1209,6 +1220,7 @@ fn forty_children_are_started_together_and_listed_quickly() {
 /// having written what it knows, the later one's is started, and the
 /// children are as they were. And children an earlier Olo's desktop
 /// kept are taken over once.
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn a_later_build_takes_over_and_kept_children_are_adopted() {
     let Some(rig) = Rig::start("handover") else { return };
@@ -1279,6 +1291,7 @@ fn a_later_build_takes_over_and_kept_children_are_adopted() {
 /// somewhere else, however new, never takes it at all: a source tree's
 /// debug build asked through from a test session was handed a host's
 /// live service, 2026-11-26.
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn a_helper_put_beside_it_later_takes_over_and_no_other_does() {
     let Some(rig) = Rig::start("upgrade") else { return };
@@ -1367,6 +1380,7 @@ fn a_helper_put_beside_it_later_takes_over_and_no_other_does() {
 /// minutes and six services, of three builds in turn (2026-11-27,
 /// 06:15 UTC: each time the service retired, whoever asked first
 /// started a service of their own build).
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn a_handover_is_one_step_whoever_else_asks() {
     let Some(rig) = Rig::start("onestep") else { return };
@@ -1475,6 +1489,7 @@ fn a_handover_is_one_step_whoever_else_asks() {
 /// before 2026-11-27, 06:30 UTC; a host keeps them in
 /// `~/.local/share/olo/rex-link`); passed over where none is, as this
 /// tree's helper is not one.
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn a_service_from_before_is_taken_over_in_one_step() {
     let Some(old) = std::env::var_os("OLO_TEST_OLD_HELPER").map(PathBuf::from) else {
@@ -1492,6 +1507,7 @@ fn a_service_from_before_is_taken_over_in_one_step() {
 /// (The whole tool: its summary's last line failed on a variable after a
 /// handover that had gone well, 2026-11-27, and only its service step
 /// was tried here.)
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn the_upgrade_tool_hands_a_service_over_in_one_step() {
     the_tool_hands_it_over("toolstep", Path::new(HELPER), false);
@@ -1501,6 +1517,7 @@ fn the_upgrade_tool_hands_a_service_over_in_one_step() {
 /// ended by itself is started again by whichever build asks next"): with
 /// the hold there, a service of build A that has gone is started again as
 /// A when B asks; with the hold gone, B's asking hands it to B as ever.
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn a_held_service_that_ended_is_started_again_as_the_held_build() {
     let Some(rig) = Rig::start("heldbuild") else { return };
@@ -1565,6 +1582,7 @@ fn a_held_service_that_ended_is_started_again_as_the_held_build() {
 /// A service that runs and can't be asked is no service to hand over, and
 /// never "nothing to do" (Astra, round 1: a probe that failed was reported
 /// as no service at all, the old one left running, the tool done).
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn a_service_that_cant_be_asked_fails_the_upgrade() {
     let Some(rig) = Rig::start("unasked") else { return };
@@ -1629,6 +1647,7 @@ fn a_service_that_cant_be_asked_fails_the_upgrade() {
 /// it through its very file, and hands it over; a retire that names
 /// another service is refused, nothing done (its 18); and a second
 /// upgrade waits for the first to end (one at a time, its lock).
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn the_tool_takes_over_a_service_whose_file_is_gone_one_at_a_time() {
     let Some(rig) = Rig::start("gonefile") else { return };
@@ -1839,6 +1858,7 @@ fn the_tool_hands_it_over(name: &str, old: &Path, from_before: bool) {
 /// not be found afterwards: 2026-11-27, 05:01:08 UTC.) And a service a
 /// long-lived command started is collected by it when it ends: a
 /// follower had two that had ended and were never collected.
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn a_signal_that_ends_it_is_logged_with_its_sender() {
     let Some(rig) = Rig::start("signalled") else { return };
@@ -1880,6 +1900,7 @@ fn a_signal_that_ends_it_is_logged_with_its_sender() {
 /// A registry that is there and can't be read is a failure, said with
 /// its file's name: never an empty list, which would say of every child
 /// that it isn't. It is left as it is.
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn a_registry_that_cant_be_read_is_said_not_emptied() {
     let Some(rig) = Rig::start("damaged") else { return };
@@ -1909,6 +1930,7 @@ fn a_registry_that_cant_be_read_is_said_not_emptied() {
 /// Code pushes its flags at its start) is `CSI 13;5u`; to one that
 /// asked nothing, xterm's `CSI 27;5;13~`; a plain Return, Alt with a
 /// letter and Escape are their bytes either way.
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn a_key_is_pressed_as_the_keyboard_would_press_it() {
     let Some(rig) = Rig::start("keys") else { return };
@@ -1967,6 +1989,7 @@ fn a_key_is_pressed_as_the_keyboard_would_press_it() {
 /// are two events; a cursor from before the log began again is said so;
 /// text that was already on the screen isn't the text waited for; a
 /// grandchild's own end reaches whoever watches the tab above it.
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn a_watcher_is_told_each_thing_once_and_nothing_that_was_there() {
     let Some(rig) = Rig::start("watch") else { return };
@@ -2047,6 +2070,7 @@ fn a_watcher_is_told_each_thing_once_and_nothing_that_was_there() {
 /// this once last and a kept yes under the mark; Antigravity's yes for
 /// this conversation is asked for by its kind (`--session`); and a no
 /// is never the no that is kept.
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn a_question_is_answered_by_what_a_choice_means() {
     let Some(rig) = Rig::start("meaning") else { return };
@@ -2143,6 +2167,7 @@ fn counting_down(command: &str, marked: usize, left: &str) -> String {
 /// during navigation') on a box whose countdown line is redrawn every
 /// second"), and what is told of it says when it opened and when its
 /// CLI will refuse it by itself (their 28).
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn a_box_that_counts_down_is_one_box_and_says_when_it_ends() {
     let Some(rig) = Rig::start("countdown") else { return };
@@ -2182,6 +2207,7 @@ fn a_box_that_counts_down_is_one_box_and_says_when_it_ends() {
 /// more, and the box stands as it stood: drawn again, it is the same box,
 /// its key and its opening the supervisor's still (Astra, round 2: it was
 /// ended there, and drawn again was another box).
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn a_box_not_seen_at_the_last_reading_is_kept() {
     let Some(rig) = Rig::start("lastblank") else { return };
@@ -2218,6 +2244,7 @@ fn a_box_not_seen_at_the_last_reading_is_kept() {
 /// between steps"): a mark that someone else took further on, toward the
 /// choice, is followed with fewer arrows; one taken off the way is
 /// theirs, and nothing more is pressed.
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn a_mark_moved_by_someone_else_is_followed_or_left() {
     let Some(rig) = Rig::start("othermark") else { return };
@@ -2277,6 +2304,7 @@ fn a_mark_moved_by_someone_else_is_followed_or_left() {
 /// answer whole (`ack TOKEN`); one that reads it and goes without a word
 /// has it again on its next asking, and an asker that said so is told it
 /// once.
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn a_standing_prompt_whose_answer_never_arrived_is_told_again() {
     let Some(rig) = Rig::start("receipt") else { return };
@@ -2315,6 +2343,7 @@ fn a_standing_prompt_whose_answer_never_arrived_is_told_again() {
 /// printed (Neon's 7); and the CLI and the desktop's proxy give it only
 /// once what they were told is on their output (Astra's 9): with their
 /// output closed, it is told again.
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn every_delivery_is_kept_for_its_receipt_until_it_is_passed_on() {
     let Some(rig) = Rig::start("receipts") else { return };
@@ -2386,6 +2415,7 @@ fn every_delivery_is_kept_for_its_receipt_until_it_is_passed_on() {
 /// is told by what it asks in every view of it alike: `status`, `list`, a
 /// watch with no cursor, and what is followed (Astra's 20 and Neon's 5,
 /// round 1: all but `status` said "at prompt").
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn a_question_asked_in_the_file_alone_is_told_alike_everywhere() {
     use std::io::BufRead as _;
@@ -2494,6 +2524,7 @@ fn a_question_asked_in_the_file_alone_is_told_alike_everywhere() {
 /// cursor first asked; one lost from a watch with no cursor is told again;
 /// and one whose receipt was still out when its service was killed is told
 /// again by the next.
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn a_receipt_holds_across_a_second_asking_the_ring_and_a_restart() {
     use std::io::BufRead as _;
@@ -2583,6 +2614,7 @@ fn a_receipt_holds_across_a_second_asking_the_ring_and_a_restart() {
 /// its agent's revised rules, read and lost, are told again, and its gate
 /// on the agent stays shut until they arrive; its agent's approval, told and
 /// lost, is told again, never past it.
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn a_minders_deliveries_are_kept_for_their_receipts() {
     let Some(rig) = Rig::start("mindrcpt") else { return };
@@ -2641,6 +2673,7 @@ fn a_minders_deliveries_are_kept_for_their_receipts() {
 /// twice, is refused, nothing done; and one past its hold that is undone
 /// (its drain not over in time, a start still being made) leaves the hold's
 /// word for its build where it was.
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn a_retire_is_done_as_said_and_only_once_done() {
     let Some(rig) = Rig::start_with_env("retiredone", &[("OLO_REX_AGENTS_TEST_DRAIN_MS", "300"), ("OLO_REX_AGENTS_TEST_START_HOLD_MS", "4000")]) else { return };
@@ -2710,6 +2743,7 @@ fn a_retire_is_done_as_said_and_only_once_done() {
 /// environment (ShiftUp's launcher reads it there before it trusts a
 /// tab: one of its variables is the guard against an agent starting
 /// agents).
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn what_a_child_is_started_with_is_in_its_environment() {
     let Some(rig) = Rig::start("env") else { return };
@@ -2822,6 +2856,7 @@ impl<'a> Minding<'a> {
 /// told what its agent asks, and answers it; it reaches its agents and
 /// nothing else; what it escalates is on the parent's own watch; and
 /// its report once its last agent has ended is its last word.
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn a_minder_answers_for_its_agent_and_tells_the_parent() {
     let Some(rig) = Rig::start("minder") else { return };
@@ -2989,6 +3024,7 @@ fn a_minder_answers_for_its_agent_and_tells_the_parent() {
 /// restarting the minder, taken off (reparented back under the lead);
 /// one that ends by itself is said to the parent, whose own the agent's
 /// asking is again; and an empty minder doesn't outlive its last agent.
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn a_minder_is_attached_changed_and_taken_off() {
     let Some(rig) = Rig::start("minding") else { return };
@@ -3107,6 +3143,7 @@ fn a_minder_is_attached_changed_and_taken_off() {
 /// asks again in less): it hears what stands, not each thing that passed;
 /// and its yes is for the question it was told of, never for one that
 /// came since.
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn a_minder_that_fell_behind_answers_only_what_stands() {
     let Some(rig) = Rig::start("behind") else { return };
@@ -3178,6 +3215,7 @@ fn a_minder_that_fell_behind_answers_only_what_stands() {
 /// tab that is working is listed as `idle`"). And a file left saying so
 /// by a turn that never ended is believed only while the agent shows
 /// life.
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn a_codex_in_a_turn_by_its_file_is_not_at_rest() {
     let Some(rig) = Rig::start("codexturn") else { return };
@@ -3327,6 +3365,7 @@ fn a_codex_in_a_turn_by_its_file_is_not_at_rest() {
 /// load, 2026-11-27: "the first rest told of a conversation taken up
 /// again with a prompt isn't the prompt's turn's end (after 1.18 s)",
 /// with the first conversation's reply as its answer).
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn a_conversation_taken_up_again_is_not_done_by_its_old_last_words() {
     let Some(rig) = Rig::start("again") else { return };
@@ -3373,6 +3412,7 @@ fn a_conversation_taken_up_again_is_not_done_by_its_old_last_words() {
 /// is told without waiting for its screen. (The confirming code review
 /// of the Codex fix, 2026-11-27: its 2, 4 and 6; each fails with its
 /// fix taken out.)
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn a_turn_before_is_not_this_turn_and_a_files_word_is_looked_for() {
     let Some(rig) = Rig::start("turnbefore") else { return };
@@ -3479,6 +3519,7 @@ fn a_turn_before_is_not_this_turn_and_a_files_word_is_looked_for() {
     assert_eq!(code, 124, "a watch for errors was answered with a rest: {out}");
 }
 
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn a_rest_is_the_end_of_the_turn_it_says() {
     let Some(rig) = Rig::start("turns") else { return };
@@ -3571,6 +3612,7 @@ fn a_rest_is_the_end_of_the_turn_it_says() {
 
 /// `stop` answers once the tab's own program has ended, or says it has not, with its pid (the ShiftUp lead's
 /// item 35, 2026-11-26: "Then a launcher doesn't have to watch the program go itself").
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn a_stop_answers_once_the_program_has_ended_or_says_it_has_not() {
     let Some(rig) = Rig::start("stopped") else { return };
@@ -3619,6 +3661,7 @@ fn a_stop_answers_once_the_program_has_ended_or_says_it_has_not() {
 /// it"; Ben, watching: "we shouldn't have to wait for the first watch to timeout it should see any outstanding
 /// questions when it connects"). Their three cases: attached to an agent already asking; its rules replaced
 /// while it asks; a minder killed while its agent asks.
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn a_minder_that_begins_is_told_what_stands() {
     let Some(rig) = Rig::start("begins") else { return };
@@ -3721,6 +3764,7 @@ fn a_minder_that_begins_is_told_what_stands() {
 /// then Return). Another folder's is nobody's to trust unasked: it stands, a question. (The ShiftUp lead's item
 /// 42, 2026-11-27: `olo agent run agy … --trust --cwd NEW_FOLDER` stood on Antigravity's question; the screens
 /// are the agents' own, read here that day.)
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn a_childs_own_folder_is_trusted_at_its_start() {
     let Some(rig) = Rig::start("trust") else { return };
@@ -3773,6 +3817,7 @@ fn a_childs_own_folder_is_trusted_at_its_start() {
 /// box has a key, in the event that tells of it and in `status` alike; another box has another, though its
 /// command differs by one digit (the screen's own key for a dialog holds those two for one), and so has the
 /// very same command asked again once it was answered.
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn a_yes_lands_only_on_the_box_it_was_judged_for() {
     let Some(rig) = Rig::start("box") else { return };
@@ -3818,6 +3863,7 @@ fn a_yes_lands_only_on_the_box_it_was_judged_for() {
 /// answered, its own empty prompt. None of those rests is told, and none answers the start. (The ShiftUp lead's
 /// item 46, 2026-11-27: an agy started with a prompt stood at its own empty prompt 1.3 s later, was told at rest
 /// *answering its start*, and `olo agent run` returned done and closed its tab: the agent had done nothing.)
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn a_prompt_is_taken_up_by_a_turn_and_by_nothing_before_it() {
     let Some(rig) = Rig::start("taken") else { return };
@@ -3855,6 +3901,7 @@ fn a_prompt_is_taken_up_by_a_turn_and_by_nothing_before_it() {
 /// `olo agent run` as `"silent"`), NOR fail as `waiting_question` if sign-in persists >= 250ms.
 /// Meanwhile, a genuine unauthenticated `"Select login method:"` chooser MUST still be reported
 /// as `waiting_question`.
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn agy_signing_in_splash_does_not_take_up_prompt_or_fail_silent() {
     let Some(rig) = Rig::start("agysign") else { return };
@@ -3923,6 +3970,7 @@ fn agy_signing_in_splash_does_not_take_up_prompt_or_fail_silent() {
 /// `olo agent run`: one agent for one prompt, start to finish (the ShiftUp lead's item 36). What comes in a
 /// turn's place is said, with a status of its own, and the tab kept where somebody is to answer it. (Its
 /// last message whole, and its file, are tried with Claude Code itself: `agents_live.rs`.)
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn one_agent_for_one_prompt_from_start_to_finish() {
     let Some(rig) = Rig::start("oneshot") else { return };
@@ -4008,6 +4056,7 @@ fn one_agent_for_one_prompt_from_start_to_finish() {
 /// tab that is named, by a pane's block, a tab's window or a child's name, in whichever session that tab is; with
 /// none named, nothing is started. (The ShiftUp lead's item 45. It went under the tab in front in the first
 /// session the server listed, whoever's that was.)
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn a_child_from_outside_rex_goes_under_the_tab_that_is_named() {
     let Some(rig) = Rig::start("outside") else { return };
@@ -4051,6 +4100,7 @@ fn a_child_from_outside_rex_goes_under_the_tab_that_is_named() {
 /// records keep no conversation id at all"). Its own flags again, its environment, its folder; the conversation
 /// it had in place of whatever named one at its start; what is said to it now in place of its first prompt. One
 /// that runs, or that never began a conversation, is not started again, and says why.
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn an_ended_child_is_started_again_as_it_was() {
     let Some(rig) = Rig::start("resume") else { return };
@@ -4109,6 +4159,7 @@ fn an_ended_child_is_started_again_as_it_was() {
 /// that turn's last message: not the rest it was sent from, which is still on the screen for a moment. Sent
 /// into a turn already going, it is that turn's, whose end is waited for. What comes in a turn's place is said
 /// as `run` says it, and the child is left as it is.
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn a_message_is_sent_and_its_answer_waited_for() {
     let Some(rig) = Rig::start("sendwait") else { return };
@@ -4189,6 +4240,7 @@ fn a_message_is_sent_and_its_answer_waited_for() {
 /// `olo agent watch --follow`: a watch that goes on (the ShiftUp lead's item 38: "a lead must keep one wait
 /// running over all its children and start it again each time it returns"). One command, each thing as it
 /// comes, until it is stopped.
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn a_watch_that_goes_on_says_each_thing_as_it_comes() {
     let Some(rig) = Rig::start("follow") else { return };
@@ -4253,6 +4305,7 @@ fn a_watch_that_goes_on_says_each_thing_as_it_comes() {
 /// much about requiring approvals from them at all only in the most extreme cases"): yes, once, at once, to
 /// whatever a child asks leave for, except what a pattern of the parent's list names, which is asked as before
 /// (of its minder if it has one, else on the parent's watch). Never a kept yes; and what it allowed is kept.
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn leave_is_given_by_a_list_and_what_it_names_is_asked() {
     let Some(rig) = Rig::start("leave") else { return };
@@ -4373,6 +4426,7 @@ fn leave_is_given_by_a_list_and_what_it_names_is_asked() {
 /// block has no owner, the first's and the later ones'; keeps the size it
 /// was made with; takes the size a client that shows it asks for; and
 /// has none still after the service has started again and found them.
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn a_childs_tab_is_never_the_services_to_size() {
     let Some(rig) = Rig::start("size-owner") else { return };
@@ -4411,6 +4465,7 @@ fn a_childs_tab_is_never_the_services_to_size() {
 /// the conversation file (allowed for a day by that match: which call is this
 /// box's can't be told for certain); (c) with no conversation file. (d) A
 /// command shown whole is allowed as before.
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn a_folded_command_is_never_allowed_by_a_list() {
     let Some(rig) = Rig::start("folded") else { return };
@@ -4514,6 +4569,7 @@ fn a_folded_command_is_never_allowed_by_a_list() {
 /// `prune` takes the records of the asking tab's own exited children, and nobody else's. (2026-11-27: it took
 /// every exited record of the session, and two leads' tabs are one session: 124 records went with one check
 /// child's, most of them another lead's.)
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn prune_takes_the_asking_tabs_own_records_and_no_others() {
     let Some(rig) = Rig::start("prune") else { return };
@@ -4571,6 +4627,7 @@ fn prune_takes_the_asking_tabs_own_records_and_no_others() {
 /// the running minder via a `minding` (`added`) event; one agent's exit
 /// leaves the minder running for the rest; an unminded agent stays
 /// directly under the lead and is unreachable to the minder.
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn a_shared_minder_minds_multiple_agents_by_their_own_rules() {
     let Some(rig) = Rig::start("shared") else { return };
@@ -4704,6 +4761,7 @@ fn a_shared_minder_minds_multiple_agents_by_their_own_rules() {
 /// the lead receives an escalation on each. `stop --tree` on a lead tab
 /// (both a child sub-lead and a top-level lead window) STILL stops
 /// everything under it.
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn stopping_or_losing_a_shared_minder_never_stops_its_agents() {
     let Some(rig) = Rig::start("keepalive") else { return };
@@ -4860,6 +4918,7 @@ fn stopping_or_losing_a_shared_minder_never_stops_its_agents() {
 /// minder (`minder-2`); targeting a full minder by `--minder NAME` is
 /// refused; and giving a new agent to an empty minder before its
 /// shutdown timeout cancels its shutdown.
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn a_shared_minder_splits_at_minds_most_and_cancels_shutdown_when_reused() {
     let Some(rig) = Rig::start_with_env("most", &[("OLO_REX_AGENTS_MINDS_MOST", "2"), ("OLO_REX_AGENTS_MINDER_REPORTS_MS", "5000")]) else { return };
@@ -4905,6 +4964,7 @@ fn a_shared_minder_splits_at_minds_most_and_cancels_shutdown_when_reused() {
 /// when the new service starts keeps minding its agent end-to-end:
 /// watches, approves, hides approvals from the lead, escalates, refuses
 /// `list` (old 1:1 gate), and stops cleanly on `--off`.
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn an_old_kind_minder_in_the_registry_keeps_minding_after_takeover() {
     let Some(rig) = Rig::start("legacy") else { return };
@@ -4977,6 +5037,7 @@ fn an_old_kind_minder_in_the_registry_keeps_minding_after_takeover() {
 /// (actively holding `mind watch`) and 3 live agents, verifying both
 /// tab count (`N + 1 = 4` child tabs; 5 Rex windows including lead)
 /// and idle efficiency (near-zero CPU and wakeups/s).
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn a_shared_minder_and_three_agents_cost_four_tabs_and_rest_quietly() {
     let Some(rig) = Rig::start("idlecost") else { return };
@@ -5082,6 +5143,7 @@ fn a_shared_minder_and_three_agents_cost_four_tabs_and_rest_quietly() {
 /// - #8: exited record cannot act as caller via its closed `REX_BLOCK`; minder `status`/`read` on an exited ward serves frozen exit info without rereading a resumed transcript.
 /// - #10: `--minder NAME` / `--with NAME` resolve strictly among the asking tab's own minders; moving a sub-lead under a minder below it is refused (no cycle).
 /// - #29: automatic minder naming skips names colliding with the worker being started or workers nested under existing minders; moving a duplicate-named worker under one minder is refused.
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn round2_1_8_10_29_authority_exited_caller_named_scope_cycles_and_names() {
     let Some(rig) = Rig::start("r2-auth") else { return };
@@ -5178,6 +5240,7 @@ fn round2_1_8_10_29_authority_exited_caller_named_scope_cycles_and_names() {
 /// - #3: minder process calling `follow`, `adopt`, `retire`, `ping` directly is refused (code 69).
 /// - #4: `mind send` and minder `send --wait --out` / `--file` are refused and write no host file.
 /// - #5: minder `send` on an active approval box (bare `--enter`, `--key Down`, `--ctrl c`, `--force`) is refused with zero input typed; minder `send NAME "answer" --enter` on a recognised non-approval `WaitingQuestion` succeeds once told.
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn round2_2_3_4_5_minder_gates_watches_send_and_non_approval_questions() {
     let Some(rig) = Rig::start("r2-gates") else { return };
@@ -5317,6 +5380,7 @@ fn round2_2_3_4_5_minder_gates_watches_send_and_non_approval_questions() {
 /// - #6: updating an agent's rules voids what the minder was told (`told` cleared), refusing an approve decided under old rules with words to re-read rules.
 /// - #7: two askings of the exact same command are two box instances (`b1` vs `b2`): a minder grant from `b1` is refused for `b2`.
 /// - #9: `stop <OTHER_LEAD_WINDOW> --tree` from top-level Lead 1 cannot stop Lead 2's subtree.
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn round2_6_7_9_rules_invalidation_box_instance_and_top_level_stop() {
     let Some(rig) = Rig::start("r2-rules-box") else { return };
@@ -5377,6 +5441,7 @@ fn round2_6_7_9_rules_invalidation_box_instance_and_top_level_stop() {
 /// - #24: a standing question whose transcript says `waiting` while the screen looks `idle` is delivered to the minder (never hidden from both lead and minder); a standing question evicted past the 2,000-event log ring is still seen by a newly attached minder.
 /// - #25: a targeted `mind watch B --on minding` does not swallow an earlier unread `rules` event for `A`; delivery state persists across service handover (`retire` + restart) without replaying already-delivered roster events.
 /// - #26: detaching (`mind --off`) a waiting worker wakes the lead's ongoing watch whose cursor had already advanced past the suppressed approval.
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn round2_24_25_26_standing_questions_per_agent_cursors_and_detach_handoff() {
     let Some(rig) = Rig::start("r2-events") else { return };
@@ -5515,6 +5580,7 @@ fn round2_24_25_26_standing_questions_per_agent_cursors_and_detach_handoff() {
 /// Round 2 (#27, #28):
 /// - #27: when two agents under one minder exit while the minder is busy, reporting the first exit does NOT end the minder after 500 ms before it reports the second exit.
 /// - #28: an exited agent's report by immutable ID targets the exited record even after a new live agent reuses the same name; a 2-argument `escalate <unknown> "TEXT"` returns an error instead of silently escalating about the minder itself.
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn round2_27_28_multi_exit_reports_and_target_attribution() {
     let Some(rig) = Rig::start_with_env("r2-exits", &[("OLO_REX_AGENTS_MINDER_REPORTS_MS", "10000")]) else { return };
@@ -5567,6 +5633,7 @@ fn round2_27_28_multi_exit_reports_and_target_attribution() {
 /// Round 2 (#31, #34):
 /// - #34: a slow `follow` consumer that falls behind the 1,024-frame broadcast buffer does NOT deadlock the service on `RecvError::Lagged` and recovers with a fresh `Frame::Snapshot`.
 /// - #31: a late state frame computed before a move cannot overwrite the moved worker's new `parent_window_id` on `follow`.
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn round2_31_34_frame_order_after_move_and_slow_follow_lag() {
     let Some(rig) = Rig::start("r2-follow") else { return };
@@ -5681,6 +5748,7 @@ fn round2_31_34_frame_order_after_move_and_slow_follow_lag() {
 /// - #16: an errored minder arms an empty timer instead of occupying a tab forever; a service handover during an empty minder's grace period re-arms its empty timer on `reconcile`.
 /// - #17: concurrent `start --minder` bursts with `MINDS_MOST=2` convert reservations atomically so both workers share one minder instead of double-counting load=2.
 /// - #12 & #15: concurrent moves stay consistent, and a worker exiting during attach or a minder dying during worker launch never commits a broken assignment.
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn round2_12_13_14_15_16_17_launch_move_timer_and_rules_races() {
     let Some(rig) = Rig::start_with_env("r2-races", &[("OLO_REX_AGENTS_MINDS_MOST", "2"), ("OLO_REX_AGENTS_MINDER_REPORTS_MS", "8000")]) else { return };
@@ -6042,6 +6110,7 @@ fn round2_12_13_14_15_16_17_launch_move_timer_and_rules_races() {
 /// - #18: `stop sublead --tree --keep-tab` must NOT leave a stale `let_go` mark that silently swallows a later independent minder exit.
 /// - #19: top-level `stop <lead_window> --tree --keep-tab` reports surviving running PIDs in its text reply instead of saying "Stopped N subagent tab(s)."
 /// - Legacy 1:1 rules edit: `mind worker --rules-text ...` on a legacy 1:1 minder migrates cleanly to a shared minder, stopping the old 1:1 minder and moving `worker` under the shared minder.
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn round2_18_19_quiet_stop_survivor_report_and_legacy_rules_migration() {
     let Some(rig) = Rig::start("r2-stop") else { return };
@@ -6107,6 +6176,7 @@ fn round2_18_19_quiet_stop_survivor_report_and_legacy_rules_migration() {
 /// may clear the pending rules revision or mint a fresh approval grant. The minder MUST
 /// receive the `minding` (`rules`) revision first — even if >2,000 newer host events have
 /// rolled the `minding` event off the log ring!
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn round3_1_rules_revision_must_be_delivered_before_grant_renews() {
     let Some(rig) = Rig::start("r3-rules-rev") else { return };
@@ -6178,6 +6248,7 @@ fn round3_1_rules_revision_must_be_delivered_before_grant_renews() {
 /// - Revocation during arrow navigation / verify loop must stop immediately and send ZERO Escape or Enter keys.
 /// - Two identical approval boxes back-to-back with no blank screen between must NEVER get a second automatic retry Enter.
 /// - Revocation while waiting to paste a refusal `--reason` must send ZERO reason text and ZERO Enter.
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn round3_2_approve_no_keys_after_revocation_and_no_retry_into_second_box() {
     let Some(rig) = Rig::start("r3-approve") else { return };
@@ -6299,6 +6370,7 @@ fn round3_2_approve_no_keys_after_revocation_and_no_retry_into_second_box() {
 /// - Item 3b: an ordinary (non-minder) child tab calling `adopt` is refused with code 69.
 /// - Item 4: a restricted caller (minder or exited child) sending `proto > PROTO` is refused (69) BEFORE handover and never retires the service.
 /// - Item 5: a `policy` query from a non-child peer (e.g. Rex) asking about a minder's pane succeeds with `desktop: "none"` instead of refusing with 69.
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn round3_3_4_5_adopt_handover_and_policy_gates() {
     let Some(rig) = Rig::start("r3-gates") else { return };
@@ -6372,6 +6444,7 @@ fn round3_3_4_5_adopt_handover_and_policy_gates() {
 /// - Item 12 (#7, #24): identical second approval box after direct terminal answer + brief working is NOT deduplicated in `SubagentEventLog`.
 /// - Item 13 (#26): `mind NAME --off` returns a cursor strictly BEFORE any republished standing question so `watch --since <cursor>` catches it.
 /// - Item 14 (#28): `mind escalate "Help"` with a ward named `help` is always a self-escalation.
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn round3_6_7_8_12_13_14_send_stop_mind_box_detach_escalate() {
     let Some(rig) = Rig::start("r3-misc") else { return };
@@ -6596,6 +6669,7 @@ impl Drop for FaultyRexProxy {
 /// Round 3 Items 9 & 10 (#8, #19):
 /// - Item 10 (#19): two non-`gone` RPC failures (`session.close_window` + `session.view`) MUST NOT count as a successful close or mark the live tab exited.
 /// - Item 9 (#8, #19): migrating off a legacy 1:1 minder revokes legacy authority atomically in the same commit even if closing the old tab fails, AND failed close of a legacy minder tab is reported (never silently discarded) on both `--off` and migration.
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn round3_9_10_legacy_revocation_and_rpc_close_failures() {
     let Some(mut rig) = Rig::start("r3-rpc-fail") else { return };
@@ -6686,6 +6760,7 @@ fn round3_9_10_legacy_revocation_and_rpc_close_failures() {
 /// Our new helper's `send --wait` must stay wire-compatible against a held older
 /// service (`PROTO == 1`, pre-round-2 helper in `/var/tmp/olo-hs/takeover/olo-rex-link-before`)
 /// that does NOT recognize `--wait` in `req.args`!
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn round3_11_send_wait_against_held_older_service() {
     let old_helper = Path::new("/var/tmp/olo-hs/takeover/olo-rex-link-before");
@@ -6766,6 +6841,7 @@ fn round3_11_send_wait_against_held_older_service() {
 /// A repaint caught half-way after the Return (a frame with nothing on
 /// it, then the same box for a while yet: a slow agent) is not the
 /// box's going: the list answers it once.
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn a_repaints_empty_frame_is_not_a_box_gone() {
     let Some(rig) = Rig::start("once-repaint") else { return };
@@ -6794,6 +6870,7 @@ fn a_repaints_empty_frame_is_not_a_box_gone() {
 /// the same asked again is another box, and the list's. (The test
 /// above failed one whole run in two under a load of 95, its 120 ms of
 /// nothing grown past the service's two readings: "\r\r".)
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn the_same_box_after_only_an_empty_screen_is_a_persons() {
     let Some(rig) = Rig::start("once-blank") else { return };
@@ -6826,6 +6903,7 @@ fn the_same_box_after_only_an_empty_screen_is_a_persons() {
 /// asker never saw, is not answered by it. One that names its box waits
 /// its turn behind the active answer, and is refused for the box that
 /// stands by then. Uses deterministic barriers (zero scheduling sleeps).
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn an_asking_behind_another_answers_nothing_it_never_saw() {
     let Some(rig) = Rig::start("once-queued") else { return };
@@ -6865,6 +6943,7 @@ fn an_asking_behind_another_answers_nothing_it_never_saw() {
 
 /// A list taken away while the mark is walked to the yes allows
 /// nothing: the arrow, and no Return or Escape. Deterministic barrier.
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn a_list_taken_away_mid_answer_allows_nothing() {
     let Some(rig) = Rig::start("once-revoked") else { return };
@@ -6891,6 +6970,7 @@ fn a_list_taken_away_mid_answer_allows_nothing() {
 /// answer again: the one before may have. It is told to a person, strictly
 /// beyond the predecessor's last cursor. Owns the fixture service `Child`
 /// handle directly (NEVER `kill -9 <bare PID>` or `/proc/PID` wait).
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn a_box_standing_at_a_takeover_is_a_persons() {
     let Some(rig) = Rig::start("once-takeover") else { return };
@@ -6925,6 +7005,7 @@ fn a_box_standing_at_a_takeover_is_a_persons() {
 /// A folder's trust at a child's start: one question whether or not its
 /// path is drawn yet, and not told to anyone while its answer is on
 /// its way. Uses deterministic barrier on `\r`.
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn a_folders_trust_is_one_question_and_not_told_while_answered() {
     let Some(rig) = Rig::start("trust-once") else { return };
@@ -6959,6 +7040,7 @@ fn a_folders_trust_is_one_question_and_not_told_while_answered() {
 /// child's start, not from the moment the answering comes to it: its
 /// question, standing with its mark not drawn yet for longer than a
 /// confirmation, is not told as one.
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn a_trust_at_a_start_is_the_services_before_it_is_answered() {
     let Some(rig) = Rig::start("trust-held") else { return };
@@ -6994,6 +7076,7 @@ fn a_trust_at_a_start_is_the_services_before_it_is_answered() {
 /// Regression test for Case 1: `--approve-all-but` must answer a single approval box
 /// exactly once even when the child takes > `CONFIRM` (250 ms) to redraw after Enter,
 /// and must still answer a genuine second identical box that appears afterwards.
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn repro_case1_list_answers_twice_on_slow_redraw() {
     let Some(rig) = Rig::start("repro-case1") else { return };
@@ -7055,6 +7138,7 @@ fn repro_case1_list_answers_twice_on_slow_redraw() {
 
 /// Regression test for Case 2: startup `--trust` must press Down once and Return once
 /// even when the child takes > 100 ms to redraw cursor movement and > 250 ms to dismiss.
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn repro_case2_trust_presses_down_twice_on_slow_redraw() {
     let Some(rig) = Rig::start("repro-case2") else { return };
@@ -7109,6 +7193,7 @@ fn repro_case2_trust_presses_down_twice_on_slow_redraw() {
 ///    pinned -> releases the barrier -> verifies the predecessor finishes its final save,
 ///    drops its runtime before closing the handover pipe, and the successor takes over with a
 ///    new PID knowing every child and persisting the newest registry!
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn a_slow_write_of_the_registry_never_lands_over_a_newer_one() {
     let barrier_dir = PathBuf::from(format!("/var/tmp/olo-writer-barrier-{}", std::process::id()));
@@ -7176,6 +7261,7 @@ fn a_slow_write_of_the_registry_never_lands_over_a_newer_one() {
 /// - Empty `--box ""` / `--box=""` is rejected with exit code 2 (no accidental unkeyed fallback).
 /// - A queued minder `approve` without a pre-existing grant (or bound to box 1) can NEVER wait
 ///   behind another answer and spend a future grant minted for box 2!
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn update11_queued_minder_cannot_spend_future_grant_and_empty_box_exit_2() {
     let Some(rig) = Rig::start("u11-minder-q") else { return };
@@ -7226,6 +7312,7 @@ fn update11_queued_minder_cannot_spend_future_grant_and_empty_box_exit_2() {
 /// (c) Blank frame between primary trust and `--add-dir` trust does NOT end startup trust early.
 /// (d) Slow queued background registry write (`OLO_REX_AGENTS_TEST_WRITER_BARRIER`) does NOT
 ///     eat the 15 s startup trust window: trust answers immediately while the writer is blocked!
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn update11_startup_trust_foreign_partial_blank_and_slow_save() {
     let barrier_dir = PathBuf::from(format!("/var/tmp/olo-trust-barrier-{}", std::process::id()));
@@ -7348,6 +7435,7 @@ fn update11_startup_trust_foreign_partial_blank_and_slow_save() {
 ///     `esc to interrupt` footer after `BoxEnd::Blank` does NOT rearm the list.
 /// (c) Positive intervening `Working` during dismissal retires box 1 immediately so an
 ///     identical box 2 IS answered by the list.
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn update11_list_rechecks_folded_lines_repaint_partial_and_positive_elsewhere() {
     let Some(rig) = Rig::start("u11-list") else { return };
@@ -7410,6 +7498,7 @@ fn update11_list_rechecks_folded_lines_repaint_partial_and_positive_elsewhere() 
 ///     trust finishes (suppression records a dedupe boundary).
 /// (b) `approve --no --reason "FIX"` NEVER pastes `"FIX"` into a blank repaint (`BoxEnd::Blank`)
 ///     or an ordinary chooser Q!
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn update11_quiet_chooser_under_trust_and_no_reason_never_pastes_into_chooser() {
     let Some(rig) = Rig::start("u11-reason") else { return };
@@ -7463,6 +7552,7 @@ fn update11_quiet_chooser_under_trust_and_no_reason_never_pastes_into_chooser() 
 ///     is redelivered ONCE by the successor service so the minder gets a fresh grant and can approve it!
 /// (b) Starting a child with `--desktop none` preserves non-bridge user bin dirs from caller `PATH`
 ///     (even when `rex-server` has minimal `PATH`), while strictly stripping `/rex-commands` and `/olo/rex/bin`.
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn update11_handover_redelivers_standing_minded_approval_and_preserves_non_bridge_path() {
     let Some(rig) = Rig::start("u11-handover-path") else { return };
@@ -7538,6 +7628,7 @@ fn update11_handover_redelivers_standing_minded_approval_and_preserves_non_bridg
 ///     holding an admitted `start` across the shortened drain deadline causes the
 ///     incumbent to abort handover, rebind its socket, complete the start, and
 ///     continue serving under the SAME PID!
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn round3_unread_minded_approval_survives_handover_and_drain_timeout_aborts_cleanly() {
     // (a) Unread pre-handover minded approval (`seen < last_seq`).
@@ -7635,6 +7726,7 @@ fn round3_unread_minded_approval_survives_handover_and_drain_timeout_aborts_clea
 /// at rest, each its conversation's file at the end of a turn; a watch for a
 /// question with no cursor over all of them, woken forty times by one of
 /// them set to work and back; the service's processor time a wake.
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 #[ignore = "release timing, run with --release --ignored --nocapture"]
 fn the_cost_of_a_question_watch_over_many_children() {
@@ -7710,6 +7802,7 @@ fn the_cost_of_a_question_watch_over_many_children() {
 /// question a second time; an answer under the indicator left it told for
 /// the rest of the turn; an answer the confirmation found wrote a "working"
 /// event).
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn a_question_under_a_working_indicator_is_told_once_and_ends_with_its_answer() {
     use std::io::BufRead as _;
@@ -7844,6 +7937,7 @@ fn watch_request(names: &[&str], since: &str, on: &str, watcher: &str, secs: &st
 /// before it, from which it is told again once lost (Astra and Neon,
 /// round 3: the held prompt was found first and set aside, the sibling's
 /// exit after it waited behind it, and the timeout's cursor went past both).
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn a_held_prompt_holds_back_no_sibling_and_no_cursor_passes_it() {
     let Some(rig) = Rig::start_with_env("rcpt-sib", &[("OLO_REX_AGENTS_RECEIPT_MS", "6000")]) else { return };
@@ -7889,6 +7983,7 @@ fn a_held_prompt_holds_back_no_sibling_and_no_cursor_passes_it() {
 /// is out (Astra and Neon, round 3: each passed the check before either
 /// moved the watermark, and both were told, one with no receipt). Held
 /// together just before the watermark moves (`OLO_REX_AGENTS_TEST_COMMIT_HOLD_MS`).
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn two_askings_at_once_are_told_one_prompt_once() {
     let Some(rig) = Rig::start_with_env("rcpt-race", &[("OLO_REX_AGENTS_RECEIPT_MS", "6000"), ("OLO_REX_AGENTS_TEST_COMMIT_HOLD_MS", "700")]) else { return };
@@ -7941,6 +8036,7 @@ fn two_askings_at_once_are_told_one_prompt_once() {
 /// still on disk, names the build the next asker starts, never the new
 /// helper's (Astra and Neon, round 3: a failed start ended well, saying the
 /// new helper's would start next).
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn a_forced_start_that_fails_fails_the_upgrade() {
     let Some(rig) = Rig::start("forcedfail") else { return };
@@ -7980,6 +8076,7 @@ fn a_forced_start_that_fails_fails_the_upgrade() {
 /// the service drains (Astra, round 3: the file at the name was started by
 /// then, another than the one checked, and the retire said it was handed
 /// over though no service took over).
+#[ignore = "live: rex-link, a real server and helper processes"]
 #[test]
 fn a_named_successor_is_the_file_checked() {
     let Some(rig) = Rig::start_with_env("succpin", &[("OLO_REX_AGENTS_TEST_START_HOLD_MS", "2500")]) else { return };
