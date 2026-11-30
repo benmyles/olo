@@ -1466,13 +1466,19 @@ fn auto_blocks(lines: &[&str]) -> Vec<AutoBlock> {
             i += 1;
             continue;
         };
+        // (Its rows, however many the pane wraps it onto: a narrow one puts
+        // a word a row, and the sentence has eighteen, its sign and its
+        // clock among them. Bounded by the sentence's own words, so a run
+        // of them can't be followed into a command — and the whole check
+        // below is what says it is the sentence.)
+        const ROWS: usize = 24;
         let mut start = i;
-        // Back to its start, two rows at most.
-        while !begins(lines[start]) && start > 0 && i - start < 2 && its_own(lines[start - 1]) {
+        // Back to its start, three rows at most.
+        while !begins(lines[start]) && start > 0 && i - start < 3 && its_own(lines[start - 1]) {
             start -= 1;
         }
-        // On to its end, three rows at most.
-        while !ends(lines[end - 1]) && end < lines.len() && end - start < 4 && its_own(lines[end]) {
+        // On to its end, however many rows that takes.
+        while !ends(lines[end - 1]) && end < lines.len() && end - start < ROWS && its_own(lines[end]) {
             end += 1;
         }
         let joined: Vec<String> = lines[start..end].iter().flat_map(|l| words_of(l)).collect();
@@ -2707,6 +2713,15 @@ mod tests {
                 " Bash command\n   cp -r web/dist /srv/www\n   Copy the site\n ⚠ Claude Code will automatically block this request in\n {left}, to avoid holding up an unattended session\n\n Do you want to proceed?\n ❯ 1. Yes\n   2. Yes, and don't ask again for cp commands\n   3. No\n\n Esc to cancel · Tab to amend\n"
             )
         };
+        // A pane narrow enough to wrap the countdown a word or two a row:
+        // it was followed over three rows at most, so the rest of it (the
+        // row with the clock among them) stayed in the box — its key moved
+        // every second, and no timer saw the seconds left (BUG-38).
+        let narrow = |left: &str| {
+            format!(
+                " Bash command\n   cp -r web/dist /srv/www\n   Copy the site\n ⚠ Claude Code\n will\n automatically\n block this\n request in {left},\n to avoid holding\n up an unattended\n session\n\n Do you want to proceed?\n ❯ 1. Yes\n   2. Yes, and don't ask again for cp commands\n   3. No\n\n Esc to cancel · Tab to amend\n"
+            )
+        };
         // The dashed layout with the countdown right under its last
         // answer: it was read as the rest of "No".
         let under = |left: &str| {
@@ -2717,7 +2732,7 @@ mod tests {
                 rule = "─".repeat(40)
             )
         };
-        for (name, screen) in [("wrapped", &wrapped as &dyn Fn(&str) -> String), ("under", &under)] {
+        for (name, screen) in [("wrapped", &wrapped as &dyn Fn(&str) -> String), ("narrow", &narrow), ("under", &under)] {
             let a = parse_approval(Agent::Claude, &screen("1:50")).unwrap_or_else(|| panic!("{name}: a box"));
             // (The older layout reads its description as the command's
             // last line, as it did before: its countdown, never.)
