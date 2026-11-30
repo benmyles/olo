@@ -62,13 +62,6 @@ something nobody here has is in "Blocked", with what it waits for.
      quiet), and findings, lowering and the published state freeze until it
      returns. A look bounded in time, a process that can't be read in time
      passed over and said, nothing waiting on it.
-  1a07. [ ] **BUG-38: a narrow pane's clock row lands in an approval box's
-     key** (DEVLOOP-1's red test on `main`: agent-screen's
-     `a_box_with_no_command_of_its_own_is_keyed_by_what_it_asks_about`,
-     deterministic): `auto_blocks` follows the wrapped warning over at most
-     four rows, so in a narrow pane the clock row is read into the key and
-     the same box gets a new key as the clock moves: what Auto Approve and
-     "a box keeps its number" rest on.
   1a1. [ ] **BUG-36: Empty Trash empties nothing while the Trash holds a
      folder with a read-only part** (QA 026 on BUG-11's landing, blocks
      work: `/var/tmp/olo-pair/qa/findings/026-empty-trash-fails-on-read-only-folder.md`;
@@ -14521,6 +14514,8 @@ people.
   meeting), which needs Slack's client to build against.
 
 ## Done (most recently finished first)
+
+- ~~**BUG-38: a narrow pane's countdown wasn't found, so Auto Approve could answer at once**~~ (done 2026-11-30, `50c9bcdd1`). Claude Code's warning ("will automatically block this request in 1:50 …") wrapped a word a row in a very narrow pane was followed over three rows at most, so its countdown wasn't found (no seconds left for Rex's and Terminal's timers: answered at once, not at its time); now followed to its end (24 rows, the whole sentence still checked). The test that looked red was a stale test binary jato ran (its panic line one off the source's; sent to the jato agent with the evidence); the key itself was the box's parts and never the clock's on this source.
 
 - ~~**DEVLOOP-1: the test suite under five minutes, and a fast dev loop**~~ (done 2026-11-30, `a22bd30b4` to `c9970cef2`, eleven commits; Ben: "the test suite needs to run in <5 minutes … making this all go faster and accelerating the dev loop must be the next item worked on"). The whole suite, every test forced: 214 s to 32–46 s on a quiet host (4,188 tests, green but BUG-38's). The cause of most of it: jato ran 32 test binaries at once and each ran a test per core (2,048 at once on 64 cores, the load at 617): `test-threads = 4` in Cargo.toml. The two Supervisor tests read a /proc of their own (205 s to 0.07 s); the bridge test that could hang waits with deadlines; real time is a driven clock or a short wait; races (`#[ignore = "race: …"]`, `tools/dev/race-tests`) and 308 live tests (`#[ignore = "live: …"]`) run on request; `tools/dev/test-changed` runs what a change touches (the builder's run); `tools/dev/test-budget` runs the whole suite before every release (`tools/publish-release.sh` step 1b, red fails it). jato: a forced run stays parallel (`1a4c03d` in ~/src/jato); its observer's cost on file-heavy tests, its queue and its cache's hit rate went to Ben's jato agent. Rules: no routine timing runs, tests always focused, the whole suite a release's. Left: BUG-37, BUG-38.
 
