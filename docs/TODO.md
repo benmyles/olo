@@ -74,6 +74,23 @@ something nobody here has is in "Blocked", with what it waits for.
      that only runs when explicitly requested and only request it when it
      is relevant": a race group, out of the default run, run by a tool on
      request (with DEVLOOP-1).
+  1a06. [ ] **BUG-37: Supervisor's look can stall for minutes behind one
+     process** (DEVLOOP-1's measurements,
+     `/var/tmp/olo-pair/builder/DEVLOOP-1-phase1.md`): `tick()` runs on its
+     own thread every 2 s and calls `sample::processes()` synchronously,
+     with no deadline; reading `/proc/PID/{status,stat,io}` of a busy
+     process can block on its memory lock, so one such process holds the
+     whole look (its tests took 155 to 205 s on this loaded host, 0.04 s
+     quiet), and findings, lowering and the published state freeze until it
+     returns. A look bounded in time, a process that can't be read in time
+     passed over and said, nothing waiting on it.
+  1a07. [ ] **BUG-38: a narrow pane's clock row lands in an approval box's
+     key** (DEVLOOP-1's red test on `main`: agent-screen's
+     `a_box_with_no_command_of_its_own_is_keyed_by_what_it_asks_about`,
+     deterministic): `auto_blocks` follows the wrapped warning over at most
+     four rows, so in a narrow pane the clock row is read into the key and
+     the same box gets a new key as the clock moves: what Auto Approve and
+     "a box keeps its number" rest on.
   1a1. [ ] **BUG-36: Empty Trash empties nothing while the Trash holds a
      folder with a read-only part** (QA 026 on BUG-11's landing, blocks
      work: `/var/tmp/olo-pair/qa/findings/026-empty-trash-fails-on-read-only-folder.md`;
