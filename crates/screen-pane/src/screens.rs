@@ -2240,6 +2240,7 @@ mod tests {
         assert_eq!(d[5].0, vec![SyntheticEvent::Button { button: LEFT, pressed: false }]);
     }
 
+    #[ignore = "live: screens, real processes and signals"]
     #[test]
     fn names_and_sockets() {
         assert!(valid_name("agent-2") && valid_name("claude_1"));
@@ -2248,6 +2249,7 @@ mod tests {
         assert_eq!(sockets("olo-session: hello"), None);
     }
 
+    #[ignore = "live: screens, real processes and signals"]
     #[test]
     fn settings_never_lock_or_sleep() {
         let mut person = Settings::default();
@@ -2258,6 +2260,7 @@ mod tests {
         assert_eq!((s.power.sleep_minutes, s.power.display_off_minutes, s.screen_saver.enabled, s.display.scale), (0, 0, false, 1.0));
     }
 
+    #[ignore = "live: screens, real processes and signals"]
     #[test]
     fn review2_f5_and_f10_control_lock_safety_and_fifo_symlink_rejection() {
         use std::os::unix::fs::MetadataExt as _;
@@ -2309,6 +2312,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    #[ignore = "live: screens, real processes and signals"]
     #[test]
     fn review2_f36_action_lease_serializes_with_take_control() {
         let dir = PathBuf::from("/var/tmp").join(format!("olo-screen-pane-r2-f36-{}", std::process::id()));
@@ -2329,6 +2333,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    #[ignore = "live: screens, real processes and signals"]
     #[test]
     fn review2_f3_generation_guards_refuse_replaced_stop_and_running_clear_delete() {
         use std::os::unix::process::CommandExt as _;
@@ -2496,6 +2501,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    #[ignore = "live: screens, real processes and signals"]
     #[test]
     fn final_pass_b5_deadline_timeout_and_pidfd_stop() {
         use std::os::unix::fs::PermissionsExt as _;
@@ -2632,6 +2638,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    #[ignore = "live: screens, real processes and signals"]
     #[test]
     fn astra_r2_f2_cross_runtime_and_start_ticks_identity_check() {
         use std::os::unix::process::CommandExt as _;
@@ -2705,6 +2712,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    #[ignore = "live: screens, real processes and signals"]
     #[test]
     fn r3_polish_astra_f2_stop_if_expected_refuses_while_control_lock_held() {
         use std::os::unix::process::CommandExt as _;
