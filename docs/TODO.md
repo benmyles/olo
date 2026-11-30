@@ -65,24 +65,23 @@ something nobody here has is in "Blocked", with what it waits for.
      exactly Olo's, the manifest's other entries kept, Codex's daemon not
      restarted), the agents service's agy hook gone; carry and redeem
      minimal; told once, durably. Codex reads it.
-  1a0555. [ ] **BUG-39: the person's own read-only folder can't be moved or
-     trashed on its own disk** (QA 027, blocks work:
-     `/var/tmp/olo-pair/qa/findings/027-read-only-folder-cant-be-trashed-or-moved.md`).
-     A `0555` folder of the person's own: ⌘⌫ says "An error occurred while
-     moving “HomeRO” to the Trash: “HomeRO”: Permission denied (os error
-     13)", and so does a drag into a sibling folder. The kernel's rule:
-     moving a folder to another parent needs it writable (its `..`
-     changes). Older than BUG-36. One rename helper for every place Tracker
-     moves a folder to another parent on the same disk: Move, Move to
-     Trash, Restore from the Trash, and Empty Trash's put-back (BUG-36's
-     `put_back` meets the same rule for a `0555` folder that stayed, which
-     then waits in its stage instead of the Trash). It opens the folder by
-     descriptor (`O_NOFOLLOW`), and only when it is the person's own adds
-     the owner's write bit, renames, and puts its own mode back (on
-     failure too). Another user's folder gets a plain sentence (read-only,
-     not yours), never the name twice and "(os error 13)". The
-     cross-volume Move's removal of the source goes through BUG-36's walk
-     (check it does). Next after POOL-AGY-1.
+  1a0555. [ ] **BUG-39: Tracker and the person's own restricted folders;
+     Empty Trash's leftovers seen** (QA 027, 028, 029:
+     `/var/tmp/olo-pair/qa/findings/`; the item `/var/tmp/olo-pair/items/BUG-39.md`).
+     027 (older, blocks work): a `0555` folder of the person's own can't
+     be moved or trashed on its own disk (a folder moved to another parent
+     must be writable: its `..` changes). 029 (BUG-36's walk): a folder
+     with no read bit for its owner (`0000`, `0300`) can't be opened, so
+     it and what is beside it stay, and a `0000` one at an item's top is
+     left hidden in `Trash/.emptying`. 028 (BUG-36's design): the
+     leftovers line is a note from the app in front, filed as read with
+     no banner, and its words miscount and lack a full stop. The fix: one
+     safe entry into the person's own restricted folder (`O_PATH |
+     O_NOFOLLOW`, owner checked, the bits added on that inode, its own
+     mode back where it survives) used by the walk and by every move to
+     another parent (Move, Trash, Restore, Put Back, Empty Trash's
+     put-back); what stayed in a BeOS warning alert over the Trash
+     window, in plain words. Next after POOL-AGY-1; Codex reads it.
   1a056. [ ] **POOL-HOST: a Rex host's Token Pool is its own, managed in
      Rex** (Ben, 2026-11-30: "i want to get rid of the whole complex token
      pool sharing between a rex host and a desktop token pool -- it's far
