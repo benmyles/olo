@@ -1,3 +1,14 @@
+[workspace.metadata.jato]
+# (Tests in a binary, one at a time each; and jato's own 32 test binaries at
+# once. Left at the default, each binary ran a test per core — 32 × 64 =
+# 2,048 tests at once on 64 cores — and a forced run's first minute asked
+# for 600, which slowed the suite and broke the tests that need their
+# seconds. Measured on this host, every test forced, 2026-11-30:
+#   threads 1: 96.2 s, 2: 95.4 s, 4: 69.6 s, 8: 66.4 s, 16: 67.8 s
+# (and the default: 214.2 s). Four, with the 32 binaries: 128 tests at
+# once, the peak under the cores.)
+test-threads = 4
+
 [workspace]
 resolver = "3"
 members = ["crates/*", "apps/*", "smithay/*"]
