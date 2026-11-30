@@ -149,6 +149,16 @@ something nobody here has is in "Blocked", with what it waits for.
   8. [ ] **BUG-8: the command key's Shift in a terminal** (the entry
      under Not started: a design across app_server and the apps, every
      constraint it lists held; Codex reads it).
+  8f. [ ] **BUG-16: a name chosen by looking, then a write that replaces
+     whatever took it meanwhile** (the pi builder's BUG-11 plan, its 7.4
+     and 7.5, 2026-11-30: the Trash's bug in other places): Tracker's
+     Rename (`fs::rename` after an `exists()` check: a file made between
+     is replaced), `crates/archive`'s `settle` / `settle_each` (Extract As:
+     `unique` + `fs::rename`), the wallpaper portal's copy into
+     `olo/backgrounds` (`unique` + `fs::copy`), To-Do's attachments
+     (`attach` / `attach_bytes`), Tracker's clippings and `save_new`. Each
+     made with a no-replace move or an exclusive create (BUG-11's
+     `olo_xdg::file::rename_new` and the like), a taken name passed over.
   8d. [ ] **BUG-14: a partial creation reply can get an existing window
      closed** (Codex Astra, BUG-1's second round, its 2b,
      `/var/tmp/olo-reviews/astra-c568e87037/astra-review.md`): in
