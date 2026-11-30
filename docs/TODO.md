@@ -65,6 +65,17 @@ something nobody here has is in "Blocked", with what it waits for.
      agents-capable helper (the embedded build), the sibling only through
      an explicit override a fixture sets; test it as a release lays it
      out.
+  1a1. [ ] **BUG-36: Empty Trash empties nothing while the Trash holds a
+     folder with a read-only part** (QA 026 on BUG-11's landing, blocks
+     work: `/var/tmp/olo-pair/qa/findings/026-empty-trash-fails-on-read-only-folder.md`;
+     Empty Trash is older, but BUG-11's cross-volume Trash keeps a folder's
+     permissions, so a stick or share with a read-only part brings one
+     in): "An error occurred while emptying the Trash: “Reports”:
+     Permission denied (os error 13)", and even the plain files beside it
+     stay, every try. The person's own read-only folders are made writable
+     to remove them (Tracker's permission-aware removal, as the stages
+     use; Finder and Files do the same); what still can't go stays, the
+     rest is removed, and one plain line says what stayed and why.
   1b0. [ ] **BUG-21: Activity's child menu says what its items did**
      (QA 015, 016, 017 on BUG-1's landing; the first item made
      spec-first, Ben 2026-11-30: Astra reviewed the lead's draft against
