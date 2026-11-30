@@ -546,7 +546,11 @@ mod tests {
     /// and of folders, as To-Do and Agent Screens delete them: both are kept,
     /// each record names its own origin, and both go back to their own folder
     /// with their own contents. (The fault: one move takes the other's place
-    /// and record, so a file is lost for good.)
+    /// and record, so a file is lost for good.) A race by repetition, so it
+    /// runs when it is asked for (`tools/dev/race-tests`); what it leaves is
+    /// had deterministically by `a_held_delete_leaves_the_next_its_own_place`,
+    /// which stays in the default run.
+    #[ignore = "race: two Deletes of one name at once, by repetition"]
     #[test]
     fn two_deletes_of_one_name_at_once_keep_both() {
         for folder in [false, true] {
