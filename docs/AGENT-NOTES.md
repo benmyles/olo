@@ -1772,6 +1772,34 @@ again by me): not from memory, each from the program itself.
   child, had no such variable and saw all three pass; I saw Codex fail.
   A test that runs another harness drops the proxy variables for it.
 
+### The pair flow's builder is a Codex: what it reads, and what was proven (2026-11-30)
+
+- **Codex reads 32 KiB of a project's `AGENTS.md`, and stops without a
+  word.** `CLAUDE.md` (which `AGENTS.md` links to) is 36 KB.
+  `codex debug prompt-input "hi"` in this checkout (proxy variables
+  dropped, as above; no model is asked) holds "Who does the work" but
+  not the last rule, "Waits that can't hang"; with `-c
+  project_doc_max_bytes=262144` it holds both. `tools/dev/pair` starts
+  the builder with that limit and its self-test checks `CLAUDE.md` is
+  under it; the brief still says read it whole.
+- **Codex finds a project's skills in `.agents/skills`**, a link to
+  `.claude/skills` here: the same prompt lists `olo-pair`,
+  `olo-worklist` and the rest.
+- **Codex 0.172 has `memories` (off by default) and `computer_use` (on)
+  features**: `codex features list`. The builder starts with both
+  disabled, and `multi_agent`/`multi_agent_v2` too (no agents of its
+  own).
+- **Agents' names are not one lead's alone.** `olo agent list --all`
+  on this host showed ShiftUp's `builder` and `qa` (another lead's
+  tabs) the morning Olo's pair flow began; Olo's are `olo-builder` and
+  `olo-qa`, and `tools/dev/pair` asks by tab id, never by name.
+- **The apps on a host's Agent Screen run as the host's account**, with
+  its real files and settings: `screen-pane`'s `Screen::run` gives a
+  program the screen's display and bus, and only an Electron app a
+  config folder of its own. The QA agent's brief keeps it to looking
+  outside its own folder (Rex, the Token Pool, Passwords and accounts
+  among what it never changes there).
+
 ### I ended the live agents service twice with a test script (2026-11-27, 05:34:57 and 05:35:07 UTC)
 
 Trying a change to the service, I wrote a script that started a

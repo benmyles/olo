@@ -13,6 +13,66 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+- **The pair flow's queue (Ben, 2026-11-30: "prioritize getting through
+  all bug fixes before any new feature work").** The builder (Codex,
+  GPT-6.2 Sol at `max`) takes one item at a time, in this order; the
+  lead keeps it current (CLAUDE.md, "Who does the work"). `[~]` is in
+  the builder's hands.
+  1. [ ] **BUG-1: a child tab's window outlives its agent and can't be
+     removed** (Ben, 2026-11-30: "can you also stop the site preview
+     rex agent it is stuck and i can't remove it … (another bug)"). The
+     lead's look: `site-preview` (`sa-4d7837`) was a command tab of the
+     lead's (`olo agent start --command … python3 -m http.server 18765`,
+     in `website/dist`). A Standup board had been opened beside it
+     (block `Standup [3f3b9c6d]`, `tools/dev/agent-board`'s renderer):
+     a board for something that is no agent. When its program ended
+     (exit 0) the agents service dropped its record (`olo agent status
+     sa-4d7837`: "subagent … not found"; not in `list --all`), but its
+     Rex window stayed, held up by the board pane, which never ends
+     with the tab it stands beside; Ben could not remove it from Rex.
+     `rex window close` closed it. To fix at the root: what opened a
+     board for a command tab (`tools/dev/agents ensure-boards`, the
+     board's auto-open) and the board's renderer outliving its anchor;
+     and in the product, what Rex offers to remove an agent's tab (find
+     the way Ben tried) must remove its window whatever else is split
+     into it, and the service must not forget a tab whose window is
+     still there.
+  2. [ ] **BUG-2: the desktop judders while the NVIDIA card is busy**
+     (Ben, 2026-11-29: "when the nvidia card is maxxing out for
+     cuda/encoding in my desktop it is making everything judder and go
+     slow even though my desktop display itself uses intel and cpu is
+     fine. root cause and fix"). What is known: app_server's loop is
+     held 200 to 700 ms in "look (whole)" while every timed part of it
+     is short, which leaves the atomic commit (`queue_frame`); the input
+     thread lags too; NVIDIA load alone (90 s at 100%) caused none. The
+     lead gathers what the desktop shows (the stall catcher,
+     `/var/tmp/olo-hs/nvidia-judder/catcher.py`, run there with Ben's
+     leave), then it is the builder's to root-cause and fix in Olo.
+     Related: "Nothing may hold the desktop up, whatever the load"
+     (Not started).
+  3. [ ] **BUG-3: a window switched to by Deskbar or ⌘Tab doesn't take
+     typing** (Ben, 2026-11-24; the entry under Not started).
+  4. [ ] **BUG-4: Rex: a tab switched to opens with text selected**
+     (Ben, 2026-11-24; the entry under Not started).
+  5. [ ] **BUG-5: an upgrade of Olo cuts the Token Pool's answers
+     mid-stream** (Ben, 2026-11-25; the entry under Not started).
+  6. [ ] **BUG-6: Rex: the forwarded SSH agent drops while QUIC stays
+     connected** (Ben, 2026-11-29; the entry under Not started, and the
+     auto-reforward follow-ups below).
+  7. [ ] **BUG-7: Terminal asks GitHub about each tab's branch once a
+     minute at rest** (the entry under Not started: idle must cost
+     nothing).
+  8. [ ] **BUG-8: the command key's Shift in a terminal** (the entry
+     under Not started).
+  9. Then the rest of the bugs below, as the lead sorts them out of the
+     reviews' leftovers, QA's findings as they come; then features. Not
+     resumed, by Ben's word: the old builders' trees
+     (`/var/tmp/olo-hs/mail-assistant/tree`: Mail's composer, built but
+     never reviewed; `/var/tmp/olo-hs/system-apps-look/tree`: the system
+     apps' looks and words, stopped in its second review round). Neither
+     was ready to land; each is the builder's to do again, as items,
+     after the bugs.
+
 - **Rex SSH agent auto-reforward — non-critical Round 2 follow-ups**
   (from Astra `astra-5df6cf9f58` after landing automatic SSH agent
   re-forwarding on live QUIC hosts):

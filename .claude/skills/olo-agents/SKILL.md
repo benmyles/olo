@@ -1,13 +1,14 @@
 ---
 name: olo-agents
-description: "Run Olo's native Rex subagent hierarchy through `olo agent` and `tools/dev/agents`: Lead (Claude Fable 5.2) -> Minder (Claude Fable 5.2 medium) -> Builders (Claude Opus 5.5 xhigh, auto-memory off, max 4 at once) & Second Investigator (agy-help: Claude Opus 5.5 xhigh), Code Reviewers (Codex Astra 6.2 xhigh + agy-review: Claude Opus 5.5 xhigh, max 2 rounds each), and Visual Design Reviewers (agy-look: Claude Opus 5.5 xhigh by the pixel, opus-look: Claude Opus 5.5 xhigh of the design, alongside the code reviewers whenever visual design work is involved). No helper is an Antigravity agy any more; the agy-* front doors keep their names. Use for parallel crate work, managing the minder, running code/visual reviews, and handling review escalations."
+description: "RETIRED 2026-11-30 (the pair flow: use the olo-pair skill). How tools/dev/agents works underneath what is still used of it: tools/dev/astra-review (the Codex Astra 6.2 xhigh reviewer the lead starts for a complex item, via tools/dev/pair review) and the checked send behind tools/dev/pair say. Its minder, builders, second investigator, second code review and looks are no longer started."
 ---
 
 
-> **How we work now (Ben, 2026-11-29):** the lead does the work itself: no minder, no builders fanned out ("you can
-> still use agents for review/prose/qa etc but no fanning out builders"). Use this skill for the reviewers, the looks,
-> prose and QA helpers and the second investigator, each started by the lead itself. What it says of minders and
-> builders is how the tooling works, kept for a day he asks for them again.
+> **Retired (Ben, 2026-11-30): the pair flow.** One builder (Codex, GPT-6.2 Sol at `max`) and one QA agent (Claude
+> Opus 5.5 at `xhigh`), started and talked to with `tools/dev/pair`, and Codex Astra 6.2 for a complex item: CLAUDE.md,
+> "Who does the work", and the `olo-pair` skill. Nothing below is started any more (no minder, no builders on
+> worktrees, no `agy-help`, `agy-review`, `agy-look` or `opus-look`). It is kept as the account of how
+> `tools/dev/agents` works, since `tools/dev/astra-review` and `tools/dev/pair say` still run through it.
 
 # Subagents: Lead ▸ Minder (Fable 5.2 `medium`) ▸ Builders (`Opus 5.5 xhigh`) & Reviewers
 

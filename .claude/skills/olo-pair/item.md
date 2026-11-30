@@ -1,0 +1,43 @@
+# ITEM <CODE>: <one line: what is wanted>
+
+From the lead. <A paragraph of context, if it helps: how this follows
+the last items, what QA saw, what was tried before.>
+
+## Why
+
+<Why it matters to the person or to the work: Ben's words, the QA
+finding (its file), the `docs/TODO.md` entry, the HACKING.md section.>
+
+## What I want
+
+1. **<The first change.>** <What, where (files, crates, windows), and
+   what a person or a test will see when it is right.>
+2. **<The next.>** <…>
+3. **<Docs and checks.>** <HACKING.md / OLO-BOOK.md / AGENT-NOTES.md
+   sections to update; a lint or a check that should catch it next
+   time.>
+
+## Rules and limits
+
+- <What not to touch: crates or files outside the item, the person's
+  session, this host's live services, running sessions.>
+- `docs/TODO.md` is the lead's.
+- <A skill or a HACKING.md section to read first.>
+
+## Your plan should tell me
+
+- <The design choices you want to see argued, the edge cases, how it
+  will be measured.>
+- <For what a person sees: the windows and states you'll picture.>
+
+## Done when
+
+- `jato clippy -p <PKG> --all-targets` and `jato test -p <PKG>` pass;
+  each new test failed before the fix.
+- <The pictures, at which scales and themes; `tsession review`; the
+  lint.>
+- <The numbers: before and after, on release builds.>
+- <What is true at the end, seen from outside.>
+
+<Whether Codex Astra 6.2 will also read it, and why; or that the lead's
+review alone applies.> Answer with `PLAN <CODE>`.

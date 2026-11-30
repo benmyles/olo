@@ -1,7 +1,11 @@
 ---
 name: olo-debug-help
-description: Get a second investigator on a bug or a hard problem in Olo - start a Claude Opus 5.5 at xhigh (tools/dev/agy-help: the helper was Antigravity's until 2026-11-29, and its front door keeps the name) as a child tab of your own Rex tab (Rex's native subagents, through `olo agent`; a tmux session where you aren't in a Rex pane) with a written brief, let it dig in parallel while you go on (reading its screen, answering what it asks leave for, steering it), then check what it found. Use it freely, two brains are better than one - whenever you're unsure why something goes wrong (a hang, a crash, a wrong pixel, a flaky test, a tool that misbehaves), when a problem is complex (several programs, protocols or threads between cause and symptom), when your first theories didn't hold, or when a bug only happens on the person's real session. For finding causes and checking reasoning, not for doing the work itself.
+description: RETIRED 2026-11-30 (the pair flow). A bug whose cause isn't seen at once is now the builder's to root-cause as an item, the lead checking its reasoning (CLAUDE.md, "Who does the work"; the olo-pair skill). No second investigator (tools/dev/agy-help) is started. Kept as the account of how that helper worked.
 ---
+
+> **Retired (Ben, 2026-11-30): the pair flow.** No second investigator is started: a bug you can't see at once is
+> the builder's item to root-cause, with the lead checking its reasoning (CLAUDE.md, "Who does the work"). What
+> follows is how the helper worked, kept for the record.
 
 # A second investigator, for a cause you can't find
 

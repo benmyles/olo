@@ -89,9 +89,9 @@ are universal and non-negotiable:
   (2026-11-18: "you should be visually reviewing everything you do").
   Check the picture shows what you meant to show (the right tab, the
   window in front) before judging it.
-- **Design lessons baked in before Round 1 (don't repeat review mistakes).**
-  Apply these up front on every UI you design or change so reviews don't
-  spend rounds re-finding them (Ben, 2026-11-25):
+- **Design lessons baked in before `READY` (don't repeat review mistakes).**
+  Apply these up front on every UI you design or change so the lead's
+  review doesn't spend a `FIX` re-finding them (Ben, 2026-11-25):
   - *Colour role purity:* Never reuse an identity colour (provider,
     series, group) for unrelated semantic roles (status rings, quota
     bars, warnings). Neutral meters/progress bars use neutral slate
@@ -148,63 +148,37 @@ are universal and non-negotiable:
     failure counts, and host statuses agree 100% across every tab, and
     include light/dark empty lists, error/stopped states across tabs,
     disabled controls, and dark-mode menus/confirmations in the batch.
-- **Reviewers on every change: Codex Astra 6.2 (`xhigh`) and Claude
-  Opus 5.5 (`xhigh`) for code, and for visual design work two looks
-  more, Claude Opus 5.5 by the pixel (`xhigh`) and of the design
-  (`xhigh`).** (Ben, 2026-11-29: "moving forward let's use xhigh not
-  max for all opus agents": every Opus helper, the builders and the
-  look of the design among them, `max` until then. Ben, 2026-11-27 &
-  2026-11-28: builders get code reviews
-  from a Codex Astra 6.2 on `xhigh` (max 2 rounds) as well as a second
-  reviewer (max 2 rounds); any change with visual design work is also
-  reviewed by Claude Opus 5.5 on `xhigh` with auto-memory disabled. Ben,
-  2026-11-29: "for any agents that we currently use agy for please
-  change them to use opus 5.5 on xhigh": the second code review and the
-  look by the pixel, Antigravity Gemini 4 Neon's until then, are Claude
-  Opus 5.5 on `xhigh`. Their front doors keep their names,
-  `tools/dev/agy-review` and `tools/dev/agy-look`: the role each names
-  is the same, the program behind it is not.)
-  - **Code review (every change, max 2 rounds each):** run both
-    `tools/dev/astra-review --about "WHAT IT IS, WHAT CHANGED" --working
-    [PATH…]` (Codex Astra 6.2 at `xhigh`) and `tools/dev/agy-review
-    --about "WHAT IT IS, WHAT CHANGED" --working [PATH…]` (Claude Opus
-    5.5 at `xhigh`), or pass `FROM..TO` for commits. Each
-    reads the diff and the tree, runs nothing, changes nothing in the
-    repo, and keeps its review with the diff under
-    `/var/tmp/olo-reviews`. Check each finding against the code (a
-    finding is a claim until reproduced), fix what is real with a test
-    that fails before the fix, and note in the commit what each reviewer
-    found and what was done. Nothing is released with an unreviewed
-    commit.
-  - **Visual design review (any change with visual design work, all
-    three reviews):** give all screenshots (whole windows and enlarged
-    crops, every state, light and dark, every scale) to
-    `tools/dev/agy-look --about "WHAT CHANGED" PICTURE.png…` (Claude
-    Opus 5.5 at `xhigh`: pixel-level spacing, alignment, edges) and
-    `tools/dev/opus-look --about "WHAT IT IS, WHAT CHANGED"
-    PICTURE.png…` (Claude Opus 5.5 at `xhigh` with auto-memory disabled:
-    design quality, hierarchy, rhythm, colour, native feel), alongside
-    the `astra-review` and `agy-review` code reviews. Something new (an
-    app, a window, a widget) goes to visual review early, before it is
-    built out, and again when built. Check each finding against the
-    pictures yourself, fix what is real, and record in the commit what
-    each found and what was done.
-- **Two review rounds max by default; escalate to the lead if critical
-  issues persist.** Each builder gets at most two rounds of review from
-  each required reviewer, batched whole (every state, every scale
-  including 1.25× and 1.75× where anything is sized in rows or pixels,
-  and related changes together rather than piecemeal). Before a round,
-  do a designer's/engineer's pass and measure the pictures so reviewers
-  are not spent on obvious mistakes. What reviewers find elsewhere in a
-  window (pre-existing outside the change) goes to `docs/TODO.md` in
-  their words. If critical outstanding issues remain after 2 rounds of
-  review, the minder escalates to the lead to decide whether the builder
-  has become misaligned, whether the design needs rethinking, how to
-  steer it, and whether to grant additional review rounds (the lead is
-  authorized to grant extra rounds when warranted). Fixes confirmed by
-  measurement or tests do not need another round; after the final round
-  any non-critical remainder goes to `docs/TODO.md` and the change is
-  committed.
+- **Reviews: the lead reads every line; Codex Astra 6.2 reads the
+  complex items.** (Ben, 2026-11-30: the pair flow, below: "when it is
+  ready to commit a work item (one commit per todo/item) you should
+  review it and, if it is complex enough to warrant it, also have codex
+  astra 6.2 review it".) The lead reads every item the builder makes,
+  line by line, on a snapshot of the working tree (`tools/dev/pair
+  snapshot`), and looks at every picture of what it changed (whole
+  windows and enlarged crops, every state, light and dark, every scale
+  the rules above name) as a designer would. For a complex item the
+  lead also starts **Codex Astra 6.2 at `xhigh`** on the same snapshot
+  (`tools/dev/pair review "WHAT IT IS, WHAT CHANGED"`: it runs
+  `tools/dev/astra-review`, which reads the diff and the tree, runs
+  nothing, changes nothing, and keeps its review under
+  `/var/tmp/olo-reviews`). An item is complex when it changes
+  app_server's frame, drawing or input path or anything run per frame,
+  per event or at rest; a protocol or format another program or an
+  older build reads (IPC, Wayland, Rex's wire, the agents service's,
+  state saved across a reload or an upgrade); threads, locks, async
+  tasks or anything that waits; the agents service, the Token Pool,
+  Passwords, the keyring or anything holding a secret; what runs as
+  root, udev rules, the installer or upgrades; more than about 400
+  lines outside tests; or when the lead is unsure after its own
+  reading. A finding is a claim until reproduced: what is real goes
+  back to the builder as `FIX`, fixed with a test that fails before the
+  fix, and the commit says what was found and done. An item back with
+  findings twice: the lead and the builder stop and agree the design
+  again before a third pass. No other reviewer runs: no second code
+  review, no looks by the pixel or of the design (the QA agent looks at
+  what landed, live). What a review finds outside the item goes to
+  `docs/TODO.md` in its words, or becomes the next item when it is a
+  bug. Nothing is released that the lead has not read.
 - **Leave the person's session alone.** Never reload, upgrade or install
   into it unless asked. Work reaches it as a release (below): their
   session asks GitHub for Olo's releases and offers a newer one in
@@ -280,7 +254,10 @@ are universal and non-negotiable:
   services, skills etc on this rex host automatically for me so that
   the agents working on stuff relying on olo agent fixes etc get it as
   soon as they're ready"). That is this host's own pieces only: the
-  desktop's session is still never touched.
+  desktop's session is still never touched. (Under the pair flow the
+  lead publishes with `OLO_NO_HOST_UPGRADE=1` and replaces the host's
+  agents service only by the timed note above; once the release is up,
+  `tools/dev/pair qa land` brings the QA screen's Olo to it.)
 - **Build what you change, in dev, while you work.** While editing,
   build and test only the packages you change, in the dev profile
   (optimized too): `jato build -p`, `jato test -p`, pictures from dev
@@ -339,23 +316,18 @@ are universal and non-negotiable:
   work, and what's there is kept current (corrected or removed when it
   stops being true). Never store memories in an agent's own memory
   outside the repository. **Always enable auto-approval mode and disable
-  Claude auto-memory on every developer/launcher Claude session** (Ben,
-  2026-11-28): whenever launching a Claude agent (`claude`, `olo agent
-  start claude`, builders via `tools/dev/agents start`,
-  `tools/dev/opus-look`), always pass `--permission-mode auto` (so routine
-  commands auto-approve and only important/blocked prompts escalate to the
-  minder; note that the service-created restricted Claude minder in
-  `crates/rex-link/src/agentd/ops.rs` intentionally retains
-  `--permission-mode dontAsk` to enforce its narrow tool allowlist, and
-  so does the second code reviewer, `tools/dev/agy-review`, which reads
-  and runs nothing else),
+  Claude auto-memory on every Claude session an agent starts** (Ben,
+  2026-11-28): `--permission-mode auto` (routine commands go ahead; only
+  what the backstop list holds goes to the lead; the service's own
+  restricted minder in `crates/rex-link/src/agentd/ops.rs` keeps
+  `--permission-mode dontAsk` for its narrow list),
   `--settings '{"autoMemoryEnabled":false}'` (or `"autoMemoryEnabled":
   false` in its `--settings` JSON file), and
   `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` — especially under `--restricted`,
-  which ignores `~/.claude/settings.json`.
-  (`tools/dev/agents` does this automatically for every helper it
-  starts: `launch_claude_builder`, `launch_investigator`, `launch_opus`,
-  `launch_review`, `launch_minder`.)
+  which ignores `~/.claude/settings.json`. `tools/dev/pair` does it for
+  the QA agent (its self-test checks it). The builder is Codex, whose
+  memories are off by the same rule: what it learns goes in
+  `docs/AGENT-NOTES.md`.
 - **A work list beside you.** At the start of every session, open a
   pane to the right of yours with the list of the work (the
   `olo-worklist` skill: `tools/dev/worklist open`), one short line an
@@ -368,203 +340,203 @@ are universal and non-negotiable:
   the right-pane progress board (Ben, 2026-11-26: "remove the
   screenshots from the right pane progress board for me please they're
   too intrusive").
-- **A live standup board beside every subagent (`tools/dev/agent-board`).**
-  (Ben, 2026-11-27 & 2026-11-28: every builder, investigator, QA
-  explorer, and minder MUST have a Rex split pane to its right showing
-  its live progress board. `tools/dev/agents` auto-opens it on
-  `start`/`resume`/`investigate`/`minder start` using the absolute
-  `tools/dev/agent-board` path; `agent-board init` and `update` also
-  auto-open (and self-heal) the right split pane by default whenever run
-  inside Rex (`--no-open` opts out); `OLO_MINDER` may open boards for
-  verified live child tabs in its subtree under `/var/tmp/olo-agents/`
-  and `/var/tmp/olo-qa/`; and `tools/dev/agents ensure-boards` audits and
-  opens any missing right-pane Standup board across all live children —
-  run it right after launching any custom/ad-hoc `olo agent start`
-  helper such as QA explorers.) The board displays a plain-English 1–2
-  paragraph version of the agent's goal/brief, a standup (Recently Did,
-  Doing Now, Up Next), a color progress bar with ASCII status art, and
-  its todo checklist — driven by `inotify` (0% CPU at rest) and
-  pre-allowed in `tools/dev/agents` so subagents update it unasked.
-- **The lead does the work itself: no minder, no builders fanned out.**
-  (Ben, 2026-11-29: "you can let the in flight builders finish but
-  after that i just want you to do the work yourself, no minder. you can
-  still use agents for review/prose/qa etc but no fanning out
-  builders.") The lead writes the code, one change at a time, and lands
-  it. Helpers are for what a second pair of eyes or hands is for and
-  nothing else: the code reviews and the looks of every change (below:
-  still required, still two rounds at most), prose (a README's, the
-  guide's), QA of what is built, and the second investigator on a bug.
-  The lead starts each itself (`tools/dev/astra-review`,
-  `tools/dev/agy-review`, `tools/dev/agy-look`, `tools/dev/opus-look`,
-  `tools/dev/agy-help`), watches it and reads what it brings. No
-  `tools/dev/agents start` of a builder, no `agents minder start`. What
-  the two rules below say of the minder and of builders is how the
-  tooling works, kept for a day he asks for them again: it is not the
-  way of working now. (Why, in the lead's reading of that day: four
-  builders at once each widened its brief, three rounds of review a
-  builder did not converge, and the lead spent the day cutting their
-  work down to what could land.)
-- **Agent hierarchy through `olo agent`: Lead ▸ Minder (Claude Fable
-  5.2 `medium`) ▸ Builders & Reviewers.** (Ben, 2026-11-26, 2026-11-27 &
-  2026-11-28: all helpers are native Rex subagents via `olo agent` —
-  never the harness Agent tool, never headless print scripts, and tmux
-  only when not in a Rex pane. Ben, 2026-11-29: "minders should change
-  to be fable 5.2 on medium", and no helper is an Antigravity `agy` any
-  more.)
-  - **Lead** (autonomous coordinator, a Claude Fable 5.2): keeps
-    everyone aligned, makes architectural decisions, steers workers,
-    reviews and integrates
-    finished work, handles escalations from the minder, and authorizes
-    additional review rounds when warranted.
-  - **Minder** (ALWAYS **Claude Fable 5.2 on `medium`**,
-    `claude-fable-5-2` / `--effort medium`): a single native `olo agent`
-    child tab directly under the lead (`tools/dev/agents minder start`,
-    following `.claude/skills/olo-agents/minder.md` and
-    `minder-rules.md`). All builders, investigators, and reviewers run
-    as native `olo agent` child tabs nested under the minder (`Lead ▸
-    minder ▸ subagents`), so the person sees the entire tree cleanly in
-    Rex. The minder watches all subagents continuously via `olo agent
-    watch`, answers routine approvals and brief-covered questions at
-    once, coordinates the 2-round code/visual reviews, and escalates to
-    the lead via `olo agent escalate` whenever a builder finishes and
-    is ready to land, whenever critical issues remain after 2 review
-    rounds, or whenever architectural alignment, risky approvals, or
-    blockers need the lead's call. The minder does none of the coding
-    or committing itself.
-  - **Monitor the minder continuously (never leave approvals or stalls
-    to the person).** (Ben, 2026-11-27: "make sure you also monitor the
-    minder in case it needs approvals or gets stuck (make this a rule
-    too)".) The lead keeps an active background `olo agent watch` on the
-    minder from its start to its end (with `--on
-    approval,question,escalation,error,exit`: the minder rests at its
-    prompt between its children's events, woken by its own background
-    watch, so its `idle`/`done` is no event), restarting it
-    immediately after every return. When the minder asks for an
-    approval, inspect and answer it at once (approve safe routine minder
-    actions; deny anything dangerous or out of scope) so the person
-    never has to approve the minder. When a watch times out (`124`)
-    while its children are still active, check
-    its status and scrollback (`olo agent status` / `olo agent read`) to
-    verify its own background `olo agent watch` is running and prefer
-    steering/re-prompting the existing minder tab if it stalled. If a
-    minder truly wedges and must be restarted, note that Rex promotes
-    its surviving children to the lead's tab on exit (so a fresh minder
-    tab cannot watch those siblings): the lead must watch and mind any
-    promoted surviving children directly (or resume stopped ones under
-    the new minder) until ownership is restored. The minder in turn
-    keeps an active watch on all subagents under it at all times. Never
-    run children (or a minder) without an active watch, and never
-    double-watch the same child.
-- **Builders, investigators, and reviewers: exact models and efforts.**
-  Every helper uses one of these exact models and efforts — nothing
-  else, and none of them an Antigravity `agy` (Ben, 2026-11-29: "for
-  any agents that we currently use agy for please change them to use
-  opus 5.5 on xhigh ... minders should change to be fable 5.2 on
-  medium"; Ben, 2026-11-29: "moving forward let's use xhigh not max for
-  all opus agents": builders and `opus-look`, on `max` since 2026-11-28,
-  are on `xhigh` as every other Opus helper is; every Claude helper has
-  auto-memory disabled).
-  `tools/dev/agents` holds each to its own (`agents-check` checks it):
-  - **Minders:** **Claude Fable 5.2 on `medium`** (`claude-fable-5-2`,
-    `--effort medium`, `--permission-mode auto`, auto-memory disabled,
-    the harness's `Agent`/`Workflow` tools off, its file tools kept out
-    of the repository and the worktrees). It waits on one `olo agent
-    watch` run as a background command of its harness, never on laps of
-    a short one in the foreground: the Antigravity minder before it
-    spent its whole allowance in ten hours of 90-second laps.
-  - **Builders:** **Claude Opus 5.5 on `xhigh`** (`claude-opus-5-5`,
-    `--effort xhigh`, `--permission-mode auto`, with
-    `"autoMemoryEnabled": false` + `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`;
-    Ben, 2026-11-28).
-    Started, watched, and steered with `tools/dev/agents` (the
-    `olo-agents` skill), **at most four active builders at once** (across
-    worktrees), each scoped to its own crate(s) so none clobbers another.
-    Builders never start subagents of their own (the tooling refuses via
-    `OLO_SUBAGENT`, disables `Agent`/`Workflow` tools, and their brief
-    forbids it); they may run `claude`/`codex`/`agy` only when their
-    task is about testing those CLIs. When a builder finishes and clears
-    review, the lead reads the whole diff, runs its tests, inspects any
-    visual changes, and commits it.
-  - **Second investigator** (`tools/dev/agy-help BRIEF.md`, the
-    `olo-debug-help` skill): **Claude Opus 5.5 on `xhigh`**
-    (`--permission-mode auto`, auto-memory disabled, its file tools
-    and the formatter kept out of the working tree, its scratch never
-    in the repository), for root-causing hard bugs in parallel.
-  - **Code reviewers (every change, max 2 rounds each):**
-    1. **Codex Astra 6.2 on `xhigh`** (`gpt-6.2-astra`,
-       `model_reasoning_effort="xhigh"`) via `tools/dev/astra-review`.
-       (Codex/Astra is used ONLY for code review — never for dev/QA
-       building. Olo's own product support for Codex/Astra in Terminal,
-       Rex, Token Pool, and Preferences stays.)
-    2. **Claude Opus 5.5 on `xhigh`** (`claude-opus-5-5`, `--effort
-       xhigh`) via `tools/dev/agy-review`. It runs `--restricted`
-       (none of the person's own settings) with `--permission-mode
-       dontAsk` and a list of what it may read and run (read-only
-       commands, git's reading ones): what isn't on it is refused,
-       never asked, so the review builds nothing and waits on nobody.
-  - **Visual design reviewers (any change involving visual design work —
-    ALL THREE reviewers):**
-    1. **Claude Opus 5.5 on `xhigh`** (`tools/dev/agy-look` for
-       screenshots, by the pixel + `tools/dev/agy-review` for code).
-    2. **Codex Astra 6.2 on `xhigh`** (`tools/dev/astra-review` for
-       code).
-    3. **Claude Opus 5.5 on `xhigh`** (`claude-opus-5-5`, `--effort xhigh`,
-       `--permission-mode auto`, with `"autoMemoryEnabled": false` +
-       `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`) via `tools/dev/opus-look` for
-       visual design review of screenshots.
-    Changes with no visual design work use only the `agy-review` (Opus
-    5.5 `xhigh`) and `astra-review` (`xhigh`) reviewers.
-- **Reliably sending & submitting messages to subagents.**
-  (Ben, 2026-11-27: bare `olo agent send ID "TEXT"` without `--enter`
-  only fills the agent's prompt box and leaves it unsubmitted!) ALWAYS
-  send steering/follow-up messages with `tools/dev/agents say NAME|ID
-  "TEXT"` (or `tools/dev/agents minder say "TEXT"`), which passes
-  `--enter --paste --verify --text` and verifies that the input field
-  actually cleared (retrying a safe non-`--force` Enter once if needed
-  and failing loudly if text stays stuck). If calling `olo agent send`
-  directly, ALWAYS pass `--enter --paste --verify` (and single-quote
-  text containing backticks so the shell never expands them), never bare
-  `olo agent send ID "TEXT"`.
-- **Every helper on an interactive screen of its own, never silent.**
-  Every minder, builder, investigator, and reviewer runs interactively
-  in its own Rex child tab (`olo agent`, or tmux only where there is no
-  Rex pane) via `tools/dev/agents` and its front doors (`agy-help`,
-  `agy-review`, `astra-review`, `agy-look`, `opus-look`), so what each
-  is doing can be read (`agents peek NAME`), steered (`agents say`),
-  and approved (`agents approve`). Never use `agy --print`, `claude -p`,
-  or any script that goes silent until completion. What is routine goes
-  ahead unasked (`tools/dev/agents allowed`, session-only `--settings`,
-  never touching the person's own settings); what is dangerous is
-  refused outright; for the rest, **give a helper whatever its task
-  reasonably needs** — prefer `--session` ("always allow for this
-  session") whenever the prompt offers a safe, scoped prefix so routine
-  commands stop generating approval noise (never persist to
-  `settings.json` or session-allow broad/destructive prefixes), and deny
-  only what is dangerous, out of line with the task, or done safer
-  another way (and say which way). Never approve a push, a commit,
-  anything on the person's session, deletion outside scope, `olo agent
-  prune`, or `sudo`.
-- **Stop each helper when done.** Once an agent's result is read and
-  nothing more is needed of it, stop it (`tools/dev/agents stop NAME`,
-  which keeps its transcript and stops any `agy-NAME…` test session it
-  left), then `forget` it when its work is committed; reviewers end
-  themselves once their review is saved. Before finishing a piece of
-  work, `tools/dev/agents list` and `tools/dev/tsession list` show
-  nothing of yours left running. (`agents tidy` cleans up exited/stale
-  own-subtree helpers as a safety net, never touching other leads'
-  agents.)
-- **A bug you can't see at once gets a second investigator at once.**
-  If a quick first look (the logs, the code on its path: minutes, not
-  an hour) hasn't shown you the cause, start the `olo-debug-help`
-  helper right then, before your own theories: don't wait to be stuck,
-  to have circled, or to have ruled things out first (say in the brief
-  what you've seen so far, however little). Then keep digging on your
-  own line while it works, and check what it brings back. A flaky
-  test, a hang, a race, anything spanning programs or only on the
-  person's session: always. It found in an hour what a day of reading
-  hadn't (2026-11-18); "if you're stuck or having trouble ask astra
-  6.2 for help" (2026-11-19; the helper is Claude Opus 5.5 at `xhigh`
-  now).
+- **A live standup board beside the builder and the QA agent
+  (`tools/dev/agent-board`).** (Ben, 2026-11-27 & 2026-11-28.) Each
+  opens a Rex split pane to its right first thing (`agent-board init`,
+  which opens it when run in Rex) and keeps it current with small
+  `agent-board update` calls: its goal in plain words, a standup
+  (Recently Did, Doing Now, Up Next), a colour progress bar and its todo
+  list, drawn on `inotify` (0% CPU at rest). A board is for an agent: a
+  command of your own in a child tab (a preview server) gets none.
+- **Who does the work: the lead, one builder and one QA agent (Ben,
+  2026-11-30: the pair flow).** Ben: "take a look at how
+  ~/src/shiftup-v2 works now with just a lead agent pairing with a
+  builder and a qa agent + codex reviewer as needed. update this
+  project to work the same. however for our builder i want you to use
+  gpt 6.2 sol max". ShiftUp's flow, in his words there: "pair directly
+  with [the builder] as your worker/builder partner. work
+  collaboratively with this agent to lock down the
+  architecture/design/approach for each change and make sure you both
+  are aligned, and then it should run on a loose leash -- no sandbox or
+  locked down perms. you trust this worker and will steer and guide it.
+  you should choose what work items to give it as it becomes ready to
+  do more work and you should make sure it works efficiently. the only
+  other agents should be a continuous qa agent that uses an agent
+  screen to do live qa on all work continuously ... looking for any
+  usability, functional or visual defects. i want the ... builder agent
+  to just work in main, and when it is ready to commit a work item (one
+  commit per todo/item) you should review it and, if it is complex
+  enough to warrant it, also have codex astra 6.2 review it. but you
+  should also keep an eye on the builder agent to make sure it is on
+  track throughout the process, don't wait until it's done." The lead's
+  playbook is the `olo-pair` skill (`.claude/skills/olo-pair/`); the
+  launcher is `tools/dev/pair`, the lead's watch `tools/dev/follow`.
+  It replaced the minder, the builders on worktrees, the review rounds
+  and the looks (what is retired is listed at the end).
+  - **Who, on what (only Ben changes these; `tools/dev/pair self-test`
+    checks them):**
+    - **Lead:** Claude Code, the session Ben starts (Claude Opus 5.5 at
+      `xhigh` since 2026-11-30). It owns the product and architecture
+      decisions, `docs/TODO.md` and the order of work, the reading of
+      every item before its commit, every push and release, what the QA
+      agent tests, and every decision on what it finds.
+    - **Builder:** the Codex CLI, **GPT-6.2 Sol at `max`**
+      (`gpt-6.2-sol`, `model_reasoning_effort="max"`; `tools/dev/pair
+      builder start`, tab `olo-builder`). The lead's partner: it
+      designs each change with the lead, builds it in `main`, checks it
+      and commits it after the lead's review.
+    - **QA agent:** Claude Code, **Claude Opus 5.5 at `xhigh`** (Ben,
+      2026-11-29: "xhigh not max for all opus agents"), auto mode,
+      auto-memory off, on an Agent Screen of this host's
+      (`tools/dev/pair qa start`, tab `olo-qa`, screen `qa`). It uses
+      the latest release as people do, all the time, and reports every
+      usability, functional and visual defect it finds.
+    - **Codex reviewer, for a complex item only:** Codex Astra 6.2 at
+      `xhigh` ("Reviews", above).
+    - Nothing else is started: no minder, no second builder, no second
+      investigator, no looks, no second code reviewer, no helper for
+      prose; and the lead never uses the harness's Agent or Workflow
+      tool for work.
+  - **Where each works.** The builder works in `/home/ben/src/olo`, on
+    `main`, the one checkout of product work: no feature branches and
+    no worktrees for it. The lead reads and reviews there. The lead
+    changes `docs/TODO.md` and commits each change at once, naming only
+    that path; everything else (code, tests, `docs/HACKING.md`,
+    `docs/AGENT-NOTES.md`, skills, tools) is the builder's, through its
+    items. A small fix the lead must make elsewhere it makes between
+    items, and tells the builder. The QA agent works on its screen and
+    in its folder (`/var/tmp/olo-pair/qa`) and nowhere else.
+  - **One item, one commit (`ITEM` → `PLAN` → `GO` → build → `READY` →
+    review → `COMMIT` → `COMMITTED`).** An item is one entry of
+    `docs/TODO.md`, one QA finding (or a group on one window or of one
+    kind), or one job the lead names, sized to a commit the lead can
+    review in one sitting.
+    1. A new builder reads `CLAUDE.md` and its brief and says `HELLO`;
+       the lead answers before the first item.
+    2. The lead moves the item to "Working on now" in `docs/TODO.md`,
+       writes its file from the skill's `item.md` into
+       `/var/tmp/olo-pair/items/CODE.md` (the goal, why, the rules that
+       apply, the approach in mind, when it is done) and sends it
+       (`tools/dev/pair tell builder FILE`).
+    3. The builder reads the code, changing nothing, and answers `PLAN
+       CODE`: each file and what changes in it, the design choices and
+       why, the tests, the pictures, the measurements, the risks, and
+       where it disagrees. They talk until both agree; the lead sends
+       `GO CODE`.
+    4. The builder builds with no prompts. The lead looks at it at least
+       every ten minutes (its board, `tools/dev/pair last builder`,
+       `git diff --stat`) and steers at once when it drifts from the
+       plan or a rule: never only at the end.
+    5. Before `READY CODE` the builder checks its work (below) and sends
+       its report.
+    6. The lead takes a snapshot (`SNAP=$(tools/dev/pair snapshot)`),
+       reads every line (`git diff HEAD "$SNAP"`) and every picture, and
+       starts the Codex reviewer on a complex item. What is found goes
+       back as `FIX CODE`; the lead reads the fix the same way.
+    7. The lead sends `COMMIT CODE` with the paths. The builder makes
+       one commit on `main` of only those paths and answers `COMMITTED
+       CODE HASH`; the lead checks it is what was approved
+       (`tools/dev/pair same "$SNAP"`).
+    8. The lead lands it: the item to Done in `docs/TODO.md`, `main`
+       pushed (`tools/dev/push`), the next item handed over at once,
+       and, once a release's worth is in (a feature, or a batch of
+       fixes), a release published in the background (below). When it
+       is up, the lead brings the QA screen to it (`tools/dev/pair qa
+       land`) and tells the QA agent what landed.
+  - **What the builder checks before `READY`:** `jato check`, `jato
+    clippy` and `jato test` for each package it changed, every new test
+    failing before the fix (its output kept); pictures of every window
+    and state it touched, light and dark, at 1×, 1.5× and 2× (1.25× and
+    1.75× where drawing depends on the scale), judged closely by itself
+    first, with `tsession review`, the layout lint (`--tiles` for a
+    window that tiles) and a journal entry for a visible change;
+    release-build numbers, before and after, for anything per frame,
+    per event or at rest; `docs/HACKING.md`, `docs/OLO-BOOK.md` and
+    `docs/AGENT-NOTES.md` current; words a person reads in every
+    catalog of `data/words`.
+  - **The builder's leash.** Ben: "a loose leash -- no sandbox or
+    locked down perms. you trust this worker". It reads, builds, runs
+    and changes whatever its item needs on this host, with no sandbox
+    and no prompts (`--dangerously-bypass-approvals-and-sandbox`), no
+    desktop, and no agents of its own. **These stay with the lead:**
+    pushing, releases and `tools/dev/host-upgrade`; anything on the
+    person's desktop or session (`olo run`, `olo open`, their screens,
+    reloading or upgrading it: the lead does that part of a bug and
+    gives the builder what it found); this host's live agents service
+    and Token Pool and their units; starting, stopping or messaging
+    agents. **It asks the lead first** before deleting what cannot be
+    put back, making anything public, or `sudo`. Every other rule here
+    binds it; its git pushes go nowhere (its environment says so).
+  - **Keeping the builder busy.** One item in the working tree at a
+    time, never two in one diff. The lead writes the next item while
+    the builder builds, and reads a `READY` before anything else; while
+    the lead reads, the builder reads the code for the next item and
+    changes nothing until its commit is made. Related items come one
+    after another. A bug the builder meets inside its item is fixed in
+    the same commit (Ben: "DO NOT push it off to a future followup …
+    just do the damn work now"); one outside it goes to the lead in a
+    line (`olo agent escalate "NOTE: …"`) and becomes the next item or
+    an entry in `docs/TODO.md`. The builder asks (`QUESTION:`) only
+    what it can't decide (a product decision, two rules at odds),
+    decides the rest, and says what it decided.
+  - **The order of work (Ben, 2026-11-30: "prioritize getting through
+    all bug fixes before any new feature work").** First a fault that
+    loses or exposes the person's data, breaks their session, or stops
+    `main` or a release from building; then every other bug (QA's
+    findings, grouped by window or by kind of fault, and those in
+    `docs/TODO.md`, the most misleading or most often met first); then
+    features, in `docs/TODO.md`'s order. Work on these rules, the
+    launchers and the skills comes first only while they tell an agent
+    to do something wrong.
+  - **The QA agent.** It runs all the time on the latest release
+    installed on this host (`olo screen install`; work in progress
+    never reaches it), on its own Agent Screen of this host's (`qa`),
+    never on the person's desktop. What landed it tests first, at every
+    scale, in light and dark; otherwise it walks every app by a
+    coverage list it keeps, the one walked longest ago first. Each
+    finding is a file with a picture, the exact words, what it expected
+    and how to see it again, told to the lead at once (`olo agent
+    escalate "FINDING NNN …"`), and it goes on. The apps on its screen
+    run as this host's account, so outside its own folder it changes
+    nothing, and on this host's live services (Rex's hosts and agents,
+    the Token Pool, Passwords, accounts) it walks up to a confirmation
+    and cancels. The lead decides on every finding within the hour: a
+    real defect becomes an item (or joins one), a duplicate joins its
+    item, anything else is closed with the reason, which the QA agent
+    keeps.
+  - **Watching them.** The lead keeps `tools/dev/follow --once
+    --timeout 600` running in the background at all times and starts
+    it again at every wake: every turn's end, escalation, question,
+    approval and exit reaches the lead through it. After a timeout with
+    nothing, the lead looks at both (`tools/dev/pair status`). An
+    agents service that "cannot be asked now" doesn't mean an agent
+    stopped. Never `olo agent prune`.
+  - **Talking to them.** `tools/dev/pair say builder|qa TEXT` and
+    `tools/dev/pair tell builder|qa FILE`: Enter pressed and the field
+    checked clear (never a bare `olo agent send` without `--enter
+    --paste --verify`); `last`, `peek`, `approve` (once or for the
+    session, never for good, and never a push, a commit of the QA
+    agent's, anything on the person's session, `sudo` or `olo agent
+    prune`), `stop` and `resume` as the skill says. Both stay up
+    across items and compactions, writing what they keep to disk; they
+    are stopped only to be resumed (`tools/dev/pair resume`, which
+    survives a restart of this host). The Codex reviewer stops itself
+    once its review is written.
+  - **A bug you can't see at once** is the builder's to root-cause as
+    an item, the lead checking its reasoning, rather than circled alone:
+    a hang, a race, a flaky test, anything spanning programs. Where it
+    happens only on the person's session, the lead gathers what is
+    needed there (with their leave) and hands it over.
+  - **Retired (2026-11-30):** the minder (`tools/dev/agents minder`),
+    builders on worktrees (`tools/dev/agents start`), the second
+    investigator (`tools/dev/agy-help`), the second code review
+    (`tools/dev/agy-review`), the looks (`tools/dev/agy-look`,
+    `tools/dev/opus-look`), review rounds, and the rule of 2026-11-29
+    that the lead does the work itself. `tools/dev/agents` stays for
+    what `tools/dev/astra-review` and `tools/dev/pair say` use of it.
+    The worktrees the old builders left (`/var/tmp/olo-hs/…/tree`) were
+    not ready to land and are not resumed: the builder does that work
+    itself, as items.
 - **Root-cause every problem; never work around it.** Whenever something
   goes wrong (a hang, a crash, a slow step, a flaky test, a tool that
   misbehaves), find why it happened and fix that, so it can't happen

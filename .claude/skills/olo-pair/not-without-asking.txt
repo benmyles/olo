@@ -1,0 +1,37 @@
+# The QA agent's backstop list (`olo agent start … --approve-all-but` this file; `tools/dev/pair qa start`).
+# Each line not a comment is a regular expression matched anywhere in `TOOL: COMMAND` (no look-around).
+# Olo approves at once what matches nothing here; what matches goes to the lead (`tools/dev/pair approve qa`).
+# A backstop, not a wall: the QA agent's brief and settings already hold it to its screen and its folder.
+
+# what cannot be undone, or reaches past its own work
+\bgit\b.*\b(push|commit|checkout|switch|restore|reset|merge|rebase|stash|cherry-pick|revert|apply|am|rm|mv|clean|tag|worktree)\b
+\bgh\s+(pr|release|repo|api|issue)\b
+
+# the person's desktop, and this host's live services
+\bolo\s+(run|open|op|send|get|notify|clipboard|forward|sync|agent)\b
+\bolo\s+screen\s+.*(--on\s+desktop|\bdefault\b|\binstall\b|\bremove\b|\bdelete\b|\barchive\b)
+\bolo-screen\b
+\brex\s+(send|send-key|run|close|kill|exec|split)\b
+\bsystemctl\b
+\bolo-(pool|pool-host|rex-link|session|app-server|supervisor)\b
+\b1789[12]\b
+
+# building and the tree
+\b(jato|cargo|rustc|make|ninja)\b
+tools/(publish-release|install-session)|tools/dev/(host-upgrade|push|agents|pair|tsession)
+
+# secrets
+pool\.(vault|key)|pool-ca\.key|/\.ssh/|/\.gnupg|auth\.json|\.credentials\.json|\.env\b
+
+# the machine
+\b(sudo|pkexec|su)\b
+\b(dnf|apt|apt-get|yum|rpm|flatpak)\s+(install|remove|erase|upgrade|update)\b
+\b(pkill|killall|kill)\b
+
+# other agents
+\b(claude|agy|codex)\s+(-|--|exec\b|resume\b)
+
+# removing or moving what cannot be put back, outside its own folder
+\brm\s
+\bmv\s
+\bchmod\b|\bchown\b

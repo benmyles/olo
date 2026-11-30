@@ -23707,306 +23707,74 @@ tested on few computers. **When a kind of hardware gets a new home in
 Olo (a new section here, a new place per-machine data lives), say so in
 that skill**: it is the map a stranger's agent follows.
 
-**Help with Olo's development: Lead ▸ Minder (Claude Fable 5.2
-`medium`) ▸ Builders & Reviewers** (updated 2026-11-29;
-`tools/dev/agents` and the `olo-agents` and `olo-debug-help` skills in
-`.claude/skills/`). Every helper runs interactively as a native Rex
-child tab through `olo agent` (never the harness Agent tool, never
-headless print scripts; tmux via `OLO_AGENTS_VIA=tmux` only when not in
-a Rex pane), and every one is a `claude` but the first code reviewer, a
-`codex`: none is an Antigravity `agy` any more (Ben, 2026-11-29: "for
-any agents that we currently use agy for please change them to use opus
-5.5 on xhigh and also replace any still running with that. minders
-should change to be fable 5.2 on medium"). The front doors that were
-Antigravity's keep their names, `agy-help`, `agy-review`, `agy-look`
-(and what they start and write: `help-…`, `agyrev-…`, `agy-…`,
-`agy-review.md`, `agy-look.md`): each names the same role, with a Claude
-Opus 5.5 at `xhigh` behind it (`HELPER_MODEL`, `HELPER_EFFORT`). Olo's
-own support for Antigravity (Terminal, Rex, the Token Pool) is the
-product's and stays.
+**Help with Olo's development: the pair flow** (Ben, 2026-11-30;
+CLAUDE.md, "Who does the work"; the `olo-pair` skill;
+`tools/dev/pair`, `tools/dev/follow`). The lead (a Claude Code session)
+pairs with one builder, **the Codex CLI on GPT-6.2 Sol at `max`**, which
+works in this checkout on `main` with no sandbox and no prompts, one
+item and one commit at a time; one **QA agent, Claude Opus 5.5 at
+`xhigh`**, walks the latest release on an Agent Screen of this host's
+all the time and reports what it finds; **Codex Astra 6.2 at `xhigh`**
+reads a complex item. Nothing else is started. It follows ShiftUp V2's
+pair flow (`~/src/shiftup-v2`, `scripts/pair.py`), adapted:
 
-- **Minder** (`tools/dev/agents minder start [BRIEF.md]`): ALWAYS
-  **Claude Fable 5.2 on `medium`** (`claude --model claude-fable-5-2
-  --effort medium --permission-mode auto --strict-mcp-config
-  --disallowed-tools Agent Workflow --settings FILE`, started with
-  `--role tab-minder`; `launch_minder`, `claude_minder_settings`: what
-  it coordinates with goes ahead unasked, what a builder is refused is
-  refused to it, `agents minder` and the service's own `olo agent
-  resume` too, and its file tools write in its own folder, never in
-  the repository, the reviews, the worktrees or the parent's records
-  of every helper, `.meta`; the shared folders are read by rule, not
-  given as working directories, where its file tools would write
-  unasked and which `--trust` would add to the person's trusted
-  folders; and no helper's file tools write its own `settings.json`,
-  `brief.md` or `meta.json`: `_own_files`),
-  running directly under the lead tab (`OLO_MINDER`
-  set, not `OLO_SUBAGENT`). It waits on one `olo agent watch --all …
-  --timeout 1500` run as a background command of its harness, its turn
-  ended meanwhile, never on laps of a short watch in the foreground:
-  each lap is a turn paid for with nothing to do, and the Antigravity
-  minder before it spent its whole allowance in ten hours of 90-second
-  laps (2026-11-29). So the minder rests at its prompt between events,
-  and the lead's watch on it leaves `idle` and `done` out. All builders, investigators, and reviewers
-  run as child tabs nested under the minder (`Lead ▸ minder ▸
-  subagents`). The minder watches all subagents continuously via `olo
-  agent watch --all`, answers routine approvals and brief-covered
-  questions promptly by `.claude/skills/olo-agents/minder-rules.md`,
-  coordinates the review rounds, and escalates to the lead via `olo
-  agent escalate` whenever a builder finishes, whenever critical
-  outstanding issues remain after 2 review rounds (so the lead can
-  decide on alignment, design rethink, steering, or granting extra
-  review rounds), or when any risky approval/blocker needs the lead.
-  The lead in turn continuously monitors the minder itself via `olo
-  agent watch` (handling any approvals the minder prompts for and
-  verifying on timeouts/idle turns that the minder's own watch is still
-  alive, unsticking or restarting it if wedged so the person never has
-  to approve or unstick the minder).
-- **Builders** (`tools/dev/agents start [--tree DIR] NAME CRATE
-  BRIEF.md`, `agents resume`): **Claude Opus 5.5 on `xhigh`**
-  (`claude-opus-5-5`, `--effort xhigh`, `--permission-mode auto`,
-  `"autoMemoryEnabled": false` + `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`,
-  `--disallowed-tools Agent Workflow`; Ben, 2026-11-28), up to four active
-  builders at once across worktrees, each scoped to its own crate(s) with
-  `OLO_SUBAGENT=<name>` set so it cannot spawn subagents of its own.
-- **Second investigator** (`tools/dev/agy-help BRIEF.md`, `agents
-  investigate`): **Claude Opus 5.5 on `xhigh`**, for root-causing hard
-  bugs in parallel without editing the working tree: run as a builder
-  is (`launch_investigator`: auto mode, auto-memory off, no agents of
-  its own), with an `Edit(…)` deny on the working tree it reads, so
-  its file tools write in its own folder and its scratch alone, and
-  with the formatter and `clippy --fix` refused it (`REWRITES`: they
-  rewrite the tree where they are run). Its scratch is never in the
-  repository (`investigate` refuses one: the deny on the tree would
-  be a deny on its own folder).
-- **Code reviews (every change, max 2 rounds each):**
-  - `tools/dev/astra-review` (`agents review --by astra`): **Codex
-    Astra 6.2 on `xhigh`** (`gpt-6.2-astra`,
-    `model_reasoning_effort="xhigh"`), read-only sandbox writing only
-    to `/var/tmp/olo-reviews/astra-HASH/astra-review.md`.
-  - `tools/dev/agy-review` (`agents review --by agy`): **Claude Opus
-    5.5 on `xhigh`** (`claude --model claude-opus-5-5 --effort xhigh
-    --permission-mode dontAsk --strict-mcp-config --disallowed-tools
-    Agent Workflow --settings FILE --restricted --tools
-    Read,Write,Edit,Grep,Glob,Bash --disable-slash-commands`;
-    `launch_review`, `claude_review_settings`): restricted, so with
-    none of the person's own settings, grants or hooks, its shell given
-    back by name; the read-only commands less those an option or an
-    operand makes write or run (`REVIEW_READING`: not `find`, `awk`,
-    `sort`, `uniq`, `xxd`, `sed`) and git's reading ones less `git grep`
-    (as `git -C TREE …`: `cd TREE && git …` in one command is refused
-    it; less `--output`: `REVIEW_GIT`, `REVIEW_NOT`), reading the tree,
-    its own folder and the reviews kept (a confirming round reads the
-    round it confirms), its file tools writing only its
-    review, kept as `/var/tmp/olo-reviews/agyrev-HASH/agy-review.md`.
-    `dontAsk` refuses what its settings don't allow instead of asking:
-    the review builds nothing, changes nothing, and never waits on an
-    approval (the one Claude helper not in auto mode, where a build in
-    the tree under review would have been the classifier's to allow).
-- **Visual design reviews (any change involving visual design work —
-  all three reviewers):** alongside `astra-review` (`xhigh`) and
-  `agy-review` (`xhigh`) on the code, screenshots go to both
-  `tools/dev/agy-look` (**Claude Opus 5.5 on `xhigh`**, pixel-level
-  spacing/alignment, run as `opus-look` is but for its effort and its
-  brief) and `tools/dev/opus-look` (**Claude Opus 5.5 on
-  `max`**, `claude --model claude-opus-5-5 --effort xhigh --permission-mode
-  auto --settings '{"autoMemoryEnabled":false}' --restricted --tools
-  Read,Write`, product/visual design quality). Changes with no visual
-  design work use only the `agy-review` (Opus 5.5 `xhigh`) and
-  `astra-review` (`xhigh`) reviewers.
-- **What Claude Code says of a helper's settings as it starts** is at
-  the top of its screen (`agents peek NAME`). Of ours, 2026-11-29: a
-  deny written `Write(//dir/**)` "never matches" (the rule that holds
-  every file tool is `Edit(…)`: `_no_edits`), and a `*` before `:*`
-  (`Bash(cargo +* install:*)`) "reads its * literally" (a pattern is
-  written `Bash(cargo +* install*)`: `_bash_rules`), which had left
-  the builders' `cargo +TOOLCHAIN install|publish` denies matching
-  nothing. `agents-check` holds both.
-- **Subagent right-pane standup board (`tools/dev/agent-board`):**
-  Every builder, investigator, and minder opens a right-hand Rex split
-  pane (`rex split --split=right --ratio=38 --focus=false --shell=none`)
-  showing a plain-English 1–2 paragraph summary of its goal/brief, a
-  live standup (Recently Did, Doing Now, Up Next), a color progress
-  meter with ASCII status art, and its todo checklist. `agent-board` is
-  pre-allowed for subagents and minders (`TOOLS` / `minder_allow`), uses
-  `inotify` + `SIGWINCH` for 0% CPU at rest, and supports incremental
-  `update` calls that modify only the supplied fields.
-- **Multi-lead isolation:** `tools/dev/agents` records `root` in each
-  helper's `meta.json` and filters `list`, `room`, `watch`, `tidy`, and
-  `sweep_builds` to helpers belonging to the current tab's `olo agent`
-  subtree and checkout, so concurrent leads sharing `/var/tmp/olo-agents`
-  never count or tidy each other's workers. `--no-wait` on `review` and
-  `look` (paired with `agents collect NAME`) lets a minder drive
-  multiple reviewers in parallel under one `olo agent watch --all` loop.
+- `tools/dev/pair builder start` is one `olo agent start codex --model
+  gpt-6.2-sol --effort max --no-auto
+  --dangerously-bypass-approvals-and-sandbox --desktop none --cwd
+  /home/ben/src/olo … -- -c project_doc_max_bytes=262144 --disable
+  multi_agent --disable multi_agent_v2 --disable memories --disable
+  computer_use`, a child tab of the lead's named `olo-builder`.
+  CLAUDE.md (which `AGENTS.md` links to) is longer than the 32 KiB
+  Codex reads of a project's rules by default, hence the larger limit;
+  the brief tells it to read the whole anyway. `.agents/skills` links to
+  `.claude/skills`, where Codex looks for a project's skills. Its
+  environment holds `OLO_SUBAGENT=builder` (so `tools/dev/agents` and
+  `tools/dev/pair` refuse it), git config that sends every push nowhere,
+  `/var/tmp` for every temporary folder, a PATH without Rex's desktop
+  bridge, and none of the person's display (`WAYLAND_DISPLAY`,
+  `OLO_SOCKET` unset).
+- `tools/dev/pair qa start` is one `olo agent start claude --model
+  claude-opus-5-5 --effort xhigh --permission-mode auto` in its folder
+  (`/var/tmp/olo-pair/qa`), auto-memory off, no plugins, the tools that
+  start agents or publish refused, the host's secrets denied to its
+  file tools, `--desktop none` with `OLO_SCREENS_ON=host` (a child needs
+  no leave for this host's screens), and the backstop list
+  `.claude/skills/olo-pair/not-without-asking.txt`
+  (`--approve-all-but`): what it runs that matches goes to the lead.
+  Its screen, `qa`, is started with `--keep` so it outlives the tab that
+  made it. The apps on a host's screen run as the host's account, with
+  its files and settings (`screen-pane`'s `Screen::run` gives them the
+  screen's display, not a home of their own), which is why its brief
+  keeps it to looking outside its folder.
+- Both agents' tab ids and conversation ids are kept in
+  `/var/tmp/olo-pair/WHO/meta.json`, so `tools/dev/pair resume WHO`
+  starts a fresh tab on the same conversation after a restart of this
+  host. `say` goes through `tools/dev/agents say` (`--enter --paste
+  --verify`, then the field read until it clears).
+- `tools/dev/pair snapshot` writes the working tree as a commit object
+  through an index of its own (`GIT_INDEX_FILE`): HEAD, the index and
+  the files are left alone, and the snapshot can be diffed, reviewed and
+  later compared with what was committed (`tools/dev/pair same SNAP`:
+  the same paths, each the same mode and content; the lead's
+  `docs/TODO.md` commits between don't count).
+- `tools/dev/pair qa land TEXT` stops the QA screen, runs `olo screen
+  install` (which leaves this host's Olo as it is while any screen runs
+  on it), starts the screen again and tells the QA agent `LANDED: TEXT`.
+- `tools/dev/follow --once --timeout SECS` is the lead's watch: `olo
+  agent watch --all --follow`, each event of the lead's own children
+  printed whole, its cursor kept in `/var/tmp/olo-pair/follow` so the
+  next watch starts where this one ended; another lead's children, an
+  exit after a turn already told, and a turn that ended only to wait
+  (`WAITING:`) are left out.
 
-What follows records the older tmux-era mechanics and review-tool
-hardening still shared by `tools/dev/agents`:
+`tools/dev/agents` stays for what is used of it (the Codex reviewer,
+the checked send); its minder, builders, second investigator, second
+code reviewer and looks are retired (the `olo-agents` skill keeps the
+account of them).
 
-**Help with Olo's development, each helper in a tmux session**
-(`tools/dev/agents`; kept for where there is no Rex pane; `.claude/` is
-ignored but for `.claude/skills/`). Earlier history: until 2026-11-22
-helpers ran on Codex; from 2026-11-22 to 2026-11-27 builders ran on
-Gemini 4 Neon `xhigh` with Opus 5.5 `max` minders/looks and Astra 6.2
-`max` code reviews, then a Lead ▸ `agy` Neon 4 `xhigh` minder ▸ Opus
-5.5 `max` builders flow with `agy` Neon 4 `xhigh` reviews, looks and
-investigators until 2026-11-29, superseded by the all-Claude helpers
-above. (What below says "an agy" of a helper is of that time: its
-screen is read as Claude Code's now, `ASKING` and `WORKING` hold both.)
-
-So every helper is its program's own interactive screen in a session
-of one tmux server (`tmux -L olo-agents`), its pane kept when the
-program ends; both programs draw inline, so a session's screen and
-history are its transcript (`tmux capture-pane`). `tools/dev/agents`
-starts them and is how they are worked with: `list` (each one's state:
-working, asking, idle, exited), `peek NAME` and `log NAME` (its screen,
-its whole transcript, less the banner that names the account the
-program is signed in to), `say NAME TEXT` (pasted into its field, then
-sent), `approve NAME y|p|no` and `answer NAME N` (what it asks),
-`keys NAME …` (for choices without numbers; `esc` stops its step),
-`stop`, `forget`, and `watch`, which runs in the background whenever
-any agent does: it prints a line a minute for each (its state, the last
-line of its screen) and returns the moment one asks something,
-finishes a turn (said once for one that has written its result, which
-`list` shows as `done` from then on), exits, or has shown nothing new
-for 15 minutes. A message said to an agent that is working is queued by
-agy for the end of its step; `say NAME --now` has it delivered at once.
-`stop` keeps the agent's transcript in its folder and stops any test
-session it left (`agy-NAME…`); and so that nothing sits at a prompt for
-nobody, `tidy` (run by `list`, `watch`, `start` and the front doors)
-ends an agent whose program has exited, one done and untouched for half
-an hour, one idle for three hours, and removes a folder whose agent
-ended over a week ago (Ben, 2026-11-22: "make sure that the tmux agents
-/ screens are getting properly stopped when they are no longer
-needed"). The tmux server ends with its last session.
-The states are read from what each program shows (agy: "esc to cancel"
-at the start of its last line while it works, "↑/↓ Navigate" under a
-question's numbered choices; Claude Code: "esc to interrupt" in its
-last line, "Esc to cancel" under a question); a new version of either
-that words these differently is fixed there, in `ASKING` and `WORKING`.
-
-*(Historical note, superseded 2026-11-27 by the native Rex minder
-above, Antigravity's then and Claude Fable 5.2 at `medium` since
-2026-11-29: previously the lead started a minder as an
-Agent-tool Opus 5.5 `max` subagent looping on `agents watch --for 2`.
-Do not use the Agent tool or Opus minders — use `tools/dev/agents minder
-start` as documented above.)*
-
-What an agy agent may do without asking is given to its run alone
-(`agy --settings FILE`, session-only: the person's own agy settings
-are neither read for it nor written, and the tool never takes the
-choice in agy's question that would save a rule there). It runs in
-agy's accept-edits mode: its file edits go ahead; a command goes ahead
-when it starts as one of `ALLOW` does (`tools/dev/agents allowed`
-prints them: reading and searching, `cargo build/check/test/clippy/fmt
--p`, git's reading commands, Olo's own test tools; a pipe or `&&` of
-several when each does), is refused without asking when it starts as
-one of `DENY` does (any git that changes something, `sudo`, another
-agent, `pkill`, `systemctl`), and otherwise stops and asks its lead.
-No wrapper that runs another command is allowed (`env`, `xargs`,
-`timeout`, `sh -c`: one of those allowed is everything allowed), nor
-`rm`, `cp`, `mv`, `kill` (a rule matches a command by its whole
-words, so `rm` can't be allowed for one folder alone: the minder
-answers those). Into its own scratch folder an agent may send a
-command's output (`write_file(FOLDER)`, `settings`' `own`); elsewhere,
-output sent to a file with `>` asks whatever the command, so an agent's
-rules tell it to pipe and to make files with its file tools. The rules each
-kind of agent is given (`RULES`, `HELP_RULES`, `LOOK_RULES`,
-`OPUS_RULES` in the tool) were made plainer from what the first agents
-of each kind said was unclear, which every trial brief asked them for:
-where the repository is, that AGENTS.md is written for the lead and the
-agent's own rules win where they differ, that a look judges by eye and
-writes within minutes. agy's `auto` mode, which it starts in when no mode
-is named, is never used: it judges for itself what is safe and runs a
-command outside its sandbox when the sandbox refuses it (a `sudo -n
-true` went through unasked when tried). Every agent has `OLO_SUBAGENT`
-set (the tool and its front doors refuse to run under it: an agent
-starts no agents) and `WAYLAND_DISPLAY`, `DISPLAY` and `OLO_SOCKET`
-unset (nothing it runs reaches the person's screen).
-
-**Subagents** (`agents start NAME CRATE BRIEF.md`; Ben, 2026-11-19:
-"you now have permission to utilize subagents for narrow, targeted work
-items that can be parallelized. they must be able to work in this same
-worktree without clobbering each other, ideally with their work scoped
-to a single crate that only one agent is working in at any given time …
-in interactive mode via e.g. tmux … where you can monitor its output
-and get notified when it needs you … the … subagents themselves should
-NOT be allowed to launch more subagents … review their work carefully,
-especially any visual design … up to 5 at once"): an agy in the
-repository on one crate no other agent is in, with its rules in front
-of the task (that crate only, no git that changes anything, no new
-dependencies, no agents, nothing on the person's screen, no process
-looked up by its name, `report.md` and DONE when finished). Each builds
-in its own target folder (removed a day after the agent's last build).
-Its work is reviewed, pictured and committed by its lead.
-
-**The second investigator** (`tools/dev/agy-help BRIEF.md`, which is
-`agents investigate`; Ben, 2026-11-18: "if you need help root-causing a
-bug like this you can launch … a … instance … with auto approve --
-actually add a skill for doing that in this repo") is for a cause that
-won't be found: a written brief (the symptom, the evidence, what was
-tried and ruled out, the code on the path, how far it reproduces) goes
-to a Claude Opus 5.5 at `xhigh` in the repository named `help-FOLDER`
-(an agy until 2026-11-29), with the rules in
-front (the working tree unchanged, no commits, the person's session
-left alone, headless tests under an `agy-` name, scratch in the brief's
-folder, no helper of its own). It keeps `notes.md` as it goes and
-writes `answer.md` beside the brief. `agy-help` waits as `watch` does
-for that one agent: it returns 0 when the answer is written, 3 when
-the helper needs its lead (answer it, then run the same command again:
-it finds the helper it started and goes on waiting). A minder starts it
-with `--no-wait` and waits with its own `watch` alone (waited for by
-both, each question was said twice and the front door started again
-after each, twelve times in one run; and the front door's wait used up
-the "is DONE" a `watch` of several says once, so a front door waiting
-for its one no longer marks it seen). A question asked again after it
-was answered (the agent ran the command and asks to run it again) is
-said as "a second time" wherever it shows (`second_time`: `watch`'s
-alert, `approve`), not only in the half second after an answer; and
-the line a minute says the step the agent is on (its spinner's line),
-not the last of its plan's steps ("○ Write report.md" for ten minutes
-of a worker on its second step of six). What it says is a lead:
-checked, then fixed by whoever asked.
-
-**A second look at every change's pictures** (`tools/dev/agy-look`,
-which is `agents look`; Ben, 2026-11-18, after a status line set right
-under its paragraph reached them on every Integrations tab: "provide
-all screenshots of changes to a … agent … for a second review / set of
-eyes to identify anything you missed"; Gemini 4 Neon at xhigh from
-2026-11-25, "everything should be either opus 5.5 max or neon 4
-xhigh", and Claude Opus 5.5 at `xhigh` since 2026-11-29, "for any
-agents that we currently use agy for please change them to use opus 5.5
-on xhigh"): `agy-look --about "WHAT CHANGED" PICTURE.png…` copies the
-pictures into a folder of the look's own, where a claude named
-`agy-FOLDER` works (as the designer's review's is `opus-FOLDER`, and
-held as it is: `--restricted --tools Read,Write`), with a designer's brief
-(spacing, alignment, text cut or crowded, what's out of keeping). Its
-review is kept as `agy-look.md` beside the first picture (its
-transcript as `agy-look.log`) and printed, and its session ended.
-(`agents look --by astra`, `astra-look`, is Astra 6.2's in the Codex
-CLI, kept only to be asked for by name.) A picture takes it a few
-minutes. What it says is checked against the picture, as the
-investigator's is.
-
-**And a designer's review of them** (`tools/dev/opus-look`, which is
-`agents look --by opus`): `opus-look --about "WHAT IT IS, WHAT CHANGED"
-PICTURE.png…` hands copies of the same pictures to Claude Opus 5.5 at
-`max` in a session named `opus-FOLDER` (`claude --model claude-opus-5-5
---effort xhigh --restricted --strict-mcp-config --tools Read,Write
---permission-mode auto --settings '{"autoMemoryEnabled":false}'`: no tool
-that runs anything, the file tools kept to the look's folder, none of the
-person's settings, hooks or MCP servers, auto-memory disabled) with a
-product designer's brief: composition,
-hierarchy, rhythm, colour, what looks amateur or unfinished or out of
-keeping with the desktop, and what to do about each, the most important
-first. It keeps its review as `opus-look.md` beside the first picture.
-It can only look, so give it whole windows and enlarged crops. Any
-change with visual design work goes to all three reviewers (`agy-look`
-+ `opus-look` on screenshots, plus `astra-review` and `agy-review` on
-code); non-visual changes use only `astra-review` and `agy-review`.
-
-**And code reviews of every change** (`tools/dev/astra-review`, which is
-`agents review --by astra`, and `tools/dev/agy-review`, which is `agents
-review --by agy`; max 2 rounds each by default, with the minder
-escalating to the lead if critical issues remain):
+**The Codex reviewer** (`tools/dev/pair review "WHAT IT IS, WHAT
+CHANGED" SNAP`, which runs `tools/dev/astra-review` on `HEAD..SNAP`;
+`astra-review` is `agents review --by astra`):
 `astra-review --about "WHAT IT IS, WHAT CHANGED" --working [PATH…]`
 (or `… FROM..TO [PATH…]`) writes the diff, and what the commits
 said of themselves, into a folder of the review's own and starts Astra
@@ -24014,11 +23782,7 @@ said of themselves, into a folder of the review's own and starts Astra
 model_reasoning_effort="xhigh" -s workspace-write -a never`, its agents
 and hooks off: its sandbox reads the disk, writes only that folder, and
 has no network; it is never asked leave and asks none) as a child tab
-under the minder. `agy-review` runs the same diff review with Claude
-Opus 5.5 at `xhigh` (`--permission-mode dontAsk`) using read-only
-commands and write access only to its own review folder, saving its
-review to
-`/var/tmp/olo-reviews/agyrev-HASH/agy-review.md`. "Only that folder" takes two settings
+of the caller's. "Only that folder" takes two settings
 more than `workspace-write` (`sandbox_workspace_write.exclude_slash_tmp`
 and `.exclude_tmpdir_env_var`): Codex lets /tmp and whatever TMPDIR
 names be written, and TMPDIR here is /var/tmp, where the tree under
@@ -24031,44 +23795,28 @@ process's word), what it breaks elsewhere (callers, an older build
 meeting a newer one), the project's rules, what the tests don't hold,
 each with a case in which it goes wrong and how sure it is; then what
 it checked and found sound. The review and the diff it read are kept in
-`/var/tmp/olo-reviews/astra-HASH/` (or `agyrev-HASH/`), keyed by the
-diff bytes, commit list, reviewer/model/effort, canonical tree, and base
-commit: the same change asked again under the same reviewer/effort
-prints the review written. What the tool holds to, each from its own
-second review (2026-11-27, 27 findings, most of this tool): the diff is
-taken in bytes with every asking of git checked (a new file with an
-accented name was left out without a word; a range that began with a
-dash was an option); a range is two commits, resolved once, and the
-reviewer is told the last one's id, since the tree moves on under it;
-one asking owns a review from its start to its keeping (a lock beside
-the kept review: a second asking waits and reads the first's); a review
-written whose front door ended before keeping it is kept by the next
-asking, never removed with its folder; a result is put in its place
-whole or not at all (`publish`), and only a file with something in it
-is a result (`whole`); a helper is ended once, its stop checked, and no
-test session is swept by a reviewer's name. A helper's name is one word
-(`folder`): `forget` given a path removed that folder, any folder. A
-result written before the lead last spoke to a helper is of its last
-task, not this one (`finished`: a builder on its second task read as
-DONE by its first report). A child tab's question is answered by the
-agents service and nothing else (`answer`: the service's own reading
-of the box, each choice whole with its kind, asked by its meaning and
-for that very box, `--box`; where it declines nothing is done; a
-choice that is kept for good is never given from here). The tool read
-the choices itself, a line each, and where the service declined it
-counted rows down from the first and pressed Return. `agents resume
-NAME [--result FILE] TEXT` brings a stopped helper back with its
-conversation for a second pass. A helper of another session that goes
-away under the tidy is nothing to tidy (it ended a review's front
-door, the reviewer still at work). For a
-trial of the tool itself, `OLO_AGENTS_DIR` and `OLO_REVIEWS_DIR` name
-other folders (outside the repository tried: inside it, they are part
-of "what isn't committed", a new change at every asking). `--tree DIR` reviews
-another checkout (a scratch one, while builders are in the shared
-tree). The tool lets ten looks, reviews and investigators run at once
-per subtree (`HELPERS_MOST = 10`; enough for concurrent builders × two
-code reviewers or three visual reviewers without blocking sibling
-checkouts).
+`/var/tmp/olo-reviews/astra-HASH/`, keyed by the diff bytes, commit
+list, reviewer, model, effort, canonical tree and base commit: the same
+change asked again prints the review written. What the tool holds to,
+each from its own second review (2026-11-27, 27 findings, most of this
+tool): the diff is taken in bytes with every asking of git checked (a
+new file with an accented name was left out without a word; a range
+that began with a dash was an option); a range is two commits, resolved
+once, and the reviewer is told the last one's id, since the tree moves
+on under it; one asking owns a review from its start to its keeping (a
+lock beside the kept review: a second asking waits and reads the
+first's); a review written whose front door ended before keeping it is
+kept by the next asking, never removed with its folder; a result is put
+in its place whole or not at all (`publish`), and only a file with
+something in it is a result (`whole`); a helper is ended once and its
+stop checked. A child tab's question is answered by the agents service
+and nothing else (`answer`: the service's own reading of the box, each
+choice whole with its kind, asked by its meaning and for that very box,
+`--box`; where it declines nothing is done; a choice that is kept for
+good is never given from here). For a trial of the tool itself,
+`OLO_AGENTS_DIR` and `OLO_REVIEWS_DIR` name other folders (outside the
+repository: inside it, they are part of "what isn't committed", a new
+change at every asking). `--tree DIR` reviews another checkout.
 
 While the person controls a screen (Take Control), the viewer writes
 `NAME.control` (its pid) in the screens' folder, and `olo-screen`

@@ -1,0 +1,671 @@
+#!/usr/bin/python3
+"""The pair flow's launcher (CLAUDE.md, "Who does the work"; the
+`olo-pair` skill): the lead's builder and QA agent, each a child tab of
+the lead's Rex tab through `olo agent`, plus snapshots of the working
+tree for review and the Codex reviewer for a complex item.
+
+  pair builder start [BRIEF.md]       the builder: the Codex CLI, GPT-6.2 Sol at
+                                      max, in this checkout on main, with no
+                                      sandbox and no prompts (Ben, 2026-11-30)
+  pair qa start [BRIEF.md] [--screen NAME]
+                                      the QA agent: Claude Opus 5.5 at xhigh in
+                                      auto mode, on this host's Agent Screen NAME
+                                      (`qa`, started here if it isn't running)
+  pair resume builder|qa [TEXT...]    a fresh tab resuming its conversation (from
+                                      meta.json: survives a restart of this host)
+  pair say builder|qa TEXT...         a message, Enter pressed and checked
+  pair tell builder|qa FILE           "read FILE in full, now, and do what it says"
+  pair last builder|qa                its last message and state
+  pair peek builder|qa [LINES]        the last LINES (60) of its screen
+  pair approve builder|qa y|a|no      answer what it asks leave for (once,
+                                      for the session, or no)
+  pair stop builder|qa                end it, its transcript kept in its folder
+  pair status                         both, main's head and what is uncommitted
+  pair snapshot                       a commit holding the working tree as it is,
+                                      HEAD, the index and every file untouched
+  pair same SNAPSHOT [COMMIT]         COMMIT (HEAD) changes exactly what
+                                      SNAPSHOT changed, path by path
+  pair review TITLE [SNAPSHOT]        Codex Astra 6.2 at xhigh on HEAD..SNAPSHOT
+                                      (tools/dev/astra-review; run it in the
+                                      background: it returns when written)
+  pair qa land TEXT...                bring the QA screen's Olo to the newest
+                                      release (screen stopped, `olo screen
+                                      install`, started again) and tell the QA
+                                      agent "LANDED: TEXT"
+  pair self-test                      what the launcher starts, checked
+
+Folders: /var/tmp/olo-pair/builder, /var/tmp/olo-pair/qa, and the lead's
+item files in /var/tmp/olo-pair/items.
+"""
+import json
+import os
+import shlex
+import subprocess
+import sys
+import time
+import uuid
+
+sys.dont_write_bytecode = True
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+SKILL = os.path.join(ROOT, ".claude", "skills", "olo-pair")
+LEAVE_LIST = os.path.join(SKILL, "not-without-asking.txt")
+HOME = os.environ.get("OLO_PAIR_DIR") or "/var/tmp/olo-pair"
+WHO = ("builder", "qa")
+# Their tabs' names: another project's lead on this host has a `builder`
+# and a `qa` of its own (ShiftUp's), so Olo's say whose they are.
+NAMES = {"builder": "olo-builder", "qa": "olo-qa"}
+BRIEFS = {"builder": os.path.join(SKILL, "builder.md"), "qa": os.path.join(SKILL, "qa.md")}
+
+# Only Ben changes these (CLAUDE.md, "Who does the work"). The builder:
+# Ben, 2026-11-30: "for our builder i want you to use gpt 6.2 sol max".
+# The QA agent: Opus 5.5 at xhigh (Ben, 2026-11-29: "xhigh not max for
+# all opus agents").
+BUILDER_CLI, BUILDER_MODEL, BUILDER_EFFORT = "codex", "gpt-6.2-sol", "max"
+QA_CLI, QA_MODEL, QA_EFFORT = "claude", "claude-opus-5-5", "xhigh"
+QA_SCREEN = "qa"
+QA_SCREEN_SIZE = "1440x900"
+BUILDER_TRAILER = "Co-Authored-By: GPT-6.2 Sol <noreply@openai.com>"
+
+# CLAUDE.md is longer than the 32 KiB Codex reads of AGENTS.md by default.
+CODEX_DOC_BYTES = 262144
+# The Claude tools that start agents, send feedback or publish: none of
+# them the QA agent's.
+QA_NO_TOOLS = ("Agent", "Workflow", "SendFeedback", "Artifact", "ArtifactComments", "ArtifactData",
+               "RemoteTrigger", "DesignSync", "SendToProject")
+TMP_ENV = {"TMPDIR": "/var/tmp", "TMP": "/var/tmp", "TEMP": "/var/tmp", "TEMPDIR": "/var/tmp",
+           "CLAUDE_CODE_TMPDIR": "/var/tmp"}
+# A push by an agent goes nowhere, from any checkout (git's own config in
+# its environment): pushing is the lead's.
+NOWHERE = "agents-never-push://the-lead-pushes"
+_PUSHES = [("remote.origin.pushurl", NOWHERE)] + [
+    (f"url.{NOWHERE}.pushInsteadOf", p) for p in ("https://", "http://", "ssh://", "git@", "git://", "file://")]
+NO_PUSH_ENV = {"GIT_CONFIG_COUNT": str(len(_PUSHES)),
+               **{f"GIT_CONFIG_{w}_{i}": kv[j] for i, kv in enumerate(_PUSHES) for j, w in enumerate(("KEY", "VALUE"))}}
+# Nothing of the person's display reaches a child (a GUI program run
+# from it would open on their screen).
+UNSET = ("WAYLAND_DISPLAY", "DISPLAY", "OLO_SOCKET", "CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "OLO_MINDER")
+
+
+class Olo(Exception):
+    pass
+
+
+def clean_path(raw=None):
+    """PATH without Rex's desktop bridge (`rex-commands`, `olo/rex/bin`) or
+    relative entries, with the places agents and Jato live."""
+    dirs = []
+    for d in (os.environ.get("PATH", "") if raw is None else raw).split(":"):
+        if not d or not os.path.isabs(d):
+            continue
+        n = os.path.normpath(d)
+        if any(c.endswith(("/rex-commands", "/olo/rex/bin")) for c in (n, os.path.realpath(n))):
+            continue
+        if n not in dirs:
+            dirs.append(n)
+    for d in ("~/.local/bin", "~/.cargo/bin", "/usr/local/bin", "/usr/bin"):
+        n = os.path.normpath(os.path.expanduser(d))
+        if n not in dirs and os.path.isdir(n):
+            dirs.append(n)
+    return ":".join(dirs)
+
+
+def home_of(who):
+    if who not in WHO:
+        sys.exit(f"pair: {who!r} is one of: {', '.join(WHO)}")
+    return os.path.join(HOME, who)
+
+
+def meta_path(who):
+    return os.path.join(home_of(who), "meta.json")
+
+
+def read_meta(who):
+    try:
+        with open(meta_path(who)) as f:
+            m = json.load(f)
+        return m if isinstance(m, dict) else None
+    except (OSError, ValueError):
+        return None
+
+
+def write_json(path, data):
+    os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+    tmp = f"{path}.{os.getpid()}.tmp"
+    with open(tmp, "w") as f:
+        json.dump(data, f, indent=1)
+    os.replace(tmp, path)
+
+
+def write_text(path, text):
+    os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+    tmp = f"{path}.{os.getpid()}.tmp"
+    with open(tmp, "w") as f:
+        f.write(text)
+    os.replace(tmp, path)
+
+
+def olo(*args, timeout=180, echo=False):
+    """`olo agent ARGS…`: its JSON answer (raises Olo on failure)."""
+    cmd = ["olo", "agent", *args]
+    if echo:
+        print("$ " + shlex.join(cmd), flush=True)
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        raise Olo(f"olo agent {args[0]}: {e}")
+    if r.returncode:
+        raise Olo(f"olo agent {args[0]} (exit {r.returncode}): {(r.stderr or r.stdout).strip()[:400]}")
+    out = r.stdout.strip()
+    if "--json" not in args:
+        return out
+    try:
+        return json.loads(out.splitlines()[-1]) if out else {}
+    except ValueError:
+        raise Olo(f"olo agent {args[0]} said: {out[:300]}")
+
+
+def refuse_nested():
+    if os.environ.get("OLO_SUBAGENT"):
+        sys.exit("pair: a subagent starts, stops and messages no agent: that is the lead's")
+
+
+def need_rex():
+    if not (os.environ.get("REX_BLOCK") or os.environ.get("REX_SESSION")):
+        sys.exit("pair: start agents from the lead's Rex pane (REX_BLOCK is not set)")
+
+
+def env_args(sets):
+    a = []
+    for k, v in sets.items():
+        a += ["--env", f"{k}={v}"]
+    for k in UNSET:
+        a += ["--unset-env", k]
+    return a
+
+
+def builder_args(prompt, resume=None):
+    """What `olo agent start codex` is given for the builder: GPT-6.2 Sol at
+    max in this checkout, no sandbox and no approvals (Ben: "a loose leash
+    -- no sandbox or locked down perms"), no desktop, no agents of its own."""
+    sets = {"OLO_SUBAGENT": "builder", "PATH": clean_path(), **TMP_ENV, **NO_PUSH_ENV}
+    return [
+        BUILDER_CLI, "--model", BUILDER_MODEL, "--effort", BUILDER_EFFORT,
+        *(["--resume", resume] if resume else []),
+        "--name", NAMES["builder"], "--title", NAMES["builder"], "--role", "builder",
+        "--trust", "--no-auto", "--dangerously-bypass-approvals-and-sandbox",
+        "--desktop", "none", "--cwd", ROOT, "--add-dir", home_of("builder"),
+        *env_args(sets),
+        *(["--prompt", prompt] if prompt else []),
+        "--json", "--",
+        "-c", f"project_doc_max_bytes={CODEX_DOC_BYTES}",
+        "--disable", "multi_agent", "--disable", "multi_agent_v2",
+        # (Memories in the repository, never the agent's own; and no screen of
+        # anyone's to drive.)
+        "--disable", "memories", "--disable", "computer_use", "--no-alt-screen",
+    ]
+
+
+def qa_settings():
+    """The QA agent's session settings: auto-memory off, no plugins, no
+    push and no sudo, and the host's secrets out of its reach."""
+    home = os.path.expanduser("~")
+    secrets = [f"{home}/.config/olo/pool.vault", f"{home}/.config/olo/pool.key",
+               f"{home}/.config/olo/pool-ca.key", f"{home}/.ssh/**", f"{home}/.gnupg/**",
+               f"{home}/.codex/auth.json", f"{home}/.claude/.credentials.json"]
+    deny = [f"{t}(/{p})" for t in ("Read", "Edit", "Grep") for p in secrets]
+    deny += ["Bash(git push:*)", "Bash(sudo:*)", "Bash(olo agent:*)", "Bash(olo run:*)", "Bash(olo open:*)"]
+    return {"autoMemoryEnabled": False, "hooks": {}, "permissions": {"deny": deny},
+            "enabledPlugins": {"rust-analyzer-lsp@claude-plugins-official": False}}
+
+
+def pool_env():
+    """The Token Pool's routing for Claude Code, as the lead has it."""
+    return {k: os.environ[k] for k in ("HTTPS_PROXY", "NODE_EXTRA_CA_CERTS", "NO_PROXY") if os.environ.get(k)}
+
+
+def qa_args(which, prompt, screen):
+    """What `olo agent start claude` is given for the QA agent: Opus 5.5 at
+    xhigh in auto mode, in its folder, on this host's screens only (no
+    desktop), the backstop list sending what it holds to the lead."""
+    sets = {"OLO_SUBAGENT": "qa", "OLO_SCREENS_ON": "host", "OLO_PAIR_QA_SCREEN": screen,
+            "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1", "CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY": "1",
+            "PATH": clean_path(), **TMP_ENV, **NO_PUSH_ENV, **pool_env()}
+    return [
+        QA_CLI, "--model", QA_MODEL, "--effort", QA_EFFORT, "--permission-mode", "auto",
+        *which, "--strict-mcp-config", "--disallowed-tools", *QA_NO_TOOLS,
+        "--add-dir", home_of("qa"), "--settings", json.dumps(qa_settings(), separators=(",", ":")),
+        "--name", NAMES["qa"], "--title", NAMES["qa"], "--role", "qa", "--trust", "--desktop", "none",
+        "--cwd", home_of("qa"), *env_args(sets),
+        *(["--prompt", prompt] if prompt else []),
+        "--approve-all-but", LEAVE_LIST, "--json",
+    ]
+
+
+def ids_of(got):
+    return {k: got.get(k) for k in ("id", "window_id", "block_id", "parent_window_id")}
+
+
+def tab(who):
+    m = read_meta(who) or {}
+    tid = (m.get("olo") or {}).get("id")
+    if not tid:
+        sys.exit(f"pair: {who} has no tab on record ({meta_path(who)}): start it first")
+    return tid
+
+
+def status_of(who):
+    try:
+        return olo("status", tab(who), "--json", timeout=60) or {}
+    except Olo:
+        return {}
+
+
+def keep_session(who, got):
+    """Write down the conversation's id once Olo knows it (the builder's
+    Codex session is known only after it starts)."""
+    sid = (got or {}).get("cli_session_id")
+    m = read_meta(who)
+    if sid and m and not m.get("session"):
+        m["session"] = sid
+        write_json(meta_path(who), m)
+    return (read_meta(who) or {}).get("session") or ""
+
+
+def ensure_stopped(who):
+    m = read_meta(who)
+    if not m or m.get("ended"):
+        return
+    st = status_of(who)
+    if st.get("state") and st.get("state") not in ("exited", "gone"):
+        sys.exit(f"pair: {who} still runs in tab {tab(who)} ({st.get('state')}): `pair stop {who}` first")
+
+
+def load_brief(who, path):
+    path = path or BRIEFS[who]
+    try:
+        text = open(path).read().strip()
+    except OSError as e:
+        sys.exit(f"pair: brief {path}: {e}")
+    if not text:
+        sys.exit(f"pair: brief {path} is empty")
+    return text + "\n"
+
+
+def builder_first_prompt():
+    return (f"First read {ROOT}/CLAUDE.md in full, to its last line (AGENTS.md is a link to it; every rule in it "
+            f"binds you). Then read {home_of('builder')}/brief.md in full and do what it says.")
+
+
+def qa_first_prompt():
+    return f"Read {home_of('qa')}/brief.md in full and do what it says."
+
+
+def screens_here():
+    try:
+        r = subprocess.run(["olo", "screen", "--on", "host", "list"], capture_output=True, text=True, timeout=90)
+        data = json.loads(r.stdout or "[]")
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return {}
+    return {s.get("name"): s.get("state") for s in data if isinstance(s, dict)}
+
+
+def screen(*args, timeout=600):
+    r = subprocess.run(["olo", "screen", "--on", "host", *args], capture_output=True, text=True, timeout=timeout)
+    if r.returncode:
+        sys.exit(f"pair: olo screen {' '.join(args)}: {(r.stderr or r.stdout).strip()[:300]}")
+    return r.stdout
+
+
+def start_qa_screen(name):
+    """The QA agent's screen on this host, kept past this tab (`--keep`)."""
+    if screens_here().get(name) != "running":
+        screen("start", name, "--size", QA_SCREEN_SIZE, "--keep")
+        screen("rename", name, "QA: the latest release, walked as people use it")
+
+
+def start(who, brief):
+    refuse_nested()
+    need_rex()
+    text = load_brief(who, brief)
+    ensure_stopped(who)
+    d = home_of(who)
+    os.makedirs(d, mode=0o700, exist_ok=True)
+    write_text(os.path.join(d, "brief.md"), text)
+    if who == "builder":
+        head = subprocess.run(["git", "-C", ROOT, "rev-parse", "--abbrev-ref", "HEAD"], capture_output=True, text=True)
+        if head.stdout.strip() != "main":
+            sys.exit(f"pair: {ROOT} is on {head.stdout.strip() or '?'}, not main")
+        args, session, screen_name = builder_args(builder_first_prompt()), "", ""
+    else:
+        screen_name = START_SCREEN[0] or QA_SCREEN
+        start_qa_screen(screen_name)
+        for sub in ("findings", "shots", "play"):
+            os.makedirs(os.path.join(d, sub), exist_ok=True)
+        session = str(uuid.uuid4())
+        args = qa_args(["--session-id", session], qa_first_prompt(), screen_name)
+    try:
+        got = olo("start", *args, echo=True)
+    except Olo as e:
+        sys.exit(f"pair: {who} did not start: {e} (look at `olo agent list` before starting again)")
+    write_json(meta_path(who), {
+        "agent": who, "cli": BUILDER_CLI if who == "builder" else QA_CLI,
+        "model": BUILDER_MODEL if who == "builder" else QA_MODEL,
+        "effort": BUILDER_EFFORT if who == "builder" else QA_EFFORT,
+        "screen": screen_name, "session": got.get("cli_session_id") or session,
+        "started": time.time(), "olo": ids_of(got),
+    })
+    print(f"pair: {who} started (tab {got.get('id')}); its folder is {d}")
+
+
+START_SCREEN = [None]
+
+
+def resume(who, text):
+    refuse_nested()
+    need_rex()
+    m = read_meta(who)
+    if not m:
+        sys.exit(f"pair: nothing on record for {who} ({meta_path(who)}): start it")
+    if not m.get("ended"):
+        keep_session(who, status_of(who))
+        m = read_meta(who) or m
+    ensure_stopped(who)
+    session = m.get("session")
+    if not session:
+        sys.exit(f"pair: no conversation of {who}'s is on record: `pair {who} start` a fresh one")
+    if who == "builder":
+        args = builder_args(text or (f"You were stopped and resumed as the same conversation. Read {ROOT}/CLAUDE.md "
+                                     f"and {home_of('builder')}/brief.md again if you need to, look at `git status`, "
+                                     "and go on."), resume=session)
+    else:
+        start_qa_screen(m.get("screen") or QA_SCREEN)
+        args = qa_args(["--resume", session], text or (
+            f"You were stopped and resumed as the same conversation. Read {home_of('qa')}/progress.md and "
+            f"coverage.md, look at screen {m.get('screen') or QA_SCREEN}, and go on with QA."), m.get("screen") or QA_SCREEN)
+    try:
+        got = olo("start", *args, echo=True)
+    except Olo as e:
+        sys.exit(f"pair: {who} did not resume: {e}")
+    m.update({"olo": ids_of(got), "resumed": time.time()})
+    m.pop("ended", None)
+    write_json(meta_path(who), m)
+    print(f"pair: {who} resumed (tab {got.get('id')}, conversation {session})")
+
+
+def say(who, text):
+    refuse_nested()
+    tid = tab(who)
+    keep_session(who, status_of(who))
+    # (tools/dev/agents' `say`: --enter --paste --verify, then checks the
+    # field cleared.)
+    sys.exit(subprocess.run(["/usr/bin/python3", os.path.join(HERE, "agents"), "say", tid, text]).returncode)
+
+
+def tell(who, path):
+    path = os.path.abspath(path)
+    if not os.path.isfile(path):
+        sys.exit(f"pair: {path} isn't a file")
+    say(who, f"Read {path} in full, now, and do what it says.")
+
+
+def last(who):
+    got = status_of(who)
+    if not got:
+        sys.exit(f"pair: {who} could not be asked (tab {tab(who)})")
+    keep_session(who, got)
+    print(got.get("last_message") or f"(nothing said yet; {got.get('state')})")
+    print(f"--- {who}: {got.get('state')}")
+
+
+def peek(who, lines):
+    if not str(lines).isdigit() or not 1 <= int(lines) <= 5000:
+        sys.exit("pair: peek takes a number of lines, 1 to 5000")
+    try:
+        print(olo("read", tab(who), "--lines", str(lines), timeout=60))
+    except Olo as e:
+        sys.exit(f"pair: {e}")
+
+
+def approve(who, answer):
+    refuse_nested()
+    how = {"y": "--once", "yes": "--once", "a": "--session", "session": "--session", "n": "--no", "no": "--no"}.get(
+        (answer or "").lower())
+    if not how:
+        sys.exit("pair: approve builder|qa y|a|no (once, for the session, or no: never for good)")
+    try:
+        print(olo("approve", tab(who), how))
+    except Olo as e:
+        sys.exit(f"pair: {e}")
+
+
+def stop(who):
+    refuse_nested()
+    tid = tab(who)
+    keep_session(who, status_of(who))
+    kept = os.path.join(home_of(who), "transcript.txt")
+    try:
+        olo("stop", tid, "--save", kept, "--json", timeout=180)
+    except Olo as e:
+        sys.exit(f"pair: {who} was not stopped: {e}")
+    m = read_meta(who) or {}
+    m["ended"] = time.time()
+    write_json(meta_path(who), m)
+    print(f"pair: {who} stopped; its transcript is {kept} (`pair resume {who}` brings it back)")
+
+
+def status():
+    for who in WHO:
+        m = read_meta(who) or {}
+        if not (m.get("olo") or {}).get("id"):
+            print(f"{who}: never started")
+            continue
+        got = status_of(who)
+        sid = keep_session(who, got) if got else (m.get("session") or "")
+        words = (got.get("last_message") or "").strip().splitlines()
+        line = f"{who}: {got.get('state') or 'not running'} (tab {m['olo']['id']}"
+        line += (f", conversation {sid[:8]}" if sid else "") + ")"
+        print(line + (f" · {words[-1][:140]}" if words else ""))
+    head = subprocess.run(["git", "-C", ROOT, "log", "--oneline", "-1"], capture_output=True, text=True).stdout.strip()
+    dirty = subprocess.run(["git", "-C", ROOT, "status", "--short"], capture_output=True, text=True).stdout
+    stat = subprocess.run(["git", "-C", ROOT, "diff", "--shortstat", "HEAD"], capture_output=True, text=True).stdout
+    print(f"main: {head[:110]}")
+    print(f"uncommitted: {len(dirty.splitlines())} paths;{stat.rstrip() or ' nothing'}")
+
+
+def snapshot(tree=None):
+    """A commit object of the working tree as it stands (new files too),
+    parented on HEAD, made through an index of its own: HEAD, the index
+    and the files are left as they were."""
+    tree = tree or ROOT
+    index = os.path.join("/var/tmp", f"pair-snapshot-index-{os.getpid()}")
+    env = {**os.environ, "GIT_INDEX_FILE": index}
+
+    def git(*a, e=env):
+        r = subprocess.run(["git", "-C", tree, *a], capture_output=True, text=True, env=e)
+        if r.returncode:
+            sys.exit(f"pair: git {' '.join(a)}: {r.stderr.strip()}")
+        return r.stdout.strip()
+    try:
+        git("read-tree", "HEAD")
+        git("add", "-A")
+        written = git("write-tree")
+        who = {"GIT_AUTHOR_NAME": "pair snapshot", "GIT_AUTHOR_EMAIL": "pair@localhost",
+               "GIT_COMMITTER_NAME": "pair snapshot", "GIT_COMMITTER_EMAIL": "pair@localhost"}
+        return git("commit-tree", written, "-p", "HEAD", "-m", "The working tree, for review", e={**env, **who})
+    finally:
+        if os.path.exists(index):
+            os.remove(index)
+
+
+def same(snap, tree=None, commit="HEAD"):
+    """Whether COMMIT changes the same paths as SNAP, each to the same
+    content and mode (the lead may commit docs/TODO.md between)."""
+    tree = tree or ROOT
+
+    def git(*a):
+        r = subprocess.run(["git", "-C", tree, *a], capture_output=True, text=True)
+        if r.returncode:
+            sys.exit(f"pair: git {' '.join(a)}: {r.stderr.strip()}")
+        return r.stdout
+
+    def changed(c):
+        return set(git("diff", "--name-only", "--no-renames", "-z", f"{c}^", c).split("\0")) - {""}
+
+    def held(c, p):
+        return git("ls-tree", c, "--", p).split("\t")[0]
+    seen_, made = changed(snap), changed(commit)
+    differ = sorted(p for p in seen_ | made if p not in seen_ or p not in made or held(snap, p) != held(commit, p))
+    if differ:
+        print(f"pair: {commit} differs from snapshot {snap[:9]}:")
+        for p in differ:
+            print(f"  {p} ({'not in the snapshot' if p not in seen_ else 'not in the commit' if p not in made else 'not the same'})")
+        return 1
+    print(f"pair: {commit} matches all {len(made)} paths of snapshot {snap[:9]}")
+    return 0
+
+
+def review(title, snap):
+    refuse_nested()
+    need_rex()
+    snap = snap or snapshot()
+    base = subprocess.run(["git", "-C", ROOT, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+    print(f"pair: Codex Astra 6.2 at xhigh reads {base[:9]}..{snap[:9]}", flush=True)
+    sys.exit(subprocess.run([os.path.join(HERE, "astra-review"), "--about", title, f"{base}..{snap}"]).returncode)
+
+
+def qa_land(text):
+    """The newest release onto this host's Olo for the QA screen (`olo
+    screen install` holds while a screen runs), then LANDED to the QA agent."""
+    refuse_nested()
+    name = (read_meta("qa") or {}).get("screen") or QA_SCREEN
+    if screens_here().get(name) == "running":
+        screen("stop", name)
+    print(screen("install", timeout=1800).strip().splitlines()[-1:] or "", flush=True)
+    start_qa_screen(name)
+    say("qa", f"LANDED: {text}")
+
+
+def self_test():
+    fails = []
+
+    def check(what, ok):
+        if not ok:
+            fails.append(what)
+
+    def has(argv, *seq):
+        return any(argv[i:i + len(seq)] == list(seq) for i in range(len(argv)))
+    b = builder_args("go")
+    check("the builder is not Codex GPT-6.2 Sol at max", b[0] == "codex" and has(b, "--model", "gpt-6.2-sol", "--effort", "max"))
+    check("the builder does not work in this checkout", has(b, "--cwd", ROOT))
+    check("the builder is not on a loose leash", "--dangerously-bypass-approvals-and-sandbox" in b and has(b, "--no-auto")
+          and "--sandbox" not in b and "--approve-all-but" not in b and "--minder" not in b)
+    check("the builder is given the desktop", has(b, "--desktop", "none"))
+    check("the builder may start agents", has(b, "--env", "OLO_SUBAGENT=builder") and has(b, "--disable", "multi_agent"))
+    check("the builder reads only 32 KiB of CLAUDE.md", has(b, "-c", f"project_doc_max_bytes={CODEX_DOC_BYTES}")
+          and os.path.getsize(os.path.join(ROOT, "CLAUDE.md")) < CODEX_DOC_BYTES)
+    check("the builder keeps memories or drives screens", has(b, "--disable", "memories") and has(b, "--disable", "computer_use"))
+    check("the builder's options come after Olo's --json --", b.index("--json") + 1 == b.index("--") < b.index("-c"))
+    check("the builder's pushes go somewhere", has(b, "--env", f"GIT_CONFIG_VALUE_0={NOWHERE}"))
+    check("the builder keeps the person's display", has(b, "--unset-env", "WAYLAND_DISPLAY") and has(b, "--unset-env", "OLO_SOCKET"))
+    check("the builder's TMPDIR is not /var/tmp", has(b, "--env", "TMPDIR=/var/tmp"))
+    check("the tabs are not named as Olo's", has(b, "--name", "olo-builder") and has(qa_args([], "x", "qa"), "--name", "olo-qa"))
+    check("the builder resumes no conversation", has(builder_args("x", resume="abc"), "--resume", "abc"))
+    q = qa_args(["--session-id", "s1"], "go", "qa")
+    check("QA is not Claude Opus 5.5 at xhigh", q[0] == "claude" and has(q, "--model", "claude-opus-5-5", "--effort", "xhigh"))
+    check("QA is not in auto mode", has(q, "--permission-mode", "auto"))
+    check("QA may start agents or publish", has(q, "--disallowed-tools", *QA_NO_TOOLS))
+    check("QA is given the desktop", has(q, "--desktop", "none") and has(q, "--env", "OLO_SCREENS_ON=host"))
+    check("QA has no backstop list", has(q, "--approve-all-but", LEAVE_LIST) and os.path.isfile(LEAVE_LIST))
+    check("QA keeps auto-memory", has(q, "--env", "CLAUDE_CODE_DISABLE_AUTO_MEMORY=1") and qa_settings()["autoMemoryEnabled"] is False)
+    check("QA may push or sudo", {"Bash(git push:*)", "Bash(sudo:*)"} <= set(qa_settings()["permissions"]["deny"]))
+    check("QA may read the pool's vault", any("pool.vault" in r and r.startswith("Read(") for r in qa_settings()["permissions"]["deny"]))
+    check("QA does not resume its conversation", has(qa_args(["--resume", "s1"], "x", "qa"), "--resume", "s1"))
+    check("--dangerously-skip-permissions given to QA", not any("dangerously" in x for x in q))
+    for f in ("SKILL.md", "builder.md", "qa.md", "item.md", "not-without-asking.txt"):
+        p = os.path.join(SKILL, f)
+        check(f"the skill's {f} is missing or empty", os.path.isfile(p) and os.path.getsize(p) > 0)
+    check("the bridge is on a child's PATH", "rex-commands" not in clean_path("/x/rex-commands:/usr/bin"))
+    import tempfile
+
+    def g(t, *a):
+        return subprocess.run(["git", "-C", t, "-c", "user.name=t", "-c", "user.email=t@localhost",
+                               "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", *a],
+                              capture_output=True, text=True).stdout.strip()
+    with tempfile.TemporaryDirectory(dir="/var/tmp") as t:
+        g(t, "init", "-q", "-b", "main")
+        open(os.path.join(t, "a"), "w").write("one\n")
+        g(t, "add", "-A")
+        g(t, "commit", "-q", "-m", "first")
+        head = g(t, "rev-parse", "HEAD")
+        open(os.path.join(t, "a"), "w").write("two\n")
+        open(os.path.join(t, "b"), "w").write("new\n")
+        snap = snapshot(t)
+        check("the snapshot moved HEAD", g(t, "rev-parse", "HEAD") == head)
+        check("the snapshot staged something", g(t, "diff", "--cached", "--name-only") == "")
+        check("the snapshot lacks a changed or new file", sorted(g(t, "diff", "--name-only", head, snap).split()) == ["a", "b"])
+        open(os.path.join(t, "lead"), "w").write("a note\n")
+        g(t, "add", "lead")
+        g(t, "commit", "-q", "-m", "lead's", "--", "lead")
+        g(t, "add", "a", "b")
+        g(t, "commit", "-q", "-m", "second")
+        import contextlib
+        import io
+        with contextlib.redirect_stdout(io.StringIO()):
+            check("same() refused the commit made of the snapshot", same(snap, t) == 0)
+            check("same() took the lead's commit", same(snap, t, "HEAD^") == 1)
+            open(os.path.join(t, "a"), "w").write("three\n")
+            g(t, "commit", "-q", "-a", "--amend", "-m", "second, changed")
+            check("same() took changed content", same(snap, t) == 1)
+    if fails:
+        print("pair self-test: FAILED\n  " + "\n  ".join(fails))
+        return 1
+    print("pair self-test: ok")
+    return 0
+
+
+def main(a):
+    if a == ["self-test"]:
+        return self_test()
+    if a[:2] == ["qa", "land"] and len(a) > 2:
+        return qa_land(" ".join(a[2:]))
+    if len(a) >= 2 and a[0] in WHO and a[1] == "start":
+        rest = a[2:]
+        brief = None
+        while rest:
+            if rest[0] == "--screen" and len(rest) > 1 and a[0] == "qa":
+                START_SCREEN[0] = rest[1]
+                rest = rest[2:]
+            elif not rest[0].startswith("-") and brief is None:
+                brief, rest = rest[0], rest[1:]
+            else:
+                sys.exit(f"pair: {rest[0]!r}?\n{__doc__}")
+        return start(a[0], brief)
+    if a[:1] == ["resume"] and len(a) >= 2:
+        return resume(a[1], " ".join(a[2:]))
+    if a[:1] == ["say"] and len(a) >= 3:
+        return say(a[1], " ".join(a[2:]))
+    if a[:1] == ["tell"] and len(a) == 3:
+        return tell(a[1], a[2])
+    if a[:1] == ["last"] and len(a) == 2:
+        return last(a[1])
+    if a[:1] == ["peek"] and len(a) in (2, 3):
+        return peek(a[1], a[2] if len(a) == 3 else "60")
+    if a[:1] == ["approve"] and len(a) == 3:
+        return approve(a[1], a[2])
+    if a[:1] == ["stop"] and len(a) == 2:
+        return stop(a[1])
+    if a == ["status"]:
+        return status()
+    if a == ["snapshot"]:
+        print(snapshot())
+        return 0
+    if a[:1] == ["same"] and len(a) in (2, 3):
+        return same(a[1], commit=a[2] if len(a) == 3 else "HEAD")
+    if a[:1] == ["review"] and len(a) in (2, 3):
+        return review(a[1], a[2] if len(a) == 3 else None)
+    sys.exit(__doc__)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]) or 0)

@@ -1,0 +1,165 @@
+---
+name: olo-pair
+description: How the lead runs Olo's pair flow (Ben, 2026-11-30) - starting, resuming and stopping the builder (the Codex CLI, GPT-6.2 Sol at max, in /home/ben/src/olo on main, no sandbox) and the continuous QA agent (Claude Opus 5.5 at xhigh on this host's Agent Screen `qa`, walking the latest release) with tools/dev/pair, keeping tools/dev/follow armed, the item loop (ITEM, PLAN, GO, READY, FIX, COMMIT, COMMITTED), writing item files, snapshotting and reading every line, the Codex Astra 6.2 xhigh reviewer on complex items, landing (push, release, the QA screen brought to it) and triaging QA's findings within the hour. Use at the start of every lead session and whenever the builder or the QA agent needs anything.
+---
+
+# The pair flow: the lead's playbook
+
+The rules, and Ben's words, are in `CLAUDE.md` ("Who does the work").
+This is how the lead runs it day to day. It follows ShiftUp V2's pair
+flow (`~/src/shiftup-v2`, `.claude/skills/pair/`), with Olo's builder
+on Codex and Olo's QA on an Agent Screen of this host's.
+
+| File | What it is |
+| --- | --- |
+| `SKILL.md` | This playbook. |
+| `builder.md` | The builder's standing brief (`tools/dev/pair builder start` gives it). |
+| `qa.md` | The QA agent's standing brief (`tools/dev/pair qa start`). |
+| `item.md` | The form of an item file, `/var/tmp/olo-pair/items/CODE.md`. |
+| `not-without-asking.txt` | The QA agent's backstop list (`--approve-all-but`): what it runs that matches goes to the lead. |
+
+## 1. Starting, watching, resuming, stopping
+
+Every command runs from the lead's Rex tab.
+
+1. **Start both:**
+   ```bash
+   tools/dev/pair builder start
+   tools/dev/pair qa start          # starts this host's screen `qa` too (--keep), if it isn't running
+   ```
+   The QA screen runs the Olo installed on this host (`olo screen
+   status`: `installed`); bring it to the newest release first if it is
+   behind (`tools/dev/pair qa land "…"` once QA runs, or `olo screen
+   install` before it starts).
+2. **Keep the watch armed, always:** `tools/dev/follow --once --timeout
+   600` as a background command, started again at every wake. Every
+   turn's end, escalation, question, approval and exit of the builder,
+   the QA agent and a reviewer reaches you through it. After a timeout
+   with nothing, look at both (`tools/dev/pair status`) and start it
+   again. While `tools/dev/astra-review` waits on its own reviewer,
+   pass `--quiet astra-` so the reviewer's end doesn't wake you twice.
+3. **Look at the builder at least every ten minutes:** its board, `tools/dev/pair
+   last builder`, `git diff --stat`. Steer at once on drift; don't wait
+   for `READY`.
+4. **Everyday commands:**
+   - `tools/dev/pair status`: both agents, main's head, what is uncommitted.
+   - `tools/dev/pair say builder|qa TEXT…`: a short message (Enter pressed, the field checked clear).
+   - `tools/dev/pair tell builder|qa FILE`: "read FILE in full, now, and do what it says".
+   - `tools/dev/pair last builder|qa` / `peek builder|qa [LINES]`.
+   - `tools/dev/pair approve qa y|a|no`: the QA agent's backstop asks (`--once`, `--session`, `--no`; never for good).
+   - `tools/dev/pair stop builder|qa`, `tools/dev/pair resume builder|qa [TEXT]`: the same conversation in a fresh tab; survives a restart of this host once `meta.json` holds its id.
+5. **The work list** (`tools/dev/worklist`) shows Ben what is in hand:
+   the builder's item, what is next, what QA found.
+
+## 2. The item loop
+
+Item files live in `/var/tmp/olo-pair/items/` (`CODE.md`, `CODE-go.md`,
+`CODE-fix.md`, and the snapshot approved). One item is in the working
+tree at a time and becomes one commit on `main`. Codes: `BUG-N` for a
+bug, `QA-NNN` for QA findings (grouped: `QA-012-015`), a short name for
+other work (`MAIL-M2`).
+
+1. **A new builder says `HELLO`.** Answer what it asks before the first item.
+2. **`ITEM CODE`:** size it to one commit you can review in one sitting
+   (split a large `docs/TODO.md` entry first). Move it to "Working on
+   now" in `docs/TODO.md` and commit that file alone. Write
+   `/var/tmp/olo-pair/items/CODE.md` from `item.md`; send it with
+   `tools/dev/pair tell builder /var/tmp/olo-pair/items/CODE.md`.
+3. **`PLAN CODE` → `GO CODE`:** the builder reads the code, changing
+   nothing, and plans. Challenge the weak spots; answer its questions;
+   write what you both decided in `CODE-go.md`; send `GO CODE` once you
+   agree.
+4. **While it builds:** answer a `QUESTION:` at once; read its `NOTE:`s
+   (escalations) without interrupting unless it needs steering; write
+   the next item meanwhile, so it never waits.
+5. **`READY CODE` → `FIX CODE` or `COMMIT CODE`:**
+   ```bash
+   SNAP=$(tools/dev/pair snapshot)          # HEAD, the index and the files untouched
+   git diff HEAD "$SNAP"                    # every line
+   ```
+   Look at every picture it lists, zoomed in, as a designer would (the
+   CLAUDE.md rules on pixels, scales, windows that fit, tiling). For a
+   complex item (below) start the Codex reviewer on the same snapshot
+   in the background. Put every finding, yours and the reviewer's
+   checked against the code, in `CODE-fix.md` and send `FIX CODE`; read
+   the fix's snapshot the same way. Twice back with findings: stop and
+   agree the design again before a third pass. When it is right,
+   keep the snapshot's id in the item's folder and send `COMMIT CODE`
+   naming the paths.
+6. **`COMMITTED CODE HASH`:** `tools/dev/pair same "$SNAP"` (the
+   lead's own `docs/TODO.md` commits between don't count). Then land it
+   (§ 4) and hand over the next item at once.
+
+## 3. The Codex reviewer, for a complex item
+
+Start it when the item changes any of:
+- app_server's frame, drawing or input path, or anything run per frame,
+  per event or at rest;
+- a protocol or a format another program or an older build reads (IPC,
+  Wayland, Rex's wire, the agents service's, state saved across a reload
+  or an upgrade);
+- threads, locks, async tasks, or anything that waits;
+- the agents service, the Token Pool, Passwords, the keyring, or
+  anything holding a secret;
+- what runs as root, udev rules, the installer, upgrades or
+  `host-upgrade`;
+- more than about 400 lines outside tests;
+- or leaves you unsure after your own reading.
+
+```bash
+tools/dev/pair review "WHAT IT IS, WHAT CHANGED" "$SNAP"    # run_in_background: returns when written
+```
+It is `tools/dev/astra-review` on `HEAD..$SNAP`: Codex Astra 6.2 at
+`xhigh` in a child tab, reading the diff and the tree, running nothing;
+its review is kept under `/var/tmp/olo-reviews/astra-…/`. A finding is
+a claim until you reproduce it. Exit 3 means it asks you something:
+answer it (`olo agent approve ID --once` for a read in the repository,
+`--no` with a better way for anything else) and run the same command
+again. It stops itself once its review is written; if not, stop it
+(`tools/dev/agents stop astra-…`).
+
+## 4. Landing, releases, and the QA screen
+
+1. After `COMMITTED`: the item to Done in `docs/TODO.md` (struck, with
+   its commit), committed alone; then push `main`:
+   ```bash
+   GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0='url.https://github.com/.insteadOf' GIT_CONFIG_VALUE_0='git@github.com:' \
+     GIT_CONFIG_KEY_1='credential.helper' GIT_CONFIG_VALUE_1='!gh auth git-credential' tools/dev/push
+   ```
+   (the pre-push hook builds the release workspace: run it in the
+   background and hand over the next item meanwhile).
+2. **A release** when a feature is in, or a batch of fixes worth having:
+   notes in `/var/tmp/olo-pair/notes-*.md`, then
+   `OLO_NO_HOST_UPGRADE=1 tools/publish-release.sh NOTES.md` in the
+   background (the host's agents service is replaced only by
+   `tools/dev/host-upgrade` after the timed note in
+   `/var/tmp/shiftup/olo-agent-needs-answers.md`: CLAUDE.md, "Leave the
+   host's agents alone too"). Read its last line when it ends.
+3. **When the release is up:** `tools/dev/pair qa land "WHAT LANDED, IN
+   A LINE OR TWO"` stops the QA screen, runs `olo screen install` (this
+   host's Olo to the newest release), starts the screen again and tells
+   the QA agent `LANDED: …`. Longer than two lines: write it to a file
+   and `tools/dev/pair tell qa FILE` after.
+4. A release that fails, or a push the hook refuses: that is the
+   builder's next item.
+
+## 5. QA's findings, decided within the hour
+
+Every `FINDING NNN` escalation gets a decision within an hour:
+- **A real defect:** an entry in `docs/TODO.md` (related findings
+  grouped into one item), and the builder's next item when it is
+  urgent (CLAUDE.md, "The order of work": bugs before features). Tell
+  the QA agent the code, so later sightings go to its `known-seen.md`.
+- **The same as an open item:** tell it the code.
+- **Not a defect:** tell it the ruling and why; it writes it in
+  `progress.md` and stops reporting it.
+- **`NEED:`** (its screen at another scale or size, something stuck):
+  answer at once so QA keeps moving.
+
+## 6. What the lead never hands over
+
+The order of work and `docs/TODO.md`; reading every line of every item;
+pushes, releases and `host-upgrade`; anything on the person's desktop or
+session (`olo run`, `olo open`, their screen: the lead does that part of
+a bug itself and gives the builder what it found); this host's live
+agents service and Token Pool; starting, stopping and messaging agents.
