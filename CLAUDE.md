@@ -303,6 +303,24 @@ are universal and non-negotiable:
   argument. A kit program asked `--help` or `--version` refuses without
   a window; any other argument, a wrong one too, is a launch: read the
   program's `main.rs` for its options, don't ask it.
+- **No useless, noisy tests: each one earns its keep, and tests what
+  something does, not how.** (Ben, 2026-11-30: "we should adopt a 'no
+  useless, noisy tests' rule: every test should earn its keep because
+  every line of code costs money to both write and maintain. tests
+  should validate behavior not internals".) A test is kept when it would
+  catch a real fault a person or another program would meet, and fails
+  without the fix: it drives what the code is for (a window, a command,
+  a protocol, a file on disk, an API others call) and checks what comes
+  out. It is not written for a private helper's arguments, a pure
+  function only the code under test calls, a mock's own behaviour, a
+  log line's wording, or a second test of what another already proves.
+  A change that needs a seam to be testable gets the seam at a
+  boundary that means something (a protocol, a file system, a clock),
+  not one per function. Fewer, stronger tests beat many weak ones;
+  delete a test that no longer earns its keep when you touch its code.
+  Every `READY` says, for each new test, what real fault it would catch
+  ("Why each new test earns its keep"), and the lead's review cuts the
+  ones that don't.
 - **Scratch on disk, in `/var/tmp`, never `/tmp`.** `/tmp` is RAM
   (tmpfs), so whatever goes there fills the person's memory: sandbox
   HOMEs, a `CARGO_TARGET_DIR`, copies of builds (a release binary is

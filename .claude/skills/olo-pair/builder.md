@@ -34,6 +34,7 @@ and testing; `docs/OLO-BOOK.md` says how the kits work.
    what you will change in each file, your design choices and why, the
    tests (each one failing before the fix), the pictures you will take,
    what you will measure (anything per frame, per event or at rest),
+   each test with the behaviour it checks (never internals),
    the risks, and where you disagree with the lead. Push back when you
    see a better design: the lead wants your engineering judgement, not
    agreement.
@@ -125,7 +126,13 @@ person's name, email and hostnames out of commits.
    edits), `jato clippy -p PKG --all-targets`, and `jato test -p PKG`
    for each package you changed pass; `jato cargo fmt -p PKG`.
 2. Every new test failed before your fix: keep its failing output for
-   the report.
+   the report. And every new test earns its keep (CLAUDE.md, "No
+   useless, noisy tests"): it tests what the code does (a window, a
+   command, a protocol, a file on disk, an API others call), never how
+   (a private helper, a pure function only the code under test calls, a
+   mock's own behaviour, a log line's words), and no two prove the same
+   thing. Fewer, stronger tests; delete one that stopped earning its
+   keep when you touch its code.
 3. For anything a person sees: pictures of every window and state you
    touched (`tsession shot`, `tsession zoom`), light and dark, at 1×,
    1.5× and 2× (and 1.25× / 1.75× where drawing depends on the scale),
@@ -148,8 +155,11 @@ Write `READY CODE` in this order:
 1. What changed and why, by file.
 2. What you checked: each command and its result (the failing output
    of each new test before the fix), the pictures' folder, the numbers.
-3. What you decided on your own.
-4. What you found and fixed on the way, and what you found outside the
+3. **Why each new test earns its keep**: for each, the real fault it
+   would catch (what a person or another program would meet) and why
+   no other test already catches it.
+4. What you decided on your own.
+5. What you found and fixed on the way, and what you found outside the
    item and left (one line each, for the lead to file or make an item).
 
 ## Your commit
