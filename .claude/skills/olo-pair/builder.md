@@ -126,7 +126,13 @@ person's name, email and hostnames out of commits.
    edits), `jato clippy -p PKG --all-targets`, and `jato test -p PKG`
    for each package you changed pass; `jato cargo fmt -p PKG`.
 2. Every new test failed before your fix: keep its failing output for
-   the report. And every new test earns its keep (CLAUDE.md, "No
+   the report (one plain `jato test -p PKG TESTNAME` on the old code: a
+   changed binary is never replayed from jato's cache and a failure is
+   never cached, so no `JATO_CACHE_TESTS=0`, which also makes a run
+   serial). A deterministic test runs once; repeat a run only to chase a
+   flake you saw, and then only that test. Race tests run only on
+   request (HACKING, Testing) and only when your item touches what they
+   guard. And every new test earns its keep (CLAUDE.md, "No
    useless, noisy tests"): it tests what the code does (a window, a
    command, a protocol, a file on disk, an API others call), never how
    (a private helper, a pure function only the code under test calls, a
@@ -143,10 +149,10 @@ person's name, email and hostnames out of commits.
    layout lint (`tools/dev/ui-lint`, `--tiles` for a window that
    tiles), and a journal entry (`/usr/bin/python3 tools/journal.py`)
    for a visible change.
-4. For anything per frame, per event or at rest: before-and-after
-   numbers from release builds (`tools/dev/cost PID`, app_server's
-   `timings`, `tools/dev/bench`, `scroll-check`, `perf stat --no-scale`),
-   latency too, for the commit message.
+4. No timing runs unless performance is what the item is about, or the
+   lead asks (Ben, 2026-11-30: "let's drop the timing runs requirement
+   that is too slow"); then release builds (`tools/dev/cost PID`,
+   app_server's `timings`, `tools/dev/bench`, `perf stat --no-scale`).
 5. `docs/HACKING.md`, `docs/OLO-BOOK.md` and `docs/AGENT-NOTES.md`
    current where what they say changed; words a person reads in
    `data/words` (every catalog, `tools/dev/words`).

@@ -16,20 +16,21 @@ are universal and non-negotiable:
   seamlessly for agents as well as for people: what a person can see and
   do, an agent can read (structured, not just pixels) and drive through a
   documented API, without getting in the person's way.
-- **Fast and light, measured.** Olo is super fast and lightweight: a core
-  tenet, held as strictly as pixel-perfection. No CPU cycle is wasted:
-  idle costs nothing (no polling, no frames or events when nothing
-  changed), work follows what changed, not what's on screen, and work
-  done once is kept. Every change to something that runs per frame, per
-  event or while idle is measured on release builds before and after
+- **Fast and light.** Olo is super fast and lightweight: a core tenet,
+  held as strictly as pixel-perfection. No CPU cycle is wasted: idle
+  costs nothing (no polling, no frames or events when nothing changed),
+  work follows what changed, not what's on screen, and work done once is
+  kept: that is a design rule every change keeps. **No routine timing
+  runs** (Ben, 2026-11-30: "let's drop the timing runs requirement that
+  is too slow"): an item is not measured before and after as a matter of
+  course. Measure only when performance is what the change is about, or
+  something is seen to be slow, and then on release builds
   (`tools/dev/cost PID`, app_server's `timings`, `tools/dev/bench`,
-  `scroll-check`), latency included, with the numbers in the commit
-  message; it isn't done until it is. Judge it in absolute terms (a
-  frame's work against its budget, 8.3 ms at 120 Hz; CPU at rest and
-  while animating; latency), never against another toolkit. Count
-  instructions with `perf stat --no-scale` (this machine's two kinds of
-  core made scaled counts double at random). See "Fast and light" in
-  HACKING.md.
+  `scroll-check`), judged in absolute terms (a frame's work against its
+  budget, 8.3 ms at 120 Hz; CPU at rest and while animating; latency),
+  never against another toolkit. Count instructions with `perf stat
+  --no-scale` (this machine's two kinds of core made scaled counts
+  double at random). See "Fast and light" in HACKING.md.
 - **Never block the UI.** Anything that can take more than a frame runs on a
   worker thread, shows live progress, streams results and can be cancelled.
   See "The responsiveness rule" in HACKING.md.
@@ -488,9 +489,10 @@ are universal and non-negotiable:
     and state it touched, light and dark, at 1×, 1.5× and 2× (1.25× and
     1.75× where drawing depends on the scale), judged closely by itself
     first, with `tsession review`, the layout lint (`--tiles` for a
-    window that tiles) and a journal entry for a visible change;
-    release-build numbers, before and after, for anything per frame,
-    per event or at rest; `docs/HACKING.md`, `docs/OLO-BOOK.md` and
+    window that tiles) and a journal entry for a visible change; no
+    timing runs unless performance is the item's point (above, "Fast and
+    light"); race tests only when the item touches what they guard (they
+    run only on request: `docs/HACKING.md`, Testing); `docs/HACKING.md`, `docs/OLO-BOOK.md` and
     `docs/AGENT-NOTES.md` current; words a person reads in every
     catalog of `data/words`.
   - **The builder's leash.** Ben: "a loose leash -- no sandbox or

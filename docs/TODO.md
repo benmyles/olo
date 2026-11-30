@@ -80,7 +80,13 @@ something nobody here has is in "Blocked", with what it waits for.
      not sleeps; a drivable clock; small fixtures; live and benchmark runs
      `#[ignore]`d), adds `tools/dev/test-budget` (fails past five minutes),
      and writes the loop's rules down. Item file:
-     `/var/tmp/olo-pair/items/DEVLOOP-1.md`.
+     `/var/tmp/olo-pair/items/DEVLOOP-1.md`. Ben, the same hour: "let's
+     drop the timing runs requirement that is too slow" (done in
+     CLAUDE.md and the builder's brief: no routine before/after timing
+     runs) and "make the race test part of a race test group or something
+     that only runs when explicitly requested and only request it when it
+     is relevant": a race group, out of the default run, run by a tool on
+     request (with DEVLOOP-1).
   1a1. [ ] **BUG-36: Empty Trash empties nothing while the Trash holds a
      folder with a read-only part** (QA 026 on BUG-11's landing, blocks
      work: `/var/tmp/olo-pair/qa/findings/026-empty-trash-fails-on-read-only-folder.md`;

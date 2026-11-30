@@ -26,8 +26,8 @@ finding (its file), the `docs/TODO.md` entry, the HACKING.md section.>
 
 ## Your plan should tell me
 
-- <The design choices you want to see argued, the edge cases, how it
-  will be measured.>
+- <The design choices you want to see argued, the edge cases (and, only
+  where performance is the point, how it will be measured).>
 - <For what a person sees: the windows and states you'll picture.>
 
 ## Done when
@@ -36,7 +36,9 @@ finding (its file), the `docs/TODO.md` entry, the HACKING.md section.>
   each new test failed before the fix.
 - <The pictures, at which scales and themes; `tsession review`; the
   lint.>
-- <The numbers: before and after, on release builds.>
+- <Only where performance is the item's point: the numbers, on release
+  builds. Otherwise none. Race tests (run on request) only if the item
+  touches what they guard.>
 - <What is true at the end, seen from outside.>
 
 <Whether Codex Astra 6.2 will also read it, and why; or that the lead's
