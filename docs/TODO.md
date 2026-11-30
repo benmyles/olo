@@ -543,6 +543,19 @@ something nobody here has is in "Blocked", with what it waits for.
      couldn't list a local agent in Activity): a wrapper that refuses
      unless the private Rex socket and agents folder are set, allowed
      where the bare command isn't.
+     And from a reference to a message (Ben, 2026-11-30: "also add a todo
+     to make this easier for an agent to lookup from a reference"): given
+     `rex-agent://HOST/block:ID?name=jato` for a Codex window of his, the
+     lead could read the pane but had no way to tell it something: the
+     bridge forbids typing into a pane that isn't one's own child, Codex
+     messages go by session id (`tools/dev/codex-say`), and nothing maps a
+     pane to its session (the program's process gives no id, and a fresh
+     window has no session until its first turn; a session found by its
+     time stamp was another project's). Let the reference resolve, through
+     the agents service or `rex`, to the agent's program and its session
+     (Codex, Claude, Antigravity), with a safe way to deliver a message
+     through that program's own queue (never keystrokes), refused where
+     the agent isn't the asker's to steer and the person hasn't named it.
   11. Then the rest of the bugs below, as the lead sorts them out of the
      reviews' leftovers, QA's findings as they come; then features. Not
      resumed, by Ben's word: the old builders' trees
