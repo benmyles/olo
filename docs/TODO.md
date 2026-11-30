@@ -51,8 +51,9 @@ something nobody here has is in "Blocked", with what it waits for.
   | Codex's verification of the last fix | 10 "blocking" (six where the last fixes weren't yet right, three small new ones, the message's numbers) and a nit: all fixed in one small pass the lead read alone | |
   | FIX rounds to COMMIT | 7 (Sol's 3, pi's 4); landed `f5332afbe`, 28 files, +1462/−290 | |
   | QA's findings on the landing | | |
-  1b0. [ ] **BUG-21: Force Close on a tab already gone says it "wasn't
-     closed", with a raw window id** (QA finding 015 on BUG-1's landing,
+  1b0. [ ] **BUG-21: Activity's child menu misstates or hides what its
+     items did: Force Close on a tab already gone says it "wasn't
+     closed", with a raw window id; Stop says nothing when refused** (QA finding 015 on BUG-1's landing,
      `/var/tmp/olo-pair/qa/findings/015-already-gone-says-wasnt-closed.md`):
      a child's tab closed on its own while its row's menu was open (as an
      agent exiting does); Force Close then said: “Grandchild” wasn’t
@@ -67,6 +68,15 @@ something nobody here has is in "Blocked", with what it waits for.
      raw reply in the log). And the menu stayed open after its row left
      Activity, standing beside another row ("Agent child"): a row's menu
      goes when its row does (BeOS: a menu follows its target).
+     With it, QA finding 016 (the same menu, the same kind: an outcome
+     not said; `/var/tmp/olo-pair/qa/findings/016-stop-refusal-silent.md`,
+     before BUG-1): Stop Subagent and Stop Subagent & Children say
+     nothing when the agents service refuses ("there is no matching
+     service record" reaches only the log, `hub.rs` ~6276 and ~6309, `if
+     !answer.ok { tracing::warn!(…) }`): the rows stay Working and the
+     tabs stay, so the person can't tell to try Force Close Tab. Each of
+     the menu's items says its outcome in the window it was chosen from,
+     in plain words, as Force Close now does.
   1t. [~] **TEST-AUDIT: every existing test audited, the useless ones
      pruned** (Ben, 2026-11-30: "after this bugfix let's put a builder on
      auditing all the existing tests and cleaning them up and pruning
