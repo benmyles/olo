@@ -54,16 +54,24 @@ pub struct Owners {
 
 /// The processes of user `uid`, looked at now (`t`, seconds).
 pub fn processes(uid: u32, t: f64, owners: &mut Owners) -> Vec<Proc> {
+    processes_in(Path::new("/proc"), uid, t, owners)
+}
+
+/// [`processes`], from the `/proc` at `root`: this machine's, or one a
+/// test makes (a look at the live one reads every process of the person's,
+/// and a busy machine's `/proc` reads can block: a test of this should not
+/// measure the machine — DEVLOOP-1).
+fn processes_in(root: &Path, uid: u32, t: f64, owners: &mut Owners) -> Vec<Proc> {
     use std::os::unix::fs::MetadataExt as _;
     let hz = ticks();
-    let Ok(dir) = std::fs::read_dir("/proc") else { return Vec::new() };
+    let Ok(dir) = std::fs::read_dir(root) else { return Vec::new() };
     let (mut status_buf, mut stat_buf, mut io_buf) = (Vec::new(), Vec::new(), Vec::new());
     let mut seen = HashSet::new();
     let out = dir
         .flatten()
         .filter_map(|e| e.file_name().to_str()?.parse::<i32>().ok())
         .filter_map(|pid| {
-            let base = Path::new("/proc").join(pid.to_string());
+            let base = root.join(pid.to_string());
             let meta = std::fs::metadata(&base).ok()?;
             seen.insert(pid);
             // Its user's, someone else's, or root's (root's own, or one of
@@ -153,24 +161,70 @@ pub fn system(pages_per_s: f32) -> System {
 mod tests {
     use super::*;
 
+    /// A `/proc` of this test's own, with one process's entries copied
+    /// from the live one (`pid`'s), and what `status` says changed where
+    /// `status_says` says so. (A look at the live `/proc` reads every
+    /// process of the person's — thousands on a busy machine, whose reads
+    /// can block: the test would measure the machine, and took minutes in
+    /// a full suite — DEVLOOP-1.)
+    fn a_proc_of(pid: i32, status_says: Option<(&str, &str)>) -> tempfile::TempDir {
+        let dir = tempfile::Builder::new().prefix("olo-proc-").tempdir_in("/var/tmp").expect("a scratch folder in /var/tmp");
+        let mine = dir.path().join(pid.to_string());
+        std::fs::create_dir(&mine).unwrap();
+        for name in ["status", "stat", "io"] {
+            let text = std::fs::read_to_string(format!("/proc/{pid}/{name}")).unwrap_or_default();
+            let text = match (name, status_says) {
+                ("status", Some((key, value))) => {
+                    let mut lines: Vec<String> = text.lines().map(str::to_owned).collect();
+                    if let Some(line) = lines.iter_mut().find(|l| l.starts_with(&format!("{key}:"))) {
+                        *line = format!("{key}:\t{value}");
+                    }
+                    lines.join("\n") + "\n"
+                }
+                _ => text,
+            };
+            std::fs::write(mine.join(name), text).unwrap();
+        }
+        dir
+    }
+
+    /// A process of the person's is read from its `/proc` entry: its state,
+    /// parent, CPU time, switches, I/O and anonymous memory.
     #[test]
-    fn sees_itself() {
+    fn sees_itself_in_a_proc_of_its_own() {
         // SAFETY: plain getuid.
         let uid = unsafe { libc::getuid() };
         let me = std::process::id() as i32;
-        let all = processes(uid, 1.0, &mut Owners::default());
+        let proc = a_proc_of(me, None);
+        let all = processes_in(proc.path(), uid, 1.0, &mut Owners::default());
         let p = all.iter().find(|p| p.pid == me).expect("not found");
-        assert!(p.sample.cpu >= 0.0 && p.sample.memory > 0 && p.state != 'Z');
+        assert!(p.sample.cpu >= 0.0 && p.sample.memory > 0 && p.state != 'Z', "{p:?}");
+        assert!(p.name.contains("olo_supervisor"), "{p:?}");
         assert!(all_switches(me).is_some());
         assert!(!command(me).is_empty());
         let s = system(0.0);
         assert!(s.total > 0 && s.available > 0 && s.available <= s.total);
     }
 
-    /// Root's processes have their status read once, and are kept as
-    /// not the person's; one of the person's that can't be looked into
-    /// (not dumpable) is still found.
+    /// A process whose real user is root's, though its `/proc` folder is
+    /// the person's (a setuid program), is not the person's: kept out.
     #[test]
+    fn one_whose_real_user_is_not_the_persons_is_kept_out() {
+        // SAFETY: plain getuid.
+        let uid = unsafe { libc::getuid() };
+        let me = std::process::id() as i32;
+        let proc = a_proc_of(me, Some(("Uid", "0\t0\t0\t0")));
+        let all = processes_in(proc.path(), uid, 1.0, &mut Owners::default());
+        assert!(!all.iter().any(|p| p.pid == me), "{all:?}");
+    }
+
+    /// Root's processes have their status read once, and are kept as not
+    /// the person's; one of the person's that can't be looked into (not
+    /// dumpable) is still found. (The live `/proc`: it needs root's own
+    /// processes to be there, and this machine's. Run on request —
+    /// `docs/IGNORED-TESTS.md`.)
+    #[test]
+    #[ignore = "reads every process of this machine: run on request"]
     fn root_read_once_and_one_not_dumpable_found() {
         // SAFETY: plain getuid.
         let uid = unsafe { libc::getuid() };

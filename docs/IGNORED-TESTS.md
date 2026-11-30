@@ -124,6 +124,7 @@ Ways in that keep the person's session out of it:
 | `edid`, `gpus`, `gpu_load`, `gpu_tuning` (`live`, `live_nvidia_detail`), `meters`, `rfkill`, `power_profile`, `packages`, `battery::limit_tests::live_charge_limit`, `presence` (the sensor hub's, not a camera), `live::status` | as is, read-only | pass |
 | `priority::tests::makes_a_thread_realtime` | as is (asks rtkit) | pass, after a0dad3dc (rtkit's realtime threads read as realtime) |
 | `procs::timing::a_looks_cost` | as is | pass: 8.1 ms a look, known |
+| `olo-supervisor`'s `sample::tests::root_read_once_and_one_not_dumpable_found` | as is: it reads every process of this machine (root's own included, and its own made not dumpable) | pass; the default run's two fixture `/proc` tests cover the parsing and the "not the person's" skip, in milliseconds (DEVLOOP-1) |
 | `auth::tests::live_wrong_password` | as is: `password-auth` here is pam_unix alone (no face, reader or faillock); and against a PAM service of its own (debug build) | pass both: denied; one authentication failure in the journal for the real one |
 | `fingerprint::tests::live_start_and_stop` | the real reader, with the person's OK and a finger enrolled (`FPRINT_USER`, else theirs); or fake-readers on a private bus (`OLO_FPRINT_BUS`, debug build) | pass on both: the ThinkPad's Synaptics reader (press): Ready, no match when stopped, released, claimed again |
 
