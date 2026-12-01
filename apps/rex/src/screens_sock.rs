@@ -5647,7 +5647,6 @@ mod tests {
     // Core lifecycle, order, debounce, install transition, permissions
     // -----------------------------------------------------------------------
 
-    #[ignore = "race: BUG-19's flake: async follow events and a state file's rewrite, timed by real waits"]
     #[tokio::test]
     async fn lifecycle_cases_host_order_last_used_debounce_and_install_transition() {
         let dir = scratch_dir("lifecycle");
@@ -5729,9 +5728,14 @@ mod tests {
         })
         .await;
 
+        // (The file as it is once every change so far has been written: its
+        // revision the service's own. Read at alpha's being there alone, a
+        // write for beta's or gamma's change could land after, and the
+        // revision "before LastUsed" was one behind: 2 failures in 35 runs,
+        // BUG-19.)
         let disk1 = wait_state_file_until(&state_path, |st| {
             let a = st.hosts.iter().find(|h| h.key == "alpha")?;
-            (a.state == RexHostConn::Connected && a.can_control == Some(true) && a.screens.len() == 1).then(|| st.clone())
+            (st.rev == svc.snapshot().rev && a.state == RexHostConn::Connected && a.can_control == Some(true) && a.screens.len() == 1).then(|| st.clone())
         })
         .await;
         assert_eq!(disk1.hosts.iter().map(|h| h.key.as_str()).collect::<Vec<_>>(), vec!["alpha", "beta", "gamma"]);

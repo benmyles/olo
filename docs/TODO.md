@@ -396,15 +396,7 @@ something nobody here has is in "Blocked", with what it waits for.
      by a release build: the handover check in `tools/dev/host-upgrade`'s
      dry run on this host, and a fixture with two helpers whose file
      times disagree with their `built`.
-  8i. [ ] **BUG-19: `screens_sock::tests::lifecycle_cases_host_order_last_used_debounce_and_install_transition`
-     fails now and then** (the pi builder's BUG-1 runs, 2026-11-30: 2
-     failures in about 35 runs of `jato test -p olo-rex --bin olo-rex`,
-     `apps/rex/src/screens_sock.rs` ~5759: `rex_sock::read_state_file(&state_path).unwrap().rev`
-     was 10 against the rev before a LastUsed; the file last changed in
-     8f11eea1e; BUG-1 doesn't touch it; logs in
-     `/var/tmp/olo-pair/builder/BUG-1-takeover/flake-hunt.log`). Find
-     what the debounce races (a timer, a write landing after the read)
-     and make the test wait on the event, not on time.
+  8i. [x] **BUG-19: `screens_sock::tests::lifecycle_cases_host_order_last_used_debounce_and_install_transition` fails now and then** (the pi builder's BUG-1 runs, 2026-11-30: 2 failures in about 35). **Done 2026-12-01 (bundle 7): the test's own race.** It took "the revision before LastUsed" from the state file as soon as alpha's host was in it, while the write for beta's or gamma's change could still land; the file's revision was then one ahead of what it had read. It waits for the file to be at the service's own revision (every change so far written) before it reads it. 40 runs after: none failed.
   8b. [ ] **BUG-10: `live_mock_api_concurrent_3_harness_fuzz` fails now
      and then** (`crates/rex-link/tests/agents_live.rs:944`; the
      builder's BUG-1 run, 2026-11-30, `/var/tmp/olo-pair/builder/BUG-1/
