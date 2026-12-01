@@ -295,10 +295,7 @@ something nobody here has is in "Blocked", with what it waits for.
      or how to get it back; 011 Rex Preferences ▸ Hosts inset about 30 pt
      against General's 16; 012 a selected Activity row's status word
      against the selection band's edge.
-  4. [ ] **BUG-7: Terminal asks GitHub about each tab's branch once a
-     minute at rest** (the entry under Not started, `apps/terminal/src/
-     git.rs`'s `github` thread: `PR_EVERY` 60 s with a token,
-     `PR_EVERY_ANON` 300 s without; idle must cost nothing).
+  4. [x] **BUG-7: Terminal asks GitHub about each tab's branch once a minute at rest** (the entry under Not started, `apps/terminal/src/git.rs`'s `github` thread). **Done 2026-12-01 (bundle 7).** GitHub is asked about a branch when a tab first shows it, when the branch's own files change (its ref, a remote's ref of its name, the packed refs: a commit, a push, a fetch; the `git` thread follows them and says `Ask::Moved`), and when a Terminal window comes to the front and what is known is older than a minute (five without a token). By the clock only a pull request whose checks are still going, or a branch that moved in the last two minutes, and only for fifteen minutes after someone last looked or something last moved (`git::Asking`). At rest: no request, no timer. Test: `github_is_asked_when_something_changed_and_never_at_rest` (the policy against a clock of the test's own). Measured headless against a stand-in for the API that logs each request: one request as the tab opened, none after. Not done: `If-None-Match` (nothing is asked at rest now for a 304 to make cheaper).
   5. [ ] **PAIR-2: the launcher and the watch** (below, 10): ahead of
      the rest while what it fixes can tell an agent to do something
      wrong.
