@@ -58,8 +58,8 @@ fn set(picture: &Path) -> Result<(), String> {
     let dir = backgrounds().ok_or("no home folder")?;
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let name = picture.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "background".into());
-    let kept = olo_xdg::trash::unique(&dir, &name);
-    std::fs::copy(picture, &kept).map_err(|e| format!("{}: {e}", picture.display()))?;
+    // (Never over a background kept before: a name taken as this copies is passed over.)
+    let kept = olo_xdg::trash::copy_new(picture, &dir, &name).map_err(|e| format!("{}: {e}", picture.display()))?;
     let mut c = olo_protocol::Client::connect().map_err(|e| e.to_string())?;
     let olo_protocol::Reply::Settings { mut settings } = c.request(&olo_protocol::Request::GetSettings).map_err(|e| e.to_string())? else {
         return Err("app_server didn't give its settings".into());

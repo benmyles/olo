@@ -665,7 +665,7 @@ pub fn volume_label() -> String {
 // ---- operations ---------------------------------------------------------
 
 pub use olo_xdg::file::{NotYours, OwnFolder, rename_new, rename_new_from};
-pub use olo_xdg::trash::{Moved, move_into_free, move_to_trash_in, trash_dir, trash_files, trash_is_empty, trash_origin, unique};
+pub use olo_xdg::trash::{Moved, copy_new, move_into_free, move_to_trash_in, trash_dir, trash_files, trash_is_empty, trash_origin, unique, write_new};
 
 /// Where a copy of `from` dropped into `dir` goes: its own name, or
 /// "name copy" when copying into the folder it is already in.
@@ -707,11 +707,16 @@ pub fn rename(path: &Path, name: &str) -> std::io::Result<PathBuf> {
         return Ok(moved.to_path_buf());
     }
     let to = path.with_file_name(name);
-    if to.exists() && to != path {
-        return Err(std::io::Error::other("a file with that name already exists"));
+    if to == path {
+        return Ok(to);
     }
-    fs::rename(path, &to)?;
-    Ok(to)
+    // (Never over what has that name: not one that was looked for and
+    // not seen (a link to nothing), nor one made since the look. BUG-16.)
+    match rename_new(path, &to) {
+        Ok(()) => Ok(to),
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Err(std::io::Error::other("a file with that name already exists")),
+        Err(e) => Err(e),
+    }
 }
 
 pub fn make_link(path: &Path) -> std::io::Result<PathBuf> {
@@ -754,9 +759,7 @@ pub fn clipping(dir: &Path, text: &str) -> std::io::Result<PathBuf> {
         let made = crate::rex::write_file(&rex.join(&file_name), true, text.as_bytes()).map_err(std::io::Error::other)?;
         return Ok(made.to_path_buf());
     }
-    let to = unique(dir, &file_name);
-    fs::write(&to, text)?;
-    Ok(to)
+    write_new(dir, &file_name, text.as_bytes())
 }
 
 /// A file dropped by its contents (`name`, `data`) into `dir`: under its
@@ -766,9 +769,7 @@ pub fn save_new(dir: &Path, name: &str, data: &[u8]) -> std::io::Result<PathBuf>
         let made = crate::rex::write_file(&rex.join(name), true, data).map_err(std::io::Error::other)?;
         return Ok(made.to_path_buf());
     }
-    let to = unique(dir, name);
-    fs::write(&to, data)?;
-    Ok(to)
+    write_new(dir, name, data)
 }
 
 /// A link dropped on a folder: a clipping holding its address, named by
@@ -787,9 +788,7 @@ pub fn link_clipping(dir: &Path, url: &str, title: &str) -> std::io::Result<Path
         let made = crate::rex::write_file(&rex.join(&file_name), true, body.as_bytes()).map_err(std::io::Error::other)?;
         return Ok(made.to_path_buf());
     }
-    let to = unique(dir, &file_name);
-    fs::write(&to, body)?;
-    Ok(to)
+    write_new(dir, &file_name, body.as_bytes())
 }
 
 /// A picture pasted into a folder (`image/KIND` data from the
@@ -807,9 +806,7 @@ pub fn pasted_picture(dir: &Path, kind: &str, data: &[u8]) -> std::io::Result<Pa
         let made = crate::rex::write_file(&rex.join(&file_name), true, data).map_err(std::io::Error::other)?;
         return Ok(made.to_path_buf());
     }
-    let to = unique(dir, &file_name);
-    fs::write(&to, data)?;
-    Ok(to)
+    write_new(dir, &file_name, data)
 }
 
 /// The name of the application `open` would use, when it is one of ours
@@ -1063,6 +1060,28 @@ pub fn permissions_string(mode: u32, is_dir: bool) -> String {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+
+    /// Rename never takes a name that is there, whatever is there: a link
+    /// to nothing has the name too (looked for, it "wasn't there", and the
+    /// rename went over it), and a file keeps its own. (BUG-16.)
+    #[test]
+    fn rename_never_takes_a_name_that_is_there() {
+        let dir = PathBuf::from(format!("/var/tmp/olo-tracker-rename-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let (notes, link, other) = (dir.join("notes.txt"), dir.join("draft.txt"), dir.join("other.txt"));
+        fs::write(&notes, "mine").unwrap();
+        fs::write(&other, "another").unwrap();
+        std::os::unix::fs::symlink(dir.join("nowhere"), &link).unwrap();
+        for taken in ["draft.txt", "other.txt"] {
+            assert!(rename(&notes, taken).is_err(), "{taken} is taken");
+        }
+        assert!(fs::symlink_metadata(&link).unwrap().file_type().is_symlink(), "the link is still there");
+        assert_eq!((fs::read_to_string(&notes).unwrap(), fs::read_to_string(&other).unwrap()), ("mine".to_owned(), "another".to_owned()));
+        assert_eq!(rename(&notes, "final.txt").unwrap(), dir.join("final.txt"));
+        assert_eq!(fs::read_to_string(dir.join("final.txt")).unwrap(), "mine");
+        let _ = fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn a_lists_texts_are_made_once_and_kept() {

@@ -384,8 +384,7 @@ pub fn attach(root: &Path, list: &str, uid: &str, file: &Path, mime: Option<&str
     let dir = files_dir(root, list, uid);
     std::fs::create_dir_all(&dir)?;
     let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "file".into());
-    let to = olo_xdg::trash::unique(&dir, &name);
-    std::fs::copy(file, &to)?;
+    let to = olo_xdg::trash::copy_new(file, &dir, &name)?;
     let name = to.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or(name);
     Ok(Attachment { uri: item::file_uri(&to), name, mime: mime.map(str::to_owned) })
 }
@@ -394,8 +393,7 @@ pub fn attach(root: &Path, list: &str, uid: &str, file: &Path, mime: Option<&str
 pub fn attach_bytes(root: &Path, list: &str, uid: &str, name: &str, bytes: &[u8], mime: Option<&str>) -> io::Result<Attachment> {
     let dir = files_dir(root, list, uid);
     std::fs::create_dir_all(&dir)?;
-    let to = olo_xdg::trash::unique(&dir, name);
-    std::fs::write(&to, bytes)?;
+    let to = olo_xdg::trash::write_new(&dir, name, bytes)?;
     let name = to.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| name.to_owned());
     Ok(Attachment { uri: item::file_uri(&to), name, mime: mime.map(str::to_owned) })
 }

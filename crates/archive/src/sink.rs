@@ -234,14 +234,17 @@ pub(crate) fn settle(stage: &Path, into: &Path, base: &str) -> Result<Vec<PathBu
     top.sort();
     match top.as_slice() {
         [] => Ok(Vec::new()),
-        [one] => {
-            let to = unique(&into.join(one.file_name().unwrap_or_default()));
-            fs::rename(one, &to)?;
-            Ok(vec![to])
-        }
+        [one] => Ok(vec![place(one, &into.join(one.file_name().unwrap_or_default()))?]),
         _ => {
-            let folder = unique(&into.join(base));
-            fs::create_dir(&folder)?;
+            // (A folder of its own, made new: `create_dir` refuses a name taken.)
+            let folder = loop {
+                let folder = unique(&into.join(base));
+                match fs::create_dir(&folder) {
+                    Ok(()) => break folder,
+                    Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+                    Err(e) => return Err(e.into()),
+                }
+            };
             for p in top {
                 fs::rename(&p, folder.join(p.file_name().unwrap_or_default()))?;
             }
@@ -257,11 +260,40 @@ pub(crate) fn settle_each(stage: &Path, into: &Path) -> Result<Vec<PathBuf>> {
     top.sort();
     let mut made = Vec::new();
     for p in top {
-        let to = unique(&into.join(p.file_name().unwrap_or_default()));
-        fs::rename(&p, &to)?;
-        made.push(to);
+        made.push(place(&p, &into.join(p.file_name().unwrap_or_default()))?);
     }
     Ok(made)
+}
+
+/// `from` (in the stage) moved to `wanted`, or to the next free numbered
+/// name beside it, never over what is there: the name is tried, not looked
+/// for (`renameat2`'s `RENAME_NOREPLACE`), and one taken meanwhile gets
+/// the next. A name found free and then renamed over replaced whatever
+/// took it between: another extraction, a download, a save (BUG-16).
+/// Where the file system can't rename without replacing, the look and
+/// the rename, as before. (Its own few lines: Olo's `rename_new` is in
+/// olo-xdg, too much for this crate to bring in.)
+fn place(from: &Path, wanted: &Path) -> Result<PathBuf> {
+    use std::os::unix::ffi::OsStrExt as _;
+    let c = |p: &Path| std::ffi::CString::new(p.as_os_str().as_bytes()).map_err(|_| std::io::Error::other("a name with a NUL in it"));
+    let from_c = c(from)?;
+    loop {
+        let to = unique(wanted);
+        let to_c = c(&to)?;
+        // SAFETY: two NUL-terminated paths of our own.
+        if unsafe { libc::renameat2(libc::AT_FDCWD, from_c.as_ptr(), libc::AT_FDCWD, to_c.as_ptr(), libc::RENAME_NOREPLACE) } == 0 {
+            return Ok(to);
+        }
+        let e = std::io::Error::last_os_error();
+        match e.raw_os_error() {
+            Some(libc::EEXIST) => {}
+            Some(libc::EINVAL | libc::ENOSYS | libc::EOPNOTSUPP) => {
+                fs::rename(from, &to)?;
+                return Ok(to);
+            }
+            _ => return Err(e.into()),
+        }
+    }
 }
 
 /// What goes into an archive.
@@ -328,6 +360,40 @@ pub(crate) fn open(path: &Path) -> io::Result<File> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Several extractions that come out as one name, at one moment, each
+    /// land under a name of their own with what they held: none is renamed
+    /// over another (a name found free and then renamed over replaced the
+    /// one that took it between). (BUG-16.)
+    #[test]
+    fn extractions_of_one_name_at_once_each_land() {
+        let dir = PathBuf::from(format!("/var/tmp/olo-archive-settle-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let into = dir.join("into");
+        fs::create_dir_all(&into).unwrap();
+        let (workers, each) = (4, 30);
+        let landed: Vec<PathBuf> = std::thread::scope(|s| {
+            let threads: Vec<_> = (0..workers)
+                .map(|w| {
+                    let (dir, into) = (&dir, &into);
+                    s.spawn(move || {
+                        (0..each)
+                            .flat_map(|i| {
+                                let stage = dir.join(format!("stage-{w}-{i}"));
+                                fs::create_dir(&stage).unwrap();
+                                fs::write(stage.join("report.txt"), format!("{w}:{i}")).unwrap();
+                                if i % 2 == 0 { settle(&stage, into, "archive").unwrap() } else { settle_each(&stage, into).unwrap() }
+                            })
+                            .collect::<Vec<_>>()
+                    })
+                })
+                .collect();
+            threads.into_iter().flat_map(|t| t.join().unwrap()).collect()
+        });
+        let held: std::collections::HashSet<String> = landed.iter().map(|p| fs::read_to_string(p).unwrap()).collect();
+        assert_eq!((landed.len(), held.len(), fs::read_dir(&into).unwrap().count()), (workers * each, workers * each, workers * each), "every one landed, whole, under its own name");
+        let _ = fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn links_stay_inside() {

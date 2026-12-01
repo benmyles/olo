@@ -455,6 +455,56 @@ pub fn move_into_free(dir: &Path, name: impl AsRef<OsStr>, from: &Path, mut move
     }
 }
 
+/// Something new called `name` in `dir`, or the next numbered name where
+/// one is there ("name 2", …), made by `make`, which must itself refuse a
+/// name that is there (an exclusive create, [`rename_new`]): where it was
+/// made, and what `make` gave. A name is never chosen by looking and then
+/// written over: what took it meanwhile (another window, another program,
+/// a sync) was replaced, and gone (BUG-16).
+fn made_free<T>(dir: &Path, name: &OsStr, mut make: impl FnMut(&Path) -> io::Result<T>) -> io::Result<(PathBuf, T)> {
+    let name = check_name(name)?;
+    let mut n = 1;
+    loop {
+        let to = dir.join(numbered(name, n, NAME_MAX));
+        match make(&to) {
+            Ok(made) => return Ok((to, made)),
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
+            Err(e) => return Err(e),
+        }
+        n = n.checked_add(1).ok_or_else(|| io::Error::other("no free name beside it"))?;
+    }
+}
+
+/// `bytes` as a new file called `name` in `dir`, or the next free numbered
+/// name: never over a file that is there, or comes to be as this writes.
+/// Where it is. (What it couldn't finish writing is taken away again: it
+/// is this call's own.)
+pub fn write_new(dir: &Path, name: impl AsRef<OsStr>, bytes: &[u8]) -> io::Result<PathBuf> {
+    use std::io::Write as _;
+    let (to, mut file) = made_free(dir, name.as_ref(), |to| fs::OpenOptions::new().write(true).create_new(true).open(to))?;
+    if let Err(e) = file.write_all(bytes) {
+        drop(file);
+        let _ = fs::remove_file(&to);
+        return Err(e);
+    }
+    Ok(to)
+}
+
+/// A copy of the file `from` as a new file called `name` in `dir`, or the
+/// next free numbered name, with its permissions: never over a file that
+/// is there, or comes to be as this copies. Where it is.
+pub fn copy_new(from: &Path, dir: &Path, name: impl AsRef<OsStr>) -> io::Result<PathBuf> {
+    let mut source = fs::File::open(from)?;
+    let permissions = source.metadata()?.permissions();
+    let (to, mut file) = made_free(dir, name.as_ref(), |to| fs::OpenOptions::new().write(true).create_new(true).open(to))?;
+    if let Err(e) = io::copy(&mut source, &mut file).and_then(|_| file.set_permissions(permissions)) {
+        drop(file);
+        let _ = fs::remove_file(&to);
+        return Err(e);
+    }
+    Ok(to)
+}
+
 /// Put `item` (in the Trash) back where it came from, by its .trashinfo: its
 /// folder made again if it has gone, and a number added to its name if
 /// something new has it now — never over that. Where it went.
@@ -474,6 +524,53 @@ pub fn put_back(item: &Path) -> std::io::Result<PathBuf> {
 mod tests {
     use super::*;
     use std::{sync::Arc, time::Duration};
+
+    /// Several writers of one name at one moment each keep their own file:
+    /// none is written over another's (a name found free and then written
+    /// replaced what took it between: two drops of "notes.txt" at once, a
+    /// download and a paste, left one file where there were two). And a
+    /// copy keeps its permissions. (BUG-16.)
+    #[test]
+    fn writers_of_one_name_at_once_each_keep_their_file() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let dir = PathBuf::from(format!("/var/tmp/olo-xdg-new-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let source = dir.join("source.bin");
+        fs::write(&source, b"copied").unwrap();
+        fs::set_permissions(&source, fs::Permissions::from_mode(0o640)).unwrap();
+        let into = dir.join("into");
+        fs::create_dir(&into).unwrap();
+        let (writers, each) = (4, 40);
+        let made: Vec<PathBuf> = std::thread::scope(|s| {
+            let threads: Vec<_> = (0..writers)
+                .map(|w| {
+                    let (into, source) = (&into, &source);
+                    s.spawn(move || {
+                        (0..each)
+                            .map(|i| if i % 2 == 0 { write_new(into, "notes.txt", format!("{w}:{i}").as_bytes()).unwrap() } else { copy_new(source, into, "notes.txt").unwrap() })
+                            .collect::<Vec<_>>()
+                    })
+                })
+                .collect();
+            threads.into_iter().flat_map(|t| t.join().unwrap()).collect()
+        });
+        let names: std::collections::HashSet<&PathBuf> = made.iter().collect();
+        assert_eq!(names.len(), writers * each, "each has a name of its own");
+        assert_eq!(fs::read_dir(&into).unwrap().count(), writers * each);
+        let (mut written, mut copied) = (std::collections::HashSet::new(), 0);
+        for p in &made {
+            match fs::read(p).unwrap().as_slice() {
+                b"copied" => {
+                    copied += 1;
+                    assert_eq!(fs::metadata(p).unwrap().permissions().mode() & 0o777, 0o640, "a copy keeps its permissions");
+                }
+                other => assert!(written.insert(other.to_vec()), "one writer's file, whole, once"),
+            }
+        }
+        assert_eq!((written.len(), copied), (writers * each / 2, writers * each / 2));
+        let _ = fs::remove_dir_all(&dir);
+    }
 
     /// How many rounds two Deletes starting at once are tried.
     const ROUNDS: u32 = 200;
