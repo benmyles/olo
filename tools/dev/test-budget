@@ -12,10 +12,20 @@ slowest tests out of
 libtest's own `--report-time` and the slowest binaries out of jato's log.
 It fails past the budget (five minutes: Ben, 2026-11-30, "the test suite
 needs to run in <5 minutes") or where the suite fails — but where the
-machine was too busy for a wall time to mean anything (more than one and
-a half times the cores running, sampled every second: other agents'
-builds here, four evals of 360 threads, headless Chromium), it says so
-plainly, lists what it can, and judges nothing.
+machine was too busy with other work for a wall time to mean anything
+(other agents' builds here, four evals of 360 threads, headless
+Chromium), it says so plainly, lists what it can, and judges nothing.
+
+Busy is what *others* used while the suite ran, never the suite's own
+work: the processors' busy time over the run (/proc/stat), less the time
+of the run's own processes (what it started and waited for:
+RUSAGE_CHILDREN), as cores on average. More than a quarter of the cores
+taken by others voids the judgement; both numbers are printed. (Before
+2026-12-01 it counted every thread running from before its own build, its
+own compilers and tests among them, so in a release's fresh checkout the
+budget was never enforced: DEVLOOP-2. A server a test leaves running
+without waiting for it counts as others': that errs towards judging
+nothing, never towards a false failure.)
 
 It runs before a release, in the release's own job — never per item: an
 item's run is `tools/dev/test-changed`, focused on what changed (Ben,
@@ -25,9 +35,9 @@ Its output is kept under /var/tmp, never /tmp (which is memory).
 """
 import os
 import re
+import resource
 import subprocess
 import sys
-import threading
 import time
 from pathlib import Path
 
@@ -46,28 +56,21 @@ build_log = Path(f"/var/tmp/olo-test-budget-{os.getpid()}.build")
 out = Path(f"/var/tmp/olo-test-budget-{os.getpid()}.out")
 jato_log = Path(f"/var/tmp/olo-test-budget-{os.getpid()}.jato.log")
 before = load()
-# (The load while it runs, every two seconds: jato runs test binaries at
-# once, and each binary's own threads, so a run's first minute is where
-# the machine is asked for the most — and a test that needs its seconds
-# is the one that breaks there.)
 cores = os.cpu_count() or 1
-peak = [float(before.split()[0])]
-peak_running = [0]
-stop = threading.Event()
+ticks = os.sysconf("SC_CLK_TCK")
 
-def sample() -> None:
-    while not stop.wait(1.0):
-        try:
-            fields = Path("/proc/loadavg").read_text().split()
-        except OSError:
-            continue
-        peak[0] = max(peak[0], float(fields[0]))
-        # (What was running *then*, not the minute's average: another
-        # agent's burst decays out of that one long after it ended.)
-        peak_running[0] = max(peak_running[0], int(fields[3].split("/")[0]))
+def machine_busy() -> float:
+    """Seconds every processor together has spent working since boot."""
+    f = Path("/proc/stat").read_text().split("\n", 1)[0].split()
+    # cpu user nice system idle iowait irq softirq steal …
+    return sum(int(f[i]) for i in (1, 2, 3, 6, 7, 8)) / ticks
 
-watcher = threading.Thread(target=sample, daemon=True)
-watcher.start()
+def own_work() -> float:
+    """Seconds of processor the processes this one started (and their own,
+    waited for) have used."""
+    r = resource.getrusage(resource.RUSAGE_CHILDREN)
+    return r.ru_utime + r.ru_stime
+
 # (What it builds is not the suite's time: in a release's fresh checkout
 # that is minutes of compiling, and the budget is about the run.)
 build_began = time.monotonic()
@@ -78,6 +81,8 @@ build = time.monotonic() - build_began
 if built.returncode:
     print(f"test-budget: the test binaries don't build ({build:.1f} s; output {build_log})")
     sys.exit(1)
+# (From here: the build before it is no part of what is measured.)
+busy_began, own_began = machine_busy(), own_work()
 began = time.monotonic()
 with out.open("w") as log:
     run = subprocess.run(
@@ -85,8 +90,9 @@ with out.open("w") as log:
         cwd=repo, env=dict(os.environ, JATO_CACHE_TESTS="0", JATO_LOG=str(jato_log)), stdout=log, stderr=subprocess.STDOUT,
     )
 wall = time.monotonic() - began
-stop.set()
-watcher.join(timeout=5)
+all_cores = (machine_busy() - busy_began) / max(wall, 0.001)
+own_cores = min((own_work() - own_began) / max(wall, 0.001), all_cores)
+others_cores = all_cores - own_cores
 after = load()
 text = out.read_text(errors="replace")
 
@@ -98,7 +104,7 @@ for line in text.splitlines():
 slowest = sorted(((s, v, n) for n, (s, v) in times.items()), reverse=True)[:20]
 failed = sorted(n for n, (_, v) in times.items() if v == "FAILED")
 
-print(f"test-budget: {len(times)} tests, {wall:.1f} s to run (budget {budget} s; {build:.0f} s to build), load {before} -> {after}, running peaked at {peak_running[0]} of {cores} cores")
+print(f"test-budget: {len(times)} tests, {wall:.1f} s to run (budget {budget} s; {build:.0f} s to build), load {before} -> {after}; of {cores} cores the suite used {own_cores:.1f} on average and everything else {others_cores:.1f}")
 print("slowest 20 tests:")
 for secs, verdict, name in slowest:
     print(f"  {secs:7.3f} s  {verdict:<7} {name}")
@@ -116,10 +122,10 @@ if failed:
     print(f"failed ({len(failed)}):")
     for name in failed:
         print(f"  {name}")
-busy = peak_running[0] > cores * 1.5
+busy = others_cores > cores * 0.25
 verdict = []
 if busy:
-    print(f"test-budget: the machine was too busy ({peak_running[0]} running of {cores} cores) for the {budget} s judgement to count; what is above is the tests' and binaries' own times")
+    print(f"test-budget: the machine was too busy with other work ({others_cores:.1f} of {cores} cores, beside the suite's own {own_cores:.1f}) for the {budget} s judgement to count; what is above is the tests' and binaries' own times")
     if not keep:
         out.unlink(missing_ok=True)
         jato_log.unlink(missing_ok=True)
