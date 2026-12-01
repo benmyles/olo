@@ -397,16 +397,7 @@ something nobody here has is in "Blocked", with what it waits for.
      dry run on this host, and a fixture with two helpers whose file
      times disagree with their `built`.
   8i. [x] **BUG-19: `screens_sock::tests::lifecycle_cases_host_order_last_used_debounce_and_install_transition` fails now and then** (the pi builder's BUG-1 runs, 2026-11-30: 2 failures in about 35). **Done 2026-12-01 (bundle 7): the test's own race.** It took "the revision before LastUsed" from the state file as soon as alpha's host was in it, while the write for beta's or gamma's change could still land; the file's revision was then one ahead of what it had read. It waits for the file to be at the service's own revision (every change so far written) before it reads it. 40 runs after: none failed.
-  8b. [ ] **BUG-10: `live_mock_api_concurrent_3_harness_fuzz` fails now
-     and then** (`crates/rex-link/tests/agents_live.rs:944`; the
-     builder's BUG-1 run, 2026-11-30, `/var/tmp/olo-pair/builder/BUG-1/
-     rex-link-tests.txt`): `olo agent approve fz-claude --once` answered
-     "`sa-967b58`'s screen couldn't be read reliably just now: nothing
-     was answered; try again" and the test took that for a failure; the
-     rerun and the baseline passed. Find why the screen couldn't be read
-     (load, a redraw mid-read, the fresh-screen guard) and whether the
-     test or the product is wrong: a caller told "try again" must be
-     able to, and a test of it must not depend on timing.
+  8b. [x] **BUG-10: `live_mock_api_concurrent_3_harness_fuzz` fails now and then** (`crates/rex-link/tests/agents_live.rs`; the builder's BUG-1 run, 2026-11-30): `olo agent approve` answered "screen couldn't be read reliably just now: nothing was answered; try again" and the test took that for a failure. **Done 2026-12-01 (bundle 7): the product's, in two parts.** `approve` read the child's screen once (`look`), where `send` already read again when another reader's look came between (`look_ordered`): with three callers and the watcher reading at once, one look in order wasn't to be had. It reads as `send` does. And "try again" exited 1, as every refusal does, so no caller could tell it from one: both answers exit 75 (`TRY_AGAIN`), the skill says so, and the live test's helper gives a 75 again, as a caller would.
   8a. [ ] **BUG-9: a test session's apps can see this host's real Agent
      Screens** (the QA agent, 2026-11-30, declining to test Agent
      Screens in its `tsession`: the app "would read this host's real
