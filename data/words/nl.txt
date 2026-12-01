@@ -5034,6 +5034,12 @@ Google accepteert de inloggegevens niet meer. Meld u opnieuw aan.
 Google’s coding agent (agy).
 De programmeeragent van Google (agy).
 
+Google’s service doesn’t work through it. Antigravity uses its own sign-in again: restart it if it’s running, and sign in if it asks.
+Googles dienst werkt er niet doorheen. Antigravity gebruikt weer zijn eigen aanmelding: herstart het als het draait, en meld u aan als het daarom vraagt.
+
+Got It
+Begrepen
+
 Got it. Touch the key once more: its light is blinking again.
 Gelukt. Het lampje knippert weer. Raak de sleutel nogmaals aan.
 
@@ -7850,6 +7856,9 @@ Niet verbonden: {}.
 Not enough touches to learn from
 Te weinig aanrakingen om van te leren
 
+Not everything could be put back in the Trash.
+Niet alles kon in de prullenbak worden teruggezet.
+
 Not fixed with the others: it has its own button.
 Wordt niet met de rest opgelost: heeft een eigen knop.
 
@@ -7960,6 +7969,9 @@ De microfoon heeft geen geluid opgevangen.
 
 Nothing can be installed on {} from here: it isn’t reached over SSH.
 Er kan vanaf hier niets op {} worden geïnstalleerd: de host is niet via SSH bereikbaar.
+
+Nothing can be removed from a read-only disk.
+Van een alleen-lezen schijf kan niets worden verwijderd.
 
 Nothing changed: Olo's own model is still in use.
 Niets gewijzigd. Het model van Olo blijft in gebruik.
@@ -8197,6 +8209,12 @@ Olo is up-to-date.
 
 Olo keeps {}{}: their sign-ins, keys and Wi-Fi passwords, opened by your login password.
 Olo bewaart {}{}: inloggegevens, sleutels en wifiwachtwoorden. U ontgrendelt ze met uw aanmeldwachtwoord.
+
+Olo left “{}” and {} more as they are: remove Olo’s part if you don’t want it.
+Olo heeft ‘{}’ en {} meer ongewijzigd gelaten: verwijder Olo’s deel als u het niet wilt.
+
+Olo left “{}” as it is: remove Olo’s part if you don’t want it.
+Olo heeft ‘{}’ ongewijzigd gelaten: verwijder Olo’s deel als u het niet wilt.
 
 Olo looks for a newer release every hour.
 Olo controleert elk uur op een nieuwere versie.
@@ -10857,6 +10875,9 @@ Afgeronde taken tonen
 Show File in Tracker
 Bestand in Tracker tonen
 
+Show Folder
+Map tonen
+
 Show Hidden Files
 Verborgen bestanden tonen
 
@@ -11168,6 +11189,9 @@ Sommige onderdelen worden overgeslagen…
 
 Some of what changed takes effect only once the computer starts again.
 Een deel van de wijzigingen gaat pas in nadat de computer opnieuw is gestart.
+
+Some of what was inside was removed.
+Een deel van de inhoud is verwijderd.
 
 Some room
 Wat ruimte
@@ -11891,6 +11915,9 @@ De Rex-server is niet verbonden.
 The Theme’s Own
 Van het thema
 
+The Token Pool no longer supports Antigravity
+De Token Pool ondersteunt Antigravity niet meer
+
 The Token Pool running on this computer is older: upgrade it first.
 De Token Pool op deze computer is ouder: upgrade deze eerst.
 
@@ -11974,6 +12001,9 @@ De opdracht wordt eenmaal uitgevoerd in de nieuwe kloon. Laat leeg om niets uit 
 
 The computer couldn't be restarted: {}
 De computer herstarten is mislukt: {}
+
+The copy is whole. What stayed is in “{}”.
+De kopie is volledig. Wat achterbleef, staat in ‘{}’.
 
 The day before, at 9 AM
 De dag ervoor om 9.00 uur
@@ -12301,6 +12331,9 @@ De opslag overschrijdt de limiet van {}
 
 The system power profiles service is unavailable.
 De systeemdienst voor energieprofielen is niet beschikbaar.
+
+The system’s reason: {}.
+Reden van het systeem: {}.
 
 The system’s services (updates, indexing) can still run there.
 Systeemdiensten zoals updates en indexering mogen er nog op draaien.
@@ -13694,14 +13727,20 @@ Instellingen per modus
 What You Did
 Uw handelingen
 
-What couldn’t be put back is in “{}”.
-Wat niet teruggezet kon worden, staat in ‘{}’.
+What belongs to another user can’t be removed.
+Wat van een andere gebruiker is, kan niet worden verwijderd.
 
 What does my week look like?
 Hoe ziet mijn week eruit?
 
 What follows them is from an older Olo: Apply to bring it up to date (an administrator's password is asked).
 De dienst die deze instellingen toepast komt uit een oudere Olo-versie. Kies Toepassen om de dienst bij te werken. Hiervoor is een beheerderswachtwoord nodig.
+
+What is in use can’t be removed yet.
+Wat in gebruik is, kan nog niet worden verwijderd.
+
+What is locked against changes can’t be removed.
+Wat tegen wijzigingen is vergrendeld, kan niet worden verwijderd.
 
 What is made from it (shades, edges, text that has to read on it) follows.
 Afgeleide tinten en randen veranderen mee, net als tekst die op deze kleur leesbaar moet blijven.
@@ -15373,9 +15412,6 @@ other: {n} bestanden te kopiëren
 one: {n} film op AirPlay. Klik om te pauzeren of te stoppen.
 other: {n} films op AirPlay. Klik om te pauzeren of te stoppen.
 
-“{}” and {} more stayed in the Trash: {}
-‘{}’ bleef in de Prullenbak, en {} meer: {}
-
 {n} folders couldn’t be read
 one: {n} map kon niet worden gelezen
 other: {n} mappen konden niet worden gelezen
@@ -15652,6 +15688,12 @@ Instellingen voor {}…
 {} and {} more
 {} en nog {}
 
+{} and {} more couldn’t be put back in the Trash. Look in “{}”.
+Niet in de prullenbak teruggezet: {} en {} meer. Kijk in ‘{}’.
+
+{} and {} more stayed in the Trash.
+In de prullenbak gebleven: {} en {} meer.
+
 {} and {} others
 {} en {} anderen
 
@@ -15720,6 +15762,9 @@ maximaal {} cd/m², {} over het hele scherm
 
 {} couldn’t be cloned: {}
 {} kon niet worden gekloond: {}
+
+{} couldn’t be put back in the Trash. Look in “{}”.
+Niet in de prullenbak teruggezet: {}. Kijk in ‘{}’.
 
 {} couldn’t be unpacked.
 {} kon niet worden uitgepakt.
@@ -16135,6 +16180,9 @@ Profiel {} · niet actief: {}
 {} starting in about {} minutes
 {} begint over ongeveer {} minuten
 
+{} stayed in the Trash.
+In de prullenbak gebleven: {}.
+
 {} steps in the last minute (a wheel's notches, a touchpad's moves)
 {} stappen in de afgelopen minuut (wielstappen of touchpadbewegingen)
 
@@ -16197,6 +16245,9 @@ meestal {}, {} op het 99e percentiel, langste {} ({} metingen in de afgelopen mi
 
 {} was added.
 {} is toegevoegd.
+
+{} was moved, but part of the original stayed behind.
+{} is verplaatst, maar een deel van het origineel is achtergebleven.
 
 {} was removed.
 {} is verwijderd.
@@ -16519,6 +16570,9 @@ De pakketbeheerder van {} controleerde de pakketbron van Rex toen dit venster op
 “[{}]” isn’t a repository’s id.
 ‘[{}]’ is geen geldige pakketbron-ID.
 
+“{}”
+‘{}’
+
 “{}” and {n} more are still running in them, and stop.
 one: ‘{}’ en nog {n} programma zijn daarin actief en worden gestopt.
 other: ‘{}’ en nog {n} programma’s zijn daarin actief en worden gestopt.
@@ -16688,12 +16742,6 @@ Ongeldige begintijd ‘{}’. Probeer 14:30 of 2:30 PM.
 
 “{}” repeats. Delete only this one, or every one of them?
 ‘{}’ wordt herhaald. Alleen deze afspraak verwijderen of de hele reeks?
-
-“{}” stayed in the Trash: {}
-‘{}’ bleef in de Prullenbak: {}
-
-“{}” stayed in the Trash: {} (some of what was in it went)
-‘{}’ bleef in de Prullenbak: {} (een deel van de inhoud is al weg)
 
 “{}” wants to pair with this computer.
 ‘{}’ wil koppelen met deze computer.

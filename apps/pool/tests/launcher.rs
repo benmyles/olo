@@ -47,7 +47,6 @@ fn launcher(dir: &Path) -> Command {
         .env("PATH", "/usr/bin:/bin")
         .env("HOME", "/home/sam")
         .env("HTTPS_PROXY", "http://127.0.0.1:17892")
-        .env("AGY_CA_CERT", "/home/sam/.config/olo/pool-agy-ca.pem")
         .env("HTTP_PROXY", "http://sam:secret@proxy.corp.example:3128")
         .env("GEMINI_API_KEY", "not-a-key");
     c
@@ -65,23 +64,21 @@ fn the_launcher_sets_the_clients_environment_and_follows_it() {
         ["DBUS_SESSION_BUS_ADDRESS", "unix:path=/run/user/1000/bus"],
         ["BROWSER", null]
     ]);
-    let spec = serde_json::json!({"provider": "agy", "program": "/bin/sh", "args": ["-c", "env -0 > \"$HOME/env\"; exit 3"], "pools": ["http://127.0.0.1:17892"], "person": person});
+    let spec = serde_json::json!({"provider": "claude", "program": "/bin/sh", "args": ["-c", "env -0 > \"$CLAUDE_CONFIG_DIR/env\"; exit 3"], "pools": ["http://127.0.0.1:17892"], "person": person});
     let (_s, dir) = prepared("env", spec);
     let status = launcher(&dir).status().unwrap();
     assert_eq!(status.code(), Some(3), "the client's exit isn't the launcher's");
     let env: HashMap<String, String> =
         std::fs::read(dir.join("env")).unwrap().split(|b| *b == 0).filter_map(|kv| std::str::from_utf8(kv).ok()?.split_once('=').map(|(k, v)| (k.to_owned(), v.to_owned()))).collect();
     let d = dir.display().to_string();
-    assert_eq!(env["HOME"], d);
-    assert_eq!(env["PATH"], format!("{d}/bin:/usr/bin:/bin"));
-    assert_eq!(env["DBUS_SESSION_BUS_ADDRESS"], format!("unix:path={d}/no-dbus"));
-    // The pool's own proxy and certificate, and an API key, taken away;
-    // the person's own proxy kept.
-    for gone in ["HTTPS_PROXY", "AGY_CA_CERT", "GEMINI_API_KEY"] {
-        assert!(!env.contains_key(gone), "{gone} reached the client");
-    }
+    assert_eq!(env["HOME"], "/home/sam", "the person's own home");
+    assert_eq!(env["CLAUDE_CONFIG_DIR"], d, "its sign-in's folder");
+    assert_eq!(env["PATH"], "/usr/bin:/bin");
+    // (The person's own environment as the launcher was given it: Claude
+    // Code's sign-in is pointed at the pool by its settings, not by
+    // anything here.)
+    assert_eq!(env["HTTPS_PROXY"], "http://127.0.0.1:17892");
     assert_eq!(env["HTTP_PROXY"], "http://sam:secret@proxy.corp.example:3128");
-    assert!(env["OLO_POOL_OPENER_ENV"].contains("\"HOME\":\"/home/sam\""), "{}", env["OLO_POOL_OPENER_ENV"]);
     // It said who it was, for the pool to follow.
     let said = std::fs::read_to_string(dir.join(".launched")).unwrap();
     assert_eq!(said.split_whitespace().count(), 2, "{said}");

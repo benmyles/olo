@@ -669,6 +669,11 @@ pub fn prepare_sign_in(p: Provider, dir: &Path, proxy_port: u16) -> Result<(), S
 /// `own` says it.
 fn prepare_sign_in_with(p: Provider, dir: &Path, proxy_port: u16, exe: &Path, agy: impl FnOnce() -> Option<PathBuf>, own: &dyn Fn(&str) -> Option<std::ffi::OsString>) -> Result<(), String> {
     use std::os::unix::fs::DirBuilderExt;
+    // (The pool serves Claude Code and Codex: there is no Antigravity
+    // sign-in to begin.)
+    if !p.is_served() {
+        return Err(format!("The Token Pool doesn’t serve {}.", p.client()));
+    }
     let agy = match p {
         Provider::Antigravity => Some(agy().ok_or("Antigravity’s agy isn’t installed here (on your PATH or in ~/.local/bin).")?),
         Provider::Claude | Provider::Codex => None,
@@ -1339,14 +1344,11 @@ mod tests {
             assert!(!d.join("bin/xdg-open").exists(), "an opener made for {p:?}");
             assert!(d.join("launch.json").exists());
         }
-        let agy = || Some(PathBuf::from(SAMS_AGY));
+        // (Antigravity's sign-in isn't begun at all: the pool doesn't serve
+        // it.)
         let d = s.path().join("olo-pool-signin-ag");
         std::fs::create_dir(&d).unwrap();
-        assert_eq!(prepare_sign_in_with(Provider::Antigravity, &d, 17892, &exe, agy, &refused).unwrap_err(), "Your BROWSER isn’t text, so a sign-in couldn’t give it back to your browser.");
-        assert!(prepare_sign_in_with(Provider::Antigravity, &d, 17892, &exe, || None, &none).unwrap_err().starts_with("Antigravity’s agy isn’t installed here"));
-        prepare_sign_in_with(Provider::Antigravity, &d, 17892, &exe, agy, &none).unwrap();
-        // Its sign-in's folder made, to be watched from the start.
-        assert!(d.join(".gemini/antigravity-cli").is_dir());
+        assert_eq!(prepare_sign_in_with(Provider::Antigravity, &d, 17892, &exe, || Some(PathBuf::from(SAMS_AGY)), &none).unwrap_err(), "The Token Pool doesn’t serve Antigravity.");
     }
 
     #[test]
@@ -1379,8 +1381,7 @@ mod tests {
         // Token Pool's own program, from its process.
         let mine = s.path().join("olo-pool-signin-mine");
         std::fs::create_dir(&mine).unwrap();
-        let own = |k: &str| (k == "PATH").then(|| std::ffi::OsString::from("/usr/bin"));
-        prepare_sign_in_with(Provider::Antigravity, &mine, 17892, &std::env::current_exe().unwrap(), || Some(PathBuf::from(SAMS_AGY)), &own).unwrap();
+        make_links(&mine, &std::env::current_exe().unwrap(), true).unwrap();
         assert_eq!(std::fs::read_link(mine.join("bin/xdg-open")).unwrap(), std::env::current_exe().unwrap());
     }
 
@@ -1467,158 +1468,6 @@ mod tests {
         let more = carrier.replacen('{', r#"{"LD_PRELOAD":"/tmp/x.so","#, 1);
         let o = opening(Some(&more), &[url.to_owned()]).unwrap();
         assert!(o.env.iter().all(|(k, _)| PERSON.contains(&k.as_str()) || k == OPENER_ENV), "{:?}", o.env);
-    }
-
-    /// The bus a D-Bus client of agy's (godbus) uses with `env`: the
-    /// address given, unless it's empty (or "autolaunch:"), and then the
-    /// one it finds, which is the session's (at `/run/user/UID/bus` for
-    /// godbus; `$XDG_RUNTIME_DIR/bus` stands in for it here).
-    fn godbus_finds(env: &std::collections::HashMap<String, String>) -> PathBuf {
-        match env.get("DBUS_SESSION_BUS_ADDRESS").map(String::as_str) {
-            Some(a) if !a.is_empty() && a != "autolaunch:" => PathBuf::from(a.strip_prefix("unix:path=").expect("a unix:path address")),
-            _ => Path::new(&env["XDG_RUNTIME_DIR"]).join("bus"),
-        }
-    }
-
-    /// What a stand-in wrote of its environment (`env -0`).
-    fn env_in(file: &Path) -> std::collections::HashMap<String, String> {
-        std::fs::read(file).unwrap().split(|b| *b == 0).filter_map(|kv| std::str::from_utf8(kv).ok()?.split_once('=').map(|(k, v)| (k.to_owned(), v.to_owned()))).collect()
-    }
-
-    /// The sign-in command run as Terminal runs it (through `/usr/bin/env`,
-    /// from an environment with the session's bus, keyring and the pool's
-    /// proxy in it), agy a stand-in that writes down what it was given and
-    /// opens its sign-in page as agy does (`xdg-open URL`, found on PATH):
-    /// it has a home of its own and none of those, so the session's bus (a
-    /// stand-in listening at `$XDG_RUNTIME_DIR/bus`) is never reached, and
-    /// the page goes to its opener (a stand-in for Token Pool) with the
-    /// person's own environment to give back; then the token agy writes
-    /// there as it finishes, read once it's whole.
-    #[test]
-    fn agy_sign_in_never_reaches_the_sessions_bus() {
-        use std::os::unix::{fs::PermissionsExt as _, net::UnixListener};
-        let s = scratch("agy-apart");
-        let run = s.path().join("run");
-        let bin = s.path().join("bin");
-        for d in [&run, &bin] {
-            std::fs::create_dir_all(d).unwrap();
-        }
-        let session_bus = UnixListener::bind(run.join("bus")).unwrap();
-        session_bus.set_nonblocking(true).unwrap();
-        let (given, opened) = (s.path().join("given"), s.path().join("opened"));
-        let page = "https://accounts.google.com/o/oauth2/auth?access_type=offline&client_id=x";
-        let script = |path: &Path, body: &str| {
-            std::fs::write(path, format!("#!/bin/sh\n{body}\n")).unwrap();
-            std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
-        };
-        script(&bin.join("agy"), &format!("/usr/bin/env -0 > \"$OLO_TEST_GIVEN\"\nexec xdg-open '{page}'"));
-        // (Token Pool's stand-in: what it was started as, with what.)
-        let token_pool = s.path().join("olo-pool");
-        script(&token_pool, "printf '%s\\n' \"$0\" \"$@\" > \"$OLO_TEST_OPENED.args\"\nexec /usr/bin/env -0 > \"$OLO_TEST_OPENED\"");
-        let dir = run.join("olo-pool-signin-test");
-        std::os::unix::fs::DirBuilderExt::mode(&mut std::fs::DirBuilder::new(), 0o700).create(&dir).unwrap();
-
-        let person = s.path().join("person");
-        let path = format!("{}:/usr/bin:/bin", bin.display());
-        let theirs: Vec<(&str, Option<String>)> = PERSON
-            .iter()
-            .map(|&k| {
-                let v = match k {
-                    "PATH" => Some(path.clone()),
-                    "HOME" => Some(person.display().to_string()),
-                    "DBUS_SESSION_BUS_ADDRESS" => Some(format!("unix:path={}", run.join("bus").display())),
-                    _ => None,
-                };
-                (k, v)
-            })
-            .collect();
-        // Terminal's environment, as the launcher has it: the person's, the
-        // pool's proxy and certificate in it, and a company's own.
-        let terminal: Vec<(std::ffi::OsString, std::ffi::OsString)> = [
-            ("PATH", path.clone()),
-            ("HOME", person.display().to_string()),
-            ("XDG_RUNTIME_DIR", run.display().to_string()),
-            ("XDG_STATE_HOME", person.join(".local/state").display().to_string()),
-            ("WAYLAND_DISPLAY", "wayland-test".to_owned()),
-            ("DBUS_SESSION_BUS_ADDRESS", format!("unix:path={}", run.join("bus").display())),
-            // (Terminal's own opener, olo-open, which would open the page
-            // in agy's home.)
-            ("BROWSER", run.join("olo-terminal-bin-wayland-test/xdg-open").display().to_string()),
-            ("GNOME_KEYRING_CONTROL", run.join("keyring").display().to_string()),
-            ("HTTPS_PROXY", "http://127.0.0.1:17892".to_owned()),
-            ("https_proxy", "http://127.0.0.1:17892".to_owned()),
-            ("AGY_CA_CERT", "/home/sam/.config/olo/pool-agy-ca.pem".to_owned()),
-            ("GEMINI_API_KEY", "not-a-key".to_owned()),
-            ("AGY_ADC_AUTH", "1".to_owned()),
-            ("HTTP_PROXY", "http://sam:secret@proxy.corp.example:3128".to_owned()),
-            ("SSL_CERT_FILE", "/etc/pki/corp/ca.pem".to_owned()),
-            ("OLO_TEST_GIVEN", given.display().to_string()),
-            ("OLO_TEST_OPENED", opened.display().to_string()),
-        ]
-        .into_iter()
-        .map(|(k, v)| (k.into(), v.into()))
-        .collect();
-        // (The pool's own environment, the session's: the person's `PERSON`.)
-        let pools_env = |k: &str| theirs.iter().find(|(n, _)| *n == k).and_then(|(_, v)| v.clone()).map(std::ffi::OsString::from);
-        prepare_sign_in_with(Provider::Antigravity, &dir, 17892, &token_pool, || Some(bin.join("agy")), &pools_env).unwrap();
-        // Terminal is given the launcher (Token Pool) and the directory.
-        let cmd = sign_in_command(&dir);
-        assert_eq!((std::fs::read_link(&cmd[0]).unwrap(), cmd[1].as_str()), (token_pool.clone(), dir.to_str().unwrap()));
-        // What the launcher runs there, as it runs it.
-        let (_, mut agy) = crate::signin::command(&dir, &terminal).unwrap();
-        assert!(agy.status().unwrap().success());
-        let env = env_in(&given);
-        let d = dir.display().to_string();
-        assert_eq!(env["HOME"], d);
-        for (k, sub) in [("XDG_CONFIG_HOME", ".config"), ("XDG_DATA_HOME", ".local/share"), ("XDG_CACHE_HOME", ".cache"), ("XDG_STATE_HOME", ".local/state")] {
-            assert_eq!(env[k], format!("{d}/{sub}"));
-        }
-        for v in ["GNOME_KEYRING_CONTROL", "HTTPS_PROXY", "https_proxy", "AGY_CA_CERT", "GEMINI_API_KEY", "AGY_ADC_AUTH"] {
-            assert!(!env.contains_key(v), "{v} reached agy");
-        }
-        // The person's own proxy and certificates, a company's, reach it
-        // (Astra's review, 2026-11-28: every one was taken away).
-        assert_eq!((env["HTTP_PROXY"].as_str(), env["SSL_CERT_FILE"].as_str()), ("http://sam:secret@proxy.corp.example:3128", "/etc/pki/corp/ca.pem"));
-        assert_eq!((env["WAYLAND_DISPLAY"].as_str(), env["XDG_RUNTIME_DIR"].as_str()), ("wayland-test", run.to_str().unwrap()));
-        assert_eq!(env["PATH"], format!("{d}/bin:{path}"));
-        assert_eq!(env["BROWSER"], format!("{d}/bin/xdg-open"), "Terminal's opener reached agy");
-
-        // The page went to the opener, first on its PATH, which has what
-        // puts the person's own back (`opening`).
-        let args = std::fs::read_to_string(format!("{}.args", opened.display())).unwrap();
-        assert_eq!(args, format!("{d}/bin/xdg-open\n{page}\n"));
-        let opener = env_in(&opened);
-        let back = opening(opener.get(OPENER_ENV).map(String::as_str), &[page.to_owned()]).unwrap();
-        let want: Vec<(String, Option<String>)> = theirs.iter().map(|(k, v)| ((*k).to_owned(), v.clone())).chain([(OPENER_ENV.to_owned(), None)]).collect();
-        assert_eq!(back.env, want);
-        // And the browser it opens the page in has the person's own proxy
-        // and certificates (from agy, as it was given them), never the
-        // pool's.
-        assert_eq!((opener["HTTP_PROXY"].as_str(), opener["SSL_CERT_FILE"].as_str()), ("http://sam:secret@proxy.corp.example:3128", "/etc/pki/corp/ca.pem"));
-        assert!(!opener.contains_key("HTTPS_PROXY") && !opener.contains_key("AGY_CA_CERT"));
-
-        // The bus agy's D-Bus would use: none that's there, in its own
-        // directory; the session's never asked.
-        let bus = godbus_finds(&env);
-        assert_eq!(bus, dir.join(NO_BUS));
-        assert_eq!(std::os::unix::net::UnixStream::connect(&bus).unwrap_err().kind(), std::io::ErrorKind::NotFound);
-        assert_eq!(session_bus.accept().unwrap_err().kind(), std::io::ErrorKind::WouldBlock, "the session's bus was reached");
-        // (As the command was before: the empty address found the session's.)
-        let before: std::collections::HashMap<String, String> = [("DBUS_SESSION_BUS_ADDRESS", ""), ("XDG_RUNTIME_DIR", run.to_str().unwrap())].map(|(k, v)| (k.to_owned(), v.to_owned())).into();
-        assert_eq!(godbus_finds(&before), run.join("bus"));
-
-        // agy signing in writes its file there: not read while it's
-        // half-written, read once it's whole.
-        let agy_data = dir.join(".gemini/antigravity-cli");
-        assert_eq!(read_separate(Provider::Antigravity, &dir).unwrap_err(), Unread::NotYet(NO_SIGN_IN.to_owned()));
-        let token = agy_token("ya29.new", "new@example.com");
-        agy_file(&agy_data, &token[..token.len() / 2]);
-        assert!(read_separate(Provider::Antigravity, &dir).unwrap_err().text().ends_with("isn’t a sign-in this version understands."));
-        agy_file(&agy_data, &token);
-        let found = read_separate(Provider::Antigravity, &dir).unwrap();
-        assert_eq!((found.credential.access.as_str(), found.email.as_deref()), ("ya29.new", Some("new@example.com")));
-        discard_beneath(&dir, &run);
-        assert!(!dir.exists());
     }
 
     /// Antigravity's sign-in read from a real keyring through the

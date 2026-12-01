@@ -50,11 +50,16 @@ fn main() -> std::process::ExitCode {
         }
         Some("put-back") => {
             let mut ok = true;
-            for p in Provider::ALL {
+            for p in Provider::SERVED {
                 if let Err(e) = clients::put_back(p) {
                     eprintln!("olo-pool-host: {e}");
                     ok = false;
                 }
+            }
+            // (Antigravity's own setup, as builds that served it left it.)
+            if let Err(e) = clients::retire_agy() {
+                eprintln!("olo-pool-host: {e}");
+                ok = false;
             }
             if ok { std::process::ExitCode::SUCCESS } else { std::process::ExitCode::FAILURE }
         }
@@ -163,6 +168,19 @@ fn serve() -> std::process::ExitCode {
         libc::sigaddset(&mut signals, libc::SIGINT);
         libc::pthread_sigmask(libc::SIG_BLOCK, &signals, std::ptr::null_mut());
     }
+    // (Antigravity's own setup put back, as builds that served it left it
+    // pointed here: the host serves it no more either.)
+    match clients::retire_agy() {
+        Ok(r) => {
+            if (r.removed || !r.left.is_empty())
+                && let Err(e) = olo_token_pool::notice::AgyNotice::note(r.left)
+            {
+                tracing::warn!("pool: {e}");
+            }
+        }
+        Err(e) => tracing::warn!("pool: putting Antigravity’s setup back: {e}"),
+    }
+    olo_token_pool::notice::AgyNotice::log_once();
     let shared = gateway::Shared::launch(gateway::port(), || {});
     shared.set_hosted();
     if let Some(why) = shared.pool.lock().unwrap().error.clone().filter(|e| e.starts_with("Can’t listen")) {
@@ -178,24 +196,15 @@ fn serve() -> std::process::ExitCode {
     // themselves send them (without a capture, Anthropic refuses cedar_ember
     // reads as the wrong surface).
     olo_token_pool::capture::follow(shared.clone(), std::time::Duration::from_secs(15));
-    // Claude Code, Codex and Antigravity on this host use the pool (their
-    // settings as they were are kept, for `put-back`), and Codex's daemon,
-    // which outlives its windows, is kept on them.
-    // Wait for CA + TLS proxy initialization before pointing clients, and only
-    // point providers whose proxy path initialized cleanly (so a companion-CA
-    // write error never leaves Antigravity pointed at a missing cert while
-    // Claude Code and Codex keep working).
+    // Claude Code and Codex on this host use the pool (their settings as
+    // they were are kept, for `put-back`), and Codex's daemon, which
+    // outlives its windows, is kept on them.
+    // Wait for CA + TLS proxy initialization before pointing clients.
     let ready = shared.wait_proxy_ready(std::time::Duration::from_secs(10));
     let proxy = intercept::port();
     let point_clients = |ready: &gateway::ProxyReady| {
-        if let Some(why) = &ready.agy_error {
-            eprintln!("olo-pool-host: Antigravity proxy unavailable: {why}");
-        }
         if ready.proxy_ok {
-            for p in Provider::ALL {
-                if p == Provider::Antigravity && !ready.agy_ok {
-                    continue;
-                }
+            for p in Provider::SERVED {
                 if !clients::pointed(p, proxy)
                     && let Err(e) = clients::set(p, true, proxy)
                 {
@@ -215,14 +224,8 @@ fn serve() -> std::process::ExitCode {
         let _ = std::thread::Builder::new().name("pool-host-clients".into()).spawn(move || {
             let later = s.wait_proxy_ready(std::time::Duration::from_secs(300));
             if later.finished {
-                if let Some(why) = &later.agy_error {
-                    eprintln!("olo-pool-host: Antigravity proxy unavailable: {why}");
-                }
                 if later.proxy_ok {
-                    for p in Provider::ALL {
-                        if p == Provider::Antigravity && !later.agy_ok {
-                            continue;
-                        }
+                    for p in Provider::SERVED {
                         if !clients::pointed(p, proxy)
                             && let Err(e) = clients::set(p, true, proxy)
                         {

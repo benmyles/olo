@@ -5011,6 +5011,12 @@ Google이 기존 로그인을 허용하지 않습니다. 다시 로그인하세�
 Google’s coding agent (agy).
 Google의 코딩 에이전트(agy)입니다.
 
+Google’s service doesn’t work through it. Antigravity uses its own sign-in again: restart it if it’s running, and sign in if it asks.
+Google의 서비스는 이를 거치지 않습니다. Antigravity는 다시 자체 로그인을 사용합니다. 실행 중이면 다시 시작하고, 요청하면 로그인하세요.
+
+Got It
+확인
+
 Got it. Touch the key once more: its light is blinking again.
 확인했습니다. 표시등이 다시 깜박이면 키를 한 번 더 터치하세요.
 
@@ -7822,6 +7828,9 @@ Not connected: {}.
 Not enough touches to learn from
 학습에 필요한 터치가 부족합니다
 
+Not everything could be put back in the Trash.
+모든 항목을 휴지통에 되돌리지는 못했습니다.
+
 Not fixed with the others: it has its own button.
 다른 항목과 함께 설정되지 않으며 자체 버튼으로 관리합니다.
 
@@ -7932,6 +7941,9 @@ Nothing came from the microphone.
 
 Nothing can be installed on {} from here: it isn’t reached over SSH.
 {}에는 SSH로 연결되지 않아 여기서 아무것도 설치할 수 없습니다.
+
+Nothing can be removed from a read-only disk.
+읽기 전용 디스크에서는 아무것도 제거할 수 없습니다.
 
 Nothing changed: Olo's own model is still in use.
 변경 사항이 없습니다. Olo 기본 모델을 계속 사용합니다.
@@ -8169,6 +8181,12 @@ Olo가 최신 상태입니다.
 
 Olo keeps {}{}: their sign-ins, keys and Wi-Fi passwords, opened by your login password.
 Olo가 {}{}의 로그인 정보, 키, Wi-Fi 암호를 보관합니다. 로그인 암호로 잠금을 해제합니다.
+
+Olo left “{}” and {} more as they are: remove Olo’s part if you don’t want it.
+Olo가 ‘{}’과(와) 다른 {}개를 그대로 두었습니다. 원하지 않으면 Olo 부분을 제거하세요.
+
+Olo left “{}” as it is: remove Olo’s part if you don’t want it.
+Olo가 ‘{}’을(를) 그대로 두었습니다. 원하지 않으면 Olo 부분을 제거하세요.
 
 Olo looks for a newer release every hour.
 Olo가 매시간 새 릴리스를 확인합니다.
@@ -10825,6 +10843,9 @@ Show Done
 Show File in Tracker
 Tracker에서 파일 보기
 
+Show Folder
+폴더 보기
+
 Show Hidden Files
 숨긴 파일 표시
 
@@ -11136,6 +11157,9 @@ Some items are left out…
 
 Some of what changed takes effect only once the computer starts again.
 일부 변경 사항은 컴퓨터를 다시 시작한 뒤 적용됩니다.
+
+Some of what was inside was removed.
+안에 있던 일부는 제거되었습니다.
 
 Some room
 적당한 여백
@@ -11857,6 +11881,9 @@ Rex 서버가 연결되어 있지 않습니다.
 The Theme’s Own
 테마 기본값
 
+The Token Pool no longer supports Antigravity
+Token Pool은 더 이상 Antigravity를 지원하지 않습니다
+
 The Token Pool running on this computer is older: upgrade it first.
 이 컴퓨터에서 실행 중인 Token Pool이 이전 버전입니다. 먼저 업그레이드하세요.
 
@@ -11940,6 +11967,9 @@ The command runs once, in the new clone. Leave it empty for none.
 
 The computer couldn't be restarted: {}
 컴퓨터를 다시 시작할 수 없습니다: {}
+
+The copy is whole. What stayed is in “{}”.
+복사본은 온전합니다. 남은 항목은 ‘{}’에 있습니다.
 
 The day before, at 9 AM
 하루 전 오전 9시
@@ -12267,6 +12297,9 @@ The store is over its {} limit
 
 The system power profiles service is unavailable.
 시스템 전원 프로필 서비스를 사용할 수 없습니다.
+
+The system’s reason: {}.
+시스템이 밝힌 이유: {}.
 
 The system’s services (updates, indexing) can still run there.
 업데이트, 색인 등 시스템 서비스는 이 코어에서 계속 실행될 수 있습니다.
@@ -13660,14 +13693,20 @@ What Each Mode Sets
 What You Did
 작업 기록
 
-What couldn’t be put back is in “{}”.
-되돌리지 못한 항목은 ‘{}’에 있습니다.
+What belongs to another user can’t be removed.
+다른 사용자의 항목은 제거할 수 없습니다.
 
 What does my week look like?
 이번 주 일정은 어떻게 되나요?
 
 What follows them is from an older Olo: Apply to bring it up to date (an administrator's password is asked).
 모드를 따르는 설정이 이전 Olo 버전의 것입니다. ‘적용’을 누르면 최신으로 바꿉니다. 관리자 암호가 필요합니다.
+
+What is in use can’t be removed yet.
+사용 중인 항목은 아직 제거할 수 없습니다.
+
+What is locked against changes can’t be removed.
+변경할 수 없도록 잠긴 항목은 제거할 수 없습니다.
 
 What is made from it (shades, edges, text that has to read on it) follows.
 이를 바탕으로 만든 음영, 테두리, 그 위에 읽기 좋게 표시할 글자색도 함께 바뀝니다.
@@ -15298,9 +15337,6 @@ other: 복사할 파일 {n}개
 {n} films playing on AirPlay receivers. Click to pause or stop them.
 other: AirPlay 수신기에서 동영상 {n}개를 재생 중입니다. 클릭해 일시 정지하거나 중지하세요.
 
-“{}” and {} more stayed in the Trash: {}
-‘{}’ 항목이 휴지통에 남았습니다. 그 밖에 {}개: {}
-
 {n} folders couldn’t be read
 other: 폴더 {n}개를 읽을 수 없음
 
@@ -15535,6 +15571,12 @@ other: {n}주
 {} and {} more
 {} 외 {}개
 
+{} and {} more couldn’t be put back in the Trash. Look in “{}”.
+휴지통에 되돌리지 못했습니다: {} 외 {}개. ‘{}’을(를) 확인하세요.
+
+{} and {} more stayed in the Trash.
+휴지통에 남았습니다: {} 외 {}개.
+
 {} and {} others
 {} 외 {}개
 
@@ -15603,6 +15645,9 @@ other: {n}주
 
 {} couldn’t be cloned: {}
 {} 복제 실패: {}
+
+{} couldn’t be put back in the Trash. Look in “{}”.
+휴지통에 되돌리지 못했습니다: {}. ‘{}’을(를) 확인하세요.
 
 {} couldn’t be unpacked.
 {} 압축을 풀 수 없습니다.
@@ -16018,6 +16063,9 @@ Olo 문구 {1}개 중 {0}개가 {2}(으)로 제공됩니다. 나머지는 영어
 {} starting in about {} minutes
 약 {1}분 뒤 {0} 시작
 
+{} stayed in the Trash.
+휴지통에 남았습니다: {}.
+
 {} steps in the last minute (a wheel's notches, a touchpad's moves)
 지난 1분간 {}단계 (휠 눈금 또는 터치패드 움직임)
 
@@ -16080,6 +16128,9 @@ Olo 문구 {1}개 중 {0}개가 {2}(으)로 제공됩니다. 나머지는 영어
 
 {} was added.
 {} 추가됨.
+
+{} was moved, but part of the original stayed behind.
+{} 항목을 옮겼지만 원본의 일부가 남았습니다.
 
 {} was removed.
 {} 제거됨.
@@ -16402,6 +16453,9 @@ RAM의 {}%
 “[{}]” isn’t a repository’s id.
 ‘[{}]’은 저장소 ID 형식이 아닙니다.
 
+“{}”
+‘{}’
+
 “{}” and {n} more are still running in them, and stop.
 other: ‘{}’ 외 {n}개가 아직 실행 중이며 중지됩니다.
 
@@ -16569,12 +16623,6 @@ Tracker에서 ‘{}’ 항목을 표시할 수 없습니다. {}
 
 “{}” repeats. Delete only this one, or every one of them?
 ‘{}’ 일정이 반복됩니다. 이번 일정만 삭제할까요, 모두 삭제할까요?
-
-“{}” stayed in the Trash: {}
-‘{}’ 항목이 휴지통에 남았습니다: {}
-
-“{}” stayed in the Trash: {} (some of what was in it went)
-‘{}’ 항목이 휴지통에 남았습니다: {} (내용 일부는 이미 삭제되었습니다)
 
 “{}” wants to pair with this computer.
 ‘{}’에서 이 컴퓨터와 페어링을 요청합니다.

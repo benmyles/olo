@@ -5011,6 +5011,12 @@ Google 不再接受现有的登录凭据，请重新登录。
 Google’s coding agent (agy).
 Google 的编程智能体（agy）。
 
+Google’s service doesn’t work through it. Antigravity uses its own sign-in again: restart it if it’s running, and sign in if it asks.
+Google 的服务无法通过它工作。Antigravity 重新使用自己的登录：如果它正在运行，请重新启动，并在需要时登录。
+
+Got It
+知道了
+
 Got it. Touch the key once more: its light is blinking again.
 已确认。密钥指示灯又开始闪烁了，请再触摸一次。
 
@@ -7822,6 +7828,9 @@ Not connected: {}.
 Not enough touches to learn from
 触摸样本不足
 
+Not everything could be put back in the Trash.
+并非所有内容都能放回废纸篓。
+
 Not fixed with the others: it has its own button.
 不会随其他项一并修复，请使用其单独按钮。
 
@@ -7932,6 +7941,9 @@ Nothing came from the microphone.
 
 Nothing can be installed on {} from here: it isn’t reached over SSH.
 无法从这里在 {} 上安装任何内容，因为它未通过 SSH 连接。
+
+Nothing can be removed from a read-only disk.
+无法从只读磁盘中移除任何内容。
 
 Nothing changed: Olo's own model is still in use.
 未作更改，仍在使用 Olo 自带的模型。
@@ -8169,6 +8181,12 @@ Olo 已是最新版本。
 
 Olo keeps {}{}: their sign-ins, keys and Wi-Fi passwords, opened by your login password.
 Olo 保存着{}{}的登录凭据、密钥和 Wi-Fi 密码，可用登录密码解锁。
+
+Olo left “{}” and {} more as they are: remove Olo’s part if you don’t want it.
+Olo 保留了“{}”和另外 {} 个原样：如果不需要 Olo 的部分，请自行删除。
+
+Olo left “{}” as it is: remove Olo’s part if you don’t want it.
+Olo 保留了“{}”原样：如果不需要 Olo 的部分，请自行删除。
 
 Olo looks for a newer release every hour.
 Olo 每小时检查一次新版本。
@@ -10825,6 +10843,9 @@ Show Done
 Show File in Tracker
 在 Tracker 中显示文件
 
+Show Folder
+显示文件夹
+
 Show Hidden Files
 显示隐藏文件
 
@@ -11136,6 +11157,9 @@ Some items are left out…
 
 Some of what changed takes effect only once the computer starts again.
 部分更改需要重启电脑才能生效。
+
+Some of what was inside was removed.
+其中的部分内容已被移除。
 
 Some room
 适量留白
@@ -11857,6 +11881,9 @@ Rex 服务器未连接。
 The Theme’s Own
 主题默认值
 
+The Token Pool no longer supports Antigravity
+Token Pool 不再支持 Antigravity
+
 The Token Pool running on this computer is older: upgrade it first.
 本机运行的 Token Pool 版本较旧，请先升级。
 
@@ -11940,6 +11967,9 @@ The command runs once, in the new clone. Leave it empty for none.
 
 The computer couldn't be restarted: {}
 无法重启电脑：{}
+
+The copy is whole. What stayed is in “{}”.
+副本是完整的。留下的内容在“{}”中。
 
 The day before, at 9 AM
 前一天上午 9 点
@@ -12267,6 +12297,9 @@ The store is over its {} limit
 
 The system power profiles service is unavailable.
 系统电源配置服务不可用。
+
+The system’s reason: {}.
+系统给出的原因：{}。
 
 The system’s services (updates, indexing) can still run there.
 更新、索引等系统服务仍可在此核心上运行。
@@ -13660,14 +13693,20 @@ What Each Mode Sets
 What You Did
 操作记录
 
-What couldn’t be put back is in “{}”.
-无法放回的内容在“{}”中。
+What belongs to another user can’t be removed.
+属于其他用户的内容无法移除。
 
 What does my week look like?
 这周有什么安排？
 
 What follows them is from an older Olo: Apply to bring it up to date (an administrator's password is asked).
 当前用于应用这些模式的配置来自旧版 Olo。点击“应用”即可更新，需要管理员密码。
+
+What is in use can’t be removed yet.
+正在使用的内容暂时无法移除。
+
+What is locked against changes can’t be removed.
+已锁定、不可更改的内容无法移除。
 
 What is made from it (shades, edges, text that has to read on it) follows.
 由此生成的色调、边缘和叠加其上的可读文字颜色也会随之调整。
@@ -15298,9 +15337,6 @@ other: 待复制 {n} 个文件
 {n} films playing on AirPlay receivers. Click to pause or stop them.
 other: AirPlay 接收器正在播放 {n} 部影片。点击暂停或停止。
 
-“{}” and {} more stayed in the Trash: {}
-“{}”留在了回收站，另有 {} 个：{}
-
 {n} folders couldn’t be read
 other: 有 {n} 个文件夹无法读取
 
@@ -15535,6 +15571,12 @@ other: {n} 周
 {} and {} more
 {}，另有 {} 项
 
+{} and {} more couldn’t be put back in the Trash. Look in “{}”.
+无法放回废纸篓：{}，另有 {} 个。请查看“{}”。
+
+{} and {} more stayed in the Trash.
+仍留在废纸篓中：{}，另有 {} 个。
+
 {} and {} others
 {}，另有 {} 项
 
@@ -15603,6 +15645,9 @@ other: {n} 周
 
 {} couldn’t be cloned: {}
 无法克隆 {}：{}
+
+{} couldn’t be put back in the Trash. Look in “{}”.
+无法放回废纸篓：{}。请查看“{}”。
 
 {} couldn’t be unpacked.
 无法解压 {}。
@@ -16018,6 +16063,9 @@ Olo 的 {1} 条文案中，已有 {0} 条译为{2}，其余仍以英语显示。
 {} starting in about {} minutes
 约 {1} 分钟后开始{0}
 
+{} stayed in the Trash.
+仍留在废纸篓中：{}。
+
 {} steps in the last minute (a wheel's notches, a touchpad's moves)
 过去一分钟滚动 {} 格（滚轮刻度或触控板移动）
 
@@ -16080,6 +16128,9 @@ Olo 的 {1} 条文案中，已有 {0} 条译为{2}，其余仍以英语显示。
 
 {} was added.
 已添加 {}。
+
+{} was moved, but part of the original stayed behind.
+{} 已移动，但原件有一部分留在了原处。
 
 {} was removed.
 已移除 {}。
@@ -16402,6 +16453,9 @@ Olo 的 {1} 条文案中，已有 {0} 条译为{2}，其余仍以英语显示。
 “[{}]” isn’t a repository’s id.
 “[{}]”不是有效的软件源 ID。
 
+“{}”
+“{}”
+
 “{}” and {n} more are still running in them, and stop.
 other: “{}”和另外 {n} 个程序仍在运行，关闭后将停止。
 
@@ -16569,12 +16623,6 @@ other: “{}”和另外 {n} 个程序仍在此窗口中运行。仍要关闭吗
 
 “{}” repeats. Delete only this one, or every one of them?
 “{}”是重复日程。只删除本次，还是删除全部？
-
-“{}” stayed in the Trash: {}
-“{}”留在了回收站：{}
-
-“{}” stayed in the Trash: {} (some of what was in it went)
-“{}”留在了回收站：{}（其中一部分已被删除）
 
 “{}” wants to pair with this computer.
 “{}”想与此电脑配对。

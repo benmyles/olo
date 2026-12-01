@@ -403,7 +403,7 @@ impl Hosts {
         let answer: Value = serde_json::from_str(&last).map_err(|_| "The Token Pool there answered something else.".to_owned())?;
         match answer["error"].as_str() {
             Some(why) => Err(why.to_owned()),
-            None => Ok(answer),
+            None => Ok(normalised(answer)),
         }
     }
 
@@ -616,9 +616,9 @@ impl Hosts {
             })
             .filter(|id| {
                 // (Asked without marking anything: what would be carried, were it.
-                // Default unknown hosts to all providers so a cold restart never
-                // ignores new Antigravity changes before Ask::Status runs.)
-                let supported = self.known_providers(id).unwrap_or_else(|| Provider::ALL.to_vec());
+                // A host not heard from yet is taken to have what the pool
+                // serves.)
+                let supported = self.known_providers(id).unwrap_or_else(|| Provider::SERVED.to_vec());
                 let now_is = self.digest_for(id, self.shared.would_carry_supported(id, "this computer", &supported));
                 self.stale(id) || !self.shared.unaccepted_handovers(id).is_empty() || self.state.lock().unwrap().kept.get(id).is_some_and(|k| k.carried != Some(now_is))
             })
@@ -1087,6 +1087,34 @@ pub(crate) fn service_script(name: &str) -> String {
     )
 }
 
+/// A host's answer with Antigravity taken out of it, whole: an older host
+/// still serves it, and nothing of it may be cached, aggregated, printed
+/// or forwarded here. Its `providers` lose it, its `accounts`, `open` and
+/// `served` rows of it go, and its `sign_ins` keep only the accounts that
+/// survive (Rex counts the raw `accounts` array). Any other answer is
+/// returned as it came.
+fn normalised(mut v: Value) -> Value {
+    let has = ["providers", "accounts", "open", "served", "sign_ins"].iter().any(|k| v.get(*k).is_some());
+    if !has {
+        return v;
+    }
+    let served = |row: &Value| row.get("provider").and_then(|p| serde_json::from_value::<Provider>(p.clone()).ok()).is_none_or(|p| p.is_served());
+    for key in ["accounts", "open", "served"] {
+        if let Some(arr) = v.get_mut(key).and_then(Value::as_array_mut) {
+            arr.retain(served);
+        }
+    }
+    if let Some(arr) = v.get_mut("providers").and_then(Value::as_array_mut) {
+        arr.retain(|p| serde_json::from_value::<Provider>(p.clone()).is_ok_and(|p| p.is_served()));
+    }
+    if let Some(ids) = v.get("accounts").and_then(Value::as_array).map(|a| a.iter().filter_map(|r| r.get("id").and_then(Value::as_str).map(str::to_owned)).collect::<Vec<_>>())
+        && let Some(arr) = v.get_mut("sign_ins").and_then(Value::as_array_mut)
+    {
+        arr.retain(|s| s.get("id").and_then(Value::as_str).is_some_and(|id| ids.iter().any(|k| k == id)));
+    }
+    v
+}
+
 #[cfg(test)]
 mod service_tests {
     use super::*;
@@ -1358,6 +1386,34 @@ mod service_tests {
     /// The script, written to `OLO_POOL_SCRIPT_OUT` for a try on a host of
     /// a test's own (the rig's Fedora 44): `OLO_POOL_SCRIPT_NAME` names the
     /// program.
+    /// An older host's answer is taken in whole, without Antigravity: its
+    /// providers, its accounts, the requests it serves and has open, and its
+    /// sign-ins keep only what survives — nothing of it is cached,
+    /// aggregated, printed or forwarded.
+    #[test]
+    fn an_older_hosts_answer_has_antigravity_taken_out_of_it() {
+        let answer = serde_json::json!({
+            "providers": ["claude", "codex", "agy"],
+            "accounts": [{"id": "c1", "provider": "claude"}, {"id": "g1", "provider": "agy"}],
+            "served": [{"account_id": "c1", "provider": "claude"}, {"account_id": "g1", "provider": "agy"}],
+            "open": [{"account_id": "g1", "provider": "agy"}],
+            "sign_ins": [{"id": "c1"}, {"id": "g1"}],
+            "version": 3,
+        });
+        let v = normalised(answer);
+        assert_eq!(v["providers"], serde_json::json!(["claude", "codex"]));
+        assert_eq!(v["accounts"].as_array().unwrap().len(), 1);
+        assert_eq!(v["accounts"][0]["id"], "c1");
+        assert_eq!(v["served"].as_array().unwrap().len(), 1);
+        assert!(v["open"].as_array().unwrap().is_empty());
+        assert_eq!(v["sign_ins"].as_array().unwrap().len(), 1);
+        assert_eq!(v["sign_ins"][0]["id"], "c1");
+        assert_eq!(v["version"], 3, "everything else as it came");
+        // (An answer that isn't a status is as it came.)
+        let other = serde_json::json!({"credential": {"access": "a"}});
+        assert_eq!(normalised(other.clone()), other);
+    }
+
     #[test]
     #[ignore = "writes the service script for a try on a test host: OLO_POOL_SCRIPT_OUT, OLO_POOL_SCRIPT_NAME"]
     fn the_service_script_for_a_test_host() {

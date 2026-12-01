@@ -5034,6 +5034,12 @@ Google ya no acepta su inicio de sesión: vuelve a entrar.
 Google’s coding agent (agy).
 El agente de programación de Google (agy).
 
+Google’s service doesn’t work through it. Antigravity uses its own sign-in again: restart it if it’s running, and sign in if it asks.
+El servicio de Google no funciona a través de él. Antigravity vuelve a usar su propio inicio de sesión: reinícialo si está en marcha y entra cuando te lo pida.
+
+Got It
+Entendido
+
 Got it. Touch the key once more: its light is blinking again.
 Entendido. Toca la llave una vez más: su luz vuelve a parpadear.
 
@@ -7850,6 +7856,9 @@ No conectado: {}.
 Not enough touches to learn from
 No hay suficientes toques para aprender
 
+Not everything could be put back in the Trash.
+No todo se pudo devolver a la papelera.
+
 Not fixed with the others: it has its own button.
 No se corrige con los demás: tiene su propio botón.
 
@@ -7960,6 +7969,9 @@ No llegó nada del micrófono.
 
 Nothing can be installed on {} from here: it isn’t reached over SSH.
 No se puede instalar nada en {} desde aquí: no se accede por SSH.
+
+Nothing can be removed from a read-only disk.
+No se puede eliminar nada de un disco de solo lectura.
 
 Nothing changed: Olo's own model is still in use.
 No ha cambiado nada: se sigue usando el modelo propio de Olo.
@@ -8197,6 +8209,12 @@ Olo está al día.
 
 Olo keeps {}{}: their sign-ins, keys and Wi-Fi passwords, opened by your login password.
 Olo guarda {}{}: sus inicios de sesión, claves y contraseñas Wi-Fi, abiertos con tu contraseña de inicio de sesión.
+
+Olo left “{}” and {} more as they are: remove Olo’s part if you don’t want it.
+Olo dejó «{}» y otros {} tal como están: quita la parte de Olo si no la quieres.
+
+Olo left “{}” as it is: remove Olo’s part if you don’t want it.
+Olo dejó «{}» tal como está: quita la parte de Olo si no la quieres.
 
 Olo looks for a newer release every hour.
 Olo busca una versión más reciente cada hora.
@@ -10857,6 +10875,9 @@ Mostrar completadas
 Show File in Tracker
 Mostrar archivo en Tracker
 
+Show Folder
+Mostrar carpeta
+
 Show Hidden Files
 Mostrar archivos ocultos
 
@@ -11168,6 +11189,9 @@ Faltan algunos elementos…
 
 Some of what changed takes effect only once the computer starts again.
 Algunos cambios solo surten efecto cuando el ordenador vuelva a arrancar.
+
+Some of what was inside was removed.
+Parte de lo que había dentro se eliminó.
 
 Some room
 Algo de espacio
@@ -11891,6 +11915,9 @@ El servidor Rex no está conectado.
 The Theme’s Own
 El del tema
 
+The Token Pool no longer supports Antigravity
+El Token Pool ya no admite Antigravity
+
 The Token Pool running on this computer is older: upgrade it first.
 El Token Pool en marcha en este ordenador es más antiguo: actualízalo primero.
 
@@ -11974,6 +12001,9 @@ El comando se ejecuta una vez en el clon nuevo. Déjalo vacío si no hay ninguno
 
 The computer couldn't be restarted: {}
 No se pudo reiniciar el ordenador: {}
+
+The copy is whole. What stayed is in “{}”.
+La copia está completa. Lo que se quedó está en «{}».
 
 The day before, at 9 AM
 El día anterior a las 9:00
@@ -12301,6 +12331,9 @@ El almacén supera su límite de {}
 
 The system power profiles service is unavailable.
 El servicio de perfiles de energía no está disponible.
+
+The system’s reason: {}.
+Motivo del sistema: {}.
 
 The system’s services (updates, indexing) can still run there.
 Los servicios del sistema (actualizaciones, indexación) pueden seguir ejecutándose allí.
@@ -13694,14 +13727,20 @@ Lo que fija cada modo
 What You Did
 Lo que hiciste
 
-What couldn’t be put back is in “{}”.
-Lo que no se pudo devolver está en «{}».
+What belongs to another user can’t be removed.
+Lo que pertenece a otro usuario no se puede eliminar.
 
 What does my week look like?
 ¿Cómo es mi semana?
 
 What follows them is from an older Olo: Apply to bring it up to date (an administrator's password is asked).
 Lo que les sigue es de un Olo anterior: Aplicar lo pone al día (se pide la contraseña de un administrador).
+
+What is in use can’t be removed yet.
+Lo que está en uso aún no se puede eliminar.
+
+What is locked against changes can’t be removed.
+Lo que está bloqueado contra cambios no se puede eliminar.
 
 What is made from it (shades, edges, text that has to read on it) follows.
 Lo que se deriva de él (tonos, bordes, texto que debe leerse encima) lo sigue.
@@ -15373,9 +15412,6 @@ other: {n} archivos por copiar
 one: {n} película en un receptor AirPlay. Haz clic para pausarla o detenerla.
 other: {n} películas en receptores AirPlay. Haz clic para pausarlas o detenerlas.
 
-“{}” and {} more stayed in the Trash: {}
-«{}» se quedó en la Papelera, y {} más: {}
-
 {n} folders couldn’t be read
 one: no se pudo leer {n} carpeta
 other: no se pudieron leer {n} carpetas
@@ -15652,6 +15688,12 @@ hace {} · haz clic en un gráfico para otro momento
 {} and {} more
 {} y {} más
 
+{} and {} more couldn’t be put back in the Trash. Look in “{}”.
+No se pudieron devolver a la papelera: {} y {} más. Mira en «{}».
+
+{} and {} more stayed in the Trash.
+Se quedaron en la papelera: {} y {} más.
+
 {} and {} others
 {} y {} más
 
@@ -15720,6 +15762,9 @@ No se encontró {}: {}
 
 {} couldn’t be cloned: {}
 No se pudo clonar {}: {}
+
+{} couldn’t be put back in the Trash. Look in “{}”.
+No se pudo devolver a la papelera: {}. Mira en «{}».
 
 {} couldn’t be unpacked.
 No se pudo desempaquetar {}.
@@ -16135,6 +16180,9 @@ hace {} s
 {} starting in about {} minutes
 {} empieza en unos {} minutos
 
+{} stayed in the Trash.
+Se quedó en la papelera: {}.
+
 {} steps in the last minute (a wheel's notches, a touchpad's moves)
 {} pasos en el último minuto (muescas de una rueda, movimientos de un panel táctil)
 
@@ -16197,6 +16245,9 @@ hace {} s
 
 {} was added.
 Se añadió {}.
+
+{} was moved, but part of the original stayed behind.
+{} se movió, pero parte del original se quedó donde estaba.
 
 {} was removed.
 Se quitó {}.
@@ -16519,6 +16570,9 @@ El gestor de paquetes de {} comprobó el repositorio de Rex al abrir esta ventan
 “[{}]” isn’t a repository’s id.
 «[{}]» no es el id de un repositorio.
 
+“{}”
+«{}»
+
 “{}” and {n} more are still running in them, and stop.
 one: «{}» y {n} más siguen en marcha en ellas y se detienen.
 other: «{}» y {n} más siguen en marcha en ellas y se detienen.
@@ -16688,12 +16742,6 @@ No se reconoce la hora «{}». Prueba con 14:30 o 2:30 PM.
 
 “{}” repeats. Delete only this one, or every one of them?
 «{}» se repite. ¿Eliminar solo este o todos?
-
-“{}” stayed in the Trash: {}
-«{}» se quedó en la Papelera: {}
-
-“{}” stayed in the Trash: {} (some of what was in it went)
-«{}» se quedó en la Papelera: {} (parte de su contenido ya se borró)
 
 “{}” wants to pair with this computer.
 «{}» quiere enlazarse con este ordenador.

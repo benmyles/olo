@@ -181,8 +181,14 @@ pub fn provider_name(provider: &str) -> String {
     }
 }
 
-/// The providers the pool knows.
+/// Every provider name a pool may have written: what an older build's
+/// settings, manifests and activity say, and what this one still reads
+/// (`agy`'s accounts are dormant). Never what it offers: [`SERVED`].
 pub const PROVIDERS: [&str; 3] = ["claude", "codex", "agy"];
+
+/// The providers the pool serves, and the only ones it offers: Claude
+/// Code and Codex. (Antigravity uses its own sign-in again, 2026-11-30.)
+pub const SERVED: [&str; 2] = ["claude", "codex"];
 
 /// One account, as a widget counts it.
 #[derive(Debug, Clone, PartialEq)]
@@ -588,6 +594,7 @@ mod tests {
     #[test]
     fn antigravity_provider_and_client_names() {
         assert_eq!(PROVIDERS, ["claude", "codex", "agy"]);
+        assert_eq!(SERVED, ["claude", "codex"], "what it offers, and nothing else");
         assert_eq!(provider_name("agy"), "Antigravity");
         assert_eq!(provider_name("antigravity"), "Antigravity");
         assert_eq!(client_name("agy"), "Antigravity");

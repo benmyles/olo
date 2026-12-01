@@ -92,6 +92,10 @@ struct Clear {
 /// that a separator of the kit's had: the rule is the row's own now,
 /// [`under_rule`].)
 const ROW_PAD: f32 = 11.0;
+/// The shortest window the notice's box is drawn in: below it (a
+/// horizontal third) the box would leave the Accounts list a sliver.
+const NOTICE_MIN: f32 = 320.0;
+
 const RECENT_TABLE_LIMIT: usize = 60;
 
 /// Time spans for the Activity chart: (label, minutes, bucket minutes, grid seconds).
@@ -100,7 +104,7 @@ const SPANS: [(&str, i64, i64, f64); 3] = [("Last Hour", 60, 1, 600.0), ("Last 6
 /// Messages to [`Hub`].
 pub enum Msg {
     Changed,
-    Clients([bool; 3]),
+    Clients([bool; 2]),
     ClientSet(Provider, bool, Result<(), String>, Option<bool>),
     /// A sign-in read ([`Read`]).
     SignedIn(Read),
@@ -576,13 +580,47 @@ impl Note {
     }
 }
 
+/// The Antigravity retirement's notice, as the person reads it: its title
+/// and line, and what a retirement had to leave in place (their paths).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Notice {
+    pub title: String,
+    pub detail: String,
+    pub left: Vec<String>,
+}
+
+impl Notice {
+    /// None where it was read already, or never set.
+    pub fn pending() -> Option<Notice> {
+        let n = olo_token_pool::notice::AgyNotice::read();
+        if !n.pending() {
+            return None;
+        }
+        Some(Notice {
+            title: olo_kit::tr!("The Token Pool no longer supports Antigravity").to_string(),
+            detail: olo_kit::tr!("Google’s service doesn’t work through it. Antigravity uses its own sign-in again: restart it if it’s running, and sign in if it asks.").to_string(),
+            left: n.left,
+        })
+    }
+
+    /// What Olo left in place, and what to do about it: one line, saying
+    /// the first path and how many more there are.
+    fn left_line(&self) -> Option<String> {
+        let [first, rest @ ..] = self.left.as_slice() else { return None };
+        Some(match rest {
+            [] => olo_kit::tr!("Olo left “{}” as it is: remove Olo’s part if you don’t want it.", first).to_string(),
+            [_, ..] => olo_kit::tr!("Olo left “{}” and {} more as they are: remove Olo’s part if you don’t want it.", first, rest.len()).to_string(),
+        })
+    }
+}
+
 /// What the demo says when asked to sign in: its accounts are made up, and
 /// nothing of the person's (their keyring, Terminal) is touched.
 const DEMO_SIGN_IN: &str = "The demo’s accounts are made up: nothing is signed in.";
 
 #[derive(Clone, Default, PartialEq)]
 pub struct Told {
-    clients: Option<[bool; 3]>,
+    clients: Option<[bool; 2]>,
     note: Option<Note>,
     /// The separate sign-in waited for: whose, for which account, until.
     waiting: Option<(Provider, Option<String>, Instant)>,
@@ -935,7 +973,7 @@ pub struct Hub {
     proxy: Proxy,
     win: Option<WindowHandle<PoolWindow>>,
     hosts: Arc<Hosts>,
-    clients: Option<[bool; 3]>,
+    clients: Option<[bool; 2]>,
     client_tx: std::sync::mpsc::Sender<(Provider, bool)>,
     /// Written only with [`Hub::set_note`], which keeps its time with it.
     note: Option<Note>,
@@ -982,20 +1020,11 @@ pub struct Hub {
 impl Hub {
     pub fn new(shared: Arc<Shared>, hosts: Arc<Hosts>, proxy_port: u16, proxy: Proxy) -> Hub {
         // Single serialized worker for client toggles so rapid clicks execute
-        // strictly in click order and Antigravity enable gates on proxy CA readiness.
+        // strictly in click order.
         let (client_tx, client_rx) = std::sync::mpsc::channel::<(Provider, bool)>();
-        let worker_shared = shared.clone();
         let worker_proxy = proxy.clone();
         let _ = std::thread::Builder::new().name("pool-clients".into()).spawn(move || {
             while let Ok((p, on)) = client_rx.recv() {
-                if p == Provider::Antigravity && on {
-                    let ready = worker_shared.wait_proxy_ready(Duration::from_secs(5));
-                    if !ready.proxy_ok || !ready.agy_ok {
-                        let why = ready.agy_error.or(ready.error).unwrap_or_else(|| "Antigravity proxy isn’t ready yet.".into());
-                        worker_proxy.send(Msg::ClientSet(p, on, Err(why), None));
-                        continue;
-                    }
-                }
                 let pointed = clients::pointed(p, proxy_port);
                 let r = clients::set(p, on, proxy_port);
                 let restarted = p == Provider::Codex && r.is_ok() && matches!(codex_daemon::follow(), Ok(Followed::Restarted(_)));
@@ -1587,33 +1616,14 @@ impl Hub {
                 self.set_note(Some(
                     match r {
                         Ok(()) => {
-                            if prov == Provider::Antigravity && restarted.is_some() {
-                                if on {
-                                    let is_fish = std::env::var("SHELL").is_ok_and(|s| s.ends_with("/fish") || s == "fish");
-                                    if is_fish {
-                                        let fish_p = std::env::var_os("XDG_CONFIG_HOME")
-                                            .map(std::path::PathBuf::from)
-                                            .filter(|p| !p.as_os_str().is_empty())
-                                            .map(|c| folder(&c.join("fish/conf.d/olo-pool-agy.fish")))
-                                            .unwrap_or_else(|| "~/.config/fish/conf.d/olo-pool-agy.fish".into());
-                                        (format!("Antigravity uses the pool in new fish shells (or run: source {fish_p})."), false)
-                                    } else {
-                                        let sh_p = folder(&clients::agy_sh_path());
-                                        (format!("Antigravity uses the pool in new shells (or run: . {sh_p})."), false)
-                                    }
-                                } else {
-                                    ("Antigravity is back to its own sign-in in new shells.".to_owned(), false)
-                                }
-                            } else {
-                                let when = match (prov, restarted) {
-                                    (_, None) => "from its next request",
-                                    (Provider::Codex, Some(true)) => "from now (its service restarted)",
-                                    (Provider::Codex, Some(false)) => "from now",
-                                    (Provider::Claude | Provider::Antigravity, Some(_)) => "from its next start",
-                                };
-                                let verb = if on { "uses the pool" } else { "is back to its own sign-in" };
-                                (format!("{} {verb} {when}.", prov.client()), false)
-                            }
+                            let when = match (prov, restarted) {
+                                (_, None) => "from its next request",
+                                (Provider::Codex, Some(true)) => "from now (its service restarted)",
+                                (Provider::Codex, Some(false)) => "from now",
+                                (_, Some(_)) => "from its next start",
+                            };
+                            let verb = if on { "uses the pool" } else { "is back to its own sign-in" };
+                            (format!("{} {verb} {when}.", prov.client()), false)
                         }
                         Err(e) => (e, true),
                     }
@@ -2969,6 +2979,8 @@ pub enum WinMsg {
     Countdown,
     HostsTick,
     Tab(Tab),
+    /// The notice's `Got It` (it stays read across restarts).
+    Acknowledged(Result<(), String>),
     SelectAccount(String),
     SelectHost(String),
     ViewHostActivity(String),
@@ -3040,6 +3052,11 @@ pub struct PoolWindow {
     /// The gateway's "stopped" box over the tabs, as tall as it was last
     /// laid out (0 before it is): what Activity has less of its page.
     alert_h: f32,
+    /// The Antigravity retirement's notice, until it is read (`Got It`).
+    notice: Option<Notice>,
+    /// The vault was seen open: a dormant account's notice, set as it
+    /// opens (which may be after this window did), was looked for.
+    notice_looked: bool,
     shared: Arc<Shared>,
     hosts: Arc<Hosts>,
     proxy_port: u16,
@@ -3113,6 +3130,8 @@ impl PoolWindow {
             activity_scroll: ScrollHandle::new(),
             hosts_scroll: ScrollHandle::new(),
             alert_h: 0.0,
+            notice: Notice::pending(),
+            notice_looked: false,
             selected_host: None,
             running: None,
             scanning: None,
@@ -3195,7 +3214,7 @@ impl PoolWindow {
     }
 
     #[allow(clippy::type_complexity)]
-    fn snapshot(&self) -> (Pool, Activity, Vec<Stands>, Option<Running>, Option<[bool; 3]>, HashMap<String, Vec<String>>) {
+    fn snapshot(&self) -> (Pool, Activity, Vec<Stands>, Option<Running>, Option<[bool; 2]>, HashMap<String, Vec<String>>) {
         if demo_enabled() {
             let d = demo_data();
             return (d.pool, d.activity, d.hosts, Some(d.running), Some(d.uses), d.unaccepted);
@@ -3515,7 +3534,7 @@ impl PoolWindow {
             if importing.is_some() { None } else { self.told.note.clone().or_else(|| self.told.waiting.as_ref().map(|(provider, _, until)| Note::waiting(*provider, &left(*until, Instant::now())))) };
         let sel_owned = sel_id.map(str::to_owned);
         let can_edit = sel_owned.is_some();
-        let has_accounts = !pool.saved.accounts.is_empty();
+        let has_accounts = pool.saved.accounts.iter().any(|a| a.provider.is_served());
         let edit_id = sel_owned.unwrap_or_default();
 
         let slot = button_width("Add Account…", false).max(button_width("Cancel Sign-In", false));
@@ -3621,12 +3640,58 @@ impl PoolWindow {
         }));
         let footer = footer_rows(vec![first.into_element(), edit.into_element()], status_box.into_element(), refresh.into_element(), m::SPACING, two_rows);
 
+        // (The one notice it has to give, above the list, until it is read:
+        // here rather than over every tab, so a window in a tile keeps the
+        // room its pages need. In the shortest tile — a horizontal third —
+        // it stands aside for the list: its box would leave the list a
+        // sliver, and a window that short is one to zoom.)
+        let notice = (f32::from(vp.height) >= NOTICE_MIN).then_some(self.notice.as_ref()).flatten().map(|n| self.notice_banner(n, p));
         match row_note {
             // (Its row set to its buttons: 10 from the list to its
             // capitals, `NOTE_ROW_UNDER` from its baseline to them.)
-            Some(el) => div().flex_1().min_h_0().flex().flex_col().child(well).child(el).child(footer).into_element(),
-            None => div().flex_1().min_h_0().flex().flex_col().gap(px(8.0)).child(well).child(footer).into_element(),
+            Some(el) => div().flex_1().min_h_0().flex().flex_col().children(notice).child(well).child(el).child(footer).into_element(),
+            None => div().flex_1().min_h_0().flex().flex_col().gap(px(8.0)).children(notice).child(well).child(footer).into_element(),
         }
+    }
+
+    /// The notice's box: a quiet one of the panel's own colours, its title
+    /// and line wrapped, and `Got It` on the right (which writes it read).
+    fn notice_banner(&self, n: &Notice, p: &olo_kit::palette::Palette) -> Element {
+        let body = match n.left_line() {
+            Some(left) => format!("{} {}", n.detail, left),
+            None => n.detail.clone(),
+        };
+        div()
+            .relative()
+            .w_full()
+            .child(canvas(|g, b| widgets::banner_back(g, b, None, &theme::palette())).paint_key(style::key("pool-notice")).absolute().inset_0())
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_start()
+                    .gap(px(m::SPACING * 2.0))
+                    .p(px(m::SPACING * 2.0))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(px(m::TIGHT))
+                            .flex_1()
+                            .min_w_0()
+                            .child(StringView::new(n.title.clone()).bold(true).size(style::LEAD_SIZE).wrap(true))
+                            .child(StringView::new(body).size(style::SMALL_SIZE).color(secondary_ink(p, p.panel_background)).wrap(true)),
+                    )
+                    .child(Button::new("Got It").id("pool-notice-got-it").on_click(|_, _| {
+                        // (Written off the UI thread: a file, with its folder
+                        // made and its bytes synced.)
+                        let proxy = olo_kit::proxy();
+                        let _ = std::thread::Builder::new().name("pool-notice".into()).spawn(move || {
+                            proxy.send(WinMsg::Acknowledged(olo_token_pool::notice::AgyNotice::acknowledge()));
+                        });
+                    })),
+            )
+            .into_element()
     }
 
     /// The list brought to show the item at `ix` whole ([`reveal_offset`]),
@@ -4504,7 +4569,7 @@ impl PoolWindow {
 
     // ---- Tab 3: Machines --------------------------------------------------
 
-    fn machines_tab(&self, pool: &Pool, hosts: &[Stands], running: Option<&Running>, uses: Option<[bool; 3]>, p: &olo_kit::palette::Palette, cx: &mut Cx<Self>) -> Element {
+    fn machines_tab(&self, pool: &Pool, hosts: &[Stands], running: Option<&Running>, uses: Option<[bool; 2]>, p: &olo_kit::palette::Palette, cx: &mut Cx<Self>) -> Element {
         let vp = cx.viewport_size();
         let vp_w = f32::from(vp.width);
         let vp_h = f32::from(vp.height);
@@ -4794,7 +4859,7 @@ impl PoolWindow {
         pool: &Pool,
         hosts: &[Stands],
         running: Option<&Running>,
-        uses: Option<[bool; 3]>,
+        uses: Option<[bool; 2]>,
         narrow: bool,
         compact_h: bool,
         tight_h: bool,
@@ -5008,41 +5073,6 @@ impl PoolWindow {
             }
         }
 
-        // 4. Antigravity client row + running `agy` processes (matches Claude Code above)
-        let agy_on = uses.is_some_and(|c| c[client_index(Provider::Antigravity)]);
-        let agy_procs = running.map(|r| r.agy.as_slice()).unwrap_or(&[]);
-        let agy_count = match agy_procs.len() {
-            0 => "Idle".to_owned(),
-            n => format!("{n} running"),
-        };
-        let mut agy_block = div().w_full().flex().flex_col().gap(px(2.0)).child(
-            div()
-                .w_full()
-                .flex()
-                .flex_row()
-                .items_center()
-                .gap(px(m::TIGHT))
-                .child(div().flex_shrink_0().child(CheckBox::new("Antigravity", agy_on).enabled(uses.is_some()).on_toggle(|on: &bool, _| {
-                    if !demo_enabled() {
-                        olo_kit::proxy().send(Msg::SetClient(Provider::Antigravity, *on));
-                    }
-                })))
-                .child(status_cell(agy_count, sec)),
-        );
-        let mut agy_h = m::MARK_ROW;
-        if !tight_h {
-            for proc in agy_procs {
-                agy_h += 2.0 + DETAIL_ROW;
-                let Process { started, cwd, connections, .. } = proc;
-                let raw_place = cwd.as_deref().map(folder).unwrap_or_else(|| "?".into());
-                let place = if narrow { middle_truncate(&raw_place, 18) } else { raw_place };
-                let wrong = agy_on && connections.direct > 0 && connections.pool == 0;
-                let line = if wrong { format!("{place} · bypassing pool · since {}", clock(*started)) } else { format!("{place} · since {}", clock(*started)) };
-                agy_block = agy_block
-                    .child(div().w_full().pl(px(INDENT)).child(StringView::new(line).size(style::SMALL_SIZE).color(if wrong { style::c(p.failure) } else { sec }).cut(true).height(DETAIL_ROW)));
-            }
-        }
-
         let section_gap = if tight_h { 4.0 } else { 7.0 };
         let gw_pb = if tight_h { 0.0 } else { 5.0 };
         let use_pt = if tight_h { 0.0 } else { 5.0 };
@@ -5053,8 +5083,8 @@ impl PoolWindow {
         // three read as the Gateway's; Opus's third look, 2026-11-29, #2.
         // Closer under the Gateway where the window is short.)
         content = content.child(div().w_full().pt(px(use_pt)).flex().flex_col().gap(px(2.0)).child(use_pool_hdr).child(claude_block));
-        content = content.child(codex_block).child(agy_block);
-        let mut total_h = m::LABEL_ROW + 6.0 + (gw_h + gw_pb) + section_gap + (use_pt + DETAIL_ROW + 2.0 + claude_h) + section_gap + codex_h + section_gap + agy_h;
+        content = content.child(codex_block);
+        let mut total_h = m::LABEL_ROW + 6.0 + (gw_h + gw_pb) + section_gap + (use_pt + DETAIL_ROW + 2.0 + claude_h) + section_gap + codex_h;
         if let Some(note) = &self.told.note {
             total_h += section_gap + measure_wrap(&note.text, measure_col_w.map(|w| w.max(1.0)));
             content = content.child(StringView::new(note.text.clone()).size(style::SMALL_SIZE).color(if note.error { style::c(p.failure) } else { sec }).wrap(true));
@@ -5238,7 +5268,16 @@ impl View for PoolWindow {
 
     fn message(&mut self, message: WinMsg, cx: &mut Cx<Self>) {
         match message {
-            WinMsg::Changed => {}
+            WinMsg::Changed => {
+                // (A dormant account's notice is set as the vault opens:
+                // looked for once, then, where nothing is shown yet.)
+                if !self.notice_looked && self.shared.pool.lock().unwrap().loaded {
+                    self.notice_looked = true;
+                    if self.notice.is_none() {
+                        self.notice = Notice::pending();
+                    }
+                }
+            }
             WinMsg::Told(told) => {
                 if told == self.told {
                     return;
@@ -5273,6 +5312,19 @@ impl View for PoolWindow {
                 }
             }
             WinMsg::Tab(tab) => self.switch_tab(tab, cx),
+            WinMsg::Acknowledged(done) => {
+                // (Read: it stays read, and the banner goes.)
+                match done {
+                    Ok(()) => {
+                        self.notice = None;
+                        cx.invalidate();
+                    }
+                    Err(e) => {
+                        self.told.note = Some((e, true).into());
+                        cx.invalidate();
+                    }
+                }
+            }
             WinMsg::SelectAccount(id) => self.selected_account = Some(id),
             WinMsg::SelectHost(id) => self.selected_host = Some(id),
             WinMsg::ViewHostActivity(host_id) => {

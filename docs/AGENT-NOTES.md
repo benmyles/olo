@@ -794,22 +794,57 @@ session gets its own…"). Look for it with `ss -ltnp` before and after a
 test of anything that listens, and read a test program's log for what
 it tried.
 
-### Whether an agy goes through the pool, and what the pool's traces say (2026-11-29)
+### A build that crawls on an idle machine: jato's job tokens have leaked (2026-12-01)
 
-An `agy` uses the Token Pool only with the pool's proxy and certificate
-in its own environment: `HTTPS_PROXY` (the proxy, 17892) and
-`AGY_CA_CERT`, from `~/.config/olo/pool-agy.env`. An interactive shell
-gets them through `pool-agy.sh`'s `agy` wrapper; `olo agent start agy`
-runs `env … agy` straight in its tab, no shell, so its children have them
-only where the agents service adds them (`inject_pool_agy_env_async`,
-which also adds nothing when the file is missing or a launch sets its
-own proxy). Without them agy goes straight to Google on its own sign-in,
-whatever the pool knows of that account's quota. The check is the running
+Every `jato` build shares one jobserver pipe
+(`~/.cache/jato/locks/jobs/tokens-shared`, a byte a compile). jato 0.20.0
+fills it only when no other build is running, and a token whose holder is
+killed (a build stopped, a timeout) is never written back, so on a host
+where builds overlap all day it runs dry: each build then compiles about
+one crate at a time while the load is far under the processors. Seen
+here with Olo's clippy at 2 compilers for 16 minutes, load 19 of 64. The
+check, taking nothing:
+
+```python
+import os, fcntl, termios, struct
+fd = os.open(os.path.expanduser("~/.cache/jato/locks/jobs/tokens-shared"), os.O_RDONLY | os.O_NONBLOCK)
+print(struct.unpack("i", fcntl.ioctl(fd, termios.FIONREAD, b"\0" * 4))[0])  # tokens waiting
+```
+
+0 with few compilers running (`ps`) is the leak. Writing `|` bytes into
+the pipe puts tokens back at once (40 took Olo's build to 15 compilers);
+that is a stopgap, said to the person, and the fix is jato's: its agent
+has the report (`/var/tmp/olo-jato-tokens/report.md`). Remove this note
+when a jato that keeps its tokens is installed.
+
+### Whether an agy goes through the pool, and what the pool's traces say (2026-11-29; the pool no longer serves Antigravity, 2026-11-30)
+
+**An `agy` never goes through the pool now.** The pool serves Claude Code
+and Codex only: a start puts Antigravity's setup back (`pool-agy.env`,
+`pool-agy.sh`, the fish file, the rc blocks; `clients::retire_agy`), the
+two Google Cloud Code hosts are never intercepted (a stale client's
+CONNECT is a plain tunnel), `/agy/` is 404, and the agents service no
+longer adds `pool-agy.env` to an `olo agent start agy` child. An agy runs
+on its own sign-in again. What follows is how it went through the pool
+before, for reading an old trace: an `agy` used it only with the pool's
+proxy and certificate in its own environment (`HTTPS_PROXY` on 17892 and
+`AGY_CA_CERT`, from `~/.config/olo/pool-agy.env`; an interactive shell
+got them through `pool-agy.sh`'s `agy` wrapper, and `olo agent start agy`
+only where the agents service added them). The check was the running
 agy's own environment: `HTTPS_PROXY` and `AGY_CA_CERT` in
 `/proc/PID/environ` (its PID from `olo agent status`), not which build
-of a helper names the file; and then the pool serving Antigravity (with
-no usable account for it, the proxy lets agy through on its own sign-in:
+of a helper named the file; and then the pool serving Antigravity (with
+no usable account for it, the proxy let agy through on its own sign-in:
 `intercept::request`, `Shared::routes`).
+
+The person's `.bashrc`/`.zshrc` on this host still carry Olo's
+`# >>> olo-pool-agy >>>` block: the retirement strips it only where the
+line inside is exactly `[ -r '<config>/olo/pool-agy.sh' ] && . …` for the
+`<config>` the *process* has. `tools/dev/tsession run NAME HOME=…` moves
+`HOME` but not `XDG_CONFIG_HOME` (the session sets that to its own
+`config/`), so a scratch home's block looks edited and is reported as left
+— the real session, whose `XDG_CONFIG_HOME` is unset, removes it. To try a
+retirement, pass both (`HOME=$H XDG_CONFIG_HOME=$H/.config`).
 
 What the pool keeps of its requests: `~/.local/state/olo/pool-activity.json`
 counts each minute's attempts on an account, by client, for a day (a

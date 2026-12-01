@@ -385,9 +385,7 @@ pub struct Shared {
 pub struct ProxyReady {
     pub finished: bool,
     pub proxy_ok: bool,
-    pub agy_ok: bool,
     pub error: Option<String>,
-    pub agy_error: Option<String>,
 }
 
 /// How often an account's quota is read while nothing asks for it (its
@@ -474,7 +472,7 @@ impl Shared {
         crate::meters::start(&shared, meters);
         shared.pool.lock().unwrap().loaded = false;
         // The clients turned off, before the proxy takes a request.
-        for p in Provider::ALL {
+        for p in Provider::SERVED {
             shared.set_paused(p, crate::clients::paused(p));
         }
         // The day's activity, kept a minute at a time.
@@ -619,6 +617,7 @@ impl Shared {
         if let Some(store) = store {
             *self.store.lock().unwrap() = Some(store);
         }
+        let mut dormant = false;
         let ids: Vec<String> = {
             let mut p = self.pool.lock().unwrap();
             let mut ids: Vec<String> = p.saved.accounts.iter().chain(saved.accounts.iter()).map(|a| a.id.clone()).collect();
@@ -626,6 +625,11 @@ impl Shared {
             ids.dedup();
             p.saved = saved;
             p.loaded = true;
+            // (An account the pool no longer serves, left in the vault: it is
+            // dormant, and the person is told once.)
+            if p.saved.accounts.iter().any(|a| !a.provider.is_served()) {
+                dormant = true;
+            }
             if p.error.as_deref().is_some_and(|e| !e.starts_with("Can’t listen")) {
                 p.error = None;
             }
@@ -653,6 +657,12 @@ impl Shared {
         self.clients.lock().unwrap().clear();
         for id in &ids {
             self.bump_sync_gen(id);
+        }
+        if dormant {
+            if let Err(e) = crate::notice::AgyNotice::note(Vec::new()) {
+                tracing::warn!("pool: {e}");
+            }
+            crate::notice::AgyNotice::log_once();
         }
     }
 
@@ -821,7 +831,7 @@ impl Shared {
     /// signed-in one whose capture is missing or was made of another
     /// install of its client than the one there now (`all`: every one).
     fn capture_due(&self, all: bool) -> Vec<(String, Provider)> {
-        let installed: Vec<(Provider, String)> = Provider::ALL.into_iter().filter_map(|p| crate::capture::installed(p).map(|i| (p, i.stamp))).collect();
+        let installed: Vec<(Provider, String)> = Provider::SERVED.into_iter().filter_map(|p| crate::capture::installed(p).map(|i| (p, i.stamp))).collect();
         // (The accounts at a glance under the lock; their captures read
         // after, with nothing held.)
         let accounts: Vec<(String, Provider)> = {
@@ -1755,7 +1765,7 @@ impl Shared {
     /// how it went). One waiting for the gate meanwhile then finds this
     /// copy retired, and isn't made. None if one is still under way.
     pub fn claims_closed(&self, within: Duration) -> Option<Vec<tokio::sync::OwnedMutexGuard<()>>> {
-        let gates: Vec<_> = Provider::ALL.into_iter().map(|p| self.claims_gate(p)).collect();
+        let gates: Vec<_> = Provider::SERVED.into_iter().map(|p| self.claims_gate(p)).collect();
         if let Some(held) = gates.iter().map(|g| g.clone().try_lock_owned().ok()).collect::<Option<Vec<_>>>() {
             return Some(held);
         }
@@ -3169,6 +3179,11 @@ impl Shared {
             }
             (None, None, _) => return Err(Claimed::NotNow("Neither an account nor a provider was named.".into())),
         };
+        // (An older host may still ask for one of Antigravity's: it isn't
+        // served any more, so nothing of it is asked or spent.)
+        if !provider.is_served() {
+            return Err(Claimed::Refused(format!("The Token Pool doesn’t serve {} any more.", provider.client())));
+        }
         let gate = self.claims_gate(provider);
         let _gate = gate.lock().await;
         // 1. Check durable op_id record BEFORE retirement so a retiring copy can
@@ -3651,6 +3666,7 @@ impl Shared {
             p.saved
                 .accounts
                 .iter()
+                .filter(|a| a.provider.is_served())
                 .filter(|a| a.enabled && a.signed_out.is_none() && a.kept_on.is_none() && a.reauth_pending_host.is_none() && a.redeem_tried.is_none_or(|r| t - r >= 60))
                 .filter(|a| !p.saved.pending_remote_claims.iter().any(|r| r.provider == a.provider))
                 .filter_map(|a| a.expiring_claim(t).map(|c| (a.id.clone(), c.id.clone())))
@@ -3679,6 +3695,7 @@ impl Shared {
             p.saved
                 .accounts
                 .iter()
+                .filter(|a| a.provider.is_served())
                 .filter(|a| only.is_none_or(|o| o == a.id) && (only.is_some() || a.enabled) && a.signed_out.is_none())
                 .filter(|a| only.is_some() || due.get(&a.id).is_none_or(|(at, _)| *at <= t))
                 .map(|a| (a.id.clone(), a.provider, a.provider == Provider::Claude && !Self::valid_claude_org(a.org.as_deref())))
@@ -3891,7 +3908,7 @@ pub fn start_in(shared: Arc<Shared>, port: u16, proxy_port: u16, config_dir: std
                         let msg = format!("Can’t listen on {addr}: {e}");
                         shared.pool.lock().unwrap().error = Some(msg.clone());
                         shared.touch();
-                        shared.set_proxy_ready(ProxyReady { finished: true, proxy_ok: false, agy_ok: false, error: Some(msg.clone()), agy_error: None });
+                        shared.set_proxy_ready(ProxyReady { finished: true, proxy_ok: false, error: Some(msg.clone()) });
                         let _ = tx.send(Err(msg));
                         return;
                     }
@@ -3910,19 +3927,17 @@ pub fn start_in(shared: Arc<Shared>, port: u16, proxy_port: u16, config_dir: std
                     };
                     match opened_ca {
                         Ok(a) => {
-                            let agy_ok = a.has_agy();
-                            let agy_error = a.agy_error.clone();
                             let s = s_proxy.clone();
                             let serving: crate::intercept::Serving = Arc::new(move |p| s.routes(p));
                             match crate::intercept::serve(s_proxy.clone(), Arc::new(a), proxy_port, serving, crate::intercept::Who::Clients).await {
                                 Ok(_) => {
-                                    s_proxy.set_proxy_ready(ProxyReady { finished: true, proxy_ok: true, agy_ok, error: None, agy_error });
+                                    s_proxy.set_proxy_ready(ProxyReady { finished: true, proxy_ok: true, error: None });
                                     s_proxy.touch();
                                 }
                                 Err(e) => {
                                     tracing::warn!("pool: {e}");
                                     s_proxy.pool.lock().unwrap().error = Some(e.clone());
-                                    s_proxy.set_proxy_ready(ProxyReady { finished: true, proxy_ok: false, agy_ok: false, error: Some(e), agy_error });
+                                    s_proxy.set_proxy_ready(ProxyReady { finished: true, proxy_ok: false, error: Some(e) });
                                     s_proxy.touch();
                                 }
                             }
@@ -3931,7 +3946,7 @@ pub fn start_in(shared: Arc<Shared>, port: u16, proxy_port: u16, config_dir: std
                             let msg = format!("The pool’s certificate: {e}");
                             tracing::warn!("pool: {msg}");
                             s_proxy.pool.lock().unwrap().error = Some(msg.clone());
-                            s_proxy.set_proxy_ready(ProxyReady { finished: true, proxy_ok: false, agy_ok: false, error: Some(msg), agy_error: None });
+                            s_proxy.set_proxy_ready(ProxyReady { finished: true, proxy_ok: false, error: Some(msg) });
                             s_proxy.touch();
                         }
                     }
@@ -4061,10 +4076,13 @@ async fn capture_now(State(ctx): State<Ctx>, headers: HeaderMap) -> Response {
 /// The pool for agents and the command line: no sign-ins.
 pub fn status_json(p: &Pool) -> Value {
     let t = now();
+    // (An account the pool no longer serves — Antigravity's, dormant in an
+    // older build's vault — is in nothing it says of itself.)
     let accounts: Vec<Value> = p
         .saved
         .accounts
         .iter()
+        .filter(|a| a.provider.is_served())
         .map(|a| {
             json!({
                 "id": a.id, "name": a.name, "provider": a.provider, "enabled": a.enabled,
@@ -4147,20 +4165,11 @@ async fn codex(State(ctx): State<Ctx>, Path(rest): Path<String>, RawQuery(q): Ra
     proxy(ctx, Provider::Codex, rest, q, method, headers, body).await
 }
 
-async fn agy(State(ctx): State<Ctx>, Path(rest): Path<String>, RawQuery(q): RawQuery, method: Method, headers: HeaderMap, body: Bytes) -> Response {
-    if ctx.shared.is_hosted() {
-        return not_by_address();
-    }
-    // Enforce the same 4-operation allowlist as the transparent proxy so local
-    // callers can never use `/agy` to submit auxiliary operations like
-    // `claimBankedQuotaReset` outside the keeper gate.
-    if !crate::intercept::is_agy_generation_path(&rest) {
-        return (StatusCode::NOT_FOUND, "This operation isn’t served by the Token Pool gateway.").into_response();
-    }
-    if method != Method::POST {
-        return (StatusCode::METHOD_NOT_ALLOWED, "Antigravity model generation requires POST.").into_response();
-    }
-    proxy(ctx, Provider::Antigravity, rest, q, method, headers, body).await
+/// Antigravity is no longer served through the pool (Google's service
+/// doesn't work through it): a stale client asking here gets a plain 404,
+/// and nothing of Google's is asked on its behalf.
+async fn agy() -> Response {
+    (StatusCode::NOT_FOUND, "The Token Pool doesn’t serve Antigravity.").into_response()
 }
 
 /// An HTTP client as the pool's are: a connection's own time to come,

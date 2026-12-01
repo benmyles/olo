@@ -559,7 +559,13 @@ fn pool_options(ui: &mut Ui, id: u32, provider: &str, chosen: &[String], view: P
             }
         }
     }
-    let names: Vec<(String, String)> = pool::PROVIDERS.iter().map(|p| (p.to_string(), pool::provider_name(p))).collect();
+    // (The two it serves, and the one the person's widget already has — an
+    // Antigravity setting written by an older build reads as its own name,
+    // never as "Other", and is never offered to a widget that hasn't it.)
+    let mut names: Vec<(String, String)> = pool::SERVED.iter().map(|p| (p.to_string(), pool::provider_name(p))).collect();
+    if !provider.is_empty() && !names.iter().any(|(p, _)| p == provider) {
+        names.push((provider.to_owned(), pool::provider_name(provider).to_owned()));
+    }
     let providers: Vec<(String, &str)> = names.iter().map(|(p, n)| (p.clone(), n.as_str())).collect();
     ui.choose(
         "widget-pool-provider",

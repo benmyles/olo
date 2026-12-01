@@ -296,6 +296,13 @@ pub fn command(dir: &Path, own: &[(OsString, OsString)]) -> Result<(String, std:
 /// couldn't (it never returns where it could).
 fn launch(dir: &Path) -> String {
     use std::os::unix::process::CommandExt as _;
+    // (A launcher a build that served Antigravity left behind: it says the
+    // pool doesn't serve it any more, and begins nothing.)
+    if let Some(spec) = private(dir).ok().and_then(|d| small(d, SPEC, 64 << 10)).and_then(|b| serde_json::from_slice::<Spec>(&b).ok())
+        && !spec.provider.is_served()
+    {
+        return format!("The Token Pool doesn’t serve {} any more: {} uses its own sign-in again.", spec.provider.client(), spec.provider.client());
+    }
     let (program, mut cmd) = match command(dir, &std::env::vars_os().collect::<Vec<_>>()) {
         Ok(c) => c,
         Err(e) => return e,
@@ -819,6 +826,27 @@ pub fn wait(p: Provider, dir: &Path, cancel: &Cancel, until: Instant) -> Option<
             Some(Err(e))
         }
     }
+}
+
+/// A separate sign-in `dir` given up by a copy of the pool that no longer
+/// follows it (an upgrade, or one of Antigravity's, which the pool doesn't
+/// serve any more): said cancelled first, its program ended where it began,
+/// and its directory removed — as a cancelled sign-in is. One whose program
+/// can't be told apart, or can't be ended, keeps its directory (and is
+/// said), never removed under it.
+pub fn retire(dir: &Path) -> Result<(), String> {
+    let _ = mark(dir, CANCELLED, b"");
+    if !end(&launcher(dir)) {
+        return Err(format!("{}: a sign-in’s program couldn’t be ended, so its folder is kept", dir.display()));
+    }
+    import::discard(dir);
+    Ok(())
+}
+
+/// The provider a separate sign-in in `dir` was begun for, if it was one
+/// of Token Pool's and says so.
+pub fn sign_in_provider(dir: &Path) -> Option<Provider> {
+    private(dir).ok().and_then(|d| small(d, SPEC, 64 << 10)).and_then(|b| serde_json::from_slice::<Spec>(&b).ok()).map(|s| s.provider)
 }
 
 #[cfg(test)]

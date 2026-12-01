@@ -70,8 +70,6 @@ pub struct Running {
     pub claude: Vec<Process>,
     /// Codex's windows (and `codex exec`s).
     pub codex: Vec<Process>,
-    /// Running Antigravity (`agy`) processes.
-    pub agy: Vec<Process>,
     pub daemon: Option<Daemon>,
 }
 
@@ -146,7 +144,7 @@ pub fn scan(proxy_port: u16) -> Running {
         let args: Vec<String> =
             std::fs::read(format!("/proc/{pid}/cmdline")).map(|b| b.split(|&c| c == 0).filter(|a| !a.is_empty()).map(|a| String::from_utf8_lossy(a).into_owned()).collect()).unwrap_or_default();
         let program = Program { pid, exe, args };
-        let provider = Provider::ALL.into_iter().find(|&p| program.is_client(p));
+        let provider = Provider::SERVED.into_iter().find(|&p| program.is_client(p));
         // Codex's daemon and its keeper are Codex's, not windows.
         if provider.is_none() || program.args.iter().any(|a| a == "app-server") {
             continue;
@@ -156,13 +154,11 @@ pub fn scan(proxy_port: u16) -> Running {
         match provider {
             Some(Provider::Claude) => out.claude.push(process),
             Some(Provider::Codex) => out.codex.push(process),
-            Some(Provider::Antigravity) => out.agy.push(process),
-            None => {}
+            _ => {}
         }
     }
     out.claude.sort_by_key(|p| p.started);
     out.codex.sort_by_key(|p| p.started);
-    out.agy.sort_by_key(|p| p.started);
     out.daemon = daemon.map(|d| Daemon {
         pid: d.pid,
         started: secs(d.started),

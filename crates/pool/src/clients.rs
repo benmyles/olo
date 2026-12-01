@@ -399,6 +399,11 @@ fn the_old_way_in(paths: &Paths, provider: Provider) -> bool {
 /// isn't), or off (paused: its settings stay, its requests pass straight
 /// through). Blocks on the disk.
 pub fn set(provider: Provider, on: bool, port: u16) -> Result<(), String> {
+    // (The pool serves Claude Code and Codex: an Antigravity client is put
+    // back by the retirement, never pointed again.)
+    if !provider.is_served() {
+        return Err(format!("The Token Pool doesn’t serve {}.", provider.client()));
+    }
     set_in(&Paths::from_env(), provider, on, port)
 }
 
@@ -431,6 +436,12 @@ fn set_locked_in(paths: &Paths, provider: Provider, on: bool, port: u16) -> Resu
 /// Put `provider`'s client back as it was before the pool (its settings
 /// off the proxy): it reaches its host itself, once restarted.
 pub fn put_back(provider: Provider) -> Result<(), String> {
+    // (Antigravity's own setup is what a retirement puts back: the same,
+    // and said in the line it returns.)
+    if !provider.is_served() {
+        retire_agy()?;
+        return Ok(());
+    }
     put_back_in(&Paths::from_env(), provider)
 }
 
@@ -490,32 +501,15 @@ fn point_in(paths: &Paths, provider: Provider, manifest: &mut Manifest, port: u1
 /// Clients still pointed at the pool the old way, moved over to the
 /// proxy. Blocks on the disk.
 pub fn migrate(port: u16) {
-    migrate_in(&Paths::from_env(), port, true);
+    migrate_in(&Paths::from_env(), port);
 }
 
-/// As [`migrate`], also reconciling managed Antigravity `pool-agy.env` when
-/// the active CA path changed (e.g. primary CA rotated to 4-host and removed
-/// `pool-agy-ca.pem`), gated on `agy_ok`.
-pub fn migrate_with_agy(port: u16, agy_ok: bool) {
-    migrate_in(&Paths::from_env(), port, agy_ok);
-}
-
-fn migrate_in(paths: &Paths, port: u16, agy_ok: bool) {
-    for p in Provider::ALL {
+fn migrate_in(paths: &Paths, port: u16) {
+    for p in Provider::SERVED {
         if the_old_way_in(paths, p) && !through_proxy_in(paths, p, port) {
             match set_in(paths, p, true, port) {
                 Ok(()) => tracing::info!("pool: {} goes through the pool’s proxy now", p.client()),
                 Err(e) => tracing::warn!("pool: moving {} to the proxy: {e}", p.client()),
-            }
-        }
-    }
-    if agy_ok {
-        let Ok(_lock) = lock_clients_in(paths) else { return };
-        let mut manifest = read_manifest_in(paths);
-        if manifest.agy.is_some() && through_proxy_in(paths, Provider::Antigravity, port) && !our_certificate_in(paths, Provider::Antigravity) {
-            match agy_on_in(paths, &mut manifest, port).and_then(|()| write_manifest_in(paths, &manifest)) {
-                Ok(()) => tracing::info!("pool: reconciled Antigravity proxy CA configuration"),
-                Err(e) => tracing::warn!("pool: reconciling Antigravity proxy CA configuration: {e}"),
             }
         }
     }
@@ -730,8 +724,14 @@ fn write_agy_env_in(paths: &Paths, port: u16) -> Result<(), String> {
 }
 
 fn write_agy_sh_in(paths: &Paths) -> Result<(), String> {
-    let env_q = sh_single_quote(&paths.agy_env_path().display().to_string());
-    let script = format!(
+    write_file(&paths.agy_sh_path(), agy_sh_text(&paths.agy_env_path().display().to_string()).as_bytes())
+}
+
+/// The wrapper Olo writes, for the env file at `env` (a home that moved
+/// leaves the old path in the one already written).
+fn agy_sh_text(env: &str) -> String {
+    let env_q = sh_single_quote(env);
+    format!(
         "# {MANAGED_TAG} — routes only `agy` through the pool proxy.\n\
          agy() {{\n\
              if [ -r {env_q} ]; then\n\
@@ -746,8 +746,7 @@ fn write_agy_sh_in(paths: &Paths) -> Result<(), String> {
                  command agy \"$@\"\n\
              fi\n\
          }}\n"
-    );
-    write_file(&paths.agy_sh_path(), script.as_bytes())
+    )
 }
 
 fn fish_single_quote(s: &str) -> String {
@@ -755,8 +754,13 @@ fn fish_single_quote(s: &str) -> String {
 }
 
 fn write_agy_fish_in(paths: &Paths) -> Result<(), String> {
-    let env_q = fish_single_quote(&paths.agy_env_path().display().to_string());
-    let script = format!(
+    write_file(&paths.agy_fish_path(), agy_fish_text(&paths.agy_env_path().display().to_string()).as_bytes())
+}
+
+/// The fish function Olo writes, for the env file at `env`.
+fn agy_fish_text(env: &str) -> String {
+    let env_q = fish_single_quote(env);
+    format!(
         "# {MANAGED_TAG} — routes only `agy` through the pool proxy.\n\
          function agy --wraps agy\n\
              set -l env_file {env_q}\n\
@@ -787,8 +791,7 @@ fn write_agy_fish_in(paths: &Paths) -> Result<(), String> {
                  command agy $argv\n\
              end\n\
          end\n"
-    );
-    write_file(&paths.agy_fish_path(), script.as_bytes())
+    )
 }
 
 fn agy_rc_targets_in(paths: &Paths) -> Vec<PathBuf> {
@@ -989,6 +992,244 @@ fn agy_off_in(paths: &Paths, manifest: &mut Manifest) -> Result<(), String> {
     Ok(())
 }
 
+/// What a retirement did.
+#[derive(Debug, Default, PartialEq)]
+pub struct Retired {
+    /// Something of Antigravity's was removed (or the manifest's entries
+    /// dropped): there is news for the person.
+    pub removed: bool,
+    /// What was left as it is because the person edited it: their paths,
+    /// for the line that says what to remove.
+    pub left: Vec<String>,
+}
+
+/// Antigravity's own setup put back, as the builds that served it left it
+/// pointed at the pool: its helpers removed only where their content is
+/// Olo's, the shell rc blocks stripped only where they are Olo's (their
+/// files then restored byte for byte from the manifest's record), an
+/// edited file or block left as it is and named, and the manifest's
+/// Antigravity entries and its Antigravity pause key dropped. Nothing
+/// else is touched; a second run writes nothing; and a Codex daemon isn't
+/// made to restart by it (the manifest keeps the change time it had,
+/// Codex's own entries being as they were). An unreadable manifest is
+/// never rewritten: nothing is done until it can be read.
+pub fn retire_agy() -> Result<Retired, String> {
+    retire_agy_in(&Paths::from_env())
+}
+
+fn retire_agy_in(paths: &Paths) -> Result<Retired, String> {
+    let _lock = lock_clients_in(paths)?;
+    let manifest_path = paths.manifest_path();
+    let before = std::fs::read(&manifest_path).ok();
+    let before_at = std::fs::metadata(&manifest_path).and_then(|m| m.modified()).ok();
+    let mut manifest = match &before {
+        Some(b) => serde_json::from_slice::<Manifest>(b).map_err(|e| format!("{} isn’t readable: {e}", manifest_path.display()))?,
+        None => Manifest::default(),
+    };
+    let mut retired = Retired::default();
+    // (The shell rc files: a block exactly Olo's goes, its file put back as
+    // it was before Olo added it.)
+    let mut targets: Vec<(PathBuf, Option<AgyRcState>)> = match &manifest.agy {
+        Some(state) => state.rc_files.iter().filter_map(|(k, s)| rc_path_from_key_in(paths, k).map(|p| (p, Some(s.clone())))).collect(),
+        None => Vec::new(),
+    };
+    if targets.is_empty() {
+        for rc in [paths.home.join(".bashrc"), paths.home.join(".zshrc")] {
+            if std::fs::symlink_metadata(&rc).is_ok() {
+                targets.push((rc, None));
+            }
+        }
+    }
+    let source = expected_agy_source_line(paths);
+    let block = format!("{AGY_BEGIN}\n{source}\n{AGY_END}\n");
+    let mut done: Vec<String> = Vec::new();
+    for (rc, prior) in targets {
+        // (A file that is gone, or has no block of Olo's: nothing to put
+        // back, and its record goes with the rest.)
+        let Some(at_read) = stamp(&rc) else {
+            done.push(rc_key_in(paths, &rc));
+            continue;
+        };
+        let text = match std::fs::read_to_string(&rc) {
+            Ok(t) => t,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                done.push(rc_key_in(paths, &rc));
+                continue;
+            }
+            Err(_) => {
+                retired.left.push(rc.display().to_string());
+                continue;
+            }
+        };
+        let found = match validate_marker_blocks(&text) {
+            Ok(f) => f,
+            Err(_) => {
+                // (Markers that don't pair: the person's own edit, or a
+                // broken block. Said, never guessed at.)
+                retired.left.push(rc.display().to_string());
+                continue;
+            }
+        };
+        let Some((begin, end)) = found else {
+            done.push(rc_key_in(paths, &rc));
+            continue;
+        };
+        if text[begin..end] != block {
+            // (A block that isn't exactly Olo's: the person edited it.)
+            retired.left.push(rc.display().to_string());
+            continue;
+        }
+        if !unchanged(&rc, &at_read) {
+            retired.left.push(rc.display().to_string());
+            continue;
+        }
+        let remove_blank = prior.as_ref().is_none_or(|s| s.added_blank_line);
+        let (mut restored, _, was_at_eof) = strip_marker_block(&text, remove_blank).map_err(|e| format!("{}: {e}", rc.display()))?;
+        if let Some(s) = &prior
+            && !s.had_trailing_newline
+            && was_at_eof
+            && restored.ends_with('\n')
+        {
+            restored.pop();
+        }
+        let created = prior.as_ref().is_some_and(|s| !s.existed);
+        if restored.is_empty() && created {
+            if let Err(e) = std::fs::remove_file(&rc)
+                && e.kind() != std::io::ErrorKind::NotFound
+            {
+                return Err(format!("Couldn’t remove {}: {e}", rc.display()));
+            }
+        } else {
+            write_file(&rc, restored.as_bytes())?;
+        }
+        done.push(rc_key_in(paths, &rc));
+        retired.removed = true;
+    }
+    // (The helpers and the fish file: only what Olo wrote.)
+    let env = paths.agy_env_path();
+    match std::fs::read_to_string(&env) {
+        Ok(text) if agy_env_is_ours(&text) => {
+            if let Some(at_read) = stamp(&env)
+                && unchanged(&env, &at_read)
+            {
+                remove_if_there(&env)?;
+                retired.removed = true;
+            } else {
+                retired.left.push(env.display().to_string());
+            }
+        }
+        Ok(_) => retired.left.push(env.display().to_string()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(_) => retired.left.push(env.display().to_string()),
+    }
+    let fish = paths.agy_fish_path();
+    let mut fish_gone = false;
+    for (path, ours) in [(&paths.agy_sh_path(), agy_sh_is_ours as fn(&str) -> bool), (&fish, agy_fish_is_ours as fn(&str) -> bool)] {
+        let Ok(text) = std::fs::read_to_string(path) else { continue };
+        if !ours(&text) {
+            retired.left.push(path.display().to_string());
+            continue;
+        }
+        if let Some(at_read) = stamp(path)
+            && unchanged(path, &at_read)
+        {
+            remove_if_there(path)?;
+            retired.removed = true;
+            fish_gone |= *path == fish;
+        } else {
+            retired.left.push(path.display().to_string());
+        }
+    }
+    // (The manifest: its Antigravity record dropped, its pause key too,
+    // and every other entry as it was. What couldn't be done stays
+    // recorded, for the next start.)
+    let mut dropped = manifest.paused.remove(key(Provider::Antigravity));
+    if let Some(state) = &mut manifest.agy {
+        let had = (state.rc_files.len(), state.fish_created);
+        state.rc_files.retain(|k, _| !done.iter().any(|d| d == k) && rc_path_from_key_in(paths, k).is_some());
+        // (The fish file is gone, by this run or before it.)
+        if fish_gone || std::fs::symlink_metadata(&fish).is_err() {
+            state.fish_created = false;
+        }
+        dropped |= had != (state.rc_files.len(), state.fish_created);
+        if state.rc_files.is_empty() && !state.fish_created {
+            manifest.agy = None;
+            dropped = true;
+        }
+    }
+    // (A manifest with nothing of Antigravity's in it — or none at all — is
+    // never written: a person who never used it gets no file and no news.)
+    if dropped {
+        write_manifest_in(paths, &manifest)?;
+        retired.removed = true;
+        // (Codex's daemon follows this file's time: an Antigravity-only
+        // change isn't one for it, so the time it had is kept.)
+        if let Some(at) = before_at
+            && let Ok(f) = std::fs::File::options().write(true).open(&manifest_path)
+        {
+            let _ = f.set_modified(at);
+        }
+    }
+    Ok(retired)
+}
+
+/// When a file was last changed, for the guard against one replaced since
+/// it was read.
+fn stamp(path: &Path) -> Option<(u64, u64, u64, std::time::SystemTime)> {
+    use std::os::unix::fs::MetadataExt as _;
+    // (Through a link, as the read and the write go: a `.bashrc` kept in
+    // the person's dotfiles is the file that changes.)
+    let m = std::fs::metadata(path).ok()?;
+    Some((m.dev(), m.ino(), m.size(), m.modified().ok()?))
+}
+
+fn unchanged(path: &Path, at_read: &(u64, u64, u64, std::time::SystemTime)) -> bool {
+    stamp(path).as_ref() == Some(at_read)
+}
+
+fn remove_if_there(path: &Path) -> Result<(), String> {
+    match std::fs::remove_file(path) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(format!("Couldn’t remove {}: {e}", path.display())),
+    }
+}
+
+/// Whether a `pool-agy.env` is what Olo writes: its own first line, then
+/// its three settings and nothing else (their values are this home's and
+/// this port's, or an older one's). A line of the person's own makes it
+/// theirs.
+fn agy_env_is_ours(text: &str) -> bool {
+    let mut lines = text.lines();
+    lines.next().is_some_and(|l| l.starts_with("# ") && l.contains(MANAGED_TAG))
+        && lines.all(|l| l.split_once('=').is_some_and(|(k, v)| matches!(k, "HTTPS_PROXY" | "AGY_CA_CERT" | "NO_PROXY") && !v.is_empty()))
+}
+
+/// Whether a `pool-agy.sh` is exactly what Olo writes (whatever env file
+/// it names: a home that moved leaves the old path in it).
+fn agy_sh_is_ours(text: &str) -> bool {
+    let Some(env) = text.lines().find_map(|l| l.trim().strip_prefix("if [ -r ").and_then(|r| r.strip_suffix(" ]; then"))) else { return false };
+    let Some(env) = unsh_single_quote(env) else { return false };
+    text == agy_sh_text(&env)
+}
+
+/// Whether an `olo-pool-agy.fish` is exactly what Olo writes.
+fn agy_fish_is_ours(text: &str) -> bool {
+    let Some(env) = text.lines().find_map(|l| l.trim().strip_prefix("set -l env_file ")) else { return false };
+    let Some(env) = unfish_single_quote(env) else { return false };
+    text == agy_fish_text(&env)
+}
+
+fn unsh_single_quote(s: &str) -> Option<String> {
+    let s = s.strip_prefix('\'')?.strip_suffix('\'')?;
+    Some(s.replace(r"'\''", "'"))
+}
+
+fn unfish_single_quote(s: &str) -> Option<String> {
+    let s = s.strip_prefix('\'')?.strip_suffix('\'')?;
+    Some(s.replace(r"\'", "'").replace(r"\\", "\\"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1013,6 +1254,111 @@ mod tests {
         assert!(pools_own("AGY_CA_CERT", "/home/ubuntu/.config/olo/pool-agy-ca.pem"));
         assert!(pools_own("SSL_CERT_FILE", "/home/ubuntu/.config/olo/pool-ca-bundle.pem"));
         assert!(!pools_own("SSL_CERT_FILE", "/etc/ssl/certs/ca-bundle.crt"));
+    }
+
+    /// A retirement puts Antigravity's setup back from a home as a build
+    /// that served it left it: the helpers and the fish file gone, the
+    /// shell rc files byte for byte as they were before Olo, the
+    /// manifest's Antigravity entries and pause key dropped with Claude's
+    /// and Codex's as they were, its change time kept (Codex's daemon
+    /// reads it: never a restart for this), and a second start writing
+    /// nothing.
+    #[test]
+    fn a_retirement_puts_antigravitys_setup_back() {
+        let dir = tempfile::Builder::new().prefix("olo-pool-retire-").tempdir_in("/var/tmp").unwrap();
+        let p = test_paths(dir.path());
+        std::fs::create_dir_all(&p.claude_dir).unwrap();
+        std::fs::create_dir_all(&p.codex_dir).unwrap();
+        std::fs::write(p.claude_dir.join("settings.json"), "{}\n").unwrap();
+        std::fs::write(p.codex_dir.join(".env"), "FOO=1\n").unwrap();
+        set_in(&p, Provider::Claude, true, 4100).unwrap();
+        set_in(&p, Provider::Codex, true, 4100).unwrap();
+        let (claude, codex) = (std::fs::read(p.claude_dir.join("settings.json")).unwrap(), std::fs::read(p.codex_dir.join(".env")).unwrap());
+        std::fs::create_dir_all(&p.home).unwrap();
+        // (The person's own lines, no trailing newline, and no .zshrc yet.)
+        let before = "# mine\nexport PATH=\"$PATH:$HOME/bin\"";
+        let zsh_before = "export Z=1\n";
+        std::fs::write(p.home.join(".bashrc"), before).unwrap();
+        std::fs::write(p.home.join(".zshrc"), zsh_before).unwrap();
+        std::fs::create_dir_all(p.agy_fish_dir()).unwrap();
+        // The build points Antigravity at the pool: its block in both rc
+        // files (one it makes), its helpers, its fish file.
+        set_in(&p, Provider::Antigravity, true, 4100).unwrap();
+        assert!(p.agy_env_path().exists() && p.agy_sh_path().exists() && p.agy_fish_path().exists());
+        assert!(std::fs::read_to_string(p.home.join(".zshrc")).unwrap().contains(AGY_BEGIN));
+        let at = std::fs::metadata(p.manifest_path()).unwrap().modified().unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        let retired = retire_agy_in(&p).unwrap();
+        assert!(retired.removed && retired.left.is_empty(), "{retired:?}");
+        assert!(!p.agy_env_path().exists() && !p.agy_sh_path().exists() && !p.agy_fish_path().exists(), "Olo's helpers are gone");
+        assert_eq!(std::fs::read(p.home.join(".bashrc")).unwrap(), before.as_bytes(), "byte for byte as before Olo");
+        assert_eq!(std::fs::read_to_string(p.home.join(".zshrc")).unwrap(), zsh_before, "and the other as it was");
+        let m: Manifest = serde_json::from_slice(&std::fs::read(p.manifest_path()).unwrap()).unwrap();
+        assert!(m.agy.is_none() && !m.paused.contains("agy"), "its entries and pause key are dropped");
+        assert_eq!(std::fs::read(p.claude_dir.join("settings.json")).unwrap(), claude, "Claude's as it was");
+        assert_eq!(std::fs::read(p.codex_dir.join(".env")).unwrap(), codex, "Codex's as it was");
+        assert_eq!(std::fs::metadata(p.manifest_path()).unwrap().modified().unwrap(), at, "its change time is kept, so Codex's daemon sees no change");
+        // (A clean second start writes nothing.)
+        let stamp = |q: &Path| std::fs::metadata(q).and_then(|m| m.modified()).ok();
+        let times = (stamp(&p.manifest_path()), stamp(&p.claude_dir.join("settings.json")), stamp(&p.home.join(".bashrc")));
+        let again = retire_agy_in(&p).unwrap();
+        assert!(!again.removed && again.left.is_empty(), "{again:?}");
+        assert_eq!((stamp(&p.manifest_path()), stamp(&p.claude_dir.join("settings.json")), stamp(&p.home.join(".bashrc"))), times, "nothing written");
+    }
+
+    /// A shell rc file Olo made (there was none) goes when the retirement
+    /// puts Antigravity's setup back.
+    #[test]
+    fn a_retirement_removes_an_rc_file_olo_made() {
+        let dir = tempfile::Builder::new().prefix("olo-pool-retire-made-").tempdir_in("/var/tmp").unwrap();
+        let p = test_paths(dir.path());
+        std::fs::create_dir_all(&p.home).unwrap();
+        set_in(&p, Provider::Antigravity, true, 4100).unwrap();
+        assert!(p.home.join(".bashrc").exists(), "Olo made it");
+        let retired = retire_agy_in(&p).unwrap();
+        assert!(retired.removed && retired.left.is_empty(), "{retired:?}");
+        assert!(!p.home.join(".bashrc").exists(), "and the retirement took it away");
+    }
+
+    /// A person who never pointed Antigravity at the pool gets nothing from
+    /// a retirement: no file made, none changed, and no news.
+    #[test]
+    fn a_retirement_is_nothing_where_antigravity_was_never_set_up() {
+        let dir = tempfile::Builder::new().prefix("olo-pool-retire-never-").tempdir_in("/var/tmp").unwrap();
+        let p = test_paths(dir.path());
+        std::fs::create_dir_all(&p.home).unwrap();
+        std::fs::write(p.home.join(".bashrc"), "export FOO=1\n").unwrap();
+        assert_eq!(retire_agy_in(&p).unwrap(), Retired::default(), "no news");
+        assert!(!p.manifest_path().exists(), "and no manifest made for it");
+        assert_eq!(std::fs::read_to_string(p.home.join(".bashrc")).unwrap(), "export FOO=1\n");
+    }
+
+    /// What the person edited is left as it is and named; the rest goes.
+    /// An unreadable manifest is never rewritten from a default.
+    #[test]
+    fn a_retirement_leaves_what_the_person_edited_and_says_it() {
+        let dir = tempfile::Builder::new().prefix("olo-pool-retire-edit-").tempdir_in("/var/tmp").unwrap();
+        let p = test_paths(dir.path());
+        std::fs::create_dir_all(&p.home).unwrap();
+        std::fs::write(p.home.join(".bashrc"), "export FOO=1\n").unwrap();
+        set_in(&p, Provider::Antigravity, true, 4100).unwrap();
+        // (A line of their own inside Olo's block, and a helper of their own.)
+        let rc = std::fs::read_to_string(p.home.join(".bashrc")).unwrap();
+        let edited = rc.replace(AGY_BEGIN, &format!("{AGY_BEGIN}\n# mine, inside the block"));
+        std::fs::write(p.home.join(".bashrc"), &edited).unwrap();
+        // (Olo's own file with a line of theirs added: theirs now.)
+        let env_edited = format!("{}MY_OWN=1\n", std::fs::read_to_string(p.agy_env_path()).unwrap());
+        std::fs::write(p.agy_env_path(), &env_edited).unwrap();
+        let retired = retire_agy_in(&p).unwrap();
+        assert!(retired.removed, "what was Olo's went");
+        assert_eq!(retired.left, vec![p.home.join(".bashrc").display().to_string(), p.agy_env_path().display().to_string()], "and what wasn't is named");
+        assert_eq!(std::fs::read_to_string(p.home.join(".bashrc")).unwrap(), edited, "the edited block stays");
+        assert_eq!(std::fs::read_to_string(p.agy_env_path()).unwrap(), env_edited, "the edited helper stays");
+        assert!(!p.agy_sh_path().exists(), "the one Olo wrote went");
+        // (An unreadable manifest: nothing is done, and it isn't rewritten.)
+        std::fs::write(p.manifest_path(), b"{ not json").unwrap();
+        assert!(retire_agy_in(&p).is_err());
+        assert_eq!(std::fs::read(p.manifest_path()).unwrap(), b"{ not json");
     }
 
     #[test]
@@ -1095,7 +1441,7 @@ mod tests {
         )
         .unwrap();
         assert!(enabled_in(&p, Provider::Claude, 4000) && enabled_in(&p, Provider::Codex, 4000));
-        migrate_in(&p, 4000, true);
+        migrate_in(&p, 4000);
         let v: Value = serde_json::from_slice(&std::fs::read(p.claude_dir.join("settings.json")).unwrap()).unwrap();
         assert_eq!(v["env"]["ANTHROPIC_BASE_URL"], "http://example.invalid");
         assert!(v["env"].get("ANTHROPIC_AUTH_TOKEN").is_none() && v["env"].get("CLAUDE_CODE_MAX_RETRIES").is_none());

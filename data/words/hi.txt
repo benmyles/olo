@@ -5034,6 +5034,12 @@ Google अब यह लॉगिन स्वीकार नहीं कर�
 Google’s coding agent (agy).
 Google का कोडिंग एजेंट (agy)।
 
+Google’s service doesn’t work through it. Antigravity uses its own sign-in again: restart it if it’s running, and sign in if it asks.
+Google की सेवा इससे काम नहीं करती। Antigravity फिर से अपने ही साइन-इन का उपयोग करता है: अगर यह चल रहा है तो उसे फिर से शुरू करें, और अगर वह कहे तो साइन इन करें।
+
+Got It
+ठीक है
+
 Got it. Touch the key once more: its light is blinking again.
 हो गया। बत्ती फिर झपक रही है, कुंजी एक बार और छुएँ।
 
@@ -7850,6 +7856,9 @@ Not connected: {}.
 Not enough touches to learn from
 सीखने के लिए पर्याप्त स्पर्श नहीं हैं
 
+Not everything could be put back in the Trash.
+सब कुछ रद्दी में वापस नहीं रखा जा सका।
+
 Not fixed with the others: it has its own button.
 दूसरों के साथ ठीक नहीं होता: इसका अपना बटन है।
 
@@ -7960,6 +7969,9 @@ Nothing came from the microphone.
 
 Nothing can be installed on {} from here: it isn’t reached over SSH.
 यहाँ से {} पर कुछ इंस्टॉल नहीं हो सकता: इस तक SSH से पहुँच नहीं है।
+
+Nothing can be removed from a read-only disk.
+केवल-पढ़ने वाली डिस्क से कुछ भी हटाया नहीं जा सकता।
 
 Nothing changed: Olo's own model is still in use.
 कुछ नहीं बदला। Olo का अपना मॉडल अब भी चालू है।
@@ -8197,6 +8209,12 @@ Olo अप टू डेट है।
 
 Olo keeps {}{}: their sign-ins, keys and Wi-Fi passwords, opened by your login password.
 Olo {}{} की लॉगिन जानकारी, कुंजियाँ और Wi-Fi पासवर्ड रखता है। ये आपके लॉगिन पासवर्ड से खुलते हैं।
+
+Olo left “{}” and {} more as they are: remove Olo’s part if you don’t want it.
+Olo ने “{}” और {} और को जैसा था वैसा ही छोड़ दिया: अगर आप Olo का हिस्सा नहीं चाहते तो उसे हटा दें।
+
+Olo left “{}” as it is: remove Olo’s part if you don’t want it.
+Olo ने “{}” को जैसा था वैसा ही छोड़ दिया: अगर आप Olo का हिस्सा नहीं चाहते तो उसे हटा दें।
 
 Olo looks for a newer release every hour.
 Olo हर घंटे नया संस्करण खोजता है।
@@ -10857,6 +10875,9 @@ Show Done
 Show File in Tracker
 Tracker में फ़ाइल दिखाएँ
 
+Show Folder
+फ़ोल्डर दिखाएँ
+
 Show Hidden Files
 छिपी फ़ाइलें दिखाएँ
 
@@ -11168,6 +11189,9 @@ Some items are left out…
 
 Some of what changed takes effect only once the computer starts again.
 कुछ बदलाव कंप्यूटर रीस्टार्ट होने पर लागू होंगे।
+
+Some of what was inside was removed.
+अंदर की कुछ चीज़ें हटा दी गईं।
 
 Some room
 कुछ जगह
@@ -11891,6 +11915,9 @@ Rex सर्वर जुड़ा नहीं है।
 The Theme’s Own
 थीम का अपना
 
+The Token Pool no longer supports Antigravity
+Token Pool अब Antigravity का समर्थन नहीं करता
+
 The Token Pool running on this computer is older: upgrade it first.
 इस कंप्यूटर पर चल रहा Token Pool पुराना है: पहले उसे अपग्रेड करें।
 
@@ -11974,6 +12001,9 @@ The command runs once, in the new clone. Leave it empty for none.
 
 The computer couldn't be restarted: {}
 कंप्यूटर रीस्टार्ट नहीं हो सका: {}
+
+The copy is whole. What stayed is in “{}”.
+प्रति पूरी है। जो रह गया वह “{}” में है।
 
 The day before, at 9 AM
 एक दिन पहले, सुबह 9 बजे
@@ -12301,6 +12331,9 @@ The store is over its {} limit
 
 The system power profiles service is unavailable.
 सिस्टम की पावर प्रोफ़ाइल सेवा उपलब्ध नहीं है।
+
+The system’s reason: {}.
+सिस्टम का बताया कारण: {}।
 
 The system’s services (updates, indexing) can still run there.
 सिस्टम सेवाएँ (अपडेट, इंडेक्स बनाना) यहाँ फिर भी चल सकती हैं।
@@ -13694,14 +13727,20 @@ What Each Mode Sets
 What You Did
 आपके किए काम
 
-What couldn’t be put back is in “{}”.
-जो वापस नहीं रखा जा सका वह “{}” में है।
+What belongs to another user can’t be removed.
+जो किसी दूसरे उपयोगकर्ता का है उसे हटाया नहीं जा सकता।
 
 What does my week look like?
 इस हफ़्ते मेरा क्या कार्यक्रम है?
 
 What follows them is from an older Olo: Apply to bring it up to date (an administrator's password is asked).
 इन्हें लागू करने वाली सेटिंग Olo के पुराने संस्करण की है। अद्यतन करने के लिए “लागू करें” चुनें। प्रशासक का पासवर्ड चाहिए।
+
+What is in use can’t be removed yet.
+जो उपयोग में है उसे अभी हटाया नहीं जा सकता।
+
+What is locked against changes can’t be removed.
+जो बदलाव के विरुद्ध लॉक है उसे हटाया नहीं जा सकता।
 
 What is made from it (shades, edges, text that has to read on it) follows.
 इससे बनने वाली रंगत, किनारे और इसके ऊपर पढ़े जाने वाले टेक्स्ट का रंग भी बदलेंगे।
@@ -15373,9 +15412,6 @@ other: {n} फ़ाइलें कॉपी करनी हैं
 one: AirPlay रिसीवर पर {n} फ़िल्म चल रही है। थामने या बंद करने के लिए क्लिक करें।
 other: AirPlay रिसीवर पर {n} फ़िल्में चल रही हैं। थामने या बंद करने के लिए क्लिक करें।
 
-“{}” and {} more stayed in the Trash: {}
-“{}” ट्रैश में रह गया, साथ में {} और: {}
-
 {n} folders couldn’t be read
 one: {n} फ़ोल्डर नहीं पढ़ सके
 other: {n} फ़ोल्डर नहीं पढ़ सके
@@ -15652,6 +15688,12 @@ other: {n} हफ़्ते
 {} and {} more
 {} और {} अन्य
 
+{} and {} more couldn’t be put back in the Trash. Look in “{}”.
+रद्दी में वापस नहीं रखे जा सके: {} और {} और। “{}” में देखें।
+
+{} and {} more stayed in the Trash.
+रद्दी में रह गए: {} और {} और।
+
 {} and {} others
 {} और {} अन्य
 
@@ -15720,6 +15762,9 @@ other: {n} हफ़्ते
 
 {} couldn’t be cloned: {}
 {} क्लोन नहीं हो सका: {}
+
+{} couldn’t be put back in the Trash. Look in “{}”.
+रद्दी में वापस नहीं रखा जा सका: {}। “{}” में देखें।
 
 {} couldn’t be unpacked.
 {} खोला नहीं जा सका।
@@ -16135,6 +16180,9 @@ Olo के {1} संदेशों में से {0} अभी {2} मे�
 {} starting in about {} minutes
 लगभग {1} मिनट बाद {0} शुरू
 
+{} stayed in the Trash.
+रद्दी में रह गया: {}।
+
 {} steps in the last minute (a wheel's notches, a touchpad's moves)
 पिछले मिनट में {} कदम (पहिए के खटके या टचपैड की हरकतें)
 
@@ -16197,6 +16245,9 @@ Olo के {1} संदेशों में से {0} अभी {2} मे�
 
 {} was added.
 {} जोड़ दिया गया।
+
+{} was moved, but part of the original stayed behind.
+{} को ले जाया गया, पर मूल का कुछ हिस्सा पीछे रह गया।
 
 {} was removed.
 {} हटा दिया गया।
@@ -16519,6 +16570,9 @@ Tailscale पर, {}
 “[{}]” isn’t a repository’s id.
 “[{}]” सॉफ़्टवेयर स्रोत की ID नहीं है।
 
+“{}”
+“{}”
+
 “{}” and {n} more are still running in them, and stop.
 one: “{}” और {n} अन्य प्रोग्राम अब भी उनमें चल रहे हैं और बंद हो जाएँगे।
 other: “{}” और {n} अन्य प्रोग्राम अब भी उनमें चल रहे हैं और बंद हो जाएँगे।
@@ -16688,12 +16742,6 @@ other: इस विंडो में “{}” और {n} अन्य प्�
 
 “{}” repeats. Delete only this one, or every one of them?
 “{}” दोहराया जाता है। सिर्फ़ इस बार का कार्यक्रम मिटाएँ या सभी?
-
-“{}” stayed in the Trash: {}
-“{}” ट्रैश में रह गया: {}
-
-“{}” stayed in the Trash: {} (some of what was in it went)
-“{}” ट्रैश में रह गया: {} (इसका कुछ हिस्सा पहले ही चला गया)
 
 “{}” wants to pair with this computer.
 “{}” इस कंप्यूटर से पेयर होना चाहता है।

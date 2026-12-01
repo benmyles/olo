@@ -6617,8 +6617,12 @@ race.
 not the suite's time), then runs the whole suite with every test forced to
 run (no cached pass replayed, and parallel), times the run, prints the
 slowest tests and fails past five minutes (Ben, 2026-11-30: "the test
-suite needs to run in <5 minutes"). It runs before a release, in the
-release's own checkout on this host and in the dev profile
+suite needs to run in <5 minutes"). Where other work took more than a
+quarter of the cores while it ran, it judges nothing and says so: that is
+the processors' busy time over the run less the run's own processes'
+(`RUSAGE_CHILDREN`), never the suite's own compilers and tests, which it
+once counted and so never enforced the budget (DEVLOOP-2). It runs before
+a release, in the release's own checkout on this host and in the dev profile
 (`tools/publish-release.sh`'s step 1b, before the image is built) — never
 per item.
 
@@ -20260,33 +20264,99 @@ and records returned to the Trash, never emptied, since an emptying
 deletes only what it swapped out itself, what the person saw when they
 confirmed.
 
+**An emptying that never finished is put back when Tracker starts**
+(BUG-42; QA 032: Tracker killed mid-emptying left 555 MB hidden, the Trash
+saying "0 items" with Empty Trash greyed out, until something else was
+emptied). One emptying of a Trash runs at a time, in whatever process: its
+turn is an exclusive `flock` on the Trash's own folder (`ops::trash_turn`),
+which the kernel lets go of when its process ends, however it ends. So a
+`.emptying…` stage found while nobody holds the turn is one cut short:
+`ops::recover_trash` — as Tracker starts, off the window thread, and each
+emptying for the stages before its own (`put_back_stage`) — puts its items
+and records back into the Trash and closes it; while an emptying has its
+turn, recovery touches nothing, and a second emptying waits (a Stop ends
+the wait). The walk changes a restricted folder's mode to empty it, and a
+crash would leave that: before it changes one, Empty Trash's walk writes
+the folder's own mode to its stage's `modes` file (`note_mode`: octal
+mode, a tab, the path under `files`, written through), and putting a stage
+back gives each folder its own mode again first, deepest first
+(`restore_modes`; never a path that climbs out of the stage).
+
+**Moves count what was chosen, and Undo keeps what it couldn't do.** A
+move's totals are known before it starts (`Worker::measure_moves`): the
+items as chosen, and the bytes of each one that goes to another file
+system (`crosses`: its `st_dev` against its destination's), measured once
+— each was measured as its own copy began and counted every file in it as
+an item, so "Moving 2 items" read "3 of 4 items" and the bar went
+backwards (BUG-31). An item moved into the folder it is already in — Cut,
+then Paste where it was — is left as it is and leaves no step (BUG-35: it
+was renamed "shots 2", its own name counted as taken). A move that
+happened but couldn't let go of all it came from is a move: counted,
+selected and in Undo, and said in a warning alert in plain words
+(`ops::moved_or`, `Leftovers`), never as "An error occurred while moving".
+An Undo or Redo that is refused, stopped or only partly done keeps what
+it didn't take back and still could (`undo::Change::left_after`,
+`History::put_back`) as the next step to try — dropped, the same ⌘Z took
+back an older move with no word (BUG-32) — and Edit ▸ Undo says which
+step it takes ("Undo Move “notes 3.txt”", "Undo Move (20 items)":
+`Change::what`); emptying the Trash ends the steps that put things there
+(`History::retain`). Long names in List and Column View are cut in the
+middle, so the number and extension that tell two apart stay (BUG-33:
+`Cell::name_with`, `style::label_fit_middle`).
+
 **The removal is one walk, `ops::remove_tree`**, the stages' and Empty
-Trash's (`remove_tree_fd` is its descriptor step): it opens a folder with
-`O_NOFOLLOW | O_DIRECTORY`, refuses one that isn't the person's own
-(`st_uid == geteuid`, so another user's folder is never made writable),
-adds the owner's write and search bits (`0700`) where they are missing —
-a `0555` folder of the person's becomes `0755` while it is emptied, and a
-folder that survives a failure or a Stop has its own mode again — unlinks
-its entries (a symlink goes as a link: nothing it names is opened, made
-writable or removed), and only where
-`unlinkat` says `EISDIR`/`EPERM` opens the child with `O_NOFOLLOW` and
-recurses — all by descriptor from the folder it was given, so nothing
-outside that tree is ever reached. The stages pass a callback that does
-nothing; Empty Trash passes one that tells the progress the path and
-checks Stop, so a read-only folder a stick or share brought in (BUG-11
-keeps a folder's permissions) is emptied as Finder and Files empty one.
+Trash's (`emptied` is its step for one folder): it enters a folder the
+one safe way, `olo_xdg::file::OwnFolder` — opened `O_PATH | O_NOFOLLOW |
+O_DIRECTORY`, so by a descriptor that needs no permission on it, never
+through a link and never anything but a folder; refused where it isn't
+the person's own (`st_uid == geteuid`, `NotYours`: another user's folder
+is never changed); the owner's bits added on that inode (`fchmodat2` with
+`AT_EMPTY_PATH`, or through `/proc/self/fd` on a kernel before 6.6) —
+read, write and search (`0700`), so a `0555` folder of the person's
+becomes `0755` while it is emptied and one with no permissions at all
+(`0000`, `0300`) is emptied like any other; and a folder that survives a
+failure or a Stop has its own mode again (`OwnFolder::restore`). It
+unlinks the entries (a symlink goes as a link: nothing it names is
+opened, made writable or removed), and only where `unlinkat` says
+`EISDIR`/`EPERM` enters the child the same way and recurses — all by
+descriptor from the folder it was given, so nothing outside that tree is
+ever reached. The stages pass a callback that does nothing; Empty Trash
+passes one that tells the progress the path and checks Stop, so a
+read-only folder a stick or share brought in (BUG-11 keeps a folder's
+permissions) is emptied as Finder and Files empty one.
+
+**A folder of the person's own moves whatever its mode.** The kernel
+refuses to move a folder to another parent unless it is writable (its
+`..` changes: rename(2), `EACCES`), so a `0555` folder couldn't be put
+in the Trash, restored, moved into a folder beside it, or put back by an
+emptying. Every such move is `olo_xdg::file::rename_new` (or
+`rename_new_from`), which on that refusal takes the folder as an
+`OwnFolder`, adds the owner's write bit for the rename alone and puts its
+own mode back after, moved or not (`moving_own_folder`); any other
+refusal — a parent that isn't writable, another user's folder — comes
+back as it was. Across disks the source's folders are made writable the
+same way before its leaves are let go of (`LocalSourceManifest::
+remove_verified`), and have their own mode again where they stay
+(BUG-39).
+
 **One item that still can't go — another user's folder, an immutable
 file, an I/O error — doesn't stop the rest**: it is left, `put_back`
 returns it and its record to the Trash without replacing anything (a name
-taken there is numbered, and the line names the one it got), and one plain
-line says so ("“Reports” stayed in the Trash: Permission denied (os error
-13)", with "(some of what was in it went)" where removal had begun). What
-can't even be put back stays in the stage, and the line says where
-(`close_stage` removes a stage's folders only when they are empty, and an
-earlier stage's leftovers are only ever put back, never deleted). A Stop
-is the person's own: what is left goes back, the job is cancelled, and no
-alert is opened — only an unreadable stage is a failure, with the red
-alert (BUG-36).
+taken there is numbered, and it is said under the one it got), and a
+**warning alert over the window Empty Trash was chosen in** says so
+(`ops::Leftovers`, `say_leftovers`; a notification from the app in front
+is filed as read with no banner, so nobody saw the line it used to be:
+QA 028): in bold what stayed in the Trash, the first three by name and
+how many more, counted as what is there; then why in plain words, each
+reason once (`ops::Why`: another user's, locked against changes, in use,
+a read-only disk, else the system's own words without their number); that
+some of what was inside went, where removal had begun; and what couldn't
+even be put back, by name, with the folder it is in and a Show Folder
+button that opens it (`close_stage` removes a stage's folders only when
+they are empty, and an earlier stage's leftovers are only ever put back,
+never deleted). A Stop is the person's own: what is left goes back, the
+job is cancelled, and no alert is opened — only an unreadable stage is a
+failure, with the red alert (BUG-36).
 
 ## Terminal (apps/terminal)
 
@@ -28693,17 +28763,54 @@ bar.)
 
 Several Claude and ChatGPT subscriptions shared by Claude Code and Codex
 on this computer, the way Token Pooler's Local mode does it on macOS
-(written fresh; no team or cloud gateway). The session's real shell
+(written fresh; no team or cloud gateway).
+
+**It takes Claude Code and Codex, and no other.** Antigravity was served
+through it once; Google's service doesn't work through a pool (Ben,
+2026-11-30), so the pool neither routes, offers nor counts it any more:
+`Provider::SERVED` (Claude, Codex) is what everything it does, offers or
+shows reads, and `Provider::ALL` only decodes what an older build wrote.
+An Antigravity account left in the vault is dormant — never chosen, asked
+(no renewal, quota, plan or project read), carried or shown, and not in
+`/pool/status`, the meters, the app, Deskbar or `--clients`; an older
+host's status is normalised whole as it is taken in (`hosts::normalised`),
+so its rows of it are never cached, aggregated or counted. The two Google
+Cloud Code hosts are never intercepted (a stale client's CONNECT is a
+plain tunnel, its bytes untouched), `/agy/` is 404, there is no Add,
+import or sign-in for it, and Activity keeps its past minutes but hides
+them.
+
+A start puts Antigravity's own setup back (`clients::retire_agy`, under
+the clients lock, as a copy becomes the desktop's pool, headless or not —
+never the demo, nor a command that only asks the pool something — and on
+the host's start and `put-back`; where Antigravity was never set up it
+writes nothing and says nothing): `pool-agy.env`, `pool-agy.sh` and the fish
+file removed only where their content is Olo's, the
+`# >>> olo-pool-agy >>>` block stripped only where it is exactly Olo's and
+its rc file restored byte for byte (its recorded existence, trailing
+newline and blank line, through a symlink), an edited file or block left
+as it is and named in one line, the manifest's `agy` entries and pause key
+dropped with every other entry as it was, an unreadable manifest never
+rewritten, and the manifest's change time kept where Codex's own entries
+are untouched (its daemon follows that time, and never restarts for this).
+A sign-in of Antigravity's still in play is cancelled and its folder
+removed; a stale launcher says the pool doesn't serve it, and a keeper
+refuses a reset asked for one of its accounts. The person reads it once —
+in the app (`state/pool/agy-notice.json`, never in a backup, until Got
+It): a quiet box above the Accounts list, its title and line wrapped, Got
+It on the right, standing aside in a horizontal third where the list would
+be a sliver; a headless host says it once in its log. Deskbar's Token Pool
+widget offers the two it serves, and keeps one already set to Antigravity
+under its own name. The session's real shell
 runs `olo-pool --service` (no window; launching `olo-pool` again
 opens it), which listens on `127.0.0.1:17891` (`OLO_POOL_PORT`), and
 on `127.0.0.1:17892` (`OLO_POOL_PROXY_PORT`) as the clients' proxy.
 
-- **Proxy** (`intercept.rs`, `authority.rs`, `peer.rs`): Claude Code,
-  Codex, and Antigravity (`agy`) run as on their own subscriptions, signed
-  in as they are and talking to their own hosts, with `HTTPS_PROXY` set to
-  the pool (no API mode, no other endpoint). It takes CONNECTs only. A
-  connection to `api.anthropic.com`, `chatgpt.com`,
-  `daily-cloudcode-pa.googleapis.com`, or `cloudcode-pa.googleapis.com` is
+- **Proxy** (`intercept.rs`, `authority.rs`, `peer.rs`): Claude Code and
+  Codex run as on their own subscriptions, signed in as they are and
+  talking to their own hosts, with `HTTPS_PROXY` set to the pool (no API
+  mode, no other endpoint). It takes CONNECTs only. A connection to
+  `api.anthropic.com` or `chatgpt.com` is
   opened with a certificate for that host from the pool's own authority:
   on fresh installs a single `pool-ca.pem` + `pool-ca.key` (0600) in the
   config directory name-constrained to all four hosts; on upgraded
@@ -28711,19 +28818,18 @@ on `127.0.0.1:17892` (`OLO_POOL_PROXY_PORT`) as the clients' proxy.
   and `chatgpt.com`, `pool-ca.{pem,key}` are left untouched (and
   `pool-ca-bundle.pem` is rewritten only if the OS system roots change)
   so running Claude Code and Codex sessions keep trusting their existing
-  CA, while a companion `pool-agy-ca.{pem,key}` (name-constrained strictly
-  to the two Google Cloud Code hosts) signs Antigravity leaves (`authority::
-  agy_cert_path`). On it the model requests (Claude's `/v1/messages…`,
-  Codex's `/backend-api/codex/…`, Antigravity's
-  `/v1internal:(streamGenerateContent|generateContent|streamGenerateChat|generateChat)`:
-  `intercept::pooled`) are served as the gateway serves them; everything
+  CA. (A companion `pool-agy-ca.{pem,key}` an upgraded install once had
+  for Antigravity is left where it is; nothing intercepts those hosts
+  now.) On it the model requests (Claude's `/v1/messages…`,
+  Codex's `/backend-api/codex/…`: `intercept::pooled`) are served as the
+  gateway serves them; everything
   else on those hosts goes through untouched (the client's own sign-in,
   every header and byte, its compression, WebSockets and other upgrades
   joined byte for byte after the 101), and every other host is a plain
   tunnel. Only the clients themselves are opened: the program on the other
   end is read from /proc (the socket's inode in `/proc/net/tcp`, the
-  process holding it; `peer::program`), and one that isn't Claude Code,
-  Codex, or Antigravity (a script one of them runs, which inherits the
+  process holding it; `peer::program`), and one that isn't Claude Code or
+  Codex (a script one of them runs, which inherits the
   setting but needn't trust the certificate) is tunnelled, as without the
   pool. Codex's Responses over a WebSocket
   (Codex 0.170 asks for one first) are the pool's too
@@ -28738,7 +28844,8 @@ on `127.0.0.1:17892` (`OLO_POOL_PROXY_PORT`) as the clients' proxy.
   pool account's, or none, on a pooled request.
 
 - **Gateway** (`gateway.rs`, axum): `/claude/v1/*` goes to Claude's API,
-  `/codex/v1/*` to Codex's Responses API, each with the chosen account's
+  `/codex/v1/*` to Codex's Responses API (`/agy/*` isn't served: 404), each
+  with the chosen account's
   OAuth sign-in in place of the client's (its `authorization`,
   `x-api-key`, cookies and hop-by-hop headers are never passed on;
   Claude gets the `oauth-2025-04-20` beta added). Only loopback `Host`s
@@ -29319,15 +29426,10 @@ on `127.0.0.1:17892` (`OLO_POOL_PROXY_PORT`) as the clients' proxy.
   `SSL_CERT_FILE` (`pool-ca-bundle.pem`: the system's roots and the
   authority's, since Codex's setting replaces the roots) and `NO_PROXY`
   in Codex's `~/.codex/.env` (`CODEX_HOME`), which Codex reads as it
-  starts; "Antigravity uses the pool" writes `HTTPS_PROXY`, `AGY_CA_CERT`
-  (`authority::agy_cert_path()`: `pool-agy-ca.pem` on upgraded legacy
-  installs, `pool-ca.pem` on fresh 4-host installs) and `NO_PROXY` into
-  `~/.config/olo/pool-agy.env` plus a shell wrapper (`pool-agy.sh` sourced
-  from a guarded block in `.bashrc`/`.zshrc`, and `fish/conf.d/olo-pool-agy.fish`)
-  so proxy variables reach only `agy` itself (first-time enable takes
-  effect in a new shell or after sourcing `pool-agy.sh`; Rex `agentd`
-  also injects `pool-agy.env` for non-interactive `olo agent` Antigravity
-  runs). What was there before is kept in `pool-clients.json`.
+  starts. (Antigravity's — `pool-agy.env`, a `pool-agy.sh` sourced from a
+  guarded block in `.bashrc`/`.zshrc`, and `fish/conf.d/olo-pool-agy.fish`
+  — is no longer written: a start puts it back, above.) What was there
+  before is kept in `pool-clients.json`.
   Unchecked, a client is only paused (`pool-clients.json`'s `paused`,
   mirrored in `Shared::paused`): its settings stay pointed at the proxy,
   which decides for each request (`Shared::routes`: not paused, and an
@@ -29336,7 +29438,7 @@ on `127.0.0.1:17892` (`OLO_POOL_PROXY_PORT`) as the clients' proxy.
   for it is only tunnelled). So checking and unchecking takes effect
   from the client's next request, with nothing restarted (Codex's
   service neither) and nothing under way cut. `olo-pool --put-back
-  claude|codex|agy` (`clients::put_back`) takes a client off the proxy
+  claude|codex` (`clients::put_back`) takes a client off the proxy
   altogether, its settings exactly as before the pool (from its next
   start). A client set up the old way (an endpoint of the
   gateway's own: `ANTHROPIC_BASE_URL` and the rest, or an `olo_pool`
@@ -36226,7 +36328,13 @@ for repeated SSH, HTTP/TLS, transfer, forwarding and connection-loss checks.
   (the screen's last twelve rows read as text and searched, under the
   lock the window draws by); it is made once, 150 ms after a chunk,
   for however many come meanwhile (`BlockRuntime::guess_later`,
-  `guess_now`, `GUESS_AFTER`), and the window told if it changed: 300
+  `guess_now`, `GUESS_AFTER`), and the window told if it changed. (Each
+  such look sets the pane's Auto Approve timer again, and an agent that
+  redraws its question each second is looked at at the very instant the
+  question's time comes: what is due therefore runs in a task of its own
+  — `at_its_time` — so the look can end the wait but never an answer
+  already decided, whose Return was otherwise never sent and whose
+  countdown began again; BUG-41.) 300
   lines into one pane 925 M instructions before and 838 M after
   (−9%), into one of three 817 M and 772 M (−5.5%); at rest nothing,
   as before. The kit's 19% is gone (2026-11-22; "Fast and light", the

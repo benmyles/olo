@@ -52,16 +52,10 @@ pub fn url(port: u16) -> String {
 const MAX_HEAD: usize = 16 << 10;
 
 /// What the pool serves on a provider's host: the model requests, as
-/// Whether `path` is one of Antigravity's four model-generation operations
-/// that the pool routes and authorizes (reused by `/agy/{*rest}` so auxiliary
-/// operations like `claimBankedQuotaReset` can never bypass keeper gates).
-pub fn is_agy_generation_path(path: &str) -> bool {
-    let normalized = path.trim_start_matches('/');
-    matches!(normalized, "v1internal:streamGenerateContent" | "v1internal:generateContent" | "v1internal:streamGenerateChat" | "v1internal:generateChat")
-}
-
 /// (provider, the path after the gateway's base, so `proxy` can build the
-/// upstream address the same way).
+/// upstream address the same way). Antigravity's Cloud Code hosts are never
+/// here: the pool doesn't serve it, so a stale client's CONNECT to them is
+/// tunnelled untouched.
 pub fn pooled(host: &str, path: &str) -> Option<(Provider, String)> {
     match host {
         "api.anthropic.com" => {
@@ -72,7 +66,6 @@ pub fn pooled(host: &str, path: &str) -> Option<(Provider, String)> {
             let rest = path.strip_prefix("/backend-api/codex/")?;
             (!rest.is_empty()).then(|| (Provider::Codex, rest.to_owned()))
         }
-        "daily-cloudcode-pa.googleapis.com" | "cloudcode-pa.googleapis.com" => is_agy_generation_path(path).then(|| (Provider::Antigravity, path.trim_start_matches('/').to_owned())),
         _ => None,
     }
 }
@@ -98,7 +91,6 @@ pub async fn serve(shared: Arc<Shared>, authority: Arc<Authority>, port: u16, se
     let listener = crate::drain::listen(port).and_then(TcpListener::from_std).map_err(|e| format!("Can’t listen on {addr}: {e}"))?;
     let bound = listener.local_addr().map_err(|e| e.to_string())?;
     shared.drain.keep(bound.port(), &listener);
-    let has_agy = authority.has_agy();
     let tls = tokio_rustls::TlsAcceptor::from(authority.server_config()?);
     tokio::spawn(async move {
         let mut stop = shared.drain.watch();
@@ -117,7 +109,7 @@ pub async fn serve(shared: Arc<Shared>, authority: Arc<Authority>, port: u16, se
             let Ok((stream, peer)) = accepted else { continue };
             let (shared, tls, serving) = (shared.clone(), tls.clone(), serving.clone());
             tokio::spawn(async move {
-                if let Err(e) = connection(stream, peer, shared, tls, serving, who, has_agy).await {
+                if let Err(e) = connection(stream, peer, shared, tls, serving, who).await {
                     tracing::debug!("pool proxy: {e}");
                 }
             });
@@ -126,16 +118,15 @@ pub async fn serve(shared: Arc<Shared>, authority: Arc<Authority>, port: u16, se
     Ok(bound)
 }
 
-/// Whether the proxy intercepts TLS for `host` given whether the active
-/// certificate authority covers Antigravity hosts (`has_agy`).
-pub fn intercepts_host(host: &str, has_agy: bool) -> bool {
-    let hosts = if has_agy { crate::authority::HOSTS } else { crate::authority::LEGACY_HOSTS };
-    hosts.contains(&host)
+/// Whether the proxy intercepts TLS for `host`: the two the pool serves,
+/// and no other (Antigravity's Cloud Code hosts go through as tunnels).
+pub fn intercepts_host(host: &str) -> bool {
+    crate::authority::LEGACY_HOSTS.contains(&host)
 }
 
 /// One client connection: a CONNECT, opened (a provider's host, for its
 /// client) or tunnelled (anything else).
-async fn connection(mut client: TcpStream, peer: SocketAddr, shared: Arc<Shared>, tls: tokio_rustls::TlsAcceptor, serving: Serving, who: Who, has_agy: bool) -> Result<(), String> {
+async fn connection(mut client: TcpStream, peer: SocketAddr, shared: Arc<Shared>, tls: tokio_rustls::TlsAcceptor, serving: Serving, who: Who) -> Result<(), String> {
     let _ = client.set_nodelay(true);
     let (head, rest) = read_head(&mut client).await?;
     let text = String::from_utf8_lossy(&head);
@@ -147,7 +138,7 @@ async fn connection(mut client: TcpStream, peer: SocketAddr, shared: Arc<Shared>
     }
     let (host, port) = target.rsplit_once(':').map(|(h, p)| (h.trim_matches(['[', ']']).to_ascii_lowercase(), p.parse::<u16>().unwrap_or(443))).unwrap_or((target.to_ascii_lowercase(), 443));
     let provider = provider_of(&host);
-    let mut opened = port == 443 && intercepts_host(&host, has_agy) && serving(provider);
+    let mut opened = port == 443 && intercepts_host(&host) && serving(provider);
     if opened && who == Who::Clients {
         // (Read from /proc, off the async threads.)
         let local = client.local_addr().map_err(|e| e.to_string())?;
@@ -585,4 +576,21 @@ async fn upgrade_through(shared: &Arc<Shared>, host: &str, path: &str, query: Op
         }
     });
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The pool's proxy opens TLS for the two it serves and no other: a
+    /// stale Antigravity client's CONNECT to Google's Cloud Code hosts goes
+    /// through as a plain tunnel, its bytes untouched.
+    #[test]
+    fn the_cloud_code_hosts_are_never_intercepted() {
+        for host in ["daily-cloudcode-pa.googleapis.com", "cloudcode-pa.googleapis.com"] {
+            assert!(!intercepts_host(host), "{host}");
+        }
+        assert!(intercepts_host("api.anthropic.com"));
+        assert!(intercepts_host("chatgpt.com"));
+    }
 }

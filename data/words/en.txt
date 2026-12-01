@@ -827,10 +827,10 @@ Clear Both Notifications
 Clear Browsing Data
 Clear History
 Clear History…
-Clear {n} Notifications
 Clear Scrollback
 Clear copied secrets after:
 Clear sky
+Clear {n} Notifications
 Cleared
 Click
 Click Back Up Now to make the first.
@@ -1696,6 +1696,8 @@ Google account’s login:
 Google and Fastmail accounts for Mail (Integrations) are looked in too.
 Google no longer takes its sign-in: sign in again.
 Google’s coding agent (agy).
+Google’s service doesn’t work through it. Antigravity uses its own sign-in again: restart it if it’s running, and sign in if it asks.
+Got It
 Got it. Touch the key once more: its light is blinking again.
 Governor:
 Go’s downloaded modules and build cache
@@ -2666,6 +2668,7 @@ Not connected: only public repositories’ pull requests show.
 Not connected: {}.
 Not copied from /var/tmp: {}.
 Not enough touches to learn from
+Not everything could be put back in the Trash.
 Not everything of the move’s was tidied away: {}
 Not fixed with the others: it has its own button.
 Not found
@@ -2704,6 +2707,7 @@ Nothing Found
 Nothing backed up yet.
 Nothing came from the microphone.
 Nothing can be installed on {} from here: it isn’t reached over SSH.
+Nothing can be removed from a read-only disk.
 Nothing changed: Olo's own model is still in use.
 Nothing coming up
 Nothing connects until it starts again. Olo Doctor restarts it (it asks for your password).
@@ -2720,8 +2724,6 @@ Nothing is changed yet.
 Nothing more today
 Nothing new
 Nothing new to learn
-Nothing to undo
-Nothing was cleared
 Nothing of yours on {} was deleted.
 Nothing on this computer is granted to “{}”. To grant it something, see Preferences ▸ Rex.
 Nothing on {} is changed yet.
@@ -2739,7 +2741,9 @@ Nothing to do.
 Nothing to rename.
 Nothing to show yet
 Nothing to tune for its driver ({}) yet.
+Nothing to undo
 Nothing was changed on {}.
+Nothing was cleared
 Notification
 Notification Settings…
 Notifications
@@ -2789,6 +2793,8 @@ Olo has no typing helper for {}.
 Olo is up to date (looked {}).
 Olo is up to date.
 Olo keeps {}{}: their sign-ins, keys and Wi-Fi passwords, opened by your login password.
+Olo left “{}” and {} more as they are: remove Olo’s part if you don’t want it.
+Olo left “{}” as it is: remove Olo’s part if you don’t want it.
 Olo looks for a newer release every hour.
 Olo looks for a newer release two minutes after it starts, then every hour.
 Olo saying its name
@@ -3685,6 +3691,7 @@ Show DiskBackup in Deskbar
 Show Display
 Show Done
 Show File in Tracker
+Show Folder
 Show Hidden Files
 Show Idle Panes in Activity
 Show Log
@@ -3790,6 +3797,7 @@ Some accounts connected weren’t allowed Google Drive: sign in again there, and
 Some files couldn’t be labelled for SELinux: {}
 Some items are left out…
 Some of what changed takes effect only once the computer starts again.
+Some of what was inside was removed.
 Some room
 Some waiting
 Someone is signed in to {} with a terminal: what they run is stopped too.
@@ -4041,6 +4049,7 @@ The Rex server isn’t connected.
 The SSH keys that sign in to {} will sign in to {} too.
 The Theme’s Own
 The Token Pool couldn’t be put on {}: put it there from its Hosts window.
+The Token Pool no longer supports Antigravity
 The Token Pool running on this computer is older: upgrade it first.
 The Token Pool’s sign-ins it keeps go with it, kept on the new host.
 The VPN couldn't be saved.
@@ -4070,6 +4079,7 @@ The code from {}, at {}.
 The coming days, each its sky, low and high.
 The command runs once, in the new clone. Leave it empty for none.
 The computer couldn't be restarted: {}
+The copy is whole. What stayed is in “{}”.
 The day before, at 9 AM
 The day's hit rate, the pool's slots in use, and the last hours' builds and hits.
 The device couldn't be disconnected.
@@ -4184,6 +4194,7 @@ The sky and temperature now, and what's coming.
 The store
 The store is over its {} limit
 The system power profiles service is unavailable.
+The system’s reason: {}.
 The system’s services (updates, indexing) can still run there.
 The system’s services are kept off it too.
 The test didn't finish: {}.
@@ -4661,9 +4672,11 @@ Welcome to Olo Rex
 What
 What Each Mode Sets
 What You Did
-What couldn’t be put back is in “{}”.
+What belongs to another user can’t be removed.
 What does my week look like?
 What follows them is from an older Olo: Apply to bring it up to date (an administrator's password is asked).
+What is in use can’t be removed yet.
+What is locked against changes can’t be removed.
 What is made from it (shades, edges, text that has to read on it) follows.
 What it can be set to isn't known yet: asking it wakes it for a moment.
 What it can be set to isn't known: {}.
@@ -5221,7 +5234,6 @@ your own picture
 {n} files couldn’t be read.
 {n} files to copy
 {n} films playing on AirPlay receivers. Click to pause or stop them.
-“{}” and {} more stayed in the Trash: {}
 {n} folders couldn’t be read
 {n} folders taken
 {n} forwarded ports are waiting.
@@ -5303,6 +5315,8 @@ your own picture
 {} ago · click a graph for another moment
 {} and {} are typing…
 {} and {} more
+{} and {} more couldn’t be put back in the Trash. Look in “{}”.
+{} and {} more stayed in the Trash.
 {} and {} others
 {} answered {} (not a speed test server?)
 {} answering now
@@ -5329,6 +5343,7 @@ your own picture
 {} couldn’t all be put back: {}
 {} couldn’t all be started again: {}
 {} couldn’t be cloned: {}
+{} couldn’t be put back in the Trash. Look in “{}”.
 {} couldn’t be unpacked.
 {} d
 {} days ago
@@ -5482,6 +5497,7 @@ your own picture
 {} shared with this screen
 {} since the computer started{}
 {} starting in about {} minutes
+{} stayed in the Trash.
 {} steps in the last minute (a wheel's notches, a touchpad's moves)
 {} still isn’t set up
 {} stopped answering: {}
@@ -5503,6 +5519,7 @@ your own picture
 {} wants to run this with sudo{}:
 {} wants your attention
 {} was added.
+{} was moved, but part of the original stayed behind.
 {} was removed.
 {} was taken from “{}”.
 {} was turned off.
@@ -5623,6 +5640,7 @@ your own picture
 ½ second
 —
 “[{}]” isn’t a repository’s id.
+“{}”
 “{}” and {n} more are still running in them, and stop.
 “{}” and {n} other programs are still running in this window. Close it anyway?
 “{}” can't be found.
@@ -5681,8 +5699,6 @@ your own picture
 “{}” isn’t in reach. Is it nearby, unlocked, with Bluetooth on?
 “{}” may have closed: Rex couldn’t confirm it.
 “{}” repeats. Delete only this one, or every one of them?
-“{}” stayed in the Trash: {}
-“{}” stayed in the Trash: {} (some of what was in it went)
 “{}” wants to pair with this computer.
 “{}” wants you to sign in before it lets anything through. Click to open its sign-in page.
 “{}” was copied to “{}”, but what it came from, “{}”, couldn’t all be removed: {}

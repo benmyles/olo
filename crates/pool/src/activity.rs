@@ -51,6 +51,13 @@ pub fn path() -> PathBuf {
     olo_xdg::state_dir().join("pool-activity.json")
 }
 
+/// Whether a client's minutes are of one the pool no longer serves
+/// (Antigravity's, as an older build named them): kept — they are what was
+/// written — but never shown, counted or graphed.
+pub fn hidden(client: &str) -> bool {
+    client.eq_ignore_ascii_case("Antigravity") || client.eq_ignore_ascii_case("agy")
+}
+
 impl Activity {
     /// Count request `r` in its minute.
     pub fn record(&mut self, r: &Request) {
@@ -82,11 +89,13 @@ impl Activity {
         }
     }
 
-    /// The clients seen, Claude Code, Codex and Antigravity first.
+    /// The clients seen, Claude Code and Codex first (Antigravity's past
+    /// minutes are kept — they're what an older build wrote — but it is no
+    /// longer one of the pool's, so it isn't shown).
     pub fn clients(&self) -> Vec<String> {
-        let mut out: Vec<String> = ["Claude Code", "Codex", "Antigravity"].map(String::from).to_vec();
+        let mut out: Vec<String> = ["Claude Code", "Codex"].map(String::from).to_vec();
         for m in &self.minutes {
-            if !out.contains(&m.client) {
+            if !out.contains(&m.client) && !hidden(&m.client) {
                 out.push(m.client.clone());
             }
         }

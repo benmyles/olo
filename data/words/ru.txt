@@ -5080,6 +5080,12 @@ Google больше не принимает эти данные входа. Во
 Google’s coding agent (agy).
 Агент для разработки от Google (agy).
 
+Google’s service doesn’t work through it. Antigravity uses its own sign-in again: restart it if it’s running, and sign in if it asks.
+Служба Google через него не работает. Antigravity снова использует собственный вход: перезапустите его, если он запущен, и войдите, если он попросит.
+
+Got It
+Понятно
+
 Got it. Touch the key once more: its light is blinking again.
 Готово. Индикатор снова мигает. Ещё раз коснитесь ключа.
 
@@ -7906,6 +7912,9 @@ Not connected: {}.
 Not enough touches to learn from
 Недостаточно касаний для обучения
 
+Not everything could be put back in the Trash.
+Не всё удалось вернуть в корзину.
+
 Not fixed with the others: it has its own button.
 Не исправляется вместе с остальными: для этого есть своя кнопка.
 
@@ -8016,6 +8025,9 @@ Nothing came from the microphone.
 
 Nothing can be installed on {} from here: it isn’t reached over SSH.
 Отсюда на {} ничего нельзя установить: подключение идёт не по SSH.
+
+Nothing can be removed from a read-only disk.
+С диска, доступного только для чтения, ничего удалить нельзя.
 
 Nothing changed: Olo's own model is still in use.
 Без изменений. По-прежнему используется штатная модель Olo.
@@ -8253,6 +8265,12 @@ Olo is up to date.
 
 Olo keeps {}{}: their sign-ins, keys and Wi-Fi passwords, opened by your login password.
 Olo хранит {}{}: данные входа, ключи и пароли Wi-Fi. Они открываются вашим паролем для входа.
+
+Olo left “{}” and {} more as they are: remove Olo’s part if you don’t want it.
+Olo оставил «{}» и ещё {} как есть: удалите часть Olo, если она не нужна.
+
+Olo left “{}” as it is: remove Olo’s part if you don’t want it.
+Olo оставил «{}» как есть: удалите часть Olo, если она не нужна.
 
 Olo looks for a newer release every hour.
 Olo проверяет наличие новых выпусков каждый час.
@@ -10921,6 +10939,9 @@ Show Done
 Show File in Tracker
 Показать файл в Tracker
 
+Show Folder
+Показать папку
+
 Show Hidden Files
 Показывать скрытые файлы
 
@@ -11232,6 +11253,9 @@ Some items are left out…
 
 Some of what changed takes effect only once the computer starts again.
 Часть изменений вступит в силу после перезапуска компьютера.
+
+Some of what was inside was removed.
+Часть содержимого была удалена.
 
 Some room
 Небольшой интервал
@@ -11959,6 +11983,9 @@ The Rex server isn’t connected.
 The Theme’s Own
 Из темы
 
+The Token Pool no longer supports Antigravity
+Token Pool больше не поддерживает Antigravity
+
 The Token Pool running on this computer is older: upgrade it first.
 Запущенный на этом компьютере Token Pool устарел: сначала обновите его.
 
@@ -12042,6 +12069,9 @@ The command runs once, in the new clone. Leave it empty for none.
 
 The computer couldn't be restarted: {}
 Не удалось перезапустить компьютер: {}
+
+The copy is whole. What stayed is in “{}”.
+Копия полная. То, что осталось, находится в «{}».
 
 The day before, at 9 AM
 Накануне, в 9:00
@@ -12369,6 +12399,9 @@ The store is over its {} limit
 
 The system power profiles service is unavailable.
 Системная служба профилей питания недоступна.
+
+The system’s reason: {}.
+Причина, названная системой: {}.
 
 The system’s services (updates, indexing) can still run there.
 Системные службы (обновления, индексирование) по-прежнему могут выполняться на этом ядре.
@@ -13762,14 +13795,20 @@ What Each Mode Sets
 What You Did
 История действий
 
-What couldn’t be put back is in “{}”.
-То, что не удалось вернуть, находится в «{}».
+What belongs to another user can’t be removed.
+То, что принадлежит другому пользователю, удалить нельзя.
 
 What does my week look like?
 Что у меня на этой неделе?
 
 What follows them is from an older Olo: Apply to bring it up to date (an administrator's password is asked).
 Для применения режимов используются параметры старой версии Olo. Нажмите «Применить», чтобы обновить их. Потребуется пароль администратора.
+
+What is in use can’t be removed yet.
+То, что используется, пока удалить нельзя.
+
+What is locked against changes can’t be removed.
+То, что защищено от изменений, удалить нельзя.
 
 What is made from it (shades, edges, text that has to read on it) follows.
 Соответственно изменятся производные оттенки, границы и цвет текста поверх фона.
@@ -15523,9 +15562,6 @@ few: На приёмниках AirPlay воспроизводится видео
 many: На приёмниках AirPlay воспроизводится видео: {n}. Нажмите, чтобы приостановить или остановить показ.
 other: На приёмниках AirPlay воспроизводится видео: {n}. Нажмите, чтобы приостановить или остановить показ.
 
-“{}” and {} more stayed in the Trash: {}
-«{}» остался в Корзине, и ещё {}: {}
-
 {n} folders couldn’t be read
 one: Не удалось прочитать {n} папку
 few: Не удалось прочитать {n} папки
@@ -15886,6 +15922,12 @@ other: {n} недели
 {} and {} more
 {} и ещё {}
 
+{} and {} more couldn’t be put back in the Trash. Look in “{}”.
+Не удалось вернуть в корзину: {} и ещё {}. Посмотрите в «{}».
+
+{} and {} more stayed in the Trash.
+Осталось в корзине: {} и ещё {}.
+
 {} and {} others
 {} и ещё {}
 
@@ -15954,6 +15996,9 @@ other: {n} недели
 
 {} couldn’t be cloned: {}
 Не удалось клонировать {}: {}
+
+{} couldn’t be put back in the Trash. Look in “{}”.
+Не удалось вернуть в корзину: {}. Посмотрите в «{}».
 
 {} couldn’t be unpacked.
 Не удалось распаковать {}.
@@ -16369,6 +16414,9 @@ other: {n} недели
 {} starting in about {} minutes
 {} начнётся примерно через {} мин
 
+{} stayed in the Trash.
+Осталось в корзине: {}.
+
 {} steps in the last minute (a wheel's notches, a touchpad's moves)
 Шагов за минуту: {} (щелчки колеса, движения по тачпаду)
 
@@ -16431,6 +16479,9 @@ other: {n} недели
 
 {} was added.
 Добавлено: {}.
+
+{} was moved, but part of the original stayed behind.
+{} перемещён, но часть оригинала осталась на месте.
 
 {} was removed.
 Удалено: {}.
@@ -16753,6 +16804,9 @@ other: {n} недели
 “[{}]” isn’t a repository’s id.
 «[{}]» — недопустимый идентификатор репозитория.
 
+“{}”
+«{}»
+
 “{}” and {n} more are still running in them, and stop.
 one: «{}» и ещё {n} программа продолжают работу. Они будут остановлены.
 few: «{}» и ещё {n} программы продолжают работу. Они будут остановлены.
@@ -16926,12 +16980,6 @@ StyledEdit не может прочитать изображение «{}».
 
 “{}” repeats. Delete only this one, or every one of them?
 «{}» повторяется. Удалить только это событие или все повторы?
-
-“{}” stayed in the Trash: {}
-«{}» остался в Корзине: {}
-
-“{}” stayed in the Trash: {} (some of what was in it went)
-«{}» остался в Корзине: {} (часть содержимого уже удалена)
 
 “{}” wants to pair with this computer.
 «{}» запрашивает сопряжение с этим компьютером.

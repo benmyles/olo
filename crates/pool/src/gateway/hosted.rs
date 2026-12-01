@@ -417,6 +417,7 @@ impl Shared {
             p.saved
                 .accounts
                 .iter()
+                .filter(|a| a.provider.is_served())
                 .filter(|a| a.kept_on.is_some() && a.enabled)
                 .filter(|a| p.saved.credentials.get(&a.id).is_some_and(|c| c.expires_at.is_some_and(|e| e - t < BORROW_AHEAD)))
                 .map(|a| (a.id.clone(), a.provider))
@@ -735,7 +736,7 @@ impl Shared {
     /// As [`Self::carry_to_supported`], holding every provider's claim gate across
     /// the ownership transition so no in-flight local claim can race a handover.
     pub async fn carry_to_checked(&self, host: &str, from: &str) -> Result<Option<Carried>, String> {
-        self.carry_to_checked_supported(host, from, &Provider::ALL).await
+        self.carry_to_checked_supported(host, from, &Provider::SERVED).await
     }
 
     /// As [`Self::carry_to_checked`], restricting ownership handover and carried
@@ -758,7 +759,7 @@ impl Shared {
     /// Neon's, #7), and the marks kept in the vault before it goes: not
     /// kept, they're taken back, and nothing goes (#2).
     pub async fn carry_to_checked_supported(&self, host: &str, from: &str, supported: &[Provider]) -> Result<Option<Carried>, String> {
-        let gates: Vec<_> = Provider::ALL.into_iter().map(|p| self.claims_gate(p)).collect();
+        let gates: Vec<_> = Provider::SERVED.into_iter().map(|p| self.claims_gate(p)).collect();
         let mut held = Vec::with_capacity(gates.len());
         for g in &gates {
             held.push(g.lock().await);
@@ -823,7 +824,7 @@ impl Shared {
     /// ([`Self::handed_over`]). One kept on another host is carried as
     /// lent, with the access token there is.
     pub fn carry_to(&self, host: &str, from: &str) -> Carried {
-        self.carry_to_supported(host, from, &Provider::ALL)
+        self.carry_to_supported(host, from, &Provider::SERVED)
     }
 
     pub fn carry_to_supported(&self, host: &str, from: &str, supported: &[Provider]) -> Carried {
@@ -842,7 +843,7 @@ impl Shared {
     /// What [`Self::carry_to`] would carry to `host`, nothing marked: to
     /// know whether the host has what is here.
     pub fn would_carry(&self, host: &str, from: &str) -> Carried {
-        self.would_carry_supported(host, from, &Provider::ALL)
+        self.would_carry_supported(host, from, &Provider::SERVED)
     }
 
     pub fn would_carry_supported(&self, host: &str, from: &str, supported: &[Provider]) -> Carried {
@@ -1049,6 +1050,7 @@ impl Shared {
             .saved
             .accounts
             .iter()
+            .filter(|a| a.provider.is_served())
             .map(|a| {
                 let c = p.saved.credentials.get(&a.id);
                 json!({"id": a.id, "kept": c.is_some_and(|c| c.refresh.is_some()) && a.kept_on.is_none(), "kept_on": a.kept_on, "expires_at": c.and_then(|c| c.expires_at), "login": a.login})
@@ -1057,7 +1059,7 @@ impl Shared {
         status["sign_ins"] = Value::Array(kept);
         status["hosted"] = json!(self.is_hosted());
         status["version"] = json!(crate::host::VERSION);
-        status["providers"] = json!(Provider::ALL);
+        status["providers"] = json!(Provider::SERVED);
         status["redeems"] = json!(!p.saved.legacy_desktop_claims);
         // (Its being here says this host follows the desktop's "Never use
         // usage credits", `Carried::never_credits`.)

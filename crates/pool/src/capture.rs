@@ -1739,7 +1739,6 @@ pub fn follow(shared: Arc<crate::gateway::Shared>, initial_delay: Duration) {
     let _ = std::thread::Builder::new().name("pool-clients".into()).spawn(move || {
         sweep_at_start();
         crate::upstream::refresh_claude_version();
-        crate::upstream::refresh_agy_version();
         // Watch existing install directories and their nearest ancestors.
         // Ancestor directories carry an explicit filename allowlist so unrelated
         // writes in `$HOME` (e.g. `~/.claude.json*`) never trigger PATH scans.
@@ -1770,7 +1769,7 @@ pub fn follow(shared: Arc<crate::gateway::Shared>, initial_delay: Duration) {
                     specs.push((p, only));
                 }
             };
-            for p in Provider::ALL {
+            for p in Provider::SERVED {
                 if let Some(i) = installed(p) {
                     if let Some(dir) = i.exe.parent() {
                         push(dir.to_owned(), None);
@@ -1802,7 +1801,7 @@ pub fn follow(shared: Arc<crate::gateway::Shared>, initial_delay: Duration) {
             }
             specs
         };
-        let stamps = || -> [Option<String>; 3] { Provider::ALL.map(|p| installed(p).map(|i| i.stamp)) };
+        let stamps = || -> [Option<String>; 2] { Provider::SERVED.map(|p| installed(p).map(|i| i.stamp)) };
         // SAFETY: Linux inotify_init1 and eventfd with valid flags.
         let fd = unsafe { libc::inotify_init1(libc::IN_CLOEXEC | libc::IN_NONBLOCK) };
         if fd < 0 {

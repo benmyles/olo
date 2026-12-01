@@ -114,6 +114,9 @@ const LEFT_OUT: &[&str] = &[
     "config/pool-later-arrived.json",
     "config/pool-restored.json",
     "config/pool.lock",
+    // (The Token Pool's one notice about Antigravity, read in the app: a
+    // thing of this computer's, said once, never carried to another.)
+    "state/pool/agy-notice.json",
 ];
 /// Beside the Token Pool's store, from a backup imported on another
 /// computer: the pool pauses its accounts as it next opens
@@ -2950,6 +2953,8 @@ mod tests {
         assert_eq!(target(&roots, Path::new("config")), None);
         assert_eq!(target(&roots, Path::new("config/a/b.json")), Some(roots[0].1.join("a/b.json")));
         assert!(left_out("state/screens/agent/x") && left_out("state/backups") && !left_out("state/screensaver.json"));
+        // (The Token Pool's Antigravity notice is this computer's own.)
+        assert!(left_out("state/pool/agy-notice.json") && !left_out("state/pool-activity.json"));
         let _ = std::fs::remove_dir_all(&base);
     }
 

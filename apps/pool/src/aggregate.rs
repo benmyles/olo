@@ -192,7 +192,7 @@ pub fn sorted_accounts(accounts: &[Account], prov: Provider, t: i64) -> Vec<&Acc
 /// Returns account names whose sign-in is kept on `host_id` (or `This Computer`
 /// when `host_id` is `None`).
 pub fn kept_names(pool: &Pool, host_id: Option<&str>) -> Vec<String> {
-    pool.saved.accounts.iter().filter(|a| a.kept_on.as_deref() == host_id).map(|a| a.name.clone()).collect()
+    pool.saved.accounts.iter().filter(|a| a.provider.is_served()).filter(|a| a.kept_on.as_deref() == host_id).map(|a| a.name.clone()).collect()
 }
 
 /// Groups remotely kept accounts by host display name for `This Computer`'s
@@ -205,7 +205,7 @@ pub fn local_custody_summary(pool: &Pool, hosts: &[Stands]) -> Option<String> {
     let whole = |n: &str| n.replace(' ', "\u{a0}");
     let local: Vec<String> = kept_names(pool, None).iter().map(|n| whole(n)).collect();
     let mut by_host: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    for a in &pool.saved.accounts {
+    for a in pool.saved.accounts.iter().filter(|a| a.provider.is_served()) {
         if let Some(hid) = a.kept_on.as_deref() {
             let name = hosts.iter().find(|h| h.id == hid).map(|h| h.name.clone()).unwrap_or_else(|| hid.to_owned());
             by_host.entry(name).or_default().push(whole(&a.name));
@@ -311,7 +311,9 @@ pub fn live_requests(pool: &Pool, hosts: &[Stands], scope: &MachineScope) -> Vec
     let mut out = Vec::new();
     let this_computer = olo_kit::words::tr("This Computer").to_string();
     if scope.matches_local() {
-        for o in &pool.open {
+        // (A dormant account's — Antigravity's, an older build's — requests
+        // aren't the pool's to show.)
+        for o in pool.open.iter().filter(|o| o.provider.is_served()) {
             out.push(LiveReq {
                 key: format!("local:{}", o.id),
                 machine_id: "local".into(),
@@ -337,6 +339,10 @@ pub fn live_requests(pool: &Pool, hosts: &[Stands], scope: &MachineScope) -> Vec
             let model = o["model"].as_str().unwrap_or("?").to_owned();
             let client = o["client"].as_str().unwrap_or("").to_owned();
             let provider = parse_provider(&o["provider"], &model, &client);
+            // (A host that served Antigravity once: not one of the pool's.)
+            if !provider.is_served() {
+                continue;
+            }
             out.push(LiveReq {
                 key: format!("host:{}:{id}", h.id),
                 machine_id: h.id.clone(),
@@ -366,7 +372,7 @@ pub fn recent_requests(pool: &Pool, hosts: &[Stands], scope: &MachineScope, sinc
     let mut out = Vec::new();
     let this_computer = olo_kit::words::tr("This Computer").to_string();
     if scope.matches_local() {
-        for (idx, s) in pool.served.iter().enumerate() {
+        for (idx, s) in pool.served.iter().enumerate().filter(|(_, s)| s.provider.is_served()) {
             out.push(RecentReq {
                 key: format!("local:{}:{}:{idx}", s.request.at, s.account_id),
                 machine_id: "local".into(),
@@ -388,6 +394,11 @@ pub fn recent_requests(pool: &Pool, hosts: &[Stands], scope: &MachineScope, sinc
         for (idx, s) in served.iter().enumerate() {
             let req = parse_remote_request(s);
             let provider = parse_provider(&s["provider"], &req.model, &req.client);
+            // (A host that served Antigravity once: its rows of it aren't
+            // the pool's to show.)
+            if !provider.is_served() {
+                continue;
+            }
             let account = s["account"].as_str().unwrap_or("?").to_owned();
             let account_id = s["account_id"].as_str().unwrap_or("").to_owned();
             out.push(RecentReq {
@@ -506,7 +517,7 @@ pub fn account_rollup(pool: &Pool, account: &Account, hosts: &[Stands]) -> Accou
 
 /// Latest quota sync timestamp across all accounts.
 pub fn last_synced_at(pool: &Pool) -> Option<i64> {
-    pool.saved.accounts.iter().filter_map(|a| a.synced).max()
+    pool.saved.accounts.iter().filter(|a| a.provider.is_served()).filter_map(|a| a.synced).max()
 }
 
 /// Latest check/heard timestamp across remote Rex hosts (for Machines footer).
@@ -516,9 +527,9 @@ pub fn last_checked_at(hosts: &[Stands]) -> Option<i64> {
 
 /// Computes the optional status badge lights for `[Accounts, Activity, Machines]`.
 /// Only genuine attention states get badges (no permanent green dot on Activity).
-pub fn tab_lights(pool: &Pool, hosts: &[Stands], running: Option<&Running>, uses: Option<[bool; 3]>) -> [Option<Light>; 3] {
+pub fn tab_lights(pool: &Pool, hosts: &[Stands], running: Option<&Running>, uses: Option<[bool; 2]>) -> [Option<Light>; 3] {
     let t = now();
-    let any_signed_out = pool.saved.accounts.iter().any(|a| a.signed_out.is_some());
+    let any_signed_out = pool.saved.accounts.iter().filter(|a| a.provider.is_served()).any(|a| a.signed_out.is_some());
     let any_provider_exhausted = crate::PROVIDERS.iter().any(|&prov| {
         let enabled: Vec<&Account> = pool.saved.accounts.iter().filter(|a| a.provider == prov && a.enabled && a.signed_out.is_none()).collect();
         !enabled.is_empty() && enabled.iter().all(|a| account_out_of_quota(a, t).is_some())
@@ -751,7 +762,7 @@ pub struct DemoData {
     pub activity: Activity,
     pub hosts: Vec<Stands>,
     pub running: Running,
-    pub uses: [bool; 3],
+    pub uses: [bool; 2],
     pub unaccepted: HashMap<String, Vec<String>>,
 }
 
@@ -760,7 +771,7 @@ pub fn demo_data() -> DemoData {
     if mode == "empty" {
         let mut pool = Pool::default();
         pool.loaded = true;
-        return DemoData { pool, activity: Activity::default(), hosts: Vec::new(), running: Running::default(), uses: [true, true, true], unaccepted: HashMap::new() };
+        return DemoData { pool, activity: Activity::default(), hosts: Vec::new(), running: Running::default(), uses: [true, true], unaccepted: HashMap::new() };
     }
 
     let t = now();
@@ -930,24 +941,12 @@ pub fn demo_data() -> DemoData {
             provider: Provider::Claude,
             request: req(420, "claude-opus-5-5", "Claude Code", Outcome::Completed, 200, 3_400, 44_400, 2_050),
         },
-        Served {
-            account: "Google One AI".into(),
-            account_id: "acc-g1".into(),
-            provider: Provider::Antigravity,
-            request: req(340, "gemini-4-neon-high", "Antigravity", Outcome::Completed, 200, 2_980, 48_000, 2_600),
-        },
         Served { account: "Team Plus".into(), account_id: "acc-x1".into(), provider: Provider::Codex, request: req(95, "gpt-5.4-codex", "Codex", Outcome::Completed, 200, 1_890, 62_000, 3_600) },
         Served {
             account: "Work Max".into(),
             account_id: "acc-c1".into(),
             provider: Provider::Claude,
             request: req(65, "claude-opus-5-5", "Claude Code", Outcome::Completed, 200, 5_100, 80_500, 3_700),
-        },
-        Served {
-            account: "Google One AI".into(),
-            account_id: "acc-g1".into(),
-            provider: Provider::Antigravity,
-            request: req(50, "gemini-4-neon-high", "Antigravity", Outcome::Completed, 200, 3_410, 64_000, 3_800),
         },
     ]);
 
@@ -958,14 +957,10 @@ pub fn demo_data() -> DemoData {
         [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 1, 2, 1, 1];
     let local_x: [u32; 61] =
         [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0];
-    let local_g: [u32; 61] =
-        [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1];
     let build_c: [u32; 61] =
         [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 3, 2, 1, 0, 0, 0, 0, 0, 0, 0, 1, 4, 8, 11, 9, 4, 2, 1, 1, 0, 0, 0, 0, 0, 2, 3, 1, 0, 0, 0, 0, 0, 1, 5, 6, 3, 1, 0, 0, 1, 2, 4, 7, 9, 6, 4, 3];
     let build_x: [u32; 61] =
         [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 1, 2, 1, 0, 0, 0, 0, 1, 1, 2, 3, 2, 1, 1];
-    let build_g: [u32; 61] =
-        [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 2, 3, 4, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 1, 0, 0, 0, 0, 0, 0, 2, 3, 2, 1, 0, 0, 0, 1, 1, 2, 3, 2, 1, 0];
     let mut activity = Activity::default();
     for (idx, offset) in (0..=60).rev().enumerate() {
         let m = min_now - offset;
@@ -973,8 +968,6 @@ pub fn demo_data() -> DemoData {
         activity.minutes.push_back(Minute { minute: m, client: "Claude Code".into(), requests: c_reqs, failed: 0, input_tokens: c_reqs as u64 * 11_000, output_tokens: c_reqs as u64 * 540 });
         let x_reqs = local_x[idx];
         activity.minutes.push_back(Minute { minute: m, client: "Codex".into(), requests: x_reqs, failed: 0, input_tokens: x_reqs as u64 * 9_500, output_tokens: x_reqs as u64 * 520 });
-        let g_reqs = local_g[idx];
-        activity.minutes.push_back(Minute { minute: m, client: "Antigravity".into(), requests: g_reqs, failed: 0, input_tokens: g_reqs as u64 * 9_500, output_tokens: g_reqs as u64 * 510 });
     }
 
     let mut build_minutes = Vec::new();
@@ -991,12 +984,6 @@ pub fn demo_data() -> DemoData {
             "minute": m, "client": "Codex", "requests": x_reqs,
             "failed": u32::from(offset == 2),
             "input_tokens": x_reqs as u64 * 10_200, "output_tokens": x_reqs as u64 * 560,
-        }));
-        let g_reqs = build_g[idx];
-        build_minutes.push(serde_json::json!({
-            "minute": m, "client": "Antigravity", "requests": g_reqs,
-            "failed": 0u32,
-            "input_tokens": g_reqs as u64 * 9_200, "output_tokens": g_reqs as u64 * 480,
         }));
     }
     let j_req = |ago_s: i64, model: &str, client: &str, account: &str, account_id: &str, provider: &str, outcome: &str, status: u16, ms: u64, inp: u64, out: u64| {
@@ -1092,7 +1079,6 @@ pub fn demo_data() -> DemoData {
     let mut running = Running {
         claude: vec![Process { pid: 41208, started: t - 5_400, cwd: Some(PathBuf::from("/workspace/olo")), connections: Connections { pool: 2, direct: 0 } }],
         codex: vec![],
-        agy: vec![],
         daemon: Some(Daemon { pid: 38910, started: t - 14_200, version: Some("0.168.0".into()), stale: false, connections: Connections { pool: 0, direct: 0 }, threads: Ok(vec![]) }),
     };
 
@@ -1105,7 +1091,7 @@ pub fn demo_data() -> DemoData {
     // Keep Accounts custody consistent with `build` being "Up to date" on Machines.
     let unaccepted = HashMap::new();
 
-    DemoData { pool, activity, hosts, running, uses: [true, true, true], unaccepted }
+    DemoData { pool, activity, hosts, running, uses: [true, true], unaccepted }
 }
 
 #[cfg(test)]
@@ -1168,15 +1154,17 @@ mod tests {
         assert!(roll.recent.windows(2).all(|w| w[0].request.at >= w[1].request.at));
 
         let live_all = live_requests(&d.pool, &d.hosts, &MachineScope::All);
-        assert_eq!(live_all.len(), 4);
+        assert_eq!(live_all.len(), 3, "the pool's own, no dormant account's");
         assert!(live_all.windows(2).all(|w| w[0].started_ms >= w[1].started_ms));
         let live_local = live_requests(&d.pool, &d.hosts, &MachineScope::Local);
         assert_eq!(live_local.len(), 1);
         let live_build = live_requests(&d.pool, &d.hosts, &MachineScope::Host("build".into()));
-        assert_eq!(live_build.len(), 3);
+        assert_eq!(live_build.len(), 2, "the host's own, less the Antigravity one it served once");
+        assert!(live_build.iter().all(|r| r.provider.is_served()), "{live_build:?}");
 
         let recent_all = recent_requests(&d.pool, &d.hosts, &MachineScope::All, i64::MIN, 50);
-        assert_eq!(recent_all.len(), 14);
+        assert_eq!(recent_all.len(), 10, "the pool's own requests: no dormant account's");
+        assert!(recent_all.iter().all(|r| r.provider.is_served()), "{recent_all:?}");
         assert!(recent_all.windows(2).all(|w| w[0].request.at >= w[1].request.at));
 
         let g1 = d.pool.account("acc-g1").unwrap();
@@ -1212,7 +1200,7 @@ mod tests {
         // Signed-out Codex account sorts to top of Codex group; sections stay in canonical order (Claude Code -> Codex -> Antigravity)
         let codex = sorted_accounts(&d.pool.saved.accounts, Provider::Codex, now());
         assert_eq!(codex[0].name, "Sandbox");
-        assert_eq!(sorted_providers(&d.pool.saved.accounts, now()), vec![Provider::Claude, Provider::Codex, Provider::Antigravity]);
+        assert_eq!(sorted_providers(&d.pool.saved.accounts, now()), vec![Provider::Claude, Provider::Codex]);
         // Last-hour demo totals never exceed Today totals, and the 1 failure belongs to Codex
         let all_act = merged_activity(&d.activity, &d.hosts, &MachineScope::All);
         let c_tot = all_act.totals("Claude Code", now() - 3600);
@@ -1238,73 +1226,7 @@ mod tests {
         assert_eq!(tab_lights(&d.pool, &d.hosts, Some(&d.running), Some(d.uses)), [Some(Light::Down), None, Some(Light::Down)]);
         // (Each name kept together: a line breaks after a comma, never in
         // a name.)
-        assert_eq!(local_custody_summary(&d.pool, &d.hosts).as_deref(), Some("Keeps Personal, Sandbox, Workspace\u{a0}Dev · From build: Work\u{a0}Max, Team\u{a0}Plus, Google\u{a0}One\u{a0}AI"));
+        assert_eq!(local_custody_summary(&d.pool, &d.hosts).as_deref(), Some("Keeps Personal, Sandbox · From build: Work\u{a0}Max, Team\u{a0}Plus"), "a dormant account's isn't kept for anyone");
         assert!(last_checked_at(&d.hosts).is_some());
-    }
-
-    /// Spending is said of a request sent to be answered from usage
-    /// credits for a model its mark covers alone: never of a free request on
-    /// another model of the same account (Astra's second review,
-    /// 2026-11-28, #45).
-    #[test]
-    fn spending_is_said_of_a_paid_request_for_its_model_alone() {
-        let t = olo_token_pool::model::now();
-        let mut a = Account::new("g".into(), "Google".into(), Provider::Antigravity);
-        a.model_paid.insert("claude-opus-4-6".into(), olo_token_pool::model::PaidFor { until: t + 3600, meter: "Claude Opus".into(), at: 0 });
-        let open = |model: &str, paid: bool| olo_token_pool::gateway::Open {
-            id: 1,
-            account: "Google".into(),
-            account_id: "g".into(),
-            provider: Provider::Antigravity,
-            model: model.into(),
-            client: "agy".into(),
-            started: 0,
-            paid,
-        };
-        assert!(!spending_now(&[open("gemini-3-flash", false)], &a, t), "a free request on another model said spending");
-        // (One on the very model its mark covers, sent free before the mark
-        // came: not spending either.)
-        assert!(!spending_now(&[open("claude-opus-4-6", false)], &a, t), "a free request said spending");
-        assert!(spending_now(&[open("claude-opus-4-6", true)], &a, t));
-        assert!(!spending_now(&[open("gemini-3-pro", true)], &a, t), "spending said of a model its mark doesn't cover");
-    }
-
-    #[test]
-    fn scoped_only_antigravity_out_of_quota_and_paid_surface_in_sort_and_tab_lights() {
-        let t = now();
-        let mut a = Account::new("g-scoped".into(), "Scoped AGY".into(), Provider::Antigravity);
-        a.windows = vec![
-            QuotaWindow { name: "b_pro".into(), label: "Gemini Pro".into(), used: 100.0, resets_at: Some(t + 1800), models: vec!["gemini-pro".into()] },
-            QuotaWindow { name: "b_flash".into(), label: "Gemini Flash".into(), used: 100.0, resets_at: Some(t + 3600), models: vec!["gemini-flash".into()] },
-        ];
-        a.now_paid("gemini-pro", false, t + 1800, "b_pro");
-        assert_eq!(account_out_of_quota(&a, t), Some(Some(t + 1800)));
-        assert!(account_any_paid(&a, t));
-
-        let mut healthy = Account::new("g-ok".into(), "Healthy AGY".into(), Provider::Antigravity);
-        healthy.windows = vec![QuotaWindow { name: "b_pro".into(), label: "Gemini Pro".into(), used: 10.0, resets_at: Some(t + 1800), models: vec!["gemini-pro".into()] }];
-        let accounts = vec![healthy.clone(), a.clone()];
-        let ordered = sorted_accounts(&accounts, Provider::Antigravity, t);
-        assert_eq!(ordered[0].id, "g-scoped");
-
-        let mut pool = Pool::default();
-        pool.saved.accounts = vec![a];
-        let lights = tab_lights(&pool, &[], None, None);
-        assert_eq!(lights[0], Some(Light::Waiting));
-
-        // Overlapping 5h (100%) + 7d (30%) on the same scoped family still
-        // counts that family as out of quota, and model-scoped paid credit
-        // surfaces via `account_paid_scope` even while another family is healthy.
-        let mut overlap = Account::new("g-overlap".into(), "Overlap AGY".into(), Provider::Antigravity);
-        overlap.windows = vec![
-            QuotaWindow { name: "pro_5h".into(), label: "Gemini Pro 5-hour".into(), used: 100.0, resets_at: Some(t + 1200), models: vec!["gemini-pro".into()] },
-            QuotaWindow { name: "pro_7d".into(), label: "Gemini Pro Weekly".into(), used: 30.0, resets_at: Some(t + 86_400), models: vec!["gemini-pro".into()] },
-        ];
-        assert_eq!(account_out_of_quota(&overlap, t), Some(Some(t + 1200)));
-
-        overlap.windows.push(QuotaWindow { name: "flash_5h".into(), label: "Gemini Flash".into(), used: 10.0, resets_at: Some(t + 1800), models: vec!["gemini-flash".into()] });
-        assert_eq!(account_out_of_quota(&overlap, t), None, "Flash is still healthy");
-        overlap.now_paid("gemini-pro", true, t + 1200, "pro_5h");
-        assert_eq!(account_paid_scope(&overlap, t), Some((Some("Gemini Pro 5-hour".into()), t + 1200)));
     }
 }

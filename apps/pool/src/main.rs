@@ -40,7 +40,8 @@ use olo_token_pool::{
 use serde_json::Value;
 
 const APP_ID: &str = "olo.pool";
-const PROVIDERS: [Provider; 3] = Provider::ALL;
+/// What the pool serves, in the order the app shows it.
+const PROVIDERS: [Provider; 2] = Provider::SERVED;
 
 fn client_index(p: Provider) -> usize {
     PROVIDERS.iter().position(|&q| q == p).unwrap_or(0)
@@ -203,6 +204,29 @@ fn fetch_status(port: u16) -> Result<Value, String> {
     serde_json::from_str(body).map_err(|_| "Token Pool answered in a way this version doesn’t understand.".to_owned())
 }
 
+/// A separate sign-in of Antigravity's still in play from a build that
+/// served it (one in flight across an upgrade, or one left behind): given
+/// up as a cancelled sign-in is, its folder removed. A sign-in of the
+/// pool's own is left to the copy following it.
+fn retire_sign_ins() {
+    let root = olo_token_pool::import::separate_root();
+    let Ok(entries) = std::fs::read_dir(&root) else { return };
+    for e in entries {
+        let Ok(e) = e else { continue };
+        let dir = e.path();
+        if !olo_token_pool::import::is_separate_beneath(&dir, &root) {
+            continue;
+        }
+        let Some(p) = olo_token_pool::signin::sign_in_provider(&dir) else { continue };
+        if p.is_served() {
+            continue;
+        }
+        if let Err(why) = olo_token_pool::signin::retire(&dir) {
+            tracing::warn!("pool: {why}");
+        }
+    }
+}
+
 fn status(port: u16, as_json: bool) -> std::process::ExitCode {
     let v = match fetch_status(port) {
         Ok(v) => v,
@@ -288,7 +312,7 @@ fn clients_now(as_json: bool) -> std::process::ExitCode {
         }
         None => println!("Codex’s service: not running"),
     }
-    for (prov, list) in [(Provider::Claude, &r.claude), (Provider::Codex, &r.codex), (Provider::Antigravity, &r.agy)] {
+    for (prov, list) in [(Provider::Claude, &r.claude), (Provider::Codex, &r.codex)] {
         println!("{} ({}):", prov.client(), list.len());
         for p in list {
             let place = p.cwd.as_deref().map(|c| c.display().to_string()).unwrap_or_default();
@@ -438,7 +462,7 @@ fn follow_clients(shared: std::sync::Arc<olo_token_pool::gateway::Shared>) {
     let _ = std::thread::Builder::new().name("pool-clients".into()).spawn(move || {
         let (tx, rx) = std::sync::mpsc::channel::<()>();
         let mut dirs: Vec<std::path::PathBuf> = Vec::new();
-        for p in Provider::ALL {
+        for p in Provider::SERVED {
             if let Some(i) = olo_token_pool::capture::installed(p)
                 && let Some(dir) = i.exe.parent()
                 && !dirs.iter().any(|d| d == dir)
@@ -447,7 +471,6 @@ fn follow_clients(shared: std::sync::Arc<olo_token_pool::gateway::Shared>) {
             }
         }
         olo_token_pool::upstream::refresh_claude_version();
-        olo_token_pool::upstream::refresh_agy_version();
         let _watched = olo_kit::watch::watch_dir_entries(dirs, &[], move |_| {
             let _ = tx.send(());
         });
@@ -578,8 +601,8 @@ fn main() -> std::process::ExitCode {
         return hosts_now(port, Some((id, what)));
     }
     if let Some(i) = args.iter().position(|a| a == "--put-back") {
-        let Some(p) = args.get(i + 1).and_then(|a| Provider::parse(a)) else {
-            eprintln!("olo-pool: --put-back takes claude, codex or agy");
+        let Some(p) = args.get(i + 1).and_then(|a| Provider::offered(a)) else {
+            eprintln!("olo-pool: --put-back takes claude or codex");
             return std::process::ExitCode::FAILURE;
         };
         return match clients::put_back(p) {
@@ -651,6 +674,25 @@ fn main() -> std::process::ExitCode {
             }
         }
     }
+    // (This copy is the pool: Antigravity's own setup is put back as it
+    // starts — headless or not, the proxy ready or not — and said once.
+    // Never the demo, which touches nothing of the person's, nor a
+    // command that only asks the pool something.)
+    if !demo {
+        let retired = match clients::retire_agy() {
+            Ok(r) => r,
+            Err(e) => {
+                tracing::warn!("pool: putting Antigravity’s setup back: {e}");
+                clients::Retired::default()
+            }
+        };
+        retire_sign_ins();
+        if (retired.removed || !retired.left.is_empty())
+            && let Err(e) = olo_token_pool::notice::AgyNotice::note(retired.left)
+        {
+            tracing::warn!("pool: {e}");
+        }
+    }
     olo_kit::run(APP_ID, move |app| {
         olo_kit::stay_resident();
         let proxy = olo_kit::proxy();
@@ -680,15 +722,13 @@ fn main() -> std::process::ExitCode {
                 known.set_known(s.rex.hosts.iter().map(|h| (h.id.clone(), if h.label.trim().is_empty() { h.endpoint.clone() } else { h.label.clone() }, h.endpoint.clone())).collect())
             });
             // Clients pointed at the pool the old way (an API endpoint of its
-            // own) go through its proxy instead, and managed Antigravity CA
-            // env is reconciled after CA init settles (skipping Antigravity if
-            // companion CA creation failed).
+            // own) go through its proxy instead, once it is ready.
             let proxy_port = olo_token_pool::intercept::port();
             let s_mig = shared.clone();
             std::thread::spawn(move || {
                 let ready = s_mig.wait_proxy_ready(Duration::from_secs(30));
                 if ready.proxy_ok {
-                    clients::migrate_with_agy(proxy_port, ready.agy_ok);
+                    clients::migrate(proxy_port);
                 }
             });
             // Codex's daemon, which outlives its windows, kept on the settings.

@@ -23,8 +23,15 @@ pub enum Provider {
 }
 
 impl Provider {
-    /// Every provider the pool knows, in canonical display order.
+    /// Every provider the pool knows, in canonical display order: for
+    /// reading what an older build wrote (a vault, a capture, a host's
+    /// status), never for choosing one.
     pub const ALL: [Provider; 3] = [Provider::Claude, Provider::Codex, Provider::Antigravity];
+
+    /// What the pool serves, offers and shows, in canonical display order
+    /// (Antigravity is no longer one of them: Google's service doesn't work
+    /// through the pool; an account of it is dormant).
+    pub const SERVED: [Provider; 2] = [Provider::Claude, Provider::Codex];
 
     /// Stable wire/protocol key ("claude", "codex", "agy").
     pub fn key(self) -> &'static str {
@@ -43,6 +50,9 @@ impl Provider {
         }
     }
 
+    /// The provider a stored string names (`"agy"` and `"antigravity"`
+    /// included): what a file another build wrote is read with. Nothing is
+    /// offered from it.
     pub fn parse(s: &str) -> Option<Provider> {
         match s.to_ascii_lowercase().as_str() {
             "claude" | "claude-code" | "anthropic" => Some(Provider::Claude),
@@ -50,6 +60,18 @@ impl Provider {
             "agy" | "antigravity" | "gemini" | "google" => Some(Provider::Antigravity),
             _ => None,
         }
+    }
+
+    /// The provider a person may add, sign in or put back: what the pool
+    /// serves, and no other (an old name of Antigravity's isn't one).
+    pub fn offered(s: &str) -> Option<Provider> {
+        Provider::parse(s).filter(|p| p.is_served())
+    }
+
+    /// Whether the pool serves it: an account of one it doesn't is
+    /// dormant — never chosen, asked, carried or shown.
+    pub fn is_served(self) -> bool {
+        Provider::SERVED.contains(&self)
     }
 }
 

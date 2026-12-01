@@ -286,7 +286,7 @@ When a task needs a browser or graphical app, **Agent Screens** (`olo-screen`) g
 ![Agent Screens’ Live view of an agent’s Olo desktop: StyledEdit open on its Welcome to Olo document, the desktop’s icons and Deskbar on the right.](img/screens-1to1-2x.webp)
 *Figure 3-3. An agent’s screen shown live in Agent Screens: StyledEdit open on an Olo desktop of its own*
 
-**Token Pool** shares Claude, ChatGPT and Google subscriptions across Claude Code, Codex and Antigravity (`agy`) in three tabs (Accounts, Activity, Machines), spending earliest-expiring quotas first, deploying remote host pools (`olo-pool-host`) with zero-gap upgrades, and pinning live quota bars in **Deskbar**.
+**Token Pool** shares Claude and ChatGPT subscriptions across Claude Code and Codex in three tabs (Accounts, Activity, Machines), spending earliest-expiring quotas first, deploying remote host pools (`olo-pool-host`) with zero-gap upgrades, and pinning live quota bars in **Deskbar**. It takes those two and no other: Antigravity is no longer served through it (Google’s service doesn’t work through a pool), an account of it left in the vault is dormant, and a start puts Antigravity’s own setup back, so Antigravity uses its own sign-in again.
 
 ## Chapter 4. Everyday Tools and Your Phone
 

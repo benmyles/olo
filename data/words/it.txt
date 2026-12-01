@@ -5034,6 +5034,12 @@ Google non accetta più le credenziali. Accedi di nuovo.
 Google’s coding agent (agy).
 Agente di programmazione di Google (agy).
 
+Google’s service doesn’t work through it. Antigravity uses its own sign-in again: restart it if it’s running, and sign in if it asks.
+Il servizio di Google non funziona attraverso di esso. Antigravity usa di nuovo il proprio accesso: riavvialo se è in esecuzione e accedi se te lo chiede.
+
+Got It
+Ho capito
+
 Got it. Touch the key once more: its light is blinking again.
 Fatto. La luce lampeggia di nuovo: tocca la chiave un’altra volta.
 
@@ -7850,6 +7856,9 @@ Non connesso: {}.
 Not enough touches to learn from
 Tocchi insufficienti per l’addestramento
 
+Not everything could be put back in the Trash.
+Non tutto è stato rimesso nel cestino.
+
 Not fixed with the others: it has its own button.
 Non corretto insieme agli altri: ha un pulsante dedicato.
 
@@ -7960,6 +7969,9 @@ Il microfono non ha rilevato alcun suono.
 
 Nothing can be installed on {} from here: it isn’t reached over SSH.
 Non è possibile installare nulla su {} da qui: non è raggiungibile tramite SSH.
+
+Nothing can be removed from a read-only disk.
+Non si può rimuovere nulla da un disco di sola lettura.
 
 Nothing changed: Olo's own model is still in use.
 Nessuna modifica. Il modello di Olo resta in uso.
@@ -8197,6 +8209,12 @@ Olo è aggiornato.
 
 Olo keeps {}{}: their sign-ins, keys and Wi-Fi passwords, opened by your login password.
 Olo conserva {}{}: credenziali, chiavi e password Wi-Fi si sbloccano con la password di accesso.
+
+Olo left “{}” and {} more as they are: remove Olo’s part if you don’t want it.
+Olo ha lasciato “{}” e altri {} così come sono: rimuovi la parte di Olo se non la vuoi.
+
+Olo left “{}” as it is: remove Olo’s part if you don’t want it.
+Olo ha lasciato “{}” così com’è: rimuovi la parte di Olo se non la vuoi.
 
 Olo looks for a newer release every hour.
 Olo cerca nuove versioni ogni ora.
@@ -10857,6 +10875,9 @@ Mostra completate
 Show File in Tracker
 Mostra file in Tracker
 
+Show Folder
+Mostra cartella
+
 Show Hidden Files
 Mostra file nascosti
 
@@ -11168,6 +11189,9 @@ Alcuni elementi sono esclusi…
 
 Some of what changed takes effect only once the computer starts again.
 Alcune modifiche avranno effetto solo dopo il riavvio del computer.
+
+Some of what was inside was removed.
+Parte del contenuto è stata rimossa.
 
 Some room
 Un po’ di spazio
@@ -11891,6 +11915,9 @@ Il server Rex non è connesso.
 The Theme’s Own
 Quello del tema
 
+The Token Pool no longer supports Antigravity
+Il Token Pool non supporta più Antigravity
+
 The Token Pool running on this computer is older: upgrade it first.
 Il Token Pool in esecuzione su questo computer è più vecchio: aggiornalo prima.
 
@@ -11974,6 +12001,9 @@ Il comando viene eseguito una volta nel nuovo clone. Lascia vuoto per non esegui
 
 The computer couldn't be restarted: {}
 Impossibile riavviare il computer: {}
+
+The copy is whole. What stayed is in “{}”.
+La copia è completa. Ciò che è rimasto è in “{}”.
 
 The day before, at 9 AM
 Il giorno prima, alle 9:00
@@ -12301,6 +12331,9 @@ L’archivio supera il limite di {}
 
 The system power profiles service is unavailable.
 Il servizio di sistema per i profili energetici non è disponibile.
+
+The system’s reason: {}.
+Motivo indicato dal sistema: {}.
 
 The system’s services (updates, indexing) can still run there.
 I servizi di sistema, come aggiornamenti e indicizzazione, possono ancora usare quel core.
@@ -13694,14 +13727,20 @@ Impostazioni di ogni modalità
 What You Did
 Azioni eseguite
 
-What couldn’t be put back is in “{}”.
-Ciò che non è stato possibile rimettere è in “{}”.
+What belongs to another user can’t be removed.
+Ciò che appartiene a un altro utente non può essere rimosso.
 
 What does my week look like?
 Quali impegni ho questa settimana?
 
 What follows them is from an older Olo: Apply to bring it up to date (an administrator's password is asked).
 Il servizio che applica queste impostazioni è di una versione precedente di Olo. Scegli Applica per aggiornarlo. Serve una password di amministratore.
+
+What is in use can’t be removed yet.
+Ciò che è in uso non può ancora essere rimosso.
+
+What is locked against changes can’t be removed.
+Ciò che è bloccato contro le modifiche non può essere rimosso.
 
 What is made from it (shades, edges, text that has to read on it) follows.
 Le sfumature, i bordi e il testo su questo colore si adattano alla scelta.
@@ -15373,9 +15412,6 @@ other: {n} file da copiare
 one: {n} film in riproduzione su AirPlay. Fai clic per sospendere o interrompere.
 other: {n} film in riproduzione su AirPlay. Fai clic per sospendere o interrompere.
 
-“{}” and {} more stayed in the Trash: {}
-“{}” è rimasto nel Cestino, e {} in più: {}
-
 {n} folders couldn’t be read
 one: impossibile leggere {n} cartella
 other: impossibile leggere {n} cartelle
@@ -15652,6 +15688,12 @@ Impostazioni {}…
 {} and {} more
 {} e altri {}
 
+{} and {} more couldn’t be put back in the Trash. Look in “{}”.
+Non rimessi nel cestino: {} e altri {}. Guarda in “{}”.
+
+{} and {} more stayed in the Trash.
+Rimasti nel cestino: {} e altri {}.
+
 {} and {} others
 {} e altre {} persone
 
@@ -15720,6 +15762,9 @@ Impossibile trovare {}: {}
 
 {} couldn’t be cloned: {}
 Impossibile clonare {}: {}
+
+{} couldn’t be put back in the Trash. Look in “{}”.
+Non rimesso nel cestino: {}. Guarda in “{}”.
 
 {} couldn’t be unpacked.
 Impossibile estrarre {}.
@@ -16135,6 +16180,9 @@ Profilo {} · non in vigore: {}
 {} starting in about {} minutes
 {} in arrivo tra circa {} minuti
 
+{} stayed in the Trash.
+Rimasto nel cestino: {}.
+
 {} steps in the last minute (a wheel's notches, a touchpad's moves)
 {} passi nell’ultimo minuto (scatti della rotella o movimenti sul touchpad)
 
@@ -16197,6 +16245,9 @@ Profilo {} · non in vigore: {}
 
 {} was added.
 {} aggiunto.
+
+{} was moved, but part of the original stayed behind.
+{} è stato spostato, ma parte dell’originale è rimasta dov’era.
 
 {} was removed.
 {} rimosso.
@@ -16519,6 +16570,9 @@ Il gestore pacchetti di {} ha controllato il repository di Rex all’apertura de
 “[{}]” isn’t a repository’s id.
 “[{}]” non è un ID di repository.
 
+“{}”
+“{}”
+
 “{}” and {n} more are still running in them, and stop.
 one: “{}” e {n} altro programma sono ancora in esecuzione e verranno chiusi.
 other: “{}” e altri {n} programmi sono ancora in esecuzione e verranno chiusi.
@@ -16688,12 +16742,6 @@ Indirizzo di invito “{}” non valido. Usa nome@example.org e separa più indi
 
 “{}” repeats. Delete only this one, or every one of them?
 “{}” si ripete. Eliminare solo questa occorrenza o tutte?
-
-“{}” stayed in the Trash: {}
-“{}” è rimasto nel Cestino: {}
-
-“{}” stayed in the Trash: {} (some of what was in it went)
-“{}” è rimasto nel Cestino: {} (una parte del contenuto è già stata eliminata)
 
 “{}” wants to pair with this computer.
 “{}” richiede l’abbinamento a questo computer.
