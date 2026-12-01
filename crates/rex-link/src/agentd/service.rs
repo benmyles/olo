@@ -4836,6 +4836,14 @@ impl Service {
                     // (Astra R2 #5).
                     let logged = logged_box_of(&st.log, &entry.id);
                     live.restore_boxes(logged, st.reg.boxes.get(&entry.id).copied());
+                    // The turn it was in, as the service before last wrote
+                    // of it: its end, told by this one, answers what that
+                    // turn answered. (Begun anew, the end of a turn that
+                    // spanned the handover answered nothing, and the `run`
+                    // or `send --wait` that waited for it said "unanswered"
+                    // of an agent that had answered: ShiftUp's lead,
+                    // 2026-12-01, across the replacement at 10:41. BUG-49.)
+                    live.answers = st.log.last_state_of(&entry.id).and_then(|ev| ev.answers);
                     if let Some(minder_id) = st.reg.minder_of(&entry.id).map(|m| m.id.clone())
                         && let Some((last_state, last_seq)) = st.log.last_recorded_of(&entry.id)
                         && (last_state == SubagentLiveState::WaitingApproval
@@ -9080,6 +9088,60 @@ mod box_tests {
         let a18_resp = tokio::time::timeout(Duration::from_secs(5), send_task).await.expect("A18 send task must complete").unwrap();
         assert!(!a18_resp.ok, "A18: send must refuse when survey appears during modes RPC: {a18_resp:?}");
         assert!(wr_a18.lock().unwrap().is_empty(), "A18: send must write ZERO bytes into the survey: {:?}", wr_a18.lock().unwrap());
+    }
+
+    /// A turn that spans a service's replacement still answers what it
+    /// was given: the service that takes over tells its end as the end of
+    /// the turn the one before wrote of. (It told it as answering nothing,
+    /// so an `olo agent run` waiting across an upgrade said "unanswered"
+    /// of an agent that had answered: ShiftUp's lead, BUG-49.)
+    #[tokio::test]
+    async fn a_turn_that_spans_a_handover_still_answers_what_it_was_given() {
+        let rule = "─".repeat(60);
+        let working = format!("✻ Thinking… (12s · esc to interrupt)\n{rule}\n❯ \n{rule}\n  esc to interrupt\n");
+        let rested = format!("● The reading is in answer.md.\n{rule}\n❯ \n{rule}\n  ? for shortcuts\n");
+        let screen = Arc::new(Mutex::new(working));
+        let sc = screen.clone();
+        let mock = spawn_mock_service(
+            "turn-spans",
+            Arc::new(move |_idx, method, _payload| {
+                let (sc, method) = (sc.clone(), method.to_owned());
+                Box::pin(async move {
+                    match method.as_str() {
+                        "session.list" => Ok(json!({ "sessions": [{ "session_id": "sess-1" }] })),
+                        "session.view" => Ok(json!({ "session_id": "sess-1", "windows": [{ "window_id": "win-sa-w", "layers": [{ "blocks": [{ "block_id": "blk-sa-w" }] }] }] })),
+                        "com.superlogical.terminal.format" => Ok(json!({ "content": sc.lock().unwrap().clone() })),
+                        _ => Ok(json!({})),
+                    }
+                })
+            }),
+        )
+        .await;
+        let mut worker = test_entry("sa-w", "worker");
+        worker.started_at = now_unix_ms() as i64 - 600_000;
+        // (As the service before left it: at work on the turn that answers cursor 7.)
+        {
+            let mut st = mock.service.lock();
+            st.reg.register(worker.clone());
+        }
+        let mut before = mock.service.event_of(&worker, SubagentLiveState::Working, Some("thinking".into()), "work".into());
+        before.answers = Some(7);
+        mock.service.record(before);
+
+        mock.service.reconcile().await.unwrap();
+        *screen.lock().unwrap() = rested;
+        let until = tokio::time::Instant::now() + Duration::from_secs(20);
+        let ended = loop {
+            mock.service.lock().live.get_mut(&worker.id).unwrap().out_seq += 1;
+            mock.service.transition(&worker.id).await;
+            let last = mock.service.lock().log.last_state_of(&worker.id).cloned();
+            match last {
+                Some(ev) if matches!(ev.state, SubagentLiveState::Idle | SubagentLiveState::Done) => break ev,
+                _ if tokio::time::Instant::now() >= until => panic!("its rest was never told: {last:?}"),
+                _ => tokio::time::sleep(Duration::from_millis(100)).await,
+            }
+        };
+        assert_eq!(ended.answers, Some(7), "its end answers what its turn was given: {ended:?}");
     }
 
     /// A Codex child that runs another model than it was started with is
