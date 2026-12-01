@@ -283,6 +283,25 @@ something nobody here has is in "Blocked", with what it waits for.
      or how to get it back; 011 Rex Preferences ▸ Hosts inset about 30 pt
      against General's 16; 012 a selected Activity row's status word
      against the selection band's edge.
+     **Read by the lead, 2026-12-01 (seen in the demo, `OLO_REX_DEMO=1
+     OLO_REX_DEMO_ACTIVITY=screens`; not fixed):** 012 is as found: the
+     status words end where the selection band ends. The words are
+     where they were put on purpose (`activity_marks::RIGHT_PAD` 0: in
+     line with the filter field's right edge), and the band is the row's
+     own rectangle (drawn past it, a press there missed the row's menu),
+     so the fix is the row made wider on both sides with its words kept
+     where they are (the list's 12-point margin split: 6 outside the
+     row, 6 inside it, left and right), not the words moved. 008: screen
+     rows and agent rows put their tip on the same way
+     (`tip::on_row` + `retext`, and any press hides a tip until the
+     pointer leaves), so why only a screen row's comes back over its
+     menu isn't in what was read: to reproduce with pictures at 0.3 s,
+     2 s and 3 s, and look at what the menu's opening does to the row's
+     hover (its key, its bounds). 011: Hosts' list starts where
+     General's boxes' *contents* start (the tab's 16 points and a box's
+     14), General's boxes where the tab's inset ends: one or the other
+     for both. 010 needs a line saying where an archived screen went, in
+     thirteen catalogs.
   4. [x] **BUG-7: Terminal asks GitHub about each tab's branch once a minute at rest** (the entry under Not started, `apps/terminal/src/git.rs`'s `github` thread). **Done 2026-12-01 (bundle 7).** GitHub is asked about a branch when a tab first shows it, when the branch's own files change (its ref, a remote's ref of its name, the packed refs: a commit, a push, a fetch; the `git` thread follows them and says `Ask::Moved`), and when a Terminal window comes to the front and what is known is older than a minute (five without a token). By the clock only a pull request whose checks are still going, or a branch that moved in the last two minutes, and only for fifteen minutes after someone last looked or something last moved (`git::Asking`). At rest: no request, no timer. Test: `github_is_asked_when_something_changed_and_never_at_rest` (the policy against a clock of the test's own). Measured headless against a stand-in for the API that logs each request: one request as the tab opened, none after. Not done: `If-None-Match` (nothing is asked at rest now for a 304 to make cheaper).
   5. [ ] **PAIR-2: the launcher and the watch** (below, 10): ahead of
      the rest while what it fixes can tell an agent to do something
