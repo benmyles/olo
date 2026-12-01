@@ -71,6 +71,20 @@ impl OwnFolder {
         Ok(OwnFolder { fd, mode: st.st_mode & 0o7777 })
     }
 
+    /// Whether another volume is mounted on it (the root of a mount: a
+    /// stick, a share, a bind mount). What is under it is that volume's,
+    /// and is never removed by walking into it from here: a folder in the
+    /// Trash with a volume mounted inside it was emptied through the mount.
+    /// (A btrfs subvolume's root is no mount, and reads as none.)
+    pub fn is_mount_root(&self) -> bool {
+        const MOUNT_ROOT: u64 = 0x2000; // STATX_ATTR_MOUNT_ROOT
+        // SAFETY: a plain old type, written by the call.
+        let mut stx: libc::statx = unsafe { std::mem::zeroed() };
+        // SAFETY: `fd` is open, the path empty and NUL-terminated, `stx` ours.
+        let r = unsafe { libc::statx(self.fd.as_raw_fd(), c"".as_ptr(), libc::AT_EMPTY_PATH, 0, &mut stx) };
+        r == 0 && stx.stx_attributes_mask & MOUNT_ROOT != 0 && stx.stx_attributes & MOUNT_ROOT != 0
+    }
+
     /// Its own mode, as it was when opened.
     pub fn mode(&self) -> u32 {
         self.mode
@@ -244,6 +258,24 @@ fn cannot_leave_alone(e: &io::Error) -> bool {
 mod tests {
     use super::*;
     use std::{os::unix::fs::OpenOptionsExt as _, path::PathBuf};
+
+    /// A folder another volume is mounted on is told from one that is only
+    /// a folder (what is under a mount is never removed by walking into it:
+    /// Tracker's removal asks this of each folder it enters). The person's
+    /// runtime folder is a volume of its own wherever there is one.
+    #[test]
+    fn a_mounted_volumes_root_is_told_from_a_folder() {
+        let plain = PathBuf::from(format!("/var/tmp/olo-xdg-mount-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&plain);
+        fs::create_dir_all(&plain).unwrap();
+        assert!(!OwnFolder::open(&plain).unwrap().is_mount_root());
+        let _ = fs::remove_dir_all(&plain);
+        // SAFETY: no arguments, no failure.
+        let runtime = PathBuf::from(format!("/run/user/{}", unsafe { libc::geteuid() }));
+        if let Ok(own) = OwnFolder::open(&runtime) {
+            assert!(own.is_mount_root(), "{} is a mount of its own", runtime.display());
+        }
+    }
 
     /// A folder of a test's own under /var/tmp, made new (never one that was
     /// there); the test deletes it.

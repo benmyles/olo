@@ -653,7 +653,15 @@ impl Worker<'_> {
     /// life, and a test's to fail one item where it wants to): how many
     /// entries it removed, so an item that stopped part way is said so.
     fn empty_trash_at_with(&self, trash: &Path, remove: &mut dyn FnMut(&Path, &mut u64) -> io::Result<()>) -> io::Result<Option<Leftovers>> {
+        self.empty_trash_swapping(trash, remove, &mut exchange)
+    }
+
+    /// `empty_trash_at_with`, the swap of two folders given too (`exchange`
+    /// in life; a test's, for a file system that can't, or with something
+    /// happening between the two).
+    fn empty_trash_swapping(&self, trash: &Path, remove: &mut dyn FnMut(&Path, &mut u64) -> io::Result<()>, swap: &mut dyn FnMut(&Path, &Path) -> io::Result<()>) -> io::Result<Option<Leftovers>> {
         let (files, info) = (trash.join("files"), trash.join("info"));
+        real_folders(&files, &info)?;
         sfs::create_dir_all(&files)?;
         sfs::create_dir_all(&info)?;
         // (One emptying of a Trash at a time: a second waits its turn, and a
@@ -663,15 +671,34 @@ impl Worker<'_> {
         let (old_files, old_info) = (stage.join("files"), stage.join("info"));
         sfs::create_dir_all(&old_files)?;
         sfs::create_dir_all(&old_info)?;
-        if exchange(&files, &old_files).is_err() {
-            // (A file system that can't swap: emptied in place — what stays
-            // is where it is, with its record.)
-            close_stage(&stage);
-            let mut stayed = Vec::new();
-            self.empty_in(&files, &info, remove, &mut stayed)?;
-            return Ok(leftovers(&stayed, &[]));
+        let began = std::time::SystemTime::now();
+        // Both swapped, or neither: with one of them alone the items and
+        // their records would be of different emptyings.
+        let swapped = match swap(&files, &old_files) {
+            Ok(()) => match swap(&info, &old_info) {
+                Ok(()) => true,
+                // (Swapped back; where even that fails nothing is emptied:
+                // the stage is left as an emptying cut short, and what is
+                // in it comes back to its records, `recover_trash`.)
+                Err(e) => {
+                    swap(&files, &old_files).map_err(|_| e)?;
+                    false
+                }
+            },
+            Err(_) => false,
+        };
+        if swapped {
+            // (What was put in the Trash between the two swaps has its item
+            // in the Trash and its record in the stage: given back now.)
+            return_records(&old_files, &old_info, &files, &info, began);
+        } else {
+            // A file system that can't swap two folders: each item moved
+            // into the stage with its record, one by one, and emptied there
+            // as any other. (Emptied where they stood, an item restored
+            // meanwhile went on being emptied at home: the walk holds its
+            // folder, wherever it is moved to.)
+            move_each(&files, &info, &old_files, &old_info);
         }
-        let _ = exchange(&info, &old_info);
         // (What an emptying cut short left — a Stop, a crash, an item that
         // couldn't go back — is only ever put back into the Trash, never
         // emptied: this emptying deletes what it swapped out itself, what
@@ -680,7 +707,7 @@ impl Worker<'_> {
         let mut stages: Vec<PathBuf> = Vec::new();
         for e in sfs::read_dir(trash)? {
             let e = e?;
-            if e.file_name().to_string_lossy().starts_with(EMPTYING) && e.path() != stage {
+            if is_stage(&e.file_name()) && e.path() != stage {
                 stages.push(e.path());
             }
         }
@@ -694,6 +721,7 @@ impl Worker<'_> {
         let mut stayed: Vec<Stayed> = Vec::new();
         let emptied = self.empty_in(&old_files, &old_info, remove, &mut stayed);
         let (back, kept) = put_back(&old_files, &old_info, &files, &info);
+        return_records(&old_files, &old_info, &files, &info, began);
         sweep_orphan_records(&old_files, &old_info);
         // (What stayed is said under the name it has in the Trash now; what
         // isn't in the Trash — it couldn't be put back — isn't counted as
@@ -1437,6 +1465,11 @@ fn walk(fd: OwnedFd, base: &Path, at: &mut dyn FnMut(&Path) -> io::Result<()>, c
                 Err(e) if e.raw_os_error() == Some(libc::ENOTDIR) => return Err(err),
                 Err(e) => return Err(e),
             };
+            // (Another volume mounted here is never removed by walking into
+            // it: it is in use, as removing its folder would say.)
+            if child.is_mount_root() {
+                return Err(io::Error::from_raw_os_error(libc::EBUSY));
+            }
             let survivor = emptied(child, &path, at, check, gone, changing)?;
             // (A Stop before what is left of it goes: the folder stays, with
             // its own mode, and so does the chain above it.)
@@ -1572,6 +1605,73 @@ impl Drop for StageDir {
 /// What an emptying's folder in the Trash is called (".emptying 2", …).
 const EMPTYING: &str = ".emptying";
 
+/// Whether `name` is an emptying's folder: ".emptying", or ".emptying N".
+/// Nothing else that begins so is one (a folder of someone's called
+/// ".emptying-notes" had what was in its `files` put into the Trash).
+fn is_stage(name: &OsStr) -> bool {
+    match name.to_str().and_then(|n| n.strip_prefix(EMPTYING)) {
+        Some("") => true,
+        Some(rest) => rest.strip_prefix(' ').is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())),
+        None => false,
+    }
+}
+
+/// The Trash's `files` and `info` are folders of its own, where they are
+/// there: a link in place of one is refused, and nothing it leads to is
+/// touched (swapped into a stage and emptied there, a `files` that was a
+/// link had the folder it led to emptied).
+fn real_folders(files: &Path, info: &Path) -> io::Result<()> {
+    for dir in [files, info] {
+        if sfs::symlink_metadata(dir).is_ok_and(|m| !m.is_dir()) {
+            return Err(io::Error::other(format!("“{}” isn’t a folder of the Trash’s own (a link, or a file): nothing was emptied", dir.display())));
+        }
+    }
+    Ok(())
+}
+
+/// Each item in `files`, and its record in `info`, moved into a stage's
+/// (`old_files`, `old_info`): what an emptying does where the two folders
+/// can't be swapped. An item whose record can't go with it goes back: it
+/// stays in the Trash, whole and with its record, rather than be emptied
+/// apart from it.
+fn move_each(files: &Path, info: &Path, old_files: &Path, old_info: &Path) {
+    let Ok(entries) = sfs::read_dir(files) else { return };
+    for name in entries.flatten().map(|e| e.file_name()) {
+        let (from, to) = (files.join(&name), old_files.join(&name));
+        if fs::rename_new(&from, &to).is_err() {
+            continue;
+        }
+        let (record, old_record) = (info.join(record_name(&name)), old_info.join(record_name(&name)));
+        if sfs::symlink_metadata(&record).is_ok() && fs::rename_new(&record, &old_record).is_err() {
+            let _ = fs::rename_new(&to, &from);
+        }
+    }
+}
+
+/// Records in a stage's `old_info` given back to the Trash's `info`, where
+/// they are of something put in the Trash as it was being swapped out: no
+/// item of that name in the stage, one in the Trash with no record, and the
+/// record written since just before the emptying began (`since`). A Delete
+/// between an emptying's two swaps lands in the new `files` with its record
+/// in the old `info`: the record was deleted with the stage, and the item
+/// left in the Trash with nowhere to be put back to.
+fn return_records(old_files: &Path, old_info: &Path, files: &Path, info: &Path, since: std::time::SystemTime) {
+    let Ok(entries) = sfs::read_dir(old_info) else { return };
+    let since = since.checked_sub(std::time::Duration::from_secs(10)).unwrap_or(since);
+    for e in entries.flatten() {
+        let record = e.file_name();
+        let Some(item) = Path::new(&record).file_stem().filter(|_| Path::new(&record).extension().is_some_and(|x| x == "trashinfo")) else { continue };
+        if sfs::symlink_metadata(old_files.join(item)).is_ok() || sfs::symlink_metadata(files.join(item)).is_err() {
+            continue;
+        }
+        if !e.metadata().and_then(|m| m.modified()).is_ok_and(|at| at >= since) {
+            continue;
+        }
+        // (Never over a record that is there: `rename_new`.)
+        let _ = fs::rename_new(&e.path(), &info.join(&record));
+    }
+}
+
 /// Swap two paths, atomically (both stay there throughout).
 fn exchange(a: &Path, b: &Path) -> io::Result<()> {
     use std::os::unix::ffi::OsStrExt;
@@ -1609,10 +1709,29 @@ fn put_back(old_files: &Path, old_info: &Path, files: &Path, info: &Path) -> (Ve
         let has_record = sfs::symlink_metadata(&from_record).is_ok();
         let mut trouble = None;
         let mut done = false;
+        // Its record still in the Trash's own `info`, and nothing there under
+        // its name: an emptying cut short between its two swaps (the items
+        // swapped out, their records not yet). It goes back under its own
+        // name, to its record. (Taken for a name in use, it came back as
+        // "name 2" with no record, and its record was left for nothing.)
+        if !has_record && sfs::symlink_metadata(info.join(record_name(&name))).is_ok() && sfs::symlink_metadata(files.join(&name)).is_err() {
+            match fs::rename_new(&from, &files.join(&name)) {
+                Ok(()) => {
+                    back.push((name.clone(), name));
+                    continue;
+                }
+                Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
+                Err(e) => {
+                    kept.push((name, e.to_string()));
+                    continue;
+                }
+            }
+        }
         // (Its own name first, then 2, 3, …: a name is taken only where both
-        // it and its record are free, and moved without replacing anything.)
+        // it and its record are free, and moved without replacing anything.
+        // Each cut so that its record's name is a file name's most.)
         for attempt in 0..1000u32 {
-            let target = numbered_name(&name, attempt);
+            let target = fs::trash_name(&name, attempt + 1);
             let (to, to_record) = (files.join(&target), info.join(record_name(&target)));
             if sfs::symlink_metadata(&to).is_ok() || sfs::symlink_metadata(&to_record).is_ok() {
                 continue;
@@ -1646,27 +1765,6 @@ fn put_back(old_files: &Path, old_info: &Path, files: &Path, info: &Path) -> (Ve
         }
     }
     (back, kept)
-}
-
-/// `name` as it is, or with ` n` after its stem for the nth try (2, 3, …):
-/// a name to try, never a reservation (the rename that takes it is the
-/// no-replace one).
-fn numbered_name(name: &std::ffi::OsStr, attempt: u32) -> std::ffi::OsString {
-    if attempt == 0 {
-        return name.to_os_string();
-    }
-    let path = Path::new(name);
-    let (stem, ext) = match (path.file_stem(), path.extension()) {
-        (Some(stem), Some(ext)) if !stem.is_empty() => (stem.to_os_string(), Some(ext.to_os_string())),
-        _ => (name.to_os_string(), None),
-    };
-    let mut out = stem;
-    out.push(format!(" {}", attempt + 1));
-    if let Some(ext) = ext {
-        out.push(".");
-        out.push(ext);
-    }
-    out
 }
 
 /// An item's record's name: its own and ".trashinfo".
@@ -1736,11 +1834,14 @@ fn trash_turn(trash: &Path, wait: &mut dyn FnMut() -> io::Result<()>) -> io::Res
 pub fn recover_trash(trash: &Path) -> usize {
     let Ok(_turn) = trash_turn(trash, &mut || Err(io::ErrorKind::WouldBlock.into())) else { return 0 };
     let Ok(entries) = sfs::read_dir(trash) else { return 0 };
-    let stages: Vec<PathBuf> = entries.flatten().filter(|e| e.file_name().to_string_lossy().starts_with(EMPTYING)).map(|e| e.path()).collect();
+    let stages: Vec<PathBuf> = entries.flatten().filter(|e| is_stage(&e.file_name())).map(|e| e.path()).collect();
     if stages.is_empty() {
         return 0;
     }
     let (files, info) = (trash.join("files"), trash.join("info"));
+    if real_folders(&files, &info).is_err() {
+        return 0;
+    }
     let _ = sfs::create_dir_all(&files);
     let _ = sfs::create_dir_all(&info);
     stages.iter().map(|stage| put_back_stage(stage, &files, &info).0).sum()
@@ -1768,7 +1869,7 @@ const MODES: &str = "modes";
 fn mode_journal(item: &Path) -> Option<(PathBuf, PathBuf)> {
     let root = item.parent()?;
     let stage = root.parent()?;
-    (root.file_name()? == "files" && stage.file_name()?.to_string_lossy().starts_with(EMPTYING)).then(|| (stage.join(MODES), root.to_path_buf()))
+    (root.file_name()? == "files" && is_stage(stage.file_name()?)).then(|| (stage.join(MODES), root.to_path_buf()))
 }
 
 /// `folder`'s own `mode` kept in `journal` before the walk changes it: a
@@ -2163,6 +2264,135 @@ mod tests {
         assert!(record, "with their records");
         assert_eq!(whole.as_deref(), Some("a"), "and what was in them");
         assert_eq!(left, ["files", "info"], "no stage is left");
+    }
+
+    /// What an emptying must never touch, and what it must not lose
+    /// (BUG-22, each one a way something of the person's went):
+    /// a link in place of the Trash's `files` (the folder it led to was
+    /// emptied); a folder of someone's whose name only begins like a
+    /// stage's (what was in its `files` was put into the Trash); an
+    /// emptying cut short between its two swaps (each item came back as
+    /// "name 2" with no record); and a long name whose own place is taken
+    /// (its record's name was too long, so it never came back).
+    #[test]
+    fn an_emptying_touches_only_the_trashs_own_and_puts_back_whole() {
+        let names = |dir: &Path| entries(dir).into_iter().map(|n| n.to_string_lossy().into_owned()).collect::<Vec<String>>();
+        let root = PathBuf::from(format!("/var/tmp/olo-ops-bug22-{}", std::process::id()));
+        let _ = sfs::remove_dir_all(&root);
+        let (p, cancel, wake) = (Progress::default(), AtomicBool::new(false), CancelWake::new());
+        let w = Worker { p: &p, cancel: &cancel, cancel_wake: &wake };
+
+        // A link for `files`: refused, and where it leads is as it was.
+        let (trash, elsewhere) = (root.join("linked"), root.join("documents"));
+        sfs::create_dir_all(trash.join("info")).unwrap();
+        sfs::create_dir_all(&elsewhere).unwrap();
+        sfs::write(elsewhere.join("thesis.txt"), "years").unwrap();
+        std::os::unix::fs::symlink(&elsewhere, trash.join("files")).unwrap();
+        assert!(w.empty_trash_at(&trash).is_err(), "a link for `files` is refused");
+        assert_eq!(sfs::read_to_string(elsewhere.join("thesis.txt")).unwrap(), "years");
+        assert_eq!(recover_trash(&trash), 0);
+
+        // A folder that only begins like a stage: left alone, by an emptying and at start.
+        let trash = root.join("foreign");
+        let notes = trash.join(".emptying-notes");
+        sfs::create_dir_all(notes.join("files")).unwrap();
+        sfs::create_dir_all(notes.join("info")).unwrap();
+        sfs::write(notes.join("files/keep.txt"), "kept").unwrap();
+        sfs::create_dir_all(trash.join("files")).unwrap();
+        sfs::write(trash.join("files/old.txt"), "old").unwrap();
+        assert_eq!(recover_trash(&trash), 0);
+        assert_eq!(w.empty_trash_at(&trash).unwrap(), None);
+        assert_eq!(sfs::read_to_string(notes.join("files/keep.txt")).unwrap(), "kept");
+        assert_eq!(names(&trash.join("files")), Vec::<String>::new(), "and nothing of it is in the Trash");
+
+        // Cut short between its swaps: the items in the stage, their records still in the Trash's `info`.
+        let trash = root.join("between");
+        let stage = trash.join(".emptying");
+        sfs::create_dir_all(stage.join("files")).unwrap();
+        sfs::create_dir_all(stage.join("info")).unwrap();
+        sfs::create_dir_all(trash.join("files")).unwrap();
+        sfs::create_dir_all(trash.join("info")).unwrap();
+        sfs::write(stage.join("files/report.txt"), "mine").unwrap();
+        sfs::write(trash.join("info/report.txt.trashinfo"), "[Trash Info]\nPath=/home/me/report.txt\n").unwrap();
+        assert_eq!(recover_trash(&trash), 1);
+        assert_eq!((names(&trash.join("files")), names(&trash.join("info"))), (vec!["report.txt".to_owned()], vec!["report.txt.trashinfo".to_owned()]), "under its own name, with its record");
+
+        // A long name whose own place is taken: back under a numbered one, record and all.
+        let trash = root.join("long");
+        let stage = trash.join(".emptying 2");
+        let long = format!("{}.txt", "n".repeat(241));
+        for at in [&stage, &trash] {
+            sfs::create_dir_all(at.join("files")).unwrap();
+            sfs::create_dir_all(at.join("info")).unwrap();
+            sfs::write(at.join("files").join(&long), if at == &stage { "staged" } else { "newer" }).unwrap();
+            sfs::write(at.join("info").join(format!("{long}.trashinfo")), "[Trash Info]\nPath=/home/me/long\n").unwrap();
+        }
+        assert_eq!(recover_trash(&trash), 1);
+        let back: Vec<String> = names(&trash.join("files")).into_iter().filter(|n| n != &long).collect();
+        assert_eq!(back.len(), 1, "it came back beside the newer one");
+        assert!(back[0].len() + ".trashinfo".len() <= 255 && back[0].ends_with(" 2.txt"), "{}", back[0]);
+        assert_eq!(sfs::read_to_string(trash.join("files").join(&back[0])).unwrap(), "staged");
+        assert!(trash.join("info").join(format!("{}.trashinfo", back[0])).exists(), "with its record");
+        assert_eq!(names(&trash), ["files", "info"], "and its stage closed");
+        let _ = sfs::remove_dir_all(&root);
+    }
+
+    /// Where the file system can't swap two folders, an emptying still
+    /// goes through a stage: what it removes goes, and what it can't
+    /// remove is back in the Trash with its record. And something put in
+    /// the Trash between an emptying's two swaps keeps its record: it
+    /// landed in the new `files` with its record in the old `info`, which
+    /// went with the stage. (BUG-22.)
+    #[test]
+    fn an_emptying_without_a_swap_and_a_delete_between_two() {
+        let names = |dir: &Path| entries(dir).into_iter().map(|n| n.to_string_lossy().into_owned()).collect::<Vec<String>>();
+        let root = PathBuf::from(format!("/var/tmp/olo-ops-bug22-swap-{}", std::process::id()));
+        let _ = sfs::remove_dir_all(&root);
+        let (p, cancel, wake) = (Progress::default(), AtomicBool::new(false), CancelWake::new());
+        let w = Worker { p: &p, cancel: &cancel, cancel_wake: &wake };
+        let fill = |trash: &Path, names: &[&str]| {
+            for at in ["files", "info"] {
+                sfs::create_dir_all(trash.join(at)).unwrap();
+            }
+            for name in names {
+                sfs::write(trash.join("files").join(name), "x").unwrap();
+                sfs::write(trash.join("info").join(format!("{name}.trashinfo")), "[Trash Info]\nPath=/home/me/x\n").unwrap();
+            }
+        };
+
+        // No swap: "busy.txt" can't be removed, the other goes.
+        let trash = root.join("noswap");
+        fill(&trash, &["busy.txt", "goes.txt"]);
+        let left = w
+            .empty_trash_swapping(
+                &trash,
+                &mut |p, gone| if p.file_name().is_some_and(|n| n == "busy.txt") { Err(io::Error::from_raw_os_error(libc::EBUSY)) } else { w.remove(p, gone) },
+                &mut |_, _| Err(io::Error::from_raw_os_error(libc::EINVAL)),
+            )
+            .unwrap();
+        assert!(left.is_some_and(|l| l.message.starts_with("“busy.txt” stayed in the Trash.")));
+        assert_eq!((names(&trash.join("files")), names(&trash.join("info"))), (vec!["busy.txt".to_owned()], vec!["busy.txt.trashinfo".to_owned()]));
+        assert_eq!(names(&trash), ["files", "info"], "no stage is left");
+
+        // A Delete between the two swaps: its record written where `info` was, its item put where `files` is now.
+        let trash = root.join("between");
+        fill(&trash, &["old.txt"]);
+        let mut swaps = 0;
+        let left = w
+            .empty_trash_swapping(&trash, &mut |p, gone| w.remove(p, gone), &mut |a, b| {
+                exchange(a, b)?;
+                swaps += 1;
+                if swaps == 1 {
+                    sfs::write(trash.join("info/new.txt.trashinfo"), "[Trash Info]\nPath=/home/me/new.txt\n").unwrap();
+                    sfs::write(trash.join("files/new.txt"), "just deleted").unwrap();
+                }
+                Ok(())
+            })
+            .unwrap();
+        assert_eq!(left, None);
+        assert_eq!((names(&trash.join("files")), names(&trash.join("info"))), (vec!["new.txt".to_owned()], vec!["new.txt.trashinfo".to_owned()]), "what was just deleted is there with its record");
+        assert_eq!(names(&trash), ["files", "info"]);
+        let _ = sfs::remove_dir_all(&root);
     }
 
     /// A read-only folder of the person's own that an emptying didn't

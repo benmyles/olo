@@ -383,7 +383,18 @@ pub fn move_to_trash_in(
                 // (It is there only if nothing has taken it, or its record,
                 // meanwhile: nothing is ever moved back over what another
                 // writer has put there.)
-                match slot.hold() {
+                // (A record gone for a moment is an emptying's two swaps
+                // with this move between them: it gives the record back to
+                // what landed after its first, at once. Asked again, briefly.)
+                let mut hold = slot.hold();
+                for _ in 0..6 {
+                    if !matches!(hold, Hold::Emptied) {
+                        break;
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(50));
+                    hold = slot.hold();
+                }
+                match hold {
                     Hold::Ours => match fs::symlink_metadata(&slot.target) {
                         Ok(_) => return Ok(slot.target),
                         // (Nothing there is not the same as nothing to be seen:
@@ -431,6 +442,13 @@ pub fn move_to_trash_in(
             Err(Moved::There(e)) => return Err(e),
         }
     }
+}
+
+/// `name` as the Trash would call its `n`th of that name (itself, "name
+/// 2", …), cut so that its record's own name, ".trashinfo" and all, is a
+/// file name's most.
+pub fn trash_name(name: &OsStr, n: u32) -> OsString {
+    numbered(name, n, NAME_MAX - ".trashinfo".len())
 }
 
 /// Whether an error says the name it was going to is taken.
