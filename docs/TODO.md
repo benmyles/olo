@@ -252,17 +252,7 @@ something nobody here has is in "Blocked", with what it waits for.
      still covers the behaviour; the lead reads every cut, Codex the large
      ones (was a real guard lost?). The first item puts the rule in
      HACKING's Testing section.
-  1b. [ ] **BUG-12: Rex's host tweaks can lose a host's own files**
-     (data loss on another person's machine; "Rex server limits (the
-     Host window's tweak): left by its reviews", below): "The older
-     SSH-session tweak overwrites its fixed drop-in and deletes it if
-     `sshd -t` fails. A pre-existing site file at that path is lost";
-     "A foreign file saved during Apply or Put Back can be lost … Use a
-     no-replace install for an absent destination" (6); "Rollback can
-     lose the previous version while saying it was restored … a full
-     destination filesystem" (9). Nothing of a host's own is ever
-     overwritten or removed without being kept and put back whole.
-     Codex reads it (root, another machine's config).
+  1b. [~] **BUG-12: Rex's host tweaks can lose a host's own files** (data loss on another person's machine; "Rex server limits (the Host window's tweak): left by its reviews", below, its 6, 9 and the base's). **Done 2026-12-01 (bundle 7):** *the SSH-session tweak, and the temporary files' SetEnv* (`SSH_KEEP`): a file at Olo's name that isn't Olo's (by its first line) is refused and left, by Apply and by Put Back; what was there is kept under another name while the new one is tried, and is back when `sshd -t` refuses it (the file was written over where it stood and deleted on any `sshd -t` failure: the host lost the setting it had). *The Rex limits tweak:* Olo's previous file is kept before anything changes as the file itself under another name beside it (a hard link: no copy to find room for, its own mode), and goes back by a rename; where it can't go back it is KEPT and said where, and the message no longer says "restored" (the backup was deleted by the exit trap); an absent target is installed without replacing (`ln`), and a replaced one only over the file that was kept; a rollback, an interrupted run and Put Back touch the target only while it is still the file this run put or took (`-ef`), so a file saved there by someone else as it ran is left as it is; Put Back takes the file away by name and looks at what it took before it goes. Tests: `the_ssh_tweak_never_loses_a_file_that_was_there`; the fixtures' case 3b (the folder locked at rollback: kept and said; a foreign file saved mid-run: left; Put Back's failed reload: the very file back, nothing hidden left). **Left:** the other tweaks (open files, tasks, sysctl, the profile and environment files) still write their `90-olo…` files where they stand and `rm -f` them on Put Back, whatever is there; the commit interval isn't protected from the 30 s time limit beyond putting back on exit; `mv` onto a name that became a directory (`mv -T` isn't everywhere). Codex was to read this (root, another machine's config): the lead read it alone, by Ben's word of 2026-12-01.
   2. [ ] **BUG-2: the desktop judders while the NVIDIA card is busy**
      (Ben, 2026-11-29: "when the nvidia card is maxxing out for
      cuda/encoding in my desktop it is making everything judder and go
