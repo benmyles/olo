@@ -75,32 +75,56 @@ something nobody here has is in "Blocked", with what it waits for.
   1a0555. [x] **BUG-39 (done 2026-12-01, bundle 1)**: Tracker and the person's own restricted folders (QA 027, 028, 029). One safe entry (`olo_xdg::file::OwnFolder`) used by the removal walk and by every move: read-only folders are trashed, restored, moved and put back with their modes kept, across disks too; folders with no read bit are emptied; what an emptying left is a warning alert over its window, in plain words, with Show Folder.
   1a05555. [x] **BUG-42 (done 2026-12-01, bundle 1)**: what an emptying that never finished left is put back as Tracker starts (QA 032): a turn lock on the Trash folder tells a dead emptying's stage from a live one's, and each folder's own mode is kept in its stage and restored.
   1a0556. [x] **BUG-41 (done 2026-12-01, bundle 1)**: Auto Approve answered a box only after two countdowns (QA 031). Not the width: a look at the pane set its timer again at the instant the answer was decided, ending the task before Return was sent. What is due runs in a task of its own.
-  1a056. [ ] **POOL-HOST: a Rex host's Token Pool is its own, managed in
-     Rex** (Ben, 2026-11-30: "i want to get rid of the whole complex token
-     pool sharing between a rex host and a desktop token pool -- it's far
-     too complicated. instead, let's just let a rex host have its own token
-     pool configuration, and have the whole configuration and monitoring
-     etc all live inside the rex app (reusing maybe from a shared module or
-     something the appropriate token pool stuff). so that accounts are
-     managed separately and live on the rex host and need to be added in
-     e.g. a new \"Manage Host Token Pool\" or something"). After POOL-AGY
-     (both reshape the pool; POOL-AGY keeps its peer handling minimal, as
-     the sharing goes here). What goes: the desktop's pool and a host's
-     sharing accounts, credentials, quotas and activity between them (the
-     peer/host wire, the hosted gateway's use for it, the desktop Token
-     Pool app's host rows). What comes: each host's pool (`olo-pool-host`,
-     already the host's own service) holds its own accounts; Rex gets a
-     "Manage Host Token Pool" window per host (its accounts, adding and
-     signing one in on that host, quotas, health, activity), built from the
-     Token Pool app's pieces moved into a shared module rather than copied;
-     the desktop Token Pool app manages the desktop's own pool only. The
-     transition: a host that today uses accounts shared from the desktop
-     must not lose access on upgrade without being told; what it keeps or
-     is asked to add, said plainly in Rex. **This host's live pool serves
-     other projects' agents**: its upgrade waits until the person has added
-     its accounts (or they carry over), after the timed note. Spec-first
-     (the lead and Astra), Codex reads it; secrets, the wire, the host's
-     service.
+  1a056. [x] **POOL-HOST (done 2026-12-01, bundle 3)**: each computer's
+     Token Pool is its own (Ben, 2026-11-30 and 2026-12-01: "the token
+     pool is super buggy … it all needs to be rock solid"). "Sign in
+     separately" is gone (one way to add: the computer's own sign-in);
+     the app says nothing of other machines; the Antigravity box is
+     gone; a Service tab says how the service stands, with Turn Off,
+     Turn On and Restart; Rex has "Token Pool on HOST" (the app's
+     window, for the host, over its control socket) with Sync from
+     Desktop… (accounts chosen, added or updated; a sign-in moves, and
+     is one pool's at a time). A host's accounts stay its own across
+     the update (tested; this host's ten are all the host's). Tried
+     whole over SSH (`tools/dev/rex-slow/try.py pool`), which found
+     every action from a host's window misread as failed, the Host
+     row's stale count and the Accounts tab's "Opening…" for a pool
+     that is gone. Also fixed in it: Sign In Again written over another
+     account; Codex's daemon left by every capture. **This host's live
+     pool** speaks version 2 until Ben presses Update in his Rex (its
+     accounts stay). **Ben's to know**: a synced account reads "Kept on
+     HOST" on the desktop until signed in there again.
+  1a0561. [x] **BUG-43 (done 2026-12-01, bundle 3)**: Tracker's items'
+     menu had no Paste (Ben, screenshots 453 and 454: "no paste in the
+     context menu for a folder"). One folder chosen: "Paste into
+     Folder", into it; a file or several: "Paste", into the folder
+     showing.
+  1a0562. [x] **BUG-44 (done 2026-12-01, bundle 3)**: Power's "up to
+     80%" for the processors was put back to 100% minutes later (Ben,
+     screenshot 455). Read on his computer: the plan had 80, the power
+     service's record 100; a change in cooling set the heat's ceiling
+     alone. One place decides it now (`top_for`); follower version 8
+     (Power says to update the service; Olo Doctor puts the new one in).
+  1a0563. [ ] **NVIDIA-RTD3: the card never sleeps under driver
+     620.70.06; Ben's to decide** (Ben, 2026-12-01: "and why is nvidia
+     awake"). Read on his ThinkPad P1 Gen 9: the driver says "Runtime
+     D3 status: Disabled by default" (615.71.09 chose fine-grained
+     there), and the card was suspended 18 s in ten days. Nothing of
+     Olo's holds it awake. Power now says so on its row. To decide:
+     force it (`NVreg_DynamicPowerManagement=0x02` in modprobe.d,
+     offered by Doctor with its cost said, effective at the next
+     start), knowing the same family's runtime suspend failed for good
+     on 2026-11-20 with memory short (the NVIDIA items below); or leave
+     the card powered (its idle draw all day) until NVIDIA's fix.
+  1a0564. [ ] **SHEET-FOCUS: a sheet's window is not the one in front
+     once the sheet closes** (found by `try.py pool`, 2026-12-01). In
+     Olo Rex Client, with the Host window and a host's Token Pool
+     window open, Sync from Desktop… (a child dialog of the pool
+     window) closed and the Host window was focused, not the pool
+     window it belonged to. To find: whether app_server gives the
+     focus to the window focused before the sheet's parent, for any
+     child dialog (Tracker's, Preferences') or only here; the parent
+     should have it.
   1a057. [ ] **POOL-AGY-2: Antigravity's code and data gone** (after
      POOL-HOST, which removes the desktop–host wire it would otherwise
      have to keep compatible): the variant and all Google code; the vault
@@ -110,7 +134,13 @@ something nobody here has is in "Blocked", with what it waits for.
      captures, activity minutes, the CA companion pair (its 4: never the
      shared CA); Backup's exclusions kept for old archives; Rex moves;
      docs and words. Spec-first with Astra again (the wire part shrinks to
-     nothing once POOL-HOST is in).
+     nothing once POOL-HOST is in). **Left by POOL-HOST for this one**:
+     the separate sign-in's code (`signin.rs`, `Account::separate`: no
+     longer offered, still read), the remote-claim plumbing
+     (`remote_claims`, `pending_remote_claims`, `kept_for`,
+     `reauth_pending_host`: cleared as a vault opens, still in the
+     model), `allow_legacy_borrowed`, and `apps/preferences/src/
+     backup.rs` still listing `agy-notice.json`.
   1a059. [~] **MSG-1: a message to any agent by its reference** (2026-12-01, bundle 2: `olo agent tell REFERENCE TEXT` is in, for any agent on this host's Rex server, typed as a checked paste and Return with an answer that says whether it arrived; left: an agent on another host, an inbox for what can't be delivered now, Send Message… in Activity's menu, Codex's app server and Claude's inbox as quieter ways in) (Ben,
      2026-12-01, named, ahead of the remaining bugs' later bundles: "we
      need an olo native way to send messages to agents based on the agent
