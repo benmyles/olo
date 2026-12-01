@@ -6,6 +6,54 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-01
 
+### Olo Rex Client: a Token Pool mark in the status bar
+
+*23:12* — A jar, lit while the host's pool runs and is on; a click opens the host's Token Pool.
+
+![Olo Rex Client: a Token Pool mark in the status bar](2026-12-01/231249-olo-rex-client-a-token-pool-mark-in-the-status-b.png)
+
+### Phone: a phone that turns the computer away
+
+*23:12* — Says so, and what to do on the phone, where it asked whether the phone was nearby.
+
+![Phone: a phone that turns the computer away](2026-12-01/231248-phone-a-phone-that-turns-the-computer-away.png)
+
+### Power: Power down NVIDIA graphics when idle
+
+*23:12* — For a driver that leaves the card awake: for every mode, from the next restart; Power says when a restart is still owed and when the driver can't.
+
+![Power: Power down NVIDIA graphics when idle](2026-12-01/231247-power-power-down-nvidia-graphics-when-idle.png)
+
+### Olo Rex Client: the Host window's skill, for each coding agent
+
+*23:12* — Claude Code, Codex and Antigravity each with how the skill stands and where it is read.
+
+![Olo Rex Client: the Host window's skill, for each coding agent](2026-12-01/231246-olo-rex-client-the-host-window-s-skill-for-each-.png)
+
+### Token Pool: Sign In Again in the browser
+
+*23:12* — An account's Sign In Again (and Add Account… ▸ Sign In to … Separately…) opens the provider's page in the browser and makes a sign-in of that pool's own, for this computer's pool and a Rex host's.
+
+![Token Pool: Sign In Again in the browser](2026-12-01/231245-token-pool-sign-in-again-in-the-browser.png)
+
+### Slack: a download shows as it goes
+
+*23:12* — A progress notification with the file's name, how much has come, a bar and Cancel; Downloaded takes its place at its end. Slack's window has no Chrome toolbar, so nothing said a download had begun.
+
+![Slack: a download shows as it goes](2026-12-01/231245-slack-a-download-shows-as-it-goes.png)
+
+### Notifications Preferences: Unread Dots
+
+*23:12* — Whether a window's or a tab's red dot fades once looked at, and over how many seconds.
+
+![Notifications Preferences: Unread Dots](2026-12-01/231243-notifications-preferences-unread-dots.png)
+
+### Olo Rex Client: Agent Settings (Keep It Going)
+
+*23:12* — Agents ▸ Settings…: Keep It Going's message, the minutes of quiet before it is typed, how many times in a row and in a session at most, and on for every agent and the agents they start. Out of Preferences ▸ Olo Rex Client.
+
+![Olo Rex Client: Agent Settings (Keep It Going)](2026-12-01/231243-olo-rex-client-agent-settings-keep-it-going.png)
+
 ### Tracker: Paste in an item's menu
 
 *19:05* — A folder's menu has Paste into Folder (into it); a file's has Paste (into the folder showing). It had Cut and Copy alone.

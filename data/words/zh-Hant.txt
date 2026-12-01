@@ -103,6 +103,9 @@ other: 另有 {n} 項
 1 session
 1 個工作階段
 
+1 time
+1 次
+
 1. Type your account password and choose Set Up. Olo keeps it locked so that only this key can unlock it.
 1. 輸入帳號密碼，然後選擇「設定」。Olo 會加密儲存密碼，只有這把金鑰才能解鎖。
 
@@ -463,6 +466,12 @@ A picture of your own
 A process needs at least one core.
 行程至少需要一個核心。
 
+A red dot beside a window’s or a tab’s name says something there is unread.
+視窗或分頁名稱旁的紅點表示那裡有未讀內容。
+
+A red dot beside a window’s or a tab’s name says something there is unread. It goes the moment you look.
+視窗或分頁名稱旁的紅點表示那裡有未讀內容。你一看它就消失。
+
 A red dot for an app with something unread in it
 應用程式有未讀內容時顯示紅點
 
@@ -820,6 +829,12 @@ Agent Screen “{}” is waiting for a code
 Agent Screens
 代理螢幕
 
+Agent Settings
+代理程式設定
+
+Agent Settings…
+代理程式設定…
+
 Agent Tab Titles
 代理程式分頁標題
 
@@ -1143,6 +1158,9 @@ Another program has the phone
 
 Another program has the phone’s message profiles (BlueFerry’s or GNOME’s obexd). Olo Doctor removes BlueFerry.
 手機的訊息服務已被其他程式佔用（BlueFerry 或 GNOME 的 obexd）。可用 Olo Doctor 移除 BlueFerry。
+
+Another skill of this name is there
+那裡已有同名的其他技能
 
 Answer
 接聽
@@ -2356,6 +2374,9 @@ Chosen outside dnf
 Chrome and Slack
 Chrome 和 Slack
 
+Chrome blocked it.
+Chrome 已將其攔截。
+
 Chrome holds it, as it may be harmful: keep it or delete it in Chrome’s Downloads.
 Chrome 已暫扣此檔案，因為它可能有害。可在 Chrome 的「下載內容」中選擇保留或刪除。
 
@@ -2917,6 +2938,9 @@ Copy Screen as HTML
 Copy Screen as Text
 將畫面複製為純文字
 
+Copy Sign-In Link
+拷貝登入連結
+
 Copy Text
 複製文字
 
@@ -3036,6 +3060,9 @@ Couldn’t delete it in 1Password. {}
 
 Couldn’t delete this vault from 1Password. {}
 無法從 1Password 刪除此保險庫。{}
+
+Couldn’t download {}
+無法下載 {}
 
 Couldn’t fetch the file “{}”. {}
 無法取得檔案「{}」。{}
@@ -3769,6 +3796,12 @@ Download at most:
 Download, Then Restart to Install
 下載後重新啟動安裝
 
+Downloaded
+已下載
+
+Downloaded from {}
+已從 {} 下載
+
 Downloading
 正在下載
 
@@ -4384,6 +4417,9 @@ Fade
 Fade Colors
 淡化顏色
 
+Fade out once looked at, over
+看過後淡出，用時
+
 Fahrenheit (°F)
 Fahrenheit (°F)
 
@@ -4735,6 +4771,9 @@ For ever
 For finding out why
 用於尋找原因
 
+For one agent, turn it on in the Agents menu, or in a pane’s, a tab’s or an Activity row’s menu.
+若只針對一個代理程式，請在「代理程式」選單中開啟，或在窗格、分頁或「活動」列的選單中開啟。
+
 For the mice set to follow the others, and any you connect.
 適用於已設為跟隨其他滑鼠的裝置，以及新連線的滑鼠。
 
@@ -4983,6 +5022,9 @@ Give your passwords, SSH keys and clipboard\nonly to a host you trust as much as
 
 Gives Claude Code and Codex there your accounts, this computer on or off.
 無論這台電腦是否開機，都讓該主機上的 Claude Code 和 Codex 使用您的帳號。
+
+Giving the sign-in to {}…
+正在把登入交給 {}…
 
 Glide
 滑行距離
@@ -5494,11 +5536,29 @@ In HDR on a display whose HDR is on: its lights shine brighter than the rest.
 In Use for Internet Traffic
 用於網際網路流量
 
+In a row, at most:
+連續最多：
+
+In a session, at most:
+每個工作階段最多：
+
 In an Hour
 一小時後
 
 In an agent’s tab:
 在代理程式分頁中：
+
+In every mode, from the next restart.
+適用於所有模式，下次重新啟動後生效。
+
+In every mode.
+適用於所有模式。
+
+In every mode. Restart the computer to turn it off.
+適用於所有模式。重新啟動電腦以關閉。
+
+In every mode. Restart the computer to turn it on.
+適用於所有模式。重新啟動電腦以開啟。
 
 In its own way
 使用自身方式
@@ -5776,6 +5836,9 @@ It plays at a quarter of full volume, whatever yours is set to, and not while th
 It starts when {} starts.
 會在 {} 啟動時自動啟動。
 
+It stopped before it was done.
+未完成就已停止。
+
 It takes only what nothing else wants, the processor’s time and the disk’s: never in your way, though slower while you work.
 只使用閒置的 CPU 時間和磁碟資源。您工作時它會慢一些，但不會妨礙其他工作。
 
@@ -5838,6 +5901,9 @@ Its key is damaged.
 
 Its key isn't in this login keyring: it opens only on the computer that made it.
 登入鑰匙圈中沒有此金鑰，只能在建立它的電腦上開啟。
+
+Its name is too long.
+名稱過長。
 
 Its own
 使用自身設定
@@ -5908,6 +5974,9 @@ It’s no longer in 1Password.
 It’s the newest release: there’s nothing to upgrade to.
 已是最新版本，不必升級。
 
+It’s too big for the disk.
+對磁碟來說太大。
+
 JSON
 JSON
 
@@ -5970,6 +6039,12 @@ Keep It Going says:
 
 Keep It Going, in a tab’s menu, types this to the coding agent in the tab when it has stopped: after two quiet minutes, at most once an hour. Left empty, it says “Please continue”.
 在分頁選單中啟用「繼續工作」後，如果程式設計代理停下來兩分鐘，便會向它輸入以下文字，每小時最多一次。留空時傳送「Please continue」。
+
+Keep It Going: said {} times in a row, waiting for the agent to work
+繼續工作：已連續說了 {} 次，正在等待代理程式開始工作
+
+Keep It Going: said {} times this session, the most
+繼續工作：本次工作階段已說了 {} 次，已達上限
 
 Keep Key in Passwords
 將金鑰存入 Passwords
@@ -6856,6 +6931,9 @@ Message Bus
 Message queues
 訊息佇列
 
+Message:
+訊息：
+
 Messages
 訊息
 
@@ -7186,6 +7264,9 @@ Move to the scratchpad
 Move to {}
 移到 {}
 
+Moved to {}, whose Token Pool keeps this sign-in now. To use the account on {} too, choose Sign In Again.
+已移至 {}，現在由它的 Token Pool 保管此登入。若要在 {} 上也使用該帳號，請選擇「重新登入」。
+
 Moved to {}, whose Token Pool keeps this sign-in now. To use the account on {} too, sign in to {} there again, then choose Sign In Again.
 已移到 {}，現在由它的 Token Pool 保管此登入。若要在 {} 上也使用該帳號，請在那裡重新登入 {}，然後選擇「重新登入」。
 
@@ -7234,6 +7315,9 @@ NVIDIA GPU (NVDEC)
 NVIDIA's GPU decodes H.264, HEVC, VP9 and AV1, 4K at 60 frames a second with little of the processor. {}
 NVIDIA GPU 可解碼 H.264、HEVC、VP9 和 AV1，播放 4K 60 影格影片時很少佔用 CPU。{}
 
+NVIDIA’s driver says it can’t on this computer ({}).
+NVIDIA 驅動程式表示在這部電腦上無法做到（{}）。
+
 NVMe Scheduler
 NVMe 排程器
 
@@ -7281,6 +7365,9 @@ Needs full access
 
 Needs git there
 該主機需要安裝 git
+
+Needs the typing helper
+需要輸入輔助程式
 
 Needs updating
 需要更新
@@ -7939,6 +8026,9 @@ Not known
 Not on the path
 不在 PATH 中
 
+Not on this host
+此主機上沒有
+
 Not on {}
 不在 {} 上
 
@@ -8449,6 +8539,9 @@ On battery
 On disk
 磁碟佔用
 
+On for every agent, and the agents they start
+對每個代理程式及其啟動的代理程式開啟
+
 On hold
 等待
 
@@ -8712,6 +8805,12 @@ Opening…
 
 Opens in:
 開啟方式：
+
+Opens {}’s sign-in page in your browser. The sign-in goes to {}’s Token Pool.
+在瀏覽器中打開 {} 的登入頁面。登入會交給 {} 的 Token Pool。
+
+Opens {}’s sign-in page in your browser. The sign-in is this Token Pool’s own.
+在瀏覽器中打開 {} 的登入頁面。此登入只屬於這個 Token Pool。
 
 Open…
 開啟…
@@ -9082,6 +9181,9 @@ Pause Recording
 Paused
 已暫停
 
+Paused: {}
+已暫停：{}
+
 Performance
 性能
 
@@ -9261,6 +9363,9 @@ Power Modes
 
 Power Saver
 省電
+
+Power down NVIDIA graphics when idle
+閒置時關閉 NVIDIA 顯示卡電源
 
 Power limit
 耗電量上限
@@ -10696,6 +10801,9 @@ Send Signal…
 Send Voice Message
 傳送語音訊息
 
+Send after:
+傳送前等待：
+
 Send at the pace the network can carry
 依網路可承載的速率傳送
 
@@ -10885,6 +10993,9 @@ Settings, instructions, skills and commands. Never a sign-in or a key.
 Settings:
 設定：
 
+Settings…
+設定…
+
 Setting…
 正在設定…
 
@@ -10986,6 +11097,9 @@ Show Display
 
 Show Done
 顯示已完成事項
+
+Show Downloads
+顯示下載內容
 
 Show File in Tracker
 在 Tracker 中顯示檔案
@@ -11143,6 +11257,9 @@ Sign In Again…
 Sign In to Tailscale…
 登入 Tailscale…
 
+Sign In to {} Separately…
+另外登入 {}…
+
 Sign In with Google
 使用 Google 登入
 
@@ -11164,6 +11281,9 @@ Sign in to other hosts with your SSH keys
 Sign in to {} as “{}” with your passkey?
 使用通行密鑰以「{1}」的身分登入 {0} 嗎？
 
+Sign in to {} in your browser…
+請在瀏覽器中登入 {}…
+
 Sign in to {} on {} as this account first: this takes that sign-in.
 請先用此帳號登入 {}（在 {} 上）：將採用該登入。
 
@@ -11178,6 +11298,9 @@ Sign-In Needed
 
 Signal
 訊號
+
+Signed in
+已登入
 
 Signed in as {} ({}).
 已以 {} 的身分登入（{}）。
@@ -11725,6 +11848,9 @@ Sync from Desktop…
 Sync {} Accounts
 同步 {} 個帳號
 
+Synced to {}, whose Token Pool keeps this sign-in now. To use the account here too, choose Sign In Again.
+已同步至 {}，現在由它的 Token Pool 保管此登入。若要在這裡也使用該帳號，請選擇「重新登入」。
+
 Synced to {}, whose Token Pool keeps this sign-in now. To use the account here too, sign in to {} on this computer again, then choose Sign In Again.
 已同步到 {}，現在由它的 Token Pool 保管此登入。若要在這裡也使用該帳號，請在這台電腦上重新登入 {}，然後選擇「重新登入」。
 
@@ -11904,6 +12030,9 @@ Telling Codex there of them
 
 Tells Claude Code and other agents there how to use the bridge and Rex.
 告知該主機上的 Claude Code 與其他代理程式如何使用橋接工具和 Rex。
+
+Tells Claude Code, Codex and Antigravity there how to use Olo Bridge and Rex.
+告訴那裡的 Claude Code、Codex 和 Antigravity 如何使用 Olo Bridge 和 Rex。
 
 Tells of problems it finds, at login and as they happen.
 在登入時及問題發生時，回報發現的問題。
@@ -12190,6 +12319,9 @@ The device couldn't be removed.
 The device didn't connect.
 裝置未能連線。
 
+The disk is full.
+磁碟已滿。
+
 The displays' settings are Olo's own again, from when you leave Rescue.
 離開救援模式後，顯示器將重新使用 Olo 的原有設定。
 
@@ -12219,6 +12351,9 @@ The first fine-tune failed: {}
 
 The first look is two minutes after it starts.
 啟動兩分鐘後會進行首次檢查。
+
+The folder can’t be written to.
+無法寫入該資料夾。
 
 The folder is a place under your home there (src/name).
 資料夾位於該主機家目錄下（例如 src/name）。
@@ -12352,6 +12487,9 @@ The most powerful ({})
 The network couldn't be asked for receivers.
 無法在網路上尋找接收器。
 
+The network failed.
+網路出錯。
+
 The next 12 hours
 未來 12 小時
 
@@ -12475,6 +12613,15 @@ The server answered {}{}.
 The server didn’t take the name and password.
 伺服器拒絕了使用者名稱和密碼。
 
+The server doesn’t have it.
+伺服器上沒有該檔案。
+
+The server failed.
+伺服器出錯。
+
+The server refused it.
+伺服器拒絕了要求。
+
 The server’s CalDAV address, and the name and password it signs you in with. The password is kept in your login keyring.
 輸入伺服器的 CalDAV 位址、登入名和密碼。密碼將儲存在登入鑰匙圈中。
 
@@ -12489,6 +12636,15 @@ Shell 已結束。
 
 The shortcut you just gave keys can have a second, pressed after them: the first keys begin a group of shortcuts, the second picks one.
 剛設定按鍵的快速鍵還可以有第二個按鍵，在其後按下：前面的按鍵開啟一組快速鍵，第二個按鍵從中選擇一個。
+
+The sign-in was declined — nothing imported.
+登入被拒絕 — 未輸入任何內容。
+
+The sign-in was made, but {} didn’t confirm it has it ({}). If its account still reads signed out there, sign in again.
+登入已完成，但 {} 未確認已收到（{}）。如果那裡的帳號仍顯示為已登出，請重新登入。
+
+The sign-in wasn’t finished
+登入未完成
 
 The sky and temperature now, and what's coming.
 目前天氣和氣溫，以及接下來的預報。
@@ -12567,6 +12723,9 @@ Their new windows open there, on the display they open on. Uncheck an app to ope
 
 Their windows float over the tiles, and over the window Focus shows. Uncheck an app to tile its windows again.
 這些應用程式的視窗會浮在平鋪視窗及專注模式的視窗之上。取消勾選即可恢復平鋪。
+
+Their windows keep their own size and place, and aren’t tiled. Uncheck an app to tile its windows again.
+它們的視窗會保持自己的大小和位置，不會並排。取消勾選某個 App，可讓其視窗重新並排。
 
 Theme
 主題
@@ -12762,6 +12921,9 @@ This kernel’s build hasn’t been checked yet: Olo’s module stays out until 
 
 This keyboard has no backlight.
 此鍵盤沒有背光。
+
+This page is from a sign-in that is no longer waited for. Close it, and begin again in Token Pool.
+此頁面屬於一次已不再等待的登入。請關閉它，然後在 Token Pool 中重新開始。
 
 This page shows a one-time code for {}. Add it to which login?
 此頁顯示了 {} 的一次性驗證碼。要將它新增到哪個登入項目？
@@ -12964,14 +13126,29 @@ Token Pool 目前無法重新啟動；它仍在執行。
 Token Pool gave nothing to sync.
 Token Pool 沒有交出可同步的內容。
 
+Token Pool has this sign-in now. You can close this tab.
+Token Pool 已收到此登入。你可以關閉此分頁。
+
 Token Pool is off: clients use their own sign-ins from their next request.
 Token Pool 已關閉：用戶端從下一個要求起使用各自的登入。
 
 Token Pool is on.
 Token Pool 已開啟。
 
+Token Pool is running on “{}”, with 1 account. Click to open it.
+Token Pool 正在「{}」上執行，有 1 個帳號。按一下來打開。
+
+Token Pool is running on “{}”, with {} accounts. Click to open it.
+Token Pool 正在「{}」上執行，有 {} 個帳號。按一下來打開。
+
+Token Pool is running on “{}”. Click to open it.
+Token Pool 正在「{}」上執行。按一下來打開。
+
 Token Pool isn't running: its quotas are listed once it is.
 Token Pool 未執行，啟動後即可查看額度。
+
+Token Pool isn’t on “{}”. Click to set it up.
+「{}」上沒有 Token Pool。按一下來設定。
 
 Token Pool isn’t running on this computer
 Token Pool 未在這台電腦上執行
@@ -12984,6 +13161,15 @@ Token Pool isn’t running on this computer. Open it, then try again.
 
 Token Pool on {}
 {} 上的 Token Pool
+
+Token Pool on “{}” couldn’t be asked: {}
+無法詢問「{}」上的 Token Pool：{}
+
+Token Pool on “{}” is stopped. Click to open it.
+「{}」上的 Token Pool 已停止。按一下來打開。
+
+Token Pool on “{}” is turned off: the agents there use their own sign-ins. Click to open it.
+「{}」上的 Token Pool 已關閉：那裡的代理程式使用各自的登入。按一下來打開。
 
 Token Pool · {} · {}
 Token Pool · {} · {}
@@ -13216,6 +13402,9 @@ Turned off
 Turned off by the hardware switch.
 已由硬體開關關閉。
 
+Turned off on this host
+已在此主機上關閉
+
 Turned on
 已開啟
 
@@ -13287,6 +13476,9 @@ Type:
 
 TypeScript
 TypeScript
+
+Typed to a coding agent once its turn is over and its pane has been quiet that long. An agent that does no work for it is told only so many times in a row, and no agent more than so many times a session. Nothing is typed after words of your own in its field.
+程式設計代理程式的回合結束且其窗格安靜了這麼久之後，就會向它輸入這則訊息。收到後不做任何工作的代理程式，連續只會被告知這麼多次；任何代理程式在一個工作階段中被告知的次數都不會超過上限。如果它的輸入欄裡有你自己的文字，就不會在後面輸入任何內容。
 
 Typed to the coding agent in a pane once its turn is over and the pane has been quiet two minutes, at most once an hour. Turned on in the Agents menu, or a pane’s or tab’s menu.
 在代理程式的回合結束且窗格安靜兩分鐘後，向窗格中的代理程式輸入這段話，每小時最多一次。可在「代理程式」選單或窗格、標籤頁的選單中開啟。
@@ -13410,6 +13602,9 @@ Unmute All
 
 Unpacking
 正在解壓縮
+
+Unread Dots
+未讀圓點
 
 Unread notifications put a blue dot beside their app.
 有未讀通知時，在應用程式旁顯示藍點。
@@ -14368,6 +14563,9 @@ You don't have permission to see inside this folder.
 You don’t have permission to read it in 1Password.
 您沒有權限在 1Password 中讀取此項。
 
+You signed in as {}, not as {}.
+你登入的是 {}，而不是 {}。
+
 You stopped it {}. {}. {}
 您已於 {} 停止。{}。{}
 
@@ -14406,6 +14604,9 @@ Your backups are encrypted before they leave this computer, with a key only this
 
 Your backups are encrypted before they leave this computer. Their key is kept in Passwords (“DiskBackup Key”): with it, they can be restored on any computer.
 備份離開本機前會先加密。金鑰儲存在 Passwords 的「DiskBackup Key」項中，可用它在任意電腦上還原備份。
+
+Your browser was signed in as that account. Sign out of it there first, or choose Accounts ▸ Copy Sign-In Link once the page opens and paste it into a private window.
+你的瀏覽器當時登入的是那個帳號。請先在那裡登出，或在頁面打開後選擇「帳號」▸「拷貝登入連結」，並將其貼到私密視窗中。
 
 Your face wasn’t recognised. Type your password.
 未能辨識您的臉，請輸入密碼。
@@ -15919,6 +16120,9 @@ other: {n} 個已在那裡。
 {} couldn’t take the accounts ({}). They’re still marked as given: sync them again.
 {} 無法接收這些帳號（{}）。它們仍標記為已交出：請再同步一次。
 
+{} couldn’t take the sign-in ({}). Nothing was changed there: sign in again.
+{} 無法接收此登入（{}）。那裡沒有任何更動：請重新登入。
+
 {} d
 {} 天
 
@@ -16090,6 +16294,9 @@ other: {n} 個已在那裡。
 {} is ready. Click to upgrade.
 {} 已準備就緒。點按升級。
 
+{} is signed in again; {} still isn’t.
+{} 已重新登入；{} 仍未登入。
+
 {} is there already.
 {} 已存在。
 
@@ -16123,6 +16330,9 @@ other: {n} 個已在那裡。
 {} items in it, {} unpacked
 包含 {} 項，解壓後為 {}
 
+{} joined the pool; {} still isn’t signed in.
+{} 已加入池；{} 仍未登入。
+
 {} kept in {}{}.
 {} 儲存在 {} 中{}。
 
@@ -16146,6 +16356,9 @@ other: {n} 個已在那裡。
 
 {} least, {} now
 最低 {}，目前 {}
+
+{} left
+剩餘 {}
 
 {} left the pool.
 {} 已離開池。
@@ -16914,6 +17127,9 @@ other: 「{}」和另外 {n} 個程式仍在此視窗中執行。仍要關閉嗎
 
 “{}” isn’t in reach. Is it nearby, unlocked, with Bluetooth on?
 無法連線「{}」。請確認裝置在附近、已解鎖並已開啟藍牙。
+
+“{}” isn’t taking this computer’s connection. On the phone, open its Bluetooth settings and tap this computer’s name there; if it isn’t listed, pair the two again.
+「{}」不接受這部電腦的連線。請在手機上打開藍牙設定，點一下其中這部電腦的名稱；如果列表中沒有，請重新配對。
 
 “{}” may have closed: Olo Rex Client couldn’t confirm it.
 「{}」可能已關閉：Olo Rex Client 無法確認。

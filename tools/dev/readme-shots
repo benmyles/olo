@@ -840,7 +840,7 @@ def scene_rex():
 
 
 def scene_pool():
-    """Token Pool on its demo: its accounts, then its machines (a
+    """Token Pool on its demo: its accounts, then its service (a
     picture each: stitched side by side they were two front windows on
     two wallpapers)."""
     close_all()
@@ -849,9 +849,10 @@ def scene_pool():
     w = one("olo.pool", "olo-pool", env={"OLO_POOL_DEMO": "1", "OLO_POOL_DEMO_HOSTS": "1"}, at=(200, 90), size=window_size((700, 760)))
     settle(5)
     shot_of("olo-token-pool", w)
-    screen("click", "--window", w["id"], "--role", "Tab", "--name", "Machines")
+    # (Its third tab was Machines until each computer's pool became its own.)
+    screen("click", "--window", w["id"], "--role", "Tab", "--name", "Service")
     settle(3)
-    shot_of("olo-token-pool-machines", w)
+    shot_of("olo-token-pool-service", w)
     look("light", wallpaper=DESKTOP_WALLPAPER)
 
 
@@ -1037,7 +1038,9 @@ def website_app(name):
     close_all()
     widgets([])
     look("light", wallpaper=DESKTOP_WALLPAPER)
-    at, size = (120, 90), WEBSITE_APP
+    # (OLO_SHOTS_WINDOW: at a column's size instead, for the page's and
+    # the guide's own pictures of Rex and Token Pool: website/README.md.)
+    at, size = (120, 90), window_size(WEBSITE_APP)
     demo = lambda app, cmd, **env: one(app, cmd, env=env or None, at=at, size=size)
     if name == "rex":
         w = demo("olo.rex", "olo-rex", OLO_REX_DEMO="1", OLO_REX_DEMO_ACTIVITY="transcript")

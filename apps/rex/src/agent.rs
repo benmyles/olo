@@ -5,8 +5,8 @@
 
 use std::time::{Duration, Instant};
 
-pub use olo_agent_screen::{AUTO_APPROVE_AFTER, Agent, KEEP_GOING_EVERY, KEEP_GOING_QUIET, State};
-use olo_agent_screen::{approvable_for, at_prompt, classify, fingerprint};
+pub use olo_agent_screen::{AUTO_APPROVE_AFTER, Agent, State};
+use olo_agent_screen::{approvable_for, at_prompt, classify, field_empty, fingerprint};
 use olo_rex_client::{ProgramPriority, ProgramStatusRecord};
 
 /// High-level agent state shown on tab icons, pane headers, Activity sidebar,
@@ -86,19 +86,28 @@ pub fn detect_agent_from_screen(foreground_name: Option<&str>, last_lines: &[Str
     Some(AgentActivity::Idle)
 }
 
-/// What the person turned on for a pane: Keep It Going (Terminal's: a
-/// coding agent told to go on, in its own prompt, once its turn has been
-/// over and its screen quiet `KEEP_GOING_QUIET`, at most once an hour)
-/// and Auto Approve (a question asking leave to go on, "1. Yes" chosen,
-/// answered Yes `AUTO_APPROVE_AFTER` after it shows). Kept by the hub by
-/// the pane's key, so a pane reattached has them still, and saved with
-/// the app for an upgrade.
+/// What the person turned on for a pane: Keep It Going (a coding agent
+/// told to go on, in its own prompt, once its turn has been over and its
+/// screen quiet a while: [`Going`]) and Auto Approve (a question asking
+/// leave to go on, "1. Yes" chosen, answered Yes `AUTO_APPROVE_AFTER`
+/// after it shows). Kept by the hub by the pane's key, so a pane
+/// reattached has them still, and saved with the app for an upgrade.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub struct Help {
     #[serde(default)]
     pub keep_going: bool,
     #[serde(default)]
     pub auto_approve: bool,
+    /// Keep It Going for every agent ([`Going`]'s setting) has been
+    /// decided for the agent in this pane: what the person turns off
+    /// after stays off.
+    #[serde(default)]
+    pub decided: bool,
+    /// Keep It Going is on here by that setting alone, not by the
+    /// person's own hand: off again when the setting is, or when the
+    /// agent leaves the pane.
+    #[serde(default)]
+    pub by_default: bool,
     /// The question the person stopped (its key): still theirs when
     /// seen again.
     #[serde(default)]
@@ -109,6 +118,43 @@ impl Help {
     pub fn any(&self) -> bool {
         self.keep_going || self.auto_approve
     }
+
+    /// Keep It Going turned on or off here by the person (a menu, a
+    /// key): theirs from now, whatever the setting for every agent says
+    /// (`every`: that setting is on, so this is a choice against it).
+    pub fn toggle_keep_going(&mut self, every: bool) {
+        self.keep_going = !self.keep_going;
+        self.by_default = false;
+        self.decided = self.decided || every;
+    }
+}
+
+/// Keep It Going as the person set it (Olo Rex Client's Agents ▸
+/// Settings…).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Going {
+    /// What it types to the agent.
+    pub says: String,
+    /// How long the agent's screen has been quiet, its turn over, when
+    /// it is typed.
+    pub quiet: Duration,
+    /// How many times in a row at most: typed again to an agent that
+    /// did no real work for the last one (it was not seen working later
+    /// than `quiet` after it).
+    pub row: u32,
+    /// How many times at most to one agent's session.
+    pub session: u32,
+}
+
+/// Why Keep It Going, on for a pane, says nothing more to its agent for
+/// now ([`Watch::rested`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Rested {
+    /// Said this many times in a row, and the agent did no work for any
+    /// of them: nothing more until it works again, or the person types.
+    Row(u32),
+    /// Said this many times to this agent's session, the most.
+    Session(u32),
 }
 
 /// Which coding agent a pane's program is: by its program (its name, its
@@ -168,10 +214,21 @@ pub struct Watch {
     print: u64,
     /// When something last happened: the screen changed, or someone typed.
     since: Instant,
-    /// When Keep It Going last looked and found nothing to do.
+    /// When Keep It Going last looked at its time and found nothing to
+    /// say: nothing more is looked for until something happens.
     looked: Option<Instant>,
-    /// When Keep It Going last said its message (seconds since the epoch).
-    said: Option<u64>,
+    /// When Keep It Going last said its message.
+    said: Option<Instant>,
+    /// When the agent was last seen working.
+    worked: Option<Instant>,
+    /// How many times Keep It Going has said it in a row, and to this
+    /// agent's session in all.
+    row: u32,
+    session: u32,
+    /// The person typed here and what they typed has not been seen to
+    /// go (the agent set to work, or its field empty again): the field
+    /// may hold words of theirs, which Keep It Going's Return would send.
+    draft: bool,
     pub pending: Option<Pending>,
     /// How many questions it has answered.
     pub approved: u32,
@@ -192,7 +249,7 @@ pub enum Do {
 
 impl Watch {
     pub fn new(now: Instant) -> Watch {
-        Watch { agent: None, state: None, print: 0, since: now, looked: None, said: None, pending: None, approved: 0 }
+        Watch { agent: None, state: None, print: 0, since: now, looked: None, said: None, worked: None, row: 0, session: 0, draft: false, pending: None, approved: 0 }
     }
 
     /// Its screen read again (`agent`: which agent runs there): what it
@@ -200,8 +257,24 @@ impl Watch {
     /// answer, if it asks one Auto Approve may answer. Whether the
     /// question waiting changed (for the countdown).
     pub fn looked(&mut self, agent: Option<Agent>, screen: &str, help: &Help, after: Duration, now: Instant) -> bool {
+        if agent != self.agent {
+            // (Another agent, or none: a session of its own, counted
+            // from nothing; and looked at afresh.)
+            if self.agent.is_some() {
+                self.begin_again();
+            }
+            self.looked = None;
+        }
         self.agent = agent;
         self.state = agent.map(|a| classify(a, screen));
+        match (agent, self.state) {
+            (_, Some(State::Working)) => {
+                self.worked = Some(now);
+                self.draft = false;
+            }
+            (Some(a), _) if self.draft && field_empty(a, screen) => self.draft = false,
+            _ => {}
+        }
         let print = fingerprint(screen);
         if print != self.print {
             self.print = print;
@@ -229,10 +302,40 @@ impl Watch {
     }
 
     /// The person typed in the pane: what is on it is theirs (a question
-    /// waiting, its key), and Keep It Going waits from now.
+    /// waiting, its key), and Keep It Going waits from now, counts its
+    /// times in a row from nothing (they are here), and types nothing
+    /// into a field that may hold their words.
     pub fn typed(&mut self, now: Instant) -> Option<u64> {
         self.since = now;
+        self.row = 0;
+        self.draft = true;
         self.stop()
+    }
+
+    /// Keep It Going's counts from nothing: turned on by the person, or
+    /// another agent's session in the pane.
+    pub fn begin_again(&mut self) {
+        (self.row, self.session, self.said, self.worked, self.looked, self.draft) = (0, 0, None, None, None, false);
+    }
+
+    /// Whether the agent did nothing for what Keep It Going last said:
+    /// it was not seen working later than `quiet` after it (its answer,
+    /// "standing by", is no work; Ben, 2026-12-01: "the idea is just to
+    /// detect whether or not an agent actually does any real work after
+    /// getting the message").
+    fn idle_since_said(&self, going: &Going) -> bool {
+        self.said.is_some_and(|said| self.worked.is_none_or(|worked| worked <= said + going.quiet))
+    }
+
+    /// Why Keep It Going says nothing more for now, if it doesn't.
+    pub fn rested(&self, going: &Going) -> Option<Rested> {
+        if self.session >= going.session {
+            Some(Rested::Session(self.session))
+        } else if self.row >= going.row && self.idle_since_said(going) {
+            Some(Rested::Row(self.row))
+        } else {
+            None
+        }
     }
 
     /// The pointer was pressed or let go over the pane, or its wheel
@@ -270,20 +373,15 @@ impl Watch {
     }
 
     /// When it is next to look on its own: the question's answer, or the
-    /// end of Keep It Going's quiet (and of its hour). None: nothing to
-    /// wait for.
-    pub fn next(&self, help: &Help, quiet: Duration, now: Instant, epoch: u64) -> Option<Instant> {
+    /// end of Keep It Going's quiet. None: nothing to wait for. Keep It
+    /// Going has nothing to wait for once it has looked at its time and
+    /// found nothing to say (a question standing, a draft in the field,
+    /// said as often as it may): whatever changes that changes the
+    /// screen, and the quiet is counted again from there. It once looked
+    /// again each quiet, for good, at a pane where nothing could change.
+    pub fn next(&self, help: &Help, going: &Going) -> Option<Instant> {
         let approve = self.pending.as_ref().filter(|p| help.auto_approve && !p.stopped).map(|p| p.due);
-        let keep = help.keep_going.then(|| {
-            let mut at = self.since + quiet;
-            if let Some(looked) = self.looked {
-                at = at.max(looked + quiet);
-            }
-            if let Some(said) = self.said {
-                at = at.max(now + Duration::from_secs((said + KEEP_GOING_EVERY.as_secs()).saturating_sub(epoch)));
-            }
-            at
-        });
+        let keep = (help.keep_going && self.session < going.session && self.looked.is_none_or(|looked| looked < self.since)).then(|| self.since + going.quiet);
         [approve, keep].into_iter().flatten().min()
     }
 
@@ -293,8 +391,11 @@ impl Watch {
     /// first where it isn't the first answer, and Return only once it is
     /// seen there); Keep It Going speaks only into the
     /// agent's own prompt (a chooser would take its Return as a choice),
-    /// its turn over and the screen quiet `quiet`, at most once an hour.
-    pub fn due(&mut self, help: &Help, screen: &str, quiet: Duration, message: &str, now: Instant, epoch: u64) -> Option<Do> {
+    /// its turn over and the screen quiet `going.quiet`; never into a
+    /// field that may hold the person's own words (its Return would send
+    /// them); at most `going.row` times in a row to an agent that does
+    /// nothing for it, and `going.session` times to one session.
+    pub fn due(&mut self, help: &Help, screen: &str, going: &Going, now: Instant) -> Option<Do> {
         if let Some(p) = self.pending.as_mut().filter(|p| help.auto_approve && !p.stopped && now >= p.due) {
             match self.agent.and_then(|a| approvable_for(a, screen)).filter(|a| a.key == p.key) {
                 Some(ask) if ask.down == 0 => {
@@ -320,15 +421,19 @@ impl Watch {
             }
             return None;
         }
-        let quiet_enough = now.saturating_duration_since(self.since) >= quiet;
-        let hour_over = self.said.is_none_or(|said| epoch.saturating_sub(said) >= KEEP_GOING_EVERY.as_secs());
-        if help.keep_going && quiet_enough && hour_over {
-            let at_prompt = self.agent.is_some_and(|a| classify(a, screen) == State::Idle && at_prompt(a, screen));
-            if at_prompt && !message.trim().is_empty() {
-                self.said = Some(epoch);
+        let quiet_enough = now.saturating_duration_since(self.since) >= going.quiet;
+        if help.keep_going && quiet_enough && self.session < going.session {
+            // (In a row only while it does nothing for them: an agent that
+            // worked on after the last one is counted from nothing.)
+            let row = if self.idle_since_said(going) { self.row } else { 0 };
+            let says = going.says.trim();
+            let free = self.agent.is_some_and(|a| classify(a, screen) == State::Idle && at_prompt(a, screen) && !(self.draft && !field_empty(a, screen)));
+            if free && row < going.row && !says.is_empty() {
+                (self.row, self.session) = (row + 1, self.session + 1);
+                self.said = Some(now);
                 self.since = now;
                 self.looked = None;
-                return Some(Do::Say(message.to_owned()));
+                return Some(Do::Say(says.to_owned()));
             }
             self.looked = Some(now);
         }
@@ -341,6 +446,11 @@ mod tests {
     use super::*;
 
     const RULE: &str = "────────────────────────────────────────";
+
+    /// Keep It Going as it comes, saying `says`.
+    fn going(says: &str) -> Going {
+        Going { says: says.into(), quiet: Duration::from_secs(120), row: 3, session: 25 }
+    }
 
     /// Claude Code asking leave to run a command, "1. Yes" chosen.
     fn claude_asks(what: &str) -> String {
@@ -380,23 +490,23 @@ mod tests {
         assert!(w.looked(Some(Agent::Claude), &claude_asks_to_read(0), &help, after, t0), "it counts down");
         assert_eq!(w.counting(t0).map(|(q, left)| (q.to_owned(), left.as_secs())), Some(("Allow this read outside the working directories?".into(), 30)));
         // Its time: the mark goes down three, and nothing else yet.
-        assert_eq!(w.due(&help, &claude_asks_to_read(0), KEEP_GOING_QUIET, "", t0 + after, 1_000), Some(Do::Down(3)));
+        assert_eq!(w.due(&help, &claude_asks_to_read(0), &going(""), t0 + after), Some(Do::Down(3)));
         assert_eq!(w.approved, 0);
         // (The screen read again as the mark moves: the same question, still waiting.)
         assert!(!w.looked(Some(Agent::Claude), &claude_asks_to_read(3), &help, after, t0 + after));
         let soon = t0 + after + Duration::from_millis(350);
-        assert_eq!(w.next(&help, KEEP_GOING_QUIET, soon, 1_000), Some(soon));
+        assert_eq!(w.next(&help, &going("")), Some(soon));
         // Seen there: Return.
-        assert_eq!(w.due(&help, &claude_asks_to_read(3), KEEP_GOING_QUIET, "", soon, 1_000), Some(Do::Return));
+        assert_eq!(w.due(&help, &claude_asks_to_read(3), &going(""), soon), Some(Do::Return));
         assert_eq!((w.approved, w.pending.is_none()), (1, true));
 
         // The mark that doesn't come to stand there is never answered with Return.
         let mut w = Watch::new(t0);
         w.looked(Some(Agent::Claude), &claude_asks_to_read(0), &help, after, t0);
-        assert_eq!(w.due(&help, &claude_asks_to_read(0), KEEP_GOING_QUIET, "", t0 + after, 1_000), Some(Do::Down(3)));
+        assert_eq!(w.due(&help, &claude_asks_to_read(0), &going(""), t0 + after), Some(Do::Down(3)));
         let mut at = soon;
         for _ in 0..3 {
-            assert_eq!(w.due(&help, &claude_asks_to_read(0), KEEP_GOING_QUIET, "", at, 1_000), None, "not moved twice, and no Return");
+            assert_eq!(w.due(&help, &claude_asks_to_read(0), &going(""), at), None, "not moved twice, and no Return");
             at += Duration::from_millis(200);
         }
         assert!(w.pending.is_none(), "given up: the person's");
@@ -424,16 +534,16 @@ mod tests {
         // Clicked 100 ms before its time: its time moves, and it is still counting (not the person's).
         let clicked = t0 + after - Duration::from_millis(100);
         assert!(w.touched(clicked));
-        assert_eq!(w.next(&help, KEEP_GOING_QUIET, clicked, 1_000), Some(clicked + SETTLE));
+        assert_eq!(w.next(&help, &going("")), Some(clicked + SETTLE));
         assert!(w.counting(clicked).is_some(), "not stopped");
         // At its old time nothing is sent, though the screen here still shows the mark on Yes.
-        assert_eq!(w.due(&help, &claude_asks("touch a"), KEEP_GOING_QUIET, "", t0 + after, 1_000), None);
+        assert_eq!(w.due(&help, &claude_asks("touch a"), &going(""), t0 + after), None);
         assert_eq!(w.approved, 0);
         // The program moved its mark for the click, and that has come: never Return on it.
         w.looked(Some(Agent::Claude), moved, &help, after, clicked + Duration::from_millis(400));
         let mut at = clicked + SETTLE;
         for _ in 0..4 {
-            assert_eq!(w.due(&help, moved, KEEP_GOING_QUIET, "", at, 1_000), None);
+            assert_eq!(w.due(&help, moved, &going(""), at), None);
             at += Duration::from_millis(200);
         }
         assert_eq!(w.approved, 0);
@@ -442,12 +552,12 @@ mod tests {
         let mut w = Watch::new(t0);
         w.looked(Some(Agent::Claude), &claude_asks("touch a"), &help, after, t0);
         assert!(w.touched(clicked));
-        assert_eq!(w.due(&help, &claude_asks("touch a"), KEEP_GOING_QUIET, "", clicked + SETTLE, 1_000), Some(Do::Return));
+        assert_eq!(w.due(&help, &claude_asks("touch a"), &going(""), clicked + SETTLE), Some(Do::Return));
         // Early in the countdown a click changes nothing of its time; nor does one on a question that is the person's.
         let mut w = Watch::new(t0);
         w.looked(Some(Agent::Claude), &claude_asks("touch a"), &help, after, t0);
         assert!(!w.touched(t0 + Duration::from_secs(5)));
-        assert_eq!(w.next(&help, KEEP_GOING_QUIET, t0, 1_000), Some(t0 + after));
+        assert_eq!(w.next(&help, &going("")), Some(t0 + after));
         w.stop();
         assert!(!w.touched(clicked));
     }
@@ -471,11 +581,11 @@ mod tests {
         let mut w = Watch::new(t0);
         assert!(w.looked(Some(Agent::Claude), &trust(false), &help, after, t0), "it counts down");
         assert_eq!(w.counting(t0).map(|(q, left)| (q.to_owned(), left.as_secs())), Some(("Trust /var/tmp/new?".into(), 30)));
-        assert_eq!(w.due(&help, &trust(false), KEEP_GOING_QUIET, "", t0 + after - Duration::from_secs(1), 1_000), None, "not before its time");
-        assert_eq!(w.due(&help, &trust(false), KEEP_GOING_QUIET, "", t0 + after, 1_000), Some(Do::Down(1)));
+        assert_eq!(w.due(&help, &trust(false), &going(""), t0 + after - Duration::from_secs(1)), None, "not before its time");
+        assert_eq!(w.due(&help, &trust(false), &going(""), t0 + after), Some(Do::Down(1)));
         assert!(!w.looked(Some(Agent::Claude), &trust(true), &help, after, t0 + after), "the same question with its mark moved");
         let soon = t0 + after + Duration::from_millis(350);
-        assert_eq!(w.due(&help, &trust(true), KEEP_GOING_QUIET, "", soon, 1_000), Some(Do::Return));
+        assert_eq!(w.due(&help, &trust(true), &going(""), soon), Some(Do::Return));
         assert_eq!(w.approved, 1);
         // With Auto Approve off, nothing.
         let mut w = Watch::new(t0);
@@ -485,7 +595,7 @@ mod tests {
         let mut w = Watch::new(t0);
         assert!(!w.looked(Some(Agent::Claude), plan, &help, after, t0));
         assert!(w.pending.is_none());
-        assert_eq!(w.due(&help, plan, KEEP_GOING_QUIET, "", t0 + after, 1_000), None);
+        assert_eq!(w.due(&help, plan, &going(""), t0 + after), None);
     }
 
     /// A question Auto Approve may answer is answered Yes once its time
@@ -497,21 +607,21 @@ mod tests {
         let after = Duration::from_secs(30);
         let mut w = Watch::new(t0);
         assert!(w.looked(Some(Agent::Claude), &claude_asks("touch x"), &help, after, t0));
-        assert_eq!(w.next(&help, KEEP_GOING_QUIET, t0, 1_000), Some(t0 + after));
+        assert_eq!(w.next(&help, &going("")), Some(t0 + after));
         assert_eq!(w.counting(t0 + Duration::from_secs(10)).map(|(q, left)| (q.to_owned(), left.as_secs())), Some(("Do you want to proceed?".into(), 20)));
-        assert_eq!(w.due(&help, &claude_asks("touch x"), KEEP_GOING_QUIET, "go on", t0 + Duration::from_secs(10), 1_000), None, "not before");
-        assert_eq!(w.due(&help, &claude_asks("touch x"), KEEP_GOING_QUIET, "go on", t0 + after, 1_000), Some(Do::Return));
+        assert_eq!(w.due(&help, &claude_asks("touch x"), &going("go on"), t0 + Duration::from_secs(10)), None, "not before");
+        assert_eq!(w.due(&help, &claude_asks("touch x"), &going("go on"), t0 + after), Some(Do::Return));
         assert_eq!((w.approved, w.pending.is_none()), (1, true));
         // Another question, then another in its place before its time: the later one waits its whole time.
         w.looked(Some(Agent::Claude), &claude_asks("touch y"), &help, after, t0 + after);
         w.looked(Some(Agent::Claude), &claude_asks("rm -rf build"), &help, after, t0 + after + Duration::from_secs(5));
-        assert_eq!(w.due(&help, &claude_asks("touch y"), KEEP_GOING_QUIET, "", t0 + after * 2, 1_000), None, "a question that went isn't answered");
-        assert_eq!(w.due(&help, &claude_asks("rm -rf build"), KEEP_GOING_QUIET, "", t0 + after * 2 + Duration::from_secs(5), 1_000), Some(Do::Return));
+        assert_eq!(w.due(&help, &claude_asks("touch y"), &going(""), t0 + after * 2), None, "a question that went isn't answered");
+        assert_eq!(w.due(&help, &claude_asks("rm -rf build"), &going(""), t0 + after * 2 + Duration::from_secs(5)), Some(Do::Return));
         // Off: nothing waits.
         let off = Help::default();
         let mut w = Watch::new(t0);
         assert!(!w.looked(Some(Agent::Claude), &claude_asks("touch x"), &off, after, t0));
-        assert_eq!(w.next(&off, KEEP_GOING_QUIET, t0, 1_000), None);
+        assert_eq!(w.next(&off, &going("")), None);
     }
 
     /// A question the person stopped under the build before this one is
@@ -530,7 +640,7 @@ mod tests {
         let mut w = Watch::new(t0);
         w.looked(Some(Agent::Claude), &claude_asks("touch x"), &help, after, t0);
         assert_eq!(w.counting(t0), None, "stopped under the old key: not counted down");
-        assert_eq!(w.due(&help, &claude_asks("touch x"), KEEP_GOING_QUIET, "", t0 + after, 1_000), None);
+        assert_eq!(w.due(&help, &claude_asks("touch x"), &going(""), t0 + after), None);
     }
 
     /// A Stop holds while the box stands, though the key it is counted
@@ -557,13 +667,13 @@ mod tests {
         assert!(w.stop().is_some(), "stopped");
         w.looked(Some(Agent::Claude), &short, &help, after, t0 + Duration::from_secs(5));
         assert_eq!(w.counting(t0 + Duration::from_secs(5)), None, "still stopped, whatever its newer key");
-        assert_eq!(w.due(&help, &short, KEEP_GOING_QUIET, "", t0 + after * 2, 1_000), None, "a stopped question is never answered");
+        assert_eq!(w.due(&help, &short, &going(""), t0 + after * 2), None, "a stopped question is never answered");
         // Never stopped: another box in its place waits its own whole time.
         let mut w = Watch::new(t0);
         w.looked(Some(Agent::Claude), &claude_asks("touch y"), &help, after, t0);
         w.looked(Some(Agent::Claude), &claude_asks("rm -rf build"), &help, after, t0 + Duration::from_secs(29));
-        assert_eq!(w.due(&help, &claude_asks("rm -rf build"), KEEP_GOING_QUIET, "", t0 + after, 1_000), None, "not at the first one's time");
-        assert_eq!(w.due(&help, &claude_asks("rm -rf build"), KEEP_GOING_QUIET, "", t0 + Duration::from_secs(29) + after, 1_000), Some(Do::Return));
+        assert_eq!(w.due(&help, &claude_asks("rm -rf build"), &going(""), t0 + after), None, "not at the first one's time");
+        assert_eq!(w.due(&help, &claude_asks("rm -rf build"), &going(""), t0 + Duration::from_secs(29) + after), Some(Do::Return));
     }
 
     /// Typed into, or stopped, a question is the person's, and stays
@@ -577,7 +687,7 @@ mod tests {
         w.looked(Some(Agent::Claude), &claude_asks("touch x"), &help, after, t0);
         let key = w.typed(t0 + Duration::from_secs(3)).expect("its key");
         assert_eq!(w.counting(t0), None);
-        assert_eq!(w.due(&help, &claude_asks("touch x"), KEEP_GOING_QUIET, "", t0 + after, 1_000), None);
+        assert_eq!(w.due(&help, &claude_asks("touch x"), &going(""), t0 + after), None);
         // (Kept as theirs: seen again after a restart, still theirs.)
         help.theirs = Some(key);
         let mut again = Watch::new(t0);
@@ -588,7 +698,7 @@ mod tests {
         let mut w = Watch::new(t0);
         w.looked(Some(Agent::Claude), &claude_asks("touch z"), &help, after, t0);
         assert!(w.stop().is_some());
-        assert_eq!(w.next(&help, KEEP_GOING_QUIET, t0, 1_000), None);
+        assert_eq!(w.next(&help, &going("")), None);
         // The question answered by the person: nothing waits.
         let mut w = Watch::new(t0);
         w.looked(Some(Agent::Claude), &claude_asks("touch q"), &help, after, t0);
@@ -597,38 +707,129 @@ mod tests {
     }
 
     /// Keep It Going speaks into the agent's own prompt once its screen
-    /// has been quiet long enough, at most once an hour; never into a
-    /// question (its Return would choose an answer).
+    /// has been quiet long enough; never into a question (its Return
+    /// would choose an answer), and it doesn't look again, time after
+    /// time, at a pane where nothing can have changed.
     #[test]
     fn keep_it_going_speaks_only_into_its_prompt_when_quiet() {
         let t0 = Instant::now();
         let help = Help { keep_going: true, ..Help::default() };
-        let quiet = Duration::from_secs(120);
+        let go = going("keep going");
+        let quiet = go.quiet;
         let rest = claude_at_rest("Done with the first part.");
         let mut w = Watch::new(t0);
         w.looked(Some(Agent::Claude), &rest, &help, AUTO_APPROVE_AFTER, t0);
-        assert_eq!(w.next(&help, quiet, t0, 1_000), Some(t0 + quiet));
-        assert_eq!(w.due(&help, &rest, quiet, "keep going", t0 + Duration::from_secs(60), 1_000), None, "not quiet long enough");
-        assert_eq!(w.due(&help, &rest, quiet, "keep going", t0 + quiet, 1_000), Some(Do::Say("keep going".into())));
-        // Within the hour: not again, however quiet.
-        let later = t0 + quiet * 3;
-        assert_eq!(w.due(&help, &rest, quiet, "keep going", later, 1_000 + 600), None);
-        assert!(w.next(&help, quiet, later, 1_000 + 600).is_some_and(|at| at >= later + Duration::from_secs(3_000)));
-        // Asking a question: not into it; looked again a quiet later, not at once.
+        assert_eq!(w.next(&help, &go), Some(t0 + quiet));
+        assert_eq!(w.due(&help, &rest, &go, t0 + Duration::from_secs(60)), None, "not quiet long enough");
+        assert_eq!(w.due(&help, &rest, &go, t0 + quiet), Some(Do::Say("keep going".into())));
+        assert_eq!(w.next(&help, &go), Some(t0 + quiet * 2), "its quiet is counted again from what it said");
+        // Asking a question: not into it, and nothing more waited for until its screen changes.
         let mut w = Watch::new(t0);
         let asks = claude_asks("touch x");
         w.looked(Some(Agent::Claude), &asks, &help, AUTO_APPROVE_AFTER, t0);
-        assert_eq!(w.due(&help, &asks, quiet, "keep going", t0 + quiet, 1_000), None);
-        assert_eq!(w.next(&help, quiet, t0 + quiet, 1_000), Some(t0 + quiet * 2), "no looking again at once");
+        assert_eq!(w.due(&help, &asks, &go, t0 + quiet), None);
+        assert_eq!(w.next(&help, &go), None, "no looking again at a question that still stands");
+        let answered = t0 + quiet + Duration::from_secs(30);
+        w.looked(Some(Agent::Claude), &rest, &help, AUTO_APPROVE_AFTER, answered);
+        assert_eq!(w.next(&help, &go), Some(answered + quiet), "answered: quiet from there");
         // A change on the screen begins the quiet again.
         let mut w = Watch::new(t0);
         w.looked(Some(Agent::Claude), &rest, &help, AUTO_APPROVE_AFTER, t0);
         w.looked(Some(Agent::Claude), &claude_at_rest("Another line."), &help, AUTO_APPROVE_AFTER, t0 + Duration::from_secs(100));
-        assert_eq!(w.due(&help, &claude_at_rest("Another line."), quiet, "go", t0 + quiet, 1_000), None);
+        assert_eq!(w.due(&help, &claude_at_rest("Another line."), &go, t0 + quiet), None);
         // No agent: nothing said.
         let mut w = Watch::new(t0);
         w.looked(None, &rest, &help, AUTO_APPROVE_AFTER, t0);
-        assert_eq!(w.due(&help, &rest, quiet, "go", t0 + quiet, 1_000), None);
+        assert_eq!(w.due(&help, &rest, &go, t0 + quiet), None);
+    }
+
+    /// An agent that does nothing for the message is told only so many
+    /// times in a row (Ben, 2026-12-01: three, "to detect whether or not
+    /// an agent actually does any real work after getting the message"):
+    /// its short answer is no work; working on past the quiet after a
+    /// message is, and it is counted from nothing again, as it is when
+    /// the person types. And only so many times to one session.
+    #[test]
+    fn keep_it_going_stops_after_so_many_in_a_row_until_the_agent_works() {
+        let t0 = Instant::now();
+        let help = Help { keep_going: true, ..Help::default() };
+        let go = Going { session: 5, ..going("go on") };
+        let quiet = go.quiet;
+        let rest = claude_at_rest("Standing by.");
+        let working = format!("● Looking…\n\n✻ Thinking… (3s · esc to interrupt)\n{RULE}\n❯ \n{RULE}\n  ? for shortcuts\n");
+        let mut w = Watch::new(t0);
+        w.looked(Some(Agent::Claude), &rest, &help, AUTO_APPROVE_AFTER, t0);
+        // Said, answered in a few seconds, quiet again: three times.
+        let mut at = t0 + quiet;
+        for n in 1..=3 {
+            assert_eq!(w.due(&help, &rest, &go, at), Some(Do::Say("go on".into())), "time {n}");
+            w.looked(Some(Agent::Claude), &working, &help, AUTO_APPROVE_AFTER, at + Duration::from_secs(2));
+            let answered = at + Duration::from_secs(8);
+            w.looked(Some(Agent::Claude), &claude_at_rest(&format!("Standing by ({n}).")), &help, AUTO_APPROVE_AFTER, answered);
+            assert_eq!(w.next(&help, &go), Some(answered + quiet), "the next one a whole quiet after it went silent");
+            at = answered + quiet;
+        }
+        assert_eq!(w.due(&help, &rest, &go, at), None, "not a fourth time in a row");
+        assert_eq!(w.rested(&go), Some(Rested::Row(3)));
+        assert_eq!(w.next(&help, &go), None, "and nothing waited for while it rests");
+        // A screen that only changes (a redraw, the pane scrolled) is no work.
+        let redrawn = at + Duration::from_secs(600);
+        w.looked(Some(Agent::Claude), &claude_at_rest("Standing by (3). "), &help, AUTO_APPROVE_AFTER, redrawn);
+        w.looked(Some(Agent::Claude), &claude_at_rest("Standing by (3)"), &help, AUTO_APPROVE_AFTER, redrawn);
+        assert_eq!(w.due(&help, &rest, &go, redrawn + quiet), None, "a redraw is no work");
+        // Set to work by someone else, long after: counted from nothing.
+        let began = redrawn + Duration::from_secs(3_600);
+        w.looked(Some(Agent::Claude), &working, &help, AUTO_APPROVE_AFTER, began);
+        let ended = began + Duration::from_secs(40);
+        w.looked(Some(Agent::Claude), &claude_at_rest("Built."), &help, AUTO_APPROVE_AFTER, ended);
+        assert_eq!(w.rested(&go), None);
+        assert_eq!(w.due(&help, &rest, &go, ended + quiet), Some(Do::Say("go on".into())), "after real work, again");
+        // The person types (and sends: the agent works a moment): from nothing too.
+        let typed = ended + quiet + Duration::from_secs(20);
+        w.typed(typed);
+        w.looked(Some(Agent::Claude), &working, &help, AUTO_APPROVE_AFTER, typed + Duration::from_secs(1));
+        w.looked(Some(Agent::Claude), &claude_at_rest("Yes."), &help, AUTO_APPROVE_AFTER, typed + Duration::from_secs(5));
+        assert_eq!(w.due(&help, &rest, &go, typed + Duration::from_secs(5) + quiet), Some(Do::Say("go on".into())));
+        // Five to the session, the most here: no more, whatever it does.
+        assert_eq!(w.rested(&go), Some(Rested::Session(5)));
+        let later = typed + Duration::from_secs(7_200);
+        w.looked(Some(Agent::Claude), &working, &help, AUTO_APPROVE_AFTER, later);
+        w.looked(Some(Agent::Claude), &claude_at_rest("Done again."), &help, AUTO_APPROVE_AFTER, later + Duration::from_secs(900));
+        assert_eq!(w.due(&help, &rest, &go, later + Duration::from_secs(900) + quiet), None);
+        assert_eq!(w.next(&help, &go), None);
+        // Another agent's session in the pane is counted from nothing.
+        w.looked(Some(Agent::Codex), "› \n\n  gpt · 90% left\n", &help, AUTO_APPROVE_AFTER, later + Duration::from_secs(2_000));
+        assert_eq!(w.rested(&go), None);
+    }
+
+    /// What the person has typed into the agent's field and not sent is
+    /// theirs: Keep It Going types nothing after it (its Return would
+    /// send their half-written words), and speaks once the field is
+    /// empty again.
+    #[test]
+    fn keep_it_going_never_sends_the_persons_draft() {
+        let t0 = Instant::now();
+        let help = Help { keep_going: true, ..Help::default() };
+        let go = going("go on");
+        let quiet = go.quiet;
+        let draft = format!("● Done.\n\n{RULE}\n❯ and then also che\n{RULE}\n  ? for shortcuts\n");
+        let mut w = Watch::new(t0);
+        w.looked(Some(Agent::Claude), &claude_at_rest("Done."), &help, AUTO_APPROVE_AFTER, t0);
+        w.typed(t0 + Duration::from_secs(5));
+        w.looked(Some(Agent::Claude), &draft, &help, AUTO_APPROVE_AFTER, t0 + Duration::from_secs(5));
+        let due = t0 + Duration::from_secs(5) + quiet;
+        assert_eq!(w.due(&help, &draft, &go, due), None, "typed after their words, and sent with them");
+        assert_eq!(w.next(&help, &go), None);
+        // They take it out again: the field is empty, and it is the agent's turn as before.
+        let cleared = due + Duration::from_secs(60);
+        w.typed(cleared);
+        w.looked(Some(Agent::Claude), &claude_at_rest("Done."), &help, AUTO_APPROVE_AFTER, cleared);
+        assert_eq!(w.due(&help, &claude_at_rest("Done."), &go, cleared + quiet), Some(Do::Say("go on".into())));
+        // (Words in the field that nobody typed here, the agent's own
+        // suggestion of what to say next, are typed over as before.)
+        let mut w = Watch::new(t0);
+        w.looked(Some(Agent::Claude), &draft, &help, AUTO_APPROVE_AFTER, t0);
+        assert_eq!(w.due(&help, &draft, &go, t0 + quiet), Some(Do::Say("go on".into())));
     }
 
     /// Which agent a pane's program is: by its name or its arguments,

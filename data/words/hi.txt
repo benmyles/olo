@@ -105,6 +105,9 @@ other: +{n} और
 1 session
 1 सत्र
 
+1 time
+1 बार
+
 1. Type your account password and choose Set Up. Olo keeps it locked so that only this key can unlock it.
 1. अपने खाते का पासवर्ड लिखें और “सेट अप करें” चुनें। Olo पासवर्ड को इस तरह सुरक्षित रखता है कि सिर्फ़ यही कुंजी उसे खोल सके।
 
@@ -465,6 +468,12 @@ A picture of your own
 A process needs at least one core.
 प्रक्रिया के लिए कम से कम एक कोर चाहिए।
 
+A red dot beside a window’s or a tab’s name says something there is unread.
+किसी विंडो या टैब के नाम के पास लाल बिंदु बताता है कि वहाँ कुछ अपठित है।
+
+A red dot beside a window’s or a tab’s name says something there is unread. It goes the moment you look.
+किसी विंडो या टैब के नाम के पास लाल बिंदु बताता है कि वहाँ कुछ अपठित है। आपके देखते ही यह हट जाता है।
+
 A red dot for an app with something unread in it
 अपठित सामग्री वाले ऐप पर लाल बिंदु
 
@@ -824,6 +833,12 @@ Agent Screen “{}” is waiting for a code
 Agent Screens
 एजेंट स्क्रीन
 
+Agent Settings
+एजेंट सेटिंग्स
+
+Agent Settings…
+एजेंट सेटिंग्स…
+
 Agent Tab Titles
 एजेंट टैब शीर्षक
 
@@ -1148,6 +1163,9 @@ Another program has the phone
 
 Another program has the phone’s message profiles (BlueFerry’s or GNOME’s obexd). Olo Doctor removes BlueFerry.
 फ़ोन के संदेश प्रोफ़ाइल पर दूसरे प्रोग्राम का नियंत्रण है (BlueFerry या GNOME का obexd)। Olo Doctor से BlueFerry हटा सकते हैं।
+
+Another skill of this name is there
+वहाँ इसी नाम का कोई दूसरा स्किल है
 
 Answer
 जवाब दें
@@ -2365,6 +2383,9 @@ dnf के बाहर चुना गया
 Chrome and Slack
 Chrome और Slack
 
+Chrome blocked it.
+Chrome ने इसे रोक दिया।
+
 Chrome holds it, as it may be harmful: keep it or delete it in Chrome’s Downloads.
 नुकसानदेह होने की आशंका से Chrome ने इसे रोका है। Chrome के डाउनलोड में जाकर इसे रखें या मिटाएँ।
 
@@ -2932,6 +2953,9 @@ Copy Screen as HTML
 Copy Screen as Text
 स्क्रीन टेक्स्ट के रूप में कॉपी करें
 
+Copy Sign-In Link
+लॉगिन लिंक कॉपी करें
+
 Copy Text
 टेक्स्ट कॉपी करें
 
@@ -3051,6 +3075,9 @@ Couldn’t delete it in 1Password. {}
 
 Couldn’t delete this vault from 1Password. {}
 1Password से यह तिजोरी नहीं मिटा सके। {}
+
+Couldn’t download {}
+{} डाउनलोड नहीं हो सका
 
 Couldn’t fetch the file “{}”. {}
 फ़ाइल “{}” नहीं लाई जा सकी। {}
@@ -3785,6 +3812,12 @@ Download at most:
 Download, Then Restart to Install
 डाउनलोड करें, फिर रीस्टार्ट करके इंस्टॉल करें
 
+Downloaded
+डाउनलोड किया गया
+
+Downloaded from {}
+{} से डाउनलोड किया गया
+
 Downloading
 डाउनलोड हो रहा है
 
@@ -4404,6 +4437,9 @@ Fade
 Fade Colors
 रंग फीके करें
 
+Fade out once looked at, over
+देखने के बाद धीरे-धीरे हटाएँ, इतने समय में
+
 Fahrenheit (°F)
 Fahrenheit (°F)
 
@@ -4758,6 +4794,9 @@ For ever
 For finding out why
 कारण जानने के लिए
 
+For one agent, turn it on in the Agents menu, or in a pane’s, a tab’s or an Activity row’s menu.
+किसी एक एजेंट के लिए इसे एजेंट मेनू में, या किसी पैनल, टैब या गतिविधि की पंक्ति के मेनू में चालू करें।
+
 For the mice set to follow the others, and any you connect.
 दूसरे माउस की सेटिंग अपनाने वाले और आगे जुड़ने वाले माउस के लिए।
 
@@ -5006,6 +5045,9 @@ Give your passwords, SSH keys and clipboard\nonly to a host you trust as much as
 
 Gives Claude Code and Codex there your accounts, this computer on or off.
 यह कंप्यूटर चालू हो या बंद, वहाँ Claude Code और Codex को आपके खाते देता है।
+
+Giving the sign-in to {}…
+लॉगिन {} को दिया जा रहा है…
 
 Glide
 फिसलन
@@ -5517,11 +5559,29 @@ HDR चालू डिस्प्ले पर HDR सामग्री क�
 In Use for Internet Traffic
 इंटरनेट ट्रैफ़िक के लिए इस्तेमाल हो रहा है
 
+In a row, at most:
+लगातार, अधिकतम:
+
+In a session, at most:
+एक सत्र में, अधिकतम:
+
 In an Hour
 एक घंटे बाद
 
 In an agent’s tab:
 एजेंट के टैब में:
+
+In every mode, from the next restart.
+हर मोड में, अगले रीस्टार्ट से।
+
+In every mode.
+हर मोड में।
+
+In every mode. Restart the computer to turn it off.
+हर मोड में। इसे बंद करने के लिए कंप्यूटर रीस्टार्ट करें।
+
+In every mode. Restart the computer to turn it on.
+हर मोड में। इसे चालू करने के लिए कंप्यूटर रीस्टार्ट करें।
 
 In its own way
 अपने तरीके से
@@ -5802,6 +5862,9 @@ It plays at a quarter of full volume, whatever yours is set to, and not while th
 It starts when {} starts.
 यह {} के शुरू होने पर चलता है।
 
+It stopped before it was done.
+यह पूरा होने से पहले रुक गया।
+
 It takes only what nothing else wants, the processor’s time and the disk’s: never in your way, though slower while you work.
 सिर्फ़ वही प्रोसेसर समय और डिस्क इस्तेमाल होंगे जो किसी और को नहीं चाहिए। आपके काम में बाधा नहीं आएगी, हालाँकि उस दौरान बैकअप धीमा चलेगा।
 
@@ -5864,6 +5927,9 @@ Its key is damaged.
 
 Its key isn't in this login keyring: it opens only on the computer that made it.
 इस लॉगिन कीरिंग में कुंजी नहीं है। यह सिर्फ़ उस कंप्यूटर पर खुलेगा जहाँ इसे बनाया गया था।
+
+Its name is too long.
+इसका नाम बहुत लंबा है।
 
 Its own
 इसका अपना
@@ -5936,6 +6002,9 @@ It’s no longer in 1Password.
 It’s the newest release: there’s nothing to upgrade to.
 यह नवीनतम संस्करण है। कोई अपग्रेड उपलब्ध नहीं है।
 
+It’s too big for the disk.
+यह डिस्क के लिए बहुत बड़ा है।
+
 JSON
 JSON
 
@@ -5998,6 +6067,12 @@ Keep It Going says:
 
 Keep It Going, in a tab’s menu, types this to the coding agent in the tab when it has stopped: after two quiet minutes, at most once an hour. Left empty, it says “Please continue”.
 टैब के मेनू में “काम जारी रखें” चुनने पर रुके हुए कोडिंग एजेंट को दो मिनट की चुप्पी के बाद यह संदेश भेजा जाता है। घंटे में ज़्यादा से ज़्यादा एक बार। खाली छोड़ने पर “Please continue” भेजा जाएगा।
+
+Keep It Going: said {} times in a row, waiting for the agent to work
+काम जारी रखें: लगातार {} बार कहा गया, एजेंट के काम करने का इंतज़ार है
+
+Keep It Going: said {} times this session, the most
+काम जारी रखें: इस सत्र में {} बार कहा गया, यही अधिकतम है
 
 Keep Key in Passwords
 कुंजी Passwords में रखें
@@ -6884,6 +6959,9 @@ Message Bus
 Message queues
 संदेश कतारें
 
+Message:
+संदेश:
+
 Messages
 संदेश
 
@@ -7214,6 +7292,9 @@ Move to the scratchpad
 Move to {}
 {} में ले जाएँ
 
+Moved to {}, whose Token Pool keeps this sign-in now. To use the account on {} too, choose Sign In Again.
+{0} पर ले जाया गया, जिसका Token Pool अब यह लॉगिन रखता है। खाते को {1} पर भी इस्तेमाल करने के लिए “फिर लॉगिन करें” चुनें।
+
 Moved to {}, whose Token Pool keeps this sign-in now. To use the account on {} too, sign in to {} there again, then choose Sign In Again.
 {} पर ले जाया गया, जिसका Token Pool अब यह लॉगिन रखता है। {} पर भी खाता इस्तेमाल करने के लिए वहाँ {} में फिर लॉगिन करें, फिर फिर लॉगिन करें चुनें।
 
@@ -7262,6 +7343,9 @@ NVIDIA GPU (NVDEC)
 NVIDIA's GPU decodes H.264, HEVC, VP9 and AV1, 4K at 60 frames a second with little of the processor. {}
 NVIDIA GPU बहुत कम CPU का इस्तेमाल करके H.264, HEVC, VP9 और AV1 को 4K पर 60 फ़्रेम प्रति सेकंड डिकोड करता है। {}
 
+NVIDIA’s driver says it can’t on this computer ({}).
+NVIDIA का ड्राइवर कहता है कि वह इस कंप्यूटर पर ऐसा नहीं कर सकता ({})।
+
 NVMe Scheduler
 NVMe शेड्यूलर
 
@@ -7309,6 +7393,9 @@ Needs full access
 
 Needs git there
 वहाँ git चाहिए
+
+Needs the typing helper
+टाइपिंग सहायक चाहिए
 
 Needs updating
 अपडेट ज़रूरी है
@@ -7967,6 +8054,9 @@ Not known
 Not on the path
 PATH में नहीं
 
+Not on this host
+इस होस्ट पर नहीं है
+
 Not on {}
 {} पर नहीं है
 
@@ -8477,6 +8567,9 @@ On battery
 On disk
 डिस्क पर
 
+On for every agent, and the agents they start
+हर एजेंट के लिए चालू, और उन एजेंटों के लिए भी जिन्हें वे शुरू करते हैं
+
 On hold
 होल्ड पर
 
@@ -8740,6 +8833,12 @@ Opening…
 
 Opens in:
 इसमें खुलेगा:
+
+Opens {}’s sign-in page in your browser. The sign-in goes to {}’s Token Pool.
+आपके ब्राउज़र में {} का लॉगिन पेज खोलता है। लॉगिन {} के Token Pool को जाता है।
+
+Opens {}’s sign-in page in your browser. The sign-in is this Token Pool’s own.
+आपके ब्राउज़र में {} का लॉगिन पेज खोलता है। लॉगिन केवल इस Token Pool का होता है।
 
 Open…
 खोलें…
@@ -9110,6 +9209,9 @@ Pause Recording
 Paused
 रुका हुआ
 
+Paused: {}
+रुका हुआ: {}
+
 Performance
 प्रदर्शन
 
@@ -9291,6 +9393,9 @@ Power Modes
 
 Power Saver
 ऊर्जा बचत
+
+Power down NVIDIA graphics when idle
+निष्क्रिय होने पर NVIDIA ग्राफ़िक्स बंद करें
 
 Power limit
 पावर सीमा
@@ -10727,6 +10832,9 @@ Send Signal…
 Send Voice Message
 वॉइस संदेश भेजें
 
+Send after:
+इतनी देर बाद भेजें:
+
 Send at the pace the network can carry
 उतनी गति से भेजें जितना नेटवर्क संभाल सके
 
@@ -10917,6 +11025,9 @@ Settings, instructions, skills and commands. Never a sign-in or a key.
 Settings:
 सेटिंग:
 
+Settings…
+सेटिंग्स…
+
 Setting…
 तय हो रहा है…
 
@@ -11018,6 +11129,9 @@ Show Display
 
 Show Done
 पूरे हुए कार्य दिखाएँ
+
+Show Downloads
+डाउनलोड दिखाएँ
 
 Show File in Tracker
 Tracker में फ़ाइल दिखाएँ
@@ -11175,6 +11289,9 @@ Sign In Again…
 Sign In to Tailscale…
 Tailscale में लॉगिन करें…
 
+Sign In to {} Separately…
+{} में अलग से लॉगिन करें…
+
 Sign In with Google
 Google से लॉगिन करें
 
@@ -11196,6 +11313,9 @@ Sign in to other hosts with your SSH keys
 Sign in to {} as “{}” with your passkey?
 अपनी पासकी से {0} में “{1}” बनकर लॉगिन करें?
 
+Sign in to {} in your browser…
+अपने ब्राउज़र में {} में लॉगिन करें…
+
 Sign in to {} on {} as this account first: this takes that sign-in.
 पहले {} में ({} पर) इस खाते से लॉगिन करें: वही लॉगिन लिया जाता है।
 
@@ -11210,6 +11330,9 @@ Sign-In Needed
 
 Signal
 संकेत
+
+Signed in
+लॉगिन हो गया
 
 Signed in as {} ({}).
 {} के रूप में लॉगिन है ({})।
@@ -11759,6 +11882,9 @@ Sync from Desktop…
 Sync {} Accounts
 {} खाते सिंक करें
 
+Synced to {}, whose Token Pool keeps this sign-in now. To use the account here too, choose Sign In Again.
+{} से सिंक किया गया, जिसका Token Pool अब यह लॉगिन रखता है। खाते को यहाँ भी इस्तेमाल करने के लिए “फिर लॉगिन करें” चुनें।
+
 Synced to {}, whose Token Pool keeps this sign-in now. To use the account here too, sign in to {} on this computer again, then choose Sign In Again.
 {} के साथ सिंक किया गया, जिसका Token Pool अब यह लॉगिन रखता है। यहाँ भी खाता इस्तेमाल करने के लिए इस कंप्यूटर पर {} में फिर लॉगिन करें, फिर फिर लॉगिन करें चुनें।
 
@@ -11938,6 +12064,9 @@ Telling Codex there of them
 
 Tells Claude Code and other agents there how to use the bridge and Rex.
 वहाँ Claude Code और दूसरे एजेंट को ब्रिज और Rex इस्तेमाल करने का तरीका बताता है।
+
+Tells Claude Code, Codex and Antigravity there how to use Olo Bridge and Rex.
+वहाँ के Claude Code, Codex और Antigravity को बताता है कि Olo Bridge और Rex कैसे इस्तेमाल करें।
 
 Tells of problems it finds, at login and as they happen.
 लॉगिन के समय और चलते हुए मिलने वाली समस्याएँ बताता है।
@@ -12224,6 +12353,9 @@ The device couldn't be removed.
 The device didn't connect.
 डिवाइस नहीं जुड़ा।
 
+The disk is full.
+डिस्क भर गई है।
+
 The displays' settings are Olo's own again, from when you leave Rescue.
 बचाव मोड छोड़ने पर डिस्प्ले फिर Olo की सेटिंग इस्तेमाल करेंगे।
 
@@ -12253,6 +12385,9 @@ The first fine-tune failed: {}
 
 The first look is two minutes after it starts.
 पहली जाँच शुरू होने के दो मिनट बाद होती है।
+
+The folder can’t be written to.
+फ़ोल्डर में लिखा नहीं जा सकता।
 
 The folder is a place under your home there (src/name).
 यह फ़ोल्डर वहाँ आपके होम के भीतर एक जगह है (src/name)।
@@ -12386,6 +12521,9 @@ The most powerful ({})
 The network couldn't be asked for receivers.
 नेटवर्क पर रिसीवर नहीं खोज सके।
 
+The network failed.
+नेटवर्क विफल रहा।
+
 The next 12 hours
 अगले 12 घंटे
 
@@ -12509,6 +12647,15 @@ The server answered {}{}.
 The server didn’t take the name and password.
 सर्वर ने नाम और पासवर्ड स्वीकार नहीं किया।
 
+The server doesn’t have it.
+सर्वर के पास यह नहीं है।
+
+The server failed.
+सर्वर विफल रहा।
+
+The server refused it.
+सर्वर ने इसे अस्वीकार कर दिया।
+
 The server’s CalDAV address, and the name and password it signs you in with. The password is kept in your login keyring.
 सर्वर का CalDAV पता, लॉगिन नाम और पासवर्ड दें। पासवर्ड आपकी लॉगिन कीरिंग में सुरक्षित रहेगा।
 
@@ -12523,6 +12670,15 @@ The shell has ended.
 
 The shortcut you just gave keys can have a second, pressed after them: the first keys begin a group of shortcuts, the second picks one.
 जिस शॉर्टकट को आपने अभी कुंजियाँ दीं, उसे एक दूसरी कुंजी मिल सकती है, जो उनके बाद दबाई जाती है: पहली कुंजियाँ शॉर्टकट का एक समूह शुरू करती हैं, दूसरी उनमें से एक चुनती है।
+
+The sign-in was declined — nothing imported.
+लॉगिन अस्वीकार कर दिया गया — कुछ आयात नहीं हुआ।
+
+The sign-in was made, but {} didn’t confirm it has it ({}). If its account still reads signed out there, sign in again.
+लॉगिन हो गया, पर {} ने पुष्टि नहीं की कि उसके पास है ({})। अगर वहाँ खाता अब भी लॉग आउट दिखे, तो फिर लॉगिन करें।
+
+The sign-in wasn’t finished
+लॉगिन पूरा नहीं हुआ
 
 The sky and temperature now, and what's coming.
 अभी का मौसम और तापमान, और आगे का पूर्वानुमान।
@@ -12601,6 +12757,9 @@ Their new windows open there, on the display they open on. Uncheck an app to ope
 
 Their windows float over the tiles, and over the window Focus shows. Uncheck an app to tile its windows again.
 इनकी विंडो टाइलों और फ़ोकस की विंडो के ऊपर तैरती हैं। फिर टाइल करने के लिए ऐप का चयन हटाएँ।
+
+Their windows keep their own size and place, and aren’t tiled. Uncheck an app to tile its windows again.
+इनकी विंडो अपना आकार और जगह बनाए रखती हैं और टाइल नहीं होतीं। किसी ऐप की विंडो फिर टाइल करने के लिए उसका चिह्न हटाएँ।
 
 Theme
 थीम
@@ -12796,6 +12955,9 @@ This kernel’s build hasn’t been checked yet: Olo’s module stays out until 
 
 This keyboard has no backlight.
 इस कीबोर्ड में बैकलाइट नहीं है।
+
+This page is from a sign-in that is no longer waited for. Close it, and begin again in Token Pool.
+यह पेज उस लॉगिन का है जिसका अब इंतज़ार नहीं है। इसे बंद करें और Token Pool में फिर शुरू करें।
 
 This page shows a one-time code for {}. Add it to which login?
 इस पेज पर {} का एकबारगी कोड है। किस लॉगिन में जोड़ें?
@@ -12998,14 +13160,29 @@ Token Pool अभी रीस्टार्ट नहीं हो सका; 
 Token Pool gave nothing to sync.
 Token Pool ने सिंक करने को कुछ नहीं दिया।
 
+Token Pool has this sign-in now. You can close this tab.
+यह लॉगिन अब Token Pool के पास है। आप यह टैब बंद कर सकते हैं।
+
 Token Pool is off: clients use their own sign-ins from their next request.
 Token Pool बंद है: क्लाइंट अगले अनुरोध से अपने लॉगिन इस्तेमाल करते हैं।
 
 Token Pool is on.
 Token Pool चालू है।
 
+Token Pool is running on “{}”, with 1 account. Click to open it.
+Token Pool “{}” पर 1 खाते के साथ चल रहा है। खोलने के लिए क्लिक करें।
+
+Token Pool is running on “{}”, with {} accounts. Click to open it.
+Token Pool “{}” पर {} खातों के साथ चल रहा है। खोलने के लिए क्लिक करें।
+
+Token Pool is running on “{}”. Click to open it.
+Token Pool “{}” पर चल रहा है। खोलने के लिए क्लिक करें।
+
 Token Pool isn't running: its quotas are listed once it is.
 Token Pool नहीं चल रहा। शुरू होने पर उसके कोटा दिखेंगे।
+
+Token Pool isn’t on “{}”. Click to set it up.
+Token Pool “{}” पर नहीं है। इसे सेट करने के लिए क्लिक करें।
 
 Token Pool isn’t running on this computer
 इस कंप्यूटर पर Token Pool नहीं चल रहा
@@ -13018,6 +13195,15 @@ Token Pool isn’t running on this computer. Open it, then try again.
 
 Token Pool on {}
 {} पर Token Pool
+
+Token Pool on “{}” couldn’t be asked: {}
+“{}” के Token Pool से पूछा नहीं जा सका: {}
+
+Token Pool on “{}” is stopped. Click to open it.
+“{}” का Token Pool रुका हुआ है। खोलने के लिए क्लिक करें।
+
+Token Pool on “{}” is turned off: the agents there use their own sign-ins. Click to open it.
+“{}” का Token Pool बंद है: वहाँ के एजेंट अपने लॉगिन इस्तेमाल करते हैं। खोलने के लिए क्लिक करें।
 
 Token Pool · {} · {}
 Token Pool · {} · {}
@@ -13250,6 +13436,9 @@ Turned off
 Turned off by the hardware switch.
 हार्डवेयर स्विच से बंद है।
 
+Turned off on this host
+इस होस्ट पर बंद है
+
 Turned on
 चालू है
 
@@ -13321,6 +13510,9 @@ Type:
 
 TypeScript
 TypeScript
+
+Typed to a coding agent once its turn is over and its pane has been quiet that long. An agent that does no work for it is told only so many times in a row, and no agent more than so many times a session. Nothing is typed after words of your own in its field.
+कोडिंग एजेंट की बारी खत्म होने और उसका पैनल इतनी देर शांत रहने पर यह उसे टाइप किया जाता है। जो एजेंट इसके बाद कोई काम नहीं करता, उसे लगातार केवल इतनी बार कहा जाता है, और किसी भी एजेंट को एक सत्र में इतनी बार से ज़्यादा नहीं। उसके फ़ील्ड में आपके अपने शब्दों के बाद कुछ टाइप नहीं किया जाता।
 
 Typed to the coding agent in a pane once its turn is over and the pane has been quiet two minutes, at most once an hour. Turned on in the Agents menu, or a pane’s or tab’s menu.
 पैनल के कोडिंग एजेंट को तब टाइप किया जाता है जब उसकी बारी पूरी हो जाए और पैनल दो मिनट शांत रहे, ज़्यादा से ज़्यादा घंटे में एक बार। एजेंट मेनू, या पैनल या टैब के मेनू में चालू करें।
@@ -13444,6 +13636,9 @@ Unmute All
 
 Unpacking
 अनपैक हो रहा है
+
+Unread Dots
+अपठित बिंदु
 
 Unread notifications put a blue dot beside their app.
 अपठित सूचनाओं वाले ऐप के बगल में नीला बिंदु दिखता है।
@@ -14402,6 +14597,9 @@ You don't have permission to see inside this folder.
 You don’t have permission to read it in 1Password.
 आपको 1Password में इसे पढ़ने की अनुमति नहीं है।
 
+You signed in as {}, not as {}.
+आपने {} के रूप में लॉगिन किया, {} के रूप में नहीं।
+
 You stopped it {}. {}. {}
 आपने इसे {} रोका। {}। {}
 
@@ -14440,6 +14638,9 @@ Your backups are encrypted before they leave this computer, with a key only this
 
 Your backups are encrypted before they leave this computer. Their key is kept in Passwords (“DiskBackup Key”): with it, they can be restored on any computer.
 बैकअप इस कंप्यूटर से बाहर जाने से पहले एन्क्रिप्ट होते हैं। कुंजी Passwords में “DiskBackup Key” के नाम से रखी है। इसके साथ किसी भी कंप्यूटर पर बहाली कर सकते हैं।
+
+Your browser was signed in as that account. Sign out of it there first, or choose Accounts ▸ Copy Sign-In Link once the page opens and paste it into a private window.
+आपका ब्राउज़र उस खाते से लॉगिन था। पहले वहाँ से लॉग आउट करें, या पेज खुलने पर खाते ▸ लॉगिन लिंक कॉपी करें चुनें और उसे निजी विंडो में चिपकाएँ।
 
 Your face wasn’t recognised. Type your password.
 चेहरा पहचाना नहीं गया। अपना पासवर्ड लिखें।
@@ -16039,6 +16240,9 @@ other: {n} पहले से वहाँ थे।
 {} couldn’t take the accounts ({}). They’re still marked as given: sync them again.
 {} खाते नहीं ले सका ({})। वे अब भी दिए गए के रूप में चिह्नित हैं: उन्हें फिर सिंक करें।
 
+{} couldn’t take the sign-in ({}). Nothing was changed there: sign in again.
+{} लॉगिन नहीं ले सका ({})। वहाँ कुछ नहीं बदला: फिर लॉगिन करें।
+
 {} d
 {} दिन
 
@@ -16210,6 +16414,9 @@ Passwords में {} से इसे Passwords लॉक होने तक 
 {} is ready. Click to upgrade.
 {} तैयार है। अपग्रेड करने के लिए क्लिक करें।
 
+{} is signed in again; {} still isn’t.
+{} फिर लॉगिन हो गया; {} अब भी नहीं।
+
 {} is there already.
 {} पहले से मौजूद है।
 
@@ -16243,6 +16450,9 @@ Passwords में {} से इसे Passwords लॉक होने तक 
 {} items in it, {} unpacked
 इसमें {} आइटम, खोलने पर {}
 
+{} joined the pool; {} still isn’t signed in.
+{} पूल में जुड़ गया; {} अब भी लॉगिन नहीं है।
+
 {} kept in {}{}.
 {0} को {1} में रखा गया है{2}।
 
@@ -16266,6 +16476,9 @@ Passwords में {} से इसे Passwords लॉक होने तक 
 
 {} least, {} now
 न्यूनतम {}, अभी {}
+
+{} left
+{} बाकी
 
 {} left the pool.
 {} पूल से निकल गया।
@@ -17036,6 +17249,9 @@ other: इस विंडो में “{}” और {n} अन्य प्�
 
 “{}” isn’t in reach. Is it nearby, unlocked, with Bluetooth on?
 “{}” पहुँच में नहीं है। क्या वह पास में है, अनलॉक है और Bluetooth चालू है?
+
+“{}” isn’t taking this computer’s connection. On the phone, open its Bluetooth settings and tap this computer’s name there; if it isn’t listed, pair the two again.
+“{}” इस कंप्यूटर का कनेक्शन स्वीकार नहीं कर रहा है। फ़ोन पर उसकी Bluetooth सेटिंग्स खोलें और वहाँ इस कंप्यूटर के नाम पर टैप करें; अगर वह सूची में नहीं है, तो दोनों को फिर से पेयर करें।
 
 “{}” may have closed: Olo Rex Client couldn’t confirm it.
 “{}” शायद बंद हो गया: Olo Rex Client इसे पुष्ट नहीं कर सका।

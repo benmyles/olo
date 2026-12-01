@@ -635,7 +635,7 @@ impl<BackendData: Backend> smithay::wayland::idle_notify::IdleNotifierHandler fo
 impl<BackendData: Backend> smithay::wayland::xdg_toplevel_icon::XdgToplevelIconHandler for AnvilState<BackendData> {}
 
 /// xdg-toplevel-tag: what a window is to its app; one tagged `floating`
-/// (the kit's `WindowOptions::floating`) floats over auto-tiled windows
+/// (the kit's `WindowOptions::floating`) floats, never tiled
 /// (`AnvilState::floats`). Kept with its surface.
 impl<BackendData: Backend> smithay::wayland::xdg_toplevel_tag::XdgToplevelTagHandler for AnvilState<BackendData> {
     fn set_tag(&mut self, _toplevel: smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::XdgToplevel, _tag: String) {
@@ -1438,6 +1438,7 @@ impl<BackendData: Backend + 'static> AnvilState<BackendData> {
                 // `op` is there (or not) as Preferences ▸ Security says.
                 olo_xdg::link_op_here(settings.security.passwords.op_cli);
                 crate::shell::deco::set_title_chars(settings.tab_title_chars);
+                crate::desktop::set_unread_fade(settings.unread_dot_fade());
                 olo_xdg::themes::set(settings.appearance.icons());
                 crate::realtime::keep_core(settings.keep_core);
                 settings

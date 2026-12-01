@@ -427,12 +427,12 @@ impl Panel {
             // pane opened with them. Never the hosts by Defaults: there is
             // no list of them to go back to, and Defaults emptied the
             // person's (Opus's review, 2026-11-24). Nor what Rex's Account
-            // window sets (the repositories, how far back sessions go).
+            // window sets (the repositories, how far back sessions go), nor
+            // its Agents ▸ Settings… (Keep It Going).
             Panel::Rex => {
                 let (r, f) = (&mut settings.rex, &from.rex);
                 (r.notify_blocked, r.notify_done, r.notify_failed, r.notify_minded_subagents) = (f.notify_blocked, f.notify_done, f.notify_failed, f.notify_minded_subagents);
                 (r.show_typing_at_once, r.typing_helper) = (f.show_typing_at_once, f.typing_helper);
-                r.keep_going_says.clone_from(&f.keep_going_says);
                 if !to_defaults {
                     r.local = f.local;
                     r.hosts.clone_from(&f.hosts);
@@ -663,7 +663,7 @@ mod tests {
         Panel::Rex.reset(&mut d, &Settings::default(), true);
         assert_eq!((d.rex.hosts.len(), d.rex.repos.len(), d.rex.sessions_days), (1, 1, 30));
         assert!(d.rex.notify_done && !d.rex.notify_minded_subagents);
-        assert_eq!(d.rex.keep_going_says, olo_protocol::REX_KEEP_GOING_SAYS);
+        assert_eq!(d.rex.keep_going_says, "Go on.", "Keep It Going is set in Olo Rex Client, and isn't this pane's to put back");
         let mut r = s.clone();
         Panel::Rex.reset(&mut r, &Settings::default(), false);
         assert!(r.rex.hosts.is_empty());

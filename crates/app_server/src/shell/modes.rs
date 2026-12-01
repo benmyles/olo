@@ -205,7 +205,7 @@ impl<B: Backend + 'static> AnvilState<B> {
             }
         }
         if !focus.is_empty() {
-            self.keep_floating_over_focus();
+            self.keep_alerts_over_focus();
         }
         mark_covered(&self.space);
     }
@@ -223,18 +223,18 @@ impl<B: Backend + 'static> AnvilState<B> {
         w.meta().focus_zoomed.set(true);
     }
 
-    /// Floating windows over the one Focus shows, and among themselves in
-    /// the order they are (as over auto-tiling's tiles,
-    /// `keep_floating_above`).
-    pub(crate) fn keep_floating_over_focus(&mut self) {
+    /// Alerts over the window Focus shows, and among themselves in the
+    /// order they are (as over auto-tiling's tiles, `keep_alerts_above`:
+    /// no other floating window is kept there).
+    pub(crate) fn keep_alerts_over_focus(&mut self) {
         let order: Vec<WindowElement> = self.space.elements().cloned().collect();
         let Some(top) = order.iter().rposition(|w| w.meta().focus_on.get().is_some()) else { return };
-        let float = |w: &&WindowElement| w.meta().focus_on.get().is_none() && self.floats(w);
-        if !order[..top].iter().any(|w| float(&w)) {
+        let alert = |w: &&WindowElement| w.meta().focus_on.get().is_none() && super::groups::is_alert(w);
+        if !order[..top].iter().any(|w| alert(&w)) {
             return;
         }
-        let floats: Vec<WindowElement> = order.iter().filter(float).cloned().collect();
-        for w in floats {
+        let alerts: Vec<WindowElement> = order.iter().filter(alert).cloned().collect();
+        for w in alerts {
             self.space.raise_element(&w, false);
         }
     }

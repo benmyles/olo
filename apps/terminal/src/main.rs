@@ -287,7 +287,7 @@ pub(crate) struct Tab {
     /// Terminal says waits in it, `say_waiting`).
     attention_for: Option<(Agent, State, Instant)>,
     /// When it was looked at after it wanted attention: its tab's red dot
-    /// fades from then (`strip::STRIP_DOT_FADE`).
+    /// fades from then (`strip::dot_fade`).
     attention_seen: Option<Instant>,
     /// The git repository its folder is in (repos.rs).
     repo: Option<git::Repo>,
@@ -435,7 +435,7 @@ impl Tab {
         if self.attention {
             return Some(None);
         }
-        self.attention_seen.filter(|t| t.elapsed() < olo_kit::widgets::strip::STRIP_DOT_FADE).map(Some)
+        self.attention_seen.filter(|t| t.elapsed() < olo_kit::widgets::strip::dot_fade()).map(Some)
     }
 
     fn new(session: Session) -> Tab {

@@ -211,17 +211,36 @@ pub struct Unread {
     pub clear_on_focus: bool,
 }
 
-/// How long a red dot takes to fade out (Ben, 2026-11-17: "a nice fade
-/// out animation over about 5s").
-pub const UNREAD_FADE: std::time::Duration = std::time::Duration::from_secs(5);
+/// How long a red dot takes to fade out once read, in milliseconds
+/// (Ben, 2026-11-17: "a nice fade out animation over about 5s"): the
+/// person's own time for it, or none, where they have it go at once
+/// (`Settings::unread_dot_fade`, Notifications Preferences), kept as
+/// the settings are taken.
+static UNREAD_FADE_MS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(olo_protocol::UNREAD_DOT_FADE_SECONDS * 1000);
+
+/// A red dot fades over `fade` from now on (nothing: it goes at once).
+pub fn set_unread_fade(fade: std::time::Duration) {
+    UNREAD_FADE_MS.store(fade.as_millis().min(u128::from(u32::MAX)) as u32, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// How long a red dot takes to fade out once read.
+pub fn unread_fade() -> std::time::Duration {
+    std::time::Duration::from_millis(u64::from(UNREAD_FADE_MS.load(std::sync::atomic::Ordering::Relaxed)))
+}
 
 impl WindowMeta {
     /// How strong its red dot is now: 1 while unread, easing to 0 over
-    /// [`UNREAD_FADE`] once read (and let go then); 0 with none.
+    /// [`unread_fade`] once read (and let go then; at once where that is
+    /// nothing); 0 with none.
     pub fn unread_strength(&self) -> f32 {
+        self.unread_strength_over(unread_fade())
+    }
+
+    /// (Over `fade`.)
+    pub fn unread_strength_over(&self, fade: std::time::Duration) -> f32 {
         let Some(u) = self.unread.get() else { return 0.0 };
         let Some(since) = u.fading else { return 1.0 };
-        let t = since.elapsed().as_secs_f32() / UNREAD_FADE.as_secs_f32();
+        let t = if fade.is_zero() { 1.0 } else { since.elapsed().as_secs_f32() / fade.as_secs_f32() };
         if t >= 1.0 {
             self.unread.set(None);
             return 0.0;
@@ -2455,6 +2474,7 @@ impl<B: Backend + 'static> AnvilState<B> {
         settings.appearance.night_light_active = self.settings.appearance.night_light_active;
         // Tabs are laid out and drawn again (their cache keys on the cut title).
         crate::shell::deco::set_title_chars(settings.tab_title_chars);
+        set_unread_fade(settings.unread_dot_fade());
         // Twitcher looks its icons up again, in the new icon set; other
         // programs' icon theme is written in it (below: `update_appearance`).
         let icons_changed = olo_xdg::themes::set(settings.appearance.icons());

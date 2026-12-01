@@ -52,6 +52,9 @@ struct Facts {
     gpus: Vec<(String, String, bool)>,
     drives: Vec<(String, String)>,
     fans: bool,
+    /// How NVIDIA's card's powering down while idle stands, as its
+    /// driver says; none: no card its driver has.
+    nvidia_idle: Option<gpu_tuning::NvidiaIdle>,
 }
 
 /// How a change to what the modes do is going (it is root's to keep:
@@ -87,11 +90,32 @@ impl Facts {
         self.gpus = olo_system::gpus::list().into_iter().filter(|g| matches!(g.driver.as_str(), "xe" | "nvidia")).map(|g| (g.pci.clone(), g.maker().to_owned(), g.vendor == 0x10de)).collect();
         self.drives = olo_system::nvme_power::drives().into_iter().map(|d| (d.serial, d.model)).collect();
         self.fans = fans::look(&fans::Places::here()).is_some_and(|f| f.installed);
+        self.nvidia_idle = gpu_tuning::NvidiaIdle::read();
+    }
+
+    /// The demo's NVIDIA card, for pictures of its check box in each
+    /// state (`OLO_POWER_DEMO_NVIDIA`): a driver that leaves it awake (as
+    /// it comes); `restart`: told to sleep it, not started since; `on`:
+    /// told and doing it; `cant`: told, and its driver says it can't;
+    /// `off`: no longer told, not started since; `own`: a driver that
+    /// sleeps it by itself (no check box).
+    fn demo_nvidia(&mut self) {
+        let state = std::env::var("OLO_POWER_DEMO_NVIDIA").unwrap_or_default();
+        let (said, told, chosen) = match state.as_str() {
+            "restart" => ("Disabled by default", false, true),
+            "on" => ("Enabled (fine-grained)", true, true),
+            "cant" => ("Not supported", true, true),
+            "off" => ("Enabled (fine-grained)", true, false),
+            "own" => ("Enabled (fine-grained)", false, false),
+            _ => ("Disabled by default", false, false),
+        };
+        self.nvidia_idle = Some(gpu_tuning::NvidiaIdle { said: said.into(), told });
+        self.plan.set_nvidia_sleeps(chosen);
     }
 
     fn read(details: bool) -> Self {
         if demo() {
-            return Self {
+            let mut demo = Self {
                 battery: Some(Battery { percent: 79, state: Charge::NotCharging, time_to_empty: None, time_to_full: None, cycle_count: None, health: None, charge_limit: Some(80), power_watts: None }),
                 limit: Some(battery::ChargeLimit { enabled: true, start: 75, end: 80, path: String::new() }),
                 charge_writable: true,
@@ -106,6 +130,8 @@ impl Facts {
                 fans: true,
                 ..Self::default()
             };
+            demo.demo_nvidia();
+            return demo;
         }
         let mut f = Self {
             battery: battery::battery(),
@@ -450,6 +476,25 @@ fn mode_box(ui: &mut Ui, mode: Mode, on_battery: bool, facts: &Facts, st: &State
             let ready = plan.mode_gpu_ready(mode);
             let on = plan_change(ui, &plan, &kept, Box::new(move |p, _| p.set_mode(mode, "gpu-ready", (!ready != (mode == Mode::Performance)).then(|| if ready { "off" } else { "on" }.into()))));
             ui.add_mark(CheckBox::new(olo_kit::words::of_text("Keep graphics ready between tasks"), ready).id("power-mode-gpu-ready").enabled(enabled).on_toggle(move |_, cx| on(&0, cx)));
+        }
+        // NVIDIA's driver told to power its card down while nothing uses
+        // it (Ben, 2026-12-01). The driver's own option, so the computer's
+        // in every mode and from the next start: its note says so, and
+        // then what the driver made of it. Not offered where the driver
+        // does it by itself, as it comes.
+        if let Some(idle) = facts.nvidia_idle.as_ref().filter(|idle| !idle.sleeps() || idle.told || kept.nvidia_sleeps() || plan.nvidia_sleeps()) {
+            let (wants, keeps) = (plan.nvidia_sleeps(), kept.nvidia_sleeps());
+            let on = plan_change(ui, &plan, &kept, Box::new(move |p, _| p.set_nvidia_sleeps(!wants)));
+            ui.add_mark(CheckBox::new(olo_kit::words::of_text("Power down NVIDIA graphics when idle"), wants).id("power-nvidia-idle").enabled(enabled).on_toggle(move |_, cx| on(&0, cx)));
+            match (wants == keeps, keeps, idle.told) {
+                // (Changed here, not applied yet; or as it comes.)
+                (false, ..) | (true, false, false) => ui.note(olo_kit::words::tr("In every mode, from the next restart.")),
+                (true, true, false) => ui.note(olo_kit::words::tr("In every mode. Restart the computer to turn it on.")),
+                (true, false, true) => ui.note(olo_kit::words::tr("In every mode. Restart the computer to turn it off.")),
+                (true, true, true) if idle.sleeps() => ui.note(olo_kit::words::tr("In every mode.")),
+                // (Told, and it doesn't: the driver's own word for why.)
+                (true, true, true) => ui.problem_note(olo_kit::tr!("NVIDIA’s driver says it can’t on this computer ({}).", idle.said)),
+            }
         }
         // Cooling and storage, a little apart from the chips.
         if facts.fans || !facts.drives.is_empty() {

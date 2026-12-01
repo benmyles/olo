@@ -103,6 +103,9 @@ SSH鍵 1個
 1 session
 1セッション
 
+1 time
+1 回
+
 1. Type your account password and choose Set Up. Olo keeps it locked so that only this key can unlock it.
 1. アカウントのパスワードを入力し、「設定する」を選びます。このキーでしか解除できないようにパスワードを保護します。
 
@@ -463,6 +466,12 @@ A picture of your own
 A process needs at least one core.
 プロセスには少なくとも1つのコアが必要です。
 
+A red dot beside a window’s or a tab’s name says something there is unread.
+ウインドウやタブの名前の横の赤いドットは、そこに未読のものがあることを示します。
+
+A red dot beside a window’s or a tab’s name says something there is unread. It goes the moment you look.
+ウインドウやタブの名前の横の赤いドットは、そこに未読のものがあることを示します。見た瞬間に消えます。
+
 A red dot for an app with something unread in it
 未読項目があるアプリに赤い点を表示
 
@@ -820,6 +829,12 @@ Agent Screen “{}” is waiting for a code
 Agent Screens
 エージェント画面
 
+Agent Settings
+エージェント設定
+
+Agent Settings…
+エージェント設定…
+
 Agent Tab Titles
 エージェントのタブ名
 
@@ -1143,6 +1158,9 @@ Another program has the phone
 
 Another program has the phone’s message profiles (BlueFerry’s or GNOME’s obexd). Olo Doctor removes BlueFerry.
 別のプログラム（BlueFerryまたはGNOMEのobexd）が電話のメッセージ用プロファイルを使用中です。Olo DoctorでBlueFerryを削除できます。
+
+Another skill of this name is there
+同じ名前の別のスキルがあります
 
 Answer
 応答
@@ -2356,6 +2374,9 @@ dnf以外から選択
 Chrome and Slack
 ChromeとSlack
 
+Chrome blocked it.
+Chromeがブロックしました。
+
 Chrome holds it, as it may be harmful: keep it or delete it in Chrome’s Downloads.
 危険な可能性があるため、Chromeがファイルを保留しました。Chromeのダウンロード画面で保存または削除してください。
 
@@ -2917,6 +2938,9 @@ Copy Screen as HTML
 Copy Screen as Text
 画面をテキストとしてコピー
 
+Copy Sign-In Link
+サインインリンクをコピー
+
 Copy Text
 テキストをコピー
 
@@ -3036,6 +3060,9 @@ Couldn’t delete it in 1Password. {}
 
 Couldn’t delete this vault from 1Password. {}
 1Passwordから保管庫を削除できませんでした。{}
+
+Couldn’t download {}
+{}をダウンロードできませんでした
 
 Couldn’t fetch the file “{}”. {}
 ファイル「{}」を取得できませんでした。{}
@@ -3769,6 +3796,12 @@ Download at most:
 Download, Then Restart to Install
 ダウンロード後に再起動してインストール
 
+Downloaded
+ダウンロードしました
+
+Downloaded from {}
+{}からダウンロードしました
+
 Downloading
 ダウンロード中
 
@@ -4384,6 +4417,9 @@ Fade
 Fade Colors
 色を薄くする
 
+Fade out once looked at, over
+見たあとにフェードアウトする時間:
+
 Fahrenheit (°F)
 Fahrenheit (°F)
 
@@ -4735,6 +4771,9 @@ For ever
 For finding out why
 原因を調べるため
 
+For one agent, turn it on in the Agents menu, or in a pane’s, a tab’s or an Activity row’s menu.
+1 つのエージェントだけなら、「エージェント」メニュー、またはペイン、タブ、アクティビティの行のメニューでオンにします。
+
 For the mice set to follow the others, and any you connect.
 他のマウスと同じ設定を使うものと、今後接続するマウスに適用します。
 
@@ -4983,6 +5022,9 @@ Give your passwords, SSH keys and clipboard\nonly to a host you trust as much as
 
 Gives Claude Code and Codex there your accounts, this computer on or off.
 このコンピューターの電源にかかわらず、リモートのClaude CodeとCodexにアカウントを提供します。
+
+Giving the sign-in to {}…
+サインインを{}に渡しています…
 
 Glide
 滑らかに移動
@@ -5494,11 +5536,29 @@ HDR対応画面でHDRを有効にすると、映像の光の部分がほかよ�
 In Use for Internet Traffic
 インターネット通信に使用中
 
+In a row, at most:
+連続の上限:
+
+In a session, at most:
+セッションごとの上限:
+
 In an Hour
 1時間後
 
 In an agent’s tab:
 エージェントのタブ:
+
+In every mode, from the next restart.
+すべてのモードで、次回の再起動から。
+
+In every mode.
+すべてのモードで。
+
+In every mode. Restart the computer to turn it off.
+すべてのモードで。無効にするにはコンピュータを再起動してください。
+
+In every mode. Restart the computer to turn it on.
+すべてのモードで。有効にするにはコンピュータを再起動してください。
 
 In its own way
 カスタム
@@ -5776,6 +5836,9 @@ It plays at a quarter of full volume, whatever yours is set to, and not while th
 It starts when {} starts.
 {}の起動時に自動で開始します。
 
+It stopped before it was done.
+完了する前に止まりました。
+
 It takes only what nothing else wants, the processor’s time and the disk’s: never in your way, though slower while you work.
 余っているCPU時間とディスク帯域だけを使います。作業中は遅くなりますが、操作を妨げません。
 
@@ -5838,6 +5901,9 @@ Its key is damaged.
 
 Its key isn't in this login keyring: it opens only on the computer that made it.
 鍵がこのログインキーリングにありません。作成したコンピューターでのみ開けます。
+
+Its name is too long.
+名前が長すぎます。
 
 Its own
 標準設定
@@ -5908,6 +5974,9 @@ It’s no longer in 1Password.
 It’s the newest release: there’s nothing to upgrade to.
 すでに最新バージョンです。
 
+It’s too big for the disk.
+ディスクに対して大きすぎます。
+
 JSON
 JSON
 
@@ -5970,6 +6039,12 @@ Keep It Going says:
 
 Keep It Going, in a tab’s menu, types this to the coding agent in the tab when it has stopped: after two quiet minutes, at most once an hour. Left empty, it says “Please continue”.
 タブのメニューで「作業を続けさせる」を選ぶと、エージェントが2分間停止したときにこの指示を送ります。送信は1時間に1回までです。空欄なら「Please continue」を送ります。
+
+Keep It Going: said {} times in a row, waiting for the agent to work
+作業を続けさせる: 連続で {} 回伝え、エージェントが作業するのを待っています
+
+Keep It Going: said {} times this session, the most
+作業を続けさせる: このセッションで {} 回伝えました（上限）
 
 Keep Key in Passwords
 鍵をPasswordsに保存
@@ -6856,6 +6931,9 @@ Message Bus
 Message queues
 メッセージキュー
 
+Message:
+メッセージ:
+
 Messages
 メッセージ
 
@@ -7186,6 +7264,9 @@ Move to the scratchpad
 Move to {}
 {}に移動
 
+Moved to {}, whose Token Pool keeps this sign-in now. To use the account on {} too, choose Sign In Again.
+{0}に移動しました。このサインインは現在そのToken Poolが保持しています。{1}でもこのアカウントを使うには、「再サインイン」を選んでください。
+
 Moved to {}, whose Token Pool keeps this sign-in now. To use the account on {} too, sign in to {} there again, then choose Sign In Again.
 {}に移動しました。現在はそのToken Poolがこのサインインを保持しています。{}でもこのアカウントを使うには、そこで{}にもう一度サインインしてから「再サインイン」を選んでください。
 
@@ -7234,6 +7315,9 @@ NVIDIA GPU（NVDEC）
 NVIDIA's GPU decodes H.264, HEVC, VP9 and AV1, 4K at 60 frames a second with little of the processor. {}
 NVIDIAのGPUでH.264、HEVC、VP9、AV1をデコードします。4K・60 fpsでもCPU負荷はわずかです。{}
 
+NVIDIA’s driver says it can’t on this computer ({}).
+NVIDIAのドライバーは、このコンピュータではできないと報告しています（{}）。
+
 NVMe Scheduler
 NVMe スケジューラ
 
@@ -7281,6 +7365,9 @@ Needs full access
 
 Needs git there
 リモートにgitが必要
+
+Needs the typing helper
+入力ヘルパーが必要です
 
 Needs updating
 アップデートが必要
@@ -7939,6 +8026,9 @@ Not known
 Not on the path
 PATHに入っていません
 
+Not on this host
+このホストにはありません
+
 Not on {}
 {}にありません
 
@@ -8449,6 +8539,9 @@ On battery
 On disk
 ディスク上
 
+On for every agent, and the agents they start
+すべてのエージェントと、それらが起動するエージェントでオンにする
+
 On hold
 保留中
 
@@ -8712,6 +8805,12 @@ Opening…
 
 Opens in:
 開くアプリ:
+
+Opens {}’s sign-in page in your browser. The sign-in goes to {}’s Token Pool.
+{0}のサインインページをブラウザで開きます。サインインは{1}のToken Poolに渡されます。
+
+Opens {}’s sign-in page in your browser. The sign-in is this Token Pool’s own.
+{}のサインインページをブラウザで開きます。サインインはこのToken Poolだけのものになります。
 
 Open…
 開く…
@@ -9082,6 +9181,9 @@ Pause Recording
 Paused
 一時停止中
 
+Paused: {}
+一時停止中：{}
+
 Performance
 パフォーマンス
 
@@ -9261,6 +9363,9 @@ Power Modes
 
 Power Saver
 省電力
+
+Power down NVIDIA graphics when idle
+アイドル時にNVIDIAグラフィックスの電源を切る
 
 Power limit
 電力上限
@@ -10696,6 +10801,9 @@ Send Signal…
 Send Voice Message
 音声メッセージを送信
 
+Send after:
+送信までの時間:
+
 Send at the pace the network can carry
 ネットワークが流せる速度で送信
 
@@ -10885,6 +10993,9 @@ Settings, instructions, skills and commands. Never a sign-in or a key.
 Settings:
 設定:
 
+Settings…
+設定…
+
 Setting…
 設定中…
 
@@ -10986,6 +11097,9 @@ Show Display
 
 Show Done
 完了済みを表示
+
+Show Downloads
+ダウンロードを表示
 
 Show File in Tracker
 Trackerでファイルを表示
@@ -11143,6 +11257,9 @@ Sign In Again…
 Sign In to Tailscale…
 Tailscaleにサインイン…
 
+Sign In to {} Separately…
+{}に別途サインイン…
+
 Sign In with Google
 Googleでサインイン
 
@@ -11164,6 +11281,9 @@ SSH鍵で他のホストにサインインする
 Sign in to {} as “{}” with your passkey?
 パスキーを使って{}に「{}」としてサインインしますか？
 
+Sign in to {} in your browser…
+ブラウザで{}にサインインしてください…
+
 Sign in to {} on {} as this account first: this takes that sign-in.
 まず{}に（{}で）このアカウントでサインインしてください。そのサインインを取り込みます。
 
@@ -11178,6 +11298,9 @@ Sign-In Needed
 
 Signal
 シグナル
+
+Signed in
+サインイン済み
 
 Signed in as {} ({}).
 {}（{}）としてサインイン済み。
@@ -11725,6 +11848,9 @@ Sync from Desktop…
 Sync {} Accounts
 {}個のアカウントを同期
 
+Synced to {}, whose Token Pool keeps this sign-in now. To use the account here too, choose Sign In Again.
+{}に同期しました。このサインインは現在そのToken Poolが保持しています。ここでもこのアカウントを使うには、「再サインイン」を選んでください。
+
 Synced to {}, whose Token Pool keeps this sign-in now. To use the account here too, sign in to {} on this computer again, then choose Sign In Again.
 {}に同期しました。現在はそのToken Poolがこのサインインを保持しています。ここでもこのアカウントを使うには、このコンピューターで{}にもう一度サインインしてから「再サインイン」を選んでください。
 
@@ -11904,6 +12030,9 @@ Telling Codex there of them
 
 Tells Claude Code and other agents there how to use the bridge and Rex.
 リモートのClaude Codeなどのエージェントに、ブリッジとRexの使い方を伝えます。
+
+Tells Claude Code, Codex and Antigravity there how to use Olo Bridge and Rex.
+そのホストのClaude Code、Codex、AntigravityにOlo BridgeとRexの使い方を伝えます。
 
 Tells of problems it finds, at login and as they happen.
 ログイン時や発生時に見つけた問題を知らせます。
@@ -12190,6 +12319,9 @@ The device couldn't be removed.
 The device didn't connect.
 デバイスに接続できませんでした。
 
+The disk is full.
+ディスクがいっぱいです。
+
 The displays' settings are Olo's own again, from when you leave Rescue.
 復旧モードを終了すると、ディスプレイ設定はOloの標準に戻ります。
 
@@ -12219,6 +12351,9 @@ The first fine-tune failed: {}
 
 The first look is two minutes after it starts.
 最初の確認は起動の2分後に行います。
+
+The folder can’t be written to.
+フォルダーに書き込めません。
 
 The folder is a place under your home there (src/name).
 リモートのホームフォルダー内の場所を指定します（例：src/name）。
@@ -12352,6 +12487,9 @@ The most powerful ({})
 The network couldn't be asked for receivers.
 ネットワーク上の受信機を検索できませんでした。
 
+The network failed.
+ネットワークに失敗しました。
+
 The next 12 hours
 今後12時間
 
@@ -12475,6 +12613,15 @@ The server answered {}{}.
 The server didn’t take the name and password.
 サーバーがユーザー名とパスワードを受け付けませんでした。
 
+The server doesn’t have it.
+サーバーにありません。
+
+The server failed.
+サーバーに失敗しました。
+
+The server refused it.
+サーバーに拒否されました。
+
 The server’s CalDAV address, and the name and password it signs you in with. The password is kept in your login keyring.
 サーバーのCalDAVアドレスと、サインイン用の名前とパスワードを指定します。パスワードはログインキーリングに保存します。
 
@@ -12489,6 +12636,15 @@ The shell has ended.
 
 The shortcut you just gave keys can have a second, pressed after them: the first keys begin a group of shortcuts, the second picks one.
 いまキーを割り当てたショートカットには、そのあとに押す2つ目のキーを追加できます。最初のキーでショートカットのグループが始まり、2つ目のキーでその中から1つを選びます。
+
+The sign-in was declined — nothing imported.
+サインインは拒否されました — 何も読み込まれていません。
+
+The sign-in was made, but {} didn’t confirm it has it ({}). If its account still reads signed out there, sign in again.
+サインインは完了しましたが、{0}は受け取ったことを確認しませんでした（{1}）。そちらでアカウントがまだサインアウトと表示される場合は、もう一度サインインしてください。
+
+The sign-in wasn’t finished
+サインインは完了しませんでした
 
 The sky and temperature now, and what's coming.
 現在の空模様と気温、これからの予報。
@@ -12567,6 +12723,9 @@ Their new windows open there, on the display they open on. Uncheck an app to ope
 
 Their windows float over the tiles, and over the window Focus shows. Uncheck an app to tile its windows again.
 これらのアプリはタイルの手前に表示され、フォーカスモードでも前面に残ります。チェックを外すと再びタイル表示になります。
+
+Their windows keep their own size and place, and aren’t tiled. Uncheck an app to tile its windows again.
+これらのAppのウインドウは独自のサイズと位置を保ち、タイル表示されません。ウインドウを再びタイル表示するには、Appのチェックを外してください。
 
 Theme
 テーマ
@@ -12762,6 +12921,9 @@ This kernel’s build hasn’t been checked yet: Olo’s module stays out until 
 
 This keyboard has no backlight.
 このキーボードにバックライトはありません。
+
+This page is from a sign-in that is no longer waited for. Close it, and begin again in Token Pool.
+このページは、すでに待機されていないサインインのものです。閉じて、Token Poolでやり直してください。
 
 This page shows a one-time code for {}. Add it to which login?
 このページには{}のワンタイムコードがあります。どのログイン項目に追加しますか？
@@ -12964,14 +13126,29 @@ Token Poolを今は再起動できませんでした。引き続き動作して�
 Token Pool gave nothing to sync.
 Token Poolから同期するものが渡されませんでした。
 
+Token Pool has this sign-in now. You can close this tab.
+Token Poolがこのサインインを受け取りました。このタブは閉じてかまいません。
+
 Token Pool is off: clients use their own sign-ins from their next request.
 Token Poolはオフです。クライアントは次のリクエストから自身のサインインを使います。
 
 Token Pool is on.
 Token Poolはオンです。
 
+Token Pool is running on “{}”, with 1 account. Click to open it.
+「{}」でToken Poolが動作中です（アカウント1件）。クリックして開きます。
+
+Token Pool is running on “{}”, with {} accounts. Click to open it.
+「{}」でToken Poolが動作中です（アカウント{}件）。クリックして開きます。
+
+Token Pool is running on “{}”. Click to open it.
+「{}」でToken Poolが動作中です。クリックして開きます。
+
 Token Pool isn't running: its quotas are listed once it is.
 Token Poolは停止しています。起動すると利用枠が表示されます。
+
+Token Pool isn’t on “{}”. Click to set it up.
+「{}」にToken Poolはありません。クリックして設定します。
 
 Token Pool isn’t running on this computer
 このコンピューターでToken Poolが動いていません
@@ -12984,6 +13161,15 @@ Token Pool isn’t running on this computer. Open it, then try again.
 
 Token Pool on {}
 {}のToken Pool
+
+Token Pool on “{}” couldn’t be asked: {}
+「{}」のToken Poolに問い合わせできませんでした: {}
+
+Token Pool on “{}” is stopped. Click to open it.
+「{}」のToken Poolは停止しています。クリックして開きます。
+
+Token Pool on “{}” is turned off: the agents there use their own sign-ins. Click to open it.
+「{}」のToken Poolはオフです。そちらのエージェントは各自のサインインを使います。クリックして開きます。
 
 Token Pool · {} · {}
 Token Pool · {} · {}
@@ -13216,6 +13402,9 @@ Turned off
 Turned off by the hardware switch.
 本体のスイッチでオフになっています。
 
+Turned off on this host
+このホストではオフになっています
+
 Turned on
 オンにしました
 
@@ -13287,6 +13476,9 @@ Type:
 
 TypeScript
 TypeScript
+
+Typed to a coding agent once its turn is over and its pane has been quiet that long. An agent that does no work for it is told only so many times in a row, and no agent more than so many times a session. Nothing is typed after words of your own in its field.
+コーディングエージェントのターンが終わり、そのペインがこの時間だけ静かなままのときに入力されます。受け取っても作業をしないエージェントには連続でこの回数までしか伝えず、どのエージェントにもセッション中にこの回数を超えては伝えません。そのフィールドにあなた自身の言葉があるときは、その後ろに何も入力しません。
 
 Typed to the coding agent in a pane once its turn is over and the pane has been quiet two minutes, at most once an hour. Turned on in the Agents menu, or a pane’s or tab’s menu.
 エージェントのターンが終わり、ペインが2分間静かになったときに、ペインのコーディングエージェントに入力されます（最大で1時間に1回）。「エージェント」メニュー、またはペインやタブのメニューでオンにします。
@@ -13410,6 +13602,9 @@ Unmute All
 
 Unpacking
 展開中
+
+Unread Dots
+未読ドット
 
 Unread notifications put a blue dot beside their app.
 未読通知のあるアプリには青い点が付きます。
@@ -14368,6 +14563,9 @@ You don't have permission to see inside this folder.
 You don’t have permission to read it in 1Password.
 1Passwordでこの項目を読む権限がありません。
 
+You signed in as {}, not as {}.
+{1}ではなく{0}としてサインインしました。
+
 You stopped it {}. {}. {}
 {}にバックアップを停止しました。{}。{}
 
@@ -14406,6 +14604,9 @@ Your backups are encrypted before they leave this computer, with a key only this
 
 Your backups are encrypted before they leave this computer. Their key is kept in Passwords (“DiskBackup Key”): with it, they can be restored on any computer.
 バックアップは送信前に暗号化します。鍵はPasswordsに「DiskBackup Key」として保存されており、どのコンピューターでも復元できます。
+
+Your browser was signed in as that account. Sign out of it there first, or choose Accounts ▸ Copy Sign-In Link once the page opens and paste it into a private window.
+ブラウザがそのアカウントでサインインしていました。先にそちらでサインアウトするか、ページが開いたら「アカウント」▸「サインインリンクをコピー」を選び、プライベートウインドウに貼り付けてください。
 
 Your face wasn’t recognised. Type your password.
 顔を認識できませんでした。パスワードを入力してください。
@@ -15919,6 +16120,9 @@ other: {n}個はすでにありました。
 {} couldn’t take the accounts ({}). They’re still marked as given: sync them again.
 {}がアカウントを受け取れませんでした（{}）。まだ譲渡済みの印が付いています。もう一度同期してください。
 
+{} couldn’t take the sign-in ({}). Nothing was changed there: sign in again.
+{}はサインインを受け取れませんでした（{}）。そちらでは何も変更されていません。もう一度サインインしてください。
+
 {} d
 {}日
 
@@ -16090,6 +16294,9 @@ Passwordsの{}で、Passwordsがロックされるまで元に戻せます。
 {} is ready. Click to upgrade.
 {}が利用できます。クリックして更新してください。
 
+{} is signed in again; {} still isn’t.
+{}は再びサインインしました。{}はまだです。
+
 {} is there already.
 {}はすでにあります。
 
@@ -16123,6 +16330,9 @@ Passwordsの{}で、Passwordsがロックされるまで元に戻せます。
 {} items in it, {} unpacked
 全{}項目、展開後{}
 
+{} joined the pool; {} still isn’t signed in.
+{}がプールに加わりました。{}はまだサインインしていません。
+
 {} kept in {}{}.
 {1}に{0}を保存しました{2}。
 
@@ -16146,6 +16356,9 @@ Passwordsの{}で、Passwordsがロックされるまで元に戻せます。
 
 {} least, {} now
 最低{}、現在{}
+
+{} left
+残り{}
 
 {} left the pool.
 {}がプールから外れました。
@@ -16914,6 +17127,9 @@ other: このウィンドウで「{}」とほか{n}個のプログラムが実�
 
 “{}” isn’t in reach. Is it nearby, unlocked, with Bluetooth on?
 「{}」と通信できません。端末を近くに置き、ロックを解除してBluetoothをオンにしてください。
+
+“{}” isn’t taking this computer’s connection. On the phone, open its Bluetooth settings and tap this computer’s name there; if it isn’t listed, pair the two again.
+「{}」がこのコンピュータからの接続を受け付けません。電話で Bluetooth 設定を開き、そこでこのコンピュータの名前をタップしてください。一覧にない場合は、もう一度ペアリングしてください。
 
 “{}” may have closed: Olo Rex Client couldn’t confirm it.
 「{}」は閉じた可能性があります：Olo Rex Client が確認できませんでした。

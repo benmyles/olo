@@ -80,6 +80,9 @@ pub enum WinRole {
     /// one or changes one.
     Repos,
     RepoEdit,
+    /// What the agents' helpers do (Agents ▸ Settings…): Keep It Going's
+    /// message, its times, and whether it is on for every agent.
+    AgentSettings,
     /// Agent settings carried to a host: batch conflict review, preview,
     /// and remembered choices (`carry`).
     Carry,
@@ -1059,6 +1062,11 @@ pub fn open_or_raise_panel(role: WinRole) {
             o.restore_key = Some("rex-diagnostics".into());
             o
         }
+        WinRole::AgentSettings => {
+            let mut o = WindowOptions { fixed: true, ..WindowOptions::new("Agent Settings", panels::AGENT_SETTINGS_WIDTH, 120.0).dialog() };
+            o.restore_key = Some("rex-agent-settings".into());
+            o
+        }
         WinRole::Askpass => WindowOptions::alert("SSH Authentication", 460.0, 120.0),
         WinRole::RunApprove => WindowOptions::alert("Run Command", panels::RUN_APPROVE_WIDTH, 120.0),
         WinRole::AddHost => WindowOptions::alert("Add Host", panels::ADD_HOST_WIDTH, 120.0),
@@ -1165,6 +1173,8 @@ pub enum WinMsg {
     /// The Forward Port window: Forward (true), or Cancel.
     ForwardDone(bool),
     ForwardKeep(bool),
+    /// The Agent Settings window: one of Keep It Going's settings chosen.
+    Going(panels::GoingSet),
     /// The Add Host window: Add and Connect (true), or Cancel.
     AddHostDone(bool),
     /// How Rex runs on the host being added, and whether to set it up.
@@ -1192,6 +1202,8 @@ pub enum WinMsg {
     HostOpen(String),
     /// The Account window opened on a host (the skill's mark).
     AccountOpen(String),
+    /// A host's Token Pool window opened (its mark in the status bar).
+    PoolOpen(String),
     HostChanged,
     /// The Host window's Tweaks tab stands otherwise.
     TweaksChanged,
@@ -1477,6 +1489,8 @@ pub struct RexWindow {
     pub host_label_field: Option<Child<TextField>>,
     pub host_addr_field: Option<Child<TextField>>,
     pub fwd_port_field: Option<Child<TextField>>,
+    /// What Keep It Going says, in the Agent Settings window.
+    pub going_field: Option<Child<TextField>>,
     /// The host a port typed in the Hosts window is forwarded from (its key).
     pub fwd_host: Option<String>,
     /// Whether the Forward Port dialog's "Keep when Rex restarts" checkbox is ticked.
@@ -2906,6 +2920,7 @@ impl RexWindow {
             host_label_field: None,
             host_addr_field: None,
             fwd_port_field: None,
+            going_field: None,
             fwd_host: None,
             fwd_keep: false,
             add_mode: Default::default(),
@@ -3052,6 +3067,21 @@ impl RexWindow {
             // (Told as a real one is: a stage that waits moves its bar.)
             cx.send(WinMsg::ServerChanged);
         }
+        // (Agent Settings: what Keep It Going says, in force as it is
+        // typed.)
+        let going_field = (role == WinRole::AgentSettings).then(|| {
+            let says = the_hub().going_settings().keep_going_says;
+            let field = widgets::text_field(cx, |f| f.name("Keep It Going says").hint(olo_protocol::REX_KEEP_GOING_SAYS));
+            field.update(cx, |f, cx| f.set_text(says, cx));
+            cx.subscribe(&field, |w: &mut Self, e: &TextFieldEvent, cx| {
+                if matches!(e, TextFieldEvent::Changed)
+                    && let Some(text) = w.going_field.as_ref().map(|f| f.read(cx).text().to_string())
+                {
+                    the_hub().set_going_says(text);
+                }
+            });
+            field
+        });
         // (Hosts and Ports: the keyboard in its hosts' list from the
         // start, for the arrows and a name typed.)
         let hosts_list = widgets::ListModel::new(false);
@@ -3150,6 +3180,7 @@ impl RexWindow {
             host_label_field,
             host_addr_field,
             fwd_port_field,
+            going_field,
             fwd_host: None,
             fwd_keep: false,
             add_mode: Default::default(),
@@ -3725,6 +3756,7 @@ impl RexWindow {
                 cx.invalidate();
             }
             "app.settings" => olo_kit::app_menu::open_settings("rex"),
+            "agent.settings" => open_or_raise_panel(WinRole::AgentSettings),
             "app.hosts" => open_or_raise_panel(WinRole::Hosts),
             "app.add_host" => open_or_raise_panel(WinRole::AddHost),
             "host.manage" => open_host(&hub, &self.active_host),
@@ -4348,7 +4380,7 @@ impl RexWindow {
             }
             "agent.keep_going_toggle" => {
                 if let Some(bk) = self.focused_block_key() {
-                    hub.set_help(&bk, |h| h.keep_going = !h.keep_going);
+                    hub.set_help(&bk, |h| h.toggle_keep_going(crate::hub::going_every()));
                     cx.invalidate();
                 }
             }
@@ -4989,7 +5021,9 @@ impl RexWindow {
                 .enabled(pane)
                 .separator()
                 .item("Install Olo’s Skill for Agents", "olo.install_remote_skill")
-                .enabled(pane),
+                .enabled(pane)
+                .separator()
+                .item("Settings…", "agent.settings"),
             Menu::new("Settings")
                 .submenu(
                     Menu::new("Text Size")
@@ -5101,15 +5135,10 @@ impl RexWindow {
             } else {
                 let content_visible = !matches!(self.side_pane.panes(f32::from(viewport.width), 460.0), SidePanes::Pane) && self.overlay.is_none() && tr_active.is_none();
                 let pane = if content_visible { self.focused_block_key() } else { None };
-                if let Some(key) = &pane {
-                    let block = hub.state.lock().unwrap_or_else(|e| e.into_inner()).blocks.get(key).cloned();
-                    if let Some(block) = block {
-                        let mut b = block.lock().unwrap_or_else(|e| e.into_inner());
-                        if b.unread {
-                            b.unread = false;
-                            b.unread_cleared_at = Some(Instant::now());
-                        }
-                    }
+                // (The tab in front is looked at: all its dot stands
+                // for is seen, not the pane with the keyboard alone.)
+                if content_visible && let Some((host, session)) = &sess_info {
+                    hub.state.lock().unwrap_or_else(|e| e.into_inner()).tab_seen(host, session);
                 }
                 hub.set_window_front_pane(self.id, pane.clone());
                 let front = match pane {
@@ -5613,6 +5642,13 @@ impl RexWindow {
             .track_focus(&self.focus)
             .capture_key_down(cx.listener(|w, e: &KeyDownEvent, cx| w.capture_screen_key(e, cx)))
             .on_key_down(cx.listener(|w, e: &KeyDownEvent, cx| w.handle_terminal_key(e, cx)))
+            // (What an input method commits, for the pane the keyboard is
+            // in: the emoji picker's choice, composed text. `TextInput`
+            // was written for this window and never attached, so all of
+            // it was dropped: Ben, 2026-12-01, "using the emoji picker and
+            // selecting one doesn't insert it into a rex terminal".
+            // `tools/dev/insert-check`.)
+            .on_text_input(cx.text_input())
             .child(menu_bar)
             .child(body_row);
 
@@ -5643,8 +5679,11 @@ impl RexWindow {
             .and_then(|bk| hub.state.lock().unwrap_or_else(|e| e.into_inner()).blocks.get(&bk).cloned())
             .and_then(|b| b.lock().unwrap_or_else(|e| e.into_inner()).upload_progress.clone());
         let marks_host = self.focused_block_key().map_or_else(|| self.active_host.clone(), |focused| focused.host_key);
-        let open_host_window: Rc<dyn Fn(&String, &mut WindowCx)> = Rc::new(cx.msg_with(|host: &String| WinMsg::HostOpen(host.clone())));
-        let open_account_window: Rc<dyn Fn(&String, &mut WindowCx)> = Rc::new(cx.msg_with(|host: &String| WinMsg::AccountOpen(host.clone())));
+        // (What a mark's click opens, for the host it is given.)
+        type OpensFor = Rc<dyn Fn(&String, &mut WindowCx)>;
+        let open_host_window: OpensFor = Rc::new(cx.msg_with(|host: &String| WinMsg::HostOpen(host.clone())));
+        let open_account_window: OpensFor = Rc::new(cx.msg_with(|host: &String| WinMsg::AccountOpen(host.clone())));
+        let open_pool_window: OpensFor = Rc::new(cx.msg_with(|host: &String| WinMsg::PoolOpen(host.clone())));
         let jump_live_cb = cx.msg(WinMsg::TranscriptDo(crate::transcript_view::TranscriptDo::JumpToLive));
         let transcript_tail_status = tr_status.and_then(|(follow, unseen, is_live_agent, has_entries)| {
             if !has_entries {
@@ -5823,16 +5862,16 @@ impl RexWindow {
                                         .child(crate::panels::light_of(crate::panels::Light::Waiting, (crate::panels::LIGHT * style::SMALL_SIZE / style::PLAIN_SIZE).round()))
                                         .child(StringView::new(said).size(style::SMALL_SIZE).height(m::LABEL_ROW))
                                 }))
-                                // What the host has of Olo's, at the very end: three
+                                // What the host has of Olo's, at the very end: its
                                 // marks, each on or off (its typing helper, its
-                                // bridge, the skill for agents), with what each
-                                // means for its tip.
+                                // bridge, the skill for agents, its Token Pool),
+                                // with what each means for its tip.
                                 .children(has.map(|has| {
                                     // (A click on one: the window where it is
                                     // put on the host or taken off. The host's
                                     // own for its helper and the bridge; the
                                     // account's for the skill, which is a row
-                                    // there.)
+                                    // there; its Token Pool's own window.)
                                     let mark = |name: &'static str, mark: widgets::Mark, has: crate::hub::Has, open: &Rc<dyn Fn(&String, &mut WindowCx)>| {
                                         let (open, host) = (open.clone(), marks_host.clone());
                                         widgets::Indicator::new(name, mark).on(has.on).says(has.said).on_click(move |cx| open(&host, cx))
@@ -5841,6 +5880,7 @@ impl RexWindow {
                                         Some(mark("Typing helper", widgets::Mark::Keyboard, has.helper, &open_host_window)),
                                         has.bridge.map(|bridge| mark("Olo’s bridge", widgets::Mark::Bridge, bridge, &open_host_window)),
                                         has.skill.map(|skill| mark("Skill for agents", widgets::Mark::Book, skill, &open_account_window)),
+                                        has.pool.map(|pool| mark("Token Pool", widgets::Mark::Jar, pool, &open_pool_window)),
                                     ];
                                     // (Their tips clear of the bar's rule and of
                                     // the band over it: the separator the bar
@@ -6443,7 +6483,7 @@ impl RexWindow {
                     let parent_tip_key = format!("rex-act-row-{}-{}-{}", row.bk.host_key, row.bk.session_id, row.bk.block_id);
                     let mut parent_tip_text = if row.detail.is_empty() { row_title.clone() } else { format!("{row_title} — {}", row.detail) };
                     if row_help.keep_going {
-                        parent_tip_text.push_str(" · Keep It Going");
+                        parent_tip_text.push_str(&keep_going_tip(the_hub(), &row.bk));
                     }
                     olo_kit::tip::retext(cx, parent_tip_key.clone(), parent_tip_text.clone());
                     let parent_el = olo_kit::tip::on_row(
@@ -6501,7 +6541,7 @@ impl RexWindow {
                                         }
                                         "row.copy_ref" => copy_agent_reference(win_id, &bk, &title),
                                         "row.keep_going" => {
-                                            the_hub().set_help(&bk, |h| h.keep_going = !h.keep_going);
+                                            the_hub().set_help(&bk, |h| h.toggle_keep_going(crate::hub::going_every()));
                                         }
                                         "row.auto_approve" => {
                                             toggle_auto_approve(the_hub(), &bk, &title);
@@ -6599,7 +6639,7 @@ impl RexWindow {
                             let tip_key = format!("rex-sub-{}", child.row.entry.id);
                             let mut tip_text = format!("{} ({}) — Click to open terminal", child_title, child.row.entry.what());
                             if child_help.keep_going {
-                                tip_text.push_str(" · Keep It Going");
+                                tip_text.push_str(&keep_going_tip(the_hub(), &child.bk));
                             }
                             olo_kit::tip::retext(cx, tip_key.clone(), tip_text.clone());
                             let sub_el = olo_kit::tip::on_row(
@@ -7204,6 +7244,12 @@ impl RexWindow {
                     cx.msg_with(|u: &String| WinMsg::SetClipboard(u.clone())),
                     cx.msg_with(|_: &()| WinMsg::CloseWindow),
                 )
+            }
+            WinRole::AgentSettings => {
+                let Some(says) = &self.going_field else {
+                    return div();
+                };
+                panels::render_agent_settings_panel(cx, says, &hub.going_settings(), cx.msg_with(|set: &panels::GoingSet| WinMsg::Going(*set)))
             }
             WinRole::Diagnostics => panels::render_diagnostics_panel(
                 &hub,
@@ -7902,6 +7948,23 @@ impl View for RexWindow {
                 self.fwd_keep = keep;
                 cx.invalidate();
             }
+            WinMsg::Going(set) => {
+                let hub = the_hub();
+                match set {
+                    panels::GoingSet::SaysDefault => {
+                        // (The field too: it keeps what's typed while it has the keyboard.)
+                        if let Some(f) = &self.going_field {
+                            f.update(cx, |f, cx| f.set_text(olo_protocol::REX_KEEP_GOING_SAYS.to_owned(), cx));
+                        }
+                        hub.set_going_says(olo_protocol::REX_KEEP_GOING_SAYS.to_owned());
+                    }
+                    panels::GoingSet::Minutes(n) => hub.set_going(move |r| r.keep_going_after_minutes = n),
+                    panels::GoingSet::Row(n) => hub.set_going(move |r| r.keep_going_in_a_row = n),
+                    panels::GoingSet::Session(n) => hub.set_going(move |r| r.keep_going_a_session = n),
+                    panels::GoingSet::Every(on) => hub.set_going(move |r| r.keep_going_every_agent = on),
+                }
+                cx.invalidate();
+            }
             WinMsg::AddHostDone(true) => self.submit_add_host(cx),
             WinMsg::AddHostDone(false) => cx.request_close(),
             WinMsg::AddHostMode(i) => {
@@ -8026,6 +8089,7 @@ impl View for RexWindow {
             WinMsg::SetupKey(i) => crate::setup::choose_key(i),
             WinMsg::HostOpen(key) => open_host(the_hub(), &key),
             WinMsg::AccountOpen(key) => open_account(the_hub(), &key),
+            WinMsg::PoolOpen(key) => crate::pool::open(the_hub(), &key),
             WinMsg::HostChanged => {
                 // (Another host's things in the window: its name in the title.)
                 if self.role == WinRole::Host {
@@ -8529,7 +8593,7 @@ impl View for RexWindow {
                     }
                     _ if cmd.starts_with("agent.keep_going_toggle#") => {
                         if let Some(p) = cmd.rsplit('#').next().and_then(|n| n.parse::<usize>().ok()).and_then(|n| panes.get(n)) {
-                            hub.set_help(p, |h| h.keep_going = !h.keep_going);
+                            hub.set_help(p, |h| h.toggle_keep_going(crate::hub::going_every()));
                         }
                     }
                     _ if cmd.starts_with("agent.auto_approve_toggle#") => {
@@ -8905,7 +8969,9 @@ impl Drop for RexWindow {
 impl TextInput for RexWindow {
     fn insert_text(&mut self, text: &str, cx: &mut olo_kit::Cx<Self>) {
         self.preedit = None;
-        if self.role != WinRole::Workspace || self.overlay.is_some() || text.is_empty() || crate::activity_watch::active_view_target().is_some() {
+        // (Nor behind an agent's screen shown in the pane's place: its
+        // keys are the screen's, and the terminal under it gets none.)
+        if self.role != WinRole::Workspace || self.overlay.is_some() || text.is_empty() || crate::activity_watch::active_view_target().is_some() || self.active_screen.is_some() {
             return;
         }
         if let Some(bk) = self.focused_block_key() {
@@ -11455,7 +11521,7 @@ impl ActivityChildCommand {
             "sub.transcript" => self.send(WinMsg::OpenPaneTranscript(bk.clone(), title.clone())),
             "sub.open_in_tracker" if self.tracker_pin.is_some() => open_block_in_tracker(hub, bk, HostPin::MustMatch(self.tracker_pin)),
             "sub.copy_ref" => copy_agent_reference(self.win_id, bk, title),
-            "sub.keep_going" => hub.set_help(bk, |h| h.keep_going = !h.keep_going),
+            "sub.keep_going" => hub.set_help(bk, |h| h.toggle_keep_going(crate::hub::going_every())),
             "sub.auto_approve" => toggle_auto_approve(hub, bk, title),
             "sub.toggle_fold" => self.send(WinMsg::ToggleActivityFold(bk.clone())),
             "sub.stop" if self.minds => self.send(WinMsg::ConfirmStopMinder {
@@ -12182,6 +12248,18 @@ fn marks_of(act: AgentActivity, help: &crate::agent::Help) -> widgets::agent_mar
         AgentActivity::Done => AgentMark::Done,
     };
     widgets::agent_marks::Marks { agent, keep_going: help.keep_going, auto_approve: help.auto_approve }
+}
+
+/// What a row's tip says of Keep It Going, on for its pane: that it is
+/// on, and why it says nothing more for now where it doesn't (the agent
+/// sits quiet with it on, and the person would wonder).
+fn keep_going_tip(hub: &RexHub, bk: &BlockKey) -> String {
+    use crate::agent::Rested;
+    match hub.rested(bk) {
+        None => " · Keep It Going".to_owned(),
+        Some(Rested::Row(n)) => format!(" · {}", olo_kit::tr!("Keep It Going: said {} times in a row, waiting for the agent to work", n)),
+        Some(Rested::Session(n)) => format!(" · {}", olo_kit::tr!("Keep It Going: said {} times this session, the most", n)),
+    }
 }
 
 /// What a pane has on, in words, for its tab's and its row's words

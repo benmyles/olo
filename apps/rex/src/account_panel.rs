@@ -676,6 +676,7 @@ mod tests {
             skill,
             skill_current: skill.filter(|&s| s).map(|_| true),
             skill_sync_err: None,
+            skill_for: None,
             commands: None,
             commands_current: None,
             commands_sync_err: None,

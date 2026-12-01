@@ -33,6 +33,7 @@
 1 second
 1 session
 1 session with {} is back on {}.
+1 time
 1. Type your account password and choose Set Up. Olo keeps it locked so that only this key can unlock it.
 1. Type your account password and the key’s PIN, and choose Set Up. Olo keeps the password locked so that only this key can unlock it; the PIN is asked for this once, not kept.
 10 Minutes
@@ -156,6 +157,8 @@ A pane
 A path: /…, ~/… or a name here
 A picture of your own
 A process needs at least one core.
+A red dot beside a window’s or a tab’s name says something there is unread.
+A red dot beside a window’s or a tab’s name says something there is unread. It goes the moment you look.
 A red dot for an app with something unread in it
 A reference looks like op://vault/item/field (Passwords’ Copy Secret Reference gives one).
 A repository’s key needs to be trusted
@@ -284,6 +287,8 @@ Agent Screen
 Agent Screen Logs
 Agent Screen “{}” is waiting for a code
 Agent Screens
+Agent Settings
+Agent Settings…
 Agent Tab Titles
 Agent sessions
 Agent settings
@@ -397,6 +402,7 @@ Another Window
 Another account
 Another program has the phone
 Another program has the phone’s message profiles (BlueFerry’s or GNOME’s obexd). Olo Doctor removes BlueFerry.
+Another skill of this name is there
 Answer
 Answer 1Password’s op command
 Answer questions about the forecast
@@ -805,6 +811,7 @@ Chosen by someone
 Chosen for the whole computer and kept across restarts. It’s the computer’s, not this account’s, so choosing asks for an administrator’s password.
 Chosen outside dnf
 Chrome and Slack
+Chrome blocked it.
 Chrome holds it, as it may be harmful: keep it or delete it in Chrome’s Downloads.
 Chrome: Bookmarks and History
 Chrome: Developer
@@ -992,6 +999,7 @@ Copy Path
 Copy Reference
 Copy Screen as HTML
 Copy Screen as Text
+Copy Sign-In Link
 Copy Text
 Copy Username
 Copy Value
@@ -1038,6 +1046,7 @@ Couldn’t clone
 Couldn’t copy the file from the host.
 Couldn’t delete it in 1Password. {}
 Couldn’t delete this vault from 1Password. {}
+Couldn’t download {}
 Couldn’t fetch the file “{}”. {}
 Couldn’t get a sign-in link: {}.
 Couldn’t install
@@ -1284,6 +1293,8 @@ Down the Side
 Download
 Download at most:
 Download, Then Restart to Install
+Downloaded
+Downloaded from {}
 Downloading
 Downloading preview from Rex server…
 Downloading {} from {}…
@@ -1490,6 +1501,7 @@ Face unlock’s service isn’t in this build (build the whole workspace).
 Face unlock’s service isn’t in this build.
 Fade
 Fade Colors
+Fade out once looked at, over
 Fahrenheit (°F)
 Failed
 Failed just now
@@ -1607,6 +1619,7 @@ For
 For Every Link
 For ever
 For finding out why
+For one agent, turn it on in the Agents menu, or in a pane’s, a tab’s or an Activity row’s menu.
 For the mice set to follow the others, and any you connect.
 For {} · process {}
 For {}.
@@ -1690,6 +1703,7 @@ Give your passwords and clipboard only to\na host you trust as much as this comp
 Give your passwords only to a host\nyou trust as much as this computer.
 Give your passwords, SSH keys and clipboard\nonly to a host you trust as much as this computer.
 Gives Claude Code and Codex there your accounts, this computer on or off.
+Giving the sign-in to {}…
 Glide
 Glow new windows for
 Go
@@ -1861,8 +1875,14 @@ In Downloads ▸ Rex ▸ {}.
 In Google Cloud, signed in as the account, make its app, “Olo (its address)”:
 In HDR on a display whose HDR is on: its lights shine brighter than the rest.
 In Use for Internet Traffic
+In a row, at most:
+In a session, at most:
 In an Hour
 In an agent’s tab:
+In every mode, from the next restart.
+In every mode.
+In every mode. Restart the computer to turn it off.
+In every mode. Restart the computer to turn it on.
 In its own way
 In place of the blue dot of its notifications, for as long as the app says something is unread or waiting in it.
 In step
@@ -1957,6 +1977,7 @@ It learned from {} of your touches, but app_server didn't keep it: it's likely o
 It needs at least three palms and three fingers among the touches it learns from. Train again and do each exercise as its film shows.
 It plays at a quarter of full volume, whatever yours is set to, and not while the sound is muted.
 It starts when {} starts.
+It stopped before it was done.
 It takes only what nothing else wants, the processor’s time and the disk’s: never in your way, though slower while you work.
 It was run by {} in {}.
 It was run by {}.
@@ -1981,6 +2002,7 @@ Its home
 Its home moves from {} to {}: the paths its agents and tools keep are made the new home’s.
 Its key is damaged.
 Its key isn't in this login keyring: it opens only on the computer that made it.
+Its name is too long.
 Its own
 Its own sensor
 Its packager wrote nothing.
@@ -2007,6 +2029,7 @@ It’s archived in 1Password, which doesn’t let other apps read archived items
 It’s kept in Passwords as “{}”, and nowhere else.
 It’s no longer in 1Password.
 It’s the newest release: there’s nothing to upgrade to.
+It’s too big for the disk.
 JSON
 Japanese
 Java
@@ -2028,6 +2051,8 @@ Keep It Going in “{}”
 Keep It Going says
 Keep It Going says:
 Keep It Going, in a tab’s menu, types this to the coding agent in the tab when it has stopped: after two quiet minutes, at most once an hour. Left empty, it says “Please continue”.
+Keep It Going: said {} times in a row, waiting for the agent to work
+Keep It Going: said {} times this session, the most
 Keep Key in Passwords
 Keep Only on This Computer
 Keep Them Off
@@ -2330,6 +2355,7 @@ Memory:
 Message
 Message Bus
 Message queues
+Message:
 Messages
 Messages ({})
 Messages are coming. Contacts follow once Sync Contacts is on.
@@ -2447,6 +2473,7 @@ Move undone
 Move {} to another host
 Move {} to {}
 Moved to {}
+Moved to {}, whose Token Pool keeps this sign-in now. To use the account on {} too, choose Sign In Again.
 Moved to {}, whose Token Pool keeps this sign-in now. To use the account on {} too, sign in to {} there again, then choose Sign In Again.
 Moved “{}” to the Archive.
 Moving Rex over
@@ -2465,6 +2492,7 @@ NNE
 NNW
 NVIDIA GPU (NVDEC)
 NVIDIA's GPU decodes H.264, HEVC, VP9 and AV1, 4K at 60 frames a second with little of the processor. {}
+NVIDIA’s driver says it can’t on this computer ({}).
 NVMe Scheduler
 NW
 Name
@@ -2481,6 +2509,7 @@ Needed by another package
 Needs curl there
 Needs full access
 Needs git there
+Needs the typing helper
 Needs updating
 Needs {} with room to spare · {} free on {}
 Needs {} with room to spare; only {} free on {}.
@@ -2709,6 +2738,7 @@ Not in the last minute; {} since this window opened
 Not installed
 Not known
 Not on the path
+Not on this host
 Not on {}
 Not on {} yet
 Not paired
@@ -2885,6 +2915,7 @@ On a plane of its own: moving it draws nothing
 On a slow link, what you type appears at once and is checked against the host’s echo when it comes back.
 On battery
 On disk
+On for every agent, and the agents they start
 On hold
 On it now
 On the day, at 9 AM
@@ -2976,6 +3007,8 @@ Opening the backup…
 Opening the pool’s accounts…
 Opening…
 Opens in:
+Opens {}’s sign-in page in your browser. The sign-in goes to {}’s Token Pool.
+Opens {}’s sign-in page in your browser. The sign-in is this Token Pool’s own.
 Open…
 Optional
 Opus 5.5
@@ -3099,6 +3132,7 @@ Pause
 Pause Backups
 Pause Recording
 Paused
+Paused: {}
 Performance
 Performance Preferences…
 Performance Settings…
@@ -3159,6 +3193,7 @@ Power Button
 Power Mode
 Power Modes
 Power Saver
+Power down NVIDIA graphics when idle
 Power limit
 Power-saving profile
 Power: the GPUs' tuning is as it was here. {} Preferences ▸ Power sets it.
@@ -3642,6 +3677,7 @@ Send Code
 Send Signal
 Send Signal…
 Send Voice Message
+Send after:
 Send at the pace the network can carry
 Send files to Downloads on this computer
 Send to Back
@@ -3708,6 +3744,7 @@ Setting up…
 Settings
 Settings, instructions, skills and commands. Never a sign-in or a key.
 Settings:
+Settings…
 Setting…
 Seventh folder
 Shaping
@@ -3742,6 +3779,7 @@ Show Details
 Show DiskBackup in Deskbar
 Show Display
 Show Done
+Show Downloads
 Show File in Tracker
 Show Folder
 Show Hidden Files
@@ -3794,6 +3832,7 @@ Sign In Again
 Sign In Again in Terminal…
 Sign In Again…
 Sign In to Tailscale…
+Sign In to {} Separately…
 Sign In with Google
 Sign In…
 Sign Out
@@ -3801,11 +3840,13 @@ Sign Out…
 Sign in to connect this server to Tailscale.
 Sign in to other hosts with your SSH keys
 Sign in to {} as “{}” with your passkey?
+Sign in to {} in your browser…
 Sign in to {} on {} as this account first: this takes that sign-in.
 Sign in to {} with which passkey?
 Sign in to “{}”
 Sign-In Needed
 Signal
+Signed in
 Signed in as {} ({}).
 Signed in as {}.
 Signed out here
@@ -3998,6 +4039,7 @@ Sync accounts to {}
 Sync from Desktop
 Sync from Desktop…
 Sync {} Accounts
+Synced to {}, whose Token Pool keeps this sign-in now. To use the account here too, choose Sign In Again.
 Synced to {}, whose Token Pool keeps this sign-in now. To use the account here too, sign in to {} on this computer again, then choose Sign In Again.
 Synced to {}.
 Syncing with 1Password…
@@ -4058,6 +4100,7 @@ Tell palms apart with a palm model
 Tell palms apart with a palm model too
 Telling Codex there of them
 Tells Claude Code and other agents there how to use the bridge and Rex.
+Tells Claude Code, Codex and Antigravity there how to use Olo Bridge and Rex.
 Tells of problems it finds, at login and as they happen.
 Temperature
 Temperature ({})
@@ -4156,6 +4199,7 @@ The day's hit rate, the pool's slots in use, and the last hours' builds and hits
 The device couldn't be disconnected.
 The device couldn't be removed.
 The device didn't connect.
+The disk is full.
 The displays' settings are Olo's own again, from when you leave Rescue.
 The export failed: {}
 The fans' profile isn't in force yet: {}
@@ -4166,6 +4210,7 @@ The first backup reads everything; later ones read only what changed, in a fract
 The first backup starts in a moment.
 The first fine-tune failed: {}
 The first look is two minutes after it starts.
+The folder can’t be written to.
 The folder is a place under your home there (src/name).
 The hand-written ones: not fine-tuned yet
 The host didn’t say what it has.
@@ -4213,6 +4258,7 @@ The most powerful ({})
 The move didn’t finish, and {} is stopped
 The move was given up
 The network couldn't be asked for receivers.
+The network failed.
 The next 12 hours
 The next 3 hours
 The next 6 hours
@@ -4256,11 +4302,17 @@ The right edge
 The screen
 The server answered {}{}.
 The server didn’t take the name and password.
+The server doesn’t have it.
+The server failed.
+The server refused it.
 The server’s CalDAV address, and the name and password it signs you in with. The password is kept in your login keyring.
 The session didn’t answer: {}
 The shared server isn’t running.
 The shell has ended.
 The shortcut you just gave keys can have a second, pressed after them: the first keys begin a group of shortcuts, the second picks one.
+The sign-in was declined — nothing imported.
+The sign-in was made, but {} didn’t confirm it has it ({}). If its account still reads signed out there, sign in again.
+The sign-in wasn’t finished
 The sky and temperature now, and what's coming.
 The store
 The store is over its {} limit
@@ -4287,6 +4339,7 @@ The {} is a whole number.
 The {} wasn't changed: an administrator's password is needed.
 Their new windows open there, on the display they open on. Uncheck an app to open its windows where you are again.
 Their windows float over the tiles, and over the window Focus shows. Uncheck an app to tile its windows again.
+Their windows keep their own size and place, and aren’t tiled. Uncheck an app to tile its windows again.
 Theme
 Themes
 Then its client’s ID and secret here, and sign in: Google asks in your browser whether Olo may read your mail, use your calendars and keep DiskBackup’s files in your Drive.
@@ -4358,6 +4411,7 @@ This kernel doesn’t offer the kyber I/O scheduler on this computer’s NVMe dr
 This kernel has one way of preempting only: it wasn’t built to be told another.
 This kernel’s build hasn’t been checked yet: Olo’s module stays out until an Olo update checks it.
 This keyboard has no backlight.
+This page is from a sign-in that is no longer waited for. Close it, and begin again in Token Pool.
 This page shows a one-time code for {}. Add it to which login?
 This screen’s own bus, for the programs on it.
 This step is done
@@ -4427,13 +4481,21 @@ Token Pool answered something else.
 Token Pool asks {} to wait until one resets.
 Token Pool couldn’t start again just now; it is still running.
 Token Pool gave nothing to sync.
+Token Pool has this sign-in now. You can close this tab.
 Token Pool is off: clients use their own sign-ins from their next request.
 Token Pool is on.
+Token Pool is running on “{}”, with 1 account. Click to open it.
+Token Pool is running on “{}”, with {} accounts. Click to open it.
+Token Pool is running on “{}”. Click to open it.
 Token Pool isn't running: its quotas are listed once it is.
+Token Pool isn’t on “{}”. Click to set it up.
 Token Pool isn’t running on this computer
 Token Pool isn’t running on this computer.
 Token Pool isn’t running on this computer. Open it, then try again.
 Token Pool on {}
+Token Pool on “{}” couldn’t be asked: {}
+Token Pool on “{}” is stopped. Click to open it.
+Token Pool on “{}” is turned off: the agents there use their own sign-ins. Click to open it.
 Token Pool · {} · {}
 Token Pool: its accounts came in paused. Turn them on here once the other computer's pool no longer uses them: each sign-in renews itself, and two computers renewing one sign each other out.
 Token Pool’s service started again; what it had under way finishes first.
@@ -4513,6 +4575,7 @@ Turn the tile's split
 Turn the touchpad off while a mouse is plugged in
 Turned off
 Turned off by the hardware switch.
+Turned off on this host
 Turned on
 Twelve exercises, then a try
 Two fingers
@@ -4537,6 +4600,7 @@ Type with your palms down
 Type {} on “{}”, then press Return.
 Type:
 TypeScript
+Typed to a coding agent once its turn is over and its pane has been quiet that long. An agent that does no work for it is told only so many times in a row, and no agent more than so many times a session. Nothing is typed after words of your own in its field.
 Typed to the coding agent in a pane once its turn is over and the pane has been quiet two minutes, at most once an hour. Turned on in the Agents menu, or a pane’s or tab’s menu.
 Typed, not run:
 Typically
@@ -4580,6 +4644,7 @@ Unmount
 Unmute
 Unmute All
 Unpacking
+Unread Dots
 Unread notifications put a blue dot beside their app.
 Unreaped for
 Unsafe shutdowns
@@ -4903,6 +4968,7 @@ You can keep using {} meanwhile.
 You can keep using {} while your files are copied. Then it stops for good, after a last copy of what changed; its files are kept.
 You don't have permission to see inside this folder.
 You don’t have permission to read it in 1Password.
+You signed in as {}, not as {}.
 You stopped it {}. {}. {}
 You stopped the backup {}
 You: {}
@@ -4916,6 +4982,7 @@ Your SSH keys from Passwords, for ssh and git.
 Your agents and repositories:
 Your backups are encrypted before they leave this computer, with a key only this computer has. Keep it in Passwords too, or they can’t be read anywhere else.
 Your backups are encrypted before they leave this computer. Their key is kept in Passwords (“DiskBackup Key”): with it, they can be restored on any computer.
+Your browser was signed in as that account. Sign out of it there first, or choose Accounts ▸ Copy Sign-In Link once the page opens and paste it into a private window.
 Your face wasn’t recognised. Type your password.
 Your face wasn’t seen well enough: sit facing the camera, at arm’s length, and try again.
 Your home folder
@@ -5437,6 +5504,7 @@ your own picture
 {} couldn’t be unpacked.
 {} couldn’t take the accounts ({}). Nothing was moved.
 {} couldn’t take the accounts ({}). They’re still marked as given: sync them again.
+{} couldn’t take the sign-in ({}). Nothing was changed there: sign in again.
 {} d
 {} days ago
 {} didn't answer ({})
@@ -5499,6 +5567,7 @@ your own picture
 {} is put back as it was before the move.
 {} is ready, made {} ({} to download). Install it? Olo downloads it in the background and switches to it when it's done: your windows stay open.{}
 {} is ready. Click to upgrade.
+{} is signed in again; {} still isn’t.
 {} is stopped, its files all still there.
 {} is stopped, its files all still there. Try Again goes on from where it was; Go Back starts {} again as it was.
 {} is stopped. Try Again goes on from where it was; Go Back starts it again as it was.
@@ -5514,6 +5583,7 @@ your own picture
 {} isn't shaped.
 {} isn't there (a disk not plugged in?)
 {} items in it, {} unpacked
+{} joined the pool; {} still isn’t signed in.
 {} keeps working meanwhile.
 {} kept in {}{}.
 {} kept of {}
@@ -5524,6 +5594,7 @@ your own picture
 {} knows this computer.
 {} later: gone
 {} least, {} now
+{} left
 {} left the pool.
 {} likely from {}
 {} link clipping.txt
@@ -5797,6 +5868,7 @@ your own picture
 “{}” isn’t an address I can invite: write each as name@example.org, with commas between.
 “{}” isn’t here yet: it comes from 1Password with the next sync.
 “{}” isn’t in reach. Is it nearby, unlocked, with Bluetooth on?
+“{}” isn’t taking this computer’s connection. On the phone, open its Bluetooth settings and tap this computer’s name there; if it isn’t listed, pair the two again.
 “{}” may have closed: Olo Rex Client couldn’t confirm it.
 “{}” repeats. Delete only this one, or every one of them?
 “{}” wants to pair with this computer.

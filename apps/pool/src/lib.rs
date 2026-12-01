@@ -4,6 +4,7 @@
 //! its pool its own way ([`ui::Act`]).
 
 pub mod aggregate;
+pub mod browser;
 pub mod host_builds;
 pub mod sync;
 pub mod ui;

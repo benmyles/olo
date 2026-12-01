@@ -6154,10 +6154,11 @@ impl Service {
             }
             return;
         }
-        let Ok(req) = serde_json::from_str::<Request>(&line) else {
+        let Ok(mut req) = serde_json::from_str::<Request>(&line) else {
             let _ = write.write_all(format!("\n{}", said(&Response::err("", "a request that isn't one", 2))).as_bytes()).await;
             return;
         };
+        req.peer = peer_pid;
         // Authenticate and gate the caller BEFORE protocol/later-build handover,
         // `follow`, `adopt`, `retire`, `ping`, or `policy` so a restricted caller
         // (minder, exited child, or child calling `adopt`) can never trigger a
@@ -9612,6 +9613,38 @@ mod box_tests {
             typed[0]
         );
         assert_eq!(typed[1], "\r");
+
+        // (A sender whose commands run in Codex's one server for all its
+        // windows names that server's pane, whichever window started it,
+        // not its own: it is given no address to answer rather than another
+        // agent's, or a closed pane's. Asked here by a stand-in for that
+        // server, a program called `codex` run as `codex app-server`.)
+        writes.lock().unwrap().clear();
+        let dir = std::path::PathBuf::from(format!("/var/tmp/olo-tell-shared-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("codex"), "#!/bin/sh\nread _\n").unwrap();
+        std::fs::set_permissions(dir.join("codex"), std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+        struct Ended(std::process::Child);
+        impl Drop for Ended {
+            fn drop(&mut self) {
+                let _ = self.0.kill();
+                let _ = self.0.wait();
+            }
+        }
+        let server = Ended(std::process::Command::new(dir.join("codex")).args(["app-server", "--listen", "unix://"]).stdin(std::process::Stdio::piped()).spawn().unwrap());
+        // (Its name is its own once it has started: a moment.)
+        let named = std::time::Instant::now() + Duration::from_secs(10);
+        while std::fs::read_to_string(format!("/proc/{}/comm", server.0.id())).map(|c| c.trim() != "codex").unwrap_or(true) && std::time::Instant::now() < named {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        let through = Request { peer: Some(server.0.id() as i32), ..tell(&[reference, "From a Codex window."]) };
+        let told = mock.service.agent_op(&through, &other).await;
+        drop(server);
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(told.ok, "{told:?}");
+        let typed = writes.lock().unwrap().clone();
+        assert!(typed[0].contains("[Message from a Codex agent on this host") && !typed[0].contains("blk-other") && typed[0].ends_with("From a Codex window.\x1b[201~"), "{:?}", typed[0]);
 
         // (On a question: nothing typed, and said.)
         writes.lock().unwrap().clear();

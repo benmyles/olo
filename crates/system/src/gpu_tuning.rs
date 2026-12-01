@@ -385,6 +385,25 @@ impl Plan {
         self.explicit(mode, "gpu-ready").map_or(mode == crate::power_profile::Mode::Performance, |v| v == "on")
     }
 
+    /// Whether NVIDIA's driver is told to power its card down while
+    /// nothing uses it ([`NVIDIA_IDLE_OPTION`]): the computer's, in every
+    /// mode, since it is an option of the driver's module (so no mode's
+    /// `customized` or `revert` knows it). As it comes: not told, the
+    /// driver deciding. (Ben, 2026-12-01: "an option/checkbox in power
+    /// prefs adaptive performance box for choosing whether or not to
+    /// force nvidia driver to power down when idle".)
+    pub fn nvidia_sleeps(&self) -> bool {
+        self.chosen.get("nvidia-idle").is_some_and(|v| v == "sleep")
+    }
+
+    pub fn set_nvidia_sleeps(&mut self, on: bool) {
+        if on {
+            self.chosen.insert("nvidia-idle".into(), "sleep".into());
+        } else {
+            self.chosen.remove("nvidia-idle");
+        }
+    }
+
     /// The fans' profile in `mode`.
     pub fn mode_fans(&self, mode: crate::power_profile::Mode) -> crate::fans::Profile {
         self.explicit(mode, "fans").and_then(crate::fans::Profile::parse).unwrap_or_else(|| fans_for_mode(mode))
@@ -773,6 +792,76 @@ pub fn runtime_d3_said(power: &str) -> Option<&str> {
     power.lines().find_map(|l| l.strip_prefix("Runtime D3 status:")).map(str::trim).filter(|s| !s.is_empty())
 }
 
+/// The setting NVIDIA's driver runs with for powering its card down
+/// ("DynamicPowerManagement: N" in `/proc/driver/nvidia/params`: 3 as it
+/// comes, the driver deciding; 2 told to; 0 told never to), read from
+/// that file's text.
+pub fn dynamic_power_param(params: &str) -> Option<u32> {
+    params.lines().find_map(|l| l.strip_prefix("DynamicPowerManagement:")).and_then(|v| v.trim().parse().ok())
+}
+
+/// Where NVIDIA's driver is told to power its card down while nothing
+/// uses it (Preferences ▸ Power's check box, `Plan::nvidia_sleeps`): an
+/// option of its module, read as the module loads, so in force from the
+/// next start. Under a root, as Doctor's paths are.
+pub const NVIDIA_IDLE_CONF: &str = "etc/modprobe.d/olo-nvidia-idle.conf";
+/// What that file holds. `0x02` is the driver's "fine-grained": the card
+/// off while idle, on again at its next use. As it comes (`0x03`) the
+/// driver chooses, and on some computers chooses not to (620.70.06 on a
+/// ThinkPad P1 Gen 9: "Disabled by default").
+pub const NVIDIA_IDLE_OPTION: &str = "# Olo (Preferences ▸ Power, \"Power down NVIDIA graphics when idle\"): NVIDIA's driver powers its card\n# down while nothing uses it. Read as the driver loads: in force from the next start. Unchecked there, this file is removed.\noptions nvidia NVreg_DynamicPowerManagement=0x02\n";
+
+/// The driver's option kept as `wanted` says under the root `fs` ("/"):
+/// its file written, or taken away. Whether anything changed. (Root.)
+pub fn keep_nvidia_idle(fs: &Path, wanted: bool) -> std::io::Result<bool> {
+    let file = fs.join(NVIDIA_IDLE_CONF);
+    let kept = std::fs::read_to_string(&file).ok();
+    match (wanted, kept) {
+        (true, Some(kept)) if kept == NVIDIA_IDLE_OPTION => Ok(false),
+        (true, _) => {
+            if let Some(dir) = file.parent() {
+                std::fs::create_dir_all(dir)?;
+            }
+            // (Whole or not at all: a half-written option is one modprobe
+            // reads at the next start.)
+            let new = file.with_extension("conf.new");
+            std::fs::write(&new, NVIDIA_IDLE_OPTION)?;
+            std::fs::rename(&new, &file)?;
+            Ok(true)
+        }
+        (false, Some(_)) => std::fs::remove_file(&file).map(|()| true),
+        (false, None) => Ok(false),
+    }
+}
+
+/// How NVIDIA's card's powering down while idle stands, as its driver
+/// says (read from /proc: the card is never asked, and isn't woken).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NvidiaIdle {
+    /// The driver's word ([`runtime_d3_said`]): "Enabled (fine-grained)",
+    /// "Disabled by default", "Not supported".
+    pub said: String,
+    /// The running driver was told to (its option in force:
+    /// [`dynamic_power_param`] is 2).
+    pub told: bool,
+}
+
+impl NvidiaIdle {
+    /// The driver powers the card down while idle.
+    pub fn sleeps(&self) -> bool {
+        self.said.starts_with("Enabled")
+    }
+
+    /// Read here, for the first card NVIDIA's driver has. None where its
+    /// driver isn't loaded, or doesn't say.
+    pub fn read() -> Option<NvidiaIdle> {
+        let gpu = crate::gpus::list().into_iter().find(|g| g.driver == "nvidia")?;
+        let said = std::fs::read_to_string(format!("/proc/driver/nvidia/gpus/{}/power", gpu.pci)).ok().as_deref().and_then(runtime_d3_said)?.to_owned();
+        let told = std::fs::read_to_string("/proc/driver/nvidia/params").ok().as_deref().and_then(dynamic_power_param) == Some(2);
+        Some(NvidiaIdle { said, told })
+    }
+}
+
 /// Whether `gpu`'s driver never powers it down while it's idle, by its
 /// own word (NVIDIA's alone says: `runtime_d3_said`): awake then for as
 /// long as the computer runs, whatever uses it or doesn't. (Ben,
@@ -1052,6 +1141,45 @@ mod tests {
         let v615 = "Runtime D3 status:          Enabled (fine-grained)\nVideo Memory:               Off\n";
         assert_eq!((runtime_d3_said(v620), runtime_d3_said(v615)), (Some("Disabled by default"), Some("Enabled (fine-grained)")));
         assert_eq!(runtime_d3_said("Video Memory: Active\n"), None);
+        // And what it runs with: as it comes, or told to.
+        assert_eq!(
+            (
+                dynamic_power_param("EnableS0ixPowerManagement: 0\nDynamicPowerManagement: 3\nDynamicPowerManagementVideoMemoryThreshold: 200\n"),
+                dynamic_power_param("DynamicPowerManagement: 2\n"),
+                dynamic_power_param("")
+            ),
+            (Some(3), Some(2), None)
+        );
+    }
+
+    /// Power's check box for NVIDIA's card is the computer's, not a
+    /// mode's (a mode's Restore Defaults leaves it), and what root keeps
+    /// for it is the driver's option, whole, in the file modprobe reads
+    /// at the next start: written when it is chosen, gone when it isn't,
+    /// and nothing touched where it was never chosen.
+    #[test]
+    fn nvidias_idle_option_is_kept_as_the_plan_says() {
+        use crate::power_profile::Mode;
+        let root = std::path::PathBuf::from(format!("/var/tmp/olo-nvidia-idle-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let file = root.join(NVIDIA_IDLE_CONF);
+        let mut plan = Plan::default();
+        assert!(!plan.nvidia_sleeps());
+        assert!(!keep_nvidia_idle(&root, plan.nvidia_sleeps()).unwrap() && !file.exists(), "written though never chosen");
+        plan.set_nvidia_sleeps(true);
+        assert!(!plan.customized(Mode::Balanced));
+        plan.revert(Mode::Balanced);
+        assert!(plan.nvidia_sleeps(), "a mode's Restore Defaults took the computer's choice");
+        assert!(keep_nvidia_idle(&root, plan.nvidia_sleeps()).unwrap());
+        let kept = std::fs::read_to_string(&file).unwrap();
+        assert!(kept.lines().any(|l| l == "options nvidia NVreg_DynamicPowerManagement=0x02"), "{kept}");
+        assert!(kept.lines().all(|l| l.starts_with('#') || l.starts_with("options nvidia ")), "{kept}");
+        assert!(!keep_nvidia_idle(&root, true).unwrap(), "written again though it is as chosen");
+        // (Through its saved form, as root's file holds the plan.)
+        let plan: Plan = serde_json::from_str(&serde_json::to_string(&plan).unwrap()).unwrap();
+        assert!(plan.nvidia_sleeps());
+        assert!(keep_nvidia_idle(&root, false).unwrap() && !file.exists());
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     /// A mode is as it comes until something of it is chosen; a choice is

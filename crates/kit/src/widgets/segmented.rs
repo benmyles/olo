@@ -85,6 +85,9 @@ pub enum Mark {
     Bridge,
     /// An open book: what is known, skills.
     Book,
+    /// A jar with its lid on and coins in it: a store of something
+    /// counted (Token Pool's own icon, in lines).
+    Jar,
 }
 
 type ChooseFn = Rc<dyn Fn(&usize, &mut WindowCx)>;
@@ -655,7 +658,7 @@ pub(crate) fn paint_mark_from(g: &mut Painter, which: Mark, corner: (f32, f32), 
         // a frame as a doorway, its curve grey at 1×; a book of two
         // plain pages as two columns; and at 1.5× the keys were
         // thicker than the keyboard's own outline.)
-        Mark::Keyboard | Mark::Bridge | Mark::Book => {
+        Mark::Keyboard | Mark::Bridge | Mark::Book | Mark::Jar => {
             let (cols, rows) = mark_lines(which, size, s);
             // (So many lines across and down, from a line's place.)
             let mut cells = |x: i32, y: i32, across: i32, down: i32| {
@@ -763,6 +766,29 @@ pub(crate) fn paint_mark_from(g: &mut Painter, which: Mark, corner: (f32, f32), 
                         cells(tower - 1 - k, from, 1, lines);
                         cells(far + 1 + k, from, 1, lines);
                     }
+                }
+                Mark::Jar => {
+                    // A jar: its lid a solid bar, narrower than the jar
+                    // and as thick as two lines of the outline (what
+                    // says "lid" at this size: an outline's own line
+                    // there was a second shoulder); under it the jar's
+                    // outline, a corner's square left out at each
+                    // corner; and in it two coins lying flat, the
+                    // lower the wider, a coin's thickness clear of the
+                    // jar's foot and of each other. A coin is a line
+                    // thick where a line is a point, two where there
+                    // are more lines than points ([`key_lines`]): the
+                    // same drawing at every scale.
+                    let coin = key_lines(s);
+                    let lid = 2 * coin;
+                    let narrower = ((cols as f32 * 0.16).round() as i32).max(1);
+                    cells(narrower, 0, cols - 2 * narrower, lid);
+                    cells(1, lid, cols - 2, 1);
+                    cells(1, rows - 1, cols - 2, 1);
+                    cells(0, lid + 1, 1, rows - lid - 2);
+                    cells(cols - 1, lid + 1, 1, rows - lid - 2);
+                    cells(2 * coin, rows - 1 - 2 * coin, cols - 4 * coin, coin);
+                    cells(3 * coin, rows - 1 - 4 * coin, cols - 6 * coin, coin);
                 }
                 _ => {
                     // An open book: two pages whose head and foot dip

@@ -112,6 +112,9 @@ pub enum Msg {
     /// What became of a sign-in taken into the pool, its worker's
     /// ([`Taken`]).
     Taken(Taken),
+    /// The page of the sign-in waited for in the browser (its wait's
+    /// token), opened: its address, for Copy Sign-In Link.
+    SignInPage(Arc<signin::Cancel>, String),
     Done(Result<String, String>),
     Open,
     Command(String),
@@ -148,6 +151,11 @@ pub enum Act {
     Add(Provider),
     /// The same, for the account of this id: signed in again.
     SignIn(String),
+    /// A sign-in of the pool's own, apart from any client's, made in the
+    /// person's browser on this computer ([`crate::browser`]): for the
+    /// account of this id (Sign In Again), else whichever account is
+    /// signed in there (a new one, or one the pool has).
+    SignInSeparately(Provider, Option<String>),
     CancelSignIn,
     Rename(String, String),
     Remove(String),
@@ -413,6 +421,10 @@ pub struct Read {
     /// it upgraded ([`Hub::resume`]): taken whether or not it's the one
     /// waited for now.
     resumed: bool,
+    /// Made in the browser ([`Hub::sign_in_separately`]): the pool's own,
+    /// with no directory to keep or remove, and taken as the account it
+    /// is, never written over a row of another's.
+    browser: bool,
 }
 
 /// What became of a sign-in taken into the pool ([`Hub::adopt`]'s worker).
@@ -430,6 +442,9 @@ struct Kept {
     quit_agy: bool,
     /// Why it isn't in the vault yet (tried again until it is), if not.
     unsaved: Option<String>,
+    /// Made in the browser for another account's row, which it isn't:
+    /// that row's name and email, and the email it was made as.
+    instead_of: Option<(String, String, String)>,
 }
 
 /// The program a separate sign-in runs in Terminal, as the person sees it
@@ -446,6 +461,10 @@ struct Waiting {
     /// When it's given up on: the countdown the footer shows, and the
     /// worker's own end.
     until: Instant,
+    /// Made in the browser (not one in Terminal, of a version before).
+    browser: bool,
+    /// Its page's address, once it is opened.
+    page: Option<String>,
 }
 
 /// Whether a separate sign-in's result (its wait's `token`) is the one
@@ -492,11 +511,11 @@ fn follow(f: Following, watch: Option<signin::Watch>, open: &Arc<Open>, proxy: &
     match waited {
         Some(Ok(found)) => {
             open.read(op);
-            proxy.send(Msg::SignedIn(Read { found: Ok(found), target, op, separate: Some((cancel, dir)), unlocked: false, resumed }));
+            proxy.send(Msg::SignedIn(Read { found: Ok(found), target, op, separate: Some((cancel, dir)), unlocked: false, resumed, browser: false }));
         }
         Some(Err(e)) => {
             out_of_play(&cancel);
-            proxy.send(Msg::SignedIn(Read { found: Err(e), target, op, separate: Some((cancel, std::path::PathBuf::new())), unlocked: false, resumed }));
+            proxy.send(Msg::SignedIn(Read { found: Err(e), target, op, separate: Some((cancel, std::path::PathBuf::new())), unlocked: false, resumed, browser: false }));
         }
         None if cancel.handed() => {}
         None => out_of_play(&cancel),
@@ -644,12 +663,35 @@ impl Note {
         Note { quiet_from: Some(head.len()), ..(format!("{head}{left} left"), false).into() }
     }
 
+    /// The same of one made in the browser: what the person is to do
+    /// there, and the time it has ("Sign in to Claude Code in your
+    /// browser… 9:41 left").
+    pub fn waiting_in_browser(p: Provider, left: &str) -> Note {
+        let head = format!("{} ", olo_kit::tr!("Sign in to {} in your browser…", p.client()));
+        let left = olo_kit::tr!("{} left", left);
+        Note { quiet_from: Some(head.len()), ..(format!("{head}{left}"), false).into() }
+    }
+
     /// This computer's sign-in of `p` being read (the keyring may be asking
     /// for its password): said while it is, Cancel Sign-In beside it, short
     /// enough to stand clear of the buttons (Opus's look, 2026-11-28, #4).
     pub fn reading(p: Provider) -> Note {
         (format!("Reading {} sign-in…", p.client()), false).into()
     }
+}
+
+/// A separate sign-in waited for, as the footer says it: whose, for which
+/// account, until when.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Waited {
+    pub provider: Provider,
+    pub target: Option<String>,
+    pub until: Instant,
+    /// Made in the browser: said so, and its page's address, once it is
+    /// opened, copied by Accounts ▸ Copy Sign-In Link. (Not one in
+    /// Terminal, begun by a version before and followed on.)
+    pub browser: bool,
+    pub page: Option<String>,
 }
 
 /// What the demo says when asked to sign in: its accounts are made up, and
@@ -664,9 +706,8 @@ pub struct Told {
     /// none: not read yet.
     pub clients: Option<[bool; 2]>,
     pub note: Option<Note>,
-    /// The separate sign-in waited for (one begun by a version before,
-    /// followed on): whose, for which account, until.
-    pub waiting: Option<(Provider, Option<String>, Instant)>,
+    /// The separate sign-in waited for ([`Waited`]).
+    pub waiting: Option<Waited>,
     /// The account just signed in, to show (the count: the same one
     /// again is shown again).
     pub joined: Option<(String, u64)>,
@@ -712,6 +753,8 @@ fn failed_short(why: &str) -> String {
         "Keyring locked — nothing imported.".into()
     } else if low.contains("api key") {
         "An API key, not a subscription — nothing imported.".into()
+    } else if low.contains("declined") {
+        "The sign-in was declined — nothing imported.".into()
     } else if low.contains("timed out") {
         "The sign-in timed out — nothing imported.".into()
     } else if low.contains("ended in terminal") {
@@ -1140,7 +1183,14 @@ impl Hub {
         }
         if demo_waiting() {
             // (Begun 2 min 18 s ago, as a picture would find it.)
-            self.waiting = Some(Waiting { provider: Provider::Antigravity, target: None, cancel: Arc::default(), until: Instant::now() + SIGN_IN_WAIT - Duration::from_secs(138) });
+            self.waiting = Some(Waiting {
+                provider: Provider::Claude,
+                target: None,
+                cancel: Arc::default(),
+                until: Instant::now() + crate::browser::WAIT - Duration::from_secs(138),
+                browser: true,
+                page: Some("https://claude.com/cai/oauth/authorize".into()),
+            });
         }
         if demo_importing() {
             self.importing.running = Some((Provider::Antigravity, None, 0));
@@ -1152,7 +1202,7 @@ impl Hub {
         Told {
             clients: self.clients,
             note: self.note.clone(),
-            waiting: self.waiting.as_ref().map(|w| (w.provider, w.target.clone(), w.until)),
+            waiting: self.waiting.as_ref().map(|w| Waited { provider: w.provider, target: w.target.clone(), until: w.until, browser: w.browser, page: w.page.clone() }),
             joined: self.joined.clone(),
             importing: self.importing.shown(),
             import_failed: self.import_failed.clone(),
@@ -1241,6 +1291,41 @@ impl Hub {
         self.set_note(None);
     }
 
+    /// A sign-in of the pool's own made in the person's browser
+    /// ([`crate::browser`]), for the account `target` (Sign In Again: its
+    /// email in the page's field) or whichever is signed in there: waited
+    /// for with Cancel Sign-In and its time in the footer, one at a time
+    /// (another begun takes its place), and what came of it told as a
+    /// sign-in read is ([`Msg::SignedIn`]). Nothing of it outlives this
+    /// copy of the pool: one waited for across an upgrade is begun again.
+    fn sign_in_separately(&mut self, p: Provider, target: Option<String>) {
+        // (The demo touches nothing of the person's: no page opened.)
+        if demo_enabled() {
+            return self.set_note(Some((DEMO_SIGN_IN.to_owned(), false).into()));
+        }
+        if let Some(w) = self.waiting.take() {
+            w.cancel.cancel();
+        }
+        let hint = target.as_deref().and_then(|t| self.shared.snapshot().account(t).and_then(|a| a.email.clone()));
+        let op = self.ops.lock().unwrap().begin(target.as_deref());
+        let cancel = Arc::new(signin::Cancel::default());
+        let until = Instant::now() + crate::browser::WAIT;
+        self.waiting = Some(Waiting { provider: p, target: target.clone(), cancel: cancel.clone(), until, browser: true, page: None });
+        self.set_note(None);
+        let proxy = self.proxy.clone();
+        let _ = std::thread::Builder::new().name("pool-sign-in".into()).spawn(move || {
+            let (page_to, token) = (proxy.clone(), cancel.clone());
+            let found = crate::browser::sign_in(p, hint.as_deref(), &cancel, until, move |url| page_to.send(Msg::SignInPage(token, url.to_owned())));
+            let found = match found {
+                Ok(found) => Ok(found),
+                // (Cancelled, or another begun in its place: nothing said.)
+                Err(olo_token_pool::websignin::Ended::Cancelled) => return,
+                Err(olo_token_pool::websignin::Ended::Failed(why)) => Err(why),
+            };
+            proxy.send(Msg::SignedIn(Read { found, target, op, separate: Some((cancel, std::path::PathBuf::new())), unlocked: false, resumed: false, browser: true }));
+        });
+    }
+
     /// `p`'s sign-in on this computer read as sign-in `op` (`Imports`), on
     /// a worker (the keyring, its prompt), and what it found told as it's
     /// read.
@@ -1248,7 +1333,7 @@ impl Hub {
         let proxy = self.proxy.clone();
         std::thread::spawn(move || {
             let imported = import::this_computer(p);
-            proxy.send(Msg::SignedIn(Read { found: imported.found, target, op, separate: None, unlocked: imported.unlocked, resumed: false }));
+            proxy.send(Msg::SignedIn(Read { found: imported.found, target, op, separate: None, unlocked: imported.unlocked, resumed: false, browser: false }));
         });
     }
 
@@ -1294,7 +1379,7 @@ impl Hub {
             let left = c.until_ms.saturating_sub(at).clamp(0, SIGN_IN_WAIT.as_millis() as i64);
             let until = if c.read { Instant::now() + SIGN_IN_WAIT } else { Instant::now() + Duration::from_millis(left as u64) };
             if Some(i) == shown && self.waiting.is_none() {
-                self.waiting = Some(Waiting { provider: c.provider, target: c.target.clone(), cancel: cancel.clone(), until });
+                self.waiting = Some(Waiting { provider: c.provider, target: c.target.clone(), cancel: cancel.clone(), until, browser: false, page: None });
             }
             if !self.open.begin(op, c.clone(), cancel.clone()) {
                 told.one();
@@ -1326,7 +1411,7 @@ impl Hub {
                     // one that couldn't be is never removed as it's said;
                     // Neon's third review, 2026-11-29, #9.)
                     let dir = if found.is_ok() { c.dir } else { std::path::PathBuf::new() };
-                    return proxy.send(Msg::SignedIn(Read { found, target: c.target, op, separate: Some((cancel, dir)), unlocked: false, resumed: true }));
+                    return proxy.send(Msg::SignedIn(Read { found, target: c.target, op, separate: Some((cancel, dir)), unlocked: false, resumed: true, browser: false }));
                 }
                 let f = Following { p: c.provider, dir: c.dir, target: c.target, op, cancel, until, resumed: true };
                 follow(f, None, &open, &proxy);
@@ -1361,10 +1446,21 @@ impl Hub {
     /// was taken since. Said only once it's in the vault: a separate one's
     /// own copy (its directory) goes then, and not before.
     fn adopt(&mut self, read: Read) {
-        let Read { found, target, op, separate, .. } = read;
+        let Read { found, target, op, separate, browser, .. } = read;
         let Ok(found) = found else { return };
         let dir = separate.map(|(_, dir)| dir).filter(|d| !d.as_os_str().is_empty());
         let quit_agy = dir.is_some() && found.provider == Provider::Antigravity;
+        // (Made in the browser for one account's row, as another account:
+        // taken as the account it is (its own row, or a new one), never
+        // written over the row asked for, and said. That row's name and
+        // email, and who signed in.)
+        let instead_of = target.as_deref().filter(|_| browser).and_then(|t| {
+            let p = self.shared.pool.lock().unwrap();
+            let row = p.account(t)?;
+            let (was, is) = (row.email.clone()?, found.email.clone()?);
+            (!olo_token_pool::gateway::same_account(row.provider, Some(&was), found.provider, Some(&is))).then(|| (row.name.clone(), was, is))
+        });
+        let aimed = if instead_of.is_some() { None } else { target.clone() };
         let (shared, proxy, ops, open) = (self.shared.clone(), self.proxy.clone(), self.ops.clone(), self.open.clone());
         let job = move || {
             let superseding = open.clone();
@@ -1376,13 +1472,13 @@ impl Hub {
             };
             // What the sign-in says of it, and where it was signed in, set
             // with it; nothing kept for one removed as it was read.
-            let said = SignedInAs { email: found.email.clone(), plan: found.plan.clone(), org: found.org.clone(), separate: dir.is_some() };
+            let said = SignedInAs { email: found.email.clone(), plan: found.plan.clone(), org: found.org.clone(), separate: dir.is_some() || browser };
             let mut a = Account::new(store::new_id(), found.name(), found.provider);
             a.email = found.email;
             a.plan = found.plan;
             a.org = found.org;
-            a.separate = dir.is_some();
-            let (id, name, again) = match shared.take_sign_in(target.as_deref(), a, found.credential, said, |id| ops.lock().unwrap().take(op, id)) {
+            a.separate = dir.is_some() || browser;
+            let (id, name, again) = match shared.take_sign_in(aimed.as_deref(), a, found.credential, said, |id| ops.lock().unwrap().take(op, id)) {
                 Ok(Some(taken)) => {
                     // (A separate sign-in for the same account begun before
                     // this one, still in play: superseded, and ended, never
@@ -1403,7 +1499,7 @@ impl Hub {
             let discard = discard.clone();
             std::thread::spawn(move || {
                 let said = |unsaved| {
-                    let kept = Kept { id: id.clone(), name: name.clone(), again, quit_agy, unsaved };
+                    let kept = Kept { id: id.clone(), name: name.clone(), again, quit_agy, unsaved, instead_of: instead_of.clone() };
                     proxy.send(Msg::Taken(Taken { op, target: target.clone(), outcome: Ok(kept) }));
                 };
                 keep_taken(&shared, &id, || discard(&dir), said, || std::thread::sleep(Duration::from_secs(30)));
@@ -1481,6 +1577,10 @@ impl Hub {
                 if let Some(p) = provider {
                     self.import_local(p, Some(id));
                 }
+            }
+            Act::SignInSeparately(p, target) => {
+                self.open_tab(Some(Tab::Accounts));
+                self.sign_in_separately(p, target);
             }
             Act::CancelSignIn => {
                 // (What the footer says is under way, Cancel Sign-In beside
@@ -1735,6 +1835,12 @@ impl Hub {
                     Ok(k) => {
                         let latest = self.ops.lock().unwrap().latest_for(op, &k.id);
                         if latest {
+                            // (Not the account Sign In Again was chosen
+                            // for: said whole, once, with what to do.)
+                            if let Some((wanted, was, is)) = k.instead_of.as_ref().filter(|_| k.unsaved.is_none()) {
+                                let n = self.import_failed.as_ref().map_or(1, |(n, _)| n + 1);
+                                self.import_failed = Some((n, crate::browser::another_said((wanted, was), is, &k.name, k.again)));
+                            }
                             match &k.unsaved {
                                 None => self.signed_in(&k.id, &k.name, k.again, k.quit_agy),
                                 Some(e) => {
@@ -1754,6 +1860,10 @@ impl Hub {
                     }
                 }
             }
+            Msg::SignInPage(token, page) => match self.waiting.as_mut().filter(|w| Arc::ptr_eq(&w.cancel, &token)) {
+                Some(w) => w.page = Some(page),
+                None => return,
+            },
             Msg::Command(command) => self.command(&command),
             Msg::Act(act) => return self.act(act),
             Msg::Restart => {
@@ -1795,7 +1905,11 @@ impl Hub {
             // the copy started, `hand_over`).
             Msg::HandedOver => {
                 self.open.hand_over_rest();
-                self.waiting = None;
+                // (One waited for in the browser is this copy's alone, its
+                // port with it: ended, to be begun again in the next.)
+                if let Some(w) = self.waiting.take().filter(|w| w.browser) {
+                    w.cancel.cancel();
+                }
                 self.held.reads.clear();
             }
             Msg::CloseWindows => {
@@ -1852,6 +1966,12 @@ fn add_menu(whose: &str, busy: bool) -> Menu {
     let mut menu = Menu::new("Accounts");
     for p in PROVIDERS {
         menu = menu.item(format!("Add {whose} {} Sign-In", p.client()), format!("import:{}", p.key())).enabled(!busy);
+    }
+    // (A sign-in of the pool's own, made in the browser: any account,
+    // whichever one its client is signed in as.)
+    menu = menu.separator();
+    for p in PROVIDERS {
+        menu = menu.item(olo_kit::tr!("Sign In to {} Separately…", p.client()).to_string(), format!("separate:{}", p.key())).enabled(!busy);
     }
     menu
 }
@@ -3200,6 +3320,10 @@ impl PoolWindow {
             .enabled(loaded)
             .close_item();
         let mut accounts = add_menu(&self.of.places(), self.signing_in() || !runs);
+        // (The page of the sign-in waited for, for another browser or a
+        // private window: the one it opened in is signed in as one
+        // account, and this may be for another.)
+        accounts = accounts.item("Copy Sign-In Link", "copy-sign-in-link").enabled(self.told.waiting.as_ref().is_some_and(|w| w.page.is_some()));
         if self.of.host.is_some() {
             accounts = accounts.separator().item("Sync from Desktop…", "sync").enabled(runs && loaded);
         }
@@ -3243,6 +3367,8 @@ impl PoolWindow {
             .item("Claim Banked Reset…", "reset")
             .enabled(a.credit().is_some() && a.kept_on.is_none())
             .separator()
+            .item("Sign In Again…", "sign-in-browser")
+            .enabled(!busy)
             .item(format!("Use {whose} {} Sign-In", a.provider.client()), "sign-in")
             .enabled(!busy)
             .separator()
@@ -3267,6 +3393,7 @@ impl PoolWindow {
             }
             "refresh" => self.act(Act::Refresh(Some(a.id))),
             "sign-in" => self.act(Act::SignIn(a.id)),
+            "sign-in-browser" => self.act(Act::SignInSeparately(a.provider, Some(a.id))),
             "remove" => self.removing_account = Some(a.id),
             "reset" => self.resetting_credit = Some(a.id),
             _ => {}
@@ -3481,8 +3608,16 @@ impl PoolWindow {
         // never hides it, nor its Cancel's (Astra's review, #32; Neon's,
         // #9), said where the time goes, `footer_reading`.)
         let importing = self.told.importing;
-        let note: Option<Note> =
-            if importing.is_some() { None } else { self.told.note.clone().or_else(|| self.told.waiting.as_ref().map(|(provider, _, until)| Note::waiting(*provider, &left(*until, Instant::now())))) };
+        let note: Option<Note> = if importing.is_some() {
+            None
+        } else {
+            self.told.note.clone().or_else(|| {
+                self.told.waiting.as_ref().map(|w| {
+                    let left = left(w.until, Instant::now());
+                    if w.browser { Note::waiting_in_browser(w.provider, &left) } else { Note::waiting(w.provider, &left) }
+                })
+            })
+        };
         let sel_owned = sel_id.map(str::to_owned);
         let can_edit = sel_owned.is_some();
         let has_accounts = pool.saved.accounts.iter().any(|a| a.provider.is_served());
@@ -3751,16 +3886,23 @@ impl PoolWindow {
         }
 
         let line1 = if signs_in {
-            // (The sign-in the client has on the pool's computer, taken for
-            // this account: signed in there again first, as its tip says.
-            // Not while another sign-in is under way: one at a time, Cancel
-            // Sign-In in Add Account…'s place. Opus's review, 2026-11-28.)
-            let how = olo_kit::tr!("Sign in to {} on {} as this account first: this takes that sign-in.", account.provider.client(), self.of.place());
+            // (A sign-in of the pool's own for this account, made in the
+            // browser: whatever its client is signed in as on the pool's
+            // computer, which the row's menu still takes. It took that
+            // one alone, and ten accounts kept on a host each wanted the
+            // client signed in as it first: Ben, 2026-12-01. Not while
+            // another sign-in is under way: one at a time, Cancel Sign-In
+            // in Add Account…'s place. Opus's review, 2026-11-28.)
+            let client = account.provider.client();
+            let how = match &self.of.host {
+                None => olo_kit::tr!("Opens {}’s sign-in page in your browser. The sign-in is this Token Pool’s own.", client),
+                Some(host) => olo_kit::tr!("Opens {}’s sign-in page in your browser. The sign-in goes to {}’s Token Pool.", client, host),
+            };
             let btn = Button::new("Sign In Again")
                 .id(format!("pool-signin-{}", account.id))
                 .min_width(wide)
                 .enabled(!self.signing_in() && self.told.service.stands == Stands::Running)
-                .on_click(cx.msg::<ClickEvent>(WinMsg::Do(Act::SignIn(account.id.clone()))));
+                .on_click(cx.msg::<ClickEvent>(WinMsg::Do(Act::SignInSeparately(account.provider, Some(account.id.clone())))));
             let btn = olo_kit::tip::on(btn.into_element(), format!("pool-signin-tip-{}", account.id), how.to_string());
             div().w_full().h(px(m::CONTROL_HEIGHT)).flex().flex_row().items_center().justify_between().gap(px(m::SPACING)).child(title_group).child(btn)
         } else {
@@ -3793,14 +3935,9 @@ impl PoolWindow {
         }
         if let Some(keeper) = &kept_on {
             // (What became of it, and how it comes back: once, here.)
-            let client = account.provider.client();
             let said = match &self.of.host {
-                None => {
-                    olo_kit::tr!("Synced to {}, whose Token Pool keeps this sign-in now. To use the account here too, sign in to {} on this computer again, then choose Sign In Again.", keeper, client)
-                }
-                Some(host) => {
-                    olo_kit::tr!("Moved to {}, whose Token Pool keeps this sign-in now. To use the account on {} too, sign in to {} there again, then choose Sign In Again.", keeper, host, client)
-                }
+                None => olo_kit::tr!("Synced to {}, whose Token Pool keeps this sign-in now. To use the account here too, choose Sign In Again.", keeper),
+                Some(host) => olo_kit::tr!("Moved to {}, whose Token Pool keeps this sign-in now. To use the account on {} too, choose Sign In Again.", keeper, host),
             };
             body = body.child(StringView::new(said).size(style::SMALL_SIZE).color(sec).wrap(true));
             line(None);
@@ -4818,10 +4955,13 @@ impl View for PoolWindow {
                 menu::context_menu(cx, m, pos, chosen);
                 return;
             }
-            // (Add Account…'s menu: a client's sign-in.)
+            // (Add Account…'s menu: a client's sign-in, or one made in the
+            // browser.)
             WinMsg::Account(id, command) if id.is_empty() => {
                 if let Some(p) = command.strip_prefix("import:").and_then(Provider::parse) {
                     self.act(Act::Add(p));
+                } else if let Some(p) = command.strip_prefix("separate:").and_then(Provider::parse) {
+                    self.act(Act::SignInSeparately(p, None));
                 }
             }
             WinMsg::Account(id, command) => self.account_command(&id, &command, cx),
@@ -4884,10 +5024,17 @@ impl View for PoolWindow {
                 self.switch_tab(Tab::Service, cx);
                 cx.invalidate();
             }
-            // (The Accounts menu's: a client's sign-in.)
-            _ => match name.strip_prefix("import:").and_then(Provider::parse) {
-                Some(p) => self.act(Act::Add(p)),
-                None => return false,
+            "copy-sign-in-link" => {
+                if let Some(page) = self.told.waiting.as_ref().and_then(|w| w.page.clone()) {
+                    olo_kit::clipboard::write(olo_kit::ClipboardItem::new_string(page));
+                }
+            }
+            // (The Accounts menu's: a client's sign-in, or one made in the
+            // browser.)
+            _ => match (name.strip_prefix("import:").and_then(Provider::parse), name.strip_prefix("separate:").and_then(Provider::parse)) {
+                (Some(p), _) => self.act(Act::Add(p)),
+                (None, Some(p)) => self.act(Act::SignInSeparately(p, None)),
+                (None, None) => return false,
             },
         }
         true
@@ -5755,7 +5902,14 @@ mod tests {
     /// for one signed in again alike.
     #[test]
     fn only_the_sign_in_waited_for_is_taken() {
-        let wait = |target: Option<&str>| Waiting { provider: Provider::Antigravity, target: target.map(str::to_owned), cancel: Arc::default(), until: Instant::now() + SIGN_IN_WAIT };
+        let wait = |target: Option<&str>| Waiting {
+            provider: Provider::Antigravity,
+            target: target.map(str::to_owned),
+            cancel: Arc::default(),
+            until: Instant::now() + SIGN_IN_WAIT,
+            browser: false,
+            page: None,
+        };
         let current = |w: &Option<Waiting>| w.as_ref().map(|w| w.cancel.clone());
         // Sign In Again in Terminal… for "acc-a": its result taken.
         let mut waiting = Some(wait(Some("acc-a")));
@@ -5974,7 +6128,7 @@ mod tests {
     /// "Opening…" for ever).
     #[test]
     fn sign_ins_wait_in_order_for_the_accounts() {
-        let read = |op: u64| Read { found: Err(format!("{op}")), target: None, op, separate: None, unlocked: false, resumed: false };
+        let read = |op: u64| Read { found: Err(format!("{op}")), target: None, op, separate: None, unlocked: false, resumed: false, browser: false };
         let mut held = Held::default();
         held.hold(read(1), 3);
         held.hold(read(2), 3);

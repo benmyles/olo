@@ -713,6 +713,14 @@ impl Notifications {
                 kept = true;
             }
         }
+        // One that says how far a job has come (a progress note, not
+        // kept): nobody will finish it or take it down now, and one that
+        // stays until its job ends would stay for good. It goes with its
+        // program (Slack's download as it goes, its Chrome quit).
+        let unfinished: Vec<u32> = self.cards.iter().map(|c| &c.note).filter(|n| ids.contains(&n.id) && n.transient && n.kind == server::Kind::Progress).map(|n| n.id).collect();
+        for id in unfinished {
+            self.take(id);
+        }
         // (On screen still: its buttons can't do anything now, but for
         // those that run something of their own (`x-olo-runs`:
         // Screenshot's Copy and Delete, its picture saved and its program

@@ -100,7 +100,14 @@ pub fn of(p: &Pool, paused: &[Provider], paces: &Paces, pid: u32) -> PoolMeters 
             name: a.name.clone(),
             provider: provider(a.provider).into(),
             enabled: a.enabled,
-            signed_out: a.signed_out.clone(),
+            // (One whose sign-in another computer's pool keeps is no use
+            // here until it is signed in here again: said as signed out,
+            // its quota no longer counted as this pool's. Deskbar's
+            // meters showed what was left of ten accounts this pool
+            // couldn't use, read before they went: Ben, 2026-12-01, "the
+            // token pool deskbar widgets still show quota as if they
+            // know".)
+            signed_out: a.signed_out.clone().or_else(|| a.kept_on.as_ref().map(|_| "its sign-in is kept on another computer".to_owned())),
             // (What holds it up, its buckets' refusals with the rest: one
             // shared by every model holds every request.)
             blocked_until: a.cooldown_until.into_iter().chain(a.bucket_refusals.values().filter(|r| r.models.is_empty()).map(|r| r.until)).max(),
@@ -241,5 +248,24 @@ mod tests {
         // (What a widget makes of it.)
         let a = olo_protocol::pool::availability(&m, "claude", Some("5-hour"), false, 1_000).unwrap();
         assert!((a.left - 0.7).abs() < 1e-9);
+    }
+
+    /// An account whose sign-in another computer's pool keeps is no quota
+    /// of this pool's: a widget counts what the accounts usable here have
+    /// left, and says the other as signed out, whatever was last read of
+    /// it. (Deskbar showed what ten accounts had left that this pool
+    /// could no longer use.)
+    #[test]
+    fn an_account_kept_elsewhere_is_no_quota_here() {
+        let mut p = Pool::default();
+        let here = account(30.0);
+        let mut away = account(10.0);
+        (away.id, away.name, away.kept_on) = ("away".into(), "Away".into(), Some("host-1".into()));
+        p.saved.accounts.extend([here, away]);
+        let m = of(&p, &[], &Paces::default(), 1);
+        let a = olo_protocol::pool::availability(&m, "claude", Some("5-hour"), false, 1_000).unwrap();
+        assert!((a.left - 0.7).abs() < 1e-9 && (a.whole - 1.0).abs() < 1e-9, "{} of {}", a.left, a.whole);
+        let away = a.accounts.iter().find(|c| c.name == "Away").unwrap();
+        assert_eq!((away.out.as_deref(), away.counted, away.left), (Some("signed out"), false, None));
     }
 }

@@ -367,6 +367,20 @@ pub(crate) fn is_parentless_alert(w: &WindowElement) -> bool {
     t.parent().is_none() && compositor::with_states(t.wl_surface(), |s| s.data_map.get::<XdgToplevelSurfaceData>().is_some_and(|d| d.lock().unwrap().dialog_hint == ToplevelDialogHint::Modal))
 }
 
+/// An alert or a confirmation: a modal xdg-dialog (the kit's
+/// `WindowOptions::alert`, a toolkit's message box), naming a parent or
+/// not. The one kind of window kept over others without being asked
+/// (`keep_alerts_above`): a question hidden under a tile leaves its app
+/// answering nothing, with nothing to say why.
+pub(crate) fn is_alert(w: &WindowElement) -> bool {
+    use smithay::wayland::{
+        compositor,
+        shell::xdg::{XdgToplevelSurfaceData, dialog::ToplevelDialogHint},
+    };
+    let WindowSurface::Wayland(t) = w.0.underlying_surface();
+    compositor::with_states(t.wl_surface(), |s| s.data_map.get::<XdgToplevelSurfaceData>().is_some_and(|d| d.lock().unwrap().dialog_hint == ToplevelDialogHint::Modal))
+}
+
 /// The frame size `w` was asked for and hasn't drawn yet, if any.
 pub(super) fn size_on_the_way(w: &WindowElement) -> Option<Size<i32, Logical>> {
     let WindowSurface::Wayland(t) = w.0.underlying_surface();

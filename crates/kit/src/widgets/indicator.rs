@@ -43,7 +43,13 @@ pub const INDICATOR_GAP: f32 = 6.0;
 /// its towers were its ends, and it was a letter M to three reviews).
 /// Gaps are from box to box.
 fn box_of(mark: Mark) -> (f32, f32) {
-    if mark == Mark::Bridge { (MARK.0 + 2.0, MARK.1) } else { MARK }
+    match mark {
+        Mark::Bridge => (MARK.0 + 2.0, MARK.1),
+        // (A jar is taller than it is wide: as wide as the others, it
+        // was a tray with a handle.)
+        Mark::Jar => (MARK.0 - 2.0, MARK.1),
+        _ => MARK,
+    }
 }
 
 /// How much of the text's ink a mark that is off has, where a device

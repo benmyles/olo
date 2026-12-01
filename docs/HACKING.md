@@ -4900,8 +4900,8 @@ it.
   same pixels.
 - `widgets::Indicator::new(name, mark).on(bool).says(tip)`: a small
   mark that is on or off, for a status bar: what a thing has or
-  hasn't, at a glance (Rex's: Olo's typing helper, its bridge and the
-  skill for agents on a far host; Ben, 2026-11-23: "little icons in
+  hasn't, at a glance (Rex's: Olo's typing helper, its bridge, the
+  skill for agents and its Token Pool on a far host; Ben, 2026-11-23: "little icons in
   the status bar that are either in an on or off state"). A row of
   them is `widgets::indicators(marks, under_by)`, and a bar ends with
   the row. What three rounds of both design reviews settled:
@@ -5031,7 +5031,7 @@ it.
   `Mark` before it (`.mark(Mark::Terminal)`, `Mark::Pulse`: a small
   drawing in the name's colour, on whole device lines; a colour icon at
   this size is a smear at 1×; one device line to 2×; the other marks,
-  `Keyboard`, `Bridge` and `Book`, are an `Indicator`'s: below) and a count after
+  `Keyboard`, `Bridge`, `Book` and `Jar`, are an `Indicator`'s: below) and a count after
   it (`.count(n)`: a disc in the look's notice colour, "99+" over 99,
   nothing for none; `.waiting(n)` where what it counts waits for the
   person's answer, the disc in the orange an agent asking is marked with,
@@ -6624,12 +6624,24 @@ the processors' busy time over the run less the run's own processes'
 once counted and so never enforced the budget (DEVLOOP-2). It runs before
 a release, in the release's own checkout on this host and in the dev profile
 (`tools/publish-release.sh`'s step 1b, before the image is built) — never
-per item.
+per item. The run has an end of its own (four times the budget, twenty
+minutes at least): a test that leaves a process running keeps the run's
+output open and `jato test` reading it for good, and a release's run sat
+seven hours on one (2026-12-01: `title_service`'s service, left when a
+check failed before the line that ended it). Past it the run is stopped
+with everything it started (its own process group), and what was still
+running is named. **A test ends what it starts however it ends**: a
+guard whose `Drop` kills and waits for the child (`title_service.rs`'s
+`Service`), never a `kill` at the end of the happy path.
 
 **An item's run is `tools/dev/test-changed [BASE]`**: it maps what changed
 (the working tree, and the commits since BASE, default HEAD) to its
 packages and modules, runs those packages' fast tests, and the live tests
-of the modules that changed, saying what it ran and why. Live — a real
+of the modules that changed, saying what it ran and why: **each in one
+run for all the packages** (`jato test --no-fail-fast -p A -p B …`),
+never a run a package (each builds with its own features, so what they
+share was compiled fourteen times over, one after another: Ben,
+2026-12-01, "it should do all in parallel"). Live — a real
 server, helper, daemon or desktop, rendering, a codec, a machine-wide read
 — is marked out of a package's default run:
 
@@ -9138,8 +9150,19 @@ moved as the dot came and went), in the look's `Palette::unread`; the
 dot is an element of its own drawn over the tab (`dot_elements`: a disc
 made once for its device size, one texture pixel to a device pixel),
 so it fades without the tab drawn again: once read it eases out over
-`UNREAD_FADE` (5 s; app_server keeps drawing only while one fades,
-`keeps_awake`), then the tab shrinks back. `clear_on_focus`: app_server
+the person's fade (`desktop::unread_fade`, 5 s unless they say;
+app_server keeps drawing only while one fades, `keeps_awake`), then the
+tab shrinks back. **The fade is theirs to set** (Ben, 2026-12-01: "a
+setting where we can customize whether we want the red dots for unread
+windows/tabs to fade out or no[t] and also let the fade out seconds be
+customized"): Preferences ▸ Notifications ▸ Unread Dots, "Fade out once
+looked at, over" and its seconds (`Settings::unread_dot_fades`,
+`unread_dot_fade_seconds`, 1 to 120; `Settings::unread_dot_fade()` is
+the time, zero with fading off, when a dot goes the moment it is looked
+at). app_server takes it as the settings come (`set_unread_fade`, in
+`Desktop::apply_settings` and at its start) and every kit program as it
+follows the desktop's look (`widgets::strip::set_dot_fade`, in
+`theme::look`), so a window's tab and a tab inside it fade alike. `clear_on_focus`: app_server
 fades it as the window is activated (`set_activate`); without it the
 app says when. `WindowInfo::unread` tells agents. Apps say it with
 `olo_kit::unread` (`mark(cx, …)` its window, `mark_program`, `mark_app`
@@ -9148,8 +9171,15 @@ comes in while their window isn't in front, Slack's host for its
 window, OS Updates and Olo Doctor for theirs, each `clear_on_focus`.
 **A tab inside a window**: the kit's tab strip draws a tab's
 `StripTab::unread` as a red dot after its title (the title cut short
-for it), `Some(Some(since))` fading over `STRIP_DOT_FADE` once looked
-at (drawn again each frame only then, `dot_strength`). Terminal: a tab
+for it), `Some(Some(since))` fading over `strip::dot_fade()` once looked
+at (the same setting; drawn again each frame only then, `dot_strength`).
+Olo Rex Client: a tab's dot is its panes' and its children's
+(`BlockRuntime::unread`), and **the tab in front is seen whole**
+(`HubState::tab_seen`, at each draw of an active window: its own panes
+and every descendant's; only the pane with the keyboard was cleared, so
+a tab in front with two panes and children kept its dot for good: Ben,
+2026-12-01, "the tab has a red dot and it's not going away"). Terminal:
+a tab
 whose agent wants the person has it (`Tab::dot`), and its window's tab
 too; looked at (`Tab::look_at`), the tab's dot fades, and once no tab
 of the window wants attention its window's is let go (`unread_said`),
@@ -10053,14 +10083,17 @@ covered (`WindowMeta::covered`, `mark_covered`, from the stacking order
 just before drawing): not drawn and not under the pointer, but still in
 the space at the same place and size, so showing one is only raising it,
 and Deskbar, Twitcher and the overview have them as ever. Windows that
-float (`floats`, as for auto-tiling) show over the one in front
-(`keep_floating_over_focus`); a dialog (a window with a parent) is
-covered with its parent, and an app's own panel (no parent: StyledEdit's
-Find) while all its app's windows are, as BeOS's floating app feel did;
-an app of only panels (DeskCalc) always shows, and so does an alert that
-names no window (`is_parentless_alert`: Passwords' passkey question
-while Chrome is in front, an app's "Save changes?" asked from Deskbar),
-which asks the person something whichever window shows. `WindowInfo::covered`
+float (`floats`, as for auto-tiling) are where the stacking order has
+them, like any window: in front when opened, clicked or chosen, behind
+Focus's window once that is clicked. Nothing is kept over it but an
+alert (`keep_alerts_over_focus`; below, "Nothing is kept in front by
+itself"). A dialog (a window with a parent) is covered with its parent,
+and an app's own panel (no parent: StyledEdit's Find) while all its
+app's windows are, as BeOS's floating app feel did; an app of only
+panels (DeskCalc) is never covered, nor is an alert that names no
+window (`is_parentless_alert`: Passwords' passkey question while Chrome
+is in front, an app's "Save changes?" asked from Deskbar), which asks
+the person something whichever window shows. `WindowInfo::covered`
 says which are covered, for agents, and `WindowInfo::stack` (in
 `list_windows`, for windows on screen) where each is in the stacking
 order, 0 the front: a window is in front on its display when none there
@@ -10444,17 +10477,33 @@ Preferences ▸ Windows' Apps That Always Float to tile them again). An
 xdg-dialog alone doesn't make a window float (nor keep it out of its
 app's tab group, `groups::is_dialog`): GTK 4 gives every toplevel one,
 its main windows too, which then floated over the tiles and never
-grouped. Floating windows stay in front of the tiles, and of the
-window Focus shows (`keep_floating_above`, `keep_floating_over_focus`),
-and among themselves stack as windows do: the one clicked or activated
-comes to the front of them, one that opens starts at the very top, and
-a tile activated takes the keyboard with the floats still over it. Both
-run wherever a window is raised (`focus_window`) and as the tiles are
-laid out; when one is under a tile they raise every float, bottom
-first, so their order among themselves stays (raising only those
-under a tile put one over the float brought forward last, again and
-again: Ben's "one of them keeps itself on top and i can't go to the
-other floating one"). Anyone can float or tile a window by hand: the
+grouped.
+
+**Nothing is kept in front by itself** (Ben, 2026-12-01: "completely
+get rid of the behavior of always keeping a floating window on top …
+no window other than an alert or confirmation type thing should stay on
+top"; "always on top should remain for doing it explicitly but we
+shouldn't do it automatically"). A floating window stacks as any window
+does: it opens in front, the one clicked or activated comes to the
+front, and a tile clicked comes in front of it. (Until then every
+floating window was raised over every tile, and over Focus's window,
+each time any window was activated: a settings panel left open sat over
+every app for good, and a floating main window let nothing under it be
+reached; Ben's "i couldn't go to another app".) What does stay in front:
+an alert (a modal dialog, `groups::is_alert`: a question waits for its
+answer where it can be seen) over the tiles and over Focus's window
+(`keep_alerts_above`, `keep_alerts_over_focus`, run wherever a window is
+raised, `focus_window`, and as the tiles are laid out; every alert is
+raised when one is under a tile, bottom first, so their order among
+themselves stays); a window over its parent, and an alert that names no
+window over its app's windows (`keep_children_above`); and what the
+person keeps there by hand: the window menu's Always on Top
+(`keep_on_top_above`, `{"type":"set_on_top","id":N,"on":true}`) and
+picture in picture. `tools/dev/float-check` tries all of it in a
+headless session: a floating window clicked is in front, a tile clicked
+comes in front of it, the same in Focus, Always on Top holds until it is
+turned off, and an alert stays over its own window and over another tile
+brought forward. Anyone can float or tile a window by hand: the
 window menu (its tab right-clicked) where auto-tiling or Focus is the
 mode, Float Window ▸ Just This Time or Always (for its app, checked
 while the app floats always), Float Window Group for one in a group,
@@ -13351,6 +13400,27 @@ A card that is awake with its driver never powering it down says so
 word, "Runtime D3 status" in `/proc/driver/nvidia/gpus/PCI/power`
 (`gpu_tuning::runtime_d3_said`, `kept_awake_by_driver`), which reading
 doesn't wake.
+
+**Power down NVIDIA graphics when idle** (a check box in the mode's
+box, for a computer with NVIDIA's own driver; Ben, 2026-12-01: "there
+should be an option/checkbox in power prefs adaptive performance box
+for choosing whether or not to force nvidia driver to power down when
+idle"). It is the computer's, not a mode's (`Plan::nvidia_sleeps`: a
+mode's Restore Defaults leaves it), and an option of the driver's
+module, read as the module loads: Apply… hands it to `olo-gpu-tune
+set` with the rest, which keeps `/etc/modprobe.d/olo-nvidia-idle.conf`
+(`gpu_tuning::keep_nvidia_idle`: `options nvidia
+NVreg_DynamicPowerManagement=0x02`, the driver's "fine-grained"; taken
+away when unchecked, and never written where it was never chosen). So
+it is in force from the next start, and the line under the box says
+which of five things is true, from the driver's own words
+(`NvidiaIdle`: what `/proc/driver/nvidia/gpus/PCI/power` says and what
+`/sys/module/nvidia/parameters` holds, neither of which wakes the
+card): in force; restart to turn it on; restart to turn it off; the
+driver was told to and can't on this computer ("Not supported");
+or another file sets the option, which Olo leaves alone.
+`OLO_POWER_DEMO_NVIDIA=default|restart|on|cant|off|own` is each for
+pictures.
 
 The processors' top speed is decided in one place (`gpu_tune.rs`,
 `top_for`): the person's for the mode, and 80% at most while the fan
@@ -18315,7 +18385,19 @@ so: the kernel's messages (`/dev/kmsg`, read as they come; root only, as
 or a hardware error, three within a minute (from before start only the
 last ten minutes'); and at start, BlueZ's adapter powered with its power
 off or the other way round (`Adapter::not_answering`), twice five
-seconds apart. Limited as Wi-Fi's resets are, apart from them; 15 s
+seconds apart. **And a transport that times out** (2026-12-01, the same
+controller): "Bluetooth: hci0: Failed to get mac access: (-62)", then
+for each frame "Timeout (500 ms) on tx completion", "Failed to send
+frame (-62)", "sending frame failed (-62)", ETIME where the first was
+ENODEV, and only as often as something was asked of it, every forty to
+sixty seconds. Neither was a sign (only `-19` was, and three within one
+minute), so nothing was reset for two hours and his phone "won't
+connect". Now a send that times out is a sign as one with no device is
+(not one that fails another way: busy, or shut down as the computer
+sleeps), as is the driver unable to reach the controller; each failure counts once (the
+kernel's own word for it, not the two lines its driver writes beside
+it); and three within three minutes say it has stopped (`WINDOW_US`,
+`stopped`). Limited as Wi-Fi's resets are, apart from them; 15 s
 after one it looks whether BlueZ has it on again, and says so in the
 report (`interface` "hci0"), which Olo Doctor tells the person of ("Olo
 fixed Bluetooth"). Doctor installs the healer on any machine with
@@ -19402,9 +19484,29 @@ with a second investigator who reproduced each on a private bus:
   given is said too (`Msg::RetryFailed`).
 `Profiles::unstick` looks at `Connected` itself just before
 (`Disconnect` on a phone that has connected meanwhile would drop it).
-Phone's demo has the two states for pictures (`OLO_PHONE_DEMO=away`,
-`=connecting`). Why the phone answered no page that morning isn't
-known (TODO).
+Phone's demo has the states for pictures (`OLO_PHONE_DEMO=away`,
+`=connecting`, `=refused`). Why the phone answered no page that morning
+isn't known (TODO).
+
+**A phone that refuses is not a phone out of reach** (Ben, 2026-12-01:
+"my phone won't connect again after being away overnight"; the window
+asked "Is it nearby, unlocked, with Bluetooth on?"). Bluetooth's answer
+tells them apart: a call nobody answers is `br-connection-page-timeout`
+("Host is down"), a call answered and turned down is
+`br-connection-refused` (`is_refused`). His had been refused at every
+try for two and a half days, the phone beside the computer. Refused
+three times running (`REFUSED_SAID`), or once after Try Again, the
+window says so and what to do on the phone, where the fix is: "“Phone”
+isn’t taking this computer’s connection. On the phone, open its
+Bluetooth settings and tap this computer’s name there; if it isn’t
+listed, pair the two again." (`no_channel_says`, which has all of what
+is said of a phone whose messages can't be opened). Each answer is
+logged with how long Bluetooth took to give it ("said after 812 ms"):
+a refusal in a few milliseconds is this computer's own, one after most
+of a second the phone's. Why an iPhone turns a paired computer away
+isn't known yet (it isn't said to a program without root; the times
+will tell the next one apart). That morning had a second fault under
+it, the controller itself (the healer, below).
 
 **Connecting a phone is Preferences ▸ Phone**, three steps each seen to
 happen (phone.rs, `connect`; Ben: "make the pairing/setup process much
@@ -23045,6 +23147,27 @@ whatever the asker does next comes after it. Tested: é😀👍🏽 into
 StyledEdit, Chrome 156 and GTK's text editor (as keys, with
 `GTK_IM_MODULE=gtk-im-context-simple`).
 
+**A kit window that takes typing takes committed text too.** Every kit
+window's field is on for text-input-v3 while it has the keyboard, so
+what an input method commits comes to it as `TextInputEvent::Insert`
+(more than one byte of it; a single ASCII character comes as its key),
+which goes to the nearest element with `.on_text_input(…)` from what has
+the keyboard up (`WindowCx::to_text_input`), and nowhere when there is
+none: app_server has done its part and says so ("text put in a field").
+A view that takes keys for a terminal, an editor or a canvas implements
+`TextInput` **and attaches it** (`.on_text_input(cx.text_input())` on
+the element that has its `on_key_down`). Olo Rex Client's window had
+the implementation and not the attachment, so the picker's emoji, and
+all composed text, were dropped in every Rex pane while keys typed as
+ever (Ben, 2026-12-01: "using the emoji picker and selecting one
+doesn't insert it into a rex terminal"). `tools/dev/insert-check` tries
+it whole: a Rex server and a headless desktop of its own, a pane
+running `cat > FILE`, keys typed (the pane has the keyboard), then
+`insert_text` as the picker asks it, and the file must hold both lines.
+A typing key the element's own `on_key_down` takes must stop there
+(`stop_propagation`), or it is typed twice: once as the key, once as
+the text it types.
+
 **Pressing keys for someone** (`Request::PressKeys { keys }`, insert.rs
 `press_keys`): evdev codes pressed together and let go through the
 keyboard profile (`press_physical`, as a keyboard's go: ⌘→ is the
@@ -25273,7 +25396,28 @@ window is an app's, without Chrome's toolbar, and Chrome's bubble,
 anchored to the toolbar's hidden button at the window's corner, opened
 at its top left and over the display beside it (Ben, 2026-11-19;
 Chromium has since anchored it to the window's edge). Olo's notification
-is the download's there. A download Chrome holds there until the
+is the download's there, **from its start** (`Whose::shown`,
+`show_going`; Ben, 2026-12-01: "in slack when i click a download it
+works but there is no indication a download is happening"): as soon as
+Chrome knows its file, a progress note with the file's name,
+"Downloading: 3.1 of 10 MB" and a bar that fills (what has come alone,
+and no bar, where the server didn't say how big it is), with Cancel
+(`{cancel_download: ID}` to the extension, `chrome.downloads.cancel`).
+It stays while the download goes (sticky, silent, not kept in the
+history), is sent again only when what it says changed (twice a second
+at most, as the extension tells), and what the download ends as takes
+its place on the screen (Downloaded, with Open and Open in Tracker; why
+it failed). One the person puts away stays away (`NoteEvent::Closed`
+takes it out of `shown`); one cancelled goes; and one whose Chrome quits
+goes with the host: **Olo's notifications take down a progress note
+whose sender left the bus** (`Notifications::sender_gone`: transient and
+`Kind::Progress`), or a note that stays until its job ends would stay
+for good. The host's notes are in the person's language (it asks the
+window server for it once, `downloads::language`, having no window to
+have chosen it). `tools/dev/download-note-check` drives the host as the
+extension does, with no Chrome, in a session of its own: shown, filled,
+Cancel reaching the extension, Downloaded in its place, gone when the
+host goes. A download Chrome holds there until the
 person keeps or deletes it (its `danger`, not safe or accepted) is told
 of (`{held}`): Olo's notification says so, and Show Downloads opens
 Chrome's Downloads page (`{show_downloads}`), where that's done. (Not
@@ -25400,7 +25544,8 @@ start):
   `com.canonical.Unity.LauncherEntry` count for `olo-slack.desktop`,
   sent only when it changes (and again to a new host). Slack's Chrome's
   downloads show only their progress there (`downloads::SLACK`): the
-  count is Slack's.
+  count is Slack's. (Each is a notification as it goes: "Downloads",
+  above.)
 * **Links**: a link out of Slack that would open a tab (a click on a
   `target=_blank` link, a middle click, Ctrl and a click: `slack.js`; or
   `window.open`: background.js's `tabs.onCreated`, the tab taken back)
@@ -28869,21 +29014,71 @@ commands (Service ▸ `power`, `restart`), `olo-pool --off | --on |
 --restart`, and askings on the pool's socket (`host::Ask::Power`,
 `Restart`).
 
-**One way to add an account: this computer's own sign-in** (Add
-Account… ▸ Add This Computer’s Claude Code / Codex). "Sign in
-separately" is gone (Ben: "add this computer's signed in account usually
-works but sign in separately doesn't. let's just get rid of sign in
-separately"): no menu, button or command begins one. A separate sign-in
-a version before left in play as it upgraded is still followed to its
-end or cancelled (`InPlay`, `Carried`, Cancel Sign-In), which is all
-that is left of it to run; the rest of its code (`signin.rs`,
-`import::begin_separate`) is inert and goes with POOL-AGY-2 (TODO).
-**Sign In Again** on an account reads this computer's sign-in for that
-account, and is refused where the client is signed in as someone else
+**Two ways to add an account or sign one in again.**
+
+*A sign-in of the pool's own, made in the browser* (Add Account… ▸ Sign
+In to Claude Code / Codex Separately…; **Sign In Again** on a row and
+in its menu). Ben, 2026-12-01: "i need to still be able to sign in to
+and add accounts separate from the one signed in on the host/desktop. i
+just need you to make it work reliably for both claude and codex", and
+"make sure this will work if i'm signing in an account on the remote rex
+host from the rex app on my desktop as well as if i'm signing in one for
+my desktop pool". It is the provider's own authorization-code flow with
+PKCE, done natively (`olo_token_pool::websignin`): a listener on this
+computer's loopback, the provider's page opened in the person's browser
+(`olo_xdg::open`; Claude's with the row's email filled in,
+`login_hint`), the code that comes back exchanged for the sign-in
+(`upstream::exchange`), and the account's email, plan and organization
+read with it. It runs in the window's process, on the computer the
+person sits at, where the browser is: for this computer's pool the
+Hub takes it in (`Hub::sign_in_separately`, then as any sign-in read:
+`Msg::SignedIn`, `adopt`); for a Rex host's pool Olo Rex Client's task
+makes it here and gives it to the host's pool over the connection it
+has (`pool::Task::sign_in_separately`, then `Ask::Take` with
+`Synced::for_id` naming the row it was made for), so nothing on the
+host needs a browser. While it waits the footer says "Sign in to Claude
+Code in your browser… 9:41 left" with Cancel Sign-In (ten minutes,
+`browser::WAIT`), and Accounts ▸ Copy Sign-In Link copies the page's
+address for another browser or a private window. One at a time: another
+begun takes its place (Codex's listener is its client's fixed port 1455,
+and a second asks the first to let it go). What comes back is taken as
+the account it *is* (its provider and email, in whatever case; else a
+new account), never written over another account's row: where Sign In
+Again was chosen for one account and the browser was signed in as
+another, that other is signed in or added, and a stop alert says so and
+what to do (`browser::another_said`). Its request shapes are the
+clients' own, read from them (AGENT-NOTES, "The providers' sign-in
+flows"); a test runs both providers' flows against a fake provider that
+checks the verifier against the challenge.
+
+It replaces the separate sign-in of before, which ran the client's own
+`login` in Terminal and watched for the file it wrote (Ben: "add this
+computer's signed in account usually works but sign in separately
+doesn't"), removed in update 10. One of those a version before left in
+play as it upgraded is still followed to its end or cancelled (`InPlay`,
+`Carried`, Cancel Sign-In); the rest of that code (`signin.rs`'s
+launcher, `import::begin_separate`) is inert and goes with POOL-AGY-2
+(TODO).
+
+*The client's own sign-in on the pool's computer* (Add Account… ▸ Add
+This Computer’s Claude Code / Codex Sign-In; a row's menu ▸ Use This
+Computer’s … Sign-In): read where the client keeps it, and refused
+where the client is signed in as someone else than the row asked for
 (`Shared::take_sign_in`: "Claude Code is signed in as b@…, not as a@…"):
 it was written over the account asked for, which then showed one
 account while it spent another's quota, and with the other in the pool
 too, two rows renewed one sign-in and the provider ended it.
+
+**A sign-in lives in one pool.** A provider gives a sign-in one refresh
+token and spends it at each renewal, so a sign-in copied into two pools
+dies in one of them at the next renewal: Sync from Desktop… *moves*
+accounts to a host (their rows here say "Kept on HOST"), and an account
+wanted in both pools is signed in once for each, which Sign In Again
+makes one click and a browser page. An account kept on another computer
+is no quota here: the pool's meters say it signed out
+(`meters::of`), so Deskbar's widget doesn't count its last known
+windows (Ben, 2026-12-01: "they're logged out on my desktop and yet the
+token pool deskbar widgets still show quota as if they know").
 
 Several Claude and ChatGPT subscriptions shared by Claude Code and Codex
 on this computer, the way Token Pooler's Local mode does it on macOS
@@ -31297,8 +31492,9 @@ palettes and an importer of theme files), and with "Auto Approve" and
   Preferences ▸ Terminal: Preferences ▸ Rex is in two tabs (Ben,
   2026-11-24: "all the different rex prefs and settings and stuff has
   got really confusing and disorganized"): **General**, the
-  notifications, what Keep It Going says (`keep_going_says`, with Use
-  Default, as Terminal's), and typing on hosts (Show typing immediately,
+  notifications and typing on hosts (what Keep It Going says was here
+  until 2026-12-01: it is Olo Rex Client's own Agents ▸ Settings… now,
+  with the rest of its rule, below) (Show typing immediately,
   `show_typing_at_once`; Olo's typing helper, `typing_helper`), each
   found there alone (Rex's Settings menu had the two typing items too);
   **Hosts**, the list and each one's permissions, the tab theirs alone
@@ -31393,6 +31589,83 @@ them the profile's keys): the clipboard; its text; the pane; closing
 it, alone and last. Keep It Going and Auto Approve are there for a
 pane an agent runs in.
 
+**Keep It Going's rule and its settings (Agents ▸ Settings…)** (Ben,
+2026-12-01: "enhance keep it going a bit, by adding some prefs for it:
+move the olo rex client prefs for "Keep It Going" to be in a new Agents
+-> Settings..."; he had first asked for a second feature, Keep Alive,
+and saw the two "will conflict"). The window (`WinRole::AgentSettings`,
+`panels::render_agent_settings_panel`, `agent.settings`; a dialog that
+fits what it shows) has the message (with Use Default), **Send after**
+(minutes of quiet), **In a row, at most** (3), **In a session, at most**
+(25) and **On for every agent, and the agents they start**. They are the
+desktop's (`RexSettings::keep_going_says`, `keep_going_after_minutes`,
+`keep_going_in_a_row`, `keep_going_a_session`, `keep_going_every_agent`;
+`REX_KEEP_GOING_*`), followed live by every Olo Rex Client
+(`hub::going`, `RexHubInner::follow_going`: each pane's timer is set
+again by them); the message typed there is in force 0.7 s after typing
+pauses and written once (`RexHub::set_going_says`, `GOING_SETTLES`:
+written at every key, each half-typed message was in force for a
+moment, and the writes raced). The default message is "If you have any
+remaining work please continue, otherwise stand by for further
+instructions." (settings that still hold the one before it, "Please
+keep going until everything is complete and verified.", are given the
+new one as they are read: `REX_KEEP_GOING_SAID_BEFORE`). The rule
+(`agent::Watch::due`, `Going`):
+
+- *Quiet* is the pane's screen unchanged, its agent's turn over and its
+  own prompt showing, for the minutes set. The message is typed then,
+  and the quiet starts again from it.
+- *In a row* is the agent not seen working after it: "treat it as the
+  agent going idle again within the next number of minutes of
+  inactivity … the idea is just to detect whether or not an agent
+  actually does any real work after getting the message". An agent seen
+  Working later than one quiet after the last message did work for it,
+  and the count starts again (`Watch::idle_since_said`); one that only
+  answered, or did nothing, counts one more, and at the most set nothing
+  more is said until it works or the person types. Each is still waited
+  for the whole quiet.
+- *In a session* is every message to that agent in that pane since Rex
+  began looking at it (another agent in the pane, or Keep It Going
+  turned on again, starts it again: `Watch::begin_again`). It replaced
+  "at most once an hour".
+- *Never after the person's own words*: the person typing in the pane
+  ends the row and marks a draft (`Watch::typed`, `draft`), and nothing
+  is typed while the agent's field isn't empty after it
+  (`olo_agent_screen::field_empty`; the field alone can't decide it:
+  Claude Code's dim suggestion in an empty field reads as words).
+- *Every agent* (`hub::going_every`, `RexHubInner::going_by_default`):
+  every pane an agent runs in has it on as the agent is first seen
+  there, the children's tabs too, never a minder's; `Help::decided` says
+  it was decided for that agent, so what the person turns off stays off,
+  and `Help::by_default` that the setting alone turned it on, which goes
+  off again with the setting or when the agent leaves.
+
+A row's tip in Activity says when it has stopped ("Keep It Going: said
+3 times in a row, waiting for the agent to work"; `RexHub::rested`).
+Terminal's own Keep It Going (below, "at most once an hour") is as it
+was.
+
+**What a pane has on is kept on its host** (Ben, 2026-12-01: "the auto
+approve and keep it going options per agent that state should be stored
+on the rex host side so that it persists across olo rex client
+restarts"; `hub::kept_panes`). It was this program's alone: kept over an
+upgrade, lost with every other start. Now a file in Olo's state folder
+on the host the pane is on (`~/.local/state/olo/rex-panes.json`, or
+under `XDG_STATE_HOME`: `{"panes": {"SESSION BLOCK": {keep_going,
+auto_approve, decided, by_default, seen}}}`), read once as Rex connects
+(`read_kept_panes`: one `cat` over the SSH connection it has; this
+computer's own server's is this computer's file) and written a second
+after a choice changes, whole, to a new file renamed into place
+(`keep_panes`; never before it was read, which would put an empty one
+over what was kept). What is read is taken for the panes this window has
+no word of its own for, or only the every-agent setting's; a question
+the person stopped (`Help::theirs`) isn't kept; a pane not seen for two
+weeks is forgotten (not one merely absent at a look: a session's panes
+aren't there while it is being connected to). Two Olo Rex Clients on one
+host: the last to change a choice writes what it has. A host reached
+another way than over SSH has no file (nothing is run there), nor has
+the demo or a test.
+
 **Keep It Going and Auto Approve** (Ben, 2026-11-24: "did we already add
 the support for auto approve + keep it going for all the coding
 harnesses in our olo rex?"; "make sure those options show when right
@@ -31402,7 +31675,8 @@ screen as Terminal does (`olo_agent_screen`, the crate both share:
 which program is an agent, what it is doing, the question Auto Approve
 may answer, the prompt Keep It Going may speak into, and the times).
 Each is on or off per pane (`agent::Help`, kept by the pane's key in
-the hub and over an upgrade in `SavedAppState::help`), from the Agents
+the hub, over an upgrade in `SavedAppState::help`, and on the pane's own
+host, below), from the Agents
 menu (the pane with the keyboard), the pane's context menu and the
 tab's (`tab_agent_panes`: each of its panes that runs an agent or has
 either on, named in a tab of several panes, "Auto Approve in
@@ -31420,13 +31694,14 @@ its interpreter, so a shell never is one), what it is doing, and a
 question it asks. `agent::Watch` decides, and one timer per pane waits
 for the next thing (`next`): the question's answer
 (`AUTO_APPROVE_AFTER`, `OLO_REX_AUTO_APPROVE_SECS` in a test), or the
-end of Keep It Going's quiet (two minutes, `OLO_REX_KEEP_GOING_SECS`;
-at most once an hour). When it goes the screen is read again (`due`):
+end of Keep It Going's quiet (`Going::quiet`, the person's setting, four
+minutes unless they say; `OLO_REX_KEEP_GOING_SECS` in a test). When it
+goes the screen is read again (`due`):
 Return for the same question still asked with its yes for this once
 under the mark (any permission question, whatever its shape: Terminal's
 "Auto Approve", above; `Do::Down` first where that yes is further down,
 then Return once the mark is seen on it), or the
-message (Settings ▸ Keep It Going's) then Return 150 ms later into the
+message (Agents ▸ Settings…) then Return 150 ms later into the
 agent's own prompt, its turn over, never into a chooser. Typing in the
 pane, or Stop in the countdown over its screen's top right, makes the
 question the person's (`Help::theirs`, kept). **Typing is keys and
@@ -31504,11 +31779,16 @@ skills little icons in the status bar that are either in an on or off
 state not the weird popover": it had been a sentence in the host's tip
 in the sidebar, which says "Connected" again). At the status bar's far
 end, for the far host of the pane typed into (one reached over SSH,
-while it is connected; none for this computer), three of the kit's
+while it is connected; none for this computer), four of the kit's
 `Indicator`s: a keyboard (Olo's typing helper: on while this
 connection goes through it), a bridge (Olo's bridge: on where
 something is granted to the host here), an
-open book (Olo's skill for agents: on where it is on the host), in
+open book (Olo's skill for agents: on where it is on the host), and a
+jar (the host's Token Pool: on while its service runs and is turned
+on; Ben, 2026-12-01: "a status icon in rex for token pool in the bottom
+right that shows when it's active and clicking it opens the rex host's
+token pool"; `Mark::Jar`, the app's own icon in lines: a solid lid
+narrower than the jar, two coins in it), in
 the kit's row of them (`widgets::indicators`, its tips clear of the
 bar's rule). Each says how it stands in its tip, and what to do where
 it is off ("Olo’s bridge isn’t on “far”. To install it, choose Agents
@@ -31519,7 +31799,44 @@ asked of the host with one command over SSH after it connects, and
 again a few seconds after either is installed from the Agents menu
 (`bridge::PRESENT`, `hub::look_at_what_the_host_has`: the files the
 two install scripts put in the account's home there; a test runs the
-scripts and the question in a scratch home).
+scripts and the question in a scratch home). The pool's mark is what
+the host itself last said of it (`HubState::pools`, `pool::probe`):
+asked once as the host connects, after the rest, and kept in step by
+the Host window and the pool's own window while they are open; never
+polled. A click on a mark opens where it is looked after: the Host
+window (the helper, the bridge), the Account window (the skill), the
+host's Token Pool window (`WinMsg::PoolOpen`, `pool::open`), which also
+asks the host again.
+
+**The skill, for each coding agent on the host** (Ben, 2026-12-01, of a
+Host window that said "Up to date" with Claude Code's path alone:
+"shouldn't there also be codex on there and agy too … this needs to
+make sure they're up to date and if they're not then have an Update
+button"). Claude Code reads the skill where Rex's script puts it
+(`~/.claude/skills/olo-rex-bridge`); Codex and Antigravity read its copy
+in `~/.agents/skills/olo-rex-bridge`, which the host's helper keeps the
+same, with the note each agent has in its own standing instructions
+(`olo-rex-link context`, `crates/agent-context`). The host is asked
+about all of it with the skill (`bridge::AGENTS_THERE`, one more command
+over SSH: which agents' folders are there, whether the copy is Olo's and
+the same as Claude Code's, what the helper says of each note, and
+whether the host's person turned the notes off), and
+`bridge::agents_there` reads it into one `SkillFor` an agent: `Current`,
+`Behind` (something of it missing or another Olo's), `NotThere` (the
+agent isn't on the host), `NeedsHelper` (no helper there that can put
+the copy and the note), `Theirs` (a skill of that name that isn't
+Olo's: left) or `Off`. One agent behind is the skill behind
+(`HostRuntime::skill_current`): put again as the host connects, and
+"Update available" with its Update button in the Host window where
+that didn't do it; the host is asked again after either. The Host
+window's Skill for agents section has a line for each agent in the
+path's place (`host_panel::skill_lines`: its name, how it stands, where
+it reads the skill), three columns each as wide as its widest word, the
+one to look at in the text's own ink. `OLO_REX_DEMO_AGENTS=current,
+behind,none` (a word for Claude Code, Codex and Antigravity: current,
+behind, none, helper, theirs, off) is each state for pictures. A test
+asks a scratch home's own shell as each piece is put, changed and taken
+away.
 
 **The Host window: everything of Olo's on a far host, in one place**
 (2026-11-23; Ben: "we also need like a manage host button or something
@@ -31772,7 +32089,11 @@ its drawing, `HubState::host_stands` what it shows).
 - *The demo* (`OLO_REX_DEMO=1`): a host with an SSH address stands as
   one reached so, and dev-box has a little of everything; the live
   lint opens the window on it (`OLO_REX_DEMO_OPEN=app.hosts,
-  host.manage:dev-box`), and pictures for a review come from there or
+  host.manage:dev-box`, and `agent.settings` for Agents ▸ Settings…;
+  `OLO_REX_DEMO_MARKS=off` has none of the status bar's marks on, and
+  `OLO_REX_DEMO_POOL=off`, `=stopped` or `=none` the demo host's Token
+  Pool turned off, stopped or not there, for the jar's states),
+  and pictures for a review come from there or
   have the address at the window's head painted over (it holds the
   account's name).
 
@@ -35075,9 +35396,32 @@ agents through the night, could not move to it.
     left it (exit 1 "typed, not sent" otherwise; "typed, not confirmed"
     where the program's field can't be read). The message's first line
     says who wrote it and the command that answers them, with the
-    sender's own reference. A minder may not use it. Not there yet: an
+    sender's own reference: a child's by its record; any other
+    sender's as its `REX_BLOCK` says, but never for one that asks
+    through Codex's server for all its windows
+    (`through_shared_server`: the asking process's family, by the
+    connection's own peer, `Request::peer`). That server runs every
+    Codex window's commands and carries the pane of whichever window
+    started it, so every Codex sender of the person's own was answered
+    at that pane: one long closed (the Jato agent's messages,
+    2026-12-01), or another agent's, which would have been told in its
+    place. Such a message says it has no reference to answer by. (Still
+    to do, MSG-1: find such a sender's own pane.) A minder may not use it. Not there yet: an
     agent on another host (told from that host), an inbox for what can't
     be delivered now, and Send Message… in Activity's menu in the app.
+    **It is the one way, and said where an agent looks first** (Ben,
+    2026-12-01, of a lead that went to an old Codex-only tool by session
+    id: "isn't there a native way to send agent messages now?"; "agents
+    seem to have no idea it even has stuff about sending agent
+    messages"): the skill's description (what each agent's list of
+    skills shows: "MESSAGE ANOTHER AGENT … SUBAGENTS … THE PERSON'S OLO
+    DESKTOP", under the 1,024 characters a description may have), its
+    first two sections ("What is here", a table from the need to the
+    command, and "Messages between agents"), and the note every agent
+    on a host is given before it begins (`olo_agent_context`'s
+    `SECTION`, a line of its own). `tools/dev/codex-say` and the
+    `olo-codex-message` skill, which reached only Codex and wanted its
+    session id, are gone; CLAUDE.md has the rule.
   - *Escalation is an event, not typing.* `olo agent escalate [ID]
     "TEXT"` writes a beside event (`event: "escalation"`,
     `SubagentEventLog::push_beside`) that wakes the parent's `watch` at
@@ -35722,8 +36066,14 @@ agents through the night, could not move to it.
   but provide a way for the parent/launching agent to disable it if
   they prefer"). Started with no word about how leave is given, a
   child gets its agent's own automatic mode: Claude Code's
-  `--permission-mode auto`, Antigravity's `--mode auto`, Codex's
-  `--approve-for-me`. The parent turns it off with `--no-auto` (the
+  `--permission-mode auto`, Codex's `--approve-for-me`, and for
+  Antigravity `--dangerously-skip-permissions` (Ben, 2026-12-01: "can
+  we also have antigravity agents default to just using
+  --dangerously-skip-permissions because by default they ask for
+  permission to do pretty much everything and it's just not practical
+  to work with": its `--mode auto` was the default until then, and an
+  Antigravity child asked leave for nearly everything with nobody at
+  it). The parent turns it off with `--no-auto` (the
   agent then asks as it does by itself) or by choosing a mode of its
   own (`--permission-mode`, `--mode`, `--approval`, `--sandbox`,
   `--full-auto`, skipping permissions), which is then all that is

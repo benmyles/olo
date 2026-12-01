@@ -261,7 +261,7 @@ $ olo agent watch api-audit --since CURSOR
 ```
 *Figure 3-2. A minded child tab started, then watched from the cursor its start returned*
 
-A **minder** (`--minder`) watches several children: it answers routine prompts by each one’s rules (`--rules-text`, or a file with `--rules`) and escalates the rest to you. **Keep It Going** nudges an idle agent after two quiet minutes (at most hourly); **Auto Approve** answers permission prompts after a 30-second countdown you can stop, never a plan, and only if you turn it on.
+A **minder** (`--minder`) watches several children: it answers routine prompts by each one’s rules (`--rules-text`, or a file with `--rules`) and escalates the rest to you. **Keep It Going** nudges an idle agent after four quiet minutes (Agents ▸ Settings…); **Auto Approve** answers permission prompts after a 30-second countdown you can stop, never a plan, and only if you turn it on.
 
 In any Rex session, the `olo` bridge (Table 3-1) reaches back to your desktop. Each remote host starts with its eight permissions off (This Computer with them on): grant them in **Preferences ▸ Olo Rex Client ▸ Hosts**. A child tab has only its own `--desktop` grant (`none` by default).
 
@@ -286,7 +286,7 @@ When a task needs a browser or graphical app, **Agent Screens** (`olo-screen`) g
 ![Agent Screens’ Live view of an agent’s Olo desktop: StyledEdit open on its Welcome to Olo document, the desktop’s icons and Deskbar on the right.](img/screens-1to1-2x.webp)
 *Figure 3-3. An agent’s screen shown live in Agent Screens: StyledEdit open on an Olo desktop of its own*
 
-**Token Pool** shares Claude and ChatGPT subscriptions across Claude Code and Codex in three tabs (Accounts, Activity, Machines), spending earliest-expiring quotas first, deploying remote host pools (`olo-pool-host`) with zero-gap upgrades, and pinning live quota bars in **Deskbar**. It takes those two and no other: Antigravity is no longer served through it (Google’s service doesn’t work through a pool), an account of it left in the vault is dormant, and a start puts Antigravity’s own setup back, so Antigravity uses its own sign-in again.
+**Token Pool** shares Claude and ChatGPT subscriptions across Claude Code and Codex in three tabs (Accounts, Activity, Service), spending earliest-expiring quotas first and pinning live quota bars in **Deskbar**. An account joins from the computer’s own sign-in, or from one made in your browser for the pool alone. Each computer’s pool is its own: a Rex host’s (`olo-pool-host`, upgraded with no gap) is managed from **Olo Rex Client**, where Sync from Desktop… hands it accounts from this computer. It takes those two and no other: Antigravity uses its own sign-in.
 
 ## Chapter 4. Everyday Tools and Your Phone
 

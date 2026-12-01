@@ -237,11 +237,12 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         self.space.raise_element(window, true);
         // What's under the pointer may have changed.
         self.repoint_soon();
-        // Floating windows stay over auto-tiled tiles and Focus's window
-        // (a tile activated takes the keyboard under them), in their own
-        // order; then children over parents.
-        self.keep_floating_above();
-        self.keep_floating_over_focus();
+        // Alerts stay over auto-tiled tiles and Focus's window (no other
+        // floating window does: `keep_alerts_above`); then children over
+        // parents, and what the person keeps on top by hand over all
+        // (`keep_on_top_above`, picture in picture).
+        self.keep_alerts_above();
+        self.keep_alerts_over_focus();
         self.keep_children_above();
         // Menus up over another window or a layer (Deskbar's, left open
         // with Escape from a submenu) go: this window takes the keyboard

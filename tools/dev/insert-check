@@ -1,0 +1,178 @@
+#!/usr/bin/python3
+"""What an input method commits reaches a Rex pane's program.
+
+  insert-check [--keep] [--shot FILE.png] [PATH-TO-olo-rex]
+
+(PATH-TO-olo-rex defaults to target/debug/olo-rex: `jato build -p olo-rex
+-p app_server`.)
+
+The emoji picker's choice, and anything composed (Chinese, Japanese,
+Korean, a dead key's accent), comes to a window as text committed by an
+input method, not as keys. Olo Rex Client's window had the code for it
+and never attached it, so all of it was dropped while keys typed as ever
+(Ben, 2026-12-01: "using the emoji picker and selecting one doesn't insert
+it into a rex terminal"). A unit test can't see that: it is the window's
+element that must take it.
+
+In a headless session and a Rex server of its own (scratch under /var/tmp,
+removed after; --keep leaves both), with no agents service (a mock helper):
+a session whose one pane runs `cat > FILE`, shown in Olo Rex Client. Then,
+as a person would:
+
+- keys are typed and Return pressed: the file holds the word (the pane has
+  the keyboard, so what follows is a fair trial);
+- app_server is asked to put text in as the picker asks it (`insert_text`:
+  an emoji and words), and Return pressed: the file holds that line too.
+
+Exits 1 when either line doesn't come.
+"""
+import importlib.machinery
+import importlib.util
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import time
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent.parent
+spec = importlib.util.spec_from_loader("tsession", importlib.machinery.SourceFileLoader("tsession", str(HERE / "tsession")))
+ts = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(ts)
+
+NAME = f"insert-check-{os.getpid()}"
+SCRATCH = Path(f"/var/tmp/olo-insert-check-{os.getpid()}")
+ARGS = sys.argv[1:]
+# (--shot FILE.png: the screen as the pane was clicked, to see what the check typed into.)
+SHOT = Path(ARGS[ARGS.index("--shot") + 1]).resolve() if "--shot" in ARGS else None
+PROGRAM = Path(next((a for i, a in enumerate(ARGS) if not a.startswith("--") and (i == 0 or ARGS[i - 1] != "--shot")), ROOT / "target/debug/olo-rex")).resolve()
+SHELL = "com.superlogical.terminal.shell"
+PICKED = "😀 picked by 絵文字"
+# evdev's codes: t y p e d, Return.
+TYPED, ENTER = [20, 21, 25, 18, 32], 28
+
+# (No agents service is started or asked: one snapshot with nobody in it.)
+MOCK_HELPER = """#!/usr/bin/python3
+import json, sys, time
+if sys.argv[1:] == ["agent", "follow"]:
+    print(json.dumps({"t": "snapshot", "proto": 1, "cursor": 0, "agents": []}), flush=True)
+    while True:
+        time.sleep(3600)
+elif sys.argv[1:3] == ["agent", "request"]:
+    sys.stdin.readline()
+    print(json.dumps(dict(ok=False, code=1, stderr="there is no matching service record")))
+"""
+
+
+def tsession(*args):
+    return subprocess.run(["/usr/bin/python3", str(HERE / "tsession"), *map(str, args)], capture_output=True, text=True, timeout=60).stdout
+
+
+def ipc(request):
+    return ts.ipc(NAME, request) or {}
+
+
+def keys(codes):
+    for code in codes:
+        ipc({"type": "synthetic", "events": [{"type": "key", "key": code, "pressed": True}, {"type": "key", "key": code, "pressed": False}]})
+        time.sleep(0.03)
+
+
+def until(found, seconds=20.0, every=0.1):
+    deadline = time.time() + seconds
+    while time.time() < deadline:
+        got = found()
+        if got:
+            return got
+        time.sleep(every)
+    return None
+
+
+def main():
+    if not PROGRAM.is_file():
+        sys.exit(f"insert-check: no Rex binary at {PROGRAM} (build it, or name one)")
+    keep = "--keep" in sys.argv[1:]
+    shutil.rmtree(SCRATCH, ignore_errors=True)
+    for folder in ("run", "home", "agents"):
+        (SCRATCH / folder).mkdir(parents=True, mode=0o700)
+    out = SCRATCH / "typed.txt"
+    sock = SCRATCH / "rex.sock"
+    endpoint = f"unix://{sock}"
+    rex_args = ["/usr/bin/rex", f"--server={endpoint}", "--autostart=false"]
+    env = {
+        "PATH": "/usr/bin:/bin", "SHELL": "/bin/sh", "HOME": str(SCRATCH / "home"), "LANG": "C.UTF-8",
+        "XDG_RUNTIME_DIR": str(SCRATCH / "run"), "XDG_STATE_HOME": str(SCRATCH / "state"), "XDG_CONFIG_HOME": str(SCRATCH / "config"),
+        "XDG_CACHE_HOME": str(SCRATCH / "cache"), "REX_SERVER_SOCKET": str(sock),
+    }
+    mock = SCRATCH / "mock-olo-rex-link"
+    mock.write_text(MOCK_HELPER)
+    mock.chmod(0o755)
+    server = subprocess.Popen([*rex_args, "server", "run", "--listen", endpoint, "--restore=false", "--state-dir", str(SCRATCH / "rex-state")],
+                              env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    def rex(method, **data):
+        return json.loads(subprocess.run([*rex_args, "api", "call", method, json.dumps(data)], env=env, capture_output=True, text=True, timeout=8, check=True).stdout)
+
+    failed = []
+    started = False
+    try:
+        if not until(sock.exists, 10):
+            sys.exit("insert-check: the private Rex server didn't start")
+        session = rex("session.create", label="Insert check")["session_id"]
+        rex("session.new_window", session_id=session, window_label="cat",
+            layout={"block": {"flavor": SHELL, "options": {"command": ["/bin/sh", "-c", f"exec cat > '{out}'"]}}})
+        started = True
+        print(tsession("start", NAME, "1400x900", "--light", "--scale", "1", "--home", SCRATCH / "home").strip(), flush=True)
+        launch = {"REX_SERVER_SOCKET": str(sock), "OLO_REX_AGENTS_DIR": str(SCRATCH / "agents"), "OLO_REX_LINK_LOCAL": str(mock),
+                  "OLO_POOL_PORT": "0", "OLO_POOL_PROXY_PORT": "0", "REX_BLOCK": "", "REX_SESSION": "", "REX_PANE": ""}
+        tsession("run", NAME, *(f"{k}={v}" for k, v in launch.items()), PROGRAM, "--session", "local", session)
+        window = until(lambda: next((w for w in ipc({"type": "list_windows"}).get("windows", []) if w.get("app_id") in ("olo.rex", "olo-rex", "com.olo.rex")), None))
+        if not window:
+            sys.exit("insert-check: Olo Rex Client's window didn't open")
+        time.sleep(2.5)
+        # (In the pane, well inside the window's content: its sidebar is at the left.)
+        inside = window["content"]
+        tsession("click", NAME, int(inside["x"] + inside["width"] * 2 / 3), int(inside["y"] + inside["height"] / 2))
+        time.sleep(0.5)
+        if SHOT:
+            tsession("shot", NAME, SHOT)
+
+        def holds(text):
+            return until(lambda: out.is_file() and text in out.read_text(errors="replace"), 8)
+
+        keys(TYPED)
+        keys([ENTER])
+        typed = holds("typed")
+        print(("ok   " if typed else "FAIL ") + "keys typed reach the pane's program", flush=True)
+        if not typed:
+            failed.append("keys")
+        said = ipc({"type": "insert_text", "text": PICKED})
+        keys([ENTER])
+        picked = holds(PICKED)
+        print(("ok   " if picked else "FAIL ") + f"text an input method commits reaches it too (app_server: {said.get('type')}"
+              + ("" if picked else f"; the file holds {out.read_text(errors='replace')!r}" if out.is_file() else "; no file") + ")", flush=True)
+        if not picked:
+            failed.append("committed text")
+    finally:
+        try:
+            if started and not keep:
+                tsession("stop", NAME)
+        finally:
+            server.terminate()
+            try:
+                server.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                server.kill()
+                server.wait(timeout=5)
+            if keep:
+                print(f"kept: tsession {NAME}, {SCRATCH}")
+            else:
+                shutil.rmtree(SCRATCH, ignore_errors=True)
+    print("PASS" if not failed else f"FAIL: {', '.join(failed)}")
+    sys.exit(1 if failed else 0)
+
+
+if __name__ == "__main__":
+    main()

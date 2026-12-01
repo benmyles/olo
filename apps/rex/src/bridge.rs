@@ -847,6 +847,130 @@ pub fn skill_is_current(output: &str) -> bool {
     output.lines().any(|l| l.trim().strip_prefix("skill-of ").is_some_and(|stamp| stamp.trim() == skill_stamp()))
 }
 
+/// Asks a host how the skill stands for each coding agent there (Ben,
+/// 2026-12-01, of a Host window that said "Up to date" of Claude Code's
+/// alone: "shouldn't there also be codex on there and agy too … this
+/// needs to make sure they're up to date and if they're not then have
+/// an Update button"). Claude Code reads the skill where
+/// [`generate_remote_skill_install_script`] puts it; Codex and
+/// Antigravity read its copy in `~/.agents/skills`, which the host's
+/// helper keeps the same (`olo-rex-link context`), with the note each
+/// agent has in its own standing instructions. A line for each agent
+/// whose folder is there (`has NAME`), how the copy stands (`shared
+/// same|differs|missing|theirs`), what the helper says of each note
+/// (`context NAME: STATE (PATH)`, or `context none` where no helper
+/// with that command is there), and `context off` where the host's
+/// person turned the notes off. Run as `sh -c`.
+pub const AGENTS_THERE: &str = r#"echo agents
+for a in claude codex; do if [ -d "$HOME/.$a" ]; then echo "has $a"; fi; done
+if [ -d "$HOME/.gemini" ]; then echo "has agy"; fi
+d="$HOME/.agents/skills/olo-rex-bridge"
+if [ ! -f "$d/SKILL.md" ]; then echo "shared missing"
+elif [ ! -f "$d/.olo-skill" ]; then echo "shared theirs"
+elif cmp -s "$d/SKILL.md" "$HOME/.claude/skills/olo-rex-bridge/SKILL.md"; then echo "shared same"
+else echo "shared differs"; fi
+if [ -e "$HOME/.config/olo/agent-context.off" ]; then echo "context off"; fi
+h=$(ls -t "$HOME"/.local/share/olo/rex-link/olo-rex-link-*-"$(uname -m)" 2>/dev/null | head -n 1)
+if [ -n "$h" ] && grep -q 'usage: olo-rex-link context ' "$h" 2>/dev/null; then "$h" context status </dev/null 2>/dev/null | sed 's/^/context /'; else echo "context none"; fi"#;
+
+/// A coding agent the skill is put for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Agent {
+    Claude,
+    Codex,
+    Antigravity,
+}
+
+impl Agent {
+    pub const ALL: [Agent; 3] = [Agent::Claude, Agent::Codex, Agent::Antigravity];
+
+    /// Its name, as a person knows it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Agent::Claude => "Claude Code",
+            Agent::Codex => "Codex",
+            Agent::Antigravity => "Antigravity",
+        }
+    }
+
+    /// What the host calls it ([`AGENTS_THERE`]; the helper's `context`).
+    fn key(self) -> &'static str {
+        match self {
+            Agent::Claude => "claude",
+            Agent::Codex => "codex",
+            Agent::Antigravity => "agy",
+        }
+    }
+
+    /// Where it reads the skill, as a person would write it.
+    pub fn reads(self) -> &'static str {
+        match self {
+            Agent::Claude => "~/.claude/skills/olo-rex-bridge",
+            Agent::Codex | Agent::Antigravity => "~/.agents/skills/olo-rex-bridge",
+        }
+    }
+}
+
+/// How the skill stands for one agent on a host.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SkillFor {
+    /// The agent isn't on the host: nothing is put for it.
+    NotThere,
+    /// Its skill and its note are this Olo's.
+    Current,
+    /// Something of it is missing, or another Olo's: Update puts it.
+    Behind,
+    /// The host's helper puts its copy and its note, and none that can
+    /// is there (Olo's typing helper is off, or older than the command).
+    NeedsHelper,
+    /// A skill of this name that isn't Olo's is where it would go: left.
+    Theirs,
+    /// The host's person turned the agents' notes off there
+    /// (`~/.config/olo/agent-context.off`).
+    Off,
+}
+
+/// What a host answered [`AGENTS_THERE`], with whether Claude Code's
+/// skill is this Olo's (`claude_current`, [`skill_is_current`]): how
+/// the skill stands for each agent, in [`Agent::ALL`]'s order. None
+/// where the host didn't answer it.
+pub fn agents_there(output: &str, claude_current: bool) -> Option<[SkillFor; 3]> {
+    let lines: Vec<&str> = output.lines().map(str::trim).collect();
+    if !lines.contains(&"agents") {
+        return None;
+    }
+    let has = |agent: Agent| lines.iter().any(|l| l.strip_prefix("has ") == Some(agent.key()));
+    let shared = lines.iter().find_map(|l| l.strip_prefix("shared ")).unwrap_or("missing");
+    let off = lines.contains(&"context off");
+    let no_helper = lines.contains(&"context none");
+    // (Its note, as the helper says it: "there" alone is this Olo's.)
+    let note = |agent: Agent| lines.iter().find_map(|l| l.strip_prefix("context ")?.strip_prefix(agent.key())?.strip_prefix(": ")).map(|said| said.starts_with("there ("));
+    Some(Agent::ALL.map(|agent| {
+        if !has(agent) {
+            return SkillFor::NotThere;
+        }
+        let noted = note(agent);
+        match agent {
+            // (Its skill is put by Olo Rex Client itself: its note alone
+            // is the helper's, and one that can't be asked is not counted.)
+            Agent::Claude if !claude_current => SkillFor::Behind,
+            Agent::Claude if off || no_helper => SkillFor::Current,
+            Agent::Claude => {
+                if noted == Some(false) {
+                    SkillFor::Behind
+                } else {
+                    SkillFor::Current
+                }
+            }
+            _ if off => SkillFor::Off,
+            _ if shared == "theirs" => SkillFor::Theirs,
+            _ if no_helper => SkillFor::NeedsHelper,
+            _ if shared == "same" && claude_current && noted != Some(false) => SkillFor::Current,
+            _ => SkillFor::Behind,
+        }
+    }))
+}
+
 /// Takes off a host the shims Olo put there until 2026-11-23, which
 /// did nothing (the module's head).
 pub const OLD_SHIMS: &str = r#"rm -rf "$HOME/.local/share/olo-rex-bridge""#;
@@ -1202,6 +1326,60 @@ mod tests {
 #[cfg(test)]
 mod present_tests {
     use super::*;
+
+    /// The Host window says how the skill stands for each coding agent
+    /// from what the host's own shell answers: asked here, in a scratch
+    /// home, as each piece is put, changed and taken away. (It said "Up
+    /// to date" of Claude Code's alone, whatever Codex and Antigravity
+    /// read: Ben, 2026-12-01.)
+    #[test]
+    fn the_skill_is_asked_about_for_each_agent_on_a_host() {
+        use SkillFor::*;
+        let home = std::path::PathBuf::from(format!("/var/tmp/olo-rex-agents-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        let asked = |claude_current: bool| {
+            let out = std::process::Command::new("sh").arg("-c").arg(format!("sh -c {}", crate::hub::shell_quote(AGENTS_THERE))).env("HOME", &home).output().unwrap();
+            agents_there(&String::from_utf8_lossy(&out.stdout), claude_current)
+        };
+        let write = |path: &str, text: &str| {
+            let path = home.join(path);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        };
+        // Claude Code and Codex there, no helper: Claude Code's skill is
+        // Olo Rex Client's to put; Codex's copy needs the helper.
+        write(".claude/skills/olo-rex-bridge/SKILL.md", "the skill\n");
+        std::fs::create_dir_all(home.join(".codex")).unwrap();
+        assert_eq!(asked(true), Some([Current, NeedsHelper, NotThere]));
+        assert_eq!(asked(false), Some([Behind, NeedsHelper, NotThere]), "another Olo's skill for Claude Code");
+        // A helper there that says each note: Codex's copy isn't there yet.
+        let helper = |said: &str| {
+            let arch = String::from_utf8_lossy(&std::process::Command::new("uname").arg("-m").output().unwrap().stdout).trim().to_owned();
+            let path = format!(".local/share/olo/rex-link/olo-rex-link-test-{arch}");
+            write(&path, &format!("#!/bin/sh\n# usage: olo-rex-link context install|remove|status\ncat <<'SAID'\n{said}\nSAID\n"));
+            std::process::Command::new("chmod").arg("+x").arg(home.join(&path)).status().unwrap();
+        };
+        helper("claude: there (/h/.claude/CLAUDE.md)\ncodex: there (/h/.codex/AGENTS.md)\nagy: not on this machine (/h/.gemini/config/rules/olo-rex.md)");
+        assert_eq!(asked(true), Some([Current, Behind, NotThere]), "no copy where Codex reads skills");
+        // Its copy there, Olo's and the same: up to date; one that
+        // differs, or with an older note, is behind.
+        write(".agents/skills/olo-rex-bridge/SKILL.md", "the skill\n");
+        write(".agents/skills/olo-rex-bridge/.olo-skill", "");
+        assert_eq!(asked(true), Some([Current, Current, NotThere]));
+        write(".agents/skills/olo-rex-bridge/SKILL.md", "an older skill\n");
+        assert_eq!(asked(true), Some([Current, Behind, NotThere]));
+        write(".agents/skills/olo-rex-bridge/SKILL.md", "the skill\n");
+        helper("claude: there, of an earlier Olo or changed (/h/.claude/CLAUDE.md)\ncodex: not there (/h/.codex/AGENTS.md)\nagy: there (/h/.gemini/config/rules/olo-rex.md)");
+        std::fs::create_dir_all(home.join(".gemini")).unwrap();
+        assert_eq!(asked(true), Some([Behind, Behind, Current]), "a note of an earlier Olo, and one not there");
+        // A skill of this name that isn't Olo's is left, and said; and a
+        // host whose person turned the notes off has none to be behind.
+        std::fs::remove_file(home.join(".agents/skills/olo-rex-bridge/.olo-skill")).unwrap();
+        assert_eq!(asked(true).map(|a| a[1]), Some(Theirs));
+        write(".config/olo/agent-context.off", "");
+        assert_eq!(asked(true), Some([Current, Off, Off]));
+        std::fs::remove_dir_all(&home).unwrap();
+    }
 
     /// What is asked of a host is what its shell runs as meant, and
     /// what the skill's script puts there is what it finds: run here,

@@ -1,6 +1,6 @@
 ---
 name: olo-rex-bridge
-description: From a Rex session on this host: start, watch, answer and stop subagents as child tabs of your own tab (`olo agent`: Claude Code, Codex, Antigravity or a command of your own; it needs no desktop, and is the way to run any subagent, reviewer or helper here), and use the person's Olo desktop - open a link or a local server's page in their browser, reach a server of this host's there at the port it answers on here, read a secret from their Olo Passwords, and see and drive graphical apps on a screen of your own (Olo Agent Screens: on their desktop, or on this host itself with no desktop asked, Chrome included). Use when a task on this host needs a browser, a GUI, a password or the person's eyes on something.
+description: Every `olo` command on this Rex host. (1) MESSAGE ANOTHER AGENT: `olo agent tell 'rex-agent://…' "TEXT"` delivers to any agent on this host, yours or not, and says whether it arrived (the reference is what the person pastes to you; never type into another agent's pane). (2) SUBAGENTS as child tabs of your own: `olo agent start|run|watch|send|approve|stop` (Claude Code, Codex, Antigravity or a command; needs no desktop; the way to run any subagent, reviewer or helper here). (3) THE PERSON'S OLO DESKTOP: a link or a local server's page in their browser (`olo open`), files both ways (`olo send`, `olo get`, `rex://local/…`), a secret from Olo Passwords (`olo op read`), a notification, the clipboard, and graphical apps or Chrome on a screen of your own (`olo screen`). Read it before using any `olo` command, when given a `rex-agent://`, `rex-screen://` or `rex://` reference, and when a task needs another agent, a browser, a GUI, a password or the person's eyes.
 ---
 
 # The Olo desktop, from this host
@@ -23,6 +23,68 @@ is connected: then this host isn't open in Olo's Rex now, so say so).
 **`olo agent` is the exception: it needs no desktop.** The children of
 your tab are this host's own (below): started, read, answered and
 stopped by this host, whether or not an Olo desktop is connected.
+
+## What is here
+
+| You need to… | Use | Where |
+|---|---|---|
+| **Tell another agent something** (the person gave you a `rex-agent://…` reference, or a message you were sent carries one) | `olo agent tell 'REFERENCE' "TEXT"` | Messages between agents |
+| Run a subagent, a reviewer or a helper | `olo agent start`, `olo agent run` | Subagents in Rex |
+| Watch, answer, approve or stop your subagents | `olo agent watch`, `send`, `approve`, `stop` | Subagents in Rex |
+| Show the person a link, or a page of a server you run here | `olo open URL` | Desktop integration commands |
+| Use a graphical app or a browser yourself | `olo screen …` | Desktop integration commands |
+| Read a secret from the person's Olo Passwords | `olo op read op://…` | Desktop integration commands |
+| Move files to or from the desktop; a notification; the clipboard | `olo send`, `olo get`, `olo sync`, `olo notify`, `olo clipboard` | Desktop integration commands |
+| Read a `rex-agent://`, `rex-screen://` or `rex://local/…` reference | | Desktop integration commands |
+
+## Messages between agents (`olo agent tell`)
+
+**One command sends a message to any agent on this host:**
+
+    olo agent tell 'rex-agent://HOST/block:ID?name=NAME' "TEXT"
+    olo agent tell 'rex-agent://HOST/block:ID?name=NAME' --file /var/tmp/message.md
+
+- **The reference** is what the person pastes to you ("tell
+  rex-agent://… about the failing test": it is what **Copy Reference**
+  gives in Olo Rex Client's Activity), or what a message you were sent
+  names as its sender. Quote it: it has a `?` in it.
+- **Any agent on this host's Rex server**: one you started, your
+  parent, or one in another tab that the person started themselves. It
+  needs no desktop.
+- **It is checked, never blind.** The service finds the pane, checks
+  that a coding agent runs there (never a shell, which would run your
+  words), waits until it is not standing on a question or holding
+  someone's draft (`--wait SECS`, 20 by default), types your message in
+  as a paste with Return, and reads the field again.
+- **It says what happened**: `delivered to NAME` (exit 0;
+  `"delivered": true` with `--json`), or why nothing was typed (exit 3:
+  it is asking a question; exit 1: no such pane here, no agent there,
+  or typed and not sent).
+- **The other agent can answer you.** Your message arrives headed by
+  who you are and the exact command that answers you. When a message
+  reaches you headed that way, answer with the command it gives. (A
+  message from a Codex window of the person's own may say there is no
+  reference to answer it by: Codex runs its commands outside its pane.
+  Answer by the reference the person gave you for it, or tell the
+  person. If you are such a Codex agent, say in your message where an
+  answer should go.)
+- **One message that stands on its own**, never a stream: who you are,
+  what you found, where the rest is (a file under `/var/tmp` for
+  anything long; `--file` sends a file's text).
+- **This is the only way.** Don't type into another agent's pane
+  (`rex send`, `rex send-key`): a pane you saw at its prompt can be
+  showing an approval box, or a shell, by the time Return arrives, and
+  your words would answer the one or run in the other. Don't go looking
+  for its session id, its harness's queue or its files either. Where
+  `tell` says it can't reach it (an agent on another host is told from
+  that host; no agent in the pane), tell the person what you would have
+  said, and that it has to be passed on by them.
+
+For your own children there are two more ways, by the child's id
+rather than a reference: `olo agent send ID "TEXT" --enter --paste
+--verify` (with `--wait`, it prints the child's answer), and a child
+tells its parent with `olo agent escalate "TEXT"`, which is an event on
+the parent's watch. Both are under Subagents in Rex.
 
 ## Subagents in Rex (`olo agent`) — PREFERRED
 
@@ -265,7 +327,7 @@ model or reasoning effort is used.
     `olo agent start agy --model gemini-4-neon --effort xhigh --resume SESSION_ID` (or `--continue`, `--stream`)
   - Isolation & trust:
     - `--desktop none|screens=NAME,…|inherit` (default **`none`** for all children: server-side strict allow-list blocks `op`, `olo screen`, `olo open`, clipboard, catch-all actions, and privilege escalation by grandchildren; strips `DISPLAY`, `WAYLAND_DISPLAY`, `OLO_SOCKET`, `OLO_SESSION`, `REX_SESSION`, `SSH_AUTH_SOCK`, and `DBUS_SESSION_BUS_ADDRESS`; children may only act on their own strict descendants. Note: on the person's local desktop account, `--desktop none` is an environment/bridge guardrail, not a kernel sandbox. Use `--desktop screens=qa-1` for screen-only QA walkers).
-    - **Auto mode is the default.** A child is started in its agent's own automatic mode, so it asks leave rarely and gets on with its work: Claude Code's `--permission-mode auto`, Antigravity's `--mode auto`, Codex's `--approve-for-me` (its approvals reviewed automatically, in its `workspace-write` sandbox). It is yours to turn off: `--no-auto` starts it as the agent starts by itself (it asks), and any word of your own about how leave is given (`--permission-mode …`, `--mode …`, `--approval …`, `--sandbox …`) is passed as you gave it, with no auto added. `--auto` asks for it by name (never combine `--auto` or `--approve-for-me` with `--sandbox` on Codex — see below). What it does ask is still answered by its minder, its list (`--approve-all-but`) or you.
+    - **Auto mode is the default.** A child is started in its agent's own automatic mode, so it asks leave rarely and gets on with its work: Claude Code's `--permission-mode auto`, Codex's `--approve-for-me` (its approvals reviewed automatically, in its `workspace-write` sandbox), and Antigravity's `--dangerously-skip-permissions` (its own `--mode auto` still asked leave for nearly everything, so an Antigravity child asks nothing: give it only work you would let it do unasked, or start it with `--no-auto` or `--mode …`). It is yours to turn off: `--no-auto` starts it as the agent starts by itself (it asks), and any word of your own about how leave is given (`--permission-mode …`, `--mode …`, `--approval …`, `--sandbox …`) is passed as you gave it, with no auto added. `--auto` asks for it by name (never combine `--auto` or `--approve-for-me` with `--sandbox` on Codex — see below). What it does ask is still answered by its minder, its list (`--approve-all-but`) or you.
     - **Codex sandbox handling & requirements** (`codex` only):
       - With default auto mode (no `--sandbox`, `--approval`, `--full-auto`, or `--no-auto`), `olo agent start codex` passes `--approve-for-me`, which runs inside Codex's `workspace-write` sandbox (`cwd`, `/tmp`, `/var/tmp` writable; restricted network) with automated approval review.
       - Passing `--sandbox <read-only|workspace-write|danger-full-access>` (or `--approval …`, `--full-auto`, `--no-auto`) disables the implicit `--approve-for-me` default so only the flags you gave are passed.
@@ -426,9 +488,6 @@ model or reasoning effort is used.
   `olo agent start … --minder claude:MODEL:EFFORT [--rules FILE | --rules-text TEXT] [--minder-env K=V]…`
   `olo agent mind <ID|NAME> [--with claude:MODEL:EFFORT] [--rules FILE | --rules-text TEXT] [--env K=V]… [--off] [--json]`
   `olo agent escalate "TEXT" [--json]` (from a child's own tab)
-- **A message to any agent on this host, by its reference**:
-  `olo agent tell 'rex-agent://HOST/block:ID?name=NAME' "TEXT" [--wait SECS] [--json]` (or `--file PATH`)
-  The reference is what **Copy Reference** gives in Olo Rex Client's Activity (a person pastes it to you; a message you were told carries its sender's). It works for any agent on this host's Rex server, not only your own children: the service finds the pane, checks that a coding agent runs there (never a shell), waits until it is not standing on a question or holding someone's draft (`--wait`, 20 s by default), types your message in as a paste with Return, and reads the field again. It answers `delivered to NAME` (exit 0; `"delivered": true` in JSON), or says why nothing was typed (exit 3: it is asking a question; exit 1: no such pane here, no agent there, or typed and not sent). The message begins with who you are and the exact command that answers you, so the other agent can reply the same way. One message that stands on its own; never a stream. An agent on another host is told from that host.
 - **Stop & archive launched tabs cleanly**:
   `olo agent stop <ID|NAME> [--save PATH] [--force] [--tree] [--keep-tab] [--json]`
   It answers once each stopped tab's own program has ended (five seconds for it), or says which has not, with its pid: `ended` (all of them) and `programs` (`id`, `name`, `pid`, `ended` each) in its JSON, so nothing of yours has to watch a program go.
@@ -496,21 +555,10 @@ model or reasoning effort is used.
       tell the person), and you cannot reach it from here: say so.
     - **To read it:** that capture. Reading is all a reference lets you
       do to a pane that is not yours.
-    - **To tell it something:** only through the agents service, which
-      checks that you may and that it is at its prompt: if it is a child
-      tab of yours, find it by its pane (`olo agent list --json`: the
-      entry whose `block_id` is this `block:ID`; use that entry's `id`,
-      never a name, which another child may share) and `olo agent send
-      THAT_ID "TEXT" --enter --paste --verify`; if it is your parent,
-      `olo agent escalate "TEXT"`. For any other agent on this host,
-      `olo agent tell 'REFERENCE' "TEXT"` (above), which does the same
-      checks and says whether it arrived. **Never type into its pane
-      yourself** (`rex send`, `rex send-key`): a pane you captured at
-      its prompt can be showing an approval box, or a shell, by the time
-      Enter arrives, and your words would answer the one or run in the
-      other. Where `tell` says it can't reach it (another host, no
-      agent there), tell the person
-      what you would have said, and that it has to be passed on by them.
+    - **To tell it something:** `olo agent tell 'REFERENCE' "TEXT"`
+      (Messages between agents, above): it checks that an agent is at
+      its prompt there and says whether your message arrived. **Never
+      type into its pane yourself** (`rex send`, `rex send-key`).
   - `rex-screen://HOST/NAME` (with `?title=TITLE` where its row has one):
     the agent screen that has the name `NAME` on `HOST` now: a name can
     be given to a new screen after the one that was copied is deleted,

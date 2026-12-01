@@ -133,6 +133,44 @@ fn is_connection_busy(why: &str) -> bool {
     why.contains("br-connection-busy") || why.contains("InProgress")
 }
 
+/// Bluetooth's answer was that the connection was refused: the phone was
+/// called and didn't take it. A phone out of reach never says so (there
+/// the call isn't answered: "page-timeout", "Host is down"), so asking
+/// whether it is nearby is the wrong question (Ben, 2026-12-01: "my phone
+/// won't connect again after being away overnight"; refused every time
+/// for two and a half days, the phone beside the computer, and the window
+/// asked "Is it nearby, unlocked, with Bluetooth on?").
+fn is_refused(why: &str) -> bool {
+    why.contains("br-connection-refused") || why.contains("Connection refused")
+}
+
+/// Refused this many times running, it is said over the window without
+/// being asked for (once could be the phone busy with something else).
+const REFUSED_SAID: usize = 3;
+
+/// What is said over the window of a phone whose messages Bluetooth
+/// couldn't open, for its answer `why`: `connected`, whether the phone
+/// is; `busy_told`, that Bluetooth is busy with it and is being let go
+/// of that; `refused`, how many times running it has been refused;
+/// `asked`, that the person pressed Try Again. Nothing for a phone that
+/// is simply out of reach and wasn't asked for.
+fn no_channel_says(name: &str, why: &str, connected: bool, busy_told: bool, refused: usize, asked: bool) -> String {
+    let unanswered = why.contains("page-timeout") || why.contains("Host is down");
+    if busy_told {
+        olo_kit::en!("Bluetooth is busy with “{}”. Reconnecting automatically…", name)
+    } else if connected && unanswered {
+        olo_kit::en!("“{}” is connected, but its messages aren’t answering. Olo keeps trying.", name)
+    } else if connected {
+        olo_kit::en!("Bluetooth couldn’t open the phone’s messages ({}).", why.rsplit(": ").next().unwrap_or(why).trim_end_matches('.'))
+    } else if is_refused(why) && (refused >= REFUSED_SAID || asked) {
+        olo_kit::en!("“{}” isn’t taking this computer’s connection. On the phone, open its Bluetooth settings and tap this computer’s name there; if it isn’t listed, pair the two again.", name)
+    } else if asked {
+        olo_kit::en!("“{}” isn’t in reach. Is it nearby, unlocked, with Bluetooth on?", name)
+    } else {
+        String::new()
+    }
+}
+
 fn unstick_backoff(tries: usize) -> u64 {
     UNSTICK_BACKOFF[tries.saturating_sub(1).min(UNSTICK_BACKOFF.len() - 1)]
 }
@@ -258,7 +296,10 @@ struct Held {
 /// What a session's thread says.
 enum FromSession {
     /// Asking BlueZ for the channel failed (out of reach).
-    NoChannel(String),
+    /// (And how long Bluetooth took to say so: a refusal in a few
+    /// milliseconds is this computer's own, one after most of a second
+    /// the phone's.)
+    NoChannel(String, Duration),
     /// The phone's owner hasn't allowed this computer.
     NotAllowed,
     /// The session is open: the newest of the inbox and sent folders.
@@ -407,6 +448,9 @@ struct Service {
     /// how many times running, and when it was last logged.
     said_why: String,
     why_times: usize,
+    /// How many times running Bluetooth has said the phone refused the
+    /// connection (`is_refused`).
+    refused: usize,
     why_said_at: Option<Instant>,
     /// BlueZ is to reset a stuck `br-connection-busy` device state before
     /// the next asking (`UNSTICK_AFTER`), when it last did, and how many
@@ -767,6 +811,7 @@ pub fn run() -> ! {
         allow_since: None,
         said_why: String::new(),
         why_times: 0,
+        refused: 0,
         why_said_at: None,
         unstick: false,
         unstuck_at: None,
@@ -1068,7 +1113,7 @@ impl Service {
             self.end_session();
             self.others_end();
             (self.others_since, self.others_at, self.others_fails, self.le_ask_at) = (None, None, 0, None);
-            (self.tries, self.busy, self.hangs, self.silent) = (0, 0, 0, 0);
+            (self.tries, self.busy, self.hangs, self.silent, self.refused) = (0, 0, 0, 0, 0);
             (self.retry_at, self.paged_at, self.unstuck_at) = (None, None, None);
             self.lost_at = phone.as_ref().filter(|p| !p.bredr_connected.unwrap_or(p.connected)).map(|_| Instant::now());
             (self.unstick, self.unstick_tries, self.let_go, self.report_retries) = (false, 0, false, false);
@@ -1602,9 +1647,10 @@ impl Service {
             if let_go {
                 profiles.let_go(&path, Channel::Messages);
             }
+            let asked = Instant::now();
             let said = match profiles.open(&path, Channel::Messages) {
                 Ok(()) => FromSession::Asked,
-                Err(e) => FromSession::NoChannel(e.to_string()),
+                Err(e) => FromSession::NoChannel(e.to_string(), asked.elapsed()),
             };
             let _ = tx.send(Ev::Session(generation, said));
         });
@@ -1774,8 +1820,17 @@ impl Service {
                 }
                 self.retry_at = Some(Instant::now() + wait);
             }
-            FromSession::NoChannel(why) => {
+            FromSession::NoChannel(why, took) => {
                 (self.opening, self.session, self.opening_until) = (false, None, None);
+                // (An answer of the low-energy side between two refusals
+                // isn't the phone taking the connection.)
+                self.refused = if is_refused(&why) {
+                    self.refused + 1
+                } else if why.contains("le-connection") {
+                    self.refused
+                } else {
+                    0
+                };
                 self.state.link = Link::Away;
                 // (BlueZ busy with the phone, connecting or pairing:
                 // soon; otherwise further and further apart.)
@@ -1814,31 +1869,22 @@ impl Service {
                 // Said when it changes, and again now and then while it
                 // doesn't, with how many times it has been.
                 if self.said_why != why {
-                    tracing::info!("phone: no channel to its messages, the phone {} ({why})", if connected { "connected" } else { "not connected" });
+                    tracing::info!("phone: no channel to its messages, the phone {} ({why}, said after {} ms)", if connected { "connected" } else { "not connected" }, took.as_millis());
                     (self.said_why, self.why_times, self.why_said_at) = (why.clone(), 1, Some(Instant::now()));
                 } else {
                     self.why_times += 1;
                     if self.why_said_at.is_none_or(|at| at.elapsed() >= SAY_AGAIN) {
                         tracing::info!(
-                            "phone: still no channel to its messages, the phone {} ({why}; {} times running, asked again in {wait} s)",
+                            "phone: still no channel to its messages, the phone {} ({why}, said after {} ms; {} times running, asked again in {wait} s)",
                             if connected { "connected" } else { "not connected" },
+                            took.as_millis(),
                             self.why_times
                         );
                         self.why_said_at = Some(Instant::now());
                     }
                 }
-                let unanswered = why.contains("page-timeout") || why.contains("Host is down");
-                self.state.trouble = if conn_busy && (connected || self.unstick || self.unstick_tries > 0 || self.report_retries) {
-                    olo_kit::en!("Bluetooth is busy with “{}”. Reconnecting automatically…", self.state.name)
-                } else if connected && unanswered {
-                    olo_kit::en!("“{}” is connected, but its messages aren’t answering. Olo keeps trying.", self.state.name)
-                } else if connected {
-                    olo_kit::en!("Bluetooth couldn’t open the phone’s messages ({}).", why.rsplit(": ").next().unwrap_or(&why).trim_end_matches('.'))
-                } else if self.report_retries {
-                    olo_kit::en!("“{}” isn’t in reach. Is it nearby, unlocked, with Bluetooth on?", self.state.name)
-                } else {
-                    String::new()
-                };
+                let busy_told = conn_busy && (connected || self.unstick || self.unstick_tries > 0 || self.report_retries);
+                self.state.trouble = no_channel_says(&self.state.name, &why, connected, busy_told, self.refused, self.report_retries);
             }
             FromSession::NotAllowed => {
                 (self.opening, self.session, self.opening_until) = (false, None, None);
@@ -1852,7 +1898,7 @@ impl Service {
                 self.retry_at = Some(Instant::now() + if since.elapsed() < ALLOW_FOR { ALLOW_EVERY } else { ALLOW_LATER });
             }
             FromSession::Up { inbox, sent } => {
-                (self.tries, self.retry_at, self.silent, self.busy) = (0, None, 0, 0);
+                (self.tries, self.retry_at, self.silent, self.busy, self.refused) = (0, None, 0, 0, 0);
                 (self.report_retries, self.unstick_tries, self.unstick, self.unstuck_at) = (false, 0, false, None);
                 tracing::info!("phone: its messages are open ({} in inbox, {} in sent)", inbox.len(), sent.len());
                 self.state.link = Link::Ready;
@@ -2645,7 +2691,7 @@ impl Service {
         if self.opening && self.opening_until.is_some_and(|at| at <= t) {
             self.generation += 1;
             self.let_go = true;
-            self.from_session(FromSession::NoChannel(olo_kit::words::en("Bluetooth said it would open them and no channel came").into()));
+            self.from_session(FromSession::NoChannel(olo_kit::words::en("Bluetooth said it would open them and no channel came").into(), OPEN_COMES));
         }
         // An open session, looked in on (answered with `Listed`, which
         // sets the next; unanswered, the session ends and is asked for
@@ -3042,6 +3088,27 @@ mod tests {
         assert!(may_be_cut_for("", false) && may_be_cut_for(&"a".repeat(128), false) && may_be_cut_for(&"é".repeat(63), false) && may_be_cut_for(&"a".repeat(255), false));
         assert!(!may_be_cut_for("Are you still coming on Saturday?", false) && !may_be_cut_for(&"a".repeat(124), false));
         assert!(may_be_cut_for(&"a".repeat(24), true) && !may_be_cut_for("Short reply", true));
+    }
+
+    /// What the window says of a phone that can't be connected to, by
+    /// what Bluetooth answered: one that refuses is there, and the person
+    /// is told what to do on it, not asked whether it is nearby (as they
+    /// were for two and a half days, 2026-12-01, with BlueZ's own words
+    /// below); one that doesn't answer is asked for only when they
+    /// pressed Try Again; and one refusal isn't said unasked.
+    #[test]
+    fn a_phone_that_refuses_isnt_said_to_be_out_of_reach() {
+        let refused = "org.bluez.Error.Failed: br-connection-refused";
+        let away = "org.bluez.Error.Failed: br-connection-page-timeout";
+        let on_the_phone = |said: &str| said.contains("isn’t taking this computer’s connection") && said.contains("FazerPhone");
+        assert!(on_the_phone(&no_channel_says("FazerPhone", refused, false, false, 1, true)), "asked for, and refused");
+        assert!(on_the_phone(&no_channel_says("FazerPhone", refused, false, false, REFUSED_SAID, false)), "refused again and again, unasked");
+        assert_eq!(no_channel_says("FazerPhone", refused, false, false, 1, false), "", "once could be anything");
+        assert!(no_channel_says("FazerPhone", away, false, false, 0, true).contains("isn’t in reach"));
+        assert_eq!(no_channel_says("FazerPhone", away, false, false, 0, false), "", "out of reach needs no words");
+        // (Refusals counted before don't make an unanswered call a refusal.)
+        assert!(no_channel_says("FazerPhone", away, false, false, 9, true).contains("isn’t in reach"));
+        assert!(is_refused("Unable to get Olo Messages SDP record: Connection refused") && !is_refused("org.bluez.Error.Failed: br-connection-timeout"));
     }
 
     #[test]

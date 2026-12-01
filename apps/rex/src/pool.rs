@@ -12,6 +12,10 @@
 //! - what the window does ([`Act`]) is asked of the host's pool over its
 //!   control socket (`olo-pool-host ctl`, [`Ask`]): a line of JSON in, a
 //!   line out, the account's own files the only key;
+//! - a sign-in made for the host's pool alone (Sign In Again on a row,
+//!   Sign In Separately…) is made here, in the person's browser
+//!   (`olo_pool_ui::browser`: the page comes back to this computer), and
+//!   given to the host's pool ([`Ask::Take`], the row it is for named);
 //! - **Sync from Desktop…** lists this computer's pool's accounts
 //!   (`olo_pool_ui::sync`), and moves those the person ticks: this
 //!   computer's pool gives them (over its own socket, [`Ask::Give`]) and
@@ -32,15 +36,18 @@ use olo_kit::WindowHandle;
 use olo_pool_ui::{
     PROVIDERS,
     aggregate::Tab,
-    client_index, host_builds,
+    browser, client_index, host_builds,
     sync::{self, SheetMsg, SyncSheet},
-    ui::{Act, Note, Of, PoolWindow, Service, Stands as ServiceStands, Told, WinMsg, window_options},
+    ui::{Act, Note, Of, PoolWindow, Service, Stands as ServiceStands, Told, Waited, WinMsg, window_options},
 };
 use olo_rex_client::{RexEndpoint, SshAskpass, SshSessionPool, SshTarget, provision::shell_word};
 use olo_token_pool::{
-    gateway::{Shared, Synced, Taken},
+    gateway::{Shared, Synced, Taken, Took, same_account},
     host::{self, Ask, View},
-    model::Provider,
+    import::Found,
+    model::{Provider, next_login},
+    signin,
+    websignin::Ended,
 };
 use serde_json::Value;
 use tokio::sync::mpsc;
@@ -441,7 +448,7 @@ pub fn open(hub: &Arc<RexHub>, key: &str) {
         PoolWindow::new(shown, Of { host: Some(host), act: std::rc::Rc::new(act) }, first, Tab::Accounts, cx)
     });
     WINDOWS.lock().unwrap_or_else(|e| e.into_inner()).insert(key.to_owned(), win.clone());
-    let task = Task { hub: hub.clone(), key: key.to_owned(), name, reach, shared, win, told, sheet: None, running: false, probed: None };
+    let task = Task { hub: hub.clone(), key: key.to_owned(), name, reach, shared, win, told, sheet: None, running: false, probed: None, signing: None };
     hub.spawn(task.run(rx));
 }
 
@@ -462,6 +469,16 @@ enum Came {
     Synced(Result<Vec<Taken>, String>),
     /// What runs there, for the Service tab.
     Running(Result<Value, String>),
+    /// The page of the sign-in waited for in the browser (its token),
+    /// opened: its address.
+    Page(Arc<signin::Cancel>, String),
+    /// That sign-in (its token) ended: made, for the row it was begun
+    /// for, or why not.
+    SignedIn(Arc<signin::Cancel>, Option<String>, Result<Found, Ended>),
+    /// A sign-in made given to the host's pool: the row it was made for
+    /// instead, if it turned out another account's (its name and email),
+    /// who it is, and what the pool made of it.
+    Given(Option<(String, String)>, Option<String>, Result<Value, Failed>),
 }
 
 /// The task that acts for one window: it asks the host how its pool
@@ -481,6 +498,9 @@ struct Task {
     /// How it stood when last asked: what the Host window's row says,
     /// kept in step with what the watch shows since (its accounts, off).
     probed: Option<PoolStands>,
+    /// The sign-in waited for in the browser, if one is: its wait's
+    /// token (Cancel Sign-In, another begun, the window closed end it).
+    signing: Option<Arc<signin::Cancel>>,
 }
 
 /// How often what runs on the host is asked for while the Service tab
@@ -644,6 +664,29 @@ impl Task {
                             self.win.messenger().send(WinMsg::FoundRunning(Box::new(running)));
                         }
                     }
+                    Came::Page(token, page) => {
+                        if self.waited_for(&token)
+                            && let Some(w) = self.told.waiting.as_mut()
+                        {
+                            w.page = Some(page);
+                            self.tell();
+                        }
+                    }
+                    // (One cancelled, or replaced by another: nothing.)
+                    Came::SignedIn(token, ..) if !self.waited_for(&token) => {}
+                    Came::SignedIn(_, target, found) => {
+                        (self.signing, self.told.waiting) = (None, None);
+                        match found {
+                            Ok(found) => self.give(found, target, &came_tx),
+                            Err(Ended::Cancelled) => {}
+                            Err(Ended::Failed(why)) => self.told.failed(why),
+                        }
+                        self.tell();
+                    }
+                    Came::Given(instead_of, email, took) => {
+                        self.given(instead_of, email, took);
+                        self.tell();
+                    }
                 },
                 _ = tick.tick(), if self.running && self.told.service.stands == ServiceStands::Running => {
                     let (reach, tx) = (self.reach.clone(), came_tx.clone());
@@ -656,6 +699,114 @@ impl Task {
         }
         if let Some(sheet) = self.sheet.take() {
             sheet.messenger().send(SheetMsg::Cancel);
+        }
+        // (The window gone with a sign-in waited for: its wait ended, its
+        // port let go.)
+        if let Some(signing) = self.signing.take() {
+            signing.cancel();
+        }
+    }
+
+    /// Whether `token` is the wait of the sign-in waited for now.
+    fn waited_for(&self, token: &Arc<signin::Cancel>) -> bool {
+        self.signing.as_ref().is_some_and(|now| Arc::ptr_eq(now, token))
+    }
+
+    /// A sign-in for the host's pool begun in the browser here (`target`:
+    /// for that row of the host's, its email in the page's field; none:
+    /// whichever account signs in there), waited for with Cancel Sign-In
+    /// and its time in the window's footer. One at a time: another begun
+    /// takes its place.
+    fn sign_in_separately(&mut self, p: Provider, target: Option<String>, came: &mpsc::UnboundedSender<Came>) {
+        if let Some(was) = self.signing.take() {
+            was.cancel();
+        }
+        let hint = target.as_deref().and_then(|t| self.shared.snapshot().account(t).and_then(|a| a.email.clone()));
+        let cancel = Arc::new(signin::Cancel::default());
+        let until = std::time::Instant::now() + browser::WAIT;
+        self.signing = Some(cancel.clone());
+        self.told.note = None;
+        self.told.waiting = Some(Waited { provider: p, target: target.clone(), until, browser: true, page: None });
+        self.tell();
+        let tx = came.clone();
+        // (A thread of its own: it waits on the person, minutes long.)
+        let _ = std::thread::Builder::new().name("rex-pool-sign-in".into()).spawn(move || {
+            let (page_to, token) = (tx.clone(), cancel.clone());
+            let found = browser::sign_in(p, hint.as_deref(), &cancel, until, move |url| drop(page_to.send(Came::Page(token, url.to_owned()))));
+            drop(tx.send(Came::SignedIn(cancel, target, found)));
+        });
+    }
+
+    /// A sign-in made in the browser given to the host's pool, as the
+    /// account it is: the row it was made for where it is that row's
+    /// account (named, for a pool that has two rows of one email), else
+    /// that account's own row there, or a new one. Sent again, a moment
+    /// on, where the host's answer never came (it has it or it hasn't:
+    /// the same one given twice is one account).
+    fn give(&mut self, found: Found, target: Option<String>, came: &mpsc::UnboundedSender<Came>) {
+        let row = target.as_deref().and_then(|t| self.shared.snapshot().account(t).cloned());
+        let instead_of = row
+            .as_ref()
+            .and_then(|a| Some((a.name.clone(), a.email.clone()?)))
+            .filter(|(_, was)| found.email.as_deref().is_some_and(|is| !same_account(found.provider, Some(was), found.provider, Some(is))));
+        let email = found.email.clone();
+        let synced = Synced {
+            name: found.name(),
+            provider: found.provider,
+            email: found.email,
+            plan: found.plan,
+            org: found.org,
+            login: next_login(0),
+            for_id: target.filter(|_| instead_of.is_none()),
+            credential: found.credential,
+        };
+        // (Said while it goes: its pole in the footer.)
+        let said = olo_kit::tr!("Giving the sign-in to {}…", self.name).to_string();
+        self.told.note = Some(Note { quiet_from: Some(said.len()), ..Note::from((said, false)) });
+        let (reach, tx) = (self.reach.clone(), came.clone());
+        tokio::spawn(async move {
+            let mut tries = 0;
+            let took = loop {
+                match ask_surely(&reach, &Ask::Take { accounts: vec![synced.clone()], from: this_computer() }).await {
+                    Err(Failed::Unsure(_)) if tries < 2 => {
+                        tries += 1;
+                        tokio::time::sleep(Duration::from_secs(2)).await;
+                    }
+                    took => break took,
+                }
+            };
+            drop(tx.send(Came::Given(instead_of, email, took)));
+        });
+    }
+
+    /// What the host's pool made of a sign-in given to it, said.
+    fn given(&mut self, instead_of: Option<(String, String)>, email: Option<String>, took: Result<Value, Failed>) {
+        let taken = took.and_then(|v| {
+            serde_json::from_value::<Vec<Taken>>(v["taken"].clone())
+                .ok()
+                .and_then(|t| t.into_iter().next())
+                .ok_or_else(|| Failed::Unsure(olo_kit::words::tr("The Token Pool there answered something else.").to_string()))
+        });
+        match taken {
+            Ok(taken) => {
+                let again = taken.took != Took::Added;
+                self.told.signed_in(&taken.id, &taken.name, again);
+                // (Not the account Sign In Again was chosen for: said
+                // whole, once, with what to do.)
+                if let (Some((wanted, was)), Some(is)) = (instead_of, email) {
+                    let n = self.told.import_failed.as_ref().map_or(1, |(n, _)| n + 1);
+                    self.told.import_failed = Some((n, browser::another_said((&wanted, &was), &is, &taken.name, again)));
+                }
+            }
+            Err(Failed::Refused(why)) => {
+                self.told.failed(olo_kit::tr!("{} couldn’t take the sign-in ({}). Nothing was changed there: sign in again.", self.name, why.trim_end_matches('.')).to_string())
+            }
+            Err(Failed::Unsure(why)) => {
+                self.told.failed(
+                    olo_kit::tr!("The sign-in was made, but {} didn’t confirm it has it ({}). If its account still reads signed out there, sign in again.", self.name, why.trim_end_matches('.'))
+                        .to_string(),
+                );
+            }
         }
     }
 
@@ -767,9 +918,19 @@ impl Task {
                 self.running = *on;
                 return;
             }
-            // (Nothing waits to be cancelled: a host's own sign-in is read
-            // there in a moment. The sheet is the window's own to open.)
-            Act::CancelSignIn | Act::Tab(_) | Act::Closed | Act::Sync => return,
+            Act::SignInSeparately(provider, target) => return self.sign_in_separately(*provider, target.clone(), came),
+            // (The one waited for in the browser: a host's own sign-in is
+            // read there in a moment, with nothing to cancel.)
+            Act::CancelSignIn => {
+                if let Some(signing) = self.signing.take() {
+                    signing.cancel();
+                    (self.told.waiting, self.told.note) = (None, None);
+                    self.tell();
+                }
+                return;
+            }
+            // (The sheet is the window's own to open.)
+            Act::Tab(_) | Act::Closed | Act::Sync => return,
         };
         // (What was said before goes as something new is asked.)
         if !matches!(act, Act::Refresh(_) | Act::Enable(..)) {

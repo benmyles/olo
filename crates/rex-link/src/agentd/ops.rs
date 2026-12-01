@@ -409,6 +409,29 @@ fn percent_decoded(s: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
+/// Whether process `pid` asks through an agent's server for all its
+/// sessions (Codex's app server: `olo_agent_screen::shared_server`): it,
+/// or one of its family above it, is that server. What such a process
+/// says of its pane (`REX_BLOCK`) is the server's, the pane of whichever
+/// window started it, not the pane of the session that asks. Reads
+/// `/proc`: call it off the async threads.
+fn through_shared_server(pid: i32) -> bool {
+    let (mut at, mut seen) = (pid, 0);
+    while at > 1 && seen < 64 {
+        let dir = std::path::PathBuf::from(format!("/proc/{at}"));
+        let comm = std::fs::read_to_string(dir.join("comm")).unwrap_or_default();
+        let exe = std::fs::read_link(dir.join("exe")).map(|p| p.display().to_string()).unwrap_or_default();
+        let args: Vec<String> =
+            std::fs::read(dir.join("cmdline")).map(|b| b.split(|&c| c == 0).filter(|a| !a.is_empty()).map(|a| String::from_utf8_lossy(a).into_owned()).collect()).unwrap_or_default();
+        if olo_agent_screen::shared_server(comm.trim(), &exe, &args) {
+            return true;
+        }
+        at = crate::procs::proc_of(at).map_or(0, |p| p.ppid);
+        seen += 1;
+    }
+    false
+}
+
 /// The coding agent running in pane `block`, told from this host's
 /// processes: one whose environment names the pane (`REX_BLOCK`, which Rex
 /// gives every program in it) and whose program is an agent's
@@ -698,7 +721,7 @@ impl Service {
             "focus" => self.focus(&raw, caller).await,
             "mind" | "minder" => self.mind(req, &raw, caller).await,
             "escalate" => self.escalate(&raw, caller).await,
-            "tell" | "message" => self.tell_reference(&raw, caller).await,
+            "tell" | "message" => self.tell_reference(&raw, caller, req.peer).await,
             other => Response {
                 ok: false,
                 stdout: String::new(),
@@ -791,11 +814,22 @@ impl Service {
                 .session_of_tab(named)
                 .await
                 .ok_or_else(|| format!("parent tab `{named}` isn't in any Rex session on this host: name a pane's block (its `REX_BLOCK`), a tab's window id, or a child's name or id"))?,
+            // (A pane named that no session has is said so, never as
+            // "no `REX_BLOCK`" to a shell that has one: a Codex window's
+            // commands run in Codex's one server for all its windows,
+            // which keeps the pane of whichever window started it, long
+            // closed. The Jato agent, 2026-12-01, was told there was none
+            // and had no word of which pane had gone.)
             (None, None) => {
-                return Err(
-                    "this isn't asked from a Rex pane (no `REX_BLOCK`), so say which tab the child goes under: `--parent BLOCK` (a pane's `REX_BLOCK`), a tab's window id, or a child's name or id"
-                        .to_owned(),
-                );
+                return Err(match caller.block.as_deref() {
+                    Some(gone) => format!(
+                        "the pane this shell names (`REX_BLOCK={gone}`) is in no Rex session on this host: it has closed (a Codex window's commands run in Codex's one server, which keeps the pane of the window that started it). Say which tab the child goes under: `--parent ID`, where ID is a tab's window id (`rex ls --json` lists the sessions, `rex window ls -s SESSION --json` a session's tabs), a pane's block, or a child's name or id"
+                    ),
+                    None => {
+                        "this isn't asked from a Rex pane (no `REX_BLOCK`), so say which tab the child goes under: `--parent BLOCK` (a pane's `REX_BLOCK`), a tab's window id, or a child's name or id"
+                            .to_owned()
+                    }
+                });
             }
         };
         self.seen(&sid).await.map_err(|e| format!("Rex session `{sid}` couldn't be read: {e}"))?;
@@ -1957,7 +1991,7 @@ impl Service {
     /// after Return its field is read again: `delivered` only where the
     /// words are seen to have left it. The message says who wrote it and
     /// the one line that answers them.
-    async fn tell_reference(self: &Arc<Self>, raw: &Value, caller: &Caller) -> Response {
+    async fn tell_reference(self: &Arc<Self>, raw: &Value, caller: &Caller, peer: Option<i32>) -> Response {
         const USAGE: &str = "usage: olo agent tell REFERENCE (TEXT… | --file PATH) [--wait SECS] [--json]\n  REFERENCE is what Copy Reference gives in Olo Rex Client's Activity (rex-agent://HOST/block:ID?name=NAME).\n  The message is typed into that agent's pane as a paste and sent; the answer says whether it arrived.";
         let err = |msg: String, code: i32| Response::err("tell", msg, code);
         let args = args_of(raw).unwrap_or_default();
@@ -2036,12 +2070,27 @@ impl Service {
                 found
             }
         };
-        // (Who writes, and the line that answers them.)
+        // (Who writes, and the line that answers them. The pane a sender
+        // names is its own only where its commands run in it. A Codex
+        // window's run in Codex's one server for all its windows, and name
+        // the pane of whichever window started that server: every Codex
+        // sender was answered at that one, a pane long closed (the Jato
+        // agent's messages, 2026-12-01: "block target not found") or
+        // another agent's, which would have been told in its place. Such a
+        // sender is given no address rather than a wrong one. A child of
+        // this service is known by its record, whatever pane it names.)
         let me = caller.child.as_ref().map(|c| c.name.clone().unwrap_or_else(|| c.id.clone()));
-        let from = caller.block.as_deref().map(|mine| AgentReference { host: to.host.clone(), block: mine.to_owned(), name: me.clone() }.to_string());
+        let shared = caller.child.is_none() && tokio::task::spawn_blocking(move || peer.is_some_and(through_shared_server)).await.unwrap_or(false);
+        let from = caller.block.as_deref().filter(|_| !shared).map(|mine| AgentReference { host: to.host.clone(), block: mine.to_owned(), name: me.clone() }.to_string());
         let said = match (&me, &from) {
             (Some(me), Some(from)) => format!("[Message from the agent “{me}”. To answer it: olo agent tell '{from}' \"…\"]"),
             (None, Some(from)) => format!("[Message from another agent on this host. To answer it: olo agent tell '{from}' \"…\"]"),
+            _ if shared => {
+                let folder = raw["cwd"].as_str().filter(|d| !d.is_empty()).map(|d| format!(", working in {d}")).unwrap_or_default();
+                format!(
+                    "[Message from a Codex agent on this host{folder}. Its pane can’t be told from here (Codex runs its commands outside it), so there is no reference to answer it by: answer by the reference your person gave you for it, or tell them.]"
+                )
+            }
             _ => "[Message from a shell on this host; it has no pane to answer to.]".to_owned(),
         };
         let message = format!("{said}\n{body}");

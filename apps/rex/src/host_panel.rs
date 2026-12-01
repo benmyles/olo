@@ -640,6 +640,61 @@ pub fn thing_stands(host: &HostStands, shown: &Shown, thing: HostThing) -> Stand
 }
 
 /// The Rex server's line: running (or update available · old → new · running).
+/// How the skill stands for one coding agent, in a word or two, and
+/// whether it is something to look at (said in the text's own ink:
+/// the rest are facts, and dimmer).
+pub fn skill_for_said(stands: crate::bridge::SkillFor) -> (&'static str, bool) {
+    use crate::bridge::SkillFor;
+    match stands {
+        SkillFor::Current => ("Up to date", false),
+        SkillFor::Behind => ("Update available", true),
+        SkillFor::NotThere => ("Not on this host", false),
+        SkillFor::NeedsHelper => ("Needs the typing helper", true),
+        SkillFor::Theirs => ("Another skill of this name is there", true),
+        SkillFor::Off => ("Turned off on this host", false),
+    }
+}
+
+/// The skill's lines, one for each coding agent: its name, how the
+/// skill stands for it, and where it reads it (not for one that isn't
+/// on the host). Three columns, each as wide as its widest word, in
+/// `width`: where the skill's folder doesn't fit whole beside what is
+/// said (a long state, a long language), the folder skills are read
+/// from is shown, the skill's own name left off every line, rather than
+/// each path cut inside a word.
+fn skill_lines(agents: &[crate::bridge::SkillFor; 3], width: f32) -> Element {
+    use crate::bridge::{Agent, SkillFor};
+    let small = |text: &'static str| f32::from(style::text_width(olo_kit::words::tr(text).to_string(), style::SMALL_SIZE, style::ui_font(olo_kit::FontWeight::NORMAL))).ceil() + 1.0;
+    let name_w = Agent::ALL.iter().map(|a| small(a.name())).fold(0.0, f32::max);
+    let said_w = agents.iter().map(|s| small(skill_for_said(*s).0)).fold(0.0, f32::max);
+    let mono = |text: &str| f32::from(style::text_width(text.to_owned(), MONO_SIZE, style::mono_font(olo_kit::FontWeight::NORMAL))).ceil() + 1.0;
+    let whole = name_w + said_w + 2.0 * m::SPACING + Agent::ALL.iter().map(|a| mono(a.reads())).fold(0.0, f32::max) <= width;
+    let reads = move |agent: Agent| if whole { agent.reads() } else { agent.reads().rsplit_once('/').map_or(agent.reads(), |(folder, _)| folder) };
+    let row = style::line_row(MONO_SIZE).max(style::line_row(style::SMALL_SIZE));
+    div()
+        .w_full()
+        .flex()
+        .flex_col()
+        .children(Agent::ALL.iter().zip(agents).map(|(agent, stands)| {
+            let (said, look) = skill_for_said(*stands);
+            let said = StringView::new(said).size(style::SMALL_SIZE).height(row);
+            let mut line = div()
+                .w_full()
+                .h(px(row))
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap(px(m::SPACING))
+                .child(div().w(px(name_w)).flex_shrink_0().child(StringView::new(agent.name()).size(style::SMALL_SIZE).dim(true).height(row)))
+                .child(div().w(px(said_w)).flex_shrink_0().child(if look { said } else { said.dim(true) }));
+            if *stands != SkillFor::NotThere {
+                line = line.child(div().flex_1().min_w_0().child(StringView::new(reads(*agent).to_owned()).mono(true).size(MONO_SIZE).dim(true).cut(true).height(row)));
+            }
+            line
+        }))
+        .into_element()
+}
+
 fn server_stands(host: &HostStands) -> Stands {
     if host.conn != HostConnState::Connected {
         return stands(Light::Off, "Not known");
@@ -1033,7 +1088,7 @@ pub fn render_host_panel(
     // on gateway errors so the window keeps one height across every state.
     // (`slot`: something of the state's own that isn't words, in the
     // place its sentence would take: an install's bar.)
-    let body = |s: &Stands, actions: Vec<Button>, slot: Option<Element>, note: String, policy: String, path: Option<&str>| {
+    let body = |s: &Stands, actions: Vec<Button>, slot: Option<Element>, note: String, policy: String, path: Option<&str>, lines: Option<Element>| {
         let p = olo_kit::theme::palette();
         // Regular-weight error labels need slightly higher contrast in light mode to match
         // bold error headlines optically at 1× and 2× (Gemini Round 2 review).
@@ -1096,12 +1151,19 @@ pub fn render_host_panel(
                 .child(div().h(px(4.0)).flex_shrink_0())
                 .child(div().w_full().pr(px(short)).child(StringView::new(path.to_owned()).mono(true).size(MONO_SIZE).dim(true).cut(true).height(style::line_row(MONO_SIZE))));
         }
+        // (Lines of the thing's own in the path's place: the skill's,
+        // one for each coding agent.)
+        if let Some(lines) = lines {
+            notes = notes.child(div().h(px(4.0)).flex_shrink_0()).child(div().w_full().pr(px(short)).child(lines));
+        }
         block = block.child(div().h(px(if barred { 5.0 } else { m::TIGHT + 2.0 })).flex_shrink_0()).child(notes);
         block
     };
-    let block_with = |title: &'static str, s: &Stands, actions: Vec<Button>, slot: Option<Element>, note: String, policy: String, path: Option<&str>| {
-        div().w_full().flex().flex_col().child(section(title)).child(div().h(px(m::TIGHT)).flex_shrink_0()).child(body(s, actions, slot, note, policy, path)).into_element()
+    let block_lines = |title: &'static str, s: &Stands, actions: Vec<Button>, slot: Option<Element>, note: String, policy: String, path: Option<&str>, lines: Option<Element>| {
+        div().w_full().flex().flex_col().child(section(title)).child(div().h(px(m::TIGHT)).flex_shrink_0()).child(body(s, actions, slot, note, policy, path, lines)).into_element()
     };
+    let block_with =
+        |title: &'static str, s: &Stands, actions: Vec<Button>, slot: Option<Element>, note: String, policy: String, path: Option<&str>| block_lines(title, s, actions, slot, note, policy, path, None);
     let block = |title: &'static str, s: &Stands, actions: Vec<Button>, note: String, policy: String, path: Option<&str>| block_with(title, s, actions, None, note, policy, path);
     let reached = host.conn == HostConnState::Connected && host.ssh;
     let connected = host.conn == HostConnState::Connected;
@@ -1150,7 +1212,7 @@ pub fn render_host_panel(
             HostThing::Skill,
             "Skill for agents",
             "skill",
-            "Tells Claude Code and other agents there how to use Olo Bridge and Rex.",
+            "Tells Claude Code, Codex and Antigravity there how to use Olo Bridge and Rex.",
             "Updates automatically when you connect.",
             "Updates automatically next time you connect.",
             Some("~/.claude/skills/olo-rex-bridge"),
@@ -1224,7 +1286,18 @@ pub fn render_host_panel(
             let pol = if s.behind && s.light == Light::Waiting { policy_behind } else { policy_ok };
             (olo_kit::words::tr(note).into(), olo_kit::words::tr(pol).into())
         };
-        let made = block(title, &s, actions, note, policy, path);
+        // (The skill, for each coding agent: where each reads it and how
+        // it stands there, in the path's place, once the host has said.)
+        let made = match host.skill_for.filter(|_| thing == HostThing::Skill && host.skill == Some(true)) {
+            // (As wide as what is under a line's words: the page within
+            // the tab's panel, less the light's margin and the buttons'
+            // column, and a little for the panel's own edge.)
+            Some(agents) => {
+                let width = HOST_WIDTH - 2.0 * m::WINDOW_INSET - panel - 2.0 * m::SPACING - under - short - 8.0;
+                block_lines(title, &s, actions, None, note, policy, None, Some(skill_lines(&agents, width)))
+            }
+            None => block(title, &s, actions, note, policy, path),
+        };
         if thing == HostThing::Helper { rex.push(made) } else { olo.push(made) }
     }
 
@@ -1745,6 +1818,7 @@ mod tests {
             skill: Some(false),
             skill_current: None,
             skill_sync_err: None,
+            skill_for: None,
             commands: Some(false),
             commands_current: None,
             commands_sync_err: None,

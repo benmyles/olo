@@ -105,6 +105,9 @@ No se puede leer /etc/hosts: {}
 1 session
 1 sesión
 
+1 time
+1 vez
+
 1. Type your account password and choose Set Up. Olo keeps it locked so that only this key can unlock it.
 1. Escribe la contraseña de tu cuenta y elige Configurar. Olo la guarda cerrada para que solo esta llave pueda abrirla.
 
@@ -465,6 +468,12 @@ Una imagen tuya
 A process needs at least one core.
 Un proceso necesita al menos un núcleo.
 
+A red dot beside a window’s or a tab’s name says something there is unread.
+Un punto rojo junto al nombre de una ventana o de una pestaña indica que allí hay algo sin leer.
+
+A red dot beside a window’s or a tab’s name says something there is unread. It goes the moment you look.
+Un punto rojo junto al nombre de una ventana o de una pestaña indica que allí hay algo sin leer. Desaparece en cuanto miras.
+
 A red dot for an app with something unread in it
 Un punto rojo para una app con algo sin leer
 
@@ -824,6 +833,12 @@ La pantalla de agente «{}» espera un código
 Agent Screens
 Pantallas de agentes
 
+Agent Settings
+Ajustes de agentes
+
+Agent Settings…
+Ajustes de agentes…
+
 Agent Tab Titles
 Títulos de pestaña de agentes
 
@@ -1148,6 +1163,9 @@ Otro programa tiene el teléfono
 
 Another program has the phone’s message profiles (BlueFerry’s or GNOME’s obexd). Olo Doctor removes BlueFerry.
 Otro programa tiene los perfiles de mensajes del teléfono (el obexd de BlueFerry o de GNOME). Olo Doctor quita BlueFerry.
+
+Another skill of this name is there
+Ahí hay otra habilidad con este nombre
 
 Answer
 Contestar
@@ -2365,6 +2383,9 @@ Elegido fuera de dnf
 Chrome and Slack
 Chrome y Slack
 
+Chrome blocked it.
+Chrome lo bloqueó.
+
 Chrome holds it, as it may be harmful: keep it or delete it in Chrome’s Downloads.
 Chrome lo retiene porque podría ser dañino: consérvalo o elimínalo en las descargas de Chrome.
 
@@ -2932,6 +2953,9 @@ Copiar pantalla como HTML
 Copy Screen as Text
 Copiar pantalla como texto
 
+Copy Sign-In Link
+Copiar enlace de inicio de sesión
+
 Copy Text
 Copiar texto
 
@@ -3051,6 +3075,9 @@ No se pudo eliminar en 1Password. {}
 
 Couldn’t delete this vault from 1Password. {}
 No se pudo eliminar esta bóveda de 1Password. {}
+
+Couldn’t download {}
+No se pudo descargar {}
 
 Couldn’t fetch the file “{}”. {}
 No se pudo traer el archivo «{}». {}
@@ -3785,6 +3812,12 @@ Descargar como máximo:
 Download, Then Restart to Install
 Descargar y reiniciar para instalar
 
+Downloaded
+Descargado
+
+Downloaded from {}
+Descargado de {}
+
 Downloading
 Descargando
 
@@ -4404,6 +4437,9 @@ Fundido
 Fade Colors
 Desvanecer colores
 
+Fade out once looked at, over
+Desvanecer una vez visto, en
+
 Fahrenheit (°F)
 Fahrenheit (°F)
 
@@ -4758,6 +4794,9 @@ Para siempre
 For finding out why
 Para averiguar por qué
 
+For one agent, turn it on in the Agents menu, or in a pane’s, a tab’s or an Activity row’s menu.
+Para un solo agente, actívalo en el menú Agentes, o en el menú de un panel, de una pestaña o de una fila de Actividad.
+
 For the mice set to follow the others, and any you connect.
 Para los ratones configurados para seguir a los demás y los que conectes.
 
@@ -5006,6 +5045,9 @@ Da tus contraseñas, claves SSH y portapapeles\nsolo a un host en el que confíe
 
 Gives Claude Code and Codex there your accounts, this computer on or off.
 Da a Claude Code y Codex allí tus cuentas, esté este ordenador encendido o apagado.
+
+Giving the sign-in to {}…
+Entregando el inicio de sesión a {}…
 
 Glide
 Deslizamiento
@@ -5517,11 +5559,29 @@ En HDR en una pantalla con el HDR activado: sus luces brillan más que el resto.
 In Use for Internet Traffic
 En uso para el tráfico de internet
 
+In a row, at most:
+Seguidas, como máximo:
+
+In a session, at most:
+Por sesión, como máximo:
+
 In an Hour
 Dentro de una hora
 
 In an agent’s tab:
 En la pestaña de un agente:
+
+In every mode, from the next restart.
+En todos los modos, desde el próximo reinicio.
+
+In every mode.
+En todos los modos.
+
+In every mode. Restart the computer to turn it off.
+En todos los modos. Reinicia el ordenador para desactivarlo.
+
+In every mode. Restart the computer to turn it on.
+En todos los modos. Reinicia el ordenador para activarlo.
 
 In its own way
 A su manera
@@ -5802,6 +5862,9 @@ Suena a un cuarto del volumen máximo, tengas el tuyo como lo tengas, y no mient
 It starts when {} starts.
 Arranca cuando arranca {}.
 
+It stopped before it was done.
+Se detuvo antes de terminar.
+
 It takes only what nothing else wants, the processor’s time and the disk’s: never in your way, though slower while you work.
 Solo usa lo que nada más quiere del tiempo del procesador y del disco: nunca te estorba, aunque va más lento mientras trabajas.
 
@@ -5864,6 +5927,9 @@ Su clave está dañada.
 
 Its key isn't in this login keyring: it opens only on the computer that made it.
 Su clave no está en este llavero de inicio de sesión: solo se abre en el ordenador que la hizo.
+
+Its name is too long.
+Su nombre es demasiado largo.
 
 Its own
 El suyo
@@ -5936,6 +6002,9 @@ Ya no está en 1Password.
 It’s the newest release: there’s nothing to upgrade to.
 Es la versión más reciente: no hay nada a lo que actualizar.
 
+It’s too big for the disk.
+Es demasiado grande para el disco.
+
 JSON
 JSON
 
@@ -5998,6 +6067,12 @@ Keep It Going says:
 
 Keep It Going, in a tab’s menu, types this to the coding agent in the tab when it has stopped: after two quiet minutes, at most once an hour. Left empty, it says “Please continue”.
 «Sigue adelante», en el menú de una pestaña, le escribe esto al agente de programación de la pestaña cuando se ha parado: tras dos minutos en silencio, como mucho una vez por hora. Si se deja vacío, dice «Please continue».
+
+Keep It Going: said {} times in a row, waiting for the agent to work
+Que siga: dicho {} veces seguidas, a la espera de que el agente trabaje
+
+Keep It Going: said {} times this session, the most
+Que siga: dicho {} veces en esta sesión, el máximo
 
 Keep Key in Passwords
 Guardar la clave en Passwords
@@ -6884,6 +6959,9 @@ Bus de mensajes
 Message queues
 Colas de mensajes
 
+Message:
+Mensaje:
+
 Messages
 Mensajes
 
@@ -7214,6 +7292,9 @@ Mover al bloc de notas
 Move to {}
 Mover a {}
 
+Moved to {}, whose Token Pool keeps this sign-in now. To use the account on {} too, choose Sign In Again.
+Movida a {}, cuyo Token Pool guarda ahora este inicio de sesión. Para usar la cuenta también en {}, elige Volver a entrar.
+
 Moved to {}, whose Token Pool keeps this sign-in now. To use the account on {} too, sign in to {} there again, then choose Sign In Again.
 Movida a {}, cuyo Token Pool guarda ahora este inicio de sesión. Para usar la cuenta también en {}, inicia sesión allí de nuevo en {} y elige Volver a entrar.
 
@@ -7262,6 +7343,9 @@ GPU NVIDIA (NVDEC)
 NVIDIA's GPU decodes H.264, HEVC, VP9 and AV1, 4K at 60 frames a second with little of the processor. {}
 La GPU de NVIDIA decodifica H.264, HEVC, VP9 y AV1, 4K a 60 fotogramas por segundo con poco del procesador. {}
 
+NVIDIA’s driver says it can’t on this computer ({}).
+El controlador de NVIDIA dice que no puede hacerlo en este ordenador ({}).
+
 NVMe Scheduler
 Planificador NVMe
 
@@ -7309,6 +7393,9 @@ Necesita acceso completo
 
 Needs git there
 Necesita git allí
+
+Needs the typing helper
+Necesita el asistente de escritura
 
 Needs updating
 Necesita actualizarse
@@ -7967,6 +8054,9 @@ Desconocido
 Not on the path
 No está en el PATH
 
+Not on this host
+No está en este host
+
 Not on {}
 No está en {}
 
@@ -8477,6 +8567,9 @@ Con batería
 On disk
 En disco
 
+On for every agent, and the agents they start
+Activado para todos los agentes y para los agentes que ellos inicien
+
 On hold
 En espera
 
@@ -8740,6 +8833,12 @@ Abriendo…
 
 Opens in:
 Se abre en:
+
+Opens {}’s sign-in page in your browser. The sign-in goes to {}’s Token Pool.
+Abre la página de inicio de sesión de {} en tu navegador. El inicio de sesión va al Token Pool de {}.
+
+Opens {}’s sign-in page in your browser. The sign-in is this Token Pool’s own.
+Abre la página de inicio de sesión de {} en tu navegador. El inicio de sesión es solo de este Token Pool.
 
 Open…
 Abrir…
@@ -9110,6 +9209,9 @@ Pausar grabación
 Paused
 En pausa
 
+Paused: {}
+En pausa: {}
+
 Performance
 Rendimiento
 
@@ -9291,6 +9393,9 @@ Modos de energía
 
 Power Saver
 Ahorro de energía
+
+Power down NVIDIA graphics when idle
+Apagar la gráfica NVIDIA cuando esté inactiva
 
 Power limit
 Límite de potencia
@@ -10727,6 +10832,9 @@ Enviar señal…
 Send Voice Message
 Enviar mensaje de voz
 
+Send after:
+Enviar tras:
+
 Send at the pace the network can carry
 Enviar al ritmo que la red puede llevar
 
@@ -10917,6 +11025,9 @@ Ajustes, instrucciones, skills y comandos. Nunca un inicio de sesión ni una cla
 Settings:
 Ajustes:
 
+Settings…
+Ajustes…
+
 Setting…
 Estableciendo…
 
@@ -11018,6 +11129,9 @@ Mostrar pantalla
 
 Show Done
 Mostrar completadas
+
+Show Downloads
+Mostrar descargas
 
 Show File in Tracker
 Mostrar archivo en Tracker
@@ -11175,6 +11289,9 @@ Volver a entrar…
 Sign In to Tailscale…
 Iniciar sesión en Tailscale…
 
+Sign In to {} Separately…
+Iniciar sesión en {} por separado…
+
 Sign In with Google
 Iniciar sesión con Google
 
@@ -11196,6 +11313,9 @@ Iniciar sesión en otros hosts con tus claves SSH
 Sign in to {} as “{}” with your passkey?
 ¿Iniciar sesión en {} como «{}» con tu llave de acceso?
 
+Sign in to {} in your browser…
+Inicia sesión en {} en tu navegador…
+
 Sign in to {} on {} as this account first: this takes that sign-in.
 Primero inicia sesión en {} en {} con esta cuenta: se toma ese inicio de sesión.
 
@@ -11210,6 +11330,9 @@ Hay que iniciar sesión
 
 Signal
 Señal
+
+Signed in
+Sesión iniciada
 
 Signed in as {} ({}).
 Sesión iniciada como {} ({}).
@@ -11759,6 +11882,9 @@ Sincronizar desde el escritorio…
 Sync {} Accounts
 Sincronizar {} cuentas
 
+Synced to {}, whose Token Pool keeps this sign-in now. To use the account here too, choose Sign In Again.
+Sincronizada con {}, cuyo Token Pool guarda ahora este inicio de sesión. Para usar la cuenta también aquí, elige Volver a entrar.
+
 Synced to {}, whose Token Pool keeps this sign-in now. To use the account here too, sign in to {} on this computer again, then choose Sign In Again.
 Sincronizada con {}, cuyo Token Pool guarda ahora este inicio de sesión. Para usar la cuenta también aquí, inicia sesión de nuevo en {} en este ordenador y elige Volver a entrar.
 
@@ -11938,6 +12064,9 @@ Informando de ellas a Codex allí
 
 Tells Claude Code and other agents there how to use the bridge and Rex.
 Indica a Claude Code y a otros agentes allí cómo usar el puente y Rex.
+
+Tells Claude Code, Codex and Antigravity there how to use Olo Bridge and Rex.
+Indica a Claude Code, Codex y Antigravity allí cómo usar Olo Bridge y Rex.
 
 Tells of problems it finds, at login and as they happen.
 Avisa de los problemas que encuentra, al iniciar sesión y cuando ocurren.
@@ -12224,6 +12353,9 @@ No se pudo quitar el dispositivo.
 The device didn't connect.
 El dispositivo no se conectó.
 
+The disk is full.
+El disco está lleno.
+
 The displays' settings are Olo's own again, from when you leave Rescue.
 Los ajustes de las pantallas vuelven a ser los de Olo, desde que salgas de Rescue.
 
@@ -12253,6 +12385,9 @@ Falló el primer ajuste fino: {}
 
 The first look is two minutes after it starts.
 La primera comprobación es dos minutos después de arrancar.
+
+The folder can’t be written to.
+No se puede escribir en la carpeta.
 
 The folder is a place under your home there (src/name).
 La carpeta es una ruta dentro de tu carpeta personal allí (src/nombre).
@@ -12386,6 +12521,9 @@ La más potente ({})
 The network couldn't be asked for receivers.
 No se pudo preguntar a la red por receptores.
 
+The network failed.
+Falló la red.
+
 The next 12 hours
 Las próximas 12 horas
 
@@ -12509,6 +12647,15 @@ El servidor respondió {}{}.
 The server didn’t take the name and password.
 El servidor no aceptó el nombre y la contraseña.
 
+The server doesn’t have it.
+El servidor no lo tiene.
+
+The server failed.
+Falló el servidor.
+
+The server refused it.
+El servidor lo rechazó.
+
 The server’s CalDAV address, and the name and password it signs you in with. The password is kept in your login keyring.
 La dirección CalDAV del servidor, y el nombre y la contraseña con los que te identifica. La contraseña se guarda en tu llavero de inicio de sesión.
 
@@ -12523,6 +12670,15 @@ El shell ha terminado.
 
 The shortcut you just gave keys can have a second, pressed after them: the first keys begin a group of shortcuts, the second picks one.
 El atajo al que acaba de dar teclas puede tener una segunda, que se pulsa después: las primeras teclas inician un grupo de atajos y la segunda elige uno.
+
+The sign-in was declined — nothing imported.
+El inicio de sesión fue rechazado — no se importó nada.
+
+The sign-in was made, but {} didn’t confirm it has it ({}). If its account still reads signed out there, sign in again.
+Se inició sesión, pero {} no confirmó que la tiene ({}). Si su cuenta sigue apareciendo allí sin sesión, inicia sesión de nuevo.
+
+The sign-in wasn’t finished
+El inicio de sesión no se completó
 
 The sky and temperature now, and what's coming.
 El cielo y la temperatura ahora, y lo que viene.
@@ -12601,6 +12757,9 @@ Sus ventanas nuevas se abren ahí, en la pantalla en la que se abren. Desmarca u
 
 Their windows float over the tiles, and over the window Focus shows. Uncheck an app to tile its windows again.
 Sus ventanas flotan sobre el mosaico y sobre la ventana que muestra Enfoque. Desmarca una app para volver a ponerlas en mosaico.
+
+Their windows keep their own size and place, and aren’t tiled. Uncheck an app to tile its windows again.
+Sus ventanas conservan su propio tamaño y lugar, y no se colocan en mosaico. Desmarca una app para volver a poner sus ventanas en mosaico.
 
 Theme
 Tema
@@ -12796,6 +12955,9 @@ Esta compilación del núcleo aún no se ha comprobado: el módulo de Olo se que
 
 This keyboard has no backlight.
 Este teclado no tiene retroiluminación.
+
+This page is from a sign-in that is no longer waited for. Close it, and begin again in Token Pool.
+Esta página es de un inicio de sesión que ya no se espera. Ciérrala y empieza de nuevo en Token Pool.
 
 This page shows a one-time code for {}. Add it to which login?
 Esta página muestra un código de un solo uso para {}. ¿A qué inicio de sesión añadirlo?
@@ -12998,14 +13160,29 @@ Token Pool no pudo reiniciarse ahora mismo; sigue en ejecución.
 Token Pool gave nothing to sync.
 Token Pool no entregó nada que sincronizar.
 
+Token Pool has this sign-in now. You can close this tab.
+Token Pool ya tiene este inicio de sesión. Puedes cerrar esta pestaña.
+
 Token Pool is off: clients use their own sign-ins from their next request.
 Token Pool está apagado: los clientes usan sus propios inicios de sesión desde su próxima solicitud.
 
 Token Pool is on.
 Token Pool está encendido.
 
+Token Pool is running on “{}”, with 1 account. Click to open it.
+Token Pool se está ejecutando en «{}», con 1 cuenta. Haz clic para abrirlo.
+
+Token Pool is running on “{}”, with {} accounts. Click to open it.
+Token Pool se está ejecutando en «{}», con {} cuentas. Haz clic para abrirlo.
+
+Token Pool is running on “{}”. Click to open it.
+Token Pool se está ejecutando en «{}». Haz clic para abrirlo.
+
 Token Pool isn't running: its quotas are listed once it is.
 Token Pool no está en marcha: sus cuotas aparecen cuando lo esté.
+
+Token Pool isn’t on “{}”. Click to set it up.
+Token Pool no está en «{}». Haz clic para configurarlo.
 
 Token Pool isn’t running on this computer
 Token Pool no está en marcha en este ordenador
@@ -13018,6 +13195,15 @@ Token Pool no está en marcha en este ordenador. Ábrelo y vuelve a intentarlo.
 
 Token Pool on {}
 Token Pool en {}
+
+Token Pool on “{}” couldn’t be asked: {}
+No se pudo consultar Token Pool en «{}»: {}
+
+Token Pool on “{}” is stopped. Click to open it.
+Token Pool en «{}» está detenido. Haz clic para abrirlo.
+
+Token Pool on “{}” is turned off: the agents there use their own sign-ins. Click to open it.
+Token Pool en «{}» está desactivado: los agentes de allí usan sus propios inicios de sesión. Haz clic para abrirlo.
 
 Token Pool · {} · {}
 Token Pool · {} · {}
@@ -13250,6 +13436,9 @@ Desactivado
 Turned off by the hardware switch.
 Apagado por el interruptor de hardware.
 
+Turned off on this host
+Desactivada en este host
+
 Turned on
 Activado
 
@@ -13321,6 +13510,9 @@ Tipo:
 
 TypeScript
 TypeScript
+
+Typed to a coding agent once its turn is over and its pane has been quiet that long. An agent that does no work for it is told only so many times in a row, and no agent more than so many times a session. Nothing is typed after words of your own in its field.
+Se escribe a un agente de programación cuando su turno ha terminado y su panel lleva ese tiempo en calma. A un agente que no trabaja tras recibirlo solo se le dice ese número de veces seguidas, y a ningún agente más de tantas veces por sesión. No se escribe nada después de palabras tuyas en su campo.
 
 Typed to the coding agent in a pane once its turn is over and the pane has been quiet two minutes, at most once an hour. Turned on in the Agents menu, or a pane’s or tab’s menu.
 Se escribe al agente de programación de un panel cuando termina su turno y el panel lleva dos minutos en calma, como mucho una vez por hora. Se activa en el menú Agentes o en el menú de un panel o de una pestaña.
@@ -13444,6 +13636,9 @@ Activar todo el sonido
 
 Unpacking
 Desempaquetando
+
+Unread Dots
+Puntos de no leído
 
 Unread notifications put a blue dot beside their app.
 Las no leídas ponen un punto azul junto a su app.
@@ -14402,6 +14597,9 @@ No tienes permiso para ver dentro de esta carpeta.
 You don’t have permission to read it in 1Password.
 No tienes permiso para leerlo en 1Password.
 
+You signed in as {}, not as {}.
+Iniciaste sesión como {}, no como {}.
+
 You stopped it {}. {}. {}
 La detuviste {}. {}. {}
 
@@ -14440,6 +14638,9 @@ Tus copias se cifran antes de salir de este ordenador, con una clave que solo ti
 
 Your backups are encrypted before they leave this computer. Their key is kept in Passwords (“DiskBackup Key”): with it, they can be restored on any computer.
 Tus copias se cifran antes de salir de este ordenador. Su clave se guarda en Passwords («DiskBackup Key»): con ella se pueden restaurar en cualquier ordenador.
+
+Your browser was signed in as that account. Sign out of it there first, or choose Accounts ▸ Copy Sign-In Link once the page opens and paste it into a private window.
+Tu navegador tenía la sesión iniciada con esa cuenta. Cierra antes esa sesión allí, o elige Cuentas ▸ Copiar enlace de inicio de sesión cuando se abra la página y pégalo en una ventana privada.
 
 Your face wasn’t recognised. Type your password.
 No se reconoció tu cara. Escribe tu contraseña.
@@ -16039,6 +16240,9 @@ No se pudo desempaquetar {}.
 {} couldn’t take the accounts ({}). They’re still marked as given: sync them again.
 {} no pudo tomar las cuentas ({}). Siguen marcadas como entregadas: sincronízalas de nuevo.
 
+{} couldn’t take the sign-in ({}). Nothing was changed there: sign in again.
+{} no pudo tomar el inicio de sesión ({}). No se cambió nada allí: inicia sesión de nuevo.
+
 {} d
 {} d
 
@@ -16210,6 +16414,9 @@ Instalando {} ({}, {} %). Olo pasa a ella cuando termine: tus ventanas siguen ab
 {} is ready. Click to upgrade.
 {} está lista. Haz clic para actualizar.
 
+{} is signed in again; {} still isn’t.
+{} ha vuelto a iniciar sesión; {} todavía no.
+
 {} is there already.
 {} ya existe.
 
@@ -16243,6 +16450,9 @@ Instalando {} ({}, {} %). Olo pasa a ella cuando termine: tus ventanas siguen ab
 {} items in it, {} unpacked
 {} elementos dentro, {} desempaquetados
 
+{} joined the pool; {} still isn’t signed in.
+{} se unió al pool; {} sigue sin iniciar sesión.
+
 {} kept in {}{}.
 {} guardado en {}{}.
 
@@ -16266,6 +16476,9 @@ Teclas de {}
 
 {} least, {} now
 {} mínimo, {} ahora
+
+{} left
+quedan {}
 
 {} left the pool.
 {} salió del pool.
@@ -17036,6 +17249,9 @@ No se reconoce la hora «{}». Prueba con 14:30 o 2:30 PM.
 
 “{}” isn’t in reach. Is it nearby, unlocked, with Bluetooth on?
 «{}» no está a su alcance. ¿Está cerca, desbloqueado, con el Bluetooth activado?
+
+“{}” isn’t taking this computer’s connection. On the phone, open its Bluetooth settings and tap this computer’s name there; if it isn’t listed, pair the two again.
+«{}» no acepta la conexión de este ordenador. En el teléfono, abre los ajustes de Bluetooth y toca allí el nombre de este ordenador; si no aparece en la lista, vuelve a enlazarlos.
 
 “{}” may have closed: Olo Rex Client couldn’t confirm it.
 «{}» puede que se haya cerrado: Olo Rex Client no pudo confirmarlo.

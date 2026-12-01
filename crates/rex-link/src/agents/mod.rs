@@ -561,12 +561,14 @@ mod tests {
         let after = |argv: &[String], flag: &str| argv.iter().position(|a| a == flag).and_then(|i| argv.get(i + 1)).cloned();
         // By default, each in its own word for it.
         assert_eq!(after(&argv(&["claude", "--model", "m", "--effort", "max"]), "--permission-mode").as_deref(), Some("auto"));
-        assert_eq!(after(&argv(&["agy", "--model", "m", "--effort", "xhigh"]), "--mode").as_deref(), Some("auto"));
+        // (Antigravity's is to ask nothing: its own auto mode still asked for nearly everything.)
+        let agy = argv(&["agy", "--model", "m", "--effort", "xhigh"]);
+        assert!(agy.iter().any(|a| a == "--dangerously-skip-permissions") && !agy.iter().any(|a| a == "--mode"), "{agy:?}");
         assert!(argv(&["codex", "--model", "m", "--effort", "high"]).iter().any(|a| a == "--approve-for-me"));
         // Turned off by name: nothing about leave is passed, and the agent asks as it does by itself.
         let off = argv(&["claude", "--model", "m", "--effort", "max", "--no-auto"]);
         assert!(!off.iter().any(|a| a == "--permission-mode" || a == "--no-auto"), "{off:?}");
-        assert!(!argv(&["agy", "--model", "m", "--effort", "xhigh", "--no-auto"]).iter().any(|a| a == "--mode"));
+        assert!(!argv(&["agy", "--model", "m", "--effort", "xhigh", "--no-auto"]).iter().any(|a| a == "--mode" || a == "--dangerously-skip-permissions"));
         assert!(!argv(&["codex", "--model", "m", "--effort", "high", "--no-auto"]).iter().any(|a| a == "--approve-for-me"));
         // The parent's own choice is all that is passed.
         assert_eq!(after(&argv(&["claude", "--model", "m", "--effort", "max", "--permission-mode", "acceptEdits"]), "--permission-mode").as_deref(), Some("acceptEdits"));

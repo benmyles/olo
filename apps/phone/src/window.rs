@@ -511,6 +511,14 @@ impl Phone {
                     phone.state.link = Link::Away;
                     phone.state.trouble = olo_kit::en!("“{}” isn’t in reach. Is it nearby, unlocked, with Bluetooth on?", phone.state.name);
                 }
+                // (`=refused`: there, and not taking the connection.)
+                Ok("refused") => {
+                    phone.state.link = Link::Away;
+                    phone.state.trouble = olo_kit::en!(
+                        "“{}” isn’t taking this computer’s connection. On the phone, open its Bluetooth settings and tap this computer’s name there; if it isn’t listed, pair the two again.",
+                        phone.state.name
+                    );
+                }
                 Ok("connecting") => phone.state.link = Link::Connecting,
                 _ => {}
             }

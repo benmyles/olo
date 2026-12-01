@@ -27,3 +27,4 @@ pub mod socket;
 pub mod store;
 pub mod told;
 pub mod upstream;
+pub mod websignin;

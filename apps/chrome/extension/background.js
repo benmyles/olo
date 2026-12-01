@@ -63,6 +63,12 @@ function connect() {
       chrome.tabs.create({ url: "chrome://downloads/" }).catch(() => {});
       return;
     }
+    // A download stopped from Olo's notification of it as it goes (its
+    // Cancel: downloads.rs). Chrome then says it ended, as for any other.
+    if (m.cancel_download !== undefined) {
+      chrome.downloads.cancel(m.cancel_download).catch(() => {});
+      return;
+    }
     // olo-slack's host, about Slack.
     if (m.slack) {
       fromSlackHost(m.slack);

@@ -473,9 +473,15 @@ impl StartSpec {
     /// (Ben, 2026-11-27: "enable auto mode by default for the olo rex
     /// agents but provide a way for the parent/launching agent to
     /// disable it if they prefer"): Claude Code's `--permission-mode
-    /// auto`, Antigravity's `--mode auto`, Codex's `--approve-for-me`
-    /// (its approvals reviewed automatically, in its workspace
-    /// sandbox). On unless the parent says otherwise: `--no-auto`, or
+    /// auto`, Codex's `--approve-for-me` (its approvals reviewed
+    /// automatically, in its workspace sandbox), and for Antigravity
+    /// `--dangerously-skip-permissions`: its own `--mode auto` still
+    /// asked leave for nearly everything a child did, with nobody at
+    /// it to answer (Ben, 2026-12-01: "can we also have antigravity
+    /// agents default to just using --dangerously-skip-permissions
+    /// because by default they ask for permission to do pretty much
+    /// everything and it's just not practical to work with"). On
+    /// unless the parent says otherwise: `--no-auto`, or
     /// any word of its own about how leave is given (a permission
     /// mode, a mode, an approval policy, a sandbox, skipping
     /// permissions), which is then all that is passed. `--auto` asks
@@ -726,13 +732,12 @@ impl StartSpec {
                 }
                 if let Some(m) = self.mode.as_ref().or(self.permission_mode.as_ref()) {
                     argv.extend(["--mode".into(), m.clone()]);
-                } else if self.auto_for(cli) {
-                    argv.extend(["--mode".into(), "auto".into()]);
                 }
                 if self.sandbox.as_deref().is_some_and(|v| !matches!(v.to_ascii_lowercase().as_str(), "false" | "0" | "off" | "none")) {
                     argv.push("--sandbox".into());
                 }
-                if self.dangerously_skip_permissions {
+                // (Asked for, or its default: `auto_for`.)
+                if self.dangerously_skip_permissions || self.auto_for(cli) {
                     argv.push("--dangerously-skip-permissions".into());
                 }
                 for d in &self.add_dirs {

@@ -1,6 +1,6 @@
 //! Rex: all it does that isn't how its window looks (that is its own
 //! Settings menu's, as Terminal's): in two tabs, General (its
-//! notifications, what Keep It Going says, typing over a slow link) and
+//! notifications, typing over a slow link) and
 //! Hosts (the hosts it knows, and what the sessions of each may ask this
 //! computer to do; the local server always the first row). Rex's Settings
 //! menu's typing items and its "Olo Rex Client Settings…" lead here (Ben,
@@ -119,15 +119,15 @@ fn add_host(hosts: &mut Vec<RexHost>) -> Selection {
 
 pub fn ui(ui: &mut Ui, st: &mut State) {
     // (What it says of each setting in the detail size, as Terminal's
-    // pane, whose Keep It Going this one's is beside: "The help text is
-    // too loud in size", Opus's look, 2026-11-28.)
+    // pane: "The help text is too loud in size", Opus's look,
+    // 2026-11-28. Keep It Going is set where it is turned on, in Olo Rex
+    // Client's Agents ▸ Settings…: Ben, 2026-12-01.)
     ui.small_notes(true);
     let items = ui.collect(|ui| match st.tab {
-        // (The agents' two first, what people come here for; typing, set
+        // (The agents' first, what people come here for; typing, set
         // once and left, last: Opus's review, 2026-11-24.)
         0 => {
             notifications(ui);
-            keep_going(ui);
             typing(ui);
         }
         _ => hosts(ui, st),
@@ -149,38 +149,6 @@ fn typing(ui: &mut Ui) {
         ui.note("On a slow link, what you type appears at once and is checked against the host’s echo when it comes back.");
         ui.check("Use Olo’s typing helper on hosts", ui.s.rex.typing_helper, |s, v| s.rex.typing_helper = v);
         ui.note("A small program of Olo’s, put on each host by Olo Rex Client, sends what you type there in order and at once. A host’s own window says whether it has it.");
-    });
-}
-
-/// What Keep It Going types to a coding agent that has stopped, as
-/// Preferences ▸ Terminal has Terminal's.
-fn keep_going(ui: &mut Ui) {
-    ui.bbox("Keep It Going", |ui| {
-        let says = ui.s.rex.keep_going_says.clone();
-        let default = olo_protocol::REX_KEEP_GOING_SAYS;
-        let field = ui.field("rex-keep-going-says", &says, |f| f.hint(default).name("Keep It Going says"), |s, v| s.rex.keep_going_says = v);
-        let changed = says != default;
-        let set_default = ui.edit_click(move |s| s.rex.keep_going_says = default.into());
-        // (The field too: it keeps what's typed while it has the keyboard.)
-        let shown = field;
-        let use_default = move |e: &olo_kit::ClickEvent, cx: &mut olo_kit::WindowCx| {
-            shown.update(cx, |f, cx| f.set_text(default.to_owned(), cx));
-            set_default(e, cx);
-        };
-        let enabled = ui.enabled();
-        // (No label: the box says what it is. "Keep It Going" three times
-        // over, its box, the field's label and its note, pushed the field to
-        // an edge nothing else had: Opus's review, 2026-11-24.)
-        ui.add(
-            div()
-                .flex()
-                .flex_row()
-                .items_center()
-                .gap(px(m::SPACING))
-                .child(div().flex_1().min_w_0().child(ui.control_of("rex-keep-going-says")))
-                .child(Button::new("Use Default").id("rex-keep-going-default").enabled(enabled && changed).on_click(use_default)),
-        );
-        ui.note("Typed to the coding agent in a pane once its turn is over and the pane has been quiet two minutes, at most once an hour. Turned on in the Agents menu, or a pane’s or tab’s menu.");
     });
 }
 

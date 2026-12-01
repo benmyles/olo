@@ -7,9 +7,21 @@
 //! turning it off and on through rfkill didn't bring it back, as its
 //! driver couldn't even send the reset).
 //!
+//! And again on 2026-12-01, another way: "Bluetooth: hci0: Failed to get
+//! mac access: (-62)", then for every frame "Timeout (500 ms) on tx
+//! completion", "Failed to send frame (-62)", "sending frame failed
+//! (-62)", ETIME, once each time something was asked of it, which was
+//! every forty to sixty seconds: his phone "won't connect again after
+//! being away overnight", and Phone asked whether it was nearby. None of
+//! it was a sign here (only ENODEV was, and three a minute), so nothing
+//! was reset for two hours.
+//!
 //! What says so, as it happens (nothing polled): the kernel's own messages
-//! (`/dev/kmsg`, read as they come), a controller failing to send (ENODEV),
-//! a command timing out, a hardware error: three within a minute. And, at
+//! (`/dev/kmsg`, read as they come), a controller failing to send (no
+//! such device, or a time-out), a command timing out, its driver unable
+//! to reach it, a hardware error: three within
+//! three minutes, each failure counted once however many lines its driver
+//! writes of it. And, at
 //! start, BlueZ's adapter powered while its power state says off (or the
 //! other way round), as a dead controller looks to it, seen twice five
 //! seconds apart (not a change under way). The kernel's messages from
@@ -22,7 +34,9 @@ use zbus::blocking::Connection;
 use crate::Ev;
 
 /// Failures within this window, this many, and it has stopped answering.
-const WINDOW_US: u64 = 60_000_000;
+/// (A minute once: a controller asked something every forty seconds
+/// failed for hours and never three times in one.)
+const WINDOW_US: u64 = 180_000_000;
 const FAILURES: usize = 3;
 /// Messages from before the healer started that still count.
 const RECENT_US: u64 = 600_000_000;
@@ -31,7 +45,10 @@ const BLUEZ: &str = "org.bluez";
 const ADAPTER: &str = "org.bluez.Adapter1";
 
 /// The controller a kernel message says failed, and how, if it says so:
-/// "Bluetooth: hci0: sending frame failed (-19)".
+/// "Bluetooth: hci0: sending frame failed (-19)". One sign a failure: of
+/// what a driver writes beside the kernel's own word for a frame not
+/// sent ("Timeout (500 ms) on tx completion", "Failed to send frame
+/// (-62)"), only the kernel's counts, so three signs are three failures.
 pub fn failure(message: &str) -> Option<(String, &'static str)> {
     let rest = message.strip_prefix("Bluetooth: ")?;
     let (hci, what) = rest.split_once(": ")?;
@@ -40,6 +57,12 @@ pub fn failure(message: &str) -> Option<(String, &'static str)> {
     }
     let how = if what.contains("(-19)") || what.contains("failed: -19") {
         "it failed to send to the controller (no such device)"
+    } else if what.starts_with("sending frame failed (-62)") || what.starts_with("sending frame failed (-110)") {
+        // (ETIME, ETIMEDOUT. A send that fails another way, busy or shut
+        // down as the computer goes to sleep and wakes, is no sign.)
+        "it failed to send to the controller (timed out)"
+    } else if what.starts_with("Failed to get mac access") {
+        "its driver couldn't reach the controller"
     } else if what.contains("tx timeout") {
         "a command to the controller timed out"
     } else if what.starts_with("Hardware error") {
@@ -64,6 +87,19 @@ fn monotonic_us() -> u64 {
     // SAFETY: into our timespec.
     unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut t) };
     t.tv_sec as u64 * 1_000_000 + t.tv_nsec as u64 / 1000
+}
+
+/// A controller failed at `at` (µs since boot), after `times`: whether
+/// it has stopped answering by that, [`FAILURES`] within [`WINDOW_US`]
+/// (and they are counted from nothing again).
+fn stopped(times: &mut Vec<u64>, at: u64) -> bool {
+    times.retain(|t| at.saturating_sub(*t) < WINDOW_US);
+    times.push(at);
+    let stopped = times.len() >= FAILURES;
+    if stopped {
+        times.clear();
+    }
+    stopped
 }
 
 /// Follow the kernel's messages for controllers failing (on a thread of
@@ -99,14 +135,8 @@ pub fn watch(tx: mpsc::Sender<Ev>) {
                     continue;
                 }
                 let Some((hci, how)) = failure(message) else { continue };
-                let times = seen.entry(hci.clone()).or_default();
-                times.retain(|t| at.saturating_sub(*t) < WINDOW_US);
-                times.push(at);
-                if times.len() >= FAILURES {
-                    times.clear();
-                    if tx.send(Ev::Bluetooth { hci, why: format!("{how}: \"{message}\"") }).is_err() {
-                        return;
-                    }
+                if stopped(seen.entry(hci.clone()).or_default(), at) && tx.send(Ev::Bluetooth { hci, why: format!("{how}: \"{message}\"") }).is_err() {
+                    return;
                 }
             }
         })
@@ -199,9 +229,35 @@ mod tests {
         assert!(failure("Bluetooth: hci1: command 0x0c03 tx timeout").is_some());
         assert!(failure("Bluetooth: hci0: Hardware error 0x0c").is_some());
         assert!(failure("Bluetooth: hci0: HCI reset during shutdown failed").is_some());
+        // (As on 2026-12-01: its transport timing out. What the driver
+        // writes beside the kernel's word is the same failure, not two more.)
+        assert!(failure("Bluetooth: hci0: Failed to get mac access: (-62)").is_some());
+        assert!(failure("Bluetooth: hci0: sending frame failed (-62)").is_some_and(|f| f.1.contains("timed out")));
+        assert!(failure("Bluetooth: hci0: Timeout (500 ms) on tx completion").is_none());
+        assert!(failure("Bluetooth: hci0: Failed to send frame (-62)").is_none());
+        assert!(failure("Bluetooth: hci0: sending frame failed (-108)").is_none(), "shut down for sleep: not a controller that stopped");
         assert!(failure("Bluetooth: hci0: Firmware loaded").is_none());
         assert!(failure("Bluetooth: BNEP (Ethernet Emulation) ver 1.3").is_none());
         assert!(failure("usb 3-10: new full-speed USB device").is_none());
         assert_eq!(record("6,1234,98765432,-;Bluetooth: hci0: sending frame failed (-19)\n SUBSYSTEM=pci"), Some((98765432, "Bluetooth: hci0: sending frame failed (-19)")));
+    }
+
+    /// A controller asked something only now and then has stopped
+    /// answering all the same: 2026-12-01's failed once every forty to
+    /// sixty seconds, as often as it was asked, for two hours, and was
+    /// never reset, there never being three failures in one minute.
+    #[test]
+    fn a_controller_failing_each_time_it_is_asked_has_stopped() {
+        // (The kernel's own times that day, seconds: 12:02:21, 12:03:03, 12:04:03.)
+        let s = |secs: u64| secs * 1_000_000;
+        let mut times = Vec::new();
+        assert!(!stopped(&mut times, s(0)));
+        assert!(!stopped(&mut times, s(42)));
+        assert!(stopped(&mut times, s(102)), "three in two minutes, each as it was asked");
+        // One now and then, minutes apart, is not: counted from nothing each time.
+        let mut times = Vec::new();
+        for at in [0, 200, 400, 600] {
+            assert!(!stopped(&mut times, s(at)), "at {at} s");
+        }
     }
 }

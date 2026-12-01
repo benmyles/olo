@@ -1,0 +1,225 @@
+#!/usr/bin/python3
+"""A download in Slack's Chrome shows as it goes: a notification with its
+progress, from its start to its end.
+
+  download-note-check [--shots DIR] [--scale N] [--dark] [PATH-TO-olo-chrome]
+
+(PATH-TO-olo-chrome defaults to target/debug/olo-chrome, with the
+olo-notifications beside it: `jato build -p olo-chrome -p
+olo-notifications -p app_server`.)
+
+Slack's window is an app's, with no Chrome toolbar, so Chrome's own
+download UI is off there and nothing said a download had begun (Ben,
+2026-12-01: "in slack when i click a download it works but there is no
+indication a download is happening"). The host Chrome starts for Olo's
+extension (apps/chrome, downloads.rs) now shows each one as a progress
+note. This drives that host as the extension does (native messaging on
+its pipes: no Chrome is started, nothing is downloaded), as Slack's, in
+a headless session of its own (its own bus, so its own notifications,
+started here), and reads what the banners say from their tree:
+
+- a download told of is a banner with the file's name, how much has come
+  and Cancel;
+- more of it come, the same banner says so (one banner, not two);
+- its Cancel, clicked, reaches the extension (`cancel_download`), and
+  the download then said to be cancelled takes the banner down;
+- a download that finishes has "Downloaded from …" in its banner's place;
+- a download still going when Chrome quits (the host's pipe closes) has
+  its banner taken down: nothing else ever would.
+
+--shots DIR saves a picture of the banners at each step (--scale and
+--dark: the screen's, for pictures at each). Exits 1 when a step doesn't
+hold.
+"""
+import importlib.machinery
+import importlib.util
+import json
+import os
+from pathlib import Path
+import shutil
+import socket
+import struct
+import subprocess
+import sys
+import threading
+import time
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent.parent
+spec = importlib.util.spec_from_loader("tsession", importlib.machinery.SourceFileLoader("tsession", str(HERE / "tsession")))
+ts = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(ts)
+
+NAME = f"download-note-check-{os.getpid()}"
+SCRATCH = Path(f"/var/tmp/olo-download-note-check-{os.getpid()}")
+ARGS = sys.argv[1:]
+VALUED = ("--shots", "--scale")
+SHOTS = Path(ARGS[ARGS.index("--shots") + 1]).resolve() if "--shots" in ARGS else None
+SCALE = ARGS[ARGS.index("--scale") + 1] if "--scale" in ARGS else "1"
+THEME = "dark" if "--dark" in ARGS else "light"
+PROGRAM = Path(next((a for i, a in enumerate(ARGS) if not a.startswith("--") and (i == 0 or ARGS[i - 1] not in VALUED)), ROOT / "target/debug/olo-chrome")).resolve()
+SCREEN = (1400, 900)
+# The banners' surface: at the screen's bottom right, this far from its
+# edges (apps/notifications: `open_banners`, `GAP`).
+GAP = 10
+MB = 1024 * 1024
+
+
+def tsession(*args):
+    return subprocess.run(["/usr/bin/python3", str(HERE / "tsession"), *map(str, args)], capture_output=True, text=True, timeout=90).stdout
+
+
+def until(found, seconds=10.0, every=0.1):
+    deadline = time.time() + seconds
+    while time.time() < deadline:
+        got = found()
+        if got:
+            return got
+        time.sleep(every)
+    return None
+
+
+def banners(env):
+    """Each banner surface of the session's notifications, as (its size,
+    its nodes)."""
+    out = []
+    for pid in ts.display_pids(env["WAYLAND_DISPLAY"], "olo-notifications"):
+        s = socket.socket(socket.AF_UNIX)
+        s.settimeout(4)
+        try:
+            s.connect(os.path.join(env.get("XDG_RUNTIME_DIR", ts.RUNTIME), f"olo-menus-{pid}.sock"))
+            s.sendall(b'{"tree":true}\n')
+            trees = json.loads(s.makefile().readline() or "[]")
+        except (OSError, ValueError):
+            trees = []
+        finally:
+            s.close()
+        out += [((t["width"], t["height"]), t["nodes"]) for t in trees if t.get("layer") == "notifications"]
+    return out
+
+
+def said(env):
+    """Every word the banners show, a banner's in one string."""
+    return [" | ".join(n["name"] for n in nodes if n.get("name")) for _, nodes in banners(env)]
+
+
+def main():
+    if not PROGRAM.is_file():
+        sys.exit(f"download-note-check: no host at {PROGRAM} (build it, or name one)")
+    shutil.rmtree(SCRATCH, ignore_errors=True)
+    for folder in ("home/Downloads", "profile"):
+        (SCRATCH / folder).mkdir(parents=True, mode=0o700)
+    if SHOTS:
+        SHOTS.mkdir(parents=True, exist_ok=True)
+    failed = []
+    host = None
+    started = False
+
+    def step(ok, what, more=""):
+        print(("ok   " if ok else "FAIL ") + what + (f" ({more})" if more and not ok else ""), flush=True)
+        if not ok:
+            failed.append(what)
+
+    def shot(name):
+        if SHOTS:
+            time.sleep(0.4)
+            tsession("shot", NAME, SHOTS / f"{name}-{THEME}-{SCALE}.png", SCREEN[0] - 300, SCREEN[1] - 230, 300, 230)
+
+    try:
+        # (A screen of SCREEN points at any scale: its size is asked in pixels.)
+        print(tsession("start", NAME, f"{round(SCREEN[0] * float(SCALE))}x{round(SCREEN[1] * float(SCALE))}", f"--{THEME}", "--scale", SCALE, "--home", SCRATCH / "home").strip(), flush=True)
+        started = True
+        env = ts.load_env(NAME)
+        # (Asked for by its bus: it starts by itself only in a real session.)
+        tsession("run", NAME, PROGRAM.parent / "olo-notifications", "--bus", env["DBUS_SESSION_BUS_ADDRESS"])
+        if not until(lambda: ts.display_pids(env["WAYLAND_DISPLAY"], "olo-notifications"), 20):
+            sys.exit("download-note-check: the session's notifications didn't start")
+        time.sleep(1.5)
+        # The host, as Chrome starts it for the extension in olo-slack's
+        # Chrome (its first argument the extension's origin; Slack's by
+        # these two in its environment).
+        launch = {**{k: v for k, v in os.environ.items() if k in ("PATH", "LANG")}, **{k: str(v) for k, v in env.items() if isinstance(v, (str, int))},
+                  "HOME": str(SCRATCH / "home"), "OLO_SLACK_URL": "http://127.0.0.1:9/client", "OLO_SLACK_PROFILE": str(SCRATCH / "profile")}
+        host = subprocess.Popen([str(PROGRAM), "chrome-extension://download-note-check/"], env=launch, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                stderr=open(SCRATCH / "host.log", "wb"))
+        heard = []
+
+        def listen():
+            while True:
+                head = host.stdout.read(4)
+                if len(head) < 4:
+                    return
+                body = host.stdout.read(struct.unpack("<I", head)[0])
+                try:
+                    heard.append(json.loads(body))
+                except ValueError:
+                    pass
+
+        threading.Thread(target=listen, daemon=True).start()
+
+        def tell(message):
+            body = json.dumps(message).encode()
+            host.stdin.write(struct.pack("<I", len(body)) + body)
+            host.stdin.flush()
+
+        def download(n, name, received, total=10 * MB):
+            return {"id": n, "file": str(SCRATCH / "home/Downloads" / name), "received": received, "total": total, "paused": False,
+                    "url": "https://files.example.com/files-pri/T1-F1/download/" + name}
+
+        def one(*words):
+            return until(lambda: (lambda all_: len(all_) == 1 and all(w in all_[0] for w in words) and all_)(said(env)), 8)
+
+        # 1. Told of: a banner with its name, how much has come, Cancel.
+        tell({"downloads": [download(7, "Quarterly report.pdf", 0)]})
+        got = one("Quarterly report.pdf", "Downloading: 0.0 of 10 MB", "Cancel")
+        step(bool(got), "a download told of is a banner with its name, how much has come and Cancel", f"the banners say {said(env)}")
+        shot("1-started")
+        # 2. More come: the same banner says so.
+        tell({"downloads": [download(7, "Quarterly report.pdf", 4 * MB + MB // 2)]})
+        got = one("Quarterly report.pdf", "Downloading: 4.5 of 10 MB")
+        step(bool(got), "more of it come, the one banner says so", f"the banners say {said(env)}")
+        shot("2-going")
+        # 3. Cancel, clicked: the extension is asked to stop it; told it
+        # was cancelled, the banner is gone.
+        (width, height), nodes = banners(env)[0] if banners(env) else ((0, 0), [])
+        cancel = next((n for n in nodes if n.get("name") == "Cancel" and n.get("clickable")), None) or next((n for n in nodes if n.get("name") == "Cancel"), None)
+        if cancel:
+            x = SCREEN[0] - GAP - width + cancel["x"] + cancel["width"] / 2
+            y = SCREEN[1] - GAP - height + cancel["y"] + cancel["height"] / 2
+            tsession("click", NAME, int(x), int(y))
+        asked = until(lambda: any(m.get("cancel_download") == 7 for m in heard), 6)
+        step(bool(asked), "its Cancel, clicked, asks the extension to stop that download", f"Cancel at {cancel and (cancel['x'], cancel['y'])} in a banner of {width}x{height}; the host said {heard}")
+        tell({"downloaded": {**download(7, "Quarterly report.pdf", 4 * MB + MB // 2), "error": "USER_CANCELED"}})
+        tell({"downloads": []})
+        step(bool(until(lambda: not said(env), 8)), "cancelled, its banner is gone", f"the banners say {said(env)}")
+        # 4. One that finishes: "Downloaded from …" in its banner's place.
+        tell({"downloads": [download(8, "Team photo.zip", 2 * MB, 4 * MB)]})
+        step(bool(one("Team photo.zip", "Downloading: 2.0 of 4.0 MB")), "a second download has a banner of its own", f"the banners say {said(env)}")
+        (SCRATCH / "home/Downloads/Team photo.zip").write_bytes(b"PK\x05\x06" + bytes(18))
+        tell({"downloaded": {**download(8, "Team photo.zip", 4 * MB, 4 * MB), "error": None}})
+        tell({"downloads": []})
+        got = one("Team photo.zip", "Downloaded from files.example.com", "Open")
+        step(bool(got) and "Cancel" not in got[0], "finished, Downloaded is in its banner's place, with Open", f"the banners say {said(env)}")
+        shot("3-downloaded")
+        # 5. Still going when Chrome quits: its banner goes with the host.
+        tell({"downloads": [download(9, "Recording.mp4", 30 * MB, 0) | {"total": None}]})
+        got = until(lambda: next((b for b in said(env) if "Recording.mp4" in b and "Downloading: 30.0 MB" in b), None), 8)
+        step(bool(got), "one whose size the server didn't say shows what has come", f"the banners say {said(env)}")
+        shot("4-no-size")
+        host.stdin.close()
+        ended = until(lambda: host.poll() is not None, 6)
+        step(ended is not None and bool(until(lambda: not any("Recording.mp4" in b for b in said(env)), 8)),
+             "Chrome gone (the host's pipe closed), the banner of the one still going is taken down", f"host ended: {host.poll()}; the banners say {said(env)}")
+    finally:
+        if host and host.poll() is None:
+            host.kill()
+            host.wait(timeout=5)
+        if started:
+            tsession("stop", NAME)
+        shutil.rmtree(SCRATCH, ignore_errors=True)
+    print("PASS" if not failed else f"FAIL: {', '.join(failed)}")
+    sys.exit(1 if failed else 0)
+
+
+if __name__ == "__main__":
+    main()

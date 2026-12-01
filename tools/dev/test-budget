@@ -36,6 +36,7 @@ Its output is kept under /var/tmp, never /tmp (which is memory).
 import os
 import re
 import resource
+import signal
 import subprocess
 import sys
 import time
@@ -65,6 +66,20 @@ def machine_busy() -> float:
     # cpu user nice system idle iowait irq softirq steal …
     return sum(int(f[i]) for i in (1, 2, 3, 6, 7, 8)) / ticks
 
+def group_of(pgid: int) -> list[str]:
+    """What still runs in the process group `pgid`, each as "name (pid)"."""
+    found = []
+    for stat in Path("/proc").glob("[0-9]*/stat"):
+        try:
+            text = stat.read_text()
+        except OSError:
+            continue
+        # pid (comm) state ppid pgrp …: the name may hold spaces and brackets.
+        name, rest = text[text.index("(") + 1:text.rindex(")")], text[text.rindex(")") + 2:].split()
+        if int(rest[2]) == pgid and rest[0] != "Z":
+            found.append(f"{name} ({stat.parent.name})")
+    return sorted(found)
+
 def own_work() -> float:
     """Seconds of processor the processes this one started (and their own,
     waited for) have used."""
@@ -84,12 +99,36 @@ if built.returncode:
 # (From here: the build before it is no part of what is measured.)
 busy_began, own_began = machine_busy(), own_work()
 began = time.monotonic()
+# (With an end of its own: a test that leaves a process running keeps the
+# run's output open and `jato test` reading it for good. A release's run
+# sat seven hours on one, 2026-12-01. Long past the budget is not slow, it
+# is stuck: stopped, with everything it started, and said.)
+limit = max(4 * budget, 1200)
+stuck = None
 with out.open("w") as log:
-    run = subprocess.run(
+    run = subprocess.Popen(
         ["jato", "test", *profile, "--workspace", "--no-fail-fast", "--", "-Z", "unstable-options", "--report-time"],
         cwd=repo, env=dict(os.environ, JATO_CACHE_TESTS="0", JATO_LOG=str(jato_log)), stdout=log, stderr=subprocess.STDOUT,
+        start_new_session=True,
     )
+    try:
+        run.wait(timeout=limit)
+    except subprocess.TimeoutExpired:
+        stuck = group_of(run.pid)
+        for sig in (signal.SIGTERM, signal.SIGKILL):
+            try:
+                os.killpg(run.pid, sig)
+            except ProcessLookupError:
+                break
+            try:
+                run.wait(timeout=10)
+                break
+            except subprocess.TimeoutExpired:
+                continue
 wall = time.monotonic() - began
+if stuck is not None:
+    print(f"test-budget: the suite hadn't ended after {limit} s and was stopped (output {out}). Still running under it: " + (", ".join(stuck) or "nothing but jato") + ". A test that leaves a process running keeps the run open: it has to end what it starts.")
+    sys.exit(1)
 all_cores = (machine_busy() - busy_began) / max(wall, 0.001)
 own_cores = min((own_work() - own_began) / max(wall, 0.001), all_cores)
 others_cores = all_cores - own_cores

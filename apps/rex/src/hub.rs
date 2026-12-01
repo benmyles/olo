@@ -26,7 +26,7 @@ use olo_sync::Mutex;
 use serde_json::{Value, json};
 
 use crate::{
-    agent::{AgentActivity, Do, Help, Watch, detect_agent_from_screen, which_agent},
+    agent::{AgentActivity, Do, Going, Help, Watch, detect_agent_from_screen, which_agent},
     attention::Target,
     bridge,
     copy_mode::CopyMode,
@@ -2592,6 +2592,9 @@ pub struct HostStands {
     pub skill_current: Option<bool>,
     /// Last auto-sync failure for the bridge skill, if any.
     pub skill_sync_err: Option<String>,
+    /// How the skill stands for each coding agent there, in
+    /// `bridge::Agent::ALL`'s order: none until the host said.
+    pub skill_for: Option<[crate::bridge::SkillFor; 3]>,
     /// The desktop commands there (`bridge::COMMANDS`): none until asked.
     pub commands: Option<bool>,
     /// Whether the installed desktop commands match this Olo's stamp.
@@ -2649,6 +2652,11 @@ pub struct HostHas {
     pub helper: Has,
     pub bridge: Option<Has>,
     pub skill: Option<Has>,
+    /// Its Token Pool (Ben, 2026-12-01: "a status icon in rex for token
+    /// pool in the bottom right that shows when it's active and clicking
+    /// it opens the rex host's token pool"): on while its service runs
+    /// and is turned on. None until the host has been asked.
+    pub pool: Option<Has>,
 }
 
 /// Full live state of one connected (or connecting) Rex host.
@@ -2684,8 +2692,11 @@ pub struct HostRuntime {
     /// has been asked, and for a host that can't be (not over SSH).
     pub bridge_there: Option<bool>,
     pub skill_there: Option<bool>,
+    /// The skill is this Olo's for every agent there ([`Self::skill_for`]).
     pub skill_current: Option<bool>,
     pub skill_sync_err: Option<String>,
+    /// How it stands for each coding agent there (`bridge::agents_there`).
+    pub skill_for: Option<[crate::bridge::SkillFor; 3]>,
     pub commands_there: Option<bool>,
     pub commands_current: Option<bool>,
     pub commands_sync_err: Option<String>,
@@ -2958,6 +2969,7 @@ impl HostRuntime {
             skill_there: None,
             skill_current: None,
             skill_sync_err: None,
+            skill_for: None,
             commands_there: None,
             commands_current: None,
             commands_sync_err: None,
@@ -3014,6 +3026,7 @@ impl HostRuntime {
             skill_there: None,
             skill_current: None,
             skill_sync_err: None,
+            skill_for: None,
             commands_there: None,
             commands_current: None,
             commands_sync_err: None,
@@ -3045,6 +3058,39 @@ impl HostRuntime {
 }
 
 impl HubState {
+    /// The tab in front of a window the person is at is looked at:
+    /// everything its red dot stands for is seen, all of it. That is the
+    /// pane with the keyboard, the panes beside it, and its child tabs'
+    /// panes, which its dot is lit for too (`sess`: the session as the
+    /// window shows it, its active tab the one in front, or a child of
+    /// it). Only the pane with the keyboard was taken for seen: a bell in
+    /// the pane beside it, or anything in a child's tab, lit the tab's
+    /// dot for good with the person looking at the tab (Ben, 2026-12-01,
+    /// of a lead's tab with a board beside it and nineteen helpers under
+    /// it: "see how the tab has a red dot and it's not going away"; the
+    /// same on 2026-11-27, when a question answered was all that was
+    /// mended). What a child still asks or failed at stays on its own
+    /// row and on the tab's icon: its state, which is not news. Whether
+    /// anything was unread.
+    pub fn tab_seen(&self, host_key: &str, sess: &SessionView) -> bool {
+        let live: HashSet<String> = sess.windows.iter().map(|w| w.window_id.clone()).collect();
+        let Some(active) = sess.active_window_id.as_deref().or_else(|| sess.windows.first().map(|w| w.window_id.as_str())) else { return false };
+        let root = self.subagents.root_ancestor(host_key, &sess.session_id, active, &live);
+        let mut panes: Vec<String> = sess.windows.iter().filter(|w| w.window_id == root).flat_map(|w| w.all_blocks()).map(|b| b.block_id.clone()).collect();
+        panes.extend(self.subagents.descendants_tree(host_key, &sess.session_id, &root, &live).into_iter().map(|row| row.entry.block_id.clone()));
+        let mut any = false;
+        for block_id in panes {
+            let Some(block) = self.blocks.get(&BlockKey { host_key: host_key.to_owned(), session_id: sess.session_id.clone(), block_id }) else { continue };
+            let mut b = block.lock().unwrap_or_else(|e| e.into_inner());
+            if b.unread {
+                b.unread = false;
+                b.unread_cleared_at = Some(Instant::now());
+                any = true;
+            }
+        }
+        any
+    }
+
     pub(crate) fn child_tab_close_pin(&self, host_key: &str) -> Option<Arc<ChildTabClosePin>> {
         if !self.agents_told.contains(host_key) {
             return None;
@@ -3177,22 +3223,33 @@ impl HubState {
     /// goes to a host one write at a time: a terminal of it unanswered
     /// is the host unanswering.)
     /// What a far host reached over SSH has of Olo's, while it is
-    /// connected: for the status bar's three marks. None for this
+    /// connected: for the status bar's marks. None for this
     /// computer and for a host reached another way (nothing of these
     /// is put there).
     pub fn host_has(&self, host_key: &str) -> Option<HostHas> {
         let host = self.hosts.get(host_key)?;
-        if host.is_local || host.conn_state != HostConnState::Connected || !matches!(host.endpoint, Some(RexEndpoint::Ssh { .. })) {
+        // (Rex's demo, where nothing is connected to: its connected host
+        // has what its Host window says it has, `host_stands`, for the
+        // bar's pictures. `OLO_REX_DEMO_MARKS=off`: none of it.)
+        let demo = crate::server::demo_mode() && host.endpoint_raw.starts_with("ssh://");
+        if host.is_local || host.conn_state != HostConnState::Connected || !(demo || matches!(host.endpoint, Some(RexEndpoint::Ssh { .. }))) {
             return None;
         }
+        let stood = if demo { self.host_stands(host_key) } else { None };
+        let none = demo && std::env::var("OLO_REX_DEMO_MARKS").as_deref() == Ok("off");
+        let (helper_is, helper_current, skill_there, skill_current, pool_stands) = match &stood {
+            Some(_) if none => (HostHelper::None, None, Some(false), None, Some(Ok(crate::pool::PoolStands::default()))),
+            Some(s) => (s.helper.clone(), s.helper_current, s.skill, s.skill_current, s.pool.clone()),
+            None => (host.helper.clone(), host.helper_current, host.skill_there, host.skill_current, self.pools.get(host_key).cloned()),
+        };
         let name = &host.label;
-        let helper = match &host.helper {
-            HostHelper::Used if host.helper_current == Some(false) => {
+        let helper = match &helper_is {
+            HostHelper::Used if helper_current == Some(false) => {
                 Has { on: true, said: olo_kit::tr!("Olo’s typing helper on “{}” has an update available. Open Manage Host to update it.", name).to_string() }
             }
             HostHelper::Used => Has { on: true, said: olo_kit::tr!("Olo’s typing helper is on “{}” and up to date.", name).to_string() },
             HostHelper::Installing => Has { on: false, said: olo_kit::tr!("Olo’s typing helper is being added to “{}”…", name).to_string() },
-            HostHelper::Ready if host.helper_current == Some(false) => {
+            HostHelper::Ready if helper_current == Some(false) => {
                 Has { on: false, said: olo_kit::tr!("An older build of Olo’s typing helper is on “{}”. Open Manage Host to update it.", name).to_string() }
             }
             HostHelper::Ready => Has { on: false, said: olo_kit::tr!("Olo’s typing helper was added to “{}”. It will be used the next time you connect.", name).to_string() },
@@ -3205,14 +3262,14 @@ impl HubState {
         // (What is granted is what the settings say now, not whether the
         // bridge's server for the host has been started yet.)
         // (Nothing of the bridge is on the host: on is the permissions'.)
-        let bridge = Some(if self.settings.policy_for_host(host_key, false).any_enabled() {
+        let bridge = Some(if !none && (demo || self.settings.policy_for_host(host_key, false).any_enabled()) {
             Has {
                 on: true, said: olo_kit::tr!("Programs on “{}” may use this computer through Olo Rex Client, as its permissions say (Preferences\u{a0}▸\u{a0}Olo Rex Client).", name).to_string()
             }
         } else {
             Has { on: false, said: olo_kit::tr!("Nothing on this computer is granted to “{}”. To grant it something, see Preferences\u{a0}▸\u{a0}Olo Rex Client.", name).to_string() }
         });
-        let skill = host.skill_there.map(|there| match (there, host.skill_current) {
+        let skill = skill_there.map(|there| match (there, skill_current) {
             (true, Some(false)) => Has { on: true, said: olo_kit::tr!("Olo’s skill for agents on “{}” has an update available. Open Manage Host to update it.", name).to_string() },
             (true, _) => Has { on: true, said: olo_kit::tr!("Olo’s skill for agents is on “{}” and up to date.", name).to_string() },
             (false, _) => Has {
@@ -3220,7 +3277,21 @@ impl HubState {
                 said: olo_kit::tr!("Olo’s skill for agents isn’t on “{}”. To install it, choose Agents\u{a0}▸\u{a0}Install\u{a0}Olo’s\u{a0}Skill\u{a0}for\u{a0}Agents.", name).to_string(),
             },
         });
-        Some(HostHas { helper, bridge, skill })
+        let pool = pool_stands.as_ref().map(|stands| match stands {
+            Err(why) => Has { on: false, said: olo_kit::tr!("Token Pool on “{}” couldn’t be asked: {}", name, why).to_string() },
+            Ok(pool) if !pool.installed => Has { on: false, said: olo_kit::tr!("Token Pool isn’t on “{}”. Click to set it up.", name).to_string() },
+            Ok(pool) if !pool.running => Has { on: false, said: olo_kit::tr!("Token Pool on “{}” is stopped. Click to open it.", name).to_string() },
+            Ok(pool) if pool.off => Has { on: false, said: olo_kit::tr!("Token Pool on “{}” is turned off: the agents there use their own sign-ins. Click to open it.", name).to_string() },
+            Ok(pool) => {
+                let said = match pool.accounts {
+                    Some(1) => olo_kit::tr!("Token Pool is running on “{}”, with 1 account. Click to open it.", name),
+                    Some(n) => olo_kit::tr!("Token Pool is running on “{}”, with {} accounts. Click to open it.", name, n),
+                    None => olo_kit::tr!("Token Pool is running on “{}”. Click to open it.", name),
+                };
+                Has { on: true, said: said.to_string() }
+            }
+        });
+        Some(HostHas { helper, bridge, skill, pool })
     }
 
     /// How the host `host_key` stands, for the Host window.
@@ -3285,13 +3356,37 @@ impl HubState {
                 skill,
                 skill_current: skill.filter(|&s| s).map(|_| !behind),
                 skill_sync_err: (there && behind).then(|| "chmod: cannot access ~/.claude/skills/olo-rex-bridge/olo: Read-only file system".to_owned()),
+                // (`OLO_REX_DEMO_AGENTS=current,behind,none`: how the skill
+                // stands for Claude Code, Codex and Antigravity, a word
+                // each: current, behind, none, helper, theirs, off.)
+                skill_for: skill.filter(|&s| s).map(|_| {
+                    let said = std::env::var("OLO_REX_DEMO_AGENTS").unwrap_or_default();
+                    let mut words = said.split(',');
+                    [(); 3].map(|()| match words.next().unwrap_or_default() {
+                        "none" => crate::bridge::SkillFor::NotThere,
+                        "helper" => crate::bridge::SkillFor::NeedsHelper,
+                        "theirs" => crate::bridge::SkillFor::Theirs,
+                        "off" => crate::bridge::SkillFor::Off,
+                        "behind" => crate::bridge::SkillFor::Behind,
+                        "current" => crate::bridge::SkillFor::Current,
+                        _ if behind => crate::bridge::SkillFor::Behind,
+                        _ => crate::bridge::SkillFor::Current,
+                    })
+                }),
                 commands: Some(there),
                 commands_current: there.then_some(!behind),
                 commands_sync_err: None,
                 screens: demo_screens().filter(|_| there),
                 screens_doing: (there && std::env::var("OLO_REX_DEMO_SCREENS").as_deref() == Ok("installing")).then(|| ("Downloading Olo".to_owned(), 0.21)),
                 this_olo: Some((1_795_715_000, "2026.11.26-c2a7db3c".into())),
-                pool: Some(Ok(crate::pool::PoolStands { installed: there, running: there, current: !behind, speaks: true, accounts: there.then_some(3), off: false })),
+                // (`OLO_REX_DEMO_POOL=off|stopped|none`: its Token Pool
+                // turned off, not answering, or not on the host.)
+                pool: {
+                    let how = std::env::var("OLO_REX_DEMO_POOL").unwrap_or_default();
+                    let installed = there && how != "none";
+                    let running = installed && how != "stopped";
+                    Some(Ok(crate::pool::PoolStands { installed, running, current: !behind, speaks: true, accounts: running.then_some(3), off: how == "off" }))
+                },
                 version: there.then(|| "0.19.2".to_owned()),
                 server_newer: (there && behind).then(|| "0.19.5".to_owned()),
                 account: there.then(demo_account).flatten(),
@@ -3336,6 +3431,7 @@ impl HubState {
             skill: host.skill_there,
             skill_current: host.skill_current,
             skill_sync_err: host.skill_sync_err.clone(),
+            skill_for: host.skill_for,
             commands: host.commands_there,
             commands_current: host.commands_current,
             commands_sync_err: host.commands_sync_err.clone(),
@@ -4159,21 +4255,235 @@ pub fn help_of(key: &BlockKey) -> Help {
     HELP.lock().unwrap_or_else(|e| e.into_inner()).get(key).cloned().unwrap_or_default()
 }
 
+/// What the panes of a host have on is kept on the host itself, beside
+/// the panes (Ben, 2026-12-01: "the auto approve and keep it going
+/// options per agent that state should be stored on the rex host side so
+/// that it persists across olo rex client restarts"): a file in the
+/// account's state folder there, read as Olo Rex Client connects and
+/// written a moment after a choice changes. It was this window's alone,
+/// kept over an upgrade and lost with every other start. This computer's
+/// own server's is this computer's file, at the same place. A host
+/// reached another way than over SSH has none (nothing is run there).
+pub mod kept_panes {
+    use std::collections::{BTreeMap, HashMap, HashSet};
+
+    use super::{BlockKey, HELP, Help};
+
+    /// In Olo's state folder (`$XDG_STATE_HOME/olo`, else
+    /// `~/.local/state/olo`: `olo_xdg::state_dir` here, and the same by
+    /// the scripts below on a host).
+    pub const FILE: &str = "rex-panes.json";
+    /// Printed, on a host; and written there from the script's input,
+    /// whole or not at all.
+    pub const READ: &str = r#"cat "${XDG_STATE_HOME:-$HOME/.local/state}/olo/rex-panes.json" 2>/dev/null || true"#;
+    pub const WRITE: &str = r#"d="${XDG_STATE_HOME:-$HOME/.local/state}/olo"; umask 077; mkdir -p "$d" && cat > "$d/rex-panes.json.new" && mv "$d/rex-panes.json.new" "$d/rex-panes.json""#;
+    /// A pane not seen for this long is forgotten (its session ended, or
+    /// it closed: nothing is dropped for not being there at a look, as a
+    /// session's panes aren't while it is being connected to).
+    const FORGOTTEN_AFTER: u64 = 14 * 24 * 3600;
+
+    #[derive(serde::Serialize, serde::Deserialize, Default)]
+    struct Kept {
+        /// By "SESSION BLOCK", the server's own names for them.
+        #[serde(default)]
+        panes: BTreeMap<String, Pane>,
+    }
+
+    #[derive(serde::Serialize, serde::Deserialize)]
+    struct Pane {
+        #[serde(flatten)]
+        help: Help,
+        /// When the pane was last there (seconds since the epoch).
+        #[serde(default)]
+        seen: u64,
+    }
+
+    /// The hosts whose file has been read since this window started
+    /// (none is written before: an empty one over what was kept), and
+    /// when each pane kept was last seen.
+    static READ_FOR: std::sync::Mutex<Option<HashSet<String>>> = std::sync::Mutex::new(None);
+    static SEEN: std::sync::Mutex<Option<HashMap<BlockKey, u64>>> = std::sync::Mutex::new(None);
+
+    /// Whether anything is kept at all: not the demo's made-up panes, nor
+    /// a test's (this computer's own file is the person's).
+    pub fn on() -> bool {
+        !cfg!(test) && !crate::server::demo_mode()
+    }
+
+    /// Whether host `host_key`'s file has been read.
+    pub fn read_for(host_key: &str) -> bool {
+        READ_FOR.lock().unwrap_or_else(|e| e.into_inner()).as_ref().is_some_and(|read| read.contains(host_key))
+    }
+
+    /// Host `host_key`'s file says `text`: what its panes had on, taken
+    /// for those this window has nothing of its own for (or only what
+    /// Keep It Going for every agent put there, which what the person
+    /// chose before goes over). `every`: whether Keep It Going is on for
+    /// every agent now (what that setting alone had turned on is off
+    /// with it). The panes it changed.
+    pub fn take(host_key: &str, text: &str, every: bool) -> Vec<BlockKey> {
+        // (The file's own braces: whatever an account's shell says
+        // before or after them isn't it.)
+        let json = text.find('{').zip(text.rfind('}')).filter(|(from, to)| from < to).map_or("", |(from, to)| &text[from..=to]);
+        let kept: Kept = serde_json::from_str(json).unwrap_or_default();
+        let mut changed = Vec::new();
+        {
+            let mut all = HELP.lock().unwrap_or_else(|e| e.into_inner());
+            let mut seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());
+            for (name, pane) in kept.panes {
+                let Some((session, block)) = name.split_once(' ') else { continue };
+                let key = BlockKey { host_key: host_key.to_owned(), session_id: session.to_owned(), block_id: block.to_owned() };
+                seen.get_or_insert_default().insert(key.clone(), pane.seen);
+                let mut theirs = Help { theirs: None, ..pane.help };
+                if !every {
+                    if theirs.by_default {
+                        theirs.keep_going = false;
+                    }
+                    (theirs.by_default, theirs.decided) = (false, false);
+                }
+                if !theirs.any() && !theirs.decided {
+                    continue;
+                }
+                match all.get(&key) {
+                    Some(mine) if !mine.by_default => {}
+                    Some(mine) if Help { theirs: None, ..mine.clone() } == theirs => {}
+                    _ => {
+                        all.insert(key.clone(), theirs);
+                        changed.push(key);
+                    }
+                }
+            }
+        }
+        READ_FOR.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_default().insert(host_key.to_owned());
+        changed
+    }
+
+    /// What host `host_key`'s file is to hold now (`now`: seconds since
+    /// the epoch; `there`: whether a pane is there now).
+    pub fn said(host_key: &str, now: u64, there: impl Fn(&BlockKey) -> bool) -> String {
+        let all = HELP.lock().unwrap_or_else(|e| e.into_inner());
+        let mut seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());
+        let seen = seen.get_or_insert_default();
+        let mut kept = Kept::default();
+        for (key, help) in all.iter().filter(|(k, h)| k.host_key == host_key && (h.any() || h.decided)) {
+            let last = if there(key) { now } else { seen.get(key).copied().unwrap_or(now) };
+            seen.insert(key.clone(), last);
+            if now.saturating_sub(last) < FORGOTTEN_AFTER {
+                kept.panes.insert(format!("{} {}", key.session_id, key.block_id), Pane { help: Help { theirs: None, ..help.clone() }, seen: last });
+            }
+        }
+        serde_json::to_string(&kept).unwrap_or_default()
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        /// What a pane had on comes back from its host's file as it was
+        /// written, for a window that starts with nothing: Keep It Going
+        /// and Auto Approve, and that the person turned Keep It Going off
+        /// where it is on for every agent. A pane this window has its own
+        /// word for keeps it; one not seen for two weeks is forgotten.
+        #[test]
+        fn what_panes_have_on_is_read_back_as_written() {
+            let host = "kept-panes-test";
+            let key = |block: &str| BlockKey { host_key: host.into(), session_id: "session:1".into(), block_id: block.into() };
+            let put = |block: &str, help: Help| HELP.lock().unwrap().insert(key(block), help);
+            put("block:going", Help { keep_going: true, ..Help::default() });
+            put("block:both", Help { keep_going: true, auto_approve: true, theirs: Some(7), ..Help::default() });
+            put("block:off", Help { decided: true, ..Help::default() });
+            put("block:gone", Help { auto_approve: true, ..Help::default() });
+            let written = said(host, 1_000, |_| true);
+            // (Later, the last of them long closed.)
+            let later = 1_000 + FORGOTTEN_AFTER;
+            let written_later = said(host, later, |k| k.block_id != "block:gone");
+            assert!(written.contains("block:gone") && !written_later.contains("block:gone"), "{written_later}");
+
+            // A window that starts with nothing of its own.
+            HELP.lock().unwrap().retain(|k, _| k.host_key != host);
+            let mut changed = take(host, &written_later, true);
+            changed.sort_by(|a, b| a.block_id.cmp(&b.block_id));
+            assert_eq!(changed, [key("block:both"), key("block:going"), key("block:off")]);
+            let now = |block: &str| HELP.lock().unwrap().get(&key(block)).cloned().unwrap_or_default();
+            assert_eq!(now("block:going"), Help { keep_going: true, ..Help::default() });
+            assert_eq!(now("block:both"), Help { keep_going: true, auto_approve: true, ..Help::default() }, "the question it had stopped isn't kept");
+            assert_eq!(now("block:off"), Help { decided: true, ..Help::default() }, "turned off by the person, and stays off");
+            assert!(read_for(host));
+
+            // The person's own choice in this window stands; what the setting for every agent alone put there doesn't.
+            put("block:going", Help { auto_approve: true, ..Help::default() });
+            put("block:off", Help { keep_going: true, decided: true, by_default: true, ..Help::default() });
+            assert_eq!(take(host, &written_later, true), [key("block:off")]);
+            assert_eq!(now("block:going"), Help { auto_approve: true, ..Help::default() });
+            assert_eq!(now("block:off"), Help { decided: true, ..Help::default() });
+            // (A file that isn't one: nothing taken, and read all the same.)
+            assert!(take(host, "not json", true).is_empty());
+            // With Keep It Going no longer on for every agent, what that
+            // setting alone had turned on stays off; the person's own stays on.
+            HELP.lock().unwrap().retain(|k, _| k.host_key != host);
+            put("block:theirs", Help { keep_going: true, decided: true, by_default: true, ..Help::default() });
+            put("block:own", Help { keep_going: true, decided: true, ..Help::default() });
+            let written = format!("Last login: today\n{}\n", said(host, later, |_| true));
+            HELP.lock().unwrap().retain(|k, _| k.host_key != host);
+            assert_eq!(take(host, &written, false), [key("block:own")], "an account's shell's words round the file aren't it");
+            assert_eq!(now("block:own"), Help { keep_going: true, ..Help::default() });
+            HELP.lock().unwrap().retain(|k, _| k.host_key != host);
+        }
+    }
+}
+
 /// How long a question waits before Auto Approve answers it:
 /// `AUTO_APPROVE_AFTER`, or in a test `OLO_REX_AUTO_APPROVE_SECS`.
 fn auto_approve_after() -> Duration {
     std::env::var("OLO_REX_AUTO_APPROVE_SECS").ok().and_then(|v| v.parse().ok()).map_or(crate::agent::AUTO_APPROVE_AFTER, Duration::from_secs)
 }
 
-/// The quiet Keep It Going waits for: `KEEP_GOING_QUIET`, or in a test
-/// `OLO_REX_KEEP_GOING_SECS`.
-fn keep_going_quiet() -> Duration {
-    std::env::var("OLO_REX_KEEP_GOING_SECS").ok().and_then(|v| v.parse().ok()).map_or(crate::agent::KEEP_GOING_QUIET, Duration::from_secs)
+/// Keep It Going as the person set it (Agents ▸ Settings…), and whether
+/// it is on for every agent: the desktop's settings, followed
+/// (`RexHub::follow_shared`).
+static GOING: std::sync::LazyLock<std::sync::Mutex<(Going, bool)>> = std::sync::LazyLock::new(|| std::sync::Mutex::new(going_of(&olo_protocol::RexSettings::default())));
+
+fn going_of(rex: &olo_protocol::RexSettings) -> (Going, bool) {
+    let says = Some(rex.keep_going_says.trim()).filter(|s| !s.is_empty()).unwrap_or(olo_protocol::REX_KEEP_GOING_SAYS).to_owned();
+    let quiet = Duration::from_secs(60 * u64::from(rex.keep_going_after_minutes.max(1)));
+    (Going { says, quiet, row: rex.keep_going_in_a_row.max(1), session: rex.keep_going_a_session.max(1) }, rex.keep_going_every_agent)
 }
 
-fn epoch_secs() -> u64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs())
+/// Keep It Going as set (its quiet in a test, in seconds:
+/// `OLO_REX_KEEP_GOING_SECS`).
+pub fn going() -> Going {
+    let mut going = GOING.lock().unwrap_or_else(|e| e.into_inner()).0.clone();
+    if let Some(secs) = std::env::var("OLO_REX_KEEP_GOING_SECS").ok().and_then(|v| v.parse().ok()) {
+        going.quiet = Duration::from_secs(secs);
+    }
+    going
 }
+
+/// Whether Keep It Going is on for every agent.
+pub fn going_every() -> bool {
+    GOING.lock().unwrap_or_else(|e| e.into_inner()).1
+}
+
+/// Keep It Going's settings as they are in force: the five of them in a
+/// `RexSettings` that is otherwise as it comes.
+fn going_settings() -> olo_protocol::RexSettings {
+    let (going, every) = GOING.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    olo_protocol::RexSettings {
+        keep_going_says: going.says,
+        keep_going_after_minutes: (going.quiet.as_secs() / 60).max(1) as u32,
+        keep_going_in_a_row: going.row,
+        keep_going_a_session: going.session,
+        keep_going_every_agent: every,
+        ..Default::default()
+    }
+}
+
+/// When one of Keep It Going's settings was last chosen in this window
+/// (Agents ▸ Settings…), and how long after the last of them they are
+/// written: the desktop's settings from before that write aren't taken
+/// for a change of them.
+static GOING_CHOSEN: std::sync::Mutex<Option<Instant>> = std::sync::Mutex::new(None);
+const GOING_SETTLES: Duration = Duration::from_millis(700);
 
 /// Whether a host is one Rex was connecting to and isn't connected to:
 /// what a network that came back is a reason to try again.
@@ -4369,6 +4679,7 @@ impl RexHub {
                 skill_there: None,
                 skill_current: None,
                 skill_sync_err: None,
+                skill_for: None,
                 commands_there: None,
                 commands_current: None,
                 commands_sync_err: None,
@@ -4428,6 +4739,7 @@ impl RexHub {
                         skill_there: None,
                         skill_current: None,
                         skill_sync_err: None,
+                        skill_for: None,
                         commands_there: None,
                         commands_current: None,
                         commands_sync_err: None,
@@ -5245,6 +5557,7 @@ impl RexHub {
             skill_there: None,
             skill_current: None,
             skill_sync_err: None,
+            skill_for: None,
             commands_there: None,
             commands_current: None,
             commands_sync_err: None,
@@ -5460,6 +5773,11 @@ impl RexHub {
         if !crate::shared::settled(rex) {
             return;
         }
+        // (Not what this window's own choice of a moment ago is about
+        // to replace: its echo, or the settings from before it.)
+        if GOING_CHOSEN.lock().unwrap_or_else(|e| e.into_inner()).is_none_or(|at| at.elapsed() > GOING_SETTLES * 4) {
+            self.follow_going(rex);
+        }
         // Typing over a slow link and Keep It Going's message are the
         // desktop's (Preferences ▸ Rex): what Rex's own file had of them,
         // carried there once (where the desktop's still say what they come
@@ -5610,6 +5928,7 @@ impl RexHub {
                     skill_there: None,
                     skill_current: None,
                     skill_sync_err: None,
+                    skill_for: None,
                     commands_there: None,
                     commands_current: None,
                     commands_sync_err: None,
@@ -6704,29 +7023,115 @@ impl RexHub {
         help_of(key)
     }
 
+    /// Keep It Going as the desktop's settings have it now
+    /// (`RexHubInner::follow_going`).
+    fn follow_going(&self, rex: &olo_protocol::RexSettings) {
+        let _in = self.rt.enter();
+        self.inner.follow_going(rex);
+    }
+
+    /// One of Keep It Going's settings chosen in Olo Rex Client (Agents ▸
+    /// Settings…): in force here at once, and kept in the desktop's
+    /// settings, where they are followed from (`follow_shared`).
+    pub fn set_going(&self, change: impl FnOnce(&mut olo_protocol::RexSettings)) {
+        let mut rex = going_settings();
+        change(&mut rex);
+        self.follow_going(&rex);
+        self.keep_going_settings(None);
+    }
+
+    /// What Keep It Going says, as typed in that window: in force, and
+    /// kept, once the typing has stopped a moment, never letter by
+    /// letter (half a sentence would be the message while it is being
+    /// written, and an agent whose time came then would be told it).
+    pub fn set_going_says(&self, says: String) {
+        self.keep_going_settings(Some(says));
+    }
+
+    /// Keep It Going's settings written to the desktop's once the
+    /// choosing has stopped a moment (`GOING_SETTLES`), the last of it
+    /// alone, with `says` put in force then where it was typed: a write
+    /// a letter was a thread each, and one that arrived late put an
+    /// earlier text back.
+    fn keep_going_settings(&self, says: Option<String>) {
+        static CHOSEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        // (What was typed and not yet in force: kept for the write that
+        // comes, whichever choice it is made by.)
+        static TYPED: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+        if let Some(says) = says {
+            *TYPED.lock().unwrap_or_else(|e| e.into_inner()) = Some(says);
+        }
+        let n = CHOSEN.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+        *GOING_CHOSEN.lock().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());
+        let inner = self.inner.clone();
+        self.rt.spawn(async move {
+            tokio::time::sleep(GOING_SETTLES).await;
+            if CHOSEN.load(std::sync::atomic::Ordering::SeqCst) != n {
+                return;
+            }
+            let mut now = going_settings();
+            if let Some(says) = TYPED.lock().unwrap_or_else(|e| e.into_inner()).take() {
+                now.keep_going_says = says;
+                inner.follow_going(&now);
+            }
+            *GOING_CHOSEN.lock().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());
+            olo_kit::settings::update(move |d| {
+                d.rex.keep_going_says = now.keep_going_says;
+                d.rex.keep_going_after_minutes = now.keep_going_after_minutes;
+                d.rex.keep_going_in_a_row = now.keep_going_in_a_row;
+                d.rex.keep_going_a_session = now.keep_going_a_session;
+                d.rex.keep_going_every_agent = now.keep_going_every_agent;
+            });
+        });
+    }
+
+    /// Keep It Going's settings as they are in force (`going_settings`).
+    pub fn going_settings(&self) -> olo_protocol::RexSettings {
+        going_settings()
+    }
+
+    /// Why Keep It Going, on for pane `key`, says nothing more to its
+    /// agent for now, if it doesn't (for the pane's row).
+    pub fn rested(&self, key: &BlockKey) -> Option<crate::agent::Rested> {
+        let br = self.state.lock().unwrap_or_else(|e| e.into_inner()).blocks.get(key).cloned()?;
+        let g = br.lock().unwrap_or_else(|e| e.into_inner());
+        g.watch.rested(&going())
+    }
+
     /// Keep It Going or Auto Approve turned on or off for a pane (`change`
     /// says how). On, the pane is looked at now: a question already
     /// showing waits its time as one that has just come; off, nothing of
     /// it waits.
     pub fn set_help(&self, key: &BlockKey, change: impl FnOnce(&mut Help)) {
-        let help = {
+        let (help, turned_on) = {
             let mut all = HELP.lock().unwrap_or_else(|e| e.into_inner());
             let h = all.entry(key.clone()).or_default();
+            let was = h.keep_going;
             change(h);
             if !h.auto_approve {
                 h.theirs = None;
             }
             let help = h.clone();
-            if !help.any() {
+            // (One decided for stays, on or off: what the person chose
+            // against Keep It Going for every agent.)
+            if !help.any() && !help.decided {
                 all.remove(key);
             }
-            help
+            (help.clone(), help.keep_going && !was)
         };
         tracing::info!(pane = key.block_id, keep_going = help.keep_going, auto_approve = help.auto_approve, "agent help");
+        {
+            let _in = self.rt.enter();
+            self.inner.keep_panes(&key.host_key);
+        }
         if let Some(br) = self.state.lock().unwrap_or_else(|e| e.into_inner()).blocks.get(key).cloned() {
             let mut g = br.lock().unwrap_or_else(|e| e.into_inner());
             if !help.auto_approve {
                 g.watch.pending = None;
+            }
+            // (Turned on: its times in a row and to the session from nothing.)
+            if turned_on {
+                g.watch.begin_again();
             }
             if !help.any() {
                 for t in [g.watch_timer.take(), g.watch_ticker.take()].into_iter().flatten() {
@@ -8966,7 +9371,13 @@ impl RexHubInner {
         let RexEndpoint::Ssh { target, pool, askpass } = endpoint else { return };
         let (target, pool, askpass) = (target.clone(), pool.clone(), askpass.clone());
         let (hub, host_key) = (self.clone(), host_key.to_owned());
-        tokio::spawn(async move { hub.ask_what_the_host_has(&host_key, &pool, &target, askpass, true).await });
+        tokio::spawn(async move {
+            hub.ask_what_the_host_has(&host_key, &pool, &target, askpass.clone(), true).await;
+            // (And how its Token Pool stands: the status bar's mark, said
+            // without its window opened. Once, as the host connects; its
+            // own window and the Host window keep it after.)
+            hub.ask_the_pool(&host_key, &crate::pool::Reach { ssh: pool, target, askpass }).await;
+        });
     }
 
     /// The host asked how its account stands, and its answer kept
@@ -9032,11 +9443,24 @@ impl RexHubInner {
         }
         // (A skill there from another Olo than this one: this one's is
         // put in its place on connect. An agent goes by what the skill there says.)
-        let mut skill_cur = skill_there.then(|| bridge::skill_is_current(&ran.output));
+        // (For every coding agent there: Claude Code's own, its copy
+        // where Codex and Antigravity read skills, and each one's note.
+        // One of them behind is the skill behind, and put again.)
+        let agents_asked = async |claude_current: bool| match pool.exec(target, askpass.clone(), &format!("sh -c {}", shell_quote(bridge::AGENTS_THERE)), &mut |_| {}).await {
+            Ok(r) if r.ok() => bridge::agents_there(&r.output, claude_current),
+            _ => None,
+        };
+        let all_current = |claude_current: bool, agents: &Option<[bridge::SkillFor; 3]>| claude_current && agents.is_none_or(|a| !a.contains(&bridge::SkillFor::Behind));
+        let claude_current = bridge::skill_is_current(&ran.output);
+        let mut skill_for = if skill_there { agents_asked(claude_current).await } else { None };
+        let mut skill_cur = skill_there.then(|| all_current(claude_current, &skill_for));
         let mut skill_err: Option<String> = None;
         if auto_sync && skill_cur == Some(false) {
             match pool.exec(target, askpass.clone(), &format!("sh -c {}", shell_quote(&bridge::generate_remote_skill_install_script())), &mut |_| {}).await {
-                Ok(r) if r.ok() => skill_cur = Some(true),
+                Ok(r) if r.ok() => {
+                    skill_for = agents_asked(true).await;
+                    skill_cur = Some(all_current(true, &skill_for));
+                }
                 Ok(r) => skill_err = Some(err_of(&r.output)),
                 Err(e) => skill_err = Some(e.to_string()),
             }
@@ -9092,8 +9516,9 @@ impl RexHubInner {
             if let (Some(there), Some(live)) = (screens.as_mut(), live_screens.as_ref()) {
                 let _ = merge_live_screens_into_there(there, live, probe_conn_id);
             }
-            let changed = prev != next || host.screens != screens;
+            let changed = prev != next || host.screens != screens || host.skill_for != skill_for;
             host.screens = screens;
+            host.skill_for = skill_for;
             (host.bridge_there, host.skill_there, host.skill_current, host.skill_sync_err, host.commands_there, host.commands_current, host.commands_sync_err) = next;
             changed
         };
@@ -9219,6 +9644,204 @@ impl RexHubInner {
         }
     }
 
+    /// What host `host_key`'s panes had on, read from the host as it is
+    /// connected to (`kept_panes`), and their timers set by it.
+    fn read_kept_panes(self: &Arc<Self>, host_key: &str, endpoint: &RexEndpoint) {
+        if !kept_panes::on() {
+            return;
+        }
+        let local = self.state.lock().unwrap_or_else(|e| e.into_inner()).hosts.get(host_key).is_some_and(|h| h.is_local);
+        let (hub, host_key, endpoint) = (self.clone(), host_key.to_owned(), endpoint.clone());
+        tokio::spawn(async move {
+            let text = match &endpoint {
+                _ if local => tokio::task::spawn_blocking(|| std::fs::read_to_string(olo_xdg::state_dir().join(kept_panes::FILE)).unwrap_or_default()).await.unwrap_or_default(),
+                RexEndpoint::Ssh { target, pool, askpass } => match pool.exec(target, askpass.clone(), &format!("sh -c {}", shell_quote(kept_panes::READ)), &mut |_| {}).await {
+                    Ok(ran) if ran.ok() => ran.output,
+                    // (Not read: nothing is written there either, over what it may hold.)
+                    _ => return,
+                },
+                _ => return,
+            };
+            let changed = kept_panes::take(&host_key, &text, going_every());
+            for bk in &changed {
+                hub.agent_look(bk);
+            }
+            if !changed.is_empty() {
+                tracing::info!(host = host_key, panes = changed.len(), "what its panes had on, as kept on the host");
+                (hub.notify)(HubNotice::StateChanged);
+            }
+            // (What was chosen here before it could be read is kept there now.)
+            hub.keep_panes(&host_key);
+        });
+    }
+
+    /// What host `host_key`'s panes have on changed: written to the host
+    /// a moment after the last of it (one write for a run of choices),
+    /// and only once what it held has been read. On the hub's runtime.
+    fn keep_panes(self: &Arc<Self>, host_key: &str) {
+        static ASKED: std::sync::Mutex<Option<HashMap<String, u64>>> = std::sync::Mutex::new(None);
+        if !kept_panes::on() || !kept_panes::read_for(host_key) {
+            return;
+        }
+        let n = {
+            let mut asked = ASKED.lock().unwrap_or_else(|e| e.into_inner());
+            let n = asked.get_or_insert_default().entry(host_key.to_owned()).or_default();
+            *n += 1;
+            *n
+        };
+        let (hub, host_key) = (self.clone(), host_key.to_owned());
+        let Ok(rt) = tokio::runtime::Handle::try_current() else { return };
+        rt.spawn(async move {
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            if ASKED.lock().unwrap_or_else(|e| e.into_inner()).as_ref().and_then(|a| a.get(&host_key)).copied() != Some(n) {
+                return;
+            }
+            // (The panes there now, taken before the choices are read:
+            // never the one lock inside the other.)
+            let (local, endpoint, there) = {
+                let st = hub.state.lock().unwrap_or_else(|e| e.into_inner());
+                let Some(host) = st.hosts.get(&host_key) else { return };
+                (host.is_local, host.endpoint.clone(), st.blocks.keys().filter(|k| k.host_key == host_key).cloned().collect::<HashSet<BlockKey>>())
+            };
+            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+            let said = kept_panes::said(&host_key, now, |k| there.contains(k));
+            let written = match endpoint {
+                _ if local => tokio::task::spawn_blocking(move || {
+                    let file = olo_xdg::state_dir().join(kept_panes::FILE);
+                    let new = file.with_extension("json.new");
+                    file.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(&new, said)).and_then(|()| std::fs::rename(&new, &file)).map_err(|e| e.to_string())
+                })
+                .await
+                .unwrap_or_else(|e| Err(e.to_string())),
+                Some(RexEndpoint::Ssh { target, pool, askpass }) => match pool.put(&target, askpass, &format!("sh -c {}", shell_quote(kept_panes::WRITE)), said.as_bytes()).await {
+                    Ok(ran) if ran.ok() => Ok(()),
+                    Ok(ran) => Err(ran.output.lines().last().unwrap_or("it didn’t say why").to_owned()),
+                    Err(e) => Err(e.to_string()),
+                },
+                _ => return,
+            };
+            if let Err(why) = written {
+                tracing::warn!(host = host_key, "what its panes have on couldn't be kept on the host: {why}");
+            }
+        });
+    }
+
+    /// Keep It Going as the person's settings have it now: kept for the
+    /// panes' timers, which are set again by it where it changed (a
+    /// shorter quiet is waited for from now, not from the longer one's
+    /// timer); and Keep It Going for every agent turned on for the agents
+    /// that are there, or off again where that setting alone turned it
+    /// on. On the hub's runtime (it sets timers).
+    fn follow_going(self: &Arc<Self>, rex: &olo_protocol::RexSettings) {
+        let new = going_of(rex);
+        let was = {
+            let mut kept = GOING.lock().unwrap_or_else(|e| e.into_inner());
+            if *kept == new {
+                return;
+            }
+            std::mem::replace(&mut *kept, new.clone())
+        };
+        if was.1 && !new.1 {
+            let mut all = HELP.lock().unwrap_or_else(|e| e.into_inner());
+            for h in all.values_mut() {
+                if h.by_default {
+                    (h.keep_going, h.by_default) = (false, false);
+                }
+                h.decided = false;
+            }
+            all.retain(|_, h| h.any());
+        }
+        let panes: Vec<(BlockKey, Arc<Mutex<BlockRuntime>>)> = self.state.lock().unwrap_or_else(|e| e.into_inner()).blocks.iter().map(|(k, b)| (k.clone(), b.clone())).collect();
+        if was.1 != new.1 {
+            let hosts: HashSet<&str> = panes.iter().map(|(k, _)| k.host_key.as_str()).collect();
+            for host in hosts {
+                self.keep_panes(host);
+            }
+        }
+        for (bk, br) in &panes {
+            if new.1 && !was.1 {
+                self.going_by_default(bk);
+            }
+            if help_of(bk).any() {
+                self.agent_look(bk);
+            } else {
+                // (Nothing on here any more: nothing of it waits.)
+                let mut g = br.lock().unwrap_or_else(|e| e.into_inner());
+                for t in [g.watch_timer.take(), g.watch_ticker.take()].into_iter().flatten() {
+                    t.abort();
+                }
+            }
+        }
+        (self.notify)(HubNotice::StateChanged);
+    }
+
+    /// Keep It Going for every agent, where the person chose that (Agents
+    /// ▸ Settings…; Ben, 2026-12-01: "an option to automatically enable
+    /// it by default for all agents including ones that other agents
+    /// launch and so on"): turned on for a pane the first time an agent
+    /// is seen in it, by its program. A child an agent starts is a tab
+    /// like any other, so its pane is one of these; a minder's is not
+    /// (it watches: it has no work to go on with). Decided once for an
+    /// agent: what the person turns off after stays off. Where it alone
+    /// turned it on, it is off again once the agent has left the pane,
+    /// and decided afresh for the next agent there. Whether anything
+    /// changed.
+    pub fn going_by_default(self: &Arc<Self>, bk: &BlockKey) -> bool {
+        let (every, help) = (going_every(), help_of(bk));
+        if !every && !help.decided {
+            return false;
+        }
+        let (br, minder) = {
+            let st = self.state.lock().unwrap_or_else(|e| e.into_inner());
+            let bare = |b: &str| b.trim_start_matches("block:").to_owned();
+            let minder =
+                st.subagents.entries.iter().any(|e| {
+                    e.host_key == bk.host_key && e.session_id == bk.session_id && bare(&e.block_id) == bare(&bk.block_id) && e.exited_at.is_none() && (e.is_minder() || entry_is_tab_minder(e))
+                });
+            (st.blocks.get(bk).cloned(), minder)
+        };
+        let Some(br) = br else { return false };
+        let (known, agent) = {
+            let g = br.lock().unwrap_or_else(|e| e.into_inner());
+            let (name, exe, args) = g.agent_program();
+            (name.is_some(), name.as_deref().and_then(|n| which_agent(Some(n), &exe, &args, "")).is_some())
+        };
+        let changed = {
+            let mut all = HELP.lock().unwrap_or_else(|e| e.into_inner());
+            let h = all.entry(bk.clone()).or_default();
+            let before = h.clone();
+            if every && !h.decided && agent && !minder {
+                h.decided = true;
+                if !h.keep_going {
+                    (h.keep_going, h.by_default) = (true, true);
+                }
+            } else if h.decided && known && !agent {
+                h.decided = false;
+                if h.by_default {
+                    (h.keep_going, h.by_default) = (false, false);
+                }
+            }
+            let after = h.clone();
+            if !after.any() && !after.decided {
+                all.remove(bk);
+            }
+            (after != before).then_some((before, after))
+        };
+        let Some((before, after)) = changed else { return false };
+        tracing::info!(pane = bk.block_id, keep_going = after.keep_going, "keep it going for every agent");
+        self.keep_panes(&bk.host_key);
+        let mut g = br.lock().unwrap_or_else(|e| e.into_inner());
+        if after.keep_going && !before.keep_going {
+            g.watch.begin_again();
+        }
+        if !after.any() {
+            for t in [g.watch_timer.take(), g.watch_ticker.take()].into_iter().flatten() {
+                t.abort();
+            }
+        }
+        true
+    }
+
     /// The timer for a pane's next thing to do (a question's answer, the
     /// end of Keep It Going's quiet), and while a question counts down,
     /// a redraw each second (nothing otherwise).
@@ -9227,7 +9850,7 @@ impl RexHubInner {
         if let Some(t) = g.watch_timer.take() {
             t.abort();
         }
-        if let Some(at) = g.watch.next(help, keep_going_quiet(), Instant::now(), epoch_secs()) {
+        if let Some(at) = g.watch.next(help, &going()) {
             let (inner, key) = (self.clone(), bk.clone());
             let Ok(rt) = tokio::runtime::Handle::try_current() else { return };
             g.watch_timer = Some(at_its_time(&rt, at, async move { inner.agent_due(&key).await }));
@@ -9259,9 +9882,9 @@ impl RexHubInner {
     /// it as pasted text, the Return a new line in it).
     async fn agent_due(self: &Arc<Self>, bk: &BlockKey) {
         let help = help_of(bk);
-        let (br, message, ctrl) = {
+        let (br, ctrl) = {
             let st = self.state.lock().unwrap_or_else(|e| e.into_inner());
-            (st.blocks.get(bk).cloned(), st.settings.keep_going_message.clone(), st.hosts.get(&bk.host_key).and_then(|h| h.control.clone()))
+            (st.blocks.get(bk).cloned(), st.hosts.get(&bk.host_key).and_then(|h| h.control.clone()))
         };
         let Some(br) = br else { return };
         let todo = {
@@ -9269,7 +9892,7 @@ impl RexHubInner {
             g.watch_timer = None;
             let screen = g.agent_screen();
             let question = g.watch.pending.as_ref().map(|p| p.question.clone());
-            g.watch.due(&help, &screen, keep_going_quiet(), &message, Instant::now(), epoch_secs()).map(|todo| (todo, question))
+            g.watch.due(&help, &screen, &going(), Instant::now()).map(|todo| (todo, question))
         };
         if let (Some((todo, question)), Some(ctrl)) = (todo, ctrl) {
             self.input_by_itself(bk);
@@ -11011,6 +11634,8 @@ usage: olo sync PATH [--from-host | --to-host | --two-way] [--mirror] [--shallow
                         self.look_after_helper(&host_key, &endpoint);
                     }
                     self.look_at_what_the_host_has(&host_key, &endpoint);
+                    // (And what its panes had on, kept there.)
+                    self.read_kept_panes(&host_key, &endpoint);
                     self.give_the_agent_for(&host_key, Some(&endpoint), Some((host_inst_id, &ctrl)));
                     self.follow_agents(&host_key);
                     if let Some((conn_id, state_seq, label, pinned)) = screens_connected {
@@ -12905,7 +13530,9 @@ usage: olo sync PATH [--from-host | --to-host | --two-way] [--mirror] [--shallow
                         self.dispatch_pane_notice(&bk, title.to_owned(), body, kind, Some(activity), Some(blocked_gen));
                     }
                     // (What the agent is doing may have changed: Keep It
-                    // Going's and Auto Approve's look.)
+                    // Going's and Auto Approve's look; and whether an
+                    // agent runs here now, for Keep It Going for every one.)
+                    self.going_by_default(&bk);
                     self.agent_look(&bk);
                     (self.notify)(HubNotice::StateChanged);
                 }
@@ -16465,6 +17092,64 @@ mod tests {
             minded_by: minded_by.map(str::to_owned),
             shared_minder,
         }
+    }
+
+    /// The tab in front, looked at, has nothing unread left: not the
+    /// pane beside the one with the keyboard (a bell there kept the
+    /// tab's dot lit for good), nor its child tabs' panes, whose news
+    /// the dot is lit for too. Another tab's stays unread.
+    #[test]
+    fn the_tab_in_front_is_seen_whole() {
+        let bk = |block_id: &str| BlockKey { host_key: "local".into(), session_id: "s1".into(), block_id: block_id.into() };
+        let pane = |id: &str| olo_rex_client::BlockInfo { block_id: id.into(), ..Default::default() };
+        let window = |id: &str, panes: &[&str]| olo_rex_client::WindowView {
+            window_id: id.into(),
+            label: id.into(),
+            focused_block_id: panes.first().map(|p| (*p).to_owned()),
+            zoomed_block_id: None,
+            layers: vec![olo_rex_client::LayerView {
+                layer_id: "l1".into(),
+                kind: "tiled".into(),
+                bounds: [0.0, 0.0, 1.0, 1.0],
+                state: None,
+                layout: None,
+                blocks: panes.iter().map(|p| pane(p)).collect(),
+            }],
+        };
+        let mut st = HubState::test_empty();
+        // A lead's tab of two panes with a child under it and a grandchild under that; and another tab.
+        st.subagents.register(mk_test_subagent("child", "win-lead", None, false, None, None, Some("builder")));
+        st.subagents.register(mk_test_subagent("grand", "win-child", None, false, None, None, Some("helper")));
+        let sess = |active: &str| SessionView {
+            session_id: "s1".into(),
+            label: "work".into(),
+            revision: 1,
+            active_window_id: Some(active.into()),
+            windows: vec![window("win-lead", &["lead", "board"]), window("win-child", &["blk-child"]), window("win-grand", &["blk-grand"]), window("win-other", &["other"])],
+        };
+        let all = ["lead", "board", "blk-child", "blk-grand", "other"];
+        let mark = |st: &HubState| {
+            for id in all {
+                st.blocks.get(&bk(id)).unwrap().lock().unwrap().marked_unread(None);
+            }
+        };
+        for id in all {
+            st.blocks.insert(bk(id), Arc::new(Mutex::new(BlockRuntime::new(80, 24, &TerminalTheme::default()))));
+        }
+        let unread = |st: &HubState| all.into_iter().filter(|id| st.blocks.get(&bk(id)).unwrap().lock().unwrap().unread).collect::<Vec<_>>();
+
+        mark(&st);
+        assert!(st.tab_seen("local", &sess("win-lead")));
+        assert_eq!(unread(&st), ["other"], "the pane beside it and its children's are seen with it");
+        assert!(!st.tab_seen("local", &sess("win-lead")), "nothing left to see");
+        // (With a child's tab in front, it is the same tab of the strip: its parent's.)
+        mark(&st);
+        assert!(st.tab_seen("local", &sess("win-grand")));
+        assert_eq!(unread(&st), ["other"]);
+        // The other tab in front: its own alone.
+        mark(&st);
+        assert!(st.tab_seen("local", &sess("win-other")));
+        assert_eq!(unread(&st), ["lead", "board", "blk-child", "blk-grand"]);
     }
 
     #[test]

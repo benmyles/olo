@@ -311,7 +311,15 @@ the Get Info pictures').
 - **Each app's Get Info picture**: `OLO_SHOTS_OUT=DIR tools/dev/readme-shots
   website-apps` (`OLO_SHOTS_APPS=rex,todo` for some) pictures each app
   alone, on its demo data, its window below its tab, light and dark; then
-  `WEBSITE_APP_SHOTS=DIR` for this script. Their sizes in points are the
+  `WEBSITE_APP_SHOTS=DIR` for this script. The same scene at a
+  column's size makes the page's and the guide's own pictures of Rex and
+  Token Pool (`rex-1to1`, `pool-1to1` and their dark ones):
+  `OLO_SHOTS_WINDOW=688x452 OLO_SHOTS_APPS=rex,token-pool OLO_SHOTS_OUT=DIR2
+  tools/dev/readme-shots website-apps`, its `rex-light.png` and the rest
+  copied to `olo-site-rex-light.png`, `olo-site-pool-dark.png` and so on
+  in a folder given as `WEBSITE_SHOTS`. Take both again whenever either
+  app's window changes (2026-12-01: they still showed "Rex" in the menu
+  bar and Token Pool's Machines tab, two releases after both had gone). Their sizes in points are the
   buttons' `data-w` and `data-h` in `index.html` (840 x 479 for most;
   Activity Monitor 880 x 499). Activity Monitor, the Log Viewer, OS
   Updates, DriveSetup and Passwords have no demo data in Olo itself (they

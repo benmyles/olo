@@ -636,6 +636,25 @@ are universal and non-negotiable:
     The worktrees the old builders left (`/var/tmp/olo-hs/…/tree`) were
     not ready to land and are not resumed: the builder does that work
     itself, as items.
+- **A message to another agent: `olo agent tell`, and nothing else.**
+  When Ben says "tell rex-agent://… about X" (the reference is Copy
+  Reference's, in Olo Rex Client's Activity), or a message you were
+  sent names its sender:
+  `olo agent tell 'rex-agent://HOST/block:ID?name=NAME' --file /var/tmp/…/message.md`
+  (or `"TEXT"`). It reaches any agent on this host's Rex server, whoever
+  started it, checks that it is at its prompt, and answers `delivered`
+  or why not; say that to Ben. Never type into another agent's pane
+  (`rex send`), and never hunt for its session id (Ben, 2026-12-01:
+  "isn't there a native way to send agent messages now? like olo
+  agents"; the lead had gone to the old Codex-only tool by session id,
+  `tools/dev/codex-say` and its skill, both removed that day). The
+  message stands on its own: who is writing and why, the finding with
+  its figures and commands, where the rest is; nothing private in it
+  (it goes to that agent's provider). The agents you start yourself are
+  still `olo agent send ID … --enter --paste --verify`
+  (`tools/dev/pair say`), and a child's word to its parent `olo agent
+  escalate`. The `olo-rex-bridge` skill has all of it ("Messages
+  between agents").
 - **Root-cause every problem; never work around it.** Whenever something
   goes wrong (a hang, a crash, a slow step, a flaky test, a tool that
   misbehaves), find why it happened and fix that, so it can't happen

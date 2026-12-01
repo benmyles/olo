@@ -43,6 +43,10 @@ pub struct Request {
     pub block: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub session: String,
+    /// The asking process, as the service saw it connect (`SO_PEERCRED`):
+    /// the service's own, never read from what was sent.
+    #[serde(skip)]
+    pub peer: Option<i32>,
     /// What a child with `--desktop inherit` takes of the asking shell's
     /// environment (`SSH_AUTH_SOCK`, `BROWSER`, the desktop commands'
     /// folder on `PATH`): what the desktop gave its parent.

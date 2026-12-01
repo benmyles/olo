@@ -871,28 +871,80 @@ pub async fn usage(client: &Client, up: &Upstreams, p: Provider, c: &Credential,
 pub async fn profile_org(client: &Client, up: &Upstreams, c: &Credential, like: Option<&Like>) -> Result<Option<String>, Failure> {
     let d: Value = match as_client(like, What::Profile, up, c, Some("/api/oauth/profile"), None, "Reading the profile").await {
         Some(answer) => ok_json("Reading the profile", answer?)?,
-        None => {
-            let url = format!("{}/api/oauth/profile", up.claude);
-            // Match Claude Code 2.1.332's `/api/oauth/profile` call:
-            // `User-Agent: claude-code/<ver>`, axios `Accept`,
-            // `Content-Type: application/json`, `Cache-Control: no-cache`,
-            // and no `anthropic-beta`.
-            let r = authorize(client.get(url), Provider::Claude, c)
-                .header("accept", "application/json, text/plain, */*")
-                .header("user-agent", claude_profile_ua())
-                .header("content-type", "application/json")
-                .header("cache-control", "no-cache")
-                .timeout(Duration::from_secs(20))
-                .send()
-                .await
-                .map_err(|e| Failure::Other(format!("Reading the profile: {e}")))?;
-            if !r.status().is_success() {
-                return Err(http_failure("Reading the profile", r).await);
-            }
-            read_json_bounded(r, "Reading the profile", 2 << 20).await?
-        }
+        None => claude_profile(client, up, c).await?,
     };
     Ok(d["organization"]["uuid"].as_str().map(str::trim).filter(|o| !o.is_empty()).map(str::to_owned))
+}
+
+/// A Claude account's `/api/oauth/profile`, asked the pool's own way (no
+/// capture of its client's: a sign-in just made has none yet).
+pub async fn claude_profile(client: &Client, up: &Upstreams, c: &Credential) -> Result<Value, Failure> {
+    let url = format!("{}/api/oauth/profile", up.claude);
+    // Match Claude Code 2.1.332's `/api/oauth/profile` call:
+    // `User-Agent: claude-code/<ver>`, axios `Accept`,
+    // `Content-Type: application/json`, `Cache-Control: no-cache`,
+    // and no `anthropic-beta`.
+    let r = authorize(client.get(url), Provider::Claude, c)
+        .header("accept", "application/json, text/plain, */*")
+        .header("user-agent", claude_profile_ua())
+        .header("content-type", "application/json")
+        .header("cache-control", "no-cache")
+        .timeout(Duration::from_secs(20))
+        .send()
+        .await
+        .map_err(|e| Failure::Other(format!("Reading the profile: {e}")))?;
+    if !r.status().is_success() {
+        return Err(http_failure("Reading the profile", r).await);
+    }
+    read_json_bounded(r, "Reading the profile", 2 << 20).await
+}
+
+/// What a sign-in page's code is exchanged with (`exchange`): the code, the
+/// verifier its challenge was made from, where the page came back to, and
+/// the state it carried.
+pub struct Code<'a> {
+    pub code: &'a str,
+    pub verifier: &'a str,
+    pub redirect: &'a str,
+    pub state: &'a str,
+}
+
+/// A sign-in page's code exchanged for the sign-in itself, as `p`'s
+/// client does it (Claude Code 2.1.333: JSON, with the state; Codex
+/// 0.172.0: a form): what the provider answered. Claude's refuses a
+/// request that names no client (HTTP 429, "Rate limited", tried
+/// 2026-12-01), so it is sent as Claude Code's.
+pub async fn exchange(client: &Client, up: &Upstreams, p: Provider, code: &Code<'_>) -> Result<Value, Failure> {
+    const DOING: &str = "Finishing the sign-in";
+    let asked = match p {
+        Provider::Claude => client
+            .post(&up.claude_oauth)
+            .header("accept", "application/json, text/plain, */*")
+            .header("user-agent", claude_cli_ua())
+            .json(&json!({"grant_type": "authorization_code", "code": code.code, "redirect_uri": code.redirect, "client_id": CLAUDE_CLIENT, "code_verifier": code.verifier, "state": code.state})),
+        Provider::Codex => client.post(&up.codex_oauth).header("content-type", "application/x-www-form-urlencoded").body(format!(
+            "grant_type=authorization_code&code={}&redirect_uri={}&client_id={}&code_verifier={}",
+            url_encode(code.code),
+            url_encode(code.redirect),
+            url_encode(CODEX_CLIENT),
+            url_encode(code.verifier)
+        )),
+        Provider::Antigravity => return Err(Failure::NotSent("The Token Pool doesn’t serve Antigravity.".into())),
+    };
+    let r = asked.timeout(Duration::from_secs(30)).send().await.map_err(|e| Failure::Other(format!("{DOING}: {e}")))?;
+    if !r.status().is_success() {
+        return Err(http_failure(DOING, r).await);
+    }
+    read_json_bounded(r, DOING, 2 << 20).await
+}
+
+/// The clients' ids at their providers' sign-in pages.
+pub fn client_id(p: Provider) -> &'static str {
+    match p {
+        Provider::Claude => CLAUDE_CLIENT,
+        Provider::Codex => CODEX_CLIENT,
+        Provider::Antigravity => AGY_CLIENT_ID,
+    }
 }
 
 /// The reset credits in a provider's report (only ones it says the

@@ -341,6 +341,7 @@ mod tests {
             skill: None,
             skill_current: None,
             skill_sync_err: None,
+            skill_for: None,
             commands: None,
             commands_current: None,
             commands_sync_err: None,

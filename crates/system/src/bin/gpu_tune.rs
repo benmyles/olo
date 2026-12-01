@@ -129,11 +129,21 @@ fn set() -> i32 {
         println!("error: {}: {e}", gpu_tuning::FILE);
         return 1;
     }
+    // (NVIDIA's driver's option for powering its card down while idle,
+    // as the plan says: its module reads it as it loads, so from the next
+    // start. Only where its driver has a card here: restored from another
+    // computer's backup, the choice is kept and nothing is written.)
+    let nvidia = gpus::list().iter().any(|g| g.driver == "nvidia");
+    let mut failed = false;
+    if let Err(e) = gpu_tuning::keep_nvidia_idle(std::path::Path::new("/"), nvidia && tuning.plan.nvidia_sleeps()) {
+        println!("error: /{}: {e}", gpu_tuning::NVIDIA_IDLE_CONF);
+        failed = true;
+    }
     if let Err(e) = install().map_err(|e| e.to_string()).and_then(|_| start_following(true).map_err(|e| e.to_string())) {
         eprintln!("error: applying the restored power settings: {e}");
         return 1;
     }
-    0
+    i32::from(failed)
 }
 
 /// Whether the fan service says the computer runs hot.

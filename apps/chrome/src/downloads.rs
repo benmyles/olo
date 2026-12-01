@@ -7,13 +7,27 @@
 //! the size it will be (`olo_kit_base::files::EXPECTED_SIZE`, which Tracker
 //! shows it by), and a
 //! finished one is an Olo notification: Open, Open in Tracker.
+//!
+//! Where Chrome's own download UI is off (Slack's window: `Whose::shown`)
+//! each one under way is a notification too, from the moment Chrome knows
+//! its file: its name, how much has come and a bar that fills, with
+//! Cancel. It stays while the download goes, is told again only when what
+//! it says changed, and what the download ends as takes its place (Ben,
+//! 2026-12-01: "in slack when i click a download it works but there is no
+//! indication a download is happening"). One the person puts away stays
+//! away; one whose download is stopped goes, and one whose Chrome quits
+//! goes with this program (Olo's notifications take down a progress note
+//! whose sender has left).
 
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},
 };
 
-use olo_kit_base::notify::{Note, NoteEvent, NoteId, NoteKind, Notifier};
+use olo_kit_base::{
+    notify::{Note, NoteEvent, NoteId, NoteKind, Notifier},
+    words::tr,
+};
 use serde::Deserialize;
 use zbus::zvariant::Value;
 
@@ -46,10 +60,14 @@ pub struct Whose {
     pub entry: &'static str,
     /// Whether Deskbar's count is the downloads'.
     pub counted: bool,
+    /// Whether each one under way is a notification with its progress:
+    /// where Chrome's own download UI is off, nothing else on the screen
+    /// says one has begun.
+    pub shown: bool,
 }
 
-pub const CHROME: Whose = Whose { name: "Google Chrome", entry: "google-chrome", counted: true };
-pub const SLACK: Whose = Whose { name: "Slack", entry: "olo-slack", counted: false };
+pub const CHROME: Whose = Whose { name: "Google Chrome", entry: "google-chrome", counted: true, shown: false };
+pub const SLACK: Whose = Whose { name: "Slack", entry: "olo-slack", counted: false, shown: true };
 
 /// What a notification is about, for its actions.
 #[derive(Debug, Clone)]
@@ -59,6 +77,15 @@ enum About {
     /// One Chrome holds: Show Downloads (Chrome's page, where it's kept or
     /// deleted).
     Held,
+    /// One under way (Chrome's id for it): Cancel. Here while its note is
+    /// on the screen: put away by the person, it is taken out.
+    Going(u64),
+}
+
+/// A download under way that is shown: its note, and what it last said.
+struct Going {
+    note: NoteId,
+    said: Note,
 }
 
 pub struct Downloads {
@@ -74,6 +101,8 @@ pub struct Downloads {
     /// What Deskbar was last told (count, progress), to tell it only
     /// changes.
     told: Option<(usize, Option<f64>)>,
+    /// Those under way that are shown (`Whose::shown`), by id.
+    going: HashMap<u64, Going>,
 }
 
 impl Downloads {
@@ -82,13 +111,36 @@ impl Downloads {
     pub fn new(whose: Whose, out: std::sync::Arc<olo_sync::Mutex<std::io::Stdout>>) -> Downloads {
         let shown: std::sync::Arc<olo_sync::Mutex<HashMap<NoteId, About>>> = Default::default();
         let about = shown.clone();
+        // (The person's language, for what the notes say: this program has
+        // no window to have chosen it.)
+        if let Some(language) = language() {
+            olo_kit_base::words::start(&language);
+        }
         let notes = Notifier::with_events(whose.name, whose.entry, move |e| {
-            let NoteEvent::Action { id, key, .. } = e else { return };
+            let (id, key) = match e {
+                NoteEvent::Action { id, key, .. } => (id, key),
+                // One under way put away (or gone with its Cancel): no
+                // longer on the screen, and not put back there (`going`).
+                NoteEvent::Closed { id } => {
+                    let mut about = about.lock().unwrap_or_else(|e| e.into_inner());
+                    if matches!(about.get(&id), Some(About::Going(_))) {
+                        about.remove(&id);
+                    }
+                    return;
+                }
+                NoteEvent::Replied { .. } => return,
+            };
             let Some(what) = about.lock().unwrap_or_else(|e| e.into_inner()).get(&id).cloned() else { return };
             let file = match what {
                 About::File(file) => file,
                 About::Held => {
                     crate::host::send(&out, &serde_json::json!({ "show_downloads": true }));
+                    return;
+                }
+                About::Going(download) => {
+                    if key == "cancel" {
+                        crate::host::send(&out, &serde_json::json!({ "cancel_download": download }));
+                    }
                     return;
                 }
             };
@@ -100,7 +152,7 @@ impl Downloads {
                 eprintln!("olo-chrome: {e}");
             }
         });
-        Downloads { whose, notes, shown, held: Vec::new(), bus: zbus::blocking::Connection::session().ok(), marked: Vec::new(), told: None }
+        Downloads { whose, notes, shown, held: Vec::new(), bus: zbus::blocking::Connection::session().ok(), marked: Vec::new(), told: None, going: HashMap::new() }
     }
 
     /// One Chrome holds until the person keeps or deletes it, thinking it
@@ -113,10 +165,10 @@ impl Downloads {
         self.held.push(d.id);
         let name = d.file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         let note = Note::new(name)
-            .body(olo_kit_base::words::tr("Chrome holds it, as it may be harmful: keep it or delete it in Chrome’s Downloads."))
+            .body(tr("Chrome holds it, as it may be harmful: keep it or delete it in Chrome’s Downloads."))
             .kind(NoteKind::Error)
-            .action("default", "Show Downloads")
-            .action("downloads", "Show Downloads");
+            .action("default", tr("Show Downloads"))
+            .action("downloads", tr("Show Downloads"));
         let id = self.notes.show(None, note);
         self.shown.lock().unwrap_or_else(|e| e.into_inner()).insert(id, About::Held);
     }
@@ -137,28 +189,75 @@ impl Downloads {
             self.told = Some(told);
             self.tell_deskbar(told);
         }
+        if self.whose.shown {
+            self.show_going(list);
+        }
+    }
+
+    /// Each one under way as its note: shown when it is first told of,
+    /// and again only when what it says changed (a tenth of a megabyte
+    /// more, a whole one in a big file: twice a second at most, as the
+    /// extension tells).
+    fn show_going(&mut self, list: &[Download]) {
+        // One no longer told of, with no word of its end (taken out of
+        // Chrome's list): its note goes with it.
+        let gone: Vec<u64> = self.going.keys().copied().filter(|id| !list.iter().any(|d| d.id == *id)).collect();
+        for id in gone {
+            if let Some(was) = self.going.remove(&id)
+                && self.shown.lock().unwrap_or_else(|e| e.into_inner()).remove(&was.note).is_some()
+            {
+                self.notes.close(was.note);
+            }
+        }
+        for d in list {
+            let note = going_note(d);
+            match self.going.get_mut(&d.id) {
+                Some(was) if was.said == note => {}
+                Some(was) => {
+                    // (Put away by the person: it stays away.)
+                    if self.shown.lock().unwrap_or_else(|e| e.into_inner()).contains_key(&was.note) {
+                        self.notes.show(Some(was.note), note.clone());
+                    }
+                    was.said = note;
+                }
+                None => {
+                    let id = self.notes.show(None, note.clone());
+                    self.shown.lock().unwrap_or_else(|e| e.into_inner()).insert(id, About::Going(d.id));
+                    self.going.insert(d.id, Going { note: id, said: note });
+                }
+            }
+        }
     }
 
     /// One finished, or stopped for good.
     pub fn done(&mut self, d: &Download) {
+        // Its note while it went, if that is still on the screen: what it
+        // ends as takes its place there.
+        let was = self.going.remove(&d.id).map(|g| g.note).filter(|id| self.shown.lock().unwrap_or_else(|e| e.into_inner()).remove(id).is_some());
         let name = d.file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         let from = host_of(&d.url);
         let note = match d.error.as_deref() {
             None => {
                 let mut note = Note::new(name).body(match &from {
-                    Some(h) => format!("Downloaded from {h}"),
-                    None => "Downloaded".into(),
+                    Some(h) => olo_kit_base::tr!("Downloaded from {}", h),
+                    None => tr("Downloaded").to_owned(),
                 });
                 if is_picture(&d.file) {
                     note = note.image(&d.file);
                 }
-                note.action("default", "Open").action("open", "Open").action("reveal", olo_kit_base::tracker::LABEL)
+                note.action("default", tr("Open")).action("open", tr("Open")).action("reveal", tr(olo_kit_base::tracker::LABEL))
             }
-            // Stopped by the person (or by Chrome quitting): nothing to say.
-            Some("USER_CANCELED" | "USER_SHUTDOWN") => return,
-            Some(why) => Note::new(format!("Couldn’t download {name}")).body(reason(why)).kind(NoteKind::Error),
+            // Stopped by the person (or by Chrome quitting): nothing to
+            // say, and its note goes.
+            Some("USER_CANCELED" | "USER_SHUTDOWN") => {
+                if let Some(id) = was {
+                    self.notes.close(id);
+                }
+                return;
+            }
+            Some(why) => Note::new(olo_kit_base::tr!("Couldn’t download {}", name)).body(reason(why)).kind(NoteKind::Error),
         };
-        let id = self.notes.show(None, note);
+        let id = self.notes.show(was, note);
         if d.error.is_none() {
             self.shown.lock().unwrap_or_else(|e| e.into_inner()).insert(id, About::File(d.file.clone()));
         }
@@ -178,6 +277,34 @@ impl Downloads {
             eprintln!("olo-chrome: can't tell Deskbar about downloads: {e}");
         }
     }
+}
+
+/// The person's language, as the window server has it.
+fn language() -> Option<String> {
+    use olo_protocol::{Client, Reply, Request};
+    match Client::connect().ok()?.request(&Request::GetSettings).ok()? {
+        Reply::Settings { settings } => Some(settings.language),
+        _ => None,
+    }
+}
+
+/// What a download under way says: its file's name, how much of it has
+/// come ("3.1 of 10 MB"; what has come alone, where the server didn't say
+/// how big it is, and then no bar), and Cancel. It stays until the
+/// download ends, isn't kept in the history, and makes no sound.
+fn going_note(d: &Download) -> Note {
+    let name = d.file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let total = d.total.filter(|total| *total > 0);
+    let come = match total {
+        Some(total) => olo_kit_base::files::format_progress(d.received.min(total), total),
+        None => olo_kit_base::files::format_size(d.received),
+    };
+    let mut note = match total {
+        Some(total) => Note::progress(name, (d.received.min(total) as f64 / total as f64) as f32),
+        None => Note { summary: name, kind: NoteKind::Progress, transient: true, silent: true, ..Default::default() },
+    };
+    note = note.body(if d.paused { olo_kit_base::tr!("Paused: {}", come) } else { olo_kit_base::tr!("Downloading: {}", come) });
+    note.sticky(true).action("cancel", tr("Cancel"))
 }
 
 /// How far along they are all together, if every one knows its size.
@@ -212,16 +339,16 @@ fn is_picture(file: &Path) -> bool {
 /// Chrome's reason, in words.
 fn reason(why: &str) -> String {
     match why {
-        "FILE_NO_SPACE" => "The disk is full.",
-        "FILE_ACCESS_DENIED" => "The folder can’t be written to.",
-        "FILE_NAME_TOO_LONG" => "Its name is too long.",
-        "FILE_TOO_LARGE" => "It’s too big for the disk.",
-        "FILE_VIRUS_INFECTED" | "FILE_BLOCKED" | "FILE_SECURITY_CHECK_FAILED" => "Chrome blocked it.",
-        "NETWORK_FAILED" | "NETWORK_TIMEOUT" | "NETWORK_DISCONNECTED" => "The network failed.",
-        "NETWORK_SERVER_DOWN" | "SERVER_FAILED" => "The server failed.",
-        "SERVER_UNAUTHORIZED" | "SERVER_FORBIDDEN" => "The server refused it.",
-        "SERVER_BAD_CONTENT" => "The server doesn’t have it.",
-        _ => "It stopped before it was done.",
+        "FILE_NO_SPACE" => tr("The disk is full."),
+        "FILE_ACCESS_DENIED" => tr("The folder can’t be written to."),
+        "FILE_NAME_TOO_LONG" => tr("Its name is too long."),
+        "FILE_TOO_LARGE" => tr("It’s too big for the disk."),
+        "FILE_VIRUS_INFECTED" | "FILE_BLOCKED" | "FILE_SECURITY_CHECK_FAILED" => tr("Chrome blocked it."),
+        "NETWORK_FAILED" | "NETWORK_TIMEOUT" | "NETWORK_DISCONNECTED" => tr("The network failed."),
+        "NETWORK_SERVER_DOWN" | "SERVER_FAILED" => tr("The server failed."),
+        "SERVER_UNAUTHORIZED" | "SERVER_FORBIDDEN" => tr("The server refused it."),
+        "SERVER_BAD_CONTENT" => tr("The server doesn’t have it."),
+        _ => tr("It stopped before it was done."),
     }
     .into()
 }

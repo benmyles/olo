@@ -2395,6 +2395,96 @@ was never asked for. The stand-in now holds its pipe open
 that can wait is given a time (`--timeout`) even where time is not
 what is tried.
 
+### The providers' sign-in flows, read from their own clients (2026-12-01)
+
+Token Pool signs an account in natively (`olo_token_pool::websignin`),
+as each client does. What each sends was read from the client installed
+here, not from memory: start its `login` with `BROWSER` set to a script
+of your own that appends its argument to a file (the address it would
+open, whole; read off a terminal's screen it comes in pieces), and send
+its token address a made-up code to see how it reads a request.
+
+- **Claude Code 2.1.333.** Page: `https://claude.com/cai/oauth/authorize`
+  with `code=true`, `client_id=9d1c250a-e61b-44d9-88ed-5944d1962f5e`,
+  `response_type=code`, `redirect_uri=http://localhost:PORT/callback`
+  (any free port, listened on 127.0.0.1), its scopes
+  (`websignin::CLAUDE_SCOPES`), `code_challenge` (S256), `state`, and
+  `login_hint=EMAIL` to fill the email in. Exchange:
+  `https://platform.claude.com/v1/oauth/token`, a JSON body
+  (`grant_type=authorization_code`, `code`, `redirect_uri`,
+  `client_id`, `code_verifier`, `state`). **It answers 429 "Rate
+  limited" to a request with curl's own User-Agent**, and reads the
+  same request (400 `invalid_grant` for a made-up code) with a
+  client's (`claude-cli/…`, `axios/…`): `upstream::exchange` sends
+  `claude_cli_ua()`. The answer has the tokens, `account` and
+  `organization`; the plan is `/api/oauth/profile`'s
+  `organization.organization_type`.
+- **Codex 0.172.0.** Page: `https://auth.openai.com/oauth/authorize`
+  with `client_id=app_EMoamEEZ73f0CkXaXp7hrann`,
+  `redirect_uri=http://127.0.0.1:1455/auth/callback` (**the port is
+  fixed**: registered with the client id), `scope`
+  (`websignin::CODEX_SCOPES`), `id_token_add_organizations=true`,
+  `codex_cli_simplified_flow=true`, `originator=codex_cli_rs`, S256 and
+  `state`; no way to fill the email in. Its own listener answers `GET
+  /cancel` by letting the port go, which is how a second sign-in takes
+  it from a first (ours does the same). Exchange:
+  `https://auth.openai.com/oauth/token`, form-encoded. The email, the
+  ChatGPT account id and the plan are claims of the `id_token`
+  (`https://api.openai.com/auth`).
+- **A sign-in is one refresh token, spent at each renewal.** Copied
+  into two pools it dies in one of them the next time either renews:
+  that is why Sync from Desktop… moves, and why an account wanted on
+  the desktop and on a host is signed in once for each.
+- Only a fake provider proves the flow in a test
+  (`crates/pool/tests/websignin.rs`: it checks the verifier against the
+  challenge and the redirect it was given). A real one needs the
+  person's browser.
+
+### Jato's instant checker and a file this session has open (2026-12-01)
+
+`jato diag FILE` once answered for the copy of FILE that this Claude
+Code session's own editor link held (the harness opens what its Read
+and Edit tools touch, through the same shared rust-analyzer), not for
+the file on disk: two files rewritten by a script showed errors at
+lines that were blank, and `jato check -p` of the same tree was clean.
+Fixed in Jato 0.20.5 the same day (told to its agent with `olo agent
+tell`): a clean editor copy that the disk has moved on from no longer
+wins; unsaved editor text still does, and `diag` says so
+(`editor_buffers` in its JSON). `jato rust-analyzer status --json`
+lists who holds which document. An error that names a line with
+nothing wrong on it is the tool's: `jato diag --check FILE`, or `jato
+check -p PKG`, is the compiler's own word.
+
+### A release's run that never ended: a test's leftover process (2026-12-01)
+
+`tools/publish-release.sh`'s whole-suite step sat seven hours.
+`title_service`'s test had failed a timing check under load and exited
+with the `olo-terminal --mcp-service` it started still running, holding
+the test's stdout and stderr; `jato test` read on for an end of file
+that never came (told to Jato's agent). Found by looking at what the
+run's processes held: `ls -l /proc/PID/fd` of `jato test` and of the
+leftover showed the same two pipes. Stopping it: the scripts first, top
+down, so nothing goes on to publish, then the leftover. Closed three
+ways: the test ends its service from a guard's `Drop` and waits for an
+answer rather than expecting one within 150 ms; `tools/dev/test-budget`
+gives the run an end and names what still runs; and Jato is to wait
+for the test binary, not its pipes. Before starting a release, look
+for one still running (`ps -o pid,etime,args -C python3 | grep
+test-budget`): its checkout is `/var/tmp/olo-release/src`, which the
+next one replaces under it.
+
+### Where each coding agent reads a skill (verified 2026-12-01)
+
+Claude Code: `~/.claude/skills/NAME/SKILL.md`. Codex and Antigravity:
+`~/.agents/skills/NAME/SKILL.md` (Codex 0.172's prompt lists what is
+there, `codex debug prompt-input "hi"` prints it without a model call;
+Antigravity's program names `.agents/skills`). What an agent sees
+before it opens a skill is its front matter's `description`, 1,024
+characters at most: say there what the skill is for in the words an
+agent would be looking for ("message another agent"), not only what it
+is. Olo's own (`apps/rex/src/bridge_skill.md`) said nothing of `olo
+agent tell` there, and agents didn't know it had it (Ben, 2026-12-01).
+
 ### Whose conversation is it: read it from two agents at once (2026-11-26)
 
 An Antigravity's conversation was taken from "a database it holds
@@ -2849,6 +2939,20 @@ Learned on the second pass (2026-11-20):
   (`NVreg_DynamicPowerManagement=0x02`) is Ben's to decide: the same
   driver family's runtime suspend failed for good on 2026-11-20
   (`docs/TODO.md`, the NVIDIA items).
+- **NVIDIA's "Disabled by default" is the driver choosing not to,
+  and one option overrides it.** `NVreg_DynamicPowerManagement` as it
+  comes is `0x03` (the driver decides); 620.70.06 decides against on
+  this laptop where 615.71.09 decided for. `0x02` ("fine-grained")
+  tells it to: Preferences ▸ Power's "Power down NVIDIA graphics when
+  idle" writes it (`/etc/modprobe.d/olo-nvidia-idle.conf`), in force
+  from the next start. What to read after that start, none of it
+  waking the card: `/sys/module/nvidia/parameters/
+  NVreg_DynamicPowerManagement` (2: the driver was told), and "Runtime
+  D3 status" in `/proc/driver/nvidia/gpus/PCI/power` ("Enabled
+  (fine-grained)": it does; "Not supported": told, and can't here).
+  Read in NVIDIA's own source for 620 (`nv.c`, `nv-acpi.c`): "Not
+  supported" is the platform's (no `_PR3` power resource for the card,
+  or a desktop chassis), nothing an option changes.
 - **The power service's record says what it applied**:
   `/run/olo-gpu-follow.json` (`top`, `cpu_after`), beside its journal
   (`journalctl -u olo-gpu-follow`). A setting that "didn't take" is
@@ -2960,10 +3064,10 @@ Learned on the second pass (2026-11-20):
     whatever takes a proc macro, crates with assembly, and everything
     above those (`JATO_LOG=debug` says why, a line a unit; `jato stats
     --json` before and after says how many).
-  - Its agent has both reports (`tools/dev/codex-say SESSION now
-    FILE`, the olo-codex-message skill: `codex queue` alone left the
-    first one waiting eighty minutes behind the turn the agent was
-    in), and answers in a file in scratch. To try a newer one: the
+  - Its agent has both reports, and answers in a file in scratch.
+    (A message to it now: `olo agent tell 'rex-agent://…'`, by the
+    reference Ben gives; the tool of then, by Codex's session id, is
+    gone.) To try a newer one: the
     same three builds (`rm -rf` the scratch `CARGO_TARGET_DIR` between
     them), kache's two beside them, in one script so that they share
     the computer's load, then the workspace's release build.
@@ -5187,3 +5291,111 @@ above is of the days before). What met:
   `en.txt`. Add one new word by appending its block to each catalog by hand
   (the reader doesn't care about order; the next merge rewrites it in
   `en.txt`'s), and check it parses with `jato test -p olo-kit-base words`.
+
+**Codex runs every window's commands in one daemon, and `REX_BLOCK` there is the first window's** (2026-12-01):
+- Every `codex` window on a host is a client of one `codex app-server
+  --listen unix://`, started by the first of them, and the daemon runs
+  every session's shell commands. Its environment is that first window's:
+  `REX_BLOCK`, `REX_SESSION` and the working directory a Codex agent's
+  command sees can be another pane's, one closed long ago. A message's
+  reply address made from it named a pane that didn't exist (`rex capture
+  -b …`: "block target not found").
+- `olo agent tell` now knows such a sender by its process
+  (`olo_agent_screen::shared_server` up the caller's ancestors, the peer
+  from `SO_PEERCRED`) and says in the message that there is no reference
+  to answer it by. Finding the sender's own pane is still to do (MSG-1).
+- Anything that reads `REX_BLOCK` to know "which pane am I in" is wrong
+  under Codex for the same reason: ask by process, not by environment.
+
+**A Bluetooth fault read from the desktop without root** (2026-12-01, the phone that wouldn't connect):
+- What an unprivileged look gives: `journalctl -k` and `-u bluetooth` (the
+  person's account reads the journal there), `olo-logs --print --since 60h
+  --program olo-phoned`, `bluetoothctl info`/`show`, `btmgmt info` (the
+  adapter's settings: "connectable" absent is normal, BlueZ leaves page
+  scan to the kernel's accept list). What it doesn't: the HCI status of a
+  failed connection (`btmon`, the mgmt events and debugfs want root), so
+  *who* refused a connection can't be read, only that it was refused.
+- BlueZ's words for a classic connection that failed are the kernel's
+  errno: `br-connection-page-timeout` / "Host is down" (nobody answered
+  the page: out of reach, or Bluetooth off), `br-connection-refused`
+  (ECONNREFUSED: answered and turned down, HCI 0x0d–0x0f, or refused
+  here before any page), `br-connection-timeout` (ETIMEDOUT: also what a
+  controller that has stopped answering gives), `br-connection-busy`.
+  Phone logs how long each took; a refusal in milliseconds is local.
+- Today's lines in `olo-logs --print` have no date ("08:38:39.331 …"),
+  earlier days' have ("Nov 30 23:31:42.184 …"): a `grep` for a date finds
+  nothing of today.
+- `grep connected` matches "not connected": count `\), connected` or
+  "is open".
+- `btintel_pcie` (the ThinkPad's Intel controller) stopped answering on
+  three days running: twice with ENODEV, once with ETIME, where the
+  healer saw nothing until it was taught (`apps/wifi-heal/src/
+  bluetooth.rs`). After each reset BlueZ also logs "RFCOMM server failed
+  for Hands-Free unit: rfcomm_bind: Address already in use": PipeWire's
+  profile, not Olo's.
+
+**A kit window drops committed text unless something in it asks for it** (2026-12-01):
+- `impl TextInput for V` does nothing by itself: the element with the
+  view's `on_key_down` needs `.on_text_input(cx.text_input())`. Without
+  it keys type and everything an input method commits (the emoji
+  picker's choice, composed CJK text) is lost, with app_server logging
+  success. `tools/dev/insert-check` tries Olo Rex Client end to end; when
+  adding a view that takes keys for a terminal or a canvas, try it the
+  same way.
+
+**Driving a session's programs from a script, and what tripped this one** (2026-12-01):
+- A `tsession`'s keys are numbers: `{"type":"key","key":28,…}`. A code
+  sent as a string (`"28"`) is taken without a word and nothing is
+  typed; `tsession key` converts, a script that speaks the IPC itself
+  must.
+- A window's `frame` (from `list_windows`) includes its tab; a click at
+  the frame's middle height of a short window is in the content, but at
+  `frame.y + a little` it is the close box ("close box clicked" in
+  app_server's log). Click inside `content`.
+- A plain `tsession` (no `--session`) has a bus of its own and no
+  notifications: `tsession run NAME olo-notifications --bus
+  $DBUS_SESSION_BUS_ADDRESS` (from `tsession env`). Without `--bus` it
+  says "not in a real Olo session" and ends. Its banners are a layer
+  surface ("notifications") at the screen's bottom right, 10 points in;
+  their words are in its tree (`{"tree":true}` on
+  `olo-menus-PID.sock`), a node's place within the surface.
+- A session started by a script under `tools/` ends with that script
+  (its owner): `--keep` in a check keeps nothing past its exit unless it
+  was started with `TSESSION_OWNER=none`.
+- A session's size is in pixels: `1400x900` at scale 2 is a screen of
+  700 × 450 points. Ask for `points × scale`.
+- A native-messaging host (olo-chrome's, for the extension) can be
+  driven with no Chrome: start it with `chrome-extension://ANY/` as its
+  first argument and speak frames on its pipes (a 4-byte little-endian
+  length, then JSON). `tools/dev/download-note-check` does.
+- Pictures of many windows: one session a lane, several lanes at once
+  (each its own name and home), and the layout review once a scale, not
+  once a picture. One window after another with a review each took 40
+  seconds a picture: 114 pictures would have been over an hour.
+- Rex's demo shows the status bar's marks only for the pane of a
+  connected SSH host (dev-box: click its session, `api-prod`); the Host
+  window opens on a tab with `OLO_REX_DEMO_OPEN=host.manage:KEY:TAB`,
+  and its host has the skill only with `OLO_REX_DEMO_HOST=current` (or
+  `behind`).
+
+**`jato diag` is not the compiler** (2026-12-01):
+- `jato diag --errors-only FILE` said "0 errors" of a file that named a
+  type it never imported (`Kind::Progress` in
+  `apps/notifications/src/main.rs`); only the build would have said so.
+  It is rust-analyzer's own diagnostics: good for syntax, types it can
+  resolve and borrow mistakes it models, not a promise that the file
+  compiles. After a bundle is coded, the one build is still the check.
+- Doc tests fail now and then under `jato test` (0.20.6): "error
+  running /var/tmp/rustdoctestXXXX/rust_out: No such file or
+  directory", for a package whose doc tests are all `ignore` (olo-kit),
+  in a run that had just built it; alone and warm it passes. Jato's
+  agent has the report. A `test-changed` that fails with every test
+  passed and only that line is this.
+
+**One `jato test` for all the packages** (2026-12-01):
+- `tools/dev/test-changed` ran `jato test -p PACKAGE` once a package.
+  Each such run resolves features for that package alone, so what the
+  packages share is compiled again for every one: fourteen packages took
+  over half an hour, one after another. One run naming them all (`jato
+  test --no-fail-fast -p A -p B …`) took six minutes. The same holds for
+  `jato clippy` and `jato build`: name every package in one run.

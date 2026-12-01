@@ -2276,7 +2276,7 @@ impl<B: Backend + 'static> AnvilState<B> {
         self.auto.widths.retain(|id, _| kept.contains(id));
         self.auto.scroll.retain(|k, _| trees.contains(k));
         self.auto_unconfine();
-        self.keep_floating_above();
+        self.keep_alerts_above();
         self.auto_timer();
         self.pins_due();
     }
@@ -3410,28 +3410,34 @@ impl<B: Backend + 'static> AnvilState<B> {
             && self.space.elements().any(|o| o != w && self.groupable(o) && self.group_key(o).as_ref() == Some(&key) && self.window_output(o) == display)
     }
 
-    /// Floating windows over the tiles of auto-tiled displays, and among
-    /// themselves in the order they are (the one brought forward last on
-    /// top). Run as the tiles are laid out and wherever a window is raised
-    /// (`focus_window`: a tile activated comes over them only for a
-    /// moment).
-    pub(crate) fn keep_floating_above(&mut self) {
+    /// Alerts over the tiles of auto-tiled displays, and among themselves
+    /// in the order they are. No other floating window is: each was
+    /// once (a panel, a window of a fixed size, one floated by hand),
+    /// raised again over every tile whenever a tile came forward, so a
+    /// panel left open sat over every app for good and a floating main
+    /// window let no tile be reached (Ben, 2026-12-01: "completely get
+    /// rid of the behavior of always keeping a floating window on top
+    /// ... no window other than an alert or confirmation type thing
+    /// should stay on top"; "always on top should remain for doing it
+    /// explicitly but we shouldn't do it automatically":
+    /// `keep_on_top_above`). Run as the tiles are laid out and wherever
+    /// a window is raised (`focus_window`).
+    pub(crate) fn keep_alerts_above(&mut self) {
         if !self.auto.trees.keys().any(|(ws, o)| *ws == self.showing_named(o)) {
             return;
         }
         let leaves = self.auto_leaves();
         let order: Vec<WindowElement> = self.space.elements().cloned().collect();
         let Some(top_tile) = order.iter().rposition(|w| leaves.contains_key(&w.id())) else { return };
-        let float = |w: &&WindowElement| !leaves.contains_key(&w.id()) && self.floats(w);
-        if !order[..top_tile].iter().any(|w| float(&w)) {
+        let alert = |w: &&WindowElement| !leaves.contains_key(&w.id()) && super::groups::is_alert(w);
+        if !order[..top_tile].iter().any(|w| alert(&w)) {
             return;
         }
         // Every one raised, bottom first: over the tiles, in the order they
-        // were. (Only those under a tile raised, one came over the float
-        // brought forward last, and kept doing so: Ben's "one of them keeps
-        // itself on top".)
-        let floats: Vec<WindowElement> = order.iter().filter(float).cloned().collect();
-        for w in floats {
+        // were. (Only those under a tile raised, one came over the one
+        // brought forward last, and kept doing so.)
+        let alerts: Vec<WindowElement> = order.iter().filter(alert).cloned().collect();
+        for w in alerts {
             self.space.raise_element(&w, false);
         }
     }

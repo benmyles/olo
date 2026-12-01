@@ -1,0 +1,201 @@
+#!/usr/bin/python3
+"""Nothing is kept on top by itself (Ben, 2026-12-01: "completely get rid
+of the behavior of always keeping a floating window on top ... no window
+other than an alert or confirmation type thing should stay on top";
+"always on top should remain for doing it explicitly but we shouldn't do
+it automatically"), tried in a headless session.
+
+  float-check [--keep]
+
+Dev builds (`jato build -p app_server -p olo-tracker -p olo-preferences`).
+In a session of its own (a new name each run, a scratch home under
+/var/tmp, removed after; --keep leaves both for a look): Tracker, which
+tiles, and Preferences, which floats (a window of a fixed size), with
+auto-tiling on. After each step the windows are read back, front first:
+
+- the floating window clicked is in front of the tile;
+- the tile clicked comes in front of the floating window (it stayed
+  under it before: a panel left open sat over every app for good, and a
+  floating main window let no tile be reached);
+- the same in Focus: a floating window activated is in front, and Focus's
+  window clicked comes in front of it;
+- kept on top by hand (the window menu's Always on Top), the floating
+  window stays in front of the tile clicked, and no longer once that is
+  turned off;
+- an alert stays over its own window, clicked or not, and over another
+  tile brought forward (the one kind of window kept there unasked),
+  while the floating window stays under that tile.
+
+Exits 1 on a mismatch.
+"""
+import importlib.machinery
+import importlib.util
+import json
+import os
+import shutil
+import socket
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+spec = importlib.util.spec_from_loader("tsession", importlib.machinery.SourceFileLoader("tsession", os.path.join(HERE, "tsession")))
+ts = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(ts)
+
+NAME = f"float-check-{os.getpid()}"
+HOME = f"/var/tmp/olo-float-check-{os.getpid()}"
+failed = []
+
+
+def run(*args):
+    """`tsession ARGS`, what it printed."""
+    import subprocess
+    return subprocess.run(["/usr/bin/python3", os.path.join(HERE, "tsession"), *args], capture_output=True, text=True).stdout
+
+
+def ipc(request):
+    return ts.ipc(NAME, request) or {}
+
+
+def windows():
+    """The session's windows, front first."""
+    return sorted(ipc({"type": "list_windows"}).get("windows", []), key=lambda w: w.get("stack", 0))
+
+
+def wait(found, seconds=20.0, every=0.25):
+    until = time.time() + seconds
+    while time.time() < until:
+        got = found()
+        if got:
+            return got
+        time.sleep(every)
+    return None
+
+
+def window(app_id, title=None):
+    return next((w for w in windows() if w["app_id"] == app_id and (title is None or w["title"] == title)), None)
+
+
+def click(w, dx=None, dy=None):
+    """A click in `w`, at a point of its frame nothing else of the test's covers (its middle unless given)."""
+    f = w["frame"]
+    run("click", NAME, str(f["x"] + (f["width"] // 2 if dx is None else dx)), str(f["y"] + (f["height"] // 2 if dy is None else dy)))
+    time.sleep(0.8)
+
+
+def check(what, passed, shown=None):
+    if not passed:
+        failed.append(what)
+    print(("ok   " if passed else "FAIL ") + what + ("" if passed else f": {shown if shown is not None else order()}"), flush=True)
+
+
+def order():
+    return [(w["app_id"], w["title"][:24], "focused" if w["focused"] else "") for w in windows()]
+
+
+def in_front(a, b):
+    """Whether window id `a` is in front of window id `b`."""
+    ids = [w["id"] for w in windows()]
+    return a in ids and b in ids and ids.index(a) < ids.index(b)
+
+
+def invoke(pid, command):
+    s = socket.socket(socket.AF_UNIX)
+    s.settimeout(6)
+    try:
+        s.connect(f"/run/user/{os.getuid()}/olo-menus-{pid}.sock")
+        s.sendall((json.dumps({"invoke": command}) + "\n").encode())
+        return json.loads(s.makefile().readline() or "null")
+    except (OSError, ValueError) as e:
+        return {"error": str(e)}
+    finally:
+        s.close()
+
+
+def main():
+    keep = "--keep" in sys.argv[1:]
+    shutil.rmtree(HOME, ignore_errors=True)
+    os.makedirs(f"{HOME}/Stuff")
+    print(run("start", NAME, "1600x1000", "--light", "--scale", "1", "--home", HOME).strip(), flush=True)
+    try:
+        run("run", NAME, f"{ROOT}/target/debug/olo-tracker", f"{HOME}/Stuff")
+        tile = wait(lambda: window("olo.tracker"))
+        run("run", NAME, f"{ROOT}/target/debug/olo-preferences", "about")
+        floating = wait(lambda: window("olo.preferences"))
+        if not (tile and floating):
+            check("Tracker and Preferences open", False)
+            return
+        ipc({"type": "set_auto_tiling", "on": True})
+        time.sleep(1.5)
+        tile, floating = window("olo.tracker"), window("olo.preferences")
+        t, f = tile["id"], floating["id"]
+        # (A point of the tile the floating window isn't over: its bottom left.)
+        tile_at = lambda: click(window("olo.tracker"), 30, window("olo.tracker")["frame"]["height"] - 60)
+        check("Preferences floats, Tracker is a tile", floating.get("floating") is not False and tile["frame"]["width"] > floating["frame"]["width"], order())
+
+        click(window("olo.preferences"))
+        check("the floating window clicked is in front", in_front(f, t))
+        tile_at()
+        check("the tile clicked comes in front of the floating window", in_front(t, f) and window("olo.tracker")["focused"])
+        click(window("olo.tracker"), 30, 30)
+        check("and stays there as it is clicked again", in_front(t, f))
+
+        # Focus: its window in front of a floating one, as any other.
+        said = ipc({"type": "set_windowing_mode", "mode": "focus"})
+        if said.get("type") == "windowing_mode":
+            time.sleep(1.2)
+            # (Brought forward as Deskbar or ⌘Tab does: Focus's window is over it, to click.)
+            ipc({"type": "activate", "id": f})
+            time.sleep(0.8)
+            check("in Focus, the floating window activated is in front", in_front(f, t))
+            tile_at()
+            check("in Focus, its window clicked comes in front of the floating one", in_front(t, f))
+            ipc({"type": "set_auto_tiling", "on": True})
+            time.sleep(1.2)
+        else:
+            check("Focus could be turned on", False, said)
+
+        # Kept on top by hand: it stays, until that is turned off.
+        ipc({"type": "set_on_top", "id": f, "on": True})
+        time.sleep(0.5)
+        tile_at()
+        check("kept on top by hand, the floating window stays in front of the tile clicked", in_front(f, t) and window("olo.tracker")["focused"])
+        ipc({"type": "set_on_top", "id": f, "on": False})
+        time.sleep(0.5)
+        tile_at()
+        click(window("olo.tracker"), 30, 30)
+        check("and no longer once that is turned off", in_front(t, f))
+
+        # An alert over its own window: Tracker's About.
+        before = {w["id"] for w in windows()}
+        invoke(tile["pid"], "about-app")
+        alert = wait(lambda: next((w for w in windows() if w["id"] not in before), None), 10)
+        check("Tracker's About opens", alert is not None)
+        if alert:
+            a = alert["id"]
+            tile_at()
+            check("an alert stays over its own window, clicked", in_front(a, t))
+            # And over another tile brought forward: a question under a
+            # tile would leave its app answering nothing.
+            os.makedirs(f"{HOME}/Other", exist_ok=True)
+            run("run", NAME, f"{ROOT}/target/debug/olo-tracker", f"{HOME}/Other")
+            other = wait(lambda: window("olo.tracker", "Other"))
+            check("a second tile opens", other is not None)
+            if other:
+                time.sleep(1.2)
+                o = window("olo.tracker", "Other")
+                click(o, o["frame"]["width"] - 30, o["frame"]["height"] - 60)
+                check("an alert stays over another tile clicked", in_front(a, o["id"]) and in_front(o["id"], f))
+    finally:
+        if keep:
+            print(f"kept: tsession {NAME}, {HOME}")
+        else:
+            run("stop", NAME)
+            shutil.rmtree(HOME, ignore_errors=True)
+    print("PASS" if not failed else f"FAIL: {len(failed)}")
+    sys.exit(1 if failed else 0)
+
+
+if __name__ == "__main__":
+    main()

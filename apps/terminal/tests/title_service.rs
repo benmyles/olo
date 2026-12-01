@@ -29,12 +29,25 @@ fn ping(port: u16, id: u64) -> Result<(), String> {
     if got.starts_with("HTTP/1.1 200 ") && got.contains(&format!("\"id\":{id}")) { Ok(()) } else { Err(format!("answered {got:?}")) }
 }
 
+/// The service this test started, ended with the test however it ends:
+/// one left running on a failed check kept the test's output open, and
+/// `jato test` reading it, for seven hours of a release's run
+/// (2026-12-01).
+struct Service(std::process::Child);
+
+impl Drop for Service {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
 #[test]
 fn upgrades_without_refusing_anyone() {
     let dir = std::path::PathBuf::from(format!("/var/tmp/olo-title-service-test-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let port = free_port();
-    let mut child = Command::new(env!("CARGO_BIN_EXE_olo-terminal"))
+    let child = Command::new(env!("CARGO_BIN_EXE_olo-terminal"))
         .arg("--mcp-service")
         .env("OLO_TERMINAL_MCP_PORT", port.to_string())
         .env("HOME", &dir)
@@ -44,8 +57,11 @@ fn upgrades_without_refusing_anyone() {
         .stdin(Stdio::null())
         .spawn()
         .unwrap();
-    let pid = child.id() as i32;
-    let deadline = Instant::now() + Duration::from_secs(10);
+    let mut service = Service(child);
+    let pid = service.0.id() as i32;
+    // (A minute: on a computer busy with builds it took more than ten
+    // seconds to start, and the test failed for that alone.)
+    let deadline = Instant::now() + Duration::from_secs(60);
     while ping(port, 0).is_err() {
         assert!(Instant::now() < deadline, "the service never answered");
         std::thread::sleep(Duration::from_millis(20));
@@ -82,7 +98,17 @@ fn upgrades_without_refusing_anyone() {
         unsafe { libc::kill(pid, libc::SIGURG) };
         upgrades += 1;
         std::thread::sleep(Duration::from_millis(150));
-        assert!(answered.load(Ordering::Relaxed) > before, "nothing answered after upgrade {upgrades}");
+        // (Something answered since: waited for, not expected within the
+        // 150 ms, which a busy computer doesn't keep to. What is checked
+        // is that nobody was refused, below, not how fast it was.)
+        let waited = Instant::now() + Duration::from_secs(30);
+        while answered.load(Ordering::Relaxed) <= before && Instant::now() < waited {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        if answered.load(Ordering::Relaxed) <= before {
+            stop.store(true, Ordering::Relaxed);
+            panic!("nothing answered after upgrade {upgrades}");
+        }
     }
     stop.store(true, Ordering::Relaxed);
     let failed: Vec<String> = askers.into_iter().flat_map(|a| a.join().unwrap()).collect();
@@ -90,9 +116,8 @@ fn upgrades_without_refusing_anyone() {
     // with the socket handed over.
     let env = std::fs::read(format!("/proc/{pid}/environ")).unwrap();
     let handed = env.split(|&b| b == 0).any(|v| v.starts_with(b"OLO_TERMINAL_MCP_LISTENER="));
-    let alive = child.try_wait().unwrap().is_none();
-    let _ = child.kill();
-    let _ = child.wait();
+    let alive = service.0.try_wait().unwrap().is_none();
+    drop(service);
     let _ = std::fs::remove_dir_all(&dir);
     assert!(failed.is_empty(), "{} of {} requests failed across the upgrades: {:?}", failed.len(), failed.len() as u64 + answered.load(Ordering::Relaxed), &failed[..failed.len().min(5)]);
     assert!(alive, "the service ended");

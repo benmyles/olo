@@ -1229,7 +1229,9 @@ impl Shared {
                     .saved
                     .accounts
                     .iter()
-                    .find(|a| a.provider == new.provider && said.email.is_some() && a.email == said.email)
+                    // (Its email in whatever case: a provider's answer and
+                    // the row's own differ in it, and one account was two.)
+                    .find(|a| hosted::same_account(a.provider, a.email.as_deref(), new.provider, said.email.as_deref()))
                     .or_else(|| p.saved.accounts.iter().find(|a| a.provider == new.provider && p.saved.credentials.get(&a.id).is_some_and(|c| same_sign_in(c, &credential))))
                     .map(|a| a.id.clone()),
             };
@@ -5781,7 +5783,8 @@ fn reauth_locked(p: &mut Pool, id: &str, credential: Credential, update: impl Fn
     update(a);
     // Another account's now, or one that can't be told from another (its
     // sign-in says no email).
-    let same = was.is_some() && a.email == was;
+    // (The same in whatever case: its history is its own still.)
+    let same = hosted::same_account(a.provider, was.as_deref(), a.provider, a.email.as_deref());
     if same && a.plan.is_none() {
         a.plan = was_plan;
     }
@@ -5874,6 +5877,28 @@ mod tests {
     /// it: never chosen for a request, nor handed to a host with its
     /// refresh token, until a save holds it (Astra's review, 2026-11-28,
     /// #10); then it is.
+    /// A sign-in the pool made for itself (in the browser) is the
+    /// account's whose email it has, in whatever case the provider wrote
+    /// it: an account kept on another computer signed in again here is
+    /// that one row, this pool's own again, never a second account with
+    /// the same email beside it.
+    #[test]
+    fn a_sign_in_of_the_pools_own_is_its_accounts_whatever_the_emails_case() {
+        let mut kept = Account::new("a".into(), "Work".into(), Provider::Claude);
+        kept.email = Some("Ben@Example.com".into());
+        kept.kept_on = Some("build".into());
+        let s = Shared::new(Saved { accounts: vec![kept], ..Saved::default() }, None, Upstreams::fake("http://127.0.0.1:9"), || {});
+        let cred = Credential { access: "a".into(), refresh: Some("r".into()), expires_at: Some(now() + 3600), account_id: None };
+        let said = SignedInAs { email: Some("ben@example.com".into()), plan: Some("max".into()), org: None, separate: true };
+        let taken = s.take_sign_in(None, Account::new("n".into(), "ben@example.com".into(), Provider::Claude), cred, said, |_| true).unwrap();
+        assert_eq!(taken, Some(("a".into(), "Work".into(), true)));
+        let p = s.pool.lock().unwrap();
+        assert_eq!(p.saved.accounts.len(), 1, "a second account for one email");
+        let a = p.account("a").unwrap();
+        assert!(a.kept_on.is_none() && a.signed_out.is_none() && a.separate, "still another computer's: {a:?}");
+        assert_eq!(p.saved.credentials.get("a").and_then(|c| c.refresh.as_deref()), Some("r"));
+    }
+
     #[test]
     fn a_sign_in_is_used_once_the_vault_has_it() {
         let s = Shared::new(Saved::default(), None, Upstreams::fake("http://127.0.0.1:9"), || {});

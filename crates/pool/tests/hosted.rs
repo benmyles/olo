@@ -239,6 +239,47 @@ async fn a_sync_updates_only_what_the_host_cant_use_or_has_older() {
     }
 }
 
+/// A sign-in made in the browser for one row (Sign In Again there, in a
+/// host's window), given to the pool: it is that row's where it is that
+/// row's account (of two rows with one email, the one asked for, which
+/// the email alone would not find; signed out, it works again). Made as
+/// another account, it goes to that account's own row, or is added: never
+/// over the row asked for, which would show one account while it spent
+/// another's quota.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_sign_in_made_for_a_row_is_that_rows_only_where_it_is_its_account() {
+    use olo_token_pool::gateway::Synced;
+    let mut saved = Saved::default();
+    account(&mut saved, "first", "work@example.com", "r1", 5);
+    account(&mut saved, "second", "work@example.com", "r2", 5);
+    account(&mut saved, "other", "side@example.com", "r3", 5);
+    saved.accounts[1].signed_out = Some("Refused.".into());
+    let there = pool("http://127.0.0.1:9", saved);
+    let made = |email: &str, refresh: &str, row: &str| Synced {
+        name: email.split('@').next().unwrap().into(),
+        provider: Provider::Claude,
+        email: Some(email.into()),
+        plan: None,
+        org: None,
+        login: olo_token_pool::model::next_login(0),
+        for_id: Some(row.into()),
+        credential: Credential { access: format!("access-{refresh}"), refresh: Some(refresh.into()), expires_at: Some(now() + 3600), account_id: None },
+    };
+    let taken = take(&there, vec![made("Work@Example.com", "new-2", "second")]);
+    assert_eq!((taken[0].id.as_str(), taken[0].took), ("second", Took::Updated));
+    assert_eq!(sign_in(&there, "second").1.as_deref(), Some("new-2"));
+    assert!(there.snapshot().account("second").unwrap().signed_out.is_none(), "still signed out with the sign-in made for it");
+    assert_eq!(sign_in(&there, "first").1.as_deref(), Some("r1"), "the other row with its email was written over");
+    // As another account the pool has: that account's own row.
+    let taken = take(&there, vec![made("side@example.com", "new-3", "first")]);
+    assert_eq!((taken[0].id.as_str(), taken[0].took), ("other", Took::Updated));
+    // As one it hasn't: added.
+    let taken = take(&there, vec![made("new@example.com", "new-4", "first")]);
+    assert_eq!(taken[0].took, Took::Added);
+    assert_eq!(sign_in(&there, "first").1.as_deref(), Some("r1"));
+    assert_eq!(there.snapshot().saved.accounts.len(), 4);
+}
+
 /// Accounts are given all or none: with one that can't be (signed out
 /// here, so its sign-in is no good to anyone), none is marked as gone, and
 /// the pool goes on using the others.

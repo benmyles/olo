@@ -106,21 +106,44 @@ pub struct StripTab {
 }
 
 /// How long a tab's red dot takes to fade once the tab is looked at (as
-/// a window tab's does: app_server's `UNREAD_FADE`).
+/// a window tab's does: app_server's `unread_fade`), unless the person
+/// says otherwise.
 pub const STRIP_DOT_FADE: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// The person's own time for it, in milliseconds (Notifications
+/// Preferences; nothing: the dot goes at once), followed with the
+/// desktop's settings (`theme`'s `look`).
+static DOT_FADE_MS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(STRIP_DOT_FADE.as_millis() as u32);
+
+/// The person's time for a red dot's fade is `fade` now.
+pub fn set_dot_fade(fade: std::time::Duration) {
+    DOT_FADE_MS.store(fade.as_millis().min(u128::from(u32::MAX)) as u32, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// How long a tab's red dot takes to fade once the tab is looked at:
+/// nothing where the person has it go at once.
+pub fn dot_fade() -> std::time::Duration {
+    std::time::Duration::from_millis(u64::from(DOT_FADE_MS.load(std::sync::atomic::Ordering::Relaxed)))
+}
 
 /// A tab's red dot's size, and its gap from the title.
 const STRIP_DOT: f32 = 7.0;
 const STRIP_DOT_GAP: f32 = 5.0;
 
 /// How strong a tab's red dot is now (`StripTab::unread`): whole while
-/// unread, easing out over [`STRIP_DOT_FADE`] once looked at; 0 after.
+/// unread, easing out over [`dot_fade`] once looked at; 0 after.
 pub fn dot_strength(unread: Option<Option<std::time::Instant>>) -> f32 {
+    dot_strength_over(unread, dot_fade())
+}
+
+/// (Over `fade`: nothing, and it is gone the moment it is looked at.)
+fn dot_strength_over(unread: Option<Option<std::time::Instant>>, fade: std::time::Duration) -> f32 {
     match unread {
         None => 0.0,
         Some(None) => 1.0,
+        Some(Some(_)) if fade.is_zero() => 0.0,
         Some(Some(since)) => {
-            let t = since.elapsed().as_secs_f32() / STRIP_DOT_FADE.as_secs_f32();
+            let t = since.elapsed().as_secs_f32() / fade.as_secs_f32();
             if t >= 1.0 {
                 return 0.0;
             }

@@ -1509,8 +1509,8 @@ pub struct TilingSettings {
     /// windows share one frame with a tab each (app_server's `groups`).
     /// In Focus mode an app's windows are grouped whatever this says.
     pub ungrouped_apps: Vec<String>,
-    /// Apps whose windows always float over the tiles (and over the one
-    /// Focus shows), by app id: a window's menu ▸ Float Window ▸ Always
+    /// Apps whose windows always float (never tiled, nor zoomed for
+    /// Focus), by app id: a window's menu ▸ Float Window ▸ Always
     /// (`Request::SetAppFloating`). A window floated or tiled by hand
     /// goes by that instead.
     pub floating_apps: Vec<String>,

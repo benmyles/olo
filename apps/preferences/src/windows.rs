@@ -6,7 +6,7 @@
 //! Tile All, cascading and fanning out. app_server fits tiled
 //! and zoomed windows to it as it changes, so the sliders move them live;
 //! the miniature shows the main display with three windows tiled. And
-//! the apps whose windows always float over the tiles
+//! the apps whose windows always float (keep their own size and place)
 //! (`TilingSettings::floating_apps`, a window menu's Float Window ▸
 //! Always), to tile them again.
 
@@ -127,7 +127,7 @@ pub fn ui(ui: &mut Ui, outputs: &[OutputInfo]) {
                 ui.menu("main-count", counts, i, |f| f.label("Number of main windows:").divider(divider), |s, i| s.tiling.main_count = i as u32 + 1);
             });
         });
-        // The apps whose windows always float over the tiles (a window's
+        // The apps whose windows always float, never tiled (a window's
         // menu ▸ Float ▸ Always Float Its App, there where windows tile),
         // by name; unchecked, one's windows tile again.
         ui.bbox("Apps That Always Float", |ui| {
@@ -147,7 +147,7 @@ pub fn ui(ui: &mut Ui, outputs: &[OutputInfo]) {
                 });
             }
             if !s.tiling.floating_apps.is_empty() {
-                ui.note("Their windows float over the tiles, and over the window Focus shows. Uncheck an app to tile its windows again.");
+                ui.note("Their windows keep their own size and place, and aren’t tiled. Uncheck an app to tile its windows again.");
             }
         });
         // Apps whose new windows open on a workspace of their own (a

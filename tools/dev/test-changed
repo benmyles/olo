@@ -16,9 +16,19 @@ so is out of a package's default run (Ben, 2026-11-30: "we shouldn't be
 doing a full suite of live tests each time, we should only run live tests
 for the changed area -- always focused"). Then:
 
-- every changed package's fast tests, `jato test -p PACKAGE`;
-- the live tests of the modules that changed, each by name,
-  `jato test -p PACKAGE NAME -- --ignored`.
+- every changed package's fast tests, in one run: `jato test
+  --no-fail-fast -p A -p B …`;
+- the live tests of the modules that changed, in one run too, by their
+  names: `jato test --no-fail-fast -p A -p B … -- --ignored NAME…`.
+
+**One run for all the packages, never one a package** (Ben, 2026-12-01:
+"why are we doing each package one at a time? it should do all in
+parallel"). A run a package builds each with its own set of features, so
+what they share is compiled again for every one of them, one after
+another: fourteen packages took over half an hour and had five still to
+go. One run has one build of everything, on every core, and then runs
+the tests. The live run names the same packages (the same build) and
+filters by name, so a live test's name must be its own among them.
 
 It says what it ran and why, and fails where a test fails. The whole suite
 (`tools/dev/test-budget`) runs before a release, not per item.
@@ -78,14 +88,15 @@ for package, name, why, rel in live:
     print(f"    {package} {name}  ({why}; {rel})")
 
 failed: list[str] = []
-for package in sorted(packages):
-    print(f"\n== fast tests: {package}", flush=True)
-    if subprocess.run(["jato", "test", "-p", package], cwd=repo).returncode:
-        failed.append(f"{package} (fast)")
-for package, name, why, rel in live:
-    print(f"\n== live: {package} {name}  ({why})", flush=True)
-    if subprocess.run(["jato", "test", "-p", package, name, "--", "--ignored"], cwd=repo).returncode:
-        failed.append(f"{package} {name} (live)")
+named = [arg for package in sorted(packages) for arg in ("-p", package)]
+print(f"\n== fast tests: {', '.join(sorted(packages))}", flush=True)
+if subprocess.run(["jato", "test", "--no-fail-fast", *named], cwd=repo).returncode:
+    failed.append("fast tests (which, above: cargo names each failing test and target)")
+if live:
+    names = sorted({name for _, name, _, _ in live})
+    print(f"\n== live: {', '.join(names)}", flush=True)
+    if subprocess.run(["jato", "test", "--no-fail-fast", *named, "--", "--ignored", *names], cwd=repo).returncode:
+        failed.append("live tests (which, above)")
 
 if failed:
     print("\ntest-changed: failed:")

@@ -377,6 +377,12 @@ impl Cancel {
         self.wake.is_some()
     }
 
+    /// What becomes readable as it is cancelled, for a wait of another
+    /// kind to poll beside what it waits on (`websignin`).
+    pub(crate) fn wake_fd(&self) -> Option<std::os::fd::RawFd> {
+        self.wake.as_ref().map(|fd| fd.as_raw_fd())
+    }
+
     /// The wait handed to the next copy of the pool: stopped here as
     /// [`Cancel::cancel`] stops it, but its program goes on in Terminal
     /// and its directory is kept, for that copy to follow (`wait` there).

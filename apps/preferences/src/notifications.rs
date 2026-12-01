@@ -231,6 +231,35 @@ pub fn ui(ui: &mut Ui, st: &mut State) {
         let on = set(ui, move |s, i: usize| s.badge = i.checked_sub(1).and_then(|i| hues.get(i).copied()));
         ui.add(MenuField::new("bell-badge", names, at).label("The bell's count in:").divider(170.0).on_change(on));
     });
+    // A window's or a tab's red dot: whether it fades once read, and over
+    // how long (Ben, 2026-12-01). The desktop's own setting, not the
+    // notifications service's: app_server draws a window's and each app
+    // its tabs' (`Settings::unread_dot_fade`).
+    ui.bbox("Unread Dots", |ui| {
+        const CHOICES: [u32; 7] = [1, 2, 3, 5, 10, 20, 30];
+        let (fades, seconds) = (ui.s.unread_dot_fades, ui.s.unread_dot_fade_seconds);
+        let mut names: Vec<SharedString> = CHOICES.iter().map(|&s| seconds_text(s).into()).collect();
+        let i = match CHOICES.iter().position(|&c| c == seconds) {
+            Some(i) => i,
+            None => {
+                names.push(seconds_text(seconds).into());
+                names.len() - 1
+            }
+        };
+        let on = ui.edit(|s, i: usize| {
+            if let Some(&c) = CHOICES.get(i) {
+                s.unread_dot_fade_seconds = c;
+            }
+        });
+        // (As tall as the menu beside it, as History's.)
+        let fade = CheckBox::new("Fade out once looked at, over", fades).id("dot-fades").height(m::CONTROL_HEIGHT).on_toggle(ui.edit(|s, v: bool| s.unread_dot_fades = v));
+        ui.add(div().flex().flex_row().items_center().gap(px(m::SPACING)).child(fade).child(MenuField::new("dot-fade-seconds", names, i).width(110.0).enabled(fades).on_change(on)));
+        ui.note(if fades {
+            "A red dot beside a window’s or a tab’s name says something there is unread."
+        } else {
+            "A red dot beside a window’s or a tab’s name says something there is unread. It goes the moment you look."
+        });
+    });
     apps_ui(ui, st, &s);
 }
 

@@ -52,6 +52,12 @@ pub struct Synced {
     /// anew from the same one renewed.
     #[serde(default)]
     pub login: i64,
+    /// The taker's own row it is for, where the giver knows it (Sign In
+    /// Again chosen on that row, the sign-in made in the browser): taken
+    /// as that row's where it is that account's. A pool from before reads
+    /// none, and finds the row by its email.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub for_id: Option<String>,
     pub credential: Credential,
 }
 
@@ -226,7 +232,7 @@ impl Shared {
                     return Err(format!("{name}’s sign-in isn’t saved here yet. Try again in a moment."));
                 }
                 let c = p.saved.credentials.get(id).filter(|c| c.refresh.is_some()).ok_or_else(|| format!("{name} has no sign-in here that another pool could keep."))?;
-                given.push(Synced { name, provider: a.provider, email: a.email.clone(), plan: a.plan.clone(), org: a.org.clone(), login: a.login, credential: c.clone() });
+                given.push(Synced { name, provider: a.provider, email: a.email.clone(), plan: a.plan.clone(), org: a.org.clone(), login: a.login, for_id: None, credential: c.clone() });
             }
             let mut before = Vec::new();
             for (id, _) in &wanted {
@@ -283,11 +289,17 @@ impl Shared {
                 }
             }
             for s in accounts {
-                let existing = p
-                    .saved
-                    .accounts
-                    .iter()
-                    .find(|a| same_account(a.provider, a.email.as_deref(), s.provider, s.email.as_deref()))
+                // (The row it was made for, where it is that row's account:
+                // of two rows with one email, the one asked for. Never a
+                // row of another account's: that one is found by its own
+                // email, or is new.)
+                let named = s
+                    .for_id
+                    .as_deref()
+                    .and_then(|id| p.account(id))
+                    .filter(|a| a.provider == s.provider && (a.email.is_none() || s.email.is_none() || same_account(a.provider, a.email.as_deref(), s.provider, s.email.as_deref())));
+                let existing = named
+                    .or_else(|| p.saved.accounts.iter().find(|a| same_account(a.provider, a.email.as_deref(), s.provider, s.email.as_deref())))
                     .or_else(|| p.saved.accounts.iter().find(|a| a.provider == s.provider && p.saved.credentials.get(&a.id).is_some_and(|c| same_sign_in(c, &s.credential))))
                     .map(|a| a.id.clone());
                 let Some(id) = existing else {

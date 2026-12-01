@@ -1846,6 +1846,92 @@ fn agent_line(agent: &AgentStatus) -> String {
     }
 }
 
+/// The Agent Settings window's width.
+pub const AGENT_SETTINGS_WIDTH: f32 = 560.0;
+
+/// One of Keep It Going's settings chosen in the Agent Settings window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GoingSet {
+    /// Its message as it comes.
+    SaysDefault,
+    Minutes(u32),
+    Row(u32),
+    Session(u32),
+    Every(bool),
+}
+
+/// What Keep It Going's pop-ups offer: the minutes of an agent's silence
+/// before it speaks, its times in a row, and its times to a session.
+const GOING_MINUTES: [u32; 12] = [1, 2, 3, 4, 5, 10, 15, 20, 30, 45, 60, 120];
+const GOING_ROW: [u32; 8] = [1, 2, 3, 4, 5, 6, 8, 10];
+const GOING_SESSION: [u32; 9] = [5, 10, 15, 25, 40, 50, 75, 100, 200];
+
+/// The numbers a pop-up offers, the one in force among them where it is
+/// none of the usual (written into the settings by hand).
+fn offered(usual: &[u32], now: u32) -> Vec<u32> {
+    let mut all = usual.to_vec();
+    if !all.contains(&now) {
+        all.push(now);
+        all.sort_unstable();
+    }
+    all
+}
+
+/// The Agent Settings window (Agents ▸ Settings…): what the agents'
+/// helpers do, set where they are turned on (Ben, 2026-12-01: "move the
+/// olo rex client prefs for Keep It Going to be in a new Agents ->
+/// Settings..."). Keep It Going: what it says, after how long of an
+/// agent's silence, how many times in a row and to a session at most,
+/// and whether it is on for every agent. Each in force as it is chosen.
+pub fn render_agent_settings_panel(cx: &WindowCx, says: &Child<TextField>, rex: &olo_protocol::RexSettings, on_set: impl Fn(&GoingSet, &mut WindowCx) + 'static) -> Element {
+    use olo_kit::words::count;
+    let on_set = std::rc::Rc::new(on_set);
+    let divider = divider_for(&["Message:", "Send after:", "In a row, at most:", "In a session, at most:"]);
+    let minutes_said = |m: u32| if m.is_multiple_of(60) { count(u64::from(m / 60), "1 hour", "{n} hours") } else { count(u64::from(m), "1 minute", "{n} minutes") };
+    let times_said = |n: u32| count(u64::from(n), "1 time", "{n} times");
+    let menu = |id: &'static str, label: &'static str, values: Vec<u32>, now: u32, said: &dyn Fn(u32) -> String, set: fn(u32) -> GoingSet| {
+        let on = on_set.clone();
+        let options: Vec<SharedString> = values.iter().map(|v| said(*v).into()).collect();
+        let chosen = values.iter().position(|v| *v == now).unwrap_or(0);
+        MenuField::new(id, options, chosen).label(label).divider(divider).on_change(move |i: &usize, cx| {
+            if let Some(v) = values.get(*i) {
+                on(&set(*v), cx);
+            }
+        })
+    };
+    let changed = says.read(cx).text().trim() != olo_protocol::REX_KEEP_GOING_SAYS;
+    let (default, every) = (on_set.clone(), on_set.clone());
+    let note = |text: &'static str| StringView::new(text).size(style::SMALL_SIZE).dim(true).wrap(true);
+    let group = div()
+        .flex()
+        .flex_col()
+        .gap(px(m::SPACING))
+        .w_full()
+        .child(
+            div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap(px(m::SPACING))
+                .w_full()
+                .child(div().flex_1().min_w_0().child(TextControl::new(cx, says).label("Message:").divider(divider)))
+                .child(Button::new("Use Default").id("rex-keep-going-default").enabled(changed).on_click(move |_, cx| default(&GoingSet::SaysDefault, cx))),
+        )
+        .child(menu("rex-keep-going-after", "Send after:", offered(&GOING_MINUTES, rex.keep_going_after_minutes), rex.keep_going_after_minutes, &minutes_said, GoingSet::Minutes))
+        .child(menu("rex-keep-going-row", "In a row, at most:", offered(&GOING_ROW, rex.keep_going_in_a_row), rex.keep_going_in_a_row, &times_said, GoingSet::Row))
+        .child(menu("rex-keep-going-session", "In a session, at most:", offered(&GOING_SESSION, rex.keep_going_a_session), rex.keep_going_a_session, &times_said, GoingSet::Session))
+        .child(
+            div()
+                .pl(px(divider))
+                .child(CheckBox::new("On for every agent, and the agents they start", rex.keep_going_every_agent).id("rex-keep-going-every").on_toggle(move |on: &bool, cx| every(&GoingSet::Every(*on), cx))),
+        )
+        .child(note(
+            "Typed to a coding agent once its turn is over and its pane has been quiet that long. An agent that does no work for it is told only so many times in a row, and no agent more than so many times a session. Nothing is typed after words of your own in its field.",
+        ))
+        .child(note("For one agent, turn it on in the Agents menu, or in a pane’s, a tab’s or an Activity row’s menu."));
+    div().flex().flex_col().gap(px(m::SECTION)).p(px(m::WINDOW_INSET)).w_full().child(BBox::new("Keep It Going").child(group))
+}
+
 pub fn render_diagnostics_panel(
     hub: &Arc<RexHub>,
     agent: &AgentStatus,

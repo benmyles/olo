@@ -345,6 +345,16 @@ impl<'a, 'b, 'c> Ui<'a, 'b, 'c> {
     }
 
     pub fn note(&mut self, text: impl Into<SharedString>) {
+        self.note_as(text, false);
+    }
+
+    /// A note that says its control didn't do what it is set to (what
+    /// refused, in its words): as a note, in the failure ink.
+    pub fn problem_note(&mut self, text: impl Into<SharedString>) {
+        self.note_as(text, true);
+    }
+
+    fn note_as(&mut self, text: impl Into<SharedString>, problem: bool) {
         // (The first in its box has no control to be close to. Under its
         // control `TIGHT`, the closest the rhythm puts two things: Opus's
         // look asked for 4 points under a check box's label, nearer than
@@ -356,7 +366,11 @@ impl<'a, 'b, 'c> Ui<'a, 'b, 'c> {
         // edge it read as the box's, not the setting's. Opus's look at
         // Rex's settings, 2026-11-24.)
         let set_in = if under_mark { m::MARK_SIZE + m::MARK_GAP } else { 0.0 };
-        let mut words = if self.enabled { StringView::new(text).dim(true) } else { StringView::new(text).color(olo_kit::style::disabled_text(&olo_kit::theme::palette())) };
+        let mut words = match (self.enabled, problem) {
+            (false, _) => StringView::new(text).color(olo_kit::style::disabled_text(&olo_kit::theme::palette())),
+            (true, true) => StringView::new(text).color(olo_kit::style::c(olo_kit::theme::palette().failure)),
+            (true, false) => StringView::new(text).dim(true),
+        };
         if self.small_notes {
             words = words.size(olo_kit::style::DETAIL_SIZE);
         }

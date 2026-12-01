@@ -499,8 +499,10 @@ pub enum Request {
     /// workspaces (the one showing unless given). Standard leaves windows where they
     /// are put. Auto-Tiling tiles every window (see `SetAutoTiling`).
     /// Focus shows only the active window, zoomed, with its app's other
-    /// windows grouped behind it and dialogs and floating windows over
-    /// it; activating another window (Deskbar, ⌘Tab, a click on a tab)
+    /// windows grouped behind it, its dialogs and alerts over it, and
+    /// floating windows in front only while they are the ones used
+    /// (nothing but an alert is kept over it); activating another window
+    /// (Deskbar, ⌘Tab, a click on a tab)
     /// shows that one instead. Remembered (`TilingSettings::modes`); where
     /// none is chosen, `TilingSettings::default_mode`.
     SetWindowingMode {
@@ -597,8 +599,9 @@ pub enum Request {
     /// a connector; else the active display) on one of its workspaces
     /// (the one showing unless given). While it is on, every window there is
     /// tiled: a new one takes its share, a closed one's room goes to its
-    /// neighbours, and dialogs and fixed-size windows float over the
-    /// tiles. Remembered (`TilingSettings::modes`); `SetWindowingMode`
+    /// neighbours, and dialogs and fixed-size windows float (never
+    /// tiled; in front when used, and only alerts kept there). Remembered
+    /// (`TilingSettings::modes`); `SetWindowingMode`
     /// says the rest.
     SetAutoTiling {
         #[serde(default)]
@@ -1911,6 +1914,16 @@ pub struct Settings {
     /// A tab shows at most this many characters of its window's title,
     /// then an ellipsis.
     pub tab_title_chars: u32,
+    /// The red dot of a window's tab, or of a tab in an app (something
+    /// unread there), fades out once what it marks has been looked at;
+    /// off, it is gone at once (Ben, 2026-12-01: "customize whether we
+    /// want the red dots for unread windows/tabs to fade out or not and
+    /// also let the fade out seconds be customized"). In Notifications
+    /// Preferences; followed by app_server and by every Olo app
+    /// ([`Settings::unread_dot_fade`]).
+    pub unread_dot_fades: bool,
+    /// Over how many seconds it fades.
+    pub unread_dot_fade_seconds: u32,
     pub appearance: Appearance,
     /// The language Olo's own words are in ("de", "pt-BR": one of
     /// `olo_kit_base::words::LANGUAGES`; empty: English). Every running
@@ -2190,6 +2203,18 @@ pub struct RexSettings {
     pub typing_helper: bool,
     /// What Keep It Going types to a coding agent that has stopped.
     pub keep_going_says: String,
+    /// After how many minutes of the agent's silence, its turn over, it
+    /// is typed.
+    pub keep_going_after_minutes: u32,
+    /// How many times in a row at most: typed again to an agent that
+    /// went quiet again within that many minutes of the last time (it
+    /// did no real work for it).
+    pub keep_going_in_a_row: u32,
+    /// How many times at most to one agent's session.
+    pub keep_going_a_session: u32,
+    /// On for every agent Olo Rex Client sees, those other agents start
+    /// too, without being turned on for each.
+    pub keep_going_every_agent: bool,
 }
 
 #[derive(Deserialize)]
@@ -2209,6 +2234,10 @@ struct RexSettingsWire {
     show_typing_at_once: bool,
     typing_helper: bool,
     keep_going_says: String,
+    keep_going_after_minutes: u32,
+    keep_going_in_a_row: u32,
+    keep_going_a_session: u32,
+    keep_going_every_agent: bool,
 }
 
 impl Default for RexSettingsWire {
@@ -2229,6 +2258,10 @@ impl Default for RexSettingsWire {
             show_typing_at_once: d.show_typing_at_once,
             typing_helper: d.typing_helper,
             keep_going_says: d.keep_going_says,
+            keep_going_after_minutes: d.keep_going_after_minutes,
+            keep_going_in_a_row: d.keep_going_in_a_row,
+            keep_going_a_session: d.keep_going_a_session,
+            keep_going_every_agent: d.keep_going_every_agent,
         }
     }
 }
@@ -2250,13 +2283,46 @@ impl From<RexSettingsWire> for RexSettings {
             sessions_days: w.sessions_days,
             show_typing_at_once: w.show_typing_at_once,
             typing_helper: w.typing_helper,
-            keep_going_says: w.keep_going_says,
+            // (What it came with before, never changed by the person, is
+            // what it comes with now.)
+            keep_going_says: if w.keep_going_says.trim() == REX_KEEP_GOING_SAID_BEFORE { REX_KEEP_GOING_SAYS.to_owned() } else { w.keep_going_says },
+            keep_going_after_minutes: w.keep_going_after_minutes.clamp(1, REX_KEEP_GOING_MOST_MINUTES),
+            keep_going_in_a_row: w.keep_going_in_a_row.max(1),
+            keep_going_a_session: w.keep_going_a_session.max(1),
+            keep_going_every_agent: w.keep_going_every_agent,
         }
     }
 }
 
-/// What Rex's Keep It Going says unless the person says otherwise.
-pub const REX_KEEP_GOING_SAYS: &str = "Please keep going until everything is complete and verified.";
+/// How long a red dot takes to fade once read, as it comes (Ben,
+/// 2026-11-17: "a nice fade out animation over about 5s").
+pub const UNREAD_DOT_FADE_SECONDS: u32 = 5;
+
+impl Settings {
+    /// How long a red dot takes to fade out once what it marks has been
+    /// looked at: nothing where it doesn't fade.
+    pub fn unread_dot_fade(&self) -> std::time::Duration {
+        if self.unread_dot_fades { std::time::Duration::from_secs(u64::from(self.unread_dot_fade_seconds.clamp(1, 120))) } else { std::time::Duration::ZERO }
+    }
+}
+
+/// What Rex's Keep It Going says unless the person says otherwise: to go
+/// on if anything is left, and to stand by if not (Ben, 2026-12-01), so
+/// an agent with nothing left isn't sent looking for work, and its
+/// provider's cache of the conversation is kept warm either way.
+pub const REX_KEEP_GOING_SAYS: &str = "If you have any remaining work please continue, otherwise stand by for further instructions.";
+/// What it said until 2026-12-01: settings that still hold it say the
+/// new words.
+pub const REX_KEEP_GOING_SAID_BEFORE: &str = "Please keep going until everything is complete and verified.";
+/// The minutes of an agent's silence before Keep It Going speaks, as it
+/// comes: under the five that a provider keeps a conversation cached.
+pub const REX_KEEP_GOING_AFTER_MINUTES: u32 = 4;
+/// The most minutes that can be chosen.
+pub const REX_KEEP_GOING_MOST_MINUTES: u32 = 240;
+/// How many times in a row it speaks at most, as it comes.
+pub const REX_KEEP_GOING_IN_A_ROW: u32 = 3;
+/// How many times it speaks to one agent's session at most, as it comes.
+pub const REX_KEEP_GOING_A_SESSION: u32 = 25;
 
 /// A repository of the person's: where it is cloned from, where it
 /// goes under the home on a host (empty: `src/NAME`), and a command
@@ -2375,6 +2441,10 @@ impl Default for RexSettings {
             show_typing_at_once: true,
             typing_helper: true,
             keep_going_says: REX_KEEP_GOING_SAYS.to_owned(),
+            keep_going_after_minutes: REX_KEEP_GOING_AFTER_MINUTES,
+            keep_going_in_a_row: REX_KEEP_GOING_IN_A_ROW,
+            keep_going_a_session: REX_KEEP_GOING_A_SESSION,
+            keep_going_every_agent: false,
         }
     }
 }
@@ -3551,6 +3621,8 @@ impl Default for Settings {
             mice: Default::default(),
             tab_font_size: 12.0,
             tab_title_chars: 100,
+            unread_dot_fades: true,
+            unread_dot_fade_seconds: UNREAD_DOT_FADE_SECONDS,
             appearance: Appearance::default(),
             language: String::new(),
             display: DisplaySettings::default(),

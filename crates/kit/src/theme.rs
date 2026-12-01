@@ -192,6 +192,8 @@ fn look(settings: olo_protocol::Settings) {
     olo_kit_base::keys::set(&settings.keyboard.profile);
     // (How long a tip waits: the desktop's, for every program at once.)
     crate::tip::set_delay(settings.tip_delay_ms);
+    // (And whether a tab's red dot fades once read, and over how long.)
+    crate::widgets::strip::set_dot_fade(settings.unread_dot_fade());
     let a = settings.appearance;
     tracing::debug!("look: {:?}", a.effective_theme);
     // (The icons can change with the colours as they are: the person

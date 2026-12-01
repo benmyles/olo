@@ -105,6 +105,9 @@ other: +{n}
 1 session
 1 sessie
 
+1 time
+1 keer
+
 1. Type your account password and choose Set Up. Olo keeps it locked so that only this key can unlock it.
 1. Typ uw accountwachtwoord en kies Instellen. Olo beveiligt het wachtwoord zodat alleen deze sleutel het kan ontgrendelen.
 
@@ -465,6 +468,12 @@ Een eigen afbeelding
 A process needs at least one core.
 Een proces heeft minstens één kern nodig.
 
+A red dot beside a window’s or a tab’s name says something there is unread.
+Een rode stip naast de naam van een venster of tabblad zegt dat daar iets ongelezen is.
+
+A red dot beside a window’s or a tab’s name says something there is unread. It goes the moment you look.
+Een rode stip naast de naam van een venster of tabblad zegt dat daar iets ongelezen is. Hij verdwijnt zodra je kijkt.
+
 A red dot for an app with something unread in it
 Rode stip bij apps met ongelezen onderdelen
 
@@ -824,6 +833,12 @@ Agentscherm ‘{}’ wacht op een code
 Agent Screens
 Agentschermen
 
+Agent Settings
+Agentinstellingen
+
+Agent Settings…
+Agentinstellingen…
+
 Agent Tab Titles
 Tabbladtitels voor agents
 
@@ -1148,6 +1163,9 @@ Een ander programma heeft de telefoon
 
 Another program has the phone’s message profiles (BlueFerry’s or GNOME’s obexd). Olo Doctor removes BlueFerry.
 Een ander programma beheert de berichtprofielen van de telefoon (obexd van BlueFerry of GNOME). Olo Doctor kan BlueFerry verwijderen.
+
+Another skill of this name is there
+Daar staat een andere skill met deze naam
 
 Answer
 Opnemen
@@ -2365,6 +2383,9 @@ Buiten dnf gekozen
 Chrome and Slack
 Chrome en Slack
 
+Chrome blocked it.
+Chrome heeft het geblokkeerd.
+
 Chrome holds it, as it may be harmful: keep it or delete it in Chrome’s Downloads.
 Chrome houdt het bestand tegen omdat het mogelijk schadelijk is. Via Downloads in Chrome kunt u het bewaren of verwijderen.
 
@@ -2932,6 +2953,9 @@ Scherm als HTML kopiëren
 Copy Screen as Text
 Scherm als tekst kopiëren
 
+Copy Sign-In Link
+Aanmeldlink kopiëren
+
 Copy Text
 Tekst kopiëren
 
@@ -3051,6 +3075,9 @@ Verwijderen uit 1Password is mislukt. {}
 
 Couldn’t delete this vault from 1Password. {}
 Deze kluis verwijderen uit 1Password is mislukt. {}
+
+Couldn’t download {}
+{} kan niet worden gedownload
 
 Couldn’t fetch the file “{}”. {}
 Kan het bestand ‘{}’ niet ophalen. {}
@@ -3785,6 +3812,12 @@ Downloadlimiet:
 Download, Then Restart to Install
 Downloaden en herstarten voor installatie
 
+Downloaded
+Gedownload
+
+Downloaded from {}
+Gedownload van {}
+
 Downloading
 Downloaden
 
@@ -4404,6 +4437,9 @@ Vervagen
 Fade Colors
 Kleuren laten vervagen
 
+Fade out once looked at, over
+Vervagen na het bekijken, in
+
 Fahrenheit (°F)
 Fahrenheit (°F)
 
@@ -4758,6 +4794,9 @@ Onbeperkt
 For finding out why
 Om de oorzaak te achterhalen
 
+For one agent, turn it on in the Agents menu, or in a pane’s, a tab’s or an Activity row’s menu.
+Voor één agent zet je het aan in het menu Agents, of in het menu van een paneel, een tabblad of een rij in Activiteit.
+
 For the mice set to follow the others, and any you connect.
 Voor muizen die de algemene instelling volgen en voor muizen die u later aansluit.
 
@@ -5006,6 +5045,9 @@ Geef uw wachtwoorden, SSH-sleutels en klembord\nalleen aan een host die u net zo
 
 Gives Claude Code and Codex there your accounts, this computer on or off.
 Geeft Claude Code en Codex daar toegang tot uw accounts, of deze computer nu aan of uit staat.
+
+Giving the sign-in to {}…
+Aanmelding wordt aan {} gegeven…
 
 Glide
 Doorglijden
@@ -5517,11 +5559,29 @@ Met HDR ingeschakeld op het scherm lichten heldere delen van HDR-beelden sterker
 In Use for Internet Traffic
 In gebruik voor internetverkeer
 
+In a row, at most:
+Achter elkaar, hoogstens:
+
+In a session, at most:
+Per sessie, hoogstens:
+
 In an Hour
 Over een uur
 
 In an agent’s tab:
 In het tabblad van een agent:
+
+In every mode, from the next restart.
+In elke modus, vanaf de volgende herstart.
+
+In every mode.
+In elke modus.
+
+In every mode. Restart the computer to turn it off.
+In elke modus. Herstart de computer om het uit te schakelen.
+
+In every mode. Restart the computer to turn it on.
+In elke modus. Herstart de computer om het in te schakelen.
 
 In its own way
 Aangepast
@@ -5802,6 +5862,9 @@ Speelt op een kwart van het maximale volume, behalve als het geluid is gedempt.
 It starts when {} starts.
 Start automatisch mee met {}.
 
+It stopped before it was done.
+Het is gestopt voordat het klaar was.
+
 It takes only what nothing else wants, the processor’s time and the disk’s: never in your way, though slower while you work.
 Gebruikt alleen processor- en schijftijd die niets anders nodig heeft. Tijdens uw werk gaat het langzamer en zit het u niet in de weg.
 
@@ -5864,6 +5927,9 @@ De sleutel is beschadigd.
 
 Its key isn't in this login keyring: it opens only on the computer that made it.
 De sleutel staat niet in deze aanmeldsleutelbos. Openen kan alleen op de computer waarop dit is aangemaakt.
+
+Its name is too long.
+De naam is te lang.
 
 Its own
 Eigen instelling
@@ -5936,6 +6002,9 @@ Het staat niet meer in 1Password.
 It’s the newest release: there’s nothing to upgrade to.
 De nieuwste versie is al geïnstalleerd.
 
+It’s too big for the disk.
+Het is te groot voor de schijf.
+
 JSON
 JSON
 
@@ -5998,6 +6067,12 @@ Bericht bij Door laten gaan:
 
 Keep It Going, in a tab’s menu, types this to the coding agent in the tab when it has stopped: after two quiet minutes, at most once an hour. Left empty, it says “Please continue”.
 Door laten gaan in het tabbladmenu stuurt dit bericht naar de programmeeragent als het werk stilligt. De agent krijgt het bericht na twee minuten stilte, hoogstens één keer per uur. Laat het veld leeg voor ‘Please continue’.
+
+Keep It Going: said {} times in a row, waiting for the agent to work
+Door laten gaan: {} keer achter elkaar gezegd, wacht tot de agent werkt
+
+Keep It Going: said {} times this session, the most
+Door laten gaan: {} keer gezegd in deze sessie, het maximum
 
 Keep Key in Passwords
 Sleutel in Passwords bewaren
@@ -6884,6 +6959,9 @@ Berichtenbus
 Message queues
 Berichtwachtrijen
 
+Message:
+Bericht:
+
 Messages
 Berichten
 
@@ -7214,6 +7292,9 @@ Naar het kladblok verplaatsen
 Move to {}
 Naar {} verplaatsen
 
+Moved to {}, whose Token Pool keeps this sign-in now. To use the account on {} too, choose Sign In Again.
+Verplaatst naar {}, waarvan de Token Pool deze aanmelding nu bewaart. Kies Opnieuw aanmelden om het account ook op {} te gebruiken.
+
 Moved to {}, whose Token Pool keeps this sign-in now. To use the account on {} too, sign in to {} there again, then choose Sign In Again.
 Verhuisd naar {}, waarvan de Token Pool deze aanmelding nu bewaart. Om het account ook op {} te gebruiken, meld je je daar opnieuw aan bij {} en kies je Opnieuw aanmelden.
 
@@ -7262,6 +7343,9 @@ NVIDIA-GPU (NVDEC)
 NVIDIA's GPU decodes H.264, HEVC, VP9 and AV1, 4K at 60 frames a second with little of the processor. {}
 De NVIDIA-GPU decodeert H.264, HEVC, VP9 en AV1 in 4K met 60 beelden per seconde. De processor wordt nauwelijks belast. {}
 
+NVIDIA’s driver says it can’t on this computer ({}).
+Het NVIDIA-stuurprogramma meldt dat het dit op deze computer niet kan ({}).
+
 NVMe Scheduler
 NVMe-scheduler
 
@@ -7309,6 +7393,9 @@ Volledige toegang vereist
 
 Needs git there
 Vereist git daar
+
+Needs the typing helper
+Heeft de typhulp nodig
 
 Needs updating
 Moet worden bijgewerkt
@@ -7967,6 +8054,9 @@ Onbekend
 Not on the path
 Niet op het pad
 
+Not on this host
+Niet op deze host
+
 Not on {}
 Niet op {}
 
@@ -8477,6 +8567,9 @@ Op accuvoeding
 On disk
 Op schijf
 
+On for every agent, and the agents they start
+Aan voor elke agent, en voor de agents die ze starten
+
 On hold
 In de wacht
 
@@ -8740,6 +8833,12 @@ Openen…
 
 Opens in:
 Opent in:
+
+Opens {}’s sign-in page in your browser. The sign-in goes to {}’s Token Pool.
+Opent de aanmeldpagina van {} in je browser. De aanmelding gaat naar de Token Pool van {}.
+
+Opens {}’s sign-in page in your browser. The sign-in is this Token Pool’s own.
+Opent de aanmeldpagina van {} in je browser. De aanmelding is alleen van deze Token Pool.
 
 Open…
 Openen…
@@ -9110,6 +9209,9 @@ Opname pauzeren
 Paused
 Gepauzeerd
 
+Paused: {}
+Gepauzeerd: {}
+
 Performance
 Prestaties
 
@@ -9291,6 +9393,9 @@ Energiemodi
 
 Power Saver
 Energiebesparing
+
+Power down NVIDIA graphics when idle
+NVIDIA-graphics uitschakelen bij inactiviteit
 
 Power limit
 Vermogenslimiet
@@ -10727,6 +10832,9 @@ Signaal verzenden…
 Send Voice Message
 Spraakbericht verzenden
 
+Send after:
+Versturen na:
+
 Send at the pace the network can carry
 Verzenden in het tempo dat het netwerk aankan
 
@@ -10917,6 +11025,9 @@ Instellingen, instructies, skills en opdrachten. Nooit aanmeldingen of sleutels.
 Settings:
 Instellingen:
 
+Settings…
+Instellingen…
+
 Setting…
 Instellen…
 
@@ -11018,6 +11129,9 @@ Scherm tonen
 
 Show Done
 Afgeronde taken tonen
+
+Show Downloads
+Toon downloads
 
 Show File in Tracker
 Bestand in Tracker tonen
@@ -11175,6 +11289,9 @@ Opnieuw aanmelden…
 Sign In to Tailscale…
 Aanmelden bij Tailscale…
 
+Sign In to {} Separately…
+Apart aanmelden bij {}…
+
 Sign In with Google
 Aanmelden met Google
 
@@ -11196,6 +11313,9 @@ Met uw SSH-sleutels aanmelden op andere hosts
 Sign in to {} as “{}” with your passkey?
 Met uw toegangssleutel aanmelden bij {} als ‘{}’?
 
+Sign in to {} in your browser…
+Meld je in je browser aan bij {}…
+
 Sign in to {} on {} as this account first: this takes that sign-in.
 Meld je eerst met dit account aan bij {} op {}: die aanmelding wordt overgenomen.
 
@@ -11210,6 +11330,9 @@ Aanmelden vereist
 
 Signal
 Signaal
+
+Signed in
+Aangemeld
 
 Signed in as {} ({}).
 Aangemeld als {} ({}).
@@ -11759,6 +11882,9 @@ Synchroniseren vanaf desktop…
 Sync {} Accounts
 {} accounts synchroniseren
 
+Synced to {}, whose Token Pool keeps this sign-in now. To use the account here too, choose Sign In Again.
+Gesynchroniseerd met {}, waarvan de Token Pool deze aanmelding nu bewaart. Kies Opnieuw aanmelden om het account ook hier te gebruiken.
+
 Synced to {}, whose Token Pool keeps this sign-in now. To use the account here too, sign in to {} on this computer again, then choose Sign In Again.
 Gesynchroniseerd met {}, waarvan de Token Pool deze aanmelding nu bewaart. Om het account ook hier te gebruiken, meld je je op deze computer opnieuw aan bij {} en kies je Opnieuw aanmelden.
 
@@ -11938,6 +12064,9 @@ Codex daar op de hoogte brengen
 
 Tells Claude Code and other agents there how to use the bridge and Rex.
 Vertelt Claude Code en andere agents daar hoe ze de bridge en Rex gebruiken.
+
+Tells Claude Code, Codex and Antigravity there how to use Olo Bridge and Rex.
+Vertelt Claude Code, Codex en Antigravity daar hoe ze Olo Bridge en Rex gebruiken.
 
 Tells of problems it finds, at login and as they happen.
 Meldt gevonden problemen, bij aanmelding en zodra ze optreden.
@@ -12224,6 +12353,9 @@ Het apparaat kon niet worden verwijderd.
 The device didn't connect.
 Het apparaat heeft geen verbinding gemaakt.
 
+The disk is full.
+De schijf is vol.
+
 The displays' settings are Olo's own again, from when you leave Rescue.
 Bij het verlaten van de herstelmodus krijgen de schermen weer de standaardinstellingen van Olo.
 
@@ -12253,6 +12385,9 @@ De eerste bijtraining is mislukt: {}
 
 The first look is two minutes after it starts.
 De eerste controle gebeurt twee minuten na het starten.
+
+The folder can’t be written to.
+Er kan niet naar de map worden geschreven.
 
 The folder is a place under your home there (src/name).
 De map is een locatie in uw persoonlijke map daar (src/naam).
@@ -12386,6 +12521,9 @@ De krachtigste ({})
 The network couldn't be asked for receivers.
 Zoeken naar ontvangers op het netwerk is mislukt.
 
+The network failed.
+Het netwerk is uitgevallen.
+
 The next 12 hours
 Komende 12 uur
 
@@ -12509,6 +12647,15 @@ De server antwoordde {}{}.
 The server didn’t take the name and password.
 De server heeft de naam en het wachtwoord geweigerd.
 
+The server doesn’t have it.
+De server heeft het niet.
+
+The server failed.
+De server is uitgevallen.
+
+The server refused it.
+De server heeft het geweigerd.
+
 The server’s CalDAV address, and the name and password it signs you in with. The password is kept in your login keyring.
 Het CalDAV-adres van de server en de naam en het wachtwoord voor aanmelding. Het wachtwoord wordt in de aanmeldsleutelbos bewaard.
 
@@ -12523,6 +12670,15 @@ De shell is afgesloten.
 
 The shortcut you just gave keys can have a second, pressed after them: the first keys begin a group of shortcuts, the second picks one.
 De toetscombinatie die u net toetsen hebt gegeven, kan een tweede krijgen, die erna wordt ingedrukt: de eerste toetsen openen een groep toetscombinaties, de tweede kiest er een.
+
+The sign-in was declined — nothing imported.
+De aanmelding is geweigerd — niets geïmporteerd.
+
+The sign-in was made, but {} didn’t confirm it has it ({}). If its account still reads signed out there, sign in again.
+De aanmelding is gedaan, maar {} heeft niet bevestigd dat het die heeft ({}). Als het account daar nog als afgemeld staat, meld je dan opnieuw aan.
+
+The sign-in wasn’t finished
+De aanmelding is niet afgerond
 
 The sky and temperature now, and what's coming.
 Het weer en de temperatuur nu, met de verwachting.
@@ -12601,6 +12757,9 @@ Nieuwe vensters van deze apps openen op dat werkblad, op het scherm waar ze word
 
 Their windows float over the tiles, and over the window Focus shows. Uncheck an app to tile its windows again.
 De vensters van deze apps zweven boven tegels en boven het venster in de focusmodus. Deselecteer een app om de vensters weer te tegelen.
+
+Their windows keep their own size and place, and aren’t tiled. Uncheck an app to tile its windows again.
+Hun vensters houden hun eigen grootte en plaats en worden niet getegeld. Vink een app uit om zijn vensters weer te tegelen.
 
 Theme
 Thema
@@ -12796,6 +12955,9 @@ Deze kernelbuild is nog niet gecontroleerd: Olo’s module blijft erbuiten tot e
 
 This keyboard has no backlight.
 Dit toetsenbord heeft geen achtergrondverlichting.
+
+This page is from a sign-in that is no longer waited for. Close it, and begin again in Token Pool.
+Deze pagina hoort bij een aanmelding waarop niet meer wordt gewacht. Sluit haar en begin opnieuw in Token Pool.
 
 This page shows a one-time code for {}. Add it to which login?
 Deze pagina toont een eenmalige code voor {}. Aan welke login wilt u die toevoegen?
@@ -12998,14 +13160,29 @@ Token Pool kon zojuist niet herstarten; het draait nog.
 Token Pool gave nothing to sync.
 Token Pool gaf niets om te synchroniseren.
 
+Token Pool has this sign-in now. You can close this tab.
+Token Pool heeft deze aanmelding nu. Je kunt dit tabblad sluiten.
+
 Token Pool is off: clients use their own sign-ins from their next request.
 Token Pool staat uit: clients gebruiken vanaf hun volgende verzoek hun eigen aanmeldingen.
 
 Token Pool is on.
 Token Pool staat aan.
 
+Token Pool is running on “{}”, with 1 account. Click to open it.
+Token Pool draait op ‘{}’, met 1 account. Klik om het te openen.
+
+Token Pool is running on “{}”, with {} accounts. Click to open it.
+Token Pool draait op ‘{}’, met {} accounts. Klik om het te openen.
+
+Token Pool is running on “{}”. Click to open it.
+Token Pool draait op ‘{}’. Klik om het te openen.
+
 Token Pool isn't running: its quotas are listed once it is.
 Token Pool is niet actief. De quota verschijnen zodra de dienst start.
+
+Token Pool isn’t on “{}”. Click to set it up.
+Token Pool staat niet op ‘{}’. Klik om het in te stellen.
 
 Token Pool isn’t running on this computer
 Token Pool draait niet op deze computer
@@ -13018,6 +13195,15 @@ Token Pool draait niet op deze computer. Open hem en probeer het opnieuw.
 
 Token Pool on {}
 Token Pool op {}
+
+Token Pool on “{}” couldn’t be asked: {}
+Token Pool op ‘{}’ kon niet worden gevraagd: {}
+
+Token Pool on “{}” is stopped. Click to open it.
+Token Pool op ‘{}’ is gestopt. Klik om het te openen.
+
+Token Pool on “{}” is turned off: the agents there use their own sign-ins. Click to open it.
+Token Pool op ‘{}’ is uitgeschakeld: de agents daar gebruiken hun eigen aanmeldingen. Klik om het te openen.
 
 Token Pool · {} · {}
 Token Pool · {} · {}
@@ -13250,6 +13436,9 @@ Uitgeschakeld
 Turned off by the hardware switch.
 Uitgeschakeld met de fysieke schakelaar.
 
+Turned off on this host
+Uitgeschakeld op deze host
+
 Turned on
 Ingeschakeld
 
@@ -13321,6 +13510,9 @@ Type:
 
 TypeScript
 TypeScript
+
+Typed to a coding agent once its turn is over and its pane has been quiet that long. An agent that does no work for it is told only so many times in a row, and no agent more than so many times a session. Nothing is typed after words of your own in its field.
+Wordt bij een codeeragent getypt zodra zijn beurt voorbij is en zijn paneel zo lang stil is geweest. Een agent die er niets mee doet, krijgt het maar zo vaak achter elkaar te horen, en geen agent vaker dan zo veel keer per sessie. Na eigen woorden van jou in zijn veld wordt niets getypt.
 
 Typed to the coding agent in a pane once its turn is over and the pane has been quiet two minutes, at most once an hour. Turned on in the Agents menu, or a pane’s or tab’s menu.
 Getypt naar de codeeragent in een paneel zodra zijn beurt voorbij is en het paneel twee minuten stil is geweest, hooguit eens per uur. Aan te zetten in het menu Agents, of het menu van een paneel of tab.
@@ -13444,6 +13636,9 @@ Dempen voor alles opheffen
 
 Unpacking
 Uitpakken
+
+Unread Dots
+Ongelezen-stippen
 
 Unread notifications put a blue dot beside their app.
 Een blauwe stip markeert apps met ongelezen meldingen.
@@ -14402,6 +14597,9 @@ U hebt geen toestemming om de inhoud van deze map te bekijken.
 You don’t have permission to read it in 1Password.
 U hebt geen toestemming om dit in 1Password te lezen.
 
+You signed in as {}, not as {}.
+Je hebt je aangemeld als {}, niet als {}.
+
 You stopped it {}. {}. {}
 U hebt de back-up {} gestopt. {}. {}
 
@@ -14440,6 +14638,9 @@ Uw back-ups worden vóór verzending versleuteld met een sleutel die alleen op d
 
 Your backups are encrypted before they leave this computer. Their key is kept in Passwords (“DiskBackup Key”): with it, they can be restored on any computer.
 Uw back-ups worden versleuteld voordat ze deze computer verlaten. De sleutel staat in Passwords als ‘DiskBackup Key’. Daarmee kunt u uw back-ups op elke computer herstellen.
+
+Your browser was signed in as that account. Sign out of it there first, or choose Accounts ▸ Copy Sign-In Link once the page opens and paste it into a private window.
+Je browser was met dat account aangemeld. Meld je daar eerst af, of kies Accounts ▸ Aanmeldlink kopiëren zodra de pagina opent en plak de link in een privévenster.
 
 Your face wasn’t recognised. Type your password.
 Uw gezicht is niet herkend. Typ uw wachtwoord.
@@ -16039,6 +16240,9 @@ Niet in de prullenbak teruggezet: {}. Kijk in ‘{}’.
 {} couldn’t take the accounts ({}). They’re still marked as given: sync them again.
 {} kon de accounts niet overnemen ({}). Ze staan nog als overgedragen gemarkeerd: synchroniseer ze opnieuw.
 
+{} couldn’t take the sign-in ({}). Nothing was changed there: sign in again.
+{} kon de aanmelding niet overnemen ({}). Daar is niets gewijzigd: meld je opnieuw aan.
+
 {} d
 {} d
 
@@ -16210,6 +16414,9 @@ standaard {} dpi
 {} is ready. Click to upgrade.
 {} staat klaar. Klik om bij te werken.
 
+{} is signed in again; {} still isn’t.
+{} is weer aangemeld; {} nog niet.
+
 {} is there already.
 {} staat er al.
 
@@ -16243,6 +16450,9 @@ Het quotum voor {} is bij alle accounts op
 {} items in it, {} unpacked
 {} onderdelen, {} uitgepakt
 
+{} joined the pool; {} still isn’t signed in.
+{} is aan de pool toegevoegd; {} is nog steeds niet aangemeld.
+
 {} kept in {}{}.
 {} bewaard in {}{}.
 
@@ -16266,6 +16476,9 @@ Na {}: opgeruimd
 
 {} least, {} now
 minimaal {}, nu {}
+
+{} left
+nog {}
 
 {} left the pool.
 {} heeft de pool verlaten.
@@ -17036,6 +17249,9 @@ Ongeldige begintijd ‘{}’. Probeer 14:30 of 2:30 PM.
 
 “{}” isn’t in reach. Is it nearby, unlocked, with Bluetooth on?
 ‘{}’ is buiten bereik. Is het apparaat in de buurt, ontgrendeld en staat Bluetooth aan?
+
+“{}” isn’t taking this computer’s connection. On the phone, open its Bluetooth settings and tap this computer’s name there; if it isn’t listed, pair the two again.
+‘{}’ neemt de verbinding van deze computer niet aan. Open op de telefoon de Bluetooth-instellingen en tik daar op de naam van deze computer; staat hij er niet bij, koppel de twee dan opnieuw.
 
 “{}” may have closed: Olo Rex Client couldn’t confirm it.
 ‘{}’ is misschien gesloten: Olo Rex Client kon het niet bevestigen.

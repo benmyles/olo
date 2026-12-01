@@ -103,6 +103,9 @@ other: 另有 {n} 项
 1 session
 1 个会话
 
+1 time
+1 次
+
 1. Type your account password and choose Set Up. Olo keeps it locked so that only this key can unlock it.
 1. 输入账户密码，然后选择“设置”。Olo 会加密保存密码，只有这把密钥才能解锁。
 
@@ -463,6 +466,12 @@ A picture of your own
 A process needs at least one core.
 进程至少需要一个核心。
 
+A red dot beside a window’s or a tab’s name says something there is unread.
+窗口或标签页名称旁的红点表示那里有未读内容。
+
+A red dot beside a window’s or a tab’s name says something there is unread. It goes the moment you look.
+窗口或标签页名称旁的红点表示那里有未读内容。你一看它就消失。
+
 A red dot for an app with something unread in it
 应用有未读内容时显示红点
 
@@ -820,6 +829,12 @@ Agent Screen “{}” is waiting for a code
 Agent Screens
 智能体屏幕
 
+Agent Settings
+智能体设置
+
+Agent Settings…
+智能体设置…
+
 Agent Tab Titles
 智能体标签页标题
 
@@ -1143,6 +1158,9 @@ Another program has the phone
 
 Another program has the phone’s message profiles (BlueFerry’s or GNOME’s obexd). Olo Doctor removes BlueFerry.
 手机的消息服务已被其他程序占用（BlueFerry 或 GNOME 的 obexd）。可用 Olo Doctor 移除 BlueFerry。
+
+Another skill of this name is there
+那里已有同名的其他技能
 
 Answer
 接听
@@ -2356,6 +2374,9 @@ Chosen outside dnf
 Chrome and Slack
 Chrome 和 Slack
 
+Chrome blocked it.
+Chrome 已将其拦截。
+
 Chrome holds it, as it may be harmful: keep it or delete it in Chrome’s Downloads.
 Chrome 已暂扣此文件，因为它可能有害。可在 Chrome 的“下载内容”中选择保留或删除。
 
@@ -2917,6 +2938,9 @@ Copy Screen as HTML
 Copy Screen as Text
 将屏幕内容复制为纯文本
 
+Copy Sign-In Link
+拷贝登录链接
+
 Copy Text
 复制文字
 
@@ -3036,6 +3060,9 @@ Couldn’t delete it in 1Password. {}
 
 Couldn’t delete this vault from 1Password. {}
 无法从 1Password 删除此保险库。{}
+
+Couldn’t download {}
+无法下载 {}
 
 Couldn’t fetch the file “{}”. {}
 无法取得文件“{}”。{}
@@ -3769,6 +3796,12 @@ Download at most:
 Download, Then Restart to Install
 下载后重启安装
 
+Downloaded
+已下载
+
+Downloaded from {}
+已从 {} 下载
+
 Downloading
 正在下载
 
@@ -4384,6 +4417,9 @@ Fade
 Fade Colors
 淡化颜色
 
+Fade out once looked at, over
+看过后淡出，用时
+
 Fahrenheit (°F)
 Fahrenheit (°F)
 
@@ -4735,6 +4771,9 @@ For ever
 For finding out why
 用于查找原因
 
+For one agent, turn it on in the Agents menu, or in a pane’s, a tab’s or an Activity row’s menu.
+若只针对一个智能体，请在“智能体”菜单中开启，或在窗格、标签页或“活动”行的菜单中开启。
+
 For the mice set to follow the others, and any you connect.
 适用于已设为跟随其他鼠标的设备，以及新连接的鼠标。
 
@@ -4983,6 +5022,9 @@ Give your passwords, SSH keys and clipboard\nonly to a host you trust as much as
 
 Gives Claude Code and Codex there your accounts, this computer on or off.
 让远程的 Claude Code 和 Codex 随时使用您的账户，无论本机是否开机。
+
+Giving the sign-in to {}…
+正在把登录交给 {}…
 
 Glide
 滑行距离
@@ -5494,11 +5536,29 @@ In HDR on a display whose HDR is on: its lights shine brighter than the rest.
 In Use for Internet Traffic
 用于互联网流量
 
+In a row, at most:
+连续最多：
+
+In a session, at most:
+每个会话最多：
+
 In an Hour
 一小时后
 
 In an agent’s tab:
 在智能体标签页中：
+
+In every mode, from the next restart.
+适用于所有模式，下次重新启动后生效。
+
+In every mode.
+适用于所有模式。
+
+In every mode. Restart the computer to turn it off.
+适用于所有模式。重新启动电脑以关闭。
+
+In every mode. Restart the computer to turn it on.
+适用于所有模式。重新启动电脑以开启。
 
 In its own way
 使用自身方式
@@ -5776,6 +5836,9 @@ It plays at a quarter of full volume, whatever yours is set to, and not while th
 It starts when {} starts.
 随 {} 启动而自动启动。
 
+It stopped before it was done.
+未完成就已停止。
+
 It takes only what nothing else wants, the processor’s time and the disk’s: never in your way, though slower while you work.
 只使用空闲的 CPU 时间和磁盘资源。您工作时它会慢一些，但不会妨碍其他任务。
 
@@ -5838,6 +5901,9 @@ Its key is damaged.
 
 Its key isn't in this login keyring: it opens only on the computer that made it.
 登录密钥环中没有此密钥，只能在创建它的电脑上打开。
+
+Its name is too long.
+名称过长。
 
 Its own
 使用自身设置
@@ -5908,6 +5974,9 @@ It’s no longer in 1Password.
 It’s the newest release: there’s nothing to upgrade to.
 已是最新版本，无需升级。
 
+It’s too big for the disk.
+对磁盘来说太大。
+
 JSON
 JSON
 
@@ -5970,6 +6039,12 @@ Keep It Going says:
 
 Keep It Going, in a tab’s menu, types this to the coding agent in the tab when it has stopped: after two quiet minutes, at most once an hour. Left empty, it says “Please continue”.
 在标签页菜单中启用“继续工作”后，如果编程智能体停下来两分钟，便会向它输入以下文字，每小时最多一次。留空时发送“Please continue”。
+
+Keep It Going: said {} times in a row, waiting for the agent to work
+继续工作：已连续说了 {} 次，正在等待智能体开始工作
+
+Keep It Going: said {} times this session, the most
+继续工作：本次会话已说了 {} 次，已达上限
 
 Keep Key in Passwords
 将密钥存入 Passwords
@@ -6856,6 +6931,9 @@ Message Bus
 Message queues
 消息队列
 
+Message:
+消息：
+
 Messages
 消息
 
@@ -7186,6 +7264,9 @@ Move to the scratchpad
 Move to {}
 移到 {}
 
+Moved to {}, whose Token Pool keeps this sign-in now. To use the account on {} too, choose Sign In Again.
+已移到 {}，现在由它的 Token Pool 保管此登录。要在 {} 上也使用该账户，请选取“重新登录”。
+
 Moved to {}, whose Token Pool keeps this sign-in now. To use the account on {} too, sign in to {} there again, then choose Sign In Again.
 已移到 {}，现在由它的 Token Pool 保管此登录。要在 {} 上也使用该账户，请在那里重新登录 {}，然后选取“重新登录”。
 
@@ -7234,6 +7315,9 @@ NVIDIA GPU (NVDEC)
 NVIDIA's GPU decodes H.264, HEVC, VP9 and AV1, 4K at 60 frames a second with little of the processor. {}
 NVIDIA GPU 可解码 H.264、HEVC、VP9 和 AV1，播放 4K 60 帧视频时很少占用 CPU。{}
 
+NVIDIA’s driver says it can’t on this computer ({}).
+NVIDIA 驱动程序表示在这台电脑上无法做到（{}）。
+
 NVMe Scheduler
 NVMe 调度器
 
@@ -7281,6 +7365,9 @@ Needs full access
 
 Needs git there
 远程主机需要安装 git
+
+Needs the typing helper
+需要输入助手
 
 Needs updating
 需要更新
@@ -7939,6 +8026,9 @@ Not known
 Not on the path
 未加入 PATH
 
+Not on this host
+此主机上没有
+
 Not on {}
 不在 {} 上
 
@@ -8449,6 +8539,9 @@ On battery
 On disk
 磁盘占用
 
+On for every agent, and the agents they start
+对每个智能体以及它们启动的智能体开启
+
 On hold
 等待
 
@@ -8712,6 +8805,12 @@ Opening…
 
 Opens in:
 打开方式：
+
+Opens {}’s sign-in page in your browser. The sign-in goes to {}’s Token Pool.
+在浏览器中打开 {} 的登录页面。登录将交给 {} 的 Token Pool。
+
+Opens {}’s sign-in page in your browser. The sign-in is this Token Pool’s own.
+在浏览器中打开 {} 的登录页面。此登录只属于这个 Token Pool。
 
 Open…
 打开…
@@ -9082,6 +9181,9 @@ Pause Recording
 Paused
 已暂停
 
+Paused: {}
+已暂停：{}
+
 Performance
 性能
 
@@ -9261,6 +9363,9 @@ Power Modes
 
 Power Saver
 省电
+
+Power down NVIDIA graphics when idle
+空闲时关闭 NVIDIA 显卡电源
 
 Power limit
 功耗上限
@@ -10696,6 +10801,9 @@ Send Signal…
 Send Voice Message
 发送语音消息
 
+Send after:
+发送前等待：
+
 Send at the pace the network can carry
 按网络可承载的速率发送
 
@@ -10885,6 +10993,9 @@ Settings, instructions, skills and commands. Never a sign-in or a key.
 Settings:
 设置：
 
+Settings…
+设置…
+
 Setting…
 正在设置…
 
@@ -10986,6 +11097,9 @@ Show Display
 
 Show Done
 显示已完成的任务
+
+Show Downloads
+显示下载内容
 
 Show File in Tracker
 在 Tracker 中显示文件
@@ -11143,6 +11257,9 @@ Sign In Again…
 Sign In to Tailscale…
 登录 Tailscale…
 
+Sign In to {} Separately…
+单独登录 {}…
+
 Sign In with Google
 使用 Google 登录
 
@@ -11164,6 +11281,9 @@ Sign in to other hosts with your SSH keys
 Sign in to {} as “{}” with your passkey?
 使用通行密钥以“{1}”的身份登录 {0} 吗？
 
+Sign in to {} in your browser…
+请在浏览器中登录 {}…
+
 Sign in to {} on {} as this account first: this takes that sign-in.
 请先用此账户登录 {}（在 {} 上）：将采用该登录。
 
@@ -11178,6 +11298,9 @@ Sign-In Needed
 
 Signal
 信号
+
+Signed in
+已登录
 
 Signed in as {} ({}).
 已以 {} 的身份登录（{}）。
@@ -11725,6 +11848,9 @@ Sync from Desktop…
 Sync {} Accounts
 同步 {} 个账户
 
+Synced to {}, whose Token Pool keeps this sign-in now. To use the account here too, choose Sign In Again.
+已同步到 {}，现在由它的 Token Pool 保管此登录。要在这里也使用该账户，请选取“重新登录”。
+
 Synced to {}, whose Token Pool keeps this sign-in now. To use the account here too, sign in to {} on this computer again, then choose Sign In Again.
 已同步到 {}，现在由它的 Token Pool 保管此登录。要在这里也使用该账户，请在这台电脑上重新登录 {}，然后选取“重新登录”。
 
@@ -11904,6 +12030,9 @@ Telling Codex there of them
 
 Tells Claude Code and other agents there how to use the bridge and Rex.
 告知远程主机上的 Claude Code 和其他智能体如何使用桥接和 Rex。
+
+Tells Claude Code, Codex and Antigravity there how to use Olo Bridge and Rex.
+告诉那里的 Claude Code、Codex 和 Antigravity 如何使用 Olo Bridge 和 Rex。
 
 Tells of problems it finds, at login and as they happen.
 登录时和问题发生时报告发现的问题。
@@ -12190,6 +12319,9 @@ The device couldn't be removed.
 The device didn't connect.
 设备未能连接。
 
+The disk is full.
+磁盘已满。
+
 The displays' settings are Olo's own again, from when you leave Rescue.
 退出救援模式后，显示器将重新使用 Olo 的原有设置。
 
@@ -12219,6 +12351,9 @@ The first fine-tune failed: {}
 
 The first look is two minutes after it starts.
 启动两分钟后进行首次检查。
+
+The folder can’t be written to.
+无法写入该文件夹。
 
 The folder is a place under your home there (src/name).
 文件夹位于远程主目录下（如 src/name）。
@@ -12352,6 +12487,9 @@ The most powerful ({})
 The network couldn't be asked for receivers.
 无法在网络上查找接收器。
 
+The network failed.
+网络出错。
+
 The next 12 hours
 未来 12 小时
 
@@ -12475,6 +12613,15 @@ The server answered {}{}.
 The server didn’t take the name and password.
 服务器拒绝了用户名和密码。
 
+The server doesn’t have it.
+服务器上没有该文件。
+
+The server failed.
+服务器出错。
+
+The server refused it.
+服务器拒绝了请求。
+
 The server’s CalDAV address, and the name and password it signs you in with. The password is kept in your login keyring.
 输入服务器的 CalDAV 地址、登录名和密码。密码将保存在登录密钥环中。
 
@@ -12489,6 +12636,15 @@ Shell 已结束。
 
 The shortcut you just gave keys can have a second, pressed after them: the first keys begin a group of shortcuts, the second picks one.
 刚设定按键的快捷键还可以有第二个按键，在其后按下：前面的按键开启一组快捷键，第二个按键从中选择一个。
+
+The sign-in was declined — nothing imported.
+登录被拒绝 — 未导入任何内容。
+
+The sign-in was made, but {} didn’t confirm it has it ({}). If its account still reads signed out there, sign in again.
+登录已完成，但 {} 未确认已收到（{}）。如果那里的账户仍显示为已退出，请重新登录。
+
+The sign-in wasn’t finished
+登录未完成
 
 The sky and temperature now, and what's coming.
 当前天气和气温，以及接下来的预报。
@@ -12567,6 +12723,9 @@ Their new windows open there, on the display they open on. Uncheck an app to ope
 
 Their windows float over the tiles, and over the window Focus shows. Uncheck an app to tile its windows again.
 这些应用的窗口会浮在平铺窗口及专注模式的窗口之上。取消勾选即可恢复平铺。
+
+Their windows keep their own size and place, and aren’t tiled. Uncheck an app to tile its windows again.
+它们的窗口保持自己的大小和位置，不会平铺。取消勾选某个 App，可让其窗口重新平铺。
 
 Theme
 主题
@@ -12762,6 +12921,9 @@ This kernel’s build hasn’t been checked yet: Olo’s module stays out until 
 
 This keyboard has no backlight.
 此键盘没有背光。
+
+This page is from a sign-in that is no longer waited for. Close it, and begin again in Token Pool.
+此页面属于一次已不再等待的登录。请关闭它，然后在 Token Pool 中重新开始。
 
 This page shows a one-time code for {}. Add it to which login?
 此页显示了 {} 的一次性验证码。要将它添加到哪个登录项？
@@ -12964,14 +13126,29 @@ Token Pool 目前无法重启；它仍在运行。
 Token Pool gave nothing to sync.
 Token Pool 没有交出可同步的内容。
 
+Token Pool has this sign-in now. You can close this tab.
+Token Pool 已收到此登录。你可以关闭此标签页。
+
 Token Pool is off: clients use their own sign-ins from their next request.
 Token Pool 已关闭：客户端从下一个请求起使用各自的登录。
 
 Token Pool is on.
 Token Pool 已开启。
 
+Token Pool is running on “{}”, with 1 account. Click to open it.
+Token Pool 正在“{}”上运行，有 1 个账户。点按以打开。
+
+Token Pool is running on “{}”, with {} accounts. Click to open it.
+Token Pool 正在“{}”上运行，有 {} 个账户。点按以打开。
+
+Token Pool is running on “{}”. Click to open it.
+Token Pool 正在“{}”上运行。点按以打开。
+
 Token Pool isn't running: its quotas are listed once it is.
 Token Pool 未运行，启动后即可查看额度。
+
+Token Pool isn’t on “{}”. Click to set it up.
+“{}”上没有 Token Pool。点按以设置。
 
 Token Pool isn’t running on this computer
 本机未运行 Token Pool
@@ -12984,6 +13161,15 @@ Token Pool isn’t running on this computer. Open it, then try again.
 
 Token Pool on {}
 {} 上的 Token Pool
+
+Token Pool on “{}” couldn’t be asked: {}
+无法询问“{}”上的 Token Pool：{}
+
+Token Pool on “{}” is stopped. Click to open it.
+“{}”上的 Token Pool 已停止。点按以打开。
+
+Token Pool on “{}” is turned off: the agents there use their own sign-ins. Click to open it.
+“{}”上的 Token Pool 已关闭：那里的智能体使用各自的登录。点按以打开。
 
 Token Pool · {} · {}
 Token Pool · {} · {}
@@ -13216,6 +13402,9 @@ Turned off
 Turned off by the hardware switch.
 已由硬件开关关闭。
 
+Turned off on this host
+已在此主机上关闭
+
 Turned on
 已开启
 
@@ -13287,6 +13476,9 @@ Type:
 
 TypeScript
 TypeScript
+
+Typed to a coding agent once its turn is over and its pane has been quiet that long. An agent that does no work for it is told only so many times in a row, and no agent more than so many times a session. Nothing is typed after words of your own in its field.
+编程智能体的回合结束且其窗格安静了这么久之后，就会向它输入这条消息。收到后不做任何工作的智能体，连续只会被告知这么多次；任何智能体在一个会话中被告知的次数都不会超过上限。如果它的输入栏里有你自己的文字，就不会在后面输入任何内容。
 
 Typed to the coding agent in a pane once its turn is over and the pane has been quiet two minutes, at most once an hour. Turned on in the Agents menu, or a pane’s or tab’s menu.
 在智能体的回合结束且窗格安静两分钟后，向窗格中的编程智能体键入这段话，每小时最多一次。可在“智能体”菜单或窗格、标签页的菜单中打开。
@@ -13410,6 +13602,9 @@ Unmute All
 
 Unpacking
 正在解压
+
+Unread Dots
+未读圆点
 
 Unread notifications put a blue dot beside their app.
 有未读通知时，在应用旁显示蓝点。
@@ -14368,6 +14563,9 @@ You don't have permission to see inside this folder.
 You don’t have permission to read it in 1Password.
 您没有权限在 1Password 中读取此项。
 
+You signed in as {}, not as {}.
+你登录的是 {}，而不是 {}。
+
 You stopped it {}. {}. {}
 您已于 {} 停止。{}。{}
 
@@ -14406,6 +14604,9 @@ Your backups are encrypted before they leave this computer, with a key only this
 
 Your backups are encrypted before they leave this computer. Their key is kept in Passwords (“DiskBackup Key”): with it, they can be restored on any computer.
 备份离开本机前会先加密。密钥保存在 Passwords 的“DiskBackup Key”项中，可用它在任意电脑上恢复备份。
+
+Your browser was signed in as that account. Sign out of it there first, or choose Accounts ▸ Copy Sign-In Link once the page opens and paste it into a private window.
+你的浏览器当时登录的是那个账户。请先在那里退出登录，或在页面打开后选取“账户”▸“拷贝登录链接”，并将其粘贴到无痕窗口中。
 
 Your face wasn’t recognised. Type your password.
 未能识别您的脸，请输入密码。
@@ -15919,6 +16120,9 @@ other: {n} 个已在那里。
 {} couldn’t take the accounts ({}). They’re still marked as given: sync them again.
 {} 无法接收这些账户（{}）。它们仍标记为已交出：请再同步一次。
 
+{} couldn’t take the sign-in ({}). Nothing was changed there: sign in again.
+{} 未能接收此登录（{}）。那里没有任何更改：请重新登录。
+
 {} d
 {} 天
 
@@ -16090,6 +16294,9 @@ other: {n} 个已在那里。
 {} is ready. Click to upgrade.
 {} 已就绪。点击升级。
 
+{} is signed in again; {} still isn’t.
+{} 已重新登录；{} 仍未登录。
+
 {} is there already.
 {} 已存在。
 
@@ -16123,6 +16330,9 @@ other: {n} 个已在那里。
 {} items in it, {} unpacked
 包含 {} 项，解压后为 {}
 
+{} joined the pool; {} still isn’t signed in.
+{} 已加入池；{} 仍未登录。
+
 {} kept in {}{}.
 {} 保存在 {} 中{}。
 
@@ -16146,6 +16356,9 @@ other: {n} 个已在那里。
 
 {} least, {} now
 最低 {}，当前 {}
+
+{} left
+剩余 {}
 
 {} left the pool.
 {} 已离开池。
@@ -16914,6 +17127,9 @@ other: “{}”和另外 {n} 个程序仍在此窗口中运行。仍要关闭吗
 
 “{}” isn’t in reach. Is it nearby, unlocked, with Bluetooth on?
 无法连接“{}”。请确认设备在附近、已解锁并已开启蓝牙。
+
+“{}” isn’t taking this computer’s connection. On the phone, open its Bluetooth settings and tap this computer’s name there; if it isn’t listed, pair the two again.
+“{}”不接受这台电脑的连接。请在手机上打开蓝牙设置，轻点其中这台电脑的名称；如果列表中没有，请重新配对。
 
 “{}” may have closed: Olo Rex Client couldn’t confirm it.
 “{}”可能已关闭：Olo Rex Client 无法确认。

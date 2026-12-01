@@ -109,6 +109,9 @@ other: Ещё {n}
 1 session
 1 сеанс
 
+1 time
+1 раз
+
 1. Type your account password and choose Set Up. Olo keeps it locked so that only this key can unlock it.
 1. Введите пароль учётной записи и нажмите «Настроить». Olo сохранит пароль в зашифрованном виде. Расшифровать его можно будет только этим ключом.
 
@@ -468,6 +471,12 @@ A picture of your own
 
 A process needs at least one core.
 Процессу нужно хотя бы одно ядро.
+
+A red dot beside a window’s or a tab’s name says something there is unread.
+Красная точка рядом с именем окна или вкладки говорит, что там есть непрочитанное.
+
+A red dot beside a window’s or a tab’s name says something there is unread. It goes the moment you look.
+Красная точка рядом с именем окна или вкладки говорит, что там есть непрочитанное. Она исчезает, как только вы посмотрите.
 
 A red dot for an app with something unread in it
 Красная точка у приложений с непрочитанным
@@ -832,6 +841,12 @@ Agent Screen “{}” is waiting for a code
 Agent Screens
 Экраны агентов
 
+Agent Settings
+Настройки агентов
+
+Agent Settings…
+Настройки агентов…
+
 Agent Tab Titles
 Заголовки вкладок агентов
 
@@ -1158,6 +1173,9 @@ Another program has the phone
 
 Another program has the phone’s message profiles (BlueFerry’s or GNOME’s obexd). Olo Doctor removes BlueFerry.
 Профили сообщений телефона заняты другой программой (BlueFerry или obexd из GNOME). Через Olo Doctor можно удалить BlueFerry.
+
+Another skill of this name is there
+Там уже есть другой навык с этим именем
 
 Answer
 Ответить
@@ -2383,6 +2401,9 @@ Chosen outside dnf
 Chrome and Slack
 Chrome и Slack
 
+Chrome blocked it.
+Chrome заблокировал файл.
+
 Chrome holds it, as it may be harmful: keep it or delete it in Chrome’s Downloads.
 Chrome приостановил загрузку потенциально опасного файла. Сохранить или удалить его можно в списке загрузок Chrome.
 
@@ -2962,6 +2983,9 @@ Copy Screen as HTML
 Copy Screen as Text
 Копировать экран как текст
 
+Copy Sign-In Link
+Скопировать ссылку для входа
+
 Copy Text
 Копировать текст
 
@@ -3081,6 +3105,9 @@ Couldn’t delete it in 1Password. {}
 
 Couldn’t delete this vault from 1Password. {}
 Не удалось удалить сейф из 1Password. {}
+
+Couldn’t download {}
+Не удалось загрузить {}
 
 Couldn’t fetch the file “{}”. {}
 Не удалось получить файл «{}». {}
@@ -3817,6 +3844,12 @@ Download at most:
 Download, Then Restart to Install
 Загрузить и установить при перезапуске
 
+Downloaded
+Загружено
+
+Downloaded from {}
+Загружено с {}
+
 Downloading
 Загрузка
 
@@ -4444,6 +4477,9 @@ Fade
 Fade Colors
 Приглушать цвета
 
+Fade out once looked at, over
+Гасить после просмотра, за
+
 Fahrenheit (°F)
 Градусы Фаренгейта (°F)
 
@@ -4804,6 +4840,9 @@ For ever
 For finding out why
 Для выяснения причины
 
+For one agent, turn it on in the Agents menu, or in a pane’s, a tab’s or an Activity row’s menu.
+Для одного агента включите это в меню «Агенты» или в меню панели, вкладки либо строки «Активности».
+
 For the mice set to follow the others, and any you connect.
 Для мышей с общими настройками и всех мышей, которые вы подключите в дальнейшем.
 
@@ -5052,6 +5091,9 @@ Give your passwords, SSH keys and clipboard\nonly to a host you trust as much as
 
 Gives Claude Code and Codex there your accounts, this computer on or off.
 Предоставляет Claude Code и Codex там ваши учётные записи независимо от того, включён ли этот компьютер.
+
+Giving the sign-in to {}…
+Вход передаётся на {}…
 
 Glide
 Скольжение
@@ -5563,11 +5605,29 @@ In HDR on a display whose HDR is on: its lights shine brighter than the rest.
 In Use for Internet Traffic
 Используется для интернета
 
+In a row, at most:
+Подряд, не более:
+
+In a session, at most:
+За сеанс, не более:
+
 In an Hour
 Через час
 
 In an agent’s tab:
 На вкладке агента:
+
+In every mode, from the next restart.
+Во всех режимах, со следующей перезагрузки.
+
+In every mode.
+Во всех режимах.
+
+In every mode. Restart the computer to turn it off.
+Во всех режимах. Перезагрузите компьютер, чтобы выключить.
+
+In every mode. Restart the computer to turn it on.
+Во всех режимах. Перезагрузите компьютер, чтобы включить.
 
 In its own way
 Своим способом
@@ -5854,6 +5914,9 @@ It plays at a quarter of full volume, whatever yours is set to, and not while th
 It starts when {} starts.
 Запускается при старте {}.
 
+It stopped before it was done.
+Загрузка прервалась до завершения.
+
 It takes only what nothing else wants, the processor’s time and the disk’s: never in your way, though slower while you work.
 Используются только свободное время процессора и незанятый диск. Пока вы работаете, копирование идёт медленнее и не мешает вашим задачам.
 
@@ -5916,6 +5979,9 @@ Its key is damaged.
 
 Its key isn't in this login keyring: it opens only on the computer that made it.
 Ключа нет в этой связке ключей для входа. Открыть данные можно только на компьютере, где они были созданы.
+
+Its name is too long.
+Слишком длинное имя.
 
 Its own
 Собственные настройки
@@ -5992,6 +6058,9 @@ It’s no longer in 1Password.
 It’s the newest release: there’s nothing to upgrade to.
 Установлен новейший выпуск, обновлений нет.
 
+It’s too big for the disk.
+Файл слишком велик для диска.
+
 JSON
 JSON
 
@@ -6054,6 +6123,12 @@ Keep It Going says:
 
 Keep It Going, in a tab’s menu, types this to the coding agent in the tab when it has stopped: after two quiet minutes, at most once an hour. Left empty, it says “Please continue”.
 Команда «Продолжать работу» в меню вкладки отправляет агенту этот текст после двух минут бездействия, не чаще раза в час. Если оставить поле пустым, будет отправлено «Please continue».
+
+Keep It Going: said {} times in a row, waiting for the agent to work
+Продолжать работу: сказано {} раз подряд, ожидается работа агента
+
+Keep It Going: said {} times this session, the most
+Продолжать работу: сказано {} раз за этот сеанс, это максимум
 
 Keep Key in Passwords
 Сохранить ключ в Passwords
@@ -6940,6 +7015,9 @@ Message Bus
 Message queues
 Очереди сообщений
 
+Message:
+Сообщение:
+
 Messages
 Сообщения
 
@@ -7270,6 +7348,9 @@ Move to the scratchpad
 Move to {}
 Переместить в {}
 
+Moved to {}, whose Token Pool keeps this sign-in now. To use the account on {} too, choose Sign In Again.
+Перемещена на {}, чей Token Pool теперь хранит этот вход. Чтобы пользоваться учётной записью и на {}, выберите «Войти снова».
+
 Moved to {}, whose Token Pool keeps this sign-in now. To use the account on {} too, sign in to {} there again, then choose Sign In Again.
 Перенесена на {}, чей Token Pool теперь хранит этот вход. Чтобы пользоваться учётной записью и на {}, войдите там заново в {} и выберите «Войти снова».
 
@@ -7318,6 +7399,9 @@ NVIDIA GPU (NVDEC)
 NVIDIA's GPU decodes H.264, HEVC, VP9 and AV1, 4K at 60 frames a second with little of the processor. {}
 GPU NVIDIA декодирует H.264, HEVC, VP9 и AV1 в 4K при 60 кадрах/с с небольшой нагрузкой на процессор. {}
 
+NVIDIA’s driver says it can’t on this computer ({}).
+Драйвер NVIDIA сообщает, что не может этого на этом компьютере ({}).
+
 NVMe Scheduler
 Планировщик NVMe
 
@@ -7365,6 +7449,9 @@ Needs full access
 
 Needs git there
 Там требуется git
+
+Needs the typing helper
+Нужен помощник ввода
 
 Needs updating
 Требуется обновление
@@ -8023,6 +8110,9 @@ Not known
 Not on the path
 Нет в PATH
 
+Not on this host
+Нет на этом узле
+
 Not on {}
 Нет на {}
 
@@ -8533,6 +8623,9 @@ On battery
 On disk
 На диске
 
+On for every agent, and the agents they start
+Включено для каждого агента и для агентов, которых они запускают
+
 On hold
 Ожидание
 
@@ -8796,6 +8889,12 @@ Opening…
 
 Opens in:
 Открывать в:
+
+Opens {}’s sign-in page in your browser. The sign-in goes to {}’s Token Pool.
+Открывает страницу входа {} в вашем браузере. Вход достанется Token Pool на {}.
+
+Opens {}’s sign-in page in your browser. The sign-in is this Token Pool’s own.
+Открывает страницу входа {} в вашем браузере. Вход принадлежит только этому Token Pool.
 
 Open…
 Открыть…
@@ -9166,6 +9265,9 @@ Pause Recording
 Paused
 Приостановлено
 
+Paused: {}
+Приостановлено: {}
+
 Performance
 Производительность
 
@@ -9351,6 +9453,9 @@ Power Modes
 
 Power Saver
 Энергосбережение
+
+Power down NVIDIA graphics when idle
+Отключать графику NVIDIA в простое
 
 Power limit
 Предел мощности
@@ -10789,6 +10894,9 @@ Send Signal…
 Send Voice Message
 Отправить голосовое сообщение
 
+Send after:
+Отправлять через:
+
 Send at the pace the network can carry
 Отправлять со скоростью, которую выдерживает сеть
 
@@ -10981,6 +11089,9 @@ Settings, instructions, skills and commands. Never a sign-in or a key.
 Settings:
 Настройки:
 
+Settings…
+Настройки…
+
 Setting…
 Настройка…
 
@@ -11082,6 +11193,9 @@ Show Display
 
 Show Done
 Показать выполненные
+
+Show Downloads
+Показать загрузки
 
 Show File in Tracker
 Показать файл в Tracker
@@ -11239,6 +11353,9 @@ Sign In Again…
 Sign In to Tailscale…
 Войти в Tailscale…
 
+Sign In to {} Separately…
+Войти в {} отдельно…
+
 Sign In with Google
 Войти через Google
 
@@ -11260,6 +11377,9 @@ Sign in to other hosts with your SSH keys
 Sign in to {} as “{}” with your passkey?
 Войти на {0} как «{1}» с помощью ключа доступа?
 
+Sign in to {} in your browser…
+Войдите в {} в браузере…
+
 Sign in to {} on {} as this account first: this takes that sign-in.
 Сначала войдите в {} на {} под этой учётной записью: будет взят этот вход.
 
@@ -11274,6 +11394,9 @@ Sign-In Needed
 
 Signal
 Сигнал
+
+Signed in
+Вход выполнен
 
 Signed in as {} ({}).
 Вход выполнен как {} ({}).
@@ -11827,6 +11950,9 @@ Sync from Desktop…
 Sync {} Accounts
 Синхронизировать учётные записи: {}
 
+Synced to {}, whose Token Pool keeps this sign-in now. To use the account here too, choose Sign In Again.
+Синхронизирована с {}, чей Token Pool теперь хранит этот вход. Чтобы пользоваться учётной записью и здесь, выберите «Войти снова».
+
 Synced to {}, whose Token Pool keeps this sign-in now. To use the account here too, sign in to {} on this computer again, then choose Sign In Again.
 Синхронизирована с {}, чей Token Pool теперь хранит этот вход. Чтобы пользоваться учётной записью и здесь, войдите заново в {} на этом компьютере и выберите «Войти снова».
 
@@ -12006,6 +12132,9 @@ Telling Codex there of them
 
 Tells Claude Code and other agents there how to use the bridge and Rex.
 Объясняет Claude Code и другим агентам там, как пользоваться мостом и Rex.
+
+Tells Claude Code, Codex and Antigravity there how to use Olo Bridge and Rex.
+Объясняет Claude Code, Codex и Antigravity на узле, как пользоваться Olo Bridge и Rex.
 
 Tells of problems it finds, at login and as they happen.
 Сообщает о найденных проблемах при входе и по мере их появления.
@@ -12292,6 +12421,9 @@ The device couldn't be removed.
 The device didn't connect.
 Устройство не подключилось.
 
+The disk is full.
+Диск заполнен.
+
 The displays' settings are Olo's own again, from when you leave Rescue.
 При выходе из режима восстановления экраны вернутся к настройкам Olo.
 
@@ -12321,6 +12453,9 @@ The first fine-tune failed: {}
 
 The first look is two minutes after it starts.
 Первая проверка — через две минуты после запуска.
+
+The folder can’t be written to.
+В папку нельзя записать.
 
 The folder is a place under your home there (src/name).
 Папка внутри вашей домашней папки на узле (src/name).
@@ -12454,6 +12589,9 @@ The most powerful ({})
 The network couldn't be asked for receivers.
 Не удалось найти приёмники в сети.
 
+The network failed.
+Сбой сети.
+
 The next 12 hours
 Ближайшие 12 часов
 
@@ -12577,6 +12715,15 @@ The server answered {}{}.
 The server didn’t take the name and password.
 Сервер не принял имя и пароль.
 
+The server doesn’t have it.
+На сервере этого нет.
+
+The server failed.
+Сбой сервера.
+
+The server refused it.
+Сервер отказал.
+
 The server’s CalDAV address, and the name and password it signs you in with. The password is kept in your login keyring.
 Введите адрес сервера CalDAV, имя и пароль для входа. Пароль будет сохранён в связке ключей для входа.
 
@@ -12591,6 +12738,15 @@ The shell has ended.
 
 The shortcut you just gave keys can have a second, pressed after them: the first keys begin a group of shortcuts, the second picks one.
 У сочетания, которому вы только что дали клавиши, может быть вторая клавиша, нажимаемая после них: первые клавиши открывают группу сочетаний, вторая выбирает одно из них.
+
+The sign-in was declined — nothing imported.
+Вход был отклонён — ничего не импортировано.
+
+The sign-in was made, but {} didn’t confirm it has it ({}). If its account still reads signed out there, sign in again.
+Вход выполнен, но {} не подтвердил, что получил его ({}). Если учётная запись там по-прежнему показана без входа, войдите снова.
+
+The sign-in wasn’t finished
+Вход не был завершён
 
 The sky and temperature now, and what's coming.
 Текущая погода и температура, а также ближайший прогноз.
@@ -12669,6 +12825,9 @@ Their new windows open there, on the display they open on. Uncheck an app to ope
 
 Their windows float over the tiles, and over the window Focus shows. Uncheck an app to tile its windows again.
 Окна этих приложений располагаются поверх мозаики и окна в режиме фокуса. Снимите отметку, чтобы снова укладывать окна приложения в мозаику.
+
+Their windows keep their own size and place, and aren’t tiled. Uncheck an app to tile its windows again.
+Их окна сохраняют свой размер и место и не размещаются плиткой. Снимите флажок с приложения, чтобы его окна снова размещались плиткой.
 
 Theme
 Тема
@@ -12864,6 +13023,9 @@ This kernel’s build hasn’t been checked yet: Olo’s module stays out until 
 
 This keyboard has no backlight.
 У этой клавиатуры нет подсветки.
+
+This page is from a sign-in that is no longer waited for. Close it, and begin again in Token Pool.
+Эта страница относится ко входу, которого больше не ждут. Закройте её и начните заново в Token Pool.
 
 This page shows a one-time code for {}. Add it to which login?
 На странице показан одноразовый код для {}. К какому логину его добавить?
@@ -13066,14 +13228,29 @@ Token Pool не удалось перезапустить прямо сейча�
 Token Pool gave nothing to sync.
 Token Pool не передал ничего для синхронизации.
 
+Token Pool has this sign-in now. You can close this tab.
+Теперь этот вход есть у Token Pool. Вкладку можно закрыть.
+
 Token Pool is off: clients use their own sign-ins from their next request.
 Token Pool выключен: клиенты используют собственные входы со следующего запроса.
 
 Token Pool is on.
 Token Pool включён.
 
+Token Pool is running on “{}”, with 1 account. Click to open it.
+Token Pool работает на «{}», учётных записей: 1. Нажмите, чтобы открыть его.
+
+Token Pool is running on “{}”, with {} accounts. Click to open it.
+Token Pool работает на «{}», учётных записей: {}. Нажмите, чтобы открыть его.
+
+Token Pool is running on “{}”. Click to open it.
+Token Pool работает на «{}». Нажмите, чтобы открыть его.
+
 Token Pool isn't running: its quotas are listed once it is.
 Token Pool не запущен. Квоты появятся после его запуска.
+
+Token Pool isn’t on “{}”. Click to set it up.
+Token Pool не установлен на «{}». Нажмите, чтобы настроить его.
 
 Token Pool isn’t running on this computer
 Token Pool не запущен на этом компьютере
@@ -13086,6 +13263,15 @@ Token Pool не запущен на этом компьютере. Открой�
 
 Token Pool on {}
 Token Pool на {}
+
+Token Pool on “{}” couldn’t be asked: {}
+Не удалось опросить Token Pool на «{}»: {}
+
+Token Pool on “{}” is stopped. Click to open it.
+Token Pool на «{}» остановлен. Нажмите, чтобы открыть его.
+
+Token Pool on “{}” is turned off: the agents there use their own sign-ins. Click to open it.
+Token Pool на «{}» отключён: агенты там используют собственные входы. Нажмите, чтобы открыть его.
 
 Token Pool · {} · {}
 Token Pool · {} · {}
@@ -13318,6 +13504,9 @@ Turned off
 Turned off by the hardware switch.
 Выключено аппаратным переключателем.
 
+Turned off on this host
+Отключено на этом узле
+
 Turned on
 Включено
 
@@ -13389,6 +13578,9 @@ Type:
 
 TypeScript
 TypeScript
+
+Typed to a coding agent once its turn is over and its pane has been quiet that long. An agent that does no work for it is told only so many times in a row, and no agent more than so many times a session. Nothing is typed after words of your own in its field.
+Вводится агенту-программисту, когда его ход закончен и его панель столько времени оставалась без изменений. Агенту, который после этого ничего не делает, это говорится только столько раз подряд, и ни одному агенту — больше стольких раз за сеанс. После ваших собственных слов в его поле ничего не вводится.
 
 Typed to the coding agent in a pane once its turn is over and the pane has been quiet two minutes, at most once an hour. Turned on in the Agents menu, or a pane’s or tab’s menu.
 Вводится агенту в панели, когда его ход закончен и панель молчит две минуты, не чаще раза в час. Включается в меню «Агенты» или в меню панели либо вкладки.
@@ -13512,6 +13704,9 @@ Unmute All
 
 Unpacking
 Распаковка
+
+Unread Dots
+Точки непрочитанного
 
 Unread notifications put a blue dot beside their app.
 Синяя точка у приложения означает «не прочитано».
@@ -14470,6 +14665,9 @@ You don't have permission to see inside this folder.
 You don’t have permission to read it in 1Password.
 У вас нет прав на чтение этой записи в 1Password.
 
+You signed in as {}, not as {}.
+Вы вошли как {}, а не как {}.
+
 You stopped it {}. {}. {}
 Вы остановили копирование {}. {}. {}
 
@@ -14508,6 +14706,9 @@ Your backups are encrypted before they leave this computer, with a key only this
 
 Your backups are encrypted before they leave this computer. Their key is kept in Passwords (“DiskBackup Key”): with it, they can be restored on any computer.
 Данные шифруются до отправки с компьютера. Ключ хранится в Passwords под именем «DiskBackup Key». С ним копии можно восстановить на любом компьютере.
+
+Your browser was signed in as that account. Sign out of it there first, or choose Accounts ▸ Copy Sign-In Link once the page opens and paste it into a private window.
+В браузере был выполнен вход в ту учётную запись. Сначала выйдите из неё там или выберите «Учётные записи» ▸ «Скопировать ссылку для входа», когда страница откроется, и вставьте ссылку в приватное окно.
 
 Your face wasn’t recognised. Type your password.
 Лицо не распознано. Введите пароль.
@@ -16279,6 +16480,9 @@ other: {n} уже были там.
 {} couldn’t take the accounts ({}). They’re still marked as given: sync them again.
 {} не смог принять учётные записи ({}). Они всё ещё отмечены как переданные: синхронизируйте их снова.
 
+{} couldn’t take the sign-in ({}). Nothing was changed there: sign in again.
+{} не удалось принять вход ({}). Там ничего не изменено: войдите снова.
+
 {} d
 {} дн.
 
@@ -16450,6 +16654,9 @@ other: {n} уже были там.
 {} is ready. Click to upgrade.
 Доступно обновление {}. Нажмите для установки.
 
+{} is signed in again; {} still isn’t.
+{} снова выполнила вход; {} всё ещё нет.
+
 {} is there already.
 {} уже есть.
 
@@ -16483,6 +16690,9 @@ other: {n} уже были там.
 {} items in it, {} unpacked
 Элементов: {}, после распаковки — {}
 
+{} joined the pool; {} still isn’t signed in.
+{} добавлена в пул; {} всё ещё без входа.
+
 {} kept in {}{}.
 Хранится {} в {}{}.
 
@@ -16506,6 +16716,9 @@ other: {n} уже были там.
 
 {} least, {} now
 Минимум {}, сейчас {}
+
+{} left
+осталось {}
 
 {} left the pool.
 {} больше не в пуле.
@@ -17280,6 +17493,9 @@ StyledEdit не может прочитать изображение «{}».
 
 “{}” isn’t in reach. Is it nearby, unlocked, with Bluetooth on?
 «{}» недоступно. Устройство рядом и разблокировано? Bluetooth включён?
+
+“{}” isn’t taking this computer’s connection. On the phone, open its Bluetooth settings and tap this computer’s name there; if it isn’t listed, pair the two again.
+«{}» не принимает подключение этого компьютера. На телефоне откройте настройки Bluetooth и коснитесь там имени этого компьютера; если его нет в списке, создайте пару заново.
 
 “{}” may have closed: Olo Rex Client couldn’t confirm it.
 «{}», возможно, закрыто: Olo Rex Client не смог это подтвердить.

@@ -5800,5 +5800,53 @@
   "title": "Tracker: Paste in an item's menu",
   "caption": "A folder's menu has Paste into Folder (into it); a file's has Paste (into the folder showing). It had Cut and Copy alone.",
   "image": "2026-12-01/190557-tracker-paste-in-an-item-s-menu.png"
+ },
+ {
+  "time": "2026-12-01T23:12:43",
+  "title": "Olo Rex Client: Agent Settings (Keep It Going)",
+  "caption": "Agents \u25b8 Settings\u2026: Keep It Going's message, the minutes of quiet before it is typed, how many times in a row and in a session at most, and on for every agent and the agents they start. Out of Preferences \u25b8 Olo Rex Client.",
+  "image": "2026-12-01/231243-olo-rex-client-agent-settings-keep-it-going.png"
+ },
+ {
+  "time": "2026-12-01T23:12:43",
+  "title": "Notifications Preferences: Unread Dots",
+  "caption": "Whether a window's or a tab's red dot fades once looked at, and over how many seconds.",
+  "image": "2026-12-01/231243-notifications-preferences-unread-dots.png"
+ },
+ {
+  "time": "2026-12-01T23:12:45",
+  "title": "Slack: a download shows as it goes",
+  "caption": "A progress notification with the file's name, how much has come, a bar and Cancel; Downloaded takes its place at its end. Slack's window has no Chrome toolbar, so nothing said a download had begun.",
+  "image": "2026-12-01/231245-slack-a-download-shows-as-it-goes.png"
+ },
+ {
+  "time": "2026-12-01T23:12:45",
+  "title": "Token Pool: Sign In Again in the browser",
+  "caption": "An account's Sign In Again (and Add Account\u2026 \u25b8 Sign In to \u2026 Separately\u2026) opens the provider's page in the browser and makes a sign-in of that pool's own, for this computer's pool and a Rex host's.",
+  "image": "2026-12-01/231245-token-pool-sign-in-again-in-the-browser.png"
+ },
+ {
+  "time": "2026-12-01T23:12:46",
+  "title": "Olo Rex Client: the Host window's skill, for each coding agent",
+  "caption": "Claude Code, Codex and Antigravity each with how the skill stands and where it is read.",
+  "image": "2026-12-01/231246-olo-rex-client-the-host-window-s-skill-for-each-.png"
+ },
+ {
+  "time": "2026-12-01T23:12:47",
+  "title": "Power: Power down NVIDIA graphics when idle",
+  "caption": "For a driver that leaves the card awake: for every mode, from the next restart; Power says when a restart is still owed and when the driver can't.",
+  "image": "2026-12-01/231247-power-power-down-nvidia-graphics-when-idle.png"
+ },
+ {
+  "time": "2026-12-01T23:12:48",
+  "title": "Phone: a phone that turns the computer away",
+  "caption": "Says so, and what to do on the phone, where it asked whether the phone was nearby.",
+  "image": "2026-12-01/231248-phone-a-phone-that-turns-the-computer-away.png"
+ },
+ {
+  "time": "2026-12-01T23:12:49",
+  "title": "Olo Rex Client: a Token Pool mark in the status bar",
+  "caption": "A jar, lit while the host's pool runs and is on; a click opens the host's Token Pool.",
+  "image": "2026-12-01/231249-olo-rex-client-a-token-pool-mark-in-the-status-b.png"
  }
 ]
