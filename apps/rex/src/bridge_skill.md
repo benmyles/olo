@@ -289,6 +289,13 @@ model or reasoning effort is used.
   last wrote anything, and an agent's screen goes on drawing under a box
   (a timer, a spinner), so it can stay 0 for as long as the box stands:
   never wait for quiet to find a box.
+  **The model a Codex child runs now**: `model` and `effort` are what
+  it was started with; `model_now` and `effort_now` are what its own
+  screen says it runs, and `model_changed` is true where they differ.
+  Nothing in Olo sets a child's model after its start, so a change was
+  made in its own tab (a picker a message's Return answered, a command,
+  a person); whoever looks after the child is told once each change, as
+  an `escalation` on their watch ("Model changed: …").
   **Codex's menu over a slow response** ("Giving this request a little
   extra thought … retry with a faster model", with `1. Retry with a
   faster model`, `2. Dismiss and keep waiting`) is told as

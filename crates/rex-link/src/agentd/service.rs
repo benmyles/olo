@@ -443,6 +443,9 @@ pub struct Live {
     /// on its screen, and whoever looks after the child has been told
     /// of this showing of it (`olo_agent_screen::feedback_draft`).
     draft_told: bool,
+    /// The model and effort its lead was last told it runs, where that
+    /// isn't what it was started with (`Service::model_seen`).
+    model_told: Option<(String, String)>,
     /// The approval box that stands (`state::box_hash`), its number among
     /// this child's boxes, and whether an answer has already been written
     /// for this showing (`BoxNow::answered`); none while none stands or
@@ -941,6 +944,7 @@ impl Live {
             survey: SurveyState::Idle,
             survey_seq: 0,
             draft_told: false,
+            model_told: None,
             box_now: None,
             boxes: 0,
             last_elsewhere_box: 0,
@@ -1707,6 +1711,24 @@ impl Service {
         // (Its pair free again either way: told again, or the next told.)
         self.changed.notify_waiters();
     }
+}
+
+/// What a Codex child was started with and what its screen says it runs
+/// now, where they differ: (started, now), each a model and an effort.
+/// None where they agree, or its foot can't be read. A name that holds the
+/// other is the same model (`sol` and `gpt-6.2-sol`), and an effort not
+/// given on either side isn't compared.
+pub(super) fn model_differs(entry: &NativeSubagent, screen: &str) -> Option<((String, String), (String, String))> {
+    if entry.cli != olo_rex_link::agents::AgentCli::Codex {
+        return None;
+    }
+    let (model, effort) = olo_agent_screen::codex_model_now(screen)?;
+    let same = |a: &str, b: &str| {
+        let (a, b) = (a.to_ascii_lowercase(), b.to_ascii_lowercase());
+        a.is_empty() || b.is_empty() || a.contains(&b) || b.contains(&a)
+    };
+    let known_effort = if matches!(entry.effort.to_ascii_lowercase().as_str(), "none" | "default") { "" } else { entry.effort.as_str() };
+    (!same(&entry.model, &model) || !same(known_effort, &effort)).then(|| ((entry.model.clone(), entry.effort.clone()), (model, effort)))
 }
 
 /// The most rows a tail holds, where a box stands on the screen.
@@ -3547,6 +3569,46 @@ impl Service {
         self.record_beside(event);
     }
 
+    /// A Codex child that runs another model or effort than it was started
+    /// with (its own foot says which: `olo_agent_screen::codex_model_now`)
+    /// has whoever looks after it told, once each change, as an
+    /// `escalation` on their watch. Nothing in Olo sets a child's model
+    /// after its start, so it was chosen in its own tab: a picker a
+    /// message's Return answered, a command, a person. (ShiftUp's lead,
+    /// 2026-12-01: a builder started on one model was found on another a
+    /// day later, by Codex's own record; `status` still said the first.
+    /// BUG-48.)
+    fn model_seen(&self, entry: &NativeSubagent, screen: &str) {
+        let Some((started, now)) = model_differs(entry, screen) else {
+            if let Some(live) = self.lock().live.get_mut(&entry.id).filter(|_| entry.cli == olo_rex_link::agents::AgentCli::Codex && olo_agent_screen::codex_model_now(screen).is_some()) {
+                live.model_told = None;
+            }
+            return;
+        };
+        let state = {
+            let mut st = self.lock();
+            let Some(live) = st.live.get_mut(&entry.id) else { return };
+            if live.model_told.as_ref() == Some(&now) {
+                return;
+            }
+            live.model_told = Some(now.clone());
+            live.last_state.unwrap_or(SubagentLiveState::Idle)
+        };
+        let named = |(model, effort): &(String, String)| if effort.is_empty() { model.clone() } else { format!("{model} at {effort}") };
+        let msg = format!(
+            "Model changed: `{}` now runs {}; it was started as {}. Nothing in Olo sets a child's model after its start: it was chosen in its own tab (a picker a message's Return answered, a command, a person). `olo agent status {}` has both.",
+            entry.id,
+            named(&now),
+            named(&started),
+            entry.id
+        );
+        let mut event = self.event_of(entry, state, Some(msg.clone()), String::new());
+        event.event = olo_rex_link::agents::minder::ESCALATION.to_owned();
+        event.last_message = Some(msg);
+        event.tail = tail_of(screen, 10);
+        self.record_beside(event);
+    }
+
     /// What a child's end means for minding.
     /// - An older 1:1 minder whose agent still runs: the parent is told
     ///   (an escalation on that agent), and what the agent asks reaches
@@ -3842,6 +3904,7 @@ impl Service {
         }
         let read_expecting = looked.expected;
         self.feedback_draft_seen(&entry, &looked.screen);
+        self.model_seen(&entry, &looked.screen);
         let cls = looked.cls;
         // Its tab is gone (the server said so of its screen): its end is
         // said once, as an end is said (`exit`), whichever word of it
@@ -9017,6 +9080,71 @@ mod box_tests {
         let a18_resp = tokio::time::timeout(Duration::from_secs(5), send_task).await.expect("A18 send task must complete").unwrap();
         assert!(!a18_resp.ok, "A18: send must refuse when survey appears during modes RPC: {a18_resp:?}");
         assert!(wr_a18.lock().unwrap().is_empty(), "A18: send must write ZERO bytes into the survey: {:?}", wr_a18.lock().unwrap());
+    }
+
+    /// A Codex child that runs another model than it was started with is
+    /// seen: `status` has what its own screen says it runs beside what it
+    /// was started with, and its lead is told once, on its watch. One that
+    /// runs what it was started with is told of nothing. (A builder
+    /// started on one model was on another a day later and `status` still
+    /// said the first: ShiftUp's lead, BUG-48.)
+    #[tokio::test]
+    async fn a_child_on_another_model_than_it_was_started_with_is_seen() {
+        let foot = Arc::new(Mutex::new("gpt-6.2-astra high".to_owned()));
+        let ft = foot.clone();
+        let mock = spawn_mock_service(
+            "model-now",
+            Arc::new(move |_idx, method, _payload| {
+                let (ft, method) = (ft.clone(), method.to_owned());
+                Box::pin(async move {
+                    match method.as_str() {
+                        "session.list" => Ok(json!({ "sessions": [{ "session_id": "sess-1" }] })),
+                        "session.view" => Ok(json!({ "session_id": "sess-1", "windows": [{ "window_id": "win-sa-w", "layers": [{ "blocks": [{ "block_id": "blk-sa-w" }] }] }] })),
+                        "com.superlogical.terminal.format" => Ok(json!({ "content": format!("• Done.\n\n› Ask Codex to do anything\n\n  {} · ~/work · Context 91% left\n", ft.lock().unwrap()) })),
+                        _ => Ok(json!({})),
+                    }
+                })
+            }),
+        )
+        .await;
+        let mut worker = test_entry("sa-w", "worker");
+        worker.cli = olo_rex_link::agents::AgentCli::Codex;
+        worker.model = "gpt-6.2-astra".to_owned();
+        worker.effort = "high".to_owned();
+        {
+            let mut st = mock.service.lock();
+            st.reg.register(worker.clone());
+            st.live.insert(worker.id.clone(), Live::new());
+        }
+        let lead = crate::agentd::ops::Caller { session: Some("sess-1".into()), window: Some("win-lead".into()), window_from_block: true, block: Some("block:blk-lead".into()), child: None };
+        let status = Request { op: "status".into(), args: vec!["worker".into(), "--json".into()], ..Default::default() };
+        let told_of_models = |mock: &MockRex| {
+            mock.service.lock().log.after_seq(0).iter().filter(|e| e.event == olo_rex_link::agents::minder::ESCALATION && e.summary.as_deref().is_some_and(|s| s.starts_with("Model changed"))).count()
+        };
+
+        // (As it was started.)
+        mock.service.transition(&worker.id).await;
+        let told = mock.service.agent_op(&status, &lead).await;
+        assert_eq!((&told.data["model_now"], &told.data["effort_now"], &told.data["model_changed"]), (&json!("gpt-6.2-astra"), &json!("high"), &json!(false)), "{:?}", told.data);
+        assert_eq!(told_of_models(&mock), 0);
+
+        // (Its tab's Codex now on another model and effort.)
+        *foot.lock().unwrap() = "gpt-6.2-sol max".to_owned();
+        mock.service.lock().live.get_mut(&worker.id).unwrap().out_seq += 1;
+        mock.service.transition(&worker.id).await;
+        let told = mock.service.agent_op(&status, &lead).await;
+        assert_eq!(
+            (&told.data["model"], &told.data["model_now"], &told.data["effort_now"], &told.data["model_changed"]),
+            (&json!("gpt-6.2-astra"), &json!("gpt-6.2-sol"), &json!("max"), &json!(true)),
+            "{:?}",
+            told.data
+        );
+        let said = mock.service.lock().log.after_seq(0).iter().find(|e| e.event == olo_rex_link::agents::minder::ESCALATION).and_then(|e| e.summary.clone()).unwrap_or_default();
+        assert!(said.contains("now runs gpt-6.2-sol at max") && said.contains("started as gpt-6.2-astra at high"), "{said}");
+        // (Told once: the same foot again says nothing more.)
+        mock.service.lock().live.get_mut(&worker.id).unwrap().out_seq += 1;
+        mock.service.transition(&worker.id).await;
+        assert_eq!(told_of_models(&mock), 1);
     }
 
     /// A message is never typed into Codex's menu over a slow response:

@@ -2827,6 +2827,15 @@ impl Service {
             }
         }
         payload["usage"] = json!(cls.usage.as_ref().map(|u| json!({ "line": u.line, "percent": u.percent, "limit_reached": u.limit_reached })));
+        // (What it runs now, by its own screen, beside what it was started
+        // with: `model` and `effort` are its record's. BUG-48.)
+        if entry.cli == AgentCli::Codex
+            && let Some((model, effort)) = olo_agent_screen::codex_model_now(&screen)
+        {
+            payload["model_now"] = json!(model);
+            payload["effort_now"] = json!(effort);
+            payload["model_changed"] = json!(super::service::model_differs(&entry, &screen).is_some());
+        }
         payload["cursor"] = json!(self.cursor());
         payload["tail"] = json!(tail);
 

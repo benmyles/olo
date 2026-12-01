@@ -2401,6 +2401,26 @@ pub fn parse_approval(agent: Agent, screen: &str) -> Option<ApprovalPrompt> {
     Some(ApprovalPrompt { key: h.finish(), key_was, question: question_text, tool, command, folded_lines, choices, selected_index: Some(selected_index), auto_block_secs, command_whole })
 }
 
+/// The model and effort Codex says it is running, from the foot of its
+/// screen ("gpt-6.2-astra high · ~/src · Context 91% left"): what it runs
+/// now, which is not always what it was started with (a picker answered,
+/// a `/model` typed). None where its foot isn't there to read (a box
+/// drawn over it, another program in its tab). The effort is empty where
+/// the foot gives the model alone.
+pub fn codex_model_now(screen: &str) -> Option<(String, String)> {
+    screen.lines().rev().map(str::trim).filter(|l| !l.is_empty()).take(4).find_map(|line| {
+        let mut parts = line.split(" · ");
+        let first = parts.next()?;
+        if !parts.any(|p| p.to_ascii_lowercase().contains("% left")) {
+            return None;
+        }
+        let mut words = first.split_whitespace();
+        let model = words.next().filter(|m| m.chars().any(|c| c.is_ascii_digit()) && m.contains('-'))?;
+        let effort = words.next().unwrap_or_default();
+        words.next().is_none().then(|| (model.to_owned(), effort.to_owned()))
+    })
+}
+
 /// Codex's menu over a response that is slow to come ("Giving this request
 /// a little extra thought. If you'd rather not wait, retry with a faster
 /// model.": `› 1. Retry with a faster model`, `2. Dismiss and keep
