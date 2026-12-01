@@ -105,9 +105,11 @@ something nobody here has is in "Blocked", with what it waits for.
      service's record 100; a change in cooling set the heat's ceiling
      alone. One place decides it now (`top_for`); follower version 8
      (Power says to update the service; Olo Doctor puts the new one in).
-  1a0563. [ ] **NVIDIA-RTD3: the card never sleeps under driver
-     620.70.06; Ben's to decide** (Ben, 2026-12-01: "and why is nvidia
-     awake"). Read on his ThinkPad P1 Gen 9: the driver says "Runtime
+  1a0563. [x] **NVIDIA-RTD3 (done 2026-12-01, bundle 4: Ben chose the
+     check box, Preferences ▸ Power ▸ "Power down NVIDIA graphics when
+     idle", for the whole computer, at the next restart; what follows is
+     what was found): the card never sleeps under driver 620.70.06**
+     (Ben, 2026-12-01: "and why is nvidia awake"). Read on his ThinkPad P1 Gen 9: the driver says "Runtime
      D3 status: Disabled by default" (615.71.09 chose fine-grained
      there), and the card was suspended 18 s in ten days. Nothing of
      Olo's holds it awake. Power now says so on its row. To decide:
@@ -125,6 +127,105 @@ something nobody here has is in "Blocked", with what it waits for.
      focus to the window focused before the sheet's parent, for any
      child dialog (Tracker's, Preferences') or only here; the parent
      should have it.
+  1a0565. [x] **Bundle 4 (done 2026-12-01)**, one release:
+     - **REX-KIG**: Keep It Going's settings in Olo Rex Client's Agents
+       ▸ Settings… (the message, minutes of quiet, at most in a row, at
+       most a session, on for every agent and the agents they start);
+       out of Preferences ▸ Rex. Never typed after the person's own
+       words in the field.
+     - **REX-HELP-HOST**: Keep It Going and Auto Approve per pane kept
+       on the pane's host (`~/.local/state/olo/rex-panes.json`), so they
+       outlive Olo Rex Client.
+     - **DOT-FADE**: the red dots' fade on or off, and its seconds
+       (Preferences ▸ Notifications ▸ Unread Dots).
+     - **BUG-50**: the red dot that stayed on Rex's tab in front (a tab
+       of several panes, or with child agents).
+     - **BUG-51**: the emoji picker's choice, and all composed text, not
+       typed into a Rex pane (`TextInput` never attached;
+       `tools/dev/insert-check`).
+     - **POOL-BROWSER**: a sign-in of a pool's own, made in the browser,
+       for Claude Code and Codex, for this computer's pool and a host's.
+     - **REX-POOL-MARK**: the Token Pool mark in Rex's status bar.
+     - **HOST-SKILLS**: the Host window's skill for each coding agent.
+     - **WM-ONTOP**: nothing kept on top by itself (alerts only).
+     - **BUG-52**: Deskbar's Token Pool widget's stale quota.
+     - **BUG-53**: `olo agent tell` from a Codex agent gave another
+       pane's reply address (Codex's shared app server's `REX_BLOCK`).
+     - **SLACK-DL**: a download in Slack tells of itself as it goes: a
+       progress notification with Cancel, Downloaded in its place at its
+       end (`tools/dev/download-note-check`); Olo's notifications take
+       down a progress note whose sender has gone; the Chrome host's
+       notes in the person's language.
+     - **AGY-ASKS**: an Antigravity child's default is
+       `--dangerously-skip-permissions` (Ben: "by default they ask for
+       permission to do pretty much everything").
+     - **BUG-55**: `olo agent` said "no REX_BLOCK" to a shell whose
+       pane had closed (the Jato agent's report); it names the pane and
+       says how to name a tab.
+     - `tools/dev/test-changed`: one `jato test` for all the packages
+       (Ben: "it should do all in parallel").
+  1a0566. [~] **BUG-54: Ben's phone "won't connect again after being
+     away overnight"** (2026-12-01). Two faults. **Done, bundle 4:** the
+     Bluetooth controller (`btintel_pcie`) had stopped answering at
+     12:01 with time-outs the healer didn't know ("Timeout (500 ms) on
+     tx completion", ETIME; it knew ENODEV, three in a minute): it
+     knows them now, three in three minutes. And Phone says when a
+     phone refuses, with what to do on the phone, where it asked
+     whether it was nearby. **Open:** why the iPhone has refused every
+     classic connection (`br-connection-refused`) since it went on
+     2026-11-29 at 01:47, across two resets of the controller and four
+     starts of the service, never once unanswered. Not readable without
+     root (the HCI status). Phone now logs how long each refusal took (a
+     few ms: this computer's own; most of a second: the phone's). To
+     do: read those times after the controller's next reset; with Ben,
+     try the phone's own Bluetooth settings ▸ this computer (a
+     connection it begins); if it is the phone's, find what an iPhone
+     wants of a computer that calls it (Hands-Free first? its own
+     connection first?) and do that. Seen beside it: the refusals began
+     seven minutes after the phone was first paired over low energy too
+     (its switches, 01:40), where the day before a lost link was back
+     in 18 s by Olo's own call; and half of Olo's calls for its messages
+     then went over low energy (`le-connection-abort-by-local`), which
+     can't carry them: BlueZ's choice of bearer for a phone paired both
+     ways (`Device1.PreferredBearer`, to try).
+  1a0567. [ ] **PREFS-ONE: one place for settings, in every Olo app**
+     (Ben, 2026-12-01, next after bundle 4's release): "in the olo rex
+     client all the different settings etc are spread out in different
+     panels, windows, menu items etc it's crazy complicated. please
+     change it so that the only place to open settings/preferences is by
+     going to the "Olo Rex Client > Preferences..." and that should open
+     the same Olo Rex Client preferences you get to in the deskbar and
+     then everything should be in there organized with a left sidebar
+     and horizontal tabs etc. or whatever looks and works the best and
+     feels the most integrated/cohesive. and then also unify/standardize
+     on this pattern across ALL olo apps -- "<app name> > Preferences..."
+     that opens the same preferences that you get to in deskbar and has
+     everything for that app unified there with a consistent design
+     pattern and look/feel across all the olo apps. and the universal
+     default shortcut should be cmd+, to open it from in an app." Olo
+     Rex Client first (its Settings menu, Agents ▸ Settings…,
+     Preferences ▸ Olo Rex Client, the windows that are settings), then
+     every app; the kit gives the menu item, its ⌘, and the pane's
+     frame, so each app only says what its pane holds.
+  1a0567b. [ ] **AGENT-PARENT: a Codex asker's own tab, found** (the
+     Jato agent, 2026-12-01; with MSG-1b below, one piece of work): a
+     Codex window's commands name the pane of whichever window started
+     Codex's one server, often closed. `olo agent` now says so (BUG-55);
+     still to do: find the asker's own live pane by itself, and list the
+     host's tabs by name with a ready `--parent` value where it can't
+     (the service knows tabs' ids, not their names).
+  1a0567c. [ ] The review's two near-edge findings in Olo Rex Client,
+     at every scale, from before bundle 4 (`tools/dev/ui-lint --dev
+     --review Rex`): "Pane" (the menu bar, x 280) and a pane's title
+     under it (x 282) almost line up; and in a host's Account window
+     "14 files to copy" (x 128) and "38 sessions · 1.2 GB to co…" under
+     it (x 131).
+  1a0568. [ ] **MSG-1b: the pane a Codex agent's message came from.**
+     Its commands run in Codex's shared app server, whose `REX_BLOCK` is
+     the first window's: `olo agent tell` says there is no reference to
+     answer by. Find the sender's own pane (the session of the turn that
+     ran the command, by the app server's control socket; or the pane
+     whose Codex client has that thread) and give it.
   1a057. [ ] **POOL-AGY-2: Antigravity's code and data gone** (after
      POOL-HOST, which removes the desktop–host wire it would otherwise
      have to keep compatible): the variant and all Google code; the vault
@@ -182,7 +283,10 @@ something nobody here has is in "Blocked", with what it waits for.
        each message is in Activity (who, to whom, when), and a pane can be
        set to hold messages for approval or refuse them.
      The `olo-rex-bridge` skill, `olo agent --help`, HACKING and the Olo
-     Book say it; `codex-say` becomes its Codex half.
+     Book say it. (`tools/dev/codex-say` and its skill were removed on
+     2026-12-01: `olo agent tell` is the one way; Codex's own app
+     server is still how a turn in progress would be steered, if that
+     is wanted.)
   1a0591. [~] **BUG-43** Rex's tab strip fills with tabs agents made. **(a) done 2026-12-01, bundle 2:** a tab with nothing left running in it closes by itself (`close_tab_if_ended`: on the program's exit, on a dead tab found as the app connects, and as the person leaves one they were looking at; never a child of the agents service). **(b) to do:** a tab a program made that still runs (Ben's "Pair dev", a dev server an agent started with `rex run`) is a background tab: out of the strip, listed in Activity under the agent it belongs to, by its block's label, one click to open it as a tab. Rex's server doesn't say who made a window (`window ls --json`: label, focused block, layers; a block: label, creator plugin, flavor, host): find a reliable signal first (the `rex` command's caller, an event at creation, or Olo's own `olo` wrapper recording it) rather than guess from the folder.
   1a05915. [x] **BUG-44** (done 2026-12-01, bundle 2): a stopped screen isn't listed in Activity, under its agent or alone; it is in Agent Screens.
   1a059155. [x] **BUG-46: sharing a window from Chrome doesn't work** (Ben, 2026-12-01: "screen sharing from chrome is all broken. i tried to share a window and it wouldn't work. i could share a chrome tab but that's it. i need screen sharing to be rock solid"; "it gave me the option to share the window but it didn't share"). **Done 2026-12-01.** His desktop's log had the answer: `portal: can't share: PipeWire gave the stream no node`, ten seconds after each `sources selected … cursor=4`, five times. Chrome asks for the pointer apart from the picture (cursor mode 4, metadata); app_server follows the pointer on screens only and ends a window's cursor session as it is made; `olo_capture::Capture::follow_cursor` never read that end and waited for good for the cursor's size, so the stream's thread never reached PipeWire and Start failed after its ten seconds, every time, since the cursor as metadata went in (2026-11-06). Reproduced headless (`olo-portal stream-test window:1 5 --cursor metadata`). Fixed: the capture reads the end (an error, never a wait; a cursor session that ends later isn't asked again), and the portal has the pointer drawn into the picture where it can't go apart, so the window is shared with its pointer. Found on the way and fixed: a second reader of a share of something still had no picture (a session's frames after its first wait for a change: `Capture::anew` begins the capture again whenever the stream starts streaming anew); the portal's "the one chosen moments ago" answered a request for a screen with the window just shared (it is of the kind asked for now, and still there, or the picker asks). `olo-portal share-test` asks as Chrome does now (it asked for the pointer drawn in, which is why it never saw this), and **`tools/dev/share-check`** shares a window and a screen with each pointer mode, to two readers, and through xdg-desktop-portal with the picker: 26 cases, each with a deadline. **Not tried here:** Chrome itself and the dmabuf path (no Chrome and no GPU on this host): to confirm on the desktop once it has the release. **Left:** a window's pointer as metadata (app_server serving cursor sessions for windows), which nothing needs while it is drawn in.
