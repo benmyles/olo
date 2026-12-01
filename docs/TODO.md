@@ -363,27 +363,7 @@ something nobody here has is in "Blocked", with what it waits for.
      cut. Show the bar while it holds action feedback; a width-aware
      presentation for the whole reason; checked in the short and narrow
      layouts with the refusal on screen.
-  8k. [ ] **BUG-22: Empty Trash and a Delete at the same moment can
-     lose a record or a file** (Codex Astra on BUG-11, `/var/tmp/olo-reviews/astra-4751b3332e/astra-review.md`, its 3, 5 and
-     7; before BUG-11): Tracker's Empty Trash swaps `files` out, then
-     `info`: a Delete between the two leaves a live file whose record is
-     deleted with the old `info`; a crash between them leaves the two
-     from different generations; cancelling restores staged entries with
-     `unique` and a replacing rename (a new Delete's file overwritten),
-     and deletes the stage even after an entry failed to come back; a
-     move's cleanup can remove a record reserved meanwhile in the new
-     `info`. The Trash's writers and Empty Trash serialized on a lock
-     they share, the swap made recoverable, the stage kept while anything
-     in it couldn't be restored.
-     More from Codex's read of BUG-36 (`/var/tmp/olo-reviews/astra-e084d281d3/astra-review.md`,
-     its 1, 2, 3, 5's second half, 6, 7): a `files` or `info` that is a
-     link is followed (open the containers by descriptor, refuse a link);
-     the count pass can follow a folder swapped for a link; a bind mount
-     inside a trashed folder is emptied through it (no crossing mounts);
-     a Restore during an in-place emptying can have its folder emptied at
-     home; two emptyings at once take each other's stage (and any
-     `.emptying…` name counts as one); a long name's put-back record name
-     can be too long.
+  8k. [~] **BUG-22: Empty Trash and a Delete at the same moment can lose a record or a file** (Codex Astra on BUG-11, `/var/tmp/olo-reviews/astra-4751b3332e/astra-review.md`, its 3, 5 and 7; and on BUG-36, `/var/tmp/olo-reviews/astra-e084d281d3/astra-review.md`, its 1, 2, 3, 5's second half, 6, 7). Bundle 1 had done: staged entries restored without replacing anything, a stage kept while anything in it can't go back, one emptying at a time (`trash_turn`), what a killed emptying left put back at start (`recover_trash`); and a move's cleanup already touches only a record that is still its own (`Slot::release`). **Done 2026-12-01 (bundle 6):** a `files` or `info` that is a link is refused and nothing it leads to touched (`real_folders`; swapped into a stage, the folder it led to was emptied); only `.emptying` and `.emptying N` are stages (`is_stage`: a folder called `.emptying-notes` had its `files` put into the Trash); a volume mounted inside a trashed folder isn't emptied through (`OwnFolder::is_mount_root`: it stays, "in use"); where the file system can't swap two folders each item goes into the stage with its record, so nothing is emptied where it stands (a Restore meanwhile was emptied at home) and both swaps happen or neither; an emptying cut short between its two swaps gives each item back to its own record (it came back as "name 2" with none); something put in the Trash between the two swaps gets its record back from the stage at once (`return_records`), and the mover waits a moment for it before saying the Trash was emptied under it; a long name whose place is taken comes back under a numbered one that leaves room for its record's name (`trash_name`). Tests: `an_emptying_touches_only_the_trashs_own_and_puts_back_whole`, `an_emptying_without_a_swap_and_a_delete_between_two`, `a_mounted_volumes_root_is_told_from_a_folder`. **Left, and a decision first:** a lock the Trash's writers share with the swap. Without it a move into the Trash that was reserved long before the emptying (a copy across volumes, minutes long) still lands after it with its record gone, and says so. With it, an emptying would wait for such a move and then empty what it brought, though the person confirmed the emptying without it in the count: which of the two is right is the person's to say. Also left: the count pass can follow a folder swapped for a link (it only counts); BUG-25's stale reservations (they need that lock).
   8l. [x] **BUG-23 (done 2026-12-01, bundle 2)**: a named pipe in a folder is made again in the copy, never opened; a socket or device is refused by name. (Its other half, source children added during the copy, was closed by BUG-11's manifest.)
   8m. [ ] **BUG-24: Restore and Undo trust a Trash name that can be
      reused** (the same review, its 9; before BUG-11): two restorers of
