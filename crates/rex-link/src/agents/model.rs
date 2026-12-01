@@ -382,6 +382,14 @@ pub struct SubagentRegistry {
     /// keeps its number and when it opened.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub boxes: BTreeMap<String, BoxSeq>,
+    /// The turn each child is in, or last ended: the cursor of what it
+    /// answers (a `start` with a prompt, a `send`), by the child's id.
+    /// Written with the registry so the service that takes over tells that
+    /// turn's end as the answer to it: a child at work logs no event until
+    /// it rests, so the log alone doesn't say (an `olo agent run` waiting
+    /// across a replacement was told "unanswered": BUG-49).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub turns: BTreeMap<String, u64>,
 }
 
 /// A child's approval boxes as the service numbered them

@@ -170,6 +170,17 @@ impl SubagentEventLog {
         self.events.iter().rev().find(|e| e.id == id && e.event != super::minder::ESCALATION && e.event != super::minder::MINDING)
     }
 
+    /// The cursor as it stood at `time_ms`: the number of the last event
+    /// kept that was made at or before then. None where every event kept
+    /// is later (the log has rolled past it), or none is kept.
+    pub fn cursor_at(&self, time_ms: u64) -> Option<u64> {
+        match self.events.iter().position(|e| e.timestamp_ms > time_ms) {
+            Some(0) => None,
+            Some(after) => Some(self.events[after - 1].seq),
+            None => self.events.back().map(|e| e.seq),
+        }
+    }
+
     /// Single reverse scan returning the latest state event for every child in
     /// `ids` (excluding `escalation` and `minding`), stopping as soon as all
     /// requested IDs are found.

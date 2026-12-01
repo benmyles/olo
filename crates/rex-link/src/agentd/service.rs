@@ -4867,7 +4867,17 @@ impl Service {
                     // or `send --wait` that waited for it said "unanswered"
                     // of an agent that had answered: ShiftUp's lead,
                     // 2026-12-01, across the replacement at 10:41. BUG-49.)
-                    live.answers = st.log.last_state_of(&entry.id).and_then(|ev| ev.answers);
+                    // By what the service before wrote of it (`turns`, with
+                    // the registry); else by its last event; else, for one
+                    // that has rested at nothing yet (at work since its
+                    // start: no event of its own), by the cursor as it
+                    // stood when it was started, which is what its `start`
+                    // was answered with. (A service from before `turns`
+                    // writes none: the last two are for its children.)
+                    live.answers = st.reg.turns.get(&entry.id).copied().or_else(|| match st.log.last_state_of(&entry.id) {
+                        Some(ev) => ev.answers,
+                        None => st.log.cursor_at(to_unix_ms(entry.started_at).max(0) as u64),
+                    });
                     if let Some(minder_id) = st.reg.minder_of(&entry.id).map(|m| m.id.clone())
                         && let Some((last_state, last_seq)) = st.log.last_recorded_of(&entry.id)
                         && (last_state == SubagentLiveState::WaitingApproval
@@ -5803,6 +5813,8 @@ impl Service {
             st.reg.drop_orphan_boxes();
             let ms = MinderStateDisk::from_state(&st);
             let mut reg = st.reg.clone();
+            // (Each live child's turn, as it stands now: `SubagentRegistry::turns`.)
+            reg.turns = st.live.iter().filter_map(|(id, live)| live.answers.map(|answers| (id.clone(), answers))).collect();
             if !st.provisional_ids.is_empty() {
                 reg.entries.retain(|e| !st.provisional_ids.contains(&e.id) || committing_ids.contains(&e.id.as_str()));
                 reg.drop_orphan_boxes();
@@ -9166,6 +9178,45 @@ mod box_tests {
             }
         };
         assert_eq!(ended.answers, Some(7), "its end answers what its turn was given: {ended:?}");
+
+        // What a service writes down for the one that takes over: each child's turn.
+        mock.service.lock().live.get_mut(&worker.id).unwrap().answers = Some(9);
+        mock.service.write_now().await.unwrap();
+        let written: Value = serde_json::from_slice(&std::fs::read(&mock.service.paths.registry).unwrap()).unwrap();
+        assert_eq!(written["turns"]["sa-w"], json!(9), "{}", written["turns"]);
+
+        // Taken over from the registry's word (a child at work logs nothing until it
+        // rests: nothing of it is in the log), and, from a service that wrote none,
+        // by the cursor as it stood when the child was started.
+        for (turns, expected) in [(Some(12u64), Some(12u64)), (None, Some(3))] {
+            let mut st = mock.service.lock();
+            st.live.clear();
+            st.sessions.clear();
+            st.reg.entries.clear();
+            st.reg.turns.clear();
+            st.log = olo_rex_link::agents::SubagentEventLog::with_start_seq(0);
+            drop(st);
+            // (Three events of others, then the child started, then one more.)
+            let other = test_entry("sa-o", "other");
+            for i in 0..3 {
+                mock.service.record(mock.service.event_of(&other, SubagentLiveState::Working, None, format!("w{i}")));
+            }
+            assert_eq!(mock.service.cursor(), 3);
+            tokio::time::sleep(Duration::from_millis(5)).await;
+            let mut started = test_entry("sa-w", "worker");
+            started.started_at = now_unix_ms() as i64;
+            tokio::time::sleep(Duration::from_millis(5)).await;
+            mock.service.record(mock.service.event_of(&other, SubagentLiveState::Idle, None, "later".into()));
+            {
+                let mut st = mock.service.lock();
+                st.reg.register(started.clone());
+                if let Some(turn) = turns {
+                    st.reg.turns.insert(started.id.clone(), turn);
+                }
+            }
+            mock.service.reconcile().await.unwrap();
+            assert_eq!(mock.service.lock().live.get(&started.id).and_then(|l| l.answers), expected, "written: {turns:?}");
+        }
     }
 
     /// A Codex child that runs another model than it was started with is
