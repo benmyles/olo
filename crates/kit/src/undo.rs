@@ -108,6 +108,35 @@ impl<C> History<C> {
         }
     }
 
+    /// A step taken for `purpose` (Undo's off the undo list, Redo's off the
+    /// redo list) that couldn't be done, or the part of it that wasn't:
+    /// back where it was taken from, the next to try again. (Dropped, the
+    /// same command then took back an older step with no word.)
+    pub fn put_back(&mut self, purpose: Purpose, name: impl Into<String>, change: C) {
+        let step = Step { name: name.into(), change, key: None, at: Instant::now() };
+        match purpose {
+            Purpose::Undo => self.undo.push(step),
+            Purpose::Redo => self.redo.push(step),
+            Purpose::Do => {}
+        }
+    }
+
+    /// Only the steps `keep` says can still be taken back (or done again):
+    /// what the rest would act on is gone.
+    pub fn retain(&mut self, mut keep: impl FnMut(&C) -> bool) {
+        self.undo.retain(|s| keep(&s.change));
+        self.redo.retain(|s| keep(&s.change));
+    }
+
+    /// The step Undo takes back next, and the one Redo does again.
+    pub fn next_undo(&self) -> Option<&Step<C>> {
+        self.undo.last()
+    }
+
+    pub fn next_redo(&self) -> Option<&Step<C>> {
+        self.redo.last()
+    }
+
     /// The step to undo next, taken off.
     pub fn take_undo(&mut self) -> Option<Step<C>> {
         self.undo.pop()

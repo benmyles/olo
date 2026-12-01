@@ -382,6 +382,22 @@ impl Cell<'_> {
         self.texts.push(text);
     }
 
+    /// A file's name in `font` and `color`: too long, it is cut in its
+    /// middle, so what tells two long names apart stays — the number a
+    /// second one of the same name got, the extension ("MMMM…MM 2.txt",
+    /// not "MMMMMMM…" twice).
+    pub fn name_with(&mut self, g: &mut Painter, text: impl Into<SharedString>, font: Font, color: Hsla) {
+        let text = text.into();
+        let inset = px(m::CELL_INSET);
+        let x = match self.align {
+            style::Align::Left => self.bounds.left() + inset,
+            style::Align::Center => self.bounds.center().x,
+            style::Align::Right => self.bounds.right() - inset,
+        };
+        style::label_fit_middle(g, x, self.bounds.center().y, self.align, text.clone(), style::PLAIN_SIZE, font, color, self.bounds.size.width - inset * 2.0);
+        self.texts.push(text);
+    }
+
     /// A 16-point icon at its left (`icon`, else `fallback`), then its
     /// text: an app's or a file's name.
     pub fn icon_text(&mut self, g: &mut Painter, icon: &str, fallback: &str, text: impl Into<SharedString>) {

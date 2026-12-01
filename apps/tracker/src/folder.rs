@@ -327,6 +327,8 @@ pub enum FolderMsg {
     Reload(bool),
     /// These, selected (as their listing brings them in).
     Select(Vec<PathBuf>),
+    /// An Empty Trash chosen here left something: said over this window.
+    Leftovers(crate::ops::Leftovers),
     /// Opened from this folder's window: Back goes there.
     CameFrom(PathBuf),
     /// Goes to a folder in this window (a link opened here found one:
@@ -2892,7 +2894,7 @@ impl FolderWin {
                     job(ops::Kind::Restore, items, self.id);
                 }
             }
-            "empty-trash" => crate::confirm_empty_trash(cx),
+            "empty-trash" => crate::confirm_empty_trash(cx, self.id),
             "cut" | "copy" => {
                 // As file managers copy files, so they paste into Chrome,
                 // Slack, GTK's and Qt's apps and other file managers too.
@@ -3130,7 +3132,7 @@ pub fn name_cell(cell: &mut Cell, g: &mut Painter, e: &Entry, text: bool) {
     cell.bounds = rest;
     if text {
         let color = cell.text_color;
-        cell.text_with(g, e.shown().name.clone(), items::name_font(e.is_link), color);
+        cell.name_with(g, e.shown().name.clone(), items::name_font(e.is_link), color);
     } else {
         cell.say(e.shown().name.clone());
     }
@@ -3244,6 +3246,7 @@ impl View for FolderWin {
                 }
             }
             FolderMsg::Select(paths) => self.select_paths(&paths),
+            FolderMsg::Leftovers(left) => crate::say_leftovers(cx, left),
             FolderMsg::CameFrom(from) => self.came_from(from),
             FolderMsg::GoTo(path) => self.go_to(path, None, cx),
             FolderMsg::Refresh => {}

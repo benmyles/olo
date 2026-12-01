@@ -82,6 +82,8 @@ pub enum DesktopMsg {
     Changed(Arc<Vec<watch::Change>>),
     Reload,
     Select(Vec<PathBuf>),
+    /// An Empty Trash chosen here left something: said over the desktop.
+    Leftovers(crate::ops::Leftovers),
     /// `from` is `to` now: its icon's place goes with it.
     Renamed(Vec<(PathBuf, PathBuf)>),
     /// Icons back where they were (Undo, Redo).
@@ -538,7 +540,7 @@ impl Desktop {
                     Err(e) => self.error(olo_kit::tr!("Couldn't create a folder: {}", e), cx),
                 }
             }
-            "empty-trash" => crate::confirm_empty_trash(cx),
+            "empty-trash" => crate::confirm_empty_trash(cx, self.id),
             "undo" => to_hub(ToHub::UndoRedo(false, Some(self.id))),
             "redo" => to_hub(ToHub::UndoRedo(true, Some(self.id))),
             "terminal" => fs::open_in_terminal(&desktop_dir()),
@@ -794,6 +796,7 @@ impl View for Desktop {
             }
             DesktopMsg::Reload => self.reload(),
             DesktopMsg::Select(paths) => self.select_paths(&paths),
+            DesktopMsg::Leftovers(left) => crate::say_leftovers(cx, left),
             DesktopMsg::Renamed(pairs) => {
                 for (from, to) in &pairs {
                     self.renamed(from, to);

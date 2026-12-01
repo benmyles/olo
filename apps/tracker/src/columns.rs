@@ -509,7 +509,9 @@ impl FolderWin {
         let x = icon.right() + px(m::MARK_GAP);
         let right = r.right() - px(if e.is_dir { DISCLOSURE_ROOM } else { m::CELL_INSET });
         if !(active && self.editing.as_ref().is_some_and(|r| r.path == e.path)) {
-            style::label_fit(g, x, r.center().y, Align::Left, e.label().to_owned(), style::PLAIN_SIZE, items::name_font(e.is_link), text_color, (right - x).max(px(0.0)));
+            // (Cut in its middle: the number and the extension that tell
+            // two long names apart stay.)
+            style::label_fit_middle(g, x, r.center().y, Align::Left, e.label().to_owned(), style::PLAIN_SIZE, items::name_font(e.is_link), text_color, (right - x).max(px(0.0)));
         }
         // Something dragged over it that would go into it.
         if self.dropping == Some((k, Some(i))) {

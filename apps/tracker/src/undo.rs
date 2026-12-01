@@ -58,6 +58,56 @@ impl Change {
         })
     }
 
+    /// What of this step is still to take back, after its inverse `did`
+    /// what it did (a job's `Outcome::moved`: from, to): the items it
+    /// didn't move that are still where the step left them. A step that
+    /// was refused (something else has the name now) is whole again, to be
+    /// tried once the name is free; an item that is gone — moved away,
+    /// emptied from the Trash — is no longer part of it.
+    pub fn left_after(&self, did: &[(PathBuf, PathBuf)]) -> Change {
+        let waits = |at: &PathBuf| !did.iter().any(|(from, _)| from == at) && (crate::fs::is_remote(at) || std::fs::symlink_metadata(at).is_ok());
+        match self {
+            Change::Moved(pairs) => Change::Moved(pairs.iter().filter(|(_, to)| waits(to)).cloned().collect()),
+            Change::Trashed(pairs) => Change::Trashed(pairs.iter().filter(|(_, at)| waits(at)).cloned().collect()),
+            Change::Restored(pairs) => Change::Restored(pairs.iter().filter(|(_, to)| waits(to)).cloned().collect()),
+            Change::Made(paths) => Change::Made(paths.iter().filter(|p| waits(p)).cloned().collect()),
+            Change::Placed(_) => Change::Placed(Default::default()),
+        }
+    }
+
+    /// Whether a step that put things in the Trash can still bring any of
+    /// them back (the Trash was emptied: one that can't is no step any
+    /// more). Every other kind of step: yes.
+    pub fn still_in_the_trash(&self) -> bool {
+        match self {
+            Change::Trashed(pairs) => pairs.iter().take(8).any(|(_, at)| std::fs::symlink_metadata(at).is_ok()),
+            _ => true,
+        }
+    }
+
+    /// What Edit ▸ Undo says after the step's name, so the person sees
+    /// which one it takes back: the item's name, or how many items
+    /// ("Undo Move “notes 3.txt”", "Undo Move (20 items)").
+    pub fn what(&self) -> String {
+        let leaf = |p: &PathBuf| olo_kit::tr!("“{}”", crate::fs::leaf_name(p)).to_string();
+        let many = |n: usize| format!("({})", olo_kit::words::count(n as u64, "1 item", "{n} items"));
+        match self {
+            Change::Moved(pairs) | Change::Restored(pairs) => match pairs.as_slice() {
+                [(_, to)] => leaf(to),
+                more => many(more.len()),
+            },
+            Change::Trashed(pairs) => match pairs.as_slice() {
+                [(from, _)] => leaf(from),
+                more => many(more.len()),
+            },
+            Change::Made(paths) => match paths.as_slice() {
+                [one] => leaf(one),
+                more => many(more.len()),
+            },
+            Change::Placed(_) => String::new(),
+        }
+    }
+
     /// Icons' places the other way round: what putting them back did.
     pub fn swapped(moved: &crate::desktop::Placed) -> Change {
         Change::Placed(moved.iter().map(|(k, before, after)| (k.clone(), *after, *before)).collect())
@@ -124,6 +174,50 @@ mod tests {
         let _ = sfs::remove_dir_all(&d);
         sfs::create_dir_all(&d).unwrap();
         d
+    }
+
+    /// An Undo that is refused — something else has the item's old name
+    /// now — keeps its step: once the name is free the same Undo puts the
+    /// item back, and an older step is never taken back in its place. (The
+    /// refused step went without a word, and the next ⌘Z moved twenty files
+    /// of an older move instead: QA 020.)
+    #[test]
+    fn a_refused_undo_keeps_its_step() {
+        let d = dir("refused");
+        for sub in ["a", "b"] {
+            sfs::create_dir_all(d.join(sub)).unwrap();
+        }
+        sfs::write(d.join("a/old.txt"), "old").unwrap();
+        sfs::write(d.join("a/notes.txt"), "notes").unwrap();
+        let mut h = History::default();
+        for name in ["old.txt", "notes.txt"] {
+            let o = run(Kind::Move, vec![d.join("a").join(name)], Some(d.join("b")), Vec::new());
+            h.done(name_of(Kind::Move), Change::of(Kind::Move, &o).unwrap());
+        }
+        // (Something new where notes.txt was: its Undo is refused.)
+        sfs::write(d.join("a/notes.txt"), "newer").unwrap();
+        let undo = |h: &mut History<Change>| {
+            let step = h.take_undo().expect("a step");
+            let (kind, sources, targets) = step.change.inverse().expect("a job");
+            let o = run(kind, sources, None, targets);
+            let left = step.change.left_after(&o.moved);
+            if !left.is_empty() {
+                h.put_back(Purpose::Undo, step.name.clone(), left);
+            }
+            if let Some(change) = Change::of(kind, &o) {
+                h.record(Purpose::Undo, step.name, change);
+            }
+            o
+        };
+        assert!(undo(&mut h).error.is_some(), "refused: nothing is replaced");
+        assert_eq!(h.next_undo().map(|s| s.change.what()).as_deref(), Some("“notes.txt”"), "the same step is still the next, and named");
+        assert!(d.join("b/old.txt").exists(), "the older move is untouched");
+        // (The name freed: the same Undo puts it back.)
+        sfs::remove_file(d.join("a/notes.txt")).unwrap();
+        assert!(undo(&mut h).error.is_none());
+        assert_eq!(sfs::read_to_string(d.join("a/notes.txt")).unwrap(), "notes");
+        assert_eq!(h.next_undo().map(|s| s.change.what()).as_deref(), Some("“old.txt”"), "then the older one");
+        let _ = sfs::remove_dir_all(&d);
     }
 
     /// A move of many files undone puts each back where it was, and redone

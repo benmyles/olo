@@ -382,11 +382,44 @@ pub fn open_with(cmd: &str, entries: &[Entry]) {
     });
 }
 
-/// Empty Trash, asked over the window it was chosen in.
-pub fn confirm_empty_trash(cx: &mut WindowCx) {
-    let _ = open_alert(cx, "Empty Trash", "trash-full", "Are you sure you want to permanently remove all items from the Trash?", &["Cancel", "Empty Trash"], |choice, _| {
+/// Empty Trash, asked over the window it was chosen in (`origin`: what it
+/// couldn't remove is said over that window too).
+pub fn confirm_empty_trash(cx: &mut WindowCx, origin: u64) {
+    let _ = open_alert(cx, "Empty Trash", "trash-full", "Are you sure you want to permanently remove all items from the Trash?", &["Cancel", "Empty Trash"], move |choice, _| {
         if *choice == Some(1) {
-            to_hub(ToHub::Job { kind: ops::Kind::EmptyTrash, sources: Vec::new(), dest: None, origin: None });
+            to_hub(ToHub::Job { kind: ops::Kind::EmptyTrash, sources: Vec::new(), dest: None, origin: Some(origin) });
+        }
+    });
+}
+
+/// The buttons of the alert that says what an emptying left: OK, and
+/// before it Show Folder where something couldn't be put back (the folder
+/// it is in, which the Trash doesn't show).
+fn leftovers_buttons(left: &ops::Leftovers) -> &'static [&'static str] {
+    if left.show.is_some() { &["Show Folder", "OK"] } else { &["OK"] }
+}
+
+/// What an emptying couldn't remove (or a move couldn't let go of), said
+/// where the person is looking: a warning alert over the window it was
+/// chosen in. (It was a
+/// notification: from the app in front that is filed as read, with no
+/// banner, so nobody saw it — QA 028.)
+pub fn say_leftovers(cx: &mut WindowCx, left: ops::Leftovers) {
+    let show = left.show.clone();
+    let _ = open_alert(cx, left.title, "warning", &left.message, leftovers_buttons(&left), move |choice, _| {
+        if let (Some(0), Some(dir)) = (choice, &show) {
+            to_hub(ToHub::Open { path: dir.clone(), from: None });
+        }
+    });
+}
+
+/// [`say_leftovers`] where the window it was chosen in is gone: the
+/// program's own alert.
+fn say_leftovers_alone(left: ops::Leftovers) {
+    let show = left.show.clone();
+    let _ = open_app_alert(left.title, "warning", &left.message, leftovers_buttons(&left), move |choice| {
+        if let (Some(0), Some(dir)) = (choice, &show) {
+            to_hub(ToHub::Open { path: dir.clone(), from: None });
         }
     });
 }
@@ -726,6 +759,9 @@ struct Hub {
     /// outcome becomes a step (what to call it, and why it runs).
     history: undo::History<undo::Change>,
     recording: HashMap<u64, (String, undo::Purpose)>,
+    /// The step each Undo's (or Redo's) job is taking back: what of it the
+    /// job doesn't manage stays the next to try (`Change::left_after`).
+    undoing: HashMap<u64, undo::Change>,
     status: Option<WindowHandle<StatusWin>>,
     /// Passwords to keep in Passwords once their job has worked, by job.
     keep_password: HashMap<u64, String>,
@@ -1234,7 +1270,10 @@ impl Hub {
         let Some(step) = step else { return };
         let purpose = if redo { undo::Purpose::Redo } else { undo::Purpose::Undo };
         match step.change.inverse() {
-            Some((kind, sources, targets)) => self.run_job(kind, sources, None, targets, origin, Some((step.name, purpose))),
+            Some((kind, sources, targets)) => {
+                self.undoing.insert(self.next_job, step.change.clone());
+                self.run_job(kind, sources, None, targets, origin, Some((step.name, purpose)));
+            }
             // Desktop icons: back where they were, at once.
             None => {
                 if let undo::Change::Placed(moved) = &step.change {
@@ -1261,7 +1300,12 @@ impl Hub {
     /// The windows' menus again (Undo's name changed).
     fn refresh_menus(&mut self) {
         let h = &self.history;
-        *shared().undo.lock().unwrap_or_else(|e| e.into_inner()) = [(h.undo_label(), h.can_undo()), (h.redo_label(), h.can_redo())];
+        // (Each says which step it takes: "Undo Move “notes 3.txt”".)
+        let said = |label: String, step: Option<&olo_kit::undo::Step<undo::Change>>| match step.map(|s| s.change.what()).filter(|w| !w.is_empty()) {
+            Some(what) => format!("{label} {what}"),
+            None => label,
+        };
+        *shared().undo.lock().unwrap_or_else(|e| e.into_inner()) = [(said(h.undo_label(), h.next_undo()), h.can_undo()), (said(h.redo_label(), h.next_redo()), h.can_redo())];
         self.refresh();
     }
 
@@ -1374,13 +1418,25 @@ impl Hub {
         self.share_jobs();
         // What it did, for Undo (or Redo): some of it, if it stopped part
         // way. A desktop icon moved back by an undone rename keeps its place.
-        if let Some((name, purpose)) = self.recording.remove(&id)
-            && let Some(change) = undo::Change::of(job.kind, &outcome)
-        {
-            if let (undo::Change::Moved(pairs), Some(d)) = (&change, self.desktop()) {
-                d.messenger().send(DesktopMsg::Renamed(pairs.clone()));
+        let undoing = self.undoing.remove(&id);
+        if let Some((name, purpose)) = self.recording.remove(&id) {
+            // (What an Undo or a Redo didn't take back and still could —
+            // refused, stopped, part of it failed — stays the next to try:
+            // dropped, the same ⌘Z took back an older step instead.)
+            if let Some(left) = undoing.map(|step| step.left_after(&outcome.moved)).filter(|left| !left.is_empty()) {
+                self.history.put_back(purpose, name.clone(), left);
             }
-            self.history.record(purpose, name, change);
+            if let Some(change) = undo::Change::of(job.kind, &outcome) {
+                if let (undo::Change::Moved(pairs), Some(d)) = (&change, self.desktop()) {
+                    d.messenger().send(DesktopMsg::Renamed(pairs.clone()));
+                }
+                self.history.record(purpose, name, change);
+            }
+        }
+        // (The Trash emptied: a step that put things there can't bring
+        // them back, so it is no step any more.)
+        if job.kind == ops::Kind::EmptyTrash {
+            self.history.retain(undo::Change::still_in_the_trash);
         }
         self.refresh_menus();
         self.reload_all();
@@ -1390,13 +1446,22 @@ impl Hub {
         {
             f.messenger().send(FolderMsg::Select(outcome.created.clone()));
         }
-        // What an emptying couldn't remove stayed in the Trash, and why: one
-        // plain line, always (it is no failure, and the person should know
-        // before they try again). It is the emptying's only note: a second,
-        // "Finished emptying the Trash", says nothing more.
+        // What an emptying couldn't remove stayed in the Trash, and why: a
+        // warning alert over the window it was asked in, always (it is no
+        // failure, and the person should know before they try again). It
+        // is the emptying's only word: a note, "Finished emptying the
+        // Trash", would say nothing more.
         let stayed = outcome.stayed.clone();
-        if let Some(stayed) = &stayed {
-            self.notes.show(None, Note::new(stayed));
+        if let Some(left) = stayed.clone() {
+            match origin.and_then(|k| self.windows.iter().find(|s| s.id == k)).map(|s| &s.win) {
+                Some(Win::Folder(f)) => {
+                    f.messenger().send(FolderMsg::Leftovers(left));
+                }
+                Some(Win::Desktop(d)) => {
+                    d.messenger().send(DesktopMsg::Leftovers(left));
+                }
+                _ => say_leftovers_alone(left),
+            }
         }
         // A long job may have been left to run in the background: say it's
         // done.
@@ -1687,6 +1752,15 @@ fn main() {
     olo_preview::audio::set_identity("Tracker", "olo-tracker");
     olo_kit::run(APP_ID, move |app| {
         instance::listen(APP_ID, olo_kit::proxy());
+        // (What an emptying that never finished left hidden in the Trash —
+        // Tracker killed, the power gone — is put back as this one starts:
+        // off the window thread, and seen by whoever watches the Trash.)
+        let _ = std::thread::Builder::new().name("trash-recover".into()).spawn(|| {
+            let back = ops::recover_trash(&fs::trash_dir());
+            if back > 0 {
+                tracing::info!("tracker: {back} items an emptying cut short left are back in the Trash");
+            }
+        });
         workspaces::follow();
         thumbs::init(olo_kit::proxy());
         let watcher = watch::Watcher::new(|changes| to_hub(ToHub::Changed(changes)));
@@ -1711,6 +1785,7 @@ fn main() {
             next_job: 1,
             history: undo::History::default(),
             recording: HashMap::new(),
+            undoing: HashMap::new(),
             status: None,
             go_to: None,
             keep_password: HashMap::new(),

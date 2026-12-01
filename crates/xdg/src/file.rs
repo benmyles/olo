@@ -1,11 +1,146 @@
-//! A rename that never goes over anything: the file that is there stays.
+//! A rename that never goes over anything: the file that is there stays;
+//! and the one way into a folder of the person's own that its mode keeps
+//! them out of ([`OwnFolder`]).
 
 use std::{
     fs::{self, File},
     io,
-    os::unix::ffi::OsStrExt as _,
+    os::{
+        fd::{AsRawFd as _, FromRawFd as _, OwnedFd, RawFd},
+        unix::ffi::OsStrExt as _,
+    },
     path::Path,
 };
+
+/// A folder of the person's own, held by a descriptor that needs no
+/// permission on it: what removes, empties or moves a folder whose mode
+/// keeps even its owner out (`0555`: nothing in it can be removed, and it
+/// can't go to another parent; `0000`: it can't be listed either).
+///
+/// It is opened `O_PATH | O_NOFOLLOW | O_DIRECTORY`, so never through a
+/// link and never anything but a folder, and only where it is the
+/// person's (`st_uid`, checked on the descriptor: another user's is
+/// refused with [`NotYours`]). The owner's bits it needs are added on that
+/// inode ([`OwnFolder::allow`]), wherever its name goes meanwhile, and its
+/// own mode is put back by [`OwnFolder::restore`] where it survives.
+#[derive(Debug)]
+pub struct OwnFolder {
+    fd: OwnedFd,
+    mode: u32,
+}
+
+/// Why [`OwnFolder`] refuses a folder: it is another user's.
+#[derive(Debug)]
+pub struct NotYours;
+
+impl std::fmt::Display for NotYours {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("not yours")
+    }
+}
+
+impl std::error::Error for NotYours {}
+
+impl OwnFolder {
+    /// The folder at `path`.
+    pub fn open(path: &Path) -> io::Result<OwnFolder> {
+        OwnFolder::open_at(libc::AT_FDCWD, &cstr(path.as_os_str())?)
+    }
+
+    /// The folder `name` in `dir` (a directory's descriptor): `ENOTDIR`
+    /// where it is anything else (a link too), [`NotYours`] where it is
+    /// another user's.
+    pub fn open_at(dir: RawFd, name: &std::ffi::CStr) -> io::Result<OwnFolder> {
+        // SAFETY: `name` is NUL-terminated and outlives the call.
+        let raw = unsafe { libc::openat(dir, name.as_ptr(), libc::O_PATH | libc::O_NOFOLLOW | libc::O_DIRECTORY | libc::O_CLOEXEC) };
+        if raw < 0 {
+            return Err(io::Error::last_os_error());
+        }
+        // SAFETY: just opened, and owned here.
+        let fd = unsafe { OwnedFd::from_raw_fd(raw) };
+        // SAFETY: a plain old type, written by the call.
+        let mut st: libc::stat = unsafe { std::mem::zeroed() };
+        // SAFETY: `fd` is open; `st` is ours.
+        if unsafe { libc::fstat(fd.as_raw_fd(), &mut st) } != 0 {
+            return Err(io::Error::last_os_error());
+        }
+        // SAFETY: no arguments, no failure.
+        if st.st_uid != unsafe { libc::geteuid() } {
+            return Err(io::Error::new(io::ErrorKind::PermissionDenied, NotYours));
+        }
+        Ok(OwnFolder { fd, mode: st.st_mode & 0o7777 })
+    }
+
+    /// Its own mode, as it was when opened.
+    pub fn mode(&self) -> u32 {
+        self.mode
+    }
+
+    /// The owner's `bits` (of `0o700`) added where its mode lacks them.
+    pub fn allow(&self, bits: u32) -> io::Result<()> {
+        let bits = bits & 0o700;
+        if self.mode & bits == bits { Ok(()) } else { chmod(self.fd.as_raw_fd(), self.mode | bits) }
+    }
+
+    /// Its own mode again (it survived: a Stop, a failure, a move done).
+    /// Best effort: one already removed has nothing to put back.
+    pub fn restore(&self) {
+        let _ = chmod(self.fd.as_raw_fd(), self.mode);
+    }
+
+    /// Its mode made `mode`: one a walk that never finished left changed,
+    /// put back from what was kept of it.
+    pub fn set_mode(&self, mode: u32) -> io::Result<()> {
+        chmod(self.fd.as_raw_fd(), mode & 0o7777)
+    }
+
+    /// A descriptor to list it by (it needs the owner's read and search
+    /// bits: [`OwnFolder::allow`] first).
+    pub fn list(&self) -> io::Result<OwnedFd> {
+        // SAFETY: "." is NUL-terminated; the descriptor is open.
+        let raw = unsafe { libc::openat(self.fd.as_raw_fd(), c".".as_ptr(), libc::O_RDONLY | libc::O_DIRECTORY | libc::O_CLOEXEC) };
+        // SAFETY: just opened, and owned here.
+        if raw < 0 { Err(io::Error::last_os_error()) } else { Ok(unsafe { OwnedFd::from_raw_fd(raw) }) }
+    }
+}
+
+/// The mode of what `fd` (an `O_PATH` descriptor, which `fchmod` refuses)
+/// holds: `fchmodat2` with `AT_EMPTY_PATH` (Linux 6.6), else through the
+/// descriptor's name in `/proc`, which names the same inode.
+fn chmod(fd: RawFd, mode: u32) -> io::Result<()> {
+    // SAFETY: an empty NUL-terminated path with `AT_EMPTY_PATH`: `fd` itself.
+    if unsafe { libc::syscall(libc::SYS_fchmodat2, fd, c"".as_ptr(), mode as libc::c_uint, libc::AT_EMPTY_PATH) } == 0 {
+        return Ok(());
+    }
+    let e = io::Error::last_os_error();
+    if !matches!(e.raw_os_error(), Some(libc::ENOSYS | libc::EINVAL | libc::EOPNOTSUPP)) {
+        return Err(e);
+    }
+    let through = std::ffi::CString::new(format!("/proc/self/fd/{fd}")).map_err(|_| e)?;
+    // SAFETY: NUL-terminated, and it outlives the call.
+    if unsafe { libc::chmod(through.as_ptr(), mode as libc::mode_t) } == 0 { Ok(()) } else { Err(io::Error::last_os_error()) }
+}
+
+/// `rename`, and where the kernel refuses it because what is moved is a
+/// folder of the person's own that isn't writable (to go to another parent
+/// its `..` changes, which needs write permission on it: rename(2),
+/// `EACCES`), once more with the owner's write bit added for the rename
+/// alone, its own mode put back after, moved or not. Any other refusal — a
+/// parent that isn't writable, another user's folder — is returned as it
+/// came.
+fn moving_own_folder(dir: RawFd, name: &std::ffi::CStr, rename: impl Fn() -> io::Result<()>) -> io::Result<()> {
+    let refused = match rename() {
+        Err(e) if e.raw_os_error() == Some(libc::EACCES) => e,
+        other => return other,
+    };
+    let Ok(own) = OwnFolder::open_at(dir, name) else { return Err(refused) };
+    if own.mode() & 0o200 != 0 || own.allow(0o200).is_err() {
+        return Err(refused);
+    }
+    let moved = rename();
+    own.restore();
+    moved
+}
 
 /// `from` renamed `to`, never over anything there: `renameat2`'s
 /// `RENAME_NOREPLACE`, so a name taken is `EEXIST` and both are as they were.
@@ -17,12 +152,16 @@ use std::{
 /// lookup that fails for another reason is returned — never taken for a free name —
 /// and nothing is ever removed to make room. Every other error of the rename itself
 /// is the caller's.
+///
+/// A folder of the person's own that isn't writable is moved all the same
+/// ([`moving_own_folder`]): its mode is no reason it can't be put in the
+/// Trash, restored or moved into a folder beside it.
 pub fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
     let (from_c, to_c) = (cstr(from.as_os_str())?, cstr(to.as_os_str())?);
-    match renamed(libc::AT_FDCWD, &from_c, libc::AT_FDCWD, &to_c) {
+    moving_own_folder(libc::AT_FDCWD, &from_c, || match renamed(libc::AT_FDCWD, &from_c, libc::AT_FDCWD, &to_c) {
         Err(e) if cannot_leave_alone(&e) => without_replacing(from, to),
         other => other,
-    }
+    })
 }
 
 /// [`rename_new`] from `name` in `dir` (a directory's descriptor) to `to`: what a
@@ -30,12 +169,11 @@ pub fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
 /// redirect it. Where the file system can't rename without replacing, the same
 /// fallback as [`rename_new`]'s, looking up `to`.
 pub fn rename_new_from(dir: &File, name: &std::ffi::OsStr, to: &Path) -> io::Result<()> {
-    use std::os::fd::AsRawFd as _;
     let (name_c, to_c) = (cstr(name)?, cstr(to.as_os_str())?);
-    match renamed(dir.as_raw_fd(), &name_c, libc::AT_FDCWD, &to_c) {
+    moving_own_folder(dir.as_raw_fd(), &name_c, || match renamed(dir.as_raw_fd(), &name_c, libc::AT_FDCWD, &to_c) {
         Err(e) if cannot_leave_alone(&e) => without_replacing_from(dir, name, to),
         other => other,
-    }
+    })
 }
 
 /// What is done where the file system can't rename without replacing: the name
@@ -51,7 +189,6 @@ fn without_replacing(from: &Path, to: &Path) -> io::Result<()> {
 
 /// [`without_replacing`] for a name in `dir`, the descriptor publishing is by.
 fn without_replacing_from(dir: &File, name: &std::ffi::OsStr, to: &Path) -> io::Result<()> {
-    use std::os::fd::AsRawFd as _;
     let (name, to_c) = (cstr(name)?, cstr(to.as_os_str())?);
     let fd = dir.as_raw_fd();
     give_way(
@@ -202,6 +339,39 @@ mod tests {
         assert_eq!(e.raw_os_error(), Some(libc::EEXIST), "{e}");
         assert_eq!(fs::read(&taken).unwrap(), b"theirs");
         assert_eq!(fs::read(dir.join("moved/child2")).unwrap(), b"ours2", "still staged");
+        let _ = fs::remove_dir_all(&dir);
+    }
+    /// A folder of the person's own that isn't writable goes to another
+    /// parent all the same, by either rename, with its own mode after —
+    /// where it went, and where it couldn't go (the kernel refuses to move a
+    /// folder it can't write `..` in: "Permission denied" was all a person
+    /// got, moving a read-only folder or putting it in the Trash).
+    #[test]
+    fn a_read_only_folder_of_ones_own_is_moved_with_its_mode_kept() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let mode = |p: &Path| fs::symlink_metadata(p).unwrap().permissions().mode() & 0o7777;
+        let dir = fresh("olo-file-own");
+        for (name, bits) in [("ro", 0o555), ("none", 0o000)] {
+            let (from, to) = (dir.join(name), dir.join("into").join(name));
+            fs::create_dir_all(from.join("sub")).unwrap();
+            fs::create_dir_all(dir.join("into")).unwrap();
+            fs::set_permissions(&from, fs::Permissions::from_mode(bits)).unwrap();
+            rename_new(&from, &to).unwrap();
+            assert_eq!(mode(&to), bits, "{name}: its own mode, where it went");
+            // (And back, by a directory's descriptor, as a stage publishes.)
+            rename_new_from(&open_dir(&dir.join("into")), std::ffi::OsStr::new(name), &from).unwrap();
+            assert_eq!(mode(&from), bits, "{name}: its own mode, back");
+            // (Into a parent that isn't writable: refused as it was, and
+            // its mode is still its own.)
+            let shut = dir.join("shut");
+            fs::create_dir_all(&shut).unwrap();
+            fs::set_permissions(&shut, fs::Permissions::from_mode(0o555)).unwrap();
+            let e = rename_new(&from, &shut.join(name)).unwrap_err();
+            assert_eq!(e.raw_os_error(), Some(libc::EACCES), "{e}");
+            assert_eq!(mode(&from), bits, "{name}: its own mode, refused");
+            fs::set_permissions(&shut, fs::Permissions::from_mode(0o755)).unwrap();
+            fs::set_permissions(&from, fs::Permissions::from_mode(0o755)).unwrap();
+        }
         let _ = fs::remove_dir_all(&dir);
     }
 }

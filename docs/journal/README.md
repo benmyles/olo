@@ -4,6 +4,14 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 (images are stored with Git LFS; run `git lfs pull` after cloning).
 `tools/journal_html.py` builds the whole of it as one page to share.
 
+## 2026-12-01
+
+### Tracker: what Empty Trash couldn't remove, in a warning alert
+
+*06:55* — What stayed in the Trash is named in bold, with why in plain words and what couldn't be put back, over the window Empty Trash was chosen in (it was a notification nobody saw). BUG-39.
+
+![Tracker: what Empty Trash couldn't remove, in a warning alert](2026-12-01/065505-tracker-what-empty-trash-couldn-t-remove-in-a-wa.png)
+
 ## 2026-11-30
 
 ### Rex: Activity's Force Close Tab, and why it closed nothing
