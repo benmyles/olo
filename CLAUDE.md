@@ -367,8 +367,17 @@ are universal and non-negotiable:
   (Recently Did, Doing Now, Up Next), a colour progress bar and its todo
   list, drawn on `inotify` (0% CPU at rest). A board is for an agent: a
   command of your own in a child tab (a preview server) gets none.
+- **For now the lead does the bug fixes itself, alone (Ben, 2026-12-01:
+  "please just do all the bug fixes yourself no subagents or reviewers
+  or anything").** Until he says otherwise no builder, QA agent or Codex
+  reviewer is started or resumed, and nothing below about them applies:
+  the lead writes each fix on `main` (one item, one commit, a test that
+  fails before it), checks it as the builder would (below: "What the
+  builder checks before `READY`"), reads its own diff line by line and
+  looks at every picture before committing, pushes, and releases a
+  batch of fixes in the background.
 - **Who does the work: the lead, one builder and one QA agent (Ben,
-  2026-11-30: the pair flow).** Ben: "take a look at how
+  2026-11-30: the pair flow; set aside for now, above).** Ben: "take a look at how
   ~/src/shiftup-v2 works now with just a lead agent pairing with a
   builder and a qa agent + codex reviewer as needed. update this
   project to work the same. however for our builder i want you to use
