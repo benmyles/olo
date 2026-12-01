@@ -475,8 +475,8 @@ A script of {} failed (code {}).
 A setting comes before any [repository].
 [repository] 구역 앞에 설정이 있습니다.
 
-A small program of Olo’s, put on each host by Rex, sends what you type there in order and at once. A host’s own window says whether it has it.
-Rex가 각 호스트에 설치하는 Olo의 작은 프로그램이 입력한 내용을 순서대로 즉시 보냅니다. 호스트 창에서 설치 여부를 확인할 수 있습니다.
+A small program of Olo’s, put on each host by Olo Rex Client, sends what you type there in order and at once. A host’s own window says whether it has it.
+Olo Rex Client가 각 호스트에 설치하는 Olo의 작은 프로그램이 입력한 내용을 순서대로 즉시 보냅니다. 호스트 창에서 설치 여부를 확인할 수 있습니다.
 
 A terminal job that stays busy for a minute or more is lowered too. Turning this off puts back batch scheduling and idle I/O; the nice value stays until the program ends.
 터미널에서 1분 이상 바쁘게 실행된 작업의 우선순위도 낮춥니다. 이 옵션을 끄면 배치 스케줄링과 유휴 I/O는 원래대로 돌아갑니다. 높아진 nice 값은 프로그램이 끝날 때까지 유지됩니다.
@@ -712,8 +712,8 @@ Add an account in Preferences
 Add lunch tomorrow at noon
 내일 정오에 점심 일정 추가
 
-Add one in Rex or in Preferences ▸ Rex.
-Rex 또는 환경설정 ▸ Rex에서 추가하세요.
+Add one in Olo Rex Client or in Preferences ▸ Olo Rex Client.
+Olo Rex Client 또는 환경설정 ▸ Olo Rex Client에서 추가하세요.
 
 Add the one-time code this page shows to your login {}?
 이 페이지의 일회용 코드를 로그인 항목 {}에 추가할까요?
@@ -934,8 +934,8 @@ Allow This Terminal lets it add and change items without asking until Passwords 
 Allow it on the phone
 휴대전화에서 허용
 
-Allow programs on “{}” to sign in with your SSH keys? A terminal there asks, through Rex.
-‘{}’의 프로그램이 내 SSH 키로 로그인하도록 허용할까요? 그곳의 터미널이 Rex를 통해 요청했습니다.
+Allow programs on “{}” to sign in with your SSH keys? A terminal there asks, through Olo Rex Client.
+‘{}’의 프로그램이 내 SSH 키로 로그인하도록 허용할까요? 그곳의 터미널이 Olo Rex Client를 통해 요청했습니다.
 
 Allow {} to add an item to {}?
 {}에서 {}에 항목을 만들도록 허용할까요?
@@ -2023,6 +2023,9 @@ Calling…
 Calls
 통화
 
+Came from:
+원래 위치:
+
 Camera
 카메라
 
@@ -2413,9 +2416,6 @@ other: 알림 {n}개 모두 지우기
 Clear Both Notifications
 알림 2개 모두 지우기
 
-Clear {n} Notifications
-other: 알림 {n}개 지우기
-
 Clear Browsing Data
 인터넷 사용 기록 삭제
 
@@ -2433,6 +2433,9 @@ Clear copied secrets after:
 
 Clear sky
 맑음
+
+Clear {n} Notifications
+other: 알림 {n}개 지우기
 
 Cleared
 지운 알림
@@ -2701,8 +2704,8 @@ Connect Remote Host…
 Connect automatically when you put them in near this computer
 이 컴퓨터 근처에서 착용하면 자동 연결
 
-Connect when Rex starts
-Rex 시작 시 연결
+Connect when Olo Rex Client starts
+Olo Rex Client 시작 시 연결
 
 Connect with a Token…
 토큰으로 연결…
@@ -2985,15 +2988,6 @@ Couldn’t change this vault in 1Password. {}
 
 Couldn’t clone
 복제할 수 없음
-
-“{}” may have closed: Rex couldn’t confirm it.
-‘{}’이(가) 닫혔을 수 있습니다: Rex가 확인하지 못했습니다.
-
-“{}” wasn’t closed: the list changed since you opened the menu. Try again.
-‘{}’이(가) 닫히지 않았습니다: 메뉴를 연 뒤 목록이 바뀌었습니다. 다시 시도하세요.
-
-“{}” wasn’t closed: {}.
-‘{}’이(가) 닫히지 않았습니다: {}.
 
 Couldn’t copy the file from the host.
 호스트에서 파일을 복사할 수 없습니다.
@@ -3384,6 +3378,9 @@ Deleted the vault “{}” and its {} items.
 
 Deleted the vault “{}”.
 ‘{}’ 금고를 삭제했습니다.
+
+Deleted:
+삭제한 날짜:
 
 Delete…
 삭제…
@@ -6373,8 +6370,8 @@ Lists
 Live
 라이브
 
-Live blocked, error, and working coding agents and open sessions across Rex.
-Rex의 대기 중, 오류, 작업 중인 코딩 에이전트와 열린 세션을 실시간으로 보여줍니다.
+Live blocked, error, and working coding agents and open sessions across Olo Rex Client.
+Olo Rex Client의 대기 중, 오류, 작업 중인 코딩 에이전트와 열린 세션을 실시간으로 보여줍니다.
 
 Load
 부하
@@ -7294,6 +7291,9 @@ New Partition Table…
 New Screen
 새 화면
 
+New Screenshot
+새 스크린샷
+
 New Section
 새 섹션
 
@@ -7356,9 +7356,6 @@ New ones go in
 
 New ones go in:
 새 항목의 위치:
-
-New Screenshot
-새 스크린샷
 
 New shells can't start until it's running again.
 다시 실행되기 전에는 새 셸을 시작할 수 없습니다.
@@ -7984,17 +7981,11 @@ Nothing more today
 Nothing new
 새 항목 없음
 
-Nothing to undo
-실행 취소할 항목 없음
-
-Nothing was cleared
-지워진 항목 없음
-
 Nothing new to learn
 새로 학습할 내용 없음
 
-Nothing on this computer is granted to “{}”. To grant it something, see Preferences ▸ Rex.
-‘{}’에 허용된 이 컴퓨터의 권한이 없습니다. 권한을 부여하려면 환경설정 ▸ Rex에서 설정하세요.
+Nothing on this computer is granted to “{}”. To grant it something, see Preferences ▸ Olo Rex Client.
+‘{}’에 허용된 이 컴퓨터의 권한이 없습니다. 권한을 부여하려면 환경설정 ▸ Olo Rex Client에서 설정하세요.
 
 Nothing on {} is changed yet.
 {}에서 아직 변경된 내용은 없습니다.
@@ -8032,8 +8023,14 @@ Nothing to show yet
 Nothing to tune for its driver ({}) yet.
 아직 이 드라이버({})에 조정할 항목이 없습니다.
 
+Nothing to undo
+실행 취소할 항목 없음
+
 Nothing was changed on {}.
 {}에서 변경된 내용이 없습니다.
+
+Nothing was cleared
+지워진 항목 없음
 
 Notification
 알림
@@ -8164,6 +8161,45 @@ Olo 설치 프로그램
 Olo Integration
 Olo 연동
 
+Olo Rex Client
+Olo Rex Client
+
+Olo Rex Client Settings…
+Olo Rex Client 설정…
+
+Olo Rex Client adds these entries to {} as {}:
+Olo Rex Client가 {1} 권한으로 {0}에 다음 항목을 추가합니다:
+
+Olo Rex Client changes {} as {}:
+Olo Rex Client가 {1} 권한으로 {0}을(를) 변경합니다:
+
+Olo Rex Client knows no host reached over SSH. Add one in Olo Rex Client, or in Preferences ▸ Olo Rex Client.
+SSH로 연결하는 호스트가 등록되어 있지 않습니다. Olo Rex Client 또는 환경설정 ▸ Olo Rex Client에서 추가하세요.
+
+Olo Rex Client needs an address to connect.
+연결하려면 주소가 필요합니다.
+
+Olo Rex Client picks a free port on this computer; the Ports list shows it.
+Olo Rex Client가 이 컴퓨터의 빈 포트를 자동으로 선택하며 포트 목록에 표시됩니다.
+
+Olo Rex Client removes these as {}:
+Olo Rex Client가 {} 권한으로 다음 항목을 제거합니다:
+
+Olo Rex Client runs this as {}:
+Olo Rex Client가 {} 권한으로 다음 명령을 실행합니다:
+
+Olo Rex Client sets these as {}:
+Olo Rex Client가 {} 권한으로 다음 항목을 설정합니다:
+
+Olo Rex Client signs in as {} with an SSH key from Olo Passwords, and changes nothing until that works.
+Olo Rex Client가 Olo Passwords의 SSH 키로 {} 계정에 로그인하며, 연결에 성공하기 전에는 아무것도 변경하지 않습니다.
+
+Olo Rex Client signs in as {}@{}, as it will to connect.
+Olo Rex Client가 연결할 때와 같이 {}@{} 계정으로 로그인합니다.
+
+Olo Rex Client: Agents & Sessions
+Olo Rex Client: 에이전트 및 세션
+
 Olo doesn’t have {} app on this computer: give its client’s ID and secret (Google Cloud ▸ its Olo project ▸ Clients), or Cancel and Add a Google Account… to have the agent do it.
 이 컴퓨터에는 {}용 Olo 앱이 없습니다. Google Cloud ▸ 해당 Olo 프로젝트 ▸ 클라이언트에서 클라이언트 ID와 비밀 키를 입력하거나, 취소한 뒤 ‘Google 계정 추가…’를 선택하면 에이전트가 설정합니다.
 
@@ -8218,8 +8254,8 @@ Olo's own palm model, made from {} touches of real hands (Preferences ▸ Touchp
 Olo's releases couldn't be listed: {}
 Olo 릴리스 목록을 불러올 수 없습니다: {}
 
-Olo’s bridge is on “{}”, with nothing granted to it. To grant it something, see Preferences ▸ Rex.
-‘{}’에 Olo 브리지가 설치되어 있지만 허용된 권한이 없습니다. 권한을 부여하려면 환경설정 ▸ Rex에서 설정하세요.
+Olo’s bridge is on “{}”, with nothing granted to it. To grant it something, see Preferences ▸ Olo Rex Client.
+‘{}’에 Olo 브리지가 설치되어 있지만 허용된 권한이 없습니다. 권한을 부여하려면 환경설정 ▸ Olo Rex Client에서 설정하세요.
 
 Olo’s bridge is on “{}”.
 ‘{}’에 Olo 브리지가 설치되어 있습니다.
@@ -8257,8 +8293,8 @@ Olo’s typing helper is being added to “{}”…
 Olo’s typing helper is on “{}”.
 ‘{}’에 Olo 입력 도우미가 설치되어 있습니다.
 
-Olo’s typing helper is turned off. To use it, turn it on in Preferences ▸ Rex.
-Olo 입력 도우미가 꺼져 있습니다. 사용하려면 환경설정 ▸ Rex에서 켜세요.
+Olo’s typing helper is turned off. To use it, turn it on in Preferences ▸ Olo Rex Client.
+Olo 입력 도우미가 꺼져 있습니다. 사용하려면 환경설정 ▸ Olo Rex Client에서 켜세요.
 
 Olo’s typing helper isn’t on “{}”.
 ‘{}’에 Olo 입력 도우미가 설치되어 있지 않습니다.
@@ -8461,6 +8497,9 @@ Olo Doctor 열기
 Open Olo Doctor…
 Olo Doctor 열기…
 
+Open Olo Rex Client Preferences
+Olo Rex Client 환경설정 열기
+
 Open Parent
 상위 폴더 열기
 
@@ -8472,9 +8511,6 @@ Open Power
 
 Open Pull Request #{}
 풀 리퀘스트 #{} 열기
-
-Open Rex Preferences
-Rex 환경설정 열기
 
 Open Saved Group
 저장한 그룹 열기
@@ -8521,8 +8557,8 @@ Google Drive에서 열기
 Open in New Window
 새 창에서 열기
 
-Open in Rex
-Rex에서 열기
+Open in Olo Rex Client
+Olo Rex Client에서 열기
 
 Open in Terminal
 Terminal에서 열기
@@ -9310,8 +9346,8 @@ Programs Using the {}
 Programs on that host can then use them, until Passwords locks or for 10 minutes after the last. The keys themselves stay here.
 그러면 Passwords가 잠기거나 마지막 사용 후 10분이 지날 때까지 그 호스트의 프로그램이 이 키를 사용할 수 있습니다. 키 자체는 이 컴퓨터에 남습니다.
 
-Programs on “{}” may use this computer through Rex, as its permissions say (Preferences ▸ Rex).
-‘{}’의 프로그램이 허용된 권한에 따라 Rex를 통해 이 컴퓨터를 사용할 수 있습니다(환경설정 ▸ Rex).
+Programs on “{}” may use this computer through Olo Rex Client, as its permissions say (Preferences ▸ Olo Rex Client).
+‘{}’의 프로그램이 허용된 권한에 따라 Olo Rex Client를 통해 이 컴퓨터를 사용할 수 있습니다(환경설정 ▸ Olo Rex Client).
 
 Programs’ Secrets
 프로그램의 비밀 정보
@@ -10060,53 +10096,17 @@ Rex 서버
 Rex Server on {}
 {}의 Rex 서버
 
-Rex Settings…
-Rex 설정…
-
-Rex adds these entries to {} as {}:
-Rex가 {1} 권한으로 {0}에 다음 항목을 추가합니다:
-
 Rex and Olo on this host.
 이 호스트의 Rex와 Olo.
 
 Rex and Olo there:
 그 호스트의 Rex와 Olo:
 
-Rex changes {} as {}:
-Rex가 {1} 권한으로 {0}을(를) 변경합니다:
-
 Rex isn’t installed
 Rex가 설치되지 않음
 
-Rex knows no host reached over SSH. Add one in Rex, or in Preferences ▸ Rex.
-SSH로 연결하는 호스트가 등록되어 있지 않습니다. Rex 또는 환경설정 ▸ Rex에서 추가하세요.
-
-Rex needs an address to connect.
-연결하려면 주소가 필요합니다.
-
-Rex picks a free port on this computer; the Ports list shows it.
-Rex가 이 컴퓨터의 빈 포트를 자동으로 선택하며 포트 목록에 표시됩니다.
-
-Rex removes these as {}:
-Rex가 {} 권한으로 다음 항목을 제거합니다:
-
-Rex runs this as {}:
-Rex가 {} 권한으로 다음 명령을 실행합니다:
-
 Rex server
 Rex 서버
-
-Rex sets these as {}:
-Rex가 {} 권한으로 다음 항목을 설정합니다:
-
-Rex signs in as {} with an SSH key from Olo Passwords, and changes nothing until that works.
-Rex가 Olo Passwords의 SSH 키로 {} 계정에 로그인하며, 연결에 성공하기 전에는 아무것도 변경하지 않습니다.
-
-Rex signs in as {}@{}, as it will to connect.
-Rex가 연결할 때와 같이 {}@{} 계정으로 로그인합니다.
-
-Rex: Agents & Sessions
-Rex: 에이전트 및 세션
 
 Rex’s own server. It can’t be disconnected or removed.
 Rex 자체 서버입니다. 연결을 끊거나 제거할 수 없습니다.
@@ -12688,8 +12688,8 @@ To the next display
 To the previous display
 이전 디스플레이로
 
-To use it, turn on Olo’s typing helper in Preferences ▸ Rex.
-사용하려면 환경설정 ▸ Rex에서 Olo 입력 도우미를 켜세요.
+To use it, turn on Olo’s typing helper in Preferences ▸ Olo Rex Client.
+사용하려면 환경설정 ▸ Olo Rex Client에서 Olo 입력 도우미를 켜세요.
 
 To {}
 {}에게
@@ -12958,8 +12958,8 @@ Turn off displays
 Turn off screen
 화면 끄기
 
-Turn on Auto Approve for “{}”?\n\nAnother program asked for it, not you. When the coding agent in this pane asks to go on (“Do you want to proceed?”), Rex will answer Yes after {} seconds, unless you type in the pane or press Stop.
-“{}”에 자동 승인을 켤까요?\n\n사용자가 아니라 다른 프로그램이 요청했습니다. 이 창의 코딩 에이전트가 계속해도 되는지 물으면(“Do you want to proceed?”), 창에 입력하거나 중지를 누르지 않는 한 Rex가 {}초 후 예라고 답합니다.
+Turn on Auto Approve for “{}”?\n\nAnother program asked for it, not you. When the coding agent in this pane asks to go on (“Do you want to proceed?”), Olo Rex Client will answer Yes after {} seconds, unless you type in the pane or press Stop.
+“{}”에 자동 승인을 켤까요?\n\n사용자가 아니라 다른 프로그램이 요청했습니다. 이 창의 코딩 에이전트가 계속해도 되는지 물으면(“Do you want to proceed?”), 창에 입력하거나 중지를 누르지 않는 한 Olo Rex Client가 {}초 후 예라고 답합니다.
 
 Turn on Auto Approve for “{}”?\n\nAnother program asked for it, not you. When the coding agent in this tab asks to go on (“Do you want to proceed?”), Terminal will answer Yes after {} seconds, unless you type in the tab or press Stop.
 “{}”에 자동 승인을 켤까요?\n\n사용자가 아니라 다른 프로그램이 요청했습니다. 이 탭의 코딩 에이전트가 계속해도 되는지 물으면(“Do you want to proceed?”), 탭에 입력하거나 중지를 누르지 않는 한 Terminal이 {}초 후 예라고 답합니다.
@@ -13681,8 +13681,8 @@ Week Starts On
 Weights
 가중치
 
-Welcome to Olo Rex
-Olo Rex 시작하기
+Welcome to Olo Rex Client
+Olo Rex Client 시작하기
 
 What
 대상
@@ -14611,6 +14611,9 @@ it couldn't be ended: {}
 it didn’t say why
 원인 미상
 
+it is a socket or a device, which can’t be copied
+소켓 또는 장치여서 복사할 수 없습니다
+
 it is on a different volume from the Trash, so it can only be deleted
 휴지통과 다른 볼륨에 있어 삭제만 가능합니다
 
@@ -15364,6 +15367,9 @@ other: 지금까지 항목 {n}개 찾음
 {n} items taken out.
 other: 항목 {n}개를 꺼냈습니다.
 
+{n} kept
+other: {n}개 유지됨
+
 {n} minutes
 other: {n}분
 
@@ -15379,15 +15385,6 @@ other: 새 알림 {n}개
 {n} notifications cleared
 other: 알림 {n}개 지움
 
-{n} kept
-other: {n}개 유지됨
-
-{n} pinned
-other: {n}개 고정됨
-
-{n} waiting
-other: {n}개 대기 중
-
 {n} of Fedora {} updates are waiting: install them first, in Updates.
 other: Fedora {} 업데이트 {n}개가 대기 중입니다. ‘업데이트’에서 먼저 설치하세요.
 
@@ -15396,6 +15393,9 @@ other: 기한 지남 {n}건
 
 {n} packs as sent, by their checksums
 other: 팩 {n}개의 체크섬이 전송 당시와 일치
+
+{n} pinned
+other: {n}개 고정됨
 
 {n} playing and shown on AirPlay receivers. Click to pause or stop them.
 other: AirPlay 수신기에서 재생·표시 중인 항목 {n}개. 클릭해 일시 정지하거나 중지하세요.
@@ -15456,6 +15456,9 @@ other: 할 일 {n}건
 
 {n} unread
 other: 읽지 않음 {n}개
+
+{n} waiting
+other: {n}개 대기 중
 
 {n} waiting in their apps
 other: 앱에서 {n}개 대기 중
@@ -15607,8 +15610,8 @@ other: {n}주
 {} bytes
 {}바이트
 
-{} can use sudo there without a password, so Rex signs in as {}@{} and runs these with sudo. Nothing is changed until sudo works.
-{}은(는) 그 호스트에서 암호 없이 sudo를 쓸 수 있으므로, Rex가 {}@{}로 로그인해 이 단계를 sudo로 실행합니다. sudo가 될 때까지 아무것도 변경하지 않습니다.
+{} can use sudo there without a password, so Olo Rex Client signs in as {}@{} and runs these with sudo. Nothing is changed until sudo works.
+{}은(는) 그 호스트에서 암호 없이 sudo를 쓸 수 있으므로, Olo Rex Client가 {}@{}로 로그인해 이 단계를 sudo로 실행합니다. sudo가 될 때까지 아무것도 변경하지 않습니다.
 
 {} can’t be set up from here
 {}은(는) 여기에서 설정할 수 없습니다
@@ -15625,8 +15628,8 @@ other: {n}주
 {} can’t use sudo on {} without a password, so setting up needs root’s own login, or an account that can. Unlock Olo Passwords, or add a key to it that root there accepts.
 {}은(는) {}에서 암호 없이 sudo를 쓸 수 없으므로, 설정하려면 root 자체 로그인이나 sudo를 쓸 수 있는 계정이 필요합니다. Olo Passwords의 잠금을 해제하거나 그 호스트의 root가 허용하는 키를 추가하세요.
 
-{} can’t use sudo there without a password, so Rex signs in as {} with an SSH key from Olo Passwords. Nothing is changed until that sign-in works.
-{}은(는) 그 호스트에서 암호 없이 sudo를 쓸 수 없으므로, Rex가 Olo Passwords의 SSH 키로 {} 계정에 로그인합니다. 로그인에 성공하기 전에는 아무것도 변경하지 않습니다.
+{} can’t use sudo there without a password, so Olo Rex Client signs in as {} with an SSH key from Olo Passwords. Nothing is changed until that sign-in works.
+{}은(는) 그 호스트에서 암호 없이 sudo를 쓸 수 없으므로, Olo Rex Client가 Olo Passwords의 SSH 키로 {} 계정에 로그인합니다. 로그인에 성공하기 전에는 아무것도 변경하지 않습니다.
 
 {} cd/m² at most, {} over the whole screen
 최대 {} cd/m², 전체 화면 {} cd/m²
@@ -16498,6 +16501,9 @@ Tracker에서 ‘{}’ 항목을 표시할 수 없습니다. {}
 “{}” couldn't be written: {}
 ‘{}’ 항목을 쓸 수 없습니다: {}
 
+“{}” couldn’t be put in place: {} Its copy is at “{}”, and couldn’t be removed: {}
+‘{}’을(를) 제자리에 둘 수 없습니다: {} 복사본이 ‘{}’에 있으며 제거할 수 없습니다: {}
+
 “{}” doesn’t say where its packages are (no baseurl, metalink or mirrorlist).
 ‘{}’에 패키지 위치가 없습니다(baseurl, metalink, mirrorlist 없음).
 
@@ -16621,6 +16627,9 @@ Tracker에서 ‘{}’ 항목을 표시할 수 없습니다. {}
 “{}” isn’t in reach. Is it nearby, unlocked, with Bluetooth on?
 ‘{}’ 기기에 연결할 수 없습니다. 근처에 있고 잠금이 풀려 있으며 Bluetooth가 켜져 있는지 확인하세요.
 
+“{}” may have closed: Olo Rex Client couldn’t confirm it.
+‘{}’이(가) 닫혔을 수 있습니다: Olo Rex Client가 확인하지 못했습니다.
+
 “{}” repeats. Delete only this one, or every one of them?
 ‘{}’ 일정이 반복됩니다. 이번 일정만 삭제할까요, 모두 삭제할까요?
 
@@ -16630,6 +16639,15 @@ Tracker에서 ‘{}’ 항목을 표시할 수 없습니다. {}
 “{}” wants you to sign in before it lets anything through. Click to open its sign-in page.
 ‘{}’ 네트워크는 로그인해야 사용할 수 있습니다. 클릭해 로그인 페이지를 여세요.
 
+“{}” was copied to “{}”, but what it came from, “{}”, couldn’t all be removed: {}
+‘{}’을(를) ‘{}’에 복사했지만, 원본인 ‘{}’을(를) 모두 제거할 수 없습니다: {}
+
+“{}” wasn’t closed: the list changed since you opened the menu. Try again.
+‘{}’이(가) 닫히지 않았습니다: 메뉴를 연 뒤 목록이 바뀌었습니다. 다시 시도하세요.
+
+“{}” wasn’t closed: {}.
+‘{}’이(가) 닫히지 않았습니다: {}.
+
 “{}”, made {}{}. What's checked comes back:
 ‘{}’, 생성: {}{}. 선택한 항목을 복원합니다:
 
@@ -16638,9 +16656,3 @@ Tracker에서 ‘{}’ 항목을 표시할 수 없습니다. {}
 
 ⌘ Command (the Super key)
 ⌘ Command (Super 키)
-
-“{}” was copied to “{}”, but what it came from, “{}”, couldn’t all be removed: {}
-‘{}’을(를) ‘{}’에 복사했지만, 원본인 ‘{}’을(를) 모두 제거할 수 없습니다: {}
-
-“{}” couldn’t be put in place: {} Its copy is at “{}”, and couldn’t be removed: {}
-‘{}’을(를) 제자리에 둘 수 없습니다: {} 복사본이 ‘{}’에 있으며 제거할 수 없습니다: {}

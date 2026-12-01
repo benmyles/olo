@@ -986,15 +986,15 @@ pub fn render_setup_panel(setup: &crate::setup::Setup, phase: f32, on_do: impl F
                     let (who, how) = if step.root && setup.root_by == olo_rex_client::provision::RootBy::Sudo {
                         (
                             olo_kit::words::tr("As root, with sudo").to_string(),
-                            olo_kit::tr!("{} can use sudo there without a password, so Rex signs in as {}@{} and runs these with sudo. Nothing is changed until sudo works.", account, account, setup.host()).to_string(),
+                            olo_kit::tr!("{} can use sudo there without a password, so Olo Rex Client signs in as {}@{} and runs these with sudo. Nothing is changed until sudo works.", account, account, setup.host()).to_string(),
                         )
                     } else if step.root {
                         (
                             olo_kit::words::tr("As root, with an SSH key").to_string(),
-                            olo_kit::tr!("{} can’t use sudo there without a password, so Rex signs in as {} with an SSH key from Olo Passwords. Nothing is changed until that sign-in works.", account, setup.root()).to_string(),
+                            olo_kit::tr!("{} can’t use sudo there without a password, so Olo Rex Client signs in as {} with an SSH key from Olo Passwords. Nothing is changed until that sign-in works.", account, setup.root()).to_string(),
                         )
                     } else {
-                        (olo_kit::tr!("As {}, over SSH", account).to_string(), olo_kit::tr!("Rex signs in as {}@{}, as it will to connect.", account, setup.host()).to_string())
+                        (olo_kit::tr!("As {}, over SSH", account).to_string(), olo_kit::tr!("Olo Rex Client signs in as {}@{}, as it will to connect.", account, setup.host()).to_string())
                     };
                     // (A rule under each group's heading, as a preference
                     // panel's sections have: the window's title is over
@@ -1588,7 +1588,7 @@ pub fn render_forward_panel(
                 .flex_col()
                 .gap(px(2.0))
                 .child(TextControl::new(cx, port_field).label("Port:").divider(divider).width(divider + 96.0))
-                .child(div().pl(px(divider)).child(StringView::new("Rex picks a free port on this computer.").size(style::SMALL_SIZE).color(help_ink).wrap(true))),
+                .child(div().pl(px(divider)).child(StringView::new("Olo Rex Client picks a free port on this computer.").size(style::SMALL_SIZE).color(help_ink).wrap(true))),
         )
         // (The menu to the window's right edge, as Add Host's fields
         // are; a number's field is short.)
@@ -1867,7 +1867,7 @@ pub fn render_diagnostics_panel(
         let vt_val = format!("libghostty-vt ({blocks_n} live panes)");
         let mem_val = format!("{:.1} MiB of resident grid pages", res_bytes as f64 / (1024.0 * 1024.0));
         let img_val = if img_bytes == 0 { "None".to_owned() } else { format!("{:.1} MiB", img_bytes as f64 / (1024.0 * 1024.0)) };
-        let mut ver_copy = format!("Olo Rex {}\nRex server {ver}", env!("CARGO_PKG_VERSION"));
+        let mut ver_copy = format!("Olo Rex Client {}\nRex server {ver}", env!("CARGO_PKG_VERSION"));
         if let Some(version) = local.and_then(|h| h.server_version.as_ref()) {
             let build = build_info(version);
             if !build.is_empty() {

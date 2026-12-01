@@ -397,7 +397,7 @@ fn host_named(origin: &olo_keychain::SshOrigin) -> String {
 /// The question for letting a host's terminals sign with the SSH keys
 /// (asked through Rex), with what else allows it (`ways`).
 fn allow_host_message(origin: &olo_keychain::SshOrigin, ways: Option<String>) -> String {
-    let mut m = olo_kit::tr!("Allow programs on “{}” to sign in with your SSH keys? A terminal there asks, through Rex.", host_named(origin));
+    let mut m = olo_kit::tr!("Allow programs on “{}” to sign in with your SSH keys? A terminal there asks, through Olo Rex Client.", host_named(origin));
     if let Some(ways) = ways {
         m.push(' ');
         m.push_str(&ways);
@@ -408,7 +408,7 @@ fn allow_host_message(origin: &olo_keychain::SshOrigin, ways: Option<String>) ->
 }
 
 /// The question for letting one of Olo's own apps sign in to hosts
-/// with the SSH keys (`app`: its name, "Rex", "Token Pool"). They have
+/// with the SSH keys (`app`: its name, "Olo Rex Client", "Token Pool"). They have
 /// no terminal, so nothing is said of one (the Token Pool asked as
 /// “olo-pool --service”, of "other commands from the same terminal").
 fn allow_own_message(app: &str, ways: Option<String>) -> String {
@@ -3823,7 +3823,7 @@ mod tests {
         use std::path::Path;
         let ours = Path::new("/opt/olo/bin/olo-passwords");
         assert_eq!(super::olo_app(Path::new("/opt/olo/bin/olo-pool"), ours), Some("Token Pool"));
-        assert_eq!(super::olo_app(Path::new("/opt/olo/bin/olo-rex"), ours), Some("Rex"));
+        assert_eq!(super::olo_app(Path::new("/opt/olo/bin/olo-rex"), ours), Some("Olo Rex Client"));
         // (Replaced by an upgrade under the running program.)
         assert_eq!(super::olo_app(Path::new("/opt/olo/bin/olo-pool (deleted)"), ours), Some("Token Pool"));
         // Another's program of that name, and one that isn't Olo's: as any program is.

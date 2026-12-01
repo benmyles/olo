@@ -494,7 +494,7 @@ pub async fn handle_bridge_request(
     match req.cmd.as_str() {
         "open" => {
             if !policy.allow_open_url {
-                return BridgeResponse::refused(format!("Olo Bridge: URL opening is disabled for host '{host_label}' (see Preferences ▸ Rex)"));
+                return BridgeResponse::refused(format!("Olo Bridge: URL opening is disabled for host '{host_label}' (see Preferences ▸ Olo Rex Client)"));
             }
             let Some(target) = req.args.first().cloned() else {
                 return BridgeResponse::err("missing URL/path argument");
@@ -628,7 +628,7 @@ pub fn resolve_desktop_path(raw: &str) -> Result<PathBuf, String> {
 
 async fn handle_get_local_file(host_label: &str, policy: &HostBridgePolicy, args: &[String]) -> BridgeResponse {
     if !policy.allow_send_files {
-        return BridgeResponse::refused(format!("Olo Bridge: file access is disabled for host '{host_label}' (Preferences ▸ Rex: Send files to Downloads on this computer)"));
+        return BridgeResponse::refused(format!("Olo Bridge: file access is disabled for host '{host_label}' (Preferences ▸ Olo Rex Client: Send files to Downloads on this computer)"));
     }
     let mut as_json = false;
     let mut dest: Option<String> = None;
@@ -693,7 +693,7 @@ async fn handle_get_local_file(host_label: &str, policy: &HostBridgePolicy, args
 
 async fn handle_ls_local_dir(host_label: &str, policy: &HostBridgePolicy, args: &[String]) -> BridgeResponse {
     if !policy.allow_send_files {
-        return BridgeResponse::refused(format!("Olo Bridge: file access is disabled for host '{host_label}' (Preferences ▸ Rex: Send files to Downloads on this computer)"));
+        return BridgeResponse::refused(format!("Olo Bridge: file access is disabled for host '{host_label}' (Preferences ▸ Olo Rex Client: Send files to Downloads on this computer)"));
     }
     let mut as_json = false;
     let mut show_all = false;

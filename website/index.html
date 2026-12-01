@@ -118,11 +118,11 @@
 
   <figure class="plate" id="plate">
     <div class="plate-pic">
-      <img class="only-light" src="assets/img/desktop-1920.webp" srcset="assets/img/desktop-1280.webp 1280w, assets/img/desktop-1920.webp 1920w, assets/img/desktop-2560.webp 2560w" sizes="(min-width: 1240px) 1050px, 100vw" width="1920" height="1080" alt="Olo's desktop: Rex with an agent and its child agents, Tracker showing a picture, Calendar's month, and Deskbar at the top right" loading="lazy" decoding="async">
-      <img class="only-dark" src="assets/img/desktop-dark-1920.webp" srcset="assets/img/desktop-dark-1280.webp 1280w, assets/img/desktop-dark-1920.webp 1920w, assets/img/desktop-dark-2560.webp 2560w" sizes="(min-width: 1240px) 1050px, 100vw" width="1920" height="1080" alt="Olo's desktop in dark mode: Rex with an agent and its child agents, Tracker showing a picture, Calendar's month, and Deskbar at the top right" loading="lazy" decoding="async">
+      <img class="only-light" src="assets/img/desktop-1920.webp" srcset="assets/img/desktop-1280.webp 1280w, assets/img/desktop-1920.webp 1920w, assets/img/desktop-2560.webp 2560w" sizes="(min-width: 1240px) 1050px, 100vw" width="1920" height="1080" alt="Olo's desktop: Olo Rex Client with an agent and its child agents, Tracker showing a picture, Calendar's month, and Deskbar at the top right" loading="lazy" decoding="async">
+      <img class="only-dark" src="assets/img/desktop-dark-1920.webp" srcset="assets/img/desktop-dark-1280.webp 1280w, assets/img/desktop-dark-1920.webp 1920w, assets/img/desktop-dark-2560.webp 2560w" sizes="(min-width: 1240px) 1050px, 100vw" width="1920" height="1080" alt="Olo's desktop in dark mode: Olo Rex Client with an agent and its child agents, Tracker showing a picture, Calendar's month, and Deskbar at the top right" loading="lazy" decoding="async">
       <a class="note top" href="#n1" style="--x: 7.3%; --y: 6.4%" aria-label="1: the tab"><b>1</b></a>
       <a class="note top" href="#n2" style="--x: 26%; --y: 9.2%" aria-label="2: the menu bar"><b>2</b></a>
-      <a class="note left" href="#n5" style="--x: 6%; --y: 40%" aria-label="5: agents in Rex"><b>5</b></a>
+      <a class="note left" href="#n5" style="--x: 6%; --y: 40%" aria-label="5: agents in Olo Rex Client"><b>5</b></a>
       <a class="note top" href="#n4" style="--x: 92.6%; --y: 1.4%" aria-label="4: Deskbar"><b>4</b></a>
       <a class="note left" href="#n6" style="--x: 2.3%; --y: 71%" aria-label="6: Tracker"><b>6</b></a>
       <a class="note top" href="#n3" style="--x: 85.6%; --y: 4.3%" aria-label="3: the desktop's icons"><b>3</b></a>
@@ -134,7 +134,7 @@
         <li id="n2"><b>A menu bar in every window,</b> as in BeOS: the commands live with what they act&nbsp;on.</li>
         <li id="n3"><b>The desktop</b> is Tracker's too: your disks, Home and what you keep on&nbsp;it.</li>
         <li id="n4"><b>Deskbar.</b> The Olo menu, the clock with your next events, the tray, live meters, and this workspace's&nbsp;windows.</li>
-        <li id="n5"><b>Rex.</b> A coding agent, the agents it started under it, and its transcript, here or on a far&nbsp;host.</li>
+        <li id="n5"><b>Olo Rex Client.</b> A coding agent, the agents it started under it, and its transcript, here or on a far&nbsp;host.</li>
         <li id="n6"><b>Tracker.</b> Spatial folders, Quick Look for pictures, PDFs, video and archives, and any host's folders, at&nbsp;<code>rex://</code>&nbsp;addresses.</li>
       </ol>
     </figcaption>
@@ -146,7 +146,7 @@
         <img class="only-light" src="assets/img/palette-1to1-1x.webp" srcset="assets/img/palette-1to1-1x.webp 1x, assets/img/palette-1to1-2x.webp 2x" width="326" height="205" alt="The command palette answering “term”: a window, an app, a Preferences panel and settings inside it" loading="lazy" decoding="async">
         <img class="only-dark" src="assets/img/palette-dark-1to1-1x.webp" srcset="assets/img/palette-dark-1to1-1x.webp 1x, assets/img/palette-dark-1to1-2x.webp 2x" width="326" height="205" alt="The command palette in dark mode answering “term”" loading="lazy" decoding="async">
       </div>
-      <figcaption><b>The command palette, <kbd>⌘Space</kbd></b>: apps, the front app's menu commands, single settings, windows, Rex panes, passwords, events and sums, ranked by a small model trained on your choices, on the computer.</figcaption>
+      <figcaption><b>The command palette, <kbd>⌘Space</kbd></b>: apps, the front app's menu commands, single settings, windows, Olo Rex Client panes, passwords, events and sums, ranked by a small model trained on your choices, on the computer.</figcaption>
     </figure>
     <figure>
       <div class="layouts" role="img" aria-label="Olo's seven tiling layouts: Main and Stack, Halves, Columns, Rows, Grid, Spiral and Scrolling">
@@ -262,7 +262,7 @@
       </div>
     </figure>
     <div class="feature-text">
-      <h3>Rex</h3>
+      <h3>Olo Rex Client</h3>
       <p>Olo's client for local and remote workspaces, over SSH or Tailscale. Sessions live on the server, so they outlast a reload, a closed lid and a change of network; what you type shows at once, even over a slow&nbsp;link.</p>
       <p>An agent starts its own subagents as child tabs under its tab, on the host's agents service: they keep working with your laptop shut, and every one is there when you&nbsp;reconnect.</p>
 <pre class="code"><span class="ln"><span class="p">$</span> olo agent start claude \</span>
@@ -371,7 +371,7 @@
   <div class="tracker" id="tracker">
     <div class="tracker-win view">
       <ul class="icons" role="list" id="app-icons">
-        <li><button type="button" data-app="rex" data-w="840" data-h="479" data-shot="an agent's workspace, its child agents and its transcript" aria-haspopup="dialog" data-about="Local and remote workspaces for coding agents, with child tabs, live transcripts and predictive typing over SSH and Tailscale."><img src="assets/icons/rex.svg" alt="" width="48" height="48" loading="lazy"><span>Rex</span></button><div class="app-more" hidden><p>An agent's children open as nested tabs under it (<code>olo agent</code>), each with a transcript you can read as it works.</p><p>Typing on a far host is predicted, so it feels near.</p><p>Hosts and accounts are set up from Rex itself; <code>olo sync</code> and Move to Another Host carry a workspace between machines.</p></div></li>
+        <li><button type="button" data-app="rex" data-w="840" data-h="479" data-shot="an agent's workspace, its child agents and its transcript" aria-haspopup="dialog" data-about="Local and remote workspaces for coding agents, with child tabs, live transcripts and predictive typing over SSH and Tailscale."><img src="assets/icons/rex.svg" alt="" width="48" height="48" loading="lazy"><span>Olo Rex Client</span></button><div class="app-more" hidden><p>An agent's children open as nested tabs under it (<code>olo agent</code>), each with a transcript you can read as it works.</p><p>Typing on a far host is predicted, so it feels near.</p><p>Hosts and accounts are set up from Olo Rex Client itself; <code>olo sync</code> and Move to Another Host carry a workspace between machines.</p></div></li>
         <li><button type="button" data-app="terminal" data-w="840" data-h="479" data-shot="a tab group across two repositories and a worktree, each tab titled by its coding agent" aria-haspopup="dialog" data-about="Shells that outlive upgrades, tab groups and worktrees, pull request badges, Keep It Going and Auto Approve."><img src="assets/icons/terminal.svg" alt="" width="48" height="48" loading="lazy"><span>Terminal</span></button><div class="app-more" hidden><p>Its shells live in <code>olo-termd</code>, apart from the window, so an upgrade or a reload never ends one.</p><p>Worktrees are made in process with libgit2, and a pull request's checks show as a badge on its tab.</p><p>A coding agent titles its own tab. The shell is <code>brush</code>, with <code>olo-complete</code>'s suggestions.</p></div></li>
         <li><button type="button" data-app="agent-screens" data-w="840" data-h="479" data-shot="an agent's screen, live, with its history and controls" aria-haspopup="dialog" data-about="Headless desktops for agents at 120&nbsp;Hz: watch live, take control, scrub the history, export video."><img src="assets/icons/agent-screens.svg" alt="" width="48" height="48" loading="lazy"><span>Agent Screens</span></button><div class="app-more" hidden><p>Each agent's screen is a whole Olo desktop of its own. It reads windows and web pages as trees and acts by name, never with your pointer.</p><p>Take control with <kbd>⌘K</kbd>; recordings keep only the frames that changed.</p><p>Passwords are shared with a screen one item at a time.</p></div></li>
         <li><button type="button" data-app="token-pool" data-w="840" data-h="479" data-shot="two subscriptions and their limits, one signed out" aria-haspopup="dialog" data-about="Claude and ChatGPT subscriptions pooled across Claude Code and Codex, here and on your hosts."><img src="assets/icons/token-pool.svg" alt="" width="48" height="48" loading="lazy"><span>Token Pool</span></button><div class="app-more" hidden><p>One window, in three tabs: Accounts, Activity and Machines.</p><p>Each remote host can keep a pool of its own (<code>olo-pool-host</code>).</p><p>It upgrades without a gap in service.</p></div></li>
@@ -465,7 +465,7 @@
         <li><i style="--i: 12"></i><span>Preferences</span></li>
         <li><i style="--i: 13"></i><span>Network</span></li>
         <li><i style="--i: 14"></i><span>Printer</span></li>
-        <li><i style="--i: 15"></i><span>Rex</span></li>
+        <li><i style="--i: 15"></i><span>Olo Rex Client</span></li>
       </ul>
       <p class="iconset-about" id="iconset-about" aria-live="polite"><b>Classic.</b> After BeOS: glossy, bright and friendly.</p>
       <p class="looks-note">This page has Olo's three modes too, in the Deskbar: light, dark, and night, which warms the whole screen as Olo's night light&nbsp;does.</p>

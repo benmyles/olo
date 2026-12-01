@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-01
 
+### The app is Olo Rex Client
+
+*07:53* — Its window, menu, Deskbar entry, alerts and every sentence that names it say Olo Rex Client: Rex is another project's, and this is Olo's client for it, not the official one. NAME-1.
+
+![The app is Olo Rex Client](2026-12-01/075348-the-app-is-olo-rex-client.png)
+
 ### Tracker: what Empty Trash couldn't remove, in a warning alert
 
 *06:55* — What stayed in the Trash is named in bold, with why in plain words and what couldn't be put back, over the window Empty Trash was chosen in (it was a notification nobody saw). BUG-39.

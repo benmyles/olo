@@ -1352,7 +1352,7 @@ fn open_host_in_rex(client: RexSockClient, host_key: String, host_label: String,
     std::thread::spawn(move || match client.open_host(&host_key) {
         Ok(()) => {}
         Err(OpenHostError::Refused(msg)) => {
-            proxy.send(Msg::Alert(format!("Couldn’t show {host_label} in Rex: {msg}")));
+            proxy.send(Msg::Alert(format!("Couldn’t show {host_label} in Olo Rex Client: {msg}")));
         }
         Err(OpenHostError::Unavailable(_)) => {
             if let Some(bin) = olo_xdg::find_program("olo-rex") {
@@ -2826,7 +2826,7 @@ impl Viewer {
         if host.can_start_screen() {
             menu = menu.item(format!("New Screen on {}…", host.label), format!("new-host:{}", host.key)).enabled(!self.busy).separator();
         }
-        menu = menu.item("Show in Rex", format!("open-host:{}", host.key));
+        menu = menu.item("Show in Olo Rex Client", format!("open-host:{}", host.key));
         self.menu_at(menu, at, cx);
     }
 
@@ -3428,7 +3428,7 @@ impl Viewer {
         let face = div().flex_1().min_w_0().h_full().relative().child(face);
 
         let show_btn = show_in_rex_cmd.map(|cmd| {
-            Button::new("Show in Rex").id("show-in-rex").min_width(96.0).on_click(cx.listener(move |v: &mut Viewer, _, cx| {
+            Button::new("Show in Olo Rex Client").id("show-in-rex").min_width(96.0).on_click(cx.listener(move |v: &mut Viewer, _, cx| {
                 v.run(&cmd, cx);
             }))
         });
@@ -3714,11 +3714,11 @@ impl Viewer {
                 "rex",
                 true,
                 format!("{} is disconnected.", host.label),
-                "Reconnect to it in Rex to see its screens again.".into(),
+                "Reconnect to it in Olo Rex Client to see its screens again.".into(),
                 None,
                 String::new(),
                 None,
-                Some(("Show in Rex".into(), open_cmd, true)),
+                Some(("Show in Olo Rex Client".into(), open_cmd, true)),
                 cx,
             ),
             RexHostConn::Disconnected => {
@@ -3749,13 +3749,13 @@ impl Viewer {
                     None,
                     String::new(),
                     None,
-                    Some(("Show in Rex".into(), open_cmd, true)),
+                    Some(("Show in Olo Rex Client".into(), open_cmd, true)),
                     cx,
                 )
             }
             RexHostConn::Error => {
-                let reason = host.error.clone().filter(|e| !e.trim().is_empty()).unwrap_or_else(|| "Couldn’t reach this host in Rex.".into());
-                self.host_or_empty_pane("rex", true, format!("{} isn’t reachable.", host.label), reason, None, String::new(), None, Some(("Show in Rex".into(), open_cmd, true)), cx)
+                let reason = host.error.clone().filter(|e| !e.trim().is_empty()).unwrap_or_else(|| "Couldn’t reach this host in Olo Rex Client.".into());
+                self.host_or_empty_pane("rex", true, format!("{} isn’t reachable.", host.label), reason, None, String::new(), None, Some(("Show in Olo Rex Client".into(), open_cmd, true)), cx)
             }
             RexHostConn::Connected if !host.has_olo_screens() => {
                 // Design B.10 (Opus 11): body leads directly to Show in Rex;
@@ -3769,7 +3769,7 @@ impl Viewer {
                     None,
                     String::new(),
                     extra,
-                    Some(("Show in Rex".into(), open_cmd, true)),
+                    Some(("Show in Olo Rex Client".into(), open_cmd, true)),
                     cx,
                 )
             }

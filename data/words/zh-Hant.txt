@@ -475,8 +475,8 @@ A script of {} failed (code {}).
 A setting comes before any [repository].
 有一項設定出現在第一個 [repository] 區段之前。
 
-A small program of Olo’s, put on each host by Rex, sends what you type there in order and at once. A host’s own window says whether it has it.
-Rex 會在每台主機上放置一個 Olo 小程式，依序立即傳送您輸入的內容。主機自己的視窗會顯示它是否已有該程式。
+A small program of Olo’s, put on each host by Olo Rex Client, sends what you type there in order and at once. A host’s own window says whether it has it.
+Olo Rex Client 會在每台主機上放置一個 Olo 小程式，依序立即傳送您輸入的內容。主機自己的視窗會顯示它是否已有該程式。
 
 A terminal job that stays busy for a minute or more is lowered too. Turning this off puts back batch scheduling and idle I/O; the nice value stays until the program ends.
 終端中連續繁忙一分鐘以上的工作也會降低優先順序。關閉此項後，批次處理排程和閒置 I/O 會恢復原狀；已調高的 nice 值會保留到程式結束。
@@ -712,8 +712,8 @@ Add an account in Preferences
 Add lunch tomorrow at noon
 新增明天中午的午餐行程
 
-Add one in Rex or in Preferences ▸ Rex.
-請在 Rex 或「偏好設定 ▸ Rex」中新增。
+Add one in Olo Rex Client or in Preferences ▸ Olo Rex Client.
+請在 Olo Rex Client 或「偏好設定 ▸ Olo Rex Client」中新增。
 
 Add the one-time code this page shows to your login {}?
 將此頁面顯示的一次性驗證碼新增到登入項目「{}」嗎？
@@ -934,8 +934,8 @@ Allow This Terminal lets it add and change items without asking until Passwords 
 Allow it on the phone
 在手機上允許
 
-Allow programs on “{}” to sign in with your SSH keys? A terminal there asks, through Rex.
-要允許「{}」上的程式使用您的 SSH 金鑰登入嗎？該主機上的終端機透過 Rex 提出此要求。
+Allow programs on “{}” to sign in with your SSH keys? A terminal there asks, through Olo Rex Client.
+要允許「{}」上的程式使用您的 SSH 金鑰登入嗎？該主機上的終端機透過 Olo Rex Client 提出此要求。
 
 Allow {} to add an item to {}?
 允許{}在{}中建立項目嗎？
@@ -2023,6 +2023,9 @@ Calling…
 Calls
 通話
 
+Came from:
+原位置：
+
 Camera
 相機
 
@@ -2413,9 +2416,6 @@ other: 清除全部 {n} 則通知
 Clear Both Notifications
 清除這兩則通知
 
-Clear {n} Notifications
-other: 清除 {n} 則通知
-
 Clear Browsing Data
 清除瀏覽資料
 
@@ -2433,6 +2433,9 @@ Clear copied secrets after:
 
 Clear sky
 晴天
+
+Clear {n} Notifications
+other: 清除 {n} 則通知
 
 Cleared
 已清除
@@ -2701,8 +2704,8 @@ Connect Remote Host…
 Connect automatically when you put them in near this computer
 在此電腦附近戴上時自動連線
 
-Connect when Rex starts
-啟動 Rex 時自動連線
+Connect when Olo Rex Client starts
+啟動 Olo Rex Client 時自動連線
 
 Connect with a Token…
 使用權杖連線…
@@ -2985,15 +2988,6 @@ Couldn’t change this vault in 1Password. {}
 
 Couldn’t clone
 無法複製
-
-“{}” may have closed: Rex couldn’t confirm it.
-「{}」可能已關閉：Rex 無法確認。
-
-“{}” wasn’t closed: the list changed since you opened the menu. Try again.
-「{}」未能關閉：開啟選單後清單已變更。請重試。
-
-“{}” wasn’t closed: {}.
-「{}」未能關閉：{}。
 
 Couldn’t copy the file from the host.
 無法從主機複製檔案。
@@ -3384,6 +3378,9 @@ Deleted the vault “{}” and its {} items.
 
 Deleted the vault “{}”.
 已刪除保險庫「{}」。
+
+Deleted:
+刪除時間：
 
 Delete…
 刪除…
@@ -6373,8 +6370,8 @@ Lists
 Live
 即時
 
-Live blocked, error, and working coding agents and open sessions across Rex.
-即時顯示 Rex 中待命、出錯與運作中的程式設計代理程式，以及開啟的工作階段。
+Live blocked, error, and working coding agents and open sessions across Olo Rex Client.
+即時顯示 Olo Rex Client 中待命、出錯與運作中的程式設計代理程式，以及開啟的工作階段。
 
 Load
 負載
@@ -7294,6 +7291,9 @@ New Partition Table…
 New Screen
 新增螢幕
 
+New Screenshot
+新螢幕截圖
+
 New Section
 新增區段
 
@@ -7356,9 +7356,6 @@ New ones go in
 
 New ones go in:
 新項目存放位置：
-
-New Screenshot
-新螢幕截圖
 
 New shells can't start until it's running again.
 服務重新執行前無法啟動新 shell。
@@ -7984,17 +7981,11 @@ Nothing more today
 Nothing new
 沒有新內容
 
-Nothing to undo
-沒有可復原的操作
-
-Nothing was cleared
-未清除任何內容
-
 Nothing new to learn
 沒有新的學習內容
 
-Nothing on this computer is granted to “{}”. To grant it something, see Preferences ▸ Rex.
-這台電腦沒有授予「{}」任何權限。若要授權，請前往「偏好設定 ▸ Rex」。
+Nothing on this computer is granted to “{}”. To grant it something, see Preferences ▸ Olo Rex Client.
+這台電腦沒有授予「{}」任何權限。若要授權，請前往「偏好設定 ▸ Olo Rex Client」。
 
 Nothing on {} is changed yet.
 {} 上尚未變更任何內容。
@@ -8032,8 +8023,14 @@ Nothing to show yet
 Nothing to tune for its driver ({}) yet.
 暫時無法調整這個驅動程式（{}）。
 
+Nothing to undo
+沒有可復原的操作
+
 Nothing was changed on {}.
 {} 上未進行任何變更。
+
+Nothing was cleared
+未清除任何內容
 
 Notification
 通知
@@ -8164,6 +8161,45 @@ Olo 安裝程式
 Olo Integration
 Olo 整合
 
+Olo Rex Client
+Olo Rex Client
+
+Olo Rex Client Settings…
+Olo Rex Client 設定…
+
+Olo Rex Client adds these entries to {} as {}:
+Olo Rex Client 會以 {1} 身分將下列項目加入 {0}：
+
+Olo Rex Client changes {} as {}:
+Olo Rex Client 會以 {1} 身分變更 {0}：
+
+Olo Rex Client knows no host reached over SSH. Add one in Olo Rex Client, or in Preferences ▸ Olo Rex Client.
+Olo Rex Client 沒有可透過 SSH 連線的主機。請在 Olo Rex Client 或「偏好設定 ▸ Olo Rex Client」中新增。
+
+Olo Rex Client needs an address to connect.
+Olo Rex Client 需要位址才能連線。
+
+Olo Rex Client picks a free port on this computer; the Ports list shows it.
+Olo Rex Client 會在這台電腦上自動選擇空閒連接埠，並在「連接埠」清單中顯示。
+
+Olo Rex Client removes these as {}:
+Olo Rex Client 會以 {} 身分移除下列項目：
+
+Olo Rex Client runs this as {}:
+Olo Rex Client 會以 {} 身分執行此指令：
+
+Olo Rex Client sets these as {}:
+Olo Rex Client 會以 {} 身分設定下列項目：
+
+Olo Rex Client signs in as {} with an SSH key from Olo Passwords, and changes nothing until that works.
+Olo Rex Client 會使用 Olo Passwords 中的 SSH 金鑰以 {} 身分登入，成功前不會變更任何內容。
+
+Olo Rex Client signs in as {}@{}, as it will to connect.
+Olo Rex Client 會以 {}@{} 身分登入，如同一般連線方式。
+
+Olo Rex Client: Agents & Sessions
+Olo Rex Client：代理程式與工作階段
+
 Olo doesn’t have {} app on this computer: give its client’s ID and secret (Google Cloud ▸ its Olo project ▸ Clients), or Cancel and Add a Google Account… to have the agent do it.
 這台電腦上沒有 {} 的專屬應用程式。請填入用戶端 ID 和金鑰（Google Cloud ▸ 對應的 Olo 專案 ▸ 用戶端），或取消並選擇「新增 Google 帳號…」，讓代理程式代為設定。
 
@@ -8218,8 +8254,8 @@ Olo 內建的手掌模型，由 {} 次真實手部觸碰訓練而成。可在「
 Olo's releases couldn't be listed: {}
 無法列出 Olo 發行版本：{}
 
-Olo’s bridge is on “{}”, with nothing granted to it. To grant it something, see Preferences ▸ Rex.
-「{}」已安裝 Olo 橋接工具，但未授予任何權限。若要授權，請前往「偏好設定 ▸ Rex」。
+Olo’s bridge is on “{}”, with nothing granted to it. To grant it something, see Preferences ▸ Olo Rex Client.
+「{}」已安裝 Olo 橋接工具，但未授予任何權限。若要授權，請前往「偏好設定 ▸ Olo Rex Client」。
 
 Olo’s bridge is on “{}”.
 「{}」已安裝 Olo 橋接工具。
@@ -8257,8 +8293,8 @@ Olo’s typing helper is being added to “{}”…
 Olo’s typing helper is on “{}”.
 「{}」已安裝 Olo 輸入輔助程式。
 
-Olo’s typing helper is turned off. To use it, turn it on in Preferences ▸ Rex.
-Olo 輸入輔助程式已關閉。若要使用，請在偏好設定 ▸ Rex中將其開啟。
+Olo’s typing helper is turned off. To use it, turn it on in Preferences ▸ Olo Rex Client.
+Olo 輸入輔助程式已關閉。若要使用，請在偏好設定 ▸ Olo Rex Client中將其開啟。
 
 Olo’s typing helper isn’t on “{}”.
 「{}」尚未安裝 Olo 輸入輔助程式。
@@ -8461,6 +8497,9 @@ Open Olo Doctor
 Open Olo Doctor…
 開啟 Olo Doctor…
 
+Open Olo Rex Client Preferences
+開啟 Olo Rex Client 偏好設定
+
 Open Parent
 開啟上一層資料夾
 
@@ -8472,9 +8511,6 @@ Open Power
 
 Open Pull Request #{}
 開啟合併請求 #{}
-
-Open Rex Preferences
-開啟 Rex 偏好設定
 
 Open Saved Group
 開啟已儲存的群組
@@ -8521,8 +8557,8 @@ Open in Google Drive
 Open in New Window
 在新視窗中開啟
 
-Open in Rex
-在 Rex 中開啟
+Open in Olo Rex Client
+在 Olo Rex Client 中開啟
 
 Open in Terminal
 在 Terminal 中開啟
@@ -9310,8 +9346,8 @@ Programs Using the {}
 Programs on that host can then use them, until Passwords locks or for 10 minutes after the last. The keys themselves stay here.
 之後該主機上的程式就能使用這些金鑰，直到 Passwords 鎖定或最後一次使用滿 10 分鐘為止。金鑰本身仍保留在此處。
 
-Programs on “{}” may use this computer through Rex, as its permissions say (Preferences ▸ Rex).
-「{}」上的程式可依其權限設定透過 Rex 使用這台電腦（偏好設定 ▸ Rex）。
+Programs on “{}” may use this computer through Olo Rex Client, as its permissions say (Preferences ▸ Olo Rex Client).
+「{}」上的程式可依其權限設定透過 Olo Rex Client 使用這台電腦（偏好設定 ▸ Olo Rex Client）。
 
 Programs’ Secrets
 程式的機密資料
@@ -10060,53 +10096,17 @@ Rex 伺服器
 Rex Server on {}
 {} 上的 Rex 伺服器
 
-Rex Settings…
-Rex 設定…
-
-Rex adds these entries to {} as {}:
-Rex 會以 {1} 身分將下列項目加入 {0}：
-
 Rex and Olo on this host.
 此主機上的 Rex 與 Olo。
 
 Rex and Olo there:
 那裡的 Rex 與 Olo：
 
-Rex changes {} as {}:
-Rex 會以 {1} 身分變更 {0}：
-
 Rex isn’t installed
 尚未安裝 Rex
 
-Rex knows no host reached over SSH. Add one in Rex, or in Preferences ▸ Rex.
-Rex 沒有可透過 SSH 連線的主機。請在 Rex 或「偏好設定 ▸ Rex」中新增。
-
-Rex needs an address to connect.
-Rex 需要位址才能連線。
-
-Rex picks a free port on this computer; the Ports list shows it.
-Rex 會在這台電腦上自動選擇空閒連接埠，並在「連接埠」清單中顯示。
-
-Rex removes these as {}:
-Rex 會以 {} 身分移除下列項目：
-
-Rex runs this as {}:
-Rex 會以 {} 身分執行此指令：
-
 Rex server
 Rex 伺服器
-
-Rex sets these as {}:
-Rex 會以 {} 身分設定下列項目：
-
-Rex signs in as {} with an SSH key from Olo Passwords, and changes nothing until that works.
-Rex 會使用 Olo Passwords 中的 SSH 金鑰以 {} 身分登入，成功前不會變更任何內容。
-
-Rex signs in as {}@{}, as it will to connect.
-Rex 會以 {}@{} 身分登入，如同一般連線方式。
-
-Rex: Agents & Sessions
-Rex：代理程式與工作階段
 
 Rex’s own server. It can’t be disconnected or removed.
 Rex 內建伺服器，無法中斷連線或移除。
@@ -12688,8 +12688,8 @@ To the next display
 To the previous display
 移到上一個顯示器
 
-To use it, turn on Olo’s typing helper in Preferences ▸ Rex.
-若要使用，請在偏好設定 ▸ Rex中開啟 Olo 輸入輔助程式。
+To use it, turn on Olo’s typing helper in Preferences ▸ Olo Rex Client.
+若要使用，請在偏好設定 ▸ Olo Rex Client中開啟 Olo 輸入輔助程式。
 
 To {}
 到 {}
@@ -12958,8 +12958,8 @@ Turn off displays
 Turn off screen
 關閉螢幕
 
-Turn on Auto Approve for “{}”?\n\nAnother program asked for it, not you. When the coding agent in this pane asks to go on (“Do you want to proceed?”), Rex will answer Yes after {} seconds, unless you type in the pane or press Stop.
-要為「{}」開啟自動核准嗎？\n\n這是另一個程式要求的，不是你。當此窗格中的程式設計代理程式要求繼續（「Do you want to proceed?」）時，除非你在窗格中輸入或按下停止，Rex 會在 {} 秒後回答「是」。
+Turn on Auto Approve for “{}”?\n\nAnother program asked for it, not you. When the coding agent in this pane asks to go on (“Do you want to proceed?”), Olo Rex Client will answer Yes after {} seconds, unless you type in the pane or press Stop.
+要為「{}」開啟自動核准嗎？\n\n這是另一個程式要求的，不是你。當此窗格中的程式設計代理程式要求繼續（「Do you want to proceed?」）時，除非你在窗格中輸入或按下停止，Olo Rex Client 會在 {} 秒後回答「是」。
 
 Turn on Auto Approve for “{}”?\n\nAnother program asked for it, not you. When the coding agent in this tab asks to go on (“Do you want to proceed?”), Terminal will answer Yes after {} seconds, unless you type in the tab or press Stop.
 要為「{}」開啟自動核准嗎？\n\n這是另一個程式要求的，不是你。當此分頁中的程式設計代理程式要求繼續（「Do you want to proceed?」）時，除非你在分頁中輸入或按下停止，Terminal 會在 {} 秒後回答「是」。
@@ -13681,8 +13681,8 @@ Week Starts On
 Weights
 權重
 
-Welcome to Olo Rex
-歡迎使用 Olo Rex
+Welcome to Olo Rex Client
+歡迎使用 Olo Rex Client
 
 What
 類型
@@ -14611,6 +14611,9 @@ it couldn't be ended: {}
 it didn’t say why
 未說明原因
 
+it is a socket or a device, which can’t be copied
+它是通訊端或裝置，無法複製
+
 it is on a different volume from the Trash, so it can only be deleted
 它和垃圾桶位於不同的磁碟區，只能直接刪除
 
@@ -15364,6 +15367,9 @@ other: 目前已找到 {n} 項
 {n} items taken out.
 other: 已取出 {n} 項。
 
+{n} kept
+other: 已保留 {n} 項
+
 {n} minutes
 other: {n} 分鐘
 
@@ -15379,15 +15385,6 @@ other: {n} 則新通知
 {n} notifications cleared
 other: 已清除 {n} 則通知
 
-{n} kept
-other: 已保留 {n} 項
-
-{n} pinned
-other: 已固定 {n} 則
-
-{n} waiting
-other: {n} 項正在等待
-
 {n} of Fedora {} updates are waiting: install them first, in Updates.
 other: Fedora {} 有 {n} 項待安裝的更新，請先在「更新」中安裝。
 
@@ -15396,6 +15393,9 @@ other: {n} 項已逾期
 
 {n} packs as sent, by their checksums
 other: {n} 個資料封包的總和檢查碼與傳送時一致
+
+{n} pinned
+other: 已固定 {n} 則
 
 {n} playing and shown on AirPlay receivers. Click to pause or stop them.
 other: AirPlay 接收器上有 {n} 項正在播放或顯示。點按暫停或停止。
@@ -15456,6 +15456,9 @@ other: {n} 項待辦事項
 
 {n} unread
 other: {n} 則未讀
+
+{n} waiting
+other: {n} 項正在等待
 
 {n} waiting in their apps
 other: 有 {n} 項等待在應用程式中處理
@@ -15607,8 +15610,8 @@ other: {n} 週
 {} bytes
 {} 位元組
 
-{} can use sudo there without a password, so Rex signs in as {}@{} and runs these with sudo. Nothing is changed until sudo works.
-{} 在該主機可以免密碼使用 sudo，因此 Rex 會以 {}@{} 身分登入，並以 sudo 執行這些步驟。sudo 可用之前不會變更任何內容。
+{} can use sudo there without a password, so Olo Rex Client signs in as {}@{} and runs these with sudo. Nothing is changed until sudo works.
+{} 在該主機可以免密碼使用 sudo，因此 Olo Rex Client 會以 {}@{} 身分登入，並以 sudo 執行這些步驟。sudo 可用之前不會變更任何內容。
 
 {} can’t be set up from here
 無法從這裡設定 {}
@@ -15625,8 +15628,8 @@ other: {n} 週
 {} can’t use sudo on {} without a password, so setting up needs root’s own login, or an account that can. Unlock Olo Passwords, or add a key to it that root there accepts.
 {} 在 {} 上無法免密碼使用 sudo，因此設定需要 root 本身登入，或可以這樣做的帳號。請解鎖 Olo Passwords，或在其中加入該主機的 root 所接受的金鑰。
 
-{} can’t use sudo there without a password, so Rex signs in as {} with an SSH key from Olo Passwords. Nothing is changed until that sign-in works.
-{} 在該主機無法免密碼使用 sudo，因此 Rex 會使用 Olo Passwords 中的 SSH 金鑰以 {} 身分登入。該登入成功前不會變更任何內容。
+{} can’t use sudo there without a password, so Olo Rex Client signs in as {} with an SSH key from Olo Passwords. Nothing is changed until that sign-in works.
+{} 在該主機無法免密碼使用 sudo，因此 Olo Rex Client 會使用 Olo Passwords 中的 SSH 金鑰以 {} 身分登入。該登入成功前不會變更任何內容。
 
 {} cd/m² at most, {} over the whole screen
 峰值 {} cd/m²，全螢幕 {} cd/m²
@@ -16498,6 +16501,9 @@ other: 「{}」和另外 {n} 個程式仍在此視窗中執行。仍要關閉嗎
 “{}” couldn't be written: {}
 無法寫入「{}」：{}
 
+“{}” couldn’t be put in place: {} Its copy is at “{}”, and couldn’t be removed: {}
+無法將「{}」放到位置：{} 副本位於「{}」，且無法刪除：{}
+
 “{}” doesn’t say where its packages are (no baseurl, metalink or mirrorlist).
 「{}」未指明套件位置（缺少 baseurl、metalink 或 mirrorlist）。
 
@@ -16621,6 +16627,9 @@ other: 「{}」和另外 {n} 個程式仍在此視窗中執行。仍要關閉嗎
 “{}” isn’t in reach. Is it nearby, unlocked, with Bluetooth on?
 無法連線「{}」。請確認裝置在附近、已解鎖並已開啟藍牙。
 
+“{}” may have closed: Olo Rex Client couldn’t confirm it.
+「{}」可能已關閉：Olo Rex Client 無法確認。
+
 “{}” repeats. Delete only this one, or every one of them?
 「{}」是重復行程。只刪除本次，還是刪除全部？
 
@@ -16630,6 +16639,15 @@ other: 「{}」和另外 {n} 個程式仍在此視窗中執行。仍要關閉嗎
 “{}” wants you to sign in before it lets anything through. Click to open its sign-in page.
 「{}」需要先登入才能存取網路。點按開啟登入頁面。
 
+“{}” was copied to “{}”, but what it came from, “{}”, couldn’t all be removed: {}
+「{}」已複製到「{}」，但無法完全刪除它的來源「{}」：{}
+
+“{}” wasn’t closed: the list changed since you opened the menu. Try again.
+「{}」未能關閉：開啟選單後清單已變更。請重試。
+
+“{}” wasn’t closed: {}.
+「{}」未能關閉：{}。
+
 “{}”, made {}{}. What's checked comes back:
 「{}」，建立於 {}{}。將恢復勾選的內容：
 
@@ -16638,9 +16656,3 @@ other: 「{}」和另外 {n} 個程式仍在此視窗中執行。仍要關閉嗎
 
 ⌘ Command (the Super key)
 ⌘ Command（Super 鍵）
-
-“{}” was copied to “{}”, but what it came from, “{}”, couldn’t all be removed: {}
-「{}」已複製到「{}」，但無法完全刪除它的來源「{}」：{}
-
-“{}” couldn’t be put in place: {} Its copy is at “{}”, and couldn’t be removed: {}
-無法將「{}」放到位置：{} 副本位於「{}」，且無法刪除：{}

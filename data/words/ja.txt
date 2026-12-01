@@ -475,8 +475,8 @@ A script of {} failed (code {}).
 A setting comes before any [repository].
 最初の[repository]より前に設定があります。
 
-A small program of Olo’s, put on each host by Rex, sends what you type there in order and at once. A host’s own window says whether it has it.
-RexがOloの小さなプログラムを各ホストに置き、入力をその場で順番どおりに送ります。ホストのウィンドウに、そのホストにあるかどうかが表示されます。
+A small program of Olo’s, put on each host by Olo Rex Client, sends what you type there in order and at once. A host’s own window says whether it has it.
+Olo Rex ClientがOloの小さなプログラムを各ホストに置き、入力をその場で順番どおりに送ります。ホストのウィンドウに、そのホストにあるかどうかが表示されます。
 
 A terminal job that stays busy for a minute or more is lowered too. Turning this off puts back batch scheduling and idle I/O; the nice value stays until the program ends.
 Terminalで1分以上動き続けたジョブも優先度を下げます。オフにするとスケジューリングとI/O優先度は元に戻ります。上げたnice値はプログラムの終了まで維持します。
@@ -712,8 +712,8 @@ Add an account in Preferences
 Add lunch tomorrow at noon
 明日の正午に昼食の予定を追加
 
-Add one in Rex or in Preferences ▸ Rex.
-Rexまたは環境設定 ▸ Rexで追加してください。
+Add one in Olo Rex Client or in Preferences ▸ Olo Rex Client.
+Olo Rex Clientまたは環境設定 ▸ Olo Rex Clientで追加してください。
 
 Add the one-time code this page shows to your login {}?
 このページのワンタイムコードをログイン項目「{}」に追加しますか？
@@ -934,8 +934,8 @@ Allow This Terminal lets it add and change items without asking until Passwords 
 Allow it on the phone
 電話で許可
 
-Allow programs on “{}” to sign in with your SSH keys? A terminal there asks, through Rex.
-「{}」上のプログラムにSSH鍵でのサインインを許可しますか？ リモートの端末がRex経由で要求しています。
+Allow programs on “{}” to sign in with your SSH keys? A terminal there asks, through Olo Rex Client.
+「{}」上のプログラムにSSH鍵でのサインインを許可しますか？ リモートの端末がOlo Rex Client経由で要求しています。
 
 Allow {} to add an item to {}?
 {}に{}で項目を作成することを許可しますか？
@@ -2023,6 +2023,9 @@ Calling…
 Calls
 通話
 
+Came from:
+元の場所:
+
 Camera
 カメラ
 
@@ -2413,9 +2416,6 @@ other: {n}件の通知をすべて消去
 Clear Both Notifications
 2件の通知をどちらも消去
 
-Clear {n} Notifications
-other: {n}件の通知を消去
-
 Clear Browsing Data
 閲覧履歴データを削除
 
@@ -2433,6 +2433,9 @@ Clear copied secrets after:
 
 Clear sky
 快晴
+
+Clear {n} Notifications
+other: {n}件の通知を消去
 
 Cleared
 消去済み
@@ -2701,8 +2704,8 @@ Connect Remote Host…
 Connect automatically when you put them in near this computer
 このコンピューターの近くで装着したら自動接続
 
-Connect when Rex starts
-Rexの起動時に接続する
+Connect when Olo Rex Client starts
+Olo Rex Clientの起動時に接続する
 
 Connect with a Token…
 トークンで接続…
@@ -2985,15 +2988,6 @@ Couldn’t change this vault in 1Password. {}
 
 Couldn’t clone
 クローン失敗
-
-“{}” may have closed: Rex couldn’t confirm it.
-「{}」は閉じた可能性があります：Rex が確認できませんでした。
-
-“{}” wasn’t closed: the list changed since you opened the menu. Try again.
-「{}」は閉じられませんでした：メニューを開いた後に一覧が変わりました。もう一度お試しください。
-
-“{}” wasn’t closed: {}.
-「{}」は閉じられませんでした：{}。
 
 Couldn’t copy the file from the host.
 ホストからファイルをコピーできませんでした。
@@ -3384,6 +3378,9 @@ Deleted the vault “{}” and its {} items.
 
 Deleted the vault “{}”.
 保管庫「{}」を削除しました。
+
+Deleted:
+削除日時:
 
 Delete…
 削除…
@@ -6373,8 +6370,8 @@ Lists
 Live
 ライブ
 
-Live blocked, error, and working coding agents and open sessions across Rex.
-Rex全体で入力待ち・エラー・作業中のコーディングエージェントと開いているセッションをリアルタイム表示します。
+Live blocked, error, and working coding agents and open sessions across Olo Rex Client.
+Olo Rex Client全体で入力待ち・エラー・作業中のコーディングエージェントと開いているセッションをリアルタイム表示します。
 
 Load
 負荷
@@ -7294,6 +7291,9 @@ New Partition Table…
 New Screen
 新しい画面
 
+New Screenshot
+新しいスクリーンショット
+
 New Section
 新規セクション
 
@@ -7356,9 +7356,6 @@ New ones go in
 
 New ones go in:
 新しいワークツリーの保存先:
-
-New Screenshot
-新しいスクリーンショット
 
 New shells can't start until it's running again.
 サービスが再開するまで、新しいシェルは起動できません。
@@ -7984,17 +7981,11 @@ Nothing more today
 Nothing new
 新着なし
 
-Nothing to undo
-元に戻すものはありません
-
-Nothing was cleared
-何も消去されませんでした
-
 Nothing new to learn
 新しく学習する内容はありません
 
-Nothing on this computer is granted to “{}”. To grant it something, see Preferences ▸ Rex.
-「{}」にはこのコンピューターへの権限が付与されていません。許可するには「環境設定 ▸ Rex」を開いてください。
+Nothing on this computer is granted to “{}”. To grant it something, see Preferences ▸ Olo Rex Client.
+「{}」にはこのコンピューターへの権限が付与されていません。許可するには「環境設定 ▸ Olo Rex Client」を開いてください。
 
 Nothing on {} is changed yet.
 {}上ではまだ何も変更していません。
@@ -8032,8 +8023,14 @@ Nothing to show yet
 Nothing to tune for its driver ({}) yet.
 このドライバー（{}）で調整できる項目はまだありません。
 
+Nothing to undo
+元に戻すものはありません
+
 Nothing was changed on {}.
 {}上では何も変更していません。
+
+Nothing was cleared
+何も消去されませんでした
 
 Notification
 通知
@@ -8164,6 +8161,45 @@ Oloインストーラー
 Olo Integration
 Olo連携
 
+Olo Rex Client
+Olo Rex Client
+
+Olo Rex Client Settings…
+Olo Rex Clientの設定…
+
+Olo Rex Client adds these entries to {} as {}:
+Olo Rex Clientは{1}として{0}に次の項目を追加します：
+
+Olo Rex Client changes {} as {}:
+Olo Rex Clientは{1}として{0}を変更します：
+
+Olo Rex Client knows no host reached over SSH. Add one in Olo Rex Client, or in Preferences ▸ Olo Rex Client.
+SSH経由で接続するホストが登録されていません。Olo Rex Clientまたは環境設定 ▸ Olo Rex Clientで追加してください。
+
+Olo Rex Client needs an address to connect.
+接続するにはアドレスが必要です。
+
+Olo Rex Client picks a free port on this computer; the Ports list shows it.
+このコンピューターの空きポートをOlo Rex Clientが自動で選び、ポート一覧に表示します。
+
+Olo Rex Client removes these as {}:
+Olo Rex Clientは{}として次を削除します：
+
+Olo Rex Client runs this as {}:
+Olo Rex Clientは{}として次を実行します：
+
+Olo Rex Client sets these as {}:
+Olo Rex Clientは{}として次を設定します：
+
+Olo Rex Client signs in as {} with an SSH key from Olo Passwords, and changes nothing until that works.
+Olo Rex ClientはOlo PasswordsのSSH鍵で{}としてサインインします。サインインできるまで何も変更しません。
+
+Olo Rex Client signs in as {}@{}, as it will to connect.
+接続時と同じように、Olo Rex Clientは{}@{}としてサインインします。
+
+Olo Rex Client: Agents & Sessions
+Olo Rex Client：エージェントとセッション
+
 Olo doesn’t have {} app on this computer: give its client’s ID and secret (Google Cloud ▸ its Olo project ▸ Clients), or Cancel and Add a Google Account… to have the agent do it.
 このコンピューターには{}用のアプリがありません。Google Cloud ▸ Oloのプロジェクト ▸ クライアントでIDとシークレットを確認して入力してください。エージェントに任せるには「キャンセル」の後に「Googleアカウントを追加…」を選びます。
 
@@ -8218,8 +8254,8 @@ Olo's own palm model, made from {} touches of real hands (Preferences ▸ Touchp
 Olo's releases couldn't be listed: {}
 Oloのリリース一覧を取得できませんでした：{}
 
-Olo’s bridge is on “{}”, with nothing granted to it. To grant it something, see Preferences ▸ Rex.
-「{}」にOloブリッジはありますが、権限が付与されていません。許可するには「環境設定 ▸ Rex」を開いてください。
+Olo’s bridge is on “{}”, with nothing granted to it. To grant it something, see Preferences ▸ Olo Rex Client.
+「{}」にOloブリッジはありますが、権限が付与されていません。許可するには「環境設定 ▸ Olo Rex Client」を開いてください。
 
 Olo’s bridge is on “{}”.
 「{}」にOloブリッジがインストールされています。
@@ -8257,8 +8293,8 @@ Olo’s typing helper is being added to “{}”…
 Olo’s typing helper is on “{}”.
 「{}」にOlo入力ヘルパーがインストールされています。
 
-Olo’s typing helper is turned off. To use it, turn it on in Preferences ▸ Rex.
-Olo入力ヘルパーはオフです。使うには、環境設定 ▸ Rexでオンにしてください。
+Olo’s typing helper is turned off. To use it, turn it on in Preferences ▸ Olo Rex Client.
+Olo入力ヘルパーはオフです。使うには、環境設定 ▸ Olo Rex Clientでオンにしてください。
 
 Olo’s typing helper isn’t on “{}”.
 「{}」にOlo入力ヘルパーはありません。
@@ -8461,6 +8497,9 @@ Olo Doctorを開く
 Open Olo Doctor…
 Olo Doctorを開く…
 
+Open Olo Rex Client Preferences
+Olo Rex Clientの環境設定を開く
+
 Open Parent
 親フォルダーを開く
 
@@ -8472,9 +8511,6 @@ Open Power
 
 Open Pull Request #{}
 プルリクエスト#{}を開く
-
-Open Rex Preferences
-Rexの環境設定を開く
 
 Open Saved Group
 保存したグループを開く
@@ -8521,8 +8557,8 @@ Google Driveで開く
 Open in New Window
 新しいウィンドウで開く
 
-Open in Rex
-Rexで開く
+Open in Olo Rex Client
+Olo Rex Clientで開く
 
 Open in Terminal
 Terminalで開く
@@ -9310,8 +9346,8 @@ Programs Using the {}
 Programs on that host can then use them, until Passwords locks or for 10 minutes after the last. The keys themselves stay here.
 Passwordsがロックされるか、最後の使用から10分経つまで、そのホストのプログラムがこれらの鍵を使えます。鍵自体はこのコンピューターに残ります。
 
-Programs on “{}” may use this computer through Rex, as its permissions say (Preferences ▸ Rex).
-「{}」上のプログラムは、許可された範囲内でRex経由でこのコンピューターを利用できます（環境設定 ▸ Rex）。
+Programs on “{}” may use this computer through Olo Rex Client, as its permissions say (Preferences ▸ Olo Rex Client).
+「{}」上のプログラムは、許可された範囲内でOlo Rex Client経由でこのコンピューターを利用できます（環境設定 ▸ Olo Rex Client）。
 
 Programs’ Secrets
 プログラムの秘密情報
@@ -10060,53 +10096,17 @@ Rexサーバー
 Rex Server on {}
 {}のRexサーバー
 
-Rex Settings…
-Rexの設定…
-
-Rex adds these entries to {} as {}:
-Rexは{1}として{0}に次の項目を追加します：
-
 Rex and Olo on this host.
 このホストのRexとOlo。
 
 Rex and Olo there:
 ホストのRexとOlo:
 
-Rex changes {} as {}:
-Rexは{1}として{0}を変更します：
-
 Rex isn’t installed
 Rexがインストールされていません
 
-Rex knows no host reached over SSH. Add one in Rex, or in Preferences ▸ Rex.
-SSH経由で接続するホストが登録されていません。Rexまたは環境設定 ▸ Rexで追加してください。
-
-Rex needs an address to connect.
-接続するにはアドレスが必要です。
-
-Rex picks a free port on this computer; the Ports list shows it.
-このコンピューターの空きポートをRexが自動で選び、ポート一覧に表示します。
-
-Rex removes these as {}:
-Rexは{}として次を削除します：
-
-Rex runs this as {}:
-Rexは{}として次を実行します：
-
 Rex server
 Rexサーバー
-
-Rex sets these as {}:
-Rexは{}として次を設定します：
-
-Rex signs in as {} with an SSH key from Olo Passwords, and changes nothing until that works.
-RexはOlo PasswordsのSSH鍵で{}としてサインインします。サインインできるまで何も変更しません。
-
-Rex signs in as {}@{}, as it will to connect.
-接続時と同じように、Rexは{}@{}としてサインインします。
-
-Rex: Agents & Sessions
-Rex：エージェントとセッション
 
 Rex’s own server. It can’t be disconnected or removed.
 Rex自身のサーバーです。切断や削除はできません。
@@ -12688,8 +12688,8 @@ To the next display
 To the previous display
 前のディスプレイへ
 
-To use it, turn on Olo’s typing helper in Preferences ▸ Rex.
-使うには、環境設定 ▸ RexでOlo入力ヘルパーをオンにしてください。
+To use it, turn on Olo’s typing helper in Preferences ▸ Olo Rex Client.
+使うには、環境設定 ▸ Olo Rex ClientでOlo入力ヘルパーをオンにしてください。
 
 To {}
 {}へ
@@ -12958,8 +12958,8 @@ Turn off displays
 Turn off screen
 画面を消灯
 
-Turn on Auto Approve for “{}”?\n\nAnother program asked for it, not you. When the coding agent in this pane asks to go on (“Do you want to proceed?”), Rex will answer Yes after {} seconds, unless you type in the pane or press Stop.
-「{}」の自動承認をオンにしますか？\n\nこれはあなたではなく、別のプログラムからの依頼です。このペインのコーディングエージェントが続行の許可を求めると（「Do you want to proceed?」）、ペインに入力するか停止を押さない限り、Rex が{}秒後に「はい」と答えます。
+Turn on Auto Approve for “{}”?\n\nAnother program asked for it, not you. When the coding agent in this pane asks to go on (“Do you want to proceed?”), Olo Rex Client will answer Yes after {} seconds, unless you type in the pane or press Stop.
+「{}」の自動承認をオンにしますか？\n\nこれはあなたではなく、別のプログラムからの依頼です。このペインのコーディングエージェントが続行の許可を求めると（「Do you want to proceed?」）、ペインに入力するか停止を押さない限り、Olo Rex Client が{}秒後に「はい」と答えます。
 
 Turn on Auto Approve for “{}”?\n\nAnother program asked for it, not you. When the coding agent in this tab asks to go on (“Do you want to proceed?”), Terminal will answer Yes after {} seconds, unless you type in the tab or press Stop.
 「{}」の自動承認をオンにしますか？\n\nこれはあなたではなく、別のプログラムからの依頼です。このタブのコーディングエージェントが続行の許可を求めると（「Do you want to proceed?」）、タブに入力するか停止を押さない限り、Terminal が{}秒後に「はい」と答えます。
@@ -13681,8 +13681,8 @@ Week Starts On
 Weights
 重み
 
-Welcome to Olo Rex
-Olo Rexへようこそ
+Welcome to Olo Rex Client
+Olo Rex Clientへようこそ
 
 What
 対象
@@ -14611,6 +14611,9 @@ it couldn't be ended: {}
 it didn’t say why
 理由不明
 
+it is a socket or a device, which can’t be copied
+ソケットまたはデバイスのためコピーできません
+
 it is on a different volume from the Trash, so it can only be deleted
 ゴミ箱とは別のボリュームにあるため、完全に削除することしかできません
 
@@ -15364,6 +15367,9 @@ other: これまでに{n}件見つかりました
 {n} items taken out.
 other: {n}件取り除きました。
 
+{n} kept
+other: 保持{n}件
+
 {n} minutes
 other: {n}分
 
@@ -15379,15 +15385,6 @@ other: 新着通知{n}件
 {n} notifications cleared
 other: {n}件の通知を消去しました
 
-{n} kept
-other: 保持{n}件
-
-{n} pinned
-other: 固定{n}件
-
-{n} waiting
-other: 待機中{n}件
-
 {n} of Fedora {} updates are waiting: install them first, in Updates.
 other: Fedora {}の更新が{n}件あります。先に「更新」でインストールしてください。
 
@@ -15396,6 +15393,9 @@ other: 期限超過 {n} 件
 
 {n} packs as sent, by their checksums
 other: {n}個のパックが送信時のチェックサムと一致
+
+{n} pinned
+other: 固定{n}件
 
 {n} playing and shown on AirPlay receivers. Click to pause or stop them.
 other: AirPlayで{n}件再生・表示中です。クリックで一時停止または停止。
@@ -15456,6 +15456,9 @@ other: タスク {n} 件
 
 {n} unread
 other: 未読{n}件
+
+{n} waiting
+other: 待機中{n}件
 
 {n} waiting in their apps
 other: アプリ内で{n}件待機中
@@ -15607,8 +15610,8 @@ other: {n}週間
 {} bytes
 {}バイト
 
-{} can use sudo there without a password, so Rex signs in as {}@{} and runs these with sudo. Nothing is changed until sudo works.
-{} はパスワードなしでsudoを使えるため、Rexは{}@{}としてサインインし、これらをsudoで実行します。sudoが使えるまで何も変更しません。
+{} can use sudo there without a password, so Olo Rex Client signs in as {}@{} and runs these with sudo. Nothing is changed until sudo works.
+{} はパスワードなしでsudoを使えるため、Olo Rex Clientは{}@{}としてサインインし、これらをsudoで実行します。sudoが使えるまで何も変更しません。
 
 {} can’t be set up from here
 {} はここからセットアップできません
@@ -15625,8 +15628,8 @@ other: {n}週間
 {} can’t use sudo on {} without a password, so setting up needs root’s own login, or an account that can. Unlock Olo Passwords, or add a key to it that root there accepts.
 {} は{}でパスワードなしにsudoを使えないため、セットアップにはroot自身のログイン、またはsudoを使えるアカウントが必要です。Olo Passwordsのロックを解除するか、そのホストのrootが受け入れる鍵を追加してください。
 
-{} can’t use sudo there without a password, so Rex signs in as {} with an SSH key from Olo Passwords. Nothing is changed until that sign-in works.
-{} はパスワードなしでsudoを使えないため、RexはOlo PasswordsのSSH鍵で{}としてサインインします。サインインできるまで何も変更しません。
+{} can’t use sudo there without a password, so Olo Rex Client signs in as {} with an SSH key from Olo Passwords. Nothing is changed until that sign-in works.
+{} はパスワードなしでsudoを使えないため、Olo Rex ClientはOlo PasswordsのSSH鍵で{}としてサインインします。サインインできるまで何も変更しません。
 
 {} cd/m² at most, {} over the whole screen
 最大{} cd/m²、全画面で{} cd/m²
@@ -16498,6 +16501,9 @@ other: このウィンドウで「{}」とほか{n}個のプログラムが実�
 “{}” couldn't be written: {}
 「{}」に書き込めません：{}
 
+“{}” couldn’t be put in place: {} Its copy is at “{}”, and couldn’t be removed: {}
+「{}」を所定の位置に置けませんでした：{} コピーは「{}」にあり、削除できませんでした：{}
+
 “{}” doesn’t say where its packages are (no baseurl, metalink or mirrorlist).
 「{}」にパッケージの場所が指定されていません（baseurl、metalink、mirrorlistのいずれもありません）。
 
@@ -16621,6 +16627,9 @@ other: このウィンドウで「{}」とほか{n}個のプログラムが実�
 “{}” isn’t in reach. Is it nearby, unlocked, with Bluetooth on?
 「{}」と通信できません。端末を近くに置き、ロックを解除してBluetoothをオンにしてください。
 
+“{}” may have closed: Olo Rex Client couldn’t confirm it.
+「{}」は閉じた可能性があります：Olo Rex Client が確認できませんでした。
+
 “{}” repeats. Delete only this one, or every one of them?
 「{}」は繰り返しの予定です。今回だけ削除しますか？ それともすべて削除しますか？
 
@@ -16630,6 +16639,15 @@ other: このウィンドウで「{}」とほか{n}個のプログラムが実�
 “{}” wants you to sign in before it lets anything through. Click to open its sign-in page.
 「{}」では通信前にサインインが必要です。クリックしてサインインページを開いてください。
 
+“{}” was copied to “{}”, but what it came from, “{}”, couldn’t all be removed: {}
+「{}」を「{}」にコピーしましたが、コピー元の「{}」をすべて削除できませんでした：{}
+
+“{}” wasn’t closed: the list changed since you opened the menu. Try again.
+「{}」は閉じられませんでした：メニューを開いた後に一覧が変わりました。もう一度お試しください。
+
+“{}” wasn’t closed: {}.
+「{}」は閉じられませんでした：{}。
+
 “{}”, made {}{}. What's checked comes back:
 「{}」（作成：{}{}）。チェックした項目を復元します：
 
@@ -16638,9 +16656,3 @@ other: このウィンドウで「{}」とほか{n}個のプログラムが実�
 
 ⌘ Command (the Super key)
 ⌘ Command（Superキー）
-
-“{}” was copied to “{}”, but what it came from, “{}”, couldn’t all be removed: {}
-「{}」を「{}」にコピーしましたが、コピー元の「{}」をすべて削除できませんでした：{}
-
-“{}” couldn’t be put in place: {} Its copy is at “{}”, and couldn’t be removed: {}
-「{}」を所定の位置に置けませんでした：{} コピーは「{}」にあり、削除できませんでした：{}

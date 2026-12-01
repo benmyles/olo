@@ -301,7 +301,7 @@ fn ui_lint_rex_host() {
     crate::set_for_tests(Prefs { settings: Some(settings.clone()), ..fresh_prefs() });
     let (w, h) = Panel::Rex.size();
     for width in [w, 680] {
-        let options = WindowOptions::new("Rex", width as f32, h as f32).fits_content();
+        let options = WindowOptions::new("Olo Rex Client", width as f32, h as f32).fits_content();
         let view = |selection: crate::rex::Selection| {
             let settings = settings.clone();
             move |cx: &mut olo_kit::Cx<PanelView>| {
@@ -332,7 +332,7 @@ fn ui_lint_rex_host() {
         let mut positions = |selection| {
             let trees = lint.trees(&options, view(selection));
             let nodes = &trees[0].1;
-            ["Name", "Address", "Connect when Rex starts", "Open links on this computer", "Defaults", "Revert"].map(|name| {
+            ["Name", "Address", "Connect when Olo Rex Client starts", "Open links on this computer", "Defaults", "Revert"].map(|name| {
                 let n = nodes.iter().find(|n| n.name.as_deref() == Some(name)).unwrap();
                 (n.x, n.y, n.width, n.height)
             })

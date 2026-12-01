@@ -396,6 +396,9 @@ model or reasoning effort is used.
   `olo agent start … --minder claude:MODEL:EFFORT [--rules FILE | --rules-text TEXT] [--minder-env K=V]…`
   `olo agent mind <ID|NAME> [--with claude:MODEL:EFFORT] [--rules FILE | --rules-text TEXT] [--env K=V]… [--off] [--json]`
   `olo agent escalate "TEXT" [--json]` (from a child's own tab)
+- **A message to any agent on this host, by its reference**:
+  `olo agent tell 'rex-agent://HOST/block:ID?name=NAME' "TEXT" [--wait SECS] [--json]` (or `--file PATH`)
+  The reference is what **Copy Reference** gives in Olo Rex Client's Activity (a person pastes it to you; a message you were told carries its sender's). It works for any agent on this host's Rex server, not only your own children: the service finds the pane, checks that a coding agent runs there (never a shell), waits until it is not standing on a question or holding someone's draft (`--wait`, 20 s by default), types your message in as a paste with Return, and reads the field again. It answers `delivered to NAME` (exit 0; `"delivered": true` in JSON), or says why nothing was typed (exit 3: it is asking a question; exit 1: no such pane here, no agent there, or typed and not sent). The message begins with who you are and the exact command that answers you, so the other agent can reply the same way. One message that stands on its own; never a stream. An agent on another host is told from that host.
 - **Stop & archive launched tabs cleanly**:
   `olo agent stop <ID|NAME> [--save PATH] [--force] [--tree] [--keep-tab] [--json]`
   It answers once each stopped tab's own program has ended (five seconds for it), or says which has not, with its pid: `ended` (all of them) and `programs` (`id`, `name`, `pid`, `ended` each) in its JSON, so nothing of yours has to watch a program go.
@@ -469,11 +472,14 @@ model or reasoning effort is used.
       entry whose `block_id` is this `block:ID`; use that entry's `id`,
       never a name, which another child may share) and `olo agent send
       THAT_ID "TEXT" --enter --paste --verify`; if it is your parent,
-      `olo agent escalate "TEXT"`. For any other agent there is no way
-      to deliver a message yet: **never type into its pane** (`rex send`,
-      `rex send-key`): a pane you captured at its prompt can be showing
-      an approval box, or a shell, by the time Enter arrives, and your
-      words would answer the one or run in the other. Tell the person
+      `olo agent escalate "TEXT"`. For any other agent on this host,
+      `olo agent tell 'REFERENCE' "TEXT"` (above), which does the same
+      checks and says whether it arrived. **Never type into its pane
+      yourself** (`rex send`, `rex send-key`): a pane you captured at
+      its prompt can be showing an approval box, or a shell, by the time
+      Enter arrives, and your words would answer the one or run in the
+      other. Where `tell` says it can't reach it (another host, no
+      agent there), tell the person
       what you would have said, and that it has to be passed on by them.
   - `rex-screen://HOST/NAME` (with `?title=TITLE` where its row has one):
     the agent screen that has the name `NAME` on `HOST` now: a name can

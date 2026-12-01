@@ -23,14 +23,14 @@ layouts, five looks, and upgrades in place that keep every window open.
 - **The tab.** Every window wears its name on a tab, yellow on the one
   you're in. Fan Out (⌃⌘/) sets the tabs side by side.
 - **A menu bar in every window**, as in BeOS.
-- **Rex**: a coding agent, the agents it started under it, and its
+- **Olo Rex Client**: a coding agent, the agents it started under it, and its
   transcript, here or on a far host.
 - **Deskbar**: the Olo menu, the clock with your next events, the tray,
   live meters, and this workspace's windows.
 - **Tracker**: spatial folders, Quick Look for pictures, PDFs, video and
   archives, and any host's folders at `rex://`.
 - **The command palette** (⌘Space): apps, menu commands, single settings,
-  windows, Rex panes, passwords, events, sums; ranked by a small model
+  windows, Olo Rex Client panes, passwords, events, sums; ranked by a small model
   trained on your choices, on the computer.
 - **Seven tiling layouts**: Main and Stack, Halves, Columns, Rows, Grid,
   Spiral and Scrolling, per workspace, or floating windows.
@@ -68,7 +68,7 @@ where there's no GPU, with no root; it costs no processor time at rest.
 Claude Code, Codex and Antigravity are part of the desktop: each one's state
 on its tab, in Deskbar and in a notification that jumps to the right pane.
 
-- **Rex**: local and remote workspaces over SSH or Tailscale. Sessions live
+- **Olo Rex Client**: local and remote workspaces over SSH or Tailscale. Sessions live
   on the server and outlast a reload, a closed lid and a change of network.
   An agent starts subagents as child tabs under its own; they run on the
   host's agents service and keep working with your laptop shut.
@@ -117,7 +117,7 @@ Twenty-four apps of its own, plus Preferences and Notifications, all on one
 kit. On the page, each opens its Get Info window: its own window, pictured
 at its own size on made-up data, and more about it.
 
-- **Rex**: Local and remote workspaces for coding agents, with child tabs, live transcripts and predictive typing over SSH and Tailscale.
+- **Olo Rex Client**: Local and remote workspaces for coding agents, with child tabs, live transcripts and predictive typing over SSH and Tailscale.
 - **Terminal**: Shells that outlive upgrades, tab groups and worktrees, pull request badges, Keep It Going and Auto Approve.
 - **Agent Screens**: Headless desktops for agents at 120 Hz: watch live, take control, scrub the history, export video.
 - **Token Pool**: Claude and ChatGPT subscriptions pooled across Claude Code and Codex, here and on your hosts.
@@ -193,7 +193,7 @@ after another): [assets/manual.html](assets/manual.html).
 2. **Files, Folders and Finding Things** (page 10): Tracker and Find; Quick
    Look, Viewer and archives; DiskUsage, DiskBackup and DriveSetup.
 3. **Terminals, Remote Machines and Coding Agents** (page 14): Terminal and
-   Rex; agents under your tab (`olo agent`, minders, Keep It Going, Auto
+   Olo Rex Client; agents under your tab (`olo agent`, minders, Keep It Going, Auto
    Approve); the `olo` bridge; Agent Screens and Token Pool.
 4. **Everyday Tools and Your Phone** (page 18): StyledEdit, Calendar and
    To-Do; Passwords, Telegram and Phone; Weather, Screenshot and the toolbox.

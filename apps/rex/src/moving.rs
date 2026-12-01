@@ -439,7 +439,7 @@ fn look(hub: &Arc<RexHub>) {
         let looking = |step: u8, what: String| set(turn, Stage::Looking { what, step });
         let Some(dest) = mv.dest.clone() else { return };
         let (Some((_, src)), Some((_, dst))) = (ssh_host(&hub, &mv.source), ssh_host(&hub, &dest)) else {
-            return failed("A host isn’t reached", olo_kit::words::tr("Both hosts must be connected in Rex to move an account.").to_string());
+            return failed("A host isn’t reached", olo_kit::words::tr("Both hosts must be connected in Olo Rex Client to move an account.").to_string());
         };
         let (mut s, mut d) = (hub.over_ssh(src.clone(), None, RootBy::Sudo), hub.over_ssh(dst.clone(), None, RootBy::Sudo));
         for (runner, target) in [(&s, &src), (&d, &dst)] {
@@ -532,7 +532,11 @@ pub fn go_back(hub: &Arc<RexHub>) {
         let (Some((_, src)), Some((_, dst))) = (ssh_host(&hub, &j.source), ssh_host(&hub, &j.dest)) else {
             return set(
                 turn,
-                Stage::Failed { what: olo_kit::words::tr("A host isn’t reached").to_string(), why: olo_kit::words::tr("Both hosts must be in Rex to go back.").to_string(), stopped: j.stopped() },
+                Stage::Failed {
+                    what: olo_kit::words::tr("A host isn’t reached").to_string(),
+                    why: olo_kit::words::tr("Both hosts must be in Olo Rex Client to go back.").to_string(),
+                    stopped: j.stopped(),
+                },
             );
         };
         let (mut s, mut d) = (hub.over_ssh(src, None, RootBy::Sudo), hub.over_ssh(dst, None, RootBy::Sudo));
@@ -568,7 +572,7 @@ async fn run(hub: &Arc<RexHub>, mv: &Move, turn: u64, stop: &AtomicBool) -> Resu
     let fail = |what: &'static str, why: String| (olo_kit::words::tr(what).to_string(), why);
     let j0 = journal_of(turn).ok_or_else(|| fail("The move was given up", String::new()))?;
     let (Some((_, src)), Some((_, dst))) = (ssh_host(hub, &j0.source), ssh_host(hub, &j0.dest)) else {
-        return Err(fail("A host isn’t reached", olo_kit::words::tr("Both hosts must be in Rex to move an account.").to_string()));
+        return Err(fail("A host isn’t reached", olo_kit::words::tr("Both hosts must be in Olo Rex Client to move an account.").to_string()));
     };
     let (mut s, mut d) = (hub.over_ssh(src.clone(), None, RootBy::Sudo), hub.over_ssh(dst.clone(), None, RootBy::Sudo));
     let id = j0.id.clone();

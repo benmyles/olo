@@ -2942,7 +2942,7 @@ impl ScreenPane {
         // line in primary ink too so it reads crisply in light & dark (Gemini 4).
         let body_ink = if on_well { title_ink } else { c(olo_theme::readable(olo_theme::mix(p.panel_text, bg, 0.30), bg, 4.5)) };
         let title_str = SharedString::from(format!("{host_label} is disconnected."));
-        let detail_str = SharedString::from("Reconnect to it in Rex to see this screen again.");
+        let detail_str = SharedString::from("Reconnect to it in Olo Rex Client to see this screen again.");
         let icon = canvas(|g, b| {
             icons::paint_faded(g, b, "rex", DISABLED_OPACITY);
         })
@@ -2969,7 +2969,7 @@ impl ScreenPane {
         };
         let show_rex = (!host_id.is_empty()).then(|| {
             let hid = host_id.clone();
-            Button::new("Show in Rex").id("show-in-rex").on_click(cx.listener(move |_: &mut ScreenPane, _, cx| {
+            Button::new("Show in Olo Rex Client").id("show-in-rex").on_click(cx.listener(move |_: &mut ScreenPane, _, cx| {
                 cx.emit(ScreenPaneEvent::OpenHost(hid.clone()));
             }))
         });

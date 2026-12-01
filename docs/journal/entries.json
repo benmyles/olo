@@ -5734,5 +5734,11 @@
   "title": "Tracker: what Empty Trash couldn't remove, in a warning alert",
   "caption": "What stayed in the Trash is named in bold, with why in plain words and what couldn't be put back, over the window Empty Trash was chosen in (it was a notification nobody saw). BUG-39.",
   "image": "2026-12-01/065505-tracker-what-empty-trash-couldn-t-remove-in-a-wa.png"
+ },
+ {
+  "time": "2026-12-01T07:53:48",
+  "title": "The app is Olo Rex Client",
+  "caption": "Its window, menu, Deskbar entry, alerts and every sentence that names it say Olo Rex Client: Rex is another project's, and this is Olo's client for it, not the official one. NAME-1.",
+  "image": "2026-12-01/075348-the-app-is-olo-rex-client.png"
  }
 ]

@@ -179,7 +179,7 @@ impl Panel {
             Panel::Performance => "Performance",
             Panel::Phone => "Phone",
             Panel::Power => "Power",
-            Panel::Rex => "Rex",
+            Panel::Rex => "Olo Rex Client",
             Panel::ScreenSaver => "Screen Saver",
             Panel::Security => "Security",
             Panel::Services => "Services",

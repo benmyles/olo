@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use olo_rex_link::agents::wire::{PROTO, Paths, Request, Response, server_socket};
 use serde_json::{Value, json};
 
-const USAGE: &str = "usage: olo agent <start|run|list|status|read|watch|send|approve|mind|escalate|stop|prune|focus> [ARGS…]";
+const USAGE: &str = "usage: olo agent <start|run|list|status|read|watch|send|tell|approve|mind|escalate|stop|prune|focus> [ARGS…]\n\nA message to any agent on this host, by the reference Copy Reference gives in Olo Rex Client's Activity:\n  olo agent tell 'rex-agent://HOST/block:ID?name=NAME' \"TEXT\"   (or --file PATH; --wait SECS; --json)";
 
 /// 69: what can't be done from here (no Rex server, no service); 75:
 /// try again (the service ended while it answered).
@@ -904,6 +904,7 @@ fn with_files(sub: &str, args: Vec<String>) -> Result<Vec<String>, Refused> {
         "start" | "spawn" | "run" | "resume" => [("--prompt-file", "prompt", &["--prompt"][..], &[][..])].into_iter().chain(RULES).collect(),
         "mind" | "minder" => RULES.to_vec(),
         "send" | "input" => vec![("--file", "send", &["--text"], &["--paste"])],
+        "tell" | "message" => vec![("--file", "tell", &["--text"], &[])],
         _ => return Ok(args),
     };
     let mut out = Vec::with_capacity(args.len() + 2);

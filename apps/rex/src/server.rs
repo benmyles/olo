@@ -92,7 +92,7 @@ pub struct Managed {
 
 impl Managed {
     /// Who runs root's work, as it is said to the person, once, over what
-    /// is run ("Rex runs this as {}:"): `root@HOST`, or root through the
+    /// is run ("Olo Rex Client runs this as {}:"): `root@HOST`, or root through the
     /// account's sudo ("root, with sudo as alice": "as alice with sudo"
     /// read as broken, both looks).
     pub fn root(&self) -> String {

@@ -20304,6 +20304,28 @@ step it takes ("Undo Move “notes 3.txt”", "Undo Move (20 items)":
 middle, so the number and extension that tell two apart stay (BUG-33:
 `Cell::name_with`, `style::label_fit_middle`).
 
+**Names are bytes, records are on disk before the move, and a copy is on
+disk before its source goes.** The Trash's helpers (`olo_xdg::trash`:
+`move_to_trash_in`, `move_into_free`, `unique`, `check_name`) take a
+name as `OsStr` and number and cut it by its bytes, on a character's edge
+where it is UTF-8, so a name that isn't keeps every byte through the
+Trash and back (told as text it came back with U+FFFD in it, at another
+path: BUG-26). A record is written through (`sync_data`) as its place is
+reserved, before anything moves, and a move across disks calls `syncfs`
+on the destination once its copy is published and before any of the
+source is let go of: after a power cut there is the record with its item,
+and the copy or the source, never neither (BUG-25; reservations a crash
+left are still to be reconciled, with BUG-22's lock). A named pipe in a
+folder is made again in the copy and never opened (opened to read, it
+waited for a writer and no Stop could end the copy), and a socket or a
+device is refused by name (BUG-23). Letting go of a source with hard links
+knows its own unlinks: the second name of a file whose first it removed
+shows a new change time, which is no change by someone else (BUG-28).
+Get Info on an item in the Trash says where it came from and when it was
+deleted (`fs::trashed_from`, read on a worker; BUG-30's first part: the
+preview and List View's columns are still to do). Screenshot's Undo puts
+back from the Trash on a worker, never on its window's thread.
+
 **The removal is one walk, `ops::remove_tree`**, the stages' and Empty
 Trash's (`emptied` is its step for one folder): it enters a folder the
 one safe way, `olo_xdg::file::OwnFolder` — opened `O_PATH | O_NOFOLLOW |
@@ -31058,7 +31080,30 @@ two frames, 0.7 ms each). Opening: the day read in 0.20 s on a worker
 daemon asked without its hours). Reviewed at 1×, 1.5× and 2×, light and
 dark, each section.
 
-## Rex (apps/rex, crates/rex, crates/rex-vt)
+## Olo Rex Client (apps/rex, crates/rex, crates/rex-vt)
+
+**Its name, wherever a person reads it, is "Olo Rex Client"** (Ben,
+2026-12-01: "rename the user visible name of \"Rex\" app everywhere to be
+\"Olo Rex Client\" because we don't want people to think we're saying
+this is the official rex client"; "that name change needs to land
+everywhere: docs, ux, website, etc"). Rex is another project's: its
+server, its sessions and hosts, its `rex` command and its own apps keep
+their name, and so does everything of Rex's that Olo's client shows ("a
+Rex host", "Rex server", "Update Rex on {}", the Rex tab of a host's
+window). What is Olo's own is named as Olo's: the window and its tab, its
+menu, Deskbar's entry and glance, its notifications and alerts, Passwords'
+and the palette's name for it, Preferences ▸ Olo Rex Client, "Open in Olo
+Rex Client", "Show in Olo Rex Client", every sentence in which the app
+does something ("Olo Rex Client signs in as …"), the README, the manual
+and the website. Not renamed, being names of things on disk or in code and
+not of the app as shown: the program (`olo-rex`), its app id (`olo.rex`),
+the crates and types, `rex://` addresses, the folder Downloads ▸ Rex ▸
+HOST, and the marker Olo writes in a host's shell files (`# Olo Rex:
+desktop commands`, found again by that text). Below, and in the rest of
+this document, "Rex" alone still means the app where the sentence is about
+Olo's own code (its hub, its panes): these are notes for whoever works on
+it, not what a person reads.
+
 
 Native Olo desktop client (`olo-rex`, `app_id: "olo.rex"`) for local and
 remote Rex workspaces (Rex API rev 19), alongside Terminal.
@@ -34883,6 +34928,33 @@ agents through the night, could not move to it.
     with `--tools Bash,Read,Grep,Glob`, `--permission-mode dontAsk`,
     `--allowed-tools Read Grep Glob "Bash(<mind> *)"`, and
     `--strict-mcp-config`.
+  - *A message to any agent, by its reference: `olo agent tell`.* (Ben,
+    2026-12-01: "we need an olo native way to send messages to agents
+    based on the agent ref from right click".) `olo agent tell REFERENCE
+    (TEXT… | --file PATH) [--wait SECS] [--json]`, where REFERENCE is what
+    Activity's Copy Reference gives (`rex-agent://HOST/block:ID?name=NAME`;
+    a bare `block:ID` too): for any agent on this host's Rex server,
+    whoever started it — a child of the service, or a session the person
+    opened themselves (their Claude Code, their Codex) — where `send`
+    reaches only one's own children. The service (`Service::tell_reference`,
+    `AgentReference`) finds the pane (a child by its record, any other by
+    `session_of_block`), tells what runs there (a child is what it was
+    started as; any other pane is read from the host's processes by their
+    `REX_BLOCK`, `agent_in_pane`) and types the message in as that program
+    takes typing: a bracketed paste, then Return, which Claude Code and
+    Codex read at their next step when working and at once when at rest.
+    Never blind: a pane with no agent in it is refused (a shell would run
+    the words); one standing on a question, a feedback draft or words of
+    someone's own in its field gets nothing typed (waited for up to
+    `--wait`, 20 s by default, then exit 3); and after Return the field is
+    read again, Return pressed once more where the words still stand in
+    it, and the answer is `delivered` only where they are seen to have
+    left it (exit 1 "typed, not sent" otherwise; "typed, not confirmed"
+    where the program's field can't be read). The message's first line
+    says who wrote it and the command that answers them, with the
+    sender's own reference. A minder may not use it. Not there yet: an
+    agent on another host (told from that host), an inbox for what can't
+    be delivered now, and Send Message… in Activity's menu in the app.
   - *Escalation is an event, not typing.* `olo agent escalate [ID]
     "TEXT"` writes a beside event (`event: "escalation"`,
     `SubagentEventLog::push_beside`) that wakes the parent's `watch` at

@@ -794,6 +794,22 @@ session gets its own…"). Look for it with `ss -ltnp` before and after a
 test of anything that listens, and read a test program's log for what
 it tried.
 
+### A test that blocks a runtime thread can hang the suite for good (2026-12-01)
+
+A test in `apps/rex` (`what_is_due_is_done_though_its_timer_is_set_again_as_it_starts`,
+its first form) held a `std::sync::Mutex` across an `.await` and had a
+spawned task lock the same mutex. On tokio's multi-thread runtime the
+task blocked a worker thread; the test's own `sleep` then needed the
+timer driver, which only a parked worker drives; the other worker was
+asleep on a condition variable, not on the driver; nothing ever woke.
+It passed here and hung a release's whole-suite run for 23 minutes (the
+release was stopped and made again). Its thread names told which test:
+`for t in /proc/PID/task/*; do cat $t/comm; done` on the stuck test
+binary shows `hub::tests::wha…`. In a test of async code, order steps
+with channels (`oneshot`), never with a lock held across an await or a
+sleep that stands for "it has got there by now"; and give every wait in
+a test a deadline that fails it.
+
 ### A build that crawls on an idle machine: jato's job tokens have leaked (2026-12-01)
 
 Every `jato` build shares one jobserver pipe
@@ -813,9 +829,16 @@ print(struct.unpack("i", fcntl.ioctl(fd, termios.FIONREAD, b"\0" * 4))[0])  # to
 
 0 with few compilers running (`ps`) is the leak. Writing `|` bytes into
 the pipe puts tokens back at once (40 took Olo's build to 15 compilers);
-that is a stopgap, said to the person, and the fix is jato's: its agent
-has the report (`/var/tmp/olo-jato-tokens/report.md`). Remove this note
-when a jato that keeps its tokens is installed.
+that was the stopgap. **Fixed in jato 0.20.1 (installed here 2026-12-01
+07:34 UTC):** a compiler's slot is the kernel's to give back when it
+dies, each build has a jobserver of its own, and `jato stats` has a
+"Permits" line (`--json`: `permits.held`, `available`, `waiting`). The
+same release stopped test builds and plain builds from compiling every
+dependency twice (`RUST_TEST_THREADS` was in the compiler's key), records
+what is built during edits, and gives a freed slot to the build with the
+fewest; `jato why` names the crate and the reason for each compile. A
+build started under an older jato keeps the old pool until it ends:
+restart it.
 
 ### Whether an agy goes through the pool, and what the pool's traces say (2026-11-29; the pool no longer serves Antigravity, 2026-11-30)
 

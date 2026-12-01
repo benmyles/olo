@@ -161,7 +161,7 @@ A row of dots
 A script of {} failed (code {}).
 A setting comes before any [repository].
 A shell, in its folder
-A small program of Olo’s, put on each host by Rex, sends what you type there in order and at once. A host’s own window says whether it has it.
+A small program of Olo’s, put on each host by Olo Rex Client, sends what you type there in order and at once. A host’s own window says whether it has it.
 A terminal job that stays busy for a minute or more is lowered too. Turning this off puts back batch scheduling and idle I/O; the nice value stays until the program ends.
 A thick line
 A thin line
@@ -243,8 +243,8 @@ Add a repository: its packages and updates come with Fedora’s. Add only ones y
 Add an App…
 Add an account in Preferences
 Add lunch tomorrow at noon
-Add one in Rex or in Preferences ▸ Rex.
-Add the host it goes to in Rex first (Add Host), connected, then move to it.
+Add one in Olo Rex Client or in Preferences ▸ Olo Rex Client.
+Add the host it goes to in Olo Rex Client first (Add Host), connected, then move to it.
 Add the host you want to move to and connect to it, then come back here.
 Add the host you want to move to and connect to it, then come back.
 Add the one-time code this page shows to your login {}?
@@ -322,7 +322,7 @@ Allow Sleep (awake until {})
 Allow This Terminal
 Allow This Terminal lets it add and change items without asking until Passwords locks.
 Allow it on the phone
-Allow programs on “{}” to sign in with your SSH keys? A terminal there asks, through Rex.
+Allow programs on “{}” to sign in with your SSH keys? A terminal there asks, through Olo Rex Client.
 Allow {} to add an item to {}?
 Allow {} to add “{}” to {}?
 Allow {} to change “{}” in {}?
@@ -622,9 +622,9 @@ Bookmark Manager
 Bookmark This Tab
 Boost when work arrives and ease back between tasks.
 Boosted {} dB (suggested)
-Both hosts must be connected in Rex to move an account.
-Both hosts must be in Rex to go back.
-Both hosts must be in Rex to move an account.
+Both hosts must be connected in Olo Rex Client to move an account.
+Both hosts must be in Olo Rex Client to go back.
+Both hosts must be in Olo Rex Client to move an account.
 Bottom Half
 Bottom Left Quarter
 Bottom Right Quarter
@@ -693,6 +693,7 @@ Call
 Call Quality, with Microphone
 Calling…
 Calls
+Came from:
 Camera
 Can't make {}: {}
 Can't move it: {}
@@ -920,7 +921,7 @@ Connect GitHub for Pull Requests…
 Connect Google Drive…
 Connect Remote Host…
 Connect automatically when you put them in near this computer
-Connect when Rex starts
+Connect when Olo Rex Client starts
 Connect with a Token…
 Connect your phone
 Connected
@@ -1153,6 +1154,7 @@ Deleted in 1Password but changed here: kept here, to be added back
 Deleted the vault “{}” and its item.
 Deleted the vault “{}” and its {} items.
 Deleted the vault “{}”.
+Deleted:
 Delete…
 Deleting a backup
 Deleting backups
@@ -2160,7 +2162,7 @@ List:
 Listening
 Lists
 Live
-Live blocked, error, and working coding agents and open sessions across Rex.
+Live blocked, error, and working coding agents and open sessions across Olo Rex Client.
 Load
 Load average
 Local
@@ -2725,7 +2727,7 @@ Nothing more today
 Nothing new
 Nothing new to learn
 Nothing of yours on {} was deleted.
-Nothing on this computer is granted to “{}”. To grant it something, see Preferences ▸ Rex.
+Nothing on this computer is granted to “{}”. To grant it something, see Preferences ▸ Olo Rex Client.
 Nothing on {} is changed yet.
 Nothing on {} is known until it connects.
 Nothing on {} is known until it’s connected.
@@ -2787,6 +2789,19 @@ Olo Doctor found {} things to fix: {}, and more. Click to see them.
 Olo Doctor: {}. Click to see it.
 Olo Installer
 Olo Integration
+Olo Rex Client
+Olo Rex Client Settings…
+Olo Rex Client adds these entries to {} as {}:
+Olo Rex Client changes {} as {}:
+Olo Rex Client knows no host reached over SSH. Add one in Olo Rex Client, or in Preferences ▸ Olo Rex Client.
+Olo Rex Client needs an address to connect.
+Olo Rex Client picks a free port on this computer; the Ports list shows it.
+Olo Rex Client removes these as {}:
+Olo Rex Client runs this as {}:
+Olo Rex Client sets these as {}:
+Olo Rex Client signs in as {} with an SSH key from Olo Passwords, and changes nothing until that works.
+Olo Rex Client signs in as {}@{}, as it will to connect.
+Olo Rex Client: Agents & Sessions
 Olo doesn’t have {} app on this computer: give its client’s ID and secret (Google Cloud ▸ its Olo project ▸ Clients), or Cancel and Add a Google Account… to have the agent do it.
 Olo has no releases yet.
 Olo has no typing helper for {}.
@@ -2805,7 +2820,7 @@ Olo's own
 Olo's own model is still in use.
 Olo's own palm model, made from {} touches of real hands (Preferences ▸ Touchpad & Mouse ▸ Touch trains one of yours)
 Olo's releases couldn't be listed: {}
-Olo’s bridge is on “{}”, with nothing granted to it. To grant it something, see Preferences ▸ Rex.
+Olo’s bridge is on “{}”, with nothing granted to it. To grant it something, see Preferences ▸ Olo Rex Client.
 Olo’s bridge is on “{}”.
 Olo’s bridge isn’t on “{}”. To install it, choose Agents ▸ Install Olo’s Bridge.
 Olo’s keyring isn’t running here; it starts with your session.
@@ -2818,7 +2833,7 @@ Olo’s skill for agents is on “{}”.
 Olo’s skill for agents isn’t on “{}”. To install it, choose Agents ▸ Install Olo’s Skill for Agents.
 Olo’s typing helper is being added to “{}”…
 Olo’s typing helper is on “{}”.
-Olo’s typing helper is turned off. To use it, turn it on in Preferences ▸ Rex.
+Olo’s typing helper is turned off. To use it, turn it on in Preferences ▸ Olo Rex Client.
 Olo’s typing helper isn’t on “{}”.
 Olo’s typing helper isn’t on “{}”: {}
 Olo’s typing helper was added to your account on “{}” and will be used the next time you connect.
@@ -2889,11 +2904,11 @@ Open Log File…
 Open Notifications
 Open Olo Doctor
 Open Olo Doctor…
+Open Olo Rex Client Preferences
 Open Parent
 Open Phone
 Open Power
 Open Pull Request #{}
-Open Rex Preferences
 Open Saved Group
 Open Screenshot
 Open Sign-In Page
@@ -2909,7 +2924,7 @@ Open files
 Open files and tasks
 Open in Google Drive
 Open in New Window
-Open in Rex
+Open in Olo Rex Client
 Open in Terminal
 Open in Tracker
 Open kache's Log
@@ -3172,7 +3187,7 @@ Programs
 Programs Using the Network
 Programs Using the {}
 Programs on that host can then use them, until Passwords locks or for 10 minutes after the last. The keys themselves stay here.
-Programs on “{}” may use this computer through Rex, as its permissions say (Preferences ▸ Rex).
+Programs on “{}” may use this computer through Olo Rex Client, as its permissions say (Preferences ▸ Olo Rex Client).
 Programs’ Secrets
 Programs’ secrets are locked: {}.
 Project
@@ -3425,22 +3440,10 @@ Rewriting index.db…
 Rex
 Rex Server
 Rex Server on {}
-Rex Settings…
-Rex adds these entries to {} as {}:
 Rex and Olo on this host.
 Rex and Olo there:
-Rex changes {} as {}:
 Rex isn’t installed
-Rex knows no host reached over SSH. Add one in Rex, or in Preferences ▸ Rex.
-Rex needs an address to connect.
-Rex picks a free port on this computer; the Ports list shows it.
-Rex removes these as {}:
-Rex runs this as {}:
 Rex server
-Rex sets these as {}:
-Rex signs in as {} with an SSH key from Olo Passwords, and changes nothing until that works.
-Rex signs in as {}@{}, as it will to connect.
-Rex: Agents & Sessions
 Rex’s own server. It can’t be disconnected or removed.
 Rich Text (RTF)…
 Right
@@ -4332,7 +4335,7 @@ To Do
 To allow it, you can also {}.
 To the next display
 To the previous display
-To use it, turn on Olo’s typing helper in Preferences ▸ Rex.
+To use it, turn on Olo’s typing helper in Preferences ▸ Olo Rex Client.
 To {}
 To {}.
 To-Do
@@ -4424,7 +4427,7 @@ Turn now
 Turn off after
 Turn off displays
 Turn off screen
-Turn on Auto Approve for “{}”?\n\nAnother program asked for it, not you. When the coding agent in this pane asks to go on (“Do you want to proceed?”), Rex will answer Yes after {} seconds, unless you type in the pane or press Stop.
+Turn on Auto Approve for “{}”?\n\nAnother program asked for it, not you. When the coding agent in this pane asks to go on (“Do you want to proceed?”), Olo Rex Client will answer Yes after {} seconds, unless you type in the pane or press Stop.
 Turn on Auto Approve for “{}”?\n\nAnother program asked for it, not you. When the coding agent in this tab asks to go on (“Do you want to proceed?”), Terminal will answer Yes after {} seconds, unless you type in the tab or press Stop.
 Turn on for a laptop usually plugged in.
 Turn the display off after:
@@ -4668,7 +4671,7 @@ Web Page (HTML)…
 Week
 Week Starts On
 Weights
-Welcome to Olo Rex
+Welcome to Olo Rex Client
 What
 What Each Mode Sets
 What You Did
@@ -4989,6 +4992,7 @@ install {n} packages
 installing
 it couldn't be ended: {}
 it didn’t say why
+it is a socket or a device, which can’t be copied
 it is on a different volume from the Trash, so it can only be deleted
 it took too long
 its accounts are behind
@@ -5327,14 +5331,14 @@ your own picture
 {} backups and the unfinished one
 {} begun in the last minute (swipes, pinches, holds)
 {} bytes
-{} can use sudo there without a password, so Rex signs in as {}@{} and runs these with sudo. Nothing is changed until sudo works.
+{} can use sudo there without a password, so Olo Rex Client signs in as {}@{} and runs these with sudo. Nothing is changed until sudo works.
 {} can’t be moved to {}
 {} can’t be set up from here
 {} can’t use sudo on {} without a password, so looking after its server needs root’s own login, or an account that can. Choose a key that root accepts there. If none does, add your public key to /root/.ssh/authorized_keys on that machine, then try again.
 {} can’t use sudo on {} without a password, so looking after its server needs root’s own login, or an account that can. Unlock Olo Passwords, or add a key to it that root there accepts.
 {} can’t use sudo on {} without a password, so setting up needs root’s own login, or an account that can. Choose a key that root accepts there. If none does, add your public key to /root/.ssh/authorized_keys on that machine, then try again.
 {} can’t use sudo on {} without a password, so setting up needs root’s own login, or an account that can. Unlock Olo Passwords, or add a key to it that root there accepts.
-{} can’t use sudo there without a password, so Rex signs in as {} with an SSH key from Olo Passwords. Nothing is changed until that sign-in works.
+{} can’t use sudo there without a password, so Olo Rex Client signs in as {} with an SSH key from Olo Passwords. Nothing is changed until that sign-in works.
 {} cd/m² at most, {} over the whole screen
 {} cleared · kept for {} days, the last {}
 {} continued there
@@ -5697,7 +5701,7 @@ your own picture
 “{}” isn’t an address I can invite: write each as name@example.org, with commas between.
 “{}” isn’t here yet: it comes from 1Password with the next sync.
 “{}” isn’t in reach. Is it nearby, unlocked, with Bluetooth on?
-“{}” may have closed: Rex couldn’t confirm it.
+“{}” may have closed: Olo Rex Client couldn’t confirm it.
 “{}” repeats. Delete only this one, or every one of them?
 “{}” wants to pair with this computer.
 “{}” wants you to sign in before it lets anything through. Click to open its sign-in page.

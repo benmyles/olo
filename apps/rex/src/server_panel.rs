@@ -654,18 +654,18 @@ fn confirm_over(command: bool, action: &Action, root: &str, changes: Option<&[ol
     let changed = changes.map_or(0, |lines| lines.iter().filter(|line| matches!(line, olo_rex_client::manage::Change::Value { .. })).count());
     let shell_only = matches!(action, Action::Untune(Tune::Shell)) || matches!(action, Action::Tune(kinds) if kinds.as_slice() == [Tune::Shell]);
     match (command, action) {
-        (true, _) => olo_kit::tr!("Rex runs this as {}:", root).into(),
+        (true, _) => olo_kit::tr!("Olo Rex Client runs this as {}:", root).into(),
         // (One of them is "this".)
         (false, Action::Tune(_)) if changed == 1 => olo_kit::tr!("Rex sets this as {}:", root).into(),
-        (false, Action::Tune(_)) if changed > 1 && !shell_only => olo_kit::tr!("Rex sets these {} settings as {}:", changed, root).into(),
-        (false, Action::Tune(_)) => olo_kit::tr!("Rex sets these as {}:", root).into(),
+        (false, Action::Tune(_)) if changed > 1 && !shell_only => olo_kit::tr!("Olo Rex Client sets these {} settings as {}:", changed, root).into(),
+        (false, Action::Tune(_)) => olo_kit::tr!("Olo Rex Client sets these as {}:", root).into(),
         (false, Action::Untune(_)) if changed == 1 => olo_kit::tr!("Rex sets this back as {}:", root).into(),
-        (false, Action::Untune(_)) if changed > 1 && !shell_only => olo_kit::tr!("Rex sets these {} settings back as {}:", changed, root).into(),
-        (false, Action::Untune(_)) if changes.is_some() => olo_kit::tr!("Rex sets these back as {}:", root).into(),
-        (false, Action::Untune(_)) if lines_len == 1 => olo_kit::tr!("Rex removes this as {}:", root).into(),
-        (false, Action::Untune(_)) => olo_kit::tr!("Rex removes these as {}:", root).into(),
-        (false, Action::Allow(_)) => olo_kit::tr!("Rex adds these entries to {} as {}:", olo_rex_client::provision::ACCOUNTS_FILE, root).into(),
-        (false, _) => olo_kit::tr!("Rex changes {} as {}:", olo_rex_client::provision::ACCOUNTS_FILE, root).into(),
+        (false, Action::Untune(_)) if changed > 1 && !shell_only => olo_kit::tr!("Olo Rex Client sets these {} settings back as {}:", changed, root).into(),
+        (false, Action::Untune(_)) if changes.is_some() => olo_kit::tr!("Olo Rex Client sets these back as {}:", root).into(),
+        (false, Action::Untune(_)) if lines_len == 1 => olo_kit::tr!("Olo Rex Client removes this as {}:", root).into(),
+        (false, Action::Untune(_)) => olo_kit::tr!("Olo Rex Client removes these as {}:", root).into(),
+        (false, Action::Allow(_)) => olo_kit::tr!("Olo Rex Client adds these entries to {} as {}:", olo_rex_client::provision::ACCOUNTS_FILE, root).into(),
+        (false, _) => olo_kit::tr!("Olo Rex Client changes {} as {}:", olo_rex_client::provision::ACCOUNTS_FILE, root).into(),
     }
 }
 
@@ -1238,13 +1238,13 @@ mod tests {
         let one = [val("MaxSessions")];
         assert_eq!(confirm_over(false, &Action::Tune(vec![Tune::Sessions]), "root@dev-box.example", Some(&one), 1), "Rex sets this as root@dev-box.example:");
         let four = [val("--max-windows"), val("--max-panes"), val("--max-sessions"), val("--max-blocks")];
-        assert_eq!(confirm_over(false, &Action::Tune(vec![Tune::RexLimits]), "root@dev-box.example", Some(&four), 4), "Rex sets these 4 settings as root@dev-box.example:");
-        assert_eq!(confirm_over(false, &Action::Untune(Tune::RexLimits), "root@dev-box.example", Some(&four), 2), "Rex sets these 4 settings back as root@dev-box.example:");
+        assert_eq!(confirm_over(false, &Action::Tune(vec![Tune::RexLimits]), "root@dev-box.example", Some(&four), 4), "Olo Rex Client sets these 4 settings as root@dev-box.example:");
+        assert_eq!(confirm_over(false, &Action::Untune(Tune::RexLimits), "root@dev-box.example", Some(&four), 2), "Olo Rex Client sets these 4 settings back as root@dev-box.example:");
         // Groups are not counted as settings.
         let grouped = [Change::Group("A".into()), val("a"), val("b"), Change::Group("B".into()), val("c")];
-        assert_eq!(confirm_over(false, &Action::Tune(vec![Tune::Kernel, Tune::Memory]), "root@dev-box.example", Some(&grouped), 5), "Rex sets these 3 settings as root@dev-box.example:");
+        assert_eq!(confirm_over(false, &Action::Tune(vec![Tune::Kernel, Tune::Memory]), "root@dev-box.example", Some(&grouped), 5), "Olo Rex Client sets these 3 settings as root@dev-box.example:");
         // Shell lists accounts rather than numeric settings.
-        assert_eq!(confirm_over(false, &Action::Untune(Tune::Shell), "root@dev-box.example", Some(&four), 2), "Rex sets these back as root@dev-box.example:");
+        assert_eq!(confirm_over(false, &Action::Untune(Tune::Shell), "root@dev-box.example", Some(&four), 2), "Olo Rex Client sets these back as root@dev-box.example:");
 
         // Finding 22: personal-only RexLimits Apply and Put Back name the account, not root
         // (even under sudo), while shared RexLimits and multi-tweak batches keep root.
@@ -1269,7 +1269,7 @@ mod tests {
         let pb_changes = pb_action.changes(pb_server).unwrap();
         assert_eq!(pb_changes.len(), 2);
         let pb_actor = confirm_actor(&pb_action, pb_server, &pb_user);
-        assert_eq!(confirm_over(false, &pb_action, &pb_actor, Some(&pb_changes), 1), "Rex sets these 2 settings back as alice@build.example:");
+        assert_eq!(confirm_over(false, &pb_action, &pb_actor, Some(&pb_changes), 1), "Olo Rex Client sets these 2 settings back as alice@build.example:");
     }
 
     #[test]

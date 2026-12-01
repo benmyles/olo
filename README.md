@@ -9,7 +9,7 @@
 
 <p align="center"><a href="#install">Install</a>&nbsp;· <a href="#contents">Contents</a>&nbsp;· <a href="https://olo-desktop.com/assets/manual.html">User’s Guide</a>&nbsp;· <a href="docs/HACKING.md">Hacking</a></p>
 
-Olo is written in Rust, from the Wayland window server up through more than two dozen native apps on one shared kit. It keeps what still makes a desktop feel clear the moment your hand reaches the mouse (yellow window tabs, Deskbar, Tracker’s folders and menu bars in the windows themselves) and gives coding agents, the remote machines they run on and the subscriptions they spend rooms of their own in **Rex**, **Agent Screens** and **Token Pool**. Its apps draw no frame when nothing on screen changed, and upgrades normally happen in place while your windows stay open.
+Olo is written in Rust, from the Wayland window server up through more than two dozen native apps on one shared kit. It keeps what still makes a desktop feel clear the moment your hand reaches the mouse (yellow window tabs, Deskbar, Tracker’s folders and menu bars in the windows themselves) and gives coding agents, the remote machines they run on and the subscriptions they spend rooms of their own in **Olo Rex Client**, **Agent Screens** and **Token Pool**. Its apps draw no frame when nothing on screen changed, and upgrades normally happen in place while your windows stay open.
 
 The whole manual is the [User’s Guide to Olo](https://olo-desktop.com/assets/manual.html) on [olo&#8209;desktop.com](https://olo-desktop.com), also here as Markdown for agents ([website/assets/manual.md](website/assets/manual.md)).
 
@@ -66,7 +66,7 @@ To go back, log out and choose **GNOME** at the login screen (on Workstation, or
 - [Install](#install)
 - [Chapter 1. First Steps on Your Olo Desktop](#chapter-1-first-steps-on-your-olo-desktop): Deskbar, the yellow tab, the command palette and seven tiling&nbsp;layouts
 - [Chapter 2. Files, Folders and Finding Things](#chapter-2-files-folders-and-finding-things): Tracker, previews, disks and&nbsp;backups
-- [Chapter 3. Terminals, Remote Machines and Coding Agents](#chapter-3-terminals-remote-machines-and-coding-agents): Terminal, Rex, child agents, Agent Screens and Token&nbsp;Pool
+- [Chapter 3. Terminals, Remote Machines and Coding Agents](#chapter-3-terminals-remote-machines-and-coding-agents): Terminal, Olo Rex Client, child agents, Agent Screens and Token&nbsp;Pool
 - [Chapter 4. Everyday Tools and Your Phone](#chapter-4-everyday-tools-and-your-phone): writing, mail, planning, passwords, your phone and the&nbsp;toolbox
 - [Chapter 5. Making Olo Yours](#chapter-5-making-olo-yours): looks, night light, displays and keeping Olo&nbsp;healthy
 - [Measured](#measured)&nbsp;· [Your Hardware](#your-hardware)&nbsp;· [Building from Source and Hacking](#building-from-source-and-hacking)&nbsp;· [Wallpapers](#wallpapers)&nbsp;· [The Brand](#the-brand)&nbsp;· [Licence](#licence)
@@ -100,7 +100,7 @@ The desktop itself belongs to **Tracker**, holding your disks, your Home folder 
 
 At the top right of every display sits **Deskbar**. From the top down it holds the **Olo** menu (every app, and any AppImages in `~/AppImages`), a clock showing your next Calendar events, the tray, any live meters and App Glances you choose, then each workspace’s open windows. The tray carries upgrades, screen recording, DiskBackup, AirPlay, Agent Screens, Ethernet and Wi&#8209;Fi (with captive-portal sign-in), battery, volume, notifications, Caffeinated, Approve Without Asking, **Olo Doctor** and other programs’ tray icons.
 
-Pin live meters into Deskbar for processors, memory, GPUs, disks, network, temperatures, battery power and Token Pool quotas, and **App Glances** for Notifications, Weather, Calendar, Mail, To-Do, Kache and Rex. Hover over a processor, memory, GPU, network or disk meter to see the processes using it most (up to five). Need the whole width of the screen? <kbd>⌃⌘D</kbd> folds Deskbar into its corner so tiled windows take its room; press it again to bring it&nbsp;back.
+Pin live meters into Deskbar for processors, memory, GPUs, disks, network, temperatures, battery power and Token Pool quotas, and **App Glances** for Notifications, Weather, Calendar, Mail, To-Do, Kache and Olo Rex Client. Hover over a processor, memory, GPU, network or disk meter to see the processes using it most (up to five). Need the whole width of the screen? <kbd>⌃⌘D</kbd> folds Deskbar into its corner so tiled windows take its room; press it again to bring it&nbsp;back.
 
 ### Windows, Tabs and Menus
 
@@ -121,7 +121,7 @@ To tidy a busy desk, **Fan Out** sets every window’s tab side by side, **Casca
 
 ### The Command Palette, Keyboard Hints and Emoji Picker
 
-Press <kbd>⌘Space</kbd> for the **command palette**. Type to search apps, the front app’s menu commands, the desktop’s shortcuts, single **Preferences** settings (it opens the panel and spotlights the control), open windows, **Rex** sessions and panes, **Passwords** items, **Calendar** events, **To-Do** items, file paths and live sums. Type `todo` and a task to capture it, `/ask` to ask an AI model (it knows your Terminal’s folder and selection) or `/ws` to search the web. A tiny model, run on your computer’s own processors and trained on what you choose, ranks what it&nbsp;offers.
+Press <kbd>⌘Space</kbd> for the **command palette**. Type to search apps, the front app’s menu commands, the desktop’s shortcuts, single **Preferences** settings (it opens the panel and spotlights the control), open windows, **Olo Rex Client** sessions and panes, **Passwords** items, **Calendar** events, **To-Do** items, file paths and live sums. Type `todo` and a task to capture it, `/ask` to ask an AI model (it knows your Terminal’s folder and selection) or `/ws` to search the web. A tiny model, run on your computer’s own processors and trained on what you choose, ranks what it&nbsp;offers.
 
 <p align="center">
   <picture>
@@ -222,12 +222,12 @@ To keep what matters safe, set up **DiskBackup**: automatic backups, hourly unle
 
 ## Chapter 3. Terminals, Remote Machines and Coding Agents
 
-In Olo, **Claude Code**, **Codex** and **Antigravity** (`agy`) are not guests squeezed into a plain terminal window: they belong to the desktop. Each agent’s state (working, waiting for you, done or failed) shows on its tab, in **Rex**’s **Activity** sidebar, in Deskbar and in notifications that take you straight to the pane that needs you, whether it runs on your computer or on a remote&nbsp;server.
+In Olo, **Claude Code**, **Codex** and **Antigravity** (`agy`) are not guests squeezed into a plain terminal window: they belong to the desktop. Each agent’s state (working, waiting for you, done or failed) shows on its tab, in **Olo Rex Client**’s **Activity** sidebar, in Deskbar and in notifications that take you straight to the pane that needs you, whether it runs on your computer or on a remote&nbsp;server.
 
 **In This Chapter**
 
 - [Terminal](#terminal)
-- [Rex: Local and Remote Workspaces](#rex-local-and-remote-workspaces)
+- [Olo Rex Client: Local and Remote Workspaces](#olo-rex-client-local-and-remote-workspaces)
 - [Coding Agents, Child Tabs, Transcripts and Minders](#coding-agents-child-tabs-transcripts-and-minders)
 - [The Olo Desktop Bridge and Host Permissions](#the-olo-desktop-bridge-and-host-permissions)
 - [Agent Screens: Two Readers, One Desktop](#agent-screens-two-readers-one-desktop)
@@ -235,7 +235,7 @@ In Olo, **Claude Code**, **Codex** and **Antigravity** (`agy`) are not guests sq
 - [Integrations and Desktop AI](#integrations-and-desktop-ai)
 
 > **Tip: Jump to a waiting agent**\
-> When several agents are working across tabs or remote hosts in Rex, press <kbd>⌘J</kbd> anywhere in its window to land on the next one waiting for your&nbsp;answer.
+> When several agents are working across tabs or remote hosts in Olo Rex Client, press <kbd>⌘J</kbd> anywhere in its window to land on the next one waiting for your&nbsp;answer.
 
 ### Terminal
 
@@ -256,11 +256,11 @@ In **Preferences&nbsp;▸ Terminal**, two settings, both off at first, are for C
 
 A coding agent’s tab has two helpers in its menu. **Keep It Going** nudges an agent that has sat quiet at its prompt for two minutes (once an hour at most, in your words or the tab’s own, and never into a chooser). **Auto Approve** counts down thirty seconds, with **Stop** beside it, before it answers a permission or folder-trust question; it never approves a plan, and only you turn it on: if an agent asks for it, Olo asks you first, in an alert whose <kbd>Return</kbd> is&nbsp;**Cancel**.
 
-### Rex: Local and Remote Workspaces
+### Olo Rex Client: Local and Remote Workspaces
 
-**Rex** is Olo’s own client for Rex servers on your computer and on others, drawing its terminals with `libghostty-vt` and reaching them over local sockets, SSH in Rust (russh) or Tailscale. Sessions live on the server, so they outlast desktop reloads, sleep and network&nbsp;changes.
+**Olo Rex Client** is Olo’s own client for Rex servers on your computer and on others, drawing its terminals with `libghostty-vt` and reaching them over local sockets, SSH in Rust (russh) or Tailscale. Sessions live on the server, so they outlast desktop reloads, sleep and network&nbsp;changes.
 
-On a slow link, it shows what you type at once (pausing at password prompts and working inside agents’ full-screen interfaces), with Olo’s helper on the host (`olo-rex-link`, put there by Rex itself, needing no root), an optional UDP link (QUIC) beside SSH and a stream that catches up as it&nbsp;can.
+On a slow link, it shows what you type at once (pausing at password prompts and working inside agents’ full-screen interfaces), with Olo’s helper on the host (`olo-rex-link`, put there by Olo Rex Client itself, needing no root), an optional UDP link (QUIC) beside SSH and a stream that catches up as it&nbsp;can.
 
 In its window, tabs go along the top or the side and panes split as far as you like: <kbd>⌘D</kbd> right, <kbd>⌥⌘D</kbd> down, <kbd>⇧⌘Return</kbd> to zoom one and <kbd>⌥⌘S</kbd> for the sidebar. Command-click opens links, a host’s files open in Olo’s apps here through Quick Look, a screenshot pasted into a remote pane goes up to the host and the command palette finds every session and pane. A Deskbar glance keeps watch on your hosts, and **Remote Access…** lets Rex on your phone reach this computer’s sessions over Tailscale, paired by a QR code you&nbsp;scan.
 
@@ -270,9 +270,9 @@ When you outgrow a machine, **Move to Another Host** moves a working Rex account
 
 ### Coding Agents, Child Tabs, Transcripts and Minders
 
-Switch any agent’s pane between its terminal and a **Transcript** of its turns, their tool calls folded away, with Find and Follow. Rex finds agents started by agents, across Claude, Codex, Antigravity, their child processes and tmux&nbsp;sessions.
+Switch any agent’s pane between its terminal and a **Transcript** of its turns, their tool calls folded away, with Find and Follow. Olo Rex Client finds agents started by agents, across Claude, Codex, Antigravity, their child processes and tmux&nbsp;sessions.
 
-In Rex, an agent need not work alone. With `olo agent`, it starts subagents (`claude`, `codex` or `agy`) or plain commands as child tabs under its own. The host’s own agents service runs them: they are watched without polling, from the cursor `start` gave (`watch`, below), and when they ask leave they are answered by what they mean, not by keystrokes (`approve`). So a run of many agents goes on with your laptop shut; reconnect and every child is there in&nbsp;Rex.
+In Olo Rex Client, an agent need not work alone. With `olo agent`, it starts subagents (`claude`, `codex` or `agy`) or plain commands as child tabs under its own. The host’s own agents service runs them: they are watched without polling, from the cursor `start` gave (`watch`, below), and when they ask leave they are answered by what they mean, not by keystrokes (`approve`). So a run of many agents goes on with your laptop shut; reconnect and every child is there in&nbsp;Olo Rex Client.
 
 ```text
 olo agent start claude \
@@ -291,13 +291,13 @@ olo agent watch api-audit \
 A **minder** watches children for you: it answers routine prompts by each one’s rules and brings the rest to&nbsp;you.
 
 > **Try This: Switch to the Transcript**\
-> In Rex, click **Transcript** at the top right of an agent’s pane to read its turns and fold away its tool calls, then click **Terminal** when you want the raw stream&nbsp;back.
+> In Olo Rex Client, click **Transcript** at the top right of an agent’s pane to read its turns and fold away its tool calls, then click **Terminal** when you want the raw stream&nbsp;back.
 
 ### The Olo Desktop Bridge and Host Permissions
 
 In any Rex session, the `olo` command reaches back to your desktop, and can stand in there for `xdg-open`, `notify-send`, `wl-copy`/`wl-paste` and&nbsp;`op`.
 
-Nothing is granted to a remote host by itself: its eight permissions start off, each ticked for each host in **Preferences&nbsp;▸ Rex&nbsp;▸ Hosts**: open links, send files to Downloads, reach its local servers, use Agent Screens, get items from Passwords, sign in to other hosts with your SSH keys (a remote host’s only), read and set the clipboard and ask to run commands. **This Computer** starts with all but the SSH keys, which its own sessions get from Passwords anyway. A child tab has only its own `--desktop` grant (`none` unless given&nbsp;one).
+Nothing is granted to a remote host by itself: its eight permissions start off, each ticked for each host in **Preferences&nbsp;▸ Olo Rex Client&nbsp;▸ Hosts**: open links, send files to Downloads, reach its local servers, use Agent Screens, get items from Passwords, sign in to other hosts with your SSH keys (a remote host’s only), read and set the clipboard and ask to run commands. **This Computer** starts with all but the SSH keys, which its own sessions get from Passwords anyway. A child tab has only its own `--desktop` grant (`none` unless given&nbsp;one).
 
 | `olo …` | What it does |
 | :-- | :-- |
@@ -446,7 +446,7 @@ Under the apps, Olo has desktop services of its own in Rust rather than GNOME’
 
 ## Chapter 5. Making Olo Yours
 
-Every corner of Olo is meant to fit the way you see, hear and work. Twenty-nine **Preferences** panels, and About, cover everything from Appearance, Themes, Deskbar and Display to Network, Bluetooth, Phone, Rex, Integrations, AI, Performance, Security and Language & Region, and a change takes effect as you make it (Passwords’ SSH agent may wait for your next login). You needn’t remember which panel holds a setting: the command palette takes you straight there and spotlights&nbsp;it.
+Every corner of Olo is meant to fit the way you see, hear and work. Twenty-nine **Preferences** panels, and About, cover everything from Appearance, Themes, Deskbar and Display to Network, Bluetooth, Phone, Olo Rex Client, Integrations, AI, Performance, Security and Language & Region, and a change takes effect as you make it (Passwords’ SSH agent may wait for your next login). You needn’t remember which panel holds a setting: the command palette takes you straight there and spotlights&nbsp;it.
 
 **In This Chapter**
 
@@ -493,7 +493,7 @@ Open **Preferences&nbsp;▸ Display** to arrange your screens on a map: drag one
 
 Olo has its own login screen, Plymouth boot splash, start-up chime and screen saver. Lock the screen with <kbd>⌃⌘Q</kbd>, and unlock it with your password, your fingerprint (Touch ID) or your face (with an infrared camera); use FIDO security keys and Touch ID keyboards for `sudo` and Passwords; or turn on **Approve Without Asking** in Deskbar’s&nbsp;tray.
 
-Keeping Olo current never interrupts your afternoon: Deskbar checks Olo’s releases and upgrades the running desktop in place. Your windows stay open, held by the session’s own Wayland proxy (were it off or unable to start, Olo’s apps would come back but other programs’ windows would close). Your terminals keep running, Rex sets its kept port forwards up again for new connections, Token Pool hands over as its own section says (new requests to the new version, those under way going on in the old for up to twenty minutes), and DiskBackup picks up where it stopped. Whenever something feels off (a stuck driver, a backup that isn’t whole or a setting that could be better), open **Olo Doctor** to see its findings, and fix those that have a fix with a&nbsp;button.
+Keeping Olo current never interrupts your afternoon: Deskbar checks Olo’s releases and upgrades the running desktop in place. Your windows stay open, held by the session’s own Wayland proxy (were it off or unable to start, Olo’s apps would come back but other programs’ windows would close). Your terminals keep running, Olo Rex Client sets its kept port forwards up again for new connections, Token Pool hands over as its own section says (new requests to the new version, those under way going on in the old for up to twenty minutes), and DiskBackup picks up where it stopped. Whenever something feels off (a stuck driver, a backup that isn’t whole or a setting that could be better), open **Olo Doctor** to see its findings, and fix those that have a fix with a&nbsp;button.
 
 If a display change or a runaway process ever wedges your desktop, press <kbd>⌃⇧⌘⌫</kbd> (or <kbd>⌃⇧⌘Delete</kbd>) from anywhere, with the Control key itself (not Caps Lock), for **Olo Rescue**. It puts every window safely aside, sets every display to safe settings, and gives you a shell of its own, a process killer and every Preferences panel, without quitting a single app. Leave Rescue and your whole workspace comes back as it&nbsp;was.
 

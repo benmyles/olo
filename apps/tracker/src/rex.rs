@@ -162,7 +162,7 @@ fn demo_entry(host: &str, dir: &str, name: &str, is_dir: bool, size: u64, age_se
 
 fn demo_list(rex: &RexPath, hidden: bool) -> Result<ListResult, String> {
     if rex.host.eq_ignore_ascii_case("build-gpu") {
-        return Err("“build-gpu” isn’t connected in Rex.".into());
+        return Err("“build-gpu” isn’t connected in Olo Rex Client.".into());
     }
     let resolved = if rex.path == "~" || rex.path == "/home/dev" {
         "/home/dev".to_owned()
@@ -619,7 +619,7 @@ pub fn stat_cancellable(rex: &RexPath, cancel: &AtomicBool, cancel_wake: Option<
 
 fn demo_stat(rex: &RexPath) -> Result<StatResult, String> {
     if rex.host.eq_ignore_ascii_case("build-gpu") {
-        return Err("“build-gpu” isn’t connected in Rex.".into());
+        return Err("“build-gpu” isn’t connected in Olo Rex Client.".into());
     }
     let host = if rex.host.eq_ignore_ascii_case("dev-box") { "dev-box".to_owned() } else { rex.host.clone() };
     let expanded = if rex.path == "~" {
@@ -795,7 +795,7 @@ const DEMO_PNG: &[u8] = &[
 fn demo_read_to_cache(rex: &RexPath) -> Result<PathBuf, String> {
     static DEMO_SEQ: AtomicU64 = AtomicU64::new(0);
     if rex.host.eq_ignore_ascii_case("build-gpu") {
-        return Err("“build-gpu” isn’t connected in Rex.".into());
+        return Err("“build-gpu” isn’t connected in Olo Rex Client.".into());
     }
     // SAFETY: geteuid is a pure read of the current process's effective UID.
     let uid = unsafe { libc::geteuid() };

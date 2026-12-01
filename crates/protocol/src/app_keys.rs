@@ -87,7 +87,7 @@ const CHROME: Option<&str> = Some("google-chrome");
 pub const APPS: &[(&str, &str)] = &[
     ("olo.tracker", "Tracker"),
     ("olo.terminal", "Terminal"),
-    ("olo.rex", "Rex"),
+    ("olo.rex", "Olo Rex Client"),
     ("olo.styled-edit", "StyledEdit"),
     ("olo.viewer", "Viewer"),
     ("olo.passwords", "Passwords"),

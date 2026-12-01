@@ -481,8 +481,8 @@ A script of {} failed (code {}).
 A setting comes before any [repository].
 Параметр указан до первого раздела [repository].
 
-A small program of Olo’s, put on each host by Rex, sends what you type there in order and at once. A host’s own window says whether it has it.
-Небольшая программа Olo, которую Rex ставит на каждый узел, отправляет туда то, что вы печатаете, по порядку и сразу. Окно узла показывает, есть ли она на нём.
+A small program of Olo’s, put on each host by Olo Rex Client, sends what you type there in order and at once. A host’s own window says whether it has it.
+Небольшая программа Olo, которую Olo Rex Client ставит на каждый узел, отправляет туда то, что вы печатаете, по порядку и сразу. Окно узла показывает, есть ли она на нём.
 
 A terminal job that stays busy for a minute or more is lowered too. Turning this off puts back batch scheduling and idle I/O; the nice value stays until the program ends.
 Приоритет задачи терминала тоже снижается, если она занята минуту или дольше. При отключении этой настройки планирование и приоритет ввода-вывода восстанавливаются. Повышенное значение nice сохраняется до выхода из программы.
@@ -718,8 +718,8 @@ Add an account in Preferences
 Add lunch tomorrow at noon
 Добавить обед завтра в полдень
 
-Add one in Rex or in Preferences ▸ Rex.
-Добавьте его в Rex или в «Настройки ▸ Rex».
+Add one in Olo Rex Client or in Preferences ▸ Olo Rex Client.
+Добавьте его в Olo Rex Client или в «Настройки ▸ Olo Rex Client».
 
 Add the one-time code this page shows to your login {}?
 Добавить одноразовый код с этой страницы к логину {}?
@@ -946,8 +946,8 @@ Allow This Terminal lets it add and change items without asking until Passwords 
 Allow it on the phone
 Разрешите доступ на телефоне
 
-Allow programs on “{}” to sign in with your SSH keys? A terminal there asks, through Rex.
-Разрешить программам на «{}» входить с вашими ключами SSH? Запрос поступил из терминала там через Rex.
+Allow programs on “{}” to sign in with your SSH keys? A terminal there asks, through Olo Rex Client.
+Разрешить программам на «{}» входить с вашими ключами SSH? Запрос поступил из терминала там через Olo Rex Client.
 
 Allow {} to add an item to {}?
 Разрешить {} создать запись в {}?
@@ -2044,6 +2044,9 @@ Calling…
 Calls
 Вызовы
 
+Came from:
+Откуда:
+
 Camera
 Камера
 
@@ -2446,12 +2449,6 @@ other: Очистить все {n} уведомления
 Clear Both Notifications
 Очистить оба уведомления
 
-Clear {n} Notifications
-one: Очистить {n} уведомление
-few: Очистить {n} уведомления
-many: Очистить {n} уведомлений
-other: Очистить {n} уведомления
-
 Clear Browsing Data
 Очистить историю
 
@@ -2469,6 +2466,12 @@ Clear copied secrets after:
 
 Clear sky
 Ясное небо
+
+Clear {n} Notifications
+one: Очистить {n} уведомление
+few: Очистить {n} уведомления
+many: Очистить {n} уведомлений
+other: Очистить {n} уведомления
 
 Cleared
 Сброшенные
@@ -2737,8 +2740,8 @@ Connect Remote Host…
 Connect automatically when you put them in near this computer
 Подключать при надевании рядом с компьютером
 
-Connect when Rex starts
-Подключаться при запуске Rex
+Connect when Olo Rex Client starts
+Подключаться при запуске Olo Rex Client
 
 Connect with a Token…
 Подключить с помощью токена…
@@ -3030,15 +3033,6 @@ Couldn’t change this vault in 1Password. {}
 
 Couldn’t clone
 Не удалось клонировать
-
-“{}” may have closed: Rex couldn’t confirm it.
-«{}», возможно, закрыто: Rex не смог это подтвердить.
-
-“{}” wasn’t closed: the list changed since you opened the menu. Try again.
-«{}» не закрыто: список изменился с тех пор, как вы открыли меню. Попробуйте снова.
-
-“{}” wasn’t closed: {}.
-«{}» не закрыто: {}.
 
 Couldn’t copy the file from the host.
 Не удалось скопировать файл с узла.
@@ -3429,6 +3423,9 @@ Deleted the vault “{}” and its {} items.
 
 Deleted the vault “{}”.
 Сейф «{}» удалён.
+
+Deleted:
+Удалено:
 
 Delete…
 Удалить…
@@ -6457,8 +6454,8 @@ Lists
 Live
 В реальном времени
 
-Live blocked, error, and working coding agents and open sessions across Rex.
-Заблокированные, завершившиеся с ошибкой и работающие агенты, а также открытые сеансы в Rex.
+Live blocked, error, and working coding agents and open sessions across Olo Rex Client.
+Заблокированные, завершившиеся с ошибкой и работающие агенты, а также открытые сеансы в Olo Rex Client.
 
 Load
 Загрузить
@@ -7378,6 +7375,9 @@ New Partition Table…
 New Screen
 Новый экран
 
+New Screenshot
+Новый снимок экрана
+
 New Section
 Новый раздел
 
@@ -7440,9 +7440,6 @@ New ones go in
 
 New ones go in:
 Куда добавлять новые:
-
-New Screenshot
-Новый снимок экрана
 
 New shells can't start until it's running again.
 Пока служба не перезапустится, открыть новую оболочку не удастся.
@@ -8068,17 +8065,11 @@ Nothing more today
 Nothing new
 Ничего нового
 
-Nothing to undo
-Нечего отменять
-
-Nothing was cleared
-Ничего не очищено
-
 Nothing new to learn
 Новых примеров для обучения нет
 
-Nothing on this computer is granted to “{}”. To grant it something, see Preferences ▸ Rex.
-Узлу «{}» не предоставлено никаких разрешений на этом компьютере. Настроить доступ можно в «Настройки ▸ Rex».
+Nothing on this computer is granted to “{}”. To grant it something, see Preferences ▸ Olo Rex Client.
+Узлу «{}» не предоставлено никаких разрешений на этом компьютере. Настроить доступ можно в «Настройки ▸ Olo Rex Client».
 
 Nothing on {} is changed yet.
 На {} пока ничего не изменено.
@@ -8116,8 +8107,14 @@ Nothing to show yet
 Nothing to tune for its driver ({}) yet.
 Для этого драйвера ({}) пока нет доступных настроек.
 
+Nothing to undo
+Нечего отменять
+
 Nothing was changed on {}.
 На {} ничего не изменилось.
+
+Nothing was cleared
+Ничего не очищено
 
 Notification
 Уведомление
@@ -8248,6 +8245,45 @@ Olo Installer
 Olo Integration
 Интеграция с Olo
 
+Olo Rex Client
+Olo Rex Client
+
+Olo Rex Client Settings…
+Настройки Olo Rex Client…
+
+Olo Rex Client adds these entries to {} as {}:
+Olo Rex Client добавит эти записи в {} от имени {}:
+
+Olo Rex Client changes {} as {}:
+Olo Rex Client изменит {} от имени {}:
+
+Olo Rex Client knows no host reached over SSH. Add one in Olo Rex Client, or in Preferences ▸ Olo Rex Client.
+У Olo Rex Client нет узлов, подключаемых по SSH. Добавьте узел в Olo Rex Client или в «Настройки ▸ Olo Rex Client».
+
+Olo Rex Client needs an address to connect.
+Для подключения Olo Rex Client нужен адрес.
+
+Olo Rex Client picks a free port on this computer; the Ports list shows it.
+Olo Rex Client выберет свободный порт на этом компьютере; его можно увидеть в списке портов.
+
+Olo Rex Client removes these as {}:
+Olo Rex Client удалит следующее от имени {}:
+
+Olo Rex Client runs this as {}:
+Olo Rex Client выполнит это от имени {}:
+
+Olo Rex Client sets these as {}:
+Olo Rex Client задаст следующее от имени {}:
+
+Olo Rex Client signs in as {} with an SSH key from Olo Passwords, and changes nothing until that works.
+Olo Rex Client войдёт как {} с ключом SSH из Olo Passwords и ничего не изменит, пока вход не удастся.
+
+Olo Rex Client signs in as {}@{}, as it will to connect.
+Olo Rex Client войдёт как {}@{}, как и при обычном подключении.
+
+Olo Rex Client: Agents & Sessions
+Olo Rex Client: агенты и сеансы
+
 Olo doesn’t have {} app on this computer: give its client’s ID and secret (Google Cloud ▸ its Olo project ▸ Clients), or Cancel and Add a Google Account… to have the agent do it.
 На этом компьютере нет приложения для {}. Введите ID и секрет клиента (Google Cloud ▸ проект Olo ▸ Clients) или нажмите «Отменить», затем «Добавить учётную запись Google…», чтобы поручить настройку агенту.
 
@@ -8302,8 +8338,8 @@ Olo's own palm model, made from {} touches of real hands (Preferences ▸ Touchp
 Olo's releases couldn't be listed: {}
 Не удалось получить список выпусков Olo: {}
 
-Olo’s bridge is on “{}”, with nothing granted to it. To grant it something, see Preferences ▸ Rex.
-Мост Olo установлен на «{}», но ему не выдано никаких разрешений. Настроить доступ можно в «Настройки ▸ Rex».
+Olo’s bridge is on “{}”, with nothing granted to it. To grant it something, see Preferences ▸ Olo Rex Client.
+Мост Olo установлен на «{}», но ему не выдано никаких разрешений. Настроить доступ можно в «Настройки ▸ Olo Rex Client».
 
 Olo’s bridge is on “{}”.
 Мост Olo установлен на «{}».
@@ -8341,8 +8377,8 @@ Olo’s typing helper is being added to “{}”…
 Olo’s typing helper is on “{}”.
 Помощник ввода Olo установлен на «{}».
 
-Olo’s typing helper is turned off. To use it, turn it on in Preferences ▸ Rex.
-Помощник ввода Olo выключен. Чтобы пользоваться им, включите его в разделе Настройки ▸ Rex.
+Olo’s typing helper is turned off. To use it, turn it on in Preferences ▸ Olo Rex Client.
+Помощник ввода Olo выключен. Чтобы пользоваться им, включите его в разделе Настройки ▸ Olo Rex Client.
 
 Olo’s typing helper isn’t on “{}”.
 Помощник ввода Olo не установлен на «{}».
@@ -8545,6 +8581,9 @@ Open Olo Doctor
 Open Olo Doctor…
 Открыть Olo Doctor…
 
+Open Olo Rex Client Preferences
+Открыть настройки Olo Rex Client
+
 Open Parent
 Открыть родительскую папку
 
@@ -8556,9 +8595,6 @@ Open Power
 
 Open Pull Request #{}
 Открыть запрос на слияние №{}
-
-Open Rex Preferences
-Открыть настройки Rex
 
 Open Saved Group
 Открыть сохранённую группу
@@ -8605,8 +8641,8 @@ Open in Google Drive
 Open in New Window
 Открыть в новом окне
 
-Open in Rex
-Открыть в Rex
+Open in Olo Rex Client
+Открыть в Olo Rex Client
 
 Open in Terminal
 Открыть в Terminal
@@ -9400,8 +9436,8 @@ Programs Using the {}
 Programs on that host can then use them, until Passwords locks or for 10 minutes after the last. The keys themselves stay here.
 Программы на этом узле смогут пользоваться ими, пока Passwords не заблокируется или в течение 10 минут после последнего использования. Сами ключи остаются здесь.
 
-Programs on “{}” may use this computer through Rex, as its permissions say (Preferences ▸ Rex).
-Программы на «{}» могут обращаться к этому компьютеру через Rex в пределах выданных разрешений («Настройки ▸ Rex»).
+Programs on “{}” may use this computer through Olo Rex Client, as its permissions say (Preferences ▸ Olo Rex Client).
+Программы на «{}» могут обращаться к этому компьютеру через Olo Rex Client в пределах выданных разрешений («Настройки ▸ Olo Rex Client»).
 
 Programs’ Secrets
 Секреты программ
@@ -10150,53 +10186,17 @@ Rex Server
 Rex Server on {}
 Сервер Rex на {}
 
-Rex Settings…
-Настройки Rex…
-
-Rex adds these entries to {} as {}:
-Rex добавит эти записи в {} от имени {}:
-
 Rex and Olo on this host.
 Rex и Olo на этом узле.
 
 Rex and Olo there:
 Rex и Olo на узле:
 
-Rex changes {} as {}:
-Rex изменит {} от имени {}:
-
 Rex isn’t installed
 Rex не установлен
 
-Rex knows no host reached over SSH. Add one in Rex, or in Preferences ▸ Rex.
-У Rex нет узлов, подключаемых по SSH. Добавьте узел в Rex или в «Настройки ▸ Rex».
-
-Rex needs an address to connect.
-Для подключения Rex нужен адрес.
-
-Rex picks a free port on this computer; the Ports list shows it.
-Rex выберет свободный порт на этом компьютере; его можно увидеть в списке портов.
-
-Rex removes these as {}:
-Rex удалит следующее от имени {}:
-
-Rex runs this as {}:
-Rex выполнит это от имени {}:
-
 Rex server
 Сервер Rex
-
-Rex sets these as {}:
-Rex задаст следующее от имени {}:
-
-Rex signs in as {} with an SSH key from Olo Passwords, and changes nothing until that works.
-Rex войдёт как {} с ключом SSH из Olo Passwords и ничего не изменит, пока вход не удастся.
-
-Rex signs in as {}@{}, as it will to connect.
-Rex войдёт как {}@{}, как и при обычном подключении.
-
-Rex: Agents & Sessions
-Rex: агенты и сеансы
 
 Rex’s own server. It can’t be disconnected or removed.
 Собственный сервер Rex. Его нельзя отключить или удалить.
@@ -12790,8 +12790,8 @@ To the next display
 To the previous display
 На предыдущий экран
 
-To use it, turn on Olo’s typing helper in Preferences ▸ Rex.
-Чтобы пользоваться им, включите помощник ввода Olo в разделе Настройки ▸ Rex.
+To use it, turn on Olo’s typing helper in Preferences ▸ Olo Rex Client.
+Чтобы пользоваться им, включите помощник ввода Olo в разделе Настройки ▸ Olo Rex Client.
 
 To {}
 В {}
@@ -13060,8 +13060,8 @@ Turn off displays
 Turn off screen
 Гасить экран
 
-Turn on Auto Approve for “{}”?\n\nAnother program asked for it, not you. When the coding agent in this pane asks to go on (“Do you want to proceed?”), Rex will answer Yes after {} seconds, unless you type in the pane or press Stop.
-Включить автоодобрение для «{}»?\n\nОб этом попросила другая программа, а не вы. Когда агент для программирования в этой панели спросит, можно ли продолжать («Do you want to proceed?»), Rex ответит «Да» через {} с, если вы не начнёте печатать в панели и не нажмёте «Остановить».
+Turn on Auto Approve for “{}”?\n\nAnother program asked for it, not you. When the coding agent in this pane asks to go on (“Do you want to proceed?”), Olo Rex Client will answer Yes after {} seconds, unless you type in the pane or press Stop.
+Включить автоодобрение для «{}»?\n\nОб этом попросила другая программа, а не вы. Когда агент для программирования в этой панели спросит, можно ли продолжать («Do you want to proceed?»), Olo Rex Client ответит «Да» через {} с, если вы не начнёте печатать в панели и не нажмёте «Остановить».
 
 Turn on Auto Approve for “{}”?\n\nAnother program asked for it, not you. When the coding agent in this tab asks to go on (“Do you want to proceed?”), Terminal will answer Yes after {} seconds, unless you type in the tab or press Stop.
 Включить автоодобрение для «{}»?\n\nОб этом попросила другая программа, а не вы. Когда агент для программирования в этой вкладке спросит, можно ли продолжать («Do you want to proceed?»), Terminal ответит «Да» через {} с, если вы не начнёте печатать во вкладке и не нажмёте «Остановить».
@@ -13783,8 +13783,8 @@ Week Starts On
 Weights
 Веса
 
-Welcome to Olo Rex
-Добро пожаловать в Olo Rex
+Welcome to Olo Rex Client
+Добро пожаловать в Olo Rex Client
 
 What
 Что
@@ -14737,6 +14737,9 @@ it couldn't be ended: {}
 it didn’t say why
 причина не указана
 
+it is a socket or a device, which can’t be copied
+это сокет или устройство, его нельзя скопировать
+
 it is on a different volume from the Trash, so it can only be deleted
 объект находится на другом томе, поэтому его можно только удалить без корзины
 
@@ -15616,6 +15619,12 @@ few: Удалено элементов: {n}.
 many: Удалено элементов: {n}.
 other: Удалено элементов: {n}.
 
+{n} kept
+one: Оставлено {n}
+few: Оставлено {n}
+many: Оставлено {n}
+other: Оставлено {n}
+
 {n} minutes
 one: {n} минута
 few: {n} минуты
@@ -15646,24 +15655,6 @@ few: Очищено {n} уведомления
 many: Очищено {n} уведомлений
 other: Очищено {n} уведомления
 
-{n} kept
-one: Оставлено {n}
-few: Оставлено {n}
-many: Оставлено {n}
-other: Оставлено {n}
-
-{n} pinned
-one: Закреплено {n}
-few: Закреплено {n}
-many: Закреплено {n}
-other: Закреплено {n}
-
-{n} waiting
-one: В очереди: {n}
-few: В очереди: {n}
-many: В очереди: {n}
-other: В очереди: {n}
-
 {n} of Fedora {} updates are waiting: install them first, in Updates.
 one: Ожидают установки обновления Fedora {} ({n}). Сначала установите их в «Обновлениях».
 few: Ожидают установки обновления Fedora {} ({n}). Сначала установите их в «Обновлениях».
@@ -15681,6 +15672,12 @@ one: Контрольные суммы совпали у {n} отправлен�
 few: Контрольные суммы совпали у {n} отправленных пакетов
 many: Контрольные суммы совпали у {n} отправленных пакетов
 other: Контрольные суммы совпали у {n} отправленных пакетов
+
+{n} pinned
+one: Закреплено {n}
+few: Закреплено {n}
+many: Закреплено {n}
+other: Закреплено {n}
 
 {n} playing and shown on AirPlay receivers. Click to pause or stop them.
 one: Трансляций на приёмники AirPlay: {n}. Нажмите, чтобы приостановить или остановить показ.
@@ -15801,6 +15798,12 @@ one: {n} непрочитанное
 few: {n} непрочитанных
 many: {n} непрочитанных
 other: {n} непрочитанного
+
+{n} waiting
+one: В очереди: {n}
+few: В очереди: {n}
+many: В очереди: {n}
+other: В очереди: {n}
 
 {n} waiting in their apps
 one: Ожидают в приложениях: {n}
@@ -15958,8 +15961,8 @@ other: {n} недели
 {} bytes
 {} байт
 
-{} can use sudo there without a password, so Rex signs in as {}@{} and runs these with sudo. Nothing is changed until sudo works.
-{} может использовать sudo там без пароля, поэтому Rex входит как {}@{} и выполняет это через sudo. Ничего не меняется, пока sudo не сработает.
+{} can use sudo there without a password, so Olo Rex Client signs in as {}@{} and runs these with sudo. Nothing is changed until sudo works.
+{} может использовать sudo там без пароля, поэтому Olo Rex Client входит как {}@{} и выполняет это через sudo. Ничего не меняется, пока sudo не сработает.
 
 {} can’t be set up from here
 {} нельзя настроить отсюда
@@ -15976,8 +15979,8 @@ other: {n} недели
 {} can’t use sudo on {} without a password, so setting up needs root’s own login, or an account that can. Unlock Olo Passwords, or add a key to it that root there accepts.
 {} не может использовать sudo на {} без пароля, поэтому для настройки нужен вход самого root или учётная запись, которая это может. Разблокируйте Olo Passwords или добавьте туда ключ, который принимает root на этом узле.
 
-{} can’t use sudo there without a password, so Rex signs in as {} with an SSH key from Olo Passwords. Nothing is changed until that sign-in works.
-{} не может использовать sudo там без пароля, поэтому Rex входит как {} с ключом SSH из Olo Passwords. Ничего не меняется, пока этот вход не удастся.
+{} can’t use sudo there without a password, so Olo Rex Client signs in as {} with an SSH key from Olo Passwords. Nothing is changed until that sign-in works.
+{} не может использовать sudo там без пароля, поэтому Olo Rex Client входит как {} с ключом SSH из Olo Passwords. Ничего не меняется, пока этот вход не удастся.
 
 {} cd/m² at most, {} over the whole screen
 До {} кд/м², по всему экрану — {}
@@ -16855,6 +16858,9 @@ other: В этом окне работают «{}» и ещё {n} програм
 “{}” couldn't be written: {}
 Не удалось записать «{}»: {}
 
+“{}” couldn’t be put in place: {} Its copy is at “{}”, and couldn’t be removed: {}
+Не удалось поместить «{}» на место: {} Копия находится в «{}», удалить её не удалось: {}
+
 “{}” doesn’t say where its packages are (no baseurl, metalink or mirrorlist).
 Для «{}» не указан источник пакетов (нет baseurl, metalink или mirrorlist).
 
@@ -16978,6 +16984,9 @@ StyledEdit не может прочитать изображение «{}».
 “{}” isn’t in reach. Is it nearby, unlocked, with Bluetooth on?
 «{}» недоступно. Устройство рядом и разблокировано? Bluetooth включён?
 
+“{}” may have closed: Olo Rex Client couldn’t confirm it.
+«{}», возможно, закрыто: Olo Rex Client не смог это подтвердить.
+
 “{}” repeats. Delete only this one, or every one of them?
 «{}» повторяется. Удалить только это событие или все повторы?
 
@@ -16987,6 +16996,15 @@ StyledEdit не может прочитать изображение «{}».
 “{}” wants you to sign in before it lets anything through. Click to open its sign-in page.
 Для доступа к сети «{}» нужно войти. Нажмите, чтобы открыть страницу входа.
 
+“{}” was copied to “{}”, but what it came from, “{}”, couldn’t all be removed: {}
+«{}» скопировано в «{}», но откуда оно пришло, «{}», удалить полностью не удалось: {}
+
+“{}” wasn’t closed: the list changed since you opened the menu. Try again.
+«{}» не закрыто: список изменился с тех пор, как вы открыли меню. Попробуйте снова.
+
+“{}” wasn’t closed: {}.
+«{}» не закрыто: {}.
+
 “{}”, made {}{}. What's checked comes back:
 «{}», создано {}{}. Будут восстановлены отмеченные данные:
 
@@ -16995,9 +17013,3 @@ StyledEdit не может прочитать изображение «{}».
 
 ⌘ Command (the Super key)
 ⌘ Command (клавиша Super)
-
-“{}” was copied to “{}”, but what it came from, “{}”, couldn’t all be removed: {}
-«{}» скопировано в «{}», но откуда оно пришло, «{}», удалить полностью не удалось: {}
-
-“{}” couldn’t be put in place: {} Its copy is at “{}”, and couldn’t be removed: {}
-Не удалось поместить «{}» на место: {} Копия находится в «{}», удалить её не удалось: {}

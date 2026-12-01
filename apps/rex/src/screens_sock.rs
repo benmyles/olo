@@ -253,7 +253,7 @@ impl HubScreenOpener {
             return Err(format!("“{}” isn’t one of Rex’s hosts.", target.host_key));
         };
         if h.host_instance_id != target.host_instance_id || h.screens_conn_id != target.conn_id || !matches!(h.conn_state, HostConnState::Connected) {
-            return Err(format!("“{}” is disconnected. Reconnect in Rex to resume.", h.label));
+            return Err(format!("“{}” is disconnected. Reconnect in Olo Rex Client to resume.", h.label));
         }
         Ok((h.label.clone(), pinned))
     }
@@ -1617,7 +1617,7 @@ impl ScreensService {
                 return Err(format!("“{}” isn’t one of Rex’s hosts.", target.host_key));
             };
             if h.host_instance_id != target.host_instance_id || h.conn_id != target.conn_id || h.conn_state != RexHostConn::Connected {
-                return Err(format!("“{}” is disconnected. Reconnect in Rex to resume.", h.label));
+                return Err(format!("“{}” is disconnected. Reconnect in Olo Rex Client to resume.", h.label));
             }
             if let DirectRelayKind::Live = &kind
                 && (expected_started.is_some() || expected_pid.is_some())
@@ -1767,7 +1767,7 @@ impl ScreensService {
         let out = tokio::select! {
             res = self.opener.run_screen_command(ctx.target.clone(), args.to_vec(), rem) => res?,
             _ = wait_direct_cancelled(&cancelled, &cancel_notify) => return Err("cancelled".to_owned()),
-            _ = wait_true(&mut ctx.host_cancel) => return Err(format!("“{}” is disconnected. Reconnect in Rex to resume.", ctx.label)),
+            _ = wait_true(&mut ctx.host_cancel) => return Err(format!("“{}” is disconnected. Reconnect in Olo Rex Client to resume.", ctx.label)),
             _ = wait_true(&mut shutdown_rx) => return Err("Rex is shutting down.".to_owned()),
         };
         if out.truncated {
@@ -3908,7 +3908,7 @@ impl ScreensService {
                 return Err(format!("“{}” isn’t one of Rex’s hosts.", target.host_key));
             };
             if h.host_instance_id != target.host_instance_id || h.conn_id != target.conn_id || h.conn_state != RexHostConn::Connected {
-                return Err(format!("“{}” is disconnected. Reconnect in Rex to resume.", h.label));
+                return Err(format!("“{}” is disconnected. Reconnect in Olo Rex Client to resume.", h.label));
             }
             if let Some(cached) = h.protocol.as_ref().filter(|p| p.conn_id == target.conn_id && p.helper_gen == h.helper_gen && p.install_gen == h.install_gen) {
                 return Ok(cached.clone());
@@ -3927,7 +3927,7 @@ impl ScreensService {
         let _probe_guard = tokio::select! {
             g = probe_lock.lock() => g,
             _ = tokio::time::sleep(rem) => return Err(format!("“{label}” didn’t answer in time.")),
-            _ = wait_true(&mut host_cancel) => return Err(format!("“{label}” is disconnected. Reconnect in Rex to resume.")),
+            _ = wait_true(&mut host_cancel) => return Err(format!("“{label}” is disconnected. Reconnect in Olo Rex Client to resume.")),
             _ = wait_true(&mut shutdown_rx) => return Err("Rex is shutting down.".to_owned()),
         };
 
@@ -3940,7 +3940,7 @@ impl ScreensService {
                 return Err(format!("“{}” isn’t one of Rex’s hosts.", target.host_key));
             };
             if h.host_instance_id != target.host_instance_id || h.conn_id != target.conn_id || h.conn_state != RexHostConn::Connected {
-                return Err(format!("“{}” is disconnected. Reconnect in Rex to resume.", h.label));
+                return Err(format!("“{}” is disconnected. Reconnect in Olo Rex Client to resume.", h.label));
             }
             if let Some(cached) = h.protocol.as_ref().filter(|p| p.conn_id == target.conn_id && p.helper_gen == h.helper_gen && p.install_gen == h.install_gen) {
                 return Ok(cached.clone());
@@ -3953,7 +3953,7 @@ impl ScreensService {
             res = tokio::time::timeout(rem, self.opener.run_screen_command(target.clone(), vec!["--protocol".to_owned()], rem)) => {
                 res.map_err(|_| format!("“{label}” didn’t answer within {} s.", rem.as_secs().max(1)))??
             }
-            _ = wait_true(&mut host_cancel) => return Err(format!("“{label}” is disconnected. Reconnect in Rex to resume.")),
+            _ = wait_true(&mut host_cancel) => return Err(format!("“{label}” is disconnected. Reconnect in Olo Rex Client to resume.")),
             _ = wait_true(&mut shutdown_rx) => return Err("Rex is shutting down.".to_owned()),
         };
 
@@ -3990,7 +3990,7 @@ impl ScreensService {
                 return Err(format!("“{}” isn’t one of Rex’s hosts.", target.host_key));
             };
             if h.host_instance_id != target.host_instance_id || h.conn_id != target.conn_id || h.conn_state != RexHostConn::Connected {
-                return Err(format!("“{}” is disconnected. Reconnect in Rex to resume.", h.label));
+                return Err(format!("“{}” is disconnected. Reconnect in Olo Rex Client to resume.", h.label));
             }
             // Reject stale probe if helper or installed `(version, committed)` changed in flight!
             if h.helper_gen != helper_gen || h.install_gen != install_gen || h.current_installed() != sampled_installed || h.current_committed() != sampled_committed {
@@ -4018,7 +4018,7 @@ impl ScreensService {
             res = tokio::time::timeout(rem, self.opener.run_screen_command(target.clone(), argv, rem)) => {
                 res.map_err(|_| format!("“{label}” didn’t answer within {} s.", rem.as_secs().max(1)))??
             }
-            _ = wait_true(&mut host_cancel) => return Err(format!("“{label}” is disconnected. Reconnect in Rex to resume.")),
+            _ = wait_true(&mut host_cancel) => return Err(format!("“{label}” is disconnected. Reconnect in Olo Rex Client to resume.")),
             _ = wait_true(&mut shutdown_rx) => return Err("Rex is shutting down.".to_owned()),
         };
         Ok(out)
@@ -4453,7 +4453,7 @@ impl ScreensService {
         };
         let h = &st.hosts[&key];
         if h.conn_state != RexHostConn::Connected {
-            return Err(format!("“{}” is disconnected. Reconnect in Rex to resume.", h.label));
+            return Err(format!("“{}” is disconnected. Reconnect in Olo Rex Client to resume.", h.label));
         }
         Ok(ConnectedHostCtx {
             target: h.screen_target(),
@@ -4478,7 +4478,7 @@ impl ScreensService {
             return Err(format!("“{}” changed before this action could run.", h.label));
         }
         if h.conn_state != RexHostConn::Connected {
-            return Err(format!("“{}” is disconnected. Reconnect in Rex to resume.", h.label));
+            return Err(format!("“{}” is disconnected. Reconnect in Olo Rex Client to resume.", h.label));
         }
         if let Some(want_conn) = expected_conn_id
             && want_conn != 0
@@ -4512,7 +4512,7 @@ impl ScreensService {
                     return Err(format!("“{}” isn’t one of Rex’s hosts.", ctx.target.host_key));
                 };
                 if h.host_instance_id != ctx.target.host_instance_id || h.conn_id != ctx.target.conn_id || h.conn_state != RexHostConn::Connected {
-                    return Err(format!("“{}” is disconnected. Reconnect in Rex to resume.", ctx.label));
+                    return Err(format!("“{}” is disconnected. Reconnect in Olo Rex Client to resume.", ctx.label));
                 }
                 if h.is_fresh_for_rpc() {
                     ctx.fresh_snapshot = true;
@@ -4523,7 +4523,7 @@ impl ScreensService {
             tokio::select! {
                 _ = notified => {}
                 _ = tokio::time::sleep(rem) => return Err(format!("“{}” is still connecting.", ctx.label)),
-                _ = wait_true(&mut ctx.host_cancel) => return Err(format!("“{}” is disconnected. Reconnect in Rex to resume.", ctx.label)),
+                _ = wait_true(&mut ctx.host_cancel) => return Err(format!("“{}” is disconnected. Reconnect in Olo Rex Client to resume.", ctx.label)),
                 _ = wait_true(&mut shutdown_rx) => return Err("Rex is shutting down.".to_owned()),
             }
         }
@@ -4597,7 +4597,7 @@ impl ScreensService {
                 res.map_err(|_| format!("“{}” didn’t answer in time.", ctx.label))??
             }
             _ = watchers.hup.wait() => return Err("client closed before stream was ready".to_owned()),
-            _ = wait_true(&mut ctx.host_cancel) => return Err(format!("“{}” is disconnected. Reconnect in Rex to resume.", ctx.label)),
+            _ = wait_true(&mut ctx.host_cancel) => return Err(format!("“{}” is disconnected. Reconnect in Olo Rex Client to resume.", ctx.label)),
             _ = wait_true(&mut shutdown_rx) => return Err("Rex is shutting down.".to_owned()),
         };
         if *ctx.host_cancel.borrow() {

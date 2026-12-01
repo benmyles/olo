@@ -135,7 +135,7 @@ impl ActivityScreenItem {
             return Err("This screen is already archived.".into());
         }
         if self.host_disconnected {
-            return Err(format!("“{}” is disconnected. Reconnect in Rex to archive screens.", self.run_host_label));
+            return Err(format!("“{}” is disconnected. Reconnect in Olo Rex Client to archive screens.", self.run_host_label));
         }
         Ok(())
     }
@@ -148,7 +148,7 @@ impl ActivityScreenItem {
             return Err("This screen is already stopped.".into());
         }
         if self.host_disconnected {
-            return Err(format!("“{}” is disconnected. Reconnect in Rex to stop screens.", self.run_host_label));
+            return Err(format!("“{}” is disconnected. Reconnect in Olo Rex Client to stop screens.", self.run_host_label));
         }
         if !self.id.is_local() && !self.capabilities.stop_expected {
             return Err(format!("Update Olo on “{}” to stop a screen from here.", self.run_host_label));
@@ -162,7 +162,7 @@ impl ActivityScreenItem {
             return Err("Start this screen before taking control.".into());
         }
         if self.host_disconnected {
-            return Err(format!("“{}” is disconnected. Reconnect in Rex to take control.", self.run_host_label));
+            return Err(format!("“{}” is disconnected. Reconnect in Olo Rex Client to take control.", self.run_host_label));
         }
         if !self.capabilities.can_control {
             return Err(self.capabilities.control_disabled_reason.clone().unwrap_or_else(|| format!("Update Olo on “{}” to take control.", self.run_host_label)));
@@ -371,8 +371,13 @@ pub fn resolve_activity_screens(
             .and_then(|p| resolve_owner_pane(p, None, default_local_host_key, local_host_keys, local_rex_socket, owner_socket, live_blocks))
             .or_else(|| started_by.and_then(|p| resolve_owner_pane(p, None, default_local_host_key, local_host_keys, local_rex_socket, owner_socket, live_blocks)));
 
-        if resolved_owner.is_none() && state != ScreenState::Running {
-            // Stopped unowned screens are not shown in Activity (they belong in Agent Screens).
+        if state != ScreenState::Running {
+            // (A stopped screen isn't shown in Activity, its agent's or
+            // nobody's: Activity is what is going on, and a screen stopped
+            // a day ago stood under its agent as if it were. It is in Agent
+            // Screens, where it can be started again or removed. Ben,
+            // 2026-12-01: "stopped screens should not show in the rex
+            // activity section".)
             continue;
         }
 
@@ -434,7 +439,7 @@ pub fn resolve_activity_screens(
                 .and_then(|p| resolve_owner_pane(p, Some(hk), default_local_host_key, local_host_keys, None, None, live_blocks))
                 .or_else(|| sc.started_by.as_ref().and_then(|p| resolve_owner_pane(p, Some(hk), default_local_host_key, local_host_keys, None, None, live_blocks)));
 
-            if resolved_owner.is_none() && state != ScreenState::Running {
+            if state != ScreenState::Running {
                 continue;
             }
 
@@ -1628,9 +1633,10 @@ mod tests {
         let local_stand = res.standalone_by_host.get("local").expect("local standalone");
         assert_eq!(local_stand.iter().map(|s| s.id.name.as_str()).collect::<Vec<_>>(), vec!["other-rex", "scratch"]);
 
-        // `dev-box` Lead owns: running (`desk-for-dev` 600, `fallback-scr` 550) before stopped (`stopped-owned` 900); archived omitted.
+        // `dev-box` Lead owns its running screens (`desk-for-dev` 600, `fallback-scr` 550); its stopped one
+        // (`stopped-owned`) and its archived one are not Activity's to show: nothing is going on in them.
         let lead_owned = res.by_owner.get(&bk_lead).expect("lead owner");
-        assert_eq!(lead_owned.iter().map(|s| s.id.name.as_str()).collect::<Vec<_>>(), vec!["desk-for-dev", "fallback-scr", "stopped-owned"]);
+        assert_eq!(lead_owned.iter().map(|s| s.id.name.as_str()).collect::<Vec<_>>(), vec!["desk-for-dev", "fallback-scr"]);
         assert_eq!(lead_owned[0].run_host_key, "local");
         assert_eq!(lead_owned[0].section_host_key, "dev-box");
         assert_eq!(lead_owned[1].run_host_key, "dev-box");

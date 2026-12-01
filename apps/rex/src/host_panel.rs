@@ -180,7 +180,7 @@ pub fn screens_section(
         name: l.row.name.clone(),
         expected_started: l.row.started,
     });
-    let look_tip = if !can_live_stream && reached { "Update Olo’s helper on this host to view screens live in Rex." } else { "Opens the screen live in Rex." };
+    let look_tip = if !can_live_stream && reached { "Update Olo’s helper on this host to view screens live in Olo Rex Client." } else { "Opens the screen live in Olo Rex Client." };
     let wide = ["Look at Screen", "Stop Screen"].iter().map(|l| button_width(l, false)).fold(m::BUTTON_MIN_WIDTH, f32::max);
     let button = |label: &'static str, id: &'static str, tip: &'static str, what: Option<HostDo>| {
         let on_do = on_do.clone();
@@ -839,7 +839,7 @@ fn tweaks_page(host: &HostStands, managed: bool, tweaks: Option<&crate::server::
         (page(vec![titled("Settings", None, vec![line(Light::Off, olo_kit::words::tr(name).to_string(), None, action, reason_text(reason), false)])]), false)
     };
     if !managed {
-        return nothing("Not reached over SSH", olo_kit::tr!("Rex changes a machine’s settings as root, over SSH. Olo reaches {} another way.", host.name).into(), None);
+        return nothing("Not reached over SSH", olo_kit::tr!("Olo Rex Client changes a machine’s settings as root, over SSH. Olo reaches {} another way.", host.name).into(), None);
     }
     let Some(tweaks) = tweaks else {
         if host.conn != HostConnState::Connected {
@@ -1210,7 +1210,7 @@ pub fn render_host_panel(
             });
         }
         let (note, policy): (String, String) = if thing == HostThing::Helper && !host.helper_setting {
-            (olo_kit::words::tr("To use it, turn on Olo’s typing helper in Preferences\u{a0}▸\u{a0}Rex.").into(), String::new())
+            (olo_kit::words::tr("To use it, turn on Olo’s typing helper in Preferences\u{a0}▸\u{a0}Olo Rex Client.").into(), String::new())
         } else {
             let pol = if s.behind && s.light == Light::Waiting { policy_behind } else { policy_ok };
             (olo_kit::words::tr(note).into(), olo_kit::words::tr(pol).into())

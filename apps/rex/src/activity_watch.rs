@@ -272,7 +272,7 @@ fn carried_helper() -> Option<PathBuf> {
     match write_helper(&olo_xdg::cache_dir().join("rex-link"), &format!("olo-rex-link-{}-{arch}", crate::link::ID), build.bytes) {
         Ok(path) => Some(path),
         Err(e) => {
-            tracing::warn!("Rex couldn't write out the helper it carries: {e}");
+            tracing::warn!("Olo Rex Client couldn't write out the helper it carries: {e}");
             None
         }
     }

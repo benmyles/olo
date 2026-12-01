@@ -195,8 +195,8 @@ fn helper_policy_allows(host_helper: bool, per_host: Option<&str>) -> bool {
 
 fn helper_policy_error(policy: HelperPolicy, host_label: &str) -> String {
     match policy {
-        HelperPolicy::DisabledGlobally => "Olo’s helper is turned off in Preferences ▸ Rex. Turn it on to browse remote files.".to_owned(),
-        HelperPolicy::DisabledForHost => format!("Olo’s helper is turned off for “{host_label}”. Turn it back on in Rex’s Host window to browse its files."),
+        HelperPolicy::DisabledGlobally => "Olo’s helper is turned off in Preferences ▸ Olo Rex Client. Turn it on to browse remote files.".to_owned(),
+        HelperPolicy::DisabledForHost => format!("Olo’s helper is turned off for “{host_label}”. Turn it back on in Olo Rex Client’s Host window to browse its files."),
         HelperPolicy::Allowed => unreachable!("helper_policy_error called for Allowed"),
     }
 }
@@ -383,7 +383,7 @@ fn resolve_host(state: &Arc<Mutex<HubState>>, host: &str) -> Result<ResolvedHost
         HostConnState::Connected => {}
         HostConnState::Connecting => return Err(format!("Connecting to “{}”…", h.label)),
         HostConnState::Reconnecting { .. } => return Err(format!("Reconnecting to “{}”…", h.label)),
-        HostConnState::Disconnected => return Err(format!("“{}” isn’t connected in Rex.", h.label)),
+        HostConnState::Disconnected => return Err(format!("“{}” isn’t connected in Olo Rex Client.", h.label)),
         HostConnState::Error(e) => return Err(format!("“{}” isn’t connected: {e}", h.label)),
     }
     let Some(RexEndpoint::Ssh { target, pool, askpass }) = h.endpoint.clone() else {

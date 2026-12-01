@@ -475,8 +475,8 @@ A script of {} failed (code {}).
 A setting comes before any [repository].
 有一项设置出现在第一个 [repository] 段之前。
 
-A small program of Olo’s, put on each host by Rex, sends what you type there in order and at once. A host’s own window says whether it has it.
-Rex 会在每台主机上放置一个 Olo 小程序，按顺序立即发送您键入的内容。主机自己的窗口会显示它是否已有该程序。
+A small program of Olo’s, put on each host by Olo Rex Client, sends what you type there in order and at once. A host’s own window says whether it has it.
+Olo Rex Client 会在每台主机上放置一个 Olo 小程序，按顺序立即发送您键入的内容。主机自己的窗口会显示它是否已有该程序。
 
 A terminal job that stays busy for a minute or more is lowered too. Turning this off puts back batch scheduling and idle I/O; the nice value stays until the program ends.
 终端中连续繁忙一分钟以上的任务也会降低优先级。关闭此项后，批处理调度和空闲 I/O 会恢复原状；已调高的 nice 值会保留到程序结束。
@@ -712,8 +712,8 @@ Add an account in Preferences
 Add lunch tomorrow at noon
 添加明天中午的午餐日程
 
-Add one in Rex or in Preferences ▸ Rex.
-请在 Rex 或“偏好设置 ▸ Rex”中添加主机。
+Add one in Olo Rex Client or in Preferences ▸ Olo Rex Client.
+请在 Olo Rex Client 或“偏好设置 ▸ Olo Rex Client”中添加主机。
 
 Add the one-time code this page shows to your login {}?
 将此页面显示的一次性验证码添加到登录项“{}”吗？
@@ -934,8 +934,8 @@ Allow This Terminal lets it add and change items without asking until Passwords 
 Allow it on the phone
 在手机上允许
 
-Allow programs on “{}” to sign in with your SSH keys? A terminal there asks, through Rex.
-允许“{}”上的程序使用您的 SSH 密钥登录吗？该主机上的终端正通过 Rex 发出此请求。
+Allow programs on “{}” to sign in with your SSH keys? A terminal there asks, through Olo Rex Client.
+允许“{}”上的程序使用您的 SSH 密钥登录吗？该主机上的终端正通过 Olo Rex Client 发出此请求。
 
 Allow {} to add an item to {}?
 允许{}在{}中创建项目吗？
@@ -2023,6 +2023,9 @@ Calling…
 Calls
 通话
 
+Came from:
+原位置：
+
 Camera
 相机
 
@@ -2413,9 +2416,6 @@ other: 清除全部 {n} 条通知
 Clear Both Notifications
 清除这两条通知
 
-Clear {n} Notifications
-other: 清除 {n} 条通知
-
 Clear Browsing Data
 清除浏览数据
 
@@ -2433,6 +2433,9 @@ Clear copied secrets after:
 
 Clear sky
 晴天
+
+Clear {n} Notifications
+other: 清除 {n} 条通知
 
 Cleared
 已清除
@@ -2701,8 +2704,8 @@ Connect Remote Host…
 Connect automatically when you put them in near this computer
 在此电脑附近戴上时自动连接
 
-Connect when Rex starts
-Rex 启动时自动连接
+Connect when Olo Rex Client starts
+Olo Rex Client 启动时自动连接
 
 Connect with a Token…
 使用令牌连接…
@@ -2985,15 +2988,6 @@ Couldn’t change this vault in 1Password. {}
 
 Couldn’t clone
 未能克隆
-
-“{}” may have closed: Rex couldn’t confirm it.
-“{}”可能已关闭：Rex 无法确认。
-
-“{}” wasn’t closed: the list changed since you opened the menu. Try again.
-“{}”未能关闭：打开菜单后列表已变化。请重试。
-
-“{}” wasn’t closed: {}.
-“{}”未能关闭：{}。
 
 Couldn’t copy the file from the host.
 无法从主机复制文件。
@@ -3384,6 +3378,9 @@ Deleted the vault “{}” and its {} items.
 
 Deleted the vault “{}”.
 已删除保险库“{}”。
+
+Deleted:
+删除时间：
 
 Delete…
 删除…
@@ -6373,8 +6370,8 @@ Lists
 Live
 实时
 
-Live blocked, error, and working coding agents and open sessions across Rex.
-实时查看 Rex 中等待、出错及运行中的编程智能体和已打开会话。
+Live blocked, error, and working coding agents and open sessions across Olo Rex Client.
+实时查看 Olo Rex Client 中等待、出错及运行中的编程智能体和已打开会话。
 
 Load
 负载
@@ -7294,6 +7291,9 @@ New Partition Table…
 New Screen
 新建屏幕
 
+New Screenshot
+新截图
+
 New Section
 新建分组
 
@@ -7356,9 +7356,6 @@ New ones go in
 
 New ones go in:
 新项目存放位置：
-
-New Screenshot
-新截图
 
 New shells can't start until it's running again.
 服务重新运行前无法启动新 shell。
@@ -7984,17 +7981,11 @@ Nothing more today
 Nothing new
 没有新内容
 
-Nothing to undo
-没有可撤销的操作
-
-Nothing was cleared
-未清除任何内容
-
 Nothing new to learn
 没有新的学习内容
 
-Nothing on this computer is granted to “{}”. To grant it something, see Preferences ▸ Rex.
-本机未向“{}”授予任何权限。如需授权，请前往“偏好设置 ▸ Rex”。
+Nothing on this computer is granted to “{}”. To grant it something, see Preferences ▸ Olo Rex Client.
+本机未向“{}”授予任何权限。如需授权，请前往“偏好设置 ▸ Olo Rex Client”。
 
 Nothing on {} is changed yet.
 {} 上尚未做出任何更改。
@@ -8032,8 +8023,14 @@ Nothing to show yet
 Nothing to tune for its driver ({}) yet.
 暂时无法调节此驱动（{}）。
 
+Nothing to undo
+没有可撤销的操作
+
 Nothing was changed on {}.
 {} 上未做任何更改。
+
+Nothing was cleared
+未清除任何内容
 
 Notification
 通知
@@ -8164,6 +8161,45 @@ Olo 安装程序
 Olo Integration
 Olo 集成
 
+Olo Rex Client
+Olo Rex Client
+
+Olo Rex Client Settings…
+Olo Rex Client 设置…
+
+Olo Rex Client adds these entries to {} as {}:
+Olo Rex Client 将以 {1} 身份向 {0} 添加以下条目：
+
+Olo Rex Client changes {} as {}:
+Olo Rex Client 将以 {1} 身份更改 {0}：
+
+Olo Rex Client knows no host reached over SSH. Add one in Olo Rex Client, or in Preferences ▸ Olo Rex Client.
+Olo Rex Client 尚无通过 SSH 连接的主机。请在 Olo Rex Client 或“偏好设置 ▸ Olo Rex Client”中添加。
+
+Olo Rex Client needs an address to connect.
+Olo Rex Client 需要地址才能连接。
+
+Olo Rex Client picks a free port on this computer; the Ports list shows it.
+Olo Rex Client 会自动选择本机上的空闲端口，并在端口列表中显示。
+
+Olo Rex Client removes these as {}:
+Olo Rex Client 将以 {} 身份移除以下内容：
+
+Olo Rex Client runs this as {}:
+Olo Rex Client 将以 {} 身份运行此命令：
+
+Olo Rex Client sets these as {}:
+Olo Rex Client 将以 {} 身份设置以下内容：
+
+Olo Rex Client signs in as {} with an SSH key from Olo Passwords, and changes nothing until that works.
+Olo Rex Client 将使用 Olo Passwords 中的 SSH 密钥以 {} 身份登录，验证成功前不会做出任何更改。
+
+Olo Rex Client signs in as {}@{}, as it will to connect.
+Olo Rex Client 将以 {}@{} 身份登录，与连接时相同。
+
+Olo Rex Client: Agents & Sessions
+Olo Rex Client：智能体与会话
+
 Olo doesn’t have {} app on this computer: give its client’s ID and secret (Google Cloud ▸ its Olo project ▸ Clients), or Cancel and Add a Google Account… to have the agent do it.
 这台电脑上没有 {} 的专属应用。请填入客户端 ID 和密钥（Google Cloud ▸ 对应的 Olo 项目 ▸ 客户端），或取消并选择“添加 Google 账户…”，让智能体代为设置。
 
@@ -8218,8 +8254,8 @@ Olo 自带的手掌模型，由 {} 次真实手部触摸训练而成。可在“
 Olo's releases couldn't be listed: {}
 无法列出 Olo 的发布版本：{}
 
-Olo’s bridge is on “{}”, with nothing granted to it. To grant it something, see Preferences ▸ Rex.
-“{}”已安装 Olo 桥接，但尚未授予任何权限。如需授权，请前往“偏好设置 ▸ Rex”。
+Olo’s bridge is on “{}”, with nothing granted to it. To grant it something, see Preferences ▸ Olo Rex Client.
+“{}”已安装 Olo 桥接，但尚未授予任何权限。如需授权，请前往“偏好设置 ▸ Olo Rex Client”。
 
 Olo’s bridge is on “{}”.
 “{}”已安装 Olo 桥接。
@@ -8257,8 +8293,8 @@ Olo’s typing helper is being added to “{}”…
 Olo’s typing helper is on “{}”.
 “{}”已安装 Olo 输入助手。
 
-Olo’s typing helper is turned off. To use it, turn it on in Preferences ▸ Rex.
-Olo 输入助手已关闭。要使用它，请在偏好设置 ▸ Rex中将其打开。
+Olo’s typing helper is turned off. To use it, turn it on in Preferences ▸ Olo Rex Client.
+Olo 输入助手已关闭。要使用它，请在偏好设置 ▸ Olo Rex Client中将其打开。
 
 Olo’s typing helper isn’t on “{}”.
 “{}”未安装 Olo 输入助手。
@@ -8461,6 +8497,9 @@ Open Olo Doctor
 Open Olo Doctor…
 打开 Olo Doctor…
 
+Open Olo Rex Client Preferences
+打开 Olo Rex Client 偏好设置
+
 Open Parent
 打开上级文件夹
 
@@ -8472,9 +8511,6 @@ Open Power
 
 Open Pull Request #{}
 打开拉取请求 #{}
-
-Open Rex Preferences
-打开 Rex 偏好设置
 
 Open Saved Group
 打开已保存的组
@@ -8521,8 +8557,8 @@ Open in Google Drive
 Open in New Window
 在新窗口中打开
 
-Open in Rex
-在 Rex 中打开
+Open in Olo Rex Client
+在 Olo Rex Client 中打开
 
 Open in Terminal
 在 Terminal 中打开
@@ -9310,8 +9346,8 @@ Programs Using the {}
 Programs on that host can then use them, until Passwords locks or for 10 minutes after the last. The keys themselves stay here.
 之后该主机上的程序即可使用这些密钥，直到 Passwords 锁定或最后一次使用后 10 分钟。密钥本身仍留在本机。
 
-Programs on “{}” may use this computer through Rex, as its permissions say (Preferences ▸ Rex).
-“{}”上的程序可按权限设置（偏好设置 ▸ Rex）通过 Rex 使用本机功能。
+Programs on “{}” may use this computer through Olo Rex Client, as its permissions say (Preferences ▸ Olo Rex Client).
+“{}”上的程序可按权限设置（偏好设置 ▸ Olo Rex Client）通过 Olo Rex Client 使用本机功能。
 
 Programs’ Secrets
 程序的机密信息
@@ -10060,53 +10096,17 @@ Rex 服务器
 Rex Server on {}
 {} 上的 Rex 服务器
 
-Rex Settings…
-Rex 设置…
-
-Rex adds these entries to {} as {}:
-Rex 将以 {1} 身份向 {0} 添加以下条目：
-
 Rex and Olo on this host.
 此主机上的 Rex 和 Olo。
 
 Rex and Olo there:
 那里的 Rex 和 Olo：
 
-Rex changes {} as {}:
-Rex 将以 {1} 身份更改 {0}：
-
 Rex isn’t installed
 Rex 未安装
 
-Rex knows no host reached over SSH. Add one in Rex, or in Preferences ▸ Rex.
-Rex 尚无通过 SSH 连接的主机。请在 Rex 或“偏好设置 ▸ Rex”中添加。
-
-Rex needs an address to connect.
-Rex 需要地址才能连接。
-
-Rex picks a free port on this computer; the Ports list shows it.
-Rex 会自动选择本机上的空闲端口，并在端口列表中显示。
-
-Rex removes these as {}:
-Rex 将以 {} 身份移除以下内容：
-
-Rex runs this as {}:
-Rex 将以 {} 身份运行此命令：
-
 Rex server
 Rex 服务器
-
-Rex sets these as {}:
-Rex 将以 {} 身份设置以下内容：
-
-Rex signs in as {} with an SSH key from Olo Passwords, and changes nothing until that works.
-Rex 将使用 Olo Passwords 中的 SSH 密钥以 {} 身份登录，验证成功前不会做出任何更改。
-
-Rex signs in as {}@{}, as it will to connect.
-Rex 将以 {}@{} 身份登录，与连接时相同。
-
-Rex: Agents & Sessions
-Rex：智能体与会话
 
 Rex’s own server. It can’t be disconnected or removed.
 Rex 自带服务器，无法断开连接或移除。
@@ -12688,8 +12688,8 @@ To the next display
 To the previous display
 移到上一个显示器
 
-To use it, turn on Olo’s typing helper in Preferences ▸ Rex.
-要使用它，请在偏好设置 ▸ Rex中打开 Olo 输入助手。
+To use it, turn on Olo’s typing helper in Preferences ▸ Olo Rex Client.
+要使用它，请在偏好设置 ▸ Olo Rex Client中打开 Olo 输入助手。
 
 To {}
 到 {}
@@ -12958,8 +12958,8 @@ Turn off displays
 Turn off screen
 关闭屏幕
 
-Turn on Auto Approve for “{}”?\n\nAnother program asked for it, not you. When the coding agent in this pane asks to go on (“Do you want to proceed?”), Rex will answer Yes after {} seconds, unless you type in the pane or press Stop.
-要为“{}”打开自动批准吗？\n\n这是另一个程序请求的，不是你。当此窗格中的编程智能体请求继续（“Do you want to proceed?”）时，除非你在窗格中输入或按下停止，Rex 会在 {} 秒后回答“是”。
+Turn on Auto Approve for “{}”?\n\nAnother program asked for it, not you. When the coding agent in this pane asks to go on (“Do you want to proceed?”), Olo Rex Client will answer Yes after {} seconds, unless you type in the pane or press Stop.
+要为“{}”打开自动批准吗？\n\n这是另一个程序请求的，不是你。当此窗格中的编程智能体请求继续（“Do you want to proceed?”）时，除非你在窗格中输入或按下停止，Olo Rex Client 会在 {} 秒后回答“是”。
 
 Turn on Auto Approve for “{}”?\n\nAnother program asked for it, not you. When the coding agent in this tab asks to go on (“Do you want to proceed?”), Terminal will answer Yes after {} seconds, unless you type in the tab or press Stop.
 要为“{}”打开自动批准吗？\n\n这是另一个程序请求的，不是你。当此标签页中的编程智能体请求继续（“Do you want to proceed?”）时，除非你在标签页中输入或按下停止，Terminal 会在 {} 秒后回答“是”。
@@ -13681,8 +13681,8 @@ Week Starts On
 Weights
 权重
 
-Welcome to Olo Rex
-欢迎使用 Olo Rex
+Welcome to Olo Rex Client
+欢迎使用 Olo Rex Client
 
 What
 类型
@@ -14611,6 +14611,9 @@ it couldn't be ended: {}
 it didn’t say why
 未说明原因
 
+it is a socket or a device, which can’t be copied
+它是套接字或设备，无法复制
+
 it is on a different volume from the Trash, so it can only be deleted
 它与废纸篓不在同一卷上，只能直接删除
 
@@ -15364,6 +15367,9 @@ other: 目前已找到 {n} 项
 {n} items taken out.
 other: 已取出 {n} 项。
 
+{n} kept
+other: 已保留 {n} 项
+
 {n} minutes
 other: {n} 分钟
 
@@ -15379,15 +15385,6 @@ other: {n} 条新通知
 {n} notifications cleared
 other: 已清除 {n} 条通知
 
-{n} kept
-other: 已保留 {n} 项
-
-{n} pinned
-other: 已固定 {n} 条
-
-{n} waiting
-other: {n} 项正在等待
-
 {n} of Fedora {} updates are waiting: install them first, in Updates.
 other: Fedora {} 有 {n} 项待安装的更新，请先在“更新”中安装。
 
@@ -15396,6 +15393,9 @@ other: {n} 项已逾期
 
 {n} packs as sent, by their checksums
 other: {n} 个数据包的校验和与发送时一致
+
+{n} pinned
+other: 已固定 {n} 条
 
 {n} playing and shown on AirPlay receivers. Click to pause or stop them.
 other: AirPlay 接收器上有 {n} 项正在播放或显示。点击暂停或停止。
@@ -15456,6 +15456,9 @@ other: {n} 项任务
 
 {n} unread
 other: {n} 条未读
+
+{n} waiting
+other: {n} 项正在等待
 
 {n} waiting in their apps
 other: 有 {n} 项等待在应用中处理
@@ -15607,8 +15610,8 @@ other: {n} 周
 {} bytes
 {} 字节
 
-{} can use sudo there without a password, so Rex signs in as {}@{} and runs these with sudo. Nothing is changed until sudo works.
-{} 在那里可以免密码使用 sudo，因此 Rex 以 {}@{} 身份登录，并用 sudo 运行这些步骤。sudo 可用之前不会做任何更改。
+{} can use sudo there without a password, so Olo Rex Client signs in as {}@{} and runs these with sudo. Nothing is changed until sudo works.
+{} 在那里可以免密码使用 sudo，因此 Olo Rex Client 以 {}@{} 身份登录，并用 sudo 运行这些步骤。sudo 可用之前不会做任何更改。
 
 {} can’t be set up from here
 无法从这里设置 {}
@@ -15625,8 +15628,8 @@ other: {n} 周
 {} can’t use sudo on {} without a password, so setting up needs root’s own login, or an account that can. Unlock Olo Passwords, or add a key to it that root there accepts.
 {} 在 {} 上无法免密码使用 sudo，因此设置需要 root 本身登录，或一个可以这样做的账户。请解锁 Olo Passwords，或在其中添加那台主机的 root 接受的密钥。
 
-{} can’t use sudo there without a password, so Rex signs in as {} with an SSH key from Olo Passwords. Nothing is changed until that sign-in works.
-{} 在那里无法免密码使用 sudo，因此 Rex 将使用 Olo Passwords 中的 SSH 密钥以 {} 身份登录。该登录成功前不会做任何更改。
+{} can’t use sudo there without a password, so Olo Rex Client signs in as {} with an SSH key from Olo Passwords. Nothing is changed until that sign-in works.
+{} 在那里无法免密码使用 sudo，因此 Olo Rex Client 将使用 Olo Passwords 中的 SSH 密钥以 {} 身份登录。该登录成功前不会做任何更改。
 
 {} cd/m² at most, {} over the whole screen
 峰值 {} cd/m²，全屏 {} cd/m²
@@ -16498,6 +16501,9 @@ other: “{}”和另外 {n} 个程序仍在此窗口中运行。仍要关闭吗
 “{}” couldn't be written: {}
 无法写入“{}”：{}
 
+“{}” couldn’t be put in place: {} Its copy is at “{}”, and couldn’t be removed: {}
+无法将“{}”放到位置：{} 副本位于“{}”，且无法删除：{}
+
 “{}” doesn’t say where its packages are (no baseurl, metalink or mirrorlist).
 “{}”未指明软件包位置（缺少 baseurl、metalink 或 mirrorlist）。
 
@@ -16621,6 +16627,9 @@ other: “{}”和另外 {n} 个程序仍在此窗口中运行。仍要关闭吗
 “{}” isn’t in reach. Is it nearby, unlocked, with Bluetooth on?
 无法连接“{}”。请确认设备在附近、已解锁并已开启蓝牙。
 
+“{}” may have closed: Olo Rex Client couldn’t confirm it.
+“{}”可能已关闭：Olo Rex Client 无法确认。
+
 “{}” repeats. Delete only this one, or every one of them?
 “{}”是重复日程。只删除本次，还是删除全部？
 
@@ -16630,6 +16639,15 @@ other: “{}”和另外 {n} 个程序仍在此窗口中运行。仍要关闭吗
 “{}” wants you to sign in before it lets anything through. Click to open its sign-in page.
 “{}”需要先登录才能访问网络。点击打开登录页面。
 
+“{}” was copied to “{}”, but what it came from, “{}”, couldn’t all be removed: {}
+“{}”已复制到“{}”，但无法完全删除它的来源“{}”：{}
+
+“{}” wasn’t closed: the list changed since you opened the menu. Try again.
+“{}”未能关闭：打开菜单后列表已变化。请重试。
+
+“{}” wasn’t closed: {}.
+“{}”未能关闭：{}。
+
 “{}”, made {}{}. What's checked comes back:
 “{}”，创建于 {}{}。将恢复勾选的内容：
 
@@ -16638,9 +16656,3 @@ other: “{}”和另外 {n} 个程序仍在此窗口中运行。仍要关闭吗
 
 ⌘ Command (the Super key)
 ⌘ Command（Super 键）
-
-“{}” was copied to “{}”, but what it came from, “{}”, couldn’t all be removed: {}
-“{}”已复制到“{}”，但无法完全删除它的来源“{}”：{}
-
-“{}” couldn’t be put in place: {} Its copy is at “{}”, and couldn’t be removed: {}
-无法将“{}”放到位置：{} 副本位于“{}”，且无法删除：{}

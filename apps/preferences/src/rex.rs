@@ -3,7 +3,7 @@
 //! notifications, what Keep It Going says, typing over a slow link) and
 //! Hosts (the hosts it knows, and what the sessions of each may ask this
 //! computer to do; the local server always the first row). Rex's Settings
-//! menu's typing items and its "Rex Settings…" lead here (Ben,
+//! menu's typing items and its "Olo Rex Client Settings…" lead here (Ben,
 //! 2026-11-24: "all the different rex prefs and settings and stuff has
 //! got really confusing and disorganized").
 
@@ -148,7 +148,7 @@ fn typing(ui: &mut Ui) {
         ui.check("Show typing immediately", ui.s.rex.show_typing_at_once, |s, v| s.rex.show_typing_at_once = v);
         ui.note("On a slow link, what you type appears at once and is checked against the host’s echo when it comes back.");
         ui.check("Use Olo’s typing helper on hosts", ui.s.rex.typing_helper, |s, v| s.rex.typing_helper = v);
-        ui.note("A small program of Olo’s, put on each host by Rex, sends what you type there in order and at once. A host’s own window says whether it has it.");
+        ui.note("A small program of Olo’s, put on each host by Olo Rex Client, sends what you type there in order and at once. A host’s own window says whether it has it.");
     });
 }
 
@@ -352,7 +352,7 @@ fn list_rim(ui: &Ui) -> f32 {
 }
 
 fn fields(ui: &mut Ui, host: Option<&RexHost>, st: &mut State, changed_host: bool) {
-    const STARTUP: &str = "Connect when Rex starts";
+    const STARTUP: &str = "Connect when Olo Rex Client starts";
     // The labels' own column, so that each field begins beside its
     // label. (It was as wide as the startup choice, to have the address's
     // note beside that choice begin under the address: the fields then
@@ -404,7 +404,7 @@ fn fields(ui: &mut Ui, host: Option<&RexHost>, st: &mut State, changed_host: boo
             // The address's note, right under its field and beginning
             // where the field does; its row is always there, so that
             // nothing below moves when it shows.
-            let hint = div().pl(px(divider)).h(px(m::LABEL_ROW)).child(StringView::new("Rex needs an address to connect.").dim(true).cut(true));
+            let hint = div().pl(px(divider)).h(px(m::LABEL_ROW)).child(StringView::new("Olo Rex Client needs an address to connect.").dim(true).cut(true));
             ui.add(div().flex().flex_col().gap(px(m::TIGHT / 2.0)).children(address_row).child(if show_hint { hint } else { hint.invisible() }));
             if changed_host
                 && let Some(h) = host

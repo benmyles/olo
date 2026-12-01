@@ -8944,6 +8944,78 @@ mod box_tests {
         assert!(wr_a18.lock().unwrap().is_empty(), "A18: send must write ZERO bytes into the survey: {:?}", wr_a18.lock().unwrap());
     }
 
+    /// `olo agent tell REFERENCE`: a message reaches another agent by the
+    /// reference Copy Reference gives — typed into its pane as a paste, then
+    /// Return, with who wrote it and how to answer — and the answer says it
+    /// was delivered; an agent standing on a question has nothing typed
+    /// into it (the words would answer the question); and a reference to no
+    /// pane of this host says so. (A reference named an agent exactly and
+    /// gave no way to write to it: Ben, 2026-12-01.)
+    #[tokio::test]
+    async fn a_message_is_told_to_an_agent_by_its_reference() {
+        let rule = "─".repeat(60);
+        let idle = format!("● Done.\n{rule}\n❯ \n{rule}\n  ? for shortcuts\n");
+        let screen = Arc::new(Mutex::new(idle.clone()));
+        let writes = Arc::new(Mutex::new(Vec::<String>::new()));
+        let (sc, wr) = (screen.clone(), writes.clone());
+        let mock = spawn_mock_service(
+            "tell",
+            Arc::new(move |_idx, method, payload| {
+                let (sc, wr) = (sc.clone(), wr.clone());
+                let (method, payload) = (method.to_owned(), payload.clone());
+                Box::pin(async move {
+                    match method.as_str() {
+                        "session.list" => Ok(json!({ "sessions": [{ "session_id": "sess-1" }] })),
+                        "session.view" => Ok(json!({ "session_id": "sess-1", "windows": [{ "window_id": "win-sa-w", "layers": [{ "blocks": [{ "block_id": "blk-sa-w" }] }] }] })),
+                        "com.superlogical.terminal.modes" => Ok(json!({ "modes": [{ "name": "bracketed_paste", "set": true }] })),
+                        "com.superlogical.terminal.format" => Ok(json!({ "content": sc.lock().unwrap().clone() })),
+                        "com.superlogical.terminal.write" => {
+                            wr.lock().unwrap().push(payload["args"]["data"].as_str().unwrap_or_default().to_owned());
+                            Ok(json!({}))
+                        }
+                        _ => Ok(json!({})),
+                    }
+                })
+            }),
+        )
+        .await;
+        let worker = test_entry("sa-w", "worker");
+        {
+            let mut st = mock.service.lock();
+            st.reg.register(worker.clone());
+            st.live.insert(worker.id.clone(), Live::new());
+        }
+        // (Another agent's pane on the host: no child of the worker's, nor its parent.)
+        let other = crate::agentd::ops::Caller { session: Some("sess-1".into()), window: Some("win-other".into()), window_from_block: true, block: Some("block:blk-other".into()), child: None };
+        let tell = |args: &[&str]| Request { op: "tell".into(), args: args.iter().map(|a| (*a).to_owned()).collect(), ..Default::default() };
+        let reference = "rex-agent://dev-box/block:blk-sa-w?name=worker";
+
+        let told = mock.service.agent_op(&tell(&[reference, "The permit fix is in.", "--json"]), &other).await;
+        assert!(told.ok, "{told:?}");
+        assert_eq!(told.data["delivered"], json!(true), "it is seen to have left its field: {told:?}");
+        let typed = writes.lock().unwrap().clone();
+        assert_eq!(typed.len(), 2, "a paste, then Return: {typed:?}");
+        assert!(
+            typed[0].starts_with("\x1b[200~[Message from another agent on this host. To answer it: olo agent tell 'rex-agent://dev-box/block:blk-other' ")
+                && typed[0].ends_with("The permit fix is in.\x1b[201~"),
+            "{:?}",
+            typed[0]
+        );
+        assert_eq!(typed[1], "\r");
+
+        // (On a question: nothing typed, and said.)
+        writes.lock().unwrap().clear();
+        *screen.lock().unwrap() = asking_screen("rm -rf build");
+        let held = mock.service.agent_op(&tell(&[reference, "Still there?", "--wait", "0"]), &other).await;
+        assert!(!held.ok && held.code == 3 && held.stderr.contains("is asking a question"), "{held:?}");
+        assert!(writes.lock().unwrap().is_empty(), "nothing typed into a question: {:?}", writes.lock().unwrap());
+
+        // (No such pane here.)
+        let none = mock.service.agent_op(&tell(&["rex-agent://dev-box/block:blk-gone?name=x", "Hello"]), &other).await;
+        assert!(!none.ok && none.code == 1 && none.stderr.contains("no pane"), "{none:?}");
+        assert!(writes.lock().unwrap().is_empty());
+    }
+
     /// Round 3 regression suite covering A1/A5/A6, A2, A4/N1, A9/A16, A10/N8,
     /// A15, A22/A24/N4, A26, A29, A30/N5.
     #[tokio::test]

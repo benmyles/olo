@@ -1040,10 +1040,10 @@ impl FolderWin {
             }
             if selected.iter().all(|e| e.is_dir) {
                 menu = menu.item("Open in Terminal", "terminal-selected");
-                menu = menu.item("Open in Rex", "rex-selected");
+                menu = menu.item("Open in Olo Rex Client", "rex-selected");
             }
         } else if selected.iter().all(|e| e.is_dir) {
-            menu = menu.item("Show Host in Rex", "rex-selected");
+            menu = menu.item("Show Host in Olo Rex Client", "rex-selected");
         }
 
         // Group 2: Inspect.
@@ -1105,9 +1105,9 @@ impl FolderWin {
             .item("Get Info", "info")
             .key("i");
         if remote {
-            menu = menu.item("Refresh", "reload").key("r").item("Show Host in Rex", "rex");
+            menu = menu.item("Refresh", "reload").key("r").item("Show Host in Olo Rex Client", "rex");
         } else {
-            menu = menu.item("Open in Terminal", "terminal").item("Open in Rex", "rex");
+            menu = menu.item("Open in Terminal", "terminal").item("Open in Olo Rex Client", "rex");
         }
         let can_parent = !matches!(plan_parent(self.view, &self.path, self.panes.last().map(|p| p.path.as_path())), ParentAction::AtRoot);
         menu.item("Open Parent", "parent").key("up").enabled(can_parent)
@@ -1143,9 +1143,9 @@ impl FolderWin {
             .item("Get Info", "info")
             .key("i");
         if remote {
-            file = file.item("Show Host in Rex", "rex");
+            file = file.item("Show Host in Olo Rex Client", "rex");
         } else {
-            file = file.item("Open in Terminal", "terminal").item("Open in Rex", "rex");
+            file = file.item("Open in Terminal", "terminal").item("Open in Olo Rex Client", "rex");
         }
         file = file
             .item("Quick Look", "quick-look")
@@ -2334,7 +2334,7 @@ impl FolderWin {
         } else if let Some(rp) = &rex
             && is_remote_conn
         {
-            (format!("{} isn’t connected", rp.host), "Connect it in Rex to browse its files.".to_owned())
+            (format!("{} isn’t connected", rp.host), "Connect it in Olo Rex Client to browse its files.".to_owned())
         } else if let Some(rp) = &rex {
             (format!("Couldn’t open folder on {}", rp.host), err.to_owned())
         } else {

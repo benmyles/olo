@@ -5,7 +5,7 @@
 pub const OUR_APPS: &[(&str, &str, &str)] = &[
     ("olo-tracker", "Tracker", "tracker"),
     ("olo-terminal", "Terminal", "terminal"),
-    ("olo-rex", "Rex", "rex"),
+    ("olo-rex", "Olo Rex Client", "rex"),
     ("olo-chrome", "Google Chrome", "google-chrome"),
     ("olo-styled-edit", "StyledEdit", "styled-edit"),
     ("olo-passwords", "Passwords", "passwords"),
@@ -84,7 +84,7 @@ pub const PREFERENCE_PANELS: &[(&str, &str, &str)] = &[
     ("performance", "Performance", "performance"),
     ("phone", "Phone", "phone"),
     ("power", "Power", "power"),
-    ("rex", "Rex", "rex"),
+    ("rex", "Olo Rex Client", "rex"),
     ("screensaver", "Screen Saver", "screensaver"),
     ("security", "Security", "security"),
     ("services", "Services", "process"),

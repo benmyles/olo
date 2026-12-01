@@ -260,7 +260,7 @@ pub fn action_catalog() -> Vec<ActionSpec> {
         // ---- Application & Palettes ----
         ActionSpec { id: "app.view_activity", title: "View Activity", category: "Activity", keywords: &["agents", "blocked", "working", "status"], args_schema: None },
         ActionSpec { id: "app.toggle_sidebar", title: "Toggle Sidebar", category: "View", keywords: &["hosts", "sessions", "drawer"], args_schema: None },
-        ActionSpec { id: "app.settings", title: "Rex Settings…", category: "General", keywords: &["preferences", "hosts", "permissions", "notifications"], args_schema: None },
+        ActionSpec { id: "app.settings", title: "Olo Rex Client Settings…", category: "General", keywords: &["preferences", "hosts", "permissions", "notifications"], args_schema: None },
         ActionSpec { id: "app.diagnostics", title: "Rex Diagnostics…", category: "Diagnostics", keywords: &["debug", "server", "status", "version"], args_schema: None },
         ActionSpec { id: "app.hosts", title: "Hosts and Ports…", category: "Network", keywords: &["ssh", "remote", "tailscale", "tunnels", "ports"], args_schema: None },
         ActionSpec {
@@ -445,7 +445,7 @@ pub fn bridge_catalog() -> Vec<ActionSpec> {
     vec![
         ActionSpec {
             id: "olo.agent.start",
-            title: "Launch a Native Nested Subagent Tab in Rex",
+            title: "Launch a Native Nested Subagent Tab in Olo Rex Client",
             category: "Olo Bridge",
             keywords: &["agent", "subagent", "tab", "claude", "codex", "agy", "spawn"],
             args_schema: Some(start_schema),
@@ -525,7 +525,7 @@ pub fn bridge_catalog() -> Vec<ActionSpec> {
         },
         ActionSpec {
             id: "olo.agent.focus",
-            title: "Focus a Nested Subagent Tab in Rex",
+            title: "Focus a Nested Subagent Tab in Olo Rex Client",
             category: "Olo Bridge",
             keywords: &["agent", "subagent", "focus", "switch"],
             args_schema: Some(json!({"type":"object","properties":{"target":{"type":"string"},"id":{"type":"string"},"args":{"type":"array","items":{"type":"string"}},"cwd":{"type":"string"}}})),

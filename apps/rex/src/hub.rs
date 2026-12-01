@@ -260,6 +260,9 @@ pub struct BlockRuntime {
     pub upload_progress: Option<Transfer>,
     pub password_prompt: bool,
     pub data_cancel: Option<tokio::sync::oneshot::Sender<()>>,
+    /// Its program has ended (the server said so as it went): nothing
+    /// runs in it any more ([`BlockRuntime::has_ended`]).
+    pub ended: bool,
 }
 
 #[derive(Clone)]
@@ -523,6 +526,13 @@ fn ask_to_own(host: &HostRuntime, session_id: &str, block_ids: Vec<String>, bloc
 }
 
 impl BlockRuntime {
+    /// Whether nothing runs in it any more: the server said its program
+    /// ended, or its record of the pane's processes has an exit and no
+    /// program. (One just made has neither yet, and is not taken for dead.)
+    pub fn has_ended(&self) -> bool {
+        self.ended || self.process.as_ref().is_some_and(|p| p.last_exit.is_some() && p.child.is_none() && p.foreground.is_none())
+    }
+
     pub fn new(cols: u16, rows: u16, theme: &TerminalTheme) -> Self {
         let mut terminal = GhosttyTerminal::new(cols.max(2), rows.max(1)).expect("libghostty-vt terminal allocation");
         let _ = terminal.apply_theme(theme);
@@ -555,6 +565,7 @@ impl BlockRuntime {
             snapshot_seq: 0,
             ports: PortsSnapshot::default(),
             process: None,
+            ended: false,
             process_seq: 0,
             ports_seq: 0,
             agent_activity: AgentActivity::Idle,
@@ -2796,7 +2807,7 @@ fn close_said(feedback: crate::ui::Feedback, title: &str, what: &CloseChildTab) 
         CloseChildTab::Closed => return,
         CloseChildTab::Stale => olo_kit::tr!("“{}” wasn’t closed: the list changed since you opened the menu. Try again.", title),
         CloseChildTab::Failed(why) => olo_kit::tr!("“{}” wasn’t closed: {}.", title, why.trim().trim_end_matches('.')),
-        CloseChildTab::Unconfirmed(_) => olo_kit::tr!("“{}” may have closed: Rex couldn’t confirm it.", title),
+        CloseChildTab::Unconfirmed(_) => olo_kit::tr!("“{}” may have closed: Olo Rex Client couldn’t confirm it.", title),
     };
     // (The token was taken when the person chose: a newer action's
     // feedback is never cleared by a late reply; Astra, BUG-1 2.)
@@ -3186,7 +3197,7 @@ impl HubState {
             HostHelper::Ready => Has { on: false, said: olo_kit::tr!("Olo’s typing helper was added to “{}”. It will be used the next time you connect.", name).to_string() },
             HostHelper::Without(why) => Has { on: false, said: olo_kit::tr!("Olo’s typing helper isn’t on “{}”: {}", name, why).to_string() },
             HostHelper::None if !self.settings.host_helper => {
-                Has { on: false, said: olo_kit::words::tr("Olo’s typing helper is turned off. To use it, turn it on in Preferences\u{a0}▸\u{a0}Rex.").to_string() }
+                Has { on: false, said: olo_kit::words::tr("Olo’s typing helper is turned off. To use it, turn it on in Preferences\u{a0}▸\u{a0}Olo Rex Client.").to_string() }
             }
             HostHelper::None => Has { on: false, said: olo_kit::tr!("Olo’s typing helper isn’t on “{}”.", name).to_string() },
         };
@@ -3194,9 +3205,11 @@ impl HubState {
         // bridge's server for the host has been started yet.)
         // (Nothing of the bridge is on the host: on is the permissions'.)
         let bridge = Some(if self.settings.policy_for_host(host_key, false).any_enabled() {
-            Has { on: true, said: olo_kit::tr!("Programs on “{}” may use this computer through Rex, as its permissions say (Preferences\u{a0}▸\u{a0}Rex).", name).to_string() }
+            Has {
+                on: true, said: olo_kit::tr!("Programs on “{}” may use this computer through Olo Rex Client, as its permissions say (Preferences\u{a0}▸\u{a0}Olo Rex Client).", name).to_string()
+            }
         } else {
-            Has { on: false, said: olo_kit::tr!("Nothing on this computer is granted to “{}”. To grant it something, see Preferences\u{a0}▸\u{a0}Rex.", name).to_string() }
+            Has { on: false, said: olo_kit::tr!("Nothing on this computer is granted to “{}”. To grant it something, see Preferences\u{a0}▸\u{a0}Olo Rex Client.", name).to_string() }
         });
         let skill = host.skill_there.map(|there| match (there, host.skill_current) {
             (true, Some(false)) => Has { on: true, said: olo_kit::tr!("Olo’s skill for agents on “{}” has an update available. Open Manage Host to update it.", name).to_string() },
@@ -5893,7 +5906,13 @@ impl RexHub {
     /// discarding any held notices for that pane and marking its open `Blocked`
     /// approval as seen so a later minder detach does not alert on it.
     pub fn set_window_front_pane(&self, window: crate::ui::WinId, pane: Option<BlockKey>) {
+        // (The tab left: one with nothing running in it goes now.)
+        let left = self.state.lock().unwrap_or_else(|e| e.into_inner()).visible_panes.get(&window).filter(|was| Some(*was) != pane.as_ref()).cloned();
         self.inner.set_window_front_pane(window, pane);
+        if let Some(left) = left {
+            let _in = self.rt.enter();
+            self.inner.close_tab_if_ended(&left);
+        }
     }
 
     /// The host and session a workspace window shows, as chosen there
@@ -9464,8 +9483,8 @@ impl RexHubInner {
                         let active = st.forwards.iter().find(|f| f.host_key == host_key && f.local_addr.port() == *p);
                         let kept_only = st.kept_forwards.iter().find(|kf| kf.host == host_key && kf.local_port == *p);
                         match (active, kept_only) {
-                            (Some(f), _) if !f.made.hosts() => refused.push(format!("the forward on port {p} is the person's: closed in Rex, not from here")),
-                            (None, Some(kf)) if !maker_to_made(kf.made).hosts() => refused.push(format!("the forward on port {p} is the person's: closed in Rex, not from here")),
+                            (Some(f), _) if !f.made.hosts() => refused.push(format!("the forward on port {p} is the person's: closed in Olo Rex Client, not from here")),
+                            (None, Some(kf)) if !maker_to_made(kf.made).hosts() => refused.push(format!("the forward on port {p} is the person's: closed in Olo Rex Client, not from here")),
                             (None, None) => refused.push(format!("no forward of this host's listens on port {p} of the Olo desktop (olo forward ls lists them)")),
                             _ => {}
                         }
@@ -12270,7 +12289,49 @@ usage: olo sync PATH [--from-host | --to-host | --two-way] [--mirror] [--shallow
         }
     }
 
+    /// A tab with nothing left running in it closes by itself (Ben,
+    /// 2026-12-01: "dead tabs should go away on their own"). Commands other
+    /// programs ran in tabs of their own (`rex run`, an agent's checks)
+    /// ended and their panes stayed: eight empty tabs in the strip, each
+    /// one a blank screen. Closed where every pane of the tab has ended —
+    /// never the tab the person is looking at (it goes when they leave it),
+    /// and never a child of the agents service, whose row says how it
+    /// ended until it is cleared there.
+    fn close_tab_if_ended(self: &Arc<Self>, bk: &BlockKey) {
+        let found = {
+            let st = self.state.lock().unwrap_or_else(|e| e.into_inner());
+            let Some(h) = st.hosts.get(&bk.host_key) else { return };
+            let (Some(ctrl), Some(ep)) = (h.control.clone(), h.endpoint.clone()) else { return };
+            let Some(window) = h.sessions.get(&bk.session_id).and_then(|view| view.windows.iter().find(|w| w.all_blocks().any(|b| b.block_id == bk.block_id))) else { return };
+            let done = window.all_blocks().all(|b| {
+                let key = BlockKey { host_key: bk.host_key.clone(), session_id: bk.session_id.clone(), block_id: b.block_id.clone() };
+                !st.is_pane_visible(&key) && st.subagent_for_block(&key).is_none() && st.blocks.get(&key).is_some_and(|br| br.lock().unwrap_or_else(|e| e.into_inner()).has_ended())
+            });
+            if !done {
+                return;
+            }
+            (ctrl, ep, window.window_id.clone())
+        };
+        let Ok(rt) = tokio::runtime::Handle::try_current() else { return };
+        let (inner, bk) = (self.clone(), bk.clone());
+        rt.spawn(async move {
+            let (ctrl, ep, window) = found;
+            tracing::info!(pane = bk.block_id, window, "a tab with nothing left running in it is closed");
+            if ctrl.session_close_window(&bk.session_id, Some(&window)).await.is_ok()
+                && let Ok(v) = ctrl.session_view(&bk.session_id).await
+            {
+                inner.ingest_session(&bk.host_key, &ctrl, &ep, v.payload, v.seq, &[]).await;
+            }
+        });
+    }
+
     fn handle_inline_apc(self: &Arc<Self>, bk: &BlockKey, apc: InlineApc) {
+        if matches!(apc, InlineApc::ChildExited { .. }) {
+            if let Some(br) = self.state.lock().unwrap_or_else(|e| e.into_inner()).blocks.get(bk).cloned() {
+                br.lock().unwrap_or_else(|e| e.into_inner()).ended = true;
+            }
+            self.close_tab_if_ended(bk);
+        }
         let (title, body) = match apc {
             InlineApc::ChildExited { exit_code } => ("Process exited".to_owned(), format!("Exit code {exit_code}")),
             InlineApc::Unknown(val) => {
@@ -12571,7 +12632,7 @@ usage: olo sync PATH [--from-host | --to-host | --two-way] [--mirror] [--shallow
     fn bridge_notice(self: &Arc<Self>, host_key: &str, session_id: Option<&str>, block_id: Option<&str>, payload: &Value) {
         let session_id = session_id.or_else(|| payload.get("session_id").and_then(Value::as_str));
         let block_id = block_id.or_else(|| payload.get("block_id").and_then(Value::as_str));
-        let title = payload.get("title").and_then(Value::as_str).unwrap_or("Rex");
+        let title = payload.get("title").and_then(Value::as_str).unwrap_or("Olo Rex Client");
         let body = payload.get("body").and_then(Value::as_str).unwrap_or_default();
         let pane_or_notice = {
             let st = self.state.lock().unwrap_or_else(|e| e.into_inner());
@@ -12648,6 +12709,9 @@ usage: olo sync PATH [--from-host | --to-host | --two-way] [--mirror] [--shallow
                 b.set_ports(ports.seq, ports.payload);
                 b.process_snapshot(process);
                 b.set_password_prompt(asks_for_secret(mode.payload.echo, mode.payload.canonical));
+                drop(b);
+                // (One that was dead before this app looked: closed now.)
+                self.close_tab_if_ended(&key);
             }
         }
         self.write_palette_index();
@@ -13138,7 +13202,7 @@ usage: olo sync PATH [--from-host | --to-host | --two-way] [--mirror] [--shallow
                         .unwrap_or_default();
                     if !policy.allow_send_files {
                         return Some(
-                            json!({ "ok": false, "stderr": "olo: this host may not send files to the Olo desktop (Preferences ▸ Rex: Send files to Downloads on this computer)\n", "data": { "code": bridge::REFUSED } }),
+                            json!({ "ok": false, "stderr": "olo: this host may not send files to the Olo desktop (Preferences ▸ Olo Rex Client: Send files to Downloads on this computer)\n", "data": { "code": bridge::REFUSED } }),
                         );
                     }
                     if is_local {
@@ -13158,7 +13222,7 @@ usage: olo sync PATH [--from-host | --to-host | --two-way] [--mirror] [--shallow
                         .unwrap_or_default();
                     if !policy.allow_send_files {
                         return Some(
-                            json!({ "ok": false, "stderr": "olo: this host may not send files to the Olo desktop (Preferences ▸ Rex: Send files to Downloads on this computer)\n", "data": { "code": bridge::REFUSED } }),
+                            json!({ "ok": false, "stderr": "olo: this host may not send files to the Olo desktop (Preferences ▸ Olo Rex Client: Send files to Downloads on this computer)\n", "data": { "code": bridge::REFUSED } }),
                         );
                     }
                     if is_local {
@@ -13178,7 +13242,7 @@ usage: olo sync PATH [--from-host | --to-host | --two-way] [--mirror] [--shallow
                         .unwrap_or_default();
                     if !policy.allow_localhost_autoforward {
                         return Some(
-                            json!({ "ok": false, "stderr": "olo: this host may not reach its servers from the Olo desktop (Preferences ▸ Rex: Reach its local servers)\n", "data": { "code": bridge::REFUSED } }),
+                            json!({ "ok": false, "stderr": "olo: this host may not reach its servers from the Olo desktop (Preferences ▸ Olo Rex Client: Reach its local servers)\n", "data": { "code": bridge::REFUSED } }),
                         );
                     }
                     return Some(self.bridge_forward(host_key, is_local, session_id, &given).await);
@@ -13191,7 +13255,7 @@ usage: olo sync PATH [--from-host | --to-host | --two-way] [--mirror] [--shallow
                         return Some(json!({
                             "ok": false,
                             "done": true,
-                            "stderr": "olo: this host may not run commands on the Olo desktop (Preferences ▸ Rex: Ask to run commands on this computer)\n",
+                            "stderr": "olo: this host may not run commands on the Olo desktop (Preferences ▸ Olo Rex Client: Ask to run commands on this computer)\n",
                             "data": { "code": 69 }
                         }));
                     }
@@ -13800,30 +13864,25 @@ mod tests {
     /// done to its end. (Auto Approve's answer was decided, its question let
     /// go, and the Return never sent: the box was answered only after a
     /// second countdown. QA 031.)
-    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-    #[allow(clippy::await_holding_lock)] // (The look's hold on the pane is the test.)
+    #[tokio::test]
     async fn what_is_due_is_done_though_its_timer_is_set_again_as_it_starts() {
-        use std::sync::atomic::{AtomicBool, Ordering};
-        let pane = std::sync::Arc::new(std::sync::Mutex::new(()));
-        let begun = std::sync::Arc::new(AtomicBool::new(false));
+        // (What is due says it has begun — the answer decided — then waits,
+        // as `agent_due` waits to send its key. Nothing here blocks a
+        // thread or waits on the clock: the first form of this test held a
+        // lock a runtime thread then slept on, with the test's own timer
+        // behind that thread, and hung a release's suite.)
+        let (begun, has_begun) = tokio::sync::oneshot::channel::<()>();
+        let (go_on, may_go_on) = tokio::sync::oneshot::channel::<()>();
         let (sent, was_sent) = tokio::sync::oneshot::channel::<()>();
-        // (A look holds the pane as the timer's time comes.)
-        let look = pane.lock().unwrap();
-        let (p, b) = (pane.clone(), begun.clone());
         let timer = super::at_its_time(&tokio::runtime::Handle::current(), std::time::Instant::now(), async move {
-            // (As `agent_due`: the pane read under its lock and the answer
-            // decided, then the key sent — which waits.)
-            b.store(true, Ordering::SeqCst);
-            drop(p.lock().unwrap());
-            tokio::task::yield_now().await;
+            let _ = begun.send(());
+            let _ = may_go_on.await;
             let _ = sent.send(());
         });
-        while !begun.load(Ordering::SeqCst) {
-            tokio::time::sleep(std::time::Duration::from_millis(1)).await;
-        }
-        // (The look sets the timer again, and lets go of the pane.)
+        has_begun.await.expect("what is due begins");
+        // (A look sets the timer again, just as the answer is decided.)
         timer.abort();
-        drop(look);
+        let _ = go_on.send(());
         tokio::time::timeout(std::time::Duration::from_secs(5), was_sent).await.expect("what was due is done").expect("to its end");
     }
 

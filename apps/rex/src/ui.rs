@@ -137,12 +137,12 @@ pub fn toggle_auto_approve(hub: &Arc<RexHub>, key: &BlockKey, said: &str) {
     tracing::info!(pane = key.block_id, "auto approve: asked for through the commands socket; asking the person");
     let secs = std::env::var("OLO_REX_AUTO_APPROVE_SECS").ok().and_then(|v| v.parse::<u64>().ok()).unwrap_or(crate::agent::AUTO_APPROVE_AFTER.as_secs());
     let message = olo_kit::tr!(
-        "Turn on Auto Approve for \u{201c}{}\u{201d}?\n\nAnother program asked for it, not you. When the coding agent in this pane asks to go on (\u{201c}Do you want to proceed?\u{201d}), Rex will answer Yes after {}\u{a0}seconds, unless you type in the pane or press Stop.",
+        "Turn on Auto Approve for \u{201c}{}\u{201d}?\n\nAnother program asked for it, not you. When the coding agent in this pane asks to go on (\u{201c}Do you want to proceed?\u{201d}), Olo Rex Client will answer Yes after {}\u{a0}seconds, unless you type in the pane or press Stop.",
         said,
         secs
     );
     let (hub, key) = (hub.clone(), key.clone());
-    olo_kit::widgets::open_app_alert("Rex", "warning", &message, &["Turn On", "Cancel"], move |chosen| {
+    olo_kit::widgets::open_app_alert("Olo Rex Client", "warning", &message, &["Turn On", "Cancel"], move |chosen| {
         if chosen == Some(0) {
             hub.set_help(&key, |h| h.auto_approve = true);
         }
@@ -915,13 +915,13 @@ fn open_host_screen_live_in_rex(hub: &Arc<RexHub>, host_key: &str, host_instance
         } else {
             match st.host_screens.get(host_key) {
                 Some(live) if host_instance_id != 0 && live.host_instance_id != host_instance_id => Err(format!("“{label}” changed before this screen could open.")),
-                Some(live) if !crate::activity_screens::host_supports_live_stream(live) => Err(format!("Update Olo’s helper on “{label}” to view screens live in Rex.")),
+                Some(live) if !crate::activity_screens::host_supports_live_stream(live) => Err(format!("Update Olo’s helper on “{label}” to view screens live in Olo Rex Client.")),
                 Some(live) => match live.screens.iter().find(|s| s.name == name && s.state != olo_rex_link::screen_wire::HostScreenState::Archived) {
                     None => Err(format!("Screen “{name}” is no longer available on “{label}”.")),
                     Some(sc) if expected_started.is_some() && sc.started != expected_started => Err(format!("Screen “{name}” restarted on “{label}”. Please try again.")),
                     Some(sc) => Ok((label, live.host_instance_id, sc.started)),
                 },
-                None => Err(format!("Update Olo’s helper on “{label}” to view screens live in Rex.")),
+                None => Err(format!("Update Olo’s helper on “{label}” to view screens live in Olo Rex Client.")),
             }
         }
     };
@@ -1032,7 +1032,7 @@ pub fn open_panel_from_cli(role: WinRole) {
 
 pub fn open_workspace_window(restored: Option<SavedWorkspaceState>) {
     let id = next_win_id();
-    let mut opts = WindowOptions::new("Rex", 1080.0, 700.0);
+    let mut opts = WindowOptions::new("Olo Rex Client", 1080.0, 700.0);
     opts.min_size = Some((320.0, 220.0));
     opts.keep_size = Some("rex-main".into());
     opts.restore_key = Some(format!("rex-ws-{}", id.0));
@@ -4854,7 +4854,7 @@ impl RexWindow {
             }
         }
         vec![
-            Menu::new("Rex")
+            Menu::new("Olo Rex Client")
                 .app_items(&["rex", "notifications"])
                 .item("New Window", "app.new_window")
                 .item("New Session", "session.new")
@@ -8290,7 +8290,7 @@ impl View for RexWindow {
                                 let msg = olo_kit::tr!("{} will stop keeping “{}” in step. Both copies stay where they are.", shown.name, leaf).to_string();
                                 let hub = hub.clone();
                                 let key = shown.key.clone();
-                                let _ = olo_kit::widgets::open_alert(cx, "Rex", "network", &msg, &["Cancel", "Forget"], move |choice, _| {
+                                let _ = olo_kit::widgets::open_alert(cx, "Olo Rex Client", "network", &msg, &["Cancel", "Forget"], move |choice, _| {
                                     if *choice == Some(1) {
                                         hub.stop_kept(&key, &there);
                                     }
@@ -9517,7 +9517,7 @@ fn render_single_pane(
             .justify_center()
             .p(px(m::WINDOW_INSET * 2.0))
             .gap(px(m::SECTION))
-            .child(StringView::new("Welcome to Olo Rex").bold(true))
+            .child(StringView::new("Welcome to Olo Rex Client").bold(true))
             .child(StringView::new("Multiplex local & remote SSH/Tailscale workspaces with Ghostty VT, splits, floating layers, and live AI agent monitoring.").dim(true))
             .child(
                 div()

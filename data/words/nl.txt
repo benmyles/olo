@@ -477,8 +477,8 @@ Een script van {} is mislukt (code {}).
 A setting comes before any [repository].
 Er staat een instelling vóór de eerste sectie [repository].
 
-A small program of Olo’s, put on each host by Rex, sends what you type there in order and at once. A host’s own window says whether it has it.
-Een klein programma van Olo, door Rex op elke host gezet, verstuurt daar wat u typt, op volgorde en meteen. Het eigen venster van een host toont of die het heeft.
+A small program of Olo’s, put on each host by Olo Rex Client, sends what you type there in order and at once. A host’s own window says whether it has it.
+Een klein programma van Olo, door Olo Rex Client op elke host gezet, verstuurt daar wat u typt, op volgorde en meteen. Het eigen venster van een host toont of die het heeft.
 
 A terminal job that stays busy for a minute or more is lowered too. Turning this off puts back batch scheduling and idle I/O; the nice value stays until the program ends.
 Ook een terminaltaak die minstens een minuut onafgebroken draait, krijgt een lagere prioriteit. Bij uitschakelen worden de oorspronkelijke planning en I/O-prioriteit hersteld. Een verhoogde nice-waarde blijft gelden tot het programma stopt.
@@ -714,8 +714,8 @@ Voeg een account toe in Voorkeuren
 Add lunch tomorrow at noon
 Plan morgen om twaalf uur een lunch
 
-Add one in Rex or in Preferences ▸ Rex.
-Voeg er een toe in Rex of via Voorkeuren ▸ Rex.
+Add one in Olo Rex Client or in Preferences ▸ Olo Rex Client.
+Voeg er een toe in Olo Rex Client of via Voorkeuren ▸ Olo Rex Client.
 
 Add the one-time code this page shows to your login {}?
 De eenmalige code op deze pagina toevoegen aan uw login {}?
@@ -938,8 +938,8 @@ Met ‘Deze terminal toestaan’ voegt het zonder te vragen onderdelen toe en wi
 Allow it on the phone
 Sta het toe op de telefoon
 
-Allow programs on “{}” to sign in with your SSH keys? A terminal there asks, through Rex.
-Mogen programma’s op ‘{}’ zich aanmelden met uw SSH-sleutels? Een terminal daar vraagt hierom via Rex.
+Allow programs on “{}” to sign in with your SSH keys? A terminal there asks, through Olo Rex Client.
+Mogen programma’s op ‘{}’ zich aanmelden met uw SSH-sleutels? Een terminal daar vraagt hierom via Olo Rex Client.
 
 Allow {} to add an item to {}?
 {} toestaan een onderdeel te maken in {}?
@@ -2030,6 +2030,9 @@ Bellen…
 Calls
 Oproepen
 
+Came from:
+Afkomstig van:
+
 Camera
 Camera
 
@@ -2424,10 +2427,6 @@ other: Alle {n} meldingen wissen
 Clear Both Notifications
 Beide meldingen wissen
 
-Clear {n} Notifications
-one: {n} melding wissen
-other: {n} meldingen wissen
-
 Clear Browsing Data
 Browsegegevens wissen
 
@@ -2445,6 +2444,10 @@ Gekopieerde geheimen wissen na:
 
 Clear sky
 Heldere lucht
+
+Clear {n} Notifications
+one: {n} melding wissen
+other: {n} meldingen wissen
 
 Cleared
 Gewist
@@ -2713,8 +2716,8 @@ Externe host verbinden…
 Connect automatically when you put them in near this computer
 Verbinden bij indoen in de buurt van deze computer
 
-Connect when Rex starts
-Verbinden wanneer Rex start
+Connect when Olo Rex Client starts
+Verbinden wanneer Olo Rex Client start
 
 Connect with a Token…
 Met een token verbinden…
@@ -3000,15 +3003,6 @@ Deze kluis wijzigen in 1Password is mislukt. {}
 
 Couldn’t clone
 Klonen mislukt
-
-“{}” may have closed: Rex couldn’t confirm it.
-‘{}’ is misschien gesloten: Rex kon het niet bevestigen.
-
-“{}” wasn’t closed: the list changed since you opened the menu. Try again.
-‘{}’ werd niet gesloten: de lijst is veranderd sinds je het menu opende. Probeer het opnieuw.
-
-“{}” wasn’t closed: {}.
-‘{}’ werd niet gesloten: {}.
 
 Couldn’t copy the file from the host.
 Kan het bestand niet van de host kopiëren.
@@ -3399,6 +3393,9 @@ Kluis ‘{}’ en de {} onderdelen daarin zijn verwijderd.
 
 Deleted the vault “{}”.
 Kluis ‘{}’ verwijderd.
+
+Deleted:
+Verwijderd:
 
 Delete…
 Verwijderen…
@@ -6401,8 +6398,8 @@ Lijsten
 Live
 Live
 
-Live blocked, error, and working coding agents and open sessions across Rex.
-Live overzicht van wachtende, mislukte en actieve programmeeragents en open sessies in Rex.
+Live blocked, error, and working coding agents and open sessions across Olo Rex Client.
+Live overzicht van wachtende, mislukte en actieve programmeeragents en open sessies in Olo Rex Client.
 
 Load
 Belasting
@@ -7322,6 +7319,9 @@ Nieuwe partitietabel…
 New Screen
 Nieuw scherm
 
+New Screenshot
+Nieuwe schermafdruk
+
 New Section
 Nieuw onderdeel
 
@@ -7384,9 +7384,6 @@ Nieuwe werkbomen in
 
 New ones go in:
 Nieuwe werkbomen in:
-
-New Screenshot
-Nieuwe schermafdruk
 
 New shells can't start until it's running again.
 Nieuwe shells kunnen pas worden geopend als de dienst weer actief is.
@@ -8012,17 +8009,11 @@ Verder niets vandaag
 Nothing new
 Niets nieuws
 
-Nothing to undo
-Niets om ongedaan te maken
-
-Nothing was cleared
-Er is niets gewist
-
 Nothing new to learn
 Niets nieuws om te leren
 
-Nothing on this computer is granted to “{}”. To grant it something, see Preferences ▸ Rex.
-‘{}’ heeft geen rechten op deze computer. Stel rechten in via Voorkeuren ▸ Rex.
+Nothing on this computer is granted to “{}”. To grant it something, see Preferences ▸ Olo Rex Client.
+‘{}’ heeft geen rechten op deze computer. Stel rechten in via Voorkeuren ▸ Olo Rex Client.
 
 Nothing on {} is changed yet.
 Op {} is nog niets gewijzigd.
@@ -8060,8 +8051,14 @@ Nog niets te tonen
 Nothing to tune for its driver ({}) yet.
 Nog geen instellingen voor dit stuurprogramma ({}).
 
+Nothing to undo
+Niets om ongedaan te maken
+
 Nothing was changed on {}.
 Op {} is niets gewijzigd.
+
+Nothing was cleared
+Er is niets gewist
 
 Notification
 Melding
@@ -8192,6 +8189,45 @@ Olo-installatieprogramma
 Olo Integration
 Olo-integratie
 
+Olo Rex Client
+Olo Rex Client
+
+Olo Rex Client Settings…
+Olo Rex Client-instellingen…
+
+Olo Rex Client adds these entries to {} as {}:
+Olo Rex Client voegt deze vermeldingen toe aan {} als {}:
+
+Olo Rex Client changes {} as {}:
+Olo Rex Client wijzigt {} als {}:
+
+Olo Rex Client knows no host reached over SSH. Add one in Olo Rex Client, or in Preferences ▸ Olo Rex Client.
+Olo Rex Client kent geen hosts die via SSH bereikbaar zijn. Voeg er een toe in Olo Rex Client of via Voorkeuren ▸ Olo Rex Client.
+
+Olo Rex Client needs an address to connect.
+Olo Rex Client heeft een adres nodig om te verbinden.
+
+Olo Rex Client picks a free port on this computer; the Ports list shows it.
+Olo Rex Client kiest een vrije poort op deze computer; deze verschijnt in de lijst Poorten.
+
+Olo Rex Client removes these as {}:
+Olo Rex Client verwijdert deze als {}:
+
+Olo Rex Client runs this as {}:
+Olo Rex Client voert dit uit als {}:
+
+Olo Rex Client sets these as {}:
+Olo Rex Client stelt deze in als {}:
+
+Olo Rex Client signs in as {} with an SSH key from Olo Passwords, and changes nothing until that works.
+Olo Rex Client meldt zich aan als {} met een SSH-sleutel uit Olo Passwords en wijzigt niets totdat dat lukt.
+
+Olo Rex Client signs in as {}@{}, as it will to connect.
+Olo Rex Client meldt zich aan als {}@{}, net als bij het verbinden.
+
+Olo Rex Client: Agents & Sessions
+Olo Rex Client: Agents en sessies
+
 Olo doesn’t have {} app on this computer: give its client’s ID and secret (Google Cloud ▸ its Olo project ▸ Clients), or Cancel and Add a Google Account… to have the agent do it.
 Olo heeft de app voor {} niet op deze computer. Vul de client-ID en het geheim in (Google Cloud ▸ Olo-project ▸ Clients), of kies Annuleren en daarna Google-account toevoegen… om het aan de agent over te laten.
 
@@ -8246,8 +8282,8 @@ Het handpalmmodel van Olo is getraind op {} echte aanrakingen. Train een eigen m
 Olo's releases couldn't be listed: {}
 Versies van Olo ophalen is mislukt: {}
 
-Olo’s bridge is on “{}”, with nothing granted to it. To grant it something, see Preferences ▸ Rex.
-Olo’s bridge staat op ‘{}’, zonder rechten. Stel rechten in via Voorkeuren ▸ Rex.
+Olo’s bridge is on “{}”, with nothing granted to it. To grant it something, see Preferences ▸ Olo Rex Client.
+Olo’s bridge staat op ‘{}’, zonder rechten. Stel rechten in via Voorkeuren ▸ Olo Rex Client.
 
 Olo’s bridge is on “{}”.
 Olo’s bridge staat op ‘{}’.
@@ -8285,8 +8321,8 @@ Olo’s typhulp wordt toegevoegd aan ‘{}’…
 Olo’s typing helper is on “{}”.
 Olo’s typhulp staat op ‘{}’.
 
-Olo’s typing helper is turned off. To use it, turn it on in Preferences ▸ Rex.
-Olo’s typhulp staat uit. Zet die aan in Voorkeuren ▸ Rex om hem te gebruiken.
+Olo’s typing helper is turned off. To use it, turn it on in Preferences ▸ Olo Rex Client.
+Olo’s typhulp staat uit. Zet die aan in Voorkeuren ▸ Olo Rex Client om hem te gebruiken.
 
 Olo’s typing helper isn’t on “{}”.
 Olo’s typhulp staat niet op ‘{}’.
@@ -8489,6 +8525,9 @@ Olo Doctor openen
 Open Olo Doctor…
 Olo Doctor openen…
 
+Open Olo Rex Client Preferences
+Olo Rex Client-voorkeuren openen
+
 Open Parent
 Bovenliggende map openen
 
@@ -8500,9 +8539,6 @@ Energie openen
 
 Open Pull Request #{}
 Pull request #{} openen
-
-Open Rex Preferences
-Rex-voorkeuren openen
 
 Open Saved Group
 Bewaarde groep openen
@@ -8549,8 +8585,8 @@ In Google Drive openen
 Open in New Window
 Openen in nieuw venster
 
-Open in Rex
-In Rex openen
+Open in Olo Rex Client
+In Olo Rex Client openen
 
 Open in Terminal
 In Terminal openen
@@ -9340,8 +9376,8 @@ Programma’s die {} gebruiken
 Programs on that host can then use them, until Passwords locks or for 10 minutes after the last. The keys themselves stay here.
 Programma’s op die host kunnen ze dan gebruiken, totdat Passwords vergrendelt of tot 10 minuten na het laatste gebruik. De sleutels zelf blijven hier.
 
-Programs on “{}” may use this computer through Rex, as its permissions say (Preferences ▸ Rex).
-Programma’s op ‘{}’ mogen deze computer via Rex gebruiken volgens de ingestelde rechten (Voorkeuren ▸ Rex).
+Programs on “{}” may use this computer through Olo Rex Client, as its permissions say (Preferences ▸ Olo Rex Client).
+Programma’s op ‘{}’ mogen deze computer via Olo Rex Client gebruiken volgens de ingestelde rechten (Voorkeuren ▸ Olo Rex Client).
 
 Programs’ Secrets
 Geheimen van programma’s
@@ -10090,53 +10126,17 @@ Rex-server
 Rex Server on {}
 Rex-server op {}
 
-Rex Settings…
-Rex-instellingen…
-
-Rex adds these entries to {} as {}:
-Rex voegt deze vermeldingen toe aan {} als {}:
-
 Rex and Olo on this host.
 Rex en Olo op deze host.
 
 Rex and Olo there:
 Rex en Olo daar:
 
-Rex changes {} as {}:
-Rex wijzigt {} als {}:
-
 Rex isn’t installed
 Rex is niet geïnstalleerd
 
-Rex knows no host reached over SSH. Add one in Rex, or in Preferences ▸ Rex.
-Rex kent geen hosts die via SSH bereikbaar zijn. Voeg er een toe in Rex of via Voorkeuren ▸ Rex.
-
-Rex needs an address to connect.
-Rex heeft een adres nodig om te verbinden.
-
-Rex picks a free port on this computer; the Ports list shows it.
-Rex kiest een vrije poort op deze computer; deze verschijnt in de lijst Poorten.
-
-Rex removes these as {}:
-Rex verwijdert deze als {}:
-
-Rex runs this as {}:
-Rex voert dit uit als {}:
-
 Rex server
 Rex-server
-
-Rex sets these as {}:
-Rex stelt deze in als {}:
-
-Rex signs in as {} with an SSH key from Olo Passwords, and changes nothing until that works.
-Rex meldt zich aan als {} met een SSH-sleutel uit Olo Passwords en wijzigt niets totdat dat lukt.
-
-Rex signs in as {}@{}, as it will to connect.
-Rex meldt zich aan als {}@{}, net als bij het verbinden.
-
-Rex: Agents & Sessions
-Rex: Agents en sessies
 
 Rex’s own server. It can’t be disconnected or removed.
 De eigen server van Rex. Deze kan niet worden losgekoppeld of verwijderd.
@@ -12722,8 +12722,8 @@ Naar het volgende scherm
 To the previous display
 Naar het vorige scherm
 
-To use it, turn on Olo’s typing helper in Preferences ▸ Rex.
-Zet Olo’s typhulp aan in Voorkeuren ▸ Rex om die te gebruiken.
+To use it, turn on Olo’s typing helper in Preferences ▸ Olo Rex Client.
+Zet Olo’s typhulp aan in Voorkeuren ▸ Olo Rex Client om die te gebruiken.
 
 To {}
 Naar {}
@@ -12992,8 +12992,8 @@ Schermen uitschakelen
 Turn off screen
 Scherm uitschakelen
 
-Turn on Auto Approve for “{}”?\n\nAnother program asked for it, not you. When the coding agent in this pane asks to go on (“Do you want to proceed?”), Rex will answer Yes after {} seconds, unless you type in the pane or press Stop.
-Automatisch goedkeuren aanzetten voor ‘{}’?\n\nEen ander programma vroeg erom, niet u. Als de codeeragent in dit paneel vraagt of hij verder mag (‘Do you want to proceed?’), antwoordt Rex na {} seconden Ja, tenzij u in het paneel typt of op Stoppen drukt.
+Turn on Auto Approve for “{}”?\n\nAnother program asked for it, not you. When the coding agent in this pane asks to go on (“Do you want to proceed?”), Olo Rex Client will answer Yes after {} seconds, unless you type in the pane or press Stop.
+Automatisch goedkeuren aanzetten voor ‘{}’?\n\nEen ander programma vroeg erom, niet u. Als de codeeragent in dit paneel vraagt of hij verder mag (‘Do you want to proceed?’), antwoordt Olo Rex Client na {} seconden Ja, tenzij u in het paneel typt of op Stoppen drukt.
 
 Turn on Auto Approve for “{}”?\n\nAnother program asked for it, not you. When the coding agent in this tab asks to go on (“Do you want to proceed?”), Terminal will answer Yes after {} seconds, unless you type in the tab or press Stop.
 Automatisch goedkeuren aanzetten voor ‘{}’?\n\nEen ander programma vroeg erom, niet u. Als de codeeragent in dit tabblad vraagt of hij verder mag (‘Do you want to proceed?’), antwoordt Terminal na {} seconden Ja, tenzij u in het tabblad typt of op Stoppen drukt.
@@ -13715,8 +13715,8 @@ Eerste dag van de week
 Weights
 Gewichten
 
-Welcome to Olo Rex
-Welkom bij Olo Rex
+Welcome to Olo Rex Client
+Welkom bij Olo Rex Client
 
 What
 Wat
@@ -14653,6 +14653,9 @@ beëindigen mislukt: {}
 it didn’t say why
 geen reden opgegeven
 
+it is a socket or a device, which can’t be copied
+het is een socket of een apparaat en kan niet worden gekopieerd
+
 it is on a different volume from the Trash, so it can only be deleted
 staat op een ander volume dan de prullenbak en kan alleen definitief worden verwijderd
 
@@ -15448,6 +15451,10 @@ other: tot nu toe {n} onderdelen gevonden
 one: {n} onderdeel verwijderd.
 other: {n} onderdelen verwijderd.
 
+{n} kept
+one: {n} bewaard
+other: {n} bewaard
+
 {n} minutes
 one: {n} minuut
 other: {n} minuten
@@ -15468,18 +15475,6 @@ other: {n} nieuwe meldingen
 one: {n} melding gewist
 other: {n} meldingen gewist
 
-{n} kept
-one: {n} bewaard
-other: {n} bewaard
-
-{n} pinned
-one: {n} vastgemaakt
-other: {n} vastgemaakt
-
-{n} waiting
-one: {n} in afwachting
-other: {n} in afwachting
-
 {n} of Fedora {} updates are waiting: install them first, in Updates.
 one: Er staat {n} update voor Fedora {} klaar. Installeer die eerst in Updates.
 other: Er staan {n} updates voor Fedora {} klaar. Installeer die eerst in Updates.
@@ -15491,6 +15486,10 @@ other: {n} te laat
 {n} packs as sent, by their checksums
 one: {n} pakket komt volgens de controlesom overeen met het verzonden pakket
 other: {n} pakketten komen volgens de controlesommen overeen met de verzonden pakketten
+
+{n} pinned
+one: {n} vastgemaakt
+other: {n} vastgemaakt
 
 {n} playing and shown on AirPlay receivers. Click to pause or stop them.
 one: {n} uitzending via AirPlay. Klik om te pauzeren of te stoppen.
@@ -15571,6 +15570,10 @@ other: {n} taken
 {n} unread
 one: {n} ongelezen
 other: {n} ongelezen
+
+{n} waiting
+one: {n} in afwachting
+other: {n} in afwachting
 
 {n} waiting in their apps
 one: {n} wacht in de app
@@ -15724,8 +15727,8 @@ In de prullenbak gebleven: {} en {} meer.
 {} bytes
 {} bytes
 
-{} can use sudo there without a password, so Rex signs in as {}@{} and runs these with sudo. Nothing is changed until sudo works.
-{} kan daar sudo gebruiken zonder wachtwoord, dus meldt Rex zich aan als {}@{} en voert dit uit met sudo. Er verandert niets totdat sudo werkt.
+{} can use sudo there without a password, so Olo Rex Client signs in as {}@{} and runs these with sudo. Nothing is changed until sudo works.
+{} kan daar sudo gebruiken zonder wachtwoord, dus meldt Olo Rex Client zich aan als {}@{} en voert dit uit met sudo. Er verandert niets totdat sudo werkt.
 
 {} can’t be set up from here
 {} kan niet van hieruit worden ingesteld
@@ -15742,8 +15745,8 @@ In de prullenbak gebleven: {} en {} meer.
 {} can’t use sudo on {} without a password, so setting up needs root’s own login, or an account that can. Unlock Olo Passwords, or add a key to it that root there accepts.
 {} kan sudo op {} niet zonder wachtwoord gebruiken, dus het instellen vraagt de eigen aanmelding van root, of een account dat het wel kan. Ontgrendel Olo Passwords of voeg een sleutel toe die root daar accepteert.
 
-{} can’t use sudo there without a password, so Rex signs in as {} with an SSH key from Olo Passwords. Nothing is changed until that sign-in works.
-{} kan daar sudo niet zonder wachtwoord gebruiken, dus meldt Rex zich aan als {} met een SSH-sleutel uit Olo Passwords. Er verandert niets totdat die aanmelding lukt.
+{} can’t use sudo there without a password, so Olo Rex Client signs in as {} with an SSH key from Olo Passwords. Nothing is changed until that sign-in works.
+{} kan daar sudo niet zonder wachtwoord gebruiken, dus meldt Olo Rex Client zich aan als {} met een SSH-sleutel uit Olo Passwords. Er verandert niets totdat die aanmelding lukt.
 
 {} cd/m² at most, {} over the whole screen
 maximaal {} cd/m², {} over het hele scherm
@@ -16617,6 +16620,9 @@ other: ‘{}’ en nog {n} programma’s zijn actief in dit venster. Toch sluite
 “{}” couldn't be written: {}
 ‘{}’ schrijven mislukt: {}
 
+“{}” couldn’t be put in place: {} Its copy is at “{}”, and couldn’t be removed: {}
+‘{}’ kon niet op zijn plaats worden gezet: {} De kopie staat in ‘{}’ en kon niet worden verwijderd: {}
+
 “{}” doesn’t say where its packages are (no baseurl, metalink or mirrorlist).
 ‘{}’ vermeldt geen locatie voor de pakketten (geen baseurl, metalink of mirrorlist).
 
@@ -16740,6 +16746,9 @@ Ongeldige begintijd ‘{}’. Probeer 14:30 of 2:30 PM.
 “{}” isn’t in reach. Is it nearby, unlocked, with Bluetooth on?
 ‘{}’ is buiten bereik. Is het apparaat in de buurt, ontgrendeld en staat Bluetooth aan?
 
+“{}” may have closed: Olo Rex Client couldn’t confirm it.
+‘{}’ is misschien gesloten: Olo Rex Client kon het niet bevestigen.
+
 “{}” repeats. Delete only this one, or every one of them?
 ‘{}’ wordt herhaald. Alleen deze afspraak verwijderen of de hele reeks?
 
@@ -16749,6 +16758,15 @@ Ongeldige begintijd ‘{}’. Probeer 14:30 of 2:30 PM.
 “{}” wants you to sign in before it lets anything through. Click to open its sign-in page.
 ‘{}’ vraagt u zich aan te melden voor het internetverkeer wordt doorgelaten. Klik om de aanmeldpagina te openen.
 
+“{}” was copied to “{}”, but what it came from, “{}”, couldn’t all be removed: {}
+‘{}’ is gekopieerd naar ‘{}’, maar waar het vandaan kwam, ‘{}’, kon niet helemaal worden verwijderd: {}
+
+“{}” wasn’t closed: the list changed since you opened the menu. Try again.
+‘{}’ werd niet gesloten: de lijst is veranderd sinds je het menu opende. Probeer het opnieuw.
+
+“{}” wasn’t closed: {}.
+‘{}’ werd niet gesloten: {}.
+
 “{}”, made {}{}. What's checked comes back:
 ‘{}’, gemaakt {}{}. Aangevinkte onderdelen worden teruggezet:
 
@@ -16757,9 +16775,3 @@ Kies een app met ↑↓.
 
 ⌘ Command (the Super key)
 ⌘ Command (de Super-toets)
-
-“{}” was copied to “{}”, but what it came from, “{}”, couldn’t all be removed: {}
-‘{}’ is gekopieerd naar ‘{}’, maar waar het vandaan kwam, ‘{}’, kon niet helemaal worden verwijderd: {}
-
-“{}” couldn’t be put in place: {} Its copy is at “{}”, and couldn’t be removed: {}
-‘{}’ kon niet op zijn plaats worden gezet: {} De kopie staat in ‘{}’ en kon niet worden verwijderd: {}

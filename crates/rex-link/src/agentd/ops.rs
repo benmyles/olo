@@ -347,6 +347,95 @@ fn input_field_is_empty_or_placeholder(screen: &str) -> bool {
     extract_input_field(screen).is_some_and(|(field, pasted)| is_exact_cli_placeholder(&field, pasted))
 }
 
+/// An agent's reference, as Rex's Copy Reference writes it
+/// (`rex-agent://HOST/block:ID?name=NAME`; `apps/rex`'s `agent_reference`):
+/// the host as the person's Rex calls it, the pane's own id, and the name
+/// it was shown under.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct AgentReference {
+    pub host: String,
+    pub block: String,
+    pub name: Option<String>,
+}
+
+impl AgentReference {
+    /// A reference read: its host and name percent-decoded. A bare pane id
+    /// (`block:ID`) is one too, of this host.
+    pub fn parse(text: &str) -> Option<AgentReference> {
+        let text = text.trim();
+        if let Some(id) = text.strip_prefix("block:").filter(|id| !id.is_empty() && !id.contains(['/', '?', ' '])) {
+            return Some(AgentReference { host: "local".into(), block: format!("block:{id}"), name: None });
+        }
+        let rest = text.strip_prefix("rex-agent://")?;
+        let (place, query) = rest.split_once('?').unwrap_or((rest, ""));
+        let (host, block) = place.split_once('/')?;
+        let (host, block) = (percent_decoded(host), percent_decoded(block));
+        if host.is_empty() || !block.strip_prefix("block:").is_some_and(|id| !id.is_empty() && !id.contains('/')) {
+            return None;
+        }
+        let name = query.split('&').find_map(|pair| pair.strip_prefix("name=")).map(percent_decoded).filter(|n| !n.is_empty());
+        Some(AgentReference { host, block, name })
+    }
+}
+
+impl std::fmt::Display for AgentReference {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let part =
+            |s: &str| s.bytes().map(|b| if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.' | b'_' | b'~' | b':') { (b as char).to_string() } else { format!("%{b:02X}") }).collect::<String>();
+        write!(f, "rex-agent://{}/{}", part(&self.host), part(&self.block))?;
+        match &self.name {
+            Some(name) => write!(f, "?name={}", part(name)),
+            None => Ok(()),
+        }
+    }
+}
+
+/// `%XX` taken back to its bytes (what isn't one is left as it is).
+fn percent_decoded(s: &str) -> String {
+    let bytes = s.as_bytes();
+    let (mut out, mut i) = (Vec::with_capacity(bytes.len()), 0);
+    while i < bytes.len() {
+        match (bytes[i], bytes.get(i + 1..i + 3).and_then(|h| std::str::from_utf8(h).ok()).and_then(|h| u8::from_str_radix(h, 16).ok())) {
+            (b'%', Some(byte)) => {
+                out.push(byte);
+                i += 3;
+            }
+            (b, _) => {
+                out.push(b);
+                i += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// The coding agent running in pane `block`, told from this host's
+/// processes: one whose environment names the pane (`REX_BLOCK`, which Rex
+/// gives every program in it) and whose program is an agent's
+/// (`olo_agent_screen::identify`). Reads `/proc`: call it off the async
+/// threads.
+fn agent_in_pane(block: &str) -> Option<olo_agent_screen::Agent> {
+    let wanted = format!("REX_BLOCK=block:{}", block.trim_start_matches("block:"));
+    for entry in std::fs::read_dir("/proc").ok()?.flatten() {
+        let dir = entry.path();
+        if !entry.file_name().to_string_lossy().bytes().all(|b| b.is_ascii_digit()) {
+            continue;
+        }
+        let Ok(env) = std::fs::read(dir.join("environ")) else { continue };
+        if !env.split(|&b| b == 0).any(|var| var == wanted.as_bytes()) {
+            continue;
+        }
+        let comm = std::fs::read_to_string(dir.join("comm")).unwrap_or_default();
+        let exe = std::fs::read_link(dir.join("exe")).map(|p| p.display().to_string()).unwrap_or_default();
+        let args: Vec<String> =
+            std::fs::read(dir.join("cmdline")).map(|b| b.split(|&c| c == 0).filter(|a| !a.is_empty()).map(|a| String::from_utf8_lossy(a).into_owned()).collect()).unwrap_or_default();
+        if let Some(agent) = olo_agent_screen::identify(comm.trim(), &exe, &args) {
+            return Some(agent);
+        }
+    }
+    None
+}
+
 /// Reserves one live-agent slot under a shared minder while a new agent
 /// is launching or moving so concurrent bursts honor `minds_most` and
 /// empty-minder timers cannot race with selection. Disarmed only once
@@ -604,10 +693,11 @@ impl Service {
             "focus" => self.focus(&raw, caller).await,
             "mind" | "minder" => self.mind(req, &raw, caller).await,
             "escalate" => self.escalate(&raw, caller).await,
+            "tell" | "message" => self.tell_reference(&raw, caller).await,
             other => Response {
                 ok: false,
                 stdout: String::new(),
-                stderr: format!("olo agent: unknown command `{other}`\nusage: olo agent <start|run|resume|list|status|read|watch|send|approve|mind|escalate|stop|prune|focus> [ARGS…]\n"),
+                stderr: format!("olo agent: unknown command `{other}`\nusage: olo agent <start|run|resume|list|status|read|watch|send|tell|approve|mind|escalate|stop|prune|focus> [ARGS…]\n"),
                 code: 2,
                 data: Value::Null,
             },
@@ -1842,6 +1932,201 @@ impl Service {
     /// agent (`escalate ID|NAME "TEXT"`, recorded as that agent's
     /// escalation) or about itself (`escalate "TEXT"` / `--self "TEXT"`);
     /// an older 1:1 minder's is of its one agent; any other child's is of itself.
+    /// `olo agent tell REFERENCE TEXT`: a message to any agent on this
+    /// host's Rex server, by the reference Activity's Copy Reference gives
+    /// (`rex-agent://HOST/block:ID?name=NAME`), whoever started it — a
+    /// child of this service, or a session the person started themselves —
+    /// with an answer that says whether it arrived. (Ben, 2026-12-01: "we
+    /// need an olo native way to send messages to agents based on the agent
+    /// ref from right click". A reference named an agent exactly and gave
+    /// no way to write to it: Codex wanted one tool and its session id,
+    /// Claude Code another, `send` reached only one's own children.)
+    ///
+    /// It is typed into that agent's own pane as it takes typing — a paste,
+    /// then Return — which Claude Code and Codex read at their next step
+    /// when they are working and at once when they are at rest. Never
+    /// blind: what runs there must be an agent (a shell would run the
+    /// words), it must not be standing on a question, a feedback draft or a
+    /// draft of someone's own (what is typed there would answer or join
+    /// it; `--wait SECS` waits for it to be free, 20 by default), and
+    /// after Return its field is read again: `delivered` only where the
+    /// words are seen to have left it. The message says who wrote it and
+    /// the one line that answers them.
+    async fn tell_reference(self: &Arc<Self>, raw: &Value, caller: &Caller) -> Response {
+        const USAGE: &str = "usage: olo agent tell REFERENCE (TEXT… | --file PATH) [--wait SECS] [--json]\n  REFERENCE is what Copy Reference gives in Olo Rex Client's Activity (rex-agent://HOST/block:ID?name=NAME).\n  The message is typed into that agent's pane as a paste and sent; the answer says whether it arrived.";
+        let err = |msg: String, code: i32| Response::err("tell", msg, code);
+        let args = args_of(raw).unwrap_or_default();
+        let (mut as_json, mut wait, mut text, mut words, mut literal) = (false, 20u64, None::<String>, Vec::<String>::new(), false);
+        let mut it = args.iter();
+        while let Some(a) = it.next() {
+            match a.as_str() {
+                _ if literal => words.push(a.clone()),
+                "--" => literal = true,
+                "--json" => as_json = true,
+                "--text" => text = it.next().cloned(),
+                "--wait" => match it.next().and_then(|s| s.parse::<u64>().ok()) {
+                    // (Under the client's own two minutes for an answer.)
+                    Some(secs) => wait = secs.min(100),
+                    None => return err("--wait takes a number of seconds".into(), 2),
+                },
+                flag if flag.starts_with("--") => return err(format!("unknown option `{flag}`\n{USAGE}"), 2),
+                _ => words.push(a.clone()),
+            }
+        }
+        if words.is_empty() {
+            return err(USAGE.into(), 2);
+        }
+        let reference = words.remove(0);
+        let body = sanitize_paste_text(text.unwrap_or_else(|| words.join(" ")).trim());
+        if body.is_empty() {
+            return err(format!("nothing to say\n{USAGE}"), 2);
+        }
+        let Some(to) = AgentReference::parse(&reference) else {
+            return err(format!("`{reference}` isn't an agent's reference: Copy Reference in Olo Rex Client's Activity gives one (rex-agent://HOST/block:ID?name=NAME)"), 2);
+        };
+        // (The pane: a child of this service's by its record, any other by
+        // the server's own sessions.)
+        let same = |a: &str, b: &str| a.trim_start_matches("block:") == b.trim_start_matches("block:");
+        let child = self.lock().reg.entries.iter().rev().find(|e| e.exited_at.is_none() && same(&e.block_id, &to.block)).cloned();
+        let (session, block) = match &child {
+            Some(e) => (e.session_id.clone(), e.block_id.clone()),
+            None => {
+                let bare = to.block.trim_start_matches("block:").to_owned();
+                let mut found = None;
+                for candidate in [format!("block:{bare}"), bare] {
+                    if let Some(session) = self.session_of_block(&candidate).await {
+                        found = Some((session, candidate));
+                        break;
+                    }
+                }
+                match found {
+                    Some(found) => found,
+                    None => {
+                        return err(
+                            format!(
+                                "there is no pane `{}` on this host's Rex server: an agent on another host is told from that host (the reference's `{}`), or its pane has closed",
+                                to.block, to.host
+                            ),
+                            1,
+                        );
+                    }
+                }
+            }
+        };
+        if caller.block.as_deref().is_some_and(|mine| same(mine, &block)) {
+            return err("that reference is your own pane's".into(), 2);
+        }
+        let name = to.name.clone().or_else(|| child.as_ref().map(|e| e.name.clone().unwrap_or_else(|| e.id.clone()))).unwrap_or_else(|| block.clone());
+        // (What runs there. A child the service started is what it was
+        // started as; any other pane is read from its processes. A pane
+        // with no agent in it is a shell: words typed there are run.)
+        let agent = match &child {
+            Some(e) => e.cli.screen_agent(),
+            None => {
+                let pane = block.clone();
+                let found = tokio::task::spawn_blocking(move || agent_in_pane(&pane)).await.ok().flatten();
+                if found.is_none() {
+                    return err(format!("no coding agent runs in `{name}`'s pane (a shell, or a program this can't tell): nothing was typed there"), 1);
+                }
+                found
+            }
+        };
+        // (Who writes, and the line that answers them.)
+        let me = caller.child.as_ref().map(|c| c.name.clone().unwrap_or_else(|| c.id.clone()));
+        let from = caller.block.as_deref().map(|mine| AgentReference { host: to.host.clone(), block: mine.to_owned(), name: me.clone() }.to_string());
+        let said = match (&me, &from) {
+            (Some(me), Some(from)) => format!("[Message from the agent “{me}”. To answer it: olo agent tell '{from}' \"…\"]"),
+            (None, Some(from)) => format!("[Message from another agent on this host. To answer it: olo agent tell '{from}' \"…\"]"),
+            _ => "[Message from a shell on this host; it has no pane to answer to.]".to_owned(),
+        };
+        let message = format!("{said}\n{body}");
+        // (Free to be typed into: not on a question, a feedback draft or a
+        // draft of someone's own. Waited for, never typed over.)
+        let until = tokio::time::Instant::now() + Duration::from_secs(wait);
+        loop {
+            let screen = match self.rex.screen(&session, &block, 40).await {
+                Ok(screen) => screen,
+                Err(e) => return err(format!("couldn't read `{name}`'s pane: {e}"), 1),
+            };
+            let busy = agent.and_then(|agent| {
+                if olo_agent_screen::feedback_draft(agent, &screen).is_some() {
+                    Some("shows a feedback draft")
+                } else if olo_agent_screen::classify(agent, &screen) == olo_agent_screen::State::Blocked {
+                    Some("is asking a question")
+                } else if classify_input_field(&screen, "") == FieldState::VisibleDifferentDraft {
+                    Some("has words in its input field already")
+                } else {
+                    None
+                }
+            });
+            match busy {
+                None => break,
+                Some(why) if tokio::time::Instant::now() >= until => {
+                    return err(format!("`{name}` {why}: nothing was typed (what is typed there now would answer or join it). Ask again once it is free, or with a longer --wait"), 3);
+                }
+                Some(_) => tokio::time::sleep(Duration::from_millis(500)).await,
+            }
+        }
+        let paste = self
+            .rex
+            .terminal(&session, &block, "modes", json!({}))
+            .await
+            .is_ok_and(|m| m["modes"].as_array().into_iter().flatten().any(|mode| mode["name"] == "bracketed_paste" && mode["set"].as_bool().unwrap_or(false)));
+        // (Not a paste, where the program takes none: on one line, so no
+        // line of it is taken for a Return.)
+        let chunk = if paste { format!("\x1b[200~{message}\x1b[201~") } else { message.replace('\n', " ") };
+        if let Err(e) = self.rex.write(&session, &block, &chunk).await {
+            return err(format!("couldn't type into `{name}`'s pane: {e}"), 1);
+        }
+        tokio::time::sleep(Duration::from_millis(250)).await;
+        if let Err(e) = self.rex.write(&session, &block, "\r").await {
+            return err(format!("the message is in `{name}`'s input field, but Return couldn't be pressed there: {e}"), 1);
+        }
+        // (Seen to have left its field: read again, Return pressed once more
+        // where the words still stand in it — a paste a program is still
+        // taking in swallows the first.)
+        let mut delivered = None;
+        if agent.is_some() {
+            let mut again = false;
+            for look in 0..14 {
+                tokio::time::sleep(Duration::from_millis(300)).await;
+                let Ok(screen) = self.rex.screen(&session, &block, 40).await else { continue };
+                match classify_input_field(&screen, &message) {
+                    FieldState::VisibleCleared => {
+                        delivered = Some(true);
+                        break;
+                    }
+                    FieldState::VisibleHasDraft => {
+                        delivered = Some(false);
+                        if look >= 3 && !again {
+                            again = true;
+                            let _ = self.rex.write(&session, &block, "\r").await;
+                        }
+                    }
+                    FieldState::VisibleDifferentDraft | FieldState::Undrawn => {}
+                }
+            }
+        }
+        let (word, code) = match delivered {
+            Some(true) => ("delivered", 0),
+            Some(false) => ("typed, not sent", 1),
+            None => ("typed, not confirmed", 0),
+        };
+        // (In the service's log: who told whom, and how it went; never the words.)
+        eprintln!("olo agents: a message told to {block} from {}: {word}", caller.block.as_deref().unwrap_or("a shell"));
+        let payload = json!({ "ok": code == 0, "delivered": delivered, "outcome": word, "to": { "block": block, "name": name, "session": session }, "from": from, "bytes": body.len() });
+        let line = match delivered {
+            Some(true) => format!("delivered to {name}: it is in its conversation (read at its next step if it is working)\n"),
+            Some(false) => format!("typed into {name}'s input field, but Return didn't take: it is still there, unsent\n"),
+            None => format!("typed into {name}'s pane and Return pressed; its input field couldn't be read to confirm it\n"),
+        };
+        if code == 0 {
+            Response::ok(if as_json { format!("{payload}\n") } else { line }, payload)
+        } else {
+            Response { ok: false, stdout: if as_json { format!("{payload}\n") } else { String::new() }, stderr: format!("olo agent tell: {line}"), code, data: payload }
+        }
+    }
+
     async fn escalate(self: &Arc<Self>, raw: &Value, caller: &Caller) -> Response {
         let err = |msg: String, code: i32| Response::err("escalate", msg, code);
         let args = args_of(raw).unwrap_or_default();
@@ -6245,5 +6530,20 @@ mod ops_tests {
         assert!(input_field_is_empty_or_placeholder(&agy_placeholder));
         let agy_user_draft = format!("{rule}\n> Accept-edits mode note: fix bug\n{rule}\n? for shortcuts\n");
         assert!(!input_field_is_empty_or_placeholder(&agy_user_draft));
+    }
+
+    /// A reference as Rex's Copy Reference writes it is read back whole —
+    /// the host, the pane and a name with spaces and a bar in it — and the
+    /// one a message carries for its answer is read back the same.
+    #[test]
+    fn a_copied_reference_is_read_back_whole() {
+        let copied = "rex-agent://shiftup-rex-server-ovh/block:01a22d9b-1dd9-7f1a-b14d-3f999e02680f?name=Acknowledge%20greeting%20%7C%20jato";
+        let r = AgentReference::parse(copied).expect("a reference");
+        assert_eq!((r.host.as_str(), r.block.as_str(), r.name.as_deref()), ("shiftup-rex-server-ovh", "block:01a22d9b-1dd9-7f1a-b14d-3f999e02680f", Some("Acknowledge greeting | jato")));
+        assert_eq!(AgentReference::parse(&r.to_string()), Some(r), "what a message says to answer with is the same reference");
+        assert_eq!(AgentReference::parse("block:01a2").map(|r| r.block), Some("block:01a2".into()), "a pane's own id is one too");
+        for not_one in ["", "rex-agent://host", "rex-agent://host/window:1", "https://example.com/block:1", "rex-agent:///block:1"] {
+            assert_eq!(AgentReference::parse(not_one), None, "{not_one}");
+        }
     }
 }

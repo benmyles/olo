@@ -1048,7 +1048,7 @@ impl Hosting for Hosts {
 /// knows it too.
 fn said(e: olo_rex_client::RexError) -> String {
     match e {
-        olo_rex_client::RexError::SshHostUnknown(_) => "This computer hasn’t met that host yet. Connect to it in Rex first.".to_owned(),
+        olo_rex_client::RexError::SshHostUnknown(_) => "This computer hasn’t met that host yet. Connect to it in Olo Rex Client first.".to_owned(),
         e => e.to_string(),
     }
 }

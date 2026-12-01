@@ -404,7 +404,7 @@ fn rex_items(bytes: &[u8]) -> Vec<Item> {
     entries
         .into_iter()
         .map(|e| {
-            let mut places = vec!["Rex".to_owned(), e.host_label.clone()];
+            let mut places = vec!["Olo Rex Client".to_owned(), e.host_label.clone()];
             let action = match &e.block_id {
                 Some(block) => {
                     places.extend([e.session.clone(), e.tab.clone()].into_iter().filter(|s| !s.is_empty() && *s != e.label));
@@ -1188,12 +1188,12 @@ mod tests {
                  {"host_key":"h2","host_label":"Build box","session_id":"s9","label":"deploy"}]"#,
         );
         assert_eq!(items.len(), 3);
-        assert_eq!((items[0].title.as_str(), items[0].subtitle.as_str()), ("main", "Rex · This computer · /work"));
+        assert_eq!((items[0].title.as_str(), items[0].subtitle.as_str()), ("main", "Olo Rex Client · This computer · /work"));
         assert!(matches!(&items[0].action, super::Action::Spawn(a) if a == &["olo-rex", "--session", "local", "s1"]));
-        assert_eq!((items[1].title.as_str(), items[1].subtitle.as_str()), ("cargo test", "Rex · This computer · main · build · /work/olo"));
+        assert_eq!((items[1].title.as_str(), items[1].subtitle.as_str()), ("cargo test", "Olo Rex Client · This computer · main · build · /work/olo"));
         assert!(matches!(&items[1].action, super::Action::Spawn(a) if a == &["olo-rex", "--focus-block", "local", "s1", "b7"]));
         assert!(items[1].keywords.contains("pane") && items[1].keywords.contains("build"));
-        assert_eq!(items[2].subtitle, "Rex · Build box");
+        assert_eq!(items[2].subtitle, "Olo Rex Client · Build box");
         assert!(super::rex_items(b"not json").is_empty());
     }
 

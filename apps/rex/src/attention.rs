@@ -40,7 +40,7 @@ pub struct Attention {
 
 impl Attention {
     pub fn new() -> Self {
-        Self { notifier: Notifier::with_events("Rex", "olo-rex", crate::ui::notification_event), notes: HashMap::new(), showing: HashMap::new() }
+        Self { notifier: Notifier::with_events("Olo Rex Client", "olo-rex", crate::ui::notification_event), notes: HashMap::new(), showing: HashMap::new() }
     }
 
     pub fn show(&mut self, target: Target, title: String, body: String, kind: NoteKind) {

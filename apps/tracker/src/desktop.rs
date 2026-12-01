@@ -590,7 +590,7 @@ impl Desktop {
                 .item("New Window", "new")
                 .item("New Folder", "new-folder")
                 .item("Open in Terminal", "terminal")
-                .item("Open in Rex", "rex")
+                .item("Open in Olo Rex Client", "rex")
                 .separator()
                 .item("Clean Up", "clean-up")
                 .enabled(!self.places.icons.is_empty())

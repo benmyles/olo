@@ -189,14 +189,14 @@ pub const PROVIDERS: &[Provider] = &[
     },
     Provider {
         app: "rex",
-        name: "Rex",
+        name: "Olo Rex Client",
         program: "olo-rex-glance",
         arg: "--glance",
         icon: "rex",
         kinds: &[Kind {
             id: "agents",
-            menu: "Rex: Agents & Sessions",
-            about: "Live blocked, error, and working coding agents and open sessions across Rex.",
+            menu: "Olo Rex Client: Agents & Sessions",
+            about: "Live blocked, error, and working coding agents and open sessions across Olo Rex Client.",
             options: &[Opt { id: "count", label: "Rows:", values: &[("4", "4 items"), ("6", "6 items"), ("2", "2 items")] }],
         }],
     },

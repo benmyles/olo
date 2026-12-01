@@ -477,8 +477,8 @@ Um script de {} falhou (código {}).
 A setting comes before any [repository].
 Há uma configuração antes de qualquer seção [repository].
 
-A small program of Olo’s, put on each host by Rex, sends what you type there in order and at once. A host’s own window says whether it has it.
-Um pequeno programa do Olo, colocado em cada host pelo Rex, envia lá o que você digita, em ordem e na hora. A janela de cada host mostra se ele o tem.
+A small program of Olo’s, put on each host by Olo Rex Client, sends what you type there in order and at once. A host’s own window says whether it has it.
+Um pequeno programa do Olo, colocado em cada host pelo Olo Rex Client, envia lá o que você digita, em ordem e na hora. A janela de cada host mostra se ele o tem.
 
 A terminal job that stays busy for a minute or more is lowered too. Turning this off puts back batch scheduling and idle I/O; the nice value stays until the program ends.
 Tarefas do terminal ocupadas há pelo menos um minuto também perdem prioridade. Ao desativar, o escalonamento e a prioridade de E/S voltam ao normal. O valor de nice aumentado dura até o programa terminar.
@@ -714,8 +714,8 @@ Adicione uma conta nas Preferências
 Add lunch tomorrow at noon
 Marcar almoço amanhã ao meio-dia
 
-Add one in Rex or in Preferences ▸ Rex.
-Adicione um no Rex ou em Preferências ▸ Rex.
+Add one in Olo Rex Client or in Preferences ▸ Olo Rex Client.
+Adicione um no Olo Rex Client ou em Preferências ▸ Olo Rex Client.
 
 Add the one-time code this page shows to your login {}?
 Adicionar o código de uso único desta página ao seu login {}?
@@ -938,8 +938,8 @@ Permitir este terminal deixa que ele adicione e altere itens sem perguntar até 
 Allow it on the phone
 Permita no celular
 
-Allow programs on “{}” to sign in with your SSH keys? A terminal there asks, through Rex.
-Permitir que programas em “{}” entrem usando suas chaves SSH? Um terminal de lá solicitou isso pelo Rex.
+Allow programs on “{}” to sign in with your SSH keys? A terminal there asks, through Olo Rex Client.
+Permitir que programas em “{}” entrem usando suas chaves SSH? Um terminal de lá solicitou isso pelo Olo Rex Client.
 
 Allow {} to add an item to {}?
 Permitir que {} crie um item em {}?
@@ -2030,6 +2030,9 @@ Ligando…
 Calls
 Chamadas
 
+Came from:
+Veio de:
+
 Camera
 Câmera
 
@@ -2424,10 +2427,6 @@ other: Limpar todas as {n} notificações
 Clear Both Notifications
 Limpar ambas as notificações
 
-Clear {n} Notifications
-one: Limpar {n} notificação
-other: Limpar {n} notificações
-
 Clear Browsing Data
 Limpar dados de navegação
 
@@ -2445,6 +2444,10 @@ Limpar segredos copiados após:
 
 Clear sky
 Céu limpo
+
+Clear {n} Notifications
+one: Limpar {n} notificação
+other: Limpar {n} notificações
 
 Cleared
 Limpo
@@ -2713,8 +2716,8 @@ Conectar host remoto…
 Connect automatically when you put them in near this computer
 Conectar ao pôr os AirPods nos ouvidos perto deste computador
 
-Connect when Rex starts
-Conectar ao iniciar o Rex
+Connect when Olo Rex Client starts
+Conectar ao iniciar o Olo Rex Client
 
 Connect with a Token…
 Conectar com um token…
@@ -3000,15 +3003,6 @@ Não foi possível alterar este cofre no 1Password. {}
 
 Couldn’t clone
 Não foi possível clonar
-
-“{}” may have closed: Rex couldn’t confirm it.
-“{}” pode ter fechado: o Rex não conseguiu confirmar.
-
-“{}” wasn’t closed: the list changed since you opened the menu. Try again.
-“{}” não foi fechado: a lista mudou desde que você abriu o menu. Tente de novo.
-
-“{}” wasn’t closed: {}.
-“{}” não foi fechado: {}.
 
 Couldn’t copy the file from the host.
 Não foi possível copiar o arquivo do host.
@@ -3399,6 +3393,9 @@ O cofre “{}” e seus {} itens foram excluídos.
 
 Deleted the vault “{}”.
 O cofre “{}” foi excluído.
+
+Deleted:
+Excluído:
 
 Delete…
 Excluir…
@@ -6401,8 +6398,8 @@ Listas
 Live
 Ao vivo
 
-Live blocked, error, and working coding agents and open sessions across Rex.
-Agentes de programação bloqueados, com erro ou ativos e sessões abertas no Rex.
+Live blocked, error, and working coding agents and open sessions across Olo Rex Client.
+Agentes de programação bloqueados, com erro ou ativos e sessões abertas no Olo Rex Client.
 
 Load
 Carga
@@ -7322,6 +7319,9 @@ Nova tabela de partições…
 New Screen
 Nova tela
 
+New Screenshot
+Nova captura de tela
+
 New Section
 Nova seção
 
@@ -7384,9 +7384,6 @@ Novos itens vão para
 
 New ones go in:
 Novos itens vão para:
-
-New Screenshot
-Nova captura de tela
 
 New shells can't start until it's running again.
 Só será possível iniciar novos shells quando o serviço voltar.
@@ -8012,17 +8009,11 @@ Nada mais hoje
 Nothing new
 Nada de novo
 
-Nothing to undo
-Nada para desfazer
-
-Nothing was cleared
-Nada foi limpo
-
 Nothing new to learn
 Nada novo para aprender
 
-Nothing on this computer is granted to “{}”. To grant it something, see Preferences ▸ Rex.
-Nada deste computador está autorizado para “{}”. Para conceder permissões, abra Preferências ▸ Rex.
+Nothing on this computer is granted to “{}”. To grant it something, see Preferences ▸ Olo Rex Client.
+Nada deste computador está autorizado para “{}”. Para conceder permissões, abra Preferências ▸ Olo Rex Client.
 
 Nothing on {} is changed yet.
 Nada em {} foi alterado ainda.
@@ -8060,8 +8051,14 @@ Nada para mostrar ainda
 Nothing to tune for its driver ({}) yet.
 Ainda não há ajustes para este driver ({}).
 
+Nothing to undo
+Nada para desfazer
+
 Nothing was changed on {}.
 Nada foi alterado em {}.
+
+Nothing was cleared
+Nada foi limpo
 
 Notification
 Notificação
@@ -8192,6 +8189,45 @@ Instalador do Olo
 Olo Integration
 Integração com o Olo
 
+Olo Rex Client
+Olo Rex Client
+
+Olo Rex Client Settings…
+Configurações do Olo Rex Client…
+
+Olo Rex Client adds these entries to {} as {}:
+O Olo Rex Client adiciona estas entradas a {} como {}:
+
+Olo Rex Client changes {} as {}:
+O Olo Rex Client altera {} como {}:
+
+Olo Rex Client knows no host reached over SSH. Add one in Olo Rex Client, or in Preferences ▸ Olo Rex Client.
+O Olo Rex Client não conhece nenhum host acessível via SSH. Adicione um no Olo Rex Client ou em Preferências ▸ Olo Rex Client.
+
+Olo Rex Client needs an address to connect.
+O Olo Rex Client precisa de um endereço para conectar.
+
+Olo Rex Client picks a free port on this computer; the Ports list shows it.
+O Olo Rex Client escolhe uma porta livre neste computador; a lista Portas mostra qual é.
+
+Olo Rex Client removes these as {}:
+O Olo Rex Client remove isto como {}:
+
+Olo Rex Client runs this as {}:
+O Olo Rex Client executa isto como {}:
+
+Olo Rex Client sets these as {}:
+O Olo Rex Client define isto como {}:
+
+Olo Rex Client signs in as {} with an SSH key from Olo Passwords, and changes nothing until that works.
+O Olo Rex Client entra como {} com uma chave SSH do Olo Passwords e não altera nada até isso funcionar.
+
+Olo Rex Client signs in as {}@{}, as it will to connect.
+O Olo Rex Client entra como {}@{}, do mesmo modo que fará para conectar.
+
+Olo Rex Client: Agents & Sessions
+Olo Rex Client: Agentes e sessões
+
 Olo doesn’t have {} app on this computer: give its client’s ID and secret (Google Cloud ▸ its Olo project ▸ Clients), or Cancel and Add a Google Account… to have the agent do it.
 O Olo não tem o app de {} neste computador. Informe o ID e o segredo do cliente (Google Cloud ▸ projeto do Olo ▸ Clientes) ou escolha Cancelar e depois Adicionar conta do Google… para o agente fazer isso.
 
@@ -8246,8 +8282,8 @@ Modelo de palma do Olo, treinado com {} toques reais. Para treinar o seu, abra P
 Olo's releases couldn't be listed: {}
 Não foi possível listar as versões do Olo: {}
 
-Olo’s bridge is on “{}”, with nothing granted to it. To grant it something, see Preferences ▸ Rex.
-A ponte do Olo está em “{}”, sem permissões concedidas. Para autorizar algo, abra Preferências ▸ Rex.
+Olo’s bridge is on “{}”, with nothing granted to it. To grant it something, see Preferences ▸ Olo Rex Client.
+A ponte do Olo está em “{}”, sem permissões concedidas. Para autorizar algo, abra Preferências ▸ Olo Rex Client.
 
 Olo’s bridge is on “{}”.
 A ponte do Olo está em “{}”.
@@ -8285,8 +8321,8 @@ Adicionando o auxiliar de digitação do Olo em “{}”…
 Olo’s typing helper is on “{}”.
 O auxiliar de digitação do Olo está em “{}”.
 
-Olo’s typing helper is turned off. To use it, turn it on in Preferences ▸ Rex.
-O auxiliar de digitação do Olo está desativado. Para usá-lo, ative-o em Preferências ▸ Rex.
+Olo’s typing helper is turned off. To use it, turn it on in Preferences ▸ Olo Rex Client.
+O auxiliar de digitação do Olo está desativado. Para usá-lo, ative-o em Preferências ▸ Olo Rex Client.
 
 Olo’s typing helper isn’t on “{}”.
 O auxiliar de digitação do Olo não está em “{}”.
@@ -8489,6 +8525,9 @@ Abrir Olo Doctor
 Open Olo Doctor…
 Abrir Olo Doctor…
 
+Open Olo Rex Client Preferences
+Abrir Preferências do Olo Rex Client
+
 Open Parent
 Abrir pasta superior
 
@@ -8500,9 +8539,6 @@ Abrir Energia
 
 Open Pull Request #{}
 Abrir pull request #{}
-
-Open Rex Preferences
-Abrir Preferências do Rex
 
 Open Saved Group
 Abrir grupo salvo
@@ -8549,8 +8585,8 @@ Abrir no Google Drive
 Open in New Window
 Abrir em nova janela
 
-Open in Rex
-Abrir no Rex
+Open in Olo Rex Client
+Abrir no Olo Rex Client
 
 Open in Terminal
 Abrir no Terminal
@@ -9340,8 +9376,8 @@ Programas que usam {}
 Programs on that host can then use them, until Passwords locks or for 10 minutes after the last. The keys themselves stay here.
 Os programas nesse host poderão usá-las até o Passwords ser bloqueado ou por 10 minutos após o último uso. As chaves permanecem aqui.
 
-Programs on “{}” may use this computer through Rex, as its permissions say (Preferences ▸ Rex).
-Programas em “{}” podem usar este computador pelo Rex, conforme as permissões (Preferências ▸ Rex).
+Programs on “{}” may use this computer through Olo Rex Client, as its permissions say (Preferences ▸ Olo Rex Client).
+Programas em “{}” podem usar este computador pelo Olo Rex Client, conforme as permissões (Preferências ▸ Olo Rex Client).
 
 Programs’ Secrets
 Segredos dos programas
@@ -10090,53 +10126,17 @@ Servidor Rex
 Rex Server on {}
 Servidor Rex em {}
 
-Rex Settings…
-Configurações do Rex…
-
-Rex adds these entries to {} as {}:
-O Rex adiciona estas entradas a {} como {}:
-
 Rex and Olo on this host.
 Rex e Olo neste host.
 
 Rex and Olo there:
 Rex e Olo lá:
 
-Rex changes {} as {}:
-O Rex altera {} como {}:
-
 Rex isn’t installed
 O Rex não está instalado
 
-Rex knows no host reached over SSH. Add one in Rex, or in Preferences ▸ Rex.
-O Rex não conhece nenhum host acessível via SSH. Adicione um no Rex ou em Preferências ▸ Rex.
-
-Rex needs an address to connect.
-O Rex precisa de um endereço para conectar.
-
-Rex picks a free port on this computer; the Ports list shows it.
-O Rex escolhe uma porta livre neste computador; a lista Portas mostra qual é.
-
-Rex removes these as {}:
-O Rex remove isto como {}:
-
-Rex runs this as {}:
-O Rex executa isto como {}:
-
 Rex server
 Servidor do Rex
-
-Rex sets these as {}:
-O Rex define isto como {}:
-
-Rex signs in as {} with an SSH key from Olo Passwords, and changes nothing until that works.
-O Rex entra como {} com uma chave SSH do Olo Passwords e não altera nada até isso funcionar.
-
-Rex signs in as {}@{}, as it will to connect.
-O Rex entra como {}@{}, do mesmo modo que fará para conectar.
-
-Rex: Agents & Sessions
-Rex: Agentes e sessões
 
 Rex’s own server. It can’t be disconnected or removed.
 Servidor próprio do Rex. Não pode ser desconectado nem removido.
@@ -12722,8 +12722,8 @@ Para a próxima tela
 To the previous display
 Para a tela anterior
 
-To use it, turn on Olo’s typing helper in Preferences ▸ Rex.
-Para usá-lo, ative o auxiliar de digitação do Olo em Preferências ▸ Rex.
+To use it, turn on Olo’s typing helper in Preferences ▸ Olo Rex Client.
+Para usá-lo, ative o auxiliar de digitação do Olo em Preferências ▸ Olo Rex Client.
 
 To {}
 Para {}
@@ -12992,8 +12992,8 @@ Desligar telas
 Turn off screen
 Desligar tela
 
-Turn on Auto Approve for “{}”?\n\nAnother program asked for it, not you. When the coding agent in this pane asks to go on (“Do you want to proceed?”), Rex will answer Yes after {} seconds, unless you type in the pane or press Stop.
-Ativar a aprovação automática para “{}”?\n\nOutro programa pediu isso, não você. Quando o agente de código deste painel pedir para continuar (“Do you want to proceed?”), o Rex responderá sim depois de {} segundos, a menos que você digite no painel ou clique em Parar.
+Turn on Auto Approve for “{}”?\n\nAnother program asked for it, not you. When the coding agent in this pane asks to go on (“Do you want to proceed?”), Olo Rex Client will answer Yes after {} seconds, unless you type in the pane or press Stop.
+Ativar a aprovação automática para “{}”?\n\nOutro programa pediu isso, não você. Quando o agente de código deste painel pedir para continuar (“Do you want to proceed?”), o Olo Rex Client responderá sim depois de {} segundos, a menos que você digite no painel ou clique em Parar.
 
 Turn on Auto Approve for “{}”?\n\nAnother program asked for it, not you. When the coding agent in this tab asks to go on (“Do you want to proceed?”), Terminal will answer Yes after {} seconds, unless you type in the tab or press Stop.
 Ativar a aprovação automática para “{}”?\n\nOutro programa pediu isso, não você. Quando o agente de código desta aba pedir para continuar (“Do you want to proceed?”), o Terminal responderá sim depois de {} segundos, a menos que você digite na aba ou clique em Parar.
@@ -13715,8 +13715,8 @@ Início da semana
 Weights
 Pesos
 
-Welcome to Olo Rex
-Boas-vindas ao Olo Rex
+Welcome to Olo Rex Client
+Boas-vindas ao Olo Rex Client
 
 What
 O quê
@@ -14653,6 +14653,9 @@ não foi possível encerrar: {}
 it didn’t say why
 não informou o motivo
 
+it is a socket or a device, which can’t be copied
+é um soquete ou um dispositivo, que não pode ser copiado
+
 it is on a different volume from the Trash, so it can only be deleted
 está em outro volume que não o da lixeira. Só é possível excluir de vez
 
@@ -15448,6 +15451,10 @@ other: {n} itens encontrados até agora
 one: {n} item removido.
 other: {n} itens removidos.
 
+{n} kept
+one: {n} mantida
+other: {n} mantidas
+
 {n} minutes
 one: {n} minuto
 other: {n} minutos
@@ -15468,18 +15475,6 @@ other: {n} novas notificações
 one: {n} notificação limpa
 other: {n} notificações limpas
 
-{n} kept
-one: {n} mantida
-other: {n} mantidas
-
-{n} pinned
-one: {n} fixada
-other: {n} fixadas
-
-{n} waiting
-one: {n} aguardando
-other: {n} aguardando
-
 {n} of Fedora {} updates are waiting: install them first, in Updates.
 one: Há {n} atualização do Fedora {} pendente. Instale-a primeiro em Atualizações.
 other: Há {n} atualizações do Fedora {} pendentes. Instale-as primeiro em Atualizações.
@@ -15491,6 +15486,10 @@ other: {n} em atraso
 {n} packs as sent, by their checksums
 one: {n} pacote idêntico ao enviado, pela soma de verificação
 other: {n} pacotes idênticos aos enviados, pelas somas de verificação
+
+{n} pinned
+one: {n} fixada
+other: {n} fixadas
 
 {n} playing and shown on AirPlay receivers. Click to pause or stop them.
 one: {n} transmissão no AirPlay. Clique para pausar ou parar.
@@ -15571,6 +15570,10 @@ other: {n} tarefas
 {n} unread
 one: {n} não lida
 other: {n} não lidas
+
+{n} waiting
+one: {n} aguardando
+other: {n} aguardando
 
 {n} waiting in their apps
 one: {n} pendente no app
@@ -15724,8 +15727,8 @@ Ficaram na lixeira: {} e mais {}.
 {} bytes
 {} bytes
 
-{} can use sudo there without a password, so Rex signs in as {}@{} and runs these with sudo. Nothing is changed until sudo works.
-{} pode usar sudo lá sem senha, então o Rex entra como {}@{} e executa isto com sudo. Nada é alterado até o sudo funcionar.
+{} can use sudo there without a password, so Olo Rex Client signs in as {}@{} and runs these with sudo. Nothing is changed until sudo works.
+{} pode usar sudo lá sem senha, então o Olo Rex Client entra como {}@{} e executa isto com sudo. Nada é alterado até o sudo funcionar.
 
 {} can’t be set up from here
 {} não pode ser configurado daqui
@@ -15742,8 +15745,8 @@ Ficaram na lixeira: {} e mais {}.
 {} can’t use sudo on {} without a password, so setting up needs root’s own login, or an account that can. Unlock Olo Passwords, or add a key to it that root there accepts.
 {} não pode usar sudo em {} sem senha, então a configuração exige o login do próprio root, ou uma conta que possa. Desbloqueie o Olo Passwords ou adicione a ele uma chave aceita pelo root lá.
 
-{} can’t use sudo there without a password, so Rex signs in as {} with an SSH key from Olo Passwords. Nothing is changed until that sign-in works.
-{} não pode usar sudo lá sem senha, então o Rex entra como {} com uma chave SSH do Olo Passwords. Nada é alterado até esse login funcionar.
+{} can’t use sudo there without a password, so Olo Rex Client signs in as {} with an SSH key from Olo Passwords. Nothing is changed until that sign-in works.
+{} não pode usar sudo lá sem senha, então o Olo Rex Client entra como {} com uma chave SSH do Olo Passwords. Nada é alterado até esse login funcionar.
 
 {} cd/m² at most, {} over the whole screen
 até {} cd/m², {} na tela inteira
@@ -16617,6 +16620,9 @@ Não foi possível gravar “{}”. {}
 “{}” couldn't be written: {}
 Não foi possível gravar “{}”: {}
 
+“{}” couldn’t be put in place: {} Its copy is at “{}”, and couldn’t be removed: {}
+Não foi possível colocar “{}” no lugar: {} A cópia está em “{}” e não pôde ser removida: {}
+
 “{}” doesn’t say where its packages are (no baseurl, metalink or mirrorlist).
 “{}” não informa onde estão os pacotes (faltam baseurl, metalink e mirrorlist).
 
@@ -16740,6 +16746,9 @@ Endereço de convidado “{}” inválido. Use nome@example.org e separe vários
 “{}” isn’t in reach. Is it nearby, unlocked, with Bluetooth on?
 “{}” está fora de alcance. O dispositivo está por perto, desbloqueado e com o Bluetooth ligado?
 
+“{}” may have closed: Olo Rex Client couldn’t confirm it.
+“{}” pode ter fechado: o Olo Rex Client não conseguiu confirmar.
+
 “{}” repeats. Delete only this one, or every one of them?
 “{}” se repete. Excluir só esta ocorrência ou todas?
 
@@ -16749,6 +16758,15 @@ Endereço de convidado “{}” inválido. Use nome@example.org e separe vários
 “{}” wants you to sign in before it lets anything through. Click to open its sign-in page.
 Entre em “{}” para poder navegar. Clique para abrir a página de login da rede.
 
+“{}” was copied to “{}”, but what it came from, “{}”, couldn’t all be removed: {}
+“{}” foi copiado para “{}”, mas de onde veio, “{}”, não pôde ser todo removido: {}
+
+“{}” wasn’t closed: the list changed since you opened the menu. Try again.
+“{}” não foi fechado: a lista mudou desde que você abriu o menu. Tente de novo.
+
+“{}” wasn’t closed: {}.
+“{}” não foi fechado: {}.
+
 “{}”, made {}{}. What's checked comes back:
 “{}”, criado em {}{}. Os itens marcados serão restaurados:
 
@@ -16757,9 +16775,3 @@ Entre em “{}” para poder navegar. Clique para abrir a página de login da re
 
 ⌘ Command (the Super key)
 ⌘ Command (tecla Super)
-
-“{}” was copied to “{}”, but what it came from, “{}”, couldn’t all be removed: {}
-“{}” foi copiado para “{}”, mas de onde veio, “{}”, não pôde ser todo removido: {}
-
-“{}” couldn’t be put in place: {} Its copy is at “{}”, and couldn’t be removed: {}
-Não foi possível colocar “{}” no lugar: {} A cópia está em “{}” e não pôde ser removida: {}

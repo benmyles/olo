@@ -232,6 +232,6 @@ async fn a_host_never_met_is_said_plainly() {
         tokio::time::sleep(Duration::from_millis(50)).await;
     };
     println!("the pool: a host never met said {:?}", s.error);
-    assert_eq!(s.error.as_deref(), Some("This computer hasn’t met that host yet. Connect to it in Rex first."));
+    assert_eq!(s.error.as_deref(), Some("This computer hasn’t met that host yet. Connect to it in Olo Rex Client first."));
     assert!(!s.wanted);
 }
