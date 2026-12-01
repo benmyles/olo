@@ -117,8 +117,11 @@ struct Supervisor {
     /// Tests: only this process and what it started are looked at
     /// (`OLO_SUPERVISOR_ONLY_UNDER`), never the person's own.
     only_under: Option<i32>,
-    /// Whose root's processes are (`sample::Owners`).
-    owners: sample::Owners,
+    /// What its looks keep (`sample::Looker`: whose root's processes
+    /// are, the processes a reader still waits on), and those it has said
+    /// it looked past.
+    looker: sample::Looker,
+    passed: std::collections::HashSet<i32>,
 }
 
 impl Supervisor {
@@ -210,7 +213,19 @@ impl Supervisor {
             self.note("Turned on".into());
         }
         let t = self.clock.elapsed().as_secs_f64();
-        let mut procs = sample::processes(self.uid, t, &mut self.owners);
+        let look = sample::processes(self.uid, t, &mut self.looker);
+        // (Said once each: a process it couldn't read in time is looked
+        // past, and nothing waits on it.)
+        for pid in &look.passed {
+            if self.passed.insert(*pid) {
+                tracing::warn!("supervisor: process {pid} couldn't be read in time: looked past, until it can be");
+            }
+        }
+        self.passed.retain(|pid| look.passed.contains(pid));
+        if look.cut_short {
+            tracing::warn!("supervisor: this look ended early ({} processes read, {} looked past)", look.procs.len(), look.passed.len());
+        }
+        let mut procs = look.procs;
         if let Some(root) = self.only_under {
             let parents: HashMap<i32, i32> = procs.iter().map(|p| (p.pid, p.ppid)).collect();
             let under = |mut pid: i32| {
@@ -836,7 +851,8 @@ fn main() -> std::process::ExitCode {
             running: false,
             ours: std::env::current_exe().ok().and_then(|e| e.parent().map(std::path::Path::to_path_buf)),
             only_under: std::env::var("OLO_SUPERVISOR_ONLY_UNDER").ok().and_then(|p| p.parse().ok()),
-            owners: sample::Owners::default(),
+            looker: sample::Looker::default(),
+            passed: Default::default(),
         };
         sup.adopt();
         sup.publish(None);

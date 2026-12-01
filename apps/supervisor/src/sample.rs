@@ -52,78 +52,218 @@ pub struct Owners {
     by_pid: HashMap<i32, ((i64, i64), bool)>,
 }
 
+/// How long one process's records may take to read before a look goes
+/// on without it. (They are a few kernel texts, microseconds each; but a
+/// read of `status` or `io` waits for the process's memory lock, which a
+/// process busy mapping memory can hold for minutes.)
+const SLOW: std::time::Duration = std::time::Duration::from_millis(200);
+/// The most processes one look passes over before it ends with what it has.
+const PASSED_MOST: usize = 4;
+/// The longest a look takes, whatever it meets.
+const LOOK_MOST: std::time::Duration = std::time::Duration::from_millis(1500);
+
+/// What looks keep from one to the next: whose root's processes are
+/// ([`Owners`]), and the processes a reader is still waiting on.
+///
+/// A look reads on a thread of its own and waits for each process no
+/// longer than [`SLOW`]: one that can't be read in time is passed over
+/// (and said: [`Look::passed`]), the look going on with a new reader, and
+/// its old reader is left to finish when the kernel lets it, nothing
+/// waiting on it. Until then that process is passed over in every look,
+/// so one unreadable process costs one waiting thread, not one a look.
+/// (The reads were made on the supervisor's own thread with no deadline:
+/// one busy process held the whole look, and with it the findings, the
+/// lowering and the published state, for minutes. BUG-37.)
+#[derive(Default)]
+pub struct Looker {
+    owners: std::sync::Arc<std::sync::Mutex<Owners>>,
+    held: std::sync::Arc<std::sync::Mutex<HashSet<i32>>>,
+}
+
+/// What a look found.
+#[derive(Default)]
+pub struct Look {
+    pub procs: Vec<Proc>,
+    /// Processes passed over: not read within [`SLOW`], in this look or
+    /// one before whose reader still waits.
+    pub passed: Vec<i32>,
+    /// It ended before every process was looked at (too many slow ones,
+    /// or [`LOOK_MOST`] gone by): what it has is not all there is.
+    pub cut_short: bool,
+}
+
 /// The processes of user `uid`, looked at now (`t`, seconds).
-pub fn processes(uid: u32, t: f64, owners: &mut Owners) -> Vec<Proc> {
-    processes_in(Path::new("/proc"), uid, t, owners)
+pub fn processes(uid: u32, t: f64, looker: &mut Looker) -> Look {
+    processes_in(Path::new("/proc"), uid, t, looker)
+}
+
+/// A look's readers and what they have read.
+struct Shared {
+    pids: Vec<i32>,
+    state: std::sync::Mutex<Reading>,
+    changed: std::sync::Condvar,
+}
+
+#[derive(Default)]
+struct Reading {
+    /// The next of `pids` to read.
+    next: usize,
+    /// Which is being read, since when, by which reader.
+    now: Option<(usize, std::time::Instant, u32)>,
+    out: Vec<Proc>,
+    finished: bool,
+    /// Readers the look went on without.
+    left: HashSet<u32>,
 }
 
 /// [`processes`], from the `/proc` at `root`: this machine's, or one a
 /// test makes (a look at the live one reads every process of the person's,
 /// and a busy machine's `/proc` reads can block: a test of this should not
 /// measure the machine — DEVLOOP-1).
-fn processes_in(root: &Path, uid: u32, t: f64, owners: &mut Owners) -> Vec<Proc> {
-    use std::os::unix::fs::MetadataExt as _;
+fn processes_in(root: &Path, uid: u32, t: f64, looker: &mut Looker) -> Look {
     let hz = ticks();
-    let Ok(dir) = std::fs::read_dir(root) else { return Vec::new() };
-    let (mut status_buf, mut stat_buf, mut io_buf) = (Vec::new(), Vec::new(), Vec::new());
-    let mut seen = HashSet::new();
-    let out = dir
-        .flatten()
-        .filter_map(|e| e.file_name().to_str()?.parse::<i32>().ok())
-        .filter_map(|pid| {
-            let base = root.join(pid.to_string());
-            let meta = std::fs::metadata(&base).ok()?;
-            seen.insert(pid);
-            // Its user's, someone else's, or root's (root's own, or one of
-            // the person's running as root): its status says, once.
-            if meta.uid() != uid && (meta.uid() != 0 || uid == 0) {
-                return None;
+    let Ok(dir) = std::fs::read_dir(root) else { return Look::default() };
+    let all: HashSet<i32> = dir.flatten().filter_map(|e| e.file_name().to_str()?.parse::<i32>().ok()).collect();
+    // (Those a reader of an earlier look still waits on: not asked again.)
+    let mut passed: Vec<i32> = {
+        let mut held = looker.held.lock().unwrap();
+        held.retain(|pid| all.contains(pid));
+        held.iter().copied().collect()
+    };
+    let mut pids: Vec<i32> = all.iter().copied().filter(|pid| !passed.contains(pid)).collect();
+    pids.sort_unstable();
+    let shared = std::sync::Arc::new(Shared { pids, state: Default::default(), changed: Default::default() });
+    let start = |id: u32| {
+        let (root, shared, owners, held) = (root.to_owned(), shared.clone(), looker.owners.clone(), looker.held.clone());
+        std::thread::Builder::new().name("look".into()).stack_size(256 * 1024).spawn(move || reader(id, &root, uid, t, hz, &shared, &owners, &held)).is_ok()
+    };
+    let began = std::time::Instant::now();
+    let (mut readers, mut newly, mut cut_short) = (0u32, 0usize, !start(0));
+    let mut state = shared.state.lock().unwrap();
+    while !state.finished && !cut_short {
+        let over = began.elapsed() >= LOOK_MOST;
+        let wait = match state.now {
+            Some((_, since, _)) => SLOW.saturating_sub(since.elapsed()),
+            None => SLOW,
+        };
+        if (wait.is_zero() || over)
+            && let Some((at, _, id)) = state.now.take()
+        {
+            // Its reader is left to its read: the look goes on without both.
+            state.left.insert(id);
+            let pid = shared.pids[at];
+            looker.held.lock().unwrap().insert(pid);
+            passed.push(pid);
+            newly += 1;
+            readers += 1;
+            if over || newly >= PASSED_MOST || !start(readers) {
+                cut_short = true;
             }
-            let read_status = |buf: &mut Vec<u8>| -> Option<usize> { olo_system::procs::read_record(&base.join("status"), buf) };
-            if meta.uid() != uid {
-                let at = (meta.ctime(), meta.ctime_nsec());
-                match owners.by_pid.get(&pid) {
-                    Some((when, mine)) if *when == at && !mine => return None,
-                    Some((when, _)) if *when == at => {}
-                    _ => {
-                        let n = read_status(&mut status_buf)?;
-                        let mine = owner(std::str::from_utf8(&status_buf[..n]).ok()?) == Some(uid);
-                        owners.by_pid.insert(pid, (at, mine));
-                        if !mine {
-                            return None;
-                        }
-                    }
+            continue;
+        }
+        if over {
+            cut_short = true;
+            continue;
+        }
+        state = shared.changed.wait_timeout(state, wait.max(std::time::Duration::from_millis(1))).unwrap().0;
+    }
+    // (A reader between two processes ends at its next step.)
+    state.finished = true;
+    let procs = std::mem::take(&mut state.out);
+    drop(state);
+    looker.owners.lock().unwrap().by_pid.retain(|pid, _| all.contains(pid));
+    Look { procs, passed, cut_short }
+}
+
+/// One of a look's readers: each process in turn, until all are read, the
+/// look has ended, or the look went on without it (it was too long at one:
+/// what it read then is late, and that process may be asked again).
+#[allow(clippy::too_many_arguments)]
+fn reader(id: u32, root: &Path, uid: u32, t: f64, hz: f64, shared: &Shared, owners: &std::sync::Mutex<Owners>, held: &std::sync::Mutex<HashSet<i32>>) {
+    let mut buffers = (Vec::new(), Vec::new(), Vec::new());
+    loop {
+        let at = {
+            let mut state = shared.state.lock().unwrap();
+            if state.finished || state.left.contains(&id) {
+                return;
+            }
+            if state.next >= shared.pids.len() {
+                state.now = None;
+                state.finished = true;
+                shared.changed.notify_all();
+                return;
+            }
+            state.next += 1;
+            state.now = Some((state.next - 1, std::time::Instant::now(), id));
+            state.next - 1
+        };
+        let pid = shared.pids[at];
+        let read = read_one(root, pid, uid, t, hz, owners, &mut buffers);
+        let mut state = shared.state.lock().unwrap();
+        if state.left.contains(&id) {
+            held.lock().unwrap().remove(&pid);
+            return;
+        }
+        state.now = None;
+        if let Some(p) = read {
+            state.out.push(p);
+        }
+    }
+}
+
+/// One process of `uid`'s, read from its folder under `root`; None if it
+/// isn't the person's, or has gone.
+fn read_one(root: &Path, pid: i32, uid: u32, t: f64, hz: f64, owners: &std::sync::Mutex<Owners>, (status_buf, stat_buf, io_buf): &mut (Vec<u8>, Vec<u8>, Vec<u8>)) -> Option<Proc> {
+    use std::os::unix::fs::MetadataExt as _;
+    let base = root.join(pid.to_string());
+    let meta = std::fs::metadata(&base).ok()?;
+    // Its user's, someone else's, or root's (root's own, or one of
+    // the person's running as root): its status says, once.
+    if meta.uid() != uid && (meta.uid() != 0 || uid == 0) {
+        return None;
+    }
+    let read_status = |buf: &mut Vec<u8>| -> Option<usize> { olo_system::procs::read_record(&base.join("status"), buf) };
+    if meta.uid() != uid {
+        let at = (meta.ctime(), meta.ctime_nsec());
+        let known = owners.lock().unwrap().by_pid.get(&pid).copied();
+        match known {
+            Some((when, mine)) if when == at && !mine => return None,
+            Some((when, _)) if when == at => {}
+            _ => {
+                let n = read_status(status_buf)?;
+                let mine = owner(std::str::from_utf8(&status_buf[..n]).ok()?) == Some(uid);
+                owners.lock().unwrap().by_pid.insert(pid, (at, mine));
+                if !mine {
+                    return None;
                 }
             }
-            let n = read_status(&mut status_buf)?;
-            let status = std::str::from_utf8(&status_buf[..n]).ok()?;
-            // (Its folder its user's, but its real user may not be.)
-            if owner(status) != Some(uid) {
-                return None;
-            }
-            let n = olo_system::procs::read_record(&base.join("stat"), &mut stat_buf)?;
-            let stat = String::from_utf8_lossy(&stat_buf[..n]);
-            let (left, rest) = stat.rsplit_once(')')?;
-            let name = left.split_once('(')?.1.to_owned();
-            let f: Vec<&str> = rest.split_whitespace().collect();
-            // After the name: state is field 3, so f[0]; ppid f[1]; utime
-            // f[11], stime f[12]; starttime f[19].
-            let state = f.first()?.chars().next()?;
-            let cpu = (f.get(11)?.parse::<f64>().ok()? + f.get(12)?.parse::<f64>().ok()?) / hz;
-            let io_text = olo_system::procs::read_record(&base.join("io"), &mut io_buf).and_then(|n| std::str::from_utf8(&io_buf[..n]).ok()).unwrap_or_default();
-            let io = io_text.lines().filter_map(|l| l.strip_prefix("rchar: ").or_else(|| l.strip_prefix("wchar: "))).filter_map(|v| v.trim().parse::<u64>().ok()).sum();
-            Some(Proc {
-                pid,
-                ppid: f.get(1)?.parse().ok()?,
-                name,
-                state,
-                start: f.get(19)?.parse().ok()?,
-                sample: Sample { t, cpu, switches: field(status, "voluntary_ctxt_switches").and_then(|v| v.parse().ok()).unwrap_or(0), io, memory: kb(status, "RssAnon") + kb(status, "VmSwap") },
-            })
-        })
-        .collect();
-    owners.by_pid.retain(|pid, _| seen.contains(pid));
-    out
+        }
+    }
+    let n = read_status(status_buf)?;
+    let status = std::str::from_utf8(&status_buf[..n]).ok()?;
+    // (Its folder its user's, but its real user may not be.)
+    if owner(status) != Some(uid) {
+        return None;
+    }
+    let n = olo_system::procs::read_record(&base.join("stat"), stat_buf)?;
+    let stat = String::from_utf8_lossy(&stat_buf[..n]);
+    let (left, rest) = stat.rsplit_once(')')?;
+    let name = left.split_once('(')?.1.to_owned();
+    let f: Vec<&str> = rest.split_whitespace().collect();
+    // After the name: state is field 3, so f[0]; ppid f[1]; utime
+    // f[11], stime f[12]; starttime f[19].
+    let state = f.first()?.chars().next()?;
+    let cpu = (f.get(11)?.parse::<f64>().ok()? + f.get(12)?.parse::<f64>().ok()?) / hz;
+    let io_text = olo_system::procs::read_record(&base.join("io"), io_buf).and_then(|n| std::str::from_utf8(&io_buf[..n]).ok()).unwrap_or_default();
+    let io = io_text.lines().filter_map(|l| l.strip_prefix("rchar: ").or_else(|| l.strip_prefix("wchar: "))).filter_map(|v| v.trim().parse::<u64>().ok()).sum();
+    Some(Proc {
+        pid,
+        ppid: f.get(1)?.parse().ok()?,
+        name,
+        state,
+        start: f.get(19)?.parse().ok()?,
+        sample: Sample { t, cpu, switches: field(status, "voluntary_ctxt_switches").and_then(|v| v.parse().ok()).unwrap_or(0), io, memory: kb(status, "RssAnon") + kb(status, "VmSwap") },
+    })
 }
 
 /// A process's real user, from its status.
@@ -196,7 +336,7 @@ mod tests {
         let uid = unsafe { libc::getuid() };
         let me = std::process::id() as i32;
         let proc = a_proc_of(me, None);
-        let all = processes_in(proc.path(), uid, 1.0, &mut Owners::default());
+        let all = processes_in(proc.path(), uid, 1.0, &mut Looker::default()).procs;
         let p = all.iter().find(|p| p.pid == me).expect("not found");
         assert!(p.sample.cpu >= 0.0 && p.sample.memory > 0 && p.state != 'Z', "{p:?}");
         assert!(p.name.contains("olo_supervisor"), "{p:?}");
@@ -204,6 +344,55 @@ mod tests {
         assert!(!command(me).is_empty());
         let s = system(0.0);
         assert!(s.total > 0 && s.available > 0 && s.available <= s.total);
+    }
+
+    /// A process whose records can't be read (its `status` waits, as a
+    /// real one's does for a process busy with its memory: here a named
+    /// pipe nobody writes) doesn't hold the look: the look comes back
+    /// within its limits with every other process, and says which it
+    /// passed over. It is passed over in the next looks too, at no wait,
+    /// while its reader still waits; and read again once it can be. (One
+    /// such process held every look for minutes: BUG-37.)
+    #[test]
+    fn a_process_that_cannot_be_read_is_passed_over() {
+        // SAFETY: plain getuid.
+        let uid = unsafe { libc::getuid() };
+        let me = std::process::id() as i32;
+        let proc = a_proc_of(me, None);
+        // (A second process of the person's, its status a pipe: an open of it waits for a writer.)
+        let stuck = me + 1_000_000;
+        let folder = proc.path().join(stuck.to_string());
+        std::fs::create_dir(&folder).unwrap();
+        for name in ["stat", "io"] {
+            std::fs::copy(proc.path().join(me.to_string()).join(name), folder.join(name)).unwrap();
+        }
+        let pipe = std::ffi::CString::new(folder.join("status").to_str().unwrap()).unwrap();
+        // SAFETY: a path of our own, NUL-terminated.
+        assert_eq!(unsafe { libc::mkfifo(pipe.as_ptr(), 0o600) }, 0);
+
+        let mut looker = Looker::default();
+        let began = std::time::Instant::now();
+        let look = processes_in(proc.path(), uid, 1.0, &mut looker);
+        assert!(began.elapsed() < LOOK_MOST, "the look took {:?}", began.elapsed());
+        assert!(look.procs.iter().any(|p| p.pid == me), "the others are read");
+        assert_eq!((look.passed.clone(), look.cut_short), (vec![stuck], false));
+
+        // (While its reader waits: passed over at once, nothing new waiting on it.)
+        let began = std::time::Instant::now();
+        let look = processes_in(proc.path(), uid, 2.0, &mut looker);
+        assert!(began.elapsed() < SLOW, "the next look waited {:?} for it again", began.elapsed());
+        assert_eq!((look.procs.iter().any(|p| p.pid == me), look.passed), (true, vec![stuck]));
+
+        // (It can be read now: its reader's wait ends, and the look after has it.)
+        std::fs::write(folder.join("status"), std::fs::read(proc.path().join(me.to_string()).join("status")).unwrap()).unwrap();
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while looker.held.lock().unwrap().contains(&stuck) && std::time::Instant::now() < until {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        std::fs::remove_file(folder.join("status")).unwrap();
+        std::fs::copy(proc.path().join(me.to_string()).join("status"), folder.join("status")).unwrap();
+        let look = processes_in(proc.path(), uid, 3.0, &mut looker);
+        assert!(look.passed.is_empty() && look.procs.len() == 2, "read again: {} read, {:?} passed", look.procs.len(), look.passed);
     }
 
     /// A process whose real user is root's, though its `/proc` folder is
@@ -214,7 +403,7 @@ mod tests {
         let uid = unsafe { libc::getuid() };
         let me = std::process::id() as i32;
         let proc = a_proc_of(me, Some(("Uid", "0\t0\t0\t0")));
-        let all = processes_in(proc.path(), uid, 1.0, &mut Owners::default());
+        let all = processes_in(proc.path(), uid, 1.0, &mut Looker::default()).procs;
         assert!(!all.iter().any(|p| p.pid == me), "{all:?}");
     }
 
@@ -234,10 +423,10 @@ mod tests {
         let me = std::process::id() as i32;
         // SAFETY: prctl on this process; put back below.
         unsafe { libc::prctl(libc::PR_SET_DUMPABLE, 0, 0, 0, 0) };
-        let mut owners = Owners::default();
-        let first = processes(uid, 1.0, &mut owners).iter().any(|p| p.pid == me);
-        let init = owners.by_pid.get(&1).map(|(_, mine)| *mine);
-        let again = processes(uid, 1.0, &mut owners).iter().any(|p| p.pid == me);
+        let mut looker = Looker::default();
+        let first = processes(uid, 1.0, &mut looker).procs.iter().any(|p| p.pid == me);
+        let init = looker.owners.lock().unwrap().by_pid.get(&1).map(|(_, mine)| *mine);
+        let again = processes(uid, 1.0, &mut looker).procs.iter().any(|p| p.pid == me);
         // SAFETY: as above.
         unsafe { libc::prctl(libc::PR_SET_DUMPABLE, 1, 0, 0, 0) };
         assert!(first && again, "found both times");
@@ -258,11 +447,11 @@ mod tests {
     fn a_looks_cost() {
         // SAFETY: plain getuid.
         let uid = unsafe { libc::getuid() };
-        let mut owners = Owners::default();
-        let mut n = processes(uid, 1.0, &mut owners).len();
+        let mut looker = Looker::default();
+        let mut n = processes(uid, 1.0, &mut looker).procs.len();
         let t = cpu_ms();
         for _ in 0..20 {
-            n = processes(uid, 1.0, &mut owners).len();
+            n = processes(uid, 1.0, &mut looker).procs.len();
         }
         eprintln!("a look: {:.2} ms of CPU ({n} processes of the person's)", (cpu_ms() - t) / 20.0);
     }
