@@ -103,6 +103,26 @@ pub enum HostConnState {
     Error(String),
 }
 
+/// A pane's timer: `then` done at `at`. The wait can be ended (its handle:
+/// each look at the pane sets the timer again), but what is done once its
+/// time has come can't be — it runs in a task of its own.
+///
+/// (They were one task. An agent that redraws its question each second —
+/// Claude Code's countdown does — is looked at `GUESS_AFTER` after each
+/// redraw, which is the very instant the question's time comes, a whole
+/// number of seconds after the look that found it. The look set the timer
+/// again and so ended a task that had already decided to answer and was
+/// about to send Return: the question was let go, the key never sent — a
+/// request whose answer nobody waits for isn't sent — and the countdown
+/// began again, answering on its second round. QA 031, BUG-41.)
+fn at_its_time(rt: &tokio::runtime::Handle, at: Instant, then: impl std::future::Future<Output = ()> + Send + 'static) -> tokio::task::AbortHandle {
+    rt.spawn(async move {
+        tokio::time::sleep_until(tokio::time::Instant::from_std(at)).await;
+        tokio::spawn(then);
+    })
+    .abort_handle()
+}
+
 /// How long after a pane's screen changes the guess at what an agent is
 /// doing there is made again ([`BlockRuntime::guess_later`]).
 const GUESS_AFTER: Duration = Duration::from_millis(150);
@@ -9249,13 +9269,7 @@ impl RexHubInner {
         if let Some(at) = g.watch.next(help, keep_going_quiet(), Instant::now(), epoch_secs()) {
             let (inner, key) = (self.clone(), bk.clone());
             let Ok(rt) = tokio::runtime::Handle::try_current() else { return };
-            g.watch_timer = Some(
-                rt.spawn(async move {
-                    tokio::time::sleep_until(tokio::time::Instant::from_std(at)).await;
-                    inner.agent_due(&key).await;
-                })
-                .abort_handle(),
-            );
+            g.watch_timer = Some(at_its_time(&rt, at, async move { inner.agent_due(&key).await }));
         }
         if g.watch.counting(Instant::now()).is_some() && g.watch_ticker.is_none() {
             let (notify, block) = (self.notify.clone(), br.clone());
@@ -13780,6 +13794,39 @@ fn shell_word(s: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    /// A pane's timer set again at the instant its time came — a look at
+    /// the pane does that, and an agent that redraws its question each
+    /// second is looked at exactly then — doesn't undo what was due: it is
+    /// done to its end. (Auto Approve's answer was decided, its question let
+    /// go, and the Return never sent: the box was answered only after a
+    /// second countdown. QA 031.)
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    #[allow(clippy::await_holding_lock)] // (The look's hold on the pane is the test.)
+    async fn what_is_due_is_done_though_its_timer_is_set_again_as_it_starts() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let pane = std::sync::Arc::new(std::sync::Mutex::new(()));
+        let begun = std::sync::Arc::new(AtomicBool::new(false));
+        let (sent, was_sent) = tokio::sync::oneshot::channel::<()>();
+        // (A look holds the pane as the timer's time comes.)
+        let look = pane.lock().unwrap();
+        let (p, b) = (pane.clone(), begun.clone());
+        let timer = super::at_its_time(&tokio::runtime::Handle::current(), std::time::Instant::now(), async move {
+            // (As `agent_due`: the pane read under its lock and the answer
+            // decided, then the key sent — which waits.)
+            b.store(true, Ordering::SeqCst);
+            drop(p.lock().unwrap());
+            tokio::task::yield_now().await;
+            let _ = sent.send(());
+        });
+        while !begun.load(Ordering::SeqCst) {
+            tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+        }
+        // (The look sets the timer again, and lets go of the pane.)
+        timer.abort();
+        drop(look);
+        tokio::time::timeout(std::time::Duration::from_secs(5), was_sent).await.expect("what was due is done").expect("to its end");
+    }
+
     /// How long a copy has left, at its pace so far: nothing in its
     /// first seconds, minutes as a person says them, then hours.
     #[test]
