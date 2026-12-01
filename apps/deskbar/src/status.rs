@@ -744,9 +744,7 @@ pub fn clock_text(clock: &olo_protocol::ClockSettings) -> (String, String) {
 
 fn format_clock(tm: &libc::tm, date: bool, clock: &olo_protocol::ClockSettings) -> String {
     if date {
-        const DAYS: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-        const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-        return format!("{} {} {}", DAYS[tm.tm_wday as usize % 7], MONTHS[tm.tm_mon as usize % 12], tm.tm_mday);
+        return olo_protocol::ClockSettings::date(tm.tm_wday.max(0) as u32, tm.tm_mon.max(0) as u32, tm.tm_mday.max(0) as u32);
     }
     let n = |v: i32| v.max(0) as u32;
     clock.format(n(tm.tm_hour), n(tm.tm_min), n(tm.tm_sec), n(tm.tm_wday))

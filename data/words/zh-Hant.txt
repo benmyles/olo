@@ -10936,9 +10936,6 @@ Show or hide the source
 Show seconds
 顯示秒數
 
-Show the day of the week
-顯示星期
-
 Show the desktop
 顯示桌面
 
@@ -12325,7 +12322,7 @@ The token couldn’t be taken out of the keyring ({}).
 The touchpad says which touches are palms, but lets a resting palm go back to being a finger; Olo keeps it a palm until it lifts.
 觸控板會辨識手掌，但有時會把靜止的手掌重新判為手指。Olo 會持續將其視為手掌，直到抬起。
 
-The two passwords aren't the same.
+The two passwords aren’t the same.
 兩次輸入的密碼不一致。
 
 The upgrade to Fedora {} is downloaded and waits for the computer to restart.

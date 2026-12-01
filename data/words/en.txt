@@ -3725,7 +3725,6 @@ Show or hide the assistant
 Show or hide the scratchpad
 Show or hide the source
 Show seconds
-Show the day of the week
 Show the desktop
 Show the phone’s other notifications
 Show the places a window can go
@@ -4206,7 +4205,7 @@ The time zone lookup’s answer can’t be read: {}
 The token couldn’t be kept in the keyring ({}).
 The token couldn’t be taken out of the keyring ({}).
 The touchpad says which touches are palms, but lets a resting palm go back to being a finger; Olo keeps it a palm until it lifts.
-The two passwords aren't the same.
+The two passwords aren’t the same.
 The upgrade to Fedora {} is downloaded and waits for the computer to restart.
 The user session's systemd didn't answer.
 The voice message couldn’t be recorded ({}).

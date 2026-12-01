@@ -1802,15 +1802,13 @@ fn ask(ui: &Ui, export: bool) -> impl Fn(&ClickEvent, &mut WindowCx) + 'static {
     }
 }
 
-/// A line of text cut short to fit (an ellipsis), in `color`.
+/// A line of text cut short to fit (an ellipsis), in `color`: the kit's
+/// own, so an agent reads it as it reads any label. (Drawn on a bare
+/// canvas, "The two passwords aren’t the same." and "Saved …, sealed."
+/// were in no tree: an agent saw Export… greyed with no reason, and
+/// couldn't tell an export had gone through. QA 007.)
 fn line(text: String, color: olo_kit::Hsla) -> impl olo_kit::IntoElement {
-    canvas(move |g, r| {
-        let font = style::ui_font(FontWeight::NORMAL);
-        let shown = style::fit(g, text.clone().into(), style::PLAIN_SIZE, &font, r.size.width);
-        style::label(g, r.left(), r.center().y, style::Align::Left, shown, style::PLAIN_SIZE, font, color);
-    })
-    .w_full()
-    .h(px(m::CONTROL_HEIGHT))
+    div().w_full().min_w_0().child(StringView::new(text).cut(true).color(color))
 }
 
 /// The well a list of parts is in, as a `ScrollView` draws its own: the
@@ -2036,7 +2034,7 @@ pub fn ui(ui: &mut Ui, st: &mut State) {
             // height).
             let status = match &st.phase {
                 Phase::Working { export: true, done, total, cancel, cancellable } => progress(*done, *total, cancel, *cancellable).into_element(),
-                _ if sealed && !again.is_empty() && password != again => line(olo_kit::words::tr("The two passwords aren't the same.").into(), c(p.failure)).into_element(),
+                _ if sealed && !again.is_empty() && password != again => line(olo_kit::words::tr("The two passwords aren’t the same.").into(), c(p.failure)).into_element(),
                 _ => match &st.exported {
                     Some((ok, text)) => line(text.clone(), ink(*ok)).into_element(),
                     None => div().into_element(),

@@ -5740,5 +5740,17 @@
   "title": "The app is Olo Rex Client",
   "caption": "Its window, menu, Deskbar entry, alerts and every sentence that names it say Olo Rex Client: Rex is another project's, and this is Olo's client for it, not the official one. NAME-1.",
   "image": "2026-12-01/075348-the-app-is-olo-rex-client.png"
+ },
+ {
+  "time": "2026-12-01T12:38:15",
+  "title": "Preferences: Add Kind waits for a name, and the clock's preview is Deskbar's own",
+  "caption": "QA 009 and 006: Add Kind is greyed until there is a name and an extension; the box Deskbar never followed (Show the day of the week) is gone, and the line under the clock's boxes shows what Deskbar shows: its date, then the time.",
+  "image": "2026-12-01/123815-preferences-add-kind-waits-for-a-name-and-the-cl.png"
+ },
+ {
+  "time": "2026-12-01T12:38:15",
+  "title": "Backup: the line beside Export\u2026 is a label agents read",
+  "caption": "QA 007: drawn on a bare canvas it was in no tree; it is the kit's own text now.",
+  "image": "2026-12-01/123815-backup-the-line-beside-export-is-a-label-agents-.png"
  }
 ]

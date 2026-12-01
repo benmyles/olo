@@ -10968,9 +10968,6 @@ Quelltext ein- oder ausblenden
 Show seconds
 Sekunden zeigen
 
-Show the day of the week
-Wochentag zeigen
-
 Show the desktop
 Schreibtisch zeigen
 
@@ -12359,7 +12356,7 @@ Das Token konnte nicht aus dem Schlüsselbund genommen werden ({}).
 The touchpad says which touches are palms, but lets a resting palm go back to being a finger; Olo keeps it a palm until it lifts.
 Das Touchpad meldet, welche Berührungen Handflächen sind, lässt eine aufgelegte Hand aber wieder zum Finger werden; Olo behandelt sie als Handfläche, bis sie sich hebt.
 
-The two passwords aren't the same.
+The two passwords aren’t the same.
 Die beiden Passwörter sind nicht gleich.
 
 The upgrade to Fedora {} is downloaded and waits for the computer to restart.

@@ -145,6 +145,12 @@ enum Job {
     Offer(String, Vec<String>),
 }
 
+/// The extensions typed in "Extensions:", as they are kept: between
+/// commas, spaces or semicolons, without their dot, in small letters.
+fn extensions_of(typed: &str) -> Vec<String> {
+    typed.split([',', ' ', ';']).map(|e| e.trim().trim_start_matches('.').to_lowercase()).filter(|e| !e.is_empty()).collect()
+}
+
 pub struct State {
     tab: usize,
     found: Arc<Mutex<Option<Found>>>,
@@ -172,6 +178,10 @@ impl State {
         let (tx, rx) = mpsc::channel::<Job>();
         let name = crate::form::text_field(cx, |f| f.hint("Game saves").name("Name"));
         let extensions = crate::form::text_field(cx, |f| f.hint("sav, sv2").name("Extensions"));
+        // (Add Kind, which they enable, is drawn again as they're typed in.)
+        for field in [&name, &extensions] {
+            cx.subscribe(field, |_, _: &olo_kit::widgets::TextFieldEvent, cx| cx.notify());
+        }
         let st = State { tab: 0, found: found.clone(), tx, name, extensions, new_app: 0, offer_kind: 0, offers: ListModel::new(false) };
         // (Tests: made-up apps at once, not this computer's.)
         if cfg!(test) {
@@ -389,10 +399,13 @@ fn own_kinds(ui: &mut Ui, st: &State, found: &Found) {
             ui.add(MenuField::new("new-kind-app", names, st.new_app.min(found.every.len() - 1)).label("Opens in:").divider(LABEL_W).width(width).on_change(choose));
         }
         let every = found.every.clone();
+        // (Live once there is a name and an extension to add: with both
+        // empty it looked ready and did nothing. QA 009.)
+        let ready = !st.name.read(ui.cx).text().trim().is_empty() && !extensions_of(st.extensions.read(ui.cx).text()).is_empty();
         let add = ui.on_click_view(move |v, cx| {
             let Some(st) = state_of(v) else { return };
             let name = st.name.read(cx).text().trim().to_owned();
-            let extensions: Vec<String> = st.extensions.read(cx).text().split([',', ' ', ';']).map(|e| e.trim().trim_start_matches('.').to_lowercase()).filter(|e| !e.is_empty()).collect();
+            let extensions = extensions_of(st.extensions.read(cx).text());
             if name.is_empty() || extensions.is_empty() {
                 return;
             }
@@ -403,7 +416,7 @@ fn own_kinds(ui: &mut Ui, st: &State, found: &Found) {
         });
         ui.row(|ui| {
             ui.add(div().flex_1());
-            ui.button("Add Kind", add);
+            ui.add(Button::new("Add Kind").enabled(ready).on_click(add));
         });
     });
     ui.note("Files with these extensions are this kind wherever Olo looks at them, and open in its app. An extension another kind had is this one's now.");

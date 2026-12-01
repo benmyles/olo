@@ -659,9 +659,14 @@ fn clock(ui: &mut Ui, clock: &ClockSettings, now: &Zoned) {
     ui.bbox("Deskbar clock", |ui| {
         ui.check("24-hour clock", clock.twenty_four_hour, |s, v| s.clock.twenty_four_hour = v);
         ui.check("Show seconds", clock.show_seconds, |s, v| s.clock.show_seconds = v);
-        ui.check("Show the day of the week", clock.show_day, |s, v| s.clock.show_day = v);
     });
-    let sample = clock.format(now.hour() as u32, now.minute() as u32, now.second() as u32, now.weekday().to_sunday_zero_offset() as u32);
+    // What Deskbar shows: its date line, which names the day, and the time
+    // in the clock's style. (A box, "Show the day of the week", was
+    // offered here that Deskbar never followed, its date naming the day
+    // already, and this line showed a clock Deskbar doesn't: QA 006.)
+    let weekday = now.weekday().to_sunday_zero_offset() as u32;
+    let time = ClockSettings { show_day: false, ..clock.clone() }.format(now.hour() as u32, now.minute() as u32, now.second() as u32, weekday);
+    let sample = format!("{}, {time}", ClockSettings::date(weekday, now.month() as u32 - 1, now.day() as u32));
     ui.label(olo_kit::tr!("Deskbar shows: {}", sample));
 }
 

@@ -6,6 +6,18 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-01
 
+### Backup: the line beside Export… is a label agents read
+
+*12:38* — QA 007: drawn on a bare canvas it was in no tree; it is the kit's own text now.
+
+![Backup: the line beside Export… is a label agents read](2026-12-01/123815-backup-the-line-beside-export-is-a-label-agents-.png)
+
+### Preferences: Add Kind waits for a name, and the clock's preview is Deskbar's own
+
+*12:38* — QA 009 and 006: Add Kind is greyed until there is a name and an extension; the box Deskbar never followed (Show the day of the week) is gone, and the line under the clock's boxes shows what Deskbar shows: its date, then the time.
+
+![Preferences: Add Kind waits for a name, and the clock's preview is Deskbar's own](2026-12-01/123815-preferences-add-kind-waits-for-a-name-and-the-cl.png)
+
 ### The app is Olo Rex Client
 
 *07:53* — Its window, menu, Deskbar entry, alerts and every sentence that names it say Olo Rex Client: Rex is another project's, and this is Olo's client for it, not the official one. NAME-1.

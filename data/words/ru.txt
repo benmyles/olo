@@ -11032,9 +11032,6 @@ Show or hide the source
 Show seconds
 Показать секунды
 
-Show the day of the week
-Показывать день недели
-
 Show the desktop
 Показать рабочий стол
 
@@ -12427,7 +12424,7 @@ The token couldn’t be taken out of the keyring ({}).
 The touchpad says which touches are palms, but lets a resting palm go back to being a finger; Olo keeps it a palm until it lifts.
 Сенсорная панель распознаёт ладони, но может снова принять неподвижную ладонь за палец. Olo продолжает считать её ладонью, пока вы не поднимете руку.
 
-The two passwords aren't the same.
+The two passwords aren’t the same.
 Пароли не совпадают.
 
 The upgrade to Fedora {} is downloaded and waits for the computer to restart.

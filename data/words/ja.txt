@@ -10936,9 +10936,6 @@ Show or hide the source
 Show seconds
 秒を表示
 
-Show the day of the week
-曜日を表示
-
 Show the desktop
 デスクトップを表示
 
@@ -12325,7 +12322,7 @@ The token couldn’t be taken out of the keyring ({}).
 The touchpad says which touches are palms, but lets a resting palm go back to being a finger; Olo keeps it a palm until it lifts.
 タッチパッドが手のひらと判定しても、置いたままにすると指と見なすことがあります。Oloは手を離すまで手のひらとして扱います。
 
-The two passwords aren't the same.
+The two passwords aren’t the same.
 2つのパスワードが一致しません。
 
 The upgrade to Fedora {} is downloaded and waits for the computer to restart.

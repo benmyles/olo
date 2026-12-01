@@ -10936,9 +10936,6 @@ Show or hide the source
 Show seconds
 초 표시
 
-Show the day of the week
-요일 표시
-
 Show the desktop
 데스크톱 보기
 
@@ -12325,7 +12322,7 @@ The token couldn’t be taken out of the keyring ({}).
 The touchpad says which touches are palms, but lets a resting palm go back to being a finger; Olo keeps it a palm until it lifts.
 터치패드는 손바닥을 판별하지만 가만히 댄 손바닥을 다시 손가락으로 인식하기도 합니다. Olo는 손을 뗄 때까지 손바닥으로 유지합니다.
 
-The two passwords aren't the same.
+The two passwords aren’t the same.
 두 암호가 일치하지 않습니다.
 
 The upgrade to Fedora {} is downloaded and waits for the computer to restart.

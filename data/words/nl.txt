@@ -10968,9 +10968,6 @@ Toon of verberg de bron
 Show seconds
 Seconden tonen
 
-Show the day of the week
-Dag van de week tonen
-
 Show the desktop
 Bureaublad tonen
 
@@ -12359,7 +12356,7 @@ Token uit de sleutelbos halen is mislukt ({}).
 The touchpad says which touches are palms, but lets a resting palm go back to being a finger; Olo keeps it a palm until it lifts.
 Het touchpad herkent handpalmen, maar kan een rustende handpalm later als vinger zien. Olo blijft die als handpalm behandelen tot u hem optilt.
 
-The two passwords aren't the same.
+The two passwords aren’t the same.
 De twee wachtwoorden komen niet overeen.
 
 The upgrade to Fedora {} is downloaded and waits for the computer to restart.

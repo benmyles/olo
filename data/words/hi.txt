@@ -10968,9 +10968,6 @@ Show or hide the source
 Show seconds
 सेकंड दिखाएँ
 
-Show the day of the week
-हफ़्ते का दिन दिखाएँ
-
 Show the desktop
 डेस्कटॉप दिखाएँ
 
@@ -12359,7 +12356,7 @@ The token couldn’t be taken out of the keyring ({}).
 The touchpad says which touches are palms, but lets a resting palm go back to being a finger; Olo keeps it a palm until it lifts.
 टचपैड हथेली पहचानता है, लेकिन देर तक टिकी हथेली को फिर उँगली मान सकता है। Olo उसे उठाने तक हथेली ही मानता है।
 
-The two passwords aren't the same.
+The two passwords aren’t the same.
 दोनों पासवर्ड एक जैसे नहीं हैं।
 
 The upgrade to Fedora {} is downloaded and waits for the computer to restart.

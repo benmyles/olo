@@ -10968,9 +10968,6 @@ Mostrar u ocultar el código fuente
 Show seconds
 Mostrar los segundos
 
-Show the day of the week
-Mostrar el día de la semana
-
 Show the desktop
 Mostrar el escritorio
 
@@ -12359,7 +12356,7 @@ No se pudo sacar el token del llavero ({}).
 The touchpad says which touches are palms, but lets a resting palm go back to being a finger; Olo keeps it a palm until it lifts.
 El touchpad dice qué toques son palmas, pero deja que una palma apoyada vuelva a ser un dedo; Olo la mantiene como palma hasta que se levanta.
 
-The two passwords aren't the same.
+The two passwords aren’t the same.
 Las dos contraseñas no coinciden.
 
 The upgrade to Fedora {} is downloaded and waits for the computer to restart.

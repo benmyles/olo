@@ -10968,9 +10968,6 @@ Mostra o nascondi il sorgente
 Show seconds
 Mostra i secondi
 
-Show the day of the week
-Mostra il giorno della settimana
-
 Show the desktop
 Mostra la scrivania
 
@@ -12359,7 +12356,7 @@ Impossibile rimuovere il token dal portachiavi ({}).
 The touchpad says which touches are palms, but lets a resting palm go back to being a finger; Olo keeps it a palm until it lifts.
 Il touchpad identifica i palmi ma può riclassificare come dito un palmo fermo. Olo continua a trattarlo come palmo finché non lo sollevi.
 
-The two passwords aren't the same.
+The two passwords aren’t the same.
 Le due password non corrispondono.
 
 The upgrade to Fedora {} is downloaded and waits for the computer to restart.

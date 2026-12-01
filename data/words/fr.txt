@@ -10968,9 +10968,6 @@ Afficher ou masquer la source
 Show seconds
 Afficher les secondes
 
-Show the day of the week
-Afficher le jour de la semaine
-
 Show the desktop
 Afficher le bureau
 
@@ -12359,7 +12356,7 @@ Le jeton n’a pas pu être sorti du trousseau ({}).
 The touchpad says which touches are palms, but lets a resting palm go back to being a finger; Olo keeps it a palm until it lifts.
 Le pavé tactile indique quels touchers sont des paumes, mais laisse une paume posée redevenir un doigt ; Olo la garde comme paume jusqu’à ce qu’elle se lève.
 
-The two passwords aren't the same.
+The two passwords aren’t the same.
 Les deux mots de passe ne sont pas identiques.
 
 The upgrade to Fedora {} is downloaded and waits for the computer to restart.

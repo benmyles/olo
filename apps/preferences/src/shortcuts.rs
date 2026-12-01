@@ -43,7 +43,13 @@ pub struct State {
     /// second key too, when there's nothing more to add).
     lit: Option<&'static str>,
     /// What the last change did, to say under the list.
-    note: Option<String>,
+    /// What the last change took from another shortcut, said under the
+    /// list, and the shortcuts as that change left them: said only while
+    /// they stand so (after Revert or Defaults it was still said, of keys
+    /// that had gone back: QA 005).
+    /// (And whether the panel has been drawn with them yet: the change
+    /// is on its way to the settings the panel draws from as it is made.)
+    note: Option<(String, olo_protocol::shortcuts::KeyboardProfile, bool)>,
     /// The name being typed for the profile's Save As.
     pub saving: Option<Child<TextField>>,
     scroll: ScrollHandle,
@@ -163,10 +169,11 @@ pub fn ui(ui: &mut Ui, server: &Server, st: &mut State) {
             let taken = shortcuts::assign(&mut keyboard.profile, id, keys);
             keyboard.profile_changed();
             let platform = keyboard.profile.platform;
+            let after = keyboard.profile.clone();
             crate::prefs().edit_as("", "Shortcut", |s| s.keyboard = keyboard);
             st.last = keys.and_then(|k| k.single()).map(|c| (id, c));
             let taken: Vec<&str> = taken.into_iter().map(olo_kit::words::tr).collect();
-            (!taken.is_empty()).then(|| olo_kit::tr!("{} was taken from “{}”.", keys.map(|c| c.label(platform)).unwrap_or_default(), taken.join("”, “")))
+            (!taken.is_empty()).then(|| (olo_kit::tr!("{} was taken from “{}”.", keys.map(|c| c.label(platform)).unwrap_or_default(), taken.join("”, “")).to_string(), after, false))
         });
     }
 
@@ -278,10 +285,15 @@ pub fn ui(ui: &mut Ui, server: &Server, st: &mut State) {
     });
     let p = theme::palette();
 
+    match &mut st.note {
+        Some((_, then, seen)) if *then == ui.s.keyboard.profile => *seen = true,
+        Some((_, _, true)) => st.note = None,
+        _ => {}
+    }
     let text = match (&st.recording, st.first, &st.note) {
         (Some(_), Some(chord), _) => olo_kit::tr!("Type the key to press after {}. Esc leaves it as it is.", chord.label(platform)),
         (Some(_), None, _) => olo_kit::words::tr("Type the keys. Esc cancels; ⌫ removes them.").to_owned(),
-        (None, _, Some(note)) => note.clone(),
+        (None, _, Some((note, _, _))) => note.clone(),
         (None, _, None) => olo_kit::words::tr("Click a shortcut to give it other keys.").to_owned(),
     };
     let can_add = st.last.is_some() && st.recording.is_none();

@@ -79,7 +79,6 @@ pub const PREFERENCE_SETTINGS: &[Setting] = &[
     Setting { panel: "datetime", tab: "Time Zone", group: "", name: "Set Time Zone", role: "Button" },
     Setting { panel: "datetime", tab: "Clock", group: "Deskbar clock", name: "24-hour clock", role: "CheckBox" },
     Setting { panel: "datetime", tab: "Clock", group: "Deskbar clock", name: "Show seconds", role: "CheckBox" },
-    Setting { panel: "datetime", tab: "Clock", group: "Deskbar clock", name: "Show the day of the week", role: "CheckBox" },
     Setting { panel: "default-apps", tab: "Default Apps", group: "Documents", name: "Text", role: "ComboBox" },
     Setting { panel: "default-apps", tab: "Default Apps", group: "Documents", name: "PDF documents", role: "ComboBox" },
     Setting { panel: "default-apps", tab: "Default Apps", group: "Documents", name: "Word documents", role: "ComboBox" },
