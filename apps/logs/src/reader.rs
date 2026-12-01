@@ -43,8 +43,10 @@ fn pace(last: Option<std::time::Instant>) {
 }
 
 /// Read the journal, giving `on` each update; with `follow`, keep going
-/// as it is written. Stops when `on` returns false.
-pub fn run(follow: bool, on: &mut dyn FnMut(Update) -> bool) {
+/// as it is written. Stops when `on` returns false. `from`: nothing
+/// older than this (microseconds since the epoch) is wanted, so a file
+/// that ends before it isn't read.
+pub fn run(follow: bool, from: Option<u64>, on: &mut dyn FnMut(Update) -> bool) {
     // SAFETY: getuid has no preconditions.
     let uid = unsafe { libc::getuid() };
     let files = journal::user_files(uid);
@@ -52,6 +54,21 @@ pub fn run(follow: bool, on: &mut dyn FnMut(Update) -> bool) {
         on(Update::Failed(olo_kit::words::tr("There is no journal for this user to read (in /var/log/journal or /run/log/journal).").into()));
         return;
     }
+    run_files(&files, follow, from, on)
+}
+
+/// [`run`] of these files (oldest first, the one being written last).
+fn run_files(files: &[std::path::PathBuf], follow: bool, from: Option<u64>, on: &mut dyn FnMut(Update) -> bool) {
+    // Where each begins: a file ends before the next one's first entry,
+    // so one whose next begins at or before `from` holds nothing wanted.
+    let begins: Vec<u64> = match from {
+        Some(_) => files.iter().map(|p| Journal::open(p).map_or(0, |j| j.head_realtime())).collect(),
+        None => Vec::new(),
+    };
+    let wanted = |i: usize| match (from, begins.get(i + 1)) {
+        (Some(from), Some(&next)) => next == 0 || next > from,
+        _ => true,
+    };
     let mut builder = Builder::default();
     let mut entries = Vec::new();
     let mut active: Option<Journal> = None;
@@ -61,7 +78,7 @@ pub fn run(follow: bool, on: &mut dyn FnMut(Update) -> bool) {
     // vblank for the seconds a long journal takes, for a count going up.)
     let mut pending = Pending::new(&builder);
     let mut sent: Option<std::time::Instant> = None;
-    for (i, path) in files.iter().enumerate() {
+    for (i, path) in files.iter().enumerate().filter(|(i, _)| wanted(*i)) {
         let mut j = match Journal::open(path) {
             Ok(j) => j,
             Err(e) if i == last => {
@@ -273,5 +290,47 @@ pub fn run_file(path: &std::path::Path, follow: bool, on: &mut dyn FnMut(Update)
         if !on(Update::Lines { new: Vec::new(), more: Vec::new() }) {
             return;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Asked for what is recent, a journal's old files aren't read at all:
+    /// `olo-logs --print --since 10m` read every file of a journal of
+    /// gigabytes before its first line (a minute, where a script waited
+    /// twenty seconds and took the log for silent: BUG-13). Everything from
+    /// the time asked for on still comes, and with no time asked, all of it.
+    #[test]
+    fn files_that_end_before_what_is_asked_for_are_not_read() {
+        let dir = std::path::PathBuf::from(format!("/var/tmp/olo-logs-reader-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let s = 1_000_000u64;
+        let mut files = Vec::new();
+        for (name, times) in [("old", [100, 200]), ("middle", [300, 400]), ("written", [500, 600])] {
+            let path = dir.join(format!("{name}.journal"));
+            let said: Vec<String> = times.iter().map(|t| format!("{name} at {t}")).collect();
+            let entries: Vec<(u64, Vec<(&str, &str)>)> = times.iter().zip(&said).map(|(t, m)| (t * s, vec![("MESSAGE", m.as_str()), ("_COMM", "olo-app-serv")])).collect();
+            let entries: Vec<(u64, &[(&str, &str)])> = entries.iter().map(|(t, f)| (*t, f.as_slice())).collect();
+            journal::tests::write_journal(&path, false, false, &entries);
+            files.push(path);
+        }
+        let read = |from: Option<u64>| {
+            let mut messages = Vec::new();
+            run_files(&files, false, from, &mut |u| {
+                if let Update::Lines { new, .. } = u {
+                    messages.extend(new.into_iter().map(|l| l.message));
+                }
+                true
+            });
+            messages
+        };
+        // (From 450 s: the file being written, and the one before it, which may reach that far.)
+        assert_eq!(read(Some(450 * s)), ["middle at 300", "middle at 400", "written at 500", "written at 600"]);
+        assert_eq!(read(Some(700 * s)), ["written at 500", "written at 600"], "the file being written is always read");
+        assert_eq!(read(None).len(), 6);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

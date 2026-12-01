@@ -359,13 +359,15 @@ fn tracing_time(text: &str) -> Option<u64> {
 #[serde(rename_all = "snake_case")]
 pub enum Since {
     Minutes(u64),
+    /// (A script's: "the last 10 seconds, and what follows".)
+    Seconds(u64),
     Today,
     Boot,
     All,
 }
 
 impl Since {
-    /// `10m`, `2h`, `1d`, `today`, `boot`, `all`.
+    /// `30s`, `10m`, `2h`, `1d`, `today`, `boot`, `all`.
     pub fn parse(s: &str) -> Option<Since> {
         Some(match s {
             "today" => Since::Today,
@@ -374,6 +376,9 @@ impl Since {
             _ => {
                 let (n, unit) = s.split_at(s.find(|c: char| !c.is_ascii_digit())?);
                 let n: u64 = n.parse().ok()?;
+                if matches!(unit, "s" | "sec") {
+                    return Some(Since::Seconds(n));
+                }
                 Since::Minutes(match unit {
                     "m" | "min" => n,
                     "h" => n * 60,
@@ -414,11 +419,24 @@ impl Default for Query {
 pub const KEYS: &[&str] = &["program", "level", "since", "pid"];
 
 impl Since {
+    /// The earliest time (microseconds since the epoch) a line this lets
+    /// through can have, where it is a time: nothing older need be read.
+    /// None: not a time (this boot), or everything.
+    pub fn from(self, now: &Now) -> Option<u64> {
+        match self {
+            Since::Minutes(m) => Some(now.time.saturating_sub(m * 60_000_000)),
+            Since::Seconds(s) => Some(now.time.saturating_sub(s * 1_000_000)),
+            Since::Today => Some(now.midnight),
+            Since::Boot | Since::All => None,
+        }
+    }
+
     /// As typed in a query (`since:2h`).
     pub fn code(self) -> String {
         match self {
             Since::Minutes(m) if m >= 60 && m % 60 == 0 => format!("{}h", m / 60),
             Since::Minutes(m) => format!("{m}m"),
+            Since::Seconds(s) => format!("{s}s"),
             Since::Today => "today".into(),
             Since::Boot => "boot".into(),
             Since::All => "all".into(),
@@ -532,6 +550,7 @@ impl Query {
     pub fn in_time(&self, l: &Line, now: &Now) -> bool {
         match self.since {
             Since::Minutes(m) => l.time + m * 60_000_000 >= now.time,
+            Since::Seconds(s) => l.time + s * 1_000_000 >= now.time,
             Since::Today => l.time >= now.midnight,
             Since::Boot => now.boot.is_none_or(|b| b == l.boot),
             Since::All => true,

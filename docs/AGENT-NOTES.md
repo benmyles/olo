@@ -794,6 +794,23 @@ session gets its own…"). Look for it with `ss -ltnp` before and after a
 test of anything that listens, and read a test program's log for what
 it tried.
 
+### Trying `olo-logs` with lines of your own: not under a name that begins "olo-" (2026-12-01)
+
+Writing test lines to the journal (`systemd-cat -t TAG -p warning echo
+…`) to try the log viewer: a TAG that begins `olo-` makes them an Olo
+program's, and an Olo program's plain stderr at warning priority is
+classed *info* unless its words say trouble (`model::Builder::add`:
+Olo's own warnings come through tracing). They then vanish under
+`--level warning`, which looks exactly like the reader losing lines (it
+cost an hour on BUG-13). Use a neutral tag, and look with `--level debug
+--json` first: it shows the level and program each line was given. The
+program shown is the process's (`echo`) or the tag, whichever journald
+caught, so filter by words, not `--program`.
+
+This host's user journal is about 4 GB in 34 files: a read of all of it
+takes 50 to 100 s on a dev build, which is what `--since` without a
+file skip cost every `--print`.
+
 ### A share that never starts: read the person's portal log first (2026-12-01)
 
 "Screen sharing is broken" on the person's desktop was answered by one

@@ -25540,10 +25540,19 @@ the list's kept cells (keyed by line) are keyed by the generation too.
 
 For agents, the same query from the command line, reading the journal
 directly: `olo-logs --print [--query TEXT] [--since
-10m|2h|1d|today|boot|all] [--level debug|info|warning|error] [--program
+30s|10m|2h|1d|today|boot|all] [--level debug|info|warning|error] [--program
 NAME | --all-programs] [--find TEXT] [--json] [--follow]`, `--query` as
 typed in the window's search and the others its filters (JSON lines:
-time in UTC, program, pid, level, message). Tests: `cargo test -p olo-logs` (synthetic journal files
+time in UTC, program, pid, level, message). Asked for a time
+(`--since` a span or `today`), it reads only the journal's files that
+can hold it (`Since::from`, `reader::run`'s `from`: a file ends before
+the next one's first entry), so the last ten minutes of a journal of
+gigabytes come at once, not after all of it. With `--follow` lines go
+out as they are read, the newest held back until a look finds nothing
+more (a line's continuations come after it), and what has gone out is
+let go of; without it nothing goes out until all is read, each line
+whole (`Printer`). (BUG-13: a follower saw nothing for the minute the
+whole journal took, and `--since 10s` was a usage error.) Tests: `cargo test -p olo-logs` (synthetic journal files
 in both layouts); `-- --include-ignored` also reads this machine's
 journal and highlights every line in it.
 

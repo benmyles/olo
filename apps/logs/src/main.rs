@@ -426,7 +426,7 @@ impl Logs {
                 };
                 match &source {
                     Some(path) => reader::run_file(path, true, &mut on),
-                    None => reader::run(true, &mut on),
+                    None => reader::run(true, None, &mut on),
                 }
             })
             .expect("thread");
@@ -456,7 +456,7 @@ impl Logs {
     fn refilter(&mut self, select: Option<usize>, cx: &mut Cx<Self>) {
         self.now = Now::get();
         let since = self.query.since;
-        let programs = (self.programs_since != Some(since) || matches!(since, Since::Minutes(_))).then(BTreeMap::new);
+        let programs = (self.programs_since != Some(since) || matches!(since, Since::Minutes(_) | Since::Seconds(_))).then(BTreeMap::new);
         self.programs_since = Some(since);
         self.filter = Some(Filter { query: self.query.clone(), now: self.now, next: 0, view: Vec::new(), warnings: 0, errors: 0, programs, select });
         // A slice, then frames' turn, until done.
@@ -470,7 +470,7 @@ impl Logs {
     /// five seconds while it's asked for (nothing ticks otherwise).
     fn tick(&mut self, cx: &mut Cx<Self>) {
         self.ticks += 1;
-        self.ticking = matches!(self.query.since, Since::Minutes(_));
+        self.ticking = matches!(self.query.since, Since::Minutes(_) | Since::Seconds(_));
         if self.ticking {
             cx.after(Duration::from_secs(5), Msg::Tick(self.ticks));
         }
@@ -1064,77 +1064,99 @@ fn print(args: &[String]) -> i32 {
     }
     let now = Now::get();
     let q = Query::from_text(&text);
-    use std::io::Write;
-    let mut out = std::io::stdout().lock();
-    let mut lines: Vec<Line> = Vec::new();
-    let mut loaded = false;
-    let mut printed = 0;
+    // (Nothing from before what is asked for is read: `--since 10m` of a
+    // journal of gigabytes read all of it first, a minute before a line.)
+    let from = q.since.from(&now);
+    let mut printer = Printer { out: std::io::stdout().lock(), query: q, now, json, follow, lines: Vec::new(), gone: 0, loaded: false };
     let mut status = 0;
-    // Continuations arrive after their line; print a line once the next
-    // batch can no longer add to it (all at the end, or as followed).
-    let mut flush = |lines: &mut Vec<Line>, upto: usize, out: &mut std::io::StdoutLock| -> bool {
-        for l in &lines[printed.min(upto)..upto] {
-            if !q.matches(l, &now) {
-                continue;
-            }
-            let text = if json {
-                serde_json::json!({
-                    "time": iso_time(l.time),
-                    "program": &*l.program,
-                    "pid": l.pid,
-                    "level": l.level,
-                    "message": l.message,
-                })
-                .to_string()
-            } else {
-                line_text(l, now.midnight)
-            };
-            if writeln!(out, "{text}").is_err() {
-                return false;
-            }
-        }
-        printed = printed.max(upto);
-        out.flush().is_ok()
-    };
     let mut on = |u: Update| match u {
-        Update::Lines { new, more } => {
-            let idle = new.is_empty() && more.is_empty();
-            for (i, text) in more {
-                if let Some(l) = lines.get_mut(i) {
-                    l.message.push('\n');
-                    l.message.push_str(&text);
-                }
-            }
-            lines.extend(new);
-            if loaded {
-                // Following: hold back the newest line until a poll finds
-                // nothing more (its continuations come with it or not at all).
-                let upto = if idle { lines.len() } else { lines.len().saturating_sub(1) };
-                return flush(&mut lines, upto, &mut out);
-            }
-            true
-        }
-        Update::Loaded => {
-            loaded = true;
-            let upto = lines.len();
-            flush(&mut lines, upto, &mut out)
-        }
         Update::Failed(why) => {
             eprintln!("olo-logs: {why}");
             status = 1;
             false
         }
+        u => printer.take(u),
     };
     match &file {
         Some(path) => reader::run_file(path, follow, &mut on),
-        None => reader::run(follow, &mut on),
+        None => reader::run(follow, from, &mut on),
     }
     status
 }
 
+/// `--print`'s lines, written as they can be: a line's continuations come
+/// after it, so a line is written once nothing more can be added to it.
+/// Read once (no `--follow`), that is when all is read, and every line is
+/// whole. Followed, lines go out as they are read, the newest held back
+/// until a look finds nothing more: what is there already isn't kept
+/// waiting for the whole journal to be read (a script that followed saw
+/// nothing for a minute, BUG-13), and what has gone out is let go of (a
+/// follower's memory doesn't grow with the journal).
+struct Printer<W: std::io::Write> {
+    out: W,
+    query: Query,
+    now: Now,
+    json: bool,
+    follow: bool,
+    /// The lines not written yet; the journal's first `gone` have been.
+    lines: Vec<Line>,
+    gone: usize,
+    loaded: bool,
+}
+
+impl<W: std::io::Write> Printer<W> {
+    /// False once nothing reads what is written (or the journal failed).
+    fn take(&mut self, update: Update) -> bool {
+        match update {
+            Update::Lines { new, more } => {
+                let idle = new.is_empty() && more.is_empty();
+                for (i, text) in more {
+                    if let Some(l) = i.checked_sub(self.gone).and_then(|i| self.lines.get_mut(i)) {
+                        l.message.push('\n');
+                        l.message.push_str(&text);
+                    }
+                }
+                self.lines.extend(new);
+                if !self.follow && !self.loaded {
+                    return true;
+                }
+                let held = usize::from(!idle);
+                self.write(self.lines.len().saturating_sub(held))
+            }
+            Update::Loaded => {
+                self.loaded = true;
+                // (Followed, the newest waits for the next look, as ever.)
+                let held = usize::from(self.follow && !self.lines.is_empty());
+                self.write(self.lines.len() - held)
+            }
+            Update::Failed(_) => false,
+        }
+    }
+
+    /// Writes the first `count` lines it holds (those the query lets
+    /// through) and lets go of them.
+    fn write(&mut self, count: usize) -> bool {
+        for l in self.lines.drain(..count) {
+            if !self.query.matches(&l, &self.now) {
+                continue;
+            }
+            let text = if self.json {
+                serde_json::json!({ "time": iso_time(l.time), "program": &*l.program, "pid": l.pid, "level": l.level, "message": l.message }).to_string()
+            } else {
+                line_text(&l, self.now.midnight)
+            };
+            if writeln!(self.out, "{text}").is_err() {
+                return false;
+            }
+        }
+        self.gone += count;
+        self.out.flush().is_ok()
+    }
+}
+
 fn usage() -> i32 {
     eprintln!(
-        "usage: olo-logs --print [--query TEXT] [--since 10m|2h|1d|today|boot|all] [--level debug|info|warning|error]\n                    [--program NAME | --all-programs] [--find TEXT] [--json] [--follow] [--file LOG]\n       olo-logs [--query TEXT] [LOG]   (the journal, or a log file such as an Agent Screen's)\n  TEXT as in the search: words, \"phrases\", -word, program:a,b (or all), -program:x, level:, since:, pid:"
+        "usage: olo-logs --print [--query TEXT] [--since 30s|10m|2h|1d|today|boot|all] [--level debug|info|warning|error]\n                    [--program NAME | --all-programs] [--find TEXT] [--json] [--follow] [--file LOG]\n       olo-logs [--query TEXT] [LOG]   (the journal, or a log file such as an Agent Screen's)\n  TEXT as in the search: words, \"phrases\", -word, program:a,b (or all), -program:x, level:, since:, pid:"
     );
     2
 }
@@ -1193,11 +1215,50 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
+    /// `--print --follow`, as a script reads it from a pipe: what the
+    /// journal held goes out as it is read, before the whole journal has
+    /// been (it waited for all of it); the newest line waits for a look
+    /// that finds nothing more, and has what continued it; `--since 10s` is
+    /// a time. Read once, nothing goes out until all is read, each line
+    /// whole. (BUG-13.)
+    #[test]
+    fn followed_lines_go_out_as_they_are_read() {
+        use super::{Level, Line, Now, Printer, Query, Since, Update};
+        let line = |time: u64, message: &str| Line { time, program: "olo-app-server".into(), pid: 7, level: Level::Warning, message: message.to_owned(), olo: true, boot: [0; 16] };
+        let now = Now { time: 100_000_000, midnight: 0, boot: None };
+        let printer = |follow: bool| Printer { out: Vec::new(), query: Query::from_text("since:10s level:warning"), now, json: false, follow, lines: Vec::new(), gone: 0, loaded: false };
+        let written = |p: &Printer<Vec<u8>>| String::from_utf8(p.out.clone()).unwrap().lines().map(|l| l.rsplit("Warning: ").next().unwrap().to_owned()).collect::<Vec<_>>();
+        assert_eq!(Since::parse("10s"), Some(Since::Seconds(10)));
+
+        let mut p = printer(true);
+        // (The journal as it loads: one from before the ten seconds, two within.)
+        assert!(p.take(Update::Lines { new: vec![line(80_000_000, "long ago"), line(95_000_000, "a frame dropped"), line(96_000_000, "a second")], more: Vec::new() }));
+        assert_eq!(written(&p), ["a frame dropped"], "out before all is read, the newest held");
+        assert!(p.take(Update::Loaded));
+        assert_eq!(written(&p), ["a frame dropped"]);
+        // (More of the newest line, then a look that finds nothing.)
+        assert!(p.take(Update::Lines { new: Vec::new(), more: vec![(2, "    at render.rs:12".into())] }));
+        assert!(p.take(Update::Lines { new: Vec::new(), more: Vec::new() }));
+        assert_eq!(written(&p), ["a frame dropped", "a second", "    at render.rs:12"]);
+        // (One written while it follows: out at the next quiet look.)
+        assert!(p.take(Update::Lines { new: vec![line(101_000_000, "a third")], more: Vec::new() }));
+        assert!(p.take(Update::Lines { new: Vec::new(), more: Vec::new() }));
+        assert_eq!(written(&p).last().map(String::as_str), Some("a third"));
+        assert!(p.lines.is_empty(), "what has gone out isn't kept");
+
+        let mut once = printer(false);
+        assert!(once.take(Update::Lines { new: vec![line(95_000_000, "a frame dropped")], more: Vec::new() }));
+        assert!(once.take(Update::Lines { new: vec![line(96_000_000, "a second")], more: vec![(0, "    at render.rs:12".into())] }));
+        assert_eq!(written(&once), Vec::<String>::new(), "read once: nothing until all is read");
+        assert!(once.take(Update::Loaded));
+        assert_eq!(written(&once), ["a frame dropped", "    at render.rs:12", "a second"]);
+    }
+
     #[test]
     #[ignore = "reads this machine's journal"]
     fn every_real_line_highlights() {
         let mut n = 0;
-        super::reader::run(false, &mut |u| {
+        super::reader::run(false, None, &mut |u| {
             if let super::Update::Lines { new, more } = u {
                 for l in &new {
                     let s = super::highlight::spans(&l.message);
