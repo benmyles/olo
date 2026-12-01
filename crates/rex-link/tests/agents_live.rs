@@ -913,7 +913,15 @@ impl LiveRexHarness {
 
     /// `olo` that must succeed and print one JSON object on one line.
     async fn run_olo_json(&self, args: &[&str]) -> Value {
-        let (code, stdout, stderr) = self.run_olo(args).await;
+        let (mut code, mut stdout, mut stderr) = self.run_olo(args).await;
+        // (75: nothing was done, give it again. As a caller does.)
+        for _ in 0..5 {
+            if code != 75 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            (code, stdout, stderr) = self.run_olo(args).await;
+        }
         if code != 0 {
             // (Each child's screen, for the failure's account.)
             let (_, listed, _) = self.run_olo(&["agent", "list", "--all", "--fast", "--json"]).await;

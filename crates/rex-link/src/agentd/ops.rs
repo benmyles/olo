@@ -638,6 +638,11 @@ pub(super) fn error_words(state: SubagentLiveState, error: Option<String>, scree
     }
 }
 
+/// What `send` and `approve` exit with where nothing was done and the same
+/// command may be given again as it is (the child's screen couldn't be read
+/// in order just then): told apart from a refusal, which is 1.
+pub const TRY_AGAIN: i32 = 75;
+
 impl Service {
     /// Enforces exited-caller and minder operation gates before any
     /// dispatch (`follow`, `adopt`, `retire`, `ping`, `policy`, or `agent_op`).
@@ -4566,7 +4571,9 @@ impl Service {
         let mut had_intervening_await = false;
         // What is typed into an agent is typed by its screen as read now, in order.
         if entry.cli.is_agent() && !before.is_fresh_ordered() && before.cls.state != SubagentLiveState::Exited {
-            return err(format!("`{}`'s screen couldn't be read reliably just now: nothing was sent; try again", entry.id), 1);
+            // (75: nothing was done, and the same again may be: a caller
+            // tells it from a refusal by its code, `TRY_AGAIN`.)
+            return err(format!("`{}`'s screen couldn't be read reliably just now: nothing was sent; try again", entry.id), TRY_AGAIN);
         }
         let only_its_zero = spec.body.is_empty() && !spec.enter && !spec.has_ctrl && spec.post_keys.len() == 1 && spec.raw_keys.len() == 1 && spec.raw_keys[0].trim() == "0";
         // Never type text or rating keys (`--key 1..3`) into a staying or partial
@@ -5160,9 +5167,13 @@ impl Service {
         };
         let pre_cursor = self.cursor();
         // (As the server shows it this moment, fresh and in order.)
-        let looked_ap = self.look(&entry, true).await;
+        // (Read again, briefly, where another reader's look came between:
+        // the watcher's own, or another caller's. One look alone answered
+        // "try again" to an approval that three callers were making at
+        // once: BUG-10.)
+        let looked_ap = self.look_ordered(&entry, None).await;
         if entry.cli.is_agent() && !looked_ap.is_fresh_ordered() && looked_ap.cls.state != SubagentLiveState::Exited {
-            return err(format!("`{}`'s screen couldn't be read reliably just now: nothing was answered; try again", entry.id), 1);
+            return err(format!("`{}`'s screen couldn't be read reliably just now: nothing was answered; try again", entry.id), TRY_AGAIN);
         }
         // Require a clear foreground (no staying or active feedback survey
         // overlay that would swallow arrow/Return keys!).
