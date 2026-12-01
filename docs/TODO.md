@@ -383,6 +383,22 @@ something nobody here has is in "Blocked", with what it waits for.
      its favour. A stable installation order independent of cache writes,
      or same-protocol handover authorised only from the selected
      installation; the hold kept.
+     **Design (the lead, 2026-12-01, read against the code; not built):**
+     "later" is by the asker's file time (`asker_is_a_later_build`), and
+     nothing in a helper says when it was built, so no rule of the
+     service's own can tell an old helper written again from a new one.
+     Give each release's helper its order: `tools/publish-release.sh`
+     exports the commit's time (`OLO_BUILD_TIME`, through the container
+     and through `apps/rex/build.rs`'s own build of the helper, both to
+     check), `crates/rex-link` reads it (`option_env!`, 0 in a dev build),
+     every request carries it (`Request::built`, default 0), and a
+     service of a release hands over only to an asker whose `built` is
+     greater than its own: one that sends none is an older release (or a
+     dev build) and is answered, never handed the service. A dev build's
+     service keeps the file-time rule (the tests' handovers). Proven only
+     by a release build: the handover check in `tools/dev/host-upgrade`'s
+     dry run on this host, and a fixture with two helpers whose file
+     times disagree with their `built`.
   8i. [ ] **BUG-19: `screens_sock::tests::lifecycle_cases_host_order_last_used_debounce_and_install_transition`
      fails now and then** (the pi builder's BUG-1 runs, 2026-11-30: 2
      failures in about 35 runs of `jato test -p olo-rex --bin olo-rex`,
