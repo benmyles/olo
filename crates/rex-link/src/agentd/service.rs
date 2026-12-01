@@ -446,6 +446,10 @@ pub struct Live {
     /// The model and effort its lead was last told it runs, where that
     /// isn't what it was started with (`Service::model_seen`).
     model_told: Option<(String, String)>,
+    /// Another model or effort than it was started with, as its screen
+    /// first showed it, and when: told once it has stood a while
+    /// ([`MODEL_STANDS_MS`]), never from one frame of a screen being drawn.
+    model_first: Option<((String, String), u64)>,
     /// The approval box that stands (`state::box_hash`), its number among
     /// this child's boxes, and whether an answer has already been written
     /// for this showing (`BoxNow::answered`); none while none stands or
@@ -945,6 +949,7 @@ impl Live {
             survey_seq: 0,
             draft_told: false,
             model_told: None,
+            model_first: None,
             box_now: None,
             boxes: 0,
             last_elsewhere_box: 0,
@@ -1713,6 +1718,10 @@ impl Service {
     }
 }
 
+/// How long another model or effort stands on a child's screen before its
+/// lead is told of it.
+const MODEL_STANDS_MS: u64 = 30_000;
+
 /// What a Codex child was started with and what its screen says it runs
 /// now, where they differ: (started, now), each a model and an effort.
 /// None where they agree, or its foot can't be read. A name that holds the
@@ -1727,8 +1736,11 @@ pub(super) fn model_differs(entry: &NativeSubagent, screen: &str) -> Option<((St
         let (a, b) = (a.to_ascii_lowercase(), b.to_ascii_lowercase());
         a.is_empty() || b.is_empty() || a.contains(&b) || b.contains(&a)
     };
-    let known_effort = if matches!(entry.effort.to_ascii_lowercase().as_str(), "none" | "default") { "" } else { entry.effort.as_str() };
-    (!same(&entry.model, &model) || !same(known_effort, &effort)).then(|| ((entry.model.clone(), entry.effort.clone()), (model, effort)))
+    // ("default" on its foot is no effort named: Codex draws it as it
+    // starts, before the one it was given shows. Read as a change, every
+    // new child was told as one: ShiftUp's lead, 2026-12-01.)
+    let named = |e: &str| if matches!(e.to_ascii_lowercase().as_str(), "none" | "default") { String::new() } else { e.to_owned() };
+    (!same(&entry.model, &model) || !same(&named(&entry.effort), &named(&effort))).then(|| ((entry.model.clone(), entry.effort.clone()), (model, effort)))
 }
 
 /// The most rows a tail holds, where a box stands on the screen.
@@ -3582,6 +3594,7 @@ impl Service {
         let Some((started, now)) = model_differs(entry, screen) else {
             if let Some(live) = self.lock().live.get_mut(&entry.id).filter(|_| entry.cli == olo_rex_link::agents::AgentCli::Codex && olo_agent_screen::codex_model_now(screen).is_some()) {
                 live.model_told = None;
+                live.model_first = None;
             }
             return;
         };
@@ -3590,6 +3603,17 @@ impl Service {
             let Some(live) = st.live.get_mut(&entry.id) else { return };
             if live.model_told.as_ref() == Some(&now) {
                 return;
+            }
+            // (Told once it has stood: a foot being drawn, as a child
+            // starts or changes its own settings, says many things.)
+            let at = now_unix_ms();
+            match &live.model_first {
+                Some((seen, since)) if seen == &now && at.saturating_sub(*since) >= MODEL_STANDS_MS => {}
+                Some((seen, _)) if seen == &now => return,
+                _ => {
+                    live.model_first = Some((now.clone(), at));
+                    return;
+                }
             }
             live.model_told = Some(now.clone());
             live.last_state.unwrap_or(SubagentLiveState::Idle)
@@ -9190,8 +9214,21 @@ mod box_tests {
         assert_eq!((&told.data["model_now"], &told.data["effort_now"], &told.data["model_changed"]), (&json!("gpt-6.2-astra"), &json!("high"), &json!(false)), "{:?}", told.data);
         assert_eq!(told_of_models(&mock), 0);
 
-        // (Its tab's Codex now on another model and effort.)
+        // (As Codex draws its foot while it starts: its name in capitals, no
+        // effort named yet. No change, and nothing told.)
+        *foot.lock().unwrap() = "GPT-6.2-Astra default".to_owned();
+        mock.service.lock().live.get_mut(&worker.id).unwrap().out_seq += 1;
+        mock.service.transition(&worker.id).await;
+        let told = mock.service.agent_op(&status, &lead).await;
+        assert_eq!(told.data["model_changed"], json!(false), "{:?}", told.data);
+        assert_eq!(told_of_models(&mock), 0);
+
+        // (Its tab's Codex now on another model and effort: told once that has stood, not at its first frame.)
         *foot.lock().unwrap() = "gpt-6.2-sol max".to_owned();
+        mock.service.lock().live.get_mut(&worker.id).unwrap().out_seq += 1;
+        mock.service.transition(&worker.id).await;
+        assert_eq!(told_of_models(&mock), 0, "one frame is not yet a change to tell");
+        mock.service.lock().live.get_mut(&worker.id).unwrap().model_first.as_mut().unwrap().1 -= MODEL_STANDS_MS;
         mock.service.lock().live.get_mut(&worker.id).unwrap().out_seq += 1;
         mock.service.transition(&worker.id).await;
         let told = mock.service.agent_op(&status, &lead).await;
