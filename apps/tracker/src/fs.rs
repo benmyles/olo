@@ -665,7 +665,7 @@ pub fn volume_label() -> String {
 // ---- operations ---------------------------------------------------------
 
 pub use olo_xdg::file::{NotYours, OwnFolder, rename_new, rename_new_from};
-pub use olo_xdg::trash::{Moved, copy_new, move_into_free, move_to_trash_in, trash_dir, trash_files, trash_is_empty, trash_name, trash_origin, unique, write_new};
+pub use olo_xdg::trash::{Claim, Moved, claim, copy_new, move_into_free, move_to_trash_in, trash_dir, trash_files, trash_is_empty, trash_name, trash_origin, unique, write_new};
 
 /// Where a copy of `from` dropped into `dir` goes: its own name, or
 /// "name copy" when copying into the folder it is already in.

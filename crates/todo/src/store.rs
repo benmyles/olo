@@ -271,10 +271,17 @@ pub fn trash_list(root: &Path, id: &str) -> io::Result<PathBuf> {
 /// folder that has its id now (nor from an id that isn't one name).
 pub fn untrash_list(root: &Path, id: &str, from: &Path) -> io::Result<()> {
     olo_xdg::trash::check_name(id)?;
-    olo_xdg::file::rename_new(from, &root.join(id))?;
-    if let Ok((_, info)) = olo_xdg::trash::trash_origin(from) {
-        let _ = std::fs::remove_file(info);
+    let to = root.join(id);
+    // (What is at that place in the Trash now is this list only if its
+    // record says it came from here: after an Empty Trash something else
+    // deleted since can have the place, and was moved in as the list.
+    // Held with its record while it moves, as any put back. BUG-24.)
+    let claim = olo_xdg::trash::claim(from)?;
+    if claim.origin() != std::path::absolute(&to)? {
+        return Err(io::Error::other("the list isn't in the Trash any more"));
     }
+    olo_xdg::file::rename_new(from, &to)?;
+    claim.done();
     Ok(())
 }
 
@@ -423,6 +430,41 @@ pub fn sweep(root: &Path, book: &Book) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Undoing a list's deletion brings back that list and nothing else:
+    /// after the Trash was emptied, whatever was deleted since and has the
+    /// list's old place there stays where it is (it was moved in as the
+    /// list). A list still there comes back, its record gone. (BUG-24.)
+    #[test]
+    fn undoing_a_lists_deletion_takes_only_that_list() {
+        use olo_xdg::trash::{Moved, move_to_trash_in};
+        let dir = std::path::PathBuf::from(format!("/var/tmp/olo-todo-untrash-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let (root, trash, elsewhere) = (dir.join("todo"), dir.join("Trash"), dir.join("elsewhere"));
+        let trash_it = |from: &Path| move_to_trash_in(&trash, from, "home", from, || Ok(()), |f, t| olo_xdg::file::rename_new(f, t).map_err(Moved::Nowhere)).unwrap();
+        for at in [&root, &elsewhere] {
+            std::fs::create_dir_all(at.join("home")).unwrap();
+        }
+        std::fs::write(root.join("home/a.ics"), "a to-do").unwrap();
+        std::fs::write(elsewhere.join("home/photo.jpg"), "someone's").unwrap();
+
+        // (Deleted, and brought back.)
+        let went = trash_it(&root.join("home"));
+        untrash_list(&root, "home", &went).unwrap();
+        assert_eq!(std::fs::read_to_string(root.join("home/a.ics")).unwrap(), "a to-do");
+        assert!(std::fs::read_dir(trash.join("info")).unwrap().next().is_none(), "its record is gone");
+
+        // (Deleted, the Trash emptied, and something else called "home" deleted since.)
+        let went = trash_it(&root.join("home"));
+        std::fs::remove_dir_all(&went).unwrap();
+        std::fs::remove_file(trash.join("info/home.trashinfo")).unwrap();
+        assert_eq!(trash_it(&elsewhere.join("home")), went, "the place is taken again");
+        assert!(untrash_list(&root, "home", &went).is_err());
+        assert!(!root.join("home").exists(), "nothing was moved in as the list");
+        assert_eq!(std::fs::read_to_string(went.join("photo.jpg")).unwrap(), "someone's");
+        assert!(trash.join("info/home.trashinfo").exists(), "and its record is its own still");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     /// A folder of the test's own, beside its program (on disk, not /tmp).
     fn scratch(name: &str) -> PathBuf {

@@ -527,15 +527,81 @@ pub fn copy_new(from: &Path, dir: &Path, name: impl AsRef<OsStr>) -> io::Result<
 /// folder made again if it has gone, and a number added to its name if
 /// something new has it now — never over that. Where it went.
 pub fn put_back(item: &Path) -> std::io::Result<PathBuf> {
-    if fs::symlink_metadata(item).is_err() {
-        return Err(std::io::Error::other(format!("“{}” isn't in the Trash any more", item.file_name().unwrap_or_default().to_string_lossy())));
-    }
-    let (origin, info) = trash_origin(item)?;
+    let claim = claim(item)?;
+    let origin = claim.origin().to_owned();
     let dir = origin.parent().ok_or_else(|| std::io::Error::other("no folder to put it back in"))?;
     fs::create_dir_all(dir)?;
     let target = move_into_free(dir, leaf(&origin), item, |from, to| rename_new(from, to).map_err(Moved::Nowhere))?;
-    let _ = fs::remove_file(&info);
+    claim.done();
     Ok(target)
+}
+
+/// An item in the Trash taken for putting back, by one restorer alone: its
+/// record held (an exclusive lock on the record's own file, let go when
+/// this is dropped, or when its process ends) and read. While it is held
+/// the item at that place is the record's own: no other restorer has it,
+/// and nothing new can be given its name. Without it two restorers of one
+/// item both read its record; the first moved it and removed the record,
+/// something newly deleted took the place, and the second moved *that* to
+/// the first one's origin and removed its record. (BUG-24.)
+pub struct Claim {
+    info: PathBuf,
+    record: File,
+    origin: PathBuf,
+}
+
+/// [`Claim`] `item` (a path in a Trash's `files`): an error where it isn't
+/// there, has no record, or another restorer has it.
+pub fn claim(item: &Path) -> io::Result<Claim> {
+    use std::os::fd::AsRawFd as _;
+    let said = item.file_name().unwrap_or_default().to_string_lossy().into_owned();
+    let gone = || io::Error::other(format!("“{said}” isn't in the Trash any more"));
+    if fs::symlink_metadata(item).is_err() {
+        return Err(gone());
+    }
+    // (Its record's words, and where the record is: read once for its
+    // place, and again below once it is held.)
+    let (_, info) = trash_origin(item)?;
+    let record = OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK).open(&info).map_err(|_| gone())?;
+    // SAFETY: `record` is open for as long as the call.
+    if unsafe { libc::flock(record.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
+        let e = io::Error::last_os_error();
+        return Err(if e.kind() == io::ErrorKind::WouldBlock { io::Error::other(format!("“{said}” is being put back already")) } else { e });
+    }
+    let held = Claim { info, record, origin: PathBuf::new() };
+    // (The record that is there now, and the item still under it: one that
+    // was put back between the look and the lock is another's, or gone.)
+    if !held.is_there() || fs::symlink_metadata(item).is_err() {
+        return Err(gone());
+    }
+    let (origin, _) = trash_origin(item)?;
+    if !held.is_there() {
+        return Err(gone());
+    }
+    Ok(Claim { origin, ..held })
+}
+
+impl Claim {
+    /// Where the item came from, by its record.
+    pub fn origin(&self) -> &Path {
+        &self.origin
+    }
+
+    /// Whether the record held is still the one at its place.
+    fn is_there(&self) -> bool {
+        match (self.record.metadata(), fs::symlink_metadata(&self.info)) {
+            (Ok(held), Ok(there)) => (held.dev(), held.ino()) == (there.dev(), there.ino()),
+            _ => false,
+        }
+    }
+
+    /// The item has been put back: its record goes (only this one: never
+    /// one that has its place since).
+    pub fn done(self) {
+        if self.is_there() {
+            let _ = fs::remove_file(&self.info);
+        }
+    }
 }
 
 #[cfg(test)]
@@ -812,6 +878,42 @@ mod tests {
         }
         assert_eq!(s.names("files"), Vec::<String>::new());
         assert_eq!(s.names("info"), Vec::<String>::new());
+    }
+
+    /// One restorer has an item at a time, and none ever takes what has its
+    /// place since: while one holds it a second is refused and moves
+    /// nothing; and a restorer whose item went and whose place was taken by
+    /// something newly deleted leaves that item, and its record, alone.
+    /// (Two restorers both read the record; the second moved the newly
+    /// deleted item to the first one's origin and removed its record:
+    /// BUG-24.)
+    #[test]
+    fn one_restorer_has_an_item_and_none_takes_its_successor() {
+        let s = Scratch::new("claim");
+        fs::create_dir_all(s.path("docs")).unwrap();
+        let origin = s.path("docs/notes.txt");
+        fs::write(&origin, b"first").unwrap();
+        let at = s.trash_it(&origin).unwrap();
+
+        let held = claim(&at).unwrap();
+        assert_eq!(held.origin(), origin);
+        let second = put_back(&at).unwrap_err().to_string();
+        assert!(second.contains("is being put back already"), "{second}");
+        assert!(at.exists() && !origin.exists(), "the second moved nothing");
+
+        // (The first puts it back by hand, and before it lets go, another
+        // "notes.txt" from elsewhere is deleted and takes the place.)
+        fs::rename(&at, &origin).unwrap();
+        fs::remove_file(s.trash().join("info/notes.txt.trashinfo")).unwrap();
+        fs::create_dir_all(s.path("other")).unwrap();
+        let newer = s.path("other/notes.txt");
+        fs::write(&newer, b"newer").unwrap();
+        assert_eq!(s.trash_it(&newer).unwrap(), at, "the place is taken again");
+        held.done();
+        assert_eq!(s.names("info"), ["notes.txt.trashinfo"], "the newer one's record is its own still");
+        assert_eq!(trash_origin(&at).unwrap().0, newer);
+        assert_eq!(put_back(&at).unwrap(), newer, "and it goes back where it came from");
+        assert_eq!((fs::read(&origin).unwrap(), fs::read(&newer).unwrap()), (b"first".to_vec(), b"newer".to_vec()));
     }
 
     /// A file made at the origin while an item goes back keeps its name, and

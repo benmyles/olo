@@ -416,7 +416,12 @@ impl Worker<'_> {
                     if sfs::symlink_metadata(s).is_err() {
                         return Err(io::Error::other(olo_kit::tr!("“{}” isn't in the Trash any more", s.file_name().unwrap_or_default().to_string_lossy())));
                     }
-                    let (origin, info) = fs::trash_origin(s)?;
+                    // (Held for this restore alone, with its record: another
+                    // window's Put Back of it, or an undo's, waits its end
+                    // and finds it gone, never something newly deleted that
+                    // took its place.)
+                    let claim = fs::claim(s)?;
+                    let origin = claim.origin().to_owned();
                     let dir = origin.parent().ok_or_else(|| io::Error::other("no folder to restore into"))?;
                     // Its folder may have gone too; something new in its
                     // place keeps its name and this one gets a number.
@@ -424,7 +429,7 @@ impl Worker<'_> {
                     let mut mover = Moving::new(self, s, dir);
                     let went = fs::move_into_free(dir, origin.file_name().unwrap_or_default(), s, |_, to| mover.to(to)).map_err(|e| context(e, s));
                     let target = moved_or(went, &mut mover, s, &mut out.stayed)?;
-                    let _ = sfs::remove_file(&info);
+                    claim.done();
                     moved.push((s.clone(), target.clone()));
                     created.push(target);
                     self.p.done_items.fetch_add(1, Ordering::Relaxed);
