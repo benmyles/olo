@@ -62,19 +62,7 @@ something nobody here has is in "Blocked", with what it waits for.
      takes it up" (the lead's). An emptying deletes only what it swapped
      out itself; an earlier stage is only ever put back, and what can't
      be stays untouched. POOL-AGY-1 paused for it; its own release.
-  1a055. [ ] **POOL-AGY-1: the Token Pool stops taking Antigravity** (Ben,
-     2026-11-30, high priority: "please remove antigravity/agy support
-     from token pool (it doesn't work properly with google)"). Next after
-     BUG-36. Spec with Astra (`/var/tmp/olo-pair/items/POOL-AGY-1.md`, its
-     review `/var/tmp/olo-reviews/astra-afe28afb8b/astra-review.md`):
-     `Provider::SERVED` (Claude, Codex) drives all the pool does, offers
-     and shows; an agy account stays in the vault, dormant and unseen (no
-     vault write, rollback-safe); no Google traffic (`/agy/` 404, Cloud
-     Code hosts an opaque tunnel); Antigravity's setup put back
-     (`pool-agy.env`/`.sh`, the rc and fish blocks only where they are
-     exactly Olo's, the manifest's other entries kept, Codex's daemon not
-     restarted), the agents service's agy hook gone; carry and redeem
-     minimal; told once, durably. Codex reads it.
+  1a055. [x] **POOL-AGY-1 (done 2026-12-01, bundle 1)**: the Token Pool stops taking Antigravity (Ben, high priority). `Provider::SERVED` drives all it does, offers and shows; an agy account stays dormant in the vault (no vault write, rollback-safe); no Google traffic; Antigravity's own setup put back; told once. POOL-AGY-2 deletes the code and data after POOL-HOST.
   1a0554. [x] **DEVLOOP-2: the test budget voids its own judgement** (done
      2026-12-01). `tools/dev/test-budget` counted every thread running
      from before its own build, so its own compilers and tests made "the
@@ -84,50 +72,9 @@ something nobody here has is in "Blocked", with what it waits for.
      on average; more than a quarter of the cores taken by others voids
      the judgement, and both numbers are printed. Probed with four
      burners: 3.97 cores its own, 26.7 others' (ShiftUp's builds).
-  1a0555. [ ] **BUG-39: Tracker and the person's own restricted folders;
-     Empty Trash's leftovers seen** (QA 027, 028, 029:
-     `/var/tmp/olo-pair/qa/findings/`; the item `/var/tmp/olo-pair/items/BUG-39.md`).
-     027 (older, blocks work): a `0555` folder of the person's own can't
-     be moved or trashed on its own disk (a folder moved to another parent
-     must be writable: its `..` changes). 029 (BUG-36's walk): a folder
-     with no read bit for its owner (`0000`, `0300`) can't be opened, so
-     it and what is beside it stay, and a `0000` one at an item's top is
-     left hidden in `Trash/.emptying`. 028 (BUG-36's design): the
-     leftovers line is a note from the app in front, filed as read with
-     no banner, and its words miscount and lack a full stop. The fix: one
-     safe entry into the person's own restricted folder (`O_PATH |
-     O_NOFOLLOW`, owner checked, the bits added on that inode, its own
-     mode back where it survives) used by the walk and by every move to
-     another parent (Move, Trash, Restore, Put Back, Empty Trash's
-     put-back); what stayed in a BeOS warning alert over the Trash
-     window, in plain words. Next after POOL-AGY-1; Codex reads it.
-  1a05555. [ ] **BUG-42: after Tracker dies during Empty Trash, what was left
-     is hidden until something else is emptied** (QA 032:
-     `/var/tmp/olo-pair/qa/findings/032-crash-leaves-trash-items-hidden-empty-trash-off.md`).
-     The Trash says "0 items", Empty Trash is greyed out (window and
-     desktop icon), 555 MB hidden in `Trash/.emptying`; it comes back only
-     after another item is trashed and emptied (BUG-40 puts an earlier
-     stage back only from inside an emptying). The fix takes BUG-22's
-     stage half: an emptying holds a lock on its own stage (`flock`, gone
-     with its process), and a stage nobody holds is put back into the
-     Trash as soon as it is seen (Tracker's start, the Trash shown, its
-     count asked), never only by the next emptying; two emptyings of one
-     Trash take turns on the same lock. The rest of BUG-22 stays there.
-     Also (QA, same pass): a crash leaves the owner bits the walk added
-     (Big's top `0755`, not `0555`): the walk keeps each folder's own mode
-     where recovery can find it (its stage), and putting back restores it.
-     After BUG-39 (the same code).
-  1a0556. [ ] **BUG-41: Auto Approve answers a box only after two countdowns
-     in a pane 15 columns wide** (QA 031, annoying:
-     `/var/tmp/olo-pair/qa/findings/031-rex-15-columns-box-answered-after-two-countdowns.md`).
-     BUG-38's narrow-pane promise holds at 20 columns (a box ~24 rows:
-     answered at 12 s) but not at 15 (the countdown a word a row, the box
-     ~30 rows): "Yes in 1 s" passes without an answer, the countdown
-     starts again and answers on the second round (25 s at a 12 s wait;
-     60 s at the real 30 s). QA's guess (a judgement): what `Watch::due`
-     reads when the time comes isn't the rows that started the countdown,
-     so the key doesn't match. Root-cause first; agent-screen's live tests
-     of the narrow pane. After BUG-39.
+  1a0555. [x] **BUG-39 (done 2026-12-01, bundle 1)**: Tracker and the person's own restricted folders (QA 027, 028, 029). One safe entry (`olo_xdg::file::OwnFolder`) used by the removal walk and by every move: read-only folders are trashed, restored, moved and put back with their modes kept, across disks too; folders with no read bit are emptied; what an emptying left is a warning alert over its window, in plain words, with Show Folder.
+  1a05555. [x] **BUG-42 (done 2026-12-01, bundle 1)**: what an emptying that never finished left is put back as Tracker starts (QA 032): a turn lock on the Trash folder tells a dead emptying's stage from a live one's, and each folder's own mode is kept in its stage and restored.
+  1a0556. [x] **BUG-41 (done 2026-12-01, bundle 1)**: Auto Approve answered a box only after two countdowns (QA 031). Not the width: a look at the pane set its timer again at the instant the answer was decided, ending the task before Return was sent. What is due runs in a task of its own.
   1a056. [ ] **POOL-HOST: a Rex host's Token Pool is its own, managed in
      Rex** (Ben, 2026-11-30: "i want to get rid of the whole complex token
      pool sharing between a rex host and a desktop token pool -- it's far
@@ -221,39 +168,7 @@ something nobody here has is in "Blocked", with what it waits for.
      override from reaching other shells through the account-wide bridge
      link: Codex's read of BUG-29, its 8), a real child and
      grandchild, every request recorded in order (with 21a to 21d).
-  1b05. [ ] **BUG-32: Tracker's Undo after a move that only partly
-     worked: a refused Undo drops its step silently and the next ⌘Z undoes
-     an older move; a move whose source was partly left isn't in Undo, and
-     says so badly** (QA finding 020 on BUG-11's landing,
-     `/var/tmp/olo-pair/qa/findings/020-refused-undo-drops-step-next-undoes-older.md`;
-     the rule is older, `apps/tracker/src/undo.rs`, BUG-11 makes Put Back
-     refuse more often): after two moves, ⌘Z was refused ("something else
-     is called “notes.txt” there now", rightly, nothing replaced); the
-     alert never says the step is gone, the menu still reads "Undo Move",
-     and the next ⌘Z, after the person freed the name, moved 20 files of
-     an older move back across file systems instead. A refused step stays
-     (⌘Z tries it again once the name is free), and the Edit menu names
-     what Undo takes back ("Undo Move of “notes 3.txt”").
-     With it, QA finding 021 (`…/021-partial-removal-words-and-no-undo.md`,
-     BUG-11's new sentence): a folder moved across file systems whose
-     source couldn't all be removed (a read-only subfolder) says "An error
-     occurred while moving “Reports” to “Work”: “Reports”: “Reports” was
-     copied to … couldn’t all be removed: Permission denied (os error
-     13)": it opens with an error though the move happened, names the item
-     three times (`context` wraps the mover's own sentence), ends on the
-     system's words, never says what stayed; and the move isn't in Undo
-     (the Move branch returns at `?` before `moved.push`). One plain
-     sentence (it was moved; what stayed behind and why; the copy is
-     whole), and the move recorded for Undo like any other. Into the
-     Trash the same: it says "the Trash", never its folder
-     (`~/.local/share/Trash/files/…`), and the alert broke that path in
-     the middle of a name ("…/Trash/files/R" / "eports”"): a path wraps at
-     its separators.
-     And QA 023 (`…/023-undo-after-empty-trash.md`): after Empty Trash,
-     Edit still offers "Undo Move to Trash", which says "An error occurred
-     while restoring “notes 3.txt”: “notes 3.txt” isn't in the Trash any
-     more": emptying the Trash ends what can be undone into it (the step
-     goes, or Undo says in one plain line that it can't come back).
+  1b05. [x] **BUG-32 (done 2026-12-01, bundle 1)**: Tracker's Undo keeps a step it couldn't do (QA 020), names the item it takes back, records a move that happened but left part of its source and says it plainly (QA 021), and drops steps the emptied Trash ended (QA 023).
   1b1. [ ] **BUG-30: the Trash can't say where an item came from** (QA
      finding 018 on BUG-11's landing,
      `/var/tmp/olo-pair/qa/findings/018-trash-items-dont-say-where-from.md`):
@@ -270,32 +185,9 @@ something nobody here has is in "Blocked", with what it waits for.
      "Groceries" (Restore works). The Trash helper takes a name apart from
      the origin: To-Do trashes a list under its title (made one safe name),
      its record still pointing at the list's folder.
-  1b2. [ ] **BUG-31: Tracker's progress across file systems counts wrong
-     and goes backwards** (QA finding 019 on BUG-11's landing,
-     `/var/tmp/olo-pair/qa/findings/019-progress-counts-across-volumes.md`;
-     before BUG-11, kept by its mover): the count starts at the items
-     chosen and each item copied across file systems adds one more item
-     and its bytes only as its own copy starts (`measure` per item), so
-     "Moving 2 items" reads "3 of 4 items", one file to the Trash "0 of 2
-     items", and the bar fills at "2.0 GB of 2.0 GB" then falls back to
-     "3.3 of 5.0". Measure what will be copied once, up front, on the
-     worker; count items as chosen; the bar only goes forward. With it,
-     BUG-27's note: a mixed Rex/local Move counts a local copy's bytes
-     twice.
-  1b25. [ ] **BUG-35: Cut, then Paste in the same folder, renames the
-     item** (QA 025 on BUG-11's landing,
-     `/var/tmp/olo-pair/qa/findings/025-cut-paste-same-folder-renames.md`;
-     older, with `unique`, kept by `move_into_free`): "shots" became "shots
-     2", ~/Work/photos "photos 3", with no word, because the item's own
-     name counts as taken; dragging it onto its own folder rightly does
-     nothing. A Move of an item into the folder it is already in does
-     nothing (and leaves no Undo step).
-  1b3. [ ] **BUG-33: Tracker cuts a long name at its end, hiding the
-     number that tells two apart** (QA 024 on BUG-11's landing,
-     `…/024-long-names-cut-hide-number.md`): two 255-byte names kept as
-     "MMMM…M.txt" and "MMMM…M 2.txt" both read "MMMMMMMMM…" in List and
-     Column View; the " 2" and ".txt" are cut off. Cut in the middle, the
-     end (number, extension) kept, as names are elsewhere in Tracker.
+  1b2. [x] **BUG-31 (done 2026-12-01, bundle 1)**: a move's progress counts what was chosen and knows its bytes before it starts (QA 019). BUG-27's note (a mixed Rex/local Move counts a local copy's bytes twice) stays with BUG-27.
+  1b25. [x] **BUG-35 (done 2026-12-01, bundle 1)**: an item moved into the folder it is already in is left as it is (QA 025).
+  1b3. [x] **BUG-33 (done 2026-12-01, bundle 1)**: long names are cut in the middle in List and Column View (QA 024).
   1t. [~] **TEST-AUDIT: every existing test audited, the useless ones
      pruned** (Ben, 2026-11-30: "after this bugfix let's put a builder on
      auditing all the existing tests and cleaning them up and pruning
