@@ -275,6 +275,13 @@ pub fn doing_line_of(agent: olo_agent_screen::Agent, screen_text: &str) -> Optio
 /// but not yet on anything.
 pub const STARTING: &str = "starting";
 
+/// What is said of a box at the bottom of a child's screen that couldn't
+/// be read as an approval (half drawn for a moment, or of a kind Olo
+/// doesn't know): its state is `waiting_question`, with no `approval`. The
+/// box's question follows it where one can be read; `olo agent read` has
+/// the whole box, `olo agent send ID --key …` answers it.
+pub const UNREAD_BOX: &str = "a box Olo can't read";
+
 /// What is said of an agent at rest at its own prompt (its field
 /// drawn, nothing asked): it is up, and what is sent to it is read.
 pub const AT_PROMPT: &str = "at prompt";
@@ -625,7 +632,12 @@ pub fn classify_screen_rich(cli: AgentCli, activity: Activity, screen_text: &str
     if !draft_in_front && olo_agent_screen::has_approval_fragment(agent, screen_text) {
         return ScreenClassification {
             state: SubagentLiveState::WaitingQuestion,
-            summary: Some("dialog redrawing".into()),
+            // (What it asks, where that can be read: a box that stays
+            // unread is told so, with its question, not as a redraw.)
+            summary: Some(match olo_agent_screen::unread_box_question(screen_text) {
+                Some(question) => format!("{UNREAD_BOX}: {question}"),
+                None => UNREAD_BOX.to_owned(),
+            }),
             approval: None,
             folder_trust: None,
             api_error: None,

@@ -1709,8 +1709,41 @@ impl Service {
     }
 }
 
+/// The most rows a tail holds, where a box stands on the screen.
+const BOX_TAIL: usize = 40;
+/// The rows over a box's first answer that go with it: its question, what
+/// it asks about (a command, a reason) and a little of what led to it.
+const BOX_ABOVE: usize = 14;
+
+/// The last rows of `screen` that aren't blank, for whoever is told of it:
+/// `lines` of them, and where a chooser stands at the bottom, as many as
+/// hold all of it with what it asks above it (`BOX_TAIL` at most). A
+/// status's 8 and an event's 10 cut the command off a box, and its
+/// question off a longer one, so a lead told of a box it had to answer by
+/// hand couldn't see what it was answering (ShiftUp's lead, BUG-45).
 pub fn tail_of(screen: &str, lines: usize) -> Vec<String> {
-    screen.lines().rev().filter(|l| !l.trim().is_empty()).take(lines).map(str::to_owned).collect::<Vec<_>>().into_iter().rev().collect()
+    let rows: Vec<&str> = screen.lines().filter(|l| !l.trim().is_empty()).collect();
+    let take = box_rows(&rows).map_or(lines, |n| n.max(lines)).min(rows.len());
+    rows[rows.len() - take..].iter().map(|l| (*l).to_owned()).collect()
+}
+
+/// How many of `rows`' last hold the chooser standing at the bottom and
+/// what it asks: from `BOX_ABOVE` rows over its first answer ("1. …")
+/// down. A chooser is an answer with the mark on it (`❯ 2. No`) among the
+/// last dozen rows: a numbered list in an agent's reply has none.
+fn box_rows(rows: &[&str]) -> Option<usize> {
+    const MARKS: [char; 2] = ['❯', '›'];
+    let number = |row: &str| -> Option<u32> {
+        let (n, rest) = row.trim().trim_start_matches(MARKS).trim_start().split_once(". ")?;
+        (!rest.trim().is_empty() && n.len() <= 2).then(|| n.parse().ok()).flatten()
+    };
+    let bottom = &rows[rows.len().saturating_sub(BOX_TAIL)..];
+    let marked = bottom.iter().rposition(|row| row.trim().starts_with(MARKS) && number(row).is_some())?;
+    if bottom.len() - marked > 12 {
+        return None;
+    }
+    let first = bottom[..=marked].iter().rposition(|row| number(row) == Some(1))?;
+    Some((bottom.len() - first + BOX_ABOVE).min(BOX_TAIL))
 }
 
 /// How many escalations a follower may fall behind by before it is caught
@@ -4240,7 +4273,10 @@ impl Service {
             let err_for_minder = error.clone();
             let sum_for_minder = again.cls.summary.clone();
             let mut event = service.event_of(&entry, state, summary_of(state, &again.cls, info), dedupe);
-            event.last_message = last_message;
+            // (Of a box that couldn't be read, its question and its rows
+            // are what there is to tell: the agent's last message, from
+            // before the box, read as its progress to whoever was told.)
+            event.last_message = if again.cls.approval_fragment { None } else { last_message };
             event.approval = approval;
             event.error = super::ops::error_words(state, error, &again.screen);
             if state == SubagentLiveState::Error
@@ -8944,6 +8980,93 @@ mod box_tests {
         assert!(wr_a18.lock().unwrap().is_empty(), "A18: send must write ZERO bytes into the survey: {:?}", wr_a18.lock().unwrap());
     }
 
+    /// What a lead is told of a child that stands on a box: the whole box.
+    /// Codex's box for a command that leaves its sandbox, its reason wrapped
+    /// in a pane narrower than it, is an approval with its command, and
+    /// `status`'s tail has every row of it (its last 8 rows had cut the
+    /// command off). A box that can't be read whole (its other answers not
+    /// drawn) says what it asks, with the same rows: it was "dialog
+    /// redrawing" for as long as it stood, and whoever was told of it
+    /// couldn't see what to answer. (ShiftUp's lead, BUG-45.)
+    #[tokio::test]
+    async fn a_box_is_told_whole_and_an_unread_one_says_what_it_asks() {
+        let read = "\
+• Ran scripts/standup.sh
+  └ saved /var/tmp/boards/b10.json
+
+  Would you like to run the following command?
+
+  Environment: local
+
+  Reason: The sandbox blocked access to the Rex socket. May I open the requested live
+  standup pane using the board script?
+
+  $ python3 -I /home/sam/work/scripts/agent_board.py open --now 'Recording
+  decisions for the 30 packets' --next 'Verify both files against the batch brief'
+
+› 1. Yes, proceed (y)
+  2. Yes, and don't ask again for commands that start with `python3 -I /home/sam/work/
+     scripts/agent_board.py open` (p)
+  3. No, and tell Codex what to do differently (esc)
+
+  Press enter to confirm or esc to cancel
+";
+        // (The same box as it is being drawn: its first answer only.)
+        let unread = read.split("  2. Yes, and").next().unwrap().to_owned() + "\n  Press enter to confirm or esc to cancel\n";
+        let screen = Arc::new(Mutex::new(read.to_owned()));
+        let sc = screen.clone();
+        let mock = spawn_mock_service(
+            "box-told",
+            Arc::new(move |_idx, method, _payload| {
+                let (sc, method) = (sc.clone(), method.to_owned());
+                Box::pin(async move {
+                    match method.as_str() {
+                        "session.list" => Ok(json!({ "sessions": [{ "session_id": "sess-1" }] })),
+                        "session.view" => Ok(json!({ "session_id": "sess-1", "windows": [{ "window_id": "win-sa-w", "layers": [{ "blocks": [{ "block_id": "blk-sa-w" }] }] }] })),
+                        "com.superlogical.terminal.format" => Ok(json!({ "content": sc.lock().unwrap().clone() })),
+                        _ => Ok(json!({})),
+                    }
+                })
+            }),
+        )
+        .await;
+        let mut worker = test_entry("sa-w", "worker");
+        worker.cli = olo_rex_link::agents::AgentCli::Codex;
+        {
+            let mut st = mock.service.lock();
+            st.reg.register(worker.clone());
+            st.live.insert(worker.id.clone(), Live::new());
+        }
+        let lead = crate::agentd::ops::Caller { session: Some("sess-1".into()), window: Some("win-lead".into()), window_from_block: true, block: Some("block:blk-lead".into()), child: None };
+        let status = Request { op: "status".into(), args: vec!["worker".into(), "--json".into()], ..Default::default() };
+        let rows = |data: &Value| data["tail"].as_array().map(|t| t.iter().filter_map(|l| l.as_str()).map(|l| l.trim().to_owned()).collect::<Vec<_>>()).unwrap_or_default();
+
+        let told = mock.service.agent_op(&status, &lead).await;
+        assert!(told.ok, "{told:?}");
+        assert_eq!(told.data["state"], json!("waiting_approval"), "{:?}", told.data);
+        assert!(told.data["approval"]["command"].as_str().is_some_and(|c| c.starts_with("python3 -I /home/sam/work/scripts/agent_board.py open")), "its command: {:?}", told.data["approval"]);
+        let tail = rows(&told.data);
+        for row in [
+            "Would you like to run the following command?",
+            "$ python3 -I /home/sam/work/scripts/agent_board.py open --now 'Recording",
+            "› 1. Yes, proceed (y)",
+            "3. No, and tell Codex what to do differently (esc)",
+        ] {
+            assert!(tail.iter().any(|l| l == row), "the tail has the box's row {row:?}: {tail:?}");
+        }
+
+        *screen.lock().unwrap() = unread;
+        mock.service.lock().live.get_mut(&worker.id).unwrap().out_seq += 1;
+        let told = mock.service.agent_op(&status, &lead).await;
+        assert!(told.ok, "{told:?}");
+        assert_eq!((&told.data["state"], &told.data["approval"]), (&json!("waiting_question"), &Value::Null), "{:?}", told.data);
+        assert_eq!(told.data["summary"], json!("a box Olo can't read: Would you like to run the following command?"), "what it asks, not that it is being drawn");
+        let tail = rows(&told.data);
+        for row in ["Would you like to run the following command?", "$ python3 -I /home/sam/work/scripts/agent_board.py open --now 'Recording", "› 1. Yes, proceed (y)"] {
+            assert!(tail.iter().any(|l| l == row), "the tail has the unread box's row {row:?}: {tail:?}");
+        }
+    }
+
     /// `olo agent tell REFERENCE`: a message reaches another agent by the
     /// reference Copy Reference gives — typed into its pane as a paste, then
     /// Return, with who wrote it and how to answer — and the answer says it
@@ -9870,7 +9993,8 @@ mod box_tests {
             .agent_op(
                 &Request {
                     op: "watch".into(),
-                    args: vec!["--all".into(), "--since".into(), later_cursor.to_string(), "--on".into(), "approval,question".into(), "--timeout".into(), "1".into(), "--json".into()],
+                    // (What is expected to come has twenty seconds to: it comes at once, and one second was missed on a loaded machine, 2026-12-01. What must not come keeps its one.)
+                    args: vec!["--all".into(), "--since".into(), later_cursor.to_string(), "--on".into(), "approval,question".into(), "--timeout".into(), "20".into(), "--json".into()],
                     caps: vec![olo_rex_link::agents::wire::CAP_STANDING.into()],
                     ..Default::default()
                 },
@@ -9889,7 +10013,7 @@ mod box_tests {
             .agent_op(
                 &Request {
                     op: "watch".into(),
-                    args: vec!["--all".into(), "--since".into(), later_cursor.to_string(), "--on".into(), "approval,question".into(), "--timeout".into(), "1".into(), "--json".into()],
+                    args: vec!["--all".into(), "--since".into(), later_cursor.to_string(), "--on".into(), "approval,question".into(), "--timeout".into(), "20".into(), "--json".into()],
                     caps: vec![olo_rex_link::agents::wire::CAP_STANDING.into()],
                     ..Default::default()
                 },
@@ -10114,7 +10238,7 @@ mod box_tests {
             .agent_op(
                 &Request {
                     op: "watch".into(),
-                    args: vec!["--all".into(), "--since".into(), bump.to_string(), "--on".into(), "approval,done".into(), "--timeout".into(), "1".into(), "--json".into()],
+                    args: vec!["--all".into(), "--since".into(), bump.to_string(), "--on".into(), "approval,done".into(), "--timeout".into(), "20".into(), "--json".into()],
                     caps: vec![olo_rex_link::agents::wire::CAP_STANDING.into()],
                     ..Default::default()
                 },
@@ -10134,7 +10258,7 @@ mod box_tests {
             .agent_op(
                 &Request {
                     op: "watch".into(),
-                    args: vec!["--all".into(), "--since".into(), bump.to_string(), "--on".into(), "approval,done".into(), "--timeout".into(), "1".into(), "--json".into()],
+                    args: vec!["--all".into(), "--since".into(), bump.to_string(), "--on".into(), "approval,done".into(), "--timeout".into(), "20".into(), "--json".into()],
                     caps: vec![olo_rex_link::agents::wire::CAP_STANDING.into()],
                     ..Default::default()
                 },

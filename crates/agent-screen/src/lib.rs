@@ -386,6 +386,18 @@ fn is_canonical_trust_choice(label: &str, allow_codex_continue: bool) -> bool {
         || nl == "no, i don't trust this project"
 }
 
+/// What a box that couldn't be read whole asks ([`has_approval_fragment`]):
+/// the lowest of its last rows that is an approval's question ("Do you want
+/// to …?", "Would you like to …?", "Allow …?"), as it stands. None where
+/// none of them is one. For whoever is told of the box: "dialog redrawing"
+/// was all that was said of one that stood for minutes (BUG-45).
+pub fn unread_box_question(screen: &str) -> Option<String> {
+    screen.lines().rev().filter(|l| !l.trim().is_empty()).take(24).map(|l| l.trim().trim_start_matches(['│', '┃']).trim()).find_map(|t| {
+        let tl = t.to_ascii_lowercase();
+        (tl.ends_with('?') && (tl.starts_with("do you want to ") || tl.starts_with("would you like to ") || tl.starts_with("run this command") || tl.starts_with("allow "))).then(|| t.to_owned())
+    })
+}
+
 /// True when the bottom of `screen` shows an incomplete approval or
 /// folder-trust dialog repaint (e.g. `Do you want to proceed?` + `❯ 1. Yes`
 /// before `No` finishes drawing) that failed full [`parse_approval`] /
