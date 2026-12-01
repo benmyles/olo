@@ -334,16 +334,7 @@ something nobody here has is in "Blocked", with what it waits for.
   8. [ ] **BUG-8: the command key's Shift in a terminal** (the entry
      under Not started: a design across app_server and the apps, every
      constraint it lists held; Codex reads it).
-  8g. [ ] **BUG-17: the agents service ends a running child on one
-     error at startup** (Codex Astra, BUG-1's takeover review, its 2 and
-     4's second half: `/var/tmp/olo-reviews/astra-22c4b85048/astra-review.md`):
-     reconciliation drops a still-listed session on a `session_not_found`
-     view and exits its children; `session.attach` returning that error
-     ends the child; the watcher's shortcuts take a generic `not_found`
-     from a data-ticket request as gone; a delayed negative presence
-     reading from before a move can exit a live child. The close path's
-     evidence rule (a validated session list; a superseded negative
-     reading verified again) applies to every lifecycle decision.
+  8g. [x] **BUG-17: the agents service ends a running child on one error at startup** (Codex Astra, BUG-1's takeover review, its 2 and 4's second half: `/var/tmp/olo-reviews/astra-22c4b85048/astra-review.md`). **Done 2026-12-01 (bundle 3).** An error's code ends no child now; only its tab seen to be gone does. Startup reconciliation: a `session_not_found` from a view, or from the attach after a good view, removes the session only where the list, read again, no longer holds it (`session_certainly_gone`); else its children stay and are retried. The watcher's two shortcuts (the attach's `session_not_found`, a stream error's `gone()`, which took a generic `not_found` from the data ticket) are gone: `anchor_presence` decides, which already had the rule. A negative presence reading is read once more before it is Gone (one asked before a move and answered after it ended a live child). Test: `a_running_child_outlives_an_error_that_proves_nothing` (a restart over a running child: its view refused, its attach refused, its watcher afterwards; and a session the list no longer holds, whose child ends).
   8h. [ ] **BUG-18: the agents service's session cache can be stale but
      called fresh** (the same review, its 3, 4 and 5; BUG-1 dropped a
      first guard for it): a first refresh missing an invalidation (no
@@ -366,23 +357,8 @@ something nobody here has is in "Blocked", with what it waits for.
      (`attach` / `attach_bytes`), Tracker's clippings and `save_new`. Each
      made with a no-replace move or an exclusive create (BUG-11's
      `olo_xdg::file::rename_new` and the like), a taken name passed over.
-  8d. [ ] **BUG-14: a partial creation reply can get an existing window
-     closed** (Codex Astra, BUG-1's second round, its 2b,
-     `/var/tmp/olo-reviews/astra-c568e87037/astra-review.md`): in
-     `crates/rex-link/src/agentd/ops.rs` (~2085), a `session.new_window`
-     reply with a window id and no block id is answered by closing that
-     window; a reply naming the lead's own window (or any window that
-     existed before) closes it. Never close a window that existed before
-     the request (the parent's, or any in the session's last view); when
-     ownership is unsure, report the id for recovery. Test: a malformed
-     reply naming the lead dispatches no close.
-  8d+. The same review's last note, with BUG-14: a start whose approval-list
-     file can't be neutralized calls rollback before registration and
-     discards the close-confirmation result; if Rex refuses and the window
-     survives, the warning promises a kept recovery id that no record
-     holds (`crates/rex-link/src/agentd/service.rs` ~4842, ~4853, ~4758).
-     Report the surviving window id; keep "kept live record" for callers
-     that keep one.
+  8d. [x] **BUG-14: a partial creation reply can get an existing window closed** (Codex Astra, BUG-1's second round, its 2b, `/var/tmp/olo-reviews/astra-c568e87037/astra-review.md`). **Done 2026-12-01 (bundle 3).** A `session.new_window` reply with a window id and no block id closes that window only where this request certainly made it: not the asker's tab, its parent's, a child's of the service, nor any the session's last view held; with no view to go by, nothing is closed. What was there before is named and left ("nothing was closed, and nothing started"). Test: `a_reply_naming_a_tab_that_was_there_closes_nothing` (the lead's tab, another tab of the session, and a new one, which is closed).
+  8d+. [x] The same review's last note, with BUG-14 (done 2026-12-01, bundle 3): a start whose approval-list file can't be neutralized, and whose tab then can't be closed again, said "kept live record for recovery" though that path keeps none. `rollback_close_tab` answers why the close failed and each caller says what is true: the two paths that keep a record say so, the two that keep none name the window and how to close it (`rex window close WINDOW`).
   8e. [ ] **BUG-15: Stop and Stop Tree from an old Activity menu can
      reach a replacement service** (Codex 5's second half, the same
      review): they take the host pin apart from the row's snapshot
