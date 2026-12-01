@@ -3125,6 +3125,11 @@ impl Terminal {
         }
     }
 
+    /// A window of it came to the front (`git::Watcher::front`).
+    pub(crate) fn git_front(&self) {
+        self.git.front();
+    }
+
     pub(crate) fn close_requested(&mut self, cx: &mut Cx, window: WindowId) {
         // The window's close box, or another program (app_server logs which).
         self.close_window_requested(cx, window, "app_server");

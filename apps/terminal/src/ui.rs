@@ -543,7 +543,12 @@ impl View for Shell {
         false
     }
 
-    fn window_activated(&mut self, _: bool, cx: &mut ShellCx) {
+    fn window_activated(&mut self, active: bool, cx: &mut ShellCx) {
+        // (Someone is looking: its branches' pull requests are asked
+        // about again where what is known is old. `git::Asking`.)
+        if active {
+            terminal().git_front();
+        }
         cx.invalidate();
     }
 

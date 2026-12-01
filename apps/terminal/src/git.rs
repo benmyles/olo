@@ -555,6 +555,29 @@ struct Seen {
     looked: Option<Instant>,
 }
 
+/// Files, each with when it was written and how long it is ([`tips`]).
+type Tips = Vec<(PathBuf, Option<(std::time::SystemTime, u64)>)>;
+
+/// A branch's own files in the repository whose shared folder is
+/// `common`, each with when it was written and how long it is (None:
+/// not there): its own ref, each remote's ref of that name, and the
+/// packed refs. A commit, a push or a fetch writes one of them.
+fn tips(common: &Path, branch: &str) -> Tips {
+    let mut files = vec![common.join("refs/heads").join(branch), common.join("packed-refs")];
+    if let Ok(remotes) = std::fs::read_dir(common.join("refs/remotes")) {
+        let mut each: Vec<PathBuf> = remotes.flatten().map(|e| e.path().join(branch)).collect();
+        each.sort();
+        files.extend(each);
+    }
+    files
+        .into_iter()
+        .map(|p| {
+            let at = std::fs::metadata(&p).ok().and_then(|m| Some((m.modified().ok()?, m.len())));
+            (p, at)
+        })
+        .collect()
+}
+
 /// Looks at the tabs it's given until they go: when a shell has printed
 /// (a `cd`, a `git switch`) or a repository's files it follows change
 /// (another program's commit or checkout), at most once a second;
@@ -564,6 +587,103 @@ struct Seen {
 pub struct Watcher {
     list: Tabs,
     nudge: Nudge,
+    asks: mpsc::Sender<Ask>,
+}
+
+/// What the `github` thread is told.
+pub enum Ask {
+    /// The branches the open tabs are on, where that changed.
+    Wanted(Vec<PrKey>),
+    /// A branch's own files changed: a commit, a push, a fetch.
+    Moved(PrKey),
+    /// A Terminal window came to the front: someone is looking.
+    Front,
+}
+
+/// When GitHub is asked about a branch. It tells nobody of a change, so
+/// some asking stays, but none at rest: a branch is asked about when a
+/// tab first shows it, when its own files change (a commit, a push, a
+/// fetch), and when a window comes to the front and what is known is
+/// older than `every`. Only a pull request whose checks are still going
+/// (or a branch that moved moments ago, whose checks haven't begun) is
+/// asked about again by the clock, every `every`, and only for
+/// [`WATCHED`] after someone last looked or something last moved.
+/// (It asked about every open tab's branch once a minute for as long as
+/// the tab sat there, shown or not: BUG-7.)
+#[derive(Default)]
+struct Asking {
+    wanted: Vec<PrKey>,
+    asked: HashMap<PrKey, Instant>,
+    /// Its checks were still going at the last answer.
+    going: std::collections::HashSet<PrKey>,
+    moved: HashMap<PrKey, Instant>,
+    looked: Option<Instant>,
+}
+
+/// How long after someone last looked, or a branch last moved, checks
+/// still going are asked about by the clock.
+const WATCHED: Duration = Duration::from_secs(15 * 60);
+/// How long after a branch moved its checks may not have begun yet.
+const SETTLING: Duration = Duration::from_secs(120);
+/// A branch that moves again (a push writes several files) isn't asked
+/// about more often than this.
+const MOVED_APART: Duration = Duration::from_secs(10);
+
+impl Asking {
+    /// What was told (None: the time [`Self::next`] gave has come), taken
+    /// in, and the branches to ask about now.
+    fn take(&mut self, ask: Option<Ask>, now: Instant, every: Duration) -> Vec<PrKey> {
+        let stale = |asked: &HashMap<PrKey, Instant>, k: &PrKey, apart: Duration| asked.get(k).is_none_or(|t| now.saturating_duration_since(*t) >= apart);
+        let out: Vec<PrKey> = match ask {
+            Some(Ask::Wanted(keys)) => {
+                self.wanted = keys;
+                let wanted = &self.wanted;
+                self.asked.retain(|k, _| wanted.contains(k));
+                self.going.retain(|k| wanted.contains(k));
+                self.moved.retain(|k, _| wanted.contains(k));
+                self.looked = Some(now);
+                self.wanted.iter().filter(|k| !self.asked.contains_key(*k)).cloned().collect()
+            }
+            Some(Ask::Moved(key)) => {
+                if !self.wanted.contains(&key) {
+                    return Vec::new();
+                }
+                self.looked = Some(now);
+                self.moved.insert(key.clone(), now);
+                if stale(&self.asked, &key, MOVED_APART) { vec![key] } else { Vec::new() }
+            }
+            Some(Ask::Front) => {
+                self.looked = Some(now);
+                self.wanted.iter().filter(|k| stale(&self.asked, k, every)).cloned().collect()
+            }
+            None => self.wanted.iter().filter(|k| self.by_the_clock(k, now) && stale(&self.asked, k, every)).cloned().collect(),
+        };
+        for k in &out {
+            self.asked.insert(k.clone(), now);
+        }
+        out
+    }
+
+    /// Whether `key` is one asked about again by the clock, now.
+    fn by_the_clock(&self, key: &PrKey, now: Instant) -> bool {
+        let watched = self.looked.is_some_and(|t| now.saturating_duration_since(t) < WATCHED);
+        let settling = self.moved.get(key).is_some_and(|t| now.saturating_duration_since(*t) < SETTLING);
+        watched && (settling || self.going.contains(key))
+    }
+
+    /// GitHub answered about `key`: whether its checks are still going.
+    fn answered(&mut self, key: &PrKey, going: bool) {
+        if going {
+            self.going.insert(key.clone());
+        } else {
+            self.going.remove(key);
+        }
+    }
+
+    /// When to wake with nothing told; None at rest.
+    fn next(&self, now: Instant, every: Duration) -> Option<Instant> {
+        self.wanted.iter().filter(|k| self.by_the_clock(k, now)).map(|k| self.asked.get(k).map_or(now, |t| *t + every)).min()
+    }
 }
 
 /// The tabs it looks at: each one's shell and its state.
@@ -581,36 +701,32 @@ impl Watcher {
         let list: Tabs = Arc::default();
         let nudge = Nudge::default();
         crate::session::on_output(nudge.clone());
-        let w = Watcher { list: list.clone(), nudge: nudge.clone() };
         // GitHub, on a thread of its own: a slow answer mustn't hold up
         // noticing a `cd`.
-        let (want_tx, want_rx) = mpsc::channel::<Vec<PrKey>>();
+        let (want_tx, want_rx) = mpsc::channel::<Ask>();
+        let w = Watcher { list: list.clone(), nudge: nudge.clone(), asks: want_tx.clone() };
         let pr_proxy = proxy.clone();
         let _ = std::thread::Builder::new().name("github".into()).spawn(move || {
-            let mut asked: HashMap<PrKey, Instant> = HashMap::new();
-            let mut wanted: Vec<PrKey> = Vec::new();
+            let mut asking = Asking::default();
             loop {
-                // Asleep until the branches wanted change or the next ask
-                // is due.
+                // Asleep until it is told something, or a branch asked
+                // about by the clock is due (`Asking`): at rest, for good.
                 let every = if token().is_some() { PR_EVERY } else { PR_EVERY_ANON };
-                let due = wanted.iter().map(|k| asked.get(k).map_or_else(Instant::now, |t| *t + every)).min();
-                let got = match due {
+                let got = match asking.next(Instant::now(), every) {
                     Some(t) => want_rx.recv_timeout(t.saturating_duration_since(Instant::now())),
                     None => want_rx.recv().map_err(|_| mpsc::RecvTimeoutError::Disconnected),
                 };
-                match got {
-                    Ok(keys) => wanted = keys,
-                    Err(mpsc::RecvTimeoutError::Timeout) => {}
+                let told = match got {
+                    Ok(ask) => Some(ask),
+                    Err(mpsc::RecvTimeoutError::Timeout) => None,
                     Err(mpsc::RecvTimeoutError::Disconnected) => return,
-                }
-                asked.retain(|k, _| wanted.contains(k));
-                for key in &wanted {
-                    if asked.get(key).is_some_and(|t| t.elapsed() < every) {
-                        continue;
-                    }
-                    asked.insert(key.clone(), Instant::now());
-                    match pull_request(key) {
-                        Ok(pr) => pr_proxy.send(Report::Pr(key.clone(), pr)),
+                };
+                for key in asking.take(told, Instant::now(), every) {
+                    match pull_request(&key) {
+                        Ok(pr) => {
+                            asking.answered(&key, pr.as_ref().is_some_and(|pr| pr.checks == Some(Checks::Pending)));
+                            pr_proxy.send(Report::Pr(key.clone(), pr));
+                        }
                         Err(e) => tracing::debug!("terminal: GitHub about {}/{} {}: {e}", key.owner, key.repo, key.branch),
                     }
                 }
@@ -618,6 +734,8 @@ impl Watcher {
         });
         let _ = std::thread::Builder::new().name("git".into()).spawn(move || {
             let mut last_wanted: Vec<PrKey> = Vec::new();
+            // Each wanted branch's own files as last seen (`tips`).
+            let mut tips_seen: HashMap<PrKey, Tips> = HashMap::new();
             // Each repository's worktrees as last told, by its main one.
             let mut trees: HashMap<PathBuf, Stamp> = HashMap::new();
             let mut seen: HashMap<u64, Seen> = HashMap::new();
@@ -681,9 +799,17 @@ impl Watcher {
                     if let Some(branch) = &r.branch
                         && let Some((head, _)) = r.github.first()
                     {
+                        // (Its own files, followed: a commit, a push or a
+                        // fetch writes one of them, and GitHub is asked then.)
+                        let tips = tips(&r.common, branch);
+                        followed.extend(tips.iter().map(|(p, _)| p.clone()));
                         for (owner, repo) in &r.github {
                             let key = PrKey { owner: owner.clone(), repo: repo.clone(), head: head.clone(), branch: branch.clone() };
                             if !wanted.contains(&key) {
+                                if tips_seen.get(&key).is_some_and(|seen| *seen != tips) && want_tx.send(Ask::Moved(key.clone())).is_err() {
+                                    return;
+                                }
+                                tips_seen.insert(key.clone(), tips.clone());
                                 wanted.push(key);
                             }
                         }
@@ -699,9 +825,10 @@ impl Watcher {
                         proxy.send(Report::Worktrees(main, list, names));
                     }
                 }
+                tips_seen.retain(|k, _| wanted.contains(k));
                 if wanted != last_wanted {
                     last_wanted = wanted.clone();
-                    if want_tx.send(wanted).is_err() {
+                    if want_tx.send(Ask::Wanted(wanted)).is_err() {
                         return;
                     }
                 }
@@ -711,6 +838,12 @@ impl Watcher {
             }
         });
         w
+    }
+
+    /// A Terminal window came to the front: what is known of its branches'
+    /// pull requests is asked again where it is old.
+    pub fn front(&self) {
+        let _ = self.asks.send(Ask::Front);
     }
 
     pub fn watch(&self, shell: u64, shared: &Arc<io::Shared>) {
@@ -725,6 +858,54 @@ impl Watcher {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// GitHub is asked about a branch when there is a reason to, and
+    /// never by the clock at rest: when a tab first shows it; when its own
+    /// files change; when a window comes to the front and what is known is
+    /// old. Only checks still going, or a branch just moved, are asked
+    /// about again as time passes, and only for a while after someone
+    /// looked. (Each open tab's branch was asked about once a minute for
+    /// as long as it sat there: BUG-7.)
+    #[test]
+    fn github_is_asked_when_something_changed_and_never_at_rest() {
+        let key = |branch: &str| PrKey { owner: "o".into(), repo: "r".into(), head: "o".into(), branch: branch.into() };
+        let (main, topic) = (key("main"), key("topic"));
+        let every = Duration::from_secs(60);
+        let t0 = Instant::now();
+        let at = |secs: u64| t0 + Duration::from_secs(secs);
+        let mut a = Asking::default();
+        assert_eq!(a.take(Some(Ask::Wanted(vec![main.clone(), topic.clone()])), at(0), every), [main.clone(), topic.clone()], "first shown: asked at once");
+        a.answered(&main, false);
+        a.answered(&topic, false);
+        // At rest: no time to wake at, however long it sits.
+        assert_eq!(a.next(at(1), every), None);
+        assert_eq!(a.take(None, at(3600), every), Vec::<PrKey>::new());
+        // The window comes to the front: asked again only where it is old.
+        assert_eq!(a.take(Some(Ask::Front), at(3630), every), [main.clone(), topic.clone()]);
+        assert_eq!(a.take(Some(Ask::Front), at(3640), every), Vec::<PrKey>::new(), "ten seconds on: nothing");
+        a.answered(&main, false);
+        a.answered(&topic, false);
+        assert_eq!(a.next(at(3641), every), None);
+        // A push to topic: asked at once (once, for the several files a push writes), and again
+        // by the clock while its checks may not have begun, then while they are going.
+        assert_eq!(a.take(Some(Ask::Moved(topic.clone())), at(4000), every), [topic.clone()]);
+        assert_eq!(a.take(Some(Ask::Moved(topic.clone())), at(4001), every), Vec::<PrKey>::new());
+        a.answered(&topic, false);
+        assert_eq!(a.next(at(4002), every), Some(at(4060)), "its checks may not have begun");
+        assert_eq!(a.take(None, at(4060), every), [topic.clone()]);
+        a.answered(&topic, true);
+        assert_eq!(a.take(None, at(4120), every), [topic.clone()], "still going: asked again; main, at rest, is not");
+        // They finish: back to rest.
+        a.answered(&topic, false);
+        assert_eq!(a.next(at(4200), every), None);
+        // Checks left going with nobody looking are let be after a while.
+        a.answered(&topic, true);
+        assert!(a.next(at(4200), every).is_some());
+        assert_eq!(a.next(at(4000 + WATCHED.as_secs() + 1), every), None);
+        // A tab's branch gone: nothing more of it.
+        assert_eq!(a.take(Some(Ask::Wanted(vec![main.clone()])), at(9000), every), Vec::<PrKey>::new());
+        assert_eq!(a.take(Some(Ask::Moved(topic.clone())), at(9001), every), Vec::<PrKey>::new());
+    }
 
     #[test]
     fn remotes() {
