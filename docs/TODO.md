@@ -275,19 +275,7 @@ something nobody here has is in "Blocked", with what it waits for.
      rule out (trace a drop on CPU 2; keep-core off or another core). A
      CUDA/encode load during a catcher run is still owed by Ben.
   3. [ ] **QA-001-004: Tracker, from QA's first walk** (below, 9).
-  3a. [ ] **QA-P: Preferences, from QA's pass on 659581e56** (2026-11-30;
-     files in `/var/tmp/olo-pair/qa/findings/`): 005 Keyboard ▸ Shortcuts
-     still says "^⌥F was taken from “Center third”" after Revert gave it
-     its keys back; 006 Date & Time ▸ Clock's "Show the day of the week"
-     never reaches Deskbar (Deskbar drops it on purpose: its date line
-     names the day) and the panel's "Deskbar shows: Mon 6:42 AM" isn't
-     what Deskbar shows: the setting does what it says or goes, and the
-     preview shows what Deskbar does; 007 Backup ▸ Export's status line
-     is drawn on a bare canvas, not in the agent tree; 009 Default Apps ▸
-     Your Own Kinds' Add Kind is live with empty fields and does nothing;
-     013 Default Apps' note breaks its second line early; 014 panel
-     windows titled two ways ("Keyboard" but "Rex Preferences",
-     "Terminal Preferences", …), and two of Default Apps' notes reworded.
+  3a. [~] **QA-P: Preferences, from QA's pass on 659581e56** (2026-11-30; files in `/var/tmp/olo-pair/qa/findings/`). **Done 2026-12-01 (bundle 8):** 005, Keyboard ▸ Shortcuts' "… was taken from …" is said only while the shortcuts stand as that change left them (after Revert or Defaults it was still said); 006, "Show the day of the week" is gone from Date & Time ▸ Clock (Deskbar never followed it: its date line names the day) and "Deskbar shows:" is Deskbar's own date and time (`ClockSettings::date`, which Deskbar uses too); 007, Backup ▸ Export's status line is the kit's text, in the tree (and its apostrophe the panel's); 009, Add Kind is greyed until there is a name and an extension. **Closed, as meant:** 014's titles: a panel named for an app is "… Preferences" so its tab is told from the app's own window (decided 2026-11-24; `Panel::window_title`). **Left:** 013, Default Apps' note breaks before "with" (the menu path is one unbreakable run, `words::menu_path`, and the wrapper takes the word before it down with it: the kit's line breaker to read, not the note's words); 014's two notes' wording ("An extension another kind had is this one's now."; "Tracker's Open With ▸ offers these …"), each a change in thirteen catalogs.
   3b. [ ] **QA-R: Rex, from QA's pass on 659581e56**: 008 in Activity,
      about a second after a screen row's right-click, its tooltip is
      drawn over the open menu, hiding "Show Screen" (seen three times);
