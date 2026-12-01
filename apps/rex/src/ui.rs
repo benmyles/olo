@@ -6463,70 +6463,75 @@ impl RexWindow {
                             cx.msg_with(move |_: &()| WinMsg::FocusBlock(bk_jump.clone())),
                             cx.msg_with(move |_: &()| WinMsg::ToggleActivityFold(bk_fold.clone())),
                         )
-                        .on_mouse_down(MouseButton::Right, move |e, cx| {
-                            let bk = bk_menu.clone();
-                            let title = row_title.clone();
-                            let running_for_menu = running_kids.clone();
-                            let fold_word = fold_label(has_sub_children, has_own_screens, expanded);
-                            let mut menu = agent_row_menu("row", viewing_tr, &row_help, tracker_pin.is_some(), fold_word);
-                            if has_sub_children {
-                                let stop_label = stop_children_label(&running_for_menu);
-                                menu = menu.separator().item(stop_label, "row.stop_all").enabled(!running_for_menu.is_empty());
+                        .on_mouse_down(MouseButton::Right, {
+                            let pressed_tip = parent_tip_key.clone();
+                            move |e, cx| {
+                                // (As a screen's row: its tip away while its menu is open.)
+                                olo_kit::tip::pressed(cx, pressed_tip.clone());
+                                let bk = bk_menu.clone();
+                                let title = row_title.clone();
+                                let running_for_menu = running_kids.clone();
+                                let fold_word = fold_label(has_sub_children, has_own_screens, expanded);
+                                let mut menu = agent_row_menu("row", viewing_tr, &row_help, tracker_pin.is_some(), fold_word);
+                                if has_sub_children {
+                                    let stop_label = stop_children_label(&running_for_menu);
+                                    menu = menu.separator().item(stop_label, "row.stop_all").enabled(!running_for_menu.is_empty());
+                                }
+                                menu::resolve(std::slice::from_mut(&mut menu), true);
+                                if let Some(slot) = wins().map.get(&win_id) {
+                                    slot.handle.messenger().send(WinMsg::SetContextMenuRow(Some(parent_menu_key.clone())));
+                                }
+                                let menu_at = row_menu_at(cx.listener_bounds(), e.position);
+                                menu::context_menu_then(
+                                    cx,
+                                    menu,
+                                    menu_at,
+                                    move |cmd, _| match cmd {
+                                        "row.transcript" => {
+                                            if let Some(slot) = wins().map.get(&win_id) {
+                                                slot.handle.messenger().send(WinMsg::OpenPaneTranscript(bk.clone(), title.clone()));
+                                            }
+                                        }
+                                        "row.terminal" => {
+                                            if let Some(slot) = wins().map.get(&win_id) {
+                                                slot.handle.messenger().send(WinMsg::FocusBlock(bk.clone()));
+                                            }
+                                        }
+                                        "row.open_in_tracker" if tracker_pin.is_some() => {
+                                            open_block_in_tracker(the_hub(), &bk, crate::hub::HostPin::MustMatch(tracker_pin));
+                                        }
+                                        "row.copy_ref" => copy_agent_reference(win_id, &bk, &title),
+                                        "row.keep_going" => {
+                                            the_hub().set_help(&bk, |h| h.keep_going = !h.keep_going);
+                                        }
+                                        "row.auto_approve" => {
+                                            toggle_auto_approve(the_hub(), &bk, &title);
+                                        }
+                                        "row.toggle_fold" => {
+                                            if let Some(slot) = wins().map.get(&win_id) {
+                                                slot.handle.messenger().send(WinMsg::ToggleActivityFold(bk.clone()));
+                                            }
+                                        }
+                                        "row.stop_all" if !running_for_menu.is_empty() => {
+                                            if let Some(slot) = wins().map.get(&win_id) {
+                                                slot.handle.messenger().send(WinMsg::ConfirmStopSubagents {
+                                                    host_key: bk.host_key.clone(),
+                                                    host_pin,
+                                                    session_id: bk.session_id.clone(),
+                                                    children: running_for_menu.clone(),
+                                                });
+                                            }
+                                        }
+                                        _ => {}
+                                    },
+                                    move |_| {
+                                        if let Some(slot) = wins().map.get(&win_id) {
+                                            slot.handle.messenger().send(WinMsg::SetContextMenuRow(None));
+                                        }
+                                    },
+                                );
+                                cx.stop_propagation();
                             }
-                            menu::resolve(std::slice::from_mut(&mut menu), true);
-                            if let Some(slot) = wins().map.get(&win_id) {
-                                slot.handle.messenger().send(WinMsg::SetContextMenuRow(Some(parent_menu_key.clone())));
-                            }
-                            let menu_at = row_menu_at(cx.listener_bounds(), e.position);
-                            menu::context_menu_then(
-                                cx,
-                                menu,
-                                menu_at,
-                                move |cmd, _| match cmd {
-                                    "row.transcript" => {
-                                        if let Some(slot) = wins().map.get(&win_id) {
-                                            slot.handle.messenger().send(WinMsg::OpenPaneTranscript(bk.clone(), title.clone()));
-                                        }
-                                    }
-                                    "row.terminal" => {
-                                        if let Some(slot) = wins().map.get(&win_id) {
-                                            slot.handle.messenger().send(WinMsg::FocusBlock(bk.clone()));
-                                        }
-                                    }
-                                    "row.open_in_tracker" if tracker_pin.is_some() => {
-                                        open_block_in_tracker(the_hub(), &bk, crate::hub::HostPin::MustMatch(tracker_pin));
-                                    }
-                                    "row.copy_ref" => copy_agent_reference(win_id, &bk, &title),
-                                    "row.keep_going" => {
-                                        the_hub().set_help(&bk, |h| h.keep_going = !h.keep_going);
-                                    }
-                                    "row.auto_approve" => {
-                                        toggle_auto_approve(the_hub(), &bk, &title);
-                                    }
-                                    "row.toggle_fold" => {
-                                        if let Some(slot) = wins().map.get(&win_id) {
-                                            slot.handle.messenger().send(WinMsg::ToggleActivityFold(bk.clone()));
-                                        }
-                                    }
-                                    "row.stop_all" if !running_for_menu.is_empty() => {
-                                        if let Some(slot) = wins().map.get(&win_id) {
-                                            slot.handle.messenger().send(WinMsg::ConfirmStopSubagents {
-                                                host_key: bk.host_key.clone(),
-                                                host_pin,
-                                                session_id: bk.session_id.clone(),
-                                                children: running_for_menu.clone(),
-                                            });
-                                        }
-                                    }
-                                    _ => {}
-                                },
-                                move |_| {
-                                    if let Some(slot) = wins().map.get(&win_id) {
-                                        slot.handle.messenger().send(WinMsg::SetContextMenuRow(None));
-                                    }
-                                },
-                            );
-                            cx.stop_propagation();
                         }),
                         parent_tip_key,
                         parent_tip_text,
@@ -6612,31 +6617,35 @@ impl RexWindow {
                                     cx.msg_with(move |_: &()| WinMsg::FocusBlock(child_bk_click.clone())),
                                     cx.msg_with(move |_: &()| WinMsg::ToggleActivityFold(child_bk_fold.clone())),
                                 )
-                                .on_mouse_down(MouseButton::Right, move |e, cx| {
-                                    let fold_word = fold_label(child_has_sub_kids, child_has_screens, child_expanded);
-                                    let (mut menu, close_tab) = activity_child_menu(the_hub(), &menu_row, viewing_child_tr, tracker_pin.is_some(), fold_word, child_has_sub_kids);
-                                    menu::resolve(std::slice::from_mut(&mut menu), true);
-                                    if let Some(slot) = wins().map.get(&win_id) {
-                                        slot.handle.messenger().send(WinMsg::SetContextMenuRow(Some(sub_menu_key.clone())));
+                                .on_mouse_down(MouseButton::Right, {
+                                    let pressed_tip = tip_key.clone();
+                                    move |e, cx| {
+                                        olo_kit::tip::pressed(cx, pressed_tip.clone());
+                                        let fold_word = fold_label(child_has_sub_kids, child_has_screens, child_expanded);
+                                        let (mut menu, close_tab) = activity_child_menu(the_hub(), &menu_row, viewing_child_tr, tracker_pin.is_some(), fold_word, child_has_sub_kids);
+                                        menu::resolve(std::slice::from_mut(&mut menu), true);
+                                        if let Some(slot) = wins().map.get(&win_id) {
+                                            slot.handle.messenger().send(WinMsg::SetContextMenuRow(Some(sub_menu_key.clone())));
+                                        }
+                                        let menu_at = row_menu_at(cx.listener_bounds(), e.position);
+                                        // (Astra #1: the host pin and the row's snapshot are the ones
+                                        // captured when the row was drawn, never a replacement's.)
+                                        let choice = ActivityChildCommand::for_row(&menu_row, close_tab, host_pin, tracker_pin, win_id);
+                                        menu::context_menu_then(
+                                            cx,
+                                            menu,
+                                            menu_at,
+                                            move |cmd, _| {
+                                                choice.run(the_hub(), cmd);
+                                            },
+                                            move |_| {
+                                                if let Some(slot) = wins().map.get(&win_id) {
+                                                    slot.handle.messenger().send(WinMsg::SetContextMenuRow(None));
+                                                }
+                                            },
+                                        );
+                                        cx.stop_propagation();
                                     }
-                                    let menu_at = row_menu_at(cx.listener_bounds(), e.position);
-                                    // (Astra #1: the host pin and the row's snapshot are the ones
-                                    // captured when the row was drawn, never a replacement's.)
-                                    let choice = ActivityChildCommand::for_row(&menu_row, close_tab, host_pin, tracker_pin, win_id);
-                                    menu::context_menu_then(
-                                        cx,
-                                        menu,
-                                        menu_at,
-                                        move |cmd, _| {
-                                            choice.run(the_hub(), cmd);
-                                        },
-                                        move |_| {
-                                            if let Some(slot) = wins().map.get(&win_id) {
-                                                slot.handle.messenger().send(WinMsg::SetContextMenuRow(None));
-                                            }
-                                        },
-                                    );
-                                    cx.stop_propagation();
                                 }),
                                 tip_key,
                                 tip_text,
@@ -11802,7 +11811,13 @@ fn render_activity_screen_row_with_menu(
             open_cb(&(), cx);
         }
     });
+    let pressed_tip = tip_key.clone();
     let row = activity_row_element(look, node, None, menu_row_key.clone(), on_click).on_mouse_down(MouseButton::Right, move |e, cx| {
+        // (Its tip goes, and stays away while its menu is open: this
+        // press goes no further up, so the tip's own handler round the
+        // row never hears of it, and a second on, the tip was drawn over
+        // the menu's first item. QA 008.)
+        olo_kit::tip::pressed(cx, pressed_tip.clone());
         let item = item_menu.clone();
         let can_ctrl = item.can_take_control_from_menu().is_ok();
         let can_stop = item.can_stop_from_menu().is_ok();

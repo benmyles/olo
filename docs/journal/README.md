@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-01
 
+### Olo Rex Client: a row's tip stays away while its menu is open
+
+*13:11* — QA 008: a second after a right-click the row's tip was drawn over its menu's first item. Left and middle: a screen's row and an agent's, three seconds after the right-click; right: the tip still comes when the pointer rests.
+
+![Olo Rex Client: a row's tip stays away while its menu is open](2026-12-01/131125-olo-rex-client-a-row-s-tip-stays-away-while-its-.png)
+
 ### Tracker: the Trash window says Trash
 
 *13:04* — QA 001: its path field said ~/.local/share/Trash/files.
