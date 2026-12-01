@@ -5770,5 +5770,11 @@
   "title": "Olo Rex Client: a row's tip stays away while its menu is open",
   "caption": "QA 008: a second after a right-click the row's tip was drawn over its menu's first item. Left and middle: a screen's row and an agent's, three seconds after the right-click; right: the tip still comes when the pointer rests.",
   "image": "2026-12-01/131125-olo-rex-client-a-row-s-tip-stays-away-while-its-.png"
+ },
+ {
+  "time": "2026-12-01T13:14:00",
+  "title": "Olo Rex Client Preferences: Hosts starts where General's boxes do",
+  "caption": "QA 011: the Hosts tab's list and fields sat a box's inset further in than General's boxes, so the contents jumped inward between the tabs.",
+  "image": "2026-12-01/131400-olo-rex-client-preferences-hosts-starts-where-ge.png"
  }
 ]

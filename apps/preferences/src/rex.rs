@@ -268,10 +268,13 @@ fn hosts(ui: &mut Ui, st: &mut State) {
     });
     let picker = div().flex().flex_col().gap(px(m::STACK)).children(picker);
     let details = div().flex().flex_col().gap(px(m::STACK)).children(details);
+    // (As far in from the tab's frame as General's boxes are: a box's inset
+    // more on each side, with no box round it, the tab's contents jumped
+    // inward on the way from General. QA 011.)
     if wide {
-        ui.add(div().flex_1().flex().flex_row().gap(px(m::SECTION)).px(px(m::BOX_INSET)).pt(px(m::BOX_INSET)).child(picker.w(px(240.0)).flex_shrink_0()).child(details.flex_1().min_w_0()));
+        ui.add(div().flex_1().flex().flex_row().gap(px(m::SECTION)).pt(px(m::BOX_INSET)).child(picker.w(px(240.0)).flex_shrink_0()).child(details.flex_1().min_w_0()));
     } else {
-        ui.add(div().flex().flex_col().gap(px(m::STACK)).px(px(m::BOX_INSET)).pt(px(m::BOX_INSET)).child(picker).child(details));
+        ui.add(div().flex().flex_col().gap(px(m::STACK)).pt(px(m::BOX_INSET)).child(picker).child(details));
     }
 }
 
