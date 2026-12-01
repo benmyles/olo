@@ -111,6 +111,51 @@ something nobody here has is in "Blocked", with what it waits for.
      shared CA); Backup's exclusions kept for old archives; Rex moves;
      docs and words. Spec-first with Astra again (the wire part shrinks to
      nothing once POOL-HOST is in).
+  1a059. [~] **MSG-1: a message to any agent by its reference** (2026-12-01, bundle 2: `olo agent tell REFERENCE TEXT` is in, for any agent on this host's Rex server, typed as a checked paste and Return with an answer that says whether it arrived; left: an agent on another host, an inbox for what can't be delivered now, Send Message… in Activity's menu, Codex's app server and Claude's inbox as quieter ways in) (Ben,
+     2026-12-01, named, ahead of the remaining bugs' later bundles: "we
+     need an olo native way to send messages to agents based on the agent
+     ref from right click"; and the jato agent, the same day: "a copied
+     rex-agent reference identifies the exact agent, but it does not tell
+     the sender how to deliver a message or whether it arrived … ideally
+     one command with an acknowledgement and a usable fallback"). Today a
+     reference from Activity's Copy Reference
+     (`rex-agent://HOST/block:ID?name=NAME`) can't be written to: Codex
+     sessions need `tools/dev/codex-say` and their session id, Claude
+     sessions their own cross-session tool, `olo agent send` only reaches
+     one's own children, and nothing says whether a message arrived. One
+     feature bundle, spec first:
+     - **One command**: `olo agent tell REFERENCE (TEXT | --file F)
+       [--later] [--reply-to REFERENCE]`, for any agent the person's Rex
+       can see, on this host or another; and the same from Rex (a row's
+       menu in Activity: Send Message…).
+     - **It resolves the reference to what runs in that pane** and
+       delivers the way that program takes input reliably: a child of the
+       agents service by the service's checked send; Codex by its app
+       server (`turn/steer` into a working turn, `turn/start` at rest, the
+       queue for `--later`: what `codex-say` does); Claude Code by its
+       session's inbox; any other program by a checked paste and Enter
+       (the field seen clear), never a blind type.
+     - **It says what happened**, as a person and as JSON: delivered and
+       in its record, queued until its turn ends, held for its person's
+       approval, or not delivered and why (no such pane, the host not
+       connected, a program that takes no input). Exit status to match.
+     - **A fallback that always works**: where it can't be delivered now,
+       it is kept in an inbox of that pane's (the agents service's, on
+       its host) that the agent is shown at its next turn and can read
+       (`olo agent inbox`), so nothing is lost and nothing is typed into
+       a pane mid-work.
+     - **The receiver knows who wrote and can answer**: the message
+       carries the sender's own reference and name; `--reply-to` (the
+       sender's by default) is what an answer goes to with the same
+       command.
+     - **The person stays in charge**: only for panes of their own Rex;
+       each message is in Activity (who, to whom, when), and a pane can be
+       set to hold messages for approval or refuse them.
+     The `olo-rex-bridge` skill, `olo agent --help`, HACKING and the Olo
+     Book say it; `codex-say` becomes its Codex half.
+  1a0591. [~] **BUG-43** Rex's tab strip fills with tabs agents made. **(a) done 2026-12-01, bundle 2:** a tab with nothing left running in it closes by itself (`close_tab_if_ended`: on the program's exit, on a dead tab found as the app connects, and as the person leaves one they were looking at; never a child of the agents service). **(b) to do:** a tab a program made that still runs (Ben's "Pair dev", a dev server an agent started with `rex run`) is a background tab: out of the strip, listed in Activity under the agent it belongs to, by its block's label, one click to open it as a tab. Rex's server doesn't say who made a window (`window ls --json`: label, focused block, layers; a block: label, creator plugin, flavor, host): find a reliable signal first (the `rex` command's caller, an event at creation, or Olo's own `olo` wrapper recording it) rather than guess from the folder.
+  1a05915. [x] **BUG-44** (done 2026-12-01, bundle 2): a stopped screen isn't listed in Activity, under its agent or alone; it is in Agent Screens.
+  1a0592. [x] **NAME-1** (done 2026-12-01, bundle 2; Ben: "rename the user visible name of \"Rex\" app everywhere to be \"Olo Rex Client\""): the app's name wherever a person reads it — window, menu, Deskbar, alerts, notifications, Preferences, Passwords, the palette, 34 catalog entries in 13 languages, README, website, manual — with the rule in HACKING ("Olo Rex Client (apps/rex…)"). Rex's own things keep their name; so do `olo-rex`, `olo.rex`, Downloads ▸ Rex and the marker in a host's shell files.
   1a06. [ ] **BUG-37: Supervisor's look can stall for minutes behind one
      process** (DEVLOOP-1's measurements,
      `/var/tmp/olo-pair/builder/DEVLOOP-1-phase1.md`): `tick()` runs on its
@@ -169,22 +214,7 @@ something nobody here has is in "Blocked", with what it waits for.
      link: Codex's read of BUG-29, its 8), a real child and
      grandchild, every request recorded in order (with 21a to 21d).
   1b05. [x] **BUG-32 (done 2026-12-01, bundle 1)**: Tracker's Undo keeps a step it couldn't do (QA 020), names the item it takes back, records a move that happened but left part of its source and says it plainly (QA 021), and drops steps the emptied Trash ended (QA 023).
-  1b1. [ ] **BUG-30: the Trash can't say where an item came from** (QA
-     finding 018 on BUG-11's landing,
-     `/var/tmp/olo-pair/qa/findings/018-trash-items-dont-say-where-from.md`):
-     with BUG-11 every repeated name is kept, numbered ("shots", "shots
-     2", …), and nothing in the Trash tells them apart before Restore:
-     List View's columns are Name, Size, Modified, Kind; Get Info says
-     "Where: ~/.local/share/Trash/files"; the preview pane says size and
-     dates. Each record has `Path=` and `DeletionDate=`. In the Trash:
-     Get Info and the preview say where it was and when it was deleted,
-     and List View has those two columns (as Files does in its Trash),
-     read from the records once, as the window lists them.
-     With it, QA 022 (`/var/tmp/olo-pair/qa/findings/022-todo-list-in-trash-as-list-id.md`):
-     a deleted To-Do list shows in the Trash as "list-fdad417c", not
-     "Groceries" (Restore works). The Trash helper takes a name apart from
-     the origin: To-Do trashes a list under its title (made one safe name),
-     its record still pointing at the list's folder.
+  1b1. [ ] **BUG-30: the Trash can't say where an item came from, what is left** (QA 018, 022): done 2026-12-01 (bundle 2): Get Info says where it came from and when it was deleted. Left: the preview pane, List View's two columns in the Trash (read from the records once, as the window lists them), and QA 022 (a deleted To-Do list shows as "list-fdad417c": trash it under its title, its record still pointing at the list's folder).
   1b2. [x] **BUG-31 (done 2026-12-01, bundle 1)**: a move's progress counts what was chosen and knows its bytes before it starts (QA 019). BUG-27's note (a mixed Rex/local Move counts a local copy's bytes twice) stays with BUG-27.
   1b25. [x] **BUG-35 (done 2026-12-01, bundle 1)**: an item moved into the folder it is already in is left as it is (QA 025).
   1b3. [x] **BUG-33 (done 2026-12-01, bundle 1)**: long names are cut in the middle in List and Column View (QA 024).
@@ -401,14 +431,7 @@ something nobody here has is in "Blocked", with what it waits for.
      home; two emptyings at once take each other's stage (and any
      `.emptying…` name counts as one); a long name's put-back record name
      can be too long.
-  8l. [ ] **BUG-23: Tracker's cross-volume move deletes source children it
-     never copied, and a FIFO hangs it** (the same review, 8's second half
-     and its table; before BUG-11): `remove(from)` reads the source again
-     after the copy, so a child a sync client added meanwhile is deleted
-     uncopied; a named pipe in a folder reaches `File::open` with no
-     writer, which Stop can't wake. Remove only what was copied and still
-     matches; refuse (or recreate) entry types it can't copy before
-     opening them.
+  8l. [x] **BUG-23 (done 2026-12-01, bundle 2)**: a named pipe in a folder is made again in the copy, never opened; a socket or device is refused by name. (Its other half, source children added during the copy, was closed by BUG-11's manifest.)
   8m. [ ] **BUG-24: Restore and Undo trust a Trash name that can be
      reused** (the same review, its 9; before BUG-11): two restorers of
      one item can take a new Delete's entry that reused the slot (and
@@ -416,19 +439,8 @@ something nobody here has is in "Blocked", with what it waits for.
      Trash and a reuse renames an unrelated item into its list root
      before reading the record. One restore that claims the payload and
      its record together; Undo carries the entry's identity from Delete.
-  8n. [ ] **BUG-25: the Trash after a power cut** (the same review, its
-     10): a record written and closed may not be on disk when the move is;
-     a cross-volume move removes the source before the copy is synced; a
-     crash just after a reservation leaves a record that takes a name on
-     every retry. Sync the record and its folder before the move, the copy
-     before the source goes; reconcile stale reservations when no writer
-     is active.
-  8o. [ ] **BUG-26: a name that isn't UTF-8 changes on Put Back, and
-     Screenshot's Undo puts back on its UI thread** (the same review's
-     table; before BUG-11): names go through `to_string_lossy`, so a byte
-     `0xff` comes back as U+FFFD at a different path; carry `OsStr`
-     through. `apps/screenshot/src/library.rs` ~270/~330 calls `put_back`
-     on the UI thread (the responsiveness rule): to a worker.
+  8n. [ ] **BUG-25: the Trash after a power cut, what is left**: done 2026-12-01 (bundle 2): the record written through before the move, the copy synced (`syncfs`) before the source goes. Left: a crash just after a reservation leaves a record that takes a name on every retry; reconcile stale reservations when no writer is active (needs the lock the Trash's writers share with emptying: with BUG-22).
+  8o. [x] **BUG-26 (done 2026-12-01, bundle 2)**: names are carried as bytes through the Trash's helpers; Screenshot's Undo puts back on a worker.
   8p. [ ] **BUG-27: Tracker's staged copy, hardened against a process
      renaming it** (Codex Astra's last read of BUG-11, `/var/tmp/olo-reviews/astra-a35d774524/astra-review.md`, its 1, 2, 9
      and 10): the stage is published through the claim's descriptor, but
@@ -442,14 +454,7 @@ something nobody here has is in "Blocked", with what it waits for.
      before writing. With them: a mixed Move counts a local copy's bytes
      twice; the partial-removal error doesn't say when the record can no
      longer be trusted.
-  8q. [ ] **BUG-28: a folder with hard links, moved across volumes, says
-     its source "couldn't all be removed"** (the same read, its 6):
-     `LocalSourceManifest`'s check compares each leaf's ctime, and
-     unlinking one name of an inode changes the other name's ctime, so the
-     second name reads as changed by someone else; the destination is
-     whole and the data safe, but the person is told of a partial failure.
-     Group a manifest's leaves by device and inode and account for the
-     worker's own unlinks, keeping the check for outside changes.
+  8q. [x] **BUG-28 (done 2026-12-01, bundle 2)**: letting go of a source with hard links accounts for the worker's own unlinks.
   8r. [ ] **BUG-34: an older Rex re-extracting its helper can take the
      local agents service back from a newer one** (Codex's read of BUG-29,
      `/var/tmp/olo-reviews/astra-33b725b539/astra-review.md`, its 2): the
