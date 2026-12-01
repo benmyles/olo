@@ -4,9 +4,13 @@
 //! Screens; moving across volumes is the caller's (Tracker's, with progress).
 
 use std::{
+    ffi::{OsStr, OsString},
     fs::{self, File, OpenOptions},
     io::{self, Read as _, Write as _},
-    os::unix::fs::{MetadataExt as _, OpenOptionsExt as _},
+    os::unix::{
+        ffi::{OsStrExt as _, OsStringExt as _},
+        fs::{MetadataExt as _, OpenOptionsExt as _},
+    },
     path::{Path, PathBuf},
 };
 
@@ -36,15 +40,16 @@ pub fn trash_is_empty() -> bool {
 /// reservation: make it with something that itself refuses a name that is
 /// there (`fs::create_dir`, `OpenOptions::new().create_new(true)`,
 /// [`rename_new`]), and take the next if it is taken meanwhile.
-pub fn unique(dir: &Path, name: &str) -> PathBuf {
+pub fn unique(dir: &Path, name: impl AsRef<OsStr>) -> PathBuf {
+    let name = name.as_ref();
     let p = dir.join(name);
     if !p.exists() && fs::symlink_metadata(&p).is_err() {
         return p;
     }
-    let (stem, ext) = split(name);
+    let (stem, ext) = split(name.as_bytes());
     // Numbering starts at 2: "New Folder", "New Folder 2", …
     for i in 2.. {
-        let p = dir.join(format!("{stem} {i}{ext}"));
+        let p = dir.join(OsString::from_vec([stem, format!(" {i}").as_bytes(), ext].concat()));
         if fs::symlink_metadata(&p).is_err() {
             return p;
         }
@@ -53,26 +58,31 @@ pub fn unique(dir: &Path, name: &str) -> PathBuf {
 }
 
 /// A name in two, its ending kept: "notes.txt" → ("notes", ".txt");
-/// "Makefile" and ".bashrc" have no ending.
-fn split(name: &str) -> (String, String) {
-    match name.rsplit_once('.') {
-        Some((stem, ext)) if !stem.is_empty() => (stem.to_owned(), format!(".{ext}")),
-        _ => (name.to_owned(), String::new()),
+/// "Makefile" and ".bashrc" have no ending. By its bytes, as they are: a
+/// name that isn't UTF-8 keeps every one of them (told as text it came back
+/// with U+FFFD in it, at another path: BUG-26).
+fn split(name: &[u8]) -> (&[u8], &[u8]) {
+    match name.iter().rposition(|&b| b == b'.') {
+        Some(dot) if dot > 0 => name.split_at(dot),
+        _ => (name, &[]),
     }
 }
 
 /// What a path is called: its file name, or "" (a path with none).
-fn leaf(p: &Path) -> String {
-    p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
+fn leaf(p: &Path) -> &OsStr {
+    p.file_name().unwrap_or_default()
 }
 
-/// `s` cut to `most` bytes at most, on a character's edge.
-fn clamp_on_char(s: &str, most: usize) -> &str {
+/// `s` cut to `most` bytes at most, on a character's edge where it is
+/// UTF-8 (never in the middle of one; bytes that aren't are cut where they
+/// stand).
+fn clamp_on_char(s: &[u8], most: usize) -> &[u8] {
     if s.len() <= most {
         return s;
     }
     let mut end = most;
-    while !s.is_char_boundary(end) {
+    // (A UTF-8 character's later bytes are 10xxxxxx, three of them at most.)
+    while end > 0 && most - end < 3 && s[end] & 0xC0 == 0x80 {
         end -= 1;
     }
     &s[..end]
@@ -82,7 +92,8 @@ fn clamp_on_char(s: &str, most: usize) -> &str {
 /// short on a character's edge so that the whole is `most` bytes at most, its
 /// ending kept where it fits (a name whose ending alone is too long is cut
 /// whole, the ending being part of the name then).
-fn numbered(name: &str, n: u32, most: usize) -> String {
+fn numbered(name: &OsStr, n: u32, most: usize) -> OsString {
+    let name = name.as_bytes();
     let suffix = if n == 1 { String::new() } else { format!(" {n}") };
     let room = most.saturating_sub(suffix.len());
     let (stem, ext) = split(name);
@@ -91,15 +102,17 @@ fn numbered(name: &str, n: u32, most: usize) -> String {
     // first one, "é." — is cut whole, and never starts with the dot of a hidden
     // one.)
     let stem_room = room.saturating_sub(ext.len());
-    let (stem, kept) = if ext.len() < room && !clamp_on_char(&stem, stem_room).is_empty() { (stem.as_str(), ext.as_str()) } else { (name, "") };
-    format!("{}{suffix}{kept}", clamp_on_char(stem, room - kept.len()))
+    let (stem, kept): (&[u8], &[u8]) = if ext.len() < room && !clamp_on_char(stem, stem_room).is_empty() { (stem, ext) } else { (name, &[]) };
+    OsString::from_vec([clamp_on_char(stem, room - kept.len()), suffix.as_bytes(), kept].concat())
 }
 
 /// `name` as one file name, or an error: what the Trash's helpers take is a
 /// name, not a path (a "/" or ".." in it would put the item somewhere else).
-pub fn check_name(name: &str) -> io::Result<&str> {
-    let one = !name.is_empty() && name != "." && name != ".." && !name.contains('/') && !name.contains('\0');
-    if one { Ok(name) } else { Err(io::Error::new(io::ErrorKind::InvalidInput, format!("“{name}” isn't a name an item can have"))) }
+pub fn check_name<N: AsRef<OsStr> + ?Sized>(name: &N) -> io::Result<&OsStr> {
+    let name = name.as_ref();
+    let bytes = name.as_bytes();
+    let one = !bytes.is_empty() && bytes != b"." && bytes != b".." && !bytes.contains(&b'/') && !bytes.contains(&0);
+    if one { Ok(name) } else { Err(io::Error::new(io::ErrorKind::InvalidInput, format!("“{}” isn't a name an item can have", name.to_string_lossy()))) }
 }
 
 /// What a move into the Trash did, when it couldn't do all of it.
@@ -200,7 +213,7 @@ fn read_at(f: &File, most: usize) -> io::Result<Vec<u8>> {
 /// so a move whose place is taken goes on rather than round again. `check` is
 /// asked before each name, so a job stopped while names are passed over is
 /// stopped here too, however many of them the Trash holds.
-fn reserve(trash: &Path, name: &str, origin: &Path, next: &mut u32, check: &mut impl FnMut() -> io::Result<()>) -> io::Result<Slot> {
+fn reserve(trash: &Path, name: &OsStr, origin: &Path, next: &mut u32, check: &mut impl FnMut() -> io::Result<()>) -> io::Result<Slot> {
     let files = trash.join("files");
     let info = trash.join("info");
     fs::create_dir_all(&files)?;
@@ -209,7 +222,7 @@ fn reserve(trash: &Path, name: &str, origin: &Path, next: &mut u32, check: &mut 
     // (A record its own reader would refuse is never written: the writer must
     // not make what may not be read back.)
     if said.len() as u64 > RECORD_MAX {
-        return Err(io::Error::new(io::ErrorKind::InvalidInput, format!("the record of where “{}” came from would be longer than one can be", leaf(origin))));
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, format!("the record of where “{}” came from would be longer than one can be", leaf(origin).to_string_lossy())));
     }
     loop {
         check()?;
@@ -222,7 +235,9 @@ fn reserve(trash: &Path, name: &str, origin: &Path, next: &mut u32, check: &mut 
         if fs::symlink_metadata(&target).is_ok() {
             continue;
         }
-        let record_path = info.join(format!("{tname}.trashinfo"));
+        let mut record_name = tname.clone();
+        record_name.push(".trashinfo");
+        let record_path = info.join(record_name);
         // (Read as well as written: what is in it is checked before it is
         // ever let go of.)
         let mut record = match OpenOptions::new().read(true).write(true).create_new(true).open(&record_path) {
@@ -232,7 +247,10 @@ fn reserve(trash: &Path, name: &str, origin: &Path, next: &mut u32, check: &mut 
         };
         let md = record.metadata()?;
         let made = (md.dev(), md.ino());
-        if let Err(e) = record.write_all(said.as_bytes()) {
+        // (Written through before anything moves: after a power cut the item
+        // in the Trash has the record that says where it came from, never an
+        // empty one — BUG-25.)
+        if let Err(e) = record.write_all(said.as_bytes()).and_then(|()| record.sync_data()) {
             // (Only its own name is let go of — the file this call made, where
             // it still is; the descriptor keeps that inode from being
             // another's.)
@@ -334,7 +352,7 @@ fn format_iso_now() -> String {
 /// `path` moved into the Trash: a rename, so the same volume only; where it
 /// went. (Across volumes is the caller's to copy: Tracker's, with progress.)
 pub fn move_to_trash(path: &Path) -> std::io::Result<PathBuf> {
-    move_to_trash_in(&trash_dir(), path, &leaf(path), path, || Ok(()), |from, to| rename_new(from, to).map_err(Moved::Nowhere))
+    move_to_trash_in(&trash_dir(), path, leaf(path), path, || Ok(()), |from, to| rename_new(from, to).map_err(Moved::Nowhere))
 }
 
 /// [`move_to_trash`] in a Trash of one's own, `from` called `name` there and
@@ -348,12 +366,14 @@ pub fn move_to_trash(path: &Path) -> std::io::Result<PathBuf> {
 pub fn move_to_trash_in(
     trash: &Path,
     from: &Path,
-    name: &str,
+    name: impl AsRef<OsStr>,
     origin: &Path,
     mut check: impl FnMut() -> io::Result<()>,
     mut move_into: impl FnMut(&Path, &Path) -> Result<(), Moved>,
 ) -> std::io::Result<PathBuf> {
-    let name = check_name(name)?;
+    let name = check_name(name.as_ref())?;
+    // (As a person reads it, in what is said of it.)
+    let said = name.to_string_lossy();
     let mut next = 1;
     loop {
         check()?;
@@ -371,30 +391,30 @@ pub fn move_to_trash_in(
                         // is, never taken for the item having gone.)
                         Err(e) if e.kind() == io::ErrorKind::NotFound => {
                             return Err(io::Error::other(format!(
-                                "“{name}” was published in the Trash at “{}”, but it isn't there now: its record, “{}”, is left as it is",
+                                "“{said}” was published in the Trash at “{}”, but it isn't there now: its record, “{}”, is left as it is",
                                 slot.target.display(),
                                 slot.info.display()
                             )));
                         }
                         Err(e) => {
-                            return Err(io::Error::other(format!("“{name}” was published in the Trash at “{}”, but whether it is still there couldn't be checked: {e}", slot.target.display())));
+                            return Err(io::Error::other(format!("“{said}” was published in the Trash at “{}”, but whether it is still there couldn't be checked: {e}", slot.target.display())));
                         }
                     },
                     Hold::Unreadable(e) => {
-                        return Err(io::Error::other(format!("“{name}” was published in the Trash at “{}”, but whether its record is still its own couldn't be checked: {e}", slot.target.display())));
+                        return Err(io::Error::other(format!("“{said}” was published in the Trash at “{}”, but whether its record is still its own couldn't be checked: {e}", slot.target.display())));
                     }
                     // (What is at that place now may be another's file: it is
                     // said where this call put it, and that nothing there can be
                     // verified as its own — never to take what is there.)
                     Hold::Emptied => {
                         return Err(io::Error::other(format!(
-                            "“{name}” was published in the Trash at “{}”, but the Trash was emptied as it went there: what is at that place now can't be verified as its own, so it can't be put back from there",
+                            "“{said}” was published in the Trash at “{}”, but the Trash was emptied as it went there: what is at that place now can't be verified as its own, so it can't be put back from there",
                             slot.target.display()
                         )));
                     }
                     Hold::Taken => {
                         return Err(io::Error::other(format!(
-                            "“{name}” was published in the Trash at “{}”, but another writer has its record now: what is at that place now can't be verified as its own, so it can't be put back from there",
+                            "“{said}” was published in the Trash at “{}”, but another writer has its record now: what is at that place now can't be verified as its own, so it can't be put back from there",
                             slot.target.display()
                         )));
                     }
@@ -421,8 +441,8 @@ fn taken(e: &io::Error) -> bool {
 /// `from` moved into `dir` as `name`, or the next numbered name where one is
 /// there ("name 2", …), by `move_into`; where it went. (Numbering goes on as
 /// far as names go, each one budgeted whole so it is a file name's most.)
-pub fn move_into_free(dir: &Path, name: &str, from: &Path, mut move_into: impl FnMut(&Path, &Path) -> Result<(), Moved>) -> std::io::Result<PathBuf> {
-    let name = check_name(name)?;
+pub fn move_into_free(dir: &Path, name: impl AsRef<OsStr>, from: &Path, mut move_into: impl FnMut(&Path, &Path) -> Result<(), Moved>) -> std::io::Result<PathBuf> {
+    let name = check_name(name.as_ref())?;
     let mut n = 1;
     loop {
         let to = dir.join(numbered(name, n, NAME_MAX));
@@ -445,7 +465,7 @@ pub fn put_back(item: &Path) -> std::io::Result<PathBuf> {
     let (origin, info) = trash_origin(item)?;
     let dir = origin.parent().ok_or_else(|| std::io::Error::other("no folder to put it back in"))?;
     fs::create_dir_all(dir)?;
-    let target = move_into_free(dir, &leaf(&origin), item, |from, to| rename_new(from, to).map_err(Moved::Nowhere))?;
+    let target = move_into_free(dir, leaf(&origin), item, |from, to| rename_new(from, to).map_err(Moved::Nowhere))?;
     let _ = fs::remove_file(&info);
     Ok(target)
 }

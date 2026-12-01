@@ -248,7 +248,7 @@ fn trash_saved(path: &Path, receipt: FileId, slot: impl FnOnce(&Path) -> std::io
     let put_back = |why: String| match rename_new(&aside, path) {
         Ok(()) => why,
         // (Its name taken meanwhile: beside it, where it can be seen.)
-        Err(_) => match rename_new(&aside, &olo_xdg::trash::unique(dir, &name.to_string_lossy())) {
+        Err(_) => match rename_new(&aside, &olo_xdg::trash::unique(dir, &name)) {
             Ok(()) => format!("{why}; another file has its name now, so it's beside it under another"),
             Err(e) => format!("{why}; what was there is at {} ({e})", aside.display()),
         },

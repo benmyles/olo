@@ -625,6 +625,14 @@ pub fn display_path(p: &Path) -> String {
     }
 }
 
+/// Where an item in the Trash came from, and when it was put there (its
+/// record's own time: written as it went). None where it has no record.
+/// Reads the disk: call it on a worker.
+pub fn trashed_from(item: &Path) -> Option<(PathBuf, Option<std::time::SystemTime>)> {
+    let (origin, record) = trash_origin(item).ok()?;
+    Some((origin, fs::metadata(record).and_then(|m| m.modified()).ok()))
+}
+
 /// A display name for a folder: "Home" for $HOME, the volume name for "/",
 /// or `"folder — host"` for a remote Rex host folder.
 pub fn display_name(path: &Path) -> String {

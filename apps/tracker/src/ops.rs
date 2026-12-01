@@ -353,7 +353,7 @@ impl Worker<'_> {
                         continue;
                     }
                     let mut mover = Moving::new(self, s, dir);
-                    let went = fs::move_into_free(dir, &s.file_name().unwrap_or_default().to_string_lossy(), s, |_, to| mover.to(to)).map_err(|e| context(e, s));
+                    let went = fs::move_into_free(dir, s.file_name().unwrap_or_default(), s, |_, to| mover.to(to)).map_err(|e| context(e, s));
                     let target = moved_or(went, &mut mover, s, &mut out.stayed)?;
                     moved.push((s.clone(), target.clone()));
                     created.push(target);
@@ -392,14 +392,14 @@ impl Worker<'_> {
                 for s in sources {
                     self.check()?;
                     self.p.set_current(s);
-                    let name = s.file_name().unwrap_or_default().to_string_lossy().into_owned();
+                    let name = s.file_name().unwrap_or_default();
                     // (A copy across volumes is staged in the Trash's own folder,
                     // out of `files` and `info`, so an Empty Trash can't retire
                     // the copy; its record is in `info`, which one running
                     // alongside can still retire — BUG-22.)
                     let trash = fs::trash_dir();
                     let mut mover = Moving::new(self, s, &trash);
-                    let went = fs::move_to_trash_in(&trash, s, &name, s, || self.check(), |_, to| mover.to(to)).map_err(|e| context(e, s));
+                    let went = fs::move_to_trash_in(&trash, s, name, s, || self.check(), |_, to| mover.to(to)).map_err(|e| context(e, s));
                     let target = moved_or(went, &mut mover, s, &mut out.stayed)?;
                     moved.push((s.clone(), target));
                     self.p.done_items.fetch_add(1, Ordering::Relaxed);
@@ -422,7 +422,7 @@ impl Worker<'_> {
                     // place keeps its name and this one gets a number.
                     sfs::create_dir_all(dir).map_err(|e| context(e, dir))?;
                     let mut mover = Moving::new(self, s, dir);
-                    let went = fs::move_into_free(dir, &origin.file_name().unwrap_or_default().to_string_lossy(), s, |_, to| mover.to(to)).map_err(|e| context(e, s));
+                    let went = fs::move_into_free(dir, origin.file_name().unwrap_or_default(), s, |_, to| mover.to(to)).map_err(|e| context(e, s));
                     let target = moved_or(went, &mut mover, s, &mut out.stayed)?;
                     let _ = sfs::remove_file(&info);
                     moved.push((s.clone(), target.clone()));
@@ -522,8 +522,20 @@ impl Worker<'_> {
                 self.copy_as(&e.path(), &to.join(e.file_name()), items)?;
             }
             sfs::set_permissions(to, md.permissions())
-        } else {
+        } else if md.is_file() {
             self.copy_file(from, to, &md)
+        } else if std::os::unix::fs::FileTypeExt::is_fifo(&md.file_type()) {
+            // (A named pipe is made again, never opened: opened for
+            // reading it waits for a writer that may never come, and no
+            // Stop could wake the copy — BUG-23.)
+            use std::os::unix::{ffi::OsStrExt as _, fs::PermissionsExt as _};
+            let name = std::ffi::CString::new(to.as_os_str().as_bytes()).map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "a name that can’t be given to the kernel"))?;
+            // SAFETY: `name` is NUL-terminated and outlives the call.
+            if unsafe { libc::mkfifo(name.as_ptr(), md.permissions().mode() & 0o7777) } == 0 { Ok(()) } else { Err(io::Error::last_os_error()) }
+        } else {
+            // (A socket or a device: nothing a copy can make again, and
+            // nothing to open.)
+            Err(io::Error::other(olo_kit::tr!("it is a socket or a device, which can’t be copied")))
         };
         if items {
             self.p.done_items.fetch_add(1, Ordering::Relaxed);
@@ -847,7 +859,7 @@ impl Worker<'_> {
                             // a staged copy published whole, its source let go of
                             // only once that is done and verified.
                             let mut mover = Moving::new(self, s, dir);
-                            let target = fs::move_into_free(dir, &s.file_name().unwrap_or_default().to_string_lossy(), s, |_, to| mover.to(to)).map_err(|e| context(e, s))?;
+                            let target = fs::move_into_free(dir, s.file_name().unwrap_or_default(), s, |_, to| mover.to(to)).map_err(|e| context(e, s))?;
                             moved.push((s.clone(), target.clone()));
                             created.push(target);
                         }
@@ -1061,6 +1073,11 @@ impl<'a, 'w> Moving<'a, 'w> {
         // goes — and a failure there is said as such, never taken for a move
         // that didn't happen.)
         let manifest = self.manifest.take().expect("a manifest");
+        // (And on the disk, before any of the source goes: after a power cut
+        // there is the copy or the source, never neither — BUG-25. One call
+        // for the destination's file system, where the copy just went.)
+        // SAFETY: the stage's descriptor, open for as long as the call.
+        unsafe { libc::syncfs(staged.fd.as_raw_fd()) };
         self.finish();
         manifest.remove_verified().map_err(|e| {
             // (Where it is now, and why its source stayed: the move
@@ -1220,12 +1237,24 @@ impl LocalSourceManifest {
     }
 
     fn remove_each(&self) -> io::Result<()> {
+        // (The files this has unlinked a name of: unlinking one name of a
+        // file with several — hard links — changes the change time its
+        // other names show, which is this worker's doing, not a change by
+        // someone else. For those the rest of what identifies it is still
+        // checked. The move said the source "couldn't all be removed"
+        // though every byte was safe: BUG-28.)
+        let mut ours: std::collections::HashSet<(u64, u64)> = std::collections::HashSet::new();
         for leaf in &self.leaves {
             let md = sfs::symlink_metadata(&leaf.path).map_err(|_| io::Error::other("Source changed during transfer; leaving remaining original files in place."))?;
-            if md.is_dir() || LocalLeafSnap::from_meta(leaf.path.clone(), &md) != *leaf {
+            let mut now = LocalLeafSnap::from_meta(leaf.path.clone(), &md);
+            if ours.contains(&(leaf.dev, leaf.ino)) {
+                (now.ctime, now.ctime_nsec) = (leaf.ctime, leaf.ctime_nsec);
+            }
+            if md.is_dir() || now != *leaf {
                 return Err(io::Error::other("Source changed during transfer; leaving modified file in place."));
             }
             sfs::remove_file(&leaf.path)?;
+            ours.insert((leaf.dev, leaf.ino));
         }
         for dir in &self.dirs_bottom_up {
             // Non-recursive `rmdir` fails with ENOTEMPTY if any new file appeared
@@ -2391,6 +2420,30 @@ mod tests {
         let _ = sfs::remove_dir_all(&dir);
     }
 
+    /// A name that isn't UTF-8 keeps its bytes through the Trash and back:
+    /// trashed, then restored, it is at the path it came from. (Told as
+    /// text on the way, a byte that isn't UTF-8 came back as U+FFFD: another
+    /// name, at another path.)
+    #[test]
+    fn a_name_that_isnt_utf8_comes_back_from_the_trash_as_it_was() {
+        use std::os::unix::ffi::OsStrExt as _;
+        let dir = crate::fs::tests::fresh_test_dir("olo-tracker-bytes");
+        let (work, trash) = (dir.join("work"), dir.join("Trash"));
+        sfs::create_dir_all(&work).unwrap();
+        sfs::create_dir_all(&trash).unwrap();
+        let from = work.join(OsStr::from_bytes(b"caf\xe9 notes.txt"));
+        sfs::write(&from, "n").unwrap();
+        let (p, cancel, wake) = (Progress::default(), AtomicBool::new(false), CancelWake::new());
+        let w = Worker { p: &p, cancel: &cancel, cancel_wake: &wake };
+        let mut mover = Moving::new(&w, &from, &trash);
+        let trashed = fs::move_to_trash_in(&trash, &from, from.file_name().unwrap(), &from, || Ok(()), |_, to| mover.to(to)).expect("it goes to the Trash");
+        assert_eq!(trashed.file_name(), from.file_name(), "its own name in the Trash, byte for byte");
+        let o = run(Kind::Restore, vec![trashed], None);
+        assert!(o.error.is_none(), "{o:?}");
+        assert_eq!(entries(&work), [from.file_name().unwrap().to_os_string()], "back at the path it came from");
+        sfs::remove_dir_all(&dir).unwrap();
+    }
+
     /// An item moved into the folder it is already in — Cut, then Paste
     /// where it was — stays as it is, name and all, and leaves nothing for
     /// Undo. (It was renamed "shots 2", its own name counted as taken.)
@@ -2500,6 +2553,49 @@ mod tests {
         sfs::remove_dir_all(&dir).unwrap();
         assert!(o.error.is_none(), "{o:?}");
         assert_eq!(counts, ((2, 2), (16_000, 16_000)), "(items done, of), (bytes done, of)");
+    }
+
+    /// A folder holding two names of one file (hard links), moved to
+    /// another disk, is moved like any other: nothing is left where it was
+    /// and nothing is said. (Removing the first name changed the change
+    /// time the second shows, which read as someone else's change: the
+    /// person was told the source "couldn't all be removed".)
+    #[test]
+    fn hard_links_moved_to_another_disk_leave_nothing_and_say_nothing() {
+        let Some(other) = on_another_volume("olo-tracker-links") else { return };
+        let dir = crate::fs::tests::fresh_test_dir("olo-tracker-links-test");
+        let from = other.join("pair");
+        sfs::create_dir_all(&from).unwrap();
+        sfs::write(from.join("a.bin"), b"same").unwrap();
+        sfs::hard_link(from.join("a.bin"), from.join("b.bin")).unwrap();
+        let o = run(Kind::Move, vec![from.clone()], Some(dir.clone()));
+        let (left, a, b) = (from.exists(), sfs::read(dir.join("pair/a.bin")).ok(), sfs::read(dir.join("pair/b.bin")).ok());
+        let _ = sfs::remove_dir_all(&other);
+        let _ = sfs::remove_dir_all(&dir);
+        assert!(o.error.is_none() && o.stayed.is_none(), "{o:?}");
+        assert!(!left, "nothing is left where it was");
+        assert_eq!((a.as_deref(), b.as_deref()), (Some(&b"same"[..]), Some(&b"same"[..])), "both names came");
+    }
+
+    /// A folder holding a named pipe is copied, the pipe made again in
+    /// the copy. (The copy opened it to read, and waited for ever for a
+    /// writer: Stop couldn't end it.)
+    #[test]
+    fn a_named_pipe_in_a_folder_is_copied_without_waiting_on_it() {
+        use std::os::unix::{ffi::OsStrExt as _, fs::FileTypeExt as _};
+        let dir = crate::fs::tests::fresh_test_dir("olo-tracker-fifo");
+        sfs::create_dir_all(dir.join("box")).unwrap();
+        sfs::create_dir_all(dir.join("into")).unwrap();
+        sfs::write(dir.join("box/a.txt"), "a").unwrap();
+        let pipe = std::ffi::CString::new(dir.join("box/pipe").as_os_str().as_bytes()).unwrap();
+        assert_eq!(unsafe { libc::mkfifo(pipe.as_ptr(), 0o600) }, 0);
+        let (tx, rx) = std::sync::mpsc::channel();
+        let _job = start(1, Kind::Copy, vec![dir.join("box")], Some(dir.join("into")), Vec::new(), move |o| tx.send(o).unwrap());
+        let o = rx.recv_timeout(std::time::Duration::from_secs(20)).expect("the copy ends");
+        assert!(o.error.is_none(), "{o:?}");
+        assert!(sfs::symlink_metadata(dir.join("into/box/pipe")).unwrap().file_type().is_fifo(), "the pipe is in the copy");
+        assert_eq!(sfs::read_to_string(dir.join("into/box/a.txt")).unwrap(), "a");
+        sfs::remove_dir_all(&dir).unwrap();
     }
 
     /// A Move across file systems into a name that is taken keeps both — what

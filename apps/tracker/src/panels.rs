@@ -51,6 +51,8 @@ pub fn info_height(rows: usize) -> f32 {
 pub enum InfoMsg {
     /// Its folder's size and how many items are in it, counted.
     DirSize(u64, u64),
+    /// It is in the Trash: where it came from, and when it was put there.
+    Trashed(PathBuf, Option<std::time::SystemTime>),
     /// Changes seen on disk.
     Changed(Arc<Vec<watch::Change>>),
     /// A drag out of it is over.
@@ -63,6 +65,10 @@ pub struct InfoWin {
     pub entry: Entry,
     /// A folder's size and how many items are in it, once counted.
     pub size: Option<(u64, u64)>,
+    /// In the Trash: where it came from and when it was put there (its
+    /// record, read on a worker). Nothing else there says which of two
+    /// items of one name is which before Restore (BUG-30).
+    trashed: Option<(PathBuf, Option<std::time::SystemTime>)>,
     press: Option<Point<Pixels>>,
     told: bool,
 }
@@ -78,7 +84,15 @@ impl InfoWin {
                 to.send(InfoMsg::DirSize(b, f));
             });
         }
-        InfoWin { id, entry, size: None, press: None, told: false }
+        if !fs::is_remote(&entry.path) && entry.path.parent() == Some(fs::trash_files().as_path()) {
+            let (to, path) = (cx.messenger(), entry.path.clone());
+            std::thread::spawn(move || {
+                if let Some((from, when)) = fs::trashed_from(&path) {
+                    to.send(InfoMsg::Trashed(from, when));
+                }
+            });
+        }
+        InfoWin { id, entry, size: None, trashed: None, press: None, told: false }
     }
 
     fn rows(&self) -> Vec<(&'static str, String)> {
@@ -101,13 +115,18 @@ impl InfoWin {
         };
         let location = fs::parent_of(&e.path).map(|p| fs::display_path(&p)).unwrap_or_default();
         let created = if remote { None } else { std::fs::metadata(&e.path).ok().and_then(|md| md.created().ok()) };
-        let mut rows = vec![
-            ("Size:", size_text),
-            ("Where:", location),
-            ("Created:", fs::format_time(created)),
-            ("Modified:", fs::format_time(e.modified)),
-            ("Permissions:", fs::permissions_string(e.mode, e.is_dir)),
-        ];
+        let mut rows = vec![("Size:", size_text)];
+        match &self.trashed {
+            // (In the Trash: where it was, and when it went there — not the
+            // Trash's own folder, which says nothing.)
+            Some((from, when)) => {
+                rows.push(("Where:", olo_kit::words::tr("Trash").to_string()));
+                rows.push(("Came from:", fs::parent_of(from).map(|p| fs::display_path(&p)).unwrap_or_default()));
+                rows.push(("Deleted:", fs::format_time(*when)));
+            }
+            None => rows.push(("Where:", location)),
+        }
+        rows.extend([("Created:", fs::format_time(created)), ("Modified:", fs::format_time(e.modified)), ("Permissions:", fs::permissions_string(e.mode, e.is_dir))]);
         if e.is_link
             && !remote
             && let Ok(t) = std::fs::read_link(&e.path)
@@ -124,6 +143,7 @@ impl View for InfoWin {
     fn message(&mut self, message: InfoMsg, cx: &mut Cx<Self>) {
         match message {
             InfoMsg::DirSize(b, n) => self.size = Some((b, n)),
+            InfoMsg::Trashed(from, when) => self.trashed = Some((from, when)),
             InfoMsg::Changed(changes) => match crate::now_on_disk(&changes, &self.entry.path) {
                 // Gone: its Info goes too, as on BeOS.
                 Some(None) => return cx.close_window(),

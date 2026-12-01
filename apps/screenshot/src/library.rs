@@ -54,6 +54,9 @@ enum Msg {
     Changed,
     /// Rename… renamed one.
     Renamed { from: PathBuf, to: PathBuf },
+    /// An Undo or a Redo done on its worker: its step's name, and what it
+    /// did (or why it couldn't).
+    Turned { purpose: Purpose, name: String, done: Result<Change, String> },
 }
 
 /// Where recordings go (the Videos folder).
@@ -266,22 +269,25 @@ impl Library {
     fn undo_redo(&mut self, redo: bool, cx: &mut Cx<Self>) {
         let Some(step) = (if redo { self.history.take_redo() } else { self.history.take_undo() }) else { return };
         let purpose = if redo { Purpose::Redo } else { Purpose::Undo };
-        let done = match step.change {
-            Change::Trashed { at, .. } => olo_xdg::trash::put_back(&at).map(Change::PutBack),
-            Change::PutBack(path) => crate::saved::to_trash(&path).map(|at| Change::Trashed { from: path, at }),
-            Change::Renamed { from, to } => {
-                if from.exists() {
-                    Err(std::io::Error::other(format!("“{}” is taken", from.file_name().unwrap_or_default().to_string_lossy())))
-                } else {
-                    std::fs::rename(&to, &from).map(|()| Change::Renamed { from: to, to: from })
+        // (On a worker: a file moved to or from the Trash can be a copy
+        // across disks, and the window never waits on the disk — the
+        // responsiveness rule; it was done here, on the window's thread.
+        // BUG-26.)
+        let to = cx.messenger();
+        let _ = std::thread::Builder::new().name("screenshot-undo".into()).spawn(move || {
+            let done = match step.change {
+                Change::Trashed { at, .. } => olo_xdg::trash::put_back(&at).map(Change::PutBack).map_err(|e| e.to_string()),
+                Change::PutBack(path) => crate::saved::to_trash(&path).map(|at| Change::Trashed { from: path, at }).map_err(|e| e.to_string()),
+                Change::Renamed { from, to } => {
+                    if from.exists() {
+                        Err(format!("“{}” is taken", from.file_name().unwrap_or_default().to_string_lossy()))
+                    } else {
+                        std::fs::rename(&to, &from).map(|()| Change::Renamed { from: to, to: from }).map_err(|e| e.to_string())
+                    }
                 }
-            }
-        };
-        match done {
-            Ok(change) => self.history.record(purpose, step.name, change),
-            Err(e) => eprintln!("olo-screenshot: couldn't {} {}: {e}", if redo { "redo" } else { "undo" }, step.name),
-        }
-        cx.invalidate();
+            };
+            to.send(Msg::Turned { purpose, name: step.name, done });
+        });
     }
 }
 
@@ -320,6 +326,10 @@ impl View for Library {
             }
             Msg::Changed => cx.work(|| list(&folder()), Msg::Listed),
             Msg::Renamed { from, to } => self.history.done("Rename", Change::Renamed { from, to }),
+            Msg::Turned { purpose, name, done } => match done {
+                Ok(change) => self.history.record(purpose, name, change),
+                Err(e) => eprintln!("olo-screenshot: couldn't {} {name}: {e}", if purpose == Purpose::Redo { "redo" } else { "undo" }),
+            },
         }
         cx.invalidate();
     }
