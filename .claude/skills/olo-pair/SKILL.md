@@ -64,8 +64,11 @@ Every command runs from the lead's Rex tab.
 ## 2. The item loop
 
 Item files live in `/var/tmp/olo-pair/items/` (`CODE.md`, `CODE-go.md`,
-`CODE-fix.md`, and the snapshot approved). One item is in the working
-tree at a time and becomes one commit on `main`. Codes: `BUG-N` for a
+`CODE-fix.md`, and the snapshot approved). One **bundle** is in the working
+tree at a time (Ben, 2026-12-01; CLAUDE.md, "Work in large bundles": a
+large batch of similar bug fixes, a group of small related features, or
+one huge feature — coded whole with no builds, then built, tested, read,
+committed and released once), not one small item. Codes: `BUG-N` for a
 bug, `QA-NNN` for QA findings (grouped: `QA-012-015`), a short name for
 other work (`MAIL-M2`).
 

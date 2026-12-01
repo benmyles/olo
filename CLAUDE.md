@@ -367,15 +367,50 @@ are universal and non-negotiable:
   (Recently Did, Doing Now, Up Next), a colour progress bar and its todo
   list, drawn on `inotify` (0% CPU at rest). A board is for an agent: a
   command of your own in a child tab (a preview server) gets none.
+- **Work in large bundles: code it all, then build and test once (Ben,
+  2026-12-01).** "why don't you save some time by getting all the bug
+  fixes coded and then just run the full builds and tests against it all
+  as a whole. it'll take forever to do it one by one"; "add that to the
+  rules etc so we do that always moving forward, meaning large bundles
+  of similar items like large bundles of bug fixes or small related
+  features or one huge feature as the granularity". The unit of work is
+  a **bundle**: a large batch of similar items (bug fixes), a group of
+  small related features, or one huge feature — never one small item at
+  a time. It overrides "one item, one commit" wherever that is said
+  below, for whoever does the work (the lead alone, or the pair flow
+  when it runs again: the builder is handed a bundle, plans it, builds
+  it and says `READY` for it as a whole).
+  - **While coding a bundle, nothing is built.** Check edits with the
+    instant queries only (`jato diag --errors-only FILE…`, `jato def`,
+    `jato refs`): no `jato build`, `check`, `clippy` or `test` per item.
+    A build here waits behind every other build on this computer, so
+    one a fix cost more than the fixes did.
+  - **When the whole bundle is coded, once for all of it:** `jato
+    clippy` and the tests of every package it changed (still focused:
+    `tools/dev/test-changed`, the changed packages' fast tests and the
+    live tests of the areas changed, never the whole workspace's suite),
+    one round of pictures of every window and state it touched, the
+    lints, the words in every catalog, the docs. What fails is fixed and
+    only what failed is run again.
+  - **Each fix still has its test**, one that would fail without it and
+    earns its keep. Its failing run on the old code is no longer made as
+    a matter of course (it is a second build of everything): make it
+    when a test's worth is in doubt, or the fault was subtle.
+  - **The lead reads the bundle's whole diff, line by line, before it is
+    committed**, and looks at every picture; a complex part is still
+    Codex's to read where reviewers are in use.
+  - **Committed, pushed and released as a bundle:** one commit for the
+    bundle, or one an item where their files don't overlap (never an
+    hour spent splitting hunks), each saying what it fixed and why; then
+    one push, one QA landing where QA runs, one release.
 - **For now the lead does the bug fixes itself, alone (Ben, 2026-12-01:
   "please just do all the bug fixes yourself no subagents or reviewers
   or anything").** Until he says otherwise no builder, QA agent or Codex
   reviewer is started or resumed, and nothing below about them applies:
-  the lead writes each fix on `main` (one item, one commit, a test that
-  fails before it), checks it as the builder would (below: "What the
-  builder checks before `READY`"), reads its own diff line by line and
-  looks at every picture before committing, pushes, and releases a
-  batch of fixes in the background.
+  the lead writes the fixes on `main` as bundles (above), checks each
+  bundle as the builder would (below: "What the builder checks before
+  `READY`"), reads its own diff line by line and looks at every picture
+  before committing, pushes, and releases the bundle in the background.
 - **Who does the work: the lead, one builder and one QA agent (Ben,
   2026-11-30: the pair flow; set aside for now, above).** Ben: "take a look at how
   ~/src/shiftup-v2 works now with just a lead agent pairing with a
@@ -455,11 +490,12 @@ are universal and non-negotiable:
     items. A small fix the lead must make elsewhere it makes between
     items, and tells the builder. The QA agent works on its screen and
     in its folder (`/var/tmp/olo-pair/qa`) and nowhere else.
-  - **One item, one commit (`ITEM` → `PLAN` → `GO` → build → `READY` →
-    review → `COMMIT` → `COMMITTED`).** An item is one entry of
-    `docs/TODO.md`, one QA finding (or a group on one window or of one
-    kind), or one job the lead names, sized to a commit the lead can
-    review in one sitting.
+  - **One bundle at a time (`ITEM` → `PLAN` → `GO` → build → `READY` →
+    review → `COMMIT` → `COMMITTED`).** What is handed over is a bundle
+    ("Work in large bundles", above): a large batch of bug fixes (QA's
+    findings and `docs/TODO.md`'s), a group of small related features, or
+    one huge feature, built and tested once as a whole. Where "item" is
+    said below, read the bundle.
     1. A new builder reads `CLAUDE.md` and its brief and says `HELLO`;
        the lead answers before the first item.
     2. The lead moves the item to "Working on now" in `docs/TODO.md`,

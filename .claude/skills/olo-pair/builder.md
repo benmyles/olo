@@ -27,6 +27,15 @@ and testing; `docs/OLO-BOOK.md` says how the kits work.
 
 ## How we work
 
+**In bundles (Ben, 2026-12-01; CLAUDE.md, "Work in large bundles").** An
+`ITEM` is a bundle: a large batch of similar bug fixes, a group of small
+related features, or one huge feature. Code all of it first, checking
+edits with the instant queries only (`jato diag --errors-only FILE…`): no
+`jato build`, `check`, `clippy` or `test` until the whole bundle is
+coded. Then build, lint, test and picture it once, as a whole, fix what
+fails, and run again only what failed. Each fix keeps its test; its
+failing run on the old code is made only when the lead asks.
+
 1. The lead sends you `ITEM CODE` with an item file: what is wanted,
    why, the rules that apply, the approach the lead has in mind, and
    when it is done.
