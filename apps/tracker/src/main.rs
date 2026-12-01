@@ -863,8 +863,10 @@ fn hidden() -> bool {
     shared().hidden.load(Ordering::Relaxed)
 }
 
+/// Something couldn't be done: said as that, with a failure's icon (it
+/// wore the blue "i" that news wears: QA 004).
 fn error(message: String) {
-    let _ = open_app_alert("Tracker", "about", &message, &["OK"], |_| {});
+    let _ = open_app_alert("Tracker", "warning", &message, &["OK"], |_| {});
 }
 
 impl Hub {
@@ -1180,7 +1182,19 @@ impl Hub {
         match r {
             Ok(new) => Some(new),
             Err(e) => {
-                error(olo_kit::tr!("Couldn't rename “{}”: {}", current, e));
+                // (Said as a failure, and once it is read, its name field
+                // open again with what was typed: a clash threw seventy
+                // characters away, to be typed again. QA 004. After the
+                // alert, not under it: the alert takes the keyboard, which
+                // ends an edit by taking its name, and the same failure
+                // was said twice.)
+                let again = win.and_then(|w| self.folder(w)).map(|f| f.messenger());
+                let (path, typed) = (p.to_owned(), name.to_owned());
+                let _ = open_app_alert("Tracker", "warning", &olo_kit::tr!("Couldn’t rename “{}”: {}", current, e), &["OK"], move |_| {
+                    if let Some(folder) = &again {
+                        folder.send(FolderMsg::EditNameAgain(path.clone(), typed.clone()));
+                    }
+                });
                 None
             }
         }
@@ -1598,7 +1612,7 @@ impl Hub {
                             f.messenger().send(FolderMsg::Select(vec![new]));
                         }
                     }
-                    Err(e) => error(olo_kit::tr!("Couldn't rename “{}”: {}", fs::leaf_name(&old), e)),
+                    Err(e) => error(olo_kit::tr!("Couldn’t rename “{}”: {}", fs::leaf_name(&old), e)),
                 }
             }
             ToHub::ToggleNavigator => {

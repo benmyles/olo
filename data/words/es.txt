@@ -2956,9 +2956,6 @@ No se pudo pegar: {}
 Couldn't reload: {}
 No se pudo reiniciar: {}
 
-Couldn't rename “{}”: {}
-No se pudo renombrar «{}»: {}
-
 Couldn't save the change: {}
 No se ha podido guardar el cambio: {}
 
@@ -3078,6 +3075,9 @@ No se pudo quitar la cuenta: {}
 
 Couldn’t remove the worktree in {}: {}
 No se pudo quitar el worktree en {}: {}
+
+Couldn’t rename “{}”: {}
+No se pudo renombrar «{}»: {}
 
 Couldn’t reset: {}
 No se pudo restablecer: {}

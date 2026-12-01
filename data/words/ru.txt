@@ -2986,9 +2986,6 @@ Couldn't paste: {}
 Couldn't reload: {}
 Не удалось перезапустить: {}
 
-Couldn't rename “{}”: {}
-Не удалось переименовать «{}»: {}
-
 Couldn't save the change: {}
 Не удалось сохранить изменение: {}
 
@@ -3108,6 +3105,9 @@ Couldn’t remove the account: {}
 
 Couldn’t remove the worktree in {}: {}
 Не удалось удалить рабочее дерево в {}: {}
+
+Couldn’t rename “{}”: {}
+Не удалось переименовать «{}»: {}
 
 Couldn’t reset: {}
 Не удалось сбросить: {}

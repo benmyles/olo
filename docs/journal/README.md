@@ -6,6 +6,18 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-01
 
+### Tracker: the Trash window says Trash
+
+*13:04* — QA 001: its path field said ~/.local/share/Trash/files.
+
+![Tracker: the Trash window says Trash](2026-12-01/130437-tracker-the-trash-window-says-trash.png)
+
+### Tracker: a rename that clashes says so as a failure, and gives the name back
+
+*13:04* — QA 004: the alert wears the warning icon, and after OK the name field is open again with what was typed.
+
+![Tracker: a rename that clashes says so as a failure, and gives the name back](2026-12-01/130436-tracker-a-rename-that-clashes-says-so-as-a-failu.png)
+
 ### Backup: the line beside Export… is a label agents read
 
 *12:38* — QA 007: drawn on a bare canvas it was in no tree; it is the kit's own text now.

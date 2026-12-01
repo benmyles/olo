@@ -187,7 +187,10 @@ impl View for InfoWin {
             let half = px((m::LABEL_ROW + m::TIGHT) / 2.0);
             let at = style::label(g, tx, cy - half, Align::Left, e.label().to_owned(), style::PLAIN_SIZE, style::ui_font(FontWeight::BOLD), style::c(p.panel_text));
             olo_kit::agent::record(g, olo_kit::agent::Node::label(e.label().to_owned(), at));
-            style::label(g, tx, cy + half, Align::Left, e.kind_text(), style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL), style::disabled_text(&p));
+            // (Its kind, told to agents as its name is: drawn alone, "Text"
+            // was in no tree. QA 003.)
+            let kind_at = style::label(g, tx, cy + half, Align::Left, e.kind_text(), style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL), style::disabled_text(&p));
+            olo_kit::agent::record(g, olo_kit::agent::Node::label(e.kind_text().to_string(), kind_at));
             // An etched rule, then the rows on an exact grid.
             let y = style::snap_coord(g, icon.bottom() + px(m::SPACING));
             style::hline(g, area.left(), area.right(), y, style::shade(&p, p.panel_background, 1.2));

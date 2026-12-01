@@ -2956,9 +2956,6 @@ Einfügen fehlgeschlagen: {}
 Couldn't reload: {}
 Neustart nicht möglich: {}
 
-Couldn't rename “{}”: {}
-„{}“ konnte nicht umbenannt werden: {}
-
 Couldn't save the change: {}
 Änderung konnte nicht gesichert werden: {}
 
@@ -3078,6 +3075,9 @@ Das Konto konnte nicht entfernt werden: {}
 
 Couldn’t remove the worktree in {}: {}
 Der Worktree in {} konnte nicht entfernt werden: {}
+
+Couldn’t rename “{}”: {}
+„{}“ konnte nicht umbenannt werden: {}
 
 Couldn’t reset: {}
 Zurücksetzen fehlgeschlagen: {}

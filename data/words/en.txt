@@ -1006,7 +1006,6 @@ Couldn't create a link: {}
 Couldn't look for a newer release: {}
 Couldn't paste: {}
 Couldn't reload: {}
-Couldn't rename “{}”: {}
 Couldn't save the change: {}
 Couldn't save the setting: {}
 Couldn't save what was dropped: {}
@@ -1047,6 +1046,7 @@ Couldn’t read the key: {}
 Couldn’t remove
 Couldn’t remove the account: {}
 Couldn’t remove the worktree in {}: {}
+Couldn’t rename “{}”: {}
 Couldn’t reset: {}
 Couldn’t restore: {}.
 Couldn’t save the settings: {}

@@ -625,6 +625,18 @@ pub fn display_path(p: &Path) -> String {
     }
 }
 
+/// Where a folder window says it is, in its path field: [`display_path`],
+/// but the Trash by its name, as its tab and the desktop call it, and a
+/// folder in it under that name. (The field said
+/// "~/.local/share/Trash/files", a folder nobody chose or knows: QA 001.)
+pub fn shown_place(p: &Path) -> String {
+    match p.strip_prefix(trash_files()) {
+        Ok(rest) if rest.as_os_str().is_empty() => olo_kit::words::tr("Trash").to_owned(),
+        Ok(rest) => format!("{}/{}", olo_kit::words::tr("Trash"), rest.display()),
+        Err(_) => display_path(p),
+    }
+}
+
 /// Where an item in the Trash came from, and when it was put there (its
 /// record's own time: written as it went). None where it has no record.
 /// Reads the disk: call it on a worker.

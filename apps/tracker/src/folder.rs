@@ -327,6 +327,9 @@ pub enum FolderMsg {
     Reload(bool),
     /// These, selected (as their listing brings them in).
     Select(Vec<PathBuf>),
+    /// A rename was refused: the item's name field again, with what was
+    /// typed in it.
+    EditNameAgain(PathBuf, String),
     /// An Empty Trash chosen here left something: said over this window.
     Leftovers(crate::ops::Leftovers),
     /// Opened from this folder's window: Back goes there.
@@ -996,7 +999,7 @@ impl FolderWin {
     }
 
     fn error(&self, message: String, cx: &mut Cx<Self>) {
-        let _ = open_alert(cx, "Tracker", "about", &message, &["OK"], |_, _| {});
+        let _ = open_alert(cx, "Tracker", "warning", &message, &["OK"], |_, _| {});
     }
 
     /// Ends editing a name: renamed to what's in the field (`commit`), or
@@ -1272,7 +1275,9 @@ impl FolderWin {
         for d in places.favorites.iter() {
             favorites = favorites.item(olo_kit_base::places::label(d), format!("go-place:{}", d.display()));
         }
-        if !remote {
+        // (Not the Trash: it has its place on the desktop, and its folder's
+        // own name, "files", is no name a person knows it by. QA 001.)
+        if !remote && !here.starts_with(fs::trash_files()) {
             if !places.favorites.is_empty() {
                 favorites = favorites.separator();
             }
@@ -2129,7 +2134,7 @@ impl FolderWin {
             olo_kit::tip::on(el, format!("nav-{cmd}"), tip)
         };
 
-        let shown_path = fs::display_path(&loc);
+        let shown_path = fs::shown_place(&loc);
         let path_well: Element = if let Some(pe) = &self.path_edit {
             let scale = cx.scale_factor();
             let line_pt = style::line_pixels(scale) / scale;
@@ -3246,6 +3251,16 @@ impl View for FolderWin {
                 }
             }
             FolderMsg::Select(paths) => self.select_paths(&paths),
+            FolderMsg::EditNameAgain(path, typed) => {
+                self.edit_name(&path, cx);
+                if let Some(r) = self.editing.as_ref().filter(|r| r.path == path) {
+                    r.field.update(cx, |f, cx| {
+                        let all = 0..typed.len();
+                        f.set_text(typed, cx);
+                        f.set_selection(all, cx);
+                    });
+                }
+            }
             FolderMsg::Leftovers(left) => crate::say_leftovers(cx, left),
             FolderMsg::CameFrom(from) => self.came_from(from),
             FolderMsg::GoTo(path) => self.go_to(path, None, cx),

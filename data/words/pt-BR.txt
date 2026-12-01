@@ -2956,9 +2956,6 @@ Não foi possível colar: {}
 Couldn't reload: {}
 Não foi possível reiniciar: {}
 
-Couldn't rename “{}”: {}
-Não foi possível renomear “{}”: {}
-
 Couldn't save the change: {}
 Não foi possível salvar a alteração: {}
 
@@ -3078,6 +3075,9 @@ Não foi possível remover a conta: {}
 
 Couldn’t remove the worktree in {}: {}
 Não foi possível remover a árvore de trabalho em {}: {}
+
+Couldn’t rename “{}”: {}
+Não foi possível renomear “{}”: {}
 
 Couldn’t reset: {}
 Não foi possível redefinir: {}

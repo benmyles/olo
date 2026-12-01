@@ -2941,9 +2941,6 @@ Couldn't paste: {}
 Couldn't reload: {}
 再起動できません：{}
 
-Couldn't rename “{}”: {}
-「{}」の名前を変更できません：{}
-
 Couldn't save the change: {}
 変更を保存できませんでした：{}
 
@@ -3063,6 +3060,9 @@ Couldn’t remove the account: {}
 
 Couldn’t remove the worktree in {}: {}
 {}のワークツリーを削除できません：{}
+
+Couldn’t rename “{}”: {}
+「{}」の名前を変更できません：{}
 
 Couldn’t reset: {}
 リセットできません：{}

@@ -2941,9 +2941,6 @@ Couldn't paste: {}
 Couldn't reload: {}
 无法重启：{}
 
-Couldn't rename “{}”: {}
-无法重命名“{}”：{}
-
 Couldn't save the change: {}
 无法保存更改：{}
 
@@ -3063,6 +3060,9 @@ Couldn’t remove the account: {}
 
 Couldn’t remove the worktree in {}: {}
 无法移除 {} 中的工作树：{}
+
+Couldn’t rename “{}”: {}
+无法重命名“{}”：{}
 
 Couldn’t reset: {}
 无法重置：{}

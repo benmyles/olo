@@ -2956,9 +2956,6 @@ Couldn't paste: {}
 Couldn't reload: {}
 फिर शुरू नहीं कर सके: {}
 
-Couldn't rename “{}”: {}
-“{}” का नाम नहीं बदल सके: {}
-
 Couldn't save the change: {}
 बदलाव सहेजा नहीं जा सका: {}
 
@@ -3078,6 +3075,9 @@ Couldn’t remove the account: {}
 
 Couldn’t remove the worktree in {}: {}
 {} की वर्कट्री नहीं हटा सके: {}
+
+Couldn’t rename “{}”: {}
+“{}” का नाम नहीं बदल सके: {}
 
 Couldn’t reset: {}
 रीसेट नहीं कर सके: {}

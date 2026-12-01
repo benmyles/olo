@@ -5752,5 +5752,17 @@
   "title": "Backup: the line beside Export\u2026 is a label agents read",
   "caption": "QA 007: drawn on a bare canvas it was in no tree; it is the kit's own text now.",
   "image": "2026-12-01/123815-backup-the-line-beside-export-is-a-label-agents-.png"
+ },
+ {
+  "time": "2026-12-01T13:04:36",
+  "title": "Tracker: a rename that clashes says so as a failure, and gives the name back",
+  "caption": "QA 004: the alert wears the warning icon, and after OK the name field is open again with what was typed.",
+  "image": "2026-12-01/130436-tracker-a-rename-that-clashes-says-so-as-a-failu.png"
+ },
+ {
+  "time": "2026-12-01T13:04:37",
+  "title": "Tracker: the Trash window says Trash",
+  "caption": "QA 001: its path field said ~/.local/share/Trash/files.",
+  "image": "2026-12-01/130437-tracker-the-trash-window-says-trash.png"
  }
 ]

@@ -2956,9 +2956,6 @@ Impossibile incollare: {}
 Couldn't reload: {}
 Impossibile riavviare: {}
 
-Couldn't rename “{}”: {}
-Impossibile rinominare “{}”: {}
-
 Couldn't save the change: {}
 Impossibile salvare la modifica: {}
 
@@ -3078,6 +3075,9 @@ Impossibile rimuovere l’account: {}
 
 Couldn’t remove the worktree in {}: {}
 Impossibile rimuovere l’albero di lavoro in {}: {}
+
+Couldn’t rename “{}”: {}
+Impossibile rinominare “{}”: {}
 
 Couldn’t reset: {}
 Impossibile reimpostare: {}

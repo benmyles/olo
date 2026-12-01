@@ -2956,9 +2956,6 @@ Plakken mislukt: {}
 Couldn't reload: {}
 Herstarten mislukt: {}
 
-Couldn't rename “{}”: {}
-‘{}’ hernoemen mislukt: {}
-
 Couldn't save the change: {}
 De wijziging kon niet worden bewaard: {}
 
@@ -3078,6 +3075,9 @@ Account verwijderen mislukt: {}
 
 Couldn’t remove the worktree in {}: {}
 Werkboom in {} verwijderen mislukt: {}
+
+Couldn’t rename “{}”: {}
+‘{}’ hernoemen mislukt: {}
 
 Couldn’t reset: {}
 Terugzetten mislukt: {}
