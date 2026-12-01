@@ -4338,10 +4338,12 @@ impl Service {
                 // block stream (and re-attach on reconnect after a transient
                 // failure) so a child kept live during reconcile is never
                 // permanently stranded without streams or block events!
-                if !svc_stream.lock().sessions.get(&ent_stream.session_id).is_some_and(|s| s.attached)
-                    && let Err(e) = svc_stream.attach(&ent_stream.session_id).await
-                {
-                    if session_missing(&e) || matches!(svc_stream.anchor_presence(&ent_stream).await, TabPresence::Gone) {
+                if !svc_stream.lock().sessions.get(&ent_stream.session_id).is_some_and(|s| s.attached) && svc_stream.attach(&ent_stream.session_id).await.is_err() {
+                    // (An error's code ends no child: only its tab seen
+                    // to be gone does, by a whole view of its session, or
+                    // by the list where the view says the session is
+                    // missing. `anchor_presence` is that rule. BUG-17.)
+                    if matches!(svc_stream.anchor_presence(&ent_stream).await, TabPresence::Gone) {
                         svc_stream.exit(&ent_stream.id, None);
                         return;
                     }
@@ -4351,8 +4353,10 @@ impl Service {
                 }
                 let mut stream = match svc_stream.rex.stream(&ent_stream.session_id, &ent_stream.block_id).await {
                     Ok(stream) => stream,
-                    Err(e) => {
-                        if e.gone() || matches!(svc_stream.anchor_presence(&ent_stream).await, TabPresence::Gone) {
+                    // (The same: a "not found" from the stream's own request
+                    // (its data ticket's, generic) is no proof its tab went.)
+                    Err(_) => {
+                        if matches!(svc_stream.anchor_presence(&ent_stream).await, TabPresence::Gone) {
                             svc_stream.exit(&ent_stream.id, None);
                             return;
                         }
@@ -4471,10 +4475,25 @@ impl Service {
         self.inventory_presence(&entry.session_id, |s| s.windows.contains(&entry.window_id)).await
     }
 
-    async fn inventory_presence(&self, session: &str, present: impl FnOnce(&Sess) -> bool) -> TabPresence {
+    /// Whether `session` is certainly gone: the server's own list, read
+    /// now, doesn't hold it. A list that can't be read proves nothing.
+    async fn session_certainly_gone(&self, session: &str) -> bool {
+        matches!(self.session_ids().await, Ok(ids) if !ids.iter().any(|s| s == session))
+    }
+
+    async fn inventory_presence(&self, session: &str, present: impl Fn(&Sess) -> bool) -> TabPresence {
         match self.read_inventory(session).await {
             Ok(inventory) if present(&inventory) => TabPresence::Present,
-            Ok(_) => TabPresence::Gone,
+            // (Not there, in a reading that may have been asked before
+            // its tab was moved back and answered after: a reading from
+            // before a move ended a live child. Read once more, asked
+            // now; gone where that agrees. Astra, BUG-17.)
+            Ok(_) => match self.read_inventory(session).await {
+                Ok(again) if present(&again) => TabPresence::Present,
+                Ok(_) => TabPresence::Gone,
+                Err(e) if session_missing(&e) && self.session_certainly_gone(session).await => TabPresence::Gone,
+                Err(e) => TabPresence::Unknown(e.to_string()),
+            },
             // (A session the server says it doesn't have is gone only if
             // the list agrees: a view error alone proves nothing.)
             Err(e) if session_missing(&e) || matches!(&e, RexErr::Api { code, .. } if code == "bad_request") => match self.session_ids().await {
@@ -4686,8 +4705,14 @@ impl Service {
                         got = Some(found);
                         break;
                     }
+                    // (Gone only where the list, read again, agrees: the
+                    // list just read named it, and a view's error alone
+                    // proves nothing. It ended every running child of a
+                    // session still there. Astra, BUG-17.)
                     Err(e) if session_missing(&e) => {
-                        sessions.remove(session);
+                        if self.session_certainly_gone(session).await {
+                            sessions.remove(session);
+                        }
                         break;
                     }
                     Err(_) if attempt < 2 => {
@@ -4713,7 +4738,10 @@ impl Service {
             } else if session_exists && there {
                 match self.attach(&entry.session_id).await {
                     Ok(()) => true,
-                    Err(e) if session_missing(&e) => false,
+                    // (Its view was just read and held this child: an
+                    // attach that says the session is missing ends it only
+                    // where the list agrees.)
+                    Err(e) if session_missing(&e) && self.session_certainly_gone(&entry.session_id).await => false,
                     Err(e) => {
                         logged!("olo agents: reconcile attach failed transiently for {} ({}): keeping live and retrying via watcher", entry.id, e);
                         true
@@ -4776,19 +4804,12 @@ impl Service {
         self.begin_attached(entry, None, None, None, adopted, None, None).await.map(|_| ())
     }
 
-    /// Registers a newly started child, atomically validating any chosen
-    /// shared minder, converting its pending reservation to a live assignment
-    /// (disarming `pending_guard` under the SAME lock so a persistence failure
-    /// never double-decrements `pending_minds`), installing any validated
-    /// startup `--approve-all-but` list BEFORE starting `watch_child`, and
-    /// spawning startup folder-trust BEFORE awaiting `write_now()`.
-    ///
-    /// Follower `Frame::Agent` broadcasts stay suppressed (`live.committed =
-    /// false`) until `write_now()` commits `registry.json` atomically; on
-    /// failure, rolls back memory + leave file, aborts tasks, verifies tab
-    /// close, and re-arms empty-minder shutdown once.
-    /// Helper to close a newly created tab on registration failure (2 attempts
-    /// + whole-window confirmation). Returns `(tab_closed, warning)`.
+    /// Closes a newly created tab again when its registration fails: two
+    /// attempts, then a whole view of its session to see whether it went.
+    /// Returns `(tab_closed, why not)`. What is said of a tab that stays is
+    /// the caller's to say: that its record is kept for recovery where it
+    /// keeps one, where it is (`left_open`) where it keeps none. (One
+    /// warning promised a kept record on paths that kept none: BUG-14.)
     async fn rollback_close_tab(&self, entry: &NativeSubagent) -> (bool, Option<String>) {
         let mut tab_closed = false;
         let mut last_close_err = None;
@@ -4812,12 +4833,29 @@ impl Service {
                 tab_closed = true;
             } else if let Some(ce) = last_close_err {
                 logged!("olo agents: rollback failed to close tab {} for {}: {ce}", entry.window_id, entry.id);
-                return (false, Some(format!(" (also failed to close tab {}: {ce}; kept live record `{}` for recovery)", entry.window_id, entry.id)));
+                return (false, Some(ce.to_string()));
             }
         }
         (tab_closed, None)
     }
 
+    /// What is said of a new tab that couldn't be closed again where no
+    /// record of it is kept: where it is, for whoever asked to close it.
+    fn left_open(entry: &NativeSubagent, close_error: &str) -> String {
+        format!(" (also failed to close tab {}: {close_error}; it is left open with no record of it: `rex window close {}`)", entry.window_id, entry.window_id)
+    }
+
+    /// Registers a newly started child, atomically validating any chosen
+    /// shared minder, converting its pending reservation to a live assignment
+    /// (disarming `pending_guard` under the SAME lock so a persistence failure
+    /// never double-decrements `pending_minds`), installing any validated
+    /// startup `--approve-all-but` list BEFORE starting `watch_child`, and
+    /// spawning startup folder-trust BEFORE awaiting `write_now()`.
+    ///
+    /// Follower `Frame::Agent` broadcasts stay suppressed (`live.committed =
+    /// false`) until `write_now()` commits `registry.json` atomically; on
+    /// failure, rolls back memory and the leave file, aborts tasks, verifies
+    /// the tab's close, and re-arms empty-minder shutdown once.
     #[allow(clippy::too_many_arguments)]
     pub(super) async fn begin_attached(
         self: &Arc<Self>,
@@ -4868,7 +4906,7 @@ impl Service {
                         self.arm_empty_minder_if_idle(&mid, minder_reports());
                     }
                 }
-                let warn = close_warn.unwrap_or_default();
+                let warn = close_warn.map(|ce| format!(" (also failed to close tab {}: {ce}; kept live record `{}` for recovery)", entry.window_id, entry.id)).unwrap_or_default();
                 return Err(format!("the new tab couldn't be watched: {e}{warn}"));
             }
             return Err(format!("the new tab couldn't be watched: {e}"));
@@ -4897,7 +4935,7 @@ impl Service {
                         Err(e) => {
                             if let Err(rm_err) = self.remove_leave_file_blocking(&entry.id).await {
                                 let (_, close_warn) = if adopted { (true, None) } else { self.rollback_close_tab(&entry).await };
-                                let warn = close_warn.unwrap_or_default();
+                                let warn = close_warn.map(|ce| Self::left_open(&entry, &ce)).unwrap_or_default();
                                 return Err(format!("--approve-all-but failed ({e}) and couldn't neutralize existing list file ({rm_err}){warn}"));
                             }
                             leave_disabled_on_error = true;
@@ -4908,7 +4946,7 @@ impl Service {
                 Err(e) => {
                     if let Err(rm_err) = self.remove_leave_file_blocking(&entry.id).await {
                         let (_, close_warn) = if adopted { (true, None) } else { self.rollback_close_tab(&entry).await };
-                        let warn = close_warn.unwrap_or_default();
+                        let warn = close_warn.map(|ce| Self::left_open(&entry, &ce)).unwrap_or_default();
                         return Err(format!("--approve-all-but invalid ({e}) and couldn't neutralize existing list file ({rm_err}){warn}"));
                     }
                     leave_disabled_on_error = true;
@@ -5055,7 +5093,8 @@ impl Service {
                     self.exit(&entry.id, None);
                 }
             }
-            let warn = close_warning.unwrap_or_default();
+            // (This path keeps its record, above.)
+            let warn = close_warning.map(|ce| format!(" (also failed to close tab {}: {ce}; kept live record `{}` for recovery)", entry.window_id, entry.id)).unwrap_or_default();
             return Err(format!("couldn't persist subagent registry: {e}{warn}"));
         }
         // Note: `write_now_committing` already cleared `entry.id` from
@@ -8978,6 +9017,116 @@ mod box_tests {
         let a18_resp = tokio::time::timeout(Duration::from_secs(5), send_task).await.expect("A18 send task must complete").unwrap();
         assert!(!a18_resp.ok, "A18: send must refuse when survey appears during modes RPC: {a18_resp:?}");
         assert!(wr_a18.lock().unwrap().is_empty(), "A18: send must write ZERO bytes into the survey: {:?}", wr_a18.lock().unwrap());
+    }
+
+    /// A service that starts over children still running keeps each one
+    /// whose session the server still lists, whatever one request says: a
+    /// view, or an attach, answered "no such session" for a listed session
+    /// proves nothing, and ended every running child of it (their leads
+    /// could no longer watch or answer them). A session the list no longer
+    /// holds is gone, and its child with it. (Astra, BUG-17.)
+    #[tokio::test]
+    async fn a_running_child_outlives_an_error_that_proves_nothing() {
+        // What the server answers: (the sessions it lists, its view of sess-1 refused, its attach refused).
+        let says = Arc::new(Mutex::new((true, false, false)));
+        let sy = says.clone();
+        let mock = spawn_mock_service(
+            "keeps-child",
+            Arc::new(move |_idx, method, _payload| {
+                let (listed, view_refused, attach_refused) = *sy.lock().unwrap();
+                let method = method.to_owned();
+                Box::pin(async move {
+                    let missing = || Err(("session_not_found", "no such session".to_owned()));
+                    match method.as_str() {
+                        "session.list" if listed => Ok(json!({ "sessions": [{ "session_id": "sess-1" }] })),
+                        "session.list" => Ok(json!({ "sessions": [] })),
+                        "session.view" if view_refused || !listed => missing(),
+                        "session.view" => Ok(json!({ "session_id": "sess-1", "windows": [{ "window_id": "win-sa-w", "layers": [{ "blocks": [{ "block_id": "blk-sa-w" }] }] }] })),
+                        "session.attach" if attach_refused || !listed => missing(),
+                        "com.superlogical.terminal.format" => Ok(json!({ "content": "● Working…\n" })),
+                        _ => Ok(json!({})),
+                    }
+                })
+            }),
+        )
+        .await;
+        let worker = test_entry("sa-w", "worker");
+        let running = |mock: &MockRex| mock.service.lock().reg.entries.iter().any(|e| e.id == "sa-w" && e.exited_at.is_none());
+        for (what, now) in [("its view refused", (true, true, false)), ("its attach refused", (true, false, true))] {
+            *says.lock().unwrap() = now;
+            {
+                let mut st = mock.service.lock();
+                st.reg.entries.clear();
+                st.live.clear();
+                st.sessions.clear();
+                st.reg.register(worker.clone());
+            }
+            mock.service.reconcile().await.unwrap();
+            assert!(running(&mock), "a listed session, {what}: its child still runs");
+            // (And its watcher, which meets the same answer, ends it no more than the start did.)
+            tokio::time::sleep(Duration::from_millis(700)).await;
+            assert!(running(&mock), "a listed session, {what}: its watcher leaves it running");
+        }
+        *says.lock().unwrap() = (false, false, false);
+        {
+            let mut st = mock.service.lock();
+            st.reg.entries.clear();
+            st.live.clear();
+            st.sessions.clear();
+            st.reg.register(worker.clone());
+        }
+        mock.service.reconcile().await.unwrap();
+        assert!(!running(&mock), "a session the list no longer holds: its child has ended");
+    }
+
+    /// A new tab's reply that names a window and no pane of it: the tab is
+    /// closed again only where this request certainly made it. A reply
+    /// naming the lead's own tab (or any the session had) closes nothing and
+    /// says so: it had the lead's tab closed under it. (Astra, BUG-14.)
+    #[tokio::test]
+    async fn a_reply_naming_a_tab_that_was_there_closes_nothing() {
+        let named = Arc::new(Mutex::new("win-lead".to_owned()));
+        let closed = Arc::new(Mutex::new(Vec::<String>::new()));
+        let (nm, cl) = (named.clone(), closed.clone());
+        let mock = spawn_mock_service(
+            "partial-reply",
+            Arc::new(move |_idx, method, payload| {
+                let (nm, cl) = (nm.clone(), cl.clone());
+                let (method, payload) = (method.to_owned(), payload.clone());
+                Box::pin(async move {
+                    match method.as_str() {
+                        "session.list" => Ok(json!({ "sessions": [{ "session_id": "sess-1" }] })),
+                        "session.view" => Ok(json!({ "session_id": "sess-1", "windows": [
+                            { "window_id": "win-lead", "layers": [{ "blocks": [{ "block_id": "blk-lead" }] }] },
+                            { "window_id": "win-other", "layers": [{ "blocks": [{ "block_id": "blk-other" }] }] },
+                        ] })),
+                        // (A window, and no pane of it.)
+                        "session.new_window" => Ok(json!({ "window_id": nm.lock().unwrap().clone(), "block_ids": [] })),
+                        "session.close_window" => {
+                            cl.lock().unwrap().push(payload["window_id"].as_str().unwrap_or_default().to_owned());
+                            Ok(json!({}))
+                        }
+                        _ => Ok(json!({})),
+                    }
+                })
+            }),
+        )
+        .await;
+        let lead = crate::agentd::ops::Caller { session: Some("sess-1".into()), window: Some("win-lead".into()), window_from_block: true, block: Some("block:blk-lead".into()), child: None };
+        let run = |name: &str| Request { op: "start".into(), args: ["--command", "--name", name, "--json", "--", "true"].iter().map(|a| (*a).to_owned()).collect(), ..Default::default() };
+
+        for there in ["win-lead", "win-other"] {
+            *named.lock().unwrap() = there.to_owned();
+            let answer = mock.service.agent_op(&run("probe"), &lead).await;
+            assert!(!answer.ok && answer.stderr.contains(there) && answer.stderr.contains("nothing was closed"), "{answer:?}");
+            assert_eq!(*closed.lock().unwrap(), Vec::<String>::new(), "a tab that was there before ({there}) is never closed");
+        }
+        // (One this request made, which the session didn't have: closed again.)
+        *named.lock().unwrap() = "win-new".to_owned();
+        let answer = mock.service.agent_op(&run("probe"), &lead).await;
+        assert!(!answer.ok && answer.stderr.contains("closed again"), "{answer:?}");
+        assert_eq!(*closed.lock().unwrap(), vec!["win-new".to_owned()]);
+        assert!(mock.service.lock().reg.entries.is_empty(), "nothing was started");
     }
 
     /// What a lead is told of a child that stands on a box: the whole box.

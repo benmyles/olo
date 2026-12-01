@@ -2362,12 +2362,31 @@ impl Service {
             Err(e) => return err(format!("failed to create Rex tab: {e}"), 1),
         };
         let (Some(window_id), Some(block_id)) = (created["window_id"].as_str(), created["block_ids"][0].as_str()) else {
-            // Astra #13: If Rex returned a `window_id` without a `block_id`,
-            // roll back and close that orphaned tab before returning an error!
-            if let Some(win) = created["window_id"].as_str() {
-                let _ = self.rex.call("session.close_window", json!({ "session_id": sid, "window_id": win })).await;
-            }
-            return err("Rex created the tab but didn't say which it is".into(), 1);
+            // A window id without its block: the tab that was made is
+            // closed again, where it is certain that this request made it.
+            // Never one that was there before: the asker's own tab, its
+            // parent's, or any the session's last view holds. A reply that
+            // named the lead's window had the lead's tab closed (Astra,
+            // BUG-14). Where that can't be told (no view of the session
+            // to go by), it is left and named, for whoever asked to look.
+            let Some(win) = created["window_id"].as_str() else {
+                return err("Rex created the tab but didn't say which it is".into(), 1);
+            };
+            let before = {
+                let st = self.lock();
+                st.sessions.get(&sid).map(|s| s.windows.contains(win) || s.blocks.values().any(|w| w == win))
+            };
+            let theirs = win == parent_win || caller.window.as_deref() == Some(win) || self.lock().reg.entries.iter().any(|e| e.host_key == HOST && e.session_id == sid && e.window_id == win);
+            return match (theirs, before) {
+                (false, Some(false)) => {
+                    let closed = self.rex.call("session.close_window", json!({ "session_id": sid, "window_id": win })).await;
+                    match closed {
+                        Ok(_) => err("Rex created the tab but didn't say which it is (the tab is closed again)".into(), 1),
+                        Err(e) => err(format!("Rex created the tab but didn't say which it is, and it couldn't be closed again ({e}): window {win} is left open"), 1),
+                    }
+                }
+                _ => err(format!("Rex's answer to the new tab named window {win}, which was there before, and no pane of it: nothing was closed, and nothing started"), 1),
+            };
         };
         if let Some(sess) = self.lock().sessions.get_mut(&sid) {
             sess.windows.insert(window_id.to_owned());
