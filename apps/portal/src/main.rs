@@ -11,11 +11,13 @@
 //! olo-portal capture-test OUT.png [OUTPUT]   write a frame of an output
 //! olo-portal stream-test [OUTPUT|-] [SECONDS] share one as a PipeWire
 //!                                 video source for that long
-//! olo-portal share-test OUT.png [--bus ADDRESS] [--hold SECS] [--types 1|2|3] [--dmabuf|--linear]
-//!                                 ask xdg-desktop-portal for a screen, as
-//!                                 an app does, write the first frame that
-//!                                 comes, and keep sharing that long
-//!                                 (taking dmabufs, as Chrome does)
+//! olo-portal share-test OUT.png [--bus ADDRESS] [--hold SECS] [--types 1|2|3] [--cursor hidden|embedded|metadata] [--dmabuf|--linear]
+//!                                 ask xdg-desktop-portal for a screen (1), a
+//!                                 window (2) or either, as an app does (the
+//!                                 pointer apart where offered, as Chrome
+//!                                 asks, unless --cursor), write the first
+//!                                 frame that comes, and keep sharing that
+//!                                 long (taking dmabufs, as Chrome does)
 //! olo-portal read-test NODE OUT.png [--hold SECS] [--dmabuf|--linear]
 //!                                 read a PipeWire node's frames, as an
 //!                                 app does
@@ -345,7 +347,15 @@ fn main() -> std::process::ExitCode {
                 Ok(m) => m,
                 Err(e) => return fail(e),
             };
-            return client::share_test(out, value("--bus"), hold, types, modifiers).map_or_else(fail, |()| std::process::ExitCode::SUCCESS);
+            // How the pointer goes; unsaid, as Chrome asks (apart, where offered).
+            let cursor = match value("--cursor") {
+                Some("hidden") => Some(1),
+                Some("embedded") => Some(2),
+                Some("metadata") => Some(4),
+                Some(_) => return usage(),
+                None => None,
+            };
+            return client::share_test(out, value("--bus"), hold, types, cursor, modifiers).map_or_else(fail, |()| std::process::ExitCode::SUCCESS);
         }
         Some("cursor-test") => {
             let Some(node) = args.get(1).and_then(|n| n.parse().ok()) else { return usage() };

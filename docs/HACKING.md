@@ -14975,7 +14975,24 @@ its request, for the app's Cancel and for holding an upgrade off.
   (its chunk's size 0), no more often than frames may come. Tried
   headless (`olo-portal stream-test - SECS --cursor metadata`, then
   `olo-portal cursor-test NODE SECS`, which asks for the metadata and
-  prints it, in `tools/dev/pw-sandbox`'s PipeWire).
+  prints it, in `tools/dev/pw-sandbox`'s PipeWire). **A window has no
+  cursor session**: app_server follows the pointer on screens only and
+  ends a window's as it is made (`stopped`, no constraints). The capture
+  reads that end (`follow_cursor` is an error then, never a wait) and the
+  portal has the pointer drawn into the picture instead
+  (`Capture::draw_cursor`), so an app that asked for it apart still shows
+  it. (From 2026-11-06 to 2026-12-01 that end went unread and the wait
+  for the cursor's size never ended: every window Chrome was asked to
+  share, which asks for the pointer apart, was "PipeWire gave the stream
+  no node" ten seconds on. BUG-46.)
+- **A reader that comes after frames have gone** (an app's preview, then
+  its share; one that stopped and came back: the stream goes to
+  `Streaming` again) has seen none of them, and a session's frames after
+  its first wait for the picture to change: of something still it would
+  have none. The capture begins again for it (`Capture::anew`: a new
+  session of the same source on the same connection, its first frame
+  whole and at once; the stream is offered the new size if that changed
+  meanwhile).
 - **While sharing** olo-portal writes what is shared
   (`olo_protocol::SharingState`: its pid, and each session's app,
   screens and start, in `$XDG_RUNTIME_DIR/olo-sharing-<display>.json`,
@@ -14989,8 +15006,10 @@ its request, for the app's Cancel and for holding an upgrade off.
 
 To try it: `olo-portal capture-test OUT.png` (a frame, saying whether it
 came as a dmabuf), `olo-portal stream-test - 10` (a PipeWire node for
-ten seconds; `capture-test OUT.png window:ID` a window), and `olo-portal share-test OUT.png [--hold SECS] [--types 1|2|3]` (asks
-xdg-desktop-portal for a screen as an app does: the picker comes up,
+ten seconds; `capture-test OUT.png window:ID` a window), and `olo-portal share-test OUT.png [--hold SECS] [--types 1|2|3] [--cursor hidden|embedded|metadata]` (asks
+xdg-desktop-portal for a screen, a window or either as an app does, the
+pointer apart where the portal offers it unless `--cursor` says, which
+is how Chrome asks: the picker comes up,
 then it writes the first frame of the stream, read through the PipeWire
 connection the portal gave, and keeps reading frames that long or until
 the portal closes the session, saying when the format changes). In tests keep all of it private: a PipeWire
@@ -15000,7 +15019,17 @@ xdg-permission-store and `olo-portal --bus ADDRESS` on the test
 session's own bus (`XDG_DESKTOP_PORTAL_DIR` pointing at a folder with
 `olo.portal` and `olo-portals.conf`; the test bus can't start services,
 so the document portal it insists on needs a stand-in that answers
-`GetMountPoint`).
+`GetMountPoint`: `olo-bus`, a test session's own bus, is one).
+**`tools/dev/share-check` does all of that and is the check to run after
+any change to sharing** (apps/portal, crates/capture, app_server's
+capture.rs): in a session, a PipeWire and a bus of its own it shares a
+still window and the screen, each with the pointer apart, drawn in and
+left out, to a reader and then a second one; and through
+xdg-desktop-portal as Chrome asks (the picker answered with Return, the
+same again at once without the picker, then a screen, asked about
+again). Every case has a deadline and says what failed. It draws in
+software, so frames go in memory: the dmabuf path is tried on a computer
+with a GPU (`share-test --dmabuf`).
 
 ### Remote control (apps/portal remote.rs, app_server remote.rs)
 

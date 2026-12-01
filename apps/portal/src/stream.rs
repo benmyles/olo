@@ -121,6 +121,9 @@ struct Shared {
     /// A frame came that the stream hasn't had (in memory).
     fresh: bool,
     streaming: bool,
+    /// A frame has been asked of the capture's session (so a reader that
+    /// comes now has missed its first: `Capture::anew`).
+    begun: bool,
     /// How often frames may come, as agreed.
     every: Duration,
     asked: std::time::Instant,
@@ -198,13 +201,16 @@ fn reconnect(source: &Source, cursor: Cursor, stop: &AtomicBool) -> Option<Captu
 }
 
 /// A capture of `source`, the pointer drawn in or followed apart as
-/// `cursor` says (where following it fails, it's left out).
+/// `cursor` says. Where it can't be followed apart (a window: app_server
+/// follows the pointer on screens), it is drawn in: an app that asked
+/// for it apart (Chrome, which then draws it itself) shows it either way.
 fn open(source: &Source, cursor: Cursor) -> Result<Capture, String> {
     let mut capture = Capture::new(source, cursor == Cursor::Embedded)?;
     if cursor == Cursor::Metadata
         && let Err(e) = capture.follow_cursor()
     {
-        tracing::warn!("portal: the cursor can't go apart ({e}): the share has none");
+        tracing::info!("portal: the pointer is drawn into the picture ({e})");
+        capture.draw_cursor()?;
     }
     Ok(capture)
 }
@@ -538,6 +544,7 @@ fn stream(source: Source, cursor: Cursor, stop: Arc<AtomicBool>, tx: &mpsc::Send
         size,
         fresh: false,
         streaming: false,
+        begun: false,
         every: Duration::from_millis(16),
         asked: std::time::Instant::now(),
         lost: false,
@@ -564,11 +571,30 @@ fn stream(source: Source, cursor: Cursor, stop: Arc<AtomicBool>, tx: &mpsc::Send
                     tracing::warn!("portal: the stream failed: {e}");
                 }
                 let streaming = matches!(new, pw::stream::StreamState::Streaming);
-                let waiting = {
+                let (waiting, resized) = {
                     let mut sh = shared.borrow_mut();
+                    let came = streaming && !sh.streaming;
                     sh.streaming = streaming;
-                    sh.fresh
+                    // A reader that comes once frames have gone (an app's
+                    // preview, then its share; one that stopped and came
+                    // back) has seen none of them, and the next would wait
+                    // for the picture to change: the capture begins again,
+                    // its first frame whole and at once.
+                    let mut resized = None;
+                    if came && std::mem::take(&mut sh.begun) && !sh.lost {
+                        match sh.capture.anew() {
+                            Ok(()) => resized = sh.capture.size().filter(|&n| n != sh.size).map(|n| (n, sh.modifiers.clone())),
+                            Err(e) => tracing::warn!("portal: the capture for a new reader: {e}"),
+                        }
+                        if let Some((n, _)) = &resized {
+                            sh.size = *n;
+                        }
+                    }
+                    (sh.fresh, resized)
                 };
+                if let Some((size, modifiers)) = resized {
+                    offer(s, size, modifiers.as_deref());
+                }
                 // A frame that came as the last app left goes to the next
                 // (no other comes until it has gone).
                 if streaming && waiting {
@@ -793,6 +819,7 @@ fn stream(source: Source, cursor: Cursor, stop: Arc<AtomicBool>, tx: &mpsc::Send
                 sh.capture.request()
             };
             sh.asked = std::time::Instant::now();
+            sh.begun = true;
             if let Err(e) = asked {
                 tracing::warn!("portal: {e}");
             }

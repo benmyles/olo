@@ -53,7 +53,10 @@ fn opts(pairs: &[(&str, Value<'static>)]) -> HashMap<String, OwnedValue> {
     pairs.iter().map(|(k, v)| ((*k).to_owned(), OwnedValue::try_from(v.clone()).unwrap())).collect()
 }
 
-pub fn share_test(out: &str, bus: Option<&str>, hold: u64, types: u32, modifiers: Option<Vec<u64>>) -> Result<(), String> {
+/// Ask as an app does: `cursor` is the portal's cursor mode (1 hidden, 2
+/// drawn in, 4 apart as metadata); None asks as Chrome does, for the
+/// pointer apart where the portal offers it, else drawn in.
+pub fn share_test(out: &str, bus: Option<&str>, hold: u64, types: u32, cursor: Option<u32>, modifiers: Option<Vec<u64>>) -> Result<(), String> {
     let conn = match bus {
         Some(a) => zbus::blocking::connection::Builder::address(a).and_then(|b| b.build()),
         None => zbus::blocking::Connection::session(),
@@ -63,7 +66,22 @@ pub fn share_test(out: &str, bus: Option<&str>, hold: u64, types: u32, modifiers
     let session: String = results.get("session_handle").and_then(|v| String::try_from(v.try_clone().ok()?).ok()).ok_or("no session")?;
     let session = OwnedObjectPath::try_from(session).map_err(|e| e.to_string())?;
     println!("session {}", session.as_str());
-    call(&conn, "SelectSources", "olo2", &(&session, opts(&[("handle_token", "olo2".into()), ("types", types.into()), ("cursor_mode", 2u32.into())])))?;
+    let cursor = match cursor {
+        Some(mode) => mode,
+        None => {
+            let portal = zbus::blocking::Proxy::new(&conn, DESKTOP, PATH, SCREENCAST).map_err(|e| e.to_string())?;
+            let offered: u32 = portal.get_property("AvailableCursorModes").map_err(|e| format!("AvailableCursorModes: {e}"))?;
+            [4, 2, 1].into_iter().find(|mode| offered & mode != 0).ok_or("the portal offers no cursor mode")?
+        }
+    };
+    println!("cursor mode {cursor}");
+    // (As Chrome: one source, remembered for as long as the app runs.)
+    call(
+        &conn,
+        "SelectSources",
+        "olo2",
+        &(&session, opts(&[("handle_token", "olo2".into()), ("types", types.into()), ("multiple", false.into()), ("cursor_mode", cursor.into()), ("persist_mode", 1u32.into())])),
+    )?;
     let results = call(&conn, "Start", "olo3", &(&session, "", opts(&[("handle_token", "olo3".into())])))?;
     let streams = results.get("streams").ok_or("no streams")?;
     let streams: Vec<(u32, HashMap<String, OwnedValue>)> = streams.try_clone().map_err(|e| e.to_string())?.try_into().map_err(|e: zbus::zvariant::Error| e.to_string())?;

@@ -215,7 +215,10 @@ impl Shared {
         // the one it chose moments ago in another session. (Never to
         // control: that is asked every time.)
         let repeat = self.last.lock().unwrap().as_ref().filter(|(a, at, _)| *a == app && at.elapsed() < REPEAT).map(|(_, _, c)| c.clone());
-        let unasked = if control != 0 { None } else { restore.filter(known).map(|o| vec![o]).or(repeat) };
+        // (The one chosen moments ago only where it is of a kind asked for
+        // now, and still there: a screen asked for just after a window was
+        // shared is asked about.)
+        let unasked = if control != 0 { None } else { restore.filter(known).map(|o| vec![o]).or(repeat.filter(|c| c.iter().all(known))) };
         let chosen = match unasked {
             Some(c) => Some(c),
             None => {

@@ -100,6 +100,9 @@ struct CursorState {
     size: Option<(u32, u32)>,
     formats: Vec<wl_shm::Format>,
     constraints_done: bool,
+    /// app_server ended its session: it follows no pointer for what is
+    /// captured (a window), or what is captured went.
+    stopped: bool,
     frame: Option<Result<(), String>>,
     /// The place or picture changed since `Capture::cursor` was last read.
     changed: bool,
@@ -434,10 +437,52 @@ impl Capture {
         Ok(!self.state.stopped)
     }
 
+    /// The pointer drawn into the picture from now on (where it can't be
+    /// followed apart: `follow_cursor` failed), its session begun again.
+    pub fn draw_cursor(&mut self) -> Result<(), String> {
+        self.paint_cursors = true;
+        self.anew()
+    }
+
+    /// Begin again, for a viewer that has seen none of it: a new session
+    /// of the same source, whose first frame comes at once and whole. (A
+    /// session's later frames wait for the picture to change, so a viewer
+    /// who came to something still after its first frame had gone would
+    /// wait for good: a share of a window nobody is typing in, read by a
+    /// second reader, showed nothing.) A frame asked for and not come is
+    /// let go; the size may have changed meanwhile (`size`).
+    pub fn anew(&mut self) -> Result<(), String> {
+        if self.state.stopped {
+            return Ok(());
+        }
+        let qh = self.queue.handle();
+        if let Some(frame) = self.frame.take() {
+            frame.destroy();
+        }
+        self.state.frame = None;
+        self.lend_drawing = None;
+        let session = self.copier.create_session(self.fitted.as_ref().unwrap_or(&self.source), options(self.paint_cursors), &qh, ());
+        self.session.destroy();
+        self.session = session;
+        self.state.session = Some(wayland_client::Proxy::id(&self.session));
+        self.state.constraints_done = false;
+        while !self.state.constraints_done && !self.state.stopped {
+            self.queue.blocking_dispatch(&mut self.state).map_err(|e| e.to_string())?;
+        }
+        // (Its own buffer, drawn whole by the new session.)
+        self.fresh = true;
+        Ok(())
+    }
+
     /// Follow the pointer apart from the picture (a cursor session: the
     /// portal's cursor sent as metadata): where it is (`cursor`) and its
     /// picture (`cursor_image`), each kept up to date as `poll` reads.
     /// Ask for the picture without the pointer drawn in (`cursor` false).
+    /// An error where app_server follows none for what is captured (a
+    /// window: its session is ended as it is made): `draw_cursor` then.
+    /// (That end went unread, and this waited for good for a size that
+    /// never came: every window Chrome was asked to share, which asks for
+    /// the pointer apart, was a share that never started.)
     pub fn follow_cursor(&mut self) -> Result<(), String> {
         if self.following.is_some() {
             return Ok(());
@@ -447,8 +492,18 @@ impl Capture {
         let pointer = seat.get_pointer(&qh, ());
         let session = self.copier.create_pointer_cursor_session(&self.source, &pointer, &qh, ());
         let pictures = session.get_capture_session(&qh, OfCursor);
-        while !self.state.cursor.constraints_done && !self.state.stopped {
+        self.state.cursor = CursorState::default();
+        while !self.state.cursor.constraints_done && !self.state.cursor.stopped && !self.state.stopped {
             self.queue.blocking_dispatch(&mut self.state).map_err(|e| e.to_string())?;
+        }
+        if !self.state.cursor.constraints_done {
+            pictures.destroy();
+            session.destroy();
+            if wayland_client::Proxy::version(&pointer) >= 3 {
+                pointer.release();
+            }
+            let _ = self.queue.flush();
+            return Err("app_server follows no pointer for this".into());
         }
         self.following = Some(Following { _session: session, pictures, buffer: None, frame: None, image: Vec::new(), image_size: (0, 0), serial: 0, _pointer: pointer });
         self.request_cursor()
@@ -475,8 +530,12 @@ impl Capture {
     }
 
     /// Ask for the cursor's next picture: at once the first time, then
-    /// when it changes.
+    /// when it changes. (Not of a session that ended: each would fail at
+    /// once, and be asked for again.)
     fn request_cursor(&mut self) -> Result<(), String> {
+        if self.state.cursor.stopped {
+            return Ok(());
+        }
         let Some((w, h)) = self.state.cursor.size else { return Ok(()) };
         let format = [wl_shm::Format::Argb8888, wl_shm::Format::Xrgb8888].into_iter().find(|f| self.state.cursor.formats.contains(f)).ok_or("no BGRA format for the cursor")?;
         let fresh = self.following.as_ref().is_some_and(|f| f.buffer.as_ref().is_none_or(|b| b.2 != (w, h)));
@@ -1058,6 +1117,7 @@ impl Dispatch<session_v1::ExtImageCopyCaptureSessionV1, OfCursor> for State {
                 }
             }
             session_v1::Event::Done => c.constraints_done = true,
+            session_v1::Event::Stopped => c.stopped = true,
             _ => {}
         }
     }

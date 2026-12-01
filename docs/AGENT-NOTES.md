@@ -794,6 +794,32 @@ session gets its own…"). Look for it with `ss -ltnp` before and after a
 test of anything that listens, and read a test program's log for what
 it tried.
 
+### A share that never starts: read the person's portal log first (2026-12-01)
+
+"Screen sharing is broken" on the person's desktop was answered by one
+line of their journal: `olo-portal … portal: can't share: PipeWire gave
+the stream no node`, ten seconds after each `sources selected … cursor=4`.
+Ten seconds is `stream::run`'s wait for the stream's thread, which was
+stuck before PipeWire was ever asked (BUG-46: a window's cursor session,
+ended by app_server, waited on for good). What helped:
+
+- The desktop's log from this host: `olo run -- sh -c 'olo-logs --print
+  --program olo-portal --since 1d --level debug | tail -60'` (one approval
+  sheet on the desktop; read-only). Ask for a day, not an hour: the
+  attempt the person reports may be yesterday's. `--since 3h` with
+  nothing in it means no attempt in those hours, not no logging.
+- `cursor=4` in that line is the pointer asked for apart (metadata),
+  which is what Chrome, OBS and remote desktops ask and what the portal's
+  own `share-test` did not ask until then (it asked for 2, drawn in): a
+  test client that doesn't ask as the real app does proves little. It
+  asks as Chrome does now, and `tools/dev/share-check` runs every case.
+- Chrome isn't installed on this host, and its sessions draw in software
+  (no render node), so Chrome itself and the dmabuf path can't be tried
+  here: say so, and try them where there is a GPU.
+- Any wait on a Wayland object's events must also end on that object's
+  own `stopped` (or `failed`, `closed`): the capture's waits for a
+  session's constraints do (`on`, `fit`, `anew`, `follow_cursor`).
+
 ### A test that blocks a runtime thread can hang the suite for good (2026-12-01)
 
 A test in `apps/rex` (`what_is_due_is_done_though_its_timer_is_set_again_as_it_starts`,
