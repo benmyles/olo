@@ -341,16 +341,7 @@ something nobody here has is in "Blocked", with what it waits for.
      Design first (an invalidation generation per entry, reserved before
      the read; the highest revision within one), its tests driving a real
      list or Stop through delayed replies.
-  8f. [ ] **BUG-16: a name chosen by looking, then a write that replaces
-     whatever took it meanwhile** (the pi builder's BUG-11 plan, its 7.4
-     and 7.5, 2026-11-30: the Trash's bug in other places): Tracker's
-     Rename (`fs::rename` after an `exists()` check: a file made between
-     is replaced), `crates/archive`'s `settle` / `settle_each` (Extract As:
-     `unique` + `fs::rename`), the wallpaper portal's copy into
-     `olo/backgrounds` (`unique` + `fs::copy`), To-Do's attachments
-     (`attach` / `attach_bytes`), Tracker's clippings and `save_new`. Each
-     made with a no-replace move or an exclusive create (BUG-11's
-     `olo_xdg::file::rename_new` and the like), a taken name passed over.
+  8f. [x] **BUG-16: a name chosen by looking, then a write that replaces whatever took it meanwhile** (the pi builder's BUG-11 plan, its 7.4 and 7.5, 2026-11-30: the Trash's bug in other places). **Done 2026-12-01 (bundle 6).** `olo_xdg::trash::write_new` and `copy_new` make a new file by trying its name (an exclusive create), the next numbered one where it is taken, never over one. Tracker's Rename is `rename_new` (a link to nothing has its name too: looked for, it "wasn't there", and was renamed over); its clippings, link clippings, pasted pictures and dropped files (`save_new`) are `write_new`; To-Do's attachments `copy_new` and `write_new`; the wallpaper portal's copy `copy_new`; `crates/archive`'s `settle` and `settle_each` place each thing with `renameat2`'s `RENAME_NOREPLACE` (its own few lines: olo-xdg is too heavy for that crate). New folders and links were already safe (`create_dir` and `symlink` refuse a name that is there). Tests: `writers_of_one_name_at_once_each_keep_their_file` (xdg: four writers, 160 files, each whole), `extractions_of_one_name_at_once_each_land` (archive), `rename_never_takes_a_name_that_is_there` (Tracker).
   8d. [x] **BUG-14: a partial creation reply can get an existing window closed** (Codex Astra, BUG-1's second round, its 2b, `/var/tmp/olo-reviews/astra-c568e87037/astra-review.md`). **Done 2026-12-01 (bundle 3).** A `session.new_window` reply with a window id and no block id closes that window only where this request certainly made it: not the asker's tab, its parent's, a child's of the service, nor any the session's last view held; with no view to go by, nothing is closed. What was there before is named and left ("nothing was closed, and nothing started"). Test: `a_reply_naming_a_tab_that_was_there_closes_nothing` (the lead's tab, another tab of the session, and a new one, which is closed).
   8d+. [x] The same review's last note, with BUG-14 (done 2026-12-01, bundle 3): a start whose approval-list file can't be neutralized, and whose tab then can't be closed again, said "kept live record for recovery" though that path keeps none. `rollback_close_tab` answers why the close failed and each caller says what is true: the two paths that keep a record say so, the two that keep none name the window and how to close it (`rex window close WINDOW`).
   8e. [ ] **BUG-15: Stop and Stop Tree from an old Activity menu can
