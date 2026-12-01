@@ -918,7 +918,7 @@ pub fn approvable(screen: &str) -> Option<Ask> {
     // (Its own: no other question between; but for the reason Codex gives
     // for a command, which it's told to put as a question, "Reason: Do you
     // want to …?": Auto Approve never answered Codex.)
-    if rest[..at].iter().map(|l| l.trim()).any(|l| l.ends_with('?') && !l.starts_with("Reason:")) {
+    if rest[..at].iter().zip(reason_rows(&rest[..at])).any(|(l, reason)| !reason && l.trim().ends_with('?')) {
         return None;
     }
     if rest.iter().any(|l| l.to_lowercase().contains("keep planning")) {
@@ -2108,7 +2108,7 @@ pub fn parse_approval(agent: Agent, screen: &str) -> Option<ApprovalPrompt> {
     let foot = rest[last_answer + 1..].iter().position(|l| footer_marker(l) && indent_of(l) <= choice_col).map(|at| last_answer + 1 + at);
     let region = &rest[..foot.unwrap_or(rest.len())];
     let first_choice_rel = answers[0].0;
-    if rest[..first_choice_rel].iter().map(|l| l.trim()).any(|l| l.ends_with('?') && !l.starts_with("Reason:")) {
+    if rest[..first_choice_rel].iter().zip(reason_rows(&rest[..first_choice_rel])).any(|(l, reason)| !reason && l.trim().ends_with('?')) {
         return None;
     }
     if rest.iter().any(|l| l.to_ascii_lowercase().contains("keep planning")) {
@@ -2249,7 +2249,8 @@ pub fn parse_approval(agent: Agent, screen: &str) -> Option<ApprovalPrompt> {
     }
 
     // Codex puts `$ command` between the question and `1. Yes`.
-    for l in between_slice {
+    let reasons = reason_rows(between_slice);
+    for (l, in_reason) in between_slice.iter().zip(reasons) {
         let t = l.trim();
         if let Some(n) = parse_folded(t) {
             folded_lines = Some(n);
@@ -2259,7 +2260,7 @@ pub fn parse_approval(agent: Agent, screen: &str) -> Option<ApprovalPrompt> {
                 tool = Some("Bash".into());
             }
             cmd_lines.push(c.trim().to_owned());
-        } else if !cmd_lines.is_empty() && !t.is_empty() && !t.starts_with("Environment:") && !t.starts_with("Reason:") {
+        } else if !cmd_lines.is_empty() && !t.is_empty() && !t.starts_with("Environment:") && !in_reason {
             cmd_lines.push(t.to_owned());
         }
     }
@@ -2539,9 +2540,85 @@ pub fn parse_usage(screen: &str) -> Option<UsageInfo> {
     None
 }
 
+/// Which of `lines` are Codex's reason for a command: its "Reason: …" row
+/// and the rows it wraps onto, to the next blank row (or the command, or
+/// "Environment:"). A reason is prose, often a question, and in a pane
+/// narrower than it the row it ends on doesn't begin "Reason:": that row
+/// was taken for a second question in the box, so the box was no approval
+/// at all — `approve` refused it and nobody was told what stood there
+/// (ShiftUp's lead, 2026-12-01: four reviewers on one for seven minutes).
+fn reason_rows<S: AsRef<str>>(lines: &[S]) -> Vec<bool> {
+    let mut within = false;
+    lines
+        .iter()
+        .map(|l| {
+            let t = l.as_ref().trim();
+            if t.starts_with("Reason:") {
+                within = true;
+            } else if t.is_empty() || t.starts_with("$ ") || t.starts_with("Environment:") {
+                within = false;
+            }
+            within
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Codex's box for a command that must leave its sandbox — "Environment:",
+    /// a "Reason:" in prose that ends in a question, the command, three
+    /// answers — is an approval however narrow the pane: its command whole,
+    /// its three answers, and Auto Approve's question. (Where the reason
+    /// wrapped, the row it ended on was read as a second question and the
+    /// box as no approval: `olo agent approve` refused it, its status had no
+    /// command, and nobody was told what the agents stood on.)
+    #[test]
+    fn codexs_sandbox_box_is_an_approval_at_any_width() {
+        let command = "python3 -I /home/sam/work/scripts/agent_board.py open --file /var/tmp/boards/b10.json --rex-block block:01a22f3a-1111-7222-8333-444455556666";
+        let reason = "Reason: The standup script saved the board, but the sandbox could not reach the Rex session. May it open the requested live dashboard pane?";
+        let always = "2. Yes, and don't ask again for commands that start with `python3 -I /home/sam/work/scripts/agent_board.py open` (p)";
+        fn wrapped(text: &str, width: usize, first: &str, rest: &str) -> Vec<String> {
+            let (mut rows, mut row) = (Vec::new(), String::new());
+            for word in text.split(' ') {
+                let lead = if rows.is_empty() { first } else { rest };
+                if !row.is_empty() && lead.chars().count() + row.chars().count() + 1 + word.chars().count() > width {
+                    rows.push(format!("{lead}{row}"));
+                    row = word.to_owned();
+                } else if row.is_empty() {
+                    row = word.to_owned();
+                } else {
+                    row = format!("{row} {word}");
+                }
+            }
+            rows.push(format!("{}{row}", if rows.is_empty() { first } else { rest }));
+            rows
+        }
+        for width in [200usize, 120, 100, 80, 60] {
+            let mut rows = vec![
+                "• Ran scripts/standup.sh".to_owned(),
+                String::new(),
+                "  Would you like to run the following command?".to_owned(),
+                String::new(),
+                "  Environment: local".to_owned(),
+                String::new(),
+            ];
+            rows.extend(wrapped(reason, width, "  ", "  "));
+            rows.push(String::new());
+            rows.extend(wrapped(&format!("$ {command}"), width, "  ", "    "));
+            rows.push(String::new());
+            rows.push("› 1. Yes, proceed (y)".into());
+            rows.extend(wrapped(always, width, "  ", "     "));
+            rows.extend(["  3. No, and tell Codex what to do differently (esc)".to_owned(), String::new(), "  Press enter to confirm or esc to cancel".to_owned()]);
+            let screen = rows.join("\n");
+            let ap = parse_approval(Agent::Codex, &screen).unwrap_or_else(|| panic!("at {width} columns it is no approval:\n{screen}"));
+            assert_eq!(ap.question, "Would you like to run the following command?", "at {width}");
+            assert_eq!(ap.command.as_deref().map(|c| c.split_whitespace().collect::<Vec<_>>().join(" ")), Some(command.to_owned()), "its command whole, and no word of its reason, at {width}");
+            assert_eq!(ap.choices.len(), 3, "at {width}: {:?}", ap.choices);
+            assert_eq!(approvable_for(Agent::Codex, &screen).map(|a| (a.question, a.down)), Some(("Would you like to run the following command?".into(), 0)), "Auto Approve's, at {width}");
+        }
+    }
 
     #[test]
     fn agents() {
