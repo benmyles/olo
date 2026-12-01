@@ -163,6 +163,10 @@ impl Facts {
                     "driving {}",
                     ports.iter().map(|p| if p.starts_with("eDP") || p.starts_with("LVDS") { olo_kit::words::tr("the built-in display").to_owned() } else { p.clone() }).collect::<Vec<_>>().join(", ")
                 )
+            } else if gpu_tuning::kept_awake_by_driver(&gpu) {
+                // (Why it's awake with nothing on it: its driver's own
+                // word, read from /proc, never asked of the card.)
+                olo_kit::words::tr("awake: its driver doesn’t power it down when idle").to_owned()
             } else {
                 "awake".into()
             };

@@ -197,7 +197,7 @@ impl Drop for Control {
 }
 
 /// One of the daemon's conversations.
-#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Thread {
     pub id: String,
     /// Its name, else the start of its first message.

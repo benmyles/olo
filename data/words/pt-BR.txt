@@ -345,6 +345,9 @@ Para gravar uma tela 4K, o codificador da GPU leva cerca de 15 ms por quadro e o
 A Rex host can have a Token Pool of its own, with these accounts: Claude Code and Codex there go on when this computer is off.
 Um host Rex pode ter seu próprio Token Pool com estas contas: o Claude Code e o Codex continuam funcionando lá mesmo com este computador desligado.
 
+A Token Pool of the host’s own: agents there use its accounts, with this computer off.
+Um Token Pool próprio do host: os agentes lá usam as contas dele, mesmo com este computador desligado.
+
 A WireGuard file (from the server, or wg-quick's) is kept with its keys; its DNS servers are asked alone while it's connected.
 O arquivo do WireGuard (do servidor ou do wg-quick) fica salvo com suas chaves. Enquanto a conexão estiver ativa, só os servidores DNS dela serão consultados.
 
@@ -369,6 +372,9 @@ Use um token clássico com o escopo repo ou um de acesso específico que possa l
 A code that is surely an agent’s tab’s is put in there, and you’re told; one that isn’t sure is asked about.
 Quando é possível identificar a aba do agente, o Olo insere o código nela e avisa você. Em caso de dúvida, pede sua confirmação.
 
+A conversation
+Uma conversa
+
 A copy to a stick or a card goes at the disk’s own pace, so its progress is true and ejecting is quick.
 Uma cópia para um pendrive ou cartão segue o ritmo do próprio disco, então o progresso é real e a ejeção é rápida.
 
@@ -389,6 +395,9 @@ Você pode usar a impressão digital no lugar da senha. Digitais cadastradas par
 
 A frame dropped in the last minute
 Houve perda de quadro no último minuto
+
+A host isn’t reached over SSH.
+Um host não é alcançado por SSH.
 
 A key with no name
 Chave sem nome
@@ -435,6 +444,9 @@ Novo nome para a sessão “{}”:
 A new name for the tab “{}”:
 Novo nome para a aba “{}”:
 
+A newer Token Pool came with this Olo. Update hands over to it; nothing it’s answering is cut.
+Um Token Pool mais novo veio com este Olo. Atualizar passa o trabalho para ele; nada do que ele está respondendo é cortado.
+
 A newer version was installed after {} started. Restart it to use the new one.
 Uma versão mais nova foi instalada depois que {} foi iniciado. Reinicie-o para usá-la.
 
@@ -479,6 +491,9 @@ Há uma configuração antes de qualquer seção [repository].
 
 A small program of Olo’s, put on each host by Olo Rex Client, sends what you type there in order and at once. A host’s own window says whether it has it.
 Um pequeno programa do Olo, colocado em cada host pelo Olo Rex Client, envia lá o que você digita, em ordem e na hora. A janela de cada host mostra se ele o tem.
+
+A synced account’s sign-in moves to {}: its Token Pool keeps and renews it from then on, and this computer’s stops using it, because a sign-in can be renewed by one pool only. To use an account here again, sign in here again.
+O login de uma conta sincronizada passa para {}: o Token Pool de lá o guarda e renova a partir de então, e o deste computador para de usá-lo, porque um login só pode ser renovado por um pool. Para usar uma conta aqui de novo, entre aqui novamente.
 
 A terminal job that stays busy for a minute or more is lowered too. Turning this off puts back batch scheduling and idle I/O; the nice value stays until the program ends.
 Tarefas do terminal ocupadas há pelo menos um minuto também perdem prioridade. Ao desativar, o escalonamento e a prioridade de E/S voltam ao normal. O valor de nice aumentado dura até o programa terminar.
@@ -617,6 +632,9 @@ Adicionar
 
 Add Account
 Adicionar conta
+
+Add Account…
+Adicionar conta…
 
 Add Column After
 Inserir coluna depois
@@ -2075,6 +2093,9 @@ Não foi possível restaurar {} e mais {}.
 Can’t come back as it was: {}.
 Não foi possível restaurar {}.
 
+Can’t reach {}
+Não foi possível alcançar {}
+
 Cap unwritten data in memory
 Limitar dados não gravados na memória
 
@@ -2146,6 +2167,9 @@ Alterar ID da API…
 
 Change Background…
 Alterar plano de fundo…
+
+Change Port…
+Alterar porta…
 
 Change them in Preferences ▸ Keyboard ▸ Shortcuts.
 Altere-os em Preferências ▸ Teclado ▸ Atalhos.
@@ -2317,6 +2341,9 @@ Escolha a aparência e o som desses alertas em Notificações.
 Choose how they look and sound in Notifications.
 Escolha a aparência e o som em Notificações.
 
+Choose the accounts of this computer’s Token Pool to sync.
+Escolha as contas do Token Pool deste computador para sincronizar.
+
 Choose what to scan:
 Escolha o que analisar:
 
@@ -2380,11 +2407,17 @@ Quando as abas de um grupo usam vários repositórios, o Claude Code e o Codex r
 Claude Code’s, Codex’s and Antigravity’s sessions, to resume them there.
 Sessões do Claude Code, Codex e Antigravity, para retomá-las lá.
 
+Claude Code and Codex sessions on {} show here while they run.
+As sessões do Claude Code e do Codex em {} aparecem aqui enquanto estão em execução.
+
 Claude Code and Codex there go back to their own sign-ins.
 O Claude Code e o Codex lá voltarão aos seus próprios logins.
 
 Claude Code and Codex there go back to their own sign-ins. The accounts’ latest sign-ins are copied back here first.
 O Claude Code e o Codex lá voltarão aos seus próprios logins. Os logins mais recentes das contas são copiados de volta para cá antes.
+
+Claude Code and Codex use their own sign-ins while it’s off. Nothing is restarted.
+O Claude Code e o Codex usam seus próprios logins enquanto ele está desligado. Nada é reiniciado.
 
 Clean Up
 Limpar
@@ -2454,6 +2487,12 @@ Limpo
 
 Click
 Clique
+
+Click Add Account… to add the Claude Code or Codex sign-in on this computer.
+Clique em Adicionar conta… para adicionar o login do Claude Code ou do Codex deste computador.
+
+Click Add Account… to add the Claude Code or Codex sign-in on {}, or Sync from Desktop… to bring accounts from this computer.
+Clique em Adicionar conta… para adicionar o login do Claude Code ou do Codex de {}, ou em Sincronizar do desktop… para trazer contas deste computador.
 
 Click Back Up Now to make the first.
 Clique em Fazer backup agora para criar o primeiro.
@@ -2974,6 +3013,9 @@ Não foi possível buscar dispositivos.
 Couldn’t archive it. {}
 Não foi possível arquivar. {}
 
+Couldn’t ask
+Não foi possível perguntar
+
 Couldn’t ask for emoji
 Não foi possível solicitar os emojis
 
@@ -3103,6 +3145,9 @@ Não foi possível enviar as alterações desta conta. {}
 Couldn’t sign out ({}).
 Não foi possível sair da conta ({}).
 
+Couldn’t start
+Não foi possível iniciar
+
 Couldn’t sync this account. {}
 Não foi possível sincronizar esta conta. {}
 
@@ -3114,6 +3159,9 @@ Não foi possível desativar o Tailscale: {}.
 
 Couldn’t turn on Tailscale: {}.
 Não foi possível ativar o Tailscale: {}.
+
+Couldn’t update
+Não foi possível atualizar
 
 Couldn’t use sudo as {}
 Não foi possível usar o sudo como {}
@@ -3955,6 +4003,9 @@ De ponta a ponta
 
 Edit
 Editar
+
+Edit Account…
+Editar conta…
 
 Edit Event…
 Editar evento…
@@ -5709,6 +5760,9 @@ Não foi possível conectar: {}. O Olo continua tentando.
 It couldn’t be read: {}
 Não foi possível ler: {}
 
+It couldn’t be removed: {}
+Não foi possível remover: {}
+
 It didn’t open: {}.
 Não foi possível abrir: {}.
 
@@ -5781,6 +5835,9 @@ Item
 Its Group to Another Window
 Seu grupo para outra janela
 
+Its accounts’ sign-ins are removed with it: to use those accounts again, sign in again.
+Os logins das contas dele são removidos junto: para usar essas contas de novo, entre novamente.
+
 Its app password isn’t in the keyring: remove it and add it again.
 A senha de app não está no chaveiro. Remova a conta e adicione-a novamente.
 
@@ -5831,6 +5888,9 @@ Os pacotes da distribuição serão instalados com seus repositórios e chaves.
 
 Its secret reference, as Passwords’ Copy Secret Reference gives it. Passwords asks once, while it runs, whether Weather may have it.
 Use a referência fornecida por Copiar referência do segredo no Passwords. A cada execução, o Passwords pede uma vez sua permissão para compartilhá-la com o Weather.
+
+Its service isn’t running, so Claude Code and Codex on {} can’t reach it.
+O serviço dele não está em execução, então o Claude Code e o Codex em {} não conseguem alcançá-lo.
 
 Its service starts with your session: log out and in again, or ask Olo Doctor to start it.
 O serviço inicia com a sessão. Saia e entre de novo ou peça ao Olo Doctor para iniciá-lo.
@@ -6046,6 +6106,9 @@ Salvo neste computador.
 
 Kept on this computer; made in 1Password once you sync an account.
 Salvo neste computador. Será criado no 1Password quando você sincronizar uma conta.
+
+Kept on {}
+Guardada em {}
 
 Kernel
 Kernel
@@ -6719,6 +6782,9 @@ Gerenciar host…
 Manage Rex Server…
 Gerenciar servidor Rex…
 
+Manage its accounts and service in its window. Sync from Desktop… there moves yours over.
+Gerencie as contas e o serviço dele na janela dele. Sincronizar do desktop… lá leva as suas.
+
 Manage…
 Gerenciar…
 
@@ -7148,6 +7214,9 @@ Mover para o scratchpad
 Move to {}
 Mover para {}
 
+Moved to {}, whose Token Pool keeps this sign-in now. To use the account on {} too, sign in to {} there again, then choose Sign In Again.
+Movida para {}, cujo Token Pool guarda este login agora. Para usar a conta também em {}, entre lá de novo no {} e escolha Entrar novamente.
+
 Moved “{}” to the Archive.
 “{}” foi movido para o arquivo.
 
@@ -7241,6 +7310,9 @@ Precisa de acesso total
 Needs git there
 Requer git lá
 
+Needs updating
+Precisa ser atualizado
+
 Neither kind of Rex server is in use on {}. Start one of them:
 Nenhum tipo de servidor Rex está em uso em {}. Inicie um deles:
 
@@ -7255,6 +7327,9 @@ O NetworkManager não está em execução.
 
 Never
 Nunca
+
+Never Use Usage Credits
+Nunca usar créditos de uso
 
 Never Warned About
 Nunca alertar sobre
@@ -7673,6 +7748,12 @@ Nenhum repositório ainda.
 No screen recordings yet. Record one with ⌘⇧6.
 Ainda não há gravações de tela. Grave uma com ⌘⇧6.
 
+No sessions
+Nenhuma sessão
+
+No sessions running
+Nenhuma sessão em execução
+
 No space around an auto-tiled window alone
 Sem margens para janela única no mosaico
 
@@ -7886,6 +7967,12 @@ Desconhecido
 Not on the path
 Fora do PATH
 
+Not on {}
+Não está em {}
+
+Not on {} yet
+Ainda não está em {}
+
 Not paired
 Não emparelhado
 
@@ -8045,6 +8132,9 @@ Nada a fazer.
 Nothing to rename.
 Nada para renomear.
 
+Nothing to show while the service isn’t running.
+Nada para mostrar enquanto o serviço não está em execução.
+
 Nothing to show yet
 Nada para mostrar ainda
 
@@ -8059,6 +8149,9 @@ Nada foi alterado em {}.
 
 Nothing was cleared
 Nada foi limpo
+
+Nothing was synced to {}.
+Nada foi sincronizado com {}.
 
 Notification
 Notificação
@@ -8230,6 +8323,12 @@ Olo Rex Client: Agentes e sessões
 
 Olo doesn’t have {} app on this computer: give its client’s ID and secret (Google Cloud ▸ its Olo project ▸ Clients), or Cancel and Add a Google Account… to have the agent do it.
 O Olo não tem o app de {} neste computador. Informe o ID e o segredo do cliente (Google Cloud ▸ projeto do Olo ▸ Clientes) ou escolha Cancelar e depois Adicionar conta do Google… para o agente fazer isso.
+
+Olo has no Token Pool for that host.
+O Olo não tem Token Pool para esse host.
+
+Olo has no Token Pool for {}.
+O Olo não tem Token Pool para {}.
 
 Olo has no releases yet.
 O Olo ainda não tem versões publicadas.
@@ -8633,6 +8732,9 @@ Abrindo o backup em {}
 Opening the backup…
 Abrindo o backup…
 
+Opening the pool’s accounts…
+Abrindo as contas do pool…
+
 Opening…
 Abrindo…
 
@@ -8683,6 +8785,9 @@ Iniciar com os apps dos outros espaços recolhidos
 
 Other…
 Outro…
+
+Out of date on {}
+Desatualizada em {}
 
 Out of memory:
 Sem memória:
@@ -8978,6 +9083,9 @@ Colar senha…
 Paste as Attachment
 Colar como anexo
 
+Paste into Folder
+Colar na pasta
+
 Paste the key
 Cole a chave
 
@@ -9147,6 +9255,9 @@ Pool
 
 Port
 Porta
+
+Port {} is in use by another app.
+A porta {} está em uso por outro app.
 
 Port {} isn’t forwarded from {} any more
 A porta {} não é mais encaminhada de {}
@@ -9586,6 +9697,9 @@ Lendo os pacotes…
 Reading the updates…
 Lendo as atualizações…
 
+Reading this computer’s accounts…
+Lendo as contas deste computador…
+
 Reading your logins in Passwords…
 Lendo seus logins no Passwords…
 
@@ -9616,6 +9730,9 @@ Receptor
 Recent Folders
 Pastas recentes
 
+Recent Requests
+Solicitações recentes
+
 Recommended
 Recomendado
 
@@ -9624,6 +9741,9 @@ Recomendado por outro pacote
 
 Recommended for it
 Recomendado para este dispositivo
+
+Reconnect Local Clients
+Reconectar clientes locais
 
 Reconnecting (try {})…
 Reconectando (tentativa {})…
@@ -9724,6 +9844,9 @@ Ajustando o modelo do Olo com {} toques…
 Refresh
 Atualizar
 
+Refresh Quota
+Atualizar cota
+
 Refresh rate:
 Taxa de atualização:
 
@@ -9814,6 +9937,9 @@ Remover aba
 Remove Tab from Group
 Remover aba do grupo
 
+Remove Token Pool from {}? Its service stops, and Claude Code and Codex there go back to their own sign-ins.
+Remover o Token Pool de {}? O serviço dele para, e o Claude Code e o Codex lá voltam aos próprios logins.
+
 Remove Worktree…
 Remover árvore de trabalho…
 
@@ -9822,6 +9948,9 @@ Remover do grupo
 
 Remove from Pool…
 Remover do pool…
+
+Remove from {}…
+Remover de {}…
 
 Remove it from the pool? Its sign-in here is deleted; the account itself isn’t touched.
 Remover do pool? Os dados de login deste computador serão apagados. A conta continuará existindo.
@@ -9943,6 +10072,9 @@ Repositórios
 Repository
 Repositório
 
+Requests per Minute
+Solicitações por minuto
+
 Rescan
 Analisar novamente
 
@@ -10003,6 +10135,9 @@ Apoie as palmas
 Restart
 Reiniciar
 
+Restart Codex Service
+Reiniciar serviço do Codex
+
 Restart Immediately
 Reiniciar imediatamente
 
@@ -10030,11 +10165,17 @@ Reinicie para atualizar
 Restart, Asking First
 Confirmar antes de reiniciar
 
+Restarted Codex service (pid {}).
+Serviço do Codex reiniciado (pid {}).
+
 Restarting or stopping it ends every session.
 Reiniciar ou parar encerra todas as sessões.
 
 Restarting or stopping it leaves open sessions running.
 Reiniciar ou parar mantém as sessões abertas em execução.
+
+Restarting…
+Reiniciando…
 
 Restart…
 Reiniciar…
@@ -10227,6 +10368,9 @@ Em execução
 
 Running Rex’s installer as {}
 Executando o instalador do Rex como {}
+
+Running Sessions
+Sessões em execução
 
 Running for {}
 Em execução há {}
@@ -10656,6 +10800,9 @@ Serviço
 Service Order
 Ordem dos serviços
 
+Service bypassing pool · restart recommended
+O serviço contorna o pool · reinício recomendado
+
 Services
 Serviços
 
@@ -11049,6 +11196,9 @@ Entrar em outros hosts com suas chaves SSH
 Sign in to {} as “{}” with your passkey?
 Entrar em {} como “{}” com sua chave de acesso?
 
+Sign in to {} on {} as this account first: this takes that sign-in.
+Primeiro entre no {} em {} com esta conta: esse login é usado.
+
 Sign in to {} with which passkey?
 Qual chave de acesso usar para entrar em {}?
 
@@ -11066,6 +11216,9 @@ Conectado como {} ({}).
 
 Signed in as {}.
 Conectado como {}.
+
+Signed out here
+Desconectada aqui
 
 Signing in as {} with a key from Olo Passwords
 Entrando como {} com uma chave do Olo Passwords
@@ -11312,6 +11465,9 @@ Começar com “A fazer” e “Em andamento”
 
 Started
 Iniciado
+
+Started before pool settings changed · restart recommended
+Iniciado antes de os ajustes do pool mudarem · reinício recomendado
 
 Started {n} hours ago
 one: Iniciado há {n} hora
@@ -11590,6 +11746,24 @@ Sincronizar contatos
 
 Sync Now
 Sincronizar agora
+
+Sync accounts to {}
+Sincronizar contas com {}
+
+Sync from Desktop
+Sincronizar do desktop
+
+Sync from Desktop…
+Sincronizar do desktop…
+
+Sync {} Accounts
+Sincronizar {} contas
+
+Synced to {}, whose Token Pool keeps this sign-in now. To use the account here too, sign in to {} on this computer again, then choose Sign In Again.
+Sincronizada com {}, cujo Token Pool guarda este login agora. Para usar a conta também aqui, entre de novo no {} neste computador e escolha Entrar novamente.
+
+Synced to {}.
+Sincronizado com {}.
 
 Syncing with 1Password…
 Sincronizando com o 1Password…
@@ -11912,11 +12086,38 @@ O servidor Rex não está conectado.
 The Theme’s Own
 Do próprio tema
 
+The Token Pool couldn’t be put there: {}
+Não foi possível colocar o Token Pool lá: {}
+
 The Token Pool no longer supports Antigravity
 O Token Pool não oferece mais suporte ao Antigravity
 
 The Token Pool running on this computer is older: upgrade it first.
 O Token Pool em execução neste computador é mais antigo: atualize-o primeiro.
+
+The Token Pool there answered more than an answer is.
+O Token Pool de lá respondeu mais do que cabe em uma resposta.
+
+The Token Pool there answered something else.
+O Token Pool de lá respondeu outra coisa.
+
+The Token Pool there didn’t answer.
+O Token Pool de lá não respondeu.
+
+The Token Pool’s accounts are in {}’s Token Pool now.
+As contas do Token Pool agora estão no Token Pool de {}.
+
+The Token Pool’s accounts are still on {} ({}). Open {}’s Token Pool there to use them, or sign in again on {}.
+As contas do Token Pool ainda estão em {} ({}). Abra lá o Token Pool de {} para usá-las, ou entre de novo em {}.
+
+The Token Pool’s accounts are still on {}: both hosts must be in Olo Rex Client to bring them back.
+As contas do Token Pool ainda estão em {}: os dois hosts precisam estar no Olo Rex Client para trazê-las de volta.
+
+The Token Pool’s accounts couldn’t be moved
+Não foi possível mover as contas do Token Pool
+
+The Token Pool’s service couldn’t be started there: {}
+Não foi possível iniciar lá o serviço do Token Pool: {}
 
 The VPN couldn't be saved.
 Não foi possível salvar a VPN.
@@ -11932,6 +12133,12 @@ Não foi possível salvar a conta ({}).
 
 The accounts file couldn’t be read.
 Não foi possível ler o arquivo de contas.
+
+The accounts in {}’s Token Pool move to {}’s.
+As contas do Token Pool de {} passam para o de {}.
+
+The accounts were sent, but {} didn’t confirm it has them ({}). Sync them again: nothing is lost.
+As contas foram enviadas, mas {} não confirmou que as tem ({}). Sincronize-as de novo: nada se perde.
 
 The accounts’ latest sign-ins are copied back here first.
 Os logins mais recentes das contas são copiados de volta para cá antes.
@@ -12479,6 +12686,9 @@ Este computador
 This Computer's Microphones
 Microfones deste computador
 
+This Computer’s
+Deste computador
+
 This Host’s Permissions…
 Permissões deste host…
 
@@ -12535,6 +12745,9 @@ Este computador usa o Fedora {}.
 
 This computer's sensor sees when someone is in front of it.
 O sensor deste computador detecta quando há alguém à sua frente.
+
+This computer’s Token Pool has no accounts to sync. Add them in Token Pool first.
+O Token Pool deste computador não tem contas para sincronizar. Adicione-as primeiro no Token Pool.
 
 This computer’s git doesn’t say who you are.
 O git deste computador não informa quem você é.
@@ -12770,11 +12983,26 @@ Hoje {}
 Token Pool
 Token Pool
 
+Token Pool Service
+Serviço do Token Pool
+
 Token Pool answered something else.
 O Token Pool respondeu outra coisa.
 
 Token Pool asks {} to wait until one resets.
 O Token Pool pede a {} que aguarde até uma das cotas ser renovada.
+
+Token Pool couldn’t start again just now; it is still running.
+O Token Pool não conseguiu reiniciar agora; ele continua em execução.
+
+Token Pool gave nothing to sync.
+O Token Pool não entregou nada para sincronizar.
+
+Token Pool is off: clients use their own sign-ins from their next request.
+O Token Pool está desligado: os clientes usam os próprios logins a partir da próxima solicitação.
+
+Token Pool is on.
+O Token Pool está ligado.
 
 Token Pool isn't running: its quotas are listed once it is.
 O Token Pool está parado. As cotas aparecerão quando ele iniciar.
@@ -12785,11 +13013,20 @@ O Token Pool não está em execução neste computador
 Token Pool isn’t running on this computer.
 O Token Pool não está em execução neste computador.
 
+Token Pool isn’t running on this computer. Open it, then try again.
+O Token Pool não está em execução neste computador. Abra-o e tente de novo.
+
+Token Pool on {}
+Token Pool em {}
+
 Token Pool · {} · {}
 Token Pool · {} · {}
 
 Token Pool: its accounts came in paused. Turn them on here once the other computer's pool no longer uses them: each sign-in renews itself, and two computers renewing one sign each other out.
 Token Pool: as contas foram importadas em pausa. Ative-as aqui quando o outro computador deixar de usá-las. Duas máquinas renovando o mesmo login acabam desconectando uma à outra.
+
+Token Pool’s service started again; what it had under way finishes first.
+O serviço do Token Pool foi iniciado de novo; o que ele tinha em andamento termina primeiro.
 
 Token Pool…
 Token Pool…
@@ -13265,8 +13502,14 @@ Atualizar estes {}…
 Update asks Rex’s repository for a newer version, and installs it if there is one.
 Atualizar consulta o repositório do Rex por uma versão mais recente e a instala se houver.
 
+Update available
+Atualização disponível
+
 Update every:
 Atualizar a cada:
+
+Update hands over to the new one: nothing it’s answering is cut.
+Atualizar passa o trabalho para o novo: nada do que ele está respondendo é cortado.
 
 Update installs it, with Rex’s installer.
 Atualizar faz a instalação com o instalador do Rex.
@@ -13396,6 +13639,9 @@ Usar ordem habitual
 
 Use the kyber I/O scheduler on NVMe drives
 Usar o escalonador de E/S kyber em unidades NVMe
+
+Use the pool
+Usar o pool
 
 Use this account
 Usar esta conta
@@ -14450,6 +14696,9 @@ aprovando automaticamente
 auto approving (Yes after {} s; {} answered)
 aprovação automática (Sim após {} s, {} respondidos)
 
+awake: its driver doesn’t power it down when idle
+ativa: o driver não a desliga quando está ociosa
+
 backing up
 fazendo backup
 
@@ -15041,6 +15290,9 @@ conta conectada, 1 calendário
 signed in, {} calendars
 conta conectada, {} calendários
 
+since {}
+desde {}
+
 slots of the pool in use
 vagas do pool em uso
 
@@ -15348,6 +15600,14 @@ other: Mais {n} no Calendário…
 one: {n} chave SSH
 other: {n} chaves SSH
 
+{n} accounts added.
+one: {n} conta adicionada.
+other: {n} contas adicionadas.
+
+{n} accounts updated.
+one: {n} conta atualizada.
+other: {n} contas atualizadas.
+
 {n} agent screens are running. Click to watch them.
 one: {n} tela de agente em execução. Clique para acompanhar.
 other: {n} telas de agente em execução. Clique para acompanhar.
@@ -15580,6 +15840,10 @@ other: {n} pendentes nos apps
 one: {n} semana
 other: {n} semanas
 
+{n} were already there.
+one: {n} já estava lá.
+other: {n} já estavam lá.
+
 {}  ·  Set up with nothing
 {}  ·  Sem comando de configuração
 
@@ -15769,6 +16033,12 @@ Não foi devolvido à lixeira: {}. Veja em “{}”.
 {} couldn’t be unpacked.
 Não foi possível descompactar {}.
 
+{} couldn’t take the accounts ({}). Nothing was moved.
+{} não conseguiu receber as contas ({}). Nada foi movido.
+
+{} couldn’t take the accounts ({}). They’re still marked as given: sync them again.
+{} não conseguiu receber as contas ({}). Elas ainda estão marcadas como entregues: sincronize-as de novo.
+
 {} d
 {} d
 
@@ -15847,6 +16117,9 @@ há {} h
 {} h {} min
 {} h {} min
 
+{} has no Token Pool of its own yet. Install puts one there; its accounts are its own.
+{} ainda não tem um Token Pool próprio. Instalar coloca um lá; as contas dele são dele.
+
 {} hasn’t answered for over a minute
 {} não responde há mais de um minuto
 
@@ -15903,6 +16176,9 @@ há {} horas
 
 {} is back
 {} voltou
+
+{} is back to its own sign-in from its next request.
+{} volta ao próprio login a partir da próxima solicitação.
 
 {} is being installed ({}, {}%). Olo switches to it when it's done: your windows stay open.
 Instalando {} ({}, {}%). O Olo passa a usá-lo ao terminar. Suas janelas continuarão abertas.
@@ -15990,6 +16266,9 @@ Após {}: removido
 
 {} least, {} now
 mínimo de {}, agora {}
+
+{} left the pool.
+{} saiu do pool.
 
 {} likely from {}
 {} provável a partir de {}
@@ -16159,6 +16438,9 @@ Perfil {} · sem efeito: {}
 {} right first
 {} de acerto na primeira sugestão
 
+{} running
+{} em execução
+
 {} s
 {} s
 
@@ -16233,6 +16515,9 @@ Ficou na lixeira: {}.
 
 {} updates selected
 {} atualizações selecionadas
+
+{} uses the pool from its next request.
+{} usa o pool a partir da próxima solicitação.
 
 {} waiting in {}
 {} aguardando em {}
@@ -16504,11 +16789,20 @@ cota de {1} de {0}
 {}–{}% performance range
 Faixa de desempenho de {} a {}%
 
+{}’s Token Pool is from an older Olo. Update it to see and manage it here.
+O Token Pool de {} é de um Olo mais antigo. Atualize-o para vê-lo e gerenciá-lo aqui.
+
+{}’s Token Pool is from an older Olo. Update it to see and manage it here: its accounts stay, and nothing it’s answering is cut.
+O Token Pool de {} é de um Olo mais antigo. Atualize-o para vê-lo e gerenciá-lo aqui: as contas dele ficam, e nada do que ele está respondendo é cortado.
+
 {}’s data centre
 centro de dados de {}
 
 {}’s package manager checked Rex’s repository when this window opened.
 O gerenciador de pacotes de {} consultou o repositório do Rex quando esta janela foi aberta.
+
+{}’s quota was reset.
+A cota de {} foi redefinida.
 
 {}″ ({} × {} mm), {} pixels per inch
 {}″ ({} × {} mm), {} pixels por polegada

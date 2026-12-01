@@ -88,7 +88,9 @@ pub fn laptop_mapping(conf: &str) -> Option<String> {
 /// counts once it has held two seconds, and a supply that keeps changing
 /// is planned for as the battery (`Supply`, gpu_tune.rs). 7: xe's
 /// patience with a job that hasn't started at its most (`xe_patience`).
-pub const FOLLOWER_VERSION: u32 = 7;
+/// 8: the person's top speed for the processors holds when the cooling
+/// changes (`gpu_tune.rs`, `top_for`).
+pub const FOLLOWER_VERSION: u32 = 8;
 
 /// What the follower last did, written by it after each change to
 /// `/run/olo-gpu-follow.json` (readable by all): which version it is,
@@ -763,6 +765,24 @@ pub fn asleep(gpu: &crate::gpus::Gpu) -> bool {
     read(gpu.sysfs.join("power/runtime_status")).trim() == "suspended"
 }
 
+/// What NVIDIA's driver says of powering its card down while nothing
+/// uses it ("Runtime D3 status" in `/proc/driver/nvidia/gpus/PCI/power`:
+/// "Enabled (fine-grained)", "Disabled by default", "Not supported"),
+/// read from that file's text. None where it doesn't say.
+pub fn runtime_d3_said(power: &str) -> Option<&str> {
+    power.lines().find_map(|l| l.strip_prefix("Runtime D3 status:")).map(str::trim).filter(|s| !s.is_empty())
+}
+
+/// Whether `gpu`'s driver never powers it down while it's idle, by its
+/// own word (NVIDIA's alone says: `runtime_d3_said`): awake then for as
+/// long as the computer runs, whatever uses it or doesn't. (Ben,
+/// 2026-12-01: "and why is nvidia awake". Driver 620.70.06 says
+/// "Disabled by default" on the ThinkPad P1 Gen 9 where 615.71.09 slept
+/// the card 25 s after its last use; in ten days it never slept.)
+pub fn kept_awake_by_driver(gpu: &crate::gpus::Gpu) -> bool {
+    std::fs::read_to_string(format!("/proc/driver/nvidia/gpus/{}/power", gpu.pci)).ok().as_deref().and_then(runtime_d3_said).is_some_and(|said| !said.starts_with("Enabled"))
+}
+
 /// Whether the kernel has a GPU's power management in an error state
 /// (`runtime_status` "error": its driver failed to wake or suspend it,
 /// as NVIDIA's did when memory ran out on 2026-11-07). It stays so, its
@@ -1023,6 +1043,16 @@ pub fn with_driver_limits(mut new: Tuning, kept: &Tuning) -> Tuning {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// NVIDIA's driver's word on powering its card down, read from its
+    /// file as two drivers wrote it on the same laptop.
+    #[test]
+    fn nvidias_word_on_sleeping_its_card_is_read() {
+        let v620 = "Runtime D3 status:          Disabled by default\nTegra iGPU Rail-Gating:     Disabled\nVideo Memory:               Active\n";
+        let v615 = "Runtime D3 status:          Enabled (fine-grained)\nVideo Memory:               Off\n";
+        assert_eq!((runtime_d3_said(v620), runtime_d3_said(v615)), (Some("Disabled by default"), Some("Enabled (fine-grained)")));
+        assert_eq!(runtime_d3_said("Video Memory: Active\n"), None);
+    }
 
     /// A mode is as it comes until something of it is chosen; a choice is
     /// that mode's alone, shows as customized, and is gone on revert.

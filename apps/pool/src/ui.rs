@@ -1,14 +1,21 @@
-//! Token Pool's unified single-window UI (`Accounts`, `Activity`, `Machines`).
+//! Token Pool's window (`Accounts`, `Activity`, `Service`), of one pool:
+//! this computer's in the Token Pool app, a Rex host's in Olo Rex
+//! Client, the same window either way. It reads what it shows from a
+//! [`Shared`] (the pool itself here; in Rex a copy of what the host's
+//! pool says, `Shared::show`) and acts through [`Act`], which each
+//! carries out its own way ([`Hub`] here; the host's control socket
+//! there). It says nothing of other machines: each computer's pool is
+//! its own.
 //!
 //! All three tabs follow one cohesive BeOS framed-list architecture:
 //! - a fixed top header / alert bar;
 //! - **one** sunken framed list well (`border(true)`, flush scrollbar inside);
 //! - a fixed bottom action bar matching the menu bar's commands.
 //!
-//! Nothing scrolls as an unframed web page; every local vs remote Rex host
-//! relationship is shown with native icons (`system`, `network`, `warning`),
-//! consistent provider colour encoding (Claude Code = orange, Codex = blue),
-//! and full tiling adaptability (including two-column horizontal-third Activity).
+//! Nothing scrolls as an unframed web page; provider colours are one
+//! encoding throughout (Claude Code = orange, Codex = blue), and every
+//! tiling layout is adapted to (including two-column horizontal-third
+//! Activity).
 
 use std::{
     cell::{Cell, RefCell},
@@ -24,14 +31,13 @@ use std::{
 use olo_kit::{
     AppCx, Bounds, Child, ClickEvent, Corner, Cx, Element, FontWeight, Hsla, InteractiveElement as _, IntoElement as _, Menu, MenuBar, MouseButton, ParentElement as _, Pixels, Proxy, ScrollHandle,
     SharedString, Styled as _, View, WindowHandle, WindowOptions, canvas, div, icons, menu, metrics as m, palette as olo_theme, point, px, style, theme,
-    widgets::{self, Button, CheckBox, Graph, LIGHT, Light, MenuField, ScrollView, Series, StringView, TabView, TextControl, TextField, TextFieldEvent, button_width, light, text_field},
+    widgets::{self, Button, CheckBox, Graph, Light, MenuField, ScrollView, Series, StringView, TabView, TextControl, TextField, TextFieldEvent, button_width, light, text_field},
 };
 use olo_token_pool::{
     activity::Activity,
     clients,
     codex_daemon::{self, Followed},
     gateway::{Pool, Shared, SignedInAs},
-    hosts::{Hosts, Stands},
     import::{self, Found},
     model::{Account, Outcome, Provider, Window as QuotaWindow, now},
     running::{Process, Running},
@@ -41,16 +47,15 @@ use olo_token_pool::{
 use crate::{
     PROVIDERS,
     aggregate::{
-        AccountRollup, LiveReq, MachineScope, RecentReq, Tab, account_out_of_quota, account_paid_scope, account_rollup, custody, demo_data, demo_enabled, demo_importing, demo_joined,
-        demo_never_credits, demo_note, demo_spending, demo_syncing, demo_waiting, folder, host_brief_sentence, host_stands, host_summary_parts, hue, kept_names, last_checked_at, last_synced_at,
-        live_requests, local_custody_summary, merged_activity, middle_truncate, provider_hue, recent_requests, sorted_accounts, sorted_hosts, sorted_providers, tab_lights,
+        AccountRollup, LiveReq, RecentReq, Tab, account_out_of_quota, account_paid_scope, account_rollup, demo_data, demo_enabled, demo_importing, demo_joined, demo_never_credits, demo_note,
+        demo_off, demo_spending, demo_waiting, folder, hue, keeper_name, last_synced_at, live_requests, merged_activity, middle_truncate, provider_hue, recent_requests, sorted_accounts,
+        sorted_providers, tab_lights,
     },
     client_index, clock, duration, plan_name, span, tokens,
 };
 
 const SIGN_IN_WAIT: Duration = Duration::from_secs(20 * 60);
 const PROCESS_POLL_EVERY: Duration = Duration::from_secs(2);
-const HOSTS_POLL_EVERY: Duration = Duration::from_secs(30);
 const GRAPH_HEIGHT: f32 = 152.0;
 const DETAIL_ROW: f32 = 16.0;
 /// The group's band pinned at the top of the accounts list.
@@ -92,10 +97,6 @@ struct Clear {
 /// that a separator of the kit's had: the rule is the row's own now,
 /// [`under_rule`].)
 const ROW_PAD: f32 = 11.0;
-/// The shortest window the notice's box is drawn in: below it (a
-/// horizontal third) the box would leave the Accounts list a sliver.
-const NOTICE_MIN: f32 = 320.0;
-
 const RECENT_TABLE_LIMIT: usize = 60;
 
 /// Time spans for the Activity chart: (label, minutes, bucket minutes, grid seconds).
@@ -114,9 +115,16 @@ pub enum Msg {
     Done(Result<String, String>),
     Open,
     Command(String),
-    SetClient(Provider, bool),
-    SignIn(Provider, String, bool),
-    CancelSignIn,
+    /// What the window asks to be done to the pool ([`Act`]).
+    Act(Act),
+    /// The pool's service asked to start again (the window's Restart, or
+    /// `olo-pool --restart` over the pool's socket): a copy of this app
+    /// takes over while this one finishes ([`hand_over`]).
+    Restart,
+    /// The pool turned on or off, as it was written (`clients::set_off`).
+    PowerSet(bool, Result<(), String>),
+    /// Codex's own service restarted (its process), or why not.
+    CodexRestarted(Result<i32, String>),
     /// A separate sign-in carried from the copy before ended with nothing
     /// to say (its directory wasn't one Token Pool began, or had gone):
     /// no longer waited for (its token).
@@ -124,11 +132,125 @@ pub enum Msg {
     /// This copy handed over to the next (an upgrade): its sign-ins are
     /// that copy's now, let go here without ending or removing them.
     HandedOver,
-    /// What Sync All said (its number) has been said long enough.
-    HostsSaidGone(u64),
-    TabChanged(Tab),
-    Closed,
     CloseWindows,
+}
+
+/// What a pool's window asks to be done to the pool it shows: carried out
+/// by whoever opened the window ([`Of::act`]), on this computer's pool
+/// ([`Hub`]) or on a Rex host's (Olo Rex Client, over the host's control
+/// socket, `olo_token_pool::host::Ask`). What came of it is told back
+/// ([`WinMsg::Told`]'s note).
+#[derive(Clone, Debug, PartialEq)]
+pub enum Act {
+    /// The sign-in the provider's client has on the pool's computer added
+    /// as an account (or, where the pool has that account, put in its
+    /// place).
+    Add(Provider),
+    /// The same, for the account of this id: signed in again.
+    SignIn(String),
+    CancelSignIn,
+    Rename(String, String),
+    Remove(String),
+    /// An account paused (false) or resumed.
+    Enable(String, bool),
+    /// An account's banked reset claimed.
+    Redeem(String),
+    /// Quota read again: one account's, or every one's.
+    Refresh(Option<String>),
+    NeverCredits(bool),
+    /// A client's own switch: its requests the pool's, or passed through.
+    Client(Provider, bool),
+    /// What the clients send captured again.
+    Capture,
+    RestartCodex,
+    /// The pool turned on, or off whole (every client passed through on
+    /// its own sign-in).
+    Power(bool),
+    /// The pool's service started again.
+    Restart,
+    /// A host's service that isn't running, started.
+    Start,
+    /// The pool put on a host that has none.
+    Install,
+    /// Sync from Desktop… (a host's window alone).
+    Sync,
+    /// The pool taken off its host, its accounts' sign-ins with it (a
+    /// host's window alone; asked first).
+    Uninstall,
+    /// The Service tab shown (or no longer): what runs on the pool's
+    /// computer is wanted while it is ([`WinMsg::FoundRunning`]).
+    Running(bool),
+    Tab(Tab),
+    Closed,
+}
+
+/// Whose pool a window shows, and how the window acts on it.
+#[derive(Clone)]
+pub struct Of {
+    /// The host's name, in Olo Rex Client's window of its pool; none:
+    /// this computer's, the Token Pool app's own.
+    pub host: Option<String>,
+    pub act: Rc<dyn Fn(Act)>,
+}
+
+impl Of {
+    /// This computer's pool, acted on by this app's [`Hub`]. (The demo
+    /// as a host's window, `OLO_POOL_DEMO_HOST=build`, for pictures of
+    /// what Olo Rex Client shows.)
+    fn here() -> Of {
+        Of { host: crate::aggregate::demo_host(), act: Rc::new(|act| olo_kit::proxy().send(Msg::Act(act))) }
+    }
+
+    /// The pool's computer as a heading names it: "This Computer", or the
+    /// host's name.
+    pub fn place(&self) -> String {
+        self.host.clone().unwrap_or_else(|| olo_kit::words::tr("This Computer").to_string())
+    }
+
+    /// "This Computer’s", or "build’s".
+    pub fn places(&self) -> String {
+        match &self.host {
+            Some(host) => format!("{host}’s"),
+            None => olo_kit::words::tr("This Computer’s").to_string(),
+        }
+    }
+}
+
+/// How a pool's service stands.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Stands {
+    /// Not known yet (a host's, being asked).
+    #[default]
+    Checking,
+    Running,
+    /// Installed, and not running (a host's: ended, or failed).
+    Stopped,
+    /// A host with no pool on it.
+    NotInstalled,
+    /// A host whose pool is from an Olo before this one's, and speaks
+    /// what this window can't: updated, it is shown.
+    Outdated,
+    /// A host that can't be reached now.
+    Unreachable,
+}
+
+/// A pool's service, as the Service tab says it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Service {
+    pub stands: Stands,
+    /// What is being done to it ("Restarting…", "Installing…"): its
+    /// buttons dimmed meanwhile.
+    pub doing: Option<String>,
+    /// Why it stands so, where that wants saying (a host out of reach, a
+    /// service that failed).
+    pub detail: Option<String>,
+    /// When it started (seconds since the epoch).
+    pub since: Option<i64>,
+    /// Where its clients reach it (their proxy's port on loopback).
+    pub port: u16,
+    /// A host's, running, with a newer program carried by this Olo than
+    /// the one there: Update is offered.
+    pub update: bool,
 }
 
 /// The sign-ins begun ([`Ops::begin`]), and the latest begun or taken for
@@ -463,56 +585,6 @@ impl Imports {
     }
 }
 
-/// How long what Sync All said, where it began nothing, stays said.
-const HOSTS_SAID: Duration = Duration::from_secs(6);
-
-/// Sync All over `list` (how the hosts stand): each host whose pool is
-/// wanted and that has nothing under way asked to sync (`act`, which marks
-/// it under way as it begins). The ones begun, and why the first that
-/// couldn't, couldn't.
-fn start_syncs(list: &[Stands], mut act: impl FnMut(&str) -> Result<(), String>) -> (Vec<String>, Option<String>) {
-    let mut began = Vec::new();
-    let mut refused = None;
-    for h in list.iter().filter(|h| h.wanted && h.doing.is_none()) {
-        match act(&h.id) {
-            Ok(()) => began.push(h.id.clone()),
-            Err(e) => {
-                refused.get_or_insert(e);
-            }
-        }
-    }
-    (began, refused)
-}
-
-/// The syncs Sync All began (`began`, by host), each with its number as
-/// `list` has it: what's followed to its end ([`still_syncing`]).
-fn syncs_begun(began: Vec<String>, list: &[Stands]) -> Vec<(String, u64)> {
-    began.into_iter().filter_map(|id| list.iter().find(|h| h.id == id).map(|h| (id, h.op))).collect()
-}
-
-/// Those of `syncing` still under way as `list` says the hosts stand (one
-/// finished, well or not, or gone, is let go; so is one whose host is being
-/// done something else since, by its number: Astra's second review,
-/// 2026-11-28, #46): whether any was.
-fn still_syncing(syncing: &mut Vec<(String, u64)>, list: &[Stands]) -> bool {
-    let before = syncing.len();
-    syncing.retain(|(id, op)| list.iter().any(|h| h.id == *id && h.doing.is_some() && h.op == *op));
-    syncing.len() != before
-}
-
-/// What the Remote Rex Hosts heading says while `n` hosts Sync All began
-/// are syncing: nothing once none is. ("Hosts" alone: the heading says
-/// whose; Opus's look, 2026-11-28, #7.)
-fn syncing_note(n: usize) -> Option<Note> {
-    match n {
-        0 => None,
-        1 => Some(("Syncing 1 host…".to_owned(), false).into()),
-        n => Some((format!("Syncing {n} hosts…"), false).into()),
-    }
-}
-
-/// How long is left of a wait, as the footer counts it down: minutes and
-/// seconds ("4:12"), rounded up, never under 0:00.
 fn left(until: Instant, now: Instant) -> String {
     let s = until.saturating_duration_since(now).as_secs_f64().ceil() as u64;
     format!("{}:{:02}", s / 60, s % 60)
@@ -580,69 +652,55 @@ impl Note {
     }
 }
 
-/// The Antigravity retirement's notice, as the person reads it: its title
-/// and line, and what a retirement had to leave in place (their paths).
-#[derive(Debug, Clone, PartialEq)]
-pub struct Notice {
-    pub title: String,
-    pub detail: String,
-    pub left: Vec<String>,
-}
-
-impl Notice {
-    /// None where it was read already, or never set.
-    pub fn pending() -> Option<Notice> {
-        let n = olo_token_pool::notice::AgyNotice::read();
-        if !n.pending() {
-            return None;
-        }
-        Some(Notice {
-            title: olo_kit::tr!("The Token Pool no longer supports Antigravity").to_string(),
-            detail: olo_kit::tr!("Google’s service doesn’t work through it. Antigravity uses its own sign-in again: restart it if it’s running, and sign in if it asks.").to_string(),
-            left: n.left,
-        })
-    }
-
-    /// What Olo left in place, and what to do about it: one line, saying
-    /// the first path and how many more there are.
-    fn left_line(&self) -> Option<String> {
-        let [first, rest @ ..] = self.left.as_slice() else { return None };
-        Some(match rest {
-            [] => olo_kit::tr!("Olo left “{}” as it is: remove Olo’s part if you don’t want it.", first).to_string(),
-            [_, ..] => olo_kit::tr!("Olo left “{}” and {} more as they are: remove Olo’s part if you don’t want it.", first, rest.len()).to_string(),
-        })
-    }
-}
-
 /// What the demo says when asked to sign in: its accounts are made up, and
 /// nothing of the person's (their keyring, Terminal) is touched.
 const DEMO_SIGN_IN: &str = "The demo’s accounts are made up: nothing is signed in.";
 
+/// What a pool's window is told by whoever acts for it: what its footer
+/// says, the clients' switches, and how the pool's service stands.
 #[derive(Clone, Default, PartialEq)]
 pub struct Told {
-    clients: Option<[bool; 2]>,
-    note: Option<Note>,
-    /// The separate sign-in waited for: whose, for which account, until.
-    waiting: Option<(Provider, Option<String>, Instant)>,
+    /// Whether each client goes through the pool ([`PROVIDERS`]' order);
+    /// none: not read yet.
+    pub clients: Option<[bool; 2]>,
+    pub note: Option<Note>,
+    /// The separate sign-in waited for (one begun by a version before,
+    /// followed on): whose, for which account, until.
+    pub waiting: Option<(Provider, Option<String>, Instant)>,
     /// The account just signed in, to show (the count: the same one
     /// again is shown again).
-    joined: Option<(String, u64)>,
-    /// What the Remote Rex Hosts heading says of the hosts, in its counts'
-    /// place: Sync All under way (`Hub::syncing`), or what it said a moment
-    /// ago. Never This Computer's note, which is the clients' and the
-    /// sign-ins'.
-    hosts_note: Option<Note>,
-    /// How many hosts Sync All began are syncing still: Sync All is dimmed
-    /// till none is (Opus's look, 2026-11-28, #7).
-    syncing: usize,
-    /// This computer's sign-in being read, whose ([`Imports`]): said in the
-    /// footer, with Cancel Sign-In.
-    importing: Option<Provider>,
+    pub joined: Option<(String, u64)>,
+    /// The pool's computer's sign-in being read, whose ([`Imports`]): said
+    /// in the footer, with Cancel Sign-In.
+    pub importing: Option<Provider>,
     /// A sign-in that couldn't be taken in, said whole (and what to do)
     /// in a stop alert, once (its number), the footer saying it short
     /// (`failed_short`; Opus's and Neon's second looks, 2026-11-28, #3 and
     /// #2: cut where its consequence began, it couldn't be read).
-    import_failed: Option<(u64, String)>,
+    pub import_failed: Option<(u64, String)>,
+    /// How the pool's service stands ([`Service`]).
+    pub service: Service,
+    /// Codex's own service being restarted, and what came of the last
+    /// restart (an error's in red).
+    pub restarting_codex: bool,
+    pub codex_note: Option<(String, bool)>,
+}
+
+impl Told {
+    /// What the footer says of a sign-in that couldn't be taken in, and
+    /// its whole for the alert, numbered on from the last.
+    pub fn failed(&mut self, whole: String) {
+        self.note = Some((failed_short(&whole), true).into());
+        let n = self.import_failed.as_ref().map_or(1, |(n, _)| n + 1);
+        self.import_failed = Some((n, whole));
+    }
+
+    /// That `name` (`id`) is signed in, its row shown.
+    pub fn signed_in(&mut self, id: &str, name: &str, again: bool) {
+        self.note = Some(Note::signed_in(name, again, false));
+        let n = self.joined.as_ref().map_or(1, |(_, n)| n + 1);
+        self.joined = Some((id.to_owned(), n));
+    }
 }
 
 /// What the footer says of a sign-in that couldn't be taken in, short
@@ -711,11 +769,6 @@ impl Carried {
             read: v["read"].as_bool().unwrap_or(false),
         })
     }
-}
-
-/// When `until` is, as milliseconds since the epoch.
-fn until_ms(until: Instant) -> i64 {
-    olo_token_pool::model::now_ms() + until.saturating_duration_since(Instant::now()).as_millis() as i64
 }
 
 /// How long a hand-over holds the sign-ins in play still at most
@@ -972,7 +1025,6 @@ pub struct Hub {
     proxy_port: u16,
     proxy: Proxy,
     win: Option<WindowHandle<PoolWindow>>,
-    hosts: Arc<Hosts>,
     clients: Option<[bool; 2]>,
     client_tx: std::sync::mpsc::Sender<(Provider, bool)>,
     /// Written only with [`Hub::set_note`], which keeps its time with it.
@@ -999,26 +1051,21 @@ pub struct Hub {
     adopt_tx: std::sync::mpsc::Sender<Box<dyn FnOnce() + Send>>,
     joined: Option<(String, u64)>,
     open: Arc<Open>,
-    /// The hosts Sync All set syncing, by id, until each has finished
-    /// (its `Stands::doing` gone, well or with an error its row says): the
-    /// Remote Rex Hosts heading says so while any is (each row "Syncing…",
-    /// Sync All dimmed), and stops the moment none is
-    /// (Ben's, 2026-11-28: "Syncing 1 remote host…" stayed for good, under
-    /// Antigravity in This Computer, the host up to date).
-    syncing: Vec<(String, u64)>,
-    /// What Sync All said that isn't a sync under way (none to sync, one
-    /// that couldn't begin), and its number: shown a few seconds
-    /// (`HOSTS_SAID`), then gone (`Msg::HostsSaidGone`).
-    hosts_said: Option<(Note, u64)>,
-    /// How many notes Sync All has said (`hosts_said`'s numbers).
-    hosts_said_seq: u64,
+    /// The Service tab's scan of what runs here, while that tab is shown
+    /// (its flag ends it).
+    scanning: Option<Arc<AtomicBool>>,
+    /// The service being started again (`Msg::Restart`), until the copy
+    /// that takes over has: said on the Service tab, its buttons dimmed.
+    restarting: bool,
+    restarting_codex: bool,
+    codex_note: Option<(String, bool)>,
     /// The last sign-in that couldn't be taken in, whole, and its number
     /// (`Told::import_failed`).
     import_failed: Option<(u64, String)>,
 }
 
 impl Hub {
-    pub fn new(shared: Arc<Shared>, hosts: Arc<Hosts>, proxy_port: u16, proxy: Proxy) -> Hub {
+    pub fn new(shared: Arc<Shared>, proxy_port: u16, proxy: Proxy) -> Hub {
         // Single serialized worker for client toggles so rapid clicks execute
         // strictly in click order.
         let (client_tx, client_rx) = std::sync::mpsc::channel::<(Provider, bool)>();
@@ -1046,7 +1093,6 @@ impl Hub {
             proxy_port,
             proxy,
             win: None,
-            hosts,
             clients: None,
             client_tx,
             adopt_tx,
@@ -1059,9 +1105,10 @@ impl Hub {
             ops: Arc::default(),
             joined: None,
             open: Arc::default(),
-            syncing: Vec::new(),
-            hosts_said: None,
-            hosts_said_seq: 0,
+            scanning: None,
+            restarting: false,
+            restarting_codex: false,
+            codex_note: None,
             import_failed: None,
         };
         if demo_enabled() {
@@ -1099,11 +1146,6 @@ impl Hub {
             self.importing.running = Some((Provider::Antigravity, None, 0));
             self.importing.wanted = true;
         }
-        // (The demo's hosts are made up: what Sync All says of two, as
-        // the footer has it while they sync.)
-        if demo_syncing() {
-            self.hosts_said = syncing_note(2).map(|n| (n, 0));
-        }
     }
 
     fn told(&self) -> Told {
@@ -1112,10 +1154,20 @@ impl Hub {
             note: self.note.clone(),
             waiting: self.waiting.as_ref().map(|w| (w.provider, w.target.clone(), w.until)),
             joined: self.joined.clone(),
-            hosts_note: syncing_note(self.syncing.len()).or_else(|| self.hosts_said.as_ref().map(|(n, _)| n.clone())),
-            syncing: if demo_syncing() { 2 } else { self.syncing.len() },
             importing: self.importing.shown(),
             import_failed: self.import_failed.clone(),
+            // (This computer's service is the process that draws this: it
+            // runs, since it started, unless it is handing over.)
+            service: demo_service().unwrap_or(Service {
+                stands: Stands::Running,
+                doing: self.restarting.then(|| olo_kit::words::tr("Restarting…").to_string()),
+                detail: None,
+                since: Some(olo_token_pool::host::started()),
+                port: self.port(),
+                update: false,
+            }),
+            restarting_codex: self.restarting_codex,
+            codex_note: self.codex_note.clone(),
         }
     }
 
@@ -1127,6 +1179,15 @@ impl Hub {
     fn set_note(&mut self, note: Option<Note>) {
         self.note = note;
         self.note_until = None;
+    }
+
+    /// Where the clients reach the pool: the port it listens on, as it
+    /// bound it, else the one it was started for.
+    fn port(&self) -> u16 {
+        match (self.shared.bound_port(), self.proxy_port) {
+            (0, 0) => olo_token_pool::intercept::PORT,
+            (0, port) | (port, _) => port,
+        }
     }
 
     fn tell(&self) {
@@ -1141,13 +1202,9 @@ impl Hub {
             self.open.tab.store(t as usize, Ordering::Relaxed);
         }
         let existed = self.win.is_some();
-        let (shared, hosts, port, told) = (self.shared.clone(), self.hosts.clone(), self.proxy_port, self.told());
-        // (At least a vertical third of the smallest screen beside
-        // Deskbar, 349 points of content: narrower than its footers' three
-        // buttons, which take two rows there, `footer_rows`. As short as
-        // `LEAST_TALL`.)
-        let options = WindowOptions::new("Token Pool", WIDTH, OPENS_TALL).min_size(MIN_WIDTH, LEAST_TALL).keep_size("main");
-        olo_kit::open_or_raise(&mut self.win, options, move |cx| PoolWindow::new(shared, hosts, port, told, initial, cx));
+        let (shared, told) = (self.shared.clone(), self.told());
+        let options = window_options("Token Pool", "main");
+        olo_kit::open_or_raise(&mut self.win, options, move |cx| PoolWindow::new(shared, Of::here(), told, initial, cx));
         self.open.open.store(true, Ordering::Relaxed);
         if existed
             && let Some(t) = tab
@@ -1192,76 +1249,6 @@ impl Hub {
         std::thread::spawn(move || {
             let imported = import::this_computer(p);
             proxy.send(Msg::SignedIn(Read { found: imported.found, target, op, separate: None, unlocked: imported.unlocked, resumed: false }));
-        });
-    }
-
-    fn sign_in_separately(&mut self, p: Provider, target: Option<String>) {
-        // (The demo touches nothing of the person's: no Terminal started.)
-        if demo_enabled() {
-            return self.set_note(Some((DEMO_SIGN_IN.to_owned(), false).into()));
-        }
-        if let Some(w) = self.waiting.take() {
-            w.cancel.cancel();
-        }
-        let op = self.ops.lock().unwrap().begin(target.as_deref());
-        let cancel = Arc::new(signin::Cancel::default());
-        let until = Instant::now() + SIGN_IN_WAIT;
-        self.waiting = Some(Waiting { provider: p, target: target.clone(), cancel: cancel.clone(), until });
-        self.set_note(None);
-        let (proxy, open) = (self.proxy.clone(), self.open.clone());
-        // Its directory made, its client found and Terminal started on the
-        // worker too (files, and programs looked for): the window waits for
-        // none of it, and says what went wrong as it would a sign-in's.
-        std::thread::spawn(move || {
-            let failed = |e: String| Msg::SignedIn(Read { found: Err(e), target: target.clone(), op, separate: Some((cancel.clone(), std::path::PathBuf::new())), unlocked: false, resumed: false });
-            let (dir, command) = match import::begin_separate(p) {
-                Ok(begun) => begun,
-                Err(e) => return proxy.send(failed(e)),
-            };
-            // (Cancelled, or another begun, while it was made ready:
-            // Terminal isn't opened for it. Astra's review, 2026-11-28. Nor
-            // where its wait couldn't be woken by Cancel: #44 of the
-            // second.)
-            if cancel.cancelled() {
-                return import::discard(&dir);
-            }
-            if !cancel.wakes() {
-                import::discard(&dir);
-                return proxy.send(failed("Token Pool couldn’t follow a sign-in now.".to_owned()));
-            }
-            // Watched before Terminal starts it: nothing it writes missed,
-            // and where it can't be followed, not begun (Astra's review, #16).
-            let watch = match signin::Watch::new(p, &dir) {
-                Ok(w) => w,
-                Err(e) => {
-                    import::discard(&dir);
-                    return proxy.send(failed(e));
-                }
-            };
-            // In play before Terminal starts it: handed to the next copy of
-            // the pool if it upgrades from now, never one it hears of after
-            // its state was taken (Astra's review, #9); and while a
-            // hand-over is under way, not begun.
-            let carried = Carried { provider: p, target: target.clone(), dir: dir.clone(), until_ms: until_ms(until), read: false };
-            if !open.begin(op, carried, cancel.clone()) {
-                import::discard(&dir);
-                return proxy.send(failed("Token Pool is being upgraded: sign in again in a moment.".to_owned()));
-            }
-            // (Cancelled, or another begun, as it was put in play: Terminal
-            // never opened for it, its directory gone with it; Neon's second
-            // review, 2026-11-28, #8: Terminal started for a cancelled one,
-            // its directory removed under it.)
-            if cancel.cancelled() {
-                return open.let_go(op, &dir);
-            }
-            let mut argv: Vec<std::ffi::OsString> = vec!["olo-terminal".into(), "-e".into()];
-            argv.extend(command.into_iter().map(Into::into));
-            if let Err(e) = olo_xdg::open::spawn(&argv) {
-                open.let_go(op, &dir);
-                return proxy.send(failed(format!("Couldn’t open Terminal: {e}")));
-            }
-            let f = Following { p, dir, target: target.clone(), op, cancel: cancel.clone(), until, resumed: false };
-            follow(f, Some(watch), &open, &proxy);
         });
     }
 
@@ -1455,50 +1442,128 @@ impl Hub {
         self.joined = Some((id.to_owned(), n));
     }
 
-    /// Sync All: each remote host with a pool wanted and nothing under way
-    /// asked to sync; those begun followed until they've finished
-    /// ([`Hub::syncing`], said on the Remote Rex Hosts heading, in its
-    /// counts' place). Where none began,
-    /// why, there, for a few seconds. This Computer's note is left as it
-    /// was: it's the clients' and the sign-ins'.
-    fn sync_all_hosts(&mut self) {
-        // (Not while it's under way: as its button, dimmed then, the menu's
-        // command and the gateway's alike; Astra's second review, #46.)
-        if !self.syncing.is_empty() {
-            return;
+    /// What runs of the clients' here read every couple of seconds while
+    /// the Service tab is shown (`on`), on a thread of its own, and told
+    /// to the window; nothing while it isn't.
+    fn scan(&mut self, on: bool) {
+        if let Some(flag) = self.scanning.take() {
+            flag.store(false, Ordering::Relaxed);
         }
-        let hosts = self.hosts.clone();
-        let (began, refused) = start_syncs(&hosts.list(), |id| hosts.act(id, "sync"));
-        self.syncing = syncs_begun(began, &hosts.list());
-        if !self.syncing.is_empty() {
-            self.hosts_said = None;
-            return;
-        }
-        let said: Note = match refused {
-            Some(e) => (e, true).into(),
-            None => ("No remote hosts to sync right now.".to_owned(), false).into(),
-        };
-        // (Numbered on from every note before, never from the one shown: a
-        // timer of an earlier one never takes a later one away, #46.)
-        self.hosts_said_seq += 1;
-        let n = self.hosts_said_seq;
-        self.hosts_said = Some((said, n));
-        let proxy = self.proxy.clone();
-        let _ = std::thread::Builder::new().name("pool-hosts-said".into()).spawn(move || {
-            std::thread::sleep(HOSTS_SAID);
-            proxy.send(Msg::HostsSaidGone(n));
+        let Some(win) = self.win.as_ref().filter(|_| on && !demo_enabled()) else { return };
+        let flag = Arc::new(AtomicBool::new(true));
+        self.scanning = Some(flag.clone());
+        let (port, tx) = (self.proxy_port, win.messenger());
+        let _ = std::thread::Builder::new().name("pool-clients-scan".into()).spawn(move || {
+            while flag.load(Ordering::Relaxed) {
+                tx.send(WinMsg::FoundRunning(Box::new(olo_token_pool::running::scan(port))));
+                for _ in 0..10 {
+                    if !flag.load(Ordering::Relaxed) {
+                        return;
+                    }
+                    std::thread::sleep(PROCESS_POLL_EVERY / 10);
+                }
+            }
         });
+    }
+
+    /// What the window asked for ([`Act`]), done to this computer's pool.
+    fn act(&mut self, act: Act) {
+        // (The demo's pool is made up: nothing of the person's is touched.
+        // What it says of a sign-in, `import_local` says itself.)
+        let made_up = demo_enabled();
+        match act {
+            Act::Add(p) => {
+                self.open_tab(Some(Tab::Accounts));
+                self.import_local(p, None);
+            }
+            Act::SignIn(id) => {
+                let provider = if made_up { demo_data().pool.account(&id).map(|a| a.provider) } else { self.shared.snapshot().account(&id).map(|a| a.provider) };
+                if let Some(p) = provider {
+                    self.import_local(p, Some(id));
+                }
+            }
+            Act::CancelSignIn => {
+                // (What the footer says is under way, Cancel Sign-In beside
+                // it: this computer's being read (its answer dropped as it
+                // comes, and those asked for after it), else the one waited
+                // for in Terminal.)
+                if self.importing.shown().is_some() {
+                    self.importing.cancel();
+                } else if let Some(w) = self.waiting.take() {
+                    w.cancel.cancel();
+                }
+                self.set_note(None);
+            }
+            Act::Tab(tab) => {
+                self.open.tab.store(tab as usize, Ordering::Relaxed);
+                return;
+            }
+            Act::Closed => {
+                self.scan(false);
+                self.win = None;
+                self.open.open.store(false, Ordering::Relaxed);
+                return;
+            }
+            Act::Running(on) => return self.scan(on),
+            // (The demo as a host's window: its sheet, of made-up rows.)
+            Act::Sync if made_up => return crate::sync::demo(),
+            _ if made_up => return,
+            Act::Rename(id, name) => self.shared.rename(&id, &name),
+            Act::Remove(id) => {
+                let name = self.shared.snapshot().account(&id).map(|a| a.name.clone()).unwrap_or_default();
+                let done = self.shared.remove(&id).map(|()| olo_kit::tr!("{} left the pool.", name).to_string());
+                self.set_note(Some(done.map_or_else(|e| (e, true), |m| (m, false)).into()));
+            }
+            Act::Enable(id, on) => self.shared.set_enabled(&id, on),
+            Act::Redeem(id) => {
+                let name = self.shared.snapshot().account(&id).map(|a| a.name.clone()).unwrap_or_default();
+                let (shared, proxy) = (self.shared.clone(), self.proxy.clone());
+                self.shared.spawn(async move {
+                    let r = shared.redeem(&id).await.map(|()| olo_kit::tr!("{}’s quota was reset.", name).to_string());
+                    proxy.send(Msg::Done(r));
+                });
+            }
+            Act::Refresh(id) => self.shared.sync_soon(id),
+            Act::NeverCredits(on) => {
+                // (Not before the accounts are open: the menu says so.)
+                if self.shared.pool.lock().unwrap().loaded {
+                    self.shared.set_never_credits(on);
+                    if let Some(w) = &self.win {
+                        w.messenger().send(WinMsg::Changed);
+                    }
+                }
+                return;
+            }
+            Act::Client(p, on) => self.set_client(p, on),
+            Act::Capture => self.shared.capture(true),
+            Act::RestartCodex => {
+                if self.restarting_codex {
+                    return;
+                }
+                (self.restarting_codex, self.codex_note) = (true, None);
+                let proxy = self.proxy.clone();
+                let _ = std::thread::Builder::new().name("pool-restart-codex".into()).spawn(move || proxy.send(Msg::CodexRestarted(codex_daemon::restart_now().map_err(|e| e.to_string()))));
+            }
+            Act::Power(on) => {
+                // (Its file written on a worker; the pool goes by it once it
+                // is: off across a restart too.)
+                let proxy = self.proxy.clone();
+                let _ = std::thread::Builder::new().name("pool-power".into()).spawn(move || proxy.send(Msg::PowerSet(on, clients::set_off(!on))));
+                return;
+            }
+            Act::Restart => return self.proxy.send(Msg::Restart),
+            // (A host's alone: this computer's pool is this app, started
+            // and installed with Olo.)
+            Act::Start | Act::Install | Act::Sync | Act::Uninstall => return,
+        }
+        self.tell();
     }
 
     fn command(&mut self, command: &str) {
         match command {
             "tab-accounts" => return self.open_tab(Some(Tab::Accounts)),
             "tab-activity" | "clients" => return self.open_tab(Some(Tab::Activity)),
-            "tab-machines" | "hosts" => return self.open_tab(Some(Tab::Machines)),
-            "sync-hosts" => {
-                self.sync_all_hosts();
-                return;
-            }
+            "tab-service" | "tab-machines" | "hosts" => return self.open_tab(Some(Tab::Service)),
             "demo-import-failed" if demo_enabled() => {
                 if let Ok(whole) = std::env::var("OLO_POOL_DEMO_FAILED_WHOLE") {
                     self.import_failed = Some((1, whole));
@@ -1506,38 +1571,14 @@ impl Hub {
                 }
                 return;
             }
-            "add-host" => {
-                olo_kit::app_menu::open_settings("rex");
-                return;
-            }
-            // (The demo's accounts are made up: nothing of the pool changed.)
-            "never-credits" if !demo_enabled() => {
-                // (Not before the accounts are open: the menu says so.)
-                if !self.shared.pool.lock().unwrap().loaded {
-                    return;
-                }
-                self.shared.set_never_credits(!self.shared.never_credits());
-                if let Some(w) = &self.win {
-                    w.messenger().send(WinMsg::Changed);
-                }
-                return;
-            }
             _ => {}
         }
         let provider = command.rsplit(':').next().and_then(Provider::parse);
-        // (Begun from the menu on another tab: Accounts shown, where its
-        // wait, Cancel Sign-In and what came of it are. Astra's review,
+        // (Begun from the menu on another tab: Accounts shown, where
+        // Cancel Sign-In and what came of it are. Astra's review,
         // 2026-11-28.)
-        match (command.split(':').next(), provider) {
-            (Some("import"), Some(p)) => {
-                self.open_tab(Some(Tab::Accounts));
-                self.import_local(p, None);
-            }
-            (Some("separate"), Some(p)) => {
-                self.open_tab(Some(Tab::Accounts));
-                self.sign_in_separately(p, None);
-            }
-            _ => {}
+        if let (Some("import"), Some(p)) = (command.split(':').next(), provider) {
+            self.act(Act::Add(p));
         }
     }
 
@@ -1562,12 +1603,6 @@ impl Hub {
                 }
                 let save_error = self.shared.pool.lock().unwrap().save_error.clone();
                 self.said_save(save_error);
-                // Sync All's hosts, each let go as it finishes (a host's
-                // change is told here too): the footer's "Syncing…" goes
-                // with the last, well or not.
-                if !self.syncing.is_empty() && still_syncing(&mut self.syncing, &self.hosts.list()) {
-                    self.tell();
-                }
                 // (Looked at only while there's something to see to.)
                 if self.held.is_empty() && self.note_until.is_none() {
                     return;
@@ -1720,25 +1755,34 @@ impl Hub {
                 }
             }
             Msg::Command(command) => self.command(&command),
-            Msg::SetClient(p, on) => self.set_client(p, on),
-            Msg::SignIn(p, id, local) => {
-                if local {
-                    self.import_local(p, Some(id));
-                } else {
-                    self.sign_in_separately(p, Some(id));
+            Msg::Act(act) => return self.act(act),
+            Msg::Restart => {
+                if demo_enabled() || self.restarting {
+                    return;
+                }
+                // (Said while the copy starts; it takes the window with it.
+                // Where it couldn't start, this one serves on, and says so.)
+                self.restarting = true;
+                self.tell();
+                if !hand_over(&self.shared, &self.open, &self.proxy) {
+                    self.restarting = false;
+                    self.set_note(Some((olo_kit::words::tr("Token Pool couldn’t start again just now; it is still running.").to_owned(), true).into()));
                 }
             }
-            Msg::CancelSignIn => {
-                // (What the footer says is under way, Cancel Sign-In beside
-                // it: this computer's being read (its answer dropped as it
-                // comes, and those asked for after it), else the one waited
-                // for in Terminal.)
-                if self.importing.shown().is_some() {
-                    self.importing.cancel();
-                } else if let Some(w) = self.waiting.take() {
-                    w.cancel.cancel();
+            Msg::PowerSet(on, done) => match done {
+                Ok(()) => {
+                    self.shared.set_off(!on);
+                    let said = if on { olo_kit::words::tr("Token Pool is on.") } else { olo_kit::words::tr("Token Pool is off: clients use their own sign-ins from their next request.") };
+                    self.set_note(Some((said.to_owned(), false).into()));
                 }
-                self.set_note(None);
+                Err(e) => self.set_note(Some((e, true).into())),
+            },
+            Msg::CodexRestarted(r) => {
+                self.restarting_codex = false;
+                self.codex_note = Some(match r {
+                    Ok(pid) => (olo_kit::tr!("Restarted Codex service (pid {}).", pid).to_string(), false),
+                    Err(e) => (e, true),
+                });
             }
             Msg::WaitEnded(token) => {
                 if self.waiting.as_ref().is_some_and(|w| Arc::ptr_eq(&w.cancel, &token)) {
@@ -1754,21 +1798,6 @@ impl Hub {
                 self.waiting = None;
                 self.held.reads.clear();
             }
-            Msg::HostsSaidGone(n) => {
-                if self.hosts_said.as_ref().is_none_or(|(_, said)| *said != n) {
-                    return;
-                }
-                self.hosts_said = None;
-            }
-            Msg::TabChanged(tab) => {
-                self.open.tab.store(tab as usize, Ordering::Relaxed);
-                return;
-            }
-            Msg::Closed => {
-                self.win = None;
-                self.open.open.store(false, Ordering::Relaxed);
-                return;
-            }
             Msg::CloseWindows => {
                 if let Some(w) = self.win.take() {
                     w.close();
@@ -1780,15 +1809,32 @@ impl Hub {
     }
 }
 
+/// A host's service as the demo shows it, for pictures of what only a
+/// host's window says (`OLO_POOL_DEMO_SERVICE=stopped|none|outdated|
+/// unreachable|update|installing`, with `OLO_POOL_DEMO_HOST`).
+fn demo_service() -> Option<Service> {
+    if !demo_enabled() {
+        return None;
+    }
+    crate::aggregate::demo_host()?;
+    let running = Service { stands: Stands::Running, since: Some(olo_token_pool::host::started()), port: 17892, ..Service::default() };
+    Some(match std::env::var("OLO_POOL_DEMO_SERVICE").ok()?.as_str() {
+        "stopped" => Service { stands: Stands::Stopped, detail: Some("olo-pool.service: Main process exited, code=exited, status=1/FAILURE".into()), ..Service::default() },
+        "none" => Service { stands: Stands::NotInstalled, ..Service::default() },
+        "outdated" => Service { stands: Stands::Outdated, ..running },
+        "unreachable" => Service { stands: Stands::Unreachable, detail: Some("ssh: connect to host build port 22: Connection timed out".into()), ..Service::default() },
+        "update" => Service { update: true, ..running },
+        "installing" => Service { stands: Stands::NotInstalled, doing: Some(olo_kit::words::tr("Installing…").to_string()), ..Service::default() },
+        _ => return None,
+    })
+}
+
 pub fn requested_tab(args: &[String]) -> Option<Tab> {
     if let Some(i) = args.iter().position(|a| a == "--tab")
         && let Some(val) = args.get(i + 1)
         && let Some(t) = Tab::parse_name(val)
     {
         return Some(t);
-    }
-    if args.iter().any(|a| a == "--hosts-window") {
-        return Some(Tab::Machines);
     }
     if let Ok(env_tab) = std::env::var("OLO_POOL_DEMO_TAB")
         && let Some(t) = Tab::parse_name(&env_tab)
@@ -1798,33 +1844,16 @@ pub fn requested_tab(args: &[String]) -> Option<Tab> {
     None
 }
 
-/// The Accounts menu (and Add Account…'s): each client's sign-in, this
-/// computer's or a separate one. None begun while another is `waiting`:
-/// one at a time, its Cancel Sign-In in the footer (Opus's review,
-/// 2026-11-28).
-fn add_menu(waiting: bool) -> Menu {
+/// The Accounts menu (and Add Account…'s): the sign-in each client has on
+/// the pool's computer (`whose`: "This Computer’s", or a host's name's).
+/// None begun while another is under way (`busy`): one at a time, its
+/// Cancel Sign-In in the footer (Opus's review, 2026-11-28).
+fn add_menu(whose: &str, busy: bool) -> Menu {
     let mut menu = Menu::new("Accounts");
-    for (i, p) in PROVIDERS.into_iter().enumerate() {
-        if i > 0 {
-            menu = menu.separator();
-        }
-        let key = p.key();
-        menu = menu
-            .item(format!("Add This Computer’s {} Sign-In", p.client()), format!("import:{key}"))
-            .enabled(!waiting)
-            .item(format!("Sign In to {} Separately…", p.client()), format!("separate:{key}"))
-            .enabled(!waiting);
+    for p in PROVIDERS {
+        menu = menu.item(format!("Add {whose} {} Sign-In", p.client()), format!("import:{}", p.key())).enabled(!busy);
     }
     menu
-}
-
-/// A row's detail that may wrap (`view`, a wrapped one): on one line as
-/// tall as any other detail line (`DETAIL_ROW`), its words on the same
-/// middle, so rows of one line each stand as far apart as each other
-/// (a wrapped line is its size's own height, ~14.3 points: hosts with an
-/// error were 80 px apart and one with a summary 82, the layout review).
-fn detail_paragraph(view: StringView) -> Element {
-    div().w_full().min_h(px(DETAIL_ROW)).flex().flex_col().justify_center().child(view).into_element()
 }
 
 /// Crisp 16×16 native Olo icon element (`system`, `network`, `warning`, etc.).
@@ -1855,6 +1884,21 @@ fn swatch_dot(color: Hsla, size_pt: f32) -> Element {
 /// Provider identity colour: shifts Antigravity purple ~20° warmer toward magenta
 /// and ~10% lighter in dark mode so its chart line and dots separate unmistakably
 /// from Codex blue while keeping light mode unchanged.
+/// A provider's swatch in a row's dot column (13 points, as a light's),
+/// for a list of accounts outside this window too (`sync`).
+pub fn provider_swatch(p: &olo_kit::palette::Palette, prov: Provider) -> Element {
+    div().w(px(13.0)).flex_shrink_0().flex().justify_center().child(swatch_dot(provider_color(p, prov), 8.0)).into_element()
+}
+
+/// A Token Pool window's options under `title`: the app's own, and Olo
+/// Rex Client's of a host's pool (its size kept apart, under `kept`).
+/// (At least a vertical third of the smallest screen beside Deskbar, 349
+/// points of content: narrower than its footers' buttons, which take two
+/// rows there, `footer_rows`. As short as `LEAST_TALL`.)
+pub fn window_options(title: impl Into<SharedString>, kept: &'static str) -> WindowOptions {
+    WindowOptions::new(title, WIDTH, OPENS_TALL).min_size(MIN_WIDTH, LEAST_TALL).keep_size(kept)
+}
+
 fn provider_color(p: &olo_kit::palette::Palette, prov: Provider) -> Hsla {
     if prov == Provider::Antigravity && p.mode == olo_theme::ThemeMode::Dark { style::c([0xd2, 0x7c, 0xf2, 0xff]) } else { style::c(p.hue(provider_hue(prov))) }
 }
@@ -1938,18 +1982,19 @@ fn midpoints(steps: &VecDeque<(f64, f64)>) -> VecDeque<(f64, f64)> {
     starts.zip(ends).map(|(start, end)| ((start.0 + end.0) / 2.0, start.1)).collect()
 }
 
-/// Activity's chart at least, short: its heading, its plot (`plot`
-/// tall) and its legend (`legend`), 6 apart.
+/// Activity's chart at least, short: its plot (`plot` tall) and its
+/// legend (`legend`), 6 apart. (Its heading is on the Span pop-up's row
+/// over it there.)
 fn chart_least(plot: f32, legend: f32) -> f32 {
-    m::LABEL_ROW + 6.0 + plot + 6.0 + legend
+    plot + 6.0 + legend
 }
 
 /// The plot's least, short: a sparkline's.
 const PLOT_LEAST: f32 = 40.0;
 
 /// Whether Activity's chart has room in one column `page_h` tall, its
-/// legend `legend` tall, over Recent Requests' least, the Machine and
-/// Span pop-ups over both, 8 apart. (Shorter, from 306 points to its
+/// legend `legend` tall, over Recent Requests' least, its heading's and
+/// the Span pop-up's row over both, 8 apart. (Shorter, from 306 points to its
 /// least of 220, the table went past the window's foot: Astra's and
 /// Neon's reviews, 2026-11-28.)
 fn activity_chart_fits(page_h: f32, legend: f32, recent: f32) -> bool {
@@ -2011,7 +2056,7 @@ fn wrapped_height(widths: &[f32], room: f32, gap: f32) -> f32 {
 /// (shorter, a sparkline).
 const GRAPH_AXES: f32 = 76.0;
 
-/// A tab's footer, as Accounts' and Machines' are: `lead` (Add …,
+/// A tab's footer, as Accounts' and Service's are: `lead` (Add …,
 /// Edit/Remove …) from the left, `status` (what's said between) filling
 /// the rest, and `last` (the global action) at the right, `gap` apart.
 /// On one row where they fit in the `width` they have, as they always
@@ -2030,57 +2075,6 @@ fn footer_rows(lead: Vec<Element>, status: Element, last: Element, gap: f32, two
     }
     div().w_full().flex().flex_col().gap(px(m::TIGHT)).child(first).child(row().child(status).child(last)).into_element()
 }
-
-/// Machines' This Computer beside its Remote Rex Hosts (a window `w` by
-/// `h`): in a short window wide enough for both columns, the hosts' at
-/// least a list's least; else one over the other.
-fn machines_two_col(w: f32, h: f32) -> bool {
-    (h < 520.0 && w >= 500.0) || w >= MACHINES_WIDE
-}
-
-/// From how wide the Machines tab sets This Computer beside the hosts
-/// whatever its height: over them, a wide window's hosts ran its whole
-/// width, their counts and Sync All far from their rows (Opus's second
-/// look, 2026-11-28, #7).
-const MACHINES_WIDE: f32 = 1000.0;
-
-/// Exact wrapped height for a `SMALL_SIZE` paragraph inside `max_w` points,
-/// using the same `WindowTextSystem::shape_text` line wrapper as
-/// `StringView::wrap(true)`, used to check whether `This Computer` fits and
-/// leaves room for `"Updated HH:MM"` at its column's foot in two-column tiles.
-fn wrapped_small_height(text: &str, max_w: f32) -> f32 {
-    let line_h = style::SMALL_SIZE * style::LINE_HEIGHT;
-    if text.is_empty() {
-        return line_h.ceil() + 1.0;
-    }
-    let run = olo_kit::TextRun { len: text.len(), font: style::ui_font(FontWeight::NORMAL), color: Hsla::default(), background_color: None, underline: None, strikethrough: None, size: None };
-    let Ok(lines) = olo_kit::thread_text_system().shape_text(SharedString::from(text.to_owned()), px(style::SMALL_SIZE), &[run], Some(px(max_w.max(1.0))), None) else {
-        return line_h.ceil() + 1.0;
-    };
-    let rows: usize = lines.iter().map(|l| l.wrap_boundaries().len() + 1).sum();
-    (rows.max(1) as f32 * line_h).ceil() + 1.0
-}
-
-/// Whether the left `This Computer` column leaves at least a 6 pt gap plus
-/// `"Updated HH:MM"` (`m::CONTROL_HEIGHT`) inside `page_h`.
-fn left_checked_fits(page_h: f32, local_h: f32) -> bool {
-    page_h >= local_h + 6.0 + m::CONTROL_HEIGHT
-}
-
-/// How wide This Computer's lines are at least, beside the hosts: the
-/// Gateway's with the address it serves on, and each client's with what
-/// it's doing in a few words; what it leaves of a window's width the hosts'
-/// column may have (an error's longer words are cut, as they are now).
-fn this_computer_least() -> f32 {
-    let plain = |t: &str| f32::from(style::text_width(t.to_owned(), style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL))).ceil();
-    let gateway = 13.0 + 5.0 + f32::from(style::text_width("Gateway".to_owned(), style::PLAIN_SIZE, style::ui_font(FontWeight::BOLD))).ceil() + 5.0 + plain("·") + 5.0 + plain("127.0.0.1:17892");
-    let client = |name: &str, doing: &str| m::MARK_SIZE + m::MARK_GAP + plain(name) + 2.0 * m::TIGHT + plain("·") + plain(doing);
-    gateway.max(client("Claude Code", "12 running")).max(client("Codex", "No sessions")).max(client("Antigravity", "12 running")) + 4.0
-}
-
-/// The hosts' column at its widest: their rows' measure, with the rows'
-/// padding, the list's bar and its frame.
-const HOSTS_MAX: f32 = MEASURE + 2.0 * 10.0 + widgets::SCROLL_BAR + 4.0;
 
 /// Whether a footer's buttons (`labels`, the first at least
 /// `first_least` wide) are too wide for one row `width` wide: `gap`
@@ -2406,7 +2400,7 @@ fn outcome_color(p: &olo_kit::palette::Palette, o: Outcome) -> Hsla {
 
 fn recent_details(r: &RecentReq) -> String {
     let req = &r.request;
-    let mut s = format!("{} · {} · {} on {}", req.outcome.label(), r.machine_name, req.model, r.account);
+    let mut s = format!("{} · {} on {}", req.outcome.label(), req.model, r.account);
     if !req.client.is_empty() {
         s.push_str(&format!(" · {}", req.client));
     }
@@ -2421,7 +2415,7 @@ fn recent_details(r: &RecentReq) -> String {
 }
 
 fn live_details(o: &LiveReq, now_ms: i64) -> String {
-    let mut s = format!("Running · {} · {} on {}", o.machine_name, o.model, o.account);
+    let mut s = format!("Running · {} on {}", o.model, o.account);
     if !o.client.is_empty() {
         s.push_str(&format!(" · {}", o.client));
     }
@@ -2752,13 +2746,13 @@ fn error_port(raw_error: &str, fallback: u16) -> u16 {
 }
 
 /// BeOS-native full-width Gateway Stopped alert rendered above the tab bar on every tab.
-fn gateway_stopped_alert(p: &olo_kit::palette::Palette, port: u16, raw_error: &str, cx: &mut Cx<PoolWindow>) -> Element {
+fn gateway_stopped_alert(p: &olo_kit::palette::Palette, port: u16, raw_error: &str, here: bool, cx: &mut Cx<PoolWindow>) -> Element {
     let dark = p.mode == olo_theme::ThemeMode::Dark;
     let bg = if dark { style::c(olo_theme::mix(p.panel_background, p.failure, 0.14)) } else { style::c([0xfd, 0xec, 0xec, 0xff]) };
     let border = Hsla { a: 0.40, ..style::c(p.failure) };
     let blamed_port = error_port(raw_error, port);
     let body = if raw_error.to_ascii_lowercase().contains("address already in use") {
-        format!("Another app is using port {blamed_port}, so Claude\u{a0}Code, Codex, and Antigravity can’t reach the pool.")
+        format!("Another app is using port {blamed_port}, so Claude\u{a0}Code and Codex can’t reach the pool.")
     } else {
         raw_error.to_owned()
     };
@@ -2783,17 +2777,14 @@ fn gateway_stopped_alert(p: &olo_kit::palette::Palette, port: u16, raw_error: &s
                     .child(StringView::new(body).size(style::SMALL_SIZE).wrap(true)),
             ),
         )
-        .child(
-            widgets::button_row()
-                .w_full()
-                .h(px(m::CONTROL_HEIGHT))
-                .child(Button::new("Change Port…").id("pool-change-port").on_click(|_: &ClickEvent, _| olo_kit::app_menu::open_settings("ai")))
-                .child(Button::new("Try Again").id("pool-retry-gateway").default(true).on_click(cx.listener(|v, _: &ClickEvent, _| {
-                    if !demo_enabled() {
-                        v.shared.sync_soon(None);
-                    }
-                }))),
-        )
+        .child({
+            // (Its port is this computer's Preferences': not a host's.)
+            let mut buttons = widgets::button_row().w_full().h(px(m::CONTROL_HEIGHT));
+            if here {
+                buttons = buttons.child(Button::new("Change Port…").id("pool-change-port").on_click(|_: &ClickEvent, _| olo_kit::app_menu::open_settings("ai")));
+            }
+            buttons.child(Button::new("Try Again").id("pool-retry-gateway").default(true).on_click(cx.msg::<ClickEvent>(WinMsg::Do(Act::Refresh(None)))))
+        })
         .into_element()
 }
 
@@ -2977,31 +2968,23 @@ pub enum WinMsg {
     Tick,
     /// A second of a sign-in's wait gone (`PoolWindow::count_down`).
     Countdown,
-    HostsTick,
     Tab(Tab),
-    /// The notice's `Got It` (it stays read across restarts).
-    Acknowledged(Result<(), String>),
     SelectAccount(String),
-    SelectHost(String),
-    ViewHostActivity(String),
-    ScopeIndex(usize),
     Span(usize),
     Pick(Pick),
     ClearPick,
     AddMenu(Bounds<Pixels>),
     AccountMenu(String, Bounds<Pixels>),
     AccountContextMenu(String, olo_kit::Point<Pixels>),
-    HostContextMenu(String, olo_kit::Point<Pixels>),
     Account(String, String),
     Renamed(bool),
     RemoveAccount(Option<String>),
     ResetCredit(Option<String>),
+    /// What runs of the clients' on the pool's computer, read while the
+    /// Service tab is shown ([`Act::Running`]).
     FoundRunning(Box<Running>),
-    RestartCodex,
-    CodexRestarted(Result<i32, String>),
-    HostDo(String, &'static str),
-    HostAskRemove(Option<String>),
-    SyncAllHosts,
+    /// One of the window's own askings of its pool ([`Act`]).
+    Do(Act),
 }
 
 /// The account just signed in, being brought into view: asked for, then
@@ -3052,14 +3035,11 @@ pub struct PoolWindow {
     /// The gateway's "stopped" box over the tabs, as tall as it was last
     /// laid out (0 before it is): what Activity has less of its page.
     alert_h: f32,
-    /// The Antigravity retirement's notice, until it is read (`Got It`).
-    notice: Option<Notice>,
-    /// The vault was seen open: a dormant account's notice, set as it
-    /// opens (which may be after this window did), was looked for.
-    notice_looked: bool,
+    /// The pool shown: this computer's own, or a copy of what a host's
+    /// says (`Shared::show`). Read, never acted on from here ([`Of::act`]).
     shared: Arc<Shared>,
-    hosts: Arc<Hosts>,
-    proxy_port: u16,
+    /// Whose it is, and how it is acted on.
+    of: Of,
     told: Told,
     tab: Tab,
     // Accounts tab
@@ -3070,12 +3050,6 @@ pub struct PoolWindow {
     /// Where the footer's note was last drawn (`footer_note`): the tip
     /// over a cut one is made from it.
     note_drawn: Rc<Cell<Drawn>>,
-    /// The hosts in the order the Machines tab lists them while it's open:
-    /// problems first as it was last laid out with these hosts, then kept,
-    /// a host never moving as its state changes (Opus's second look,
-    /// 2026-11-28, #12: nas left the top as it retried, the selection
-    /// landing on another).
-    host_order: std::cell::RefCell<Vec<String>>,
     /// The wait's countdown is ticking (once a second, only while a
     /// sign-in is waited for: nothing while idle).
     counting: bool,
@@ -3085,67 +3059,53 @@ pub struct PoolWindow {
     removing_account: Option<String>,
     resetting_credit: Option<String>,
     // Activity tab
-    scope: MachineScope,
     span_idx: usize,
     activity_picked: Option<Pick>,
     activity_scroll: ScrollHandle,
-    // Machines tab
-    hosts_scroll: ScrollHandle,
-    selected_host: Option<String>,
+    // Service tab
+    service_scroll: ScrollHandle,
     running: Option<Running>,
-    scanning: Option<Arc<AtomicBool>>,
-    restarting_codex: bool,
-    codex_note: Option<(String, bool)>,
-    host_asking_remove: Option<String>,
-    host_refused: Option<(String, String)>,
 }
 
 impl PoolWindow {
-    fn new(shared: Arc<Shared>, hosts: Arc<Hosts>, proxy_port: u16, told: Told, tab: Tab, cx: &mut Cx<Self>) -> PoolWindow {
-        if !demo_enabled() {
-            hosts.refresh();
-            cx.after(HOSTS_POLL_EVERY, WinMsg::HostsTick);
-        }
+    /// A window of the pool `shared` shows, acted on through `of`, saying
+    /// `told` and opened on `tab`. (Olo Rex Client's of a host's pool: with
+    /// a `Shared` of its own that holds what the host's pool said.)
+    pub fn new(shared: Arc<Shared>, of: Of, told: Told, tab: Tab, cx: &mut Cx<Self>) -> PoolWindow {
         // (An account signed in as it opened, shown: the demo's.)
         let joined = told.joined.as_ref().map(|(id, _)| id.clone());
         let mut w = PoolWindow {
             shared,
-            hosts,
-            proxy_port,
+            of,
             told,
             tab,
             accounts_scroll: ScrollHandle::new(),
             selected_account: joined.clone(),
             reveal: RefCell::new(joined.map(Reveal::Asked)),
             note_drawn: Rc::default(),
-            host_order: std::cell::RefCell::default(),
             counting: false,
             sized: false,
             renaming: None,
             removing_account: None,
             resetting_credit: None,
-            scope: MachineScope::All,
             span_idx: 0,
             activity_picked: None,
             activity_scroll: ScrollHandle::new(),
-            hosts_scroll: ScrollHandle::new(),
+            service_scroll: ScrollHandle::new(),
             alert_h: 0.0,
-            notice: Notice::pending(),
-            notice_looked: false,
-            selected_host: None,
             running: None,
-            scanning: None,
-            restarting_codex: false,
-            codex_note: None,
-            host_asking_remove: None,
-            host_refused: None,
         };
-        if tab == Tab::Machines {
-            w.start_scanner(cx);
+        if tab == Tab::Service {
+            w.act(Act::Running(true));
         }
         w.schedule_tick(cx);
         w.count_down(cx);
         w
+    }
+
+    /// Asks whoever the window is of to do `act` to its pool.
+    fn act(&self, act: Act) {
+        (self.of.act)(act);
     }
 
     /// The wait's countdown ticked on, a second from now, while a sign-in
@@ -3165,71 +3125,43 @@ impl PoolWindow {
         self.tab == Tab::Accounts && self.told.note.is_none() && self.told.waiting.is_some()
     }
 
-    fn start_scanner(&mut self, cx: &mut Cx<Self>) {
-        if demo_enabled() || self.scanning.is_some() {
-            return;
-        }
-        let flag = Arc::new(AtomicBool::new(true));
-        self.scanning = Some(flag.clone());
-        let (port, tx) = (self.proxy_port, cx.messenger());
-        let _ = std::thread::Builder::new().name("pool-clients-scan".into()).spawn(move || {
-            while flag.load(Ordering::Relaxed) {
-                tx.send(WinMsg::FoundRunning(Box::new(olo_token_pool::running::scan(port))));
-                for _ in 0..10 {
-                    if !flag.load(Ordering::Relaxed) {
-                        return;
-                    }
-                    std::thread::sleep(PROCESS_POLL_EVERY / 10);
-                }
-            }
-        });
-    }
-
-    fn stop_scanner(&mut self) {
-        if let Some(flag) = self.scanning.take() {
-            flag.store(false, Ordering::Relaxed);
-        }
-    }
-
     fn switch_tab(&mut self, tab: Tab, cx: &mut Cx<Self>) {
         if self.tab == tab {
             return;
         }
-        self.tab = tab;
-        if tab == Tab::Machines {
-            self.start_scanner(cx);
-        } else {
-            self.stop_scanner();
+        let was = std::mem::replace(&mut self.tab, tab);
+        if (was == Tab::Service) != (tab == Tab::Service) {
+            self.act(Act::Running(tab == Tab::Service));
         }
         self.count_down(cx);
-        olo_kit::proxy().send(Msg::TabChanged(tab));
+        self.act(Act::Tab(tab));
     }
 
     fn schedule_tick(&self, cx: &mut Cx<Self>) {
         if demo_enabled() {
             return;
         }
-        let busy = !self.shared.snapshot().open.is_empty() || self.hosts.list().iter().any(|h| h.status.as_ref().and_then(|s| s["open"].as_array()).is_some_and(|o| !o.is_empty()));
+        let busy = !self.shared.pool.lock().unwrap().open.is_empty();
         cx.after(Duration::from_secs(if busy { 1 } else { 20 }), WinMsg::Tick);
     }
 
-    #[allow(clippy::type_complexity)]
-    fn snapshot(&self) -> (Pool, Activity, Vec<Stands>, Option<Running>, Option<[bool; 2]>, HashMap<String, Vec<String>>) {
+    fn snapshot(&self) -> (Pool, Activity, Option<Running>, Option<[bool; 2]>) {
         if demo_enabled() {
             let d = demo_data();
-            return (d.pool, d.activity, d.hosts, Some(d.running), Some(d.uses), d.unaccepted);
+            return (d.pool, d.activity, Some(d.running), Some(d.uses));
         }
-        let pool = self.shared.snapshot();
-        let activity = self.shared.activity(Clone::clone);
-        let hosts = self.hosts.list();
-        let mut unaccepted = HashMap::new();
-        for h in &hosts {
-            let u = self.shared.unaccepted_handovers(&h.id);
-            if !u.is_empty() {
-                unaccepted.insert(h.id.clone(), u);
-            }
-        }
-        (pool, activity, hosts, self.running.clone(), self.told.clients, unaccepted)
+        (self.shared.snapshot(), self.shared.activity(Clone::clone), self.running.clone(), self.told.clients)
+    }
+
+    /// Whether the pool is turned off whole (`Act::Power`).
+    fn off(&self) -> bool {
+        if demo_enabled() { demo_off() } else { self.shared.is_off() }
+    }
+
+    /// Whether a sign-in is under way (read, or waited for): none other
+    /// begun meanwhile.
+    fn signing_in(&self) -> bool {
+        self.told.waiting.is_some() || self.told.importing.is_some()
     }
 
     /// Whether usage credits are never used (`Saved::never_credits`), as
@@ -3239,87 +3171,80 @@ impl PoolWindow {
     }
 
     fn menus(&self) -> Vec<Menu> {
-        let hosts = if demo_enabled() { demo_data().hosts } else { self.hosts.list() };
-        let sorted = sorted_hosts(&hosts);
-        let has_wanted_host = sorted.iter().any(|h| h.wanted);
-        let sel_host = self.selected_host.as_deref().or_else(|| sorted.first().map(|h| h.id.as_str()));
-        let can_show_act = sel_host.and_then(|id| sorted.iter().find(|h| h.id == id)).is_some_and(|h| h.wanted || h.status.is_some());
         let has_daemon = if demo_enabled() { demo_data().running.daemon.is_some() } else { self.running.as_ref().and_then(|r| r.daemon.as_ref()).is_some() };
+        let loaded = demo_enabled() || self.shared.pool.lock().unwrap().loaded;
+        let service = &self.told.service;
+        let runs = service.stands == Stands::Running && service.doing.is_none();
+        let off = self.off();
+        // (Never Use Usage Credits: the person's, this pool's whole: with
+        // every account out and no reset to claim, it stops rather than
+        // turn to one known to answer from paid credits,
+        // `Saved::never_credits`. Only once the accounts are open, where
+        // it's kept: before, the opening replaced it, and the pool spent
+        // them; Astra's review, 2026-11-28, #25.)
+        // (The app's own menu's Preferences, in its own window alone: a
+        // host's window is Olo Rex Client's, whose About it has. And its
+        // items' keys: the app's are in its keyboard profile
+        // (`olo_protocol::app_keys`), where a person can change them; in
+        // Rex's window they would be keys of Rex's, which has ⌘1…⌘3 and
+        // ⌘R for its own tabs and panes.)
+        let own = self.of.host.is_none();
+        let keyed = |menu: Menu, key: &str| if own { menu.key(key) } else { menu };
+        let pool = Menu::new("Pool").app_items(if own { &["ai", "deskbar"] } else { &[] });
+        let pool = keyed(pool.item("Refresh Quota", "refresh"), "r")
+            .item("Reconnect Local Clients", "capture")
+            .enabled(runs)
+            .separator()
+            .item("Never Use Usage Credits", "never-credits")
+            .checked(self.never_credits())
+            .enabled(loaded)
+            .close_item();
+        let mut accounts = add_menu(&self.of.places(), self.signing_in() || !runs);
+        if self.of.host.is_some() {
+            accounts = accounts.separator().item("Sync from Desktop…", "sync").enabled(runs && loaded);
+        }
         vec![
-            // (Never Use Usage Credits: the person's, the pool's whole, its
-            // Rex hosts' too: with every account out and no reset to claim,
-            // it stops rather than turn to one known to answer from paid
-            // credits, `Saved::never_credits`. Only once the accounts are
-            // open, where it's kept: before, the opening replaced it, and
-            // the pool spent them; Astra's review, 2026-11-28, #25.)
-            Menu::new("Pool")
-                .app_items(&["ai", "rex", "deskbar"])
-                .item("Refresh Quota", "refresh")
-                .key("r")
-                .item("Reconnect Local Clients", "capture")
-                .separator()
-                .item("Never Use Usage Credits", "never-credits")
-                .checked(self.never_credits())
-                .enabled(demo_enabled() || self.shared.pool.lock().unwrap().loaded)
-                .close_item(),
-            Menu::new("View")
-                .item("Accounts", "tab-accounts")
-                .key("1")
-                .checked(self.tab == Tab::Accounts)
-                .item("Activity", "tab-activity")
-                .key("2")
-                .checked(self.tab == Tab::Activity)
-                .item("Machines", "tab-machines")
-                .key("3")
-                .checked(self.tab == Tab::Machines),
-            add_menu(self.told.waiting.is_some()),
-            Menu::new("Machines")
-                .item("Add Host…", "add-host")
-                .item("Show Activity", "show-host-activity")
-                .enabled(can_show_act)
-                .item("Sync All", "sync-hosts")
-                .shift_key("s")
-                .enabled(has_wanted_host)
-                .separator()
-                .item("Restart Codex Service", "restart-codex")
-                .enabled(has_daemon),
+            pool,
+            keyed(
+                keyed(keyed(Menu::new("View").item("Accounts", "tab-accounts"), "1").checked(self.tab == Tab::Accounts).item("Activity", "tab-activity"), "2")
+                    .checked(self.tab == Tab::Activity)
+                    .item("Service", "tab-service"),
+                "3",
+            )
+            .checked(self.tab == Tab::Service),
+            accounts,
+            {
+                let mut menu = Menu::new("Service")
+                    .item(if off { "Turn On" } else { "Turn Off" }, "power")
+                    .enabled(runs)
+                    .item("Restart", "restart")
+                    .enabled(runs)
+                    .separator()
+                    .item("Restart Codex Service", "restart-codex")
+                    .enabled(has_daemon && !self.told.restarting_codex);
+                // (A host's: taken off it from here, asked first.)
+                if let Some(host) = &self.of.host {
+                    let there = !matches!(service.stands, Stands::NotInstalled | Stands::Checking | Stands::Unreachable) && service.doing.is_none();
+                    menu = menu.separator().item(olo_kit::tr!("Remove from {}…", host).to_string(), "uninstall").enabled(there);
+                }
+                menu
+            },
         ]
     }
 
-    fn scope_options(hosts: &[Stands]) -> Vec<(MachineScope, SharedString)> {
-        let mut opts = vec![(MachineScope::All, olo_kit::words::tr("All Machines").into()), (MachineScope::Local, olo_kit::words::tr("This Computer").into())];
-        for h in hosts {
-            if h.wanted || h.status.is_some() {
-                opts.push((MachineScope::Host(h.id.clone()), h.name.clone().into()));
-            }
-        }
-        opts
-    }
-
-    fn effective_port(&self) -> u16 {
-        let bound = self.shared.bound_port();
-        if bound != 0 {
-            bound
-        } else if self.proxy_port != 0 {
-            self.proxy_port
-        } else {
-            olo_token_pool::intercept::PORT
-        }
-    }
-
-    /// An account's menu; its sign-ins not begun while another is
-    /// `waiting` ([`add_menu`]).
-    fn account_menu_items(a: &Account, waiting: bool) -> Menu {
+    /// An account's menu; its sign-in not begun while another is under way
+    /// (`busy`, [`add_menu`]). `whose`: the pool's computer's ("This
+    /// Computer’s").
+    fn account_menu_items(a: &Account, whose: &str, busy: bool) -> Menu {
         Menu::new("Account")
             .item("Rename…", "rename")
             .item("Refresh Quota", "refresh")
+            .enabled(a.kept_on.is_none())
             .item("Claim Banked Reset…", "reset")
-            .enabled(a.credit().is_some())
+            .enabled(a.credit().is_some() && a.kept_on.is_none())
             .separator()
-            .item("Sign In Again in Terminal…", "sign-in")
-            .enabled(!waiting)
-            .item(format!("Use This Computer’s {} Sign-In", a.provider.client()), "sign-in-local")
-            .enabled(!waiting)
+            .item(format!("Use {whose} {} Sign-In", a.provider.client()), "sign-in")
+            .enabled(!busy)
             .separator()
             .item("Remove from Pool…", "remove")
     }
@@ -3340,13 +3265,8 @@ impl PoolWindow {
                 });
                 self.renaming = Some((a.id, field));
             }
-            "refresh" => {
-                if !demo_enabled() {
-                    self.shared.sync_soon(Some(a.id));
-                }
-            }
-            "sign-in" => olo_kit::proxy().send(Msg::SignIn(a.provider, a.id, false)),
-            "sign-in-local" => olo_kit::proxy().send(Msg::SignIn(a.provider, a.id, true)),
+            "refresh" => self.act(Act::Refresh(Some(a.id))),
+            "sign-in" => self.act(Act::SignIn(a.id)),
             "remove" => self.removing_account = Some(a.id),
             "reset" => self.resetting_credit = Some(a.id),
             _ => {}
@@ -3355,19 +3275,19 @@ impl PoolWindow {
 
     // ---- Tab 1: Accounts --------------------------------------------------
 
-    fn accounts_tab(&self, pool: &Pool, hosts: &[Stands], unaccepted: &HashMap<String, Vec<String>>, p: &olo_kit::palette::Palette, cx: &mut Cx<Self>) -> Element {
+    fn accounts_tab(&self, pool: &Pool, p: &olo_kit::palette::Palette, cx: &mut Cx<Self>) -> Element {
         let t = now();
         let vp = cx.viewport_size();
         let narrow = f32::from(vp.width) < 480.0;
         let compact_h = f32::from(vp.height) < 420.0;
 
         // ONE sunken framed list well for all provider groups & account rows.
-        // Sections stay in fixed canonical order (Claude Code, Codex, Antigravity);
+        // Sections stay in fixed canonical order (Claude Code, Codex);
         // problems float to the top within each section.
         let providers = sorted_providers(&pool.saved.accounts, t);
         let first_account_id = providers.first().and_then(|&prov| sorted_accounts(&pool.saved.accounts, prov, t).first().map(|a| a.id.as_str()));
         let sel_id = self.selected_account.as_deref().filter(|id| pool.account(id).is_some()).or(first_account_id);
-        let wide = ["Sign In…", "Retry Now", "Sync Now", "Install", "Try Again"].iter().map(|l| button_width(l, false)).fold(m::BUTTON_MIN_WIDTH, f32::max);
+        let wide = button_width("Sign In Again", false).max(m::BUTTON_MIN_WIDTH);
         let shared_label_w = (shared_quota_label_width(&pool.saved.accounts, narrow), shared_quota_reset_width(&pool.saved.accounts, t, narrow));
 
         let group_bg = style::c(p.panel_background);
@@ -3415,13 +3335,12 @@ impl PoolWindow {
                 cuts.push(Clear { from_top: vec![(0.0, 0.0)], end: 0.0 });
             }
             for (idx, account) in accounts.iter().enumerate() {
-                let pending = account.kept_on.as_deref().and_then(|hid| unaccepted.get(hid)).map(Vec::as_slice).unwrap_or(&[]);
-                let rollup = account_rollup(pool, account, hosts);
+                let rollup = account_rollup(account);
                 let is_sel = sel_id == Some(account.id.as_str());
                 if is_sel {
                     sel_ix = Some(items.len());
                 }
-                let (row, row_cuts) = self.account_row(account, hosts, pending, &rollup, is_sel, wide, shared_label_w, narrow, revealing, p, cx);
+                let (row, row_cuts) = self.account_row(account, &rollup, is_sel, wide, shared_label_w, narrow, revealing, p, cx);
                 // (A row after another has its rule over it: its lines a
                 // point lower.)
                 let rule = if idx > 0 { 1.0 } else { 0.0 };
@@ -3433,7 +3352,33 @@ impl PoolWindow {
         }
         if !any {
             let top_pad = if compact_h { 24.0 } else { 168.0 };
-            let empty_box = if pool.loaded {
+            let waits = |said: String| div().w_full().pt(px(top_pad)).pb(px(24.0)).px(px(24.0)).flex().justify_center().child(StringView::new(said).color(secondary_ink(p, p.list_background)));
+            let empty_box = if let Some(doing) = self.told.service.doing.clone().filter(|_| self.told.service.stands != Stands::Running) {
+                waits(doing)
+            } else if let Some((state, why)) = self.away() {
+                // (A host's pool that can't be asked for its accounts: how
+                // it stands, as the Service tab says it, and its one way on.)
+                match why {
+                    None => waits(state),
+                    Some(why) => {
+                        let mut said = div()
+                            .w_full()
+                            .pt(px(top_pad))
+                            .pb(px(24.0))
+                            .px(px(24.0))
+                            .flex()
+                            .flex_col()
+                            .items_center()
+                            .child(icon_box("token-pool", 48.0))
+                            .child(div().pt(px(8.0)).child(StringView::new(state).bold(true).height(m::LABEL_ROW)))
+                            .child(div().pt(px(4.0)).flex().flex_col().items_center().child(StringView::new(why).size(style::SMALL_SIZE).color(secondary_ink(p, p.list_background)).wrap(true)));
+                        if let Some(button) = self.way_on(cx) {
+                            said = said.child(div().pt(px(12.0)).child(button));
+                        }
+                        said
+                    }
+                }
+            } else if pool.loaded {
                 div()
                     .w_full()
                     .pt(px(top_pad))
@@ -3446,14 +3391,19 @@ impl PoolWindow {
                     .child(div().pt(px(8.0)).child(StringView::new("No accounts yet").bold(true).height(m::LABEL_ROW)))
                     .child(
                         div().pt(px(4.0)).flex().flex_col().items_center().child(
-                            StringView::new("Click Add Account… to add a Claude\u{a0}Code, Codex, or Antigravity subscription.")
-                                .size(style::SMALL_SIZE)
-                                .color(secondary_ink(p, p.list_background))
-                                .wrap(true),
+                            StringView::new(match &self.of.host {
+                                Some(host) => {
+                                    olo_kit::tr!("Click Add Account… to add the Claude\u{a0}Code or Codex sign-in on {}, or Sync from Desktop… to bring accounts from this computer.", host).to_string()
+                                }
+                                None => olo_kit::words::tr("Click Add Account… to add the Claude\u{a0}Code or Codex sign-in on this computer.").to_string(),
+                            })
+                            .size(style::SMALL_SIZE)
+                            .color(secondary_ink(p, p.list_background))
+                            .wrap(true),
                         ),
                     )
             } else {
-                div().w_full().pt(px(top_pad)).pb(px(24.0)).px(px(24.0)).flex().justify_center().child(StringView::new("Opening the pool’s accounts…").color(secondary_ink(p, p.list_background)))
+                waits(olo_kit::words::tr("Opening the pool’s accounts…").to_string())
             };
             items.push(empty_box.into_element());
             if revealing {
@@ -3518,8 +3468,9 @@ impl PoolWindow {
         }
         let well = div().flex_1().min_h_0().child(sv);
 
-        // The footer, as Machines' is: [Add Account…] [Edit Account…] note …
-        // Updated HH:MM [Refresh Quota]. While a sign-in is waited for,
+        // The footer: [Add Account…] [Edit Account…] note … Updated HH:MM
+        // [Refresh Quota]; in a host's window, [Sync from Desktop…] after
+        // Edit Account…. While a sign-in is waited for,
         // Cancel Sign-In stands where Add Account… does, as wide, so nothing
         // moves and Edit Account… stays, at every width; Add Account… comes
         // back as it ends (Opus's and Neon's reviews, 2026-11-28). What was
@@ -3541,10 +3492,11 @@ impl PoolWindow {
         // (This computer's sign-in being read, the keyring perhaps asking
         // for its password: the same, its read let go; Astra's review,
         // 2026-11-28.)
-        let first = if self.told.waiting.is_some() || self.told.importing.is_some() {
-            Button::new("Cancel Sign-In").id("pool-cancel-sign-in").min_width(slot).on_click(|_: &ClickEvent, _| olo_kit::proxy().send(Msg::CancelSignIn))
+        let runs = self.told.service.stands == Stands::Running;
+        let first = if self.signing_in() {
+            Button::new("Cancel Sign-In").id("pool-cancel-sign-in").min_width(slot).on_click(cx.msg::<ClickEvent>(WinMsg::Do(Act::CancelSignIn)))
         } else {
-            Button::new("Add Account…").id("pool-add-account").min_width(slot).default(pool.loaded && !has_accounts).on_click(cx.listener(|_, _: &ClickEvent, cx| {
+            Button::new("Add Account…").id("pool-add-account").min_width(slot).enabled(runs).default(runs && pool.loaded && !has_accounts).on_click(cx.listener(|_, _: &ClickEvent, cx| {
                 let at = cx.listener_bounds();
                 cx.send(WinMsg::AddMenu(at));
             }))
@@ -3555,17 +3507,26 @@ impl PoolWindow {
                 cx.send(WinMsg::AccountMenu(edit_id.clone(), at));
             }
         }));
-        let two_rows = footer_wraps(&["Add Account…", "Edit Account…", "Refresh Quota"], slot, m::SPACING, page_width(vp));
+        // (A host's window: the accounts this desktop's pool has, chosen
+        // and sent to the host's.)
+        let sync = self.of.host.is_some().then(|| Button::new("Sync from Desktop…").id("pool-sync").enabled(runs && pool.loaded).on_click(cx.msg::<ClickEvent>(WinMsg::Do(Act::Sync))));
+        // (Not in a window too narrow for the three on a row, a vertical
+        // third: it ran past the window's edge there. It is in the
+        // Accounts menu, and the footer keeps the two every pool has.)
+        let sync = sync.filter(|_| slot + m::SPACING + button_width("Edit Account…", false) + m::SPACING + button_width("Sync from Desktop…", false) <= page_width(vp));
+        let sync_w = sync.as_ref().map_or(0.0, |_| button_width("Sync from Desktop…", false) + m::SPACING);
+        let labels: &[&str] = if sync.is_some() { &["Add Account…", "Edit Account…", "Sync from Desktop…", "Refresh Quota"] } else { &["Add Account…", "Edit Account…", "Refresh Quota"] };
+        let two_rows = footer_wraps(labels, slot, m::SPACING, page_width(vp));
         // (The note's row of its own only where the buttons are one row
         // and the window is tall enough for it: in a short window (a
         // quarter) it took the list's room, and over two rows of buttons
         // (a third) it made three, a staircase. There the note, or when
         // quota was read, is on the row with Refresh Quota, as Machines'
         // time is with Sync All: Opus's and Neon's reviews, 2026-11-28.)
-        let note_row = f32::from(vp.width) < NOTE_ROW && !two_rows && !compact_h;
+        let note_row = f32::from(vp.width) < NOTE_ROW + sync_w && !two_rows && !compact_h;
         // (The time where it fits whole: before Refresh Quota, after the
         // others on its row.)
-        let lead_w = if two_rows { 0.0 } else { slot + m::SPACING + button_width("Edit Account…", false) + m::SPACING };
+        let lead_w = if two_rows { 0.0 } else { slot + m::SPACING + button_width("Edit Account…", false) + m::SPACING + sync_w };
         let time_room = page_width(vp) - lead_w - button_width("Refresh Quota", false) - m::SPACING - NOTE_GAP;
         let note_el = note.as_ref().map(|n| {
             let place = if note_row { NotePlace::Row } else { NotePlace::Beside };
@@ -3632,66 +3593,16 @@ impl PoolWindow {
                 (b, None)
             }
         };
-        let refresh = Button::new("Refresh Quota").id("pool-refresh").enabled(has_accounts).on_click(cx.listener(|v, _: &ClickEvent, _| {
-            if !demo_enabled() {
-                v.shared.sync_soon(None);
-                v.hosts.refresh();
-            }
-        }));
-        let footer = footer_rows(vec![first.into_element(), edit.into_element()], status_box.into_element(), refresh.into_element(), m::SPACING, two_rows);
+        let refresh = Button::new("Refresh Quota").id("pool-refresh").enabled(has_accounts && runs).on_click(cx.msg::<ClickEvent>(WinMsg::Do(Act::Refresh(None))));
+        let lead: Vec<Element> = [Some(first.into_element()), Some(edit.into_element()), sync.map(|b| b.into_element())].into_iter().flatten().collect();
+        let footer = footer_rows(lead, status_box.into_element(), refresh.into_element(), m::SPACING, two_rows);
 
-        // (The one notice it has to give, above the list, until it is read:
-        // here rather than over every tab, so a window in a tile keeps the
-        // room its pages need. In the shortest tile — a horizontal third —
-        // it stands aside for the list: its box would leave the list a
-        // sliver, and a window that short is one to zoom.)
-        let notice = (f32::from(vp.height) >= NOTICE_MIN).then_some(self.notice.as_ref()).flatten().map(|n| self.notice_banner(n, p));
         match row_note {
             // (Its row set to its buttons: 10 from the list to its
             // capitals, `NOTE_ROW_UNDER` from its baseline to them.)
-            Some(el) => div().flex_1().min_h_0().flex().flex_col().children(notice).child(well).child(el).child(footer).into_element(),
-            None => div().flex_1().min_h_0().flex().flex_col().gap(px(8.0)).children(notice).child(well).child(footer).into_element(),
+            Some(el) => div().flex_1().min_h_0().flex().flex_col().child(well).child(el).child(footer).into_element(),
+            None => div().flex_1().min_h_0().flex().flex_col().gap(px(8.0)).child(well).child(footer).into_element(),
         }
-    }
-
-    /// The notice's box: a quiet one of the panel's own colours, its title
-    /// and line wrapped, and `Got It` on the right (which writes it read).
-    fn notice_banner(&self, n: &Notice, p: &olo_kit::palette::Palette) -> Element {
-        let body = match n.left_line() {
-            Some(left) => format!("{} {}", n.detail, left),
-            None => n.detail.clone(),
-        };
-        div()
-            .relative()
-            .w_full()
-            .child(canvas(|g, b| widgets::banner_back(g, b, None, &theme::palette())).paint_key(style::key("pool-notice")).absolute().inset_0())
-            .child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .items_start()
-                    .gap(px(m::SPACING * 2.0))
-                    .p(px(m::SPACING * 2.0))
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .gap(px(m::TIGHT))
-                            .flex_1()
-                            .min_w_0()
-                            .child(StringView::new(n.title.clone()).bold(true).size(style::LEAD_SIZE).wrap(true))
-                            .child(StringView::new(body).size(style::SMALL_SIZE).color(secondary_ink(p, p.panel_background)).wrap(true)),
-                    )
-                    .child(Button::new("Got It").id("pool-notice-got-it").on_click(|_, _| {
-                        // (Written off the UI thread: a file, with its folder
-                        // made and its bytes synced.)
-                        let proxy = olo_kit::proxy();
-                        let _ = std::thread::Builder::new().name("pool-notice".into()).spawn(move || {
-                            proxy.send(WinMsg::Acknowledged(olo_token_pool::notice::AgyNotice::acknowledge()));
-                        });
-                    })),
-            )
-            .into_element()
     }
 
     /// The list brought to show the item at `ix` whole ([`reveal_offset`]),
@@ -3755,8 +3666,6 @@ impl PoolWindow {
     fn account_row(
         &self,
         account: &Account,
-        hosts: &[Stands],
-        unaccepted: &[String],
         rollup: &AccountRollup,
         selected: bool,
         wide: f32,
@@ -3768,7 +3677,9 @@ impl PoolWindow {
     ) -> (Element, Option<Clear>) {
         let t = now();
         let sec = secondary_ink(p, p.list_background);
-        let cust = custody(account, hosts, unaccepted);
+        // (Its sign-in another pool's now, a Rex host's it was synced to:
+        // nothing of it is this pool's to use, read or show a meter of.)
+        let kept_on = account.kept_on.as_deref().map(keeper_name);
         // Each of its body's lines, in order (None: one not known before
         // layout, a wrapped reason or note), and how clear its title's line
         // is: where the list's pinned band can end on it without cutting a
@@ -3779,24 +3690,27 @@ impl PoolWindow {
                 lines.push(l);
             }
         };
-        let is_signed_out = account.signed_out.is_some();
-        let is_out_of_quota = !is_signed_out && account.enabled && account_out_of_quota(account, t).is_some();
+        let is_signed_out = account.signed_out.is_some() && kept_on.is_none();
+        // (Signed in again by its row's button: one signed out, and one
+        // whose sign-in another pool keeps.)
+        let signs_in = is_signed_out || kept_on.is_some();
+        let is_out_of_quota = !is_signed_out && kept_on.is_none() && account.enabled && account_out_of_quota(account, t).is_some();
         // (Answered from its usage credits now, for the model they cover:
         // said on the name line, where people look, in place of "Out of
         // quota"; Opus's second look, 2026-11-28, #2; Astra's second review,
         // #45.)
-        let spending = !is_signed_out && account.enabled && (crate::aggregate::spending_now(&self.shared.pool.lock().unwrap().open, account, t) || demo_spending(&account.id));
+        let spending = !is_signed_out && kept_on.is_none() && account.enabled && (crate::aggregate::spending_now(&self.shared.pool.lock().unwrap().open, account, t) || demo_spending(&account.id));
         let asking_inline = self.removing_account.as_deref() == Some(account.id.as_str()) || self.resetting_credit.as_deref() == Some(account.id.as_str());
 
         // Line 1: checkbox mark + bold account name (+ inline red Signed out / amber Out of quota / grey Paused)
-        // Right side: inline Sign In… button when signed out (matching Retry Now on Machines),
-        // else crisp machine custody chip with 16pt computer/server icon.
-        let (shared, id_toggle) = (self.shared.clone(), account.id.clone());
-        let check = CheckBox::new(account.name.clone(), account.enabled).id(format!("use-{}", account.id)).mark_only().on_toggle(move |on: &bool, _| {
-            if !demo_enabled() {
-                shared.set_enabled(&id_toggle, *on);
-            }
-        });
+        // Right side: inline Sign In Again button when signed out; a
+        // healthy row has nothing there.
+        let (act, id_toggle) = (self.of.act.clone(), account.id.clone());
+        let check = CheckBox::new(account.name.clone(), account.enabled && kept_on.is_none())
+            .id(format!("use-{}", account.id))
+            .mark_only()
+            .enabled(kept_on.is_none())
+            .on_toggle(move |on: &bool, _| act(Act::Enable(id_toggle.clone(), *on)));
         let name_w = f32::from(style::text_width(account.name.clone(), style::PLAIN_SIZE, style::ui_font(FontWeight::BOLD))).ceil() + 1.0;
         let mut title_group = div()
             .flex_1()
@@ -3807,9 +3721,8 @@ impl PoolWindow {
             .gap(px(6.0))
             .child(div().w(px(13.0)).flex_shrink_0().flex().justify_center().child(check))
             // (As wide as it is where there's room; else cut short with
-            // "…", its whole in a tip, 12 points clear of what's beside it,
-            // the machine's name or Sign In…: a long name ran over "This
-            // Computer"; Opus's and Neon's reviews, 2026-11-28.)
+            // "…", its whole in a tip, 12 points clear of what's beside it:
+            // Opus's and Neon's reviews, 2026-11-28.)
             .child(div().w(px(name_w)).flex_shrink().min_w_0().child(StringView::new(account.name.clone()).bold(true).cut(true).height(DETAIL_ROW)));
         // (Its state after the name as Machines' rows have theirs: 5 points
         // each side of the dot, the name's own slot a point wider than its
@@ -3825,7 +3738,9 @@ impl PoolWindow {
                 .child(StringView::new("·").color(sec).height(DETAIL_ROW))
                 .child(StringView::new(text.to_owned()).color(ink).height(DETAIL_ROW))
         };
-        if is_signed_out {
+        if let Some(keeper) = &kept_on {
+            title_group = title_group.child(said(&olo_kit::tr!("Kept on {}", keeper), sec));
+        } else if is_signed_out {
             title_group = title_group.child(said("Signed out", style::c(p.failure)));
         } else if !account.enabled {
             title_group = title_group.child(said("Paused", sec));
@@ -3835,30 +3750,21 @@ impl PoolWindow {
             title_group = title_group.child(said("Out of quota", style::c(p.warning)));
         }
 
-        let line1 = if is_signed_out {
-            let (prov, id_sign) = (account.provider, account.id.clone());
-            // (Not while another sign-in is waited for: one at a time,
-            // Cancel Sign-In in Add Account…'s place. Opus's review,
-            // 2026-11-28.)
-            let btn = Button::new("Sign In…").id(format!("pool-signin-{}", account.id)).min_width(wide).enabled(self.told.waiting.is_none()).on_click(move |_: &ClickEvent, _| {
-                if !demo_enabled() {
-                    olo_kit::proxy().send(Msg::SignIn(prov, id_sign.clone(), false));
-                }
-            });
+        let line1 = if signs_in {
+            // (The sign-in the client has on the pool's computer, taken for
+            // this account: signed in there again first, as its tip says.
+            // Not while another sign-in is under way: one at a time, Cancel
+            // Sign-In in Add Account…'s place. Opus's review, 2026-11-28.)
+            let how = olo_kit::tr!("Sign in to {} on {} as this account first: this takes that sign-in.", account.provider.client(), self.of.place());
+            let btn = Button::new("Sign In Again")
+                .id(format!("pool-signin-{}", account.id))
+                .min_width(wide)
+                .enabled(!self.signing_in() && self.told.service.stands == Stands::Running)
+                .on_click(cx.msg::<ClickEvent>(WinMsg::Do(Act::SignIn(account.id.clone()))));
+            let btn = olo_kit::tip::on(btn.into_element(), format!("pool-signin-tip-{}", account.id), how.to_string());
             div().w_full().h(px(m::CONTROL_HEIGHT)).flex().flex_row().items_center().justify_between().gap(px(m::SPACING)).child(title_group).child(btn)
         } else {
-            let chip_text = if cust.is_pending() { format!("{} · Sync pending", cust.machine_name()) } else { cust.machine_name() };
-            let machine_chip = div()
-                .flex_shrink_0()
-                .flex()
-                .flex_row()
-                .items_center()
-                .gap(px(5.0))
-                .child(neutral_machine_icon(cust.is_local(), 16.0, Some(style::PLAIN_SIZE), style::SMALL_SIZE))
-                // (On the name's baseline: centred itself, it stood a pixel
-                // off level at 2×, the layout review's "near-level".)
-                .child(StringView::new(chip_text).size(style::SMALL_SIZE).beside(style::PLAIN_SIZE).color(sec).height(DETAIL_ROW));
-            div().w_full().h(px(m::CONTROL_HEIGHT)).flex().flex_row().items_center().justify_between().gap(px(m::SPACING)).child(title_group).child(machine_chip)
+            div().w_full().h(px(m::CONTROL_HEIGHT)).flex().flex_row().items_center().child(title_group)
         };
 
         // Line 2+: indented straight under the bold account name (13pt gutter + 6pt gap = 19pt)
@@ -3880,13 +3786,26 @@ impl PoolWindow {
             // row's inset and this indent.)
             // (Signed out: ending before Sign In… over it, never under it,
             // 2 points from its frame: Neon's review, 2026-11-28.)
-            let beside_button = if is_signed_out { wide + m::SPACING } else { 0.0 };
+            let beside_button = if signs_in { wide + m::SPACING } else { 0.0 };
             let room = page_width(cx.viewport_size()) - 2.0 * 2.0 - widgets::SCROLL_BAR - 2.0 * 10.0 - 19.0 - beside_button;
             body = body.child(div().w_full().pr(px(beside_button)).child(facts_line(format!("pool-facts-{}", account.id), facts, room, sec)));
             line(Some(FACT_LINE));
         }
-        if let Some(why) = &account.signed_out {
-            // Reason in readable secondary ink (matches Remote Rex Hosts' error rows!)
+        if let Some(keeper) = &kept_on {
+            // (What became of it, and how it comes back: once, here.)
+            let client = account.provider.client();
+            let said = match &self.of.host {
+                None => {
+                    olo_kit::tr!("Synced to {}, whose Token Pool keeps this sign-in now. To use the account here too, sign in to {} on this computer again, then choose Sign In Again.", keeper, client)
+                }
+                Some(host) => {
+                    olo_kit::tr!("Moved to {}, whose Token Pool keeps this sign-in now. To use the account on {} too, sign in to {} there again, then choose Sign In Again.", keeper, host, client)
+                }
+            };
+            body = body.child(StringView::new(said).size(style::SMALL_SIZE).color(sec).wrap(true));
+            line(None);
+        } else if let Some(why) = account.signed_out.as_ref().filter(|_| is_signed_out) {
+            // Reason in readable secondary ink.
             body = body.child(StringView::new(why.clone()).size(style::SMALL_SIZE).color(sec).wrap(true));
             line(None);
         } else {
@@ -3922,7 +3841,7 @@ impl PoolWindow {
                 body = body.child(StringView::new(if account.synced.is_some() { "No quota reported." } else { "Reading quota…" }).size(style::SMALL_SIZE).color(sec));
                 line(None);
             }
-            // Concise Today line (+ red failed count when failures occurred); local/remote breakdown lives on Activity.
+            // Concise Today line (+ red failed count when failures occurred).
             let u = &rollup.total_today;
             let failed_n = rollup.recent.iter().filter(|r| r.request.outcome == Outcome::Failed).count();
             let mut today_base = if u.requests == 0 {
@@ -4002,24 +3921,23 @@ impl PoolWindow {
         if self.renaming.as_ref().is_some_and(|(id, _)| *id == account.id) || asking_inline {
             line(None);
         }
-        // (A signed-out row's Sign In… fills its title's line.)
-        let title_clear = if is_signed_out { (0.0, 0.0) } else { (5.0, 4.0) };
+        // (A signed-out row's Sign In Again fills its title's line.)
+        let title_clear = if signs_in { (0.0, 0.0) } else { (5.0, 4.0) };
         (row.into_element(), revealing.then(|| row_cuts(title_clear, &lines)))
     }
 
     // ---- Tab 2: Activity --------------------------------------------------
 
-    fn activity_tab(&self, pool: &Pool, local_activity: &Activity, hosts: &[Stands], p: &olo_kit::palette::Palette, cx: &mut Cx<Self>) -> Element {
+    fn activity_tab(&self, pool: &Pool, local_activity: &Activity, p: &olo_kit::palette::Palette, cx: &mut Cx<Self>) -> Element {
         let vp = cx.viewport_size();
         let vp_w = f32::from(vp.width);
         let vp_h = f32::from(vp.height);
         let narrow = vp_w < 480.0;
         let compact_h = vp_h < 520.0;
         let two_col = compact_h && vp_w >= 560.0;
-        // Short two-column tiles (quarter / horizontal half / horizontal third): merge
-        // Machine + Span popups onto the left column's top row aligned with "Recent Requests"
-        // on the right so chart + table both keep generous vertical height!
-        let merged_two_col = two_col && vp_h < 480.0;
+        // Short two-column tiles (quarter / horizontal half / horizontal
+        // third): the chart's heading and the Span pop-up on the left
+        // column's top row, level with "Recent Requests" on the right.
         // Short and too narrow for two columns (a quarter beside Deskbar,
         // 530 × 357): the legend on one line, and the chart and the table
         // sharing the height there is, each with a least of its own (the
@@ -4029,38 +3947,20 @@ impl PoolWindow {
         // (Shorter still, the table alone under the pop-ups: its Span
         // still chooses the requests it lists.)
         let page_h = activity_page(vp, pool.error.as_ref().map(|_| self.alert_h));
-        // Quarter / narrow vertical: pair Machine + Span on the top bar so "Requests per Minute"
-        // stands cleanly without colliding with the span popup.
-        let pair_top_popups = !two_col && (vp_w < 500.0 || short_one_col);
+        // Short and in one column: the heading and the Span pop-up on a row
+        // over the chart and the table both, which stays (with the pop-up
+        // alone) where the chart has no room: Span still chooses the
+        // requests the table lists.
+        let top_row = short_one_col;
         let sec_panel = secondary_ink(p, p.panel_background);
-
-        let opts = Self::scope_options(hosts);
-        let scope_idx = opts.iter().position(|(s, _)| s == &self.scope).unwrap_or(0);
-        let active_scope = opts[scope_idx].0.clone();
-        let scope_labels: Vec<SharedString> = opts.iter().map(|(_, l)| l.clone()).collect();
-        // Keep "Machine:" label unless space is tight in merged horizontal-third or very narrow.
-        let show_machine_lbl = vp_w >= 360.0 && !merged_two_col && !pair_top_popups;
-        let scope_w = if merged_two_col || pair_top_popups {
-            132.0
-        } else if !show_machine_lbl {
-            130.0
-        } else if narrow {
-            172.0
-        } else {
-            196.0
-        };
-        let mut scope_pick = MenuField::new("pool-scope", scope_labels, scope_idx).width(scope_w).on_change(cx.msg_with(|i: &usize| WinMsg::ScopeIndex(*i)));
-        if show_machine_lbl {
-            scope_pick = scope_pick.label("Machine:");
-        }
 
         let (span_name, span_mins, step_mins, grid_secs) = SPANS[self.span_idx];
         let span_pick = MenuField::new("pool-span", SPANS.iter().map(|s| s.0.into()).collect(), self.span_idx)
-            .width(if narrow || merged_two_col || pair_top_popups { 112.0 } else { 124.0 })
+            .width(if narrow || compact_h { 112.0 } else { 124.0 })
             .on_change(cx.msg_with(|i: &usize| WinMsg::Span(*i)));
 
         let t_ms = crate::now_ms();
-        let live = live_requests(pool, hosts, &active_scope);
+        let live = live_requests(pool);
         let live_badge = match live.len() {
             0 => "Idle".to_owned(),
             n => format!("{n} running"),
@@ -4077,7 +3977,7 @@ impl PoolWindow {
         // and use plain `HH:MM` X-axis ticks (weekday only on `00:00` midnight).
         let t = now();
         let since = t - span_mins * 60;
-        let combined = merged_activity(local_activity, hosts, &active_scope);
+        let combined = merged_activity(local_activity);
         let clients_list: Vec<String> = combined.clients();
         let lines: Vec<VecDeque<(f64, f64)>> = clients_list.iter().map(|cl| midpoints(&combined.series(cl, t, span_mins, step_mins))).collect();
         let totals: Vec<_> = clients_list.iter().map(|cl| combined.totals(cl, since)).collect();
@@ -4170,32 +4070,19 @@ impl PoolWindow {
         let recent_need = RECENT_LEAST + if picked_line.is_some() { PICKED_ROW } else { 0.0 };
         let no_chart = short_one_col && !activity_chart_fits(page_h, legend_h, recent_need);
 
-        let (top_bar_opt, chart_hdr) = if merged_two_col {
-            // Horizontal-third: both popups share the left column's top row,
-            // aligned on the exact same baseline as "Recent Requests" on the right.
-            let hdr = div().w_full().h(px(m::CONTROL_HEIGHT)).flex().flex_row().items_center().justify_between().gap(px(6.0)).child(scope_pick).child(span_pick);
-            (None, hdr)
-        } else if pair_top_popups {
-            // Quarter / narrow: Machine + Span share the top bar so the chart heading never collides.
-            let top = div().w_full().flex().flex_row().items_center().justify_between().gap(px(6.0)).child(scope_pick).child(span_pick);
-            let hdr = div().w_full().h(px(m::LABEL_ROW)).flex().flex_row().items_center().child(StringView::new("Requests per Minute").bold(true).height(m::LABEL_ROW));
-            (Some(top), hdr)
+        // The chart's heading with the Span pop-up beside it: over the
+        // chart; or, short and in one column, over the chart and the table
+        // (the pop-up alone where the chart has no room).
+        let heading = |h: f32| StringView::new("Requests per Minute").bold(true).height(h);
+        let headed = div().w_full().h(px(m::CONTROL_HEIGHT)).flex().flex_row().items_center().justify_between().gap(px(6.0));
+        let (top_bar_opt, chart_hdr) = if top_row {
+            let row = if no_chart { headed.child(span_pick) } else { headed.child(heading(m::CONTROL_HEIGHT)).child(span_pick) };
+            (Some(row), None)
         } else {
-            let top = div().w_full().flex().flex_row().items_center().justify_between().gap(px(m::SPACING)).child(scope_pick);
-            let hdr = div()
-                .w_full()
-                .h(px(m::CONTROL_HEIGHT))
-                .flex()
-                .flex_row()
-                .items_center()
-                .justify_between()
-                .gap(px(6.0))
-                .child(StringView::new("Requests per Minute").bold(true).height(m::CONTROL_HEIGHT))
-                .child(span_pick);
-            (Some(top), hdr)
+            (None, Some(headed.child(heading(m::CONTROL_HEIGHT)).child(span_pick)))
         };
 
-        let mut chart_section = div().w_full().flex().flex_col().gap(px(6.0)).child(chart_hdr);
+        let mut chart_section = div().w_full().flex().flex_col().gap(px(6.0)).children(chart_hdr);
         if two_col || short_one_col {
             // (Its least all it holds, short and in one column: at 56, the
             // plot and the legend ran over Recent Requests' heading, "123"
@@ -4220,9 +4107,8 @@ impl PoolWindow {
         // hadn't room for; Astra's review, 2026-11-28.)
         let well_w = if two_col { page_width(vp) - left_w - 20.0 } else { page_width(vp) };
         let inner_w = well_w - 4.0 - widgets::SCROLL_BAR - 2.0 * m::TIGHT;
-        let recent = recent_requests(pool, hosts, &active_scope, since, RECENT_TABLE_LIMIT);
-        let has_hosts = hosts.iter().any(|h| h.wanted || h.status.is_some());
-        let recent_well = self.recent_requests_well(&live, &recent, &active_scope, has_hosts, inner_w, t_ms, span_name, p, cx);
+        let recent = recent_requests(pool, since, RECENT_TABLE_LIMIT);
+        let recent_well = self.recent_requests_well(&live, &recent, inner_w, t_ms, span_name, p, cx);
 
         let recent_hdr_h = if two_col { m::CONTROL_HEIGHT } else { m::LABEL_ROW };
         let recent_hdr = div()
@@ -4283,22 +4169,10 @@ impl PoolWindow {
 
     #[inline(never)]
     #[allow(clippy::too_many_arguments)]
-    fn recent_requests_well(
-        &self,
-        live: &[LiveReq],
-        recent: &[RecentReq],
-        active_scope: &MachineScope,
-        has_hosts: bool,
-        inner_w: f32,
-        t_ms: i64,
-        span_name: &str,
-        p: &olo_kit::palette::Palette,
-        cx: &mut Cx<Self>,
-    ) -> Element {
+    fn recent_requests_well(&self, live: &[LiveReq], recent: &[RecentReq], inner_w: f32, t_ms: i64, span_name: &str, p: &olo_kit::palette::Palette, cx: &mut Cx<Self>) -> Element {
         let sec_panel = secondary_ink(p, p.panel_background);
         let sec_list = secondary_ink(p, p.list_background);
         let time_w = 38.0;
-        let machine_w = 96.0;
         let account_w = 88.0;
         let in_w = 42.0;
         let out_w = 38.0;
@@ -4320,8 +4194,7 @@ impl PoolWindow {
         }
         let status_w = status_w.min(96.0);
         // Exact column sums (including 1pt divider + 10pt gaps per boundary, model_min = 128pt):
-        // 7 cols: 592pt; 6 cols (no Machine): 485pt; 4 cols (no Machine/In/Out): 383pt; 3 cols: 284pt.
-        let show_machine_col = *active_scope == MachineScope::All && has_hosts && inner_w >= 596.0;
+        // 6 cols: 485pt; 4 cols (no In/Out): 383pt; 3 cols: 284pt.
         let show_io_cols = inner_w >= 488.0;
         let show_account_col = inner_w >= 386.0;
         // (Wide: each column as wide as what it holds, the spare width after
@@ -4346,9 +4219,6 @@ impl PoolWindow {
             .items_center()
             .gap(px(5.0))
             .child(div().w(px(time_w)).flex_shrink_0().child(hdr_label("Time")));
-        if show_machine_col {
-            header_row = header_row.child(hdr_div()).child(div().w(px(machine_w)).flex_shrink_0().child(hdr_label("Machine")));
-        }
         header_row = header_row.child(hdr_div()).child(if wide_account_flex {
             div().w(px(176.0)).pr(px(8.0)).flex_shrink_0().child(hdr_label("Model"))
         } else {
@@ -4400,22 +4270,6 @@ impl PoolWindow {
                 line = line.bg(sel_bg);
             }
             line = line.child(div().w(px(time_w)).flex_shrink_0().child(StringView::new(start_clock).size(style::SMALL_SIZE).color(dim_fg).height(DETAIL_ROW)));
-            if show_machine_col {
-                line = line.child(col_gap()).child(
-                    div()
-                        .w(px(machine_w))
-                        .flex_shrink_0()
-                        .overflow_hidden()
-                        .flex()
-                        .flex_row()
-                        .items_center()
-                        .gap(px(4.0))
-                        // (14 points in a 16-point line: room between one
-                        // row's and the next's; Neon's second look, #7.)
-                        .child(neutral_machine_icon(o.is_local, 14.0, None, style::SMALL_SIZE))
-                        .child(div().flex_1().min_w_0().child(StringView::new(o.machine_name.clone()).size(style::SMALL_SIZE).color(fg).cut(true).height(DETAIL_ROW))),
-                );
-            }
             let model_cell = div()
                 .pr(px(8.0))
                 .overflow_hidden()
@@ -4489,22 +4343,6 @@ impl PoolWindow {
                 line = line.bg(sel_bg);
             }
             line = line.child(div().w(px(time_w)).flex_shrink_0().child(StringView::new(clock(r.request.at)).size(style::SMALL_SIZE).color(dim_fg).height(DETAIL_ROW)));
-            if show_machine_col {
-                line = line.child(col_gap()).child(
-                    div()
-                        .w(px(machine_w))
-                        .flex_shrink_0()
-                        .overflow_hidden()
-                        .flex()
-                        .flex_row()
-                        .items_center()
-                        .gap(px(4.0))
-                        // (14 points in a 16-point line: room between one
-                        // row's and the next's; Neon's second look, #7.)
-                        .child(neutral_machine_icon(r.is_local, 14.0, None, style::SMALL_SIZE))
-                        .child(div().flex_1().min_w_0().child(StringView::new(r.machine_name.clone()).size(style::SMALL_SIZE).color(fg).cut(true).height(DETAIL_ROW))),
-                );
-            }
             let model_cell = div()
                 .pr(px(8.0))
                 .overflow_hidden()
@@ -4567,699 +4405,348 @@ impl PoolWindow {
             .into_element()
     }
 
-    // ---- Tab 3: Machines --------------------------------------------------
+    // ---- Tab 3: Service ---------------------------------------------------
 
-    fn machines_tab(&self, pool: &Pool, hosts: &[Stands], running: Option<&Running>, uses: Option<[bool; 2]>, p: &olo_kit::palette::Palette, cx: &mut Cx<Self>) -> Element {
-        let vp = cx.viewport_size();
-        let vp_w = f32::from(vp.width);
-        let vp_h = f32::from(vp.height);
-        let narrow = vp_w < 480.0;
-        let compact_h = vp_h < 520.0;
-        let tight_h = vp_h < 290.0;
-        let sec_panel = secondary_ink(p, p.panel_background);
-
-        // The hosts in one order, by name, whatever they're doing
-        // (`sorted_hosts`); as it was when they were last laid out
-        // (`host_order`).
-        let ordered_hosts = {
-            let mut order = self.host_order.borrow_mut();
-            let same = order.len() == hosts.len() && hosts.iter().all(|h| order.contains(&h.id));
-            if !same {
-                *order = sorted_hosts(hosts).into_iter().map(|h| h.id).collect();
+    /// A pool that isn't running (a host's: not installed, from an older
+    /// Olo, stopped, out of reach, being asked): how it stands in a word
+    /// or two, and what wants a sentence. The Service tab's words, and
+    /// the Accounts tab's in place of accounts it can't be asked for.
+    fn away(&self) -> Option<(String, Option<String>)> {
+        let (service, place) = (&self.told.service, self.of.place());
+        Some(match service.stands {
+            Stands::Running => return None,
+            Stands::Checking => (olo_kit::words::tr("Checking…").to_string(), None),
+            Stands::NotInstalled => {
+                (olo_kit::words::tr("Not installed").to_string(), Some(olo_kit::tr!("{} has no Token Pool of its own yet. Install puts one there; its accounts are its own.", place).to_string()))
             }
-            let mut ordered: Vec<Stands> = hosts.to_vec();
-            ordered.sort_by_key(|h| order.iter().position(|id| *id == h.id).unwrap_or(usize::MAX));
-            ordered
-        };
-        let sel_host = self.selected_host.as_deref().filter(|id| ordered_hosts.iter().any(|h| h.id == *id)).or_else(|| ordered_hosts.first().map(|h| h.id.as_str()));
-        let sel_stands = sel_host.and_then(|id| ordered_hosts.iter().find(|h| h.id == id));
-
-        let left_w = if vp_w >= 860.0 { (vp_w * 0.34).clamp(240.0, 360.0) } else { (vp_w * 0.38).clamp(212.0, 300.0) };
-        // This Computer beside the hosts in a short window wide enough for
-        // both (a quarter, a horizontal third); else over them. (Beside
-        // them in a short third, 346 points, the hosts had 70: Astra's and
-        // Neon's reviews, 2026-11-28.)
-        let two_col = machines_two_col(vp_w, vp_h);
-        // (The footer's buttons in one row wherever the hosts' column can
-        // have them so, This Computer giving it what its own lines leave: a
-        // second row took the list's room at the least height, only its
-        // first host's name line showing; Opus's and Neon's third looks,
-        // 2026-11-29, #2.)
-        let gap = m::SPACING;
-        let footer_labels = ["Add Host…", "Remove Host…", "Sync All"];
-        let one_row = footer_labels.iter().map(|l| button_width(l, false)).sum::<f32>() + gap * footer_labels.len() as f32;
-        let page_w = page_width(vp);
-        let left_w = if two_col && page_w - left_w - 20.0 < one_row && page_w - 20.0 - one_row >= this_computer_least() { page_w - 20.0 - one_row } else { left_w };
-        // Actual vertical room inside the tab page, accounting for the
-        // gateway-stopped alert banner above the tabs when `pool.error` is set
-        // (matching `activity_tab`).
-        let avail_page_h = activity_page(vp, pool.error.as_ref().map(|_| self.alert_h));
-        let measure_col_w = two_col.then_some(left_w);
-        let (mut local_section, mut local_h) = self.this_computer_section(pool, &ordered_hosts, running, uses, narrow, compact_h, tight_h, measure_col_w, p, cx);
-        // In two columns `left_col` does not scroll: if process/custody details
-        // exceed the available page height (e.g. many running processes or a
-        // stopped-gateway banner on a short quarter), collapse to `tight_h`.
-        if two_col && !tight_h && local_h > avail_page_h {
-            (local_section, local_h) = self.this_computer_section(pool, &ordered_hosts, running, uses, narrow, compact_h, true, measure_col_w, p, cx);
-        }
-        // (Short and too narrow for two columns: This Computer and the
-        // hosts scroll as one, the bar beside them.)
-        let one_scroll = compact_h && !two_col;
-        let hosts_col_w = if two_col {
-            (vp_w - left_w - 44.0).min(HOSTS_MAX)
-        } else if one_scroll {
-            vp_w - 28.0 - widgets::SCROLL_BAR
-        } else {
-            vp_w - 28.0
-        };
-        // (The hosts' column as laid out, for what's measured to fit its
-        // heading and its rows' summaries: beside This Computer, past the
-        // 20-point gutter; over it, the page's width, less the bar when
-        // they scroll as one.)
-        let hosts_w = if two_col {
-            (page_w - left_w - 20.0).min(HOSTS_MAX)
-        } else if one_scroll {
-            page_w - widgets::SCROLL_BAR - m::TIGHT
-        } else {
-            page_w
-        };
-
-        // Remote Rex Hosts heading + red error count matching Activity's red failures
-        // (Of hosts not being done something: one retried is "Syncing…".)
-        let err_n = ordered_hosts.iter().filter(|h| h.error.is_some() && h.doing.is_none()).count();
-        let err_txt = match err_n {
-            0 => None,
-            1 => Some("1 error".to_owned()),
-            n => Some(format!("{n} errors")),
-        };
-        let mut count_row = div().min_w_0().flex().flex_row().items_center();
-        // (Sync All under way, or what it said a moment ago: here, on the
-        // hosts' own heading, which every layout has, in the counts' place
-        // while it lasts; never under This Computer. Ben's, 2026-11-28.)
-        // (Sync All under way: how many, its errors still said beside it,
-        // red as when it's idle (Opus's second look, #8); no "…" before
-        // the "·", the rows' spinners saying it's under way ("Syncing 2
-        // hosts · 1 error"), and short where the column is ("2 syncing · 1
-        // error"), never cut inside a word; Opus's and Neon's third looks,
-        // 2026-11-29, #7, #2 and #3.)
-        let small_w = |t: &str| f32::from(style::text_width(t.to_owned(), style::SMALL_SIZE, style::ui_font(FontWeight::NORMAL))).ceil();
-        let title_w = 14.0 + 4.0 + f32::from(style::text_width("Remote Rex Hosts".to_owned(), style::PLAIN_SIZE, style::ui_font(FontWeight::BOLD))).ceil();
-        let room = hosts_w - title_w - 8.0;
-        let syncing_said = (self.told.syncing > 0).then(|| {
-            let n = self.told.syncing;
-            let wide = match (n, err_txt.is_some()) {
-                (1, true) => "Syncing 1 host".to_owned(),
-                (1, false) => "Syncing 1 host…".to_owned(),
-                (n, true) => format!("Syncing {n} hosts"),
-                (n, false) => format!("Syncing {n} hosts…"),
-            };
-            let with_errors = |t: &str| small_w(t) + err_txt.as_deref().map_or(0.0, |e| small_w(" · ") + small_w(e));
-            if with_errors(&wide) <= room { wide } else { format!("{n} syncing") }
-        });
-        let hosts_note: Option<Note> = syncing_said.map(|t| (t, false).into()).or_else(|| self.told.hosts_note.clone());
-        if let Some(note) = &hosts_note {
-            let ink = if note.error { style::c(p.failure) } else { sec_panel };
-            // (Cut short where the column is narrow, whole in a tip: it ran
-            // past a quarter's column; Neon's review, 2026-11-28, #10; the
-            // tip, as said, Neon's second, #11.)
-            let w = f32::from(style::text_width(note.text.clone(), style::SMALL_SIZE, style::ui_font(FontWeight::NORMAL))).ceil() + 1.0;
-            let cut = div().w(px(w)).flex_shrink().min_w_0().child(StringView::new(note.text.clone()).size(style::SMALL_SIZE).beside(style::PLAIN_SIZE).color(ink).cut(true).height(m::LABEL_ROW));
-            count_row = count_row.child(olo_kit::tip::on(cut.into_element(), "pool-hosts-note", note.text.clone()));
-            // (Its errors still said while it syncs, red as when it's idle.)
-            if !note.error
-                && let Some(err) = &err_txt
-            {
-                count_row = count_row
-                    .child(div().flex_shrink_0().child(StringView::new(" · ").size(style::SMALL_SIZE).beside(style::PLAIN_SIZE).color(sec_panel).height(m::LABEL_ROW)))
-                    .child(div().flex_shrink_0().child(StringView::new(err.clone()).size(style::SMALL_SIZE).beside(style::PLAIN_SIZE).color(style::c(p.failure)).height(m::LABEL_ROW)));
-            }
-        } else if !ordered_hosts.is_empty() {
-            let mut cfg_txt = format!("{} configured", ordered_hosts.len());
-            if err_txt.is_some() {
-                cfg_txt.push_str(" · ");
-            }
-            count_row = count_row.child(StringView::new(cfg_txt).size(style::SMALL_SIZE).beside(style::PLAIN_SIZE).color(sec_panel).height(m::LABEL_ROW));
-            if let Some(err) = err_txt {
-                count_row = count_row.child(StringView::new(err).size(style::SMALL_SIZE).beside(style::PLAIN_SIZE).color(style::c(p.failure)).height(m::LABEL_ROW));
-            }
-        }
-        let hosts_hdr =
-            div().w_full().flex().flex_row().items_center().gap(px(8.0)).child(section_heading("Remote Rex Hosts", false)).child(div().flex_1().min_w_0().flex().justify_end().child(count_row));
-
-        // ONE sunken framed list well for Remote Rex Hosts (takes all remaining height!)
-        let wide = ["Sign In…", "Retry Now", "Sync Now", "Install", "Try Again"].iter().map(|l| button_width(l, false)).fold(m::BUTTON_MIN_WIDTH, f32::max);
-        let mut host_list = div().w_full().flex().flex_col();
-        if !self.hosts.carried() && !demo_enabled() {
-            host_list = host_list.child(
-                div()
-                    .w_full()
-                    .p(px(10.0))
-                    .child(StringView::new("This Olo was built without the Token Pool for hosts, so none can be installed.").size(style::SMALL_SIZE).wrap(true).color(style::c(p.warning))),
-            );
-        }
-        if ordered_hosts.is_empty() {
-            let top_pad = if compact_h { 20.0 } else { 96.0 };
-            host_list = host_list.child(
-                div()
-                    .w_full()
-                    .pt(px(top_pad))
-                    .pb(px(24.0))
-                    .px(px(24.0))
-                    .flex()
-                    .flex_col()
-                    .items_center()
-                    .child(icon_box("network", 48.0))
-                    .child(div().pt(px(8.0)).child(StringView::new("No remote hosts yet").bold(true).height(m::LABEL_ROW)))
-                    .child(
-                        div()
-                            .pt(px(4.0))
-                            .flex()
-                            .flex_col()
-                            .items_center()
-                            .child(StringView::new("Click Add Host… to install Token Pool on a Rex host").size(style::SMALL_SIZE).color(secondary_ink(p, p.list_background)).height(DETAIL_ROW))
-                            .child(StringView::new("so your machines share accounts.").size(style::SMALL_SIZE).color(secondary_ink(p, p.list_background)).height(DETAIL_ROW)),
-                    ),
-            );
-        } else {
-            for (idx, h) in ordered_hosts.iter().enumerate() {
-                let kept = kept_names(pool, Some(&h.id));
-                let is_sel = sel_host == Some(h.id.as_str());
-                let row = self.remote_host_row(h, &kept, is_sel, wide, (hosts_col_w, hosts_w), p, cx);
-                host_list = host_list.child(if idx > 0 { under_rule(p, row) } else { row });
-            }
-        }
-
-        // Consistent footer matching Accounts order & labels: [Add Host…] [Remove Host…] … Updated HH:MM [Sync All]
-        let any_syncable = ordered_hosts.iter().any(|h| h.wanted && h.doing.is_none());
-        let asking_this = sel_host.is_some() && self.host_asking_remove.as_deref() == sel_host;
-        let can_remove = !asking_this && sel_stands.is_some_and(|h| h.wanted && h.doing.is_none());
-        let rm_id = sel_stands.map(|h| h.id.clone()).unwrap_or_default();
-        let checked_text = last_checked_at(&ordered_hosts).map(|at| format!("Updated {}", clock(at))).unwrap_or_default();
-
-        // (Its column's own width: beside This Computer in a short window,
-        // the 20-point gutter between. The buttons' spacing Accounts' is, in
-        // either: 7 points in two columns read as a misplaced pair; Opus's
-        // look, 2026-11-28, #1.)
-        let footer_w = if two_col { page_w - left_w - 20.0 } else { page_w };
-        let two_rows = footer_wraps(&footer_labels, 0.0, gap, footer_w);
-        // (A second row's time at its left, under Add Host…, Sync All at its
-        // right: the rows' left edges one line, never a time set right as
-        // if the second row ran on from the first; Opus's third look,
-        // 2026-11-29, #2.)
-        let status_box = div().flex_1().min_w_0().flex();
-        let mut status_box = if two_rows { status_box.justify_start() } else { status_box.justify_end() };
-        // (Whole, beside Sync All, where it fits in what its row leaves:
-        // never past the buttons beside it; Astra's and Neon's reviews,
-        // 2026-11-28.)
-        let lead_w = if two_rows { 0.0 } else { ["Add Host…", "Remove Host…"].iter().map(|l| button_width(l, false) + gap).sum() };
-        let checked_room = footer_w - lead_w - button_width("Sync All", false) - gap;
-        let checked_w = f32::from(style::text_width(checked_text.clone(), style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL)));
-        // (In two columns, flush with This Computer's left edge at its
-        // column's foot, on the footer's line, wherever This Computer leaves
-        // it room there (Opus's and Neon's looks, 2026-11-28, #1, #5;
-        // Neon's third, 2026-11-29, #2: in a short window it was nowhere);
-        // else beside Sync All, or at the left of the footer's second row,
-        // where it fits; never past the column's foot, as it ran at the
-        // window's least height (the layout review).)
-        let left_room = left_checked_fits(avail_page_h, local_h);
-        let left_checked = (two_col && left_room && !checked_text.is_empty()).then(|| checked_text.clone());
-        if left_checked.is_none() && !checked_text.is_empty() && checked_w <= checked_room {
-            status_box = status_box.child(StringView::new(checked_text).color(sec_panel).height(m::CONTROL_HEIGHT));
-        }
-
-        let footer = footer_rows(
-            vec![
-                Button::new("Add Host…").id("pool-add-host").on_click(|_: &ClickEvent, _| olo_kit::app_menu::open_settings("rex")).into_element(),
-                Button::new("Remove Host…").id("pool-remove-host").enabled(can_remove).on_click(cx.msg::<ClickEvent>(WinMsg::HostAskRemove(Some(rm_id)))).into_element(),
-            ],
-            status_box,
-            Button::new("Sync All").id("pool-sync-all").enabled(any_syncable && self.told.syncing == 0).on_click(cx.msg::<ClickEvent>(WinMsg::SyncAllHosts)).into_element(),
-            gap,
-            two_rows,
-        );
-
-        if one_scroll {
-            // A short window too narrow for This Computer beside the hosts
-            // (a third of a screen, 349 × 357; the window's least, 346 ×
-            // 220): the two scroll as one over the footer, the hosts' list
-            // in a well of its own height. (Beside each other the hosts had
-            // 70 points: Astra's and Neon's reviews, 2026-11-28; one over
-            // the other, This Computer left the list no room at all, its
-            // footer past the window's foot: the layout lint.)
-            let ground = style::c(p.list_background);
-            let frame = canvas(move |g, b| {
-                let p = theme::palette();
-                let b = style::snap(g, b);
-                style::fill_rect(g, b, ground);
-                style::sunken(g, b, &p, false);
-            })
-            .paint_key(style::key(style::ink_key(Some(ground))))
-            .absolute()
-            .inset_0();
-            // (Inside the well's two lines, on device pixels.)
-            let scale = cx.scale_factor();
-            let e = 2.0 * style::line_pixels(scale) / scale;
-            let hosts_box = div().relative().w_full().child(frame).child(div().p(px(e)).child(host_list));
-            let both = div().w_full().flex().flex_col().gap(px(10.0)).pr(px(m::TIGHT)).child(local_section).child(div().w_full().flex().flex_col().gap(px(6.0)).child(hosts_hdr).child(hosts_box));
-            let page = ScrollView::new(&self.hosts_scroll).border(false).background(p.panel_background).child(both);
-            return div().flex_1().min_h_0().flex().flex_col().gap(px(10.0)).child(div().flex_1().min_h_0().child(page)).child(footer).into_element();
-        }
-
-        let hosts_well = div().flex_1().min_h_0().child(ScrollView::new(&self.hosts_scroll).background(p.list_background).child(host_list));
-        if two_col {
-            // In short tiles (quarter / horizontal third), both columns share one top heading line
-            // with a generous 20pt gutter, and host buttons sit right beneath Remote Rex Hosts!
-            // (The footer a spacing under the list, as Accounts' is: at 6
-            // it sat on the list's frame; Neon's review, 2026-11-28.)
-            // (No wider than its rows' measure, with their padding, the
-            // list's bar and frame: its heading's counts, its list and its
-            // footer end with the rows they're of, never at a wide window's
-            // far edge; Opus's second look, 2026-11-28, #7.)
-            let hosts_col =
-                div().flex_1().min_w_0().max_w(px(HOSTS_MAX)).h_full().flex().flex_col().gap(px(6.0)).child(hosts_hdr).child(hosts_well).child(div().pt(px(m::SPACING - 6.0)).child(footer));
-            let mut left_col =
-                div().relative().w(px(left_w)).flex_shrink_0().h_full().flex().flex_col().child(canvas(olo_kit::review::own_grid).paint_key(0).absolute().inset_0()).child(local_section);
-            // (Flush with the column's left edge, as This Computer's icon and
-            // "Use the pool" are: indented to the rows' text, it stood apart
-            // at the corner; Neon's second look, 2026-11-28, #6.)
-            if let Some(t) = left_checked {
-                left_col = left_col.child(div().flex_1().min_h_0()).child(div().w_full().child(StringView::new(t).color(sec_panel).cut(true).height(m::CONTROL_HEIGHT)));
-            }
-            return div().flex_1().min_h_0().flex().flex_row().gap(px(20.0)).child(left_col).child(hosts_col).into_element();
-        }
-
-        let hosts_section = div().flex_1().min_h_0().flex().flex_col().gap(px(6.0)).child(hosts_hdr).child(hosts_well);
-
-        div().flex_1().min_h_0().flex().flex_col().gap(px(10.0)).child(div().w_full().pb(px(10.0)).child(local_section)).child(hosts_section).child(footer).into_element()
+            Stands::Outdated => (
+                olo_kit::words::tr("Needs updating").to_string(),
+                Some(service.detail.clone().unwrap_or_else(|| olo_kit::tr!("{}’s Token Pool is from an older Olo. Update it to see and manage it here.", place).to_string())),
+            ),
+            Stands::Unreachable => (olo_kit::tr!("Can’t reach {}", place).to_string(), service.detail.clone()),
+            Stands::Stopped => (
+                olo_kit::words::tr("Stopped").to_string(),
+                Some(service.detail.clone().unwrap_or_else(|| olo_kit::tr!("Its service isn’t running, so Claude\u{a0}Code and Codex on {} can’t reach it.", place).to_string())),
+            ),
+        })
     }
 
-    #[allow(clippy::too_many_arguments)]
-    fn this_computer_section(
-        &self,
-        pool: &Pool,
-        hosts: &[Stands],
-        running: Option<&Running>,
-        uses: Option<[bool; 2]>,
-        narrow: bool,
-        compact_h: bool,
-        tight_h: bool,
-        measure_col_w: Option<f32>,
-        p: &olo_kit::palette::Palette,
-        cx: &mut Cx<Self>,
-    ) -> (Element, f32) {
-        let sec = secondary_ink(p, p.panel_background);
-        // Unified left column matching Remote Rex Hosts below: 13pt gutter + 5pt gap = 18pt exact!
+    /// The one button that mends a host's pool that isn't as it should be
+    /// (Install, Start, Try Again, Update): the default where it is
+    /// needed, none while something is being done to it.
+    fn way_on(&self, cx: &mut Cx<Self>) -> Option<Button> {
+        let service = &self.told.service;
+        match service.stands {
+            _ if service.doing.is_some() => None,
+            Stands::NotInstalled => Some(Button::new("Install").id("pool-install").default(true).on_click(cx.msg::<ClickEvent>(WinMsg::Do(Act::Install)))),
+            Stands::Stopped => Some(Button::new("Start").id("pool-start").default(true).on_click(cx.msg::<ClickEvent>(WinMsg::Do(Act::Start)))),
+            Stands::Unreachable => Some(Button::new("Try Again").id("pool-start").default(true).on_click(cx.msg::<ClickEvent>(WinMsg::Do(Act::Start)))),
+            Stands::Outdated => Some(Button::new("Update").id("pool-update").default(true).on_click(cx.msg::<ClickEvent>(WinMsg::Do(Act::Install)))),
+            Stands::Running if service.update => Some(Button::new("Update").id("pool-update").on_click(cx.msg::<ClickEvent>(WinMsg::Do(Act::Install)))),
+            Stands::Running | Stands::Checking => None,
+        }
+    }
+
+    /// The pool's service: how it stands (running, off, stopped; a host's
+    /// not installed or out of reach), which clients use the pool, and
+    /// what of theirs is running on its computer, in a list; its switch
+    /// and its restart in the footer. Off is the pool's own switch: every
+    /// client passed through on its own sign-in from its next request,
+    /// nothing restarted or cut. Restart starts the service again in a
+    /// copy that takes over while this one finishes what it has.
+    fn service_tab(&self, pool: &Pool, running: Option<&Running>, uses: Option<[bool; 2]>, p: &olo_kit::palette::Palette, cx: &mut Cx<Self>) -> Element {
         const INDENT: f32 = 18.0;
-        let wrap_w = measure_col_w.map(|w| (w - INDENT).max(1.0));
-        let measure_wrap = |text: &str, max_w: Option<f32>| max_w.map_or(0.0, |w| wrapped_small_height(text, w));
-        let mut gw_h = 20.0f32;
+        let vp = cx.viewport_size();
+        let narrow = f32::from(vp.width) < 480.0;
+        let compact_h = f32::from(vp.height) < 520.0;
+        let sec = secondary_ink(p, p.panel_background);
+        let service = &self.told.service;
+        let (off, place) = (self.off(), self.of.place());
+        let runs = service.stands == Stands::Running;
+        let idle = runs && service.doing.is_none();
 
-        let port = self.effective_port();
-        let (gw_lamp, gw_status, gw_err, gw_detail) = match &pool.error {
-            Some(e) => {
-                let blamed = error_port(e, port);
-                let reason = if e.to_ascii_lowercase().contains("address already in use") { format!("Port {blamed} is in use by another app.") } else { e.clone() };
-                (Light::Down, "Stopped".to_owned(), true, Some(reason))
-            }
-            None if compact_h => (Light::On, format!("127.0.0.1:{port}"), false, None),
-            None => (Light::On, format!("Listening on 127.0.0.1:{port}"), false, None),
-        };
-
-        // Bold section heading matching "Remote Rex Hosts" (same x-offset, no BBox frame!)
-        let hdr = div().w_full().flex().flex_row().items_center().justify_between().gap(px(8.0)).child(section_heading("This Computer", true));
-
-        // 1. Gateway row + named account custody (wrapped cleanly at " · " when narrow/compact)
-        let mut gw_block = div().w_full().flex().flex_col().gap(px(2.0)).child(
-            div()
-                .w_full()
-                .h(px(20.0))
-                .flex()
-                .flex_row()
-                .items_center()
-                .gap(px(5.0))
-                .child(div().w(px(13.0)).flex_shrink_0().flex().justify_center().child(light(gw_lamp)))
-                .child(StringView::new("Gateway").bold(true).height(DETAIL_ROW))
-                .child(StringView::new("·").color(sec).height(DETAIL_ROW))
-                .child(div().flex_1().min_w_0().child(StringView::new(gw_status).color(if gw_err { style::c(p.failure) } else { sec }).cut(true).height(DETAIL_ROW))),
-        );
-        if let Some(reason) = gw_detail {
-            gw_h += 2.0 + measure_wrap(&reason, wrap_w);
-            gw_block = gw_block.child(div().w_full().pl(px(INDENT)).child(StringView::new(reason).size(style::SMALL_SIZE).color(sec).wrap(true)));
-        } else if !tight_h && let Some(custody_line) = local_custody_summary(pool, hosts) {
-            // (Each list on a line of its own, "Keeps …" and "From build: …",
-            // whatever the width: two lists of names on one line, a "·"
-            // between, read as one; Opus's second look, 2026-11-28, #13.
-            // Two sentences: a tight spacing between them, more than
-            // between a sentence's lines; Opus's and Neon's reviews.)
-            for (i, part) in custody_line.split(" · ").enumerate() {
-                let extra_pt = if i == 0 { 0.0 } else { m::TIGHT - 2.0 };
-                gw_h += 2.0 + extra_pt + measure_wrap(part, wrap_w);
-                let line = div().w_full().pl(px(INDENT)).pt(px(extra_pt)).child(StringView::new(part.to_owned()).size(style::SMALL_SIZE).color(sec).wrap(true));
-                gw_block = gw_block.child(line);
-            }
-        }
-
-        // 2. Client routing toggles under "Use the pool": the label of the
-        //    checkboxes under it, in the text's own ink at its weight, and
-        //    nearer them than the Gateway above (Opus's look, 2026-11-28,
-        //    #8: grey, midway, it read as a stray detail line).
-        let use_pool_hdr = div().w_full().child(StringView::new("Use the pool").size(style::SMALL_SIZE).color(style::c(p.panel_text)).height(DETAIL_ROW));
-
-        let claude_on = uses.is_some_and(|c| c[client_index(Provider::Claude)]);
-        let claude_procs = running.map(|r| r.claude.as_slice()).unwrap_or(&[]);
-        let claude_count = match claude_procs.len() {
-            0 => "Idle".to_owned(),
-            n => format!("{n} running"),
-        };
-        // (Each client's state beside its name, "Claude Code · 1 running",
-        // in the window's one grammar, never pinned to the far edge, where a
-        // wide window put it hundreds of points from its name: Opus's look,
-        // 2026-11-28, #3.)
-        let status_cell = |txt: String, col: Hsla| {
-            div()
-                .flex_1()
-                .min_w_0()
-                .flex()
-                .flex_row()
-                .items_center()
-                .gap(px(m::TIGHT))
-                .child(StringView::new("·").color(sec).height(m::MARK_ROW))
-                .child(div().flex_1().min_w_0().child(StringView::new(txt).color(col).cut(true).height(m::MARK_ROW)))
-        };
-        let mut claude_block = div().w_full().flex().flex_col().gap(px(2.0)).child(
-            div()
-                .w_full()
-                .flex()
-                .flex_row()
-                .items_center()
-                .gap(px(m::TIGHT))
-                .child(div().flex_shrink_0().child(CheckBox::new("Claude Code", claude_on).enabled(uses.is_some()).on_toggle(|on: &bool, _| {
-                    if !demo_enabled() {
-                        olo_kit::proxy().send(Msg::SetClient(Provider::Claude, *on));
-                    }
-                })))
-                .child(status_cell(claude_count, sec)),
-        );
-        let mut claude_h = m::MARK_ROW;
-        if !tight_h {
-            for proc in claude_procs {
-                claude_h += 2.0 + DETAIL_ROW;
-                let Process { started, cwd, connections, .. } = proc;
-                let raw_place = cwd.as_deref().map(folder).unwrap_or_else(|| "?".into());
-                let place = if narrow { middle_truncate(&raw_place, 18) } else { raw_place };
-                let wrong = claude_on && connections.direct > 0 && connections.pool == 0;
-                let line = if wrong { format!("{place} · bypassing pool · since {}", clock(*started)) } else { format!("{place} · since {}", clock(*started)) };
-                claude_block = claude_block
-                    .child(div().w_full().pl(px(INDENT)).child(StringView::new(line).size(style::SMALL_SIZE).color(if wrong { style::c(p.failure) } else { sec }).cut(true).height(DETAIL_ROW)));
-            }
-        }
-
-        // 3. Codex client row: quiet healthy row (no permanent Restart button, no right-hand dot!).
-        // Show Restart inline ONLY when daemon needs attention (stale / misrouted); otherwise in Machines menu.
-        let codex_on = uses.is_some_and(|c| c[client_index(Provider::Codex)]);
-        let daemon = running.and_then(|r| r.daemon.as_ref());
-        let needs_restart = daemon.is_some_and(|d| d.stale || (codex_on && d.connections.direct > 0 && d.connections.pool == 0));
-        let codex_check =
-            CheckBox::new("Codex", codex_on).height(if needs_restart && !narrow && !compact_h { m::CONTROL_HEIGHT } else { m::MARK_ROW }).enabled(uses.is_some()).on_toggle(|on: &bool, _| {
-                if !demo_enabled() {
-                    olo_kit::proxy().send(Msg::SetClient(Provider::Codex, *on));
-                }
-            });
-
-        let mut codex_h = if needs_restart && !narrow && !compact_h { m::CONTROL_HEIGHT } else { m::MARK_ROW };
-        let mut codex_block = div().w_full().flex().flex_col().gap(px(2.0));
-        match daemon {
-            None => {
-                codex_block =
-                    codex_block.child(div().w_full().flex().flex_row().items_center().gap(px(5.0)).child(div().flex_shrink_0().child(codex_check)).child(status_cell("Stopped".to_owned(), sec)));
-            }
-            Some(d) => {
-                // ("1 running", as Claude Code's; its service up with none:
-                // "No sessions", never "Idle" over "Service running": Opus's
-                // look, 2026-11-28, #8.)
-                let conn_count = match d.connections.pool + d.connections.direct {
-                    0 => "No sessions".to_owned(),
-                    n => format!("{n} running"),
+        // 1. How it stands: a light, its state in a word, what goes with
+        //    it on the line, and under it what wants a sentence.
+        let port = if service.port != 0 { service.port } else { olo_token_pool::intercept::PORT };
+        let since = service.since.map(|at| olo_kit::tr!("since {}", clock(at)).to_string());
+        let (lamp, state, bad, brief, detail): (Option<Light>, String, bool, Option<String>, Option<String>) = match (&service.doing, service.stands, &pool.error) {
+            (Some(doing), ..) => (None, doing.clone(), false, None, None),
+            (None, Stands::Checking, _) => (None, olo_kit::words::tr("Checking…").to_string(), false, None, None),
+            (None, stands @ (Stands::NotInstalled | Stands::Outdated | Stands::Unreachable | Stands::Stopped), _) => {
+                let (state, detail) = self.away().unwrap_or_default();
+                let lamp = match stands {
+                    Stands::NotInstalled => Light::Off,
+                    Stands::Outdated => Light::Waiting,
+                    _ => Light::Down,
                 };
-                if needs_restart && !narrow && !compact_h {
-                    codex_block = codex_block.child(
-                        div().w_full().h(px(m::CONTROL_HEIGHT)).flex().flex_row().items_center().gap(px(8.0)).child(div().flex_1().min_w_0().child(codex_check)).child(
-                            Button::new(if self.restarting_codex { "Restarting…" } else { "Restart" })
-                                .id("pool-restart-codex")
-                                .enabled(!self.restarting_codex)
-                                .on_click(cx.msg::<ClickEvent>(WinMsg::RestartCodex)),
-                        ),
-                    );
-                } else {
-                    codex_block = codex_block.child(
-                        div()
-                            .w_full()
-                            .flex()
-                            .flex_row()
-                            .items_center()
-                            .gap(px(m::TIGHT))
-                            .child(div().flex_shrink_0().child(codex_check))
-                            .child(status_cell(conn_count, if needs_restart { style::c(p.failure) } else { sec })),
-                    );
-                }
-                if !tight_h {
-                    if d.stale {
-                        let msg = olo_kit::words::of("Started before pool settings changed · restart recommended");
-                        codex_h += 2.0 + measure_wrap(msg.as_ref(), wrap_w);
-                        codex_block = codex_block.child(div().w_full().pl(px(INDENT)).child(StringView::new(msg).size(style::SMALL_SIZE).color(style::c(p.failure)).wrap(true)));
-                    } else if codex_on && d.connections.direct > 0 && d.connections.pool == 0 {
-                        let msg = olo_kit::words::of("Service bypassing pool · restart recommended");
-                        codex_h += 2.0 + measure_wrap(msg.as_ref(), wrap_w);
-                        codex_block = codex_block.child(div().w_full().pl(px(INDENT)).child(StringView::new(msg).size(style::SMALL_SIZE).color(style::c(p.failure)).wrap(true)));
-                    } else if let Ok(threads) = &d.threads
-                        && !threads.is_empty()
-                    {
-                        for th in threads {
-                            codex_h += 2.0 + DETAIL_ROW;
-                            let title = if th.title.is_empty() { "A conversation".to_owned() } else { format!("“{}”", th.title) };
-                            let line = match th.cwd.as_deref() {
-                                Some(dir) => {
-                                    let f = folder(dir);
-                                    let place = if narrow { middle_truncate(&f, 18) } else { f };
-                                    format!("{place} · since {} · {title}", clock(d.started))
-                                }
-                                None => format!("since {} · {title}", clock(d.started)),
-                            };
-                            codex_block = codex_block.child(div().w_full().pl(px(INDENT)).child(StringView::new(line).size(style::SMALL_SIZE).color(sec).cut(true).height(DETAIL_ROW)));
-                        }
-                    } else {
-                        codex_h += 2.0 + DETAIL_ROW;
-                        codex_block = codex_block.child(
-                            div().w_full().pl(px(INDENT)).child(StringView::new(format!("Service up since {}", clock(d.started))).size(style::SMALL_SIZE).color(sec).cut(true).height(DETAIL_ROW)),
-                        );
-                    }
-                    if let Some((msg, err)) = &self.codex_note {
-                        codex_h += 2.0 + measure_wrap(msg, wrap_w);
-                        codex_block =
-                            codex_block.child(div().w_full().pl(px(INDENT)).child(StringView::new(msg.clone()).size(style::SMALL_SIZE).color(if *err { style::c(p.failure) } else { sec }).wrap(true)));
-                    }
-                    if needs_restart && (narrow || compact_h) {
-                        codex_h += 2.0 + 4.0 + m::CONTROL_HEIGHT;
-                        codex_block = codex_block.child(
-                            div().w_full().pt(px(4.0)).flex().justify_end().child(
-                                Button::new(if self.restarting_codex { "Restarting…" } else { "Restart" })
-                                    .id("pool-restart-codex")
-                                    .enabled(!self.restarting_codex)
-                                    .on_click(cx.msg::<ClickEvent>(WinMsg::RestartCodex)),
-                            ),
-                        );
-                    }
-                }
+                (Some(lamp), state, matches!(stands, Stands::Unreachable | Stands::Stopped), None, detail)
             }
-        }
-
-        let section_gap = if tight_h { 4.0 } else { 7.0 };
-        let gw_pb = if tight_h { 0.0 } else { 5.0 };
-        let use_pt = if tight_h { 0.0 } else { 5.0 };
-        let mut content = div().w_full().flex().flex_col().gap(px(section_gap)).child(div().w_full().pb(px(gw_pb)).child(gw_block));
-        // ("Use the pool" further from the Gateway than from its first
-        // checkbox: what it labels; Opus's look, #8.)
-        // ("Use the pool" over the clients at every height: without it the
-        // three read as the Gateway's; Opus's third look, 2026-11-29, #2.
-        // Closer under the Gateway where the window is short.)
-        content = content.child(div().w_full().pt(px(use_pt)).flex().flex_col().gap(px(2.0)).child(use_pool_hdr).child(claude_block));
-        content = content.child(codex_block);
-        let mut total_h = m::LABEL_ROW + 6.0 + (gw_h + gw_pb) + section_gap + (use_pt + DETAIL_ROW + 2.0 + claude_h) + section_gap + codex_h;
-        if let Some(note) = &self.told.note {
-            total_h += section_gap + measure_wrap(&note.text, measure_col_w.map(|w| w.max(1.0)));
-            content = content.child(StringView::new(note.text.clone()).size(style::SMALL_SIZE).color(if note.error { style::c(p.failure) } else { sec }).wrap(true));
-        }
-
-        (div().w_full().flex().flex_col().gap(px(6.0)).child(hdr).child(content).into_element(), total_h)
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    fn remote_host_row(&self, s: &Stands, kept: &[String], selected: bool, wide: f32, (hosts_col_w, hosts_w): (f32, f32), p: &olo_kit::palette::Palette, cx: &mut Cx<Self>) -> Element {
-        let sec = secondary_ink(p, p.list_background);
-        let (lamp, state) = host_stands(s);
-        // Busy indicator uses crisp neutral 3/4-arc spinner (never hollow "off" circle or orange!)
-        let lamp_el = lamp.map_or_else(|| spinner_arc(LIGHT), light);
-        let asking = self.host_asking_remove.as_deref() == Some(s.id.as_str());
-
-        // State-driven quiet row buttons: ONLY show a row button when action is actually needed!
-        // Healthy hosts have ZERO noisy buttons (double-click / footer / right-click drive actions).
-        let row_btn: Option<Button> = if asking || s.doing.is_some() || (s.hopeless && !s.wanted) {
-            None
-        } else if s.wanted && s.unsupported {
-            // (Installed again, it follows it: what its row says to do.)
-            Some(
-                Button::new("Install")
-                    .id(format!("pool-host-{}-install", s.id))
-                    .min_width(wide)
-                    .enabled(self.hosts.carried() || demo_enabled())
-                    .on_click(cx.msg::<ClickEvent>(WinMsg::HostDo(s.id.clone(), "install"))),
-            )
-        } else if s.wanted && s.error.is_some() {
-            Some(Button::new("Retry Now").id(format!("pool-host-{}-retry", s.id)).min_width(wide).on_click(cx.msg::<ClickEvent>(WinMsg::HostDo(s.id.clone(), "sync"))))
-        } else if s.wanted && !s.in_step {
-            Some(Button::new("Sync Now").id(format!("pool-host-{}-sync", s.id)).min_width(wide).on_click(cx.msg::<ClickEvent>(WinMsg::HostDo(s.id.clone(), "sync"))))
-        } else if !s.wanted {
-            Some(
-                Button::new(if s.error.is_some() { "Try Again" } else { "Install" })
-                    .id(format!("pool-host-{}-install", s.id))
-                    .min_width(wide)
-                    .enabled(self.hosts.carried() || demo_enabled())
-                    .on_click(cx.msg::<ClickEvent>(WinMsg::HostDo(s.id.clone(), "install"))),
-            )
-        } else {
-            None
+            (None, Stands::Running, Some(e)) => {
+                let blamed = error_port(e, port);
+                let reason = if e.to_ascii_lowercase().contains("address already in use") { olo_kit::tr!("Port {} is in use by another app.", blamed).to_string() } else { e.clone() };
+                (Some(Light::Down), olo_kit::words::tr("Stopped").to_string(), true, None, Some(reason))
+            }
+            (None, Stands::Running, None) if off => (
+                Some(Light::Waiting),
+                olo_kit::words::tr("Off").to_string(),
+                false,
+                since,
+                Some(olo_kit::words::tr("Claude\u{a0}Code and Codex use their own sign-ins while it’s off. Nothing is restarted.").to_string()),
+            ),
+            (None, Stands::Running, None) => {
+                let at = format!("127.0.0.1:{port}");
+                let brief = match since {
+                    Some(since) if !compact_h || !narrow => format!("{since} · {at}"),
+                    _ => at,
+                };
+                // (A newer program than the one there: said, with its
+                // Update, which cuts nothing.)
+                let newer = service.update.then(|| olo_kit::words::tr("A newer Token Pool came with this Olo. Update hands over to it; nothing it’s answering is cut.").to_string());
+                (Some(Light::On), olo_kit::words::tr("Running").to_string(), false, Some(brief), newer)
+            }
         };
-
-        // No redundant cluster icon on every row: status dot in 13pt gutter + 5pt gap = 18pt left edge,
-        // so host name and sub-lines share ONE crisp alignment matching Gateway above!
-        let state_color = if s.error.is_some() && s.doing.is_none() { style::c(p.failure) } else { sec };
-        let title_group = div()
-            .flex_1()
-            .min_w_0()
+        let mark = match lamp {
+            Some(l) => light(l),
+            None => spinner_arc(9.0),
+        };
+        let mut state_row = div()
+            .w_full()
+            .h(px(20.0))
             .flex()
             .flex_row()
             .items_center()
             .gap(px(5.0))
-            .child(div().w(px(13.0)).flex_shrink_0().flex().justify_center().child(lamp_el))
-            .child(StringView::new(s.name.clone()).bold(true).height(DETAIL_ROW))
-            .child(StringView::new("·").color(sec).height(DETAIL_ROW))
-            .child(div().flex_1().min_w_0().child(StringView::new(state.clone()).color(state_color).cut(true).height(DETAIL_ROW)));
-
-        // The row's button on its name line wherever the name, its status and
-        // the button fit (12 points between), as in every other layout; on a
-        // line of its own only where they don't (Retry Now dropped to its
-        // own line in a 650-point window's two columns, with room for it
-        // beside the name: Neon's and Opus's looks, 2026-11-28, #1, #3).
-        let small_w = |t: &str, bold: bool| f32::from(style::text_width(t.to_owned(), style::PLAIN_SIZE, style::ui_font(if bold { FontWeight::BOLD } else { FontWeight::NORMAL }))).ceil();
-        let row_w = hosts_col_w - widgets::SCROLL_BAR - 2.0 * 10.0 - 2.0;
-        let line_w = 18.0 + small_w(&s.name, true) + 5.0 + small_w("·", false) + 5.0 + small_w(&state, false);
-        let narrow_row = row_btn.as_ref().is_some_and(|_| line_w + 12.0 + wide > row_w);
-        let (right_btn, wrapped_btn) = match row_btn {
-            Some(btn) if narrow_row => (None, Some(btn)),
-            Some(btn) => (Some(btn), None),
-            None => (None, None),
+            .child(div().w(px(13.0)).flex_shrink_0().flex().justify_center().child(mark))
+            .child(StringView::new(state).bold(true).color(if bad { style::c(p.failure) } else { style::c(p.panel_text) }).height(DETAIL_ROW));
+        if let Some(brief) = brief {
+            state_row = state_row.child(StringView::new("·").color(sec).height(DETAIL_ROW)).child(div().flex_1().min_w_0().child(StringView::new(brief).color(sec).cut(true).height(DETAIL_ROW)));
+        }
+        let mut stands_block = div().w_full().flex().flex_col().gap(px(2.0)).child(state_row);
+        if let Some(detail) = detail {
+            stands_block = stands_block.child(div().w_full().max_w(px(MEASURE)).pl(px(INDENT)).child(StringView::new(detail).size(style::SMALL_SIZE).color(sec).wrap(true)));
+        }
+        let heading = match &self.of.host {
+            Some(host) => olo_kit::tr!("Token Pool on {}", host).to_string(),
+            None => olo_kit::words::tr("Token Pool Service").to_string(),
         };
-        // (The button's room taken on the name line alone: the lines under
-        // it the row's whole width, as on a row with none; Opus's and Neon's
-        // second looks, 2026-11-28, #4 and #3: "No route to host · Olo /
-        // keeps trying." wrapped as if the button stood beside every line.)
-        let line1 = div()
+        let mut top = div().w_full().flex().flex_col().gap(px(6.0)).child(section_heading(&heading, self.of.host.is_none())).child(stands_block);
+
+        // 2. The clients that use it, each with its switch ("Use the pool"
+        //    their label, nearer them than what's above: Opus's look,
+        //    2026-11-28, #8), and Codex's own service where it wants
+        //    restarting. Only while there is a pool to use.
+        let claude_on = uses.is_some_and(|c| c[client_index(Provider::Claude)]);
+        let codex_on = uses.is_some_and(|c| c[client_index(Provider::Codex)]);
+        let claude_procs = running.map(|r| r.claude.as_slice()).unwrap_or(&[]);
+        let daemon = running.and_then(|r| r.daemon.as_ref());
+        let needs_restart = daemon.is_some_and(|d| d.stale || (codex_on && d.connections.direct > 0 && d.connections.pool == 0));
+        if runs {
+            // (Each client's state beside its name, "Claude Code · 1
+            // running", in the window's one grammar: Opus's look,
+            // 2026-11-28, #3.)
+            let status_cell = |txt: String, col: Hsla| {
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap(px(m::TIGHT))
+                    .child(StringView::new("·").color(sec).height(m::MARK_ROW))
+                    .child(div().flex_1().min_w_0().child(StringView::new(txt).color(col).cut(true).height(m::MARK_ROW)))
+            };
+            let switch = |prov: Provider, on: bool| {
+                let act = self.of.act.clone();
+                // (While the pool is off its clients pass through whatever
+                // their own switches say: those wait, dimmed, as they are.)
+                CheckBox::new(prov.client(), on).id(format!("pool-client-{}", prov.key())).enabled(uses.is_some() && idle && !off).on_toggle(move |on: &bool, _| act(Act::Client(prov, *on)))
+            };
+            let claude_count = match (running.is_some(), claude_procs.len()) {
+                (false, _) => String::new(),
+                (true, 0) => olo_kit::words::tr("Idle").to_string(),
+                (true, n) => olo_kit::tr!("{} running", n).to_string(),
+            };
+            let codex_count = match daemon {
+                None if running.is_none() => String::new(),
+                None => olo_kit::words::tr("Stopped").to_string(),
+                // ("1 running", as Claude Code's; its service up with none:
+                // "No sessions", never "Idle" over "Service running": Opus's
+                // look, 2026-11-28, #8.)
+                Some(d) => match d.connections.pool + d.connections.direct {
+                    0 => olo_kit::words::tr("No sessions").to_string(),
+                    n => olo_kit::tr!("{} running", n).to_string(),
+                },
+            };
+            let row = |check: CheckBox, said: String, ink: Hsla| {
+                let r = div().w_full().flex().flex_row().items_center().gap(px(m::TIGHT)).child(div().flex_shrink_0().child(check));
+                if said.is_empty() { r } else { r.child(status_cell(said, ink)) }
+            };
+            // (The first of two on a row: as wide as its words, whole.)
+            let whole = |check: CheckBox, said: String, ink: Hsla| {
+                let r = div().flex_none().flex().flex_row().items_center().gap(px(m::TIGHT)).child(check);
+                if said.is_empty() { r } else { r.child(StringView::new("·").color(sec).height(m::MARK_ROW)).child(StringView::new(said).color(ink).height(m::MARK_ROW)) }
+            };
+            let mut clients = div()
+                .w_full()
+                .flex()
+                .flex_col()
+                .gap(px(2.0))
+                .child(StringView::new("Use the pool").size(style::SMALL_SIZE).color(style::c(p.panel_text)).height(DETAIL_ROW))
+                // (The two switches a control's room apart: 2 pt, as their
+                // label is over them, had them crowded; the layout review.
+                // Side by side in a short window, a horizontal third, where
+                // one under the other pushed the footer out of it.)
+                .child({
+                    let both = div().w_full().flex();
+                    let codex = row(switch(Provider::Codex, codex_on), codex_count, if needs_restart { style::c(p.failure) } else { sec });
+                    if compact_h {
+                        // (The second after the first, with the rest of
+                        // the row for what it says: not at the window's
+                        // half.)
+                        both.flex_row().gap(px(2.0 * m::SPACING)).child(whole(switch(Provider::Claude, claude_on), claude_count, sec)).child(div().flex_1().min_w_0().child(codex))
+                    } else {
+                        both.flex_col().gap(px(m::TIGHT)).child(row(switch(Provider::Claude, claude_on), claude_count, sec)).child(codex)
+                    }
+                });
+            // (Codex's service started before the pool's settings changed,
+            // or going round the pool: said, with its Restart, here where
+            // it's switched. A healthy one has neither: its Restart is in
+            // the Service menu.)
+            if let Some(d) = daemon.filter(|_| needs_restart) {
+                let why = if d.stale { olo_kit::words::of("Started before pool settings changed · restart recommended") } else { olo_kit::words::of("Service bypassing pool · restart recommended") };
+                clients = clients.child(
+                    div()
+                        .w_full()
+                        .max_w(px(MEASURE))
+                        .pl(px(INDENT))
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap(px(m::SPACING))
+                        .child(div().flex_1().min_w_0().child(StringView::new(why).size(style::SMALL_SIZE).color(style::c(p.failure)).wrap(true)))
+                        .child(
+                            Button::new(if self.told.restarting_codex { "Restarting…" } else { "Restart Codex" })
+                                .id("pool-restart-codex")
+                                .enabled(!self.told.restarting_codex)
+                                .on_click(cx.msg::<ClickEvent>(WinMsg::Do(Act::RestartCodex))),
+                        ),
+                );
+            }
+            if let Some((msg, err)) = &self.told.codex_note {
+                clients = clients
+                    .child(div().w_full().max_w(px(MEASURE)).pl(px(INDENT)).child(StringView::new(msg.clone()).size(style::SMALL_SIZE).color(if *err { style::c(p.failure) } else { sec }).wrap(true)));
+            }
+            top = top.child(div().w_full().pt(px(if compact_h { 2.0 } else { 6.0 })).child(clients));
+        }
+
+        // 3. What's running of theirs on the pool's computer, in the one
+        //    framed list: each session, where it works and since when, and
+        //    in red one that goes round the pool it's switched to.
+        let sec_list = secondary_ink(p, p.list_background);
+        let session = |prov: Provider, said: String, wrong: bool| {
+            div()
+                .w_full()
+                .px(px(10.0))
+                .py(px(5.0))
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap(px(6.0))
+                .child(div().w(px(13.0)).flex_shrink_0().flex().justify_center().child(swatch_dot(provider_color(p, prov), 8.0)))
+                .child(StringView::new(prov.client()).height(DETAIL_ROW))
+                .child(StringView::new("·").color(sec_list).height(DETAIL_ROW))
+                .child(div().flex_1().min_w_0().child(StringView::new(said).color(if wrong { style::c(p.failure) } else { sec_list }).cut(true).height(DETAIL_ROW)))
+                .into_element()
+        };
+        let where_at = |cwd: Option<&std::path::Path>| {
+            let at = cwd.map(folder).unwrap_or_else(|| "?".into());
+            if narrow { middle_truncate(&at, 18) } else { at }
+        };
+        let mut sessions: Vec<Element> = Vec::new();
+        for Process { started, cwd, connections, .. } in claude_procs {
+            let wrong = claude_on && !off && connections.direct > 0 && connections.pool == 0;
+            let at = where_at(cwd.as_deref());
+            sessions.push(session(Provider::Claude, if wrong { format!("{at} · bypassing pool · since {}", clock(*started)) } else { format!("{at} · since {}", clock(*started)) }, wrong));
+        }
+        if let Some(d) = daemon
+            && let Ok(threads) = &d.threads
+        {
+            for th in threads {
+                let title = if th.title.is_empty() { olo_kit::words::tr("A conversation").to_string() } else { format!("“{}”", th.title) };
+                sessions.push(session(Provider::Codex, format!("{} · since {} · {title}", where_at(th.cwd.as_deref()), clock(d.started)), false));
+            }
+        }
+        let count = match (running.is_some(), sessions.len()) {
+            (false, _) | (true, 0) => String::new(),
+            (true, n) => olo_kit::tr!("{} running", n).to_string(),
+        };
+        let mut list = div().w_full().flex().flex_col();
+        if sessions.is_empty() {
+            let quiet = |text: String| StringView::new(text).size(style::SMALL_SIZE).color(sec_list).wrap(true);
+            let said = if !runs {
+                div().child(quiet(olo_kit::words::tr("Nothing to show while the service isn’t running.").to_string()))
+            } else if running.is_none() {
+                div().child(quiet(olo_kit::words::tr("Looking…").to_string()))
+            } else {
+                div()
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .child(icon_box("terminal", 48.0))
+                    .child(div().pt(px(8.0)).child(StringView::new("No sessions running").bold(true).height(m::LABEL_ROW)))
+                    .child(div().pt(px(4.0)).child(quiet(olo_kit::tr!("Claude\u{a0}Code and Codex sessions on {} show here while they run.", place).to_string())))
+            };
+            list = list.child(div().w_full().pt(px(if compact_h { 16.0 } else { 72.0 })).pb(px(16.0)).px(px(24.0)).flex().flex_col().items_center().child(said));
+        } else {
+            for (i, row) in sessions.into_iter().enumerate() {
+                list = list.child(if i > 0 { under_rule(p, row) } else { row });
+            }
+        }
+        let sessions_hdr = div()
             .w_full()
-            .h(px(if narrow_row { 20.0 } else { m::CONTROL_HEIGHT }))
+            .h(px(m::LABEL_ROW))
             .flex()
             .flex_row()
             .items_center()
-            .gap(px(m::SPACING))
-            .child(title_group)
-            .children(right_btn.map(|b| div().flex_shrink_0().child(b)));
+            .justify_between()
+            .gap(px(8.0))
+            .child(StringView::new("Running Sessions").bold(true).height(m::LABEL_ROW))
+            .child(StringView::new(count).size(style::SMALL_SIZE).beside(style::PLAIN_SIZE).color(sec).height(m::LABEL_ROW));
+        let well = div().flex_1().min_h(px(if compact_h { 40.0 } else { 64.0 })).child(ScrollView::new(&self.service_scroll).background(p.list_background).child(list));
+        let sessions_section = div().flex_1().min_h_0().flex().flex_col().gap(px(6.0)).child(sessions_hdr).child(well);
 
-        // Sub-lines aligned straight under the host name (18pt exact!)
-        let mut under = div().w_full().pl(px(18.0)).flex().flex_col().gap(px(3.0));
-        if asking {
-            under = under.child(div().pt(px(4.0)).child(warning_confirm(
-                p,
-                olo_kit::tr!("Remove Token Pool from {}?", s.name).to_string(),
-                "Claude\u{a0}Code, Codex, and Antigravity on this host will return to their own sign-ins.".into(),
-                Some("Any sign-ins kept there are copied back to This Computer first.".into()),
-                Button::new("Cancel").id(format!("pool-host-{}-cancel", s.id)).on_click(cx.msg::<ClickEvent>(WinMsg::HostAskRemove(None))),
-                Button::new("Remove").id(format!("pool-host-{}-confirm-remove", s.id)).on_click(cx.msg::<ClickEvent>(WinMsg::HostDo(s.id.clone(), "remove"))),
-            )));
-        } else {
-            under = under.child(StringView::new(s.address.clone()).size(style::SMALL_SIZE).color(sec).cut(true).height(DETAIL_ROW));
-            // (Busy: its spinner and its word on the name line say so, its
-            // own third line kept, never a striped bar louder than an error
-            // near it; Opus's second look, 2026-11-28, #9.)
-            let refused = self.host_refused.as_ref().filter(|(id, _)| *id == s.id).map(|(_, why)| why.clone());
-            match (refused.or_else(|| s.error.clone()).filter(|_| s.doing.is_none()), s.wanted) {
-                // Red ONLY on the dot & "Can't sync"; explanation stays readable secondary text with consistent punctuation!
-                // ("Olo keeps trying." kept whole: where the line must
-                // break, it breaks at the "·", never after "Olo"; #4.)
-                // (Its pool too old for a setting on here: said whole, what
-                // to do with it, never as tried again; Neon's third review,
-                // 2026-11-29, #5.)
-                (Some(why), wanted) => {
-                    under = under.child(detail_paragraph(StringView::new(host_detail(why, wanted, s.unsupported)).size(style::SMALL_SIZE).color(sec).wrap(true)));
-                }
-                (None, _) => {
-                    if let Some(status) = &s.status {
-                        // (As much as its line has room for, whole parts
-                        // dropped from its end, never cut in a word; the
-                        // accounts counted, not named, where they don't
-                        // fit; Opus's third look, 2026-11-29, #8: "· 3
-                        // running" was dropped with room for it.)
-                        // (Inside the list's frame and bar, the row's
-                        // padding and the sub-lines' indent.)
-                        let room = hosts_w - 4.0 - widgets::SCROLL_BAR - 2.0 * 10.0 - 18.0;
-                        let summary = fitted_summary(status, kept, s.heard_at, room, |t| f32::from(style::text_width(t.to_owned(), style::SMALL_SIZE, style::ui_font(FontWeight::NORMAL))));
-                        under = under.child(StringView::new(summary).size(style::SMALL_SIZE).color(sec).cut(true).height(DETAIL_ROW));
-                    }
-                }
-            }
-            if let Some(btn) = wrapped_btn {
-                under = under.child(div().w_full().pt(px(6.0)).pb(px(14.0 - ROW_PAD)).flex().justify_end().child(btn));
-            }
+        // The footer: [Turn Off] [Restart] note …; a host's that isn't
+        // running, or has none: its one way on, the default.
+        let gap = m::SPACING;
+        let power = Button::new(if off { "Turn On" } else { "Turn Off" })
+            .id("pool-power")
+            .min_width(button_width("Turn Off", false).max(button_width("Turn On", false)))
+            .enabled(idle)
+            .on_click(cx.msg::<ClickEvent>(WinMsg::Do(Act::Power(off))));
+        let restart = Button::new("Restart").id("pool-restart").enabled(idle).on_click(cx.msg::<ClickEvent>(WinMsg::Do(Act::Restart)));
+        let way_on = self.way_on(cx);
+        let lead_w = button_width("Turn Off", false).max(button_width("Turn On", false)) + gap + button_width("Restart", false) + gap;
+        let note_room = page_width(vp) - lead_w - way_on.as_ref().map_or(0.0, |_| button_width("Try Again", false) + gap);
+        let mut status_box = div().flex_1().min_w_0().flex();
+        if let Some(note) = self.told.note.as_ref().filter(|n| f32::from(style::text_width(n.text.clone(), style::SMALL_SIZE, style::ui_font(FontWeight::NORMAL))) <= note_room - NOTE_GAP) {
+            status_box = status_box.child(footer_time(note.text.clone(), note_ink(p, note.error)));
         }
+        let note_over = self.told.note.as_ref().filter(|n| f32::from(style::text_width(n.text.clone(), style::SMALL_SIZE, style::ui_font(FontWeight::NORMAL))) > note_room - NOTE_GAP);
+        let last = way_on.map_or_else(|| div().into_element(), |b| b.into_element());
+        let footer = footer_rows(vec![power.into_element(), restart.into_element()], status_box.into_element(), last, gap, false);
 
-        // Clear selection tint when inline Remove confirmation is open (no yellow card on blue tint!)
-        let sel_tint = if selected && !asking {
-            Some(if p.mode == olo_theme::ThemeMode::Dark {
-                style::c(olo_theme::mix(p.list_background, p.keyboard_navigation, 0.16))
-            } else {
-                style::c(olo_theme::mix(p.list_background, p.keyboard_navigation, 0.09))
-            })
-        } else {
-            None
-        };
-        let id_click = s.id.clone();
-        let can_jump = s.wanted || s.status.is_some();
-        let id_ctx = s.id.clone();
-        // (Content and its button 640 points at most from the row's left;
-        // its tint and rule the list's width: Opus's look, #3.)
-        let content_col = div().flex_1().min_w_0().flex().flex_col().child(line1).child(under);
-        let mut row = div()
-            .w_full()
-            .px(px(10.0))
-            .py(px(ROW_PAD))
-            .flex()
-            .flex_row()
-            .items_start()
-            .gap(px(m::SPACING))
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(move |_, e: &olo_kit::MouseDownEvent, cx| {
-                    if e.click_count >= 2 && can_jump {
-                        cx.send(WinMsg::ViewHostActivity(id_click.clone()));
-                    } else {
-                        cx.send(WinMsg::SelectHost(id_click.clone()));
-                    }
-                }),
-            )
-            .on_mouse_down(MouseButton::Right, cx.listener(move |_, e: &olo_kit::MouseDownEvent, cx| cx.send(WinMsg::HostContextMenu(id_ctx.clone(), e.position))))
-            .child(div().flex_1().min_w_0().max_w(px(MEASURE)).flex().flex_row().items_start().gap(px(m::SPACING)).child(content_col));
-        if let Some(bg) = sel_tint {
-            row = row.bg(bg);
+        // (A window too short for the list, a horizontal third: how the
+        // service stands, its switches and its buttons. What runs is still
+        // counted beside each client. The list and the buttons had shared
+        // the last 40 points, one drawn over the other.)
+        let page = div().flex_1().min_h_0().flex().flex_col().gap(px(if compact_h { 8.0 } else { 14.0 })).child(top);
+        let mut page = if f32::from(vp.height) < 300.0 { page.child(div().flex_1().min_h_0()) } else { page.child(sessions_section) };
+        // (A note too long for the footer's row: whole, on lines of its own
+        // over it.)
+        if let Some(note) = note_over {
+            page = page.child(div().w_full().child(StringView::new(note.text.clone()).size(style::SMALL_SIZE).color(style::c(note_ink(p, note.error))).wrap(true)));
         }
-        row.into_element()
+        page.child(footer).into_element()
     }
 }
 
@@ -5268,16 +4755,7 @@ impl View for PoolWindow {
 
     fn message(&mut self, message: WinMsg, cx: &mut Cx<Self>) {
         match message {
-            WinMsg::Changed => {
-                // (A dormant account's notice is set as the vault opens:
-                // looked for once, then, where nothing is shown yet.)
-                if !self.notice_looked && self.shared.pool.lock().unwrap().loaded {
-                    self.notice_looked = true;
-                    if self.notice.is_none() {
-                        self.notice = Notice::pending();
-                    }
-                }
-            }
+            WinMsg::Changed => {}
             WinMsg::Told(told) => {
                 if told == self.told {
                     return;
@@ -5297,6 +4775,12 @@ impl View for PoolWindow {
                 {
                     olo_kit::widgets::open_alert(cx, "Token Pool", "stop", whole, &["OK"], |_, _| {});
                 }
+                // (A host's pool found not there to show, as its window
+                // opened: the tab that says so, and has its way on.)
+                if self.told.service.stands == Stands::Checking && !matches!(told.service.stands, Stands::Checking | Stands::Running) && self.tab != Tab::Service {
+                    self.tab = Tab::Service;
+                    self.act(Act::Running(true));
+                }
                 self.told = told;
                 self.count_down(cx);
             }
@@ -5305,43 +4789,8 @@ impl View for PoolWindow {
                 self.counting = false;
                 self.count_down(cx);
             }
-            WinMsg::HostsTick => {
-                if !demo_enabled() {
-                    self.hosts.refresh();
-                    cx.after(HOSTS_POLL_EVERY, WinMsg::HostsTick);
-                }
-            }
             WinMsg::Tab(tab) => self.switch_tab(tab, cx),
-            WinMsg::Acknowledged(done) => {
-                // (Read: it stays read, and the banner goes.)
-                match done {
-                    Ok(()) => {
-                        self.notice = None;
-                        cx.invalidate();
-                    }
-                    Err(e) => {
-                        self.told.note = Some((e, true).into());
-                        cx.invalidate();
-                    }
-                }
-            }
             WinMsg::SelectAccount(id) => self.selected_account = Some(id),
-            WinMsg::SelectHost(id) => self.selected_host = Some(id),
-            WinMsg::ViewHostActivity(host_id) => {
-                if !host_id.is_empty() {
-                    self.scope = MachineScope::Host(host_id);
-                    self.activity_picked = None;
-                    self.switch_tab(Tab::Activity, cx);
-                }
-            }
-            WinMsg::ScopeIndex(idx) => {
-                let hosts = if demo_enabled() { demo_data().hosts } else { self.hosts.list() };
-                let opts = Self::scope_options(&hosts);
-                if let Some((sc, _)) = opts.get(idx) {
-                    self.scope = sc.clone();
-                    self.activity_picked = None;
-                }
-            }
             WinMsg::Span(i) => self.span_idx = i.min(SPANS.len() - 1),
             WinMsg::Pick(pick) => {
                 self.activity_picked = if self.activity_picked.as_ref() == Some(&pick) { None } else { Some(pick) };
@@ -5349,13 +4798,13 @@ impl View for PoolWindow {
             WinMsg::ClearPick => self.activity_picked = None,
             WinMsg::AddMenu(at) => {
                 let chosen = cx.msg_with(|command: &str| WinMsg::Account(String::new(), command.to_owned()));
-                menu::popup(cx, add_menu(self.told.waiting.is_some()), at, Corner::BottomLeft, chosen);
+                menu::popup(cx, add_menu(&self.of.places(), self.signing_in()), at, Corner::BottomLeft, chosen);
                 return;
             }
             WinMsg::AccountMenu(id, at) => {
                 let pool = if demo_enabled() { demo_data().pool } else { self.shared.snapshot() };
                 let Some(a) = pool.account(&id).cloned() else { return };
-                let m = Self::account_menu_items(&a, self.told.waiting.is_some());
+                let m = Self::account_menu_items(&a, &self.of.places(), self.signing_in());
                 let chosen = cx.msg_with(move |command: &str| WinMsg::Account(id.clone(), command.to_owned()));
                 menu::popup(cx, m, at, Corner::BottomLeft, chosen);
                 return;
@@ -5364,95 +4813,42 @@ impl View for PoolWindow {
                 self.selected_account = Some(id.clone());
                 let pool = if demo_enabled() { demo_data().pool } else { self.shared.snapshot() };
                 let Some(a) = pool.account(&id).cloned() else { return };
-                let m = Self::account_menu_items(&a, self.told.waiting.is_some());
+                let m = Self::account_menu_items(&a, &self.of.places(), self.signing_in());
                 let chosen = cx.msg_with(move |command: &str| WinMsg::Account(id.clone(), command.to_owned()));
                 menu::context_menu(cx, m, pos, chosen);
                 return;
             }
-            WinMsg::HostContextMenu(id, pos) => {
-                self.selected_host = Some(id.clone());
-                let hosts = if demo_enabled() { demo_data().hosts } else { self.hosts.list() };
-                let Some(h) = hosts.iter().find(|x| x.id == id) else { return };
-                let mut m = Menu::new(&h.name);
-                if h.wanted || h.status.is_some() {
-                    m = m.item("Show Activity", "activity");
+            // (Add Account…'s menu: a client's sign-in.)
+            WinMsg::Account(id, command) if id.is_empty() => {
+                if let Some(p) = command.strip_prefix("import:").and_then(Provider::parse) {
+                    self.act(Act::Add(p));
                 }
-                if h.wanted && h.doing.is_none() {
-                    m = m.item("Sync Now", "sync").separator().item("Remove…", "remove");
-                } else if !h.wanted && !h.hopeless && h.doing.is_none() {
-                    m = m.item("Install Token Pool", "install");
-                }
-                let chosen = cx.msg_with(move |cmd: &str| match cmd {
-                    "activity" => WinMsg::ViewHostActivity(id.clone()),
-                    "sync" => WinMsg::HostDo(id.clone(), "sync"),
-                    "install" => WinMsg::HostDo(id.clone(), "install"),
-                    "remove" => WinMsg::HostAskRemove(Some(id.clone())),
-                    _ => WinMsg::Changed,
-                });
-                menu::context_menu(cx, m, pos, chosen);
-                return;
             }
-            WinMsg::Account(id, command) if id.is_empty() => olo_kit::proxy().send(Msg::Command(command)),
             WinMsg::Account(id, command) => self.account_command(&id, &command, cx),
             WinMsg::Renamed(rename) => {
                 if let Some((id, field)) = self.renaming.take()
                     && rename
                 {
                     let name = field.read(cx).text().trim().to_owned();
-                    if !name.is_empty() && !demo_enabled() {
-                        self.shared.rename(&id, &name);
+                    if !name.is_empty() {
+                        self.act(Act::Rename(id, name));
                     }
                 }
             }
             WinMsg::RemoveAccount(id) => {
-                if let Some(id) = id
-                    && !demo_enabled()
-                {
-                    let name = self.shared.snapshot().account(&id).map(|a| a.name.clone()).unwrap_or_default();
-                    olo_kit::proxy().send(Msg::Done(self.shared.remove(&id).map(|()| format!("{name} left the pool."))));
+                if let Some(id) = id {
+                    self.act(Act::Remove(id));
                 }
                 self.removing_account = None;
             }
             WinMsg::ResetCredit(id) => {
-                if let Some(id) = id
-                    && !demo_enabled()
-                {
-                    let name = self.shared.snapshot().account(&id).map(|a| a.name.clone()).unwrap_or_default();
-                    let (shared, proxy) = (self.shared.clone(), olo_kit::proxy());
-                    self.shared.spawn(async move {
-                        let r = shared.redeem(&id).await.map(|()| format!("{name}’s quota was reset."));
-                        proxy.send(Msg::Done(r));
-                    });
+                if let Some(id) = id {
+                    self.act(Act::Redeem(id));
                 }
                 self.resetting_credit = None;
             }
             WinMsg::FoundRunning(r) => self.running = Some(*r),
-            WinMsg::RestartCodex => {
-                if !demo_enabled() {
-                    self.restarting_codex = true;
-                    self.codex_note = None;
-                    cx.work(|| codex_daemon::restart_now().map_err(|e| e.to_string()), WinMsg::CodexRestarted);
-                }
-            }
-            WinMsg::CodexRestarted(r) => {
-                self.restarting_codex = false;
-                self.codex_note = Some(match r {
-                    Ok(pid) => (format!("Restarted Codex service (pid {pid})."), false),
-                    Err(e) => (e, true),
-                });
-            }
-            WinMsg::HostAskRemove(host) => self.host_asking_remove = host,
-            WinMsg::HostDo(id, what) => {
-                self.host_asking_remove = None;
-                if !demo_enabled() {
-                    self.host_refused = self.hosts.act(&id, what).err().map(|why| (id, why));
-                }
-            }
-            WinMsg::SyncAllHosts => {
-                if !demo_enabled() {
-                    olo_kit::proxy().send(Msg::Command("sync-hosts".into()));
-                }
-            }
+            WinMsg::Do(act) => self.act(act),
         }
         cx.invalidate();
     }
@@ -5460,27 +4856,21 @@ impl View for PoolWindow {
     fn command(&mut self, name: &str, cx: &mut Cx<Self>) -> bool {
         match name {
             "close" => cx.close_window(),
-            "refresh" => {
-                if !demo_enabled() {
-                    self.shared.sync_soon(None);
-                    self.hosts.refresh();
+            "refresh" => self.act(Act::Refresh(None)),
+            "capture" => self.act(Act::Capture),
+            "restart-codex" => self.act(Act::RestartCodex),
+            "never-credits" => self.act(Act::NeverCredits(!self.never_credits())),
+            "power" => self.act(Act::Power(self.off())),
+            "restart" => self.act(Act::Restart),
+            "sync" => self.act(Act::Sync),
+            "uninstall" => {
+                let Some(host) = self.of.host.clone() else { return true };
+                let mut message = olo_kit::tr!("Remove Token Pool from {}? Its service stops, and Claude\u{a0}Code and Codex there go back to their own sign-ins.", host).to_string();
+                if self.shared.snapshot().saved.accounts.iter().any(|a| a.provider.is_served()) {
+                    message = format!("{message} {}", olo_kit::words::tr("Its accounts’ sign-ins are removed with it: to use those accounts again, sign in again."));
                 }
-            }
-            "capture" => {
-                if !demo_enabled() {
-                    self.shared.capture(true);
-                }
-            }
-            "restart-codex" => {
-                self.message(WinMsg::RestartCodex, cx);
-            }
-            "show-host-activity" => {
-                let hosts = if demo_enabled() { demo_data().hosts } else { self.hosts.list() };
-                let ordered = sorted_hosts(&hosts);
-                let sel = self.selected_host.as_deref().filter(|id| ordered.iter().any(|h| h.id == *id)).or_else(|| ordered.iter().find(|h| h.wanted || h.status.is_some()).map(|h| h.id.as_str()));
-                if let Some(id) = sel.map(str::to_owned) {
-                    self.message(WinMsg::ViewHostActivity(id), cx);
-                }
+                let asked = cx.msg_with(|choice: &Option<usize>| if *choice == Some(1) { WinMsg::Do(Act::Uninstall) } else { WinMsg::Tick });
+                olo_kit::widgets::open_alert(cx, "Token Pool", "warning", &message, &["Cancel", "Remove"], asked);
             }
             "tab-accounts" => {
                 self.switch_tab(Tab::Accounts, cx);
@@ -5490,18 +4880,21 @@ impl View for PoolWindow {
                 self.switch_tab(Tab::Activity, cx);
                 cx.invalidate();
             }
-            "tab-machines" | "hosts" => {
-                self.switch_tab(Tab::Machines, cx);
+            "tab-service" | "tab-machines" | "hosts" => {
+                self.switch_tab(Tab::Service, cx);
                 cx.invalidate();
             }
-            _ => olo_kit::proxy().send(Msg::Command(name.to_owned())),
+            // (The Accounts menu's: a client's sign-in.)
+            _ => match name.strip_prefix("import:").and_then(Provider::parse) {
+                Some(p) => self.act(Act::Add(p)),
+                None => return false,
+            },
         }
         true
     }
 
     fn window_closing(&mut self, _: &mut Cx<Self>) {
-        self.stop_scanner();
-        olo_kit::proxy().send(Msg::Closed);
+        self.act(Act::Closed);
     }
 
     fn body(&mut self, cx: &mut Cx<Self>) -> Element {
@@ -5524,16 +4917,22 @@ impl View for PoolWindow {
         }
         let p = theme::palette();
         let p = &*p;
-        let (pool, activity, hosts, running, uses, unaccepted) = self.snapshot();
-        let lights = tab_lights(&pool, &hosts, running.as_ref(), uses);
+        let (pool, activity, running, uses) = self.snapshot();
+        // (A host's service that isn't there to show: its tab says so.)
+        let service = match self.told.service.stands {
+            Stands::Stopped | Stands::Unreachable => Some(Light::Down),
+            Stands::NotInstalled | Stands::Outdated => Some(Light::Waiting),
+            Stands::Running | Stands::Checking => None,
+        };
+        let lights = tab_lights(&pool, running.as_ref(), uses, service, self.off());
 
         let page = match self.tab {
-            Tab::Accounts => self.accounts_tab(&pool, &hosts, &unaccepted, p, cx),
-            Tab::Activity => self.activity_tab(&pool, &activity, &hosts, p, cx),
-            Tab::Machines => self.machines_tab(&pool, &hosts, running.as_ref(), uses, p, cx),
+            Tab::Accounts => self.accounts_tab(&pool, p, cx),
+            Tab::Activity => self.activity_tab(&pool, &activity, p, cx),
+            Tab::Service => self.service_tab(&pool, running.as_ref(), uses, p, cx),
         };
 
-        let tabs = TabView::new("pool-tabs", vec!["Accounts".into(), "Activity".into(), "Machines".into()], self.tab as usize)
+        let tabs = TabView::new("pool-tabs", vec!["Accounts".into(), "Activity".into(), "Service".into()], self.tab as usize)
             .lights(lights)
             .on_select(cx.msg_with(|i: &usize| WinMsg::Tab(Tab::from_index(*i))))
             .child(page);
@@ -5543,7 +4942,8 @@ impl View for PoolWindow {
         let mut content = div().flex_1().min_h_0().p(px(outer_pad(vp))).flex().flex_col().gap(px(10.0));
         if let Some(err) = pool.error.as_deref() {
             // (Its height kept: Activity's page is its tab's less it.)
-            let alert = gateway_stopped_alert(p, self.effective_port(), err, cx);
+            let port = if self.told.service.port != 0 { self.told.service.port } else { olo_token_pool::intercept::PORT };
+            let alert = gateway_stopped_alert(p, port, err, self.of.host.is_none(), cx);
             content = content.child(div().w_full().child(alert).on_bounds_changed(cx.listener(|v: &mut PoolWindow, b: &Bounds<Pixels>, cx| {
                 let h = f32::from(b.size.height);
                 if (v.alert_h - h).abs() > 0.5 {
@@ -5565,7 +4965,7 @@ pub fn start(app: &mut AppCx, hub: Hub, service: bool) {
         if let Some(i) = r["tab"].as_u64() {
             Some(Tab::from_index(i as usize))
         } else if r["hosts"] == true {
-            Some(Tab::Machines)
+            Some(Tab::Service)
         } else if r["clients"] == true {
             Some(Tab::Activity)
         } else {
@@ -5717,32 +5117,6 @@ impl TookTold {
 }
 pub const KEEPER_ENV: &str = "OLO_POOL_KEEPER";
 
-/// A host's summary line (`host_summary_parts`) in `room` as `width`
-/// measures it: whole, else its accounts counted rather than named, then
-/// its last parts dropped, whole, its first always kept.
-fn fitted_summary(status: &serde_json::Value, kept: &[String], heard_at: Option<i64>, room: f32, width: impl Fn(&str) -> f32) -> String {
-    let full = host_summary_parts(status, kept, heard_at, false).join(" · ");
-    if width(&full) <= room {
-        return full;
-    }
-    let mut parts = host_summary_parts(status, kept, heard_at, true);
-    while parts.len() > 1 && width(&parts.join(" · ")) > room {
-        parts.pop();
-    }
-    parts.join(" · ")
-}
-
-/// What a host's row says under its address of what's wrong (`why`): with
-/// its pool wanted, briefly and that it's tried again; where its pool is
-/// too old for a setting on here (`unsupported`), whole, what to do with it,
-/// never as tried again (Neon's third review, 2026-11-29, #5).
-fn host_detail(why: String, wanted: bool, unsupported: bool) -> String {
-    if !wanted || unsupported || why.contains("sign-in") {
-        return why;
-    }
-    format!("{} · Olo\u{a0}keeps\u{a0}trying.", host_brief_sentence(&why))
-}
-
 /// Waits, before a copy that handed over ends, for what it still has
 /// under way: its requests and tunnels (`drain`), and the sign-ins it took
 /// back and is ending (`ending`: their programs ended and directories
@@ -5857,12 +5231,6 @@ fn hand_over(shared: &Arc<Shared>, open: &Arc<Open>, proxy: &Proxy) -> bool {
 mod tests {
     use super::*;
 
-    /// A remote host as the Machines tab has it: its pool wanted, and
-    /// what's under way there, if anything.
-    fn host(id: &str, wanted: bool, doing: Option<&str>, error: Option<&str>) -> Stands {
-        Stands { id: id.into(), name: id.into(), wanted, doing: doing.map(Into::into), error: error.map(Into::into), ..Stands::default() }
-    }
-
     /// A folder of the test's own under /var/tmp, removed however it ends,
     /// with sign-in directories in it as Token Pool makes them.
     struct Scratch(std::path::PathBuf);
@@ -5903,8 +5271,7 @@ mod tests {
 
     fn a_hub(proxy: Proxy) -> Hub {
         let shared = Shared::new(olo_token_pool::store::Saved::default(), None, olo_token_pool::upstream::Upstreams::fake("http://127.0.0.1:9"), || {});
-        let hosts = Hosts::demo(shared.clone(), || {});
-        Hub::new(shared, hosts, 0, proxy)
+        Hub::new(shared, 0, proxy)
     }
 
     fn carried(dir: &std::path::Path, target: &str, read: bool) -> Carried {
@@ -6132,33 +5499,6 @@ mod tests {
         assert!(dir.is_dir(), "its directory removed");
     }
 
-    /// A host's summary line fits its row whole where it can, else its
-    /// accounts counted with what's running kept, then parts dropped from
-    /// its end, whole (Opus's third look, 2026-11-29, #8).
-    #[test]
-    fn a_hosts_summary_keeps_whole_parts_and_its_live_number() {
-        let status = serde_json::json!({"accounts": [{"today": {"requests": 300}}, {"today": {"requests": 55}}], "open": [{}, {}, {}]});
-        let kept = ["Work Max".to_owned(), "Team Plus".to_owned(), "Google One AI".to_owned()];
-        let width = |t: &str| t.chars().count() as f32;
-        let full = "Keeps Work Max, Team Plus, Google One AI · 355 requests today · 3 running";
-        assert_eq!(fitted_summary(&status, &kept, None, 100.0, width), full);
-        assert_eq!(fitted_summary(&status, &kept, None, 60.0, width), "Keeps 3 accounts · 355 requests today · 3 running");
-        assert_eq!(fitted_summary(&status, &kept, None, 40.0, width), "Keeps 3 accounts · 355 requests today");
-        assert_eq!(fitted_summary(&status, &kept, None, 5.0, width), "Keeps 3 accounts");
-    }
-
-    /// A host whose pool is too old for "Never Use Usage Credits" says so
-    /// whole on its row, what to do with it, never as an error tried again
-    /// (Neon's third review, 2026-11-29, #5); other errors briefly, tried
-    /// again.
-    #[test]
-    fn a_legacy_hosts_row_says_what_to_do_whole() {
-        let why = "build’s pool is older than this Olo and may still use usage credits. Install it again to update it.";
-        assert_eq!(host_detail(why.into(), true, true), why);
-        assert_eq!(host_detail("ssh error: connect to nas.example:22 failed: No route to host".into(), true, false), "No route to host · Olo\u{a0}keeps\u{a0}trying.");
-        assert_eq!(host_detail("no room".into(), false, false), "no room");
-    }
-
     /// A sign-in carried from the copy before is waited for no longer than
     /// a sign-in waits from now, whatever the clock did meanwhile, and one
     /// whose deadline is nonsense doesn't overflow (Astra's second review,
@@ -6240,49 +5580,6 @@ mod tests {
         assert!(hub.waiting.is_none(), "still waited for");
         assert!(theirs.is_dir(), "a directory not the pool's removed");
         assert!(in_play(&hub.open).is_empty());
-    }
-
-    /// Sync All asks each host with a pool and nothing under way, says so
-    /// on the Remote Rex Hosts heading, and stops saying it the moment the last of
-    /// them has finished, well or with an error (its row says that), never
-    /// for good (Ben's, 2026-11-28: "Syncing 1 remote host…" stayed, under
-    /// Antigravity in This Computer, with the host up to date).
-    #[test]
-    fn sync_all_is_said_until_its_hosts_have_finished() {
-        let list = [host("build", true, None, None), host("dev-box", true, None, None), host("busy", true, Some("Installing"), None), host("none", false, None, None)];
-        let mut asked = Vec::new();
-        let (began, refused) = start_syncs(&list, |id| {
-            asked.push(id.to_owned());
-            Ok(())
-        });
-        assert_eq!((asked.as_slice(), refused), (&["build".to_owned(), "dev-box".to_owned()][..], None), "a busy host or one with no pool asked");
-        let mut syncing = syncs_begun(began, &list);
-        assert_eq!(syncing_note(syncing.len()).unwrap().text, "Syncing 2 hosts…");
-        // Under way (`act` marks them so as it's asked): still said.
-        let under_way = [host("build", true, Some("Carrying the accounts"), None), host("dev-box", true, Some("Upgrading"), None)];
-        assert!(!still_syncing(&mut syncing, &under_way));
-        assert_eq!(syncing.len(), 2);
-        // One done, well: one left.
-        let one_done = [host("build", true, None, None), host("dev-box", true, Some("Upgrading"), None)];
-        assert!(still_syncing(&mut syncing, &one_done));
-        assert_eq!(syncing_note(syncing.len()).unwrap().text, "Syncing 1 host…");
-        // The other done with an error: nothing more said (its row says
-        // its error, once).
-        let failed = [host("build", true, None, None), host("dev-box", true, None, Some("Couldn’t reach dev-box"))];
-        assert!(still_syncing(&mut syncing, &failed));
-        assert!(syncing.is_empty() && syncing_note(0).is_none());
-        // A host removed meanwhile is let go too.
-        let mut syncing = vec![("gone".to_owned(), 0)];
-        assert!(still_syncing(&mut syncing, &[]) && syncing.is_empty());
-        // One whose sync ended, a look begun on it since: let go, never
-        // counted on as Sync All's (Astra's second review, #46).
-        let mut syncing = vec![("build".to_owned(), 3)];
-        let looked_at = [Stands { op: 4, ..host("build", true, Some("Asking"), None) }];
-        assert!(still_syncing(&mut syncing, &looked_at) && syncing.is_empty(), "another doing counted as the sync");
-        // None could begin: why, the first refusal's.
-        let (began, refused) = start_syncs(&list[..1], |_| Err("Something is being done to build already.".into()));
-        assert!(began.is_empty());
-        assert_eq!(refused.as_deref(), Some("Something is being done to build already."));
     }
 
     /// The account just signed in stays in view while the window settles,
@@ -6370,33 +5667,6 @@ mod tests {
         let begin = || ops.lock().unwrap().begin(target.as_deref());
         assert_eq!(i.ask(Provider::Antigravity, target.clone(), begin), None);
         assert!(ops.lock().unwrap().current(first, target.as_deref()), "the first read's answer dropped by a second click");
-    }
-
-    /// What the hub tells the window of Sync All is the Remote Rex Hosts
-    /// heading's (`Told::hosts_note`), never This Computer's note
-    /// (`Told::note`).
-    #[test]
-    fn sync_all_is_the_hosts_headings_not_this_computers() {
-        let mut syncing = vec![("build".to_owned(), 0)];
-        let told = |syncing: &[(String, u64)], said: Option<Note>| Told { hosts_note: syncing_note(syncing.len()).or(said), ..Told::default() };
-        let t = told(&syncing, None);
-        assert_eq!((t.note.as_ref(), t.hosts_note.as_ref().map(|n| n.text.as_str())), (None, Some("Syncing 1 host…")));
-        assert!(still_syncing(&mut syncing, &[host("build", true, None, None)]));
-        assert_eq!(told(&syncing, None).hosts_note, None, "said after the host had finished");
-    }
-
-    /// Machines' two columns only where the hosts have a list's room: a
-    /// quarter (530 × 357) and a horizontal third, not a short third
-    /// (346 × 400, 349 × 357: the hosts were 70 points wide) or 450.
-    #[test]
-    fn machines_stack_where_two_columns_dont_fit() {
-        for (w, h) in [(346.0, 400.0), (349.0, 357.0), (450.0, 357.0), (346.0, 220.0), (640.0, 712.0), (900.0, 760.0)] {
-            assert!(!machines_two_col(w, h), "{w} × {h}");
-        }
-        // (Wide, whatever its height, too: Opus's second look, #7.)
-        for (w, h) in [(530.0, 357.0), (1104.0, 233.0), (560.0, 400.0), (1104.0, 760.0), (1400.0, 900.0)] {
-            assert!(machines_two_col(w, h), "{w} × {h}");
-        }
     }
 
     /// Activity, short and in one column: the chart over Recent Requests
@@ -6786,40 +6056,5 @@ mod tests {
             assert!(olo_theme::contrast(note_ink(&p, false), p.panel_background) >= 5.5, "{:?}", p.mode);
             assert!(olo_theme::contrast(note_ink(&p, true), p.panel_background) >= 4.5, "{:?}", p.mode);
         }
-    }
-
-    /// `wrapped_small_height` matches `WindowTextSystem::shape_text` (the exact
-    /// shaper used by `StringView::wrap(true)`) across normal lines, non-breaking
-    /// spaces, and long unbroken tokens, and `left_checked_fits` respects both
-    /// quarter heights and the stopped-gateway alert banner.
-    #[test]
-    fn wrapped_small_height_guards_quarter_left_foot() {
-        let shape_height = |text: &str, max_w: f32| -> f32 {
-            let run = olo_kit::TextRun { len: text.len(), font: style::ui_font(FontWeight::NORMAL), color: Hsla::default(), background_color: None, underline: None, strikethrough: None, size: None };
-            let lines = olo_kit::thread_text_system().shape_text(SharedString::from(text.to_owned()), px(style::SMALL_SIZE), &[run], Some(px(max_w)), None).unwrap();
-            let rows: usize = lines.iter().map(|l| l.wrap_boundaries().len() + 1).sum();
-            rows.max(1) as f32 * (style::SMALL_SIZE * style::LINE_HEIGHT)
-        };
-        let nbsp_custody = "Keeps Work\u{a0}Primary, Personal\u{a0}Secondary, Backup\u{a0}Overflow, and Team\u{a0}Shared";
-        let unbroken = "W".repeat(59);
-        for (text, w) in [("Keeps Work, Personal", 320.0), (nbsp_custody, 194.0), (unbroken.as_str(), 194.0), ("First line\nSecond line", 320.0)] {
-            let est = wrapped_small_height(text, w);
-            let actual = shape_height(text, w);
-            assert!(est >= actual, "estimate {est} < actual {actual} for {text:?} at {w}pt");
-            assert!(est <= actual + 2.0, "estimate {est} overly loose vs actual {actual} for {text:?} at {w}pt");
-        }
-        assert!(wrapped_small_height(nbsp_custody, 194.0) > wrapped_small_height("Keeps Work, Personal", 320.0));
-        // On a 1100x380 horizontal half with a stopped-gateway banner (~102 pt + 10 pt gap),
-        // actual tab page height is 168 pt: a 169 pt This Computer fits without Updated,
-        // so left_checked_fits must refuse placing Updated at the column's foot.
-        let half_vp = olo_kit::Size { width: px(1100.0), height: px(380.0) };
-        let with_alert = activity_page(half_vp, Some(102.0));
-        assert!(!left_checked_fits(with_alert, 169.0), "alert-adjusted page {with_alert} must not fit 169pt + Updated");
-        assert!(left_checked_fits(activity_page(half_vp, None), 169.0), "without alert, 280pt fits 169pt + Updated");
-        // Quarter fixture (530x357 -> 257pt page): exact fit vs 1 pt past.
-        let quarter_vp = olo_kit::Size { width: px(530.0), height: px(357.0) };
-        let q_page = activity_page(quarter_vp, None);
-        assert!(left_checked_fits(q_page, q_page - 6.0 - m::CONTROL_HEIGHT));
-        assert!(!left_checked_fits(q_page, q_page - 6.0 - m::CONTROL_HEIGHT + 1.0));
     }
 }

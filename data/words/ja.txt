@@ -343,6 +343,9 @@ A GPU's encoder takes a 4K screen in about 15 ms a frame, the processor about 11
 A Rex host can have a Token Pool of its own, with these accounts: Claude Code and Codex there go on when this computer is off.
 Rexホストにもこれらのアカウントを持つ専用のToken Poolを置けます。このコンピューターの電源が切れていても、そのホストのClaude CodeとCodexが動き続けます。
 
+A Token Pool of the host’s own: agents there use its accounts, with this computer off.
+ホスト専用のToken Pool：このコンピューターの電源が切れていても、そこのエージェントはそのアカウントを使えます。
+
 A WireGuard file (from the server, or wg-quick's) is kept with its keys; its DNS servers are asked alone while it's connected.
 サーバーまたはwg-quickのWireGuard設定ファイルを鍵と一緒に保存します。接続中はその設定のDNSサーバーだけを使います。
 
@@ -367,6 +370,9 @@ repoスコープの従来型トークンか、プルリクエストとチェッ�
 A code that is surely an agent’s tab’s is put in there, and you’re told; one that isn’t sure is asked about.
 どのエージェントのタブ宛てか確認できたコードは、そのタブに入力してお知らせします。不明な場合は入力前に確認します。
 
+A conversation
+会話
+
 A copy to a stick or a card goes at the disk’s own pace, so its progress is true and ejecting is quick.
 USBメモリやカードへのコピーは書き込み速度に合わせて進むため、進捗が正確で、取り出すときも待たずに済みます。
 
@@ -387,6 +393,9 @@ A finger on the fingerprint sensor can stand for your password. Fingers enrolled
 
 A frame dropped in the last minute
 直近1分にフレーム落ちあり
+
+A host isn’t reached over SSH.
+ホストにSSHで接続できません。
 
 A key with no name
 名前のない鍵
@@ -433,6 +442,9 @@ A new name for the session “{}”:
 A new name for the tab “{}”:
 タブ「{}」の新しい名前：
 
+A newer Token Pool came with this Olo. Update hands over to it; nothing it’s answering is cut.
+このOloにはより新しいToken Poolが付属しています。「アップデート」で処理を引き継ぎます。応答中のものは途切れません。
+
 A newer version was installed after {} started. Restart it to use the new one.
 {}の起動後に新しいバージョンがインストールされました。再起動すると新しいバージョンを使えます。
 
@@ -477,6 +489,9 @@ A setting comes before any [repository].
 
 A small program of Olo’s, put on each host by Olo Rex Client, sends what you type there in order and at once. A host’s own window says whether it has it.
 Olo Rex ClientがOloの小さなプログラムを各ホストに置き、入力をその場で順番どおりに送ります。ホストのウィンドウに、そのホストにあるかどうかが表示されます。
+
+A synced account’s sign-in moves to {}: its Token Pool keeps and renews it from then on, and this computer’s stops using it, because a sign-in can be renewed by one pool only. To use an account here again, sign in here again.
+同期したアカウントのサインインは{}に移ります。以後はそのToken Poolが保持・更新し、このコンピューターのToken Poolは使わなくなります（サインインを更新できるプールは1つだけです）。ここで再び使うには、ここでもう一度サインインしてください。
 
 A terminal job that stays busy for a minute or more is lowered too. Turning this off puts back batch scheduling and idle I/O; the nice value stays until the program ends.
 Terminalで1分以上動き続けたジョブも優先度を下げます。オフにするとスケジューリングとI/O優先度は元に戻ります。上げたnice値はプログラムの終了まで維持します。
@@ -615,6 +630,9 @@ Add
 
 Add Account
 アカウントを追加
+
+Add Account…
+アカウントを追加…
 
 Add Column After
 右に列を挿入
@@ -2068,6 +2086,9 @@ Can’t come back as it was: {} and {} more.
 Can’t come back as it was: {}.
 {}を元に戻せませんでした。
 
+Can’t reach {}
+{}に接続できません
+
 Cap unwritten data in memory
 メモリ内の未書き込みデータを制限する
 
@@ -2139,6 +2160,9 @@ API IDを変更…
 
 Change Background…
 背景を変更…
+
+Change Port…
+ポートを変更…
 
 Change them in Preferences ▸ Keyboard ▸ Shortcuts.
 変更は「環境設定 ▸ キーボード ▸ ショートカット」で行えます。
@@ -2308,6 +2332,9 @@ Choose how these alerts look and sound in Notifications.
 Choose how they look and sound in Notifications.
 見た目とサウンドは「通知」で設定できます。
 
+Choose the accounts of this computer’s Token Pool to sync.
+同期する、このコンピューターのToken Poolのアカウントを選んでください。
+
 Choose what to scan:
 スキャン対象を選択:
 
@@ -2371,11 +2398,17 @@ Claude Code and Codex started in a tab of a group whose tabs are in more than on
 Claude Code’s, Codex’s and Antigravity’s sessions, to resume them there.
 リモートで再開するためのClaude Code、Codex、Antigravityのセッション。
 
+Claude Code and Codex sessions on {} show here while they run.
+{}で実行中のClaude CodeとCodexのセッションがここに表示されます。
+
 Claude Code and Codex there go back to their own sign-ins.
 リモートのClaude CodeとCodexは各自のサインインに戻ります。
 
 Claude Code and Codex there go back to their own sign-ins. The accounts’ latest sign-ins are copied back here first.
 リモートのClaude CodeとCodexは各自のサインインに戻ります。先に最新のサインイン情報をこのコンピューターへコピーします。
+
+Claude Code and Codex use their own sign-ins while it’s off. Nothing is restarted.
+オフの間、Claude CodeとCodexは自身のサインインを使います。何も再起動されません。
 
 Clean Up
 整理
@@ -2442,6 +2475,12 @@ Cleared
 
 Click
 クリック
+
+Click Add Account… to add the Claude Code or Codex sign-in on this computer.
+「アカウントを追加…」をクリックして、このコンピューターのClaude CodeまたはCodexのサインインを追加します。
+
+Click Add Account… to add the Claude Code or Codex sign-in on {}, or Sync from Desktop… to bring accounts from this computer.
+「アカウントを追加…」をクリックして{}のClaude CodeまたはCodexのサインインを追加するか、「デスクトップから同期…」でこのコンピューターのアカウントを持ち込みます。
 
 Click Back Up Now to make the first.
 「今すぐバックアップ」で最初のバックアップを作成します。
@@ -2959,6 +2998,9 @@ Couldn't search for devices.
 Couldn’t archive it. {}
 アーカイブできませんでした。{}
 
+Couldn’t ask
+問い合わせできませんでした
+
 Couldn’t ask for emoji
 絵文字の候補を取得できませんでした
 
@@ -3088,6 +3130,9 @@ Couldn’t send this account’s changes. {}
 Couldn’t sign out ({}).
 サインアウトできませんでした（{}）。
 
+Couldn’t start
+開始できませんでした
+
 Couldn’t sync this account. {}
 このアカウントを同期できませんでした。{}
 
@@ -3099,6 +3144,9 @@ Tailscaleをオフにできませんでした：{}。
 
 Couldn’t turn on Tailscale: {}.
 Tailscaleをオンにできませんでした：{}。
+
+Couldn’t update
+アップデートできませんでした
 
 Couldn’t use sudo as {}
 {} としてsudoを使えませんでした
@@ -3939,6 +3987,9 @@ Edge to edge
 
 Edit
 編集
+
+Edit Account…
+アカウントを編集…
 
 Edit Event…
 予定を編集…
@@ -5683,6 +5734,9 @@ It couldn’t be reached: {}. Olo keeps trying.
 It couldn’t be read: {}
 読み込めませんでした：{}
 
+It couldn’t be removed: {}
+削除できませんでした：{}
+
 It didn’t open: {}.
 開けませんでした：{}。
 
@@ -5755,6 +5809,9 @@ Item
 Its Group to Another Window
 グループをほかのウィンドウへ
 
+Its accounts’ sign-ins are removed with it: to use those accounts again, sign in again.
+アカウントのサインインも一緒に削除されます。それらのアカウントを再び使うには、もう一度サインインしてください。
+
 Its app password isn’t in the keyring: remove it and add it again.
 アプリ用パスワードがキーリングにありません。アカウントを削除して追加し直してください。
 
@@ -5805,6 +5862,9 @@ Its release packages are installed: they add its repositories and keys.
 
 Its secret reference, as Passwords’ Copy Secret Reference gives it. Passwords asks once, while it runs, whether Weather may have it.
 Passwordsの「シークレット参照をコピー」で取得した参照を指定します。Weatherに渡してよいか、Passwordsの起動中に一度だけ確認します。
+
+Its service isn’t running, so Claude Code and Codex on {} can’t reach it.
+サービスが動いていないため、{}のClaude CodeとCodexはアクセスできません。
 
 Its service starts with your session: log out and in again, or ask Olo Doctor to start it.
 ログイン時にサービスが起動します。ログインし直すか、Olo Doctorで起動してください。
@@ -6018,6 +6078,9 @@ Kept on this computer.
 
 Kept on this computer; made in 1Password once you sync an account.
 このコンピューターに保存しました。アカウントを同期すると1Passwordにも作成します。
+
+Kept on {}
+{}で保持
 
 Kernel
 カーネル
@@ -6691,6 +6754,9 @@ Manage Host…
 Manage Rex Server…
 Rexサーバーを管理…
 
+Manage its accounts and service in its window. Sync from Desktop… there moves yours over.
+アカウントとサービスはそのウインドウで管理します。そこの「デスクトップから同期…」であなたのアカウントを移せます。
+
 Manage…
 管理…
 
@@ -7120,6 +7186,9 @@ Move to the scratchpad
 Move to {}
 {}に移動
 
+Moved to {}, whose Token Pool keeps this sign-in now. To use the account on {} too, sign in to {} there again, then choose Sign In Again.
+{}に移動しました。現在はそのToken Poolがこのサインインを保持しています。{}でもこのアカウントを使うには、そこで{}にもう一度サインインしてから「再サインイン」を選んでください。
+
 Moved “{}” to the Archive.
 「{}」をアーカイブに移動しました。
 
@@ -7213,6 +7282,9 @@ Needs full access
 Needs git there
 リモートにgitが必要
 
+Needs updating
+アップデートが必要
+
 Neither kind of Rex server is in use on {}. Start one of them:
 {}ではどちらのRexサーバーも動いていません。いずれかを起動してください：
 
@@ -7227,6 +7299,9 @@ NetworkManagerが実行されていません。
 
 Never
 しない
+
+Never Use Usage Credits
+使用クレジットを使わない
 
 Never Warned About
 警告しないプロセス
@@ -7645,6 +7720,12 @@ No repositories yet.
 No screen recordings yet. Record one with ⌘⇧6.
 画面収録はまだありません。⌘⇧6で収録できます。
 
+No sessions
+セッションなし
+
+No sessions running
+実行中のセッションなし
+
 No space around an auto-tiled window alone
 タイルが1枚のときは余白なし
 
@@ -7858,6 +7939,12 @@ Not known
 Not on the path
 PATHに入っていません
 
+Not on {}
+{}にありません
+
+Not on {} yet
+まだ{}にありません
+
 Not paired
 未ペアリング
 
@@ -8017,6 +8104,9 @@ Nothing to do.
 Nothing to rename.
 名前を変更する対象がありません。
 
+Nothing to show while the service isn’t running.
+サービスが動いていない間は表示するものがありません。
+
 Nothing to show yet
 まだ表示する内容がありません
 
@@ -8031,6 +8121,9 @@ Nothing was changed on {}.
 
 Nothing was cleared
 何も消去されませんでした
+
+Nothing was synced to {}.
+{}には何も同期されませんでした。
 
 Notification
 通知
@@ -8202,6 +8295,12 @@ Olo Rex Client：エージェントとセッション
 
 Olo doesn’t have {} app on this computer: give its client’s ID and secret (Google Cloud ▸ its Olo project ▸ Clients), or Cancel and Add a Google Account… to have the agent do it.
 このコンピューターには{}用のアプリがありません。Google Cloud ▸ Oloのプロジェクト ▸ クライアントでIDとシークレットを確認して入力してください。エージェントに任せるには「キャンセル」の後に「Googleアカウントを追加…」を選びます。
+
+Olo has no Token Pool for that host.
+Oloにはそのホスト用のToken Poolがありません。
+
+Olo has no Token Pool for {}.
+Oloには{}用のToken Poolがありません。
 
 Olo has no releases yet.
 Oloのリリースはまだありません。
@@ -8605,6 +8704,9 @@ Opening the backup in {}
 Opening the backup…
 バックアップを開いています…
 
+Opening the pool’s accounts…
+プールのアカウントを開いています…
+
 Opening…
 開いています…
 
@@ -8655,6 +8757,9 @@ Other workspaces’ applications start collapsed
 
 Other…
 その他…
+
+Out of date on {}
+{}では古い状態
 
 Out of memory:
 メモリ不足時:
@@ -8950,6 +9055,9 @@ Paste Password…
 Paste as Attachment
 添付項目として貼り付け
 
+Paste into Folder
+フォルダーに貼り付け
+
 Paste the key
 キーを貼り付け
 
@@ -9117,6 +9225,9 @@ Pool
 
 Port
 ポート
+
+Port {} is in use by another app.
+ポート{}は別のアプリが使用中です。
 
 Port {} isn’t forwarded from {} any more
 ポート {} は {} から転送されなくなりました
@@ -9556,6 +9667,9 @@ Reading the packages…
 Reading the updates…
 更新情報を読み込み中…
 
+Reading this computer’s accounts…
+このコンピューターのアカウントを読み込み中…
+
 Reading your logins in Passwords…
 Passwordsのログイン情報を読み込み中…
 
@@ -9586,6 +9700,9 @@ Receiver
 Recent Folders
 最近使ったフォルダー
 
+Recent Requests
+最近のリクエスト
+
 Recommended
 推奨
 
@@ -9594,6 +9711,9 @@ Recommended by another package
 
 Recommended for it
 この機器の推奨値
+
+Reconnect Local Clients
+ローカルクライアントを再接続
 
 Reconnecting (try {})…
 再接続中（{}回目）…
@@ -9694,6 +9814,9 @@ Refining Olo's model on {} touches…
 Refresh
 更新
 
+Refresh Quota
+クォータを更新
+
 Refresh rate:
 リフレッシュレート:
 
@@ -9784,6 +9907,9 @@ Remove Tab
 Remove Tab from Group
 タブをグループから外す
 
+Remove Token Pool from {}? Its service stops, and Claude Code and Codex there go back to their own sign-ins.
+{}からToken Poolを削除しますか？サービスが停止し、そこのClaude CodeとCodexは自身のサインインに戻ります。
+
 Remove Worktree…
 ワークツリーを削除…
 
@@ -9792,6 +9918,9 @@ Remove from Group
 
 Remove from Pool…
 プールから削除…
+
+Remove from {}…
+{}から削除…
 
 Remove it from the pool? Its sign-in here is deleted; the account itself isn’t touched.
 プールから削除しますか？ このコンピューターのログイン情報を削除します。アカウント自体は残ります。
@@ -9913,6 +10042,9 @@ Repositories
 Repository
 リポジトリ
 
+Requests per Minute
+1分あたりのリクエスト
+
 Rescan
 再スキャン
 
@@ -9973,6 +10105,9 @@ Rest your palms
 Restart
 再起動
 
+Restart Codex Service
+Codexサービスを再起動
+
 Restart Immediately
 直ちに再起動
 
@@ -10000,11 +10135,17 @@ Restart to update
 Restart, Asking First
 確認してから再起動
 
+Restarted Codex service (pid {}).
+Codexサービスを再起動しました（pid {}）。
+
 Restarting or stopping it ends every session.
 再起動または停止すると、すべてのセッションが終了します。
 
 Restarting or stopping it leaves open sessions running.
 再起動または停止しても、開いているセッションは動作し続けます。
+
+Restarting…
+再起動中…
 
 Restart…
 再起動…
@@ -10197,6 +10338,9 @@ Running
 
 Running Rex’s installer as {}
 {}としてRexのインストーラーを実行中
+
+Running Sessions
+実行中のセッション
 
 Running for {}
 稼働時間：{}
@@ -10624,6 +10768,9 @@ Service
 Service Order
 サービスの順序
 
+Service bypassing pool · restart recommended
+サービスがプールを経由していません · 再起動を推奨
+
 Services
 サービス
 
@@ -11017,6 +11164,9 @@ SSH鍵で他のホストにサインインする
 Sign in to {} as “{}” with your passkey?
 パスキーを使って{}に「{}」としてサインインしますか？
 
+Sign in to {} on {} as this account first: this takes that sign-in.
+まず{}に（{}で）このアカウントでサインインしてください。そのサインインを取り込みます。
+
 Sign in to {} with which passkey?
 {}にどのパスキーでサインインしますか？
 
@@ -11034,6 +11184,9 @@ Signed in as {} ({}).
 
 Signed in as {}.
 {}としてサインイン済み。
+
+Signed out here
+ここではサインアウト済み
 
 Signing in as {} with a key from Olo Passwords
 Olo Passwordsの鍵を使って{}としてサインイン中
@@ -11280,6 +11433,9 @@ Start with To Do and Doing
 
 Started
 開始日時
+
+Started before pool settings changed · restart recommended
+プール設定の変更前に開始 · 再起動を推奨
 
 Started {n} hours ago
 other: {n}時間前に開始
@@ -11556,6 +11712,24 @@ Sync Contacts
 
 Sync Now
 今すぐ同期
+
+Sync accounts to {}
+{}にアカウントを同期
+
+Sync from Desktop
+デスクトップから同期
+
+Sync from Desktop…
+デスクトップから同期…
+
+Sync {} Accounts
+{}個のアカウントを同期
+
+Synced to {}, whose Token Pool keeps this sign-in now. To use the account here too, sign in to {} on this computer again, then choose Sign In Again.
+{}に同期しました。現在はそのToken Poolがこのサインインを保持しています。ここでもこのアカウントを使うには、このコンピューターで{}にもう一度サインインしてから「再サインイン」を選んでください。
+
+Synced to {}.
+{}に同期しました。
 
 Syncing with 1Password…
 1Passwordと同期中…
@@ -11878,11 +12052,38 @@ Rexサーバーに接続していません。
 The Theme’s Own
 テーマの標準
 
+The Token Pool couldn’t be put there: {}
+Token Poolをそこに配置できませんでした：{}
+
 The Token Pool no longer supports Antigravity
 Token Pool は Antigravity をサポートしなくなりました
 
 The Token Pool running on this computer is older: upgrade it first.
 このコンピューターで動いているToken Poolが古いため、先にアップグレードしてください。
+
+The Token Pool there answered more than an answer is.
+そこのToken Poolの応答が長すぎます。
+
+The Token Pool there answered something else.
+そこのToken Poolが想定外の応答を返しました。
+
+The Token Pool there didn’t answer.
+そこのToken Poolが応答しませんでした。
+
+The Token Pool’s accounts are in {}’s Token Pool now.
+Token Poolのアカウントは現在{}のToken Poolにあります。
+
+The Token Pool’s accounts are still on {} ({}). Open {}’s Token Pool there to use them, or sign in again on {}.
+Token Poolのアカウントはまだ{}にあります（{}）。使うにはそこで{}のToken Poolを開くか、{}でもう一度サインインしてください。
+
+The Token Pool’s accounts are still on {}: both hosts must be in Olo Rex Client to bring them back.
+Token Poolのアカウントはまだ{}にあります。戻すには両方のホストがOlo Rex Clientに登録されている必要があります。
+
+The Token Pool’s accounts couldn’t be moved
+Token Poolのアカウントを移動できませんでした
+
+The Token Pool’s service couldn’t be started there: {}
+Token Poolのサービスをそこで開始できませんでした：{}
 
 The VPN couldn't be saved.
 VPNを保存できませんでした。
@@ -11898,6 +12099,12 @@ The account couldn’t be saved ({}).
 
 The accounts file couldn’t be read.
 アカウントファイルを読み込めませんでした。
+
+The accounts in {}’s Token Pool move to {}’s.
+{}のToken Poolのアカウントは{}のToken Poolに移ります。
+
+The accounts were sent, but {} didn’t confirm it has them ({}). Sync them again: nothing is lost.
+アカウントは送信されましたが、{}が受け取りを確認しませんでした（{}）。もう一度同期してください。何も失われません。
 
 The accounts’ latest sign-ins are copied back here first.
 先に最新のサインイン情報をこのコンピューターへコピーします。
@@ -12445,6 +12652,9 @@ This Computer
 This Computer's Microphones
 このコンピューターのマイク
 
+This Computer’s
+このコンピューターの
+
 This Host’s Permissions…
 このホストのアクセス権…
 
@@ -12501,6 +12711,9 @@ This computer runs Fedora {}.
 
 This computer's sensor sees when someone is in front of it.
 このコンピューターのセンサーは、正面に人がいるかを検知します。
+
+This computer’s Token Pool has no accounts to sync. Add them in Token Pool first.
+このコンピューターのToken Poolには同期するアカウントがありません。先にToken Poolで追加してください。
 
 This computer’s git doesn’t say who you are.
 このコンピューターのGitにユーザー情報が設定されていません。
@@ -12736,11 +12949,26 @@ Today {}
 Token Pool
 Token Pool
 
+Token Pool Service
+Token Poolサービス
+
 Token Pool answered something else.
 Token Poolから想定外の応答がありました。
 
 Token Pool asks {} to wait until one resets.
 利用枠のいずれかが回復するまで、Token Poolは{}に待機を求めます。
+
+Token Pool couldn’t start again just now; it is still running.
+Token Poolを今は再起動できませんでした。引き続き動作しています。
+
+Token Pool gave nothing to sync.
+Token Poolから同期するものが渡されませんでした。
+
+Token Pool is off: clients use their own sign-ins from their next request.
+Token Poolはオフです。クライアントは次のリクエストから自身のサインインを使います。
+
+Token Pool is on.
+Token Poolはオンです。
 
 Token Pool isn't running: its quotas are listed once it is.
 Token Poolは停止しています。起動すると利用枠が表示されます。
@@ -12751,11 +12979,20 @@ Token Pool isn’t running on this computer
 Token Pool isn’t running on this computer.
 このコンピューターでToken Poolが動いていません。
 
+Token Pool isn’t running on this computer. Open it, then try again.
+このコンピューターでToken Poolが動いていません。開いてからもう一度お試しください。
+
+Token Pool on {}
+{}のToken Pool
+
 Token Pool · {} · {}
 Token Pool · {} · {}
 
 Token Pool: its accounts came in paused. Turn them on here once the other computer's pool no longer uses them: each sign-in renews itself, and two computers renewing one sign each other out.
 Token Pool：アカウントは一時停止状態で取り込みました。もう一方のコンピューターで使わなくなったら、こちらで有効にしてください。2台で同じログイン情報を自動更新すると、互いにサインアウトしてしまいます。
+
+Token Pool’s service started again; what it had under way finishes first.
+Token Poolのサービスを起動し直しました。処理中だったものは先に完了します。
 
 Token Pool…
 Token Pool…
@@ -13231,8 +13468,14 @@ Update These {}…
 Update asks Rex’s repository for a newer version, and installs it if there is one.
 「アップデート」を実行すると、Rexのリポジトリで新しいバージョンを確認し、あればインストールします。
 
+Update available
+アップデートあり
+
 Update every:
 更新間隔:
+
+Update hands over to the new one: nothing it’s answering is cut.
+「アップデート」で新しいものに引き継ぎます。応答中のものは途切れません。
 
 Update installs it, with Rex’s installer.
 「アップデート」を実行すると、Rexのインストーラーでインストールします。
@@ -13362,6 +13605,9 @@ Use the Usual Order
 
 Use the kyber I/O scheduler on NVMe drives
 NVMe ドライブで kyber I/O スケジューラを使う
+
+Use the pool
+プールを使用
 
 Use this account
 このアカウントを使う
@@ -14413,6 +14659,9 @@ auto approving
 auto approving (Yes after {} s; {} answered)
 自動承認中（{}秒後に「はい」、{}件回答済み）
 
+awake: its driver doesn’t power it down when idle
+動作中: ドライバーがアイドル時に電源を切りません
+
 backing up
 バックアップ中
 
@@ -14992,6 +15241,9 @@ signed in, 1 calendar
 signed in, {} calendars
 サインイン済み、カレンダー{}個
 
+since {}
+{}から
+
 slots of the pool in use
 プールの使用中の枠
 
@@ -15289,6 +15541,12 @@ other: ほか{n}件をカレンダーで表示…
 {n} SSH keys
 other: SSH鍵 {n}個
 
+{n} accounts added.
+other: {n}個のアカウントを追加しました。
+
+{n} accounts updated.
+other: {n}個のアカウントを更新しました。
+
 {n} agent screens are running. Click to watch them.
 other: エージェント画面が{n}個動作中です。クリックすると様子を見られます。
 
@@ -15462,6 +15720,9 @@ other: アプリ内で{n}件待機中
 
 {n} weeks
 other: {n}週間
+
+{n} were already there.
+other: {n}個はすでにありました。
 
 {}  ·  Set up with nothing
 {}  ·  初期設定なし
@@ -15652,6 +15913,12 @@ other: {n}週間
 {} couldn’t be unpacked.
 {}を展開できませんでした。
 
+{} couldn’t take the accounts ({}). Nothing was moved.
+{}がアカウントを受け取れませんでした（{}）。何も移動していません。
+
+{} couldn’t take the accounts ({}). They’re still marked as given: sync them again.
+{}がアカウントを受け取れませんでした（{}）。まだ譲渡済みの印が付いています。もう一度同期してください。
+
 {} d
 {}日
 
@@ -15730,6 +15997,9 @@ other: {n}週間
 {} h {} min
 {}時間{}分
 
+{} has no Token Pool of its own yet. Install puts one there; its accounts are its own.
+{}にはまだ専用のToken Poolがありません。「インストール」でそこに配置します。アカウントはそのホスト自身のものです。
+
 {} hasn’t answered for over a minute
 {}が1分以上応答していません
 
@@ -15786,6 +16056,9 @@ Passwordsの{}で、Passwordsがロックされるまで元に戻せます。
 
 {} is back
 {}が再び利用できます
+
+{} is back to its own sign-in from its next request.
+{}は次のリクエストから自身のサインインに戻ります。
 
 {} is being installed ({}, {}%). Olo switches to it when it's done: your windows stay open.
 {}をインストール中です（{}、{}%）。完了するとOloが切り替わります。ウィンドウは開いたままです。
@@ -15873,6 +16146,9 @@ Passwordsの{}で、Passwordsがロックされるまで元に戻せます。
 
 {} least, {} now
 最低{}、現在{}
+
+{} left the pool.
+{}がプールから外れました。
 
 {} likely from {}
 {1}ごろから{0}の見込み
@@ -16042,6 +16318,9 @@ Oloの全{1}項目のうち{0}項目を{2}で利用できます。残りは英�
 {} right first
 先頭候補が正解：{}
 
+{} running
+{}件実行中
+
 {} s
 {} s
 
@@ -16116,6 +16395,9 @@ Oloの全{1}項目のうち{0}項目を{2}で利用できます。残りは英�
 
 {} updates selected
 {}件の更新を選択
+
+{} uses the pool from its next request.
+{}は次のリクエストからプールを使います。
 
 {} waiting in {}
 {}件が{}で待機中
@@ -16387,11 +16669,20 @@ Tailscale経由で{}
 {}–{}% performance range
 性能範囲 {}～{}%
 
+{}’s Token Pool is from an older Olo. Update it to see and manage it here.
+{}のToken Poolは古いOloのものです。ここで表示・管理するにはアップデートしてください。
+
+{}’s Token Pool is from an older Olo. Update it to see and manage it here: its accounts stay, and nothing it’s answering is cut.
+{}のToken Poolは古いOloのものです。ここで表示・管理するにはアップデートしてください。アカウントはそのまま残り、応答中のものは途切れません。
+
 {}’s data centre
 {}のデータセンター
 
 {}’s package manager checked Rex’s repository when this window opened.
 このウィンドウを開いたときに、{}のパッケージマネージャーがRexのリポジトリを確認しました。
+
+{}’s quota was reset.
+{}のクォータをリセットしました。
 
 {}″ ({} × {} mm), {} pixels per inch
 {}インチ（{} × {} mm）、{} ppi

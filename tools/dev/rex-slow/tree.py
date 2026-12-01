@@ -101,7 +101,7 @@ def main():
     try:
         ts("run", NAME, "OLO_REX_DEMO=1", "RUST_BACKTRACE=1", BIN)
         # (Listed before it has a size: a click then is on nothing.)
-        win = wait(lambda: next((w for w in windows() if w.get("title") == "Rex" and w["content"]["width"] > 0), None), 20)
+        win = wait(lambda: next((w for w in windows() if w.get("title") == "Olo Rex Client" and w["content"]["width"] > 0), None), 20)
         if not win:
             return check("Rex's window", False, [w.get("title") for w in windows()])
         pid = win["pid"]

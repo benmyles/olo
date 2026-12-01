@@ -13346,6 +13346,17 @@ battery until stable. Agent screens simulate mode choice locally.
 turbo, active display connectors, discrete GPU runtime state and cooling.
 Opening it, Refresh, and changes to the follower's report refresh the
 readback on a worker. NVIDIA is never queried through NVML for this panel.
+A card that is awake with its driver never powering it down says so
+("awake: its driver doesn’t power it down when idle"): the driver's own
+word, "Runtime D3 status" in `/proc/driver/nvidia/gpus/PCI/power`
+(`gpu_tuning::runtime_d3_said`, `kept_awake_by_driver`), which reading
+doesn't wake.
+
+The processors' top speed is decided in one place (`gpu_tune.rs`,
+`top_for`): the person's for the mode, and 80% at most while the fan
+service says the computer runs hot. A change in cooling once set the
+heat's alone, and put a chosen 80% back to 100% minutes after it was
+applied (follower version 8).
 
 **Battery & Idle** offers the charge threshold reported by UPower and
 independent display-off and suspend times for battery and AC. Never
@@ -23456,6 +23467,12 @@ deferred so the Tracker can update the window back):
   drop handler gives the Tracker the drop. Drags out carry Olo's own
   types (the folder and file system they're from, whether to ask).
 - Paste reads the clipboard off the looper (`olo_kit::clipboard::paste_as`).
+  It is in the folder's own menu (into the folder showing) and in the
+  items' (`clipboard_items`, `paste_place`): of one folder chosen,
+  "Paste into Folder", into that folder; of a file or several items,
+  "Paste", into the folder showing. (The items' menu had Cut and Copy
+  alone: files copied on a host couldn't be pasted into a folder from
+  its menu; Ben, 2026-12-01.)
 - **Edit ▸ Undo and Redo** (undo.rs; ⌘Z and ⇧⌘Z, `app.undo`/`app.redo`,
   named for the step: "Undo Rename", "Undo Move to Trash"), one history
   for every window and the desktop, as Finder's. A step is what was
@@ -28813,13 +28830,60 @@ which check the real account).
 
 ## Token Pool (apps/pool, crates/pool)
 
-(Its windows are on olo-kit. What outlives them is a `Hub` on the
-app's looper, `ui.rs` (the gateway serves with no window open): which
-clients use the pool, a sign-in being waited for, the last thing
-said. Each window is a view on a looper of its own, reading the pool
-itself and told the rest by the hub: `ui.rs` the main one,
-`clients_window.rs` the Clients window. Both carry the app's menu
-bar.)
+(Its window is on olo-kit. What outlives it is a `Hub` on the app's
+looper, `ui.rs` (the gateway serves with no window open): which clients
+use the pool, a sign-in being read, the last thing said, how the
+service stands. The window (`ui::PoolWindow`: Accounts, Activity,
+Service) is a view on a looper of its own that reads a pool
+(`gateway::Shared`) and is told the rest (`ui::Told`), and does
+everything through one seam, `ui::Of::act` given an `ui::Act`: so the
+same window shows this computer's pool in the app, where the hub does
+what's asked, and a Rex host's in Olo Rex Client, where it is asked of
+the host over SSH ("A pool of its own on a Rex host", below). The
+window's code is the library `olo_pool_ui` (`apps/pool/src/lib.rs`), the
+app a thin `main.rs` over it.)
+
+**Each computer's pool is its own** (Ben, 2026-12-01: "the token pool is
+super buggy … simplify the remote machine thing so that a remote machine
+just has its own token pool … the token pool standalone app should say
+nothing about remote machines or anything"). The app shows and manages
+this computer's pool and nothing else: no Machines tab, no hosts, no
+syncing by itself. A Rex host's pool is managed in Olo Rex Client.
+
+**The Service tab** (the third; Ben, the same day: "we need to be able
+to see the status of the token pool service and restart it or turn it
+on/off"): how the service stands (a light and a word: Running since
+when at which address, Off, Stopped with why; for a host also Checking…,
+Not installed, Needs updating, Can’t reach), which clients use the pool
+(the two switches), Codex's own service and its Restart, what runs of
+the clients on the pool's computer, and in its footer **Turn Off / Turn
+On** and **Restart**. *Off* is the pool passing every client straight
+through on its own sign-in from its next request (`clients::set_off`,
+kept in `pool-clients.json`; `Shared::routes` false): nothing is
+stopped or restarted, so nothing under way is cut, and On is as quick.
+*Restart* starts the service again as an upgrade does (`hand_over`: a
+copy of itself takes the listening sockets and serves at once while the
+old one finishes what it has under way, streams too), so it mends a
+pool that has gone wrong without costing a request. Both are menu
+commands (Service ▸ `power`, `restart`), `olo-pool --off | --on |
+--restart`, and askings on the pool's socket (`host::Ask::Power`,
+`Restart`).
+
+**One way to add an account: this computer's own sign-in** (Add
+Account… ▸ Add This Computer’s Claude Code / Codex). "Sign in
+separately" is gone (Ben: "add this computer's signed in account usually
+works but sign in separately doesn't. let's just get rid of sign in
+separately"): no menu, button or command begins one. A separate sign-in
+a version before left in play as it upgraded is still followed to its
+end or cancelled (`InPlay`, `Carried`, Cancel Sign-In), which is all
+that is left of it to run; the rest of its code (`signin.rs`,
+`import::begin_separate`) is inert and goes with POOL-AGY-2 (TODO).
+**Sign In Again** on an account reads this computer's sign-in for that
+account, and is refused where the client is signed in as someone else
+(`Shared::take_sign_in`: "Claude Code is signed in as b@…, not as a@…"):
+it was written over the account asked for, which then showed one
+account while it spent another's quota, and with the other in the pool
+too, two rows renewed one sign-in and the provider ended it.
 
 Several Claude and ChatGPT subscriptions shared by Claude Code and Codex
 on this computer, the way Token Pooler's Local mode does it on macOS
@@ -28832,9 +28896,7 @@ through it once; Google's service doesn't work through a pool (Ben,
 shows reads, and `Provider::ALL` only decodes what an older build wrote.
 An Antigravity account left in the vault is dormant — never chosen, asked
 (no renewal, quota, plan or project read), carried or shown, and not in
-`/pool/status`, the meters, the app, Deskbar or `--clients`; an older
-host's status is normalised whole as it is taken in (`hosts::normalised`),
-so its rows of it are never cached, aggregated or counted. The two Google
+`/pool/status`, the meters, the app, Deskbar or `--clients`. The two Google
 Cloud Code hosts are never intercepted (a stale client's CONNECT is a
 plain tunnel, its bytes untouched), `/agy/` is 404, there is no Add,
 import or sign-in for it, and Activity keeps its past minutes but hides
@@ -28854,12 +28916,13 @@ dropped with every other entry as it was, an unreadable manifest never
 rewritten, and the manifest's change time kept where Codex's own entries
 are untouched (its daemon follows that time, and never restarts for this).
 A sign-in of Antigravity's still in play is cancelled and its folder
-removed; a stale launcher says the pool doesn't serve it, and a keeper
-refuses a reset asked for one of its accounts. The person reads it once —
-in the app (`state/pool/agy-notice.json`, never in a backup, until Got
-It): a quiet box above the Accounts list, its title and line wrapped, Got
-It on the right, standing aside in a horizontal third where the list would
-be a sliver; a headless host says it once in its log. Deskbar's Token Pool
+removed; a stale launcher says the pool doesn't serve it. Nothing in the
+app says so any more: the box that did ("The Token Pool no longer
+supports Antigravity", with a Got It that did nothing: it was sent to the
+app's looper, which had no such message, not to the window) is gone (Ben,
+2026-12-01: "just get rid of that banner"), and the file that remembered
+it (`state/pool/agy-notice.json`) is removed at start; a headless host
+says it once in its log. Deskbar's Token Pool
 widget offers the two it serves, and keeps one already set to Antigravity
 under its own name. The session's real shell
 runs `olo-pool --service` (no window; launching `olo-pool` again
@@ -29331,7 +29394,11 @@ on `127.0.0.1:17892` (`OLO_POOL_PROXY_PORT`) as the clients' proxy.
   refusal signs out only the sign-in it was sent with, kept where it was
   then. The pool then refreshes the sign-in, so the client's own copy
   goes stale: point the client at the pool.
-  *Separately* runs the official client's own sign-in in Terminal with
+  (*Separately* is no longer offered, 2026-12-01: nothing in the app
+  begins one. What follows is how it worked, and how one a version
+  before left in play is still followed to its end; the code that began
+  one is inert until POOL-AGY-2 takes it out.)
+  *Separately* ran the official client's own sign-in in Terminal with
   its config in a private directory on the runtime tmpfs (`/var/tmp`
   where there's no runtime directory a PATH can hold; never /tmp), made,
   with the client found and Terminal started, on a worker
@@ -29673,19 +29740,26 @@ on `127.0.0.1:17892` (`OLO_POOL_PROXY_PORT`) as the clients' proxy.
   window came back once; SIGTERM to the keeper ended all; a copy killed
   ended the keeper with it.
 - **A pool of its own on a Rex host** (`gateway/hosted.rs`, `host.rs`,
-  `hosts.rs`, `src/bin/olo-pool-host.rs`; 2026-11-23: the program, the
-  pools' agreement and the desktop's side that puts it on a host and
-  keeps it in step are there and tested, driven from `olo-pool
-  --hosts` and `--host ID install|remove|sync|look`, and shown in the
-  app's Hosts window and in Rex's Host window; a mark in Rex's status
-  bar is next, TODO). Ben: "it
-  shouldn't proxy through the token pool running on the user's desktop
-  because then the coding agents couldn't continue when the desktop is
-  off. what it should do is install a token pool service … that
-  automatically gets the same config/accounts as the desktop token
-  pool … the remote service itself should not require the desktop
-  token pool available, and the remote service should send requests
-  for those remote agents directly to claude/openai etc".
+  `src/bin/olo-pool-host.rs`; Olo Rex Client's `apps/rex/src/pool.rs`;
+  the window `apps/pool/src/ui.rs`, the sheet `sync.rs`). Ben,
+  2026-11-23: "it shouldn't proxy through the token pool running on the
+  user's desktop because then the coding agents couldn't continue when
+  the desktop is off. what it should do is install a token pool service
+  … the remote service itself should not require the desktop token pool
+  available, and the remote service should send requests for those
+  remote agents directly to claude/openai etc". And of what that first
+  became (the desktop's pool carried its accounts to its hosts, kept
+  them in step by itself, and borrowed each sign-in back from the host
+  that kept it), 2026-12-01: "simplify the remote machine thing so that
+  a remote machine just has its own token pool. we should still have a
+  way to sync accounts to it but it should be a manual button press to
+  sync them and it just sync from the desktop to the host to add or
+  update any accounts the desktop has with the host (and i should be
+  able to select the ones to sync) … the token pool management pane in
+  the rex app should be just like the standalone app but for the remote
+  host". So a host's pool has its own accounts, its own vault and its
+  own service, knows of no other pool, and is managed from Olo Rex
+  Client in the Token Pool app's own window.
   - *`olo-pool-host`*: the pool's own gateway and proxy with no
     desktop under it (the crate without its `desktop` feature: its key
     in a file beside its vault, both the account's alone, since a host
@@ -29693,203 +29767,214 @@ on `127.0.0.1:17892` (`OLO_POOL_PROXY_PORT`) as the clients' proxy.
     hosts (built for musl with zig as the C compiler, for aws-lc and
     zstd: `-fno-sanitize=undefined`, or zig's own checks are left
     undefined at the link). `serve` runs it (Claude Code and Codex
-    there pointed at it as it first starts), `ctl` puts one line of
-    JSON to it and writes the answer (`host::Ask`: status, carry,
-    lend, give back, redeem, stop), over a socket in the account's own state
-    folder: no port, no token. It serves through its proxy alone
+    there pointed at it as it first starts); `ctl` puts one line of
+    JSON to it and writes the answer; `watch` keeps a line of JSON
+    coming each time something of the pool changes (and ends as soon
+    as nobody reads it: a thread polls its output for a hang-up, so a
+    window closed in Rex never leaves one waiting on a quiet pool);
+    `service status|start|stop|restart` is its systemd user unit;
+    `put-back` and `forget` undo it. It serves through its proxy alone
     (which knows the program asking is the account's own Claude Code
     or Codex), not by address, since a host has other people on it. It
-    captures its own installed clients (`capture::follow`, via Linux
-    inotify with zero idle CPU) and claims reset credits autonomously
-    for every account whose sign-in it keeps (`kept_on.is_none()`),
-    also answering `host::Ask::Redeem` from the desktop under the same
-    per-provider `claims_gate` so two pools never double-claim.
-  - *Upgraded without a gap* (`host::Ask::Upgrade`, `host::hand_over`;
-    Ben, 2026-11-25: "when upgrading olo it seems to sever the token
-    pool connection and claude often does 'API Error: Connection lost
-    mid-response'"). The desktop's pool puts each release's program on
-    its hosts as it starts (`Hosts::put`), and stopped the one there
-    and restarted its service: every stream through it cut (the second
-    investigator found it; made to happen with a stand-in provider). Now
-    its script (`hosts::service_script`) asks the program there to
-    upgrade first: it starts the version its folder now links beside
-    itself with its listening sockets, the gateway's and the proxy's
-    (`Drain::for_a_copy`, as the desktop's pool hands over) and its
-    asking socket's name, retires, finishes what it has under way
+    captures its own installed clients (`capture::follow`, inotify, no
+    CPU at rest) and claims reset credits for its own accounts.
+  - *The control socket* (`host.rs`: `host::Ask`, a line of JSON in, a
+    line out, `{"ok":true,…}` or `{"error":"…"}`; `host::VERSION` 3) is
+    how a pool is shown and managed by anything but its own window: a
+    Unix socket in the account's own state folder, no port and no
+    token, the account's files the only key. A host's is
+    `pool-host.sock` (`host::socket`), a desktop's app serves the same
+    askings on `pool.sock` (`host::desktop_socket`, `serve_desktop`: a
+    name of its own, so a computer that is both a desktop and a Rex
+    host never has one answer for the other). `View` is everything a
+    window shows (`host::View`: accounts with their meters and use and
+    never a sign-in, what's being answered and was, the day's activity,
+    the switches, the process), `Watch` the same again at each change
+    (two seconds apart at most, nothing while nothing changes); `Add`
+    and `SignIn` read that computer's own client's sign-in; `Remove`,
+    `Rename`, `Enable`, `Redeem`, `Refresh`, `NeverCredits`, `Client`,
+    `Power`, `Capture`, `RestartCodex` are the window's commands;
+    `Give` and `Take` are a sync's two halves; `Restart` hands over to
+    a copy of itself; `Stop` and `Upgrade` are a host's alone. What a
+    desktop's pool from before asked of a host's (`carry`, `lend`,
+    `give_back`, a keeper's `redeem`) is answered "not understood".
+  - *Upgraded and restarted without a gap* (`host::Ask::Upgrade`,
+    `Restart`, `host::hand_over`; Ben, 2026-11-25: "when upgrading olo
+    it seems to sever the token pool connection and claude often does
+    'API Error: Connection lost mid-response'"). The program there is
+    asked to upgrade first: it starts the version its folder now links
+    beside itself with its listening sockets, the gateway's and the
+    proxy's (`Drain::for_a_copy`, as the desktop's pool hands over) and
+    its asking socket's name, retires, finishes what it has under way
     (streams too) and then, being the service's own process, becomes its
     keeper in place (`olo-pool-host keep`: systemd follows that pid, so
     the service is never restarted; the new copy its child, the newer
     ones given to it as their subreaper, signals passed on, ended as the
     last ended). A copy that hands over in turn ends once finished
     (`host::KEPT_ENV`). One from before `upgrade` (or none) is stopped
-    and the service restarted, as before: the one last cut. Tried with
-    two upgrades under streams (each arrived whole; the next request the
-    new copy's; the keeper and its child after; a SIGTERM ended all),
-    and the script on the rig's Fedora 44 under its user manager: the
-    unit's main pid and start unchanged, the keeper and the new copy.
-  - *One pool renews each sign-in.* A provider's refresh token is
+    and the service restarted: the one last cut. Tried with two upgrades
+    under streams (each arrived whole; the next request the new copy's;
+    the keeper and its child after; a SIGTERM ended all).
+  - *A sign-in is one pool's, and Sync moves it* (`Shared::give`,
+    `Shared::take`, `gateway/hosted.rs`). A provider's refresh token is
     spent once; renewed by two pools the second is refused, and a
-    provider may end the whole sign-in for it. So each account has
-    one keeper, and since a host's pool must go on with the desktop
-    off, an account carried to a host is kept there: the desktop
-    marks it `kept_on` that host (saved before anything is sent, so
-    that from then on it never renews it, whatever becomes of the
-    message), hands over its refresh token (`carry_to`,
-    `Shared::carried`), drops its own once the host says it keeps it
-    (`handed_over`), and from then on uses the access token it has
-    and takes a newer one from the host as it comes due (`fresh` →
-    `borrowed`, through the `Lender` the app gives; asked two hours
-    ahead with the quotas' reading, `borrow_ahead`, so a request
-    never waits and a host out of reach for a while costs nothing).
-    The host out of reach and the token run out, the account waits
-    ("Its sign-in is kept on build, which can't be reached now") and
-    is not signed out. Given back whole when the host's pool is
-    removed (`give_back`, the same answer however often it is asked;
-    `took_back`). A sign-in made anew on the desktop is the desktop's
-    again until it is next carried. What it means for the person: an
-    account shared with a host needs that host reached every few
-    hours to be used here too.
-  - *The desktop's side* (`hosts::Hosts`, started by the app with the
-    hosts Rex knows from the desktop's settings, those reached over
-    SSH): it reaches a host itself, with Rex's SSH client and the
-    person's keys, whether Rex is open or not. **Install** puts the
-    program for the host's machine in `~/.local/share/olo/pool` (as
-    the typing helper is put: whole, tried there, in one move; the
-    app carries one for x86_64 and one for aarch64, `apps/pool/
-    build.rs`, named for its build), makes it the account's own
-    service (a systemd user unit, `olo-pool.service`, enabled, with
-    lingering asked for; started with `nohup` where the account has
-    no systemd), waits for it to answer, and carries the accounts.
-    **Whenever the accounts change here** (`Shared::on_accounts`: one
-    added, removed, renamed, paused, signed in anew) every host whose
-    pool doesn't have what is here (a digest of what would be
-    carried) is carried it two seconds on; one that can't be reached
-    is behind, since when and why, and tried again by itself (a
-    minute, two, up to ten). **Sync** is that, now. **Remove** takes
-    back every sign-in the host keeps first (none is lost with it:
-    where one can't be, nothing is removed), then the service, the
-    clients there as they were (`put-back`), what the pool kept
-    (`forget`) and the program. `/pool/hosts` on the gateway is how
-    each stands (`hosts::Stands`: wanted, doing, error, in step,
-    behind since, carried at, and the host pool's own status with its
-    accounts, requests and use as it last answered), for Rex's
-    windows and agents; `POST /pool/hosts/ID/WHAT` does one thing.
-    Its answer has a `stamp` that counts the hosts' changes
-    (`Shared::hosts_changed`, told by `Hosts` at each), and
-    `/pool/hosts?after=N` is held until the stamp is no longer N, or
-    five minutes: Rex's Host window keeps one such question open
-    while it shows (`RexHub::watch_pools`, `pool::hosts_after`), and
-    follows a pool installed from the Token Pool's own window as it
-    happens. (It asked as it opened and at Check Again only, and said
-    "Not installed" of a host the Token Pool showed up to date: Ben,
-    2026-11-23. `try.py poolrex` installs and removes from the pool
-    itself and watches Rex's window follow.) The Hosts window floats
-    (`WindowOptions::floating`): tiled, its one row sat at the head
-    of a whole screen.
-  - *The Machines tab* (Pool ▸ Machines; the pool's window's third tab,
-    `apps/pool/src/ui.rs`, `PoolWindow::machines_tab`):
-    each host Rex reaches over SSH, with a light and how its pool
-    stands ("Up to date", "Behind since 13:30", "Installing…", "Couldn't
-    install", "No pool"), Sync Now and Remove… where it has one
-    (Sync All says "Syncing 2 hosts…" on the Remote Rex Hosts heading, in
-    its counts' place, cut short with a tip where the column is narrow,
-    each host it began "Syncing…" on its row with the busy mark and Sync
-    All dimmed, until the last of them has finished, well or not, never
-    under This Computer: `Hub::syncing`, `Hosts::act` marking a host under
-    way as it's asked, in one look at it under the hosts' lock with a
-    number of its own, so that two asking at once begin it once and an
-    earlier doing's end never ends another's, `Hosts::begin`/`ended`)
-    (Remove asks in the row itself, saying what it means for the
-    agents there), Install or Try Again where it hasn't; under its
-    name its address, what its pool last said of itself (accounts,
-    the day's requests, what it is answering now) with its three
-    latest requests, or in red why the last thing didn't go. While it
-    is open each pool is asked again every half minute, quietly
-    (`Hosts::refresh`); nothing in it waits on a host. The hosts are
-    in a well on the list's ground, its scroll bar in it; the action a
-    state wants has the right edge, Remove… to its left; the question
-    puts Cancel where Remove… was pressed; a request's line is columns
-    (what is running first, "now"; the account's column begins where
-    Remove… does, the tokens end where Sync Now does); a host that is
-    behind says why in grey and in a few words (`brief`), red is for an
-    install that failed, and one that can't be mended by trying again
-    (no pool for that kind of host: `Stands::hopeless`) has no button.
-    `OLO_POOL_DEMO_HOSTS=1`: five made-up hosts, one in each state,
-    for its pictures. Agents: the menu command `hosts` opens it, and
-    `olo-pool --hosts` is the same in JSON.
-  - *Rex's Host window* has a Token Pool section, after the Bridge
-    (`apps/rex/src/pool.rs`, `HostThing::Pool`): how the host's pool
-    stands as this computer's Token Pool says ("Installed · 3
-    accounts, up to date", "Installed · 3 accounts, behind" with why,
-    "Not installed", "Couldn't install", and "Not known · Token Pool
-    isn't running on this computer"), and one button, Token Pool…,
-    which opens the pool's own Hosts window (`olo-pool
-    --hosts-window`, starting the pool where it isn't running):
-    moving a person's accounts to another machine isn't one click in
-    a window of Rex's, nor part of its Remove All… (Opus's review of
-    the section). Rex asks over the gateway on loopback, a few lines
-    of HTTP off the interface's thread, with no crate of the pool's
-    under it: as the window opens, at Check Again. Agents may have it
-    done outright, `host.put:KEY:pool` and `host.take:KEY:pool`
-    (which have the Token Pool do it and read how it stands a second
-    apart until it has). Tried through both apps on the rig
-    (`tools/dev/rex-slow/try.py poolrex`: a test Token Pool in the
-    session on ports of its own; installed by Rex's command, the far
-    host's pool answering, the window's line following, removed,
-    nothing of it left there).
-  - *What is carried* is the accounts (new ones added, ones no longer
-    carried removed, names and pauses followed) and never a pool's
-    own reading of them (use, meters, cooldowns).
-  - *An upgrade of Olo reaches the hosts by itself.* The pool keeps
-    which program it put on each host (`Kept::build`: the name of the
-    build the app carries, a digest of the program itself, so it
-    changes only when the program does). A host whose pool runs
-    another counts as behind (`Hosts::stale`): as the pool starts,
-    and again a minute, two, up to ten later while it can't be
-    reached, the new program is put there, the service started with
-    it and the accounts carried ("Upgrading…" in the Hosts window);
-    its accounts and the sign-ins it keeps stay as they were. Where
-    that very program is there already, in its place and answering (a
-    pool put there before this was kept), it is looked at and left.
-    Not for a host Olo has no program for.
-  - *A host this computer has never met* (its key in no known_hosts,
-    because it was never connected to in Rex): the pool signs in with
-    nobody to ask, so it takes no key on trust and learns none
-    (`RexError::SshHostUnknown`, which any SSH call with no one to
-    ask gives); the host's row says "This computer hasn’t met that
-    host yet. Connect to it in Rex first."
+    provider may end the whole sign-in for it. So a sign-in is never
+    copied: synced, it is the taking pool's from then on. The giver
+    marks each account `kept_on` the taker and saves its vault before
+    it hands anything out (all of the accounts asked for, or none;
+    given again to the same taker, the same again; one kept elsewhere
+    is refused), and from that moment never uses, renews or claims for
+    it (`Pool::usable` false; its row says "Kept on build" and why,
+    with Sign In Again, which makes a sign-in of this computer's own
+    for it and clears the mark). The taker adds an account it hasn't
+    (`Took::Added`), gives one it has signed out, kept elsewhere or
+    signed in earlier the sign-in given (`Updated`), and leaves one it
+    can use, signed in as late or later, as it is (`Kept`: a sync made
+    twice changes nothing the second time), all saved before it
+    answers and none kept if the save fails. An account is the same
+    one by its provider and its address, whatever its case
+    (`same_account`). The mark names the host by its key in Rex's
+    settings and is shown by the host's name
+    (`aggregate::keeper_name`, the desktop's settings watched).
+  - *Rex's side* (`apps/rex/src/pool.rs`), all of it over the host's
+    SSH connection as Rex has it (`SshSessionPool`; nothing of it is
+    typed into a pane): **`probe`** is one command that says what the
+    host has (the program its folder links, what that program speaks,
+    whether its service answers and with how many accounts:
+    `PoolStands`), asked as a Host window opens, at Check Again and
+    after anything is done, never on a timer. **`install`** puts the
+    program for the host's machine in `~/.local/share/olo/pool` (whole,
+    tried there, in one move; carried by the Token Pool's library,
+    `olo_pool_ui::host_builds`, one for x86_64 and one for aarch64,
+    `apps/pool/build.rs`, named for its build), makes it the account's
+    own service (a systemd user unit, `olo-pool.service`, enabled, with
+    lingering asked for; started with `nohup` where the account has no
+    systemd), or hands over to it where one runs, and waits for it to
+    answer: an install, an update and the mending of one that won't
+    start are the same. **`remove`** stops the service, puts the
+    clients there back on their own sign-ins (`put-back`), and takes
+    away what the pool kept (`forget`) and the program; its accounts'
+    sign-ins go with it, so it is asked first, in the pool's own
+    window (Service ▸ Remove from HOST…), never part of Remove All….
+    **`ask`** is one `ctl`: the asking goes down SSH's own stream to
+    the program's input, so a sign-in in a `Take` is on no command
+    line and in no file on the way.
+  - *The host's window in Rex* (`pool::open`, from the Host window's
+    Manage…: "Token Pool on build", one a host, brought forward when
+    asked for again): `PoolWindow` over a pool of Rex's own that holds
+    nothing but what the host says (`Shared::show(&View)`: no vault, no
+    gateway), filled by a watch (`olo-pool-host watch` on an SSH
+    channel, `exec_stdout`) and so current within a couple of seconds
+    with nothing asked while nothing changes. A task on the hub's
+    threads acts for each window (`pool::Task`): it probes, keeps the
+    watch (begun again ever later where it keeps ending, never in a
+    loop), turns each `Act` into its `Ask` and says what came of it in
+    the window's footer, asks what runs there every five seconds while
+    the Service tab shows it, and ends with the window. Its words name
+    the host where the app's say "this computer" (`Of::place`,
+    `Of::places`). A host with no pool, a stopped one, one from an
+    older Olo and one out of reach open on Service, which says so and
+    has the one button that mends it (Install, Start, Update, Try
+    Again).
+  - *Sync from Desktop…* (the Accounts tab's footer and the Accounts
+    menu, in a host's window only; `apps/pool/src/sync.rs`,
+    `SyncSheet`): a sheet lists this computer's pool's accounts
+    (asked over the desktop's socket: the Token Pool app must be
+    running) against the host's, each with what a sync would do
+    (`sync::Would`: "Not on build" and "Out of date on build" can be ticked;
+    "On build", "Kept on nas" and "Signed out here" can't; one given
+    to this host before that never arrived, "Not on build yet", comes
+    ticked). Nothing else is ticked for the person: a sync takes a
+    sign-in from this computer, and the sheet says so in a sentence
+    before the button. Sync is `pool::hand_over`: this computer's
+    pool gives, the host's takes. Where the host *refuses* (an answer
+    in words: it has none of them) this computer's pool takes its own
+    back and nothing has moved; where the host's answer *never came*
+    (a connection lost: it may have them) they stay marked given, and
+    the same sync made again sends them again, which a host that has
+    them answers "already there". A sign-in is thus never two pools'
+    at once, nor nobody's.
+  - *Rex's Host window* has a Token Pool row, after the Bridge
+    (`host_panel::thing_stands`, `HostThing::Pool`): "Running · 3
+    accounts", "Off", "Stopped" (Start), "Update available" (Update: a
+    newer program came with this Olo, or the one there is from before
+    each pool was its own), "Not installed" (Install), "Couldn’t ask"
+    with why, and Manage…, which opens the window above. Agents:
+    `host.put:KEY:pool`, `host.update:KEY:pool`, `host.take:KEY:pool`,
+    and `host.pool:KEY` for the window. Tried whole against a far host
+    of the rig's own (`tools/dev/rex-slow/try.py pool`: installed from
+    the Host window, its window read, put there again while it runs,
+    taken away, nothing left).
+  - *A host's pool from before each was its own* (`host::VERSION` 2)
+    keeps working untouched until it is updated, and its accounts stay
+    the host's across the update (Ben, 2026-12-01: "the accounts
+    already on a rex host should stay on it"). The program goes in the
+    same folder under the same unit, the vault and its key are read as
+    they are (their format didn't change), and Update is the hand-over
+    every update is. As the vault opens (`Shared::settle_sharing`, for
+    a pool however its accounts come to it) what the old build kept of
+    sharing is dropped: the host no longer waits on a desktop to claim
+    its resets, holds no account for another host, and waits on no
+    keeper. Every account whose sign-in the host kept (all of them,
+    where a desktop had one host) is served and renewed as before. One
+    whose sign-in *another* computer kept and lent a token at a time
+    (a second host's rows, with two hosts) says "Kept on NAME" and
+    isn't used until it is signed in on that host. Before a host that
+    is behind is moved, its pool is updated first
+    (`pool::move_accounts`). `tests/hosted.rs`,
+    `a_hosts_accounts_stay_its_own_across_the_update`. On the desktop,
+    an account that had been carried to a host is still marked
+    `kept_on` that host, which has its sign-in: its row says "Kept on
+    build", with Sign In Again on it, until it is signed in here again
+    (the desktop no longer borrows it back).
+  - *Moving a host* (`moving.rs`) moves its pool's accounts: before
+    the source is stopped, while its pool still runs to give them
+    (`pool::move_accounts`: the destination given the program if it
+    hasn't it, then every account the source's pool can give), their
+    ids at the destination kept in the move's journal
+    (`Journal::pool_moved`), and given back to the source's pool if
+    the move goes back (`pool_back`).
   - *Tested* (`tests/hosted.rs`, against a provider that gives a new
-    refresh token at each renewal and refuses one used twice): the
-    host keeps and renews, the desktop borrows, neither renews what
-    the other did, the host goes on alone, the desktop waits without
-    signing out, a sign-in given back is whole, and no refresh token
-    is spent twice. And the whole way over SSH
-    (`tests/hosts_live.rs`): on the rig's far host
-    (`tools/dev/rex-slow/try.py pool`, with a provider of the test's:
-    installed in 2 s, the account handed over and kept there, a
-    sign-in borrowed with one renewal, a rename here there a second
-    or two later, installed again with its sign-in kept, removed with
-    the sign-in taken back whole and renewed here again, no refresh
-    token spent twice; and between: a pool started with another
-    program puts it there by itself, the old one gone, the sign-in
-    still kept, and one started again with the same touches nothing;
-    from a home that has never met the host, the plain sentence and
-    no key learnt); and against an account in a container with
-    systemd (the service's own path: `olo-pool.service` active and
-    enabled, the vault, its key and the socket 0600, Claude Code's
-    settings pointed at the proxy; after removal nothing of the pool
-    there, the unit gone, the settings as before). Not tried: a real
-    host with a real account (the test host has the person's agents
-    on it, which a made-up account would get in the way of).
+    refresh token at each renewal and refuses one used twice): a
+    synced sign-in is renewed by the pool it went to and no other; a
+    sync updates only what the host can't use or has older; accounts
+    are given all or none; a pool is shown and managed over its
+    socket; a stop flushes what's pending; a sign-in read for one
+    account is never written over another. `sync::tests`: what the
+    sheet offers of each account. `apps/rex/src/pool.rs`: what a host
+    answers the probe, read. And whole, over SSH, against the rig's
+    far host: `tools/dev/rex-slow/try.py pool` (installed, handed over
+    to a copy, its window read, turned off and on, an account synced
+    from a test desktop pool through the sheet, removed), which is what
+    found that `SshSessionPool::put` keeps a command's words in
+    `Ran::output` alone (`ask_surely` read `stdout`, and every action
+    was said to have failed). This host's own pool is other agents'
+    and is never the one tried.
+  - *A host's pool that isn't running* (not installed, from an older
+    Olo, stopped, out of reach): the Service tab says how it stands
+    and has the one button that mends it, and the Accounts tab says
+    the same in place of the accounts it can't be asked for, with the
+    same button (`PoolWindow::away`, `way_on`: one place for both).
+  - *Its menus in Rex's window*: About is Olo Rex Client's
+    (`Menu::app_items(&[])`), and its items have no keys there: the
+    app's own (⌘R, ⌘1…⌘3) are in its keyboard profile
+    (`olo_protocol::app_keys`, `pool.refresh`, `pool.tab-…`), which is
+    by program, and in Rex those keys are Rex's.
+  - *In a tile*: the footer leaves Sync from Desktop… to the Accounts
+    menu where the three buttons don't fit a row (a vertical third),
+    and the Service tab's two switches stand side by side in a short
+    window (a horizontal third).
   - *The app's build*: `zig` must be installed for the host's program
     (it compiles the C in it for musl); without it the app is built
-    without, and says so. The first build of both takes six minutes;
-    after that only when the pool's crate or what it stands on
-    changes. No path of this computer is in them (`--remap-path-
-    prefix`, `-ffile-prefix-map`).
-- **The Clients window** (Pool ▸ Clients, ⌘L, or the Clients button;
-  `apps/pool/src/clients_window.rs`; floating, as the Hosts window
-  is: a panel beside what it's about): the pool's activity over time, a
+    without, and says so (Rex then offers no Install). The first build
+    of both takes six minutes; after that only when the pool's crate or
+    what it stands on changes. No path of this computer is in them
+    (`--remap-path-prefix`, `-ffile-prefix-map`). (aarch64's didn't
+    build for a while and nothing said so but a warning: `libc` has no
+    `SYS_fchmodat2` for aarch64-musl, so `olo_xdg::file::chmod` names
+    the number itself, 452 on every architecture.)
+- **The Activity and Service tabs** (once a Clients window of its own;
+  View ▸ Activity, ▸ Service): the pool's activity over time, a
   line each for Claude Code and Codex in requests a minute over the last
   hour, six hours or day (the kit's `Graph`, stepped a minute or a few
   at a time, hovering says each one's rate; totals, failures and tokens

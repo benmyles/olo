@@ -302,7 +302,7 @@ elif what in ("claude", "codex", "agy") and args[:1] == ["agents-one"]:
         r.invoke("agent.auto_approve_toggle")
         # (Asked for through the commands socket: the person is asked, and says Turn On.)
         button = r.wait(lambda: next((n for n in r.nodes() if n.get("role") == "Button" and n.get("name") == "Turn On"), None), 10)
-        alert = next((w for w in r.windows() if w.get("title") == "Rex" and w.get("id") != r.win.get("id")), None)
+        alert = next((w for w in r.windows() if w.get("title") == "Olo Rex Client" and w.get("id") != r.win.get("id")), None)
         check(f"{agent}: Auto Approve asked of the person first", button and alert, {"alert": bool(alert), "button": bool(button)})
         if button and alert:
             c = alert["content"]
@@ -600,7 +600,7 @@ exit 0
               made == f"localhost:{lost}\n" and mine and ended and all(m in left for m in mine) and back and closed_lost and theirs and set(theirs) <= now,
               {"made": made, "mine": mine, "theirs": theirs, "ended": bool(ended), "left": left, "back": back, "now": sorted(now)})
         for b in theirs: r.rex("forward", "close", "--all")
-        r.win = next((w for w in r.windows() if w.get("title") == "Rex"), r.win)
+        r.win = next((w for w in r.windows() if w.get("title") == "Olo Rex Client"), r.win)
         # `--keep`: persisted in desktop settings, survives a full Rex restart (even without upgrade state),
         # shown as kept in `olo forward ls --json`, and forgotten on `olo forward close`.
         kept_port = free()
@@ -636,7 +636,7 @@ exit 0
               and kept_closed == f"closed {kept_port}\n" and kept_gone
               and not any(x.get("port") == kept_port for x in kept_ls_final),
               {"made": kept_made, "ls": kept_ls, "restored": kept_restored, "ls_after": kept_ls_after, "closed": kept_closed, "ls_final": kept_ls_final})
-        r.win = next((w for w in r.windows() if w.get("title") == "Rex"), r.win)
+        r.win = next((w for w in r.windows() if w.get("title") == "Olo Rex Client"), r.win)
         server.close()
         # `olo send`: files and folders of the host's saved here, in the app's Downloads ▸ Rex ▸ far, by the engine
         # through the host's helper; sent again, only what changed goes.
@@ -999,100 +999,124 @@ elif what == "run":
         check("auto-approved: runs immediately without modal", auto_res.returncode == 0 and auto_res.stdout.strip() == "auto-ok" and no_modal, (auto_res.returncode, auto_res.stdout.strip(), auto_res.stderr.strip()))
     print("PASS" if ok else "FAIL")
 elif what == "pool":
-    # The Token Pool put on the far host over SSH by the desktop pool's own code, kept in step, borrowed from and
-    # taken away (crates/pool/tests/hosts_live.rs: a made-up account, a provider of the test's own). The far
-    # host's pool listens on ports of the rig's (farhost.py), the person's own pool being on this computer too.
-    # Needs: jato build -p olo-pool (the host's program) and the test built (done here).
-    import getpass, shutil, subprocess
-    os.environ["FAR_POOL_UPSTREAM"] = "http://127.0.0.1:27990"
-    from farhost import FarHost
-    builder = "jato" if shutil.which("jato") else "cargo"
-    built_proc = subprocess.run([builder, "test", "-p", "olo-token-pool", "--test", "hosts_live", "--no-run", "--message-format=json"], capture_output=True, text=True, cwd=R3, env=ENV)
-    if built_proc.returncode:
-        sys.stderr.write(built_proc.stderr)
-        sys.exit(built_proc.returncode)
-    built = built_proc.stdout
-    binary = next(json.loads(l)["executable"] for l in built.splitlines() if l.startswith("{") and json.loads(l).get("executable") and "hosts_live" in l)
-    program = f"{R3}/target/pool-host/x86_64-unknown-linux-musl/release/olo-pool-host"
-    assert os.path.exists(program), "jato build -p olo-pool"
-    r = Rig("shell")
-    passed = False
-    try:
-        r.host()
-        with FarHost() as far:
-            home = f"{D}/far/poolhome"; shutil.rmtree(home, ignore_errors=True); os.makedirs(f"{home}/.ssh")
-            key = open(f"{D}/far/host_key.pub").read().split()
-            open(f"{home}/.ssh/known_hosts", "w").write(f"[127.0.0.1]:{far.port} {key[0]} {key[1]}\n")
-            env = dict(ENV, HOME=home, XDG_CONFIG_HOME=f"{home}/.config", XDG_STATE_HOME=f"{home}/state", SSH_AUTH_SOCK=far.agent, OLO_REX_TEST_HOST=f"ssh://{getpass.getuser()}@127.0.0.1:{far.port}",
-                       OLO_POOL_HOST_BIN=program, OLO_POOL_TEST_UPSTREAM_PORT="27990", OLO_REX_SSH_COMPRESSION="no")
-            try:
-                out = subprocess.run([binary, "--ignored", "--nocapture", "a_pool_is_put_on_a_host"], capture_output=True, text=True, timeout=170, env=env)
-                print("\n".join(l for l in (out.stdout + out.stderr).splitlines() if any(w in l for w in ("the pool", "test result", "panicked", "left:", "right:", "said"))).replace(getpass.getuser(), "USER")[:3000])
-                # (And from a home that has never met the far host: said plainly, nothing taken on trust.)
-                home2 = f"{D}/far/poolhome-new"; shutil.rmtree(home2, ignore_errors=True); os.makedirs(home2)
-                env2 = dict(env, HOME=home2, XDG_CONFIG_HOME=f"{home2}/.config", XDG_STATE_HOME=f"{home2}/state")
-                out2 = subprocess.run([binary, "--ignored", "--nocapture", "a_host_never_met"], capture_output=True, text=True, timeout=60, env=env2)
-                print("\n".join(l for l in (out2.stdout + out2.stderr).splitlines() if any(w in l for w in ("the pool", "test result", "panicked", "left:", "right:"))).replace(getpass.getuser(), "USER")[:1500])
-                assert not os.path.exists(f"{home2}/.ssh/known_hosts"), "a key was learnt with nobody asked"
-                passed = out.returncode == 0 and out2.returncode == 0 and "test result: ok. 1 passed" in out.stdout and "test result: ok. 1 passed" in out2.stdout
-                print("PASS" if passed else "FAIL")
-            finally:
-                # (Whatever became of the test: no pool of its is left running on the far host, nor anything of it there.)
-                far.ran('d="$HOME/.local/share/olo/pool"; [ -x "$d/olo-pool-host" ] && { echo \'{"do":"stop"}\' | "$d/olo-pool-host" ctl; "$d/olo-pool-host" put-back; "$d/olo-pool-host" forget; }; rm -rf "$d"')
-    finally:
-        r.__exit__()
-    if not passed:
-        sys.exit(1)
-elif what == "poolrex":
-    # The Token Pool on the far host from Rex's Host window, through both apps: Rex asks this session's own Token
-    # Pool (a test one, on ports and a key file of its own, no accounts), which puts the pool there over SSH; the
-    # window's Token Pool line follows; and taken away again. Needs: cargo build -p olo-pool -p olo-rex.
-    with Rig("shell", delay=0, far=True, env=["OLO_POOL_PORT=27991"]) as r:
-        pool_env = ["OLO_POOL_PORT=27991", "OLO_POOL_PROXY_PORT=27992", f"OLO_POOL_KEYFILE={D}/pool-test.key", "OLO_POOL_UPSTREAM=http://127.0.0.1:9", f"SSH_AUTH_SOCK={r.far.agent}", "OLO_REX_SSH_COMPRESSION=no"]
-        r.ts("run", r.name, *pool_env, f"{R3}/target/debug/olo-pool", "--service")
+    # A Token Pool of the far host's own, from Rex: put there from its Host window (over SSH, the program this
+    # Rex carries), its line there following; its own window ("Token Pool on far": the app's, for the host)
+    # opened and read; and taken away again, nothing of it left. The far host's pool listens on ports of the
+    # rig's (farhost.py), the person's own pool being on this computer too, and asks a provider that isn't
+    # there. Needs: jato build -p olo-pool -p olo-rex (olo-pool's build carries the host's program).
+    with Rig("shell", delay=0, far=True) as r:
+        def said(window):
+            return [str(n.get("name") or n.get("value") or "") for n in r.nodes(window) if n.get("role") in ("Text", "Label", "StaticText", "Heading") and (n.get("name") or n.get("value"))]
         def line():
-            said = [str(n.get("name") or n.get("value") or "") for n in r.nodes("Host") if n.get("role") in ("Text", "Label", "StaticText", "Heading")]
-            said = [w for w in said if w]
-            return " · ".join(said[said.index("Token Pool") + 1:][:4])[:90] if "Token Pool" in said else None
-        there = lambda: r.far.ran('echo \'{"do":"status"}\' | "$HOME/.local/share/olo/pool/olo-pool-host" ctl 2>&1 | head -c 300').strip()
+            words = said("Host")
+            return " · ".join(words[words.index("Token Pool") + 1:][:4])[:90] if "Token Pool" in words else None
+        there = lambda: r.far.ran('echo \'{"do":"status"}\' | "$HOME/.local/share/olo/pool/olo-pool-host" ctl 2>&1 | head -c 4000').strip()
         ok = True
         def check(what, passed, shown):
             global ok
             ok = ok and bool(passed); print(("ok   " if passed else "FAIL ") + what + ":", repr(shown)[:260], flush=True)
+        # This computer's Token Pool, for Sync from Desktop…: a test one in the session, on ports, a key file, a
+        # home and clients' folders of its own (nothing of the person's is read or written, no client is run),
+        # asking a provider that isn't there. Its socket is where this Rex looks for the desktop's.
+        import glob, shutil
+        home = f"{D}/desk"; shutil.rmtree(home, ignore_errors=True); os.makedirs(home)
+        r.ts("run", r.name, f"HOME={home}", f"XDG_CONFIG_HOME={home}/.config", f"XDG_STATE_HOME={D}/state", f"CLAUDE_CONFIG_DIR={home}/.claude", f"CODEX_HOME={home}/.codex", "PATH=/usr/bin:/bin",
+             "OLO_POOL_PORT=27991", "OLO_POOL_PROXY_PORT=27992", f"OLO_POOL_KEYFILE={home}/pool.key", "OLO_POOL_UPSTREAM=http://127.0.0.1:9", f"{R3}/target/debug/olo-pool", "--service")
+        def desk(ask):
+            path = r.wait(lambda: next(iter(glob.glob(f"{D}/state/**/pool.sock", recursive=True)), None), 20)
+            s = socket.socket(socket.AF_UNIX); s.settimeout(15)
+            try:
+                s.connect(path); s.sendall((json.dumps(ask) + "\n").encode()); s.shutdown(socket.SHUT_WR)
+                return json.loads(s.makefile().readline() or "{}")
+            except (OSError, ValueError, TypeError) as e:
+                return {"error": str(e)}
+            finally:
+                s.close()
         try:
-            # (The test's pool answers on its port before the window is opened.)
-            import urllib.request
-            end = time.monotonic() + 20
-            while time.monotonic() < end:
-                try:
-                    if urllib.request.urlopen("http://127.0.0.1:27991/pool/hosts", timeout=1).status == 200: break
-                except OSError: time.sleep(0.3)
             # (The Token Pool is on the Host window's Olo Integration tab.)
             r.invoke("host.manage:far:olo")
             first = r.wait(lambda: (lambda l: l if l and "Not installed" in l else None)(line()), 25)
             check("the Host window, no pool there", first, first or line())
-            # From the Token Pool itself, as its own Hosts window does it: Rex's window, open and asked nothing,
-            # follows (it holds one question open with the pool, answered when a host's standing changes).
-            def pool_does(what):
-                req = urllib.request.Request(f"http://127.0.0.1:27991/pool/hosts/far/{what}", data=b"", method="POST")
-                return urllib.request.urlopen(req, timeout=5).status
-            pool_does("install")
-            got = r.wait(lambda: (lambda l: l if l and l.startswith("Installed") and "up to date" in l else None)(line()), 60, every=0.5)
-            check("installed from the Token Pool, and Rex's window followed by itself", got, got or line())
-            pool_does("remove")
-            gone = r.wait(lambda: (lambda l: l if l and "Not installed" in l else None)(line()), 60, every=0.5)
-            check("removed from the Token Pool, and Rex's window followed", gone, gone or line())
             r.invoke("host.put:far:pool")
-            got = r.wait(lambda: (lambda l: l if l and l.startswith("Installed") else None)(line()), 60, every=0.5)
-            check("installed from Rex's window", got and "up to date" in got, got or line())
-            check("the pool on the far host says", '"hosted":true' in there(), there()[-120:])
-            r.invoke("host.take:far:pool")
-            gone = r.wait(lambda: (lambda l: l if l and "Not installed" in l else None)(line()), 60, every=0.5)
-            check("removed from Rex's window", gone, gone or line())
-            check("nothing of it on the far host", "No such file" in there() or "not found" in there(), there()[-120:])
+            got = r.wait(lambda: (lambda l: l if l and l.startswith("Running") else None)(line()), 90, every=0.5)
+            check("installed from Rex's Host window, and running", got, got or line())
+            print("     its row, pictured:", r.shot("pool-row"), flush=True)
+            status = there()
+            check("the pool on the far host says it is its own, and this build's", '"hosted":true' in status and '"version":3' in status and '"accounts":[]' in status, status[-160:])
+            # Put there again while it runs (an update's path: the hand-over): another process answers, the same pool.
+            was = r.far.ran('pgrep -u "$(id -u)" -f "$HOME/.local/share/olo/pool/[o]lo-pool-host serve" | sort -n | tr "\\n" " "').strip()
+            r.invoke("host.update:far:pool")
+            handed = r.wait(lambda: (lambda now: now if now and now != was else None)(r.far.ran('pgrep -u "$(id -u)" -f "$HOME/.local/share/olo/pool/[o]lo-pool-host serve" | sort -n | tr "\\n" " "').strip()), 60, every=0.5)
+            again = r.wait(lambda: (lambda l: l if l and l.startswith("Running") else None)(line()), 60, every=0.5)
+            check("put there again while it runs: handed over to a copy, still running", handed and again and '"hosted":true' in there(), {"before": was, "after": handed, "row": again or line()})
+            # Its own window, opened from Rex (the commands that follow are that window's: it is in front).
+            r.invoke("host.pool:far")
+            window = r.wait(lambda: next((w for w in r.windows() if str(w.get("title", "")).startswith("Token Pool on")), None), 20)
+            check("its own window opens", window, [w.get("title") for w in r.windows()])
+            empty = r.wait(lambda: (lambda w: w if any("No accounts" in x for x in w) else None)(said("Token Pool on")), 30, every=0.5)
+            check("and shows the host's pool, with no accounts yet", empty, (empty or said("Token Pool on"))[:8])
+            # Turned off and on from the window: the pool there says so.
+            r.invoke("power")
+            off = r.wait(lambda: '"off":true' in there() or None, 30, every=0.5)
+            check("turned off from its window", off, there()[-60:])
+            r.invoke("power")
+            on = r.wait(lambda: '"off":false' in there() or None, 30, every=0.5)
+            check("and on again", on, there()[-60:])
+            answered = [w for w in said("Token Pool on") if "answered" in w or "couldn" in w.lower()]
+            check("each said done, as the host did it", not answered, answered or said("Token Pool on")[-3:])
+            # Sync from Desktop…: an account of this computer's pool (the test's own: a made-up sign-in, given to
+            # it over its socket as a sync gives one) chosen in the sheet and synced. The host's pool has it, to
+            # renew; this computer's keeps its row, marked kept there.
+            seeded = desk({"do": "take", "from": "seed", "accounts": [{"name": "Work", "provider": "claude", "email": "work@example.com", "plan": "max", "login": 1,
+                                                                         "credential": {"access": "access-1", "refresh": "refresh-1", "expires_at": int(time.time()) + 3600, "account_id": None}}]})
+            check("this computer's pool (the test's) has an account", seeded.get("ok"), seeded)
+            r.invoke("sync")
+            sheet = r.wait(lambda: next((w for w in r.windows() if str(w.get("title", "")).startswith("Sync from Desktop")), None), 20)
+            box = r.wait(lambda: next((n for n in r.nodes("Sync from Desktop") if n.get("name") == "Work" and "check" in str(n.get("role", "")).lower()), None), 30, every=0.5)
+            offered = said("Sync from Desktop")
+            check("the sheet offers it, not on the host yet", sheet and box and any("Not on far" in w for w in offered), offered[:10] or sorted({str(n.get("role")) for n in r.nodes("Sync from Desktop")}))
+            def press(node):
+                c = next(w for w in r.windows() if w.get("id") == sheet.get("id"))["content"]
+                r.ts("click", r.name, str(int(c["x"] + node["x"] + node["width"] / 2)), str(int(c["y"] + node["y"] + node["height"] / 2)))
+            if sheet and box:
+                press(box)
+                go = r.wait(lambda: next((n for n in r.nodes("Sync from Desktop") if n.get("role") == "Button" and str(n.get("name", "")).startswith("Sync") and n.get("enabled", True)), None), 10)
+                check("ticked: Sync can be pressed", go, [(n.get("name"), n.get("enabled")) for n in r.nodes("Sync from Desktop") if n.get("role") == "Button"])
+                if go: press(go)
+            has = r.wait(lambda: (lambda t: t if "work@example.com" in t else None)(there()), 45, every=0.5)
+            check("the host's pool has the account", has, there()[:200])
+            view = lambda: r.far.ran('echo \'{"do":"view","running":false}\' | "$HOME/.local/share/olo/pool/olo-pool-host" ctl 2>&1 | head -c 6000')
+            check("with its sign-in, to renew", '"renewable":true' in view(), view()[-300:])
+            kept = desk({"do": "view", "running": False})
+            mine = (kept.get("accounts") or [{}])[0]
+            check("this computer's keeps its row, marked kept on the host", mine.get("kept_on") == "far" and mine.get("email") == "work@example.com", {k: mine.get(k) for k in ("name", "kept_on", "email")})
+            shown = r.wait(lambda: (lambda w: w if any(x == "Work" for x in w) else None)(said("Token Pool on")), 30, every=0.5)
+            check("and the host's window shows it", shown, (shown or said("Token Pool on"))[:8])
+            told = [w for w in said("Token Pool on") if "Synced" in w or "added" in w]
+            check("the sync said done", told, told or said("Token Pool on")[-4:])
+            row = r.wait(lambda: (lambda l: l if l and "1 account" in l else None)(line()), 20, every=0.5)
+            check("and the Host window's row counts it", row, row or line())
+            # Removed from its window: asked first, and Remove chosen. (Its window brought forward: the sheet's
+            # closing left another of the app's in front, and a command goes to that one.)
+            r.invoke("host.pool:far"); time.sleep(0.8)
+            r.invoke("uninstall")
+            button = r.wait(lambda: next((n for n in r.nodes() if n.get("role") == "Button" and n.get("name") == "Remove"), None), 10)
+            alert = next((w for w in r.windows() if w.get("title") == "Token Pool"), None)
+            check("removal is asked first", button and alert, {"alert": bool(alert), "button": bool(button), "windows": [w.get("title") for w in r.windows()]})
+            if button and alert:
+                c = alert["content"]
+                r.ts("click", r.name, str(int(c["x"] + button["x"] + button["width"] / 2)), str(int(c["y"] + button["y"] + button["height"] / 2)))
+            gone = r.wait(lambda: (lambda t: t if "No such file" in t or "not found" in t else None)(there()), 60, every=0.5)
+            check("removed: nothing of it on the far host", gone, there()[-120:])
+            told = r.wait(lambda: (lambda w: w if any("Not installed" in x for x in w) else None)(said("Token Pool on")), 30, every=0.5)
+            check("and its window says so", told, (told or said("Token Pool on"))[:10])
+            row = r.wait(lambda: (lambda l: l if l and "Not installed" in l else None)(line()), 30, every=0.5)
+            check("and the Host window's row", row, row or line())
         finally:
             r.far.ran('d="$HOME/.local/share/olo/pool"; [ -x "$d/olo-pool-host" ] && { echo \'{"do":"stop"}\' | "$d/olo-pool-host" ctl; "$d/olo-pool-host" put-back; "$d/olo-pool-host" forget; }; rm -rf "$d"')
         print("PASS" if ok else "FAIL")
+    if not ok:
+        sys.exit(1)
 elif what == "account":
     # A far host's account made ready from the Account window, by its commands: asked how it stands, an agent
     # installed with its installer's lines shown as it goes, one stopped half way (its script on the host ends,
@@ -1614,19 +1638,19 @@ exec sleep 120
     try:
         with Rig(f"sh {launcher}", delay=0, far=True, far_delay=0, bin=next((a.partition("=")[2] for a in args if a.startswith("--bin=")), None), env=["RUST_LOG=warn,olo_rex=info"]) as r:
             def act_snap():
-                for n in r.nodes("Rex"):
+                for n in r.nodes("Olo Rex Client"):
                     if n.get("name") == "activity-subagents" and n.get("value"):
                         try: return json.loads(n["value"])
                         except Exception: return None
                 return None
             def tr_snap():
-                for n in r.nodes("Rex"):
+                for n in r.nodes("Olo Rex Client"):
                     if n.get("name") == "agent-transcript" and n.get("value"):
                         try: return json.loads(n["value"])
                         except Exception: return None
                 return None
             def has_tmux_ro():
-                return any(n.get("name") == "agent-tmux-ro" for n in r.nodes("Rex"))
+                return any(n.get("name") == "agent-tmux-ro" for n in r.nodes("Olo Rex Client"))
 
             # Wait for stand-in launcher to spawn tmux session.
             tmux_up = r.wait(lambda: subprocess.run(["tmux", "-S", sock, "list-panes", "-t", "tmux-worker", "-F", "#{pane_width}x#{pane_height}"], capture_output=True, text=True).stdout.strip() or None, 20)

@@ -1,15 +1,21 @@
 //! `olo-pool-host`: Olo's Token Pool on a Rex host (`olo_token_pool::
-//! host`). Put in the account's home by the desktop's pool, built for
-//! the host (statically, without the crate's `desktop` feature), and
-//! run as the account's own service:
+//! host`). Put in the account's home by Olo Rex Client, built for the
+//! host (statically, without the crate's `desktop` feature), and run as
+//! the account's own service. The pool there is the host's own: its
+//! accounts are added, signed in and removed there (from Rex's window of
+//! it, over `ctl`), and it renews and claims for them by itself.
 //!
 //! - `olo-pool-host serve`: the pool (its gateway on loopback, the
-//!   clients' proxy beside it, the accounts the desktop carried), until
-//!   it is stopped. Claude Code and Codex there are pointed at it as it
-//!   first starts, and Codex's daemon kept on its settings.
+//!   clients' proxy beside it, its own accounts), until it is stopped.
+//!   Claude Code and Codex there are pointed at it as it first starts,
+//!   and Codex's daemon kept on its settings.
 //! - `olo-pool-host ctl`: one line of JSON from its input put to the
-//!   service, and the answer written (what the desktop's pool runs over
-//!   SSH).
+//!   service, and the answer written (what Rex runs over SSH).
+//! - `olo-pool-host watch`: what a window shows of the pool, a line of
+//!   JSON now and again at each change, until its output is closed.
+//! - `olo-pool-host service [status|start|stop|restart]`: the account's
+//!   service itself (its systemd user unit), and how it stands as one
+//!   line of JSON: for when the pool doesn't answer, or to start it over.
 //! - `olo-pool-host put-back`: Claude Code and Codex there as they were
 //!   before the pool (as it is removed).
 //! - `olo-pool-host forget`: what the pool kept on the host, removed.
@@ -48,6 +54,31 @@ fn main() -> std::process::ExitCode {
                 }
             }
         }
+        Some("watch") => {
+            use std::io::Write as _;
+            // (Whoever reads it gone, Rex's window closed or its
+            // connection lost: ended at once, never left waiting on a
+            // quiet pool for a change to write and find nobody there.)
+            let _ = std::thread::Builder::new().name("watch-reader-gone".into()).spawn(|| {
+                let mut reader = libc::pollfd { fd: 1, events: 0, revents: 0 };
+                // SAFETY: poll on one valid pollfd, this process's own stdout.
+                while unsafe { libc::poll(&mut reader, 1, -1) } < 0 && std::io::Error::last_os_error().kind() == std::io::ErrorKind::Interrupted {}
+                std::process::exit(0);
+            });
+            let out = std::io::stdout();
+            let said = host::watch_here(|line| {
+                let mut out = out.lock();
+                out.write_all(line.as_bytes()).and_then(|()| out.write_all(b"\n")).and_then(|()| out.flush()).is_ok()
+            });
+            match said {
+                Ok(()) => std::process::ExitCode::SUCCESS,
+                Err(why) => {
+                    eprintln!("olo-pool-host: {why}");
+                    std::process::ExitCode::from(3)
+                }
+            }
+        }
+        Some("service") => service(args.get(1).map(String::as_str).unwrap_or("status")),
         Some("put-back") => {
             let mut ok = true;
             for p in Provider::SERVED {
@@ -91,10 +122,76 @@ fn main() -> std::process::ExitCode {
         Some("serve") => serve(),
         Some("keep") => keep(),
         _ => {
-            eprintln!("olo-pool-host serve | ctl | put-back | forget | keep | --version");
+            eprintln!("olo-pool-host serve | ctl | watch | service [status|start|stop|restart] | put-back | forget | keep | --version");
             std::process::ExitCode::from(2)
         }
     }
+}
+
+/// The account's service: `what` done to it, then how it stands, one line
+/// of JSON (`unit`: its systemd user unit is there; `enabled`, `active`,
+/// systemd's words for it; `pid` and `since`, the process systemd follows;
+/// `answers`: the pool takes askings now). The service is the account's
+/// own systemd unit (`olo-pool.service`, which Rex writes as it installs
+/// the pool); a host without systemd has none to start or stop here.
+fn service(what: &str) -> std::process::ExitCode {
+    const UNIT: &str = "olo-pool.service";
+    let systemctl = |args: &[&str]| -> Option<(bool, String)> {
+        let mut cmd = std::process::Command::new("systemctl");
+        cmd.arg("--user").args(args);
+        if std::env::var_os("XDG_RUNTIME_DIR").is_none() {
+            // SAFETY: getuid has no failure mode.
+            cmd.env("XDG_RUNTIME_DIR", format!("/run/user/{}", unsafe { libc::getuid() }));
+        }
+        let out = cmd.output().ok()?;
+        Some((out.status.success(), format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr)).trim().to_owned()))
+    };
+    let mut error: Option<String> = None;
+    let did = match what {
+        "status" => Some((true, String::new())),
+        "start" => systemctl(&["start", UNIT]),
+        // (Asked to stop itself first, so what it has to write is written;
+        // then the unit, so systemd doesn't start it again.)
+        "stop" => {
+            let _ = host::ask_here("{\"do\":\"stop\"}");
+            systemctl(&["stop", UNIT])
+        }
+        "restart" => systemctl(&["restart", UNIT]),
+        _ => {
+            eprintln!("olo-pool-host service status | start | stop | restart");
+            return std::process::ExitCode::from(2);
+        }
+    };
+    match did {
+        Some((true, _)) => {}
+        Some((false, said)) => error = Some(if said.is_empty() { "systemd couldn’t do that.".to_owned() } else { said }),
+        None => error = Some("This host has no systemd for its accounts: the Token Pool’s service can’t be started or stopped from here.".to_owned()),
+    }
+    // (Started: a moment for it to listen, so it's said answering.)
+    if matches!(what, "start" | "restart") && error.is_none() {
+        for _ in 0..40 {
+            if host::ask_here("{\"do\":\"status\"}").is_ok() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(250));
+        }
+    }
+    let shown = systemctl(&["show", UNIT, "--property=LoadState,UnitFileState,ActiveState,SubState,MainPID,ExecMainStartTimestamp"]).map(|(_, said)| said).unwrap_or_default();
+    let property = |name: &str| shown.lines().find_map(|l| l.strip_prefix(name).and_then(|v| v.strip_prefix('='))).unwrap_or_default().to_owned();
+    let answers = host::ask_here("{\"do\":\"status\"}").is_ok();
+    let said = serde_json::json!({
+        "unit": property("LoadState") == "loaded",
+        "enabled": property("UnitFileState"),
+        "active": property("ActiveState"),
+        "sub": property("SubState"),
+        "pid": property("MainPID").parse::<u32>().unwrap_or(0),
+        "since": property("ExecMainStartTimestamp"),
+        "answers": answers,
+        "version": host::VERSION,
+        "error": error,
+    });
+    println!("{said}");
+    if error.is_some() { std::process::ExitCode::FAILURE } else { std::process::ExitCode::SUCCESS }
 }
 
 /// The service's own process once it has handed over to a newer version
@@ -172,15 +269,12 @@ fn serve() -> std::process::ExitCode {
     // pointed here: the host serves it no more either.)
     match clients::retire_agy() {
         Ok(r) => {
-            if (r.removed || !r.left.is_empty())
-                && let Err(e) = olo_token_pool::notice::AgyNotice::note(r.left)
-            {
-                tracing::warn!("pool: {e}");
+            for left in r.left {
+                eprintln!("olo-pool-host: Antigravity’s setup was edited by hand and is left as it is: {left}");
             }
         }
-        Err(e) => tracing::warn!("pool: putting Antigravity’s setup back: {e}"),
+        Err(e) => eprintln!("olo-pool-host: putting Antigravity’s setup back: {e}"),
     }
-    olo_token_pool::notice::AgyNotice::log_once();
     let shared = gateway::Shared::launch(gateway::port(), || {});
     shared.set_hosted();
     if let Some(why) = shared.pool.lock().unwrap().error.clone().filter(|e| e.starts_with("Can’t listen")) {

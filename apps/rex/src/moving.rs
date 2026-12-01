@@ -44,8 +44,8 @@ pub struct Plan {
     pub to: migrate::Facts,
     pub captured: Vec<migrate::CapturedSession>,
     pub panes: Vec<migrate::Pane>,
-    /// The Token Pool's program was on the source (its sign-ins carried to
-    /// the destination).
+    /// The source had a Token Pool of its own, running (its accounts
+    /// moved to the destination's).
     pub had_pool: bool,
 }
 
@@ -141,6 +141,11 @@ pub struct Journal {
     /// What the steps after said, for Done.
     pub said: Vec<String>,
     pub finished: bool,
+    /// The Token Pool accounts moved to the destination's pool, by their
+    /// ids there: the ones given back to the source's if the move goes
+    /// back.
+    #[serde(default)]
+    pub pool_moved: Vec<String>,
 }
 
 impl Journal {
@@ -151,6 +156,37 @@ impl Journal {
     fn stopped(&self) -> bool {
         self.has("stopped")
     }
+}
+
+/// The accounts a move gave the destination's Token Pool given back to
+/// the source's (a move that failed after them, or gone back from): the
+/// source's pool must be running again. What couldn't be, said.
+async fn pool_back(hub: &RexHub, j: &Journal) -> Option<String> {
+    if !j.plan.had_pool || j.pool_moved.is_empty() {
+        return None;
+    }
+    let (Some((from, _)), Some((to, _))) = (crate::pool::reach(hub, &j.dest), crate::pool::reach(hub, &j.source)) else {
+        return Some(olo_kit::tr!("The Token Pool’s accounts are still on {}: both hosts must be in Olo Rex Client to bring them back.", j.dest_label).to_string());
+    };
+    // (Its service, stopped with everything else, may still be starting.)
+    let mut back = Err(String::new());
+    for _ in 0..3 {
+        back = crate::pool::move_accounts(&from, &j.dest_label, &to, &j.source, &j.source_label, Some(&j.pool_moved)).await;
+        if back.is_ok() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_secs(2)).await;
+    }
+    back.err().map(|why| {
+        olo_kit::tr!(
+            "The Token Pool’s accounts are still on {} ({}). Open {}’s Token Pool there to use them, or sign in again on {}.",
+            j.dest_label,
+            why.trim_end_matches('.'),
+            j.dest_label,
+            j.source_label
+        )
+        .to_string()
+    })
 }
 
 fn journal_dir() -> PathBuf {
@@ -402,10 +438,14 @@ pub fn cancel(hub: &Arc<RexHub>) {
         return;
     }
     if !j.finished {
-        // (If the move failed after taking the pool off or disconnecting the
-        // source, put both back before forgetting the journal.)
+        // (If the move failed after moving the pool's accounts or
+        // disconnecting the source, put both back before forgetting the
+        // journal.)
         if j.plan.had_pool && j.has("pool_off") {
-            let _ = crate::pool::act(&j.source, "install");
+            let (hub, j) = (hub.clone(), j.clone());
+            hub.clone().spawn(async move {
+                let _ = pool_back(&hub, &j).await;
+            });
         }
         if crate::hub::let_go().iter().any(|h| h == &j.source) {
             crate::hub::set_let_go(crate::hub::let_go().into_iter().filter(|h| *h != j.source).collect());
@@ -480,7 +520,10 @@ fn look(hub: &Arc<RexHub>) {
             Ok(p) => p,
             Err(e) => return failed("Its sessions couldn’t be read", e),
         };
-        let had_pool = crate::pool::hosts().is_ok_and(|h| h.get(&mv.source).is_some_and(|p| p.wanted));
+        let had_pool = match crate::pool::reach(&hub, &mv.source) {
+            Some((reach, _)) => crate::pool::probe(&reach).await.is_ok_and(|p| p.installed && p.running && p.speaks),
+            None => false,
+        };
         let plan = Box::new(Plan { from, to, captured, panes, had_pool });
         let choices = Choices { var_tmp: migrate::refusals(&plan.from, &plan.to, true, &mv.dest_label).is_empty(), ..Choices::default() };
         journal(turn, |j| j.plan = (*plan).clone());
@@ -553,8 +596,12 @@ pub fn go_back(hub: &Arc<RexHub>) {
             said.push(olo_kit::tr!("{} couldn’t all be put back: {}", j.dest_label, e).to_string());
         }
         let _ = migrate::clean_up(&mut s, &mut d, crate::link::ID, from, to, id).await;
-        if j.plan.had_pool && j.has("pool_off") {
-            let _ = crate::pool::act(&j.source, "install");
+        // (The source's services run again by now: its pool has back
+        // the accounts the destination's was given.)
+        if j.has("pool_off")
+            && let Some(why) = pool_back(&hub, &j).await
+        {
+            said.push(why);
         }
         crate::hub::set_let_go(crate::hub::let_go().into_iter().filter(|h| *h != j.source).collect());
         hub.connect_host(&j.source);
@@ -649,9 +696,16 @@ async fn run(hub: &Arc<RexHub>, mv: &Move, turn: u64, stop: &AtomicBool) -> Resu
             let (c, p) = (plan.captured.clone(), plan.panes.clone());
             journal(turn, |j| (j.plan.captured, j.plan.panes) = (c, p));
         }
+        // (The Token Pool's accounts, while the source's pool still
+        // runs to give them: the destination's has them from here, and
+        // the source's stops using them. Gone back from, they are given
+        // back: `pool_back`.)
         if plan.had_pool && !has("pool_off") {
-            crate::pool::act(&j0.source, &format!("move-to-{}", j0.dest)).map_err(|e| fail("The Token Pool’s sign-ins couldn’t be taken back from the old host", e))?;
-            wait_pool(&j0.source).await;
+            let (Some((src, _)), Some((dst, _))) = (crate::pool::reach(hub, &j0.source), crate::pool::reach(hub, &j0.dest)) else {
+                return Err(fail("The Token Pool’s accounts couldn’t be moved", olo_kit::words::tr("A host isn’t reached over SSH.").to_string()));
+            };
+            let moved = crate::pool::move_accounts(&src, &mv.source_label, &dst, &j0.dest, &mv.dest_label, None).await.map_err(|e| fail("The Token Pool’s accounts couldn’t be moved", e))?;
+            journal(turn, |j| j.pool_moved = moved);
             done("pool_off");
         }
         // (Held: never connected to again while the move goes on, nor at
@@ -813,17 +867,14 @@ async fn run(hub: &Arc<RexHub>, mv: &Move, turn: u64, stop: &AtomicBool) -> Resu
         done("told");
     }
 
-    // The Token Pool's sign-ins on the destination; Rex's windows there; the
-    // source remembered as moved.
+    // Rex's windows on the destination; the source remembered as moved.
     step(5);
     if plan.had_pool && !has("pool_on") {
-        // (Done says where the sign-ins are, as Confirm said they'd go.)
-        let said = if crate::pool::act(&j0.dest, "install").is_err() {
-            olo_kit::tr!("The Token Pool couldn’t be put on {}: manage it in Token Pool\u{a0}▸\u{a0}Machines.", mv.dest_label).to_string()
-        } else {
-            olo_kit::tr!("Your sign-ins in the Token Pool are on {} now.", mv.dest_label).to_string()
-        };
-        journal(turn, |j| j.said.push(said));
+        // (Done says where the accounts are, as Confirm said they'd go.)
+        if journal_of(turn).is_some_and(|j| !j.pool_moved.is_empty()) {
+            let said = olo_kit::tr!("The Token Pool’s accounts are in {}’s Token Pool now.", mv.dest_label).to_string();
+            journal(turn, |j| j.said.push(said));
+        }
         done("pool_on");
     }
     let sessions: HashMap<String, String> = journal_of(turn).map(|j| j.sessions.into_iter().collect()).unwrap_or_default();
@@ -859,17 +910,6 @@ async fn run(hub: &Arc<RexHub>, mv: &Move, turn: u64, stop: &AtomicBool) -> Resu
     said.extend(j.said);
     set(turn, Stage::Done { said });
     Ok(())
-}
-
-/// The Token Pool's work on a host done (a minute at most).
-async fn wait_pool(id: &str) {
-    let until = Instant::now() + Duration::from_secs(60);
-    while Instant::now() < until {
-        tokio::time::sleep(Duration::from_millis(500)).await;
-        if crate::pool::hosts().is_ok_and(|h| h.get(id).is_none_or(|p| p.doing.is_none())) {
-            return;
-        }
-    }
 }
 
 fn time_now() -> String {

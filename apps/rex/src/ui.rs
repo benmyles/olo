@@ -790,13 +790,9 @@ fn open_host_with_tab(hub: &Arc<RexHub>, key: &str, tab: Option<usize>) {
     crate::host::open_with_tab(key, &name, host_instance_id, tab);
     open_or_raise_panel(WinRole::Host);
     host_changed();
-    // (How its Token Pool stands is this computer's Token Pool's to
-    // say: asked as the window opens. And its account, of the host.)
-    hub.ask_pools();
-    // (And followed while the window is open: a pool installed or
-    // synced from the Token Pool's own window shows here as it
-    // happens.)
-    hub.watch_pools(|| crate::host::current().is_some());
+    // (How its Token Pool stands is the host's to say: asked as the
+    // window opens. And its account.)
+    hub.ask_pool(key);
     hub.ask_account(key, host_changed);
 }
 
@@ -3896,6 +3892,9 @@ impl RexWindow {
                     }
                 }
             }
+            // (A host's Token Pool window, Manage… in its Host window:
+            // `host.pool:KEY`.)
+            c if c.starts_with("host.pool:") => crate::pool::open(&hub, c.trim_start_matches("host.pool:")),
             c if c.starts_with("host.put:") || c.starts_with("host.update:") || c.starts_with("host.take:") => {
                 let op = if c.starts_with("host.put:") {
                     crate::hub::HostOp::Install
@@ -8228,8 +8227,11 @@ impl View for RexWindow {
                         let key = crate::host::current().map(|shown| shown.key).unwrap_or_default();
                         olo_kit::app_menu::open_settings(&format!("rex/host:{key}"));
                     }
+                    // (The host's own Token Pool, in a window of its own.)
                     HostDo::OpenPool => {
-                        let _ = olo_xdg::spawn_detached("olo-pool --hosts-window");
+                        if let Some(shown) = crate::host::current() {
+                            crate::pool::open(&hub, &shown.key);
+                        }
                     }
                     HostDo::AskAll(asking) => crate::host::ask_all(asking),
                     HostDo::RemoveAll(things) => crate::host::remove_all(&hub, &things),

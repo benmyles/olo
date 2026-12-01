@@ -516,10 +516,12 @@ pub fn thing_stands(host: &HostStands, shown: &Shown, thing: HostThing) -> Stand
         let there = matches!(op, HostOp::Update | HostOp::Remove) && thing != HostThing::Pool && thing != HostThing::Screens;
         // (What the host's helper says of Olo there is a sentence of
         // Olo's own, set as one: not a command's last words in a well.)
-        if thing == HostThing::Screens {
+        // (And what couldn't be done of its Token Pool: `pool`'s own
+        // words, the host's last line in them.)
+        if matches!(thing, HostThing::Screens | HostThing::Pool) {
             let said = said.trim();
             let sentence = if said.ends_with(['.', '!', '?', '…']) { said.to_owned() } else { format!("{said}.") };
-            return Stands { why: Some(sentence), can: Some((op, true)), keeps_note: true, ..stands(Light::Down, word) };
+            return Stands { why: Some(sentence), can: Some((op, true)), keeps_note: thing == HostThing::Screens, ..stands(Light::Down, word) };
         }
         return Stands { host_said: Some(said.to_owned()), there, behind: op == HostOp::Update, can: Some((op, true)), ..stands(Light::Down, word) };
     }
@@ -551,11 +553,11 @@ pub fn thing_stands(host: &HostStands, shown: &Shown, thing: HostThing) -> Stand
             HostHelper::None => absent(stands(Light::Off, "Not installed")),
         },
         HostThing::Bridge => unreachable!("answered above"),
-        // (As this computer's Token Pool says, which puts it there and
-        // keeps its accounts in step: `pool`.)
-        // (Never "there" for Remove All…, and with no Install or Remove
-        // of this window's: its accounts are the Token Pool's to move;
-        // when behind or failed, Update / Try Again triggers a sync right here.)
+        // (As the host itself said, asked over SSH: `pool::probe`. Its
+        // pool is its own, with its own accounts.)
+        // (Never "there" for Remove All…, nor with a Remove of this
+        // window's: its accounts' sign-ins go with it, so that is asked
+        // first, in its own window (Manage… ▸ Service ▸ Remove from …).)
         HostThing::Pool => {
             let accounts = |pool: &crate::pool::PoolStands| -> Option<String> {
                 match pool.accounts {
@@ -565,13 +567,16 @@ pub fn thing_stands(host: &HostStands, shown: &Shown, thing: HostThing) -> Stand
                 }
             };
             match &host.pool {
-                None => more(stands(Light::Off, "Not known"), "Token Pool isn’t running on this computer"),
-                Some(pool) if pool.doing.is_some() => Stands { busy: true, ..stands(Light::Waiting, if pool.wanted { "Being updated…" } else { "Being installed…" }) },
-                Some(pool) if pool.wanted && pool.in_step => Stands { more: accounts(pool), ..stands(Light::On, "Up to date") },
-                Some(pool) if pool.wanted && pool.error.is_some() => Stands { more: accounts(pool), why: pool.error.clone(), behind: true, ..stands(Light::Down, "Can’t sync") },
-                Some(pool) if pool.wanted => Stands { more: accounts(pool), behind: true, ..stands(Light::Waiting, "Update available") },
-                Some(pool) if pool.error.is_some() => Stands { why: pool.error.clone(), ..stands(Light::Down, "Couldn’t install") },
-                Some(_) => stands(Light::Off, "Not installed"),
+                None => Stands { busy: true, ..stands(Light::Waiting, "Asking…") },
+                Some(Err(why)) => Stands { why: Some(why.clone()), ..stands(Light::Down, "Couldn’t ask") },
+                Some(Ok(pool)) if !pool.installed && crate::pool::carried() => absent(stands(Light::Off, "Not installed")),
+                Some(Ok(pool)) if !pool.installed => stands(Light::Off, "Not installed"),
+                Some(Ok(pool)) if pool.behind() => Stands { more: accounts(pool), behind: true, ..stands(Light::Waiting, "Update available") },
+                // (Its service not answering: started again, its program
+                // put again if that doesn't do it.)
+                Some(Ok(pool)) if !pool.running => Stands { can: Some((HostOp::Install, true)), ..stands(Light::Down, "Stopped") },
+                Some(Ok(pool)) if pool.off => Stands { more: accounts(pool), ..stands(Light::Off, "Off") },
+                Some(Ok(pool)) => Stands { more: accounts(pool), ..stands(Light::On, "Running") },
             }
         }
         HostThing::Skill => match (host.skill, host.skill_current) {
@@ -1154,9 +1159,9 @@ pub fn render_host_panel(
             HostThing::Pool,
             "Token Pool",
             "pool",
-            "Lets agents there use your accounts, even with this computer off.",
-            "Syncs automatically while Token Pool runs.",
-            "Syncs automatically while Token Pool runs.",
+            "A Token Pool of the host’s own: agents there use its accounts, with this computer off.",
+            "Manage its accounts and service in its window. Sync from Desktop… there moves yours over.",
+            "Update hands over to the new one: nothing it’s answering is cut.",
             None,
         ),
         (
@@ -1187,14 +1192,18 @@ pub fn render_host_panel(
         if thing == HostThing::Bridge {
             actions.push(button("Permissions…", "host-bridge-permissions", HostDo::Permissions, true));
         } else if thing == HostThing::Pool {
-            if s.behind && !s.busy && s.can.is_none() {
-                let label = if s.light == Light::Down { "Try Again" } else { "Update" };
-                let btn_id = if s.light == Light::Down { "host-pool-again" } else { "host-pool-update" };
-                actions.push(button(label, btn_id, HostDo::Change(HostThing::Pool, HostOp::Update), reached));
-            } else if let Some((op, true)) = s.can {
-                actions.push(button("Try Again", "host-pool-again", HostDo::Change(HostThing::Pool, op), reached));
+            let pool = host.pool.as_ref().and_then(|p| p.as_ref().ok());
+            match s.can {
+                _ if s.busy => {}
+                // (Stopped, nothing tried yet: its way on is Start.)
+                Some((op, true)) if shown.failed(thing).is_none() => actions.push(button("Start", "host-pool-start", HostDo::Change(HostThing::Pool, op), reached)),
+                Some((op, true)) => actions.push(button("Try Again", "host-pool-again", HostDo::Change(HostThing::Pool, op), reached)),
+                Some((HostOp::Install, false)) => actions.push(button("Install", "host-pool-install", HostDo::Change(HostThing::Pool, HostOp::Install), reached)),
+                _ if s.behind => actions.push(button("Update", "host-pool-update", HostDo::Change(HostThing::Pool, HostOp::Update), reached)),
+                _ => {}
             }
-            actions.push(button("Manage…", "host-pool-open", HostDo::OpenPool, true));
+            // (Its own window: its accounts, activity and service.)
+            actions.push(button("Manage…", "host-pool-open", HostDo::OpenPool, reached && pool.is_some_and(|p| p.installed)));
         } else {
             if s.behind && !s.busy && !matches!(s.can, Some((_, true))) {
                 let label = if s.light == Light::Down { "Try Again" } else { "Update" };
@@ -1911,30 +1920,34 @@ mod tests {
         h.skill_current = None;
         h.skill_sync_err = None;
 
-        // The Token Pool, as this computer's own says: not running
-        // here, none there, being installed, there and up to date,
-        // there and update available, there and can't sync (Olo prose in `why`), couldn't install.
+        // The Token Pool, as the host itself says: not asked yet, couldn't
+        // be asked, none there, there and running (never one of what
+        // Remove All… takes off: its accounts' sign-ins go with it),
+        // from an older Olo, stopped, turned off.
         use crate::pool::PoolStands;
+        let ours = PoolStands { installed: true, running: true, current: true, speaks: true, accounts: Some(2), off: false };
         let s = of(&h, &shown, HostThing::Pool);
-        assert_eq!((said(&s), s.can, s.there), ((Light::Off, "Not known", Some("Token Pool isn’t running on this computer")), None, false));
-        h.pool = Some(PoolStands::default());
-        assert_eq!(said(&of(&h, &shown, HostThing::Pool)), (Light::Off, "Not installed", None));
-        h.pool = Some(PoolStands { doing: Some("Installing".into()), ..Default::default() });
+        assert_eq!((said(&s), s.can, s.busy), ((Light::Waiting, "Asking…", None), None, true));
+        h.pool = Some(Err("no route to host".into()));
         let s = of(&h, &shown, HostThing::Pool);
-        assert_eq!((said(&s), s.busy), ((Light::Waiting, "Being installed…", None), true));
-        h.pool = Some(PoolStands { wanted: true, in_step: true, accounts: Some(2), ..Default::default() });
+        assert_eq!((said(&s), s.why.as_deref(), s.can), ((Light::Down, "Couldn’t ask", None), Some("no route to host"), None));
+        h.pool = Some(Ok(PoolStands::default()));
         let s = of(&h, &shown, HostThing::Pool);
-        // (Never one of what Remove All… takes off: its accounts are the Token Pool's to move.)
-        assert_eq!((said(&s), s.there, s.behind, s.can), ((Light::On, "Up to date", Some("2 accounts")), false, false, None));
-        h.pool = Some(PoolStands { wanted: true, in_step: false, accounts: Some(1), ..Default::default() });
+        assert_eq!((said(&s), s.there), ((Light::Off, "Not installed", None), false));
+        assert_eq!(s.can, crate::pool::carried().then_some((HostOp::Install, false)));
+        h.pool = Some(Ok(ours.clone()));
         let s = of(&h, &shown, HostThing::Pool);
-        assert_eq!((said(&s), s.behind, s.why.as_deref()), ((Light::Waiting, "Update available", Some("1 account")), true, None));
-        h.pool = Some(PoolStands { wanted: true, error: Some("no route".into()), accounts: Some(1), ..Default::default() });
+        assert_eq!((said(&s), s.there, s.behind, s.can), ((Light::On, "Running", Some("2 accounts")), false, false, None));
+        if crate::pool::carried() {
+            h.pool = Some(Ok(PoolStands { speaks: false, accounts: Some(1), ..ours.clone() }));
+            let s = of(&h, &shown, HostThing::Pool);
+            assert_eq!((said(&s), s.behind, s.there), ((Light::Waiting, "Update available", Some("1 account")), true, false));
+        }
+        h.pool = Some(Ok(PoolStands { running: false, accounts: None, ..ours.clone() }));
         let s = of(&h, &shown, HostThing::Pool);
-        assert_eq!((said(&s), s.behind, s.why.as_deref()), ((Light::Down, "Can’t sync", Some("1 account")), true, Some("no route")));
-        h.pool = Some(PoolStands { error: Some("no room".into()), ..Default::default() });
-        let s = of(&h, &shown, HostThing::Pool);
-        assert_eq!((said(&s), s.why.as_deref(), s.can), ((Light::Down, "Couldn’t install", None), Some("no room"), None));
+        assert_eq!((said(&s), s.can), ((Light::Down, "Stopped", None), Some((HostOp::Install, true))));
+        h.pool = Some(Ok(PoolStands { off: true, ..ours }));
+        assert_eq!(said(&of(&h, &shown, HostThing::Pool)), (Light::Off, "Off", Some("2 accounts")));
 
         // The helper: in use (up to date & outdated), for the next connection, taken off while
         // in use, couldn't be put there (the host's words kept), off.

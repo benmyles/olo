@@ -345,6 +345,9 @@ A GPU's encoder takes a 4K screen in about 15 ms a frame, the processor about 11
 A Rex host can have a Token Pool of its own, with these accounts: Claude Code and Codex there go on when this computer is off.
 Rex होस्ट का इन्हीं खातों के साथ अपना Token Pool हो सकता है, जिससे यह कंप्यूटर बंद होने पर भी वहाँ Claude Code और Codex काम करते रहें।
 
+A Token Pool of the host’s own: agents there use its accounts, with this computer off.
+होस्ट का अपना Token Pool: वहाँ के एजेंट उसके खाते इस्तेमाल करते हैं, यह कंप्यूटर बंद हो तब भी।
+
 A WireGuard file (from the server, or wg-quick's) is kept with its keys; its DNS servers are asked alone while it's connected.
 सर्वर या wg-quick की WireGuard फ़ाइल उसकी कुंजियों के साथ सहेजी जाती है। कनेक्ट होने पर सिर्फ़ उसी के DNS सर्वर इस्तेमाल होते हैं।
 
@@ -369,6 +372,9 @@ repo दायरे वाला क्लासिक टोकन या ऐ�
 A code that is surely an agent’s tab’s is put in there, and you’re told; one that isn’t sure is asked about.
 अगर यह तय है कि कोड किस एजेंट टैब का है, तो Olo वहाँ कोड भरकर आपको बताएगा। संदेह होने पर पहले पूछेगा।
 
+A conversation
+एक बातचीत
+
 A copy to a stick or a card goes at the disk’s own pace, so its progress is true and ejecting is quick.
 स्टिक या कार्ड पर कॉपी डिस्क की अपनी गति से चलती है, इसलिए उसकी प्रगति सही दिखती है और निकालना जल्दी होता है।
 
@@ -389,6 +395,9 @@ A finger on the fingerprint sensor can stand for your password. Fingers enrolled
 
 A frame dropped in the last minute
 पिछले मिनट में एक फ़्रेम छूटा
+
+A host isn’t reached over SSH.
+होस्ट तक SSH से पहुँच नहीं है।
 
 A key with no name
 बिना नाम की कुंजी
@@ -435,6 +444,9 @@ A new name for the session “{}”:
 A new name for the tab “{}”:
 टैब “{}” का नया नाम:
 
+A newer Token Pool came with this Olo. Update hands over to it; nothing it’s answering is cut.
+इस Olo के साथ नया Token Pool आया है। अपडेट करने पर काम उसे सौंप दिया जाता है; जिसका जवाब चल रहा है वह नहीं कटता।
+
 A newer version was installed after {} started. Restart it to use the new one.
 {} के शुरू होने के बाद एक नया संस्करण इंस्टॉल हुआ। उसे इस्तेमाल करने के लिए इसे रीस्टार्ट करें।
 
@@ -479,6 +491,9 @@ A setting comes before any [repository].
 
 A small program of Olo’s, put on each host by Olo Rex Client, sends what you type there in order and at once. A host’s own window says whether it has it.
 Olo का एक छोटा प्रोग्राम, जिसे Olo Rex Client हर होस्ट पर रखता है, वहाँ आपकी टाइपिंग को क्रम से और तुरंत भेजता है। होस्ट की अपनी विंडो बताती है कि उसमें यह है या नहीं।
+
+A synced account’s sign-in moves to {}: its Token Pool keeps and renews it from then on, and this computer’s stops using it, because a sign-in can be renewed by one pool only. To use an account here again, sign in here again.
+सिंक किए गए खाते का लॉगिन {} पर चला जाता है: तब से उसका Token Pool उसे रखता और नवीनीकृत करता है, और इस कंप्यूटर का उसे इस्तेमाल करना बंद कर देता है, क्योंकि एक लॉगिन को केवल एक पूल नवीनीकृत कर सकता है। यहाँ खाता फिर इस्तेमाल करने के लिए यहाँ फिर लॉगिन करें।
 
 A terminal job that stays busy for a minute or more is lowered too. Turning this off puts back batch scheduling and idle I/O; the nice value stays until the program ends.
 टर्मिनल में एक मिनट या अधिक समय से व्यस्त काम की प्राथमिकता भी घटती है। इसे बंद करने पर बैच शेड्यूलिंग और निष्क्रिय I/O सामान्य हो जाते हैं। बढ़ा हुआ nice मान प्रोग्राम बंद होने तक रहता है।
@@ -617,6 +632,9 @@ Add
 
 Add Account
 खाता जोड़ें
+
+Add Account…
+खाता जोड़ें…
 
 Add Column After
 इसके बाद कॉलम जोड़ें
@@ -2075,6 +2093,9 @@ Can’t come back as it was: {} and {} more.
 Can’t come back as it was: {}.
 पहले की तरह बहाल नहीं हो सका: {}।
 
+Can’t reach {}
+{} तक नहीं पहुँच सकते
+
 Cap unwritten data in memory
 मेमोरी में बिना लिखे डेटा की सीमा तय करें
 
@@ -2146,6 +2167,9 @@ API ID बदलें…
 
 Change Background…
 पृष्ठभूमि बदलें…
+
+Change Port…
+पोर्ट बदलें…
 
 Change them in Preferences ▸ Keyboard ▸ Shortcuts.
 इन्हें वरीयताएँ ▸ कीबोर्ड ▸ शॉर्टकट में बदलें।
@@ -2317,6 +2341,9 @@ Choose how these alerts look and sound in Notifications.
 Choose how they look and sound in Notifications.
 वे कैसे दिखें और उनकी आवाज़ कैसी हो, यह सूचनाएँ में चुनें।
 
+Choose the accounts of this computer’s Token Pool to sync.
+सिंक करने के लिए इस कंप्यूटर के Token Pool के खाते चुनें।
+
 Choose what to scan:
 स्कैन का दायरा:
 
@@ -2380,11 +2407,17 @@ Claude Code and Codex started in a tab of a group whose tabs are in more than on
 Claude Code’s, Codex’s and Antigravity’s sessions, to resume them there.
 Claude Code, Codex और Antigravity के सत्र, ताकि उन्हें वहाँ फिर शुरू किया जा सके।
 
+Claude Code and Codex sessions on {} show here while they run.
+{} पर चल रहे Claude Code और Codex सत्र यहाँ दिखते हैं।
+
 Claude Code and Codex there go back to their own sign-ins.
 वहाँ Claude Code और Codex अपने निजी लॉगिन पर लौट जाएँगे।
 
 Claude Code and Codex there go back to their own sign-ins. The accounts’ latest sign-ins are copied back here first.
 वहाँ Claude Code और Codex अपने निजी लॉगिन पर लौट जाएँगे। पहले खातों के ताज़ा लॉगिन वापस यहाँ कॉपी किए जाते हैं।
+
+Claude Code and Codex use their own sign-ins while it’s off. Nothing is restarted.
+बंद रहने तक Claude Code और Codex अपने लॉगिन इस्तेमाल करते हैं। कुछ भी रीस्टार्ट नहीं होता।
 
 Clean Up
 साफ़ करें
@@ -2454,6 +2487,12 @@ Cleared
 
 Click
 क्लिक
+
+Click Add Account… to add the Claude Code or Codex sign-in on this computer.
+इस कंप्यूटर का Claude Code या Codex लॉगिन जोड़ने के लिए खाता जोड़ें… पर क्लिक करें।
+
+Click Add Account… to add the Claude Code or Codex sign-in on {}, or Sync from Desktop… to bring accounts from this computer.
+{} का Claude Code या Codex लॉगिन जोड़ने के लिए खाता जोड़ें… पर क्लिक करें, या इस कंप्यूटर से खाते लाने के लिए डेस्कटॉप से सिंक करें… चुनें।
 
 Click Back Up Now to make the first.
 पहला बैकअप लेने के लिए “अभी बैकअप लें” चुनें।
@@ -2974,6 +3013,9 @@ Couldn't search for devices.
 Couldn’t archive it. {}
 संग्रहित नहीं कर सके। {}
 
+Couldn’t ask
+पूछ नहीं सके
+
 Couldn’t ask for emoji
 इमोजी नहीं माँग सके
 
@@ -3103,6 +3145,9 @@ Couldn’t send this account’s changes. {}
 Couldn’t sign out ({}).
 लॉगआउट नहीं कर सके ({})।
 
+Couldn’t start
+शुरू नहीं हो सका
+
 Couldn’t sync this account. {}
 इस खाते को सिंक नहीं कर सके। {}
 
@@ -3114,6 +3159,9 @@ Tailscale बंद नहीं कर सके: {}।
 
 Couldn’t turn on Tailscale: {}.
 Tailscale चालू नहीं कर सके: {}।
+
+Couldn’t update
+अपडेट नहीं हो सका
 
 Couldn’t use sudo as {}
 {} के रूप में sudo इस्तेमाल नहीं कर सके
@@ -3955,6 +4003,9 @@ Edge to edge
 
 Edit
 संपादित करें
+
+Edit Account…
+खाता संपादित करें…
 
 Edit Event…
 कार्यक्रम बदलें…
@@ -5709,6 +5760,9 @@ It couldn’t be reached: {}. Olo keeps trying.
 It couldn’t be read: {}
 पढ़ नहीं सके: {}
 
+It couldn’t be removed: {}
+हटाया नहीं जा सका: {}
+
 It didn’t open: {}.
 खुल नहीं सका: {}।
 
@@ -5781,6 +5835,9 @@ Item
 Its Group to Another Window
 इसका समूह दूसरी विंडो में
 
+Its accounts’ sign-ins are removed with it: to use those accounts again, sign in again.
+उसके खातों के लॉगिन भी साथ हट जाते हैं: उन खातों को फिर इस्तेमाल करने के लिए फिर लॉगिन करें।
+
 Its app password isn’t in the keyring: remove it and add it again.
 इसका ऐप पासवर्ड कीरिंग में नहीं है। खाते को हटाकर फिर जोड़ें।
 
@@ -5831,6 +5888,9 @@ Its release packages are installed: they add its repositories and keys.
 
 Its secret reference, as Passwords’ Copy Secret Reference gives it. Passwords asks once, while it runs, whether Weather may have it.
 Passwords में “गोपनीय मान का संदर्भ कॉपी करें” से मिला संदर्भ दें। Passwords अपने चालू रहने के दौरान एक बार पूछेगा कि Weather को इसकी अनुमति दें या नहीं।
+
+Its service isn’t running, so Claude Code and Codex on {} can’t reach it.
+उसकी सेवा नहीं चल रही, इसलिए {} पर Claude Code और Codex उस तक नहीं पहुँच सकते।
 
 Its service starts with your session: log out and in again, or ask Olo Doctor to start it.
 इसकी सेवा सत्र के साथ शुरू होती है। लॉगआउट करके फिर लॉगिन करें या Olo Doctor से सेवा शुरू करें।
@@ -6046,6 +6106,9 @@ Kept on this computer.
 
 Kept on this computer; made in 1Password once you sync an account.
 इस कंप्यूटर पर रखा गया। खाता सिंक करने पर 1Password में भी बनेगा।
+
+Kept on {}
+{} पर रखा है
 
 Kernel
 कर्नेल
@@ -6719,6 +6782,9 @@ Manage Host…
 Manage Rex Server…
 Rex सर्वर प्रबंधित करें…
 
+Manage its accounts and service in its window. Sync from Desktop… there moves yours over.
+उसके खाते और सेवा उसकी विंडो में प्रबंधित करें। वहाँ डेस्कटॉप से सिंक करें… आपके खाते ले जाता है।
+
 Manage…
 प्रबंधित करें…
 
@@ -7148,6 +7214,9 @@ Move to the scratchpad
 Move to {}
 {} में ले जाएँ
 
+Moved to {}, whose Token Pool keeps this sign-in now. To use the account on {} too, sign in to {} there again, then choose Sign In Again.
+{} पर ले जाया गया, जिसका Token Pool अब यह लॉगिन रखता है। {} पर भी खाता इस्तेमाल करने के लिए वहाँ {} में फिर लॉगिन करें, फिर फिर लॉगिन करें चुनें।
+
 Moved “{}” to the Archive.
 “{}” संग्रह में भेज दिया गया।
 
@@ -7241,6 +7310,9 @@ Needs full access
 Needs git there
 वहाँ git चाहिए
 
+Needs updating
+अपडेट ज़रूरी है
+
 Neither kind of Rex server is in use on {}. Start one of them:
 {} पर किसी भी प्रकार का Rex सर्वर उपयोग में नहीं है। इनमें से एक शुरू करें:
 
@@ -7255,6 +7327,9 @@ NetworkManager नहीं चल रहा है।
 
 Never
 कभी नहीं
+
+Never Use Usage Credits
+उपयोग क्रेडिट कभी इस्तेमाल न करें
 
 Never Warned About
 इनके लिए चेतावनी न दें
@@ -7673,6 +7748,12 @@ No repositories yet.
 No screen recordings yet. Record one with ⌘⇧6.
 अभी कोई स्क्रीन रिकॉर्डिंग नहीं है। ⌘⇧6 से रिकॉर्ड करें।
 
+No sessions
+कोई सत्र नहीं
+
+No sessions running
+कोई सत्र नहीं चल रहा
+
 No space around an auto-tiled window alone
 अकेली टाइल वाली विंडो के चारों ओर जगह न छोड़ें
 
@@ -7886,6 +7967,12 @@ Not known
 Not on the path
 PATH में नहीं
 
+Not on {}
+{} पर नहीं है
+
+Not on {} yet
+अभी {} पर नहीं है
+
 Not paired
 पेयर नहीं है
 
@@ -8045,6 +8132,9 @@ Nothing to do.
 Nothing to rename.
 नाम बदलने के लिए कुछ नहीं।
 
+Nothing to show while the service isn’t running.
+सेवा न चल रही हो तो दिखाने को कुछ नहीं।
+
 Nothing to show yet
 अभी दिखाने के लिए कुछ नहीं
 
@@ -8059,6 +8149,9 @@ Nothing was changed on {}.
 
 Nothing was cleared
 कुछ भी साफ़ नहीं किया गया
+
+Nothing was synced to {}.
+{} के साथ कुछ सिंक नहीं हुआ।
 
 Notification
 सूचना
@@ -8230,6 +8323,12 @@ Olo Rex Client: एजेंट और सत्र
 
 Olo doesn’t have {} app on this computer: give its client’s ID and secret (Google Cloud ▸ its Olo project ▸ Clients), or Cancel and Add a Google Account… to have the agent do it.
 इस कंप्यूटर पर {} का Olo ऐप नहीं है। Google Cloud ▸ इसका Olo प्रोजेक्ट ▸ Clients से क्लाइंट ID और सीक्रेट दें, या रद्द करके “Google खाता जोड़ें…” चुनें ताकि एजेंट सेट करे।
+
+Olo has no Token Pool for that host.
+Olo के पास उस होस्ट के लिए Token Pool नहीं है।
+
+Olo has no Token Pool for {}.
+Olo के पास {} के लिए Token Pool नहीं है।
 
 Olo has no releases yet.
 Olo का अभी कोई संस्करण नहीं है।
@@ -8633,6 +8732,9 @@ Opening the backup in {}
 Opening the backup…
 बैकअप खुल रहा है…
 
+Opening the pool’s accounts…
+पूल के खाते खोले जा रहे हैं…
+
 Opening…
 खुल रहा है…
 
@@ -8683,6 +8785,9 @@ Other workspaces’ applications start collapsed
 
 Other…
 अन्य…
+
+Out of date on {}
+{} पर पुराना है
 
 Out of memory:
 मेमोरी खत्म होने पर:
@@ -8978,6 +9083,9 @@ Paste Password…
 Paste as Attachment
 अटैचमेंट के रूप में पेस्ट करें
 
+Paste into Folder
+फ़ोल्डर में पेस्ट करें
+
 Paste the key
 कुंजी पेस्ट करें
 
@@ -9147,6 +9255,9 @@ Pool
 
 Port
 पोर्ट
+
+Port {} is in use by another app.
+पोर्ट {} किसी और ऐप के इस्तेमाल में है।
 
 Port {} isn’t forwarded from {} any more
 पोर्ट {} अब {} से फ़ॉरवर्ड नहीं होता
@@ -9586,6 +9697,9 @@ Reading the packages…
 Reading the updates…
 अपडेट पढ़ रहे हैं…
 
+Reading this computer’s accounts…
+इस कंप्यूटर के खाते पढ़े जा रहे हैं…
+
 Reading your logins in Passwords…
 Passwords से आपके लॉगिन पढ़ रहे हैं…
 
@@ -9616,6 +9730,9 @@ Receiver
 Recent Folders
 हाल के फ़ोल्डर
 
+Recent Requests
+हाल के अनुरोध
+
 Recommended
 सुझाया गया
 
@@ -9624,6 +9741,9 @@ Recommended by another package
 
 Recommended for it
 इसके लिए सुझाव
+
+Reconnect Local Clients
+लोकल क्लाइंट फिर जोड़ें
 
 Reconnecting (try {})…
 फिर जुड़ रहे हैं (कोशिश {})…
@@ -9724,6 +9844,9 @@ Refining Olo's model on {} touches…
 Refresh
 ताज़ा करें
 
+Refresh Quota
+कोटा रीफ़्रेश करें
+
 Refresh rate:
 रिफ़्रेश दर:
 
@@ -9814,6 +9937,9 @@ Remove Tab
 Remove Tab from Group
 समूह से टैब हटाएँ
 
+Remove Token Pool from {}? Its service stops, and Claude Code and Codex there go back to their own sign-ins.
+{} से Token Pool हटाएँ? उसकी सेवा रुक जाती है, और वहाँ Claude Code और Codex अपने लॉगिन पर लौट जाते हैं।
+
 Remove Worktree…
 वर्कट्री हटाएँ…
 
@@ -9822,6 +9948,9 @@ Remove from Group
 
 Remove from Pool…
 पूल से हटाएँ…
+
+Remove from {}…
+{} से हटाएँ…
 
 Remove it from the pool? Its sign-in here is deleted; the account itself isn’t touched.
 पूल से हटाएँ? यहाँ की लॉगिन जानकारी मिट जाएगी, खाता बना रहेगा।
@@ -9943,6 +10072,9 @@ Repositories
 Repository
 सॉफ़्टवेयर स्रोत
 
+Requests per Minute
+प्रति मिनट अनुरोध
+
 Rescan
 फिर स्कैन करें
 
@@ -10003,6 +10135,9 @@ Rest your palms
 Restart
 रीस्टार्ट करें
 
+Restart Codex Service
+Codex सेवा रीस्टार्ट करें
+
 Restart Immediately
 तुरंत रीस्टार्ट करें
 
@@ -10030,11 +10165,17 @@ Restart to update
 Restart, Asking First
 पहले पूछकर रीस्टार्ट करें
 
+Restarted Codex service (pid {}).
+Codex सेवा रीस्टार्ट हुई (pid {})।
+
 Restarting or stopping it ends every session.
 इसे रीस्टार्ट करने या रोकने से सभी सत्र समाप्त हो जाते हैं।
 
 Restarting or stopping it leaves open sessions running.
 इसे रीस्टार्ट करने या रोकने पर खुले सत्र चलते रहते हैं।
+
+Restarting…
+रीस्टार्ट हो रहा है…
 
 Restart…
 रीस्टार्ट करें…
@@ -10227,6 +10368,9 @@ Running
 
 Running Rex’s installer as {}
 {} के रूप में Rex का इंस्टॉलर चल रहा है
+
+Running Sessions
+चल रहे सत्र
 
 Running for {}
 {} से चल रहा है
@@ -10656,6 +10800,9 @@ Service
 Service Order
 सेवाओं का क्रम
 
+Service bypassing pool · restart recommended
+सेवा पूल को छोड़कर जा रही है · रीस्टार्ट की सलाह है
+
 Services
 सेवाएँ
 
@@ -11049,6 +11196,9 @@ Sign in to other hosts with your SSH keys
 Sign in to {} as “{}” with your passkey?
 अपनी पासकी से {0} में “{1}” बनकर लॉगिन करें?
 
+Sign in to {} on {} as this account first: this takes that sign-in.
+पहले {} में ({} पर) इस खाते से लॉगिन करें: वही लॉगिन लिया जाता है।
+
 Sign in to {} with which passkey?
 {} में लॉगिन के लिए कौन-सी पासकी इस्तेमाल करें?
 
@@ -11066,6 +11216,9 @@ Signed in as {} ({}).
 
 Signed in as {}.
 {} के रूप में लॉगिन है।
+
+Signed out here
+यहाँ लॉगआउट है
 
 Signing in as {} with a key from Olo Passwords
 Olo Passwords की कुंजी से {} के रूप में लॉगिन हो रहा है
@@ -11312,6 +11465,9 @@ Start with To Do and Doing
 
 Started
 शुरू हुआ
+
+Started before pool settings changed · restart recommended
+पूल सेटिंग बदलने से पहले शुरू हुआ · रीस्टार्ट की सलाह है
 
 Started {n} hours ago
 one: {n} घंटे पहले शुरू हुआ
@@ -11590,6 +11746,24 @@ Sync Contacts
 
 Sync Now
 अभी सिंक करें
+
+Sync accounts to {}
+{} के साथ खाते सिंक करें
+
+Sync from Desktop
+डेस्कटॉप से सिंक करें
+
+Sync from Desktop…
+डेस्कटॉप से सिंक करें…
+
+Sync {} Accounts
+{} खाते सिंक करें
+
+Synced to {}, whose Token Pool keeps this sign-in now. To use the account here too, sign in to {} on this computer again, then choose Sign In Again.
+{} के साथ सिंक किया गया, जिसका Token Pool अब यह लॉगिन रखता है। यहाँ भी खाता इस्तेमाल करने के लिए इस कंप्यूटर पर {} में फिर लॉगिन करें, फिर फिर लॉगिन करें चुनें।
+
+Synced to {}.
+{} के साथ सिंक हुआ।
 
 Syncing with 1Password…
 1Password से सिंक हो रहा है…
@@ -11912,11 +12086,38 @@ Rex सर्वर जुड़ा नहीं है।
 The Theme’s Own
 थीम का अपना
 
+The Token Pool couldn’t be put there: {}
+Token Pool वहाँ नहीं रखा जा सका: {}
+
 The Token Pool no longer supports Antigravity
 Token Pool अब Antigravity का समर्थन नहीं करता
 
 The Token Pool running on this computer is older: upgrade it first.
 इस कंप्यूटर पर चल रहा Token Pool पुराना है: पहले उसे अपग्रेड करें।
+
+The Token Pool there answered more than an answer is.
+वहाँ के Token Pool ने जवाब की सीमा से ज़्यादा भेजा।
+
+The Token Pool there answered something else.
+वहाँ के Token Pool ने कुछ और जवाब दिया।
+
+The Token Pool there didn’t answer.
+वहाँ के Token Pool ने जवाब नहीं दिया।
+
+The Token Pool’s accounts are in {}’s Token Pool now.
+Token Pool के खाते अब {} के Token Pool में हैं।
+
+The Token Pool’s accounts are still on {} ({}). Open {}’s Token Pool there to use them, or sign in again on {}.
+Token Pool के खाते अब भी {} पर हैं ({})। उन्हें इस्तेमाल करने के लिए वहाँ {} का Token Pool खोलें, या {} पर फिर लॉगिन करें।
+
+The Token Pool’s accounts are still on {}: both hosts must be in Olo Rex Client to bring them back.
+Token Pool के खाते अब भी {} पर हैं: उन्हें वापस लाने के लिए दोनों होस्ट Olo Rex Client में होने चाहिए।
+
+The Token Pool’s accounts couldn’t be moved
+Token Pool के खाते नहीं ले जाए जा सके
+
+The Token Pool’s service couldn’t be started there: {}
+वहाँ Token Pool की सेवा शुरू नहीं हो सकी: {}
 
 The VPN couldn't be saved.
 VPN सहेज नहीं सके।
@@ -11932,6 +12133,12 @@ The account couldn’t be saved ({}).
 
 The accounts file couldn’t be read.
 खातों की फ़ाइल नहीं पढ़ सके।
+
+The accounts in {}’s Token Pool move to {}’s.
+{} के Token Pool के खाते {} के Token Pool में जाते हैं।
+
+The accounts were sent, but {} didn’t confirm it has them ({}). Sync them again: nothing is lost.
+खाते भेज दिए गए, पर {} ने पुष्टि नहीं की कि वे उसके पास हैं ({})। उन्हें फिर सिंक करें: कुछ नहीं खोता।
 
 The accounts’ latest sign-ins are copied back here first.
 पहले खातों के ताज़ा लॉगिन वापस यहाँ कॉपी किए जाते हैं।
@@ -12479,6 +12686,9 @@ This Computer
 This Computer's Microphones
 इस कंप्यूटर के माइक्रोफ़ोन
 
+This Computer’s
+इस कंप्यूटर का
+
 This Host’s Permissions…
 इस होस्ट की अनुमतियाँ…
 
@@ -12535,6 +12745,9 @@ This computer runs Fedora {}.
 
 This computer's sensor sees when someone is in front of it.
 कंप्यूटर का सेंसर पहचानता है कि कोई इसके सामने है या नहीं।
+
+This computer’s Token Pool has no accounts to sync. Add them in Token Pool first.
+इस कंप्यूटर के Token Pool में सिंक करने के लिए कोई खाता नहीं है। पहले उन्हें Token Pool में जोड़ें।
 
 This computer’s git doesn’t say who you are.
 इस कंप्यूटर के git में आपकी पहचान दर्ज नहीं है।
@@ -12770,11 +12983,26 @@ Today {}
 Token Pool
 Token Pool
 
+Token Pool Service
+Token Pool सेवा
+
 Token Pool answered something else.
 Token Pool ने कुछ और जवाब दिया।
 
 Token Pool asks {} to wait until one resets.
 एक कोटा रीसेट होने तक Token Pool ने {} को रुकने को कहा है।
+
+Token Pool couldn’t start again just now; it is still running.
+Token Pool अभी रीस्टार्ट नहीं हो सका; यह अब भी चल रहा है।
+
+Token Pool gave nothing to sync.
+Token Pool ने सिंक करने को कुछ नहीं दिया।
+
+Token Pool is off: clients use their own sign-ins from their next request.
+Token Pool बंद है: क्लाइंट अगले अनुरोध से अपने लॉगिन इस्तेमाल करते हैं।
+
+Token Pool is on.
+Token Pool चालू है।
 
 Token Pool isn't running: its quotas are listed once it is.
 Token Pool नहीं चल रहा। शुरू होने पर उसके कोटा दिखेंगे।
@@ -12785,11 +13013,20 @@ Token Pool isn’t running on this computer
 Token Pool isn’t running on this computer.
 इस कंप्यूटर पर Token Pool नहीं चल रहा।
 
+Token Pool isn’t running on this computer. Open it, then try again.
+इस कंप्यूटर पर Token Pool नहीं चल रहा। उसे खोलें, फिर दोबारा कोशिश करें।
+
+Token Pool on {}
+{} पर Token Pool
+
 Token Pool · {} · {}
 Token Pool · {} · {}
 
 Token Pool: its accounts came in paused. Turn them on here once the other computer's pool no longer uses them: each sign-in renews itself, and two computers renewing one sign each other out.
 Token Pool: आयात किए खाते अभी रुके हैं। जब दूसरे कंप्यूटर का पूल उन्हें इस्तेमाल करना बंद कर दे, तब यहाँ चालू करें। हर लॉगिन अपने आप नवीनीकृत होता है। दो कंप्यूटर एक ही लॉगिन नवीनीकृत करें तो एक-दूसरे को लॉगआउट कर देते हैं।
+
+Token Pool’s service started again; what it had under way finishes first.
+Token Pool की सेवा फिर शुरू हुई; जो चल रहा था वह पहले पूरा होता है।
 
 Token Pool…
 Token Pool…
@@ -13265,8 +13502,14 @@ Update These {}…
 Update asks Rex’s repository for a newer version, and installs it if there is one.
 “अपडेट” Rex की रिपॉज़िटरी से नया संस्करण पूछता है और उपलब्ध होने पर उसे इंस्टॉल करता है।
 
+Update available
+अपडेट उपलब्ध है
+
 Update every:
 अपडेट का अंतराल:
+
+Update hands over to the new one: nothing it’s answering is cut.
+अपडेट काम नए को सौंप देता है: जिसका जवाब चल रहा है वह नहीं कटता।
 
 Update installs it, with Rex’s installer.
 “अपडेट” इसे Rex के इंस्टॉलर से इंस्टॉल करता है।
@@ -13396,6 +13639,9 @@ Use the Usual Order
 
 Use the kyber I/O scheduler on NVMe drives
 NVMe ड्राइव पर kyber I/O शेड्यूलर उपयोग करें
+
+Use the pool
+पूल इस्तेमाल करें
 
 Use this account
 यह खाता इस्तेमाल करें
@@ -14450,6 +14696,9 @@ auto approving
 auto approving (Yes after {} s; {} answered)
 अपने आप मंज़ूरी ({} सेकंड बाद हाँ; {} जवाब दिए)
 
+awake: its driver doesn’t power it down when idle
+चालू: इसका ड्राइवर निष्क्रिय रहने पर इसे बंद नहीं करता
+
 backing up
 बैकअप जारी
 
@@ -15041,6 +15290,9 @@ signed in, 1 calendar
 signed in, {} calendars
 लॉगिन है, {} कैलेंडर
 
+since {}
+{} से
+
 slots of the pool in use
 पूल के इस्तेमाल में स्लॉट
 
@@ -15348,6 +15600,14 @@ other: कैलेंडर में {n} और देखें…
 one: {n} SSH कुंजी
 other: {n} SSH कुंजियाँ
 
+{n} accounts added.
+one: {n} खाता जोड़ा गया।
+other: {n} खाते जोड़े गए।
+
+{n} accounts updated.
+one: {n} खाता अपडेट हुआ।
+other: {n} खाते अपडेट हुए।
+
 {n} agent screens are running. Click to watch them.
 one: {n} एजेंट स्क्रीन चल रही है। देखने के लिए क्लिक करें।
 other: {n} एजेंट स्क्रीन चल रही हैं। देखने के लिए क्लिक करें।
@@ -15580,6 +15840,10 @@ other: {n} आइटम ऐप में लंबित हैं
 one: {n} हफ़्ता
 other: {n} हफ़्ते
 
+{n} were already there.
+one: {n} पहले से वहाँ था।
+other: {n} पहले से वहाँ थे।
+
 {}  ·  Set up with nothing
 {}  ·  कोई सेटअप कमांड नहीं
 
@@ -15769,6 +16033,12 @@ other: {n} हफ़्ते
 {} couldn’t be unpacked.
 {} खोला नहीं जा सका।
 
+{} couldn’t take the accounts ({}). Nothing was moved.
+{} खाते नहीं ले सका ({})। कुछ नहीं ले जाया गया।
+
+{} couldn’t take the accounts ({}). They’re still marked as given: sync them again.
+{} खाते नहीं ले सका ({})। वे अब भी दिए गए के रूप में चिह्नित हैं: उन्हें फिर सिंक करें।
+
 {} d
 {} दिन
 
@@ -15847,6 +16117,9 @@ other: {n} हफ़्ते
 {} h {} min
 {} घंटे {} मिनट
 
+{} has no Token Pool of its own yet. Install puts one there; its accounts are its own.
+{} के पास अभी अपना Token Pool नहीं है। इंस्टॉल करने पर वहाँ एक रखा जाता है; उसके खाते उसके अपने होते हैं।
+
 {} hasn’t answered for over a minute
 {} ने एक मिनट से अधिक समय से जवाब नहीं दिया
 
@@ -15903,6 +16176,9 @@ Passwords में {} से इसे Passwords लॉक होने तक 
 
 {} is back
 {} फिर उपलब्ध है
+
+{} is back to its own sign-in from its next request.
+{} अगले अनुरोध से फिर अपना लॉगिन इस्तेमाल करता है।
 
 {} is being installed ({}, {}%). Olo switches to it when it's done: your windows stay open.
 {} इंस्टॉल हो रहा है ({}, {}%)। पूरा होते ही Olo नए संस्करण पर जाएगा। विंडो खुली रहेंगी।
@@ -15990,6 +16266,9 @@ Passwords में {} से इसे Passwords लॉक होने तक 
 
 {} least, {} now
 न्यूनतम {}, अभी {}
+
+{} left the pool.
+{} पूल से निकल गया।
 
 {} likely from {}
 {1} से {0} की संभावना
@@ -16159,6 +16438,9 @@ Olo के {1} संदेशों में से {0} अभी {2} मे�
 {} right first
 पहला सुझाव {} सही
 
+{} running
+{} चल रहे हैं
+
 {} s
 {} s
 
@@ -16233,6 +16515,9 @@ Olo के {1} संदेशों में से {0} अभी {2} मे�
 
 {} updates selected
 {} अपडेट चुने गए
+
+{} uses the pool from its next request.
+{} अगले अनुरोध से पूल इस्तेमाल करता है।
 
 {} waiting in {}
 {1} में {0} लंबित
@@ -16504,11 +16789,20 @@ Tailscale पर, {}
 {}–{}% performance range
 {}–{}% प्रदर्शन सीमा
 
+{}’s Token Pool is from an older Olo. Update it to see and manage it here.
+{} का Token Pool पुराने Olo का है। उसे यहाँ देखने और प्रबंधित करने के लिए अपडेट करें।
+
+{}’s Token Pool is from an older Olo. Update it to see and manage it here: its accounts stay, and nothing it’s answering is cut.
+{} का Token Pool पुराने Olo का है। उसे यहाँ देखने और प्रबंधित करने के लिए अपडेट करें: उसके खाते बने रहते हैं, और जिसका जवाब चल रहा है वह नहीं कटता।
+
 {}’s data centre
 {} का डेटा सेंटर
 
 {}’s package manager checked Rex’s repository when this window opened.
 यह विंडो खुलते समय {} के पैकेज प्रबंधक ने Rex की रिपॉज़िटरी जाँची।
+
+{}’s quota was reset.
+{} का कोटा रीसेट हुआ।
 
 {}″ ({} × {} mm), {} pixels per inch
 {} इंच ({} × {} mm), {} पिक्सेल प्रति इंच

@@ -1030,8 +1030,66 @@ impl Sandbox {
 
 impl Drop for Sandbox {
     fn drop(&mut self) {
+        // (What the client left running apart from itself, first: it runs
+        // out of this folder.)
+        end_under(&self.dir, &[]);
         let _ = std::fs::remove_dir_all(&self.dir);
     }
+}
+
+/// The processes of this account's that run out of `dir`: their program
+/// in it, or their environment naming a place in it (a capture's sandbox
+/// is its client's home), less those of the folders in `except`. Never
+/// this process.
+fn running_under(dir: &Path, except: &[PathBuf]) -> Vec<i32> {
+    use std::os::unix::ffi::OsStrExt as _;
+    let within = |path: &Path| path.starts_with(dir) && !except.iter().any(|kept| path.starts_with(kept));
+    let me = std::process::id() as i32;
+    let mut found = Vec::new();
+    for entry in std::fs::read_dir("/proc").into_iter().flatten().flatten() {
+        let Some(pid) = entry.file_name().to_str().and_then(|n| n.parse::<i32>().ok()).filter(|pid| *pid > 1 && *pid != me) else { continue };
+        let by_program = std::fs::read_link(entry.path().join("exe")).is_ok_and(|exe| within(&exe));
+        // (Another account's can't be read, and isn't ours to end.)
+        let by_environment = || {
+            std::fs::read(entry.path().join("environ")).is_ok_and(|env| {
+                env.split(|b| *b == 0).filter_map(|var| var.iter().position(|b| *b == b'=').map(|at| &var[at + 1..])).any(|value| within(Path::new(std::ffi::OsStr::from_bytes(value))))
+            })
+        };
+        if by_program || by_environment() {
+            found.push(pid);
+        }
+    }
+    found
+}
+
+/// Everything still running out of `dir` ended ([`running_under`]):
+/// asked to, then killed 400 ms on if it hasn't. A client's group ending
+/// (`end_group`) never reached what it started in a session of its own:
+/// Codex's `app-server` step starts its managed daemon, which makes one,
+/// and each capture left a daemon and its pid loop running under the
+/// pool for good (five under a host's pool, 1.4 GB, 2026-12-01). How many
+/// it found.
+fn end_under(dir: &Path, except: &[PathBuf]) -> usize {
+    let found = running_under(dir, except);
+    if found.is_empty() {
+        return 0;
+    }
+    // (Each by its start too: an id given to another process meanwhile
+    // is never signalled.)
+    let began: Vec<(i32, Option<u64>)> = found.iter().map(|pid| (*pid, crate::drain::started(*pid))).collect();
+    let signal = |signal: libc::c_int| {
+        for (pid, start) in &began {
+            if start.is_some() && crate::drain::started(*pid) == *start {
+                // SAFETY: a signal to a process of this account's, found
+                // running out of a capture's own folder.
+                unsafe { libc::kill(*pid, signal) };
+            }
+        }
+    };
+    signal(libc::SIGTERM);
+    std::thread::sleep(Duration::from_millis(400));
+    signal(libc::SIGKILL);
+    found.len()
 }
 
 /// Sandboxes a capture left when it was killed (an access token in
@@ -1051,20 +1109,27 @@ fn sweep_where(own_too: bool) {
     let base = olo_xdg::cache_dir().join("pool-capture");
     let Ok(old) = std::fs::read_dir(&base) else { return };
     let me = std::process::id() as i32;
+    let mut live = Vec::new();
     for e in old.flatten() {
         // (One being made has no owner yet: left alone its first ten
         // minutes.)
         if !e.path().join("owner").exists() && e.metadata().and_then(|m| m.modified()).is_ok_and(|t| t.elapsed().is_ok_and(|d| d < Duration::from_secs(600))) {
+            live.push(e.path());
             continue;
         }
         let owner = std::fs::read_to_string(e.path().join("owner")).unwrap_or_default();
         let mut owner = owner.split_whitespace().map(|n| n.parse::<u64>().ok());
         let (pid, started) = (owner.next().flatten(), owner.next().flatten());
         let alive = pid.and_then(|p| i32::try_from(p).ok()).is_some_and(|pid| pid != 0 && !(own_too && pid == me) && crate::drain::started(pid).is_some_and(|now| started.is_none_or(|s| s == now)));
-        if !alive {
+        if alive {
+            live.push(e.path());
+        } else {
             let _ = std::fs::remove_dir_all(e.path());
         }
     }
+    // (And what dead captures left running, their folders gone or not:
+    // everything out of a sandbox that no live capture owns.)
+    end_under(&base, &live);
 }
 
 fn write_secret(p: &Path, text: &str) -> Result<(), String> {
@@ -1996,6 +2061,50 @@ pub fn follow(shared: Arc<crate::gateway::Shared>, initial_delay: Duration) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// What a capture's client started in a session of its own (Codex's
+    /// managed daemon: the client's group ending never reaches it) ends
+    /// with the capture, and nothing else does: not a process of another
+    /// capture's folder, nor one that has nothing to do with captures.
+    /// (Left running, each capture cost a daemon for good: five under a
+    /// host's pool, 1.4 GB.)
+    #[test]
+    fn what_a_client_left_running_ends_with_its_capture() {
+        use std::os::unix::process::CommandExt as _;
+        let dir = tempfile::Builder::new().prefix("olo-pool-capture-left-").tempdir_in("/var/tmp").unwrap();
+        let (ours, theirs) = (dir.path().join("ours"), dir.path().join("theirs"));
+        let apart = |home: &Path| {
+            let mut c = std::process::Command::new("/usr/bin/sleep");
+            c.arg("600").env_clear().env("HOME", home.join("home")).stdin(std::process::Stdio::null());
+            // SAFETY: setsid alone, in the child before exec.
+            unsafe { c.pre_exec(|| if libc::setsid() < 0 { Err(std::io::Error::last_os_error()) } else { Ok(()) }) };
+            c.spawn().unwrap()
+        };
+        let (mut left, mut another, mut unrelated) = (apart(&ours), apart(&theirs), apart(Path::new("/var/tmp/olo-pool-nothing-of-a-capture")));
+        let ended = |child: &mut std::process::Child| {
+            let until = Instant::now() + Duration::from_secs(5);
+            while Instant::now() < until {
+                if child.try_wait().unwrap().is_some() {
+                    return true;
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            false
+        };
+        drop(Sandbox { dir: ours });
+        let (gone, kept, other) = (ended(&mut left), another.try_wait().unwrap().is_none(), unrelated.try_wait().unwrap().is_none());
+        // (A dead capture's, swept: what no live capture owns.)
+        end_under(dir.path(), &[]);
+        let swept = ended(&mut another);
+        let still = unrelated.try_wait().unwrap().is_none();
+        for child in [&mut left, &mut another, &mut unrelated] {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+        assert!(gone, "what ran out of the capture's folder was left running");
+        assert!(kept && other, "a process of another folder was ended with it");
+        assert!(swept && still, "the sweep ended the wrong ones");
+    }
 
     /// A sandboxed agy is given a bus that isn't there, in its sandbox:
     /// never an empty address (the session's bus to agy, and its keyring's

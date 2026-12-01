@@ -1016,7 +1016,7 @@ impl FolderWin {
     }
 
     /// The menus' and the views' items as the window shows them now.
-    pub fn item_menu(&self) -> Menu {
+    pub fn item_menu(&self, can_paste: bool) -> Menu {
         let one = self.current().1.selected.len() == 1;
         let dir = self.current_dir();
         let remote = fs::is_remote(&dir);
@@ -1066,7 +1066,7 @@ impl FolderWin {
         }
 
         // Group 4: Clipboard.
-        menu = menu.separator().item("Cut", "cut").key("x").item("Copy", "copy").key("c").separator();
+        menu = clipboard_items(menu.separator(), &selected, &dir, can_paste && !in_trash).separator();
 
         // Group 5: Remove / Restore.
         if remote {
@@ -1319,7 +1319,7 @@ impl FolderWin {
     /// folder's.
     pub fn context_menu(&self, on_item: bool, at: Point<Pixels>, cx: &mut Cx<Self>) {
         let can_paste = crate::can_paste();
-        let menu = if on_item { self.item_menu() } else { self.background_menu(can_paste) };
+        let menu = if on_item { self.item_menu(can_paste) } else { self.background_menu(can_paste) };
         let me = cx.view_ref();
         menu::context_menu(cx, menu, at, move |cmd, cx| {
             let cmd = cmd.to_owned();
@@ -2907,7 +2907,10 @@ impl FolderWin {
                     crate::copy_clip(olo_kit_base::clipboard::files(&selected, cmd == "cut"));
                 }
             }
-            "paste" => {
+            // (Into the folder showing; or, from a folder's own menu, into
+            // that folder: `paste_place`.)
+            "paste" | "paste-into" => {
+                let dir = if cmd == "paste-into" { paste_place(&entries, &dir).0 } else { dir };
                 let to = cx.messenger();
                 olo_kit::clipboard::paste_as(crate::PASTEABLE.iter().map(|s| s.to_string()).collect(), move |found| {
                     to.send(FolderMsg::Pasted(dir, found));
@@ -3620,6 +3623,27 @@ enum ParentAction {
     AtRoot,
 }
 
+/// Where Paste in the items' menu puts what's pasted, and whether that is
+/// the one folder chosen ("Paste into Folder") rather than the folder
+/// showing ("Paste", as that folder's own menu has it). (Ben, 2026-12-01:
+/// files copied on a host, then a folder right-clicked to take them: "no
+/// paste in the context menu for a folder". The items' menu had Cut and
+/// Copy alone.)
+fn paste_place(selected: &[Entry], showing: &Path) -> (PathBuf, bool) {
+    match selected {
+        [one] if one.is_dir && !one.broken => (one.path.clone(), true),
+        _ => (showing.to_path_buf(), false),
+    }
+}
+
+/// The items' menu's Cut, Copy and Paste, after `menu`: Paste dimmed with
+/// nothing to paste, or where nothing can be put (`can_paste`).
+fn clipboard_items(menu: Menu, selected: &[Entry], showing: &Path, can_paste: bool) -> Menu {
+    let menu = menu.item("Cut", "cut").key("x").item("Copy", "copy").key("c");
+    let menu = if paste_place(selected, showing).1 { menu.item("Paste into Folder", "paste-into") } else { menu.item("Paste", "paste").key("v") };
+    menu.enabled(can_paste)
+}
+
 fn plan_parent(view: ViewMode, root: &Path, deepest_pane: Option<&Path>) -> ParentAction {
     if view == ViewMode::Columns {
         if deepest_pane.is_some() {
@@ -3896,6 +3920,27 @@ mod tests {
         assert_eq!(resolve_address_input("sub", local), Some(PathBuf::from("/var/tmp/sub")));
         assert_eq!(resolve_address_input("\"report \"", local), Some(PathBuf::from("/var/tmp/report ")));
         assert_eq!(resolve_address_input("rex://dev-box/home/dev", local), Some(PathBuf::from("rex://dev-box/home/dev")));
+    }
+
+    /// A folder's own menu pastes into that folder, a file's (or several
+    /// items') into the folder showing, and neither with nothing to paste
+    /// (Ben, 2026-12-01: "no paste in the context menu for a folder").
+    #[test]
+    fn a_folders_menu_pastes_into_it() {
+        use super::{clipboard_items, paste_place};
+        let dir = crate::fs::tests::fresh_test_dir("olo-tracker-paste-into");
+        std::fs::create_dir(dir.join("Pictures")).unwrap();
+        std::fs::write(dir.join("notes.txt"), "x").unwrap();
+        let (folder, file) = (crate::fs::entry(&dir.join("Pictures")).unwrap(), crate::fs::entry(&dir.join("notes.txt")).unwrap());
+        assert_eq!(paste_place(std::slice::from_ref(&folder), &dir), (dir.join("Pictures"), true));
+        assert_eq!(paste_place(std::slice::from_ref(&file), &dir), (dir.clone(), false));
+        assert_eq!(paste_place(&[folder.clone(), file.clone()], &dir), (dir.clone(), false));
+        let menu = |selected: &[crate::fs::Entry], can| clipboard_items(olo_kit::menu::Menu::new(""), selected, &dir, can);
+        let of_folder = menu(std::slice::from_ref(&folder), true);
+        assert!(of_folder.find_action("paste-into").is_some_and(|a| a.enabled) && of_folder.find_action("paste").is_none(), "a folder's menu has no Paste into Folder");
+        assert!(menu(std::slice::from_ref(&file), true).find_action("paste").is_some_and(|a| a.enabled), "a file's menu has no Paste");
+        assert!(menu(std::slice::from_ref(&folder), false).find_action("paste-into").is_some_and(|a| !a.enabled), "offered with nothing to paste");
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]

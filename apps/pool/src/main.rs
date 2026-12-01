@@ -6,24 +6,23 @@
 //! account out of quota waits for its reset while the next serves.
 //!
 //! The session runs it in the background (`--service`); the window shows
-//! the gateway, which clients use it, and each account's quota, usage
-//! and state, live, and adds accounts: this computer's own sign-in, or a
-//! separate one made in Terminal by the client's own sign-in. Sign-ins
-//! are kept sealed in `pool.vault`. `--status` (`--json`) tells agents
-//! the same, without the sign-ins. Its Clients window (`clients_window`)
-//! shows the pool's activity over time and what of Claude Code's and
-//! Codex's is running, with Codex's service and its Restart;
-//! `--clients` (`--json`) and `--restart-codex-service` are the same for
-//! agents. A client turned off is paused, still pointed at the proxy,
+//! each account's quota, usage and state, live, and adds accounts (the
+//! sign-in `claude` or `codex` has on this computer), the pool's activity
+//! over time, and its service: how it stands, its switch (off: every
+//! client passed through on its own sign-in) and its restart, which
+//! clients use it and what of theirs is running, with Codex's service
+//! and its Restart. Sign-ins are kept sealed in `pool.vault`. `--status`
+//! (`--json`) tells agents the same, without the sign-ins; `--clients`
+//! (`--json`), `--restart-codex-service`, `--on`, `--off` and `--restart`
+//! are the window's commands for agents. The pool is this computer's
+//! alone: a Rex host has one of its own (`olo-pool-host`), shown and
+//! managed in Olo Rex Client, which is also what moves accounts to it
+//! (Sync from Desktop, over this pool's socket: `olo_token_pool::host`). A client turned off is paused, still pointed at the proxy,
 //! which passes its requests through (`--put-back` takes it off). A new
 //! olo-pool installed takes over at once in a copy of its own, while this
 //! one finishes what it has under way (`ui::hand_over`,
 //! `olo_token_pool::drain`), and the pid olo-session follows stays as
 //! the keeper (`keeper`).
-
-mod aggregate;
-mod host_builds;
-mod ui;
 
 use std::{
     io::{Read, Write},
@@ -31,6 +30,7 @@ use std::{
 };
 
 use olo_kit::instance;
+use olo_pool_ui::{APP_ID, aggregate, clock, span, tokens, ui};
 use olo_token_pool::{
     clients, codex_daemon,
     gateway::{self, Shared},
@@ -39,125 +39,53 @@ use olo_token_pool::{
 };
 use serde_json::Value;
 
-const APP_ID: &str = "olo.pool";
-/// What the pool serves, in the order the app shows it.
-const PROVIDERS: [Provider; 2] = Provider::SERVED;
-
-fn client_index(p: Provider) -> usize {
-    PROVIDERS.iter().position(|&q| q == p).unwrap_or(0)
-}
-
-/// "14:05", or "Tue 14:05" beyond today.
-fn clock(t: i64) -> String {
-    use chrono::{Local, TimeZone};
-    let Some(at) = Local.timestamp_opt(t, 0).single() else { return String::new() };
-    if at.date_naive() == Local::now().date_naive() { at.format("%H:%M").to_string() } else { at.format("%a %H:%M").to_string() }
-}
-
-/// "2h 10m", "3d 4h", "45s".
-fn span(secs: i64) -> String {
-    let s = secs.max(0);
-    match s {
-        0..60 => format!("{s}s"),
-        60..3600 => format!("{}m", s / 60),
-        3600..86_400 => format!("{}h {}m", s / 3600, s % 3600 / 60),
-        _ => format!("{}d {}h", s / 86_400, s % 86_400 / 3600),
-    }
-}
-
-/// "340k", "1.2M".
-fn tokens(n: u64) -> String {
-    match n {
-        0..1000 => n.to_string(),
-        1000..1_000_000 => format!("{}k", n / 1000),
-        _ => format!("{:.1}M", n as f64 / 1e6),
-    }
-}
-
-fn now_ms() -> i64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
-}
-
-fn plan_name(plan: &str) -> String {
-    let mut c = plan.chars();
-    c.next().map(|f| f.to_uppercase().chain(c).collect::<String>()).unwrap_or_default()
-}
-
-/// "850ms", "3.2s", "2m 5s".
-fn duration(ms: u64) -> String {
-    match ms {
-        0..1000 => format!("{ms}ms"),
-        1000..60_000 => format!("{:.1}s", ms as f64 / 1000.0),
-        _ => format!("{}m {}s", ms / 60_000, ms % 60_000 / 1000),
-    }
-}
-
 // ---- the command line -------------------------------------------------
 
 const USAGE: &str =
-    "usage: olo-pool [--tab accounts|activity|machines | --hosts-window | --service | --status [--json] | --clients [--json] | --capture | --restart-codex-service | --put-back claude|codex|agy | --hosts | --host ID install|remove|sync|look]
+    "usage: olo-pool [--tab accounts|activity|service | --service | --status [--json] | --clients [--json] | --capture | --restart-codex-service | --on | --off | --restart | --put-back claude|codex]
   (none)            open Token Pool (starting the gateway if it isn't running)
-  --tab TAB         open Token Pool directly to accounts, activity, or machines
-  --hosts-window    open Token Pool directly to the Machines tab
+  --tab TAB         open Token Pool directly to accounts, activity, or service
   --service         run the gateway in the background (the session does)
   --status [--json] the pool's accounts, quota and state (no sign-ins), and
                     each minute's requests by client over the last day
   --clients [--json]
-                    the Claude Code, Codex and Antigravity running, where each
-                    one's connections go, and Codex's service (its daemon)
-  --capture         capture again what Claude Code, Codex and Antigravity send
-                    for each account (the pool's own requests are made as they
-                    are; done by itself when any changes)
+                    the Claude Code and Codex running, where each one's
+                    connections go, and Codex's service (its daemon)
+  --capture         capture again what Claude Code and Codex send for each
+                    account (the pool's own requests are made as they are;
+                    done by itself when any changes)
   --restart-codex-service
                     restart Codex's service onto its settings now (a turn
                     going on ends; Codex's windows reconnect)
-  --put-back claude|codex|agy
+  --off, --on       turn the pool off (every client's requests passed
+                    through on its own sign-in, from its next one; nothing
+                    is restarted) or on again
+  --restart         start the pool's service again, in a copy of its own
+                    that takes over at once while this one finishes what it
+                    has under way
+  --put-back claude|codex
                     take the client off the pool's proxy altogether, its
                     settings as before the pool (turned off in Token Pool,
-                    it only passes through, needing no restart)
-  --hosts           the Rex hosts that can have a pool of their own, and
-                    how each one's stands (JSON)
-  --host ID install|remove|sync|look
-                    put a pool on a Rex host (its accounts this pool's,
-                    kept in step), take it away, carry the accounts to it
-                    now, or ask it how it stands; `--hosts` shows how it
-                    goes";
+                    it only passes through, needing no restart)";
 
-/// One request to the running gateway over loopback: its status line's
-/// code and its body.
-fn ask_gateway(port: u16, method: &str, path: &str) -> Result<(u16, String), String> {
-    let mut s = std::net::TcpStream::connect(("127.0.0.1", port)).map_err(|_| "Token Pool isn’t running.".to_owned())?;
-    s.set_read_timeout(Some(Duration::from_secs(5))).ok();
-    write!(s, "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").map_err(|e| e.to_string())?;
-    let mut out = Vec::new();
-    s.read_to_end(&mut out).map_err(|e| e.to_string())?;
-    let text = String::from_utf8_lossy(&out);
-    let code = text.split_whitespace().nth(1).and_then(|c| c.parse().ok()).unwrap_or(0);
-    Ok((code, text.split_once("\r\n\r\n").map(|(_, b)| b.to_owned()).unwrap_or_default()))
-}
-
-/// `--hosts`, and `--host ID WHAT`.
-fn hosts_now(port: u16, act: Option<(&str, &str)>) -> std::process::ExitCode {
-    let asked = match act {
-        None => ask_gateway(port, "GET", "/pool/hosts"),
-        Some((id, what)) => ask_gateway(port, "POST", &format!("/pool/hosts/{id}/{what}")),
-    };
+/// One asking of the running pool over its socket (`host::desktop_socket`),
+/// said as its command's result: `--on`, `--off`, `--restart`.
+fn ask_pool(ask: &olo_token_pool::host::Ask, done: &str) -> std::process::ExitCode {
+    use std::os::unix::net::UnixStream;
+    let asked = (|| -> Result<Value, String> {
+        let mut s = UnixStream::connect(olo_token_pool::host::desktop_socket()).map_err(|_| "Token Pool isn’t running.".to_owned())?;
+        s.write_all(format!("{}\n", serde_json::to_string(ask).map_err(|e| e.to_string())?).as_bytes()).map_err(|e| e.to_string())?;
+        let said = olo_token_pool::host::read_said(&s, Duration::from_secs(30))?;
+        serde_json::from_str(&said).map_err(|_| "Token Pool answered in a way this version doesn’t understand.".to_owned())
+    })();
     match asked {
-        Ok((200, body)) => {
-            println!("{body}");
-            std::process::ExitCode::SUCCESS
-        }
-        Ok((202, _)) => {
-            println!("Begun: `olo-pool --hosts` shows how it goes.");
-            std::process::ExitCode::SUCCESS
-        }
-        Ok((404, _)) => {
-            eprintln!("olo-pool: the running Token Pool is older: upgrade it first.");
+        Ok(v) if v["error"].is_string() => {
+            eprintln!("olo-pool: {}", v["error"].as_str().unwrap_or_default());
             std::process::ExitCode::FAILURE
         }
-        Ok((_, why)) => {
-            eprintln!("olo-pool: {}", if why.is_empty() { "the Token Pool refused." } else { why.trim() });
-            std::process::ExitCode::FAILURE
+        Ok(_) => {
+            println!("{done}");
+            std::process::ExitCode::SUCCESS
         }
         Err(e) => {
             eprintln!("olo-pool: {e}");
@@ -590,15 +518,14 @@ fn main() -> std::process::ExitCode {
     if has("--capture") {
         return capture_now(port);
     }
-    if has("--hosts") {
-        return hosts_now(port, None);
+    if has("--off") {
+        return ask_pool(&olo_token_pool::host::Ask::Power { on: false }, "Token Pool is off: Claude Code and Codex use their own sign-ins, from their next request.");
     }
-    if let Some(i) = args.iter().position(|a| a == "--host") {
-        let (Some(id), Some(what)) = (args.get(i + 1), args.get(i + 2)) else {
-            eprintln!("olo-pool: --host takes a host's id (`olo-pool --hosts`) and install, remove, sync or look");
-            return std::process::ExitCode::FAILURE;
-        };
-        return hosts_now(port, Some((id, what)));
+    if has("--on") {
+        return ask_pool(&olo_token_pool::host::Ask::Power { on: true }, "Token Pool is on.");
+    }
+    if has("--restart") {
+        return ask_pool(&olo_token_pool::host::Ask::Restart, "Token Pool’s service is starting again; what it has under way finishes first.");
     }
     if let Some(i) = args.iter().position(|a| a == "--put-back") {
         let Some(p) = args.get(i + 1).and_then(|a| Provider::offered(a)) else {
@@ -687,11 +614,12 @@ fn main() -> std::process::ExitCode {
             }
         };
         retire_sign_ins();
-        if (retired.removed || !retired.left.is_empty())
-            && let Err(e) = olo_token_pool::notice::AgyNotice::note(retired.left)
-        {
-            tracing::warn!("pool: {e}");
+        // (What it had to leave in place, in the log: the banner that said
+        // so in the window is gone, and so is the file that kept it.)
+        for left in &retired.left {
+            tracing::info!("pool: Antigravity’s setup left as it is: {left}");
         }
+        let _ = std::fs::remove_file(olo_xdg::state_dir().join("pool").join("agy-notice.json"));
     }
     olo_kit::run(APP_ID, move |app| {
         olo_kit::stay_resident();
@@ -701,25 +629,28 @@ fn main() -> std::process::ExitCode {
         }
         let to_ui = proxy.clone();
         // In demo mode (`OLO_POOL_DEMO`), never open the live vault, create CA
-        // files, bind loopback ports, read live pool-hosts.json, migrate client
+        // files, bind loopback ports, listen for askings, migrate client
         // settings, or spawn daemon followers: run purely in-memory!
-        let (shared, hosts, proxy_port) = if demo {
+        let (shared, proxy_port) = if demo {
             let shared = Shared::new(olo_token_pool::store::Saved::default(), None, olo_token_pool::upstream::Upstreams::fake("http://127.0.0.1:9"), move || to_ui.send(ui::Msg::Changed));
-            let to_ui = proxy.clone();
-            let hosts = olo_token_pool::hosts::Hosts::demo(shared.clone(), move || to_ui.send(ui::Msg::Changed));
-            (shared, hosts, olo_token_pool::intercept::PORT)
+            (shared, olo_token_pool::intercept::PORT)
         } else {
             let shared = Shared::launch(port, move || to_ui.send(ui::Msg::Changed));
             let to_ui = proxy.clone();
             shared.on_open(move || to_ui.send(ui::Msg::Open));
-            // The pools on Rex hosts: the hosts Rex knows, as the desktop's
-            // settings have them (Preferences ▸ Rex), each able to have a
-            // pool of its own with this one's accounts.
+            // Whoever manages this pool besides its window, answered: the
+            // commands above, and Olo Rex Client, which asks which accounts
+            // it has and for those the person syncs to a host (`host::Ask`).
+            // Its restart is this app's own (`ui::Msg::Restart`).
+            if let Err(e) = olo_token_pool::host::serve_desktop(shared.clone()) {
+                tracing::warn!("pool: its socket can’t be listened on ({e}): Olo Rex Client can’t sync accounts from it");
+            }
             let to_ui = proxy.clone();
-            let hosts = olo_token_pool::hosts::Hosts::start(shared.clone(), host_builds::builds(), host_builds::ID, move || to_ui.send(ui::Msg::Changed));
-            let known = hosts.clone();
-            olo_kit::settings::watch(move |s| {
-                known.set_known(s.rex.hosts.iter().map(|h| (h.id.clone(), if h.label.trim().is_empty() { h.endpoint.clone() } else { h.label.clone() }, h.endpoint.clone())).collect())
+            shared.on_restart(move || to_ui.send(ui::Msg::Restart));
+            // An account a pool from before kept on a Rex host is marked
+            // with that host's id: named as Preferences ▸ Rex names it.
+            olo_kit::settings::watch(|s| {
+                aggregate::set_keepers(s.rex.hosts.iter().map(|h| (h.id.clone(), if h.label.trim().is_empty() { h.endpoint.clone() } else { h.label.clone() })).collect());
             });
             // Clients pointed at the pool the old way (an API endpoint of its
             // own) go through its proxy instead, once it is ready.
@@ -741,10 +672,10 @@ fn main() -> std::process::ExitCode {
             if service {
                 follow_clients(shared.clone());
             }
-            (shared, hosts, proxy_port)
+            (shared, proxy_port)
         };
         // (The app's state lives in the hub the app's looper keeps.)
-        ui::start(app, ui::Hub::new(shared, hosts, proxy_port, proxy), service);
+        ui::start(app, ui::Hub::new(shared, proxy_port, proxy), service);
     });
     std::process::ExitCode::SUCCESS
 }

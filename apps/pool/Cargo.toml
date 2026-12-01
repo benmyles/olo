@@ -4,6 +4,12 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+# The window and what it shows, for the app (this computer's pool) and
+# for Olo Rex Client (a host's pool, the same window).
+[lib]
+name = "olo_pool_ui"
+path = "src/lib.rs"
+
 [[bin]]
 name = "olo-pool"
 path = "src/main.rs"

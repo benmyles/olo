@@ -1442,7 +1442,7 @@ pub fn render_move_panel(mv: &crate::moving::Move, phase: f32, on_do: impl Fn(&M
             }
             there.push(div().pt(px(4.0)).w_full().child(secondary(olo_kit::tr!("The SSH keys that sign in to {} will sign in to {} too.", from, to).to_string())).into_element());
             if plan.had_pool {
-                there.push(secondary(olo_kit::tr!("Your sign-ins in the Token Pool move to {}.", to).to_string()).into_element());
+                there.push(secondary(olo_kit::tr!("The accounts in {}’s Token Pool move to {}’s.", from, to).to_string()).into_element());
             }
             // On the old host: when it stops, and what stops with it.
             let after = vec![

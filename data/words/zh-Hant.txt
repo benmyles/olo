@@ -343,6 +343,9 @@ A GPU's encoder takes a 4K screen in about 15 ms a frame, the processor about 11
 A Rex host can have a Token Pool of its own, with these accounts: Claude Code and Codex there go on when this computer is off.
 Rex 主機可擁有自己的 Token Pool（包含這些帳號）：即使這台電腦關機，該主機上的 Claude Code 和 Codex 仍可繼續運作。
 
+A Token Pool of the host’s own: agents there use its accounts, with this computer off.
+主機自己的 Token Pool：即使這台電腦關機，那裡的代理也能使用它的帳號。
+
 A WireGuard file (from the server, or wg-quick's) is kept with its keys; its DNS servers are asked alone while it's connected.
 WireGuard 設定檔（來自伺服器或 wg-quick）會與金鑰一起儲存。連線期間只使用其中指定的 DNS 伺服器。
 
@@ -367,6 +370,9 @@ A classic token with the repo scope, or a fine-grained one that can read pull re
 A code that is surely an agent’s tab’s is put in there, and you’re told; one that isn’t sure is asked about.
 如果能確定驗證碼屬於哪個代理程式分頁，Olo 會自動填入並通知您；不確定時會先詢問。
 
+A conversation
+一個對話
+
 A copy to a stick or a card goes at the disk’s own pace, so its progress is true and ejecting is quick.
 拷貝到隨身碟或記憶卡時按磁碟本身的速度進行，因此進度真實，退出也很快。
 
@@ -387,6 +393,9 @@ A finger on the fingerprint sensor can stand for your password. Fingers enrolled
 
 A frame dropped in the last minute
 過去一分鐘掉了 1 格
+
+A host isn’t reached over SSH.
+無法透過 SSH 連接主機。
 
 A key with no name
 未命名的金鑰
@@ -433,6 +442,9 @@ A new name for the session “{}”:
 A new name for the tab “{}”:
 分頁「{}」的新名稱：
 
+A newer Token Pool came with this Olo. Update hands over to it; nothing it’s answering is cut.
+此版 Olo 附帶了較新的 Token Pool。「更新」會把工作交給它；正在回應的要求不會中斷。
+
 A newer version was installed after {} started. Restart it to use the new one.
 {} 啟動後安裝了更新的版本。重新啟動它即可使用新版本。
 
@@ -477,6 +489,9 @@ A setting comes before any [repository].
 
 A small program of Olo’s, put on each host by Olo Rex Client, sends what you type there in order and at once. A host’s own window says whether it has it.
 Olo Rex Client 會在每台主機上放置一個 Olo 小程式，依序立即傳送您輸入的內容。主機自己的視窗會顯示它是否已有該程式。
+
+A synced account’s sign-in moves to {}: its Token Pool keeps and renews it from then on, and this computer’s stops using it, because a sign-in can be renewed by one pool only. To use an account here again, sign in here again.
+同步後，帳號的登入會移到 {}：此後由它的 Token Pool 保管並續期，這台電腦的 Token Pool 不再使用它，因為一個登入只能由一個池續期。若要在這裡再次使用帳號，請在這裡重新登入。
 
 A terminal job that stays busy for a minute or more is lowered too. Turning this off puts back batch scheduling and idle I/O; the nice value stays until the program ends.
 終端中連續繁忙一分鐘以上的工作也會降低優先順序。關閉此項後，批次處理排程和閒置 I/O 會恢復原狀；已調高的 nice 值會保留到程式結束。
@@ -615,6 +630,9 @@ Add
 
 Add Account
 新增帳號
+
+Add Account…
+加入帳號…
 
 Add Column After
 在右側插入欄
@@ -2068,6 +2086,9 @@ Can’t come back as it was: {} and {} more.
 Can’t come back as it was: {}.
 無法恢復原狀：{}。
 
+Can’t reach {}
+無法連接 {}
+
 Cap unwritten data in memory
 限制記憶體中未寫入的資料
 
@@ -2139,6 +2160,9 @@ Change API ID…
 
 Change Background…
 更換桌面背景…
+
+Change Port…
+更改連接埠…
 
 Change them in Preferences ▸ Keyboard ▸ Shortcuts.
 可在「偏好設定 ▸ 鍵盤 ▸ 快速鍵」中更改。
@@ -2308,6 +2332,9 @@ Choose how these alerts look and sound in Notifications.
 Choose how they look and sound in Notifications.
 可在「通知」中選擇外觀與提示音。
 
+Choose the accounts of this computer’s Token Pool to sync.
+選擇這台電腦 Token Pool 中要同步的帳號。
+
 Choose what to scan:
 選擇掃描範圍：
 
@@ -2371,11 +2398,17 @@ Claude Code and Codex started in a tab of a group whose tabs are in more than on
 Claude Code’s, Codex’s and Antigravity’s sessions, to resume them there.
 Claude Code、Codex 與 Antigravity 的工作階段，方便在該主機上繼續。
 
+Claude Code and Codex sessions on {} show here while they run.
+{} 上正在執行的 Claude Code 和 Codex 工作階段會顯示在這裡。
+
 Claude Code and Codex there go back to their own sign-ins.
 該主機上的 Claude Code 和 Codex 會改回使用各自的登入狀態。
 
 Claude Code and Codex there go back to their own sign-ins. The accounts’ latest sign-ins are copied back here first.
 該主機上的 Claude Code 和 Codex 會改回使用各自的登入狀態，並會先將各帳號最新的登入資料複製回這台電腦。
+
+Claude Code and Codex use their own sign-ins while it’s off. Nothing is restarted.
+關閉期間，Claude Code 和 Codex 使用各自的登入。不會重新啟動任何東西。
 
 Clean Up
 清理
@@ -2442,6 +2475,12 @@ Cleared
 
 Click
 點按
+
+Click Add Account… to add the Claude Code or Codex sign-in on this computer.
+按一下「加入帳號…」，加入這台電腦上 Claude Code 或 Codex 的登入。
+
+Click Add Account… to add the Claude Code or Codex sign-in on {}, or Sync from Desktop… to bring accounts from this computer.
+按一下「加入帳號…」，加入 {} 上 Claude Code 或 Codex 的登入；或按一下「從桌面同步…」，把這台電腦的帳號帶過來。
 
 Click Back Up Now to make the first.
 點按「立即備份」建立第一份備份。
@@ -2959,6 +2998,9 @@ Couldn't search for devices.
 Couldn’t archive it. {}
 無法封存。{}
 
+Couldn’t ask
+無法查詢
+
 Couldn’t ask for emoji
 無法要求表情符號
 
@@ -3088,6 +3130,9 @@ Couldn’t send this account’s changes. {}
 Couldn’t sign out ({}).
 無法登出（{}）。
 
+Couldn’t start
+無法啟動
+
 Couldn’t sync this account. {}
 無法同步此帳號。{}
 
@@ -3099,6 +3144,9 @@ Couldn’t turn off Tailscale: {}.
 
 Couldn’t turn on Tailscale: {}.
 無法開啟 Tailscale：{}。
+
+Couldn’t update
+無法更新
 
 Couldn’t use sudo as {}
 無法以 {} 身分使用 sudo
@@ -3939,6 +3987,9 @@ Edge to edge
 
 Edit
 編輯
+
+Edit Account…
+編輯帳號…
 
 Edit Event…
 編輯行程…
@@ -5683,6 +5734,9 @@ It couldn’t be reached: {}. Olo keeps trying.
 It couldn’t be read: {}
 無法讀取：{}
 
+It couldn’t be removed: {}
+無法移除：{}
+
 It didn’t open: {}.
 未能開啟：{}。
 
@@ -5755,6 +5809,9 @@ Item
 Its Group to Another Window
 將其視窗群組移至其他視窗
 
+Its accounts’ sign-ins are removed with it: to use those accounts again, sign in again.
+它的帳號的登入會一併移除：若要再次使用這些帳號，請重新登入。
+
 Its app password isn’t in the keyring: remove it and add it again.
 鑰匙圈中沒有此帳號的應用程式密碼，請移除帳號後重新新增。
 
@@ -5805,6 +5862,9 @@ Its release packages are installed: they add its repositories and keys.
 
 Its secret reference, as Passwords’ Copy Secret Reference gives it. Passwords asks once, while it runs, whether Weather may have it.
 請在 Passwords 中選擇「複製機密資料參照」。每次開啟 Passwords 時，只會詢問一次是否允許 Weather 使用這項資料。
+
+Its service isn’t running, so Claude Code and Codex on {} can’t reach it.
+它的服務沒有執行，所以 {} 上的 Claude Code 和 Codex 連不上它。
 
 Its service starts with your session: log out and in again, or ask Olo Doctor to start it.
 此服務隨工作階段啟動。請退出後重新登入，或在 Olo Doctor 中啟動它。
@@ -6018,6 +6078,9 @@ Kept on this computer.
 
 Kept on this computer; made in 1Password once you sync an account.
 已儲存在本機；同步帳號時會在 1Password 中建立。
+
+Kept on {}
+保管在 {}
 
 Kernel
 核心
@@ -6691,6 +6754,9 @@ Manage Host…
 Manage Rex Server…
 管理 Rex 伺服器…
 
+Manage its accounts and service in its window. Sync from Desktop… there moves yours over.
+在它的視窗中管理帳號和服務。那裡的「從桌面同步…」可把你的帳號移過去。
+
 Manage…
 管理…
 
@@ -7120,6 +7186,9 @@ Move to the scratchpad
 Move to {}
 移到 {}
 
+Moved to {}, whose Token Pool keeps this sign-in now. To use the account on {} too, sign in to {} there again, then choose Sign In Again.
+已移到 {}，現在由它的 Token Pool 保管此登入。若要在 {} 上也使用該帳號，請在那裡重新登入 {}，然後選擇「重新登入」。
+
 Moved “{}” to the Archive.
 已將「{}」移至封存。
 
@@ -7213,6 +7282,9 @@ Needs full access
 Needs git there
 該主機需要安裝 git
 
+Needs updating
+需要更新
+
 Neither kind of Rex server is in use on {}. Start one of them:
 {} 尚未啟用任何一種 Rex 伺服器。請啟動其中一種：
 
@@ -7227,6 +7299,9 @@ NetworkManager 未執行。
 
 Never
 從不
+
+Never Use Usage Credits
+永不使用用量額度
 
 Never Warned About
 不再警告的項目
@@ -7645,6 +7720,12 @@ No repositories yet.
 No screen recordings yet. Record one with ⌘⇧6.
 尚無螢幕錄影。按 ⌘⇧6 開始錄製。
 
+No sessions
+沒有工作階段
+
+No sessions running
+沒有執行中的工作階段
+
 No space around an auto-tiled window alone
 只有一個自動平鋪視窗時不留邊距
 
@@ -7858,6 +7939,12 @@ Not known
 Not on the path
 不在 PATH 中
 
+Not on {}
+不在 {} 上
+
+Not on {} yet
+尚未到 {}
+
 Not paired
 未配對
 
@@ -8017,6 +8104,9 @@ Nothing to do.
 Nothing to rename.
 沒有可重新命名的項目。
 
+Nothing to show while the service isn’t running.
+服務未執行時沒有可顯示的內容。
+
 Nothing to show yet
 目前沒有可顯示的內容
 
@@ -8031,6 +8121,9 @@ Nothing was changed on {}.
 
 Nothing was cleared
 未清除任何內容
+
+Nothing was synced to {}.
+沒有任何內容同步到 {}。
 
 Notification
 通知
@@ -8202,6 +8295,12 @@ Olo Rex Client：代理程式與工作階段
 
 Olo doesn’t have {} app on this computer: give its client’s ID and secret (Google Cloud ▸ its Olo project ▸ Clients), or Cancel and Add a Google Account… to have the agent do it.
 這台電腦上沒有 {} 的專屬應用程式。請填入用戶端 ID 和金鑰（Google Cloud ▸ 對應的 Olo 專案 ▸ 用戶端），或取消並選擇「新增 Google 帳號…」，讓代理程式代為設定。
+
+Olo has no Token Pool for that host.
+Olo 沒有適用於該主機的 Token Pool。
+
+Olo has no Token Pool for {}.
+Olo 沒有適用於 {} 的 Token Pool。
 
 Olo has no releases yet.
 Olo 尚未有發行版本。
@@ -8605,6 +8704,9 @@ Opening the backup in {}
 Opening the backup…
 正在開啟備份…
 
+Opening the pool’s accounts…
+正在打開池的帳號…
+
 Opening…
 正在開啟…
 
@@ -8655,6 +8757,9 @@ Other workspaces’ applications start collapsed
 
 Other…
 其他…
+
+Out of date on {}
+在 {} 上已過時
 
 Out of memory:
 記憶體耗盡時：
@@ -8950,6 +9055,9 @@ Paste Password…
 Paste as Attachment
 貼上為附件
 
+Paste into Folder
+貼入資料夾
+
 Paste the key
 貼上金鑰
 
@@ -9117,6 +9225,9 @@ Pool
 
 Port
 連接埠
+
+Port {} is in use by another app.
+連接埠 {} 正由其他 App 使用。
 
 Port {} isn’t forwarded from {} any more
 連接埠 {} 不再從 {} 轉送
@@ -9556,6 +9667,9 @@ Reading the packages…
 Reading the updates…
 正在讀取更新…
 
+Reading this computer’s accounts…
+正在讀取這台電腦的帳號…
+
 Reading your logins in Passwords…
 正在讀取 Passwords 中的登入項目…
 
@@ -9586,6 +9700,9 @@ Receiver
 Recent Folders
 最近使用的資料夾
 
+Recent Requests
+最近的要求
+
 Recommended
 建議
 
@@ -9594,6 +9711,9 @@ Recommended by another package
 
 Recommended for it
 此裝置的建議值
+
+Reconnect Local Clients
+重新連接本機用戶端
 
 Reconnecting (try {})…
 正在重新連線（第 {} 次嘗試）…
@@ -9694,6 +9814,9 @@ Refining Olo's model on {} touches…
 Refresh
 重新整理
 
+Refresh Quota
+重新整理配額
+
 Refresh rate:
 更新頻率：
 
@@ -9784,6 +9907,9 @@ Remove Tab
 Remove Tab from Group
 從群組中移除分頁
 
+Remove Token Pool from {}? Its service stops, and Claude Code and Codex there go back to their own sign-ins.
+要從 {} 移除 Token Pool 嗎？它的服務會停止，那裡的 Claude Code 和 Codex 會回到各自的登入。
+
 Remove Worktree…
 移除工作樹…
 
@@ -9792,6 +9918,9 @@ Remove from Group
 
 Remove from Pool…
 從池中移除…
+
+Remove from {}…
+從 {} 移除…
 
 Remove it from the pool? Its sign-in here is deleted; the account itself isn’t touched.
 從池中移除此帳號嗎？本機的登入資料會被刪除，帳號本身會保留。
@@ -9913,6 +10042,9 @@ Repositories
 Repository
 版本庫
 
+Requests per Minute
+每分鐘要求數
+
 Rescan
 重新掃描
 
@@ -9973,6 +10105,9 @@ Rest your palms
 Restart
 重新啟動
 
+Restart Codex Service
+重新啟動 Codex 服務
+
 Restart Immediately
 立即強制重新啟動
 
@@ -10000,11 +10135,17 @@ Restart to update
 Restart, Asking First
 先詢問再重新啟動
 
+Restarted Codex service (pid {}).
+已重新啟動 Codex 服務（pid {}）。
+
 Restarting or stopping it ends every session.
 重新啟動或停止此伺服器會結束所有工作階段。
 
 Restarting or stopping it leaves open sessions running.
 重新啟動或停止此伺服器不會中斷已開啟的工作階段。
+
+Restarting…
+正在重新啟動…
 
 Restart…
 重新啟動…
@@ -10197,6 +10338,9 @@ Running
 
 Running Rex’s installer as {}
 正在以 {} 身分執行 Rex 安裝程式
+
+Running Sessions
+執行中的工作階段
 
 Running for {}
 已執行 {}
@@ -10624,6 +10768,9 @@ Service
 Service Order
 服務順序
 
+Service bypassing pool · restart recommended
+服務繞過了池 · 建議重新啟動
+
 Services
 服務
 
@@ -11017,6 +11164,9 @@ Sign in to other hosts with your SSH keys
 Sign in to {} as “{}” with your passkey?
 使用通行密鑰以「{1}」的身分登入 {0} 嗎？
 
+Sign in to {} on {} as this account first: this takes that sign-in.
+請先用此帳號登入 {}（在 {} 上）：將採用該登入。
+
 Sign in to {} with which passkey?
 使用哪個通行密鑰登入 {}？
 
@@ -11034,6 +11184,9 @@ Signed in as {} ({}).
 
 Signed in as {}.
 已以 {} 的身分登入。
+
+Signed out here
+在此處已登出
 
 Signing in as {} with a key from Olo Passwords
 正在使用 Olo Passwords 中的金鑰以 {} 身分登入
@@ -11280,6 +11433,9 @@ Start with To Do and Doing
 
 Started
 開始於
+
+Started before pool settings changed · restart recommended
+在池設定變更前啟動 · 建議重新啟動
 
 Started {n} hours ago
 other: 開始於 {n} 小時前
@@ -11556,6 +11712,24 @@ Sync Contacts
 
 Sync Now
 立即同步
+
+Sync accounts to {}
+將帳號同步到 {}
+
+Sync from Desktop
+從桌面同步
+
+Sync from Desktop…
+從桌面同步…
+
+Sync {} Accounts
+同步 {} 個帳號
+
+Synced to {}, whose Token Pool keeps this sign-in now. To use the account here too, sign in to {} on this computer again, then choose Sign In Again.
+已同步到 {}，現在由它的 Token Pool 保管此登入。若要在這裡也使用該帳號，請在這台電腦上重新登入 {}，然後選擇「重新登入」。
+
+Synced to {}.
+已同步到 {}。
 
 Syncing with 1Password…
 正在與 1Password 同步…
@@ -11878,11 +12052,38 @@ The Rex server isn’t connected.
 The Theme’s Own
 主題預設值
 
+The Token Pool couldn’t be put there: {}
+無法把 Token Pool 放到那裡：{}
+
 The Token Pool no longer supports Antigravity
 Token Pool 不再支援 Antigravity
 
 The Token Pool running on this computer is older: upgrade it first.
 這台電腦上執行的 Token Pool 版本較舊：請先升級。
+
+The Token Pool there answered more than an answer is.
+那裡的 Token Pool 回應超出了回應的長度。
+
+The Token Pool there answered something else.
+那裡的 Token Pool 給了別的回應。
+
+The Token Pool there didn’t answer.
+那裡的 Token Pool 沒有回應。
+
+The Token Pool’s accounts are in {}’s Token Pool now.
+Token Pool 的帳號現在位於 {} 的 Token Pool 中。
+
+The Token Pool’s accounts are still on {} ({}). Open {}’s Token Pool there to use them, or sign in again on {}.
+Token Pool 的帳號仍在 {} 上（{}）。請在那裡打開 {} 的 Token Pool 來使用它們，或在 {} 上重新登入。
+
+The Token Pool’s accounts are still on {}: both hosts must be in Olo Rex Client to bring them back.
+Token Pool 的帳號仍在 {} 上：兩台主機都必須在 Olo Rex Client 中，才能把它們取回。
+
+The Token Pool’s accounts couldn’t be moved
+無法搬移 Token Pool 的帳號
+
+The Token Pool’s service couldn’t be started there: {}
+無法在那裡啟動 Token Pool 的服務：{}
 
 The VPN couldn't be saved.
 無法儲存 VPN。
@@ -11898,6 +12099,12 @@ The account couldn’t be saved ({}).
 
 The accounts file couldn’t be read.
 無法讀取帳號檔案。
+
+The accounts in {}’s Token Pool move to {}’s.
+{} 的 Token Pool 中的帳號會移到 {} 的 Token Pool。
+
+The accounts were sent, but {} didn’t confirm it has them ({}). Sync them again: nothing is lost.
+帳號已送出，但 {} 沒有確認已收到（{}）。請再同步一次：不會遺失任何東西。
 
 The accounts’ latest sign-ins are copied back here first.
 會先將各帳號最新的登入資料複製回這台電腦。
@@ -12445,6 +12652,9 @@ This Computer
 This Computer's Microphones
 本機麥克風
 
+This Computer’s
+這台電腦的
+
 This Host’s Permissions…
 此主機的權限…
 
@@ -12501,6 +12711,9 @@ This computer runs Fedora {}.
 
 This computer's sensor sees when someone is in front of it.
 本機的感測器可以偵測電腦前是否有人。
+
+This computer’s Token Pool has no accounts to sync. Add them in Token Pool first.
+這台電腦的 Token Pool 沒有可同步的帳號。請先在 Token Pool 中加入。
 
 This computer’s git doesn’t say who you are.
 這台電腦的 git 未設定您的身分資訊。
@@ -12736,11 +12949,26 @@ Today {}
 Token Pool
 Token Pool
 
+Token Pool Service
+Token Pool 服務
+
 Token Pool answered something else.
 Token Pool 回傳了非預期的回應。
 
 Token Pool asks {} to wait until one resets.
 Token Pool 已請 {} 等待，直至有額度重設。
+
+Token Pool couldn’t start again just now; it is still running.
+Token Pool 目前無法重新啟動；它仍在執行。
+
+Token Pool gave nothing to sync.
+Token Pool 沒有交出可同步的內容。
+
+Token Pool is off: clients use their own sign-ins from their next request.
+Token Pool 已關閉：用戶端從下一個要求起使用各自的登入。
+
+Token Pool is on.
+Token Pool 已開啟。
 
 Token Pool isn't running: its quotas are listed once it is.
 Token Pool 未執行，啟動後即可查看額度。
@@ -12751,11 +12979,20 @@ Token Pool 未在這台電腦上執行
 Token Pool isn’t running on this computer.
 Token Pool 未在這台電腦上執行。
 
+Token Pool isn’t running on this computer. Open it, then try again.
+這台電腦上沒有執行 Token Pool。請打開它，然後再試一次。
+
+Token Pool on {}
+{} 上的 Token Pool
+
 Token Pool · {} · {}
 Token Pool · {} · {}
 
 Token Pool: its accounts came in paused. Turn them on here once the other computer's pool no longer uses them: each sign-in renews itself, and two computers renewing one sign each other out.
 Token Pool：匯入的帳號已暫停使用。請在另一台電腦的池不再使用它們後，再在這裡啟用。登入憑證會自動續期；兩台電腦若同時續期同一份憑證，會導致彼此登出。
+
+Token Pool’s service started again; what it had under way finishes first.
+Token Pool 的服務已重新啟動；進行中的工作會先完成。
 
 Token Pool…
 Token Pool…
@@ -13231,8 +13468,14 @@ Update These {}…
 Update asks Rex’s repository for a newer version, and installs it if there is one.
 更新會向 Rex 套件來源查詢新版本，若有則進行安裝。
 
+Update available
+有可用更新
+
 Update every:
 更新間隔：
+
+Update hands over to the new one: nothing it’s answering is cut.
+「更新」會把工作交給新版本：正在回應的要求不會中斷。
 
 Update installs it, with Rex’s installer.
 更新會透過 Rex 安裝程式進行安裝。
@@ -13362,6 +13605,9 @@ Use the Usual Order
 
 Use the kyber I/O scheduler on NVMe drives
 對 NVMe 硬碟使用 kyber I/O 排程器
+
+Use the pool
+使用池
 
 Use this account
 使用此帳號
@@ -14413,6 +14659,9 @@ auto approving
 auto approving (Yes after {} s; {} answered)
 自動核准中（{} 秒後同意，已答復 {} 次）
 
+awake: its driver doesn’t power it down when idle
+未休眠：其驅動程式在閒置時不會讓它斷電
+
 backing up
 正在備份
 
@@ -14992,6 +15241,9 @@ signed in, 1 calendar
 signed in, {} calendars
 已登入，{} 個行事曆
 
+since {}
+自 {} 起
+
 slots of the pool in use
 池中已用插槽
 
@@ -15289,6 +15541,12 @@ other: 在行事曆中查看更多（{n} 個）…
 {n} SSH keys
 other: {n} 把 SSH 金鑰
 
+{n} accounts added.
+other: 已加入 {n} 個帳號。
+
+{n} accounts updated.
+other: 已更新 {n} 個帳號。
+
 {n} agent screens are running. Click to watch them.
 other: 有 {n} 個代理螢幕正在執行。點按查看。
 
@@ -15462,6 +15720,9 @@ other: 有 {n} 項等待在應用程式中處理
 
 {n} weeks
 other: {n} 週
+
+{n} were already there.
+other: {n} 個已在那裡。
 
 {}  ·  Set up with nothing
 {}  ·  無設定指令
@@ -15652,6 +15913,12 @@ other: {n} 週
 {} couldn’t be unpacked.
 無法解壓 {}。
 
+{} couldn’t take the accounts ({}). Nothing was moved.
+{} 無法接收這些帳號（{}）。沒有搬移任何內容。
+
+{} couldn’t take the accounts ({}). They’re still marked as given: sync them again.
+{} 無法接收這些帳號（{}）。它們仍標記為已交出：請再同步一次。
+
 {} d
 {} 天
 
@@ -15730,6 +15997,9 @@ other: {n} 週
 {} h {} min
 {} 小時 {} 分鐘
 
+{} has no Token Pool of its own yet. Install puts one there; its accounts are its own.
+{} 還沒有自己的 Token Pool。「安裝」會在那裡放一個；它的帳號歸它自己所有。
+
 {} hasn’t answered for over a minute
 {} 超過一分鐘未回應
 
@@ -15786,6 +16056,9 @@ other: {n} 週
 
 {} is back
 {} 已恢復可用
+
+{} is back to its own sign-in from its next request.
+{} 從下一個要求起恢復使用自己的登入。
 
 {} is being installed ({}, {}%). Olo switches to it when it's done: your windows stay open.
 正在安裝 {}（{}，{}%）。完成後 Olo 會切換到新版本，開啟的視窗會保留。
@@ -15873,6 +16146,9 @@ other: {n} 週
 
 {} least, {} now
 最低 {}，目前 {}
+
+{} left the pool.
+{} 已離開池。
 
 {} likely from {}
 預計從 {1} 開始{0}
@@ -16042,6 +16318,9 @@ Olo 的 {1} 條文案中，已有 {0} 條譯為{2}，其餘仍以英語顯示。
 {} right first
 首選建議準確率 {}
 
+{} running
+{} 個執行中
+
 {} s
 {} s
 
@@ -16116,6 +16395,9 @@ Olo 的 {1} 條文案中，已有 {0} 條譯為{2}，其餘仍以英語顯示。
 
 {} updates selected
 已選擇 {} 項更新
+
+{} uses the pool from its next request.
+{} 從下一個要求起使用池。
 
 {} waiting in {}
 {1} 中有 {0} 項待處理
@@ -16387,11 +16669,20 @@ Olo 的 {1} 條文案中，已有 {0} 條譯為{2}，其餘仍以英語顯示。
 {}–{}% performance range
 性能範圍 {}–{}%
 
+{}’s Token Pool is from an older Olo. Update it to see and manage it here.
+{} 的 Token Pool 來自較舊的 Olo。請更新它，以便在這裡查看和管理。
+
+{}’s Token Pool is from an older Olo. Update it to see and manage it here: its accounts stay, and nothing it’s answering is cut.
+{} 的 Token Pool 來自較舊的 Olo。請更新它，以便在這裡查看和管理：它的帳號會保留，正在回應的要求不會中斷。
+
 {}’s data centre
 {} 的資料中心
 
 {}’s package manager checked Rex’s repository when this window opened.
 此視窗開啟時，{} 的套件管理員已檢查 Rex 套件來源。
+
+{}’s quota was reset.
+已重設 {} 的配額。
 
 {}″ ({} × {} mm), {} pixels per inch
 {} 英吋（{} × {} 公釐），每英吋 {} 像素

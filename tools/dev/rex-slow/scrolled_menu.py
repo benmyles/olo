@@ -123,7 +123,7 @@ def main():
     ts("start", NAME, "1280x800", "--light", "--scale", "1", "--home", f"{SCRATCH}/home", "--owner", str(os.getpid()))
     try:
         ts("run", NAME, *[f"{k}={v}" for k, v in OWN.items()], "OLO_REX_DEMO=1", "RUST_BACKTRACE=1", BIN)
-        win = wait(lambda: next((w for w in windows() if w.get("title") == "Rex" and w["content"]["width"] > 0), None), 25)
+        win = wait(lambda: next((w for w in windows() if w.get("title") == "Olo Rex Client" and w["content"]["width"] > 0), None), 25)
         if not win:
             return check("Rex's window", False, [w.get("title") for w in windows()])
         pid = win["pid"]

@@ -2606,9 +2606,10 @@ pub struct HostStands {
     /// This Olo's own release, if it is one: when it was made (a
     /// host's Olo from an earlier one can be updated) and its version.
     pub this_olo: Option<(u64, String)>,
-    /// How its Token Pool stands, as this computer's Token Pool says;
-    /// none: that isn't running here (or wasn't asked yet).
-    pub pool: Option<crate::pool::PoolStands>,
+    /// How its Token Pool stands, as the host itself said when it was
+    /// last asked (`pool::probe`), or why it couldn't be asked; none: not
+    /// asked yet.
+    pub pool: Option<Result<crate::pool::PoolStands, String>>,
     /// Its Rex server's version, as it said when it connected.
     pub version: Option<String>,
     /// Newer Rex server package known for this host (from the Server
@@ -2847,10 +2848,10 @@ pub struct HubState {
     pub kept: Vec<Kept>,
     pub settings: Settings,
     pub active_theme: TerminalTheme,
-    /// How each far host's Token Pool stands, by the host's key, as
-    /// this computer's Token Pool last said (`pool::hosts`); none: it
-    /// didn't answer, or wasn't asked yet.
-    pub pools: Option<HashMap<String, crate::pool::PoolStands>>,
+    /// How each far host's Token Pool stands, by the host's key, as the
+    /// host said when it was last asked (`pool::probe`), or why it
+    /// couldn't be asked; not there: not asked yet.
+    pub pools: HashMap<String, Result<crate::pool::PoolStands, String>>,
     /// The person's repositories (the desktop's settings: Preferences'
     /// Rex, kept by the Repositories window), in their order.
     pub repos: Vec<olo_rex_client::repos::Repo>,
@@ -3142,7 +3143,7 @@ impl HubState {
             kept_forwards_starting: HashSet::new(),
             settings: Settings::default(),
             active_theme: TerminalTheme::default(),
-            pools: None,
+            pools: HashMap::new(),
             repos: Vec::new(),
             carry_choices: Vec::new(),
             kept: Vec::new(),
@@ -3290,13 +3291,7 @@ impl HubState {
                 screens: demo_screens().filter(|_| there),
                 screens_doing: (there && std::env::var("OLO_REX_DEMO_SCREENS").as_deref() == Ok("installing")).then(|| ("Downloading Olo".to_owned(), 0.21)),
                 this_olo: Some((1_795_715_000, "2026.11.26-c2a7db3c".into())),
-                pool: Some(crate::pool::PoolStands {
-                    wanted: there,
-                    in_step: there && !behind,
-                    accounts: there.then_some(3),
-                    error: (there && behind).then(|| "The host couldn’t reach the Token Pool gateway.".to_owned()),
-                    ..Default::default()
-                }),
+                pool: Some(Ok(crate::pool::PoolStands { installed: there, running: there, current: !behind, speaks: true, accounts: there.then_some(3), off: false })),
                 version: there.then(|| "0.19.2".to_owned()),
                 server_newer: (there && behind).then(|| "0.19.5".to_owned()),
                 account: there.then(demo_account).flatten(),
@@ -3347,7 +3342,7 @@ impl HubState {
             screens: host.screens.clone(),
             screens_doing: host.screens_doing.clone(),
             this_olo: crate::host_screens::this_olo(),
-            pool: self.pools.as_ref().map(|pools| pools.get(host_key).cloned().unwrap_or_default()),
+            pool: self.pools.get(host_key).cloned(),
             version: host.server_version.as_ref().map(|v| v.version.clone()).filter(|v| !v.is_empty()),
             server_newer: host.server_newer.clone(),
             account: host.account.clone(),
@@ -4475,7 +4470,7 @@ impl RexHub {
             kept_forwards_starting: std::collections::HashSet::new(),
             settings,
             active_theme,
-            pools: None,
+            pools: HashMap::new(),
             repos: Vec::new(),
             carry_choices: Vec::new(),
             kept: Vec::new(),
@@ -7679,30 +7674,18 @@ impl RexHub {
                 }
                 // (Nothing of the bridge is on a host: `bridge`.)
                 (HostThing::Bridge, _) => Ok(()),
-                // (This computer's Token Pool does it; asked, and how
-                // it stands read again until it has.)
+                // (The pool's program, carried in this app, put there
+                // and its service started with it, or handed over to;
+                // or taken away, its accounts' sign-ins with it: `pool`.
+                // How it stands then is asked of the host.)
                 (HostThing::Pool, op) => {
-                    let (key, what) = (
-                        host_key.clone(),
-                        match op {
-                            HostOp::Install => "install",
-                            HostOp::Update => "sync",
-                            HostOp::Remove => "remove",
-                        },
-                    );
-                    match tokio::task::spawn_blocking(move || crate::pool::act(&key, what)).await.unwrap_or_else(|e| Err(e.to_string())) {
-                        Err(why) => Err(why),
-                        Ok(()) => {
-                            let stands = inner.pools_settled(&host_key).await;
-                            match (stands, op) {
-                                (Some(p), HostOp::Update) if p.in_step && p.error.is_none() => Ok(()),
-                                (Some(p), HostOp::Install) if p.wanted && p.error.is_none() => Ok(()),
-                                (Some(p), HostOp::Remove) if !p.wanted => Ok(()),
-                                (Some(p), _) => Err(p.error.unwrap_or_else(|| olo_kit::words::tr("It didn’t say why.").to_string())),
-                                (None, _) => Err(olo_kit::words::tr("Token Pool isn’t running on this computer.").to_string()),
-                            }
-                        }
-                    }
+                    let reach = crate::pool::Reach { ssh: pool.clone(), target: target.clone(), askpass: askpass.clone() };
+                    let done = match op {
+                        HostOp::Install | HostOp::Update => crate::pool::install(&reach).await,
+                        HostOp::Remove => crate::pool::remove(&reach).await,
+                    };
+                    inner.ask_the_pool(&host_key, &reach).await;
+                    done
                 }
                 (HostThing::Skill, HostOp::Install | HostOp::Update) => run(script(&bridge::generate_remote_skill_install_script())).await,
                 (HostThing::Skill, HostOp::Remove) => run(script(bridge::REMOVE_SKILL)).await,
@@ -7835,55 +7818,29 @@ impl RexHub {
         });
     }
 
+    /// How a far host's Token Pool stands, asked of the host now
+    /// (`pool::probe`: one command over SSH); the windows are told where
+    /// it differs. Asked as its Host window opens, when it is checked
+    /// again, and after something is done to it: never on a timer.
+    pub fn ask_pool(&self, host_key: &str) {
+        let Some((reach, _)) = crate::pool::reach(self, host_key) else { return };
+        let (inner, host_key) = (self.inner.clone(), host_key.to_owned());
+        self.rt.spawn(async move {
+            inner.ask_the_pool(&host_key, &reach).await;
+        });
+    }
+
+    /// How host `host_key`'s Token Pool stands, as something that asked
+    /// it found (its own window, `pool`): kept, and the windows told.
+    pub fn set_pool(&self, host_key: &str, stands: Result<crate::pool::PoolStands, String>) {
+        self.inner.set_pool(host_key, stands);
+    }
+
     /// A far host is asked again what it has of Olo's (the Host
     /// window's Check Again: something may have been changed there by
-    /// hand): the bridge and the skill, and whether this app's build
-    /// of the typing helper is there. `done` once it has answered.
-    /// How the far hosts' Token Pools stand, asked of this computer's
-    /// Token Pool now (`pool`); the windows are told where it differs.
-    pub fn ask_pools(&self) {
-        let inner = self.inner.clone();
-        self.rt.spawn(async move {
-            inner.ask_the_pools().await;
-        });
-    }
-
-    /// Follows this computer's Token Pool while `keep` says so (a Host
-    /// window is open): one question held open by the pool until its
-    /// hosts stand otherwise (`pool::hosts_after`), asked again as it
-    /// is answered. Nothing is asked while nothing changes. One at a
-    /// time; it ends when the pool can't be asked (not running, or one
-    /// from before it could hold a question), and is begun again as a
-    /// Host window opens.
-    pub fn watch_pools(&self, keep: impl Fn() -> bool + Send + Sync + 'static) {
-        static WATCHING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-        if WATCHING.swap(true, std::sync::atomic::Ordering::AcqRel) {
-            return;
-        }
-        let inner = self.inner.clone();
-        self.rt.spawn(async move {
-            let mut after = u64::MAX;
-            while keep() {
-                let Ok(Ok((pools, stamp))) = tokio::task::spawn_blocking(move || crate::pool::hosts_after(after)).await else { break };
-                let pools = Some(pools);
-                let changed = {
-                    let mut st = inner.state.lock().unwrap_or_else(|e| e.into_inner());
-                    let changed = st.pools != pools;
-                    st.pools = pools;
-                    changed
-                };
-                if changed {
-                    (inner.notify)(HubNotice::StateChanged);
-                }
-                match stamp {
-                    Some(stamp) => after = stamp,
-                    None => break,
-                }
-            }
-            WATCHING.store(false, std::sync::atomic::Ordering::Release);
-        });
-    }
-
+    /// hand): the bridge and the skill, its Token Pool, and whether this
+    /// app's build of the typing helper is there. `done` once it has
+    /// answered.
     pub fn check_host(&self, host_key: &str, done: impl FnOnce() + Send + 'static) {
         let sampled = self.inner.state.lock().unwrap_or_else(|e| e.into_inner()).hosts.get(host_key).and_then(|h| Some((h.endpoint.clone()?, h.host_instance_id)));
         let Some((RexEndpoint::Ssh { target, pool, askpass }, inst_id)) = sampled else {
@@ -7894,7 +7851,7 @@ impl RexHub {
         self.rt.spawn(async move {
             use olo_rex_client::helper::{Asked, ask};
             inner.ask_what_the_host_has(&host_key, &pool, &target, askpass.clone(), false).await;
-            inner.ask_the_pools().await;
+            inner.ask_the_pool(&host_key, &crate::pool::Reach { ssh: pool.clone(), target: target.clone(), askpass: askpass.clone() }).await;
             let wake_kind = if crate::link::carried()
                 && let Ok(Ok(asked)) = ask(&pool, &target, askpass, crate::link::ID, &crate::link::BUILDS).await
             {
@@ -8566,37 +8523,22 @@ impl RexHubInner {
         }
     }
 
-    /// How the far hosts' Token Pools stand is asked of this
-    /// computer's Token Pool (off the runtime's own threads: a few
-    /// lines of HTTP that block), and kept; the windows are told where
-    /// it differs.
-    async fn ask_the_pools(&self) -> Option<HashMap<String, crate::pool::PoolStands>> {
-        let pools = tokio::task::spawn_blocking(crate::pool::hosts).await.ok().and_then(Result::ok);
+    /// How host `host_key`'s Token Pool stands is asked of the host,
+    /// and kept; the windows are told where it differs.
+    async fn ask_the_pool(&self, host_key: &str, reach: &crate::pool::Reach) {
+        self.set_pool(host_key, crate::pool::probe(reach).await);
+    }
+
+    fn set_pool(&self, host_key: &str, stands: Result<crate::pool::PoolStands, String>) {
         let changed = {
             let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());
-            let changed = st.pools != pools;
-            st.pools.clone_from(&pools);
+            let changed = st.pools.get(host_key) != Some(&stands);
+            st.pools.insert(host_key.to_owned(), stands);
             changed
         };
         if changed {
             (self.notify)(HubNotice::StateChanged);
         }
-        pools
-    }
-
-    /// Asked again, a second apart, while something is being done to
-    /// the pool of `host_key` (two minutes at most): how it stands
-    /// once it is done.
-    async fn pools_settled(&self, host_key: &str) -> Option<crate::pool::PoolStands> {
-        let mut stands = None;
-        for _ in 0..120 {
-            tokio::time::sleep(Duration::from_secs(1)).await;
-            stands = self.ask_the_pools().await.map(|pools| pools.get(host_key).cloned().unwrap_or_default());
-            if stands.as_ref().is_none_or(|p| p.doing.is_none()) {
-                break;
-            }
-        }
-        stands
     }
 
     /// Find another connected, allowed saved host sharing `target` (when two

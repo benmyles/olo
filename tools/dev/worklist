@@ -19,6 +19,7 @@ pane never draws half of it): `worklist` itself never writes it.
 """
 import base64
 import ctypes
+import json
 import os
 import shutil
 import struct
@@ -102,13 +103,49 @@ def show(path):
             draw(path)
 
 
+def shown_beside(path, block):
+    """The pane in `block`'s tab that shows `path` already, if any: a
+    `worklist show PATH` whose own pane ($REX_BLOCK, in its environment) is
+    one of that tab's."""
+    want = os.path.abspath(path).encode()
+    showing = []
+    for pid in os.listdir("/proc"):
+        if not pid.isdigit() or int(pid) == os.getpid():
+            continue
+        try:
+            argv = open(f"/proc/{pid}/cmdline", "rb").read().split(b"\0")
+            if b"show" not in argv or want not in argv or not any(a.endswith(b"worklist") for a in argv):
+                continue
+            env = open(f"/proc/{pid}/environ", "rb").read().split(b"\0")
+        except OSError:
+            continue
+        showing += [e[len(b"REX_BLOCK="):].decode() for e in env if e.startswith(b"REX_BLOCK=")]
+    if not showing:
+        return None
+    try:
+        me = json.loads(subprocess.run(["rex", "whoami", "--json"], capture_output=True, text=True, timeout=30, env={**os.environ, "REX_BLOCK": block}).stdout)
+        tab = subprocess.run(["rex", "block", "ls", "-w", me["window_id"], "-q", "--short=false"], capture_output=True, text=True, timeout=30).stdout.split()
+    except (OSError, ValueError, KeyError, subprocess.TimeoutExpired):
+        return None
+    return next((b for b in showing if b in tab and b != block), None)
+
+
 def open_pane(path):
-    session, block = os.environ.get("REX_SESSION"), os.environ.get("REX_BLOCK")
-    if not (session and block):
-        sys.exit("worklist: not in a Rex pane (no REX_SESSION, REX_BLOCK): keep the list in its file and tell the person where it is")
+    block = os.environ.get("REX_BLOCK")
+    # (A harness's shell can have the pane and not its session: Rex takes
+    # a pane's id wherever a session goes, and uses the session it is in.)
+    session = os.environ.get("REX_SESSION") or block
+    if not block:
+        sys.exit("worklist: not in a Rex pane (no REX_BLOCK): keep the list in its file and tell the person where it is")
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     if not os.path.exists(path):
         open(path, "w").write("# Now\n")
+    # (One pane a tab: a list left open by an earlier session beside this
+    # pane is the one to keep; a second was opened next to it, 2026-12-01.)
+    here = shown_beside(path, block)
+    if here:
+        print(f"worklist: {path} is shown already in {here}, in this tab: nothing opened")
+        return
     me = os.path.abspath(__file__)
     ran = subprocess.run(["rex", "split", "-s", session, "-b", block, "--split=right", "--", "/usr/bin/python3", "-I", me, "show", os.path.abspath(path)], capture_output=True, text=True, timeout=30)
     if ran.returncode:

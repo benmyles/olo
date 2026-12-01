@@ -1,14 +1,19 @@
-//! The Token Pool on a Rex host: the pool's own gateway and proxy, run
-//! for one account there by `olo-pool-host` (`src/bin`), with no
-//! desktop under it (the crate without its `desktop` feature), and
-//! what the desktop's pool says to it.
+//! A Token Pool's control socket: how a pool is shown and managed by
+//! something that isn't its own window. Each computer's pool is its own
+//! (`gateway::hosted`), and the one on a Rex host has no window there:
+//! Olo Rex Client shows it (the same window the Token Pool app shows of
+//! the desktop's), and everything that window does is one of these
+//! askings.
 //!
-//! They speak over a socket in the account's own state folder
+//! They are spoken over a socket in the account's own state folder
 //! (`pool-host.sock`, the account's alone: what may speak to it is
 //! whoever may read the account's files), a line of JSON asked and a
-//! line answered ([`Ask`]). The desktop reaches it over SSH, through
-//! the host's own `olo-pool-host ctl`, which passes its input to the
-//! socket and the answer back: no port, no token.
+//! line answered ([`Ask`]). Rex reaches a host's over SSH, through the
+//! host's own `olo-pool-host ctl`, which passes its input to the socket
+//! and the answer back (`watch`: every line, for as long as it's kept
+//! open): no port, no token. The desktop's pool listens the same way,
+//! for Rex to ask it which accounts it has and to give those the person
+//! chose to a host (Sync from Desktop).
 
 use std::{
     io::Write,
@@ -21,67 +26,279 @@ use std::{
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::gateway::{Carried, Claimed, Shared};
-use crate::model::{ObservedLimit, Provider, RemoteClaim};
+use crate::gateway::{Open, Served, Shared, SignedInAs, Synced};
+use crate::model::{Account, Provider};
 
-/// What the host's program speaks: raised when the desktop must put a
-/// newer one there before speaking to it (v2 adds `Ask::Redeem` with
-/// keeper-owned claiming and durable op-id reconciliation).
-pub const VERSION: u32 = 2;
+/// What this program speaks: raised when Rex must put a newer one on a
+/// host before speaking to it. 3: each pool its own, managed over this
+/// socket ([`Ask::View`], the accounts' askings, [`Ask::Take`]); what a
+/// desktop's pool from before asked of a host's (`carry`, `lend`,
+/// `give_back`, a keeper's `redeem`) is no longer understood, and is
+/// answered so.
+pub const VERSION: u32 = 3;
 
-/// Where the service listens for the desktop's pool.
+/// Where a Rex host's pool (`olo-pool-host`) listens for whoever manages
+/// it.
 pub fn socket() -> PathBuf {
     olo_xdg::state_dir().join("pool-host.sock")
 }
 
-/// One thing asked of a host's pool.
+/// Where a desktop's pool (the Token Pool app) listens: a name of its own,
+/// so a computer that is both a desktop and a Rex host never has one
+/// answer for the other.
+pub fn desktop_socket() -> PathBuf {
+    olo_xdg::state_dir().join("pool.sock")
+}
+
+/// One thing asked of a pool.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "do", rename_all = "snake_case")]
 pub enum Ask {
-    /// How it stands ([`Shared::hosted_status`]).
+    /// How it stands, for agents and the command line
+    /// ([`Shared::hosted_status`]).
     Status,
-    /// The accounts as they are to be there ([`Shared::carried`]).
-    Carry { carried: Carried },
-    /// An account's sign-in for a borrower ([`Shared::lend`]).
-    Lend { id: String, at_least: i64 },
-    /// An account's sign-in given back whole ([`Shared::give_back`]); the
-    /// number of the sign-in asked for (`Account::login`), where the asker
-    /// knows it. The answer says the number of the one given back.
-    GiveBack {
-        id: String,
-        to: String,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        login: Option<i64>,
-    },
-    /// Claim a reset credit on this keeper: either a specific account (`id`,
-    /// manual) or any account of `provider` kept here for `family` (automatic,
-    /// serialized under this pool's claim gate with durable `op_id` deduplication).
-    Redeem {
+    /// What a window shows of it ([`View`]); `running`: with the Claude
+    /// Code and Codex sessions on this machine and where each one's
+    /// connections go (read from /proc as it's asked).
+    View {
         #[serde(default)]
-        id: Option<String>,
+        running: bool,
+    },
+    /// [`Ask::View`] now, and again each time something of it changes,
+    /// a line each, until the asker hangs up.
+    Watch,
+    /// This machine's own client's sign-in added as an account (the one
+    /// `claude` or `codex` is signed in with here), or, where the pool has
+    /// that account already, its sign-in put in its place.
+    Add {
+        provider: Provider,
+    },
+    /// The same, for the account `id`: signed in again.
+    SignIn {
+        id: String,
+    },
+    Remove {
+        id: String,
+    },
+    Rename {
+        id: String,
+        name: String,
+    },
+    /// An account paused (`on`: false) or resumed.
+    Enable {
+        id: String,
+        on: bool,
+    },
+    /// One of account `id`'s reset credits claimed now (`credit`: that
+    /// one; none: the best to claim by hand).
+    Redeem {
+        id: String,
         #[serde(default)]
         credit: Option<String>,
-        #[serde(default)]
-        provider: Option<Provider>,
-        #[serde(default)]
-        family: Option<String>,
-        #[serde(default)]
-        op_id: Option<String>,
-        /// Relative timeout in seconds stamped with the keeper's monotonic clock
-        /// on receipt (immune to cross-machine wall-clock skew).
-        #[serde(default)]
-        timeout_secs: Option<u64>,
-        #[serde(default)]
-        reconcile_only: bool,
-        #[serde(default)]
-        observed: Vec<ObservedLimit>,
     },
-    /// The service ends (before it is removed, or replaced).
+    /// Every account's quota read now.
+    Refresh,
+    /// "Never use usage credits", on or off.
+    NeverCredits {
+        on: bool,
+    },
+    /// A client's own switch: its requests the pool's (`on`), or passed
+    /// through on its own sign-in.
+    Client {
+        provider: Provider,
+        on: bool,
+    },
+    /// The pool turned on, or off whole: every client passed through.
+    Power {
+        on: bool,
+    },
+    /// What the clients send captured again, for every account.
+    Capture,
+    /// Codex's own service restarted (`codex_daemon::restart_now`).
+    RestartCodex,
+    /// The accounts `ids` given to the pool named `to`
+    /// ([`Shared::give`]): answered with each one's sign-in.
+    Give {
+        ids: Vec<String>,
+        to: String,
+    },
+    /// Accounts given by another pool taken in ([`Shared::take`]).
+    Take {
+        accounts: Vec<Synced>,
+        #[serde(default)]
+        from: String,
+    },
+    /// The pool's service started again with nothing under way cut: a
+    /// copy of the same program takes over beside this one, which finishes
+    /// what it has and ends (a host's: [`hand_over`]; a desktop's: its
+    /// app's own, `Shared::on_restart`).
+    Restart,
+    /// The service ends (before it is removed, or replaced). A host's
+    /// alone.
     Stop,
     /// The version the account's folder now links takes over, beside this
     /// one, with nothing under way cut ([`hand_over`]): answered
-    /// `{"upgrading": true}`, or an error where it couldn't start.
+    /// `{"upgrading": true}`, or an error where it couldn't start. A
+    /// host's alone.
     Upgrade,
+}
+
+/// An account's sign-in as a window may know it: never the sign-in.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SignIn {
+    /// It has a refresh token: this pool keeps it alive.
+    pub renewable: bool,
+    /// When what it has now runs out (seconds since the epoch).
+    #[serde(default)]
+    pub expires_at: Option<i64>,
+}
+
+/// What a window shows of a pool, whole: its accounts with their meters
+/// and use (no sign-in), what it's answering and answered, its day's
+/// activity, its switches, and the process that serves it.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct View {
+    pub version: u32,
+    /// A Rex host's (`olo-pool-host`), not a desktop's.
+    #[serde(default)]
+    pub hosted: bool,
+    /// The process that serves, and when it started (seconds since the
+    /// epoch).
+    #[serde(default)]
+    pub pid: u32,
+    #[serde(default)]
+    pub since: i64,
+    /// Where its gateway and its clients' proxy listen.
+    #[serde(default)]
+    pub port: u16,
+    #[serde(default)]
+    pub proxy_port: u16,
+    #[serde(default)]
+    pub loaded: bool,
+    #[serde(default)]
+    pub error: Option<String>,
+    #[serde(default)]
+    pub save_error: Option<String>,
+    /// Turned off whole ([`Ask::Power`]).
+    #[serde(default)]
+    pub off: bool,
+    #[serde(default)]
+    pub never_credits: bool,
+    /// Whether each client goes through the pool ([`Ask::Client`]).
+    #[serde(default)]
+    pub clients: Vec<(Provider, bool)>,
+    #[serde(default)]
+    pub accounts: Vec<Account>,
+    #[serde(default)]
+    pub sign_ins: std::collections::BTreeMap<String, SignIn>,
+    #[serde(default)]
+    pub in_flight: std::collections::HashMap<String, u32>,
+    #[serde(default)]
+    pub open: Vec<Open>,
+    #[serde(default)]
+    pub served: Vec<Served>,
+    #[serde(default)]
+    pub activity: std::collections::VecDeque<crate::activity::Minute>,
+    /// The account whose client is being captured now.
+    #[serde(default)]
+    pub capturing: Option<String>,
+    /// The sessions running here ([`Ask::View`]'s `running`).
+    #[serde(default)]
+    pub running: Option<crate::running::Running>,
+}
+
+/// When this process started serving (seconds since the epoch), as the
+/// first to ask found it: [`View::since`].
+pub fn started() -> i64 {
+    static AT: std::sync::OnceLock<i64> = std::sync::OnceLock::new();
+    *AT.get_or_init(crate::model::now)
+}
+
+impl Shared {
+    /// What a window shows of this pool now ([`View`]). Reads the clients'
+    /// settings (the disk), and with `running` /proc: never on a thread
+    /// that draws.
+    pub fn view(&self, running: bool) -> View {
+        let proxy_port = crate::intercept::port();
+        let mut view = {
+            let p = self.pool.lock().unwrap();
+            View {
+                version: VERSION,
+                loaded: p.loaded,
+                error: p.error.clone(),
+                save_error: p.save_error.clone(),
+                never_credits: p.saved.never_credits,
+                accounts: p.saved.accounts.iter().filter(|a| a.provider.is_served()).cloned().collect(),
+                sign_ins: p
+                    .saved
+                    .accounts
+                    .iter()
+                    .filter(|a| a.provider.is_served())
+                    .map(|a| {
+                        let c = p.saved.credentials.get(&a.id);
+                        (a.id.clone(), SignIn { renewable: c.is_some_and(|c| c.refresh.is_some()), expires_at: c.and_then(|c| c.expires_at) })
+                    })
+                    .collect(),
+                in_flight: p.in_flight.iter().filter(|(_, n)| **n > 0).map(|(id, n)| (id.clone(), *n)).collect(),
+                open: p.open.iter().filter(|o| o.provider.is_served()).cloned().collect(),
+                served: p.served.iter().filter(|s| s.provider.is_served()).cloned().collect(),
+                activity: p.activity.minutes.clone(),
+                ..View::default()
+            }
+        };
+        view.hosted = self.is_hosted();
+        view.pid = std::process::id();
+        view.since = started();
+        view.port = self.bound_port();
+        view.proxy_port = proxy_port;
+        view.off = self.is_off();
+        view.capturing = self.capturing();
+        view.clients = Provider::SERVED.iter().map(|p| (*p, crate::clients::enabled(*p, proxy_port))).collect();
+        if running {
+            view.running = Some(crate::running::scan(proxy_port));
+        }
+        view
+    }
+
+    /// A pool with no accounts of its own made to show `view`, another
+    /// pool's (a Rex host's, in Rex's window of it): its rows, what it
+    /// answers and answered, its activity and its switches as that pool
+    /// said them. Nothing of it is this pool's to serve, renew or save
+    /// (made with [`Shared::new`], no vault, no gateway).
+    pub fn show(&self, view: &View) {
+        {
+            let mut p = self.pool.lock().unwrap();
+            p.saved.accounts = view.accounts.clone();
+            p.saved.never_credits = view.never_credits;
+            p.in_flight = view.in_flight.clone();
+            p.open = view.open.clone();
+            p.served = view.served.iter().cloned().collect();
+            p.activity.minutes = view.activity.clone();
+            p.error = view.error.clone();
+            p.save_error = view.save_error.clone();
+            p.loaded = view.loaded;
+        }
+        self.set_off(view.off);
+    }
+
+    /// This machine's own client's sign-in for `provider` taken in: as the
+    /// account `target`, else the account it is by its email, else a new
+    /// one. Its id, its name, and whether the pool had it already. Blocks
+    /// (the client's files; the vault's save, ten seconds at most).
+    pub fn add_local(self: &Arc<Self>, provider: Provider, target: Option<&str>) -> Result<(String, String, bool), String> {
+        if !provider.is_served() {
+            return Err(format!("The Token Pool doesn’t serve {}.", provider.client()));
+        }
+        let found = crate::import::this_computer(provider).found?;
+        let said = SignedInAs { email: found.email.clone(), plan: found.plan.clone(), org: found.org.clone(), separate: false };
+        let mut a = Account::new(crate::store::new_id(), found.name(), found.provider);
+        (a.email, a.plan, a.org) = (found.email, found.plan, found.org);
+        let taken = self.take_sign_in(target, a, found.credential, said, |_| true)?.ok_or_else(|| "A newer sign-in for that account was taken meanwhile.".to_owned())?;
+        // (Said added once the vault holds it: a sign-in only memory has
+        // is lost with the process.)
+        self.keep(Duration::from_secs(10)).map_err(|e| format!("{} was read, but couldn’t be saved yet ({e}). It is tried again by itself.", taken.1))?;
+        Ok(taken)
+    }
 }
 
 /// Set for a copy started by [`hand_over`]: when it hands over in turn it
@@ -89,60 +306,113 @@ pub enum Ask {
 /// following the newer copy.
 pub const KEPT_ENV: &str = "OLO_POOL_HOST_KEPT";
 
-/// Answers one asking (public for unit/integration tests over the wire).
+/// Answers one asking (public for tests over the wire). `Watch`, `Stop`
+/// and `Upgrade` are the listener's own ([`serve`]).
 pub fn answer(shared: &Arc<Shared>, ask: Ask) -> Value {
     let failed = |why: String| json!({"error": why});
+    let done = || json!({"ok": true});
     match ask {
         Ask::Status => shared.hosted_status(),
-        Ask::Carry { carried } => shared.carried(carried).unwrap_or_else(failed),
-        Ask::Lend { id, at_least } => {
-            if !shared.has_runtime() {
-                return failed("the pool gateway isn’t running yet".into());
-            }
-            let s = shared.clone();
-            match shared.wait(async move { s.lend(&id, at_least).await }) {
-                Some(Ok(credential)) => json!({"credential": credential}),
-                Some(Err(why)) => failed(why),
-                None => failed("the pool there didn’t answer in time".into()),
-            }
-        }
-        Ask::GiveBack { id, to, .. } => {
-            if !shared.has_runtime() {
-                return failed("the pool gateway isn’t running yet".into());
-            }
-            let s = shared.clone();
-            match shared.wait(async move { s.give_back(&id, &to).await }) {
-                Some(Ok((credential, login))) => json!({"credential": credential, "login": login}),
-                Some(Err(why)) => failed(why),
-                None => failed("the pool there didn’t answer in time".into()),
+        Ask::View { running } => serde_json::to_value(shared.view(running)).unwrap_or_else(|e| failed(e.to_string())),
+        Ask::Watch => failed("a watch is kept open: `olo-pool-host watch`".into()),
+        Ask::Add { provider } => match shared.add_local(provider, None) {
+            Ok((id, name, again)) => json!({"ok": true, "id": id, "name": name, "again": again}),
+            Err(why) => failed(why),
+        },
+        Ask::SignIn { id } => {
+            let Some(provider) = shared.pool.lock().unwrap().account(&id).map(|a| a.provider) else { return failed("That account isn’t in the pool any more.".into()) };
+            match shared.add_local(provider, Some(&id)) {
+                Ok((id, name, _)) => json!({"ok": true, "id": id, "name": name, "again": true}),
+                Err(why) => failed(why),
             }
         }
-        Ask::Redeem { id, credit, provider, family, op_id, timeout_secs, reconcile_only, observed } => {
-            let err_json = |e: Claimed| match e {
-                Claimed::Refused(why) => json!({"error": why, "kind": "refused"}),
-                Claimed::NotNow(why) | Claimed::Unsupported(why) => json!({"error": why, "kind": "not_now"}),
-                Claimed::NoRecord(why) => json!({"error": why, "kind": "no_record"}),
-                Claimed::Unreachable(why) => json!({"error": why, "kind": "unreachable"}),
-                Claimed::Unclear(why) => json!({"error": why, "kind": "unclear"}),
-            };
+        Ask::Remove { id } => {
+            let Some(name) = shared.pool.lock().unwrap().account(&id).map(|a| a.name.clone()) else { return failed("That account isn’t in the pool any more.".into()) };
+            match shared.remove(&id) {
+                Ok(()) => json!({"ok": true, "name": name}),
+                Err(why) => failed(why),
+            }
+        }
+        Ask::Rename { id, name } => {
+            let name = name.trim();
+            if name.is_empty() {
+                return failed("An account needs a name.".into());
+            }
+            shared.rename(&id, name);
+            done()
+        }
+        Ask::Enable { id, on } => {
+            shared.set_enabled(&id, on);
+            done()
+        }
+        Ask::Redeem { id, credit } => {
             if !shared.has_runtime() {
-                return err_json(Claimed::NotNow("the pool gateway isn’t running yet".into()));
+                return failed("The pool’s gateway isn’t running yet.".into());
             }
             let s = shared.clone();
-            let res = shared.wait(async move { s.handle_remote_redeem(id, credit, provider, family, op_id, timeout_secs, reconcile_only, observed).await });
-            match res {
-                Some(Ok(claim)) => {
-                    let redeemed = matches!(claim, RemoteClaim::Redeemed { .. });
-                    let mut v = serde_json::to_value(&claim).unwrap_or_else(|_| json!({"error": "encoding failed", "kind": "unclear"}));
-                    if let Some(obj) = v.as_object_mut() {
-                        obj.insert("redeemed".into(), json!(redeemed));
+            match shared.wait(async move { s.redeem_credit(&id, credit.as_deref(), crate::gateway::Why::Asked).await }) {
+                Some(Ok(())) => done(),
+                Some(Err(e)) => failed(e.to_string()),
+                None => failed("The claim is taking longer than it should; look again in a minute.".into()),
+            }
+        }
+        Ask::Refresh => {
+            shared.sync_soon(None);
+            done()
+        }
+        Ask::NeverCredits { on } => {
+            if shared.set_never_credits(on) {
+                done()
+            } else {
+                failed("The pool’s accounts aren’t open yet.".into())
+            }
+        }
+        Ask::Client { provider, on } => {
+            let port = crate::intercept::port();
+            match crate::clients::set(provider, on, port) {
+                Ok(()) => {
+                    shared.set_paused(provider, !on);
+                    // (Codex's own service, which reads its settings only as
+                    // it starts, put on them where they changed.)
+                    if provider == Provider::Codex {
+                        let _ = crate::codex_daemon::follow();
                     }
-                    v
+                    shared.nudge();
+                    done()
                 }
-                Some(Err(e)) => err_json(e),
-                None => json!({"error": "the pool there didn’t answer in time", "kind": "unclear"}),
+                Err(why) => failed(why),
             }
         }
+        Ask::Power { on } => match crate::clients::set_off(!on) {
+            Ok(()) => {
+                shared.set_off(!on);
+                done()
+            }
+            Err(why) => failed(why),
+        },
+        Ask::Capture => {
+            shared.capture(true);
+            done()
+        }
+        Ask::RestartCodex => match crate::codex_daemon::restart_now() {
+            Ok(pid) => json!({"ok": true, "pid": pid}),
+            Err(why) => failed(why.to_string()),
+        },
+        Ask::Give { ids, to } => {
+            if !shared.has_runtime() {
+                return failed("The pool’s gateway isn’t running yet.".into());
+            }
+            let s = shared.clone();
+            match shared.wait(async move { s.give(&ids, &to).await }) {
+                Some(Ok(accounts)) => json!({"ok": true, "accounts": accounts}),
+                Some(Err(why)) => failed(why),
+                None => failed("The pool didn’t answer in time; nothing was given.".into()),
+            }
+        }
+        Ask::Take { accounts, from } => match shared.take(accounts, &from) {
+            Ok(taken) => json!({"ok": true, "taken": taken}),
+            Err(why) => failed(why),
+        },
         Ask::Stop => {
             // Flush pending writes BEFORE retiring drain (`save_once` skips writes once retired).
             shared.flush();
@@ -151,6 +421,7 @@ pub fn answer(shared: &Arc<Shared>, ask: Ask) -> Value {
         }
         // (Done once answered: `serve`'s loop.)
         Ask::Upgrade => json!({"upgrading": true}),
+        Ask::Restart => failed("a restart is the listener’s own".into()),
     }
 }
 
@@ -233,22 +504,83 @@ fn hand_over(shared: &Arc<Shared>) -> Result<u32, HandOverError> {
     Ok(child.id())
 }
 
-/// Listens on [`socket`] and answers the desktop's pool, on a thread of
-/// its own, for as long as the service runs. An asking to stop ends the
-/// process once it is answered. Long-running asks (`Lend`, `GiveBack`,
-/// `Redeem`) are dispatched onto worker threads so a slow claim never blocks
-/// `Status`, `Carry`, `Lend`, `Upgrade`, or `Stop`.
+/// Listens on [`socket`] and answers whoever manages the pool, on a
+/// thread of its own, for as long as it runs. On a host, an asking to
+/// stop ends the process once it is answered. Askings that wait (a
+/// client's files, the vault, a provider) are answered on threads of
+/// their own, so one never holds up another; a watch is a task of the
+/// gateway's.
 pub fn serve(shared: Arc<Shared>) -> std::io::Result<()> {
     serve_at(shared, socket())
 }
 
+/// How often at most a watch is told of changes: a pool answering many
+/// requests changes many times a second, and a window is as well shown
+/// once in a while.
+const WATCH_EVERY: Duration = Duration::from_secs(2);
+
+/// One watch ([`Ask::Watch`]) kept on `stream`: the view now, and again
+/// after each change (no more often than [`WATCH_EVERY`]), until the asker
+/// hangs up, which ends it at once whether or not anything changes.
+async fn watch(shared: Arc<Shared>, stream: UnixStream) {
+    use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+    let Ok(()) = stream.set_nonblocking(true) else { return };
+    let Ok(stream) = tokio::net::UnixStream::from_std(stream) else { return };
+    let (mut from, mut to) = stream.into_split();
+    let mut seen = shared.watch();
+    let mut hung_up = [0u8; 64];
+    loop {
+        seen.borrow_and_update();
+        let s = shared.clone();
+        let Ok(view) = tokio::task::spawn_blocking(move || s.view(false)).await else { return };
+        let Ok(mut line) = serde_json::to_vec(&view) else { return };
+        line.push(b'\n');
+        if to.write_all(&line).await.is_err() || to.flush().await.is_err() {
+            return;
+        }
+        let rested = tokio::time::Instant::now() + WATCH_EVERY;
+        // (The next change, and no sooner than the rest; the asker gone
+        // meanwhile ends it.)
+        let mut changed = false;
+        loop {
+            tokio::select! {
+                read = from.read(&mut hung_up) => {
+                    if !matches!(read, Ok(n) if n > 0) {
+                        return;
+                    }
+                }
+                r = seen.changed(), if !changed => {
+                    if r.is_err() {
+                        return;
+                    }
+                    changed = true;
+                }
+                () = tokio::time::sleep_until(rested), if changed => break,
+            }
+        }
+    }
+}
+
+/// A desktop's pool listening on [`desktop_socket`], whatever listened
+/// there before: the copy an upgrade hands over to takes the name from
+/// the copy before, which goes on finishing what it has under way and is
+/// asked nothing more (one app serves a desktop's pool at a time:
+/// `olo_kit::instance`).
+pub fn serve_desktop(shared: Arc<Shared>) -> std::io::Result<()> {
+    listen(shared, desktop_socket(), true)
+}
+
 /// Same as [`serve`], bound to `path` (for integration tests).
 pub fn serve_at(shared: Arc<Shared>, path: PathBuf) -> std::io::Result<()> {
+    listen(shared, path, false)
+}
+
+fn listen(shared: Arc<Shared>, path: PathBuf, take_over: bool) -> std::io::Result<()> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
     // (One left by a service that ended badly: nobody listens on it.)
-    if UnixStream::connect(&path).is_ok() {
+    if !take_over && UnixStream::connect(&path).is_ok() {
         return Err(std::io::Error::new(std::io::ErrorKind::AddrInUse, "a Token Pool already serves this account"));
     }
     let _ = std::fs::remove_file(&path);
@@ -268,22 +600,35 @@ pub fn serve_at(shared: Arc<Shared>, path: PathBuf) -> std::io::Result<()> {
             let ask = match serde_json::from_str::<Ask>(line.trim()) {
                 Ok(ask) => ask,
                 Err(e) => {
-                    reply(&mut stream, json!({"error": format!("not understood: {e}")}));
+                    reply(&mut stream, json!({"error": format!("not understood: {e}"), "version": VERSION}));
                     continue;
                 }
             };
             match ask {
+                Ask::Stop | Ask::Upgrade if !shared.is_hosted() => reply(&mut stream, json!({"error": "This Token Pool is a desktop’s: its session starts and stops it."})),
+                // (A desktop's: its app hands over to a copy of itself,
+                // which takes this socket's name as it starts.)
+                Ask::Restart if !shared.is_hosted() => {
+                    let said = if shared.restart() {
+                        json!({"ok": true, "restarting": true})
+                    } else {
+                        json!({"error": "This Token Pool can’t start itself again; restart it in Preferences ▸ Services."})
+                    };
+                    reply(&mut stream, said);
+                }
                 Ask::Stop => {
                     let said = answer(&shared, Ask::Stop);
                     reply(&mut stream, said);
                     let _ = std::fs::remove_file(&path);
                     std::process::exit(0);
                 }
-                Ask::Upgrade => {
+                // (A host's restart is an upgrade to the version it has: the
+                // same hand-over, nothing under way cut.)
+                Ask::Upgrade | Ask::Restart => {
                     // (An upgrade is said to have begun only once the new version
                     // has: the asker restarts the service otherwise.)
                     let said = match hand_over(&shared) {
-                        Ok(pid) => json!({"upgrading": true, "pid": pid}),
+                        Ok(pid) => json!({"ok": true, "upgrading": true, "pid": pid}),
                         Err(HandOverError::Deferred(why)) => json!({"error": why, "deferred": true}),
                         Err(HandOverError::Failed(why)) => json!({"error": why}),
                     };
@@ -294,11 +639,18 @@ pub fn serve_at(shared: Arc<Shared>, path: PathBuf) -> std::io::Result<()> {
                         return;
                     }
                 }
-                Ask::Status | Ask::Carry { .. } => {
-                    let said = answer(&shared, ask);
+                Ask::Watch => {
+                    let s = shared.clone();
+                    if !shared.spawn(async move { watch(s, stream).await }) {
+                        // (Not spawned: the stream went with the task.)
+                        tracing::info!("pool: a watch asked before the gateway runs: let go");
+                    }
+                }
+                quick @ (Ask::Status | Ask::Rename { .. } | Ask::Enable { .. } | Ask::Refresh | Ask::NeverCredits { .. } | Ask::Capture) => {
+                    let said = answer(&shared, quick);
                     reply(&mut stream, said);
                 }
-                slow @ (Ask::Lend { .. } | Ask::GiveBack { .. } | Ask::Redeem { .. }) => {
+                slow => {
                     let s = shared.clone();
                     let _ = std::thread::Builder::new().name("pool-host-req".into()).spawn(move || {
                         let said = answer(&s, slow);
@@ -310,6 +662,32 @@ pub fn serve_at(shared: Arc<Shared>, path: PathBuf) -> std::io::Result<()> {
         }
     })?;
     Ok(())
+}
+
+/// The asking socket of this machine's pool kept open on a watch
+/// ([`Ask::Watch`]), each line it says given to `said` (false: enough),
+/// until the pool hangs up: what `olo-pool-host watch` does with its
+/// output.
+pub fn watch_here(mut said: impl FnMut(&str) -> bool) -> Result<(), String> {
+    use std::io::BufRead as _;
+    let mut stream = UnixStream::connect(socket()).map_err(|e| format!("The Token Pool isn’t running here ({e})."))?;
+    stream.write_all(b"{\"do\":\"watch\"}\n").map_err(|e| e.to_string())?;
+    let mut lines = std::io::BufReader::new(stream);
+    let mut line = String::new();
+    loop {
+        line.clear();
+        match lines.read_line(&mut line) {
+            Ok(0) => return Ok(()),
+            Ok(_) if line.len() > MOST_SAID => return Err("What it said is longer than an answer is.".into()),
+            Ok(_) => {
+                if !said(line.trim_end()) {
+                    return Ok(());
+                }
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(e) => return Err(e.to_string()),
+        }
+    }
 }
 
 /// One asking put to the service on this machine, and its answer: what
@@ -398,21 +776,23 @@ mod tests {
         assert!(started.elapsed() < Duration::from_secs(5));
     }
 
-    /// What the desktop's pool asks over SSH reads as written: the upgrade
-    /// it asks first (a program from before answers "not understood", and
-    /// the service is stopped and restarted as it was), and a stop.
+    /// What Rex's installer asks of the program on a host reads as
+    /// written (the upgrade it asks first, and a stop), and what a
+    /// desktop's pool from before asks of a host isn't understood: none of
+    /// it is done, its sign-ins neither handed out nor taken away.
     #[test]
-    fn the_desktops_askings_read_as_written() {
+    fn the_installers_askings_read_and_a_pool_from_befores_dont() {
         assert!(matches!(serde_json::from_str::<Ask>(r#"{"do":"upgrade"}"#), Ok(Ask::Upgrade)));
         assert!(matches!(serde_json::from_str::<Ask>(r#"{"do":"stop"}"#), Ok(Ask::Stop)));
-        assert!(matches!(
-            serde_json::from_str::<Ask>(r#"{"do":"redeem","id":"a","credit":"g1"}"#),
-            Ok(Ask::Redeem { id: Some(ref id), credit: Some(ref c), provider: None, family: None, .. }) if id == "a" && c == "g1"
-        ));
-        assert!(matches!(
-            serde_json::from_str::<Ask>(r#"{"do":"redeem","provider":"claude","family":"opus","op_id":"op-1","timeout_secs":90}"#),
-            Ok(Ask::Redeem { id: None, credit: None, provider: Some(Provider::Claude), family: Some(ref f), op_id: Some(ref op), timeout_secs: Some(90), .. }) if f == "opus" && op == "op-1"
-        ));
-        assert!(serde_json::from_str::<Ask>(r#"{"do":"reboot"}"#).is_err());
+        assert!(matches!(serde_json::from_str::<Ask>(r#"{"do":"view"}"#), Ok(Ask::View { running: false })));
+        for from_before in [
+            r#"{"do":"carry","carried":{"from":"desk","accounts":[]}}"#,
+            r#"{"do":"lend","id":"a","at_least":60}"#,
+            r#"{"do":"give_back","id":"a","to":"this computer"}"#,
+            r#"{"do":"redeem","provider":"claude","family":"opus","op_id":"op-1","timeout_secs":90}"#,
+            r#"{"do":"reboot"}"#,
+        ] {
+            assert!(serde_json::from_str::<Ask>(from_before).is_err(), "{from_before}");
+        }
     }
 }

@@ -345,6 +345,9 @@ Bij een schermopname in 4K heeft de encoder van een GPU ongeveer 15 ms per beeld
 A Rex host can have a Token Pool of its own, with these accounts: Claude Code and Codex there go on when this computer is off.
 Een Rex-host kan een eigen Token Pool hebben met deze accounts. Claude Code en Codex werken daar dan door als deze computer uit staat.
 
+A Token Pool of the host’s own: agents there use its accounts, with this computer off.
+Een eigen Token Pool van de host: agents daar gebruiken zijn accounts, ook als deze computer uit staat.
+
 A WireGuard file (from the server, or wg-quick's) is kept with its keys; its DNS servers are asked alone while it's connected.
 Het WireGuard-bestand van de server of van wg-quick wordt met de sleutels bewaard. Zolang de verbinding actief is, worden alleen de bijbehorende DNS-servers gebruikt.
 
@@ -369,6 +372,9 @@ Gebruik een klassiek token met het bereik repo, of een fijnmazig token dat pull 
 A code that is surely an agent’s tab’s is put in there, and you’re told; one that isn’t sure is asked about.
 Als duidelijk is voor welk tabblad van een agent de code bedoeld is, vult Olo hem daar in en krijgt u bericht. Bij twijfel vraagt Olo het u eerst.
 
+A conversation
+Een gesprek
+
 A copy to a stick or a card goes at the disk’s own pace, so its progress is true and ejecting is quick.
 Een kopie naar een stick of kaart gaat in het tempo van de schijf zelf, zodat de voortgang klopt en uitwerpen snel gaat.
 
@@ -389,6 +395,9 @@ Met een vinger op de sensor kunt u uw wachtwoord vervangen. Geregistreerde vinge
 
 A frame dropped in the last minute
 In de afgelopen minuut is een frame overgeslagen
+
+A host isn’t reached over SSH.
+Een host wordt niet via SSH bereikt.
 
 A key with no name
 Een sleutel zonder naam
@@ -435,6 +444,9 @@ Een nieuwe naam voor de sessie ‘{}’:
 A new name for the tab “{}”:
 Een nieuwe naam voor het tabblad ‘{}’:
 
+A newer Token Pool came with this Olo. Update hands over to it; nothing it’s answering is cut.
+Met deze Olo kwam een nieuwere Token Pool. Bijwerken draagt het werk aan hem over; niets wat hij beantwoordt wordt afgebroken.
+
 A newer version was installed after {} started. Restart it to use the new one.
 Er is een nieuwere versie geïnstalleerd nadat {} was gestart. Herstart het om die te gebruiken.
 
@@ -479,6 +491,9 @@ Er staat een instelling vóór de eerste sectie [repository].
 
 A small program of Olo’s, put on each host by Olo Rex Client, sends what you type there in order and at once. A host’s own window says whether it has it.
 Een klein programma van Olo, door Olo Rex Client op elke host gezet, verstuurt daar wat u typt, op volgorde en meteen. Het eigen venster van een host toont of die het heeft.
+
+A synced account’s sign-in moves to {}: its Token Pool keeps and renews it from then on, and this computer’s stops using it, because a sign-in can be renewed by one pool only. To use an account here again, sign in here again.
+De aanmelding van een gesynchroniseerd account verhuist naar {}: zijn Token Pool bewaart en vernieuwt die vanaf dan, en die van deze computer gebruikt haar niet meer, omdat een aanmelding maar door één pool vernieuwd kan worden. Meld je hier opnieuw aan om een account hier weer te gebruiken.
 
 A terminal job that stays busy for a minute or more is lowered too. Turning this off puts back batch scheduling and idle I/O; the nice value stays until the program ends.
 Ook een terminaltaak die minstens een minuut onafgebroken draait, krijgt een lagere prioriteit. Bij uitschakelen worden de oorspronkelijke planning en I/O-prioriteit hersteld. Een verhoogde nice-waarde blijft gelden tot het programma stopt.
@@ -617,6 +632,9 @@ Toevoegen
 
 Add Account
 Account toevoegen
+
+Add Account…
+Account toevoegen…
 
 Add Column After
 Kolom erna invoegen
@@ -2075,6 +2093,9 @@ Herstellen mislukt voor {} en nog {} andere.
 Can’t come back as it was: {}.
 Herstellen mislukt voor {}.
 
+Can’t reach {}
+Kan {} niet bereiken
+
 Cap unwritten data in memory
 Ongeschreven gegevens in het geheugen begrenzen
 
@@ -2146,6 +2167,9 @@ API-ID wijzigen…
 
 Change Background…
 Achtergrond aanpassen…
+
+Change Port…
+Poort wijzigen…
 
 Change them in Preferences ▸ Keyboard ▸ Shortcuts.
 Wijzig ze in Voorkeuren ▸ Toetsenbord ▸ Sneltoetsen.
@@ -2317,6 +2341,9 @@ Stel uiterlijk en geluid van deze meldingen in bij Meldingen.
 Choose how they look and sound in Notifications.
 Stel uiterlijk en geluid in bij Meldingen.
 
+Choose the accounts of this computer’s Token Pool to sync.
+Kies de accounts van de Token Pool van deze computer om te synchroniseren.
+
 Choose what to scan:
 Kies wat u wilt scannen:
 
@@ -2380,11 +2407,17 @@ Werken tabbladen in één groep met verschillende repository’s, dan krijgen Cl
 Claude Code’s, Codex’s and Antigravity’s sessions, to resume them there.
 Sessies van Claude Code, Codex en Antigravity, om ze daar te hervatten.
 
+Claude Code and Codex sessions on {} show here while they run.
+Sessies van Claude Code en Codex op {} verschijnen hier zolang ze draaien.
+
 Claude Code and Codex there go back to their own sign-ins.
 Claude Code en Codex daar gebruiken weer hun eigen aanmeldingen.
 
 Claude Code and Codex there go back to their own sign-ins. The accounts’ latest sign-ins are copied back here first.
 Claude Code en Codex daar gebruiken weer hun eigen aanmeldingen. De nieuwste aanmeldingen worden eerst teruggekopieerd naar deze computer.
+
+Claude Code and Codex use their own sign-ins while it’s off. Nothing is restarted.
+Claude Code en Codex gebruiken hun eigen aanmeldingen zolang hij uit staat. Er wordt niets herstart.
 
 Clean Up
 Opruimen
@@ -2454,6 +2487,12 @@ Gewist
 
 Click
 Klikken
+
+Click Add Account… to add the Claude Code or Codex sign-in on this computer.
+Klik op Account toevoegen… om de aanmelding van Claude Code of Codex op deze computer toe te voegen.
+
+Click Add Account… to add the Claude Code or Codex sign-in on {}, or Sync from Desktop… to bring accounts from this computer.
+Klik op Account toevoegen… om de aanmelding van Claude Code of Codex op {} toe te voegen, of op Synchroniseren vanaf desktop… om accounts van deze computer te halen.
 
 Click Back Up Now to make the first.
 Klik op Nu back-up maken voor de eerste back-up.
@@ -2974,6 +3013,9 @@ Er kon niet naar apparaten worden gezocht.
 Couldn’t archive it. {}
 Archiveren is mislukt. {}
 
+Couldn’t ask
+Kon niet vragen
+
 Couldn’t ask for emoji
 Emoji opvragen is mislukt
 
@@ -3103,6 +3145,9 @@ Wijzigingen van dit account verzenden is mislukt. {}
 Couldn’t sign out ({}).
 Afmelden is mislukt ({}).
 
+Couldn’t start
+Kon niet starten
+
 Couldn’t sync this account. {}
 Synchronisatie van dit account is mislukt. {}
 
@@ -3114,6 +3159,9 @@ Tailscale uitschakelen mislukt: {}.
 
 Couldn’t turn on Tailscale: {}.
 Tailscale inschakelen mislukt: {}.
+
+Couldn’t update
+Kon niet bijwerken
 
 Couldn’t use sudo as {}
 Kon sudo niet gebruiken als {}
@@ -3955,6 +4003,9 @@ Van rand tot rand
 
 Edit
 Bewerken
+
+Edit Account…
+Account bewerken…
 
 Edit Event…
 Afspraak bewerken…
@@ -5709,6 +5760,9 @@ Niet bereikbaar: {}. Olo blijft het proberen.
 It couldn’t be read: {}
 Lezen mislukt: {}
 
+It couldn’t be removed: {}
+Verwijderen is mislukt: {}
+
 It didn’t open: {}.
 Openen mislukt: {}.
 
@@ -5781,6 +5835,9 @@ Onderdeel
 Its Group to Another Window
 Zijn groep naar een ander venster
 
+Its accounts’ sign-ins are removed with it: to use those accounts again, sign in again.
+De aanmeldingen van zijn accounts worden mee verwijderd: meld je opnieuw aan om die accounts weer te gebruiken.
+
 Its app password isn’t in the keyring: remove it and add it again.
 Het appwachtwoord staat niet in de sleutelbos. Verwijder het account en voeg het opnieuw toe.
 
@@ -5831,6 +5888,9 @@ De releasepakketten worden geïnstalleerd. Daarmee worden de pakketbronnen en sl
 
 Its secret reference, as Passwords’ Copy Secret Reference gives it. Passwords asks once, while it runs, whether Weather may have it.
 Gebruik de verwijzing die Passwords geeft bij Geheimverwijzing kopiëren. Passwords vraagt eenmaal per sessie of Weather er toegang toe mag hebben.
+
+Its service isn’t running, so Claude Code and Codex on {} can’t reach it.
+Zijn dienst draait niet, dus Claude Code en Codex op {} kunnen hem niet bereiken.
 
 Its service starts with your session: log out and in again, or ask Olo Doctor to start it.
 De dienst start bij aanmelding. Meld u af en weer aan of laat Olo Doctor de dienst starten.
@@ -6046,6 +6106,9 @@ Op deze computer bewaard.
 
 Kept on this computer; made in 1Password once you sync an account.
 Op deze computer bewaard. Wordt in 1Password aangemaakt zodra u een account synchroniseert.
+
+Kept on {}
+Bewaard op {}
 
 Kernel
 Kernel
@@ -6719,6 +6782,9 @@ Host beheren…
 Manage Rex Server…
 Rex-server beheren…
 
+Manage its accounts and service in its window. Sync from Desktop… there moves yours over.
+Beheer zijn accounts en dienst in zijn venster. Synchroniseren vanaf desktop… daar brengt de jouwe over.
+
 Manage…
 Beheren…
 
@@ -7148,6 +7214,9 @@ Naar het kladblok verplaatsen
 Move to {}
 Naar {} verplaatsen
 
+Moved to {}, whose Token Pool keeps this sign-in now. To use the account on {} too, sign in to {} there again, then choose Sign In Again.
+Verhuisd naar {}, waarvan de Token Pool deze aanmelding nu bewaart. Om het account ook op {} te gebruiken, meld je je daar opnieuw aan bij {} en kies je Opnieuw aanmelden.
+
 Moved “{}” to the Archive.
 ‘{}’ naar het archief verplaatst.
 
@@ -7241,6 +7310,9 @@ Volledige toegang vereist
 Needs git there
 Vereist git daar
 
+Needs updating
+Moet worden bijgewerkt
+
 Neither kind of Rex server is in use on {}. Start one of them:
 Op {} is nog geen Rex-server actief. Start er een:
 
@@ -7255,6 +7327,9 @@ NetworkManager draait niet.
 
 Never
 Nooit
+
+Never Use Usage Credits
+Nooit gebruikstegoed gebruiken
 
 Never Warned About
 Uitgesloten van waarschuwingen
@@ -7673,6 +7748,12 @@ Nog geen repositories.
 No screen recordings yet. Record one with ⌘⇧6.
 Nog geen schermopnamen. Maak er een met ⌘⇧6.
 
+No sessions
+Geen sessies
+
+No sessions running
+Geen sessies actief
+
 No space around an auto-tiled window alone
 Geen marge rond een enkele tegel
 
@@ -7886,6 +7967,12 @@ Onbekend
 Not on the path
 Niet op het pad
 
+Not on {}
+Niet op {}
+
+Not on {} yet
+Nog niet op {}
+
 Not paired
 Niet gekoppeld
 
@@ -8045,6 +8132,9 @@ Niets te doen.
 Nothing to rename.
 Niets om te hernoemen.
 
+Nothing to show while the service isn’t running.
+Niets te tonen zolang de dienst niet draait.
+
 Nothing to show yet
 Nog niets te tonen
 
@@ -8059,6 +8149,9 @@ Op {} is niets gewijzigd.
 
 Nothing was cleared
 Er is niets gewist
+
+Nothing was synced to {}.
+Er is niets met {} gesynchroniseerd.
 
 Notification
 Melding
@@ -8230,6 +8323,12 @@ Olo Rex Client: Agents en sessies
 
 Olo doesn’t have {} app on this computer: give its client’s ID and secret (Google Cloud ▸ its Olo project ▸ Clients), or Cancel and Add a Google Account… to have the agent do it.
 Olo heeft de app voor {} niet op deze computer. Vul de client-ID en het geheim in (Google Cloud ▸ Olo-project ▸ Clients), of kies Annuleren en daarna Google-account toevoegen… om het aan de agent over te laten.
+
+Olo has no Token Pool for that host.
+Olo heeft geen Token Pool voor die host.
+
+Olo has no Token Pool for {}.
+Olo heeft geen Token Pool voor {}.
 
 Olo has no releases yet.
 Olo heeft nog geen versies.
@@ -8633,6 +8732,9 @@ Back-up openen in {}
 Opening the backup…
 Back-up openen…
 
+Opening the pool’s accounts…
+De accounts van de pool worden geopend…
+
 Opening…
 Openen…
 
@@ -8683,6 +8785,9 @@ Apps van andere werkbladen ingeklapt tonen
 
 Other…
 Anders…
+
+Out of date on {}
+Verouderd op {}
 
 Out of memory:
 Bij geheugentekort:
@@ -8978,6 +9083,9 @@ Wachtwoord plakken…
 Paste as Attachment
 Plakken als bijlage
 
+Paste into Folder
+In map plakken
+
 Paste the key
 Plak de sleutel
 
@@ -9147,6 +9255,9 @@ Pool
 
 Port
 Poort
+
+Port {} is in use by another app.
+Poort {} wordt door een andere app gebruikt.
 
 Port {} isn’t forwarded from {} any more
 Poort {} wordt niet meer doorgestuurd vanaf {}
@@ -9586,6 +9697,9 @@ Pakketten lezen…
 Reading the updates…
 Updates lezen…
 
+Reading this computer’s accounts…
+Accounts van deze computer lezen…
+
 Reading your logins in Passwords…
 Uw inloggegevens in Passwords lezen…
 
@@ -9616,6 +9730,9 @@ Ontvanger
 Recent Folders
 Recente mappen
 
+Recent Requests
+Recente verzoeken
+
 Recommended
 Aanbevolen
 
@@ -9624,6 +9741,9 @@ Aanbevolen door een ander pakket
 
 Recommended for it
 Aanbevolen voor dit apparaat
+
+Reconnect Local Clients
+Lokale clients opnieuw verbinden
 
 Reconnecting (try {})…
 Opnieuw verbinden (poging {})…
@@ -9724,6 +9844,9 @@ Olo-model bijtrainen met {} aanrakingen…
 Refresh
 Verversen
 
+Refresh Quota
+Quotum vernieuwen
+
 Refresh rate:
 Vernieuwingsfrequentie:
 
@@ -9814,6 +9937,9 @@ Tabblad verwijderen
 Remove Tab from Group
 Tabblad uit groep halen
 
+Remove Token Pool from {}? Its service stops, and Claude Code and Codex there go back to their own sign-ins.
+Token Pool van {} verwijderen? Zijn dienst stopt, en Claude Code en Codex daar gaan terug naar hun eigen aanmeldingen.
+
 Remove Worktree…
 Werkboom verwijderen…
 
@@ -9822,6 +9948,9 @@ Uit groep verwijderen
 
 Remove from Pool…
 Uit pool verwijderen…
+
+Remove from {}…
+Verwijderen van {}…
 
 Remove it from the pool? Its sign-in here is deleted; the account itself isn’t touched.
 Uit de pool verwijderen? De inloggegevens op deze computer worden gewist. Het account zelf blijft bestaan.
@@ -9943,6 +10072,9 @@ Pakketbronnen
 Repository
 Repository
 
+Requests per Minute
+Verzoeken per minuut
+
 Rescan
 Opnieuw scannen
 
@@ -10003,6 +10135,9 @@ Leg uw handpalmen neer
 Restart
 Herstarten
 
+Restart Codex Service
+Codex-dienst herstarten
+
 Restart Immediately
 Onmiddellijk herstarten
 
@@ -10030,11 +10165,17 @@ Herstarten om bij te werken
 Restart, Asking First
 Herstarten na bevestiging
 
+Restarted Codex service (pid {}).
+Codex-dienst herstart (pid {}).
+
 Restarting or stopping it ends every session.
 Herstarten of stoppen beëindigt elke sessie.
 
 Restarting or stopping it leaves open sessions running.
 Herstarten of stoppen laat open sessies doorlopen.
+
+Restarting…
+Herstarten…
 
 Restart…
 Herstarten…
@@ -10227,6 +10368,9 @@ Actief
 
 Running Rex’s installer as {}
 Installatieprogramma van Rex uitvoeren als {}
+
+Running Sessions
+Actieve sessies
 
 Running for {}
 Draait al {}
@@ -10656,6 +10800,9 @@ Dienst
 Service Order
 Volgorde van diensten
 
+Service bypassing pool · restart recommended
+Dienst gaat om de pool heen · herstart aanbevolen
+
 Services
 Diensten
 
@@ -11049,6 +11196,9 @@ Met uw SSH-sleutels aanmelden op andere hosts
 Sign in to {} as “{}” with your passkey?
 Met uw toegangssleutel aanmelden bij {} als ‘{}’?
 
+Sign in to {} on {} as this account first: this takes that sign-in.
+Meld je eerst met dit account aan bij {} op {}: die aanmelding wordt overgenomen.
+
 Sign in to {} with which passkey?
 Welke toegangssleutel wilt u gebruiken voor {}?
 
@@ -11066,6 +11216,9 @@ Aangemeld als {} ({}).
 
 Signed in as {}.
 Aangemeld als {}.
+
+Signed out here
+Hier afgemeld
 
 Signing in as {} with a key from Olo Passwords
 Aanmelden als {} met een sleutel uit Olo Passwords
@@ -11312,6 +11465,9 @@ Beginnen met ‘Te doen’ en ‘Bezig’
 
 Started
 Gestart
+
+Started before pool settings changed · restart recommended
+Gestart voordat de poolinstellingen wijzigden · herstart aanbevolen
 
 Started {n} hours ago
 one: {n} uur geleden gestart
@@ -11590,6 +11746,24 @@ Contacten synchroniseren
 
 Sync Now
 Nu synchroniseren
+
+Sync accounts to {}
+Accounts synchroniseren met {}
+
+Sync from Desktop
+Synchroniseren vanaf desktop
+
+Sync from Desktop…
+Synchroniseren vanaf desktop…
+
+Sync {} Accounts
+{} accounts synchroniseren
+
+Synced to {}, whose Token Pool keeps this sign-in now. To use the account here too, sign in to {} on this computer again, then choose Sign In Again.
+Gesynchroniseerd met {}, waarvan de Token Pool deze aanmelding nu bewaart. Om het account ook hier te gebruiken, meld je je op deze computer opnieuw aan bij {} en kies je Opnieuw aanmelden.
+
+Synced to {}.
+Gesynchroniseerd met {}.
 
 Syncing with 1Password…
 Synchroniseren met 1Password…
@@ -11912,11 +12086,38 @@ De Rex-server is niet verbonden.
 The Theme’s Own
 Van het thema
 
+The Token Pool couldn’t be put there: {}
+De Token Pool kon daar niet worden geplaatst: {}
+
 The Token Pool no longer supports Antigravity
 De Token Pool ondersteunt Antigravity niet meer
 
 The Token Pool running on this computer is older: upgrade it first.
 De Token Pool op deze computer is ouder: upgrade deze eerst.
+
+The Token Pool there answered more than an answer is.
+De Token Pool daar antwoordde meer dan een antwoord bevat.
+
+The Token Pool there answered something else.
+De Token Pool daar antwoordde iets anders.
+
+The Token Pool there didn’t answer.
+De Token Pool daar antwoordde niet.
+
+The Token Pool’s accounts are in {}’s Token Pool now.
+De accounts van de Token Pool staan nu in de Token Pool van {}.
+
+The Token Pool’s accounts are still on {} ({}). Open {}’s Token Pool there to use them, or sign in again on {}.
+De accounts van de Token Pool staan nog op {} ({}). Open daar de Token Pool van {} om ze te gebruiken, of meld je opnieuw aan op {}.
+
+The Token Pool’s accounts are still on {}: both hosts must be in Olo Rex Client to bring them back.
+De accounts van de Token Pool staan nog op {}: beide hosts moeten in Olo Rex Client staan om ze terug te halen.
+
+The Token Pool’s accounts couldn’t be moved
+De accounts van de Token Pool konden niet worden verhuisd
+
+The Token Pool’s service couldn’t be started there: {}
+De dienst van de Token Pool kon daar niet worden gestart: {}
 
 The VPN couldn't be saved.
 VPN opslaan is mislukt.
@@ -11932,6 +12133,12 @@ Account opslaan is mislukt ({}).
 
 The accounts file couldn’t be read.
 Het accountsbestand kon niet worden gelezen.
+
+The accounts in {}’s Token Pool move to {}’s.
+De accounts in de Token Pool van {} verhuizen naar die van {}.
+
+The accounts were sent, but {} didn’t confirm it has them ({}). Sync them again: nothing is lost.
+De accounts zijn verzonden, maar {} bevestigde niet dat het ze heeft ({}). Synchroniseer ze opnieuw: er gaat niets verloren.
 
 The accounts’ latest sign-ins are copied back here first.
 De nieuwste aanmeldingen van de accounts worden eerst hierheen teruggekopieerd.
@@ -12479,6 +12686,9 @@ Deze computer
 This Computer's Microphones
 Microfoons van deze computer
 
+This Computer’s
+Van deze computer
+
 This Host’s Permissions…
 Rechten van deze host…
 
@@ -12535,6 +12745,9 @@ Deze computer draait Fedora {}.
 
 This computer's sensor sees when someone is in front of it.
 De sensor van deze computer detecteert of er iemand voor het scherm zit.
+
+This computer’s Token Pool has no accounts to sync. Add them in Token Pool first.
+De Token Pool van deze computer heeft geen accounts om te synchroniseren. Voeg ze eerst toe in Token Pool.
 
 This computer’s git doesn’t say who you are.
 Git op deze computer weet niet wie u bent.
@@ -12770,11 +12983,26 @@ Vandaag {}
 Token Pool
 Token Pool
 
+Token Pool Service
+Token Pool-dienst
+
 Token Pool answered something else.
 Token Pool gaf een onverwacht antwoord.
 
 Token Pool asks {} to wait until one resets.
 Token Pool vraagt {} te wachten totdat er een quotum wordt vernieuwd.
+
+Token Pool couldn’t start again just now; it is still running.
+Token Pool kon zojuist niet herstarten; het draait nog.
+
+Token Pool gave nothing to sync.
+Token Pool gaf niets om te synchroniseren.
+
+Token Pool is off: clients use their own sign-ins from their next request.
+Token Pool staat uit: clients gebruiken vanaf hun volgende verzoek hun eigen aanmeldingen.
+
+Token Pool is on.
+Token Pool staat aan.
 
 Token Pool isn't running: its quotas are listed once it is.
 Token Pool is niet actief. De quota verschijnen zodra de dienst start.
@@ -12785,11 +13013,20 @@ Token Pool draait niet op deze computer
 Token Pool isn’t running on this computer.
 Token Pool draait niet op deze computer.
 
+Token Pool isn’t running on this computer. Open it, then try again.
+Token Pool draait niet op deze computer. Open hem en probeer het opnieuw.
+
+Token Pool on {}
+Token Pool op {}
+
 Token Pool · {} · {}
 Token Pool · {} · {}
 
 Token Pool: its accounts came in paused. Turn them on here once the other computer's pool no longer uses them: each sign-in renews itself, and two computers renewing one sign each other out.
 Token Pool: de accounts zijn gepauzeerd geïmporteerd. Schakel ze hier in zodra de pool op de andere computer ze niet meer gebruikt. Als twee computers dezelfde aanmelding vernieuwen, melden ze elkaar af.
+
+Token Pool’s service started again; what it had under way finishes first.
+De dienst van Token Pool is opnieuw gestart; wat hij onder handen had, wordt eerst afgemaakt.
 
 Token Pool…
 Token Pool…
@@ -13265,8 +13502,14 @@ Deze {} bijwerken…
 Update asks Rex’s repository for a newer version, and installs it if there is one.
 Bijwerken vraagt bij de pakketbron van Rex om een nieuwere versie en installeert deze als die er is.
 
+Update available
+Update beschikbaar
+
 Update every:
 Bijwerken om de:
+
+Update hands over to the new one: nothing it’s answering is cut.
+Bijwerken draagt het werk over aan de nieuwe: niets wat hij beantwoordt wordt afgebroken.
 
 Update installs it, with Rex’s installer.
 Bijwerken installeert deze met het installatieprogramma van Rex.
@@ -13396,6 +13639,9 @@ Gebruikelijke volgorde gebruiken
 
 Use the kyber I/O scheduler on NVMe drives
 De kyber I/O-scheduler gebruiken voor NVMe-schijven
+
+Use the pool
+De pool gebruiken
 
 Use this account
 Dit account gebruiken
@@ -14450,6 +14696,9 @@ keurt automatisch goed
 auto approving (Yes after {} s; {} answered)
 automatisch goedkeuren (Ja na {} s, {} beantwoord)
 
+awake: its driver doesn’t power it down when idle
+actief: het stuurprogramma schakelt haar niet uit bij inactiviteit
+
 backing up
 back-up maken
 
@@ -15041,6 +15290,9 @@ aangemeld, 1 agenda
 signed in, {} calendars
 aangemeld, {} agenda’s
 
+since {}
+sinds {}
+
 slots of the pool in use
 plaatsen van de pool bezet
 
@@ -15348,6 +15600,14 @@ other: Nog {n} in Agenda…
 one: {n} SSH-sleutel
 other: {n} SSH-sleutels
 
+{n} accounts added.
+one: {n} account toegevoegd.
+other: {n} accounts toegevoegd.
+
+{n} accounts updated.
+one: {n} account bijgewerkt.
+other: {n} accounts bijgewerkt.
+
 {n} agent screens are running. Click to watch them.
 one: {n} agentscherm actief. Klik om mee te kijken.
 other: {n} agentschermen actief. Klik om mee te kijken.
@@ -15580,6 +15840,10 @@ other: {n} wachten in hun apps
 one: {n} week
 other: {n} weken
 
+{n} were already there.
+one: {n} stond er al.
+other: {n} stonden er al.
+
 {}  ·  Set up with nothing
 {}  ·  Geen instelopdracht
 
@@ -15769,6 +16033,12 @@ Niet in de prullenbak teruggezet: {}. Kijk in ‘{}’.
 {} couldn’t be unpacked.
 {} kon niet worden uitgepakt.
 
+{} couldn’t take the accounts ({}). Nothing was moved.
+{} kon de accounts niet overnemen ({}). Er is niets verhuisd.
+
+{} couldn’t take the accounts ({}). They’re still marked as given: sync them again.
+{} kon de accounts niet overnemen ({}). Ze staan nog als overgedragen gemarkeerd: synchroniseer ze opnieuw.
+
 {} d
 {} d
 
@@ -15847,6 +16117,9 @@ standaard {} dpi
 {} h {} min
 {} u {} min
 
+{} has no Token Pool of its own yet. Install puts one there; its accounts are its own.
+{} heeft nog geen eigen Token Pool. Installeren zet er daar een neer; zijn accounts zijn van hemzelf.
+
 {} hasn’t answered for over a minute
 {} antwoordt al ruim een minuut niet
 
@@ -15903,6 +16176,9 @@ standaard {} dpi
 
 {} is back
 {} is weer beschikbaar
+
+{} is back to its own sign-in from its next request.
+{} gebruikt vanaf het volgende verzoek weer de eigen aanmelding.
 
 {} is being installed ({}, {}%). Olo switches to it when it's done: your windows stay open.
 {} wordt geïnstalleerd ({}, {}%). Olo schakelt na afloop over. Uw vensters blijven open.
@@ -15990,6 +16266,9 @@ Na {}: opgeruimd
 
 {} least, {} now
 minimaal {}, nu {}
+
+{} left the pool.
+{} heeft de pool verlaten.
 
 {} likely from {}
 {} waarschijnlijk vanaf {}
@@ -16159,6 +16438,9 @@ Profiel {} · niet actief: {}
 {} right first
 {} direct goed
 
+{} running
+{} actief
+
 {} s
 {} s
 
@@ -16233,6 +16515,9 @@ meestal {}, {} op het 99e percentiel, langste {} ({} metingen in de afgelopen mi
 
 {} updates selected
 {} updates geselecteerd
+
+{} uses the pool from its next request.
+{} gebruikt de pool vanaf het volgende verzoek.
 
 {} waiting in {}
 {} in afwachting in {}
@@ -16504,11 +16789,20 @@ quotum {1} van {0}
 {}–{}% performance range
 Prestatiebereik {}–{}%
 
+{}’s Token Pool is from an older Olo. Update it to see and manage it here.
+De Token Pool van {} is van een oudere Olo. Werk hem bij om hem hier te zien en te beheren.
+
+{}’s Token Pool is from an older Olo. Update it to see and manage it here: its accounts stay, and nothing it’s answering is cut.
+De Token Pool van {} is van een oudere Olo. Werk hem bij om hem hier te zien en te beheren: zijn accounts blijven, en niets wat hij beantwoordt wordt afgebroken.
+
 {}’s data centre
 datacentrum van {}
 
 {}’s package manager checked Rex’s repository when this window opened.
 De pakketbeheerder van {} controleerde de pakketbron van Rex toen dit venster opende.
+
+{}’s quota was reset.
+Het quotum van {} is opnieuw ingesteld.
 
 {}″ ({} × {} mm), {} pixels per inch
 {}″ ({} × {} mm), {} pixels per inch

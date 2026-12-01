@@ -169,10 +169,38 @@ struct Manifest {
     /// through.
     #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
     paused: std::collections::BTreeSet<String>,
+    /// The pool turned off whole ([`set_off`]): every client passed
+    /// through, whatever each is set to, until it's turned on again.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    off: bool,
 }
 
 fn key(provider: Provider) -> &'static str {
     provider.key()
+}
+
+/// Whether the pool is turned off whole ([`set_off`]).
+pub fn off() -> bool {
+    read_manifest_in(&Paths::from_env()).off
+}
+
+/// The pool turned off whole, or on again: off, every client's requests
+/// pass straight through on its own sign-in, its settings left as they are
+/// (nothing restarted, nothing under way cut), and each client's own
+/// switch is kept for when it's on again. Kept across restarts. Blocks on
+/// the disk.
+pub fn set_off(off: bool) -> Result<(), String> {
+    set_off_in(&Paths::from_env(), off)
+}
+
+fn set_off_in(paths: &Paths, off: bool) -> Result<(), String> {
+    let _lock = lock_clients_in(paths)?;
+    let mut manifest = read_manifest_in(paths);
+    if manifest.off == off {
+        return Ok(());
+    }
+    manifest.off = off;
+    write_manifest_in(paths, &manifest)
 }
 
 /// Whether `provider`'s client is turned off in the pool (still pointed at
@@ -1437,6 +1465,7 @@ mod tests {
                 codex: before(&[("model_provider", Some("openai"))]),
                 agy: None,
                 paused: Default::default(),
+                off: false,
             },
         )
         .unwrap();

@@ -6,6 +6,30 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-01
 
+### Tracker: Paste in an item's menu
+
+*19:05* — A folder's menu has Paste into Folder (into it); a file's has Paste (into the folder showing). It had Cut and Copy alone.
+
+![Tracker: Paste in an item's menu](2026-12-01/190557-tracker-paste-in-an-item-s-menu.png)
+
+### Token Pool on a host: Sync from Desktop…
+
+*19:05* — Choose which of this computer's accounts to sync; each is added on the host or updates the one there. A sign-in moves: the desktop's row then reads Kept on HOST.
+
+![Token Pool on a host: Sync from Desktop…](2026-12-01/190557-token-pool-on-a-host-sync-from-desktop.png)
+
+### Olo Rex Client: Token Pool on a host
+
+*19:05* — A host's Token Pool in the app's own window, for that host: its accounts, activity and service, and Sync from Desktop… in the footer.
+
+![Olo Rex Client: Token Pool on a host](2026-12-01/190556-olo-rex-client-token-pool-on-a-host.png)
+
+### Token Pool: a Service tab, and nothing of other machines
+
+*19:05* — Each computer's Token Pool is its own. The Machines tab, Sign in separately and the Antigravity box are gone; the Service tab says how the service stands and has Turn Off, Turn On and Restart.
+
+![Token Pool: a Service tab, and nothing of other machines](2026-12-01/190556-token-pool-a-service-tab-and-nothing-of-other-ma.png)
+
 ### Olo Rex Client Preferences: Hosts starts where General's boxes do
 
 *13:14* — QA 011: the Hosts tab's list and fields sat a box's inset further in than General's boxes, so the contents jumped inward between the tabs.

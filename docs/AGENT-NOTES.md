@@ -883,6 +883,108 @@ fewest; `jato why` names the crate and the reason for each compile. A
 build started under an older jato keeps the old pool until it ends:
 restart it.
 
+### A pool is asked over its socket; a host's is its own, and this host's is other agents' (2026-12-01)
+
+Each computer's Token Pool is its own now. To ask one something without
+its window: a line of JSON on its control socket (`host::Ask`, HACKING,
+"A pool of its own on a Rex host"). A desktop's app listens on
+`~/.local/state/olo/pool.sock`, a host's program on `pool-host.sock`
+there (`olo-pool-host ctl` puts stdin's line to it; `watch` follows it;
+`service status` says how its unit stands). In a `tsession` both are in
+the session's own state folder, so nothing built from the tree reaches
+this host's live pool: keep it that way (no `ctl`, `service` or
+`put-back` of the tree's program run by hand in your own shell: your
+shell's state folder *is* the live one).
+
+This host's live pool (`olo-pool.service`, the ShiftUp agents' requests
+go through it) is the program a desktop put there. Nothing here replaces
+it: `tools/dev/host-upgrade` doesn't touch the pool, and a release
+doesn't either. It is updated from the person's desktop (Olo Rex Client,
+the Host window's Token Pool row or the pool's own Service tab: Update),
+which hands over to the new program with nothing cut. Until then it
+speaks version 2, and a newer Rex says "Update available".
+
+### A host's pool tried whole, over SSH, without a host: `try.py pool` (2026-12-01)
+
+`tools/dev/rex-slow/try.py pool` (after `jato build -p olo-pool -p
+olo-rex`; a minute) puts a Token Pool on the rig's far host from Rex's
+Host window, hands over to a copy of it, opens its window, turns it off
+and on, syncs a made-up account from a test desktop pool of its own (a
+home, ports, a key file and clients' folders of its own, no client run)
+through the Sync sheet, and removes it. Run it after any change to
+`apps/rex/src/pool.rs`, the pool's control socket or the Sync sheet:
+the unit tests passed while every action in a host's window said "The
+Token Pool there answered something else" of a host that had done it.
+What it taught:
+
+- `SshSessionPool::put` (a command given its standard input) keeps what
+  the command wrote in `Ran::output` alone; `Ran::stdout` and `stderr`
+  are empty. `exec` fills all three.
+- The rig's `invoke` sends a command to the app's window *in front*: a
+  `host.…` command is the main window's and does nothing once another
+  of Rex's windows is in front, with `{"ok": true}` all the same. Bring
+  the window you mean forward first (`host.pool:KEY` raises a host's
+  pool window).
+- The rig waited for a window titled "Rex"; the app's is "Olo Rex
+  Client" since its renaming, and every try that started the app failed
+  at "the app's window didn't open" until that was put right.
+- The far host is this computer under the same account, so the pool's
+  install script there runs `systemctl --user`. It can't reach the
+  account's real systemd (and so this host's live `olo-pool.service`)
+  only because sshd gives the session a scratch `XDG_RUNTIME_DIR`:
+  never run that script, or `olo-pool-host service …`, by hand in a
+  shell that has the real one.
+- After the Sync sheet closed, another of Rex's windows (the Host
+  window) was the one in front, not the pool window the sheet belonged
+  to (`docs/TODO.md`, SHEET-FOCUS).
+
+### What a client leaves running in a session of its own outlives its group (2026-12-01)
+
+A capture ran each client in a session of its own and ended that
+session's group when the step was done (`capture::end_group`). Codex's
+`app-server` step starts Codex's managed daemon, which makes a session
+of its own: the group's end never reached it, and each capture left
+`codex app-server --listen unix:// … --managed-daemon` and its `pid-
+update-loop` under the pool for good, in a sandbox that could then not
+be removed whole (an access token in it). Five were under this host's
+pool, 1.4 GB (`systemctl --user status olo-pool.service` lists a
+service's whole cgroup: look there, not at the pool's children).
+`PR_SET_PDEATHSIG` is the direct child's alone and a process group is
+left by `setsid`: to end *everything* a sandboxed program started, find
+it by what it can't shed, here the sandbox's own folder (its program's
+path, or a place in its environment: `capture::end_under`).
+
+### `jato diag` can answer for the file as it was (2026-12-01)
+
+Between edits `jato diag --errors-only FILE` is the quick check, but its
+compiler-made findings (the ones with an error code from rustc, as
+against rust-analyzer's own) are those of the last check the daemon ran,
+with that run's line numbers: after a run of edits it named two errors
+at lines that no longer held that code, twice over. Where its lines
+don't match the file, it is stale: `jato check -p PKG` is the answer
+that counts, once, when the editing is done.
+
+### `libc` lacks a syscall's number on one target, and a build that is allowed to fail says so only in a warning (2026-12-01)
+
+The Token Pool app carries `olo-pool-host` built for x86_64 and aarch64
+musl (`apps/pool/build.rs`), and builds without one that won't build,
+with a `cargo:warning`. `libc` has no `SYS_fchmodat2` for aarch64-musl,
+so the aarch64 one stopped building when `olo_xdg::file::chmod` began to
+use it, and nothing failed: the app was simply made with no pool for
+arm hosts. The number is the same on every architecture (452) and is
+named in the code now. Read `jato check -p olo-pool`'s warnings after a
+change to anything the host program stands on (`crates/xdg`, `net`,
+`sync`, `protocol`, `app`).
+
+### The work list's pane: one a tab (2026-12-01)
+
+`tools/dev/worklist open` opened a second pane beside one already there
+(a new session after a compaction ran it again; Ben: "now there are two
+split panes is that a bug?"). It looks first now (`shown_beside`: a pane
+of the tab already running `worklist show`) and says so instead of
+splitting again; where `REX_SESSION` isn't set it finds the session by
+`REX_BLOCK`.
+
 ### Whether an agy goes through the pool, and what the pool's traces say (2026-11-29; the pool no longer serves Antigravity, 2026-11-30)
 
 **An `agy` never goes through the pool now.** The pool serves Claude Code
@@ -2723,6 +2825,36 @@ Learned on the second pass (2026-11-20):
   file aside and putting it back, or wait.
 
 ## Ben's computer
+
+- **Reading its hardware's state, with his leave: an agent screen and a
+  script** (2026-12-01, his word: "you can connect to an agent screen
+  on my desktop to investigate"). Write a read-only script here, `olo
+  send` it (it lands in `~/Downloads/Rex/HOST/`), `olo screen start
+  NAME`, `olo screen run NAME --quick -- sh /home/ben/Downloads/Rex/
+  HOST/SCRIPT` (the script writes what it read to a file under
+  `/var/tmp`), `olo get rex://local/var/tmp/FILE`, `olo screen stop
+  NAME`. It runs as his account: sysfs, `/proc/driver/nvidia`, the
+  journal, `/run/olo-gpu-follow.json` and `/etc/olo/gpus.json` are all
+  readable; root's processes' open files are not.
+- **NVIDIA's driver 620.70.06 never sleeps the card** (read there,
+  2026-12-01): `/proc/driver/nvidia/gpus/0000:01:00.0/power` says
+  "Runtime D3 status: Disabled by default" (`DynamicPowerManagement: 3`,
+  the default), where 615.71.09 on the same ThinkPad P1 Gen 9 chose
+  fine-grained and slept it 25 s after its last use. Installed
+  2026-11-20; in the ten days since, the card was suspended 18 s in
+  all (before the driver loaded). Nothing of Olo's keeps it awake:
+  Deskbar, Activity and Chrome hold its nodes open as they did under
+  615. Power's hardware list says so now ("awake: its driver doesn’t
+  power it down when idle"). Whether to force it
+  (`NVreg_DynamicPowerManagement=0x02`) is Ben's to decide: the same
+  driver family's runtime suspend failed for good on 2026-11-20
+  (`docs/TODO.md`, the NVIDIA items).
+- **The power service's record says what it applied**:
+  `/run/olo-gpu-follow.json` (`top`, `cpu_after`), beside its journal
+  (`journalctl -u olo-gpu-follow`). A setting that "didn't take" is
+  looked for there first: 2026-12-01, the plan had the person's 80%
+  and the record 100, because a change in cooling set the heat's
+  ceiling alone (`gpu_tune.rs`, `top_for`).
 
 - **Don't probe sudo.** Even `sudo -n` runs face unlock (the IR camera)
   and fprintd. Anything that needs root goes to Ben (`! command`), or to

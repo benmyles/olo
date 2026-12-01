@@ -146,14 +146,14 @@ def main():
             r.invoke("layer.new_floating")
             time.sleep(0.9)
 
-            win = next(w for w in r.windows() if w.get("title") == "Rex")
+            win = next(w for w in r.windows() if w.get("title") == "Olo Rex Client")
             c = win["content"]
             view = wv(cli, sid)
             fl = next(l for l in view["layers"] if l["kind"] != "tiled")
             fl_lid, fl_bid = fl["layer_id"], fl["blocks"][0]["block_id"]
             tiled_bids = [b["block_id"] for l in view["layers"] if l["kind"] == "tiled" for b in l["blocks"]]
 
-            nodes = r.nodes("Rex")
+            nodes = r.nodes("Olo Rex Client")
             dialog = next((n for n in nodes if n.get("role") == "Dialog" and n.get("name") == "Floating Terminal"), None)
             terms = [n for n in nodes if n.get("role") == "Terminal"]
             # Panes area right edge is window content width; panes area bottom is tiled terminal bottom.
@@ -217,7 +217,7 @@ def main():
                   {"before": b0, "after": b1, "dx_pts": round(dx_pts, 1)})
 
             # Drag resize handle by (-60, -40) when on-screen -> width must shrink >35 pt.
-            nodes2 = r.nodes("Rex")
+            nodes2 = r.nodes("Olo Rex Client")
             d2 = next(n for n in nodes2 if n.get("role") == "Dialog" and n.get("name") == "Floating Terminal")
             rx, ry = int(c["x"] + d2["x"] + d2["width"] - 5), int(c["y"] + d2["y"] + d2["height"] - 5)
             r.ts("drag", r.name, str(rx), str(ry), str(rx - 60), str(ry - 40))
@@ -232,7 +232,7 @@ def main():
             # pane is back where it was.
             def press(node):
                 r.ts("click", r.name, str(int(c["x"] + node["x"] + node["width"] / 2)), str(int(c["y"] + node["y"] + node["height"] / 2)))
-            button = lambda begins: next((n for n in r.nodes("Rex") if n.get("role") == "Button" and str(n.get("name") or "").startswith(begins)), None)
+            button = lambda begins: next((n for n in r.nodes("Olo Rex Client") if n.get("role") == "Button" and str(n.get("name") or "").startswith(begins)), None)
             state = lambda: next((l.get("state") for l in wv(cli, sid)["layers"] if l["layer_id"] == fl_lid), None)
             mb = button("Minimize Floating Terminal")
             if mb: press(mb)
@@ -248,7 +248,7 @@ def main():
                   {"layer": state(), "bounds": next((l.get("bounds") for l in wv(cli, sid)["layers"] if l["layer_id"] == fl_lid), None)})
 
             # Close via close button if present, else Pane > Close Pane.
-            nodes3 = r.nodes("Rex")
+            nodes3 = r.nodes("Olo Rex Client")
             cb = next((n for n in nodes3 if n.get("role") == "Button" and n.get("name") in ("Close Floating Terminal", "Close Floating Pane")), None)
             if cb and not cb.get("offscreen"):
                 r.ts("click", r.name, str(int(c["x"] + cb["x"] + cb["width"] / 2)), str(int(c["y"] + cb["y"] + cb["height"] / 2)))

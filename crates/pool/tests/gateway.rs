@@ -446,11 +446,12 @@ async fn usage_credits_come_after_another_account_and_a_reset() {
     assert_eq!((status, who.as_str()), (200, "a"), "hosted keeper must claim its own reset: {said}");
     assert_eq!((paid_for.load(Ordering::SeqCst), resets.load(Ordering::SeqCst)), (3, 2));
     assert_eq!(paid_until("a"), None);
-    // 5c. On a borrower pool whose account is kept elsewhere (`kept_on: Some`)
-    // and whose keeper can't be reached: "a" runs out onto credits again and
-    // has a reset credit waiting on its keeper. No usage credits are spent
-    // ahead of it: the client is told all are out and a reset waits. With no
-    // reset anywhere, the last resort as before.
+    // 5c. "a"'s sign-in given to another pool (`kept_on: Some`, Sync from
+    // Desktop): it runs out onto credits again, and is then nothing of this
+    // pool's to use: neither its usage credits spent nor its reset claimed
+    // here (the pool that keeps it does both), and the client is told all
+    // are out. Its own again, with no reset to claim, the last resort as
+    // before.
     state[0].store(1, Ordering::SeqCst);
     let (status, who, ..) = through_the_proxy().await;
     assert_eq!((status, who.as_str()), (200, "a"));
@@ -472,9 +473,14 @@ async fn usage_credits_come_after_another_account_and_a_reset() {
         }];
     }
     let (status, _, _, said) = through_the_proxy().await;
-    assert!(status == 429 && said.contains("reset credit waits"), "{status}: {said}");
-    assert_eq!((paid_for.load(Ordering::SeqCst), resets.load(Ordering::SeqCst)), (4, 2), "neither credits spent nor a reset claimed by an unreachable borrower");
-    shared.pool.lock().unwrap().account_mut("a").unwrap().credits.clear();
+    assert!(status == 429 && !said.contains("reset credit waits"), "{status}: {said}");
+    assert_eq!((paid_for.load(Ordering::SeqCst), resets.load(Ordering::SeqCst)), (4, 2), "credits spent or a reset claimed for an account another pool keeps");
+    {
+        let mut p = shared.pool.lock().unwrap();
+        let a = p.account_mut("a").unwrap();
+        a.kept_on = None;
+        a.credits.clear();
+    }
     let (status, who, ..) = through_the_proxy().await;
     assert_eq!((status, who.as_str()), (200, "a"));
     assert_eq!(paid_for.load(Ordering::SeqCst), 5);
@@ -2064,7 +2070,6 @@ async fn a_dormant_antigravity_account_is_never_asked_anything() {
     tokio::spawn(async move { axum::serve(l, app).await.unwrap() });
 
     shared.sync(None).await;
-    shared.borrow_ahead().await;
     tokio::time::sleep(std::time::Duration::from_millis(50)).await;
     assert!(seen.lock().unwrap().is_empty(), "nothing was asked of Google: {:?}", seen.lock().unwrap());
 

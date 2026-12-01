@@ -349,6 +349,9 @@ A GPU's encoder takes a 4K screen in about 15 ms a frame, the processor about 11
 A Rex host can have a Token Pool of its own, with these accounts: Claude Code and Codex there go on when this computer is off.
 У узла Rex может быть собственный Token Pool с этими учётными записями: Claude Code и Codex там продолжат работу, даже когда этот компьютер выключен.
 
+A Token Pool of the host’s own: agents there use its accounts, with this computer off.
+Собственный Token Pool хоста: агенты там используют его учётные записи, даже когда этот компьютер выключен.
+
 A WireGuard file (from the server, or wg-quick's) is kept with its keys; its DNS servers are asked alone while it's connected.
 Файл WireGuard с сервера или из wg-quick сохраняется вместе с ключами. Пока соединение активно, запросы идут только на указанные в нём DNS-серверы.
 
@@ -373,6 +376,9 @@ A classic token with the repo scope, or a fine-grained one that can read pull re
 A code that is surely an agent’s tab’s is put in there, and you’re told; one that isn’t sure is asked about.
 Если ясно, какая вкладка агента ждёт код, Olo введёт его и сообщит вам. В остальных случаях сначала спросит.
 
+A conversation
+Разговор
+
 A copy to a stick or a card goes at the disk’s own pace, so its progress is true and ejecting is quick.
 Копирование на флешку или карту идёт со скоростью самого диска, поэтому прогресс отображается верно, а извлечение происходит быстро.
 
@@ -393,6 +399,9 @@ A finger on the fingerprint sensor can stand for your password. Fingers enrolled
 
 A frame dropped in the last minute
 За последнюю минуту пропущен один кадр
+
+A host isn’t reached over SSH.
+Хост недоступен по SSH.
 
 A key with no name
 Ключ без имени
@@ -439,6 +448,9 @@ A new name for the session “{}”:
 A new name for the tab “{}”:
 Новое имя для вкладки «{}»:
 
+A newer Token Pool came with this Olo. Update hands over to it; nothing it’s answering is cut.
+С этим Olo пришёл более новый Token Pool. «Обновить» передаёт ему работу; ничего из того, на что он отвечает, не обрывается.
+
 A newer version was installed after {} started. Restart it to use the new one.
 После запуска {} была установлена более новая версия. Перезапустите, чтобы использовать её.
 
@@ -483,6 +495,9 @@ A setting comes before any [repository].
 
 A small program of Olo’s, put on each host by Olo Rex Client, sends what you type there in order and at once. A host’s own window says whether it has it.
 Небольшая программа Olo, которую Olo Rex Client ставит на каждый узел, отправляет туда то, что вы печатаете, по порядку и сразу. Окно узла показывает, есть ли она на нём.
+
+A synced account’s sign-in moves to {}: its Token Pool keeps and renews it from then on, and this computer’s stops using it, because a sign-in can be renewed by one pool only. To use an account here again, sign in here again.
+Вход синхронизированной учётной записи переходит на {}: его Token Pool хранит и продлевает его с этого момента, а Token Pool этого компьютера перестаёт им пользоваться, потому что вход может продлевать только один пул. Чтобы снова пользоваться учётной записью здесь, войдите здесь заново.
 
 A terminal job that stays busy for a minute or more is lowered too. Turning this off puts back batch scheduling and idle I/O; the nice value stays until the program ends.
 Приоритет задачи терминала тоже снижается, если она занята минуту или дольше. При отключении этой настройки планирование и приоритет ввода-вывода восстанавливаются. Повышенное значение nice сохраняется до выхода из программы.
@@ -621,6 +636,9 @@ Add
 
 Add Account
 Добавить учётную запись
+
+Add Account…
+Добавить учётную запись…
 
 Add Column After
 Вставить столбец справа
@@ -2089,6 +2107,9 @@ Can’t come back as it was: {} and {} more.
 Can’t come back as it was: {}.
 Не удалось восстановить: {}.
 
+Can’t reach {}
+Не удаётся связаться с {}
+
 Cap unwritten data in memory
 Ограничить объём незаписанных данных в памяти
 
@@ -2160,6 +2181,9 @@ Change API ID…
 
 Change Background…
 Изменить фон…
+
+Change Port…
+Изменить порт…
 
 Change them in Preferences ▸ Keyboard ▸ Shortcuts.
 Изменить их можно в «Настройки ▸ Клавиатура ▸ Сочетания».
@@ -2335,6 +2359,9 @@ Choose how these alerts look and sound in Notifications.
 Choose how they look and sound in Notifications.
 Вид и звук уведомлений настраиваются в разделе «Уведомления».
 
+Choose the accounts of this computer’s Token Pool to sync.
+Выберите учётные записи Token Pool этого компьютера для синхронизации.
+
 Choose what to scan:
 Что сканировать:
 
@@ -2398,11 +2425,17 @@ Claude Code and Codex started in a tab of a group whose tabs are in more than on
 Claude Code’s, Codex’s and Antigravity’s sessions, to resume them there.
 Сеансы Claude Code, Codex и Antigravity, чтобы продолжить их там.
 
+Claude Code and Codex sessions on {} show here while they run.
+Сеансы Claude Code и Codex на {} показаны здесь, пока они работают.
+
 Claude Code and Codex there go back to their own sign-ins.
 Claude Code и Codex там вернутся к своим учётным записям.
 
 Claude Code and Codex there go back to their own sign-ins. The accounts’ latest sign-ins are copied back here first.
 Claude Code и Codex там вернутся к своим учётным записям. Сначала сюда скопируются их последние данные входа.
+
+Claude Code and Codex use their own sign-ins while it’s off. Nothing is restarted.
+Пока он выключен, Claude Code и Codex используют собственные входы. Ничего не перезапускается.
 
 Clean Up
 Очистить
@@ -2478,6 +2511,12 @@ Cleared
 
 Click
 Щелчок
+
+Click Add Account… to add the Claude Code or Codex sign-in on this computer.
+Нажмите «Добавить учётную запись…», чтобы добавить вход Claude Code или Codex с этого компьютера.
+
+Click Add Account… to add the Claude Code or Codex sign-in on {}, or Sync from Desktop… to bring accounts from this computer.
+Нажмите «Добавить учётную запись…», чтобы добавить вход Claude Code или Codex с {}, или «Синхронизировать с рабочего стола…», чтобы перенести учётные записи с этого компьютера.
 
 Click Back Up Now to make the first.
 Нажмите «Создать копию», чтобы сделать первую копию.
@@ -3004,6 +3043,9 @@ Couldn't search for devices.
 Couldn’t archive it. {}
 Не удалось отправить в архив. {}
 
+Couldn’t ask
+Не удалось запросить
+
 Couldn’t ask for emoji
 Не удалось запросить эмодзи
 
@@ -3133,6 +3175,9 @@ Couldn’t send this account’s changes. {}
 Couldn’t sign out ({}).
 Не удалось выйти ({}).
 
+Couldn’t start
+Не удалось запустить
+
 Couldn’t sync this account. {}
 Не удалось синхронизировать учётную запись. {}
 
@@ -3144,6 +3189,9 @@ Couldn’t turn off Tailscale: {}.
 
 Couldn’t turn on Tailscale: {}.
 Не удалось включить Tailscale: {}.
+
+Couldn’t update
+Не удалось обновить
 
 Couldn’t use sudo as {}
 Не удалось использовать sudo как {}
@@ -3987,6 +4035,9 @@ Edge to edge
 
 Edit
 Правка
+
+Edit Account…
+Изменить учётную запись…
 
 Edit Event…
 Изменить событие…
@@ -5761,6 +5812,9 @@ It couldn’t be reached: {}. Olo keeps trying.
 It couldn’t be read: {}
 Не удалось прочитать: {}
 
+It couldn’t be removed: {}
+Не удалось удалить: {}
+
 It didn’t open: {}.
 Не удалось открыть: {}.
 
@@ -5833,6 +5887,9 @@ Item
 Its Group to Another Window
 Его группу в другое окно
 
+Its accounts’ sign-ins are removed with it: to use those accounts again, sign in again.
+Входы его учётных записей удаляются вместе с ним: чтобы снова пользоваться этими учётными записями, войдите заново.
+
 Its app password isn’t in the keyring: remove it and add it again.
 Пароля приложения нет в связке ключей. Удалите учётную запись и добавьте её заново.
 
@@ -5883,6 +5940,9 @@ Its release packages are installed: they add its repositories and keys.
 
 Its secret reference, as Passwords’ Copy Secret Reference gives it. Passwords asks once, while it runs, whether Weather may have it.
 Укажите ссылку из команды «Скопировать ссылку на секрет» в Passwords. За время работы Passwords один раз спросит, разрешить ли доступ приложению Weather.
+
+Its service isn’t running, so Claude Code and Codex on {} can’t reach it.
+Его служба не запущена, поэтому Claude Code и Codex на {} не могут с ним связаться.
 
 Its service starts with your session: log out and in again, or ask Olo Doctor to start it.
 Служба запускается вместе с сеансом. Выйдите и войдите снова или запустите её через Olo Doctor.
@@ -6102,6 +6162,9 @@ Kept on this computer.
 
 Kept on this computer; made in 1Password once you sync an account.
 Сохранено на этом компьютере. Запись появится в 1Password при синхронизации учётной записи.
+
+Kept on {}
+Хранится на {}
 
 Kernel
 Ядро
@@ -6775,6 +6838,9 @@ Manage Host…
 Manage Rex Server…
 Управление сервером Rex…
 
+Manage its accounts and service in its window. Sync from Desktop… there moves yours over.
+Управляйте его учётными записями и службой в его окне. «Синхронизировать с рабочего стола…» там переносит ваши.
+
 Manage…
 Управление…
 
@@ -7204,6 +7270,9 @@ Move to the scratchpad
 Move to {}
 Переместить в {}
 
+Moved to {}, whose Token Pool keeps this sign-in now. To use the account on {} too, sign in to {} there again, then choose Sign In Again.
+Перенесена на {}, чей Token Pool теперь хранит этот вход. Чтобы пользоваться учётной записью и на {}, войдите там заново в {} и выберите «Войти снова».
+
 Moved “{}” to the Archive.
 Запись «{}» перенесена в архив.
 
@@ -7297,6 +7366,9 @@ Needs full access
 Needs git there
 Там требуется git
 
+Needs updating
+Требуется обновление
+
 Neither kind of Rex server is in use on {}. Start one of them:
 На {} не используется ни один из типов сервера Rex. Запустите один из них:
 
@@ -7311,6 +7383,9 @@ NetworkManager не запущен.
 
 Never
 Никогда
+
+Never Use Usage Credits
+Никогда не тратить кредиты использования
 
 Never Warned About
 Без предупреждений
@@ -7729,6 +7804,12 @@ No repositories yet.
 No screen recordings yet. Record one with ⌘⇧6.
 Записей экрана пока нет. Начните запись с помощью ⌘⇧6.
 
+No sessions
+Нет сеансов
+
+No sessions running
+Нет работающих сеансов
+
 No space around an auto-tiled window alone
 Без отступов, если в мозаике одно окно
 
@@ -7942,6 +8023,12 @@ Not known
 Not on the path
 Нет в PATH
 
+Not on {}
+Нет на {}
+
+Not on {} yet
+Ещё нет на {}
+
 Not paired
 Нет пары
 
@@ -8101,6 +8188,9 @@ Nothing to do.
 Nothing to rename.
 Нечего переименовывать.
 
+Nothing to show while the service isn’t running.
+Нечего показывать, пока служба не запущена.
+
 Nothing to show yet
 Пока нечего показать
 
@@ -8115,6 +8205,9 @@ Nothing was changed on {}.
 
 Nothing was cleared
 Ничего не очищено
+
+Nothing was synced to {}.
+С {} ничего не синхронизировано.
 
 Notification
 Уведомление
@@ -8286,6 +8379,12 @@ Olo Rex Client: агенты и сеансы
 
 Olo doesn’t have {} app on this computer: give its client’s ID and secret (Google Cloud ▸ its Olo project ▸ Clients), or Cancel and Add a Google Account… to have the agent do it.
 На этом компьютере нет приложения для {}. Введите ID и секрет клиента (Google Cloud ▸ проект Olo ▸ Clients) или нажмите «Отменить», затем «Добавить учётную запись Google…», чтобы поручить настройку агенту.
+
+Olo has no Token Pool for that host.
+У Olo нет Token Pool для этого хоста.
+
+Olo has no Token Pool for {}.
+У Olo нет Token Pool для {}.
 
 Olo has no releases yet.
 У Olo пока нет выпусков.
@@ -8689,6 +8788,9 @@ Opening the backup in {}
 Opening the backup…
 Открытие резервной копии…
 
+Opening the pool’s accounts…
+Открываются учётные записи пула…
+
 Opening…
 Открытие…
 
@@ -8739,6 +8841,9 @@ Other workspaces’ applications start collapsed
 
 Other…
 Другой…
+
+Out of date on {}
+Устарела на {}
 
 Out of memory:
 При нехватке памяти:
@@ -9034,6 +9139,9 @@ Paste Password…
 Paste as Attachment
 Вставить как вложение
 
+Paste into Folder
+Вставить в папку
+
 Paste the key
 Вставить ключ
 
@@ -9207,6 +9315,9 @@ Pool
 
 Port
 Порт
+
+Port {} is in use by another app.
+Порт {} занят другим приложением.
 
 Port {} isn’t forwarded from {} any more
 Порт {} больше не перенаправляется с {}
@@ -9646,6 +9757,9 @@ Reading the packages…
 Reading the updates…
 Чтение обновлений…
 
+Reading this computer’s accounts…
+Чтение учётных записей этого компьютера…
+
 Reading your logins in Passwords…
 Чтение логинов в Passwords…
 
@@ -9676,6 +9790,9 @@ Receiver
 Recent Folders
 Недавние папки
 
+Recent Requests
+Недавние запросы
+
 Recommended
 Рекомендуется
 
@@ -9684,6 +9801,9 @@ Recommended by another package
 
 Recommended for it
 Рекомендация для устройства
+
+Reconnect Local Clients
+Переподключить локальные клиенты
 
 Reconnecting (try {})…
 Переподключение (попытка {})…
@@ -9784,6 +9904,9 @@ Refining Olo's model on {} touches…
 Refresh
 Обновить
 
+Refresh Quota
+Обновить квоту
+
 Refresh rate:
 Частота обновления:
 
@@ -9874,6 +9997,9 @@ Remove Tab
 Remove Tab from Group
 Убрать вкладку из группы
 
+Remove Token Pool from {}? Its service stops, and Claude Code and Codex there go back to their own sign-ins.
+Удалить Token Pool с {}? Его служба остановится, а Claude Code и Codex там вернутся к собственным входам.
+
 Remove Worktree…
 Удалить рабочее дерево…
 
@@ -9882,6 +10008,9 @@ Remove from Group
 
 Remove from Pool…
 Удалить из пула…
+
+Remove from {}…
+Удалить с {}…
 
 Remove it from the pool? Its sign-in here is deleted; the account itself isn’t touched.
 Удалить из пула? Данные входа на этом компьютере будут удалены. Сама учётная запись сохранится.
@@ -10003,6 +10132,9 @@ Repositories
 Repository
 Репозиторий
 
+Requests per Minute
+Запросов в минуту
+
 Rescan
 Сканировать снова
 
@@ -10063,6 +10195,9 @@ Rest your palms
 Restart
 Перезапустить
 
+Restart Codex Service
+Перезапустить службу Codex
+
 Restart Immediately
 Перезапустить немедленно
 
@@ -10090,11 +10225,17 @@ Restart to update
 Restart, Asking First
 Спросить и перезапустить
 
+Restarted Codex service (pid {}).
+Служба Codex перезапущена (pid {}).
+
 Restarting or stopping it ends every session.
 Перезапуск или остановка завершат все сеансы.
 
 Restarting or stopping it leaves open sessions running.
 При перезапуске или остановке открытые сеансы продолжат работу.
+
+Restarting…
+Перезапуск…
 
 Restart…
 Перезапуск…
@@ -10287,6 +10428,9 @@ Running
 
 Running Rex’s installer as {}
 Запуск установщика Rex от имени {}
+
+Running Sessions
+Работающие сеансы
 
 Running for {}
 Работает {}
@@ -10720,6 +10864,9 @@ Service
 Service Order
 Порядок служб
 
+Service bypassing pool · restart recommended
+Служба обходит пул · рекомендуется перезапуск
+
 Services
 Службы
 
@@ -11113,6 +11260,9 @@ Sign in to other hosts with your SSH keys
 Sign in to {} as “{}” with your passkey?
 Войти на {0} как «{1}» с помощью ключа доступа?
 
+Sign in to {} on {} as this account first: this takes that sign-in.
+Сначала войдите в {} на {} под этой учётной записью: будет взят этот вход.
+
 Sign in to {} with which passkey?
 Какой ключ доступа использовать для входа на {}?
 
@@ -11130,6 +11280,9 @@ Signed in as {} ({}).
 
 Signed in as {}.
 Вход выполнен как {}.
+
+Signed out here
+Здесь выполнен выход
 
 Signing in as {} with a key from Olo Passwords
 Вход как {} с ключом из Olo Passwords
@@ -11376,6 +11529,9 @@ Start with To Do and Doing
 
 Started
 Запущено
+
+Started before pool settings changed · restart recommended
+Запущено до изменения настроек пула · рекомендуется перезапуск
 
 Started {n} hours ago
 one: Начато {n} час назад
@@ -11658,6 +11814,24 @@ Sync Contacts
 
 Sync Now
 Синхронизировать сейчас
+
+Sync accounts to {}
+Синхронизировать учётные записи с {}
+
+Sync from Desktop
+Синхронизировать с рабочего стола
+
+Sync from Desktop…
+Синхронизировать с рабочего стола…
+
+Sync {} Accounts
+Синхронизировать учётные записи: {}
+
+Synced to {}, whose Token Pool keeps this sign-in now. To use the account here too, sign in to {} on this computer again, then choose Sign In Again.
+Синхронизирована с {}, чей Token Pool теперь хранит этот вход. Чтобы пользоваться учётной записью и здесь, войдите заново в {} на этом компьютере и выберите «Войти снова».
+
+Synced to {}.
+Синхронизировано с {}.
 
 Syncing with 1Password…
 Синхронизация с 1Password…
@@ -11980,11 +12154,38 @@ The Rex server isn’t connected.
 The Theme’s Own
 Из темы
 
+The Token Pool couldn’t be put there: {}
+Не удалось разместить там Token Pool: {}
+
 The Token Pool no longer supports Antigravity
 Token Pool больше не поддерживает Antigravity
 
 The Token Pool running on this computer is older: upgrade it first.
 Запущенный на этом компьютере Token Pool устарел: сначала обновите его.
+
+The Token Pool there answered more than an answer is.
+Token Pool там ответил больше, чем вмещает ответ.
+
+The Token Pool there answered something else.
+Token Pool там ответил что-то другое.
+
+The Token Pool there didn’t answer.
+Token Pool там не ответил.
+
+The Token Pool’s accounts are in {}’s Token Pool now.
+Учётные записи Token Pool теперь в Token Pool на {}.
+
+The Token Pool’s accounts are still on {} ({}). Open {}’s Token Pool there to use them, or sign in again on {}.
+Учётные записи Token Pool всё ещё на {} ({}). Откройте там Token Pool на {}, чтобы пользоваться ими, или войдите заново на {}.
+
+The Token Pool’s accounts are still on {}: both hosts must be in Olo Rex Client to bring them back.
+Учётные записи Token Pool всё ещё на {}: чтобы вернуть их, оба хоста должны быть в Olo Rex Client.
+
+The Token Pool’s accounts couldn’t be moved
+Не удалось перенести учётные записи Token Pool
+
+The Token Pool’s service couldn’t be started there: {}
+Не удалось запустить там службу Token Pool: {}
 
 The VPN couldn't be saved.
 Не удалось сохранить VPN.
@@ -12000,6 +12201,12 @@ The account couldn’t be saved ({}).
 
 The accounts file couldn’t be read.
 Не удалось прочитать файл учётных записей.
+
+The accounts in {}’s Token Pool move to {}’s.
+Учётные записи из Token Pool на {} переходят в Token Pool на {}.
+
+The accounts were sent, but {} didn’t confirm it has them ({}). Sync them again: nothing is lost.
+Учётные записи отправлены, но {} не подтвердил, что получил их ({}). Синхронизируйте их снова: ничего не потеряно.
 
 The accounts’ latest sign-ins are copied back here first.
 Сначала сюда скопируются последние данные входа этих учётных записей.
@@ -12547,6 +12754,9 @@ This Computer
 This Computer's Microphones
 Микрофоны компьютера
 
+This Computer’s
+Этого компьютера
+
 This Host’s Permissions…
 Разрешения этого узла…
 
@@ -12603,6 +12813,9 @@ This computer runs Fedora {}.
 
 This computer's sensor sees when someone is in front of it.
 Датчик компьютера определяет, есть ли перед ним человек.
+
+This computer’s Token Pool has no accounts to sync. Add them in Token Pool first.
+В Token Pool этого компьютера нет учётных записей для синхронизации. Сначала добавьте их в Token Pool.
 
 This computer’s git doesn’t say who you are.
 В настройках git на этом компьютере не указано ваше имя.
@@ -12838,11 +13051,26 @@ Today {}
 Token Pool
 Token Pool
 
+Token Pool Service
+Служба Token Pool
+
 Token Pool answered something else.
 Token Pool вернул неожиданный ответ.
 
 Token Pool asks {} to wait until one resets.
 Token Pool просит {} подождать, пока не обновится одна из квот.
+
+Token Pool couldn’t start again just now; it is still running.
+Token Pool не удалось перезапустить прямо сейчас; он по-прежнему работает.
+
+Token Pool gave nothing to sync.
+Token Pool не передал ничего для синхронизации.
+
+Token Pool is off: clients use their own sign-ins from their next request.
+Token Pool выключен: клиенты используют собственные входы со следующего запроса.
+
+Token Pool is on.
+Token Pool включён.
 
 Token Pool isn't running: its quotas are listed once it is.
 Token Pool не запущен. Квоты появятся после его запуска.
@@ -12853,11 +13081,20 @@ Token Pool не запущен на этом компьютере
 Token Pool isn’t running on this computer.
 Token Pool не запущен на этом компьютере.
 
+Token Pool isn’t running on this computer. Open it, then try again.
+Token Pool не запущен на этом компьютере. Откройте его и повторите попытку.
+
+Token Pool on {}
+Token Pool на {}
+
 Token Pool · {} · {}
 Token Pool · {} · {}
 
 Token Pool: its accounts came in paused. Turn them on here once the other computer's pool no longer uses them: each sign-in renews itself, and two computers renewing one sign each other out.
 Token Pool: перенесённые аккаунты приостановлены. Включите их, когда пул на другом компьютере перестанет ими пользоваться. Данные входа обновляются автоматически; при обновлении одних и тех же данных с двух компьютеров сеансы взаимно завершаются.
+
+Token Pool’s service started again; what it had under way finishes first.
+Служба Token Pool запущена заново; сначала завершается то, что уже выполнялось.
 
 Token Pool…
 Token Pool…
@@ -13333,8 +13570,14 @@ Update These {}…
 Update asks Rex’s repository for a newer version, and installs it if there is one.
 Обновление проверит наличие новой версии в репозитории Rex и установит её.
 
+Update available
+Доступно обновление
+
 Update every:
 Обновлять каждые:
+
+Update hands over to the new one: nothing it’s answering is cut.
+«Обновить» передаёт работу новому: ничего из того, на что он отвечает, не обрывается.
 
 Update installs it, with Rex’s installer.
 Обновление установит её через установщик Rex.
@@ -13464,6 +13707,9 @@ Use the Usual Order
 
 Use the kyber I/O scheduler on NVMe drives
 Использовать планировщик ввода-вывода kyber для NVMe
+
+Use the pool
+Использовать пул
 
 Use this account
 Использовать этот аккаунт
@@ -14524,6 +14770,9 @@ auto approving
 auto approving (Yes after {} s; {} answered)
 автоодобрение («Да» через {} с; ответов: {})
 
+awake: its driver doesn’t power it down when idle
+активна: её драйвер не отключает её в простое
+
 backing up
 копирование
 
@@ -15139,6 +15388,9 @@ signed in, 1 calendar
 signed in, {} calendars
 вход выполнен, календарей: {}
 
+since {}
+с {}
+
 slots of the pool in use
 занято слотов пула
 
@@ -15465,6 +15717,18 @@ one: {n} ключ SSH
 few: {n} ключа SSH
 many: {n} ключей SSH
 other: {n} ключа SSH
+
+{n} accounts added.
+one: Добавлена {n} учётная запись.
+few: Добавлено {n} учётные записи.
+many: Добавлено {n} учётных записей.
+other: Добавлено {n} учётной записи.
+
+{n} accounts updated.
+one: Обновлена {n} учётная запись.
+few: Обновлено {n} учётные записи.
+many: Обновлено {n} учётных записей.
+other: Обновлено {n} учётной записи.
 
 {n} agent screens are running. Click to watch them.
 one: Открыт {n} экран агента. Нажмите для просмотра.
@@ -15814,6 +16078,12 @@ few: {n} недели
 many: {n} недель
 other: {n} недели
 
+{n} were already there.
+one: {n} уже была там.
+few: {n} уже были там.
+many: {n} уже были там.
+other: {n} уже были там.
+
 {}  ·  Set up with nothing
 {}  ·  Без команды настройки
 
@@ -16003,6 +16273,12 @@ other: {n} недели
 {} couldn’t be unpacked.
 Не удалось распаковать {}.
 
+{} couldn’t take the accounts ({}). Nothing was moved.
+{} не смог принять учётные записи ({}). Ничего не перенесено.
+
+{} couldn’t take the accounts ({}). They’re still marked as given: sync them again.
+{} не смог принять учётные записи ({}). Они всё ещё отмечены как переданные: синхронизируйте их снова.
+
 {} d
 {} дн.
 
@@ -16081,6 +16357,9 @@ other: {n} недели
 {} h {} min
 {} ч {} мин
 
+{} has no Token Pool of its own yet. Install puts one there; its accounts are its own.
+У {} пока нет собственного Token Pool. «Установить» размещает его там; его учётные записи принадлежат ему.
+
 {} hasn’t answered for over a minute
 {} не отвечает более минуты
 
@@ -16137,6 +16416,9 @@ other: {n} недели
 
 {} is back
 {} снова на связи
+
+{} is back to its own sign-in from its next request.
+{} со следующего запроса снова использует собственный вход.
 
 {} is being installed ({}, {}%). Olo switches to it when it's done: your windows stay open.
 Идёт установка {} ({}, {}%). Когда всё будет готово, Olo переключится на новую версию. Ваши окна останутся открыты.
@@ -16224,6 +16506,9 @@ other: {n} недели
 
 {} least, {} now
 Минимум {}, сейчас {}
+
+{} left the pool.
+{} больше не в пуле.
 
 {} likely from {}
 С {1} вероятно: {0}
@@ -16393,6 +16678,9 @@ other: {n} недели
 {} right first
 {} верно с первой попытки
 
+{} running
+Работает: {}
+
 {} s
 {} s
 
@@ -16467,6 +16755,9 @@ other: {n} недели
 
 {} updates selected
 Выбрано обновлений: {}
+
+{} uses the pool from its next request.
+{} со следующего запроса использует пул.
 
 {} waiting in {}
 Ожидают: {}, в {}
@@ -16738,11 +17029,20 @@ other: {n} недели
 {}–{}% performance range
 Диапазон производительности {}–{}%
 
+{}’s Token Pool is from an older Olo. Update it to see and manage it here.
+Token Pool на {} — от более старого Olo. Обновите его, чтобы видеть его и управлять им здесь.
+
+{}’s Token Pool is from an older Olo. Update it to see and manage it here: its accounts stay, and nothing it’s answering is cut.
+Token Pool на {} — от более старого Olo. Обновите его, чтобы видеть его и управлять им здесь: его учётные записи остаются, и ничего из того, на что он отвечает, не обрывается.
+
 {}’s data centre
 Центр обработки данных {}
 
 {}’s package manager checked Rex’s repository when this window opened.
 Менеджер пакетов {} проверил репозиторий Rex при открытии этого окна.
+
+{}’s quota was reset.
+Квота {} сброшена.
 
 {}″ ({} × {} mm), {} pixels per inch
 {}″ ({} × {} мм), {} пикселей на дюйм

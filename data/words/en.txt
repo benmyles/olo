@@ -113,6 +113,7 @@ A Copr project is owner/project (as “@group/project” for a group’s).
 A Disk or Folder
 A GPU's encoder takes a 4K screen in about 15 ms a frame, the processor about 110: recordings of a lot of motion keep every frame on the GPU, about nine a second on the processor.
 A Rex host can have a Token Pool of its own, with these accounts: Claude Code and Codex there go on when this computer is off.
+A Token Pool of the host’s own: agents there use its accounts, with this computer off.
 A WireGuard file (from the server, or wg-quick's) is kept with its keys; its DNS servers are asked alone while it's connected.
 A backup reads one file at a time, and leaves what it read out of memory: it never takes much of either.
 A battery kept full wears faster: for a computer that's mostly plugged in.
@@ -121,6 +122,7 @@ A build of Olo is running: Olo upgrades as soon as it has finished.
 A build of Olo is still running. Olo upgrades as soon as it has finished: your windows stay open.
 A classic token with the repo scope, or a fine-grained one that can read pull requests and checks. Olo keeps it in your login keyring.
 A code that is surely an agent’s tab’s is put in there, and you’re told; one that isn’t sure is asked about.
+A conversation
 A copy to a stick or a card goes at the disk’s own pace, so its progress is true and ejecting is quick.
 A day
 A disk of its own, or a folder on one: your backups kept apart from this computer.
@@ -129,6 +131,7 @@ A finger ({} so far)
 A finger on the fingerprint sensor can stand for your password. Fingers enrolled for {}:
 A frame dropped in the last minute
 A host isn’t reached
+A host isn’t reached over SSH.
 A key with no name
 A letter goes on everything you can pick: controls, menu items, windows, Deskbar. Type one to pick it, or to letter what’s inside; Backspace goes back, Esc puts them away.
 A little room
@@ -145,6 +148,7 @@ A new build of Olo is ready ({}). Install it now? Your windows stay open.
 A new build of Olo is ready ({}). Installing it restarts the window server: Olo's windows stay open, but {} will close.
 A new name for the session “{}”:
 A new name for the tab “{}”:
+A newer Token Pool came with this Olo. Update hands over to it; nothing it’s answering is cut.
 A newer version was installed after {} started. Restart it to use the new one.
 A notch scrolls as far in Chrome and other programs as in Olo’s apps.
 A palm, ignored ({} so far)
@@ -162,6 +166,7 @@ A script of {} failed (code {}).
 A setting comes before any [repository].
 A shell, in its folder
 A small program of Olo’s, put on each host by Olo Rex Client, sends what you type there in order and at once. A host’s own window says whether it has it.
+A synced account’s sign-in moves to {}: its Token Pool keeps and renews it from then on, and this computer’s stops using it, because a sign-in can be renewed by one pool only. To use an account here again, sign in here again.
 A terminal job that stays busy for a minute or more is lowered too. Turning this off puts back batch scheduling and idle I/O; the nice value stays until the program ends.
 A thick line
 A thin line
@@ -211,6 +216,7 @@ Adaptive Performance
 Adaptive:
 Add
 Add Account
+Add Account…
 Add Column After
 Add Column Before
 Add Field
@@ -709,6 +715,7 @@ Cancel echo from the speakers
 Can’t come back as it was: {} and {} more.
 Can’t come back as it was: {}.
 Can’t move {} to {}
+Can’t reach {}
 Cap unwritten data in memory
 Caps Lock is another Control key
 Capture Client Requests Again
@@ -733,6 +740,7 @@ Chance
 Chance of rain
 Change API ID…
 Change Background…
+Change Port…
 Change them in Preferences ▸ Keyboard ▸ Shortcuts.
 Changed both here and in 1Password: 1Password’s version replaces it here, and yours is kept as “{} (conflict)”
 Changed here now, and in 1Password at the next sync.
@@ -789,6 +797,7 @@ Choose a widget to change it, or add one.
 Choose every update
 Choose how these alerts look and sound in Notifications.
 Choose how they look and sound in Notifications.
+Choose the accounts of this computer’s Token Pool to sync.
 Choose what to scan:
 Choose:
 Choose…
@@ -810,8 +819,10 @@ Claude Code and Codex are told, as they start, to test and use desktop apps and 
 Claude Code and Codex get a tool to title their tab with what they’re working on, and are asked to keep it current. They see the tool from their next start.
 Claude Code and Codex started in a tab of a group whose tabs are in more than one repository are told the group’s name and those repositories and worktrees, theirs marked. Codex asks you once to trust Terminal’s hook (/hooks).
 Claude Code’s, Codex’s and Antigravity’s sessions, to resume them there.
+Claude Code and Codex sessions on {} show here while they run.
 Claude Code and Codex there go back to their own sign-ins.
 Claude Code and Codex there go back to their own sign-ins. The accounts’ latest sign-ins are copied back here first.
+Claude Code and Codex use their own sign-ins while it’s off. Nothing is restarted.
 Clean Up
 Clean Up Microphone Sound
 Clean Up Now
@@ -834,6 +845,8 @@ Clear sky
 Clear {n} Notifications
 Cleared
 Click
+Click Add Account… to add the Claude Code or Codex sign-in on this computer.
+Click Add Account… to add the Claude Code or Codex sign-in on {}, or Sync from Desktop… to bring accounts from this computer.
 Click Back Up Now to make the first.
 Click a graph to see what was busy then
 Click a ring to go into a folder, the middle to go back up; drag anything you don’t need into the Collector.
@@ -1012,6 +1025,7 @@ Couldn't save what was dropped: {}
 Couldn't save: {}
 Couldn't search for devices.
 Couldn’t archive it. {}
+Couldn’t ask
 Couldn’t ask for emoji
 Couldn’t ask for your keyring to be unlocked: {}
 Couldn’t be checked {}: {}.
@@ -1055,10 +1069,12 @@ Couldn’t save “{}”: {}
 Couldn’t send it. {}
 Couldn’t send this account’s changes. {}
 Couldn’t sign out ({}).
+Couldn’t start
 Couldn’t sync this account. {}
 Couldn’t take the approval back: {}
 Couldn’t turn off Tailscale: {}.
 Couldn’t turn on Tailscale: {}.
+Couldn’t update
 Couldn’t use sudo as {}
 Couldn’t write the shared copy: {}
 Couldn’t {}
@@ -1341,6 +1357,7 @@ Each window takes half of the room left, round in a spiral.
 Edge
 Edge to edge
 Edit
+Edit Account…
 Edit Event…
 Edit Message
 Edit Name
@@ -1925,6 +1942,7 @@ It couldn’t be fetched: {}
 It couldn’t be reached ({}). Olo keeps trying.
 It couldn’t be reached: {}. Olo keeps trying.
 It couldn’t be read: {}
+It couldn’t be removed: {}
 It didn’t open: {}.
 It didn’t say why.
 It didn’t work.
@@ -1950,6 +1968,7 @@ Italian
 Italic
 Item
 Its Group to Another Window
+Its accounts’ sign-ins are removed with it: to use those accounts again, sign in again.
 Its app password isn’t in the keyring: remove it and add it again.
 Its click is its own: a resting palm can't press.
 Its contacts haven’t come (Sync Contacts, on the phone)
@@ -1970,6 +1989,7 @@ Its password isn’t in the keyring: remove it and add it again.
 Its power limit is the computer's to set, as a laptop's is.
 Its release packages are installed: they add its repositories and keys.
 Its secret reference, as Passwords’ Copy Secret Reference gives it. Passwords asks once, while it runs, whether Weather may have it.
+Its service isn’t running, so Claude Code and Codex on {} can’t reach it.
 Its service starts with your session: log out and in again, or ask Olo Doctor to start it.
 Its services, Rex’s server there, its crontab
 Its services, accounts and log, managed as root in their own window.
@@ -2044,6 +2064,7 @@ Kept for this computer and set again at every start.
 Kept in step with network time servers.
 Kept on this computer.
 Kept on this computer; made in 1Password once you sync an account.
+Kept on {}
 Kernel
 Kernel limits
 Kernel:
@@ -2273,6 +2294,7 @@ Making it…
 Making your sessions again on {}
 Manage Host…
 Manage Rex Server…
+Manage its accounts and service in its window. Sync from Desktop… there moves yours over.
 Manage…
 Manually
 Mapped
@@ -2425,6 +2447,7 @@ Move undone
 Move {} to another host
 Move {} to {}
 Moved to {}
+Moved to {}, whose Token Pool keeps this sign-in now. To use the account on {} too, sign in to {} there again, then choose Sign In Again.
 Moved “{}” to the Archive.
 Moving Rex over
 Moving {} to the Trash
@@ -2458,6 +2481,7 @@ Needed by another package
 Needs curl there
 Needs full access
 Needs git there
+Needs updating
 Needs {} with room to spare · {} free on {}
 Needs {} with room to spare; only {} free on {}.
 Needs {} with room to spare; {} free. Without /var/tmp it fits.
@@ -2467,6 +2491,7 @@ Network
 Network name
 NetworkManager isn't running.
 Never
+Never Use Usage Credits
 Never Warned About
 Never fade
 Never since the computer started
@@ -2608,6 +2633,8 @@ No processes match.
 No programs in the panes are listening on ports, and none is forwarded here.
 No repositories yet.
 No screen recordings yet. Record one with ⌘⇧6.
+No sessions
+No sessions running
 No space around an auto-tiled window alone
 No to-dos
 No touches in the last minute
@@ -2682,6 +2709,8 @@ Not in the last minute; {} since this window opened
 Not installed
 Not known
 Not on the path
+Not on {}
+Not on {} yet
 Not paired
 Not recognised. Try again
 Not running under olo-session.
@@ -2741,11 +2770,13 @@ Nothing to do
 Nothing to do here
 Nothing to do.
 Nothing to rename.
+Nothing to show while the service isn’t running.
 Nothing to show yet
 Nothing to tune for its driver ({}) yet.
 Nothing to undo
 Nothing was changed on {}.
 Nothing was cleared
+Nothing was synced to {}.
 Notification
 Notification Settings…
 Notifications
@@ -2803,6 +2834,8 @@ Olo Rex Client signs in as {} with an SSH key from Olo Passwords, and changes no
 Olo Rex Client signs in as {}@{}, as it will to connect.
 Olo Rex Client: Agents & Sessions
 Olo doesn’t have {} app on this computer: give its client’s ID and secret (Google Cloud ▸ its Olo project ▸ Clients), or Cancel and Add a Google Account… to have the agent do it.
+Olo has no Token Pool for that host.
+Olo has no Token Pool for {}.
 Olo has no releases yet.
 Olo has no typing helper for {}.
 Olo is up to date (looked {}).
@@ -2940,6 +2973,7 @@ Opening programs’ secrets…
 Opening session…
 Opening the backup in {}
 Opening the backup…
+Opening the pool’s accounts…
 Opening…
 Opens in:
 Open…
@@ -2957,6 +2991,7 @@ Other Updates
 Other releases:
 Other workspaces’ applications start collapsed
 Other…
+Out of date on {}
 Out of memory:
 Out of reach
 Output
@@ -3055,6 +3090,7 @@ Passwords’ password is used now: try again.
 Paste
 Paste Password…
 Paste as Attachment
+Paste into Folder
 Paste the key
 Paste the key first.
 Pasted Picture
@@ -3111,6 +3147,7 @@ Pointer
 Polish
 Pool
 Port
+Port {} is in use by another app.
 Port {} isn’t forwarded from {} any more
 Port:
 Portal
@@ -3259,6 +3296,7 @@ Reading the journal…
 Reading the log…
 Reading the packages…
 Reading the updates…
+Reading this computer’s accounts…
 Reading your logins in Passwords…
 Reading {}’s sessions
 Reading…
@@ -3270,9 +3308,11 @@ Real-time timeout
 Received
 Receiver
 Recent Folders
+Recent Requests
 Recommended
 Recommended by another package
 Recommended for it
+Reconnect Local Clients
 Reconnecting (try {})…
 Reconnecting. {}
 Record
@@ -3306,6 +3346,7 @@ Reference
 Reference:
 Refining Olo's model on {} touches…
 Refresh
+Refresh Quota
 Refresh rate:
 Refresh:
 Regenerate
@@ -3336,9 +3377,11 @@ Remove Repository
 Remove Repository…
 Remove Tab
 Remove Tab from Group
+Remove Token Pool from {}? Its service stops, and Claude Code and Codex there go back to their own sign-ins.
 Remove Worktree…
 Remove from Group
 Remove from Pool…
+Remove from {}…
 Remove it from the pool? Its sign-in here is deleted; the account itself isn’t touched.
 Remove the Token Pool from {}?
 Remove the Token Pool from {}? Claude Code and Codex there go back to their own sign-ins. Its accounts’ sign-ins are taken back to this computer first.
@@ -3379,6 +3422,7 @@ Reply to {}
 Reports
 Repositories
 Repository
+Requests per Minute
 Rescan
 Reset
 Reset Crop
@@ -3399,6 +3443,7 @@ Responsiveness
 Rest of Today
 Rest your palms
 Restart
+Restart Codex Service
 Restart Immediately
 Restart Now
 Restart Now…
@@ -3408,8 +3453,10 @@ Restart kache
 Restart the Window Server?\n\nThe screen goes blank for a moment while every window is drawn again; nothing you have open closes.
 Restart to update
 Restart, Asking First
+Restarted Codex service (pid {}).
 Restarting or stopping it ends every session.
 Restarting or stopping it leaves open sessions running.
+Restarting…
 Restart…
 Resting: nothing new on it
 Restore
@@ -3475,6 +3522,7 @@ Run module
 Run on it with “olo-screen run”
 Running
 Running Rex’s installer as {}
+Running Sessions
 Running for {}
 Running sudo as {}
 Running systemctl as {}
@@ -3618,6 +3666,7 @@ Server’s round trip
 Server’s window
 Service
 Service Order
+Service bypassing pool · restart recommended
 Services
 Services, crontab and the Rex server
 Session:
@@ -3752,12 +3801,14 @@ Sign Out…
 Sign in to connect this server to Tailscale.
 Sign in to other hosts with your SSH keys
 Sign in to {} as “{}” with your passkey?
+Sign in to {} on {} as this account first: this takes that sign-in.
 Sign in to {} with which passkey?
 Sign in to “{}”
 Sign-In Needed
 Signal
 Signed in as {} ({}).
 Signed in as {}.
+Signed out here
 Signing in as {} with a key from Olo Passwords
 Signing in as {}…
 Signing in to Fastmail…
@@ -3842,6 +3893,7 @@ Start this step over
 Start typing
 Start with To Do and Doing
 Started
+Started before pool settings changed · restart recommended
 Started {n} hours ago
 Started {n} minutes ago
 Starting Tailscale…
@@ -3942,6 +3994,12 @@ Sync
 Sync Again
 Sync Contacts
 Sync Now
+Sync accounts to {}
+Sync from Desktop
+Sync from Desktop…
+Sync {} Accounts
+Synced to {}, whose Token Pool keeps this sign-in now. To use the account here too, sign in to {} on this computer again, then choose Sign In Again.
+Synced to {}.
 Syncing with 1Password…
 Syncing with {} makes {}. Nothing changes on either side until you apply them.
 Syncing…
@@ -4051,14 +4109,25 @@ The Rex server isn’t connected.
 The SSH keys that sign in to {} will sign in to {} too.
 The Theme’s Own
 The Token Pool couldn’t be put on {}: put it there from its Hosts window.
+The Token Pool couldn’t be put there: {}
 The Token Pool no longer supports Antigravity
 The Token Pool running on this computer is older: upgrade it first.
+The Token Pool there answered more than an answer is.
+The Token Pool there answered something else.
+The Token Pool there didn’t answer.
+The Token Pool’s accounts are in {}’s Token Pool now.
+The Token Pool’s accounts are still on {} ({}). Open {}’s Token Pool there to use them, or sign in again on {}.
+The Token Pool’s accounts are still on {}: both hosts must be in Olo Rex Client to bring them back.
+The Token Pool’s accounts couldn’t be moved
+The Token Pool’s service couldn’t be started there: {}
 The Token Pool’s sign-ins it keeps go with it, kept on the new host.
 The VPN couldn't be saved.
 The Window Server can’t be stopped, only restarted.
 The account answering now
 The account couldn’t be saved ({}).
 The accounts file couldn’t be read.
+The accounts in {}’s Token Pool move to {}’s.
+The accounts were sent, but {} didn’t confirm it has them ({}). Sync them again: nothing is lost.
 The accounts’ latest sign-ins are copied back here first.
 The address has no repository’s name in it.
 The address search answered {}.
@@ -4252,6 +4321,7 @@ Thinking…
 Third folder
 This Computer
 This Computer's Microphones
+This Computer’s
 This Host’s Permissions…
 This Olo upgrades from the build it came from, not from releases.
 This Olo was built from source: it upgrades from its build, not from releases.
@@ -4271,6 +4341,7 @@ This computer is “{}” to AirPlay receivers.
 This computer is “{}”.
 This computer runs Fedora {}.
 This computer's sensor sees when someone is in front of it.
+This computer’s Token Pool has no accounts to sync. Add them in Token Pool first.
 This computer’s git doesn’t say who you are.
 This computer’s kernel can’t load another scheduler (sched_ext: Linux 6.12 and later have it), so the kernel’s own schedules.
 This display reports no modes.
@@ -4351,13 +4422,21 @@ Today
 Today and tomorrow
 Today {}
 Token Pool
+Token Pool Service
 Token Pool answered something else.
 Token Pool asks {} to wait until one resets.
+Token Pool couldn’t start again just now; it is still running.
+Token Pool gave nothing to sync.
+Token Pool is off: clients use their own sign-ins from their next request.
+Token Pool is on.
 Token Pool isn't running: its quotas are listed once it is.
 Token Pool isn’t running on this computer
 Token Pool isn’t running on this computer.
+Token Pool isn’t running on this computer. Open it, then try again.
+Token Pool on {}
 Token Pool · {} · {}
 Token Pool: its accounts came in paused. Turn them on here once the other computer's pool no longer uses them: each sign-in renews itself, and two computers renewing one sign each other out.
+Token Pool’s service started again; what it had under way finishes first.
 Token Pool…
 Token:
 Tomorrow
@@ -4521,7 +4600,9 @@ Update Rex on {} to {}?
 Update Selected Only…
 Update These {}…
 Update asks Rex’s repository for a newer version, and installs it if there is one.
+Update available
 Update every:
+Update hands over to the new one: nothing it’s answering is cut.
 Update installs it, with Rex’s installer.
 Update the power service in Olo Doctor to use these policies.
 Updated
@@ -4565,6 +4646,7 @@ Use a Reset Credit…
 Use a key already in Passwords
 Use the Usual Order
 Use the kyber I/O scheduler on NVMe drives
+Use the pool
 Use this account
 Use:
 User
@@ -4926,6 +5008,7 @@ at once
 at {}
 auto approving
 auto approving (Yes after {} s; {} answered)
+awake: its driver doesn’t power it down when idle
 backing up
 behind
 bell rang
@@ -5119,6 +5202,7 @@ scx_lavd, made for a computer someone is sitting at: what it judges is being wai
 signed in
 signed in, 1 calendar
 signed in, {} calendars
+since {}
 slots of the pool in use
 some of it couldn’t be read
 something else is called “{}” there now
@@ -5219,6 +5303,8 @@ your own picture
 {n} Events Found
 {n} More in Calendar…
 {n} SSH keys
+{n} accounts added.
+{n} accounts updated.
 {n} agent screens are running. Click to watch them.
 {n} agents are back in their own sessions.
 {n} agents carried on where they left off.
@@ -5280,6 +5366,7 @@ your own picture
 {n} waiting
 {n} waiting in their apps
 {n} weeks
+{n} were already there.
 {}  ·  Set up with nothing
 {}  ·  Set up with {}
 {} (AV1 and VP9)
@@ -5348,6 +5435,8 @@ your own picture
 {} couldn’t be cloned: {}
 {} couldn’t be put back in the Trash. Look in “{}”.
 {} couldn’t be unpacked.
+{} couldn’t take the accounts ({}). Nothing was moved.
+{} couldn’t take the accounts ({}). They’re still marked as given: sync them again.
 {} d
 {} days ago
 {} didn't answer ({})
@@ -5374,6 +5463,7 @@ your own picture
 {} h
 {} h ago
 {} h {} min
+{} has no Token Pool of its own yet. Install puts one there; its accounts are its own.
 {} hasn’t answered for over a minute
 {} hasn’t answered for over {} minutes
 {} hasn’t answered for {} seconds
@@ -5397,6 +5487,7 @@ your own picture
 {} is as it was: its services, Rex’s server there and its crontab started again.
 {} is available.
 {} is back
+{} is back to its own sign-in from its next request.
 {} is being installed ({}, {}%). Olo switches to it when it's done: your windows stay open.
 {} is connected but plays no sound: {}.
 {} is disconnected from Olo. Its app stays in its Google Cloud project, to connect it again with.
@@ -5433,6 +5524,7 @@ your own picture
 {} knows this computer.
 {} later: gone
 {} least, {} now
+{} left the pool.
 {} likely from {}
 {} link clipping.txt
 {} made again on {}.
@@ -5492,6 +5584,7 @@ your own picture
 {} requests running
 {} requests today
 {} right first
+{} running
 {} s
 {} s ago
 {} said:
@@ -5518,6 +5611,7 @@ your own picture
 {} typically, {} at the 99th percentile, the longest {} ({} reports in the last minute)
 {} until about {}
 {} updates selected
+{} uses the pool from its next request.
 {} waiting in {}
 {} wants to run this with sudo{}:
 {} wants your attention
@@ -5621,8 +5715,11 @@ your own picture
 {}{} · {} so far
 {}{}, plugged in: {}.
 {}–{}% performance range
+{}’s Token Pool is from an older Olo. Update it to see and manage it here.
+{}’s Token Pool is from an older Olo. Update it to see and manage it here: its accounts stay, and nothing it’s answering is cut.
 {}’s data centre
 {}’s package manager checked Rex’s repository when this window opened.
+{}’s quota was reset.
 {}″ ({} × {} mm), {} pixels per inch
 ~/.cache, browsers’ caches, thumbnails
 ~/.gradle, ~/.m2/repository, a project’s .gradle

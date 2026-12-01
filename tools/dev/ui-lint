@@ -107,12 +107,13 @@ def apps(home):
         # the person's mail, the same picture every day.)
         ("Mail", ["olo-mail"], {"OLO_MAIL_DEMO": "1", "OLO_MAIL_NOW": "2026-11-18T10:30"}, False),
         ("Kache", ["olo-kache"], {"OLO_KACHE_DEMO": "1"}, False),
-        # (Its made-up accounts and machines. The demo listens on ports of
-        # its own, never the computer's pool's, and the lint's sessions
-        # have port 0 for the pool besides: until 2026-11-26 it would
-        # have tried the real ones, which is why it wasn't linted, and
-        # its Machines tab was a pixel out at 1.25x with nothing to say so.)
-        ("Token Pool", ["olo-pool"], {"OLO_POOL_DEMO": "1", "OLO_POOL_DEMO_HOSTS": "1"}, False),
+        # (Its made-up accounts. The demo listens on ports of its own,
+        # never the computer's pool's, and the lint's sessions have port 0
+        # for the pool besides: until 2026-11-26 it would have tried the
+        # real ones, which is why it wasn't linted. And as Olo Rex Client
+        # shows a host's: its words of the host, its Sync from Desktop….)
+        ("Token Pool", ["olo-pool"], {"OLO_POOL_DEMO": "1"}, False),
+        ("Token Pool on a host", ["olo-pool"], {"OLO_POOL_DEMO": "moved", "OLO_POOL_DEMO_HOST": "build"}, False),
         # (Made-up results: nothing is connected to.)
         ("Speed Test", ["olo-speedtest"], {"OLO_SPEEDTEST_DEMO": "1"}, False),
         ("Logs", ["olo-logs"], {}, False),

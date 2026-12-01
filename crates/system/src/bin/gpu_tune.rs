@@ -136,8 +136,22 @@ fn set() -> i32 {
     0
 }
 
-fn ceiling(mode: power_profile::Mode) -> u8 {
-    if mode != power_profile::Mode::PowerSaver && std::fs::read_to_string("/run/olo-fans/pressure").is_ok_and(|s| s.trim() == "hot") { 80 } else { 100 }
+/// Whether the fan service says the computer runs hot.
+fn hot() -> bool {
+    std::fs::read_to_string("/run/olo-fans/pressure").is_ok_and(|s| s.trim() == "hot")
+}
+
+/// The processors' top speed in `mode`: the person's for the mode
+/// (`Plan::mode_cpu_top`), and under 80% while the computer runs hot
+/// (never in Battery Saver, which is slow already). The one place it is
+/// decided, for a mode followed and for a change in cooling alike: the
+/// second had the heat's alone, so the person's "up to 80%" was put back
+/// to 100% the next time the fan service wrote how hot it was, minutes
+/// after it was applied (Ben, 2026-12-01: "i chose 80% for processor but
+/// it says current cpu is 9-100%").
+fn top_for(mode: power_profile::Mode, plan: &gpu_tuning::Plan, hot: bool) -> u8 {
+    let heat = if hot && mode != power_profile::Mode::PowerSaver { 80 } else { 100 };
+    plan.mode_cpu_top(mode).min(heat)
 }
 
 /// Only write a GPU when its effective request changed. Keep pending
@@ -211,9 +225,7 @@ fn follow_now(mode: power_profile::Mode, on_battery: bool, state: &mut gpu_tunin
     let mut out = follow_gpus(mode, on_battery, state, false);
     let plan = Tuning::load().plan;
     let cpu = plan.mode_cpu(mode);
-    // (The person's top speed for the mode, and under it while the
-    // computer runs hot.)
-    let top = ceiling(mode).min(plan.mode_cpu_top(mode));
+    let top = top_for(mode, &plan, hot());
     out.push((format!("processors ({})", cpu.name()), cpu_tuning::apply(cpu, top, on_battery)));
     use olo_system::fans::Places;
     let places = Places::here();
@@ -503,7 +515,7 @@ fn follow() -> i32 {
             }
             Change::Cooling => {
                 if let Some(m) = mode {
-                    let top = ceiling(m);
+                    let top = top_for(m, &Tuning::load().plan, hot());
                     if top != state.top {
                         let done = cpu_tuning::Sys::default().limit(top);
                         if let Err(e) = done {
@@ -562,6 +574,24 @@ fn follow() -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The person's top speed for a mode holds whatever the cooling says:
+    /// a change in cooling asks for the same speed again, not for all of
+    /// it; running hot lowers it to 80% at most, never raises it; and
+    /// Battery Saver is left as it is.
+    #[test]
+    fn the_persons_top_speed_holds_as_the_cooling_changes() {
+        use power_profile::Mode;
+        let mut plan = gpu_tuning::Plan::default();
+        plan.set_mode(Mode::Balanced, "cpu-top", Some("80".into()));
+        plan.set_mode(Mode::Performance, "cpu-top", Some("60".into()));
+        assert_eq!((top_for(Mode::Balanced, &plan, false), top_for(Mode::Balanced, &plan, true)), (80, 80));
+        assert_eq!((top_for(Mode::Performance, &plan, false), top_for(Mode::Performance, &plan, true)), (60, 60));
+        // (As the modes come: all of it, and 80% while hot.)
+        let stock = gpu_tuning::Plan::default();
+        assert_eq!((top_for(Mode::Balanced, &stock, false), top_for(Mode::Balanced, &stock, true)), (100, 80));
+        assert_eq!(top_for(Mode::PowerSaver, &stock, true), 100);
+    }
 
     /// The fans follow the plan: the profile's word written where the
     /// fan service watches for it, once; one of Olo's own with the

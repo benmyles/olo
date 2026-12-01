@@ -137,7 +137,7 @@ class Rig:
         self.win = None
         for _ in range(80):
             time.sleep(0.25)
-            w = [x for x in self.windows() if x.get("title") == "Rex"]
+            w = [x for x in self.windows() if x.get("title") == "Olo Rex Client"]
             if w: self.win = w[0]; break
         assert self.win, "the app's window didn't open"
         if self.far and trust:
@@ -175,10 +175,10 @@ class Rig:
         c = self.win["content"]
         if self.far:
             # Its session (the second row of that name: the first is this computer's) is the one shown.
-            rows = self.wait(lambda: (lambda found: found if len(found) >= 2 else None)(sorted((n for n in self.nodes("Rex") if n.get("name") == "typing" and n.get("role") != "Tab" and n.get("x", 999) < 260), key=lambda n: n["y"])), 60)
+            rows = self.wait(lambda: (lambda found: found if len(found) >= 2 else None)(sorted((n for n in self.nodes("Olo Rex Client") if n.get("name") == "typing" and n.get("role") != "Tab" and n.get("x", 999) < 260), key=lambda n: n["y"])), 60)
             if not rows:
                 # (What the sidebar says instead, and a picture, for whoever reads the failure.)
-                said = [(n.get("role"), n.get("name"), n.get("value")) for n in self.nodes("Rex") if n.get("x", 999) < 260 and n.get("name")]
+                said = [(n.get("role"), n.get("name"), n.get("value")) for n in self.nodes("Olo Rex Client") if n.get("x", 999) < 260 and n.get("name")]
                 raise AssertionError(f"the far host's session never showed in the sidebar; it says {said}; pictured in {self.shot('far-missing')}; sshd's log: {open(self.far.dir + '/sshd.log').read()[-300:]!r}")
             self.ts("click", self.name, str(int(c["x"] + rows[-1]["x"] + rows[-1]["width"] / 2)), str(int(c["y"] + rows[-1]["y"] + rows[-1]["height"] / 2))); time.sleep(2.5)
         self.ts("click", self.name, str(c["x"] + c["width"] * 2 // 3), str(c["y"] + c["height"] // 2)); time.sleep(0.4 + 2 * self.delay / 1000)

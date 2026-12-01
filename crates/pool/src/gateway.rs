@@ -35,19 +35,15 @@ use axum::{
     routing::{any, get, post},
 };
 use futures_util::StreamExt;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 mod hosted;
-pub(crate) use hosted::kept_there;
-pub use hosted::{Carried, CarriedAccount, ClaimAsk, Claimer, Hosting, Lender};
+pub use hosted::{Synced, Taken, Took, same_account};
 
 use crate::{
     activity::Activity,
-    model::{
-        Account, BucketRefusal, ClearedScope, Credential, ObservedLimit, Outcome, PendingRemoteClaim, Provider, RemoteClaim, RemoteClaimRecord, Request, Usage, Window, model_family, now,
-        request_family, today,
-    },
+    model::{Account, BucketRefusal, ClearedScope, Credential, Outcome, Provider, RemoteClaim, RemoteClaimRecord, Request, Usage, Window, model_family, now, request_family, today},
     schedule,
     store::{Saved, Store},
     upstream::{self, Failure, Upstreams},
@@ -61,7 +57,7 @@ pub fn port() -> u16 {
 }
 
 /// A request served (for the window's activity list): never its content.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Served {
     pub account: String,
     pub account_id: String,
@@ -71,7 +67,7 @@ pub struct Served {
 }
 
 /// A request going through the pool now.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Open {
     pub id: u64,
     pub account: String,
@@ -217,7 +213,9 @@ impl Pool {
         // (Never while the vault isn't open, opened again after a restore
         // included: the rows there may be the ones before; Astra's third
         // review, 2026-11-29, #14.)
-        self.loaded && self.saved.credentials.contains_key(&a.id) && !self.unsaved.contains_key(&a.id)
+        // (Nor one whose sign-in went to another pool, `Account::kept_on`:
+        // that pool renews it, and two never do; `hosted`.)
+        self.loaded && a.kept_on.is_none() && self.saved.credentials.contains_key(&a.id) && !self.unsaved.contains_key(&a.id)
     }
 
     fn pick<'a>(&'a self, provider: Provider, family: &str, sticky: Option<&str>, tried: &HashMap<String, u64>, reconsider: &[String]) -> Option<&'a Account> {
@@ -334,18 +332,11 @@ pub struct Shared {
     /// never falls between a run's last look and its end.
     capture_state: std::sync::Mutex<(bool, u8)>,
     /// This pool is a Rex host's (`hosted`): it serves through its proxy
-    /// alone and is given its accounts (claiming resets for the accounts it keeps).
+    /// alone, never by address.
     hosted: std::sync::atomic::AtomicBool,
-    /// Who brings a newer sign-in for an account kept elsewhere
-    /// (`hosted::Lender`), and when each was last asked and failed (with why).
-    lender: Mutex<Option<hosted::Lender>>,
-    asked: Mutex<HashMap<String, (std::time::Instant, String)>>,
-    /// Who asks an account's keeper to claim a reset credit (`hosted::Claimer`),
-    /// negative-probe throttle per `(keeper, provider, family)`, and unreachable
-    /// keeper negative cache per `keeper`.
-    claimer: Mutex<Option<hosted::Claimer>>,
-    remote_claim_tried: Mutex<HashMap<(String, Provider, String), i64>>,
-    keeper_unreachable: Mutex<HashMap<String, i64>>,
+    /// The pool is turned off whole (`hosted::Shared::set_off`): every
+    /// client's requests pass straight through.
+    off: std::sync::atomic::AtomicBool,
     /// Monotonic generation per account bumped on capture install and sign-in
     /// replacement/removal so stale async reads cannot overwrite newer state.
     sync_gen: Mutex<HashMap<String, u64>>,
@@ -354,23 +345,21 @@ pub struct Shared {
     sync_seq: Mutex<HashMap<String, (u64, u64)>>,
     /// Throttle failed `/api/oauth/profile` lookups during background sync.
     profile_tried: Mutex<HashMap<String, i64>>,
-    /// When each account's sign-in was last renewed here.
-    lent: Mutex<HashMap<String, std::time::Instant>>,
     /// The thread opening the vault while it can't be opened yet (the
     /// keyring shut), woken to try again at once ([`Shared::open_again`]).
     vault_opener: Mutex<Option<std::thread::Thread>>,
     /// Whether that thread is at work: a reopen asked meanwhile wakes it,
     /// never starts a second (Neon's third review, 2026-11-29, #10).
     opening: std::sync::atomic::AtomicBool,
-    /// The pools on Rex hosts, as the gateway's `/pool/hosts` shows and
-    /// changes them (`hosts::Hosts`, the desktop's), and who is told
-    /// when the accounts change.
-    hosting: Mutex<Option<Arc<dyn Hosting>>>,
-    accounts_changed: Mutex<Option<Box<dyn Fn() + Send + Sync>>>,
-    /// Counts the changes to how the hosts' pools stand: what
-    /// `/pool/hosts?after=N` waits on, so that whoever shows them (Rex's
-    /// Host window) hears of a change without asking over and over.
-    hosts_seen: tokio::sync::watch::Sender<u64>,
+    /// Counts what changes here that a window shows (`changed`): what a
+    /// watch on the control socket waits on (`host::Ask::Watch`), so that
+    /// whoever shows this pool from elsewhere hears of a change without
+    /// asking over and over.
+    seen: tokio::sync::watch::Sender<u64>,
+    /// How this pool's service starts again when asked to
+    /// (`Shared::on_restart`): a desktop's app's own way, a copy of itself
+    /// that takes over while this one finishes.
+    restarter: Mutex<Option<Arc<dyn Fn() + Send + Sync>>>,
     /// Actual TCP port the gateway bound to (useful when launched with port 0).
     bound_port: std::sync::atomic::AtomicU16,
     /// Asynchronous TLS proxy readiness (separate from gateway bind so CA
@@ -398,15 +387,6 @@ const SYNC_BACKOFF_MAX: i64 = 30 * 60;
 /// to be the bucket's (seconds), and how far it moves and is still the
 /// same period's (Google's two clocks for one reset differ by seconds).
 const BUCKET_SAME: u64 = 900;
-
-/// What a reset of a time unknown here is ordered after: a keeper's, first
-/// heard of in its "already ready" (`RemoteClaim::AlreadyReady`), or one
-/// of a claim asked for before claims were stamped. It clears only the
-/// refusals of a time unknown too (recorded before refusals were stamped,
-/// `BucketRefusal::at`, `Account::cooldown_at`, `model_cooldown_at`), never
-/// one this pool recorded (Astra's third review, #2: a keeper's reset of
-/// Monday, first heard of on Wednesday, cleared Tuesday's refusal).
-const UNORDERED: i64 = 1;
 
 /// The window that shows a refusal of `family` alone (none: of every
 /// model) until `until`: spent, named `model:<family>` (`quota`).
@@ -471,10 +451,12 @@ impl Shared {
         let shared = Shared::make(Saved::default(), None, Upstreams::from_env(), true, changed);
         crate::meters::start(&shared, meters);
         shared.pool.lock().unwrap().loaded = false;
-        // The clients turned off, before the proxy takes a request.
+        // The clients turned off, and the pool itself, before the proxy
+        // takes a request.
         for p in Provider::SERVED {
             shared.set_paused(p, crate::clients::paused(p));
         }
+        shared.off.store(crate::clients::off(), std::sync::atomic::Ordering::SeqCst);
         // The day's activity, kept a minute at a time.
         let weak = Arc::downgrade(&shared);
         let _ = std::thread::Builder::new().name("pool-activity".into()).spawn(move || {
@@ -543,7 +525,7 @@ impl Shared {
                             p.error = Some(e);
                             p.open_tries += 1;
                         }
-                        (s.changed)();
+                        s.say_changed();
                         std::thread::park_timeout(Duration::from_secs(30));
                         continue;
                     }
@@ -565,7 +547,7 @@ impl Shared {
                             p.error = Some(format!("The pool’s folder can’t be read: {e}"));
                             p.open_tries += 1;
                         }
-                        (s.changed)();
+                        s.say_changed();
                         std::thread::park_timeout(Duration::from_secs(30));
                         continue;
                     }
@@ -583,7 +565,7 @@ impl Shared {
                             p.error = Some(e);
                             p.open_tries += 1;
                         }
-                        (s.changed)();
+                        s.say_changed();
                     }
                 }
                 // (Again in 30 s, or at once when the keyring was just
@@ -591,13 +573,10 @@ impl Shared {
                 std::thread::park_timeout(Duration::from_secs(30));
             }
             s.opening.store(false, std::sync::atomic::Ordering::SeqCst);
-            (s.changed)();
+            s.say_changed();
             s.sync_soon(None);
             // (Open: the hosts carried what's here now, nothing carried to
             // them before it was; Astra's second review, #1.)
-            if let Some(told) = s.accounts_changed.lock().unwrap().as_ref() {
-                told();
-            }
         });
         match opening {
             Ok(t) => *shared.vault_opener.lock().unwrap() = Some(t.thread().clone()),
@@ -613,9 +592,15 @@ impl Shared {
     /// under the same id included (Astra's and Neon's third reviews,
     /// 2026-11-29, #14 and #10: after a restore the old rows' state stayed,
     /// and a request begun before wrote A's quota on the restored B).
-    fn take_opened(&self, store: Option<Store>, saved: Saved) {
+    fn take_opened(&self, store: Option<Store>, mut saved: Saved) {
         if let Some(store) = store {
             *self.store.lock().unwrap() = Some(store);
+        }
+        // (What a build that shared accounts between a desktop's pool and
+        // its hosts' kept of that: `hosted`.)
+        let elsewhere = Shared::settle_sharing(&mut saved);
+        if elsewhere > 0 {
+            tracing::info!("pool: {elsewhere} account(s) have their sign-in kept on another computer’s Token Pool: not used here until signed in here again");
         }
         let mut dormant = false;
         let ids: Vec<String> = {
@@ -651,7 +636,6 @@ impl Shared {
         self.credits_due.lock().unwrap().clear();
         self.credits_fetched.lock().unwrap().clear();
         self.profile_tried.lock().unwrap().clear();
-        self.asked.lock().unwrap().clear();
         self.captures.lock().unwrap().clear();
         self.jars.lock().unwrap().clear();
         self.clients.lock().unwrap().clear();
@@ -659,10 +643,7 @@ impl Shared {
             self.bump_sync_gen(id);
         }
         if dormant {
-            if let Err(e) = crate::notice::AgyNotice::note(Vec::new()) {
-                tracing::warn!("pool: {e}");
-            }
-            crate::notice::AgyNotice::log_once();
+            tracing::info!("pool: an Antigravity account is in the vault from a build that served it: left there, never used (the Token Pool serves Claude Code and Codex)");
         }
     }
 
@@ -675,11 +656,14 @@ impl Shared {
         tracing::info!("pool: its accounts were put back from a backup: opened again");
         me.pool.lock().unwrap().loaded = false;
         *me.store.lock().unwrap() = None;
-        (me.changed)();
+        me.say_changed();
         Shared::open_vault(&me);
     }
 
-    fn make(saved: Saved, store: Option<Store>, up: Upstreams, lazy: bool, changed: impl Fn() + Send + Sync + 'static) -> Arc<Shared> {
+    fn make(mut saved: Saved, store: Option<Store>, up: Upstreams, lazy: bool, changed: impl Fn() + Send + Sync + 'static) -> Arc<Shared> {
+        // (However its accounts come to it: what a build that shared them
+        // between pools kept of that is dropped, `hosted`.)
+        Shared::settle_sharing(&mut saved);
         let (tx, rx) = std::sync::mpsc::channel::<Save>();
         let http = olo_net::PerNetwork::new(new_client);
         let capture_disk = lazy || store.is_some();
@@ -710,20 +694,14 @@ impl Shared {
             exact: Default::default(),
             capture_state: std::sync::Mutex::new((false, 0)),
             hosted: Default::default(),
-            lender: Mutex::new(None),
-            asked: Mutex::new(HashMap::new()),
-            claimer: Mutex::new(None),
-            remote_claim_tried: Mutex::new(HashMap::new()),
-            keeper_unreachable: Mutex::new(HashMap::new()),
+            off: Default::default(),
             sync_gen: Mutex::new(HashMap::new()),
             sync_seq: Mutex::new(HashMap::new()),
             profile_tried: Mutex::new(HashMap::new()),
-            lent: Mutex::new(HashMap::new()),
             vault_opener: Mutex::new(None),
             opening: std::sync::atomic::AtomicBool::new(false),
-            hosting: Mutex::new(None),
-            accounts_changed: Mutex::new(None),
-            hosts_seen: tokio::sync::watch::channel(0).0,
+            seen: tokio::sync::watch::channel(0).0,
+            restarter: Mutex::new(None),
             bound_port: std::sync::atomic::AtomicU16::new(0),
             proxy_ready: (std::sync::Mutex::new(ProxyReady::default()), std::sync::Condvar::new()),
             me: std::sync::OnceLock::new(),
@@ -786,10 +764,20 @@ impl Shared {
     /// Something of the accounts changed: save it, and show it.
     pub fn touch(&self) {
         let _ = self.save.send(Save::Now);
+        self.say_changed();
+    }
+
+    /// What a window shows of this pool changed: the app told (`changed`),
+    /// and every watch on the control socket (`watch`).
+    fn say_changed(&self) {
         (self.changed)();
-        if let Some(told) = self.accounts_changed.lock().unwrap().as_ref() {
-            told();
-        }
+        self.seen.send_modify(|stamp| *stamp = stamp.wrapping_add(1));
+    }
+
+    /// What counts this pool's changes, for one that shows it from
+    /// elsewhere to wait on (`host::Ask::Watch`).
+    pub fn watch(&self) -> tokio::sync::watch::Receiver<u64> {
+        self.seen.subscribe()
     }
 
     /// A request's bookkeeping changed (when an account was used, what it
@@ -797,7 +785,7 @@ impl Shared {
     /// `USAGE_EVERY`.
     pub fn noted(&self) {
         let _ = self.save.send(Save::Later);
-        (self.changed)();
+        self.say_changed();
     }
 
     /// Write what's waiting now, and return once it's written (a few
@@ -823,7 +811,7 @@ impl Shared {
 
     /// Tell the app to look again (nothing to save).
     pub fn nudge(&self) {
-        (self.changed)();
+        self.say_changed();
     }
 
     /// The HTTP client requests go out with (the network's there is now).
@@ -899,7 +887,7 @@ impl Shared {
                         continue;
                     }
                     *s.capturing.lock().unwrap() = Some(format!("{} · {}", provider.client(), account.name));
-                    (s.changed)();
+                    s.say_changed();
                     let began = std::time::Instant::now();
                     match crate::capture::capture(&account, &cred, &|_| {}) {
                         Ok(c) => {
@@ -934,7 +922,7 @@ impl Shared {
                     }
                 }
                 *s.capturing.lock().unwrap() = None;
-                (s.changed)();
+                s.say_changed();
                 let mut st = s.capture_state.lock().unwrap();
                 match std::mem::take(&mut st.1) {
                     0 => {
@@ -1115,7 +1103,7 @@ impl Shared {
     /// passed through on the client's own sign-in): it serves them, and
     /// the client isn't turned off.
     pub fn routes(&self, provider: Provider) -> bool {
-        !self.paused(provider) && self.serves(provider)
+        !self.is_off() && !self.paused(provider) && self.serves(provider)
     }
 
     /// Whether the pool has more to draw from for `provider`'s `family`
@@ -1245,6 +1233,22 @@ impl Shared {
                     .or_else(|| p.saved.accounts.iter().find(|a| a.provider == new.provider && p.saved.credentials.get(&a.id).is_some_and(|c| same_sign_in(c, &credential))))
                     .map(|a| a.id.clone()),
             };
+            // (The client's own sign-in, read for an account to sign it
+            // in again, and it is someone else's: never written over the
+            // account asked for. It would be shown as that one while it
+            // spent another's quota, and where the pool has the other too,
+            // two accounts would renew one sign-in and end it.)
+            if let Some(row) = target.filter(|_| !said.separate).and_then(|t| p.account(t))
+                && let (Some(was), Some(is)) = (row.email.as_deref(), said.email.as_deref())
+                && !hosted::same_account(row.provider, Some(was), new.provider, Some(is))
+            {
+                let client = new.provider.client();
+                let other = p.saved.accounts.iter().find(|a| a.id != row.id && hosted::same_account(a.provider, a.email.as_deref(), new.provider, Some(is)));
+                return Err(match other {
+                    Some(other) => format!("{client} is signed in as {is}, which is {} in the pool, not {} ({was}). Sign in to {client} as {was}, then choose Sign In Again.", other.name, row.name),
+                    None => format!("{client} is signed in as {is}, not as {was}. Sign in to {client} as {was}, then choose Sign In Again for {}; or choose Add Account to add {is}.", row.name),
+                });
+            }
             let id = existing.clone().unwrap_or_else(|| new.id.clone());
             if !newest(&id) {
                 return Ok(None);
@@ -1305,11 +1309,9 @@ impl Shared {
     /// account's now, when it's next read of the old one's forgotten too
     /// (Astra's second review, #30: a read of the old one's begun before
     /// put B's off).
-    fn after_reauth(self: &Arc<Self>, id: &str, r: Reauthed) {
-        if let Some(host) = r.prev_keeper
-            && let Some(hosting) = self.hosting()
-        {
-            let _ = hosting.act(&host, "sync");
+    pub(crate) fn after_reauth(self: &Arc<Self>, id: &str, r: Reauthed) {
+        if let Some(pool) = &r.prev_keeper {
+            tracing::info!("pool: an account whose sign-in was kept on {pool} is signed in here again: this pool’s own from now on");
         }
         if r.another {
             self.due.lock().unwrap().remove(id);
@@ -1438,11 +1440,11 @@ impl Shared {
             current
         };
         let due = current.expires_at.is_some_and(|e| e - now() < within);
-        // Kept elsewhere: never renewed here (`hosted`).
+        // Its sign-in went to another pool: never used or renewed here
+        // (`hosted`).
         let kept_on = self.pool.lock().unwrap().account(id).and_then(|a| a.kept_on.clone());
         if let Some(keeper) = kept_on {
-            let refused = refused.is_some_and(|rejected| current.access == rejected.access);
-            return self.borrowed(id, &keeper, current, due || refused, refused).await;
+            return Err(Failure::Other(format!("Its sign-in is kept on {keeper}’s Token Pool.")));
         }
         // (Refused, but the other copy renewed it since: that one, then.)
         if (renewed_there || refused.is_none_or(|rejected| current.access != rejected.access)) && !due {
@@ -1468,9 +1470,6 @@ impl Shared {
                     p.saved.credentials.insert(id.to_owned(), c.clone());
                     c
                 };
-                // (When: a borrower asking for a longer-lived one soon
-                // after gets this one, `hosted::lend`.)
-                self.lent.lock().unwrap().insert(id.to_owned(), std::time::Instant::now());
                 if self.drain.retired() {
                     // (Handed over: only this sign-in goes into the file,
                     // under the store's lock whether or not the renewal
@@ -1738,10 +1737,7 @@ impl Shared {
                 me.sync_soon(Some(id));
             }
         }
-        if let Some(told) = self.accounts_changed.lock().unwrap().as_ref() {
-            told();
-        }
-        (self.changed)();
+        self.say_changed();
     }
 
     /// Spend one of account `id`'s reset credits (the soonest to expire),
@@ -1783,83 +1779,23 @@ impl Shared {
     }
 
     /// Claim the credit `credit` of account `id` (None: the best manually
-    /// claimable credit via [`Account::manual_credit`]) for `why`. Only the
-    /// pool that keeps `id` (`kept_on.is_none()`) claims directly (unless a
-    /// remote keeper is a legacy v1 host without `Ask::Redeem`); a borrower
-    /// delegates to the keeper (`Claimer`) under `claims_gate(provider)` with
-    /// a durable `op_id` so two pools never double-claim even across lost
-    /// replies or handovers.
+    /// claimable credit via [`Account::manual_credit`]) for `why`, under
+    /// `claims_gate(provider)`. Never for an account whose sign-in went to
+    /// another pool (`kept_on`): that pool claims for it.
     pub async fn redeem_credit(&self, id: &str, credit: Option<&str>, why: Why) -> Result<(), Claimed> {
         if self.drain.retired() {
             return Err(Claimed::NotNow("This copy of the pool has handed over.".into()));
         }
-        let (provider, kept_on, reauth_pending) =
-            self.pool.lock().unwrap().account(id).map(|a| (a.provider, a.kept_on.clone(), a.reauth_pending_host.clone())).ok_or_else(|| Claimed::NotNow("No such account.".into()))?;
+        let provider = self.pool.lock().unwrap().account(id).map(|a| a.provider).ok_or_else(|| Claimed::NotNow("No such account.".into()))?;
         let gate = self.claims_gate(provider);
         let _gate = gate.lock().await;
         if self.drain.retired() {
             return Err(Claimed::NotNow("This copy of the pool has handed over.".into()));
         }
-        // Reconcile any pending remote claim for this provider before spending
-        // anything new (prevents interrupted manual retries from double-spending).
-        if let Some(reconciled) = self.reconcile_pending_remote_locked(provider, "", &HashMap::new()).await?
-            && reconciled == id
-            && why == Why::Asked
-        {
-            return Ok(());
-        }
-        if let Some(keeper) = kept_on {
-            // Expiring claims belong strictly to the keeper; if ownership
-            // changed after `spend_expiring` picked `id`, skip rather than
-            // converting it into a manual claim on the new keeper.
-            if why == Why::Expiring {
-                return Err(Claimed::NotNow(format!("This account is now kept on {keeper}.")));
-            }
-            let claimer = self.claimer().ok_or_else(|| Claimed::NotNow(format!("This account’s reset credits are claimed by {keeper}, which keeps its sign-in.")))?;
-            let op_id = crate::store::new_uuid();
-            let observed = self.observed_limit_for_account(id, &keeper);
-            let (t, asked) = (now(), now_ms());
-            // Persist the pending remote op BEFORE dispatching to the keeper so
-            // cancellation or crash mid-RPC reconciles the exact op_id on retry.
-            self.persist_pending_remote_claim(PendingRemoteClaim {
-                provider,
-                keeper: keeper.clone(),
-                op_id: op_id.clone(),
-                account: Some(id.to_owned()),
-                credit: credit.map(str::to_owned),
-                family: String::new(),
-                at: t,
-                tried_at: t,
-                asked_ms: asked,
-            })
-            .await?;
-            let ask = ClaimAsk::Account { id: id.to_owned(), credit: credit.map(str::to_owned), op_id: op_id.clone(), timeout_secs: Some(90), reconcile_only: false, observed };
-            match claimer(keeper.clone(), ask).await {
-                Ok(claim) => {
-                    self.clear_pending_remote_claim(provider, &op_id).await;
-                    let _ = self.apply_remote_claim(&keeper, claim, "", &HashMap::new(), asked);
-                    return Ok(());
-                }
-                Err(Claimed::Unsupported(_)) => {
-                    self.clear_pending_remote_claim(provider, &op_id).await;
-                    // Legacy v1 host doesn't support Ask::Redeem: fall back to
-                    // direct claim using borrowed token until the host upgrades.
-                    return self.redeem_locked(id, credit, why, true, None, None, false).await.map(|_| ());
-                }
-                Err(e @ Claimed::Unclear(_)) => {
-                    // Leave PendingRemoteClaim persisted so the next attempt reconciles op_id.
-                    return Err(e);
-                }
-                Err(e) => {
-                    // Definitive Refused / NotNow / NoRecord / Unreachable (never delivered):
-                    // clear the pre-persisted pending op.
-                    self.clear_pending_remote_claim(provider, &op_id).await;
-                    return Err(e);
-                }
-            }
-        }
-        if let Some(host) = reauth_pending {
-            return Err(Claimed::NotNow(format!("Waiting for {host} to accept the updated sign-in before claiming a reset.")));
+        // (Looked at under the gate: given to another pool meanwhile, it
+        // is that pool's to claim for, `hosted::give`.)
+        if let Some(keeper) = self.pool.lock().unwrap().account(id).and_then(|a| a.kept_on.clone()) {
+            return Err(Claimed::NotNow(format!("Its sign-in is kept on {keeper}’s Token Pool, which claims its resets.")));
         }
         self.redeem_locked(id, credit, why, false, None, None, false).await.map(|_| ())
     }
@@ -2027,21 +1963,6 @@ impl Shared {
         }
     }
 
-    fn record_remote_claim_outcome(&self, op_id: &str, outcome: Result<&RemoteClaim, &Claimed>) {
-        let t = now();
-        let mut p = self.pool.lock().unwrap();
-        // (A refusal kept is never made "not now" again: a borrower told
-        // so would wait on it for a day; Neon's third review, #3.)
-        if matches!(outcome, Err(Claimed::NotNow(_))) && p.saved.remote_claims.iter().any(|r| r.op_id == op_id && r.error_kind.as_deref() == Some("refused")) {
-            return;
-        }
-        let prev_account = p.saved.remote_claims.iter().find(|r| r.op_id == op_id).and_then(|r| r.account.clone());
-        let rec = Self::make_remote_record(op_id, prev_account, outcome, t);
-        p.saved.remote_claims.retain(|r| r.op_id != op_id);
-        p.saved.remote_claims.push(rec);
-        Self::prune_remote_claims(&mut p.saved.remote_claims, t);
-    }
-
     fn resolve_pending_ops_for_account_locked(p: &mut Pool, account: &str, outcome: Result<&RemoteClaim, &Claimed>) -> bool {
         let t = now();
         let mut resolved = false;
@@ -2055,87 +1976,6 @@ impl Shared {
             Self::prune_remote_claims(&mut p.saved.remote_claims, t);
         }
         resolved
-    }
-
-    fn lookup_remote_claim_record(&self, op_id: &str) -> Option<RemoteClaimRecord> {
-        let p = self.pool.lock().unwrap();
-        p.saved.remote_claims.iter().find(|r| r.op_id == op_id).cloned()
-    }
-
-    async fn persist_pending_remote_claim(&self, pending: PendingRemoteClaim) -> Result<(), Claimed> {
-        let provider = pending.provider;
-        let op_id = pending.op_id.clone();
-        {
-            let mut p = self.pool.lock().unwrap();
-            p.saved.pending_remote_claims.retain(|r| r.provider != provider);
-            p.saved.pending_remote_claims.push(pending);
-        }
-        if let Err(e) = self.save_checked().await {
-            self.pool.lock().unwrap().saved.pending_remote_claims.retain(|r| !(r.provider == provider && r.op_id == op_id));
-            return Err(Claimed::NotNow(e));
-        }
-        self.touch();
-        Ok(())
-    }
-
-    async fn clear_pending_remote_claim(&self, provider: Provider, op_id: &str) {
-        let removed = {
-            let mut p = self.pool.lock().unwrap();
-            let before = p.saved.pending_remote_claims.len();
-            p.saved.pending_remote_claims.retain(|r| !(r.provider == provider && r.op_id == op_id));
-            p.saved.pending_remote_claims.len() != before
-        };
-        if removed {
-            let _ = self.save_checked().await;
-            self.touch();
-        }
-    }
-
-    /// Reconcile any pending unclear remote claim for `provider` before
-    /// starting a new claim or falling back to usage credits.
-    /// ONLY clears `PendingRemoteClaim` when the keeper returns `Ok`,
-    /// `NoRecord`, `Refused`, or `Unsupported` — NEVER on `Unreachable`,
-    /// `NotNow` (service down / gateway starting / copy handed over), or `Unclear`.
-    /// Caller MUST hold `self.claims_gate(provider)`.
-    async fn reconcile_pending_remote_locked(&self, provider: Provider, family: &str, tried: &HashMap<String, u64>) -> Result<Option<String>, Claimed> {
-        let pending = {
-            let p = self.pool.lock().unwrap();
-            p.saved.pending_remote_claims.iter().find(|r| r.provider == provider).cloned()
-        };
-        let Some(pending) = pending else { return Ok(None) };
-        let t = now();
-        if t - pending.tried_at < 10 {
-            return Err(Claimed::Unclear("A previous remote reset claim still needs to be reconciled.".into()));
-        }
-        let Some(claimer) = self.claimer() else {
-            return Err(Claimed::Unclear(format!("A previous reset claim on {} still needs to be reconciled.", pending.keeper)));
-        };
-        {
-            let mut p = self.pool.lock().unwrap();
-            if let Some(r) = p.saved.pending_remote_claims.iter_mut().find(|r| r.provider == provider && r.op_id == pending.op_id) {
-                r.tried_at = t;
-            }
-        }
-        let ask = match &pending.account {
-            Some(id) => ClaimAsk::Account { id: id.clone(), credit: pending.credit.clone(), op_id: pending.op_id.clone(), timeout_secs: Some(90), reconcile_only: true, observed: Vec::new() },
-            None => ClaimAsk::For { provider, family: pending.family.clone(), op_id: pending.op_id.clone(), timeout_secs: Some(90), reconcile_only: true, observed: Vec::new() },
-        };
-        match claimer(pending.keeper.clone(), ask).await {
-            Ok(claim) => {
-                self.clear_pending_remote_claim(provider, &pending.op_id).await;
-                Ok(self.apply_remote_claim(&pending.keeper, claim, family, tried, pending.asked_ms))
-            }
-            Err(Claimed::NoRecord(_) | Claimed::Refused(_) | Claimed::Unsupported(_)) => {
-                // Keeper explicitly confirmed this op_id did not spend a credit: safe to clear!
-                self.clear_pending_remote_claim(provider, &pending.op_id).await;
-                Ok(None)
-            }
-            Err(e) => {
-                // Unreachable / NotNow (service down, gateway starting, copy retired) / Unclear:
-                // keep PendingRemoteClaim intact so we NEVER spend a second credit!
-                Err(Claimed::Unclear(e.to_string()))
-            }
-        }
     }
 
     /// Google's refusal of `family` on `a` until `until`, kept (under the
@@ -2229,183 +2069,6 @@ impl Shared {
         a.merge_windows(shown);
     }
 
-    /// Selectively clear ONLY the windows, cooldowns, and paid marks proven by
-    /// a keeper reset scope (`cleared_shared`, `cleared_models`, `cleared_windows`),
-    /// preserving any omitted exhausted windows (such as `five_hour`) not cleared.
-    /// An Antigravity refusal recorded at or after `since` (milliseconds:
-    /// when the claim was asked for; [`UNORDERED`] for a reset of a time
-    /// unknown here) stands: a reset gives back what was refused before it
-    /// (Astra's third review, #2).
-    #[allow(clippy::too_many_arguments)]
-    fn apply_cleared_scope(
-        a: &mut Account,
-        cleared_shared: bool,
-        cleared_models: &[String],
-        cleared_windows: &[String],
-        mut windows: Vec<Window>,
-        credits: Vec<crate::model::ResetCredit>,
-        force_credits: bool,
-        t: i64,
-        since: i64,
-    ) {
-        let clears_window = |w: &Window| {
-            cleared_windows.iter().any(|c| c == &w.name)
-                || (cleared_shared && cleared_windows.is_empty() && w.is_shared())
-                || (w.name.starts_with("model:") && w.models.iter().any(|m| cleared_models.iter().any(|scope| crate::model::family_matches(scope, m))))
-        };
-        let agy = a.provider == Provider::Antigravity;
-        let model_at = a.model_cooldown_at.clone();
-        let stands = |at: Option<i64>| agy && at.is_some_and(|at| at >= since);
-        if cleared_shared {
-            if !stands(a.cooldown_at) {
-                a.cooldown_until = None;
-                a.cooldown_at = None;
-            }
-            if a.paid.as_ref().is_none_or(|paid| cleared_windows.is_empty() || cleared_windows.iter().any(|w| w == &paid.meter)) {
-                a.paid = None;
-            }
-        }
-        a.model_cooldowns.retain(|k, _| stands(model_at.get(k).copied()) || !cleared_models.iter().any(|scope| crate::model::family_matches(scope, k)));
-        a.model_paid.retain(|k, _| !cleared_models.iter().any(|scope| crate::model::family_matches(scope, k)));
-        a.buckets_given_back(cleared_shared, cleared_windows, since);
-        if cleared_shared && agy {
-            a.model_cooldowns.retain(|k, _| stands(model_at.get(k).copied()) || a.windows.iter().any(|w| !w.is_shared() && !clears_window(w) && w.applies_to(k) && w.exhausted(t)));
-            a.model_paid.retain(|k, _| a.windows.iter().any(|w| !w.is_shared() && !clears_window(w) && w.applies_to(k) && w.exhausted(t)));
-        }
-        a.model_cooldown_at.retain(|k, _| a.model_cooldowns.contains_key(k));
-        for w in &mut a.windows {
-            if clears_window(w) {
-                w.used = 0.0;
-            }
-        }
-        if !windows.is_empty() {
-            a.paid_settled(Some(&windows), t);
-            Self::reconcile_agy_windows(a, &mut windows, t);
-            let fresh_ok = |name: &str| windows.iter().any(|w| w.name == name && w.used < 100.0);
-            a.windows.retain(|w| !clears_window(w) && w.resets_at.is_some_and(|r| r > t) && (w.name.starts_with("model:") || (w.used >= 100.0 && !fresh_ok(&w.name))));
-            a.merge_windows(windows);
-        }
-        // (A refusal that stands, shown, whatever was cleared above.)
-        Self::show_refusals(a, t);
-        if !credits.is_empty() || force_credits {
-            a.credits = credits;
-        }
-    }
-
-    /// Apply a keeper's distinct [`RemoteClaim`] outcome on a borrower pool.
-    /// - Verifies `account` is actually kept by `keeper`.
-    /// - For `Redeemed`, bumps revision and clears ONLY the cooldowns, paid
-    ///   marks, and windows proven cleared by the reset, updating from the
-    ///   keeper's post-reset snapshot.
-    /// - For `AlreadyReady`, NEVER bumps revision and NEVER wipes local
-    ///   exhaustion evidence or retries an account already tried at its
-    ///   current revision, UNLESS the keeper attaches a strictly unseen causal
-    ///   `last_reset` (`ClearedScope`), in which case ONLY that reset's proven
-    ///   scope is cleared (never unrelated windows or shared cooldowns).
-    ///
-    /// `asked`: when this pool asked for the claim (milliseconds; 0: not
-    /// known), what a `Redeemed` reset is ordered after: it clears only the
-    /// refusals recorded before (`apply_cleared_scope`). An `AlreadyReady`
-    /// reset this pool hadn't seen is the keeper's, of a time unknown here
-    /// ([`UNORDERED`]): it clears none this pool recorded.
-    fn apply_remote_claim(&self, keeper: &str, claim: RemoteClaim, family: &str, tried: &HashMap<String, u64>, asked: i64) -> Option<String> {
-        let t = now();
-        let mut p = self.pool.lock().unwrap();
-        let account_id = claim.account().to_owned();
-        if p.account(&account_id).is_none_or(|a| a.kept_on.as_deref() != Some(keeper)) {
-            tracing::warn!("pool: ignoring remote claim reply from {keeper} for account {account_id} not kept there");
-            return None;
-        }
-        match claim {
-            RemoteClaim::Redeemed { account, credit_id, reset_id, cleared_shared, cleared_models, cleared_windows, windows, credits } => {
-                *p.resets.entry(account.clone()).or_default() += 1;
-                p.reset_at.insert(account.clone(), now_ms());
-                if let Some(rid) = reset_id {
-                    p.keeper_reset_id.insert((keeper.to_owned(), account.clone()), rid);
-                }
-                if let Some(a) = p.account_mut(&account) {
-                    Self::apply_cleared_scope(a, cleared_shared, &cleared_models, &cleared_windows, windows, credits, !credit_id.is_empty(), t, asked.max(UNORDERED));
-                }
-                drop(p);
-                self.touch();
-                Some(account)
-            }
-            RemoteClaim::AlreadyReady { account, last_reset, windows, credits } => {
-                let unseen_scope =
-                    last_reset.as_ref().filter(|s| !s.reset_id.is_empty() && p.keeper_reset_id.get(&(keeper.to_owned(), account.clone())).map(String::as_str) != Some(s.reset_id.as_str())).cloned();
-                if let Some(ref scope) = unseen_scope {
-                    p.keeper_reset_id.insert((keeper.to_owned(), account.clone()), scope.reset_id.clone());
-                    *p.resets.entry(account.clone()).or_default() += 1;
-                    p.reset_at.insert(account.clone(), now_ms());
-                }
-                let rev = p.reset_revision(&account);
-                let already_tried = tried.get(&account) == Some(&rev);
-                let has_cred = p.saved.credentials.contains_key(&account);
-                let ready = if let Some(a) = p.account_mut(&account) {
-                    if let Some(scope) = unseen_scope {
-                        // Apply ONLY the keeper reset's proven cleared scope so an
-                        // unrelated Fable reset NEVER discards an exhausted five_hour
-                        // window or shared cooldown.
-                        Self::apply_cleared_scope(a, scope.cleared_shared, &scope.cleared_models, &scope.cleared_windows, windows, credits, false, t, UNORDERED);
-                    } else {
-                        if !credits.is_empty() {
-                            a.credits = credits;
-                        }
-                        let local_blocked = a.cooldown_until.is_some_and(|c| c > t)
-                            || (!family.is_empty() && crate::model::wait_for(&a.model_cooldowns, family, t, |&c| c).is_some())
-                            || a.bucket_refused_until(family, t).is_some()
-                            || a.paid_until(family, t).is_some();
-                        if !already_tried && !local_blocked && !windows.is_empty() {
-                            a.merge_windows(windows);
-                        }
-                    }
-                    !already_tried && schedule::eligible(a, a.provider, family, t, has_cred)
-                } else {
-                    false
-                };
-                drop(p);
-                self.touch();
-                ready.then_some(account)
-            }
-        }
-    }
-
-    fn build_observed_limit(p: &Pool, a: &Account, keeper: &str, family: &str, t: i64) -> Option<ObservedLimit> {
-        let windows: Vec<Window> = a.windows.iter().filter(|w| w.exhausted(t)).cloned().collect();
-        let cooldown_until = a.cooldown_until.filter(|&c| c > t);
-        // (By the match the pool goes by itself, the wait under the name
-        // it's kept under: `model::matched_wait`.)
-        let model_cooldown = (!family.is_empty()).then(|| crate::model::matched_wait(&a.model_cooldowns, family, t, |&c| c).map(|(scope, _, u)| (scope.to_owned(), u))).flatten();
-        let paid = a.paid.as_ref().filter(|pf| pf.until > t).map(|pf| (family.to_owned(), false, pf.until, pf.meter.clone())).or_else(|| {
-            (!family.is_empty()).then(|| crate::model::matched_wait(&a.model_paid, family, t, |pf| pf.until).map(|(scope, pf, until)| (scope.to_owned(), true, until, pf.meter.clone()))).flatten()
-        });
-        // (Asked for no model, as a claim for the account is: every one.)
-        let buckets: Vec<(String, BucketRefusal)> =
-            a.bucket_refusals.iter().filter(|(_, r)| r.until > t && (family.is_empty() || r.covers(family))).map(|(name, r)| (name.clone(), r.clone())).collect();
-        if windows.is_empty() && cooldown_until.is_none() && model_cooldown.is_none() && paid.is_none() && buckets.is_empty() {
-            return None;
-        }
-        let last_reset_id = p.keeper_reset_id.get(&(keeper.to_owned(), a.id.clone())).cloned();
-        Some(ObservedLimit { account: a.id.clone(), last_reset_id, windows, cooldown_until, model_cooldown, paid, buckets })
-    }
-
-    fn observed_limits_for(&self, provider: Provider, keeper: &str, family: &str) -> Vec<ObservedLimit> {
-        let t = now();
-        let p = self.pool.lock().unwrap();
-        p.saved
-            .accounts
-            .iter()
-            .filter(|a| a.provider == provider && a.enabled && a.signed_out.is_none() && a.kept_on.as_deref() == Some(keeper))
-            .filter_map(|a| Self::build_observed_limit(&p, a, keeper, family, t))
-            .collect()
-    }
-
-    fn observed_limit_for_account(&self, id: &str, keeper: &str) -> Vec<ObservedLimit> {
-        let t = now();
-        let p = self.pool.lock().unwrap();
-        p.account(id).and_then(|a| Self::build_observed_limit(&p, a, keeper, "", t)).into_iter().collect()
-    }
-
     #[allow(clippy::too_many_arguments)]
     async fn redeem_locked(
         &self,
@@ -2440,9 +2103,6 @@ impl Shared {
             let a = p.account(id).ok_or_else(|| Claimed::NotNow("No such account.".into()))?;
             if !allow_legacy_borrowed && let Some(keeper) = &a.kept_on {
                 return Err(Claimed::NotNow(format!("This account’s reset credits are claimed by {keeper}, which keeps its sign-in.")));
-            }
-            if !allow_legacy_borrowed && let Some(host) = &a.reauth_pending_host {
-                return Err(Claimed::NotNow(format!("Waiting for {host} to accept the updated sign-in before claiming a reset.")));
             }
             if reconcile_pending_only && a.redeeming.is_none() {
                 return Err(Claimed::NotNow("No pending reset claim remains for this account.".into()));
@@ -2482,10 +2142,7 @@ impl Shared {
                             credits,
                         };
                         let resolved = Self::resolve_pending_ops_for_account_locked(&mut p, id, Ok(&claim));
-                        PendingCheck::AlreadyUsed(
-                            RedeemedInfo { account: id.to_owned(), credit_id: cid, reset_id: Some(rid), cleared_shared, cleared_models: Vec::new(), cleared_windows: Vec::new() },
-                            resolved,
-                        )
+                        PendingCheck::AlreadyUsed(RedeemedInfo { account: id.to_owned(), reset_id: Some(rid), cleared_shared, cleared_models: Vec::new(), cleared_windows: Vec::new() }, resolved)
                     }
                 },
                 None => {
@@ -2610,9 +2267,6 @@ impl Shared {
             if !allow_legacy_borrowed && let Some(keeper) = &a.kept_on {
                 return Err(Claimed::NotNow(format!("This account’s reset credits are claimed by {keeper}, which keeps its sign-in.")));
             }
-            if !allow_legacy_borrowed && let Some(host) = &a.reauth_pending_host {
-                return Err(Claimed::NotNow(format!("Waiting for {host} to accept the updated sign-in before claiming a reset.")));
-            }
             a.redeeming = Some((credit.id.clone(), request.clone()));
             a.redeem_tried = Some(now());
             if let Some(op) = remote_op {
@@ -2636,7 +2290,7 @@ impl Shared {
         // stands, whatever the reset clears; Astra's third review, #2.)
         let sent = now_ms();
         let result = upstream::redeem(&self.client_for(id), &self.up, provider, &cred, org.as_deref(), &credit, &request, self.like(id).as_ref()).await;
-        let mut info = RedeemedInfo { account: id.to_owned(), credit_id: credit.id.clone(), reset_id: None, cleared_shared: false, cleared_models: Vec::new(), cleared_windows: Vec::new() };
+        let mut info = RedeemedInfo { account: id.to_owned(), reset_id: None, cleared_shared: false, cleared_models: Vec::new(), cleared_windows: Vec::new() };
         let mut resolved_pending_ops = false;
         {
             let mut p = self.pool.lock().unwrap();
@@ -2990,7 +2644,7 @@ impl Shared {
                 .saved
                 .accounts
                 .iter()
-                .filter(|a| a.provider == provider && a.enabled && a.signed_out.is_none() && a.kept_on.is_none() && a.reauth_pending_host.is_none())
+                .filter(|a| a.provider == provider && a.enabled && a.signed_out.is_none() && a.kept_on.is_none())
                 .filter(|a| a.redeem_tried.is_none_or(|r| now_s - r >= 60))
                 .flat_map(|a| {
                     a.claims_for(family, now_s)
@@ -3058,278 +2712,9 @@ impl Shared {
         })
     }
 
-    fn remote_claim_snapshot(&self, info: RedeemedInfo) -> RemoteClaim {
-        let (windows, credits) = {
-            let p = self.pool.lock().unwrap();
-            p.account(&info.account).map(|a| (a.windows.clone(), a.credits.clone())).unwrap_or_default()
-        };
-        RemoteClaim::Redeemed {
-            account: info.account,
-            credit_id: info.credit_id,
-            reset_id: info.reset_id,
-            cleared_shared: info.cleared_shared,
-            cleared_models: info.cleared_models,
-            cleared_windows: info.cleared_windows,
-            windows,
-            credits,
-        }
-    }
-
-    fn already_ready_snapshot(&self, account: String) -> RemoteClaim {
-        let (last_reset, windows, credits) = {
-            let p = self.pool.lock().unwrap();
-            let last_reset = p.last_reset.get(&account).cloned();
-            let (windows, credits) = p.account(&account).map(|a| (a.windows.clone(), a.credits.clone())).unwrap_or_default();
-            (last_reset, windows, credits)
-        };
-        RemoteClaim::AlreadyReady { account, last_reset, windows, credits }
-    }
-
-    fn merge_observed_limits(&self, provider: Provider, observed: &[ObservedLimit], only_account: Option<&str>) -> Vec<String> {
-        let t = now();
-        let mut observed_ids = Vec::new();
-        let mut p = self.pool.lock().unwrap();
-        for obs in observed {
-            if only_account.is_some_and(|id| id != obs.account) {
-                continue;
-            }
-            if p.last_reset.get(&obs.account).is_some_and(|cur| obs.last_reset_id.as_deref() != Some(cur.reset_id.as_str())) {
-                continue;
-            }
-            let Some(a) = p.account_mut(&obs.account) else { continue };
-            if a.kept_on.is_some() || a.provider != provider {
-                continue;
-            }
-            observed_ids.push(obs.account.clone());
-            if !obs.windows.is_empty() {
-                a.merge_windows(obs.windows.clone());
-            }
-            if let Some(u) = obs.cooldown_until.filter(|&u| u > t) {
-                a.refuse_all(u);
-            }
-            if let Some((ref f, u)) = obs.model_cooldown
-                && u > t
-            {
-                a.refuse_model(f, u);
-            }
-            for (name, r) in obs.buckets.iter().filter(|(_, r)| r.until > t) {
-                a.refuse_bucket(name, &r.models, r.reset, r.until);
-            }
-            if let Some((ref f, model_only, u, ref meter)) = obs.paid
-                && u > t
-            {
-                a.now_paid(f, model_only, u, meter);
-            }
-        }
-        observed_ids
-    }
-
-    /// Keeper's handler for a borrower pool's `host::Ask::Redeem`:
-    /// - Serialized under this keeper's `claims_gate(provider)`.
-    /// - Deduplicated by durable `op_id` (`Saved::remote_claims`) checked BEFORE
-    ///   retirement so a borrower retrying after a lost reply, HTTP 500, or
-    ///   handover receives the original outcome (or reconciles `a.redeeming`)
-    ///   instead of double-spending.
-    /// - Stamps relative `timeout_secs` on receipt with the keeper's monotonic
-    ///   clock and re-checks before upstream dispatch.
-    /// - Merges borrower's `observed` exhaustion limits for BOTH manual
-    ///   (`id: Some`) and automatic (`id: None`) asks.
-    /// - Returns distinct [`RemoteClaim::Redeemed`] vs [`RemoteClaim::AlreadyReady`],
-    ///   and distinct [`Claimed::NoRecord`] ONLY when `reconcile_only` truly has
-    ///   no record on an active keeper.
-    #[allow(clippy::too_many_arguments)]
-    pub async fn handle_remote_redeem(
-        &self,
-        id: Option<String>,
-        credit: Option<String>,
-        provider: Option<Provider>,
-        family: Option<String>,
-        op_id: Option<String>,
-        timeout_secs: Option<u64>,
-        reconcile_only: bool,
-        observed: Vec<ObservedLimit>,
-    ) -> Result<RemoteClaim, Claimed> {
-        let deadline = timeout_secs.map(|s| std::time::Instant::now() + Duration::from_secs(s));
-        let account_provider = id.as_deref().and_then(|aid| self.pool.lock().unwrap().account(aid).map(|a| a.provider));
-        let provider = match (provider, id.as_deref(), account_provider) {
-            (Some(p), _, _) => p,
-            (None, Some(_), Some(p)) => p,
-            // (Its account gone: what was recorded of the claim answers, a
-            // borrower reconciling it never told "no such account" for
-            // good; with no record either, none, so it's let go; Neon's
-            // third review, 2026-11-29, #3.)
-            (None, Some(_), None) => {
-                if let Some(rec) = op_id.as_deref().and_then(|op| self.lookup_remote_claim_record(op)) {
-                    if let Some(claim) = rec.result {
-                        return Ok(claim);
-                    }
-                    return Err(match rec.error_kind.as_deref() {
-                        Some("not_now") => Claimed::NotNow(rec.error.unwrap_or_else(|| "Previous reset request did not succeed.".into())),
-                        Some("refused") => Claimed::Refused(rec.error.unwrap_or_else(|| "Previous reset request was refused.".into())),
-                        _ => Claimed::Refused("Its account left the pool before its reset was confirmed.".into()),
-                    });
-                }
-                if self.drain.retired() {
-                    return Err(Claimed::NotNow("This copy of the pool has handed over.".into()));
-                }
-                if reconcile_only && op_id.is_some() {
-                    return Err(Claimed::NoRecord("No record of that reset request on the keeper.".into()));
-                }
-                return Err(Claimed::NotNow("No such account.".into()));
-            }
-            (None, None, _) => return Err(Claimed::NotNow("Neither an account nor a provider was named.".into())),
-        };
-        // (An older host may still ask for one of Antigravity's: it isn't
-        // served any more, so nothing of it is asked or spent.)
-        if !provider.is_served() {
-            return Err(Claimed::Refused(format!("The Token Pool doesn’t serve {} any more.", provider.client())));
-        }
-        let gate = self.claims_gate(provider);
-        let _gate = gate.lock().await;
-        // 1. Check durable op_id record BEFORE retirement so a retiring copy can
-        //    still return a recorded outcome (or report Unclear, never NoRecord).
-        if let Some(ref op) = op_id
-            && let Some(rec) = self.lookup_remote_claim_record(op)
-        {
-            if let Some(claim) = rec.result {
-                return Ok(claim);
-            }
-            match rec.error_kind.as_deref() {
-                Some("refused") => return Err(Claimed::Refused(rec.error.unwrap_or_else(|| "Previous reset request was refused.".into()))),
-                Some("not_now") => return Err(Claimed::NotNow(rec.error.unwrap_or_else(|| "Previous reset request did not succeed.".into()))),
-                Some("unclear") => {
-                    if self.drain.retired() {
-                        return Err(Claimed::Unclear("Previous reset claim is still pending on a retiring copy.".into()));
-                    }
-                    if let Some(ref aid) = rec.account {
-                        let still_pending = self.pool.lock().unwrap().account(aid).is_some_and(|a| a.redeeming.is_some());
-                        if still_pending {
-                            // Refresh credits first so a crash-before-sync sees a spent grant without re-POSTing.
-                            self.sync(Some(aid)).await;
-                            match self.redeem_locked(aid, None, Why::Asked, false, Some(op), deadline, true).await {
-                                Ok(info) => {
-                                    let claim = self.remote_claim_snapshot(info);
-                                    self.record_remote_claim_outcome(op, Ok(&claim));
-                                    let _ = self.save_checked().await;
-                                    self.touch();
-                                    return Ok(claim);
-                                }
-                                Err(e @ (Claimed::Refused(_) | Claimed::NotNow(_))) => {
-                                    self.record_remote_claim_outcome(op, Err(&e));
-                                    let _ = self.save_checked().await;
-                                    self.touch();
-                                    return Err(e);
-                                }
-                                Err(e) => return Err(Claimed::Unclear(e.to_string())),
-                            }
-                        }
-                    }
-                    return Err(Claimed::Unclear(rec.error.unwrap_or_else(|| "Previous reset request is still unclear.".into())));
-                }
-                _ => return Err(Claimed::Unclear(rec.error.unwrap_or_else(|| "Previous reset request is still unclear.".into()))),
-            }
-        }
-        if self.drain.retired() {
-            return Err(Claimed::NotNow("This copy of the pool has handed over.".into()));
-        }
-        if reconcile_only {
-            return Err(Claimed::NoRecord("No record of that reset request on the keeper.".into()));
-        }
-        if deadline.is_some_and(|d| std::time::Instant::now() >= d) {
-            return Err(Claimed::NotNow("This reset request expired before reaching the keeper.".into()));
-        }
-        // Receiving an Ask::Redeem proves a v2+ peer delegates claiming here.
-        {
-            let mut p = self.pool.lock().unwrap();
-            p.saved.legacy_desktop_claims = false;
-        }
-        let outcome: Result<RemoteClaim, Claimed> = if let Some(id) = id {
-            // Merge borrower observations for `id` so manual "Use a Reset Credit…"
-            // sees limits only the borrower observed (e.g. unlisted `five_hour`).
-            let _ = self.merge_observed_limits(provider, &observed, Some(&id));
-            self.redeem_locked(&id, credit.as_deref(), Why::Asked, false, op_id.as_deref(), deadline, false).await.map(|info| self.remote_claim_snapshot(info))
-        } else {
-            let fam = family.unwrap_or_default();
-            let t = now();
-            let observed_ids = self.merge_observed_limits(provider, &observed, None);
-            // Confirm any locally-kept account that still appears eligible
-            // unless it was just reset (< 30 s) or freshly synced (< 15 s).
-            let to_confirm: Vec<String> = {
-                let p = self.pool.lock().unwrap();
-                p.saved
-                    .accounts
-                    .iter()
-                    .filter(|a| a.kept_on.is_none() && schedule::eligible(a, provider, &fam, t, p.usable(a)))
-                    .filter(|a| p.reset_at.get(&a.id).is_none_or(|&r| t - r >= 30))
-                    .filter(|a| a.synced.is_none_or(|s| t - s >= 15))
-                    .map(|a| a.id.clone())
-                    .collect()
-            };
-            let mut confirm_failed: Vec<String> = Vec::new();
-            for aid in to_confirm {
-                let before_synced = self.pool.lock().unwrap().account(&aid).and_then(|a| a.synced);
-                self.sync(Some(&aid)).await;
-                let after_synced = self.pool.lock().unwrap().account(&aid).and_then(|a| a.synced);
-                // If usage read failed (e.g. 429 on /api/oauth/usage) and didn't
-                // advance `synced`, don't falsely report a stale account as ready.
-                if after_synced == before_synced {
-                    confirm_failed.push(aid);
-                }
-            }
-            let mut not_ready = confirm_failed;
-            for oid in &observed_ids {
-                if !not_ready.contains(oid) {
-                    not_ready.push(oid.clone());
-                }
-            }
-            let ready = {
-                let p = self.pool.lock().unwrap();
-                schedule::pick(&p.saved.accounts, provider, &fam, None, now(), &[], |a| a.kept_on.is_none() && p.usable(a) && !not_ready.contains(&a.id)).map(|a| a.id.clone())
-            };
-            if let Some(aid) = ready {
-                Ok(self.already_ready_snapshot(aid))
-            } else {
-                let mut refused = Vec::new();
-                match self.redeem_kept_locked(provider, &fam, &HashMap::new(), &mut refused, &not_ready, true, op_id.as_deref(), deadline).await {
-                    Ok(KeptOutcome::Redeemed(info)) => Ok(self.remote_claim_snapshot(info)),
-                    Ok(KeptOutcome::Ready(aid)) => Ok(self.already_ready_snapshot(aid)),
-                    // (Settled for good where a borrower asked by a number of
-                    // its own: none to claim, or each refused; #3.)
-                    Ok(KeptOutcome::None) if op_id.is_some() => Err(Claimed::Refused("No reset credit to use for it now.".into())),
-                    Ok(KeptOutcome::None) => Err(Claimed::NotNow("No reset credit to use for it now.".into())),
-                    Err(e) => Err(e),
-                }
-            }
-        };
-        if let Some(ref op) = op_id {
-            match &outcome {
-                Ok(claim) => {
-                    self.record_remote_claim_outcome(op, Ok(claim));
-                    if matches!(claim, RemoteClaim::Redeemed { .. }) {
-                        let _ = self.save_checked().await;
-                    }
-                    self.touch();
-                }
-                Err(e @ (Claimed::Refused(_) | Claimed::NotNow(_))) => {
-                    self.record_remote_claim_outcome(op, Err(e));
-                    self.touch();
-                }
-                Err(Claimed::Unclear(_) | Claimed::Unsupported(_) | Claimed::NoRecord(_) | Claimed::Unreachable(_)) => {}
-            }
-        }
-        outcome
-    }
-
-    /// Convenience wrapper for tests calling remote exhaustion directly.
-    pub async fn redeem_for_remote(&self, provider: Provider, family: &str) -> Result<RemoteClaim, Claimed> {
-        self.handle_remote_redeem(None, None, Some(provider), Some(family.to_owned()), None, None, false, Vec::new()).await
-    }
-
-    /// Recheck which account can serve under the provider's claim lock.
-    /// Locally-kept accounts (`kept_on.is_none()`) are claimed directly here
-    /// (unless this host is paired with a legacy v1 desktop); accounts kept on
-    /// another pool are delegated to their keeper (`Claimer`) with durable
-    /// `op_id` reconciliation and observed exhaustion limits.
+    /// Recheck which account can serve under the provider's claim lock, and
+    /// where none can, claim the best reset credit of this pool's own
+    /// accounts (never one whose sign-in went to another pool, `kept_on`).
     async fn redeem_for(&self, provider: Provider, family: &str, tried: &HashMap<String, u64>) -> RedeemOutcome {
         let gate = self.claims_gate(provider);
         let _gate = gate.lock().await;
@@ -3339,320 +2724,22 @@ impl Shared {
         if let Some(id) = self.pick_available(provider, family, tried, &[], &[], false) {
             return RedeemOutcome::Ready(id);
         }
-        // Reconcile any pending unclear remote claim before doing anything else.
-        match self.reconcile_pending_remote_locked(provider, family, tried).await {
-            Ok(Some(id)) => return RedeemOutcome::Ready(id),
-            Ok(None) => {
-                if let Some(id) = self.pick_available(provider, family, tried, &[], &[], false) {
-                    return RedeemOutcome::Ready(id);
-                }
-            }
-            Err(_) => return RedeemOutcome::ResetWaits,
-        }
-        // On a host paired with a legacy v1 desktop (`legacy_desktop_claims`),
-        // let the legacy desktop claim to avoid double-claiming until it upgrades.
-        if self.is_hosted() && self.pool.lock().unwrap().saved.legacy_desktop_claims {
-            let t = now();
-            let waiting = self.pool.lock().unwrap().saved.accounts.iter().any(|a| a.provider == provider && a.enabled && a.signed_out.is_none() && a.claim_for(family, t).is_some());
-            return if waiting { RedeemOutcome::ResetWaits } else { RedeemOutcome::None };
-        }
         let mut refused: Vec<String> = Vec::new();
-        let claimer = self.claimer();
-        let has_remote_accounts = self.pool.lock().unwrap().saved.accounts.iter().any(|a| a.provider == provider && a.enabled && a.signed_out.is_none() && a.kept_on.is_some());
-        let Some(claimer) = claimer.filter(|_| has_remote_accounts) else {
-            let local_res = self.redeem_kept_locked(provider, family, tried, &mut refused, &[], false, None, None).await;
-            return match local_res {
-                Ok(KeptOutcome::Redeemed(info)) => RedeemOutcome::Ready(info.account),
-                Ok(KeptOutcome::Ready(id)) => RedeemOutcome::Ready(id),
-                Err(Claimed::Unclear(_)) => RedeemOutcome::ResetWaits,
-                Ok(KeptOutcome::None) | Err(_) => {
-                    // A headless borrower (no Claimer) with a cached credit
-                    // waiting on a remote keeper holds off usage credits.
-                    let t = now();
-                    let remote_waits = has_remote_accounts
-                        && self
-                            .pool
-                            .lock()
-                            .unwrap()
-                            .saved
-                            .accounts
-                            .iter()
-                            .any(|a| a.provider == provider && a.enabled && a.signed_out.is_none() && a.kept_on.is_some() && a.claim_for(family, t).is_some());
-                    if remote_waits { RedeemOutcome::ResetWaits } else { RedeemOutcome::None }
-                }
-            };
-        };
-        // Mixed or remote-kept pool (desktop): reconcile local pending first.
-        match self.reconcile_local_pending_locked(provider, family, tried, &[], false).await {
-            Ok(Some(KeptOutcome::Redeemed(info))) => return RedeemOutcome::Ready(info.account),
-            Ok(Some(KeptOutcome::Ready(id))) => return RedeemOutcome::Ready(id),
-            Ok(Some(KeptOutcome::None)) | Ok(None) => {}
-            Err(_) => return RedeemOutcome::ResetWaits,
+        match self.redeem_kept_locked(provider, family, tried, &mut refused, &[], false, None, None).await {
+            Ok(KeptOutcome::Redeemed(info)) => RedeemOutcome::Ready(info.account),
+            Ok(KeptOutcome::Ready(id)) => RedeemOutcome::Ready(id),
+            // (A claim of this pool's own whose outcome isn't known yet:
+            // no usage credits spent over a reset that may be there.)
+            Err(Claimed::Unclear(_)) => RedeemOutcome::ResetWaits,
+            Ok(KeptOutcome::None) | Err(_) => RedeemOutcome::None,
         }
-        let collect_all = |now_s: i64, skip_local: &[(String, String)]| -> Vec<(String, Option<String>, String, f64, usize, i64)> {
-            let p = self.pool.lock().unwrap();
-            let mut cands: Vec<_> = p
-                .saved
-                .accounts
-                .iter()
-                .filter(|a| a.provider == provider && a.enabled && a.signed_out.is_none())
-                .filter(|a| a.kept_on.is_some() || a.reauth_pending_host.is_none())
-                .filter(|a| a.redeem_tried.is_none_or(|r| now_s - r >= 60))
-                .flat_map(|a| {
-                    a.claims_for(family, now_s)
-                        .into_iter()
-                        .filter(|(c, _)| a.kept_on.is_some() || !skip_local.iter().any(|(si, sc)| si == &a.id && sc == &c.id))
-                        .map(|(c, worth)| (a.id.clone(), a.kept_on.clone(), c.id.clone(), worth, c.breadth(), c.expires_at.unwrap_or(i64::MAX)))
-                })
-                .collect();
-            cands.sort_by(|x, y| y.3.total_cmp(&x.3).then(x.4.cmp(&y.4)).then(x.5.cmp(&y.5)));
-            cands
-        };
-        let mut tried_local_pairs: Vec<(String, String)> = Vec::new();
-        let mut tried_keepers: Vec<String> = Vec::new();
-        let mut legacy_keepers: Vec<String> = Vec::new();
-        let mut unreachable_keepers: Vec<String> = Vec::new();
-        let mut refreshed_local = false;
-        let is_unreachable_cached = |k: &str| -> bool { self.keeper_unreachable.lock().unwrap().get(k).is_some_and(|&at| now() - at < 60) };
-        let is_probe_throttled = |k: &str| -> bool { self.remote_claim_tried.lock().unwrap().get(&(k.to_owned(), provider, family.to_owned())).is_some_and(|&at| now() - at < 60) };
-        loop {
-            let mut candidates = collect_all(now(), &tried_local_pairs);
-            if !refreshed_local && !candidates.iter().any(|c| c.1.is_none()) {
-                refreshed_local = true;
-                self.refresh_credits_if_stale(provider, family).await;
-                if let Some(ready) = self.pick_available(provider, family, tried, &refused, &[], false) {
-                    return RedeemOutcome::Ready(ready);
-                }
-                candidates = collect_all(now(), &tried_local_pairs);
-            }
-            let mut tried_any_local = false;
-            for (id, kept_on, credit, _, _, _) in candidates {
-                if let Some(ready) = self.pick_available(provider, family, tried, &refused, &[], false) {
-                    return RedeemOutcome::Ready(ready);
-                }
-                match kept_on {
-                    None => {
-                        tried_any_local = true;
-                        tried_local_pairs.push((id.clone(), credit.clone()));
-                        match self.redeem_locked(&id, Some(&credit), Why::Blocked(family.to_owned()), false, None, None, false).await {
-                            Ok(info) => return RedeemOutcome::Ready(info.account),
-                            Err(e @ Claimed::Refused(_)) => {
-                                tracing::info!("pool: a reset credit not used: {e}; the next");
-                                refused.push(id);
-                            }
-                            Err(e @ Claimed::NotNow(_)) => tracing::info!("pool: a reset credit not used: {e}; the next"),
-                            Err(e) => {
-                                tracing::warn!("pool: redeeming a reset credit: {e}");
-                                return RedeemOutcome::ResetWaits;
-                            }
-                        }
-                    }
-                    Some(keeper) => {
-                        if legacy_keepers.contains(&keeper) {
-                            match self.redeem_locked(&id, Some(&credit), Why::Blocked(family.to_owned()), true, None, None, false).await {
-                                Ok(info) => return RedeemOutcome::Ready(info.account),
-                                Err(Claimed::Refused(_)) => refused.push(id),
-                                Err(Claimed::NotNow(_) | Claimed::Unsupported(_) | Claimed::NoRecord(_) | Claimed::Unreachable(_)) => {}
-                                Err(_) => return RedeemOutcome::ResetWaits,
-                            }
-                            continue;
-                        }
-                        if tried_keepers.contains(&keeper) {
-                            continue;
-                        }
-                        if is_unreachable_cached(&keeper) {
-                            if !unreachable_keepers.contains(&keeper) {
-                                unreachable_keepers.push(keeper.clone());
-                            }
-                            tried_keepers.push(keeper);
-                            continue;
-                        }
-                        if is_probe_throttled(&keeper) {
-                            tried_keepers.push(keeper);
-                            continue;
-                        }
-                        tried_keepers.push(keeper.clone());
-                        let op_id = crate::store::new_uuid();
-                        let observed = self.observed_limits_for(provider, &keeper, family);
-                        let (t, asked) = (now(), now_ms());
-                        if self
-                            .persist_pending_remote_claim(PendingRemoteClaim {
-                                provider,
-                                keeper: keeper.clone(),
-                                op_id: op_id.clone(),
-                                account: None,
-                                credit: None,
-                                family: family.to_owned(),
-                                at: t,
-                                tried_at: t,
-                                asked_ms: asked,
-                            })
-                            .await
-                            .is_err()
-                        {
-                            continue;
-                        }
-                        let ask = ClaimAsk::For { provider, family: family.to_owned(), op_id: op_id.clone(), timeout_secs: Some(90), reconcile_only: false, observed };
-                        match claimer(keeper.clone(), ask).await {
-                            Ok(claim) => {
-                                self.clear_pending_remote_claim(provider, &op_id).await;
-                                self.keeper_unreachable.lock().unwrap().remove(&keeper);
-                                if let Some(ready) = self.apply_remote_claim(&keeper, claim, family, tried, asked) {
-                                    return RedeemOutcome::Ready(ready);
-                                }
-                                // Keeper said AlreadyReady for an account we already
-                                // tried / can't use -> throttle probes for this family.
-                                self.remote_claim_tried.lock().unwrap().insert((keeper, provider, family.to_owned()), now());
-                            }
-                            Err(Claimed::Unsupported(_)) => {
-                                self.clear_pending_remote_claim(provider, &op_id).await;
-                                legacy_keepers.push(keeper);
-                                match self.redeem_locked(&id, Some(&credit), Why::Blocked(family.to_owned()), true, None, None, false).await {
-                                    Ok(info) => return RedeemOutcome::Ready(info.account),
-                                    Err(Claimed::Refused(_)) => refused.push(id),
-                                    Err(Claimed::NotNow(_) | Claimed::Unsupported(_) | Claimed::NoRecord(_) | Claimed::Unreachable(_)) => {}
-                                    Err(_) => return RedeemOutcome::ResetWaits,
-                                }
-                            }
-                            Err(Claimed::Unclear(e)) => {
-                                tracing::warn!("pool: redeeming a reset credit on {keeper}: {e}");
-                                // PendingRemoteClaim is already persisted on disk.
-                                return RedeemOutcome::ResetWaits;
-                            }
-                            Err(Claimed::Unreachable(e)) => {
-                                self.clear_pending_remote_claim(provider, &op_id).await;
-                                tracing::info!("pool: {keeper} couldn’t be reached for a reset credit: {e}");
-                                self.keeper_unreachable.lock().unwrap().insert(keeper.clone(), now());
-                                if !unreachable_keepers.contains(&keeper) {
-                                    unreachable_keepers.push(keeper);
-                                }
-                            }
-                            Err(e) => {
-                                self.clear_pending_remote_claim(provider, &op_id).await;
-                                tracing::info!("pool: {keeper} couldn’t claim a reset credit: {e}; the next");
-                                self.remote_claim_tried.lock().unwrap().insert((keeper, provider, family.to_owned()), now());
-                            }
-                        }
-                    }
-                }
-            }
-            // If cached local candidates all failed definitively, perform ONE
-            // bounded stale-credit refresh so newly issued local grants can still rescue.
-            if tried_any_local && !refreshed_local {
-                refreshed_local = true;
-                self.refresh_credits_if_stale(provider, family).await;
-                if let Some(ready) = self.pick_available(provider, family, tried, &refused, &[], false) {
-                    return RedeemOutcome::Ready(ready);
-                }
-                continue;
-            }
-            break;
-        }
-        // Even if this borrower's local credit cache was empty/stale, ask any
-        // remaining keeper once (throttled per keeper+provider+family to 60 s).
-        let keepers: Vec<String> = {
-            let p = self.pool.lock().unwrap();
-            let mut out = Vec::new();
-            for a in p.saved.accounts.iter().filter(|a| a.provider == provider && a.enabled && a.signed_out.is_none()) {
-                if let Some(k) = &a.kept_on
-                    && !tried_keepers.contains(k)
-                    && !out.contains(k)
-                {
-                    out.push(k.clone());
-                }
-            }
-            out
-        };
-        for keeper in keepers {
-            if let Some(ready) = self.pick_available(provider, family, tried, &refused, &[], false) {
-                return RedeemOutcome::Ready(ready);
-            }
-            if is_unreachable_cached(&keeper) {
-                if !unreachable_keepers.contains(&keeper) {
-                    unreachable_keepers.push(keeper);
-                }
-                continue;
-            }
-            if is_probe_throttled(&keeper) {
-                continue;
-            }
-            let op_id = crate::store::new_uuid();
-            let observed = self.observed_limits_for(provider, &keeper, family);
-            let (t, asked) = (now(), now_ms());
-            if self
-                .persist_pending_remote_claim(PendingRemoteClaim {
-                    provider,
-                    keeper: keeper.clone(),
-                    op_id: op_id.clone(),
-                    account: None,
-                    credit: None,
-                    family: family.to_owned(),
-                    at: t,
-                    tried_at: t,
-                    asked_ms: asked,
-                })
-                .await
-                .is_err()
-            {
-                continue;
-            }
-            let ask = ClaimAsk::For { provider, family: family.to_owned(), op_id: op_id.clone(), timeout_secs: Some(90), reconcile_only: false, observed };
-            match claimer(keeper.clone(), ask).await {
-                Ok(claim) => {
-                    self.clear_pending_remote_claim(provider, &op_id).await;
-                    self.keeper_unreachable.lock().unwrap().remove(&keeper);
-                    if let Some(ready) = self.apply_remote_claim(&keeper, claim, family, tried, asked) {
-                        return RedeemOutcome::Ready(ready);
-                    }
-                    self.remote_claim_tried.lock().unwrap().insert((keeper, provider, family.to_owned()), now());
-                }
-                Err(Claimed::Unsupported(_)) => {
-                    self.clear_pending_remote_claim(provider, &op_id).await;
-                    // Legacy v1 host with empty cache here: nothing cached to claim.
-                    self.remote_claim_tried.lock().unwrap().insert((keeper, provider, family.to_owned()), now());
-                }
-                Err(Claimed::Unclear(e)) => {
-                    tracing::warn!("pool: redeeming a reset credit on {keeper}: {e}");
-                    return RedeemOutcome::ResetWaits;
-                }
-                Err(Claimed::Unreachable(e)) => {
-                    self.clear_pending_remote_claim(provider, &op_id).await;
-                    tracing::info!("pool: {keeper} couldn’t be reached for a reset credit: {e}");
-                    self.keeper_unreachable.lock().unwrap().insert(keeper.clone(), now());
-                    if !unreachable_keepers.contains(&keeper) {
-                        unreachable_keepers.push(keeper);
-                    }
-                }
-                Err(e) => {
-                    self.clear_pending_remote_claim(provider, &op_id).await;
-                    tracing::info!("pool: {keeper} had no reset credit to claim: {e}");
-                    self.remote_claim_tried.lock().unwrap().insert((keeper, provider, family.to_owned()), now());
-                }
-            }
-        }
-        if let Some(ready) = self.pick_available(provider, family, tried, &refused, &[], false) {
-            return RedeemOutcome::Ready(ready);
-        }
-        // Only hold off usage credits (`ResetWaits`) for an unreachable keeper
-        // when we actually know a claimable reset credit waits on that keeper.
-        let t = now();
-        let waiting_on_unreachable = !unreachable_keepers.is_empty()
-            && self
-                .pool
-                .lock()
-                .unwrap()
-                .saved
-                .accounts
-                .iter()
-                .any(|a| a.provider == provider && a.enabled && a.signed_out.is_none() && a.kept_on.as_ref().is_some_and(|k| unreachable_keepers.contains(k)) && a.claim_for(family, t).is_some());
-        if waiting_on_unreachable { RedeemOutcome::ResetWaits } else { RedeemOutcome::None }
     }
 
     /// Claim credits that would otherwise expire unused, each at its best
     /// moment (`Account::expiring_claim`). At most once a minute per
     /// account; only for accounts this pool keeps (`kept_on.is_none()`, so
     /// two pools never claim the same reset); none from a copy that has
-    /// handed over or a host paired with a legacy v1 desktop.
+    /// handed over.
     async fn spend_expiring(&self) {
         if self.drain.retired() {
             return;
@@ -3660,15 +2747,11 @@ impl Shared {
         let t = now();
         let due: Vec<(String, String)> = {
             let p = self.pool.lock().unwrap();
-            if self.is_hosted() && p.saved.legacy_desktop_claims {
-                return;
-            }
             p.saved
                 .accounts
                 .iter()
                 .filter(|a| a.provider.is_served())
-                .filter(|a| a.enabled && a.signed_out.is_none() && a.kept_on.is_none() && a.reauth_pending_host.is_none() && a.redeem_tried.is_none_or(|r| t - r >= 60))
-                .filter(|a| !p.saved.pending_remote_claims.iter().any(|r| r.provider == a.provider))
+                .filter(|a| a.enabled && a.signed_out.is_none() && a.kept_on.is_none() && a.redeem_tried.is_none_or(|r| t - r >= 60))
                 .filter_map(|a| a.expiring_claim(t).map(|c| (a.id.clone(), c.id.clone())))
                 .collect()
         };
@@ -3966,10 +3049,6 @@ pub fn start_in(shared: Arc<Shared>, port: u16, proxy_port: u16, config_dir: std
                         if s.drain.retired() {
                             break;
                         }
-                        s.borrow_ahead().await;
-                        if s.drain.retired() {
-                            break;
-                        }
                         s.spend_expiring().await;
                         tokio::select! {
                             _ = tokio::time::sleep(Duration::from_secs(60)) => {}
@@ -4018,8 +3097,6 @@ pub fn router(shared: Arc<Shared>, port: u16) -> Router {
         .route("/pool/status", get(status))
         .route("/pool/open", post(open))
         .route("/pool/capture", post(capture_now))
-        .route("/pool/hosts", get(hosts))
-        .route("/pool/hosts/{id}/{what}", post(host_act))
         .with_state(Ctx { shared, port })
 }
 
@@ -4102,53 +3179,12 @@ pub fn status_json(p: &Pool) -> Value {
     json!({"accounts": accounts, "error": p.error, "loaded": p.loaded, "served": p.served, "open": p.open, "activity": p.activity.minutes})
 }
 
-/// The pools on Rex hosts, for Rex's windows and agents: how each
-/// stands (`hosts::Stands`), and `stamp`, which counts their changes.
-/// `?after=N`: answered when the stamp is no longer N (a pool installed
-/// from the Token Pool's own window, a sync that ended), or after five
-/// minutes as things stand: one request held open for whoever shows
-/// them, instead of asking again and again. (Rex's Host window asked
-/// as it opened and never again: a pool installed from the Token Pool's
-/// window stayed "Not installed" there. Ben, 2026-11-23: "even after i
-/// enabeld it the rex settings still say not installed".)
-async fn hosts(State(ctx): State<Ctx>, RawQuery(query): RawQuery, headers: HeaderMap) -> Response {
-    if let Err(r) = local_only(&headers, ctx.port) {
-        return *r;
-    }
-    let after = query.as_deref().and_then(|q| q.split('&').find_map(|pair| pair.strip_prefix("after="))).and_then(|n| n.parse::<u64>().ok());
-    let mut seen = ctx.shared.hosts_seen();
-    if after == Some(*seen.borrow_and_update()) {
-        let _ = tokio::time::timeout(Duration::from_secs(300), seen.changed()).await;
-    }
-    let stamp = *seen.borrow();
-    let mut list = match ctx.shared.hosting() {
-        Some(hosting) => hosting.list(),
-        None => json!({"hosts": []}),
-    };
-    list["stamp"] = json!(stamp);
-    axum::Json(list).into_response()
-}
-
-/// One thing done to a host's pool: `install`, `remove`, `sync`,
-/// `look`. Begun, and answered at once: how it goes shows in
-/// `/pool/hosts`.
-async fn host_act(State(ctx): State<Ctx>, Path((id, what)): Path<(String, String)>, headers: HeaderMap) -> Response {
-    if let Err(r) = local_only(&headers, ctx.port) {
-        return *r;
-    }
-    match ctx.shared.hosting().map(|hosting| hosting.act(&id, &what)) {
-        Some(Ok(())) => StatusCode::ACCEPTED.into_response(),
-        Some(Err(why)) => (StatusCode::CONFLICT, why).into_response(),
-        None => StatusCode::NOT_FOUND.into_response(),
-    }
-}
-
 /// A host's pool serves its clients through its proxy alone, which
 /// knows the program that asks (`peer`: the account's own Claude Code
 /// or Codex). By address anybody on the machine could spend the
 /// accounts: a host has other people on it, a desktop its one person.
 fn not_by_address() -> Response {
-    (StatusCode::NOT_FOUND, "This Token Pool serves Claude Code, Codex and Antigravity through its proxy only.").into_response()
+    (StatusCode::NOT_FOUND, "This Token Pool serves Claude Code and Codex through its proxy only.").into_response()
 }
 
 async fn claude(State(ctx): State<Ctx>, Path(rest): Path<String>, RawQuery(q): RawQuery, method: Method, headers: HeaderMap, body: Bytes) -> Response {
@@ -4244,7 +3280,6 @@ enum KeptOutcome {
 
 struct RedeemedInfo {
     account: String,
-    credit_id: String,
     reset_id: Option<String>,
     cleared_shared: bool,
     cleared_models: Vec<String>,
@@ -6756,12 +5791,13 @@ fn reauth_locked(p: &mut Pool, id: &str, credential: Credential, update: impl Fn
     let a = p.account_mut(id)?;
     // (A sign-in made anew: `Account::login`.)
     a.login = crate::model::next_login(a.login);
-    // (Signed in anew here: this pool's to keep, until it is next carried
-    // to the hosts, `hosted`.)
+    // (Signed in anew here: this pool's own from now on, whichever pool
+    // kept the one before. Nothing waits on that pool: a build from before
+    // held this account's reset claims until the old keeper had taken the
+    // new sign-in, which no pool does any more, and they were refused for
+    // good, "Waiting for build to accept the updated sign-in".)
     let prev = a.kept_on.take();
-    if let Some(ref host) = prev {
-        a.reauth_pending_host = Some(host.clone());
-    }
+    a.reauth_pending_host = None;
     let name = a.name.clone();
     p.saved.credentials.insert(id.to_owned(), credential);
     Some(Reauthed { name, prev_keeper: prev, another: !same })
@@ -6816,7 +5852,7 @@ fn save_once(s: &Shared) -> Result<(), String> {
         Ok(()) => {
             let cleared = s.pool.lock().unwrap().save_error.take().is_some();
             if cleared {
-                (s.changed)();
+                s.say_changed();
             }
         }
         // (Not open yet: nothing to save.)
@@ -6824,7 +5860,7 @@ fn save_once(s: &Shared) -> Result<(), String> {
         Err(e) => {
             tracing::warn!("pool: {e}");
             s.pool.lock().unwrap().save_error = Some(e.clone());
-            (s.changed)();
+            s.say_changed();
         }
     }
     written
@@ -6855,16 +5891,15 @@ mod tests {
         // draw (Astra's second review, #27: the proxy took the client's
         // requests in, and had no account for them).
         assert!(!s.serves(Provider::Claude), "served before the vault had it");
-        // Nothing carried to a host meanwhile (#4: its refresh token, or
-        // the host's given up for it, before the vault had it).
+        // Nor given to another pool meanwhile (its refresh token, before
+        // the vault had it).
         let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
-        assert!(rt.block_on(s.carry_to_checked("build", "this computer")).unwrap().is_none(), "carried to a host before the vault had it");
+        assert!(rt.block_on(s.give(std::slice::from_ref(&id), "build")).is_err(), "given to another pool before the vault had it");
         drop(saver_held);
         s.write(true).unwrap();
         assert_eq!(chosen(&s), Some(id.clone()), "not chosen once saved");
         assert!(s.serves(Provider::Claude));
         assert!(s.pool.lock().unwrap().unsaved.is_empty());
-        assert!(rt.block_on(s.carry_to_checked("build", "this computer")).unwrap().is_some());
         // Beside one serving, another just taken in isn't told as more to
         // draw from: nothing could draw on it yet.
         let other = Account::new("n2".into(), "Other".into(), Provider::Claude);
@@ -6935,8 +5970,8 @@ mod tests {
 
     /// Signed in as another account, a row's unsettled reset claim of the
     /// old one's goes (its grant missing from the new one's credits was
-    /// taken for used: Astra's second review, #11), with what was asked of a
-    /// keeper for it; its next reads aren't put off by the old one's (#30);
+    /// taken for used: Astra's second review, #11); its next reads aren't
+    /// put off by the old one's (#30);
     /// what's under way with the old one is no longer its (#10), and what
     /// the copy handed over from saw of it before is old; its plan is the
     /// new sign-in's, none where that says none (Neon's review, #6).
@@ -6949,25 +5984,10 @@ mod tests {
         a.redeeming = Some(("g1".into(), "req-1".into()));
         a.redeem_tried = Some(now());
         saved.accounts.push(a);
-        saved.pending_remote_claims.push(PendingRemoteClaim {
-            provider: Provider::Claude,
-            keeper: "build".into(),
-            op_id: "op-1".into(),
-            account: Some("a".into()),
-            credit: None,
-            family: String::new(),
-            at: 1,
-            tried_at: 1,
-            asked_ms: 0,
-        });
-        // (What a borrower asked this keeper to claim on it, unclear still;
-        // and its resets' history.)
-        saved.remote_claims.push(RemoteClaimRecord { op_id: "op-k".into(), at: now(), account: Some("a".into()), result: None, error_kind: Some("unclear".into()), error: None });
         let s = Shared::new(saved, None, Upstreams::fake("http://127.0.0.1:9"), || {});
         {
             let mut p = s.pool.lock().unwrap();
             p.last_reset.insert("a".into(), ClearedScope { reset_id: "r-a".into(), ..Default::default() });
-            p.keeper_reset_id.insert(("build".into(), "a".into()), "r-a".into());
         }
         s.due.lock().unwrap().insert("a".into(), (now() + 3600, 600));
         s.credits_due.lock().unwrap().insert("a".into(), now() + 3600);
@@ -6984,12 +6004,8 @@ mod tests {
             let p = s.pool.lock().unwrap();
             let a = p.account("a").unwrap();
             assert_eq!((&a.redeeming, a.redeem_tried, &a.plan), (&None, None, &None), "the old account's claim, or plan, kept");
-            assert!(p.saved.pending_remote_claims.is_empty(), "what was asked of a keeper for the old account kept");
-            // (Settled for good, so the borrower lets it go; the old one's
-            // resets' history gone: Neon's and Astra's second reviews, #2
-            // and #26.)
-            assert_eq!(p.saved.remote_claims[0].error_kind.as_deref(), Some("refused"), "a borrower's claim on the old account left unclear");
-            assert!(!p.last_reset.contains_key("a") && p.keeper_reset_id.is_empty(), "the old account's resets kept on the new one");
+            // (The old one's resets' history gone: Astra's second review, #26.)
+            assert!(!p.last_reset.contains_key("a"), "the old account's resets kept on the new one");
             assert!(!p.still("a", revision, identity), "an answer of the old account's would be written on the new one");
         }
         assert!(s.due.lock().unwrap().get("a").is_none() && s.credits_due.lock().unwrap().get("a").is_none() && s.credits_fetched.lock().unwrap().get("a").is_none());
@@ -7056,68 +6072,17 @@ mod tests {
         assert!(p.account("a").unwrap().credits.is_empty() && p.identity("a") > rev);
     }
 
-    /// A keeper told of a refusal by a borrower (`merge_observed_limits`)
-    /// keeps it until the time Google gave, whatever its own reading says
-    /// after (one begun before the word, the bucket half used), and a word
-    /// of the same refusal with a sooner time shortens nothing (Astra's
-    /// second review, #7: a keeper's reading begun before the word cleared
-    /// it at once). The word is what a borrower sends (`build_observed_limit`
-    /// of its own refusals, through JSON as it travels: Astra's third
-    /// review, #22, it was made by hand).
+    /// A refusal the copy handed over from tells (`book_late`), and one
+    /// kept by its own name (`Account::refuse_all`, `refuse_bucket`), is
+    /// bounded at 31 days: a year's time holds no account for good, now
+    /// that no reading shortens a refusal (Opus's third review, #3).
     #[test]
-    fn a_keepers_word_of_a_refusal_stands_against_its_readings() {
-        let t = now();
-        let week = t + 136 * 3600;
-        let weekly = |used: f64| vec![Window { name: "gemini-weekly".into(), label: "Gemini Models Weekly".into(), used, resets_at: Some(week), models: vec!["gemini".into()] }];
-        // What a borrower refused until `until` says of account "a".
-        let word_of = |until: i64| {
-            let mut saved = Saved::default();
-            let mut a = Account::new("a".into(), "A".into(), Provider::Antigravity);
-            a.kept_on = Some("keeper".into());
-            a.windows = weekly(99.0);
-            a.refuse_model("gemini-4-flash", until);
-            a.refuse_bucket("gemini-weekly", &["gemini".into()], Some(week), until);
-            saved.accounts.push(a);
-            let b = Shared::new(saved, None, Upstreams::fake("http://127.0.0.1:9"), || {});
-            let p = b.pool.lock().unwrap();
-            let word = Shared::build_observed_limit(&p, p.account("a").unwrap(), "keeper", "gemini-4-flash", now()).expect("the borrower's refusals left out");
-            serde_json::from_str::<ObservedLimit>(&serde_json::to_string(&word).unwrap()).unwrap()
-        };
-        let mut saved = Saved::default();
-        saved.accounts.push(Account::new("a".into(), "A".into(), Provider::Antigravity));
-        let s = Shared::new(saved, None, Upstreams::fake("http://127.0.0.1:9"), || {});
-        assert_eq!(s.merge_observed_limits(Provider::Antigravity, &[word_of(week)], None), vec!["a".to_owned()]);
-        // Its own reading, begun before the word, applied after it.
-        {
-            let mut p = s.pool.lock().unwrap();
-            let a = p.account_mut("a").unwrap();
-            let mut read = weekly(50.0);
-            Shared::reconcile_agy_windows(a, &mut read, t);
-            a.merge_windows(read);
-        }
-        // A word of the same refusal, its time sooner.
-        s.merge_observed_limits(Provider::Antigravity, &[word_of(t + 60)], None);
-        let p = s.snapshot();
-        let a = p.account("a").unwrap();
-        assert_eq!(a.model_cooldowns.get("gemini-4-flash"), Some(&week), "{:?}", a.model_cooldowns);
-        assert_eq!(a.bucket_refusals.get("gemini-weekly").map(|r| r.until), Some(week));
-        assert_eq!(schedule::blocked_until(a, "gemini-4-neon", t), Some(week), "the bucket's every model out");
-        assert!(a.windows.iter().any(|w| w.name == "gemini-weekly" && w.used >= 100.0), "{:?}", a.windows);
-    }
-
-    /// A refusal a peer tells (`merge_observed_limits`), or the copy handed
-    /// over from (`book_late`), and one kept by its own name
-    /// (`Account::refuse_model`, `refuse_bucket`) is bounded at 31 days:
-    /// a year's time from a peer holds no account for good, now that no
-    /// reading shortens a refusal (Opus's third review, #3).
-    #[test]
-    fn a_refusal_a_peer_or_the_copy_before_tells_is_bounded() {
+    fn a_refusal_the_copy_before_tells_is_bounded() {
         let mut saved = Saved::default();
         saved.accounts.push(Account::new("a".into(), "A".into(), Provider::Antigravity));
         let s = Shared::new(saved, None, Upstreams::fake("http://127.0.0.1:9"), || {});
         let year = now() + 365 * 86400;
-        let word = ObservedLimit { account: "a".into(), cooldown_until: Some(year), model_cooldown: Some(("gemini-4-neon".into(), year)), ..Default::default() };
-        s.merge_observed_limits(Provider::Antigravity, &[word], None);
+        s.pool.lock().unwrap().account_mut("a").unwrap().refuse_all(year);
         s.book_late(Late::Seen { id: "a".into(), at: now(), windows: vec![], cooldown: Some(year), model_cooldown: Some(("gemini-3-flash".into(), year)), paid: None, bucket: None });
         s.pool.lock().unwrap().account_mut("a").unwrap().refuse_bucket("gemini-weekly", &["gemini".into()], Some(year), year);
         let p = s.snapshot();
@@ -7126,71 +6091,6 @@ mod tests {
         assert!(a.cooldown_until.is_some_and(|c| c <= most), "{:?}", a.cooldown_until);
         assert!(!a.model_cooldowns.is_empty() && a.model_cooldowns.values().all(|&c| c <= most), "{:?}", a.model_cooldowns);
         assert!(a.bucket_refusals.get("gemini-weekly").is_some_and(|r| r.until <= most), "{:?}", a.bucket_refusals);
-    }
-
-    /// An Antigravity account kept on "keeper", its week (every Gemini
-    /// model's) 99% used until `week`, as a borrower has it.
-    fn borrowing(week: i64) -> Arc<Shared> {
-        let mut saved = Saved::default();
-        let mut a = Account::new("a".into(), "A".into(), Provider::Antigravity);
-        a.kept_on = Some("keeper".into());
-        a.windows = vec![Window { name: "gemini-weekly".into(), label: "Gemini Models Weekly".into(), used: 99.0, resets_at: Some(week), models: vec!["gemini".into()] }];
-        saved.accounts.push(a);
-        saved.credentials.insert("a".into(), Credential { access: "t".into(), refresh: None, expires_at: Some(now() + 3600), account_id: Some("p".into()) });
-        Shared::new(saved, None, Upstreams::fake("http://127.0.0.1:9"), || {})
-    }
-
-    /// What a keeper says of a reset it made at a time this pool can't
-    /// order against its own refusals (`AlreadyReady` with a reset not
-    /// seen here) clears none of them (Astra's third review, #2: a
-    /// keeper's reset of Monday, first heard of on Wednesday, cleared
-    /// Tuesday's refusal).
-    #[test]
-    fn a_keepers_reset_of_a_time_unknown_here_clears_no_refusal() {
-        let week = now() + 4 * 86400;
-        let s = borrowing(week);
-        s.pool.lock().unwrap().account_mut("a").unwrap().refuse_bucket("gemini-weekly", &["gemini".into()], Some(week), week);
-        let scope = ClearedScope { reset_id: "monday".into(), cleared_shared: false, cleared_models: vec!["gemini".into()], cleared_windows: vec!["gemini-weekly".into()] };
-        let weekly = vec![Window { name: "gemini-weekly".into(), label: "Gemini Models Weekly".into(), used: 50.0, resets_at: Some(week), models: vec!["gemini".into()] }];
-        let ready = RemoteClaim::AlreadyReady { account: "a".into(), last_reset: Some(scope), windows: weekly, credits: vec![] };
-        s.apply_remote_claim("keeper", ready, "gemini-4-neon", &HashMap::new(), now_ms());
-        assert_eq!(schedule::blocked_until(s.snapshot().account("a").unwrap(), "gemini-4-neon", now()), Some(week), "a keeper's reset of a time unknown here cleared a refusal");
-    }
-
-    /// A receipt for a claim this pool asked its keeper for (`Redeemed`),
-    /// coming after Google refused the account once the claim was asked
-    /// for, leaves that refusal; it clears one from before the claim was
-    /// asked for (Astra's third review, #2: a delayed receipt applied its
-    /// scope whatever came after).
-    #[test]
-    fn a_receipt_clears_only_refusals_from_before_its_claim() {
-        let week = now() + 4 * 86400;
-        let refuse = |s: &Shared| s.pool.lock().unwrap().account_mut("a").unwrap().refuse_bucket("gemini-weekly", &["gemini".into()], Some(week), week);
-        let held = |s: &Shared| schedule::blocked_until(s.snapshot().account("a").unwrap(), "gemini-4-neon", now());
-        let redeemed = |reset: &str| RemoteClaim::Redeemed {
-            account: "a".into(),
-            credit_id: "rst".into(),
-            reset_id: Some(reset.into()),
-            cleared_shared: false,
-            cleared_models: vec!["gemini".into()],
-            cleared_windows: vec!["gemini-weekly".into()],
-            windows: vec![Window { name: "gemini-weekly".into(), label: "Gemini Models Weekly".into(), used: 0.0, resets_at: Some(week), models: vec!["gemini".into()] }],
-            credits: vec![],
-        };
-        // Refused once the claim was asked for: the refusal stands.
-        let s = borrowing(week);
-        let asked = now_ms();
-        std::thread::sleep(Duration::from_millis(5));
-        refuse(&s);
-        s.apply_remote_claim("keeper", redeemed("r1"), "gemini-4-neon", &HashMap::new(), asked);
-        assert_eq!(held(&s), Some(week), "a receipt cleared a refusal Google gave once its claim was asked for");
-        // Refused before the claim was asked for: cleared.
-        let s = borrowing(week);
-        refuse(&s);
-        std::thread::sleep(Duration::from_millis(5));
-        let asked = now_ms();
-        s.apply_remote_claim("keeper", redeemed("r2"), "gemini-4-neon", &HashMap::new(), asked);
-        assert_eq!(held(&s), None, "a receipt left a refusal from before its claim");
     }
 
     /// Signing an Antigravity account in again as itself keeps its
@@ -7357,47 +6257,14 @@ mod tests {
                 (false, true) => assert!(signed_out.is_some() && used.is_err()),
             }
         }
-
-        // A keeper's loan: one asked for before the account was signed in
-        // here is never put over that sign-in (kept here now, with its
-        // refresh token).
-        let borrowed = Credential { access: "borrowed".into(), refresh: None, expires_at: Some(now() - 10), account_id: None };
-        let mut saved = Saved::default();
-        saved.accounts.push(Account { kept_on: Some("keeper".into()), ..Account::new("k".into(), "K".into(), Provider::Codex) });
-        saved.credentials.insert("k".into(), borrowed);
-        let s = Shared::new(saved, None, Upstreams::fake("http://127.0.0.1:9"), || {});
-        let (asked_tx, asked) = std::sync::mpsc::channel::<()>();
-        let gate = Arc::new(tokio::sync::Notify::new());
-        let held = gate.clone();
-        s.set_lender(Some(Arc::new(move |_keeper, _id, _at_least| {
-            let (asked_tx, held) = (asked_tx.clone(), held.clone());
-            Box::pin(async move {
-                let _ = asked_tx.send(());
-                held.notified().await;
-                Ok(Credential { access: "lent-late".into(), refresh: None, expires_at: Some(now() + 3600), account_id: None })
-            })
-        })));
-        let loan = {
-            let s = s.clone();
-            tokio::spawn(async move { s.fresh("k", Provider::Codex, None, 600).await })
-        };
-        tokio::task::block_in_place(|| asked.recv_timeout(Duration::from_secs(10))).expect("the keeper asked");
-        let here = Credential { access: "signed-in-here".into(), refresh: Some("r-here".into()), expires_at: Some(now() + 3600), account_id: None };
-        assert!(s.reauth_as("k", here.clone(), said()).is_some());
-        gate.notify_one();
-        let used = loan.await.unwrap();
-        assert!(s.snapshot().saved.credentials.get("k") == Some(&here), "the keeper's late loan put over the sign-in made here");
-        assert!(used.is_ok_and(|c| c == here));
     }
 
-    /// A renewal that ends as the account's sign-in was carried to a
-    /// keeper (as it was) writes nothing here and signs nothing out, and
-    /// never hands back the token just refused; one that failed for a
-    /// while gives the sign-in made meanwhile, never the old; a project
-    /// found while it was renewed stays. A keeper's loan ending after a
-    /// sign-in here, unchanged or failed, gives that sign-in and keeps no
-    /// wait for the keeper; one lent as a project was found keeps it
-    /// (Astra's and Neon's reviews, 2026-11-28).
+    /// A renewal that ends as the account's sign-in went to another pool
+    /// (as it was) writes nothing here and signs nothing out, and never
+    /// hands back the token just refused; one that failed for a while
+    /// gives the sign-in made meanwhile, never the old; a project found
+    /// while it was renewed stays (Astra's and Neon's reviews,
+    /// 2026-11-28).
     #[tokio::test(flavor = "multi_thread")]
     async fn a_renewal_ending_after_a_carry_or_a_find_keeps_whats_true() {
         #[derive(Clone, Copy, Debug)]
@@ -7429,8 +6296,7 @@ mod tests {
             };
             tokio::task::block_in_place(|| asked.recv_timeout(Duration::from_secs(10))).expect("the renewal asked");
             match meanwhile {
-                // (As `carry_to_supported` does: the keeper's now, its
-                // sign-in as it was until it's handed over.)
+                // (As `give` marks it: another pool's now.)
                 Meanwhile::Carried => s.pool.lock().unwrap().account_mut("a").unwrap().kept_on = Some("keeper".into()),
                 Meanwhile::Again => assert!(s.reauth_as("a", newer.clone(), said()).is_some()),
                 // (As a request's `ensure_agy_project` does.)
@@ -7454,52 +6320,6 @@ mod tests {
                 (Meanwhile::Found, _) => {
                     assert_eq!((kept.access.as_str(), kept.account_id.as_deref()), ("renewed-old", Some("proj-1")), "the project found meanwhile lost");
                     assert!(used.is_ok_and(|c| c.account_id.as_deref() == Some("proj-1")));
-                }
-            }
-        }
-
-        let borrowed = Credential { access: "borrowed".into(), refresh: None, expires_at: Some(now() - 10), account_id: None };
-        let here = Credential { access: "signed-in-here".into(), refresh: Some("r-here".into()), expires_at: Some(now() + 3600), account_id: None };
-        for (lends, meanwhile) in [(Some("borrowed"), Meanwhile::Again), (None, Meanwhile::Again), (Some("lent"), Meanwhile::Found)] {
-            let mut saved = Saved::default();
-            saved.accounts.push(Account { kept_on: Some("keeper".into()), ..Account::new("k".into(), "K".into(), Provider::Codex) });
-            saved.credentials.insert("k".into(), borrowed.clone());
-            let s = Shared::new(saved, None, Upstreams::fake("http://127.0.0.1:9"), || {});
-            let (asked_tx, asked) = std::sync::mpsc::channel::<()>();
-            let gate = Arc::new(tokio::sync::Notify::new());
-            let held = gate.clone();
-            s.set_lender(Some(Arc::new(move |_keeper, _id, _at_least| {
-                let (asked_tx, held) = (asked_tx.clone(), held.clone());
-                Box::pin(async move {
-                    let _ = asked_tx.send(());
-                    held.notified().await;
-                    match lends {
-                        Some(access) => Ok(Credential { access: access.into(), refresh: None, expires_at: Some(now() + 3600), account_id: None }),
-                        None => Err("the keeper can’t be reached".to_owned()),
-                    }
-                })
-            })));
-            let loan = {
-                let s = s.clone();
-                tokio::spawn(async move { s.fresh("k", Provider::Codex, None, 600).await })
-            };
-            tokio::task::block_in_place(|| asked.recv_timeout(Duration::from_secs(10))).expect("the keeper asked");
-            match meanwhile {
-                Meanwhile::Again => assert!(s.reauth_as("k", here.clone(), said()).is_some()),
-                _ => s.pool.lock().unwrap().saved.credentials.get_mut("k").unwrap().account_id = Some("proj-k".into()),
-            }
-            gate.notify_one();
-            let used = loan.await.unwrap();
-            let kept = s.snapshot().saved.credentials["k"].clone();
-            match meanwhile {
-                Meanwhile::Again => {
-                    assert!(kept == here, "{lends:?}: the sign-in made here replaced");
-                    assert!(used.is_ok_and(|c| c == here), "{lends:?}: not the sign-in made here used");
-                    assert!(!s.asked.lock().unwrap().contains_key("k"), "{lends:?}: a wait kept for the keeper of a sign-in made here");
-                }
-                _ => {
-                    assert_eq!((kept.access.as_str(), kept.account_id.as_deref()), ("lent", Some("proj-k")), "the project found meanwhile lost");
-                    assert!(used.is_ok_and(|c| c.account_id.as_deref() == Some("proj-k")));
                 }
             }
         }
@@ -7602,25 +6422,6 @@ mod tests {
         assert!(user_id_span(br#"{"model":"m"}"#).is_none());
     }
 
-    /// The vault not open yet (the keyring locked): nothing is carried to a
-    /// host, whose own accounts an empty carrying would have removed, those
-    /// it keeps the only sign-in of; open, what's here is (Astra's second
-    /// review, 2026-11-28, #1).
-    #[test]
-    fn nothing_is_carried_while_the_vault_is_shut() {
-        let s = Shared::new(Saved::default(), None, Upstreams::fake("http://127.0.0.1:9"), || {});
-        s.pool.lock().unwrap().loaded = false;
-        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
-        assert!(rt.block_on(s.carry_to_checked("build", "this computer")).unwrap().is_none(), "carried with the vault shut");
-        {
-            let mut p = s.pool.lock().unwrap();
-            p.saved.accounts.push(Account::new("a".into(), "Work".into(), Provider::Claude));
-            p.saved.credentials.insert("a".into(), Credential { access: "t".into(), refresh: Some("r".into()), expires_at: Some(now() + 3600), account_id: None });
-            p.loaded = true;
-        }
-        assert_eq!(rt.block_on(s.carry_to_checked("build", "this computer")).unwrap().unwrap().accounts.len(), 1);
-    }
-
     /// The vault opened again (put back from a backup) is taken whole:
     /// nothing live of the rows before is kept for its rows (a sign-in
     /// waiting on a save, stickiness, resets, read timers, captures,
@@ -7704,77 +6505,6 @@ mod tests {
         let row = snapshot.accounts.iter().find(|a| a.id == "b").unwrap();
         assert_eq!((row.login, row.email.as_deref(), row.windows.len()), (2, Some("pat@example.com"), 0), "the old sign-in's row written beside the new one");
         assert_eq!(p.account("b").unwrap().windows.len(), 0, "this copy kept the old sign-in's meters on the new one");
-    }
-
-    /// A borrower reconciling its claim on an account that has since left
-    /// the keeper is answered from what was recorded of it, never "no such
-    /// account" for good; with no record either, told there's none, so it
-    /// lets the claim go. A claim by a borrower's number that ends with no
-    /// credit to use is settled as refused, and a refusal kept is never
-    /// made "not now" again (Neon's third review, 2026-11-29, #3).
-    #[test]
-    fn a_claim_on_an_account_gone_is_answered_from_its_record() {
-        let s = Shared::new(Saved::default(), None, Upstreams::fake("http://127.0.0.1:9"), || {});
-        s.set_hosted();
-        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
-        s.record_remote_claim_outcome("op-gone", Err(&Claimed::Refused("each refused".into())));
-        let r = rt.block_on(s.handle_remote_redeem(Some("gone".into()), None, None, None, Some("op-gone".into()), Some(30), true, Vec::new()));
-        assert!(matches!(r, Err(Claimed::Refused(_))), "not answered from its record: {r:?}");
-        let r = rt.block_on(s.handle_remote_redeem(Some("gone".into()), None, None, None, Some("op-none".into()), Some(30), true, Vec::new()));
-        assert!(matches!(r, Err(Claimed::NoRecord(_))), "a claim with no record and no account held: {r:?}");
-        // Nothing to claim, asked by a borrower's number: refused, kept so.
-        let r = rt.block_on(s.handle_remote_redeem(None, None, Some(Provider::Claude), Some("opus".into()), Some("op-empty".into()), Some(30), false, Vec::new()));
-        assert!(matches!(r, Err(Claimed::Refused(_))), "{r:?}");
-        assert_eq!(s.lookup_remote_claim_record("op-empty").and_then(|r| r.error_kind).as_deref(), Some("refused"));
-        s.record_remote_claim_outcome("op-empty", Err(&Claimed::NotNow("busy".into())));
-        assert_eq!(s.lookup_remote_claim_record("op-empty").and_then(|r| r.error_kind).as_deref(), Some("refused"), "a refusal made \"not now\" again");
-    }
-
-    /// A hand-over whose marks can't be kept in the vault goes nowhere: the
-    /// marks taken back, nothing carried (Astra's second review,
-    /// 2026-11-28, #2: the save's failure was let go by, and the host was
-    /// sent what this pool would forget it gave).
-    #[test]
-    fn a_hand_over_that_cant_be_kept_here_goes_nowhere() {
-        let scratch = tempfile::Builder::new().prefix("olo-pool-hand-").tempdir_in("/var/tmp").unwrap();
-        let blocked = scratch.path().join("vault");
-        std::fs::write(&blocked, b"a file where its folder goes").unwrap();
-        let mut saved = Saved::default();
-        saved.accounts.push(Account::new("a".into(), "Work".into(), Provider::Claude));
-        saved.credentials.insert("a".into(), Credential { access: "t".into(), refresh: Some("r".into()), expires_at: Some(now() + 3600), account_id: None });
-        let s = Shared::new(saved, Some(Store::with_key(blocked.join("pool.vault"), [7; 32])), Upstreams::fake("http://127.0.0.1:9"), || {});
-        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
-        assert!(rt.block_on(s.carry_to_checked("build", "this computer")).is_err(), "carried though its hand-over wasn't kept");
-        assert_eq!(s.snapshot().account("a").unwrap().kept_on, None, "marked kept there with nothing sent");
-    }
-
-    /// Claim records go oldest first by when, whatever order they were kept
-    /// in (Astra's second review, 2026-11-28, #42: a reopened vault had the
-    /// sidecar's after the base's, and a recent outcome went first).
-    #[test]
-    fn claim_records_go_oldest_first() {
-        let t = now();
-        let record = |op: &str, at: i64| RemoteClaimRecord { op_id: op.into(), at, account: None, result: None, error_kind: Some("unclear".into()), error: None };
-        let mut records: Vec<RemoteClaimRecord> = vec![record("recent", t - 10)];
-        records.extend((0..128).map(|n| record(&format!("old-{n}"), t - 1000 - n)));
-        Shared::prune_remote_claims(&mut records, t);
-        assert_eq!(records.len(), 128);
-        assert!(records.iter().any(|r| r.op_id == "recent"), "the most recent record went first");
-        assert!(!records.iter().any(|r| r.op_id == "old-127"), "the oldest kept");
-    }
-
-    /// What a borrower tells its keeper holds a model up is found by the
-    /// match it goes by itself: a wait kept under a broader name from
-    /// before is told, under that name (Astra's second review, 2026-11-28,
-    /// #47).
-    #[test]
-    fn a_borrower_tells_what_holds_a_model_up_as_it_matches_it() {
-        let t = now();
-        let mut a = Account::new("a".into(), "Google".into(), Provider::Antigravity);
-        a.model_cooldowns.insert("sonnet".into(), t + 600);
-        let p = Pool::default();
-        let seen = Shared::build_observed_limit(&p, &a, "build", "claude-sonnet-4-6", t).expect("a wait that holds it up left out");
-        assert_eq!(seen.model_cooldown, Some(("sonnet".to_owned(), t + 600)));
     }
 
     /// The same sign-in taken in twice with no email and no account named

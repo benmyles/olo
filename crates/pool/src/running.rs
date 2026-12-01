@@ -8,7 +8,7 @@
 
 use std::{collections::HashMap, os::unix::fs::MetadataExt, path::PathBuf, time::SystemTime};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::{
     codex_daemon::{self, Thread},
@@ -17,7 +17,7 @@ use crate::{
 };
 
 /// Where a process's connections go.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
 pub struct Connections {
     /// To the pool's proxy.
     pub pool: usize,
@@ -42,7 +42,7 @@ impl Connections {
     }
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Process {
     pub pid: u32,
     /// Seconds since the epoch.
@@ -51,7 +51,7 @@ pub struct Process {
     pub connections: Connections,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Daemon {
     pub pid: i32,
     pub started: i64,
@@ -65,7 +65,7 @@ pub struct Daemon {
     pub threads: Result<Vec<Thread>, String>,
 }
 
-#[derive(Debug, Clone, Default, Serialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Running {
     pub claude: Vec<Process>,
     /// Codex's windows (and `codex exec`s).
