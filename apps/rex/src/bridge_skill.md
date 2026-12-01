@@ -289,6 +289,14 @@ model or reasoning effort is used.
   last wrote anything, and an agent's screen goes on drawing under a box
   (a timer, a spinner), so it can stay 0 for as long as the box stands:
   never wait for quiet to find a box.
+  **Codex's menu over a slow response** ("Giving this request a little
+  extra thought … retry with a faster model", with `1. Retry with a
+  faster model`, `2. Dismiss and keep waiting`) is told as
+  `waiting_question`, its summary ending `[no answer is needed: Codex
+  keeps waiting. Return would choose "…"]`. Nothing need answer it (it
+  closes when the response comes), and `send` with text refuses while it
+  stands, as into any chooser: a message's Return would choose from it.
+  `olo agent send ID --key 2 --force` dismisses it and keeps the model.
   **`answers` says which turn**: the `cursor` that the `start` (with a
   prompt) or the `send` (with `--enter`, to a child at rest) was
   answered with. `status` has it for the turn the child is in or last

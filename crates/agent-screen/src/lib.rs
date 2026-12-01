@@ -677,6 +677,10 @@ pub fn classify(agent: Agent, screen: &str) -> State {
     if parse_folder_trust(screen).is_some() || parse_approval(agent, screen).is_some() {
         return State::Blocked;
     }
+    // (Codex's menu over a slow response: a chooser, whatever is at work under it.)
+    if agent == Agent::Codex && codex_wait_menu(&non_empty).is_some() {
+        return State::Blocked;
+    }
     let bottom6 = tail_joined(6);
     let bottom10 = tail_joined(10);
     // Check chooser/dialog chrome strictly within the bottom region so prose never triggers Blocked
@@ -2397,6 +2401,35 @@ pub fn parse_approval(agent: Agent, screen: &str) -> Option<ApprovalPrompt> {
     Some(ApprovalPrompt { key: h.finish(), key_was, question: question_text, tool, command, folded_lines, choices, selected_index: Some(selected_index), auto_block_secs, command_whole })
 }
 
+/// Codex's menu over a response that is slow to come ("Giving this request
+/// a little extra thought. If you'd rather not wait, retry with a faster
+/// model.": `› 1. Retry with a faster model`, `2. Dismiss and keep
+/// waiting`, `3. Learn more`, and "No action is required. Codex will keep
+/// waiting, and this menu will close when the response is ready."), as it
+/// stands among `rows` (a screen's rows that aren't blank, trimmed): what it
+/// says, and what Return would choose. It has none of a chooser's footers
+/// and asks no question, so the screen read as at work, and a message sent
+/// with its Return chose the answer the mark stood on: "Retry with a faster
+/// model", an agent's model changed by a message (ShiftUp's lead,
+/// 2026-12-01, BUG-47). A chooser it is: nothing is typed into it.
+fn codex_wait_menu(rows: &[&str]) -> Option<String> {
+    let bottom = &rows[rows.len().saturating_sub(12)..];
+    let numbered = |row: &str| -> Option<(bool, u32, String)> {
+        let marked = row.starts_with('›');
+        let (n, label) = row.trim_start_matches('›').trim_start().split_once(". ")?;
+        Some((marked, n.parse().ok().filter(|_| n.len() <= 2)?, label.trim().to_owned()))
+    };
+    let first = bottom.iter().position(|row| numbered(row).is_some_and(|(_, n, _)| n == 1))?;
+    let choices: Vec<(bool, u32, String)> = bottom[first..].iter().map_while(|row| numbered(row)).collect();
+    // Its own: an answer that keeps waiting among at least two, the mark on one.
+    let (_, _, marked) = choices.iter().find(|(marked, _, _)| *marked)?;
+    if choices.len() < 2 || !choices.iter().any(|(_, _, label)| label.to_ascii_lowercase().contains("keep waiting")) {
+        return None;
+    }
+    let says = first.checked_sub(1).map(|at| bottom[at]).filter(|row| !row.starts_with(['›', '•'])).unwrap_or("Codex offers a faster model while it waits");
+    Some(format!("{says} [no answer is needed: Codex keeps waiting. Return would choose \"{marked}\"]"))
+}
+
 /// Detects whether a genuine interactive question / non-approval chooser is active on screen
 /// (never fires on transient `"esc to cancel"`, idle prompt lines, or prose mentioning `"enter to confirm"`).
 pub fn parse_question(agent: Agent, screen: &str) -> Option<String> {
@@ -2411,6 +2444,11 @@ pub fn parse_question(agent: Agent, screen: &str) -> Option<String> {
     }
     let lines: Vec<&str> = screen.lines().collect();
     let non_empty: Vec<&str> = lines.iter().map(|l| l.trim()).filter(|l| !l.is_empty()).collect();
+    if agent == Agent::Codex
+        && let Some(menu) = codex_wait_menu(&non_empty)
+    {
+        return Some(menu);
+    }
     let bottom8 = non_empty[non_empty.len().saturating_sub(8)..].join("\n").to_ascii_lowercase();
     let navigated = bottom8.contains("↑/↓ navigate");
     let has_chooser_footer = navigated || bottom8.contains("enter to select") || bottom8.contains("enter to confirm") || bottom8.contains("press enter to continue");
@@ -2578,6 +2616,35 @@ fn reason_rows<S: AsRef<str>>(lines: &[S]) -> Vec<bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Codex's menu over a slow response is a chooser that stands: the
+    /// screen is no longer "at work" to whoever would type into it (a
+    /// message's Return chose "Retry with a faster model"), and what is
+    /// said of it names the menu and what Return would choose. A reply
+    /// with a numbered list over the prompt is not one. (BUG-47.)
+    #[test]
+    fn codexs_wait_menu_is_a_chooser_not_work() {
+        let menu = "\
+• Working (4m 02s • esc to interrupt)
+
+  Giving this request a little extra thought. If you'd rather not wait, retry with a faster model.
+
+› 1. Retry with a faster model
+  2. Dismiss and keep waiting
+  3. Learn more
+
+  No action is required. Codex will keep waiting, and this menu will close when the response is ready.
+";
+        let asked = parse_question(Agent::Codex, menu).expect("the menu is a chooser");
+        assert!(asked.starts_with("Giving this request a little extra thought.") && asked.contains("Return would choose \"Retry with a faster model\""), "{asked}");
+        assert_eq!(classify(Agent::Codex, menu), State::Blocked);
+        // (The mark moved to its second answer: said so.)
+        let moved = menu.replace("› 1. Retry", "  1. Retry").replace("  2. Dismiss", "› 2. Dismiss");
+        assert!(parse_question(Agent::Codex, &moved).is_some_and(|a| a.contains("Return would choose \"Dismiss and keep waiting\"")));
+        // (A reply's numbered list, the prompt under it.)
+        let reply = "• Two ways:\n\n  1. Retry with a faster model\n  2. Dismiss and keep waiting\n\n› Ask Codex to do anything\n\n  gpt-6.2-sol max · 62% left\n";
+        assert_eq!(parse_question(Agent::Codex, reply), None);
+    }
 
     /// Codex's box for a command that must leave its sandbox — "Environment:",
     /// a "Reason:" in prose that ends in a question, the command, three

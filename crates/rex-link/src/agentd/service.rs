@@ -9019,6 +9019,66 @@ mod box_tests {
         assert!(wr_a18.lock().unwrap().is_empty(), "A18: send must write ZERO bytes into the survey: {:?}", wr_a18.lock().unwrap());
     }
 
+    /// A message is never typed into Codex's menu over a slow response:
+    /// its Return would choose the answer the mark stands on ("Retry with a
+    /// faster model": an agent's model changed by a message). The child is
+    /// told as standing on it, with what Return would choose, and `send`
+    /// with text refuses and writes nothing. (ShiftUp's lead, BUG-47.)
+    #[tokio::test]
+    async fn a_message_is_not_typed_into_codexs_wait_menu() {
+        let menu = "\
+• Working (4m 02s • esc to interrupt)
+
+  Giving this request a little extra thought. If you'd rather not wait, retry with a faster model.
+
+› 1. Retry with a faster model
+  2. Dismiss and keep waiting
+  3. Learn more
+
+  No action is required. Codex will keep waiting, and this menu will close when the response is ready.
+";
+        let writes = Arc::new(Mutex::new(Vec::<String>::new()));
+        let wr = writes.clone();
+        let mock = spawn_mock_service(
+            "wait-menu",
+            Arc::new(move |_idx, method, payload| {
+                let wr = wr.clone();
+                let (method, payload) = (method.to_owned(), payload.clone());
+                Box::pin(async move {
+                    match method.as_str() {
+                        "session.list" => Ok(json!({ "sessions": [{ "session_id": "sess-1" }] })),
+                        "session.view" => Ok(json!({ "session_id": "sess-1", "windows": [{ "window_id": "win-sa-w", "layers": [{ "blocks": [{ "block_id": "blk-sa-w" }] }] }] })),
+                        "com.superlogical.terminal.modes" => Ok(json!({ "modes": [{ "name": "bracketed_paste", "set": true }] })),
+                        "com.superlogical.terminal.format" => Ok(json!({ "content": menu })),
+                        "com.superlogical.terminal.write" => {
+                            wr.lock().unwrap().push(payload["args"]["data"].as_str().unwrap_or_default().to_owned());
+                            Ok(json!({}))
+                        }
+                        _ => Ok(json!({})),
+                    }
+                })
+            }),
+        )
+        .await;
+        let mut worker = test_entry("sa-w", "worker");
+        worker.cli = olo_rex_link::agents::AgentCli::Codex;
+        {
+            let mut st = mock.service.lock();
+            st.reg.register(worker.clone());
+            st.live.insert(worker.id.clone(), Live::new());
+        }
+        let lead = crate::agentd::ops::Caller { session: Some("sess-1".into()), window: Some("win-lead".into()), window_from_block: true, block: Some("block:blk-lead".into()), child: None };
+        let ask = |op: &str, args: &[&str]| Request { op: op.into(), args: args.iter().map(|a| (*a).to_owned()).collect(), ..Default::default() };
+
+        let told = mock.service.agent_op(&ask("status", &["worker", "--json"]), &lead).await;
+        assert_eq!(told.data["state"], json!("waiting_question"), "{:?}", told.data);
+        assert!(told.data["summary"].as_str().is_some_and(|s| s.contains("Return would choose \"Retry with a faster model\"")), "{:?}", told.data["summary"]);
+
+        let sent = mock.service.agent_op(&ask("send", &["worker", "--text", "Rebase onto main first.", "--paste", "--enter", "--json"]), &lead).await;
+        assert!(!sent.ok && sent.stderr.contains("refusing to type text"), "{sent:?}");
+        assert_eq!(*writes.lock().unwrap(), Vec::<String>::new(), "nothing reaches its terminal");
+    }
+
     /// A service that starts over children still running keeps each one
     /// whose session the server still lists, whatever one request says: a
     /// view, or an attach, answered "no such session" for a listed session
