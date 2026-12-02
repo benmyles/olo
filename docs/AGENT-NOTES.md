@@ -1095,6 +1095,50 @@ checked by `jato check -p olo-rex-link --features agents --all-targets`
 when the bundle is coded, and by nothing before.
 
 
+### Who hung up a command (SIGHUP in a Rex block): how to tell (2026-12-02)
+
+- **The Rex server writes every request down** (`journalctl --user -u
+  rex.service _PID=3535 -o cat --utc`; its own lines begin with the
+  date, and the unit's journal also holds what other projects' commands
+  print: filter to the server's lines and read no others). A line a
+  request: `control request complete … netapi_method=… block_id=…`;
+  `terminal ownership changed … reason=create|disconnect|disown`; a
+  stream's end, `request complete … path=/api/data … duration=…`; a
+  command started, `no shell trampoline, starting command directly …
+  command=…` (this account's login shell is brush, which Rex has no
+  trampoline for, so every `rex run` command is its terminal's first
+  process here, `--shell=none` or not). It does not say when a block's
+  command ends or why.
+- **What a hang-up looks like to the command, measured on a private
+  server:** a resize is SIGWINCH from the kernel (`si_code` 128) and
+  nothing else; a tab closed through the server
+  (`session.close_window`) is SIGHUP sent by the server's own process
+  (`si_code` 0, `si_pid` the server) to the terminal's foreground group
+  while the terminal still answers, so a process that ignores HUP lives
+  on; a first process that is killed gives the rest SIGHUP from the
+  kernel. `tools/dev/sig-canary DIR` (as a block's command), or
+  `tools/dev/sig-canary DIR child &` beside a command, writes each
+  signal down with its sender, whether the first process still runs and
+  whether the terminal answers.
+- **A private Rex server to try it on** (never this host's): `rex
+  --server=unix://DIR/rex.sock --autostart=false server run --listen
+  unix://DIR/rex.sock --restore=false --state-dir DIR/state
+  --log-format text` with `HOME`, `XDG_RUNTIME_DIR` and
+  `REX_SERVER_SOCKET` of its own, then `rex --server=… api call
+  session.create '{"label":"x"}'`, `rex --server=… run -s SESSION
+  --focus=false --json -- CMD`, and `api call
+  com.superlogical.terminal.resize '{"session_id":…,"block_id":…,
+  "args":{"columns":150,"rows":50}}'`. A block made with no client there
+  is 80 × 24; Olo Rex Client sizes it when its tab is first shown
+  (`tools/dev/nest-check` has the whole of a headless Olo Rex Client on
+  such a server).
+- **RUN-HUP is open** (docs/TODO.md): commands of a builder's were hung
+  up twice that day, in runs of tabs ending one after another, each a
+  second or so after the desktop first showed it, with no request to
+  close in the server's log. Neither a resize nor a first showing does
+  it on a private server. A canary stands on this host's server to say
+  who sends the next (`/var/tmp/olo-hup-canary/leader.log`).
+
 ### Why did Keep It Going (or Auto Approve) do that: where to look (2026-12-02)
 
 - **Olo Rex Client's own log was kept nowhere until 2026-12-02**: it set
