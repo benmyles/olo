@@ -276,6 +276,73 @@ something nobody here has is in "Blocked", with what it waits for.
      of 1.5.15); the warnings fixed. Until then: `jato test -p
      olo-rex-link --features agents --lib --bins` by hand after any
      change to the service (HACKING says so; nothing made anyone).
+  1a0568e. [ ] **CODEX-STEER: a message told to a Codex agent, into its
+     turn in every state** (Ben, 2026-12-02: "when messages get sent to
+     a codex agent it currently queues them and doesn't send until the
+     agent stops doing anything which sometimes cna be hours. can we
+     make it so that sending a message to a codex agent with olo agents
+     tell sends it right away after the next tool call?"). Measured the
+     same day, Codex CLI 0.172.0, a child of the lead's own told twice
+     while it worked, the second time inside a `sleep 80`: both were in
+     its conversation within three seconds (`olo agent tell` pastes and
+     presses Return, which Codex takes into the running turn: "Messages
+     to be submitted after next tool call"). So the wait he sees is a
+     state of Codex's own window, where its Return queues instead (its
+     source, `tui/src/chatwidget/input_flow.rs` at rust-v0.172.0: a
+     pop-up or a modal open there, its settings or questions panel; the
+     session not yet configured; a plan streaming; its stream to its
+     server down; only a `!` command running), or a turn that takes no
+     steering (a review, a compaction: "Messages to be submitted at end
+     of turn"). `tell` says "delivered" in all of them. To do: (1) after
+     Return, read where Codex put the message and say it ("queued until
+     its turn ends" is not "delivered: read at its next step"); (2)
+     where Codex's window would queue it, give it to the turn through
+     Codex's own server instead (`turn/steer` on its control socket,
+     `~/.codex/app-server-control/app-server-control.sock`: WebSocket,
+     JSON-RPC; what `tools/dev/codex-say now` did until 2026-12-01, in
+     the tree's history at ad22285ae^; `crates/rex-link`'s `agents`
+     feature has tungstenite already), which needs the pane's thread id
+     (a child's is its record's `cli_session_id`; a window the person
+     started has to be found); (3) which of his agents' states it was:
+     ask him for a picture of one such pane when it next happens.
+  1a0568f. [ ] **SYNTAX-MORE: what Quick Look coloured before and
+     doesn't now, and what the grammars cost.** With one highlighter
+     (2026-12-02) the languages are tree-sitter's 77. Syntect's set had
+     a few that no grammar crate Olo can build covers: D, Tcl, Graphviz
+     (`.dot`), reStructuredText, Common Lisp, ActionScript, AppleScript,
+     ASP and JSP, Textile; and BibTeX and Vue have crates that depend on
+     an older `tree-sitter` (AGENT-NOTES, "Tree-sitter grammars"). Each
+     is a grammar to write or vendor in `crates/syntax/grammars`, as
+     `just`'s is. And the grammars' tables are in every program that
+     colours code (StyledEdit, the palette, Tracker, the Viewer): some
+     80 MB in each binary, read from disk only where used. One shared
+     library of them (a `cdylib` the four load) would pay it once.
+     Tracker's "kind" for a file (`kit-base/src/files.rs`,
+     `kind_for_name`) doesn't know these names either: a `.feature` is
+     a Document there. Upstream faults met and worked round in data,
+     worth reporting: `tree-sitter-latex` 0.1.0 is published without
+     its scanner (doesn't link); `tree-sitter-haskell` 0.24.1's query
+     has `(variable) @type`, which colours every name a type; SCSS's
+     and GLSL's crates ship Neovim's query, which needs its base
+     language's before it.
+  1a05690. [ ] **POINTER-AFTER-KEYS: a mouse button pressed right after
+     a key chord, with the pointer not yet moved, doesn't reach the
+     window.** Found 2026-12-02 by `tools/dev/back-check` (a headless
+     session, synthetic input through app_server's IPC): after ⌘1, ⌘3,
+     ⌘[ and ⌘] in Olo Rex Client, the mouse's back button (BTN_SIDE)
+     pressed at once did nothing in 4 or 5 runs of 6 to 8 (the tab in
+     front stayed); with 1.5 s after the keys, the pointer moved 40
+     points and another 0.5 s, it went back in 12 of 12, then 6 runs of
+     the whole check of 6. Not known yet: whether it is the wait or the
+     move that matters, whether a real mouse meets it (a hand moves the
+     pointer; a thumb on a side button right after ⌘] may not), whether
+     it is the side buttons only, and where the press is lost
+     (app_server's pointer focus after keys, the kit's
+     `MouseButton::Navigate` path, or the synthetic-input path alone).
+     The check waits and moves the pointer first, and says so in its
+     source; to root-cause: the same steps with the wait and the move
+     taken out one at a time, then app_server's input trace of the lost
+     press.
   1a057. [ ] **POOL-AGY-2: Antigravity's code and data gone** (after
      POOL-HOST, which removes the desktop–host wire it would otherwise
      have to keep compatible): the variant and all Google code; the vault
@@ -1932,8 +1999,6 @@ something nobody here has is in "Blocked", with what it waits for.
   - *What does something*: `stop-menus.patch` (every Stop / Close / Force Close menu and alert; Astra R3 1: "“Close Tab” can force-close a live agent … The child menu treats `AgentActivity::Done` as a process exit"; 2: "A confirmed window ID is still sent through a fuzzy stop selector … Use an exact-window operation which verifies the session and window in the service"; 4, 9, 10), `agent-kept.patch`, `auto-keys.patch`, `agent-unlock.patch`, `escalations.patch`, `host-actions.patch`, `host-link.patch`, `host-passwords.patch`, `host-tweaks.patch` (Astra R3 3: "The disconnected Host page paints over live controls"; 5), `move-inhibit.patch` and `move-actions.patch` (R3 6: "The Move window changes both Return and Close"), `account-data.patch` and `account-copy.patch`, `tracker.patch`, `chrome-window.patch`, `screens-process.patch` (with the layout lint's entry for Agent Screens), `screens-filters.patch` (R3 8: "The new filters change saved state and can undo an explicit screen-open request"), `activity-search.patch`, `folded-filter.patch`.
   - *Drawing that wasn't ready*: `compact-switch.patch` (the 20-point segmented control: "drawn wrong", in no picture; the 420-point fold on one side of the Transcript switch: R3 13), `tree-pill.patch` (R3 14: "A multi-digit tab count outgrows its hit target"), `short-pane.patch` (R3 12; History's least size), `stats-labels.patch` (R3 16: "now" on a stopped screen's last hour), `keys-catalog.patch`, `words.patch` ("Auto-Approve": Ben's to say, above).
   - Five of `cut3/` apply as they are on what landed; eight need rebasing (HACKING's paragraphs).
-- **Olo Rex Client: Back and Forward, and a tab that remembers where you were in it (Ben, 2026-12-01, REX-HISTORY):** "in rex using the forward/back mouse buttons and kb shortcuts should work and take me forward/back from whatever activity item or tab etc i was last on. also when clicking on a tab it should remember the last activity item i was on for that tab it shouldn't always just take me back to the parent agent (if the activity item is no longer there then it should go to the parent agent instead)". Two parts. (1) A history of where the person has been in a workspace window (a tab, a pane, an Activity item: an agent, a child tab, a screen), walked by the mouse's back and forward buttons and by the keyboard's Back and Forward (the keys Go ▸ Back and Forward have elsewhere in Olo; in the Go or View menu, and for agents through the window's commands); a place that is gone (a tab closed, an agent ended) is passed over, never an error. (2) Choosing a tab shows what was last shown in it (the Activity item last chosen there), kept per tab and across a reload (`View::save_state`); only where that item is no longer there does it show the parent agent. A feature: after the bug fixes (CLAUDE.md, "The order of work").
-
 - **Calendar: a meeting's context menu, with its RSVP and Delete (Ben, 2026-12-01, CAL-RSVP):** "in calendar i need to be able to right click a meeting and change the rsvp status (and delete)". A right click (and the Menu key) on an event, in every view that shows one (day, week, month, the day list), opens a menu of that event: Going, Maybe, Not Going (the one it stands at checked; only for an event the person is invited to, and sent to its organiser as the editor's Going does), then Delete… (asked first; for a repeating event, this one or all, as the editor asks). The same commands in the Event menu for the event chosen, and for agents through the window's commands. A feature: after the bug fixes (CLAUDE.md, "The order of work").
 
 - **Mail's assistant: a conversation, with the tools to do things, Agent Screens among them (Ben, 2026-11-29, with a picture of the pane: a one-line field, its words scrolled away, and "Ask"):** "the mail app assistant needs work. it should be like the weather app with a proper multi-line text area editor that supports copy/paste, selecting stuff, etc and should be 'Send' not ask it's not a one off question it's a conversation also make sure the assistant has access to all the tools needed to do stuff like apply labels, archive, move between folders, draft/send messages, and so on. it should also have access to olo's agent screens so that i could ask it to e.g. find all newsletters and unsubscribe me and it can use an agent screen to do it". Cut by the lead into four changes (`/var/tmp/olo-hs/mail-assistant/plan.md`): **M1** a conversation's composer in the kit (a multi-line editor that grows, selects, copies and pastes; Return sends; "Send"), used by Mail's, Weather's and Calendar's assistants (brief `m1-brief.md`; Weather's field is the same one-line `TextControl` today); **M2** a tool loop in `crates/ai` (it answers one question with one JSON object now); **M3** Mail's tools: reading at once (search, a place, a conversation, mailboxes and labels), changing by a card the person approves (labels and drafts and a new message are new; archive, move, mark, star, snooze, trash and a reply are there); **M4** unsubscribing: `List-Unsubscribe` one-click and mailto natively first (RFC 8058), an Agent Screen with a browser profile of its own for senders that only link to a page, design first. His rule of 2026-11-17 stands through all four: the assistant "should always ask for approval before making a change or taking a non-read-only action" (a mail's words are someone else's, and can ask for anything).
@@ -7433,6 +7498,65 @@ something nobody here has is in "Blocked", with what it waits for.
     uneven rows on Machines (the layout review's notes).
 
 ## Done, waiting for Ben to try or confirm
+
+- **Code coloured the same everywhere, and the formats that were
+  missing** (Ben, 2026-12-02: "add syntax highlighting for .feature and
+  .slnx and .env and .gitignore and .fs .fsproj .props .targets
+  .nuget.cache .gitattributes and anything else we're missing to all
+  the places in olo that use syntax highlighting (e.g. quick look,
+  stylededit, anything else)"; then "unify them to use the same
+  probably tree sitter is best"; "why can't you just update tree sitter
+  and add grammars for all langs we want and write them for ones that
+  don't"; "don't add hacky bandaids"). Done 2026-12-02, 6d44b1224. Quick
+  Look and the Viewer had one highlighter (syntect) and StyledEdit and
+  the palette another (tree-sitter), each with its own list of
+  languages: that is why a file was coloured in one and plain in the
+  other. Now there is one, `olo-syntax`, with one table of 77 languages
+  and formats (43 before), and a file is found by its whole name, its
+  extension (the longest: `project.nuget.cache` is JSON), a pattern
+  (`.env.local`, `Dockerfile.dev`), where it is (`.git/config`) or its
+  first line. Grammars written here for the formats that had none:
+  `.gitignore` (and the other ignore files), `.gitattributes`, `.env`,
+  Gherkin's `.feature`, udev's rules. Found on the way: where two rules
+  of a grammar's query met on one word Olo took the wrong one, so in
+  Python, JavaScript, TypeScript, C, C++, Java, Ruby, C#, Zig, Swift
+  and others a function's and a type's name showed plain; fixed, and
+  every language's sample now holds a function's name to it. **To
+  try**: Quick Look (⌘Y) on a `.feature`, `.slnx`, `.env`,
+  `.gitignore`, `.fs`, `.fsproj`, `.props`, `.targets`,
+  `project.nuget.cache` and `.gitattributes`; the same files in
+  StyledEdit; a Python or C file in either (function names coloured).
+
+- **Olo Rex Client: Back and Forward, and a tab that remembers where
+  you were in it (REX-HISTORY)** (Ben, 2026-12-01: "in rex using the
+  forward/back mouse buttons and kb shortcuts should work and take me
+  forward/back from whatever activity item or tab etc i was last on.
+  also when clicking on a tab it should remember the last activity item
+  i was on for that tab it shouldn't always just take me back to the
+  parent agent (if the activity item is no longer there then it should
+  go to the parent agent instead)"; 2026-12-02: "the back/forward nav is
+  only taking into account top level agents not subagents so if i click
+  on a few different subagents then hit back it only takes me back to
+  the parent"). Done 2026-12-02, 6d44b1224. ⌘[ in Olo Rex Client was
+  Previous Tab (its ⇧⌘[, which a terminal's window can't tell from ⌘[),
+  and Previous Tab steps through top-level tabs only. Now ⌘[ and ⌘],
+  the mouse's back and forward buttons, a sideways swipe and Go ▸ Back
+  and Forward go through what the window has shown: tabs, child
+  (subagent) tabs and agents' screens, across sessions and hosts; a
+  place that is gone is passed over; and a top-level tab chosen (its
+  click, ⌘1 to ⌘9, Next and Previous Tab) shows the child tab last
+  shown under it, or itself where that is gone or it is the tab in
+  front already. Both are kept across a reload. **To try**: choose
+  three subagents in Activity one after another, then ⌘[ twice and ⌘]
+  once; the mouse's back button; click another tab and back to the
+  first. **His to say**: Previous and Next Tab moved from ⇧⌘[ and ⇧⌘]
+  to ⌥⌘[ and ⌥⌘] (⌃Tab and ⌃⇧Tab as before), since Olo Rex Client
+  can't tell ⇧⌘[ from ⌘[ ("The command key's Shift in a terminal",
+  below): until that is fixed it is one or the other. Two agents in
+  two panes of one tab are one place (the tab), so Back doesn't step
+  between them. On a Windows keyboard profile Back and Forward have no
+  key (Alt+← is the shell's word back): the mouse's buttons and the
+  menu only.
 
 - **PREFS-ONE: one place for settings, in every Olo app** (Ben,
   2026-12-01: "the only place to open settings/preferences is by going
