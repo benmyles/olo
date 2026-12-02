@@ -1160,6 +1160,40 @@ when the bundle is coded, and by nothing before.
   `tools/dev/sig-canary DIR child &` beside a command, writes each
   signal down with its sender, whether the first process still runs and
   whether the terminal answers.
+- **A command signalled itself, not through its terminal** (one an
+  agent's own shell runs: Codex's commands are children of the tab's
+  `codex` process, no pane's): `tools/dev/sig-canary DIR -- COMMAND`
+  takes the command's place (`cd X && exec tools/dev/sig-canary DIR --
+  just dev …`: `exec`, so that it is the process that is signalled),
+  writes each signal to `DIR/wrap-PID.log` with the sender, its program
+  and its parent, passes it on, and ends as the command ends.
+- **Codex starts each shell command with SIGTERM as its parent-death
+  signal** (`PR_SET_PDEATHSIG`; read from inside a command of a Codex
+  child, 2026-12-02: the wrapper's first line says which signal a
+  command was started with). Linux sends that when the *thread* that
+  started the command exits, though the process runs on: a small
+  program whose thread ends gives its bare child SIGTERM and runs on.
+  The wrapper changes its own to SIGUSR2, so a parent's thread gone is
+  written down as that and does not end the command, and a SIGTERM
+  that still comes was sent by somebody. **And Codex's thread does
+  exit under a long command**: another project's builder had the
+  wrapper write the parent-death signal 54.6 s into a command, the
+  `codex` process running on (their unwrapped commands had ended with
+  143 and no sender, after 55 s, 114 s, 23 min). In Codex's source at
+  0.172 the command's helper is started with `posix_spawn` on a thread
+  of its Tokio runtime and sets the signal before it execs the target;
+  Tokio retires threads by itself. So **a Codex agent's command that
+  may run long goes in a pane (`rex run`), or under a wrapper that
+  clears the signal and execs** (`prctl(PR_SET_PDEATHSIG, 0)`); the
+  canary's wrap mode does as well. (A quiet 50 s wait on a small Codex
+  child here did not show it: it depends on what else the process
+  does.) docs/TODO.md, CODEX-PDEATH.
+- **A unit's `TasksCurrent` counts threads, not commands.** 308 tasks
+  in `olo-pool.service` were nine processes; I told another project's
+  lead its builders' commands were all in there before reading
+  `cgroup.procs`, and had to take it back. Whose a process is: its
+  line in `/proc/PID/cgroup`, and `cgroup.procs` for what a group
+  holds.
 - **A private Rex server to try it on** (never this host's): `rex
   --server=unix://DIR/rex.sock --autostart=false server run --listen
   unix://DIR/rex.sock --restore=false --state-dir DIR/state

@@ -2,6 +2,7 @@
 """A command that writes down every signal it is sent, and by whom.
 
   sig-canary DIR [child]
+  sig-canary DIR -- COMMAND [ARGUMENT…]     # around a command: who signals it
 
 (/usr/bin/python3.) Started as a Rex block's command (`rex run
 --focus=false -- tools/dev/sig-canary DIR`),
@@ -16,7 +17,27 @@ still answers. Beside a command of your own, in the same block: start
 `sig-canary DIR child &` before it (it writes DIR/child.log). For the
 commands hung up on this host on 2026-12-02 (docs/TODO.md, RUN-HUP;
 docs/AGENT-NOTES.md, "Who hung up a command").
+
+Around a command (`sig-canary DIR -- just dev …`): for a command that is
+signalled itself, not through its terminal (one an agent's own shell
+runs: Codex's, whose commands are no pane's). It takes the command's
+place, runs it as its child, and writes each signal sent to it to
+DIR/wrap-PID.log with the sender's number, program and parent, then
+passes the signal on to the command and ends as the command ends (128 +
+N where a signal ended it). Have the shell replace itself with it, so
+that it is what is signalled: `cd CHECKOUT && exec sig-canary DIR -- …`.
+
+It also tells a parent's death from a kill. Linux can send a process a
+signal when its parent goes (`PR_SET_PDEATHSIG`), and "parent" there is
+the *thread* that started it: a long command dies of it when that one
+thread of a program still running exits. The log's first line says
+which signal the command was started with for that (`parent-death
+signal as started`). The canary then asks for SIGUSR2 in its place: a
+parent's thread gone arrives as SIGUSR2, is written down and is NOT
+passed on (the command lives), while a SIGTERM that still comes was
+sent by somebody, whom the line names.
 """
+import ctypes
 import os
 import signal
 import subprocess
@@ -24,8 +45,9 @@ import sys
 import time
 
 folder = sys.argv[1]
-child = len(sys.argv) > 2
-log = os.path.join(folder, "child.log" if child else "leader.log")
+wrapped = sys.argv[3:] if len(sys.argv) > 3 and sys.argv[2] == "--" else None
+child = len(sys.argv) > 2 and wrapped is None
+log = os.path.join(folder, f"wrap-{os.getpid()}.log" if wrapped else "child.log" if child else "leader.log")
 names = ("SIGHUP", "SIGWINCH", "SIGCONT", "SIGTERM", "SIGINT", "SIGQUIT", "SIGTSTP", "SIGTTIN", "SIGTTOU", "SIGUSR1", "SIGUSR2", "SIGPIPE")
 sigs = {getattr(signal, name) for name in names}
 signal.pthread_sigmask(signal.SIG_BLOCK, sigs)
@@ -58,6 +80,65 @@ def note(what):
         f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S', time.gmtime(now))}.{int(now * 1000) % 1000:03d} pid {os.getpid()} parent {os.getppid()} group {os.getpgrp()} first process {leader} {first}; terminal {terminal()}: {what}\n")
 
 
+def around(command):
+    """Runs `command` as a child, writes down who signals this process,
+    passes each signal on, and ends as the command does."""
+    libc = ctypes.CDLL(None, use_errno=True)
+    was = ctypes.c_int(0)
+    libc.prctl(2, ctypes.byref(was), 0, 0, 0)  # PR_GET_PDEATHSIG
+    libc.prctl(1, int(signal.SIGUSR2), 0, 0, 0)  # PR_SET_PDEATHSIG
+    started_by = os.getppid()
+    try:
+        group = open("/proc/self/cgroup").read().strip().rsplit("/", 1)[-1]
+    except OSError:
+        group = "?"
+    note(
+        f"around: {' '.join(command)[:200]}; started by process {started_by} ({program(started_by)}); "
+        f"parent-death signal as started: {signal.Signals(was.value).name if was.value else 'none'} (now SIGUSR2); "
+        f"session {os.getsid(0)}; control group {group}"
+    )
+    watched = sigs | {signal.SIGCHLD}
+    signal.pthread_sigmask(signal.SIG_BLOCK, watched)
+    # (The command itself is signalled as any other: nothing blocked in it.)
+    run = subprocess.Popen(command, preexec_fn=lambda: signal.pthread_sigmask(signal.SIG_SETMASK, []))
+    note(f"the command is process {run.pid}")
+    while True:
+        info = signal.sigwaitinfo(watched)
+        if info.si_signo == signal.SIGCHLD:
+            code = run.poll()
+            if code is None:
+                continue
+            note(f"the command ended: {'signal ' + signal.Signals(-code).name if code < 0 else 'status ' + str(code)}")
+            sys.exit(128 - code if code < 0 else code)
+        name = signal.Signals(info.si_signo).name
+        if not info.si_pid:
+            by = "from the kernel"
+        else:
+            by = f"sent by process {info.si_pid} ({program(info.si_pid)}), whose parent is {parent_of(info.si_pid)}"
+        if info.si_signo == signal.SIGUSR2 and info.si_pid == started_by:
+            # (Asked for above: the thread that started this went, and
+            # the program it is of may well run on.)
+            still = "still runs" if os.path.exists(f"/proc/{started_by}") else "is gone"
+            note(f"PARENT-DEATH signal (as SIGUSR2; it was to be {signal.Signals(was.value).name if was.value else 'none'}) {by}: the thread that started this command exited; that process {still}. Not passed on: the command goes on")
+            continue
+        note(f"{name} code {info.si_code} {by}; passed on to the command ({run.pid})")
+        try:
+            run.send_signal(info.si_signo)
+        except OSError:
+            pass
+
+
+def parent_of(pid):
+    try:
+        with open(f"/proc/{pid}/stat") as f:
+            parent = int(f.read().rsplit(")", 1)[1].split()[1])
+        return f"{parent} ({program(parent)})"
+    except (OSError, ValueError, IndexError):
+        return "not known (gone already)"
+
+
+if wrapped:
+    around(wrapped)
 note("started on " + (os.ttyname(0) if os.isatty(0) else "no terminal"))
 if not child:
     subprocess.Popen([sys.executable, os.path.abspath(__file__), folder, "child"])
