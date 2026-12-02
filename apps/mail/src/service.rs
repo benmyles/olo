@@ -345,16 +345,26 @@ mod tests {
         }
         std::thread::sleep(Duration::from_millis(400));
         assert_eq!(heard.load(std::sync::atomic::Ordering::SeqCst), 0, "asking woke the store's watchers");
-        // (The service gone: asked again, still quiet.)
+        // (The service gone: asked again, still quiet. Its lock was open
+        // to write, so letting go of it is a change the watch does hear:
+        // waited for, however busy the computer, before the count begins
+        // again. A fixed 100 ms wasn't enough with 49 of 64 cores busy,
+        // and the release's suite failed on it, 2026-12-02.)
         drop(lock);
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while heard.load(std::sync::atomic::Ordering::SeqCst) == 0 && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(10));
+        }
         std::thread::sleep(Duration::from_millis(100));
         heard.store(0, std::sync::atomic::Ordering::SeqCst);
         for _ in 0..20 {
             assert!(!running(&store));
         }
         std::thread::sleep(Duration::from_millis(400));
+        // (Counted before the folder is removed, which the watch hears too.)
+        let after = heard.load(std::sync::atomic::Ordering::SeqCst);
         let _ = std::fs::remove_dir_all(&dir);
-        assert_eq!(heard.load(std::sync::atomic::Ordering::SeqCst), 0, "asking woke the store's watchers, the service gone");
+        assert_eq!(after, 0, "asking woke the store's watchers, the service gone");
     }
 
     /// A snooze made (written by the window) wakes the service at once,
