@@ -5,9 +5,24 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+[features]
+default = ["desktop"]
+# Desktop build pulls in Olo's desktop Google accounts & keyring helpers.
+desktop = ["olo-google/desktop"]
+# Headless backup service for Rex hosts (`src/bin/olo-diskbackup-host.rs`):
+# compiled statically for musl with no desktop dependencies.
+host-bin = ["dep:olo-xdg", "dep:tracing-subscriber"]
+
+[[bin]]
+name = "olo-diskbackup-host"
+path = "src/bin/olo-diskbackup-host.rs"
+required-features = ["host-bin"]
+
 [dependencies]
 olo-net.workspace = true
-olo-google.workspace = true
+olo-google = { workspace = true, default-features = false }
+olo-protocol.workspace = true
+olo-xdg = { workspace = true, optional = true }
 serde.workspace = true
 ciborium = "0.2"
 zstd = "0.14"
@@ -21,6 +36,7 @@ globset = "0.4"
 libc = "0.2"
 serde_json.workspace = true
 tracing.workspace = true
+tracing-subscriber = { workspace = true, optional = true }
 base64 = "0.22"
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs"] }
 ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "platform-verifier"] }

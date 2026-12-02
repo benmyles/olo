@@ -26,6 +26,9 @@ pub struct Carries {
     pub helper: bool,
     /// The Token Pool's program for hosts.
     pub pool: bool,
+    /// DiskBackup's program for hosts (`olo-diskbackup-host`).
+    #[serde(default)]
+    pub backup: bool,
 }
 
 /// A moment of this program's clock as another program can take it: the
@@ -253,6 +256,91 @@ impl PoolStands {
     }
 }
 
+/// How a host's direct-to-cloud backup service stands, as last probed over SSH.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct BackupStands {
+    /// `olo-diskbackup-host` is installed in `~/.local/share/olo/backup/`.
+    pub installed: bool,
+    /// `olo-backup.service` answers on its socket.
+    pub running: bool,
+    /// Installed binary hash matches the build this Olo carries.
+    pub current: bool,
+    /// Installed binary speaks `olo_diskbackup::host::VERSION`.
+    pub speaks: bool,
+    /// Compact probe summary (target, enabled, doing, last_ok, error, progress).
+    pub status: Option<olo_diskbackup::host::ProbeStatus>,
+}
+
+impl BackupStands {
+    pub fn behind(&self, carried: bool) -> bool {
+        self.installed && carried && !(self.current && self.speaks)
+    }
+
+    /// Active for the bottom-right Backup indicator: service running, target set,
+    /// and backups enabled (not paused).
+    pub fn active(&self) -> bool {
+        self.running && self.status.as_ref().is_some_and(|s| s.enabled && s.target != olo_protocol::diskbackup::Target::None)
+    }
+}
+
+/// Live data shown on a far host's Backups tab in Preferences ▸ Olo Rex Client.
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct HostBackupPage {
+    /// Full live snapshot from `olo-diskbackup-host watch` (when running & speaking).
+    pub view: Option<olo_diskbackup::host::View>,
+    /// Last destination reachability & storage quota check (`Ask::LookAt`).
+    pub where_: Option<Result<olo_diskbackup_ui::Where, String>>,
+    /// Connected Google accounts on this desktop allowed for Google Drive backups.
+    pub drive_choices: olo_diskbackup_ui::DriveChoices,
+    /// True while installing, connecting Drive, updating, disconnecting, or removing.
+    pub busy: bool,
+    /// Latest status or error note (`(message, is_error)`).
+    pub note: Option<(String, bool)>,
+}
+
+/// Pending confirmation when chosen files to restore already exist on the Rex host.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct RestoreConfirm {
+    pub snapshot_id: String,
+    pub snapshot_time: i64,
+    pub existing: Vec<String>,
+    pub replace_pairs: Vec<(String, String)>,
+    pub keep_both_pairs: Vec<(String, String)>,
+}
+
+/// Live state of a far host's Restore window (served via `olo_rex_manage::Page::BackupRestore`).
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct HostBackupRestorePage {
+    pub host_key: String,
+    pub host_name: String,
+    pub home: String,
+    pub snapshots: Vec<olo_protocol::diskbackup::SnapshotInfo>,
+    pub selected_snapshot: Option<String>,
+    pub dir: String,
+    pub entries: Vec<olo_diskbackup_ui::RestoreEntry>,
+    pub loading: bool,
+    pub status: (String, bool),
+    pub restoring: bool,
+    pub confirm_replace: Option<RestoreConfirm>,
+}
+
+/// Actions sent from Preferences' Host Restore window to Olo Rex Client.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(tag = "do", rename_all = "snake_case")]
+pub enum BackupRestoreDo {
+    SelectSnapshot { id: String },
+    ListDir { path: String },
+    Up,
+    RestoreHere { names: Vec<String> },
+    RestoreTo { names: Vec<String>, dest_dir: String },
+    ConfirmRestore { keep_both: bool },
+    CancelConfirm,
+    Stop,
+}
+
 /// One of a host's screens, as its `olo-screen list` has it.
 #[derive(Clone, Debug, PartialEq, Default, serde::Serialize, serde::Deserialize)]
 pub struct ScreenRow {
@@ -414,6 +502,10 @@ pub struct HostStands {
     /// last asked (`pool::probe`), or why it couldn't be asked; none: not
     /// asked yet.
     pub pool: Option<Result<PoolStands, String>>,
+    /// How its direct-to-cloud backup service stands (`backup::probe`), or why
+    /// it couldn't be asked; none: not asked yet.
+    #[serde(default)]
+    pub backup: Option<Result<BackupStands, String>>,
     /// Its Rex server's version, as it said when it connected.
     pub version: Option<String>,
     /// Newer Rex server package known for this host (from the Server
@@ -506,6 +598,9 @@ impl Shown {
 /// The Tweaks tab's place among the window's tabs: the machine's own
 /// settings, changed as root (`server::for_tweaks`).
 pub const TWEAKS: usize = 4;
+/// The Backups tab's place among the window's tabs: direct-to-cloud backups
+/// running on the host (`olo-diskbackup-host`).
+pub const BACKUPS: usize = 5;
 
 /// Where the window stands.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -677,10 +772,14 @@ pub struct HostPage {
     /// The machine's own settings (the Tweaks tab), as root last found
     /// them, where they have been asked for.
     pub tweaks: Option<Managed>,
+    /// Live state for the Backups tab (settings, progress, snapshots, Drive
+    /// quota, and connected Google accounts).
+    #[serde(default)]
+    pub backup_page: Option<HostBackupPage>,
 }
 
 /// The Host window's tab called `name` (`rex`, `olo`, `files`,
-/// `screens`, `tweaks`, or its words, any case): `host.manage:KEY:TAB`.
+/// `screens`, `tweaks`, `backups`, or its words, any case): `host.manage:KEY:TAB`.
 pub fn tab_named(name: &str) -> Option<usize> {
     match name.trim().to_ascii_lowercase().as_str() {
         "rex" => Some(0),
@@ -688,6 +787,7 @@ pub fn tab_named(name: &str) -> Option<usize> {
         "files" => Some(2),
         "screens" | "agent screens" => Some(3),
         "tweaks" => Some(TWEAKS),
+        "backups" | "backup" => Some(BACKUPS),
         _ => None,
     }
 }

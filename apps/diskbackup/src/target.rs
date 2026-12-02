@@ -140,13 +140,7 @@ pub fn drive_folder_moved(account: &str, folder: &str) -> Option<String> {
 }
 
 /// Where backups go, as it is now (`look_at`).
-#[derive(Debug, Clone, PartialEq)]
-pub enum Where {
-    /// A folder: its disk's free space and size, bytes.
-    Disk { free: u64, total: u64 },
-    /// Google Drive, connected: whose (as Google says), and its space.
-    Drive(olo_diskbackup::drive::About),
-}
+pub use olo_diskbackup::host::Where;
 
 /// `t` looked at: a folder's disk, or Google asked whose Drive it is (the
 /// sign-in checked). Blocks: a share gone away, Google slow to answer.

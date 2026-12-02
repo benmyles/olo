@@ -19,11 +19,11 @@ use std::{rc::Rc, sync::Arc};
 
 use olo_kit::{
     Bounds, Child, Element, IntoElement as _, ParentElement as _, SharedString, Styled as _, canvas, div, metrics as m, point, px, size, style, theme,
-    widgets::{BBox, Button, CheckBox, Column, ColumnListView, EmptyState, LIGHT, ListModel, MenuField, StringView, TextControl, TextField, light},
+    widgets::{BBox, Button, CheckBox, Column, ColumnListView, EmptyState, LIGHT, ListModel, MenuField, StringView, TextControl, TextField, TextFieldEvent, light},
     words,
 };
 use olo_rex_manage::{Do, Page as Live, PortKind, PortRow, Step, Tailscale};
-use olo_rex_panels::host_panel::{self, HostDo, Lead, ScreenLine};
+use olo_rex_panels::host_panel::{self, BackupPanelState, HostDo, Lead, ScreenLine};
 
 use crate::{
     PanelView,
@@ -61,6 +61,13 @@ pub struct Kept {
     /// waited for.
     phase: f32,
     tick: Option<olo_kit::TimerId>,
+    /// Local UI state for the host's Backups tab (reusing `olo-diskbackup-ui`).
+    pub backup_sub_tab: usize,
+    pub backup_drive_account: usize,
+    backup_list: ListModel,
+    backup_patterns: Option<Child<TextField>>,
+    backup_add_path: Option<Child<TextField>>,
+    backup_patterns_synced: (String, Vec<String>),
 }
 
 impl Default for Kept {
@@ -79,6 +86,12 @@ impl Default for Kept {
             host_screen: None,
             phase: 0.0,
             tick: None,
+            backup_sub_tab: 0,
+            backup_drive_account: 0,
+            backup_list: ListModel::new(true),
+            backup_patterns: None,
+            backup_add_path: None,
+            backup_patterns_synced: (String::new(), Vec::new()),
         }
     }
 }
@@ -324,7 +337,87 @@ pub fn host_page(ui: &mut Ui, st: &mut State, far: bool, settings: Vec<Element>)
     });
     let (lines, list, for_list) = (st.live.host_lines.clone(), st.live.host_screens.clone(), asked.clone());
     let screens = host_panel::screens_section(ui.cx, &list, &lines, &page.stands, &page.shown, page.live, move |what, cx| for_list(what, cx), chose);
-    host_panel::render_host_panel(&page.stands, &page.shown, page.managed, screens, page.tweaks.as_ref(), st.live.phase, lead(st.live.own_tab), move |what, cx| asked(what, cx))
+
+    // Lazily initialize Backups tab text inputs and keep custom exclude patterns
+    // in sync when switching hosts or receiving an updated settings snapshot.
+    if st.live.backup_patterns.is_none() {
+        let f = olo_kit::widgets::text_field(ui.cx, |f| f.name("Also leave out").hint("*.tmp, ~/scratch, **/cache"));
+        ui.cx.subscribe(&f, |v: &mut PanelView, e: &TextFieldEvent, cx| {
+            if matches!(e, TextFieldEvent::Changed)
+                && let panel::State::Rex(st) = &mut v.state
+                && let Some(field) = &st.live.backup_patterns
+            {
+                let patterns: Vec<String> = field.read(cx).text().split(',').map(str::trim).filter(|p| !p.is_empty()).map(str::to_owned).collect();
+                let key = key_of(&st.selected).to_owned();
+                if st.live.backup_patterns_synced != (key.clone(), patterns.clone()) {
+                    st.live.backup_patterns_synced = (key, patterns.clone());
+                    rex_live::host_do(&HostDo::Backup(olo_diskbackup_ui::BackupAct::SetExcludes { patterns }));
+                }
+            }
+        });
+        st.live.backup_patterns = Some(f);
+    }
+    if st.live.backup_add_path.is_none() {
+        let f = olo_kit::widgets::text_field(ui.cx, |f| f.name("Folder path").hint("~/projects or /etc"));
+        ui.cx.subscribe(&f, |v: &mut PanelView, e: &TextFieldEvent, cx| match e {
+            TextFieldEvent::Changed => cx.notify(),
+            TextFieldEvent::Entered => {
+                if let panel::State::Rex(st) = &mut v.state
+                    && let Some(field) = &st.live.backup_add_path
+                {
+                    let path = field.read(cx).text().trim().to_owned();
+                    if !path.is_empty() {
+                        field.update(cx, |f, cx| f.set_text(String::new(), cx));
+                        rex_live::host_do(&HostDo::Backup(olo_diskbackup_ui::BackupAct::AddPath { path }));
+                        cx.notify();
+                    }
+                }
+            }
+            TextFieldEvent::Typed(_) => {}
+        });
+        st.live.backup_add_path = Some(f);
+    }
+    if let Some(view) = page.backup_page.as_ref().and_then(|bp| bp.view.as_ref()) {
+        let desired = (key.clone(), view.settings.excludes.clone());
+        if st.live.backup_patterns_synced != desired {
+            st.live.backup_patterns_synced = desired;
+            if let Some(field) = &st.live.backup_patterns {
+                let text = view.settings.excludes.join(", ");
+                field.update(ui.cx, |f, cx| f.set_text(text, cx));
+            }
+        }
+    }
+    let on_backup_sub: host_panel::OnIndex = Rc::new(ui.on_view(|v: &mut PanelView, i: &usize, cx| {
+        if let panel::State::Rex(st) = &mut v.state {
+            st.live.backup_sub_tab = *i;
+            cx.notify();
+        }
+    }));
+    let on_backup_acct: host_panel::OnIndex = Rc::new(ui.on_view(|v: &mut PanelView, i: &usize, cx| {
+        if let panel::State::Rex(st) = &mut v.state {
+            st.live.backup_drive_account = *i;
+            cx.notify();
+        }
+    }));
+    let on_backup_sel: host_panel::OnUnit = Rc::new(ui.on_view(|_: &mut PanelView, _: &(), cx| cx.notify()));
+    let for_backups = asked.clone();
+    let backups = if let (Some(patterns), Some(add_path)) = (&st.live.backup_patterns, &st.live.backup_add_path) {
+        let backup_ui = BackupPanelState {
+            sub_tab: st.live.backup_sub_tab,
+            drive_account: st.live.backup_drive_account,
+            backups_list: &st.live.backup_list,
+            patterns,
+            add_path,
+            on_sub_tab: on_backup_sub,
+            on_drive_account: on_backup_acct,
+            on_select_backup: on_backup_sel,
+        };
+        Some(host_panel::backups_section(ui.cx, &page.stands, page.backup_page.as_ref(), &backup_ui, move |what, cx| for_backups(what, cx)))
+    } else {
+        None
+    };
+
+    host_panel::render_host_panel(&page.stands, &page.shown, page.managed, screens, page.tweaks.as_ref(), backups, st.live.phase, lead(st.live.own_tab), move |what, cx| asked(what, cx))
 }
 
 /// What a button of a host's page asks: what is this window's own to do
@@ -365,6 +458,106 @@ fn host_do(v: &mut PanelView, what: &HostDo, cx: &mut olo_kit::Cx<PanelView>) {
                     rex_live::host_do(&HostDo::StopKept(there.clone(), false));
                 }
             });
+        }
+        HostDo::Backup(act) => {
+            use olo_diskbackup_ui::{BackupAct, words as db_words};
+            match act {
+                BackupAct::OpenIntegrations => {
+                    crate::prefs().handle_args(&["integrations".to_owned()]);
+                }
+                BackupAct::OpenRestore => crate::rex_windows::open_backup_restore(&key),
+                BackupAct::ShowTarget => {
+                    if let Of::Said(page) = rex_live::host(&key)
+                        && let Some(olo_protocol::diskbackup::Target::GoogleDrive { folder, .. }) = page.backup_page.as_ref().and_then(|bp| bp.view.as_ref()).map(|v| &v.settings.target)
+                    {
+                        let _ = olo_xdg::open::open(&olo_xdg::open::Target::Url(format!("https://drive.google.com/drive/folders/{folder}")));
+                    } else {
+                        rex_live::host_do(what);
+                    }
+                }
+                BackupAct::AddPath { .. } => {
+                    if let Some(field) = &st.live.backup_add_path {
+                        field.update(cx, |f, cx| f.set_text(String::new(), cx));
+                    }
+                    rex_live::host_do(what);
+                }
+                BackupAct::AskDelete { snapshots, unfinished } => {
+                    let sent = match rex_live::host(&key) {
+                        Of::Said(page) => page.backup_page.as_ref().and_then(|bp| bp.view.as_ref()).and_then(|v| v.state.unfinished.as_ref()).map_or(0, |u| u.sent),
+                        _ => 0,
+                    };
+                    let msg = db_words::delete_confirm_message(snapshots.len(), *unfinished, sent);
+                    let (snaps, unfin) = (snapshots.clone(), *unfinished);
+                    let _ = olo_kit::widgets::open_alert(cx, "Delete Backups", "diskbackup", &msg, &["Cancel", "Delete"], move |choice, _| {
+                        if *choice == Some(1) {
+                            rex_live::host_do(&HostDo::Backup(BackupAct::Delete { snapshots: snaps.clone(), unfinished: unfin }));
+                        }
+                    });
+                }
+                BackupAct::AskValidateFull { snapshots } => {
+                    let (size_bytes, target) = match rex_live::host(&key) {
+                        Of::Said(page) => {
+                            page.backup_page.as_ref().and_then(|bp| bp.view.as_ref()).map(|v| (v.state.size, v.settings.target.clone())).unwrap_or((None, olo_protocol::diskbackup::Target::None))
+                        }
+                        _ => (None, olo_protocol::diskbackup::Target::None),
+                    };
+                    let msg = db_words::validate_full_confirm_message(snapshots.len(), size_bytes, &target);
+                    let snaps = snapshots.clone();
+                    let _ = olo_kit::widgets::open_alert(cx, "Validate Fully", "diskbackup", &msg, &["Cancel", "Validate Fully"], move |choice, _| {
+                        if *choice == Some(1) {
+                            rex_live::host_do(&HostDo::Backup(BackupAct::Validate { snapshots: snaps.clone(), full: true }));
+                        }
+                    });
+                }
+                BackupAct::AskEraseAll => {
+                    let (target, automatic) = match rex_live::host(&key) {
+                        Of::Said(page) => page
+                            .backup_page
+                            .as_ref()
+                            .and_then(|bp| bp.view.as_ref())
+                            .map(|v| (v.settings.target.clone(), v.settings.automatic))
+                            .unwrap_or((olo_protocol::diskbackup::Target::None, true)),
+                        _ => (olo_protocol::diskbackup::Target::None, true),
+                    };
+                    let msg = db_words::erase_all_confirm_message(&target, automatic);
+                    let _ = olo_kit::widgets::open_alert(cx, "Erase All Backups", "diskbackup", &msg, &["Cancel", "Erase All"], move |choice, _| {
+                        if *choice == Some(1) {
+                            rex_live::host_do(&HostDo::Backup(BackupAct::EraseAll));
+                        }
+                    });
+                }
+                BackupAct::AskDisconnectDrive => {
+                    let (account, host_name) = match rex_live::host(&key) {
+                        Of::Said(page) => (
+                            match page.backup_page.as_ref().and_then(|bp| bp.view.as_ref()).map(|v| &v.settings.target) {
+                                Some(olo_protocol::diskbackup::Target::GoogleDrive { account, .. }) => account.clone(),
+                                _ => String::new(),
+                            },
+                            Some(page.shown.name.clone()),
+                        ),
+                        _ => (String::new(), None),
+                    };
+                    let msg = db_words::disconnect_confirm_message(&account, host_name.as_deref());
+                    let _ = olo_kit::widgets::open_alert(cx, "Disconnect Google Drive", "diskbackup", &msg, &["Cancel", "Disconnect"], move |choice, _| {
+                        if *choice == Some(1) {
+                            rex_live::host_do(&HostDo::Backup(BackupAct::DisconnectDrive));
+                        }
+                    });
+                }
+                BackupAct::AskRemoveService => {
+                    let name = match rex_live::host(&key) {
+                        Of::Said(page) => page.shown.name.clone(),
+                        _ => key.clone(),
+                    };
+                    let msg = olo_kit::tr!("Remove the backup service and its credentials from {}? Backups already in Google Drive will not be deleted.", name);
+                    let _ = olo_kit::widgets::open_alert(cx, "Remove Backup Service", "diskbackup", &msg, &["Cancel", "Remove"], move |choice, _| {
+                        if *choice == Some(1) {
+                            rex_live::host_do(&HostDo::Backup(BackupAct::RemoveService));
+                        }
+                    });
+                }
+                _ => rex_live::host_do(what),
+            }
         }
         what => rex_live::host_do(what),
     }

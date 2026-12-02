@@ -78,7 +78,9 @@ pub struct SignedIn {
     pub scopes: Vec<String>,
 }
 
+#[cfg(feature = "desktop")]
 pub mod accounts;
+#[cfg(feature = "desktop")]
 pub mod setup;
 
 /// An HTTP agent for Google, calling itself `name` ("Olo DiskBackup"):

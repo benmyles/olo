@@ -6,6 +6,24 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-02
 
+### Rex bottom-right Backup indicator
+
+*23:33* — Added pixel-grid Mark::Backup indicator beside the host status icons in Olo Rex Client's status bar; clicking opens the host's Backups tab in Preferences.
+
+![Rex bottom-right Backup indicator](2026-12-02/233306-rex-bottom-right-backup-indicator.png)
+
+### Rex Host Restore window
+
+*23:33* — Browse snapshots and restore files directly on a remote Rex host from cloud backups using the shared olo-diskbackup-ui restore view.
+
+![Rex Host Restore window](2026-12-02/233306-rex-host-restore-window.png)
+
+### Rex Host Backups tab
+
+*23:33* — Self-contained Backups tab in Preferences -> Olo Rex Client -> Hosts reusing the shared olo-diskbackup-ui crate, backed by the host-direct olo-diskbackup-host service.
+
+![Rex Host Backups tab](2026-12-02/233305-rex-host-backups-tab.png)
+
 ### Preferences: Rex Add Host setup in German
 
 *20:31* — PREFS-REX-DE: German host page and Add Host setup dialogs fit 1280x800 with 0 layout lint findings.

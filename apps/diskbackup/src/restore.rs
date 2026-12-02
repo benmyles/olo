@@ -1,11 +1,9 @@
-//! Restore (File ▸ Restore…, Browse Backups…): the snapshots, newest
-//! first; a snapshot's folders browsed, as they were then; what's chosen
-//! put back where it was (Replace or Keep Both, asked if something's there
-//! now) or into a folder chosen. Opening the backup, reading a folder and
-//! putting back each run on a worker, the last with its progress and Stop.
+//! Restore (File ▸ Restore…, Browse Backups…): desktop wrapper around the
+//! shared [`olo_diskbackup_ui::restore`] layout.
 
 use std::{
     path::{Path, PathBuf},
+    rc::Rc,
     sync::{
         Arc, RwLock,
         atomic::{AtomicBool, Ordering::Relaxed},
@@ -13,15 +11,20 @@ use std::{
 };
 
 use olo_diskbackup::{Id, Kind, Node, Progress, Repo, Snapshot, restore::find};
+use olo_diskbackup_ui::{
+    RestoreEntry,
+    restore::{RestoreSnapshot, RestoreUiAct, render_restore},
+};
 use olo_kit::{
-    ClickEvent, Cx, Element, ParentElement as _, Styled as _, View, div,
+    Cx, Element, View,
     file_panel::{self, FilePanel, PanelResult},
-    metrics as m, px, style, theme,
-    widgets::{Button, Column, ColumnListView, ListModel, StringView, open_alert},
+    widgets::{ListModel, open_alert},
 };
 use olo_protocol::diskbackup::Settings;
 
 use crate::target;
+
+pub(crate) use olo_diskbackup_ui::words::{beside, restore_size as size, when, when_said};
 
 /// The backup open, for the window and its workers.
 type Shared = Arc<RwLock<Repo>>;
@@ -29,88 +32,32 @@ type Shared = Arc<RwLock<Repo>>;
 /// What a worker tells the Restore window.
 pub enum Done {
     Opened(Result<(Shared, Vec<(Id, Snapshot)>), String>),
-    /// A folder's entries (for the listing numbered so).
     Listed(u64, Result<Vec<Node>, String>),
     Progress(u64, u64, String),
     Restored(Result<String, String>),
-    /// Put each (where it was in the snapshot, where it goes) back: the
-    /// person said where.
     Run(Vec<(PathBuf, PathBuf)>),
+    Ui(RestoreUiAct),
 }
 
 pub struct RestoreWindow {
-    /// (Its index read again if the backup was tidied since: `retrying`.)
     repo: Option<Arc<RwLock<Repo>>>,
-    /// Newest first.
     snapshots: Vec<(Id, Snapshot)>,
     snap: Option<usize>,
-    /// The folder shown, as it was backed up ("/home/ben").
     dir: PathBuf,
     nodes: Vec<Node>,
     listing: u64,
     snaps: ListModel,
     files: ListModel,
-    /// What to say (and whether it's an error).
     status: (String, bool),
-    /// Putting back: its Stop.
     restoring: Option<Arc<AtomicBool>>,
-}
-
-/// "Today 14:05", "Tue 14:05", "7 Nov 2026 14:05".
-pub(crate) fn when(t: i64) -> String {
-    use chrono::{Local, TimeZone};
-    let Some(at) = Local.timestamp_opt(t, 0).single() else { return String::new() };
-    let today = Local::now().date_naive();
-    let days = (today - at.date_naive()).num_days();
-    match days {
-        0 => olo_kit::tr!("Today {}", at.format("%H:%M")),
-        1 => olo_kit::tr!("Yesterday {}", at.format("%H:%M")),
-        2..=6 => at.format("%a %H:%M").to_string(),
-        _ => at.format("%-d %b %Y %H:%M").to_string(),
-    }
-}
-
-/// `when`, in a sentence: "today at 14:05", "yesterday at 14:05", "on
-/// Tue at 14:05", "on 7 Nov 2026 at 14:05".
-pub(crate) fn when_said(t: i64) -> String {
-    use chrono::{Local, TimeZone};
-    let Some(at) = Local.timestamp_opt(t, 0).single() else { return String::new() };
-    let time = at.format("%H:%M");
-    match (Local::now().date_naive() - at.date_naive()).num_days() {
-        0 => olo_kit::tr!("today at {}", time),
-        1 => olo_kit::tr!("yesterday at {}", time),
-        2..=6 => olo_kit::tr!("on {} at {}", at.format("%a"), time),
-        _ => olo_kit::tr!("on {} at {}", at.format("%-d %b %Y"), time),
-    }
-}
-
-pub(crate) fn size(b: u64) -> String {
-    match b {
-        0..1000 => format!("{b} bytes"),
-        1000..1_000_000 => format!("{} KB", b.div_ceil(1000)),
-        1_000_000..1_000_000_000 => format!("{:.1} MB", b as f64 / 1e6),
-        _ => format!("{:.2} GB", b as f64 / 1e9),
-    }
 }
 
 fn name_of(n: &Node) -> String {
     n.name_str().into_owned()
 }
 
-/// `name` as "name (from 7 Nov 2026 14.05).ext", beside what's there now
-/// (a date, not "Today": it stays true).
-pub(crate) fn beside(name: &str, time: i64) -> String {
-    use chrono::{Local, TimeZone};
-    let stamp = Local.timestamp_opt(time, 0).single().map(|t| t.format("%-d %b %Y %H.%M").to_string()).unwrap_or_default();
-    match name.rsplit_once('.') {
-        Some((stem, ext)) if !stem.is_empty() => format!("{stem} (from {stamp}).{ext}"),
-        _ => format!("{name} (from {stamp})"),
-    }
-}
-
 impl RestoreWindow {
     pub fn new(cx: &mut Cx<Self>) -> RestoreWindow {
-        // The backup opened, its index read and its snapshots listed.
         cx.work(
             || -> Result<_, String> {
                 let s = Settings::load();
@@ -145,13 +92,10 @@ impl RestoreWindow {
             state.selected = [i].into();
             state.cursor = Some(i);
         }
-        // Where the home folder was, if it was backed up; else the top.
         let dir = self.dir.clone();
         self.show(dir, cx);
     }
 
-    /// Show folder `dir` of the chosen snapshot (its entries read on a
-    /// worker; the top if it isn't there).
     fn show(&mut self, dir: PathBuf, cx: &mut Cx<Self>) {
         let (Some(repo), Some((_, snap))) = (self.repo.clone(), self.snap.and_then(|i| self.snapshots.get(i)).cloned()) else { return };
         self.listing += 1;
@@ -194,13 +138,10 @@ impl RestoreWindow {
         }
     }
 
-    /// The entries chosen.
     fn chosen(&self) -> Vec<Node> {
         self.files.state().selected.iter().filter_map(|&i| self.nodes.get(i).cloned()).collect()
     }
 
-    /// Put the chosen back where they were: asked first if anything is
-    /// there now (Replace, or Keep Both: beside it, named with its time).
     fn restore_here(&mut self, cx: &mut Cx<Self>) {
         let chosen = self.chosen();
         let Some((_, snap)) = self.snap.and_then(|i| self.snapshots.get(i)).cloned() else { return };
@@ -237,14 +178,12 @@ impl RestoreWindow {
         });
     }
 
-    /// Put the chosen into a folder chosen.
     fn restore_to(&mut self, cx: &mut Cx<Self>) {
         let chosen = self.chosen();
         if chosen.is_empty() {
             return;
         }
         let dir = self.dir.clone();
-        // (The panel answers on its own looper: it tells this window.)
         let tell = cx.messenger();
         file_panel::show("Restore To", FilePanel::folder(target::home()), move |a| {
             if let PanelResult::Chosen(to) = a.result {
@@ -253,8 +192,6 @@ impl RestoreWindow {
         });
     }
 
-    /// Put each (where it was in the snapshot, where it goes) back, on a
-    /// worker; its progress said every quarter second.
     fn run(&mut self, pairs: Vec<(PathBuf, PathBuf)>, cx: &mut Cx<Self>) {
         let (Some(repo), Some((_, snap))) = (self.repo.clone(), self.snap.and_then(|i| self.snapshots.get(i)).cloned()) else { return };
         let cancel = Arc::new(AtomicBool::new(false));
@@ -273,8 +210,6 @@ impl RestoreWindow {
                         proxy.send(Done::Progress(progress.files.load(Relaxed), progress.bytes.load(Relaxed), current));
                     }
                 });
-                // Held while it restores: nobody tidies meanwhile (one
-                // under way is waited for), and the index as it is now.
                 let r = (|| {
                     let lock = {
                         let repo = repo.read().map_err(|_| olo_diskbackup::Error::Cancelled)?;
@@ -324,7 +259,7 @@ impl View for RestoreWindow {
                     self.choose_snapshot(0, cx);
                 }
             }
-            Done::Opened(Err(e)) => self.status = (olo_kit::tr!("The backup can’t be opened: {}.", olo_kit::words::of_said(&e.to_string())), true),
+            Done::Opened(Err(e)) => self.status = (olo_kit::tr!("The backup can’t be opened: {}.", olo_kit::words::of_said(&e)), true),
             Done::Listed(n, r) if n == self.listing => match r {
                 Ok(nodes) => {
                     self.nodes = nodes;
@@ -339,7 +274,7 @@ impl View for RestoreWindow {
             Done::Progress(files, bytes, current) => {
                 if self.restoring.is_some() {
                     let shown = current.replace(&target::home().display().to_string(), "~");
-                    self.status = (olo_kit::tr!("Restoring: {}, {} so far. {}", olo_kit::words::count(files as u64, "1 file", "{n} files"), size(bytes), shown), false);
+                    self.status = (olo_kit::tr!("Restoring: {}, {} so far. {}", olo_kit::words::count(files, "1 file", "{n} files"), size(bytes), shown), false);
                 }
             }
             Done::Run(pairs) => return self.run(pairs, cx),
@@ -350,90 +285,47 @@ impl View for RestoreWindow {
                     Err(e) => (e, true),
                 };
             }
+            Done::Ui(act) => match act {
+                RestoreUiAct::SelectSnapshot(i) if self.snap != Some(i) => return self.choose_snapshot(i, cx),
+                RestoreUiAct::SelectSnapshot(_) => {}
+                RestoreUiAct::OpenDir(row) => return self.open_row(row, cx),
+                RestoreUiAct::Up => return self.up(cx),
+                RestoreUiAct::RestoreHere => return self.restore_here(cx),
+                RestoreUiAct::RestoreTo => return self.restore_to(cx),
+                RestoreUiAct::Stop => {
+                    if let Some(c) = &self.restoring {
+                        c.store(true, Relaxed);
+                    }
+                }
+            },
         }
         cx.invalidate();
     }
 
     fn body(&mut self, cx: &mut Cx<Self>) -> Element {
-        let p = theme::palette();
-        // ---- the snapshots.
-        let snaps = ColumnListView::new(cx, "snapshots", &self.snaps, vec![Column::new("Backed Up", 130.0), Column::new("What", 150.0)], self.snapshots.len(), |w: &RestoreWindow, cell, g| {
-            let Some((_, s)) = w.snapshots.get(cell.row) else { return };
-            match cell.column {
-                0 => cell.text(g, when(s.time)),
-                _ => cell.text(g, format!("{} files, {} new", s.summary.files, size(s.summary.new_bytes))),
-            }
-        })
-        .on_select(cx.listener(|w: &mut RestoreWindow, _: &(), cx| {
-            let i = w.snaps.state().cursor;
-            if let Some(i) = i
-                && w.snap != Some(i)
-            {
-                w.choose_snapshot(i, cx);
-            }
-        }));
-        // ---- the snapshot's folder.
-        let files = ColumnListView::new(
+        let snaps: Rc<Vec<RestoreSnapshot>> =
+            Rc::new(self.snapshots.iter().map(|(id, s)| RestoreSnapshot { id: id.hex(), time: s.time, files: s.summary.files, new_bytes: s.summary.new_bytes }).collect());
+        let entries: Rc<Vec<RestoreEntry>> = Rc::new(self.nodes.iter().map(|n| RestoreEntry { name: name_of(n), is_dir: n.kind == Kind::Dir, size: n.size, mtime: n.mtime }).collect());
+        let dir = self.dir.display().to_string();
+        let home = target::home().display().to_string();
+        render_restore(
             cx,
-            "files",
+            &self.snaps,
             &self.files,
-            vec![Column::new("Name", 260.0), Column::new("Size", 90.0).right(), Column::new("Modified", 150.0)],
-            self.nodes.len(),
-            |w: &RestoreWindow, cell, g| {
-                let Some(n) = w.nodes.get(cell.row) else { return };
-                match cell.column {
-                    0 => cell.icon_text(g, if n.kind == Kind::Dir { "folder" } else { "document" }, "document", name_of(n)),
-                    1 => cell.text(g, if n.kind == Kind::File { size(n.size) } else { String::new() }),
-                    _ => cell.text(g, when(n.mtime / 1_000_000_000)),
-                }
-            },
+            snaps,
+            entries,
+            &dir,
+            &home,
+            self.dir.parent().is_some() && self.repo.is_some(),
+            &self.status,
+            self.restoring.is_some(),
+            None,
+            cx.listener(|_: &mut RestoreWindow, _: &(), cx| cx.invalidate()),
+            cx.msg_with(|act: &RestoreUiAct| Done::Ui(act.clone())),
         )
-        // (What's chosen says whether Restore can be pressed.)
-        .on_select(cx.listener(|_: &mut RestoreWindow, _: &(), cx| cx.invalidate()))
-        .on_open(cx.listener(|w: &mut RestoreWindow, row: &usize, cx| w.open_row(*row, cx)));
-        let path = self.dir.display().to_string().replace(&target::home().display().to_string(), "~");
-        let bar = div()
-            .flex()
-            .flex_row()
-            .items_center()
-            .gap(px(m::SPACING))
-            .child(Button::new("Up").enabled(self.dir.parent().is_some() && self.repo.is_some()).on_click(cx.listener(|w: &mut RestoreWindow, _: &ClickEvent, cx| w.up(cx))))
-            .child(div().flex_1().min_w_0().child(StringView::new(path)));
-        let any = !self.files.state().selected.is_empty() && self.restoring.is_none();
-        // What's going on, a line of its own (it can be long), then the
-        // buttons at the right.
-        let (text, error) = self.status.clone();
-        let status = StringView::new(if text.is_empty() { " ".to_owned() } else { text }).wrap(true).color(if error { style::c(p.failure) } else { style::disabled_text(&p) });
-        let mut buttons = div().flex().flex_row().items_center().justify_end().gap(px(m::SPACING));
-        if let Some(stop) = self.restoring.clone() {
-            buttons = buttons.child(Button::new("Stop").on_click(move |_: &ClickEvent, _| stop.store(true, Relaxed)));
-        }
-        buttons = buttons
-            .child(Button::new("Restore To…").enabled(any).on_click(cx.listener(|w: &mut RestoreWindow, _: &ClickEvent, cx| w.restore_to(cx))))
-            .child(Button::new("Restore").enabled(any).on_click(cx.listener(|w: &mut RestoreWindow, _: &ClickEvent, cx| w.restore_here(cx))));
-        // Both lists start level: the snapshots' title on the path's row.
-        let top = div()
-            .flex()
-            .flex_row()
-            .items_center()
-            .gap(px(m::SPACING))
-            .h(px(m::CONTROL_HEIGHT))
-            .child(div().w(px(300.0)).child(StringView::new("Snapshots").bold(true)))
-            .child(div().flex_1().min_w_0().child(bar));
-        div()
-            .size_full()
-            .flex()
-            .flex_col()
-            .gap(px(m::SPACING))
-            .p(px(m::WINDOW_INSET))
-            .child(top)
-            .child(div().flex_1().min_h_0().flex().flex_row().gap(px(m::SPACING)).child(div().w(px(300.0)).h_full().child(snaps)).child(div().flex_1().min_w_0().h_full().child(files)))
-            .child(status)
-            .child(buttons)
     }
 }
 
-/// The window's options.
 pub fn options() -> olo_kit::WindowOptions {
-    olo_kit::WindowOptions::new("Restore", 920.0, 560.0).min_size(720.0, 380.0).keep_size("restore")
+    olo_diskbackup_ui::restore::options("Restore")
 }

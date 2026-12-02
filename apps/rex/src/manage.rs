@@ -280,6 +280,14 @@ impl Asked {
                 }
                 Err(e) => Err(not_understood(&e)),
             },
+            Do::ShowBackupRestore { host } => crate::backup::show_restore(hub, host.as_deref()).then_some(()).ok_or_else(|| no_host_said(host.as_deref())),
+            Do::BackupRestore(what) => match serde_json::from_value::<olo_rex_panels::records::BackupRestoreDo>(what.clone()) {
+                Ok(what) => {
+                    crate::backup::restore_do(hub, what);
+                    Ok(())
+                }
+                Err(e) => Err(not_understood(&e)),
+            },
         };
         match went {
             Ok(()) => tell(conn, &Tell::Done { id }),
@@ -401,6 +409,7 @@ fn page_now(hub: &Arc<RexHub>, page: Page) -> Tell {
         Page::Repos => Tell::Repos(crate::asks::repos_page(hub)),
         Page::Setup => Tell::Setup(crate::asks::setup_page()),
         Page::Move => Tell::Move(crate::asks::move_page()),
+        Page::BackupRestore => Tell::BackupRestore(crate::backup::restore_page().and_then(|p| serde_json::to_value(p).ok()).unwrap_or_default()),
     }
 }
 
@@ -435,6 +444,7 @@ fn held(page: Page) -> Option<Do> {
         // ended; a step being carried out is let finish.)
         Page::Setup => Do::Setup(serde_json::json!({"do": "back"})),
         Page::Move => Do::ShowMove { host: None },
+        Page::BackupRestore => Do::ShowBackupRestore { host: None },
         Page::Hosts | Page::Ports | Page::Access | Page::Diagnostics | Page::Repos => return None,
     })
 }
@@ -894,6 +904,36 @@ mod tests {
             assert_eq!(mv.source, "far");
             assert!(client.say(&Ask::Show(vec![Page::Hosts])));
             wait("move let go of", &mut || crate::moving::current().is_none());
+
+            // Backup Restore (protocol 4): null until opened, unknown host refused, opens for far host, lets go when unshown.
+            crate::backup::show_restore(&hub, None);
+            assert!(client.say(&Ask::Show(vec![Page::Hosts, Page::BackupRestore])));
+            loop {
+                match next("backup restore null") {
+                    Tell::BackupRestore(v) if v.is_null() => break,
+                    Tell::Done { .. } | Tell::Account(_) | Tell::Carry(_) | Tell::Setup(_) | Tell::Move(_) => {}
+                    other => panic!("backup restore null: {other:?}"),
+                }
+            }
+            assert!(client.say(&Ask::Do { id: 20, what: Do::ShowBackupRestore { host: Some("nobody".into()) } }));
+            let refused = loop {
+                match next("refusal of unknown backup restore host") {
+                    Tell::Done { .. } | Tell::Account(_) | Tell::Carry(_) | Tell::Setup(_) | Tell::Move(_) | Tell::BackupRestore(_) => {}
+                    other => break other,
+                }
+            };
+            assert!(matches!(&refused, Tell::Failed { id: 20, .. }), "{refused:?}");
+            assert!(client.say(&Ask::Do { id: 21, what: Do::ShowBackupRestore { host: Some("far".into()) } }));
+            let br: olo_rex_panels::records::HostBackupRestorePage = loop {
+                match next("backup restore page") {
+                    Tell::BackupRestore(v) if !v.is_null() => break serde_json::from_value(v).expect("backup restore page reads as records"),
+                    Tell::Done { .. } | Tell::Account(_) | Tell::Carry(_) | Tell::Setup(_) | Tell::Move(_) => {}
+                    other => panic!("backup restore page: {other:?}"),
+                }
+            };
+            assert_eq!((br.host_key.as_str(), br.host_name.as_str()), ("far", "Build"));
+            assert!(client.say(&Ask::Show(vec![Page::Hosts])));
+            wait("backup restore let go of", &mut || crate::backup::restore_page().is_none());
         }
 
         // Asked of the host: done there, answered, and the page said as
@@ -903,7 +943,7 @@ mod tests {
         // on their way: not this ask's answer.)
         let answer = loop {
             match next("the answer") {
-                Tell::Host(_) | Tell::Account(_) | Tell::Carry(_) | Tell::Repos(_) | Tell::Setup(_) | Tell::Move(_) => {}
+                Tell::Host(_) | Tell::Account(_) | Tell::Carry(_) | Tell::Repos(_) | Tell::Setup(_) | Tell::Move(_) | Tell::BackupRestore(_) => {}
                 Tell::Done { id, .. } if id != 2 => {}
                 other => break other,
             }

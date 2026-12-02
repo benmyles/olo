@@ -88,6 +88,8 @@ pub enum Mark {
     /// A jar with its lid on and coins in it: a store of something
     /// counted (Token Pool's own icon, in lines).
     Jar,
+    /// A cloud with an upward arrow rising into it: cloud backups on a Rex host.
+    Backup,
 }
 
 type ChooseFn = Rc<dyn Fn(&usize, &mut WindowCx)>;
@@ -658,7 +660,7 @@ pub(crate) fn paint_mark_from(g: &mut Painter, which: Mark, corner: (f32, f32), 
         // a frame as a doorway, its curve grey at 1×; a book of two
         // plain pages as two columns; and at 1.5× the keys were
         // thicker than the keyboard's own outline.)
-        Mark::Keyboard | Mark::Bridge | Mark::Book | Mark::Jar => {
+        Mark::Keyboard | Mark::Bridge | Mark::Book | Mark::Jar | Mark::Backup => {
             let (cols, rows) = mark_lines(which, size, s);
             // (So many lines across and down, from a line's place.)
             let mut cells = |x: i32, y: i32, across: i32, down: i32| {
@@ -790,6 +792,42 @@ pub(crate) fn paint_mark_from(g: &mut Painter, which: Mark, corner: (f32, f32), 
                     cells(2 * coin, rows - 1 - 2 * coin, cols - 4 * coin, coin);
                     cells(3 * coin, rows - 1 - 4 * coin, cols - 6 * coin, coin);
                 }
+                Mark::Backup => {
+                    // A cloud silhouette with an upward backup arrow rising
+                    // cleanly through an open base: whole device lines at
+                    // every scale, centered on `mid = cols / 2`.
+                    let mid = cols / 2;
+                    let dome_r = ((cols as f32 * 0.15).round() as i32).max(2);
+                    let shoulder = ((rows as f32 * 0.28).round() as i32).max(3).min(mid - dome_r - 1);
+                    // Top of dome and stepped sides down to the cloud shoulders.
+                    cells(mid - dome_r, 0, 2 * dome_r + 1, 1);
+                    for k in 1..shoulder {
+                        cells(mid - dome_r - k, k, 1, 1);
+                        cells(mid + dome_r + k, k, 1, 1);
+                    }
+                    // Left & right lobes, vertical walls, rounded bottom corners.
+                    let lobe_end = (mid - dome_r - shoulder + 1).max(1);
+                    cells(1, shoulder, lobe_end, 1);
+                    cells(cols - 1 - lobe_end, shoulder, lobe_end, 1);
+                    cells(0, shoulder + 1, 1, rows - shoulder - 3);
+                    cells(cols - 1, shoulder + 1, 1, rows - shoulder - 3);
+                    cells(1, rows - 2, 1, 1);
+                    cells(cols - 2, rows - 2, 1, 1);
+                    // Open base clear of the arrow stem.
+                    let gap = ((s / line).round() as i32).max(1);
+                    let base_left_end = (mid - gap).max(2);
+                    cells(2, rows - 1, base_left_end - 2, 1);
+                    let base_right_start = (mid + 1 + gap).min(cols - 2);
+                    cells(base_right_start, rows - 1, cols - 2 - base_right_start, 1);
+                    // Upward arrow rising cleanly into the cloud.
+                    let arrow_top = shoulder + ((rows as f32 * 0.12).round() as i32).max(1);
+                    let wings = ((cols as f32 * 0.15).round() as i32).max(2).min(mid - 2);
+                    cells(mid, arrow_top, 1, rows - arrow_top);
+                    for k in 1..=wings {
+                        cells(mid - k, arrow_top + k, 1, 1);
+                        cells(mid + k, arrow_top + k, 1, 1);
+                    }
+                }
                 _ => {
                     // An open book: two pages whose head and foot dip
                     // toward the fold beside it, in one step (a line
@@ -844,7 +882,7 @@ mod tests {
             assert_eq!(mark_lines(Mark::Book, (13.0, 11.0), scale), lines, "at {scale}");
         }
         for scale in [1.0_f32, 1.1, 1.25, 1.33, 1.5, 1.66, 1.75, 2.0, 2.25, 2.5, 3.0] {
-            for which in [Mark::Book, Mark::Bridge] {
+            for which in [Mark::Book, Mark::Bridge, Mark::Backup] {
                 let (across, down) = mark_lines(which, (13.0, 11.0), scale);
                 assert!(across % 2 == 1 && down % 2 == 1, "{across} by {down} at {scale}");
             }

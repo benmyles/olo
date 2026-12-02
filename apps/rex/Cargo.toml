@@ -27,6 +27,12 @@ olo-protocol.workspace = true
 # its program for hosts is carried with it; asked over its control socket.)
 olo-pool.workspace = true
 olo-token-pool.workspace = true
+# (A far host's direct-to-cloud backups: static musl host daemon + shared UI
+# models & Google Drive setup, self-contained in Rex.)
+olo-diskbackup.workspace = true
+olo-diskbackup-host-builds.workspace = true
+olo-diskbackup-ui.workspace = true
+olo-google.workspace = true
 olo-rex-client.workspace = true
 olo-rex-sync.workspace = true
 olo-rex-vt.workspace = true

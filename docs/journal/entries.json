@@ -5992,5 +5992,23 @@
   "title": "Preferences: Rex Add Host setup in German",
   "caption": "PREFS-REX-DE: German host page and Add Host setup dialogs fit 1280x800 with 0 layout lint findings.",
   "image": "2026-12-02/203131-preferences-rex-add-host-setup-in-german.png"
+ },
+ {
+  "time": "2026-12-02T23:33:05",
+  "title": "Rex Host Backups tab",
+  "caption": "Self-contained Backups tab in Preferences -> Olo Rex Client -> Hosts reusing the shared olo-diskbackup-ui crate, backed by the host-direct olo-diskbackup-host service.",
+  "image": "2026-12-02/233305-rex-host-backups-tab.png"
+ },
+ {
+  "time": "2026-12-02T23:33:06",
+  "title": "Rex Host Restore window",
+  "caption": "Browse snapshots and restore files directly on a remote Rex host from cloud backups using the shared olo-diskbackup-ui restore view.",
+  "image": "2026-12-02/233306-rex-host-restore-window.png"
+ },
+ {
+  "time": "2026-12-02T23:33:06",
+  "title": "Rex bottom-right Backup indicator",
+  "caption": "Added pixel-grid Mark::Backup indicator beside the host status icons in Olo Rex Client's status bar; clicking opens the host's Backups tab in Preferences.",
+  "image": "2026-12-02/233306-rex-bottom-right-backup-indicator.png"
  }
 ]

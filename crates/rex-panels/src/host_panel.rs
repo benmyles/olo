@@ -39,9 +39,11 @@ use crate::parts::{self, Light};
 use crate::records::{HostConnState, HostHelper, HostOp, HostStands, HostThing};
 use crate::records::{ScreenDo, Shown};
 
-/// The window's width (that of Hosts and Ports, when that was a window
-/// of the app's and this one was opened from it).
-pub const HOST_WIDTH: f32 = 600.0;
+/// The window's width (wide enough for all seven host tabs — Settings, Rex,
+/// Olo Integration, Files, Screens, Tweaks, Backups — even in longer locales
+/// while still fitting comfortably inside 1280 × 800 beside Preferences' sidebar
+/// and Hosts list).
+pub const HOST_WIDTH: f32 = 660.0;
 
 /// The host's icon at the window's head.
 const ICON: f32 = 32.0;
@@ -66,6 +68,8 @@ const NAME_MOST: f32 = 120.0;
 thread_local! {
     /// The Files tab's list's scroller (one Host window at a time).
     static FILES_SCROLL: olo_kit::ScrollHandle = olo_kit::ScrollHandle::new();
+    /// The Backups tab's scroller (one Host window at a time).
+    static BACKUPS_SCROLL: olo_kit::ScrollHandle = olo_kit::ScrollHandle::new();
 }
 
 /// How many of a host's screens the Screens tab's list has room for:
@@ -393,6 +397,8 @@ pub enum HostDo {
     ShowKept(Option<String>),
     /// These words put on the clipboard (the command that keeps a folder).
     Copy(String),
+    /// An action emitted by the shared DiskBackup UI on the Backups tab.
+    Backup(olo_diskbackup_ui::BackupAct),
 }
 
 /// How a thing stands, on its line: its light, a word or two, and what
@@ -1079,11 +1085,258 @@ fn tweaks_page(host: &HostStands, managed: bool, tweaks: Option<&crate::records:
     (page(vec![titled("Heavy work", apply_all, heavy), gap(SECTION_GAP), titled("Sign-in shell", None, vec![rows(&[Tune::Shell])])]), false)
 }
 
+pub type OnIndex = Rc<dyn Fn(&usize, &mut WindowCx)>;
+pub type OnUnit = Rc<dyn Fn(&(), &mut WindowCx)>;
+type OnHostDo = Rc<dyn Fn(&HostDo, &mut WindowCx)>;
+
+/// UI state owned by Preferences for the host's Backups tab (sub-page,
+/// chosen Google account, snapshot list selection, text inputs).
+pub struct BackupPanelState<'a> {
+    pub sub_tab: usize,
+    pub drive_account: usize,
+    pub backups_list: &'a olo_kit::widgets::ListModel,
+    pub patterns: &'a olo_kit::Child<olo_kit::widgets::TextField>,
+    pub add_path: &'a olo_kit::Child<olo_kit::widgets::TextField>,
+    pub on_sub_tab: OnIndex,
+    pub on_drive_account: OnIndex,
+    pub on_select_backup: OnUnit,
+}
+
+/// The Backups tab's page for a far host: self-contained direct-to-cloud
+/// backup setup, status, schedule, folders, snapshot history, speed limits,
+/// and service management, reusing `olo_diskbackup_ui` inside the host page's
+/// fixed tab frame.
+pub fn backups_section<V: olo_kit::View>(
+    cx: &olo_kit::Cx<V>,
+    host: &HostStands,
+    page: Option<&crate::records::HostBackupPage>,
+    ui_state: &BackupPanelState<'_>,
+    on_do: impl Fn(&HostDo, &mut WindowCx) + 'static,
+) -> Element {
+    use olo_diskbackup_ui::{BackupAct, BackupMode, ui as db_ui, words as db_words};
+    use olo_kit::widgets::{BBox, SegmentedControl};
+    use olo_protocol::diskbackup::Target;
+
+    let on_do: OnHostDo = Rc::new(on_do);
+    let on_act: db_ui::OnAct = {
+        let on_do = on_do.clone();
+        Rc::new(move |act: &BackupAct, cx: &mut WindowCx| on_do(&HostDo::Backup(act.clone()), cx))
+    };
+
+    let around = olo_kit::widgets::tabs::fill_reach() + m::SPACING;
+    // Inner width inside the filled tab page, leaving room for auto-hide scrollbar.
+    let avail_w = (HOST_WIDTH - 2.0 * m::WINDOW_INSET - 2.0 * around - olo_kit::widgets::SCROLL_BAR - 4.0).max(320.0);
+    let mut col = div().w_full().pl(px(around)).pr(px(around)).pt(px(around)).pb(px(around)).flex().flex_col().gap(px(m::SPACING));
+
+    let note_el = |note: &(String, bool)| -> Element {
+        let p = olo_kit::theme::palette();
+        let err_red = style::c(olo_theme::readable(p.failure, p.panel_background, 5.5));
+        if note.1 {
+            div()
+                .w_full()
+                .flex()
+                .flex_row()
+                .items_start()
+                .gap(px(m::TIGHT))
+                .child(div().h(px(style::line_row(style::PLAIN_SIZE))).flex().items_center().child(parts::light(Light::Down)))
+                .child(div().flex_1().min_w_0().child(StringView::new(note.0.clone()).color(err_red).wrap(true)))
+                .into_element()
+        } else {
+            StringView::new(note.0.clone()).dim(true).wrap(true).into_element()
+        }
+    };
+
+    let busy = page.is_some_and(|p| p.busy);
+    let note = page.and_then(|p| p.note.as_ref());
+
+    if !host.ssh {
+        col = col
+            .child(section("Backups"))
+            .child(StringView::new(olo_kit::tr!("Direct backups run on hosts reached over SSH. Olo reaches {} another way.", host.name)).size(style::SMALL_SIZE).dim(true).wrap(true));
+    } else if host.conn != HostConnState::Connected {
+        col = col.child(section("Backups")).child(StringView::new(olo_kit::tr!("Connect to {} to set up or manage its backups.", host.name)).size(style::SMALL_SIZE).dim(true).wrap(true));
+    } else {
+        match &host.backup {
+            None => {
+                col = col.child(section("Backups")).child(
+                    div()
+                        .w_full()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap(px(m::TIGHT))
+                        .child(parts::busy_of(parts::LIGHT))
+                        .child(StringView::new(olo_kit::tr!("Asking {} about its backup service…", host.name)).dim(true).wrap(true)),
+                );
+            }
+            Some(Err(why)) => {
+                let on_check = on_do.clone();
+                let p = olo_kit::theme::palette();
+                let err_red = style::c(olo_theme::readable(p.failure, p.panel_background, 5.5));
+                col = col
+                    .child(section("Backups"))
+                    .child(
+                        div()
+                            .w_full()
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .gap(px(m::SPACING))
+                            .child(div().flex_1().min_w_0().flex().flex_row().items_center().gap(px(m::TIGHT)).child(parts::light(Light::Down)).child(StringView::new("Couldn’t ask").color(err_red)))
+                            .child(Button::new("Check Again").id("host-backup-check-again").on_click(move |_, cx| on_check(&HostDo::Check, cx))),
+                    )
+                    .child(div().w_full().pl(px(parts::LIGHT + m::TIGHT)).child(StringView::new(why.clone()).size(style::SMALL_SIZE).dim(true).wrap(true)));
+            }
+            Some(Ok(stands)) if !stands.installed => {
+                let choices = page.map(|p| &p.drive_choices).cloned().unwrap_or_default();
+                let on_pick = ui_state.on_drive_account.clone();
+                col = col.child(db_ui::welcome_host(&host.name, false, host.carries.backup, busy, &choices, ui_state.drive_account, move |i, cx| on_pick(i, cx), &on_act));
+                if let Some(n) = note {
+                    col = col.child(note_el(n));
+                }
+            }
+            Some(Ok(stands)) if !stands.speaks => {
+                let on_upd = on_act.clone();
+                let on_rm = on_act.clone();
+                col = col.child(section("Backups")).child(
+                    BBox::new("Backup Service Update Required")
+                        .child(
+                            StringView::new(olo_kit::tr!("{}’s backup service is from an older Olo. Update it to manage backups here: existing settings and backups stay untouched.", host.name))
+                                .wrap(true)
+                                .dim(true),
+                        )
+                        .child(
+                            div()
+                                .w_full()
+                                .pt(px(m::TIGHT))
+                                .flex()
+                                .flex_row()
+                                .items_center()
+                                .gap(px(m::SPACING))
+                                .child(
+                                    Button::new("Update Service")
+                                        .id("host-backup-outdated-update")
+                                        .default(true)
+                                        .enabled(!busy && host.carries.backup)
+                                        .on_click(move |_, cx| on_upd(&BackupAct::UpdateService, cx)),
+                                )
+                                .child(div().flex_1())
+                                .child(
+                                    Button::new(olo_kit::tr!("Remove from {}…", host.name))
+                                        .id("host-backup-outdated-remove")
+                                        .enabled(!busy)
+                                        .on_click(move |_, cx| on_rm(&BackupAct::AskRemoveService, cx)),
+                                ),
+                        ),
+                );
+                if let Some(n) = note {
+                    col = col.child(note_el(n));
+                }
+            }
+            Some(Ok(stands)) if !stands.running => {
+                let on_start = on_act.clone();
+                let on_rm = on_act.clone();
+                col = col.child(section("Backups")).child(
+                    BBox::new("Backup Service Stopped")
+                        .child(StringView::new(olo_kit::tr!("The backup service on {} isn’t running. Start it to resume scheduled backups and manage settings here.", host.name)).wrap(true).dim(true))
+                        .child(
+                            div()
+                                .w_full()
+                                .pt(px(m::TIGHT))
+                                .flex()
+                                .flex_row()
+                                .items_center()
+                                .gap(px(m::SPACING))
+                                .child(Button::new("Start Service").id("host-backup-stopped-start").default(true).enabled(!busy).on_click(move |_, cx| on_start(&BackupAct::StartService, cx)))
+                                .child(div().flex_1())
+                                .child(
+                                    Button::new(olo_kit::tr!("Remove from {}…", host.name))
+                                        .id("host-backup-stopped-remove")
+                                        .enabled(!busy)
+                                        .on_click(move |_, cx| on_rm(&BackupAct::AskRemoveService, cx)),
+                                ),
+                        ),
+                );
+                if let Some(n) = note {
+                    col = col.child(note_el(n));
+                }
+            }
+            Some(Ok(stands)) => match page.and_then(|p| p.view.as_ref()) {
+                None => {
+                    col = col.child(section("Backups")).child(
+                        div()
+                            .w_full()
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .gap(px(m::TIGHT))
+                            .child(parts::busy_of(parts::LIGHT))
+                            .child(StringView::new(olo_kit::tr!("Reading backup settings from {}…", host.name)).dim(true).wrap(true)),
+                    );
+                }
+                Some(view) if view.settings.target == Target::None => {
+                    let choices = page.map(|p| &p.drive_choices).cloned().unwrap_or_default();
+                    let on_pick = ui_state.on_drive_account.clone();
+                    let on_rm = on_act.clone();
+                    col = col.child(db_ui::welcome_host(&host.name, true, host.carries.backup, busy, &choices, ui_state.drive_account, move |i, cx| on_pick(i, cx), &on_act)).child(
+                        div()
+                            .w_full()
+                            .pt(px(m::TIGHT))
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .gap(px(m::SPACING))
+                            .child(div().flex_1().min_w_0().child(StringView::new(olo_kit::tr!("Backup service is installed on {}.", host.name)).size(style::SMALL_SIZE).dim(true).wrap(true)))
+                            .child(
+                                Button::new(olo_kit::tr!("Remove from {}…", host.name)).id("host-backup-welcome-remove").enabled(!busy).on_click(move |_, cx| on_rm(&BackupAct::AskRemoveService, cx)),
+                            ),
+                    );
+                    if let Some(n) = note {
+                        col = col.child(note_el(n));
+                    }
+                }
+                Some(view) => {
+                    let mode = BackupMode::Host {
+                        name: host.name.clone(),
+                        home: view.home.clone(),
+                        installed: stands.installed,
+                        service_running: stands.running,
+                        update_available: stands.behind(host.carries.backup),
+                        carries_build: host.carries.backup,
+                    };
+                    col = col.child(db_ui::header(&view.settings, &view.state, &mode, true, &on_act));
+                    if let Some(n) = note {
+                        col = col.child(note_el(n));
+                    }
+                    let sub_tab = ui_state.sub_tab.min(db_words::COMPACT_TABS.len() - 1);
+                    let on_sub = ui_state.on_sub_tab.clone();
+                    col = col.child(div().w_full().pt(px(2.0)).child(SegmentedControl::new("host-backup-tabs", db_words::COMPACT_TABS, sub_tab).width(avail_w).on_choose(move |i, cx| on_sub(i, cx))));
+                    let sub_els = match sub_tab {
+                        0 => db_ui::schedule(&view.settings, &mode, avail_w, &on_act),
+                        1 => db_ui::files(cx, &view.settings, &view.state, &mode, avail_w, ui_state.patterns, Some(ui_state.add_path), &on_act),
+                        2 => {
+                            let on_sel = ui_state.on_select_backup.clone();
+                            let snaps = Ok(view.snapshots.clone());
+                            db_ui::backups(cx, &view.settings, &view.state, Some(&snaps), ui_state.backups_list, &mode, avail_w, move |_, cx| on_sel(&(), cx), &on_act)
+                        }
+                        3 => db_ui::speed(&view.settings, &mode, &on_act),
+                        _ => db_ui::destination(&view.settings, &view.state, page.and_then(|p| p.where_.as_ref()), &mode, busy, &on_act),
+                    };
+                    col = col.children(sub_els);
+                }
+            },
+        }
+    }
+
+    let scroll = BACKUPS_SCROLL.with(|h| h.clone());
+    olo_kit::widgets::ScrollView::new(&scroll).border(false).auto_hide(true).child(col).into_element()
+}
+
 /// The window's content for `host`: `managed` whether its Rex server
 /// can be looked after from here.
 /// (`tweaks`: the host as root found it, for the Tweaks tab, where it
 /// has been asked; `phase`: where a busy bar's block is. `lead`: the
-/// page of the window's own before the host's five.)
+/// page of the window's own before the host's tabs.)
 ///
 /// It fills the column it is given (Preferences' pane, beside the list
 /// of hosts): its head, then the tabs' panel as tall as the head and the
@@ -1096,6 +1349,7 @@ pub fn render_host_panel(
     managed: bool,
     screens_list: Option<Element>,
     tweaks: Option<&crate::records::Managed>,
+    backups_page: Option<Element>,
     phase: f32,
     lead: Lead,
     on_do: impl Fn(&HostDo, &mut WindowCx) + 'static,
@@ -1786,9 +2040,9 @@ pub fn render_host_panel(
 
     // (Every tab's page laid out, the panel as tall as the taller of Rex's
     // and Olo's, so the window keeps its height and its foot its place
-    // from tab to tab: both looks. The folders' list fills that room and
-    // scrolls in it.)
-    let tab = shown.tab.min(crate::records::TWEAKS);
+    // from tab to tab: both looks. The folders' list and Backups fill that
+    // room and scroll in it.)
+    let tab = shown.tab.min(crate::records::BACKUPS);
     let on_tab = on_do.clone();
     let mut files_dot: Option<Light> = None;
     for k in &host.kept {
@@ -1797,16 +2051,22 @@ pub fn render_host_panel(
             bump_dot(&mut files_dot, ks.light);
         }
     }
-    let mut names: Vec<SharedString> = ["Rex", "Olo Integration", "Files", "Screens", "Tweaks"].into_iter().map(SharedString::from).collect();
-    // The machine's own settings, last: what root found, each a line
-    // as the window's other things are; or the alert of the stage the
-    // work is at, in the page.
+    let backups_dot: Option<Light> = match &host.backup {
+        Some(Err(_)) => Some(Light::Down),
+        Some(Ok(b)) if b.installed && !b.running => Some(Light::Down),
+        Some(Ok(b)) if b.status.as_ref().is_some_and(|s| s.last_error.is_some()) => Some(Light::Down),
+        Some(Ok(b)) if b.behind(host.carries.backup) => Some(Light::Waiting),
+        _ => None,
+    };
+    let mut names: Vec<SharedString> = ["Rex", "Olo Integration", "Files", "Screens", "Tweaks", "Backups"].into_iter().map(SharedString::from).collect();
+    // The machine's own settings, then Backups.
     let tweaks_dot = tweaks.and_then(|t| matches!(t.stage, crate::records::Stage::Failed { .. }).then_some(Light::Down));
     let (tweaks_page, tweaks_fills) = tweaks_page(host, managed, tweaks, phase, wide, &on_do);
+    let backups_el = backups_page.unwrap_or_else(|| div().w_full().p(px(m::SPACING)).into_element());
     let page_of = |things: Vec<Element>| div().w_full().p(px(m::SPACING)).flex().flex_col().gap(px(m::SECTION - m::TIGHT)).children(things).into_element();
-    let mut lights = vec![rex_dot, olo_dot, files_dot, screens_dot, tweaks_dot];
-    let mut pages = vec![page_of(rex), page_of(olo), files, page_of(screens), tweaks_page];
-    // (The page of the window's own, first: the host's five follow it,
+    let mut lights = vec![rex_dot, olo_dot, files_dot, screens_dot, tweaks_dot, backups_dot];
+    let mut pages = vec![page_of(rex), page_of(olo), files, page_of(screens), tweaks_page, backups_el];
+    // (The page of the window's own, first: the host's six follow it,
     // each one place on.)
     names.insert(0, lead.name);
     lights.insert(0, None);
@@ -1820,7 +2080,8 @@ pub fn render_host_panel(
             i => on_tab(&HostDo::Tab(i - 1), cx),
         })
         .pages(pages)
-        .fill_page(3);
+        .fill_page(3)
+        .fill_page(crate::records::BACKUPS + 1);
     // (Tweaks, while it is an alert: the panel to its frame.)
     if tweaks_fills {
         tabs = tabs.fill_page(crate::records::TWEAKS + 1);
@@ -1879,7 +2140,7 @@ mod tests {
             helper_sync_err: None,
             helper_kept_off: false,
             helper_setting: true,
-            carries: crate::records::Carries { helper: true, pool: true },
+            carries: crate::records::Carries { helper: true, pool: true, backup: true },
             bridge: Some(false),
             granted: Vec::new(),
             agent_keys: None,
@@ -1894,6 +2155,7 @@ mod tests {
             screens_doing: None,
             this_olo: None,
             pool: None,
+            backup: None,
             version: Some("0.19.2".into()),
             server_newer: None,
             account: None,

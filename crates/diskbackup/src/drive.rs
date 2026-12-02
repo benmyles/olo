@@ -102,7 +102,7 @@ fn message(body: &str) -> String {
 
 /// What Google says of a Drive: whose it is, and its space (bytes used,
 /// and its limit: none for unlimited).
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct About {
     pub email: String,
     pub used: u64,

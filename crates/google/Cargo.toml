@@ -5,12 +5,16 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+[features]
+default = ["desktop"]
+desktop = ["dep:olo-system", "dep:olo-xdg", "dep:olo-keychain", "dep:olo-protocol"]
+
 [dependencies]
 olo-net.workspace = true
-olo-system.workspace = true
-olo-xdg.workspace = true
-olo-keychain.workspace = true
-olo-protocol.workspace = true
+olo-system = { workspace = true, optional = true }
+olo-xdg = { workspace = true, optional = true }
+olo-keychain = { workspace = true, optional = true }
+olo-protocol = { workspace = true, optional = true }
 serde.workspace = true
 serde_json.workspace = true
 sha2 = "0.11"

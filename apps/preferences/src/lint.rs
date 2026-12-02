@@ -387,6 +387,21 @@ fn ui_lint_rex_host() {
         }
         let found = lint.window(&options, view_at(crate::rex::Selection::Host("dev-box".into()), Some("screens")));
         assert_clean("Rex’s host dev-box, opened at Screens", &found);
+        // Backups tab: each of its five sub-tabs (Schedule, Files, Backups, Speed, Destination).
+        for (sub_idx, sub_name) in olo_diskbackup_ui::words::COMPACT_TABS.iter().enumerate() {
+            let settings = settings.clone();
+            let found = lint.window(&options, move |cx| {
+                let mut view = PanelView::at(Panel::Rex, hosts, settings.clone(), cx);
+                if let crate::panel::State::Rex(st) = &mut view.state {
+                    st.selected = crate::rex::Selection::Host("dev-box".into());
+                    st.live.own_tab = false;
+                    st.live.tab_wanted = Some("backups".into());
+                    st.live.backup_sub_tab = sub_idx;
+                }
+                view
+            });
+            assert_clean(&format!("Rex’s host dev-box, Backups ▸ {sub_name}"), &found);
+        }
     }
     // Its Rex server, looked after as root: the pane's own window.
     let options = crate::rex_server::options();
@@ -436,6 +451,7 @@ fn ui_lint_rex_windows() {
         rex_live::made_up_state(Page::Move, &state);
         seen(format!("an account’s move, {state}"), lint.window(&windows::move_options(), windows::MoveWindow::made_up));
     }
+    seen("a host’s backup restore".into(), lint.window(&windows::backup_restore_options(), |cx| windows::BackupRestoreWindow::of("dev-box", cx)));
     assert_clean("Olo Rex Client’s windows of a host", &found);
 }
 

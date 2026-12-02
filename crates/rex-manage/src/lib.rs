@@ -107,8 +107,9 @@ use serde::{Deserialize, Serialize};
 /// it doesn't know, and says nothing: a client asks an app of 1 for the
 /// first four pages only); 3 has `account`, `carry`, `repos`, `setup`
 /// and `move`, the app's other windows of a host (an app of 2 is asked
-/// for none of them).
-pub const PROTOCOL: u32 = 3;
+/// for none of them); 4 adds `backup_restore` for restoring files from a
+/// host's cloud backups directly on the host.
+pub const PROTOCOL: u32 = 4;
 
 /// Where the socket is: `OLO_REX_MANAGE_SOCK` where that is set (a test
 /// desktop's own), else `olo-rex-manage.sock` in the runtime folder.
@@ -147,6 +148,8 @@ pub enum Page {
     Setup,
     /// An account being moved to another host ([`Do::ShowMove`]).
     Move,
+    /// Restoring files from a far host's cloud backups ([`Do::ShowBackupRestore`]).
+    BackupRestore,
 }
 
 impl Page {
@@ -156,6 +159,7 @@ impl Page {
             Page::Hosts | Page::Ports | Page::Access | Page::Diagnostics => 1,
             Page::Host | Page::Server => 2,
             Page::Account | Page::Carry | Page::Repos | Page::Setup | Page::Move => 3,
+            Page::BackupRestore => 4,
         }
     }
 }
@@ -199,6 +203,8 @@ pub enum Tell {
     Setup(serde_json::Value),
     /// The `move` page: `olo-rex-panels`' `moving::Move`, or null.
     Move(serde_json::Value),
+    /// The `backup_restore` page: `olo-rex-panels`' `HostBackupRestorePage`, or null.
+    BackupRestore(serde_json::Value),
     /// What was asked was taken up.
     Done {
         id: u64,
@@ -231,6 +237,7 @@ impl Tell {
             Tell::Repos(_) => Some(Page::Repos),
             Tell::Setup(_) => Some(Page::Setup),
             Tell::Move(_) => Some(Page::Move),
+            Tell::BackupRestore(_) => Some(Page::BackupRestore),
             _ => None,
         }
     }
@@ -503,6 +510,12 @@ pub enum Do {
     },
     /// What the `move` page asks: a `MoveDo` of `olo-rex-panels`.
     Move(serde_json::Value),
+    /// The host whose backup restore window is shown; none: let go of.
+    ShowBackupRestore {
+        host: Option<String>,
+    },
+    /// What the `backup_restore` window asks: a `BackupRestoreDo` of `olo-rex-panels`.
+    BackupRestore(serde_json::Value),
 }
 
 /// A connection to the app, as a client has it: what it says is read by

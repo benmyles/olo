@@ -6,6 +6,8 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+olo-diskbackup = { workspace = true, default-features = false }
+olo-diskbackup-ui.workspace = true
 olo-kit.workspace = true
 olo-protocol.workspace = true
 olo-rex-client.workspace = true

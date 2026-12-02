@@ -172,7 +172,7 @@ def apps(home):
     # settings and move windows, plus Add Host and Repositories, from
     # the made-up pages. "@rex-hosts": the hosts they are of, put in the
     # test desktop's settings first, whose list the pane's is.)
-    for tab in ["settings", "rex", "olo", "files", "screens", "tweaks", "server", "account", "carry", "move"]:
+    for tab in ["settings", "rex", "olo", "files", "screens", "tweaks", "backups", "backup-restore", "server", "account", "carry", "move"]:
         out.append((f"prefs:rex:host:{tab}", ["olo-preferences", "rex", "--tab", f"host:dev-box:{tab}"], {"OLO_PREFS_DEMO_REX": "1", "@rex-hosts": "1"}, False))
     for tab in ["add-host", "repos", "repos:add"]:
         out.append((f"prefs:rex:{tab}", ["olo-preferences", "rex", "--tab", tab], {"OLO_PREFS_DEMO_REX": "1", "@rex-hosts": "1"}, False))

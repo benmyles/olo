@@ -144,6 +144,12 @@ fn show_host(st: &mut State, name: &str) -> Option<Page> {
     let (tab, server) = match tab {
         Some("server") => (Some("rex"), Some(false)),
         Some("server-update") => (Some("rex"), Some(true)),
+        Some("backup-restore") => {
+            if let Selection::Host(id) = &st.selected {
+                crate::rex_windows::open_backup_restore(id);
+            }
+            (Some("backups"), None)
+        }
         Some(window @ ("account" | "carry" | "move")) => {
             if let Selection::Host(id) = &st.selected {
                 match window {
@@ -492,7 +498,7 @@ fn hosts(ui: &mut Ui, st: &mut State) {
     let mut details = details;
     if host.is_some() {
         details.push(
-            StringView::new("The rest of this host’s page (its Rex server, Olo’s integration, its files, screens and tweaks) shows in a wider window.")
+            StringView::new("The rest of this host’s page (its Rex server, Olo’s integration, its files, screens, tweaks and backups) shows in a wider window.")
                 .size(style::DETAIL_SIZE)
                 .dim(true)
                 .wrap(true)

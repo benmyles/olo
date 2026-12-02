@@ -40,6 +40,7 @@ pub mod chunker;
 pub mod crypto;
 pub mod drive;
 pub mod exclude;
+pub mod host;
 pub mod keep;
 pub mod lock;
 pub mod oauth;

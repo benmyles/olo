@@ -943,24 +943,29 @@ something nobody here has is in "Blocked", with what it waits for.
      moved the pointer off the tab onto the surface. Both checks now
      wait for `!settling && content.width > 0`; `back-check` passes 5/5
      with the sleep/move workaround removed.
-  1a05691. [>] **REX-BACKUPS: host-direct encrypted backups for Rex
-     hosts** (Ben, 2026-12-02: "after this release please add and work
-     on this: backup support for rex hosts. it should reuse as much as
-     possible from the olo backups app but i want everything about it
-     self-contained in the rex app, like settings -> prefs -> host ->
-     backups or something. and it should add a backup icon in the bottom
-     right too. it should support the same cloud-based targets for
+  1a05691. [x] **REX-BACKUPS (done 2026-12-02): host-direct encrypted
+     backups for Rex hosts** (Ben, 2026-12-02: "after this release please
+     add and work on this: backup support for rex hosts. it should reuse
+     as much as possible from the olo backups app but i want everything
+     about it self-contained in the rex app, like settings -> prefs ->
+     host -> backups or something. and it should add a backup icon in the
+     bottom right too. it should support the same cloud-based targets for
      backups and re-use the underlying code and general ux of the olo
-     backups app. and the backup obviously should go direct from rex
-     host to the target destination not via a desktop or anything";
-     "for the parts of the olo backups app ux that are reusable you
-     should put them in a common crate or something so that we can use
-     them in both apps seamlessly"). Shared reusable Backup UX +
-     cloud-target crate used by both Olo DiskBackup and Rex host
-     backups; host-side backup runner/service writing directly from the
-     Rex host to S3 / Google Drive / B2 / R2 / etc.; Preferences ▸ Olo
-     Rex Client ▸ Host ▸ Backups page + bottom-right status/backup icon
-     in Olo Rex Client.
+     backups app. and the backup obviously should go direct from rex host
+     to the target destination not via a desktop or anything"; "for the
+     parts of the olo backups app ux that are reusable you should put them
+     in a common crate or something so that we can use them in both apps
+     seamlessly"). Extracted shared `olo-diskbackup-ui` (`crates/diskbackup-ui`)
+     used by both Olo DiskBackup and Rex host backups; added static musl
+     `olo-diskbackup-host` (`x86_64` + `aarch64` via `crates/diskbackup-host`)
+     deployed to `~/.local/share/olo/backup/` as `olo-backup.service` backing
+     up and restoring directly between the Rex host and Google Drive; added
+     self-contained **Preferences ▸ Olo Rex Client ▸ Hosts ▸ Backups** tab
+     and **Restore Files on “host”** window (manage protocol 4); added
+     pixel-grid `Mark::Backup` indicator in Olo Rex Client's bottom-right
+     status bar opening the host's Backups tab; visually verified across
+     light/dark and `1×`–`2×` + `ui-lint --review --tiles` (0 errors, 0 to
+     look at).
   1a057. [ ] **POOL-AGY-2: Antigravity's code and data gone** (after
      POOL-HOST, which removes the desktop–host wire it would otherwise
      have to keep compatible): the variant and all Google code; the vault

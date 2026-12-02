@@ -1,0 +1,15 @@
+[package]
+name = "olo-diskbackup-ui"
+description = "Shared DiskBackup UI components, formatting, and Restore view used by both Olo DiskBackup and Olo Rex host backups"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+olo-diskbackup = { workspace = true, default-features = false }
+olo-kit.workspace = true
+olo-protocol.workspace = true
+olo-theme.workspace = true
+chrono = "0.4"
+serde.workspace = true
+serde_json.workspace = true

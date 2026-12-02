@@ -1,0 +1,1207 @@
+//! Direct-to-cloud backups for far Rex hosts (`olo-diskbackup-host`).
+//!
+//! Each Rex host runs its own static musl `olo-diskbackup-host` service
+//! (`~/.local/share/olo/backup/`, systemd user unit `olo-backup.service`).
+//! All backup data, compression, encryption, validation, pruning, and
+//! restoration flow directly between the Rex host and the cloud target (Google
+//! Drive) — zero backup traffic passes through this desktop.
+//!
+//! Olo Rex Client:
+//! - probes a connected SSH host once on connect / Check Again (`probe`),
+//! - deploys, upgrades, starts, and removes `olo-diskbackup-host` over SSH,
+//! - streams live state via `olo-diskbackup-host watch` ONLY while Preferences
+//!   is showing that host's page or Host Restore window (zero polling at rest),
+//! - handles `BackupAct` actions from Preferences ▸ Olo Rex Client ▸ Hosts ▸
+//!   `<host>` ▸ Backups and `BackupRestoreDo` actions from Host Restore,
+//! - pipes OAuth & encryption credentials strictly via SSH stdin (never argv or
+//!   temp files).
+
+use std::{
+    path::PathBuf,
+    sync::{Arc, Mutex, OnceLock},
+    time::Duration,
+};
+
+use olo_diskbackup::{
+    Key, Repo,
+    drive::Drive,
+    host::{self, Ask, ProbeStatus, RestoreEntry, RestoreProgress, View, Where},
+};
+use olo_diskbackup_ui::{BackupAct, DriveChoices, apply_settings_act, restore::beside_name};
+use olo_google::accounts::{self, Service};
+use olo_protocol::diskbackup::{Doing, Target};
+use olo_rex_client::provision::shell_word;
+use olo_rex_panels::records::{BackupRestoreDo, BackupStands, HostBackupPage, HostBackupRestorePage, RestoreConfirm};
+use olo_system::secrets;
+use serde_json::Value;
+
+use crate::{hub::RexHub, pool::Reach};
+
+/// Where the host backup daemon lives under the remote account's home.
+const DIR: &str = ".local/share/olo/backup";
+/// Systemd user unit name on the Rex host.
+const UNIT: &str = "olo-backup.service";
+/// Encryption key title in Olo Passwords (shared with desktop DiskBackup).
+const KEY_TITLE: &str = "DiskBackup Key";
+
+/// Whether this build of Olo Rex Client carries static `olo-diskbackup-host`
+/// binaries for Linux hosts (absent if built with `OLO_DISKBACKUP_HOST_SKIP`).
+pub fn carried() -> bool {
+    olo_diskbackup_host_builds::builds().iter().any(|b| !b.bytes.is_empty())
+}
+
+/// Versioned binary filename on the remote host.
+fn program() -> String {
+    format!("olo-diskbackup-host-{}", olo_diskbackup_host_builds::ID.chars().filter(char::is_ascii_alphanumeric).collect::<String>())
+}
+
+fn endpoints() -> olo_diskbackup::oauth::Endpoints {
+    match std::env::var("OLO_DISKBACKUP_GOOGLE_API") {
+        Ok(base) if !base.is_empty() => olo_diskbackup::oauth::Endpoints { auth: format!("{base}/auth"), token: format!("{base}/token"), api: base },
+        _ => olo_diskbackup::oauth::Endpoints::default(),
+    }
+}
+
+async fn run(reach: &Reach, script: &str, input: Option<&[u8]>) -> Result<(bool, String), String> {
+    let command = format!("sh -c {}", shell_word(script));
+    let ran = match input {
+        Some(input) => reach.ssh.put(&reach.target, reach.askpass.clone(), &command, input).await,
+        None => reach.ssh.exec(&reach.target, reach.askpass.clone(), &command, &mut |_| {}).await,
+    }
+    .map_err(|e| e.to_string())?;
+    Ok((ran.ok(), ran.output))
+}
+
+fn last(said: &str) -> String {
+    said.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("the host said nothing").trim().trim_start_matches("olo-diskbackup-host: ").to_owned()
+}
+
+/// Single-command SSH probe of `olo-diskbackup-host` on a far host.
+const PROBE: &str = r#"d="$HOME"/.local/share/olo/backup; if [ ! -x "$d/olo-diskbackup-host" ]; then echo none; exit 0; fi; echo "link $(readlink "$d/olo-diskbackup-host" 2> /dev/null)"; echo "version $("$d/olo-diskbackup-host" --version 2> /dev/null)"; if out=$(echo '{"do":"status"}' | "$d/olo-diskbackup-host" ctl 2> /dev/null); then echo "status $out"; else echo stopped; fi"#;
+
+/// Parse the output of [`PROBE`] into [`BackupStands`].
+pub fn read_probe(said: &str) -> BackupStands {
+    let mut stands = BackupStands::default();
+    for line in said.lines().map(str::trim) {
+        if let Some(link) = line.strip_prefix("link ") {
+            stands.installed = true;
+            stands.current = link.trim() == program();
+        } else if let Some(version) = line.strip_prefix("version ") {
+            stands.installed = true;
+            stands.speaks = version.trim().strip_prefix("olo-diskbackup-host ").and_then(|v| v.parse::<u32>().ok()) == Some(host::VERSION);
+        } else if let Some(status) = line.strip_prefix("status ") {
+            stands.running = true;
+            if let Ok(parsed) = serde_json::from_str::<ProbeStatus>(status) {
+                stands.status = Some(parsed);
+            }
+        }
+    }
+    stands
+}
+
+/// Probe `olo-diskbackup-host` on a Rex host over SSH.
+pub async fn probe(reach: &Reach) -> Result<BackupStands, String> {
+    let (_, said) = run(reach, PROBE, None).await?;
+    Ok(read_probe(&said))
+}
+
+/// Send one [`Ask`] to `olo-diskbackup-host ctl` over SSH stdin and parse the
+/// JSON reply.
+pub async fn ask(reach: &Reach, ask: &Ask) -> Result<Value, String> {
+    let line = serde_json::to_string(ask).map_err(|e| e.to_string())?;
+    let ran = reach.ssh.put(&reach.target, reach.askpass.clone(), &format!("\"$HOME\"/{DIR}/olo-diskbackup-host ctl"), line.as_bytes()).await.map_err(|e| e.to_string())?;
+    if ran.output.len() > 2 * host::MOST_SAID {
+        return Err(olo_kit::words::tr("The backup service there answered more than expected.").to_string());
+    }
+    if !ran.ok() {
+        return Err(if ran.output.trim().is_empty() { olo_kit::words::tr("The backup service there didn’t answer.").to_string() } else { last(&ran.output) });
+    }
+    let raw = ran.output.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or_default();
+    let reply: Value = serde_json::from_str(raw).map_err(|_| olo_kit::words::tr("The backup service there answered something unexpected.").to_string())?;
+    if let Some(err) = reply["error"].as_str() {
+        return Err(err.to_owned());
+    }
+    Ok(reply)
+}
+
+/// Script that swaps the `olo-diskbackup-host` symlink, asks any running copy
+/// to pause & save its resume marker cleanly (`upgrade`), installs/restarts
+/// `olo-backup.service` (or starts it detached if systemd user isn't present),
+/// and waits until its socket answers `status`.
+fn service_script(name: &str) -> String {
+    format!(
+        "set -e; d=\"$HOME\"/{DIR}; ln -sfn {name} \"$d/olo-diskbackup-host\"; \
+         echo '{{\"do\":\"upgrade\"}}' | \"$d/olo-diskbackup-host\" ctl > /dev/null 2>&1 || \
+         echo '{{\"do\":\"stop_service\"}}' | \"$d/olo-diskbackup-host\" ctl > /dev/null 2>&1 || true; \
+         export XDG_RUNTIME_DIR=\"${{XDG_RUNTIME_DIR:-/run/user/$(id -u)}}\"; \
+         if command -v systemctl > /dev/null 2>&1 && systemctl --user show-environment > /dev/null 2>&1; then \
+           u=\"${{XDG_CONFIG_HOME:-$HOME/.config}}/systemd/user\"; mkdir -p \"$u\"; \
+           printf '[Unit]\\nDescription=Olo DiskBackup\\n\\n[Service]\\nExecStart=%s/olo-diskbackup-host serve\\nRestart=on-failure\\nRestartSec=5\\n\\n[Install]\\nWantedBy=default.target\\n' \"$d\" > \"$u/{UNIT}\"; \
+           systemctl --user daemon-reload; systemctl --user enable {UNIT} > /dev/null 2>&1 || true; \
+           systemctl --user restart {UNIT}; \
+           loginctl enable-linger \"$(id -un)\" > /dev/null 2>&1 || true; \
+         else (setsid nohup \"$d/olo-diskbackup-host\" serve > /dev/null 2>&1 &); fi; \
+         i=0; while [ $i -lt 40 ]; do if echo '{{\"do\":\"status\"}}' | \"$d/olo-diskbackup-host\" ctl > /dev/null 2>&1; then echo running; exit 0; fi; i=$((i + 1)); sleep 0.25; done; \
+         echo 'it did not start'; exit 5"
+    )
+}
+
+/// Deploy (or upgrade) `olo-diskbackup-host` onto the Rex host and start
+/// `olo-backup.service`.
+pub async fn install(reach: &Reach) -> Result<(), String> {
+    let name = program();
+    let (_, said) = run(reach, &format!("uname -sm; [ -x \"$HOME\"/{DIR}/{name} ] && \"$HOME\"/{DIR}/{name} --version"), None).await?;
+    let mut lines = said.lines();
+    let uname = lines.next().unwrap_or_default().trim().to_owned();
+    let there = lines.any(|l| l.trim() == format!("olo-diskbackup-host {}", host::VERSION));
+    if !there {
+        let mut kind = uname.split_whitespace();
+        let (system, machine) = (kind.next().unwrap_or_default(), kind.next().unwrap_or_default());
+        let Some(bytes) = (system == "Linux").then(|| olo_diskbackup_host_builds::for_machine(machine)).flatten() else {
+            return Err(if uname.is_empty() {
+                olo_kit::words::tr("Olo has no backup service for that host.").to_string()
+            } else {
+                olo_kit::tr!("Olo has no backup service for {}.", uname).to_string()
+            });
+        };
+        let takes = format!(
+            "set -e; d=\"$HOME\"/{DIR}; mkdir -p \"$d\"; chmod 700 \"$d\"; t=\"$d/.new.$$\"; trap 'rm -f \"$t\"' EXIT; cat > \"$t\"; \
+             if [ \"$(wc -c < \"$t\" | tr -d ' ')\" != {len} ]; then echo 'it came short'; exit 3; fi; chmod 755 \"$t\"; \
+             if ! \"$t\" --version > /dev/null 2>&1; then echo 'it does not run here'; exit 4; fi; mv -f \"$t\" \"$d/{name}\"",
+            len = bytes.len()
+        );
+        let (ok, said) = run(reach, &takes, Some(bytes)).await?;
+        if !ok {
+            return Err(olo_kit::tr!("The backup service couldn’t be put there: {}", last(&said)).to_string());
+        }
+    }
+    let (ok, said) = run(reach, &service_script(&name), None).await?;
+    if !ok {
+        return Err(olo_kit::tr!("The backup service couldn’t be started there: {}", last(&said)).to_string());
+    }
+    // Remove old versioned binaries cleanly once the new one answers.
+    let _ = run(reach, &format!("d=\"$HOME\"/{DIR}; find \"$d\" -type f -name 'olo-diskbackup-host-*' ! -name {name} -mmin +10 -exec rm -f {{}} + 2> /dev/null || true"), None).await;
+    Ok(())
+}
+
+/// Start an already-installed `olo-backup.service` (re-installing if the binary
+/// is missing or broken).
+pub async fn start_service(reach: &Reach) -> Result<(), String> {
+    let script = format!(
+        "set -e; d=\"$HOME\"/{DIR}; \
+         export XDG_RUNTIME_DIR=\"${{XDG_RUNTIME_DIR:-/run/user/$(id -u)}}\"; \
+         if command -v systemctl > /dev/null 2>&1 && systemctl --user show-environment > /dev/null 2>&1 && [ -f \"${{XDG_CONFIG_HOME:-$HOME/.config}}/systemd/user/{UNIT}\" ]; then \
+           systemctl --user start {UNIT}; \
+         else (setsid nohup \"$d/olo-diskbackup-host\" serve > /dev/null 2>&1 &); fi; \
+         i=0; while [ $i -lt 40 ]; do if echo '{{\"do\":\"status\"}}' | \"$d/olo-diskbackup-host\" ctl > /dev/null 2>&1; then echo running; exit 0; fi; i=$((i + 1)); sleep 0.25; done; \
+         echo 'it did not start'; exit 5"
+    );
+    let (ok, said) = run(reach, &script, None).await?;
+    if ok {
+        Ok(())
+    } else if carried() {
+        install(reach).await
+    } else {
+        Err(olo_kit::tr!("The backup service couldn’t be started: {}", last(&said)).to_string())
+    }
+}
+
+/// Remove `olo-diskbackup-host`, its systemd user unit, and its local config /
+/// credentials / cache from the host. Backups already in cloud storage are NOT
+/// touched.
+pub async fn remove(reach: &Reach) -> Result<(), String> {
+    let gone = format!(
+        "d=\"$HOME\"/{DIR}; export XDG_RUNTIME_DIR=\"${{XDG_RUNTIME_DIR:-/run/user/$(id -u)}}\"; \
+         if command -v systemctl > /dev/null 2>&1; then \
+           systemctl --user disable --now {UNIT} > /dev/null 2>&1 || true; \
+           rm -f \"${{XDG_CONFIG_HOME:-$HOME/.config}}/systemd/user/{UNIT}\"; \
+           systemctl --user daemon-reload > /dev/null 2>&1 || true; \
+         fi; \
+         echo '{{\"do\":\"stop_service\"}}' | \"$d/olo-diskbackup-host\" ctl > /dev/null 2>&1 || true; \
+         rm -rf \"$d\" \"${{XDG_CACHE_HOME:-$HOME/.cache}}/olo-diskbackup-host\"; echo removed"
+    );
+    let (ok, said) = run(reach, &gone, None).await?;
+    if ok { Ok(()) } else { Err(olo_kit::tr!("It couldn’t be removed: {}", last(&said)).to_string()) }
+}
+
+/// Read Google accounts connected on this desktop that are allowed Google Drive.
+pub fn drive_choices() -> DriveChoices {
+    let all = accounts::accounts();
+    let (allowed, others): (Vec<_>, Vec<_>) = all.into_iter().partition(|a| a.allowed(Service::DiskBackup));
+    DriveChoices { accounts: allowed.into_iter().map(|a| a.address).collect(), others: others.len() }
+}
+
+/// Call Olo Passwords, starting it if needed (blocking: always run on a worker).
+fn passwords(request: &olo_keychain::Request) -> Result<olo_keychain::Response, String> {
+    let mut started = false;
+    loop {
+        match olo_keychain::call(request) {
+            Ok(olo_keychain::Response::Error { ref message }) => return Err(message.clone()),
+            Ok(r) => return Ok(r),
+            Err(olo_keychain::CallError::NotRunning) if !started => {
+                started = true;
+                let _ = olo_xdg::spawn_detached("olo-passwords");
+                for _ in 0..50 {
+                    std::thread::sleep(Duration::from_millis(200));
+                    if olo_keychain::socket_path().exists() {
+                        break;
+                    }
+                }
+            }
+            Err(e) => return Err(e.to_string()),
+        }
+    }
+}
+
+fn desktop_keyring_key() -> Option<Key> {
+    if let Ok(hex) = std::env::var("OLO_DISKBACKUP_KEY") {
+        return Key::from_hex(&hex);
+    }
+    secrets::lookup(secrets::DISKBACKUP_KEY.attributes).ok().flatten().and_then(|bytes| Key::from_hex(&String::from_utf8_lossy(&bytes)))
+}
+
+fn keep_key_in_passwords(key: &Key) -> Result<(), String> {
+    let request = olo_keychain::Request::KeepSecret {
+        title: KEY_TITLE.into(),
+        secret: key.to_hex(),
+        note: olo_kit::words::tr(
+            "The key to DiskBackup's backups: without it they can't be read. DiskBackup keeps a copy in this computer's keyring; on another computer or Rex host, it reads it from here.",
+        )
+        .into(),
+    };
+    match passwords(&request)? {
+        olo_keychain::Response::Saved { .. } => Ok(()),
+        other => Err(format!("Passwords answered {other:?}")),
+    }
+}
+
+fn keys_in_passwords() -> Result<Vec<Key>, String> {
+    let request = olo_keychain::Request::Secrets { title: KEY_TITLE.into() };
+    match passwords(&request)? {
+        olo_keychain::Response::Secrets { ref values } => Ok(values.iter().filter_map(|v| Key::from_hex(v)).collect()),
+        ref other => Err(format!("Passwords answered {other:?}")),
+    }
+}
+
+/// Prepared Google Drive credentials + encryption key for a Rex host.
+struct PreparedDrive {
+    account: String,
+    folder: String,
+    client: olo_diskbackup::oauth::Client,
+    refresh_token: String,
+    key_hex: String,
+    key_in_passwords: bool,
+}
+
+/// On this desktop (blocking thread): read OAuth tokens for `address`, find or
+/// create `"Olo DiskBackup"` in Google Drive, and resolve/create the shared
+/// encryption key (checking desktop keyring and Olo Passwords so multiple
+/// computers and Rex hosts share one encrypted Google Drive repo seamlessly).
+fn prepare_google_drive(address: &str) -> Result<PreparedDrive, String> {
+    let account = accounts::accounts()
+        .into_iter()
+        .find(|a| a.address.eq_ignore_ascii_case(address))
+        .ok_or_else(|| format!("{address} isn’t connected to Olo: connect it in Preferences ▸ Integrations ▸ Google"))?;
+    if !account.allowed(Service::DiskBackup) {
+        return Err(format!("{address}’s sign-in wasn’t allowed Google Drive: sign in again in Preferences ▸ Integrations ▸ Google and allow it"));
+    }
+    let secret = accounts::secret(&account.address)
+        .filter(|s| !s.refresh_token.is_empty())
+        .ok_or_else(|| format!("Google Drive sign-in for {} isn’t in the keyring: sign in again in Preferences ▸ Integrations ▸ Google", account.address))?;
+    let ep = endpoints();
+    let folder = Drive::folder(&secret.client, &secret.refresh_token, &ep)?;
+    let store: Arc<dyn olo_diskbackup::Store> = Arc::new(Drive::new(secret.client.clone(), secret.refresh_token.clone(), account.address.clone(), folder.clone(), Arc::default(), Arc::default(), ep));
+
+    let local_key = desktop_keyring_key();
+    let candidate = local_key.clone().unwrap_or_else(Key::generate);
+    let (key, mut in_passwords) = match Repo::open(store.clone(), candidate.clone(), None) {
+        Ok(r) => (r.key().clone(), false),
+        Err(olo_diskbackup::Error::NoRepository) => {
+            // Fresh Drive repo: reuse desktop keyring key if present, or our newly generated key.
+            (candidate, false)
+        }
+        Err(olo_diskbackup::Error::WrongKey) => {
+            // Existing repo in Drive (e.g. from another computer or desktop): look up its key in Passwords.
+            let keys = keys_in_passwords().map_err(|e| format!("there’s a backup in Google Drive already: its key is needed, and Passwords couldn’t give it ({e})"))?;
+            let found = keys
+                .into_iter()
+                .find_map(|k| Repo::open(store.clone(), k, None).ok().map(|r| r.key().clone()))
+                .ok_or_else(|| format!("there’s a backup in Google Drive already, and none of the keys in Passwords (“{KEY_TITLE}”) opens it"))?;
+            (found, true)
+        }
+        Err(e) => return Err(e.to_string()),
+    };
+
+    if !in_passwords {
+        // Best-effort: save into Olo Passwords if Passwords is already running & unlocked.
+        if let Ok(olo_keychain::Response::Secrets { ref values }) = olo_keychain::call(&olo_keychain::Request::Secrets { title: KEY_TITLE.into() }) {
+            let already = values.iter().any(|v| Key::from_hex(v).is_some_and(|k| k.to_hex() == key.to_hex()));
+            in_passwords = already
+                || matches!(
+                    olo_keychain::call(&olo_keychain::Request::KeepSecret {
+                        title: KEY_TITLE.into(),
+                        secret: key.to_hex(),
+                        note: "The key to DiskBackup's backups: without it they can't be read.".into(),
+                    }),
+                    Ok(olo_keychain::Response::Saved { .. })
+                );
+        }
+    }
+
+    Ok(PreparedDrive { account: account.address, folder, client: secret.client, refresh_token: secret.refresh_token, key_hex: key.to_hex(), key_in_passwords: in_passwords })
+}
+
+// ---- Live page & restore session state (served over manage socket) ------
+
+struct ActiveWatch {
+    host_key: String,
+    id: u64,
+    task: tokio::task::JoinHandle<()>,
+}
+
+#[derive(Default)]
+struct Manager {
+    /// Host currently shown on the Backups/Host page in Preferences, if any.
+    shown_host: Option<String>,
+    /// Live state for the Backups tab of `shown_host`.
+    page: HostBackupPage,
+    /// Open Host Restore window state, if any.
+    restore: Option<HostBackupRestorePage>,
+    /// Background `olo-diskbackup-host watch` SSH stream, active only while
+    /// `shown_host` or `restore` is open for that host.
+    watch: Option<ActiveWatch>,
+    next_watch: u64,
+}
+
+static MANAGER: OnceLock<Mutex<Manager>> = OnceLock::new();
+
+fn mgr() -> std::sync::MutexGuard<'static, Manager> {
+    MANAGER.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn notify() {
+    crate::manage::changed();
+}
+
+/// Current live `HostBackupPage` for `key` (embedded in `HostPage::backup_page`).
+pub fn page_for(key: &str) -> Option<HostBackupPage> {
+    let m = mgr();
+    (m.shown_host.as_deref() == Some(key)).then(|| m.page.clone())
+}
+
+/// Current live `HostBackupRestorePage` (served as `Page::BackupRestore`).
+pub fn restore_page() -> Option<HostBackupRestorePage> {
+    mgr().restore.clone()
+}
+
+/// Called when Preferences switches which far host is shown (or closes the
+/// Host page). Starts/stops the zero-polling `olo-diskbackup-host watch` stream
+/// and refreshes connected Google account choices.
+pub fn show_host(hub: &Arc<RexHub>, key: Option<&str>) {
+    let changed_host = {
+        let mut m = mgr();
+        let same = m.shown_host.as_deref() == key;
+        if !same {
+            m.shown_host = key.map(str::to_owned);
+            m.page = HostBackupPage::default();
+        }
+        !same
+    };
+    if let Some(key) = key {
+        if changed_host {
+            refresh_drive_choices(hub, key);
+        }
+        ensure_watch(hub, key);
+    } else {
+        maybe_stop_watch(hub);
+    }
+}
+
+/// Refresh the list of desktop Google accounts allowed for Google Drive.
+pub fn refresh_drive_choices(hub: &Arc<RexHub>, key: &str) {
+    let key = key.to_owned();
+    hub.rt.spawn(async move {
+        let choices = tokio::task::spawn_blocking(drive_choices).await.unwrap_or_default();
+        {
+            let mut m = mgr();
+            if m.shown_host.as_deref() == Some(key.as_str()) {
+                m.page.drive_choices = choices;
+            }
+        }
+        notify();
+    });
+}
+
+fn maybe_stop_watch(hub: &Arc<RexHub>) {
+    let want: Option<String> = {
+        let mut m = mgr();
+        let wanted = m.shown_host.clone().or_else(|| m.restore.as_ref().map(|r| r.host_key.clone()));
+        if wanted.is_none()
+            && let Some(w) = m.watch.take()
+        {
+            w.task.abort();
+        }
+        wanted
+    };
+    if let Some(key) = want {
+        ensure_watch(hub, &key);
+    }
+}
+
+/// Ensure a single `olo-diskbackup-host watch` task is running for `key` if the
+/// host is reachable over SSH.
+fn ensure_watch(hub: &Arc<RexHub>, key: &str) {
+    let Some((reach, _)) = crate::pool::reach(hub, key) else { return };
+    let (hub_c, key_s) = (hub.clone(), key.to_owned());
+    let mut m = mgr();
+    if let Some(w) = &m.watch {
+        if w.host_key == key && !w.task.is_finished() {
+            return;
+        }
+        w.task.abort();
+    }
+    m.next_watch += 1;
+    let id = m.next_watch;
+    let task = hub.rt.spawn(watch_loop(hub_c, key_s.clone(), reach, id));
+    m.watch = Some(ActiveWatch { host_key: key_s, id, task });
+}
+
+fn restart_watch(hub: &Arc<RexHub>, key: &str) {
+    {
+        let mut m = mgr();
+        if let Some(w) = m.watch.take() {
+            w.task.abort();
+        }
+    }
+    ensure_watch(hub, key);
+}
+
+fn probe_status_from_view(v: &View) -> ProbeStatus {
+    let progress_pct = v.state.progress.as_ref().and_then(|p| if p.total_bytes > 0 { Some(((p.bytes as f64 / p.total_bytes as f64) * 100.0).round().clamp(0.0, 100.0) as u8) } else { None });
+    ProbeStatus {
+        version: host::VERSION,
+        pid: v.state.pid,
+        host: v.host.clone(),
+        home: v.home.clone(),
+        enabled: v.settings.enabled,
+        target: v.settings.target.clone(),
+        doing: v.state.doing.clone(),
+        last_ok: v.state.last_ok,
+        last_error: v.state.last.as_ref().and_then(|l| l.error.clone()),
+        last_stopped: v.state.last.as_ref().is_some_and(|l| l.error.as_deref() == Some(olo_protocol::diskbackup::STOPPED)),
+        damaged: v.state.last.as_ref().and_then(|l| l.check.as_ref()).is_some_and(|c| !c.problems.is_empty()),
+        snapshots: v.state.snapshots,
+        progress_pct,
+        key_in_passwords: v.settings.key_in_passwords,
+    }
+}
+
+fn format_restore_progress(rp: &RestoreProgress) -> (String, bool) {
+    if let Some(res) = &rp.result {
+        return match res {
+            Ok(msg) => (msg.clone(), false),
+            Err(err) => (err.clone(), true),
+        };
+    }
+    if rp.files > 0 {
+        let files = if rp.files == 1 { "1 file".to_owned() } else { format!("{} files", rp.files) };
+        let size = olo_protocol::diskbackup::words::size(rp.bytes);
+        if rp.current.is_empty() { (format!("Restoring {files} ({size})…"), false) } else { (format!("Restoring {files} ({size}) — {}…", rp.current), false) }
+    } else if !rp.current.is_empty() {
+        (rp.current.clone(), false)
+    } else {
+        ("Restoring…".into(), false)
+    }
+}
+
+async fn watch_loop(hub: Arc<RexHub>, key: String, reach: Reach, id: u64) {
+    let mut quick_ends = 0u32;
+    let mut looked_target: Option<Target> = None;
+    loop {
+        let still_mine = {
+            let m = mgr();
+            let wanted = m.shown_host.as_deref() == Some(key.as_str()) || m.restore.as_ref().is_some_and(|r| r.host_key == key);
+            wanted && m.watch.as_ref().is_some_and(|w| w.id == id)
+        };
+        if !still_mine {
+            return;
+        }
+        let probed = probe(&reach).await;
+        hub.set_backup(&key, probed.clone());
+        let runs = probed.as_ref().is_ok_and(|p| p.installed && p.running && p.speaks);
+        if !runs {
+            {
+                let mut m = mgr();
+                if m.shown_host.as_deref() == Some(key.as_str()) {
+                    m.page.view = None;
+                    m.page.where_ = None;
+                }
+            }
+            notify();
+            // Do not poll a host without a running backup service; wait for an
+            // explicit Check Again / install / start action to restart watch.
+            return;
+        }
+
+        let started = tokio::time::Instant::now();
+        let mut out = match reach.ssh.exec_stdout(&reach.target, reach.askpass.clone(), &format!("\"$HOME\"/{DIR}/olo-diskbackup-host watch")).await {
+            Ok(o) => o,
+            Err(_) => {
+                quick_ends += 1;
+                let wait = Duration::from_secs(1u64 << quick_ends.min(5));
+                tokio::time::sleep(wait).await;
+                continue;
+            }
+        };
+        let mut pending = Vec::new();
+        loop {
+            match out.next_chunk().await {
+                Ok(Some(chunk)) => {
+                    pending.extend_from_slice(&chunk);
+                    while let Some(end) = pending.iter().position(|&b| b == b'\n') {
+                        let line: Vec<u8> = pending.drain(..=end).collect();
+                        let text = String::from_utf8_lossy(&line);
+                        let Ok(view) = serde_json::from_str::<View>(text.trim()) else { continue };
+                        let target_now = view.settings.target.clone();
+                        let ps = probe_status_from_view(&view);
+                        let mut updated_stands = probed.as_ref().ok().cloned().unwrap_or_default();
+                        updated_stands.installed = true;
+                        updated_stands.running = true;
+                        updated_stands.speaks = true;
+                        updated_stands.status = Some(ps);
+                        hub.set_backup(&key, Ok(updated_stands));
+
+                        {
+                            let mut m = mgr();
+                            if m.shown_host.as_deref() == Some(key.as_str()) {
+                                m.page.view = Some(view.clone());
+                            }
+                            if let Some(r) = m.restore.as_mut().filter(|r| r.host_key == key) {
+                                r.home = view.home.clone();
+                                r.snapshots = view.snapshots.clone();
+                                if let Some(rp) = &view.restore {
+                                    r.restoring = rp.active;
+                                    r.status = format_restore_progress(rp);
+                                }
+                            }
+                        }
+                        notify();
+
+                        if target_now != Target::None && looked_target.as_ref() != Some(&target_now) {
+                            looked_target = Some(target_now);
+                            let (r2, k2) = (reach.clone(), key.clone());
+                            tokio::spawn(async move {
+                                let res = ask(&r2, &Ask::LookAt).await.and_then(|v| serde_json::from_value::<Where>(v).map_err(|e| e.to_string()));
+                                {
+                                    let mut m = mgr();
+                                    if m.shown_host.as_deref() == Some(k2.as_str()) {
+                                        m.page.where_ = Some(res);
+                                    }
+                                }
+                                notify();
+                            });
+                        } else if target_now == Target::None {
+                            looked_target = None;
+                            let mut m = mgr();
+                            if m.shown_host.as_deref() == Some(key.as_str()) {
+                                m.page.where_ = None;
+                            }
+                        }
+                    }
+                    if pending.len() > host::MOST_SAID {
+                        break;
+                    }
+                }
+                Ok(None) | Err(_) => break,
+            }
+        }
+        quick_ends = if started.elapsed() < Duration::from_secs(10) { quick_ends + 1 } else { 0 };
+        let wait = if quick_ends <= 1 { Duration::from_millis(500) } else { Duration::from_secs(1u64 << quick_ends.min(5)) };
+        tokio::time::sleep(wait).await;
+    }
+}
+
+fn set_busy_note(key: &str, busy: bool, note: Option<(String, bool)>) {
+    {
+        let mut m = mgr();
+        if m.shown_host.as_deref() == Some(key) {
+            m.page.busy = busy;
+            if note.is_some() || !busy {
+                m.page.note = note;
+            }
+        }
+    }
+    notify();
+}
+
+/// Handle one [`BackupAct`] emitted by the Backups tab for the currently shown
+/// far host.
+pub fn handle_act(hub: &Arc<RexHub>, key: &str, act: BackupAct) {
+    // Handle desktop-only / URL actions immediately.
+    match &act {
+        BackupAct::ShowTarget => {
+            let target = {
+                let m = mgr();
+                m.page.view.as_ref().map(|v| v.settings.target.clone())
+            };
+            if let Some(Target::GoogleDrive { folder, .. }) = target {
+                let url = format!("https://drive.google.com/drive/folders/{folder}");
+                let _ = olo_xdg::open::open(&olo_xdg::open::Target::Url(url));
+            }
+            return;
+        }
+        BackupAct::OpenIntegrations => {
+            olo_kit::app_menu::open_settings("integrations");
+            return;
+        }
+        BackupAct::OpenRestore
+        | BackupAct::AddFolderDialog
+        | BackupAct::ChooseFolder
+        | BackupAct::OpenDriveSetup
+        | BackupAct::AskDelete { .. }
+        | BackupAct::AskValidateFull { .. }
+        | BackupAct::AskEraseAll
+        | BackupAct::AskDisconnectDrive
+        | BackupAct::AskRemoveService => return,
+        _ => {}
+    }
+
+    let Some((reach, host_name)) = crate::pool::reach(hub, key) else { return };
+    let key = key.to_owned();
+    let hub_c = hub.clone();
+
+    // Settings-mutating actions apply to current host settings and push via Ask::SetSettings.
+    {
+        let current_settings = mgr().page.view.as_ref().map(|v| v.settings.clone());
+        if let Some(mut next_s) = current_settings
+            && apply_settings_act(&mut next_s, &act)
+        {
+            if let Some(v) = mgr().page.view.as_mut() {
+                v.settings = next_s.clone();
+            }
+            notify();
+            hub.rt.spawn(async move {
+                if let Err(e) = ask(&reach, &Ask::SetSettings { settings: next_s }).await {
+                    set_busy_note(&key, false, Some((e, true)));
+                }
+            });
+            return;
+        }
+    }
+
+    match act {
+        BackupAct::BackUpNow => {
+            hub.rt.spawn(async move {
+                if let Err(e) = ask(&reach, &Ask::BackUpNow).await {
+                    set_busy_note(&key, false, Some((e, true)));
+                }
+            });
+        }
+        BackupAct::Stop => {
+            hub.rt.spawn(async move {
+                if let Err(e) = ask(&reach, &Ask::Stop).await {
+                    set_busy_note(&key, false, Some((e, true)));
+                }
+            });
+        }
+        BackupAct::Validate { snapshots, full } => {
+            hub.rt.spawn(async move {
+                if let Err(e) = ask(&reach, &Ask::Validate { snapshots, full }).await {
+                    set_busy_note(&key, false, Some((e, true)));
+                }
+            });
+        }
+        BackupAct::Delete { snapshots, unfinished } => {
+            hub.rt.spawn(async move {
+                if let Err(e) = ask(&reach, &Ask::Delete { snapshots, unfinished }).await {
+                    set_busy_note(&key, false, Some((e, true)));
+                }
+            });
+        }
+        BackupAct::EraseAll => {
+            hub.rt.spawn(async move {
+                if let Err(e) = ask(&reach, &Ask::EraseAll).await {
+                    set_busy_note(&key, false, Some((e, true)));
+                }
+            });
+        }
+        BackupAct::RefreshTarget => {
+            hub.rt.spawn(async move {
+                let res = ask(&reach, &Ask::LookAt).await.and_then(|v| serde_json::from_value::<Where>(v).map_err(|e| e.to_string()));
+                {
+                    let mut m = mgr();
+                    if m.shown_host.as_deref() == Some(key.as_str()) {
+                        m.page.where_ = Some(res);
+                    }
+                }
+                notify();
+            });
+        }
+        BackupAct::ConnectGoogleDrive { account } => {
+            set_busy_note(&key, true, Some((olo_kit::tr!("Setting up backups on {}…", host_name), false)));
+            hub.rt.spawn(async move {
+                let result: Result<(), String> = async {
+                    let probed = probe(&reach).await?;
+                    if !(probed.installed && probed.running && probed.speaks) {
+                        set_busy_note(&key, true, Some((olo_kit::tr!("Installing backup service on {}…", host_name), false)));
+                        install(&reach).await?;
+                    }
+                    set_busy_note(&key, true, Some((olo_kit::tr!("Preparing {}’s Google Drive…", account), false)));
+                    let acct = account.clone();
+                    let prep = tokio::task::spawn_blocking(move || prepare_google_drive(&acct)).await.map_err(|e| e.to_string())??;
+                    set_busy_note(&key, true, Some((olo_kit::tr!("Connecting {} directly to Google Drive…", host_name), false)));
+                    ask(
+                        &reach,
+                        &Ask::SetGoogleDrive {
+                            account: prep.account,
+                            folder: prep.folder,
+                            client: prep.client,
+                            refresh_token: prep.refresh_token,
+                            key_hex: prep.key_hex,
+                            key_in_passwords: prep.key_in_passwords,
+                        },
+                    )
+                    .await?;
+                    Ok(())
+                }
+                .await;
+                match result {
+                    Ok(()) => {
+                        set_busy_note(&key, false, None);
+                        restart_watch(&hub_c, &key);
+                    }
+                    Err(e) => {
+                        set_busy_note(&key, false, Some((e, true)));
+                        hub_c.ask_backup(&key);
+                    }
+                }
+            });
+        }
+        BackupAct::DisconnectDrive => {
+            set_busy_note(&key, true, Some((olo_kit::words::tr("Disconnecting Google Drive…").into(), false)));
+            hub.rt.spawn(async move {
+                match ask(&reach, &Ask::Disconnect).await {
+                    Ok(_) => {
+                        set_busy_note(&key, false, Some((olo_kit::words::tr("Disconnected from Google Drive. Existing backups in Drive stay as they are.").into(), false)));
+                        hub_c.ask_backup(&key);
+                    }
+                    Err(e) => set_busy_note(&key, false, Some((e, true))),
+                }
+            });
+        }
+        BackupAct::KeepKeyInPasswords => {
+            set_busy_note(&key, true, Some((olo_kit::words::tr("Saving encryption key in Passwords…").into(), false)));
+            hub.rt.spawn(async move {
+                let res: Result<(), String> = async {
+                    let reply = ask(&reach, &Ask::ExportKey).await?;
+                    let hex = reply["key_hex"].as_str().ok_or_else(|| "the host didn’t return a key".to_string())?;
+                    let parsed = Key::from_hex(hex).ok_or_else(|| "the host returned an invalid key".to_string())?;
+                    tokio::task::spawn_blocking(move || keep_key_in_passwords(&parsed)).await.map_err(|e| e.to_string())??;
+                    let view_val = ask(&reach, &Ask::View).await?;
+                    let mut view: View = serde_json::from_value(view_val).map_err(|e| e.to_string())?;
+                    view.settings.key_in_passwords = true;
+                    ask(&reach, &Ask::SetSettings { settings: view.settings }).await?;
+                    Ok(())
+                }
+                .await;
+                match res {
+                    Ok(()) => set_busy_note(&key, false, Some((olo_kit::words::tr("Encryption key saved in Passwords (“DiskBackup Key”).").into(), false))),
+                    Err(e) => set_busy_note(&key, false, Some((e, true))),
+                }
+            });
+        }
+        BackupAct::StartService => {
+            set_busy_note(&key, true, Some((olo_kit::tr!("Starting backup service on {}…", host_name), false)));
+            hub.rt.spawn(async move {
+                match start_service(&reach).await {
+                    Ok(()) => {
+                        set_busy_note(&key, false, None);
+                        restart_watch(&hub_c, &key);
+                    }
+                    Err(e) => {
+                        set_busy_note(&key, false, Some((e, true)));
+                        hub_c.ask_backup(&key);
+                    }
+                }
+            });
+        }
+        BackupAct::UpdateService => {
+            set_busy_note(&key, true, Some((olo_kit::tr!("Updating backup service on {}…", host_name), false)));
+            hub.rt.spawn(async move {
+                match install(&reach).await {
+                    Ok(()) => {
+                        set_busy_note(&key, false, Some((olo_kit::tr!("Backup service on {} is up to date.", host_name), false)));
+                        restart_watch(&hub_c, &key);
+                    }
+                    Err(e) => {
+                        set_busy_note(&key, false, Some((e, true)));
+                        hub_c.ask_backup(&key);
+                    }
+                }
+            });
+        }
+        BackupAct::RemoveService => {
+            set_busy_note(&key, true, Some((olo_kit::tr!("Removing backup service from {}…", host_name), false)));
+            hub.rt.spawn(async move {
+                match remove(&reach).await {
+                    Ok(()) => {
+                        {
+                            let mut m = mgr();
+                            if m.shown_host.as_deref() == Some(key.as_str()) {
+                                m.page.busy = false;
+                                m.page.view = None;
+                                m.page.where_ = None;
+                                m.page.note = Some((olo_kit::tr!("Backup service removed from {}. Backups already in Google Drive stay as they are.", host_name), false));
+                            }
+                            if let Some(w) = m.watch.take() {
+                                w.task.abort();
+                            }
+                        }
+                        hub_c.set_backup(&key, Ok(BackupStands::default()));
+                        notify();
+                    }
+                    Err(e) => {
+                        set_busy_note(&key, false, Some((e, true)));
+                        hub_c.ask_backup(&key);
+                    }
+                }
+            });
+        }
+        _ => {}
+    }
+}
+
+// ---- Host Restore window backend (`Page::BackupRestore`) ---------------
+
+/// Open or close the Host Restore session for `key`.
+pub fn show_restore(hub: &Arc<RexHub>, key: Option<&str>) -> bool {
+    let Some(key) = key else {
+        {
+            let mut m = mgr();
+            m.restore = None;
+        }
+        maybe_stop_watch(hub);
+        notify();
+        return true;
+    };
+    let Some((reach, host_name)) = crate::pool::reach(hub, key) else { return false };
+    let existing_view = {
+        let m = mgr();
+        (m.shown_host.as_deref() == Some(key)).then(|| m.page.view.clone()).flatten()
+    };
+    let (home, snapshots) = match existing_view {
+        Some(v) => (v.home, v.snapshots),
+        None => (String::new(), Vec::new()),
+    };
+    let selected_snapshot = snapshots.first().map(|s| s.id.clone());
+    let init_dir = home.clone();
+    {
+        let mut m = mgr();
+        m.restore = Some(HostBackupRestorePage {
+            host_key: key.to_owned(),
+            host_name,
+            home,
+            snapshots,
+            selected_snapshot: selected_snapshot.clone(),
+            dir: init_dir.clone(),
+            entries: Vec::new(),
+            loading: true,
+            status: (olo_kit::words::tr("Opening backups…").into(), false),
+            restoring: false,
+            confirm_replace: None,
+        });
+    }
+    ensure_watch(hub, key);
+    notify();
+
+    let key_s = key.to_owned();
+    hub.rt.spawn(async move {
+        // Fetch fresh view if we didn't already have snapshots or home dir.
+        let (snap_id, dir) = match selected_snapshot {
+            Some(id) if !init_dir.is_empty() => (id, init_dir),
+            _ => match ask(&reach, &Ask::View).await.and_then(|v| serde_json::from_value::<View>(v).map_err(|e| e.to_string())) {
+                Ok(view) => {
+                    let first = view.snapshots.first().map(|s| s.id.clone());
+                    let home = view.home.clone();
+                    {
+                        let mut m = mgr();
+                        if let Some(r) = m.restore.as_mut().filter(|r| r.host_key == key_s) {
+                            r.home = home.clone();
+                            r.snapshots = view.snapshots;
+                            r.selected_snapshot = first.clone();
+                            r.dir = home.clone();
+                            if first.is_none() {
+                                r.loading = false;
+                                r.status = (olo_kit::words::tr("No backups have finished yet.").into(), false);
+                            }
+                        }
+                    }
+                    notify();
+                    match first {
+                        Some(id) => (id, home),
+                        None => return,
+                    }
+                }
+                Err(e) => {
+                    let mut m = mgr();
+                    if let Some(r) = m.restore.as_mut().filter(|r| r.host_key == key_s) {
+                        r.loading = false;
+                        r.status = (e, true);
+                    }
+                    drop(m);
+                    notify();
+                    return;
+                }
+            },
+        };
+        load_restore_dir(&reach, &key_s, snap_id, dir).await;
+    });
+    true
+}
+
+async fn load_restore_dir(reach: &Reach, key: &str, snapshot: String, path: String) {
+    let reply = ask(reach, &Ask::ListDir { snapshot: snapshot.clone(), path }).await;
+    {
+        let mut m = mgr();
+        let Some(r) = m.restore.as_mut().filter(|r| r.host_key == key) else { return };
+        if r.selected_snapshot.as_deref() != Some(snapshot.as_str()) {
+            return;
+        }
+        r.loading = false;
+        match reply {
+            Ok(v) => {
+                if let Some(d) = v["dir"].as_str() {
+                    r.dir = d.to_owned();
+                }
+                r.entries = serde_json::from_value::<Vec<RestoreEntry>>(v["entries"].clone()).unwrap_or_default();
+                if !r.restoring {
+                    r.status = (String::new(), false);
+                }
+            }
+            Err(e) => {
+                r.entries.clear();
+                r.status = (e, true);
+            }
+        }
+    }
+    notify();
+}
+
+/// Handle one [`BackupRestoreDo`] action from Preferences' Host Restore window.
+pub fn restore_do(hub: &Arc<RexHub>, what: BackupRestoreDo) {
+    let (key, snapshot, snapshot_time, dir, home) = {
+        let m = mgr();
+        let Some(r) = m.restore.as_ref() else { return };
+        let snap_time = r.selected_snapshot.as_deref().and_then(|id| r.snapshots.iter().find(|s| s.id == id)).map_or(0, |s| s.time);
+        (r.host_key.clone(), r.selected_snapshot.clone(), snap_time, r.dir.clone(), r.home.clone())
+    };
+    let Some((reach, _)) = crate::pool::reach(hub, &key) else { return };
+
+    match what {
+        BackupRestoreDo::SelectSnapshot { id } => {
+            {
+                let mut m = mgr();
+                if let Some(r) = m.restore.as_mut().filter(|r| r.host_key == key) {
+                    r.selected_snapshot = Some(id.clone());
+                    r.loading = true;
+                    r.confirm_replace = None;
+                }
+            }
+            notify();
+            let path = if dir.is_empty() { home } else { dir };
+            hub.rt.spawn(async move { load_restore_dir(&reach, &key, id, path).await });
+        }
+        BackupRestoreDo::ListDir { path } => {
+            let Some(snap) = snapshot else { return };
+            {
+                let mut m = mgr();
+                if let Some(r) = m.restore.as_mut().filter(|r| r.host_key == key) {
+                    r.loading = true;
+                    r.confirm_replace = None;
+                }
+            }
+            notify();
+            hub.rt.spawn(async move { load_restore_dir(&reach, &key, snap, path).await });
+        }
+        BackupRestoreDo::Up => {
+            let Some(snap) = snapshot else { return };
+            let parent = PathBuf::from(&dir).parent().map(|p| p.display().to_string()).unwrap_or_else(|| "/".into());
+            {
+                let mut m = mgr();
+                if let Some(r) = m.restore.as_mut().filter(|r| r.host_key == key) {
+                    r.loading = true;
+                    r.confirm_replace = None;
+                }
+            }
+            notify();
+            hub.rt.spawn(async move { load_restore_dir(&reach, &key, snap, parent).await });
+        }
+        BackupRestoreDo::RestoreHere { names } => {
+            let Some(snap) = snapshot else { return };
+            begin_restore_check(hub, reach, key, snap, snapshot_time, dir.clone(), dir, names);
+        }
+        BackupRestoreDo::RestoreTo { names, dest_dir } => {
+            let Some(snap) = snapshot else { return };
+            let dest = dest_dir.trim().to_owned();
+            if dest.is_empty() {
+                return;
+            }
+            begin_restore_check(hub, reach, key, snap, snapshot_time, dir, dest, names);
+        }
+        BackupRestoreDo::ConfirmRestore { keep_both } => {
+            let pending = {
+                let mut m = mgr();
+                m.restore.as_mut().filter(|r| r.host_key == key).and_then(|r| r.confirm_replace.take())
+            };
+            let Some(c) = pending else { return };
+            let pairs = if keep_both { c.keep_both_pairs } else { c.replace_pairs };
+            start_remote_restore(hub, reach, key, c.snapshot_id, pairs);
+        }
+        BackupRestoreDo::CancelConfirm => {
+            {
+                let mut m = mgr();
+                if let Some(r) = m.restore.as_mut().filter(|r| r.host_key == key) {
+                    r.confirm_replace = None;
+                }
+            }
+            notify();
+        }
+        BackupRestoreDo::Stop => {
+            {
+                let mut m = mgr();
+                if let Some(r) = m.restore.as_mut().filter(|r| r.host_key == key) {
+                    r.status = (olo_kit::words::tr("Stopping…").into(), false);
+                }
+            }
+            notify();
+            hub.rt.spawn(async move {
+                let _ = ask(&reach, &Ask::StopRestore).await;
+            });
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn begin_restore_check(hub: &Arc<RexHub>, reach: Reach, key: String, snap: String, snapshot_time: i64, src_dir: String, dest_dir: String, names: Vec<String>) {
+    if names.is_empty() {
+        return;
+    }
+    let join = |base: &str, name: &str| {
+        let b = base.trim_end_matches('/');
+        if b.is_empty() { format!("/{name}") } else { format!("{b}/{name}") }
+    };
+    let replace_pairs: Vec<(String, String)> = names.iter().map(|n| (join(&src_dir, n), join(&dest_dir, n))).collect();
+    let keep_both_pairs: Vec<(String, String)> = names.iter().map(|n| (join(&src_dir, n), join(&dest_dir, &beside_name(n, snapshot_time)))).collect();
+    let dest_paths: Vec<String> = replace_pairs.iter().map(|(_, to)| to.clone()).collect();
+    let hub_c = hub.clone();
+
+    hub.rt.spawn(async move {
+        let existing: Vec<String> = match ask(&reach, &Ask::CheckExists { paths: dest_paths }).await {
+            Ok(v) => serde_json::from_value(v["existing"].clone()).unwrap_or_default(),
+            Err(_) => Vec::new(),
+        };
+        if existing.is_empty() {
+            start_remote_restore(&hub_c, reach, key, snap, replace_pairs);
+        } else {
+            {
+                let mut m = mgr();
+                if let Some(r) = m.restore.as_mut().filter(|r| r.host_key == key) {
+                    r.confirm_replace = Some(RestoreConfirm { snapshot_id: snap, snapshot_time, existing, replace_pairs, keep_both_pairs });
+                }
+            }
+            notify();
+        }
+    });
+}
+
+fn start_remote_restore(hub: &Arc<RexHub>, reach: Reach, key: String, snapshot: String, pairs: Vec<(String, String)>) {
+    {
+        let mut m = mgr();
+        if let Some(r) = m.restore.as_mut().filter(|r| r.host_key == key) {
+            r.restoring = true;
+            r.confirm_replace = None;
+            r.status = (olo_kit::words::tr("Starting restore on host…").into(), false);
+        }
+    }
+    notify();
+    hub.rt.spawn(async move {
+        if let Err(e) = ask(&reach, &Ask::Restore { snapshot, pairs }).await {
+            let mut m = mgr();
+            if let Some(r) = m.restore.as_mut().filter(|r| r.host_key == key) {
+                r.restoring = false;
+                r.status = (e, true);
+            }
+            drop(m);
+            notify();
+        }
+    });
+}
+
+/// Human-readable status tooltip for Olo Rex Client's bottom-right `Mark::Backup` indicator.
+pub fn indicator_has(name: &str, stands: &Result<BackupStands, String>) -> crate::hub::Has {
+    use crate::hub::Has;
+    match stands {
+        Err(why) => Has { on: false, said: olo_kit::tr!("Backups on “{}” couldn’t be checked: {}", name, why).to_string() },
+        Ok(b) if !b.installed => Has { on: false, said: olo_kit::tr!("Backups aren’t set up on “{}”. Click to set them up.", name).to_string() },
+        Ok(b) if !b.running => Has { on: false, said: olo_kit::tr!("Backup service on “{}” is stopped. Click to open Backups.", name).to_string() },
+        Ok(b) => match &b.status {
+            None => Has { on: false, said: olo_kit::tr!("Backups on “{}” aren’t set up yet. Click to open Backups.", name).to_string() },
+            Some(s) if s.target == Target::None => Has { on: false, said: olo_kit::tr!("Backups aren’t set up on “{}”. Click to set them up.", name).to_string() },
+            Some(s) if !s.enabled => Has { on: false, said: olo_kit::tr!("Backups on “{}” are paused. Click to open Backups.", name).to_string() },
+            Some(s) => {
+                let said = if matches!(s.doing, Doing::BackingUp) {
+                    match s.progress_pct {
+                        Some(pct) => olo_kit::tr!("Backing up “{}” ({}%). Click to open Backups.", name, pct),
+                        None => olo_kit::tr!("Backing up “{}”… Click to open Backups.", name),
+                    }
+                } else if let Some(err) = &s.last_error {
+                    olo_kit::tr!("Backups on “{}” had an error: {}. Click to open Backups.", name, err)
+                } else if let Some(t) = s.last_ok {
+                    olo_kit::tr!("Backups active on “{}” (last backed up {}). Click to open Backups.", name, olo_diskbackup_ui::words::ago(t))
+                } else {
+                    olo_kit::tr!("Backups active on “{}” ({}). Click to open Backups.", name, s.target.describe())
+                };
+                Has { on: true, said: said.to_string() }
+            }
+        },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use olo_protocol::diskbackup::Target;
+
+    #[test]
+    fn host_backup_probe_parses_every_state_and_indicator() {
+        assert_eq!(read_probe("none\n"), BackupStands::default());
+
+        let old = read_probe("link olo-diskbackup-host-deadbeef\nversion olo-diskbackup-host 99\nstopped\n");
+        assert!(old.installed && !old.running && !old.current && !old.speaks);
+        assert!(!old.active());
+
+        let status = ProbeStatus {
+            version: host::VERSION,
+            pid: 42,
+            enabled: true,
+            target: Target::GoogleDrive { account: "ben@example.com".into(), folder: "abc".into() },
+            doing: Doing::BackingUp,
+            last_ok: None,
+            last_error: None,
+            snapshots: 3,
+            progress_pct: Some(64),
+            ..Default::default()
+        };
+        let active = read_probe(&format!("link {}\nversion olo-diskbackup-host {}\nstatus {}\n", program(), host::VERSION, serde_json::to_string(&status).unwrap()));
+        assert!(active.installed && active.running && active.current && active.speaks && active.active());
+        let ind = indicator_has("ovh", &Ok(active));
+        assert!(ind.on);
+        assert!(ind.said.contains("64%"), "{}", ind.said);
+
+        let paused = BackupStands { installed: true, running: true, current: true, speaks: true, status: Some(ProbeStatus { enabled: false, ..status }) };
+        assert!(!paused.active());
+        let ind_paused = indicator_has("ovh", &Ok(paused));
+        assert!(!ind_paused.on);
+        assert!(ind_paused.said.contains("paused"), "{}", ind_paused.said);
+    }
+}

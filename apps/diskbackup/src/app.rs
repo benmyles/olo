@@ -212,30 +212,8 @@ pub(crate) fn keep_in_passwords() -> Result<(), String> {
     }
 }
 
-/// "14:05", or "Tue 14:05" beyond today, or a date further back.
-pub(crate) fn clock(t: i64) -> String {
-    use chrono::{Local, TimeZone};
-    let Some(at) = Local.timestamp_opt(t, 0).single() else { return String::new() };
-    let today = Local::now().date_naive();
-    if at.date_naive() == today {
-        at.format("%H:%M").to_string()
-    } else if (today - at.date_naive()).num_days().abs() < 7 {
-        at.format("%a %H:%M").to_string()
-    } else {
-        at.format("%-d %b %H:%M").to_string()
-    }
-}
-
 // (Said as Deskbar says them.)
-pub(crate) use olo_protocol::diskbackup::words::{count, size};
-
-pub(crate) fn speed_label(kbs: u64) -> String {
-    match kbs {
-        0 => olo_kit::words::tr("No limit").into(),
-        k if k >= 1000 && k % 1000 == 0 => format!("{} MB/s", k / 1000),
-        k => format!("{k} KB/s"),
-    }
-}
+pub(crate) use olo_protocol::diskbackup::words::size;
 
 #[cfg(test)]
 mod undo_tests {

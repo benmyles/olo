@@ -78,6 +78,7 @@ static REPOS: Slot<ReposWindow> = Slot::new();
 static REPO_FORM: Slot<RepoForm> = Slot::new();
 static ADD_HOST: Slot<AddHostWindow> = Slot::new();
 static MOVE: Slot<MoveWindow> = Slot::new();
+static BACKUP_RESTORE: Slot<BackupRestoreWindow> = Slot::new();
 
 /// What a window shows changed (`rex_live`).
 pub fn redraw() {
@@ -86,6 +87,7 @@ pub fn redraw() {
     REPOS.tell(|| ReposMsg::Changed);
     ADD_HOST.tell(|| AddHostMsg::Changed);
     MOVE.tell(|| MoveMsg::Changed);
+    BACKUP_RESTORE.tell(|| BackupRestoreMsg::Changed);
 }
 
 /// Olo Rex Client went. A move is the app's to show again when it is
@@ -952,6 +954,200 @@ impl View for MoveWindow {
                 }
                 _ => no_page(matches!(said, Of::Other), Page::Move, "Olo Rex Client isn’t running. It moves the account: open it, then begin the move again."),
             },
+        }
+    }
+}
+
+// ---- A far host's Restore window (reusing `olo_diskbackup_ui::restore`)
+
+pub enum BackupRestoreMsg {
+    Changed,
+    SelectSnap(usize),
+    SelectFile,
+    OpenFile(usize),
+    Up,
+    RestoreHere,
+    RestoreTo,
+    Stop,
+    ConfirmReplace(Option<usize>),
+}
+
+pub struct BackupRestoreWindow {
+    snap_list: ListModel,
+    file_list: ListModel,
+    dest_field: Child<TextField>,
+    prompted_confirm: Option<olo_rex_panels::records::RestoreConfirm>,
+}
+
+fn backup_restore_title() -> String {
+    match rex_live::backup_restore() {
+        Of::Said(page) => olo_kit::tr!("Restore Files on “{}”", page.host_name),
+        _ => words::tr("Restore Files").into(),
+    }
+}
+
+pub(crate) fn backup_restore_options() -> WindowOptions {
+    olo_diskbackup_ui::restore::options(backup_restore_title())
+}
+
+/// Open (or raise) the Host Restore window for far host `key`.
+pub fn open_backup_restore(key: &str) {
+    rex_live::window_open_once(Page::BackupRestore, || BACKUP_RESTORE.0.lock().unwrap_or_else(|e| e.into_inner()).as_ref().is_some_and(|w| w.is_open()));
+    rex_live::show_backup_restore(key);
+    BACKUP_RESTORE.open(backup_restore_options, |cx| BackupRestoreWindow::new(cx), || BackupRestoreMsg::Changed);
+}
+
+impl BackupRestoreWindow {
+    fn new(cx: &mut Cx<Self>) -> Self {
+        let dest_field = olo_kit::widgets::text_field(cx, |f| f.name("Restore destination").hint("~/restored or /tmp/restore"));
+        cx.subscribe(&dest_field, |_: &mut Self, e: &TextFieldEvent, cx| {
+            if matches!(e, TextFieldEvent::Changed) {
+                cx.invalidate();
+            }
+        });
+        cx.send(BackupRestoreMsg::Changed);
+        BackupRestoreWindow { snap_list: ListModel::new(false), file_list: ListModel::new(true), dest_field, prompted_confirm: None }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn of(key: &str, cx: &mut Cx<Self>) -> Self {
+        rex_live::window_open(Page::BackupRestore);
+        rex_live::show_backup_restore(key);
+        Self::new(cx)
+    }
+
+    fn selected_names(&self, page: &olo_rex_panels::records::HostBackupRestorePage) -> Vec<String> {
+        let mut names = Vec::new();
+        for &i in &self.file_list.state().selected {
+            if let Some(e) = page.entries.get(i) {
+                names.push(e.name.clone());
+            }
+        }
+        names
+    }
+}
+
+impl View for BackupRestoreWindow {
+    type Message = BackupRestoreMsg;
+
+    fn window_closing(&mut self, _: &mut Cx<Self>) {
+        rex_live::window_closed(Page::BackupRestore);
+    }
+
+    fn message(&mut self, msg: BackupRestoreMsg, cx: &mut Cx<Self>) {
+        use olo_rex_panels::records::BackupRestoreDo;
+        match msg {
+            BackupRestoreMsg::Changed => {
+                cx.set_window_title(backup_restore_title());
+                if let Of::Said(page) = rex_live::backup_restore() {
+                    if let Some(sel) = &page.selected_snapshot
+                        && let Some(idx) = page.snapshots.iter().position(|s| &s.id == sel)
+                        && self.snap_list.state().single() != Some(idx)
+                    {
+                        self.snap_list.state_mut().select(idx);
+                    }
+                    if let Some(confirm) = &page.confirm_replace {
+                        if self.prompted_confirm.as_ref() != Some(confirm) {
+                            self.prompted_confirm = Some(confirm.clone());
+                            let body = if confirm.existing.len() == 1 {
+                                olo_kit::tr!("“{}” is already on {}. Replace it, or keep both?", confirm.existing[0], page.host_name)
+                            } else {
+                                olo_kit::tr!("{} of these are already on {}. Replace them, or keep both?", confirm.existing.len(), page.host_name)
+                            };
+                            let on_choice = cx.msg_with(|choice: &Option<usize>| BackupRestoreMsg::ConfirmReplace(*choice));
+                            let _ = olo_kit::widgets::open_alert(cx, "Restore", "diskbackup", &body, &["Cancel", "Keep Both", "Replace"], on_choice);
+                        }
+                    } else {
+                        self.prompted_confirm = None;
+                    }
+                }
+            }
+            BackupRestoreMsg::SelectSnap(i) => {
+                if let Of::Said(page) = rex_live::backup_restore()
+                    && let Some(snap) = page.snapshots.get(i)
+                {
+                    self.file_list.state_mut().selected.clear();
+                    rex_live::backup_restore_do(&BackupRestoreDo::SelectSnapshot { id: snap.id.clone() });
+                }
+            }
+            BackupRestoreMsg::SelectFile => {}
+            BackupRestoreMsg::OpenFile(i) => {
+                if let Of::Said(page) = rex_live::backup_restore()
+                    && let Some(entry) = page.entries.get(i)
+                    && entry.is_dir
+                {
+                    let base = page.dir.trim_end_matches('/');
+                    let next = if base.is_empty() { format!("/{}", entry.name) } else { format!("{base}/{}", entry.name) };
+                    self.file_list.state_mut().selected.clear();
+                    rex_live::backup_restore_do(&BackupRestoreDo::ListDir { path: next });
+                }
+            }
+            BackupRestoreMsg::Up => {
+                self.file_list.state_mut().selected.clear();
+                rex_live::backup_restore_do(&BackupRestoreDo::Up);
+            }
+            BackupRestoreMsg::RestoreHere => {
+                if let Of::Said(page) = rex_live::backup_restore() {
+                    let names = self.selected_names(&page);
+                    if !names.is_empty() {
+                        rex_live::backup_restore_do(&BackupRestoreDo::RestoreHere { names });
+                    }
+                }
+            }
+            BackupRestoreMsg::RestoreTo => {
+                if let Of::Said(page) = rex_live::backup_restore() {
+                    let names = self.selected_names(&page);
+                    let dest_dir = self.dest_field.read(cx).text().trim().to_owned();
+                    if !names.is_empty() && !dest_dir.is_empty() {
+                        rex_live::backup_restore_do(&BackupRestoreDo::RestoreTo { names, dest_dir });
+                    }
+                }
+            }
+            BackupRestoreMsg::Stop => rex_live::backup_restore_do(&BackupRestoreDo::Stop),
+            BackupRestoreMsg::ConfirmReplace(choice) => {
+                self.prompted_confirm = None;
+                match choice {
+                    Some(1) => rex_live::backup_restore_do(&BackupRestoreDo::ConfirmRestore { keep_both: true }),
+                    Some(2) => rex_live::backup_restore_do(&BackupRestoreDo::ConfirmRestore { keep_both: false }),
+                    _ => rex_live::backup_restore_do(&BackupRestoreDo::CancelConfirm),
+                }
+            }
+        }
+        cx.invalidate();
+    }
+
+    fn body(&mut self, cx: &mut Cx<Self>) -> Element {
+        use olo_diskbackup_ui::restore::{RestoreSnapshot, RestoreUiAct, render_restore};
+        match rex_live::backup_restore() {
+            Of::Said(page) => {
+                let snapshots: Rc<Vec<RestoreSnapshot>> = Rc::new(page.snapshots.iter().map(|s| RestoreSnapshot { id: s.id.clone(), time: s.time, files: s.files, new_bytes: s.new_bytes }).collect());
+                let entries = Rc::new(page.entries.clone());
+                let can_up = !page.dir.is_empty() && page.dir != "/" && std::path::Path::new(&page.dir).parent().is_some();
+                let status = if page.loading && page.status.0.is_empty() { (words::tr("Loading…").into(), false) } else { page.status.clone() };
+                render_restore(
+                    cx,
+                    &self.snap_list,
+                    &self.file_list,
+                    snapshots,
+                    entries,
+                    &page.dir,
+                    &page.home,
+                    can_up,
+                    &status,
+                    page.restoring,
+                    Some(&self.dest_field),
+                    cx.msg_with(|_: &()| BackupRestoreMsg::SelectFile),
+                    cx.msg_with(|act: &RestoreUiAct| match act {
+                        RestoreUiAct::SelectSnapshot(i) => BackupRestoreMsg::SelectSnap(*i),
+                        RestoreUiAct::OpenDir(i) => BackupRestoreMsg::OpenFile(*i),
+                        RestoreUiAct::Up => BackupRestoreMsg::Up,
+                        RestoreUiAct::RestoreHere => BackupRestoreMsg::RestoreHere,
+                        RestoreUiAct::RestoreTo => BackupRestoreMsg::RestoreTo,
+                        RestoreUiAct::Stop => BackupRestoreMsg::Stop,
+                    }),
+                )
+            }
+            said => no_page(matches!(said, Of::Other), Page::BackupRestore, "Olo Rex Client isn’t running. Open it to browse and restore backups on this host."),
         }
     }
 }

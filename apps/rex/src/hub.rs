@@ -2588,6 +2588,10 @@ pub struct HostHas {
     /// it opens the rex host's token pool"): on while its service runs
     /// and is turned on. None until the host has been asked.
     pub pool: Option<Has>,
+    /// Direct-to-cloud backups running on the host (`olo-diskbackup-host`):
+    /// on while its service runs with an enabled backup target. Clicking opens
+    /// Preferences ▸ Olo Rex Client ▸ Hosts ▸ `<host>` ▸ Backups.
+    pub backup: Option<Has>,
 }
 
 /// Full live state of one connected (or connecting) Rex host.
@@ -2794,6 +2798,8 @@ pub struct HubState {
     /// host said when it was last asked (`pool::probe`), or why it
     /// couldn't be asked; not there: not asked yet.
     pub pools: HashMap<String, Result<crate::pool::PoolStands, String>>,
+    /// How each far host's direct-to-cloud backup service stands (`backup::probe`).
+    pub backups: HashMap<String, Result<olo_rex_panels::records::BackupStands, String>>,
     /// The person's repositories (the desktop's settings: Preferences'
     /// Rex, kept by the Repositories window), in their order.
     pub repos: Vec<olo_rex_client::repos::Repo>,
@@ -3146,6 +3152,7 @@ impl HubState {
             settings: Settings::default(),
             active_theme: TerminalTheme::default(),
             pools: HashMap::new(),
+            backups: HashMap::new(),
             repos: Vec::new(),
             carry_choices: Vec::new(),
             kept: Vec::new(),
@@ -3193,10 +3200,10 @@ impl HubState {
         }
         let stood = if demo { self.host_stands(host_key) } else { None };
         let none = demo && std::env::var("OLO_REX_DEMO_MARKS").as_deref() == Ok("off");
-        let (helper_is, helper_current, skill_there, skill_current, pool_stands) = match &stood {
-            Some(_) if none => (HostHelper::None, None, Some(false), None, Some(Ok(crate::pool::PoolStands::default()))),
-            Some(s) => (s.helper.clone(), s.helper_current, s.skill, s.skill_current, s.pool.clone()),
-            None => (host.helper.clone(), host.helper_current, host.skill_there, host.skill_current, self.pools.get(host_key).cloned()),
+        let (helper_is, helper_current, skill_there, skill_current, pool_stands, backup_stands) = match &stood {
+            Some(_) if none => (HostHelper::None, None, Some(false), None, Some(Ok(crate::pool::PoolStands::default())), Some(Ok(olo_rex_panels::records::BackupStands::default()))),
+            Some(s) => (s.helper.clone(), s.helper_current, s.skill, s.skill_current, s.pool.clone(), s.backup.clone()),
+            None => (host.helper.clone(), host.helper_current, host.skill_there, host.skill_current, self.pools.get(host_key).cloned(), self.backups.get(host_key).cloned()),
         };
         let name = &host.label;
         let helper = match &helper_is {
@@ -3247,7 +3254,8 @@ impl HubState {
                 Has { on: true, said: said.to_string() }
             }
         });
-        Some(HostHas { helper, bridge, skill, pool })
+        let backup = backup_stands.as_ref().map(|stands| crate::backup::indicator_has(name, stands));
+        Some(HostHas { helper, bridge, skill, pool, backup })
     }
 
     /// How the host `host_key` stands, for the Host window.
@@ -3293,7 +3301,7 @@ impl HubState {
                 helper_sync_err: None,
                 helper_kept_off: false,
                 helper_setting: true,
-                carries: olo_rex_panels::records::Carries { helper: crate::link::carried(), pool: crate::pool::carried() },
+                carries: olo_rex_panels::records::Carries { helper: crate::link::carried(), pool: crate::pool::carried(), backup: crate::backup::carried() },
                 bridge: there.then_some(true),
                 // (`OLO_REX_DEMO_KEYS=2`, `0`, or a reason: the SSH keys
                 // granted too, and what the host was offered of them.)
@@ -3344,6 +3352,28 @@ impl HubState {
                     let running = installed && how != "stopped";
                     Some(Ok(crate::pool::PoolStands { installed, running, current: !behind, speaks: true, accounts: running.then_some(3), off: how == "off" }))
                 },
+                backup: {
+                    use olo_diskbackup::host::{ProbeStatus, VERSION};
+                    use olo_protocol::diskbackup::{Doing, Target};
+                    use olo_rex_panels::records::BackupStands;
+                    let how = std::env::var("OLO_REX_DEMO_BACKUP").unwrap_or_default();
+                    let installed = there && how != "none";
+                    let running = installed && how != "stopped";
+                    let now_secs = SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
+                    let status = running.then(|| ProbeStatus {
+                        version: VERSION,
+                        pid: 4120,
+                        enabled: how != "paused",
+                        target: if how == "unset" { Target::None } else { Target::GoogleDrive { account: "you@example.com".into(), folder: "demo-folder-id".into() } },
+                        doing: if how == "backing_up" { Doing::BackingUp } else { Doing::Idle },
+                        last_ok: (how != "unset").then_some(now_secs - 18 * 60),
+                        last_error: (how == "error").then(|| "couldn’t reach Google Drive".into()),
+                        snapshots: 14,
+                        progress_pct: (how == "backing_up").then_some(48),
+                        ..Default::default()
+                    });
+                    Some(Ok(BackupStands { installed, running, current: !behind && how != "behind", speaks: true, status }))
+                },
                 version: there.then(|| "0.19.2".to_owned()),
                 server_newer: (there && behind).then(|| "0.19.5".to_owned()),
                 account: there.then(demo_account).flatten(),
@@ -3382,7 +3412,7 @@ impl HubState {
             helper_sync_err: host.helper_sync_err.clone(),
             helper_kept_off: self.settings.helper_hosts.get(host_key).is_some_and(|word| word == "off"),
             helper_setting: self.settings.host_helper,
-            carries: olo_rex_panels::records::Carries { helper: crate::link::carried(), pool: crate::pool::carried() },
+            carries: olo_rex_panels::records::Carries { helper: crate::link::carried(), pool: crate::pool::carried(), backup: crate::backup::carried() },
             bridge: host.bridge_there,
             granted: self.settings.policy_for_host(host_key, false).granted().into_iter().map(str::to_owned).collect(),
             agent_keys: host.agent_keys.clone().filter(|_| self.settings.policy_for_host(host_key, false).allow_ssh_agent),
@@ -3397,6 +3427,7 @@ impl HubState {
             screens_doing: host.screens_doing.clone(),
             this_olo: crate::host_screens::this_olo(),
             pool: self.pools.get(host_key).cloned(),
+            backup: self.backups.get(host_key).cloned(),
             version: host.server_version.as_ref().map(|v| v.version.clone()).filter(|v| !v.is_empty()),
             server_newer: host.server_newer.clone(),
             account: host.account.clone(),
@@ -4788,6 +4819,7 @@ impl RexHub {
             settings,
             active_theme,
             pools: HashMap::new(),
+            backups: HashMap::new(),
             repos: Vec::new(),
             carry_choices: Vec::new(),
             kept: Vec::new(),
@@ -8330,6 +8362,20 @@ impl RexHub {
         self.inner.set_pool(host_key, stands);
     }
 
+    /// Probe a far host's direct-to-cloud backup service once over SSH.
+    pub fn ask_backup(&self, host_key: &str) {
+        let Some((reach, _)) = crate::pool::reach(self, host_key) else { return };
+        let (inner, host_key) = (self.inner.clone(), host_key.to_owned());
+        self.rt.spawn(async move {
+            inner.ask_the_backup(&host_key, &reach).await;
+        });
+    }
+
+    /// Update cached backup status for `host_key` and notify windows if changed.
+    pub fn set_backup(&self, host_key: &str, stands: Result<olo_rex_panels::records::BackupStands, String>) {
+        self.inner.set_backup(host_key, stands);
+    }
+
     /// A far host is asked again what it has of Olo's (the Host
     /// window's Check Again: something may have been changed there by
     /// hand): the bridge and the skill, its Token Pool, and whether this
@@ -8345,7 +8391,9 @@ impl RexHub {
         self.rt.spawn(async move {
             use olo_rex_client::helper::{Asked, ask};
             inner.ask_what_the_host_has(&host_key, &pool, &target, askpass.clone(), false).await;
-            inner.ask_the_pool(&host_key, &crate::pool::Reach { ssh: pool.clone(), target: target.clone(), askpass: askpass.clone() }).await;
+            let reach = crate::pool::Reach { ssh: pool.clone(), target: target.clone(), askpass: askpass.clone() };
+            inner.ask_the_pool(&host_key, &reach).await;
+            inner.ask_the_backup(&host_key, &reach).await;
             let wake_kind = if crate::link::carried()
                 && let Ok(Ok(asked)) = ask(&pool, &target, askpass, crate::link::ID, &crate::link::BUILDS).await
             {
@@ -9037,6 +9085,22 @@ impl RexHubInner {
         }
     }
 
+    async fn ask_the_backup(&self, host_key: &str, reach: &crate::pool::Reach) {
+        self.set_backup(host_key, crate::backup::probe(reach).await);
+    }
+
+    fn set_backup(&self, host_key: &str, stands: Result<olo_rex_panels::records::BackupStands, String>) {
+        let changed = {
+            let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());
+            let changed = st.backups.get(host_key) != Some(&stands);
+            st.backups.insert(host_key.to_owned(), stands);
+            changed
+        };
+        if changed {
+            (self.notify)(HubNotice::StateChanged);
+        }
+    }
+
     /// Find another connected, allowed saved host sharing `target` (when two
     /// saved host entries point at the same pooled `SshTarget`). When
     /// `exclude_inst` is `Some`, excludes only that departing host instance so
@@ -9464,10 +9528,11 @@ impl RexHubInner {
         let (hub, host_key) = (self.clone(), host_key.to_owned());
         tokio::spawn(async move {
             hub.ask_what_the_host_has(&host_key, &pool, &target, askpass.clone(), true).await;
-            // (And how its Token Pool stands: the status bar's mark, said
-            // without its window opened. Once, as the host connects; its
-            // own window and the Host window keep it after.)
-            hub.ask_the_pool(&host_key, &crate::pool::Reach { ssh: pool, target, askpass }).await;
+            // (And how its Token Pool and backup service stand: the status
+            // bar's marks, said without Preferences opened.)
+            let reach = crate::pool::Reach { ssh: pool, target, askpass };
+            hub.ask_the_pool(&host_key, &reach).await;
+            hub.ask_the_backup(&host_key, &reach).await;
         });
     }
 

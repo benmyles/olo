@@ -44,7 +44,7 @@ pub const INDICATOR_GAP: f32 = 6.0;
 /// Gaps are from box to box.
 fn box_of(mark: Mark) -> (f32, f32) {
     match mark {
-        Mark::Bridge => (MARK.0 + 2.0, MARK.1),
+        Mark::Bridge | Mark::Backup => (MARK.0 + 2.0, MARK.1),
         // (A jar is taller than it is wide: as wide as the others, it
         // was a tray with a handle.)
         Mark::Jar => (MARK.0 - 2.0, MARK.1),

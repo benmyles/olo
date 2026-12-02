@@ -371,6 +371,7 @@ mod tests {
             screens_doing: None,
             this_olo: None,
             pool: None,
+            backup: None,
             version: None,
             server_newer: None,
             account: None,

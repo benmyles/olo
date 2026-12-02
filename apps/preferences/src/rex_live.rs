@@ -41,7 +41,7 @@ use olo_rex_panels::{
     host_panel::HostDo,
     move_panel::MoveDo,
     moving::Move,
-    records::{HostPage, Managed},
+    records::{BackupRestoreDo, HostBackupRestorePage, HostPage, Managed},
     repos_panel::ReposAsk,
     server_panel::ServerAsk,
     setup::Setup,
@@ -111,10 +111,12 @@ struct Live {
     repos: Of<olo_rex_panels::repos_panel::Page>,
     setup: Of<Setup>,
     moving: Of<Move>,
+    backup_restore: Of<HostBackupRestorePage>,
     /// The host whose account the app was last asked for, and whose
     /// agent settings: asked for again of an app that comes back.
     account_asked: Option<String>,
     carry_asked: Option<String>,
+    backup_restore_asked: Option<String>,
     /// The host a move was asked to begin from before any app had said
     /// hello: asked once it has (and never again: a move is begun once).
     move_asked: Option<String>,
@@ -122,6 +124,7 @@ struct Live {
     /// ([`made_up`]).
     demo_hosts: HashMap<String, HostPage>,
     demo_server: Option<Managed>,
+    demo_backup_restore: Option<HostBackupRestorePage>,
     /// Made-up pages of the other windows, each by the state it is in
     /// ([`made_up_windows`]).
     demo_windows: MadeUp,
@@ -242,6 +245,11 @@ fn heard(epoch: u64, tell: Tell) {
                         say_do(&mut live, Do::ShowMove { host: Some(host) });
                     }
                 }
+                if protocol >= 4
+                    && let Some(host) = live.backup_restore_asked.clone().filter(|_| live.windows.contains(&Page::BackupRestore))
+                {
+                    say_do(&mut live, Do::ShowBackupRestore { host: Some(host) });
+                }
             }
             Tell::Host(said) => live.host = Of::read(said),
             Tell::Server(said) => live.server = Of::read(said),
@@ -250,6 +258,7 @@ fn heard(epoch: u64, tell: Tell) {
             Tell::Repos(said) => live.repos = Of::read(said),
             Tell::Setup(said) => live.setup = Of::read(said),
             Tell::Move(said) => live.moving = Of::read(said),
+            Tell::BackupRestore(said) => live.backup_restore = Of::read(said),
             Tell::Hosts(hosts) => live.hosts = Some(hosts),
             Tell::Ports(ports) => live.ports = Some(ports),
             Tell::Access(access) => live.access = Some(access),
@@ -300,6 +309,7 @@ fn gone(epoch: u64) {
             windows: std::mem::take(&mut live.windows),
             account_asked: live.account_asked.take(),
             carry_asked: live.carry_asked.take(),
+            backup_restore_asked: live.backup_restore_asked.take(),
             demo_windows: std::mem::take(&mut live.demo_windows),
             ..Live::default()
         };
@@ -440,10 +450,18 @@ pub fn host_do(what: &HostDo) {
     {
         let mut live = live();
         if live.demo.is_some() {
-            // (Made-up pages: which tab shows is the one thing of them a
-            // click changes.)
-            if let (HostDo::Tab(tab), Of::Said(page)) = (what, &mut live.host) {
-                page.shown.tab = *tab;
+            if let Of::Said(page) = &mut live.host {
+                match what {
+                    HostDo::Tab(tab) => page.shown.tab = *tab,
+                    HostDo::Backup(act) => {
+                        if let Some(bp) = page.backup_page.as_mut()
+                            && let Some(view) = bp.view.as_mut()
+                        {
+                            olo_diskbackup_ui::apply_settings_act(&mut view.settings, act);
+                        }
+                    }
+                    _ => {}
+                }
             }
             return;
         }
@@ -568,6 +586,7 @@ pub fn window_closed(page: Page) {
         Page::Carry => (live.carry, live.carry_asked) = (Of::Nothing, None),
         Page::Setup => live.setup = Of::Nothing,
         Page::Move => (live.moving, live.move_asked) = (Of::Nothing, None),
+        Page::BackupRestore => (live.backup_restore, live.backup_restore_asked) = (Of::Nothing, None),
         _ => {}
     }
     live.said.remove(&page);
@@ -720,6 +739,56 @@ pub fn show_move(key: Option<&str>) {
 pub fn move_do(what: &MoveDo) {
     if let Ok(what) = serde_json::to_value(what) {
         ask(Page::Move, Do::Move(what));
+    }
+}
+
+/// Live state of a far host's Restore window, as the app last said it.
+pub fn backup_restore() -> Of<HostBackupRestorePage> {
+    live().backup_restore.clone()
+}
+
+/// Ask the app to open/focus the Host Restore session for `key`.
+pub fn show_backup_restore(key: &str) {
+    let mut live = live();
+    if live.backup_restore_asked.as_deref() != Some(key) {
+        live.backup_restore = Of::Nothing;
+    }
+    live.backup_restore_asked = Some(key.to_owned());
+    if live.demo.is_some() {
+        live.backup_restore = live.demo_backup_restore.clone().map_or(Of::Nothing, |p| Of::Said(Box::new(p)));
+        return;
+    }
+    if live.protocol >= 4 {
+        say_do(&mut live, Do::ShowBackupRestore { host: Some(key.to_owned()) });
+    }
+}
+
+/// Send an action from Preferences' Host Restore window to Olo Rex Client.
+pub fn backup_restore_do(what: &BackupRestoreDo) {
+    {
+        let mut live = live();
+        if live.demo.is_some() {
+            if let Of::Said(page) = &mut live.backup_restore {
+                match what {
+                    BackupRestoreDo::SelectSnapshot { id } => {
+                        page.selected_snapshot = Some(id.clone());
+                    }
+                    BackupRestoreDo::ListDir { path } => {
+                        page.dir = path.clone();
+                    }
+                    BackupRestoreDo::Up => {
+                        let parent = std::path::Path::new(&page.dir).parent().map(|p| p.display().to_string()).unwrap_or_else(|| "/".into());
+                        page.dir = parent;
+                    }
+                    BackupRestoreDo::CancelConfirm => page.confirm_replace = None,
+                    _ => {}
+                }
+            }
+            return;
+        }
+    }
+    if let Ok(what) = serde_json::to_value(what) {
+        ask(Page::BackupRestore, Do::BackupRestore(what));
     }
 }
 
@@ -914,6 +983,7 @@ fn made_up(live: &mut Live, named: &str) {
     // here are those hosts, so the list and the pages agree.)
     let (hosts, server) = made_up_pages();
     live.demo_hosts = hosts.unwrap_or_default();
+    enrich_demo_backups(&mut live.demo_hosts, &mut live.demo_backup_restore);
     live.demo_server = server.ok();
     let state = |var: &str, plain: &str| std::env::var(var).ok().filter(|state| !state.is_empty()).unwrap_or_else(|| plain.to_owned());
     live.demo_windows = MadeUp {
@@ -1015,6 +1085,280 @@ fn made_up(live: &mut Live, named: &str) {
         live.said.insert(Page::Ports, Said::Problem("Couldn’t forward the port".into(), Some("Port 8080 is taken on this computer by another program.".into())));
     }
     live.demo = Some(true);
+}
+
+/// Populate demo `BackupStands`, `HostBackupPage`, and `HostBackupRestorePage`
+/// on made-up hosts (`OLO_PREFS_DEMO_REX_BACKUP`: `active` (default), `welcome`,
+/// `welcome_none`, `stopped`, `backing_up`, `error`) so `ui-lint` and headless
+/// screenshots verify every Backups tab and Host Restore state cleanly.
+fn enrich_demo_backups(hosts: &mut HashMap<String, HostPage>, restore: &mut Option<HostBackupRestorePage>) {
+    use olo_diskbackup::{
+        drive::About,
+        host::{ProbeStatus, RestoreEntry, VERSION, View, Where},
+    };
+    use olo_diskbackup_ui::DriveChoices;
+    use olo_protocol::diskbackup::{Check, Doing, Last, Progress, Settings, SnapshotInfo, Stage, State, Target, Tidied};
+    use olo_rex_panels::records::{BackupStands, HostBackupPage};
+
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1_796_250_000, |d| d.as_secs() as i64);
+    let mode = std::env::var("OLO_PREFS_DEMO_REX_BACKUP").unwrap_or_default();
+    let choices =
+        if mode == "welcome_none" { DriveChoices { accounts: Vec::new(), others: 1 } } else { DriveChoices { accounts: vec!["ben@example.com".into(), "work@example.com".into()], others: 0 } };
+
+    let ok_check =
+        Check { time: now - 18 * 60, full: false, problems: Vec::new(), files: Vec::new(), files_affected: 0, bytes_read: 64 * 1024 * 1024, by_checksum: 280, sampled: 8, seconds: 4.2, error: None };
+    let snapshots = vec![
+        SnapshotInfo {
+            id: "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2".into(),
+            time: now - 18 * 60,
+            files: 12_480,
+            bytes: 3_420_000_000,
+            new_files: 14,
+            changed_files: 27,
+            new_bytes: 28_400_000,
+            stored_bytes: 11_900_000,
+            seconds: 14.3,
+            unreadable: 0,
+            check: Some(ok_check.clone()),
+        },
+        SnapshotInfo {
+            id: "b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3".into(),
+            time: now - 78 * 60,
+            files: 12_456,
+            bytes: 3_401_000_000,
+            new_files: 8,
+            changed_files: 19,
+            new_bytes: 11_200_000,
+            stored_bytes: 4_800_000,
+            seconds: 9.8,
+            unreadable: 0,
+            check: Some(Check { time: now - 78 * 60, ..ok_check.clone() }),
+        },
+        SnapshotInfo {
+            id: "c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4".into(),
+            time: now - 26 * 3600,
+            files: 12_210,
+            bytes: 3_310_000_000,
+            new_files: 42,
+            changed_files: 61,
+            new_bytes: 94_500_000,
+            stored_bytes: 38_200_000,
+            seconds: 28.4,
+            unreadable: 0,
+            check: Some(Check { time: now - 26 * 3600, full: true, ..ok_check.clone() }),
+        },
+    ];
+
+    let drive_target = Target::GoogleDrive { account: "ben@example.com".into(), folder: "1demoFolderIdOloBackup".into() };
+    let base_settings = Settings {
+        enabled: true,
+        target: drive_target.clone(),
+        paths: vec!["~".into(), "/etc/nginx".into()],
+        excludes: vec!["~/scratch".into(), "*.iso".into()],
+        key_in_passwords: true,
+        on_battery: true,
+        wired_only: false,
+        in_deskbar: false,
+        ..Settings::default()
+    };
+
+    if let Some(dev) = hosts.get_mut("dev-box") {
+        dev.stands.carries.backup = true;
+        match mode.as_str() {
+            "welcome" | "welcome_none" => {
+                dev.stands.backup = Some(Ok(BackupStands::default()));
+                dev.backup_page = Some(HostBackupPage { view: None, where_: None, drive_choices: choices.clone(), busy: false, note: None });
+            }
+            "stopped" => {
+                dev.stands.backup = Some(Ok(BackupStands { installed: true, running: false, current: true, speaks: true, status: None }));
+                dev.backup_page = Some(HostBackupPage { view: None, where_: None, drive_choices: choices.clone(), busy: false, note: None });
+            }
+            "backing_up" => {
+                let state = State {
+                    pid: 4120,
+                    doing: Doing::BackingUp,
+                    progress: Some(Progress {
+                        started: now - 42,
+                        files: 6_140,
+                        bytes: 1_640_000_000,
+                        new_bytes: 84_200_000,
+                        uploaded: 41_800_000,
+                        current: "/home/dev/src/olo/crates/diskbackup/src/repo.rs".into(),
+                        total_files: 12_480,
+                        total_bytes: 3_420_000_000,
+                        estimated: true,
+                        stage: Stage::Reading,
+                        ..Default::default()
+                    }),
+                    last_ok: Some(now - 78 * 60),
+                    snapshots: snapshots.len() as u32,
+                    size: Some(4_180_000_000),
+                    target: drive_target.describe(),
+                    ..Default::default()
+                };
+                dev.stands.backup = Some(Ok(BackupStands {
+                    installed: true,
+                    running: true,
+                    current: true,
+                    speaks: true,
+                    status: Some(ProbeStatus {
+                        version: VERSION,
+                        pid: 4120,
+                        enabled: true,
+                        target: drive_target.clone(),
+                        doing: Doing::BackingUp,
+                        last_ok: Some(now - 78 * 60),
+                        last_error: None,
+                        snapshots: snapshots.len() as u32,
+                        progress_pct: Some(48),
+                        ..Default::default()
+                    }),
+                }));
+                dev.backup_page = Some(HostBackupPage {
+                    view: Some(View {
+                        version: VERSION,
+                        host: "dev-box".into(),
+                        home: "/home/dev".into(),
+                        settings: base_settings.clone(),
+                        state,
+                        snapshots: snapshots.clone(),
+                        snapshots_read: true,
+                        restore: None,
+                    }),
+                    where_: Some(Ok(Where::Drive(About { email: "ben@example.com".into(), used: 312_000_000_000, limit: Some(2_000_000_000_000) }))),
+                    drive_choices: choices.clone(),
+                    busy: false,
+                    note: None,
+                });
+            }
+            "error" => {
+                let state = State {
+                    pid: 4120,
+                    doing: Doing::Idle,
+                    last: Some(Last { time: now - 5 * 60, error: Some("Google Drive returned 503 Service Unavailable".into()), ..Default::default() }),
+                    last_ok: Some(now - 78 * 60),
+                    next: Some(now + 55 * 60),
+                    snapshots: snapshots.len() as u32,
+                    size: Some(4_180_000_000),
+                    target: drive_target.describe(),
+                    ..Default::default()
+                };
+                dev.stands.backup = Some(Ok(BackupStands {
+                    installed: true,
+                    running: true,
+                    current: true,
+                    speaks: true,
+                    status: Some(ProbeStatus {
+                        version: VERSION,
+                        pid: 4120,
+                        enabled: true,
+                        target: drive_target.clone(),
+                        doing: Doing::Idle,
+                        last_ok: Some(now - 78 * 60),
+                        last_error: Some("Google Drive returned 503 Service Unavailable".into()),
+                        snapshots: snapshots.len() as u32,
+                        progress_pct: None,
+                        ..Default::default()
+                    }),
+                }));
+                dev.backup_page = Some(HostBackupPage {
+                    view: Some(View {
+                        version: VERSION,
+                        host: "dev-box".into(),
+                        home: "/home/dev".into(),
+                        settings: base_settings.clone(),
+                        state,
+                        snapshots: snapshots.clone(),
+                        snapshots_read: true,
+                        restore: None,
+                    }),
+                    where_: Some(Err("Google Drive returned 503 Service Unavailable".into())),
+                    drive_choices: choices.clone(),
+                    busy: false,
+                    note: None,
+                });
+            }
+            _ => {
+                let state = State {
+                    pid: 4120,
+                    doing: Doing::Idle,
+                    last: Some(Last {
+                        time: now - 18 * 60,
+                        error: None,
+                        files: 12_480,
+                        bytes: 3_420_000_000,
+                        new_files: 14,
+                        changed_files: 27,
+                        new_bytes: 28_400_000,
+                        uploaded: 11_900_000,
+                        seconds: 14.3,
+                        unreadable: 0,
+                        check: Some(ok_check.clone()),
+                    }),
+                    last_ok: Some(now - 18 * 60),
+                    next: Some(now + 42 * 60),
+                    tidied: Some(Tidied { time: now - 4 * 3600, error: None, forgotten: 2, freed: 46_000_000 }),
+                    snapshots: snapshots.len() as u32,
+                    size: Some(4_180_000_000),
+                    target: drive_target.describe(),
+                    ..Default::default()
+                };
+                dev.stands.backup = Some(Ok(BackupStands {
+                    installed: true,
+                    running: true,
+                    current: true,
+                    speaks: true,
+                    status: Some(ProbeStatus {
+                        version: VERSION,
+                        pid: 4120,
+                        enabled: true,
+                        target: drive_target.clone(),
+                        doing: Doing::Idle,
+                        last_ok: Some(now - 18 * 60),
+                        last_error: None,
+                        snapshots: snapshots.len() as u32,
+                        progress_pct: None,
+                        ..Default::default()
+                    }),
+                }));
+                dev.backup_page = Some(HostBackupPage {
+                    view: Some(View {
+                        version: VERSION,
+                        host: "dev-box".into(),
+                        home: "/home/dev".into(),
+                        settings: base_settings,
+                        state,
+                        snapshots: snapshots.clone(),
+                        snapshots_read: true,
+                        restore: None,
+                    }),
+                    where_: Some(Ok(Where::Drive(About { email: "ben@example.com".into(), used: 312_000_000_000, limit: Some(2_000_000_000_000) }))),
+                    drive_choices: choices,
+                    busy: false,
+                    note: None,
+                });
+            }
+        }
+    }
+
+    *restore = Some(HostBackupRestorePage {
+        host_key: "dev-box".into(),
+        host_name: "dev-box".into(),
+        home: "/home/dev".into(),
+        selected_snapshot: snapshots.first().map(|s| s.id.clone()),
+        snapshots,
+        dir: "/home/dev/src".into(),
+        entries: vec![
+            RestoreEntry { name: "olo".into(), is_dir: true, size: 0, mtime: (now - 20 * 60) * 1_000_000_000 },
+            RestoreEntry { name: "jato".into(), is_dir: true, size: 0, mtime: (now - 3 * 3600) * 1_000_000_000 },
+            RestoreEntry { name: "notes.md".into(), is_dir: false, size: 18_420, mtime: (now - 24 * 60) * 1_000_000_000 },
+            RestoreEntry { name: "deploy.toml".into(), is_dir: false, size: 2_890, mtime: (now - 2 * 3600) * 1_000_000_000 },
+        ],
+        loading: false,
+        status: (String::new(), false),
+        restoring: false,
+        confirm_replace: None,
+    });
 }
 
 #[cfg(test)]

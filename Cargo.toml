@@ -69,6 +69,8 @@ olo-ai = { path = "crates/ai" }
 olo-eld = { path = "crates/eld" }
 olo-voice = { path = "crates/voice" }
 olo-diskbackup = { path = "crates/diskbackup" }
+olo-diskbackup-host-builds = { path = "crates/diskbackup-host" }
+olo-diskbackup-ui = { path = "crates/diskbackup-ui" }
 olo-tg = { path = "crates/telegram" }
 olo-chime = { path = "crates/chime" }
 olo-ocr = { path = "crates/ocr" }

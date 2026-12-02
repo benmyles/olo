@@ -26,6 +26,8 @@ olo-rex-manage.workspace = true
 # by the crate the app builds with too, from records the app says.)
 olo-rex-panels.workspace = true
 olo-rex-client.workspace = true
+olo-diskbackup = { workspace = true, default-features = false }
+olo-diskbackup-ui.workspace = true
 olo-color.workspace = true
 olo-screensavers = { workspace = true, features = ["kit"] }
 olo-system.workspace = true

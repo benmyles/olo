@@ -824,7 +824,14 @@ pub fn host_page(hub: &Arc<RexHub>) -> Option<olo_rex_panels::records::HostPage>
         let st = hub.state.lock().unwrap_or_else(|e| e.into_inner());
         (st.host_stands(&shown.key)?, st.host_screens.get(&shown.key).is_some_and(crate::activity_screens::host_supports_live_stream))
     };
-    Some(olo_rex_panels::records::HostPage { managed: managed_host(hub, &shown.key).is_some(), live, tweaks: crate::server::for_tweaks(crate::server::current), shown, stands })
+    Some(olo_rex_panels::records::HostPage {
+        managed: managed_host(hub, &shown.key).is_some(),
+        live,
+        tweaks: crate::server::for_tweaks(crate::server::current),
+        backup_page: crate::backup::page_for(&shown.key),
+        shown,
+        stands,
+    })
 }
 
 /// The Host page is of the host `key` from now, at the tab named where
@@ -835,6 +842,7 @@ pub fn show_host(hub: &Arc<RexHub>, key: Option<&str>, tab: Option<&str>) -> boo
     let Some(key) = key else {
         crate::host::close();
         crate::server::for_tweaks(|| crate::server::close(hub));
+        crate::backup::show_host(hub, None);
         host_changed();
         return true;
     };
@@ -850,11 +858,13 @@ pub fn show_host(hub: &Arc<RexHub>, key: Option<&str>, tab: Option<&str>) -> boo
     crate::host::open_with_tab(key, &name, host_instance_id, tab.and_then(crate::host::tab_named));
     host_changed();
     if other {
-        // (How its Token Pool stands is the host's to say: asked as its
-        // page opens. And its account.)
+        // (How its Token Pool, backups, and account stand are the host's to say:
+        // asked as its page opens.)
         hub.ask_pool(key);
+        hub.ask_backup(key);
         hub.ask_account(key, host_changed);
     }
+    crate::backup::show_host(hub, Some(key));
     begin_tweaks(hub);
     true
 }
@@ -901,6 +911,10 @@ pub fn host_do(hub: &Arc<RexHub>, what: crate::host_panel::HostDo) {
         HostDo::UpdateAll(things) => crate::host::update_all(&hub, &things),
         HostDo::Check => {
             crate::host::check(&hub);
+            if let Some(shown) = crate::host::current() {
+                crate::backup::refresh_drive_choices(&hub, &shown.key);
+                crate::backup::show_host(&hub, Some(&shown.key));
+            }
             // (On Tweaks, the host's settings are what is asked again.)
             if crate::host::current().is_some_and(|shown| shown.tab == crate::host::TWEAKS)
                 && crate::server::for_tweaks(crate::server::current).is_some_and(|now| now.stage == crate::server::Stage::Shown)
@@ -998,6 +1012,11 @@ pub fn host_do(hub: &Arc<RexHub>, what: crate::host_panel::HostDo) {
         HostDo::StopKept(there, _) => {
             if let Some(shown) = crate::host::current() {
                 hub.stop_kept(&shown.key, &there);
+            }
+        }
+        HostDo::Backup(act) => {
+            if let Some(shown) = crate::host::current() {
+                crate::backup::handle_act(&hub, &shown.key, act);
             }
         }
     }
@@ -1383,6 +1402,8 @@ pub enum WinMsg {
     AccountOpen(String),
     /// A host's Token Pool window opened (its mark in the status bar).
     PoolOpen(String),
+    /// A host's Backups tab opened in Preferences (its mark in the status bar).
+    BackupOpen(String),
     AskpassConfirm(bool),
     AskpassSubmit,
     RunApproveChoice(bool),
@@ -5585,6 +5606,7 @@ impl RexWindow {
         let open_host_window: OpensFor = Rc::new(cx.msg_with(|host: &String| WinMsg::HostOpen(host.clone())));
         let open_account_window: OpensFor = Rc::new(cx.msg_with(|host: &String| WinMsg::AccountOpen(host.clone())));
         let open_pool_window: OpensFor = Rc::new(cx.msg_with(|host: &String| WinMsg::PoolOpen(host.clone())));
+        let open_backup_tab: OpensFor = Rc::new(cx.msg_with(|host: &String| WinMsg::BackupOpen(host.clone())));
         let jump_live_cb = cx.msg(WinMsg::TranscriptDo(crate::transcript_view::TranscriptDo::JumpToLive));
         let transcript_tail_status = tr_status.and_then(|(follow, unseen, is_live_agent, has_entries)| {
             if !has_entries {
@@ -5782,6 +5804,7 @@ impl RexWindow {
                                         has.bridge.map(|bridge| mark("Olo’s bridge", widgets::Mark::Bridge, bridge, &open_host_window)),
                                         has.skill.map(|skill| mark("Skill for agents", widgets::Mark::Book, skill, &open_account_window)),
                                         has.pool.map(|pool| mark("Token Pool", widgets::Mark::Jar, pool, &open_pool_window)),
+                                        has.backup.map(|backup| mark("Backups", widgets::Mark::Backup, backup, &open_backup_tab)),
                                     ];
                                     // (Their tips clear of the bar's rule and of
                                     // the band over it: the separator the bar
@@ -7388,6 +7411,7 @@ impl View for RexWindow {
             WinMsg::HostOpen(key) => open_host_with_tab(the_hub(), &key, Some("olo")),
             WinMsg::AccountOpen(key) => open_account(the_hub(), &key),
             WinMsg::PoolOpen(key) => crate::pool::open(the_hub(), &key),
+            WinMsg::BackupOpen(key) => open_host_with_tab(the_hub(), &key, Some("backups")),
             WinMsg::AskpassConfirm(ok) => {
                 let is_secret = matches!(the_askpass().current_request(), Some(AskpassRequest::Secret { .. }));
                 if is_secret {
