@@ -311,61 +311,95 @@ something nobody here has is in "Blocked", with what it waits for.
        rows and the window is 35 points taller on Hosts than on the
        other sections; in a narrow window they give way (the page was
        taller than 800 points with them).
-     - **Bundle 2, next:** a host's own page (Rex, Olo Integration,
-       Files, Screens, Tweaks) and its Rex server (the server, its
-       people, its log) in the pane, for the host chosen; Manage Host…
-       and Rex Server… gone from the row of buttons; the server's
-       sign-in as root asked from the pane. **Designed (the lead,
-       2026-12-02), measured on the demo's windows** (Host 600 × 734,
-       Account 600 × 712, Rex Server 580 × 367 at its sign-in; the
-       smallest screen has 1108 × ~770 beside Deskbar and under a tab):
-       - *Where.* Hosts keeps its list at the left, with the lights.
-         Right of it, for a far host while Olo Rex Client runs, the
-         host's own page as the Host window drew it (how it stands,
-         Check Again, Update All; Rex, Olo Integration, Files, Screens,
-         Tweaks; Remove All…, Move…), with one tab more, first:
-         Settings (name, address, connect at start, Connect or
-         Disconnect, what its sessions may do: what Hosts has today).
-         This computer, a host with no address yet, and every host
-         while no app runs show Settings alone. The pane grows to hold
-         that page beside the list: about 980 × 734 for every section
-         (one size), which fits 1108 × 770. The Rex server's window
-         (580 wide, opened from the Rex tab's Manage…) is a dialog of
-         Preferences' own, drawn by the same code. To judge in pictures
-         before it is kept: General and Appearance in that much room;
-         the other way, the list over the page at 776 wide; the Host
-         page's head without its icon and name, which the list says.
-       - *How it is carried.* Not as bundle 1's pages are (words made
-         by the app, drawn by code written again in the pane): these
-         windows' drawing is 3,400 lines that reviewers went over point
-         by point, and is kept as it is. It moves, with the records it
-         draws from (`HostStands`, `host::Shown`, `server::Managed`,
-         their `…Do` asks, `Light` and the wells), to a crate both
-         programs build with (`crates/rex-panels`), generic in whose
-         window it is; the records are what the app says of the page
-         (`host`, `server`: serde, the types of `olo-rex-client` they
-         nest too) and the `…Do` is what the pane asks. Preferences
-         then builds with `olo-rex-client` (its records; none of its
-         connections are made there). The two programs are one
-         release's: `hello` says the app's build, and a pane of another
-         says so ("quit Olo Rex Client and open it again") where it
-         can't read a page. Pictures of the pane's page are compared
-         with the old window's, state by state: they should not differ.
-         Rejected: the pages made again in words (a second copy of the
-         layout to keep in step, and weeks of looks); the app's windows
-         shown inside Preferences by app_server.
-       - *State stays the app's* (`host::LIVE`, `server::LIVE`: which
-         host, what is being done, what failed, the stage of root's
-         work): they are driven by module functions that need no
-         window. The pane says which host it shows, and the page is of
-         that one; root's password and SSH's questions stay the app's
-         alerts.
-       - *Made-up pages for the lints and pictures* come from the app's
-         own demo states (it has one for every stage: `OLO_REX_DEMO_*`,
-         `server::demo`, `show_demo_tweaks`): a test of the app writes
-         each as a JSON fixture the pane reads (`OLO_WRITE_REX_PAGES=1`,
-         as the settings index is written), and fails when a fixture is
-         no longer what the demo says.
+     - **Bundle 2, done 2026-12-02, 29ee09b4a** (waiting for Ben, below): a host's
+       whole page on Hosts, beside the list, and its Rex server as a
+       window of Preferences; the app's Host and Server windows are
+       gone, and its commands open the pane at the host and the tab
+       (`olo-preferences rex --tab host:KEY:TAB`, `host:KEY:server`).
+       **As built** (HACKING, "Host management is in Preferences", has
+       the whole of it):
+       - *One drawing, two programs.* The two pages' drawing and the
+         records it draws from are a crate both programs build with
+         (`crates/rex-panels`: `records`, `host_panel`, `server_panel`,
+         `parts`), generic in whose window it is; the app says the
+         records as they are over its manage socket (protocol 2: the
+         pages `host` and `server`, `show_host`, `show_server`, and
+         what a button asks as the drawing's own `HostDo` and
+         `ServerAsk`), keeps the state (which host, what is being done,
+         the stage of root's work) and does the work. An app that lets
+         go of the last connection showing a host's page lets go of the
+         host and of root's connection to it. An app of protocol 1 is
+         asked for the first four pages only, and the pane says the two
+         are of different releases.
+       - *The page.* The pane is one size for every section, 1016 × 734
+         (the list's 220 beside the host's page at the width the app's
+         window gave it): head (icon, name, state, address; Check
+         Again, Update All) with one line under it in every state (the
+         way to the host's account, or why nothing is known of it),
+         tabs Settings (the pane's own: what Hosts had before), Rex,
+         Olo Integration, Files, Screens, Tweaks, and the foot (Remove
+         All…, Move to Another Host…). A failed host's reason is on its
+         Settings tab, once (in the head, in a well, it made the page 58
+         points taller than the smallest screen). This computer, a host
+         with no address and any host while no app runs have the same
+         head, a line saying why, and Settings alone, in the same
+         places. Revert is under the list's Add and Remove (Defaults,
+         which the hosts never had, is gone there). In a window narrower
+         than 1016 the host's five tabs give way, with a line saying so.
+       - *The Rex server's window* closes when the app goes and is asked
+         for again by nobody (not of an app that comes back, not when
+         Preferences is brought back): root is signed in only when
+         somebody asks.
+       - *Made-up pages for the lints and pictures* are copies of what
+         the app's demo says, written by a tool that asks it as the
+         pane does (`tools/dev/rex-pages`, `--check`; not a test of the
+         app, as planned: it needs a running app and a test desktop),
+         with every time in them written as of one fixed moment and
+         read as of now, so the files are the same from run to run and
+         a page drawn from them a week on doesn't say "a week ago".
+       - *Found in the pictures and fixed in the bundle:* the page's
+         foot stood 87 points under the window's (a tab view that grows
+         takes its least height from what it is in: AGENT-NOTES); the
+         Files tab's heading stepped 6 points up and left of the other
+         tabs' (its inset was a number of its own, not the kit's); the
+         Settings tab said Connect where the head said Try Again;
+         General's note still named "a host's own window"; the demo's
+         Rex server named itself "build" whichever host was asked; the
+         tabs stepped 28 points up on This computer and a new host (no
+         line under their head).
+       - *Found by running the two programs together, and fixed:* the
+         Rex server's window never filled against a running app (it sat
+         at "Asking Olo Rex Client…": the pane asked `show_server` and
+         never named `server` among the pages it shows, and the app
+         says a page only to a connection that names it). The made-up
+         pages ask nobody, so the lint and every picture passed.
+         `tools/dev/rex-pane-check` is that run, kept: the app's demo
+         and the real pane in one test desktop, 23 steps by the widget
+         tree (HACKING, "The two programs together").
+       - *Left, and Ben's to judge:* General, Appearance, Agents, Remote
+         Access and Diagnostics have half the pane empty at that size
+         (Ports gains: its list is twice as tall); the head says the
+         host's name again beside the list's row.
+       - **PREFS-REX-DE (found, not fixed): in German the host's page is
+         about 42 points taller than the smallest screen has room for**
+         (the pane grows to 778 points where there is room; on 1280 ×
+         800 its Frame scrolls the whole pane, list and all, on every
+         tab of Hosts, since the panel is as tall as its tallest page).
+         What makes it: the buttons' column is as wide as its widest
+         word ("Berechtigungen …", 142 points against 98), the notes'
+         column ends short of it, and Tweaks' eight one-line notes take
+         two lines each. The app's own Host window had the same pages
+         at the same width, so it was as tall there. The layout lints
+         run in English only, which is why nothing said so. To do: the
+         lint at a long language too (`OLO_LANGUAGE=de`), and the page
+         laid out to fit it (the notes under the whole line's width
+         where a button's column is wide; or Tweaks a page that fills
+         its panel and scrolls in it, as Files does).
+       - Words: this bundle's nine sentences are in every catalog. The
+         host's page shows more that never were in the word list
+         ("Desktop commands", "Always matches this Olo.", "Updates
+         automatically when you connect." and the like): they were the
+         app's window's, and are WORDS-BACKLOG's.
      - **Bundle 3:** its account, Add Host and its setting up, Move to
        Another Host, the carried agent settings, the repositories; the
        Hosts menu left with commands that open the pane at their place.
@@ -503,6 +537,28 @@ something nobody here has is in "Blocked", with what it waits for.
        `rex[3535]` wrote in those three minutes are its ordinary volume
        (REX-POLL: about 65 requests a second from the desktop's client
        at rest, a line each), not a sign of the event; told them so.
+     - *Two more of that kind, near 16:03 and 16:33 UTC* (the ShiftUp
+       lead, 16:40 UTC): their builder 12, a Codex tab, had long checks
+       "in its Codex shell" ended by SIGTERM, with no stop from its own
+       lane; the second was a three-scenario run on a fixture of its
+       own. These were in no Rex block: a Codex agent's commands are
+       children of Codex's one app server, not of its pane. What their
+       lead ran near them: 16:03:22 a systemd user service of theirs
+       started (`KillMode=control-group`, still running); 16:05:53 and
+       16:31:24 `olo agent stop review-NAME --tree --save FILE` of two
+       finished Codex reviewer tabs; 16:33:07 `/compact` sent to
+       another Codex tab with `olo agent send`; about 16:33:30 a new
+       Codex reviewer tab started with `olo agent start`. The builder
+       writes the exact times, commands, run times and exit codes to
+       `/var/tmp/shiftup-sol/builder12/sigterm.md`, and their lead says
+       when it is there. **Ours to answer first, since three of those
+       four are the agents service's doing:** what `olo agent stop
+       --tree` signals when the child is a Codex tab (its pane's
+       processes only, or what Codex's app server runs for others too),
+       and whether a Codex tab's starting or ending ends commands the
+       shared app server runs for another tab. Builder 13 hasn't said
+       yet whether its commands of 14:22 ran in a pane made with `rex
+       run`.
   1a0567ae. [ ] **CODEX-Q-MORE: a Codex child's questions, easier for its
      parent** (Ben, 2026-12-02, with a picture of a builder's "? 1
      question" standing 43 minutes: "agents are missing questions like
@@ -7808,6 +7864,50 @@ something nobody here has is in "Blocked", with what it waits for.
     uneven rows on Machines (the layout review's notes).
 
 ## Done, waiting for Ben to try or confirm
+
+- **Olo Rex Client's hosts in Preferences, the second of three steps**
+  (Ben, 2026-12-02: "all the host management etc for olo rex client
+  should have moved under preferences too everything should be in
+  there"; PREFS-REX-HOSTS above has it as built, what was found on the
+  way, and the third step). Done 2026-12-02, 29ee09b4a; published as
+  2026.12.02 update 6 (this host's services left as they are). In Olo
+  Rex Client ▸ Preferences… ▸ Hosts, beside the list, the chosen host's
+  whole page: its head (name, how its connection stands, Check Again),
+  tabs Settings (what the page was before), Rex, Olo Integration,
+  Files, Screens and Tweaks, and Remove All… and Move to Another Host…
+  at the foot. A host's Rex server (Rex ▸ Manage…, Update…) is a window
+  of Preferences. The app's Host and Server windows are gone; Manage
+  Host…, the status bar's marks and a screen's "open its host" open the
+  pane at the host and the tab. **To try**: with the release on the
+  desktop (the app and Preferences both of it), Hosts ▸ Manage Host…
+  for a connected host: go through its tabs, Check Again, Rex ▸
+  Manage… (root is signed in to the host: the one thing here that
+  touches it), then quit Olo Rex Client with the pane open (the page
+  says so, the server's window closes, and the page fills in again when
+  the app is back). Tried here in a test desktop, the app's demo and
+  the real pane together, 23 steps (`tools/dev/rex-pane-check`); not
+  against a real far host this time (`tools/dev/rex-slow/try.py bridge`
+  and `pool` are the live rigs for what the tabs' buttons do, and
+  nothing in what they do changed: it is the same code, asked over the
+  socket). **His to say**:
+  - The pane is now one size for every section, 1016 × 734 (as tall as
+    the smallest screen has room for), to hold a host's page. General,
+    Appearance, Agents, Remote Access and Diagnostics have half of it
+    empty; Ports gains a list twice as tall. The other way is a pane
+    that changes size from section to section.
+  - The head says the host's name again, beside the list's row that
+    says it.
+  - The Rex server's window closes when Olo Rex Client quits and is
+    never opened again by itself, so root is never signed in to a host
+    unasked.
+  - This computer, a host with no address yet, and every host while the
+    app isn't running show the Settings tab alone, with a line under
+    the head saying why.
+  - **In German the host's page is about 42 points taller than the
+    smallest screen** (PREFS-REX-DE, above: found, not fixed; on a
+    larger screen the pane is simply taller).
+  - A host's account, Add Host and Move are still the app's own
+    windows, opened from the page: the third step.
 
 - **Olo Rex Client's hosts in Preferences, the first of three steps**
   (Ben, 2026-12-02: "all the host management etc for olo rex client
