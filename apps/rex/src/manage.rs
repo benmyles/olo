@@ -624,13 +624,21 @@ mod tests {
             let said = page("the far host's page");
             assert_eq!((said.shown.key.as_str(), said.shown.tab, said.stands.name.as_str(), said.stands.conn.clone()), ("far", 2, "Build", HostConnState::Connected), "{said:?}");
             assert!(client.say(&Ask::Do { id: 4, what: Do::Host(serde_json::to_value(HostDo::Tab(1)).unwrap()) }));
-            assert_eq!(page("the page, at the tab its button chose").shown.tab, 1);
+            // (A page said for another reason before the ask was taken up
+            // still has the tab before: the one waited for is the page at
+            // the tab asked for, which `next` gives ten seconds to come.)
+            while page("the page, at the tab its button chose").shown.tab != 1 {}
             // (A host that isn't one: refused, and the page stays the far
             // host's.)
             assert!(client.say(&Ask::Do { id: 5, what: Do::ShowHost { host: Some("nobody".into()), tab: None } }));
+            // (The far host's page may be said again meanwhile, whenever
+            // it reads otherwise: what the host answers of its pool comes
+            // when it comes, here a name that doesn't resolve. On a busy
+            // computer it came here, and before the answer below, and the
+            // test read it as the answer: 2026-12-02, a release's suite.)
             let refused = loop {
                 match next("the refusal of a page of no host") {
-                    Tell::Done { .. } => {}
+                    Tell::Done { .. } | Tell::Host(_) => {}
                     other => break other,
                 }
             };
@@ -644,7 +652,15 @@ mod tests {
         // Asked of the host: done there, answered, and the page said as
         // it stands now.
         assert!(client.say(&Ask::Do { id: 2, what: Do::Disconnect { host: "far".into() } }));
-        assert_eq!(next("the answer"), Tell::Done { id: 2 });
+        // (A page of the host said before the pane ceased to show it may
+        // still be on its way: not this ask's answer.)
+        let answer = loop {
+            match next("the answer") {
+                Tell::Host(_) => {}
+                other => break other,
+            }
+        };
+        assert_eq!(answer, Tell::Done { id: 2 });
         let Tell::Hosts(hosts) = next("the hosts, the far one let go of") else { panic!("not the hosts") };
         let far = hosts.rows.iter().find(|h| h.key == "far").expect("the far host keeps its row");
         assert_eq!((far.light, far.state.as_str(), far.connects, far.disconnects), (Light::Off, "Disconnected", true, false), "{far:?}");
