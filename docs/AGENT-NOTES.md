@@ -5491,6 +5491,17 @@ above is of the days before). What met:
   that fails one run in some hundreds stops a release. Its output is
   `/var/tmp/olo-test-budget-PID.out`, and the test programs it ran stay
   under `/var/tmp/olo-release/src/target/debug` to run again.
+- Codex's own source is the reference for its screens, at the tag of
+  the version installed (`codex --version`; tags are `rust-vX.Y.Z`):
+  `gh api "repos/openai/codex/contents/codex-rs/tui/src/PATH?ref=rust-v0.172.0"
+  -H "Accept: application/vnd.github.raw"`, a file a call. Its tests'
+  snapshots (`…/snapshots/*.snap`; `git/trees/TAG?recursive=1` lists
+  them) are whole screens drawn by the program: a shape Olo misreads
+  can be read there to the space, with no agent started and no tokens
+  spent (CODEX-QUEUED-Q, 2026-12-02: the folded questions' two rows and
+  the open editor's foot). The words to look for come from the program
+  itself: search its binary with Python's `mmap.find` (a `grep -o` with
+  context on its 320 MB took minutes).
 - The website's `check-mobile.mjs` is 571 checks and takes about twenty
   minutes: in the background, with a deadline of 1500 s. Under a
   four-minute timeout it "failed" by being killed. A picture fetched

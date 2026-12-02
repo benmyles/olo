@@ -610,6 +610,32 @@ pub fn classify_screen_rich(cli: AgentCli, activity: Activity, screen_text: &str
         };
     }
 
+    // 1b. Codex's questions asked while it works: its turn is on (they
+    // are a tool's of it, and gone when it ends), and they wait. Open,
+    // one is a question to answer where it stands. Folded under its
+    // queue, nothing typed would answer them (its field is the main
+    // one: an "answer" typed there is a message queued), so they are
+    // not `recognized_question`: said, with the key that opens them,
+    // and a minder escalates. (The ShiftUp lead, 2026-12-02: folded,
+    // the screen read as at work and nobody was told.) Before a box of
+    // leave is looked for: one of them that may be answered "Yes" is
+    // none, whole or half drawn.
+    if agent == olo_agent_screen::Agent::Codex
+        && let Some(asked) = olo_agent_screen::codex_questions(screen_text)
+    {
+        return ScreenClassification {
+            state: SubagentLiveState::WaitingQuestion,
+            summary: Some(asked.describe()),
+            approval: None,
+            folder_trust: None,
+            api_error: None,
+            usage,
+            recognized_question: asked.open.is_some(),
+            approval_fragment: false,
+            in_turn: true,
+        };
+    }
+
     // 2. Structured tool approval prompt (requires real choices + live cursor mark).
     if let Some(ap) = olo_agent_screen::parse_approval(agent, screen_text).filter(|_| !draft_in_front) {
         let sum = ap.command.clone().or_else(|| Some(ap.question.clone()));

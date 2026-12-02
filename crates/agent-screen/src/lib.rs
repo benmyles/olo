@@ -681,6 +681,10 @@ pub fn classify(agent: Agent, screen: &str) -> State {
     if agent == Agent::Codex && codex_wait_menu(&non_empty).is_some() {
         return State::Blocked;
     }
+    // (Its questions asked while it works: it works on, and they wait for an answer.)
+    if agent == Agent::Codex && codex_questions(screen).is_some() {
+        return State::Blocked;
+    }
     let bottom6 = tail_joined(6);
     let bottom10 = tail_joined(10);
     // Check chooser/dialog chrome strictly within the bottom region so prose never triggers Blocked
@@ -2450,6 +2454,111 @@ fn codex_wait_menu(rows: &[&str]) -> Option<String> {
     Some(format!("{says} [no answer is needed: Codex keeps waiting. Return would choose \"{marked}\"]"))
 }
 
+/// The questions a Codex asks while its turn goes on (0.172's
+/// `request_user_input_async`: it works on and keeps them "pending"),
+/// as its screen has them, in either of two shapes (drawn here as its
+/// own tests draw them, `tui/src/chatwidget/tests/questions_tests.rs`
+/// at `rust-v0.172.0`):
+///
+/// ```text
+/// • Working (12s • esc to interrupt)        • Queued follow-up inputs
+///                                             ↳ queued
+/// • Queued follow-up inputs
+///   ? 2 questions · 15s                       1 of 2
+///     shift+← to answer
+///                                             Which way?
+/// › Ask Codex to do anything
+///                                             › 1. Left
+///                                               2. Other
+///
+///                                             enter submit   ⌃] skip   ⇧→ main prompt   ⇧← next question
+/// ```
+///
+/// Folded under its queue (left), over its field, with the key that
+/// opens them; or one open in its editor (right), which stands where the
+/// field was. Folded, the screen read as at work and nothing more: its
+/// status line is still over them, and nobody was told a question
+/// waited (the ShiftUp lead, 2026-12-02: two questions of a builder's
+/// stood ten minutes while `olo agent status` said `working`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CodexQuestions {
+    /// How many wait, as the screen says: the folded row's count, an
+    /// open one's "1 of 2", else the one.
+    pub waiting: usize,
+    /// The one open in Codex's editor, in its own words; None while they
+    /// are folded under its queue.
+    pub open: Option<String>,
+    /// Folded: the key that opens them, as Codex draws it ("shift+←").
+    pub key: Option<String>,
+}
+
+impl CodexQuestions {
+    /// In a line, for whoever is told. Never with the seconds Codex
+    /// counts down beside the folded count: whoever is told of each
+    /// question once would be told of a new one each second.
+    pub fn describe(&self) -> String {
+        match (&self.open, &self.key) {
+            (Some(asked), _) if self.waiting > 1 => format!("{asked} [one of {} questions Codex asks while it works]", self.waiting),
+            (Some(asked), _) => format!("{asked} [a question Codex asks while it works]"),
+            (None, key) => {
+                let many = if self.waiting == 1 { "1 question waits".to_owned() } else { format!("{} questions wait", self.waiting) };
+                // (The key by the name `olo agent send --key` takes, where it is the one Codex comes with.)
+                let opens = match key.as_deref() {
+                    Some("shift+←" | "⇧←") | None => "Shift+Left opens them".to_owned(),
+                    Some(key) => format!("{key} opens them"),
+                };
+                format!("{many} under Codex’s queue while it works [not shown until opened: {opens}, and each is then answered in turn]")
+            }
+        }
+    }
+}
+
+/// Codex's questions asked while it works ([`CodexQuestions`]), if its
+/// screen has them: folded under the last "• Queued follow-up inputs"
+/// with its field under them, or one open with the editor's own foot as
+/// the screen's last line.
+pub fn codex_questions(screen: &str) -> Option<CodexQuestions> {
+    let lines: Vec<&str> = screen.lines().map(str::trim_end).collect();
+    let head = lines.iter().rposition(|l| *l == "• Queued follow-up inputs")?;
+    let under = &lines[head + 1..];
+    // (What is queued, a line or more each: "  ↳ words", and what they go on with, set in further.)
+    let queued = |l: &str| l.is_empty() || l.starts_with("  ↳") || l.starts_with("    ");
+    let set_in_two = |l: &str| l.starts_with("  ") && !l[2..].starts_with(' ');
+    let field = under.iter().position(|l| l.starts_with('›'));
+    if let Some(field) = field {
+        // Folded: the count and the key, the two last lines over the field.
+        let rows: Vec<&str> = under[..field].iter().copied().filter(|l| !l.is_empty()).collect();
+        let [.., count, hint] = rows.as_slice() else { return None };
+        if !rows[..rows.len() - 2].iter().all(|l| queued(l)) {
+            return None;
+        }
+        let (n, noun) = count.strip_prefix("  ? ")?.split_once(' ')?;
+        let noun = noun.split(" · ").next()?;
+        let waiting = n.parse::<usize>().ok().filter(|n| *n > 0 && ((*n == 1) == (noun == "question")) && matches!(noun, "question" | "questions"))?;
+        let key = hint.strip_prefix("    ")?.strip_suffix(" to answer")?.trim();
+        return (!key.is_empty() && !key.contains("  ")).then(|| CodexQuestions { waiting, open: None, key: Some(key.to_owned()) });
+    }
+    // Open: the editor's foot ends the screen, its hints three spaces
+    // apart (two lines of them where the screen is narrow): how to send
+    // or skip the answer, and where its keys lead from here.
+    let rows: Vec<(usize, &str)> = under.iter().copied().enumerate().filter(|(_, l)| !l.is_empty()).collect();
+    let foot: Vec<&str> = rows.iter().rev().take(2).flat_map(|(_, l)| l.split("   ")).map(str::trim).collect();
+    let hint = |labels: &[&str]| foot.iter().any(|tip| labels.iter().any(|label| tip.strip_suffix(label).is_some_and(|key| key.ends_with(' ') && !key.trim().is_empty() && !key.trim().contains(' '))));
+    if !hint(&["submit", "skip"]) || !hint(&["main prompt", "prev question", "next question", "queued messages"]) {
+        return None;
+    }
+    // Its words: the first lines set in by two under what is queued and
+    // "1 of 2", up to the gap before its answers.
+    let mut at = rows.iter().map(|(i, _)| *i).find(|i| !queued(under[*i]))?;
+    let mut waiting = 1;
+    if let Some((_, of)) = under[at].trim().split_once(" of ").filter(|(i, of)| set_in_two(under[at]) && [i, of].iter().all(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))) {
+        waiting = of.parse().ok().filter(|n| *n > 0)?;
+        at = (at + 1..under.len()).find(|i| !under[*i].is_empty())?;
+    }
+    let asked: Vec<&str> = under[at..].iter().take_while(|l| set_in_two(l) && !l.starts_with("  › ")).map(|l| l.trim()).collect();
+    (!asked.is_empty()).then(|| CodexQuestions { waiting, open: Some(asked.join(" ")), key: None })
+}
+
 /// Detects whether a genuine interactive question / non-approval chooser is active on screen
 /// (never fires on transient `"esc to cancel"`, idle prompt lines, or prose mentioning `"enter to confirm"`).
 pub fn parse_question(agent: Agent, screen: &str) -> Option<String> {
@@ -2458,6 +2567,14 @@ pub fn parse_question(agent: Agent, screen: &str) -> Option<String> {
             Some(f) => format!("Trust folder {f}?"),
             None => "Trust this folder?".into(),
         });
+    }
+    // (Codex's questions asked while it works, before anything is read
+    // into their answers: one that may be answered "Yes" is no box of
+    // leave, whole or half drawn.)
+    if agent == Agent::Codex
+        && let Some(asked) = codex_questions(screen)
+    {
+        return Some(asked.describe());
     }
     if parse_approval(agent, screen).is_some() || has_approval_fragment(agent, screen) {
         return None;
@@ -2736,6 +2853,55 @@ mod tests {
         assert!(!shared_server("codex", "/usr/local/bin/codex", &args(&["codex", "--full-auto"])));
         assert!(!shared_server("codex", "/usr/local/bin/codex", &args(&["codex", "exec", "-m", "x", "look at app-server"])));
         assert!(!shared_server("claude", "/home/u/.local/share/claude/versions/2.1.311", &args(&["claude", "app-server"])));
+    }
+
+    /// Codex's questions asked while it works (0.172), as its own tests
+    /// draw them. Folded under its queue with the key that opens them,
+    /// the screen is a question waiting: it read as at work, its status
+    /// line standing over them, and two questions of a builder's stood
+    /// ten minutes unseen (the ShiftUp lead, 2026-12-02). Said the same
+    /// as its seconds count down (whoever is told once of each question
+    /// would be told of a new one each second). Open, it is the question
+    /// in its own words, and of how many. And what is none: a queue with
+    /// no question under it, and the queue's words in an answer of
+    /// Codex's.
+    #[test]
+    fn codexs_questions_asked_while_it_works_wait_for_an_answer() {
+        let folded = "• Working (12s • esc to interrupt)\n\n• Queued follow-up inputs\n  ↳ queued follow-up\n  ? 2 questions\n    shift+← to answer\n\n› Ask Codex to do anything\n\n  gpt-6.2-sol max · 62% left\n";
+        let asked = codex_questions(folded).expect("two questions folded under its queue");
+        assert_eq!((asked.waiting, asked.open.as_deref(), asked.key.as_deref()), (2, None, Some("shift+←")));
+        assert_eq!(classify(Agent::Codex, folded), State::Blocked);
+        let said = parse_question(Agent::Codex, folded).unwrap();
+        assert!(said.starts_with("2 questions wait") && said.contains("Shift+Left opens them"), "{said}");
+        // (Its countdown, and the key as it is drawn elsewhere: the same question.)
+        let counting = folded.replace("? 2 questions", "? 2 questions · 15s").replace("shift+←", "⇧←");
+        assert_eq!(parse_question(Agent::Codex, &counting), Some(said));
+        // (One, and a key of the person's own choosing.)
+        let one = parse_question(Agent::Codex, &folded.replace("? 2 questions", "? 1 question").replace("shift+←", "alt+↑")).unwrap();
+        assert!(one.starts_with("1 question waits") && one.contains("alt+↑ opens them"), "{one}");
+
+        // Open: the second of two, with its choices, messages queued over it.
+        let open = "• Working (0s • esc to interrupt)\n\n• Queued follow-up inputs\n  ↳ older\n  ↳ newer\n\n  2 of 2\n  Second?\n\n  › 1. Next\n    2. Other\n\n  enter submit   ⌃] skip   ⇧→ prev question   ⇧← queued messages\n";
+        assert_eq!(codex_questions(open), Some(CodexQuestions { waiting: 2, open: Some("Second?".into()), key: None }));
+        assert_eq!(classify(Agent::Codex, open), State::Blocked);
+        assert_eq!(parse_question(Agent::Codex, open).as_deref(), Some("Second? [one of 2 questions Codex asks while it works]"));
+        // (One to be typed, under an answer already queued and what it goes on with.)
+        let typed = "• Queued follow-up inputs\n  ↳ > Which way?\n\n    !literal answer\n\n  Any details?\n\n  Type your answer\n\n  enter submit   ⌃] skip   ⇧→ main prompt   ⇧← queued messages\n";
+        assert_eq!(parse_question(Agent::Codex, typed).as_deref(), Some("Any details? [a question Codex asks while it works]"));
+        // None of them is a box to say yes in, one that may be answered
+        // "Yes" among them: Auto Approve never answers a question of Codex's.
+        let yes_or_no = open.replace("1. Next", "1. Yes").replace("2. Other", "2. No");
+        assert_eq!(parse_question(Agent::Codex, &yes_or_no).as_deref(), Some("Second? [one of 2 questions Codex asks while it works]"));
+        for screen in [folded, open, typed, yes_or_no.as_str()] {
+            assert!(parse_approval(Agent::Codex, screen).is_none() && approvable_for(Agent::Codex, screen).is_none() && approvable(screen).is_none(), "{screen}");
+        }
+
+        // A queue with no question: at work, as before.
+        let queued = "• Working (12s • esc to interrupt)\n\n• Queued follow-up inputs\n  ↳ queued follow-up\n    shift+← edit last queued message\n\n› Ask Codex to do anything\n";
+        assert_eq!((codex_questions(queued), classify(Agent::Codex, queued)), (None, State::Working));
+        // The queue's words in an answer of Codex's, its turn over: at rest.
+        let quoted = "• Queued follow-up inputs\n  is what Codex writes over them, and under it:\n  ? 2 questions\n\n› Ask Codex to do anything\n";
+        assert_eq!((codex_questions(quoted), classify(Agent::Codex, quoted)), (None, State::Idle));
     }
 
     #[test]

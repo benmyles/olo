@@ -698,6 +698,16 @@ mod tests {
         let trust = "────────────────────\n Accessing workspace:\n /var/tmp/wt\n Quick safety check: Is this a project you created or one you trust?\n ❯ No, exit\n   Yes, I trust this folder\n Enter to confirm · Esc to cancel\n";
         let cls = classify_screen_rich(AgentCli::Claude, Activity::Blocked, trust, true);
         assert_eq!((cls.state, cls.in_turn), (SubagentLiveState::WaitingQuestion, false));
+        // Codex's questions asked while it works: a turn is on. Folded
+        // under its queue they are told and not answered by typing (its
+        // field there is the main one: a minder escalates); one open is
+        // a question to answer where it stands.
+        let folded = "• Working (12s • esc to interrupt)\n\n• Queued follow-up inputs\n  ? 2 questions\n    shift+← to answer\n\n› Ask Codex to do anything\n";
+        let cls = classify_screen_rich(AgentCli::Codex, Activity::Working, folded, true);
+        assert_eq!((cls.state, cls.in_turn, cls.recognized_question), (SubagentLiveState::WaitingQuestion, true, false), "{:?}", cls.summary);
+        let open = "• Queued follow-up inputs\n\n  Only question?\n\n  Type your answer\n\n  enter submit   ⌃] skip   ⇧→ main prompt\n";
+        let cls = classify_screen_rich(AgentCli::Codex, Activity::Working, open, true);
+        assert_eq!((cls.state, cls.in_turn, cls.recognized_question), (SubagentLiveState::WaitingQuestion, true, true), "{:?}", cls.summary);
         // The API failing under a turn: a turn, cut short.
         let failed = "● Working\n  ⎿  API Error: Connection lost mid-response\n────────────────────\n❯ \n";
         let cls = classify_screen_rich(AgentCli::Claude, Activity::Idle, failed, true);

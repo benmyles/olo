@@ -35818,6 +35818,42 @@ agents through the night, could not move to it.
   reading, as before. Rex's own reading of a pane (Activity, Auto
   Approve) has Codex's word too but still lets the screen overrule
   it, on the pane's last sixteen rows: TODO.
+- *Codex's questions asked while it works are a question waiting*
+  (`olo_agent_screen::codex_questions`, `CodexQuestions`; `classify`,
+  `parse_question`; `agents::state::classify_screen_rich`, step 1b; the
+  ShiftUp lead, 2026-12-02, CODEX-QUEUED-Q: "a Codex builder … asked me
+  two questions through Codex's own question dialog while its turn went
+  on. Its screen showed "Queued follow-up inputs", "? 2 questions" and
+  "shift+← to answer". `olo agent status ID --json` said `state:
+  working` … The questions stood for ten minutes."). Codex 0.172 has a
+  tool that asks without stopping (`request_user_input_async`): it
+  folds the questions under its queue, over its field, and works on, so
+  its status line stood over them and the screen read as at work. Its
+  two shapes, as its own tests draw them (`codex-rs/tui/src/chatwidget/
+  tests/questions_tests.rs` and its snapshots at `rust-v0.172.0`,
+  `bottom_pane/questions.rs`, `bottom_pane/async_questions/`): **folded**,
+  "• Queued follow-up inputs", what is queued ("  ↳ …"), "  ? 2
+  questions" (with " · 15s" while its thirty seconds count down) and
+  "    shift+← to answer" (the key as the keymap has it: "⇧←", "alt+↑"),
+  then its field; **open**, the same heading, "  1 of 2" where there
+  are several, the question's words set in by two, its choices
+  ("  › 1. Next", "    2. Other") or a place to type, and a foot of
+  hints three spaces apart ("enter submit   ⌃] skip   ⇧→ main prompt
+  ⇧← next question"), the editor standing where the field was. Both are
+  `waiting_question` with `in_turn` (they are a tool's of its turn, and
+  gone when it ends) and `State::Blocked` to Terminal and Olo Rex
+  Client. Folded, the summary is how many wait and the key that opens
+  them, never the countdown (a question's key is its summary: a new
+  second would be a new question to whoever is told once of each), and
+  it is not a `recognized_question`: nothing typed would answer it (the
+  field there is Codex's main one, and an "answer" typed is a message
+  queued behind the turn), so `send` with text refuses, a minder
+  escalates, and `--key Shift+Left` opens the first. Open, the summary
+  is the question's own words, and it is answered where it stands.
+  *Tried*: Codex's own drawings of both shapes in `agent-screen`'s and
+  the service's tests (`codexs_questions_asked_while_it_works_…`): told,
+  text refused, the key typed, and the opened question then the one
+  said.
 - *A turn's end is told by when the turn began* (`state::rest_now`,
   `Written::turn_ms`, `Expected::turn_from_ms`; `agent.rs`,
   `turn_started_ms`; 2026-11-27, met in the live suite under a load of

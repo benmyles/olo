@@ -371,6 +371,18 @@ model or reasoning effort is used.
   closes when the response comes), and `send` with text refuses while it
   stands, as into any chooser: a message's Return would choose from it.
   `olo agent send ID --key 2 --force` dismisses it and keeps the model.
+  **A Codex child's questions asked while it works** (it asks, folds
+  them under its queue as "? 2 questions" and "shift+← to answer", and
+  works on) are told as `waiting_question`: `summary` says how many
+  wait and the key that opens them. They are not shown until opened:
+  `olo agent send ID --key Shift+Left` opens the first, which is then
+  the question told (`summary`: its own words; `olo agent read ID`: its
+  choices, and the keys its foot names). Answer it there: `--key Enter`
+  takes the choice marked, `--key Down` moves the mark, and an answer
+  of your own is typed with `--force` and `--enter`. Each is answered
+  in turn. Text sent while they are folded is refused: Codex's field
+  there is its main one, and an "answer" typed into it would be a
+  message queued behind its turn.
   **`answers` says which turn**: the `cursor` that the `start` (with a
   prompt) or the `send` (with `--enter`, to a child at rest) was
   answered with. `status` has it for the turn the child is in or last

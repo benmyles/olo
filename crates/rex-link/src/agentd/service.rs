@@ -9358,6 +9358,93 @@ mod box_tests {
         assert_eq!(*writes.lock().unwrap(), Vec::<String>::new(), "nothing reaches its terminal");
     }
 
+    /// A Codex that asks questions while it works folds them under its
+    /// queue ("? 2 questions", "shift+← to answer") and works on. Its
+    /// status line still stood over them, so the child was `working` and
+    /// nobody was told: two questions of a builder's stood ten minutes
+    /// (the ShiftUp lead, 2026-12-02, CODEX-QUEUED-Q). The child stands
+    /// on a question, said with the key that opens them; text is not
+    /// typed at it (its field there is the main one: an "answer" typed
+    /// would be a message queued); the key is, and the question it opens
+    /// is then the one said, in its own words.
+    #[tokio::test]
+    async fn codexs_questions_asked_while_it_works_are_told() {
+        // (Its thirty seconds counting down beside the count, a second a look.)
+        let folded = |looks: usize| {
+            format!(
+                "• Working (4m 02s • esc to interrupt)\n\n• Queued follow-up inputs\n  ? 2 questions · {}s\n    shift+← to answer\n\n› Ask Codex to do anything\n\n  gpt-6.2-sol max · 62% left\n",
+                20usize.saturating_sub(looks).max(1)
+            )
+        };
+        const OPEN: &str = "• Working (4m 03s • esc to interrupt)\n\n• Queued follow-up inputs\n\n  1 of 2\n\n  Rebase onto main first?\n\n  › 1. Yes\n    2. Other\n\n  enter submit   ctrl+] skip   shift+→ main prompt   shift+← next question\n";
+        let writes = Arc::new(Mutex::new(Vec::<String>::new()));
+        let wr = writes.clone();
+        let looks = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let mock = spawn_mock_service(
+            "queued-questions",
+            Arc::new(move |_idx, method, payload| {
+                let (wr, looks) = (wr.clone(), looks.clone());
+                let (method, payload) = (method.to_owned(), payload.clone());
+                Box::pin(async move {
+                    match method.as_str() {
+                        "session.list" => Ok(json!({ "sessions": [{ "session_id": "sess-1" }] })),
+                        "session.view" => Ok(json!({ "session_id": "sess-1", "windows": [{ "window_id": "win-sa-w", "layers": [{ "blocks": [{ "block_id": "blk-sa-w" }] }] }] })),
+                        "com.superlogical.terminal.modes" => Ok(json!({ "modes": [{ "name": "bracketed_paste", "set": true }] })),
+                        // (Codex opens them at Shift+Left, as a terminal sends it.)
+                        "com.superlogical.terminal.format" if wr.lock().unwrap().iter().any(|w| w.contains("\x1b[1;2D")) => Ok(json!({ "content": OPEN })),
+                        "com.superlogical.terminal.format" => Ok(json!({ "content": folded(looks.fetch_add(1, std::sync::atomic::Ordering::SeqCst)) })),
+                        "com.superlogical.terminal.write" => {
+                            wr.lock().unwrap().push(payload["args"]["data"].as_str().unwrap_or_default().to_owned());
+                            Ok(json!({}))
+                        }
+                        _ => Ok(json!({})),
+                    }
+                })
+            }),
+        )
+        .await;
+        let mut worker = test_entry("sa-w", "worker");
+        worker.cli = olo_rex_link::agents::AgentCli::Codex;
+        {
+            let mut st = mock.service.lock();
+            st.reg.register(worker.clone());
+            st.live.insert(worker.id.clone(), Live::new());
+        }
+        let lead = crate::agentd::ops::Caller { session: Some("sess-1".into()), window: Some("win-lead".into()), window_from_block: true, block: Some("block:blk-lead".into()), child: None };
+        let ask = |op: &str, args: &[&str]| Request { op: op.into(), args: args.iter().map(|a| (*a).to_owned()).collect(), ..Default::default() };
+
+        // Told on the watch; and once, not again as its seconds count down.
+        let watch = |since: u64, secs: &str| ask("watch", &["worker", "--since", &since.to_string(), "--on", "question", "--timeout", secs, "--json"]);
+        mock.service.transition(&worker.id).await;
+        let told = mock.service.agent_op(&watch(0, "5"), &lead).await;
+        assert!(told.ok && told.data["summary"].as_str().is_some_and(|s| s.starts_with("2 questions wait") && s.contains("Shift+Left opens them")), "{told:?}");
+        mock.service.lock().live.get_mut(&worker.id).unwrap().out_seq += 1;
+        mock.service.transition(&worker.id).await;
+        let again = mock.service.agent_op(&watch(told.data["cursor"].as_u64().expect("the event's cursor"), "1"), &lead).await;
+        assert!(!again.ok && again.code == 124, "{again:?}");
+
+        let told = mock.service.agent_op(&ask("status", &["worker", "--json"]), &lead).await;
+        assert_eq!(told.data["state"], json!("waiting_question"), "{:?}", told.data);
+        assert!(told.data["summary"].as_str().is_some_and(|s| s.starts_with("2 questions wait")), "{:?}", told.data["summary"]);
+
+        let typed = mock.service.agent_op(&ask("send", &["worker", "--text", "Yes, rebase.", "--paste", "--enter", "--json"]), &lead).await;
+        assert!(!typed.ok && typed.stderr.contains("refusing to type text"), "{typed:?}");
+        assert_eq!(*writes.lock().unwrap(), Vec::<String>::new(), "nothing reaches its terminal");
+
+        let opened = mock.service.agent_op(&ask("send", &["worker", "--key", "Shift+Left", "--json"]), &lead).await;
+        assert!(opened.ok, "{opened:?}");
+        assert!(writes.lock().unwrap().iter().any(|w| w.contains("\x1b[1;2D")), "{:?} {opened:?}", writes.lock().unwrap());
+        // (Codex draws the first of them: its terminal wrote.)
+        mock.service.lock().live.get_mut(&worker.id).unwrap().out_seq += 1;
+        let told = mock.service.agent_op(&ask("status", &["worker", "--json"]), &lead).await;
+        assert_eq!(
+            (told.data["state"].as_str(), told.data["summary"].as_str()),
+            (Some("waiting_question"), Some("Rebase onto main first? [one of 2 questions Codex asks while it works]")),
+            "{:?}",
+            told.data
+        );
+    }
+
     /// A service that starts over children still running keeps each one
     /// whose session the server still lists, whatever one request says: a
     /// view, or an attach, answered "no such session" for a listed session
