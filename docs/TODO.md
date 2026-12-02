@@ -260,7 +260,7 @@ something nobody here has is in "Blocked", with what it waits for.
      begins the count again, and the counts are kept on the pane's host
      across starts of Olo Rex Client. And Olo Rex Client's log, which
      went nowhere, is kept (waiting for Ben, below).
-  1a0567ad. [ ] **PREFS-REX-HOSTS: host management under Preferences
+  1a0567ad. [x] **PREFS-REX-HOSTS (done 2026-12-02, all 3 bundles; bundle 3 `59b3d5261`): host management under Preferences
      too** (Ben, 2026-12-02: "all the host management etc for olo rex
      client should have moved under preferences too everything should be
      in there"). PREFS-ONE left the Hosts menu's windows in the app
@@ -380,34 +380,31 @@ something nobody here has is in "Blocked", with what it waits for.
          Access and Diagnostics have half the pane empty at that size
          (Ports gains: its list is twice as tall); the head says the
          host's name again beside the list's row.
-       - **PREFS-REX-DE (found, not fixed): in German the host's page is
+       - **PREFS-REX-DE (done 2026-12-02, `59b3d5261`): in German the host's page is
          about 42 points taller than the smallest screen has room for**
          (the pane grows to 778 points where there is room; on 1280 ×
          800 its Frame scrolls the whole pane, list and all, on every
          tab of Hosts, since the panel is as tall as its tallest page).
-         What makes it: the buttons' column is as wide as its widest
-         word ("Berechtigungen …", 142 points against 98), the notes'
-         column ends short of it, and Tweaks' eight one-line notes take
-         two lines each. The app's own Host window had the same pages
-         at the same width, so it was as tall there. The layout lints
-         run in English only, which is why nothing said so. To do: the
-         lint at a long language too (`OLO_LANGUAGE=de`), and the page
-         laid out to fit it (the notes under the whole line's width
-         where a button's column is wide; or Tweaks a page that fills
-         its panel and scrolls in it, as Files does).
+         Fixed in bundle 3: `host_panel` spans notes full width when
+         the button column exceeds 110 pt (German's 142 pt buttons),
+         `ui_lint_rex_host` translates control labels, and three
+         overlong German lines in `data/words/de.txt` were tightened so
+         `ui_lint_rex_host` and `ui_lint_rex_windows` both pass with 0
+         findings under `OLO_LANGUAGE=de`.
        - Words: this bundle's nine sentences are in every catalog. The
          host's page shows more that never were in the word list
          ("Desktop commands", "Always matches this Olo.", "Updates
          automatically when you connect." and the like): they were the
          app's window's, and are WORDS-BACKLOG's.
-     - **Bundle 3 (working on now):** its account, Add Host and its
-       setting up, Move to Another Host, the carried agent settings,
-       the repositories; the Hosts menu left with commands that open
-       the pane at their place. With Add Host there, one way a host is
-       added: today one added by the pane's Add is not put in the Rex
-       server's own record (`rex hosts` doesn't name it) and one added
-       by Add Host… is. **The plan (2026-12-02), as bundle 2 was
-       built:**
+     - **Bundle 3 (done 2026-12-02, `59b3d5261`):** Account, Agent
+       Settings, Repositories (+ Add/Edit form), Add Host (+ Setup),
+       and Move Account moved into Preferences over manage protocol 3
+       (`apps/preferences/src/rex_windows.rs`, `apps/rex/src/asks.rs`,
+       `crates/rex-panels`); all 64 `ui_lint_rex_windows` findings and
+       `PREFS-REX-DE` fixed (0 findings in EN and DE); deterministic
+       `rex-windows.json` fixtures (`tools/dev/rex-pages --check`),
+       `tools/dev/rex-pane-check` E2E, and live `ui-lint --dev` all
+       passing. **Plan as built:**
        - *Five windows of Preferences*, each a dialog of the pane's as
          the Rex server's is (`rex_server.rs` the model), drawn by
          `crates/rex-panels` from the app's own records said over the
@@ -869,12 +866,12 @@ something nobody here has is in "Blocked", with what it waits for.
      still to do: find the asker's own live pane by itself, and list the
      host's tabs by name with a ready `--parent` value where it can't
      (the service knows tabs' ids, not their names).
-  1a0567c. [ ] The review's two near-edge findings in Olo Rex Client,
-     at every scale, from before bundle 4 (`tools/dev/ui-lint --dev
-     --review Rex`): "Pane" (the menu bar, x 280) and a pane's title
-     under it (x 282) almost line up; and in a host's Account window
-     "14 files to copy" (x 128) and "38 sessions · 1.2 GB to co…" under
-     it (x 131). And one from PREFS-ONE's live lint, at 1.5× only, in
+  1a0567c. [ ] The review's remaining near-edge findings (`tools/dev/ui-lint --dev
+     --review Rex prefs:rex:hosts prefs:themes`): in Olo Rex Client,
+     "Pane" (the menu bar, x 280) and a pane's title under it (x 282)
+     almost line up (Account window's "14 files to copy" vs "38
+     sessions…" was fixed in `59b3d5261` by aligning titles per section).
+     And one from PREFS-ONE's live lint, at 1.5× only, in
      Olo Rex Client Preferences ▸ Hosts (`prefs:rex:hosts`): "“This
      computer” and “Name:” beside it are almost level, 1 px apart" (the
      list's first row and the field beside it, level at 1× and 2×: a
