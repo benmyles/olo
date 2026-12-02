@@ -240,7 +240,7 @@ For local work, **Terminal** keeps its shells inside a separate daemon (`olo-ter
 ![Olo Rex Client’s Activity list under This computer: olo-rex, working; under it API Audit, working; Schema, waiting; and Unit Tests, done.](img/rex-1to1-2x.webp)
 *Figure 3-1. Olo Rex Client’s Activity sidebar: the olo-rex agent and the child agents it started, one waiting for your answer*
 
-For local and remote workspaces alike, Olo Rex Client connects over SSH or Tailscale and keeps sessions alive on the server across sleeps, reloads and network changes, echoing your typing at once over slow links. Split panes with ⌘D right, ⌥⌘D down, ⇧⌘Return zoom and ⌥⌘S sidebar. Add Host… sets up Ubuntu and Fedora machines; each host’s Account window installs coding agents and git identity, and **Move to Another Host** migrates a working setup with Go Back. Switch any agent pane between terminal and **Transcript**.
+For local and remote workspaces alike, Olo Rex Client connects over SSH or Tailscale and keeps sessions alive on the server across sleeps, reloads and network changes, echoing your typing at once over slow links. Split panes with ⌘D right, ⌥⌘D down, ⇧⌘Return zoom and ⌥⌘S sidebar. ⌘[ and ⌘] (or the mouse’s back and forward buttons) go Back and Forward through the tabs, child agents and screens the window has shown; ⌥⌘[ and ⌥⌘] step through the tabs. Add Host… sets up Ubuntu and Fedora machines; each host’s Account window installs coding agents and git identity, and **Move to Another Host** migrates a working setup with Go Back. Switch any agent pane between terminal and **Transcript**.
 
 > **Try This:** Toggle between raw output and Transcript
 >

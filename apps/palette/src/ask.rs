@@ -44,20 +44,7 @@ impl Snippet {
 /// language's first parse makes its query, up to half a second.
 pub fn colour(language: &str, code: &str) -> Vec<Vec<(std::ops::Range<usize>, olo_kit::code::Class)>> {
     let Some(lang) = olo_kit::code::by_name(language) else { return Vec::new() };
-    let mut h = olo_kit::code::syntax::Highlighter::new(lang);
-    if let Some(job) = h.job(code) {
-        h.done(job.run());
-    }
-    let mut at = 0;
-    code.split('\n')
-        .map(|line| {
-            let mut out = Vec::new();
-            h.classes(code, at..at + line.len(), &mut out);
-            at += line.len() + 1;
-            out.retain(|(_, c)| *c != olo_kit::code::Class::Plain);
-            out
-        })
-        .collect()
+    olo_kit::code::syntax::colour(lang, code, usize::MAX, &std::sync::atomic::AtomicBool::new(false)).unwrap_or_default()
 }
 
 /// What the worker tells the palette, by the ask's number.

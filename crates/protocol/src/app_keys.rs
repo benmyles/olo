@@ -268,8 +268,17 @@ pub const APP_KEYS: &[AppKey] = &[
     k("rex.bigger", REX, "terminal.font_increase", "Bigger text", &["Cmd+Equal"], &["Ctrl+Shift+Equal"], &["Alt+Equal"]),
     k("rex.smaller", REX, "terminal.font_decrease", "Smaller text", &["Cmd+Minus"], &["Ctrl+Shift+Minus"], &["Alt+Minus"]),
     k("rex.default-size", REX, "terminal.font_reset", "Text at its own size", &["Cmd+0"], &["Ctrl+Shift+0"], &["Alt+0"]),
-    k("rex.prev-tab", REX, "window.previous", "Previous Tab", &["Shift+Cmd+BracketLeft"], &["Ctrl+Shift+BracketLeft"], &["Alt+BracketLeft"]),
-    k("rex.next-tab", REX, "window.next", "Next Tab", &["Shift+Cmd+BracketRight"], &["Ctrl+Shift+BracketRight"], &["Alt+BracketRight"]),
+    // Back and Forward, through the tabs, child tabs and screens the
+    // window has shown (Ben, 2026-12-02: ⌘[ after choosing a few
+    // subagents "only takes me back to the parent": it was Previous Tab,
+    // whose ⇧⌘[ a terminal's window can't tell from ⌘[). Every app's keys
+    // on a Mac and BeOS; none on Windows, where Alt+← is the shell's word
+    // back. So the tabs' are the Option key's here (⌥⌘[ and ⌥⌘]), as
+    // Split Down's is; ⌃Tab and ⌃⇧Tab step through them too.
+    k("rex.back", REX, "back", "Back", &["Cmd+BracketLeft"], &[], &["Alt+BracketLeft"]),
+    k("rex.forward", REX, "forward", "Forward", &["Cmd+BracketRight"], &[], &["Alt+BracketRight"]),
+    k("rex.prev-tab", REX, "window.previous", "Previous Tab", &["Alt+Cmd+BracketLeft"], &["Ctrl+Shift+BracketLeft"], &["Alt+Cmd+BracketLeft"]),
+    k("rex.next-tab", REX, "window.next", "Next Tab", &["Alt+Cmd+BracketRight"], &["Ctrl+Shift+BracketRight"], &["Alt+Cmd+BracketRight"]),
     k("rex.tab-1", REX, "window.select_1", "Tab 1", &["Cmd+1"], &["Ctrl+Shift+1"], &["Alt+1"]),
     k("rex.tab-2", REX, "window.select_2", "Tab 2", &["Cmd+2"], &["Ctrl+Shift+2"], &["Alt+2"]),
     k("rex.tab-3", REX, "window.select_3", "Tab 3", &["Cmd+3"], &["Ctrl+Shift+3"], &["Alt+3"]),

@@ -1357,6 +1357,84 @@ before one leaves it.
   each test has its own under /var/tmp. Only `move_to_trash`,
   `move_to_trash_in`'s wrapper, reads the real one.
 
+### Tree-sitter grammars: which rule wins, crates that can't be used, and writing one (2026-12-02)
+
+What the syntax-highlighting bundle found (`crates/syntax`; HACKING's
+row for it has how it stands now):
+
+- **Of two rules of a query for the same node, the later wins** in
+  tree-sitter's own highlighter (`tree-sitter-highlight`'s
+  `highlight.rs`: "keep iterating over any later highlighting patterns
+  that also match this node and set the match to it") and in Neovim.
+  Olo's had the first win for every language since it was written, and
+  no test said so: each sample asked for a keyword, which no other rule
+  touches. Python's, JavaScript's, C's, Java's, Ruby's, C#'s and Zig's
+  queries begin `(identifier) @variable`, so every function's and
+  type's name there showed plain. Not every query is of the new kind:
+  tree-sitter's own highlighter had the first win until 2025, and Go's
+  (0.25, the official one) still ends with the rule for any name;
+  JSON's has a key's rule before the rule for any string. Read where
+  the general rule sits before adding a grammar, and put in its sample
+  what only the right order colours (a function's name, a key): the
+  sample is what tells when a crate's upgrade rewrites its query for the
+  other order. A query can be neither: SCSS's and GLSL's crates ship
+  Neovim's file, which there is added to CSS's and C's (`; inherits:
+  c`), and Haskell's has one rule Neovim's doesn't, `(variable) @type`,
+  that made every name a type (`queries/README.md`). To see which rules
+  meet on a node, print each capture's pattern index for a sample
+  (`QueryCursor::captures`, `m.pattern_index`) and group by node.
+- **A condition tree-sitter doesn't check is not checked by anyone.**
+  The Rust binding applies `#eq?`, `#match?` and `#any-of?`; anything
+  else (`#lua-match?`, `#has-ancestor?`: Neovim's) is handed back as a
+  "general predicate" and, unread, the pattern matches everything it
+  would without it (every Zig name a type).
+- **A grammar crate that depends on `tree-sitter` itself, at an older
+  version, can't be used**: `tree-sitter` declares `links =
+  "tree-sitter"`, so two of them can't be in one build. Fine: a crate
+  on `tree-sitter-language` alone, or on `tree-sitter = ">=0.21"`. Not:
+  `tree-sitter-just` 0.2.0 (`~0.25.5`), `tree-sitter-perl` (`0.26.3`:
+  `ts-parser-perl` is the maintained one), `tree-sitter-gitattributes`,
+  `tree-sitter-gomod` (the `-orchard` forks are current),
+  `tree-sitter-bibtex`, `tree-sitter-vue`, `tree-sitter-wgsl`
+  (`tree-sitter-wesl` is the tree-sitter project's). Read a crate's
+  `Cargo.toml` before choosing it: its newest `.crate` is at
+  `https://static.crates.io/crates/NAME/NAME-VERSION.crate` (a tar.gz;
+  unpack it in a folder of its own and only read it), the version from
+  `https://crates.io/api/v1/crates/NAME`.
+- **A crate may export no query though its `lib.rs` names one**: the
+  `HIGHLIGHTS_QUERY` line is commented out, or is under
+  `#[cfg(with_highlights_query)]`, which its build script sets only if
+  the file is in the package. Look for `queries/highlights.scm` in the
+  unpacked crate. Where there is one the crate doesn't export, copy it
+  to `crates/syntax/queries` and say so in its README.
+- **A crate may be published without its scanner.** `tree-sitter-latex`
+  0.1.0 holds `parser.c` and no `scanner.c` (its build script compiles
+  one "if it exists"), so it compiles and then fails at the link:
+  `undefined symbol: tree_sitter_latex_external_scanner_create`. A
+  grammar's `externals` in `grammar.js` say whether it needs one; look
+  for `src/scanner.c` in the unpacked crate. LaTeX's grammar is
+  latex-lsp's, published whole as `codebook-tree-sitter-latex`.
+- **Writing a grammar** (`crates/syntax/grammars`): the CLI is
+  `CARGO_TARGET_DIR=/var/tmp/ts-cli/target jato cargo install --locked
+  --root /var/tmp/ts-cli tree-sitter-cli --version X.Y.Z` (the crate's
+  version: a parser of a later ABI isn't loaded by an older library;
+  about four minutes), and it reads `grammar.js` with Node. `tree-sitter
+  generate` in the grammar's folder, `tree-sitter parse FILE` for the
+  tree (an `ERROR` node is what to look for). What a format read by the
+  line needs: `extras` without the newline, the file as
+  `seq(repeat(choice(newline, seq(line, newline))), optional(line))`,
+  and for what counts only where a line starts (a `#` comment, a `!`)
+  `token(prec(2, …))`: a token's precedence is asked before its length,
+  so the shorter `!` wins over a name that would swallow it, and only
+  where the grammar allows it at all (after the line's first part it
+  isn't offered, and `!` is the name's). `token.immediate` for what may
+  not have a space before it (inside a quoted string).
+- **What a grammar costs**: its tables are in every program that
+  colours code. `size -t` on `target/release/build/tree-sitter-NAME/*/
+  out/*.a`: OCaml's 12 MB, Julia's 6, C#'s 5, Rust's 1, most well under
+  1; a `parser.c` comes to about a fifth of its size compiled. They are
+  read from disk only where used.
+
 ## Measuring
 
 - **Which programs have a maker's libraries loaded: `/proc/PID/maps`.**

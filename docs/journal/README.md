@@ -6,6 +6,30 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-02
 
+### Olo Rex Client: Go ▸ Back and Forward
+
+*06:08* — ⌘[ and ⌘], the mouse's back and forward buttons and a sideways swipe go through what the window has shown: tabs, child agents' tabs and agents' screens (⌘[ was Previous Tab, which steps through top-level tabs only: Ben, "if i click on a few different subagents then hit back it only takes me back to the parent"). A tab chosen shows what was last shown under it. Previous and Next Tab are ⌥⌘[ and ⌥⌘] now.
+
+![Olo Rex Client: Go ▸ Back and Forward](2026-12-02/060828-olo-rex-client-go-back-and-forward.png)
+
+### StyledEdit: the names of functions and types are coloured
+
+*06:08* — Where two rules of a grammar's highlight query met on one word, Olo took the wrong one of them, so in Python, JavaScript, C, Java, Ruby, C#, Zig and more a function's and a type's name showed plain. Fixed for every language, each one's query read for which order it was written for.
+
+![StyledEdit: the names of functions and types are coloured](2026-12-02/060827-stylededit-the-names-of-functions-and-types-are-.png)
+
+### Quick Look on a .NET project file
+
+*06:08* — A .fsproj, .props, .targets or .slnx is XML by its name, project.nuget.cache JSON, .env.local an environment file: a file is recognised by its whole name, the longest extension the table has, a pattern, the folder it is in or its first line.
+
+![Quick Look on a .NET project file](2026-12-02/060827-quick-look-on-a-net-project-file.png)
+
+### Quick Look on a Gherkin feature file
+
+*06:08* — Quick Look, the Viewer, StyledEdit and the palette's answers colour code with one highlighter and one list of 77 languages now, so a file reads the same in each (Quick Look had its own, shorter list: Ben, "add syntax highlighting for .feature and .slnx and .env and .gitignore and .fs .fsproj .props .targets .nuget.cache .gitattributes ... to all the places in olo that use syntax highlighting"). The grammars for .feature, .gitignore, .gitattributes, .env and udev's rules are Olo's own.
+
+![Quick Look on a Gherkin feature file](2026-12-02/060827-quick-look-on-a-gherkin-feature-file.png)
+
 ### Olo Rex Client: no Settings menu; Preferences… in its first
 
 *01:57* — The bar is Olo Rex Client, Edit, View, Hosts, Tabs, Pane, Agents. Settings and Agents ▸ Settings… are gone: Olo Rex Client ▸ Preferences… (⌘,) opens the one pane that holds all of it. View keeps Bigger Text, Smaller Text and Default Text Size.

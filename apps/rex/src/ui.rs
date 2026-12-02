@@ -44,6 +44,7 @@ use crate::{
     settings::{BarBehavior, SchemeChoice, Settings, SidebarMode, ToolbarLayout},
     terminal_pane::{self, Metrics, PanePaintArgs, PaneVisualState},
     themes::{self, hsla},
+    went::Place,
 };
 
 pub const APP_ID: &str = "olo.rex";
@@ -98,6 +99,10 @@ pub struct SavedWorkspaceState {
     pub active_screen: Option<olo_screen_pane::ScreenId>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub active_screen_tab: Option<olo_screen_pane::Tab>,
+    /// Where the window has been (Back and Forward), and the tab last
+    /// shown under each top-level tab.
+    #[serde(default)]
+    pub went: crate::went::Saved,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1464,6 +1469,9 @@ pub struct RexWindow {
     pending_restored_screen: Option<(olo_screen_pane::ScreenId, olo_screen_pane::Tab)>,
     context_menu_row: Option<String>,
     open_tree_tab: Option<usize>,
+    /// Where the window has been: Back and Forward go along it, and a
+    /// top-level tab chosen shows the tab last shown under it.
+    went: crate::went::Went,
     pub panes_view: Option<Child<PanesView>>,
     /// Whether the window shows its tab's terminals now (`shows_terminals`,
     /// as it last drew): its panes view takes them as its size or scale
@@ -2861,6 +2869,7 @@ impl RexWindow {
         }
 
         let pending_restored_screen = restored.as_ref().and_then(|r| r.active_screen.clone().map(|id| (id, r.active_screen_tab.unwrap_or_default())));
+        let went = restored.as_ref().map(|r| crate::went::Went::restored(r.went.clone())).unwrap_or_default();
         if pending_restored_screen.is_some() {
             cx.send(WinMsg::ScreensMetaChanged);
         }
@@ -2888,6 +2897,7 @@ impl RexWindow {
             pending_restored_screen,
             context_menu_row: None,
             open_tree_tab: None,
+            went,
             created_session: None,
             qr_url: None,
             qr: None,
@@ -3132,6 +3142,7 @@ impl RexWindow {
             pending_restored_screen: None,
             context_menu_row: None,
             open_tree_tab: None,
+            went: Default::default(),
             created_session: None,
             qr_url: None,
             qr: None,
@@ -3398,6 +3409,80 @@ impl RexWindow {
         }
     }
 
+    /// Says what the window shows now, for Back and Forward (`went`): an
+    /// agent's screen, or the session's tab in front (a child tab too)
+    /// with the top-level tab it is under.
+    fn note_shown(&mut self, shown: Option<&(String, olo_rex_client::SessionView)>) {
+        if let Some(screen) = &self.active_screen {
+            self.went.shows(Place::Screen(screen.id.clone()), None);
+            return;
+        }
+        let Some((hk, sess)) = shown else { return };
+        let Some(window) = sess.active_window_id.as_deref().or_else(|| sess.windows.first().map(|w| w.window_id.as_str())) else { return };
+        let top = {
+            let hub = the_hub().clone();
+            let st = hub.state.lock().unwrap_or_else(|e| e.into_inner());
+            let live: HashSet<String> = sess.windows.iter().map(|w| w.window_id.clone()).collect();
+            st.subagents.root_ancestor(hk, &sess.session_id, window, &live)
+        };
+        self.went.shows(Place::Tab { host: hk.clone(), session: sess.session_id.clone(), window: window.to_owned() }, Some(&top));
+    }
+
+    /// Whether Back (`by` negative) or Forward has anywhere to go: a place
+    /// before or after that is still there.
+    fn can_go(&mut self, by: isize) -> bool {
+        let hub = the_hub().clone();
+        let st = hub.state.lock().unwrap_or_else(|e| e.into_inner());
+        let screens = self.resolved_screens_cached(&st);
+        self.went.can_step(by, |p| place_is_there(&st, &screens, p))
+    }
+
+    /// Back (`by` negative) or Forward: shows the nearest place that way
+    /// that is still there (a tab closed since, a host away, are passed
+    /// over).
+    fn go(&mut self, by: isize, cx: &mut olo_kit::Cx<Self>) {
+        if self.role != WinRole::Workspace {
+            return;
+        }
+        let place = {
+            let hub = the_hub().clone();
+            let st = hub.state.lock().unwrap_or_else(|e| e.into_inner());
+            let screens = self.resolved_screens_cached(&st);
+            self.went.step(by, |p| place_is_there(&st, &screens, p))
+        };
+        match place {
+            Some(Place::Tab { host, session, window }) => self.show_window(host, session, window, cx),
+            Some(Place::Screen(id)) => self.open_screen(id, None, false, None, None, cx),
+            None => {}
+        }
+    }
+
+    /// Shows a tab (a child tab too) of a session in this window, in
+    /// place of whatever it shows: a row of Activity chosen, a crumb,
+    /// Back and Forward.
+    fn show_window(&mut self, hk: String, sid: String, wid: String, cx: &mut olo_kit::Cx<Self>) {
+        crate::activity_watch::close_viewer();
+        self.pending_restored_screen = None;
+        self.close_screen(cx);
+        self.active_host = hk.clone();
+        self.active_session = Some(sid.clone());
+        the_hub().select_window(&hk, &sid, &wid);
+        if self.side_pane.alone() {
+            self.side_pane.show_rest();
+        }
+        self.focus.focus(cx);
+        cx.invalidate();
+    }
+
+    /// The tab to show when the top-level tab `top` of `sess` is chosen
+    /// (its tab clicked, its number's key, Next and Previous Tab): the
+    /// one last shown under it, a child tab of its; `top` itself where
+    /// that is gone, and where `top` is the tab in front already.
+    fn tab_to_show(&self, st: &crate::hub::HubState, hk: &str, sess: &olo_rex_client::SessionView, top: &str, live: &HashSet<String>) -> String {
+        let in_front = sess.active_window_id.as_deref().is_some_and(|id| st.subagents.root_ancestor(hk, &sess.session_id, id, live) == top);
+        self.went.chosen(hk, &sess.session_id, top, in_front, |w| live.contains(w) && st.subagents.root_ancestor(hk, &sess.session_id, w, live) == top)
+    }
+
     fn jump_to(&mut self, target: JumpTarget, cx: &mut olo_kit::Cx<Self>) {
         match target {
             JumpTarget::Host(hk) => {
@@ -3603,6 +3688,8 @@ impl RexWindow {
     pub fn execute_action(&mut self, action: &str, args: Option<Value>, cx: &mut olo_kit::Cx<Self>) {
         let hub = the_hub().clone();
         match action {
+            "back" => self.go(-1, cx),
+            "forward" => self.go(1, cx),
             "app.view_activity" => {
                 {
                     let mut st = hub.state.lock().unwrap_or_else(|e| e.into_inner());
@@ -4019,17 +4106,20 @@ impl RexWindow {
             "window.next" | "window.previous" => {
                 self.exit_screen_for_navigation(cx);
                 if let Some((hk, sess)) = self.resolve_active_session() {
-                    let (live, top_indices, root_id) = {
+                    // (The tab beside the one in front, showing what was
+                    // last shown under it.)
+                    let to = {
                         let st = hub.state.lock().unwrap_or_else(|e| e.into_inner());
                         let (live, top_indices) = top_level_window_indices(&st.subagents, &hk, &sess);
                         let root_id = sess.active_window_id.as_deref().map(|id| st.subagents.root_ancestor(&hk, &sess.session_id, id, &live));
-                        (live, top_indices, root_id)
+                        (top_indices.len() > 1).then(|| {
+                            let cur = root_id.as_deref().and_then(|rid| top_indices.iter().position(|&idx| sess.windows[idx].window_id == rid)).unwrap_or(0);
+                            let next = if action == "window.next" { (cur + 1) % top_indices.len() } else { (cur + top_indices.len() - 1) % top_indices.len() };
+                            self.tab_to_show(&st, &hk, &sess, &sess.windows[top_indices[next]].window_id, &live)
+                        })
                     };
-                    let _ = live;
-                    if top_indices.len() > 1 {
-                        let cur = root_id.as_deref().and_then(|rid| top_indices.iter().position(|&idx| sess.windows[idx].window_id == rid)).unwrap_or(0);
-                        let next = if action == "window.next" { (cur + 1) % top_indices.len() } else { (cur + top_indices.len() - 1) % top_indices.len() };
-                        hub.select_window(&hk, &sess.session_id, &sess.windows[top_indices[next]].window_id);
+                    if let Some(to) = to {
+                        hub.select_window(&hk, &sess.session_id, &to);
                     }
                 }
             }
@@ -4039,12 +4129,13 @@ impl RexWindow {
                     && n >= 1
                     && let Some((hk, sess)) = self.resolve_active_session()
                 {
-                    let (_, top_indices) = {
+                    let to = {
                         let st = hub.state.lock().unwrap_or_else(|e| e.into_inner());
-                        top_level_window_indices(&st.subagents, &hk, &sess)
+                        let (live, top_indices) = top_level_window_indices(&st.subagents, &hk, &sess);
+                        top_indices.get(n - 1).map(|&widx| self.tab_to_show(&st, &hk, &sess, &sess.windows[widx].window_id, &live))
                     };
-                    if let Some(&widx) = top_indices.get(n - 1) {
-                        hub.select_window(&hk, &sess.session_id, &sess.windows[widx].window_id);
+                    if let Some(to) = to {
+                        hub.select_window(&hk, &sess.session_id, &to);
                     }
                 }
             }
@@ -4799,6 +4890,7 @@ impl RexWindow {
         // items (Edit ▸ Paste, Paste Password…, Find…, Clear Scrollback, Pane ▸
         // Split/Close) so they never act on the hidden terminal (Astra #6 / Neon #4).
         let screen_visible = self.active_screen.is_some();
+        let (can_back, can_forward) = (self.can_go(-1), self.can_go(1));
         let focused = self.focused_block_key();
         let pane = !screen_visible && focused.is_some();
         let block = if screen_visible { None } else { focused.as_ref().and_then(|key| hub.state.lock().unwrap_or_else(|e| e.into_inner()).blocks.get(key).cloned()) };
@@ -4910,6 +5002,9 @@ impl RexWindow {
                     .item("Default Text Size", "terminal.font_reset")
                     .enabled(text_size != crate::settings::TEXT_SIZE)
             },
+            // Back and Forward, through the tabs, child tabs and screens
+            // this window has shown (`went`).
+            olo_kit::history::go_items(Menu::new("Go"), can_back, can_forward),
             // The hosts: all of them; the one of the pane in front (its
             // window, its account); its Rex server; then this computer's
             // own, as others reach it. (What a host may do here is a
@@ -5053,6 +5148,7 @@ impl RexWindow {
         }
         let previous = self.active_session.clone();
         let sess_info = self.resolve_active_session();
+        self.note_shown(sess_info.as_ref());
         if let Some(slot) = wins().map.get_mut(&self.id) {
             let focused = sess_info.as_ref().and_then(|(_, s)| selected_block(s));
             slot.selection.host.clone_from(&self.active_host);
@@ -5119,6 +5215,8 @@ impl RexWindow {
         // child subagent tabs nest under their parent tab's kit tree button.
         let mut strip_tabs = Vec::new();
         let mut top_ids: Vec<String> = Vec::new();
+        // (What choosing each shows: the tab last shown under it.)
+        let mut shown_ids: Vec<String> = Vec::new();
         let mut active_tab_idx = 0usize;
         if let Some((ref hk, ref sess)) = sess_info {
             let st = hub.state.lock().unwrap_or_else(|e| e.into_inner());
@@ -5131,6 +5229,7 @@ impl RexWindow {
             for (strip_idx, &w_idx) in top_indices.iter().enumerate() {
                 let w = &sess.windows[w_idx];
                 top_ids.push(w.window_id.clone());
+                shown_ids.push(self.tab_to_show(&st, hk, sess, &w.window_id, &live));
                 let is_active_root = active_root_id.as_deref() == Some(w.window_id.as_str());
                 if is_active_root {
                     active_tab_idx = strip_idx;
@@ -5276,7 +5375,7 @@ impl RexWindow {
                     match act {
                         StripAction::Select(i) => {
                             crate::activity_watch::close_viewer();
-                            if let Some(id) = ids.get(*i) {
+                            if let Some(id) = shown_ids.get(*i) {
                                 hub.select_window(&hk, &sid, id);
                             }
                         }
@@ -5588,6 +5687,9 @@ impl RexWindow {
             .track_focus(&self.focus)
             .capture_key_down(cx.listener(|w, e: &KeyDownEvent, cx| w.capture_screen_key(e, cx)))
             .on_key_down(cx.listener(|w, e: &KeyDownEvent, cx| w.handle_terminal_key(e, cx)))
+            // (The mouse's back and forward buttons, and a sideways swipe.)
+            .on_mouse_down(MouseButton::Navigate(olo_kit::NavigationDirection::Back), cx.listener(|w, _: &MouseDownEvent, cx| w.go(-1, cx)))
+            .on_mouse_down(MouseButton::Navigate(olo_kit::NavigationDirection::Forward), cx.listener(|w, _: &MouseDownEvent, cx| w.go(1, cx)))
             // (What an input method commits, for the pane the keyboard is
             // in: the emoji picker's choice, composed text. `TextInput`
             // was written for this window and never attached, so all of
@@ -7634,19 +7736,7 @@ impl View for RexWindow {
                     cx.invalidate();
                 }
             }
-            WinMsg::SelectWindow(hk, sid, wid) => {
-                crate::activity_watch::close_viewer();
-                self.pending_restored_screen = None;
-                self.close_screen(cx);
-                self.active_host = hk.clone();
-                self.active_session = Some(sid.clone());
-                the_hub().select_window(&hk, &sid, &wid);
-                if self.side_pane.alone() {
-                    self.side_pane.show_rest();
-                }
-                self.focus.focus(cx);
-                cx.invalidate();
-            }
+            WinMsg::SelectWindow(hk, sid, wid) => self.show_window(hk, sid, wid, cx),
             WinMsg::StopSubagent { host_key, host_pin, session_id, window_id, force, tree } => {
                 // Astra #1: require live host pin captured with the menu/row.
                 let Some(pin) = host_pin else { return };
@@ -8823,6 +8913,7 @@ impl View for RexWindow {
             sidebar_width: self.side_pane.width(),
             active_screen,
             active_screen_tab,
+            went: self.went.saved(),
         };
         serde_json::to_string(&saved).ok()
     }
@@ -11559,6 +11650,18 @@ fn paths_by_name(text: &str, mark: &str) -> String {
         .join(" ")
 }
 
+/// Whether a place a window has shown is still there to show: a tab
+/// while its host is connected and its session has it, a screen while
+/// Activity lists it.
+fn place_is_there(st: &crate::hub::HubState, screens: &crate::activity_screens::ResolvedActivityScreens, place: &Place) -> bool {
+    match place {
+        Place::Tab { host, session, window } => {
+            st.hosts.get(host).is_some_and(|h| h.conn_state == HostConnState::Connected && h.sessions.get(session).is_some_and(|s| s.windows.iter().any(|w| w.window_id == *window)))
+        }
+        Place::Screen(id) => RexWindow::lookup_verified_screen(st, screens, id).is_some(),
+    }
+}
+
 fn top_level_window_indices(subagents: &crate::subagents::SubagentRegistry, hk: &str, sess: &olo_rex_client::SessionView) -> (HashSet<String>, Vec<usize>) {
     let live: HashSet<String> = sess.windows.iter().map(|w| w.window_id.clone()).collect();
     let indices: Vec<usize> = sess.windows.iter().enumerate().filter(|(_, w)| !subagents.is_child_window(hk, &sess.session_id, &w.window_id, &live)).map(|(i, _)| i).collect();
@@ -12938,6 +13041,7 @@ mod activity_tests {
             sidebar_width: 240.0,
             active_screen: Some(olo_screen_pane::ScreenId::host("dev-box", "dev-box", "verify-1")),
             active_screen_tab: Some(olo_screen_pane::Tab::History),
+            went: Default::default(),
         };
         let json = serde_json::to_string(&state).expect("serialize");
         assert!(!json.contains("controlling"), "Take Control must never be persisted across reload");

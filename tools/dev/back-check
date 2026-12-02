@@ -1,0 +1,199 @@
+#!/usr/bin/python3
+"""Back and Forward in Olo Rex Client go through the tabs it has shown.
+
+  back-check [--keep] [--shot FILE.png] [PATH-TO-olo-rex]
+
+(PATH-TO-olo-rex defaults to target/debug/olo-rex: `jato build -p olo-rex
+-p app_server`.)
+
+⌘[ in Olo Rex Client was Previous Tab (its key was ⇧⌘[, which a terminal's
+window can't tell from ⌘[), and the mouse's back button did nothing (Ben,
+2026-12-02: "if i click on a few different subagents then hit back it
+only takes me back to the parent"). The window keeps where it has been
+now (`apps/rex/src/went.rs`, whose own tests have the child tabs); this
+tries the whole way there, which they can't: a key, the keyboard profile,
+the menu, the window, the server.
+
+In a headless session and a Rex server of its own (scratch under /var/tmp,
+removed after; --keep leaves both up), with no agents service (a mock helper):
+a session of three tabs, shown in Olo Rex Client. Then, as a person would:
+
+- ⌘1, then ⌘3: the third tab is in front, having come from the first;
+- ⌘[: the first is (Previous Tab would show the second);
+- ⌘]: the third again;
+- the mouse's back button: the first; its forward button: the third.
+
+Exits 1 when a step shows another tab.
+"""
+import importlib.machinery
+import importlib.util
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import time
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent.parent
+spec = importlib.util.spec_from_loader("tsession", importlib.machinery.SourceFileLoader("tsession", str(HERE / "tsession")))
+ts = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(ts)
+
+NAME = f"back-check-{os.getpid()}"
+SCRATCH = Path(f"/var/tmp/olo-back-check-{os.getpid()}")
+ARGS = sys.argv[1:]
+# (--shot FILE.png: the screen once the tabs are up.)
+SHOT = Path(ARGS[ARGS.index("--shot") + 1]).resolve() if "--shot" in ARGS else None
+PROGRAM = Path(next((a for i, a in enumerate(ARGS) if not a.startswith("--") and (i == 0 or ARGS[i - 1] != "--shot")), ROOT / "target/debug/olo-rex")).resolve()
+SHELL = "com.superlogical.terminal.shell"
+# evdev's codes: the command key (the keyboard profile a session starts
+# with is a Mac's), 1 and 3, [ and ]; the mouse's side buttons.
+CMD, ONE, THREE, LEFT_BRACKET, RIGHT_BRACKET = 125, 2, 4, 26, 27
+BTN_SIDE, BTN_EXTRA = 0x113, 0x114
+
+# (No agents service is started or asked: one snapshot with nobody in it.)
+MOCK_HELPER = """#!/usr/bin/python3
+import json, sys, time
+if sys.argv[1:] == ["agent", "follow"]:
+    print(json.dumps({"t": "snapshot", "proto": 1, "cursor": 0, "agents": []}), flush=True)
+    while True:
+        time.sleep(3600)
+elif sys.argv[1:3] == ["agent", "request"]:
+    sys.stdin.readline()
+    print(json.dumps(dict(ok=False, code=1, stderr="there is no matching service record")))
+"""
+
+
+def tsession(*args):
+    return subprocess.run(["/usr/bin/python3", str(HERE / "tsession"), *map(str, args)], capture_output=True, text=True, timeout=60).stdout
+
+
+def ipc(request):
+    return ts.ipc(NAME, request) or {}
+
+
+def chord(*codes):
+    """The keys pressed together, the first held through the rest."""
+    for code in codes:
+        ipc({"type": "synthetic", "events": [{"type": "key", "key": code, "pressed": True}]})
+        time.sleep(0.03)
+    for code in reversed(codes):
+        ipc({"type": "synthetic", "events": [{"type": "key", "key": code, "pressed": False}]})
+        time.sleep(0.03)
+
+
+def button(code):
+    ipc({"type": "synthetic", "events": [{"type": "button", "button": code, "pressed": True}]})
+    time.sleep(0.05)
+    ipc({"type": "synthetic", "events": [{"type": "button", "button": code, "pressed": False}]})
+
+
+def until(found, seconds=20.0, every=0.1):
+    deadline = time.time() + seconds
+    while time.time() < deadline:
+        got = found()
+        if got:
+            return got
+        time.sleep(every)
+    return None
+
+
+def main():
+    if not PROGRAM.is_file():
+        sys.exit(f"back-check: no Rex binary at {PROGRAM} (build it, or name one)")
+    keep = "--keep" in sys.argv[1:]
+    shutil.rmtree(SCRATCH, ignore_errors=True)
+    for folder in ("run", "home", "agents"):
+        (SCRATCH / folder).mkdir(parents=True, mode=0o700)
+    sock = SCRATCH / "rex.sock"
+    endpoint = f"unix://{sock}"
+    rex_args = ["/usr/bin/rex", f"--server={endpoint}", "--autostart=false"]
+    env = {
+        "PATH": "/usr/bin:/bin", "SHELL": "/bin/sh", "HOME": str(SCRATCH / "home"), "LANG": "C.UTF-8",
+        "XDG_RUNTIME_DIR": str(SCRATCH / "run"), "XDG_STATE_HOME": str(SCRATCH / "state"), "XDG_CONFIG_HOME": str(SCRATCH / "config"),
+        "XDG_CACHE_HOME": str(SCRATCH / "cache"), "REX_SERVER_SOCKET": str(sock),
+    }
+    mock = SCRATCH / "mock-olo-rex-link"
+    mock.write_text(MOCK_HELPER)
+    mock.chmod(0o755)
+    server = subprocess.Popen([*rex_args, "server", "run", "--listen", endpoint, "--restore=false", "--state-dir", str(SCRATCH / "rex-state")],
+                              env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    def rex(method, **data):
+        return json.loads(subprocess.run([*rex_args, "api", "call", method, json.dumps(data)], env=env, capture_output=True, text=True, timeout=8, check=True).stdout)
+
+    failed = []
+    started = False
+    try:
+        if not until(sock.exists, 10):
+            sys.exit("back-check: the private Rex server didn't start")
+        session = rex("session.create", label="Back check")["session_id"]
+        for label in ("one", "two", "three"):
+            rex("session.new_window", session_id=session, window_label=label, layout={"block": {"flavor": SHELL, "options": {"command": ["/bin/sh", "-c", "exec cat"]}}})
+        # (As the server has them: the tabs in their order, by their names.)
+        tabs = {w.get("label") or w.get("window_label"): w["window_id"] for w in rex("session.view", session_id=session)["windows"]}
+        names = {wid: label for label, wid in tabs.items()}
+        if not all(label in tabs for label in ("one", "two", "three")):
+            sys.exit(f"back-check: the session's tabs aren't the three made: {sorted(map(str, tabs))}")
+        started = True
+        # (Kept: the session is nobody's, or it would end with this tool.)
+        print(tsession("start", NAME, "1400x900", "--light", "--scale", "1", "--home", SCRATCH / "home", *(("--owner", "none") if keep else ())).strip(), flush=True)
+        launch = {"REX_SERVER_SOCKET": str(sock), "OLO_REX_AGENTS_DIR": str(SCRATCH / "agents"), "OLO_REX_LINK_LOCAL": str(mock),
+                  "OLO_POOL_PORT": "0", "OLO_POOL_PROXY_PORT": "0", "REX_BLOCK": "", "REX_SESSION": "", "REX_PANE": ""}
+        tsession("run", NAME, *(f"{k}={v}" for k, v in launch.items()), PROGRAM, "--session", "local", session)
+        window = until(lambda: next((w for w in ipc({"type": "list_windows"}).get("windows", []) if w.get("app_id") in ("olo.rex", "olo-rex", "com.olo.rex")), None))
+        if not window:
+            sys.exit("back-check: Olo Rex Client's window didn't open")
+        time.sleep(2.5)
+        # (In the pane, well inside the window's content: its sidebar is at the left.)
+        inside = window["content"]
+        tsession("click", NAME, int(inside["x"] + inside["width"] * 2 / 3), int(inside["y"] + inside["height"] / 2))
+        time.sleep(0.5)
+        if SHOT:
+            tsession("shot", NAME, SHOT)
+
+        def front():
+            return names.get(rex("session.view", session_id=session).get("active_window_id"))
+
+        def step(what, do, want):
+            do()
+            ok = until(lambda: front() == want, 6)
+            print(("ok   " if ok else "FAIL ") + f"{what}: tab “{want}” is in front" + ("" if ok else f" (it is “{front()}”)"), flush=True)
+            if not ok:
+                failed.append(what)
+
+        step("⌘1", lambda: chord(CMD, ONE), "one")
+        step("⌘3", lambda: chord(CMD, THREE), "three")
+        step("⌘[ (Back)", lambda: chord(CMD, LEFT_BRACKET), "one")
+        step("⌘] (Forward)", lambda: chord(CMD, RIGHT_BRACKET), "three")
+        # (A moment after the keys, and the pointer moved as a hand on a
+        # mouse moves it.)
+        time.sleep(1.5)
+        tsession("move", NAME, int(inside["x"] + inside["width"] * 2 / 3) + 40, int(inside["y"] + inside["height"] / 2) + 30)
+        time.sleep(0.5)
+        step("the mouse's back button", lambda: button(BTN_SIDE), "one")
+        step("the mouse's forward button", lambda: button(BTN_EXTRA), "three")
+    finally:
+        try:
+            if started and not keep:
+                tsession("stop", NAME)
+        finally:
+            if keep:
+                print(f"kept: tsession {NAME}, {SCRATCH} and its Rex server (pid {server.pid}): `tsession stop {NAME}`, kill the server and remove the folder when done")
+            else:
+                server.terminate()
+                try:
+                    server.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    server.kill()
+                    server.wait(timeout=5)
+                shutil.rmtree(SCRATCH, ignore_errors=True)
+    if failed:
+        sys.exit(f"back-check: failed: {', '.join(failed)}")
+    print("back-check: Back and Forward go through the tabs shown")
+
+
+if __name__ == "__main__":
+    main()

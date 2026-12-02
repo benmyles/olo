@@ -366,8 +366,7 @@ pub fn parse_markdown_in(text: &str, dir: Option<&Path>) -> Vec<Block> {
             }
             Event::End(TagEnd::CodeBlock) => {
                 if let Some((lang, c)) = md.code.take() {
-                    let lines: Vec<String> = c.trim_end_matches('\n').lines().map(|l| l.replace('\t', "    ")).collect();
-                    let tokens = if lang.is_empty() { Vec::new() } else { super::text::highlight(&lang, &lines) };
+                    let (lines, tokens) = super::text::fenced(&lang, c.trim_end_matches('\n'));
                     md.blocks.push(Block::Code { lines, tokens, depth: md.lists.len() as u8 });
                 }
             }

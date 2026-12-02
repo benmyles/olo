@@ -5890,5 +5890,29 @@
   "title": "Olo Rex Client: no Settings menu; Preferences\u2026 in its first",
   "caption": "The bar is Olo Rex Client, Edit, View, Hosts, Tabs, Pane, Agents. Settings and Agents \u25b8 Settings\u2026 are gone: Olo Rex Client \u25b8 Preferences\u2026 (\u2318,) opens the one pane that holds all of it. View keeps Bigger Text, Smaller Text and Default Text Size.",
   "image": "2026-12-02/015704-olo-rex-client-no-settings-menu-preferences-in-i.png"
+ },
+ {
+  "time": "2026-12-02T06:08:27",
+  "title": "Quick Look on a Gherkin feature file",
+  "caption": "Quick Look, the Viewer, StyledEdit and the palette's answers colour code with one highlighter and one list of 77 languages now, so a file reads the same in each (Quick Look had its own, shorter list: Ben, \"add syntax highlighting for .feature and .slnx and .env and .gitignore and .fs .fsproj .props .targets .nuget.cache .gitattributes ... to all the places in olo that use syntax highlighting\"). The grammars for .feature, .gitignore, .gitattributes, .env and udev's rules are Olo's own.",
+  "image": "2026-12-02/060827-quick-look-on-a-gherkin-feature-file.png"
+ },
+ {
+  "time": "2026-12-02T06:08:27",
+  "title": "Quick Look on a .NET project file",
+  "caption": "A .fsproj, .props, .targets or .slnx is XML by its name, project.nuget.cache JSON, .env.local an environment file: a file is recognised by its whole name, the longest extension the table has, a pattern, the folder it is in or its first line.",
+  "image": "2026-12-02/060827-quick-look-on-a-net-project-file.png"
+ },
+ {
+  "time": "2026-12-02T06:08:27",
+  "title": "StyledEdit: the names of functions and types are coloured",
+  "caption": "Where two rules of a grammar's highlight query met on one word, Olo took the wrong one of them, so in Python, JavaScript, C, Java, Ruby, C#, Zig and more a function's and a type's name showed plain. Fixed for every language, each one's query read for which order it was written for.",
+  "image": "2026-12-02/060827-stylededit-the-names-of-functions-and-types-are-.png"
+ },
+ {
+  "time": "2026-12-02T06:08:28",
+  "title": "Olo Rex Client: Go \u25b8 Back and Forward",
+  "caption": "\u2318[ and \u2318], the mouse's back and forward buttons and a sideways swipe go through what the window has shown: tabs, child agents' tabs and agents' screens (\u2318[ was Previous Tab, which steps through top-level tabs only: Ben, \"if i click on a few different subagents then hit back it only takes me back to the parent\"). A tab chosen shows what was last shown under it. Previous and Next Tab are \u2325\u2318[ and \u2325\u2318] now.",
+  "image": "2026-12-02/060828-olo-rex-client-go-back-and-forward.png"
  }
 ]

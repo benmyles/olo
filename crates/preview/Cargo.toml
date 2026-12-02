@@ -48,7 +48,7 @@ bzip2 = "0.6"
 zstd = "0.14"
 sevenz-rust2 = "0.24"
 olo-archive.workspace = true
-syntect = { version = "5.3", default-features = false, features = ["default-fancy"] }
+olo-syntax.workspace = true
 pulldown-cmark = { version = "0.13", default-features = false }
 calamine = "0.37"
 csv = "1.4"

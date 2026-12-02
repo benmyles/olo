@@ -46,6 +46,7 @@ mod terminal_pane;
 mod themes;
 mod transcript_view;
 mod ui;
+mod went;
 
 use olo_kit::instance::{self, Launch};
 

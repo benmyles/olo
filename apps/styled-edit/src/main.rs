@@ -1535,7 +1535,10 @@ fn language_menu(d: &DocView) -> Menu {
     };
     let mut menu =
         Menu::new("Language").item("Styled Text", "language:styled").checked(current == "styled").item("Markdown", "language:markdown").checked(current == "markdown").enabled(plain).separator();
-    for l in &code::syntax::LANGUAGES {
+    // (By the names they show under, not the ids the table is kept by.)
+    let mut languages: Vec<_> = code::syntax::LANGUAGES.iter().collect();
+    languages.sort_by_key(|l| l.name.to_lowercase());
+    for l in languages {
         menu = menu.item(l.name, format!("language:{}", l.id)).checked(current == l.id).enabled(plain);
     }
     menu

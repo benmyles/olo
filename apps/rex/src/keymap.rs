@@ -303,8 +303,11 @@ pub fn action_catalog() -> Vec<ActionSpec> {
         ActionSpec { id: "window.move_left", title: "Move Tab Left", category: "Tab", keywords: &["order", "reorder"], args_schema: None },
         ActionSpec { id: "window.move_right", title: "Move Tab Right", category: "Tab", keywords: &["order", "reorder"], args_schema: None },
         ActionSpec { id: "session.rename", title: "Rename Session…", category: "Session", keywords: &["name", "label"], args_schema: None },
-        ActionSpec { id: "window.next", title: "Next Tab", category: "Tab", keywords: &["right", "forward"], args_schema: None },
-        ActionSpec { id: "window.previous", title: "Previous Tab", category: "Tab", keywords: &["left", "back"], args_schema: None },
+        ActionSpec { id: "window.next", title: "Next Tab", category: "Tab", keywords: &["right"], args_schema: None },
+        ActionSpec { id: "window.previous", title: "Previous Tab", category: "Tab", keywords: &["left"], args_schema: None },
+        // Through what the window has shown: tabs, child tabs, screens.
+        ActionSpec { id: "back", title: "Back", category: "Go", keywords: &["history", "previous", "last", "where"], args_schema: None },
+        ActionSpec { id: "forward", title: "Forward", category: "Go", keywords: &["history", "next"], args_schema: None },
         ActionSpec { id: "window.select_1", title: "Select Tab 1", category: "Tab", keywords: &["1"], args_schema: None },
         ActionSpec { id: "window.select_2", title: "Select Tab 2", category: "Tab", keywords: &["2"], args_schema: None },
         ActionSpec { id: "window.select_3", title: "Select Tab 3", category: "Tab", keywords: &["3"], args_schema: None },

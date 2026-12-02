@@ -13,6 +13,11 @@
 //! forward buttons on its window's root
 //! (`MouseButton::Navigate(NavigationDirection::Back)`, as Tracker's
 //! folder windows do), each going where its command goes.
+//!
+//! Where a place can go away while it is in the history (a tab closed, a
+//! host disconnected), `step` and `can_step` take what says whether a
+//! place is still there, and pass over the ones that aren't. `places`
+//! and `with_places` are for keeping a history across a reload.
 
 use crate::Menu;
 
@@ -82,6 +87,41 @@ impl<T: Clone + PartialEq> History<T> {
         self.at = to;
         Some(self.places[to].clone())
     }
+
+    /// The nearest place back (`by` negative) or forward that `still` is
+    /// there, now here: the ones that are gone are passed over (and kept:
+    /// a host comes back). None, and it stays where it is, where there
+    /// is none.
+    pub fn step(&mut self, by: isize, still: impl Fn(&T) -> bool) -> Option<T> {
+        let to = self.nearest(by, still)?;
+        self.at = to;
+        Some(self.places[to].clone())
+    }
+
+    /// Whether `step` that way would go anywhere.
+    pub fn can_step(&self, by: isize, still: impl Fn(&T) -> bool) -> bool {
+        self.nearest(by, still).is_some()
+    }
+
+    fn nearest(&self, by: isize, still: impl Fn(&T) -> bool) -> Option<usize> {
+        if by < 0 { (0..self.at).rev().find(|&i| still(&self.places[i])) } else { (self.at + 1..self.places.len()).find(|&i| still(&self.places[i])) }
+    }
+
+    /// Every place, oldest first, and which of them it is at: what to
+    /// save, for `with_places` to make it again.
+    pub fn places(&self) -> (&[T], usize) {
+        (&self.places, self.at)
+    }
+
+    /// A history of `places`, at the `at`th (the last, if there is no
+    /// such); none of no places.
+    pub fn with_places(mut places: Vec<T>, at: usize) -> Option<Self> {
+        if places.len() > MOST {
+            places.drain(..places.len() - MOST);
+        }
+        let last = places.len().checked_sub(1)?;
+        Some(History { at: at.min(last), places })
+    }
 }
 
 /// Back and Forward, for an app's Go menu: the commands `back` and
@@ -119,6 +159,26 @@ mod tests {
         assert_eq!(h.forward(), Some("mail"));
         assert_eq!(h.back(), Some("github, searched"));
         assert_eq!(h.here(), &"github, searched");
+    }
+
+    /// A place that is gone is passed over, either way, and where
+    /// nothing is left that way it stays where it is; what was saved
+    /// comes back as it was.
+    #[test]
+    fn places_that_are_gone_are_passed_over() {
+        let mut h = History::new("a");
+        for p in ["b", "c", "d"] {
+            h.visit(p);
+        }
+        let still = |p: &&str| *p != "c" && *p != "a";
+        assert_eq!(h.step(-1, still), Some("b"));
+        assert!(!h.can_step(-1, still));
+        assert_eq!((h.step(-1, still), *h.here()), (None, "b"));
+        assert_eq!(h.step(1, still), Some("d"));
+        let (places, at) = h.places();
+        let mut again = History::with_places(places.to_vec(), at).unwrap();
+        assert_eq!((*again.here(), again.back()), ("d", Some("c")));
+        assert!(History::<u8>::with_places(Vec::new(), 0).is_none());
     }
 
     /// The oldest go first past the most kept.
