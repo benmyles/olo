@@ -18,64 +18,9 @@ use olo_sync::Mutex;
 
 use crate::hub::{HostOp, HostThing, RexHub};
 
-/// What the window is of, and at.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Shown {
-    /// The host's key in the hub.
-    pub key: String,
-    /// The host's instance ID when the window opened (so clicks queued for an
-    /// older/replaced host never run on its replacement).
-    pub host_instance_id: u64,
-    /// The name it goes by, as the window opened (its title's: kept
-    /// here so the title is made without asking the app for its hub,
-    /// which whoever opens the window may be holding).
-    pub name: String,
-    /// What is being installed, updated, or removed now.
-    pub doing: Vec<(HostThing, HostOp)>,
-    /// What couldn't be done last, of each thing, and what the host
-    /// said.
-    pub failed: Vec<(HostThing, HostOp, String)>,
-    /// The host is being asked again what it has (Check Again).
-    pub checking: bool,
-    /// Remove All… was pressed, and waits to be told yes or no.
-    pub asking_all: bool,
-    /// The tab shown: Rex, Olo Integration, Files, Screens, Tweaks.
-    pub tab: usize,
-    /// Where an agent's screen opens there is being changed (to the
-    /// host's own, `true`): shown as chosen until the host has answered.
-    pub screens_default: Option<bool>,
-    /// What is being done to which of the host's screens now.
-    pub screen_doing: Vec<(String, ScreenDo)>,
-    /// What couldn't be done to one of them last: its name, what wasn't
-    /// done ("Couldn’t stop review") and why, the two halves of one
-    /// sentence (the first in the ink of the window's other failures).
-    pub screen_failed: Option<(String, String, String)>,
-}
-
-/// What is done to one of a host's screens from the Host window.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub enum ScreenDo {
-    /// Stopped there (what runs on it ends; the screen is kept).
-    Stop,
-}
-
-impl Shown {
-    /// What is being done to the host's screen `name` now, if anything.
-    pub fn screen_doing(&self, name: &str) -> Option<ScreenDo> {
-        self.screen_doing.iter().find(|(n, _)| n == name).map(|(_, what)| *what)
-    }
-
-    /// What is being done to `thing` right now, if anything.
-    pub fn doing(&self, thing: HostThing) -> Option<HostOp> {
-        self.doing.iter().find(|(t, _)| *t == thing).map(|(_, op)| *op)
-    }
-
-    /// What the host said when `thing` couldn't be installed, updated,
-    /// or removed, the last time.
-    pub fn failed(&self, thing: HostThing) -> Option<(HostOp, &str)> {
-        self.failed.iter().find(|(t, ..)| *t == thing).map(|(_, op, said)| (*op, said.as_str()))
-    }
-}
+// (What the page is of and at: the record the page is drawn from, which
+// Preferences draws too.)
+pub use olo_rex_panels::records::{ScreenDo, Shown, TWEAKS, tab_named};
 
 static LIVE: Mutex<Option<Shown>> = Mutex::new(None);
 
@@ -261,24 +206,6 @@ pub fn screen_failed(host_key: &str, host_instance_id: u64, name: &str, what: &s
     }
     if updated {
         crate::ui::host_changed();
-    }
-}
-
-/// Remove All… was pressed (`true`), or its question answered no.
-/// The Tweaks tab's place among the window's tabs: the machine's own
-/// settings, changed as root (`server::for_tweaks`).
-pub const TWEAKS: usize = 4;
-
-/// The Host window's tab called `name` (`rex`, `olo`, `files`,
-/// `screens`, `tweaks`, or its words, any case): `host.manage:KEY:TAB`.
-pub fn tab_named(name: &str) -> Option<usize> {
-    match name.trim().to_ascii_lowercase().as_str() {
-        "rex" => Some(0),
-        "olo" | "olo integration" | "integration" => Some(1),
-        "files" => Some(2),
-        "screens" | "agent screens" => Some(3),
-        "tweaks" => Some(TWEAKS),
-        _ => None,
     }
 }
 

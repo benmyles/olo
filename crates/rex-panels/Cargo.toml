@@ -1,0 +1,16 @@
+[package]
+name = "olo-rex-panels"
+description = "The Host and Rex Server pages of Olo Rex Client, as both it and its pane in Preferences draw them: the records a far host and its server are said in, and the drawing made from them"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+olo-kit.workspace = true
+olo-protocol.workspace = true
+olo-rex-client.workspace = true
+olo-theme.workspace = true
+olo-xdg.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+jiff = "0.2"

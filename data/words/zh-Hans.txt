@@ -463,6 +463,12 @@ A path: /…, ~/… or a name here
 A picture of your own
 自选图片
 
+A port is a number from 1 to 65535.
+端口是 1 到 65535 之间的数字。
+
+A port is forwarded from a host other than this computer, through a session there: connect to one and open a session first.
+端口从本机以外的主机转发，并经由该主机上的会话：请先连接一台主机并打开会话。
+
 A process needs at least one core.
 进程至少需要一个核心。
 
@@ -496,8 +502,8 @@ A script of {} failed (code {}).
 A setting comes before any [repository].
 有一项设置出现在第一个 [repository] 段之前。
 
-A small program of Olo’s, put on each host by Olo Rex Client, sends what you type there in order and at once. A host’s own window says whether it has it.
-Olo Rex Client 会在每台主机上放置一个 Olo 小程序，按顺序立即发送您键入的内容。主机自己的窗口会显示它是否已有该程序。
+A small program of Olo’s, put on each host by Olo Rex Client, sends what you type there in order and at once. A host’s page in Hosts says whether it has it.
+Olo Rex Client 会在每台主机上放置一个 Olo 小程序，按顺序立即发送您键入的内容。“主机”中每台主机的页面会显示它是否已有该程序。
 
 A synced account’s sign-in moves to {}: its Token Pool keeps and renews it from then on, and this computer’s stops using it, because a sign-in can be renewed by one pool only. To use an account here again, sign in here again.
 同步后，账户的登录会移到 {}：此后由它的 Token Pool 保管并续期，这台电脑的 Token Pool 不再使用它，因为一个登录只能由一个池续期。要在这里再次使用账户，请在这里重新登录。
@@ -1441,6 +1447,9 @@ Asking
 Asking GitHub for Olo's releases…
 正在向 GitHub 查询 Olo 版本…
 
+Asking Olo Rex Client…
+正在询问 Olo Rex Client…
+
 Asking Passwords…
 正在询问 Passwords…
 
@@ -2356,6 +2365,9 @@ Choose a key that root accepts there. If none works, add your public key to /roo
 Choose a network to join it.
 选择要加入的网络。
 
+Choose a port to open it, or a forward to stop or keep it.
+选择一个端口以打开它，或选择一项转发以停止或保留它。
+
 Choose a setting, then play the original or its sound: switching goes on from the same place.
 选择设置后可播放原声或处理后的声音。切换时会从相同位置继续播放。
 
@@ -3091,6 +3103,9 @@ Couldn’t download {}
 Couldn’t fetch the file “{}”. {}
 无法取得文件“{}”。{}
 
+Couldn’t forward the port
+无法转发端口
+
 Couldn’t get a sign-in link: {}.
 无法获取登录链接：{}。
 
@@ -3120,6 +3135,9 @@ Couldn’t make the key: {}
 
 Couldn’t make this vault in 1Password, so its items weren’t sent either. {}
 无法在 1Password 中创建此保险库，因此其中的项目也未发送。{}
+
+Couldn’t open that
+无法打开
 
 Couldn’t open the file.
 无法打开文件。
@@ -3585,6 +3603,9 @@ Dew point spread {}
 
 Dew point {}
 露点 {}
+
+Diagnostics
+诊断
 
 Diagnostics…
 诊断…
@@ -4876,6 +4897,9 @@ Forward
 Forward Port
 转发端口
 
+Forward a Port
+转发端口
+
 Forwarded
 已转发
 
@@ -5425,6 +5449,9 @@ Hosts and Ports
 Hosts and Ports…
 主机与端口…
 
+Hosts:
+主机：
+
 Hotspot
 热点
 
@@ -5785,6 +5812,9 @@ Installing…
 Install…
 安装…
 
+Instance:
+实例：
+
 Integrated GPU (VA-API)
 集成 GPU（VA-API）
 
@@ -5863,6 +5893,12 @@ It has no [repository] in it.
 It has the active window: never lowered while it does.
 它拥有当前活动窗口，因此不会降低其优先级。
 
+It holds the connections to your hosts. Open it to connect to them.
+它保持与各主机的连接。打开它即可连接主机。
+
+It holds the connections to your hosts. Open it to see the ports forwarded here, and to forward one.
+它保持与各主机的连接。打开它可查看转发到本机的端口，也可转发端口。
+
 It isn't a WireGuard configuration: {}.
 这不是 WireGuard 配置：{}。
 
@@ -5877,6 +5913,9 @@ It needs at least three palms and three fingers among the touches it learns from
 
 It plays at a quarter of full volume, whatever yours is set to, and not while the sound is muted.
 无论当前音量如何，都会以最大音量的四分之一播放。静音时不会播放。
+
+It runs this computer’s Rex server. Open it to let your other devices reach these sessions.
+它运行本机的 Rex 服务器。打开它可让您的其他设备访问这些会话。
 
 It starts when {} starts.
 随 {} 启动而自动启动。
@@ -6148,6 +6187,9 @@ Keep until tapped
 Keep up to:
 最多保留：
 
+Keep when Olo Rex Client restarts
+Olo Rex Client 重新启动后保留
+
 Keep windows' graphics memory out of swap
 防止窗口显存被换出
 
@@ -6264,6 +6306,9 @@ Kind
 
 Kind:
 类型：
+
+Kitty images:
+Kitty 图像：
 
 Knots
 节
@@ -6547,6 +6592,9 @@ List View
 List:
 列表：
 
+Listeners:
+监听地址：
+
 Listening
 正在监听
 
@@ -6762,6 +6810,9 @@ Machine:
 
 Made a new {} key.
 已创建新的 {} 密钥。
+
+Made by
+创建者
 
 Made here now, and in 1Password ({}) at the next sync, once you’ve reviewed it.
 已在本机创建。经您确认后，下次同步时会在 1Password（{}）中创建。
@@ -7321,6 +7372,9 @@ Moved to {}, whose Token Pool keeps this sign-in now. To use the account on {} t
 Moved “{}” to the Archive.
 已将“{}”移至归档。
 
+Move…
+迁移…
+
 Moving {} to the Trash
 正在将 {} 移到废纸篓
 
@@ -7782,6 +7836,12 @@ No folders on {} are kept in step here. An agent there keeps one with:
 
 No git there
 那里没有 git
+
+No host with a session
+没有带会话的主机
+
+No host “{}”
+没有主机“{}”
 
 No key yet.
 尚无密钥。
@@ -8263,6 +8323,9 @@ Nothing was cleared
 Nothing was synced to {}.
 没有任何内容同步到 {}。
 
+Nothing was written in that time.
+这段时间内没有写入任何内容。
+
 Notification
 通知
 
@@ -8407,14 +8470,38 @@ Olo Rex Client 设置…
 Olo Rex Client adds these entries to {} as {}:
 Olo Rex Client 将以 {1} 身份向 {0} 添加以下条目：
 
+Olo Rex Client and Its Server
+Olo Rex Client 及其服务器
+
+Olo Rex Client and Preferences are of different releases. Quit both and open them again.
+Olo Rex Client 与偏好设置的版本不同。请退出两者，然后重新打开。
+
+Olo Rex Client and Preferences are of different releases: open both again
+Olo Rex Client 与偏好设置的版本不同：请重新打开两者
+
 Olo Rex Client changes {} as {}:
 Olo Rex Client 将以 {1} 身份更改 {0}：
+
+Olo Rex Client connects to a host once it has an address.
+主机有了地址后，Olo Rex Client 就会连接它。
+
+Olo Rex Client has no such window for this host.
+Olo Rex Client 没有适用于此主机的这种窗口。
+
+Olo Rex Client isn’t running
+Olo Rex Client 未运行
+
+Olo Rex Client isn’t running. It looks after the host’s Rex server: open it, then open this again.
+Olo Rex Client 未运行。主机的 Rex 服务器由它管理：请打开它，然后重新打开此窗口。
 
 Olo Rex Client knows no host reached over SSH. Add one in Olo Rex Client, or in Preferences ▸ Olo Rex Client.
 Olo Rex Client 尚无通过 SSH 连接的主机。请在 Olo Rex Client 或“偏好设置 ▸ Olo Rex Client”中添加。
 
 Olo Rex Client needs an address to connect.
 Olo Rex Client 需要地址才能连接。
+
+Olo Rex Client picks a free port on this computer. A forward that is kept is set up again whenever its host reconnects.
+Olo Rex Client 会在本机上选取一个空闲端口。保留的转发会在其主机每次重新连接时重新建立。
 
 Olo Rex Client picks a free port on this computer; the Ports list shows it.
 Olo Rex Client 会自动选择本机上的空闲端口，并在端口列表中显示。
@@ -8472,6 +8559,9 @@ Olo 每小时检查一次新版本。
 
 Olo looks for a newer release two minutes after it starts, then every hour.
 Olo 在启动两分钟后检查新版本，之后每小时检查一次。
+
+Olo runs on this computer: there is nothing to install on it.
+Olo 就在本机上运行：无需在本机安装任何内容。
 
 Olo saying its name
 Olo 读出自己的名字
@@ -8743,6 +8833,9 @@ Open Olo Doctor
 Open Olo Doctor…
 打开 Olo Doctor…
 
+Open Olo Rex Client
+打开 Olo Rex Client
+
 Open Olo Rex Client Preferences
 打开 Olo Rex Client 偏好设置
 
@@ -8812,6 +8905,9 @@ Open in Terminal
 Open in Tracker
 在 Tracker 中打开
 
+Open it to see what it and this computer’s Rex server are.
+打开它可查看它和本机 Rex 服务器的信息。
+
 Open kache's Log
 打开 kache 日志
 
@@ -8820,6 +8916,9 @@ Open links on this computer
 
 Open my.telegram.org
 打开 my.telegram.org
+
+Open the sign-in page on this computer, or scan the code with your phone. After you sign in, this page shows the pairing code.
+在本机上打开登录页面，或用手机扫描二维码。登录后，此页面会显示配对码。
 
 Open the website
 打开网站
@@ -8961,6 +9060,9 @@ Page {} of {}
 
 Pair
 配对
+
+Pair a Device
+配对设备
 
 Pair a Receiver…
 配对接收器…
@@ -9574,6 +9676,9 @@ Process {} has quit
 Process {} · {}
 进程 {} · {}
 
+Process:
+进程：
+
 Processed
 处理后
 
@@ -10033,6 +10138,9 @@ Reminds you of your to-dos.
 Remote
 远程
 
+Remote Access
+远程访问
+
 Remote Access…
 远程访问…
 
@@ -10405,6 +10513,9 @@ Rex 服务器
 Rex Server on {}
 {} 上的 Rex 服务器
 
+Rex Server…
+Rex 服务器…
+
 Rex and Olo on this host.
 此主机上的 Rex 和 Olo。
 
@@ -10564,6 +10675,9 @@ SSH 身份验证
 SSH Key
 SSH 密钥
 
+SSH agent:
+SSH 代理：
+
 SSH allows ten sessions on a connection by default; each pane uses one.
 SSH 默认允许单条连接开启 10 个会话，每个窗格占用 1 个。
 
@@ -10677,6 +10791,9 @@ Scan a Folder
 
 Scan a Folder…
 扫描文件夹…
+
+Scan the code with Rex on your phone, or use this address in Rex on another computer:
+用手机上的 Rex 扫描二维码，或在另一台电脑的 Rex 中使用此地址：
 
 Scanning…
 扫描中…
@@ -10962,6 +11079,9 @@ Sessions there keep running.
 
 Sessions used in
 会话时间范围
+
+Sessions:
+会话：
 
 Set
 设置
@@ -11316,6 +11436,9 @@ Sign In Again in Terminal…
 
 Sign In Again…
 重新登录…
+
+Sign In to Tailscale
+登录 Tailscale
 
 Sign In to Tailscale…
 登录 Tailscale…
@@ -12178,6 +12301,9 @@ Text:
 That file isn’t a key Passwords can import: {}
 该文件不是 Passwords 可以导入的密钥：{}
 
+That host has no session to forward through. Connect to it and open a session first.
+该主机没有可用于转发的会话。请先连接它并打开会话。
+
 That isn't a telephone number or an address.
 这不是电话号码或地址。
 
@@ -12669,6 +12795,9 @@ The program in this pane is asking for a password.
 
 The repository has a worktree called {} already.
 此仓库已有名为 {} 的工作树。
+
+The rest of this host’s page (its Rex server, Olo’s integration, its files, screens and tweaks) shows in a wider window.
+此主机页面的其余内容（它的 Rex 服务器、Olo 集成、文件、屏幕和调整）在更宽的窗口中显示。
 
 The right edge
 右侧边缘
@@ -13456,6 +13585,9 @@ Turn on Auto Approve for “{}”?\n\nAnother program asked for it, not you. Whe
 Turn on for a laptop usually plugged in.
 经常接电使用的笔记本电脑建议开启。
 
+Turn on remote access, then scan the code with Rex on your phone.
+打开远程访问，然后用手机上的 Rex 扫描二维码。
+
 Turn the display off after:
 关闭显示器前的等待时间：
 
@@ -13908,6 +14040,9 @@ Usual round trip
 
 VPN
 VPN
+
+VT engine:
+VT 引擎：
 
 Validate Fully…
 完整验证…
@@ -14688,6 +14823,9 @@ Your home folder
 
 Your home folder is backed up every hour, leaving out what can be downloaded or built again. Once it’s set up, you can change any of it.
 每小时备份主文件夹，排除可以重新下载或构建的内容。完成设置后，您可以随时调整。
+
+Your key agent is asking you about this sign-in.
+密钥代理正在向您确认此次登录。
 
 Your messages, your contacts and the one-time codes texted to you, on this computer: over Bluetooth, with nothing between and nothing else to install.
 在这台电脑上查看手机信息、联系人和短信验证码。通过蓝牙直接连接，无需中转或另装软件。
@@ -16723,6 +16861,9 @@ Olo 的 {1} 条文案中，已有 {0} 条译为{2}，其余仍以英语显示。
 {} will hold:
 {} 将包含：
 
+{} will stop keeping “{}” in step. Both copies stay where they are.
+{} 将不再同步“{}”。两份副本都保留在原处。
+
 {} words a minute · {}% right
 每分钟 {} 个词 · 准确率 {}%
 
@@ -17238,120 +17379,3 @@ other: “{}”和另外 {n} 个程序仍在此窗口中运行。仍要关闭吗
 
 ⌘ Command (the Super key)
 ⌘ Command（Super 键）
-
-Olo Rex Client isn’t running
-Olo Rex Client 未运行
-
-Open Olo Rex Client
-打开 Olo Rex Client
-
-It holds the connections to your hosts. Open it to see the ports forwarded here, and to forward one.
-它保持与各主机的连接。打开它可查看转发到本机的端口，也可转发端口。
-
-It runs this computer’s Rex server. Open it to let your other devices reach these sessions.
-它运行本机的 Rex 服务器。打开它可让您的其他设备访问这些会话。
-
-Open it to see what it and this computer’s Rex server are.
-打开它可查看它和本机 Rex 服务器的信息。
-
-Olo Rex Client connects to a host once it has an address.
-主机有了地址后，Olo Rex Client 就会连接它。
-
-It holds the connections to your hosts. Open it to connect to them.
-它保持与各主机的连接。打开它即可连接主机。
-
-Rex Server…
-Rex 服务器…
-
-Move…
-迁移…
-
-Made by
-创建者
-
-Keep when Olo Rex Client restarts
-Olo Rex Client 重新启动后保留
-
-Choose a port to open it, or a forward to stop or keep it.
-选择一个端口以打开它，或选择一项转发以停止或保留它。
-
-Forward a Port
-转发端口
-
-No host with a session
-没有带会话的主机
-
-Olo Rex Client picks a free port on this computer. A forward that is kept is set up again whenever its host reconnects.
-Olo Rex Client 会在本机上选取一个空闲端口。保留的转发会在其主机每次重新连接时重新建立。
-
-A port is forwarded from a host other than this computer, through a session there: connect to one and open a session first.
-端口从本机以外的主机转发，并经由该主机上的会话：请先连接一台主机并打开会话。
-
-Pair a Device
-配对设备
-
-Sign In to Tailscale
-登录 Tailscale
-
-Turn on remote access, then scan the code with Rex on your phone.
-打开远程访问，然后用手机上的 Rex 扫描二维码。
-
-Open the sign-in page on this computer, or scan the code with your phone. After you sign in, this page shows the pairing code.
-在本机上打开登录页面，或用手机扫描二维码。登录后，此页面会显示配对码。
-
-Scan the code with Rex on your phone, or use this address in Rex on another computer:
-用手机上的 Rex 扫描二维码，或在另一台电脑的 Rex 中使用此地址：
-
-Olo Rex Client and Its Server
-Olo Rex Client 及其服务器
-
-Remote Access
-远程访问
-
-Diagnostics
-诊断
-
-No host “{}”
-没有主机“{}”
-
-Couldn’t forward the port
-无法转发端口
-
-A port is a number from 1 to 65535.
-端口是 1 到 65535 之间的数字。
-
-That host has no session to forward through. Connect to it and open a session first.
-该主机没有可用于转发的会话。请先连接它并打开会话。
-
-Couldn’t open that
-无法打开
-
-Olo Rex Client has no such window for this host.
-Olo Rex Client 没有适用于此主机的这种窗口。
-
-Your key agent is asking you about this sign-in.
-密钥代理正在向您确认此次登录。
-
-Process:
-进程：
-
-Instance:
-实例：
-
-Sessions:
-会话：
-
-Hosts:
-主机：
-
-Listeners:
-监听地址：
-
-SSH agent:
-SSH 代理：
-
-VT engine:
-VT 引擎：
-
-Kitty images:
-Kitty 图像：

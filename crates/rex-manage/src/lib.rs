@@ -38,6 +38,28 @@
 //! words and their lights, not the hub's records. What is in a row is
 //! for a person to read; what an agent acts on are the keys in it
 //! (`key`, `kind`).
+//!
+//! **Two pages are of one host at a time**, and are the app's own
+//! records as they are (protocol 2): `host`, everything of Olo's on a
+//! far host (its Rex server, Olo's integration, its files kept in step,
+//! its screens, the machine's settings), and `server`, a host's Rex
+//! server looked after as root. Which host each is of is asked
+//! ([`Do::ShowHost`], [`Do::ShowServer`]); the page is `null` while it
+//! is of none. They are drawn in Preferences by the crate both programs
+//! build with (`olo-rex-panels`, whose `records` documents every field:
+//! `HostPage`, `Managed`), and what their buttons ask is that crate's
+//! too ([`Do::Host`]: a `HostDo`; [`Do::Server`]: a `ServerAsk`), as it
+//! is written:
+//!
+//! ```json
+//! {"do":{"id":3,"what":{"show_host":{"host":"3f2a…","tab":"screens"}}}}
+//! {"do":{"id":4,"what":{"host":"check"}}}
+//! {"do":{"id":5,"what":{"host":{"change":["skill","install"]}}}}
+//! ```
+//!
+//! A host's page is the app's for as long as some connection shows it:
+//! when the last one stops (it shows other pages, or ends), the app lets
+//! go of the host, and of root's connection to it.
 
 use std::{
     io::{BufRead as _, BufReader, Write as _},
@@ -48,8 +70,12 @@ use std::{
 use serde::{Deserialize, Serialize};
 
 /// The protocol's number, said in `hello`. Counted up when a client
-/// built for the one before could no longer make sense of a page.
-pub const PROTOCOL: u32 = 1;
+/// built for the one before could no longer make sense of a page, or
+/// an app of the one before of what a client asks: 2 has the `host` and
+/// `server` pages (an app of 1 takes a `show` that names them for words
+/// it doesn't know, and says nothing: a client asks an app of 1 for the
+/// first four pages only).
+pub const PROTOCOL: u32 = 2;
 
 /// Where the socket is: `OLO_REX_MANAGE_SOCK` where that is set (a test
 /// desktop's own), else `olo-rex-manage.sock` in the runtime folder.
@@ -73,6 +99,10 @@ pub enum Page {
     Access,
     /// What the app and its own server are.
     Diagnostics,
+    /// Everything of Olo's on one far host ([`Do::ShowHost`] says which).
+    Host,
+    /// One host's Rex server, looked after as root ([`Do::ShowServer`]).
+    Server,
 }
 
 /// What a client says.
@@ -97,6 +127,11 @@ pub enum Tell {
     Ports(Ports),
     Access(Access),
     Diagnostics(Diagnostics),
+    /// The `host` page: `olo-rex-panels`' `HostPage`, or null while it
+    /// is of no host (none asked for, or the host is gone).
+    Host(serde_json::Value),
+    /// The `server` page: `olo-rex-panels`' `Managed`, or null.
+    Server(serde_json::Value),
     /// What was asked was taken up.
     Done {
         id: u64,
@@ -122,6 +157,8 @@ impl Tell {
             Tell::Ports(_) => Some(Page::Ports),
             Tell::Access(_) => Some(Page::Access),
             Tell::Diagnostics(_) => Some(Page::Diagnostics),
+            Tell::Host(_) => Some(Page::Host),
+            Tell::Server(_) => Some(Page::Server),
             _ => None,
         }
     }
@@ -288,15 +325,20 @@ pub struct Diagnostics {
     pub debug_info: String,
 }
 
-/// A window of the app's own that isn't a page here yet.
+/// A window of the app's own that isn't a page here yet. (`host` and
+/// `server` were the app's windows until protocol 2: asked for by these
+/// words, the app shows them where they are now, in Preferences, which
+/// draws them from [`Page::Host`] and [`Page::Server`].)
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum Window {
     /// Add Host…: a host's address and a name, and its setting up.
     AddHost,
-    /// Manage Host…: what of Olo's is on `host`.
+    /// Manage Host…: what of Olo's is on `host` (its page in
+    /// Preferences).
     Host,
-    /// Manage Rex Server…: `host`'s own Rex server, as root.
+    /// Manage Rex Server…: `host`'s own Rex server, as root (its window
+    /// in Preferences).
     Server,
     /// Set Up This Host's Account….
     Account,
@@ -343,6 +385,26 @@ pub enum Do {
     ReloadServer {
         host: String,
     },
+    /// The host the `host` page is of from now, and the tab of it shown
+    /// where one is named ("rex", "olo", "files", "screens", "tweaks");
+    /// no host: the page is let go of.
+    ShowHost {
+        host: Option<String>,
+        tab: Option<String>,
+    },
+    /// What a button of the `host` page asks: a `HostDo` of
+    /// `olo-rex-panels`, as it is written.
+    Host(serde_json::Value),
+    /// The host whose Rex server the `server` page is of from now
+    /// (`update`: gone straight to the question of updating it, once it
+    /// has been looked at); no host: let go of, and root's connection
+    /// with it.
+    ShowServer {
+        host: Option<String>,
+        update: bool,
+    },
+    /// What the `server` page asks: a `ServerAsk` of `olo-rex-panels`.
+    Server(serde_json::Value),
 }
 
 /// A connection to the app, as a client has it: what it says is read by
@@ -419,5 +481,14 @@ mod tests {
         assert!(said.contains(r#""light":"on""#), "{said}");
         assert_eq!(serde_json::from_str::<Tell>(&said).unwrap(), hosts);
         assert_eq!(serde_json::to_string(&Tell::Failed { id: 7, title: "Couldn’t connect".into(), why: None }).unwrap(), r#"{"failed":{"id":7,"title":"Couldn’t connect","why":null}}"#);
+        // A host's own page, asked for by its key and its tab's name; what
+        // a button of it asks goes as the drawing crate writes it.
+        assert_eq!(serde_json::from_str::<Ask>(r#"{"show":["hosts","host","server"]}"#).unwrap(), Ask::Show(vec![Page::Hosts, Page::Host, Page::Server]));
+        assert_eq!(
+            serde_json::from_str::<Ask>(r#"{"do":{"id":3,"what":{"show_host":{"host":"3f2a","tab":"screens"}}}}"#).unwrap(),
+            Ask::Do { id: 3, what: Do::ShowHost { host: Some("3f2a".into()), tab: Some("screens".into()) } }
+        );
+        assert_eq!(serde_json::from_str::<Ask>(r#"{"do":{"id":4,"what":{"host":"check"}}}"#).unwrap(), Ask::Do { id: 4, what: Do::Host(serde_json::json!("check")) });
+        assert_eq!(serde_json::to_string(&Tell::Host(serde_json::Value::Null)).unwrap(), r#"{"host":null}"#);
     }
 }

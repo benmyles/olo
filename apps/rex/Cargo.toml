@@ -16,6 +16,7 @@ olo-agent-screen.workspace = true
 # service agree on, `olo_rex_link::agents`.)
 olo-rex-link.workspace = true
 olo-rex-manage.workspace = true
+olo-rex-panels.workspace = true
 olo-crash.workspace = true
 olo-keychain.workspace = true
 olo-kit.workspace = true

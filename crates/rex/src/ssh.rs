@@ -46,7 +46,7 @@ use zeroize::Zeroizing;
 use crate::{error::RexError, transport::AsyncReadWrite};
 
 /// Parsed SSH target (`[user@]host[:port][/remote/socket.sock]`).
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub struct SshTarget {
     pub host: String,
     pub user: Option<String>,
@@ -164,7 +164,7 @@ pub struct AgentStatus {
 
 /// A key the agent holds: its name there (a key's comment; in Olo
 /// Passwords, the item's), its kind, and its fingerprint.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct AgentKey {
     pub name: String,
     /// "ED25519", "RSA", "ECDSA".

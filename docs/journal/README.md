@@ -6,6 +6,18 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-02
 
+### A host's Rex server is a window of Preferences
+
+*16:33* — It was Olo Rex Client's Server window. Opened from the Rex tab's Manage… and Update…; it closes when the app quits and never comes back by itself: root is signed in to a host only when somebody asks.
+
+![A host's Rex server is a window of Preferences](2026-12-02/163346-a-host-s-rex-server-is-a-window-of-preferences.png)
+
+### Olo Rex Client Preferences: a host's whole page on Hosts
+
+*16:33* — Everything of Olo's on a host moved from the app's Host window into the pane, beside the list: the head (name, how the connection stands, Check Again), tabs Settings, Rex, Olo Integration, Files, Screens and Tweaks, and Remove All… and Move to Another Host… at the foot. Drawn by a crate both programs build with, from what the app says over its manage socket (here the real pane and the app's demo, together). Revert is under the list.
+
+![Olo Rex Client Preferences: a host's whole page on Hosts](2026-12-02/163345-olo-rex-client-preferences-a-host-s-whole-page-o.png)
+
 ### Olo Rex Client Preferences: Remote Access
 
 *12:34* — This computer's sessions reached from your other devices over Tailscale: the switch, how it stands, and the code to pair a device, in one group that keeps its place at every step. It was a window of the app's own.

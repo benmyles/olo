@@ -185,6 +185,13 @@ impl Page {
         self != Page::Rex(rex::Page::Hosts)
     }
 
+    /// Whether the page places its Revert itself (Olo Rex Client's
+    /// hosts, under their list: the chosen host's page beside it reaches
+    /// the window's foot, where the others have a row for the two).
+    pub fn places_revert(self) -> bool {
+        self == Page::Rex(rex::Page::Hosts)
+    }
+
     /// Defaults or Revert pressed (`what`): this page's settings put
     /// back to `from`'s, and what a change of them tells others told
     /// (the language, to the programs Olo starts).
@@ -910,6 +917,13 @@ pub fn render(v: &mut PanelView, cx: &mut Cx<PanelView>) -> Element {
     let s = settings.unwrap_or_default();
     // Power edits are immediate. Per-setting undo is available from Edit.
     let resettable = page.resettable() && !matches!(&v.state, State::Power(_));
+    if page.places_revert()
+        && let State::Rex(st) = &mut v.state
+    {
+        let mut probe = s.clone();
+        page.reset(&mut probe, &v.opened, false);
+        st.reverts = probe != s;
+    }
     let items = {
         let mut ui = Ui::new(cx, &s, &mut v.fields);
         ui.beside(if panel.has_sidebar() { SIDEBAR } else { 0.0 });
@@ -963,7 +977,7 @@ pub fn render(v: &mut PanelView, cx: &mut Cx<PanelView>) -> Element {
     // scrolls.)
     let body = div().flex_1().flex().flex_col().gap(px(m::SPACING)).p(px(m::WINDOW_INSET)).children(items);
     let root = root.child(body);
-    if !resettable {
+    if !resettable || page.places_revert() {
         return framed(root);
     }
 

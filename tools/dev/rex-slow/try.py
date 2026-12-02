@@ -384,7 +384,7 @@ elif what == "agent":
 elif what == "bridge":
     # The Olo desktop through Rex, from a program on the far host: `rex do olo.screen …` there, answered by the
     # app here as the host's permissions allow, with what the command wrote; a picture fetched; a long command
-    # waited for. (A stand-in for olo-screen: the rig starts no real Agent Screen.) And the Host window's Bridge
+    # waited for. (A stand-in for olo-screen: the rig starts no real Agent Screen.) And the host's page's Bridge
     # line following the permissions while connected.
     import base64, shlex
     fake = f"{D}/bridge-bin"; os.makedirs(fake, exist_ok=True)
@@ -423,7 +423,7 @@ exit 0
             try: return first(out)
             except ValueError: return {"said": out.strip()[:200]}
         def bridge():
-            said = [str(n.get("name") or n.get("value") or "") for n in r.nodes("Host") if n.get("role") in ("Text", "Label", "StaticText", "Heading")]
+            said = [str(n.get("name") or n.get("value") or "") for n in r.pane_nodes() if n.get("role") in ("Text", "Label", "StaticText", "Heading")]
             said = [w for w in said if w]
             if "Bridge" not in said: return None
             rest = said[said.index("Bridge") + 1:]
@@ -432,10 +432,11 @@ exit 0
         def check(what, passed, shown):
             global ok
             ok = ok and bool(passed); print(("ok   " if passed else "FAIL ") + what + ":", repr(shown)[:230], flush=True)
-        # (The bridge is on the Host window's Olo Integration tab, hidden to agents until chosen.)
+        # (The bridge is on the Olo Integration tab of the host's page, which is Preferences': the app's command
+        # opens it there at that tab, and the pane asks the app how the host stands.)
         r.invoke("host.manage:far:olo")
         line = r.wait(lambda: bridge(), 20)
-        check("the Host window, nothing granted", line and line.startswith("Off") and "nothing granted" in line, line)
+        check("the host's page in Preferences, nothing granted", line and line.startswith("Off") and "nothing granted" in line, line)
         for c in clients:
             client[0] = c
             if do("olo.screen", {"args": ["tree", "agent"]}).get("ok") is False: break
@@ -443,7 +444,7 @@ exit 0
         check("not granted, refused by name", refused.get("ok") is False and "Agent Screens" in str(refused.get("stderr")), refused)
         r.grant("far", agent_screens=True)
         line = r.wait(lambda: (lambda b: b if b and b.startswith("On") else None)(bridge()), 10)
-        check("the Host window, once granted (no new connection)", line, line or bridge())
+        check("the host's page, once granted (no new connection)", line, line or bridge())
         tree = r.wait(lambda: (lambda t: t if t.get("ok") else None)(do("olo.screen", {"args": ["tree", "agent", "two words", "it's \"quoted\" $HOME"]})), 10)
         check("a command's answer, its arguments as given", tree and tree.get("stdout") == "screen: tree agent two words it's \"quoted\" $HOME\n", tree)
         pairs = do("olo.screen", None, pairs="""'args=["tree","agent"]'""")
@@ -462,7 +463,7 @@ exit 0
         check("a command of 12 s: pending, then its answer", slow.get("pending") and waited.get("stdout") == "slow done\n", {"first answer after": round(took, 1), "then": waited})
         listed = r.far.ran(f"{rex} -C {client[0]} actions --json 2>&1 | grep -o '\"olo\\.[a-z_.]*\"' | sort -u | tr '\\n' ' '")
         check("what `rex actions` lists of Olo's", all(w in listed for w in ("olo.open", "olo.op", "olo.screen", "olo.file", "olo.wait")), listed)
-        # The skill's one command on the host (put there as the Host window puts it): the same, in one step
+        # The skill's one command on the host (put there as the host's page puts it): the same, in one step
         # each: which client, an answer waited for, a picture saved there.
         ran = lambda c: "\n".join(l for l in r.far.ran(c).splitlines() if not l.startswith("Warning: Permanently"))
         r.invoke("host.put:far:skill")
@@ -999,7 +1000,7 @@ elif what == "run":
         check("auto-approved: runs immediately without modal", auto_res.returncode == 0 and auto_res.stdout.strip() == "auto-ok" and no_modal, (auto_res.returncode, auto_res.stdout.strip(), auto_res.stderr.strip()))
     print("PASS" if ok else "FAIL")
 elif what == "pool":
-    # A Token Pool of the far host's own, from Rex: put there from its Host window (over SSH, the program this
+    # A Token Pool of the far host's own, from Rex: put there from the host's page in Preferences (over SSH, the program this
     # Rex carries), its line there following; its own window ("Token Pool on far": the app's, for the host)
     # opened and read; and taken away again, nothing of it left. The far host's pool listens on ports of the
     # rig's (farhost.py), the person's own pool being on this computer too, and asks a provider that isn't
@@ -1008,7 +1009,7 @@ elif what == "pool":
         def said(window):
             return [str(n.get("name") or n.get("value") or "") for n in r.nodes(window) if n.get("role") in ("Text", "Label", "StaticText", "Heading") and (n.get("name") or n.get("value"))]
         def line():
-            words = said("Host")
+            words = [str(n.get("name") or n.get("value") or "") for n in r.pane_nodes() if n.get("role") in ("Text", "Label", "StaticText", "Heading") and (n.get("name") or n.get("value"))]
             return " · ".join(words[words.index("Token Pool") + 1:][:4])[:90] if "Token Pool" in words else None
         there = lambda: r.far.ran('echo \'{"do":"status"}\' | "$HOME/.local/share/olo/pool/olo-pool-host" ctl 2>&1 | head -c 4000').strip()
         ok = True
@@ -1033,13 +1034,13 @@ elif what == "pool":
             finally:
                 s.close()
         try:
-            # (The Token Pool is on the Host window's Olo Integration tab.)
+            # (The Token Pool is on the Olo Integration tab of the host's page, in Preferences.)
             r.invoke("host.manage:far:olo")
             first = r.wait(lambda: (lambda l: l if l and "Not installed" in l else None)(line()), 25)
-            check("the Host window, no pool there", first, first or line())
+            check("the host's page in Preferences, no pool there", first, first or line())
             r.invoke("host.put:far:pool")
             got = r.wait(lambda: (lambda l: l if l and l.startswith("Running") else None)(line()), 90, every=0.5)
-            check("installed from Rex's Host window, and running", got, got or line())
+            check("installed from the host's page, and running", got, got or line())
             print("     its row, pictured:", r.shot("pool-row"), flush=True)
             status = there()
             check("the pool on the far host says it is its own, and this build's", '"hosted":true' in status and '"version":3' in status and '"accounts":[]' in status, status[-160:])
@@ -1095,7 +1096,7 @@ elif what == "pool":
             told = [w for w in said("Token Pool on") if "Synced" in w or "added" in w]
             check("the sync said done", told, told or said("Token Pool on")[-4:])
             row = r.wait(lambda: (lambda l: l if l and "1 account" in l else None)(line()), 20, every=0.5)
-            check("and the Host window's row counts it", row, row or line())
+            check("and the host's page's row counts it", row, row or line())
             # Removed from its window: asked first, and Remove chosen. (Its window brought forward: the sheet's
             # closing left another of the app's in front, and a command goes to that one.)
             r.invoke("host.pool:far"); time.sleep(0.8)
@@ -1111,7 +1112,7 @@ elif what == "pool":
             told = r.wait(lambda: (lambda w: w if any("Not installed" in x for x in w) else None)(said("Token Pool on")), 30, every=0.5)
             check("and its window says so", told, (told or said("Token Pool on"))[:10])
             row = r.wait(lambda: (lambda l: l if l and "Not installed" in l else None)(line()), 30, every=0.5)
-            check("and the Host window's row", row, row or line())
+            check("and the host's page's row", row, row or line())
         finally:
             r.far.ran('d="$HOME/.local/share/olo/pool"; [ -x "$d/olo-pool-host" ] && { echo \'{"do":"stop"}\' | "$d/olo-pool-host" ctl; "$d/olo-pool-host" put-back; "$d/olo-pool-host" forget; }; rm -rf "$d"')
         print("PASS" if ok else "FAIL")

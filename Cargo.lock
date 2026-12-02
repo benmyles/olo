@@ -8466,6 +8466,7 @@ dependencies = [
  "olo-protocol",
  "olo-release",
  "olo-rex-manage",
+ "olo-rex-panels",
  "olo-screensavers",
  "olo-sync",
  "olo-system",
@@ -8607,6 +8608,7 @@ dependencies = [
  "olo-rex-client",
  "olo-rex-link",
  "olo-rex-manage",
+ "olo-rex-panels",
  "olo-rex-sync",
  "olo-rex-vt",
  "olo-screen-pane",
@@ -8699,6 +8701,20 @@ dependencies = [
 name = "olo-rex-manage"
 version = "0.1.0"
 dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "olo-rex-panels"
+version = "0.1.0"
+dependencies = [
+ "jiff",
+ "olo-kit",
+ "olo-protocol",
+ "olo-rex-client",
+ "olo-theme",
+ "olo-xdg",
  "serde",
  "serde_json",
 ]

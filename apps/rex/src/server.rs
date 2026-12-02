@@ -15,7 +15,7 @@
 use std::sync::Arc;
 
 use olo_rex_client::{
-    AgentKey, ServerMode, SshTarget,
+    AgentKey, SshTarget,
     manage::{self, Action, LogRange, Person, Server, Service},
     provision::{Failed, RootBy},
 };
@@ -23,103 +23,9 @@ use olo_sync::Mutex;
 
 use crate::hub::RexHub;
 
-/// Where the window stands.
-#[derive(Clone, Debug, PartialEq)]
-pub enum Stage {
-    /// Signing in as root and asking how the server stands.
-    Looking,
-    /// Root there took none of the keys offered: which to offer.
-    RootKey { keys: Vec<AgentKey>, chosen: usize },
-    /// How it stands is shown.
-    Shown,
-    /// `action` put to the person: what it runs, what it costs.
-    /// (`choose`: somebody is to be chosen for it first, of
-    /// [`Managed::could_join`]: an account to allow, a person to add.)
-    Confirm { action: Action, choose: bool },
-    /// It is being done; `said`, the last line it wrote.
-    Working { action: Action, said: String },
-    /// It didn't go: `what`, in a few words (the heading); `why`, what
-    /// Rex has to say of it; `said`, what the host said, in its own
-    /// words (or nothing). `icon`: the alert's. `log`: the service
-    /// whose log may say more (Show Log).
-    Failed { what: String, why: String, said: String, icon: &'static str, log: Option<Service> },
-}
-
-/// Which page of the window shows.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Page {
-    Server,
-    /// Who may use it: the login server's accounts, or the `rex`
-    /// group's members where the server is the shared one.
-    People,
-    Log,
-}
-
-impl Page {
-    pub const ALL: [Page; 3] = [Page::Server, Page::People, Page::Log];
-}
-
-/// A host whose server is being looked after.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Managed {
-    /// The name the host goes by in Rex.
-    pub name: String,
-    /// The account's own connection; root's is the same host's.
-    pub target: SshTarget,
-    /// The key root is offered (its fingerprint); none: the agent's, in turn.
-    pub root_key: Option<String>,
-    /// How root's work reaches root: with sudo where the account may use
-    /// it without a password, else a root login; none until the host's
-    /// first look asks (`provision::can_sudo`).
-    pub root_by: Option<RootBy>,
-    pub stage: Stage,
-    /// The server as the host last said it stands, and when it said so
-    /// (how long a service has run is counted on from then).
-    pub server: Option<Server>,
-    pub read: Option<std::time::Instant>,
-    pub page: Page,
-    /// The log shown: of which service, over which range, whether it
-    /// is being read, and when it last was.
-    pub log: Option<Vec<String>>,
-    pub log_read: Option<std::time::Instant>,
-    pub log_of: Service,
-    pub log_range: LogRange,
-    pub log_reading: bool,
-    /// Identifies each confirmation opened so its scroll view starts at the
-    /// top when opened and keeps its position across redraws of the same one.
-    pub confirm_id: u64,
-}
-
-impl Managed {
-    /// Who runs root's work, as it is said to the person, once, over what
-    /// is run ("Olo Rex Client runs this as {}:"): `root@HOST`, or root through the
-    /// account's sudo ("root, with sudo as alice": "as alice with sudo"
-    /// read as broken, both looks).
-    pub fn root(&self) -> String {
-        match self.root_by {
-            Some(RootBy::Sudo) => olo_kit::tr!("root, with sudo as {}", self.target.user.as_deref().unwrap_or_default()).into(),
-            _ => format!("root@{}", self.target.host),
-        }
-    }
-
-    /// Whether the host's server is the shared one: its people are the
-    /// `rex` group's members, not a file's accounts.
-    pub fn shared(&self) -> bool {
-        self.server.as_ref().is_some_and(|s| s.mode() == Some(ServerMode::Shared))
-    }
-
-    /// The people who could be let in on the People page: those the
-    /// login server doesn't list, or those not in the `rex` group.
-    pub fn could_join(&self) -> Vec<Person> {
-        let Some(server) = &self.server else { return Vec::new() };
-        if self.shared() { server.not_members().into_iter().cloned().collect() } else { server.not_listed().into_iter().cloned().collect() }
-    }
-
-    /// Letting `person` in, as this host's server lets people in.
-    fn letting_in(&self, person: &Person) -> Action {
-        if self.shared() { Action::Join(person.name.clone()) } else { Action::Allow(person.clone()) }
-    }
-}
+// (Where the page stands and the host it is of: the records the page is
+// drawn from, which Preferences draws too.)
+pub use olo_rex_panels::records::{Managed, Page, Stage};
 
 struct Live {
     managed: Managed,
@@ -263,7 +169,19 @@ pub fn demo_mode() -> bool {
 /// server's is changed by it.
 pub fn open(hub: &Arc<RexHub>, name: String, target: SshTarget) {
     if demo_mode() {
-        show_demo("login");
+        // (A made-up host's server at a stage, for its page's pictures:
+        // `OLO_REX_DEMO_SERVER=STAGE`, or `@FILE` naming it; signed in
+        // and looked at, where nothing says.)
+        let stage = std::env::var("OLO_REX_DEMO_SERVER").unwrap_or_else(|_| "login".to_owned());
+        let stage = stage.strip_prefix('@').map_or(stage.clone(), |file| std::fs::read_to_string(file).unwrap_or_default().trim().to_owned());
+        if !show_demo(&stage) {
+            show_demo("login");
+        }
+        // (Of the host asked for: its window is titled by it, and its
+        // words name it.)
+        if let Some(live) = live().as_mut() {
+            as_host(&mut live.managed, &name, target);
+        }
         told(which());
         return;
     }
@@ -385,7 +303,13 @@ async fn could_not_look(hub: &Arc<RexHub>, managed: &Managed, failed: Failed) ->
         let chosen = managed.root_key.as_ref().and_then(|tried| keys.iter().position(|k| k.fingerprint == *tried)).unwrap_or(0);
         return Stage::RootKey { keys, chosen };
     }
-    Stage::Failed { what: olo_kit::tr!("Couldn’t look at {}", managed.name).into(), why: olo_kit::tr!("Nothing was changed on {}.", managed.name).into(), said: failed.why, icon: "stop", log: None }
+    Stage::Failed {
+        what: olo_kit::tr!("Couldn’t look at {}", managed.name).into(),
+        why: olo_kit::tr!("Nothing was changed on {}.", managed.name).into(),
+        said: failed.why,
+        icon: "stop".into(),
+        log: None,
+    }
 }
 
 /// A key chosen for root in the menu.
@@ -573,7 +497,8 @@ pub fn go(hub: &Arc<RexHub>) {
                         Action::Start(service) | Action::Restart(service) | Action::Stop(service) => Some(*service),
                         _ => None,
                     };
-                    m.stage = Stage::Failed { what: olo_kit::tr!("Couldn’t {} on {}", after_couldnt(&olo_kit::words::of(action.title())), m.name).into(), why, said: tools, icon: "stop", log };
+                    m.stage =
+                        Stage::Failed { what: olo_kit::tr!("Couldn’t {} on {}", after_couldnt(&olo_kit::words::of(action.title())), m.name).into(), why, said: tools, icon: "stop".into(), log };
                 });
             }
         }
@@ -895,7 +820,7 @@ pub fn demo(named: &str) -> Option<Managed> {
                 what: olo_kit::tr!("Couldn’t read {}’s settings", base.name).into(),
                 why: olo_kit::tr!("Nothing was changed on {}.", base.name).into(),
                 said: "ssh: connect to host build.example port 22: Connection timed out".into(),
-                icon: "stop",
+                icon: "stop".into(),
                 log: None,
             },
             server: None,
@@ -906,7 +831,7 @@ pub fn demo(named: &str) -> Option<Managed> {
                 what: olo_kit::tr!("Couldn’t apply “{}” on {}", olo_kit::words::tr("Brush shell"), base.name).into(),
                 why: olo_kit::words::tr("Brush couldn’t be downloaded from GitHub; nothing was installed.").into(),
                 said: "curl: (6) Could not resolve host: github.com".into(),
-                icon: "stop",
+                icon: "stop".into(),
                 log: None,
             },
             ..base
@@ -926,7 +851,7 @@ pub fn demo(named: &str) -> Option<Managed> {
                 what: "Couldn’t start the shared server on build".into(),
                 why: "The shared server isn’t running. Nothing else was changed.".into(),
                 said: "Job for rex.service failed because the control process exited with error code.\n16:20:03 error: the rex account has no shell".into(),
-                icon: "stop",
+                icon: "stop".into(),
                 log: Some(Service::Shared),
             },
             server: Some(Server { facts: facts(Unit::default(), Unit::default()), login_up: None, sessions: Vec::new(), ..login }),
@@ -988,7 +913,14 @@ pub fn show_demo(named: &str) -> bool {
 /// reached as `target` (Rex's demo only: the Host window's pictures).
 pub fn show_demo_tweaks(named: &str, host: &str, target: SshTarget) -> bool {
     let Some(mut managed) = demo(named) else { return false };
-    // (The demo's words name its own host: this one's, here.)
+    as_host(&mut managed, host, target);
+    *live_of(Of::Tweaks) = Some(Live { managed, turn: next_turn(), task: None, pending_update: false });
+    true
+}
+
+/// The demo's server as the one of the host called `host`, reached as
+/// `target`: the demo's words name its own host, and this one's here.
+fn as_host(managed: &mut Managed, host: &str, target: SshTarget) {
     let was = managed.name.clone();
     if let Stage::Failed { what, why, said, .. } = &mut managed.stage {
         *what = what.replace(&was, host);
@@ -1003,8 +935,6 @@ pub fn show_demo_tweaks(named: &str, host: &str, target: SshTarget) -> bool {
     }
     managed.name = host.to_owned();
     managed.target = target;
-    *live_of(Of::Tweaks) = Some(Live { managed, turn: next_turn(), task: None, pending_update: false });
-    true
 }
 
 #[cfg(test)]
@@ -1234,5 +1164,40 @@ mod tests {
             assert_eq!(action.shown(s).contains("alice"), false, "{stage}");
         }
         *live_of(Of::Tweaks) = None;
+    }
+
+    /// Who a change is said to be made as, over what is run: the account
+    /// itself for its own Rex limits (even where root's work goes through
+    /// sudo), root for the machine's settings and for a batch with any of
+    /// them; and Put Back lists and counts only what differs. (Said as
+    /// root, a person was asked to agree to root changing what only their
+    /// own account's file holds.)
+    #[test]
+    fn a_change_of_the_accounts_own_limits_is_said_as_the_account() {
+        use olo_rex_client::tune::Tune;
+        // Finding 22: personal-only RexLimits Apply and Put Back name the account, not root
+        // (even under sudo), while shared RexLimits and multi-tweak batches keep root.
+        let mut user_managed = demo("confirm-rex-user").unwrap();
+        let user_server = user_managed.server.as_ref().unwrap();
+        assert_eq!(crate::server_panel::confirm_actor(&Action::Tune(vec![Tune::RexLimits]), user_server, &user_managed), "alice@build.example");
+        assert_eq!(crate::server_panel::confirm_actor(&Action::Untune(Tune::RexLimits), user_server, &user_managed), "alice@build.example");
+        assert_eq!(crate::server_panel::confirm_actor(&Action::Tune(vec![Tune::Sessions, Tune::RexLimits]), user_server, &user_managed), "root@build.example");
+        user_managed.root_by = Some(olo_rex_client::provision::RootBy::Sudo);
+        assert_eq!(crate::server_panel::confirm_actor(&Action::Tune(vec![Tune::RexLimits]), user_server, &user_managed), "alice@build.example");
+        assert_eq!(crate::server_panel::confirm_actor(&Action::Tune(vec![Tune::Sessions]), user_server, &user_managed), "root, with sudo as alice");
+
+        let shared_managed = demo("confirm-rex").unwrap();
+        let shared_server = shared_managed.server.as_ref().unwrap();
+        assert_eq!(crate::server_panel::confirm_actor(&Action::Tune(vec![Tune::RexLimits]), shared_server, &shared_managed), "root@build.example");
+        assert_eq!(crate::server_panel::confirm_actor(&Action::Untune(Tune::RexLimits), shared_server, &shared_managed), "root@build.example");
+
+        // Personal Put Back demo lists & counts only the 2 differing settings as alice@build.example.
+        let pb_user = demo("confirm-put-back-rex-user").unwrap();
+        let pb_server = pb_user.server.as_ref().unwrap();
+        let pb_action = Action::Untune(Tune::RexLimits);
+        let pb_changes = pb_action.changes(pb_server).unwrap();
+        assert_eq!(pb_changes.len(), 2);
+        let pb_actor = crate::server_panel::confirm_actor(&pb_action, pb_server, &pb_user);
+        assert_eq!(crate::server_panel::confirm_over(false, &pb_action, &pb_actor, Some(&pb_changes), 1), "Olo Rex Client sets these 2 settings back as alice@build.example:");
     }
 }

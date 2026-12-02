@@ -35,9 +35,9 @@ use olo_kit::{
     widgets::{Button, RadioButton, StringView, TabView, button_width, separator},
 };
 
-use crate::host::{ScreenDo, Shown};
-use crate::hub::{HostConnState, HostHelper, HostOp, HostStands, HostThing};
-use crate::panels::{self, Light};
+use crate::parts::{self, Light};
+use crate::records::{HostConnState, HostHelper, HostOp, HostStands, HostThing};
+use crate::records::{ScreenDo, Shown};
 
 /// The window's width (that of Hosts and Ports, when that was a window
 /// of the app's and this one was opened from it).
@@ -77,7 +77,7 @@ const SCREENS_SHOWN: usize = 3;
 /// host said of it, and what is being done to it from here.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ScreenLine {
-    pub row: crate::host_screens::ScreenRow,
+    pub row: crate::records::ScreenRow,
     pub doing: Option<ScreenDo>,
 }
 
@@ -96,14 +96,16 @@ pub fn screen_lines(host: &HostStands, shown: &Shown) -> Vec<ScreenLine> {
 /// There in every state, empty where Olo isn't on the host yet: a
 /// finished install fills a list in, it doesn't add a section, and the
 /// tab isn't half empty on a new host. Opus 5.5's look.
-pub fn screens_section(
-    cx: &olo_kit::Cx<crate::ui::RexWindow>,
+#[allow(clippy::too_many_arguments)]
+pub fn screens_section<V: crate::Holds>(
+    cx: &olo_kit::Cx<V>,
     list: &olo_kit::widgets::ListModel,
     lines: &[ScreenLine],
     host: &HostStands,
     shown: &Shown,
     can_live_stream: bool,
     on_do: impl Fn(&HostDo, &mut WindowCx) + 'static,
+    on_chosen: impl Fn(&(), &mut WindowCx) + 'static,
 ) -> Option<Element> {
     use olo_kit::widgets::{Column, ColumnListView};
     // (An empty list says how screens come to be, where they can: not
@@ -148,25 +150,23 @@ pub fn screens_section(
             }
         }
     };
-    let view = ColumnListView::new(cx, "rex-host-screens", list, columns, lines.len(), |v: &crate::ui::RexWindow, cell, g| {
-        let Some(line) = v.host_screen_lines.get(cell.row) else { return };
+    let view = ColumnListView::new(cx, "rex-host-screens", list, columns, lines.len(), |v: &V, cell, g| {
+        let Some(line) = v.host_screen_lines().get(cell.row) else { return };
         match cell.column {
             0 => cell.text(g, line.row.name.clone()),
             1 => cell.text(g, line.row.title.clone().unwrap_or_default()),
             2 => cell.text(g, line.row.started_said()),
             _ => match (line.doing, line.row.running) {
-                (Some(ScreenDo::Stop), _) => panels::ring_cell(g, cell, &olo_kit::words::tr("Stopping…")),
-                (_, true) => panels::lit_cell(g, cell, Light::On, &olo_kit::words::tr(line.row.said())),
-                (_, false) => panels::lit_cell(g, cell, Light::Off, &olo_kit::words::tr(line.row.said())),
+                (Some(ScreenDo::Stop), _) => parts::ring_cell(g, cell, &olo_kit::words::tr("Stopping…")),
+                (_, true) => parts::lit_cell(g, cell, Light::On, &olo_kit::words::tr(line.row.said())),
+                (_, false) => parts::lit_cell(g, cell, Light::Off, &olo_kit::words::tr(line.row.said())),
             },
         }
     })
-    .row_key(|v: &crate::ui::RexWindow, row| {
-        v.host_screen_lines.get(row).map_or(0, |l| style::key((&l.row.name, &l.row.title, l.row.size, l.row.running, l.row.archived, l.row.started, l.doing.map(|d| d as u8))))
-    })
+    .row_key(|v: &V, row| v.host_screen_lines().get(row).map_or(0, |l| style::key((&l.row.name, &l.row.title, l.row.size, l.row.running, l.row.archived, l.row.started, l.doing.map(|d| d as u8)))))
     .empty_text(none)
     .on_open(opened)
-    .on_select(cx.msg_with(|_: &()| crate::ui::WinMsg::HostChosen));
+    .on_select(on_chosen);
     let tall = olo_kit::widgets::list_height(lines.len().clamp(SCREENS_SHOWN, SCREENS_SHOWN), m::LIST_ROW, true);
     let view = div().w_full().h(px(tall)).child(view);
 
@@ -228,7 +228,7 @@ pub fn screens_section(
                 .flex_row()
                 .items_start()
                 .gap(px(m::TIGHT))
-                .child(div().h(px(row)).flex().items_center().child(panels::light(Light::Down)))
+                .child(div().h(px(row)).flex().items_center().child(parts::light(Light::Down)))
                 // (On the line's own height: at its default, a control's,
                 // the line stood 7 points taller than the room kept for it.)
                 .child(StringView::new(format!("{what}:")).color(err_red).height(row))
@@ -268,17 +268,71 @@ pub fn screens_section(
     Some(section.into_element())
 }
 
-/// How far under the head its note begins: so that the state's words
-/// are as far over the note's as a section's line is over its note
-/// (twenty-seven points, as the pictures measure; four and a half
-/// less, the note crowded the icon).
-const HEAD_NOTE_UNDER: f32 = m::TIGHT + 2.0 + 4.5;
+/// The page's head: the host's icon, its name, and under it how its
+/// connection stands (`mark`, a light or what turns while it is asked;
+/// `state`) and where it is.
+fn head_of(name: String, mark: Element, state: String, address: &str) -> Element {
+    div()
+        .w_full()
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap(px(m::SPACING))
+        .child(
+            canvas(|g, b| {
+                icons::paint(g, b, "network");
+            })
+            .paint_key(0)
+            .w(px(ICON))
+            .h(px(ICON))
+            .flex_shrink_0(),
+        )
+        .child(div().flex_1().min_w_0().h(px(NAME_ROW + STATE_ROW)).flex().flex_col().child(StringView::new(name).bold(true).size(NAME_SIZE).cut(true).height(NAME_ROW)).child(
+            div().w_full().h(px(STATE_ROW)).flex().flex_row().items_center().gap(px(m::TIGHT)).child(mark).child(StringView::new(state).size(style::SMALL_SIZE).height(STATE_ROW)).child(
+                div().flex_1().min_w_0().child(StringView::new(if address.is_empty() { String::new() } else { format!("·  {address}") }).size(style::SMALL_SIZE).dim(true).cut(true).height(STATE_ROW)),
+            ),
+        ))
+}
 
-/// How far under a state's line the well with the host's words begins.
-const WELL_OVER: f32 = 10.0;
+/// A page of the window's own before the host's five: the host's own
+/// settings in Preferences (its name and address, its connection, what
+/// its sessions may ask this computer for), which are the pane's to draw.
+pub struct Lead {
+    pub name: SharedString,
+    pub page: Element,
+    /// It is the tab shown (the host's own are told apart by
+    /// [`Shown::tab`], which is the app's to keep).
+    pub shown: bool,
+    /// Its tab was chosen.
+    pub on_show: Rc<dyn Fn(&mut WindowCx)>,
+}
+
+/// The page of a host there is nothing of Olo's to say of: this
+/// computer's own server, a host with no address yet, any host while no
+/// Olo Rex Client runs. The head as a far host's has it, and `lead` its
+/// one tab, in the same places: choosing another host in the list moves
+/// none of them. (The tab's panel is as tall as its one page: grown to
+/// the window's foot as a far host's is, it was a frame a quarter
+/// empty, which the layout lint says of any tab view. In a box of its
+/// own, so that "at least as tall as it is given", which a tab view
+/// that grows asks, is of that box and not of the whole page.)
+pub fn render_plain_host(name: String, light: Light, state: String, address: &str, why: Option<String>, lead: Lead) -> Element {
+    // (The line under the head has its room here too, with or without
+    // words in it: the tabs and what is in them stand where they do on
+    // a far host's page, so going down the list of hosts moves nothing
+    // but what is said.)
+    let line = match why {
+        Some(why) => StringView::new(why).size(style::SMALL_SIZE).dim(true).cut(true).height(m::LABEL_ROW).into_element(),
+        None => div().w_full().h(px(m::LABEL_ROW)).flex_shrink_0().into_element(),
+    };
+    let head = div().w_full().pb(px(m::TIGHT)).flex().flex_col().child(head_of(name, parts::light(light), state, address)).child(div().h(px(m::SPACING)).flex_shrink_0()).child(line);
+    let tabs = TabView::new("host-tabs", vec![lead.name], 0).grows().pages([lead.page]);
+    div().w_full().flex().flex_col().gap(px(m::SECTION - m::TIGHT)).child(head).child(div().w_full().child(tabs))
+}
 
 /// What a button of the window asks for.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum HostDo {
     /// `thing` installed, updated, or removed on the host.
     Change(HostThing, HostOp),
@@ -377,8 +431,8 @@ pub struct Stands {
 /// How a kept folder stands, on its line: in step (and how long ago it
 /// was last brought in step), syncing, waiting for its host, gone there,
 /// or failed and why.
-pub fn kept_stands(k: &crate::hub::Kept) -> Stands {
-    use crate::hub::KeptState;
+pub fn kept_stands(k: &crate::records::Kept) -> Stands {
+    use crate::records::KeptState;
     // (Said again as it changes: `olo_kit::ago`.)
     let ago = k.last.map(|(at, _, _)| olo_kit::ago::ago(at, olo_kit::ago::long));
     match &k.state {
@@ -410,7 +464,7 @@ pub fn kept_stands(k: &crate::hub::Kept) -> Stands {
 /// Primary direction phrase naming the host (Opus's review: primary ink so
 /// direction stands out from modifiers), plus dim modifier words and monospace
 /// exclude patterns.
-pub fn kept_mode_parts(k: &crate::hub::Kept, host_name: &str) -> (String, Vec<String>, Vec<String>) {
+pub fn kept_mode_parts(k: &crate::records::Kept, host_name: &str) -> (String, Vec<String>, Vec<String>) {
     use olo_protocol::RexSyncDirection as Dir;
     let dir = match k.direction {
         Dir::FromHost => olo_kit::tr!("From {}", host_name).to_string(),
@@ -459,11 +513,12 @@ pub fn thing_stands(host: &HostStands, shown: &Shown, thing: HostThing) -> Stand
         // a key a host was refused for is seen missing: in the line, "2
         // SSH keys (GitHub, Work laptop)" was cut at the third name, and
         // what was granted after the keys went with it.)
-        let keys = |name: &&'static str| match (*name, &host.agent_keys) {
+        let keys = |name: &String| match (name.as_str(), &host.agent_keys) {
             ("SSH keys", Some(Err(_))) => olo_kit::words::tr("no SSH keys").to_string(),
             ("SSH keys", Some(Ok(names))) if names.is_empty() => olo_kit::words::tr("no SSH keys").to_string(),
             ("SSH keys", Some(Ok(names))) => olo_kit::words::count(names.len() as u64, "1 SSH key", "{n} SSH keys").to_string(),
-            _ => olo_kit::words::tr(name).to_string(),
+            // (One of the permissions' own names, as the app said it.)
+            _ => olo_kit::words::of_said(name),
         };
         let granted = host.granted.iter().map(keys).collect::<Vec<_>>().join(", ");
         let connected = host.conn == HostConnState::Connected;
@@ -477,7 +532,7 @@ pub fn thing_stands(host: &HostStands, shown: &Shown, thing: HostThing) -> Stand
             Some(Err(why)) => Some(format!("{}.", why.trim_end_matches('.'))),
             _ => None,
         }
-        .filter(|_| connected && host.granted.contains(&"SSH keys"));
+        .filter(|_| connected && host.granted.iter().any(|granted| granted == "SSH keys"));
         let light = match (connected, &none) {
             (false, _) => Light::Off,
             (true, Some(_)) => Light::Waiting,
@@ -487,7 +542,7 @@ pub fn thing_stands(host: &HostStands, shown: &Shown, thing: HostThing) -> Stand
             Some(Ok(names)) if !names.is_empty() => Some(olo_kit::tr!("SSH keys offered: {}.", names.join(", ")).to_string()),
             _ => None,
         }
-        .filter(|_| connected && host.granted.contains(&"SSH keys"));
+        .filter(|_| connected && host.granted.iter().any(|granted| granted == "SSH keys"));
         return Stands { more: Some(granted), why: none, which, ..stands(light, "On") };
     }
     // (Olo being put on a host for its screens says how far it is, and
@@ -550,7 +605,7 @@ pub fn thing_stands(host: &HostStands, shown: &Shown, thing: HostThing) -> Stand
             HostHelper::Ready => installed(more(stands(Light::On, "Up to date"), "used the next time you connect")),
             HostHelper::Without(why) => Stands { host_said: Some(why.clone()), can: Some((HostOp::Install, true)), ..stands(Light::Down, "Couldn’t install") },
             HostHelper::None if !host.helper_setting => more(stands(Light::Off, "Not installed"), "turned off for every host"),
-            HostHelper::None if !crate::link::carried() => stands(Light::Off, "Not installed"),
+            HostHelper::None if !host.carries.helper => stands(Light::Off, "Not installed"),
             HostHelper::None => absent(stands(Light::Off, "Not installed")),
         },
         HostThing::Bridge => unreachable!("answered above"),
@@ -560,7 +615,7 @@ pub fn thing_stands(host: &HostStands, shown: &Shown, thing: HostThing) -> Stand
         // window's: its accounts' sign-ins go with it, so that is asked
         // first, in its own window (Manage… ▸ Service ▸ Remove from …).)
         HostThing::Pool => {
-            let accounts = |pool: &crate::pool::PoolStands| -> Option<String> {
+            let accounts = |pool: &crate::records::PoolStands| -> Option<String> {
                 match pool.accounts {
                     Some(1) => Some(olo_kit::words::tr("1 account").to_string()),
                     Some(n) => Some(olo_kit::tr!("{} accounts", n).to_string()),
@@ -570,9 +625,9 @@ pub fn thing_stands(host: &HostStands, shown: &Shown, thing: HostThing) -> Stand
             match &host.pool {
                 None => Stands { busy: true, ..stands(Light::Waiting, "Asking…") },
                 Some(Err(why)) => Stands { why: Some(why.clone()), ..stands(Light::Down, "Couldn’t ask") },
-                Some(Ok(pool)) if !pool.installed && crate::pool::carried() => absent(stands(Light::Off, "Not installed")),
+                Some(Ok(pool)) if !pool.installed && host.carries.pool => absent(stands(Light::Off, "Not installed")),
                 Some(Ok(pool)) if !pool.installed => stands(Light::Off, "Not installed"),
-                Some(Ok(pool)) if pool.behind() => Stands { more: accounts(pool), behind: true, ..stands(Light::Waiting, "Update available") },
+                Some(Ok(pool)) if pool.behind(host.carries.pool) => Stands { more: accounts(pool), behind: true, ..stands(Light::Waiting, "Update available") },
                 // (Its service not answering: started again, its program
                 // put again if that doesn't do it.)
                 Some(Ok(pool)) if !pool.running => Stands { can: Some((HostOp::Install, true)), ..stands(Light::Down, "Stopped") },
@@ -604,7 +659,7 @@ pub fn thing_stands(host: &HostStands, shown: &Shown, thing: HostThing) -> Stand
                 None => Stands { busy: true, ..stands(Light::Waiting, "Asking…") },
                 // (A helper from before it had screens, or none: Install
                 // puts this Olo's there first, and says so.)
-                Some(s) if !s.helper && crate::link::carried() && host.helper_setting => Stands {
+                Some(s) if !s.helper && host.carries.helper && host.helper_setting => Stands {
                     which: Some(olo_kit::words::tr("Install puts the typing helper there first (the Rex tab’s).").into()),
                     ..absent(more(stands(Light::Off, "Not installed"), "needs the typing helper first"))
                 },
@@ -644,8 +699,8 @@ pub fn thing_stands(host: &HostStands, shown: &Shown, thing: HostThing) -> Stand
 /// How the skill stands for one coding agent, in a word or two, and
 /// whether it is something to look at (said in the text's own ink:
 /// the rest are facts, and dimmer).
-pub fn skill_for_said(stands: crate::bridge::SkillFor) -> (&'static str, bool) {
-    use crate::bridge::SkillFor;
+pub fn skill_for_said(stands: crate::records::SkillFor) -> (&'static str, bool) {
+    use crate::records::SkillFor;
     match stands {
         SkillFor::Current => ("Up to date", false),
         SkillFor::Behind => ("Update available", true),
@@ -663,8 +718,8 @@ pub fn skill_for_said(stands: crate::bridge::SkillFor) -> (&'static str, bool) {
 /// said (a long state, a long language), the folder skills are read
 /// from is shown, the skill's own name left off every line, rather than
 /// each path cut inside a word.
-fn skill_lines(agents: &[crate::bridge::SkillFor; 3], width: f32) -> Element {
-    use crate::bridge::{Agent, SkillFor};
+fn skill_lines(agents: &[crate::records::SkillFor; 3], width: f32) -> Element {
+    use crate::records::{Agent, SkillFor};
     let small = |text: &'static str| f32::from(style::text_width(olo_kit::words::tr(text).to_string(), style::SMALL_SIZE, style::ui_font(olo_kit::FontWeight::NORMAL))).ceil() + 1.0;
     let name_w = Agent::ALL.iter().map(|a| small(a.name())).fold(0.0, f32::max);
     let said_w = agents.iter().map(|s| small(skill_for_said(*s).0)).fold(0.0, f32::max);
@@ -836,8 +891,8 @@ pub(crate) fn tweak_state(tuning: &olo_rex_client::tune::Tuning, tune: olo_rex_c
 /// of the window's own grammar, under a heading, as its other tabs say
 /// how a thing stands (it was an icon over centred words, the one
 /// thing in the window that was).
-fn tweaks_page(host: &HostStands, managed: bool, tweaks: Option<&crate::server::Managed>, phase: f32, wide: f32, on_do: &Rc<dyn Fn(&HostDo, &mut WindowCx)>) -> (Element, bool) {
-    use crate::server::Stage;
+fn tweaks_page(host: &HostStands, managed: bool, tweaks: Option<&crate::records::Managed>, phase: f32, wide: f32, on_do: &Rc<dyn Fn(&HostDo, &mut WindowCx)>) -> (Element, bool) {
+    use crate::records::Stage;
     use crate::server_panel::ServerDo;
     use olo_rex_client::manage::Action;
     use olo_rex_client::tune::Tune;
@@ -856,7 +911,7 @@ fn tweaks_page(host: &HostStands, managed: bool, tweaks: Option<&crate::server::
         div().w_full().text_size(px(style::SMALL_SIZE)).line_height(px(ROW_REASON)).text_color(style::secondary_text(&p)).child(text).into_element()
     };
     let gap = |h: f32| div().h(px(h)).flex_shrink_0().into_element();
-    let under = panels::LIGHT + m::TIGHT;
+    let under = parts::LIGHT + m::TIGHT;
     let short_of = wide + m::SECTION;
     // A line of the page, in the window's own grammar: its light, its
     // name, how it stands after a dot, its button in the window's
@@ -864,7 +919,7 @@ fn tweaks_page(host: &HostStands, managed: bool, tweaks: Option<&crate::server::
     // 24 pt and a single-line reason at 14 pt (`24 + 14 + 6 = 44 pt`
     // pitch, whole pixels at all five scales).
     let line = |lamp: Light, name: String, state: Option<String>, action: Option<Button>, reason: Element, span_full: bool| {
-        let mut words = div().flex_1().min_w_0().flex().flex_row().items_center().gap(px(m::TIGHT)).child(panels::light(lamp)).child(StringView::new(name));
+        let mut words = div().flex_1().min_w_0().flex().flex_row().items_center().gap(px(m::TIGHT)).child(parts::light(lamp)).child(StringView::new(name));
         if let Some(state) = state {
             words = words.child(div().flex_1().min_w_0().child(StringView::new(format!("·  {state}")).dim(true).cut(true)));
         }
@@ -1004,7 +1059,7 @@ fn tweaks_page(host: &HostStands, managed: bool, tweaks: Option<&crate::server::
                 (r.into_element(), true)
             } else {
                 let lead = StringView::new(olo_kit::words::tr("Restarting ends every tab’s program. To restart:").to_owned()).size(style::SMALL_SIZE).dim(true).line(ROW_REASON);
-                let cmd = StringView::new("systemctl --user restart rex.service".to_owned()).mono(true).size(panels::COMMAND_SIZE).height(ROW_REASON).beside(style::SMALL_SIZE);
+                let cmd = StringView::new("systemctl --user restart rex.service".to_owned()).mono(true).size(parts::COMMAND_SIZE).height(ROW_REASON).beside(style::SMALL_SIZE);
                 (div().w_full().h(px(ROW_REASON)).flex().flex_row().items_center().gap(px(space)).child(lead).child(cmd).into_element(), true)
             }
         } else {
@@ -1026,14 +1081,22 @@ fn tweaks_page(host: &HostStands, managed: bool, tweaks: Option<&crate::server::
 /// The window's content for `host`: `managed` whether its Rex server
 /// can be looked after from here.
 /// (`tweaks`: the host as root found it, for the Tweaks tab, where it
-/// has been asked; `phase`: where a busy bar's block is.)
+/// has been asked; `phase`: where a busy bar's block is. `lead`: the
+/// page of the window's own before the host's five.)
+///
+/// It fills the column it is given (Preferences' pane, beside the list
+/// of hosts): its head, then the tabs' panel as tall as the head and the
+/// foot leave, never less than its tallest page needs, then the foot,
+/// level with the foot of what is beside it.
+#[allow(clippy::too_many_arguments)]
 pub fn render_host_panel(
     host: &HostStands,
     shown: &Shown,
     managed: bool,
     screens_list: Option<Element>,
-    tweaks: Option<&crate::server::Managed>,
+    tweaks: Option<&crate::records::Managed>,
     phase: f32,
+    lead: Lead,
     on_do: impl Fn(&HostDo, &mut WindowCx) + 'static,
 ) -> Element {
     let on_do: Rc<dyn Fn(&HostDo, &mut WindowCx)> = Rc::new(on_do);
@@ -1076,13 +1139,13 @@ pub fn render_host_panel(
     // (What is under a line's words begins where they do, past the
     // light, and ends short of the buttons' column: the light alone in
     // the margin, the buttons with a column to themselves.)
-    let under = panels::LIGHT + m::TIGHT;
+    let under = parts::LIGHT + m::TIGHT;
     let short = wide + m::SECTION;
     // (A tab's panel: its border and its inset, each side.)
     let panel = 2.0 * (m::SPACING + 1.0);
     // (How many letters a line of a well under a line's words holds.)
     let letter = f32::from(style::text_width("0000000000", MONO_SIZE, style::mono_font(olo_kit::FontWeight::NORMAL))) / 10.0;
-    let room = (((HOST_WIDTH - 2.0 * m::WINDOW_INSET - panel - under - 2.0 * panels::WELL_INSET - 2.0) / letter).floor() as usize).max(20);
+    let room = (((HOST_WIDTH - 2.0 * m::WINDOW_INSET - panel - under - 2.0 * parts::WELL_INSET - 2.0) / letter).floor() as usize).max(20);
     // A thing's line and what is under it: one steady 2-line slot under every
     // status line (description + sync policy on its own line), replaced in place
     // by a sunken monospace well on raw command errors or an Olo prose sentence
@@ -1094,7 +1157,7 @@ pub fn render_host_panel(
         // Regular-weight error labels need slightly higher contrast in light mode to match
         // bold error headlines optically at 1× and 2× (Gemini Round 2 review).
         let err_red = style::c(olo_theme::readable(p.failure, p.panel_background, 5.5));
-        let lamp = if s.busy { panels::busy_of(panels::LIGHT) } else { panels::light(s.light) };
+        let lamp = if s.busy { parts::busy_of(parts::LIGHT) } else { parts::light(s.light) };
         let mut said = div().flex_1().min_w_0().flex().flex_row().items_center().gap(px(m::TIGHT)).child(lamp);
         let said_sv = if s.light == Light::Down { StringView::new(s.said.clone()).color(err_red) } else { StringView::new(s.said.clone()) };
         said = said.child(said_sv);
@@ -1120,7 +1183,7 @@ pub fn render_host_panel(
             // beneath it so every failure row shares the exact same 4-part layout.
             let lines: Vec<String> = host_said.lines().filter(|l| !l.trim().is_empty()).flat_map(|line| crate::server_panel::hung(line, room)).take(3).collect();
             let lines = div().flex().flex_col().w_full().children(lines.into_iter().map(|line| StringView::new(line).mono(true).size(MONO_SIZE).wrap(true)));
-            notes = notes.child(div().h(px(4.0)).flex_shrink_0()).child(panels::well(lines.into_element()));
+            notes = notes.child(div().h(px(4.0)).flex_shrink_0()).child(parts::well(lines.into_element()));
             if !policy.is_empty() {
                 notes = notes.child(div().h(px(6.0)).flex_shrink_0()).child(div().w_full().pr(px(short)).child(small(policy)));
             }
@@ -1303,41 +1366,13 @@ pub fn render_host_panel(
     }
 
     // The host itself, at the window's head.
-    let state: String = if shown.checking { olo_kit::words::tr("Checking…").into() } else { panels::host_state(&host.conn, false) };
+    let state: String = if shown.checking { olo_kit::words::tr("Checking…").into() } else { parts::host_state(&host.conn, false) };
     let again = match &host.conn {
         HostConnState::Connected => button("Check Again", "host-check", HostDo::Check, host.ssh && !shown.checking),
         HostConnState::Error(_) => button("Try Again", "host-check", HostDo::Connect, true),
         conn => button("Connect", "host-check", HostDo::Connect, *conn == HostConnState::Disconnected),
     };
-    let mut head_row = div()
-        .w_full()
-        .flex()
-        .flex_row()
-        .items_center()
-        .gap(px(m::SPACING))
-        .child(
-            canvas(|g, b| {
-                icons::paint(g, b, "network");
-            })
-            .paint_key(0)
-            .w(px(ICON))
-            .h(px(ICON))
-            .flex_shrink_0(),
-        )
-        .child(
-            div().flex_1().min_w_0().h(px(NAME_ROW + STATE_ROW)).flex().flex_col().child(StringView::new(host.name.clone()).bold(true).size(NAME_SIZE).cut(true).height(NAME_ROW)).child(
-                div()
-                    .w_full()
-                    .h(px(STATE_ROW))
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .gap(px(m::TIGHT))
-                    .child(if shown.checking { panels::busy_of(panels::LIGHT) } else { panels::light(panels::light_for(&host.conn)) })
-                    .child(StringView::new(state).size(style::SMALL_SIZE).height(STATE_ROW))
-                    .child(div().flex_1().min_w_0().child(StringView::new(format!("·  {}", host.address)).size(style::SMALL_SIZE).dim(true).cut(true).height(STATE_ROW))),
-            ),
-        );
+    let mut head_row = head_of(host.name.clone(), if shown.checking { parts::busy_of(parts::LIGHT) } else { parts::light(parts::light_for(&host.conn)) }, state, &host.address);
     // (`Update All` sits beside `Check Again` in the header — never ringed as a
     // default button and never crowding host-lifecycle buttons in the footer.)
     if !behind.is_empty() {
@@ -1351,35 +1386,30 @@ pub fn render_host_panel(
         HostConnState::Connected if !host.ssh => Some(olo_kit::tr!("Nothing can be installed on {} from here: it isn’t reached over SSH.", host.name).into()),
         _ => None,
     };
-    let mut head = div().w_full().pb(px(m::TIGHT)).flex().flex_col().child(head);
-    if let HostConnState::Error(said) = &host.conn {
-        let room = (((HOST_WIDTH - 2.0 * m::WINDOW_INSET - 2.0 * panels::WELL_INSET - 2.0) / letter).floor() as usize).max(20);
-        let lines: Vec<String> = said.lines().filter(|l| !l.trim().is_empty()).flat_map(|line| crate::server_panel::hung(line, room)).collect();
-        let lines = div().flex().flex_col().w_full().children(lines.into_iter().map(|line| StringView::new(line).mono(true).size(MONO_SIZE).wrap(true)));
-        head = head.child(div().h(px(WELL_OVER + 3.0)).flex_shrink_0()).child(panels::well(lines.into_element()));
-        if let Some(why) = why {
-            head = head.child(div().h(px(m::TIGHT + 2.0)).flex_shrink_0()).child(small(why));
-        }
-    } else if let Some(why) = why {
-        head = head.child(div().h(px(HEAD_NOTE_UNDER)).flex_shrink_0()).child(small(why));
-    }
-
-    {
-        let on_account = on_do.clone();
-        let space = f32::from(style::text_width(" ", style::SMALL_SIZE, style::ui_font(olo_kit::FontWeight::NORMAL)));
-        let link = div()
-            .flex()
-            .flex_row()
-            .items_center()
-            .gap(px(space))
-            .child(StringView::new(olo_kit::words::tr("Your agents and repositories:").to_string()).size(style::SMALL_SIZE).dim(true).height(m::LABEL_ROW))
-            .child(
-                olo_kit::widgets::LinkButton::new(olo_kit::words::tr("Set Up This Host’s Account…").to_string())
-                    .size(style::SMALL_SIZE)
-                    .id("host-account")
-                    .on_click(move |_, cx| on_account(&HostDo::Account, cx)),
-            );
-        head = head.child(div().h(px(m::SPACING)).flex_shrink_0()).child(
+    // Under it one line, in every state: the head is one height, as the
+    // page is as tall as the smallest screen has room for beside the
+    // pane's list. (A host that failed had its reason in a well here and
+    // a line under that, 58 points more, which put the page's foot off
+    // that screen. The reason is on the host's own tab, under how its
+    // connection stands, with Connect: said once.) Where nothing of the
+    // host can be known or put there, why; else the way to its account.
+    let line = match why {
+        Some(why) => StringView::new(why).size(style::SMALL_SIZE).dim(true).cut(true).height(m::LABEL_ROW).into_element(),
+        None => {
+            let on_account = on_do.clone();
+            let space = f32::from(style::text_width(" ", style::SMALL_SIZE, style::ui_font(olo_kit::FontWeight::NORMAL)));
+            let link = div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap(px(space))
+                .child(StringView::new(olo_kit::words::tr("Your agents and repositories:").to_string()).size(style::SMALL_SIZE).dim(true).height(m::LABEL_ROW))
+                .child(
+                    olo_kit::widgets::LinkButton::new(olo_kit::words::tr("Set Up This Host’s Account…").to_string())
+                        .size(style::SMALL_SIZE)
+                        .id("host-account")
+                        .on_click(move |_, cx| on_account(&HostDo::Account, cx)),
+                );
             div()
                 .w_full()
                 .flex()
@@ -1388,9 +1418,11 @@ pub fn render_host_panel(
                 .items_center()
                 .gap(px(space))
                 .child(div().child(StringView::new(olo_kit::words::tr("Rex and Olo on this host.").to_string()).size(style::SMALL_SIZE).dim(true).wrap(true)))
-                .child(link),
-        );
-    }
+                .child(link)
+                .into_element()
+        }
+    };
+    let head = div().w_full().pb(px(m::TIGHT)).flex().flex_col().child(head).child(div().h(px(m::SPACING)).flex_shrink_0()).child(line);
     let mut page = vec![head.into_element()];
 
     // The host's folders kept in step here (an agent's `olo sync` there),
@@ -1475,7 +1507,7 @@ pub fn render_host_panel(
                     .flex_row()
                     .items_center()
                     .gap(px(m::SPACING))
-                    .child(div().flex_1().min_w_0().child(panels::command_well(StringView::new(command).mono(true).size(MONO_SIZE).into_element())))
+                    .child(div().flex_1().min_w_0().child(parts::command_well(StringView::new(command).mono(true).size(MONO_SIZE).into_element())))
                     .child(copy),
             )
             .child(div().h(px(m::TIGHT)).flex_shrink_0())
@@ -1487,14 +1519,14 @@ pub fn render_host_panel(
     // rather than jumping as syncs finish (Opus's review).
     let leaf_of = |there: &str| there.trim_end_matches('/').rsplit('/').next().unwrap_or(there).to_owned();
     let bold_font = style::ui_font(olo_kit::FontWeight::BOLD);
-    let mut kept_sorted: Vec<&crate::hub::Kept> = host.kept.iter().collect();
+    let mut kept_sorted: Vec<&crate::records::Kept> = host.kept.iter().collect();
     kept_sorted.sort_by(|a, b| leaf_of(&a.there).to_lowercase().cmp(&leaf_of(&b.there).to_lowercase()).then_with(|| a.there.cmp(&b.there)));
     let detail_col = label_w;
     for (i, k) in kept_sorted.into_iter().enumerate() {
         let leaf = leaf_of(&k.there);
         let leaf_w = (f32::from(style::text_width(leaf.clone(), style::PLAIN_SIZE, bold_font.clone())).ceil() + 1.0).min(NAME_MOST);
         let s = kept_stands(k);
-        let lamp = if s.busy { panels::ring_of(s.light, panels::LIGHT) } else { panels::light(s.light) };
+        let lamp = if s.busy { parts::ring_of(s.light, parts::LIGHT) } else { parts::light(s.light) };
         // Inline header: bold folder name followed directly by symmetric `·` and state
         // (Opus #3/#4/#5 & Gemini #1). Conflict count is a clickable link to the folder.
         let mut said = div()
@@ -1507,7 +1539,7 @@ pub fn render_host_panel(
             .child(lamp)
             .child(div().w(px(leaf_w)).flex_shrink_0().child(StringView::new(leaf.clone()).bold(true).cut(true)))
             .child(div().flex_shrink_0().child(StringView::new("·").dim(true)));
-        if matches!(k.state, crate::hub::KeptState::InStep) && !k.conflicts.is_empty() {
+        if matches!(k.state, crate::records::KeptState::InStep) && !k.conflicts.is_empty() {
             let conf_label = olo_kit::words::count(k.conflicts.len() as u64, "1 conflict copy", "{n} conflict copies").to_string();
             let on_conf = on_do.clone();
             let there_conf = k.there.clone();
@@ -1533,11 +1565,11 @@ pub fn render_host_panel(
         // Fixed button slots: Sync Now / Try Again on left, Forget… / Forget on right
         // (Opus #2: never "Stop" next to "Sync Now").
         let mut actions = Vec::new();
-        let gone = k.state == crate::hub::KeptState::Gone;
-        if matches!(k.state, crate::hub::KeptState::Failed(_)) {
+        let gone = k.state == crate::records::KeptState::Gone;
+        if matches!(k.state, crate::records::KeptState::Failed(_)) {
             actions.push(button("Try Again", &format!("host-kept-again-{i}"), HostDo::RetryKept(k.there.clone()), reached));
         } else if !gone {
-            let can_sync = reached && k.state != crate::hub::KeptState::Syncing;
+            let can_sync = reached && k.state != crate::records::KeptState::Syncing;
             actions.push(button("Sync Now", &format!("host-kept-sync-{i}"), HostDo::SyncKept(k.there.clone()), can_sync));
         }
         actions.push(button(if gone { "Forget" } else { "Forget…" }, &format!("host-kept-stop-{i}"), HostDo::StopKept(k.there.clone(), !gone), true));
@@ -1585,15 +1617,30 @@ pub fn render_host_panel(
         }
         files = files.child(div().w_full().flex().flex_col().child(line).child(div().h(px(m::TIGHT)).flex_shrink_0()).child(notes));
     }
-    // Equal 20 pt inset on all four sides (measured from the scrollbar's left
-    // edge when scrolled: both Opus #6 & Gemini #6).
+    // The same inset on all four sides (measured from the scrollbar's left
+    // edge when scrolled: both Opus #6 & Gemini #6), and the other tabs'
+    // own: a page that fills the panel sets what it holds in by the
+    // panel's inset too (`fill_reach`), so its heading stands where
+    // theirs do. (It was 20 pt, and the heading stepped 6 pt up and to
+    // the left when this tab was chosen: seen beside the others in
+    // Preferences, 2026-12-02.)
     let scroll = FILES_SCROLL.with(|h| h.clone());
-    let inset = 20.0;
+    let around = olo_kit::widgets::tabs::fill_reach() + m::SPACING;
     let files = olo_kit::widgets::ScrollView::new(&scroll)
         .border(false)
         .auto_hide(true)
         .child(
-            div().w_full().pl(px(inset)).pr(px(inset)).pt(px(inset)).pb(px(inset)).flex().flex_col().child(section("Folders kept in step")).child(div().h(px(m::TIGHT)).flex_shrink_0()).child(files),
+            div()
+                .w_full()
+                .pl(px(around))
+                .pr(px(around))
+                .pt(px(around))
+                .pb(px(around))
+                .flex()
+                .flex_col()
+                .child(section("Folders kept in step"))
+                .child(div().h(px(m::TIGHT)).flex_shrink_0())
+                .child(files),
         )
         .into_element();
 
@@ -1671,7 +1718,7 @@ pub fn render_host_panel(
         _ => "Keeps working with this computer off. You can’t watch it from here.",
     };
     // (On this computer is the bridge's to allow: said where it isn't.)
-    let desktop_note = if connected && !host.granted.contains(&"Agent Screens") {
+    let desktop_note = if connected && !host.granted.iter().any(|granted| granted == "Agent Screens") {
         "Off in this host’s permissions (the Olo Integration tab)."
     } else {
         "You can watch it and take over. Needs this computer on and connected."
@@ -1737,7 +1784,7 @@ pub fn render_host_panel(
     // and Olo's, so the window keeps its height and its foot its place
     // from tab to tab: both looks. The folders' list fills that room and
     // scrolls in it.)
-    let tab = shown.tab.min(crate::host::TWEAKS);
+    let tab = shown.tab.min(crate::records::TWEAKS);
     let on_tab = on_do.clone();
     let mut files_dot: Option<Light> = None;
     for k in &host.kept {
@@ -1746,24 +1793,39 @@ pub fn render_host_panel(
             bump_dot(&mut files_dot, ks.light);
         }
     }
-    let names: Vec<SharedString> = ["Rex", "Olo Integration", "Files", "Screens", "Tweaks"].into_iter().map(SharedString::from).collect();
+    let mut names: Vec<SharedString> = ["Rex", "Olo Integration", "Files", "Screens", "Tweaks"].into_iter().map(SharedString::from).collect();
     // The machine's own settings, last: what root found, each a line
     // as the window's other things are; or the alert of the stage the
     // work is at, in the page.
-    let tweaks_dot = tweaks.and_then(|t| matches!(t.stage, crate::server::Stage::Failed { .. }).then_some(Light::Down));
+    let tweaks_dot = tweaks.and_then(|t| matches!(t.stage, crate::records::Stage::Failed { .. }).then_some(Light::Down));
     let (tweaks_page, tweaks_fills) = tweaks_page(host, managed, tweaks, phase, wide, &on_do);
     let page_of = |things: Vec<Element>| div().w_full().p(px(m::SPACING)).flex().flex_col().gap(px(m::SECTION - m::TIGHT)).children(things).into_element();
-    let mut tabs = TabView::new("host-tabs", names, tab)
-        .lights([rex_dot, olo_dot, files_dot, screens_dot, tweaks_dot])
+    let mut lights = vec![rex_dot, olo_dot, files_dot, screens_dot, tweaks_dot];
+    let mut pages = vec![page_of(rex), page_of(olo), files, page_of(screens), tweaks_page];
+    // (The page of the window's own, first: the host's five follow it,
+    // each one place on.)
+    names.insert(0, lead.name);
+    lights.insert(0, None);
+    pages.insert(0, lead.page);
+    let (show_own, at) = (lead.on_show, if lead.shown { 0 } else { tab + 1 });
+    let mut tabs = TabView::new("host-tabs", names, at)
+        .lights(lights)
         .grows()
-        .on_select(move |i: &usize, cx| on_tab(&HostDo::Tab(*i), cx))
-        .pages([page_of(rex), page_of(olo), files, page_of(screens), tweaks_page])
-        .fill_page(2);
+        .on_select(move |i: &usize, cx| match *i {
+            0 => show_own(cx),
+            i => on_tab(&HostDo::Tab(i - 1), cx),
+        })
+        .pages(pages)
+        .fill_page(3);
     // (Tweaks, while it is an alert: the panel to its frame.)
     if tweaks_fills {
-        tabs = tabs.fill_page(crate::host::TWEAKS);
+        tabs = tabs.fill_page(crate::records::TWEAKS + 1);
     }
-    page.push(tabs.into_element());
+    // (In a box that takes the room the head and the foot leave: a tab
+    // view that grows is at least as tall as what it is in, which, set
+    // straight in the page, was the page's whole height, and put the
+    // foot 130 points under the window's.)
+    page.push(div().w_full().flex_1().flex().flex_col().child(tabs).into_element());
 
     // Everything of Olo's off the host at once: the one thing here
     // that asks first, in its own place at the window's foot.
@@ -1794,7 +1856,7 @@ pub fn render_host_panel(
     page.push(foot.into_element());
 
     // (A section's step between them, as the Server window's have.)
-    div().w_full().p(px(m::WINDOW_INSET)).flex().flex_col().gap(px(m::SECTION - m::TIGHT)).children(page).into_element()
+    div().w_full().flex_1().flex().flex_col().gap(px(m::SECTION - m::TIGHT)).children(page).into_element()
 }
 
 #[cfg(test)]
@@ -1813,6 +1875,7 @@ mod tests {
             helper_sync_err: None,
             helper_kept_off: false,
             helper_setting: true,
+            carries: crate::records::Carries { helper: true, pool: true },
             bridge: Some(false),
             granted: Vec::new(),
             agent_keys: None,
@@ -1850,7 +1913,7 @@ mod tests {
     /// among what Remove All… takes off or Update All updates.
     #[test]
     fn a_hosts_own_screens_say_how_they_stand() {
-        use crate::host_screens::ScreensThere;
+        use crate::records::ScreensThere;
         let (mut h, mut shown) = (host(), Shown { key: "k".into(), name: "far".into(), ..Shown::default() });
         let of = |h: &HostStands, shown: &Shown| thing_stands(h, shown, HostThing::Screens);
         assert_eq!((said(&of(&h, &shown)), of(&h, &shown).busy), ((Light::Waiting, "Asking…", None), true));
@@ -1859,7 +1922,7 @@ mod tests {
         // (A helper from before it had screens. This Olo carries one to put
         // there or not, by how it was built: with one, Install does both.)
         assert_eq!(said(&s), (Light::Off, "Not installed", Some("needs the typing helper first")));
-        assert_eq!(s.can.is_some(), crate::link::carried() && h.helper_setting, "{:?}", s.which);
+        assert_eq!(s.can.is_some(), h.carries.helper && h.helper_setting, "{:?}", s.which);
         h.screens = Some(ScreensThere { helper: true, software: true, ..Default::default() });
         let s = of(&h, &shown);
         assert_eq!((said(&s), s.can, s.there), ((Light::Off, "Not installed", None), Some((HostOp::Install, false)), false));
@@ -1882,7 +1945,7 @@ mod tests {
         // (Where the host listed its screens, the list under the line
         // says which run: once. The list's rows, running first as the
         // host's answer was read, each with what is being done to it.)
-        use crate::host_screens::ScreenRow;
+        use crate::records::ScreenRow;
         let row = |name: &str, running| ScreenRow { name: name.into(), running, ..Default::default() };
         h.screens = Some(ScreensThere { running: vec!["review".into()], rows: vec![row("review", true), row("notes", false)], ..all.clone() });
         assert_eq!(of(&h, &shown).which, None);
@@ -1950,7 +2013,7 @@ mod tests {
         // nothing of it is installed, so nothing to install or remove.
         let s = of(&h, &shown, HostThing::Bridge);
         assert_eq!((said(&s), s.there, s.can), ((Light::Off, "Off", Some("nothing granted")), false, None));
-        h.granted = vec!["links", "Passwords"];
+        h.granted = vec!["links".into(), "Passwords".into()];
         let s = of(&h, &shown, HostThing::Bridge);
         assert_eq!((said(&s), s.there, s.can), ((Light::On, "On", Some("links, Passwords")), false, None));
         // (Granted to a host that isn't connected: said, with no light.)
@@ -1960,7 +2023,7 @@ mod tests {
         // why, under the line, and the light amber. (Not asked yet:
         // said as granted.)
         let keys = |offered: Option<Result<Vec<String>, String>>| {
-            let s = of(&HostStands { granted: vec!["links", "SSH keys"], agent_keys: offered, ..h.clone() }, &shown, HostThing::Bridge);
+            let s = of(&HostStands { granted: vec!["links".into(), "SSH keys".into()], agent_keys: offered, ..h.clone() }, &shown, HostThing::Bridge);
             (said(&s).0, s.more.clone(), s.why.clone(), s.which.clone())
         };
         assert_eq!(keys(None), (Light::On, Some("links, SSH keys".into()), None, None));
@@ -1971,7 +2034,7 @@ mod tests {
         assert_eq!(keys(named(&[])), (Light::Waiting, Some("links, no SSH keys".into()), Some("Passwords has no SSH keys to offer.".into()), None));
         assert_eq!(keys(Some(Err("Passwords isn’t running".into()))), (Light::Waiting, Some("links, no SSH keys".into()), Some("Passwords isn’t running.".into()), None));
         // (A host not connected: nothing under the line.)
-        let away = HostStands { conn: HostConnState::Disconnected, granted: vec!["links", "SSH keys"], agent_keys: named(&["GitHub"]), ..h.clone() };
+        let away = HostStands { conn: HostConnState::Disconnected, granted: vec!["links".into(), "SSH keys".into()], agent_keys: named(&["GitHub"]), ..h.clone() };
         assert_eq!(of(&away, &shown, HostThing::Bridge).which, None);
 
         // The skill: asked, not there, up to date, update available, and update failed.
@@ -1999,7 +2062,7 @@ mod tests {
         // be asked, none there, there and running (never one of what
         // Remove All… takes off: its accounts' sign-ins go with it),
         // from an older Olo, stopped, turned off.
-        use crate::pool::PoolStands;
+        use crate::records::PoolStands;
         let ours = PoolStands { installed: true, running: true, current: true, speaks: true, accounts: Some(2), off: false };
         let s = of(&h, &shown, HostThing::Pool);
         assert_eq!((said(&s), s.can, s.busy), ((Light::Waiting, "Asking…", None), None, true));
@@ -2009,11 +2072,11 @@ mod tests {
         h.pool = Some(Ok(PoolStands::default()));
         let s = of(&h, &shown, HostThing::Pool);
         assert_eq!((said(&s), s.there), ((Light::Off, "Not installed", None), false));
-        assert_eq!(s.can, crate::pool::carried().then_some((HostOp::Install, false)));
+        assert_eq!(s.can, h.carries.pool.then_some((HostOp::Install, false)));
         h.pool = Some(Ok(ours.clone()));
         let s = of(&h, &shown, HostThing::Pool);
         assert_eq!((said(&s), s.there, s.behind, s.can), ((Light::On, "Running", Some("2 accounts")), false, false, None));
-        if crate::pool::carried() {
+        if h.carries.pool {
             h.pool = Some(Ok(PoolStands { speaks: false, accounts: Some(1), ..ours.clone() }));
             let s = of(&h, &shown, HostThing::Pool);
             assert_eq!((said(&s), s.behind, s.there), ((Light::Waiting, "Update available", Some("1 account")), true, false));
@@ -2070,7 +2133,7 @@ mod tests {
         assert_eq!(said(&server_stands(&h)), (Light::Waiting, "Update available", Some("0.19.2 → 0.19.5  ·  running")));
 
         // Kept folders: direction summaries and conflict amber state.
-        use crate::hub::{Kept, KeptState};
+        use crate::records::{Kept, KeptState};
         use olo_protocol::RexSyncDirection as Dir;
         let base_kept = Kept {
             host_key: "k".into(),

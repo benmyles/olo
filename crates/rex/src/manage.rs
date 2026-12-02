@@ -25,7 +25,8 @@ pub const LOGIN_SERVICE: &str = "rex-login-server.service";
 pub const SHARED_SERVICE: &str = "rex.service";
 
 /// One of Rex's system services on the host.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Service {
     /// Every account its own server, behind one door: `rex-login-server`.
     Login,
@@ -73,14 +74,14 @@ impl Service {
 }
 
 /// An account on the host that a person signs in to (not a service's).
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Person {
     pub name: String,
     pub uid: u32,
 }
 
 /// How a host's Rex server stands, asked as root ([`look`]).
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Server {
     /// The host's facts, as root sees them.
     pub facts: Facts,
@@ -360,7 +361,8 @@ pub async fn look(runner: &mut impl Runner, check: bool) -> Result<Server, Faile
 }
 
 /// One thing done to a host's server.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Action {
     /// Started now, and whenever the machine starts.
     Start(Service),
@@ -397,7 +399,8 @@ const SHOWN_ACCOUNTS: usize = 6;
 /// set as code, and the two values a pair of spaces apart at the well's
 /// left with a third of it empty beside them (both reviewers,
 /// 2026-11-27).
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Change {
     /// A name over the lines under it: a tweak's, where several are
     /// applied at once; "Accounts here".
@@ -951,7 +954,8 @@ fn last_lines(ran: &Ran, between: &str) -> String {
 }
 
 /// Which of a service's log is read.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum LogRange {
     /// Since it last started (what led up to its start too).
     #[default]

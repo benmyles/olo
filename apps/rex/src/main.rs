@@ -4,6 +4,10 @@
 //! native Rust SSH + tunnels), and `olo-kit` (120 Hz GPU rendering, BeOS/Olo chrome,
 //! in-place upgrade survival, Deskbar Glance, and zero-trust Olo Desktop Bridge).
 
+// (The Host and Rex Server pages are drawn by the crate both this app and
+// its pane in Preferences build with; under their old names here.)
+use olo_rex_panels::{host_panel, server_panel};
+
 mod account;
 mod account_panel;
 mod activity_marks;
@@ -22,7 +26,6 @@ mod forwards;
 mod frame;
 mod git;
 mod host;
-mod host_panel;
 mod host_screens;
 mod hub;
 mod keymap;
@@ -37,7 +40,6 @@ mod predict;
 mod repos;
 mod screens_sock;
 mod server;
-mod server_panel;
 mod settings;
 mod setup;
 mod shared;

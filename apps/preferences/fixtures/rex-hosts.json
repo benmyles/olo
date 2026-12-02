@@ -1,0 +1,735 @@
+{
+ "dev-box": {
+  "shown": {
+   "key": "dev-box",
+   "host_instance_id": 2,
+   "name": "dev-box",
+   "doing": [],
+   "failed": [],
+   "checking": false,
+   "asking_all": false,
+   "tab": 0,
+   "screens_default": null,
+   "screen_doing": [],
+   "screen_failed": null
+  },
+  "stands": {
+   "kept": [
+    {
+     "host_key": "dev-box",
+     "there": "/home/dev/src/app/dist",
+     "mirror": false,
+     "direction": "from-host",
+     "shallow": false,
+     "exclude": [],
+     "conflicts": [],
+     "state": "in_step",
+     "last": [
+      {
+       "secs_since_epoch": 1789999909,
+       "nanos_since_epoch": 0
+      },
+      12,
+      48000
+     ]
+    },
+    {
+     "host_key": "dev-box",
+     "there": "/home/dev/notes",
+     "mirror": false,
+     "direction": "both",
+     "shallow": false,
+     "exclude": [
+      "*.tmp"
+     ],
+     "conflicts": [],
+     "state": "in_step",
+     "last": [
+      {
+       "secs_since_epoch": 1789999699,
+       "nanos_since_epoch": 0
+      },
+      8,
+      48000
+     ]
+    }
+   ],
+   "name": "dev-box",
+   "address": "you@dev-box.example",
+   "conn": "connected",
+   "ssh": true,
+   "helper": "used",
+   "helper_current": true,
+   "helper_sync_err": null,
+   "helper_kept_off": false,
+   "helper_setting": true,
+   "carries": {
+    "helper": true,
+    "pool": true
+   },
+   "bridge": true,
+   "granted": [
+    "Links",
+    "Passwords",
+    "Agent Screens"
+   ],
+   "agent_keys": null,
+   "skill": false,
+   "skill_current": null,
+   "skill_sync_err": null,
+   "skill_for": null,
+   "commands": true,
+   "commands_current": true,
+   "commands_sync_err": null,
+   "screens": {
+    "helper": true,
+    "helper_follow": false,
+    "installed": "2026.11.26-c2a7db3c",
+    "committed": 1795715000,
+    "chrome": "158.0.8127.88",
+    "missing": [],
+    "older": [],
+    "software": true,
+    "on_host": false,
+    "bytes": 2394000000,
+    "running": [],
+    "rows": []
+   },
+   "screens_doing": null,
+   "this_olo": [
+    1795715000,
+    "2026.11.26-c2a7db3c"
+   ],
+   "pool": {
+    "Ok": {
+     "installed": true,
+     "running": true,
+     "current": true,
+     "speaks": true,
+     "accounts": 3,
+     "off": false
+    }
+   },
+   "version": "0.19.2",
+   "server_newer": null
+  },
+  "managed": true,
+  "live": false,
+  "tweaks": {
+   "name": "dev-box",
+   "target": {
+    "host": "dev-box.example",
+    "user": "you",
+    "port": null,
+    "socket_path": null,
+    "agent_socket": null,
+    "only_key": null,
+    "keys_only": false
+   },
+   "root_key": null,
+   "root_by": "login",
+   "stage": "shown",
+   "server": {
+    "facts": {
+     "os": "Linux",
+     "distro": "ubuntu",
+     "distro_name": "",
+     "user": "root",
+     "uid": 0,
+     "groups": [],
+     "rex": "/usr/bin/rex",
+     "version": "rex 0.1.0-snapshot.2506",
+     "bare": false,
+     "packaged": true,
+     "systemd": true,
+     "shared": {
+      "active": false,
+      "enabled": false
+     },
+     "shared_socket": {
+      "active": false,
+      "enabled": false
+     },
+     "login": {
+      "active": true,
+      "enabled": true
+     },
+     "login_socket": {
+      "active": false,
+      "enabled": false
+     },
+     "own": {
+      "active": false,
+      "enabled": false
+     },
+     "linger": false,
+     "polkit": false,
+     "rex_shell": null,
+     "fetch": "curl",
+     "accounts": "missing"
+    },
+    "login_up": 7740,
+    "shared_up": null,
+    "login_failed": false,
+    "shared_failed": false,
+    "login_ended": null,
+    "shared_ended": null,
+    "login_last": null,
+    "shared_last": null,
+    "sessions": [
+     [
+      "alice",
+      2
+     ],
+     [
+      "bo",
+      1
+     ]
+    ],
+    "asked_sessions": true,
+    "members": [],
+    "people": [
+     {
+      "name": "alice",
+      "uid": 1000
+     },
+     {
+      "name": "bo",
+      "uid": 1001
+     },
+     {
+      "name": "carmen",
+      "uid": 1002
+     },
+     {
+      "name": "dev",
+      "uid": 1003
+     }
+    ],
+    "installed": "0.1.0~alpha.2506",
+    "newer": "0.1.0~alpha.2510",
+    "checked": true,
+    "accounts": {
+     "text": "{\n  \"version\": 1,\n  \"accounts\": {\n    \"alice\": { \"principals\": [\"peer:1000\"] },\n    \"bo\": { \"principals\": [\"peer:1001\"] },\n  },\n  \"defaults\": { \"peer:1000\": \"alice\", \"peer:1001\": \"bo\" },\n}\n"
+    },
+    "accounts_trouble": null,
+    "tuning": {
+     "ram": 68719476736,
+     "stands": [
+      {
+       "tune": "sessions",
+       "values": [
+        {
+         "name": "MaxSessions",
+         "now": 10,
+         "wanted": 1024,
+         "at_most": false
+        }
+       ],
+       "kept": false
+      },
+      {
+       "tune": "files",
+       "values": [
+        {
+         "name": "open files",
+         "now": 524288,
+         "wanted": 1048576,
+         "at_most": false
+        },
+        {
+         "name": "DefaultLimitNOFILE",
+         "now": 524288,
+         "wanted": 1048576,
+         "at_most": false
+        },
+        {
+         "name": "DefaultTasksMax",
+         "now": 76000,
+         "wanted": 18446744073709551615,
+         "at_most": false
+        }
+       ],
+       "kept": false
+      },
+      {
+       "tune": "kernel",
+       "values": [
+        {
+         "name": "fs.file-max",
+         "now": 9223372036854775807,
+         "wanted": 2097152,
+         "at_most": false
+        },
+        {
+         "name": "fs.inotify.max_user_watches",
+         "now": 524288,
+         "wanted": 1048576,
+         "at_most": false
+        },
+        {
+         "name": "fs.inotify.max_user_instances",
+         "now": 128,
+         "wanted": 8192,
+         "at_most": false
+        },
+        {
+         "name": "fs.inotify.max_queued_events",
+         "now": 16384,
+         "wanted": 65536,
+         "at_most": false
+        },
+        {
+         "name": "fs.aio-max-nr",
+         "now": 65536,
+         "wanted": 1048576,
+         "at_most": false
+        },
+        {
+         "name": "kernel.pid_max",
+         "now": 4194304,
+         "wanted": 4194304,
+         "at_most": false
+        },
+        {
+         "name": "vm.max_map_count",
+         "now": 1048576,
+         "wanted": 1048576,
+         "at_most": false
+        }
+       ],
+       "kept": false
+      },
+      {
+       "tune": "writeback",
+       "values": [
+        {
+         "name": "vm.dirty_background_bytes",
+         "now": 0,
+         "wanted": 8589934592,
+         "at_most": false
+        },
+        {
+         "name": "vm.dirty_bytes",
+         "now": 0,
+         "wanted": 34359738368,
+         "at_most": false
+        },
+        {
+         "name": "vm.dirty_expire_centisecs",
+         "now": 3000,
+         "wanted": 6000,
+         "at_most": false
+        }
+       ],
+       "kept": false
+      },
+      {
+       "tune": "memory",
+       "values": [
+        {
+         "name": "vm.swappiness",
+         "now": 60,
+         "wanted": 10,
+         "at_most": true
+        },
+        {
+         "name": "vm.vfs_cache_pressure",
+         "now": 100,
+         "wanted": 50,
+         "at_most": true
+        }
+       ],
+       "kept": false
+      },
+      {
+       "tune": "temp_files",
+       "values": [
+        {
+         "name": "temporary files",
+         "now": 0,
+         "wanted": 1,
+         "at_most": false
+        }
+       ],
+       "kept": false
+      },
+      {
+       "tune": "rex_limits",
+       "values": [
+        {
+         "name": "--max-windows",
+         "now": 64,
+         "wanted": 512,
+         "at_most": false
+        },
+        {
+         "name": "--max-panes",
+         "now": 64,
+         "wanted": 128,
+         "at_most": false
+        },
+        {
+         "name": "--max-sessions",
+         "now": 64,
+         "wanted": 128,
+         "at_most": false
+        },
+        {
+         "name": "--max-blocks",
+         "now": 1024,
+         "wanted": 4096,
+         "at_most": false
+        }
+       ],
+       "kept": false
+      },
+      {
+       "tune": "shell",
+       "values": [
+        {
+         "name": "brush",
+         "now": 0,
+         "wanted": 1,
+         "at_most": false
+        }
+       ],
+       "kept": false
+      }
+     ],
+     "ratios": [
+      null,
+      null
+     ],
+     "default_shell": "/bin/bash",
+     "brush_there": false,
+     "accounts": [
+      [
+       "alice",
+       "/bin/bash"
+      ],
+      [
+       "bo",
+       "/bin/bash"
+      ],
+      [
+       "carmen",
+       "/usr/bin/zsh"
+      ]
+     ],
+     "everyone": false,
+     "temp": [
+      [
+       "TMPDIR",
+       null
+      ],
+      [
+       "TMP",
+       null
+      ],
+      [
+       "TEMP",
+       null
+      ],
+      [
+       "TEMPDIR",
+       null
+      ],
+      [
+       "CLAUDE_CODE_TMPDIR",
+       null
+      ]
+     ],
+     "was_default": null,
+     "was_accounts": [],
+     "brush_users": [],
+     "rex_limits": {
+      "scope": "shared",
+      "user": null,
+      "blocked": null,
+      "running": {
+       "windows": 64,
+       "panes": 64,
+       "sessions": 64,
+       "blocks": 1024
+      },
+      "without_olo": {
+       "windows": 64,
+       "panes": 64,
+       "sessions": 64,
+       "blocks": 1024
+      },
+      "kept_sys": false,
+      "kept_usr": false,
+      "file_usr": null,
+      "stale": false,
+      "stale_was": null,
+      "stale_now": null
+     }
+    }
+   },
+   "read": 1789999999000,
+   "page": "server",
+   "log": null,
+   "log_read": null,
+   "log_of": "login",
+   "log_range": "since_start",
+   "log_reading": false,
+   "confirm_id": 0
+  }
+ },
+ "build": {
+  "shown": {
+   "key": "build",
+   "host_instance_id": 3,
+   "name": "build",
+   "doing": [],
+   "failed": [],
+   "checking": false,
+   "asking_all": false,
+   "tab": 0,
+   "screens_default": null,
+   "screen_doing": [],
+   "screen_failed": null
+  },
+  "stands": {
+   "kept": [
+    {
+     "host_key": "build",
+     "there": "/home/dev/src/app/dist",
+     "mirror": false,
+     "direction": "from-host",
+     "shallow": false,
+     "exclude": [],
+     "conflicts": [],
+     "state": "in_step",
+     "last": [
+      {
+       "secs_since_epoch": 1789999909,
+       "nanos_since_epoch": 0
+      },
+      12,
+      48000
+     ]
+    },
+    {
+     "host_key": "build",
+     "there": "/home/dev/notes",
+     "mirror": false,
+     "direction": "both",
+     "shallow": false,
+     "exclude": [
+      "*.tmp"
+     ],
+     "conflicts": [],
+     "state": "in_step",
+     "last": [
+      {
+       "secs_since_epoch": 1789999699,
+       "nanos_since_epoch": 0
+      },
+      8,
+      48000
+     ]
+    }
+   ],
+   "name": "build",
+   "address": "you@build.example",
+   "conn": "connecting",
+   "ssh": true,
+   "helper": "none",
+   "helper_current": null,
+   "helper_sync_err": null,
+   "helper_kept_off": false,
+   "helper_setting": true,
+   "carries": {
+    "helper": true,
+    "pool": true
+   },
+   "bridge": null,
+   "granted": [],
+   "agent_keys": null,
+   "skill": null,
+   "skill_current": null,
+   "skill_sync_err": null,
+   "skill_for": null,
+   "commands": false,
+   "commands_current": null,
+   "commands_sync_err": null,
+   "screens": null,
+   "screens_doing": null,
+   "this_olo": [
+    1795715000,
+    "2026.11.26-c2a7db3c"
+   ],
+   "pool": {
+    "Ok": {
+     "installed": false,
+     "running": false,
+     "current": true,
+     "speaks": true,
+     "accounts": null,
+     "off": false
+    }
+   },
+   "version": null,
+   "server_newer": null
+  },
+  "managed": true,
+  "live": false,
+  "tweaks": null
+ },
+ "nas": {
+  "shown": {
+   "key": "nas",
+   "host_instance_id": 4,
+   "name": "nas",
+   "doing": [],
+   "failed": [],
+   "checking": false,
+   "asking_all": false,
+   "tab": 0,
+   "screens_default": null,
+   "screen_doing": [],
+   "screen_failed": null
+  },
+  "stands": {
+   "kept": [],
+   "name": "nas",
+   "address": "nas.ts.net",
+   "conn": "disconnected",
+   "ssh": false,
+   "helper": "none",
+   "helper_current": null,
+   "helper_sync_err": null,
+   "helper_kept_off": false,
+   "helper_setting": true,
+   "carries": {
+    "helper": true,
+    "pool": true
+   },
+   "bridge": null,
+   "granted": [],
+   "agent_keys": null,
+   "skill": null,
+   "skill_current": null,
+   "skill_sync_err": null,
+   "skill_for": null,
+   "commands": null,
+   "commands_current": null,
+   "commands_sync_err": null,
+   "screens": null,
+   "screens_doing": null,
+   "this_olo": null,
+   "pool": null,
+   "version": null,
+   "server_newer": null
+  },
+  "managed": false,
+  "live": false,
+  "tweaks": null
+ },
+ "staging": {
+  "shown": {
+   "key": "staging",
+   "host_instance_id": 5,
+   "name": "staging",
+   "doing": [],
+   "failed": [],
+   "checking": false,
+   "asking_all": false,
+   "tab": 0,
+   "screens_default": null,
+   "screen_doing": [],
+   "screen_failed": null
+  },
+  "stands": {
+   "kept": [
+    {
+     "host_key": "staging",
+     "there": "/home/dev/src/app/dist",
+     "mirror": false,
+     "direction": "from-host",
+     "shallow": false,
+     "exclude": [],
+     "conflicts": [],
+     "state": "in_step",
+     "last": [
+      {
+       "secs_since_epoch": 1789999909,
+       "nanos_since_epoch": 0
+      },
+      12,
+      48000
+     ]
+    },
+    {
+     "host_key": "staging",
+     "there": "/home/dev/notes",
+     "mirror": false,
+     "direction": "both",
+     "shallow": false,
+     "exclude": [
+      "*.tmp"
+     ],
+     "conflicts": [],
+     "state": "in_step",
+     "last": [
+      {
+       "secs_since_epoch": 1789999699,
+       "nanos_since_epoch": 0
+      },
+      8,
+      48000
+     ]
+    }
+   ],
+   "name": "staging",
+   "address": "deploy@staging.example:2222",
+   "conn": {
+    "error": "Permission denied: the host rejected all the keys your SSH agent offered."
+   },
+   "ssh": true,
+   "helper": "none",
+   "helper_current": null,
+   "helper_sync_err": null,
+   "helper_kept_off": false,
+   "helper_setting": true,
+   "carries": {
+    "helper": true,
+    "pool": true
+   },
+   "bridge": null,
+   "granted": [],
+   "agent_keys": null,
+   "skill": null,
+   "skill_current": null,
+   "skill_sync_err": null,
+   "skill_for": null,
+   "commands": false,
+   "commands_current": null,
+   "commands_sync_err": null,
+   "screens": null,
+   "screens_doing": null,
+   "this_olo": [
+    1795715000,
+    "2026.11.26-c2a7db3c"
+   ],
+   "pool": {
+    "Ok": {
+     "installed": false,
+     "running": false,
+     "current": true,
+     "speaks": true,
+     "accounts": null,
+     "off": false
+    }
+   },
+   "version": null,
+   "server_newer": null
+  },
+  "managed": true,
+  "live": false,
+  "tweaks": null
+ }
+}

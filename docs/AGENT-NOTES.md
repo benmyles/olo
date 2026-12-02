@@ -989,6 +989,20 @@ the same day:
 - `--errors-only` says "0 warnings" whatever there is: what a removal
   left unused (an import, a constant, a helper) shows in the bundle's
   one `jato clippy`.
+- **Never while a round of pictures runs.** When it asks the compiler,
+  it is a `jato check` of the package, and Jato unlinks a package's
+  stale outputs in `target/` before Cargo runs (`command.rs`, "Unlink
+  stale outputs inside TARGET": by design, so nothing stale is taken
+  for built). After an edit the package's binary is one of them:
+  `target/debug/olo-preferences` was gone in the middle of a round
+  (2026-12-02), and every `tsession run` after it started nothing, with
+  no word of it (`tsession run` falls back to the bare name, which is
+  on no PATH): "no window" for the states that began a session, and for
+  the others a picture of the window the state before had left, under
+  the next state's name (a picture called `nas-settings` of General).
+  Check that a picture shows what its name says before judging it, and
+  keep every `jato` command, `diag` too, out of the time pictures are
+  taken.
 
 ### `libc` lacks a syscall's number on one target, and a build that is allowed to fail says so only in a warning (2026-12-01)
 
@@ -2716,6 +2730,83 @@ wins; unsaved editor text still does, and `diag` says so
 lists who holds which document. An error that names a line with
 nothing wrong on it is the tool's: `jato diag --check FILE`, or `jato
 check -p PKG`, is the compiler's own word.
+
+### A record one program says and another reads: what serde wanted (2026-12-02)
+
+A host's page moved from Olo Rex Client's window to Preferences, drawn
+there from the app's own records said as JSON (`crates/rex-panels`,
+`records`). Three things stood in the way of deriving `Serialize` and
+`Deserialize` on what the app already kept:
+
+- **A `&'static str` field.** serde's derive takes any `&str` field as
+  borrowed from the input and adds `'de: 'static`, so the type can't be
+  read from a `String` or a `Value` at all ("lifetime may not live long
+  enough" at the derive, naming nothing useful). Writing the field's
+  type through an alias (`pub type Name = &'static str;`) hides the
+  reference from the derive, and `#[serde(deserialize_with = …)]` then
+  gives the name back by looking it up among the names there are
+  (`tune::known_name`): a name another build doesn't know is an error,
+  which is right.
+- **An `Instant`** means nothing to another process. Said as the wall
+  clock's milliseconds, reckoned from one pair of the two clocks read
+  once a process (`records::moment`): read at each saying, a page that
+  hadn't changed serialized differently every time and was said again
+  for nothing. An old one read on a machine that started later than it
+  comes back `None` (`checked_sub`), never a panic.
+- **What only the hub can say** (records that hold handles, or are the
+  next bundle's) is `#[serde(skip)]` with a `Default`, and the test of
+  the pair's whole talk is what says a field went missing.
+
+`jato diag --errors-only -p PKG…` is the check for this kind of work (a
+type moved between crates breaks files the instant checker isn't
+looking at: `jato diag FILE` then says only "workspace check failed
+due to compiler errors in other files"). Without `--errors-only` it
+lists warnings too, and one was a fault: a local `let inset = 20.0;`
+shadowed the function's new `inset` parameter, "unused variable:
+`inset`", and the page would have been padded by the wrong amount.
+
+### A tab view that grows, among other things in a column (2026-12-02)
+
+`TabView::grows()` is "as tall as its tallest page needs, at least as
+tall as it is given", and the second half is `min-height: 100%` of
+what it is set in. Set straight in a page that also has a head and a
+foot, in a column whose height is known (Preferences' pane beside its
+list), that was the page's whole height: the panel took all of it and
+the foot stood 130 points under the window's, with nothing drawn wrong
+that `tsession review` could see (0 findings; the buttons' places in
+the tree said it: `{"tree":true}` on the program's `olo-menus-PID.sock`
+gives every node's `x`, `y`, `width`, `height`). In a window that
+follows what it shows, where the page's height isn't known, the same
+code was right, which is why it had never shown. Give such a tab view a
+box of its own: `div().flex_1().flex().flex_col().child(tabs)` for the
+room the others leave, or a plain `div()` where it is to hug its page.
+
+### A pane's made-up pages are copied from the app, not written (2026-12-02)
+
+Preferences' lint and pictures of a far host's page have no Olo Rex
+Client to ask, so the pane keeps copies of what the app's demo says
+(`apps/preferences/fixtures/rex-hosts.json`, `rex-server.json`).
+`tools/dev/rex-pages` writes them: the app's demo in a test desktop,
+asked over its manage socket as the pane asks (3 s). It is also the
+quickest proof that the app's side of the socket answers: no window, no
+pane. Run it again when a record changes shape; the pane's test
+`the_made_up_pages_of_a_host_are_read` fails until then. The demo's
+hosts are `dev-box` (connected), `build`, `nas`, `staging`
+(`OLO_REX_DEMO_HOSTS=states`), and the pane's made-up list is those,
+so a picture's settings need hosts with those ids (`TSESSION_SETTINGS`,
+or `set_settings` over the test desktop's socket: the pane's list is
+the settings', not the app's).
+
+**Made-up pages ask nobody.** A pane drawn from them passes its lint
+and looks right in every picture while the real pane never asks the app
+for the page at all: the Rex server's window sat at "Asking Olo Rex
+Client…" against a running app, because the pane said `show_server`
+and never named `server` among the pages it shows (the app says a page
+only to a connection that names it). The app's own socket test passed
+too: it names its pages itself. What the two programs do together
+shows only with both running: `tools/dev/rex-pane-check` (the app's
+demo and the real pane in one test desktop, driven by the widget tree,
+about 90 s). Run it after a change to either side of the socket.
 
 ### A release's run that never ended: a test's leftover process (2026-12-01)
 

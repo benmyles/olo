@@ -37,6 +37,10 @@ use serde_json::{Value, json};
 
 use crate::{links::parse_localhost_url, settings::HostBridgePolicy};
 
+// (A coding agent the skill is put for, and how the skill stands for one
+// on a host: the Host page's, which Preferences draws too.)
+pub use olo_rex_panels::records::{Agent, SkillFor};
+
 /// The bridge's folder, `~/.local/state/olo/rex/bin`, where it is (a
 /// shell's PATH names it before the links are written: what is in it is
 /// written on an IO worker, and a pane made a moment too early finds them
@@ -872,63 +876,6 @@ else echo "shared differs"; fi
 if [ -e "$HOME/.config/olo/agent-context.off" ]; then echo "context off"; fi
 h=$(ls -t "$HOME"/.local/share/olo/rex-link/olo-rex-link-*-"$(uname -m)" 2>/dev/null | head -n 1)
 if [ -n "$h" ] && grep -q 'usage: olo-rex-link context ' "$h" 2>/dev/null; then "$h" context status </dev/null 2>/dev/null | sed 's/^/context /'; else echo "context none"; fi"#;
-
-/// A coding agent the skill is put for.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Agent {
-    Claude,
-    Codex,
-    Antigravity,
-}
-
-impl Agent {
-    pub const ALL: [Agent; 3] = [Agent::Claude, Agent::Codex, Agent::Antigravity];
-
-    /// Its name, as a person knows it.
-    pub fn name(self) -> &'static str {
-        match self {
-            Agent::Claude => "Claude Code",
-            Agent::Codex => "Codex",
-            Agent::Antigravity => "Antigravity",
-        }
-    }
-
-    /// What the host calls it ([`AGENTS_THERE`]; the helper's `context`).
-    fn key(self) -> &'static str {
-        match self {
-            Agent::Claude => "claude",
-            Agent::Codex => "codex",
-            Agent::Antigravity => "agy",
-        }
-    }
-
-    /// Where it reads the skill, as a person would write it.
-    pub fn reads(self) -> &'static str {
-        match self {
-            Agent::Claude => "~/.claude/skills/olo-rex-bridge",
-            Agent::Codex | Agent::Antigravity => "~/.agents/skills/olo-rex-bridge",
-        }
-    }
-}
-
-/// How the skill stands for one agent on a host.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SkillFor {
-    /// The agent isn't on the host: nothing is put for it.
-    NotThere,
-    /// Its skill and its note are this Olo's.
-    Current,
-    /// Something of it is missing, or another Olo's: Update puts it.
-    Behind,
-    /// The host's helper puts its copy and its note, and none that can
-    /// is there (Olo's typing helper is off, or older than the command).
-    NeedsHelper,
-    /// A skill of this name that isn't Olo's is where it would go: left.
-    Theirs,
-    /// The host's person turned the agents' notes off there
-    /// (`~/.config/olo/agent-context.off`).
-    Off,
-}
 
 /// What a host answered [`AGENTS_THERE`], with whether Claude Code's
 /// skill is this Olo's (`claude_current`, [`skill_is_current`]): how

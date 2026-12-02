@@ -202,6 +202,13 @@ class Rig:
         entry = next(h for h in settings["rex"]["hosts"] if h["id"] == host)
         entry.setdefault("grants", {}).update(grants)
         return self.ts("ipc", self.name, json.dumps({"type": "set_settings", "settings": settings}))
+    def pane(self):
+        """Preferences' window in the session: Olo Rex Client's pane, where a host's whole page is (the app's
+        `host.manage:KEY:TAB` opens it there; the pane asks the app over its manage socket)."""
+        return next((x for x in self.windows() if x.get("app_id") == "olo.preferences"), None)
+    def pane_nodes(self):
+        p = self.pane()
+        return self.nodes(pid=p["pid"]) if p else []
     def wait(self, what, within, every=0.3):
         end = time.monotonic() + within
         while time.monotonic() < end:

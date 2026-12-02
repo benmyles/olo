@@ -32135,29 +32135,39 @@ behind, none, helper, theirs, off) is each state for pictures. A test
 asks a scratch home's own shell as each piece is put, changed and taken
 away.
 
-**The Host window: everything of Olo's on a far host, in one place**
-(2026-11-23; Ben: "we also need like a manage host button or something
-where we can manage all the services and things installed on a host in
-one place instead of only through random menus and stuff"). Opened by
-Preferences ▸ Olo Rex Client ▸ Hosts ▸ Manage Host…, Hosts ▸ Manage Host…, a click on a mark
-in the status bar, and for agents `host.manage:KEY`, or
-`host.manage:KEY:TAB` on a tab by its name (`rex`, `olo`, `files`,
-`screens`: `host::tab_named`; a page not chosen is hidden to agents) (`WinRole::Host`,
-"Host “NAME”"; one host at a time; `host` is its state, `host_panel`
-its drawing, `HubState::host_stands` what it shows).
+**The Host page: everything of Olo's on a far host, in one place**
+(2026-11-23, as a window of the app's; Ben: "we also need like a manage
+host button or something where we can manage all the services and
+things installed on a host in one place instead of only through random
+menus and stuff". Since 2026-12-02 it is the host's page in
+Preferences ▸ Olo Rex Client ▸ Hosts, beside the list, drawn there by
+the same code from what the app says: "Host management is in
+Preferences", above; where "the Host window" is said below, read that
+page). Shown by choosing the host in the pane's list, by the app's
+Hosts ▸ Manage Host…, a click on a mark in the status bar, and for
+agents `host.manage:KEY`, or `host.manage:KEY:TAB` on a tab by its name
+(`rex`, `olo`, `files`, `screens`, `tweaks`: `records::tab_named`; a
+page not chosen is hidden to agents), each of which opens Preferences
+at it (`olo-preferences rex --tab host:KEY:TAB`). One host at a time;
+the app's `host` is its state, `olo_rex_panels::host_panel` its
+drawing, `HubState::host_stands` what it shows.
 - *What it shows.* At its head the host: its icon, its name, how its
   connection stands and where it is (as the pane's Hosts writes it),
   and one button named for what it does to the host as it stands:
   Check Again (the host is asked again what it has: `RexHub::
   check_host`), Connect for one that isn't connected, Try Again for
-  one that failed. Where nothing is known, or nothing can be
-  installed, a note under the name says so ("Nothing on nas is known
-  until it’s connected."; never a guess at the cause, nor what the
-  button does: a button that needs that has the wrong name), and
-  what a connection that failed said stands in a well under that.
-  Everything under the head's row is at the window's margin, one left
-  edge (hung from the name, the note and the well made three, Opus's
-  look). Under it, what the window is for and where the account's own
+  one that failed. Under the head's row is one line, at the page's
+  margin, in every state (2026-12-02: the head is one height, the page
+  being as tall as the smallest screen has room for beside the pane's
+  list; a host that failed had its reason in a well there and a note
+  under that, 58 points more, which put the page's foot off that
+  screen). Where nothing is known, or nothing can be installed, the
+  line says so ("What’s installed on nas isn’t known until it’s
+  connected."; never a guess at the cause, nor what the button does: a
+  button that needs that has the wrong name), cut to the line; what a
+  connection that failed said is on the host's own tab, Settings,
+  under how its connection stands, with Connect: said once. Else the
+  line is what the page is for and where the account's own
   is: "Rex and Olo on this host. Your agents and repositories: Set Up
   This Host’s Account…", the link named for the menu command that opens
   the Account window, which ends its own promise line the same way
@@ -32178,9 +32188,12 @@ its drawing, `HubState::host_stands` what it shows).
   *Olo Integration*, the bridge with its desktop commands and the Token
   Pool; *Files*, the host's folders kept in step here (`olo sync`, the
   bridge's "Folders kept in step"), a list that fills the panel to its
-  frame and scrolls there (`TabView::fill_page`) with an equal 20 pt
-  inset on all four sides (measured from the scrollbar's left edge when
-  scrolled). Folders are sorted alphabetically by name so rows stay put.
+  frame and scrolls there (`TabView::fill_page`) with the same inset
+  on all four sides (measured from the scrollbar's left edge when
+  scrolled), the other tabs' own (`tabs::fill_reach` and the page's
+  `SPACING`: it was 20 pt, and the heading stepped 6 pt up and left
+  when the tab was chosen). Folders are sorted alphabetically by name
+  so rows stay put.
   Each folder is an inline header line (`[lamp]` + bold name + `·` +
   state + age, with any conflict copy count set as a clickable link that
   opens the folder in Tracker) and three aligned detail lines under it:
@@ -33670,7 +33683,7 @@ is on disk; brush is the default and, chosen, the people's accounts'
 shell, no other account's; put back, every shell, `adduser`'s line
 and `/etc/shells` are as they were.
 
-*The tab* (`apps/rex/src/host_panel.rs`, `tweaks_page`): two
+*The tab* (`crates/rex-panels/src/host_panel.rs`, `tweaks_page`): two
 sections, "Heavy work" (the six, under a caption; "Apply Suggested…"
 at the section's foot in the buttons' column, there only while
 something is short) and "Sign-in shell" (brush, which is a choice of
@@ -36752,13 +36765,14 @@ agents through the night, could not move to it.
 
 **Host management is in Preferences** (Ben, 2026-12-02: "all the host
 management etc for olo rex client should have moved under preferences
-too everything should be in there"; in three bundles, the first that
-day: how the hosts' connections stand, the ports, remote access and
-diagnostics. A host's own window, its server's, its account's and Move
-are still the app's, opened from the pane as from the Hosts menu,
-until the next two). Preferences is another program than the one that
-holds the connections, so the app says how things stand and the pane
-draws it:
+too everything should be in there"; in three bundles, the first two
+that day: how the hosts' connections stand, the ports, remote access
+and diagnostics; then a host's own page, which was the app's Host
+window, and its Rex server's, which was the Server window. A host's
+account, Add Host and Move are still the app's windows, opened from
+the host's page as from the Hosts menu, until the third). Preferences
+is another program than the one that holds the connections, so the
+app says how things stand and the pane draws it:
 
 - *The manage socket* (`apps/rex/src/manage.rs`; its words are the
   crate `olo-rex-manage`, `crates/rex-manage`, which both programs
@@ -36791,8 +36805,51 @@ draws it:
   pane's whole talk over a socket of the test's own, with a hub of one
   far host: its page said, an ask refused, an ask done and the page
   said again, nothing said twice.)
+- *A host's own pages, since protocol 2* (`Page::Host`, `Page::Server`):
+  the app keeps which host its Host page is of and how far everything
+  on it has got (`host::LIVE`, one `Shown`; root's look at the machine
+  for its Tweaks, `server::for_tweaks`), and whose Rex server is looked
+  after as root (`server::LIVE`), as it did for its windows. A client
+  says the host (`{"do":{"id":3,"what":{"show_host":{"host":KEY,
+  "tab":"screens"}}}}`, `show_server`; `host: null` lets go of it, and
+  of root's connection) and is told the page whole
+  (`{"host":{…}}`: `ui::host_page`, a `records::HostPage`: the `Shown`,
+  the hub's `HostStands`, whether its server can be looked after from
+  here, whether its screens can be looked at live, and what root found;
+  `{"server":{…}}`, a `records::Managed`), again whenever it reads
+  otherwise. What a button of the page asks is the page's own word,
+  passed on as it is (`{"do":{"id":4,"what":{"host":"check"}}}`: a
+  `HostDo`; `{"server":{"do":"again"}}`: a `ServerAsk`) and done by
+  `ui::host_do` and `ui::server_ask`, which the app's windows' buttons
+  called. The app lets go of a host's page, and of root's connection,
+  when the last connection that showed it stops (`manage::let_go`: a
+  pane closed, another section chosen, the socket gone). An app of
+  protocol 1 doesn't know the two pages' names and would drop a `show`
+  that names them, so a client asks it for the first four only until
+  its `hello` says 2 (`rex_live::known`).
+- *One drawing, two programs* (`crates/rex-panels`, `olo-rex-panels`,
+  which Olo Rex Client and Preferences both build with): `records`
+  (everything the two pages are drawn from, serde all through, so what
+  the app keeps is what it says), `host_panel` and `server_panel` (the
+  drawing, moved whole from `apps/rex/src`, over any window's view:
+  `Holds` gives the lists their rows), `parts` (lights, wells, command
+  lines; the app's `panels` gives them out under their old names).
+  Three things serde wanted: a `&'static str` field is taken as
+  borrowed from the input, which a `Deserialize` for any lifetime
+  can't give, so `tune::Value::name` is an alias (`tune::Name`) read by
+  looking the name up among the names there are (`known_name`); an
+  `Instant` is said as the wall clock's milliseconds, reckoned from one
+  pair of the two clocks read once (`records::moment`), so a page that
+  didn't change serializes the same and isn't said again; and what the
+  hub alone can say (the account, the carried settings, the sessions
+  and repositories: the third bundle's) is `#[serde(skip)]` in
+  `HostStands`. Whether this build carries a helper and a pool for a
+  host is the app's to know and is said with the page (`Carries`).
 - *The pane's side* (`preferences/src/rex_live.rs`): what the app last
-  said, kept for the pages to draw from. A page says which of the
+  said, kept for the pages to draw from (a host's page and a server as
+  `Of<T>`: nothing yet, said, or said in words this build doesn't read,
+  which is an app and a pane of different releases: the page says to
+  open both again). A page says which of the
   app's pages it draws at each drawing (`rex_live::showing`: asked of
   the app only when that changes; none while a page of settings alone
   shows), and the pane is drawn again when the app says one otherwise,
@@ -36803,12 +36860,92 @@ draws it:
   up. `OLO_PREFS_DEMO_REX` (`away`, `signin`, `paired`, `problem`;
   anything else, an ordinary day) shows made-up pages and looks for no
   app: the lints' and the pictures'. A test never speaks to a real app
-  (the made-up pages, under `cfg!(test)`).
+  (the made-up pages, under `cfg!(test)`). A far host's made-up page
+  and a server's are copies of what the app's own demo says
+  (`apps/preferences/fixtures/rex-hosts.json`, `rex-server.json`),
+  never written by hand: `tools/dev/rex-pages` starts the app's demo
+  in a test desktop, asks it over its manage socket as the pane does,
+  and writes them (again whenever a record changes shape: the pane's
+  test `the_made_up_pages_of_a_host_are_read` fails until then).
 - *The pages* (`preferences/src/rex_hosts.rs`; they were the app's
   windows Hosts and Ports, Forward Port, Remote Access and Diagnostics,
   whose commands and `olo-rex --hosts`, `--qr` and `--diagnostics` now
   open them: `open_settings("rex/hosts")`, `rex/ports`,
   `rex/remote-access`, `rex/diagnostics`).
+- *A host's whole page, on Hosts* (`rex_hosts::host_page`). The pane is
+  one size for every section, 1016 × 734 (`rex::SIZE`: the sidebar,
+  the list's 220, a 20-point gutter and the host's page at the width
+  the app's window gave it inside its insets, 568; as tall as the
+  smallest screen has room for, less two points). Beside the list:
+  the head the Host window had (the host's icon, name, light and state,
+  its address; Check Again and Update All), then tabs: **Settings**,
+  the pane's own (the name, address, Connect when Olo Rex Client
+  starts, how the connection stands with Connect or Disconnect, and
+  what its sessions may ask of this computer: what the page was before),
+  then the app's five, Rex, Olo Integration, Files, Screens and Tweaks
+  (`host_panel::render_host_panel`, given the pane's tab as its `Lead`
+  and no inset of its own), and the foot, Remove All… and Move to
+  Another Host…. This computer, a host with no address yet, and any
+  host while no app runs have the same head and the one tab
+  (`render_plain_host`), and under the head the room of a far host's
+  one line, with why there is no more to the page (nothing can be
+  installed on the computer Olo runs on; what is on a host isn't known
+  until it is connected), so going down the list moves nothing but
+  what is said. Which
+  of the host's five tabs shows is the app's to keep (`Shown::tab`);
+  that the pane's own does is the pane's (`Kept::own_tab`). What a
+  button asks is passed to the app but for what is this window's to do
+  (`rex_hosts::host_do`): the tabs, Permissions… (the Settings tab),
+  Copy, the question before a folder is forgotten, and the host's Rex
+  server. Revert is under the list's Add and Remove
+  (`Page::places_revert`): the row the other pages have along the
+  bottom was 40 points the smallest screen doesn't have beside a
+  host's page, and Defaults, which the hosts never had, is gone there.
+  In a window narrower than 1016 points the host's five tabs give way:
+  the list beside the host's settings, or over them, as before, with a
+  line saying where the rest is. `host:KEY:TAB` opens the page at a
+  tab (`olo-preferences rex --tab host:KEY:screens`; `rex`, `olo`,
+  `files`, `screens`, `tweaks`), which is what the app's own commands
+  do now: Manage Host…, a mark in the status bar, `host.manage:KEY:TAB`
+  and the agents' `host.put:…`, `host.screens:…` (`ui::open_host_with_tab`:
+  the app's record is of that host first, so what the command does
+  next is done to it whether or not Preferences comes up).
+- *A host's Rex server, as root* (`preferences/src/rex_server.rs`): a
+  dialog window of the pane's, opened from the Rex tab's Manage… and
+  Update…, and by `host:KEY:server` (the app's Manage Rex Server…) and
+  `host:KEY:server-update`. It asks the app to sign root in
+  (`show_server`), draws what it says (`server_panel`), passes its
+  buttons on, and lets go of the host when it closes. The `server` page
+  is one of the pages the pane says it shows for as long as the window
+  is open, whatever section the pane is on (`rex_live::asked_pages`):
+  the app says a page only to a connection that names it, and a window
+  that asked `show_server` alone stayed at "Asking Olo Rex Client…"
+  (2026-12-02; the made-up pages ask nobody, so neither the lint nor a
+  picture could show it: `tools/dev/rex-pane-check` did). Closing is
+  ceasing to show it, which is what the app lets go of root for. It closes when
+  the app goes, and nothing asks for it again (not of an app that
+  comes back, `rex_live::gone`; not when Preferences is brought back
+  after a reload): root is signed in to a host only when a person or an
+  agent asks, as the app's own window never came back by itself.
+  Opening Passwords and copying the log are done where the person is.
+- *The two programs together: `tools/dev/rex-pane-check`.* The lint and
+  the pictures draw the pane from made-up pages, and the app's test
+  speaks its socket with no pane: what the two do together shows only
+  with both running. The check starts the app's demo
+  (`OLO_REX_DEMO_HOSTS=states`) and the real pane (no
+  `OLO_PREFS_DEMO_REX`) in one headless test desktop and goes the whole
+  way by the widget tree, as a person would: the app's command opens
+  the pane at the host and the tab; each tab clicked shows the app's
+  page; Check Again; the Rex server's window opens, fills, changes page
+  and closes; a failed host says why once; This computer has the one
+  tab; the app ended, the server's window closes and the page says the
+  app isn't running; the app back, the page fills in by itself and the
+  server's window does not come back. It prints each step, keeps a
+  picture of each (`/var/tmp/olo-rex-pane-check`, or the folder named),
+  and ends 0 on `PASS`. About 90 s; needs `jato build -p olo-rex -p
+  olo-preferences -p app_server`. Run it after any change to the manage
+  socket, `rex_live`, or what either program does with a host's page
+  (and no `jato` command while it runs: AGENT-NOTES).
 
 **Hosts and Ports** (2026-11-22, both reviewers' design, as a window
 of the app's; the pane's Hosts and Ports sections since 2026-12-02).
@@ -36817,15 +36954,13 @@ address and permissions beside it, and under its address how its
 connection stands (`rex_hosts::connection`): a light and a state in a
 word (`host_state`: Connected, Connecting…, Waiting for your key
 agent…, Disconnected, Failed), and at the line's end Connect (a host
-that isn't connected), which is Disconnect in the same place for one
+that isn't connected; Try Again after a failure, as the button at the
+page's head is named), which is Disconnect in the same place for one
 that is, or is on its way (for this computer's own server a grey
 Disconnect: connected, and not to be changed; a grey Connect there
-said the opposite). At the foot of the host's column, level with the
-list's Add and Remove, the windows of the app's that are still its own
-(`rex_hosts::windows`: Manage Host…, Rex Server…, Account…, Move…; grey
-for this computer, and while no app runs; not in a narrow window,
-where the list is over the host's settings and the page would be
-taller than the smallest screen: the app's Hosts menu has them).
+said the opposite). (Four buttons at the foot of the host's column
+opened the app's own windows for the rest, in the first bundle; the
+host's page has it all since the second.)
 *Disconnect* (`RexHub::disconnect_host`; for agents the commands
 `host.disconnect:KEY` and `host.connect:KEY`) lets go of the host and
 keeps it: the loop that kept it connected ends (it is no longer the
@@ -37051,11 +37186,13 @@ Modes, Shared Server, Login Server and Remote Access).
 **A host's server looked after from Rex** (2026-11-23; Ben, 2026-11-22:
 "also build in rex server management to our rex client so that i can
 manage the users, services etc. of the running rex server (if i have a
-root@ key)"). The Host window's Rex server ▸ Manage… (the pane's Hosts ▸ Manage
-Host…, for a host reached over SSH as an account), Hosts ▸ Manage Rex
-Server… (the window's own host), and, for agents, the command
-`host.server:KEY`, open the Server
-window (`WinRole::Server`, "Rex Server on NAME"; one host at a time:
+root@ key)"). The host's page's Rex ▸ Manage… (for a host reached over
+SSH as an account), the app's Hosts ▸ Manage Rex Server… (the window's
+own host), and, for agents, the command `host.server:KEY`, open the
+Server window, which is Preferences' since 2026-12-02
+(`preferences/src/rex_server.rs`, drawn by
+`olo_rex_panels::server_panel` from what the app says; "Host management
+is in Preferences", above; "Rex Server on NAME"; one host at a time:
 "Manage Rex Server", not "Manage Server", since 2026-11-23: it is the
 Rex server's alone, and a host has more of Olo's than that).
 - **What a server is and what is done to one is the client crate's**
@@ -37119,7 +37256,7 @@ Rex server's alone, and a host has more of Olo's than that).
   the window comes to the front and root isn't signed in a second
   time. It isn't brought back after a reload: it would sign in as root
   with nobody having asked it to.
-- **Its drawing** (`apps/rex/src/server_panel.rs`). Three pages in a
+- **Its drawing** (`crates/rex-panels/src/server_panel.rs`). Three pages in a
   tab view. *Server*: each service in use (both, where neither is)
   under its heading and rule: a light and "Running for 2 hours  ·  3
   sessions open" (counted on by the kit's `ago::age` from when the

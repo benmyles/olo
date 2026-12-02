@@ -85,7 +85,7 @@ impl ServerMode {
 }
 
 /// A systemd unit, as `systemctl is-active` and `is-enabled` have it.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Unit {
     pub active: bool,
     pub enabled: bool,
@@ -99,14 +99,16 @@ impl Unit {
 }
 
 /// What fetches the installer there.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Fetch {
     Curl,
     Wget,
 }
 
 /// The login server's accounts file, as the account asking could see it.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum AccountsSeen {
     /// There is none (Rex's package isn't installed).
     #[default]
@@ -117,7 +119,7 @@ pub enum AccountsSeen {
 }
 
 /// What a host says of itself, asked as one account ([`PROBE`]).
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Facts {
     /// `uname -s`.
     pub os: String,
@@ -616,7 +618,8 @@ pub trait Runner {
 /// shouldn't only work with a root@ login it should also support using
 /// any provided user account e.g. fedora@ that has the ability to run
 /// commands as sudo without a password").
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum RootBy {
     /// Signed in as `root@HOST`, with keys alone (the agent's, or the one
     /// the person chose).

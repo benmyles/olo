@@ -465,6 +465,12 @@ Ein Pfad: /…, ~/… oder ein Name hier
 A picture of your own
 Ein eigenes Bild
 
+A port is a number from 1 to 65535.
+Ein Port ist eine Zahl von 1 bis 65535.
+
+A port is forwarded from a host other than this computer, through a session there: connect to one and open a session first.
+Ein Port wird von einem anderen Host als diesem Computer weitergeleitet, über eine Sitzung dort: Verbinden Sie sich zuerst mit einem und öffnen Sie eine Sitzung.
+
 A process needs at least one core.
 Ein Prozess braucht mindestens einen Kern.
 
@@ -498,8 +504,8 @@ Ein Skript von {} ist fehlgeschlagen (Code {}).
 A setting comes before any [repository].
 Eine Einstellung steht vor jedem [Repository].
 
-A small program of Olo’s, put on each host by Olo Rex Client, sends what you type there in order and at once. A host’s own window says whether it has it.
-Ein kleines Programm von Olo, das Olo Rex Client auf jeden Host bringt, sendet dort, was Sie tippen, in der richtigen Reihenfolge und sofort. Das Fenster des Hosts zeigt, ob er es hat.
+A small program of Olo’s, put on each host by Olo Rex Client, sends what you type there in order and at once. A host’s page in Hosts says whether it has it.
+Ein kleines Programm von Olo, das Olo Rex Client auf jeden Host bringt, sendet dort, was Sie tippen, in der richtigen Reihenfolge und sofort. Die Seite des Hosts unter „Hosts“ zeigt, ob er es hat.
 
 A synced account’s sign-in moves to {}: its Token Pool keeps and renews it from then on, and this computer’s stops using it, because a sign-in can be renewed by one pool only. To use an account here again, sign in here again.
 Die Anmeldung eines synchronisierten Kontos zieht auf {} um: Dessen Token Pool hält und erneuert sie von da an, und der dieses Computers nutzt sie nicht mehr, weil nur ein Pool eine Anmeldung erneuern kann. Um ein Konto hier wieder zu nutzen, melde dich hier erneut an.
@@ -1447,6 +1453,9 @@ Abfragen
 Asking GitHub for Olo's releases…
 GitHub wird nach Olo-Versionen gefragt …
 
+Asking Olo Rex Client…
+Olo Rex Client wird gefragt …
+
 Asking Passwords…
 Passwords wird gefragt …
 
@@ -2365,6 +2374,9 @@ Wählen Sie einen Schlüssel, den root dort akzeptiert. Falls keiner funktionier
 Choose a network to join it.
 Wählen Sie ein Netzwerk, um ihm beizutreten.
 
+Choose a port to open it, or a forward to stop or keep it.
+Wählen Sie einen Port, um ihn zu öffnen, oder eine Weiterleitung, um sie zu stoppen oder zu behalten.
+
 Choose a setting, then play the original or its sound: switching goes on from the same place.
 Wählen Sie eine Einstellung und spielen Sie dann das Original oder ihren Klang ab: Beim Umschalten geht es an derselben Stelle weiter.
 
@@ -3106,6 +3118,9 @@ Couldn’t download {}
 Couldn’t fetch the file “{}”. {}
 Die Datei „{}“ konnte nicht geholt werden. {}
 
+Couldn’t forward the port
+Der Port konnte nicht weitergeleitet werden
+
 Couldn’t get a sign-in link: {}.
 Anmeldelink konnte nicht abgerufen werden: {}.
 
@@ -3135,6 +3150,9 @@ Der Schlüssel konnte nicht erstellt werden: {}
 
 Couldn’t make this vault in 1Password, so its items weren’t sent either. {}
 Dieser Tresor konnte in 1Password nicht angelegt werden, daher wurden auch seine Einträge nicht gesendet. {}
+
+Couldn’t open that
+Das konnte nicht geöffnet werden
 
 Couldn’t open the file.
 Die Datei konnte nicht geöffnet werden.
@@ -3600,6 +3618,9 @@ Taupunktabstand {}
 
 Dew point {}
 Taupunkt {}
+
+Diagnostics
+Diagnose
 
 Diagnostics…
 Diagnose …
@@ -4899,6 +4920,9 @@ Vorwärts
 Forward Port
 Port weiterleiten
 
+Forward a Port
+Port weiterleiten
+
 Forwarded
 Weitergeleitet
 
@@ -5448,6 +5472,9 @@ Hosts und Ports
 Hosts and Ports…
 Hosts und Ports …
 
+Hosts:
+Hosts:
+
 Hotspot
 Hotspot
 
@@ -5811,6 +5838,9 @@ Wird installiert …
 Install…
 Installieren …
 
+Instance:
+Instanz:
+
 Integrated GPU (VA-API)
 Integrierte GPU (VA-API)
 
@@ -5889,6 +5919,12 @@ Es enthält kein [Repository].
 It has the active window: never lowered while it does.
 Es hat das aktive Fenster: Wird nie gedrosselt, solange es das hat.
 
+It holds the connections to your hosts. Open it to connect to them.
+Es hält die Verbindungen zu Ihren Hosts. Öffnen Sie es, um sich mit ihnen zu verbinden.
+
+It holds the connections to your hosts. Open it to see the ports forwarded here, and to forward one.
+Es hält die Verbindungen zu Ihren Hosts. Öffnen Sie es, um die hierher weitergeleiteten Ports zu sehen und einen weiterzuleiten.
+
 It isn't a WireGuard configuration: {}.
 Das ist keine WireGuard-Konfiguration: {}.
 
@@ -5903,6 +5939,9 @@ Es braucht mindestens drei Handflächen und drei Finger unter den Berührungen, 
 
 It plays at a quarter of full volume, whatever yours is set to, and not while the sound is muted.
 Er spielt mit einem Viertel der vollen Lautstärke, egal wie Ihre eingestellt ist, und nicht, solange der Ton stumm ist.
+
+It runs this computer’s Rex server. Open it to let your other devices reach these sessions.
+Es betreibt den Rex-Server dieses Computers. Öffnen Sie es, damit Ihre anderen Geräte diese Sitzungen erreichen können.
 
 It starts when {} starts.
 Es startet, wenn {} startet.
@@ -6176,6 +6215,9 @@ Behalten, bis angetippt
 Keep up to:
 Bis zu behalten:
 
+Keep when Olo Rex Client restarts
+Behalten, wenn Olo Rex Client neu startet
+
 Keep windows' graphics memory out of swap
 Grafikspeicher der Fenster nicht auslagern
 
@@ -6292,6 +6334,9 @@ Art
 
 Kind:
 Art:
+
+Kitty images:
+Kitty-Bilder:
 
 Knots
 Knoten
@@ -6575,6 +6620,9 @@ Listenansicht
 List:
 Liste:
 
+Listeners:
+Listener:
+
 Listening
 Zuhören
 
@@ -6790,6 +6838,9 @@ Maschine:
 
 Made a new {} key.
 Ein neuer {}-Schlüssel wurde erstellt.
+
+Made by
+Erstellt von
 
 Made here now, and in 1Password ({}) at the next sync, once you’ve reviewed it.
 Hier sofort angelegt, in 1Password ({}) bei der nächsten Synchronisierung, nachdem Sie es geprüft haben.
@@ -7349,6 +7400,9 @@ Nach {} umgezogen, dessen Token Pool diese Anmeldung jetzt hält. Um das Konto a
 Moved “{}” to the Archive.
 „{}“ ins Archiv verschoben.
 
+Move…
+Umziehen …
+
 Moving {} to the Trash
 {} wird in den Papierkorb gelegt
 
@@ -7810,6 +7864,12 @@ Hier werden keine Ordner von {} abgeglichen. Ein Agent dort gleicht einen ab mit
 
 No git there
 Kein git dort
+
+No host with a session
+Kein Host mit einer Sitzung
+
+No host “{}”
+Kein Host „{}“
 
 No key yet.
 Noch kein Schlüssel.
@@ -8291,6 +8351,9 @@ Nichts wurde gelöscht
 Nothing was synced to {}.
 Nichts wurde mit {} synchronisiert.
 
+Nothing was written in that time.
+In dieser Zeit wurde nichts geschrieben.
+
 Notification
 Mitteilung
 
@@ -8435,14 +8498,38 @@ Olo Rex Client-Einstellungen …
 Olo Rex Client adds these entries to {} as {}:
 Olo Rex Client fügt diese Einträge als {1} zu {0} hinzu:
 
+Olo Rex Client and Its Server
+Olo Rex Client und sein Server
+
+Olo Rex Client and Preferences are of different releases. Quit both and open them again.
+Olo Rex Client und Einstellungen stammen aus verschiedenen Versionen. Beenden Sie beide und öffnen Sie sie erneut.
+
+Olo Rex Client and Preferences are of different releases: open both again
+Olo Rex Client und Einstellungen stammen aus verschiedenen Versionen: beide neu öffnen
+
 Olo Rex Client changes {} as {}:
 Olo Rex Client ändert {} als {}:
+
+Olo Rex Client connects to a host once it has an address.
+Olo Rex Client verbindet sich mit einem Host, sobald er eine Adresse hat.
+
+Olo Rex Client has no such window for this host.
+Olo Rex Client hat für diesen Host kein solches Fenster.
+
+Olo Rex Client isn’t running
+Olo Rex Client läuft nicht
+
+Olo Rex Client isn’t running. It looks after the host’s Rex server: open it, then open this again.
+Olo Rex Client läuft nicht. Es kümmert sich um den Rex-Server des Hosts: Öffnen Sie es und danach dieses Fenster erneut.
 
 Olo Rex Client knows no host reached over SSH. Add one in Olo Rex Client, or in Preferences ▸ Olo Rex Client.
 Olo Rex Client kennt keinen Host über SSH. Fügen Sie einen in Olo Rex Client oder unter Einstellungen ▸ Olo Rex Client hinzu.
 
 Olo Rex Client needs an address to connect.
 Olo Rex Client benötigt eine Adresse zum Verbinden.
+
+Olo Rex Client picks a free port on this computer. A forward that is kept is set up again whenever its host reconnects.
+Olo Rex Client wählt einen freien Port auf diesem Computer. Eine behaltene Weiterleitung wird wieder eingerichtet, sobald sich ihr Host erneut verbindet.
 
 Olo Rex Client picks a free port on this computer; the Ports list shows it.
 Olo Rex Client wählt einen freien Port auf diesem Computer; die Ports-Liste zeigt ihn an.
@@ -8500,6 +8587,9 @@ Olo sucht stündlich nach einer neueren Version.
 
 Olo looks for a newer release two minutes after it starts, then every hour.
 Olo sucht zwei Minuten nach dem Start nach einer neueren Version, danach stündlich.
+
+Olo runs on this computer: there is nothing to install on it.
+Olo läuft auf diesem Computer: Darauf muss nichts installiert werden.
 
 Olo saying its name
 Olo sagt seinen Namen
@@ -8771,6 +8861,9 @@ Olo Doctor öffnen
 Open Olo Doctor…
 Olo Doctor öffnen …
 
+Open Olo Rex Client
+Olo Rex Client öffnen
+
 Open Olo Rex Client Preferences
 Olo Rex Client-Einstellungen öffnen
 
@@ -8840,6 +8933,9 @@ Im Terminal öffnen
 Open in Tracker
 In Tracker öffnen
 
+Open it to see what it and this computer’s Rex server are.
+Öffnen Sie es, um zu sehen, was es und der Rex-Server dieses Computers sind.
+
 Open kache's Log
 Protokoll von kache öffnen
 
@@ -8848,6 +8944,9 @@ Links auf diesem Computer öffnen
 
 Open my.telegram.org
 my.telegram.org öffnen
+
+Open the sign-in page on this computer, or scan the code with your phone. After you sign in, this page shows the pairing code.
+Öffnen Sie die Anmeldeseite auf diesem Computer oder scannen Sie den Code mit Ihrem Telefon. Nach der Anmeldung zeigt diese Seite den Kopplungscode.
 
 Open the website
 Website öffnen
@@ -8989,6 +9088,9 @@ Seite {} von {}
 
 Pair
 Koppeln
+
+Pair a Device
+Gerät koppeln
 
 Pair a Receiver…
 Empfänger koppeln …
@@ -9604,6 +9706,9 @@ Prozess {} wurde beendet
 Process {} · {}
 Prozess {} · {}
 
+Process:
+Prozess:
+
 Processed
 Verarbeitet
 
@@ -10063,6 +10168,9 @@ Erinnert Sie an Ihre Aufgaben.
 Remote
 Entfernt
 
+Remote Access
+Fernzugriff
+
 Remote Access…
 Fernzugriff …
 
@@ -10435,6 +10543,9 @@ Rex-Server
 Rex Server on {}
 Rex-Server auf {}
 
+Rex Server…
+Rex-Server …
+
 Rex and Olo on this host.
 Rex und Olo auf diesem Host.
 
@@ -10595,6 +10706,9 @@ SSH-Authentifizierung
 SSH Key
 SSH-Schlüssel
 
+SSH agent:
+SSH-Agent:
+
 SSH allows ten sessions on a connection by default; each pane uses one.
 SSH erlaubt standardmäßig zehn Sitzungen pro Verbindung; jeder Bereich nutzt eine.
 
@@ -10708,6 +10822,9 @@ Ordner untersuchen
 
 Scan a Folder…
 Ordner untersuchen …
+
+Scan the code with Rex on your phone, or use this address in Rex on another computer:
+Scannen Sie den Code mit Rex auf Ihrem Telefon oder verwenden Sie diese Adresse in Rex auf einem anderen Computer:
 
 Scanning…
 Wird durchsucht …
@@ -10994,6 +11111,9 @@ Sitzungen dort laufen weiter.
 
 Sessions used in
 Sitzungen genutzt in
+
+Sessions:
+Sitzungen:
 
 Set
 Festlegen
@@ -11348,6 +11468,9 @@ Im Terminal erneut anmelden …
 
 Sign In Again…
 Erneut anmelden …
+
+Sign In to Tailscale
+Bei Tailscale anmelden
 
 Sign In to Tailscale…
 Bei Tailscale anmelden …
@@ -12212,6 +12335,9 @@ Text:
 That file isn’t a key Passwords can import: {}
 Diese Datei ist kein Schlüssel, den Passwords importieren kann: {}
 
+That host has no session to forward through. Connect to it and open a session first.
+Dieser Host hat keine Sitzung, über die weitergeleitet werden kann. Verbinden Sie sich zuerst mit ihm und öffnen Sie eine Sitzung.
+
 That isn't a telephone number or an address.
 Das ist keine Telefonnummer und keine Adresse.
 
@@ -12703,6 +12829,9 @@ Das Programm in diesem Bereich fragt nach einem Passwort.
 
 The repository has a worktree called {} already.
 Das Repository hat bereits einen Worktree namens {}.
+
+The rest of this host’s page (its Rex server, Olo’s integration, its files, screens and tweaks) shows in a wider window.
+Der Rest der Seite dieses Hosts (sein Rex-Server, die Olo-Integration, seine Dateien, Bildschirme und Feineinstellungen) erscheint in einem breiteren Fenster.
 
 The right edge
 Der rechte Rand
@@ -13490,6 +13619,9 @@ Automatisch genehmigen für „{}“ einschalten?\n\nEin anderes Programm hat da
 Turn on for a laptop usually plugged in.
 Für überwiegend am Netz genutzte Laptops aktivieren.
 
+Turn on remote access, then scan the code with Rex on your phone.
+Schalten Sie den Fernzugriff ein und scannen Sie dann den Code mit Rex auf Ihrem Telefon.
+
 Turn the display off after:
 Bildschirm ausschalten nach:
 
@@ -13942,6 +14074,9 @@ Usual round trip
 
 VPN
 VPN
+
+VT engine:
+VT-Engine:
 
 Validate Fully…
 Vollständig prüfen …
@@ -14722,6 +14857,9 @@ Ihr Benutzerordner
 
 Your home folder is backed up every hour, leaving out what can be downloaded or built again. Once it’s set up, you can change any of it.
 Ihr Benutzerordner wird stündlich gesichert, ohne das, was sich erneut laden oder erstellen lässt. Sobald es eingerichtet ist, können Sie davon ändern, was Sie wollen.
+
+Your key agent is asking you about this sign-in.
+Ihr Schlüsselagent fragt Sie zu dieser Anmeldung.
 
 Your messages, your contacts and the one-time codes texted to you, on this computer: over Bluetooth, with nothing between and nothing else to install.
 Ihre Nachrichten, Ihre Kontakte und die Ihnen per SMS gesendeten Einmalcodes auf diesem Computer: über Bluetooth, ohne Umweg und ohne weitere Installation.
@@ -16843,6 +16981,9 @@ Im Papierkorb geblieben: {}.
 {} will hold:
 {} wird enthalten:
 
+{} will stop keeping “{}” in step. Both copies stay where they are.
+{} hält „{}“ nicht mehr synchron. Beide Kopien bleiben, wo sie sind.
+
 {} words a minute · {}% right
 {} Wörter pro Minute · {} % richtig
 
@@ -17360,120 +17501,3 @@ other: „{}“ und {n} weitere Programme laufen noch in diesem Fenster. Trotzde
 
 ⌘ Command (the Super key)
 ⌘ Befehl (Super-Taste)
-
-Olo Rex Client isn’t running
-Olo Rex Client läuft nicht
-
-Open Olo Rex Client
-Olo Rex Client öffnen
-
-It holds the connections to your hosts. Open it to see the ports forwarded here, and to forward one.
-Es hält die Verbindungen zu Ihren Hosts. Öffnen Sie es, um die hierher weitergeleiteten Ports zu sehen und einen weiterzuleiten.
-
-It runs this computer’s Rex server. Open it to let your other devices reach these sessions.
-Es betreibt den Rex-Server dieses Computers. Öffnen Sie es, damit Ihre anderen Geräte diese Sitzungen erreichen können.
-
-Open it to see what it and this computer’s Rex server are.
-Öffnen Sie es, um zu sehen, was es und der Rex-Server dieses Computers sind.
-
-Olo Rex Client connects to a host once it has an address.
-Olo Rex Client verbindet sich mit einem Host, sobald er eine Adresse hat.
-
-It holds the connections to your hosts. Open it to connect to them.
-Es hält die Verbindungen zu Ihren Hosts. Öffnen Sie es, um sich mit ihnen zu verbinden.
-
-Rex Server…
-Rex-Server …
-
-Move…
-Umziehen …
-
-Made by
-Erstellt von
-
-Keep when Olo Rex Client restarts
-Behalten, wenn Olo Rex Client neu startet
-
-Choose a port to open it, or a forward to stop or keep it.
-Wählen Sie einen Port, um ihn zu öffnen, oder eine Weiterleitung, um sie zu stoppen oder zu behalten.
-
-Forward a Port
-Port weiterleiten
-
-No host with a session
-Kein Host mit einer Sitzung
-
-Olo Rex Client picks a free port on this computer. A forward that is kept is set up again whenever its host reconnects.
-Olo Rex Client wählt einen freien Port auf diesem Computer. Eine behaltene Weiterleitung wird wieder eingerichtet, sobald sich ihr Host erneut verbindet.
-
-A port is forwarded from a host other than this computer, through a session there: connect to one and open a session first.
-Ein Port wird von einem anderen Host als diesem Computer weitergeleitet, über eine Sitzung dort: Verbinden Sie sich zuerst mit einem und öffnen Sie eine Sitzung.
-
-Pair a Device
-Gerät koppeln
-
-Sign In to Tailscale
-Bei Tailscale anmelden
-
-Turn on remote access, then scan the code with Rex on your phone.
-Schalten Sie den Fernzugriff ein und scannen Sie dann den Code mit Rex auf Ihrem Telefon.
-
-Open the sign-in page on this computer, or scan the code with your phone. After you sign in, this page shows the pairing code.
-Öffnen Sie die Anmeldeseite auf diesem Computer oder scannen Sie den Code mit Ihrem Telefon. Nach der Anmeldung zeigt diese Seite den Kopplungscode.
-
-Scan the code with Rex on your phone, or use this address in Rex on another computer:
-Scannen Sie den Code mit Rex auf Ihrem Telefon oder verwenden Sie diese Adresse in Rex auf einem anderen Computer:
-
-Olo Rex Client and Its Server
-Olo Rex Client und sein Server
-
-Remote Access
-Fernzugriff
-
-Diagnostics
-Diagnose
-
-No host “{}”
-Kein Host „{}“
-
-Couldn’t forward the port
-Der Port konnte nicht weitergeleitet werden
-
-A port is a number from 1 to 65535.
-Ein Port ist eine Zahl von 1 bis 65535.
-
-That host has no session to forward through. Connect to it and open a session first.
-Dieser Host hat keine Sitzung, über die weitergeleitet werden kann. Verbinden Sie sich zuerst mit ihm und öffnen Sie eine Sitzung.
-
-Couldn’t open that
-Das konnte nicht geöffnet werden
-
-Olo Rex Client has no such window for this host.
-Olo Rex Client hat für diesen Host kein solches Fenster.
-
-Your key agent is asking you about this sign-in.
-Ihr Schlüsselagent fragt Sie zu dieser Anmeldung.
-
-Process:
-Prozess:
-
-Instance:
-Instanz:
-
-Sessions:
-Sitzungen:
-
-Hosts:
-Hosts:
-
-Listeners:
-Listener:
-
-SSH agent:
-SSH-Agent:
-
-VT engine:
-VT-Engine:
-
-Kitty images:
-Kitty-Bilder:

@@ -1,0 +1,188 @@
+#!/usr/bin/python3
+"""The made-up pages of a far host that Preferences' Olo Rex Client pane
+shows in its layout lint and its pictures, written from what Olo Rex
+Client itself says.
+
+    tools/dev/rex-pages            # writes apps/preferences/fixtures/rex-hosts.json and rex-server.json
+    tools/dev/rex-pages --check    # exit 1 (and a diff's first lines) where they'd be written otherwise
+
+A host's page in the pane is drawn from records the app says over its
+manage socket (crates/rex-manage; the records are crates/rex-panels').
+A lint or a picture has no app to ask, so the pane keeps a copy of what
+the app's own demo says of its made-up hosts (`OLO_REX_DEMO=1`,
+`OLO_REX_DEMO_HOSTS=states`: dev-box connected, with a little of
+everything; build connecting; nas disconnected; staging failed), and of
+dev-box's Rex server as root finds it. This starts the app's demo in a
+headless test desktop, asks it for each page the way the pane does, and
+writes down what it says: the copies are the app's words, never written
+by hand.
+
+Run it again when a record changes shape (Preferences' test
+`the_made_up_pages_of_a_host_are_read` fails then), or the demo's hosts
+change. Needs the dev builds: jato build -p olo-rex -p app_server.
+
+Nothing of the person's is touched: the test desktop has a home, a Rex
+server socket and a manage socket of its own (`tsession`).
+"""
+import json, os, shutil, socket, subprocess, sys, time
+
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+TSESSION = os.path.join(REPO, "tools/dev/tsession")
+OUT = os.path.join(REPO, "apps/preferences/fixtures")
+# (Where `tsession` keeps each test desktop's folder.)
+BASE = "/var/tmp/olo-dev"
+# The demo's far hosts, and the tab each page is asked at. (dev-box at
+# Tweaks, so that what root found of the machine is in its page: the
+# pane's Tweaks tab draws from it. Written down at its first tab.)
+HOSTS = [("dev-box", "tweaks"), ("build", None), ("nas", None), ("staging", None)]
+# The moment the copies say they were made at. The demo's times are so
+# long before now (a folder in step 90 seconds ago, a server looked at
+# just now): written as they are, the files would differ at every run,
+# and a page drawn from them a week on would say "a week ago". So every
+# time is written as if the app had been asked at this moment, and the
+# pane reads them as if it were now (`rex_live::MADE_UP_AT`, the same
+# number; the times are the records' `SystemTime`s, in seconds, and the
+# moment root last looked at a host, `read`, in milliseconds).
+MADE_UP_AT = 1_790_000_000
+
+
+def ts(*args, env=None):
+    e = dict(os.environ)
+    for k in ("WAYLAND_DISPLAY", "OLO_SOCKET", "OLO_SESSION", "OLO_SESSION_PID", "OLO_REAL_SESSION"):
+        e.pop(k, None)
+    e.update(env or {})
+    return subprocess.run(["/usr/bin/python3", TSESSION, *args], capture_output=True, text=True, env=e)
+
+
+def session_dir(name):
+    return os.path.join(BASE, name)
+
+
+class Asked:
+    """The manage socket, a line of JSON each way."""
+
+    def __init__(self, path):
+        self.s = socket.socket(socket.AF_UNIX)
+        self.s.settimeout(20)
+        self.s.connect(path)
+        self.f = self.s.makefile()
+        self.id = 0
+
+    def say(self, what):
+        self.s.sendall((json.dumps(what) + "\n").encode())
+
+    def do(self, what):
+        self.id += 1
+        self.say({"do": {"id": self.id, "what": what}})
+
+    def until(self, wanted, within=20):
+        """The first thing said that `wanted` takes (it returns what to keep)."""
+        end = time.monotonic() + within
+        while time.monotonic() < end:
+            line = self.f.readline()
+            if not line:
+                raise SystemExit("rex-pages: Olo Rex Client closed its manage socket")
+            got = wanted(json.loads(line))
+            if got is not None:
+                return got
+        raise SystemExit("rex-pages: Olo Rex Client didn't say the page within %d s" % within)
+
+
+def pages():
+    name = "rexpages%d" % (os.getpid() % 100000)
+    r = ts("start", name, "1280x800", "--light", "--scale", "1", "--owner", str(os.getpid()))
+    if r.returncode:
+        raise SystemExit("rex-pages: tsession start: " + (r.stderr or r.stdout).strip()[-400:])
+    try:
+        d = session_dir(name)
+        env = json.load(open(os.path.join(d, "env.json")))
+        sock = env.get("OLO_REX_MANAGE_SOCK")
+        if not sock:
+            raise SystemExit("rex-pages: the test desktop has no manage socket of its own (tsession's OLO_REX_MANAGE_SOCK)")
+        ts("run", name, "OLO_REX_DEMO=1", "OLO_REX_DEMO_HOSTS=states", "REX_SERVER_SOCKET=" + os.path.join(d, "rex-demo.sock"), "olo-rex")
+        end = time.monotonic() + 60
+        while not os.path.exists(sock):
+            if time.monotonic() > end:
+                raise SystemExit("rex-pages: Olo Rex Client's demo didn't come up in 60 s (its log: %s/olo-rex.log)" % d)
+            time.sleep(0.1)
+        a = Asked(sock)
+        hello = a.until(lambda said: said.get("hello"))
+        if hello.get("protocol", 0) < 2:
+            raise SystemExit("rex-pages: this olo-rex is from before a host's own pages (protocol %s): build it again" % hello.get("protocol"))
+        a.say({"show": ["hosts", "host", "server"]})
+        hosts = {}
+        for key, tab in HOSTS:
+            a.do({"show_host": {"host": key, "tab": tab}})
+
+            def its(said, key=key, tab=tab):
+                page = said.get("host") if isinstance(said, dict) else None
+                if not page or page["shown"]["key"] != key:
+                    return None
+                # (Its settings as root found them, once it has been asked.)
+                if tab == "tweaks" and not (page.get("tweaks") or {}).get("server"):
+                    return None
+                return page
+
+            page = a.until(its)
+            page["shown"]["tab"] = 0
+            hosts[key] = page
+        a.do({"show_host": {"host": None, "tab": None}})
+        a.do({"show_server": {"host": "dev-box", "update": False}})
+        server = a.until(lambda said: (said.get("server") or None) if isinstance(said, dict) and (said.get("server") or {}).get("server") else None)
+        a.do({"show_server": {"host": None, "update": False}})
+        return hosts, server
+    finally:
+        ts("stop", name)
+        # (Its folder too: the test desktop was this run's own.)
+        shutil.rmtree(session_dir(name), ignore_errors=True)
+
+
+def as_of(said, since):
+    """`said` with every time in it moved back by `since` seconds."""
+    if isinstance(said, dict):
+        out = {}
+        for key, value in said.items():
+            whole = isinstance(value, int) and not isinstance(value, bool)
+            if key == "secs_since_epoch" and whole:
+                out[key] = value - since
+            elif key == "nanos_since_epoch" and whole:
+                out[key] = 0
+            elif key == "read" and whole:
+                out[key] = (value // 1000 - since) * 1000
+            else:
+                out[key] = as_of(value, since)
+        return out
+    if isinstance(said, list):
+        return [as_of(value, since) for value in said]
+    return said
+
+
+def main():
+    check = "--check" in sys.argv[1:]
+    hosts, server = pages()
+    since = int(time.time()) - MADE_UP_AT
+    hosts, server = as_of(hosts, since), as_of(server, since)
+    changed = False
+    for name, what in (("rex-hosts.json", hosts), ("rex-server.json", server)):
+        path = os.path.join(OUT, name)
+        text = json.dumps(what, indent=1, ensure_ascii=False) + "\n"
+        try:
+            was = open(path).read()
+        except OSError:
+            was = ""
+        if was == text:
+            continue
+        changed = True
+        if check:
+            print("rex-pages: %s isn't what the app says now" % path)
+        else:
+            os.makedirs(OUT, exist_ok=True)
+            open(path, "w").write(text)
+            print("rex-pages: wrote %s (%d bytes)" % (path, len(text)))
+    if not changed:
+        print("rex-pages: the pages are what the app says")
+    sys.exit(1 if check and changed else 0)
+
+
+if __name__ == "__main__":
+    main()

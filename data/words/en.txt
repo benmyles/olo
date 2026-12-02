@@ -170,7 +170,7 @@ A row of dots
 A script of {} failed (code {}).
 A setting comes before any [repository].
 A shell, in its folder
-A small program of Olo’s, put on each host by Olo Rex Client, sends what you type there in order and at once. A host’s own window says whether it has it.
+A small program of Olo’s, put on each host by Olo Rex Client, sends what you type there in order and at once. A host’s page in Hosts says whether it has it.
 A synced account’s sign-in moves to {}: its Token Pool keeps and renews it from then on, and this computer’s stops using it, because a sign-in can be renewed by one pool only. To use an account here again, sign in here again.
 A terminal job that stays busy for a minute or more is lowered too. Turning this off puts back batch scheduling and idle I/O; the nice value stays until the program ends.
 A thick line
@@ -498,6 +498,7 @@ Asked by “{}”.
 Asked now:
 Asking
 Asking GitHub for Olo's releases…
+Asking Olo Rex Client…
 Asking Passwords…
 Asking Telegram…
 Asking how Rex is set up there
@@ -2842,6 +2843,7 @@ Nothing to undo
 Nothing was changed on {}.
 Nothing was cleared
 Nothing was synced to {}.
+Nothing was written in that time.
 Notification
 Notification Preferences…
 Notification Settings…
@@ -2891,10 +2893,13 @@ Olo Rex Client Preferences…
 Olo Rex Client Settings…
 Olo Rex Client adds these entries to {} as {}:
 Olo Rex Client and Its Server
+Olo Rex Client and Preferences are of different releases. Quit both and open them again.
+Olo Rex Client and Preferences are of different releases: open both again
 Olo Rex Client changes {} as {}:
 Olo Rex Client connects to a host once it has an address.
 Olo Rex Client has no such window for this host.
 Olo Rex Client isn’t running
+Olo Rex Client isn’t running. It looks after the host’s Rex server: open it, then open this again.
 Olo Rex Client knows no host reached over SSH. Add one in Olo Rex Client, or in Preferences ▸ Olo Rex Client.
 Olo Rex Client needs an address to connect.
 Olo Rex Client picks a free port on this computer. A forward that is kept is set up again whenever its host reconnects.
@@ -2917,6 +2922,7 @@ Olo left “{}” and {} more as they are: remove Olo’s part if you don’t wa
 Olo left “{}” as it is: remove Olo’s part if you don’t want it.
 Olo looks for a newer release every hour.
 Olo looks for a newer release two minutes after it starts, then every hour.
+Olo runs on this computer: there is nothing to install on it.
 Olo saying its name
 Olo's Choice
 Olo's boot splash
@@ -4357,6 +4363,7 @@ The processor
 The processor (OpenH264)
 The program in this pane is asking for a password.
 The repository has a worktree called {} already.
+The rest of this host’s page (its Rex server, Olo’s integration, its files, screens and tweaks) shows in a wider window.
 The right edge
 The screen
 The server answered {}{}.
@@ -5759,6 +5766,7 @@ your own picture
 {} was turned on.
 {} whole{}, and {} a word at a time
 {} will hold:
+{} will stop keeping “{}” in step. Both copies stay where they are.
 {} with {} made again on {}.
 {} words a minute · {}% right
 {} {}, {} there

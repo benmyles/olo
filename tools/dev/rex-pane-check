@@ -1,0 +1,295 @@
+#!/usr/bin/python3
+"""A host's page in Preferences, the whole way, live: Olo Rex Client's demo
+and its pane in Preferences in one headless test desktop, speaking over
+that desktop's own manage socket (crates/rex-manage).
+
+    tools/dev/rex-pane-check [OUT]     # pictures and the review in OUT (/var/tmp/olo-rex-pane-check)
+
+The pane's layout lint and its pictures draw from made-up pages
+(`OLO_PREFS_DEMO_REX`, apps/preferences/fixtures) and ask nobody, and the
+app's own test of its socket has no pane: what the two programs do
+together shows only here. (It is how the Rex server's window was found
+standing at "Asking Olo Rex Client…": the pane never asked for the page.)
+Run it when the pane's Hosts, `rex_live`, the manage socket or the app's
+side of it change. Needs the dev builds: jato build -p olo-rex
+-p olo-preferences -p app_server. About a minute.
+
+  1. the app's own command (Manage Host…, at a tab) opens Preferences at
+     that host's page and tab;
+  2. a tab of the page clicked in the pane: the app is asked, and the
+     page it says shows;
+  3. Check Again: asked of the app;
+  4. the pane's own tab (Settings): the host's settings, with how its
+     connection stands;
+  5. Rex ▸ Manage…: the server's window, Preferences' own, drawn from
+     what the app says; its pages; closed by its close box, it goes;
+  6. another host chosen in the list: its page (one that failed: its
+     reason on its Settings tab, once); This computer: Settings alone;
+  7. the app ended with the server's window open: the page says so and
+     the window closes; started again: the page fills in by itself and
+     the server's window is not brought back.
+
+Nothing of the person's is touched: the test desktop has a home, a Rex
+server socket and a manage socket of its own (`tsession`). Exit 1 where
+a check fails ("FAIL" lines say which).
+"""
+import json
+import os
+import signal
+import socket
+import subprocess
+import sys
+import time
+
+ROOT = "/home/ben/src/olo"
+TS = ["/usr/bin/python3", f"{ROOT}/tools/dev/tsession"]
+out = sys.argv[1] if len(sys.argv) > 1 else "/var/tmp/olo-rex-pane-check"
+os.makedirs(out, exist_ok=True)
+NAME = "rexpane%d" % (os.getpid() % 100000)
+
+settings = os.path.join(out, "settings.json")
+json.dump({"rex": {"hosts": [
+    {"id": "dev-box", "label": "dev-box", "endpoint": "ssh://you@dev-box.example", "connect_at_start": True},
+    {"id": "build", "label": "build", "endpoint": "ssh://you@build.example", "connect_at_start": True},
+    {"id": "nas", "label": "nas", "endpoint": "nas.ts.net"},
+    {"id": "staging", "label": "staging", "endpoint": "ssh://deploy@staging.example:2222"},
+]}}, open(settings, "w"))
+
+
+def ts(*a, env=None):
+    e = dict(os.environ)
+    for k in ("WAYLAND_DISPLAY", "OLO_SOCKET", "OLO_SESSION", "OLO_SESSION_PID", "OLO_REAL_SESSION"):
+        e.pop(k, None)
+    e.update(env or {})
+    return subprocess.run([*TS, *a], capture_output=True, text=True, env=e, timeout=120).stdout
+
+
+def windows():
+    try:
+        return json.loads(ts("ipc", NAME, '{"type":"list_windows"}') or "{}").get("windows", [])
+    except ValueError:
+        return []
+
+
+def win(app_id):
+    return next((w for w in windows() if w.get("app_id") == app_id), None)
+
+
+def nodes(pid):
+    s = socket.socket(socket.AF_UNIX)
+    s.settimeout(4)
+    try:
+        s.connect(f"/run/user/{os.getuid()}/olo-menus-{pid}.sock")
+        s.sendall(b'{"tree":true}\n')
+        t = json.loads(s.makefile().readline() or "[]")
+    except (OSError, ValueError):
+        return []
+    finally:
+        s.close()
+    found = []
+
+    def walk(v):
+        if isinstance(v, dict):
+            if "role" in v:
+                found.append(v)
+            for x in v.values():
+                walk(x)
+        elif isinstance(v, list):
+            for x in v:
+                walk(x)
+    walk(t)
+    return found
+
+
+def wait(what, within=20, every=0.3):
+    end = time.monotonic() + within
+    while time.monotonic() < end:
+        got = what()
+        if got:
+            return got
+        time.sleep(every)
+    return None
+
+
+ok = True
+
+
+def check(what, passed, shown=""):
+    global ok
+    ok = ok and bool(passed)
+    print(("ok   " if passed else "FAIL ") + what + (": " + repr(shown)[:300] if shown != "" else ""), flush=True)
+
+
+def names(pid, role=None):
+    return [str(n.get("name") or "") for n in nodes(pid) if role is None or n.get("role") == role]
+
+
+def shot(pane, name):
+    f = pane.get("frame") or pane
+    x, y, w, h = (int(f.get(k, 0)) for k in ("x", "y", "width", "height"))
+    path = os.path.join(out, name + ".png")
+    ts("shot", NAME, path, str(max(x - 2, 0)), str(max(y - 2, 0)), str(w + 4), str(h + 4))
+    return path
+
+
+def click(pane, node):
+    c = pane["content"]
+    ts("click", NAME, str(int(c["x"] + node["x"] + node["width"] / 2)), str(int(c["y"] + node["y"] + node["height"] / 2)))
+    time.sleep(0.6)
+
+
+
+
+def invoke(pid, command):
+    s = socket.socket(socket.AF_UNIX)
+    s.settimeout(6)
+    try:
+        s.connect(f"/run/user/{os.getuid()}/olo-menus-{pid}.sock")
+        s.sendall((json.dumps({"invoke": command}) + "\n").encode())
+        return json.loads(s.makefile().readline() or "null")
+    except (OSError, ValueError) as e:
+        return {"error": str(e)}
+    finally:
+        s.close()
+
+
+def prefs():
+    """Preferences' windows: the pane (the wider) first, then its server window."""
+    return sorted((w for w in windows() if w.get("app_id") == "olo.preferences"), key=lambda w: -(w.get("frame") or {}).get("width", 0))
+
+
+def said(pid):
+    return [str(n.get("name") or n.get("value") or "") for n in nodes(pid) if n.get("role") in ("Label", "Text", "Heading", "Button", "Tab") and (n.get("name") or n.get("value"))]
+
+
+def node(pid, role, name):
+    return next((n for n in nodes(pid) if n.get("role") == role and n.get("name") == name), None)
+
+
+def start_app():
+    home = f"/var/tmp/olo-dev/{NAME}"
+    ts("run", NAME, "OLO_REX_DEMO=1", "OLO_REX_DEMO_HOSTS=states", f"REX_SERVER_SOCKET={home}/rex-demo.sock", "olo-rex")
+    return wait(lambda: win("olo.rex"), 40)
+
+
+ts("stop", NAME)
+print(ts("start", NAME, "2560x1600", "--light", "--scale", "2", env={"TSESSION_SETTINGS": settings}).strip()[-120:], flush=True)
+try:
+    app = start_app()
+    check("the demo app's window opens", app)
+    app_pid = app["pid"]
+
+    # 1. The app's command opens the page in Preferences, at the tab named.
+    time.sleep(1.0)
+    print("     invoke:", invoke(app_pid, "host.manage:dev-box:olo"), flush=True)
+    pane = wait(lambda: (prefs() or [None])[0], 30)
+    check("Manage Host… (host.manage:dev-box:olo) opens Preferences", pane, [w.get("title") for w in windows()])
+    pid = pane["pid"]
+    olo = wait(lambda: "Bridge" in said(pid) and "Token Pool" in said(pid), 20)
+    check("at the host's page, on Olo Integration, as the app says it", olo, said(pid)[:40])
+    rows = names(pid, "Row")
+    check("the list has the host chosen, each row saying how it stands", any(r.startswith("dev-box") and "Connected" in r for r in rows), rows)
+    time.sleep(0.8)
+    shot((prefs() or [pane])[0], "e2e-1-olo")
+
+    # 2. A tab of the app's five, clicked in the pane.
+    pane = prefs()[0]
+    click(pane, node(pid, "Tab", "Files"))
+    files = wait(lambda: any("kept in step" in w for w in said(pid)), 10)
+    check("Files clicked in the pane: the app's page at that tab shows", files, [w for w in said(pid) if "step" in w][:4])
+    shot(prefs()[0], "e2e-2-files")
+    click(pane, node(pid, "Tab", "Screens"))
+    screens = wait(lambda: "Agent Screens" in said(pid) and "Screens on this host" in said(pid), 10)
+    check("Screens clicked: its page", screens, said(pid)[-14:])
+    shot(prefs()[0], "e2e-3-screens")
+    click(pane, node(pid, "Tab", "Tweaks"))
+    tweaks = wait(lambda: "Heavy work" in said(pid), 15)
+    check("Tweaks clicked: the app looks at the machine as root (its demo's), and the page shows what it found", tweaks, said(pid)[-16:])
+    shot(prefs()[0], "e2e-4-tweaks")
+
+    # 3. Check Again.
+    again = node(pid, "Button", "Check Again")
+    check("Check Again is there, and on", again and again.get("enabled"), again)
+    click(pane, again)
+    time.sleep(1.0)
+    check("after Check Again the page still stands (the host is asked by the app)", "Heavy work" in said(pid) or "Checking…" in said(pid), [w for w in said(pid)][:8])
+
+    # 4. The pane's own tab.
+    click(pane, node(pid, "Tab", "Settings"))
+    own = wait(lambda: node(pid, "Button", "Disconnect") and node(pid, "TextInput", "Name"), 10)
+    check("Settings: the host's own settings, with Disconnect for one that is connected", own, names(pid, "Button"))
+    shot(prefs()[0], "e2e-5-settings")
+
+    # 5. Its Rex server, as root: Preferences' own window.
+    click(pane, node(pid, "Tab", "Rex"))
+    manage = wait(lambda: node(pid, "Button", "Manage…"), 10)
+    check("Rex: Manage… is there", manage and manage.get("enabled"), manage)
+    click(pane, manage)
+    server = wait(lambda: (prefs()[1:] or [None])[0], 15)
+    check("Manage… opens the server's window, Preferences' own", server, [(w.get("app_id"), w.get("title")) for w in windows()])
+    if server:
+        shown = wait(lambda: "Login server" in said(pid) and any(w.get("title") == "Rex Server on dev-box" for w in prefs()), 20)
+        check("it shows the server as the app found it (its demo's), titled by its host", shown, ([w.get("title") for w in prefs()], [w for w in said(pid) if "Asking" in w or "Login" in w]))
+        shot(prefs()[1], "e2e-6-server")
+        # (A page of it chosen by its tab: asked of the app, which says the page again.)
+        log = node(pid, "Tab", "Log")
+        if log:
+            click(prefs()[1], log)
+        read = wait(lambda: node(pid, "Button", "Refresh"), 10)
+        check("Log clicked in the server's window: the app's page at that tab shows", read, names(pid, "Button")[-8:])
+        shot(prefs()[1], "e2e-6-server-log")
+        # (Closed as a person closes it, by its tab's close box.)
+        f = prefs()[1].get("frame") or prefs()[1]
+        ts("click", NAME, str(int(f["x"] + 12)), str(int(f["y"] + 11)))
+        gone = wait(lambda: len(prefs()) == 1, 10)
+        check("closed by its close box: the window goes", gone, [w.get("title") for w in prefs()])
+
+    # 6. Another host chosen in the list.
+    pane = prefs()[0]
+    row = next((n for n in nodes(pid) if n.get("role") == "Row" and str(n.get("name") or "").startswith("staging")), None)
+    click(pane, row)
+    failed = wait(lambda: any("isn’t known until it connects" in w for w in said(pid)), 10)
+    check("staging chosen: its page, a host that failed", failed, said(pid)[:12])
+    click(pane, node(pid, "Tab", "Settings"))
+    time.sleep(0.8)
+    why = [w for w in said(pid) if "Permission denied" in w]
+    check("its reason is on its Settings tab, once", len(why) == 1, why)
+    shot(prefs()[0], "e2e-7-staging-settings")
+    click(pane, node(pid, "Tab", "Olo Integration"))
+    time.sleep(0.8)
+    shot(prefs()[0], "e2e-8-staging-olo")
+    row = next((n for n in nodes(pid) if n.get("role") == "Row" and str(n.get("name") or "").startswith("This computer")), None)
+    click(pane, row)
+    time.sleep(0.8)
+    check("This computer: one tab, its settings", [n.get("name") for n in nodes(pid) if n.get("role") == "Tab"] == ["Settings"], [n.get("name") for n in nodes(pid) if n.get("role") == "Tab"])
+    shot(prefs()[0], "e2e-9-local")
+
+    # 7. The app ended, and started again.
+    row = next((n for n in nodes(pid) if n.get("role") == "Row" and str(n.get("name") or "").startswith("dev-box")), None)
+    click(pane, row)
+    time.sleep(0.8)
+    # (With its Rex server's window open: that closes with the app, and is not asked for again.)
+    click(pane, node(pid, "Tab", "Rex"))
+    manage = wait(lambda: node(pid, "Button", "Manage…"), 10)
+    click(pane, manage)
+    check("the server's window, open again before the app ends", wait(lambda: len(prefs()) == 2, 15), [w.get("title") for w in prefs()])
+    os.kill(app_pid, signal.SIGTERM)
+    gone = wait(lambda: "Olo Rex Client isn’t running" in " | ".join(said(pid)), 15)
+    check("the app ended: the server's window closes with it", wait(lambda: len(prefs()) == 1, 10), [w.get("title") for w in prefs()])
+    check("the app ended: the page says it isn't running, and has the one tab", gone and [n.get("name") for n in nodes(pid) if n.get("role") == "Tab"] == ["Settings"], said(pid)[:10])
+    time.sleep(0.6)
+    shot(prefs()[0], "e2e-10-app-gone")
+    app = start_app()
+    back = wait(lambda: len([n for n in nodes(pid) if n.get("role") == "Tab"]) == 6, 30)
+    check("started again: the page fills in by itself, the host's tabs back", back, [n.get("name") for n in nodes(pid) if n.get("role") == "Tab"])
+    time.sleep(2.0)
+    check("and the server's window is not brought back (root isn't signed in again unasked)", len(prefs()) == 1, [w.get("title") for w in prefs()])
+    ts("run", NAME, "olo-preferences", "rex", "--tab", "host:dev-box")
+    time.sleep(1.5)
+    shot(prefs()[0], "e2e-11-app-back")
+    open(os.path.join(out, "review.txt"), "w").write(ts("review", NAME))
+finally:
+    ts("stop", NAME)
+    subprocess.run(["rm", "-rf", f"/var/tmp/olo-dev/{NAME}"])
+print("PASS" if ok else "FAIL", flush=True)
+sys.exit(0 if ok else 1)

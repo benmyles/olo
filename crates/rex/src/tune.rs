@@ -58,7 +58,8 @@ pub const OLO_HEAD: &str = "# Olo's Rex put this here (the Host window, Tweaks).
 const GB: u64 = 1 << 30;
 
 /// One kind of limit.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Tune {
     /// The SSH server's sessions on a connection.
     Sessions,
@@ -1576,15 +1577,30 @@ pub fn shown_line(line: &str) -> &str {
 }
 
 /// One setting, as the host has it and as Olo would set it.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Value {
-    pub name: &'static str,
+    /// (Read back, as it is from Olo Rex Client by its pane in
+    /// Preferences, it is the same name of [`Tune::wanted`]'s: one it
+    /// doesn't know is no setting of this build's.)
+    #[serde(deserialize_with = "known_name")]
+    pub name: Name,
     /// What the host says it is now (`u64::MAX`: no limit); None where
     /// it didn't say.
     pub now: Option<u64>,
     pub wanted: u64,
     /// Lower is as good (a most, not a least).
     pub at_most: bool,
+}
+
+/// A setting's name: one of [`Tune::wanted`]'s. (Named, not written
+/// `&'static str` in [`Value`]: serde takes a `&str` field as borrowed
+/// from what it reads, which nothing read from a socket outlives.)
+pub type Name = &'static str;
+
+/// A setting's name as one of [`Tune::wanted`]'s own.
+fn known_name<'de, D: serde::Deserializer<'de>>(from: D) -> Result<Name, D::Error> {
+    let name = <String as serde::Deserialize>::deserialize(from)?;
+    Tune::ALL.into_iter().flat_map(|tune| tune.wanted(0)).map(|(known, ..)| known).find(|known| *known == name).ok_or_else(|| serde::de::Error::custom(format!("no setting called {name}")))
 }
 
 impl Value {
@@ -1626,7 +1642,7 @@ pub fn said(name: &str, value: u64) -> String {
 }
 
 /// How one [`Tune`] stands on a host.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Stands {
     pub tune: Tune,
     pub values: Vec<Value>,
@@ -1667,7 +1683,8 @@ const REX_VALUE_FLAGS: &[&str] = &[
 ];
 
 /// Which systemd scope holds the active Rex server for this connection.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum RexScope {
     /// System `rex.service` (the shared server, restartable from the Server window).
     Shared,
@@ -1678,7 +1695,7 @@ pub enum RexScope {
 
 /// The four numeric ceilings of a `rex server run` command line
 /// (`u64::MAX` means `0`, no limit).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct RexLimitValues {
     pub windows: u64,
     pub panes: u64,
@@ -1831,7 +1848,7 @@ pub fn rex_limit_note(name: &str) -> Option<&'static str> {
 /// server's `MainPID` was started with, what limits hold without Olo's
 /// file, which Olo files exist, and whether Olo's file is stale after a
 /// unit change.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct RexLimits {
     /// Active server scope (`Shared` = system `rex.service`, `User` = user `rex.service`).
     pub scope: RexScope,
@@ -1864,7 +1881,7 @@ pub struct RexLimits {
 }
 
 /// How a host's limits stand ([`LOOK`]'s answer, read).
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Tuning {
     /// The machine's memory, in bytes.
     pub ram: u64,

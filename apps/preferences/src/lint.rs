@@ -302,8 +302,11 @@ fn ui_lint_command_suggestions() {
     assert_clean("Terminal's command suggestions", &found);
 }
 
-/// A remote Rex host has fields and grants below the list. Check the
-/// tallest state, with both the missing address note and the trust caution.
+/// Olo Rex Client's Hosts: a host's own settings (its fields and
+/// grants, at the tallest: the missing address note and the trust
+/// caution both), and beside the list a far host's whole page at each of
+/// its tabs, drawn from what the app's demo says of its made-up hosts
+/// (`fixtures/rex-hosts.json`); its Rex server's window.
 #[ignore = "live: rendering, headless windows"]
 #[test]
 fn ui_lint_rex_host() {
@@ -320,23 +323,32 @@ fn ui_lint_rex_host() {
             ..Default::default()
         });
     }
+    // (The hosts the made-up pages are of: `rex_live::made_up`.)
+    let far = [("dev-box", "ssh://you@dev-box.example"), ("build", "ssh://you@build.example"), ("nas", "nas.ts.net"), ("staging", "ssh://deploy@staging.example:2222")];
+    for (id, endpoint) in far {
+        settings.rex.hosts.push(RexHost { id: id.into(), label: id.into(), endpoint: endpoint.into(), ..Default::default() });
+    }
     crate::set_for_tests(Prefs { settings: Some(settings.clone()), ..fresh_prefs() });
     let hosts = Panel::Rex.section_called("Hosts").unwrap();
     let (w, h) = Panel::Rex.design();
-    // (As designed, and at the narrowest it is laid out: the list over
-    // the chosen host's settings.)
-    for width in [w, Panel::Rex.narrowest().unwrap()] {
+    // (As designed, the host's whole page beside the list; in a window
+    // too narrow for that, the list beside the chosen host's settings;
+    // and at the narrowest it is laid out, the list over them.)
+    for width in [w, 880.0, Panel::Rex.narrowest().unwrap()] {
         let options = WindowOptions::new("Olo Rex Client", width, h).fits_content();
-        let view = |selection: crate::rex::Selection| {
+        let view_at = |selection: crate::rex::Selection, tab: Option<&'static str>| {
             let settings = settings.clone();
             move |cx: &mut olo_kit::Cx<PanelView>| {
                 let mut view = PanelView::at(Panel::Rex, hosts, settings.clone(), cx);
                 if let crate::panel::State::Rex(st) = &mut view.state {
                     st.selected = selection.clone();
+                    st.live.own_tab = tab.is_none();
+                    st.live.tab_wanted = tab.map(str::to_owned);
                 }
                 view
             }
         };
+        let view = |selection: crate::rex::Selection| view_at(selection, None);
         // (Its first section, General, at the same widths.)
         let general = {
             let settings = settings.clone();
@@ -350,18 +362,34 @@ fn ui_lint_rex_host() {
         let remote = crate::rex::Selection::Host("host-4".into());
         let found = lint.window(&options, view(remote.clone()));
         assert_clean(&format!("Rex’s remote hosts at {width} points"), &found);
-        // Selecting a host never moves the fields, grants or footer,
+        // Selecting a host never moves the fields, grants or Revert,
         // even when both the address hint and trust caution appear.
         let mut positions = |selection| {
             let trees = lint.trees(&options, view(selection));
             let nodes = &trees[0].1;
-            ["Name", "Address", "Connect when Olo Rex Client starts", "Open links on this computer", "Defaults", "Revert"].map(|name| {
+            ["Name", "Address", "Connect when Olo Rex Client starts", "Open links on this computer", "Revert"].map(|name| {
                 let n = nodes.iter().find(|n| n.name.as_deref() == Some(name)).unwrap();
                 (n.x, n.y, n.width, n.height)
             })
         };
         assert_eq!(positions(crate::rex::Selection::Local), positions(remote));
+        // A far host's whole page, where the window has room for it:
+        // connected, connecting, disconnected and failed. (Each of its
+        // tabs: the lint chooses them in turn. One opened at a tab by
+        // its name, as the app's commands open it.)
+        if width < w {
+            continue;
+        }
+        for (key, _) in far {
+            let found = lint.window(&options, view_at(crate::rex::Selection::Host(key.into()), None));
+            assert_clean(&format!("Rex’s host {key}"), &found);
+        }
+        let found = lint.window(&options, view_at(crate::rex::Selection::Host("dev-box".into()), Some("screens")));
+        assert_clean("Rex’s host dev-box, opened at Screens", &found);
     }
+    // Its Rex server, looked after as root: the pane's own window.
+    let options = crate::rex_server::options();
+    assert_clean("a host’s Rex server", &lint.window(&options, |cx| crate::rex_server::ServerWindow::of("dev-box", cx)));
 }
 
 /// Train for Your Palm, full screen: each step in each of its states (a

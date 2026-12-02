@@ -22,14 +22,15 @@ use olo_kit::{
     widgets::{BBox, Button, CheckBox, Column, ColumnListView, EmptyState, LIGHT, ListModel, MenuField, StringView, TextControl, TextField, light},
     words,
 };
-use olo_rex_manage::{Do, Page as Live, PortKind, PortRow, Step, Tailscale, Window};
+use olo_rex_manage::{Do, Page as Live, PortKind, PortRow, Step, Tailscale};
+use olo_rex_panels::host_panel::{self, HostDo, Lead, ScreenLine};
 
 use crate::{
     PanelView,
     form::Ui,
     panel,
     rex::{Selection, State},
-    rex_live::{self, Said},
+    rex_live::{self, Of, Said},
 };
 
 /// What the pages keep while the pane is open: the port chosen in the
@@ -44,15 +45,58 @@ pub struct Kept {
     /// The code made for what is to be scanned: what it says, and the
     /// code once it is made (off the window's thread).
     code: Option<(String, Option<Arc<qrcode::QrCode>>)>,
+    /// A far host's own page: its own tab (the host's settings here) is
+    /// the one shown, not one of the app's five.
+    pub own_tab: bool,
+    /// The tab of the host's page asked for by name (`host:ID:TAB`),
+    /// until the app has been asked for it.
+    pub tab_wanted: Option<String>,
+    /// The host's screens for its list to draw from, and the one chosen,
+    /// kept by its name (a screen that stops goes down the list, and
+    /// stays the one chosen).
+    pub host_lines: Rc<Vec<ScreenLine>>,
+    host_screens: ListModel,
+    host_screen: Option<String>,
+    /// Where a busy bar's block is, and its timer while the host is
+    /// waited for.
+    phase: f32,
+    tick: Option<olo_kit::TimerId>,
 }
 
 impl Default for Kept {
     fn default() -> Self {
-        Kept { ports_list: ListModel::new(false), port: None, forward_port: None, forward_from: None, forward_keep: false, code: None }
+        Kept {
+            ports_list: ListModel::new(false),
+            port: None,
+            forward_port: None,
+            forward_from: None,
+            forward_keep: false,
+            code: None,
+            own_tab: true,
+            tab_wanted: None,
+            host_lines: Rc::new(Vec::new()),
+            host_screens: ListModel::new(false),
+            host_screen: None,
+            phase: 0.0,
+            tick: None,
+        }
     }
 }
 
 impl Kept {
+    /// The busy bar's step (`PanelMsg::RexTick`): a turn there and back
+    /// in two seconds.
+    pub fn ticked(&mut self) {
+        self.phase += 0.05;
+    }
+
+    /// Nothing of a host is waited for in sight: its bar's timer ends.
+    pub fn rest(&mut self, cx: &mut olo_kit::Cx<PanelView>) {
+        if let Some(timer) = self.tick.take() {
+            cx.cancel(timer);
+        }
+    }
+
     /// The code for `said`, made (`PanelMsg::RexCode`).
     pub fn code_made(&mut self, said: String, code: Option<Arc<qrcode::QrCode>>) {
         if self.code.as_ref().is_some_and(|(of, _)| *of == said) {
@@ -127,7 +171,6 @@ fn key_of(selected: &Selection) -> &str {
 /// a line under its name and address, and what that means under it. No
 /// box (the page is the hosts' alone: `rex::hosts`).
 pub fn connection(ui: &mut Ui, st: &State) {
-    rex_live::showing(&[Live::Hosts]);
     let key = key_of(&st.selected).to_owned();
     let row = rex_live::hosts().and_then(|hosts| hosts.rows.into_iter().find(|h| h.key == key));
     let there = rex_live::there();
@@ -142,10 +185,20 @@ pub fn connection(ui: &mut Ui, st: &State) {
     };
     let disconnects = row.as_ref().is_some_and(|h| h.disconnects);
     let can = row.as_ref().is_some_and(|h| if h.disconnects { !h.local } else { h.connects });
-    let wide = ["Connect", "Disconnect"].iter().map(|label| olo_kit::widgets::button_width(label, false)).fold(0.0_f32, f32::max);
+    // (After a failure it is Try Again, as the button at the page's head
+    // is: one thing to do, named one way on the page.)
+    let failed = row.as_ref().is_some_and(|h| !h.disconnects && h.trouble.is_some());
+    let wide = ["Connect", "Disconnect", "Try Again"].iter().map(|label| olo_kit::widgets::button_width(label, false)).fold(0.0_f32, f32::max);
     let button = if there {
         let host = key.clone();
-        Button::new(if disconnects { "Disconnect" } else { "Connect" }).id("rex-host-connect").min_width(wide).enabled(ui.enabled() && can).on_click(move |_, _| {
+        let label = if disconnects {
+            "Disconnect"
+        } else if failed {
+            "Try Again"
+        } else {
+            "Connect"
+        };
+        Button::new(label).id("rex-host-connect").min_width(wide).enabled(ui.enabled() && can).on_click(move |_, _| {
             rex_live::ask(Live::Hosts, if disconnects { Do::Disconnect { host: host.clone() } } else { Do::Connect { host: host.clone() } });
         })
     } else {
@@ -173,27 +226,145 @@ pub fn connection(ui: &mut Ui, st: &State) {
     ui.add(div().w_full().flex().flex_col().gap(px(m::TIGHT)).child(stands).child(under));
 }
 
-/// What of the chosen host is looked after in windows of the app's own,
-/// for now: the host itself (what of Olo's is on it), its Rex server,
-/// its account, and its sessions moved to another host.
-pub fn windows(ui: &mut Ui, st: &State) {
+/// What the chosen host's own tab is called, among its page's.
+const OWN_TAB: &str = "Settings";
+
+/// The chosen host's whole page, beside the list: its head, and in tabs
+/// its own settings here (`settings`, what `rex::hosts` built: its name
+/// and address, how its connection stands, what its sessions may ask of
+/// this computer) and, for a far host while Olo Rex Client runs,
+/// everything of Olo's on it as the app says it (`rex_live::host`):
+/// its Rex server, Olo's integration, its files kept in step, its
+/// screens, the machine's own settings. They were the app's Host window
+/// (Ben, 2026-12-02: "all the host management etc for olo rex client
+/// should have moved under preferences too"), and are drawn by the code
+/// that drew it (`olo_rex_panels::host_panel`).
+///
+/// This computer's own server, a host with no address yet and any host
+/// while no app runs have the head and the one tab, in the same places.
+pub fn host_page(ui: &mut Ui, st: &mut State, far: bool, settings: Vec<Element>) -> Element {
     let key = key_of(&st.selected).to_owned();
     let row = rex_live::hosts().and_then(|hosts| hosts.rows.into_iter().find(|h| h.key == key));
-    let there = rex_live::there();
-    let far = row.as_ref().is_some_and(|h| h.far);
-    let managed = row.as_ref().is_some_and(|h| h.managed);
-    let enabled = ui.enabled() && there;
-    let opens = |label: &'static str, id: &'static str, window: Window, on: bool| {
-        let host = key.clone();
-        Button::new(label).id(id).enabled(enabled && on).on_click(move |_, _| rex_live::ask(Live::Hosts, Do::Open { window, host: Some(host.clone()) }))
+    let tab = st.live.tab_wanted.take();
+    rex_live::show_host(far.then_some(key.as_str()), tab.as_deref().filter(|_| far));
+    // (Its own tab's page: the panel's inset round what the pane built.)
+    let own = div().w_full().p(px(m::SPACING)).flex().flex_col().gap(px(m::STACK)).children(settings).into_any_element();
+    let show_own = ui.on_view(|v: &mut PanelView, _: &(), cx| {
+        if let panel::State::Rex(st) = &mut v.state {
+            st.live.own_tab = true;
+            cx.notify();
+        }
+    });
+    let lead = |shown: bool| Lead { name: words::of_text(OWN_TAB), page: own, shown, on_show: Rc::new(move |cx| show_own(&(), cx)) };
+    let said = if far { rex_live::host(&key) } else { Of::Nothing };
+    let Of::Said(page) = said else {
+        st.live.rest(ui.cx);
+        // The head from what the pane itself knows of the host: its name
+        // and address as they are set, and how its connection stands as
+        // the app's list of hosts says it.
+        let (name, address) = match st.selected.clone() {
+            Selection::Local => (words::tr("This computer").to_owned(), String::new()),
+            Selection::Host(id) => ui.s.rex.hosts.iter().find(|h| h.id == id).map_or_else(Default::default, |h| {
+                let address = h.endpoint.strip_prefix("ssh://").unwrap_or(&h.endpoint).to_owned();
+                if h.label.is_empty() { (address, String::new()) } else { (h.label.clone(), address) }
+            }),
+        };
+        let other = matches!(said, Of::Other) || (far && rex_live::from_before_host_pages());
+        let (lamp, state): (olo_kit::widgets::Light, String) = match (&row, rex_live::there(), other) {
+            (_, true, true) => (olo_kit::widgets::Light::Down, words::tr("Olo Rex Client and Preferences are of different releases: open both again").into()),
+            (Some(h), ..) => (lit(h.light), h.state.clone()),
+            (None, true, _) => (olo_kit::widgets::Light::Off, words::tr("Not connected").into()),
+            (None, false, _) => (olo_kit::widgets::Light::Off, words::tr("Olo Rex Client isn’t running").into()),
+        };
+        // Under the head, why there is no more to the page than its
+        // settings (nothing where the two programs can't speak: the
+        // head has said that).
+        let why: Option<String> = match &st.selected {
+            _ if other => None,
+            Selection::Local => Some(words::tr("Olo runs on this computer: there is nothing to install on it.").into()),
+            Selection::Host(_) if name.is_empty() => None,
+            Selection::Host(_) => Some(olo_kit::tr!("What’s installed on {} isn’t known until it’s connected.", name)),
+        };
+        return host_panel::render_plain_host(name, lamp, state, &address, why, lead(true));
     };
-    let buttons = [
-        opens("Manage Host…", "rex-host-manage", Window::Host, far),
-        opens("Rex Server…", "rex-host-server", Window::Server, managed),
-        opens("Account…", "rex-host-account", Window::Account, far),
-        opens("Move…", "rex-host-move", Window::Move, far),
-    ];
-    ui.add(div().w_full().flex().flex_row().flex_wrap().gap(px(m::SPACING)).children(buttons));
+
+    // The host's screens for the Screens tab's list to draw from; the one
+    // chosen kept by its name.
+    st.live.host_lines = Rc::new(host_panel::screen_lines(&page.stands, &page.shown));
+    let chosen = st.live.host_screen.as_ref().and_then(|name| st.live.host_lines.iter().position(|l| &l.row.name == name));
+    if chosen.is_none() {
+        st.live.host_screen = None;
+    }
+    if st.live.host_screens.state().single() != chosen {
+        match chosen {
+            Some(i) => st.live.host_screens.state_mut().select(i),
+            None => st.live.host_screens.state_mut().selected.clear(),
+        }
+    }
+    // (The busy bar's timer, as the app's window had it: begun with a
+    // wait for root's look at the host or a change of its settings, and
+    // ended with it.)
+    use olo_rex_panels::records::Stage;
+    let waited_for = !st.live.own_tab && matches!(page.tweaks.as_ref().map(|t| &t.stage), Some(Stage::Looking | Stage::Working { .. }));
+    match (waited_for, st.live.tick) {
+        (true, None) => {
+            st.live.phase = 0.0;
+            st.live.tick = Some(ui.cx.every(std::time::Duration::from_millis(100), || crate::PanelMsg::RexTick));
+        }
+        (false, Some(_)) => st.live.rest(ui.cx),
+        _ => {}
+    }
+    let asked: Rc<dyn Fn(&HostDo, &mut olo_kit::WindowCx)> = Rc::new(ui.on_view(|v: &mut PanelView, what: &HostDo, cx| host_do(v, what, cx)));
+    let chose = ui.on_view(|v: &mut PanelView, _: &(), cx| {
+        if let panel::State::Rex(st) = &mut v.state {
+            let row = st.live.host_screens.state().single();
+            st.live.host_screen = row.and_then(|i| st.live.host_lines.get(i)).map(|l| l.row.name.clone());
+            cx.notify();
+        }
+    });
+    let (lines, list, for_list) = (st.live.host_lines.clone(), st.live.host_screens.clone(), asked.clone());
+    let screens = host_panel::screens_section(ui.cx, &list, &lines, &page.stands, &page.shown, page.live, move |what, cx| for_list(what, cx), chose);
+    host_panel::render_host_panel(&page.stands, &page.shown, page.managed, screens, page.tweaks.as_ref(), st.live.phase, lead(st.live.own_tab), move |what, cx| asked(what, cx))
+}
+
+/// What a button of a host's page asks: what is this window's own to do
+/// done here (which tab shows, what is copied, a question put first, the
+/// host's Rex server in its window), the rest asked of the app.
+fn host_do(v: &mut PanelView, what: &HostDo, cx: &mut olo_kit::Cx<PanelView>) {
+    let panel::State::Rex(st) = &mut v.state else { return };
+    let key = key_of(&st.selected).to_owned();
+    match what {
+        HostDo::Tab(_) => {
+            st.live.own_tab = false;
+            rex_live::host_do(what);
+        }
+        // (Its permissions are on its own tab here.)
+        HostDo::Permissions => st.live.own_tab = true,
+        HostDo::Copy(text) => olo_kit::clipboard::write(olo_kit::ClipboardItem::new_string(text.clone())),
+        HostDo::Server => crate::rex_server::open(&key, false),
+        HostDo::UpdateServer => crate::rex_server::open(&key, true),
+        // (Olo Passwords has the keys: opened from here, where the
+        // person is.)
+        HostDo::Tweak(olo_rex_panels::server_panel::ServerDo::OpenPasswords) => {
+            let _ = olo_xdg::spawn_detached("olo-passwords");
+        }
+        HostDo::StopKept(there, true) => {
+            let name = match rex_live::host(&key) {
+                Of::Said(page) => page.shown.name.clone(),
+                _ => String::new(),
+            };
+            let leaf = there.trim_end_matches('/').rsplit('/').next().unwrap_or(there).to_owned();
+            let message = olo_kit::tr!("{} will stop keeping “{}” in step. Both copies stay where they are.", name, leaf).to_string();
+            let there = there.clone();
+            let _ = olo_kit::widgets::open_alert(cx, "Olo Rex Client", "network", &message, &["Cancel", "Forget"], move |choice, _| {
+                if *choice == Some(1) {
+                    rex_live::host_do(&HostDo::StopKept(there.clone(), false));
+                }
+            });
+        }
+        what => rex_live::host_do(what),
+    }
+    cx.notify();
 }
 
 /// The widths of the ports' columns but the host's, which has the rest.

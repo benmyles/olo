@@ -685,6 +685,13 @@ def run(name, cmd):
                 exe = cand
                 break
     env["PATH"] = os.path.join(TARGET, PROFILE) + ":" + env.get("PATH", "")
+    # (Said, where there is no such program: `env` saying so into the
+    # session's log while this printed "started" was a round of pictures
+    # of whatever window the state before had left, 2026-12-02. A build's
+    # binary goes when its package is checked or built again after an
+    # edit: Jato unlinks what is stale in the target.)
+    if "/" not in exe and not shutil.which(exe, path=env["PATH"]):
+        sys.exit(f"tsession: no {exe} in {os.path.join(TARGET, PROFILE)} (built? jato build -p …; a check of its package after an edit removes it) nor on the PATH")
     base = os.path.basename(exe)
     log = open(os.path.join(sdir(name), base + ".log"), "w")
     argv = (["env"] + assigns if assigns else []) + [exe] + cmd[1:]

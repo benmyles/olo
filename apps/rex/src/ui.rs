@@ -64,10 +64,6 @@ pub enum WinRole {
     AddHost,
     /// An account moved to another host (`crate::moving`).
     Move,
-    /// A host's own Rex server, looked after as root (`server`).
-    Server,
-    /// Everything of Olo's on a far host, in one place (`host`).
-    Host,
     /// A far host's account made ready for work (`account`).
     Account,
     /// The person's repositories (`repos`), and the form that adds
@@ -565,10 +561,10 @@ fn handle_hub_notice(notice: HubNotice) {
             }
         }
         HubNotice::OpenHost(host_key) => {
-            // Dispatch onto Rex's single app looper so concurrent `OpenHost`
-            // RPCs serialize cleanly around `open_or_raise_panel` and set the
-            // initial `Screens` tab before opening the window.
-            olo_kit::proxy().send(OpenHostOnApp { host_key, tab: crate::host::tab_named("screens") });
+            // Dispatch onto Rex's single app looper, so concurrent `OpenHost`
+            // RPCs come one after another to the app's record of the host
+            // shown (its page is in Preferences, at its Screens tab).
+            olo_kit::proxy().send(OpenHostOnApp { host_key, tab: Some("screens") });
         }
         HubNotice::ScreensChanged => {
             broadcast_to_role(WinRole::Workspace, || WinMsg::ScreensMetaChanged);
@@ -691,10 +687,11 @@ pub fn host_moved(from: String, to: String, sessions: std::collections::HashMap<
     broadcast_to_role(WinRole::Workspace, || WinMsg::HostMoved(from.clone(), to.clone(), sessions.clone()));
 }
 
-/// The host whose server is looked after stands otherwise: the Server
-/// window shows it.
+/// The host whose server is looked after stands otherwise: its page
+/// shows it, in Preferences (said over the manage socket, where a pane
+/// shows it).
 pub fn server_changed() {
-    broadcast_to_role(WinRole::Server, || WinMsg::ServerChanged);
+    crate::manage::changed();
 }
 
 /// A host of the hub's whose server can be looked after from here: one
@@ -713,21 +710,22 @@ fn far_host(hub: &RexHub, key: &str) -> bool {
     hub.state.lock().unwrap_or_else(|e| e.into_inner()).hosts.get(key).is_some_and(|h| !h.is_local)
 }
 
-/// The Host window shows otherwise (another host, a thing being done
-/// to it, what the host said of one).
+/// The host's page shows otherwise (another host, a thing being done
+/// to it, what the host said of one): said over the manage socket, where
+/// a pane of Preferences shows it.
 pub fn host_changed() {
-    broadcast_to_role(WinRole::Host, || WinMsg::HostChanged);
+    crate::manage::changed();
 }
 
-/// The Host window's Tweaks tab shows otherwise: the host being looked
+/// The host's page's Tweaks tab shows otherwise: the host being looked
 /// at as root, a question, a change under way (`server::for_tweaks`).
 pub fn tweaks_changed() {
-    broadcast_to_role(WinRole::Host, || WinMsg::TweaksChanged);
+    crate::manage::changed();
 }
 
-/// The Host window's Tweaks tab is the one shown: its host is asked, as
+/// The host's page's Tweaks tab is the one shown: its host is asked, as
 /// root, how its settings stand, unless it has been (what it said is
-/// kept while the window is of that host). Nothing where the host isn't
+/// kept while the page is of that host). Nothing where the host isn't
 /// one reached over SSH, or isn't connected: the tab says so.
 fn begin_tweaks(hub: &Arc<RexHub>) {
     let Some(shown) = crate::host::current().filter(|shown| shown.tab == crate::host::TWEAKS) else { return };
@@ -751,9 +749,6 @@ fn begin_tweaks(hub: &Arc<RexHub>) {
     crate::server::for_tweaks(|| crate::server::open(hub, name, target));
 }
 
-/// Opens the Host window on the host `key`: what it has of Olo's, and
-/// its Rex server. (Not for this computer: what is Olo's here is the
-/// desktop's own.)
 /// The Move window, for the account on host `key` (the move under way
 /// shown, if there is one).
 fn open_move(hub: &Arc<RexHub>, key: &str) {
@@ -767,44 +762,50 @@ fn open_move(hub: &Arc<RexHub>, key: &str) {
 }
 
 /// Message sent through `olo_kit::proxy()` so `HubNotice::OpenHost` from a
-/// background Tokio thread runs on Rex's single app looper (serializing
-/// `open_or_raise_panel` and setting the initial tab before opening the window).
+/// background Tokio thread runs on Rex's single app looper (one after
+/// another to the app's record of the host shown).
 pub struct OpenHostOnApp {
     pub host_key: String,
-    pub tab: Option<usize>,
+    pub tab: Option<&'static str>,
 }
 
 /// Handle [`OpenHostOnApp`] on Rex's app looper.
-pub fn open_host_on_app(host_key: &str, tab: Option<usize>) {
+pub fn open_host_on_app(host_key: &str, tab: Option<&str>) {
     if let Some(hub) = HUB.get() {
         open_host_with_tab(hub, host_key, tab);
     }
 }
 
+/// Shows the far host `key`'s page: everything of Olo's on it, in one
+/// place. It is Preferences' (Olo Rex Client ▸ Hosts, at that host),
+/// which draws it from what this app says over the manage socket; it was
+/// a window of the app's own until 2026-12-02 (Ben: "all the host
+/// management etc for olo rex client should have moved under preferences
+/// too everything should be in there"). At the host's own settings, the
+/// first of the page's tabs. (Not for this computer: what is Olo's here
+/// is the desktop's own.)
 fn open_host(hub: &Arc<RexHub>, key: &str) {
     open_host_with_tab(hub, key, None);
 }
 
-fn open_host_with_tab(hub: &Arc<RexHub>, key: &str, tab: Option<usize>) {
-    let Some((name, host_instance_id)) = hub.state.lock().unwrap_or_else(|e| e.into_inner()).hosts.get(key).filter(|h| !h.is_local).map(|h| (h.label.clone(), h.host_instance_id)) else { return };
-    // (Another host's in the window: what the one before said of its
-    // settings goes, and root's connection to it.)
-    if crate::host::current().is_some_and(|shown| shown.key != key || shown.host_instance_id != host_instance_id) {
-        crate::server::for_tweaks(|| crate::server::close(hub));
+/// [`open_host`], at the tab named (`rex`, `olo`, `files`, `screens`,
+/// `tweaks`: `host::tab_named`).
+///
+/// The app's own record of the page is of that host from now, before
+/// Preferences has asked for it: what a command does next to "the host
+/// shown" (a thing put on it, a screen stopped) is done to this one, and
+/// is done whether or not Preferences comes up to show it.
+fn open_host_with_tab(hub: &Arc<RexHub>, key: &str, tab: Option<&str>) {
+    let tab = tab.filter(|tab| crate::host::tab_named(tab).is_some());
+    if !show_host(hub, Some(key), tab) {
+        return;
     }
-    crate::host::open_with_tab(key, &name, host_instance_id, tab);
-    open_or_raise_panel(WinRole::Host);
-    host_changed();
-    // (How its Token Pool stands is the host's to say: asked as the
-    // window opens. And its account.)
-    hub.ask_pool(key);
-    hub.ask_account(key, host_changed);
+    olo_kit::app_menu::open_settings(&match tab {
+        Some(tab) => format!("rex/host:{key}:{tab}"),
+        None => format!("rex/host:{key}"),
+    });
 }
 
-/// The Host window's title: whose things it shows. (By what `host`
-/// keeps, never through `app()`: the window is opened from handlers
-/// that hold it, and asking for it again there stopped the app for
-/// good at a click on a status mark.)
 /// The Account window shows otherwise (another host, a step begun or
 /// ended, a line its installer wrote).
 pub fn account_changed() {
@@ -850,33 +851,271 @@ fn account_title() -> String {
     }
 }
 
-fn host_title() -> String {
-    match crate::host::current() {
-        Some(shown) => olo_kit::tr!("Host “{}”", shown.name).into(),
-        None => olo_kit::words::tr("Host").into(),
+/// Opens the host `key`'s Rex server, looked after as root: a window of
+/// Preferences' pane (`rex_server` there), which asks this app to sign
+/// root in and says what it shows. Nothing, where its server isn't one
+/// to look after from here.
+fn open_server(hub: &Arc<RexHub>, key: &str) {
+    if managed_host(hub, key).is_some() {
+        olo_kit::app_menu::open_settings(&format!("rex/host:{key}:server"));
     }
 }
 
-/// Opens the Server window on the host `key` (nothing, where its
-/// server isn't one to look after from here).
-fn open_server(hub: &Arc<RexHub>, key: &str) {
-    let Some((name, target)) = managed_host(hub, key) else { return };
-    crate::server::open(hub, name, target);
-    open_or_raise_panel(WinRole::Server);
+/// [`open_server`], straight to the question of updating the Rex server
+/// once it has been looked at.
+fn open_server_for_update(hub: &Arc<RexHub>, key: &str) {
+    if managed_host(hub, key).is_some() {
+        olo_kit::app_menu::open_settings(&format!("rex/host:{key}:server-update"));
+    }
 }
 
-/// Opens the Server window on the host `key` and jumps straight to the
-/// Rex server Update confirmation once checked.
-fn open_server_for_update(hub: &Arc<RexHub>, key: &str) {
-    let Some((name, target)) = managed_host(hub, key) else { return };
-    crate::server::open_for_update(hub, name, target);
-    open_or_raise_panel(WinRole::Server);
+/// The Host page as the manage socket says it (Preferences draws it):
+/// the host it is of, how that host stands, and what else the page is
+/// drawn from. None while it is of no host, or the host is gone.
+pub fn host_page(hub: &Arc<RexHub>) -> Option<olo_rex_panels::records::HostPage> {
+    let shown = crate::host::current()?;
+    let (stands, live) = {
+        let st = hub.state.lock().unwrap_or_else(|e| e.into_inner());
+        (st.host_stands(&shown.key)?, st.host_screens.get(&shown.key).is_some_and(crate::activity_screens::host_supports_live_stream))
+    };
+    Some(olo_rex_panels::records::HostPage { managed: managed_host(hub, &shown.key).is_some(), live, tweaks: crate::server::for_tweaks(crate::server::current), shown, stands })
+}
+
+/// The Host page is of the host `key` from now, at the tab named where
+/// one is (the manage socket's `show_host`); of none: the host is let go
+/// of, and root's connection for its settings. False where `key` is no
+/// far host of the hub's.
+pub fn show_host(hub: &Arc<RexHub>, key: Option<&str>, tab: Option<&str>) -> bool {
+    let Some(key) = key else {
+        crate::host::close();
+        crate::server::for_tweaks(|| crate::server::close(hub));
+        host_changed();
+        return true;
+    };
+    let Some((name, host_instance_id)) = hub.state.lock().unwrap_or_else(|e| e.into_inner()).hosts.get(key).filter(|h| !h.is_local).map(|h| (h.label.clone(), h.host_instance_id)) else {
+        return false;
+    };
+    // (Another host's than the one before: what that one said of its
+    // settings goes, and root's connection to it.)
+    let other = crate::host::current().is_none_or(|shown| shown.key != key || shown.host_instance_id != host_instance_id);
+    if other {
+        crate::server::for_tweaks(|| crate::server::close(hub));
+    }
+    crate::host::open_with_tab(key, &name, host_instance_id, tab.and_then(crate::host::tab_named));
+    host_changed();
+    if other {
+        // (How its Token Pool stands is the host's to say: asked as its
+        // page opens. And its account.)
+        hub.ask_pool(key);
+        hub.ask_account(key, host_changed);
+    }
+    begin_tweaks(hub);
+    true
+}
+
+/// The Server page is of the host `key`'s Rex server from now (`update`:
+/// straight to the question of updating it once it has been looked at);
+/// of none: let go of, and root's connection with it. False where the
+/// host's server isn't one to look after from here.
+pub fn show_server(hub: &Arc<RexHub>, key: Option<&str>, update: bool) -> bool {
+    let Some(key) = key else {
+        crate::server::close(hub);
+        server_changed();
+        return true;
+    };
+    let Some((name, target)) = managed_host(hub, key) else { return false };
+    if update {
+        crate::server::open_for_update(hub, name, target)
+    } else {
+        crate::server::open(hub, name, target)
+    }
+    server_changed();
+    true
+}
+
+/// What a button of the Host page asks, done: from Preferences, which
+/// shows the page, over the manage socket (`manage::Asked`), on the
+/// app's own thread. (A kept folder is forgotten without asking here:
+/// the asking is whoever shows the page's.)
+pub fn host_do(hub: &Arc<RexHub>, what: crate::host_panel::HostDo) {
+    use crate::host_panel::HostDo;
+    let hub = hub.clone();
+    match what {
+        HostDo::Move => {
+            if let Some(shown) = crate::host::current() {
+                open_move(&hub, &shown.key);
+            }
+        }
+        HostDo::Account => {
+            if let Some(shown) = crate::host::current() {
+                open_account(&hub, &shown.key);
+            }
+        }
+        HostDo::Change(thing, op) => crate::host::change(&hub, thing, op),
+        HostDo::UpdateAll(things) => crate::host::update_all(&hub, &things),
+        HostDo::Check => {
+            crate::host::check(&hub);
+            // (On Tweaks, the host's settings are what is asked again.)
+            if crate::host::current().is_some_and(|shown| shown.tab == crate::host::TWEAKS)
+                && crate::server::for_tweaks(crate::server::current).is_some_and(|now| now.stage == crate::server::Stage::Shown)
+            {
+                crate::server::for_tweaks(|| crate::server::again(&hub));
+            }
+        }
+        HostDo::Connect => {
+            if let Some(shown) = crate::host::current() {
+                hub.connect_host(&shown.key);
+            }
+        }
+        HostDo::Server => {
+            if let Some(shown) = crate::host::current() {
+                open_server(&hub, &shown.key);
+            }
+        }
+        HostDo::UpdateServer => {
+            if let Some(shown) = crate::host::current() {
+                open_server_for_update(&hub, &shown.key);
+            }
+        }
+        // (Preferences ▸ Rex, on Hosts, with this host chosen.)
+        HostDo::Permissions => {
+            let key = crate::host::current().map(|shown| shown.key).unwrap_or_default();
+            olo_kit::app_menu::open_settings(&format!("rex/host:{key}"));
+        }
+        // (The host's own Token Pool, in a window of its own.)
+        HostDo::OpenPool => {
+            if let Some(shown) = crate::host::current() {
+                crate::pool::open(&hub, &shown.key);
+            }
+        }
+        HostDo::AskAll(asking) => crate::host::ask_all(asking),
+        HostDo::RemoveAll(things) => crate::host::remove_all(&hub, &things),
+        HostDo::Tab(tab) => {
+            crate::host::show_tab(tab);
+            begin_tweaks(&hub);
+        }
+        // (The Tweaks tab's: the Server window's own words,
+        // of the Host window's record of the host.)
+        HostDo::Tweak(what) => {
+            use crate::server_panel::ServerDo;
+            match what {
+                ServerDo::Again if crate::server::for_tweaks(crate::server::current).is_none() => begin_tweaks(&hub),
+                ServerDo::Again => crate::server::for_tweaks(|| crate::server::again(&hub)),
+                ServerDo::Back => crate::server::for_tweaks(crate::server::back),
+                ServerDo::Go => crate::server::for_tweaks(|| crate::server::go(&hub)),
+                ServerDo::Ask(action) => crate::server::for_tweaks(|| crate::server::ask(action)),
+                // (Left where it is: the tab says the settings aren't read.)
+                ServerDo::Close => {
+                    crate::server::for_tweaks(|| crate::server::close(&hub));
+                    tweaks_changed();
+                }
+                ServerDo::OpenPasswords => {
+                    let _ = olo_xdg::spawn_detached("olo-passwords");
+                }
+                ServerDo::LetIn | ServerDo::ShowLog | ServerDo::LogOf(_) | ServerDo::Refresh | ServerDo::Copy => {}
+            }
+        }
+        HostDo::TweakKey(i) => crate::server::for_tweaks(|| crate::server::choose_key(i)),
+        HostDo::TweakEveryone(on) => crate::server::for_tweaks(|| crate::server::everyone(on)),
+        HostDo::ScreensDefault(on_host) => crate::host::screens_default(&hub, on_host),
+        HostDo::ScreensCancel => crate::host::cancel_screens(&hub),
+        HostDo::ScreenStop { host_key, host_instance_id, name, expected_started } => crate::host::stop_screen(&hub, &host_key, host_instance_id, &name, expected_started),
+        HostDo::ScreenLook { host_key, host_instance_id, host_label, name, expected_started } => {
+            open_host_screen_live_in_rex(&hub, &host_key, host_instance_id, &host_label, &name, expected_started);
+        }
+        // (Its copy here, in Tracker; or the host's own folder
+        // here, made if nothing came from it yet.)
+        HostDo::ShowKept(there) => {
+            if let Some(shown) = crate::host::current() {
+                let label = hub.state.lock().unwrap_or_else(|e| e.into_inner()).hosts.get(&shown.key).map(|h| h.label.clone()).unwrap_or(shown.name.clone());
+                let here = match &there {
+                    Some(there) => crate::hub::kept_here(&label, there),
+                    None => crate::hub::host_here(&label),
+                };
+                if let Some(here) = here {
+                    let _ = std::fs::create_dir_all(&here);
+                    crate::bridge::open_folder_in_tracker(&here);
+                }
+            }
+        }
+        HostDo::Copy(text) => olo_kit::clipboard::write(olo_kit::ClipboardItem::new_string(text)),
+        HostDo::SyncKept(there) => {
+            if let Some(shown) = crate::host::current() {
+                hub.sync_kept_now(&shown.key, &there);
+            }
+        }
+        HostDo::RetryKept(there) => {
+            if let Some(shown) = crate::host::current() {
+                hub.retry_kept(&shown.key, &there);
+            }
+        }
+        HostDo::StopKept(there, _) => {
+            if let Some(shown) = crate::host::current() {
+                hub.stop_kept(&shown.key, &there);
+            }
+        }
+    }
+}
+
+/// What the Server page asks, done, for the manage socket (its window
+/// in Preferences): a button's ask, or one of the page's choices.
+pub fn server_ask(hub: &Arc<RexHub>, what: crate::server_panel::ServerAsk) {
+    use crate::server_panel::{ServerAsk, ServerDo};
+    match what {
+        // (The window is the pane's to close: the host is let go of.)
+        ServerAsk::Do(ServerDo::Close) => crate::server::close(hub),
+        ServerAsk::Do(what) => server_do(hub, what),
+        ServerAsk::Key(i) => crate::server::choose_key(i),
+        ServerAsk::Page(i) => {
+            if let Some(page) = crate::server::Page::ALL.get(i) {
+                crate::server::page(hub, *page);
+            }
+        }
+        ServerAsk::Person(i) => crate::server::choose_person(i),
+        ServerAsk::Range(i) => {
+            if let Some(range) = olo_rex_client::manage::LogRange::ALL.get(i) {
+                crate::server::read_log(hub, None, Some(*range));
+            }
+        }
+    }
+}
+
+/// What a button of the Server page asks, done (all but Close, which is
+/// its window's).
+fn server_do(hub: &Arc<RexHub>, what: crate::server_panel::ServerDo) {
+    use crate::server_panel::ServerDo;
+    match what {
+        ServerDo::Back => crate::server::back(),
+        ServerDo::Go => crate::server::go(hub),
+        ServerDo::Again => crate::server::again(hub),
+        ServerDo::Close => {}
+        ServerDo::Ask(action) => crate::server::ask(action),
+        ServerDo::LetIn => crate::server::ask_to_let_in(),
+        ServerDo::ShowLog => crate::server::show_log(hub),
+        ServerDo::LogOf(service) => {
+            crate::server::page(hub, crate::server::Page::Log);
+            crate::server::read_log(hub, Some(service), None);
+        }
+        ServerDo::Refresh => crate::server::read_log(hub, None, None),
+        // (As DiskBackup opens it: the app that runs takes the launch, and comes to the front.)
+        ServerDo::OpenPasswords => {
+            let _ = olo_xdg::spawn_detached("olo-passwords");
+        }
+        ServerDo::Copy => {
+            if let Some(lines) = crate::server::current().and_then(|m| m.log).filter(|lines| !lines.is_empty()) {
+                olo_kit::clipboard::write(olo_kit::ClipboardItem::new_string(lines.join("\n")));
+            }
+        }
+    }
 }
 
 /// A window of the app's own opened for the manage socket (Preferences'
 /// buttons for what isn't a page there yet), of the host `key` where it
 /// is of one. False where it is of a host the hub doesn't have, or of
-/// this computer's own server, which has none of them.
+/// this computer's own server, which has none of them. (A host's own
+/// window and its Rex server's, which a pane from before 2026-12-02
+/// asks for by these words, are Preferences' own pages now: shown
+/// there.)
 pub fn open_for_manage(hub: &Arc<RexHub>, window: olo_rex_manage::Window, key: Option<&str>) -> bool {
     use olo_rex_manage::Window;
     if window == Window::AddHost {
@@ -1115,12 +1354,6 @@ pub fn open_or_raise_panel(role: WinRole) {
         WinRole::RunApprove => WindowOptions::alert("Run Command", panels::RUN_APPROVE_WIDTH, 120.0),
         WinRole::AddHost => WindowOptions::alert("Add Host", panels::ADD_HOST_WIDTH, 120.0),
         WinRole::Move => WindowOptions::alert("Move Account", panels::MOVE_WIDTH, 120.0),
-        // (Not brought back after a reload: it would sign in as root
-        // again with nobody having asked it to.)
-        WinRole::Server => WindowOptions { fixed: true, ..WindowOptions::new(server_title(), crate::server_panel::SERVER_WIDTH, 120.0).dialog() },
-        // (Nor this one, as none of Rex's panels is: it is of a host
-        // chosen in another window.)
-        WinRole::Host => WindowOptions { fixed: true, ..WindowOptions::new(host_title(), crate::host_panel::HOST_WIDTH, 120.0).dialog() },
         WinRole::Account => WindowOptions { fixed: true, ..WindowOptions::new(account_title(), crate::account_panel::ACCOUNT_WIDTH, 120.0).dialog() },
         WinRole::Repos => WindowOptions { fixed: true, ..WindowOptions::new("Repositories", crate::repos::WIDTH, 120.0).dialog() },
         WinRole::RepoEdit => WindowOptions::alert(if crate::repos::editing().is_some() { "Edit Repository" } else { "Add Repository" }, crate::repos::FORM_WIDTH, 120.0),
@@ -1136,14 +1369,6 @@ pub fn open_or_raise_panel(role: WinRole) {
     };
     let handle = olo_kit::open_window(opts, move |cx| RexWindow::new_panel(id, role, cx));
     wins().map.insert(id, WinSlot { role, handle, selection: Default::default() });
-}
-
-/// The Server window's title: whose server it is.
-fn server_title() -> String {
-    match crate::server::current() {
-        Some(managed) => olo_kit::tr!("Rex Server on {}", managed.name).into(),
-        None => olo_kit::words::tr("Rex Server").into(),
-    }
 }
 
 fn next_win_id() -> WinId {
@@ -1226,26 +1451,16 @@ pub enum WinMsg {
     SetupTick,
     SetupDo(panels::SetupDo),
     SetupKey(usize),
-    /// The Server window: open it on this host (its key); the host
-    /// looked after stands otherwise (`server::current`); a button of
-    /// it; the key chosen for root, the page, the person to let in, how
-    /// much of the log, the row chosen in its list.
-    /// The Host window: opened on a host (its key); it shows otherwise;
-    /// one of its buttons.
+    /// A host's page opened (its key), from one of its marks in the
+    /// status bar: in Preferences, at what of Olo's is on it.
     HostOpen(String),
     /// The Account window opened on a host (the skill's mark).
     AccountOpen(String),
     /// A host's Token Pool window opened (its mark in the status bar).
     PoolOpen(String),
-    HostChanged,
-    /// The Host window's Tweaks tab stands otherwise.
-    TweaksChanged,
-    HostDo(crate::host_panel::HostDo),
     AccountChanged,
     AccountDo(crate::account_panel::AccountDo),
     ReposChosen,
-    /// A row of the Host window's list of screens chosen.
-    HostChosen,
     ReposDo(crate::repos::ReposDo),
     /// The repository form: done (true), or cancelled.
     RepoEditDone(bool),
@@ -1254,13 +1469,6 @@ pub enum WinMsg {
     CarryChangesChosen,
     CarryRemChosen,
     CarryDo(crate::carry_panel::CarryDo),
-    ServerChanged,
-    ServerDo(crate::server_panel::ServerDo),
-    ServerKey(usize),
-    ServerPage(usize),
-    ServerPerson(usize),
-    ServerRange(usize),
-    ServerChosen,
     AskpassConfirm(bool),
     AskpassSubmit,
     RunApproveChoice(bool),
@@ -1529,20 +1737,10 @@ pub struct RexWindow {
     /// nothing drawn, at any other time.
     setup_tick: Option<olo_kit::TimerId>,
     setup_phase: f32,
-    /// The Server window's list of accounts (or members): its state,
-    /// its rows as last said, and the one chosen (its name); and its
-    /// Log page's text, with what it was last filled from.
-    pub server_list: widgets::ListModel,
     /// The Repositories window's list and its rows, and the form's
     /// three fields (address, folder, set-up).
     pub repos_list: widgets::ListModel,
     pub repos_rows: Rc<Vec<crate::repos::RepoRow>>,
-    /// The Host window's Screens tab: the host's screens as its list
-    /// has them, and the one chosen, kept by its name as others come,
-    /// stop and go.
-    pub host_screens_list: widgets::ListModel,
-    pub host_screen_lines: Rc<Vec<crate::host_panel::ScreenLine>>,
-    pub host_screen_chosen: Option<String>,
     repo_fields: Option<[Child<TextField>; 3]>,
     /// The Agent Settings batch review window's lists, rows, and preview scrollers.
     pub carry_changes_list: widgets::ListModel,
@@ -1551,10 +1749,6 @@ pub struct RexWindow {
     pub carry_rem_rows: Rc<Vec<crate::carry_panel::RememberedRow>>,
     carry_here_scroll: olo_kit::ScrollHandle,
     carry_there_scroll: olo_kit::ScrollHandle,
-    pub server_rows: Rc<Vec<crate::server_panel::PersonRow>>,
-    server_chosen: Option<String>,
-    server_log: Option<Child<widgets::TextView>>,
-    server_log_key: u64,
     pub askpass_field: Option<Child<TextField>>,
     pub preedit: Option<String>,
     pub window_active: bool,
@@ -1906,7 +2100,7 @@ impl RexWindow {
             }
             olo_screen_pane::ScreenPaneEvent::OpenHost(hk) => {
                 let hub = the_hub().clone();
-                open_host_with_tab(&hub, hk, Some(3));
+                open_host_with_tab(&hub, hk, Some("screens"));
             }
             olo_screen_pane::ScreenPaneEvent::Renamed(id, title) => {
                 if crate::server::demo_mode() {
@@ -2939,12 +3133,8 @@ impl RexWindow {
             add_set_up: true,
             setup_tick: None,
             setup_phase: 0.0,
-            server_list: widgets::ListModel::new(false),
             repos_list: widgets::ListModel::new(false),
             repos_rows: Rc::default(),
-            host_screens_list: widgets::ListModel::new(false),
-            host_screen_lines: Rc::default(),
-            host_screen_chosen: None,
             repo_fields: None,
             carry_changes_list: widgets::ListModel::new(true),
             carry_changes_rows: Rc::default(),
@@ -2952,10 +3142,6 @@ impl RexWindow {
             carry_rem_rows: Rc::default(),
             carry_here_scroll: olo_kit::ScrollHandle::new(),
             carry_there_scroll: olo_kit::ScrollHandle::new(),
-            server_rows: Rc::default(),
-            server_chosen: None,
-            server_log: None,
-            server_log_key: 0,
             askpass_field: None,
             preedit: None,
             window_active: cx.is_window_active(),
@@ -3049,20 +3235,6 @@ impl RexWindow {
                 (None, None, None)
             }
         };
-        // (The Server window: its log's text, and, in the demo, a made-up
-        // host's server at a stage, for the window's pictures and its
-        // lint: `OLO_REX_DEMO_SERVER=STAGE`, or `@FILE` naming it.)
-        let server_log = (role == WinRole::Server).then(|| widgets::text_view(cx, |v| v.mono(true).size(style::SMALL_SIZE).wrap(false).clear_top(true).empty_text("Reading the log…")));
-        if role == WinRole::Server {
-            if crate::server::demo_mode()
-                && let Ok(stage) = std::env::var("OLO_REX_DEMO_SERVER")
-            {
-                let stage = stage.strip_prefix('@').map_or(stage.clone(), |file| std::fs::read_to_string(file).unwrap_or_default().trim().to_owned());
-                crate::server::show_demo(&stage);
-            }
-            // (Told as a real one is: a stage that waits moves its bar.)
-            cx.send(WinMsg::ServerChanged);
-        }
         let repos_list = widgets::ListModel::new(false);
         if role == WinRole::Repos {
             repos_list.focus(cx);
@@ -3157,12 +3329,8 @@ impl RexWindow {
             add_set_up: true,
             setup_tick: None,
             setup_phase: 0.0,
-            server_list: widgets::ListModel::new(false),
             repos_list,
             repos_rows: Rc::default(),
-            host_screens_list: widgets::ListModel::new(false),
-            host_screen_lines: Rc::default(),
-            host_screen_chosen: None,
             repo_fields,
             carry_changes_list,
             carry_changes_rows: Rc::default(),
@@ -3170,10 +3338,6 @@ impl RexWindow {
             carry_rem_rows: Rc::default(),
             carry_here_scroll: olo_kit::ScrollHandle::new(),
             carry_there_scroll: olo_kit::ScrollHandle::new(),
-            server_rows: Rc::default(),
-            server_chosen: None,
-            server_log,
-            server_log_key: 0,
             askpass_field,
             preedit: None,
             window_active: cx.is_window_active(),
@@ -3794,21 +3958,18 @@ impl RexWindow {
             // (What the pane's host may do here: Preferences ▸ Rex, on
             // Hosts, at that host; as its window's Permissions… does.)
             "host.permissions" => olo_kit::app_menu::open_settings(&format!("rex/host:{}", self.active_host)),
-            // (A host named by its key: for agents, and the window's pictures.)
+            // (A host named by its key: for agents, and the page's pictures.)
             // (`host.manage:KEY`, or `host.manage:KEY:TAB` on a tab of it by
-            // name, `rex`, `olo` or `files`: agents reach each tab as the
-            // person does, its page being hidden to them until chosen.)
+            // name, `rex`, `olo`, `files`, `screens` or `tweaks`: agents
+            // reach each tab as the person does, its page being hidden to
+            // them until chosen.)
             c if c.starts_with("host.manage:") => {
                 let rest = c.trim_start_matches("host.manage:");
-                let (key, tab) = match rest.rsplit_once(':').and_then(|(k, t)| crate::host::tab_named(t).map(|i| (k, i))) {
+                let (key, tab) = match rest.rsplit_once(':').filter(|(_, t)| crate::host::tab_named(t).is_some()) {
                     Some((key, tab)) => (key, Some(tab)),
                     None => (rest, None),
                 };
-                open_host(&hub, key);
-                if let Some(tab) = tab {
-                    crate::host::show_tab(tab);
-                    begin_tweaks(&hub);
-                }
+                open_host_with_tab(&hub, key, tab);
             }
             // (A host's account made ready: its window; and, for
             // agents, one of its items done there by its name, or all
@@ -3899,15 +4060,15 @@ impl RexWindow {
             }
             // (One of Olo's things put on a host, updated, or taken off, for
             // agents: `host.put:KEY:helper|skill|commands|pool|screens`,
-            // `host.update:…`, `host.take:…`, `host.update-all:KEY`. In the Host
-            // window, where it shows. And where an agent's screen opens there:
+            // `host.update:…`, `host.take:…`, `host.update-all:KEY`. On the host's
+            // page in Preferences, where it shows. And where an agent's screen opens there:
             // `host.screens:KEY:host|desktop`; one of the host's screens
             // looked at or stopped: `host.screen:KEY:look|stop:NAME`; Olo
             // being put there for its screens, stopped: `host.cancel:KEY:screens`.)
             c if c.starts_with("host.screen:") => {
                 let mut parts = c.trim_start_matches("host.screen:").rsplitn(3, ':');
                 if let (Some(name), Some(what @ ("look" | "stop")), Some(key)) = (parts.next(), parts.next(), parts.next()) {
-                    open_host_with_tab(&hub, key, Some(3));
+                    open_host_with_tab(&hub, key, Some("screens"));
                     if let Some(shown) = crate::host::current().filter(|shown| shown.key == key) {
                         if what == "stop" {
                             let expected_started = hub
@@ -3937,7 +4098,7 @@ impl RexWindow {
             }
             c if c.starts_with("host.cancel:") => {
                 if let Some((key, "screens")) = c.trim_start_matches("host.cancel:").rsplit_once(':') {
-                    open_host(&hub, key);
+                    open_host_with_tab(&hub, key, Some("screens"));
                     if crate::host::current().is_some_and(|shown| shown.key == key) {
                         crate::host::cancel_screens(&hub);
                     }
@@ -3946,9 +4107,8 @@ impl RexWindow {
             c if c.starts_with("host.screens:") => {
                 let rest = c.trim_start_matches("host.screens:");
                 if let Some((key, word @ ("host" | "desktop"))) = rest.rsplit_once(':') {
-                    open_host(&hub, key);
+                    open_host_with_tab(&hub, key, Some("screens"));
                     if crate::host::current().is_some_and(|shown| shown.key == key) {
-                        crate::host::show_tab(3);
                         crate::host::screens_default(&hub, word == "host");
                     }
                 }
@@ -3977,7 +4137,9 @@ impl RexWindow {
                     Some((key.to_owned(), thing))
                 });
                 if let Some((key, thing)) = thing {
-                    open_host(&hub, &key);
+                    // (On the tab that shows it: a host's screens have
+                    // their own, the rest are Olo's integration.)
+                    open_host_with_tab(&hub, &key, Some(if thing == crate::hub::HostThing::Screens { "screens" } else { "olo" }));
                     if crate::host::current().is_some_and(|shown| shown.key == key) {
                         crate::host::change(&hub, thing, op);
                     }
@@ -3985,7 +4147,7 @@ impl RexWindow {
             }
             c if c.starts_with("host.update-all:") => {
                 let key = c.trim_start_matches("host.update-all:");
-                open_host(&hub, key);
+                open_host_with_tab(&hub, key, Some("olo"));
                 if let Some(shown) = crate::host::current().filter(|shown| shown.key == key)
                     && let Some(stands) = hub.state.lock().unwrap_or_else(|e| e.into_inner()).host_stands(key)
                 {
@@ -4477,8 +4639,10 @@ impl RexWindow {
                 if let Some(bk) = self.focused_block_key() {
                     let over_ssh = far_host(&hub, &bk.host_key) && hub.state.lock().unwrap_or_else(|e| e.into_inner()).host_stands(&bk.host_key).is_some_and(|h| h.ssh);
                     if over_ssh {
-                        open_host(&hub, &bk.host_key);
-                        crate::host::change(&hub, crate::hub::HostThing::Skill, crate::hub::HostOp::Install);
+                        open_host_with_tab(&hub, &bk.host_key, Some("olo"));
+                        if crate::host::current().is_some_and(|shown| shown.key == bk.host_key) {
+                            crate::host::change(&hub, crate::hub::HostThing::Skill, crate::hub::HostOp::Install);
+                        }
                     } else {
                         hub.install_remote_skill_in_pane(&bk);
                     }
@@ -6839,73 +7003,6 @@ impl RexWindow {
     fn render_secondary_panel(&mut self, cx: &mut olo_kit::Cx<Self>) -> Element {
         let hub = the_hub().clone();
         match self.role {
-            WinRole::Server => {
-                let Some(managed) = crate::server::current() else {
-                    return div();
-                };
-                // The list's rows as the host last said, the one chosen
-                // kept by its name; the log's text as it was last read.
-                self.server_rows = Rc::new(crate::server_panel::person_rows(&managed));
-                let chosen = self.server_chosen.as_ref().and_then(|name| self.server_rows.iter().position(|r| &r.name == name));
-                if chosen.is_none() {
-                    self.server_chosen = None;
-                }
-                if self.server_list.state().single() != chosen {
-                    match chosen {
-                        Some(i) => self.server_list.state_mut().select(i),
-                        None => self.server_list.state_mut().selected.clear(),
-                    }
-                }
-                if let Some(log) = &self.server_log {
-                    // (Its colours are the look's: set again when that changes.)
-                    let look = theme::palette();
-                    let key = style::key((&managed.log, managed.log_of, managed.log_range, managed.log_reading, look.document_text, look.warning, look.failure));
-                    if key != self.server_log_key {
-                        self.server_log_key = key;
-                        let (text, runs) = crate::server_panel::log_text(managed.log.as_deref().unwrap_or_default());
-                        let empty = if managed.log_reading || managed.log.is_none() { "Reading the log…" } else { "Nothing was written in that time." };
-                        // (The newest last, and shown first.)
-                        log.update(cx, |v, cx| {
-                            v.set_empty_text(empty, cx);
-                            let other = v.text() != text;
-                            v.set_text(text, Some(runs), cx);
-                            if other {
-                                v.scroll_to_end(cx);
-                            }
-                        });
-                    }
-                }
-                let (list, rows, log) = (self.server_list.clone(), self.server_rows.clone(), self.server_log.as_ref().map(|v| v.element()));
-                div()
-                    .w_full()
-                    .on_key_down(cx.listener(|_, e: &KeyDownEvent, cx| {
-                        if e.keystroke.key == "escape" {
-                            cx.stop_propagation();
-                            // (Escape leaves what is asked; what is being
-                            // done isn't left by a key, nor the page.)
-                            match crate::server::current().map(|m| (m.stage, m.server.is_some())) {
-                                Some((crate::server::Stage::Confirm { .. } | crate::server::Stage::Failed { .. }, true)) => cx.send(WinMsg::ServerDo(crate::server_panel::ServerDo::Back)),
-                                Some((crate::server::Stage::Working { .. } | crate::server::Stage::Shown, _)) => {}
-                                _ => cx.send(WinMsg::ServerDo(crate::server_panel::ServerDo::Close)),
-                            }
-                        }
-                    }))
-                    .child(crate::server_panel::render_server_panel(
-                        cx,
-                        &managed,
-                        self.setup_phase,
-                        &list,
-                        &rows,
-                        chosen,
-                        log,
-                        cx.msg_with(|what: &crate::server_panel::ServerDo| WinMsg::ServerDo(what.clone())),
-                        cx.msg_with(|i: &usize| WinMsg::ServerKey(*i)),
-                        cx.msg_with(|i: &usize| WinMsg::ServerPage(*i)),
-                        cx.msg_with(|i: &usize| WinMsg::ServerPerson(*i)),
-                        cx.msg_with(|i: &usize| WinMsg::ServerRange(*i)),
-                        cx.msg_with(|_: &()| WinMsg::ServerChosen),
-                    ))
-            }
             WinRole::Repos => {
                 // (How each stands is said of the Account window's host.)
                 let (repos, stands) = {
@@ -7028,42 +7125,6 @@ impl RexWindow {
                         cx.msg_with(|_: &()| WinMsg::CarryRemChosen),
                         cx.msg_with(|what: &crate::carry_panel::CarryDo| WinMsg::CarryDo(what.clone())),
                     ))
-            }
-            WinRole::Host => {
-                let Some(shown) = crate::host::current() else {
-                    return div();
-                };
-                let Some(stands) = hub.state.lock().unwrap_or_else(|e| e.into_inner()).host_stands(&shown.key) else {
-                    return div();
-                };
-                let managed = managed_host(&hub, &shown.key).is_some();
-                // The host's screens for the Screens tab's list to draw
-                // from; the one chosen kept by its name (a screen that
-                // stops goes down the list, and stays the one chosen).
-                self.host_screen_lines = Rc::new(crate::host_panel::screen_lines(&stands, &shown));
-                let chosen = self.host_screen_chosen.as_ref().and_then(|name| self.host_screen_lines.iter().position(|l| &l.row.name == name));
-                if chosen.is_none() {
-                    self.host_screen_chosen = None;
-                }
-                if self.host_screens_list.state().single() != chosen {
-                    match chosen {
-                        Some(i) => self.host_screens_list.state_mut().select(i),
-                        None => self.host_screens_list.state_mut().selected.clear(),
-                    }
-                }
-                let (lines, list) = (self.host_screen_lines.clone(), self.host_screens_list.clone());
-                let can_live_stream = hub.state.lock().unwrap_or_else(|e| e.into_inner()).host_screens.get(&shown.key).is_some_and(crate::activity_screens::host_supports_live_stream);
-                let screens = crate::host_panel::screens_section(cx, &list, &lines, &stands, &shown, can_live_stream, cx.msg_with(|what: &crate::host_panel::HostDo| WinMsg::HostDo(what.clone())));
-                let tweaks = crate::server::for_tweaks(crate::server::current);
-                div().w_full().child(crate::host_panel::render_host_panel(
-                    &stands,
-                    &shown,
-                    managed,
-                    screens,
-                    tweaks.as_ref(),
-                    self.setup_phase,
-                    cx.msg_with(|what: &crate::host_panel::HostDo| WinMsg::HostDo(what.clone())),
-                ))
             }
             WinRole::Move => {
                 let Some(mv) = crate::moving::current() else {
@@ -7889,34 +7950,11 @@ impl View for RexWindow {
                 }
             }
             WinMsg::SetupKey(i) => crate::setup::choose_key(i),
-            WinMsg::HostOpen(key) => open_host(the_hub(), &key),
+            // (A mark of the typing helper or of Olo's bridge: where
+            // Olo's integration on the host shows.)
+            WinMsg::HostOpen(key) => open_host_with_tab(the_hub(), &key, Some("olo")),
             WinMsg::AccountOpen(key) => open_account(the_hub(), &key),
             WinMsg::PoolOpen(key) => crate::pool::open(the_hub(), &key),
-            WinMsg::HostChanged => {
-                // (Another host's things in the window: its name in the title.)
-                if self.role == WinRole::Host {
-                    cx.set_window_title(host_title());
-                }
-                cx.invalidate();
-            }
-            WinMsg::TweaksChanged => {
-                // (The busy bar's timer, as the Server window's: begun
-                // with a wait and ended with it.)
-                let stage = crate::server::for_tweaks(crate::server::current).map(|m| m.stage);
-                let waited_for = matches!(stage, Some(crate::server::Stage::Looking | crate::server::Stage::Working { .. }));
-                match (waited_for, self.setup_tick) {
-                    (true, None) => {
-                        self.setup_phase = 0.0;
-                        self.setup_tick = Some(cx.every(std::time::Duration::from_millis(100), || WinMsg::SetupTick));
-                    }
-                    (false, Some(timer)) => {
-                        cx.cancel(timer);
-                        self.setup_tick = None;
-                    }
-                    _ => {}
-                }
-                cx.invalidate();
-            }
             WinMsg::AccountChanged => {
                 if self.role == WinRole::Account {
                     cx.set_window_title(account_title());
@@ -7951,11 +7989,6 @@ impl View for RexWindow {
                 }
             }
             WinMsg::ReposChosen => cx.invalidate(),
-            WinMsg::HostChosen => {
-                let row = self.host_screens_list.state().single();
-                self.host_screen_chosen = row.and_then(|i| self.host_screen_lines.get(i)).map(|l| l.row.name.clone());
-                cx.invalidate();
-            }
             WinMsg::ReposDo(what) => {
                 use crate::repos::ReposDo;
                 let hub = the_hub().clone();
@@ -8047,204 +8080,6 @@ impl View for RexWindow {
                     }
                     CarryDo::ForgetAll => crate::carry::forget(&hub, None, None),
                 }
-            }
-            WinMsg::HostDo(what) => {
-                use crate::host_panel::HostDo;
-                let hub = the_hub().clone();
-                match what {
-                    HostDo::Move => {
-                        if let Some(shown) = crate::host::current() {
-                            open_move(&hub, &shown.key);
-                        }
-                    }
-                    HostDo::Account => {
-                        if let Some(shown) = crate::host::current() {
-                            open_account(&hub, &shown.key);
-                        }
-                    }
-                    HostDo::Change(thing, op) => crate::host::change(&hub, thing, op),
-                    HostDo::UpdateAll(things) => crate::host::update_all(&hub, &things),
-                    HostDo::Check => {
-                        crate::host::check(&hub);
-                        // (On Tweaks, the host's settings are what is asked again.)
-                        if crate::host::current().is_some_and(|shown| shown.tab == crate::host::TWEAKS)
-                            && crate::server::for_tweaks(crate::server::current).is_some_and(|now| now.stage == crate::server::Stage::Shown)
-                        {
-                            crate::server::for_tweaks(|| crate::server::again(&hub));
-                        }
-                    }
-                    HostDo::Connect => {
-                        if let Some(shown) = crate::host::current() {
-                            hub.connect_host(&shown.key);
-                        }
-                    }
-                    HostDo::Server => {
-                        if let Some(shown) = crate::host::current() {
-                            open_server(&hub, &shown.key);
-                        }
-                    }
-                    HostDo::UpdateServer => {
-                        if let Some(shown) = crate::host::current() {
-                            open_server_for_update(&hub, &shown.key);
-                        }
-                    }
-                    // (Preferences ▸ Rex, on Hosts, with this host chosen.)
-                    HostDo::Permissions => {
-                        let key = crate::host::current().map(|shown| shown.key).unwrap_or_default();
-                        olo_kit::app_menu::open_settings(&format!("rex/host:{key}"));
-                    }
-                    // (The host's own Token Pool, in a window of its own.)
-                    HostDo::OpenPool => {
-                        if let Some(shown) = crate::host::current() {
-                            crate::pool::open(&hub, &shown.key);
-                        }
-                    }
-                    HostDo::AskAll(asking) => crate::host::ask_all(asking),
-                    HostDo::RemoveAll(things) => crate::host::remove_all(&hub, &things),
-                    HostDo::Tab(tab) => {
-                        crate::host::show_tab(tab);
-                        begin_tweaks(&hub);
-                    }
-                    // (The Tweaks tab's: the Server window's own words,
-                    // of the Host window's record of the host.)
-                    HostDo::Tweak(what) => {
-                        use crate::server_panel::ServerDo;
-                        match what {
-                            ServerDo::Again if crate::server::for_tweaks(crate::server::current).is_none() => begin_tweaks(&hub),
-                            ServerDo::Again => crate::server::for_tweaks(|| crate::server::again(&hub)),
-                            ServerDo::Back => crate::server::for_tweaks(crate::server::back),
-                            ServerDo::Go => crate::server::for_tweaks(|| crate::server::go(&hub)),
-                            ServerDo::Ask(action) => crate::server::for_tweaks(|| crate::server::ask(action)),
-                            // (Left where it is: the tab says the settings aren't read.)
-                            ServerDo::Close => {
-                                crate::server::for_tweaks(|| crate::server::close(&hub));
-                                tweaks_changed();
-                            }
-                            ServerDo::OpenPasswords => {
-                                let _ = olo_xdg::spawn_detached("olo-passwords");
-                            }
-                            ServerDo::LetIn | ServerDo::ShowLog | ServerDo::LogOf(_) | ServerDo::Refresh | ServerDo::Copy => {}
-                        }
-                    }
-                    HostDo::TweakKey(i) => crate::server::for_tweaks(|| crate::server::choose_key(i)),
-                    HostDo::TweakEveryone(on) => crate::server::for_tweaks(|| crate::server::everyone(on)),
-                    HostDo::ScreensDefault(on_host) => crate::host::screens_default(&hub, on_host),
-                    HostDo::ScreensCancel => crate::host::cancel_screens(&hub),
-                    HostDo::ScreenStop { host_key, host_instance_id, name, expected_started } => crate::host::stop_screen(&hub, &host_key, host_instance_id, &name, expected_started),
-                    HostDo::ScreenLook { host_key, host_instance_id, host_label, name, expected_started } => {
-                        open_host_screen_live_in_rex(&hub, &host_key, host_instance_id, &host_label, &name, expected_started);
-                    }
-                    // (Its copy here, in Tracker; or the host's own folder
-                    // here, made if nothing came from it yet.)
-                    HostDo::ShowKept(there) => {
-                        if let Some(shown) = crate::host::current() {
-                            let label = hub.state.lock().unwrap_or_else(|e| e.into_inner()).hosts.get(&shown.key).map(|h| h.label.clone()).unwrap_or(shown.name.clone());
-                            let here = match &there {
-                                Some(there) => crate::hub::kept_here(&label, there),
-                                None => crate::hub::host_here(&label),
-                            };
-                            if let Some(here) = here {
-                                let _ = std::fs::create_dir_all(&here);
-                                crate::bridge::open_folder_in_tracker(&here);
-                            }
-                        }
-                    }
-                    HostDo::Copy(text) => olo_kit::clipboard::write(olo_kit::ClipboardItem::new_string(text)),
-                    HostDo::SyncKept(there) => {
-                        if let Some(shown) = crate::host::current() {
-                            hub.sync_kept_now(&shown.key, &there);
-                        }
-                    }
-                    HostDo::RetryKept(there) => {
-                        if let Some(shown) = crate::host::current() {
-                            hub.retry_kept(&shown.key, &there);
-                        }
-                    }
-                    HostDo::StopKept(there, confirm) => {
-                        if let Some(shown) = crate::host::current() {
-                            if confirm {
-                                let leaf = there.trim_end_matches('/').rsplit('/').next().unwrap_or(&there).to_owned();
-                                let msg = olo_kit::tr!("{} will stop keeping “{}” in step. Both copies stay where they are.", shown.name, leaf).to_string();
-                                let hub = hub.clone();
-                                let key = shown.key.clone();
-                                let _ = olo_kit::widgets::open_alert(cx, "Olo Rex Client", "network", &msg, &["Cancel", "Forget"], move |choice, _| {
-                                    if *choice == Some(1) {
-                                        hub.stop_kept(&key, &there);
-                                    }
-                                });
-                            } else {
-                                hub.stop_kept(&shown.key, &there);
-                            }
-                        }
-                    }
-                }
-            }
-            WinMsg::ServerChanged => {
-                let stage = crate::server::current().map(|m| m.stage);
-                // (The busy bar's timer, as Add Host's: begun with a
-                // wait and ended with it.)
-                let waited_for = matches!(stage, Some(crate::server::Stage::Looking | crate::server::Stage::Working { .. }));
-                match (waited_for, self.setup_tick) {
-                    (true, None) => {
-                        self.setup_phase = 0.0;
-                        self.setup_tick = Some(cx.every(std::time::Duration::from_millis(100), || WinMsg::SetupTick));
-                    }
-                    (false, Some(timer)) => {
-                        cx.cancel(timer);
-                        self.setup_tick = None;
-                    }
-                    _ => {}
-                }
-                // (Another host's server opened in the window: its name
-                // in the title.)
-                if self.role == WinRole::Server {
-                    cx.set_window_title(server_title());
-                }
-                cx.invalidate();
-            }
-            WinMsg::ServerDo(what) => {
-                use crate::server_panel::ServerDo;
-                let hub = the_hub().clone();
-                match what {
-                    ServerDo::Back => crate::server::back(),
-                    ServerDo::Go => crate::server::go(&hub),
-                    ServerDo::Again => crate::server::again(&hub),
-                    ServerDo::Close => cx.request_close(),
-                    ServerDo::Ask(action) => crate::server::ask(action),
-                    ServerDo::LetIn => crate::server::ask_to_let_in(),
-                    ServerDo::ShowLog => crate::server::show_log(&hub),
-                    ServerDo::LogOf(service) => {
-                        crate::server::page(&hub, crate::server::Page::Log);
-                        crate::server::read_log(&hub, Some(service), None);
-                    }
-                    ServerDo::Refresh => crate::server::read_log(&hub, None, None),
-                    // (As DiskBackup opens it: the app that runs takes the launch, and comes to the front.)
-                    ServerDo::OpenPasswords => {
-                        let _ = olo_xdg::spawn_detached("olo-passwords");
-                    }
-                    ServerDo::Copy => {
-                        if let Some(lines) = crate::server::current().and_then(|m| m.log).filter(|lines| !lines.is_empty()) {
-                            olo_kit::clipboard::write(olo_kit::ClipboardItem::new_string(lines.join("\n")));
-                        }
-                    }
-                }
-            }
-            WinMsg::ServerKey(i) => crate::server::choose_key(i),
-            WinMsg::ServerPage(i) => {
-                if let Some(page) = crate::server::Page::ALL.get(i) {
-                    crate::server::page(the_hub(), *page);
-                }
-            }
-            WinMsg::ServerPerson(i) => crate::server::choose_person(i),
-            WinMsg::ServerRange(i) => {
-                if let Some(range) = olo_rex_client::manage::LogRange::ALL.get(i) {
-                    crate::server::read_log(the_hub(), None, Some(*range));
-                }
-            }
-            WinMsg::ServerChosen => {
-                let row = self.server_list.state().single();
-                self.server_chosen = row.and_then(|i| self.server_rows.get(i)).map(|r| r.name.clone());
-                cx.invalidate();
             }
             WinMsg::AskpassConfirm(ok) => {
                 let is_secret = matches!(the_askpass().current_request(), Some(AskpassRequest::Secret { .. }));
@@ -8715,13 +8550,6 @@ impl Drop for RexWindow {
         // one copying or switching goes on, and opens it again to show.)
         if self.role == WinRole::Move && !matches!(crate::moving::current().map(|m| m.stage), Some(crate::moving::Stage::Copying { .. } | crate::moving::Stage::Switching { .. })) {
             crate::moving::cancel(the_hub());
-        }
-        if self.role == WinRole::Server {
-            crate::server::close(the_hub());
-        }
-        if self.role == WinRole::Host {
-            crate::host::close();
-            crate::server::for_tweaks(|| crate::server::close(the_hub()));
         }
         if self.role == WinRole::Account {
             crate::account::close();

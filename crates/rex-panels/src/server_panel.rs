@@ -27,8 +27,8 @@ use olo_kit::{
 };
 use olo_rex_client::manage::{Action, LogRange, Server, Service};
 
-use crate::panels::{self, Light};
-use crate::server::{Managed, Page, Stage};
+use crate::parts::{self, Light};
+use crate::records::{Managed, Page, Stage};
 
 /// The window's width (that of Hosts and Ports, when that was a window
 /// of the app's and this one was opened from it).
@@ -76,7 +76,8 @@ const CHOOSER: f32 = 160.0;
 const LIST_EDGE: f32 = 24.0;
 
 /// What a button of the window asks for.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum ServerDo {
     /// Back to the page, from what was asked or what didn't go.
     Back,
@@ -100,6 +101,24 @@ pub enum ServerDo {
     Copy,
     /// Olo Passwords, opened: it has the keys.
     OpenPasswords,
+}
+
+/// What the Server page asks of the app from its pane in Preferences
+/// (the manage socket's `do`: `server`): a button's ask, or one of the
+/// page's choices by its place.
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ServerAsk {
+    Do(ServerDo),
+    /// The key root is offered, by its place among those found.
+    Key(usize),
+    /// The page shown, by its place in [`Page::ALL`].
+    Page(usize),
+    /// Who is let in, by their place among those who could be
+    /// ([`Managed::could_join`]).
+    Person(usize),
+    /// How far back the log is read, by its place in `LogRange::ALL`.
+    Range(usize),
 }
 
 /// A row of the Accounts (or Members) list.
@@ -199,7 +218,7 @@ fn failed_ago(age: Duration) -> String {
 /// after the first set in by two letters. (Left to wrap, the rest of a
 /// host's sentence began at the margin, and one message read as two:
 /// the fifth design review. A command's lines are set so too:
-/// `panels::command_lines`.)
+/// `parts::command_lines`.)
 pub(crate) fn hung(line: &str, per_line: usize) -> Vec<String> {
     const IN: &str = "  ";
     let mut lines: Vec<String> = Vec::new();
@@ -312,8 +331,8 @@ fn sheet(icon: &str, body: Vec<Element>, foot: Element) -> Element {
 /// and `chosen`: the list's, as the window keeps them. `log`: the Log
 /// page's text view, kept and filled by the window.)
 #[allow(clippy::too_many_arguments)]
-pub fn render_server_panel(
-    cx: &olo_kit::Cx<crate::ui::RexWindow>,
+pub fn render_server_panel<V: crate::Holds>(
+    cx: &olo_kit::Cx<V>,
     managed: &Managed,
     phase: f32,
     list: &ListModel,
@@ -474,9 +493,9 @@ pub fn render_stage(
                     gap(m::SPACING),
                     // (As wide as Add Host's, whose alert this is too: Opus's
                     // and Astra's looks, "its Key pop-up is narrower".)
-                    MenuField::new("server-root-key", keys.iter().map(panels::key_called).collect(), *chosen)
+                    MenuField::new("server-root-key", keys.iter().map(parts::key_called).collect(), *chosen)
                         .label("Key:")
-                        .width(panels::ADD_HOST_WIDTH - olo_kit::widgets::ALERT_TEXT_X - m::WINDOW_INSET)
+                        .width(parts::ADD_HOST_WIDTH - olo_kit::widgets::ALERT_TEXT_X - m::WINDOW_INSET)
                         .on_change(on_key)
                         .into_element(),
                 ],
@@ -534,7 +553,7 @@ pub fn render_stage(
                         .items_center()
                         .gap(px(sp))
                         .child(StringView::new(olo_kit::words::tr("To restart:").to_owned()).height(m::LABEL_ROW))
-                        .child(StringView::new(cmd.to_owned()).mono(true).size(panels::COMMAND_SIZE).height(m::LABEL_ROW).beside(style::PLAIN_SIZE))
+                        .child(StringView::new(cmd.to_owned()).mono(true).size(parts::COMMAND_SIZE).height(m::LABEL_ROW).beside(style::PLAIN_SIZE))
                         .into_element();
                     said.extend([gap(m::TIGHT), body(olo_kit::words::of(prose.to_owned()).to_string()), gap(m::TIGHT), restart_line]);
                 } else if matches!(action, Action::Tune(_) | Action::Untune(_)) {
@@ -578,7 +597,7 @@ pub fn render_stage(
             let command = action.command(server).is_some() && !limits;
             // (What is run, as it is run: through sudo, shown with it.)
             let shown = if command && managed.root_by == Some(olo_rex_client::provision::RootBy::Sudo) { olo_rex_client::provision::by_sudo(&shown) } else { shown };
-            let lines = if command { panels::command_lines(&shown, panels::command_room(column)) } else { shown.lines().map(str::to_owned).collect() };
+            let lines = if command { parts::command_lines(&shown, parts::command_room(column)) } else { shown.lines().map(str::to_owned).collect() };
             // (A change of the machine's settings: a table of each from
             // what it is to what it will be, where the action has one.)
             let changes = action.changes(server);
@@ -586,12 +605,12 @@ pub fn render_stage(
             let over = confirm_over(command, action, &actor, changes.as_deref(), lines.len());
             let well = match &changes {
                 Some(changes) => changes_well(changes, in_tab, managed.confirm_id),
-                None => panels::well(panels::mono_lines(lines)),
+                None => parts::well(parts::mono_lines(lines)),
             };
             said.extend([gap(m::SPACING), small(over).into_element(), gap(m::TIGHT - 2.0), well]);
             if matches!(action, Action::Untune(olo_rex_client::tune::Tune::RexLimits)) && changes.is_some() {
                 let path = action.shown(server);
-                let paths = div().w_full().flex().flex_col().children(path.lines().map(|p| StringView::new(p.to_owned()).mono(true).size(panels::COMMAND_SIZE).dim(true).height(CHANGE_ROW)));
+                let paths = div().w_full().flex().flex_col().children(path.lines().map(|p| StringView::new(p.to_owned()).mono(true).size(parts::COMMAND_SIZE).dim(true).height(CHANGE_ROW)));
                 said.extend([gap(m::TIGHT), paths.into_element()]);
             }
             // (The safe button is the one Return presses where
@@ -636,7 +655,7 @@ pub fn render_stage(
 /// Who writes the settings on the host for `action`: the connected account
 /// for a personal-only Rex server limits change (written in that account's
 /// own config directory as that account), and root otherwise.
-fn confirm_actor(action: &Action, server: &Server, managed: &Managed) -> String {
+pub fn confirm_actor(action: &Action, server: &Server, managed: &Managed) -> String {
     use olo_rex_client::tune::{RexScope, Tune};
     let personal_rex = matches!(action, Action::Untune(Tune::RexLimits)) || matches!(action, Action::Tune(kinds) if kinds.as_slice() == [Tune::RexLimits]);
     if personal_rex
@@ -650,7 +669,7 @@ fn confirm_actor(action: &Action, server: &Server, managed: &Managed) -> String 
 
 /// Caption over a confirmation's well, counting the settings in its
 /// table whenever more than one setting changes.
-fn confirm_over(command: bool, action: &Action, root: &str, changes: Option<&[olo_rex_client::manage::Change]>, lines_len: usize) -> String {
+pub fn confirm_over(command: bool, action: &Action, root: &str, changes: Option<&[olo_rex_client::manage::Change]>, lines_len: usize) -> String {
     use olo_rex_client::tune::Tune;
     let changed = changes.map_or(0, |lines| lines.iter().filter(|line| matches!(line, olo_rex_client::manage::Change::Value { .. })).count());
     let shell_only = matches!(action, Action::Untune(Tune::Shell)) || matches!(action, Action::Tune(kinds) if kinds.as_slice() == [Tune::Shell]);
@@ -700,7 +719,7 @@ fn changes_scroll(in_tab: bool, confirm_id: u64) -> olo_kit::ScrollHandle {
 }
 
 /// The sunken well holding what a change of settings changes: a plain
-/// `panels::well` when every row fits, and a flush-scrollbar scroll well
+/// `parts::well` when every row fits, and a flush-scrollbar scroll well
 /// with an opaque pinned Now / New header and hairline divider across
 /// the well's whole inner width when it scrolls.
 fn changes_well(changes: &[olo_rex_client::manage::Change], in_tab: bool, confirm_id: u64) -> Element {
@@ -714,7 +733,7 @@ fn changes_well(changes: &[olo_rex_client::manage::Change], in_tab: bool, confir
     let literal = |text: &str| text.starts_with('/') || text.chars().any(|c| c.is_ascii_digit());
     let ui = style::ui_font(olo_kit::FontWeight::NORMAL);
     let wide = |text: &str| {
-        let (size, font) = if literal(text) { (panels::COMMAND_SIZE, mono.clone()) } else { (style::DETAIL_SIZE, ui.clone()) };
+        let (size, font) = if literal(text) { (parts::COMMAND_SIZE, mono.clone()) } else { (style::DETAIL_SIZE, ui.clone()) };
         f32::from(style::text_width(olo_kit::words::of(text.to_owned()), size, font)).ceil() + 1.0
     };
     let head_wide = |text: &'static str| f32::from(style::text_width(olo_kit::words::tr(text).to_owned(), style::DETAIL_SIZE, style::ui_font(olo_kit::FontWeight::NORMAL))).ceil() + 1.0;
@@ -730,12 +749,12 @@ fn changes_well(changes: &[olo_rex_client::manage::Change], in_tab: bool, confir
         new_wide = new_wide.max(56.0);
     }
     let note_flag_wide = if has_rex_limits {
-        let min_flag = f32::from(style::text_width("--max-sessions", panels::COMMAND_SIZE, mono.clone())).ceil() + 1.0;
+        let min_flag = f32::from(style::text_width("--max-sessions", parts::COMMAND_SIZE, mono.clone())).ceil() + 1.0;
         changes
             .iter()
             .filter_map(|line| match line {
                 Change::Value { name, plain: false, .. } if olo_rex_client::tune::rex_limit_note(name).is_some() => {
-                    Some(f32::from(style::text_width(name.clone(), panels::COMMAND_SIZE, mono.clone())).ceil() + 1.0)
+                    Some(f32::from(style::text_width(name.clone(), parts::COMMAND_SIZE, mono.clone())).ceil() + 1.0)
                 }
                 _ => None,
             })
@@ -767,13 +786,13 @@ fn changes_well(changes: &[olo_rex_client::manage::Change], in_tab: bool, confir
     let words = |text: &str| StringView::new(olo_kit::words::of(text.to_owned())).size(style::DETAIL_SIZE);
     let value = |text: &str| {
         if literal(text) {
-            StringView::new(text.to_owned()).mono(true).size(panels::COMMAND_SIZE)
+            StringView::new(text.to_owned()).mono(true).size(parts::COMMAND_SIZE)
         } else {
             // ("not set": nothing is there, said quieter.)
             words(text).dim(text == "not set")
         }
     };
-    let key = |text: &str| StringView::new(text.to_owned()).mono(true).size(panels::COMMAND_SIZE);
+    let key = |text: &str| StringView::new(text.to_owned()).mono(true).size(parts::COMMAND_SIZE);
     let apart = || div().h(px(4.0)).flex_shrink_0().into_element();
     let header = line(div(), words("Now").dim(true), words("New").dim(true));
     let mut rows = Vec::new();
@@ -823,14 +842,14 @@ fn changes_well(changes: &[olo_rex_client::manage::Change], in_tab: bool, confir
         // (A well's own foot is nearer its last line's descenders than its
         // head is to its first line: two points made up here. Other non-scrolling
         // tables stay as they were.)
-        return panels::well(div().w_full().pb(px(2.0)).flex().flex_col().child(header).child(apart()).children(rows).into_element());
+        return parts::well(div().w_full().pb(px(2.0)).flex().flex_col().child(header).child(apart()).children(rows).into_element());
     }
     // Header band over a 1 px rule across the well's whole inner width, with
     // matching paddings (and a flush scrollbar when the table scrolls).
     let s = olo_kit::scale_factor();
     let bevel = style::line_pixels(s) * 2.0 / s;
     let rule_h = style::line_pixels(s) / s;
-    let pad_x = (panels::WELL_INSET - bevel).max(0.0);
+    let pad_x = (parts::WELL_INSET - bevel).max(0.0);
     let head_top = (5.0 - bevel).max(0.0);
     let well_fill = |p: &olo_theme::Palette| {
         if p.mode == olo_theme::ThemeMode::Dark { style::c(olo_theme::mix(p.panel_background, olo_theme::BLACK, 0.28)) } else { style::tint(p.panel_background, 1.06) }
@@ -849,7 +868,7 @@ fn changes_well(changes: &[olo_rex_client::manage::Change], in_tab: bool, confir
     .paint_key(0)
     .absolute()
     .inset_0();
-    let head_pr = if scrolls { olo_kit::widgets::SCROLL_BAR + panels::WELL_INSET } else { pad_x };
+    let head_pr = if scrolls { olo_kit::widgets::SCROLL_BAR + parts::WELL_INSET } else { pad_x };
     let head_strip = div().relative().w_full().child(head_bg).child(div().relative().w_full().pt(px(head_top)).pb(px(3.0)).pl(px(pad_x)).pr(px(head_pr)).child(header));
     let rule = canvas(|g, b| {
         let p = theme::palette();
@@ -861,7 +880,7 @@ fn changes_well(changes: &[olo_rex_client::manage::Change], in_tab: bool, confir
     .flex_shrink_0();
     let body: Element = if scrolls {
         let scroll = changes_scroll(in_tab, confirm_id);
-        let sv = olo_kit::widgets::ScrollView::new(&scroll).border(false).child(div().w_full().pt(px(4.0)).pb(px(6.0)).pl(px(pad_x)).pr(px(panels::WELL_INSET)).flex().flex_col().children(rows));
+        let sv = olo_kit::widgets::ScrollView::new(&scroll).border(false).child(div().w_full().pt(px(4.0)).pb(px(6.0)).pl(px(pad_x)).pr(px(parts::WELL_INSET)).flex().flex_col().children(rows));
         div().w_full().h(px(CHANGES_MAX_H)).flex().flex_col().child(sv).into_element()
     } else {
         div().w_full().pt(px(4.0)).pb(px(6.0)).pl(px(pad_x)).pr(px(pad_x)).flex().flex_col().children(rows).into_element()
@@ -880,7 +899,7 @@ fn changes_well(changes: &[olo_rex_client::manage::Change], in_tab: bool, confir
 fn failed(managed: &Managed, what: &str, why: &str, said: &str, width: f32) -> Vec<Element> {
     let gap = |h: f32| div().h(px(h)).flex_shrink_0().into_element();
     // (How many letters a line of the alert's well holds.)
-    let room = panels::command_room(width - olo_kit::widgets::ALERT_TEXT_X - m::WINDOW_INSET);
+    let room = parts::command_room(width - olo_kit::widgets::ALERT_TEXT_X - m::WINDOW_INSET);
     let mut body = vec![alert_title(what.to_owned()).into_element()];
     if !why.is_empty() {
         body.extend([gap(m::TIGHT), StringView::new(why.to_owned()).wrap(true).into_element()]);
@@ -902,7 +921,7 @@ fn failed(managed: &Managed, what: &str, why: &str, said: &str, width: f32) -> V
             // one set in: one paragraph of them sat nearer the well's
             // foot than its top, and its second line read as another
             // message.)
-            panels::well(panels::mono_lines(said.lines().flat_map(|line| hung(line, room)).collect())),
+            parts::well(parts::mono_lines(said.lines().flat_map(|line| hung(line, room)).collect())),
         ]);
     }
     body
@@ -924,7 +943,7 @@ fn server_page(managed: &Managed, server: &Server, button: &dyn Fn(&'static str,
     let row = |lamp: Option<Light>, words: String, actions: Vec<Button>| {
         let mut said = div().flex_1().min_w_0().flex().flex_row().items_center().gap(px(m::TIGHT));
         if let Some(lamp) = lamp {
-            said = said.child(panels::light(lamp));
+            said = said.child(parts::light(lamp));
         }
         div().w_full().flex().flex_row().items_center().gap(px(m::SPACING)).child(said.child(div().flex_1().min_w_0().child(StringView::new(words).cut(true)))).children(actions)
     };
@@ -977,7 +996,7 @@ fn server_page(managed: &Managed, server: &Server, button: &dyn Fn(&'static str,
         let line = row(Some(lamp), words, actions);
         let line = match server.last_words(service).filter(|_| server.failed(service)) {
             Some(last) => {
-                let room = wide - panels::LIGHT - m::TIGHT;
+                let room = wide - parts::LIGHT - m::TIGHT;
                 let per_line = (room / (f32::from(style::text_width("0000000000", style::SMALL_SIZE, style::mono_font(olo_kit::FontWeight::NORMAL))) / 10.0)).floor() as usize;
                 div()
                     .w_full()
@@ -988,7 +1007,7 @@ fn server_page(managed: &Managed, server: &Server, button: &dyn Fn(&'static str,
                     .child(
                         div()
                             .w_full()
-                            .pl(px(panels::LIGHT + m::TIGHT))
+                            .pl(px(parts::LIGHT + m::TIGHT))
                             .flex()
                             .flex_col()
                             .children(last_words(last, per_line).into_iter().map(|line| StringView::new(line).mono(true).size(style::SMALL_SIZE).dim(true).wrap(true))),
@@ -1028,8 +1047,8 @@ fn server_page(managed: &Managed, server: &Server, button: &dyn Fn(&'static str,
 /// server's): who may use it; Allow… (or Add…) for somebody else of the
 /// machine's, chosen in the alert that asks; Remove… for the one chosen.
 #[allow(clippy::too_many_arguments)]
-fn people_page(
-    cx: &olo_kit::Cx<crate::ui::RexWindow>,
+fn people_page<V: crate::Holds>(
+    cx: &olo_kit::Cx<V>,
     managed: &Managed,
     server: &Server,
     list: &ListModel,
@@ -1052,15 +1071,15 @@ fn people_page(
         (false, true) => vec![Column::new("Account", 130.0), Column::new("Also used by", wide - 130.0 - 90.0), Column::new("Sessions", 90.0)],
     };
     let names = rows.clone();
-    let people = ColumnListView::new(cx, "rex-server-people", list, columns, rows.len(), move |v: &crate::ui::RexWindow, cell, g| {
-        let Some(r) = v.server_rows.get(cell.row) else { return };
+    let people = ColumnListView::new(cx, "rex-server-people", list, columns, rows.len(), move |v: &V, cell, g| {
+        let Some(r) = v.server_rows().get(cell.row) else { return };
         match (cell.column, others) {
             (0, _) => cell.text(g, r.shown.clone()),
             (1, true) => cell.text(g, r.who.clone()),
             _ => cell.text(g, r.sessions.clone()),
         }
     })
-    .row_key(|v: &crate::ui::RexWindow, row| v.server_rows.get(row).map_or(0, |r| style::key((&r.name, &r.shown, &r.who, &r.sessions))))
+    .row_key(|v: &V, row| v.server_rows().get(row).map_or(0, |r| style::key((&r.name, &r.shown, &r.who, &r.sessions))))
     .type_select(move |_, i| names.get(i).map(|r| r.shown.clone().into()).unwrap_or_default())
     .empty_text(match (&server.accounts_trouble, members) {
         (Some(_), false) => olo_kit::words::tr("The accounts file couldn’t be read.").to_string(),
@@ -1246,31 +1265,6 @@ mod tests {
         assert_eq!(confirm_over(false, &Action::Tune(vec![Tune::Kernel, Tune::Memory]), "root@dev-box.example", Some(&grouped), 5), "Olo Rex Client sets these 3 settings as root@dev-box.example:");
         // Shell lists accounts rather than numeric settings.
         assert_eq!(confirm_over(false, &Action::Untune(Tune::Shell), "root@dev-box.example", Some(&four), 2), "Olo Rex Client sets these back as root@dev-box.example:");
-
-        // Finding 22: personal-only RexLimits Apply and Put Back name the account, not root
-        // (even under sudo), while shared RexLimits and multi-tweak batches keep root.
-        let mut user_managed = crate::server::demo("confirm-rex-user").unwrap();
-        let user_server = user_managed.server.as_ref().unwrap();
-        assert_eq!(confirm_actor(&Action::Tune(vec![Tune::RexLimits]), user_server, &user_managed), "alice@build.example");
-        assert_eq!(confirm_actor(&Action::Untune(Tune::RexLimits), user_server, &user_managed), "alice@build.example");
-        assert_eq!(confirm_actor(&Action::Tune(vec![Tune::Sessions, Tune::RexLimits]), user_server, &user_managed), "root@build.example");
-        user_managed.root_by = Some(olo_rex_client::provision::RootBy::Sudo);
-        assert_eq!(confirm_actor(&Action::Tune(vec![Tune::RexLimits]), user_server, &user_managed), "alice@build.example");
-        assert_eq!(confirm_actor(&Action::Tune(vec![Tune::Sessions]), user_server, &user_managed), "root, with sudo as alice");
-
-        let shared_managed = crate::server::demo("confirm-rex").unwrap();
-        let shared_server = shared_managed.server.as_ref().unwrap();
-        assert_eq!(confirm_actor(&Action::Tune(vec![Tune::RexLimits]), shared_server, &shared_managed), "root@build.example");
-        assert_eq!(confirm_actor(&Action::Untune(Tune::RexLimits), shared_server, &shared_managed), "root@build.example");
-
-        // Personal Put Back demo lists & counts only the 2 differing settings as alice@build.example.
-        let pb_user = crate::server::demo("confirm-put-back-rex-user").unwrap();
-        let pb_server = pb_user.server.as_ref().unwrap();
-        let pb_action = Action::Untune(Tune::RexLimits);
-        let pb_changes = pb_action.changes(pb_server).unwrap();
-        assert_eq!(pb_changes.len(), 2);
-        let pb_actor = confirm_actor(&pb_action, pb_server, &pb_user);
-        assert_eq!(confirm_over(false, &pb_action, &pb_actor, Some(&pb_changes), 1), "Olo Rex Client sets these 2 settings back as alice@build.example:");
     }
 
     #[test]

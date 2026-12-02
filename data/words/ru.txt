@@ -469,6 +469,12 @@ A path: /…, ~/… or a name here
 A picture of your own
 Своя картинка
 
+A port is a number from 1 to 65535.
+Порт — это число от 1 до 65535.
+
+A port is forwarded from a host other than this computer, through a session there: connect to one and open a session first.
+Порт перенаправляется с узла, отличного от этого компьютера, через сеанс на нём: сначала подключитесь к узлу и откройте сеанс.
+
 A process needs at least one core.
 Процессу нужно хотя бы одно ядро.
 
@@ -502,8 +508,8 @@ A script of {} failed (code {}).
 A setting comes before any [repository].
 Параметр указан до первого раздела [repository].
 
-A small program of Olo’s, put on each host by Olo Rex Client, sends what you type there in order and at once. A host’s own window says whether it has it.
-Небольшая программа Olo, которую Olo Rex Client ставит на каждый узел, отправляет туда то, что вы печатаете, по порядку и сразу. Окно узла показывает, есть ли она на нём.
+A small program of Olo’s, put on each host by Olo Rex Client, sends what you type there in order and at once. A host’s page in Hosts says whether it has it.
+Небольшая программа Olo, которую Olo Rex Client ставит на каждый узел, отправляет туда то, что вы печатаете, по порядку и сразу. Страница узла в разделе «Узлы» показывает, есть ли она на нём.
 
 A synced account’s sign-in moves to {}: its Token Pool keeps and renews it from then on, and this computer’s stops using it, because a sign-in can be renewed by one pool only. To use an account here again, sign in here again.
 Вход синхронизированной учётной записи переходит на {}: его Token Pool хранит и продлевает его с этого момента, а Token Pool этого компьютера перестаёт им пользоваться, потому что вход может продлевать только один пул. Чтобы снова пользоваться учётной записью здесь, войдите здесь заново.
@@ -1459,6 +1465,9 @@ Asking
 Asking GitHub for Olo's releases…
 Запрос выпусков Olo на GitHub…
 
+Asking Olo Rex Client…
+Запрос к Olo Rex Client…
+
 Asking Passwords…
 Запрос к Passwords…
 
@@ -2383,6 +2392,9 @@ Choose a key that root accepts there. If none works, add your public key to /roo
 Choose a network to join it.
 Выберите сеть для подключения.
 
+Choose a port to open it, or a forward to stop or keep it.
+Выберите порт, чтобы открыть его, или перенаправление, чтобы остановить или сохранить его.
+
 Choose a setting, then play the original or its sound: switching goes on from the same place.
 Выберите настройку и послушайте исходный или обработанный звук. При переключении воспроизведение продолжится с того же места.
 
@@ -3136,6 +3148,9 @@ Couldn’t download {}
 Couldn’t fetch the file “{}”. {}
 Не удалось получить файл «{}». {}
 
+Couldn’t forward the port
+Не удалось перенаправить порт
+
 Couldn’t get a sign-in link: {}.
 Не удалось получить ссылку для входа: {}.
 
@@ -3165,6 +3180,9 @@ Couldn’t make the key: {}
 
 Couldn’t make this vault in 1Password, so its items weren’t sent either. {}
 Не удалось создать сейф в 1Password, поэтому его записи тоже не отправлены. {}
+
+Couldn’t open that
+Не удалось открыть
 
 Couldn’t open the file.
 Не удалось открыть файл.
@@ -3630,6 +3648,9 @@ Dew point spread {}
 
 Dew point {}
 Точка росы: {}
+
+Diagnostics
+Диагностика
 
 Diagnostics…
 Диагностика…
@@ -4945,6 +4966,9 @@ Forward
 Forward Port
 Перенаправить порт
 
+Forward a Port
+Перенаправить порт
+
 Forwarded
 Перенаправлен
 
@@ -5494,6 +5518,9 @@ Hosts and Ports
 Hosts and Ports…
 Узлы и порты…
 
+Hosts:
+Узлы:
+
 Hotspot
 Точка доступа
 
@@ -5863,6 +5890,9 @@ Installing…
 Install…
 Установить…
 
+Instance:
+Экземпляр:
+
 Integrated GPU (VA-API)
 Встроенная графика (VA-API)
 
@@ -5941,6 +5971,12 @@ It has no [repository] in it.
 It has the active window: never lowered while it does.
 У процесса сейчас активное окно. Пока оно активно, приоритет не снижается.
 
+It holds the connections to your hosts. Open it to connect to them.
+Он держит подключения к вашим узлам. Откройте его, чтобы подключиться к ним.
+
+It holds the connections to your hosts. Open it to see the ports forwarded here, and to forward one.
+Он держит подключения к вашим узлам. Откройте его, чтобы увидеть перенаправленные сюда порты и перенаправить ещё один.
+
 It isn't a WireGuard configuration: {}.
 Это не конфигурация WireGuard: {}.
 
@@ -5955,6 +5991,9 @@ It needs at least three palms and three fingers among the touches it learns from
 
 It plays at a quarter of full volume, whatever yours is set to, and not while the sound is muted.
 Всегда звучит на 25% громкости, кроме беззвучного режима.
+
+It runs this computer’s Rex server. Open it to let your other devices reach these sessions.
+Он запускает сервер Rex этого компьютера. Откройте его, чтобы другие ваши устройства могли подключаться к этим сеансам.
 
 It starts when {} starts.
 Запускается при старте {}.
@@ -6232,6 +6271,9 @@ Keep until tapped
 Keep up to:
 Хранить до:
 
+Keep when Olo Rex Client restarts
+Сохранять при перезапуске Olo Rex Client
+
 Keep windows' graphics memory out of swap
 Не выгружать видеопамять окон в подкачку
 
@@ -6348,6 +6390,9 @@ Kind
 
 Kind:
 Тип:
+
+Kitty images:
+Изображения Kitty:
 
 Knots
 Узлы
@@ -6631,6 +6676,9 @@ List View
 List:
 Список:
 
+Listeners:
+Прослушивание:
+
 Listening
 Прослушивание
 
@@ -6846,6 +6894,9 @@ Machine:
 
 Made a new {} key.
 Создан новый ключ {}.
+
+Made by
+Кем создан
 
 Made here now, and in 1Password ({}) at the next sync, once you’ve reviewed it.
 Запись уже создана здесь. В 1Password ({}) она появится при следующей синхронизации после вашей проверки.
@@ -7405,6 +7456,9 @@ Moved to {}, whose Token Pool keeps this sign-in now. To use the account on {} t
 Moved “{}” to the Archive.
 Запись «{}» перенесена в архив.
 
+Move…
+Переместить…
+
 Moving {} to the Trash
 Перемещение {} в корзину
 
@@ -7866,6 +7920,12 @@ No folders on {} are kept in step here. An agent there keeps one with:
 
 No git there
 Там нет git
+
+No host with a session
+Нет узла с сеансом
+
+No host “{}”
+Нет узла «{}»
 
 No key yet.
 Ключа пока нет.
@@ -8347,6 +8407,9 @@ Nothing was cleared
 Nothing was synced to {}.
 С {} ничего не синхронизировано.
 
+Nothing was written in that time.
+За это время ничего не записано.
+
 Notification
 Уведомление
 
@@ -8491,14 +8554,38 @@ Olo Rex Client Settings…
 Olo Rex Client adds these entries to {} as {}:
 Olo Rex Client добавит эти записи в {} от имени {}:
 
+Olo Rex Client and Its Server
+Olo Rex Client и его сервер
+
+Olo Rex Client and Preferences are of different releases. Quit both and open them again.
+Olo Rex Client и Настройки — разных версий. Закройте оба и откройте заново.
+
+Olo Rex Client and Preferences are of different releases: open both again
+Olo Rex Client и Настройки — разных версий: откройте оба заново
+
 Olo Rex Client changes {} as {}:
 Olo Rex Client изменит {} от имени {}:
+
+Olo Rex Client connects to a host once it has an address.
+Olo Rex Client подключается к узлу, как только у него появляется адрес.
+
+Olo Rex Client has no such window for this host.
+В Olo Rex Client нет такого окна для этого узла.
+
+Olo Rex Client isn’t running
+Olo Rex Client не запущен
+
+Olo Rex Client isn’t running. It looks after the host’s Rex server: open it, then open this again.
+Olo Rex Client не запущен. Сервером Rex на узле занимается он: откройте его, а затем снова это окно.
 
 Olo Rex Client knows no host reached over SSH. Add one in Olo Rex Client, or in Preferences ▸ Olo Rex Client.
 У Olo Rex Client нет узлов, подключаемых по SSH. Добавьте узел в Olo Rex Client или в «Настройки ▸ Olo Rex Client».
 
 Olo Rex Client needs an address to connect.
 Для подключения Olo Rex Client нужен адрес.
+
+Olo Rex Client picks a free port on this computer. A forward that is kept is set up again whenever its host reconnects.
+Olo Rex Client выбирает свободный порт на этом компьютере. Сохранённое перенаправление настраивается снова при каждом повторном подключении его узла.
 
 Olo Rex Client picks a free port on this computer; the Ports list shows it.
 Olo Rex Client выберет свободный порт на этом компьютере; его можно увидеть в списке портов.
@@ -8556,6 +8643,9 @@ Olo проверяет наличие новых выпусков каждый �
 
 Olo looks for a newer release two minutes after it starts, then every hour.
 Olo проверяет наличие новых выпусков через две минуты после запуска, а затем каждый час.
+
+Olo runs on this computer: there is nothing to install on it.
+Olo работает на этом компьютере: устанавливать на него ничего не нужно.
 
 Olo saying its name
 Голос произносит «Olo»
@@ -8827,6 +8917,9 @@ Open Olo Doctor
 Open Olo Doctor…
 Открыть Olo Doctor…
 
+Open Olo Rex Client
+Открыть Olo Rex Client
+
 Open Olo Rex Client Preferences
 Открыть настройки Olo Rex Client
 
@@ -8896,6 +8989,9 @@ Open in Terminal
 Open in Tracker
 Открыть в Tracker
 
+Open it to see what it and this computer’s Rex server are.
+Откройте его, чтобы увидеть сведения о нём и о сервере Rex этого компьютера.
+
 Open kache's Log
 Открыть журнал kache
 
@@ -8904,6 +9000,9 @@ Open links on this computer
 
 Open my.telegram.org
 Открыть my.telegram.org
+
+Open the sign-in page on this computer, or scan the code with your phone. After you sign in, this page shows the pairing code.
+Откройте страницу входа на этом компьютере или отсканируйте код телефоном. После входа на этой странице появится код для создания пары.
 
 Open the website
 Открыть сайт
@@ -9045,6 +9144,9 @@ Page {} of {}
 
 Pair
 Создать пару
+
+Pair a Device
+Создать пару с устройством
 
 Pair a Receiver…
 Создать пару с приёмником…
@@ -9664,6 +9766,9 @@ Process {} has quit
 Process {} · {}
 Процесс {} · {}
 
+Process:
+Процесс:
+
 Processed
 После обработки
 
@@ -10123,6 +10228,9 @@ Reminds you of your to-dos.
 Remote
 Удалённый
 
+Remote Access
+Удалённый доступ
+
 Remote Access…
 Удалённый доступ…
 
@@ -10495,6 +10603,9 @@ Rex Server
 Rex Server on {}
 Сервер Rex на {}
 
+Rex Server…
+Сервер Rex…
+
 Rex and Olo on this host.
 Rex и Olo на этом узле.
 
@@ -10657,6 +10768,9 @@ SSH Authentication
 SSH Key
 Ключ SSH
 
+SSH agent:
+Агент SSH:
+
 SSH allows ten sessions on a connection by default; each pane uses one.
 По умолчанию SSH допускает десять сеансов на одно соединение; каждая панель занимает один.
 
@@ -10770,6 +10884,9 @@ Scan a Folder
 
 Scan a Folder…
 Сканировать папку…
+
+Scan the code with Rex on your phone, or use this address in Rex on another computer:
+Отсканируйте код с помощью Rex на телефоне или используйте этот адрес в Rex на другом компьютере:
 
 Scanning…
 Сканирование…
@@ -11058,6 +11175,9 @@ Sessions there keep running.
 
 Sessions used in
 Сеансы за период
+
+Sessions:
+Сеансы:
 
 Set
 Установить
@@ -11412,6 +11532,9 @@ Sign In Again in Terminal…
 
 Sign In Again…
 Войти снова…
+
+Sign In to Tailscale
+Войти в Tailscale
 
 Sign In to Tailscale…
 Войти в Tailscale…
@@ -12280,6 +12403,9 @@ Text:
 That file isn’t a key Passwords can import: {}
 Этот файл — не ключ, который Passwords может импортировать: {}
 
+That host has no session to forward through. Connect to it and open a session first.
+У этого узла нет сеанса, через который можно перенаправить порт. Сначала подключитесь к нему и откройте сеанс.
+
 That isn't a telephone number or an address.
 Это не номер телефона и не адрес.
 
@@ -12771,6 +12897,9 @@ The program in this pane is asking for a password.
 
 The repository has a worktree called {} already.
 В репозитории уже есть рабочее дерево с именем {}.
+
+The rest of this host’s page (its Rex server, Olo’s integration, its files, screens and tweaks) shows in a wider window.
+Остальное на странице этого узла (его сервер Rex, интеграция с Olo, его файлы, экраны и тонкая настройка) показывается в окне пошире.
 
 The right edge
 Правый край
@@ -13558,6 +13687,9 @@ Turn on Auto Approve for “{}”?\n\nAnother program asked for it, not you. Whe
 Turn on for a laptop usually plugged in.
 Включите, если ноутбук обычно работает от сети.
 
+Turn on remote access, then scan the code with Rex on your phone.
+Включите удалённый доступ, затем отсканируйте код с помощью Rex на телефоне.
+
 Turn the display off after:
 Гасить экран через:
 
@@ -14010,6 +14142,9 @@ Usual round trip
 
 VPN
 VPN
+
+VT engine:
+Движок VT:
 
 Validate Fully…
 Полная проверка…
@@ -14790,6 +14925,9 @@ Your home folder
 
 Your home folder is backed up every hour, leaving out what can be downloaded or built again. Once it’s set up, you can change any of it.
 Копия домашней папки создаётся каждый час. Данные, которые можно скачать или собрать заново, пропускаются. После настройки всё это можно изменить.
+
+Your key agent is asking you about this sign-in.
+Агент ключей запрашивает подтверждение этого входа.
 
 Your messages, your contacts and the one-time codes texted to you, on this computer: over Bluetooth, with nothing between and nothing else to install.
 Сообщения, контакты и одноразовые коды из SMS доступны на компьютере напрямую по Bluetooth, без посредников и дополнительных программ.
@@ -17083,6 +17221,9 @@ other: {n} уже были там.
 {} will hold:
 В {} будет записано:
 
+{} will stop keeping “{}” in step. Both copies stay where they are.
+{} перестанет синхронизировать «{}». Обе копии останутся на месте.
+
 {} words a minute · {}% right
 {} слов/мин · точность {}%
 
@@ -17604,120 +17745,3 @@ StyledEdit не может прочитать изображение «{}».
 
 ⌘ Command (the Super key)
 ⌘ Command (клавиша Super)
-
-Olo Rex Client isn’t running
-Olo Rex Client не запущен
-
-Open Olo Rex Client
-Открыть Olo Rex Client
-
-It holds the connections to your hosts. Open it to see the ports forwarded here, and to forward one.
-Он держит подключения к вашим узлам. Откройте его, чтобы увидеть перенаправленные сюда порты и перенаправить ещё один.
-
-It runs this computer’s Rex server. Open it to let your other devices reach these sessions.
-Он запускает сервер Rex этого компьютера. Откройте его, чтобы другие ваши устройства могли подключаться к этим сеансам.
-
-Open it to see what it and this computer’s Rex server are.
-Откройте его, чтобы увидеть сведения о нём и о сервере Rex этого компьютера.
-
-Olo Rex Client connects to a host once it has an address.
-Olo Rex Client подключается к узлу, как только у него появляется адрес.
-
-It holds the connections to your hosts. Open it to connect to them.
-Он держит подключения к вашим узлам. Откройте его, чтобы подключиться к ним.
-
-Rex Server…
-Сервер Rex…
-
-Move…
-Переместить…
-
-Made by
-Кем создан
-
-Keep when Olo Rex Client restarts
-Сохранять при перезапуске Olo Rex Client
-
-Choose a port to open it, or a forward to stop or keep it.
-Выберите порт, чтобы открыть его, или перенаправление, чтобы остановить или сохранить его.
-
-Forward a Port
-Перенаправить порт
-
-No host with a session
-Нет узла с сеансом
-
-Olo Rex Client picks a free port on this computer. A forward that is kept is set up again whenever its host reconnects.
-Olo Rex Client выбирает свободный порт на этом компьютере. Сохранённое перенаправление настраивается снова при каждом повторном подключении его узла.
-
-A port is forwarded from a host other than this computer, through a session there: connect to one and open a session first.
-Порт перенаправляется с узла, отличного от этого компьютера, через сеанс на нём: сначала подключитесь к узлу и откройте сеанс.
-
-Pair a Device
-Создать пару с устройством
-
-Sign In to Tailscale
-Войти в Tailscale
-
-Turn on remote access, then scan the code with Rex on your phone.
-Включите удалённый доступ, затем отсканируйте код с помощью Rex на телефоне.
-
-Open the sign-in page on this computer, or scan the code with your phone. After you sign in, this page shows the pairing code.
-Откройте страницу входа на этом компьютере или отсканируйте код телефоном. После входа на этой странице появится код для создания пары.
-
-Scan the code with Rex on your phone, or use this address in Rex on another computer:
-Отсканируйте код с помощью Rex на телефоне или используйте этот адрес в Rex на другом компьютере:
-
-Olo Rex Client and Its Server
-Olo Rex Client и его сервер
-
-Remote Access
-Удалённый доступ
-
-Diagnostics
-Диагностика
-
-No host “{}”
-Нет узла «{}»
-
-Couldn’t forward the port
-Не удалось перенаправить порт
-
-A port is a number from 1 to 65535.
-Порт — это число от 1 до 65535.
-
-That host has no session to forward through. Connect to it and open a session first.
-У этого узла нет сеанса, через который можно перенаправить порт. Сначала подключитесь к нему и откройте сеанс.
-
-Couldn’t open that
-Не удалось открыть
-
-Olo Rex Client has no such window for this host.
-В Olo Rex Client нет такого окна для этого узла.
-
-Your key agent is asking you about this sign-in.
-Агент ключей запрашивает подтверждение этого входа.
-
-Process:
-Процесс:
-
-Instance:
-Экземпляр:
-
-Sessions:
-Сеансы:
-
-Hosts:
-Узлы:
-
-Listeners:
-Прослушивание:
-
-SSH agent:
-Агент SSH:
-
-VT engine:
-Движок VT:
-
-Kitty images:
-Изображения Kitty:

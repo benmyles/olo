@@ -146,9 +146,10 @@ def apps(home):
         # (With a host's own windows open beside its window, hosts in
         # every state: a window the app doesn't show at its start is one
         # the lint doesn't see. `OLO_REX_DEMO_OPEN`: the commands that
-        # open them. Hosts and Ports, Remote Access and Diagnostics are
-        # its pane's in Preferences: "prefs:rex:…", below.)
-        ("Rex", ["olo-rex"], {"OLO_REX_DEMO": "1", "REX_SERVER_SOCKET": os.path.join(home, ".rex-demo.sock"), "OLO_REX_DEMO_OPEN": "host.manage:dev-box,host.account:dev-box,host.repos,host.repos.add,host.move:dev-box", "OLO_REX_DEMO_HOSTS": "states", "OLO_REX_DEMO_REPOS": "1", "OLO_REX_DEMO_MOVE": "confirm"}, False),
+        # open them. Hosts and Ports, a host's own page and its Rex
+        # server, Remote Access and Diagnostics are its pane's in
+        # Preferences: "prefs:rex:…", below.)
+        ("Rex", ["olo-rex"], {"OLO_REX_DEMO": "1", "REX_SERVER_SOCKET": os.path.join(home, ".rex-demo.sock"), "OLO_REX_DEMO_OPEN": "host.account:dev-box,host.repos,host.repos.add,host.move:dev-box", "OLO_REX_DEMO_HOSTS": "states", "OLO_REX_DEMO_REPOS": "1", "OLO_REX_DEMO_MOVE": "confirm"}, False),
         ("Terminal", ["olo-terminal"], {}, False),
         ("Tracker", ["olo-tracker", home], {}, False),
         ("Viewer", ["olo-viewer", os.path.join(home, "Pictures/holiday.png")], {}, False),
@@ -168,7 +169,21 @@ def apps(home):
             # hosts and ports, made up; no app is looked for.)
             env = {"OLO_MAIL_DEMO": "1"} if section == "Deskbar" else {"OLO_PREFS_DEMO_REX": "1"} if pane == "rex" else {}
             out.append((name, ["olo-preferences", pane, "--tab", section], env, False))
+    # (Olo Rex Client's Hosts at a far host: its whole page beside the
+    # list, at each of its tabs, and its Rex server's window, from the
+    # made-up pages. "@rex-hosts": the hosts they are of, put in the test
+    # desktop's settings first, whose list the pane's is.)
+    for tab in ["settings", "rex", "olo", "files", "screens", "tweaks", "server"]:
+        out.append((f"prefs:rex:host:{tab}", ["olo-preferences", "rex", "--tab", f"host:dev-box:{tab}"], {"OLO_PREFS_DEMO_REX": "1", "@rex-hosts": "1"}, False))
     return out
+
+
+# The far hosts of the pane's made-up pages (apps/preferences/src/rex_live.rs,
+# `made_up`; the app's demo's own).
+REX_HOSTS = [{"id": "dev-box", "label": "dev-box", "endpoint": "ssh://you@dev-box.example"},
+             {"id": "build", "label": "build", "endpoint": "ssh://you@build.example"},
+             {"id": "nas", "label": "nas", "endpoint": "nas.ts.net"},
+             {"id": "staging", "label": "staging", "endpoint": "ssh://deploy@staging.example:2222"}]
 
 
 def sh(*args, check=False):
@@ -612,6 +627,10 @@ def lint_one(spec, slot, master, screen, scales, show_review, work, all_themes=F
         # it stayed that cramped at 1×.)
         first = "2" if 2 in scales else f"{scales[0]:g}"
         sh("start", name, screen, "--light", "--scale", first, "--home", home, "--owner", str(os.getpid()), check=True)
+        if env.pop("@rex-hosts", None):
+            st = ipc(name, {"type": "get_settings"})["settings"]
+            st.setdefault("rex", {})["hosts"] = REX_HOSTS
+            ipc(name, {"type": "set_settings", "settings": st})
         if "@session-bus" in env.values():
             bus = f"unix:path={BASE}/{name}/bus"
             env = {k: (bus if v == "@session-bus" else v) for k, v in env.items()}

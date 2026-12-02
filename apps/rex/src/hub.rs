@@ -37,6 +37,11 @@ use crate::{
     ui::Feedback,
 };
 
+// (How a host's connection stands, what it has of Olo's and its folders kept
+// in step: the records the Host page is drawn from, which Preferences draws
+// too. Made here, `HubState::host_stands`.)
+pub use olo_rex_panels::records::{HostConnState, HostHelper, HostOp, HostStands, HostThing, Kept, KeptState};
+
 /// Unique key identifying a Rex block across multiple connected hosts.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct BlockKey {
@@ -91,16 +96,6 @@ pub enum HubNotice {
     /// Bring Rex's Host window forward for `host_key` (requested via Rex's
     /// local screens socket `{"op":"open_host","host":"..."}`).
     OpenHost(String),
-}
-
-/// Connection lifecycle state for one Rex host.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum HostConnState {
-    Disconnected,
-    Connecting,
-    Connected,
-    Reconnecting { attempt: u32, last_error: String },
-    Error(String),
 }
 
 /// A pane's timer: `then` done at `at`. The wait can be ended (its handle:
@@ -2199,27 +2194,9 @@ fn made_to_maker(m: crate::forwards::Made) -> olo_protocol::RexForwardMaker {
     }
 }
 
-/// A host's folder kept in step here (`RexKept`), as it stands now.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Kept {
-    pub host_key: String,
-    /// The folder there, whole.
-    pub there: String,
-    pub mirror: bool,
-    pub direction: olo_protocol::RexSyncDirection,
-    pub shallow: bool,
-    pub exclude: Vec<String>,
-    /// Conflict copies currently present in the folder (two-way sync).
-    pub conflicts: Vec<String>,
-    pub state: KeptState,
-    /// Its last sync: when, how many files it had, how much went.
-    pub last: Option<(std::time::SystemTime, u64, u64)>,
-}
-
-impl Kept {
-    fn spec(&self) -> KeptSpec {
-        KeptSpec { there: self.there.clone(), mirror: self.mirror, direction: self.direction, shallow: self.shallow, exclude: self.exclude.clone() }
-    }
+/// What of a kept folder says how it is kept in step.
+fn kept_spec(kept: &Kept) -> KeptSpec {
+    KeptSpec { there: kept.there.clone(), mirror: kept.mirror, direction: kept.direction, shallow: kept.shallow, exclude: kept.exclude.clone() }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -2243,30 +2220,6 @@ struct SyncOutcome {
     changed: bool,
     new_conflicts: Vec<olo_rex_sync::twoway::Conflict>,
     all_conflicts: Vec<String>,
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub enum KeptState {
-    /// Its host isn't connected (or its helper not there yet).
-    Waiting,
-    Syncing,
-    InStep,
-    /// Gone there: the folder was taken away or moved.
-    Gone,
-    Failed(String),
-}
-
-impl KeptState {
-    /// As `olo sync ls` says it.
-    pub fn said(&self) -> String {
-        match self {
-            KeptState::Waiting => "waiting for its host".into(),
-            KeptState::Syncing => "syncing".into(),
-            KeptState::InStep => "in step".into(),
-            KeptState::Gone => "gone there".into(),
-            KeptState::Failed(why) => format!("failed: {why}"),
-        }
-    }
 }
 
 /// Where what a host sends or keeps in step lands here: Downloads ▸ Rex ▸
@@ -2524,138 +2477,6 @@ impl EventSequence {
         self.seen = seq;
         Some(gap)
     }
-}
-
-/// Olo's helper on a host (`olo-rex-link`), as the host's connection
-/// found it or left it.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub enum HostHelper {
-    /// Not looked for: the host isn't reached over SSH, the setting is
-    /// off, or it isn't connected.
-    #[default]
-    None,
-    /// The control connection goes through it: what is typed is sent
-    /// as it is typed.
-    Used,
-    /// It is being put there now.
-    Installing,
-    /// It is there, for the next connection.
-    Ready,
-    /// The host goes without, and why (said to the person).
-    Without(String),
-}
-
-/// One of the things of Olo's that is put on a far host from here (the
-/// Host window; `RexHub::change_host`).
-#[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum HostThing {
-    /// Olo's typing helper: one file in the account's home.
-    Helper,
-    /// Olo's bridge: its shims.
-    Bridge,
-    /// The skill that tells agents there of the bridge and of Rex.
-    Skill,
-    /// The desktop commands there (`xdg-open`, `notify-send`, the
-    /// clipboard's…): `bridge::COMMANDS`.
-    Commands,
-    /// A Token Pool of its own there, with this computer's accounts
-    /// (put there and kept in step by this computer's Token Pool:
-    /// `pool`).
-    Pool,
-    /// Olo itself there, with Chrome, for Agent Screens of the host's
-    /// own (put there by the host's helper from Olo's release:
-    /// `host_screens`).
-    Screens,
-}
-
-/// What action is being done to a [`HostThing`] on a far host.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub enum HostOp {
-    Install,
-    Update,
-    Remove,
-}
-
-/// How a host stands, for the Host window: what it has of Olo's, as
-/// last heard.
-#[derive(Clone, Debug, PartialEq)]
-pub struct HostStands {
-    /// Its folders kept in step here (`olo sync`).
-    pub kept: Vec<Kept>,
-    pub name: String,
-    /// Where it is, as a person writes it: `you@host` for one reached
-    /// over SSH.
-    pub address: String,
-    pub conn: HostConnState,
-    /// Reached over SSH: what is put there and taken off goes that way.
-    pub ssh: bool,
-    pub helper: HostHelper,
-    /// Whether the helper installed on the host is this Olo's build
-    /// (`crate::link::ID`): `Some(true)` up to date, `Some(false)` an
-    /// older build is there or auto-update failed, `None` not installed
-    /// or not yet checked.
-    pub helper_current: Option<bool>,
-    /// What failed when auto-updating the helper while an older build
-    /// was already in use.
-    pub helper_sync_err: Option<String>,
-    /// The helper was taken off this host here, and isn't put back by
-    /// itself (`Settings::helper_hosts`: "off").
-    pub helper_kept_off: bool,
-    /// Olo's typing helper on hosts (Preferences ▸ Rex ▸ General).
-    pub helper_setting: bool,
-    /// Whether the bridge's shims are there; none: not asked, or not
-    /// answered.
-    pub bridge: Option<bool>,
-    /// What of the bridge's is granted to the host here (Preferences ▸
-    /// Rex), each in a word or two; none: nothing.
-    pub granted: Vec<&'static str>,
-    /// Where the SSH keys are granted: what the host was last offered
-    /// of them, by their items' names ([`HostRuntime::agent_keys`]).
-    pub agent_keys: Option<Result<Vec<String>, String>>,
-    pub skill: Option<bool>,
-    /// Whether the installed bridge skill matches this Olo's stamp.
-    pub skill_current: Option<bool>,
-    /// Last auto-sync failure for the bridge skill, if any.
-    pub skill_sync_err: Option<String>,
-    /// How the skill stands for each coding agent there, in
-    /// `bridge::Agent::ALL`'s order: none until the host said.
-    pub skill_for: Option<[crate::bridge::SkillFor; 3]>,
-    /// The desktop commands there (`bridge::COMMANDS`): none until asked.
-    pub commands: Option<bool>,
-    /// Whether the installed desktop commands match this Olo's stamp.
-    pub commands_current: Option<bool>,
-    /// Last auto-sync failure for desktop commands, if any.
-    pub commands_sync_err: Option<String>,
-    /// What it has for Agent Screens of its own; none: not asked yet.
-    pub screens: Option<crate::host_screens::ScreensThere>,
-    /// How far putting Olo there is, while it is being put: in words,
-    /// and of the whole (0 to 1).
-    pub screens_doing: Option<(String, f32)>,
-    /// This Olo's own release, if it is one: when it was made (a
-    /// host's Olo from an earlier one can be updated) and its version.
-    pub this_olo: Option<(u64, String)>,
-    /// How its Token Pool stands, as the host itself said when it was
-    /// last asked (`pool::probe`), or why it couldn't be asked; none: not
-    /// asked yet.
-    pub pool: Option<Result<crate::pool::PoolStands, String>>,
-    /// Its Rex server's version, as it said when it connected.
-    pub version: Option<String>,
-    /// Newer Rex server package known for this host (from the Server
-    /// window's package-repository check).
-    pub server_newer: Option<String>,
-    /// How the account there stands; none: not asked yet.
-    pub account: Option<olo_rex_client::ready::Account>,
-    /// The person's agent settings there: summary of files to copy,
-    /// conflicts, new items, and remembered choices.
-    pub carried: Option<olo_rex_client::carry::Summary>,
-    /// The agents' sessions there, of those used in the window chosen
-    /// (`olo_rex_client::sessions`); none: not asked yet.
-    pub sessions: Option<olo_rex_client::sessions::Summary>,
-    pub sessions_window: olo_rex_client::sessions::Window,
-    /// The person's repositories, and how each stands there (none:
-    /// not asked yet, or the list changed since).
-    pub repos: Vec<olo_rex_client::repos::Repo>,
-    pub repos_there: Option<Vec<olo_rex_client::repos::There>>,
 }
 
 /// One of the things of Olo's a far host may have, as the status bar
@@ -3387,15 +3208,16 @@ impl HubState {
                 helper_sync_err: None,
                 helper_kept_off: false,
                 helper_setting: true,
+                carries: olo_rex_panels::records::Carries { helper: crate::link::carried(), pool: crate::pool::carried() },
                 bridge: there.then_some(true),
                 // (`OLO_REX_DEMO_KEYS=2`, `0`, or a reason: the SSH keys
                 // granted too, and what the host was offered of them.)
                 granted: match (there, std::env::var("OLO_REX_DEMO_KEYS").is_ok()) {
                     (false, _) => Vec::new(),
                     // (`OLO_REX_DEMO_SCREENS=notallowed`: a host not let have screens here.)
-                    (true, false) if std::env::var("OLO_REX_DEMO_SCREENS").as_deref() == Ok("notallowed") => vec!["Links", "Passwords"],
-                    (true, false) => vec!["Links", "Passwords", "Agent Screens"],
-                    (true, true) => vec!["Links", "Passwords", "SSH keys", "Agent Screens"],
+                    (true, false) if std::env::var("OLO_REX_DEMO_SCREENS").as_deref() == Ok("notallowed") => vec!["Links".into(), "Passwords".into()],
+                    (true, false) => vec!["Links".into(), "Passwords".into(), "Agent Screens".into()],
+                    (true, true) => vec!["Links".into(), "Passwords".into(), "SSH keys".into(), "Agent Screens".into()],
                 },
                 agent_keys: std::env::var("OLO_REX_DEMO_KEYS")
                     .ok()
@@ -3475,8 +3297,9 @@ impl HubState {
             helper_sync_err: host.helper_sync_err.clone(),
             helper_kept_off: self.settings.helper_hosts.get(host_key).is_some_and(|word| word == "off"),
             helper_setting: self.settings.host_helper,
+            carries: olo_rex_panels::records::Carries { helper: crate::link::carried(), pool: crate::pool::carried() },
             bridge: host.bridge_there,
-            granted: self.settings.policy_for_host(host_key, false).granted(),
+            granted: self.settings.policy_for_host(host_key, false).granted().into_iter().map(str::to_owned).collect(),
             agent_keys: host.agent_keys.clone().filter(|_| self.settings.policy_for_host(host_key, false).allow_ssh_agent),
             skill: host.skill_there,
             skill_current: host.skill_current,
@@ -9635,7 +9458,7 @@ impl RexHubInner {
         // (Its screens of its own, as its helper says: `host_screens`.
         // Not told, what was last heard stands.)
         let screens = match pool.exec(target, askpass.clone(), &format!("sh -c {}", shell_quote(&crate::host_screens::asked_script())), &mut |_| {}).await {
-            Ok(ran) => crate::host_screens::ScreensThere::read(ran.status, &ran.output),
+            Ok(ran) => crate::host_screens::read(ran.status, &ran.output),
             Err(_) => None,
         };
         if auto_sync && commands_cur == Some(false) {
@@ -10552,7 +10375,7 @@ usage: olo sync PATH [--from-host | --to-host | --two-way] [--mirror] [--shallow
                 let mut found: Vec<(String, String, String)> = Vec::new();
                 for k in targets {
                     let Some(here) = kept_here(&label, &k.there) else { continue };
-                    let filter = k.spec().folder().options().filter;
+                    let filter = kept_spec(&k).folder().options().filter;
                     let here_scan = here.clone();
                     let list = tokio::task::spawn_blocking(move || olo_rex_sync::twoway::list_conflicts(&here_scan, &filter)).await.ok().and_then(Result::ok).unwrap_or_default();
                     let shown_here = shown(&k.there);
@@ -10594,7 +10417,7 @@ usage: olo sync PATH [--from-host | --to-host | --two-way] [--mirror] [--shallow
                 bridge::BridgeResponse { ok: true, stdout: Some(format!("{there} is no longer kept in step (files stay on both sides; desktop copy in {}).\n", shown(&there))), ..Default::default() }
             }
             SyncAsk::Wait { path: there, json } => {
-                let Some(spec) = self.state.lock().unwrap_or_else(|e| e.into_inner()).kept.iter().find(|k| k.host_key == host_key && k.there == there).map(Kept::spec) else {
+                let Some(spec) = self.state.lock().unwrap_or_else(|e| e.into_inner()).kept.iter().find(|k| k.host_key == host_key && k.there == there).map(kept_spec) else {
                     return fail(format!("{there} isn't kept in step: `olo sync {there}` keeps it"));
                 };
                 self.sync_now(host_key, &spec, &shown(&there), false, json).await
@@ -10916,7 +10739,7 @@ usage: olo sync PATH [--from-host | --to-host | --two-way] [--mirror] [--shallow
     /// its own (`keep`), started where one isn't running (as the host
     /// connects, and as the settings name a new one).
     fn keep_folders_of(self: &Arc<Self>, host_key: &str) {
-        let mine: Vec<KeptSpec> = self.state.lock().unwrap_or_else(|e| e.into_inner()).kept.iter().filter(|k| k.host_key == host_key).map(Kept::spec).collect();
+        let mine: Vec<KeptSpec> = self.state.lock().unwrap_or_else(|e| e.into_inner()).kept.iter().filter(|k| k.host_key == host_key).map(kept_spec).collect();
         let mut keeping = self.keeping.lock().unwrap_or_else(|e| e.into_inner());
         for spec in mine {
             let entry = keeping.entry((host_key.to_owned(), spec.there.clone())).or_insert_with(|| (None, Arc::new(tokio::sync::Mutex::new(()))));
@@ -11056,7 +10879,7 @@ usage: olo sync PATH [--from-host | --to-host | --two-way] [--mirror] [--shallow
 
     /// Run an immediate sync of a kept folder (called by the Host window's Sync Now).
     pub async fn sync_kept_immediate(self: &Arc<Self>, host_key: &str, there: &str) {
-        let Some(spec) = self.state.lock().unwrap_or_else(|e| e.into_inner()).kept.iter().find(|k| k.host_key == host_key && k.there == there).map(Kept::spec) else {
+        let Some(spec) = self.state.lock().unwrap_or_else(|e| e.into_inner()).kept.iter().find(|k| k.host_key == host_key && k.there == there).map(kept_spec) else {
             return;
         };
         let lock = {

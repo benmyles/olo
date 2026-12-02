@@ -7,6 +7,10 @@
 
 use serde_json::Value;
 
+// (What a host has for screens of its own, and each of them: the Host
+// page's, which Preferences draws too. Read here from what a host said.)
+pub use olo_rex_panels::records::{ScreenRow, ScreensThere, in_order};
+
 /// `olo-rex-link screen ARGS` on a host, by the newest build of the
 /// helper in the account there (as the host's own `olo` finds it), and
 /// only one that says it has screens: a helper from before takes
@@ -85,45 +89,6 @@ exit 0"#
     )
 }
 
-/// One of a host's screens, as its `olo-screen list` has it.
-#[derive(Clone, Debug, PartialEq, Default)]
-pub struct ScreenRow {
-    pub name: String,
-    /// The name it was given to show by, if any.
-    pub title: Option<String>,
-    pub running: bool,
-    /// Put out of the way there (`archive`): listed last, dimmer.
-    pub archived: bool,
-    /// Its size in points, and when it was started (seconds since the
-    /// epoch; a running one's).
-    pub size: (u32, u32),
-    pub started: Option<u64>,
-}
-
-impl ScreenRow {
-    /// How it stands, in a word: "Running", "Stopped", "Archived".
-    pub fn said(&self) -> &'static str {
-        match (self.running, self.archived) {
-            (true, _) => "Running",
-            (false, false) => "Stopped",
-            (false, true) => "Archived",
-        }
-    }
-
-    /// When a running one was started, by this computer's clock: "2:02
-    /// PM" of today, "Yesterday", "Nov 24" of a day before (a bare time
-    /// reads as today's); nothing of one that doesn't run.
-    pub fn started_said(&self) -> String {
-        match self.started.filter(|_| self.running) {
-            Some(at) => {
-                let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
-                started_at(olo_kit::clock::local(at as i64), olo_kit::clock::local(now), olo_kit::clock::local(now - 86_400))
-            }
-            None => String::new(),
-        }
-    }
-}
-
 /// Why one of a host's screens couldn't be looked at or stopped, as the
 /// window says it after "Couldn’t stop review:": the tool's own words
 /// for a screen that doesn't run any more ("there's no screen …
@@ -141,173 +106,62 @@ pub fn why_not_done(said: &str) -> String {
     if said.ends_with(['.', '!', '?', '…']) { said.to_owned() } else { format!("{said}.") }
 }
 
-/// `then` as it is said today: the time alone of `today`, "Yesterday" of
-/// the day before (`yesterday`: a time in it), its day of an earlier one.
-fn started_at(then: olo_kit::clock::Local, today: olo_kit::clock::Local, yesterday: olo_kit::clock::Local) -> String {
-    const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-    let day = |d: &olo_kit::clock::Local| (d.year, d.month, d.day);
-    if day(&then) == day(&today) {
-        format!("{} {}", then.time(), if then.hour < 12 { "AM" } else { "PM" })
-    } else if day(&then) == day(&yesterday) {
-        olo_kit::words::tr("Yesterday").to_string()
-    } else {
-        format!("{} {}", MONTHS[then.month.clamp(0, 11) as usize], then.day)
+/// From what `helper_script("status")` came to: its status, and what
+/// it wrote (the last line that is an object). None where it can't
+/// be told (the command failed some other way).
+pub fn read(status: Option<u32>, output: &str) -> Option<ScreensThere> {
+    if status == Some(69) {
+        return Some(ScreensThere::default());
     }
-}
-
-/// A host's screens in the list's order: those that run first, the one
-/// started last at their head (a screen just started is the first row,
-/// never one out of sight in a list that scrolls); then the stopped,
-/// then the archived, each by name.
-pub fn in_order(rows: &mut [ScreenRow]) {
-    rows.sort_by(|a, b| {
-        (!a.running, a.archived, std::cmp::Reverse(a.started.filter(|_| a.running)), &a.name).cmp(&(!b.running, b.archived, std::cmp::Reverse(b.started.filter(|_| b.running)), &b.name))
-    });
-}
-
-/// What a host has for screens of its own, as last heard.
-#[derive(Clone, Debug, PartialEq, Default)]
-pub struct ScreensThere {
-    /// Its helper has `screen` (one from before update 16, or none,
-    /// hasn't: nothing can be put there until the helper is this Olo's).
-    pub helper: bool,
-    /// Its helper answered `screen --protocol` with `proto >= 1` and
-    /// `"follow"` in `commands` (distinguishing live-follow helpers from
-    /// older pre-Step-5 helpers that only implement `status`/`list`).
-    pub helper_follow: bool,
-    /// Olo's version there; none: not there.
-    pub installed: Option<String>,
-    /// When the release it was put from was made (its commit's time):
-    /// by this, whether this Olo is newer.
-    pub committed: Option<u64>,
-    pub chrome: Option<String>,
-    /// Libraries its programs ask for that the host hasn't, and ones it
-    /// has too old for them.
-    pub missing: Vec<String>,
-    pub older: Vec<String>,
-    /// Mesa's EGL and software renderer are there (a host with no GPU
-    /// draws with them).
-    pub software: bool,
-    /// `olo screen` there means the host's own when it isn't said.
-    pub on_host: bool,
-    /// What Olo holds on disk there.
-    pub bytes: u64,
-    /// The screens that run there now, by name.
-    pub running: Vec<String>,
-    /// Every screen there (running first, then stopped, then archived,
-    /// each by name), where the host was asked for them.
-    pub rows: Vec<ScreenRow>,
-}
-
-impl ScreensThere {
-    /// From what `helper_script("status")` came to: its status, and what
-    /// it wrote (the last line that is an object). None where it can't
-    /// be told (the command failed some other way).
-    pub fn read(status: Option<u32>, output: &str) -> Option<ScreensThere> {
-        if status == Some(69) {
-            return Some(ScreensThere::default());
-        }
-        // (What `asked_script` writes after its status: the screens, then `--protocol`.)
-        let (output, proto_raw) = match output.split_once(PROTO) {
-            Some((before, proto)) => (before, Some(proto)),
-            None => (output, None),
-        };
-        let helper_follow = proto_raw
-            .and_then(|raw| raw.lines().rev().find_map(|line| serde_json::from_str::<Value>(line.trim()).ok().filter(Value::is_object)))
-            .is_some_and(|v| v["proto"].as_u64().is_some_and(|p| p >= 1) && v["commands"].as_array().is_some_and(|c| c.iter().any(|x| x.as_str() == Some("follow"))));
-        let (output, listed) = match output.split_once(LISTED) {
-            Some((status, listed)) => (status, Some(listed)),
-            None => (output, None),
-        };
-        let mut rows: Vec<ScreenRow> = listed
-            .and_then(|listed| serde_json::from_str::<Value>(listed.trim()).ok())
-            .and_then(|listed| listed.as_array().cloned())
-            .unwrap_or_default()
-            .iter()
-            .filter_map(|s| {
-                let state = s["state"].as_str().unwrap_or("stopped");
-                Some(ScreenRow {
-                    name: s["name"].as_str()?.to_owned(),
-                    title: s["title"].as_str().filter(|t| !t.is_empty()).map(str::to_owned),
-                    running: state == "running",
-                    archived: state == "archived",
-                    size: (s["width"].as_u64().unwrap_or(0) as u32, s["height"].as_u64().unwrap_or(0) as u32),
-                    started: s["started"].as_u64(),
-                })
+    // (What `asked_script` writes after its status: the screens, then `--protocol`.)
+    let (output, proto_raw) = match output.split_once(PROTO) {
+        Some((before, proto)) => (before, Some(proto)),
+        None => (output, None),
+    };
+    let helper_follow = proto_raw
+        .and_then(|raw| raw.lines().rev().find_map(|line| serde_json::from_str::<Value>(line.trim()).ok().filter(Value::is_object)))
+        .is_some_and(|v| v["proto"].as_u64().is_some_and(|p| p >= 1) && v["commands"].as_array().is_some_and(|c| c.iter().any(|x| x.as_str() == Some("follow"))));
+    let (output, listed) = match output.split_once(LISTED) {
+        Some((status, listed)) => (status, Some(listed)),
+        None => (output, None),
+    };
+    let mut rows: Vec<ScreenRow> = listed
+        .and_then(|listed| serde_json::from_str::<Value>(listed.trim()).ok())
+        .and_then(|listed| listed.as_array().cloned())
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|s| {
+            let state = s["state"].as_str().unwrap_or("stopped");
+            Some(ScreenRow {
+                name: s["name"].as_str()?.to_owned(),
+                title: s["title"].as_str().filter(|t| !t.is_empty()).map(str::to_owned),
+                running: state == "running",
+                archived: state == "archived",
+                size: (s["width"].as_u64().unwrap_or(0) as u32, s["height"].as_u64().unwrap_or(0) as u32),
+                started: s["started"].as_u64(),
             })
-            .collect();
-        in_order(&mut rows);
-        let said: Value = output.lines().rev().find_map(|line| serde_json::from_str::<Value>(line.trim()).ok().filter(Value::is_object))?;
-        let words = |v: &Value| v.as_array().map(|a| a.iter().filter_map(|s| s.as_str().map(str::to_owned)).collect::<Vec<_>>()).unwrap_or_default();
-        Some(ScreensThere {
-            helper: true,
-            helper_follow,
-            installed: said["installed"].as_str().map(str::to_owned),
-            committed: said["committed"].as_u64(),
-            chrome: said["chrome"].as_str().map(str::to_owned),
-            missing: words(&said["missing"]),
-            older: said["older"].as_object().map(|o| o.keys().cloned().collect()).unwrap_or_default(),
-            // (A helper that doesn't say is one from before it looked.)
-            software: said["software_drawing"].as_bool().unwrap_or(true),
-            on_host: said["default"] == "host",
-            bytes: said["bytes"].as_u64().unwrap_or(0),
-            // (As listed, where they were: the status's own names are a
-            // helper's from before the list was asked.)
-            running: if listed.is_some() { rows.iter().filter(|r| r.running).map(|r| r.name.clone()).collect() } else { words(&said["running"]) },
-            rows,
         })
-    }
-
-    /// Why a screen wouldn't start there though Olo is, and what
-    /// cures it, in a sentence or two; none: nothing is lacking. (What
-    /// is missing, then what to do about it and how to have it looked
-    /// at again: a reviewer's, of a line that named the problem alone.)
-    pub fn lacking(&self) -> Option<String> {
-        use olo_kit::tr;
-        if !self.older.is_empty() {
-            Some(tr!("The host’s system is older than Olo’s programs need ({}). Only a newer system there cures it.", self.older.join(", ")).to_string())
-        } else if !self.missing.is_empty() {
-            Some(tr!("Missing on the host: {}. Install them there (needs root), then Check Again.", self.missing.join(", ")).to_string())
-        } else if !self.software {
-            Some(olo_kit::words::tr("The host has no software renderer (Mesa’s EGL and its drivers). Install them there (needs root), then Check Again.").to_string())
-        } else {
-            None
-        }
-    }
-
-    /// The screens that run there now, in a sentence; none: none do.
-    pub fn running_said(&self) -> Option<String> {
-        match self.running.as_slice() {
-            [] => None,
-            [one] => Some(olo_kit::tr!("1 screen running: {}.", one).to_string()),
-            many => Some(olo_kit::tr!("{} screens running: {}.", many.len(), many.join(", ")).to_string()),
-        }
-    }
-
-    /// The version there and this Olo's, where this one is the later
-    /// ("2026.11.24 → 2026.11.26": what is there, and what updating
-    /// brings; the one there alone read as the one on offer, a
-    /// reviewer's). Two of the same day are told apart by their builds.
-    pub fn update_said(&self, mine: &str) -> Option<String> {
-        let theirs = self.installed.as_deref()?;
-        let day = |v: &str| v.split('-').next().unwrap_or(v).to_owned();
-        Some(if day(theirs) == day(mine) { format!("{theirs} → {mine}") } else { format!("{} → {}", day(theirs), day(mine)) })
-    }
-
-    /// What is there, after its state on the line: "Olo 2026.11.26,
-    /// Chrome 158, 2.2 GB" (by commas, as the bridge's line has what is
-    /// granted: the line's own dot before them is the only one).
-    pub fn summary(&self) -> Option<String> {
-        let olo = self.installed.as_deref()?;
-        let mut parts = vec![format!("Olo {}", olo.split('-').next().unwrap_or(olo))];
-        if let Some(chrome) = &self.chrome {
-            parts.push(format!("Chrome {}", chrome.split('.').next().unwrap_or(chrome)));
-        }
-        if self.bytes > 0 {
-            parts.push(olo_kit::files::format_size(self.bytes));
-        }
-        Some(parts.join(", "))
-    }
+        .collect();
+    in_order(&mut rows);
+    let said: Value = output.lines().rev().find_map(|line| serde_json::from_str::<Value>(line.trim()).ok().filter(Value::is_object))?;
+    let words = |v: &Value| v.as_array().map(|a| a.iter().filter_map(|s| s.as_str().map(str::to_owned)).collect::<Vec<_>>()).unwrap_or_default();
+    Some(ScreensThere {
+        helper: true,
+        helper_follow,
+        installed: said["installed"].as_str().map(str::to_owned),
+        committed: said["committed"].as_u64(),
+        chrome: said["chrome"].as_str().map(str::to_owned),
+        missing: words(&said["missing"]),
+        older: said["older"].as_object().map(|o| o.keys().cloned().collect()).unwrap_or_default(),
+        // (A helper that doesn't say is one from before it looked.)
+        software: said["software_drawing"].as_bool().unwrap_or(true),
+        on_host: said["default"] == "host",
+        bytes: said["bytes"].as_u64().unwrap_or(0),
+        // (As listed, where they were: the status's own names are a
+        // helper's from before the list was asked.)
+        running: if listed.is_some() { rows.iter().filter(|r| r.running).map(|r| r.name.clone()).collect() } else { words(&said["running"]) },
+        rows,
+    })
 }
 
 /// What a line of `screen install` says.
@@ -421,6 +275,8 @@ pub fn this_olo() -> Option<(u64, String)> {
 
 #[cfg(test)]
 mod tests {
+    use olo_rex_panels::records::started_at;
+
     use super::*;
 
     /// What the helper says of a host is read as it says it: nothing
@@ -430,32 +286,32 @@ mod tests {
     #[test]
     fn what_a_host_says_of_its_screens_is_read() {
         let none = r#"{"bytes":0,"chrome":null,"default":"desktop","emoji_font":false,"how":"olo screen install","installed":null,"missing":[],"older":{},"prefix":"/home/a/.local/share/olo/desktop","programs":0,"software_drawing":true}"#;
-        let there = ScreensThere::read(Some(0), none).unwrap();
+        let there = read(Some(0), none).unwrap();
         assert_eq!(there, ScreensThere { helper: true, software: true, ..Default::default() });
         assert_eq!((there.summary(), there.lacking()), (None, None));
 
         let all = r#"{"bytes":2394000000,"chrome":"158.0.8127.88","committed":1795715000,"default":"host","emoji_font":true,"installed":"2026.11.26-c2a7db3c","missing":[],"older":{},"prefix":"/home/a/.local/share/olo/desktop","programs":78,"software_drawing":true}"#;
-        let there = ScreensThere::read(Some(0), &format!("a line before\n{all}\n")).unwrap();
+        let there = read(Some(0), &format!("a line before\n{all}\n")).unwrap();
         assert_eq!((there.installed.as_deref(), there.committed, there.on_host, there.bytes), (Some("2026.11.26-c2a7db3c"), Some(1795715000), true, 2394000000));
         assert_eq!(there.summary().as_deref(), Some("Olo 2026.11.26, Chrome 158, 2.2 GB"));
         assert_eq!(there.update_said("2026.11.27-0a1b2c3d").as_deref(), Some("2026.11.26 → 2026.11.27"));
         assert_eq!(there.update_said("2026.11.26-0a1b2c3d").as_deref(), Some("2026.11.26-c2a7db3c → 2026.11.26-0a1b2c3d"));
         assert_eq!((there.lacking(), there.running_said()), (None, None));
-        let busy = ScreensThere::read(Some(0), r#"{"installed":"2026.11.26-c2a7db3c","running":["review"]}"#).unwrap();
+        let busy = read(Some(0), r#"{"installed":"2026.11.26-c2a7db3c","running":["review"]}"#).unwrap();
         assert_eq!(busy.running_said().as_deref(), Some("1 screen running: review."));
         let busier = ScreensThere { running: vec!["review".into(), "agent-2".into()], ..busy };
         assert_eq!(busier.running_said().as_deref(), Some("2 screens running: review, agent-2."));
 
         let old = r#"{"installed":"2026.11.26-c2a7db3c","missing":["libEGL_mesa.so.0"],"older":{"libc.so.6":["GLIBC_2.43"]},"software_drawing":false,"default":"desktop"}"#;
-        let there = ScreensThere::read(Some(3), old).unwrap();
+        let there = read(Some(3), old).unwrap();
         assert!(there.lacking().unwrap().contains("libc.so.6"), "{:?}", there.lacking());
         let lacks = ScreensThere { older: Vec::new(), ..there.clone() };
         assert!(lacks.lacking().unwrap().contains("libEGL_mesa.so.0"));
         assert!(lacks.lacking().unwrap().contains("then Check Again"));
         assert!(ScreensThere { older: Vec::new(), missing: Vec::new(), ..there }.lacking().unwrap().contains("software renderer"));
 
-        assert_eq!(ScreensThere::read(Some(69), ""), Some(ScreensThere::default()));
-        assert_eq!(ScreensThere::read(Some(1), "sh: no such thing"), None);
+        assert_eq!(read(Some(69), ""), Some(ScreensThere::default()));
+        assert_eq!(read(Some(1), "sh: no such thing"), None);
     }
 
     /// An install's lines, in the person's words: Olo's steps, then
@@ -502,7 +358,7 @@ mod tests {
   {"name": "review", "wayland_display": "wayland-3", "pid": 4242, "width": 1440, "height": 900, "scale": 1.0, "started": 1795716120, "state": "running", "title": "Checkout flow"},
   {"name": "attic", "width": 1440, "height": 900, "state": "archived", "title": null}
 ]"#;
-        let there = ScreensThere::read(Some(0), &format!("{status}\n{LISTED}\n{listed}\n")).unwrap();
+        let there = read(Some(0), &format!("{status}\n{LISTED}\n{listed}\n")).unwrap();
         assert_eq!(there.rows.iter().map(|r| (r.name.as_str(), r.running, r.archived)).collect::<Vec<_>>(), [("review", true, false), ("notes", false, false), ("attic", false, true)]);
         assert_eq!((there.running.clone(), there.rows[0].title.as_deref(), there.rows[0].size), (vec!["review".to_owned()], Some("Checkout flow"), (1440, 900)));
         assert_eq!((there.rows[0].said(), there.rows[1].said(), there.rows[2].said()), ("Running", "Stopped", "Archived"));
@@ -530,7 +386,7 @@ mod tests {
         assert_eq!(why_not_done("exec on the host failed: timed out"), "exec on the host failed: timed out.");
         assert_eq!(why_not_done(" "), "the host didn’t say why.");
         // (No list asked: the status's own names.)
-        let old = ScreensThere::read(Some(0), status).unwrap();
+        let old = read(Some(0), status).unwrap();
         assert_eq!((old.running, old.rows.len()), (vec!["old-name".to_owned()], 0));
         // (The script: status 69 and nothing said where there is no helper.)
         let home = std::env::temp_dir().join(format!("olo-rex-host-screens-asked-{}", std::process::id()));
@@ -566,7 +422,7 @@ mod tests {
         std::fs::set_permissions(&h_old, std::fs::Permissions::from_mode(0o755)).unwrap();
         let out_old = std::process::Command::new("sh").arg("-c").arg(asked_script()).env("HOME", &home_old).output().unwrap();
         let _ = std::fs::remove_dir_all(&home_old);
-        let there_old = ScreensThere::read(out_old.status.code().map(|c| c as u32), &String::from_utf8_lossy(&out_old.stdout)).unwrap();
+        let there_old = read(out_old.status.code().map(|c| c as u32), &String::from_utf8_lossy(&out_old.stdout)).unwrap();
         assert!(there_old.helper, "pre-Step-5 helper must still set helper=true for Host window");
         assert!(!there_old.helper_follow, "pre-Step-5 helper without --protocol follow must set helper_follow=false");
 
@@ -586,7 +442,7 @@ mod tests {
         std::fs::set_permissions(&h_new, std::fs::Permissions::from_mode(0o755)).unwrap();
         let out_new = std::process::Command::new("sh").arg("-c").arg(asked_script()).env("HOME", &home_new).output().unwrap();
         let _ = std::fs::remove_dir_all(&home_new);
-        let there_new = ScreensThere::read(out_new.status.code().map(|c| c as u32), &String::from_utf8_lossy(&out_new.stdout)).unwrap();
+        let there_new = read(out_new.status.code().map(|c| c as u32), &String::from_utf8_lossy(&out_new.stdout)).unwrap();
         assert!(there_new.helper);
         assert!(there_new.helper_follow, "Step-5+ helper with --protocol follow must set helper_follow=true");
 
@@ -620,7 +476,7 @@ mod tests {
         assert!(std::process::Command::new("touch").args(["-t", "202601020000"]).arg(&h_legacy_newer).status().unwrap().success());
         let out_multi = std::process::Command::new("sh").arg("-c").arg(asked_script()).env("HOME", &home_multi).output().unwrap();
         let _ = std::fs::remove_dir_all(&home_multi);
-        let there_multi = ScreensThere::read(out_multi.status.code().map(|c| c as u32), &String::from_utf8_lossy(&out_multi.stdout)).unwrap();
+        let there_multi = read(out_multi.status.code().map(|c| c as u32), &String::from_utf8_lossy(&out_multi.stdout)).unwrap();
         assert!(there_multi.helper);
         assert!(there_multi.helper_follow, "multi-helper host must prefer follow-capable helper over newer-mtime legacy helper");
     }

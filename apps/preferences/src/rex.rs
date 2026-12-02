@@ -28,14 +28,21 @@
 //!   should have moved under preferences too everything should be in
 //!   there").
 //!
-//! What is still the app's own, in windows opened from Hosts here and
-//! from the app's Hosts menu: a host's window (what of Olo's is on it),
-//! its account, its Rex server, and moving its sessions to another host.
+//! On Hosts, beside the list, the chosen host's whole page
+//! (`rex_hosts::host_page`): its own settings in the first of its tabs,
+//! and for a far host everything of Olo's on it as the app says it (its
+//! Rex server, Olo's integration, its files, its screens, the machine's
+//! settings), which was the app's Host window; a host's Rex server, as
+//! root, is a window of this pane's (`rex_server`).
+//!
+//! What is still the app's own, in windows it opens from that page and
+//! from its Hosts menu: a host's account, and moving its sessions to
+//! another host.
 
 use std::{collections::HashSet, rc::Rc};
 
 use olo_kit::{
-    ClickEvent, ParentElement as _, SharedString, Styled as _, WindowCx, div, metrics as m, px, style, theme,
+    ClickEvent, IntoElement as _, ParentElement as _, SharedString, Styled as _, WindowCx, div, metrics as m, px, style, theme,
     widgets::{Button, Column, ColumnListView, ListModel, StringView},
     words,
 };
@@ -65,10 +72,16 @@ impl Page {
 }
 
 /// Every page of the pane, one size (nothing moves from one section to
-/// the next): Hosts' list beside the chosen one's name, address, how its
-/// connection stands and what its sessions may do, the longest of those
-/// whole, over the buttons of what is still the app's own of it.
-pub const SIZE: (u32, u32) = (700, 602);
+/// the next): Hosts' list beside the chosen host's whole page, which is
+/// as wide and as tall as the app's Host window was inside its insets
+/// (it is drawn by the same code, to the same measure).
+pub const SIZE: (u32, u32) = (WITH_HOST as u32, 734);
+/// How wide a host's page is: the app's Host window's, less a window's
+/// insets (the pane has its own).
+const HOST: f32 = olo_rex_panels::host_panel::HOST_WIDTH - 2.0 * m::WINDOW_INSET;
+/// From how wide a page a host's whole page is beside the list. In less
+/// room its own settings alone are, as the pane had them before.
+const WITH_HOST: f32 = 2.0 * m::WINDOW_INSET + LIST + crate::form::COLUMN_GAP + HOST;
 /// The narrowest a page is laid out: Hosts' list over the chosen host's
 /// settings, on a screen with less room.
 pub const LEAST_WIDTH: f32 = 420.0;
@@ -91,10 +104,30 @@ pub struct Saved {
 /// `host:ID` (a host's Permissions, asked for by name): that host chosen
 /// on Hosts, which is then the page to show. Any other name: not this
 /// pane's own to place (a section's, by `Panel::section_called`).
+///
+/// `host:ID:TAB`: that host's page at the tab named (`rex`, `olo`,
+/// `files`, `screens`, `tweaks`; `settings`, its own, where nothing is
+/// named). `host:ID:server`: its Rex server, looked after as root, in
+/// its window (`rex_server`), and `host:ID:server-update` straight to
+/// the question of updating it: what the app's Manage Rex Server… opens.
 pub fn show(st: &mut State, name: &str) -> Option<Page> {
-    let id = name.strip_prefix("host:")?;
+    let rest = name.strip_prefix("host:")?;
+    let (id, tab) = rest.split_once(':').map_or((rest, None), |(id, tab)| (id, Some(tab.trim())));
     st.selected = if id.is_empty() || id == "local" { Selection::Local } else { Selection::Host(id.to_owned()) };
     st.editing = None;
+    // (Its server is looked after from the page's Rex tab: shown behind
+    // the window.)
+    let (tab, server) = match tab {
+        Some("server") => (Some("rex"), Some(false)),
+        Some("server-update") => (Some("rex"), Some(true)),
+        tab => (tab, None),
+    };
+    let tab = tab.filter(|tab| !tab.is_empty() && !tab.eq_ignore_ascii_case("settings"));
+    st.live.own_tab = tab.is_none();
+    st.live.tab_wanted = tab.map(str::to_owned);
+    if let (Some(update), Selection::Host(id)) = (server, &st.selected) {
+        crate::rex_server::open(id, update);
+    }
     Some(Page::Hosts)
 }
 
@@ -178,13 +211,16 @@ pub struct State {
     editing: Option<String>,
     focus_name: bool,
     edited_addresses: HashSet<String>,
+    /// Whether Revert would change anything on Hosts, whose button is
+    /// the page's own to place (`panel::render` says it at each drawing).
+    pub reverts: bool,
     /// What the pages of what stands now keep (`rex_hosts`).
     pub live: crate::rex_hosts::Kept,
 }
 
 impl Default for State {
     fn default() -> Self {
-        Self { list: ListModel::new(false), selected: Selection::Local, editing: None, focus_name: false, edited_addresses: HashSet::new(), live: Default::default() }
+        Self { list: ListModel::new(false), selected: Selection::Local, editing: None, focus_name: false, edited_addresses: HashSet::new(), reverts: false, live: Default::default() }
     }
 }
 
@@ -206,6 +242,9 @@ pub fn ui(ui: &mut Ui, page: Page, st: &mut State) {
     // pane: "The help text is too loud in size", Opus's look,
     // 2026-11-28.)
     ui.small_notes(true);
+    if page != Page::Hosts {
+        st.live.rest(ui.cx);
+    }
     match page {
         // (The agents' first, what people come here for; typing, set
         // once and left, last: Opus's review, 2026-11-24.)
@@ -303,7 +342,7 @@ fn typing(ui: &mut Ui) {
         ui.check("Show typing immediately", ui.s.rex.show_typing_at_once, |s, v| s.rex.show_typing_at_once = v);
         ui.note("On a slow link, what you type appears at once and is checked against the host’s echo when it comes back.");
         ui.check("Use Olo’s typing helper on hosts", ui.s.rex.typing_helper, |s, v| s.rex.typing_helper = v);
-        ui.note("A small program of Olo’s, put on each host by Olo Rex Client, sends what you type there in order and at once. A host’s own window says whether it has it.");
+        ui.note("A small program of Olo’s, put on each host by Olo Rex Client, sends what you type there in order and at once. A host’s page in Hosts says whether it has it.");
     });
 }
 
@@ -382,6 +421,13 @@ fn hosts(ui: &mut Ui, st: &mut State) {
     }
 
     let wide = ui.width() >= SIDE_BY_SIDE;
+    // (Room for the chosen host's whole page beside the list.)
+    let whole = ui.width() >= WITH_HOST;
+    // What the app is asked to say for this page: how every host's
+    // connection stands, and the chosen far host's own page where there
+    // is room for it.
+    use olo_rex_manage::Page as Live;
+    crate::rex_live::showing(if whole && host.is_some() { &[Live::Hosts, Live::Host] } else { &[Live::Hosts] });
     // (No box: the page is the hosts' alone, and a box named as its
     // section is was one more frame round them. Their edges are where the
     // other pages' boxes have theirs, so nothing moves from one section
@@ -392,27 +438,41 @@ fn hosts(ui: &mut Ui, st: &mut State) {
         fields(ui, host, st, changed_host);
         crate::rex_hosts::connection(ui, st);
         grants(ui, &st.selected, host.map(|h| if h.label.is_empty() { h.endpoint.as_str() } else { h.label.as_str() }), host.map_or(rex.local, |h| h.grants));
-        // (Under everything of the host's, at the foot of its column,
-        // level with the list's Add and Remove: what of it is looked
-        // after in windows of the app's own. In a narrow window, where
-        // the list is over all this, they give way: with them the page
-        // was taller than the smallest screen has room for
-        // (`lint::ui_lint_rex_host`), and the app's Hosts menu has them.)
-        if wide {
-            ui.add(div().flex_1());
-            crate::rex_hosts::windows(ui, st);
-        }
     });
     let picker = div().flex().flex_col().gap(px(m::STACK)).children(picker);
+    if whole {
+        // The list, and beside it the chosen host's page: its settings
+        // here the first of its tabs. (The list's buttons and the page's
+        // own, Revert, stand at the list's foot, level with the foot of
+        // the host's page: `panel::render` gives this page no row of its
+        // own for them, which the page has no room for on the smallest
+        // screen.)
+        let page = crate::rex_hosts::host_page(ui, st, host.is_some(), details);
+        let row = div().flex_1().flex().flex_row().gap(px(crate::form::COLUMN_GAP));
+        ui.add(row.child(picker.w(px(LIST)).flex_shrink_0()).child(div().w(px(HOST)).flex_shrink_0().flex().flex_col().child(page)));
+        return;
+    }
+    // In less room: the host's own settings alone, and where the rest is.
+    crate::rex_live::show_host(None, None);
+    st.live.rest(ui.cx);
+    let mut details = details;
+    if host.is_some() {
+        details.push(
+            StringView::new("The rest of this host’s page (its Rex server, Olo’s integration, its files, screens and tweaks) shows in a wider window.")
+                .size(style::DETAIL_SIZE)
+                .dim(true)
+                .wrap(true)
+                .into_any_element(),
+        );
+    }
     let details = div().flex().flex_col().gap(px(m::STACK)).children(details);
     if wide {
-        // (Add and Remove are the list's; Defaults and Revert, under them,
-        // the page's: a spacing more between the two rows than a window's
-        // inset alone, which read as four buttons of one kind.)
-        let row = div().flex_1().flex().flex_row().gap(px(crate::form::COLUMN_GAP)).pb(px(m::SPACING));
+        let row = div().flex_1().flex().flex_row().gap(px(crate::form::COLUMN_GAP));
         ui.add(row.child(picker.w(px(LIST)).flex_shrink_0()).child(details.flex_1().min_w_0()));
     } else {
-        ui.add(div().flex().flex_col().gap(px(m::STACK)).child(picker).child(details));
+        // (A section down from the list's own buttons, Revert the last
+        // of them: the host's settings are another group.)
+        ui.add(div().flex().flex_col().gap(px(m::SECTION)).child(picker).child(details));
     }
 }
 
@@ -438,6 +498,17 @@ fn host_picker(ui: &mut Ui, st: &State, removable: bool, wide: bool) {
         ui.button("Add", add);
         ui.enabled_if(removable, |ui| ui.button("Remove", remove));
     });
+    // The page's Revert, which the other pages have in a row of their
+    // own along the bottom: here the host's page beside the list reaches
+    // the window's foot, and the row was 40 points the smallest screen
+    // doesn't have. (No Defaults: the hosts have none to go back to.)
+    let revert = ui.on_click_view(|v, cx| {
+        let opened = v.opened.clone();
+        panel::Page::Rex(Page::Hosts).reset_pressed("Revert", &opened);
+        cx.notify();
+    });
+    let enabled = st.reverts && ui.enabled();
+    ui.add(div().flex().flex_row().child(Button::new("Revert").id("rex-hosts-revert").min_width(m::BUTTON_MIN_WIDTH).enabled(enabled).on_click(revert)));
 }
 
 fn host_list(ui: &mut Ui, st: &State, wide: bool) {

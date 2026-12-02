@@ -670,6 +670,7 @@ mod tests {
             helper_sync_err: None,
             helper_kept_off: false,
             helper_setting: true,
+            carries: Default::default(),
             bridge: None,
             granted: Vec::new(),
             agent_keys: None,

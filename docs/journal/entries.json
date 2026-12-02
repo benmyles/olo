@@ -5956,5 +5956,17 @@
   "title": "Olo Rex Client Preferences: Remote Access",
   "caption": "This computer's sessions reached from your other devices over Tailscale: the switch, how it stands, and the code to pair a device, in one group that keeps its place at every step. It was a window of the app's own.",
   "image": "2026-12-02/123431-olo-rex-client-preferences-remote-access.png"
+ },
+ {
+  "time": "2026-12-02T16:33:45",
+  "title": "Olo Rex Client Preferences: a host's whole page on Hosts",
+  "caption": "Everything of Olo's on a host moved from the app's Host window into the pane, beside the list: the head (name, how the connection stands, Check Again), tabs Settings, Rex, Olo Integration, Files, Screens and Tweaks, and Remove All\u2026 and Move to Another Host\u2026 at the foot. Drawn by a crate both programs build with, from what the app says over its manage socket (here the real pane and the app's demo, together). Revert is under the list.",
+  "image": "2026-12-02/163345-olo-rex-client-preferences-a-host-s-whole-page-o.png"
+ },
+ {
+  "time": "2026-12-02T16:33:46",
+  "title": "A host's Rex server is a window of Preferences",
+  "caption": "It was Olo Rex Client's Server window. Opened from the Rex tab's Manage\u2026 and Update\u2026; it closes when the app quits and never comes back by itself: root is signed in to a host only when somebody asks.",
+  "image": "2026-12-02/163346-a-host-s-rex-server-is-a-window-of-preferences.png"
  }
 ]

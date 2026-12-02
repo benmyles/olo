@@ -30,14 +30,14 @@
 use std::ops::Range;
 
 /// An account the file lists, and the callers that may use it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Account {
     pub name: String,
     pub principals: Vec<String>,
 }
 
 /// The accounts file, as its text.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Accounts {
     text: String,
 }

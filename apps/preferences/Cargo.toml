@@ -22,6 +22,9 @@ olo-voice.workspace = true
 olo-theme.workspace = true
 olo-protocol.workspace = true
 olo-rex-manage.workspace = true
+# (A host's own page and its Rex server, in Olo Rex Client's pane: drawn
+# by the crate the app builds with too, from records the app says.)
+olo-rex-panels.workspace = true
 olo-color.workspace = true
 olo-screensavers = { workspace = true, features = ["kit"] }
 olo-system.workspace = true

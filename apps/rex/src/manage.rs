@@ -123,6 +123,12 @@ pub fn heard(serial: u64, said: Result<String, (String, Option<String>)>) {
     }
 }
 
+/// What was asked of a host's page isn't one of its words (an agent's,
+/// written by hand; or a pane of another build than this app).
+fn not_understood(why: &serde_json::Error) -> (String, Option<String>) {
+    ("not understood".into(), Some(why.to_string()))
+}
+
 impl Asked {
     /// Done, on the app's own thread.
     pub fn go(&self, hub: &Arc<RexHub>) {
@@ -195,6 +201,37 @@ impl Asked {
                 Ok(())
             }
             Do::ReloadServer { host } => no_host(host),
+            Do::ShowHost { host, tab } => {
+                if crate::ui::show_host(hub, host.as_deref(), tab.as_deref()) {
+                    Ok(())
+                } else {
+                    no_host(host.as_deref().unwrap_or_default())
+                }
+            }
+            Do::Host(what) => match serde_json::from_value::<olo_rex_panels::host_panel::HostDo>(what.clone()) {
+                Ok(what) => {
+                    crate::ui::host_do(hub, what);
+                    Ok(())
+                }
+                Err(e) => Err(not_understood(&e)),
+            },
+            Do::ShowServer { host, update } => {
+                if crate::ui::show_server(hub, host.as_deref(), *update) {
+                    Ok(())
+                } else {
+                    Err((
+                        olo_kit::words::tr("Couldn’t open that").into(),
+                        Some(olo_kit::words::tr("That host’s Rex server can’t be looked after from here: it isn’t reached over SSH as an account.").into()),
+                    ))
+                }
+            }
+            Do::Server(what) => match serde_json::from_value::<olo_rex_panels::server_panel::ServerAsk>(what.clone()) {
+                Ok(what) => {
+                    crate::ui::server_ask(hub, what);
+                    Ok(())
+                }
+                Err(e) => Err(not_understood(&e)),
+            },
         };
         match went {
             Ok(()) => tell(conn, &Tell::Done { id }),
@@ -302,18 +339,21 @@ pub fn diagnostics(hub: &RexHub, agent: &olo_rex_client::AgentStatus) -> Diagnos
     Diagnostics { rows: rows.into_iter().map(|(label, value)| (olo_kit::words::tr(label).to_owned(), value)).collect(), version_info, debug_info }
 }
 
-fn page_now(hub: &RexHub, page: Page) -> Tell {
+fn page_now(hub: &Arc<RexHub>, page: Page) -> Tell {
     match page {
         Page::Hosts => Tell::Hosts(hosts(hub, &|endpoint| crate::ui::waits_for_agent(endpoint))),
         Page::Ports => Tell::Ports(ports(hub)),
         Page::Access => Tell::Access(access(hub)),
         Page::Diagnostics => Tell::Diagnostics(diagnostics(hub, &crate::ui::ssh_agent())),
+        // (The app's own records, as they are: `olo-rex-panels` draws them.)
+        Page::Host => Tell::Host(crate::ui::host_page(hub).and_then(|page| serde_json::to_value(page).ok()).unwrap_or_default()),
+        Page::Server => Tell::Server(crate::server::current().and_then(|managed| serde_json::to_value(managed).ok()).unwrap_or_default()),
     }
 }
 
 /// Each page some connection shows, worked out once, and said to each
 /// connection that shows it and was last told otherwise.
-fn say_pages(server: &Server, hub: &RexHub) {
+fn say_pages(server: &Server, hub: &Arc<RexHub>) {
     let wanted: BTreeSet<Page> = server.conns.lock().unwrap_or_else(|e| e.into_inner()).values().flat_map(|c| c.shows.iter().copied()).collect();
     // (Worked out with no lock of this module's held: the hub's own are
     // taken there.)
@@ -326,6 +366,27 @@ fn say_pages(server: &Server, hub: &RexHub) {
                 let _ = conn.tx.send(line.clone());
             }
         }
+    }
+}
+
+/// Whether some connection shows the page of one host, and of one
+/// host's server.
+fn of_a_host(server: &Server) -> (bool, bool) {
+    let conns = server.conns.lock().unwrap_or_else(|e| e.into_inner());
+    (conns.values().any(|c| c.shows.contains(&Page::Host)), conns.values().any(|c| c.shows.contains(&Page::Server)))
+}
+
+/// The pages of one host that were shown (`before`) and no longer are by
+/// any connection: the app lets go of the host, and of root's connection
+/// to it, as it did when its own window of it closed. (Nobody's ask: it
+/// is answered to no connection.)
+fn let_go(server: &Server, before: (bool, bool), carry: &Arc<dyn Fn(Asked) + Send + Sync>) {
+    let now = of_a_host(server);
+    if before.0 && !now.0 {
+        carry(Asked { conn: 0, id: 0, what: Do::ShowHost { host: None, tab: None } });
+    }
+    if before.1 && !now.1 {
+        carry(Asked { conn: 0, id: 0, what: Do::ShowServer { host: None, update: false } });
     }
 }
 
@@ -423,6 +484,7 @@ async fn serve(server: Arc<Server>, hub: Arc<RexHub>, id: u64, stream: UnixStrea
         }
         match serde_json::from_slice::<Ask>(&line) {
             Ok(Ask::Show(pages)) => {
+                let before = of_a_host(&server);
                 {
                     let mut conns = server.conns.lock().unwrap_or_else(|e| e.into_inner());
                     let Some(conn) = conns.get_mut(&id) else { break };
@@ -441,6 +503,7 @@ async fn serve(server: Arc<Server>, hub: Arc<RexHub>, id: u64, stream: UnixStrea
                         _ => {}
                     }
                 }
+                let_go(&server, before, &carry);
                 say_pages(&server, &hub);
             }
             Ok(Ask::Do { id: ask, what }) => carry(Asked { conn: id, id: ask, what }),
@@ -448,11 +511,13 @@ async fn serve(server: Arc<Server>, hub: Arc<RexHub>, id: u64, stream: UnixStrea
             Err(e) => tell(id, &Tell::Failed { id: 0, title: "not understood".into(), why: Some(e.to_string()) }),
         }
     }
+    let before = of_a_host(&server);
     if let Some(conn) = server.conns.lock().unwrap_or_else(|e| e.into_inner()).remove(&id)
         && !conn.shows.is_empty()
     {
         server.showing.fetch_sub(1, Ordering::Relaxed);
     }
+    let_go(&server, before, &carry);
     writer.abort();
 }
 
@@ -473,6 +538,14 @@ mod tests {
     /// as it then stands. (Preferences draws from exactly these words:
     /// a page not pushed is a Connect button that seems to do nothing; a
     /// page said again at every nudge is work at rest.)
+    ///
+    /// And a host's own page (protocol 2), which Preferences draws beside
+    /// its list: asked for by the host's key, it is said whole, in the
+    /// records the page is drawn from; a button's own word is done here
+    /// and the page said again as it then reads (else a tab clicked in
+    /// the pane never changes); and when the pane shows it no more the
+    /// app lets go of the host (else root's connection to it is kept for
+    /// a page nobody looks at).
     #[test]
     fn a_pane_is_told_how_the_hosts_stand_and_what_it_asks_is_done() {
         let dir = PathBuf::from(format!("/var/tmp/olo-manage-test-{}", std::process::id()));
@@ -527,6 +600,46 @@ mod tests {
         assert!(client.say(&Ask::Do { id: 1, what: Do::Disconnect { host: "nobody".into() } }));
         let refused = next("the refusal");
         assert!(matches!(&refused, Tell::Failed { id: 1, title, .. } if title.contains("nobody")), "{refused:?}");
+
+        // The host's own page. (The app keeps one host's at a time, as
+        // its window was of one: the other tests that set it wait.)
+        {
+            use olo_rex_panels::{host_panel::HostDo, records::HostPage};
+            let _one_host = crate::host::TEST_LIVE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+            crate::host::close();
+            assert!(client.say(&Ask::Show(vec![Page::Hosts, Page::Host])));
+            assert_eq!(next("the page of no host"), Tell::Host(serde_json::Value::Null));
+            // (Its answer and the page come in either order: the page is
+            // what is waited for.)
+            let page = |what: &str| -> HostPage {
+                loop {
+                    match next(what) {
+                        Tell::Host(said) if !said.is_null() => break serde_json::from_value(said).expect("the page reads as the records Preferences draws from"),
+                        Tell::Done { .. } => {}
+                        other => panic!("{what}: {other:?}"),
+                    }
+                }
+            };
+            assert!(client.say(&Ask::Do { id: 3, what: Do::ShowHost { host: Some("far".into()), tab: Some("files".into()) } }));
+            let said = page("the far host's page");
+            assert_eq!((said.shown.key.as_str(), said.shown.tab, said.stands.name.as_str(), said.stands.conn.clone()), ("far", 2, "Build", HostConnState::Connected), "{said:?}");
+            assert!(client.say(&Ask::Do { id: 4, what: Do::Host(serde_json::to_value(HostDo::Tab(1)).unwrap()) }));
+            assert_eq!(page("the page, at the tab its button chose").shown.tab, 1);
+            // (A host that isn't one: refused, and the page stays the far
+            // host's.)
+            assert!(client.say(&Ask::Do { id: 5, what: Do::ShowHost { host: Some("nobody".into()), tab: None } }));
+            let refused = loop {
+                match next("the refusal of a page of no host") {
+                    Tell::Done { .. } => {}
+                    other => break other,
+                }
+            };
+            assert!(matches!(&refused, Tell::Failed { id: 5, .. }), "{refused:?}");
+            assert_eq!(crate::host::current().map(|shown| shown.key), Some("far".to_owned()));
+            // The pane shows another section: the host is let go of.
+            assert!(client.say(&Ask::Show(vec![Page::Hosts])));
+            wait("the host let go of", &mut || crate::host::current().is_none());
+        }
 
         // Asked of the host: done there, answered, and the page said as
         // it stands now.

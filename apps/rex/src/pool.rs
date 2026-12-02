@@ -54,6 +54,10 @@ use tokio::sync::mpsc;
 
 use crate::hub::RexHub;
 
+// (How a host's pool stands, as it was last asked: the Host page's, which
+// Preferences draws too.)
+pub use olo_rex_panels::records::PoolStands;
+
 /// Where the pool's program lives on a host, under the account's home.
 const DIR: &str = ".local/share/olo/pool";
 /// The account's own unit that runs it.
@@ -65,31 +69,6 @@ pub struct Reach {
     pub ssh: Arc<SshSessionPool>,
     pub target: SshTarget,
     pub askpass: Option<Arc<dyn SshAskpass>>,
-}
-
-/// How a host's pool stands, as it was last asked ([`probe`]).
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct PoolStands {
-    /// Its program is there.
-    pub installed: bool,
-    /// Its service answers.
-    pub running: bool,
-    /// The program there is the one this Olo carries.
-    pub current: bool,
-    /// It speaks what this Olo does (`host::VERSION`): one from before
-    /// can't be shown or managed until it's updated.
-    pub speaks: bool,
-    /// How many accounts it said it has.
-    pub accounts: Option<usize>,
-    /// Turned off there: its clients pass through.
-    pub off: bool,
-}
-
-impl PoolStands {
-    /// A newer program came with this Olo than the one there.
-    pub fn behind(&self) -> bool {
-        self.installed && carried() && !(self.current && self.speaks)
-    }
 }
 
 /// Whether this Rex carries the pool's program for hosts at all (built
@@ -532,7 +511,7 @@ impl Task {
             Ok(p) if !p.running => (service.stands, service.detail) = (ServiceStands::Stopped, None),
             Ok(p) => {
                 (service.stands, service.detail) = (ServiceStands::Running, None);
-                service.update = p.behind();
+                service.update = p.behind(carried());
             }
         }
     }

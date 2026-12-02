@@ -46,6 +46,7 @@ mod power;
 mod rex;
 mod rex_hosts;
 mod rex_live;
+mod rex_server;
 mod screensaver;
 mod security;
 mod security_keys;
@@ -425,6 +426,9 @@ pub enum PanelMsg {
     /// The code to scan for what Olo Rex Client's Remote Access says,
     /// made (off the window's thread): what it says, and the code.
     RexCode(String, Option<std::sync::Arc<qrcode::QrCode>>),
+    /// The busy bar's step on a host's page of Olo Rex Client's pane,
+    /// while the host is waited for.
+    RexTick,
     /// The settings as app_server first said them: what Revert goes
     /// back to.
     Opened(Box<Settings>),
@@ -512,6 +516,21 @@ impl PanelView {
     }
 }
 
+/// What the lists of a host's page in Olo Rex Client's pane draw from
+/// (`olo_rex_panels`: the code that draws the page asks its window).
+impl olo_rex_panels::Holds for PanelView {
+    fn host_screen_lines(&self) -> &[olo_rex_panels::host_panel::ScreenLine] {
+        match &self.state {
+            panel::State::Rex(st) => &st.live.host_lines,
+            _ => &[],
+        }
+    }
+
+    fn server_rows(&self) -> &[olo_rex_panels::server_panel::PersonRow] {
+        &[]
+    }
+}
+
 impl View for PanelView {
     type Message = PanelMsg;
 
@@ -575,6 +594,11 @@ impl View for PanelView {
             PanelMsg::RexCode(said, code) => {
                 if let panel::State::Rex(st) = &mut self.state {
                     st.live.code_made(said, code);
+                }
+            }
+            PanelMsg::RexTick => {
+                if let panel::State::Rex(st) = &mut self.state {
+                    st.live.ticked();
                 }
             }
             PanelMsg::Opened(s) => self.opened = *s,

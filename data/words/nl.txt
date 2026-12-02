@@ -465,6 +465,12 @@ Een pad: /…, ~/… of een naam in deze map
 A picture of your own
 Een eigen afbeelding
 
+A port is a number from 1 to 65535.
+Een poort is een getal van 1 tot en met 65535.
+
+A port is forwarded from a host other than this computer, through a session there: connect to one and open a session first.
+Een poort wordt doorgestuurd vanaf een andere host dan deze computer, via een sessie daar: maak eerst verbinding met een host en open een sessie.
+
 A process needs at least one core.
 Een proces heeft minstens één kern nodig.
 
@@ -498,8 +504,8 @@ Een script van {} is mislukt (code {}).
 A setting comes before any [repository].
 Er staat een instelling vóór de eerste sectie [repository].
 
-A small program of Olo’s, put on each host by Olo Rex Client, sends what you type there in order and at once. A host’s own window says whether it has it.
-Een klein programma van Olo, door Olo Rex Client op elke host gezet, verstuurt daar wat u typt, op volgorde en meteen. Het eigen venster van een host toont of die het heeft.
+A small program of Olo’s, put on each host by Olo Rex Client, sends what you type there in order and at once. A host’s page in Hosts says whether it has it.
+Een klein programma van Olo, door Olo Rex Client op elke host gezet, verstuurt daar wat u typt, op volgorde en meteen. De pagina van een host onder Hosts toont of die het heeft.
 
 A synced account’s sign-in moves to {}: its Token Pool keeps and renews it from then on, and this computer’s stops using it, because a sign-in can be renewed by one pool only. To use an account here again, sign in here again.
 De aanmelding van een gesynchroniseerd account verhuist naar {}: zijn Token Pool bewaart en vernieuwt die vanaf dan, en die van deze computer gebruikt haar niet meer, omdat een aanmelding maar door één pool vernieuwd kan worden. Meld je hier opnieuw aan om een account hier weer te gebruiken.
@@ -1447,6 +1453,9 @@ Opvragen
 Asking GitHub for Olo's releases…
 Olo-versies opvragen bij GitHub…
 
+Asking Olo Rex Client…
+Olo Rex Client wordt gevraagd…
+
 Asking Passwords…
 Passwords raadplegen…
 
@@ -2365,6 +2374,9 @@ Kies een sleutel die root daar accepteert. Werkt er geen, voeg dan uw publieke s
 Choose a network to join it.
 Kies een netwerk om verbinding te maken.
 
+Choose a port to open it, or a forward to stop or keep it.
+Kies een poort om die te openen, of een doorsturing om die te stoppen of te bewaren.
+
 Choose a setting, then play the original or its sound: switching goes on from the same place.
 Kies een instelling en speel het origineel of het bewerkte geluid af. Bij wisselen gaat het afspelen op dezelfde plek verder.
 
@@ -3106,6 +3118,9 @@ Couldn’t download {}
 Couldn’t fetch the file “{}”. {}
 Kan het bestand ‘{}’ niet ophalen. {}
 
+Couldn’t forward the port
+De poort kon niet worden doorgestuurd
+
 Couldn’t get a sign-in link: {}.
 Aanmeldlink ophalen mislukt: {}.
 
@@ -3135,6 +3150,9 @@ Kan de sleutel niet maken: {}
 
 Couldn’t make this vault in 1Password, so its items weren’t sent either. {}
 De kluis kon niet in 1Password worden gemaakt. De inhoud is daarom ook niet verzonden. {}
+
+Couldn’t open that
+Dat kon niet worden geopend
 
 Couldn’t open the file.
 Kan het bestand niet openen.
@@ -3600,6 +3618,9 @@ Verschil met dauwpunt: {}
 
 Dew point {}
 Dauwpunt: {}
+
+Diagnostics
+Diagnostiek
 
 Diagnostics…
 Diagnostiek…
@@ -4899,6 +4920,9 @@ Vooruit
 Forward Port
 Poort doorsturen
 
+Forward a Port
+Een poort doorsturen
+
 Forwarded
 Doorgestuurd
 
@@ -5448,6 +5472,9 @@ Hosts en poorten
 Hosts and Ports…
 Hosts en poorten…
 
+Hosts:
+Hosts:
+
 Hotspot
 Hotspot
 
@@ -5811,6 +5838,9 @@ Installeren…
 Install…
 Installeren…
 
+Instance:
+Instantie:
+
 Integrated GPU (VA-API)
 Geïntegreerde GPU (VA-API)
 
@@ -5889,6 +5919,12 @@ Er staat geen sectie [repository] in.
 It has the active window: never lowered while it does.
 Dit proces heeft het actieve venster. Zolang dat zo is, wordt de prioriteit niet verlaagd.
 
+It holds the connections to your hosts. Open it to connect to them.
+Het houdt de verbindingen met uw hosts. Open het om ermee te verbinden.
+
+It holds the connections to your hosts. Open it to see the ports forwarded here, and to forward one.
+Het houdt de verbindingen met uw hosts. Open het om de hierheen doorgestuurde poorten te zien en er een door te sturen.
+
 It isn't a WireGuard configuration: {}.
 Dit is geen WireGuard-configuratie: {}.
 
@@ -5903,6 +5939,9 @@ De trainingsgegevens moeten minstens drie aanrakingen met de handpalm en drie me
 
 It plays at a quarter of full volume, whatever yours is set to, and not while the sound is muted.
 Speelt op een kwart van het maximale volume, behalve als het geluid is gedempt.
+
+It runs this computer’s Rex server. Open it to let your other devices reach these sessions.
+Het draait de Rex-server van deze computer. Open het om uw andere apparaten toegang te geven tot deze sessies.
 
 It starts when {} starts.
 Start automatisch mee met {}.
@@ -6176,6 +6215,9 @@ Vasthouden tot de volgende tik
 Keep up to:
 Bewaren tot:
 
+Keep when Olo Rex Client restarts
+Bewaren wanneer Olo Rex Client opnieuw start
+
 Keep windows' graphics memory out of swap
 Vensterbuffers buiten het wisselgeheugen houden
 
@@ -6292,6 +6334,9 @@ Type
 
 Kind:
 Type:
+
+Kitty images:
+Kitty-afbeeldingen:
 
 Knots
 Knopen
@@ -6575,6 +6620,9 @@ Lijstweergave
 List:
 Lijst:
 
+Listeners:
+Luisteradressen:
+
 Listening
 Luistert
 
@@ -6790,6 +6838,9 @@ Computer:
 
 Made a new {} key.
 Nieuwe {}-sleutel gemaakt.
+
+Made by
+Gemaakt door
 
 Made here now, and in 1Password ({}) at the next sync, once you’ve reviewed it.
 Hier aangemaakt. Na uw controle wordt het bij de volgende synchronisatie ook in 1Password ({}) aangemaakt.
@@ -7349,6 +7400,9 @@ Verhuisd naar {}, waarvan de Token Pool deze aanmelding nu bewaart. Om het accou
 Moved “{}” to the Archive.
 ‘{}’ naar het archief verplaatst.
 
+Move…
+Verplaatsen…
+
 Moving {} to the Trash
 {} naar de prullenbak verplaatsen
 
@@ -7810,6 +7864,12 @@ Er worden hier geen mappen van {} gelijk gehouden. Een agent daar houdt er een g
 
 No git there
 Daar geen git
+
+No host with a session
+Geen host met een sessie
+
+No host “{}”
+Geen host ‘{}’
 
 No key yet.
 Nog geen sleutel.
@@ -8291,6 +8351,9 @@ Er is niets gewist
 Nothing was synced to {}.
 Er is niets met {} gesynchroniseerd.
 
+Nothing was written in that time.
+In die periode is niets geschreven.
+
 Notification
 Melding
 
@@ -8435,14 +8498,38 @@ Olo Rex Client-instellingen…
 Olo Rex Client adds these entries to {} as {}:
 Olo Rex Client voegt deze vermeldingen toe aan {} als {}:
 
+Olo Rex Client and Its Server
+Olo Rex Client en zijn server
+
+Olo Rex Client and Preferences are of different releases. Quit both and open them again.
+Olo Rex Client en Voorkeuren zijn van verschillende versies. Sluit beide af en open ze opnieuw.
+
+Olo Rex Client and Preferences are of different releases: open both again
+Olo Rex Client en Voorkeuren zijn van verschillende versies: open beide opnieuw
+
 Olo Rex Client changes {} as {}:
 Olo Rex Client wijzigt {} als {}:
+
+Olo Rex Client connects to a host once it has an address.
+Olo Rex Client maakt verbinding met een host zodra die een adres heeft.
+
+Olo Rex Client has no such window for this host.
+Olo Rex Client heeft zo’n venster niet voor deze host.
+
+Olo Rex Client isn’t running
+Olo Rex Client is niet actief
+
+Olo Rex Client isn’t running. It looks after the host’s Rex server: open it, then open this again.
+Olo Rex Client is niet actief. Het beheert de Rex-server van de host: open het en open daarna dit venster opnieuw.
 
 Olo Rex Client knows no host reached over SSH. Add one in Olo Rex Client, or in Preferences ▸ Olo Rex Client.
 Olo Rex Client kent geen hosts die via SSH bereikbaar zijn. Voeg er een toe in Olo Rex Client of via Voorkeuren ▸ Olo Rex Client.
 
 Olo Rex Client needs an address to connect.
 Olo Rex Client heeft een adres nodig om te verbinden.
+
+Olo Rex Client picks a free port on this computer. A forward that is kept is set up again whenever its host reconnects.
+Olo Rex Client kiest een vrije poort op deze computer. Een bewaarde doorsturing wordt opnieuw ingesteld telkens wanneer de host opnieuw verbinding maakt.
 
 Olo Rex Client picks a free port on this computer; the Ports list shows it.
 Olo Rex Client kiest een vrije poort op deze computer; deze verschijnt in de lijst Poorten.
@@ -8500,6 +8587,9 @@ Olo controleert elk uur op een nieuwere versie.
 
 Olo looks for a newer release two minutes after it starts, then every hour.
 Olo controleert twee minuten na het starten op een nieuwere versie en daarna elk uur.
+
+Olo runs on this computer: there is nothing to install on it.
+Olo draait op deze computer: er hoeft niets op te worden geïnstalleerd.
 
 Olo saying its name
 Olo spreekt zijn naam uit
@@ -8771,6 +8861,9 @@ Olo Doctor openen
 Open Olo Doctor…
 Olo Doctor openen…
 
+Open Olo Rex Client
+Olo Rex Client openen
+
 Open Olo Rex Client Preferences
 Olo Rex Client-voorkeuren openen
 
@@ -8840,6 +8933,9 @@ In Terminal openen
 Open in Tracker
 In Tracker openen
 
+Open it to see what it and this computer’s Rex server are.
+Open het om te zien wat het en de Rex-server van deze computer zijn.
+
 Open kache's Log
 Logboek van kache openen
 
@@ -8848,6 +8944,9 @@ Koppelingen op deze computer openen
 
 Open my.telegram.org
 my.telegram.org openen
+
+Open the sign-in page on this computer, or scan the code with your phone. After you sign in, this page shows the pairing code.
+Open de aanmeldpagina op deze computer, of scan de code met uw telefoon. Nadat u zich hebt aangemeld, toont deze pagina de koppelcode.
 
 Open the website
 Open de website
@@ -8989,6 +9088,9 @@ Pagina {} van {}
 
 Pair
 Koppelen
+
+Pair a Device
+Een apparaat koppelen
 
 Pair a Receiver…
 Ontvanger koppelen…
@@ -9604,6 +9706,9 @@ Proces {} is afgesloten
 Process {} · {}
 Proces {} · {}
 
+Process:
+Proces:
+
 Processed
 Bewerkt
 
@@ -10063,6 +10168,9 @@ Herinnert u aan uw taken.
 Remote
 Extern
 
+Remote Access
+Toegang op afstand
+
 Remote Access…
 Toegang op afstand…
 
@@ -10435,6 +10543,9 @@ Rex-server
 Rex Server on {}
 Rex-server op {}
 
+Rex Server…
+Rex-server…
+
 Rex and Olo on this host.
 Rex en Olo op deze host.
 
@@ -10595,6 +10706,9 @@ SSH-authenticatie
 SSH Key
 SSH-sleutel
 
+SSH agent:
+SSH-agent:
+
 SSH allows ten sessions on a connection by default; each pane uses one.
 SSH staat standaard tien sessies per verbinding toe; elk paneel gebruikt er één.
 
@@ -10708,6 +10822,9 @@ Map scannen
 
 Scan a Folder…
 Map scannen…
+
+Scan the code with Rex on your phone, or use this address in Rex on another computer:
+Scan de code met Rex op uw telefoon, of gebruik dit adres in Rex op een andere computer:
 
 Scanning…
 Scannen…
@@ -10994,6 +11111,9 @@ Sessies daar blijven doorlopen.
 
 Sessions used in
 Sessies gebruikt in
+
+Sessions:
+Sessies:
 
 Set
 Instellen
@@ -11348,6 +11468,9 @@ Opnieuw aanmelden in Terminal…
 
 Sign In Again…
 Opnieuw aanmelden…
+
+Sign In to Tailscale
+Aanmelden bij Tailscale
 
 Sign In to Tailscale…
 Aanmelden bij Tailscale…
@@ -12212,6 +12335,9 @@ Tekst:
 That file isn’t a key Passwords can import: {}
 Dat bestand is geen sleutel die Passwords kan importeren: {}
 
+That host has no session to forward through. Connect to it and open a session first.
+Die host heeft geen sessie om door te sturen. Maak er eerst verbinding mee en open een sessie.
+
 That isn't a telephone number or an address.
 Dit is geen telefoonnummer of adres.
 
@@ -12703,6 +12829,9 @@ Het programma in dit paneel vraagt om een wachtwoord.
 
 The repository has a worktree called {} already.
 De repository bevat al een werkboom met de naam {}.
+
+The rest of this host’s page (its Rex server, Olo’s integration, its files, screens and tweaks) shows in a wider window.
+De rest van de pagina van deze host (zijn Rex-server, de Olo-integratie, zijn bestanden, schermen en afstellingen) verschijnt in een breder venster.
 
 The right edge
 De rechterrand
@@ -13490,6 +13619,9 @@ Automatisch goedkeuren aanzetten voor ‘{}’?\n\nEen ander programma vroeg ero
 Turn on for a laptop usually plugged in.
 Schakel dit in als de laptop meestal op netvoeding werkt.
 
+Turn on remote access, then scan the code with Rex on your phone.
+Schakel toegang op afstand in en scan daarna de code met Rex op uw telefoon.
+
 Turn the display off after:
 Scherm uitschakelen na:
 
@@ -13942,6 +14074,9 @@ Gebruikelijke retourtijd
 
 VPN
 VPN
+
+VT engine:
+VT-engine:
 
 Validate Fully…
 Volledig controleren…
@@ -14722,6 +14857,9 @@ Uw persoonlijke map
 
 Your home folder is backed up every hour, leaving out what can be downloaded or built again. Once it’s set up, you can change any of it.
 Elk uur wordt een back-up van uw persoonlijke map gemaakt. Bestanden die opnieuw kunnen worden gedownload of gebouwd worden overgeslagen. U kunt alles na het instellen aanpassen.
+
+Your key agent is asking you about this sign-in.
+Uw sleutelagent vraagt om bevestiging voor deze aanmelding.
 
 Your messages, your contacts and the one-time codes texted to you, on this computer: over Bluetooth, with nothing between and nothing else to install.
 Uw berichten, contacten en eenmalige sms-codes komen via Bluetooth rechtstreeks van uw telefoon op deze computer. U hoeft niets extra te installeren.
@@ -16843,6 +16981,9 @@ meestal {}, {} op het 99e percentiel, langste {} ({} metingen in de afgelopen mi
 {} will hold:
 {} zal bevatten:
 
+{} will stop keeping “{}” in step. Both copies stay where they are.
+{} houdt “{}” niet langer gelijk. Beide kopieën blijven waar ze zijn.
+
 {} words a minute · {}% right
 {} woorden per minuut · {}% goed
 
@@ -17360,120 +17501,3 @@ Kies een app met ↑↓.
 
 ⌘ Command (the Super key)
 ⌘ Command (de Super-toets)
-
-Olo Rex Client isn’t running
-Olo Rex Client is niet actief
-
-Open Olo Rex Client
-Olo Rex Client openen
-
-It holds the connections to your hosts. Open it to see the ports forwarded here, and to forward one.
-Het houdt de verbindingen met uw hosts. Open het om de hierheen doorgestuurde poorten te zien en er een door te sturen.
-
-It runs this computer’s Rex server. Open it to let your other devices reach these sessions.
-Het draait de Rex-server van deze computer. Open het om uw andere apparaten toegang te geven tot deze sessies.
-
-Open it to see what it and this computer’s Rex server are.
-Open het om te zien wat het en de Rex-server van deze computer zijn.
-
-Olo Rex Client connects to a host once it has an address.
-Olo Rex Client maakt verbinding met een host zodra die een adres heeft.
-
-It holds the connections to your hosts. Open it to connect to them.
-Het houdt de verbindingen met uw hosts. Open het om ermee te verbinden.
-
-Rex Server…
-Rex-server…
-
-Move…
-Verplaatsen…
-
-Made by
-Gemaakt door
-
-Keep when Olo Rex Client restarts
-Bewaren wanneer Olo Rex Client opnieuw start
-
-Choose a port to open it, or a forward to stop or keep it.
-Kies een poort om die te openen, of een doorsturing om die te stoppen of te bewaren.
-
-Forward a Port
-Een poort doorsturen
-
-No host with a session
-Geen host met een sessie
-
-Olo Rex Client picks a free port on this computer. A forward that is kept is set up again whenever its host reconnects.
-Olo Rex Client kiest een vrije poort op deze computer. Een bewaarde doorsturing wordt opnieuw ingesteld telkens wanneer de host opnieuw verbinding maakt.
-
-A port is forwarded from a host other than this computer, through a session there: connect to one and open a session first.
-Een poort wordt doorgestuurd vanaf een andere host dan deze computer, via een sessie daar: maak eerst verbinding met een host en open een sessie.
-
-Pair a Device
-Een apparaat koppelen
-
-Sign In to Tailscale
-Aanmelden bij Tailscale
-
-Turn on remote access, then scan the code with Rex on your phone.
-Schakel toegang op afstand in en scan daarna de code met Rex op uw telefoon.
-
-Open the sign-in page on this computer, or scan the code with your phone. After you sign in, this page shows the pairing code.
-Open de aanmeldpagina op deze computer, of scan de code met uw telefoon. Nadat u zich hebt aangemeld, toont deze pagina de koppelcode.
-
-Scan the code with Rex on your phone, or use this address in Rex on another computer:
-Scan de code met Rex op uw telefoon, of gebruik dit adres in Rex op een andere computer:
-
-Olo Rex Client and Its Server
-Olo Rex Client en zijn server
-
-Remote Access
-Toegang op afstand
-
-Diagnostics
-Diagnostiek
-
-No host “{}”
-Geen host ‘{}’
-
-Couldn’t forward the port
-De poort kon niet worden doorgestuurd
-
-A port is a number from 1 to 65535.
-Een poort is een getal van 1 tot en met 65535.
-
-That host has no session to forward through. Connect to it and open a session first.
-Die host heeft geen sessie om door te sturen. Maak er eerst verbinding mee en open een sessie.
-
-Couldn’t open that
-Dat kon niet worden geopend
-
-Olo Rex Client has no such window for this host.
-Olo Rex Client heeft zo’n venster niet voor deze host.
-
-Your key agent is asking you about this sign-in.
-Uw sleutelagent vraagt om bevestiging voor deze aanmelding.
-
-Process:
-Proces:
-
-Instance:
-Instantie:
-
-Sessions:
-Sessies:
-
-Hosts:
-Hosts:
-
-Listeners:
-Luisteradressen:
-
-SSH agent:
-SSH-agent:
-
-VT engine:
-VT-engine:
-
-Kitty images:
-Kitty-afbeeldingen:
