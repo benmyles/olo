@@ -71,6 +71,16 @@ pub fn ui(ui: &mut Ui, st: &mut State) {
     ui.add(div().flex_1().flex().flex_col().child(TabView::new("security-tabs", tabs, st.tab).grows().on_select(pick).child(div().flex_1().flex().flex_col().gap(px(m::SPACING)).children(items))));
 }
 
+/// The Passwords tab by itself, as the Passwords app's own pane shows
+/// it (`panel::Page::Passwords`): the same settings, with no tab over
+/// them.
+pub fn passwords_ui(ui: &mut Ui, _: &mut State) {
+    ui.columns(passwords, passwords_more);
+}
+
+/// That page's size: the tab's, without the tab view's frame round it.
+pub const PASSWORDS: (u32, u32) = (848, 400);
+
 /// Every way in besides the password, side by side.
 fn sign_in(ui: &mut Ui, st: &mut State) {
     // (About eighty letters a line, not the pane's whole width: Opus's look,

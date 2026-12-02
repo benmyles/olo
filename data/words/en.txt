@@ -268,6 +268,7 @@ Addresses can’t be looked up: {}
 Add…
 Adjust Size
 Adjust Size…
+Administrator Commands
 After BeOS: glossy, bright and friendly.
 After BeOS: glossy, bright and friendly. Sky grey by day and ocean blue by night.
 After Mac OS 9: black outlines, lilac greys.
@@ -296,10 +297,12 @@ Agents
 Agents and settings in your account there.
 Agree
 AirPlay
+AirPlay Preferences…
 AirPlay Settings…
 AirPods
 AirPods (Call Quality)
 AirPods (High Quality)
+AirPods Preferences…
 AirPods Settings…
 AirPods keep playing at music quality while you record.
 AirPods:
@@ -344,6 +347,7 @@ Allow {} to sign in to your hosts with your SSH keys?
 Allow “{}” to use {}{}? Always lets it have it whenever it asks, until you take it back (File ▸ Apps Allowed…).
 Allowed with {}
 Along the Top
+Along the top of the window
 Already saved as “{}”.
 Also copy your folder in /var/tmp ({})
 Also copy your folders in /var/tmp (you have none)
@@ -383,7 +387,9 @@ Always Top Right Quarter
 Always Top Two Thirds
 Always Where It Is
 Always a palm when as large as
+Always dark
 Always float the application, or not
+Always light
 Always on Top
 An account can answer again.
 An administrator’s password is needed.
@@ -481,6 +487,7 @@ Ask about your calendars here: the assistant is given the events of the ones you
 Ask anything about the forecast here: the assistant has all of it, hour by hour.
 Ask for Full Access at Start
 Ask for sudo Passwords in a Window
+Ask for sudo’s password in a window
 Ask the assistant
 Ask what to do about urgent ones
 Asked by “{}” from {} in {}.
@@ -612,6 +619,7 @@ Best second {}; {} moved
 Best time for a run today?
 Best time for a run tomorrow?
 Bigger
+Bigger Text
 Bigger text
 Black
 Blue
@@ -1125,6 +1133,7 @@ Data Provider…
 Database
 Date
 Date & Time
+Date & Time Preferences…
 Dates, times and numbers follow this computer’s region for now (its LANG). Date & Time sets the clock’s 12 or 24 hours.
 Day
 Days:
@@ -1138,6 +1147,7 @@ Default
 Default (Preferences ▸ Power)
 Default Apps
 Default Message ({})
+Default Text Size
 Default mode:
 Defaults
 Defaults for this mode.
@@ -1289,6 +1299,7 @@ Don’t Trust
 Double-press speed
 Down
 Down (received)
+Down its side
 Down the Side
 Download
 Download at most:
@@ -1619,6 +1630,7 @@ For
 For Every Link
 For ever
 For finding out why
+For one agent, turn it on in Olo Rex Client’s Agents menu, or in a pane’s, a tab’s or an Activity row’s menu.
 For one agent, turn it on in the Agents menu, or in a pane’s, a tab’s or an Activity row’s menu.
 For the mice set to follow the others, and any you connect.
 For {} · process {}
@@ -1879,12 +1891,15 @@ In a row, at most:
 In a session, at most:
 In an Hour
 In an agent’s tab:
+In dark:
 In every mode, from the next restart.
 In every mode.
 In every mode. Restart the computer to turn it off.
 In every mode. Restart the computer to turn it on.
 In its own way
+In light:
 In place of the blue dot of its notifications, for as long as the app says something is unread or waiting in it.
+In points. Bigger Text and Smaller Text, in the View menu, change it too.
 In step
 In the Scratchpad
 In the Tray
@@ -2177,6 +2192,7 @@ Light
 Light fog
 Light freezing rain
 Light ice pellets
+Light or dark, as the desktop is
 Light rain
 Light rain and freezing drizzle
 Light rain and freezing rain
@@ -2808,6 +2824,7 @@ Nothing was changed on {}.
 Nothing was cleared
 Nothing was synced to {}.
 Notification
+Notification Preferences…
 Notification Settings…
 Notifications
 Notifications: Inbox
@@ -2851,6 +2868,7 @@ Olo Doctor: {}. Click to see it.
 Olo Installer
 Olo Integration
 Olo Rex Client
+Olo Rex Client Preferences…
 Olo Rex Client Settings…
 Olo Rex Client adds these entries to {} as {}:
 Olo Rex Client changes {} as {}:
@@ -3041,6 +3059,7 @@ Page View
 Page faults
 Page {} of {}
 Pair
+Pair a Receiver…
 Paired
 Paired with this computer; not yet sharing its messages
 Paired with {}.
@@ -3144,6 +3163,7 @@ Permission
 Permissions…
 Personalized Volume
 Phone
+Phone Preferences…
 Phone Settings…
 Phone number:
 Pick a day
@@ -3205,6 +3225,7 @@ Precipitation
 Precipitation ({})
 Preemption
 Preferences
+Preferences…
 Presence
 Presentation
 Press Control twice for keyboard hints
@@ -3871,6 +3892,7 @@ Slowest compiles
 Small
 Small: one line. Medium and Large: all it shows, Large's sky bigger.
 Smaller
+Smaller Text
 Smaller text
 Smooth Pointer
 Smooth Scrolling Graphs
@@ -3899,6 +3921,7 @@ Sonnet 5.5
 Sorry, that didn't work. Please try again.
 Sort By
 Sound
+Sound Preferences…
 Sound Settings…
 Sound:
 Sounds
@@ -5276,6 +5299,7 @@ something else is called “{}” there now
 ssh, git and other programs sign in with the SSH keys in Passwords, each one allowed the first time it asks.
 ssh://you@host or host.ts.net
 sudo needs your password to run this{}:
+sudo typed at a shell asks in a window of Olo’s, where Touch ID and a security key answer too. A command with no terminal, as an agent’s, always asks there.
 tags
 taken as at least {}% busy
 tan is undefined there
@@ -5437,6 +5461,7 @@ your own picture
 {}  ·  Set up with nothing
 {}  ·  Set up with {}
 {} (AV1 and VP9)
+{} (as it comes)
 {} (every video)
 {} (in use)
 {} (installed)
@@ -5459,6 +5484,7 @@ your own picture
 {} Hz, {} ms a frame
 {} MB
 {} Preferences
+{} Preferences…
 {} Replace with the version backed up {}, or keep both (the restored one named with its time)?
 {} SSH keys for {} now sign in to {} too.
 {} SSH keys that could sign in to {} can sign in to {} too.

@@ -1924,6 +1924,12 @@ pub struct Settings {
     pub unread_dot_fades: bool,
     /// Over how many seconds it fades.
     pub unread_dot_fade_seconds: u32,
+    /// These settings have been read since the dots came to fade over one
+    /// second ([`UNREAD_DOT_FADE_SECONDS`]): the five they came with for
+    /// their first day, in settings saved then, was nobody's choice, and
+    /// is taken for the one once ([`Settings::migrate`]); five chosen
+    /// after that stays.
+    pub unread_dot_fade_read: bool,
     pub appearance: Appearance,
     /// The language Olo's own words are in ("de", "pt-BR": one of
     /// `olo_kit_base::words::LANGUAGES`; empty: English). Every running
@@ -2215,7 +2221,65 @@ pub struct RexSettings {
     /// On for every agent Olo Rex Client sees, those other agents start
     /// too, without being turned on for each.
     pub keep_going_every_agent: bool,
+    /// How its windows look: the terminals' text and colours, where a
+    /// window's tabs are (Preferences ▸ Olo Rex Client ▸ Appearance).
+    pub look: TermLook,
 }
+
+/// A terminal's colours: light or dark with the desktop's look, or
+/// always one of them.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TermScheme {
+    #[default]
+    Auto,
+    Light,
+    Dark,
+}
+
+/// How a terminal's window looks, in Terminal and in Olo Rex Client:
+/// its text's size, its colours, and where its tabs are. Each app's own,
+/// set in its pane of Preferences (Appearance) and followed live; each
+/// kept them in a file of its own and changed them from a Settings menu
+/// until every app's settings came to one place (Ben, 2026-12-01). The
+/// View menu's Bigger and Smaller change the size here too.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TermLook {
+    /// The text's size, in points; 0: the size the app comes with
+    /// ([`TermLook::size`]).
+    pub text_size: f32,
+    pub scheme: TermScheme,
+    /// The colours for light and for dark, by their id among Olo's
+    /// (`olo_theme::looks::terminal`); none: the look's own, followed.
+    pub light_colors: Option<String>,
+    pub dark_colors: Option<String>,
+    /// Its tabs down the side, not along the top.
+    pub side_tabs: bool,
+}
+
+/// (A size in points is never not a number: the settings holding it
+/// stay comparable whole, as they were before it had one.)
+impl Eq for TermLook {}
+
+impl TermLook {
+    /// The text's size: the one set, or `comes` (the app's own) where
+    /// none is.
+    pub fn size(&self, comes: f32) -> f32 {
+        if self.text_size > 0.0 { self.text_size } else { comes }
+    }
+}
+
+/// The size Olo Rex Client's terminals' text comes at, in points.
+pub const REX_TEXT_SIZE: f32 = 10.5;
+/// The sizes its pane offers (Bigger and Smaller go by a point between
+/// the least and the most of them).
+pub const REX_TEXT_SIZES: [f32; 14] = [8.0, 9.0, 10.0, 10.5, 11.0, 12.0, 13.0, 14.0, 16.0, 18.0, 20.0, 24.0, 28.0, 32.0];
+/// The size Terminal's text comes at.
+pub const TERMINAL_TEXT_SIZE: f32 = 12.0;
+/// The sizes Terminal's pane offers, and its Bigger and Smaller step
+/// through.
+pub const TERMINAL_TEXT_SIZES: [f32; 9] = [9.0, 10.0, 11.0, 12.0, 13.0, 14.0, 16.0, 18.0, 22.0];
 
 #[derive(Deserialize)]
 #[serde(default)]
@@ -2238,6 +2302,7 @@ struct RexSettingsWire {
     keep_going_in_a_row: u32,
     keep_going_a_session: u32,
     keep_going_every_agent: bool,
+    look: TermLook,
 }
 
 impl Default for RexSettingsWire {
@@ -2262,6 +2327,7 @@ impl Default for RexSettingsWire {
             keep_going_in_a_row: d.keep_going_in_a_row,
             keep_going_a_session: d.keep_going_a_session,
             keep_going_every_agent: d.keep_going_every_agent,
+            look: d.look,
         }
     }
 }
@@ -2290,13 +2356,20 @@ impl From<RexSettingsWire> for RexSettings {
             keep_going_in_a_row: w.keep_going_in_a_row.max(1),
             keep_going_a_session: w.keep_going_a_session.max(1),
             keep_going_every_agent: w.keep_going_every_agent,
+            look: w.look,
         }
     }
 }
 
 /// How long a red dot takes to fade once read, as it comes (Ben,
-/// 2026-11-17: "a nice fade out animation over about 5s").
-pub const UNREAD_DOT_FADE_SECONDS: u32 = 5;
+/// 2026-12-02: "change the default fade out time for the red dots to
+/// 1s"; five seconds at first, 2026-11-17: "a nice fade out animation
+/// over about 5s").
+pub const UNREAD_DOT_FADE_SECONDS: u32 = 1;
+
+/// What it was, in the settings saved for the one day the fade could be
+/// set and came as five seconds ([`Settings::unread_dot_fade_read`]).
+const UNREAD_DOT_FADE_SECONDS_AT_FIRST: u32 = 5;
 
 impl Settings {
     /// How long a red dot takes to fade out once what it marks has been
@@ -2445,6 +2518,7 @@ impl Default for RexSettings {
             keep_going_in_a_row: REX_KEEP_GOING_IN_A_ROW,
             keep_going_a_session: REX_KEEP_GOING_A_SESSION,
             keep_going_every_agent: false,
+            look: TermLook::default(),
         }
     }
 }
@@ -2712,6 +2786,12 @@ pub struct TerminalSettings {
     /// configurable, by default it should be "Please continue""): empty,
     /// the default.
     pub keep_going_says: String,
+    /// How its windows look: the text and its colours, where a window's
+    /// tabs are (Preferences ▸ Terminal ▸ Appearance).
+    pub look: TermLook,
+    /// sudo typed at a shell asks for its password in a window too (a
+    /// command with no terminal, as an agent's, always does).
+    pub sudo_window: bool,
 }
 
 impl TerminalSettings {
@@ -2728,7 +2808,15 @@ impl TerminalSettings {
 
 impl Default for TerminalSettings {
     fn default() -> Self {
-        TerminalSettings { worktrees: "~/worktrees".into(), agent_context: false, agent_titles: false, agent_screens: false, keep_going_says: Self::KEEP_GOING_SAYS.into() }
+        TerminalSettings {
+            worktrees: "~/worktrees".into(),
+            agent_context: false,
+            agent_titles: false,
+            agent_screens: false,
+            keep_going_says: Self::KEEP_GOING_SAYS.into(),
+            look: TermLook::default(),
+            sudo_window: true,
+        }
     }
 }
 
@@ -3623,6 +3711,7 @@ impl Default for Settings {
             tab_title_chars: 100,
             unread_dot_fades: true,
             unread_dot_fade_seconds: UNREAD_DOT_FADE_SECONDS,
+            unread_dot_fade_read: false,
             appearance: Appearance::default(),
             language: String::new(),
             display: DisplaySettings::default(),
@@ -3717,8 +3806,13 @@ impl Settings {
     /// Settings saved before keyboard profiles: their command key, Caps
     /// Lock, tap and shortcuts become the profile's, a Mac's (named
     /// "Mac (Customized)" if they aren't as a Mac's come). Done on load
-    /// and on every change given (a backup restored from then).
+    /// and on every change given (a backup restored from then). And
+    /// settings from the dots' first day: their five seconds become the
+    /// one the dots come with now, once.
     pub fn migrate(&mut self) {
+        if !std::mem::replace(&mut self.unread_dot_fade_read, true) && self.unread_dot_fade_seconds == UNREAD_DOT_FADE_SECONDS_AT_FIRST {
+            self.unread_dot_fade_seconds = UNREAD_DOT_FADE_SECONDS;
+        }
         let k = &mut self.keyboard;
         let old = self.shortcuts.take();
         if k.command_key.is_none() && k.caps_lock_control.is_none() && k.find_on_command_tap.is_none() && old.is_none() {
@@ -3982,6 +4076,25 @@ mod tests {
         assert!(none.rex.notify_minded_subagents_omitted.0 && !back.rex.notify_minded_subagents_omitted.0);
         assert_eq!(part.rex.hosts[0].label, "");
         assert!(!part.rex.hosts[0].grants.any() && !part.rex.hosts[0].connect_at_start);
+    }
+
+    /// The red dots fade over a second as they come. Settings saved the
+    /// day they came held five, which nobody had chosen: one, once they
+    /// are read. A time chosen (another then, or five since) stays.
+    #[test]
+    fn the_dots_first_day_five_seconds_become_one() {
+        assert_eq!(Settings::default().unread_dot_fade(), std::time::Duration::from_secs(1));
+        let mut first_day: Settings = serde_json::from_str(r#"{"unread_dot_fades":true,"unread_dot_fade_seconds":5}"#).unwrap();
+        first_day.migrate();
+        assert_eq!(first_day.unread_dot_fade(), std::time::Duration::from_secs(1));
+        // Five, chosen in Preferences after that: saved, read again, still five.
+        first_day.unread_dot_fade_seconds = 5;
+        let mut chosen: Settings = serde_json::from_str(&serde_json::to_string(&first_day).unwrap()).unwrap();
+        chosen.migrate();
+        assert_eq!(chosen.unread_dot_fade_seconds, 5);
+        let mut ten: Settings = serde_json::from_str(r#"{"unread_dot_fade_seconds":10}"#).unwrap();
+        ten.migrate();
+        assert_eq!(ten.unread_dot_fade_seconds, 10);
     }
 
     #[test]

@@ -78,7 +78,28 @@ TARGET = os.environ.get("CARGO_TARGET_DIR", os.path.join(ROOT, "target"))
 # Preferences' panels (Bluetooth stays out of test runs; AirPods needs
 # its fake device).
 PANELS = ["ai", "appearance", "backgrounds", "backup", "datetime", "default-apps", "deskbar", "display", "gpus", "integrations", "keyboard", "network", "notifications",
-          "performance", "power", "rex", "screensaver", "security", "services", "sound", "terminal", "themes", "touchid", "touchpad", "tracker", "windows", "workspaces", "about"]
+          "performance", "power", "screensaver", "security", "services", "sound", "themes", "touchid", "touchpad", "windows", "workspaces", "about"]
+
+# The apps' panes, and each one's sections as its sidebar names them
+# (`Panel::sections`, apps/preferences/src/panel.rs, where a test holds
+# this list to them): each section is a window of its own here, opened
+# the way an app's menu and the palette open it (`--tab`), since a
+# sidebar's rows aren't tabs the lint clicks.
+PANES = {
+    "rex": ["General", "Appearance", "Agents", "Hosts"],
+    "terminal": ["General", "Appearance", "Coding Agents", "GitHub"],
+    "tracker": ["Windows", "Default Apps"],
+    "mail": ["Accounts", "Assistant"],
+    "calendar": ["Accounts", "Assistant"],
+    "telegram": ["Account", "Notifications"],
+    "weather": ["Assistant"],
+    "viewer": ["Default Apps", "AirPlay"],
+    "styled-edit": ["Default Apps", "Appearance"],
+    "doctor": ["Performance", "Power"],
+    "passwords": ["Passwords"],
+    "pool": ["AI", "Deskbar"],
+    "screens": ["History", "Coding Agents", "AirPlay"],
+}
 
 
 def apps(home):
@@ -126,7 +147,7 @@ def apps(home):
         # window, hosts in every state: a window the app doesn't show
         # at its start is one the lint doesn't see. `OLO_REX_DEMO_OPEN`:
         # the commands that open them.)
-        ("Rex", ["olo-rex"], {"OLO_REX_DEMO": "1", "REX_SERVER_SOCKET": os.path.join(home, ".rex-demo.sock"), "OLO_REX_DEMO_OPEN": "app.hosts,host.manage:dev-box,host.account:dev-box,host.repos,host.repos.add,host.move:dev-box,agent.settings", "OLO_REX_DEMO_HOSTS": "states", "OLO_REX_DEMO_REPOS": "1", "OLO_REX_DEMO_MOVE": "confirm"}, False),
+        ("Rex", ["olo-rex"], {"OLO_REX_DEMO": "1", "REX_SERVER_SOCKET": os.path.join(home, ".rex-demo.sock"), "OLO_REX_DEMO_OPEN": "app.hosts,host.manage:dev-box,host.account:dev-box,host.repos,host.repos.add,host.move:dev-box", "OLO_REX_DEMO_HOSTS": "states", "OLO_REX_DEMO_REPOS": "1", "OLO_REX_DEMO_MOVE": "confirm"}, False),
         ("Terminal", ["olo-terminal"], {}, False),
         ("Tracker", ["olo-tracker", home], {}, False),
         ("Viewer", ["olo-viewer", os.path.join(home, "Pictures/holiday.png")], {}, False),
@@ -137,6 +158,12 @@ def apps(home):
     # (Deskbar's panel offers Mail's accounts: the demo's, never this
     # computer's own account list and its migration, read by a lint.)
     out += [(f"prefs:{p}", ["olo-preferences", p], {"OLO_MAIL_DEMO": "1"} if p == "deskbar" else {}, False) for p in PANELS]
+    # (A pane's first section by the pane's name, as it opens; the others
+    # by theirs: "prefs:rex", "prefs:rex:appearance".)
+    for pane, sections in PANES.items():
+        for at, section in enumerate(sections):
+            name = f"prefs:{pane}" if at == 0 else f"prefs:{pane}:{section.lower().replace(' ', '-')}"
+            out.append((name, ["olo-preferences", pane, "--tab", section], {"OLO_MAIL_DEMO": "1"} if section == "Deskbar" else {}, False))
     return out
 
 

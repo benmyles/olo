@@ -1322,7 +1322,7 @@ fn doc_menus(app: &Common, d: &DocView, ink: olo_kit::Hsla) -> Vec<Menu> {
     let editable = !d.read_only && !d.loading;
     // (Its settings: fonts, and which app opens which documents.)
     let file = Menu::new("File")
-        .app_items(&["appearance", "default-apps"])
+        .app_items(Some("styled-edit"))
         .item("New", "new")
         .key("n")
         .item("Open…", "open")

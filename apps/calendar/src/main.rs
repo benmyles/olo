@@ -1739,7 +1739,7 @@ impl Calendar {
         let _ = step;
         vec![
             Menu::new("File")
-                .app_items(&["integrations"])
+                .app_items(Some("calendar"))
                 .item("New Event…", "new-event")
                 .key("n")
                 .enabled(!self.loading)

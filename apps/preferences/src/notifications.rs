@@ -145,122 +145,138 @@ pub fn ui(ui: &mut Ui, st: &mut State) {
     };
     let clock = ui.s.clock.clone();
     let now = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-    ui.bbox("Do Not Disturb", |ui| {
-        ui.note("No banners and no sounds (errors still show).");
-        let on = s.dnd && s.dnd_until.is_none_or(|t| now < t);
-        let label = match s.dnd_until {
-            Some(t) if on => {
-                // Counting down: shown again as the next minute goes.
-                if !st.ticking {
-                    st.ticking = true;
-                    let wait = Duration::from_secs(t.saturating_sub(now) % 60 + 1);
-                    ui.cx.after_do(wait, |v, cx| {
-                        if let Some(st) = state_of(v) {
-                            st.ticking = false;
-                        }
-                        cx.notify();
-                    });
+    // Two columns: how notifications behave (when they're quiet, how long
+    // a banner stays, what the history keeps), and where they show (the
+    // bell, the dots, each app's). In one column the panel was 802 points
+    // tall with five apps, taller than the smallest screen has room for,
+    // from the day Unread Dots came (2026-12-01; the lint that would have
+    // said so wasn't running Preferences' panels: tools/hooks/ui-lint).
+    let left = ui.collect(|ui| {
+        ui.bbox("Do Not Disturb", |ui| {
+            ui.note("No banners and no sounds (errors still show).");
+            let on = s.dnd && s.dnd_until.is_none_or(|t| now < t);
+            let label = match s.dnd_until {
+                Some(t) if on => {
+                    // Counting down: shown again as the next minute goes.
+                    if !st.ticking {
+                        st.ticking = true;
+                        let wait = Duration::from_secs(t.saturating_sub(now) % 60 + 1);
+                        ui.cx.after_do(wait, |v, cx| {
+                            if let Some(st) = state_of(v) {
+                                st.ticking = false;
+                            }
+                            cx.notify();
+                        });
+                    }
+                    olo_kit::words::count(t.saturating_sub(now).div_ceil(60), "Do Not Disturb (for 1 more minute)", "Do Not Disturb (for {n} more minutes)")
                 }
-                olo_kit::words::count(t.saturating_sub(now).div_ceil(60), "Do Not Disturb (for 1 more minute)", "Do Not Disturb (for {n} more minutes)")
+                _ => olo_kit::words::tr("Do Not Disturb").to_owned(),
+            };
+            check(ui, label, on, |s, on| {
+                s.dnd = on;
+                s.dnd_until = None;
+            });
+            check(ui, "Every day at set times", s.schedule.is_some(), |s, daily| s.schedule = daily.then_some((22 * 60, 7 * 60)));
+            if let Some((from, to)) = s.schedule {
+                let from = time_menu(ui, "dnd-from", "From:", &clock, from, |s, v| s.0 = v);
+                let to = time_menu(ui, "dnd-to", "to:", &clock, to, |s, v| s.1 = v);
+                // (Under the check box's words, not two points past them.)
+                ui.add(div().flex().flex_row().gap(px(m::SPACING)).pl(px(m::MARK_SIZE + m::MARK_GAP)).child(from).child(to));
             }
-            _ => olo_kit::words::tr("Do Not Disturb").to_owned(),
-        };
-        check(ui, label, on, |s, on| {
-            s.dnd = on;
-            s.dnd_until = None;
+            check(ui, "While sharing or recording the screen (errors wait too)", s.while_sharing, |s, v| s.while_sharing = v);
         });
-        check(ui, "Every day at set times", s.schedule.is_some(), |s, daily| s.schedule = daily.then_some((22 * 60, 7 * 60)));
-        if let Some((from, to)) = s.schedule {
-            let from = time_menu(ui, "dnd-from", "From:", &clock, from, |s, v| s.0 = v);
-            let to = time_menu(ui, "dnd-to", "to:", &clock, to, |s, v| s.1 = v);
-            // (Under the check box's words, not two points past them.)
-            ui.add(div().flex().flex_row().gap(px(m::SPACING)).pl(px(m::MARK_SIZE + m::MARK_GAP)).child(from).child(to));
-        }
-        check(ui, "While sharing or recording the screen (errors wait too)", s.while_sharing, |s, v| s.while_sharing = v);
-    });
-    ui.bbox("Banners", |ui| {
-        // 0: never (errors still show).
-        const CHOICES: [u32; 6] = [3, 6, 10, 20, 30, 0];
-        let mut names: Vec<SharedString> = CHOICES.iter().map(|&s| if s == 0 { "Never".into() } else { seconds_text(s).into() }).collect();
-        let i = match CHOICES.iter().position(|&c| c == s.seconds) {
-            Some(i) => i,
-            None => {
-                names.push(seconds_text(s.seconds).into());
-                names.len() - 1
-            }
-        };
-        let on = set(ui, |s, i: usize| {
-            if let Some(&c) = CHOICES.get(i) {
-                s.seconds = c;
-            }
+        ui.bbox("Banners", |ui| {
+            // 0: never (errors still show).
+            const CHOICES: [u32; 6] = [3, 6, 10, 20, 30, 0];
+            let mut names: Vec<SharedString> = CHOICES.iter().map(|&s| if s == 0 { "Never".into() } else { seconds_text(s).into() }).collect();
+            let i = match CHOICES.iter().position(|&c| c == s.seconds) {
+                Some(i) => i,
+                None => {
+                    names.push(seconds_text(s.seconds).into());
+                    names.len() - 1
+                }
+            };
+            let on = set(ui, |s, i: usize| {
+                if let Some(&c) = CHOICES.get(i) {
+                    s.seconds = c;
+                }
+            });
+            ui.add(MenuField::new("banner-seconds", names, i).label("Show banners for:").divider(170.0).on_change(on));
+            ui.note(if s.seconds == 0 { "Only errors show; the rest go to the history." } else { "Unless the app says; kept while the pointer is over it." });
         });
-        ui.add(MenuField::new("banner-seconds", names, i).label("Show banners for:").divider(170.0).on_change(on));
-        ui.note(if s.seconds == 0 { "Only errors show; the rest go to the history." } else { "Unless the app says; kept while the pointer is over it." });
-    });
-    ui.bbox("History", |ui| {
-        const CHOICES: [u32; 8] = [15, 30, 60, 120, 240, 480, 1440, 10080];
-        let mut names: Vec<SharedString> = CHOICES.iter().map(|&m| duration_text(m).into()).collect();
-        let i = match CHOICES.iter().position(|&c| c == s.fade_minutes) {
-            Some(i) => i,
-            None => {
-                names.push(duration_text(s.fade_minutes).into());
-                names.len() - 1
-            }
-        };
-        let on = set(ui, |s, i: usize| {
-            if let Some(&c) = CHOICES.get(i) {
-                s.fade_minutes = c;
-            }
-        });
-        // (As tall as the menu beside it: their labels level at 1.25×.)
-        let fade = CheckBox::new("Tidy away read notifications after", s.fade).height(m::CONTROL_HEIGHT).on_toggle(set(ui, |s, v| s.fade = v));
-        ui.add(div().flex().flex_row().items_center().gap(px(m::SPACING)).child(fade).child(MenuField::new("fade-minutes", names, i).width(110.0).enabled(s.fade).on_change(on)));
-        let strip = s.clone();
-        ui.add(canvas(move |g, b| fade_strip(g, b, &strip)).w_full().h(px(10.0 + style::SMALL_SIZE + 4.0)));
-        ui.note(if s.fade { "Read ones fade, then move to Cleared; unread ones stay." } else { "Kept until you clear them (the last 200)." });
-        check(ui, "Only the latest of the same notification", s.one_of_each, |s, v| s.one_of_each = v);
-        ui.note("One like it again from the same app (its title and text) takes the earlier one's place while that's still showing or unread.");
-    });
-    ui.bbox("Deskbar", |ui| {
-        ui.note("Unread notifications put a blue dot beside their app.");
-        // The count on the tray's bell: the look's own blue (the colour
-        // of unread, as the dots are), or a hue.
-        let hues = olo_theme::Hue::ALL;
-        let names: Vec<SharedString> = std::iter::once("The look's own").chain(hues.iter().map(|h| h.name())).map(SharedString::from).collect();
-        let at = s.badge.and_then(|b| hues.iter().position(|h| *h == b)).map_or(0, |i| i + 1);
-        let on = set(ui, move |s, i: usize| s.badge = i.checked_sub(1).and_then(|i| hues.get(i).copied()));
-        ui.add(MenuField::new("bell-badge", names, at).label("The bell's count in:").divider(170.0).on_change(on));
-    });
-    // A window's or a tab's red dot: whether it fades once read, and over
-    // how long (Ben, 2026-12-01). The desktop's own setting, not the
-    // notifications service's: app_server draws a window's and each app
-    // its tabs' (`Settings::unread_dot_fade`).
-    ui.bbox("Unread Dots", |ui| {
-        const CHOICES: [u32; 7] = [1, 2, 3, 5, 10, 20, 30];
-        let (fades, seconds) = (ui.s.unread_dot_fades, ui.s.unread_dot_fade_seconds);
-        let mut names: Vec<SharedString> = CHOICES.iter().map(|&s| seconds_text(s).into()).collect();
-        let i = match CHOICES.iter().position(|&c| c == seconds) {
-            Some(i) => i,
-            None => {
-                names.push(seconds_text(seconds).into());
-                names.len() - 1
-            }
-        };
-        let on = ui.edit(|s, i: usize| {
-            if let Some(&c) = CHOICES.get(i) {
-                s.unread_dot_fade_seconds = c;
-            }
-        });
-        // (As tall as the menu beside it, as History's.)
-        let fade = CheckBox::new("Fade out once looked at, over", fades).id("dot-fades").height(m::CONTROL_HEIGHT).on_toggle(ui.edit(|s, v: bool| s.unread_dot_fades = v));
-        ui.add(div().flex().flex_row().items_center().gap(px(m::SPACING)).child(fade).child(MenuField::new("dot-fade-seconds", names, i).width(110.0).enabled(fades).on_change(on)));
-        ui.note(if fades {
-            "A red dot beside a window’s or a tab’s name says something there is unread."
-        } else {
-            "A red dot beside a window’s or a tab’s name says something there is unread. It goes the moment you look."
+        ui.bbox("History", |ui| {
+            const CHOICES: [u32; 8] = [15, 30, 60, 120, 240, 480, 1440, 10080];
+            let mut names: Vec<SharedString> = CHOICES.iter().map(|&m| duration_text(m).into()).collect();
+            let i = match CHOICES.iter().position(|&c| c == s.fade_minutes) {
+                Some(i) => i,
+                None => {
+                    names.push(duration_text(s.fade_minutes).into());
+                    names.len() - 1
+                }
+            };
+            let on = set(ui, |s, i: usize| {
+                if let Some(&c) = CHOICES.get(i) {
+                    s.fade_minutes = c;
+                }
+            });
+            // (As tall as the menu beside it: their labels level at 1.25×.)
+            let fade = CheckBox::new("Tidy away read notifications after", s.fade).height(m::CONTROL_HEIGHT).on_toggle(set(ui, |s, v| s.fade = v));
+            ui.add(div().flex().flex_row().items_center().gap(px(m::SPACING)).child(fade).child(MenuField::new("fade-minutes", names, i).width(110.0).enabled(s.fade).on_change(on)));
+            let strip = s.clone();
+            ui.add(canvas(move |g, b| fade_strip(g, b, &strip)).w_full().h(px(10.0 + style::SMALL_SIZE + 4.0)));
+            ui.note(if s.fade { "Read ones fade, then move to Cleared; unread ones stay." } else { "Kept until you clear them (the last 200)." });
+            check(ui, "Only the latest of the same notification", s.one_of_each, |s, v| s.one_of_each = v);
+            ui.note("One like it again from the same app (its title and text) takes the earlier one's place while that's still showing or unread.");
         });
     });
-    apps_ui(ui, st, &s);
+    let right = ui.collect(|ui| {
+        ui.bbox("Deskbar", |ui| {
+            ui.note("Unread notifications put a blue dot beside their app.");
+            // The count on the tray's bell: the look's own blue (the colour
+            // of unread, as the dots are), or a hue.
+            let hues = olo_theme::Hue::ALL;
+            let names: Vec<SharedString> = std::iter::once("The look's own").chain(hues.iter().map(|h| h.name())).map(SharedString::from).collect();
+            let at = s.badge.and_then(|b| hues.iter().position(|h| *h == b)).map_or(0, |i| i + 1);
+            let on = set(ui, move |s, i: usize| s.badge = i.checked_sub(1).and_then(|i| hues.get(i).copied()));
+            ui.add(MenuField::new("bell-badge", names, at).label("The bell's count in:").divider(170.0).on_change(on));
+        });
+        // A window's or a tab's red dot: whether it fades once read, and over
+        // how long (Ben, 2026-12-01). The desktop's own setting, not the
+        // notifications service's: app_server draws a window's and each app
+        // its tabs' (`Settings::unread_dot_fade`).
+        ui.bbox("Unread Dots", |ui| {
+            const CHOICES: [u32; 7] = [1, 2, 3, 5, 10, 20, 30];
+            let (fades, seconds) = (ui.s.unread_dot_fades, ui.s.unread_dot_fade_seconds);
+            let mut names: Vec<SharedString> = CHOICES.iter().map(|&s| seconds_text(s).into()).collect();
+            let i = match CHOICES.iter().position(|&c| c == seconds) {
+                Some(i) => i,
+                None => {
+                    names.push(seconds_text(seconds).into());
+                    names.len() - 1
+                }
+            };
+            let on = ui.edit(|s, i: usize| {
+                if let Some(&c) = CHOICES.get(i) {
+                    s.unread_dot_fade_seconds = c;
+                }
+            });
+            // (As tall as the menu beside it, as History's.)
+            let fade = CheckBox::new("Fade out once looked at, over", fades).id("dot-fades").height(m::CONTROL_HEIGHT).on_toggle(ui.edit(|s, v: bool| s.unread_dot_fades = v));
+            ui.add(div().flex().flex_row().items_center().gap(px(m::SPACING)).child(fade).child(MenuField::new("dot-fade-seconds", names, i).width(110.0).enabled(fades).on_change(on)));
+            ui.note(if fades {
+                "A red dot beside a window’s or a tab’s name says something there is unread."
+            } else {
+                "A red dot beside a window’s or a tab’s name says something there is unread. It goes the moment you look."
+            });
+        });
+        apps_ui(ui, st, &s);
+    });
+    // (The apps' list takes what is spare under the right column's boxes,
+    // to the left column's foot, and shrinks and scrolls where the apps
+    // are more than the screen has room for: the row and its columns give
+    // way, the boxes don't.)
+    let column = |items: Vec<olo_kit::Element>| div().flex_1().min_w_0().min_h_0().flex().flex_col().gap(px(m::SPACING)).children(items);
+    ui.add(div().flex_1().min_h_0().flex().flex_row().gap(px(crate::form::COLUMN_GAP)).child(column(left)).child(column(right)));
 }
 
 /// "15 minutes", "1 hour", "8 hours", "1 day", "1 week", in the

@@ -235,7 +235,7 @@ impl Speed {
     fn menus(&self) -> Vec<Menu> {
         let running = self.running.is_some();
         vec![
-            Menu::new("File").app_items(&[]).item("Start Test", "start").key("r").enabled(!running && !self.asking).item("Stop", "stop").key(".").enabled(running).close_quit(),
+            Menu::new("File").app_items(None).item("Start Test", "start").key("r").enabled(!running && !self.asking).item("Stop", "stop").key(".").enabled(running).close_quit(),
             Menu::new("Edit").item("Copy", "copy").key("c").enabled(self.results.is_some()),
         ]
     }

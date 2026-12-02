@@ -255,7 +255,7 @@ impl ArchiveWin {
         let any = !self.list.state().selected.is_empty();
         vec![
             Menu::new("File")
-                .app_items(&["tracker"])
+                .app_items(Some("tracker"))
                 .item("Open", "open")
                 .key("o")
                 .enabled(any)

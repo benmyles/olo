@@ -297,7 +297,7 @@ impl OsUpdates {
             view = view.item(s.name(), s.command()).checked(self.section == s);
         }
         vec![
-            Menu::new("File").app_items(&[]).item("Check for Updates", "check").key("r").enabled(!busy).separator().item("Restart Now…", "restart").enabled(self.offline.pending).close_quit(),
+            Menu::new("File").app_items(None).item("Check for Updates", "check").key("r").enabled(!busy).separator().item("Restart Now…", "restart").enabled(self.offline.pending).close_quit(),
             edit,
             update,
             repos,

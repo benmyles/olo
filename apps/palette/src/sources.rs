@@ -11,7 +11,7 @@ use std::{
 use olo_kit::{Proxy, commands};
 use olo_protocol::{Client, Reply, Request, WindowInfo, shortcuts};
 use olo_xdg::{
-    apps::{OUR_APPS, PREFERENCE_PANELS, our_app},
+    apps::{OUR_APPS, our_app, preference_panes},
     desktop_entry,
 };
 
@@ -271,7 +271,9 @@ pub fn fixed() -> Vec<Item> {
         item.icon = e.icon.clone();
         items.push(item);
     }
-    for (arg, name, icon) in PREFERENCE_PANELS {
+    // The desktop's panels, then the apps' panes (an app's by its name,
+    // as the app itself is listed: told apart by what it is, Preferences).
+    for (arg, name, icon) in preference_panes() {
         items.push(
             Item::new(Kind::Preference, *name, Action::Spawn(vec!["olo-preferences".into(), arg.to_string()])).icon(*icon).subtitle("Preferences").keywords(format!("settings preferences {arg}")),
         );
@@ -279,7 +281,7 @@ pub fn fixed() -> Vec<Item> {
     // Every setting in the panels (`olo_xdg::settings`, made from them as
     // they're drawn), named with its panel: Preferences opens on it, lit.
     for s in olo_xdg::settings::PREFERENCE_SETTINGS {
-        let Some((_, panel, icon)) = PREFERENCE_PANELS.iter().find(|(arg, _, _)| *arg == s.panel) else { continue };
+        let Some((_, panel, icon)) = preference_panes().find(|(arg, _, _)| *arg == s.panel) else { continue };
         // (A choice, or a short name, says what it's of: "Theme: Dark",
         // "Night Mode: Warmth"; by its box's own part, "Syncing with
         // 1Password: Automatically" of "Passwords: Syncing with 1Password".)
@@ -1479,11 +1481,11 @@ mod tests {
     fn apps_before_commands_before_files() {
         let items = [
             file("/home/x/terminal.txt"),
-            Item::new(Kind::Command, "Terminal Settings…", Action::Copy(String::new())),
+            Item::new(Kind::Command, "Terminal Preferences…", Action::Copy(String::new())),
             Item::new(Kind::Application, "Terminal", Action::Spawn(vec!["olo-terminal".into()])),
         ];
         let found = ranked(&crate::rank::words("term"), items.iter(), |_| 0);
-        assert_eq!(titles(&found), ["Terminal", "Terminal Settings…", "terminal.txt"]);
+        assert_eq!(titles(&found), ["Terminal", "Terminal Preferences…", "terminal.txt"]);
     }
 
     #[test]

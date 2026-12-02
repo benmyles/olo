@@ -570,7 +570,7 @@ pub fn menus(settings: &Settings, sections: &[Section], access: Access, pids: &[
     vec![
         Menu::new("File")
             // (Its processes' priorities and the supervisor's.)
-            .app_items(&["performance"])
+            .app_items(Some("activity"))
             .item("Add Graph", "add-graph")
             .separator()
             .item(full, "full-access")

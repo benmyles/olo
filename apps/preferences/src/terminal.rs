@@ -1,27 +1,74 @@
-//! Terminal: where New Worktree… (a repository group's menu) makes a
-//! repository's worktrees, whether coding agents are told about the
-//! repositories in their tab's group, whether they keep their tab's
-//! title current, whether they're told to use Agent Screens, and what
-//! Keep It Going types to one that has stopped.
-//! Terminal follows them live. And brush's suggestions from Olo's model
-//! (complete.rs).
+//! Terminal's pane: everything of Terminal's that is set, in one place
+//! (its first menu's Preferences…, ⌘,), as every app's is (Ben,
+//! 2026-12-01). Its sections (`panel::Panel::sections`), each a [`Page`]
+//! here:
+//!
+//! - **General**: where New Worktree… (a repository group's menu) makes
+//!   a repository's worktrees; brush's suggestions from Olo's model
+//!   (complete.rs); sudo's password asked for in a window.
+//! - **Appearance**: the text and its colours, where a window's tabs
+//!   are (`term_look`; Terminal's Settings menu, until then).
+//! - **Coding Agents**: whether they are told about the repositories in
+//!   their tab's group, keep their tab's title current, are told to use
+//!   Agent Screens, and what Keep It Going types to one that has stopped.
+//!
+//! And GitHub's account, which gives each tab its pull request
+//! (Integrations' tab, shown here too). Terminal follows them live.
 
 use olo_kit::{ClickEvent, ParentElement as _, Styled as _, WindowCx, div, metrics as m, px, widgets::Button};
+use olo_protocol::Settings;
 
 use crate::form::Ui;
 
-pub fn ui(ui: &mut Ui) {
+/// The pane's own pages.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Page {
+    General,
+    Appearance,
+    Agents,
+}
+
+/// Every page of the pane, one size (nothing moves from one section to
+/// the next): as wide as Coding Agents' notes read well at, as tall as
+/// its tallest (General, with the tallest of Suggestions' states).
+pub const SIZE: (u32, u32) = (600, 500);
+
+pub fn ui(ui: &mut Ui, page: Page) {
     // (What they say of each setting in the small size, on its 15-point
     // line: at the panel's own size, three boxes of it read as walls of
     // grey prose: Opus's looks, 2026-11-28.)
     ui.small_notes(true);
-    // (Side by side: Coding Agents, then worktrees and suggestions, so the
-    // tallest of Suggestions' states still fits 1280 × 800; level, the
-    // suggestions' box growing to Coding Agents' foot.)
-    ui.columns_level(coding_agents, |ui| {
-        worktrees(ui);
-        crate::complete::ui(ui);
-    });
+    match page {
+        // (Suggestions last: its box grows to the page's foot, whatever
+        // its state says.)
+        Page::General => {
+            worktrees(ui);
+            ui.bbox("Administrator Commands", |ui| {
+                ui.check("Ask for sudo’s password in a window", ui.s.terminal.sudo_window, |s, v| s.terminal.sudo_window = v);
+                ui.note("sudo typed at a shell asks in a window of Olo’s, where Touch ID and a security key answer too. A command with no terminal, as an agent’s, always asks there.");
+            });
+            crate::complete::ui(ui);
+        }
+        Page::Appearance => crate::term_look::ui(ui, olo_protocol::TERMINAL_TEXT_SIZE, &olo_protocol::TERMINAL_TEXT_SIZES, |s| &mut s.terminal.look),
+        Page::Agents => coding_agents(ui),
+    }
+}
+
+/// Put `page`'s part of `settings` back to `from` (`panel::Page::reset`):
+/// what the page shows and nothing else.
+pub fn reset(page: Page, settings: &mut Settings, from: &Settings) {
+    let (t, f) = (&mut settings.terminal, &from.terminal);
+    match page {
+        Page::General => {
+            t.worktrees.clone_from(&f.worktrees);
+            t.sudo_window = f.sudo_window;
+        }
+        Page::Appearance => t.look.clone_from(&f.look),
+        Page::Agents => {
+            (t.agent_context, t.agent_titles, t.agent_screens) = (f.agent_context, f.agent_titles, f.agent_screens);
+            t.keep_going_says.clone_from(&f.keep_going_says);
+        }
+    }
 }
 
 fn worktrees(ui: &mut Ui) {

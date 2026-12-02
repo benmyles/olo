@@ -1341,7 +1341,7 @@ impl Tg {
         let ready = matches!(self.status, Status::Online | Status::Updating | Status::Connecting | Status::Offline(_) | Status::Waiting(_));
         let chat = self.conv.as_ref().and_then(|c| self.store.chats.get(&c.chat));
         // (Its settings: signing in, in Integrations, and its notifications.)
-        let file = Menu::new("File").app_items(&["integrations", "notifications"]).item("Contacts", "contacts").key("k").enabled(ready).close_quit();
+        let file = Menu::new("File").app_items(Some("telegram")).item("Contacts", "contacts").key("k").enabled(ready).close_quit();
         let edit = Menu::new("Edit")
             .item("Find…", "find")
             .key("f")

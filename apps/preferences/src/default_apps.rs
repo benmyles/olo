@@ -84,7 +84,7 @@ const FIELD_LEAST: f32 = 160.0;
 /// right edge, and a kind of one's own, with its Remove button beside it,
 /// ran past it.
 fn in_box(ui: &Ui) -> f32 {
-    (f32::from(ui.cx.viewport_size().width) - 4.0 * m::WINDOW_INSET - 2.0 * m::BOX_INSET).floor().max(LABEL_W + FIELD_LEAST)
+    (ui.width() - 4.0 * m::WINDOW_INSET - 2.0 * m::BOX_INSET).floor().max(LABEL_W + FIELD_LEAST)
 }
 /// The Open With tab's kind label, and its buttons' least width.
 const KIND_W: f32 = 50.0;

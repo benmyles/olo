@@ -2335,7 +2335,7 @@ impl Mail {
         }
         go = go.separator().item("Next Conversation", "next").keys("J").item("Previous Conversation", "previous").keys("K");
         vec![
-            Menu::new("Mail").app_items(&["integrations", "ai"]).item("New Message", "new").key("n").item("Get New Mail", "refresh").key("r").enabled(!self.accounts.is_empty()).close_quit(),
+            Menu::new("Mail").app_items(Some("mail")).item("New Message", "new").key("n").item("Get New Mail", "refresh").key("r").enabled(!self.accounts.is_empty()).close_quit(),
             self.history
                 .edit_items(Menu::new("Edit"))
                 .separator()

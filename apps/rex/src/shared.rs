@@ -1,9 +1,10 @@
-//! What Rex takes from the desktop's settings (`settings.rex`,
-//! Preferences ▸ Rex): which changes of an agent become notifications,
-//! the hosts it knows, and what the sessions of each may do on this
-//! computer. Rex kept all three in a file and a Settings window of its
-//! own as it came; they are the desktop's now, followed live, and Rex's
-//! file keeps a window's own quick choices only.
+//! What Rex takes from the desktop's settings (`settings.rex`, the
+//! app's pane in Preferences): which changes of an agent become
+//! notifications, the hosts it knows, what the sessions of each may do
+//! on this computer, and how its windows look. Rex kept them in a file
+//! and a Settings window of its own as it came; they are the desktop's
+//! now, followed live, and Rex's file keeps what a window shows or
+//! hides (its View menu's) and a copy of the look to start with.
 //!
 //! The app's code still reads its `Settings` (`saved_hosts`,
 //! `host_policies`, the notification rules): [`apply`] makes those
@@ -13,10 +14,43 @@
 
 use std::collections::HashMap;
 
-use olo_protocol::{RexGrants, RexHost, RexSettings};
+use olo_protocol::{RexGrants, RexHost, RexSettings, TermLook, TermScheme};
 use serde::{Deserialize, Serialize};
 
-use crate::settings::{HostBridgePolicy, Notices, SavedHost, Settings};
+use crate::settings::{HostBridgePolicy, Notices, SavedHost, SchemeChoice, Settings, TEXT_SIZE, TEXT_SIZES, ToolbarLayout};
+
+/// How the app's windows look, as the desktop's settings keep it (the
+/// pane's Appearance): the text's size (none set where it is the size
+/// the app comes with), the colours, where the tabs are.
+pub fn look_of(s: &Settings) -> TermLook {
+    TermLook {
+        text_size: if (s.font_size - TEXT_SIZE).abs() < 0.01 { 0.0 } else { s.font_size },
+        scheme: match s.scheme_choice {
+            SchemeChoice::Auto => TermScheme::Auto,
+            SchemeChoice::Light => TermScheme::Light,
+            SchemeChoice::Dark => TermScheme::Dark,
+        },
+        light_colors: s.light_theme_id.clone(),
+        dark_colors: s.dark_theme_id.clone(),
+        side_tabs: s.toolbar_layout == ToolbarLayout::Side,
+    }
+}
+
+/// Make the app's settings say what `look` does (a size past what the
+/// app draws: its least or its most); whether that changed any of them.
+pub fn take_look(look: &TermLook, s: &mut Settings) -> bool {
+    let before = (s.font_size, s.scheme_choice, s.light_theme_id.clone(), s.dark_theme_id.clone(), s.toolbar_layout);
+    s.font_size = look.size(TEXT_SIZE).clamp(TEXT_SIZES.0, TEXT_SIZES.1);
+    s.scheme_choice = match look.scheme {
+        TermScheme::Auto => SchemeChoice::Auto,
+        TermScheme::Light => SchemeChoice::Light,
+        TermScheme::Dark => SchemeChoice::Dark,
+    };
+    s.light_theme_id.clone_from(&look.light_colors);
+    s.dark_theme_id.clone_from(&look.dark_colors);
+    s.toolbar_layout = if look.side_tabs { ToolbarLayout::Side } else { ToolbarLayout::Above };
+    before != (s.font_size, s.scheme_choice, s.light_theme_id.clone(), s.dark_theme_id.clone(), s.toolbar_layout)
+}
 
 /// The desktop's grants for a host as the app's own policy.
 pub fn policy(g: RexGrants) -> HostBridgePolicy {
@@ -280,6 +314,28 @@ mod tests {
         // A write that never arrives stops nothing for long.
         *CARRYING.lock().unwrap_or_else(|e| e.into_inner()) = Some((vec!["h1".into()], std::time::Instant::now()));
         assert!(settled(&RexSettings::default()));
+    }
+
+    /// The look follows the desktop's (the pane's Appearance): what it
+    /// says is taken (no size set: the one the app comes with; one past
+    /// what the app draws: its most), told as a change only when it is
+    /// one, and said back as the desktop keeps it (so a change made in
+    /// the app is written there as the pane reads it).
+    #[test]
+    fn the_desktops_look_is_taken_and_said_back() {
+        let mut s = Settings::default();
+        assert_eq!(look_of(&s), TermLook::default());
+        assert!(!take_look(&TermLook::default(), &mut s));
+        let look = TermLook { text_size: 14.0, scheme: TermScheme::Dark, light_colors: None, dark_colors: Some("tokyo-night".into()), side_tabs: true };
+        assert!(take_look(&look, &mut s));
+        assert_eq!((s.font_size, s.scheme_choice, s.toolbar_layout, s.dark_theme_id.as_deref()), (14.0, SchemeChoice::Dark, ToolbarLayout::Side, Some("tokyo-night")));
+        assert_eq!(look_of(&s), look);
+        assert!(!take_look(&look, &mut s));
+        assert!(take_look(&TermLook { text_size: 99.0, ..look.clone() }, &mut s));
+        assert_eq!(s.font_size, TEXT_SIZES.1);
+        // The size it comes with, set outright, is no size set.
+        take_look(&TermLook { text_size: TEXT_SIZE, ..look }, &mut s);
+        assert_eq!(look_of(&s).text_size, 0.0);
     }
 
     /// Following: a host added, renamed, moved to another address and

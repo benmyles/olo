@@ -788,7 +788,7 @@ impl Phone {
         let open = self.thread().is_some();
         let paired = self.state.paired() || self.demo;
         vec![
-            Menu::new("File").app_items(&["phone"]).item("New Message", "new-message").key("n").enabled(paired).close_quit(),
+            Menu::new("File").app_items(Some("phone")).item("New Message", "new-message").key("n").enabled(paired).close_quit(),
             Menu::new("Edit")
                 .item("Find…", "find")
                 .key("f")
@@ -1741,7 +1741,7 @@ impl Phone {
                 .bg(c(olo_kit::palette::mix(p.panel_background, p.warning, 0.18)))
                 .child(div().flex_1().min_w_0().child(StringView::new(words).wrap(true)));
             row = match self.state.link {
-                Link::Allow => row.child(Button::new("Phone Settings…").id("notice-settings").small().on_click(settings)),
+                Link::Allow => row.child(Button::new("Phone Preferences…").id("notice-settings").small().on_click(settings)),
                 Link::Connecting => row,
                 _ => row.child(Button::new("Try Again").id("notice-again").small().on_click(cx.listener(|v: &mut Phone, _: &ClickEvent, cx| {
                     v.command("reconnect", cx);

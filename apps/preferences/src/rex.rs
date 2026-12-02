@@ -1,27 +1,66 @@
-//! Rex: all it does that isn't how its window looks (that is its own
-//! Settings menu's, as Terminal's): in two tabs, General (its
-//! notifications, typing over a slow link) and
-//! Hosts (the hosts it knows, and what the sessions of each may ask this
-//! computer to do; the local server always the first row). Rex's Settings
-//! menu's typing items and its "Olo Rex Client Settings…" lead here (Ben,
-//! 2026-11-24: "all the different rex prefs and settings and stuff has
-//! got really confusing and disorganized").
+//! Olo Rex Client's pane: everything of the app's that is set, in one
+//! place (Ben, 2026-12-01: "all the different settings etc are spread
+//! out in different panels, windows, menu items etc it's crazy
+//! complicated. please change it so that the only place to open
+//! settings/preferences is by going to the "Olo Rex Client >
+//! Preferences..." … everything should be in there organized with a left
+//! sidebar"). Its sections (`panel::Panel::sections`), each a [`Page`]
+//! here:
+//!
+//! - **General**: what the app tells the person of its agents, and
+//!   typing over a slow link.
+//! - **Appearance**: the terminals' text and colours, and where a
+//!   window's tabs are (`term_look`; the app's Settings menu, until
+//!   then). What a window shows or hides (its sidebar, its panes'
+//!   headers) stays in the app's View menu.
+//! - **Agents**: Keep It Going (its message, how long an agent is quiet
+//!   first, how many times; the app's Agents ▸ Settings… window, until
+//!   then).
+//! - **Hosts**: the hosts it knows, and what the sessions of each may
+//!   ask this computer to do; the local server always the first row.
+//!
+//! What isn't a setting stays the app's own, in its Hosts menu: a host's
+//! window (what of Olo's is on it), its account, its Rex server, the
+//! ports forwarded, remote access to this computer's server (which is
+//! the server's state, not a choice kept here).
 
 use std::{collections::HashSet, rc::Rc};
 
 use olo_kit::{
-    ParentElement as _, SharedString, Styled as _, div, metrics as m, px, style, theme,
-    widgets::{Button, Column, ColumnListView, ListModel, StringView, TabView},
+    ClickEvent, ParentElement as _, SharedString, Styled as _, WindowCx, div, metrics as m, px, style, theme,
+    widgets::{Button, Column, ColumnListView, ListModel, StringView},
     words,
 };
-use olo_protocol::{RexGrants, RexHost, RexSettings};
+use olo_protocol::{RexGrants, RexHost, RexSettings, Settings};
 use serde::{Deserialize, Serialize};
 
 use crate::{PanelView, form::Ui, panel, prefs};
 
-/// What the pane keeps over a reload: its tab, and the row chosen on
-/// Hosts. (Its fields' names are its own, and no others are taken: the
-/// Power pane's kept state, read from the same list, is never this.)
+/// The pane's own pages.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Page {
+    General,
+    Appearance,
+    Agents,
+    Hosts,
+}
+
+/// Every page of the pane, one size (nothing moves from one section to
+/// the next): Hosts' list beside the chosen one's name, address and what
+/// its sessions may do, the longest of those whole.
+pub const SIZE: (u32, u32) = (700, 548);
+/// The narrowest a page is laid out: Hosts' list over the chosen host's
+/// settings, on a screen with less room.
+pub const LEAST_WIDTH: f32 = 420.0;
+/// From how wide a page Hosts has its list beside the chosen one's
+/// settings.
+const SIDE_BY_SIDE: f32 = 600.0;
+
+/// What the pane keeps over a reload: the row chosen on Hosts (and, for
+/// a build from before its sections, whether Hosts was showing; its
+/// section is kept with every pane's, `crate::Kept`). Its fields' names
+/// are its own, and no others are taken: the Power pane's kept state,
+/// read from the same list, is never this.
 #[derive(Clone, Default, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Saved {
@@ -29,18 +68,41 @@ pub struct Saved {
     pub rex_selected: Selection,
 }
 
-/// The tabs, in order.
-const TABS: [&str; 2] = ["General", "Hosts"];
+/// `host:ID` (a host's Permissions, asked for by name): that host chosen
+/// on Hosts, which is then the page to show. Any other name: not this
+/// pane's own to place (a section's, by `Panel::section_called`).
+pub fn show(st: &mut State, name: &str) -> Option<Page> {
+    let id = name.strip_prefix("host:")?;
+    st.selected = if id.is_empty() || id == "local" { Selection::Local } else { Selection::Host(id.to_owned()) };
+    st.editing = None;
+    Some(Page::Hosts)
+}
 
-/// Opens on tab `name` (General, Hosts), or on Hosts with host `ID`
-/// chosen for `host:ID` (a Host window's Permissions…).
-pub fn show_tab(st: &mut State, name: &str) {
-    if let Some(id) = name.strip_prefix("host:") {
-        st.tab = 1;
-        st.selected = if id.is_empty() || id == "local" { Selection::Local } else { Selection::Host(id.to_owned()) };
-        st.editing = None;
-    } else if let Some(i) = TABS.iter().position(|t| t.eq_ignore_ascii_case(name)) {
-        st.tab = i;
+/// Put `page`'s part of `settings` back to `from` (`panel::Page::reset`):
+/// what the page shows and nothing else. Hosts only by Revert, as the
+/// pane opened with them: there is no list of them to go back to, and
+/// Defaults emptied the person's (Opus's review, 2026-11-24). Never what
+/// the app's Account window sets (the repositories, how far back sessions
+/// go).
+pub fn reset(page: Page, settings: &mut Settings, from: &Settings, to_defaults: bool) {
+    let (r, f) = (&mut settings.rex, &from.rex);
+    match page {
+        Page::General => {
+            (r.notify_blocked, r.notify_done, r.notify_failed, r.notify_minded_subagents) = (f.notify_blocked, f.notify_done, f.notify_failed, f.notify_minded_subagents);
+            (r.show_typing_at_once, r.typing_helper) = (f.show_typing_at_once, f.typing_helper);
+        }
+        Page::Appearance => r.look.clone_from(&f.look),
+        Page::Agents => {
+            r.keep_going_says.clone_from(&f.keep_going_says);
+            (r.keep_going_after_minutes, r.keep_going_in_a_row, r.keep_going_a_session, r.keep_going_every_agent) =
+                (f.keep_going_after_minutes, f.keep_going_in_a_row, f.keep_going_a_session, f.keep_going_every_agent);
+        }
+        Page::Hosts => {
+            if !to_defaults {
+                r.local = f.local;
+                r.hosts.clone_from(&f.hosts);
+            }
+        }
     }
 }
 
@@ -89,8 +151,6 @@ impl Selection {
 }
 
 pub struct State {
-    /// The tab shown: General, Hosts.
-    pub tab: usize,
     list: ListModel,
     pub selected: Selection,
     editing: Option<String>,
@@ -100,7 +160,7 @@ pub struct State {
 
 impl Default for State {
     fn default() -> Self {
-        Self { tab: 0, list: ListModel::new(false), selected: Selection::Local, editing: None, focus_name: false, edited_addresses: HashSet::new() }
+        Self { list: ListModel::new(false), selected: Selection::Local, editing: None, focus_name: false, edited_addresses: HashSet::new() }
     }
 }
 
@@ -117,32 +177,95 @@ fn add_host(hosts: &mut Vec<RexHost>) -> Selection {
     Selection::Host(id)
 }
 
-pub fn ui(ui: &mut Ui, st: &mut State) {
+pub fn ui(ui: &mut Ui, page: Page, st: &mut State) {
     // (What it says of each setting in the detail size, as Terminal's
     // pane: "The help text is too loud in size", Opus's look,
-    // 2026-11-28. Keep It Going is set where it is turned on, in Olo Rex
-    // Client's Agents ▸ Settings…: Ben, 2026-12-01.)
+    // 2026-11-28.)
     ui.small_notes(true);
-    let items = ui.collect(|ui| match st.tab {
+    match page {
         // (The agents' first, what people come here for; typing, set
         // once and left, last: Opus's review, 2026-11-24.)
-        0 => {
+        Page::General => {
             notifications(ui);
             typing(ui);
         }
-        _ => hosts(ui, st),
-    });
-    let pick = ui.on_view(|v, i: &usize, cx| {
-        if let panel::State::Rex(st) = &mut v.state {
-            st.tab = *i;
-        }
-        cx.notify();
-    });
-    let tabs: Vec<SharedString> = TABS.into_iter().map(SharedString::from).collect();
-    ui.add(div().flex_1().flex().flex_col().child(TabView::new("rex-tabs", tabs, st.tab).grows().on_select(pick).child(div().flex_1().flex().flex_col().gap(px(m::SPACING)).children(items))));
+        Page::Appearance => crate::term_look::ui(ui, olo_protocol::REX_TEXT_SIZE, &olo_protocol::REX_TEXT_SIZES, |s| &mut s.rex.look),
+        Page::Agents => keep_going(ui),
+        Page::Hosts => hosts(ui, st),
+    }
 }
 
-/// Typing over a slow link (Rex's Settings menu had these two, as items).
+/// What Keep It Going's pop-ups offer: the minutes of an agent's silence
+/// before it speaks, its times in a row, and its times to a session.
+const GOING_MINUTES: [u32; 12] = [1, 2, 3, 4, 5, 10, 15, 20, 30, 45, 60, 120];
+const GOING_ROW: [u32; 8] = [1, 2, 3, 4, 5, 6, 8, 10];
+const GOING_SESSION: [u32; 9] = [5, 10, 15, 25, 40, 50, 75, 100, 200];
+
+/// The numbers a pop-up offers, the one in force among them where it is
+/// none of the usual (written into the settings by hand).
+fn offered(usual: &[u32], now: u32) -> Vec<u32> {
+    let mut all = usual.to_vec();
+    if !all.contains(&now) {
+        all.push(now);
+        all.sort_unstable();
+    }
+    all
+}
+
+/// Keep It Going: what it says, after how long of an agent's silence,
+/// how many times in a row and to a session at most, and whether it is
+/// on for every agent. Each in force as it is chosen: the app follows
+/// them. (Ben, 2026-12-01: its own window in the app, Agents ▸
+/// Settings…, the same day it came here with the rest.)
+fn keep_going(ui: &mut Ui) {
+    use olo_kit::words::count;
+    let rex = ui.s.rex.clone();
+    let divider = crate::form::divider_for(&["Message:", "Send after:", "In a row, at most:", "In a session, at most:"]);
+    ui.bbox("Keep It Going", |ui| {
+        let default = olo_protocol::REX_KEEP_GOING_SAYS;
+        let field = ui.field("rex-keep-going-says", &rex.keep_going_says, |f| f.hint(default).name("Message"), |s, v| s.rex.keep_going_says = v);
+        let changed = rex.keep_going_says.trim() != default;
+        let set_default = ui.edit_click(move |s| s.rex.keep_going_says = default.into());
+        // (The field too: it keeps what's typed while it has the keyboard.)
+        let use_default = move |e: &ClickEvent, cx: &mut WindowCx| {
+            field.update(cx, |f, cx| f.set_text(default.to_owned(), cx));
+            set_default(e, cx);
+        };
+        let enabled = ui.enabled();
+        ui.add(
+            div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap(px(m::SPACING))
+                .child(div().flex_1().min_w_0().child(ui.control_of("rex-keep-going-says").label("Message:").divider(divider)))
+                .child(Button::new("Use Default").id("rex-keep-going-default").enabled(enabled && changed).on_click(use_default)),
+        );
+        let minutes = |m: u32| if m.is_multiple_of(60) { count(u64::from(m / 60), "1 hour", "{n} hours") } else { count(u64::from(m), "1 minute", "{n} minutes") };
+        let times = |n: u32| count(u64::from(n), "1 time", "{n} times");
+        let mut menu = |id: &str, label: &'static str, values: Vec<u32>, now: u32, said: &dyn Fn(u32) -> String, set: fn(&mut RexSettings, u32)| {
+            let options: Vec<SharedString> = values.iter().map(|v| said(*v).into()).collect();
+            let chosen = values.iter().position(|v| *v == now).unwrap_or(0);
+            ui.menu(id, options, chosen, |f| f.label(label).divider(divider), move |s, i| {
+                if let Some(v) = values.get(i) {
+                    set(&mut s.rex, *v);
+                }
+            });
+        };
+        menu("rex-keep-going-after", "Send after:", offered(&GOING_MINUTES, rex.keep_going_after_minutes), rex.keep_going_after_minutes, &minutes, |r, v| r.keep_going_after_minutes = v);
+        menu("rex-keep-going-row", "In a row, at most:", offered(&GOING_ROW, rex.keep_going_in_a_row), rex.keep_going_in_a_row, &times, |r, v| r.keep_going_in_a_row = v);
+        menu("rex-keep-going-session", "In a session, at most:", offered(&GOING_SESSION, rex.keep_going_a_session), rex.keep_going_a_session, &times, |r, v| r.keep_going_a_session = v);
+        // (Under the pop-ups, beginning where they do.)
+        let every = ui.collect(|ui| ui.check("On for every agent, and the agents they start", rex.keep_going_every_agent, |s, v| s.rex.keep_going_every_agent = v));
+        ui.add(div().pl(px(divider)).children(every));
+        ui.note(
+            "Typed to a coding agent once its turn is over and its pane has been quiet that long. An agent that does no work for it is told only so many times in a row, and no agent more than so many times a session. Nothing is typed after words of your own in its field.",
+        );
+        ui.note("For one agent, turn it on in Olo Rex Client’s Agents menu, or in a pane’s, a tab’s or an Activity row’s menu.");
+    });
+}
+
+/// Typing over a slow link.
 fn typing(ui: &mut Ui) {
     ui.bbox("Typing on Hosts", |ui| {
         ui.check("Show typing immediately", ui.s.rex.show_typing_at_once, |s, v| s.rex.show_typing_at_once = v);
@@ -173,7 +296,7 @@ fn notifications(ui: &mut Ui) {
         // another, as the check box under them is: wrapped, "Has failed"
         // stood alone under the other two, as if one of the next group:
         // both looks, 2026-11-29.)
-        let inside = f32::from(ui.cx.viewport_size().width) - 4.0 * m::WINDOW_INSET - 2.0 * m::BOX_INSET;
+        let inside = ui.width() - 2.0 * m::WINDOW_INSET - 2.0 * m::BOX_INSET;
         let font = olo_kit::style::ui_font(olo_kit::FontWeight::NORMAL);
         let w = |s: &'static str, size: f32| f32::from(olo_kit::style::text_width(olo_kit::words::of_text(s), size, font.clone()));
         let row_of_three = ["Is waiting for me", "Has finished", "Has failed"].iter().map(|s| m::MARK_SIZE + m::MARK_GAP + w(s, olo_kit::style::PLAIN_SIZE)).sum::<f32>() + 4.0 * m::STACK;
@@ -223,12 +346,12 @@ fn hosts(ui: &mut Ui, st: &mut State) {
         st.editing = host.map(|h| h.id.clone());
     }
 
-    let wide = f32::from(ui.cx.viewport_size().width) >= 720.0;
-    // (No box: the tab is the hosts' alone, and a box named as the tab is
-    // was a third frame round them. Their edges are where General's boxes
-    // have theirs, so nothing moves from one tab to the other; and the
-    // list as tall as the tab, its rows at least: Opus's review,
-    // 2026-11-24.)
+    let wide = ui.width() >= SIDE_BY_SIDE;
+    // (No box: the page is the hosts' alone, and a box named as its
+    // section is was one more frame round them. Their edges are where the
+    // other pages' boxes have theirs, so nothing moves from one section
+    // to the next; and the list as tall as the page, its rows at least:
+    // Opus's review, 2026-11-24.)
     let picker = ui.collect(|ui| host_picker(ui, st, host.is_some(), wide));
     let details = ui.collect(|ui| {
         fields(ui, host, st, changed_host);
@@ -236,15 +359,19 @@ fn hosts(ui: &mut Ui, st: &mut State) {
     });
     let picker = div().flex().flex_col().gap(px(m::STACK)).children(picker);
     let details = div().flex().flex_col().gap(px(m::STACK)).children(details);
-    // (As far in from the tab's frame as General's boxes are: a box's inset
-    // more on each side, with no box round it, the tab's contents jumped
-    // inward on the way from General. QA 011.)
     if wide {
-        ui.add(div().flex_1().flex().flex_row().gap(px(m::SECTION)).pt(px(m::BOX_INSET)).child(picker.w(px(240.0)).flex_shrink_0()).child(details.flex_1().min_w_0()));
+        // (Add and Remove are the list's; Defaults and Revert, under them,
+        // the page's: a spacing more between the two rows than a window's
+        // inset alone, which read as four buttons of one kind.)
+        let row = div().flex_1().flex().flex_row().gap(px(crate::form::COLUMN_GAP)).pb(px(m::SPACING));
+        ui.add(row.child(picker.w(px(LIST)).flex_shrink_0()).child(details.flex_1().min_w_0()));
     } else {
-        ui.add(div().flex().flex_col().gap(px(m::STACK)).pt(px(m::BOX_INSET)).child(picker).child(details));
+        ui.add(div().flex().flex_col().gap(px(m::STACK)).child(picker).child(details));
     }
 }
+
+/// How wide the hosts' list is beside the chosen one's settings.
+const LIST: f32 = 220.0;
 
 fn host_picker(ui: &mut Ui, st: &State, removable: bool, wide: bool) {
     host_list(ui, st, wide);
@@ -288,7 +415,7 @@ fn host_list(ui: &mut Ui, st: &State, wide: bool) {
     );
     let ids: Vec<_> = hosts.iter().map(|h| h.id.clone()).collect();
     let (cells, names) = (rows.clone(), rows.clone());
-    let list = ColumnListView::new(ui.cx, "rex-hosts", &st.list, vec![Column::new("Name", if wide { 198.0 } else { 216.0 })], rows.len(), move |_: &PanelView, cell, g| {
+    let list = ColumnListView::new(ui.cx, "rex-hosts", &st.list, vec![Column::new("Name", if wide { LIST - 42.0 } else { 216.0 })], rows.len(), move |_: &PanelView, cell, g| {
         cell.text(g, cells[cell.row].0.clone());
     })
     .no_header()
@@ -523,21 +650,51 @@ fn grants(ui: &mut Ui, selected: &Selection, name: Option<&str>, grants: RexGran
 mod tests {
     use super::*;
 
+    /// A host's Permissions, asked for by the host (`rex --tab host:ID`,
+    /// from the app's own windows): Hosts, at that host. Any other name
+    /// is a section's, and not placed here.
     #[test]
-    fn a_tab_by_name_or_a_host() {
+    fn a_host_asked_for_is_chosen_on_hosts() {
         let mut st = State::default();
-        show_tab(&mut st, "hosts");
-        assert_eq!((st.tab, &st.selected), (1, &Selection::Local));
-        show_tab(&mut st, "General");
-        assert_eq!(st.tab, 0);
-        // (A Host window's Permissions…: on Hosts, at that host.)
-        show_tab(&mut st, "host:far");
-        assert_eq!((st.tab, &st.selected), (1, &Selection::Host("far".into())));
-        show_tab(&mut st, "host:local");
-        assert_eq!((st.tab, &st.selected), (1, &Selection::Local));
-        // (A name it doesn't have changes nothing.)
-        show_tab(&mut st, "Agents");
-        assert_eq!(st.tab, 1);
+        assert_eq!((show(&mut st, "host:far"), &st.selected), (Some(Page::Hosts), &Selection::Host("far".into())));
+        assert_eq!((show(&mut st, "host:local"), &st.selected), (Some(Page::Hosts), &Selection::Local));
+        assert_eq!((show(&mut st, "Agents"), &st.selected), (None, &Selection::Local));
+    }
+
+    /// Defaults and Revert put back what the section in sight shows, and
+    /// nothing of another section's: Defaults on General left Keep It
+    /// Going and the look alone, and never empties the hosts (nor what
+    /// the app's Account window sets); Revert on Hosts puts the hosts
+    /// back as the pane opened with them.
+    #[test]
+    fn a_page_puts_back_its_own_settings_alone() {
+        let mut s = Settings::default();
+        s.rex.hosts.push(RexHost { id: "a".into(), label: "A".into(), endpoint: "ssh://a".into(), ..Default::default() });
+        s.rex.repos.push(olo_protocol::RexRepo { url: "u".into(), ..Default::default() });
+        (s.rex.sessions_days, s.rex.notify_done, s.rex.notify_minded_subagents) = (30, false, true);
+        s.rex.keep_going_says = "Go on.".into();
+        s.rex.keep_going_after_minutes = 9;
+        s.rex.look.text_size = 14.0;
+        let fresh = Settings::default();
+        let mut d = s.clone();
+        reset(Page::General, &mut d, &fresh, true);
+        assert!(d.rex.notify_done && !d.rex.notify_minded_subagents);
+        assert_eq!((d.rex.hosts.len(), d.rex.repos.len(), d.rex.sessions_days), (1, 1, 30));
+        assert_eq!((d.rex.keep_going_says.as_str(), d.rex.keep_going_after_minutes, d.rex.look.text_size), ("Go on.", 9, 14.0));
+        let mut d = s.clone();
+        reset(Page::Agents, &mut d, &fresh, true);
+        assert_eq!((d.rex.keep_going_says.as_str(), d.rex.keep_going_after_minutes), (olo_protocol::REX_KEEP_GOING_SAYS, fresh.rex.keep_going_after_minutes));
+        assert_eq!((d.rex.look.text_size, d.rex.notify_done), (14.0, false));
+        let mut d = s.clone();
+        reset(Page::Appearance, &mut d, &fresh, true);
+        assert_eq!((d.rex.look.text_size, d.rex.keep_going_after_minutes), (0.0, 9));
+        // Hosts: nothing by Defaults; by Revert, as the pane opened.
+        let mut d = s.clone();
+        reset(Page::Hosts, &mut d, &fresh, true);
+        assert_eq!(d, s);
+        reset(Page::Hosts, &mut d, &fresh, false);
+        assert!(d.rex.hosts.is_empty());
+        assert_eq!((d.rex.repos.len(), d.rex.sessions_days, d.rex.keep_going_after_minutes), (1, 30, 9));
     }
 
     #[test]
@@ -545,7 +702,7 @@ mod tests {
         let kept = serde_json::to_string(&Saved { rex_tab: 1, rex_selected: Selection::Host("far".into()) }).unwrap();
         assert_eq!(serde_json::from_str::<Saved>(&kept).unwrap().rex_selected, Selection::Host("far".into()));
         // Not the pane's kept state from before it had tabs (read as such,
-        // by the app), nor Power's.
+        // by the app), nor Power's, nor a pane's section (`crate::Kept`).
         assert!(serde_json::from_str::<Saved>("\"Local\"").is_err());
         assert!(serde_json::from_str::<Saved>(r#"{"Host":"far"}"#).is_err());
         assert!(serde_json::from_str::<Saved>(r#"{"tab":1,"hardware":false,"idle_options":false}"#).is_err());

@@ -109,7 +109,7 @@ impl View for Primes {
         // The menus are said from the view, now and again whenever
         // they're used (a key, a menu opening, an agent asking): Stop is
         // on while it counts, whatever the window last drew.
-        let bar = MenuBar::of(self, cx, |v, _| vec![Menu::new("File").app_items(&[]).item("Count", "count").key("k").item("Stop", "stop").enabled(v.counting.is_some()).close_quit()]);
+        let bar = MenuBar::of(self, cx, |v, _| vec![Menu::new("File").app_items(None).item("Count", "count").key("k").item("Stop", "stop").enabled(v.counting.is_some()).close_quit()]);
         let button = match counting {
             Some(_) => Button::new("Stop").on_click(cx.msg(Msg::Stop)),
             None => Button::new("Count").default(true).on_click(cx.msg(Msg::Count)),

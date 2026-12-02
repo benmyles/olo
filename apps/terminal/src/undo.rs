@@ -2,7 +2,8 @@
 //! unviversally to support undo in all olo apps where it makes sense"), on
 //! the kit's way (`olo_kit::undo`): a window's tabs moved or put in and out
 //! of groups (their order and groups put back), a tab closed, and
-//! Terminal's settings (text size, colours, where the tabs are). A closed
+//! Terminal's look changed from its own windows (text size, where the
+//! tabs are; a change made in its pane is Preferences' to undo). A closed
 //! tab's process can't come back: Undo opens a new shell in its folder,
 //! where it was, in its group, and says so (Undo Close Tab (as a New
 //! Shell)); Redo closes that one again, asking first as any close does if
@@ -118,11 +119,13 @@ impl Terminal {
     }
 
     /// After a settings command: a step if it changed them (text sizes
-    /// one after another, one step).
-    pub(crate) fn settings_changed(&mut self, before: Kept, name: &str) {
+    /// one after another, one step), and the change kept where the pane
+    /// has them (`Terminal::keep_look`).
+    pub(crate) fn settings_changed(&mut self, cx: &mut Cx, before: Kept, name: &str) {
         if before == self.kept() {
             return;
         }
+        self.keep_look(cx);
         if before.text_size != self.settings.text_size && name == "Text Size" {
             self.history.done_merging("text-size", name, TabStep::Settings(before), |_, _| {});
         } else {
@@ -142,6 +145,7 @@ impl Terminal {
         s.sudo_window = k.sudo_window;
         crate::sudo::WINDOW_FOR_TYPED.store(s.sudo_window, std::sync::atomic::Ordering::Relaxed);
         s.save();
+        self.keep_look(cx);
         cx.redraw_all();
     }
 

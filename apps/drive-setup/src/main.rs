@@ -1395,7 +1395,7 @@ impl DriveSetup {
     fn menus(&self) -> Vec<Menu> {
         let can = self.can();
         vec![
-            self.disk_menu(Menu::new("Disk").app_items(&[]), &can).close_quit(),
+            self.disk_menu(Menu::new("Disk").app_items(None), &can).close_quit(),
             Menu::new("Partition")
                 .item("Mount", "mount")
                 .enabled(can.mount)

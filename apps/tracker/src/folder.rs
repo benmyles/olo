@@ -1130,7 +1130,7 @@ impl FolderWin {
         // 2026-11-04: "pressing super+n should open a new tracker window").
         // (Its settings: its own, and which app opens which files.)
         let mut file = Menu::new("File")
-            .app_items(&["tracker", "default-apps"])
+            .app_items(Some("tracker"))
             .item("New Window", "new")
             .key("n")
             .item("New Folder", "new-folder")

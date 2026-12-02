@@ -190,7 +190,7 @@ number of your own.
         let counting = self.counting.as_ref().map(|(_, at, _)| *at);
         // Said from the view, now and again whenever they're used (a
         // key, a menu opening, an agent asking).
-        let bar = MenuBar::of(self, cx, |v, _| vec![Menu::new("File").app_items(&[])
+        let bar = MenuBar::of(self, cx, |v, _| vec![Menu::new("File").app_items(None)
             .item("Count", "count").key("k")
             .item("Stop", "stop").enabled(v.counting.is_some())
             .close_quit()]);
@@ -863,11 +863,11 @@ documents, window places kept, search and filtering
 consistent and always available and the menu locations/options where
 applicable are consistent"). As BeOS's apps did, a window's bar starts
 with its first menu: File, or what the app holds when it isn't files
-(Terminal, Disk, Screen). It starts with About, then the app's
-settings, each a Preferences panel ("Sound Settings…"), and Keyboard
-Shortcuts under them,
-then a separator (`Menu::app_items(&["sound", "security/Passwords"])`,
-a panel and its tab after a `/`), and it ends with Close and Quit
+(Terminal, Disk, Screen). It starts with About, then **Preferences…**
+(⌘, in every app) and Keyboard Shortcuts under it, then a separator
+(`Menu::app_items(Some("terminal"))`: the app's pane in Preferences,
+or the desktop's panel that holds its settings; `None` for an app with
+nothing to set), and it ends with Close and Quit
 (`close_quit()`; `close_item()` for a window of a program that keeps
 running, the notification service's History). Then Edit (Undo, Redo,
 Cut, Copy, Paste, Select All, Find…, Find Again, Find Previous, Find
@@ -881,10 +881,40 @@ settings items itself, chosen from the bar, its keys, the palette or by
 an agent (`app_menu::run`); your `command` never sees them. Every
 window's review checks its bar (`app_menu::review`: About first, Quit
 or Close last, each standard command in its menu and called what it
-is, settings items in the first menu and saying "… Settings…", no two
-items with the same keys), so `tsession review` and the layout lint
+is, Preferences… the one way to settings, no two items with the same
+keys), so `tsession review` and the layout lint
 fail a bar that strays. Windows without a bar (Preferences, DeskCalc,
 whose menu is a right-click's, as BeOS's were) aren't held to it.
+
+**An app's settings are in one place: its pane in Preferences** (Ben,
+2026-12-01: "the only place to open settings/preferences is by going to
+the "Olo Rex Client > Preferences..." … and then also unify/standardize
+on this pattern across ALL olo apps"). Preferences… in the first menu
+opens it; Deskbar's Preferences ▸ Applications and the palette open the
+same window. BeOS gave each area its own preferences app and each
+program a Preferences… or Settings… of its own, wherever its author put
+it; a Mac has one Settings… per app and one System Settings beside
+them. Olo keeps BeOS's small panels and puts each app's settings among
+them, so there is one program to learn and an agent finds every setting
+through one index (`olo_xdg::settings`). To give your app settings:
+
+1. Keep them in the desktop's settings (`olo_protocol::Settings`, a
+   struct of your app's), not in a file of the app's own: Preferences
+   edits them with Undo, Defaults and Revert, and the palette finds
+   them.
+2. Give the app a pane (`apps/preferences/src/panel.rs`:
+   `Panel::APPS`, `Panel::sections`), its own page first, then the
+   desktop's pages that bear on it (the accounts it signs in with, the
+   kinds of file it opens), each a section down the pane's left. One
+   page: no sidebar.
+3. Follow them live (`olo_kit_base::settings::watch`), and when the app
+   changes one itself (Bigger Text in its View menu), write it back
+   (`olo_kit::settings::update`) once the choosing has stopped a
+   moment.
+4. Put nothing else in the menus: no Settings menu, no "… Settings…"
+   item, no settings window. What a window shows or hides is its View
+   menu's; a tool on something live (a host's window, a daemon's) is
+   named for what it is. The review fails a bar with a second way in.
 
 **A menu that has grown is put in groups** (HACKING, "Menus in groups":
 the window menu went from twenty-odd items to ten). What's done at

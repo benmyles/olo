@@ -780,6 +780,9 @@ Ajustar tamaño
 Adjust Size…
 Ajustar tamaño…
 
+Administrator Commands
+Comandos de administrador
+
 After BeOS: glossy, bright and friendly.
 Inspirado en BeOS: brillante, luminoso y amable.
 
@@ -860,6 +863,9 @@ Acepto
 AirPlay
 AirPlay
 
+AirPlay Preferences…
+Preferencias de AirPlay…
+
 AirPlay Settings…
 Ajustes de AirPlay…
 
@@ -871,6 +877,9 @@ AirPods (calidad de llamada)
 
 AirPods (High Quality)
 AirPods (alta calidad)
+
+AirPods Preferences…
+Preferencias de los AirPods…
 
 AirPods Settings…
 Ajustes de los AirPods…
@@ -1004,6 +1013,9 @@ Permitido con {}
 Along the Top
 Arriba
 
+Along the top of the window
+A lo largo de la parte superior de la ventana
+
 Already saved as “{}”.
 Ya guardada como «{}».
 
@@ -1106,8 +1118,14 @@ Siempre donde está
 Always a palm when as large as
 Siempre una palma si mide al menos
 
+Always dark
+Siempre oscuro
+
 Always float the application, or not
 Ventanas de su aplicación siempre flotantes, o no
+
+Always light
+Siempre claro
 
 Always on Top
 Siempre encima
@@ -1401,6 +1419,9 @@ Pedir acceso total al empezar
 
 Ask for sudo Passwords in a Window
 Pedir las contraseñas de sudo en una ventana
+
+Ask for sudo’s password in a window
+Pedir la contraseña de sudo en una ventana
 
 Ask the assistant
 Preguntar al asistente
@@ -1795,6 +1816,9 @@ Best time for a run tomorrow?
 
 Bigger
 Más grande
+
+Bigger Text
+Texto más grande
 
 Bigger text
 Texto más grande
@@ -3307,6 +3331,9 @@ Fecha
 Date & Time
 Fecha y hora
 
+Date & Time Preferences…
+Preferencias de fecha y hora…
+
 Dates, times and numbers follow this computer’s region for now (its LANG). Date & Time sets the clock’s 12 or 24 hours.
 Por ahora, las fechas, horas y números siguen la región de este ordenador (su LANG). Fecha y hora fija el reloj de 12 o 24 horas.
 
@@ -3345,6 +3372,9 @@ Apps predeterminadas
 
 Default Message ({})
 Mensaje predeterminado ({})
+
+Default Text Size
+Tamaño de texto por omisión
 
 Default mode:
 Modo predeterminado:
@@ -3799,6 +3829,9 @@ Abajo
 
 Down (received)
 Bajada (recibido)
+
+Down its side
+En un lado
 
 Down the Side
 En un lado
@@ -4794,6 +4827,9 @@ Para siempre
 For finding out why
 Para averiguar por qué
 
+For one agent, turn it on in Olo Rex Client’s Agents menu, or in a pane’s, a tab’s or an Activity row’s menu.
+Para un solo agente, actívalo en el menú Agentes de Olo Rex Client, o en el menú de un panel, de una pestaña o de una fila de Actividad.
+
 For one agent, turn it on in the Agents menu, or in a pane’s, a tab’s or an Activity row’s menu.
 Para un solo agente, actívalo en el menú Agentes, o en el menú de un panel, de una pestaña o de una fila de Actividad.
 
@@ -5571,6 +5607,9 @@ Dentro de una hora
 In an agent’s tab:
 En la pestaña de un agente:
 
+In dark:
+En modo oscuro:
+
 In every mode, from the next restart.
 En todos los modos, desde el próximo reinicio.
 
@@ -5586,8 +5625,14 @@ En todos los modos. Reinicia el ordenador para activarlo.
 In its own way
 A su manera
 
+In light:
+En modo claro:
+
 In place of the blue dot of its notifications, for as long as the app says something is unread or waiting in it.
 En lugar del punto azul de sus notificaciones, mientras la app diga que tiene algo sin leer o pendiente.
+
+In points. Bigger Text and Smaller Text, in the View menu, change it too.
+En puntos. Texto más grande y Texto más pequeño, en el menú Visualización, también lo cambian.
 
 In step
 Al día
@@ -6442,6 +6487,9 @@ Lluvia helada ligera
 
 Light ice pellets
 Gránulos de hielo ligeros
+
+Light or dark, as the desktop is
+Claro u oscuro, como el escritorio
 
 Light rain
 Lluvia ligera
@@ -8246,6 +8294,9 @@ No se sincronizó nada con {}.
 Notification
 Notificación
 
+Notification Preferences…
+Preferencias de notificaciones…
+
 Notification Settings…
 Ajustes de notificaciones…
 
@@ -8374,6 +8425,9 @@ Integración con Olo
 
 Olo Rex Client
 Olo Rex Client
+
+Olo Rex Client Preferences…
+Preferencias de Olo Rex Client…
 
 Olo Rex Client Settings…
 Ajustes de Olo Rex Client…
@@ -8936,6 +8990,9 @@ Página {} de {}
 Pair
 Enlazar
 
+Pair a Receiver…
+Enlazar un receptor…
+
 Paired
 Enlazado
 
@@ -9247,6 +9304,9 @@ Volumen personalizado
 Phone
 Teléfono
 
+Phone Preferences…
+Preferencias del teléfono…
+
 Phone Settings…
 Ajustes del teléfono…
 
@@ -9429,6 +9489,9 @@ Expropiación
 
 Preferences
 Preferencias
+
+Preferences…
+Preferencias…
 
 Presence
 Presencia
@@ -11406,6 +11469,9 @@ Pequeño: una línea. Medio y Grande: todo lo que muestra, con el cielo de Grand
 Smaller
 Más pequeño
 
+Smaller Text
+Texto más pequeño
+
 Smaller text
 Texto más pequeño
 
@@ -11483,6 +11549,9 @@ Ordenar por
 
 Sound
 Sonido
+
+Sound Preferences…
+Preferencias de sonido…
 
 Sound Settings…
 Ajustes de sonido…
@@ -15512,6 +15581,9 @@ ssh://usuario@host o host.ts.net
 sudo needs your password to run this{}:
 sudo necesita tu contraseña para ejecutar esto{}:
 
+sudo typed at a shell asks in a window of Olo’s, where Touch ID and a security key answer too. A command with no terminal, as an agent’s, always asks there.
+Al escribir sudo en un shell, se pregunta en una ventana de Olo, donde también responden Touch ID y una llave de seguridad. Un comando sin terminal, como el de un agente, siempre pregunta ahí.
+
 tags
 etiquetas
 
@@ -16054,6 +16126,9 @@ other: {n} ya estaban allí.
 {} (AV1 and VP9)
 {} (AV1 y VP9)
 
+{} (as it comes)
+{} (por omisión)
+
 {} (every video)
 {} (todo vídeo)
 
@@ -16119,6 +16194,9 @@ other: {n} ya estaban allí.
 
 {} Preferences
 Preferencias de {}
+
+{} Preferences…
+Preferencias de {}…
 
 {} Replace with the version backed up {}, or keep both (the restored one named with its time)?
 {} ¿Sustituirlo por la versión copiada {} o conservar ambas (la restaurada con su hora en el nombre)?

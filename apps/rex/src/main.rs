@@ -165,6 +165,12 @@ fn main() {
     if let Some(desktop) = olo_kit_base::settings::current() {
         let rex = shared::adopt(&mut settings, desktop.rex);
         shared::apply(&rex, &mut settings);
+        // (How its windows look, where that has been carried there: its
+        // first window opens as the pane's Appearance says, changed or
+        // not while the app wasn't running.)
+        if settings.carried_look_to_preferences {
+            shared::take_look(&rex.look, &mut settings);
+        }
         settings.save();
     }
 

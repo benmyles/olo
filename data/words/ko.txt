@@ -778,6 +778,9 @@ Adjust Size
 Adjust Size…
 크기 조절…
 
+Administrator Commands
+관리자 명령
+
 After BeOS: glossy, bright and friendly.
 BeOS처럼 밝고 친근한 유광 디자인입니다.
 
@@ -856,6 +859,9 @@ Agree
 AirPlay
 AirPlay
 
+AirPlay Preferences…
+AirPlay 환경설정…
+
 AirPlay Settings…
 AirPlay 설정…
 
@@ -867,6 +873,9 @@ AirPods (통화 음질)
 
 AirPods (High Quality)
 AirPods (고음질)
+
+AirPods Preferences…
+AirPods 환경설정…
 
 AirPods Settings…
 AirPods 설정…
@@ -1000,6 +1009,9 @@ Allowed with {}
 Along the Top
 위쪽 가장자리에
 
+Along the top of the window
+창 위쪽 가장자리에
+
 Already saved as “{}”.
 이미 ‘{}’(으)로 저장되어 있습니다.
 
@@ -1102,8 +1114,14 @@ Always Where It Is
 Always a palm when as large as
 항상 손바닥으로 볼 최소 크기
 
+Always dark
+항상 어둡게
+
 Always float the application, or not
 응용 프로그램의 창을 항상 플로팅으로 전환 또는 해제
+
+Always light
+항상 밝게
 
 Always on Top
 항상 위
@@ -1394,6 +1412,9 @@ Ask for Full Access at Start
 시작할 때 전체 접근 권한 요청
 
 Ask for sudo Passwords in a Window
+창에서 sudo 암호 묻기
+
+Ask for sudo’s password in a window
 창에서 sudo 암호 묻기
 
 Ask the assistant
@@ -1788,6 +1809,9 @@ Best time for a run tomorrow?
 
 Bigger
 더 크게
+
+Bigger Text
+텍스트 크게
 
 Bigger text
 텍스트 크게
@@ -3292,6 +3316,9 @@ Date
 Date & Time
 날짜 및 시간
 
+Date & Time Preferences…
+날짜 및 시간 환경설정…
+
 Dates, times and numbers follow this computer’s region for now (its LANG). Date & Time sets the clock’s 12 or 24 hours.
 현재 날짜, 시간, 숫자는 컴퓨터의 지역 설정(LANG)을 따릅니다. 12시간제와 24시간제는 ‘날짜 및 시간’에서 선택하세요.
 
@@ -3330,6 +3357,9 @@ Default Apps
 
 Default Message ({})
 기본 메시지 ({})
+
+Default Text Size
+기본 텍스트 크기
 
 Default mode:
 기본 모드:
@@ -3783,6 +3813,9 @@ Down
 
 Down (received)
 다운로드 (수신)
+
+Down its side
+측면을 따라
 
 Down the Side
 측면을 따라
@@ -4771,6 +4804,9 @@ For ever
 For finding out why
 원인을 알아보기 위해
 
+For one agent, turn it on in Olo Rex Client’s Agents menu, or in a pane’s, a tab’s or an Activity row’s menu.
+에이전트 하나만이라면 Olo Rex Client의 에이전트 메뉴나 패널, 탭, 활동 행의 메뉴에서 켜세요.
+
 For one agent, turn it on in the Agents menu, or in a pane’s, a tab’s or an Activity row’s menu.
 에이전트 하나만이라면 에이전트 메뉴나 패널, 탭, 활동 행의 메뉴에서 켜세요.
 
@@ -5548,6 +5584,9 @@ In an Hour
 In an agent’s tab:
 에이전트 탭에서:
 
+In dark:
+어두운 모드:
+
 In every mode, from the next restart.
 모든 모드에서, 다음 재시동부터.
 
@@ -5563,8 +5602,14 @@ In every mode. Restart the computer to turn it on.
 In its own way
 자체 방식으로
 
+In light:
+밝은 모드:
+
 In place of the blue dot of its notifications, for as long as the app says something is unread or waiting in it.
 앱에 읽지 않았거나 대기 중인 항목이 있다고 표시하는 동안에는 파란 알림 점 대신 표시합니다.
+
+In points. Bigger Text and Smaller Text, in the View menu, change it too.
+포인트 단위입니다. 보기 메뉴의 텍스트 크게와 텍스트 작게로도 바뀝니다.
 
 In step
 동기화됨
@@ -6414,6 +6459,9 @@ Light freezing rain
 
 Light ice pellets
 약한 얼음싸라기
+
+Light or dark, as the desktop is
+데스크톱에 맞춰 밝게 또는 어둡게
 
 Light rain
 약한 비
@@ -8218,6 +8266,9 @@ Nothing was synced to {}.
 Notification
 알림
 
+Notification Preferences…
+알림 환경설정…
+
 Notification Settings…
 알림 설정…
 
@@ -8346,6 +8397,9 @@ Olo 연동
 
 Olo Rex Client
 Olo Rex Client
+
+Olo Rex Client Preferences…
+Olo Rex Client 환경설정…
 
 Olo Rex Client Settings…
 Olo Rex Client 설정…
@@ -8908,6 +8962,9 @@ Page {} of {}
 Pair
 페어링
 
+Pair a Receiver…
+수신기 페어링…
+
 Paired
 페어링됨
 
@@ -9217,6 +9274,9 @@ Personalized Volume
 Phone
 전화
 
+Phone Preferences…
+전화 환경설정…
+
 Phone Settings…
 전화 설정…
 
@@ -9399,6 +9459,9 @@ Preemption
 
 Preferences
 환경설정
+
+Preferences…
+환경설정…
 
 Presence
 재실 감지
@@ -11374,6 +11437,9 @@ Small: one line. Medium and Large: all it shows, Large's sky bigger.
 Smaller
 더 작게
 
+Smaller Text
+텍스트 작게
+
 Smaller text
 텍스트 작게
 
@@ -11451,6 +11517,9 @@ Sort By
 
 Sound
 소리
+
+Sound Preferences…
+사운드 환경설정…
 
 Sound Settings…
 사운드 설정…
@@ -15463,6 +15532,9 @@ ssh://you@host 또는 host.ts.net
 sudo needs your password to run this{}:
 sudo에서 다음 작업{}을 실행하려면 암호가 필요합니다:
 
+sudo typed at a shell asks in a window of Olo’s, where Touch ID and a security key answer too. A command with no terminal, as an agent’s, always asks there.
+셸에서 sudo를 입력하면 Olo의 창에서 암호를 묻고, Touch ID와 보안 키로도 답할 수 있습니다. 에이전트의 명령처럼 터미널이 없는 명령은 항상 그 창에서 묻습니다.
+
 tags
 태그
 
@@ -15934,6 +16006,9 @@ other: {n}개는 이미 있었습니다.
 {} (AV1 and VP9)
 {} (AV1 및 VP9)
 
+{} (as it comes)
+{}(기본)
+
 {} (every video)
 {} (모든 동영상)
 
@@ -15999,6 +16074,9 @@ other: {n}개는 이미 있었습니다.
 
 {} Preferences
 {} 환경설정
+
+{} Preferences…
+{} 환경설정…
 
 {} Replace with the version backed up {}, or keep both (the restored one named with its time)?
 {} {}에 백업한 버전으로 교체할까요, 아니면 둘 다 보관할까요? 둘 다 보관하면 복원한 파일 이름에 시각을 붙입니다.

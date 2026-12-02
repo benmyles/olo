@@ -26,7 +26,7 @@ enum Msg {
 
 fn file() -> Menu {
     Menu::new("File")
-        .app_items(&["sound", "notifications"])
+        .app_items(Some("sound"))
         .item("New", "new")
         .key("n")
         .item("Open…", "open")

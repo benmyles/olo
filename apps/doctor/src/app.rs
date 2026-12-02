@@ -616,7 +616,7 @@ impl Doctor {
     fn menus(&self) -> Vec<Menu> {
         vec![
             // (What it checks most: the power modes and the scheduler.)
-            Menu::new("File").app_items(&["performance", "power"]).item("Check Again", "check").key("r").enabled(!self.scanning).close_quit(),
+            Menu::new("File").app_items(Some("doctor")).item("Check Again", "check").key("r").enabled(!self.scanning).close_quit(),
             // The button's command ("Fix 10 and Apply 3", ⇧⌘F), and
             // Choose All (⌘A), Problems, Suggestions, Recommendations,
             // None.

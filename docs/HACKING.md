@@ -1932,8 +1932,10 @@ Wherever something can go to a television, its menu has it (Ben,
 clicking the window title / deskbar row / workspace etc."): Play On ▸
 where a film is at hand, Show on AirPlay ▸ where a window or a screen
 is. `Menu::airplay(title, paired, prefix)` builds it: each AirPlay
-receiver paired with, by name, then AirPlay Settings… (Preferences ▸
-AirPlay, to pair with another), with a greyed "No Receivers Paired"
+receiver paired with, by name, then Pair a Receiver… (Preferences ▸
+AirPlay; said as what one goes there to do, where it said "AirPlay
+Settings…": a bar's one way to settings is its Preferences…), with a
+greyed "No Receivers Paired"
 above it when there are none. `olo_kit::airplay::paired()` is the list
 to give it, read once and then followed (inotify), so a menu built
 each time a window draws costs nothing more and a pairing made in
@@ -4148,28 +4150,46 @@ it.
   or a file's), from the bitmap made for the device size it's shown at,
   a texture pixel to a device pixel; decoded once, on a worker, the
   windows drawn again as each arrives.
-- `app_menu`: every app's menus the same (the Olo Book, "Menus"; Ben,
-  2026-11-13: "if there is one or more recommended settings apps/panels
-  that are related then those should also be launchable from that
-  app's menus. also standardize the olo apps menus"). The first menu
-  starts with `Menu::app_items(&[panels])`: About *App* (`about-app`:
+- `app_menu`: every app's menus the same (the Olo Book, "Menus"), and
+  **one place for an app's settings** (Ben, 2026-12-01: "the only place
+  to open settings/preferences is by going to the "Olo Rex Client >
+  Preferences..." and that should open the same Olo Rex Client
+  preferences you get to in the deskbar and then everything should be in
+  there … and then also unify/standardize on this pattern across ALL olo
+  apps -- "<app name> > Preferences..." … and the universal default
+  shortcut should be cmd+, to open it from in an app"). The first menu
+  starts with `Menu::app_items(Some("PANE"))`: About *App* (`about-app`:
   an alert of the app's icon, its name from `olo_xdg::apps::OUR_APPS`,
   Olo's version, and About Olo Desktop…, Preferences' About) and a
-  separator, then a "*Panel* Settings…" item for each panel
-  (`pref:PANEL` or `pref:PANEL/TAB`: `olo-preferences PANEL --tab TAB`,
-  `app_menu::open_settings`; Deskbar's items use the same commands and
-  labels, `settings_label`), the first of them ⌘, (`app-settings:PANEL`,
-  `app_menu::settings_command`: `app_keys`' `app.settings`, every app's,
-  as a Mac's Settings… is; it opens that window's own first panel, so
-  two windows of an app with different menus each open their own: the
-  bare command, an agent's or a profile's own key for it (F6, with no
-  ⌃: `keys::opens_settings` matches the binding as it is), is read
-  against the asking window's bar first (`app_menu::settings_now`): a
-  window with a bar opens its first enabled settings item's panel, or
-  none (a dimmed Settings…, or a bar with none, opens nothing), and only
-  a window with no bar opens the one its app's last bar named, or none;
-  only an enabled item is ever left for that (`first_settings`,
-  `note_bar`)),
+  separator, then **Preferences…** (⌘,; `app-settings:PANE`,
+  `app_menu::settings_command`: `olo-preferences PANE`), which opens the
+  app's pane in Preferences, the same window Deskbar's Preferences ▸
+  Applications and the palette open, with everything of the app's in
+  it ("Preferences: panels and the apps' panes", below). `PANE` is the
+  app's pane, or the desktop's panel that holds its settings (Activity
+  Monitor's is Performance, To-Do's Notifications, DiskBackup's Backup);
+  `app_items(None)` is an app with nothing to set (Logs, DiskUsage,
+  DriveSetup, kache, Speed Test, Software Update): no item. It was a
+  "*Panel* Settings…" item for each related panel (Ben, 2026-11-13), so
+  an app had two or three ways in and none had all of it, and Olo Rex
+  Client and Terminal had a Settings menu and a window of their own
+  besides. The key is `app_keys`' `app.settings`, every app's: the bare
+  command, an agent's or a profile's own key for it (F6, with no ⌃:
+  `keys::opens_settings` matches the binding as it is), is read against
+  the asking window's bar first (`app_menu::settings_now`): a window
+  with a bar opens its Preferences…' pane, or none (a dimmed one, or a
+  bar with none, opens nothing), and only a window with no bar opens the
+  one its app's last bar named, or none; only an enabled item is ever
+  left for that (`first_settings`, `note_bar`).
+  A menu that is not a bar's (Deskbar's tray menus, a widget's) names a
+  panel with `Menu::settings_item("sound", "pref:sound")`: "Sound
+  Preferences…" (`settings_label`: the panel's name in the singular,
+  whole in the catalog where a language has it, else "{} Preferences…";
+  `pref:PANEL` or `pref:PANEL/TAB` is `olo-preferences PANEL --tab TAB`,
+  `app_menu::open_settings`). Nothing says "Settings…" any more: a
+  button in a window that leads to a panel says "*Panel* Preferences…"
+  too, and an item that leads there to do one thing says the thing
+  (Pair a Receiver…, Connect GitHub for Pull Requests…).
   then Keyboard Shortcuts… (`keyboard-shortcuts`: `olo-palette
   --shortcuts`, the sheet of the front app's keys then the desktop's,
   showing the profile's keys for it; its "…" as it opens a window), and
@@ -4179,13 +4199,7 @@ it.
   `close_quit()` (Close ⌘W, Quit ⌘Q) or, for a window of a program
   that keeps running, `close_item()`. `MenuBar` and agents' `invoke`
   run these three kinds of command themselves (`app_menu::run`) before
-  the app's `command`. Each app's settings: Activity Monitor
-  Performance; Doctor Performance, Power; DiskBackup Backup; Logs,
-  DiskUsage, DriveSetup none; Notifications' History Notifications;
-  Passwords Security ▸ Passwords; Token Pool AI, Deskbar; Agent Screens
-  AirPlay, Terminal; StyledEdit Appearance, Default Apps; Telegram
-  Integrations, Notifications; Terminal Terminal, Integrations; Tracker
-  Tracker, Default Apps; Viewer Default Apps, AirPlay.
+  the app's `command`.
   `app_menu::review(menus)` is what the window review
   (`review::review_window`, so `tsession review`, the live and the
   built-in layout lint) finds wrong with a bar, as errors of kind
@@ -4193,8 +4207,10 @@ it.
   (`STANDARD`: new, open, save, save-as, close, quit in the first
   menu; undo, redo, cut, copy, paste, select-all, find, find-again,
   find-previous, find-selection in Edit; zoom-in, zoom-out in View)
-  in another menu or called otherwise ("Find…", "Find Again"), a
-  settings item outside the first menu or not "… Settings…", two
+  in another menu or called otherwise ("Find…", "Find Again"), a way
+  to settings that isn't the first menu's Preferences… (a `pref:` item
+  in a bar, an item called "Settings…", "… Settings…" or
+  "… Preferences…", a menu titled Settings, Preferences or Options), two
   enabled items with the same keys. What a command is called is read in
   the English the app wrote (`Action::english`: kept by `Menu::item`, or
   said with `Menu::english` for an item whose label was made in the
@@ -7838,7 +7854,10 @@ twice that empty under its tallest (`Lint::keeps_room(points, why)`
 allows room for a state the lint doesn't draw: Telegram's QR sign-in, a
 finger being enrolled). Each tab is held against the window as tall as
 it is with that tab showing: one that fits what it shows (DiskBackup's)
-is as tall as each tab needs, and a finding names its tab.
+is as tall as each tab needs, and a finding names its tab. A window
+that is to stay as tall as it opens whatever it shows
+(`Lint::keeps_size(why)`: a pane of Preferences', one size for all its
+sections) is found when it grows for a page.
 A control never shrinks below its height in a squeezed column, and a
 Preferences panel's body never below its content, so too little room
 shows as overflow the check can measure. `Lint::window(options, build)`
@@ -7881,7 +7900,11 @@ views reviewed at 1, 1.5 and 2×, light and dark, through its socket:
 the same checks on the real app. Errors fail it; `--review` lists the
 review findings too. Release builds (`cargo build --release
 --workspace` first). Preferences' panels run one by one
-(`prefs:touchpad`).
+(`prefs:touchpad`), and so does each section of each app's pane
+(`prefs:rex`, its first; `prefs:rex:appearance`: `PANES` there, which a
+test of Preferences' holds to `Panel::sections`, since a sidebar's rows
+aren't tabs the lint clicks and a pane it didn't name was never looked
+at live).
 
 **Formatting**: the whole workspace is rustfmt's, each file by the
 `rustfmt.toml` nearest it: Olo's own at the root (lines up to 200 wide,
@@ -7938,7 +7961,19 @@ build, is the longest of each. A layout problem
 found by looking that the lint missed is a missing check: add it, and
 show it fires on the old layout.
 
-`tools/hooks/ui-lint` runs every `ui_lint` test (via `jato test`, falling back to `cargo ui-lint` when `jato` is absent): the kit's own (a form of its
+`tools/hooks/ui-lint` runs every `ui_lint` test (via `jato test`,
+falling back to `cargo` when `jato` is absent), the ones marked live too
+(`-- --include-ignored`, the end of the `ui-lint` alias: Preferences'
+are `#[ignore = "live: rendering, headless windows"]`, out of the
+package's default run, and this is the run that is for them. From the
+day they were marked, 2026-11-30, until 2026-12-02 the alias ran them
+as "10 ignored": no commit between was linted for a panel of
+Preferences, the settings index wasn't checked, and Notifications grew
+taller than the smallest screen unseen. When a lint run's last lines say
+tests were ignored, it didn't run them). An argument of cargo's
+(`--no-fail-fast`) goes through the script, which puts it before the
+alias's `--`; what follows a `--` of your own goes to the test binaries.
+It draws the kit's own (a form of its
 widgets is clean; controls put over each other are found) and every
 Preferences panel at its size with made-up long display names and the
 panels' test data (no app_server, no devices: their links answer with
@@ -8006,15 +8041,110 @@ Small, focused commits with a descriptive message ending in the
 ## Preferences (apps/preferences)
 
 One process, one small fixed-size window per panel, as BeOS had a
-preference app per area, titled with its name; a panel named as an app
-("Rex", "Terminal", "Tracker", "Deskbar", "Phone", "Notifications") is
-titled "Rex Preferences" (`Panel::window_title`), as BeOS's Tracker
-Preferences was: two yellow tabs that said "Rex", the app's and its
-panel's, couldn't be told apart. `olo-preferences <panel>` opens or brings
-forward a panel (Deskbar's Preferences menu does this); with no argument a
-launcher lists them. The panel list Deskbar shows is
-`olo_xdg::apps::PREFERENCE_PANELS`; a unit test keeps it in step with
-`panel::Panel`.
+preference app per area, titled with its name; an app's own is titled
+"Terminal Preferences" (`Panel::window_title`; Deskbar's, Phone's and
+Notifications' too), as BeOS's Tracker Preferences was: two yellow tabs
+that said "Rex", the app's and its panel's, couldn't be told apart.
+`olo-preferences <panel>` opens or brings forward a panel (Deskbar's
+Preferences menu does this); with no argument a launcher lists them.
+
+**Panels and the apps' panes.** There are two lists, both in
+`olo_xdg::apps` (a unit test keeps them in step with `panel::Panel`):
+the desktop's panels (`PREFERENCE_PANELS`, `Panel::ALL`: Sound, Display,
+Network…) and the apps' panes (`APP_PANES`, `Panel::APPS`: Agent
+Screens, Calendar, Mail, Olo Doctor, Olo Rex Client, Passwords,
+StyledEdit, Telegram, Terminal, Token Pool, Tracker, Viewer, Weather).
+The launcher shows the panels, then the panes under an "Applications"
+heading; Deskbar's Preferences menu the panels, then Applications ▸
+(the panes of the apps that are installed); the palette finds both.
+**An app's pane is the one place for its settings** (Ben, 2026-12-01),
+and what its own Preferences… opens (`Menu::app_items`, ⌘,). No app has
+a settings menu, window or second item of its own.
+
+A pane has **sections down its left** (`Panel::sections`: the kit's
+`Sidebar`, 176 points, `panel::SIDEBAR`) and the chosen section's page
+beside them, with Defaults and Revert for that page alone (`Page::reset`
+puts back what the page in sight shows and nothing of another
+section's). A section is a `panel::Page`: the app's own (`Page::Rex`,
+`Page::Terminal`, `Page::Tracker`), or one the desktop has too, shown
+there as it is in its own panel: a whole panel (`Page::Whole`: Default
+Apps in Tracker's, Viewer's and StyledEdit's panes; AirPlay in
+Viewer's), some of Integrations' accounts (`Page::Accounts`: Mail's
+Google and Fastmail, Terminal's GitHub; one account alone has no tab
+over it), some of AI's boxes (`Page::Ai`: Weather's, Calendar's and
+Mail's assistant), Security's Passwords tab (`Page::Passwords`). The
+same setting in two places is one setting: nothing is copied. The app's
+own sections come first. A pane of one section has no sidebar
+(Passwords, Weather). The sections now:
+
+| Pane | Sections |
+| --- | --- |
+| Olo Rex Client | General (notifications, typing on hosts), Appearance (text size, colours, tabs), Agents (Keep It Going), Hosts (each host and what it may do here) |
+| Terminal | General (worktrees, sudo's window, command suggestions), Appearance, Coding Agents, GitHub |
+| Tracker | Windows, Default Apps |
+| Mail, Calendar | Accounts, Assistant |
+| Telegram | Account, Notifications |
+| Viewer | Default Apps, AirPlay |
+| StyledEdit | Default Apps, Appearance |
+| Olo Doctor | Performance, Power |
+| Token Pool | AI, Deskbar |
+| Agent Screens | History, Coding Agents, AirPlay |
+| Passwords, Weather | one page |
+
+An app whose settings are all one of the desktop's panels has no pane:
+its Preferences… opens that panel (Activity Monitor's Performance,
+To-Do's Notifications, DiskBackup's Backup, Phone's and Notifications'
+own; `Panel::from_arg` reads the app's name as the panel).
+
+**A pane is one size** (`Panel::design`): its sidebar, and beside it
+room for the widest and for the tallest of its sections' pages
+(`Page::size`, what each needs by itself), whichever shows, so nothing
+moves when another section is chosen, least of all the sidebar under
+the pointer that chose it. (Each page at its own size was tried first:
+Mail's window went from 1076 points across to 696 and back, and
+Terminal's to 1076 for GitHub's one box: the pictures, 2026-12-02.) A
+short page has room under it. It is one size only while each page's
+size says what the page needs: a window that follows what it shows
+grows for a page that needs more than it said, and shrinks again at the
+next (Default Apps said 662 points and needed 666, Deskbar 470 and
+642, Performance 560 and its Disks tab 662: the same pictures). The
+layout lint holds every section of every pane to it
+(`Lint::keeps_size`: "it grew to 665.0 pt tall for what it shows, from
+the 662 it is to keep: open it 666 tall"), which nothing else there
+could see, since a window that grows always fits. No panel
+or pane is wider than the smallest screen has room for beside Deskbar,
+1094 points (`olo_kit::screen_room_across`; a unit test holds every one
+to it), which is why Token Pool's pane has AI's boxes in two columns
+(`Page::Ai(ai::SPENT)`, `ai::ui_of`: what Olo does with a model beside
+the apps' assistants) where the panel has three, and why the panel
+itself is 1092 across (at 1100 it scrolled across there). The pool's
+page has what its accounts are spent on and not Agent Screens' history,
+which spends nothing: with all eight boxes it was taller than that
+screen has room for (736 points), however they were divided. A page of
+one of AI's boxes alone names it for what it is in the app's pane
+("Assistant", "History"), not for the app. A page's button that leads
+to another panel shows that panel's section where the pane has it
+(`PanelView::show_panel`: Performance's Open Power, in Olo Doctor's
+pane, which has Power beside it), and opens the panel's own window
+anywhere else. What a section keeps (a
+tab, a row chosen, what its worker read) is put by while another shows
+(`PanelView::kept`, by the page's panel) and is there when it is come
+back to. `olo-preferences rex --tab Agents` opens a pane on a
+section (`Panel::section_called`; `--tab host:ID` is Olo Rex Client's
+Hosts at that host, `rex::show`), which is how a setting found in the
+palette is shown, and an upgrade in place brings each pane back on the
+section it showed (`Kept`, `restored`: the forms older builds wrote are
+still read). The layout lint draws every section of every pane
+(`PanelView::at`), and the settings index has an app's own sections,
+each as a tab of its name; a page the desktop has too is indexed under
+its panel, once.
+
+To add a setting to an app: put it on a page of its pane (a new
+section when it is another subject), keep it in the desktop's settings
+(`olo_protocol::Settings`), and have the app follow it
+(`olo_kit_base::settings::watch`): never a menu or a window in the app.
+What a window shows or hides (a sidebar, pane headers, the text bigger
+for now) is the app's View menu's, not a setting.
 
 On olo-kit. `Prefs` (main.rs) keeps the settings, app_server's
 displays and power state, the undo history and the windows, behind a
@@ -8399,6 +8529,11 @@ lint at a time).
   watcher thread reloads it, and the apps from the history, when either
   changes; edits save on a thread (echoes of older files are ignored for
   a moment after an edit). Times follow the clock's 12/24-hour choice.
+  In two columns: how notifications behave (Do Not Disturb, Banners,
+  History), and where they show (Deskbar, Unread Dots, each app's in a
+  list that takes what is spare to the left column's foot, and shrinks
+  and scrolls where the apps are many). In one column it was 802 points
+  tall, more than the smallest screen has.
   Its History box: "Fade notifications away over" a `MenuField` of
   durations (15 minutes to a week, and whatever the file says if it's
   none of them), a strip painting the fade from Now to gone (dimmed,
@@ -9150,7 +9285,7 @@ moved as the dot came and went), in the look's `Palette::unread`; the
 dot is an element of its own drawn over the tab (`dot_elements`: a disc
 made once for its device size, one texture pixel to a device pixel),
 so it fades without the tab drawn again: once read it eases out over
-the person's fade (`desktop::unread_fade`, 5 s unless they say;
+the person's fade (`desktop::unread_fade`, 1 s unless they say;
 app_server keeps drawing only while one fades, `keeps_awake`), then the
 tab shrinks back. **The fade is theirs to set** (Ben, 2026-12-01: "a
 setting where we can customize whether we want the red dots for unread
@@ -9159,7 +9294,10 @@ customized"): Preferences ▸ Notifications ▸ Unread Dots, "Fade out once
 looked at, over" and its seconds (`Settings::unread_dot_fades`,
 `unread_dot_fade_seconds`, 1 to 120; `Settings::unread_dot_fade()` is
 the time, zero with fading off, when a dot goes the moment it is looked
-at). app_server takes it as the settings come (`set_unread_fade`, in
+at). It comes as one second (Ben, 2026-12-02: "change the default fade
+out time for the red dots to 1s"; five for its first day, which settings
+saved that day still held: `Settings::migrate` takes that five for the
+one, once, `unread_dot_fade_read`, so five chosen since stays). app_server takes it as the settings come (`set_unread_fade`, in
 `Desktop::apply_settings` and at its start) and every kit program as it
 follows the desktop's look (`widgets::strip::set_dot_fade`, in
 `theme::look`), so a window's tab and a tab inside it fade alike. `clear_on_focus`: app_server
@@ -16279,11 +16417,12 @@ that other programs take it as they next start: `LANGUAGE` (gettext's,
 `locale::give` hands every program Olo starts, over what the starter
 had. Formats (dates, numbers) follow the system's region for now.
 
-**An app's first menu** (`app_menu`): About and each "… Settings…" item
-are in the person's language: "About {}" with the app's name as its
-catalog has it, and a settings item the whole item where a catalog has
-one ("Toneinstellungen …") else "{} Settings…" with the panel's name
-translated (`settings_label`); each keeps its English for the menus'
+**An app's first menu** (`app_menu`): About and Preferences… are in the
+person's language: "About {}" with the app's name as its catalog has
+it; and a panel's item in a menu that is no bar's (Deskbar's) is the
+whole item where a catalog has one ("Toneinstellungen …") else
+"{} Preferences…" with the panel's name translated (`settings_label`);
+each keeps its English for the menus'
 check (`Menu::english`; `Menu::settings_item` for one anywhere else, as
 Deskbar's are). Made with `format!` and handed on, they had never been
 looked up: English in every language until 2026-11-24 (`words::of`
@@ -20530,8 +20669,9 @@ groups (Group: their order and groups put back, by each tab's shell), a
 tab moved into a window of its own (torn off, or Move Tab to New Window;
 Undo puts it back where it was, in its group, from wherever it went,
 its window going if that was its last tab; Redo moves it out again), a
-tab closed, and Terminal's settings (Text Size, a run of Bigger one
-step; Colors; Tabs; sudo Passwords in a Window). A closed tab's process
+tab closed, and Terminal's look changed from its own windows (Text
+Size, a run of Bigger one step; where the tabs are, from the strip's
+menu; a change made in its pane is Preferences' to undo). A closed tab's process
 can't come back: Undo opens a new shell in its folder, where it was, in
 its group, and says so in its name (Undo Close Tab (as a New Shell));
 Redo closes that one again, asking first as any close does if something
@@ -20747,11 +20887,32 @@ Terminal does), a new window if there is none. **Open in Tracker** (in
 the tab's context menu, the terminal's and Terminal ▸) shows the tab's
 working folder (its foreground program's, else the shell's, read from
 `/proc/PID/cwd`) in Tracker. `save_state` keeps each window's tabs in order and
-which one shows. Settings ▸ Tabs puts the strip **Along the Top** (the
-default) or **Down the Side** (the strip's `.side()`; also the last item
-of a tab's context menu), in `terminal.json` as `side_tabs`, with the
-column's width (drag its edge) as `side_width`; switching keeps every
-window its size and gives the grid the difference.
+which one shows. Its pane's Appearance (Terminal ▸ Preferences…) puts
+the strip **Along the top of the window** (the default) or **Down its
+side** (the strip's `.side()`; also the last item of a tab's context
+menu), with the column's width (drag its edge) in `terminal.json` as
+`side_width`; switching keeps every window its size and gives the grid
+the difference.
+
+**Its settings are its pane's** (Preferences ▸ Terminal: General,
+Appearance, Coding Agents, GitHub; "Preferences: panels and the apps'
+panes"). The look (the text's size, light or dark, each mode's colours,
+where the tabs are: `olo_protocol::TermLook`, `settings.terminal.look`)
+and sudo's window (`sudo_window`) were a Settings menu and
+`terminal.json` until 2026-12-01. Terminal follows the desktop's
+settings for them (`LookSaid`, `Terminal::follow_look`), keeps its
+file's copy so it starts with them, and carried what the file had there
+once (`carried_look`, where the desktop's still said what they come
+with). View ▸ Bigger Text, Smaller Text and Default Text Size (their
+keys as before), the strip's menu and Undo change the look from
+Terminal itself: in force at once, and written to the desktop's
+settings 0.3 s after the last of a run (`keep_look`, `LOOK_SETTLES`: a
+write a press is a thread each, and one that arrived late put an
+earlier size back), what the settings say meanwhile not taken for a
+change. View ▸ Window Size is this window's columns and rows. The
+commands the menu had (`scheme-dark`, `colors-light:ID`, `tabs-side`,
+`sudo-window`, `size-14`) still run, for a key of the person's and for
+agents.
 
 **Links** (`src/links.rs`). ⌘ held over a URL or a file's path
 underlines it and ⌘-click opens it (the profile's command key: the
@@ -21581,8 +21742,9 @@ password wins holds the sensor until pam_fprintd gives up (30 s). A
 finger in that time only validates sudo's credential again. Cancel, Escape or the close box say no (exit 1, "sudo:
 not run: cancelled in Terminal's password window"). Then the command runs on the credential sudo just
 cached: the terminal's, or with no terminal its parent's (olo-sudo stays
-the parent). Settings ▸ Ask for sudo Passwords in a Window
-(`sudo_window`, on) covers sudo typed at a prompt; with it off those ask
+the parent). Preferences ▸ Terminal ▸ General ▸ Ask for sudo’s password
+in a window (`settings.terminal.sudo_window`, on) covers sudo typed at
+a prompt; with it off those ask
 on the terminal as ever, but a command with no terminal still gets the
 window. `-n` (never ask: how agents run sudo so as never to wait) is let
 in while Deskbar approves without asking (`Ask::Begin { quiet }`:
@@ -31488,45 +31650,58 @@ palettes and an importer of theme files), and with "Auto Approve" and
   way the desktop's settings aren't followed (`shared::settled`: they
   would say the carried hosts are gone, and Rex would drop connections
   it had just made), five seconds at most.
-- *What Rex does* is the desktop's too, as Terminal's is in
-  Preferences ▸ Terminal: Preferences ▸ Rex is in two tabs (Ben,
-  2026-11-24: "all the different rex prefs and settings and stuff has
-  got really confusing and disorganized"): **General**, the
-  notifications and typing on hosts (what Keep It Going says was here
-  until 2026-12-01: it is Olo Rex Client's own Agents ▸ Settings… now,
-  with the rest of its rule, below) (Show typing immediately,
-  `show_typing_at_once`; Olo's typing helper, `typing_helper`), each
-  found there alone (Rex's Settings menu had the two typing items too);
-  **Hosts**, the list and each one's permissions, the tab theirs alone
-  (no box of its own), the list as tall as the tab. What Rex's own file
-  had of the three is carried there once (where the desktop's still say
-  what they come with, `carried_typing_to_preferences`), then followed
-  (`RexHub::follow_shared`). A Host window's Permissions… and Hosts ▸
-  This Host's Permissions… open the pane on Hosts at that host
-  (`olo-preferences rex --tab host:ID`, `rex::show_tab`); the pane keeps
-  its tab and host over a reload. Its Defaults puts back what General
-  shows and is off on Hosts: it copied the whole of `settings.rex` and
-  emptied the person's hosts and repositories (Opus's review); Revert
-  puts the hosts back as the pane opened with them, never what Rex's
-  Account window sets (`Panel::reset`'s `to_defaults`).
-- *A window's quick choices* are Rex's own file (settings.rs) and its
-  menus, as Terminal's: Settings ▸ Text Size, Colors (Match Appearance,
-  Always Light, Always Dark; for each mode the look's own colours,
-  followed as Preferences ▸ Themes changes, or any of Olo's themes',
-  which stays: the same lists as Terminal's menu), Tabs (Along the Top,
-  Down the Side); View ▸ Show Sidebar, Show Pane Headers, Sessions or
-  Activity, Include Idle Panes in Activity.
-- *The menus* say what each item acts on, largest first: Rex (the app:
-  About, its settings, windows and sessions), Edit, View (how the
-  window looks), Hosts (Add Host…, Hosts and Ports…; the pane's host:
-  Manage Host…, Set Up This Host's Account…, This Host's Permissions…;
-  its Rex server and Reload Server Configuration; this computer's
-  Remote Access… and Diagnostics…), Tabs, Pane (the pane in front, and
-  the files of its folder: Quick Look, Browse Folders…, Go to Folder…,
-  Show in Tracker), Agents (the agents in the panes), Settings (Text
-  Size, Colors, Tabs, as Terminal's). The host items were in the first
-  menu, the account in Agents, the files in View, the typing items in
-  Settings.
+- *What Rex does, and how its windows look,* is the desktop's too, in
+  one place: its pane in Preferences, which Olo Rex Client ▸
+  Preferences… (⌘,) opens (Ben, 2026-11-24: "all the different rex prefs
+  and settings and stuff has got really confusing and disorganized";
+  2026-12-01: "the only place to open settings/preferences is by going
+  to the "Olo Rex Client > Preferences..."… everything should be in
+  there organized with a left sidebar"). Four sections
+  (`preferences/src/rex.rs`, `rex::Page`): **General**, the
+  notifications and typing on hosts (Show typing immediately,
+  `show_typing_at_once`; Olo's typing helper, `typing_helper`);
+  **Appearance**, the terminals' text size, light or dark, each mode's
+  colours, and where a window's tabs are (`RexSettings::look`, an
+  `olo_protocol::TermLook`; the page is Terminal's too,
+  `preferences/src/term_look.rs`); **Agents**, Keep It Going (below);
+  **Hosts**, the list and each one's permissions. A Host window's
+  Permissions… opens the pane on Hosts at that host (`olo-preferences
+  rex --tab host:ID`, `rex::show`; the command `host.permissions` does
+  it for the pane in front, for a key or an agent); the pane keeps its
+  section and host over a reload. Defaults and Revert are the section's
+  in sight (`rex::reset`): Defaults is off on Hosts, where it had copied
+  the whole of `settings.rex` and emptied the person's hosts and
+  repositories (Opus's review); Revert puts the hosts back as the pane
+  opened with them, never what Rex's Account window sets.
+  What Rex's own file had of typing and of the look is carried there
+  once (where the desktop's still say what they come with:
+  `carried_typing_to_preferences`, `carried_look_to_preferences`), then
+  followed (`RexHub::follow_shared`, `follow_look`; `shared::look_of`
+  and `take_look` are the two ways between the app's own `Settings` and
+  a `TermLook`), the file keeping a copy so the app starts with them.
+- *What a window shows* is Rex's own file (settings.rs) and its View
+  menu: Show Sidebar, Show Pane Headers, Sessions or Activity, Show Idle
+  Panes in Activity; and Bigger Text, Smaller Text, Default Text Size,
+  which change the size the pane's Appearance has (`RexHub::change_look`:
+  in force at once, written to the desktop's settings 0.3 s after the
+  last of a run, `keep_look`, `LOOK_SETTLES`, what the settings say
+  meanwhile not taken for a change of it). The commands the Settings
+  menu had (`tabs.side`, `scheme.dark`, `colors.light:ID`) still run
+  through the same place, for a key of the person's and for agents.
+- *The menus* say what each item acts on, largest first: Olo Rex Client
+  (the app: About, Preferences…, windows and sessions), Edit, View
+  (what the window shows), Hosts (Add Host…, Hosts and Ports…; the
+  pane's host: Manage Host…, Move to Another Host…, Set Up This Host's
+  Account…; its Rex server and Reload Server Configuration; this
+  computer's Remote Access… and Diagnostics…), Tabs, Pane (the pane in
+  front, and the files of its folder: Quick Look, Open in Tracker),
+  Agents (the agents in the panes). There is no Settings menu and no
+  settings window of the app's own: the menu of text size, colours and
+  tabs, Agents ▸ Settings… and Hosts ▸ This Host's Permissions… went
+  when every app's settings came to one place (2026-12-01). What stays
+  in Hosts are tools on live things, not settings: a host's window, its
+  account, its server, the ports forwarded, remote access to this
+  computer's server.
 - *The cursor is steady*, as Terminal's: where a program asked for a
   blinking one the window drew twice a second for as long as nothing
   happened (measured: 2.0 frames a second at rest, now 0).
@@ -31589,22 +31764,23 @@ them the profile's keys): the clipboard; its text; the pane; closing
 it, alone and last. Keep It Going and Auto Approve are there for a
 pane an agent runs in.
 
-**Keep It Going's rule and its settings (Agents ▸ Settings…)** (Ben,
-2026-12-01: "enhance keep it going a bit, by adding some prefs for it:
-move the olo rex client prefs for "Keep It Going" to be in a new Agents
--> Settings..."; he had first asked for a second feature, Keep Alive,
-and saw the two "will conflict"). The window (`WinRole::AgentSettings`,
-`panels::render_agent_settings_panel`, `agent.settings`; a dialog that
-fits what it shows) has the message (with Use Default), **Send after**
-(minutes of quiet), **In a row, at most** (3), **In a session, at most**
-(25) and **On for every agent, and the agents they start**. They are the
+**Keep It Going's rule and its settings (the pane's Agents)** (Ben,
+2026-12-01: "enhance keep it going a bit, by adding some prefs for it";
+he had first asked for a second feature, Keep Alive, and saw the two
+"will conflict"). Preferences ▸ Olo Rex Client ▸ Agents
+(`preferences/src/rex.rs`, `keep_going`; a window of the app's own,
+Agents ▸ Settings…, for half a day before every app's settings came to
+one place) has the message (with Use Default), **Send after** (minutes
+of quiet), **In a row, at most** (3), **In a session, at most** (25) and
+**On for every agent, and the agents they start**. They are the
 desktop's (`RexSettings::keep_going_says`, `keep_going_after_minutes`,
 `keep_going_in_a_row`, `keep_going_a_session`, `keep_going_every_agent`;
 `REX_KEEP_GOING_*`), followed live by every Olo Rex Client
 (`hub::going`, `RexHubInner::follow_going`: each pane's timer is set
-again by them); the message typed there is in force 0.7 s after typing
-pauses and written once (`RexHub::set_going_says`, `GOING_SETTLES`:
-written at every key, each half-typed message was in force for a
+again by them); the times at once, the message once it has stood 1.5 s
+(`RexHub::follow_going`, `GOING_SETTLES`: it is typed in the pane
+letter by letter, and taken at every key each half-typed message was in
+force for a
 moment, and the writes raced). The default message is "If you have any
 remaining work please continue, otherwise stand by for further
 instructions." (settings that still hold the one before it, "Please
@@ -31701,7 +31877,7 @@ Return for the same question still asked with its yes for this once
 under the mark (any permission question, whatever its shape: Terminal's
 "Auto Approve", above; `Do::Down` first where that yes is further down,
 then Return once the mark is seen on it), or the
-message (Agents ▸ Settings…) then Return 150 ms later into the
+message (the pane's Agents) then Return 150 ms later into the
 agent's own prompt, its turn over, never into a chooser. Typing in the
 pane, or Stop in the countdown over its screen's top right, makes the
 question the person's (`Help::theirs`, kept). **Typing is keys and
@@ -32089,7 +32265,7 @@ its drawing, `HubState::host_stands` what it shows).
 - *The demo* (`OLO_REX_DEMO=1`): a host with an SSH address stands as
   one reached so, and dev-box has a little of everything; the live
   lint opens the window on it (`OLO_REX_DEMO_OPEN=app.hosts,
-  host.manage:dev-box`, and `agent.settings` for Agents ▸ Settings…;
+  host.manage:dev-box`;
   `OLO_REX_DEMO_MARKS=off` has none of the status bar's marks on, and
   `OLO_REX_DEMO_POOL=off`, `=stopped` or `=none` the demo host's Token
   Pool turned off, stopped or not there, for the jar's states),
@@ -34443,13 +34619,12 @@ over.
   program statuses anew): only the last request's answer applies, and
   events are kept to replay over it only while one is on its way.
 
-**The menu bar** is Terminal's model: Rex (the kit's `app_items` with
-its two Preferences panels; what is made new; Hosts…, Remote Access…,
-Diagnostics…; Close Window, Quit), Edit, View (its last
-group the pane's folder: Quick Look, Browse Folders…, Go to Folder…,
-and Open in Tracker for a pane of this computer), Tabs (New Tab, Close
-Tab, next, previous, and the session's tabs by name), Pane, Agents,
-Settings. Every toggle
+**The menu bar** is Terminal's model: Olo Rex Client (the kit's
+`app_items`: About, Preferences…, which opens its pane; what is made
+new; Close Window, Quit), Edit, View (what the window shows, and the
+text bigger or smaller), Hosts, Tabs (New Tab, Close Tab, next,
+previous, and the session's tabs by name), Pane (its last group the
+pane's folder: Quick Look, and Open in Tracker), Agents. Every toggle
 shows its check (the sidebar, pane headers, the sidebar's list, Zoom
 Pane, Type in All Panes, Copy Mode, Keep It Going) and every item is
 enabled only when it can act (Copy with a selection:

@@ -3310,7 +3310,7 @@ impl PoolWindow {
         // ⌘R for its own tabs and panes.)
         let own = self.of.host.is_none();
         let keyed = |menu: Menu, key: &str| if own { menu.key(key) } else { menu };
-        let pool = Menu::new("Pool").app_items(if own { &["ai", "deskbar"] } else { &[] });
+        let pool = Menu::new("Pool").app_items(own.then_some("pool"));
         let pool = keyed(pool.item("Refresh Quota", "refresh"), "r")
             .item("Reconnect Local Clients", "capture")
             .enabled(runs)

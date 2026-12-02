@@ -75,7 +75,7 @@ impl View for Controls {
 /// The window's menus.
 fn menus() -> Vec<Menu> {
     vec![
-        Menu::new("File").app_items(&[]).item("Count", "count").key("k").close_quit(),
+        Menu::new("File").app_items(None).item("Count", "count").key("k").close_quit(),
         Menu::new("Edit").item("Reset", "reset").item("Disabled", "none").enabled(false).separator().submenu(Menu::new("More").item("One", "one").item("Two", "two").checked(true)),
     ]
 }

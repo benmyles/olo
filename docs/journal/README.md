@@ -4,6 +4,50 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 (images are stored with Git LFS; run `git lfs pull` after cloning).
 `tools/journal_html.py` builds the whole of it as one page to share.
 
+## 2026-12-02
+
+### Olo Rex Client: no Settings menu; Preferences… in its first
+
+*01:57* — The bar is Olo Rex Client, Edit, View, Hosts, Tabs, Pane, Agents. Settings and Agents ▸ Settings… are gone: Olo Rex Client ▸ Preferences… (⌘,) opens the one pane that holds all of it. View keeps Bigger Text, Smaller Text and Default Text Size.
+
+![Olo Rex Client: no Settings menu; Preferences… in its first](2026-12-02/015704-olo-rex-client-no-settings-menu-preferences-in-i.png)
+
+### Token Pool Preferences ▸ AI
+
+*01:56* — What the pool's accounts are spent on, in two columns: what Olo itself does with a model, and the apps' assistants. The same settings as the desktop's AI panel.
+
+![Token Pool Preferences ▸ AI](2026-12-02/015654-token-pool-preferences-ai.png)
+
+### Notifications in two columns
+
+*01:56* — With Unread Dots the panel had come to 802 points, taller than a 1280 × 800 screen has room for (the layout lint that would have said so was skipping Preferences' panels: fixed). How notifications behave on the left; where they show on the right.
+
+![Notifications in two columns](2026-12-02/015653-notifications-in-two-columns.png)
+
+### Terminal Preferences: General, Appearance, Coding Agents, GitHub
+
+*01:56* — Terminal's Settings menu is gone: size, colours and tabs are Appearance, sudo's window is General, and GitHub's sign-in is here beside them. A pane is one size, so nothing moves when another section is chosen.
+
+![Terminal Preferences: General, Appearance, Coding Agents, GitHub](2026-12-02/015653-terminal-preferences-general-appearance-coding-a.png)
+
+### Olo Rex Client Preferences ▸ Agents: Keep It Going
+
+*01:56* — Keep It Going's message and its times, which had a window of their own under Agents ▸ Settings….
+
+![Olo Rex Client Preferences ▸ Agents: Keep It Going](2026-12-02/015652-olo-rex-client-preferences-agents-keep-it-going.png)
+
+### Olo Rex Client Preferences: General, Appearance, Agents, Hosts
+
+*01:56* — Olo Rex Client's Settings menu, Agents ▸ Settings… and its settings windows are one pane with its sections down the left. Appearance has the text size, light or dark, each mode's colours and where the tabs are; the windows follow as you choose, and View ▸ Bigger Text changes the size here too.
+
+![Olo Rex Client Preferences: General, Appearance, Agents, Hosts](2026-12-02/015651-olo-rex-client-preferences-general-appearance-ag.png)
+
+### Preferences: Applications, each app's own pane
+
+*01:56* — Every app's settings are in one place now (Ben: "the only place to open settings/preferences is by going to the 'Olo Rex Client > Preferences...'", and the same for every app). Preferences' window has the desktop's panels, then Applications: a pane for each app that has settings, the same one the app's Preferences… (⌘,) opens.
+
+![Preferences: Applications, each app's own pane](2026-12-02/015650-preferences-applications-each-app-s-own-pane.png)
+
 ## 2026-12-01
 
 ### Olo Rex Client: a Token Pool mark in the status bar

@@ -80,9 +80,6 @@ pub enum WinRole {
     /// one or changes one.
     Repos,
     RepoEdit,
-    /// What the agents' helpers do (Agents ▸ Settings…): Keep It Going's
-    /// message, its times, and whether it is on for every agent.
-    AgentSettings,
     /// Agent settings carried to a host: batch conflict review, preview,
     /// and remembered choices (`carry`).
     Carry,
@@ -1062,11 +1059,6 @@ pub fn open_or_raise_panel(role: WinRole) {
             o.restore_key = Some("rex-diagnostics".into());
             o
         }
-        WinRole::AgentSettings => {
-            let mut o = WindowOptions { fixed: true, ..WindowOptions::new("Agent Settings", panels::AGENT_SETTINGS_WIDTH, 120.0).dialog() };
-            o.restore_key = Some("rex-agent-settings".into());
-            o
-        }
         WinRole::Askpass => WindowOptions::alert("SSH Authentication", 460.0, 120.0),
         WinRole::RunApprove => WindowOptions::alert("Run Command", panels::RUN_APPROVE_WIDTH, 120.0),
         WinRole::AddHost => WindowOptions::alert("Add Host", panels::ADD_HOST_WIDTH, 120.0),
@@ -1173,8 +1165,6 @@ pub enum WinMsg {
     /// The Forward Port window: Forward (true), or Cancel.
     ForwardDone(bool),
     ForwardKeep(bool),
-    /// The Agent Settings window: one of Keep It Going's settings chosen.
-    Going(panels::GoingSet),
     /// The Add Host window: Add and Connect (true), or Cancel.
     AddHostDone(bool),
     /// How Rex runs on the host being added, and whether to set it up.
@@ -1489,8 +1479,6 @@ pub struct RexWindow {
     pub host_label_field: Option<Child<TextField>>,
     pub host_addr_field: Option<Child<TextField>>,
     pub fwd_port_field: Option<Child<TextField>>,
-    /// What Keep It Going says, in the Agent Settings window.
-    pub going_field: Option<Child<TextField>>,
     /// The host a port typed in the Hosts window is forwarded from (its key).
     pub fwd_host: Option<String>,
     /// Whether the Forward Port dialog's "Keep when Rex restarts" checkbox is ticked.
@@ -2920,7 +2908,6 @@ impl RexWindow {
             host_label_field: None,
             host_addr_field: None,
             fwd_port_field: None,
-            going_field: None,
             fwd_host: None,
             fwd_keep: false,
             add_mode: Default::default(),
@@ -3067,21 +3054,6 @@ impl RexWindow {
             // (Told as a real one is: a stage that waits moves its bar.)
             cx.send(WinMsg::ServerChanged);
         }
-        // (Agent Settings: what Keep It Going says, in force as it is
-        // typed.)
-        let going_field = (role == WinRole::AgentSettings).then(|| {
-            let says = the_hub().going_settings().keep_going_says;
-            let field = widgets::text_field(cx, |f| f.name("Keep It Going says").hint(olo_protocol::REX_KEEP_GOING_SAYS));
-            field.update(cx, |f, cx| f.set_text(says, cx));
-            cx.subscribe(&field, |w: &mut Self, e: &TextFieldEvent, cx| {
-                if matches!(e, TextFieldEvent::Changed)
-                    && let Some(text) = w.going_field.as_ref().map(|f| f.read(cx).text().to_string())
-                {
-                    the_hub().set_going_says(text);
-                }
-            });
-            field
-        });
         // (Hosts and Ports: the keyboard in its hosts' list from the
         // start, for the arrows and a name typed.)
         let hosts_list = widgets::ListModel::new(false);
@@ -3180,7 +3152,6 @@ impl RexWindow {
             host_label_field,
             host_addr_field,
             fwd_port_field,
-            going_field,
             fwd_host: None,
             fwd_keep: false,
             add_mode: Default::default(),
@@ -3732,11 +3703,11 @@ impl RexWindow {
                 cx.invalidate();
             }
             // Where the tabs are, said outright (it was one command that
-            // went round the four).
+            // went round the four). The pane's Appearance has it; the
+            // command stays for a key of the person's, and for agents.
             "tabs.top" | "tabs.side" => {
-                let mut st = hub.state.lock().unwrap_or_else(|e| e.into_inner());
-                st.settings.toolbar_layout = if action == "tabs.side" { ToolbarLayout::Side } else { ToolbarLayout::Above };
-                st.settings.save();
+                let side = action == "tabs.side";
+                hub.change_look(move |s| s.toolbar_layout = if side { ToolbarLayout::Side } else { ToolbarLayout::Above });
                 cx.invalidate();
             }
             // Pane headers shown or not (the third state, "on hover", had
@@ -3756,7 +3727,10 @@ impl RexWindow {
                 cx.invalidate();
             }
             "app.settings" => olo_kit::app_menu::open_settings("rex"),
-            "agent.settings" => open_or_raise_panel(WinRole::AgentSettings),
+            // (Keep It Going's settings had a window of the app's own: they
+            // are the pane's Agents now, and what asked for the window by
+            // its command, a key of the person's or an agent, gets that.)
+            "agent.settings" => olo_kit::app_menu::open_settings("rex/Agents"),
             "app.hosts" => open_or_raise_panel(WinRole::Hosts),
             "app.add_host" => open_or_raise_panel(WinRole::AddHost),
             "host.manage" => open_host(&hub, &self.active_host),
@@ -4297,46 +4271,44 @@ impl RexWindow {
                 }
                 cx.invalidate();
             }
+            // The text's size, from the View menu and its keys: in force
+            // here at once, and kept where the pane's Appearance has it.
             "terminal.font_increase" | "terminal.font_decrease" | "terminal.font_reset" => {
-                let (new_settings, new_theme) = {
-                    let st = hub.state.lock().unwrap_or_else(|e| e.into_inner());
-                    let mut s = st.settings.clone();
-                    match action {
-                        "terminal.font_increase" => s.font_size = (s.font_size + 1.0).min(crate::settings::TEXT_SIZES.1),
-                        "terminal.font_decrease" => s.font_size = (s.font_size - 1.0).max(crate::settings::TEXT_SIZES.0),
+                let action = action.to_owned();
+                hub.change_look(move |s| {
+                    s.font_size = match action.as_str() {
+                        "terminal.font_increase" => (s.font_size + 1.0).min(crate::settings::TEXT_SIZES.1),
+                        "terminal.font_decrease" => (s.font_size - 1.0).max(crate::settings::TEXT_SIZES.0),
                         // (The size Rex comes with: Default went to 12, and Rex comes with 10.5.)
-                        _ => s.font_size = crate::settings::TEXT_SIZE,
+                        _ => crate::settings::TEXT_SIZE,
                     }
-                    let th = themes::resolve_theme(&s, &theme::palette());
-                    (s, th)
-                };
-                hub.update_settings(new_settings, new_theme);
+                });
                 cx.invalidate();
             }
-            // The colours, as Terminal's Colors menu: the look's mode
-            // followed or one mode always; and for each mode the look's
-            // own colours (followed) or one of Olo's, which stays.
+            // The colours: the look's mode followed or one mode always;
+            // and for each mode the look's own colours (followed) or one
+            // of Olo's, which stays. The pane's Appearance has them (they
+            // were a Colors menu here); the commands stay for a key of the
+            // person's, and for agents.
             c if c.starts_with("scheme.") || c.starts_with("colors.") => {
-                let (new_settings, new_theme) = {
-                    let st = hub.state.lock().unwrap_or_else(|e| e.into_inner());
-                    let mut s = st.settings.clone();
-                    match c {
-                        "scheme.auto" => s.scheme_choice = SchemeChoice::Auto,
-                        "scheme.light" => s.scheme_choice = SchemeChoice::Light,
-                        "scheme.dark" => s.scheme_choice = SchemeChoice::Dark,
-                        _ => {
-                            let Some((slot, id)) = c.strip_prefix("colors.").and_then(|c| c.split_once(':')) else { return };
-                            if !id.is_empty() && olo_theme::looks::terminal(id).is_none() {
-                                return;
-                            }
-                            let id = Some(id.to_owned()).filter(|id| !id.is_empty());
-                            if slot == "dark" { s.dark_theme_id = id } else { s.light_theme_id = id }
-                        }
-                    }
-                    let th = themes::resolve_theme(&s, &theme::palette());
-                    (s, th)
+                let scheme = match c {
+                    "scheme.auto" => Some(SchemeChoice::Auto),
+                    "scheme.light" => Some(SchemeChoice::Light),
+                    "scheme.dark" => Some(SchemeChoice::Dark),
+                    _ => None,
                 };
-                hub.update_settings(new_settings, new_theme);
+                let colors = c.strip_prefix("colors.").and_then(|c| c.split_once(':')).map(|(slot, id)| (slot == "dark", Some(id.to_owned()).filter(|id| !id.is_empty())));
+                if scheme.is_none() && colors.as_ref().is_none_or(|(_, id)| id.as_deref().is_some_and(|id| olo_theme::looks::terminal(id).is_none())) {
+                    return;
+                }
+                hub.change_look(move |s| {
+                    if let Some(scheme) = scheme {
+                        s.scheme_choice = scheme;
+                    }
+                    if let Some((dark, id)) = colors {
+                        if dark { s.dark_theme_id = id } else { s.light_theme_id = id }
+                    }
+                });
                 cx.invalidate();
             }
             "activity.include_idle" => {
@@ -4802,43 +4774,26 @@ impl RexWindow {
     }
 
     /// The menu bar, on Terminal's model (apps/terminal): the app's own
-    /// menu first (its panels in Preferences, what is made new, what
-    /// closes), Edit, View, Tabs, Pane, Agents, and a Settings menu for
-    /// this window's quick choices. An item's keys are the keyboard
-    /// profile's for its command (`olo_protocol::app_keys`, the entries
-    /// for Rex), given by the kit. Every toggle shows its check and every
-    /// item is enabled only when it can act. (It was Rex, File, Edit,
-    /// View, Pane, Tools as the app came: items that cycled through
-    /// states one couldn't see, "Toggle …" with no check, "Export" that
-    /// copied, and Copy enabled with nothing selected.)
+    /// menu first (Preferences…, the one way to its settings: its pane,
+    /// with everything of the app's in it; what is made new, what
+    /// closes), Edit, View, Hosts, Tabs, Pane, Agents. (A Settings menu
+    /// of text size, colours and tabs, and Agents ▸ Settings…, were here
+    /// until every app's settings came to one place: Ben, 2026-12-01.)
+    /// An item's keys are the keyboard profile's for its command
+    /// (`olo_protocol::app_keys`, the entries for Rex), given by the kit.
+    /// Every toggle shows its check and every item is enabled only when
+    /// it can act. (It was Rex, File, Edit, View, Pane, Tools as the app
+    /// came: items that cycled through states one couldn't see, "Toggle
+    /// …" with no check, "Export" that copied, and Copy enabled with
+    /// nothing selected.)
     fn build_menu_bar(&mut self) -> Vec<Menu> {
         let hub = the_hub().clone();
         let broadcast_on = self.active_window_key().is_some_and(|key| app().broadcast_windows.contains(&key));
         let sidebar_shown = self.side_pane.showing();
-        let (sidebar_mode, layout, headers, text_size, include_idle, scheme, light, dark) = {
+        let (sidebar_mode, headers, text_size, include_idle) = {
             let s = &hub.state.lock().unwrap_or_else(|e| e.into_inner()).settings;
-            (s.sidebar_mode, s.toolbar_layout, s.pane_header_behavior, s.font_size, s.activity_include_idle, s.scheme_choice, s.light_theme_id.clone(), s.dark_theme_id.clone())
+            (s.sidebar_mode, s.pane_header_behavior, s.font_size, s.activity_include_idle)
         };
-        // For each mode: the look's own colours (whatever Preferences ▸
-        // Themes has, followed as it changes), or one chosen here, which
-        // stays: any theme's. (Terminal's Colors menu, the same.)
-        let look = theme::palette();
-        let pick = |title: &str, mode: olo_theme::ThemeMode| {
-            let chosen = if mode == olo_theme::ThemeMode::Dark { dark.as_deref() } else { light.as_deref() }.filter(|id| olo_theme::looks::terminal(id).is_some());
-            let slot = if mode == olo_theme::ThemeMode::Dark { "dark" } else { "light" };
-            let menu = Menu::new(title.to_owned()).item(olo_kit::tr!("As in Themes ({})", look.terminal_in(mode).name), format!("colors.{slot}:")).checked(chosen.is_none()).separator();
-            olo_theme::looks::terminals(&look.theme, mode).iter().fold(menu, |m, t| m.item(&t.name, format!("colors.{slot}:{}", t.id)).checked(chosen == Some(t.id.as_str())))
-        };
-        let colors = Menu::new("Colors")
-            .item("Match Appearance", "scheme.auto")
-            .checked(scheme == SchemeChoice::Auto)
-            .item("Always Light", "scheme.light")
-            .checked(scheme == SchemeChoice::Light)
-            .item("Always Dark", "scheme.dark")
-            .checked(scheme == SchemeChoice::Dark)
-            .separator()
-            .submenu(pick("Light Colors", olo_theme::ThemeMode::Light))
-            .submenu(pick("Dark Colors", olo_theme::ThemeMode::Dark));
         // The pane the keyboard is in, and what of it the menus say.
         // While an embedded Agent Screen is visible, disable terminal-only menu
         // items (Edit ▸ Paste, Paste Password…, Find…, Clear Scrollback, Pane ▸
@@ -4886,7 +4841,7 @@ impl RexWindow {
         }
         vec![
             Menu::new("Olo Rex Client")
-                .app_items(&["rex", "notifications"])
+                .app_items(Some("rex"))
                 .item("New Window", "app.new_window")
                 .item("New Session", "session.new")
                 .item("Rename Session…", "session.rename")
@@ -4945,15 +4900,25 @@ impl RexWindow {
                     .checked(sidebar_mode == SidebarMode::Sessions)
                     .item("Activity", "app.view_activity")
                     .checked(sidebar_mode == SidebarMode::Activity)
+                    // (The text's size, as Terminal's View menu has it: set
+                    // in the pane's Appearance too, which these change.)
+                    .separator()
+                    .item("Bigger Text", "terminal.font_increase")
+                    .enabled(text_size < crate::settings::TEXT_SIZES.1)
+                    .item("Smaller Text", "terminal.font_decrease")
+                    .enabled(text_size > crate::settings::TEXT_SIZES.0)
+                    .item("Default Text Size", "terminal.font_reset")
+                    .enabled(text_size != crate::settings::TEXT_SIZE)
             },
             // The hosts: all of them; the one of the pane in front (its
-            // window, its account, what it may do here); its Rex server;
-            // then this computer's own, as others reach it. After View,
-            // before Tabs: a host holds sessions, a session tabs, a tab
-            // panes. (They were in the first menu, and the account in
-            // Agents: Ben, 2026-11-24, "all the different rex prefs and
-            // settings and stuff has got really confusing and
-            // disorganized".)
+            // window, its account); its Rex server; then this computer's
+            // own, as others reach it. (What a host may do here is a
+            // setting: the pane's Hosts, which the host's own window
+            // opens at that host.) After View, before Tabs: a host holds
+            // sessions, a session tabs, a tab panes. (They were in the
+            // first menu, and the account in Agents: Ben, 2026-11-24,
+            // "all the different rex prefs and settings and stuff has got
+            // really confusing and disorganized".)
             Menu::new("Hosts")
                 .item("Add Host…", "app.add_host")
                 .item("Hosts and Ports…", "app.hosts")
@@ -4964,7 +4929,6 @@ impl RexWindow {
                 .enabled(far_host(&hub, &self.active_host))
                 .item("Set Up This Host’s Account…", "host.account")
                 .enabled(far_host(&hub, &self.active_host))
-                .item("This Host’s Permissions…", "host.permissions")
                 .separator()
                 .item("Manage Rex Server…", "host.server")
                 .enabled(managed_host(&hub, &self.active_host).is_some())
@@ -5021,25 +4985,7 @@ impl RexWindow {
                 .enabled(pane)
                 .separator()
                 .item("Install Olo’s Skill for Agents", "olo.install_remote_skill")
-                .enabled(pane)
-                .separator()
-                .item("Settings…", "agent.settings"),
-            Menu::new("Settings")
-                .submenu(
-                    Menu::new("Text Size")
-                        .item("Bigger", "terminal.font_increase")
-                        .enabled(text_size < crate::settings::TEXT_SIZES.1)
-                        .item("Smaller", "terminal.font_decrease")
-                        .enabled(text_size > crate::settings::TEXT_SIZES.0)
-                        .item("Default", "terminal.font_reset")
-                        .enabled(text_size != crate::settings::TEXT_SIZE),
-                )
-                .submenu(colors)
-                // (How the window looks, as Terminal's Settings menu: typing
-                // over a slow link, set once and left, is Preferences ▸
-                // Rex's alone, General. It was here too: Opus's review,
-                // 2026-11-24, "one more place to find them".)
-                .submenu(Menu::new("Tabs").item("Along the Top", "tabs.top").checked(layout == ToolbarLayout::Above).item("Down the Side", "tabs.side").checked(layout == ToolbarLayout::Side)),
+                .enabled(pane),
         ]
     }
 
@@ -7245,12 +7191,6 @@ impl RexWindow {
                     cx.msg_with(|_: &()| WinMsg::CloseWindow),
                 )
             }
-            WinRole::AgentSettings => {
-                let Some(says) = &self.going_field else {
-                    return div();
-                };
-                panels::render_agent_settings_panel(cx, says, &hub.going_settings(), cx.msg_with(|set: &panels::GoingSet| WinMsg::Going(*set)))
-            }
             WinRole::Diagnostics => panels::render_diagnostics_panel(
                 &hub,
                 &app().ssh_agent.clone(),
@@ -7946,23 +7886,6 @@ impl View for RexWindow {
             WinMsg::ForwardDone(false) => cx.request_close(),
             WinMsg::ForwardKeep(keep) => {
                 self.fwd_keep = keep;
-                cx.invalidate();
-            }
-            WinMsg::Going(set) => {
-                let hub = the_hub();
-                match set {
-                    panels::GoingSet::SaysDefault => {
-                        // (The field too: it keeps what's typed while it has the keyboard.)
-                        if let Some(f) = &self.going_field {
-                            f.update(cx, |f, cx| f.set_text(olo_protocol::REX_KEEP_GOING_SAYS.to_owned(), cx));
-                        }
-                        hub.set_going_says(olo_protocol::REX_KEEP_GOING_SAYS.to_owned());
-                    }
-                    panels::GoingSet::Minutes(n) => hub.set_going(move |r| r.keep_going_after_minutes = n),
-                    panels::GoingSet::Row(n) => hub.set_going(move |r| r.keep_going_in_a_row = n),
-                    panels::GoingSet::Session(n) => hub.set_going(move |r| r.keep_going_a_session = n),
-                    panels::GoingSet::Every(on) => hub.set_going(move |r| r.keep_going_every_agent = on),
-                }
                 cx.invalidate();
             }
             WinMsg::AddHostDone(true) => self.submit_add_host(cx),

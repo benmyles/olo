@@ -963,7 +963,7 @@ impl Doc {
         let editor = self.edit.as_ref().map(|e| &e.editor);
         // (Its settings: which app opens which files, and AirPlay's
         // receivers, which play its films.)
-        let mut file = Menu::new("File").app_items(&["default-apps", "airplay"]).item("Open…", "open").key("o").separator();
+        let mut file = Menu::new("File").app_items(Some("viewer")).item("Open…", "open").key("o").separator();
         if let Some(v) = pdf {
             file = file
                 .item("Save", "save")

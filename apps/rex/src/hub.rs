@@ -4438,9 +4438,9 @@ fn auto_approve_after() -> Duration {
     std::env::var("OLO_REX_AUTO_APPROVE_SECS").ok().and_then(|v| v.parse().ok()).map_or(crate::agent::AUTO_APPROVE_AFTER, Duration::from_secs)
 }
 
-/// Keep It Going as the person set it (Agents ▸ Settings…), and whether
-/// it is on for every agent: the desktop's settings, followed
-/// (`RexHub::follow_shared`).
+/// Keep It Going as the person set it (the pane's Agents, in
+/// Preferences), and whether it is on for every agent: the desktop's
+/// settings, followed (`RexHub::follow_shared`).
 static GOING: std::sync::LazyLock<std::sync::Mutex<(Going, bool)>> = std::sync::LazyLock::new(|| std::sync::Mutex::new(going_of(&olo_protocol::RexSettings::default())));
 
 fn going_of(rex: &olo_protocol::RexSettings) -> (Going, bool) {
@@ -4478,12 +4478,18 @@ fn going_settings() -> olo_protocol::RexSettings {
     }
 }
 
-/// When one of Keep It Going's settings was last chosen in this window
-/// (Agents ▸ Settings…), and how long after the last of them they are
-/// written: the desktop's settings from before that write aren't taken
-/// for a change of them.
-static GOING_CHOSEN: std::sync::Mutex<Option<Instant>> = std::sync::Mutex::new(None);
-const GOING_SETTLES: Duration = Duration::from_millis(700);
+/// How long what Keep It Going says must have stood in the settings
+/// before it is in force: it is typed there letter by letter
+/// (`RexHub::follow_going`).
+const GOING_SETTLES: Duration = Duration::from_millis(1500);
+
+/// When the windows' look was last changed from the app itself (the View
+/// menu's Bigger and Smaller, a command), and how long after the last
+/// change it is written to the desktop's settings: what those say from
+/// before that write isn't taken for a change of it (`RexHub::keep_look`,
+/// `follow_look`).
+static LOOK_CHOSEN: std::sync::Mutex<Option<Instant>> = std::sync::Mutex::new(None);
+const LOOK_SETTLES: Duration = Duration::from_millis(300);
 
 /// Whether a host is one Rex was connecting to and isn't connected to:
 /// what a network that came back is a reason to try again.
@@ -5773,11 +5779,8 @@ impl RexHub {
         if !crate::shared::settled(rex) {
             return;
         }
-        // (Not what this window's own choice of a moment ago is about
-        // to replace: its echo, or the settings from before it.)
-        if GOING_CHOSEN.lock().unwrap_or_else(|e| e.into_inner()).is_none_or(|at| at.elapsed() > GOING_SETTLES * 4) {
-            self.follow_going(rex);
-        }
+        self.follow_going(rex);
+        self.follow_look(&rex.look);
         // Typing over a slow link and Keep It Going's message are the
         // desktop's (Preferences ▸ Rex): what Rex's own file had of them,
         // carried there once (where the desktop's still say what they come
@@ -7024,70 +7027,132 @@ impl RexHub {
     }
 
     /// Keep It Going as the desktop's settings have it now
-    /// (`RexHubInner::follow_going`).
+    /// (`RexHubInner::follow_going`): its times at once; what it says
+    /// once that has stood a moment (`GOING_SETTLES`). It is typed in the
+    /// pane letter by letter, and half a sentence would be the message
+    /// while it is being written: an agent whose time came then would be
+    /// told it.
     fn follow_going(&self, rex: &olo_protocol::RexSettings) {
-        let _in = self.rt.enter();
-        self.inner.follow_going(rex);
-    }
-
-    /// One of Keep It Going's settings chosen in Olo Rex Client (Agents ▸
-    /// Settings…): in force here at once, and kept in the desktop's
-    /// settings, where they are followed from (`follow_shared`).
-    pub fn set_going(&self, change: impl FnOnce(&mut olo_protocol::RexSettings)) {
-        let mut rex = going_settings();
-        change(&mut rex);
-        self.follow_going(&rex);
-        self.keep_going_settings(None);
-    }
-
-    /// What Keep It Going says, as typed in that window: in force, and
-    /// kept, once the typing has stopped a moment, never letter by
-    /// letter (half a sentence would be the message while it is being
-    /// written, and an agent whose time came then would be told it).
-    pub fn set_going_says(&self, says: String) {
-        self.keep_going_settings(Some(says));
-    }
-
-    /// Keep It Going's settings written to the desktop's once the
-    /// choosing has stopped a moment (`GOING_SETTLES`), the last of it
-    /// alone, with `says` put in force then where it was typed: a write
-    /// a letter was a thread each, and one that arrived late put an
-    /// earlier text back.
-    fn keep_going_settings(&self, says: Option<String>) {
-        static CHOSEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-        // (What was typed and not yet in force: kept for the write that
-        // comes, whichever choice it is made by.)
-        static TYPED: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
-        if let Some(says) = says {
-            *TYPED.lock().unwrap_or_else(|e| e.into_inner()) = Some(says);
+        // (Each change of what it says: only the last one's wait counts.)
+        static SAID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        static WAITING: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+        let in_force = going_settings().keep_going_says;
+        let mut now = rex.clone();
+        let n = SAID.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+        if going_of(rex).0.says == in_force {
+            *WAITING.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        } else {
+            now.keep_going_says = in_force;
+            *WAITING.lock().unwrap_or_else(|e| e.into_inner()) = Some(rex.keep_going_says.clone());
+            let inner = self.inner.clone();
+            self.rt.spawn(async move {
+                tokio::time::sleep(GOING_SETTLES).await;
+                if SAID.load(std::sync::atomic::Ordering::SeqCst) != n {
+                    return;
+                }
+                if let Some(says) = WAITING.lock().unwrap_or_else(|e| e.into_inner()).take() {
+                    let mut now = going_settings();
+                    now.keep_going_says = says;
+                    inner.follow_going(&now);
+                }
+            });
         }
+        let _in = self.rt.enter();
+        self.inner.follow_going(&now);
+    }
+
+    /// The windows' look (the terminals' text and colours, where a
+    /// window's tabs are) changed from the app itself: the View menu's
+    /// Bigger and Smaller, a command of an agent's. In force here at
+    /// once, and kept where the pane's Appearance has it, in the
+    /// desktop's settings, which it is followed from (`follow_look`).
+    pub fn change_look(&self, change: impl FnOnce(&mut Settings)) {
+        let (settings, theme) = {
+            let st = self.state.lock().unwrap_or_else(|e| e.into_inner());
+            let mut s = st.settings.clone();
+            change(&mut s);
+            let theme = themes::resolve_theme(&s, &olo_kit::theme::palette());
+            (s, theme)
+        };
+        self.update_settings(settings, theme);
+        self.keep_look();
+    }
+
+    /// The look written to the desktop's settings once the choosing has
+    /// stopped a moment (`LOOK_SETTLES`): Bigger pressed five times is
+    /// one write, of the last size. (A write a press is a thread each,
+    /// and one that arrived late would put an earlier size back.)
+    fn keep_look(&self) {
+        static CHOSEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let n = CHOSEN.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
-        *GOING_CHOSEN.lock().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());
+        *LOOK_CHOSEN.lock().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());
         let inner = self.inner.clone();
         self.rt.spawn(async move {
-            tokio::time::sleep(GOING_SETTLES).await;
+            tokio::time::sleep(LOOK_SETTLES).await;
             if CHOSEN.load(std::sync::atomic::Ordering::SeqCst) != n {
                 return;
             }
-            let mut now = going_settings();
-            if let Some(says) = TYPED.lock().unwrap_or_else(|e| e.into_inner()).take() {
-                now.keep_going_says = says;
-                inner.follow_going(&now);
-            }
-            *GOING_CHOSEN.lock().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());
-            olo_kit::settings::update(move |d| {
-                d.rex.keep_going_says = now.keep_going_says;
-                d.rex.keep_going_after_minutes = now.keep_going_after_minutes;
-                d.rex.keep_going_in_a_row = now.keep_going_in_a_row;
-                d.rex.keep_going_a_session = now.keep_going_a_session;
-                d.rex.keep_going_every_agent = now.keep_going_every_agent;
-            });
+            let look = crate::shared::look_of(&inner.state.lock().unwrap_or_else(|e| e.into_inner()).settings);
+            *LOOK_CHOSEN.lock().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());
+            olo_kit::settings::update(move |d| d.rex.look = look);
         });
     }
 
-    /// Keep It Going's settings as they are in force (`going_settings`).
-    pub fn going_settings(&self) -> olo_protocol::RexSettings {
-        going_settings()
+    /// The windows' look as the desktop's settings have it now (the
+    /// pane's Appearance): what Rex's own file had of it is carried there
+    /// once (where the desktop's still says what it comes with), then
+    /// what the desktop's says is in force here, and kept in Rex's file
+    /// so the app starts with it. Not while a change made in the app a
+    /// moment ago is on its way there: what the desktop's say then is its
+    /// echo, or the settings from before it. The last said in that moment
+    /// is kept and taken when it is over, so a change made in the pane
+    /// just then isn't lost (it was, until some other setting changed:
+    /// Terminal's, tried live, 2026-12-02).
+    fn follow_look(&self, look: &olo_protocol::TermLook) {
+        static WAITING: std::sync::Mutex<Option<olo_protocol::TermLook>> = std::sync::Mutex::new(None);
+        let left = LOOK_CHOSEN.lock().unwrap_or_else(|e| e.into_inner()).and_then(|at| (LOOK_SETTLES * 4).checked_sub(at.elapsed()));
+        if let Some(left) = left {
+            if WAITING.lock().unwrap_or_else(|e| e.into_inner()).replace(look.clone()).is_none() {
+                // (On a thread of its own, as the settings' thread calls
+                // this: one for that moment, where two changes meet.)
+                let wait = move || {
+                    std::thread::sleep(left + Duration::from_millis(20));
+                    let waiting = WAITING.lock().unwrap_or_else(|e| e.into_inner()).take();
+                    if let (Some(look), Some(hub)) = (waiting, crate::ui::app_hub()) {
+                        hub.follow_look(&look);
+                    }
+                };
+                let _ = std::thread::Builder::new().name("rex-look-waits".into()).spawn(wait);
+            }
+            return;
+        }
+        let (carry, taken) = {
+            let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());
+            let first = !st.settings.carried_look_to_preferences;
+            if first {
+                st.settings.carried_look_to_preferences = true;
+                st.settings.save();
+            }
+            let ours = crate::shared::look_of(&st.settings);
+            let fresh = olo_protocol::TermLook::default();
+            if first && *look == fresh && ours != fresh {
+                (Some(ours), None)
+            } else {
+                let mut s = st.settings.clone();
+                let taken = crate::shared::take_look(look, &mut s).then(|| {
+                    let theme = themes::resolve_theme(&s, &olo_kit::theme::palette());
+                    (s, theme)
+                });
+                (None, taken)
+            }
+        };
+        if let Some(ours) = carry {
+            *LOOK_CHOSEN.lock().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());
+            olo_kit::settings::update(move |d| d.rex.look = ours);
+        }
+        if let Some((settings, theme)) = taken {
+            self.update_settings(settings, theme);
+        }
     }
 
     /// Why Keep It Going, on for pane `key`, says nothing more to its

@@ -1055,9 +1055,7 @@ pub fn ui(ui: &mut Ui, st: &mut State) {
         }
         if tab == 0 {
             // The power mode is Power's; found from here too.
-            let open = ui.on_view(|_v, _: &(), _cx| {
-                crate::prefs().open("power");
-            });
+            let open = ui.on_view(|v, _: &(), cx| v.show_panel(crate::panel::Panel::Power, cx));
             ui.add(
                 div()
                     .flex()

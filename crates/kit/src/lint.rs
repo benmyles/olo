@@ -138,6 +138,8 @@ pub struct Lint {
     /// Room the next window keeps below what the lint draws of it, for a
     /// state it doesn't draw (`Lint::keeps_room`).
     room: f32,
+    /// The next window is to stay as tall as it opens (`Lint::keeps_size`).
+    held: bool,
     /// Tabs it has clicked to look at their pages (`Lint::tabs_clicked`).
     clicked: usize,
     _one: MutexGuard<'static, ()>,
@@ -270,7 +272,7 @@ fn check<V: View>(window: &WindowHandle<V>, dark: bool) -> (Vec<(String, String)
 impl Lint {
     pub fn new() -> Self {
         program();
-        Lint { room: 0.0, clicked: 0, _one: ONE.lock().unwrap_or_else(|e| e.into_inner()) }
+        Lint { room: 0.0, held: false, clicked: 0, _one: ONE.lock().unwrap_or_else(|e| e.into_inner()) }
     }
 
     /// How many tabs it has clicked so far, to look at their pages: none
@@ -286,6 +288,19 @@ impl Lint {
     pub fn keeps_room(&mut self, points: f32, why: &str) -> &mut Self {
         let _ = why;
         self.room = points;
+        self
+    }
+
+    /// The next window is to stay as tall as it opens, whatever it shows
+    /// (`why`: a pane of Preferences' is one size for all its sections, so
+    /// nothing moves when another is chosen). One that follows what it
+    /// shows (`fits_content`) and grows for it is found, with the height
+    /// to open it at: the size it was given understates what this page
+    /// needs, which nothing else here can see (a window that grows always
+    /// fits).
+    pub fn keeps_size(&mut self, why: &str) -> &mut Self {
+        let _ = why;
+        self.held = true;
         self
     }
 
@@ -335,6 +350,9 @@ impl Lint {
                 if let Some(text) = fit(&shown, options.fullscreen, self.room) {
                     found.push(Found { look, scale, kind: "fit".into(), text });
                 }
+                if let Some(text) = grown(&shown, options.size.1).filter(|_| self.held) {
+                    found.push(Found { look, scale, kind: "fit".into(), text });
+                }
                 if let Some((name, at, _)) = first.iter().find(|t| t.2) {
                     self.clicked += 1;
                     let _ = click_tab(&window, name, *at);
@@ -343,6 +361,7 @@ impl Lint {
             window.close();
         }
         self.room = 0.0;
+        self.held = false;
         found
     }
 
@@ -442,6 +461,16 @@ fn fit(shown: &[Shown], fullscreen: bool, kept: f32) -> Option<String> {
     None
 }
 
+/// A window that was to keep the height it opened at (`designed`) and
+/// grew for what it shows (`shown`: each of its tabs), if it did: by how
+/// much, and the height to open it at.
+fn grown(shown: &[Shown], designed: f32) -> Option<String> {
+    let tallest = shown.iter().max_by(|a, b| a.height.total_cmp(&b.height))?;
+    let named = tallest.tab.as_ref().map(|t| format!("{t} tab: ")).unwrap_or_default();
+    (tallest.height > designed + 0.5)
+        .then(|| format!("{named}it grew to {:.1} pt tall for what it shows, from the {designed} it is to keep: open it {} tall", tallest.height, ((tallest.height / 2.0).ceil() * 2.0) as u32))
+}
+
 /// Fails with everything found, one a line.
 pub fn assert_clean(what: &str, found: &[Found]) {
     assert!(found.is_empty(), "{what}: {} found\n{}", found.len(), found.iter().map(|f| format!("  {f}")).collect::<Vec<_>>().join("\n"));
@@ -486,5 +515,11 @@ mod tests {
         // A window of no tabs says no tab.
         let plain = [Shown { tab: None, height: 200.0, over: 0.0, slack: 20.0, lowest: 195.0 }];
         assert_eq!(fit(&plain, false, 0.0).as_deref(), Some("what it shows ends 5.0 pt above its bottom (the window's inset is 16): make it 212 tall"));
+        // One that is to keep its size, and grew for a tab's page (Default
+        // Apps in an app's pane, three points over the size it stated: the
+        // window moved as a section was chosen). As tall as it opened, or
+        // shorter: nothing.
+        assert_eq!(grown(&disk_backup, 662.0), None);
+        assert_eq!(grown(&disk_backup, 596.0).as_deref(), Some("Files tab: it grew to 608.0 pt tall for what it shows, from the 596 it is to keep: open it 608 tall"));
     }
 }

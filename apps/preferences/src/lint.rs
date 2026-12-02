@@ -12,7 +12,11 @@ use olo_kit::{
 };
 use olo_protocol::{Mode, OutputInfo, PowerStatus, Settings};
 
-use crate::{PanelView, Prefs, panel::Panel, server::Server};
+use crate::{
+    PanelView, Prefs,
+    panel::{Page, Panel},
+    server::Server,
+};
 
 /// Two displays with names as long as real ones come.
 fn outputs() -> Vec<OutputInfo> {
@@ -115,23 +119,41 @@ fn ui_lint_every_panel() {
     let mut lint = Lint::new();
     fresh();
     let mut found = Vec::new();
-    // (AirPods isn't in the launcher's grid, but is a panel all the same.
-    // Then again with every box's Reset showing, as when changed.)
-    let panels = Panel::ALL.iter().chain(&[Panel::AirPods]);
-    for (&panel, every_reset) in panels.clone().map(|p| (p, false)).chain(panels.filter(|p| p.resettable()).map(|p| (p, true))) {
+    // Every panel, and every section of every app's pane beside its
+    // sidebar (a page the desktop has too is drawn there as well: it is
+    // laid out again in the pane). (AirPods isn't in the launcher's grid,
+    // but is a panel all the same.) Then again with every box's Reset
+    // showing, as when changed.
+    let shown: Vec<(Panel, usize)> = Panel::every().chain([Panel::AirPods]).flat_map(|panel| (0..panel.sections().len().max(1)).map(move |at| (panel, at))).collect();
+    let resets = shown.iter().filter(|(panel, at)| panel.page(*at).resettable()).map(|shown| (*shown, true));
+    for ((panel, at), every_reset) in shown.iter().map(|shown| (*shown, false)).chain(resets) {
         crate::form::EVERY_RESET.store(every_reset, std::sync::atomic::Ordering::Relaxed);
-        let (w, h) = panel.size();
+        let (w, h) = panel.design();
         // (As Preferences opens it: following what it shows.)
-        let options = WindowOptions::new(panel.title(), w as f32, h as f32).fits_content();
-        // Room kept for what the lint doesn't draw.
-        match panel {
-            Panel::Integrations => lint.keeps_room(240.0, "Telegram's sign-in: a QR code to scan, and the code and password steps"),
-            Panel::Security => lint.keeps_room(100.0, "a finger being enrolled in Touch ID: what to do, a progress bar and Cancel"),
-            _ => &mut lint,
+        let options = WindowOptions::new(panel.title(), w, h).fits_content();
+        // Room kept for what the lint doesn't draw (Telegram's sign-in:
+        // a QR code to scan, and the code and password steps; a finger
+        // being enrolled in Touch ID: what to do, a progress bar and
+        // Cancel), and in a pane the room a section has under it that is
+        // shorter than the pane's tallest (a tab view's page there is
+        // empty to the pane's foot, by that much).
+        let page = panel.page(at);
+        let state = match page {
+            Page::Whole(Panel::Integrations) => 240.0,
+            Page::Accounts(tabs) if tabs.contains(&"Telegram") => 240.0,
+            Page::Whole(Panel::Security) => 100.0,
+            _ => 0.0,
         };
-        for f in lint.window(&options, move |cx| PanelView::new(panel, Settings::default(), cx)) {
+        lint.keeps_room(state + (h - page.size().1 as f32).max(0.0), "a state the lint doesn't draw; a pane's shorter sections");
+        // (A pane is one size: no section of it makes its window taller
+        // than it opens, or the window moves as one is chosen.)
+        if panel.has_sidebar() {
+            lint.keeps_size("a pane is one size, whichever of its sections shows");
+        }
+        for f in lint.window(&options, move |cx| PanelView::at(panel, at, Settings::default(), cx)) {
             let with = if every_reset { " (every Reset showing)" } else { "" };
-            found.push(olo_kit::lint::Found { text: format!("{}{with}: {}", panel.title(), f.text), ..f });
+            let section = panel.sections().get(at).map(|s| format!(" ▸ {}", s.name)).unwrap_or_default();
+            found.push(olo_kit::lint::Found { text: format!("{}{section}{with}: {}", panel.title(), f.text), ..f });
         }
     }
     assert_clean("Preferences' panels", &found);
@@ -259,8 +281,8 @@ fn ui_lint_keyboards_tab() {
     assert_clean("Keyboard's Keyboards tab", &found);
 }
 
-/// Terminal ▸ Command Suggestions in each of its states (Terminal's
-/// size is the tallest's).
+/// Terminal ▸ General's Command Suggestions in each of its states (the
+/// pane's size is the tallest's).
 #[ignore = "live: rendering, headless windows"]
 #[test]
 fn ui_lint_command_suggestions() {
@@ -268,8 +290,8 @@ fn ui_lint_command_suggestions() {
     fresh();
     let mut found = Vec::new();
     for (v, name) in crate::complete::lint_states().into_iter().enumerate() {
-        let (w, h) = Panel::Terminal.size();
-        let options = WindowOptions::new(Panel::Terminal.title(), w as f32, h as f32);
+        let (w, h) = Panel::Terminal.design();
+        let options = WindowOptions::new(Panel::Terminal.title(), w, h);
         for f in lint.window(&options, move |cx| {
             crate::complete::LINT.with(|l| l.set(v));
             PanelView::new(Panel::Terminal, Settings::default(), cx)
@@ -299,31 +321,32 @@ fn ui_lint_rex_host() {
         });
     }
     crate::set_for_tests(Prefs { settings: Some(settings.clone()), ..fresh_prefs() });
-    let (w, h) = Panel::Rex.size();
-    for width in [w, 680] {
-        let options = WindowOptions::new("Olo Rex Client", width as f32, h as f32).fits_content();
+    let hosts = Panel::Rex.section_called("Hosts").unwrap();
+    let (w, h) = Panel::Rex.design();
+    // (As designed, and at the narrowest it is laid out: the list over
+    // the chosen host's settings.)
+    for width in [w, Panel::Rex.narrowest().unwrap()] {
+        let options = WindowOptions::new("Olo Rex Client", width, h).fits_content();
         let view = |selection: crate::rex::Selection| {
             let settings = settings.clone();
             move |cx: &mut olo_kit::Cx<PanelView>| {
-                let mut view = PanelView::new(Panel::Rex, settings.clone(), cx);
+                let mut view = PanelView::at(Panel::Rex, hosts, settings.clone(), cx);
                 if let crate::panel::State::Rex(st) = &mut view.state {
-                    // (The hosts are on the pane's second tab.)
-                    st.tab = 1;
                     st.selected = selection.clone();
                 }
                 view
             }
         };
-        // (Its first tab, General, at the same widths.)
+        // (Its first section, General, at the same widths.)
         let general = {
             let settings = settings.clone();
             move |cx: &mut olo_kit::Cx<PanelView>| PanelView::new(Panel::Rex, settings.clone(), cx)
         };
-        // (Its Hosts tab, at This computer, keeps the room of the caution
-        // a remote host shows under its ticks, so the window keeps its
+        // (Hosts, at This computer, keeps the room of the caution a
+        // remote host shows under its ticks, so the window keeps its
         // height from one to another.)
         lint.keeps_room(2.0 + 2.0 * olo_kit::style::line_row(olo_kit::style::SMALL_SIZE), "the caution under a host's grants, kept at This computer");
-        assert_clean(&format!("Rex’s General tab at {width} points"), &lint.window(&options, general));
+        assert_clean(&format!("Rex’s General at {width} points"), &lint.window(&options, general));
         let remote = crate::rex::Selection::Host("host-4".into());
         let found = lint.window(&options, view(remote.clone()));
         assert_clean(&format!("Rex’s remote hosts at {width} points"), &found);
@@ -423,10 +446,13 @@ fn generic_group(group: &str) -> String {
 }
 
 /// What the palette finds of Preferences: every control of every panel
-/// (each of its tabs too), drawn headlessly as it shows, with the box
-/// it's in, written to `olo_xdg::settings` (`OLO_WRITE_SETTINGS=1 cargo
-/// ui-lint` to write it again). Fails when the panels have a setting it
-/// lacks or one they don't, so a new one is found without listing it.
+/// (each of its tabs too) and of every app's own sections of its pane,
+/// drawn headlessly as it shows, with the box it's in, written to
+/// `olo_xdg::settings` (`OLO_WRITE_SETTINGS=1 cargo ui-lint` to write it
+/// again). Fails when the panels have a setting it lacks or one they
+/// don't, so a new one is found without listing it. A pane's section that
+/// is one of the desktop's pages is indexed there, once, and not again
+/// under each app that shows it.
 #[ignore = "live: rendering, headless windows"]
 #[test]
 fn ui_lint_settings_index() {
@@ -446,11 +472,23 @@ fn ui_lint_settings_index() {
     olo_kit::words::set("");
     fresh();
     let mut rows: Vec<(String, String, String, String, String)> = Vec::new();
-    for &panel in Panel::ALL.iter().filter(|p| **p != Panel::About) {
-        let (w, h) = panel.size();
-        // (As Preferences opens it: following what it shows.)
-        let options = WindowOptions::new(panel.title(), w as f32, h as f32).fits_content();
-        let trees = lint.trees(&options, move |cx| PanelView::new(panel, Settings::default(), cx));
+    for panel in Panel::every().filter(|p| *p != Panel::About) {
+        // A panel: its tabs, each clicked. A pane: its own sections, each
+        // as a tab of its name (`olo-preferences rex --tab Agents` shows
+        // it).
+        let mut trees = Vec::new();
+        for at in 0..panel.sections().len().max(1) {
+            let section = panel.sections().get(at);
+            if section.is_some_and(|s| s.page.panel() != panel) {
+                continue;
+            }
+            let (w, h) = panel.design();
+            // (As Preferences opens it: following what it shows.)
+            let options = WindowOptions::new(panel.title(), w, h).fits_content();
+            for (tab, nodes) in lint.trees(&options, move |cx| PanelView::at(panel, at, Settings::default(), cx)) {
+                trees.push((section.map(|s| s.name.to_owned()).or(tab), nodes));
+            }
+        }
         let tabs = trees.len();
         let mut found: Vec<(String, String, String, String)> = Vec::new();
         for (tab, nodes) in trees {

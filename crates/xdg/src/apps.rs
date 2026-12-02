@@ -63,8 +63,9 @@ pub fn app_id_of(bin: &str) -> Option<String> {
     bin.strip_prefix("olo-").map(|rest| format!("olo.{rest}"))
 }
 
-/// The panels `olo-preferences <arg>` opens: argument, name, icon.
-/// Deskbar's Preferences menu lists exactly these.
+/// The desktop's panels `olo-preferences <arg>` opens: argument, name,
+/// icon. Deskbar's Preferences menu lists exactly these, then the apps'
+/// panes ([`APP_PANES`]) in a menu of their own.
 pub const PREFERENCE_PANELS: &[(&str, &str, &str)] = &[
     ("ai", "AI", "ai"),
     ("airplay", "AirPlay", "airplay"),
@@ -84,18 +85,44 @@ pub const PREFERENCE_PANELS: &[(&str, &str, &str)] = &[
     ("performance", "Performance", "performance"),
     ("phone", "Phone", "phone"),
     ("power", "Power", "power"),
-    ("rex", "Olo Rex Client", "rex"),
     ("screensaver", "Screen Saver", "screensaver"),
     ("security", "Security", "security"),
     ("services", "Services", "process"),
     ("sound", "Sound", "sound"),
-    ("terminal", "Terminal", "terminal"),
     ("themes", "Themes", "themes"),
     ("touchpad", "Touchpad & Mouse", "touchpad"),
-    ("tracker", "Tracker", "tracker"),
     ("windows", "Windows", "windows"),
     ("workspaces", "Workspaces", "workspaces"),
 ];
+
+/// The apps' panes `olo-preferences <arg>` opens: argument, the app's
+/// name, its icon. What each app's own Preferences… opens (its first
+/// menu's, Command-comma: `olo_kit::Menu::app_items`), with everything of
+/// that app's in it; listed after the desktop's panels wherever they are
+/// (Deskbar's Preferences ▸ Applications, Preferences' own window, the
+/// command palette). An app whose settings are one of the desktop's
+/// panels has no pane: its Preferences… opens that panel.
+pub const APP_PANES: &[(&str, &str, &str)] = &[
+    ("screens", "Agent Screens", "agent-screens"),
+    ("calendar", "Calendar", "calendar"),
+    ("mail", "Mail", "mail"),
+    ("doctor", "Olo Doctor", "doctor"),
+    ("rex", "Olo Rex Client", "rex"),
+    ("passwords", "Passwords", "passwords"),
+    ("styled-edit", "StyledEdit", "styled-edit"),
+    ("telegram", "Telegram", "telegram"),
+    ("terminal", "Terminal", "terminal"),
+    ("pool", "Token Pool", "token-pool"),
+    ("tracker", "Tracker", "tracker"),
+    ("viewer", "Viewer", "show-image"),
+    ("weather", "Weather", "weather"),
+];
+
+/// Every panel and pane `olo-preferences <arg>` opens: the desktop's,
+/// then the apps'.
+pub fn preference_panes() -> impl Iterator<Item = &'static (&'static str, &'static str, &'static str)> + Clone {
+    PREFERENCE_PANELS.iter().chain(APP_PANES)
+}
 
 /// What to call the app `app_id` (or a program's name) and its icon:
 /// ours, else its desktop entry's (`entry`, as `desktop_entry::find`
@@ -130,4 +157,19 @@ pub fn our_app(app_id: &str) -> Option<(&'static str, &'static str)> {
         "kit-demo" => Some(("Kit Demo", "application")),
         _ => None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// An app's pane is listed by its app's name: Deskbar's Preferences ▸
+    /// Applications shows the panes of the apps installed, found by that
+    /// name, so a pane under any other name is in no menu.
+    #[test]
+    fn every_pane_is_an_apps_by_its_name() {
+        for (arg, name, _) in APP_PANES {
+            assert!(OUR_APPS.iter().any(|(_, app, _)| app == name), "{arg}: no app is called “{name}”");
+        }
+    }
 }

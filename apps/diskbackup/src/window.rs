@@ -787,7 +787,7 @@ impl MainWindow {
         let running = busy_with(&self.state);
         vec![
             Menu::new("File")
-                .app_items(&["backup"])
+                .app_items(Some("backup"))
                 .item("Back Up Now", "back-up-now")
                 .key("b")
                 .enabled(set_up && !running && self.settings.enabled)

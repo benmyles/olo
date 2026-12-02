@@ -108,7 +108,7 @@ pub struct StripTab {
 /// How long a tab's red dot takes to fade once the tab is looked at (as
 /// a window tab's does: app_server's `unread_fade`), unless the person
 /// says otherwise.
-pub const STRIP_DOT_FADE: std::time::Duration = std::time::Duration::from_secs(5);
+pub const STRIP_DOT_FADE: std::time::Duration = std::time::Duration::from_secs(olo_protocol::UNREAD_DOT_FADE_SECONDS as u64);
 
 /// The person's own time for it, in milliseconds (Notifications
 /// Preferences; nothing: the dot goes at once), followed with the

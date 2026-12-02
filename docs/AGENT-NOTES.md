@@ -5421,3 +5421,53 @@ above is of the days before). What met:
   the release's log named no test: `tools/dev/test-budget` keeps its
   output whenever a test fails, and `tools/publish-release.sh` writes
   what the suite said into its log.
+
+**A lint that passed with "10 ignored" had run nothing** (2026-12-02):
+- `tools/hooks/ui-lint` (the pre-commit hook's layout lint, the `ui-lint`
+  alias) picks its tests by name. Preferences' were marked `#[ignore =
+  "live: rendering, headless windows"]` on 2026-11-30, and from then the
+  run ended "test result: ok. 0 passed; 0 failed; 10 ignored" and exit
+  0: no panel of Preferences was linted at any commit for two days, the
+  settings index wasn't checked, and `OLO_WRITE_SETTINGS=1` wrote
+  nothing. It showed only when `tools/dev/test-changed` ran them by
+  name (`-- --ignored`) and they failed for a panel changed a bundle
+  earlier (Notifications, 802 points tall since Unread Dots). The alias
+  ends `-- --include-ignored` now, and the script puts cargo's own
+  arguments before that `--`.
+- So: when a test or a lint is marked out of the default run, look for
+  every run that was *for* it (an alias, a hook, a tool that greps its
+  output) and give each the flag. And read a passing run's last lines:
+  "N ignored" where you meant N to run is a failure that says ok.
+- `jato test` stops at the first package that fails. The kit's lint
+  failing kept Preferences' from running at all; `--no-fail-fast` when
+  every finding is wanted (`tools/hooks/ui-lint --no-fail-fast`).
+
+**Small things that cost time** (2026-12-02):
+- A test session's config is the session's own whatever `--home` says:
+  `tsession start NAME --home DIR` moves `HOME` (state and caches go
+  with it), but `XDG_CONFIG_HOME` is `/var/tmp/olo-dev/NAME/config`. A
+  script that seeded `DIR/.config/olo/terminal.json` seeded nothing, and
+  every check that read it back read its own words.
+- A log name a run. A second `jato … > LOG` started while the first
+  still waited for other builds truncated the file under it, and the
+  two wrote over each other.
+- A pane's pictures at the smallest screen's size (`tsession start NAME
+  2560x1600 --scale 2`: 1280 × 800 points) show what the lint's numbers
+  don't: a window wider than the room beside Deskbar (1094 points) is
+  clamped and scrolls across, and the review then reports seams along
+  its edge. The seams are the symptom; the width is the fault.
+- A size a window is given (`Panel::size`, `Page::size`) is where it
+  opens, not what it is: one that follows what it shows
+  (`fits_content`) grows past it, and the lint's fit check then finds
+  nothing, since a window that grew always fits. Notifications said 300
+  points and was 478, Power 200 and 550, Deskbar 470 and 642; nobody
+  saw until panes were to be one size and their windows moved between
+  sections. `Lint::keeps_size` holds a window to the height it opens at;
+  the pictures' log of each window's size (`list_windows`' `content`)
+  is what showed it.
+- The website's `check-mobile.mjs` is 571 checks and takes about twenty
+  minutes: in the background, with a deadline of 1500 s. Under a
+  four-minute timeout it "failed" by being killed. A picture fetched
+  from the live site the moment after a deploy can still be the old
+  one for a minute (the edge's cache): fetch again before doubting the
+  deploy.

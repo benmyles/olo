@@ -785,7 +785,7 @@ impl HistoryWindow {
             edit.item("Clear All", "clear").enabled(n.history.entries.iter().any(|e| !e.shown && !e.pinned && !e.snoozed()))
         };
         // (The service stays running: Close, no Quit.)
-        vec![Menu::new("File").app_items(&["notifications"]).close_item(), edit, views]
+        vec![Menu::new("File").app_items(Some("notifications")).close_item(), edit, views]
     }
 
     fn do_command(&mut self, command: &str, cx: &mut Cx<Self>) {

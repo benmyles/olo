@@ -780,6 +780,9 @@ Grootte aanpassen
 Adjust Size…
 Grootte aanpassen…
 
+Administrator Commands
+Beheerdersopdrachten
+
 After BeOS: glossy, bright and friendly.
 Naar BeOS: glanzend, helder en vriendelijk.
 
@@ -860,6 +863,9 @@ Akkoord
 AirPlay
 AirPlay
 
+AirPlay Preferences…
+AirPlay-voorkeuren…
+
 AirPlay Settings…
 AirPlay-instellingen…
 
@@ -871,6 +877,9 @@ AirPods (gesprekskwaliteit)
 
 AirPods (High Quality)
 AirPods (hoge kwaliteit)
+
+AirPods Preferences…
+AirPods-voorkeuren…
 
 AirPods Settings…
 AirPods-instellingen…
@@ -1004,6 +1013,9 @@ Toegestaan met {}
 Along the Top
 Langs de bovenkant
 
+Along the top of the window
+Langs de bovenkant van het venster
+
 Already saved as “{}”.
 Al bewaard als ‘{}’.
 
@@ -1106,8 +1118,14 @@ Altijd op de huidige plek
 Always a palm when as large as
 Altijd een handpalm vanaf deze grootte
 
+Always dark
+Altijd donker
+
 Always float the application, or not
 Vensters van zijn programma altijd laten zweven, of niet
+
+Always light
+Altijd licht
 
 Always on Top
 Altijd bovenop
@@ -1401,6 +1419,9 @@ Bij opstarten om volledige toegang vragen
 
 Ask for sudo Passwords in a Window
 Sudo-wachtwoord in een venster vragen
+
+Ask for sudo’s password in a window
+Wachtwoord voor sudo in een venster vragen
 
 Ask the assistant
 Vraag het de assistent
@@ -1795,6 +1816,9 @@ Wanneer kan ik morgen het beste gaan hardlopen?
 
 Bigger
 Groter
+
+Bigger Text
+Grotere tekst
 
 Bigger text
 Grotere tekst
@@ -3307,6 +3331,9 @@ Datum
 Date & Time
 Datum en tijd
 
+Date & Time Preferences…
+Voorkeuren voor datum en tijd…
+
 Dates, times and numbers follow this computer’s region for now (its LANG). Date & Time sets the clock’s 12 or 24 hours.
 Datums, tijden en getallen volgen voorlopig de regio van deze computer (LANG). In Datum en tijd kiest u een 12- of 24-uursklok.
 
@@ -3345,6 +3372,9 @@ Standaardapps
 
 Default Message ({})
 Standaardbericht ({})
+
+Default Text Size
+Standaardtekstgrootte
 
 Default mode:
 Standaardmodus:
@@ -3799,6 +3829,9 @@ Omlaag
 
 Down (received)
 Download (ontvangen)
+
+Down its side
+Langs de zijkant
 
 Down the Side
 Langs de zijkant
@@ -4794,6 +4827,9 @@ Onbeperkt
 For finding out why
 Om de oorzaak te achterhalen
 
+For one agent, turn it on in Olo Rex Client’s Agents menu, or in a pane’s, a tab’s or an Activity row’s menu.
+Voor één agent zet je het aan in het menu Agents van Olo Rex Client, of in het menu van een paneel, een tabblad of een rij in Activiteit.
+
 For one agent, turn it on in the Agents menu, or in a pane’s, a tab’s or an Activity row’s menu.
 Voor één agent zet je het aan in het menu Agents, of in het menu van een paneel, een tabblad of een rij in Activiteit.
 
@@ -5571,6 +5607,9 @@ Over een uur
 In an agent’s tab:
 In het tabblad van een agent:
 
+In dark:
+In donkere modus:
+
 In every mode, from the next restart.
 In elke modus, vanaf de volgende herstart.
 
@@ -5586,8 +5625,14 @@ In elke modus. Herstart de computer om het in te schakelen.
 In its own way
 Aangepast
 
+In light:
+In lichte modus:
+
 In place of the blue dot of its notifications, for as long as the app says something is unread or waiting in it.
 Vervangt de blauwe meldingsstip zolang de app aangeeft dat er iets ongelezen is of wacht.
+
+In points. Bigger Text and Smaller Text, in the View menu, change it too.
+In punten. Grotere tekst en Kleinere tekst, in het menu Weergave, wijzigen het ook.
 
 In step
 Gelijk
@@ -6442,6 +6487,9 @@ Lichte ijzel
 
 Light ice pellets
 Lichte ijsregen
+
+Light or dark, as the desktop is
+Licht of donker, zoals het bureaublad
 
 Light rain
 Lichte regen
@@ -8246,6 +8294,9 @@ Er is niets met {} gesynchroniseerd.
 Notification
 Melding
 
+Notification Preferences…
+Meldingsvoorkeuren…
+
 Notification Settings…
 Meldingsinstellingen…
 
@@ -8374,6 +8425,9 @@ Olo-integratie
 
 Olo Rex Client
 Olo Rex Client
+
+Olo Rex Client Preferences…
+Olo Rex Client-voorkeuren…
 
 Olo Rex Client Settings…
 Olo Rex Client-instellingen…
@@ -8936,6 +8990,9 @@ Pagina {} van {}
 Pair
 Koppelen
 
+Pair a Receiver…
+Ontvanger koppelen…
+
 Paired
 Gekoppeld
 
@@ -9247,6 +9304,9 @@ Persoonlijk volume
 Phone
 Telefoon
 
+Phone Preferences…
+Telefoonvoorkeuren…
+
 Phone Settings…
 Telefoon instellen…
 
@@ -9429,6 +9489,9 @@ Preëmptie
 
 Preferences
 Voorkeuren
+
+Preferences…
+Voorkeuren…
 
 Presence
 Aanwezigheid
@@ -11406,6 +11469,9 @@ Klein: één regel. Middelgroot en groot tonen alle gegevens, bij groot met een 
 Smaller
 Kleiner
 
+Smaller Text
+Kleinere tekst
+
 Smaller text
 Kleinere tekst
 
@@ -11483,6 +11549,9 @@ Sorteren op
 
 Sound
 Geluid
+
+Sound Preferences…
+Geluidsvoorkeuren…
 
 Sound Settings…
 Geluidsinstellingen…
@@ -15512,6 +15581,9 @@ ssh://naam@host of host.ts.net
 sudo needs your password to run this{}:
 sudo heeft uw wachtwoord nodig voor deze opdracht{}:
 
+sudo typed at a shell asks in a window of Olo’s, where Touch ID and a security key answer too. A command with no terminal, as an agent’s, always asks there.
+Als je sudo in een shell typt, vraagt een venster van Olo erom; daar antwoorden Touch ID en een beveiligingssleutel ook. Een opdracht zonder terminal, zoals die van een agent, vraagt altijd daar.
+
 tags
 tags
 
@@ -16054,6 +16126,9 @@ other: {n} stonden er al.
 {} (AV1 and VP9)
 {} (AV1 en VP9)
 
+{} (as it comes)
+{} (standaard)
+
 {} (every video)
 {} (alle video’s)
 
@@ -16119,6 +16194,9 @@ other: {n} stonden er al.
 
 {} Preferences
 {}-voorkeuren
+
+{} Preferences…
+Voorkeuren voor {}…
 
 {} Replace with the version backed up {}, or keep both (the restored one named with its time)?
 {} Vervangen door de versie uit de back-up van {} of beide bewaren? De herstelde versie krijgt het tijdstip in de naam.

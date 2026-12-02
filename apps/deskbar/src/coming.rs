@@ -165,7 +165,7 @@ mod tests {
                 "-",
                 "Open Calendar",
                 "-",
-                "Date & Time Settings…"
+                "Date & Time Preferences…"
             ]
         );
         // In the evening: nothing more today, tomorrow still.
@@ -183,7 +183,7 @@ mod tests {
     /// fit: how many more, in Calendar.
     #[test]
     fn nothing_and_too_much() {
-        let plain = ["(day 0 2026", "-", "Open Calendar", "-", "Date & Time Settings…"];
+        let plain = ["(day 0 2026", "-", "Open Calendar", "-", "Date & Time Preferences…"];
         assert_eq!(said(None, NOW), plain);
         assert_eq!(said(Some(&Coming::default()), NOW), plain);
         let later =

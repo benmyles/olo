@@ -16,9 +16,10 @@ account's own already had that name; the command itself is
 `~/.claude/skills/olo-rex-bridge/olo`.)
 
 It works in a Rex session that is open in Olo's Rex, and only for what
-the person has allowed this host (Olo's Preferences ▸ Rex): a command
-that isn't allowed fails and says so (status 69, as when no Olo desktop
-is connected: then this host isn't open in Olo's Rex now, so say so).
+the person has allowed this host (Olo Rex Client ▸ Preferences… ▸ Hosts):
+a command that isn't allowed fails and says so (status 69, as when no
+Olo desktop is connected: then this host isn't open in Olo's Rex now, so
+say so).
 
 **`olo agent` is the exception: it needs no desktop.** The children of
 your tab are this host's own (below): started, read, answered and
@@ -588,8 +589,8 @@ model or reasoning effort is used.
     person's desktop (returns `rex://local/…` URIs for each entry).
   - `olo open rex://local/PATH` (or `olo open rex://HOST/PATH`): opens or
     reveals that folder or file in Tracker on the person's desktop.
-  Requires the host's file sharing permission in Preferences ▸ Rex (the same
-  leave as `olo send` / `olo sync`). For files larger than 32 MiB or whole
+  Requires the host's file sharing permission (Olo Rex Client ▸ Preferences… ▸
+  Hosts: the same leave as `olo send` / `olo sync`). For files larger than 32 MiB or whole
   trees kept in step, use `olo sync --to-host`.
 - **Files and folders of this host, saved on the desktop**: `olo send
   dist/app.tar.zst build/` puts each in the person's Downloads ▸ Rex ▸
@@ -598,7 +599,7 @@ model or reasoning effort is used.
   same again sends only what changed (a rebuilt archive's changed
   parts); `--mirror` also takes away, within that folder there, what
   is no longer here. Where the person hasn't let this host send files
-  (Preferences ▸ Rex), it says so: ask them.
+  (Olo Rex Client ▸ Preferences… ▸ Hosts), it says so: ask them.
 - **A folder kept in step with the desktop**: `olo sync dist` keeps this
   host's folder in step in Downloads ▸ Rex ▸ HOST ▸ dist from then on
   (what changes here is brought there moments later, by itself: a
@@ -714,7 +715,8 @@ model or reasoning effort is used.
   runs `COMMAND` on the person's desktop as their desktop account (in
   their desktop home unless `--cwd DIR` is given, with none of this
   host's environment). Requires the host's *Ask to run commands on this
-  computer* permission in Preferences ▸ Rex (off by default). Each run opens an
+  computer* permission (Olo Rex Client ▸ Preferences… ▸ Hosts; off by default).
+  Each run opens an
   approval sheet on the desktop (showing the full command, this host and
   folder) unless Deskbar's *Approve Without Asking* is active, in which
   case it runs at once with a quiet desktop notification. Standard output

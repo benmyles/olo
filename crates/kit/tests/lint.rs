@@ -291,10 +291,10 @@ impl View for Strip {
             strip = strip.side();
         }
         let menus = vec![
-            Menu::new("Terminal").app_items(&["terminal"]).close_quit(),
+            Menu::new("Terminal").app_items(Some("terminal")).close_quit(),
             Menu::new("Edit").item("Copy", "copy"),
+            Menu::new("View").item("Bigger Text", "bigger"),
             Menu::new("Tabs").item("Close Tab", "close-tab"),
-            Menu::new("Settings").item("Font Size", "font-size"),
         ];
         let place = if self.side {
             // (Down to an inset over the bottom: the lint's window isn't
@@ -1395,7 +1395,7 @@ impl View for Sounds {
 
     fn body(&mut self, cx: &mut Cx<Self>) -> Element {
         use olo_kit::{Menu, menu::MenuBar};
-        div().size_full().child(MenuBar::of(self, cx, |_: &mut Sounds, _| vec![Menu::new("File").app_items(&["sound"]).close_quit()]))
+        div().size_full().child(MenuBar::of(self, cx, |_: &mut Sounds, _| vec![Menu::new("File").app_items(Some("sound")).close_quit()]))
     }
 }
 
@@ -1407,7 +1407,7 @@ impl View for Notes {
 
     fn body(&mut self, cx: &mut Cx<Self>) -> Element {
         use olo_kit::{Menu, menu::MenuBar};
-        div().size_full().child(MenuBar::of(self, cx, |_: &mut Notes, _| vec![Menu::new("File").app_items(&["notifications"]).close_quit()]))
+        div().size_full().child(MenuBar::of(self, cx, |_: &mut Notes, _| vec![Menu::new("File").app_items(Some("notifications")).close_quit()]))
     }
 }
 
@@ -1419,7 +1419,7 @@ impl View for DimmedSettings {
 
     fn body(&mut self, cx: &mut Cx<Self>) -> Element {
         use olo_kit::{Menu, menu::MenuBar};
-        div().size_full().child(MenuBar::of(self, cx, |_: &mut DimmedSettings, _| vec![Menu::new("File").item("Sound Settings…", "app-settings:sound").enabled(false).close_quit()]))
+        div().size_full().child(MenuBar::of(self, cx, |_: &mut DimmedSettings, _| vec![Menu::new("File").item("Preferences…", "app-settings:sound").enabled(false).close_quit()]))
     }
 }
 
@@ -1471,7 +1471,7 @@ fn settings_asked_for_by_command_are_the_asking_windows_own() {
         &options,
         |_| Sounds,
         move |_: &mut Sounds, cx| {
-            olo_kit::app_menu::note_bar(&[olo_kit::Menu::new("File").app_items(&["notifications"])]);
+            olo_kit::app_menu::note_bar(&[olo_kit::Menu::new("File").app_items(Some("notifications"))]);
             three(cx)
         },
     );

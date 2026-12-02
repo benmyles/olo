@@ -260,7 +260,13 @@ pub fn action_catalog() -> Vec<ActionSpec> {
         // ---- Application & Palettes ----
         ActionSpec { id: "app.view_activity", title: "View Activity", category: "Activity", keywords: &["agents", "blocked", "working", "status"], args_schema: None },
         ActionSpec { id: "app.toggle_sidebar", title: "Toggle Sidebar", category: "View", keywords: &["hosts", "sessions", "drawer"], args_schema: None },
-        ActionSpec { id: "app.settings", title: "Olo Rex Client Settings…", category: "General", keywords: &["preferences", "hosts", "permissions", "notifications"], args_schema: None },
+        ActionSpec {
+            id: "app.settings",
+            title: "Olo Rex Client Preferences…",
+            category: "General",
+            keywords: &["settings", "hosts", "permissions", "notifications", "keep it going", "nudge", "text size", "colors", "tabs"],
+            args_schema: None,
+        },
         ActionSpec { id: "app.diagnostics", title: "Rex Diagnostics…", category: "Diagnostics", keywords: &["debug", "server", "status", "version"], args_schema: None },
         ActionSpec { id: "app.hosts", title: "Hosts and Ports…", category: "Network", keywords: &["ssh", "remote", "tailscale", "tunnels", "ports"], args_schema: None },
         ActionSpec {
@@ -348,7 +354,6 @@ pub fn action_catalog() -> Vec<ActionSpec> {
         ActionSpec { id: "files.open_in_tracker", title: "Open in Tracker", category: "Files", keywords: &["finder", "folder", "tracker", "browse", "files"], args_schema: None },
         // ---- Coding Agents & Automation ----
         ActionSpec { id: "agent.keep_going_toggle", title: "Toggle Keep It Going", category: "Agents", keywords: &["nudge", "continue", "autonomous"], args_schema: None },
-        ActionSpec { id: "agent.settings", title: "Agent Settings…", category: "Agents", keywords: &["keep it going", "nudge", "minutes", "every agent"], args_schema: None },
         ActionSpec { id: "agent.auto_approve_toggle", title: "Toggle Auto Approve", category: "Agents", keywords: &["approve", "yes", "permission", "agent", "proceed"], args_schema: None },
         ActionSpec { id: "agent.jump_next_blocked", title: "Jump to Next Blocked Agent", category: "Agents", keywords: &["attention", "prompt", "waiting"], args_schema: None },
         ActionSpec { id: "agent.mark_all_read", title: "Mark All Read", category: "Agents", keywords: &["clear", "unread", "badge"], args_schema: None },

@@ -55,7 +55,7 @@ use olo_kit::{
 };
 use olo_protocol::{Client, DisplayWorkspace, Event, KeyboardProfile, NoteApp, OutputInfo, Reply, Request, WindowInfo, WindowingMode, shortcuts};
 use olo_xdg::{
-    apps::{OUR_APPS, PREFERENCE_PANELS, our_app},
+    apps::{APP_PANES, OUR_APPS, PREFERENCE_PANELS, our_app, preference_panes},
     desktop_entry::{self, DesktopEntry},
     open::Handler,
 };
@@ -729,7 +729,7 @@ impl Deskbar {
         match command.split_once(':') {
             Some(("run", bin)) => self.installed.ours.iter().any(|b| *b == bin),
             Some(("desktop", id)) => self.installed.entries.iter().any(|e| e.id == id),
-            Some(("pref", arg)) => self.installed.preferences && PREFERENCE_PANELS.iter().any(|(a, _, _)| *a == arg),
+            Some(("pref", arg)) => self.installed.preferences && preference_panes().any(|(a, _, _)| *a == arg),
             _ => false,
         }
     }
@@ -946,7 +946,17 @@ impl Deskbar {
         for (arg, name, icon) in PREFERENCE_PANELS {
             prefs = prefs.item(*name, format!("pref:{arg}")).enabled(have_prefs).icon(*icon);
         }
-        let prefs = prefs.sorted();
+        // Then the apps' panes, in a menu of their own: what each app's
+        // own Preferences… opens, for the apps that are installed.
+        let mut panes = Menu::new("Applications");
+        let installed = |app: &str| OUR_APPS.iter().any(|(bin, name, _)| *name == app && self.installed.ours.contains(bin));
+        for (arg, name, icon) in APP_PANES.iter().filter(|(_, name, _)| installed(name)) {
+            panes = panes.item(*name, format!("pref:{arg}")).enabled(have_prefs).icon(*icon);
+        }
+        let mut prefs = prefs.sorted();
+        if !panes.items.is_empty() {
+            prefs = prefs.separator().submenu(panes.sorted()).icon("application");
+        }
         // Everything else installed, by freedesktop category.
         let groups: &[(&str, &str, &[&str])] = &[
             ("Accessories", "accessories", &["Utility", "Accessories"]),
@@ -2509,11 +2519,11 @@ fn sound_menu(devices: Option<&olo_system::audio::Devices>, pods: Option<&olo_pr
         if !p.sound.card.is_empty() {
             m = m.item("Music Quality (AAC)", "airpods:quality music").checked(p.sound.high_quality).item("Call Quality, with Microphone", "airpods:quality calls").checked(!p.sound.high_quality);
         }
-        m = m.separator().item("AirPods Settings…", "pref:airpods");
+        m = m.separator().item("AirPods Preferences…", "pref:airpods");
     } else {
         m = m.separator();
     }
-    m.item("Sound Settings…", "pref:sound")
+    m.item("Sound Preferences…", "pref:sound")
 }
 
 /// Voice processing (olo-voice): on or off, and in a submenu what for,
@@ -2586,7 +2596,7 @@ fn phone_menu(phone: &olo_protocol::phone::PhoneState) -> Menu {
             .item("Next", "phone:music next")
             .item("Previous", "phone:music previous");
     }
-    m.separator().item("Phone Settings…", "pref:phone")
+    m.separator().item("Phone Preferences…", "pref:phone")
 }
 
 /// How much of what the phone plays its menu shows.
@@ -2595,7 +2605,7 @@ const PHONE_TRACK: usize = 48;
 /// AirPods' tray menu: their levels, noise control, Conversation
 /// Awareness, and the way to their settings and the sound's.
 fn airpods_menu(pods: &olo_protocol::airpods::AirPods) -> Menu {
-    airpods_items(Menu::new("AirPods"), pods).separator().item("Disconnect", "airpods:disconnect").item("AirPods Settings…", "pref:airpods").item("Sound Settings…", "pref:sound")
+    airpods_items(Menu::new("AirPods"), pods).separator().item("Disconnect", "airpods:disconnect").item("AirPods Preferences…", "pref:airpods").item("Sound Preferences…", "pref:sound")
 }
 
 /// AirPods' name and levels, noise control and Conversation Awareness,
@@ -2641,7 +2651,7 @@ fn supervisor_menu(on: bool, st: &olo_protocol::performance::SupervisorState) ->
             m = m.item(olo_kit::words::count(n as u64, "1 Background Process Lowered", "{n} Background Processes Lowered"), "run:olo-activity --section supervisor");
         }
     }
-    m.separator().item("Show in Activity Monitor", "run:olo-activity --section supervisor").item("Performance Settings…", "pref:performance")
+    m.separator().item("Show in Activity Monitor", "run:olo-activity --section supervisor").item("Performance Preferences…", "pref:performance")
 }
 
 /// A link's tray icon: a click (either button) opens the link's menu,
@@ -2734,7 +2744,7 @@ fn notifications_menu(quiet: bool) -> Menu {
         .item("Quiet for 1 Hour", "notif:60")
         .item("Quiet Until Morning", "notif:tomorrow")
         .separator()
-        .item("Notification Settings…", "pref:notifications")
+        .item("Notification Preferences…", "pref:notifications")
 }
 
 /// The programs' names as the person knows them ("Terminal", "the window
@@ -4770,7 +4780,7 @@ fn widget_left_click_command(
 
 /// Build a widget's right-click menu. For Inbox: a separator stands between
 /// Dismiss/Later and the bulk clear command, and `Open Notifications` sits in
-/// the same group as `Deskbar Settings…` (Round 4 item 18).
+/// the same group as `Deskbar Preferences…` (Round 4 item 18).
 fn build_widget_menu(name: &'static str, opens: &str, receipt: Option<(u32, glances::ReceiptInfo)>, inbox: Option<&InboxMenuInfo>) -> Menu {
     if let Some((widget, rcpt)) = receipt {
         let mut menu = Menu::new("Widget");
@@ -4801,7 +4811,7 @@ fn build_widget_menu(name: &'static str, opens: &str, receipt: Option<(u32, glan
             }
             return menu.separator().item("Open Notifications", "run:olo-notifications --history").settings_item("deskbar", "pref:deskbar");
         }
-        // Empty Inbox: `name` is already "Open Notifications"; keep it in one group with Deskbar Settings….
+        // Empty Inbox: `name` is already "Open Notifications"; keep it in one group with Deskbar Preferences….
         return menu.settings_item("deskbar", "pref:deskbar");
     }
     menu.separator().settings_item("deskbar", "pref:deskbar")

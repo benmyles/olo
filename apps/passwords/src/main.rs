@@ -3037,7 +3037,7 @@ impl Passwords {
         let shared = on_screen();
         let file = Menu::new("File")
             // (Its settings are Security's Passwords tab.)
-            .app_items(&["security/Passwords"])
+            .app_items(Some("passwords"))
             .submenu(category_menu(Menu::new("New Item"), "new:"))
             .enabled(ready && !shared)
             .item("New Vault…", "new-vault")

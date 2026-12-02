@@ -326,12 +326,16 @@ impl Menu {
 
     /// Show on AirPlay ▸ or Play On ▸ (titled `title`): each AirPlay
     /// receiver paired with, by name (`olo_protocol::airplay::paired`: a
-    /// small file, no network asked), then AirPlay Settings… to pair with
-    /// another (greyed "No Receivers Paired" above it when there are
-    /// none). Commands are `prefix` and `airplay::MENU_COMMAND` with the
-    /// receiver's key, or `airplay::SETTINGS_COMMAND`, as
-    /// `airplay::menu_command` reads them; the app runs `show_on` or
-    /// `play_on` with the key, or `open_settings`.
+    /// small file, no network asked), then Pair a Receiver… for another
+    /// (greyed "No Receivers Paired" above it when there are none): what
+    /// one goes to AirPlay's panel from here to do, said as that. (It
+    /// said "AirPlay Settings…": a second settings item in the bars of
+    /// the apps that have this menu, whose one way to settings is their
+    /// Preferences…, `Menu::app_items`.) Commands are `prefix` and
+    /// `airplay::MENU_COMMAND` with the receiver's key, or
+    /// `airplay::SETTINGS_COMMAND`, as `airplay::menu_command` reads
+    /// them; the app runs `show_on` or `play_on` with the key, or
+    /// `open_settings`.
     pub fn airplay(title: impl Into<SharedString>, paired: &[olo_protocol::airplay::Paired], prefix: &str) -> Menu {
         use olo_protocol::airplay::{MENU_COMMAND, SETTINGS_COMMAND};
         let mut m = Menu::new(title);
@@ -341,7 +345,7 @@ impl Menu {
         for p in paired {
             m = m.item(p.name.clone(), format!("{prefix}{MENU_COMMAND}{}", p.key()));
         }
-        m.separator().item("AirPlay Settings…", format!("{prefix}{SETTINGS_COMMAND}"))
+        m.separator().item("Pair a Receiver…", format!("{prefix}{SETTINGS_COMMAND}"))
     }
 
     /// Move to Window ▸ (titled `title`): every tabbed app's tab, and tab
@@ -2550,11 +2554,11 @@ mod tests {
         let m = Menu::airplay("Show on AirPlay", &paired, "w:");
         assert_eq!(
             said(&m),
-            [("Front Room".into(), "w:airplay-on:AA:BB:CC:DD:EE:FF".into(), true), ("Den".into(), "w:airplay-on:Den".into(), true), ("AirPlay Settings…".into(), "w:airplay-settings".into(), true)]
+            [("Front Room".into(), "w:airplay-on:AA:BB:CC:DD:EE:FF".into(), true), ("Den".into(), "w:airplay-on:Den".into(), true), ("Pair a Receiver…".into(), "w:airplay-settings".into(), true)]
         );
         assert_eq!(menu_command(&said(&m)[0].1["w:".len()..]), Some(Some("AA:BB:CC:DD:EE:FF")));
         let none = said(&Menu::airplay("Play On", &[], ""));
-        assert_eq!(none, [("No Receivers Paired".into(), "none".into(), false), ("AirPlay Settings…".into(), "airplay-settings".into(), true)]);
+        assert_eq!(none, [("No Receivers Paired".into(), "none".into(), false), ("Pair a Receiver…".into(), "airplay-settings".into(), true)]);
     }
 
     #[test]

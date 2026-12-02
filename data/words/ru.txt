@@ -784,6 +784,9 @@ Adjust Size
 Adjust Size…
 Изменить размер…
 
+Administrator Commands
+Команды администратора
+
 After BeOS: glossy, bright and friendly.
 В духе BeOS: блеск, яркие цвета и дружелюбный вид.
 
@@ -868,6 +871,9 @@ Agree
 AirPlay
 AirPlay
 
+AirPlay Preferences…
+Настройки AirPlay…
+
 AirPlay Settings…
 Настройки AirPlay…
 
@@ -879,6 +885,9 @@ AirPods (для звонков)
 
 AirPods (High Quality)
 AirPods (высокое качество)
+
+AirPods Preferences…
+Настройки AirPods…
 
 AirPods Settings…
 Настройки AirPods…
@@ -1012,6 +1021,9 @@ Allowed with {}
 Along the Top
 Вдоль верхнего края
 
+Along the top of the window
+Вдоль верхнего края окна
+
 Already saved as “{}”.
 Уже сохранён как «{}».
 
@@ -1114,8 +1126,14 @@ Always Where It Is
 Always a palm when as large as
 Всегда считать ладонью при размере от
 
+Always dark
+Всегда тёмная
+
 Always float the application, or not
 Окна его программы всегда плавающие, или нет
+
+Always light
+Всегда светлая
 
 Always on Top
 Всегда сверху
@@ -1412,6 +1430,9 @@ Ask for Full Access at Start
 Запрашивать полный доступ при запуске
 
 Ask for sudo Passwords in a Window
+Запрашивать пароль sudo в окне
+
+Ask for sudo’s password in a window
 Запрашивать пароль sudo в окне
 
 Ask the assistant
@@ -1809,6 +1830,9 @@ Best time for a run tomorrow?
 
 Bigger
 Крупнее
+
+Bigger Text
+Крупнее текст
 
 Bigger text
 Крупнее текст
@@ -3337,6 +3361,9 @@ Date
 Date & Time
 Дата и время
 
+Date & Time Preferences…
+Настройки даты и времени…
+
 Dates, times and numbers follow this computer’s region for now (its LANG). Date & Time sets the clock’s 12 or 24 hours.
 Форматы дат, времени и чисел пока определяются регионом компьютера (LANG). Формат часов (12 или 24 часа) можно выбрать в разделе «Дата и время».
 
@@ -3375,6 +3402,9 @@ Default Apps
 
 Default Message ({})
 Стандартный текст ({})
+
+Default Text Size
+Размер текста по умолчанию
 
 Default mode:
 Режим по умолчанию:
@@ -3831,6 +3861,9 @@ Down
 
 Down (received)
 Входящий трафик
+
+Down its side
+Вдоль боковой стороны
 
 Down the Side
 Вдоль боковой стороны
@@ -4840,6 +4873,9 @@ For ever
 For finding out why
 Для выяснения причины
 
+For one agent, turn it on in Olo Rex Client’s Agents menu, or in a pane’s, a tab’s or an Activity row’s menu.
+Для одного агента включите это в меню «Агенты» Olo Rex Client или в меню панели, вкладки либо строки «Активности».
+
 For one agent, turn it on in the Agents menu, or in a pane’s, a tab’s or an Activity row’s menu.
 Для одного агента включите это в меню «Агенты» или в меню панели, вкладки либо строки «Активности».
 
@@ -5617,6 +5653,9 @@ In an Hour
 In an agent’s tab:
 На вкладке агента:
 
+In dark:
+В тёмном режиме:
+
 In every mode, from the next restart.
 Во всех режимах, со следующей перезагрузки.
 
@@ -5632,8 +5671,14 @@ In every mode. Restart the computer to turn it on.
 In its own way
 Своим способом
 
+In light:
+В светлом режиме:
+
 In place of the blue dot of its notifications, for as long as the app says something is unread or waiting in it.
 Вместо синей точки уведомлений, пока в приложении есть непрочитанные или ожидающие действия элементы.
+
+In points. Bigger Text and Smaller Text, in the View menu, change it too.
+В пунктах. «Крупнее текст» и «Мельче текст» в меню «Вид» тоже меняют его.
 
 In step
 Синхронизировано
@@ -6498,6 +6543,9 @@ Light freezing rain
 
 Light ice pellets
 Слабая ледяная крупа
+
+Light or dark, as the desktop is
+Светлая или тёмная, как рабочий стол
 
 Light rain
 Небольшой дождь
@@ -8302,6 +8350,9 @@ Nothing was synced to {}.
 Notification
 Уведомление
 
+Notification Preferences…
+Настройки уведомлений…
+
 Notification Settings…
 Настройки уведомлений…
 
@@ -8430,6 +8481,9 @@ Olo Integration
 
 Olo Rex Client
 Olo Rex Client
+
+Olo Rex Client Preferences…
+Настройки Olo Rex Client…
 
 Olo Rex Client Settings…
 Настройки Olo Rex Client…
@@ -8992,6 +9046,9 @@ Page {} of {}
 Pair
 Создать пару
 
+Pair a Receiver…
+Создать пару с приёмником…
+
 Paired
 В паре
 
@@ -9307,6 +9364,9 @@ Personalized Volume
 Phone
 Телефон
 
+Phone Preferences…
+Настройки телефона…
+
 Phone Settings…
 Настройки телефона…
 
@@ -9489,6 +9549,9 @@ Preemption
 
 Preferences
 Настройки
+
+Preferences…
+Настройки…
 
 Presence
 Присутствие
@@ -11470,6 +11533,9 @@ Small: one line. Medium and Large: all it shows, Large's sky bigger.
 Smaller
 Меньше
 
+Smaller Text
+Мельче текст
+
 Smaller text
 Мельче текст
 
@@ -11547,6 +11613,9 @@ Sort By
 
 Sound
 Звук
+
+Sound Preferences…
+Настройки звука…
 
 Sound Settings…
 Настройки звука…
@@ -15610,6 +15679,9 @@ ssh://you@host или host.ts.net
 sudo needs your password to run this{}:
 sudo запрашивает ваш пароль для выполнения команды{}:
 
+sudo typed at a shell asks in a window of Olo’s, where Touch ID and a security key answer too. A command with no terminal, as an agent’s, always asks there.
+Когда sudo набирают в оболочке, пароль спрашивает окно Olo, где отвечают также Touch ID и ключ безопасности. Команда без терминала, например команда агента, всегда спрашивает там.
+
 tags
 метки
 
@@ -16294,6 +16366,9 @@ other: {n} уже были там.
 {} (AV1 and VP9)
 {} (AV1 и VP9)
 
+{} (as it comes)
+{} (заводское значение)
+
 {} (every video)
 {} (все видео)
 
@@ -16359,6 +16434,9 @@ other: {n} уже были там.
 
 {} Preferences
 Настройки: {}
+
+{} Preferences…
+Настройки: {}…
 
 {} Replace with the version backed up {}, or keep both (the restored one named with its time)?
 {} Заменить версией из резервной копии от {} или сохранить обе? Ко второй будет добавлено время восстановления.

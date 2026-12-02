@@ -82,11 +82,43 @@ pub struct Ui<'a, 'b, 'c> {
     after_setting: bool,
     /// Notes in the detail size (`small_notes`).
     small_notes: bool,
+    /// How much of the window's width isn't the page's: its pane's
+    /// sidebar (`beside`).
+    beside: f32,
 }
 
 impl<'a, 'b, 'c> Ui<'a, 'b, 'c> {
     pub fn new(cx: &'a mut Cx<'b, 'c, PanelView>, s: &'a Settings, fields: &'a mut Fields) -> Self {
-        Ui { cx, s, fields, items: Vec::new(), enabled: true, boxes: Vec::new(), resets: false, titles: Vec::new(), in_row: false, after_mark: false, after_setting: false, small_notes: false }
+        Ui {
+            cx,
+            s,
+            fields,
+            items: Vec::new(),
+            enabled: true,
+            boxes: Vec::new(),
+            resets: false,
+            titles: Vec::new(),
+            in_row: false,
+            after_mark: false,
+            after_setting: false,
+            small_notes: false,
+            beside: 0.0,
+        }
+    }
+
+    /// The page is beside a sidebar `width` points across (a pane's
+    /// sections, `panel::SIDEBAR`): its own width is the window's less
+    /// that ([`Ui::width`]).
+    pub fn beside(&mut self, width: f32) {
+        self.beside = width;
+    }
+
+    /// How wide the page is, from edge to edge (the window's width, less
+    /// its pane's sidebar): what a page lays itself out by, where it
+    /// does by its width. (By the window's, a page in a pane laid itself
+    /// out for room its sidebar had.)
+    pub fn width(&self) -> f32 {
+        f32::from(self.cx.viewport_size().width) - self.beside
     }
 
     /// The panel's notes from here on in the detail size, 11 points on a

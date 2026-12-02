@@ -1,12 +1,13 @@
-//! What Rex keeps of its own (`~/.config/olo/rex.json`): a window's
-//! quick choices (its Settings and View menus: where the tabs are, pane
-//! headers, the sidebar, the colours, the text's size) and its copy of
-//! the hosts.
+//! What Rex keeps of its own (`~/.config/olo/rex.json`): what a window
+//! shows or hides (its View menu's: the sidebar, pane headers), and its
+//! copy of the hosts and of the look, so that it starts with them.
 //!
-//! Which hosts there are, what each may do on this computer and which
-//! changes of an agent become notifications are the desktop's settings
-//! (Preferences ▸ Rex), followed live (`shared`); the keys are
-//! Preferences ▸ Keyboard. (As the app came, this file held some sixty
+//! Which hosts there are, what each may do on this computer, which
+//! changes of an agent become notifications, Keep It Going, and how the
+//! windows look (the text's size, the colours, where the tabs are) are
+//! the desktop's settings (the app's pane in Preferences, the one place
+//! for them), followed live (`shared`); the keys are Preferences ▸
+//! Keyboard. (As the app came, this file held some sixty
 //! settings and a window of eight sections to change them; two thirds of
 //! them had nothing behind them, or decided chrome that is the
 //! desktop's to decide: densities, paddings, fades, a highlight colour,
@@ -152,9 +153,10 @@ pub struct SavedHost {
 }
 
 /// The size the terminals' text comes at, in points.
-pub const TEXT_SIZE: f32 = 10.5;
-/// The least and the most the Settings menu takes it to.
-pub const TEXT_SIZES: (f32, f32) = (8.0, 32.0);
+pub const TEXT_SIZE: f32 = olo_protocol::REX_TEXT_SIZE;
+/// The least and the most Bigger and Smaller take it to: the pane's own
+/// (`olo_protocol::REX_TEXT_SIZES`).
+pub const TEXT_SIZES: (f32, f32) = (olo_protocol::REX_TEXT_SIZES[0], olo_protocol::REX_TEXT_SIZES[olo_protocol::REX_TEXT_SIZES.len() - 1]);
 /// A split pane's header, in points.
 pub const PANE_HEADER: f32 = 22.0;
 /// Around a terminal's text, in points (across, down).
@@ -166,7 +168,8 @@ pub const MINIMUM_CONTRAST: f32 = 4.5;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
-    // ---- A window's quick choices (the Settings and View menus) ----
+    // ---- What a window shows (the View menu), and the app's copy of
+    // its look (the desktop's: `shared::take_look`) ----
     pub toolbar_layout: ToolbarLayout,
     pub pane_header_behavior: BarBehavior,
     pub sidebar_width: f32,
@@ -200,6 +203,11 @@ pub struct Settings {
     /// copy of them follows those since.
     #[serde(default)]
     pub carried_typing_to_preferences: bool,
+    /// The look (the text's size, the colours, where the tabs are) was
+    /// carried into the desktop's settings, once: this file's copy of it
+    /// follows those since (`RexHub::follow_look`).
+    #[serde(default)]
+    pub carried_look_to_preferences: bool,
 
     // ---- Hosts ----
     pub home_server_address: String,
@@ -247,6 +255,7 @@ impl Default for Settings {
             helper_hosts: std::collections::BTreeMap::new(),
             keep_going_message: olo_protocol::REX_KEEP_GOING_SAYS.to_owned(),
             carried_typing_to_preferences: false,
+            carried_look_to_preferences: false,
             home_server_address: "local".to_owned(),
             saved_hosts: Vec::new(),
             ssh_agent_socket: None,

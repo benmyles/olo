@@ -1177,7 +1177,7 @@ impl ToDoApp {
         }
         vec![
             Menu::new("To-Do")
-                .app_items(&["notifications"])
+                .app_items(Some("todo"))
                 .item("New To-Do", "new")
                 .key("n")
                 .item("New List…", "new-list")

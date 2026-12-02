@@ -56,7 +56,8 @@ usage: olo run [--cwd DIR] [--] COMMAND [ARG…]
 
 Run COMMAND on the Olo desktop (as your desktop account, in your desktop home
 unless --cwd DIR is given, with none of this host's environment). Requires
-the host's 'Ask to run commands on this computer' permission in Preferences ▸ Rex.
+the host's 'Ask to run commands on this computer' permission (Olo Rex Client ▸
+Preferences… ▸ Hosts).
 Each run asks for approval on the desktop unless Approve Without Asking is
 active in Olo's tray. Output streams live; ^C cancels the desktop command.
 ";

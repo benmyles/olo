@@ -780,6 +780,9 @@ Adjust Size
 Adjust Size…
 आकार बदलें…
 
+Administrator Commands
+एडमिनिस्ट्रेटर कमांड
+
 After BeOS: glossy, bright and friendly.
 BeOS की तरह चमकदार, उजला और सहज।
 
@@ -860,6 +863,9 @@ Agree
 AirPlay
 AirPlay
 
+AirPlay Preferences…
+AirPlay वरीयताएँ…
+
 AirPlay Settings…
 AirPlay सेटिंग…
 
@@ -871,6 +877,9 @@ AirPods (कॉल की गुणवत्ता)
 
 AirPods (High Quality)
 AirPods (उच्च गुणवत्ता)
+
+AirPods Preferences…
+AirPods वरीयताएँ…
 
 AirPods Settings…
 AirPods सेटिंग…
@@ -1004,6 +1013,9 @@ Allowed with {}
 Along the Top
 ऊपरी किनारे पर
 
+Along the top of the window
+विंडो के ऊपरी किनारे पर
+
 Already saved as “{}”.
 पहले से “{}” के रूप में सहेजी गई है।
 
@@ -1106,8 +1118,14 @@ Always Where It Is
 Always a palm when as large as
 इस आकार से बड़ी छाप हमेशा हथेली मानें
 
+Always dark
+हमेशा गहरा
+
 Always float the application, or not
 इसके ऐप की विंडो हमेशा तैरती रखें, या नहीं
+
+Always light
+हमेशा हल्का
 
 Always on Top
 हमेशा ऊपर
@@ -1401,6 +1419,9 @@ Ask for Full Access at Start
 
 Ask for sudo Passwords in a Window
 sudo पासवर्ड अलग विंडो में पूछें
+
+Ask for sudo’s password in a window
+sudo का पासवर्ड विंडो में पूछें
 
 Ask the assistant
 सहायक से पूछें
@@ -1795,6 +1816,9 @@ Best time for a run tomorrow?
 
 Bigger
 बड़ा
+
+Bigger Text
+बड़ा टेक्स्ट
 
 Bigger text
 बड़ा टेक्स्ट
@@ -3307,6 +3331,9 @@ Date
 Date & Time
 तारीख और समय
 
+Date & Time Preferences…
+तारीख और समय वरीयताएँ…
+
 Dates, times and numbers follow this computer’s region for now (its LANG). Date & Time sets the clock’s 12 or 24 hours.
 फ़िलहाल तारीख, समय और संख्या का प्रारूप कंप्यूटर के क्षेत्र (LANG) के अनुसार है। “तारीख और समय” में 12 या 24 घंटे की घड़ी चुन सकते हैं।
 
@@ -3345,6 +3372,9 @@ Default Apps
 
 Default Message ({})
 डिफ़ॉल्ट संदेश ({})
+
+Default Text Size
+डिफ़ॉल्ट टेक्स्ट आकार
 
 Default mode:
 डिफ़ॉल्ट मोड:
@@ -3799,6 +3829,9 @@ Down
 
 Down (received)
 डाउनलोड (प्राप्त)
+
+Down its side
+किनारे पर
 
 Down the Side
 किनारे पर
@@ -4794,6 +4827,9 @@ For ever
 For finding out why
 कारण जानने के लिए
 
+For one agent, turn it on in Olo Rex Client’s Agents menu, or in a pane’s, a tab’s or an Activity row’s menu.
+किसी एक एजेंट के लिए इसे Olo Rex Client के एजेंट मेनू में, या किसी पैनल, टैब या गतिविधि की पंक्ति के मेनू में चालू करें।
+
 For one agent, turn it on in the Agents menu, or in a pane’s, a tab’s or an Activity row’s menu.
 किसी एक एजेंट के लिए इसे एजेंट मेनू में, या किसी पैनल, टैब या गतिविधि की पंक्ति के मेनू में चालू करें।
 
@@ -5571,6 +5607,9 @@ In an Hour
 In an agent’s tab:
 एजेंट के टैब में:
 
+In dark:
+गहरे मोड में:
+
 In every mode, from the next restart.
 हर मोड में, अगले रीस्टार्ट से।
 
@@ -5586,8 +5625,14 @@ In every mode. Restart the computer to turn it on.
 In its own way
 अपने तरीके से
 
+In light:
+हल्के मोड में:
+
 In place of the blue dot of its notifications, for as long as the app says something is unread or waiting in it.
 ऐप जब तक कोई अपठित या लंबित आइटम बताए, तब तक यह उसकी सूचनाओं के नीले बिंदु की जगह दिखेगा।
+
+In points. Bigger Text and Smaller Text, in the View menu, change it too.
+पॉइंट में। दृश्य मेनू के “बड़ा टेक्स्ट” और “छोटा टेक्स्ट” भी इसे बदलते हैं।
 
 In step
 सिंक में
@@ -6442,6 +6487,9 @@ Light freezing rain
 
 Light ice pellets
 बर्फ़ के दानों की हल्की बौछार
+
+Light or dark, as the desktop is
+हल्का या गहरा, जैसा डेस्कटॉप हो
 
 Light rain
 हल्की बारिश
@@ -8246,6 +8294,9 @@ Nothing was synced to {}.
 Notification
 सूचना
 
+Notification Preferences…
+सूचना वरीयताएँ…
+
 Notification Settings…
 सूचना सेटिंग…
 
@@ -8374,6 +8425,9 @@ Olo एकीकरण
 
 Olo Rex Client
 Olo Rex Client
+
+Olo Rex Client Preferences…
+Olo Rex Client वरीयताएँ…
 
 Olo Rex Client Settings…
 Olo Rex Client सेटिंग…
@@ -8936,6 +8990,9 @@ Page {} of {}
 Pair
 पेयर करें
 
+Pair a Receiver…
+रिसीवर पेयर करें…
+
 Paired
 पेयर किया हुआ
 
@@ -9247,6 +9304,9 @@ Personalized Volume
 Phone
 फ़ोन
 
+Phone Preferences…
+फ़ोन वरीयताएँ…
+
 Phone Settings…
 फ़ोन सेटिंग…
 
@@ -9429,6 +9489,9 @@ Preemption
 
 Preferences
 वरीयताएँ
+
+Preferences…
+वरीयताएँ…
 
 Presence
 उपस्थिति
@@ -11406,6 +11469,9 @@ Small: one line. Medium and Large: all it shows, Large's sky bigger.
 Smaller
 छोटा
 
+Smaller Text
+छोटा टेक्स्ट
+
 Smaller text
 छोटा टेक्स्ट
 
@@ -11483,6 +11549,9 @@ Sort By
 
 Sound
 ध्वनि
+
+Sound Preferences…
+ध्वनि वरीयताएँ…
 
 Sound Settings…
 ध्वनि सेटिंग…
@@ -15512,6 +15581,9 @@ ssh://you@host या host.ts.net
 sudo needs your password to run this{}:
 sudo को यह{} चलाने के लिए आपका पासवर्ड चाहिए:
 
+sudo typed at a shell asks in a window of Olo’s, where Touch ID and a security key answer too. A command with no terminal, as an agent’s, always asks there.
+शेल में sudo लिखने पर Olo की विंडो पूछती है, जहाँ Touch ID और सुरक्षा कुंजी भी जवाब दे सकती हैं। बिना टर्मिनल वाला कमांड, जैसे किसी एजेंट का, हमेशा वहीं पूछता है।
+
 tags
 टैग
 
@@ -16054,6 +16126,9 @@ other: {n} पहले से वहाँ थे।
 {} (AV1 and VP9)
 {} (AV1 और VP9)
 
+{} (as it comes)
+{} (मूल रूप में)
+
 {} (every video)
 {} (सभी वीडियो)
 
@@ -16119,6 +16194,9 @@ other: {n} पहले से वहाँ थे।
 
 {} Preferences
 {} वरीयताएँ
+
+{} Preferences…
+{} वरीयताएँ…
 
 {} Replace with the version backed up {}, or keep both (the restored one named with its time)?
 {} इसे {} के बैकअप वाले संस्करण से बदलें या दोनों रखें? दोनों रखने पर बहाल प्रति के नाम में समय जुड़ेगा।

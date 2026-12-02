@@ -778,6 +778,9 @@ Adjust Size
 Adjust Size…
 調整大小…
 
+Administrator Commands
+管理員指令
+
 After BeOS: glossy, bright and friendly.
 沿用 BeOS 明亮親切的光澤質感。
 
@@ -856,6 +859,9 @@ Agree
 AirPlay
 AirPlay
 
+AirPlay Preferences…
+AirPlay 偏好設定…
+
 AirPlay Settings…
 AirPlay 設定…
 
@@ -867,6 +873,9 @@ AirPods（通話音質）
 
 AirPods (High Quality)
 AirPods（高音質）
+
+AirPods Preferences…
+AirPods 偏好設定…
 
 AirPods Settings…
 AirPods 設定…
@@ -1000,6 +1009,9 @@ Allowed with {}
 Along the Top
 沿頂部排列
 
+Along the top of the window
+沿視窗頂部排列
+
 Already saved as “{}”.
 已儲存為「{}」。
 
@@ -1102,8 +1114,14 @@ Always Where It Is
 Always a palm when as large as
 始終判為手掌的最小面積
 
+Always dark
+始終深色
+
 Always float the application, or not
 一律讓其應用程式的視窗浮動，或取消
+
+Always light
+始終淺色
 
 Always on Top
 置頂
@@ -1394,6 +1412,9 @@ Ask for Full Access at Start
 啟動時要求完全存取權限
 
 Ask for sudo Passwords in a Window
+在視窗中詢問 sudo 密碼
+
+Ask for sudo’s password in a window
 在視窗中詢問 sudo 密碼
 
 Ask the assistant
@@ -1788,6 +1809,9 @@ Best time for a run tomorrow?
 
 Bigger
 更大
+
+Bigger Text
+放大文字
 
 Bigger text
 放大文字
@@ -3292,6 +3316,9 @@ Date
 Date & Time
 日期與時間
 
+Date & Time Preferences…
+日期與時間偏好設定…
+
 Dates, times and numbers follow this computer’s region for now (its LANG). Date & Time sets the clock’s 12 or 24 hours.
 日期、時間和數字格式目前遵循這台電腦的地區設定（LANG）。可在「日期與時間」中選擇 12 或 24 小時制。
 
@@ -3330,6 +3357,9 @@ Default Apps
 
 Default Message ({})
 預設訊息（{}）
+
+Default Text Size
+預設文字大小
 
 Default mode:
 預設模式：
@@ -3783,6 +3813,9 @@ Down
 
 Down (received)
 下行（接收）
+
+Down its side
+沿側邊排列
 
 Down the Side
 沿側邊排列
@@ -4771,6 +4804,9 @@ For ever
 For finding out why
 用於尋找原因
 
+For one agent, turn it on in Olo Rex Client’s Agents menu, or in a pane’s, a tab’s or an Activity row’s menu.
+若只針對一個代理程式，請在 Olo Rex Client 的「代理程式」選單中開啟，或在窗格、分頁或「活動」列的選單中開啟。
+
 For one agent, turn it on in the Agents menu, or in a pane’s, a tab’s or an Activity row’s menu.
 若只針對一個代理程式，請在「代理程式」選單中開啟，或在窗格、分頁或「活動」列的選單中開啟。
 
@@ -5548,6 +5584,9 @@ In an Hour
 In an agent’s tab:
 在代理程式分頁中：
 
+In dark:
+深色模式：
+
 In every mode, from the next restart.
 適用於所有模式，下次重新啟動後生效。
 
@@ -5563,8 +5602,14 @@ In every mode. Restart the computer to turn it on.
 In its own way
 使用自身方式
 
+In light:
+淺色模式：
+
 In place of the blue dot of its notifications, for as long as the app says something is unread or waiting in it.
 只要應用程式報告有未讀或待辦事項，就以此替代通知的藍點。
+
+In points. Bigger Text and Smaller Text, in the View menu, change it too.
+以點為單位。「檢視」選單中的「放大文字」和「縮小文字」也會更改它。
 
 In step
 已同步
@@ -6414,6 +6459,9 @@ Light freezing rain
 
 Light ice pellets
 少量冰粒
+
+Light or dark, as the desktop is
+淺色或深色，跟隨桌面
 
 Light rain
 小雨
@@ -8218,6 +8266,9 @@ Nothing was synced to {}.
 Notification
 通知
 
+Notification Preferences…
+通知偏好設定…
+
 Notification Settings…
 通知設定…
 
@@ -8346,6 +8397,9 @@ Olo 整合
 
 Olo Rex Client
 Olo Rex Client
+
+Olo Rex Client Preferences…
+Olo Rex Client 偏好設定…
 
 Olo Rex Client Settings…
 Olo Rex Client 設定…
@@ -8908,6 +8962,9 @@ Page {} of {}
 Pair
 配對
 
+Pair a Receiver…
+配對接收器…
+
 Paired
 已配對
 
@@ -9217,6 +9274,9 @@ Personalized Volume
 Phone
 電話
 
+Phone Preferences…
+電話偏好設定…
+
 Phone Settings…
 電話設定…
 
@@ -9399,6 +9459,9 @@ Preemption
 
 Preferences
 偏好設定
+
+Preferences…
+偏好設定…
 
 Presence
 人員感應
@@ -11374,6 +11437,9 @@ Small: one line. Medium and Large: all it shows, Large's sky bigger.
 Smaller
 更小
 
+Smaller Text
+縮小文字
+
 Smaller text
 縮小文字
 
@@ -11451,6 +11517,9 @@ Sort By
 
 Sound
 聲音
+
+Sound Preferences…
+聲音偏好設定…
 
 Sound Settings…
 聲音設定…
@@ -15463,6 +15532,9 @@ ssh://you@host 或 host.ts.net
 sudo needs your password to run this{}:
 sudo 需要您的密碼以執行以下指令{}：
 
+sudo typed at a shell asks in a window of Olo’s, where Touch ID and a security key answer too. A command with no terminal, as an agent’s, always asks there.
+在 Shell 中輸入 sudo 時，會在 Olo 的視窗中詢問，Touch ID 和安全金鑰也可在那裡回應。沒有終端機的指令（例如代理程式的指令）一律在那裡詢問。
+
 tags
 標籤
 
@@ -15934,6 +16006,9 @@ other: {n} 個已在那裡。
 {} (AV1 and VP9)
 {}（AV1 和 VP9）
 
+{} (as it comes)
+{}（預設）
+
 {} (every video)
 {}（所有影片）
 
@@ -15999,6 +16074,9 @@ other: {n} 個已在那裡。
 
 {} Preferences
 {} 偏好設定
+
+{} Preferences…
+{} 偏好設定…
 
 {} Replace with the version backed up {}, or keep both (the restored one named with its time)?
 {} 用 {} 備份的版本替換，還是兩者都保留？兩者都保留時，會在還原的檔名中加上時間。

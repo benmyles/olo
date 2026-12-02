@@ -333,7 +333,7 @@ impl Kache {
             view = view.item(s.name(), s.command()).checked(self.section == s);
         }
         vec![
-            Menu::new("File").app_items(&[]).item("Refresh", "refresh").key("r").separator().item("Open kache's Log", "open-log").close_quit(),
+            Menu::new("File").app_items(None).item("Refresh", "refresh").key("r").separator().item("Open kache's Log", "open-log").close_quit(),
             Menu::new("Kache")
                 .item("Restart", "restart")
                 .enabled(!busy && running.is_some())

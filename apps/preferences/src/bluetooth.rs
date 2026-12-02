@@ -405,14 +405,14 @@ pub fn ui(ui: &mut Ui, st: &mut State) {
                 }));
             }
             if d.paired && d.modalias.as_deref().is_some_and(olo_system::airpods::is_airpods) {
-                row = row.child(Button::new("AirPods Settings…").on_click(move |_, _cx| {
+                row = row.child(Button::new("AirPods Preferences…").on_click(move |_, _cx| {
                     crate::prefs().open("airpods");
                 }));
             }
             // A phone: its messages and codes are the Phone panel's
             // (another pairing than this one: its own steps).
             if d.icon == "phone" {
-                row = row.child(Button::new("Phone Settings…").on_click(move |_, _cx| {
+                row = row.child(Button::new("Phone Preferences…").on_click(move |_, _cx| {
                     crate::prefs().open("phone");
                 }));
             }

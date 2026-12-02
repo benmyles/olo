@@ -670,7 +670,7 @@ impl DiskUsage {
         let any = !self.collected.is_empty();
         vec![
             Menu::new("File")
-                .app_items(&[])
+                .app_items(None)
                 .item("Scan Home", "scan-home")
                 .key("h")
                 .item("Scan a Folder…", "scan-folder")

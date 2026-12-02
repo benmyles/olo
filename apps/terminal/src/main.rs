@@ -62,8 +62,15 @@ use view::{Metrics, Mouse};
 pub(crate) const APP_ID: &str = "olo.terminal";
 /// BeOS Terminal opened at 80×25; wider is more useful on today's screens.
 const DEFAULT_SIZE: (usize, usize) = (120, 25);
-pub const TEXT_SIZES: [f32; 9] = [9.0, 10.0, 11.0, 12.0, 13.0, 14.0, 16.0, 18.0, 22.0];
-const DEFAULT_TEXT_SIZE: f32 = 12.0;
+/// The sizes Bigger and Smaller step through, and the one the text comes
+/// at: its pane's own (Preferences ▸ Terminal ▸ Appearance).
+pub const TEXT_SIZES: [f32; 9] = olo_protocol::TERMINAL_TEXT_SIZES;
+const DEFAULT_TEXT_SIZE: f32 = olo_protocol::TERMINAL_TEXT_SIZE;
+/// How long after the look was last changed from Terminal itself (the
+/// View menu's Bigger and Smaller, a strip's menu, Undo) it is written
+/// to the desktop's settings: what those say from before that write isn't
+/// taken for a change of it (`Terminal::keep_look`, `follow_look`).
+const LOOK_SETTLES: std::time::Duration = std::time::Duration::from_millis(300);
 /// The tab strip, shown once a window has more than one tab.
 const STRIP: f32 = widgets::STRIP_HEIGHT;
 /// A group's menu (its chip's, in the strip, and its row's divider in
@@ -196,6 +203,12 @@ struct Settings {
     /// command with no terminal, as an agent's, always does).
     #[serde(default = "yes")]
     sudo_window: bool,
+    /// The look (the text's size, the colours, where the tabs are) and
+    /// the sudo window were carried into the desktop's settings, once
+    /// (Preferences ▸ Terminal, the one place for them): this file's
+    /// copy of them follows those since, so Terminal starts with them.
+    #[serde(default)]
+    carried_look: bool,
 }
 
 fn yes() -> bool {
@@ -219,6 +232,7 @@ impl Default for Settings {
             side_tabs: false,
             side_width: side_width(),
             sudo_window: true,
+            carried_look: false,
         }
     }
 }
@@ -863,6 +877,13 @@ pub(crate) struct Terminal {
     worktrees_at: String,
     /// Preferences ▸ Terminal: what Keep It Going says.
     pub(crate) keep_going_says: String,
+    /// When the look was last changed from Terminal itself, and which
+    /// change that was (`keep_look`).
+    look_chosen: Option<Instant>,
+    look_changes: u64,
+    /// What the desktop's settings last said of the look while a change
+    /// of Terminal's own was on its way there (`follow_look`).
+    look_waiting: Option<(olo_protocol::TermLook, bool)>,
     notifier: Notifier,
     /// What waits for the person, as last said (`say_waiting`), and the
     /// hash of what it was made of.
@@ -887,6 +908,10 @@ pub(crate) struct Terminal {
     /// window they came from (a window asks if the password doesn't do).
     sudo_approved: HashMap<u64, (Box<sudo::Request>, Option<WindowId>)>,
 }
+
+/// Preferences ▸ Terminal's Appearance and its sudo window, as the
+/// desktop's settings have them now (`Terminal::follow_look`).
+struct LookSaid(olo_protocol::TermLook, bool);
 
 /// Preferences ▸ Terminal's coding agent settings, as they change: told
 /// about their tab's group (agent_context.rs), keeping their tab's title
@@ -1098,6 +1123,104 @@ impl Terminal {
             self.settings.save();
         }
         self.look = palette.clone();
+    }
+
+    /// The look and the sudo window as the desktop's settings keep them
+    /// (`olo_protocol::TermLook`: no size set where it is the one the
+    /// text comes at).
+    fn look_now(&self) -> (olo_protocol::TermLook, bool) {
+        let s = &self.settings;
+        let look = olo_protocol::TermLook {
+            text_size: if s.text_size == DEFAULT_TEXT_SIZE { 0.0 } else { s.text_size },
+            scheme: match s.scheme {
+                SchemeChoice::Auto => olo_protocol::TermScheme::Auto,
+                SchemeChoice::Light => olo_protocol::TermScheme::Light,
+                SchemeChoice::Dark => olo_protocol::TermScheme::Dark,
+            },
+            light_colors: s.light_colors.clone(),
+            dark_colors: s.dark_colors.clone(),
+            side_tabs: s.side_tabs,
+        };
+        (look, s.sudo_window)
+    }
+
+    /// The look or the sudo window changed from Terminal itself (the
+    /// View menu's Bigger and Smaller, a strip's menu, a command, Undo):
+    /// written to the desktop's settings, where the pane has them, once
+    /// the choosing has stopped a moment. Bigger pressed five times is
+    /// one write, of the last size (a write a press is a thread each, and
+    /// one that arrived late would put an earlier size back).
+    pub(crate) fn keep_look(&mut self, cx: &mut Cx) {
+        self.look_changes += 1;
+        self.look_chosen = Some(Instant::now());
+        let n = self.look_changes;
+        cx.later(LOOK_SETTLES, move |t, _| {
+            if t.look_changes != n {
+                return;
+            }
+            t.look_chosen = Some(Instant::now());
+            let (look, sudo_window) = t.look_now();
+            olo_kit::settings::update(move |d| {
+                d.terminal.look = look;
+                d.terminal.sudo_window = sudo_window;
+            });
+        });
+    }
+
+    /// The look and the sudo window as the desktop's settings have them
+    /// now (Preferences ▸ Terminal): what Terminal's own file had of them
+    /// is carried there once (where the desktop's still say what they
+    /// come with), then what the desktop's say is in force here, and kept
+    /// in Terminal's file so it starts with them. Not while a change made
+    /// in Terminal a moment ago is on its way there: what the desktop's
+    /// say then is its echo, or the settings from before it. The last
+    /// said in that moment is kept and taken when it is over, so a change
+    /// made in the pane just then isn't lost (it was, until some other
+    /// setting changed: sudo's window turned off in the pane a second
+    /// after Default Text Size stayed on in Terminal, tried live).
+    fn follow_look(&mut self, cx: &mut Cx, look: olo_protocol::TermLook, sudo_window: bool) {
+        if let Some(left) = self.look_chosen.and_then(|at| (LOOK_SETTLES * 4).checked_sub(at.elapsed())) {
+            if self.look_waiting.replace((look, sudo_window)).is_none() {
+                cx.later(left + std::time::Duration::from_millis(20), |t, cx| {
+                    if let Some((look, sudo_window)) = t.look_waiting.take() {
+                        t.follow_look(cx, look, sudo_window);
+                    }
+                });
+            }
+            return;
+        }
+        let ours = self.look_now();
+        if !std::mem::replace(&mut self.settings.carried_look, true) {
+            self.settings.save();
+            let fresh = (olo_protocol::TermLook::default(), olo_protocol::TerminalSettings::default().sudo_window);
+            if (&look, sudo_window) == (&fresh.0, fresh.1) && ours != fresh {
+                self.look_chosen = Some(Instant::now());
+                olo_kit::settings::update(move |d| {
+                    d.terminal.look = ours.0;
+                    d.terminal.sudo_window = ours.1;
+                });
+                return;
+            }
+        }
+        // (A size none of the pane's: the nearest Terminal draws.)
+        let size = look.size(DEFAULT_TEXT_SIZE).clamp(TEXT_SIZES[0], TEXT_SIZES[TEXT_SIZES.len() - 1]);
+        let scheme = match look.scheme {
+            olo_protocol::TermScheme::Auto => SchemeChoice::Auto,
+            olo_protocol::TermScheme::Light => SchemeChoice::Light,
+            olo_protocol::TermScheme::Dark => SchemeChoice::Dark,
+        };
+        let s = &self.settings;
+        if (size, scheme, &look.light_colors, &look.dark_colors, look.side_tabs, sudo_window) == (s.text_size, s.scheme, &s.light_colors, &s.dark_colors, s.side_tabs, s.sudo_window) {
+            return;
+        }
+        if size != self.settings.text_size {
+            self.set_text_size(cx, size);
+        }
+        let s = &mut self.settings;
+        (s.scheme, s.light_colors, s.dark_colors, s.side_tabs, s.sudo_window) = (scheme, look.light_colors, look.dark_colors, look.side_tabs, sudo_window);
+        sudo::WINDOW_FOR_TYPED.store(sudo_window, std::sync::atomic::Ordering::Relaxed);
+        s.save();
+        cx.redraw_all();
     }
 
     fn open(&mut self, cx: &mut Cx, cwd: Option<PathBuf>, command: Option<Vec<String>>) {
@@ -2740,34 +2863,9 @@ impl Terminal {
         for (c, r) in [(80, 24), (80, 25), (80, 40), (120, 25), (120, 40), (132, 25), (132, 50)] {
             window_size = window_size.item(format!("{c} × {r}"), format!("grid-{c}x{r}")).checked(size == (c, r));
         }
-        let mut text = Menu::new("Text Size").item("Bigger", "bigger").shift_key("=").item("Smaller", "smaller").shift_key("-").item("Default", "default-size").shift_key("0").separator();
-        for s in TEXT_SIZES {
-            text = text.item(format!("{s}"), format!("size-{s}")).checked(self.settings.text_size == s);
-        }
-        // For each mode: the look's own (whatever Preferences ▸ Themes
-        // has, followed as it changes), or one chosen here, which stays:
-        // any theme's.
-        let pick = |title: &str, mode: ThemeMode| {
-            let own = self.look.terminal_in(mode).clone();
-            let chosen = match mode {
-                ThemeMode::Light => self.settings.light_colors.as_deref(),
-                ThemeMode::Dark => self.settings.dark_colors.as_deref(),
-            }
-            .filter(|id| looks::terminal(id).is_some());
-            let slot = if mode == ThemeMode::Dark { "dark" } else { "light" };
-            let menu = Menu::new(title.to_owned()).item(olo_kit::tr!("As in Themes ({})", own.name), format!("colors-{slot}:")).checked(chosen.is_none()).separator();
-            looks::terminals(&self.look.theme, mode).iter().fold(menu, |m, t| m.item(&t.name, format!("colors-{slot}:{}", t.id)).checked(chosen == Some(t.id.as_str())))
-        };
-        let scheme = Menu::new("Colors")
-            .item("Match Appearance", "scheme-auto")
-            .checked(self.settings.scheme == SchemeChoice::Auto)
-            .item("Always Light", "scheme-light")
-            .checked(self.settings.scheme == SchemeChoice::Light)
-            .item("Always Dark", "scheme-dark")
-            .checked(self.settings.scheme == SchemeChoice::Dark)
-            .separator()
-            .submenu(pick("Light Colors", ThemeMode::Light))
-            .submenu(pick("Dark Colors", ThemeMode::Dark));
+        // (The text's size, as it is and as its pane's Appearance has
+        // it: Bigger and Smaller step through the pane's sizes.)
+        let text_size = self.settings.text_size;
         const NUMBERS: [&str; 9] = ["1", "2", "3", "4", "5", "6", "7", "8", "9"];
         let shell = t.tab().session.id;
         let in_group = t.tab().group;
@@ -2847,10 +2945,10 @@ impl Terminal {
         // (Their keys are Terminal's in the keyboard profile, olo_protocol's
         // app_keys: Ctrl+Shift with any other key goes to the shell.)
         Some(vec![
-            // (Its settings: its own, and Integrations, where GitHub gives
-            // each tab its pull request.)
+            // (Preferences…: its pane, with everything of Terminal's in
+            // it, GitHub too, which gives each tab its pull request.)
             Menu::new("Terminal")
-                .app_items(&["terminal", "integrations"])
+                .app_items(Some("terminal"))
                 .item("New Terminal", "new")
                 .shift_key("n")
                 .item("New Tab", "new-tab")
@@ -2891,15 +2989,25 @@ impl Terminal {
                 .separator()
                 .item("Clear Scrollback", "clear")
                 .shift_key("k"),
-            tabs,
-            Menu::new("Settings")
-                .submenu(window_size)
-                .submenu(text)
-                .submenu(scheme)
-                .submenu(Menu::new("Tabs").item("Along the Top", "tabs-top").checked(!self.settings.side_tabs).item("Down the Side", "tabs-side").checked(self.settings.side_tabs))
+            // What this window shows: its text bigger or smaller (the
+            // size is its pane's Appearance's, which these change) and
+            // its size in columns and rows. (A Settings menu was here,
+            // with the colours, where the tabs are and sudo's window
+            // too: all in Terminal ▸ Preferences… since every app's
+            // settings came to one place, Ben, 2026-12-01.)
+            Menu::new("View")
+                .item("Bigger Text", "bigger")
+                .shift_key("=")
+                .enabled(text_size < TEXT_SIZES[TEXT_SIZES.len() - 1])
+                .item("Smaller Text", "smaller")
+                .shift_key("-")
+                .enabled(text_size > TEXT_SIZES[0])
+                .item("Default Text Size", "default-size")
+                .shift_key("0")
+                .enabled(text_size != DEFAULT_TEXT_SIZE)
                 .separator()
-                .item("Ask for sudo Passwords in a Window", "sudo-window")
-                .checked(self.settings.sudo_window),
+                .submenu(window_size),
+            tabs,
         ])
     }
 
@@ -2928,7 +3036,7 @@ impl Terminal {
         if let Some(name) = named {
             let before = self.kept();
             self.run_command(cx, window, command);
-            self.settings_changed(before, name);
+            self.settings_changed(cx, before, name);
             return;
         }
         self.run_command(cx, window, command);
@@ -3142,6 +3250,10 @@ impl Terminal {
         };
         let message = match message.downcast::<AgentContext>() {
             Ok(on) => return self.set_agent_context(*on),
+            Err(m) => m,
+        };
+        let message = match message.downcast::<LookSaid>() {
+            Ok(said) => return self.follow_look(cx, said.0, said.1),
             Err(m) => m,
         };
         let message = match message.downcast::<KeepGoingSays>() {
@@ -3693,6 +3805,9 @@ fn main() {
             prs: HashMap::new(),
             worktrees_at: olo_protocol::TerminalSettings::default().worktrees,
             keep_going_says: olo_protocol::TerminalSettings::KEEP_GOING_SAYS.into(),
+            look_chosen: None,
+            look_changes: 0,
+            look_waiting: None,
             notifier: Notifier::new(proxy.clone(), "Terminal", "olo-terminal"),
             waiting_said: Vec::new(),
             waiting_made_of: std::hash::Hasher::finish(&std::collections::hash_map::DefaultHasher::new()),
@@ -3745,6 +3860,7 @@ fn main() {
             proxy.send(AgentContext { groups: s.terminal.agent_context, titles: s.terminal.agent_titles, screens: s.terminal.agent_screens });
             proxy.send(KeepGoingSays(s.terminal.keep_going_says().to_owned()));
             proxy.send(repos::WorktreesAt(s.terminal.worktrees));
+            proxy.send(LookSaid(s.terminal.look, s.terminal.sudo_window));
         });
     });
 }

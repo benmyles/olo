@@ -585,7 +585,7 @@ impl Weather {
         let asking = self.asking.is_some();
         vec![
             Menu::new("File")
-                .app_items(&["ai"])
+                .app_items(Some("weather"))
                 .item("Add Place…", "add-place")
                 .key("n")
                 .enabled(!self.needs_key())

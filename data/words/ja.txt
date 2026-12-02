@@ -778,6 +778,9 @@ Adjust Size
 Adjust Size…
 サイズを調整…
 
+Administrator Commands
+管理者コマンド
+
 After BeOS: glossy, bright and friendly.
 BeOSを手本にした、光沢のある明るく親しみやすいデザイン。
 
@@ -856,6 +859,9 @@ Agree
 AirPlay
 AirPlay
 
+AirPlay Preferences…
+AirPlayの環境設定…
+
 AirPlay Settings…
 AirPlay設定…
 
@@ -867,6 +873,9 @@ AirPods（通話音質）
 
 AirPods (High Quality)
 AirPods（高音質）
+
+AirPods Preferences…
+AirPodsの環境設定…
 
 AirPods Settings…
 AirPods設定…
@@ -1000,6 +1009,9 @@ Allowed with {}
 Along the Top
 上端に横置き
 
+Along the top of the window
+ウィンドウの上端に横置き
+
 Already saved as “{}”.
 「{}」として保存済みです。
 
@@ -1102,8 +1114,14 @@ Always Where It Is
 Always a palm when as large as
 必ず手のひらと判定する大きさ
 
+Always dark
+常にダーク
+
 Always float the application, or not
 アプリのウィンドウを常にフローティング（切り替え）
+
+Always light
+常にライト
 
 Always on Top
 常に最前面に表示
@@ -1394,6 +1412,9 @@ Ask for Full Access at Start
 起動時にフルアクセスを要求
 
 Ask for sudo Passwords in a Window
+sudoのパスワードをウィンドウで入力
+
+Ask for sudo’s password in a window
 sudoのパスワードをウィンドウで入力
 
 Ask the assistant
@@ -1788,6 +1809,9 @@ Best time for a run tomorrow?
 
 Bigger
 大きく
+
+Bigger Text
+文字を大きく
 
 Bigger text
 文字を大きく
@@ -3292,6 +3316,9 @@ Date
 Date & Time
 日付と時刻
 
+Date & Time Preferences…
+日付と時刻の環境設定…
+
 Dates, times and numbers follow this computer’s region for now (its LANG). Date & Time sets the clock’s 12 or 24 hours.
 日付、時刻、数値は現在、このコンピューターの地域設定（LANG）に従います。12時間・24時間表示は「日付と時刻」で選べます。
 
@@ -3330,6 +3357,9 @@ Default Apps
 
 Default Message ({})
 標準メッセージ（{}）
+
+Default Text Size
+標準の文字サイズ
 
 Default mode:
 標準モード:
@@ -3783,6 +3813,9 @@ Down
 
 Down (received)
 下り（受信）
+
+Down its side
+側面に縦置き
 
 Down the Side
 側面に縦置き
@@ -4771,6 +4804,9 @@ For ever
 For finding out why
 原因を調べるため
 
+For one agent, turn it on in Olo Rex Client’s Agents menu, or in a pane’s, a tab’s or an Activity row’s menu.
+1 つのエージェントだけなら、Olo Rex Clientの「エージェント」メニュー、またはペイン、タブ、アクティビティの行のメニューでオンにします。
+
 For one agent, turn it on in the Agents menu, or in a pane’s, a tab’s or an Activity row’s menu.
 1 つのエージェントだけなら、「エージェント」メニュー、またはペイン、タブ、アクティビティの行のメニューでオンにします。
 
@@ -5548,6 +5584,9 @@ In an Hour
 In an agent’s tab:
 エージェントのタブ:
 
+In dark:
+ダークモード:
+
 In every mode, from the next restart.
 すべてのモードで、次回の再起動から。
 
@@ -5563,8 +5602,14 @@ In every mode. Restart the computer to turn it on.
 In its own way
 カスタム
 
+In light:
+ライトモード:
+
 In place of the blue dot of its notifications, for as long as the app says something is unread or waiting in it.
 アプリに未読または保留中の項目がある間、通知の青い点に代わって表示されます。
+
+In points. Bigger Text and Smaller Text, in the View menu, change it too.
+ポイント単位。「表示」メニューの「文字を大きく」と「文字を小さく」でも変わります。
 
 In step
 同期済み
@@ -6414,6 +6459,9 @@ Light freezing rain
 
 Light ice pellets
 弱い凍雨
+
+Light or dark, as the desktop is
+デスクトップに合わせてライトまたはダーク
 
 Light rain
 弱い雨
@@ -8218,6 +8266,9 @@ Nothing was synced to {}.
 Notification
 通知
 
+Notification Preferences…
+通知の環境設定…
+
 Notification Settings…
 通知設定…
 
@@ -8346,6 +8397,9 @@ Olo連携
 
 Olo Rex Client
 Olo Rex Client
+
+Olo Rex Client Preferences…
+Olo Rex Clientの環境設定…
 
 Olo Rex Client Settings…
 Olo Rex Clientの設定…
@@ -8908,6 +8962,9 @@ Page {} of {}
 Pair
 ペアリング
 
+Pair a Receiver…
+受信機をペアリング…
+
 Paired
 ペアリング済み
 
@@ -9217,6 +9274,9 @@ Personalized Volume
 Phone
 電話
 
+Phone Preferences…
+電話の環境設定…
+
 Phone Settings…
 電話設定…
 
@@ -9399,6 +9459,9 @@ Preemption
 
 Preferences
 環境設定
+
+Preferences…
+環境設定…
 
 Presence
 在席検知
@@ -11374,6 +11437,9 @@ Small: one line. Medium and Large: all it shows, Large's sky bigger.
 Smaller
 小さく
 
+Smaller Text
+文字を小さく
+
 Smaller text
 文字を小さく
 
@@ -11451,6 +11517,9 @@ Sort By
 
 Sound
 サウンド
+
+Sound Preferences…
+サウンドの環境設定…
 
 Sound Settings…
 サウンド設定…
@@ -15463,6 +15532,9 @@ ssh://you@host または host.ts.net
 sudo needs your password to run this{}:
 sudoが次の操作{}を実行するにはパスワードが必要です：
 
+sudo typed at a shell asks in a window of Olo’s, where Touch ID and a security key answer too. A command with no terminal, as an agent’s, always asks there.
+シェルでsudoを入力すると、Oloのウィンドウでパスワードを尋ねます。Touch IDやセキュリティキーでも応答できます。エージェントのコマンドなど、端末のないコマンドは常にそこで尋ねます。
+
 tags
 タグ
 
@@ -15934,6 +16006,9 @@ other: {n}個はすでにありました。
 {} (AV1 and VP9)
 {}（AV1とVP9）
 
+{} (as it comes)
+{}（標準）
+
 {} (every video)
 {}（すべての動画）
 
@@ -15999,6 +16074,9 @@ other: {n}個はすでにありました。
 
 {} Preferences
 {}の環境設定
+
+{} Preferences…
+{}の環境設定…
 
 {} Replace with the version backed up {}, or keep both (the restored one named with its time)?
 {} {}にバックアップした版に置き換えますか？ 両方残す場合、復元する方の名前に時刻を付けます。

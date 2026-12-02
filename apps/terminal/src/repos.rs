@@ -299,8 +299,8 @@ impl Terminal {
                 proxy.send(Ask { main: r.main, path: r.here, changes });
             });
         } else if command == "github-connect" {
-            // Where every service is connected.
-            if let Err(e) = olo_xdg::spawn_detached("olo-preferences integrations") {
+            // Where Terminal's is connected: its pane's GitHub.
+            if let Err(e) = olo_xdg::spawn_detached("olo-preferences terminal --tab GitHub") {
                 tracing::warn!("couldn't open Preferences: {e}");
             }
         } else if let Some((win, i)) = command.strip_prefix("pr-open:").and_then(|n| tab_of(self, n)) {

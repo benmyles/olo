@@ -410,7 +410,7 @@ fn airpods_output(ui: &mut Ui, dev: &audio::Device) {
     ui.note(quality);
     let address = Some(a.address.clone());
     // (Under what it's about, on a line of its own: beside the noise
-    // control and AirPods Settings… there was no room, and the menu was
+    // control and AirPods Preferences… there was no room, and the menu was
     // squeezed to nothing, its label over the button.)
     if !bt.high_quality() {
         let address = address.clone();
@@ -426,7 +426,7 @@ fn airpods_output(ui: &mut Ui, dev: &audio::Device) {
             crate::airpods::ask(cx, Request::Set { address: address.clone(), change: Change::ListeningMode(modes[*i]) });
         }));
     }
-    row = row.child(div().flex_1()).child(Button::new("AirPods Settings…").on_click(move |_, _cx| {
+    row = row.child(div().flex_1()).child(Button::new("AirPods Preferences…").on_click(move |_, _cx| {
         crate::prefs().open("airpods");
     }));
     ui.add(row);

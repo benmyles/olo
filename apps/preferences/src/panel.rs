@@ -1,9 +1,21 @@
 //! The panels: names, icons, sizes, and the frame they share (content above,
 //! Defaults and Revert along the bottom, as on BeOS).
+//!
+//! An app's pane (Olo Rex Client's, Mail's: [`Panel::APPS`]) is what its
+//! first menu's Preferences… opens (⌘,), the one place its settings are
+//! (Ben, 2026-12-01: "everything should be in there organized with a
+//! left sidebar and horizontal tabs … a consistent design pattern and
+//! look/feel across all the olo apps"). It has its [`Section`]s down its
+//! left, in the kit's `Sidebar` (as Haiku's preference apps list theirs),
+//! each a [`Page`]: one of the app's own, or a page the desktop's panel
+//! already has (Notifications, Default Apps, an account's tab of
+//! Integrations, an assistant's box of AI), the same settings shown
+//! where the app's others are, so nothing is set in two ways. A page of
+//! several parts has tabs across its top, as a panel's always had.
 
 use olo_kit::{
     Cx, Element, ParentElement as _, Styled as _, div, metrics as m, px, style, theme,
-    widgets::{Button, StringView},
+    widgets::{Button, Sidebar, StringView, sidebar::Row},
 };
 use olo_protocol::Settings;
 
@@ -52,9 +64,157 @@ pub enum Panel {
     Windows,
     Workspaces,
     About,
+    // The apps' panes ([`Panel::APPS`]), with Rex and Terminal above:
+    // each made of sections.
+    Calendar,
+    Doctor,
+    Mail,
+    Passwords,
+    Pool,
+    Screens,
+    StyledEdit,
+    Telegram,
+    Viewer,
+    Weather,
+}
+
+/// A section of a pane: its name and icon in the pane's sidebar, and
+/// what it shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Section {
+    pub name: &'static str,
+    pub icon: &'static str,
+    pub page: Page,
+}
+
+const fn section(name: &'static str, icon: &'static str, page: Page) -> Section {
+    Section { name, icon, page }
+}
+
+/// What a window of Preferences shows: a panel's one page, or the page
+/// of a pane's section.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Page {
+    /// A panel's own page, whole (its tabs too).
+    Whole(Panel),
+    /// One of Olo Rex Client's.
+    Rex(rex::Page),
+    /// One of Terminal's.
+    Terminal(terminal::Page),
+    /// Tracker's own settings.
+    Tracker,
+    /// Integrations' tabs named, and no other (one alone: its page with
+    /// no tab over it).
+    Accounts(&'static [&'static str]),
+    /// AI's boxes named, and no other.
+    Ai(&'static [ai::Part]),
+    /// Security's Passwords tab, by itself.
+    Passwords,
+}
+
+/// The width of a pane's sidebar of sections: its longest name whole
+/// ("Coding Agents", "Erscheinungsbild") after its icon, as Activity
+/// Monitor's.
+pub const SIDEBAR: f32 = 176.0;
+
+impl Page {
+    /// The panel whose state it keeps (`State::new`), and whose settings
+    /// it shows.
+    pub fn panel(self) -> Panel {
+        match self {
+            Page::Whole(panel) => panel,
+            Page::Rex(_) => Panel::Rex,
+            Page::Terminal(_) => Panel::Terminal,
+            Page::Tracker => Panel::Tracker,
+            Page::Accounts(_) => Panel::Integrations,
+            Page::Ai(_) => Panel::Ai,
+            Page::Passwords => Panel::Security,
+        }
+    }
+
+    /// Its content's size (logical), as [`Panel::size`]: what it needs
+    /// by itself. A pane's window has room for the largest of its
+    /// sections' ([`Panel::design`]).
+    pub fn size(self) -> (u32, u32) {
+        match self {
+            Page::Whole(panel) => panel.size(),
+            Page::Rex(_) => rex::SIZE,
+            Page::Terminal(_) => terminal::SIZE,
+            // (As wide as Default Apps beside it in its pane, so the
+            // window is one width.)
+            Page::Tracker => (Panel::DefaultApps.size().0, 222),
+            Page::Accounts(tabs) => integrations::page_size(tabs),
+            Page::Ai(parts) => ai::page_size(parts),
+            Page::Passwords => security::PASSWORDS,
+        }
+    }
+
+    /// The narrowest it can be laid out, where that is narrower than its
+    /// size ([`Panel::least_width`]).
+    pub fn least_width(self) -> Option<f32> {
+        match self {
+            Page::Whole(panel) => panel.least_width(),
+            // (Its hosts' list over the chosen one's settings.)
+            Page::Rex(_) => Some(rex::LEAST_WIDTH),
+            _ => None,
+        }
+    }
+
+    pub fn needs_server(self) -> bool {
+        match self {
+            Page::Whole(panel) => panel.needs_server(),
+            Page::Accounts(_) => false,
+            _ => true,
+        }
+    }
+
+    /// Whether it has Defaults and Revert.
+    pub fn resettable(self) -> bool {
+        match self {
+            Page::Whole(panel) => panel.resettable(),
+            Page::Accounts(_) => false,
+            _ => true,
+        }
+    }
+
+    /// Whether it has Defaults (Olo Rex Client's hosts have none to go
+    /// back to: Revert alone).
+    pub fn has_defaults(self) -> bool {
+        self != Page::Rex(rex::Page::Hosts)
+    }
+
+    /// Defaults or Revert pressed (`what`): this page's settings put
+    /// back to `from`'s, and what a change of them tells others told
+    /// (the language, to the programs Olo starts).
+    pub fn reset_pressed(self, what: &'static str, from: &Settings) {
+        let to_defaults = what == "Defaults";
+        prefs().edit_as("", what, |s| self.reset(s, from, to_defaults));
+        if self == Page::Whole(Panel::Language) {
+            crate::language::tell_others(&from.language);
+        }
+    }
+
+    /// Put this page's part of `settings` back to `from` (the defaults,
+    /// `to_defaults`, or as they were when its window opened), and
+    /// nothing else: only what the page shows, never a setting of
+    /// another section's that isn't in sight. It's also how the page
+    /// asks whether that would change anything (at every drawing).
+    pub fn reset(self, settings: &mut Settings, from: &Settings, to_defaults: bool) {
+        match self {
+            Page::Whole(panel) => panel.reset(settings, from),
+            Page::Rex(page) => rex::reset(page, settings, from, to_defaults),
+            Page::Terminal(page) => terminal::reset(page, settings, from),
+            Page::Tracker => settings.tracker = from.tracker.clone(),
+            Page::Accounts(_) => {}
+            Page::Ai(parts) => ai::reset(parts, settings, from),
+            Page::Passwords => settings.security.passwords = from.security.passwords.clone(),
+        }
+    }
 }
 
 impl Panel {
+    /// The desktop's panels, as the launcher and Deskbar's Preferences
+    /// menu list them first.
     pub const ALL: &[Panel] = &[
         Panel::Ai,
         Panel::AirPlay,
@@ -74,22 +234,141 @@ impl Panel {
         Panel::Performance,
         Panel::Phone,
         Panel::Power,
-        Panel::Rex,
         Panel::ScreenSaver,
         Panel::Security,
         Panel::Services,
         Panel::Sound,
-        Panel::Terminal,
         Panel::Themes,
         Panel::Touchpad,
-        Panel::Tracker,
         Panel::Windows,
         Panel::Workspaces,
         Panel::About,
     ];
 
+    /// The apps' panes, by their names: what each app's Preferences…
+    /// opens, listed after the desktop's panels (the launcher's
+    /// Applications, Deskbar's Preferences ▸ Applications).
+    pub const APPS: &[Panel] = &[
+        Panel::Screens,
+        Panel::Calendar,
+        Panel::Mail,
+        Panel::Doctor,
+        Panel::Rex,
+        Panel::Passwords,
+        Panel::StyledEdit,
+        Panel::Telegram,
+        Panel::Terminal,
+        Panel::Pool,
+        Panel::Tracker,
+        Panel::Viewer,
+        Panel::Weather,
+    ];
+
+    /// Every panel and pane with a window of its own from the launcher.
+    pub fn every() -> impl Iterator<Item = Panel> + Clone {
+        Panel::ALL.iter().chain(Panel::APPS).copied()
+    }
+
+    /// The pane's sections, in its sidebar's order; none for a panel of
+    /// one page (itself: [`Panel::pages`]). The app's own first, then the
+    /// desktop's that bear on it.
+    pub fn sections(self) -> &'static [Section] {
+        use Page::{Accounts, Ai, Whole};
+        const REX: &[Section] = &[
+            section("General", "rex", Page::Rex(rex::Page::General)),
+            section("Appearance", "appearance", Page::Rex(rex::Page::Appearance)),
+            section("Agents", "agent-screens", Page::Rex(rex::Page::Agents)),
+            section("Hosts", "network-prefs", Page::Rex(rex::Page::Hosts)),
+        ];
+        const TERMINAL: &[Section] = &[
+            section("General", "terminal", Page::Terminal(terminal::Page::General)),
+            section("Appearance", "appearance", Page::Terminal(terminal::Page::Appearance)),
+            section("Coding Agents", "agent-screens", Page::Terminal(terminal::Page::Agents)),
+            section("GitHub", "integrations", Accounts(&["GitHub"])),
+        ];
+        const TRACKER: &[Section] = &[section("Windows", "tracker", Page::Tracker), section("Default Apps", "default-apps", Whole(Panel::DefaultApps))];
+        const MAIL: &[Section] = &[section("Accounts", "integrations", Accounts(&["Google", "Fastmail"])), section("Assistant", "ai", Ai(&[ai::Part::Mail]))];
+        const CALENDAR: &[Section] = &[section("Accounts", "integrations", Accounts(&["Google", "Fastmail", "CalDAV"])), section("Assistant", "ai", Ai(&[ai::Part::Calendar]))];
+        const TELEGRAM: &[Section] = &[section("Account", "integrations", Accounts(&["Telegram"])), section("Notifications", "notifications", Whole(Panel::Notifications))];
+        const WEATHER: &[Section] = &[section("Assistant", "ai", Ai(&[ai::Part::Weather]))];
+        const VIEWER: &[Section] = &[section("Default Apps", "default-apps", Whole(Panel::DefaultApps)), section("AirPlay", "airplay", Whole(Panel::AirPlay))];
+        const STYLED_EDIT: &[Section] = &[section("Default Apps", "default-apps", Whole(Panel::DefaultApps)), section("Appearance", "appearance", Whole(Panel::Appearance))];
+        const DOCTOR: &[Section] = &[section("Performance", "performance", Whole(Panel::Performance)), section("Power", "power", Whole(Panel::Power))];
+        const PASSWORDS: &[Section] = &[section("Passwords", "passwords", Page::Passwords)];
+        // (AI's boxes in two columns: the panel's own three, 1092 points
+        // across, don't fit the smallest screen beside a sidebar.)
+        const POOL: &[Section] = &[section("AI", "ai", Ai(ai::SPENT)), section("Deskbar", "deskbar", Whole(Panel::Deskbar))];
+        const SCREENS: &[Section] = &[
+            section("History", "agent-screens", Ai(&[ai::Part::Screens])),
+            section("Coding Agents", "terminal", Page::Terminal(terminal::Page::Agents)),
+            section("AirPlay", "airplay", Whole(Panel::AirPlay)),
+        ];
+        match self {
+            Panel::Rex => REX,
+            Panel::Terminal => TERMINAL,
+            Panel::Tracker => TRACKER,
+            Panel::Mail => MAIL,
+            Panel::Calendar => CALENDAR,
+            Panel::Telegram => TELEGRAM,
+            Panel::Weather => WEATHER,
+            Panel::Viewer => VIEWER,
+            Panel::StyledEdit => STYLED_EDIT,
+            Panel::Doctor => DOCTOR,
+            Panel::Passwords => PASSWORDS,
+            Panel::Pool => POOL,
+            Panel::Screens => SCREENS,
+            _ => &[],
+        }
+    }
+
+    /// What it shows as section `at` (a panel of one page: itself,
+    /// whatever `at`; a pane: that section's, its first's past its last).
+    pub fn page(self, at: usize) -> Page {
+        let sections = self.sections();
+        sections.get(at).or(sections.first()).map_or(Page::Whole(self), |s| s.page)
+    }
+
+    /// Whether its window has a sidebar: a pane of more than one section.
+    pub fn has_sidebar(self) -> bool {
+        self.sections().len() > 1
+    }
+
+    /// Its section called `name` (as its sidebar says it, whatever its
+    /// case).
+    pub fn section_called(self, name: &str) -> Option<usize> {
+        self.sections().iter().position(|s| s.name.eq_ignore_ascii_case(name))
+    }
+
+    /// Its section that is the whole of `panel`, if it has one (Olo
+    /// Doctor's Power).
+    pub fn section_of(self, panel: Panel) -> Option<usize> {
+        self.sections().iter().position(|s| s.page == Page::Whole(panel))
+    }
+
+    /// Its window's content: a panel's page; a pane's sidebar and, beside
+    /// it, room for the widest and for the tallest of its sections'
+    /// pages, whichever shows. A pane is one size, so nothing moves when
+    /// another section is chosen, least of all the sidebar under the
+    /// pointer that chose it (each page at its own size, Mail's window
+    /// went from 1076 points across to 696 and back: the pictures,
+    /// 2026-12-02). A page that comes to need more height is given it, as
+    /// in any window that follows what it shows.
+    pub fn design(self) -> (f32, f32) {
+        let pages = || (0..self.sections().len().max(1)).map(|at| self.page(at).size());
+        let (w, h) = (pages().map(|(w, _)| w).max().unwrap_or(0), pages().map(|(_, h)| h).max().unwrap_or(0));
+        (w as f32 + if self.has_sidebar() { SIDEBAR } else { 0.0 }, h as f32)
+    }
+
+    /// The narrowest its window can be laid out, if narrower than its
+    /// design: where every page of it can be (Olo Rex Client's), the
+    /// widest of their least.
+    pub fn narrowest(self) -> Option<f32> {
+        let least: Option<Vec<f32>> = (0..self.sections().len().max(1)).map(|at| self.page(at).least_width()).collect();
+        least?.into_iter().reduce(f32::max).map(|w| w + if self.has_sidebar() { SIDEBAR } else { 0.0 })
+    }
+
     pub fn from_arg(s: &str) -> Option<Panel> {
-        Panel::ALL.iter().copied().find(|p| p.arg() == s).or(match s {
+        Panel::every().find(|p| p.arg() == s).or(match s {
             "mouse" | "trackpad" => Some(Panel::Touchpad),
             "screen" | "displays" => Some(Panel::Display),
             // (GPUs were a panel of their own: Power's Graphics now.)
@@ -112,9 +391,22 @@ impl Panel {
             "time" | "date" | "clock" | "date-time" => Some(Panel::DateTime),
             "languages" | "locale" | "region" | "translation" | "translations" | "language-region" => Some(Panel::Language),
             "open-with" | "file-types" | "filetypes" | "default-applications" => Some(Panel::DefaultApps),
-            "passwords" | "privacy" => Some(Panel::Security),
+            "privacy" => Some(Panel::Security),
             "smart-tiling" | "models" => Some(Panel::Ai),
-            "github" | "telegram" | "fastmail" | "caldav" | "accounts" | "integration" => Some(Panel::Integrations),
+            "github" | "fastmail" | "caldav" | "accounts" | "integration" => Some(Panel::Integrations),
+            // An app whose settings are one of the desktop's panels: its
+            // Preferences… opens that (Activity Monitor's are the
+            // supervisor's, To-Do's its reminders' notifications,
+            // DiskBackup's are Backup).
+            "activity" | "activity-monitor" => Some(Panel::Performance),
+            "todo" | "to-do" => Some(Panel::Notifications),
+            "diskbackup" => Some(Panel::Backup),
+            // (The apps' panes by other names.)
+            "rex-client" | "olo-rex" => Some(Panel::Rex),
+            "styledit" | "styledediting" | "styled_edit" => Some(Panel::StyledEdit),
+            "token-pool" | "tokens" => Some(Panel::Pool),
+            "agent-screens" | "screen-viewer" => Some(Panel::Screens),
+            "olo-doctor" => Some(Panel::Doctor),
             "service" | "daemons" | "processes" => Some(Panel::Services),
             "theme" | "icons" | "icon-theme" => Some(Panel::Themes),
             "window" | "tiling" | "margins" | "gaps" | "windowing" | "windowing-mode" | "focus-mode" => Some(Panel::Windows),
@@ -155,6 +447,16 @@ impl Panel {
             Panel::Windows => "windows",
             Panel::Workspaces => "workspaces",
             Panel::About => "about",
+            Panel::Calendar => "calendar",
+            Panel::Doctor => "doctor",
+            Panel::Mail => "mail",
+            Panel::Passwords => "passwords",
+            Panel::Pool => "pool",
+            Panel::Screens => "screens",
+            Panel::StyledEdit => "styled-edit",
+            Panel::Telegram => "telegram",
+            Panel::Viewer => "viewer",
+            Panel::Weather => "weather",
         }
     }
 
@@ -191,6 +493,18 @@ impl Panel {
             Panel::Windows => "Windows",
             Panel::Workspaces => "Workspaces",
             Panel::About => "About Olo Desktop",
+            // (An app's pane by the app's name, as its menus and Deskbar
+            // say it: `olo_xdg::apps::OUR_APPS`.)
+            Panel::Calendar => "Calendar",
+            Panel::Doctor => "Olo Doctor",
+            Panel::Mail => "Mail",
+            Panel::Passwords => "Passwords",
+            Panel::Pool => "Token Pool",
+            Panel::Screens => "Agent Screens",
+            Panel::StyledEdit => "StyledEdit",
+            Panel::Telegram => "Telegram",
+            Panel::Viewer => "Viewer",
+            Panel::Weather => "Weather",
         }
     }
 
@@ -200,7 +514,9 @@ impl Panel {
     /// told apart (Opus's look at Rex's settings, 2026-11-24).
     pub fn window_title(self) -> String {
         match self {
-            Panel::Deskbar | Panel::Notifications | Panel::Phone | Panel::Rex | Panel::Terminal | Panel::Tracker => olo_kit::tr!("{} Preferences", olo_kit::words::tr(self.title())).to_string(),
+            Panel::Deskbar | Panel::Notifications | Panel::Phone => olo_kit::tr!("{} Preferences", olo_kit::words::tr(self.title())).to_string(),
+            // (Every app's pane: what its Preferences… opens.)
+            pane if Panel::APPS.contains(&pane) => olo_kit::tr!("{} Preferences", olo_kit::words::tr(self.title())).to_string(),
             _ => self.title().to_owned(),
         }
     }
@@ -240,6 +556,17 @@ impl Panel {
             Panel::Windows => "windows",
             Panel::Workspaces => "workspaces",
             Panel::About => "about",
+            // (An app's pane has the app's icon.)
+            Panel::Calendar => "calendar",
+            Panel::Doctor => "doctor",
+            Panel::Mail => "mail",
+            Panel::Passwords => "passwords",
+            Panel::Pool => "token-pool",
+            Panel::Screens => "agent-screens",
+            Panel::StyledEdit => "styled-edit",
+            Panel::Telegram => "telegram",
+            Panel::Viewer => "show-image",
+            Panel::Weather => "weather",
         }
     }
 
@@ -260,7 +587,11 @@ impl Panel {
 
     pub fn size(self) -> (u32, u32) {
         match self {
-            Panel::Ai => (1100, 408),
+            // (Three columns, in the room the smallest screen has beside
+            // Deskbar, 1094 points: at 1100 it scrolled across there. As
+            // tall as its middle column, the apps' assistants: it said
+            // 408 from when there were fewer.)
+            Panel::Ai => (1092, 662),
             // The receivers (their names, kinds and how each is), pairing's
             // code beneath while a receiver shows one.
             Panel::AirPlay => (500, 360),
@@ -277,9 +608,12 @@ impl Panel {
             Panel::DateTime => (436, 370),
             // (Its pop-ups as wide as their boxes' inside, 404 points in
             // this, within the window's inset and the tab view's.)
-            Panel::DefaultApps => (496, 662),
-            // The widgets beside the chosen one's settings.
-            Panel::Deskbar => (760, 470),
+            // (As tall as its tallest tab, Open With, at every scale: it
+            // said 662, and an app's pane grew four points for it.)
+            Panel::DefaultApps => (496, 666),
+            // The widgets beside the chosen one's settings. (It said 470
+            // from before the dots' box under the widgets.)
+            Panel::Deskbar => (760, 642),
             // With its panel beside it: what it is, how Olo draws for it
             // and why. As tall as the display's rows (`Fit`): at 520 at
             // least, a display with fewer rows than the lint's left 30
@@ -293,17 +627,17 @@ impl Panel {
             // window wider for them, `network::least_width`); Hosts' four
             // columns; Shaping's two ways side by side.
             Panel::Network => (crate::network::least_width().max(640), 420),
-            Panel::Notifications => (440, 700),
-            // Its Watchdog tab's thresholds two by two, each a pair of sliders.
-            Panel::Performance => (900, 560),
+            // Two columns, each as wide as the panel was in one (how they
+            // behave; where they show, the apps' list to the left's foot).
+            Panel::Notifications => (868, 300),
+            // Its Watchdog tab's thresholds two by two, each a pair of
+            // sliders; as tall as its tallest tab, Disks.
+            Panel::Performance => (900, 662),
             // How the phone stands, then what's told of beside where
             // codes go.
             Panel::Phone => (820, 464),
             // Power follows its two forms and their disclosures.
             Panel::Power => (900, 200),
-            // The measured two-column form, including both inline messages.
-            // The stacked layout grows to fit on a narrower display.
-            Panel::Rex => (816, 584),
             Panel::ScreenSaver => (500, 400),
             // Passwords' settings, security keys beside them.
             Panel::Security => (880, 440),
@@ -315,15 +649,12 @@ impl Panel {
             // lint's test devices, the most a machine shows, need 466; a
             // machine with fewer kept that, empty below (Ben's).
             Panel::Sound => (800, 160),
-            // Coding Agents beside Git Worktrees and Command Suggestions.
-            Panel::Terminal => (900, 600),
             // The themes, the chosen one's colour sets beside them.
             Panel::Themes => (824, 600),
             // Tall enough for Touch with both of its notes (a pad with no
             // pressure and the Apple driver's click thresholds); as wide as
             // its longest pop-up's choice needs (`window_width`).
             Panel::Touchpad => (crate::touchpad::window_width(), 600),
-            Panel::Tracker => (300, 222),
             // (Its windowing mode's menus begin on one edge, after "Number
             // of main windows:": at 760 the longest choice, "First, as the
             // main window", was cut short there.)
@@ -333,9 +664,14 @@ impl Panel {
             // floor of 392 left a source build's window 52 points taller
             // than its content: both looks, 2026-11-29.)
             Panel::About => (crate::about::window_width(), 200),
+            // (A pane: its first section's page, without its sidebar.
+            // Its window's own size is `design`.)
+            pane => pane.page(0).size(),
         }
     }
 
+    /// (Of a panel of one page: a pane's sections say their own,
+    /// [`Page::needs_server`].)
     pub fn needs_server(self) -> bool {
         !matches!(
             self,
@@ -375,22 +711,11 @@ impl Panel {
         )
     }
 
-    /// Defaults or Revert pressed (`what`): this panel's settings put
-    /// back to `from`'s, and what a change of them tells others told
-    /// (the language, to the programs Olo starts).
-    pub fn reset_pressed(self, what: &'static str, from: &Settings) {
-        let to_defaults = what == "Defaults";
-        prefs().edit_as("", what, |s| self.reset(s, from, to_defaults));
-        if self == Panel::Language {
-            crate::language::tell_others(&from.language);
-        }
-    }
-
     /// Put this panel's part of `settings` back to `from` (the defaults,
-    /// `to_defaults`, or as they were when it opened), and nothing else:
-    /// it's also how the panel asks whether that would change anything
-    /// (at every drawing).
-    pub fn reset(self, settings: &mut Settings, from: &Settings, to_defaults: bool) {
+    /// or as they were when it opened), and nothing else: it's also how
+    /// the panel asks whether that would change anything (at every
+    /// drawing).
+    pub fn reset(self, settings: &mut Settings, from: &Settings) {
         match self {
             Panel::Appearance => {
                 settings.appearance.theme = from.appearance.theme;
@@ -423,23 +748,6 @@ impl Panel {
                 settings.focus_follows_mouse = from.focus_follows_mouse;
                 settings.tip_delay_ms = from.tip_delay_ms;
             }
-            // What the General tab shows; and on Revert the hosts, as the
-            // pane opened with them. Never the hosts by Defaults: there is
-            // no list of them to go back to, and Defaults emptied the
-            // person's (Opus's review, 2026-11-24). Nor what Rex's Account
-            // window sets (the repositories, how far back sessions go), nor
-            // its Agents ▸ Settings… (Keep It Going).
-            Panel::Rex => {
-                let (r, f) = (&mut settings.rex, &from.rex);
-                (r.notify_blocked, r.notify_done, r.notify_failed, r.notify_minded_subagents) = (f.notify_blocked, f.notify_done, f.notify_failed, f.notify_minded_subagents);
-                (r.show_typing_at_once, r.typing_helper) = (f.show_typing_at_once, f.typing_helper);
-                if !to_defaults {
-                    r.local = f.local;
-                    r.hosts.clone_from(&f.hosts);
-                }
-            }
-            Panel::Tracker => settings.tracker = from.tracker.clone(),
-            Panel::Terminal => settings.terminal = from.terminal.clone(),
             Panel::Workspaces => settings.workspace_count = from.workspace_count,
             Panel::DateTime => settings.clock = from.clock.clone(),
             // (Only the setting: `reset` is also how the panel asks, at
@@ -473,6 +781,20 @@ impl Panel {
             | Panel::Phone
             | Panel::Integrations
             | Panel::DefaultApps => {}
+            // (A pane's sections put back their own: `Page::reset`.)
+            Panel::Rex
+            | Panel::Terminal
+            | Panel::Tracker
+            | Panel::Calendar
+            | Panel::Doctor
+            | Panel::Mail
+            | Panel::Passwords
+            | Panel::Pool
+            | Panel::Screens
+            | Panel::StyledEdit
+            | Panel::Telegram
+            | Panel::Viewer
+            | Panel::Weather => {}
         }
     }
 }
@@ -540,17 +862,19 @@ impl State {
 
 /// A panel's window: the panel's controls, and Defaults and Revert along
 /// the bottom for those that change settings (each enabled only when it
-/// would change something).
+/// would change something). A pane's: its sections down the left, the
+/// chosen one's page beside them, Defaults and Revert for that page.
 pub fn render(v: &mut PanelView, cx: &mut Cx<PanelView>) -> Element {
     // (Its window follows what it shows: `WindowOptions::fits_content`.)
     let panel = v.panel;
+    let page = v.page();
     let (settings, outputs, outputs_in, power, server) = {
         let p = prefs();
         (p.settings.clone(), p.outputs.clone(), p.outputs_in, p.power.clone(), p.server.clone())
     };
     // (Not shown until what it shows from app_server is in, briefly: else
     // it opens waiting, or without its displays, and grows.)
-    if ((settings.is_none() && panel.needs_server()) || (panel == Panel::Display && !outputs_in))
+    if ((settings.is_none() && page.needs_server()) || (page == Page::Whole(Panel::Display) && !outputs_in))
         && let Some(hold) = olo_kit::hold_first_show(cx)
     {
         let mut p = prefs();
@@ -559,51 +883,69 @@ pub fn render(v: &mut PanelView, cx: &mut Cx<PanelView>) -> Element {
             p.holds.push(hold);
         }
     }
-    let root = div().size_full().flex().flex_col();
+    // A pane's sections, down its left: the chosen one's page is what
+    // the rest of the window shows.
+    let side = panel.has_sidebar().then(|| {
+        let rows: Vec<Row> = panel.sections().iter().map(|s| Row::new(s.icon, s.name)).collect();
+        let choose = cx.listener(|v: &mut PanelView, at: &usize, cx| v.show_section(*at, cx));
+        div().w(px(SIDEBAR)).h_full().flex_shrink_0().child(Sidebar::new("pane-sections", rows, v.section).on_choose(choose).build(cx))
+    });
+    let framed = |content: Element| match side {
+        Some(side) => div().size_full().flex().flex_row().child(side).child(content.flex_1().min_w_0()),
+        None => content.size_full(),
+    };
+    let root = div().flex().flex_col();
     // Not connected (yet): panels that need app_server wait.
-    if settings.is_none() && panel.needs_server() {
+    if settings.is_none() && page.needs_server() {
         let p = theme::palette();
-        return root.items_center().justify_center().child(StringView::new("Waiting for app_server…").color(style::disabled_text(&p)));
+        return framed(root.items_center().justify_center().child(StringView::new("Waiting for app_server…").color(style::disabled_text(&p))));
     }
     let s = settings.unwrap_or_default();
     // Power edits are immediate. Per-setting undo is available from Edit.
-    let resettable = panel.resettable() && !matches!(&v.state, State::Power(_));
+    let resettable = page.resettable() && !matches!(&v.state, State::Power(_));
     let items = {
         let mut ui = Ui::new(cx, &s, &mut v.fields);
+        ui.beside(if panel.has_sidebar() { SIDEBAR } else { 0.0 });
         ui.resets(resettable);
         let power = power.as_ref();
-        match (panel, &mut v.state) {
-            (Panel::Appearance, _) => appearance::ui(&mut ui),
-            (Panel::Backgrounds, State::Backgrounds(st)) => workspaces::backgrounds_ui(&mut ui, st),
-            (Panel::Display, State::Display(st)) => display::ui(&mut ui, &outputs, power, &server, st),
-            (Panel::Keyboard, State::Keyboard(st)) => keyboard::ui(&mut ui, power, &server, st),
-            (Panel::Power, State::Power(st)) => power::ui(&mut ui, power, &server, st),
-            (Panel::ScreenSaver, State::ScreenSaver(st)) => screensaver::ui(&mut ui, &server, st, power.is_some_and(|p| p.policy.on_battery)),
-            (Panel::Sound, State::Sound(st)) => sound::ui(&mut ui, st),
-            (Panel::Security, State::Security(st)) => security::ui(&mut ui, st),
-            (Panel::Ai, _) => ai::ui(&mut ui),
-            (Panel::Language, _) => crate::language::ui(&mut ui),
-            (Panel::Themes, State::Themes(st)) => themes::ui(&mut ui, st),
-            (Panel::DateTime, State::DateTime(st)) => datetime::ui(&mut ui, st),
-            (Panel::DefaultApps, State::DefaultApps(st)) => default_apps::ui(&mut ui, st),
-            (Panel::Deskbar, State::Deskbar(st)) => deskbar::ui(&mut ui, st),
-            (Panel::Network, State::Network(st)) => network::ui(&mut ui, st),
-            (Panel::Notifications, State::Notifications(st)) => notifications::ui(&mut ui, st),
-            (Panel::Performance, State::Performance(st)) => performance::ui(&mut ui, st),
-            (Panel::Phone, State::Phone(st)) => phone::ui(&mut ui, st),
-            (Panel::Backup, State::Backup(st)) => backup::ui(&mut ui, st),
-            (Panel::Bluetooth, State::Bluetooth(st)) => bluetooth::ui(&mut ui, st),
-            (Panel::AirPods, State::AirPods(st)) => airpods::ui(&mut ui, st),
-            (Panel::AirPlay, State::AirPlay(st)) => airplay::ui(&mut ui, st),
-            (Panel::Touchpad, State::Touchpad(st)) => touchpad::ui(&mut ui, st),
-            (Panel::Rex, State::Rex(st)) => rex::ui(&mut ui, st),
-            (Panel::Services, State::Services(st)) => services::ui(&mut ui, st),
-            (Panel::Tracker, _) => tracker::ui(&mut ui),
-            (Panel::Terminal, _) => terminal::ui(&mut ui),
-            (Panel::Windows, _) => windows::ui(&mut ui, &outputs),
-            (Panel::Workspaces, _) => workspaces::ui(&mut ui),
-            (Panel::About, State::About(st)) => about::ui(&mut ui, st),
-            (Panel::Integrations, State::Integrations(st)) => integrations::ui(&mut ui, st),
+        match (page, &mut v.state) {
+            (Page::Rex(page), State::Rex(st)) => rex::ui(&mut ui, page, st),
+            (Page::Terminal(page), _) => terminal::ui(&mut ui, page),
+            (Page::Tracker, _) => tracker::ui(&mut ui),
+            (Page::Accounts(tabs), State::Integrations(st)) => integrations::ui_of(&mut ui, st, tabs),
+            (Page::Ai(parts), _) => ai::ui_of(&mut ui, parts),
+            (Page::Passwords, State::Security(st)) => security::passwords_ui(&mut ui, st),
+            (Page::Whole(panel), state) => match (panel, state) {
+                (Panel::Appearance, _) => appearance::ui(&mut ui),
+                (Panel::Backgrounds, State::Backgrounds(st)) => workspaces::backgrounds_ui(&mut ui, st),
+                (Panel::Display, State::Display(st)) => display::ui(&mut ui, &outputs, power, &server, st),
+                (Panel::Keyboard, State::Keyboard(st)) => keyboard::ui(&mut ui, power, &server, st),
+                (Panel::Power, State::Power(st)) => power::ui(&mut ui, power, &server, st),
+                (Panel::ScreenSaver, State::ScreenSaver(st)) => screensaver::ui(&mut ui, &server, st, power.is_some_and(|p| p.policy.on_battery)),
+                (Panel::Sound, State::Sound(st)) => sound::ui(&mut ui, st),
+                (Panel::Security, State::Security(st)) => security::ui(&mut ui, st),
+                (Panel::Ai, _) => ai::ui(&mut ui),
+                (Panel::Language, _) => crate::language::ui(&mut ui),
+                (Panel::Themes, State::Themes(st)) => themes::ui(&mut ui, st),
+                (Panel::DateTime, State::DateTime(st)) => datetime::ui(&mut ui, st),
+                (Panel::DefaultApps, State::DefaultApps(st)) => default_apps::ui(&mut ui, st),
+                (Panel::Deskbar, State::Deskbar(st)) => deskbar::ui(&mut ui, st),
+                (Panel::Network, State::Network(st)) => network::ui(&mut ui, st),
+                (Panel::Notifications, State::Notifications(st)) => notifications::ui(&mut ui, st),
+                (Panel::Performance, State::Performance(st)) => performance::ui(&mut ui, st),
+                (Panel::Phone, State::Phone(st)) => phone::ui(&mut ui, st),
+                (Panel::Backup, State::Backup(st)) => backup::ui(&mut ui, st),
+                (Panel::Bluetooth, State::Bluetooth(st)) => bluetooth::ui(&mut ui, st),
+                (Panel::AirPods, State::AirPods(st)) => airpods::ui(&mut ui, st),
+                (Panel::AirPlay, State::AirPlay(st)) => airplay::ui(&mut ui, st),
+                (Panel::Touchpad, State::Touchpad(st)) => touchpad::ui(&mut ui, st),
+                (Panel::Services, State::Services(st)) => services::ui(&mut ui, st),
+                (Panel::Windows, _) => windows::ui(&mut ui, &outputs),
+                (Panel::Workspaces, _) => workspaces::ui(&mut ui),
+                (Panel::About, State::About(st)) => about::ui(&mut ui, st),
+                (Panel::Integrations, State::Integrations(st)) => integrations::ui(&mut ui, st),
+                _ => {}
+            },
             _ => {}
         }
         ui.take()
@@ -615,22 +957,19 @@ pub fn render(v: &mut PanelView, cx: &mut Cx<PanelView>) -> Element {
     let body = div().flex_1().flex().flex_col().gap(px(m::SPACING)).p(px(m::WINDOW_INSET)).children(items);
     let root = root.child(body);
     if !resettable {
-        return root;
+        return framed(root);
     }
 
     let defaults = Settings::default();
     let differs = |from: &Settings, to_defaults: bool| {
         let mut probe = s.clone();
-        panel.reset(&mut probe, from, to_defaults);
+        page.reset(&mut probe, from, to_defaults);
         probe != s
     };
     // (While a shortcut's keys are typed, only Esc is the way out: they'd
     // throw the change away under the hand typing it.)
     let typing = matches!(&v.state, State::Keyboard(k) if k.shortcuts.recording());
-    // (Rex's Hosts tab has no defaults: Defaults is for what General shows,
-    // and on Hosts it would change what isn't in sight.)
-    let no_defaults = matches!(&v.state, State::Rex(st) if st.tab == 1);
-    let (to_defaults, to_opened) = (differs(&defaults, true) && !typing && !no_defaults, differs(&v.opened, false) && !typing);
+    let (to_defaults, to_opened) = (differs(&defaults, true) && !typing && page.has_defaults(), differs(&v.opened, false) && !typing);
     let opened = v.opened.clone();
     let footer = div()
         .flex()
@@ -638,52 +977,115 @@ pub fn render(v: &mut PanelView, cx: &mut Cx<PanelView>) -> Element {
         .gap(px(m::SPACING))
         .px(px(m::WINDOW_INSET))
         .pb(px(m::WINDOW_INSET))
-        .child(Button::new("Defaults").min_width(m::BUTTON_MIN_WIDTH).enabled(to_defaults).on_click(move |_, _| panel.reset_pressed("Defaults", &Settings::default())))
-        .child(Button::new("Revert").min_width(m::BUTTON_MIN_WIDTH).enabled(to_opened).on_click(move |_, _| panel.reset_pressed("Revert", &opened)));
-    root.child(footer)
+        .child(Button::new("Defaults").min_width(m::BUTTON_MIN_WIDTH).enabled(to_defaults).on_click(move |_, _| page.reset_pressed("Defaults", &Settings::default())))
+        .child(Button::new("Revert").min_width(m::BUTTON_MIN_WIDTH).enabled(to_opened).on_click(move |_, _| page.reset_pressed("Revert", &opened)));
+    framed(root.child(footer))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// Defaults on Preferences ▸ Rex puts back what General shows and
-    /// never empties the hosts (nor what Rex's Account window sets);
-    /// Revert puts the hosts back as the pane opened with them.
+    /// Deskbar's menu and the command palette (`olo_xdg::apps`) list what
+    /// Preferences has, by the same arguments, names and icons: the
+    /// desktop's panels, and the apps' panes after them.
     #[test]
-    fn rex_defaults_keep_the_hosts() {
-        let mut s = Settings::default();
-        s.rex.hosts.push(olo_protocol::RexHost { id: "a".into(), label: "A".into(), endpoint: "ssh://a".into(), ..Default::default() });
-        s.rex.repos.push(olo_protocol::RexRepo { url: "u".into(), ..Default::default() });
-        s.rex.sessions_days = 30;
-        s.rex.notify_done = false;
-        s.rex.notify_minded_subagents = true;
-        s.rex.keep_going_says = "Go on.".into();
-        let mut d = s.clone();
-        Panel::Rex.reset(&mut d, &Settings::default(), true);
-        assert_eq!((d.rex.hosts.len(), d.rex.repos.len(), d.rex.sessions_days), (1, 1, 30));
-        assert!(d.rex.notify_done && !d.rex.notify_minded_subagents);
-        assert_eq!(d.rex.keep_going_says, "Go on.", "Keep It Going is set in Olo Rex Client, and isn't this pane's to put back");
-        let mut r = s.clone();
-        Panel::Rex.reset(&mut r, &Settings::default(), false);
-        assert!(r.rex.hosts.is_empty());
-        assert!(!r.rex.notify_minded_subagents);
-        assert_eq!((r.rex.repos.len(), r.rex.sessions_days), (1, 30));
-        // Revert to a non-default opened state restores `notify_minded_subagents = true`.
-        let mut opened = Settings::default();
-        opened.rex.notify_minded_subagents = true;
-        let mut reverted = Settings::default();
-        Panel::Rex.reset(&mut reverted, &opened, false);
-        assert!(reverted.rex.notify_minded_subagents);
-    }
-
-    /// Deskbar's menu and our panels agree on arguments, names and icons.
-    #[test]
-    fn deskbar_lists_every_panel() {
-        let ours: Vec<(&str, &str, &str)> = Panel::ALL.iter().filter(|p| **p != Panel::About).map(|p| (p.arg(), p.title(), p.icon())).collect();
-        assert_eq!(ours, olo_xdg::apps::PREFERENCE_PANELS);
-        for (arg, _, _) in olo_xdg::apps::PREFERENCE_PANELS {
+    fn deskbar_lists_every_panel_and_pane() {
+        let ours = |of: &[Panel]| -> Vec<(&str, &str, &str)> { of.iter().filter(|p| **p != Panel::About).map(|p| (p.arg(), p.title(), p.icon())).collect() };
+        assert_eq!(ours(Panel::ALL), olo_xdg::apps::PREFERENCE_PANELS);
+        assert_eq!(ours(Panel::APPS), olo_xdg::apps::APP_PANES);
+        for (arg, _, _) in olo_xdg::apps::PREFERENCE_PANELS.iter().chain(olo_xdg::apps::APP_PANES) {
             assert!(Panel::from_arg(arg).is_some());
         }
+        // The apps' panes by their names, as a list of apps reads.
+        let names: Vec<&str> = Panel::APPS.iter().map(|p| p.title()).collect();
+        let mut sorted = names.clone();
+        sorted.sort_by_key(|n| n.to_lowercase());
+        assert_eq!(names, sorted);
+    }
+
+    /// What an app's Preferences… asks for (`Menu::app_items`, by the
+    /// app's own name) is a pane or a panel here: an app whose menu names
+    /// one Preferences doesn't know opens nothing, and says nothing.
+    #[test]
+    fn every_apps_preferences_opens_something() {
+        for (arg, shows) in [
+            ("rex", Panel::Rex),
+            ("terminal", Panel::Terminal),
+            ("tracker", Panel::Tracker),
+            ("mail", Panel::Mail),
+            ("calendar", Panel::Calendar),
+            ("telegram", Panel::Telegram),
+            ("weather", Panel::Weather),
+            ("viewer", Panel::Viewer),
+            ("styled-edit", Panel::StyledEdit),
+            ("doctor", Panel::Doctor),
+            ("passwords", Panel::Passwords),
+            ("pool", Panel::Pool),
+            ("screens", Panel::Screens),
+            // (Apps whose settings are one of the desktop's panels.)
+            ("activity", Panel::Performance),
+            ("todo", Panel::Notifications),
+            ("backup", Panel::Backup),
+            ("notifications", Panel::Notifications),
+            ("phone", Panel::Phone),
+        ] {
+            assert_eq!(Panel::from_arg(arg), Some(shows), "{arg}");
+        }
+    }
+
+    /// A pane's sections: each named once; a pane of one has no sidebar
+    /// and is its page's size, one of several is its sidebar wider; a
+    /// section asked for by name, whatever its case; past its last, its
+    /// first. And no section is a pane itself (a sidebar in a sidebar).
+    #[test]
+    fn a_panes_sections() {
+        for pane in Panel::every() {
+            let sections = pane.sections();
+            let mut names: Vec<&str> = sections.iter().map(|s| s.name).collect();
+            names.sort_unstable();
+            names.dedup();
+            assert_eq!(names.len(), sections.len(), "{pane:?}: a section named twice");
+            for s in sections {
+                assert!(s.page.panel().sections().is_empty() || !matches!(s.page, Page::Whole(_)), "{pane:?} ▸ {}: a pane inside a pane", s.name);
+            }
+        }
+        assert!(Panel::Sound.sections().is_empty() && !Panel::Sound.has_sidebar());
+        assert_eq!(Panel::Sound.page(3), Page::Whole(Panel::Sound));
+        assert!(!Panel::Weather.has_sidebar());
+        assert_eq!(Panel::Weather.design().0, Panel::Weather.page(0).size().0 as f32);
+        assert!(Panel::Rex.has_sidebar());
+        assert_eq!(Panel::Rex.design(), (rex::SIZE.0 as f32 + SIDEBAR, rex::SIZE.1 as f32));
+        // A pane is one size, with room for the largest of its sections:
+        // Mail's accounts are wider and taller than its assistant's box.
+        let (accounts, assistant) = (Panel::Mail.page(0).size(), Panel::Mail.page(1).size());
+        assert!(accounts.0 > assistant.0 && accounts.1 > assistant.1);
+        assert_eq!(Panel::Mail.design(), (accounts.0 as f32 + SIDEBAR, accounts.1 as f32));
+        // No panel or pane is wider than the smallest screen has room for
+        // beside Deskbar, but one that can be laid out narrower: it would
+        // scroll across there. (AI's three columns were 1100 points, six
+        // too many; with a sidebar beside them, in Token Pool's pane, 1276.)
+        for pane in Panel::every().chain([Panel::AirPods]) {
+            assert!(pane.design().0 <= olo_kit::screen_room_across() || pane.narrowest().is_some(), "{pane:?}: {} across", pane.design().0);
+        }
+        assert_eq!(Panel::Rex.section_called("hosts"), Some(3));
+        // The live lint opens every section of every pane by its name
+        // (tools/dev/ui-lint's PANES: a sidebar's rows aren't tabs it
+        // clicks): a pane or a section it doesn't name is never looked at
+        // live, as none of the apps' panes was until they were listed.
+        let lint = include_str!("../../../tools/dev/ui-lint");
+        let listed = lint.split("PANES = {").nth(1).and_then(|rest| rest.split("\n}").next()).expect("tools/dev/ui-lint has no PANES");
+        for pane in Panel::APPS {
+            let names: Vec<String> = pane.sections().iter().map(|s| format!("\"{}\"", s.name)).collect();
+            let line = format!("\"{}\": [{}],", pane.arg(), names.join(", "));
+            assert!(listed.contains(&line), "tools/dev/ui-lint's PANES hasn't {line}");
+        }
+        assert_eq!(listed.matches("\": [").count(), Panel::APPS.len(), "tools/dev/ui-lint's PANES names a pane Preferences hasn't");
+        // A page's button to another panel stays in a pane that holds
+        // both: Performance's Open Power, in Olo Doctor's.
+        assert_eq!(Panel::Doctor.section_of(Panel::Power), Some(1));
+        assert_eq!(Panel::Performance.section_of(Panel::Power), None);
+        assert_eq!(Panel::Rex.section_called("Settings"), None);
+        assert_eq!(Panel::Rex.page(9), Page::Rex(rex::Page::General));
     }
 }

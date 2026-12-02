@@ -2554,7 +2554,7 @@ impl Viewer {
         // Finding 27: when remote hosts can start screens, `Screen ▸ New Screen`
         // routes `⌘N` through the currently selected host (or This Computer) AND
         // keeps explicit "New Screen on This Computer…" + destination submenu.
-        let mut screen_base = Menu::new("Screen").app_items(&["airplay", "terminal"]);
+        let mut screen_base = Menu::new("Screen").app_items(Some("screens"));
         if startable_remotes.is_empty() {
             screen_base = screen_base.item("New Screen…", "new").key("n").enabled(!self.busy);
         } else {

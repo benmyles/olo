@@ -48,7 +48,7 @@ impl Lists {
     fn menus(&self) -> Vec<Menu> {
         vec![
             Menu::new("File")
-                .app_items(&[])
+                .app_items(None)
                 .item("New", "new")
                 .key("n")
                 .item("Open…", "open")
@@ -70,7 +70,7 @@ impl Lists {
                 .key("v")
                 .item("Select All", "select-all")
                 .key("a"),
-            Menu::new("Options").item("Wrap Lines", "wrap").checked(self.wrap),
+            Menu::new("View").item("Wrap Lines", "wrap").checked(self.wrap),
         ]
     }
 }

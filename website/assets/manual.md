@@ -261,7 +261,7 @@ $ olo agent watch api-audit --since CURSOR
 ```
 *Figure 3-2. A minded child tab started, then watched from the cursor its start returned*
 
-A **minder** (`--minder`) watches several children: it answers routine prompts by each one’s rules (`--rules-text`, or a file with `--rules`) and escalates the rest to you. **Keep It Going** nudges an idle agent after four quiet minutes (Agents ▸ Settings…); **Auto Approve** answers permission prompts after a 30-second countdown you can stop, never a plan, and only if you turn it on.
+A **minder** (`--minder`) watches several children: it answers routine prompts by each one’s rules (`--rules-text`, or a file with `--rules`) and escalates the rest to you. **Keep It Going** nudges an idle agent after four quiet minutes (Olo Rex Client ▸ Preferences… ▸ Agents); **Auto Approve** answers permission prompts after a 30-second countdown you can stop, never a plan, and only if you turn it on.
 
 In any Rex session, the `olo` bridge (Table 3-1) reaches back to your desktop. Each remote host starts with its eight permissions off (This Computer with them on): grant them in **Preferences ▸ Olo Rex Client ▸ Hosts**. A child tab has only its own `--desktop` grant (`none` by default).
 

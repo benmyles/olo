@@ -235,21 +235,56 @@ fn act(ui: &Ui, f: impl Fn(&mut State, &mut Cx<PanelView>) + 'static) -> impl Fn
 }
 
 pub fn ui(ui: &mut Ui, st: &mut State) {
-    let items = ui.collect(|ui| match st.tab {
+    ui_of(ui, st, &TABS);
+}
+
+/// A page of some of the panel's tabs in an app's pane (Mail's accounts,
+/// Terminal's GitHub): the panel's own width, so each is laid out as it
+/// is there, and as tall as the tallest of its tabs needs. The panel's
+/// height is GitHub's and Telegram's; the mail and calendar accounts'
+/// tabs are 50 points shorter, which under them alone was empty.
+pub fn page_size(only: &[&str]) -> (u32, u32) {
+    // (GitHub's box by itself, in Terminal's pane: no wider than
+    // Terminal's own pages, which it sits among.)
+    if only == ["GitHub"] {
+        return (600, 200);
+    }
+    let tall = only.iter().any(|tab| matches!(*tab, "GitHub" | "Telegram"));
+    (900, if tall { 480 } else { 430 })
+}
+
+/// The tabs named in `only` ([`TABS`]'s names), and no other: the whole
+/// panel, or the accounts an app uses, in its pane (the same settings,
+/// where the app's others are). One alone has no tab over it.
+pub fn ui_of(ui: &mut Ui, st: &mut State, only: &[&str]) {
+    let shown: Vec<usize> = TABS.iter().enumerate().filter(|(_, t)| only.contains(t)).map(|(i, _)| i).collect();
+    // (The tab kept is one of the panel's: on one this page doesn't
+    // have, its first.)
+    let tab = if shown.contains(&st.tab) { st.tab } else { shown.first().copied().unwrap_or(0) };
+    st.tab = tab;
+    let items = ui.collect(|ui| match tab {
         0 => crate::google::ui(ui, &mut st.google),
         1 => crate::fastmail::ui(ui, &mut st.fastmail),
         2 => crate::caldav::ui(ui, &mut st.caldav),
         3 => github(ui, st),
         _ => crate::telegram::ui(ui, &mut st.telegram),
     });
-    let pick = ui.on_view(|v, i: &usize, cx| {
-        if let Some(st) = state_of(v) {
-            st.tab = *i;
+    if shown.len() < 2 {
+        for item in items {
+            ui.add(item);
+        }
+        return;
+    }
+    let at = shown.clone();
+    let pick = ui.on_view(move |v, i: &usize, cx| {
+        if let (Some(st), Some(tab)) = (state_of(v), at.get(*i)) {
+            st.tab = *tab;
         }
         cx.notify();
     });
-    let tabs: Vec<SharedString> = TABS.into_iter().map(SharedString::from).collect();
-    ui.add(div().flex_1().flex().flex_col().child(TabView::new("integrations-tabs", tabs, st.tab).grows().on_select(pick).child(div().flex_1().flex().flex_col().gap(px(m::SPACING)).children(items))));
+    let tabs: Vec<SharedString> = shown.iter().map(|i| SharedString::from(TABS[*i])).collect();
+    let chosen = shown.iter().position(|i| *i == tab).unwrap_or(0);
+    ui.add(div().flex_1().flex().flex_col().child(TabView::new("integrations-tabs", tabs, chosen).grows().on_select(pick).child(div().flex_1().flex().flex_col().gap(px(m::SPACING)).children(items))));
 }
 
 /// GitHub's box: how Terminal is signed in to it, and a token to connect with.

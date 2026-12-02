@@ -199,7 +199,7 @@ impl View for Polish {
     type Message = ();
 
     fn body(&mut self, cx: &mut Cx<Self>) -> Element {
-        let bar = MenuBar::of(self, cx, |_: &mut Polish, _| vec![Menu::new("File").app_items(&["sound"]).close_quit(), Menu::new("Edit").item("Copy", "copy").key("c")]);
+        let bar = MenuBar::of(self, cx, |_: &mut Polish, _| vec![Menu::new("File").app_items(Some("sound")).close_quit(), Menu::new("Edit").item("Copy", "copy").key("c")]);
         let page = match self.page.as_str() {
             "data" => data(),
             "tall" => tall(),

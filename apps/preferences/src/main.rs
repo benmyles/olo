@@ -52,6 +52,7 @@ mod services;
 mod shortcuts;
 mod sound;
 mod telegram;
+mod term_look;
 mod terminal;
 mod themes;
 mod touchid;
@@ -264,18 +265,15 @@ impl Prefs {
             return;
         }
         // As tall as what it shows needs (its size at least), and no
-        // taller than the screen, where it scrolls (`fits_content`).
-        let (w, h) = panel.size();
-        // Rex also has a one-column form. Give it that width on a narrow
-        // screen: the room beside Deskbar (the display's width less the
-        // window's edges was wider, and scrolled across, under Deskbar:
-        // reviews, 2026-11-28).
-        let width = if panel == Panel::Rex { (w as f32).min(olo_kit::screen_room_across().floor()) } else { w as f32 };
+        // taller than the screen, where it scrolls (`fits_content`). A
+        // pane: its sidebar and room for the largest of its sections'
+        // pages, one size whichever shows (`Panel::design`).
+        let (width, h) = PanelView::design(panel);
         let opened = self.settings.clone().unwrap_or_default();
-        let mut options = WindowOptions { fixed: true, ..WindowOptions::new(panel.window_title(), width, h as f32).fits_content() };
+        let mut options = WindowOptions { fixed: true, ..WindowOptions::new(panel.window_title(), width, h).fits_content() };
         // (One whose boxes stack: laid out as wide as the room has, down to
         // its narrowest, not scrolled across.)
-        if let Some(least) = panel.least_width() {
+        if let Some(least) = panel.narrowest() {
             options = options.min_size(least, 200.0);
         }
         let window = olo_kit::open_window(options, move |cx| PanelView::new(panel, opened, cx));
@@ -324,8 +322,9 @@ impl Prefs {
         let last = panels.last().map(|p| p.as_str());
         let tab = tab
             .or_else(|| matches!(last, Some("gpus" | "gpu" | "graphics" | "nvidia")).then(|| "Graphics".to_owned()))
-            // (Security's Passwords tab by its old names.)
-            .or_else(|| matches!(last, Some("passwords" | "privacy")).then(|| "Passwords".to_owned()))
+            // (Security's Passwords tab by its old name. "passwords" is
+            // the Passwords app's own pane now, that tab by itself.)
+            .or_else(|| matches!(last, Some("privacy")).then(|| "Passwords".to_owned()))
             // (Performance's Kernel and Disks tabs by name.)
             .or_else(|| matches!(last, Some("kernel" | "kernel-tuning")).then(|| "Kernel".to_owned()))
             .or_else(|| matches!(last, Some("writeback" | "dirty-writeback" | "nvme" | "nvme-scheduler")).then(|| "Disks".to_owned()));
@@ -376,9 +375,13 @@ impl Prefs {
     fn save_state(&mut self, views: &[String]) -> Option<String> {
         self.windows.retain(Shown::is_open);
         let open: Vec<&str> = self.windows.iter().map(|w| w.panel().map_or("", Panel::arg)).collect();
-        let power = views.iter().find_map(|v| serde_json::from_str::<power::Saved>(v).ok());
-        let rex = views.iter().find_map(|v| serde_json::from_str::<rex::Saved>(v).ok());
-        serde_json::to_string(&(open, power, rex)).ok()
+        let kept: Vec<Kept> = views.iter().filter_map(|v| serde_json::from_str::<Kept>(v).ok()).collect();
+        let power = kept.iter().find_map(|k| k.kept_power);
+        let rex = kept.iter().find_map(|k| k.kept_rex.clone());
+        // (Each pane's section, by the pane's and the section's names: a
+        // build with other sections finds the one it has, or its first.)
+        let sections: Vec<(&str, &str)> = kept.iter().filter(|k| !k.kept_section.is_empty()).map(|k| (k.kept_pane.as_str(), k.kept_section.as_str())).collect();
+        serde_json::to_string(&(open, power, rex, sections)).ok()
     }
 }
 
@@ -386,9 +389,29 @@ impl Prefs {
 /// (for Revert), and what it keeps of its own.
 pub struct PanelView {
     pub panel: Panel,
+    /// The section of its pane shown (`Panel::sections`; a panel of one
+    /// page: 0).
+    pub section: usize,
     pub opened: Settings,
+    /// What the page in sight keeps (its panel's: `Page::panel`).
     pub state: panel::State,
+    /// What the pane's other sections keep while they are out of sight
+    /// (a tab chosen, a row, what a worker read), each by its page's
+    /// panel: a section come back to is as it was left.
+    kept: Vec<(Panel, panel::State)>,
     pub fields: Fields,
+}
+
+/// What a panel's window keeps across an upgrade in place
+/// (`View::save_state`): its pane's section by name, and what Power and
+/// Olo Rex Client keep of their own. Its fields' names are its own.
+#[derive(Clone, Default, Debug, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields, default)]
+struct Kept {
+    kept_pane: String,
+    kept_section: String,
+    kept_power: Option<power::Saved>,
+    kept_rex: Option<rex::Saved>,
 }
 
 /// What a panel's window is told.
@@ -426,8 +449,61 @@ pub enum PanelMsg {
 
 impl PanelView {
     pub(crate) fn new(panel: Panel, opened: Settings, cx: &mut Cx<Self>) -> Self {
-        let state = panel::State::new(panel, cx);
-        PanelView { panel, opened, state, fields: Fields::default() }
+        Self::at(panel, 0, opened, cx)
+    }
+
+    /// `panel`'s window showing its section `section` (the layout lint
+    /// draws each).
+    pub(crate) fn at(panel: Panel, section: usize, opened: Settings, cx: &mut Cx<Self>) -> Self {
+        let section = section.min(panel.sections().len().saturating_sub(1));
+        let state = panel::State::new(panel.page(section).panel(), cx);
+        PanelView { panel, section, opened, state, kept: Vec::new(), fields: Fields::default() }
+    }
+
+    /// What it shows: its panel's page, or its pane's section's.
+    pub fn page(&self) -> panel::Page {
+        self.panel.page(self.section)
+    }
+
+    /// `panel`'s window's size: its design, but for one that can be laid
+    /// out narrower (Olo Rex Client's: its hosts' list over the chosen
+    /// one's settings) no wider than the room beside Deskbar. (The
+    /// display's width less the window's edges was wider, and scrolled
+    /// across, under Deskbar: reviews, 2026-11-28.)
+    pub(crate) fn design(panel: Panel) -> (f32, f32) {
+        let (w, h) = panel.design();
+        (if panel.narrowest().is_some() { w.min(olo_kit::screen_room_across().floor()) } else { w }, h)
+    }
+
+    /// `panel` shown from a page's button: this pane's own section, where
+    /// it has the panel as one (Olo Doctor's Performance and Power: the
+    /// button led out of the pane to a second window of the same
+    /// settings), else the panel's window.
+    pub fn show_panel(&mut self, panel: Panel, cx: &mut Cx<Self>) {
+        match self.panel.section_of(panel) {
+            Some(at) => self.show_section(at, cx),
+            None => prefs().open(panel.arg()),
+        }
+    }
+
+    /// Section `at` of its pane shown: its page in the other's place (the
+    /// window stays the size it is: a pane's is one size, `Panel::design`),
+    /// and what the page left keeps put by for when it's come back to.
+    pub fn show_section(&mut self, at: usize, cx: &mut Cx<Self>) {
+        if at == self.section || at >= self.panel.sections().len() {
+            return;
+        }
+        let (from, to) = (self.page().panel(), self.panel.page(at).panel());
+        self.section = at;
+        // (Pages of one panel share what it keeps: Olo Rex Client's.)
+        if from != to {
+            let next = match self.kept.iter().position(|(panel, _)| *panel == to) {
+                Some(i) => self.kept.swap_remove(i).1,
+                None => panel::State::new(to, cx),
+            };
+            self.kept.push((from, std::mem::replace(&mut self.state, next)));
+        }
+        cx.notify();
     }
 }
 
@@ -435,11 +511,23 @@ impl View for PanelView {
     type Message = PanelMsg;
 
     fn save_state(&mut self, _: &mut Cx<Self>) -> Option<String> {
-        match &self.state {
-            panel::State::Power(st) => serde_json::to_string(&st.saved()).ok(),
-            panel::State::Rex(st) => serde_json::to_string(&rex::Saved { rex_tab: st.tab, rex_selected: st.selected.clone() }).ok(),
-            _ => None,
+        let section = self.panel.sections().get(self.section).map(|s| s.name).unwrap_or_default();
+        let (mut power, mut rex) = (None, None);
+        for state in std::iter::once(&self.state).chain(self.kept.iter().map(|(_, state)| state)) {
+            match state {
+                // (The Power panel's own window's: `kept_power` is put
+                // back there.)
+                panel::State::Power(st) if self.panel == Panel::Power => power = Some(st.saved()),
+                // (`rex_tab`: whether Hosts was showing, for a build from
+                // before the pane's sections.)
+                panel::State::Rex(st) => rex = Some(rex::Saved { rex_tab: usize::from(self.page() == panel::Page::Rex(rex::Page::Hosts)), rex_selected: st.selected.clone() }),
+                _ => {}
+            }
         }
+        if section.is_empty() && power.is_none() && rex.is_none() {
+            return None;
+        }
+        serde_json::to_string(&Kept { kept_pane: self.panel.arg().to_owned(), kept_section: section.to_owned(), kept_power: power, kept_rex: rex }).ok()
     }
 
     fn body(&mut self, cx: &mut Cx<Self>) -> Element {
@@ -460,12 +548,33 @@ impl View for PanelView {
             }
             PanelMsg::RestoreRex(saved) => {
                 if let panel::State::Rex(st) = &mut self.state {
-                    st.tab = saved.rex_tab.min(1);
                     st.selected = saved.rex_selected;
+                }
+                // (Kept by a build from before the pane's sections, with
+                // Hosts showing: there. A build since keeps the section
+                // by name, and is told it after this.)
+                if saved.rex_tab == 1
+                    && let Some(at) = self.panel.section_called("Hosts")
+                {
+                    self.show_section(at, cx);
                 }
             }
             PanelMsg::Opened(s) => self.opened = *s,
             PanelMsg::Show { tab, group, name } => {
+                // A section of its pane, by its name (`rex --tab Agents`;
+                // a setting's own, from the palette); or, of Olo Rex
+                // Client's, a host's permissions (`rex --tab host:ID`).
+                let section = tab.as_deref().and_then(|tab| {
+                    self.panel.section_called(tab).or_else(|| match &mut self.state {
+                        panel::State::Rex(st) => rex::show(st, tab).and_then(|page| self.panel.sections().iter().position(|s| s.page == panel::Page::Rex(page))),
+                        _ => None,
+                    })
+                });
+                if let Some(at) = section {
+                    self.show_section(at, cx);
+                }
+                // (Its section found: what is left to find is in its page.)
+                let tab = tab.filter(|_| section.is_none());
                 // A tab alone: the panel opens on it, by its state (its
                 // old names too: Power's Graphics, Security's Passwords).
                 if let (Some(tab), None) = (&tab, &name) {
@@ -474,7 +583,6 @@ impl View for PanelView {
                         panel::State::Power(st) => power::show_tab(st, tab),
                         panel::State::Performance(st) => performance::show_tab(st, tab),
                         panel::State::Security(st) => security::show_tab(st, tab),
-                        panel::State::Rex(st) => rex::show_tab(st, tab),
                         // (Any other panel's, as a click on it would:
                         // `keyboard --tab Shortcuts` opened on Keyboard.)
                         _ => cx.after(LIGHT_AFTER, PanelMsg::Tab { tab: tab.clone(), tries: 20 }),
@@ -514,6 +622,27 @@ impl View for PanelView {
     fn command(&mut self, command: &str, _: &mut Cx<Self>) -> bool {
         undo_command(command)
     }
+}
+
+/// What Preferences kept across an upgrade in place (`Prefs::save_state`),
+/// as this build wrote it or any before it did: the windows open (a
+/// panel's argument each; none, the launcher), what Power's and Olo Rex
+/// Client's keep, and each pane's section by (pane, section).
+type Restored = (Vec<String>, Option<power::Saved>, Option<rex::Saved>, Vec<(String, String)>);
+
+fn restored(s: &str) -> Option<Restored> {
+    serde_json::from_str::<Restored>(s)
+        .ok()
+        // (Before the panes had sections.)
+        .or_else(|| serde_json::from_str::<(Vec<String>, Option<power::Saved>, Option<rex::Saved>)>(s).ok().map(|(open, saved, rex)| (open, saved, rex, Vec::new())))
+        // (Before Olo Rex Client's pane had tabs, its host alone: on Hosts.)
+        .or_else(|| {
+            serde_json::from_str::<(Vec<String>, Option<power::Saved>, Option<rex::Selection>)>(s)
+                .ok()
+                .map(|(open, saved, rex)| (open, saved, rex.map(|rex_selected| rex::Saved { rex_tab: 1, rex_selected }), Vec::new()))
+        })
+        .or_else(|| serde_json::from_str::<(Vec<String>, Option<power::Saved>)>(s).ok().map(|(open, saved)| (open, saved, None, Vec::new())))
+        .or_else(|| serde_json::from_str::<Vec<String>>(s).ok().map(|open| (open, None, None, Vec::new())))
 }
 
 /// How long after a panel is told to show a setting it looks for it (it
@@ -582,10 +711,22 @@ fn launcher_layout(view: (f32, f32)) -> (usize, f32, bool) {
 
 fn launcher_grid(width: f32) -> (usize, f32) {
     let cols = (((width - 2.0 * LAUNCHER_INSET) / LAUNCHER_CELL.0).floor().max(0.0) as usize).clamp(1, LAUNCHER_COLUMNS);
-    (cols, 2.0 * m::WINDOW_INSET + Panel::ALL.len().div_ceil(cols) as f32 * LAUNCHER_CELL.1)
+    let (panels, panes) = launcher_rows(cols);
+    (cols, 2.0 * m::WINDOW_INSET + (panels + panes) as f32 * LAUNCHER_CELL.1 + LAUNCHER_HEADING)
 }
 
-/// The launcher: every panel's icon and name; a click opens it.
+/// The launcher's rows with `cols` columns: the desktop's panels', and
+/// the apps' panes' under their heading.
+fn launcher_rows(cols: usize) -> (usize, usize) {
+    (Panel::ALL.len().div_ceil(cols), Panel::APPS.len().div_ceil(cols))
+}
+
+/// The band between the desktop's panels and the apps' panes, with the
+/// panes' heading in it: nearer the tiles it names than those above it.
+const LAUNCHER_HEADING: f32 = 36.0;
+
+/// The launcher: every panel's icon and name, then every app's pane's
+/// under "Applications"; a click opens it.
 struct Launcher {
     /// The cell the pointer is over.
     hovered: Option<usize>,
@@ -616,9 +757,31 @@ impl View for Launcher {
         let room = f32::from(view.width) - if scrolls { olo_kit::widgets::SCROLL_BAR } else { 0.0 };
         let left = ((room - cols as f32 * LAUNCHER_CELL.0) / 2.0).max(LAUNCHER_INSET).floor();
         let mut grid = div().relative().w_full().h(px(height)).flex_shrink_0();
-        for (i, panel) in Panel::ALL.iter().copied().enumerate() {
-            let (col, row) = (i % cols, i / cols);
-            let (x, y) = (left + col as f32 * LAUNCHER_CELL.0, m::WINDOW_INSET + row as f32 * LAUNCHER_CELL.1);
+        // The apps' panes under the desktop's panels, by their heading: a
+        // name and a groove to the grid's edge, inside the tiles' own.
+        let panes_top = m::WINDOW_INSET + launcher_rows(cols).0 as f32 * LAUNCHER_CELL.1;
+        grid = grid.child(
+            div()
+                .absolute()
+                .left(px(left + m::TIGHT))
+                .top(px(panes_top))
+                .w(px(cols as f32 * LAUNCHER_CELL.0 - 2.0 * m::TIGHT))
+                .h(px(LAUNCHER_HEADING))
+                .pt(px(m::TIGHT))
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap(px(m::TIGHT))
+                .child(olo_kit::widgets::heading("Applications"))
+                .child(div().flex_1().child(olo_kit::widgets::separator())),
+        );
+        for (i, panel) in Panel::every().enumerate() {
+            let (at, top) = match i.checked_sub(Panel::ALL.len()) {
+                Some(at) => (at, panes_top + LAUNCHER_HEADING),
+                None => (i, m::WINDOW_INSET),
+            };
+            let (col, row) = (at % cols, at / cols);
+            let (x, y) = (left + col as f32 * LAUNCHER_CELL.0, top + row as f32 * LAUNCHER_CELL.1);
             let hovered = self.hovered == Some(i);
             let cell = div()
                 .absolute()
@@ -781,24 +944,11 @@ fn main() {
         instance::listen(APP_ID, proxy.clone());
         let server = server::Server::start(proxy);
         let _ = PREFS.set(Mutex::new(Prefs { settings: None, outputs: Vec::new(), outputs_in: false, holds: Vec::new(), power: None, server, windows: Vec::new(), history: Default::default() }));
-        let restored = olo_kit::restored_state()
-            .and_then(|s| {
-                serde_json::from_str::<(Vec<String>, Option<power::Saved>, Option<rex::Saved>)>(&s)
-                    .ok()
-                    // (Before the pane had tabs, its host alone: on Hosts.)
-                    .or_else(|| {
-                        serde_json::from_str::<(Vec<String>, Option<power::Saved>, Option<rex::Selection>)>(&s)
-                            .ok()
-                            .map(|(open, saved, rex)| (open, saved, rex.map(|rex_selected| rex::Saved { rex_tab: 1, rex_selected })))
-                    })
-                    .or_else(|| serde_json::from_str::<(Vec<String>, Option<power::Saved>)>(&s).ok().map(|(open, saved)| (open, saved, None)))
-                    .or_else(|| serde_json::from_str::<Vec<String>>(&s).ok().map(|open| (open, None, None)))
-            })
-            .filter(|(open, _, _)| !open.is_empty());
+        let restored = olo_kit::restored_state().and_then(|s| restored(&s)).filter(|(open, ..)| !open.is_empty());
         {
             let mut p = prefs();
             match restored {
-                Some((open, saved, rex)) => {
+                Some((open, saved, rex, sections)) => {
                     for name in open {
                         if name.is_empty() {
                             p.open_launcher();
@@ -813,6 +963,12 @@ fn main() {
                                 && let (Some(w), Some(selected)) = (p.window_of(Panel::Rex), rex.clone())
                             {
                                 w.messenger().send(PanelMsg::RestoreRex(selected));
+                            }
+                            // Its pane's section, as it was left.
+                            if let Some((_, section)) = sections.iter().find(|(pane, _)| *pane == name)
+                                && let Some(w) = Panel::from_arg(&name).and_then(|panel| p.window_of(panel))
+                            {
+                                w.messenger().send(PanelMsg::Show { tab: Some(section.clone()), group: None, name: None });
                             }
                         }
                     }
@@ -834,12 +990,44 @@ fn main() {
 }
 
 #[cfg(test)]
+mod kept_tests {
+    use super::*;
+
+    /// What Preferences kept across an upgrade in place is read as this
+    /// build writes it and as each build before it did (the one running
+    /// when an upgrade comes is the older): its windows come back, a
+    /// pane on the section it showed, Olo Rex Client's with its host
+    /// chosen (and, from a build before its sections, on Hosts where
+    /// that was showing).
+    #[test]
+    fn what_was_kept_is_read_as_any_build_wrote_it() {
+        let far = rex::Selection::Host("far".into());
+        let (open, power, rex, sections) = restored(r#"[["rex","terminal",""],null,{"rex_tab":0,"rex_selected":{"Host":"far"}},[["rex","Hosts"],["terminal","Appearance"]]]"#).unwrap();
+        assert_eq!(open, ["rex", "terminal", ""]);
+        assert!(power.is_none());
+        assert_eq!(rex, Some(rex::Saved { rex_tab: 0, rex_selected: far.clone() }));
+        assert_eq!(sections, [("rex".to_owned(), "Hosts".to_owned()), ("terminal".to_owned(), "Appearance".to_owned())]);
+        // Before the panes had sections: Olo Rex Client's tab, with its host.
+        let (open, power, rex, sections) = restored(r#"[["rex","power"],{"tab":1,"hardware":true,"idle_options":false},{"rex_tab":1,"rex_selected":"Local"}]"#).unwrap();
+        assert_eq!((open.len(), power.is_some(), rex.map(|r| r.rex_tab), sections.len()), (2, true, Some(1), 0));
+        // Before its tabs: its host alone, on what is Hosts now.
+        let (_, _, rex, _) = restored(r#"[["rex"],null,{"Host":"far"}]"#).unwrap();
+        assert_eq!(rex, Some(rex::Saved { rex_tab: 1, rex_selected: far }));
+        // Before either kept anything; and before that, the windows alone.
+        assert_eq!(restored(r#"[["sound","display"],null]"#).unwrap().0, ["sound", "display"]);
+        assert_eq!(restored(r#"["sound"]"#).unwrap().0, ["sound"]);
+        assert!(restored("{}").is_none());
+    }
+}
+
+#[cfg(test)]
 mod launcher_tests {
     use super::*;
 
     /// The launcher's grid: five columns at the size it's made, fewer in a
     /// narrower window (squeezed onto a small screen), one at least, every
-    /// column inside the window's insets, every panel in a row.
+    /// column inside the window's insets, every panel and every app's
+    /// pane in a row, the panes' heading between them.
     #[test]
     fn the_launcher_reflows_to_its_window() {
         let made = 2.0 * LAUNCHER_INSET + LAUNCHER_COLUMNS as f32 * LAUNCHER_CELL.0;
@@ -849,9 +1037,9 @@ mod launcher_tests {
         assert_eq!(launcher_grid(534.0 - olo_kit::widgets::SCROLL_BAR).0, 4);
         for width in [made + 300.0, made, 534.0, 400.0, 260.0, 2.0 * LAUNCHER_INSET + LAUNCHER_CELL.0, 60.0, 0.0] {
             let (cols, height) = launcher_grid(width);
-            let rows = Panel::ALL.len().div_ceil(cols);
+            let rows = Panel::ALL.len().div_ceil(cols) + Panel::APPS.len().div_ceil(cols);
             assert!((1..=LAUNCHER_COLUMNS).contains(&cols), "{width} wide: {cols} columns");
-            assert_eq!(height, 2.0 * m::WINDOW_INSET + rows as f32 * LAUNCHER_CELL.1, "{width} wide");
+            assert_eq!(height, 2.0 * m::WINDOW_INSET + rows as f32 * LAUNCHER_CELL.1 + LAUNCHER_HEADING, "{width} wide");
             if width >= 2.0 * LAUNCHER_INSET + LAUNCHER_CELL.0 {
                 assert!(cols as f32 * LAUNCHER_CELL.0 + 2.0 * LAUNCHER_INSET <= width + 0.01, "{width} wide: {cols} columns run past its insets");
             }
@@ -862,7 +1050,7 @@ mod launcher_tests {
     /// cell's whole width), 6 points at least: "Language & Region" had 4.
     #[test]
     fn the_tiles_names_have_room() {
-        for panel in Panel::ALL {
+        for panel in Panel::every() {
             let w = f32::from(style::text_width(panel.title().to_owned(), style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL)));
             assert!((LAUNCHER_CELL.0 - w) / 2.0 >= 6.0, "“{}”: {w:.1} across, {:.1} either side", panel.title(), (LAUNCHER_CELL.0 - w) / 2.0);
         }
@@ -895,9 +1083,9 @@ mod launcher_tests {
             let (cols, height, scrolls) = launcher_layout((w, h));
             assert!(scrolls && cols == 4, "{w} × {h}: {cols} columns, scrolls {scrolls}");
             assert!(LAUNCHER_INSET * 2.0 + cols as f32 * LAUNCHER_CELL.0 + olo_kit::widgets::SCROLL_BAR <= w + 0.01);
-            // Its last row (About) in the content it scrolls through.
-            let rows = Panel::ALL.len().div_ceil(cols) as f32;
-            assert!(height >= m::WINDOW_INSET + rows * LAUNCHER_CELL.1, "{height}: its rows cut");
+            // Its last row (the apps' panes') in the content it scrolls through.
+            let (panels, panes) = launcher_rows(cols);
+            assert!(height >= m::WINDOW_INSET + (panels + panes) as f32 * LAUNCHER_CELL.1 + LAUNCHER_HEADING, "{height}: its rows cut");
         }
         let (w, h) = launcher_size((1094.0, 736.0));
         assert_eq!(launcher_layout((w, h)), (LAUNCHER_COLUMNS, h, false));
