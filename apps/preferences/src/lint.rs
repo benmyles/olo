@@ -368,7 +368,8 @@ fn ui_lint_rex_host() {
             let trees = lint.trees(&options, view(selection));
             let nodes = &trees[0].1;
             ["Name", "Address", "Connect when Olo Rex Client starts", "Open links on this computer", "Revert"].map(|name| {
-                let n = nodes.iter().find(|n| n.name.as_deref() == Some(name)).unwrap();
+                let want = olo_kit::words::tr(name);
+                let n = nodes.iter().find(|n| n.name.as_deref() == Some(want)).unwrap();
                 (n.x, n.y, n.width, n.height)
             })
         };
@@ -390,6 +391,52 @@ fn ui_lint_rex_host() {
     // Its Rex server, looked after as root: the pane's own window.
     let options = crate::rex_server::options();
     assert_clean("a host’s Rex server", &lint.window(&options, |cx| crate::rex_server::ServerWindow::of("dev-box", cx)));
+}
+
+/// Olo Rex Client's other windows of a host, which are the pane's own: a
+/// host's account, its agent settings against this computer's, the
+/// repositories and their form, Add Host and a host being set up, and an
+/// account's move, each at each state the app's demo makes up
+/// (`fixtures/rex-windows.json`, which `tools/dev/rex-pages` writes from
+/// what the app says).
+#[ignore = "live: rendering, headless windows"]
+#[test]
+fn ui_lint_rex_windows() {
+    use olo_rex_manage::Page;
+
+    use crate::{rex_live, rex_windows as windows};
+
+    let mut lint = Lint::new();
+    fresh();
+    let mut found = Vec::new();
+    let mut seen = |name: String, of: Vec<olo_kit::lint::Found>| found.extend(of.into_iter().map(|f| olo_kit::lint::Found { text: format!("{name}: {}", f.text), ..f }));
+    // The repositories with no host's account shown: the list alone.
+    seen("the repositories, of no host".into(), lint.window(&windows::repos_options(), windows::ReposWindow::made_up));
+    for state in rex_live::made_up_states(Page::Account) {
+        rex_live::made_up_state(Page::Account, &state);
+        seen(format!("a host’s account, {state}"), lint.window(&windows::account_options(), |cx| windows::AccountWindow::of("dev-box", cx)));
+        // (How each repository stands there is said in their window.)
+        if ["plain", "cloning", "clonefailed", "ready", "blocked", "notsetup", "asking"].contains(&state.as_str()) {
+            seen(format!("the repositories, the account {state}"), lint.window(&windows::repos_options(), windows::ReposWindow::made_up));
+        }
+    }
+    for which in [None, Some(0)] {
+        seen(format!("the repository form, {which:?}"), lint.window(&windows::repo_form_options(), move |cx| windows::RepoForm::made_up(which, cx)));
+    }
+    for state in rex_live::made_up_states(Page::Carry) {
+        rex_live::made_up_state(Page::Carry, &state);
+        seen(format!("a host’s agent settings, {state}"), lint.window(&windows::carry_options(), |cx| windows::CarryWindow::of("dev-box", cx)));
+    }
+    // (No state: Add Host's form.)
+    for state in std::iter::once(String::new()).chain(rex_live::made_up_states(Page::Setup)) {
+        rex_live::made_up_state(Page::Setup, &state);
+        seen(format!("Add Host, {}", if state.is_empty() { "its form" } else { &state }), lint.window(&windows::add_host_options(), windows::AddHostWindow::made_up));
+    }
+    for state in rex_live::made_up_states(Page::Move) {
+        rex_live::made_up_state(Page::Move, &state);
+        seen(format!("an account’s move, {state}"), lint.window(&windows::move_options(), windows::MoveWindow::made_up));
+    }
+    assert_clean("Olo Rex Client’s windows of a host", &found);
 }
 
 /// Train for Your Palm, full screen: each step in each of its states (a

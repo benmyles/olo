@@ -26,7 +26,7 @@
      "state": "in_step",
      "last": [
       {
-       "secs_since_epoch": 1789999909,
+       "secs_since_epoch": 1789999910,
        "nanos_since_epoch": 0
       },
       12,
@@ -46,7 +46,7 @@
      "state": "in_step",
      "last": [
       {
-       "secs_since_epoch": 1789999699,
+       "secs_since_epoch": 1789999700,
        "nanos_since_epoch": 0
       },
       8,
@@ -111,7 +111,39 @@
     }
    },
    "version": "0.19.2",
-   "server_newer": null
+   "server_newer": null,
+   "account": {
+    "path": true,
+    "claude": "2.1.331",
+    "codex": null,
+    "antigravity": null,
+    "git": [
+     "You",
+     "you@example.org"
+    ],
+    "has_curl": true,
+    "has_git": true,
+    "admin": false
+   },
+   "carried": {
+    "to_copy_files": 14,
+    "new_items": 14,
+    "conflicts": 0,
+    "auto_updates": 0,
+    "remembered_satisfied": 0,
+    "same_files": 0,
+    "remembered_total": 0,
+    "short": false
+   },
+   "sessions": {
+    "sessions": 38,
+    "bytes": 1288490189,
+    "same": 3,
+    "newer_there": 0
+   },
+   "sessions_window": "week",
+   "repos": [],
+   "repos_there": []
   },
   "managed": true,
   "live": false,
@@ -468,7 +500,7 @@
      }
     }
    },
-   "read": 1789999999000,
+   "read": 1790000000000,
    "page": "server",
    "log": null,
    "log_read": null,
@@ -505,7 +537,7 @@
      "state": "in_step",
      "last": [
       {
-       "secs_since_epoch": 1789999909,
+       "secs_since_epoch": 1789999910,
        "nanos_since_epoch": 0
       },
       12,
@@ -525,7 +557,7 @@
      "state": "in_step",
      "last": [
       {
-       "secs_since_epoch": 1789999699,
+       "secs_since_epoch": 1789999700,
        "nanos_since_epoch": 0
       },
       8,
@@ -573,7 +605,13 @@
     }
    },
    "version": null,
-   "server_newer": null
+   "server_newer": null,
+   "account": null,
+   "carried": null,
+   "sessions": null,
+   "sessions_window": "week",
+   "repos": [],
+   "repos_there": null
   },
   "managed": true,
   "live": false,
@@ -623,7 +661,13 @@
    "this_olo": null,
    "pool": null,
    "version": null,
-   "server_newer": null
+   "server_newer": null,
+   "account": null,
+   "carried": null,
+   "sessions": null,
+   "sessions_window": "week",
+   "repos": [],
+   "repos_there": null
   },
   "managed": false,
   "live": false,
@@ -656,7 +700,7 @@
      "state": "in_step",
      "last": [
       {
-       "secs_since_epoch": 1789999909,
+       "secs_since_epoch": 1789999910,
        "nanos_since_epoch": 0
       },
       12,
@@ -676,7 +720,7 @@
      "state": "in_step",
      "last": [
       {
-       "secs_since_epoch": 1789999699,
+       "secs_since_epoch": 1789999700,
        "nanos_since_epoch": 0
       },
       8,
@@ -726,7 +770,13 @@
     }
    },
    "version": null,
-   "server_newer": null
+   "server_newer": null,
+   "account": null,
+   "carried": null,
+   "sessions": null,
+   "sessions_window": "week",
+   "repos": [],
+   "repos_there": null
   },
   "managed": true,
   "live": false,

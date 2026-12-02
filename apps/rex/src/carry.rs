@@ -15,7 +15,7 @@ use std::{
 use olo_protocol::{RexCarryChoice as Choice, RexCarryRemembered as Remembered};
 use olo_rex_client::carry::{DiffItem, DiffKind, Plan};
 use olo_sync::Mutex;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 
 use crate::hub::RexHub;
 
@@ -58,41 +58,13 @@ pub struct Shown {
 }
 
 impl Shown {
-    /// Pending items in display order (Conflicts first, then New, then Remembered updates).
-    pub fn ordered_pending(&self) -> Vec<&DiffItem> {
-        let Some(plan) = &self.plan else {
-            return Vec::new();
-        };
-        let by_id: HashMap<&str, &DiffItem> = plan.items.iter().filter(|it| !it.resolved_same).map(|it| (it.id.as_str(), it)).collect();
-        self.order.iter().filter_map(|id| by_id.get(id.as_str()).copied()).collect()
-    }
-
     pub fn choice_of(&self, item: &DiffItem) -> Choice {
         let raw = self.choices.get(&item.id).copied().unwrap_or_else(|| item.interactive_default());
         if raw == Choice::Merge && !item.can_merge { Choice::TakeDesktop } else { raw }
     }
 
-    pub fn is_decided(&self, item: &DiffItem) -> bool {
-        item.kind != DiffKind::Conflict || item.remembered.is_some() || self.decided.contains(&item.id)
-    }
-
     pub fn remember_of(&self, id: &str) -> bool {
         self.remember.get(id).copied().unwrap_or(false)
-    }
-
-    /// `(total_unremembered_conflicts, decided_unremembered_conflicts)`.
-    pub fn conflict_progress(&self) -> (usize, usize) {
-        let mut total = 0usize;
-        let mut done = 0usize;
-        for it in self.ordered_pending() {
-            if it.kind == DiffKind::Conflict && it.remembered.is_none() {
-                total += 1;
-                if self.decided.contains(&it.id) {
-                    done += 1;
-                }
-            }
-        }
-        (total, done)
     }
 
     /// How many files will actually be written if Apply is clicked right now.
@@ -122,80 +94,30 @@ impl Shown {
         }
         edits
     }
+}
 
-    /// Whether Apply has work to do (writing files or saving remembered choices).
-    pub fn can_apply(&self) -> bool {
-        !self.checking && !self.applying && self.plan.is_some() && (self.files_to_write() > 0 || !self.remember_edits().is_empty())
-    }
-
-    /// Structured JSON snapshot exposed on the Carry window's agent node so
-    /// agents can read every difference, preview, and remembered choice.
-    pub fn agent_json(&self) -> String {
-        #[derive(Serialize)]
-        struct AgentItem<'a> {
-            id: &'a str,
-            file: &'a str,
-            item: &'a str,
-            kind: DiffKind,
-            can_merge: bool,
-            choice: Choice,
-            decided: bool,
-            remember: bool,
-            remembered: Option<Choice>,
-            here: &'a str,
-            there: Option<&'a str>,
-            merged_preview: Option<&'a str>,
-        }
-        #[derive(Serialize)]
-        struct AgentRemembered<'a> {
-            item: &'a str,
-            choice: Choice,
-        }
-        #[derive(Serialize)]
-        struct AgentSnapshot<'a> {
-            host: &'a str,
-            host_name: &'a str,
-            checking: bool,
-            applying: bool,
-            error: Option<&'a str>,
-            applied_note: Option<&'a str>,
-            same_files: usize,
-            files_to_write: usize,
-            items: Vec<AgentItem<'a>>,
-            remembered: Vec<AgentRemembered<'a>>,
-        }
-        let pending = self.ordered_pending();
-        let items = pending
-            .iter()
-            .map(|it| AgentItem {
-                id: &it.id,
-                file: &it.file,
-                item: &it.item,
-                kind: it.kind,
-                can_merge: it.can_merge,
-                choice: self.choice_of(it),
-                decided: self.is_decided(it),
-                remember: self.remember_of(&it.id),
-                remembered: it.remembered,
-                here: &it.here,
-                there: it.there.as_deref(),
-                merged_preview: it.merged_preview.as_deref(),
-            })
-            .collect();
-        let remembered = self.remembered.iter().map(|r| AgentRemembered { item: &r.item, choice: r.choice }).collect();
-        let snap = AgentSnapshot {
-            host: &self.key,
-            host_name: &self.name,
+impl Shown {
+    /// The record as its window draws it (`olo_rex_panels::carry`): the
+    /// items and their previews, without the files.
+    pub fn page(&self) -> olo_rex_panels::carry::Shown {
+        olo_rex_panels::carry::Shown {
+            key: self.key.clone(),
+            name: self.name.clone(),
+            tab: self.tab,
             checking: self.checking,
             applying: self.applying,
-            error: self.error.as_deref(),
-            applied_note: self.applied_note.as_deref(),
-            same_files: self.plan.as_ref().map_or(0, |p| p.same_files),
+            error: self.error.clone(),
+            applied_note: self.applied_note.clone(),
+            plan: self.plan.as_ref().map(|plan| olo_rex_panels::carry::Compared { items: plan.items.clone(), summary: plan.summary(), same_files: plan.same_files }),
+            order: self.order.clone(),
+            choices: self.choices.iter().map(|(k, v)| (k.clone(), *v)).collect(),
+            decided: self.decided.iter().cloned().collect(),
+            remember: self.remember.iter().map(|(k, v)| (k.clone(), *v)).collect(),
+            remembered: self.remembered.clone(),
+            preview_result: self.preview_result,
             files_to_write: self.files_to_write(),
-            items,
-            remembered,
-        };
-        serde_json::to_string(&snap).unwrap_or_default()
+            demo_selection: self.demo_selection.clone(),
+        }
     }
 }
 
@@ -222,11 +144,6 @@ fn live() -> olo_sync::MutexGuard<'static, Option<Shown>> {
 
 pub fn current() -> Option<Shown> {
     live().clone()
-}
-
-/// Consume the one-shot demo initial selection (used by `ui.rs` on first render).
-pub fn take_demo_selection() -> Option<Vec<usize>> {
-    live().as_mut().and_then(|s| s.demo_selection.take())
 }
 
 /// Order pending items: unremembered conflicts first, then new items, then remembered updates.
@@ -279,7 +196,7 @@ pub fn open(hub: &Arc<RexHub>, key: &str, name: &str) {
 
 pub fn close() {
     let mut g = live();
-    if g.as_ref().is_some_and(|s| !s.applying) {
+    if g.as_ref().is_some_and(|s| !s.applying || crate::server::demo_mode()) {
         *g = None;
     }
 }
@@ -516,7 +433,7 @@ pub fn sync_remembered(hub: &RexHub) {
 /// Demo state for headless visual QA (`OLO_REX_DEMO_CARRY=1|multi|new-multi|json|long|tall|merged|remembered|empty`).
 /// All states share one internally consistent dataset matching Account (`4 conflicts · 2 new`, 6 same, 3 remembered -> 4 remembered after Apply updating 4 files).
 pub fn demo_shown(key: &str, name: &str) -> Shown {
-    let mode = std::env::var("OLO_REX_DEMO_CARRY").unwrap_or_default();
+    let mode = crate::asks::demo_stage("OLO_REX_DEMO_CARRY").unwrap_or_default();
     let remembered = vec![
         Remembered { host: key.to_owned(), item: ".claude/settings.json::theme".into(), choice: Choice::KeepHost },
         Remembered { host: key.to_owned(), item: ".claude/settings.json::permissions.allow".into(), choice: Choice::Merge },

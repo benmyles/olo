@@ -18,8 +18,9 @@ use olo_protocol::RexCarryChoice as Choice;
 use olo_rex_client::carry::{DiffItem, DiffKind};
 
 use crate::{
+    Holds,
     carry::Shown,
-    panels::{self, Light},
+    parts::{self, Light},
 };
 
 /// Window width: generous enough for crisp side-by-side aligned diffs and
@@ -551,8 +552,8 @@ fn foot_summary(shown: &Shown) -> (Option<Light>, bool, String) {
 }
 
 #[allow(clippy::too_many_arguments)]
-pub fn render_carry_panel(
-    cx: &olo_kit::Cx<crate::ui::RexWindow>,
+pub fn render_carry_panel<V: Holds>(
+    cx: &olo_kit::Cx<V>,
     shown: &Shown,
     changes_list: &ListModel,
     changes_rows: &Rc<Vec<ChangeRow>>,
@@ -571,7 +572,7 @@ pub fn render_carry_panel(
 
     // 1. Header: distinct settings icon, situation-stating title, conflict progress line.
     let (head_title, head_light, head_busy, head_text) = head_title_and_status(shown);
-    let head_lamp = if head_busy { panels::busy_of(panels::LIGHT) } else { panels::light(head_light.unwrap_or(Light::Off)) };
+    let head_lamp = if head_busy { parts::busy_of(parts::LIGHT) } else { parts::light(head_light.unwrap_or(Light::Off)) };
     let head = div()
         .w_full()
         .flex()
@@ -655,12 +656,12 @@ pub fn render_carry_panel(
             changes_list,
             vec![Column::new("Item", COL_ITEM_W), Column::new("Status", COL_STATUS_W), Column::new("Action", COL_ACTION_W), Column::new("Remember", COL_REM_W).center()],
             changes_rows.len(),
-            |v: &crate::ui::RexWindow, cell, g| {
-                let Some(r) = v.carry_changes_rows.get(cell.row) else { return };
+            |v: &V, cell, g| {
+                let Some(r) = v.carry_changes_rows().get(cell.row) else { return };
                 let p = theme::palette();
                 match cell.column {
                     0 => cell.text(g, r.display.clone()),
-                    1 => panels::lit_cell(g, cell, r.status_light, &r.status),
+                    1 => parts::lit_cell(g, cell, r.status_light, &r.status),
                     2 => {
                         let (font, color) = if r.decided {
                             (style::ui_font(FontWeight::NORMAL), cell.text_color)
@@ -691,7 +692,7 @@ pub fn render_carry_panel(
                 }
             },
         )
-        .row_key(|v: &crate::ui::RexWindow, row| v.carry_changes_rows.get(row).map_or(0, |r| style::key((&r.id, r.status_light, &r.status, r.choice, r.decided, r.remember, r.already_remembered))))
+        .row_key(|v: &V, row| v.carry_changes_rows().get(row).map_or(0, |r| style::key((&r.id, r.status_light, &r.status, r.choice, r.decided, r.remember, r.already_remembered))))
         .empty_text("Checking differences…")
         .on_select(on_changes_select);
         let changes_list_h = list_height(7, m::LIST_ROW, true);
@@ -921,16 +922,16 @@ pub fn render_carry_panel(
         remembered_list,
         vec![Column::new("Item", COL_ITEM_W), Column::new("Status", COL_STATUS_W), Column::new("Action", LIST_COLUMNS_W - COL_ITEM_W - COL_STATUS_W)],
         remembered_rows.len(),
-        |v: &crate::ui::RexWindow, cell, g| {
-            let Some(r) = v.carry_rem_rows.get(cell.row) else { return };
+        |v: &V, cell, g| {
+            let Some(r) = v.carry_rem_rows().get(cell.row) else { return };
             match cell.column {
                 0 => cell.text(g, r.display.clone()),
-                1 => panels::lit_cell(g, cell, r.status_light, &r.status),
+                1 => parts::lit_cell(g, cell, r.status_light, &r.status),
                 _ => cell.text(g, r.choice_label.clone()),
             }
         },
     )
-    .row_key(|v: &crate::ui::RexWindow, row| v.carry_rem_rows.get(row).map_or(0, |r| style::key((&r.id, &r.choice_label, r.status_light, &r.status))))
+    .row_key(|v: &V, row| v.carry_rem_rows().get(row).map_or(0, |r| style::key((&r.id, &r.choice_label, r.status_light, &r.status))))
     .empty_text("No remembered choices for this host.")
     .on_select(on_rem_select);
     let rem_list_h_px = px(rem_list_h);
@@ -1001,7 +1002,7 @@ pub fn render_carry_panel(
             .flex_row()
             .items_center()
             .gap(px(m::TIGHT))
-            .children(if foot_busy { Some(panels::busy_of(panels::LIGHT)) } else { foot_light.map(panels::light) })
+            .children(if foot_busy { Some(parts::busy_of(parts::LIGHT)) } else { foot_light.map(parts::light) })
             .child(div().flex_1().min_w_0().child(foot_label))
     };
 
@@ -1018,5 +1019,7 @@ pub fn render_carry_panel(
             .child(Button::new(apply_label).id("carry-apply").min_width(action_w).default(can_apply).enabled(can_apply).on_click(move |_, cx| on_apply(&CarryDo::Apply, cx)));
     }
 
-    div().w_full().flex().flex_col().gap(px(m::SPACING)).p(px(m::WINDOW_INSET)).agent("Group", "carry-diff").agent_value(shown.agent_json()).child(head).child(tabs).child(foot)
+    // (What agents read of it is the page, not the window's inset round
+    // it: a node that reached the window's bottom said the page did.)
+    div().w_full().p(px(m::WINDOW_INSET)).child(div().w_full().flex().flex_col().gap(px(m::SPACING)).agent("Group", "carry-diff").agent_value(shown.agent_json()).child(head).child(tabs).child(foot))
 }

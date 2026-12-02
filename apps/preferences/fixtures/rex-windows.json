@@ -1,0 +1,5245 @@
+{
+ "account": {
+  "plain": {
+   "shown": {
+    "key": "dev-box",
+    "name": "dev-box",
+    "doing": null,
+    "queue": [],
+    "ran": 0,
+    "failed": [],
+    "failed_repo": null,
+    "checking": false,
+    "who": [
+     "You",
+     "you@example.org"
+    ],
+    "here": "you"
+   },
+   "stands": {
+    "kept": [
+     {
+      "host_key": "dev-box",
+      "there": "/home/dev/src/app/dist",
+      "mirror": false,
+      "direction": "from-host",
+      "shallow": false,
+      "exclude": [],
+      "conflicts": [],
+      "state": "in_step",
+      "last": [
+       {
+        "secs_since_epoch": 1789999910,
+        "nanos_since_epoch": 0
+       },
+       12,
+       48000
+      ]
+     },
+     {
+      "host_key": "dev-box",
+      "there": "/home/dev/notes",
+      "mirror": false,
+      "direction": "both",
+      "shallow": false,
+      "exclude": [
+       "*.tmp"
+      ],
+      "conflicts": [],
+      "state": "in_step",
+      "last": [
+       {
+        "secs_since_epoch": 1789999700,
+        "nanos_since_epoch": 0
+       },
+       8,
+       48000
+      ]
+     }
+    ],
+    "name": "dev-box",
+    "address": "you@dev-box.example",
+    "conn": "connected",
+    "ssh": true,
+    "helper": "used",
+    "helper_current": true,
+    "helper_sync_err": null,
+    "helper_kept_off": false,
+    "helper_setting": true,
+    "carries": {
+     "helper": true,
+     "pool": true
+    },
+    "bridge": true,
+    "granted": [
+     "Links",
+     "Passwords",
+     "Agent Screens"
+    ],
+    "agent_keys": null,
+    "skill": false,
+    "skill_current": null,
+    "skill_sync_err": null,
+    "skill_for": null,
+    "commands": true,
+    "commands_current": true,
+    "commands_sync_err": null,
+    "screens": {
+     "helper": true,
+     "helper_follow": false,
+     "installed": "2026.11.26-c2a7db3c",
+     "committed": 1795715000,
+     "chrome": "158.0.8127.88",
+     "missing": [],
+     "older": [],
+     "software": true,
+     "on_host": false,
+     "bytes": 2394000000,
+     "running": [],
+     "rows": []
+    },
+    "screens_doing": null,
+    "this_olo": [
+     1795715000,
+     "2026.11.26-c2a7db3c"
+    ],
+    "pool": {
+     "Ok": {
+      "installed": true,
+      "running": true,
+      "current": true,
+      "speaks": true,
+      "accounts": 3,
+      "off": false
+     }
+    },
+    "version": "0.19.2",
+    "server_newer": null,
+    "account": {
+     "path": true,
+     "claude": "2.1.331",
+     "codex": null,
+     "antigravity": null,
+     "git": [
+      "You",
+      "you@example.org"
+     ],
+     "has_curl": true,
+     "has_git": true,
+     "admin": false
+    },
+    "carried": {
+     "to_copy_files": 14,
+     "new_items": 14,
+     "conflicts": 0,
+     "auto_updates": 0,
+     "remembered_satisfied": 0,
+     "same_files": 0,
+     "remembered_total": 0,
+     "short": false
+    },
+    "sessions": {
+     "sessions": 38,
+     "bytes": 1288490189,
+     "same": 3,
+     "newer_there": 0
+    },
+    "sessions_window": "week",
+    "repos": [
+     {
+      "url": "git@github.com:example/olo.git",
+      "folder": "",
+      "setup": "cargo fetch"
+     },
+     {
+      "url": "https://github.com/example/website",
+      "folder": "sites/website",
+      "setup": "npm ci"
+     },
+     {
+      "url": "git@git.example.org:team/notes.git",
+      "folder": "",
+      "setup": ""
+     }
+    ],
+    "repos_there": [
+     {
+      "cloned": {
+       "set_up": true
+      }
+     },
+     "absent",
+     "taken"
+    ]
+   }
+  },
+  "new": {
+   "shown": {
+    "key": "dev-box",
+    "name": "dev-box",
+    "doing": null,
+    "queue": [],
+    "ran": 0,
+    "failed": [],
+    "failed_repo": null,
+    "checking": false,
+    "who": [
+     "You",
+     "you@example.org"
+    ],
+    "here": "you"
+   },
+   "stands": {
+    "kept": [
+     {
+      "host_key": "dev-box",
+      "there": "/home/dev/src/app/dist",
+      "mirror": false,
+      "direction": "from-host",
+      "shallow": false,
+      "exclude": [],
+      "conflicts": [],
+      "state": "in_step",
+      "last": [
+       {
+        "secs_since_epoch": 1789999910,
+        "nanos_since_epoch": 0
+       },
+       12,
+       48000
+      ]
+     },
+     {
+      "host_key": "dev-box",
+      "there": "/home/dev/notes",
+      "mirror": false,
+      "direction": "both",
+      "shallow": false,
+      "exclude": [
+       "*.tmp"
+      ],
+      "conflicts": [],
+      "state": "in_step",
+      "last": [
+       {
+        "secs_since_epoch": 1789999700,
+        "nanos_since_epoch": 0
+       },
+       8,
+       48000
+      ]
+     }
+    ],
+    "name": "dev-box",
+    "address": "you@dev-box.example",
+    "conn": "connected",
+    "ssh": true,
+    "helper": "used",
+    "helper_current": true,
+    "helper_sync_err": null,
+    "helper_kept_off": false,
+    "helper_setting": true,
+    "carries": {
+     "helper": true,
+     "pool": true
+    },
+    "bridge": true,
+    "granted": [
+     "Links",
+     "Passwords",
+     "Agent Screens"
+    ],
+    "agent_keys": null,
+    "skill": false,
+    "skill_current": null,
+    "skill_sync_err": null,
+    "skill_for": null,
+    "commands": true,
+    "commands_current": true,
+    "commands_sync_err": null,
+    "screens": {
+     "helper": true,
+     "helper_follow": false,
+     "installed": "2026.11.26-c2a7db3c",
+     "committed": 1795715000,
+     "chrome": "158.0.8127.88",
+     "missing": [],
+     "older": [],
+     "software": true,
+     "on_host": false,
+     "bytes": 2394000000,
+     "running": [],
+     "rows": []
+    },
+    "screens_doing": null,
+    "this_olo": [
+     1795715000,
+     "2026.11.26-c2a7db3c"
+    ],
+    "pool": {
+     "Ok": {
+      "installed": true,
+      "running": true,
+      "current": true,
+      "speaks": true,
+      "accounts": 3,
+      "off": false
+     }
+    },
+    "version": "0.19.2",
+    "server_newer": null,
+    "account": {
+     "path": false,
+     "claude": null,
+     "codex": null,
+     "antigravity": null,
+     "git": null,
+     "has_curl": true,
+     "has_git": true,
+     "admin": false
+    },
+    "carried": {
+     "to_copy_files": 14,
+     "new_items": 14,
+     "conflicts": 0,
+     "auto_updates": 0,
+     "remembered_satisfied": 0,
+     "same_files": 0,
+     "remembered_total": 0,
+     "short": false
+    },
+    "sessions": {
+     "sessions": 38,
+     "bytes": 1288490189,
+     "same": 3,
+     "newer_there": 0
+    },
+    "sessions_window": "week",
+    "repos": [
+     {
+      "url": "git@github.com:example/olo.git",
+      "folder": "",
+      "setup": "cargo fetch"
+     },
+     {
+      "url": "https://github.com/example/website",
+      "folder": "sites/website",
+      "setup": "npm ci"
+     },
+     {
+      "url": "git@git.example.org:team/notes.git",
+      "folder": "",
+      "setup": ""
+     }
+    ],
+    "repos_there": [
+     {
+      "cloned": {
+       "set_up": true
+      }
+     },
+     "absent",
+     "taken"
+    ]
+   }
+  },
+  "ready": {
+   "shown": {
+    "key": "dev-box",
+    "name": "dev-box",
+    "doing": null,
+    "queue": [],
+    "ran": 0,
+    "failed": [],
+    "failed_repo": null,
+    "checking": false,
+    "who": [
+     "You",
+     "you@example.org"
+    ],
+    "here": "you"
+   },
+   "stands": {
+    "kept": [
+     {
+      "host_key": "dev-box",
+      "there": "/home/dev/src/app/dist",
+      "mirror": false,
+      "direction": "from-host",
+      "shallow": false,
+      "exclude": [],
+      "conflicts": [],
+      "state": "in_step",
+      "last": [
+       {
+        "secs_since_epoch": 1789999910,
+        "nanos_since_epoch": 0
+       },
+       12,
+       48000
+      ]
+     },
+     {
+      "host_key": "dev-box",
+      "there": "/home/dev/notes",
+      "mirror": false,
+      "direction": "both",
+      "shallow": false,
+      "exclude": [
+       "*.tmp"
+      ],
+      "conflicts": [],
+      "state": "in_step",
+      "last": [
+       {
+        "secs_since_epoch": 1789999700,
+        "nanos_since_epoch": 0
+       },
+       8,
+       48000
+      ]
+     }
+    ],
+    "name": "dev-box",
+    "address": "you@dev-box.example",
+    "conn": "connected",
+    "ssh": true,
+    "helper": "used",
+    "helper_current": true,
+    "helper_sync_err": null,
+    "helper_kept_off": false,
+    "helper_setting": true,
+    "carries": {
+     "helper": true,
+     "pool": true
+    },
+    "bridge": true,
+    "granted": [
+     "Links",
+     "Passwords",
+     "Agent Screens"
+    ],
+    "agent_keys": null,
+    "skill": true,
+    "skill_current": true,
+    "skill_sync_err": null,
+    "skill_for": [
+     "current",
+     "current",
+     "current"
+    ],
+    "commands": true,
+    "commands_current": true,
+    "commands_sync_err": null,
+    "screens": {
+     "helper": true,
+     "helper_follow": false,
+     "installed": "2026.11.26-c2a7db3c",
+     "committed": 1795715000,
+     "chrome": "158.0.8127.88",
+     "missing": [],
+     "older": [],
+     "software": true,
+     "on_host": false,
+     "bytes": 2394000000,
+     "running": [],
+     "rows": []
+    },
+    "screens_doing": null,
+    "this_olo": [
+     1795715000,
+     "2026.11.26-c2a7db3c"
+    ],
+    "pool": {
+     "Ok": {
+      "installed": true,
+      "running": true,
+      "current": true,
+      "speaks": true,
+      "accounts": 3,
+      "off": false
+     }
+    },
+    "version": "0.19.2",
+    "server_newer": null,
+    "account": {
+     "path": true,
+     "claude": "2.1.331",
+     "codex": "0.172.0",
+     "antigravity": "1.5.15",
+     "git": [
+      "You",
+      "you@example.org"
+     ],
+     "has_curl": true,
+     "has_git": true,
+     "admin": false
+    },
+    "carried": {
+     "to_copy_files": 0,
+     "new_items": 0,
+     "conflicts": 0,
+     "auto_updates": 0,
+     "remembered_satisfied": 0,
+     "same_files": 14,
+     "remembered_total": 0,
+     "short": false
+    },
+    "sessions": {
+     "sessions": 0,
+     "bytes": 0,
+     "same": 24,
+     "newer_there": 0
+    },
+    "sessions_window": "week",
+    "repos": [
+     {
+      "url": "git@github.com:example/olo.git",
+      "folder": "",
+      "setup": "cargo fetch"
+     },
+     {
+      "url": "https://github.com/example/website",
+      "folder": "sites/website",
+      "setup": "npm ci"
+     },
+     {
+      "url": "git@git.example.org:team/notes.git",
+      "folder": "",
+      "setup": ""
+     }
+    ],
+    "repos_there": [
+     {
+      "cloned": {
+       "set_up": true
+      }
+     },
+     {
+      "cloned": {
+       "set_up": true
+      }
+     },
+     {
+      "cloned": {
+       "set_up": true
+      }
+     }
+    ]
+   }
+  },
+  "asking": {
+   "shown": {
+    "key": "dev-box",
+    "name": "dev-box",
+    "doing": null,
+    "queue": [],
+    "ran": 0,
+    "failed": [],
+    "failed_repo": null,
+    "checking": true,
+    "who": [
+     "You",
+     "you@example.org"
+    ],
+    "here": "you"
+   },
+   "stands": {
+    "kept": [
+     {
+      "host_key": "dev-box",
+      "there": "/home/dev/src/app/dist",
+      "mirror": false,
+      "direction": "from-host",
+      "shallow": false,
+      "exclude": [],
+      "conflicts": [],
+      "state": "in_step",
+      "last": [
+       {
+        "secs_since_epoch": 1789999910,
+        "nanos_since_epoch": 0
+       },
+       12,
+       48000
+      ]
+     },
+     {
+      "host_key": "dev-box",
+      "there": "/home/dev/notes",
+      "mirror": false,
+      "direction": "both",
+      "shallow": false,
+      "exclude": [
+       "*.tmp"
+      ],
+      "conflicts": [],
+      "state": "in_step",
+      "last": [
+       {
+        "secs_since_epoch": 1789999700,
+        "nanos_since_epoch": 0
+       },
+       8,
+       48000
+      ]
+     }
+    ],
+    "name": "dev-box",
+    "address": "you@dev-box.example",
+    "conn": "connected",
+    "ssh": true,
+    "helper": "used",
+    "helper_current": true,
+    "helper_sync_err": null,
+    "helper_kept_off": false,
+    "helper_setting": true,
+    "carries": {
+     "helper": true,
+     "pool": true
+    },
+    "bridge": true,
+    "granted": [
+     "Links",
+     "Passwords",
+     "Agent Screens"
+    ],
+    "agent_keys": null,
+    "skill": null,
+    "skill_current": null,
+    "skill_sync_err": null,
+    "skill_for": null,
+    "commands": true,
+    "commands_current": true,
+    "commands_sync_err": null,
+    "screens": {
+     "helper": true,
+     "helper_follow": false,
+     "installed": "2026.11.26-c2a7db3c",
+     "committed": 1795715000,
+     "chrome": "158.0.8127.88",
+     "missing": [],
+     "older": [],
+     "software": true,
+     "on_host": false,
+     "bytes": 2394000000,
+     "running": [],
+     "rows": []
+    },
+    "screens_doing": null,
+    "this_olo": [
+     1795715000,
+     "2026.11.26-c2a7db3c"
+    ],
+    "pool": {
+     "Ok": {
+      "installed": true,
+      "running": true,
+      "current": true,
+      "speaks": true,
+      "accounts": 3,
+      "off": false
+     }
+    },
+    "version": "0.19.2",
+    "server_newer": null,
+    "account": null,
+    "carried": null,
+    "sessions": null,
+    "sessions_window": "week",
+    "repos": [
+     {
+      "url": "git@github.com:example/olo.git",
+      "folder": "",
+      "setup": "cargo fetch"
+     },
+     {
+      "url": "https://github.com/example/website",
+      "folder": "sites/website",
+      "setup": "npm ci"
+     },
+     {
+      "url": "git@git.example.org:team/notes.git",
+      "folder": "",
+      "setup": ""
+     }
+    ],
+    "repos_there": null
+   }
+  },
+  "doing": {
+   "shown": {
+    "key": "dev-box",
+    "name": "dev-box",
+    "doing": {
+     "item": {
+      "step": "codex"
+     },
+     "line": "Downloading Codex 0.172.0 for x86_64-unknown-linux-musl…  62%",
+     "removing": false,
+     "of": null
+    },
+    "queue": [
+     {
+      "step": "antigravity"
+     },
+     "carry",
+     "skill"
+    ],
+    "ran": 0,
+    "failed": [],
+    "failed_repo": null,
+    "checking": false,
+    "who": [
+     "You",
+     "you@example.org"
+    ],
+    "here": "you"
+   },
+   "stands": {
+    "kept": [
+     {
+      "host_key": "dev-box",
+      "there": "/home/dev/src/app/dist",
+      "mirror": false,
+      "direction": "from-host",
+      "shallow": false,
+      "exclude": [],
+      "conflicts": [],
+      "state": "in_step",
+      "last": [
+       {
+        "secs_since_epoch": 1789999910,
+        "nanos_since_epoch": 0
+       },
+       12,
+       48000
+      ]
+     },
+     {
+      "host_key": "dev-box",
+      "there": "/home/dev/notes",
+      "mirror": false,
+      "direction": "both",
+      "shallow": false,
+      "exclude": [
+       "*.tmp"
+      ],
+      "conflicts": [],
+      "state": "in_step",
+      "last": [
+       {
+        "secs_since_epoch": 1789999700,
+        "nanos_since_epoch": 0
+       },
+       8,
+       48000
+      ]
+     }
+    ],
+    "name": "dev-box",
+    "address": "you@dev-box.example",
+    "conn": "connected",
+    "ssh": true,
+    "helper": "used",
+    "helper_current": true,
+    "helper_sync_err": null,
+    "helper_kept_off": false,
+    "helper_setting": true,
+    "carries": {
+     "helper": true,
+     "pool": true
+    },
+    "bridge": true,
+    "granted": [
+     "Links",
+     "Passwords",
+     "Agent Screens"
+    ],
+    "agent_keys": null,
+    "skill": false,
+    "skill_current": null,
+    "skill_sync_err": null,
+    "skill_for": null,
+    "commands": true,
+    "commands_current": true,
+    "commands_sync_err": null,
+    "screens": {
+     "helper": true,
+     "helper_follow": false,
+     "installed": "2026.11.26-c2a7db3c",
+     "committed": 1795715000,
+     "chrome": "158.0.8127.88",
+     "missing": [],
+     "older": [],
+     "software": true,
+     "on_host": false,
+     "bytes": 2394000000,
+     "running": [],
+     "rows": []
+    },
+    "screens_doing": null,
+    "this_olo": [
+     1795715000,
+     "2026.11.26-c2a7db3c"
+    ],
+    "pool": {
+     "Ok": {
+      "installed": true,
+      "running": true,
+      "current": true,
+      "speaks": true,
+      "accounts": 3,
+      "off": false
+     }
+    },
+    "version": "0.19.2",
+    "server_newer": null,
+    "account": {
+     "path": true,
+     "claude": "2.1.331",
+     "codex": null,
+     "antigravity": null,
+     "git": [
+      "You",
+      "you@example.org"
+     ],
+     "has_curl": true,
+     "has_git": true,
+     "admin": false
+    },
+    "carried": {
+     "to_copy_files": 14,
+     "new_items": 14,
+     "conflicts": 0,
+     "auto_updates": 0,
+     "remembered_satisfied": 0,
+     "same_files": 0,
+     "remembered_total": 0,
+     "short": false
+    },
+    "sessions": {
+     "sessions": 38,
+     "bytes": 1288490189,
+     "same": 3,
+     "newer_there": 0
+    },
+    "sessions_window": "week",
+    "repos": [
+     {
+      "url": "git@github.com:example/olo.git",
+      "folder": "",
+      "setup": "cargo fetch"
+     },
+     {
+      "url": "https://github.com/example/website",
+      "folder": "sites/website",
+      "setup": "npm ci"
+     },
+     {
+      "url": "git@git.example.org:team/notes.git",
+      "folder": "",
+      "setup": ""
+     }
+    ],
+    "repos_there": [
+     {
+      "cloned": {
+       "set_up": true
+      }
+     },
+     "absent",
+     "taken"
+    ]
+   }
+  },
+  "failed": {
+   "shown": {
+    "key": "dev-box",
+    "name": "dev-box",
+    "doing": null,
+    "queue": [],
+    "ran": 0,
+    "failed": [
+     [
+      {
+       "step": "codex"
+      },
+      "curl: (6) Could not resolve host: chatgpt.com"
+     ]
+    ],
+    "failed_repo": null,
+    "checking": false,
+    "who": [
+     "You",
+     "you@example.org"
+    ],
+    "here": "you"
+   },
+   "stands": {
+    "kept": [
+     {
+      "host_key": "dev-box",
+      "there": "/home/dev/src/app/dist",
+      "mirror": false,
+      "direction": "from-host",
+      "shallow": false,
+      "exclude": [],
+      "conflicts": [],
+      "state": "in_step",
+      "last": [
+       {
+        "secs_since_epoch": 1789999910,
+        "nanos_since_epoch": 0
+       },
+       12,
+       48000
+      ]
+     },
+     {
+      "host_key": "dev-box",
+      "there": "/home/dev/notes",
+      "mirror": false,
+      "direction": "both",
+      "shallow": false,
+      "exclude": [
+       "*.tmp"
+      ],
+      "conflicts": [],
+      "state": "in_step",
+      "last": [
+       {
+        "secs_since_epoch": 1789999700,
+        "nanos_since_epoch": 0
+       },
+       8,
+       48000
+      ]
+     }
+    ],
+    "name": "dev-box",
+    "address": "you@dev-box.example",
+    "conn": "connected",
+    "ssh": true,
+    "helper": "used",
+    "helper_current": true,
+    "helper_sync_err": null,
+    "helper_kept_off": false,
+    "helper_setting": true,
+    "carries": {
+     "helper": true,
+     "pool": true
+    },
+    "bridge": true,
+    "granted": [
+     "Links",
+     "Passwords",
+     "Agent Screens"
+    ],
+    "agent_keys": null,
+    "skill": false,
+    "skill_current": null,
+    "skill_sync_err": null,
+    "skill_for": null,
+    "commands": true,
+    "commands_current": true,
+    "commands_sync_err": null,
+    "screens": {
+     "helper": true,
+     "helper_follow": false,
+     "installed": "2026.11.26-c2a7db3c",
+     "committed": 1795715000,
+     "chrome": "158.0.8127.88",
+     "missing": [],
+     "older": [],
+     "software": true,
+     "on_host": false,
+     "bytes": 2394000000,
+     "running": [],
+     "rows": []
+    },
+    "screens_doing": null,
+    "this_olo": [
+     1795715000,
+     "2026.11.26-c2a7db3c"
+    ],
+    "pool": {
+     "Ok": {
+      "installed": true,
+      "running": true,
+      "current": true,
+      "speaks": true,
+      "accounts": 3,
+      "off": false
+     }
+    },
+    "version": "0.19.2",
+    "server_newer": null,
+    "account": {
+     "path": true,
+     "claude": "2.1.331",
+     "codex": null,
+     "antigravity": null,
+     "git": [
+      "You",
+      "you@example.org"
+     ],
+     "has_curl": true,
+     "has_git": true,
+     "admin": false
+    },
+    "carried": {
+     "to_copy_files": 14,
+     "new_items": 14,
+     "conflicts": 0,
+     "auto_updates": 0,
+     "remembered_satisfied": 0,
+     "same_files": 0,
+     "remembered_total": 0,
+     "short": false
+    },
+    "sessions": {
+     "sessions": 38,
+     "bytes": 1288490189,
+     "same": 3,
+     "newer_there": 0
+    },
+    "sessions_window": "week",
+    "repos": [
+     {
+      "url": "git@github.com:example/olo.git",
+      "folder": "",
+      "setup": "cargo fetch"
+     },
+     {
+      "url": "https://github.com/example/website",
+      "folder": "sites/website",
+      "setup": "npm ci"
+     },
+     {
+      "url": "git@git.example.org:team/notes.git",
+      "folder": "",
+      "setup": ""
+     }
+    ],
+    "repos_there": [
+     {
+      "cloned": {
+       "set_up": true
+      }
+     },
+     "absent",
+     "taken"
+    ]
+   }
+  },
+  "cloning": {
+   "shown": {
+    "key": "dev-box",
+    "name": "dev-box",
+    "doing": {
+     "item": "repos",
+     "line": "Receiving objects:  62% (1240/2000), 3.10 MiB | 2.40 MiB/s",
+     "removing": false,
+     "of": "website"
+    },
+    "queue": [],
+    "ran": 0,
+    "failed": [],
+    "failed_repo": null,
+    "checking": false,
+    "who": [
+     "You",
+     "you@example.org"
+    ],
+    "here": "you"
+   },
+   "stands": {
+    "kept": [
+     {
+      "host_key": "dev-box",
+      "there": "/home/dev/src/app/dist",
+      "mirror": false,
+      "direction": "from-host",
+      "shallow": false,
+      "exclude": [],
+      "conflicts": [],
+      "state": "in_step",
+      "last": [
+       {
+        "secs_since_epoch": 1789999910,
+        "nanos_since_epoch": 0
+       },
+       12,
+       48000
+      ]
+     },
+     {
+      "host_key": "dev-box",
+      "there": "/home/dev/notes",
+      "mirror": false,
+      "direction": "both",
+      "shallow": false,
+      "exclude": [
+       "*.tmp"
+      ],
+      "conflicts": [],
+      "state": "in_step",
+      "last": [
+       {
+        "secs_since_epoch": 1789999700,
+        "nanos_since_epoch": 0
+       },
+       8,
+       48000
+      ]
+     }
+    ],
+    "name": "dev-box",
+    "address": "you@dev-box.example",
+    "conn": "connected",
+    "ssh": true,
+    "helper": "used",
+    "helper_current": true,
+    "helper_sync_err": null,
+    "helper_kept_off": false,
+    "helper_setting": true,
+    "carries": {
+     "helper": true,
+     "pool": true
+    },
+    "bridge": true,
+    "granted": [
+     "Links",
+     "Passwords",
+     "Agent Screens"
+    ],
+    "agent_keys": null,
+    "skill": false,
+    "skill_current": null,
+    "skill_sync_err": null,
+    "skill_for": null,
+    "commands": true,
+    "commands_current": true,
+    "commands_sync_err": null,
+    "screens": {
+     "helper": true,
+     "helper_follow": false,
+     "installed": "2026.11.26-c2a7db3c",
+     "committed": 1795715000,
+     "chrome": "158.0.8127.88",
+     "missing": [],
+     "older": [],
+     "software": true,
+     "on_host": false,
+     "bytes": 2394000000,
+     "running": [],
+     "rows": []
+    },
+    "screens_doing": null,
+    "this_olo": [
+     1795715000,
+     "2026.11.26-c2a7db3c"
+    ],
+    "pool": {
+     "Ok": {
+      "installed": true,
+      "running": true,
+      "current": true,
+      "speaks": true,
+      "accounts": 3,
+      "off": false
+     }
+    },
+    "version": "0.19.2",
+    "server_newer": null,
+    "account": {
+     "path": true,
+     "claude": "2.1.331",
+     "codex": null,
+     "antigravity": null,
+     "git": [
+      "You",
+      "you@example.org"
+     ],
+     "has_curl": true,
+     "has_git": true,
+     "admin": false
+    },
+    "carried": {
+     "to_copy_files": 14,
+     "new_items": 14,
+     "conflicts": 0,
+     "auto_updates": 0,
+     "remembered_satisfied": 0,
+     "same_files": 0,
+     "remembered_total": 0,
+     "short": false
+    },
+    "sessions": {
+     "sessions": 38,
+     "bytes": 1288490189,
+     "same": 3,
+     "newer_there": 0
+    },
+    "sessions_window": "week",
+    "repos": [
+     {
+      "url": "git@github.com:example/olo.git",
+      "folder": "",
+      "setup": "cargo fetch"
+     },
+     {
+      "url": "https://github.com/example/website",
+      "folder": "sites/website",
+      "setup": "npm ci"
+     },
+     {
+      "url": "git@git.example.org:team/notes.git",
+      "folder": "",
+      "setup": ""
+     }
+    ],
+    "repos_there": [
+     {
+      "cloned": {
+       "set_up": true
+      }
+     },
+     "absent",
+     {
+      "cloned": {
+       "set_up": false
+      }
+     }
+    ]
+   }
+  },
+  "clonefailed": {
+   "shown": {
+    "key": "dev-box",
+    "name": "dev-box",
+    "doing": null,
+    "queue": [],
+    "ran": 0,
+    "failed": [
+     [
+      "repos",
+      "git@git.example.org: Permission denied (publickey)."
+     ]
+    ],
+    "failed_repo": "website",
+    "checking": false,
+    "who": [
+     "You",
+     "you@example.org"
+    ],
+    "here": "you"
+   },
+   "stands": {
+    "kept": [
+     {
+      "host_key": "dev-box",
+      "there": "/home/dev/src/app/dist",
+      "mirror": false,
+      "direction": "from-host",
+      "shallow": false,
+      "exclude": [],
+      "conflicts": [],
+      "state": "in_step",
+      "last": [
+       {
+        "secs_since_epoch": 1789999910,
+        "nanos_since_epoch": 0
+       },
+       12,
+       48000
+      ]
+     },
+     {
+      "host_key": "dev-box",
+      "there": "/home/dev/notes",
+      "mirror": false,
+      "direction": "both",
+      "shallow": false,
+      "exclude": [
+       "*.tmp"
+      ],
+      "conflicts": [],
+      "state": "in_step",
+      "last": [
+       {
+        "secs_since_epoch": 1789999700,
+        "nanos_since_epoch": 0
+       },
+       8,
+       48000
+      ]
+     }
+    ],
+    "name": "dev-box",
+    "address": "you@dev-box.example",
+    "conn": "connected",
+    "ssh": true,
+    "helper": "used",
+    "helper_current": true,
+    "helper_sync_err": null,
+    "helper_kept_off": false,
+    "helper_setting": true,
+    "carries": {
+     "helper": true,
+     "pool": true
+    },
+    "bridge": true,
+    "granted": [
+     "Links",
+     "Passwords",
+     "Agent Screens"
+    ],
+    "agent_keys": null,
+    "skill": false,
+    "skill_current": null,
+    "skill_sync_err": null,
+    "skill_for": null,
+    "commands": true,
+    "commands_current": true,
+    "commands_sync_err": null,
+    "screens": {
+     "helper": true,
+     "helper_follow": false,
+     "installed": "2026.11.26-c2a7db3c",
+     "committed": 1795715000,
+     "chrome": "158.0.8127.88",
+     "missing": [],
+     "older": [],
+     "software": true,
+     "on_host": false,
+     "bytes": 2394000000,
+     "running": [],
+     "rows": []
+    },
+    "screens_doing": null,
+    "this_olo": [
+     1795715000,
+     "2026.11.26-c2a7db3c"
+    ],
+    "pool": {
+     "Ok": {
+      "installed": true,
+      "running": true,
+      "current": true,
+      "speaks": true,
+      "accounts": 3,
+      "off": false
+     }
+    },
+    "version": "0.19.2",
+    "server_newer": null,
+    "account": {
+     "path": true,
+     "claude": "2.1.331",
+     "codex": null,
+     "antigravity": null,
+     "git": [
+      "You",
+      "you@example.org"
+     ],
+     "has_curl": true,
+     "has_git": true,
+     "admin": false
+    },
+    "carried": {
+     "to_copy_files": 14,
+     "new_items": 14,
+     "conflicts": 0,
+     "auto_updates": 0,
+     "remembered_satisfied": 0,
+     "same_files": 0,
+     "remembered_total": 0,
+     "short": false
+    },
+    "sessions": {
+     "sessions": 38,
+     "bytes": 1288490189,
+     "same": 3,
+     "newer_there": 0
+    },
+    "sessions_window": "week",
+    "repos": [
+     {
+      "url": "git@github.com:example/olo.git",
+      "folder": "",
+      "setup": "cargo fetch"
+     },
+     {
+      "url": "https://github.com/example/website",
+      "folder": "sites/website",
+      "setup": "npm ci"
+     },
+     {
+      "url": "git@git.example.org:team/notes.git",
+      "folder": "",
+      "setup": ""
+     }
+    ],
+    "repos_there": [
+     {
+      "cloned": {
+       "set_up": true
+      }
+     },
+     "absent",
+     "taken"
+    ]
+   }
+  },
+  "copying": {
+   "shown": {
+    "key": "dev-box",
+    "name": "dev-box",
+    "doing": {
+     "item": "sessions",
+     "line": "38%  ·  0.5 of 1.2 GB  ·  about 2 minutes left",
+     "removing": false,
+     "of": null
+    },
+    "queue": [],
+    "ran": 0,
+    "failed": [],
+    "failed_repo": null,
+    "checking": false,
+    "who": [
+     "You",
+     "you@example.org"
+    ],
+    "here": "you"
+   },
+   "stands": {
+    "kept": [
+     {
+      "host_key": "dev-box",
+      "there": "/home/dev/src/app/dist",
+      "mirror": false,
+      "direction": "from-host",
+      "shallow": false,
+      "exclude": [],
+      "conflicts": [],
+      "state": "in_step",
+      "last": [
+       {
+        "secs_since_epoch": 1789999910,
+        "nanos_since_epoch": 0
+       },
+       12,
+       48000
+      ]
+     },
+     {
+      "host_key": "dev-box",
+      "there": "/home/dev/notes",
+      "mirror": false,
+      "direction": "both",
+      "shallow": false,
+      "exclude": [
+       "*.tmp"
+      ],
+      "conflicts": [],
+      "state": "in_step",
+      "last": [
+       {
+        "secs_since_epoch": 1789999700,
+        "nanos_since_epoch": 0
+       },
+       8,
+       48000
+      ]
+     }
+    ],
+    "name": "dev-box",
+    "address": "you@dev-box.example",
+    "conn": "connected",
+    "ssh": true,
+    "helper": "used",
+    "helper_current": true,
+    "helper_sync_err": null,
+    "helper_kept_off": false,
+    "helper_setting": true,
+    "carries": {
+     "helper": true,
+     "pool": true
+    },
+    "bridge": true,
+    "granted": [
+     "Links",
+     "Passwords",
+     "Agent Screens"
+    ],
+    "agent_keys": null,
+    "skill": false,
+    "skill_current": null,
+    "skill_sync_err": null,
+    "skill_for": null,
+    "commands": true,
+    "commands_current": true,
+    "commands_sync_err": null,
+    "screens": {
+     "helper": true,
+     "helper_follow": false,
+     "installed": "2026.11.26-c2a7db3c",
+     "committed": 1795715000,
+     "chrome": "158.0.8127.88",
+     "missing": [],
+     "older": [],
+     "software": true,
+     "on_host": false,
+     "bytes": 2394000000,
+     "running": [],
+     "rows": []
+    },
+    "screens_doing": null,
+    "this_olo": [
+     1795715000,
+     "2026.11.26-c2a7db3c"
+    ],
+    "pool": {
+     "Ok": {
+      "installed": true,
+      "running": true,
+      "current": true,
+      "speaks": true,
+      "accounts": 3,
+      "off": false
+     }
+    },
+    "version": "0.19.2",
+    "server_newer": null,
+    "account": {
+     "path": true,
+     "claude": "2.1.331",
+     "codex": null,
+     "antigravity": null,
+     "git": [
+      "You",
+      "you@example.org"
+     ],
+     "has_curl": true,
+     "has_git": true,
+     "admin": false
+    },
+    "carried": {
+     "to_copy_files": 14,
+     "new_items": 14,
+     "conflicts": 0,
+     "auto_updates": 0,
+     "remembered_satisfied": 0,
+     "same_files": 0,
+     "remembered_total": 0,
+     "short": false
+    },
+    "sessions": {
+     "sessions": 38,
+     "bytes": 1288490189,
+     "same": 3,
+     "newer_there": 0
+    },
+    "sessions_window": "week",
+    "repos": [
+     {
+      "url": "git@github.com:example/olo.git",
+      "folder": "",
+      "setup": "cargo fetch"
+     },
+     {
+      "url": "https://github.com/example/website",
+      "folder": "sites/website",
+      "setup": "npm ci"
+     },
+     {
+      "url": "git@git.example.org:team/notes.git",
+      "folder": "",
+      "setup": ""
+     }
+    ],
+    "repos_there": [
+     {
+      "cloned": {
+       "set_up": true
+      }
+     },
+     "absent",
+     "taken"
+    ]
+   }
+  },
+  "copyfailed": {
+   "shown": {
+    "key": "dev-box",
+    "name": "dev-box",
+    "doing": null,
+    "queue": [],
+    "ran": 0,
+    "failed": [
+     [
+      "sessions",
+      "tar: .claude/projects: Cannot mkdir: No space left on device"
+     ]
+    ],
+    "failed_repo": null,
+    "checking": false,
+    "who": [
+     "You",
+     "you@example.org"
+    ],
+    "here": "you"
+   },
+   "stands": {
+    "kept": [
+     {
+      "host_key": "dev-box",
+      "there": "/home/dev/src/app/dist",
+      "mirror": false,
+      "direction": "from-host",
+      "shallow": false,
+      "exclude": [],
+      "conflicts": [],
+      "state": "in_step",
+      "last": [
+       {
+        "secs_since_epoch": 1789999910,
+        "nanos_since_epoch": 0
+       },
+       12,
+       48000
+      ]
+     },
+     {
+      "host_key": "dev-box",
+      "there": "/home/dev/notes",
+      "mirror": false,
+      "direction": "both",
+      "shallow": false,
+      "exclude": [
+       "*.tmp"
+      ],
+      "conflicts": [],
+      "state": "in_step",
+      "last": [
+       {
+        "secs_since_epoch": 1789999700,
+        "nanos_since_epoch": 0
+       },
+       8,
+       48000
+      ]
+     }
+    ],
+    "name": "dev-box",
+    "address": "you@dev-box.example",
+    "conn": "connected",
+    "ssh": true,
+    "helper": "used",
+    "helper_current": true,
+    "helper_sync_err": null,
+    "helper_kept_off": false,
+    "helper_setting": true,
+    "carries": {
+     "helper": true,
+     "pool": true
+    },
+    "bridge": true,
+    "granted": [
+     "Links",
+     "Passwords",
+     "Agent Screens"
+    ],
+    "agent_keys": null,
+    "skill": false,
+    "skill_current": null,
+    "skill_sync_err": null,
+    "skill_for": null,
+    "commands": true,
+    "commands_current": true,
+    "commands_sync_err": null,
+    "screens": {
+     "helper": true,
+     "helper_follow": false,
+     "installed": "2026.11.26-c2a7db3c",
+     "committed": 1795715000,
+     "chrome": "158.0.8127.88",
+     "missing": [],
+     "older": [],
+     "software": true,
+     "on_host": false,
+     "bytes": 2394000000,
+     "running": [],
+     "rows": []
+    },
+    "screens_doing": null,
+    "this_olo": [
+     1795715000,
+     "2026.11.26-c2a7db3c"
+    ],
+    "pool": {
+     "Ok": {
+      "installed": true,
+      "running": true,
+      "current": true,
+      "speaks": true,
+      "accounts": 3,
+      "off": false
+     }
+    },
+    "version": "0.19.2",
+    "server_newer": null,
+    "account": {
+     "path": true,
+     "claude": "2.1.331",
+     "codex": null,
+     "antigravity": null,
+     "git": [
+      "You",
+      "you@example.org"
+     ],
+     "has_curl": true,
+     "has_git": true,
+     "admin": false
+    },
+    "carried": {
+     "to_copy_files": 14,
+     "new_items": 14,
+     "conflicts": 0,
+     "auto_updates": 0,
+     "remembered_satisfied": 0,
+     "same_files": 0,
+     "remembered_total": 0,
+     "short": false
+    },
+    "sessions": {
+     "sessions": 38,
+     "bytes": 1288490189,
+     "same": 3,
+     "newer_there": 0
+    },
+    "sessions_window": "week",
+    "repos": [
+     {
+      "url": "git@github.com:example/olo.git",
+      "folder": "",
+      "setup": "cargo fetch"
+     },
+     {
+      "url": "https://github.com/example/website",
+      "folder": "sites/website",
+      "setup": "npm ci"
+     },
+     {
+      "url": "git@git.example.org:team/notes.git",
+      "folder": "",
+      "setup": ""
+     }
+    ],
+    "repos_there": [
+     {
+      "cloned": {
+       "set_up": true
+      }
+     },
+     "absent",
+     "taken"
+    ]
+   }
+  },
+  "nogit": {
+   "shown": {
+    "key": "dev-box",
+    "name": "dev-box",
+    "doing": null,
+    "queue": [],
+    "ran": 0,
+    "failed": [],
+    "failed_repo": null,
+    "checking": false,
+    "who": [
+     "You",
+     "you@example.org"
+    ],
+    "here": "you"
+   },
+   "stands": {
+    "kept": [
+     {
+      "host_key": "dev-box",
+      "there": "/home/dev/src/app/dist",
+      "mirror": false,
+      "direction": "from-host",
+      "shallow": false,
+      "exclude": [],
+      "conflicts": [],
+      "state": "in_step",
+      "last": [
+       {
+        "secs_since_epoch": 1789999910,
+        "nanos_since_epoch": 0
+       },
+       12,
+       48000
+      ]
+     },
+     {
+      "host_key": "dev-box",
+      "there": "/home/dev/notes",
+      "mirror": false,
+      "direction": "both",
+      "shallow": false,
+      "exclude": [
+       "*.tmp"
+      ],
+      "conflicts": [],
+      "state": "in_step",
+      "last": [
+       {
+        "secs_since_epoch": 1789999700,
+        "nanos_since_epoch": 0
+       },
+       8,
+       48000
+      ]
+     }
+    ],
+    "name": "dev-box",
+    "address": "you@dev-box.example",
+    "conn": "connected",
+    "ssh": true,
+    "helper": "used",
+    "helper_current": true,
+    "helper_sync_err": null,
+    "helper_kept_off": false,
+    "helper_setting": true,
+    "carries": {
+     "helper": true,
+     "pool": true
+    },
+    "bridge": true,
+    "granted": [
+     "Links",
+     "Passwords",
+     "Agent Screens"
+    ],
+    "agent_keys": null,
+    "skill": false,
+    "skill_current": null,
+    "skill_sync_err": null,
+    "skill_for": null,
+    "commands": true,
+    "commands_current": true,
+    "commands_sync_err": null,
+    "screens": {
+     "helper": true,
+     "helper_follow": false,
+     "installed": "2026.11.26-c2a7db3c",
+     "committed": 1795715000,
+     "chrome": "158.0.8127.88",
+     "missing": [],
+     "older": [],
+     "software": true,
+     "on_host": false,
+     "bytes": 2394000000,
+     "running": [],
+     "rows": []
+    },
+    "screens_doing": null,
+    "this_olo": [
+     1795715000,
+     "2026.11.26-c2a7db3c"
+    ],
+    "pool": {
+     "Ok": {
+      "installed": true,
+      "running": true,
+      "current": true,
+      "speaks": true,
+      "accounts": 3,
+      "off": false
+     }
+    },
+    "version": "0.19.2",
+    "server_newer": null,
+    "account": {
+     "path": true,
+     "claude": "2.1.331",
+     "codex": null,
+     "antigravity": null,
+     "git": null,
+     "has_curl": true,
+     "has_git": false,
+     "admin": true
+    },
+    "carried": {
+     "to_copy_files": 14,
+     "new_items": 14,
+     "conflicts": 0,
+     "auto_updates": 0,
+     "remembered_satisfied": 0,
+     "same_files": 0,
+     "remembered_total": 0,
+     "short": false
+    },
+    "sessions": {
+     "sessions": 38,
+     "bytes": 1288490189,
+     "same": 3,
+     "newer_there": 0
+    },
+    "sessions_window": "week",
+    "repos": [
+     {
+      "url": "git@github.com:example/olo.git",
+      "folder": "",
+      "setup": "cargo fetch"
+     },
+     {
+      "url": "https://github.com/example/website",
+      "folder": "sites/website",
+      "setup": "npm ci"
+     },
+     {
+      "url": "git@git.example.org:team/notes.git",
+      "folder": "",
+      "setup": ""
+     }
+    ],
+    "repos_there": [
+     {
+      "cloned": {
+       "set_up": true
+      }
+     },
+     "absent",
+     "taken"
+    ]
+   }
+  },
+  "other": {
+   "shown": {
+    "key": "dev-box",
+    "name": "dev-box",
+    "doing": null,
+    "queue": [],
+    "ran": 0,
+    "failed": [],
+    "failed_repo": null,
+    "checking": false,
+    "who": [
+     "You",
+     "you@example.org"
+    ],
+    "here": "you"
+   },
+   "stands": {
+    "kept": [
+     {
+      "host_key": "dev-box",
+      "there": "/home/dev/src/app/dist",
+      "mirror": false,
+      "direction": "from-host",
+      "shallow": false,
+      "exclude": [],
+      "conflicts": [],
+      "state": "in_step",
+      "last": [
+       {
+        "secs_since_epoch": 1789999910,
+        "nanos_since_epoch": 0
+       },
+       12,
+       48000
+      ]
+     },
+     {
+      "host_key": "dev-box",
+      "there": "/home/dev/notes",
+      "mirror": false,
+      "direction": "both",
+      "shallow": false,
+      "exclude": [
+       "*.tmp"
+      ],
+      "conflicts": [],
+      "state": "in_step",
+      "last": [
+       {
+        "secs_since_epoch": 1789999700,
+        "nanos_since_epoch": 0
+       },
+       8,
+       48000
+      ]
+     }
+    ],
+    "name": "dev-box",
+    "address": "you@dev-box.example",
+    "conn": "connected",
+    "ssh": true,
+    "helper": "used",
+    "helper_current": true,
+    "helper_sync_err": null,
+    "helper_kept_off": false,
+    "helper_setting": true,
+    "carries": {
+     "helper": true,
+     "pool": true
+    },
+    "bridge": true,
+    "granted": [
+     "Links",
+     "Passwords",
+     "Agent Screens"
+    ],
+    "agent_keys": null,
+    "skill": false,
+    "skill_current": null,
+    "skill_sync_err": null,
+    "skill_for": null,
+    "commands": true,
+    "commands_current": true,
+    "commands_sync_err": null,
+    "screens": {
+     "helper": true,
+     "helper_follow": false,
+     "installed": "2026.11.26-c2a7db3c",
+     "committed": 1795715000,
+     "chrome": "158.0.8127.88",
+     "missing": [],
+     "older": [],
+     "software": true,
+     "on_host": false,
+     "bytes": 2394000000,
+     "running": [],
+     "rows": []
+    },
+    "screens_doing": null,
+    "this_olo": [
+     1795715000,
+     "2026.11.26-c2a7db3c"
+    ],
+    "pool": {
+     "Ok": {
+      "installed": true,
+      "running": true,
+      "current": true,
+      "speaks": true,
+      "accounts": 3,
+      "off": false
+     }
+    },
+    "version": "0.19.2",
+    "server_newer": null,
+    "account": {
+     "path": true,
+     "claude": "2.1.331",
+     "codex": null,
+     "antigravity": null,
+     "git": [
+      "Somebody Else",
+      "else@example.org"
+     ],
+     "has_curl": true,
+     "has_git": true,
+     "admin": false
+    },
+    "carried": {
+     "to_copy_files": 14,
+     "new_items": 14,
+     "conflicts": 0,
+     "auto_updates": 0,
+     "remembered_satisfied": 0,
+     "same_files": 0,
+     "remembered_total": 0,
+     "short": false
+    },
+    "sessions": {
+     "sessions": 38,
+     "bytes": 1288490189,
+     "same": 3,
+     "newer_there": 0
+    },
+    "sessions_window": "week",
+    "repos": [
+     {
+      "url": "git@github.com:example/olo.git",
+      "folder": "",
+      "setup": "cargo fetch"
+     },
+     {
+      "url": "https://github.com/example/website",
+      "folder": "sites/website",
+      "setup": "npm ci"
+     },
+     {
+      "url": "git@git.example.org:team/notes.git",
+      "folder": "",
+      "setup": ""
+     }
+    ],
+    "repos_there": [
+     {
+      "cloned": {
+       "set_up": true
+      }
+     },
+     "absent",
+     "taken"
+    ]
+   }
+  },
+  "blocked": {
+   "shown": {
+    "key": "dev-box",
+    "name": "dev-box",
+    "doing": null,
+    "queue": [],
+    "ran": 0,
+    "failed": [],
+    "failed_repo": null,
+    "checking": false,
+    "who": [
+     "You",
+     "you@example.org"
+    ],
+    "here": "you"
+   },
+   "stands": {
+    "kept": [
+     {
+      "host_key": "dev-box",
+      "there": "/home/dev/src/app/dist",
+      "mirror": false,
+      "direction": "from-host",
+      "shallow": false,
+      "exclude": [],
+      "conflicts": [],
+      "state": "in_step",
+      "last": [
+       {
+        "secs_since_epoch": 1789999910,
+        "nanos_since_epoch": 0
+       },
+       12,
+       48000
+      ]
+     },
+     {
+      "host_key": "dev-box",
+      "there": "/home/dev/notes",
+      "mirror": false,
+      "direction": "both",
+      "shallow": false,
+      "exclude": [
+       "*.tmp"
+      ],
+      "conflicts": [],
+      "state": "in_step",
+      "last": [
+       {
+        "secs_since_epoch": 1789999700,
+        "nanos_since_epoch": 0
+       },
+       8,
+       48000
+      ]
+     }
+    ],
+    "name": "dev-box",
+    "address": "you@dev-box.example",
+    "conn": "connected",
+    "ssh": true,
+    "helper": "used",
+    "helper_current": true,
+    "helper_sync_err": null,
+    "helper_kept_off": false,
+    "helper_setting": true,
+    "carries": {
+     "helper": true,
+     "pool": true
+    },
+    "bridge": true,
+    "granted": [
+     "Links",
+     "Passwords",
+     "Agent Screens"
+    ],
+    "agent_keys": null,
+    "skill": false,
+    "skill_current": null,
+    "skill_sync_err": null,
+    "skill_for": null,
+    "commands": true,
+    "commands_current": true,
+    "commands_sync_err": null,
+    "screens": {
+     "helper": true,
+     "helper_follow": false,
+     "installed": "2026.11.26-c2a7db3c",
+     "committed": 1795715000,
+     "chrome": "158.0.8127.88",
+     "missing": [],
+     "older": [],
+     "software": true,
+     "on_host": false,
+     "bytes": 2394000000,
+     "running": [],
+     "rows": []
+    },
+    "screens_doing": null,
+    "this_olo": [
+     1795715000,
+     "2026.11.26-c2a7db3c"
+    ],
+    "pool": {
+     "Ok": {
+      "installed": true,
+      "running": true,
+      "current": true,
+      "speaks": true,
+      "accounts": 3,
+      "off": false
+     }
+    },
+    "version": "0.19.2",
+    "server_newer": null,
+    "account": {
+     "path": true,
+     "claude": "2.1.331",
+     "codex": null,
+     "antigravity": null,
+     "git": [
+      "You",
+      "you@example.org"
+     ],
+     "has_curl": true,
+     "has_git": true,
+     "admin": false
+    },
+    "carried": {
+     "to_copy_files": 14,
+     "new_items": 14,
+     "conflicts": 0,
+     "auto_updates": 0,
+     "remembered_satisfied": 0,
+     "same_files": 0,
+     "remembered_total": 0,
+     "short": false
+    },
+    "sessions": {
+     "sessions": 38,
+     "bytes": 1288490189,
+     "same": 3,
+     "newer_there": 0
+    },
+    "sessions_window": "week",
+    "repos": [
+     {
+      "url": "git@github.com:example/olo.git",
+      "folder": "",
+      "setup": "cargo fetch"
+     },
+     {
+      "url": "https://github.com/example/website",
+      "folder": "sites/website",
+      "setup": "npm ci"
+     },
+     {
+      "url": "git@git.example.org:team/notes.git",
+      "folder": "",
+      "setup": ""
+     }
+    ],
+    "repos_there": [
+     {
+      "cloned": {
+       "set_up": true
+      }
+     },
+     {
+      "cloned": {
+       "set_up": true
+      }
+     },
+     "taken"
+    ]
+   }
+  },
+  "notsetup": {
+   "shown": {
+    "key": "dev-box",
+    "name": "dev-box",
+    "doing": null,
+    "queue": [],
+    "ran": 0,
+    "failed": [],
+    "failed_repo": null,
+    "checking": false,
+    "who": [
+     "You",
+     "you@example.org"
+    ],
+    "here": "you"
+   },
+   "stands": {
+    "kept": [
+     {
+      "host_key": "dev-box",
+      "there": "/home/dev/src/app/dist",
+      "mirror": false,
+      "direction": "from-host",
+      "shallow": false,
+      "exclude": [],
+      "conflicts": [],
+      "state": "in_step",
+      "last": [
+       {
+        "secs_since_epoch": 1789999910,
+        "nanos_since_epoch": 0
+       },
+       12,
+       48000
+      ]
+     },
+     {
+      "host_key": "dev-box",
+      "there": "/home/dev/notes",
+      "mirror": false,
+      "direction": "both",
+      "shallow": false,
+      "exclude": [
+       "*.tmp"
+      ],
+      "conflicts": [],
+      "state": "in_step",
+      "last": [
+       {
+        "secs_since_epoch": 1789999700,
+        "nanos_since_epoch": 0
+       },
+       8,
+       48000
+      ]
+     }
+    ],
+    "name": "dev-box",
+    "address": "you@dev-box.example",
+    "conn": "connected",
+    "ssh": true,
+    "helper": "used",
+    "helper_current": true,
+    "helper_sync_err": null,
+    "helper_kept_off": false,
+    "helper_setting": true,
+    "carries": {
+     "helper": true,
+     "pool": true
+    },
+    "bridge": true,
+    "granted": [
+     "Links",
+     "Passwords",
+     "Agent Screens"
+    ],
+    "agent_keys": null,
+    "skill": false,
+    "skill_current": null,
+    "skill_sync_err": null,
+    "skill_for": null,
+    "commands": true,
+    "commands_current": true,
+    "commands_sync_err": null,
+    "screens": {
+     "helper": true,
+     "helper_follow": false,
+     "installed": "2026.11.26-c2a7db3c",
+     "committed": 1795715000,
+     "chrome": "158.0.8127.88",
+     "missing": [],
+     "older": [],
+     "software": true,
+     "on_host": false,
+     "bytes": 2394000000,
+     "running": [],
+     "rows": []
+    },
+    "screens_doing": null,
+    "this_olo": [
+     1795715000,
+     "2026.11.26-c2a7db3c"
+    ],
+    "pool": {
+     "Ok": {
+      "installed": true,
+      "running": true,
+      "current": true,
+      "speaks": true,
+      "accounts": 3,
+      "off": false
+     }
+    },
+    "version": "0.19.2",
+    "server_newer": null,
+    "account": {
+     "path": true,
+     "claude": "2.1.331",
+     "codex": null,
+     "antigravity": null,
+     "git": [
+      "You",
+      "you@example.org"
+     ],
+     "has_curl": true,
+     "has_git": true,
+     "admin": false
+    },
+    "carried": {
+     "to_copy_files": 14,
+     "new_items": 14,
+     "conflicts": 0,
+     "auto_updates": 0,
+     "remembered_satisfied": 0,
+     "same_files": 0,
+     "remembered_total": 0,
+     "short": false
+    },
+    "sessions": {
+     "sessions": 38,
+     "bytes": 1288490189,
+     "same": 3,
+     "newer_there": 0
+    },
+    "sessions_window": "week",
+    "repos": [
+     {
+      "url": "git@github.com:example/olo.git",
+      "folder": "",
+      "setup": "cargo fetch"
+     },
+     {
+      "url": "https://github.com/example/website",
+      "folder": "sites/website",
+      "setup": "npm ci"
+     },
+     {
+      "url": "git@git.example.org:team/notes.git",
+      "folder": "",
+      "setup": ""
+     }
+    ],
+    "repos_there": [
+     {
+      "cloned": {
+       "set_up": false
+      }
+     },
+     {
+      "cloned": {
+       "set_up": true
+      }
+     },
+     {
+      "cloned": {
+       "set_up": true
+      }
+     }
+    ]
+   }
+  }
+ },
+ "carry": {
+  "plain": {
+   "key": "dev-box",
+   "name": "dev-box",
+   "tab": 0,
+   "checking": false,
+   "applying": false,
+   "error": null,
+   "applied_note": null,
+   "plan": {
+    "items": [
+     {
+      "id": ".claude/settings.json::permissions.allow",
+      "file": ".claude/settings.json",
+      "item": "permissions.allow",
+      "kind": "conflict",
+      "can_merge": true,
+      "here": "[\n  \"Bash(jato build *)\",\n  \"Bash(jato test *)\",\n  \"Bash(git status)\"\n]",
+      "there": "[\n  \"Bash(jato test *)\",\n  \"Bash(podman build *)\",\n  \"Bash(systemctl --user *)\"\n]",
+      "merged_preview": "[\n  \"Bash(jato build *)\",\n  \"Bash(jato test *)\",\n  \"Bash(git status)\",\n  \"Bash(podman build *)\",\n  \"Bash(systemctl --user *)\"\n]",
+      "remembered": "merge",
+      "resolved_same": false
+     },
+     {
+      "id": ".claude/settings.json::model",
+      "file": ".claude/settings.json",
+      "item": "model",
+      "kind": "conflict",
+      "can_merge": false,
+      "here": "\"opus-5.5\"",
+      "there": "\"sonnet-4.5\"",
+      "merged_preview": null,
+      "remembered": null,
+      "resolved_same": false
+     },
+     {
+      "id": ".codex/config.toml::mcp_servers.docs",
+      "file": ".codex/config.toml",
+      "item": "mcp_servers.docs",
+      "kind": "conflict",
+      "can_merge": true,
+      "here": "[docs]\nurl = \"https://docs.example/v2/mcp\"\ntimeout_secs = 30",
+      "there": "[docs]\nurl = \"https://docs.example/v1/mcp\"\nregion = \"eu-west\"",
+      "merged_preview": "[docs]\nurl = \"https://docs.example/v2/mcp\"\nregion = \"eu-west\"\ntimeout_secs = 30",
+      "remembered": null,
+      "resolved_same": false
+     },
+     {
+      "id": ".claude/CLAUDE.md::## Style",
+      "file": ".claude/CLAUDE.md",
+      "item": "## Style",
+      "kind": "conflict",
+      "can_merge": true,
+      "here": "## Style\n- Keep functions small and readable.\n- Build Rust crates with jato.\n- Measure every UI change at 1×, 1.5× and 2×.",
+      "there": "## Style\n- Keep functions small and readable.\n- This server runs Fedora 44 with Podman.",
+      "merged_preview": "## Style\n- Keep functions small and readable.\n- Build Rust crates with jato.\n- Measure every UI change at 1×, 1.5× and 2×.\n- This server runs Fedora 44 with Podman.",
+      "remembered": null,
+      "resolved_same": false
+     },
+     {
+      "id": ".claude/commands/ship.md",
+      "file": ".claude/commands/ship.md",
+      "item": "",
+      "kind": "conflict",
+      "can_merge": false,
+      "here": "Run tests, build release, push, and publish GitHub release.",
+      "there": "Run staging deploy script and tag release.",
+      "merged_preview": null,
+      "remembered": null,
+      "resolved_same": false
+     },
+     {
+      "id": ".claude/skills/jato/SKILL.md",
+      "file": ".claude/skills/jato/SKILL.md",
+      "item": "",
+      "kind": "new",
+      "can_merge": false,
+      "here": "---\nname: jato\ndescription: Use Jato for Rust Cargo builds.\n---",
+      "there": null,
+      "merged_preview": null,
+      "remembered": null,
+      "resolved_same": false
+     },
+     {
+      "id": ".codex/config.toml::approval_policy",
+      "file": ".codex/config.toml",
+      "item": "approval_policy",
+      "kind": "new",
+      "can_merge": false,
+      "here": "approval_policy = \"on-request\"",
+      "there": null,
+      "merged_preview": null,
+      "remembered": null,
+      "resolved_same": false
+     }
+    ],
+    "summary": {
+     "to_copy_files": 5,
+     "new_items": 2,
+     "conflicts": 4,
+     "auto_updates": 1,
+     "remembered_satisfied": 0,
+     "same_files": 6,
+     "remembered_total": 3,
+     "short": false
+    },
+    "same_files": 6
+   },
+   "order": [
+    ".claude/CLAUDE.md::## Style",
+    ".claude/commands/ship.md",
+    ".claude/settings.json::model",
+    ".codex/config.toml::mcp_servers.docs",
+    ".claude/skills/jato/SKILL.md",
+    ".codex/config.toml::approval_policy",
+    ".claude/settings.json::permissions.allow"
+   ],
+   "choices": {
+    ".claude/CLAUDE.md::## Style": "merge",
+    ".claude/commands/ship.md": "keep-host",
+    ".claude/settings.json::model": "take-desktop",
+    ".claude/settings.json::permissions.allow": "merge",
+    ".claude/skills/jato/SKILL.md": "take-desktop",
+    ".codex/config.toml::approval_policy": "take-desktop",
+    ".codex/config.toml::mcp_servers.docs": "merge"
+   },
+   "decided": [
+    ".claude/commands/ship.md",
+    ".claude/settings.json::model",
+    ".claude/settings.json::permissions.allow"
+   ],
+   "remember": {
+    ".claude/CLAUDE.md::## Style": false,
+    ".claude/commands/ship.md": true,
+    ".claude/settings.json::model": false,
+    ".claude/settings.json::permissions.allow": true,
+    ".claude/skills/jato/SKILL.md": false,
+    ".codex/config.toml::approval_policy": false,
+    ".codex/config.toml::mcp_servers.docs": false
+   },
+   "remembered": [
+    {
+     "host": "dev-box",
+     "item": ".claude/settings.json::theme",
+     "choice": "keep-host"
+    },
+    {
+     "host": "dev-box",
+     "item": ".claude/settings.json::permissions.allow",
+     "choice": "merge"
+    },
+    {
+     "host": "dev-box",
+     "item": ".codex/config.toml::model",
+     "choice": "take-desktop"
+    }
+   ],
+   "preview_result": false,
+   "files_to_write": 4,
+   "demo_selection": null
+  },
+  "multi": {
+   "key": "dev-box",
+   "name": "dev-box",
+   "tab": 0,
+   "checking": false,
+   "applying": false,
+   "error": null,
+   "applied_note": null,
+   "plan": {
+    "items": [
+     {
+      "id": ".claude/settings.json::permissions.allow",
+      "file": ".claude/settings.json",
+      "item": "permissions.allow",
+      "kind": "conflict",
+      "can_merge": true,
+      "here": "[\n  \"Bash(jato build *)\",\n  \"Bash(jato test *)\",\n  \"Bash(git status)\"\n]",
+      "there": "[\n  \"Bash(jato test *)\",\n  \"Bash(podman build *)\",\n  \"Bash(systemctl --user *)\"\n]",
+      "merged_preview": "[\n  \"Bash(jato build *)\",\n  \"Bash(jato test *)\",\n  \"Bash(git status)\",\n  \"Bash(podman build *)\",\n  \"Bash(systemctl --user *)\"\n]",
+      "remembered": "merge",
+      "resolved_same": false
+     },
+     {
+      "id": ".claude/settings.json::model",
+      "file": ".claude/settings.json",
+      "item": "model",
+      "kind": "conflict",
+      "can_merge": false,
+      "here": "\"opus-5.5\"",
+      "there": "\"sonnet-4.5\"",
+      "merged_preview": null,
+      "remembered": null,
+      "resolved_same": false
+     },
+     {
+      "id": ".codex/config.toml::mcp_servers.docs",
+      "file": ".codex/config.toml",
+      "item": "mcp_servers.docs",
+      "kind": "conflict",
+      "can_merge": true,
+      "here": "[docs]\nurl = \"https://docs.example/v2/mcp\"\ntimeout_secs = 30",
+      "there": "[docs]\nurl = \"https://docs.example/v1/mcp\"\nregion = \"eu-west\"",
+      "merged_preview": "[docs]\nurl = \"https://docs.example/v2/mcp\"\nregion = \"eu-west\"\ntimeout_secs = 30",
+      "remembered": null,
+      "resolved_same": false
+     },
+     {
+      "id": ".claude/CLAUDE.md::## Style",
+      "file": ".claude/CLAUDE.md",
+      "item": "## Style",
+      "kind": "conflict",
+      "can_merge": true,
+      "here": "## Style\n- Keep functions small and readable.\n- Build Rust crates with jato.\n- Measure every UI change at 1×, 1.5× and 2×.",
+      "there": "## Style\n- Keep functions small and readable.\n- This server runs Fedora 44 with Podman.",
+      "merged_preview": "## Style\n- Keep functions small and readable.\n- Build Rust crates with jato.\n- Measure every UI change at 1×, 1.5× and 2×.\n- This server runs Fedora 44 with Podman.",
+      "remembered": null,
+      "resolved_same": false
+     },
+     {
+      "id": ".claude/commands/ship.md",
+      "file": ".claude/commands/ship.md",
+      "item": "",
+      "kind": "conflict",
+      "can_merge": false,
+      "here": "Run tests, build release, push, and publish GitHub release.",
+      "there": "Run staging deploy script and tag release.",
+      "merged_preview": null,
+      "remembered": null,
+      "resolved_same": false
+     },
+     {
+      "id": ".claude/skills/jato/SKILL.md",
+      "file": ".claude/skills/jato/SKILL.md",
+      "item": "",
+      "kind": "new",
+      "can_merge": false,
+      "here": "---\nname: jato\ndescription: Use Jato for Rust Cargo builds.\n---",
+      "there": null,
+      "merged_preview": null,
+      "remembered": null,
+      "resolved_same": false
+     },
+     {
+      "id": ".codex/config.toml::approval_policy",
+      "file": ".codex/config.toml",
+      "item": "approval_policy",
+      "kind": "new",
+      "can_merge": false,
+      "here": "approval_policy = \"on-request\"",
+      "there": null,
+      "merged_preview": null,
+      "remembered": null,
+      "resolved_same": false
+     }
+    ],
+    "summary": {
+     "to_copy_files": 5,
+     "new_items": 2,
+     "conflicts": 4,
+     "auto_updates": 1,
+     "remembered_satisfied": 0,
+     "same_files": 6,
+     "remembered_total": 3,
+     "short": false
+    },
+    "same_files": 6
+   },
+   "order": [
+    ".claude/CLAUDE.md::## Style",
+    ".claude/commands/ship.md",
+    ".claude/settings.json::model",
+    ".codex/config.toml::mcp_servers.docs",
+    ".claude/skills/jato/SKILL.md",
+    ".codex/config.toml::approval_policy",
+    ".claude/settings.json::permissions.allow"
+   ],
+   "choices": {
+    ".claude/CLAUDE.md::## Style": "merge",
+    ".claude/commands/ship.md": "keep-host",
+    ".claude/settings.json::model": "take-desktop",
+    ".claude/settings.json::permissions.allow": "merge",
+    ".claude/skills/jato/SKILL.md": "take-desktop",
+    ".codex/config.toml::approval_policy": "take-desktop",
+    ".codex/config.toml::mcp_servers.docs": "merge"
+   },
+   "decided": [
+    ".claude/commands/ship.md",
+    ".claude/settings.json::model",
+    ".claude/settings.json::permissions.allow"
+   ],
+   "remember": {
+    ".claude/CLAUDE.md::## Style": false,
+    ".claude/commands/ship.md": true,
+    ".claude/settings.json::model": false,
+    ".claude/settings.json::permissions.allow": true,
+    ".claude/skills/jato/SKILL.md": false,
+    ".codex/config.toml::approval_policy": false,
+    ".codex/config.toml::mcp_servers.docs": false
+   },
+   "remembered": [
+    {
+     "host": "dev-box",
+     "item": ".claude/settings.json::theme",
+     "choice": "keep-host"
+    },
+    {
+     "host": "dev-box",
+     "item": ".claude/settings.json::permissions.allow",
+     "choice": "merge"
+    },
+    {
+     "host": "dev-box",
+     "item": ".codex/config.toml::model",
+     "choice": "take-desktop"
+    }
+   ],
+   "preview_result": false,
+   "files_to_write": 4,
+   "demo_selection": [
+    0,
+    1,
+    2
+   ]
+  },
+  "new-multi": {
+   "key": "dev-box",
+   "name": "dev-box",
+   "tab": 0,
+   "checking": false,
+   "applying": false,
+   "error": null,
+   "applied_note": null,
+   "plan": {
+    "items": [
+     {
+      "id": ".claude/settings.json::permissions.allow",
+      "file": ".claude/settings.json",
+      "item": "permissions.allow",
+      "kind": "conflict",
+      "can_merge": true,
+      "here": "[\n  \"Bash(jato build *)\",\n  \"Bash(jato test *)\",\n  \"Bash(git status)\"\n]",
+      "there": "[\n  \"Bash(jato test *)\",\n  \"Bash(podman build *)\",\n  \"Bash(systemctl --user *)\"\n]",
+      "merged_preview": "[\n  \"Bash(jato build *)\",\n  \"Bash(jato test *)\",\n  \"Bash(git status)\",\n  \"Bash(podman build *)\",\n  \"Bash(systemctl --user *)\"\n]",
+      "remembered": "merge",
+      "resolved_same": false
+     },
+     {
+      "id": ".claude/settings.json::model",
+      "file": ".claude/settings.json",
+      "item": "model",
+      "kind": "conflict",
+      "can_merge": false,
+      "here": "\"opus-5.5\"",
+      "there": "\"sonnet-4.5\"",
+      "merged_preview": null,
+      "remembered": null,
+      "resolved_same": false
+     },
+     {
+      "id": ".codex/config.toml::mcp_servers.docs",
+      "file": ".codex/config.toml",
+      "item": "mcp_servers.docs",
+      "kind": "conflict",
+      "can_merge": true,
+      "here": "[docs]\nurl = \"https://docs.example/v2/mcp\"\ntimeout_secs = 30",
+      "there": "[docs]\nurl = \"https://docs.example/v1/mcp\"\nregion = \"eu-west\"",
+      "merged_preview": "[docs]\nurl = \"https://docs.example/v2/mcp\"\nregion = \"eu-west\"\ntimeout_secs = 30",
+      "remembered": null,
+      "resolved_same": false
+     },
+     {
+      "id": ".claude/CLAUDE.md::## Style",
+      "file": ".claude/CLAUDE.md",
+      "item": "## Style",
+      "kind": "conflict",
+      "can_merge": true,
+      "here": "## Style\n- Keep functions small and readable.\n- Build Rust crates with jato.\n- Measure every UI change at 1×, 1.5× and 2×.",
+      "there": "## Style\n- Keep functions small and readable.\n- This server runs Fedora 44 with Podman.",
+      "merged_preview": "## Style\n- Keep functions small and readable.\n- Build Rust crates with jato.\n- Measure every UI change at 1×, 1.5× and 2×.\n- This server runs Fedora 44 with Podman.",
+      "remembered": null,
+      "resolved_same": false
+     },
+     {
+      "id": ".claude/commands/ship.md",
+      "file": ".claude/commands/ship.md",
+      "item": "",
+      "kind": "conflict",
+      "can_merge": false,
+      "here": "Run tests, build release, push, and publish GitHub release.",
+      "there": "Run staging deploy script and tag release.",
+      "merged_preview": null,
+      "remembered": null,
+      "resolved_same": false
+     },
+     {
+      "id": ".claude/skills/jato/SKILL.md",
+      "file": ".claude/skills/jato/SKILL.md",
+      "item": "",
+      "kind": "new",
+      "can_merge": false,
+      "here": "---\nname: jato\ndescription: Use Jato for Rust Cargo builds.\n---",
+      "there": null,
+      "merged_preview": null,
+      "remembered": null,
+      "resolved_same": false
+     },
+     {
+      "id": ".codex/config.toml::approval_policy",
+      "file": ".codex/config.toml",
+      "item": "approval_policy",
+      "kind": "new",
+      "can_merge": false,
+      "here": "approval_policy = \"on-request\"",
+      "there": null,
+      "merged_preview": null,
+      "remembered": null,
+      "resolved_same": false
+     }
+    ],
+    "summary": {
+     "to_copy_files": 5,
+     "new_items": 2,
+     "conflicts": 4,
+     "auto_updates": 1,
+     "remembered_satisfied": 0,
+     "same_files": 6,
+     "remembered_total": 3,
+     "short": false
+    },
+    "same_files": 6
+   },
+   "order": [
+    ".claude/CLAUDE.md::## Style",
+    ".claude/commands/ship.md",
+    ".claude/settings.json::model",
+    ".codex/config.toml::mcp_servers.docs",
+    ".claude/skills/jato/SKILL.md",
+    ".codex/config.toml::approval_policy",
+    ".claude/settings.json::permissions.allow"
+   ],
+   "choices": {
+    ".claude/CLAUDE.md::## Style": "merge",
+    ".claude/commands/ship.md": "keep-host",
+    ".claude/settings.json::model": "take-desktop",
+    ".claude/settings.json::permissions.allow": "merge",
+    ".claude/skills/jato/SKILL.md": "take-desktop",
+    ".codex/config.toml::approval_policy": "take-desktop",
+    ".codex/config.toml::mcp_servers.docs": "merge"
+   },
+   "decided": [
+    ".claude/commands/ship.md",
+    ".claude/settings.json::model",
+    ".claude/settings.json::permissions.allow"
+   ],
+   "remember": {
+    ".claude/CLAUDE.md::## Style": false,
+    ".claude/commands/ship.md": true,
+    ".claude/settings.json::model": false,
+    ".claude/settings.json::permissions.allow": true,
+    ".claude/skills/jato/SKILL.md": false,
+    ".codex/config.toml::approval_policy": false,
+    ".codex/config.toml::mcp_servers.docs": false
+   },
+   "remembered": [
+    {
+     "host": "dev-box",
+     "item": ".claude/settings.json::theme",
+     "choice": "keep-host"
+    },
+    {
+     "host": "dev-box",
+     "item": ".claude/settings.json::permissions.allow",
+     "choice": "merge"
+    },
+    {
+     "host": "dev-box",
+     "item": ".codex/config.toml::model",
+     "choice": "take-desktop"
+    }
+   ],
+   "preview_result": false,
+   "files_to_write": 4,
+   "demo_selection": [
+    4,
+    5
+   ]
+  },
+  "json": {
+   "key": "dev-box",
+   "name": "dev-box",
+   "tab": 0,
+   "checking": false,
+   "applying": false,
+   "error": null,
+   "applied_note": null,
+   "plan": {
+    "items": [
+     {
+      "id": ".claude/settings.json::permissions.allow",
+      "file": ".claude/settings.json",
+      "item": "permissions.allow",
+      "kind": "conflict",
+      "can_merge": true,
+      "here": "[\n  \"Bash(jato build *)\",\n  \"Bash(jato test *)\",\n  \"Bash(git status)\"\n]",
+      "there": "[\n  \"Bash(jato test *)\",\n  \"Bash(podman build *)\",\n  \"Bash(systemctl --user *)\"\n]",
+      "merged_preview": "[\n  \"Bash(jato build *)\",\n  \"Bash(jato test *)\",\n  \"Bash(git status)\",\n  \"Bash(podman build *)\",\n  \"Bash(systemctl --user *)\"\n]",
+      "remembered": "merge",
+      "resolved_same": false
+     },
+     {
+      "id": ".claude/settings.json::model",
+      "file": ".claude/settings.json",
+      "item": "model",
+      "kind": "conflict",
+      "can_merge": false,
+      "here": "\"opus-5.5\"",
+      "there": "\"sonnet-4.5\"",
+      "merged_preview": null,
+      "remembered": null,
+      "resolved_same": false
+     },
+     {
+      "id": ".codex/config.toml::mcp_servers.docs",
+      "file": ".codex/config.toml",
+      "item": "mcp_servers.docs",
+      "kind": "conflict",
+      "can_merge": true,
+      "here": "[docs]\nurl = \"https://docs.example/v2/mcp\"\ntimeout_secs = 30",
+      "there": "[docs]\nurl = \"https://docs.example/v1/mcp\"\nregion = \"eu-west\"",
+      "merged_preview": "[docs]\nurl = \"https://docs.example/v2/mcp\"\nregion = \"eu-west\"\ntimeout_secs = 30",
+      "remembered": null,
+      "resolved_same": false
+     },
+     {
+      "id": ".claude/CLAUDE.md::## Style",
+      "file": ".claude/CLAUDE.md",
+      "item": "## Style",
+      "kind": "conflict",
+      "can_merge": true,
+      "here": "## Style\n- Keep functions small and readable.\n- Build Rust crates with jato.\n- Measure every UI change at 1×, 1.5× and 2×.",
+      "there": "## Style\n- Keep functions small and readable.\n- This server runs Fedora 44 with Podman.",
+      "merged_preview": "## Style\n- Keep functions small and readable.\n- Build Rust crates with jato.\n- Measure every UI change at 1×, 1.5× and 2×.\n- This server runs Fedora 44 with Podman.",
+      "remembered": null,
+      "resolved_same": false
+     },
+     {
+      "id": ".claude/commands/ship.md",
+      "file": ".claude/commands/ship.md",
+      "item": "",
+      "kind": "conflict",
+      "can_merge": false,
+      "here": "Run tests, build release, push, and publish GitHub release.",
+      "there": "Run staging deploy script and tag release.",
+      "merged_preview": null,
+      "remembered": null,
+      "resolved_same": false
+     },
+     {
+      "id": ".claude/skills/jato/SKILL.md",
+      "file": ".claude/skills/jato/SKILL.md",
+      "item": "",
+      "kind": "new",
+      "can_merge": false,
+      "here": "---\nname: jato\ndescription: Use Jato for Rust Cargo builds.\n---",
+      "there": null,
+      "merged_preview": null,
+      "remembered": null,
+      "resolved_same": false
+     },
+     {
+      "id": ".codex/config.toml::approval_policy",
+      "file": ".codex/config.toml",
+      "item": "approval_policy",
+      "kind": "new",
+      "can_merge": false,
+      "here": "approval_policy = \"on-request\"",
+      "there": null,
+      "merged_preview": null,
+      "remembered": null,
+      "resolved_same": false
+     }
+    ],
+    "summary": {
+     "to_copy_files": 5,
+     "new_items": 2,
+     "conflicts": 4,
+     "auto_updates": 1,
+     "remembered_satisfied": 0,
+     "same_files": 6,
+     "remembered_total": 3,
+     "short": false
+    },
+    "same_files": 6
+   },
+   "order": [
+    ".claude/CLAUDE.md::## Style",
+    ".claude/commands/ship.md",
+    ".claude/settings.json::model",
+    ".codex/config.toml::mcp_servers.docs",
+    ".claude/skills/jato/SKILL.md",
+    ".codex/config.toml::approval_policy",
+    ".claude/settings.json::permissions.allow"
+   ],
+   "choices": {
+    ".claude/CLAUDE.md::## Style": "merge",
+    ".claude/commands/ship.md": "keep-host",
+    ".claude/settings.json::model": "take-desktop",
+    ".claude/settings.json::permissions.allow": "merge",
+    ".claude/skills/jato/SKILL.md": "take-desktop",
+    ".codex/config.toml::approval_policy": "take-desktop",
+    ".codex/config.toml::mcp_servers.docs": "merge"
+   },
+   "decided": [
+    ".claude/commands/ship.md",
+    ".claude/settings.json::model",
+    ".claude/settings.json::permissions.allow"
+   ],
+   "remember": {
+    ".claude/CLAUDE.md::## Style": false,
+    ".claude/commands/ship.md": true,
+    ".claude/settings.json::model": false,
+    ".claude/settings.json::permissions.allow": true,
+    ".claude/skills/jato/SKILL.md": false,
+    ".codex/config.toml::approval_policy": false,
+    ".codex/config.toml::mcp_servers.docs": false
+   },
+   "remembered": [
+    {
+     "host": "dev-box",
+     "item": ".claude/settings.json::theme",
+     "choice": "keep-host"
+    },
+    {
+     "host": "dev-box",
+     "item": ".claude/settings.json::permissions.allow",
+     "choice": "merge"
+    },
+    {
+     "host": "dev-box",
+     "item": ".codex/config.toml::model",
+     "choice": "take-desktop"
+    }
+   ],
+   "preview_result": false,
+   "files_to_write": 4,
+   "demo_selection": [
+    2
+   ]
+  },
+  "long": {
+   "key": "dev-box",
+   "name": "dev-box",
+   "tab": 0,
+   "checking": false,
+   "applying": false,
+   "error": null,
+   "applied_note": null,
+   "plan": {
+    "items": [
+     {
+      "id": ".claude/settings.json::permissions.allow",
+      "file": ".claude/settings.json",
+      "item": "permissions.allow",
+      "kind": "conflict",
+      "can_merge": true,
+      "here": "[\n  \"Bash(jato build *)\",\n  \"Bash(jato test *)\",\n  \"Bash(git status)\"\n]",
+      "there": "[\n  \"Bash(jato test *)\",\n  \"Bash(podman build *)\",\n  \"Bash(systemctl --user *)\"\n]",
+      "merged_preview": "[\n  \"Bash(jato build *)\",\n  \"Bash(jato test *)\",\n  \"Bash(git status)\",\n  \"Bash(podman build *)\",\n  \"Bash(systemctl --user *)\"\n]",
+      "remembered": "merge",
+      "resolved_same": false
+     },
+     {
+      "id": ".claude/settings.json::model",
+      "file": ".claude/settings.json",
+      "item": "model",
+      "kind": "conflict",
+      "can_merge": false,
+      "here": "\"opus-5.5\"",
+      "there": "\"sonnet-4.5\"",
+      "merged_preview": null,
+      "remembered": null,
+      "resolved_same": false
+     },
+     {
+      "id": ".codex/config.toml::mcp_servers.docs",
+      "file": ".codex/config.toml",
+      "item": "mcp_servers.docs",
+      "kind": "conflict",
+      "can_merge": true,
+      "here": "[docs]\nurl = \"https://docs.example/v2/mcp\"\ntimeout_secs = 30",
+      "there": "[docs]\nurl = \"https://docs.example/v1/mcp\"\nregion = \"eu-west\"",
+      "merged_preview": "[docs]\nurl = \"https://docs.example/v2/mcp\"\nregion = \"eu-west\"\ntimeout_secs = 30",
+      "remembered": null,
+      "resolved_same": false
+     },
+     {
+      "id": ".claude/CLAUDE.md::## Style",
+      "file": ".claude/CLAUDE.md",
+      "item": "## Style",
+      "kind": "conflict",
+      "can_merge": true,
+      "here": "## Style\n- Keep functions small and readable across every module in this workspace.\n- Build Rust crates with jato (never raw cargo when jato is available on the host, so every worktree and target shares warm build artifacts cleanly).\n- Measure every UI change at 1×, 1.5× and 2×.",
+      "there": "## Style\n- Keep functions small and readable.\n- This server runs Fedora 44 with Podman.",
+      "merged_preview": "## Style\n- Keep functions small and readable across every module in this workspace.\n- Build Rust crates with jato (never raw cargo when jato is available on the host, so every worktree and target shares warm build artifacts cleanly).\n- Measure every UI change at 1×, 1.5× and 2×.\n- This server runs Fedora 44 with Podman.",
+      "remembered": null,
+      "resolved_same": false
+     },
+     {
+      "id": ".claude/commands/ship.md",
+      "file": ".claude/commands/ship.md",
+      "item": "",
+      "kind": "conflict",
+      "can_merge": false,
+      "here": "Run tests, build release, push, and publish GitHub release.",
+      "there": "Run staging deploy script and tag release.",
+      "merged_preview": null,
+      "remembered": null,
+      "resolved_same": false
+     },
+     {
+      "id": ".claude/skills/jato/SKILL.md",
+      "file": ".claude/skills/jato/SKILL.md",
+      "item": "",
+      "kind": "new",
+      "can_merge": false,
+      "here": "---\nname: jato\ndescription: Use Jato for Rust Cargo builds.\n---",
+      "there": null,
+      "merged_preview": null,
+      "remembered": null,
+      "resolved_same": false
+     },
+     {
+      "id": ".codex/config.toml::approval_policy",
+      "file": ".codex/config.toml",
+      "item": "approval_policy",
+      "kind": "new",
+      "can_merge": false,
+      "here": "approval_policy = \"on-request\"",
+      "there": null,
+      "merged_preview": null,
+      "remembered": null,
+      "resolved_same": false
+     }
+    ],
+    "summary": {
+     "to_copy_files": 5,
+     "new_items": 2,
+     "conflicts": 4,
+     "auto_updates": 1,
+     "remembered_satisfied": 0,
+     "same_files": 6,
+     "remembered_total": 3,
+     "short": false
+    },
+    "same_files": 6
+   },
+   "order": [
+    ".claude/CLAUDE.md::## Style",
+    ".claude/commands/ship.md",
+    ".claude/settings.json::model",
+    ".codex/config.toml::mcp_servers.docs",
+    ".claude/skills/jato/SKILL.md",
+    ".codex/config.toml::approval_policy",
+    ".claude/settings.json::permissions.allow"
+   ],
+   "choices": {
+    ".claude/CLAUDE.md::## Style": "merge",
+    ".claude/commands/ship.md": "keep-host",
+    ".claude/settings.json::model": "take-desktop",
+    ".claude/settings.json::permissions.allow": "merge",
+    ".claude/skills/jato/SKILL.md": "take-desktop",
+    ".codex/config.toml::approval_policy": "take-desktop",
+    ".codex/config.toml::mcp_servers.docs": "merge"
+   },
+   "decided": [
+    ".claude/commands/ship.md",
+    ".claude/settings.json::model",
+    ".claude/settings.json::permissions.allow"
+   ],
+   "remember": {
+    ".claude/CLAUDE.md::## Style": false,
+    ".claude/commands/ship.md": true,
+    ".claude/settings.json::model": false,
+    ".claude/settings.json::permissions.allow": true,
+    ".claude/skills/jato/SKILL.md": false,
+    ".codex/config.toml::approval_policy": false,
+    ".codex/config.toml::mcp_servers.docs": false
+   },
+   "remembered": [
+    {
+     "host": "dev-box",
+     "item": ".claude/settings.json::theme",
+     "choice": "keep-host"
+    },
+    {
+     "host": "dev-box",
+     "item": ".claude/settings.json::permissions.allow",
+     "choice": "merge"
+    },
+    {
+     "host": "dev-box",
+     "item": ".codex/config.toml::model",
+     "choice": "take-desktop"
+    }
+   ],
+   "preview_result": false,
+   "files_to_write": 4,
+   "demo_selection": null
+  },
+  "tall": {
+   "key": "dev-box",
+   "name": "dev-box",
+   "tab": 0,
+   "checking": false,
+   "applying": false,
+   "error": null,
+   "applied_note": null,
+   "plan": {
+    "items": [
+     {
+      "id": ".claude/settings.json::permissions.allow",
+      "file": ".claude/settings.json",
+      "item": "permissions.allow",
+      "kind": "conflict",
+      "can_merge": true,
+      "here": "[\n  \"Bash(jato build *)\",\n  \"Bash(jato test *)\",\n  \"Bash(git status)\"\n]",
+      "there": "[\n  \"Bash(jato test *)\",\n  \"Bash(podman build *)\",\n  \"Bash(systemctl --user *)\"\n]",
+      "merged_preview": "[\n  \"Bash(jato build *)\",\n  \"Bash(jato test *)\",\n  \"Bash(git status)\",\n  \"Bash(podman build *)\",\n  \"Bash(systemctl --user *)\"\n]",
+      "remembered": "merge",
+      "resolved_same": false
+     },
+     {
+      "id": ".claude/settings.json::model",
+      "file": ".claude/settings.json",
+      "item": "model",
+      "kind": "conflict",
+      "can_merge": false,
+      "here": "\"opus-5.5\"",
+      "there": "\"sonnet-4.5\"",
+      "merged_preview": null,
+      "remembered": null,
+      "resolved_same": false
+     },
+     {
+      "id": ".codex/config.toml::mcp_servers.docs",
+      "file": ".codex/config.toml",
+      "item": "mcp_servers.docs",
+      "kind": "conflict",
+      "can_merge": true,
+      "here": "[docs]\nurl = \"https://docs.example/v2/mcp\"\ntimeout_secs = 30",
+      "there": "[docs]\nurl = \"https://docs.example/v1/mcp\"\nregion = \"eu-west\"",
+      "merged_preview": "[docs]\nurl = \"https://docs.example/v2/mcp\"\nregion = \"eu-west\"\ntimeout_secs = 30",
+      "remembered": null,
+      "resolved_same": false
+     },
+     {
+      "id": ".claude/CLAUDE.md::## Style",
+      "file": ".claude/CLAUDE.md",
+      "item": "## Style",
+      "kind": "conflict",
+      "can_merge": true,
+      "here": "## Style\n- Keep functions small and readable.\n- Build Rust crates with jato.\n- Measure every UI change at 1×, 1.5× and 2×.\n- Keep colors from the theme palette.\n- Keep spacing from kit metrics.\n- Never block the UI thread on I/O.\n- Stream long results with progress.\n- Test headless with tsession.\n- Keep scratch files under /var/tmp.\n- Prefer native Rust crates over shelling out.\n- Document new kit widgets in HACKING.md.\n- Keep window state across in-place reloads.\n- Run ui-lint on every layout change.",
+      "there": "## Style\n- Keep functions small and readable.\n- This server runs Fedora 44 with Podman.",
+      "merged_preview": "## Style\n- Keep functions small and readable.\n- Build Rust crates with jato.\n- Measure every UI change at 1×, 1.5× and 2×.\n- Keep colors from the theme palette.\n- Keep spacing from kit metrics.\n- Never block the UI thread on I/O.\n- Stream long results with progress.\n- Test headless with tsession.\n- Keep scratch files under /var/tmp.\n- Prefer native Rust crates over shelling out.\n- Document new kit widgets in HACKING.md.\n- Keep window state across in-place reloads.\n- Run ui-lint on every layout change.\n- This server runs Fedora 44 with Podman.",
+      "remembered": null,
+      "resolved_same": false
+     },
+     {
+      "id": ".claude/commands/ship.md",
+      "file": ".claude/commands/ship.md",
+      "item": "",
+      "kind": "conflict",
+      "can_merge": false,
+      "here": "Run tests, build release, push, and publish GitHub release.",
+      "there": "Run staging deploy script and tag release.",
+      "merged_preview": null,
+      "remembered": null,
+      "resolved_same": false
+     },
+     {
+      "id": ".claude/skills/jato/SKILL.md",
+      "file": ".claude/skills/jato/SKILL.md",
+      "item": "",
+      "kind": "new",
+      "can_merge": false,
+      "here": "---\nname: jato\ndescription: Use Jato for Rust Cargo builds.\n---",
+      "there": null,
+      "merged_preview": null,
+      "remembered": null,
+      "resolved_same": false
+     },
+     {
+      "id": ".codex/config.toml::approval_policy",
+      "file": ".codex/config.toml",
+      "item": "approval_policy",
+      "kind": "new",
+      "can_merge": false,
+      "here": "approval_policy = \"on-request\"",
+      "there": null,
+      "merged_preview": null,
+      "remembered": null,
+      "resolved_same": false
+     }
+    ],
+    "summary": {
+     "to_copy_files": 5,
+     "new_items": 2,
+     "conflicts": 4,
+     "auto_updates": 1,
+     "remembered_satisfied": 0,
+     "same_files": 6,
+     "remembered_total": 3,
+     "short": false
+    },
+    "same_files": 6
+   },
+   "order": [
+    ".claude/CLAUDE.md::## Style",
+    ".claude/commands/ship.md",
+    ".claude/settings.json::model",
+    ".codex/config.toml::mcp_servers.docs",
+    ".claude/skills/jato/SKILL.md",
+    ".codex/config.toml::approval_policy",
+    ".claude/settings.json::permissions.allow"
+   ],
+   "choices": {
+    ".claude/CLAUDE.md::## Style": "merge",
+    ".claude/commands/ship.md": "keep-host",
+    ".claude/settings.json::model": "take-desktop",
+    ".claude/settings.json::permissions.allow": "merge",
+    ".claude/skills/jato/SKILL.md": "take-desktop",
+    ".codex/config.toml::approval_policy": "take-desktop",
+    ".codex/config.toml::mcp_servers.docs": "merge"
+   },
+   "decided": [
+    ".claude/commands/ship.md",
+    ".claude/settings.json::model",
+    ".claude/settings.json::permissions.allow"
+   ],
+   "remember": {
+    ".claude/CLAUDE.md::## Style": false,
+    ".claude/commands/ship.md": true,
+    ".claude/settings.json::model": false,
+    ".claude/settings.json::permissions.allow": true,
+    ".claude/skills/jato/SKILL.md": false,
+    ".codex/config.toml::approval_policy": false,
+    ".codex/config.toml::mcp_servers.docs": false
+   },
+   "remembered": [
+    {
+     "host": "dev-box",
+     "item": ".claude/settings.json::theme",
+     "choice": "keep-host"
+    },
+    {
+     "host": "dev-box",
+     "item": ".claude/settings.json::permissions.allow",
+     "choice": "merge"
+    },
+    {
+     "host": "dev-box",
+     "item": ".codex/config.toml::model",
+     "choice": "take-desktop"
+    }
+   ],
+   "preview_result": false,
+   "files_to_write": 4,
+   "demo_selection": null
+  },
+  "merged": {
+   "key": "dev-box",
+   "name": "dev-box",
+   "tab": 0,
+   "checking": false,
+   "applying": false,
+   "error": null,
+   "applied_note": null,
+   "plan": {
+    "items": [
+     {
+      "id": ".claude/settings.json::permissions.allow",
+      "file": ".claude/settings.json",
+      "item": "permissions.allow",
+      "kind": "conflict",
+      "can_merge": true,
+      "here": "[\n  \"Bash(jato build *)\",\n  \"Bash(jato test *)\",\n  \"Bash(git status)\"\n]",
+      "there": "[\n  \"Bash(jato test *)\",\n  \"Bash(podman build *)\",\n  \"Bash(systemctl --user *)\"\n]",
+      "merged_preview": "[\n  \"Bash(jato build *)\",\n  \"Bash(jato test *)\",\n  \"Bash(git status)\",\n  \"Bash(podman build *)\",\n  \"Bash(systemctl --user *)\"\n]",
+      "remembered": "merge",
+      "resolved_same": false
+     },
+     {
+      "id": ".claude/settings.json::model",
+      "file": ".claude/settings.json",
+      "item": "model",
+      "kind": "conflict",
+      "can_merge": false,
+      "here": "\"opus-5.5\"",
+      "there": "\"sonnet-4.5\"",
+      "merged_preview": null,
+      "remembered": null,
+      "resolved_same": false
+     },
+     {
+      "id": ".codex/config.toml::mcp_servers.docs",
+      "file": ".codex/config.toml",
+      "item": "mcp_servers.docs",
+      "kind": "conflict",
+      "can_merge": true,
+      "here": "[docs]\nurl = \"https://docs.example/v2/mcp\"\ntimeout_secs = 30",
+      "there": "[docs]\nurl = \"https://docs.example/v1/mcp\"\nregion = \"eu-west\"",
+      "merged_preview": "[docs]\nurl = \"https://docs.example/v2/mcp\"\nregion = \"eu-west\"\ntimeout_secs = 30",
+      "remembered": null,
+      "resolved_same": false
+     },
+     {
+      "id": ".claude/CLAUDE.md::## Style",
+      "file": ".claude/CLAUDE.md",
+      "item": "## Style",
+      "kind": "conflict",
+      "can_merge": true,
+      "here": "## Style\n- Keep functions small and readable.\n- Build Rust crates with jato.\n- Measure every UI change at 1×, 1.5× and 2×.",
+      "there": "## Style\n- Keep functions small and readable.\n- This server runs Fedora 44 with Podman.",
+      "merged_preview": "## Style\n- Keep functions small and readable.\n- Build Rust crates with jato.\n- Measure every UI change at 1×, 1.5× and 2×.\n- This server runs Fedora 44 with Podman.",
+      "remembered": null,
+      "resolved_same": false
+     },
+     {
+      "id": ".claude/commands/ship.md",
+      "file": ".claude/commands/ship.md",
+      "item": "",
+      "kind": "conflict",
+      "can_merge": false,
+      "here": "Run tests, build release, push, and publish GitHub release.",
+      "there": "Run staging deploy script and tag release.",
+      "merged_preview": null,
+      "remembered": null,
+      "resolved_same": false
+     },
+     {
+      "id": ".claude/skills/jato/SKILL.md",
+      "file": ".claude/skills/jato/SKILL.md",
+      "item": "",
+      "kind": "new",
+      "can_merge": false,
+      "here": "---\nname: jato\ndescription: Use Jato for Rust Cargo builds.\n---",
+      "there": null,
+      "merged_preview": null,
+      "remembered": null,
+      "resolved_same": false
+     },
+     {
+      "id": ".codex/config.toml::approval_policy",
+      "file": ".codex/config.toml",
+      "item": "approval_policy",
+      "kind": "new",
+      "can_merge": false,
+      "here": "approval_policy = \"on-request\"",
+      "there": null,
+      "merged_preview": null,
+      "remembered": null,
+      "resolved_same": false
+     }
+    ],
+    "summary": {
+     "to_copy_files": 5,
+     "new_items": 2,
+     "conflicts": 4,
+     "auto_updates": 1,
+     "remembered_satisfied": 0,
+     "same_files": 6,
+     "remembered_total": 3,
+     "short": false
+    },
+    "same_files": 6
+   },
+   "order": [
+    ".claude/CLAUDE.md::## Style",
+    ".claude/commands/ship.md",
+    ".claude/settings.json::model",
+    ".codex/config.toml::mcp_servers.docs",
+    ".claude/skills/jato/SKILL.md",
+    ".codex/config.toml::approval_policy",
+    ".claude/settings.json::permissions.allow"
+   ],
+   "choices": {
+    ".claude/CLAUDE.md::## Style": "merge",
+    ".claude/commands/ship.md": "keep-host",
+    ".claude/settings.json::model": "take-desktop",
+    ".claude/settings.json::permissions.allow": "merge",
+    ".claude/skills/jato/SKILL.md": "take-desktop",
+    ".codex/config.toml::approval_policy": "take-desktop",
+    ".codex/config.toml::mcp_servers.docs": "merge"
+   },
+   "decided": [
+    ".claude/commands/ship.md",
+    ".claude/settings.json::model",
+    ".claude/settings.json::permissions.allow"
+   ],
+   "remember": {
+    ".claude/CLAUDE.md::## Style": false,
+    ".claude/commands/ship.md": true,
+    ".claude/settings.json::model": false,
+    ".claude/settings.json::permissions.allow": true,
+    ".claude/skills/jato/SKILL.md": false,
+    ".codex/config.toml::approval_policy": false,
+    ".codex/config.toml::mcp_servers.docs": false
+   },
+   "remembered": [
+    {
+     "host": "dev-box",
+     "item": ".claude/settings.json::theme",
+     "choice": "keep-host"
+    },
+    {
+     "host": "dev-box",
+     "item": ".claude/settings.json::permissions.allow",
+     "choice": "merge"
+    },
+    {
+     "host": "dev-box",
+     "item": ".codex/config.toml::model",
+     "choice": "take-desktop"
+    }
+   ],
+   "preview_result": true,
+   "files_to_write": 4,
+   "demo_selection": null
+  },
+  "remembered": {
+   "key": "dev-box",
+   "name": "dev-box",
+   "tab": 1,
+   "checking": false,
+   "applying": false,
+   "error": null,
+   "applied_note": null,
+   "plan": {
+    "items": [
+     {
+      "id": ".claude/settings.json::permissions.allow",
+      "file": ".claude/settings.json",
+      "item": "permissions.allow",
+      "kind": "conflict",
+      "can_merge": true,
+      "here": "[\n  \"Bash(jato build *)\",\n  \"Bash(jato test *)\",\n  \"Bash(git status)\"\n]",
+      "there": "[\n  \"Bash(jato test *)\",\n  \"Bash(podman build *)\",\n  \"Bash(systemctl --user *)\"\n]",
+      "merged_preview": "[\n  \"Bash(jato build *)\",\n  \"Bash(jato test *)\",\n  \"Bash(git status)\",\n  \"Bash(podman build *)\",\n  \"Bash(systemctl --user *)\"\n]",
+      "remembered": "merge",
+      "resolved_same": false
+     },
+     {
+      "id": ".claude/settings.json::model",
+      "file": ".claude/settings.json",
+      "item": "model",
+      "kind": "conflict",
+      "can_merge": false,
+      "here": "\"opus-5.5\"",
+      "there": "\"sonnet-4.5\"",
+      "merged_preview": null,
+      "remembered": null,
+      "resolved_same": false
+     },
+     {
+      "id": ".codex/config.toml::mcp_servers.docs",
+      "file": ".codex/config.toml",
+      "item": "mcp_servers.docs",
+      "kind": "conflict",
+      "can_merge": true,
+      "here": "[docs]\nurl = \"https://docs.example/v2/mcp\"\ntimeout_secs = 30",
+      "there": "[docs]\nurl = \"https://docs.example/v1/mcp\"\nregion = \"eu-west\"",
+      "merged_preview": "[docs]\nurl = \"https://docs.example/v2/mcp\"\nregion = \"eu-west\"\ntimeout_secs = 30",
+      "remembered": null,
+      "resolved_same": false
+     },
+     {
+      "id": ".claude/CLAUDE.md::## Style",
+      "file": ".claude/CLAUDE.md",
+      "item": "## Style",
+      "kind": "conflict",
+      "can_merge": true,
+      "here": "## Style\n- Keep functions small and readable.\n- Build Rust crates with jato.\n- Measure every UI change at 1×, 1.5× and 2×.",
+      "there": "## Style\n- Keep functions small and readable.\n- This server runs Fedora 44 with Podman.",
+      "merged_preview": "## Style\n- Keep functions small and readable.\n- Build Rust crates with jato.\n- Measure every UI change at 1×, 1.5× and 2×.\n- This server runs Fedora 44 with Podman.",
+      "remembered": null,
+      "resolved_same": false
+     },
+     {
+      "id": ".claude/commands/ship.md",
+      "file": ".claude/commands/ship.md",
+      "item": "",
+      "kind": "conflict",
+      "can_merge": false,
+      "here": "Run tests, build release, push, and publish GitHub release.",
+      "there": "Run staging deploy script and tag release.",
+      "merged_preview": null,
+      "remembered": null,
+      "resolved_same": false
+     },
+     {
+      "id": ".claude/skills/jato/SKILL.md",
+      "file": ".claude/skills/jato/SKILL.md",
+      "item": "",
+      "kind": "new",
+      "can_merge": false,
+      "here": "---\nname: jato\ndescription: Use Jato for Rust Cargo builds.\n---",
+      "there": null,
+      "merged_preview": null,
+      "remembered": null,
+      "resolved_same": false
+     },
+     {
+      "id": ".codex/config.toml::approval_policy",
+      "file": ".codex/config.toml",
+      "item": "approval_policy",
+      "kind": "new",
+      "can_merge": false,
+      "here": "approval_policy = \"on-request\"",
+      "there": null,
+      "merged_preview": null,
+      "remembered": null,
+      "resolved_same": false
+     }
+    ],
+    "summary": {
+     "to_copy_files": 5,
+     "new_items": 2,
+     "conflicts": 4,
+     "auto_updates": 1,
+     "remembered_satisfied": 0,
+     "same_files": 6,
+     "remembered_total": 3,
+     "short": false
+    },
+    "same_files": 6
+   },
+   "order": [
+    ".claude/CLAUDE.md::## Style",
+    ".claude/commands/ship.md",
+    ".claude/settings.json::model",
+    ".codex/config.toml::mcp_servers.docs",
+    ".claude/skills/jato/SKILL.md",
+    ".codex/config.toml::approval_policy",
+    ".claude/settings.json::permissions.allow"
+   ],
+   "choices": {
+    ".claude/CLAUDE.md::## Style": "merge",
+    ".claude/commands/ship.md": "keep-host",
+    ".claude/settings.json::model": "take-desktop",
+    ".claude/settings.json::permissions.allow": "merge",
+    ".claude/skills/jato/SKILL.md": "take-desktop",
+    ".codex/config.toml::approval_policy": "take-desktop",
+    ".codex/config.toml::mcp_servers.docs": "merge"
+   },
+   "decided": [
+    ".claude/commands/ship.md",
+    ".claude/settings.json::model",
+    ".claude/settings.json::permissions.allow"
+   ],
+   "remember": {
+    ".claude/CLAUDE.md::## Style": false,
+    ".claude/commands/ship.md": true,
+    ".claude/settings.json::model": false,
+    ".claude/settings.json::permissions.allow": true,
+    ".claude/skills/jato/SKILL.md": false,
+    ".codex/config.toml::approval_policy": false,
+    ".codex/config.toml::mcp_servers.docs": false
+   },
+   "remembered": [
+    {
+     "host": "dev-box",
+     "item": ".claude/settings.json::theme",
+     "choice": "keep-host"
+    },
+    {
+     "host": "dev-box",
+     "item": ".claude/settings.json::permissions.allow",
+     "choice": "merge"
+    },
+    {
+     "host": "dev-box",
+     "item": ".codex/config.toml::model",
+     "choice": "take-desktop"
+    }
+   ],
+   "preview_result": false,
+   "files_to_write": 4,
+   "demo_selection": [
+    1
+   ]
+  },
+  "empty": {
+   "key": "dev-box",
+   "name": "dev-box",
+   "tab": 0,
+   "checking": false,
+   "applying": false,
+   "error": null,
+   "applied_note": "Updated 4 files  ·  Remembered 1 new choice",
+   "plan": {
+    "items": [],
+    "summary": {
+     "to_copy_files": 0,
+     "new_items": 0,
+     "conflicts": 0,
+     "auto_updates": 0,
+     "remembered_satisfied": 0,
+     "same_files": 11,
+     "remembered_total": 4,
+     "short": false
+    },
+    "same_files": 11
+   },
+   "order": [],
+   "choices": {},
+   "decided": [],
+   "remember": {},
+   "remembered": [
+    {
+     "host": "dev-box",
+     "item": ".claude/settings.json::theme",
+     "choice": "keep-host"
+    },
+    {
+     "host": "dev-box",
+     "item": ".claude/settings.json::permissions.allow",
+     "choice": "merge"
+    },
+    {
+     "host": "dev-box",
+     "item": ".codex/config.toml::model",
+     "choice": "take-desktop"
+    },
+    {
+     "host": "dev-box",
+     "item": ".claude/commands/ship.md",
+     "choice": "keep-host"
+    }
+   ],
+   "preview_result": false,
+   "files_to_write": 0,
+   "demo_selection": null
+  }
+ },
+ "setup": {
+  "looking": {
+   "name": "build",
+   "target": {
+    "host": "build.example.com",
+    "user": "alice",
+    "port": null,
+    "socket_path": null,
+    "agent_socket": null,
+    "only_key": null,
+    "keys_only": false
+   },
+   "mode": "login",
+   "stage": "looking",
+   "root_key": null,
+   "root_by": "login"
+  },
+  "confirm": {
+   "name": "build",
+   "target": {
+    "host": "build.example.com",
+    "user": "alice",
+    "port": null,
+    "socket_path": null,
+    "agent_socket": null,
+    "only_key": null,
+    "keys_only": false
+   },
+   "mode": "login",
+   "stage": {
+    "confirm": {
+     "steps": [
+      {
+       "root": true,
+       "title": "Install Rex’s package",
+       "what": "Rex’s installer adds Rex’s repository to the system’s package manager and installs the rex package, so Rex is updated with the rest of the system.",
+       "does": {
+        "run": "curl -fsSL https://pkgs.superlogical.com/rex/install.sh | sh -s -- --channel snapshot"
+       }
+      },
+      {
+       "root": true,
+       "title": "Remove the other copy of Rex",
+       "what": "Removes the copy in /usr/local/bin, so only the package’s Rex runs.",
+       "does": {
+        "run": "rm -f /usr/local/bin/rex"
+       }
+      },
+      {
+       "root": true,
+       "title": "Allow alice to sign in",
+       "what": "The login server lets in only the accounts its file lists. Adds these entries to /etc/rex/accounts.jsonc:",
+       "does": {
+        "list": {
+         "account": "alice",
+         "principal": "peer:1000"
+        }
+       }
+      },
+      {
+       "root": true,
+       "title": "Start the login server",
+       "what": "Now, and whenever the machine starts.",
+       "does": {
+        "run": "systemctl enable --now rex-login-server.service"
+       }
+      },
+      {
+       "root": false,
+       "title": "Have alice’s Rex server start by itself",
+       "what": "It starts with the machine, or when Rex first connects, and keeps running after alice logs out.",
+       "does": {
+        "run": "/usr/bin/rex server install"
+       }
+      }
+     ],
+     "ends_sessions": false
+    }
+   },
+   "root_key": null,
+   "root_by": "login"
+  },
+  "confirm-sudo": {
+   "name": "build",
+   "target": {
+    "host": "build.example.com",
+    "user": "alice",
+    "port": null,
+    "socket_path": null,
+    "agent_socket": null,
+    "only_key": null,
+    "keys_only": false
+   },
+   "mode": "login",
+   "stage": {
+    "confirm": {
+     "steps": [
+      {
+       "root": true,
+       "title": "Install Rex’s package",
+       "what": "Rex’s installer adds Rex’s repository to the system’s package manager and installs the rex package, so Rex is updated with the rest of the system.",
+       "does": {
+        "run": "curl -fsSL https://pkgs.superlogical.com/rex/install.sh | sh -s -- --channel snapshot"
+       }
+      },
+      {
+       "root": true,
+       "title": "Remove the other copy of Rex",
+       "what": "Removes the copy in /usr/local/bin, so only the package’s Rex runs.",
+       "does": {
+        "run": "rm -f /usr/local/bin/rex"
+       }
+      },
+      {
+       "root": true,
+       "title": "Allow alice to sign in",
+       "what": "The login server lets in only the accounts its file lists. Adds these entries to /etc/rex/accounts.jsonc:",
+       "does": {
+        "list": {
+         "account": "alice",
+         "principal": "peer:1000"
+        }
+       }
+      },
+      {
+       "root": true,
+       "title": "Start the login server",
+       "what": "Now, and whenever the machine starts.",
+       "does": {
+        "run": "systemctl enable --now rex-login-server.service"
+       }
+      },
+      {
+       "root": false,
+       "title": "Have alice’s Rex server start by itself",
+       "what": "It starts with the machine, or when Rex first connects, and keeps running after alice logs out.",
+       "does": {
+        "run": "/usr/bin/rex server install"
+       }
+      }
+     ],
+     "ends_sessions": false
+    }
+   },
+   "root_key": null,
+   "root_by": "sudo"
+  },
+  "confirm-ends": {
+   "name": "build",
+   "target": {
+    "host": "build.example.com",
+    "user": "alice",
+    "port": null,
+    "socket_path": null,
+    "agent_socket": null,
+    "only_key": null,
+    "keys_only": false
+   },
+   "mode": "login",
+   "stage": {
+    "confirm": {
+     "steps": [
+      {
+       "root": true,
+       "title": "Allow alice to sign in",
+       "what": "The login server lets in only the accounts its file lists. Adds these entries to /etc/rex/accounts.jsonc:",
+       "does": {
+        "list": {
+         "account": "alice",
+         "principal": "peer:1000"
+        }
+       }
+      },
+      {
+       "root": true,
+       "title": "Stop the shared server",
+       "what": "The login server takes its place.",
+       "does": {
+        "run": "systemctl disable --now rex.socket rex.service"
+       }
+      },
+      {
+       "root": true,
+       "title": "Start the login server",
+       "what": "Now, and whenever the machine starts.",
+       "does": {
+        "run": "systemctl enable --now rex-login-server.service"
+       }
+      },
+      {
+       "root": false,
+       "title": "Have alice’s Rex server start by itself",
+       "what": "It starts with the machine, or when Rex first connects, and keeps running after alice logs out.",
+       "does": {
+        "run": "/usr/bin/rex server install"
+       }
+      }
+     ],
+     "ends_sessions": true
+    }
+   },
+   "root_key": null,
+   "root_by": "login"
+  },
+  "confirm-fedora": {
+   "name": "build",
+   "target": {
+    "host": "build.example.com",
+    "user": "alice",
+    "port": null,
+    "socket_path": null,
+    "agent_socket": null,
+    "only_key": null,
+    "keys_only": false
+   },
+   "mode": "login",
+   "stage": {
+    "confirm": {
+     "steps": [
+      {
+       "root": true,
+       "title": "Install Rex’s package",
+       "what": "Rex’s installer adds Rex’s repository to the system’s package manager and installs the rex package, so Rex is updated with the rest of the system.",
+       "does": {
+        "run": "curl -fsSL https://pkgs.superlogical.com/rex/install.sh | sh"
+       }
+      },
+      {
+       "root": true,
+       "title": "Allow alice to sign in",
+       "what": "The login server lets in only the accounts its file lists. Adds these entries to /etc/rex/accounts.jsonc:",
+       "does": {
+        "list": {
+         "account": "alice",
+         "principal": "peer:1000"
+        }
+       }
+      },
+      {
+       "root": true,
+       "title": "Start the login server",
+       "what": "Now, and whenever the machine starts.",
+       "does": {
+        "run": "systemctl enable --now rex-login-server.service"
+       }
+      },
+      {
+       "root": true,
+       "title": "Allow alice’s programs to keep running",
+       "what": "Even after alice logs out. This machine has no polkit, so alice can’t allow it alone.",
+       "does": {
+        "run": "loginctl enable-linger alice"
+       }
+      },
+      {
+       "root": false,
+       "title": "Have alice’s Rex server start by itself",
+       "what": "It starts with the machine, or when Rex first connects.",
+       "does": {
+        "run": "/usr/bin/rex server install"
+       }
+      }
+     ],
+     "ends_sessions": false
+    }
+   },
+   "root_key": null,
+   "root_by": "login"
+  },
+  "unsupported": {
+   "name": "build",
+   "target": {
+    "host": "build.example.com",
+    "user": "alice",
+    "port": null,
+    "socket_path": null,
+    "agent_socket": null,
+    "only_key": null,
+    "keys_only": false
+   },
+   "mode": "login",
+   "stage": {
+    "cant": {
+     "what": "build.example.com can’t be set up from here",
+     "why": "It runs Debian GNU/Linux 13 (trixie). Rex sets itself up on Ubuntu and Fedora; on other systems, Rex’s documentation says how to set it up by hand."
+    }
+   },
+   "root_key": null,
+   "root_by": "login"
+  },
+  "refused": {
+   "name": "build",
+   "target": {
+    "host": "build.example.com",
+    "user": "alice",
+    "port": null,
+    "socket_path": null,
+    "agent_socket": null,
+    "only_key": null,
+    "keys_only": false
+   },
+   "mode": "login",
+   "stage": {
+    "failed": {
+     "what": "build.example.com didn’t accept your keys for alice",
+     "why": "Check the account name, and that one of your keys is in ~alice/.ssh/authorized_keys there.",
+     "said": "",
+     "icon": "key"
+    }
+   },
+   "root_key": null,
+   "root_by": "login"
+  },
+  "root": {
+   "name": "build",
+   "target": {
+    "host": "build.example.com",
+    "user": "alice",
+    "port": null,
+    "socket_path": null,
+    "agent_socket": null,
+    "only_key": null,
+    "keys_only": false
+   },
+   "mode": "login",
+   "stage": {
+    "root": {
+     "steps": [
+      {
+       "root": true,
+       "title": "Install Rex’s package",
+       "what": "Rex’s installer adds Rex’s repository to the system’s package manager and installs the rex package, so Rex is updated with the rest of the system.",
+       "does": {
+        "run": "curl -fsSL https://pkgs.superlogical.com/rex/install.sh | sh -s -- --channel snapshot"
+       }
+      },
+      {
+       "root": true,
+       "title": "Remove the other copy of Rex",
+       "what": "Removes the copy in /usr/local/bin, so only the package’s Rex runs.",
+       "does": {
+        "run": "rm -f /usr/local/bin/rex"
+       }
+      },
+      {
+       "root": true,
+       "title": "Allow alice to sign in",
+       "what": "The login server lets in only the accounts its file lists. Adds these entries to /etc/rex/accounts.jsonc:",
+       "does": {
+        "list": {
+         "account": "alice",
+         "principal": "peer:1000"
+        }
+       }
+      },
+      {
+       "root": true,
+       "title": "Start the login server",
+       "what": "Now, and whenever the machine starts.",
+       "does": {
+        "run": "systemctl enable --now rex-login-server.service"
+       }
+      },
+      {
+       "root": false,
+       "title": "Have alice’s Rex server start by itself",
+       "what": "It starts with the machine, or when Rex first connects, and keeps running after alice logs out.",
+       "does": {
+        "run": "/usr/bin/rex server install"
+       }
+      }
+     ]
+    }
+   },
+   "root_key": null,
+   "root_by": "login"
+  },
+  "key": {
+   "name": "build",
+   "target": {
+    "host": "build.example.com",
+    "user": "alice",
+    "port": null,
+    "socket_path": null,
+    "agent_socket": null,
+    "only_key": null,
+    "keys_only": false
+   },
+   "mode": "login",
+   "stage": {
+    "root_key": {
+     "steps": [
+      {
+       "root": true,
+       "title": "Install Rex’s package",
+       "what": "Rex’s installer adds Rex’s repository to the system’s package manager and installs the rex package, so Rex is updated with the rest of the system.",
+       "does": {
+        "run": "curl -fsSL https://pkgs.superlogical.com/rex/install.sh | sh -s -- --channel snapshot"
+       }
+      },
+      {
+       "root": true,
+       "title": "Remove the other copy of Rex",
+       "what": "Removes the copy in /usr/local/bin, so only the package’s Rex runs.",
+       "does": {
+        "run": "rm -f /usr/local/bin/rex"
+       }
+      },
+      {
+       "root": true,
+       "title": "Allow alice to sign in",
+       "what": "The login server lets in only the accounts its file lists. Adds these entries to /etc/rex/accounts.jsonc:",
+       "does": {
+        "list": {
+         "account": "alice",
+         "principal": "peer:1000"
+        }
+       }
+      },
+      {
+       "root": true,
+       "title": "Start the login server",
+       "what": "Now, and whenever the machine starts.",
+       "does": {
+        "run": "systemctl enable --now rex-login-server.service"
+       }
+      },
+      {
+       "root": false,
+       "title": "Have alice’s Rex server start by itself",
+       "what": "It starts with the machine, or when Rex first connects, and keeps running after alice logs out.",
+       "does": {
+        "run": "/usr/bin/rex server install"
+       }
+      }
+     ],
+     "keys": [
+      {
+       "name": "work laptop",
+       "kind": "ED25519",
+       "fingerprint": "SHA256:Zk1nC2aqb0rmf7JdXw9u4T5yV8sL3hPeGiYoRtUxNcA"
+      },
+      {
+       "name": "build servers",
+       "kind": "RSA",
+       "fingerprint": "SHA256:q7LmP0sVd3xYbN8cK5eT1uRzW2aHj6gFoI9yC4nBvXk"
+      }
+     ],
+     "chosen": 0
+    }
+   },
+   "root_key": null,
+   "root_by": "login"
+  },
+  "nokeys": {
+   "name": "build",
+   "target": {
+    "host": "build.example.com",
+    "user": "alice",
+    "port": null,
+    "socket_path": null,
+    "agent_socket": null,
+    "only_key": null,
+    "keys_only": false
+   },
+   "mode": "login",
+   "stage": {
+    "root_key": {
+     "steps": [
+      {
+       "root": true,
+       "title": "Install Rex’s package",
+       "what": "Rex’s installer adds Rex’s repository to the system’s package manager and installs the rex package, so Rex is updated with the rest of the system.",
+       "does": {
+        "run": "curl -fsSL https://pkgs.superlogical.com/rex/install.sh | sh -s -- --channel snapshot"
+       }
+      },
+      {
+       "root": true,
+       "title": "Remove the other copy of Rex",
+       "what": "Removes the copy in /usr/local/bin, so only the package’s Rex runs.",
+       "does": {
+        "run": "rm -f /usr/local/bin/rex"
+       }
+      },
+      {
+       "root": true,
+       "title": "Allow alice to sign in",
+       "what": "The login server lets in only the accounts its file lists. Adds these entries to /etc/rex/accounts.jsonc:",
+       "does": {
+        "list": {
+         "account": "alice",
+         "principal": "peer:1000"
+        }
+       }
+      },
+      {
+       "root": true,
+       "title": "Start the login server",
+       "what": "Now, and whenever the machine starts.",
+       "does": {
+        "run": "systemctl enable --now rex-login-server.service"
+       }
+      },
+      {
+       "root": false,
+       "title": "Have alice’s Rex server start by itself",
+       "what": "It starts with the machine, or when Rex first connects, and keeps running after alice logs out.",
+       "does": {
+        "run": "/usr/bin/rex server install"
+       }
+      }
+     ],
+     "keys": [],
+     "chosen": 0
+    }
+   },
+   "root_key": null,
+   "root_by": "login"
+  },
+  "working": {
+   "name": "build",
+   "target": {
+    "host": "build.example.com",
+    "user": "alice",
+    "port": null,
+    "socket_path": null,
+    "agent_socket": null,
+    "only_key": null,
+    "keys_only": false
+   },
+   "mode": "login",
+   "stage": {
+    "working": {
+     "steps": [
+      {
+       "root": true,
+       "title": "Install Rex’s package",
+       "what": "Rex’s installer adds Rex’s repository to the system’s package manager and installs the rex package, so Rex is updated with the rest of the system.",
+       "does": {
+        "run": "curl -fsSL https://pkgs.superlogical.com/rex/install.sh | sh -s -- --channel snapshot"
+       }
+      },
+      {
+       "root": true,
+       "title": "Remove the other copy of Rex",
+       "what": "Removes the copy in /usr/local/bin, so only the package’s Rex runs.",
+       "does": {
+        "run": "rm -f /usr/local/bin/rex"
+       }
+      },
+      {
+       "root": true,
+       "title": "Allow alice to sign in",
+       "what": "The login server lets in only the accounts its file lists. Adds these entries to /etc/rex/accounts.jsonc:",
+       "does": {
+        "list": {
+         "account": "alice",
+         "principal": "peer:1000"
+        }
+       }
+      },
+      {
+       "root": true,
+       "title": "Start the login server",
+       "what": "Now, and whenever the machine starts.",
+       "does": {
+        "run": "systemctl enable --now rex-login-server.service"
+       }
+      },
+      {
+       "root": false,
+       "title": "Have alice’s Rex server start by itself",
+       "what": "It starts with the machine, or when Rex first connects, and keeps running after alice logs out.",
+       "does": {
+        "run": "/usr/bin/rex server install"
+       }
+      }
+     ],
+     "at": 0,
+     "said": "Unpacking rex (0.1.0~alpha.2506) ...",
+     "stopping": false
+    }
+   },
+   "root_key": null,
+   "root_by": "login"
+  },
+  "stopping": {
+   "name": "build",
+   "target": {
+    "host": "build.example.com",
+    "user": "alice",
+    "port": null,
+    "socket_path": null,
+    "agent_socket": null,
+    "only_key": null,
+    "keys_only": false
+   },
+   "mode": "login",
+   "stage": {
+    "working": {
+     "steps": [
+      {
+       "root": true,
+       "title": "Install Rex’s package",
+       "what": "Rex’s installer adds Rex’s repository to the system’s package manager and installs the rex package, so Rex is updated with the rest of the system.",
+       "does": {
+        "run": "curl -fsSL https://pkgs.superlogical.com/rex/install.sh | sh -s -- --channel snapshot"
+       }
+      },
+      {
+       "root": true,
+       "title": "Remove the other copy of Rex",
+       "what": "Removes the copy in /usr/local/bin, so only the package’s Rex runs.",
+       "does": {
+        "run": "rm -f /usr/local/bin/rex"
+       }
+      },
+      {
+       "root": true,
+       "title": "Allow alice to sign in",
+       "what": "The login server lets in only the accounts its file lists. Adds these entries to /etc/rex/accounts.jsonc:",
+       "does": {
+        "list": {
+         "account": "alice",
+         "principal": "peer:1000"
+        }
+       }
+      },
+      {
+       "root": true,
+       "title": "Start the login server",
+       "what": "Now, and whenever the machine starts.",
+       "does": {
+        "run": "systemctl enable --now rex-login-server.service"
+       }
+      },
+      {
+       "root": false,
+       "title": "Have alice’s Rex server start by itself",
+       "what": "It starts with the machine, or when Rex first connects, and keeps running after alice logs out.",
+       "does": {
+        "run": "/usr/bin/rex server install"
+       }
+      }
+     ],
+     "at": 3,
+     "said": "Created symlink '/etc/systemd/system/multi-user.target.wants/rex-login-server.service' → '/usr/lib/systemd/system/rex-login-server.service'.",
+     "stopping": true
+    }
+   },
+   "root_key": null,
+   "root_by": "login"
+  },
+  "failed": {
+   "name": "build",
+   "target": {
+    "host": "build.example.com",
+    "user": "alice",
+    "port": null,
+    "socket_path": null,
+    "agent_socket": null,
+    "only_key": null,
+    "keys_only": false
+   },
+   "mode": "login",
+   "stage": {
+    "failed": {
+     "what": "Couldn’t install Rex’s package",
+     "why": "Nothing was changed on build.example.com.",
+     "said": "E: Could not get lock /var/lib/dpkg/lock-frontend. It is held by process 4312 (unattended-upgr)",
+     "icon": "stop"
+    }
+   },
+   "root_key": null,
+   "root_by": "login"
+  },
+  "failed-later": {
+   "name": "build",
+   "target": {
+    "host": "build.example.com",
+    "user": "alice",
+    "port": null,
+    "socket_path": null,
+    "agent_socket": null,
+    "only_key": null,
+    "keys_only": false
+   },
+   "mode": "login",
+   "stage": {
+    "failed": {
+     "what": "Couldn’t start the login server",
+     "why": "Steps 1 to 3 are done. Try Again carries on from step 4.",
+     "said": "Job for rex-login-server.service failed because the control process exited with error code.\nSee \"systemctl status rex-login-server.service\" and \"journalctl -xeu rex-login-server.service\" for details.",
+     "icon": "stop"
+    }
+   },
+   "root_key": null,
+   "root_by": "login"
+  }
+ },
+ "move": {
+  "choosing": {
+   "source": "build",
+   "source_label": "build",
+   "dest": "big-box",
+   "dest_label": "big-box",
+   "stage": {
+    "choosing": {
+     "choices": [
+      [
+       "big-box",
+       "big-box"
+      ],
+      [
+       "nas",
+       "nas"
+      ]
+     ],
+     "chosen": 0
+    }
+   }
+  },
+  "choosing-none": {
+   "source": "build",
+   "source_label": "build",
+   "dest": "big-box",
+   "dest_label": "big-box",
+   "stage": {
+    "choosing": {
+     "choices": [],
+     "chosen": 0
+    }
+   }
+  },
+  "looking": {
+   "source": "build",
+   "source_label": "build",
+   "dest": "big-box",
+   "dest_label": "big-box",
+   "stage": {
+    "looking": {
+     "what": "Measuring build’s home",
+     "step": 3
+    }
+   }
+  },
+  "confirm": {
+   "source": "build",
+   "source_label": "build",
+   "dest": "big-box",
+   "dest_label": "big-box",
+   "stage": {
+    "confirm": {
+     "plan": {
+      "from": {
+       "system": "ubuntu",
+       "system_like": "",
+       "system_name": "Ubuntu 26.04 LTS",
+       "machine": "x86_64",
+       "user": "dev",
+       "uid": 0,
+       "gid": 0,
+       "home": "/home/dev",
+       "shell": "",
+       "free": 0,
+       "free_inodes": 0,
+       "var_tmp_free": 0,
+       "var_tmp_inodes": 0,
+       "admin": false,
+       "groups": [],
+       "tools": [],
+       "selinux": false,
+       "linger": false,
+       "units": [],
+       "enabled": [],
+       "listening": [],
+       "other_logins": 0,
+       "mounts": [],
+       "tmux": false,
+       "screen": false,
+       "machine_id": "",
+       "boot_id": "",
+       "home_dev": null,
+       "home_ino": null,
+       "ssh_port": null,
+       "now": 1,
+       "helper": "",
+       "quadlets": [],
+       "shells": [],
+       "codex_daemon": false,
+       "var_tmp_dev": null,
+       "home_bytes": 720000000000,
+       "home_files": 3600000,
+       "big": [
+        {
+         "path": "worktrees/app",
+         "bytes": 541000000000
+        },
+        {
+         "path": "src/olo",
+         "bytes": 87000000000
+        },
+        {
+         "path": "src/site",
+         "bytes": 47000000000
+        }
+       ],
+       "var_tmp": [
+        {
+         "path": "/var/tmp/builds",
+         "bytes": 120000000000,
+         "files": 900000,
+         "more": false
+        },
+        {
+         "path": "/var/tmp/notes",
+         "bytes": 20000000,
+         "files": 300,
+         "more": false
+        },
+        {
+         "path": "/var/tmp/rigs",
+         "bytes": 15000000000,
+         "files": 40000,
+         "more": false
+        }
+       ],
+       "var_tmp_bytes": 0,
+       "var_tmp_files": 0,
+       "var_tmp_count": 0,
+       "var_tmp_more": false,
+       "var_tmp_loose": 0
+      },
+      "to": {
+       "system": "fedora",
+       "system_like": "",
+       "system_name": "Fedora Linux 44 (Server Edition)",
+       "machine": "x86_64",
+       "user": "dev",
+       "uid": 0,
+       "gid": 0,
+       "home": "/home/dev",
+       "shell": "",
+       "free": 3500000000000,
+       "free_inodes": 200000000,
+       "var_tmp_free": 0,
+       "var_tmp_inodes": 0,
+       "admin": false,
+       "groups": [],
+       "tools": [],
+       "selinux": false,
+       "linger": false,
+       "units": [],
+       "enabled": [],
+       "listening": [],
+       "other_logins": 0,
+       "mounts": [],
+       "tmux": false,
+       "screen": false,
+       "machine_id": "",
+       "boot_id": "",
+       "home_dev": 1,
+       "home_ino": null,
+       "ssh_port": null,
+       "now": 1,
+       "helper": "",
+       "quadlets": [],
+       "shells": [],
+       "codex_daemon": false,
+       "var_tmp_dev": 1,
+       "home_bytes": 0,
+       "home_files": 0,
+       "big": [],
+       "var_tmp": [],
+       "var_tmp_bytes": 0,
+       "var_tmp_files": 0,
+       "var_tmp_count": 0,
+       "var_tmp_more": false,
+       "var_tmp_loose": 0
+      },
+      "captured": [
+       {
+        "session_id": "work",
+        "label": "work",
+        "windows": [],
+        "active_window": null,
+        "panes": [
+         {
+          "block_id": "b1",
+          "label": "shell",
+          "pid": 10,
+          "foreground": null,
+          "cwd": "",
+          "screen": ""
+         },
+         {
+          "block_id": "b2",
+          "label": "claude",
+          "pid": 20,
+          "foreground": null,
+          "cwd": "",
+          "screen": ""
+         },
+         {
+          "block_id": "b3",
+          "label": "codex",
+          "pid": 30,
+          "foreground": null,
+          "cwd": "",
+          "screen": ""
+         },
+         {
+          "block_id": "b4",
+          "label": "agy",
+          "pid": 40,
+          "foreground": null,
+          "cwd": "",
+          "screen": ""
+         },
+         {
+          "block_id": "b5",
+          "label": "todo",
+          "pid": 50,
+          "foreground": null,
+          "cwd": "",
+          "screen": ""
+         }
+        ]
+       }
+      ],
+      "panes": [
+       {
+        "pid": 10,
+        "tree": [
+         {
+          "pid": 10,
+          "ppid": 0,
+          "name": "npm",
+          "argv": [
+           "npm",
+           "run",
+           "dev"
+          ],
+          "cwd": "",
+          "start": 0,
+          "open": []
+         }
+        ],
+        "agent": null
+       },
+       {
+        "pid": 20,
+        "tree": [],
+        "agent": {
+         "agent": "claude",
+         "pid": 21,
+         "argv": [],
+         "cwd": "",
+         "session": "s",
+         "how": "record"
+        }
+       },
+       {
+        "pid": 30,
+        "tree": [],
+        "agent": {
+         "agent": "codex",
+         "pid": 31,
+         "argv": [],
+         "cwd": "",
+         "session": "s",
+         "how": "daemon"
+        }
+       },
+       {
+        "pid": 40,
+        "tree": [],
+        "agent": {
+         "agent": "agy",
+         "pid": 41,
+         "argv": [],
+         "cwd": "",
+         "session": "s",
+         "how": "open"
+        }
+       },
+       {
+        "pid": 50,
+        "tree": [
+         {
+          "pid": 50,
+          "ppid": 0,
+          "name": "tail",
+          "argv": [
+           "tail",
+           "-f",
+           "/home/dev/todo.txt"
+          ],
+          "cwd": "",
+          "start": 0,
+          "open": []
+         }
+        ],
+        "agent": null
+       }
+      ],
+      "had_pool": true
+     },
+     "choices": {
+      "var_tmp": true,
+      "cache": false
+     }
+    }
+   }
+  },
+  "confirm-tight": {
+   "source": "build",
+   "source_label": "build",
+   "dest": "big-box",
+   "dest_label": "big-box",
+   "stage": {
+    "confirm": {
+     "plan": {
+      "from": {
+       "system": "ubuntu",
+       "system_like": "",
+       "system_name": "Ubuntu 26.04 LTS",
+       "machine": "x86_64",
+       "user": "dev",
+       "uid": 0,
+       "gid": 0,
+       "home": "/home/dev",
+       "shell": "",
+       "free": 0,
+       "free_inodes": 0,
+       "var_tmp_free": 0,
+       "var_tmp_inodes": 0,
+       "admin": false,
+       "groups": [],
+       "tools": [],
+       "selinux": false,
+       "linger": false,
+       "units": [],
+       "enabled": [],
+       "listening": [],
+       "other_logins": 0,
+       "mounts": [],
+       "tmux": false,
+       "screen": false,
+       "machine_id": "",
+       "boot_id": "",
+       "home_dev": null,
+       "home_ino": null,
+       "ssh_port": null,
+       "now": 1,
+       "helper": "",
+       "quadlets": [],
+       "shells": [],
+       "codex_daemon": false,
+       "var_tmp_dev": null,
+       "home_bytes": 720000000000,
+       "home_files": 3600000,
+       "big": [
+        {
+         "path": "worktrees/app",
+         "bytes": 541000000000
+        },
+        {
+         "path": "src/olo",
+         "bytes": 87000000000
+        },
+        {
+         "path": "src/site",
+         "bytes": 47000000000
+        }
+       ],
+       "var_tmp": [
+        {
+         "path": "/var/tmp/builds",
+         "bytes": 120000000000,
+         "files": 900000,
+         "more": false
+        },
+        {
+         "path": "/var/tmp/notes",
+         "bytes": 20000000,
+         "files": 300,
+         "more": false
+        },
+        {
+         "path": "/var/tmp/rigs",
+         "bytes": 15000000000,
+         "files": 40000,
+         "more": false
+        }
+       ],
+       "var_tmp_bytes": 0,
+       "var_tmp_files": 0,
+       "var_tmp_count": 0,
+       "var_tmp_more": false,
+       "var_tmp_loose": 0
+      },
+      "to": {
+       "system": "fedora",
+       "system_like": "",
+       "system_name": "Fedora Linux 44 (Server Edition)",
+       "machine": "x86_64",
+       "user": "dev",
+       "uid": 0,
+       "gid": 0,
+       "home": "/home/dev",
+       "shell": "",
+       "free": 800000000000,
+       "free_inodes": 200000000,
+       "var_tmp_free": 0,
+       "var_tmp_inodes": 0,
+       "admin": false,
+       "groups": [],
+       "tools": [],
+       "selinux": false,
+       "linger": false,
+       "units": [],
+       "enabled": [],
+       "listening": [],
+       "other_logins": 0,
+       "mounts": [],
+       "tmux": false,
+       "screen": false,
+       "machine_id": "",
+       "boot_id": "",
+       "home_dev": 1,
+       "home_ino": null,
+       "ssh_port": null,
+       "now": 1,
+       "helper": "",
+       "quadlets": [],
+       "shells": [],
+       "codex_daemon": false,
+       "var_tmp_dev": 1,
+       "home_bytes": 0,
+       "home_files": 0,
+       "big": [],
+       "var_tmp": [],
+       "var_tmp_bytes": 0,
+       "var_tmp_files": 0,
+       "var_tmp_count": 0,
+       "var_tmp_more": false,
+       "var_tmp_loose": 0
+      },
+      "captured": [
+       {
+        "session_id": "work",
+        "label": "work",
+        "windows": [],
+        "active_window": null,
+        "panes": [
+         {
+          "block_id": "b1",
+          "label": "shell",
+          "pid": 10,
+          "foreground": null,
+          "cwd": "",
+          "screen": ""
+         },
+         {
+          "block_id": "b2",
+          "label": "claude",
+          "pid": 20,
+          "foreground": null,
+          "cwd": "",
+          "screen": ""
+         },
+         {
+          "block_id": "b3",
+          "label": "codex",
+          "pid": 30,
+          "foreground": null,
+          "cwd": "",
+          "screen": ""
+         },
+         {
+          "block_id": "b4",
+          "label": "agy",
+          "pid": 40,
+          "foreground": null,
+          "cwd": "",
+          "screen": ""
+         },
+         {
+          "block_id": "b5",
+          "label": "todo",
+          "pid": 50,
+          "foreground": null,
+          "cwd": "",
+          "screen": ""
+         }
+        ]
+       }
+      ],
+      "panes": [
+       {
+        "pid": 10,
+        "tree": [
+         {
+          "pid": 10,
+          "ppid": 0,
+          "name": "npm",
+          "argv": [
+           "npm",
+           "run",
+           "dev"
+          ],
+          "cwd": "",
+          "start": 0,
+          "open": []
+         }
+        ],
+        "agent": null
+       },
+       {
+        "pid": 20,
+        "tree": [],
+        "agent": {
+         "agent": "claude",
+         "pid": 21,
+         "argv": [],
+         "cwd": "",
+         "session": "s",
+         "how": "record"
+        }
+       },
+       {
+        "pid": 30,
+        "tree": [],
+        "agent": {
+         "agent": "codex",
+         "pid": 31,
+         "argv": [],
+         "cwd": "",
+         "session": "s",
+         "how": "daemon"
+        }
+       },
+       {
+        "pid": 40,
+        "tree": [],
+        "agent": {
+         "agent": "agy",
+         "pid": 41,
+         "argv": [],
+         "cwd": "",
+         "session": "s",
+         "how": "open"
+        }
+       },
+       {
+        "pid": 50,
+        "tree": [
+         {
+          "pid": 50,
+          "ppid": 0,
+          "name": "tail",
+          "argv": [
+           "tail",
+           "-f",
+           "/home/dev/todo.txt"
+          ],
+          "cwd": "",
+          "start": 0,
+          "open": []
+         }
+        ],
+        "agent": null
+       }
+      ],
+      "had_pool": true
+     },
+     "choices": {
+      "var_tmp": true,
+      "cache": false
+     }
+    }
+   }
+  },
+  "refused": {
+   "source": "build",
+   "source_label": "build",
+   "dest": "big-box",
+   "dest_label": "big-box",
+   "stage": {
+    "refused": {
+     "why": [
+      "Needs 793 GB with room to spare; only 400 GB is free on big-box. Free some space there, or choose another host."
+     ],
+     "more": true
+    }
+   }
+  },
+  "copying-start": {
+   "source": "build",
+   "source_label": "build",
+   "dest": "big-box",
+   "dest_label": "big-box",
+   "stage": {
+    "copying": {
+     "status": {
+      "files": 0,
+      "total_files": 0,
+      "bytes": 0,
+      "total_bytes": 0,
+      "streams": 4
+     }
+    }
+   }
+  },
+  "copying": {
+   "source": "build",
+   "source_label": "build",
+   "dest": "big-box",
+   "dest_label": "big-box",
+   "stage": {
+    "copying": {
+     "status": {
+      "files": 1250000,
+      "total_files": 4540300,
+      "bytes": 310000000000,
+      "total_bytes": 855020000000,
+      "streams": 12,
+      "rate": 610000000,
+      "parts": 37
+     }
+    }
+   }
+  },
+  "switching": {
+   "source": "build",
+   "source_label": "build",
+   "dest": "big-box",
+   "dest_label": "big-box",
+   "stage": {
+    "switching": {
+     "at": 1,
+     "status": {
+      "files": 412,
+      "total_files": 1310
+     }
+    }
+   }
+  },
+  "switching-later": {
+   "source": "build",
+   "source_label": "build",
+   "dest": "big-box",
+   "dest_label": "big-box",
+   "stage": {
+    "switching": {
+     "at": 4,
+     "status": null
+    }
+   }
+  },
+  "done": {
+   "source": "build",
+   "source_label": "build",
+   "dest": "big-box",
+   "dest_label": "big-box",
+   "stage": {
+    "done": {
+     "said": [
+      "1 session with 5 panes is back on big-box.",
+      "3 agents carried on where they left off.",
+      "On build, everything is stopped; its files are still there.",
+      "2 SSH keys for build now sign in to big-box too.",
+      "Your sign-ins in the Token Pool are on big-box now."
+     ]
+    }
+   }
+  },
+  "failed": {
+   "source": "build",
+   "source_label": "build",
+   "dest": "big-box",
+   "dest_label": "big-box",
+   "stage": {
+    "failed": {
+     "what": "The copy didn’t finish",
+     "why": "the copy ended early (unexpected end of file)",
+     "stopped": false
+    }
+   }
+  },
+  "failed-stopped": {
+   "source": "build",
+   "source_label": "build",
+   "dest": "big-box",
+   "dest_label": "big-box",
+   "stage": {
+    "failed": {
+     "what": "The last copy didn’t finish",
+     "why": "the copy ended early (unexpected end of file)",
+     "stopped": true
+    }
+   }
+  },
+  "going-back": {
+   "source": "build",
+   "source_label": "build",
+   "dest": "big-box",
+   "dest_label": "big-box",
+   "stage": "going_back"
+  },
+  "went-back": {
+   "source": "build",
+   "source_label": "build",
+   "dest": "big-box",
+   "dest_label": "big-box",
+   "stage": {
+    "went_back": {
+     "said": [
+      "Your services, timers, crontab and the Rex server on build are running again.",
+      "Your own files on big-box are back as they were; what was copied stays there."
+     ]
+    }
+   }
+  }
+ },
+ "repos": {
+  "repos": [
+   {
+    "url": "git@github.com:example/olo.git",
+    "folder": "",
+    "setup": "cargo fetch"
+   },
+   {
+    "url": "https://github.com/example/website",
+    "folder": "sites/website",
+    "setup": "npm ci"
+   },
+   {
+    "url": "git@git.example.org:team/notes.git",
+    "folder": "",
+    "setup": ""
+   }
+  ]
+ }
+}

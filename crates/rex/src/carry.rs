@@ -517,7 +517,7 @@ impl DiffItem {
 }
 
 /// Concise summary of how a host's agent settings stand against this computer.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Summary {
     /// Files that would be written if pending changes are applied with auto choices.
     pub to_copy_files: usize,

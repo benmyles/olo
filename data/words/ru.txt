@@ -406,6 +406,9 @@ A frame dropped in the last minute
 A host isn’t reached over SSH.
 Хост недоступен по SSH.
 
+A host needs an address.
+Узлу нужен адрес.
+
 A key with no name
 Ключ без имени
 
@@ -853,6 +856,9 @@ Agent Screens
 Agent Settings
 Настройки агентов
 
+Agent Settings on “{}”
+Настройки агентов на «{}»
+
 Agent Settings…
 Настройки агентов…
 
@@ -1146,6 +1152,9 @@ Always on Top
 
 An account can answer again.
 Учётная запись снова может отвечать.
+
+An account is moved from a host reached over SSH, with another such host connected to move it to.
+Учётная запись переносится с узла, доступного по SSH, на другой такой же подключённый узел.
 
 An administrator’s password is needed.
 Нужен пароль администратора.
@@ -3100,6 +3109,9 @@ Couldn't save: {}
 Couldn't search for devices.
 Не удалось начать поиск устройств.
 
+Couldn’t add the host
+Не удалось добавить узел
+
 Couldn’t archive it. {}
 Не удалось отправить в архив. {}
 
@@ -3166,6 +3178,9 @@ Couldn’t keep the key in the login keyring: {}
 Couldn’t keep the key: {}
 Не удалось сохранить ключ: {}
 
+Couldn’t keep the repositories
+Не удалось сохранить репозитории
+
 Couldn’t list its items. {}
 Не удалось получить список записей. {}
 
@@ -3180,6 +3195,9 @@ Couldn’t make the key: {}
 
 Couldn’t make this vault in 1Password, so its items weren’t sent either. {}
 Не удалось создать сейф в 1Password, поэтому его записи тоже не отправлены. {}
+
+Couldn’t move that account
+Не удалось перенести эту учётную запись
 
 Couldn’t open that
 Не удалось открыть
@@ -8575,8 +8593,23 @@ Olo Rex Client has no such window for this host.
 Olo Rex Client isn’t running
 Olo Rex Client не запущен
 
+Olo Rex Client isn’t running. It adds the host, sets it up and connects to it: open it, then add the host here.
+Olo Rex Client не запущен. Узел добавляет, настраивает и подключает он: откройте его, а затем добавьте узел здесь.
+
+Olo Rex Client isn’t running. It asks the host how its account stands: open it, and this fills in.
+Olo Rex Client не запущен. Состояние учётной записи на узле узнаёт он: откройте его, и окно заполнится.
+
+Olo Rex Client isn’t running. It compares the host’s agent settings with this computer’s: open it, and this fills in.
+Olo Rex Client не запущен. Настройки агентов на узле с этим компьютером сравнивает он: откройте его, и окно заполнится.
+
+Olo Rex Client isn’t running. It keeps your repositories and clones them on a host: open it, and this fills in.
+Olo Rex Client не запущен. Ваши репозитории хранит и клонирует на узел он: откройте его, и окно заполнится.
+
 Olo Rex Client isn’t running. It looks after the host’s Rex server: open it, then open this again.
 Olo Rex Client не запущен. Сервером Rex на узле занимается он: откройте его, а затем снова это окно.
+
+Olo Rex Client isn’t running. It moves the account: open it, then begin the move again.
+Olo Rex Client не запущен. Учётную запись переносит он: откройте его, а затем начните перенос снова.
 
 Olo Rex Client knows no host reached over SSH. Add one in Olo Rex Client, or in Preferences ▸ Olo Rex Client.
 У Olo Rex Client нет узлов, подключаемых по SSH. Добавьте узел в Olo Rex Client или в «Настройки ▸ Olo Rex Client».
@@ -12405,6 +12438,9 @@ That file isn’t a key Passwords can import: {}
 
 That host has no session to forward through. Connect to it and open a session first.
 У этого узла нет сеанса, через который можно перенаправить порт. Сначала подключитесь к нему и откройте сеанс.
+
+That host’s Rex server can’t be looked after from here: it isn’t reached over SSH as an account.
+Сервером Rex на этом узле нельзя управлять отсюда: подключение к нему выполняется не по SSH под учётной записью.
 
 That isn't a telephone number or an address.
 Это не номер телефона и не адрес.

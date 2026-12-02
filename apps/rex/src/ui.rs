@@ -60,19 +60,6 @@ pub enum WinRole {
     RunApprove,
     /// A new name for a session or a tab ([`Renaming`]).
     Rename,
-    /// A host to add: its address, and a name.
-    AddHost,
-    /// An account moved to another host (`crate::moving`).
-    Move,
-    /// A far host's account made ready for work (`account`).
-    Account,
-    /// The person's repositories (`repos`), and the form that adds
-    /// one or changes one.
-    Repos,
-    RepoEdit,
-    /// Agent settings carried to a host: batch conflict review, preview,
-    /// and remembered choices (`carry`).
-    Carry,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -588,15 +575,6 @@ pub fn open_demo_run_approve(mode: &str) {
     open_or_raise_panel(WinRole::RunApprove);
 }
 
-/// Open the Agent Settings batch conflict review window populated with
-/// deterministic demo data (`OLO_REX_DEMO_CARRY=1|empty|remembered|merged`) for headless visual QA.
-pub fn open_demo_carry() {
-    let hub = the_hub().clone();
-    crate::carry::open(&hub, "dev", "dev-box");
-    open_or_raise_panel(WinRole::Carry);
-    carry_changed();
-}
-
 /// Switch the demo workspace to Activity sidebar with deterministic native nested subagents
 /// (`OLO_REX_DEMO_ACTIVITY=1|collapsed|child|transcript|follow|find|nomatch|screens|screens-empty|screens-selected|screens-collapsed|screens-collapsed-urgent|screens-filter|screens-type-filter|screens-control`) for headless visual QA.
 pub fn open_demo_activity(mode: &str) {
@@ -659,25 +637,23 @@ fn broadcast_msg(msg: WinMsg) {
     }
 }
 
-/// The host being set up stands otherwise: Add Host shows it.
+/// The host being set up stands otherwise: its page shows it, in
+/// Preferences (said over the manage socket, where a pane shows it).
 pub fn setup_changed() {
-    broadcast_to_role(WinRole::AddHost, || WinMsg::SetupChanged);
+    crate::manage::changed();
 }
 
-/// The move under way stands otherwise: the Move window shows it.
+/// The move under way stands otherwise: its page shows it. One that
+/// needs the person (it is done, it didn't go, it went back) and that
+/// nobody is shown comes up in Preferences: a move goes on with its
+/// window closed, for hours.
 pub fn move_changed() {
-    *MOVE_CHANGED_AT.lock().unwrap_or_else(|e| e.into_inner()) = Some(std::time::Instant::now());
-    broadcast_to_role(WinRole::Move, || WinMsg::MoveChanged);
-}
-
-/// When the Move window last changed: Cancel comes where Continue and
-/// Move were, so a press of it a double-click's time after is the second
-/// click of a double-click on them, not a Cancel (Opus's design review,
-/// 2026-11-25).
-static MOVE_CHANGED_AT: Mutex<Option<std::time::Instant>> = Mutex::new(None);
-
-fn move_just_changed() -> bool {
-    MOVE_CHANGED_AT.lock().unwrap_or_else(|e| e.into_inner()).is_some_and(|at| at.elapsed() < std::time::Duration::from_millis(500))
+    use crate::moving::Stage;
+    crate::asks::move_changed();
+    crate::manage::changed();
+    if matches!(crate::moving::current().map(|m| m.stage), Some(Stage::Done { .. } | Stage::Failed { .. } | Stage::WentBack { .. })) && !crate::manage::shown(olo_rex_manage::Page::Move) {
+        olo_kit::app_menu::open_settings("rex/move");
+    }
 }
 
 /// An account moved from host `from` to host `to`: each window showing
@@ -749,16 +725,10 @@ fn begin_tweaks(hub: &Arc<RexHub>) {
     crate::server::for_tweaks(|| crate::server::open(hub, name, target));
 }
 
-/// The Move window, for the account on host `key` (the move under way
-/// shown, if there is one).
+/// The move of the account on host `key` (the move under way shown, if
+/// there is one): its window, in Preferences.
 fn open_move(hub: &Arc<RexHub>, key: &str) {
-    if crate::moving::current().is_none() {
-        if !far_host(hub, key) {
-            return;
-        }
-        crate::moving::begin(hub, key);
-    }
-    open_or_raise_panel(WinRole::Move);
+    crate::asks::open_move(hub, key);
 }
 
 /// Message sent through `olo_kit::proxy()` so `HubNotice::OpenHost` from a
@@ -806,49 +776,25 @@ fn open_host_with_tab(hub: &Arc<RexHub>, key: &str, tab: Option<&str>) {
     });
 }
 
-/// The Account window shows otherwise (another host, a step begun or
-/// ended, a line its installer wrote).
+/// The account's page shows otherwise (another host, a step begun or
+/// ended, a line its installer wrote): said over the manage socket.
 pub fn account_changed() {
-    broadcast_to_role(WinRole::Account, || WinMsg::AccountChanged);
+    crate::manage::changed();
 }
 
+/// A host's agent settings, compared, stand otherwise.
 pub fn carry_changed() {
-    broadcast_to_role(WinRole::Carry, || WinMsg::CarryChanged);
+    crate::manage::changed();
 }
 
 pub fn activity_changed() {
     broadcast_to_role(WinRole::Workspace, || WinMsg::ActivityChanged);
 }
 
-fn open_carry(hub: &Arc<RexHub>, key: &str) {
-    let name = hub.state.lock().unwrap_or_else(|e| e.into_inner()).hosts.get(key).filter(|h| !h.is_local).map(|h| h.label.clone());
-    let Some(name) = name else { return };
-    crate::carry::open(hub, key, &name);
-    open_or_raise_panel(WinRole::Carry);
-    carry_changed();
-}
-
-fn carry_title() -> String {
-    match crate::carry::current() {
-        Some(shown) => olo_kit::tr!("Agent Settings on “{}”", shown.name).into(),
-        None => olo_kit::words::tr("Agent Settings").into(),
-    }
-}
-
-/// Opens the Account window on the host `key`: its account made ready
-/// for work. (Not for this computer.)
+/// Opens the account of the host `key`, made ready for work: its window,
+/// in Preferences. (Not for this computer.)
 fn open_account(hub: &Arc<RexHub>, key: &str) {
-    let Some(name) = hub.state.lock().unwrap_or_else(|e| e.into_inner()).hosts.get(key).filter(|h| !h.is_local).map(|h| h.label.clone()) else { return };
-    crate::account::open(hub, key, &name);
-    open_or_raise_panel(WinRole::Account);
-    account_changed();
-}
-
-fn account_title() -> String {
-    match crate::account::current() {
-        Some(shown) => olo_kit::tr!("Account on “{}”", shown.name).into(),
-        None => olo_kit::words::tr("Account").into(),
-    }
+    crate::asks::open_account(hub, key);
 }
 
 /// Opens the host `key`'s Rex server, looked after as root: a window of
@@ -1109,17 +1055,16 @@ fn server_do(hub: &Arc<RexHub>, what: crate::server_panel::ServerDo) {
     }
 }
 
-/// A window of the app's own opened for the manage socket (Preferences'
-/// buttons for what isn't a page there yet), of the host `key` where it
-/// is of one. False where it is of a host the hub doesn't have, or of
-/// this computer's own server, which has none of them. (A host's own
-/// window and its Rex server's, which a pane from before 2026-12-02
-/// asks for by these words, are Preferences' own pages now: shown
-/// there.)
+/// A window of a host asked for by its name over the manage socket, of
+/// the host `key` where it is of one. False where it is of a host the
+/// hub doesn't have, or of this computer's own server, which has none of
+/// them. (They were the app's own windows, which a pane or an agent from
+/// before 2026-12-02 asks for by these words: each is Preferences' now,
+/// and shown there.)
 pub fn open_for_manage(hub: &Arc<RexHub>, window: olo_rex_manage::Window, key: Option<&str>) -> bool {
     use olo_rex_manage::Window;
     if window == Window::AddHost {
-        open_or_raise_panel(WinRole::AddHost);
+        olo_kit::app_menu::open_settings("rex/add-host");
         return true;
     }
     let Some(key) = key.filter(|key| far_host(hub, key)) else { return false };
@@ -1352,12 +1297,6 @@ pub fn open_or_raise_panel(role: WinRole) {
     let opts = match role {
         WinRole::Askpass => WindowOptions::alert("SSH Authentication", 460.0, 120.0),
         WinRole::RunApprove => WindowOptions::alert("Run Command", panels::RUN_APPROVE_WIDTH, 120.0),
-        WinRole::AddHost => WindowOptions::alert("Add Host", panels::ADD_HOST_WIDTH, 120.0),
-        WinRole::Move => WindowOptions::alert("Move Account", panels::MOVE_WIDTH, 120.0),
-        WinRole::Account => WindowOptions { fixed: true, ..WindowOptions::new(account_title(), crate::account_panel::ACCOUNT_WIDTH, 120.0).dialog() },
-        WinRole::Repos => WindowOptions { fixed: true, ..WindowOptions::new("Repositories", crate::repos::WIDTH, 120.0).dialog() },
-        WinRole::RepoEdit => WindowOptions::alert(if crate::repos::editing().is_some() { "Edit Repository" } else { "Add Repository" }, crate::repos::FORM_WIDTH, 120.0),
-        WinRole::Carry => WindowOptions { fixed: true, ..WindowOptions::new(carry_title(), crate::carry_panel::CARRY_WIDTH, 120.0).dialog() },
         WinRole::Rename => {
             let tab = app().renaming.as_ref().is_some_and(|r| r.window_id.is_some());
             WindowOptions::alert(if tab { "Rename Tab" } else { "Rename Session" }, widgets::ALERT_WIDTH, 120.0)
@@ -1433,42 +1372,17 @@ pub enum WinMsg {
     SelectHost(String),
     FindStep(bool),
     FindClose,
-    /// The Add Host window: Add and Connect (true), or Cancel.
-    AddHostDone(bool),
-    /// How Rex runs on the host being added, and whether to set it up.
-    AddHostMode(usize),
-    AddHostSetUp(bool),
-    /// The host being set up stands otherwise (`setup::current`).
-    SetupChanged,
-    /// The move under way stands otherwise.
-    MoveChanged,
     /// An account moved: the host it was on, the one it is on, its sessions
     /// there by their old ids.
     HostMoved(String, String, std::collections::HashMap<String, String>),
-    /// What the Move window asks of the move.
-    MoveDo(panels::MoveDo),
-    /// A busy bar's block moves on.
-    SetupTick,
-    SetupDo(panels::SetupDo),
-    SetupKey(usize),
     /// A host's page opened (its key), from one of its marks in the
     /// status bar: in Preferences, at what of Olo's is on it.
     HostOpen(String),
-    /// The Account window opened on a host (the skill's mark).
+    /// A host's account opened (the skill's mark): its window, in
+    /// Preferences.
     AccountOpen(String),
     /// A host's Token Pool window opened (its mark in the status bar).
     PoolOpen(String),
-    AccountChanged,
-    AccountDo(crate::account_panel::AccountDo),
-    ReposChosen,
-    ReposDo(crate::repos::ReposDo),
-    /// The repository form: done (true), or cancelled.
-    RepoEditDone(bool),
-    /// The Agent Settings conflict review window.
-    CarryChanged,
-    CarryChangesChosen,
-    CarryRemChosen,
-    CarryDo(crate::carry_panel::CarryDo),
     AskpassConfirm(bool),
     AskpassSubmit,
     RunApproveChoice(bool),
@@ -1726,29 +1640,6 @@ pub struct RexWindow {
     /// while it is still down (its repeats are swallowed).
     pub command_chord: Option<String>,
     pub find_field: Option<Child<TextField>>,
-    pub host_label_field: Option<Child<TextField>>,
-    pub host_addr_field: Option<Child<TextField>>,
-    /// Add Host: how Rex runs on the host, and whether to set it up.
-    add_mode: olo_rex_client::ServerMode,
-    add_set_up: bool,
-    /// While the host being set up is waited for (looked at, root
-    /// signed in), and in the Server window while its host is: the
-    /// timer that moves its busy bar, and where the bar is. None, and
-    /// nothing drawn, at any other time.
-    setup_tick: Option<olo_kit::TimerId>,
-    setup_phase: f32,
-    /// The Repositories window's list and its rows, and the form's
-    /// three fields (address, folder, set-up).
-    pub repos_list: widgets::ListModel,
-    pub repos_rows: Rc<Vec<crate::repos::RepoRow>>,
-    repo_fields: Option<[Child<TextField>; 3]>,
-    /// The Agent Settings batch review window's lists, rows, and preview scrollers.
-    pub carry_changes_list: widgets::ListModel,
-    pub carry_changes_rows: Rc<Vec<crate::carry_panel::ChangeRow>>,
-    pub carry_rem_list: widgets::ListModel,
-    pub carry_rem_rows: Rc<Vec<crate::carry_panel::RememberedRow>>,
-    carry_here_scroll: olo_kit::ScrollHandle,
-    carry_there_scroll: olo_kit::ScrollHandle,
     pub askpass_field: Option<Child<TextField>>,
     pub preedit: Option<String>,
     pub window_active: bool,
@@ -3127,21 +3018,6 @@ impl RexWindow {
             find_open: false,
             command_chord: None,
             find_field: Some(find_field),
-            host_label_field: None,
-            host_addr_field: None,
-            add_mode: Default::default(),
-            add_set_up: true,
-            setup_tick: None,
-            setup_phase: 0.0,
-            repos_list: widgets::ListModel::new(false),
-            repos_rows: Rc::default(),
-            repo_fields: None,
-            carry_changes_list: widgets::ListModel::new(true),
-            carry_changes_rows: Rc::default(),
-            carry_rem_list: widgets::ListModel::new(true),
-            carry_rem_rows: Rc::default(),
-            carry_here_scroll: olo_kit::ScrollHandle::new(),
-            carry_there_scroll: olo_kit::ScrollHandle::new(),
             askpass_field: None,
             preedit: None,
             window_active: cx.is_window_active(),
@@ -3153,59 +3029,7 @@ impl RexWindow {
 
     fn new_panel(id: WinId, role: WinRole, cx: &mut olo_kit::Cx<Self>) -> Self {
         let focus = FocusHandle::new();
-        let (host_label_field, host_addr_field, askpass_field) = match role {
-            WinRole::Move => {
-                // (A made-up move at a stage, for the window's pictures
-                // and its lint; in the demo only.)
-                if std::env::var("OLO_REX_DEMO").ok().as_deref() == Some("1")
-                    && let Ok(stage) = std::env::var("OLO_REX_DEMO_MOVE")
-                {
-                    let stage = stage.strip_prefix('@').map_or(stage.clone(), |file| std::fs::read_to_string(file).unwrap_or_default().trim().to_owned());
-                    if crate::moving::show_demo(&stage) {
-                        cx.send(WinMsg::MoveChanged);
-                    }
-                }
-                (None, None, None)
-            }
-            WinRole::AddHost => {
-                // (Each with the name agents know it by. The address
-                // first: it is what a host must have, and what is typed.)
-                // (A made-up host at a stage of being set up, for the
-                // window's pictures and its lint; in the demo only.)
-                if std::env::var("OLO_REX_DEMO").ok().as_deref() == Some("1")
-                    && let Ok(stage) = std::env::var("OLO_REX_DEMO_SETUP")
-                {
-                    // (`@FILE`: the stage named in that file, read each
-                    // time the window opens: one run pictures them all.)
-                    let stage = stage.strip_prefix('@').map_or(stage.clone(), |file| std::fs::read_to_string(file).unwrap_or_default().trim().to_owned());
-                    // (Told as a real one is: a stage that waits moves its bar.)
-                    if crate::setup::show_demo(&stage) {
-                        cx.send(WinMsg::SetupChanged);
-                    }
-                }
-                let af = widgets::text_field(cx, |f| f.name("Address").hint("ssh://you@host or host.ts.net"));
-                let lf = widgets::text_field(cx, |f| f.name("Name"));
-                af.focus(cx);
-                cx.subscribe(&af, |w: &mut Self, e: &TextFieldEvent, cx| match e {
-                    TextFieldEvent::Entered => w.submit_add_host(cx),
-                    TextFieldEvent::Changed => {
-                        // (The name it will go by with none given, shown
-                        // in the empty Name field as the address is typed.)
-                        let address = w.host_addr_field.as_ref().map(|f| f.read(cx).text().to_owned()).unwrap_or_default();
-                        if let Some(name) = &w.host_label_field {
-                            name.update(cx, |f, cx| f.set_hint(crate::hub::host_name_from(&address), cx));
-                        }
-                        cx.invalidate();
-                    }
-                    _ => {}
-                });
-                cx.subscribe(&lf, |w: &mut Self, e: &TextFieldEvent, cx| {
-                    if matches!(e, TextFieldEvent::Entered) {
-                        w.submit_add_host(cx);
-                    }
-                });
-                (Some(lf), Some(af), None)
-            }
+        let askpass_field = match role {
             WinRole::Rename => {
                 let (was, hint) = app().renaming.as_ref().map(|r| (r.was.clone(), r.hint())).unwrap_or_default();
                 let f = widgets::text_field(cx, |f| f.name("Name").with_text(was).hint(hint));
@@ -3217,7 +3041,7 @@ impl RexWindow {
                     TextFieldEvent::Changed => cx.invalidate(),
                     _ => {}
                 });
-                (None, None, Some(f))
+                Some(f)
             }
             WinRole::Askpass => {
                 let is_secret = the_askpass().current_request().is_some_and(|r| matches!(r, AskpassRequest::Secret { echo: false, .. }));
@@ -3228,62 +3052,13 @@ impl RexWindow {
                         w.submit_askpass(cx);
                     }
                 });
-                (None, None, Some(f))
+                Some(f)
             }
             _ => {
                 focus.focus(cx);
-                (None, None, None)
+                None
             }
         };
-        let repos_list = widgets::ListModel::new(false);
-        if role == WinRole::Repos {
-            repos_list.focus(cx);
-        }
-        let carry_changes_list = widgets::ListModel::new(true);
-        let carry_rem_list = widgets::ListModel::new(true);
-        if role == WinRole::Carry {
-            if crate::carry::current().is_some_and(|s| s.tab == 1) {
-                carry_rem_list.focus(cx);
-            } else {
-                carry_changes_list.focus(cx);
-            }
-        }
-        let repo_fields = (role == WinRole::RepoEdit).then(|| {
-            let was = crate::repos::editing().and_then(|i| the_hub().state.lock().unwrap_or_else(|e| e.into_inner()).repos.get(i).cloned()).unwrap_or_default();
-            let address = widgets::text_field(cx, |f| f.name("Address").hint("git@github.com:you/project.git").with_text(was.url.clone()));
-            // (The folder as the list writes it, "~/…"; each hint what
-            // an empty field comes to: where it goes by its name, and
-            // no command.)
-            let place = |repo: &olo_rex_client::repos::Repo| format!("~/{}", repo.place());
-            let folder = widgets::text_field(cx, |f| {
-                f.name("Folder")
-                    .hint(if was.url.is_empty() { "~/src/project".to_owned() } else { place(&olo_rex_client::repos::Repo { folder: String::new(), ..was.clone() }) })
-                    .with_text(if was.folder.is_empty() { String::new() } else { place(&was) })
-            });
-            let setup = widgets::text_field(cx, |f| f.name("Set up with").hint("Nothing").with_text(was.setup.clone()));
-            address.focus(cx);
-            for field in [&address, &folder, &setup] {
-                cx.subscribe(field, |w: &mut Self, e: &TextFieldEvent, cx| match e {
-                    TextFieldEvent::Entered => cx.send(WinMsg::RepoEditDone(true)),
-                    TextFieldEvent::Changed => {
-                        // (The folder an empty field comes to, as its hint.)
-                        if let Some(fields) = &w.repo_fields {
-                            let typed = crate::repos::typed(cx, fields);
-                            let place = if typed.url.is_empty() || typed.wrong().is_some() {
-                                "~/src/project".to_owned()
-                            } else {
-                                format!("~/{}", olo_rex_client::repos::Repo { folder: String::new(), ..typed }.place())
-                            };
-                            fields[1].update(cx, |f, cx| f.set_hint(place, cx));
-                        }
-                        cx.invalidate();
-                    }
-                    _ => {}
-                });
-            }
-            [address, folder, setup]
-        });
-
         Self {
             id,
             role,
@@ -3323,21 +3098,6 @@ impl RexWindow {
             find_open: false,
             command_chord: None,
             find_field: None,
-            host_label_field,
-            host_addr_field,
-            add_mode: Default::default(),
-            add_set_up: true,
-            setup_tick: None,
-            setup_phase: 0.0,
-            repos_list,
-            repos_rows: Rc::default(),
-            repo_fields,
-            carry_changes_list,
-            carry_changes_rows: Rc::default(),
-            carry_rem_list,
-            carry_rem_rows: Rc::default(),
-            carry_here_scroll: olo_kit::ScrollHandle::new(),
-            carry_there_scroll: olo_kit::ScrollHandle::new(),
             askpass_field,
             preedit: None,
             window_active: cx.is_window_active(),
@@ -3703,45 +3463,6 @@ impl RexWindow {
         cx.invalidate();
     }
 
-    /// The person's repositories but the one the form is changing: what
-    /// a folder typed there mustn't be another's.
-    fn repo_others(&self) -> Vec<olo_rex_client::repos::Repo> {
-        let repos = the_hub().state.lock().unwrap_or_else(|e| e.into_inner()).repos.clone();
-        let editing = crate::repos::editing();
-        repos.into_iter().enumerate().filter(|(i, _)| Some(*i) != editing).map(|(_, repo)| repo).collect()
-    }
-
-    /// The Add Host window's host, given: added (to Preferences ▸ Rex's
-    /// hosts, as every host is) and connected to; it goes by the host in
-    /// its address where it was given no name. Nothing without an address.
-    /// What the address typed into Add Host is.
-    fn add_host_address(&self, cx: &olo_kit::Cx<Self>) -> crate::setup::Address {
-        crate::setup::address(self.host_addr_field.as_ref().map(|f| f.read(cx).text().to_owned()).unwrap_or_default().as_str())
-    }
-
-    /// Adds the host typed: one reached over SSH is set up first, if
-    /// that is wanted (the window stays, and shows how it goes), and
-    /// added at the address its kind of server is reached at.
-    fn submit_add_host(&mut self, cx: &mut olo_kit::Cx<Self>) {
-        use crate::setup::Address;
-        let typed = |f: &Option<Child<TextField>>| f.as_ref().map(|f| f.read(cx).text().trim().to_owned()).unwrap_or_default();
-        let (name, address) = (typed(&self.host_label_field), typed(&self.host_addr_field));
-        let name = if name.is_empty() { crate::hub::host_name_from(&address) } else { name };
-        let hub = the_hub().clone();
-        let endpoint = match crate::setup::address(&address) {
-            Address::Empty | Address::Unfit(_) => return,
-            Address::Other => address,
-            Address::Ssh(target) if self.add_set_up => {
-                crate::setup::begin(&hub, name, target, self.add_mode);
-                cx.invalidate();
-                return;
-            }
-            Address::Ssh(target) => olo_rex_client::provision::address(self.add_mode, &target),
-        };
-        hub.add_and_connect_host(format!("host-{}", uuid::Uuid::new_v4().simple()), name, endpoint, true);
-        cx.request_close();
-    }
-
     /// Asks for a session's new name.
     fn rename_session(&self, host_key: &str, session_id: &str) {
         let label = {
@@ -3951,7 +3672,7 @@ impl RexWindow {
             // its command, a key of the person's or an agent, gets that.)
             "agent.settings" => olo_kit::app_menu::open_settings("rex/Agents"),
             "app.hosts" => olo_kit::app_menu::open_settings("rex/hosts"),
-            "app.add_host" => open_or_raise_panel(WinRole::AddHost),
+            "app.add_host" => olo_kit::app_menu::open_settings("rex/add-host"),
             "host.manage" => open_host(&hub, &self.active_host),
             "host.move" => open_move(&hub, &self.active_host),
             c if c.starts_with("host.move:") => open_move(&hub, c.trim_start_matches("host.move:")),
@@ -3983,8 +3704,8 @@ impl RexWindow {
             // on the window's `carry-diff` node; `host.carry.choose:KEY:{JSON}` sets
             // choices; `host.carry.apply:KEY` or `host.carry.apply:KEY:{JSON}` applies;
             // `host.carry.forget:KEY` or `host.carry.forget:KEY:ITEM_ID` forgets.)
-            "host.carry" => open_carry(&hub, &self.active_host),
-            c if c.starts_with("host.carry:") => open_carry(&hub, c.trim_start_matches("host.carry:")),
+            "host.carry" => crate::asks::open_carry(&hub, &self.active_host),
+            c if c.starts_with("host.carry:") => crate::asks::open_carry(&hub, c.trim_start_matches("host.carry:")),
             c if c.starts_with("host.carry.choose:") => {
                 let rest = c.trim_start_matches("host.carry.choose:");
                 if let Some((key, json)) = rest.split_once(':')
@@ -4025,17 +3746,14 @@ impl RexWindow {
                     hub.set_sessions_window(olo_rex_client::sessions::Window::of_days(days));
                 }
             }
-            // (The person's repositories: their window, and the form
-            // for a new one or for the one at a place in the list.)
-            "host.repos" => open_or_raise_panel(WinRole::Repos),
-            "host.repos.add" => {
-                crate::repos::edit(None);
-                open_or_raise_panel(WinRole::RepoEdit);
-            }
+            // (The person's repositories: their window in Preferences,
+            // and its form for a new one or for the one at a place in
+            // the list.)
+            "host.repos" => olo_kit::app_menu::open_settings("rex/repos"),
+            "host.repos.add" => olo_kit::app_menu::open_settings("rex/repos:add"),
             c if c.starts_with("host.repos.edit:") => {
                 if let Ok(i) = c.trim_start_matches("host.repos.edit:").parse::<usize>() {
-                    crate::repos::edit(Some(i));
-                    open_or_raise_panel(WinRole::RepoEdit);
+                    olo_kit::app_menu::open_settings(&format!("rex/repos:edit:{i}"));
                 }
             }
             c if c.starts_with("host.ready:") => {
@@ -7001,177 +6719,7 @@ impl RexWindow {
     }
 
     fn render_secondary_panel(&mut self, cx: &mut olo_kit::Cx<Self>) -> Element {
-        let hub = the_hub().clone();
         match self.role {
-            WinRole::Repos => {
-                // (How each stands is said of the Account window's host.)
-                let (repos, stands) = {
-                    let st = hub.state.lock().unwrap_or_else(|e| e.into_inner());
-                    (st.repos.clone(), crate::account::current().and_then(|shown| st.host_stands(&shown.key)))
-                };
-                let shown = crate::account::current().unwrap_or_default();
-                let reached = stands.as_ref().filter(|h| h.conn == HostConnState::Connected && h.ssh);
-                let cloning = shown.doing(crate::account::Item::Repos).map(|doing| crate::repos::Cloning(doing.of.clone()));
-                // (What a run couldn't clone: which, and what the host said.)
-                let why = shown.failed(crate::account::Item::Repos);
-                let failed = shown.failed_repo.as_deref().zip(why);
-                self.repos_rows = Rc::new(crate::repos::rows(&repos, stands.as_ref(), cloning.as_ref(), failed));
-                let failed_line = why.map(|why| match &shown.failed_repo {
-                    Some(name) => olo_kit::tr!("{} couldn’t be cloned: {}", name, why).to_string(),
-                    None => why.to_owned(),
-                });
-                let chosen = self.repos_list.state().single().filter(|i| *i < self.repos_rows.len());
-                let left: Vec<olo_rex_client::repos::There> = reached
-                    .filter(|h| crate::account_panel::left(h, &shown).contains(&crate::account::Item::Repos))
-                    .and_then(|h| h.repos_there.clone())
-                    .map_or(Vec::new(), |there| there.into_iter().filter(|t| t.to_do()).collect());
-                let (to_clone, set_up_only) = (left.len(), !left.is_empty() && left.iter().all(|t| matches!(t, olo_rex_client::repos::There::Cloned { .. })));
-                let (rows, list) = (self.repos_rows.clone(), self.repos_list.clone());
-                div().w_full().child(crate::repos::render_panel(
-                    cx,
-                    &list,
-                    &rows,
-                    chosen,
-                    reached.map(|h| h.name.as_str()),
-                    to_clone,
-                    set_up_only,
-                    failed_line,
-                    cx.msg_with(|_: &()| WinMsg::ReposChosen),
-                    cx.msg_with(|what: &crate::repos::ReposDo| WinMsg::ReposDo(what.clone())),
-                ))
-            }
-            WinRole::RepoEdit => {
-                let Some(fields) = &self.repo_fields else {
-                    return div();
-                };
-                let others = self.repo_others();
-                div()
-                    .w_full()
-                    .on_key_down(cx.listener(|_, e: &KeyDownEvent, cx| {
-                        if e.keystroke.key == "escape" {
-                            cx.stop_propagation();
-                            cx.send(WinMsg::RepoEditDone(false));
-                        }
-                    }))
-                    .child(crate::repos::render_form(cx, fields, &others, crate::repos::editing().is_none(), cx.msg_with(|done: &bool| WinMsg::RepoEditDone(*done))))
-            }
-            WinRole::Account => {
-                let Some(shown) = crate::account::current() else {
-                    return div();
-                };
-                let Some(stands) = hub.state.lock().unwrap_or_else(|e| e.into_inner()).host_stands(&shown.key) else {
-                    return div();
-                };
-                div().w_full().child(crate::account_panel::render_account_panel(&stands, &shown, cx.msg_with(|what: &crate::account_panel::AccountDo| WinMsg::AccountDo(what.clone()))))
-            }
-            WinRole::Carry => {
-                let Some(shown) = crate::carry::current() else {
-                    return div();
-                };
-                self.carry_changes_rows = Rc::new(crate::carry_panel::change_rows(&shown));
-                self.carry_rem_rows = Rc::new(crate::carry_panel::remembered_rows(&shown));
-                if let Some(demo_sel) = crate::carry::take_demo_selection() {
-                    if shown.tab == 0 {
-                        let len = self.carry_changes_rows.len();
-                        let mut st = self.carry_changes_list.state_mut();
-                        st.selected = demo_sel.into_iter().filter(|&i| i < len).collect();
-                        st.anchor = st.selected.iter().next().copied();
-                        st.cursor = st.selected.iter().next().copied();
-                    } else {
-                        let len = self.carry_rem_rows.len();
-                        let mut st = self.carry_rem_list.state_mut();
-                        st.selected = demo_sel.into_iter().filter(|&i| i < len).collect();
-                        st.anchor = st.selected.iter().next().copied();
-                        st.cursor = st.selected.iter().next().copied();
-                    }
-                }
-                {
-                    let len = self.carry_changes_rows.len();
-                    let mut st = self.carry_changes_list.state_mut();
-                    st.selected.retain(|&i| i < len);
-                    if st.selected.is_empty() && len > 0 {
-                        st.select(0);
-                    }
-                }
-                {
-                    let len = self.carry_rem_rows.len();
-                    let mut st = self.carry_rem_list.state_mut();
-                    st.selected.retain(|&i| i < len);
-                }
-                let changes_list = self.carry_changes_list.clone();
-                let changes_rows = self.carry_changes_rows.clone();
-                let rem_list = self.carry_rem_list.clone();
-                let rem_rows = self.carry_rem_rows.clone();
-                let here_scroll = self.carry_here_scroll.clone();
-                let there_scroll = self.carry_there_scroll.clone();
-                div()
-                    .w_full()
-                    .on_key_down(cx.listener(|_, e: &KeyDownEvent, cx| {
-                        if e.keystroke.key == "escape" && !crate::carry::current().is_some_and(|s| s.applying) {
-                            cx.stop_propagation();
-                            cx.request_close();
-                        }
-                    }))
-                    .child(crate::carry_panel::render_carry_panel(
-                        cx,
-                        &shown,
-                        &changes_list,
-                        &changes_rows,
-                        &rem_list,
-                        &rem_rows,
-                        &here_scroll,
-                        &there_scroll,
-                        cx.msg_with(|_: &()| WinMsg::CarryChangesChosen),
-                        cx.msg_with(|_: &()| WinMsg::CarryRemChosen),
-                        cx.msg_with(|what: &crate::carry_panel::CarryDo| WinMsg::CarryDo(what.clone())),
-                    ))
-            }
-            WinRole::Move => {
-                let Some(mv) = crate::moving::current() else {
-                    return div();
-                };
-                div().w_full().flex_1().flex().flex_col().child(panels::render_move_panel(&mv, self.setup_phase, cx.msg_with(|what: &panels::MoveDo| WinMsg::MoveDo(what.clone()))))
-            }
-            WinRole::AddHost => {
-                let (Some(name), Some(address)) = (&self.host_label_field, &self.host_addr_field) else {
-                    return div();
-                };
-                // (It fills its window: an alert shorter than the window's
-                // least height has its stripe to the window's foot, not
-                // to its own.)
-                div()
-                    .w_full()
-                    .flex_1()
-                    .flex()
-                    .flex_col()
-                    .on_key_down(cx.listener(|_, e: &KeyDownEvent, cx| {
-                        if e.keystroke.key == "escape" {
-                            cx.stop_propagation();
-                            // (A step being carried out isn't left by a key.)
-                            match crate::setup::current().map(|s| s.stage) {
-                                Some(crate::setup::Stage::Working { .. }) => {}
-                                Some(_) => cx.send(WinMsg::SetupDo(panels::SetupDo::Back)),
-                                None => cx.send(WinMsg::AddHostDone(false)),
-                            }
-                        }
-                    }))
-                    .child(div().w_full().flex_1().flex().flex_row().child(match crate::setup::current() {
-                        Some(setup) => {
-                            panels::render_setup_panel(&setup, self.setup_phase, cx.msg_with(|what: &panels::SetupDo| WinMsg::SetupDo(*what)), cx.msg_with(|i: &usize| WinMsg::SetupKey(*i)))
-                        }
-                        None => panels::render_add_host_panel(
-                            cx,
-                            name,
-                            address,
-                            &self.add_host_address(cx),
-                            self.add_mode,
-                            self.add_set_up,
-                            cx.msg_with(|i: &usize| WinMsg::AddHostMode(*i)),
-                            cx.msg_with(|on: &bool| WinMsg::AddHostSetUp(*on)),
-                            cx.msg_with(|add: &bool| WinMsg::AddHostDone(*add)),
-                        ),
-                    }))
-            }
             WinRole::Askpass => {
                 let req = the_askpass().current_request();
                 match req {
@@ -7828,102 +7376,6 @@ impl View for RexWindow {
                 self.focus.focus(cx);
                 cx.invalidate();
             }
-            WinMsg::AddHostDone(true) => self.submit_add_host(cx),
-            WinMsg::AddHostDone(false) => cx.request_close(),
-            WinMsg::AddHostMode(i) => {
-                self.add_mode = olo_rex_client::ServerMode::ALL.get(i).copied().unwrap_or_default();
-                cx.invalidate();
-            }
-            WinMsg::AddHostSetUp(on) => {
-                self.add_set_up = on;
-                cx.invalidate();
-            }
-            WinMsg::SetupChanged => {
-                let stage = crate::setup::current().map(|s| s.stage);
-                // A busy bar moves while the host is waited for, and
-                // only then: a timer begun with the wait and ended with
-                // it (ten times a second: a block's step along its bar).
-                let waited_for = matches!(stage, Some(crate::setup::Stage::Looking | crate::setup::Stage::Root { .. }));
-                match (waited_for, self.setup_tick) {
-                    (true, None) => {
-                        self.setup_phase = 0.0;
-                        self.setup_tick = Some(cx.every(std::time::Duration::from_millis(100), || WinMsg::SetupTick));
-                    }
-                    (false, Some(timer)) => {
-                        cx.cancel(timer);
-                        self.setup_tick = None;
-                    }
-                    _ => {}
-                }
-                // (Set up and added: the window has done what it was for.)
-                if stage == Some(crate::setup::Stage::Done) {
-                    crate::setup::back();
-                    cx.request_close();
-                } else {
-                    cx.invalidate();
-                }
-            }
-            WinMsg::MoveChanged => {
-                let stage = crate::moving::current().map(|m| m.stage);
-                // (Its busy bar moves while both hosts are looked at, and
-                // only then: Add Host's timer, the same way.)
-                // (Only while nothing measured is shown: a copy's bar moves
-                // by its own status, twice a second, for hours.)
-                let waited_for = match &stage {
-                    Some(crate::moving::Stage::Looking { .. } | crate::moving::Stage::GoingBack) => true,
-                    Some(crate::moving::Stage::Copying { status }) => status["total_bytes"].as_u64().unwrap_or(0) == 0,
-                    _ => false,
-                };
-                match (waited_for, self.setup_tick) {
-                    (true, None) => {
-                        self.setup_phase = 0.0;
-                        self.setup_tick = Some(cx.every(std::time::Duration::from_millis(100), || WinMsg::SetupTick));
-                    }
-                    (false, Some(timer)) => {
-                        cx.cancel(timer);
-                        self.setup_tick = None;
-                    }
-                    _ => {}
-                }
-                if stage.is_none() && self.role == WinRole::Move {
-                    cx.close_window();
-                    return;
-                }
-                cx.invalidate();
-            }
-            WinMsg::MoveDo(what) => {
-                let hub = the_hub().clone();
-                match what {
-                    panels::MoveDo::Pick(i) => crate::moving::pick(i),
-                    panels::MoveDo::Choose => {
-                        let chosen = match crate::moving::current().map(|m| m.stage) {
-                            Some(crate::moving::Stage::Choosing { chosen, .. }) => chosen,
-                            _ => 0,
-                        };
-                        crate::moving::choose(&hub, chosen);
-                    }
-                    panels::MoveDo::VarTmp(on) => crate::moving::choose_option(Some(on), None),
-                    panels::MoveDo::Cache(on) => crate::moving::choose_option(None, Some(on)),
-                    panels::MoveDo::Go => crate::moving::go(&hub),
-                    panels::MoveDo::GoBack => crate::moving::go_back(&hub),
-                    // (No other host to move to: Add Host, this window's
-                    // move given up.)
-                    panels::MoveDo::AddHost => {
-                        crate::moving::cancel(&hub);
-                        open_or_raise_panel(WinRole::AddHost);
-                    }
-                    // (Refused: the move given up, begun again for another
-                    // host; nothing was changed on either.)
-                    panels::MoveDo::Rechoose => {
-                        if let Some(source) = crate::moving::current().map(|m| m.source) {
-                            crate::moving::cancel(&hub);
-                            crate::moving::begin(&hub, &source);
-                        }
-                    }
-                    panels::MoveDo::Cancel if move_just_changed() => {}
-                    panels::MoveDo::Cancel | panels::MoveDo::Close => crate::moving::cancel(&hub),
-                }
-            }
             WinMsg::HostMoved(from, to, sessions) => {
                 if self.active_host == from {
                     self.active_session = self.active_session.as_ref().and_then(|s| sessions.get(s).cloned()).or_else(|| sessions.values().next().cloned());
@@ -7931,156 +7383,11 @@ impl View for RexWindow {
                     cx.invalidate();
                 }
             }
-            WinMsg::SetupTick => {
-                // (A turn there and back in two seconds.)
-                self.setup_phase += 0.05;
-                cx.invalidate();
-            }
-            WinMsg::SetupDo(what) => {
-                let hub = the_hub().clone();
-                match what {
-                    panels::SetupDo::Back => crate::setup::back(),
-                    panels::SetupDo::Go => crate::setup::go(&hub),
-                    panels::SetupDo::Again => crate::setup::again(&hub),
-                    panels::SetupDo::Stop => crate::setup::stop(),
-                    // (As DiskBackup opens it: the app that runs takes the launch, and comes to the front.)
-                    panels::SetupDo::OpenPasswords => {
-                        let _ = olo_xdg::spawn_detached("olo-passwords");
-                    }
-                }
-            }
-            WinMsg::SetupKey(i) => crate::setup::choose_key(i),
             // (A mark of the typing helper or of Olo's bridge: where
             // Olo's integration on the host shows.)
             WinMsg::HostOpen(key) => open_host_with_tab(the_hub(), &key, Some("olo")),
             WinMsg::AccountOpen(key) => open_account(the_hub(), &key),
             WinMsg::PoolOpen(key) => crate::pool::open(the_hub(), &key),
-            WinMsg::AccountChanged => {
-                if self.role == WinRole::Account {
-                    cx.set_window_title(account_title());
-                }
-                cx.invalidate();
-            }
-            WinMsg::AccountDo(what) => {
-                use crate::account_panel::AccountDo;
-                let hub = the_hub().clone();
-                match what {
-                    AccountDo::Run(items) => crate::account::run(&hub, &items),
-                    AccountDo::RemoveSkill => crate::account::remove_skill(&hub),
-                    AccountDo::Stop => crate::account::stop(&hub),
-                    AccountDo::Check => crate::account::check(&hub),
-                    AccountDo::Repos => open_or_raise_panel(WinRole::Repos),
-                    AccountDo::Carry => {
-                        if let Some(shown) = crate::account::current() {
-                            open_carry(&hub, &shown.key);
-                        }
-                    }
-                    AccountDo::Window(window) => hub.set_sessions_window(window),
-                    AccountDo::Host => {
-                        if let Some(shown) = crate::account::current() {
-                            open_host(&hub, &shown.key);
-                        }
-                    }
-                    AccountDo::Connect => {
-                        if let Some(shown) = crate::account::current() {
-                            hub.connect_host(&shown.key);
-                        }
-                    }
-                }
-            }
-            WinMsg::ReposChosen => cx.invalidate(),
-            WinMsg::ReposDo(what) => {
-                use crate::repos::ReposDo;
-                let hub = the_hub().clone();
-                match what {
-                    ReposDo::Add => {
-                        crate::repos::edit(None);
-                        open_or_raise_panel(WinRole::RepoEdit);
-                    }
-                    ReposDo::Edit(i) => {
-                        crate::repos::edit(Some(i));
-                        open_or_raise_panel(WinRole::RepoEdit);
-                    }
-                    ReposDo::Remove(i) => {
-                        let mut repos = hub.state.lock().unwrap_or_else(|e| e.into_inner()).repos.clone();
-                        if i < repos.len() {
-                            repos.remove(i);
-                            hub.set_repos(repos);
-                            crate::account::check(&hub);
-                        }
-                    }
-                    ReposDo::Clone => crate::account::run(&hub, &[crate::account::Item::Repos]),
-                }
-                cx.invalidate();
-            }
-            WinMsg::RepoEditDone(false) => cx.request_close(),
-            WinMsg::RepoEditDone(true) => {
-                // (Kept, in its place or at the list's end, where
-                // nothing is wrong with it; the host asked again how
-                // they stand.)
-                let others = self.repo_others();
-                let Some(repo) = self.repo_fields.as_ref().map(|fields| crate::repos::typed(cx, fields)).filter(|repo| crate::repos::wrong(repo, &others).is_none()) else { return };
-                let hub = the_hub().clone();
-                let mut repos = hub.state.lock().unwrap_or_else(|e| e.into_inner()).repos.clone();
-                match crate::repos::editing().filter(|i| *i < repos.len()) {
-                    Some(i) => repos[i] = repo,
-                    None => repos.push(repo),
-                }
-                hub.set_repos(repos);
-                crate::account::check(&hub);
-                cx.request_close();
-            }
-            WinMsg::CarryChanged => {
-                if self.role == WinRole::Carry {
-                    cx.set_window_title(carry_title());
-                }
-                cx.invalidate();
-            }
-            WinMsg::CarryChangesChosen => {
-                self.carry_here_scroll.set_offset(cx, point(px(0.0), px(0.0)));
-                self.carry_there_scroll.set_offset(cx, point(px(0.0), px(0.0)));
-                cx.invalidate();
-            }
-            WinMsg::CarryRemChosen => cx.invalidate(),
-            WinMsg::CarryDo(what) => {
-                use crate::carry_panel::CarryDo;
-                let hub = the_hub().clone();
-                match what {
-                    CarryDo::Tab(i) => {
-                        crate::carry::set_tab(i);
-                        if i == 0 {
-                            self.carry_changes_list.focus(cx);
-                        } else {
-                            self.carry_rem_list.focus(cx);
-                        }
-                    }
-                    CarryDo::Check => crate::carry::check(&hub),
-                    CarryDo::SelectAll => {
-                        let len = self.carry_changes_rows.len();
-                        self.carry_changes_list.state_mut().select_all(len);
-                        self.carry_changes_list.focus(cx);
-                        cx.invalidate();
-                    }
-                    CarryDo::SetChoice(choice) => {
-                        let ids: Vec<String> = self.carry_changes_list.state().selected.iter().filter_map(|&i| self.carry_changes_rows.get(i).map(|r| r.id.clone())).collect();
-                        crate::carry::set_choices_for(&ids, choice);
-                    }
-                    CarryDo::SetRemember(remember) => {
-                        let ids: Vec<String> = self.carry_changes_list.state().selected.iter().filter_map(|&i| self.carry_changes_rows.get(i).map(|r| r.id.clone())).collect();
-                        crate::carry::set_remember_for(&ids, remember);
-                    }
-                    CarryDo::SetPreviewResult(result) => crate::carry::set_preview_result(result),
-                    CarryDo::Apply => crate::carry::apply(&hub),
-                    CarryDo::Close => cx.request_close(),
-                    CarryDo::ForgetSelected => {
-                        let ids: Vec<String> = self.carry_rem_list.state().selected.iter().filter_map(|&i| self.carry_rem_rows.get(i).map(|r| r.id.clone())).collect();
-                        if !ids.is_empty() {
-                            crate::carry::forget(&hub, None, Some(&ids));
-                        }
-                    }
-                    CarryDo::ForgetAll => crate::carry::forget(&hub, None, None),
-                }
-            }
             WinMsg::AskpassConfirm(ok) => {
                 let is_secret = matches!(the_askpass().current_request(), Some(AskpassRequest::Secret { .. }));
                 if is_secret {
@@ -8543,20 +7850,6 @@ impl View for RexWindow {
 
 impl Drop for RexWindow {
     fn drop(&mut self) {
-        if self.role == WinRole::AddHost {
-            crate::setup::back();
-        }
-        // (A move that hasn't stopped the old host ends with its window;
-        // one copying or switching goes on, and opens it again to show.)
-        if self.role == WinRole::Move && !matches!(crate::moving::current().map(|m| m.stage), Some(crate::moving::Stage::Copying { .. } | crate::moving::Stage::Switching { .. })) {
-            crate::moving::cancel(the_hub());
-        }
-        if self.role == WinRole::Account {
-            crate::account::close();
-        }
-        if self.role == WinRole::Carry {
-            crate::carry::close();
-        }
         if self.role == WinRole::RunApprove {
             // Closing the alert window denies the pending command.
             the_run_approvals().clone().deny_front();

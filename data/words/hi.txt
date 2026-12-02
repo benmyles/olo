@@ -402,6 +402,9 @@ A frame dropped in the last minute
 A host isn’t reached over SSH.
 होस्ट तक SSH से पहुँच नहीं है।
 
+A host needs an address.
+होस्ट के लिए पता आवश्यक है।
+
 A key with no name
 बिना नाम की कुंजी
 
@@ -845,6 +848,9 @@ Agent Screens
 Agent Settings
 एजेंट सेटिंग्स
 
+Agent Settings on “{}”
+“{}” पर एजेंट सेटिंग्स
+
 Agent Settings…
 एजेंट सेटिंग्स…
 
@@ -1138,6 +1144,9 @@ Always on Top
 
 An account can answer again.
 एक खाता फिर से जवाब दे सकता है।
+
+An account is moved from a host reached over SSH, with another such host connected to move it to.
+खाता SSH से जुड़े एक होस्ट से किसी अन्य ऐसे ही जुड़े हुए होस्ट पर ले जाया जाता है।
 
 An administrator’s password is needed.
 प्रशासक का पासवर्ड चाहिए।
@@ -3070,6 +3079,9 @@ Couldn't save: {}
 Couldn't search for devices.
 डिवाइस खोजे नहीं जा सके।
 
+Couldn’t add the host
+होस्ट जोड़ा नहीं जा सका
+
 Couldn’t archive it. {}
 संग्रहित नहीं कर सके। {}
 
@@ -3136,6 +3148,9 @@ Couldn’t keep the key in the login keyring: {}
 Couldn’t keep the key: {}
 कुंजी नहीं रख सके: {}
 
+Couldn’t keep the repositories
+रिपॉज़िटरी सहेजी नहीं जा सकीं
+
 Couldn’t list its items. {}
 आइटम की सूची नहीं बना सके। {}
 
@@ -3150,6 +3165,9 @@ Couldn’t make the key: {}
 
 Couldn’t make this vault in 1Password, so its items weren’t sent either. {}
 1Password में यह तिजोरी नहीं बना सके, इसलिए इसके आइटम भी नहीं भेजे गए। {}
+
+Couldn’t move that account
+यह खाता स्थानांतरित नहीं किया जा सका
 
 Couldn’t open that
 उसे खोला नहीं जा सका
@@ -8519,8 +8537,23 @@ Olo Rex Client में इस होस्ट के लिए ऐसी क�
 Olo Rex Client isn’t running
 Olo Rex Client चल नहीं रहा है
 
+Olo Rex Client isn’t running. It adds the host, sets it up and connects to it: open it, then add the host here.
+Olo Rex Client चल नहीं रहा है। होस्ट जोड़ने, सेट अप करने और उससे जुड़ने का काम वही करता है: उसे खोलें, फिर यहाँ होस्ट जोड़ें।
+
+Olo Rex Client isn’t running. It asks the host how its account stands: open it, and this fills in.
+Olo Rex Client चल नहीं रहा है। होस्ट से उसके खाते की स्थिति वही पूछता है: उसे खोलें, और यह अपने आप भर जाएगा।
+
+Olo Rex Client isn’t running. It compares the host’s agent settings with this computer’s: open it, and this fills in.
+Olo Rex Client चल नहीं रहा है। होस्ट की एजेंट सेटिंग्स की तुलना इस कंप्यूटर से वही करता है: उसे खोलें, और यह अपने आप भर जाएगा।
+
+Olo Rex Client isn’t running. It keeps your repositories and clones them on a host: open it, and this fills in.
+Olo Rex Client चल नहीं रहा है। आपकी रिपॉज़िटरी सहेजने और होस्ट पर क्लोन करने का काम वही करता है: उसे खोलें, और यह अपने आप भर जाएगा।
+
 Olo Rex Client isn’t running. It looks after the host’s Rex server: open it, then open this again.
 Olo Rex Client चल नहीं रहा है। होस्ट के Rex सर्वर की देखभाल वही करता है: उसे खोलें, फिर यह विंडो दोबारा खोलें।
+
+Olo Rex Client isn’t running. It moves the account: open it, then begin the move again.
+Olo Rex Client चल नहीं रहा है। खाता स्थानांतरित करने का काम वही करता है: उसे खोलें, फिर स्थानांतरण दोबारा शुरू करें।
 
 Olo Rex Client knows no host reached over SSH. Add one in Olo Rex Client, or in Preferences ▸ Olo Rex Client.
 Olo Rex Client को SSH से जुड़ने वाला कोई होस्ट नहीं पता। Olo Rex Client में या वरीयताएँ ▸ Olo Rex Client में जोड़ें।
@@ -12337,6 +12370,9 @@ That file isn’t a key Passwords can import: {}
 
 That host has no session to forward through. Connect to it and open a session first.
 उस होस्ट पर फ़ॉरवर्ड करने के लिए कोई सत्र नहीं है। पहले उससे जुड़ें और सत्र खोलें।
+
+That host’s Rex server can’t be looked after from here: it isn’t reached over SSH as an account.
+उस होस्ट के Rex सर्वर की देखभाल यहाँ से नहीं की जा सकती: उस तक खाते के रूप में SSH से नहीं पहुँचा जाता।
 
 That isn't a telephone number or an address.
 यह फ़ोन नंबर या पता नहीं है।

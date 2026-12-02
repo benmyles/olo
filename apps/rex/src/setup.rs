@@ -31,71 +31,13 @@ use std::sync::{
 
 use olo_rex_client::{
     AgentKey, ServerMode, SshTarget,
-    provision::{self, Failed, Outcome, RootBy, Step},
+    provision::{self, Failed, Outcome, RootBy},
 };
 use olo_sync::Mutex;
 
 use crate::hub::RexHub;
 
-/// Where a host's setting up stands.
-#[derive(Clone, Debug, PartialEq)]
-pub enum Stage {
-    /// Asking the host how it stands.
-    Looking,
-    /// What it needs, for the person to agree to.
-    Confirm { steps: Vec<Step>, ends_sessions: bool },
-    /// Signing in as root, before anything is changed.
-    Root { steps: Vec<Step> },
-    /// Root there took none of the keys offered: which to offer.
-    RootKey { steps: Vec<Step>, keys: Vec<AgentKey>, chosen: usize },
-    /// Step `at` of them is running; `said`, the last line it wrote.
-    Working { steps: Vec<Step>, at: usize, said: String, stopping: bool },
-    /// It didn't go: `what`, in a few words (the window's heading);
-    /// `why`, what Rex has to say of it (how things stand there, what to
-    /// do); `said`, what the host said, in its own words (or nothing).
-    /// `icon`: the alert's (something stopped; or only: look at this).
-    Failed { what: String, why: String, said: String, icon: &'static str },
-    /// The host was looked at, and it can't be set up from here (another
-    /// system than Ubuntu and Fedora, no systemd): `what`, in a few words;
-    /// `why`, what it is and what to do. Only Back: trying again changes
-    /// nothing (both looks, 2026-11-25: Try Again was its default button).
-    Cant { what: String, why: String },
-    /// The host is as it should be, and added.
-    Done,
-}
-
-/// A host being set up.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Setup {
-    /// The name it will go by.
-    pub name: String,
-    pub target: SshTarget,
-    pub mode: ServerMode,
-    pub stage: Stage,
-    /// The key root is offered (its fingerprint); none: the agent's, in turn.
-    pub root_key: Option<String>,
-    /// How root's steps reach root: with sudo where the account may use
-    /// it without a password (asked as the host is looked at), else a
-    /// root login.
-    pub root_by: RootBy,
-}
-
-impl Setup {
-    /// The host, as the person typed it (no account, no port).
-    pub fn host(&self) -> &str {
-        &self.target.host
-    }
-
-    /// `root@HOST`, as it is said to the person.
-    pub fn root(&self) -> String {
-        format!("root@{}", self.target.host)
-    }
-
-    /// The account that connects, as it is said to the person.
-    pub fn account(&self) -> &str {
-        self.target.user.as_deref().unwrap_or_default()
-    }
-}
+pub use olo_rex_panels::setup::{Address, Setup, Stage, address};
 
 struct Live {
     setup: Setup,
@@ -375,39 +317,6 @@ pub fn back() {
         }
     }
     crate::ui::setup_changed();
-}
-
-/// What an address typed into Add Host is.
-#[derive(Clone, Debug, PartialEq)]
-pub enum Address {
-    Empty,
-    /// A host reached over SSH as an account of the person's own.
-    Ssh(SshTarget),
-    /// An SSH address that won't do, and why (said under the field).
-    Unfit(&'static str),
-    /// Any other address (a tailnet name, a URL): added as it is.
-    Other,
-}
-
-/// What `typed` is. An SSH address names the account to connect as, and
-/// not root: root is asked for only to set a server up, and a
-/// connection kept as root would run every terminal there as root.
-pub fn address(typed: &str) -> Address {
-    let typed = typed.trim();
-    if typed.is_empty() {
-        return Address::Empty;
-    }
-    if !typed.starts_with("ssh://") {
-        return Address::Other;
-    }
-    match SshTarget::parse(typed) {
-        Err(_) => Address::Unfit("That isn’t an SSH address: ssh://you@host"),
-        Ok(target) => match target.user.as_deref() {
-            None => Address::Unfit("Name the account to connect as: ssh://you@host"),
-            Some("root") => Address::Unfit("Connect as your own account, not as root."),
-            Some(_) => Address::Ssh(target),
-        },
-    }
 }
 
 /// A host made up in the stage `named`, for pictures of the window and

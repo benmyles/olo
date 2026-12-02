@@ -419,24 +419,26 @@ pub struct HostStands {
     /// Newer Rex server package known for this host (from the Server
     /// window's package-repository check).
     pub server_newer: Option<String>,
-    /// How the account there stands; none: not asked yet.
-    #[serde(skip)]
+    /// How the account there stands; none: not asked yet. (This and the
+    /// five after it are said since protocol 3: an app from before says
+    /// none of them.)
+    #[serde(default)]
     pub account: Option<olo_rex_client::ready::Account>,
     /// The person's agent settings there: summary of files to copy,
     /// conflicts, new items, and remembered choices.
-    #[serde(skip)]
+    #[serde(default)]
     pub carried: Option<olo_rex_client::carry::Summary>,
     /// The agents' sessions there, of those used in the window chosen
     /// (`olo_rex_client::sessions`); none: not asked yet.
-    #[serde(skip)]
+    #[serde(default)]
     pub sessions: Option<olo_rex_client::sessions::Summary>,
-    #[serde(skip)]
+    #[serde(default)]
     pub sessions_window: olo_rex_client::sessions::Window,
     /// The person's repositories, and how each stands there (none:
     /// not asked yet, or the list changed since).
-    #[serde(skip)]
+    #[serde(default)]
     pub repos: Vec<olo_rex_client::repos::Repo>,
-    #[serde(skip)]
+    #[serde(default)]
     pub repos_there: Option<Vec<olo_rex_client::repos::There>>,
 }
 

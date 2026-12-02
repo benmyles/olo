@@ -8465,6 +8465,7 @@ dependencies = [
  "olo-palm",
  "olo-protocol",
  "olo-release",
+ "olo-rex-client",
  "olo-rex-manage",
  "olo-rex-panels",
  "olo-screensavers",

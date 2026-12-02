@@ -400,6 +400,9 @@ A frame dropped in the last minute
 A host isn’t reached over SSH.
 无法通过 SSH 连接主机。
 
+A host needs an address.
+主机需要一个地址。
+
 A key with no name
 未命名密钥
 
@@ -841,6 +844,9 @@ Agent Screens
 Agent Settings
 智能体设置
 
+Agent Settings on “{}”
+“{}”上的智能体设置
+
 Agent Settings…
 智能体设置…
 
@@ -1134,6 +1140,9 @@ Always on Top
 
 An account can answer again.
 已有账户恢复可用。
+
+An account is moved from a host reached over SSH, with another such host connected to move it to.
+账户只能从通过 SSH 连接的主机迁移到另一台已连接的同类主机。
 
 An administrator’s password is needed.
 需要管理员密码。
@@ -3055,6 +3064,9 @@ Couldn't save: {}
 Couldn't search for devices.
 无法搜索设备。
 
+Couldn’t add the host
+无法添加主机
+
 Couldn’t archive it. {}
 无法归档。{}
 
@@ -3121,6 +3133,9 @@ Couldn’t keep the key in the login keyring: {}
 Couldn’t keep the key: {}
 无法保存密钥：{}
 
+Couldn’t keep the repositories
+无法保存仓库
+
 Couldn’t list its items. {}
 无法列出其中的项目。{}
 
@@ -3135,6 +3150,9 @@ Couldn’t make the key: {}
 
 Couldn’t make this vault in 1Password, so its items weren’t sent either. {}
 无法在 1Password 中创建此保险库，因此其中的项目也未发送。{}
+
+Couldn’t move that account
+无法迁移该账户
 
 Couldn’t open that
 无法打开
@@ -8491,8 +8509,23 @@ Olo Rex Client 没有适用于此主机的这种窗口。
 Olo Rex Client isn’t running
 Olo Rex Client 未运行
 
+Olo Rex Client isn’t running. It adds the host, sets it up and connects to it: open it, then add the host here.
+Olo Rex Client 未运行。添加、配置并连接主机由它完成：请打开它，然后在此添加主机。
+
+Olo Rex Client isn’t running. It asks the host how its account stands: open it, and this fills in.
+Olo Rex Client 未运行。查询主机账户状态由它完成：请打开它，此处会自动填入。
+
+Olo Rex Client isn’t running. It compares the host’s agent settings with this computer’s: open it, and this fills in.
+Olo Rex Client 未运行。比较主机与此电脑的智能体设置由它完成：请打开它，此处会自动填入。
+
+Olo Rex Client isn’t running. It keeps your repositories and clones them on a host: open it, and this fills in.
+Olo Rex Client 未运行。保存仓库并在主机上克隆由它完成：请打开它，此处会自动填入。
+
 Olo Rex Client isn’t running. It looks after the host’s Rex server: open it, then open this again.
 Olo Rex Client 未运行。主机的 Rex 服务器由它管理：请打开它，然后重新打开此窗口。
+
+Olo Rex Client isn’t running. It moves the account: open it, then begin the move again.
+Olo Rex Client 未运行。迁移账户由它完成：请打开它，然后重新开始迁移。
 
 Olo Rex Client knows no host reached over SSH. Add one in Olo Rex Client, or in Preferences ▸ Olo Rex Client.
 Olo Rex Client 尚无通过 SSH 连接的主机。请在 Olo Rex Client 或“偏好设置 ▸ Olo Rex Client”中添加。
@@ -12303,6 +12336,9 @@ That file isn’t a key Passwords can import: {}
 
 That host has no session to forward through. Connect to it and open a session first.
 该主机没有可用于转发的会话。请先连接它并打开会话。
+
+That host’s Rex server can’t be looked after from here: it isn’t reached over SSH as an account.
+无法从此处管理该主机的 Rex 服务器：它不是以账户身份通过 SSH 连接的。
 
 That isn't a telephone number or an address.
 这不是电话号码或地址。

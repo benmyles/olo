@@ -133,6 +133,7 @@ A finger on the fingerprint sensor can stand for your password. Fingers enrolled
 A frame dropped in the last minute
 A host isn’t reached
 A host isn’t reached over SSH.
+A host needs an address.
 A key with no name
 A letter goes on everything you can pick: controls, menu items, windows, Deskbar. Type one to pick it, or to letter what’s inside; Backspace goes back, Esc puts them away.
 A little room
@@ -291,6 +292,7 @@ Agent Screen Logs
 Agent Screen “{}” is waiting for a code
 Agent Screens
 Agent Settings
+Agent Settings on “{}”
 Agent Settings…
 Agent Tab Titles
 Agent sessions
@@ -394,6 +396,7 @@ Always float the application, or not
 Always light
 Always on Top
 An account can answer again.
+An account is moved from a host reached over SSH, with another such host connected to move it to.
 An administrator’s password is needed.
 An agent is at rest here
 An agent is working here
@@ -1044,6 +1047,7 @@ Couldn't save the setting: {}
 Couldn't save what was dropped: {}
 Couldn't save: {}
 Couldn't search for devices.
+Couldn’t add the host
 Couldn’t archive it. {}
 Couldn’t ask
 Couldn’t ask for emoji
@@ -1066,11 +1070,13 @@ Couldn’t install
 Couldn’t keep the approval: {}
 Couldn’t keep the key in the login keyring: {}
 Couldn’t keep the key: {}
+Couldn’t keep the repositories
 Couldn’t list its items. {}
 Couldn’t look at {}
 Couldn’t look at {} again
 Couldn’t make the key: {}
 Couldn’t make this vault in 1Password, so its items weren’t sent either. {}
+Couldn’t move that account
 Couldn’t open that
 Couldn’t open the file.
 Couldn’t open the sign-in page: {}.
@@ -2899,7 +2905,12 @@ Olo Rex Client changes {} as {}:
 Olo Rex Client connects to a host once it has an address.
 Olo Rex Client has no such window for this host.
 Olo Rex Client isn’t running
+Olo Rex Client isn’t running. It adds the host, sets it up and connects to it: open it, then add the host here.
+Olo Rex Client isn’t running. It asks the host how its account stands: open it, and this fills in.
+Olo Rex Client isn’t running. It compares the host’s agent settings with this computer’s: open it, and this fills in.
+Olo Rex Client isn’t running. It keeps your repositories and clones them on a host: open it, and this fills in.
 Olo Rex Client isn’t running. It looks after the host’s Rex server: open it, then open this again.
+Olo Rex Client isn’t running. It moves the account: open it, then begin the move again.
 Olo Rex Client knows no host reached over SSH. Add one in Olo Rex Client, or in Preferences ▸ Olo Rex Client.
 Olo Rex Client needs an address to connect.
 Olo Rex Client picks a free port on this computer. A forward that is kept is set up again whenever its host reconnects.
@@ -4191,6 +4202,7 @@ Text tool
 Text:
 That file isn’t a key Passwords can import: {}
 That host has no session to forward through. Connect to it and open a session first.
+That host’s Rex server can’t be looked after from here: it isn’t reached over SSH as an account.
 That isn't a telephone number or an address.
 That isn't a value.
 That isn't one of the repository's worktrees.

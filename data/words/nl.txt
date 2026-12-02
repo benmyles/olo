@@ -402,6 +402,9 @@ In de afgelopen minuut is een frame overgeslagen
 A host isn’t reached over SSH.
 Een host wordt niet via SSH bereikt.
 
+A host needs an address.
+Een host heeft een adres nodig.
+
 A key with no name
 Een sleutel zonder naam
 
@@ -845,6 +848,9 @@ Agentschermen
 Agent Settings
 Agentinstellingen
 
+Agent Settings on “{}”
+Agentinstellingen op ‘{}’
+
 Agent Settings…
 Agentinstellingen…
 
@@ -1138,6 +1144,9 @@ Altijd bovenop
 
 An account can answer again.
 Een account kan weer antwoorden.
+
+An account is moved from a host reached over SSH, with another such host connected to move it to.
+Een account wordt verplaatst van een via SSH bereikte host naar een andere verbonden SSH-host.
 
 An administrator’s password is needed.
 Hiervoor is een beheerderswachtwoord nodig.
@@ -3070,6 +3079,9 @@ Opslaan mislukt: {}
 Couldn't search for devices.
 Er kon niet naar apparaten worden gezocht.
 
+Couldn’t add the host
+De host kon niet worden toegevoegd
+
 Couldn’t archive it. {}
 Archiveren is mislukt. {}
 
@@ -3136,6 +3148,9 @@ Sleutel in de aanmeldsleutelbos bewaren mislukt: {}
 Couldn’t keep the key: {}
 Sleutel bewaren mislukt: {}
 
+Couldn’t keep the repositories
+De repository’s konden niet worden bewaard
+
 Couldn’t list its items. {}
 Onderdelen opvragen is mislukt. {}
 
@@ -3150,6 +3165,9 @@ Kan de sleutel niet maken: {}
 
 Couldn’t make this vault in 1Password, so its items weren’t sent either. {}
 De kluis kon niet in 1Password worden gemaakt. De inhoud is daarom ook niet verzonden. {}
+
+Couldn’t move that account
+Dat account kon niet worden verplaatst
 
 Couldn’t open that
 Dat kon niet worden geopend
@@ -8519,8 +8537,23 @@ Olo Rex Client heeft zo’n venster niet voor deze host.
 Olo Rex Client isn’t running
 Olo Rex Client is niet actief
 
+Olo Rex Client isn’t running. It adds the host, sets it up and connects to it: open it, then add the host here.
+Olo Rex Client is niet actief. Het voegt de host toe, stelt deze in en maakt verbinding: open het en voeg de host daarna hier toe.
+
+Olo Rex Client isn’t running. It asks the host how its account stands: open it, and this fills in.
+Olo Rex Client is niet actief. Het vraagt de host hoe het account ervoor staat: open het en dit venster vult zich vanzelf.
+
+Olo Rex Client isn’t running. It compares the host’s agent settings with this computer’s: open it, and this fills in.
+Olo Rex Client is niet actief. Het vergelijkt de agentinstellingen van de host met die van deze computer: open het en dit venster vult zich vanzelf.
+
+Olo Rex Client isn’t running. It keeps your repositories and clones them on a host: open it, and this fills in.
+Olo Rex Client is niet actief. Het bewaart uw repository’s en kloont ze op een host: open het en dit venster vult zich vanzelf.
+
 Olo Rex Client isn’t running. It looks after the host’s Rex server: open it, then open this again.
 Olo Rex Client is niet actief. Het beheert de Rex-server van de host: open het en open daarna dit venster opnieuw.
+
+Olo Rex Client isn’t running. It moves the account: open it, then begin the move again.
+Olo Rex Client is niet actief. Het verplaatst het account: open het en begin daarna opnieuw met verplaatsen.
 
 Olo Rex Client knows no host reached over SSH. Add one in Olo Rex Client, or in Preferences ▸ Olo Rex Client.
 Olo Rex Client kent geen hosts die via SSH bereikbaar zijn. Voeg er een toe in Olo Rex Client of via Voorkeuren ▸ Olo Rex Client.
@@ -12337,6 +12370,9 @@ Dat bestand is geen sleutel die Passwords kan importeren: {}
 
 That host has no session to forward through. Connect to it and open a session first.
 Die host heeft geen sessie om door te sturen. Maak er eerst verbinding mee en open een sessie.
+
+That host’s Rex server can’t be looked after from here: it isn’t reached over SSH as an account.
+De Rex-server van die host kan niet vanaf hier worden beheerd: deze wordt niet als account via SSH bereikt.
 
 That isn't a telephone number or an address.
 Dit is geen telefoonnummer of adres.

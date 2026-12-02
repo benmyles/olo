@@ -19,7 +19,7 @@
 use crate::provision::shell_word;
 
 /// One repository of the person's.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Repo {
     /// Where it is cloned from: `git@host:owner/name.git`, `https://…`,
     /// `ssh://…`.
@@ -111,7 +111,8 @@ fi
 }
 
 /// How a repository stands on a host.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum There {
     /// Not there.
     Absent,

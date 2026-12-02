@@ -402,6 +402,9 @@ Ein Frame fiel in der letzten Minute aus
 A host isn’t reached over SSH.
 Ein Host wird nicht über SSH erreicht.
 
+A host needs an address.
+Ein Host benötigt eine Adresse.
+
 A key with no name
 Ein Schlüssel ohne Namen
 
@@ -845,6 +848,9 @@ Agenten-Bildschirme
 Agent Settings
 Agenteneinstellungen
 
+Agent Settings on “{}”
+Agenteneinstellungen auf „{}“
+
 Agent Settings…
 Agenteneinstellungen…
 
@@ -1026,7 +1032,7 @@ Already saved as “{}”.
 Bereits gespeichert als „{}“.
 
 Also for subagents watched by a minder
-Auch für Unteragenten, die von einem Minder überwacht werden
+Auch für Unteragenten mit Minder
 
 Also from the Deskbar: click the cup.
 Auch aus der Deskbar: Klicken Sie auf die Tasse.
@@ -1138,6 +1144,9 @@ Immer im Vordergrund
 
 An account can answer again.
 Ein Konto kann wieder antworten.
+
+An account is moved from a host reached over SSH, with another such host connected to move it to.
+Ein Konto wird von einem über SSH erreichbaren Host auf einen anderen verbundenen SSH-Host verschoben.
 
 An administrator’s password is needed.
 Das Passwort eines Administrators wird benötigt.
@@ -3070,6 +3079,9 @@ Sichern nicht möglich: {}
 Couldn't search for devices.
 Die Suche nach Geräten ist fehlgeschlagen.
 
+Couldn’t add the host
+Der Host konnte nicht hinzugefügt werden
+
 Couldn’t archive it. {}
 Konnte nicht archiviert werden. {}
 
@@ -3136,6 +3148,9 @@ Der Schlüssel konnte nicht im Anmelde-Schlüsselbund abgelegt werden: {}
 Couldn’t keep the key: {}
 Der Schlüssel konnte nicht gespeichert werden: {}
 
+Couldn’t keep the repositories
+Die Repositorys konnten nicht gespeichert werden
+
 Couldn’t list its items. {}
 Die Einträge konnten nicht aufgelistet werden. {}
 
@@ -3150,6 +3165,9 @@ Der Schlüssel konnte nicht erstellt werden: {}
 
 Couldn’t make this vault in 1Password, so its items weren’t sent either. {}
 Dieser Tresor konnte in 1Password nicht angelegt werden, daher wurden auch seine Einträge nicht gesendet. {}
+
+Couldn’t move that account
+Dieses Konto konnte nicht verschoben werden
 
 Couldn’t open that
 Das konnte nicht geöffnet werden
@@ -8519,8 +8537,23 @@ Olo Rex Client hat für diesen Host kein solches Fenster.
 Olo Rex Client isn’t running
 Olo Rex Client läuft nicht
 
+Olo Rex Client isn’t running. It adds the host, sets it up and connects to it: open it, then add the host here.
+Olo Rex Client läuft nicht. Es fügt den Host hinzu, richtet ihn ein und verbindet sich mit ihm: Öffnen Sie es und fügen Sie den Host danach hier hinzu.
+
+Olo Rex Client isn’t running. It asks the host how its account stands: open it, and this fills in.
+Olo Rex Client läuft nicht. Es fragt beim Host ab, wie das Konto eingerichtet ist: Öffnen Sie es, und dieses Fenster füllt sich.
+
+Olo Rex Client isn’t running. It compares the host’s agent settings with this computer’s: open it, and this fills in.
+Olo Rex Client läuft nicht. Es vergleicht die Agenteneinstellungen des Hosts mit denen dieses Computers: Öffnen Sie es, und dieses Fenster füllt sich.
+
+Olo Rex Client isn’t running. It keeps your repositories and clones them on a host: open it, and this fills in.
+Olo Rex Client läuft nicht. Es verwaltet Ihre Repositorys und klont sie auf einem Host: Öffnen Sie es, und dieses Fenster füllt sich.
+
 Olo Rex Client isn’t running. It looks after the host’s Rex server: open it, then open this again.
 Olo Rex Client läuft nicht. Es kümmert sich um den Rex-Server des Hosts: Öffnen Sie es und danach dieses Fenster erneut.
+
+Olo Rex Client isn’t running. It moves the account: open it, then begin the move again.
+Olo Rex Client läuft nicht. Es verschiebt das Konto: Öffnen Sie es und starten Sie den Umzug danach erneut.
 
 Olo Rex Client knows no host reached over SSH. Add one in Olo Rex Client, or in Preferences ▸ Olo Rex Client.
 Olo Rex Client kennt keinen Host über SSH. Fügen Sie einen in Olo Rex Client oder unter Einstellungen ▸ Olo Rex Client hinzu.
@@ -8547,7 +8580,7 @@ Olo Rex Client signs in as {} with an SSH key from Olo Passwords, and changes no
 Olo Rex Client meldet sich als {} mit einem SSH-Schlüssel aus Olo Passwords an und ändert nichts, bevor das klappt.
 
 Olo Rex Client signs in as {}@{}, as it will to connect.
-Olo Rex Client meldet sich als {}@{} an, genau wie beim Verbinden.
+Olo Rex Client meldet sich wie beim Verbinden als {}@{} an.
 
 Olo Rex Client: Agents & Sessions
 Olo Rex Client: Agenten & Sitzungen
@@ -12337,6 +12370,9 @@ Diese Datei ist kein Schlüssel, den Passwords importieren kann: {}
 
 That host has no session to forward through. Connect to it and open a session first.
 Dieser Host hat keine Sitzung, über die weitergeleitet werden kann. Verbinden Sie sich zuerst mit ihm und öffnen Sie eine Sitzung.
+
+That host’s Rex server can’t be looked after from here: it isn’t reached over SSH as an account.
+Der Rex-Server dieses Hosts kann von hier aus nicht verwaltet werden: Er wird nicht als Konto über SSH erreicht.
 
 That isn't a telephone number or an address.
 Das ist keine Telefonnummer und keine Adresse.
@@ -16406,7 +16442,7 @@ Im Papierkorb geblieben: {} und {} weitere.
 {} Bytes
 
 {} can use sudo there without a password, so Olo Rex Client signs in as {}@{} and runs these with sudo. Nothing is changed until sudo works.
-{} kann dort sudo ohne Passwort nutzen, daher meldet sich Olo Rex Client als {}@{} an und führt diese Schritte mit sudo aus. Nichts wird geändert, bevor sudo funktioniert.
+{} nutzt dort sudo ohne Passwort: Olo Rex Client meldet sich als {}@{} an und nutzt sudo. Geändert wird erst, wenn es klappt.
 
 {} can’t be set up from here
 {} kann von hier aus nicht eingerichtet werden

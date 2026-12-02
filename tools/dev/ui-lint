@@ -143,13 +143,11 @@ def apps(home):
         ("Passwords", ["olo-passwords"], {"OLO_PASSWORDS_KEYFILE": os.path.join(home, ".pw-key")}, False),
         ("StyledEdit", ["olo-styled-edit", os.path.join(home, "README.md")], {}, False),
         ("Telegram", ["olo-telegram"], {"OLO_TELEGRAM_DEMO": "4", "OLO_TELEGRAM_CACHE": tg + "/cache", "OLO_TELEGRAM_SECRETS": tg + "/secrets"}, False),
-        # (With a host's own windows open beside its window, hosts in
-        # every state: a window the app doesn't show at its start is one
-        # the lint doesn't see. `OLO_REX_DEMO_OPEN`: the commands that
-        # open them. Hosts and Ports, a host's own page and its Rex
-        # server, Remote Access and Diagnostics are its pane's in
-        # Preferences: "prefs:rex:…", below.)
-        ("Rex", ["olo-rex"], {"OLO_REX_DEMO": "1", "REX_SERVER_SOCKET": os.path.join(home, ".rex-demo.sock"), "OLO_REX_DEMO_OPEN": "host.account:dev-box,host.repos,host.repos.add,host.move:dev-box", "OLO_REX_DEMO_HOSTS": "states", "OLO_REX_DEMO_REPOS": "1", "OLO_REX_DEMO_MOVE": "confirm"}, False),
+        # (Hosts and Ports, a host's own page, its Rex server, its
+        # account, agent settings, repositories, Add Host, Move Account,
+        # Remote Access and Diagnostics are its pane's in Preferences:
+        # "prefs:rex:…", below.)
+        ("Rex", ["olo-rex"], {"OLO_REX_DEMO": "1", "REX_SERVER_SOCKET": os.path.join(home, ".rex-demo.sock"), "OLO_REX_DEMO_HOSTS": "states"}, False),
         ("Terminal", ["olo-terminal"], {}, False),
         ("Tracker", ["olo-tracker", home], {}, False),
         ("Viewer", ["olo-viewer", os.path.join(home, "Pictures/holiday.png")], {}, False),
@@ -170,11 +168,14 @@ def apps(home):
             env = {"OLO_MAIL_DEMO": "1"} if section == "Deskbar" else {"OLO_PREFS_DEMO_REX": "1"} if pane == "rex" else {}
             out.append((name, ["olo-preferences", pane, "--tab", section], env, False))
     # (Olo Rex Client's Hosts at a far host: its whole page beside the
-    # list, at each of its tabs, and its Rex server's window, from the
-    # made-up pages. "@rex-hosts": the hosts they are of, put in the test
-    # desktop's settings first, whose list the pane's is.)
-    for tab in ["settings", "rex", "olo", "files", "screens", "tweaks", "server"]:
+    # list, at each of its tabs, and its Rex server, account, agent
+    # settings and move windows, plus Add Host and Repositories, from
+    # the made-up pages. "@rex-hosts": the hosts they are of, put in the
+    # test desktop's settings first, whose list the pane's is.)
+    for tab in ["settings", "rex", "olo", "files", "screens", "tweaks", "server", "account", "carry", "move"]:
         out.append((f"prefs:rex:host:{tab}", ["olo-preferences", "rex", "--tab", f"host:dev-box:{tab}"], {"OLO_PREFS_DEMO_REX": "1", "@rex-hosts": "1"}, False))
+    for tab in ["add-host", "repos", "repos:add"]:
+        out.append((f"prefs:rex:{tab}", ["olo-preferences", "rex", "--tab", tab], {"OLO_PREFS_DEMO_REX": "1", "@rex-hosts": "1"}, False))
     return out
 
 

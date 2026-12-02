@@ -158,6 +158,15 @@ def prefs():
     return sorted((w for w in windows() if w.get("app_id") == "olo.preferences"), key=lambda w: -(w.get("frame") or {}).get("width", 0))
 
 
+def pref_titled(title):
+    return next((w for w in prefs() if w.get("title") == title), None)
+
+
+def close_win(w):
+    f = w.get("frame") or w
+    ts("click", NAME, str(int(f["x"] + 12)), str(int(f["y"] + 11)))
+
+
 def said(pid):
     return [str(n.get("name") or n.get("value") or "") for n in nodes(pid) if n.get("role") in ("Label", "Text", "Heading", "Button", "Tab") and (n.get("name") or n.get("value"))]
 
@@ -168,7 +177,7 @@ def node(pid, role, name):
 
 def start_app():
     home = f"/var/tmp/olo-dev/{NAME}"
-    ts("run", NAME, "OLO_REX_DEMO=1", "OLO_REX_DEMO_HOSTS=states", f"REX_SERVER_SOCKET={home}/rex-demo.sock", "olo-rex")
+    ts("run", NAME, "OLO_REX_DEMO=1", "OLO_REX_DEMO_HOSTS=states", "OLO_REX_DEMO_REPOS=1", f"REX_SERVER_SOCKET={home}/rex-demo.sock", "olo-rex")
     return wait(lambda: win("olo.rex"), 40)
 
 
@@ -239,10 +248,73 @@ try:
         check("Log clicked in the server's window: the app's page at that tab shows", read, names(pid, "Button")[-8:])
         shot(prefs()[1], "e2e-6-server-log")
         # (Closed as a person closes it, by its tab's close box.)
-        f = prefs()[1].get("frame") or prefs()[1]
-        ts("click", NAME, str(int(f["x"] + 12)), str(int(f["y"] + 11)))
+        close_win(prefs()[1])
         gone = wait(lambda: len(prefs()) == 1, 10)
         check("closed by its close box: the window goes", gone, [w.get("title") for w in prefs()])
+
+    # 5b. The five windows of a host moved to Preferences in bundle 3:
+    # Account, Agent Settings (carry), Repositories (+ Add Repository),
+    # Add Host, and Move Account.
+    print("     invoke account:", invoke(app_pid, "host.account:dev-box"), flush=True)
+    acct_win = wait(lambda: pref_titled("Account on “dev-box”"), 15)
+    check("host.account:dev-box opens Account window in Preferences", acct_win, [w.get("title") for w in prefs()])
+    if acct_win:
+        acct_ok = wait(lambda: "Claude Code" in said(pid) and "Agent settings" in said(pid), 15)
+        check("Account window renders the host's account from the app", acct_ok, said(pid)[-25:])
+        time.sleep(0.5)
+        shot(pref_titled("Account on “dev-box”") or acct_win, "e2e-6a-account")
+        close_win(pref_titled("Account on “dev-box”") or acct_win)
+        check("Account window closes by its close box", wait(lambda: pref_titled("Account on “dev-box”") is None, 10), [w.get("title") for w in prefs()])
+
+    print("     invoke carry:", invoke(app_pid, "host.carry:dev-box"), flush=True)
+    carry_win = wait(lambda: pref_titled("Agent Settings on “dev-box”"), 15)
+    check("host.carry:dev-box opens Agent Settings window in Preferences", carry_win, [w.get("title") for w in prefs()])
+    if carry_win:
+        carry_ok = wait(lambda: any(s.startswith("Remembered") for s in said(pid)), 15)
+        check("Agent Settings window renders comparison from the app", carry_ok, [s for s in said(pid) if "Changes" in s or "Remembered" in s or "Asking" in s])
+        time.sleep(0.5)
+        shot(pref_titled("Agent Settings on “dev-box”") or carry_win, "e2e-6b-carry")
+        close_win(pref_titled("Agent Settings on “dev-box”") or carry_win)
+        check("Agent Settings window closes by its close box", wait(lambda: pref_titled("Agent Settings on “dev-box”") is None, 10), [w.get("title") for w in prefs()])
+
+    print("     invoke repos:", invoke(app_pid, "host.repos"), flush=True)
+    repos_win = wait(lambda: pref_titled("Repositories"), 15)
+    check("host.repos opens Repositories window in Preferences", repos_win, [w.get("title") for w in prefs()])
+    if repos_win:
+        repos_ok = wait(lambda: node(pid, "Button", "Add…") is not None, 15)
+        check("Repositories window shows repository list from the app", repos_ok, names(pid, "Button")[-10:])
+        time.sleep(0.5)
+        shot(pref_titled("Repositories") or repos_win, "e2e-6c-repos")
+        print("     invoke repos.add:", invoke(app_pid, "host.repos.add"), flush=True)
+        add_repo_win = wait(lambda: pref_titled("Add Repository"), 15)
+        check("host.repos.add opens Add Repository form in Preferences", add_repo_win, [w.get("title") for w in prefs()])
+        if add_repo_win:
+            close_win(pref_titled("Add Repository") or add_repo_win)
+            wait(lambda: pref_titled("Add Repository") is None, 10)
+        close_win(pref_titled("Repositories") or repos_win)
+        check("Repositories window closes by its close box", wait(lambda: pref_titled("Repositories") is None, 10), [w.get("title") for w in prefs()])
+
+    print("     invoke add_host:", invoke(app_pid, "app.add_host"), flush=True)
+    add_win = wait(lambda: pref_titled("Add Host"), 15)
+    check("app.add_host opens Add Host window in Preferences", add_win, [w.get("title") for w in prefs()])
+    if add_win:
+        add_ok = wait(lambda: node(pid, "Button", "Add…") is not None and node(pid, "Button", "Cancel") is not None, 10)
+        check("Add Host form renders in Preferences", add_ok, names(pid, "Button")[-10:])
+        time.sleep(0.5)
+        shot(pref_titled("Add Host") or add_win, "e2e-6d-add-host")
+        close_win(pref_titled("Add Host") or add_win)
+        check("Add Host window closes by its close box", wait(lambda: pref_titled("Add Host") is None, 10), [w.get("title") for w in prefs()])
+
+    print("     invoke move:", invoke(app_pid, "host.move:dev-box"), flush=True)
+    move_win = wait(lambda: pref_titled("Move Account"), 15)
+    check("host.move:dev-box opens Move Account window in Preferences", move_win, [w.get("title") for w in prefs()])
+    if move_win:
+        move_ok = wait(lambda: "No other host to move to" in said(pid) and node(pid, "Button", "Add Host…") is not None, 15)
+        check("Move Account window renders from the app", move_ok, said(pid)[-15:])
+        time.sleep(0.5)
+        shot(pref_titled("Move Account") or move_win, "e2e-6e-move")
+        close_win(pref_titled("Move Account") or move_win)
+        check("Move Account window closes by its close box", wait(lambda: pref_titled("Move Account") is None, 10), [w.get("title") for w in prefs()])
 
     # 6. Another host chosen in the list.
     pane = prefs()[0]

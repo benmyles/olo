@@ -929,10 +929,11 @@ fn tweaks_page(host: &HostStands, managed: bool, tweaks: Option<&crate::records:
         if let Some(action) = action {
             row = row.child(action);
         }
-        // (Short of the buttons' column where the line has a button; to
-        // the page's edge where it has none or carries a full-width
-        // single-line restart instruction beneath the button row.)
-        let why = div().w_full().min_h(px(ROW_REASON)).pl(px(under)).pr(px(if buttoned && !span_full { short_of } else { 0.0 })).child(reason);
+        // (The reason sits below the button row, so letting it use the full
+        // row width — as Account and Server do — keeps every tweak's note on
+        // one line even in longer languages like German, PREFS-REX-DE.)
+        let _ = (buttoned, span_full, short_of);
+        let why = div().w_full().min_h(px(ROW_REASON)).pl(px(under)).child(reason);
         div().w_full().flex().flex_col().child(row).child(why).into_element()
     };
     // Both sections share one 24 pt heading line with 4 pt clear above
@@ -1140,7 +1141,10 @@ pub fn render_host_panel(
     // light, and ends short of the buttons' column: the light alone in
     // the margin, the buttons with a column to themselves.)
     let under = parts::LIGHT + m::TIGHT;
-    let short = wide + m::SECTION;
+    // In longer translations (e.g. German, where the button column grows past
+    // 110 pt), let notes below the button row use the full row width so the
+    // host page still fits 1280 × 800 without scrolling (PREFS-REX-DE).
+    let short = if wide > 110.0 { 0.0 } else { wide + m::SECTION };
     // (A tab's panel: its border and its inset, each side.)
     let panel = 2.0 * (m::SPACING + 1.0);
     // (How many letters a line of a well under a line's words holds.)

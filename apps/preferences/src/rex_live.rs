@@ -23,14 +23,29 @@
 //! from before those pages (its `hello` says protocol 1) is asked for the
 //! others alone; one of another build than this pane, whose records
 //! don't read, is said to be so ([`Of::Other`]).
+//!
+//! Five more are the app's other windows of a host, which are windows of
+//! this pane's now (`rex_account`, `rex_carry`, `rex_repos`,
+//! `rex_add_host`, `rex_move`): a host's account, its agent settings
+//! against this computer's, the person's repositories, a host being added
+//! and set up, an account moved to another host. Each is asked of the app
+//! for as long as its window is open ([`window_open`]), whatever section
+//! the pane is on; an app from before them (protocol 2) is asked for none.
 
 use std::{collections::HashMap, sync::OnceLock};
 
 use olo_rex_manage::{Access, Ask, Client, Diagnostics, Do, Hosts, Page, Ports, Tell};
 use olo_rex_panels::{
+    account_panel::AccountDo,
+    carry::CarryAsk,
     host_panel::HostDo,
+    move_panel::MoveDo,
+    moving::Move,
     records::{HostPage, Managed},
+    repos_panel::ReposAsk,
     server_panel::ServerAsk,
+    setup::Setup,
+    setup_panel::SetupAsk,
 };
 use olo_sync::Mutex;
 
@@ -86,15 +101,38 @@ struct Live {
     /// has the page has been asked for it.
     host_tab: Option<String>,
     server_asked: Option<(String, bool)>,
+    /// The app's other windows of a host that are open here, by the page
+    /// each draws ([`window_open`]): asked of the app while they are. (A
+    /// page as many times as windows draw from it: the repositories'
+    /// window reads a host's account too.)
+    windows: Vec<Page>,
+    account: Of<olo_rex_panels::account::Page>,
+    carry: Of<olo_rex_panels::carry::Shown>,
+    repos: Of<olo_rex_panels::repos_panel::Page>,
+    setup: Of<Setup>,
+    moving: Of<Move>,
+    /// The host whose account the app was last asked for, and whose
+    /// agent settings: asked for again of an app that comes back.
+    account_asked: Option<String>,
+    carry_asked: Option<String>,
+    /// The host a move was asked to begin from before any app had said
+    /// hello: asked once it has (and never again: a move is begun once).
+    move_asked: Option<String>,
     /// Made-up pages of hosts, by their keys, and a made-up server
     /// ([`made_up`]).
     demo_hosts: HashMap<String, HostPage>,
     demo_server: Option<Managed>,
+    /// Made-up pages of the other windows, each by the state it is in
+    /// ([`made_up_windows`]).
+    demo_windows: MadeUp,
     next: u64,
     /// The page each thing asked was asked from, and the last word of
     /// what was asked from each page.
     asks: HashMap<u64, Page>,
     said: HashMap<Page, Said>,
+    /// The pages of windows whose last ask the app has taken up
+    /// ([`taken`]).
+    taken: Vec<Page>,
     /// The runtime folder watched for the app's socket, while no app
     /// answers and a page wants one.
     watch: Option<olo_kit::watch::Watch>,
@@ -127,11 +165,12 @@ fn live() -> olo_sync::MutexGuard<'static, Live> {
 fn redraw() {
     olo_kit::proxy().send(crate::Msg::Redraw);
     crate::rex_server::redraw();
+    crate::rex_windows::redraw();
 }
 
 /// The app's pages that an app of `protocol` knows, of `pages`.
 fn known(pages: &[Page], protocol: u32) -> Vec<Page> {
-    pages.iter().copied().filter(|page| protocol >= 2 || !matches!(page, Page::Host | Page::Server)).collect()
+    pages.iter().copied().filter(|page| protocol >= page.since()).collect()
 }
 
 /// The pages asked of the app: what the pane's own page shows, and a
@@ -144,6 +183,12 @@ fn asked_pages(live: &Live) -> Vec<Page> {
     let mut pages = known(&live.shows, live.protocol);
     if live.protocol >= 2 && live.server_asked.is_some() && !pages.contains(&Page::Server) {
         pages.push(Page::Server);
+    }
+    // (And each of the other windows of a host that is open.)
+    for page in known(&live.windows, live.protocol) {
+        if !pages.contains(&page) {
+            pages.push(page);
+        }
     }
     pages
 }
@@ -183,15 +228,41 @@ fn heard(epoch: u64, tell: Tell) {
                         say_do(&mut live, Do::ShowServer { host: Some(host), update });
                     }
                 }
+                // (The windows of a host's account and of its agent
+                // settings that are open: of that host again. Neither
+                // signs anybody in: the host is asked how it stands.)
+                if protocol >= 3 {
+                    if let Some(host) = live.account_asked.clone().filter(|_| live.windows.contains(&Page::Account)) {
+                        say_do(&mut live, Do::ShowAccount { host: Some(host) });
+                    }
+                    if let Some(host) = live.carry_asked.clone().filter(|_| live.windows.contains(&Page::Carry)) {
+                        say_do(&mut live, Do::ShowCarry { host: Some(host) });
+                    }
+                    if let Some(host) = live.move_asked.take().filter(|_| live.windows.contains(&Page::Move)) {
+                        say_do(&mut live, Do::ShowMove { host: Some(host) });
+                    }
+                }
             }
             Tell::Host(said) => live.host = Of::read(said),
             Tell::Server(said) => live.server = Of::read(said),
+            Tell::Account(said) => live.account = Of::read(said),
+            Tell::Carry(said) => live.carry = Of::read(said),
+            Tell::Repos(said) => live.repos = Of::read(said),
+            Tell::Setup(said) => live.setup = Of::read(said),
+            Tell::Move(said) => live.moving = Of::read(said),
             Tell::Hosts(hosts) => live.hosts = Some(hosts),
             Tell::Ports(ports) => live.ports = Some(ports),
             Tell::Access(access) => live.access = Some(access),
             Tell::Diagnostics(diagnostics) => live.diagnostics = Some(diagnostics),
-            // (Taken up: what it did shows on the page.)
-            Tell::Done { .. } => return,
+            // (Taken up: what it did shows on the page. A window that
+            // waits on it is told: Add Host closes once its host is
+            // taken.)
+            Tell::Done { id } => {
+                let Some(page) = live.asks.get(&id).copied().filter(|page| live.windows.contains(page)) else { return };
+                if !live.taken.contains(&page) {
+                    live.taken.push(page);
+                }
+            }
             Tell::Failed { id, title, why } => {
                 let Some(page) = live.asks.get(&id).copied() else { return };
                 live.said.insert(page, Said::Problem(title, why));
@@ -216,12 +287,28 @@ fn gone(epoch: u64) {
         // that would sign in to it as root with nobody having asked, as
         // the app's own window of it was never brought back after a
         // reload. Its window here closes instead.)
-        *live = Live { epoch: live.epoch, shows: std::mem::take(&mut live.shows), next: live.next, host_asked: live.host_asked.take(), host_tab: live.host_tab.take(), ..Live::default() };
-        if !live.shows.is_empty() {
+        // (The other windows that are open stay, and say the app isn't
+        // running; a host's account and its agent settings are asked for
+        // again of one that comes back. A move is the app's to show again:
+        // its window closes with the server's.)
+        *live = Live {
+            epoch: live.epoch,
+            shows: std::mem::take(&mut live.shows),
+            next: live.next,
+            host_asked: live.host_asked.take(),
+            host_tab: live.host_tab.take(),
+            windows: std::mem::take(&mut live.windows),
+            account_asked: live.account_asked.take(),
+            carry_asked: live.carry_asked.take(),
+            demo_windows: std::mem::take(&mut live.demo_windows),
+            ..Live::default()
+        };
+        if !live.shows.is_empty() || !live.windows.is_empty() {
             wait_for_the_app(&mut live);
         }
     }
     crate::rex_server::app_gone();
+    crate::rex_windows::app_gone();
     redraw();
 }
 
@@ -236,7 +323,7 @@ fn wait_for_the_app(live: &mut Live) {
         // (That folder is everybody's: only the socket's own coming is news.)
         if changed.is_empty() || changed.contains(&socket) {
             let mut live = self::live();
-            if live.client.is_none() && !live.shows.is_empty() && connect(&mut live) {
+            if live.client.is_none() && (!live.shows.is_empty() || !live.windows.is_empty()) && connect(&mut live) {
                 drop(live);
                 redraw();
             }
@@ -275,7 +362,7 @@ pub fn showing(pages: &[Page]) {
         Some(client) => {
             let _ = client.say(&Ask::Show(asked_pages(&live)));
         }
-        None if pages.is_empty() => live.watch = None,
+        None if pages.is_empty() && live.windows.is_empty() => live.watch = None,
         None => {
             if !connect(&mut live) {
                 wait_for_the_app(&mut live);
@@ -416,6 +503,226 @@ pub fn server_ask(what: &ServerAsk) {
     }
 }
 
+// ---- The app's other windows of a host
+
+/// A window that draws `page` opened here: the app is asked for the page
+/// from now, whatever the pane itself shows (the app is looked for where
+/// none answers yet).
+pub fn window_open(page: Page) {
+    let mut live = live();
+    let first = !live.windows.contains(&page);
+    live.windows.push(page);
+    if live.demo.is_some() {
+        // (Made-up pages: the ones that are of no host in particular
+        // are there as their window opens, at the state it is set to.)
+        let made = &live.demo_windows;
+        match page {
+            Page::Repos => live.repos = Of::Said(Box::new(made.pages.repos.clone())),
+            Page::Setup => live.setup = made.pages.setup.get(&made.setup).cloned().map_or(Of::Nothing, |page| Of::Said(Box::new(page))),
+            Page::Move => live.moving = made.pages.moving.get(&made.moving).cloned().map_or(Of::Nothing, |page| Of::Said(Box::new(page))),
+            _ => {}
+        }
+        return;
+    }
+    if !first {
+        return;
+    }
+    match &live.client {
+        Some(client) => {
+            let _ = client.say(&Ask::Show(asked_pages(&live)));
+        }
+        None => {
+            if !connect(&mut live) {
+                wait_for_the_app(&mut live);
+            }
+        }
+    }
+}
+
+/// [`window_open`], unless the window is open already (`open`): a
+/// window asked for again is still one window.
+pub fn window_open_once(page: Page, open: impl FnOnce() -> bool) {
+    if !open() {
+        window_open(page);
+    }
+}
+
+/// Whether the app has taken up what was last asked from `page`'s
+/// window (and said nothing against it).
+pub fn taken(page: Page) -> bool {
+    live().taken.contains(&page)
+}
+
+/// That window closed: the page is asked for no more, and the app lets
+/// go of what it was of when nobody shows it.
+pub fn window_closed(page: Page) {
+    let mut live = live();
+    if let Some(at) = live.windows.iter().position(|open| *open == page) {
+        live.windows.remove(at);
+    }
+    if live.windows.contains(&page) {
+        return;
+    }
+    match page {
+        Page::Account => (live.account, live.account_asked) = (Of::Nothing, None),
+        Page::Carry => (live.carry, live.carry_asked) = (Of::Nothing, None),
+        Page::Setup => live.setup = Of::Nothing,
+        Page::Move => (live.moving, live.move_asked) = (Of::Nothing, None),
+        _ => {}
+    }
+    live.said.remove(&page);
+    live.taken.retain(|taken| *taken != page);
+    if live.demo.is_none() {
+        if let Some(client) = &live.client {
+            let _ = client.say(&Ask::Show(asked_pages(&live)));
+        } else if live.shows.is_empty() && live.windows.is_empty() {
+            live.watch = None;
+        }
+    }
+}
+
+/// Whether the app that answers is one from before `page` was said (it
+/// runs on from before an upgrade): it has nothing of it for the window.
+pub fn from_before(page: Page) -> bool {
+    let live = live();
+    live.demo.is_none() && live.client.is_some() && live.protocol != 0 && live.protocol < page.since()
+}
+
+/// A host's account, as the app last said it.
+pub fn account() -> Of<olo_rex_panels::account::Page> {
+    live().account.clone()
+}
+
+/// The host whose account its window is of from now.
+pub fn show_account(key: &str) {
+    let mut live = live();
+    if live.account_asked.as_deref() != Some(key) {
+        live.account = Of::Nothing;
+    }
+    live.account_asked = Some(key.to_owned());
+    if live.demo.is_some() {
+        live.account = live.demo_windows.pages.account.get(&live.demo_windows.account).cloned().map_or(Of::Nothing, |page| Of::Said(Box::new(page)));
+        return;
+    }
+    if live.protocol >= 3 {
+        say_do(&mut live, Do::ShowAccount { host: Some(key.to_owned()) });
+    }
+}
+
+/// What a button of the account's window asks, asked of the app.
+pub fn account_do(what: &AccountDo) {
+    if let Ok(what) = serde_json::to_value(what) {
+        ask(Page::Account, Do::Account(what));
+    }
+}
+
+/// A host's agent settings against this computer's, as the app last
+/// said them.
+pub fn carry() -> Of<olo_rex_panels::carry::Shown> {
+    live().carry.clone()
+}
+
+/// The host whose agent settings their window compares from now.
+pub fn show_carry(key: &str) {
+    let mut live = live();
+    if live.carry_asked.as_deref() != Some(key) {
+        live.carry = Of::Nothing;
+    }
+    live.carry_asked = Some(key.to_owned());
+    if live.demo.is_some() {
+        live.carry = live.demo_windows.pages.carry.get(&live.demo_windows.carry).cloned().map_or(Of::Nothing, |page| Of::Said(Box::new(page)));
+        return;
+    }
+    if live.protocol >= 3 {
+        say_do(&mut live, Do::ShowCarry { host: Some(key.to_owned()) });
+    }
+}
+
+/// What the agent settings' window asks, asked of the app.
+pub fn carry_ask(what: &CarryAsk) {
+    {
+        let mut live = live();
+        if live.demo.is_some() {
+            // (The made-up page: which tab and which preview show are
+            // the things of it a click changes.)
+            if let Of::Said(shown) = &mut live.carry {
+                match what {
+                    CarryAsk::Tab(tab) => shown.tab = *tab,
+                    CarryAsk::SetPreviewResult(result) => shown.preview_result = *result,
+                    _ => {}
+                }
+            }
+            return;
+        }
+    }
+    if let Ok(what) = serde_json::to_value(what) {
+        ask(Page::Carry, Do::Carry(what));
+    }
+}
+
+/// The person's repositories, as the app last said them.
+pub fn repos() -> Of<olo_rex_panels::repos_panel::Page> {
+    live().repos.clone()
+}
+
+/// What the repositories' window asks, asked of the app.
+pub fn repos_ask(what: &ReposAsk) {
+    {
+        let mut live = live();
+        if live.demo.is_some() {
+            if let (ReposAsk::Set(repos), Of::Said(page)) = (what, &mut live.repos) {
+                page.repos = repos.clone();
+            }
+            return;
+        }
+    }
+    if let Ok(what) = serde_json::to_value(what) {
+        ask(Page::Repos, Do::Repos(what));
+    }
+}
+
+/// The host being added and set up, as the app last said it (nothing:
+/// none is, and the window shows its form).
+pub fn setup() -> Of<Setup> {
+    live().setup.clone()
+}
+
+/// What the Add Host window asks, asked of the app.
+pub fn setup_ask(what: &SetupAsk) {
+    if let Ok(what) = serde_json::to_value(what) {
+        ask(Page::Setup, Do::Setup(what));
+    }
+}
+
+/// The move under way, as the app last said it.
+pub fn moving() -> Of<Move> {
+    live().moving.clone()
+}
+
+/// A move of the account on the host `key` is begun where none is under
+/// way (none given: the one under way is the window's).
+pub fn show_move(key: Option<&str>) {
+    let mut live = live();
+    if live.demo.is_some() {
+        return;
+    }
+    let Some(key) = key else { return };
+    if live.protocol >= 3 {
+        drop(live);
+        ask(Page::Move, Do::ShowMove { host: Some(key.to_owned()) });
+    } else {
+        // (No app has said hello yet: asked once one has.)
+        live.move_asked = Some(key.to_owned());
+    }
+}
+
+/// What a button of the move's window asks, asked of the app.
+pub fn move_do(what: &MoveDo) {
+    if let Ok(what) = serde_json::to_value(what) {
+        ask(Page::Move, Do::Move(what));
+    }
+}
+
 /// Whether the app that answers is one from before a host's own pages
 /// were said (it runs on from before an upgrade): it has nothing of them
 /// for this pane, and is to be opened again.
@@ -434,6 +741,7 @@ pub fn ask(page: Page, what: Do) {
     live.next += 1;
     let id = live.next;
     live.said.remove(&page);
+    live.taken.retain(|taken| *taken != page);
     if live.asks.len() >= 64 {
         let oldest = live.asks.keys().copied().min();
         if let Some(oldest) = oldest {
@@ -472,6 +780,67 @@ pub fn open_the_app() {
 fn made_up_pages() -> (serde_json::Result<HashMap<String, HostPage>>, serde_json::Result<Managed>) {
     let read = |copy: &str| serde_json::from_str::<serde_json::Value>(copy).map(as_of_now);
     (read(include_str!("../fixtures/rex-hosts.json")).and_then(serde_json::from_value), read(include_str!("../fixtures/rex-server.json")).and_then(serde_json::from_value))
+}
+
+/// Made-up pages of the app's other windows of a host, each by the state
+/// it is in (`fixtures/rex-windows.json`: what the app's demo says at
+/// each of its made-up states, written by `tools/dev/rex-pages`), and the
+/// state each window shows: the pictures' (`OLO_PREFS_DEMO_REX_ACCOUNT`
+/// and its like, a state's name) and the lint's ([`made_up_state`]).
+#[derive(Default)]
+struct MadeUp {
+    pages: MadeUpPages,
+    account: String,
+    carry: String,
+    setup: String,
+    moving: String,
+}
+
+#[derive(Default, serde::Deserialize)]
+struct MadeUpPages {
+    account: HashMap<String, olo_rex_panels::account::Page>,
+    carry: HashMap<String, olo_rex_panels::carry::Shown>,
+    repos: olo_rex_panels::repos_panel::Page,
+    setup: HashMap<String, Setup>,
+    #[serde(rename = "move")]
+    moving: HashMap<String, Move>,
+}
+
+fn made_up_windows() -> serde_json::Result<MadeUpPages> {
+    serde_json::from_str::<serde_json::Value>(include_str!("../fixtures/rex-windows.json")).map(as_of_now).and_then(serde_json::from_value)
+}
+
+/// The state the made-up page of `page`'s window is in from now (the
+/// layout lint's, which draws each window at each of its states): the
+/// name of one of the app's demo states; one there is no page of shows
+/// what the window shows with nothing said (Add Host's form).
+#[cfg(test)]
+pub(crate) fn made_up_state(page: Page, state: &str) {
+    let mut live = live();
+    let made = &mut live.demo_windows;
+    match page {
+        Page::Account => made.account = state.to_owned(),
+        Page::Carry => made.carry = state.to_owned(),
+        Page::Setup => made.setup = state.to_owned(),
+        Page::Move => made.moving = state.to_owned(),
+        _ => {}
+    }
+}
+
+/// The states there is a made-up page of, for `page`'s window.
+#[cfg(test)]
+pub(crate) fn made_up_states(page: Page) -> Vec<String> {
+    let live = live();
+    let pages = &live.demo_windows.pages;
+    let mut states: Vec<String> = match page {
+        Page::Account => pages.account.keys().cloned().collect(),
+        Page::Carry => pages.carry.keys().cloned().collect(),
+        Page::Setup => pages.setup.keys().cloned().collect(),
+        Page::Move => pages.moving.keys().cloned().collect(),
+        _ => Vec::new(),
+    };
+    states.sort();
+    states
 }
 
 /// The moment the copies say they were made at: `tools/dev/rex-pages`
@@ -546,6 +915,15 @@ fn made_up(live: &mut Live, named: &str) {
     let (hosts, server) = made_up_pages();
     live.demo_hosts = hosts.unwrap_or_default();
     live.demo_server = server.ok();
+    let state = |var: &str, plain: &str| std::env::var(var).ok().filter(|state| !state.is_empty()).unwrap_or_else(|| plain.to_owned());
+    live.demo_windows = MadeUp {
+        pages: made_up_windows().unwrap_or_default(),
+        account: state("OLO_PREFS_DEMO_REX_ACCOUNT", "plain"),
+        carry: state("OLO_PREFS_DEMO_REX_CARRY", "plain"),
+        // (No state: Add Host's form, and no move.)
+        setup: state("OLO_PREFS_DEMO_REX_SETUP", ""),
+        moving: state("OLO_PREFS_DEMO_REX_MOVE", "confirm"),
+    };
     live.hosts = Some(Hosts {
         rows: vec![
             host("local", "This computer", "Local", Light::On, "Connected", "Rex’s own server. It can’t be disconnected or removed.", None),
@@ -667,5 +1045,22 @@ mod tests {
         let ago = std::time::SystemTime::now().duration_since(last).expect("a time gone by");
         assert!(ago < std::time::Duration::from_secs(3600), "a folder in step {ago:?} ago: the copies' times aren't read as of now");
         assert!(server.read.is_some(), "when root last looked isn't a moment of this clock's");
+        // The other windows of a host, each at the states their lint and
+        // their pictures draw: read as this build's records, and none
+        // missing (an empty copy would lint nothing, and pass).
+        let windows = super::made_up_windows().expect("fixtures/rex-windows.json isn't the windows' pages as crates/rex-panels has them now: tools/dev/rex-pages writes it again");
+        for state in ["plain", "new", "ready", "asking", "doing", "failed", "cloning", "clonefailed", "copying", "copyfailed"] {
+            assert_eq!(windows.account.get(state).map(|page| page.shown.key.as_str()), Some("dev-box"), "no account page at {state}");
+        }
+        for state in ["plain", "multi", "merged", "remembered", "empty"] {
+            assert!(windows.carry.contains_key(state), "no agent settings at {state}");
+        }
+        for state in ["looking", "confirm", "root", "key", "working", "failed", "unsupported"] {
+            assert!(windows.setup.contains_key(state), "no host being set up at {state}");
+        }
+        for state in ["choosing", "looking", "confirm", "refused", "copying", "switching", "done", "failed", "went-back"] {
+            assert!(windows.moving.contains_key(state), "no move at {state}");
+        }
+        assert!(!windows.repos.repos.is_empty(), "no repositories");
     }
 }

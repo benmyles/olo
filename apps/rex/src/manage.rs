@@ -129,6 +129,11 @@ fn not_understood(why: &serde_json::Error) -> (String, Option<String>) {
     ("not understood".into(), Some(why.to_string()))
 }
 
+/// No far host of the hub's by that key (none given: said so too).
+fn no_host_said(host: Option<&str>) -> (String, Option<String>) {
+    (olo_kit::tr!("No host “{}”", host.unwrap_or_default()).to_string(), None)
+}
+
 impl Asked {
     /// Done, on the app's own thread.
     pub fn go(&self, hub: &Arc<RexHub>) {
@@ -228,6 +233,49 @@ impl Asked {
             Do::Server(what) => match serde_json::from_value::<olo_rex_panels::server_panel::ServerAsk>(what.clone()) {
                 Ok(what) => {
                     crate::ui::server_ask(hub, what);
+                    Ok(())
+                }
+                Err(e) => Err(not_understood(&e)),
+            },
+            // The app's other windows of a host, which are Preferences'
+            // now (`asks`).
+            Do::ShowAccount { host } => crate::asks::show_account(hub, host.as_deref()).then_some(()).ok_or_else(|| no_host_said(host.as_deref())),
+            Do::Account(what) => match serde_json::from_value(what.clone()) {
+                Ok(what) => {
+                    crate::asks::account_do(hub, what);
+                    Ok(())
+                }
+                Err(e) => Err(not_understood(&e)),
+            },
+            Do::ShowCarry { host } => crate::asks::show_carry(hub, host.as_deref()).then_some(()).ok_or_else(|| no_host_said(host.as_deref())),
+            Do::Carry(what) => match serde_json::from_value(what.clone()) {
+                Ok(what) => {
+                    crate::asks::carry_ask(hub, what);
+                    Ok(())
+                }
+                Err(e) => Err(not_understood(&e)),
+            },
+            Do::Repos(what) => match serde_json::from_value(what.clone()) {
+                Ok(what) => crate::asks::repos_ask(hub, what),
+                Err(e) => Err(not_understood(&e)),
+            },
+            Do::Setup(what) => match serde_json::from_value(what.clone()) {
+                Ok(what) => crate::asks::setup_ask(hub, what),
+                Err(e) => Err(not_understood(&e)),
+            },
+            Do::ShowMove { host } => {
+                if crate::asks::show_move(hub, host.as_deref()) {
+                    Ok(())
+                } else {
+                    Err((
+                        olo_kit::words::tr("Couldn’t move that account").into(),
+                        Some(olo_kit::words::tr("An account is moved from a host reached over SSH, with another such host connected to move it to.").into()),
+                    ))
+                }
+            }
+            Do::Move(what) => match serde_json::from_value(what.clone()) {
+                Ok(what) => {
+                    crate::asks::move_do(hub, what);
                     Ok(())
                 }
                 Err(e) => Err(not_understood(&e)),
@@ -348,6 +396,11 @@ fn page_now(hub: &Arc<RexHub>, page: Page) -> Tell {
         // (The app's own records, as they are: `olo-rex-panels` draws them.)
         Page::Host => Tell::Host(crate::ui::host_page(hub).and_then(|page| serde_json::to_value(page).ok()).unwrap_or_default()),
         Page::Server => Tell::Server(crate::server::current().and_then(|managed| serde_json::to_value(managed).ok()).unwrap_or_default()),
+        Page::Account => Tell::Account(crate::asks::account_page(hub)),
+        Page::Carry => Tell::Carry(crate::asks::carry_page()),
+        Page::Repos => Tell::Repos(crate::asks::repos_page(hub)),
+        Page::Setup => Tell::Setup(crate::asks::setup_page()),
+        Page::Move => Tell::Move(crate::asks::move_page()),
     }
 }
 
@@ -369,25 +422,44 @@ fn say_pages(server: &Server, hub: &Arc<RexHub>) {
     }
 }
 
-/// Whether some connection shows the page of one host, and of one
-/// host's server.
-fn of_a_host(server: &Server) -> (bool, bool) {
-    let conns = server.conns.lock().unwrap_or_else(|e| e.into_inner());
-    (conns.values().any(|c| c.shows.contains(&Page::Host)), conns.values().any(|c| c.shows.contains(&Page::Server)))
+/// The pages that are of one thing the app holds while they are shown
+/// (a host, its server as root, its account, its agent settings, a host
+/// being set up, a move), and what lets go of each.
+fn held(page: Page) -> Option<Do> {
+    Some(match page {
+        Page::Host => Do::ShowHost { host: None, tab: None },
+        Page::Server => Do::ShowServer { host: None, update: false },
+        Page::Account => Do::ShowAccount { host: None },
+        Page::Carry => Do::ShowCarry { host: None },
+        // (Back to the form: work that changes nothing on the host is
+        // ended; a step being carried out is let finish.)
+        Page::Setup => Do::Setup(serde_json::json!({"do": "back"})),
+        Page::Move => Do::ShowMove { host: None },
+        Page::Hosts | Page::Ports | Page::Access | Page::Diagnostics | Page::Repos => return None,
+    })
 }
 
-/// The pages of one host that were shown (`before`) and no longer are by
-/// any connection: the app lets go of the host, and of root's connection
-/// to it, as it did when its own window of it closed. (Nobody's ask: it
-/// is answered to no connection.)
-fn let_go(server: &Server, before: (bool, bool), carry: &Arc<dyn Fn(Asked) + Send + Sync>) {
+/// Which of the held pages some connection shows.
+fn of_a_host(server: &Server) -> BTreeSet<Page> {
+    let conns = server.conns.lock().unwrap_or_else(|e| e.into_inner());
+    conns.values().flat_map(|c| c.shows.iter().copied()).filter(|page| held(*page).is_some()).collect()
+}
+
+/// The held pages that were shown (`before`) and no longer are by any
+/// connection: the app lets go of what each was of, as it did when its
+/// own window of it closed (a host, and root's connection to it; a move
+/// not yet agreed to). (Nobody's ask: it is answered to no connection.)
+fn let_go(server: &Server, before: BTreeSet<Page>, carry: &Arc<dyn Fn(Asked) + Send + Sync>) {
     let now = of_a_host(server);
-    if before.0 && !now.0 {
-        carry(Asked { conn: 0, id: 0, what: Do::ShowHost { host: None, tab: None } });
+    for what in before.difference(&now).filter_map(|page| held(*page)) {
+        carry(Asked { conn: 0, id: 0, what });
     }
-    if before.1 && !now.1 {
-        carry(Asked { conn: 0, id: 0, what: Do::ShowServer { host: None, update: false } });
-    }
+}
+
+/// Whether some connection shows `page`: a pane of Preferences has its
+/// window open, or an agent follows it.
+pub fn shown(page: Page) -> bool {
+    SERVER.get().is_some_and(|server| server.conns.lock().unwrap_or_else(|e| e.into_inner()).values().any(|c| c.shows.contains(&page)))
 }
 
 /// Listens on the manage socket, for as long as the app runs.
@@ -649,14 +721,190 @@ mod tests {
             wait("the host let go of", &mut || crate::host::current().is_none());
         }
 
+        // The five windows of a host moved to Preferences (protocol 3):
+        // account, agent settings, repositories, add host / setup, and
+        // move. Each is said as the records `olo-rex-panels` draws from,
+        // refuses invalid asks by id, applies its actions, and lets go
+        // of what it held when no connection shows its page any longer.
+        {
+            use olo_rex_client::{ServerMode, repos::Repo};
+            use olo_rex_panels::{
+                account, carry,
+                carry::CarryAsk,
+                moving,
+                repos_panel::{self, ReposAsk},
+                setup,
+                setup_panel::SetupAsk,
+            };
+
+            // Repositories: invalid entry rejected whole; valid list kept and pushed.
+            assert!(client.say(&Ask::Show(vec![Page::Hosts, Page::Repos])));
+            let repos_page = |what: &str| -> repos_panel::Page {
+                loop {
+                    match next(what) {
+                        Tell::Repos(said) if !said.is_null() => break serde_json::from_value(said).expect("repos page reads as records"),
+                        Tell::Done { .. } | Tell::Host(_) => {}
+                        other => panic!("{what}: {other:?}"),
+                    }
+                }
+            };
+            assert!(repos_page("initial empty repos").repos.is_empty());
+            assert!(client.say(&Ask::Do { id: 10, what: Do::Repos(serde_json::to_value(ReposAsk::Set(vec![Repo { url: String::new(), folder: String::new(), setup: String::new() }])).unwrap()) }));
+            let refused = loop {
+                match next("refusal of empty repo url") {
+                    Tell::Done { .. } | Tell::Host(_) | Tell::Repos(_) => {}
+                    other => break other,
+                }
+            };
+            assert!(matches!(&refused, Tell::Failed { id: 10, title, .. } if title.contains("repositories")), "{refused:?}");
+            let repo = Repo { url: "git@github.com:example/olo.git".into(), folder: "~/src/olo".into(), setup: String::new() };
+            assert!(client.say(&Ask::Do { id: 11, what: Do::Repos(serde_json::to_value(ReposAsk::Set(vec![repo.clone()])).unwrap()) }));
+            assert_eq!(repos_page("kept repository pushed").repos, vec![repo]);
+
+            // Account: null until shown for a far host; unknown host refused; let go when unshown.
+            crate::account::close();
+            assert!(client.say(&Ask::Show(vec![Page::Hosts, Page::Account])));
+            let wait_account_null = loop {
+                match next("account null") {
+                    Tell::Account(v) if v.is_null() => break true,
+                    Tell::Done { .. } | Tell::Host(_) | Tell::Repos(_) => {}
+                    other => panic!("account null: {other:?}"),
+                }
+            };
+            assert!(wait_account_null);
+            assert!(client.say(&Ask::Do { id: 12, what: Do::ShowAccount { host: Some("nobody".into()) } }));
+            let refused = loop {
+                match next("refusal of unknown account host") {
+                    Tell::Done { .. } | Tell::Host(_) | Tell::Repos(_) | Tell::Account(_) => {}
+                    other => break other,
+                }
+            };
+            assert!(matches!(&refused, Tell::Failed { id: 12, .. }), "{refused:?}");
+            assert!(client.say(&Ask::Do { id: 13, what: Do::ShowAccount { host: Some("far".into()) } }));
+            let acct: account::Page = loop {
+                match next("far host account page") {
+                    Tell::Account(v) if !v.is_null() => break serde_json::from_value(v).expect("account page reads as records"),
+                    Tell::Done { .. } | Tell::Host(_) | Tell::Repos(_) => {}
+                    other => panic!("account page: {other:?}"),
+                }
+            };
+            assert_eq!((acct.shown.key.as_str(), acct.stands.name.as_str()), ("far", "Build"));
+            assert!(client.say(&Ask::Show(vec![Page::Hosts])));
+            wait("account let go of", &mut || crate::account::current().is_none());
+
+            // Agent Settings (carry): opened, tab switched over the socket, let go when unshown.
+            crate::carry::close();
+            assert!(client.say(&Ask::Show(vec![Page::Hosts, Page::Carry])));
+            loop {
+                match next("carry null") {
+                    Tell::Carry(v) if v.is_null() => break,
+                    Tell::Done { .. } | Tell::Host(_) | Tell::Account(_) => {}
+                    other => panic!("carry null: {other:?}"),
+                }
+            }
+            assert!(client.say(&Ask::Do { id: 14, what: Do::ShowCarry { host: Some("far".into()) } }));
+            let shown: carry::Shown = loop {
+                match next("far host carry page") {
+                    Tell::Carry(v) if !v.is_null() => break serde_json::from_value(v).expect("carry page reads as records"),
+                    Tell::Done { .. } | Tell::Account(_) => {}
+                    other => panic!("carry page: {other:?}"),
+                }
+            };
+            assert_eq!((shown.key.as_str(), shown.tab), ("far", 0));
+            assert!(client.say(&Ask::Do { id: 15, what: Do::Carry(serde_json::to_value(CarryAsk::Tab(1)).unwrap()) }));
+            loop {
+                match next("carry page at tab 1") {
+                    Tell::Carry(v) if !v.is_null() => {
+                        let c: carry::Shown = serde_json::from_value(v).expect("carry page");
+                        if c.tab == 1 {
+                            break;
+                        }
+                    }
+                    Tell::Done { .. } | Tell::Account(_) => {}
+                    other => panic!("carry tab 1: {other:?}"),
+                }
+            }
+            assert!(client.say(&Ask::Show(vec![Page::Hosts])));
+            wait("carry let go of", &mut || crate::carry::current().is_none());
+
+            // Setup (Add Host): empty address refused; valid SSH host starts Looking; let go cancels it.
+            crate::setup::back();
+            assert!(client.say(&Ask::Show(vec![Page::Hosts, Page::Setup])));
+            loop {
+                match next("setup null") {
+                    Tell::Setup(v) if v.is_null() => break,
+                    Tell::Done { .. } | Tell::Account(_) | Tell::Carry(_) => {}
+                    other => panic!("setup null: {other:?}"),
+                }
+            }
+            assert!(
+                client.say(&Ask::Do {
+                    id: 16,
+                    what: Do::Setup(serde_json::to_value(SetupAsk::Begin { name: String::new(), address: String::new(), mode: ServerMode::default(), set_up: true }).unwrap()),
+                })
+            );
+            let refused = loop {
+                match next("refusal of empty host address") {
+                    Tell::Done { .. } | Tell::Account(_) | Tell::Carry(_) | Tell::Setup(_) => {}
+                    other => break other,
+                }
+            };
+            assert!(matches!(&refused, Tell::Failed { id: 16, title, .. } if title.contains("add the host")), "{refused:?}");
+            assert!(client.say(&Ask::Do {
+                id: 17,
+                what: Do::Setup(serde_json::to_value(SetupAsk::Begin { name: "lab".into(), address: "ssh://you@lab.example".into(), mode: ServerMode::default(), set_up: true }).unwrap()),
+            }));
+            let st: setup::Setup = loop {
+                match next("setup looking page") {
+                    Tell::Setup(v) if !v.is_null() => break serde_json::from_value(v).expect("setup page reads as records"),
+                    Tell::Done { .. } | Tell::Account(_) | Tell::Carry(_) => {}
+                    other => panic!("setup page: {other:?}"),
+                }
+            };
+            assert_eq!(st.name, "lab");
+            assert!(client.say(&Ask::Show(vec![Page::Hosts])));
+            wait("setup let go of", &mut || crate::setup::current().is_none());
+
+            // Move Account: unknown host refused; far SSH host opens Choosing; let go cancels it.
+            crate::moving::cancel(&hub);
+            assert!(client.say(&Ask::Show(vec![Page::Hosts, Page::Move])));
+            loop {
+                match next("move null") {
+                    Tell::Move(v) if v.is_null() => break,
+                    Tell::Done { .. } | Tell::Account(_) | Tell::Carry(_) | Tell::Setup(_) => {}
+                    other => panic!("move null: {other:?}"),
+                }
+            }
+            assert!(client.say(&Ask::Do { id: 18, what: Do::ShowMove { host: Some("nobody".into()) } }));
+            let refused = loop {
+                match next("refusal of unknown move host") {
+                    Tell::Done { .. } | Tell::Account(_) | Tell::Carry(_) | Tell::Setup(_) | Tell::Move(_) => {}
+                    other => break other,
+                }
+            };
+            assert!(matches!(&refused, Tell::Failed { id: 18, title, .. } if title.contains("move")), "{refused:?}");
+            assert!(client.say(&Ask::Do { id: 19, what: Do::ShowMove { host: Some("far".into()) } }));
+            let mv: moving::Move = loop {
+                match next("move choosing page") {
+                    Tell::Move(v) if !v.is_null() => break serde_json::from_value(v).expect("move page reads as records"),
+                    Tell::Done { .. } | Tell::Account(_) | Tell::Carry(_) | Tell::Setup(_) => {}
+                    other => panic!("move page: {other:?}"),
+                }
+            };
+            assert_eq!(mv.source, "far");
+            assert!(client.say(&Ask::Show(vec![Page::Hosts])));
+            wait("move let go of", &mut || crate::moving::current().is_none());
+        }
+
         // Asked of the host: done there, answered, and the page said as
         // it stands now.
         assert!(client.say(&Ask::Do { id: 2, what: Do::Disconnect { host: "far".into() } }));
-        // (A page of the host said before the pane ceased to show it may
-        // still be on its way: not this ask's answer.)
+        // (Pages said before the pane ceased to show them may still be
+        // on their way: not this ask's answer.)
         let answer = loop {
             match next("the answer") {
-                Tell::Host(_) => {}
+                Tell::Host(_) | Tell::Account(_) | Tell::Carry(_) | Tell::Repos(_) | Tell::Setup(_) | Tell::Move(_) => {}
+                Tell::Done { id, .. } if id != 2 => {}
                 other => break other,
             }
         };

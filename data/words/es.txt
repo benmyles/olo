@@ -402,6 +402,9 @@ Se perdió un fotograma en el último minuto
 A host isn’t reached over SSH.
 Un host no se alcanza por SSH.
 
+A host needs an address.
+Un host necesita una dirección.
+
 A key with no name
 Una clave sin nombre
 
@@ -845,6 +848,9 @@ Pantallas de agentes
 Agent Settings
 Ajustes de agentes
 
+Agent Settings on “{}”
+Ajustes de agentes en «{}»
+
 Agent Settings…
 Ajustes de agentes…
 
@@ -1138,6 +1144,9 @@ Siempre encima
 
 An account can answer again.
 Una cuenta puede volver a responder.
+
+An account is moved from a host reached over SSH, with another such host connected to move it to.
+Una cuenta se mueve desde un host al que se accede por SSH hacia otro host similar que esté conectado.
 
 An administrator’s password is needed.
 Se necesita la contraseña de un administrador.
@@ -3070,6 +3079,9 @@ No se pudo guardar: {}
 Couldn't search for devices.
 No se pudieron buscar dispositivos.
 
+Couldn’t add the host
+No se pudo añadir el host
+
 Couldn’t archive it. {}
 No se pudo archivar. {}
 
@@ -3136,6 +3148,9 @@ No se pudo guardar la clave en el llavero de inicio de sesión: {}
 Couldn’t keep the key: {}
 No se pudo guardar la clave: {}
 
+Couldn’t keep the repositories
+No se pudieron guardar los repositorios
+
 Couldn’t list its items. {}
 No se pudieron listar sus elementos. {}
 
@@ -3150,6 +3165,9 @@ No se pudo crear la clave: {}
 
 Couldn’t make this vault in 1Password, so its items weren’t sent either. {}
 No se pudo crear esta bóveda en 1Password, así que tampoco se enviaron sus elementos. {}
+
+Couldn’t move that account
+No se pudo mover esa cuenta
 
 Couldn’t open that
 No se pudo abrir eso
@@ -8519,8 +8537,23 @@ Olo Rex Client no tiene una ventana así para este host.
 Olo Rex Client isn’t running
 Olo Rex Client no está abierto
 
+Olo Rex Client isn’t running. It adds the host, sets it up and connects to it: open it, then add the host here.
+Olo Rex Client no está abierto. Añade el host, lo configura y se conecta a él: ábrelo y luego añade el host aquí.
+
+Olo Rex Client isn’t running. It asks the host how its account stands: open it, and this fills in.
+Olo Rex Client no está abierto. Consulta al host el estado de su cuenta: ábrelo y esta ventana se rellenará.
+
+Olo Rex Client isn’t running. It compares the host’s agent settings with this computer’s: open it, and this fills in.
+Olo Rex Client no está abierto. Compara los ajustes de agentes del host con los de este equipo: ábrelo y esta ventana se rellenará.
+
+Olo Rex Client isn’t running. It keeps your repositories and clones them on a host: open it, and this fills in.
+Olo Rex Client no está abierto. Guarda tus repositorios y los clona en un host: ábrelo y esta ventana se rellenará.
+
 Olo Rex Client isn’t running. It looks after the host’s Rex server: open it, then open this again.
 Olo Rex Client no está abierto. Se ocupa del servidor Rex del host: ábrelo y vuelve a abrir esta ventana.
+
+Olo Rex Client isn’t running. It moves the account: open it, then begin the move again.
+Olo Rex Client no está abierto. Es quien mueve la cuenta: ábrelo y vuelve a iniciar el traslado.
 
 Olo Rex Client knows no host reached over SSH. Add one in Olo Rex Client, or in Preferences ▸ Olo Rex Client.
 Olo Rex Client no conoce ningún host accesible por SSH. Añade uno en Olo Rex Client o en Preferencias ▸ Olo Rex Client.
@@ -12337,6 +12370,9 @@ Ese archivo no es una clave que Passwords pueda importar: {}
 
 That host has no session to forward through. Connect to it and open a session first.
 Ese host no tiene ninguna sesión por la que reenviar. Primero conéctate a él y abre una sesión.
+
+That host’s Rex server can’t be looked after from here: it isn’t reached over SSH as an account.
+El servidor Rex de ese host no se puede gestionar desde aquí: no se accede a él como cuenta por SSH.
 
 That isn't a telephone number or an address.
 Eso no es un número de teléfono ni una dirección.

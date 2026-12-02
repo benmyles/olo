@@ -17,12 +17,14 @@ use olo_kit::{
     Child, Element, ParentElement as _, Styled as _, WindowCx, div, metrics as m, px, style,
     widgets::{Button, Column, ColumnListView, ListModel, StringView, TextControl, TextField, button_row, button_width, divider_for},
 };
+use std::sync::Mutex;
+
 use olo_rex_client::repos::{Repo, There};
-use olo_sync::Mutex;
 
 use crate::{
-    hub::{HostConnState, HostStands},
-    panels::{self, Light},
+    Holds,
+    parts::{self, Light},
+    records::{HostConnState, HostStands},
 };
 
 /// The window's width: the Hosts window's.
@@ -40,6 +42,25 @@ pub enum ReposDo {
     Remove(usize),
     /// What is missing on the Account window's host, cloned.
     Clone,
+}
+
+/// What the window asks of the app, over its manage socket.
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReposAsk {
+    /// The person's repositories, from now (one added, changed or
+    /// removed): kept, and the Account window's host asked again how
+    /// they stand there.
+    Set(Vec<Repo>),
+    /// What is missing on the Account window's host, cloned.
+    Clone,
+}
+
+/// The repositories' page as the app says it (the manage socket's
+/// `repos`). How each stands on a host is in that host's account page.
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct Page {
+    pub repos: Vec<Repo>,
 }
 
 /// Which repository the form is of (none: a new one).
@@ -140,8 +161,8 @@ pub fn rows(repos: &[Repo], host: Option<&HostStands>, cloning: Option<&Cloning>
 /// no standing, no Clone. `to_clone`: how many a run would do there;
 /// `set_up_only`: none of them is to be cloned, only set up.
 #[allow(clippy::too_many_arguments)]
-pub fn render_panel(
-    cx: &olo_kit::Cx<crate::ui::RexWindow>,
+pub fn render_panel<V: Holds>(
+    cx: &olo_kit::Cx<V>,
     list: &ListModel,
     rows: &Rc<Vec<RepoRow>>,
     chosen: Option<usize>,
@@ -161,7 +182,7 @@ pub fn render_panel(
     let status: String = match host {
         Some(host) => {
             let named: String = olo_kit::tr!("On {}", host).into();
-            let room = panels::STATUS - 2.0 * m::CELL_INSET;
+            let room = parts::STATUS - 2.0 * m::CELL_INSET;
             if f32::from(style::text_width(named.clone(), style::PLAIN_SIZE, style::ui_font(olo_kit::FontWeight::NORMAL))) <= room { named } else { olo_kit::words::tr("On the host").into() }
         }
         None => olo_kit::words::tr("Status").into(),
@@ -170,27 +191,27 @@ pub fn render_panel(
         cx,
         "rex-repos",
         list,
-        vec![Column::new("Repository", 180.0), Column::new("Folder", panels::STATUS_AT - 180.0), Column::new(status, panels::STATUS)],
+        vec![Column::new("Repository", 180.0), Column::new("Folder", parts::STATUS_AT - 180.0), Column::new(status, parts::STATUS)],
         rows.len(),
-        |v: &crate::ui::RexWindow, cell, g| {
-            let Some(r) = v.repos_rows.get(cell.row) else { return };
+        |v: &V, cell, g| {
+            let Some(r) = v.repos_rows().get(cell.row) else { return };
             match cell.column {
                 0 => cell.text(g, r.name.clone()),
                 1 => cell.text(g, r.folder.clone()),
                 // (With no host to say it of, nothing: a dash on every
                 // row was noise.)
                 _ => match &r.stands {
-                    Some((_, state)) if r.ring => panels::ring_cell(g, cell, state),
-                    Some((light, state)) => panels::lit_cell(g, cell, *light, state),
+                    Some((_, state)) if r.ring => parts::ring_cell(g, cell, state),
+                    Some((light, state)) => parts::lit_cell(g, cell, *light, state),
                     None => {}
                 },
             }
         },
     )
-    .row_key(|v: &crate::ui::RexWindow, row| v.repos_rows.get(row).map_or(0, |r| style::key((&r.name, &r.folder, r.ring, r.stands.as_ref().map(|(light, state)| (*light, state.clone()))))))
+    .row_key(|v: &V, row| v.repos_rows().get(row).map_or(0, |r| style::key((&r.name, &r.folder, r.ring, r.stands.as_ref().map(|(light, state)| (*light, state.clone()))))))
     .empty_text("No repositories yet.")
     .on_select(on_chosen);
-    let view = div().w_full().h(tall(panels::list_rows(rows.len(), 5))).child(view);
+    let view = div().w_full().h(tall(parts::list_rows(rows.len(), 5))).child(view);
 
     // (Clone's count measured as it says itself, in the person's language.)
     let clone = olo_kit::tr!("Clone {}", 9).to_string();
@@ -240,7 +261,7 @@ pub fn render_panel(
             .flex_row()
             .items_start()
             .gap(px(m::TIGHT))
-            .child(div().h(px(row)).flex().items_center().child(panels::light(Light::Down)))
+            .child(div().h(px(row)).flex().items_center().child(parts::light(Light::Down)))
             .child(div().flex_1().min_w_0().child(StringView::new(text).wrap(true)))
     };
     let quiet = |text: String| div().w_full().child(StringView::new(text).dim(true).wrap(true));
@@ -299,7 +320,7 @@ pub fn render_form(cx: &WindowCx, fields: &[Child<TextField>; 3], others: &[Repo
             .flex_row()
             .items_start()
             .gap(px(m::TIGHT))
-            .child(div().h(px(line)).flex().items_center().child(panels::light(Light::Down)))
+            .child(div().h(px(line)).flex().items_center().child(parts::light(Light::Down)))
             .child(div().flex_1().min_w_0().child(StringView::new(wrong).size(style::SMALL_SIZE).wrap(true))),
         None => div().w_full().child(StringView::new(olo_kit::words::tr("The command runs once, in the new clone. Leave it empty for none.").to_string()).size(style::SMALL_SIZE).dim(true).wrap(true)),
     };
@@ -330,7 +351,7 @@ mod tests {
             address: "you@dev-box.example".into(),
             conn,
             ssh: true,
-            helper: crate::hub::HostHelper::None,
+            helper: crate::records::HostHelper::None,
             helper_current: None,
             helper_sync_err: None,
             helper_kept_off: false,

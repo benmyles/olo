@@ -47,6 +47,7 @@ mod rex;
 mod rex_hosts;
 mod rex_live;
 mod rex_server;
+mod rex_windows;
 mod screensaver;
 mod security;
 mod security_keys;

@@ -60,6 +60,37 @@
 //! A host's page is the app's for as long as some connection shows it:
 //! when the last one stops (it shows other pages, or ends), the app lets
 //! go of the host, and of root's connection to it.
+//!
+//! **Five more are the app's other windows of a host** (protocol 3),
+//! each the app's record as it is, `null` while it is of nothing, drawn
+//! in Preferences by `olo-rex-panels` and asked by its words:
+//!
+//! - `account`: a far host's account made ready for agents
+//!   (`{"shown":…,"stands":…}`: `account::Shown` and the host's
+//!   `HostStands`). [`Do::ShowAccount`] says the host; [`Do::Account`]
+//!   is an `AccountDo` (`{"run":[{"step":"codex"},"skill"]}`, `"check"`,
+//!   `"stop"`).
+//! - `carry`: this computer's agent settings against that host's, item
+//!   by item (`carry::Shown`: the items and their previews, never the
+//!   files). [`Do::ShowCarry`]; [`Do::Carry`] is a `CarryAsk`
+//!   (`{"set_choice":{"ids":["…"],"choice":"merge"}}`, `"apply"`).
+//! - `repos`: the person's repositories (`{"repos":[…]}`); how each
+//!   stands on a host is in that host's `account` page. [`Do::Repos`]
+//!   is a `ReposAsk` (`{"set":[…]}`, `"clone"`).
+//! - `setup`: a host being added and set up to run Rex (`setup::Setup`).
+//!   [`Do::Setup`] is a `SetupAsk` (`{"begin":{"name":"Build",
+//!   "address":"ssh://you@build","mode":"shared","set_up":true}}`, then
+//!   `{"do":"go"}`, `{"key":1}`).
+//! - `move`: an account moved to another host (`moving::Move`).
+//!   [`Do::ShowMove`] begins one from a host (or shows the one under
+//!   way); [`Do::Move`] is a `MoveDo` (`{"pick":1}`, `"choose"`,
+//!   `"go"`).
+//!
+//! ```json
+//! {"show":["hosts","account"]}
+//! {"do":{"id":6,"what":{"show_account":{"host":"3f2a…"}}}}
+//! {"do":{"id":7,"what":{"account":"check"}}}
+//! ```
 
 use std::{
     io::{BufRead as _, BufReader, Write as _},
@@ -74,8 +105,10 @@ use serde::{Deserialize, Serialize};
 /// an app of the one before of what a client asks: 2 has the `host` and
 /// `server` pages (an app of 1 takes a `show` that names them for words
 /// it doesn't know, and says nothing: a client asks an app of 1 for the
-/// first four pages only).
-pub const PROTOCOL: u32 = 2;
+/// first four pages only); 3 has `account`, `carry`, `repos`, `setup`
+/// and `move`, the app's other windows of a host (an app of 2 is asked
+/// for none of them).
+pub const PROTOCOL: u32 = 3;
 
 /// Where the socket is: `OLO_REX_MANAGE_SOCK` where that is set (a test
 /// desktop's own), else `olo-rex-manage.sock` in the runtime folder.
@@ -103,6 +136,28 @@ pub enum Page {
     Host,
     /// One host's Rex server, looked after as root ([`Do::ShowServer`]).
     Server,
+    /// One host's account, made ready for agents ([`Do::ShowAccount`]).
+    Account,
+    /// This computer's agent settings against one host's
+    /// ([`Do::ShowCarry`]).
+    Carry,
+    /// The person's repositories.
+    Repos,
+    /// A host being added and set up ([`Do::Setup`]).
+    Setup,
+    /// An account being moved to another host ([`Do::ShowMove`]).
+    Move,
+}
+
+impl Page {
+    /// The protocol an app must speak to know this page's name.
+    pub fn since(self) -> u32 {
+        match self {
+            Page::Hosts | Page::Ports | Page::Access | Page::Diagnostics => 1,
+            Page::Host | Page::Server => 2,
+            Page::Account | Page::Carry | Page::Repos | Page::Setup | Page::Move => 3,
+        }
+    }
 }
 
 /// What a client says.
@@ -132,6 +187,18 @@ pub enum Tell {
     Host(serde_json::Value),
     /// The `server` page: `olo-rex-panels`' `Managed`, or null.
     Server(serde_json::Value),
+    /// The `account` page: `{"shown": account::Shown, "stands":
+    /// HostStands}` of `olo-rex-panels`, or null.
+    Account(serde_json::Value),
+    /// The `carry` page: `olo-rex-panels`' `carry::Shown`, or null.
+    Carry(serde_json::Value),
+    /// The `repos` page: `{"repos": [Repo]}`.
+    Repos(serde_json::Value),
+    /// The `setup` page: `olo-rex-panels`' `setup::Setup`, or null while
+    /// no host is being set up.
+    Setup(serde_json::Value),
+    /// The `move` page: `olo-rex-panels`' `moving::Move`, or null.
+    Move(serde_json::Value),
     /// What was asked was taken up.
     Done {
         id: u64,
@@ -159,6 +226,11 @@ impl Tell {
             Tell::Diagnostics(_) => Some(Page::Diagnostics),
             Tell::Host(_) => Some(Page::Host),
             Tell::Server(_) => Some(Page::Server),
+            Tell::Account(_) => Some(Page::Account),
+            Tell::Carry(_) => Some(Page::Carry),
+            Tell::Repos(_) => Some(Page::Repos),
+            Tell::Setup(_) => Some(Page::Setup),
+            Tell::Move(_) => Some(Page::Move),
             _ => None,
         }
     }
@@ -325,10 +397,10 @@ pub struct Diagnostics {
     pub debug_info: String,
 }
 
-/// A window of the app's own that isn't a page here yet. (`host` and
-/// `server` were the app's windows until protocol 2: asked for by these
-/// words, the app shows them where they are now, in Preferences, which
-/// draws them from [`Page::Host`] and [`Page::Server`].)
+/// A window of a host, asked for by its name. (They were the app's own
+/// windows: `host` and `server` until protocol 2, the rest until 3.
+/// Asked for by these words, the app shows each where it is now, in
+/// Preferences, which draws it from its page.)
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum Window {
@@ -405,6 +477,32 @@ pub enum Do {
     },
     /// What the `server` page asks: a `ServerAsk` of `olo-rex-panels`.
     Server(serde_json::Value),
+    /// The host whose account the `account` page is of from now; no
+    /// host: let go of (what is being done there goes on to its end).
+    ShowAccount {
+        host: Option<String>,
+    },
+    /// What the `account` page asks: an `AccountDo` of `olo-rex-panels`.
+    Account(serde_json::Value),
+    /// The host whose agent settings the `carry` page compares from
+    /// now; no host: let go of.
+    ShowCarry {
+        host: Option<String>,
+    },
+    /// What the `carry` page asks: a `CarryAsk` of `olo-rex-panels`.
+    Carry(serde_json::Value),
+    /// What the `repos` page asks: a `ReposAsk` of `olo-rex-panels`.
+    Repos(serde_json::Value),
+    /// What the `setup` page asks: a `SetupAsk` of `olo-rex-panels`.
+    Setup(serde_json::Value),
+    /// A move begun from `host`, where none is under way (the `move`
+    /// page says where it stands); no host: a move not yet agreed to is
+    /// given up, one under way goes on.
+    ShowMove {
+        host: Option<String>,
+    },
+    /// What the `move` page asks: a `MoveDo` of `olo-rex-panels`.
+    Move(serde_json::Value),
 }
 
 /// A connection to the app, as a client has it: what it says is read by
@@ -490,5 +588,11 @@ mod tests {
         );
         assert_eq!(serde_json::from_str::<Ask>(r#"{"do":{"id":4,"what":{"host":"check"}}}"#).unwrap(), Ask::Do { id: 4, what: Do::Host(serde_json::json!("check")) });
         assert_eq!(serde_json::to_string(&Tell::Host(serde_json::Value::Null)).unwrap(), r#"{"host":null}"#);
+        // The app's other windows of a host, as documented.
+        assert_eq!(serde_json::from_str::<Ask>(r#"{"show":["account","carry","repos","setup","move"]}"#).unwrap(), Ask::Show(vec![Page::Account, Page::Carry, Page::Repos, Page::Setup, Page::Move]));
+        assert_eq!(serde_json::from_str::<Ask>(r#"{"do":{"id":6,"what":{"show_account":{"host":"3f2a"}}}}"#).unwrap(), Ask::Do { id: 6, what: Do::ShowAccount { host: Some("3f2a".into()) } });
+        assert_eq!(serde_json::from_str::<Ask>(r#"{"do":{"id":7,"what":{"account":"check"}}}"#).unwrap(), Ask::Do { id: 7, what: Do::Account(serde_json::json!("check")) });
+        assert_eq!(serde_json::from_str::<Ask>(r#"{"do":{"id":8,"what":{"move":{"pick":1}}}}"#).unwrap(), Ask::Do { id: 8, what: Do::Move(serde_json::json!({"pick": 1})) });
+        assert_eq!(serde_json::to_string(&Tell::Setup(serde_json::Value::Null)).unwrap(), r#"{"setup":null}"#);
     }
 }

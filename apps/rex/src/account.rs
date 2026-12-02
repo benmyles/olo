@@ -23,172 +23,9 @@ use std::{sync::Arc, time::Instant};
 use olo_rex_client::ready::Step;
 use olo_sync::Mutex;
 
-use crate::hub::{HostConnState, HostOp, HostStands, HostThing, RexHub};
+use crate::hub::{HostOp, HostThing, RexHub};
 
-/// One thing an account is given, as the window lists them.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Item {
-    Step(Step),
-    /// The person's settings for their agents, as on this computer
-    /// (`olo_rex_client::carry`).
-    Carry,
-    /// The agents' sessions used lately, copied to resume them there
-    /// (`olo_rex_client::sessions`): by its own Copy only, never a part
-    /// of the run of all that is left, nor counted in how ready the
-    /// account is (a week of them can be gigabytes, and none is needed).
-    Sessions,
-    /// Olo's skill for agents (`bridge::SKILL`), in the account's
-    /// `~/.claude`.
-    Skill,
-    /// The person's repositories, all of them as one row: cloned and
-    /// set up (`olo_rex_client::repos`; the Repositories window has
-    /// each by itself).
-    Repos,
-}
-
-/// The window's groups, each with its items in their order (and the
-/// order all of them are done in). A group is a heading and its rows:
-/// what is to come (the person's settings for their agents copied,
-/// their repositories cloned) is a row here that opens a window of
-/// its own, never a list inside this one.
-pub const GROUPS: [(&str, &[Item]); 3] = [
-    ("Programs", &[Item::Step(Step::Path), Item::Step(Step::Claude), Item::Step(Step::Codex), Item::Step(Step::Antigravity)]),
-    ("Settings", &[Item::Step(Step::Git), Item::Carry, Item::Sessions, Item::Skill]),
-    ("Repositories", &[Item::Repos]),
-];
-
-impl Item {
-    pub fn all() -> impl Iterator<Item = Item> {
-        GROUPS.into_iter().flat_map(|(_, items)| items.iter().copied())
-    }
-
-    pub fn id(self) -> &'static str {
-        match self {
-            Item::Step(step) => step.id(),
-            Item::Carry => "settings",
-            Item::Sessions => "sessions",
-            Item::Skill => "skill",
-            Item::Repos => "repos",
-        }
-    }
-
-    pub fn of(id: &str) -> Option<Item> {
-        Item::all().find(|item| item.id() == id)
-    }
-
-    /// What it is called on its row.
-    pub fn title(self) -> &'static str {
-        match self {
-            Item::Step(step) => step.title(),
-            Item::Carry => "Agent settings",
-            Item::Sessions => "Agent sessions",
-            Item::Skill => "Skill for agents",
-            Item::Repos => "Your repositories",
-        }
-    }
-
-    /// What it is, in a line under its row.
-    pub fn why(self) -> &'static str {
-        match self {
-            Item::Step(step) => step.why(),
-            Item::Carry => "Settings, instructions, skills and commands. Never a sign-in or a key.",
-            Item::Sessions => "Claude Code’s, Codex’s and Antigravity’s sessions, to resume them there.",
-            Item::Skill => "Tells Claude Code and other agents there how to use the bridge and Rex.",
-            Item::Repos => "The ones you choose, cloned in your home folder there and set up once.",
-        }
-    }
-
-    /// Whether it is there on `host`, as last heard; none: not known
-    /// (not asked, not answered, or not connected). `who`: this
-    /// computer's name and address for git.
-    pub fn done(self, host: &HostStands, who: Option<&(String, String)>) -> Option<bool> {
-        if host.conn != HostConnState::Connected || !host.ssh {
-            return None;
-        }
-        match self {
-            Item::Step(step) => host.account.as_ref().map(|account| account.done(step, who)),
-            Item::Carry => host.carried.map(|s| s.all_set()),
-            Item::Sessions => host.sessions.map(|s| s.sessions == 0),
-            Item::Skill => host.skill,
-            Item::Repos => host.repos_there.as_ref().map(|there| there.iter().all(olo_rex_client::repos::There::done)),
-        }
-    }
-}
-
-impl Item {
-    /// Whether it is one of what `host`'s account is to have: the
-    /// repositories only where the person has chosen some.
-    pub fn applies(self, host: &HostStands) -> bool {
-        self != Item::Repos || !host.repos.is_empty()
-    }
-
-    /// Whether it counts in how ready the account is (not the
-    /// sessions: [`Item::Sessions`]).
-    pub fn counted(self) -> bool {
-        self != Item::Sessions
-    }
-}
-
-/// How much of the account is ready on `host`: how many of the items
-/// are there, of how many, and the names of those that aren't. None
-/// where that isn't known.
-pub fn tally(host: &HostStands) -> Option<(usize, usize, Vec<&'static str>)> {
-    let stands: Vec<(Item, bool)> = Item::all().filter(|item| item.applies(host) && item.counted()).map(|item| item.done(host, None).map(|done| (item, done))).collect::<Option<_>>()?;
-    let left: Vec<&'static str> = stands.iter().filter(|(_, done)| !done).map(|(item, _)| olo_kit::words::tr(item.title())).collect();
-    Some((stands.len() - left.len(), stands.len(), left))
-}
-
-/// What is being done now.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Doing {
-    pub item: Item,
-    /// The line its script wrote last.
-    pub line: String,
-    /// Taken off, not put there (the skill).
-    pub removing: bool,
-    /// Of the repositories, the one being cloned now, by its name.
-    pub of: Option<String>,
-}
-
-/// What the window is of, and at.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Shown {
-    /// The host's key in the hub.
-    pub key: String,
-    /// The name it goes by, as the window opened (its title's).
-    pub name: String,
-    pub doing: Option<Doing>,
-    /// Those to be done after it, in their order.
-    pub queue: Vec<Item>,
-    /// How many have ended since something was last begun with
-    /// nothing under way: the one being done is the next of the run
-    /// ("Setting up 2 of 3…").
-    pub ran: usize,
-    /// What couldn't be done, the last time, and what the host said.
-    pub failed: Vec<(Item, String)>,
-    /// Of the repositories, the one a run couldn't clone, by its name.
-    pub failed_repo: Option<String>,
-    /// The host is being asked again how the account stands.
-    pub checking: bool,
-    /// The person's name and address for git, as this computer's git
-    /// has them; none: it doesn't say.
-    pub who: Option<(String, String)>,
-}
-
-impl Shown {
-    pub fn failed(&self, item: Item) -> Option<&str> {
-        self.failed.iter().find(|(i, _)| *i == item).map(|(_, said)| said.as_str())
-    }
-
-    pub fn doing(&self, item: Item) -> Option<&Doing> {
-        self.doing.as_ref().filter(|doing| doing.item == item)
-    }
-
-    /// Something is being done, or waits to be.
-    pub fn busy(&self) -> bool {
-        self.doing.is_some() || !self.queue.is_empty()
-    }
-}
+pub use olo_rex_panels::account::{Doing, Item, Shown};
 
 static LIVE: Mutex<Option<Shown>> = Mutex::new(None);
 /// What stops the step being done now, and when the window was last
@@ -218,13 +55,22 @@ fn this_computers_git() -> Option<(String, String)> {
     [home.join(".gitconfig"), config.join("git/config")].iter().find_map(|path| std::fs::read_to_string(path).ok().and_then(|text| olo_rex_client::ready::who_in(&text)))
 }
 
+/// Who the person is on this computer: who SSH signs in as on a host
+/// whose address names nobody (the window's head says it). Rex's demo
+/// has a made-up one.
+fn here() -> String {
+    if crate::server::demo_mode() { "you".to_owned() } else { std::env::var("USER").unwrap_or_default() }
+}
+
 /// The window is of the host `key`, which goes by `name`, from now.
 /// (What is being done to another's account goes on to its end, and is
 /// no longer shown.) The host is asked how its account stands.
 pub fn open(hub: &Arc<RexHub>, key: &str, name: &str) {
     {
         let mut live = live();
-        match live.as_mut().filter(|shown| shown.key == key) {
+        // (The demo's is made up afresh each time, at the state it is
+        // set to show.)
+        match live.as_mut().filter(|shown| shown.key == key && !crate::server::demo_mode()) {
             Some(shown) => shown.name = name.to_owned(),
             None => *live = Some(Shown { key: key.to_owned(), name: name.to_owned(), ..demo() }),
         }
@@ -235,6 +81,7 @@ pub fn open(hub: &Arc<RexHub>, key: &str, name: &str) {
         let who = this_computers_git();
         if let Some(shown) = live().as_mut().filter(|shown| shown.key == of) {
             shown.who = who;
+            shown.here = here();
         }
         crate::ui::account_changed();
     });
@@ -250,7 +97,7 @@ fn demo() -> Shown {
         return Shown::default();
     }
     let who = this_computers_git();
-    match std::env::var("OLO_REX_DEMO_ACCOUNT").ok().as_deref() {
+    match crate::asks::demo_stage("OLO_REX_DEMO_ACCOUNT").as_deref() {
         Some("doing") => Shown {
             doing: Some(Doing { item: Item::Step(Step::Codex), line: "Downloading Codex 0.172.0 for x86_64-unknown-linux-musl…  62%".into(), removing: false, of: None }),
             queue: vec![Item::Step(Step::Antigravity), Item::Carry, Item::Skill],
@@ -272,10 +119,11 @@ fn demo() -> Shown {
     }
 }
 
-/// The window closed: with nothing being done, it is of no host.
+/// The window closed: with nothing being done, it is of no host. (The
+/// demo's made-up "being done" is nothing to wait for.)
 pub fn close() {
     let mut live = live();
-    if live.as_ref().is_some_and(|shown| !shown.busy()) {
+    if live.as_ref().is_some_and(|shown| !shown.busy() || crate::server::demo_mode()) {
         *live = None;
     }
 }

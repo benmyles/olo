@@ -110,16 +110,50 @@ pub struct Saved {
 /// named). `host:ID:server`: its Rex server, looked after as root, in
 /// its window (`rex_server`), and `host:ID:server-update` straight to
 /// the question of updating it: what the app's Manage Rex Server… opens.
+/// `host:ID:account`, `host:ID:carry`, `host:ID:move`: that host's
+/// account, its agent settings against this computer's, and its
+/// account's move to another host, each in its window (`rex_windows`),
+/// as `add-host`, `move` and `repos` are.
 pub fn show(st: &mut State, name: &str) -> Option<Page> {
+    // Windows of the pane's own that are of no host in particular, each
+    // over Hosts: Add Host; the move under way; the repositories, and
+    // their form for a new one (`repos:add`) or the one at a place in the
+    // list (`repos:edit:N`).
+    match name {
+        "add-host" => crate::rex_windows::open_add_host(),
+        "move" => crate::rex_windows::open_move(None),
+        "repos" => crate::rex_windows::open_repos(),
+        "repos:add" => crate::rex_windows::open_repo_form(None),
+        _ => match name.strip_prefix("repos:edit:").map(str::parse::<usize>) {
+            Some(Ok(at)) => crate::rex_windows::open_repo_form(Some(at)),
+            Some(Err(_)) => return None,
+            None => return show_host(st, name),
+        },
+    }
+    Some(Page::Hosts)
+}
+
+fn show_host(st: &mut State, name: &str) -> Option<Page> {
     let rest = name.strip_prefix("host:")?;
     let (id, tab) = rest.split_once(':').map_or((rest, None), |(id, tab)| (id, Some(tab.trim())));
     st.selected = if id.is_empty() || id == "local" { Selection::Local } else { Selection::Host(id.to_owned()) };
     st.editing = None;
     // (Its server is looked after from the page's Rex tab: shown behind
-    // the window.)
+    // the window. Its account, its agent settings and its move are
+    // windows over its page too.)
     let (tab, server) = match tab {
         Some("server") => (Some("rex"), Some(false)),
         Some("server-update") => (Some("rex"), Some(true)),
+        Some(window @ ("account" | "carry" | "move")) => {
+            if let Selection::Host(id) = &st.selected {
+                match window {
+                    "account" => crate::rex_windows::open_account(id),
+                    "carry" => crate::rex_windows::open_carry(id),
+                    _ => crate::rex_windows::open_move(Some(id)),
+                }
+            }
+            (None, None)
+        }
         tab => (tab, None),
     };
     let tab = tab.filter(|tab| !tab.is_empty() && !tab.eq_ignore_ascii_case("settings"));
@@ -482,7 +516,13 @@ const LIST: f32 = 220.0;
 fn host_picker(ui: &mut Ui, st: &State, removable: bool, wide: bool) {
     host_list(ui, st, wide);
     let add = ui.on_click_view(|v, cx| {
-        if let panel::State::Rex(st) = &mut v.state {
+        // (With Olo Rex Client running, its Add Host: the host is set up
+        // to run Rex where it needs it, added and connected to. With
+        // none, a host is added here to be filled in, and connected to
+        // when the app next runs.)
+        if crate::rex_live::there() {
+            crate::rex_windows::open_add_host();
+        } else if let panel::State::Rex(st) = &mut v.state {
             prefs().edit_as("", words::tr("Add Host"), |s| st.selected = add_host(&mut s.rex.hosts));
             st.focus_name = true;
             cx.notify();

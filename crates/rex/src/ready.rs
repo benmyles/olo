@@ -25,7 +25,8 @@
 use crate::provision::shell_word;
 
 /// One thing an account is given.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Step {
     /// `~/.local/bin` on the path of the account's shells: where the
     /// agents' installers put them, and where Rex is.
@@ -222,7 +223,7 @@ pub fn plain_line(line: &str) -> String {
 }
 
 /// How an account stands, as last heard.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Account {
     /// `~/.local/bin` is on the path of a sign-in's shell.
     pub path: bool,

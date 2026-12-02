@@ -20,8 +20,8 @@ use olo_rex_client::ready::Step;
 
 use crate::{
     account::{GROUPS, Item, Shown, tally},
-    hub::{HostConnState, HostStands},
-    panels::{self, Light},
+    parts::{self, Light},
+    records::{HostConnState, HostStands},
 };
 
 /// The window's width: the Host window's, which opens it.
@@ -36,7 +36,8 @@ const STATE_ROW: f32 = 14.0;
 const MONO_SIZE: f32 = style::SMALL_SIZE - 1.0;
 
 /// What the window's buttons do.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum AccountDo {
     /// These done, one after another.
     Run(Vec<Item>),
@@ -352,8 +353,10 @@ pub fn left(host: &HostStands, shown: &Shown) -> Vec<Item> {
 /// The account's name at the window's head: who signs in there (the
 /// address's account; with none in it, SSH signs in as who the person
 /// is here).
-fn account_name(host: &HostStands) -> String {
-    let here = || if crate::server::demo_mode() { "you".to_owned() } else { std::env::var("USER").ok().filter(|user| !user.is_empty()).unwrap_or_else(|| host.name.clone()) };
+fn account_name(host: &HostStands, shown: &Shown) -> String {
+    // (Who the person is here is the app's to say, which is where SSH
+    // signs in from: `Shown::here`.)
+    let here = || if shown.here.is_empty() { host.name.clone() } else { shown.here.clone() };
     host.address.split_once('@').map(|(user, _)| user.to_owned()).filter(|user| !user.is_empty()).unwrap_or_else(here)
 }
 
@@ -363,7 +366,7 @@ pub fn head_state(host: &HostStands, shown: &Shown) -> (Lamp, String) {
     use olo_kit::words::tr;
     let reached = host.conn == HostConnState::Connected && host.ssh;
     if !reached {
-        return (Lamp::Light(panels::light_for(&host.conn)), panels::host_state(&host.conn, false));
+        return (Lamp::Light(parts::light_for(&host.conn)), parts::host_state(&host.conn, false));
     }
     // (The sessions are never a part of Set Up: their copy is said as
     // what it is.)
@@ -401,9 +404,9 @@ pub fn head_state(host: &HostStands, shown: &Shown) -> (Lamp, String) {
 
 fn lamp(lamp: Lamp) -> Element {
     match lamp {
-        Lamp::Light(light) => panels::light(light),
-        Lamp::Doing => panels::busy_of(panels::LIGHT),
-        Lamp::Queued => panels::ring_of(Light::Off, panels::LIGHT),
+        Lamp::Light(light) => parts::light(light),
+        Lamp::Doing => parts::busy_of(parts::LIGHT),
+        Lamp::Queued => parts::ring_of(Light::Off, parts::LIGHT),
     }
 }
 
@@ -442,7 +445,7 @@ pub fn render_account_panel(host: &HostStands, shown: &Shown, on_do: impl Fn(&Ac
             .flex_shrink_0(),
         )
         .child(
-            div().flex_1().min_w_0().h(px(NAME_ROW + STATE_ROW)).flex().flex_col().child(StringView::new(account_name(host)).bold(true).size(NAME_SIZE).cut(true).height(NAME_ROW)).child(
+            div().flex_1().min_w_0().h(px(NAME_ROW + STATE_ROW)).flex().flex_col().child(StringView::new(account_name(host, shown)).bold(true).size(NAME_SIZE).cut(true).height(NAME_ROW)).child(
                 div()
                     .w_full()
                     .h(px(STATE_ROW))
@@ -498,9 +501,14 @@ pub fn render_account_panel(host: &HostStands, shown: &Shown, on_do: impl Fn(&Ac
         .child(div().child(StringView::new(olo_kit::words::tr(promise).to_string()).size(style::SMALL_SIZE).dim(true).wrap(true)))
         .child(link);
 
-    let under = panels::LIGHT + m::TIGHT;
+    let under = parts::LIGHT + m::TIGHT;
     let mut page = vec![div().w_full().flex().flex_col().gap(px(m::SPACING)).child(head).child(promise).into_element()];
+    let plain_font = style::ui_font(olo_kit::FontWeight::NORMAL);
     for (title, items) in GROUPS {
+        // Align each group's status text to one column (widest item title in
+        // the group) so sibling rows like "Agent settings" and "Agent sessions"
+        // don't stagger by a few pixels (`near-edge`).
+        let title_w = items.iter().map(|item| f32::from(style::text_width(olo_kit::words::tr(item.title()).to_string(), style::PLAIN_SIZE, plain_font.clone()))).fold(0.0_f32, f32::max).ceil();
         let mut rows = Vec::new();
         for &item in items {
             let r = row(host, shown, item);
@@ -512,7 +520,7 @@ pub fn render_account_panel(host: &HostStands, shown: &Shown, on_do: impl Fn(&Ac
                 .items_center()
                 .gap(px(m::TIGHT))
                 .child(lamp(r.lamp))
-                .child(StringView::new(olo_kit::words::tr(item.title()).to_string()))
+                .child(div().w(px(title_w)).flex_shrink_0().child(StringView::new(olo_kit::words::tr(item.title()).to_string())))
                 .child(StringView::new("·").dim(true))
                 .child(div().flex_1().min_w_0().child(StringView::new(r.said.clone()).dim(true).cut_words(true)));
             // (A row as tall with a button as without: what is under
@@ -576,6 +584,14 @@ pub fn render_account_panel(host: &HostStands, shown: &Shown, on_do: impl Fn(&Ac
                         let h = px(8.0);
                         let bar = olo_kit::Bounds::new(olo_kit::point(b.left(), b.center().y - h / 2.0), olo_kit::size(b.size.width, h));
                         olo_kit::widgets::level_bar(g, bar, fraction, None, &olo_kit::theme::palette());
+                        g.agent(olo_kit::agent::Node {
+                            role: "ProgressBar",
+                            name: Some(olo_kit::words::tr("Agent sessions").into()),
+                            value: Some(format!("{:.0}%", fraction.clamp(0.0, 1.0) * 100.0).into()),
+                            bounds: b,
+                            enabled: true,
+                            ..Default::default()
+                        });
                     })
                     .paint_key(style::key(("sessions-bar", fraction.to_bits())))
                     .flex_1()
@@ -603,7 +619,7 @@ pub fn render_account_panel(host: &HostStands, shown: &Shown, on_do: impl Fn(&Ac
             // of it; one way in this window and the Server window, both
             // looks of both rounds.)
             let note = div().w_full().pl(px(under)).child(note);
-            rows.push(div().w_full().flex().flex_col().child(line).child(note).into_element());
+            rows.push(div().w_full().flex().flex_col().gap(px(2.0)).child(line).child(note).into_element());
         }
         page.push(
             div()
@@ -665,7 +681,7 @@ mod tests {
             address: "you@dev-box.example".into(),
             conn,
             ssh: true,
-            helper: crate::hub::HostHelper::None,
+            helper: crate::records::HostHelper::None,
             helper_current: None,
             helper_sync_err: None,
             helper_kept_off: false,
@@ -779,7 +795,7 @@ mod tests {
         );
         assert_eq!(row(&h, &shown, Item::Carry), Row { lamp: Lamp::Light(Light::On), said: "As on this computer".into(), host_said: None, note: None, button: None, bar: None });
         assert_eq!(left(&lacking, &shown), [CODEX, AGY, Item::Carry, Item::Skill]);
-        assert_eq!(account_name(&h), "you");
+        assert_eq!(account_name(&h, &shown), "you");
 
         // One being done, others waiting: no buttons, nothing else begun meanwhile.
         let busy = Shown { doing: Some(Doing { item: CODEX, line: "Downloading…  40%".into(), removing: false, of: None }), queue: vec![AGY], ran: 1, ..shown.clone() };

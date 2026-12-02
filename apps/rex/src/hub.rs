@@ -41,6 +41,7 @@ use crate::{
 // in step: the records the Host page is drawn from, which Preferences draws
 // too. Made here, `HubState::host_stands`.)
 pub use olo_rex_panels::records::{HostConnState, HostHelper, HostOp, HostStands, HostThing, Kept, KeptState};
+pub use olo_rex_panels::setup::host_name_from;
 
 /// Unique key identifying a Rex block across multiple connected hosts.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -1252,28 +1253,6 @@ impl CreateChainTracker {
     fn on_focus(&mut self, session_id: &str) {
         self.by_session.remove(session_id);
     }
-}
-
-/// The name a host goes by when it is given none: the host in its
-/// address, by its first part ("ssh://you@build.example:2222" is
-/// "build"), not the address whole; a numeric address is itself.
-pub fn host_name_from(address: &str) -> String {
-    let rest = address.trim();
-    let rest = rest.split_once("://").map_or(rest, |(_, r)| r);
-    let rest = rest.rsplit_once('@').map_or(rest, |(_, r)| r);
-    let rest = rest.split(['/', '?']).next().unwrap_or(rest);
-    // (A port after the host; an IPv6 address in brackets keeps its colons.)
-    let host = match rest.strip_prefix('[').and_then(|r| r.split_once(']')) {
-        Some((v6, _)) => v6,
-        None => rest.rsplit_once(':').filter(|(_, port)| !port.is_empty() && port.bytes().all(|b| b.is_ascii_digit())).map_or(rest, |(host, _)| host),
-    };
-    if host.is_empty() {
-        return address.trim().to_owned();
-    }
-    // (A name's first part is the name people say, "build" of
-    // "build.example"; a number is itself, whole.)
-    let numeric = host.contains(':') || host.bytes().all(|b| b.is_ascii_digit() || b == b'.');
-    if numeric { host.to_owned() } else { host.split('.').next().unwrap_or(host).to_owned() }
 }
 
 /// The demo's word of the program running in one of its panes.
@@ -3192,7 +3171,7 @@ impl HubState {
             let skill = if behind || current_demo {
                 there.then_some(true)
             } else {
-                match std::env::var("OLO_REX_DEMO_ACCOUNT").ok().as_deref() {
+                match crate::asks::demo_stage("OLO_REX_DEMO_ACCOUNT").as_deref() {
                     Some("asking") => None,
                     Some("ready") => there.then_some(true),
                     _ => there.then_some(false),
@@ -3262,7 +3241,7 @@ impl HubState {
                 version: there.then(|| "0.19.2".to_owned()),
                 server_newer: (there && behind).then(|| "0.19.5".to_owned()),
                 account: there.then(demo_account).flatten(),
-                carried: match std::env::var("OLO_REX_DEMO_ACCOUNT").ok().as_deref() {
+                carried: match crate::asks::demo_stage("OLO_REX_DEMO_ACCOUNT").as_deref() {
                     Some("asking") => None,
                     Some("ready") => there.then_some(olo_rex_client::carry::Summary { same_files: 14, ..Default::default() }),
                     Some("conflicts") => {
@@ -3272,7 +3251,7 @@ impl HubState {
                 },
                 // (`OLO_REX_DEMO_SESSIONS=none`: none used in the window;
                 // `newer`: some continued there.)
-                sessions: match (std::env::var("OLO_REX_DEMO_ACCOUNT").ok().as_deref(), std::env::var("OLO_REX_DEMO_SESSIONS").ok().as_deref()) {
+                sessions: match (crate::asks::demo_stage("OLO_REX_DEMO_ACCOUNT").as_deref(), std::env::var("OLO_REX_DEMO_SESSIONS").ok().as_deref()) {
                     (Some("asking"), _) => None,
                     (_, Some("none")) => there.then_some(olo_rex_client::sessions::Summary::default()),
                     (_, Some("newer")) => there.then_some(olo_rex_client::sessions::Summary { same: 21, newer_there: 2, ..Default::default() }),
@@ -3726,7 +3705,7 @@ pub fn local_home() -> Option<String> {
 /// taken).
 fn demo_repos_there(repos: &[olo_rex_client::repos::Repo]) -> Option<Vec<olo_rex_client::repos::There>> {
     use olo_rex_client::repos::There;
-    match std::env::var("OLO_REX_DEMO_ACCOUNT").ok().as_deref() {
+    match crate::asks::demo_stage("OLO_REX_DEMO_ACCOUNT").as_deref() {
         Some("asking") => None,
         Some("ready") => Some(repos.iter().map(|_| There::Cloned { set_up: true }).collect()),
         // (All cloned but the last, whose folder holds something else.)
@@ -4028,7 +4007,7 @@ fn demo_account() -> Option<olo_rex_client::ready::Account> {
     use olo_rex_client::ready::Account;
     let who = Some(("You".to_owned(), "you@example.org".to_owned()));
     let some = Account { path: true, claude: Some("2.1.331".into()), codex: None, antigravity: None, git: who, has_curl: true, has_git: true, admin: false };
-    Some(match std::env::var("OLO_REX_DEMO_ACCOUNT").ok().as_deref() {
+    Some(match crate::asks::demo_stage("OLO_REX_DEMO_ACCOUNT").as_deref() {
         Some("asking") => return None,
         Some("new") => Account { has_curl: true, has_git: true, ..Account::default() },
         Some("ready") => Account { codex: Some("0.172.0".into()), antigravity: Some("1.5.15".into()), ..some },
@@ -8401,7 +8380,9 @@ impl RexHub {
             }
         }
         let kept: Vec<olo_protocol::RexRepo> = repos.into_iter().map(|r| olo_protocol::RexRepo { url: r.url, folder: r.folder, setup: r.setup }).collect();
-        olo_kit::settings::update(move |s| s.rex.repos = kept);
+        if !cfg!(test) {
+            olo_kit::settings::update(move |s| s.rex.repos = kept);
+        }
         (self.notify)(HubNotice::StateChanged);
     }
 

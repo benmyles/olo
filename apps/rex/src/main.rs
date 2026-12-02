@@ -9,17 +9,16 @@
 use olo_rex_panels::{host_panel, server_panel};
 
 mod account;
-mod account_panel;
 mod activity_marks;
 mod activity_screens;
 mod activity_watch;
 mod agent;
+mod asks;
 mod attach;
 mod attention;
 mod bridge;
 mod bridge_run;
 mod carry;
-mod carry_panel;
 mod copy_mode;
 mod files_sock;
 mod forwards;
@@ -37,7 +36,6 @@ mod overlays;
 mod panels;
 mod pool;
 mod predict;
-mod repos;
 mod screens_sock;
 mod server;
 mod settings;
@@ -242,7 +240,7 @@ fn main() {
         // (A move Rex closed in the middle of, shown again: gone on, or
         // gone back from.)
         if moving::resume_unfinished() {
-            ui::open_or_raise_panel(ui::WinRole::Move);
+            olo_kit::app_menu::open_settings("rex/move");
         }
 
         if let Some((h, s, b)) = cli.focus_block {
@@ -268,11 +266,6 @@ fn main() {
             && !mode.trim().is_empty()
         {
             ui::open_demo_run_approve(mode.trim());
-        }
-        if let Ok(mode) = std::env::var("OLO_REX_DEMO_CARRY")
-            && !mode.trim().is_empty()
-        {
-            ui::open_demo_carry();
         }
         if let Ok(mode) = std::env::var("OLO_REX_DEMO_ACTIVITY")
             && !mode.trim().is_empty()

@@ -3,7 +3,7 @@
 shows in its layout lint and its pictures, written from what Olo Rex
 Client itself says.
 
-    tools/dev/rex-pages            # writes apps/preferences/fixtures/rex-hosts.json and rex-server.json
+    tools/dev/rex-pages            # writes apps/preferences/fixtures/rex-hosts.json, rex-server.json and rex-windows.json
     tools/dev/rex-pages --check    # exit 1 (and a diff's first lines) where they'd be written otherwise
 
 A host's page in the pane is drawn from records the app says over its
@@ -17,6 +17,16 @@ headless test desktop, asks it for each page the way the pane does, and
 writes down what it says: the copies are the app's words, never written
 by hand.
 
+The pane's other windows of a host (its account, its agent settings
+against this computer's, the repositories, a host being added and set
+up, an account's move) are drawn from the app's pages too, and each has
+many states. rex-windows.json has each window's page at each state the
+app's demo can make up (`WINDOWS` below: the demo is told the state by a
+file it reads each time a window's page is asked for,
+`OLO_REX_DEMO_ACCOUNT=@FILE` and its like), in a second run of the demo,
+which has repositories (`OLO_REX_DEMO_REPOS=1`: the first run's hosts are
+as they were without them).
+
 Run it again when a record changes shape (Preferences' test
 `the_made_up_pages_of_a_host_are_read` fails then), or the demo's hosts
 change. Needs the dev builds: jato build -p olo-rex -p app_server.
@@ -24,7 +34,7 @@ change. Needs the dev builds: jato build -p olo-rex -p app_server.
 Nothing of the person's is touched: the test desktop has a home, a Rex
 server socket and a manage socket of its own (`tsession`).
 """
-import json, os, shutil, socket, subprocess, sys, time
+import json, os, select, shutil, socket, subprocess, sys, time
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 TSESSION = os.path.join(REPO, "tools/dev/tsession")
@@ -44,6 +54,16 @@ HOSTS = [("dev-box", "tweaks"), ("build", None), ("nas", None), ("staging", None
 # number; the times are the records' `SystemTime`s, in seconds, and the
 # moment root last looked at a host, `read`, in milliseconds).
 MADE_UP_AT = 1_790_000_000
+# The states of each of the other windows, by the demo's names for them
+# (apps/rex/src: account.rs and hub.rs's demo_account, carry.rs's
+# demo_shown, setup.rs's and moving.rs's demo). "plain": no state named.
+WINDOWS = {
+    "account": ["plain", "new", "ready", "asking", "doing", "failed", "cloning", "clonefailed", "copying", "copyfailed", "nogit", "other", "blocked", "notsetup"],
+    "carry": ["plain", "multi", "new-multi", "json", "long", "tall", "merged", "remembered", "empty"],
+    "setup": ["looking", "confirm", "confirm-sudo", "confirm-ends", "confirm-fedora", "unsupported", "refused", "root", "key", "nokeys", "working", "stopping", "failed", "failed-later"],
+    "move": ["choosing", "choosing-none", "looking", "confirm", "confirm-tight", "refused", "copying-start", "copying", "switching", "switching-later", "done", "failed",
+             "failed-stopped", "going-back", "went-back"],
+}
 
 
 def ts(*args, env=None):
@@ -65,8 +85,22 @@ class Asked:
         self.s = socket.socket(socket.AF_UNIX)
         self.s.settimeout(20)
         self.s.connect(path)
-        self.f = self.s.makefile()
+        self.buf = b""
         self.id = 0
+
+    def line(self, within):
+        """The next line said, or None where none comes within `within` s."""
+        end = time.monotonic() + within
+        while b"\n" not in self.buf:
+            left = end - time.monotonic()
+            if left <= 0 or not select.select([self.s], [], [], left)[0]:
+                return None
+            got = self.s.recv(1 << 16)
+            if not got:
+                raise SystemExit("rex-pages: Olo Rex Client closed its manage socket")
+            self.buf += got
+        line, self.buf = self.buf.split(b"\n", 1)
+        return json.loads(line)
 
     def say(self, what):
         self.s.sendall((json.dumps(what) + "\n").encode())
@@ -75,21 +109,41 @@ class Asked:
         self.id += 1
         self.say({"do": {"id": self.id, "what": what}})
 
-    def until(self, wanted, within=20):
-        """The first thing said that `wanted` takes (it returns what to keep)."""
+    def until(self, wanted, within=20, what="the page"):
+        """The first thing said that `wanted` takes (it returns what to keep).
+        `what`: what is waited for, said where it doesn't come."""
         end = time.monotonic() + within
         while time.monotonic() < end:
-            line = self.f.readline()
-            if not line:
-                raise SystemExit("rex-pages: Olo Rex Client closed its manage socket")
-            got = wanted(json.loads(line))
+            said = self.line(end - time.monotonic())
+            if said is None:
+                break
+            got = wanted(said)
             if got is not None:
                 return got
-        raise SystemExit("rex-pages: Olo Rex Client didn't say the page within %d s" % within)
+        raise SystemExit("rex-pages: Olo Rex Client didn't say %s within %d s" % (what, within))
+
+    def settled(self, page, wanted, within=20, quiet=0.6, what=""):
+        """The page `page` as it stands once the app has stopped saying it
+        otherwise: the last one said that `wanted` takes, after `quiet` s
+        with nothing more of it. (A window's page is said as it opens and
+        again as the host answers; the copy is of how it comes to rest.)"""
+        end = time.monotonic() + within
+        last = None
+        while time.monotonic() < end:
+            said = self.line(quiet if last is not None else end - time.monotonic())
+            if said is None:
+                if last is not None:
+                    return last
+                break
+            if isinstance(said, dict) and page in said and wanted(said[page]):
+                last = said[page]
+        raise SystemExit("rex-pages: Olo Rex Client didn't say its %s page%s within %d s" % (page, what and " (" + what + ")", within))
 
 
-def pages():
-    name = "rexpages%d" % (os.getpid() % 100000)
+def demo(name, more, then):
+    """The app's demo in a test desktop of its own (`more`: what else its
+    environment has), and what `then` makes of it (its manage socket,
+    asked; the desktop's folder)."""
     r = ts("start", name, "1280x800", "--light", "--scale", "1", "--owner", str(os.getpid()))
     if r.returncode:
         raise SystemExit("rex-pages: tsession start: " + (r.stderr or r.stdout).strip()[-400:])
@@ -99,16 +153,77 @@ def pages():
         sock = env.get("OLO_REX_MANAGE_SOCK")
         if not sock:
             raise SystemExit("rex-pages: the test desktop has no manage socket of its own (tsession's OLO_REX_MANAGE_SOCK)")
-        ts("run", name, "OLO_REX_DEMO=1", "OLO_REX_DEMO_HOSTS=states", "REX_SERVER_SOCKET=" + os.path.join(d, "rex-demo.sock"), "olo-rex")
+        ts("run", name, "OLO_REX_DEMO=1", "OLO_REX_DEMO_HOSTS=states", "REX_SERVER_SOCKET=" + os.path.join(d, "rex-demo.sock"), *more(d), "olo-rex")
         end = time.monotonic() + 60
         while not os.path.exists(sock):
             if time.monotonic() > end:
                 raise SystemExit("rex-pages: Olo Rex Client's demo didn't come up in 60 s (its log: %s/olo-rex.log)" % d)
             time.sleep(0.1)
         a = Asked(sock)
-        hello = a.until(lambda said: said.get("hello"))
-        if hello.get("protocol", 0) < 2:
-            raise SystemExit("rex-pages: this olo-rex is from before a host's own pages (protocol %s): build it again" % hello.get("protocol"))
+        hello = a.until(lambda said: said.get("hello"), what="hello")
+        if hello.get("protocol", 0) < 3:
+            raise SystemExit("rex-pages: this olo-rex is from before these pages (protocol %s): build it again" % hello.get("protocol"))
+        return then(a, d)
+    finally:
+        ts("stop", name)
+        # (Its folder too: the test desktop was this run's own.)
+        shutil.rmtree(session_dir(name), ignore_errors=True)
+
+
+def windows():
+    """Each of the other windows' pages at each of its states."""
+
+    def state_file(d, window):
+        return os.path.join(d, "demo-" + window)
+
+    def more(d):
+        for window in WINDOWS:
+            open(state_file(d, window), "w").close()
+        return ["OLO_REX_DEMO_REPOS=1"] + ["OLO_REX_DEMO_%s=@%s" % (window.upper(), state_file(d, window)) for window in WINDOWS]
+
+    def then(a, d):
+        def at(window, state):
+            with open(state_file(d, window), "w") as f:
+                f.write("" if state == "plain" else state)
+
+        out = {window: {} for window in WINDOWS}
+        a.say({"show": ["repos", "account", "carry", "setup", "move"]})
+        out["repos"] = a.until(lambda said: said.get("repos") if isinstance(said, dict) else None, what="its repos page")
+        def gone(page, state):
+            a.until(lambda said: True if isinstance(said, dict) and page in said and said[page] is None else None, what="its %s page let go of (after %s)" % (page, state))
+
+        # (Each from nothing: a page is said only when it stands otherwise.)
+        for state in WINDOWS["account"]:
+            at("account", state)
+            a.do({"show_account": {"host": "dev-box"}})
+            out["account"][state] = as_of(a.settled("account", lambda page: page and page["shown"]["key"] == "dev-box", what=state), time.time())
+            a.do({"show_account": {"host": None}})
+            gone("account", state)
+        for state in WINDOWS["carry"]:
+            at("carry", state)
+            a.do({"show_carry": {"host": "dev-box"}})
+            out["carry"][state] = as_of(a.settled("carry", lambda page: bool(page), what=state), time.time())
+            a.do({"show_carry": {"host": None}})
+            gone("carry", state)
+        for state in WINDOWS["setup"]:
+            at("setup", state)
+            a.do({"setup": {"begin": {"name": "", "address": "ssh://alice@build.example.com", "mode": "login", "set_up": True}}})
+            out["setup"][state] = as_of(a.settled("setup", lambda page: bool(page), what=state), time.time())
+            a.do({"setup": {"do": "back"}})
+            gone("setup", state)
+        for state in WINDOWS["move"]:
+            at("move", state)
+            a.do({"show_move": {"host": "dev-box"}})
+            out["move"][state] = as_of(a.settled("move", lambda page: bool(page), what=state), time.time())
+            a.do({"show_move": {"host": None}})
+            gone("move", state)
+        return out
+
+    return demo("rexwins%d" % (os.getpid() % 100000), more, then)
+
+
+def pages():
+    def then(a, d):
         a.say({"show": ["hosts", "host", "server"]})
         hosts = {}
         for key, tab in HOSTS:
@@ -125,45 +240,49 @@ def pages():
 
             page = a.until(its)
             page["shown"]["tab"] = 0
-            hosts[key] = page
+            hosts[key] = as_of(page, time.time())
         a.do({"show_host": {"host": None, "tab": None}})
         a.do({"show_server": {"host": "dev-box", "update": False}})
-        server = a.until(lambda said: (said.get("server") or None) if isinstance(said, dict) and (said.get("server") or {}).get("server") else None)
+        server = as_of(a.until(lambda said: (said.get("server") or None) if isinstance(said, dict) and (said.get("server") or {}).get("server") else None), time.time())
         a.do({"show_server": {"host": None, "update": False}})
         return hosts, server
-    finally:
-        ts("stop", name)
-        # (Its folder too: the test desktop was this run's own.)
-        shutil.rmtree(session_dir(name), ignore_errors=True)
+
+    return demo("rexpages%d" % (os.getpid() % 100000), lambda d: [], then)
 
 
-def as_of(said, since):
-    """`said` with every time in it moved back by `since` seconds."""
+def as_of(said, captured_at):
+    """`said` with every relative time in it anchored to `MADE_UP_AT`
+    (its age at `captured_at` snapped to 10 s so two runs write the exact
+    same fixture regardless of how long a busy machine took between
+    states)."""
+    def snap(secs):
+        age = round((captured_at - secs) / 10.0) * 10
+        return MADE_UP_AT - age
+
     if isinstance(said, dict):
         out = {}
         for key, value in said.items():
             whole = isinstance(value, int) and not isinstance(value, bool)
             if key == "secs_since_epoch" and whole:
-                out[key] = value - since
+                out[key] = snap(value)
             elif key == "nanos_since_epoch" and whole:
                 out[key] = 0
             elif key == "read" and whole:
-                out[key] = (value // 1000 - since) * 1000
+                out[key] = snap(value / 1000.0) * 1000
             else:
-                out[key] = as_of(value, since)
+                out[key] = as_of(value, captured_at)
         return out
     if isinstance(said, list):
-        return [as_of(value, since) for value in said]
+        return [as_of(value, captured_at) for value in said]
     return said
 
 
 def main():
     check = "--check" in sys.argv[1:]
     hosts, server = pages()
-    since = int(time.time()) - MADE_UP_AT
-    hosts, server = as_of(hosts, since), as_of(server, since)
+    wins = windows()
     changed = False
-    for name, what in (("rex-hosts.json", hosts), ("rex-server.json", server)):
+    for name, what in (("rex-hosts.json", hosts), ("rex-server.json", server), ("rex-windows.json", wins)):
         path = os.path.join(OUT, name)
         text = json.dumps(what, indent=1, ensure_ascii=False) + "\n"
         try:

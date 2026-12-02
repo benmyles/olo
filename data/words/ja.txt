@@ -400,6 +400,9 @@ A frame dropped in the last minute
 A host isn’t reached over SSH.
 ホストにSSHで接続できません。
 
+A host needs an address.
+ホストにはアドレスが必要です。
+
 A key with no name
 名前のない鍵
 
@@ -841,6 +844,9 @@ Agent Screens
 Agent Settings
 エージェント設定
 
+Agent Settings on “{}”
+「{}」のエージェント設定
+
 Agent Settings…
 エージェント設定…
 
@@ -1134,6 +1140,9 @@ Always on Top
 
 An account can answer again.
 アカウントが再び応答できるようになりました。
+
+An account is moved from a host reached over SSH, with another such host connected to move it to.
+アカウントは、SSHで接続するホストから、接続済みの別のSSHホストへ移動します。
 
 An administrator’s password is needed.
 管理者のパスワードが必要です。
@@ -3055,6 +3064,9 @@ Couldn't save: {}
 Couldn't search for devices.
 デバイスを検索できませんでした。
 
+Couldn’t add the host
+ホストを追加できませんでした
+
 Couldn’t archive it. {}
 アーカイブできませんでした。{}
 
@@ -3121,6 +3133,9 @@ Couldn’t keep the key in the login keyring: {}
 Couldn’t keep the key: {}
 鍵を保存できません：{}
 
+Couldn’t keep the repositories
+リポジトリを保存できませんでした
+
 Couldn’t list its items. {}
 項目一覧を取得できませんでした。{}
 
@@ -3135,6 +3150,9 @@ Couldn’t make the key: {}
 
 Couldn’t make this vault in 1Password, so its items weren’t sent either. {}
 1Passwordで保管庫を作成できず、中の項目も送信できませんでした。{}
+
+Couldn’t move that account
+そのアカウントを移動できませんでした
 
 Couldn’t open that
 開けませんでした
@@ -8491,8 +8509,23 @@ Olo Rex Clientには、このホスト用のそのウインドウはありませ
 Olo Rex Client isn’t running
 Olo Rex Clientは起動していません
 
+Olo Rex Client isn’t running. It adds the host, sets it up and connects to it: open it, then add the host here.
+Olo Rex Clientは起動していません。ホストの追加、設定、接続はOlo Rex Clientが行います。起動してから、ここでホストを追加してください。
+
+Olo Rex Client isn’t running. It asks the host how its account stands: open it, and this fills in.
+Olo Rex Clientは起動していません。ホストにアカウントの状態を問い合わせるのはOlo Rex Clientが行います。起動すると内容が表示されます。
+
+Olo Rex Client isn’t running. It compares the host’s agent settings with this computer’s: open it, and this fills in.
+Olo Rex Clientは起動していません。ホストのエージェント設定とこのコンピュータの設定を比較するのはOlo Rex Clientが行います。起動すると内容が表示されます。
+
+Olo Rex Client isn’t running. It keeps your repositories and clones them on a host: open it, and this fills in.
+Olo Rex Clientは起動していません。リポジトリを管理してホストにクローンするのはOlo Rex Clientが行います。起動すると内容が表示されます。
+
 Olo Rex Client isn’t running. It looks after the host’s Rex server: open it, then open this again.
 Olo Rex Clientは起動していません。ホストのRexサーバーの管理はOlo Rex Clientが行います。起動してから、このウインドウを開き直してください。
+
+Olo Rex Client isn’t running. It moves the account: open it, then begin the move again.
+Olo Rex Clientは起動していません。アカウントの移動はOlo Rex Clientが行います。起動してから、もう一度移動を始めてください。
 
 Olo Rex Client knows no host reached over SSH. Add one in Olo Rex Client, or in Preferences ▸ Olo Rex Client.
 SSH経由で接続するホストが登録されていません。Olo Rex Clientまたは環境設定 ▸ Olo Rex Clientで追加してください。
@@ -12303,6 +12336,9 @@ That file isn’t a key Passwords can import: {}
 
 That host has no session to forward through. Connect to it and open a session first.
 そのホストには転送に使えるセッションがありません。まず接続してセッションを開いてください。
+
+That host’s Rex server can’t be looked after from here: it isn’t reached over SSH as an account.
+このホストのRexサーバーはここからは管理できません。アカウントとしてSSHで接続されていません。
 
 That isn't a telephone number or an address.
 電話番号またはアドレスを入力してください。

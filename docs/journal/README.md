@@ -6,6 +6,24 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-02
 
+### Preferences: Rex Add Host setup in German
+
+*20:31* — PREFS-REX-DE: German host page and Add Host setup dialogs fit 1280x800 with 0 layout lint findings.
+
+![Preferences: Rex Add Host setup in German](2026-12-02/203131-preferences-rex-add-host-setup-in-german.png)
+
+### Preferences: Rex host Agent Settings window
+
+*20:31* — Agent Settings comparison and merge dialog owned by Preferences with live manage-socket state.
+
+![Preferences: Rex host Agent Settings window](2026-12-02/203130-preferences-rex-host-agent-settings-window.png)
+
+### Preferences: Rex host Account window
+
+*20:31* — Host Account, Agent Settings, Repositories, Add Host, and Move Account moved into Preferences over manage protocol 3; aligned status columns fix near-edge.
+
+![Preferences: Rex host Account window](2026-12-02/203130-preferences-rex-host-account-window.png)
+
 ### Focus mode: only the tab of the window shown
 
 *18:18* — A floating window that had gone behind the window Focus shows was still drawn, so its tab stood beside that window's (floating windows stopped being kept in front on 2026-12-01, and nothing covered one that was behind). It is covered now, like the other windows behind, until it is brought forward.
