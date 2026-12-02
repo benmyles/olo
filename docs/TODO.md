@@ -779,9 +779,39 @@ something nobody here has is in "Blocked", with what it waits for.
      is made there from its recipe when first attached, and input from
      the two window servers is merged for the program's one seat (a
      leave and an enter made up when the other one's input comes, its
-     keymap and modifiers with them). `move PID PATH SURFACE` on the
-     control socket; a screen that stops sends the window home (a
+     keymap and modifiers with them). `move PID PATH SURFACE FROM` on
+     the control socket; a screen that stops sends the window home (a
      connection of its own to the person's window server).
+     **Paused here, 2026-12-02 18:45 UTC, at Ben's word ("please pause
+     and write a detailed handoff"): coded, compiles, never run.** In
+     the working tree, uncommitted: `crates/wlproxy` (`client/split.rs`,
+     new: the whole of the above; hooks for it in `client.rs`; `main.rs`
+     polls each window's connection; `control.rs`: `version`, `where
+     PID`, `move PID PATH SURFACE FROM`, `SURFACE` `*` for all of a
+     program that is on one window server; `wire.rs`: a connection with
+     no socket), `crates/screen-pane/src/moving.rs` (one window through
+     the proxy, not the program; a proxy from before says to quit the
+     program and open it again), `crates/kit-base/src/moving.rs`
+     (`opens_here`) and Deskbar (`on_a_screen` no longer asks about a
+     program whose own connection is still the person's). **Left:**
+     tests against stand-in window servers (the move replayed on the
+     second one with ids of its own; a request to each window reaching
+     only its window server; a region reaching both and its id ending
+     once; a buffer made there at its first attach; a popup's new
+     surface following its parent; the pointer and the keyboard handed
+     from one to the other with a leave, an enter and the keymap; the
+     window home again), then a live try with Chrome's two windows
+     between two test desktops, the docs (HACKING's Agent Screens, the
+     `olo-screens` skill, "the other half of the rule" in the entry on
+     Deskbar's menu, which this is), and the release. To find out live,
+     none of it known yet: what app_server does with a frame callback
+     whose surface is destroyed (the code tells the program the
+     callback is done but its id's end only if app_server frees it);
+     whether app_server minds a second connection of one pid; how
+     Chrome takes a window with no output entered, and its keymap
+     changing as the person and an agent type by turns. A Chrome that
+     was running before the upgrade is on the old proxy until it is
+     quit: it will be told so.
   1a0567ai. [ ] **CODEX-PDEATH: a long command of a Codex agent is ended
      by SIGTERM for no reason of its own** (found 2026-12-02, RUN-HUP's
      SIGTERM cases, above; Codex 0.172 on Linux). Codex starts each
@@ -839,6 +869,11 @@ something nobody here has is in "Blocked", with what it waits for.
      it starts (`~/src/jato`). Until then on this host: nobody stops or
      restarts `olo-pool.service` (told the ShiftUp lead; the release's
      host step is held).
+     **2026-12-02 18:27 UTC, half of it gone:** the Jato agent installed
+     Jato 0.20.15 and says the shared rust-analyzer now runs in a scope
+     of its own, out of `olo-pool.service` (its message: "verified in
+     its own transient systemd user scope"; not checked from here).
+     Codex's daemon is the half that is left.
   1a0567ae. [ ] **CODEX-Q-MORE: a Codex child's questions, easier for its
      parent** (Ben, 2026-12-02, with a picture of a builder's "? 1
      question" standing 43 minutes: "agents are missing questions like
