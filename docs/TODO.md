@@ -212,6 +212,45 @@ something nobody here has is in "Blocked", with what it waits for.
      read what it adds (a command, a file's name and a log line are not
      words), translate the missing ones for each language (`words
      missing LANG`), `words merge`, `jato test -p olo-kit-base words`.
+  1a0567ab. [~] **AGENT-NEST: a tab an agent makes is under it, without
+     the agent saying so** (Ben, 2026-12-02: "often when an agent in rex
+     launches a shell or another subagent it seems like sometimes it
+     forgets to put it under itself and so i end up with a tab for it at
+     the top level instead of it just being nested under the agent in
+     the activity. figure out a way to always reliably know without the
+     agent having to tell us so that it always gets nested", with a
+     picture: `b14-…` and `b8-…` at the top level). BUG-43 (b)'s
+     missing signal. **Cause**: agents make tabs with plain `rex run` /
+     `rex window new`, which Olo's agents service never hears of (only
+     `olo agent start` records a parent), so the tab is at the top
+     level; and a helper started with `olo agent` from inside such a tab
+     has that tab as its parent, so it falls to the top level when the
+     tab closes (the picture's `b14-…`: its parent tab was made 3.5 s
+     before it and has closed). Rex has no nesting of its own. **The
+     signal, measured**: Rex's session events name the maker of a tab
+     (`client_connected` with the `rex` command's pid, then
+     `block_owner_changed` reason `create` with that client, then
+     `window_created`); read the instant it connects, the maker's
+     ancestry (`/proc/PID/stat`) and environment (`REX_BLOCK`,
+     `CODEX_THREAD_ID`) say whose it is. Caught 600 of 600 makers, 200
+     of them with every core four times oversubscribed (the maker lived
+     at least 2.6 ms after a 0.18 ms read); a lost race leaves the tab
+     at the top level, as today. A new pane inherits nothing from its
+     maker and Rex's Lua hooks run in the client, so nothing surer
+     exists without Rex's own help. **Design**: the service reads the
+     maker as `client_connected` arrives, and places the tab under the
+     child whose process is among the maker's ancestors, else under the
+     pane its `REX_BLOCK` names where that pane's program is among them
+     and an agent is too (a person typing `rex run` in a plain shell is
+     not nested), else by a Codex child's thread. Placement only: a tab
+     so placed is told to the desktop as a row under its parent and is
+     in no agent's `list`, `watch` or `stop`; when a tab closes, what
+     was under it moves to its parent, never to the top level. The
+     service stays while the server has a session (it left ten minutes
+     after its last child, and a tab made then had nobody to see its
+     maker). Reaches this host with the host's pieces (held). Open
+     after it: a Codex window of the person's own through Codex's shared
+     daemon (AGENT-PARENT, next).
   1a0567b. [ ] **AGENT-PARENT: a Codex asker's own tab, found** (the
      Jato agent, 2026-12-01; with MSG-1b below, one piece of work): a
      Codex window's commands name the pane of whichever window started
@@ -293,10 +332,14 @@ something nobody here has is in "Blocked", with what it waits for.
      session not yet configured; a plan streaming; its stream to its
      server down; only a `!` command running), or a turn that takes no
      steering (a review, a compaction: "Messages to be submitted at end
-     of turn"). `tell` says "delivered" in all of them. To do: (1) after
-     Return, read where Codex put the message and say it ("queued until
-     its turn ends" is not "delivered: read at its next step"); (2)
-     where Codex's window would queue it, give it to the turn through
+     of turn"). `tell` said "delivered" in all of them. **Done
+     2026-12-02 (6625041c5)**: (1) after Return, `tell` reads which head
+     Codex lists the message under and says it ("Codex reads it when the
+     step it is on ends", or "Codex is holding it until its turn ends:
+     it lists it as queued"; `held_until` with `--json`:
+     `olo_agent_screen::codex_holds`). It reaches this host's agents
+     when the host's pieces are next replaced. To do: (2) where Codex's
+     window would queue it, give it to the turn through
      Codex's own server instead (`turn/steer` on its control socket,
      `~/.codex/app-server-control/app-server-control.sock`: WebSocket,
      JSON-RPC; what `tools/dev/codex-say now` did until 2026-12-01, in
@@ -7498,6 +7541,73 @@ something nobody here has is in "Blocked", with what it waits for.
     uneven rows on Machines (the layout review's notes).
 
 ## Done, waiting for Ben to try or confirm
+
+- **Olo Rex Client: a selection that wouldn't unselect** (Ben,
+  2026-12-02, with a picture of a Claude Code pane selected from top to
+  bottom: "bug in rex terminal i seleted stuff and now it wont
+  unselect"). Done 2026-12-02, 6625041c5. A click in a pane whose program
+  has asked for the mouse (Claude Code, vim, tmux, htop) goes to the
+  program, and the pane's own click, which is what lets go of a
+  selection, never ran: whatever Select All (⌘A), a Shift-drag or an
+  earlier drag had selected there stayed, and only Shift-click or Copy
+  Mode let go of it. Now a press told to the program lets go of the
+  selection first, as Ghostty does (any button; the wheel too, since
+  what the program shows moves under it). And a second fault, older
+  (the build of 30 November has it): Select All selected and drew
+  nothing until the program next wrote, so a selection nobody saw being
+  made turned up later; Copy Mode, Clear Scrollback, Reset and the
+  menu's scrolling commands the same. They show at once now
+  (`tools/dev/select-check` tries all of it live). **To try**: ⌘A in a
+  Claude Code pane (selected at once), then click in it: nothing
+  selected. **His to say**:
+  whether typing should let go of a selection too (Ghostty and Alacritty
+  do; Terminal.app and BeOS's Terminal keep it): it doesn't, as before.
+
+- **A screenshot's picture on its card in Deskbar's Inbox, dragged out
+  as its file** (Ben, 2026-12-02: "when i take a screenshot and it goes
+  to the notification widget in deskbar it should still show a small
+  thumbnail in that widget and i should be able to drag and drop from
+  that widget to use the screenshot somewhere just like i can in the
+  original notification that appears in the bottom right"). Done
+  2026-12-02, 6625041c5. The card of a notification whose picture drags
+  out of its banner (a screenshot, a recording) shows that picture
+  small at the right of its title and text, at every widget size;
+  pressed and moved it is dragged out as the file, the picture under
+  the pointer, and once dropped somewhere its notification is read (the
+  card leaves the Inbox), as from the banner. A click on it opens the
+  item. Only the very file the notification came with is shown or
+  handed on: deleted, or another under its name since, the card has no
+  picture. **To try**: take a screenshot, let its banner go, then drag
+  the picture from the Inbox's card into a chat or a folder. **Needs**
+  the notification service and Deskbar both from this release (an
+  upgrade restarts both). Beside the picture the card's title has less
+  room: a title that is the file's name is cut in its stem's middle,
+  its number and kind kept ("scre…471.png", `style::label_fit_name`);
+  its tip has the whole name.
+
+- **`olo agent tell` says until when a Codex agent holds what it was
+  told (CODEX-STEER's first part)** (Ben, 2026-12-02: "when messages
+  get sent to a codex agent it currently queues them and doesn't send
+  until the agent stops doing anything which sometimes cna be hours. can
+  we make it so that sending a message to a codex agent with olo agents
+  tell sends it right away after the next tool call?"). Done 2026-12-02,
+  6625041c5, for the saying of it; the rest is open (CODEX-STEER, above).
+  Measured: a told message is typed into Codex's field with Return,
+  which Codex takes into its running turn and reads when the step it is
+  on ends (a child told twice while it worked had both in its
+  conversation within three seconds). That is what he asks for, so the
+  hours he sees are another state: Codex holds a message to the end of
+  the turn during a review or a compaction, and when its window holds
+  submissions back ("Queued follow-up inputs"). `tell` said "delivered"
+  for all of them. Now it says which: "Codex reads it when the step it
+  is on ends", or "Codex is holding it until its turn ends: it lists it
+  as queued". **Needs** the host's agents service from this release
+  (held: `host-upgrade.hold`). **His to say**: a picture of a Codex pane
+  the next time a message sits there unread (the head over its field
+  says which state it is: "Messages to be submitted after next tool
+  call", "…at end of turn", or "Queued follow-up inputs"); with that,
+  the second part (giving a queued message to the turn through Codex's
+  own server) can be aimed at the state that happens.
 
 - **Code coloured the same everywhere, and the formats that were
   missing** (Ben, 2026-12-02: "add syntax highlighting for .feature and
