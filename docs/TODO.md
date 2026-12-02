@@ -248,6 +248,24 @@ something nobody here has is in "Blocked", with what it waits for.
      it took it (its session's record gaining the turn, as
      `tools/dev/codex-say arrived` counted; or its harness's own
      submit), and answer `delivered` only then.
+  1a0568c. [ ] **CODEX-QUEUED-Q: a Codex tab waiting on queued questions
+     says `working`** (the ShiftUp lead, 2026-12-02, of 02:11 to 02:21
+     UTC on this host): "a Codex builder (a child tab of my session,
+     started with `olo agent start`) asked me two questions through
+     Codex's own question dialog while its turn went on. Its screen
+     showed "Queued follow-up inputs", "? 2 questions" and "shift+← to
+     answer". `olo agent status ID --json` said `state: working` with no
+     approval and no question, so nothing told me that it waited. The
+     questions stood for ten minutes." What they do meanwhile: look for
+     "shift+← to answer" on the screen, open the dialog with `olo agent
+     send ID --key Shift+Left --force`, read it, answer with `--key
+     Enter --force`. Asked for: a state that says so (a question on the
+     watch, with its text), as an approval box has. To do: a real
+     picture of that screen first (`crates/agent-screen` reads none of
+     it: `classify`, `parse_question`), then the state, the event, how
+     `send` answers it, and Olo Rex Client's and Terminal's "needs your
+     answer" for the same screen. It reaches this host's `olo agent`
+     only with the host's pieces (held: `host-upgrade.hold`).
   1a057. [ ] **POOL-AGY-2: Antigravity's code and data gone** (after
      POOL-HOST, which removes the desktop–host wire it would otherwise
      have to keep compatible): the variant and all Google code; the vault
