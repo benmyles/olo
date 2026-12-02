@@ -5465,6 +5465,32 @@ above is of the days before). What met:
   sections. `Lint::keeps_size` holds a window to the height it opens at;
   the pictures' log of each window's size (`list_windows`' `content`)
   is what showed it.
+- `/proc/PID/cmdline` and `/proc/PID/environ` say nothing at two
+  moments of every program's life: while it becomes another (`exec`:
+  the new memory is in place before its arguments and environment are)
+  and while it ends (its memory gone before it is a zombie and its
+  pidfd is ready). Both read empty then, or the open is refused
+  (`EACCES`: a task with no memory is root's in `/proc`). Measured on a
+  shell that only runs itself again (`exec /bin/sh -c "$0" "$0"`): 789
+  of 3,000 looks found no environment; and 119 of 3,000 programs killed
+  were seen with none before their pidfd said they had ended. Never
+  judge whose a process is from one such look (Token Pool's sign-in
+  said "couldn’t tell which program" and gave up: `signin::launcher`
+  looks again now).
+- A test's wait that runs out whole says the thing never comes, not
+  that the computer is slow: AirPlay's film test waited five seconds for
+  a fourth answer and took 5.3 s to fail. Its fake receiver's reading
+  thread deciphered with a cipher kept in the channel, which the fake
+  takes away when the sender goes; an answer that had arrived and
+  wasn't read yet was dropped (11 of 40 runs beside three busy loops on
+  one processor: `taskset -c N` for the test and for the loops is how
+  to see such a thing again). The wait had been added in November for
+  the same failure.
+- The release's first step after the commit is the whole suite
+  (`tools/dev/test-budget`), on this computer as busy as it is: a test
+  that fails one run in some hundreds stops a release. Its output is
+  `/var/tmp/olo-test-budget-PID.out`, and the test programs it ran stay
+  under `/var/tmp/olo-release/src/target/debug` to run again.
 - The website's `check-mobile.mjs` is 571 checks and takes about twenty
   minutes: in the background, with a deadline of 1500 s. Under a
   four-minute timeout it "failed" by being killed. A picture fetched

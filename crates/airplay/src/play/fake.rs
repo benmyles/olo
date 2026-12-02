@@ -454,18 +454,22 @@ fn connection(mut stream: TcpStream, tv: Arc<Mutex<Tv>>) {
                 Then::Events(listener) => {
                     let Ok((events, _)) = listener.accept() else { return };
                     let Some(shared) = pairing.lock().unwrap().proved else { return };
-                    let keys = Cipher::new(&derive(&shared, "Events-Salt", "Events-Write-Encryption-Key"), &derive(&shared, "Events-Salt", "Events-Read-Encryption-Key"));
+                    let (write, read) = (derive(&shared, "Events-Salt", "Events-Write-Encryption-Key"), derive(&shared, "Events-Salt", "Events-Read-Encryption-Key"));
                     let Ok(mut reading) = events.try_clone() else { return };
-                    *channel.lock().unwrap() = Some((events, keys, 0));
-                    // What the sender answers to what is said there.
-                    let (channel, tv) = (channel.clone(), tv.clone());
+                    *channel.lock().unwrap() = Some((events, Cipher::new(&write, &read), 0));
+                    // What the sender answers to what is said there, opened
+                    // with a cipher of the reading's own (each direction
+                    // counts its own frames). It was the channel's, which
+                    // is taken away when the sender goes: an answer that
+                    // had come by then and wasn't read yet was never
+                    // counted, however long it was waited for (three of
+                    // four, on a busy computer: the release's suite,
+                    // 2026-12-02).
+                    let (mut opening, tv) = (Cipher::new(&write, &read), tv.clone());
                     std::thread::spawn(move || {
                         let mut buf = [0u8; 2048];
                         while let Ok(n @ 1..) = reading.read(&mut buf) {
-                            let plain = match channel.lock().unwrap().as_mut() {
-                                Some((_, cipher, _)) => cipher.open(&buf[..n]).unwrap_or_default(),
-                                None => return,
-                            };
+                            let plain = opening.open(&buf[..n]).unwrap_or_default();
                             let answers = String::from_utf8_lossy(&plain).matches(" 200 OK\r\n").count();
                             tv.lock().unwrap().answered += answers;
                         }

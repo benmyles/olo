@@ -78,6 +78,13 @@ pub fn take(dir: &Path, id: &str) -> bool {
 /// waited for.
 pub const ENDING: Duration = Duration::from_secs(5);
 
+/// How long a program that nothing can be read of (neither its command
+/// nor its environment: [`launched_for`]) is looked at again before it's
+/// said that it can't be told whose it is. Becoming another program takes
+/// under a millisecond, and ending not much more: this is for a computer
+/// with everything else to do.
+const BETWEEN: Duration = Duration::from_secs(2);
+
 /// What a separate sign-in's launcher runs: the client, its arguments, and
 /// what's the pool's own of the environment (its proxy's address, its
 /// authority's certificates), which agy is never given. The rest of the
@@ -560,7 +567,12 @@ fn launcher(dir: &Path) -> Launched {
     if crate::drain::started(pid) != Some(start) {
         return Launched::Ended(None);
     }
-    if !launched_for(pid, dir) {
+    let until = Instant::now() + BETWEEN;
+    loop {
+        let told = launched_for(pid, dir);
+        if told == Some(true) {
+            return Launched::Running(fd);
+        }
         // (Ended already, a zombie its Terminal hasn't reaped, or gone as it
         // was looked at: its command and environment read empty then.
         // Ended, never "can't tell"; Neon's third review, 2026-11-29, #8:
@@ -568,20 +580,43 @@ fn launcher(dir: &Path) -> Launched {
         if ready(&fd, Duration::ZERO) || crate::drain::started(pid) != Some(start) {
             return Launched::Ended(None);
         }
-        return Launched::Unsure;
+        // (Nothing to read of it: the launcher in the middle of becoming
+        // the client, which is every sign-in's first moment, or a program
+        // ending, its memory gone before it's said to have ended. Read
+        // once, either was "can't tell", the sign-in given up and its
+        // directory kept: the release's suite, 2026-12-02, and one look in
+        // four at a program that does nothing but become itself. Its end
+        // waited for a moment, and looked at again.)
+        if told == Some(false) || Instant::now() >= until {
+            return Launched::Unsure;
+        }
+        if ready(&fd, Duration::from_millis(2)) {
+            return Launched::Ended(None);
+        }
     }
-    Launched::Running(fd)
 }
 
 /// Whether process `pid` was launched for the sign-in in `dir`: the
 /// launcher given it (its argument), or the client it became (its
 /// environment names it: `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, agy's `HOME`).
-fn launched_for(pid: i32, dir: &Path) -> bool {
+/// None: nothing can be read of it now, neither a command that is the
+/// launcher's nor an environment (empty, or refused: a program between the
+/// one it was and the one it becomes has neither for that moment, and one
+/// ending has lost both before it is said to have ended), which says
+/// nothing of whose it is.
+fn launched_for(pid: i32, dir: &Path) -> Option<bool> {
     use std::{io::Read as _, os::unix::ffi::OsStrExt as _};
     let d = dir.as_os_str().as_bytes();
-    let read = |what: &str, most: u64| {
-        let mut b = Vec::new();
-        std::fs::File::open(format!("/proc/{pid}/{what}")).and_then(|f| f.take(most).read_to_end(&mut b)).map(|_| b).unwrap_or_default()
+    // (Each read whole, in one asking: the kernel answers one from one
+    // memory. Read in pieces, a program that became another between two of
+    // them gave the first words of its environment and no more, which
+    // named no directory: "another program's", twice in two hundred looks
+    // at one that only becomes itself.)
+    let read = |what: &str, most: usize| {
+        let mut b = vec![0u8; most];
+        let n = std::fs::File::open(format!("/proc/{pid}/{what}")).and_then(|mut f| f.read(&mut b)).unwrap_or(0);
+        b.truncate(n);
+        b
     };
     // (The launcher itself, as it runs: `olo-pool-sign-in DIR`, nothing
     // else; never Terminal, whose own command names the directory as one
@@ -589,9 +624,13 @@ fn launched_for(pid: i32, dir: &Path) -> bool {
     let cmdline = read("cmdline", 64 << 10);
     let args: Vec<&[u8]> = cmdline.split(|&b| b == 0).filter(|a| !a.is_empty()).collect();
     if args.len() == 2 && args[0].rsplit(|&b| b == b'/').next() == Some(LAUNCHER.as_bytes()) && args[1] == d {
-        return true;
+        return Some(true);
     }
-    read("environ", 1 << 20).split(|&b| b == 0).any(|kv| ["CLAUDE_CONFIG_DIR=", "CODEX_HOME=", "HOME="].iter().any(|k| kv.strip_prefix(k.as_bytes()) == Some(d)))
+    let environ = read("environ", 1 << 20);
+    if environ.is_empty() {
+        return None;
+    }
+    Some(environ.split(|&b| b == 0).any(|kv| ["CLAUDE_CONFIG_DIR=", "CODEX_HOME=", "HOME="].iter().any(|k| kv.strip_prefix(k.as_bytes()) == Some(d))))
 }
 
 /// Whether `fd` is ready to read now, or within `wait`.
@@ -1062,11 +1101,41 @@ mod tests {
         // the launcher (#36).
         let (_s, dir) = private_dir("terminal");
         let mut term = std::process::Command::new("/bin/sh").arg("-c").arg("sleep 30").arg(&dir).spawn().unwrap();
-        assert!(!launched_for(term.id() as i32, &dir), "a program naming the directory among its arguments taken for the launcher");
+        // (Looked at until there is something to read of it: begun a
+        // moment ago, it may still be becoming the shell.)
+        let whose = std::iter::repeat_with(|| launched_for(term.id() as i32, &dir)).take(2000).flatten().next();
+        assert_eq!(whose, Some(false), "a program naming the directory among its arguments taken for the launcher");
         let _ = term.kill();
         let _ = term.wait();
         let _ = other.kill();
         let _ = other.wait();
+    }
+
+    /// The launcher becomes the client (it's executed in its place), and
+    /// for a moment in between nothing can be read of it, neither command
+    /// nor environment; the same of a program ending, before it's said to
+    /// have ended. Read once, that was "can't tell which program the
+    /// sign-in runs as": the sign-in given up, its directory kept (the
+    /// release's suite on a busy computer, 2026-12-02). Here, a program
+    /// that does nothing but become itself again (a look in four found
+    /// nothing to read of it) is the sign-in's at every look.
+    #[test]
+    fn a_program_becoming_another_is_still_the_sign_ins() {
+        let (_s, dir) = private_dir("becoming");
+        let again = r#"exec /bin/sh -c "$0" "$0""#;
+        // (Ended however the test ends: it would go on for ever.)
+        struct Ended(std::process::Child);
+        impl Drop for Ended {
+            fn drop(&mut self) {
+                let _ = self.0.kill();
+                let _ = self.0.wait();
+            }
+        }
+        let child = Ended(std::process::Command::new("/bin/sh").args(["-c", again, again]).env("CLAUDE_CONFIG_DIR", &dir).spawn().unwrap());
+        let pid = child.0.id() as i32;
+        crate::store::write_private(&dir.join(LAUNCHED), format!("{pid} {}\n", crate::drain::started(pid).unwrap()).as_bytes()).unwrap();
+        let unsure = (0..200).filter(|_| !matches!(launcher(&dir), Launched::Running(_))).count();
+        assert_eq!(unsure, 0, "looks of 200 at which the sign-in's own program wasn't taken for it");
     }
 
     /// The launcher's own program: only a sign-in directory Token Pool

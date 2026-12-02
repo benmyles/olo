@@ -29778,7 +29778,13 @@ on `127.0.0.1:17892` (`OLO_POOL_PROXY_PORT`) as the clients' proxy.
   required, so one past the system's limit of watches is said, never slept
   on) and waited for on the directory's changes and the client's life (a
   pidfd, taken only for a process launched for this directory: its
-  argument, or its environment naming it), never by looking every two
+  argument, or its environment naming it; one that nothing can be read
+  of for the moment, neither command nor environment, is looked at again
+  for two seconds at most, `signin::BETWEEN`: the launcher in the middle
+  of becoming the client and a program ending both read so, and read
+  once were "couldn’t tell which program the sign-in runs as", the
+  sign-in given up: one look in four at a program that only becomes
+  itself, 2026-12-02), never by looking every two
   seconds (`Watch::wait`, a few buffers of events a turn): a file is
   taken as it is only once written whole (closed or renamed into place; one
   made empty is none yet), one written whole that isn't a sign-in ends the
