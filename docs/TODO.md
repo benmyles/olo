@@ -248,24 +248,34 @@ something nobody here has is in "Blocked", with what it waits for.
      it took it (its session's record gaining the turn, as
      `tools/dev/codex-say arrived` counted; or its harness's own
      submit), and answer `delivered` only then.
-  1a0568c. [ ] **CODEX-QUEUED-Q: a Codex tab waiting on queued questions
-     says `working`** (the ShiftUp lead, 2026-12-02, of 02:11 to 02:21
-     UTC on this host): "a Codex builder (a child tab of my session,
-     started with `olo agent start`) asked me two questions through
-     Codex's own question dialog while its turn went on. Its screen
-     showed "Queued follow-up inputs", "? 2 questions" and "shift+← to
-     answer". `olo agent status ID --json` said `state: working` with no
-     approval and no question, so nothing told me that it waited. The
-     questions stood for ten minutes." What they do meanwhile: look for
-     "shift+← to answer" on the screen, open the dialog with `olo agent
-     send ID --key Shift+Left --force`, read it, answer with `--key
-     Enter --force`. Asked for: a state that says so (a question on the
-     watch, with its text), as an approval box has. To do: a real
-     picture of that screen first (`crates/agent-screen` reads none of
-     it: `classify`, `parse_question`), then the state, the event, how
-     `send` answers it, and Olo Rex Client's and Terminal's "needs your
-     answer" for the same screen. It reaches this host's `olo agent`
-     only with the host's pieces (held: `host-upgrade.hold`).
+  1a0568c. [x] **CODEX-QUEUED-Q: a Codex tab waiting on queued questions
+     says `working`** (the ShiftUp lead, 2026-12-02; done the same day,
+     4b7cfea6e): `waiting_question`, told on the watch once, with how
+     many wait and the key that opens them; opened, the question in its
+     own words. It reaches this host's `olo agent` only with the host's
+     pieces (held: `host-upgrade.hold`); until then their way round it
+     stands (look for "shift+← to answer", `--key Shift+Left --force`).
+  1a0568d. [ ] **TEST-FEATURES: the agents service's tests are run by
+     nothing.** `crates/rex-link`'s service (`src/agentd`, 77 unit
+     tests) and its suites (`tests/agents.rs`, `agents_live.rs`) are
+     behind the `agents` feature, and neither `tools/dev/test-changed`
+     nor the release's `tools/dev/test-budget` turns a feature on (nor
+     `quic`, `sync`, `screens`; `kit`'s `lint`; `airplay`'s `show`): a
+     change to the service passes "its package's tests" with none of
+     its tests built (found 2026-12-02, with CODEX-QUEUED-Q: the focused
+     run said 3 packages passed and had run 7 of the binary's 77). What
+     turning it on shows today: `agents_live`'s
+     `live_mock_api_a_new_agents_conversation_is_its_own_or_none` fails
+     (its Antigravity child, CLI 1.5.21, never asks leave: `watch
+     --on approval` times out at 30 s); clippy has warnings in
+     `src/agent.rs` (581, 739, 1206, 1665) and `agentd/service.rs`
+     (9193). To do: both tools name each changed (or every) package's
+     features that a target of its own requires (`required-features`
+     in its manifest: `--features PKG/FEATURE`), clippy in the hooks
+     the same; the failing test root-caused (the CLI's screens here are
+     of 1.5.15); the warnings fixed. Until then: `jato test -p
+     olo-rex-link --features agents --lib --bins` by hand after any
+     change to the service (HACKING says so; nothing made anyone).
   1a057. [ ] **POOL-AGY-2: Antigravity's code and data gone** (after
      POOL-HOST, which removes the desktop–host wire it would otherwise
      have to keep compatible): the variant and all Google code; the vault
@@ -1973,6 +1983,7 @@ something nobody here has is in "Blocked", with what it waits for.
   - *Tests held to the clock* (the builder's): the rig's `a_mark_moved_by_someone_else_is_followed_or_left` (approve waits half a second for a redraw the test's script can deliver later under load; order it, don't time it), and three of main's own in rex-link under a load average of 15 to 25 (`watch_standing_round3_regressions`, `an_asking_behind_another_answers_nothing_it_never_saw`, `a_named_successor_is_the_file_checked`), each passing alone.
 - ~~**Redo the README in the style of the Olo User's Guide, with an install section at the top (Ben, 2026-11-29)**~~ — **Done (2026-11-29)** as far as the text and five figures: the prose by an Antigravity `agy` (Gemini 4 Neon, through the Token Pool), the building by a Claude Opus 5.5 builder (`readme-build`), as he asked; two rounds of all four reviews (`astra-39827ab8d9`, `agyrev-9886b64bd6`, `astra-740774e238`, `agyrev-424ee4a8ea`; looks under the minder's `readme-r1/`, `readme-r2/`), then the lead's cut. Left, with everything kept in `/var/tmp/olo-hs/readme-build/kept/` (the builder's report, `figures-out/`, `readme-shots.patch`):
   - *Twenty-eight figures are out* (the hero, Deskbar, the Installer, Tracker, Speed Test, tabs, Integrations, both Token Pool figures among them): only a figure all four figure looks of Round 2 called ready, light and dark, stayed (the palette, a Terminal tab group, To-Do, Preferences ▸ Themes, Backgrounds). Chapter 2 has none. The report's table says what each one out needs (staging, framing, a demo's data agreeing with another's: "dev-box's Token Pool “Up to date” in one figure and “Not installed” in another; the person is ada, alex, you or sam by figure"; Tracker's status line shows the disk's own free space: it needs a demo switch). They wait on the driver.
+  - *The hero's desktop (`docs/img/olo-desktop*.png`) was taken again 2026-12-02* (c6e7646ec, `readme-shots desktop` from the release's build: it still said "Rex" and had a Settings menu), with this computer's live readings in Deskbar as before (CPU 54% and 60%, 3:34 AM, "611 GB free": the computer was busy with other work): the readings made the pictures' own (a demo mode for Deskbar's widgets and Tracker's free space) is still to do, with the rest of this entry. The README's own figures of Terminal and the palette (`olo-terminal-agents*`, `olo-palette-term*`) still show Terminal's Settings menu and the palette's old paths: main's tool doesn't make them (the unlanded rewrite did).
   - *`tools/dev/readme-shots` is main's, and is not to be run until made safe* (`readme-shots.patch` has the builder's rewrite and both Round 2 reviews of it at its head; they agree on the gaps, in Astra's words): "A second screenshot run can kill the first run's processes and erase its files. An ordinary directory created during the ownership check can also be emptied without ever having a marker"; cleanup can be bypassed (handlers installed and the work folder claimed before the `try`); "the service overrides select private endpoints, but the host endpoints are still reachable"; "on a host supplying tray status the hero and the standalone Deskbar can publish live readings"; the mount check "covers only /media/ and /run/media/ at startup"; "the text guard cannot certify the pixels". The lead's rules for it: a work folder it made itself (`mkdtemp`), an emptied environment with HOME and every `XDG_*` its own, git with no global or system config and no hooks, no endpoint of the live Rex, agents or screens services reachable, a fixture home in Tracker, nothing of the host or the person in a figure.
   - *The install lines* are the website's word for word; both code reviewers: `curl` without `-f` goes on after a failed download "and can run an older installer left in the folder". Changing them is `README.md`, `website/index.html`, `website/index.md` and `tools/check-mobile.mjs:788` together; on a phone they scroll sideways.
   - *The website and the guide say things the code doesn't* (the prose's thirteen questions, answered from the code in the builder's report, §3: its 1, 2, 3, 4, 7, 8's "120 Hz", 9, 11, 12), and `website/README.md:323-327` is stale: a change to the website of its own.
