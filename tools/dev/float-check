@@ -18,7 +18,9 @@ auto-tiling on. After each step the windows are read back, front first:
   under it before: a panel left open sat over every app for good, and a
   floating main window let no tile be reached);
 - the same in Focus: a floating window activated is in front, and Focus's
-  window clicked comes in front of it;
+  window clicked comes in front of it, where the floating window is
+  covered (none of it drawn: its tab stood beside the tab of the window
+  shown) until it is brought forward again;
 - kept on top by hand (the window menu's Always on Top), the floating
   window stays in front of the tile clicked, and no longer once that is
   turned off;
@@ -151,6 +153,13 @@ def main():
             check("in Focus, the floating window activated is in front", in_front(f, t))
             tile_at()
             check("in Focus, its window clicked comes in front of the floating one", in_front(t, f))
+            # Behind the window Focus shows, nothing of it is drawn: its tab
+            # stood beside that window's (Ben, 2026-12-02).
+            check("and the floating window behind it is covered, its tab too", window("olo.preferences").get("covered") is True and not window("olo.tracker").get("covered"), [(w["app_id"], w.get("covered")) for w in windows()])
+            ipc({"type": "activate", "id": f})
+            time.sleep(0.8)
+            check("brought forward again, it shows", in_front(f, t) and not window("olo.preferences").get("covered"), [(w["app_id"], w.get("covered")) for w in windows()])
+            tile_at()
             ipc({"type": "set_auto_tiling", "on": True})
             time.sleep(1.2)
         else:

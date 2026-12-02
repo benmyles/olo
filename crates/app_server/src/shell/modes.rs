@@ -15,7 +15,10 @@
 //! showing one is only raising it (its picture is ready, at that size),
 //! and Deskbar, Twitcher and the overview have them as ever. A dialog of
 //! a covered window is covered with it; an alert that names no window
-//! (asked by an app whose windows are covered) never is.
+//! (asked by an app whose windows are covered) never is. A floating
+//! window is in front of the one shown or covered too: clicked past, it
+//! goes behind (nothing but an alert is kept in front), and brought
+//! forward it shows again.
 //!
 //! Every window that would be a tile is zoomed (`zoom_window`, so leaving
 //! Focus puts each back where it was) and a new one opens zoomed
@@ -270,22 +273,25 @@ impl<B: Backend + 'static> AnvilState<B> {
 /// that would be tiles shows, with its group; the others are covered, and
 /// their dialogs with them.
 pub fn mark_covered(space: &Space<WindowElement>) {
-    // Each display's front window's group (None: on its own).
-    let mut fronts: Vec<(u32, Option<u64>)> = Vec::new();
+    // Each display's front window's group (None: on its own), and how
+    // far from the front it is.
+    let mut fronts: Vec<(u32, Option<u64>, usize)> = Vec::new();
     let mut any = false;
-    for w in space.elements().rev() {
+    for (at, w) in space.elements().rev().enumerate() {
         let m = w.meta();
         let Some(d) = m.focus_on.get() else {
             m.covered.set(false);
+            // (One that floats, under the window its display shows.)
+            any |= m.focus_display.get().is_some_and(|d| fronts.iter().any(|(o, ..)| *o == d));
             continue;
         };
         let group = w.decorated().then(|| w.decoration().group).flatten();
-        let covered = match fronts.iter().find(|(o, _)| *o == d) {
+        let covered = match fronts.iter().find(|(o, ..)| *o == d) {
             None => {
-                fronts.push((d, group));
+                fronts.push((d, group, at));
                 false
             }
-            Some((_, g)) => g.is_none() || *g != group,
+            Some((_, g, _)) => g.is_none() || *g != group,
         };
         m.covered.set(covered);
         any |= covered;
@@ -293,10 +299,18 @@ pub fn mark_covered(space: &Space<WindowElement>) {
     if !any {
         return;
     }
+    // Under the window its display shows: that window is zoomed, so all
+    // there would be of one behind it is what sticks out past it, its
+    // tab (a floating window's stood beside the tab of the window shown,
+    // once nothing kept floating windows in front; Ben, 2026-12-02: "in
+    // focus mode i should only see the window title tab for the
+    // current/top/focused application not the ones behind it too").
+    let under = |d: u32, at: usize| fronts.iter().any(|(o, _, front)| *o == d && at > *front);
     // Back to front, and children stay over their parents, so a dialog is
     // done before its own alerts, which go with it.
-    let others: Vec<&WindowElement> = space.elements().filter(|w| w.meta().focus_on.get().is_none()).collect();
-    for w in &others {
+    let mut others: Vec<(usize, &WindowElement)> = space.elements().rev().enumerate().filter(|(_, w)| w.meta().focus_on.get().is_none()).collect();
+    others.reverse();
+    for (at, w) in others {
         // (Picture in picture is over whatever Focus shows.)
         if w.meta().pip.get() {
             w.meta().covered.set(false);
@@ -316,6 +330,7 @@ pub fn mark_covered(space: &Space<WindowElement>) {
             // theirs to show (Chrome on another display went when
             // Terminal was chosen over Chrome on this one).
             None => match w.meta().focus_display.get() {
+                Some(d) if under(d, at) => true,
                 Some(d) => {
                     let app = w.app_id();
                     let mut units = space.elements().filter(|u| u.meta().focus_on.get() == Some(d) && u.app_id() == app).peekable();

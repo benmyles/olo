@@ -5968,5 +5968,11 @@
   "title": "A host's Rex server is a window of Preferences",
   "caption": "It was Olo Rex Client's Server window. Opened from the Rex tab's Manage\u2026 and Update\u2026; it closes when the app quits and never comes back by itself: root is signed in to a host only when somebody asks.",
   "image": "2026-12-02/163346-a-host-s-rex-server-is-a-window-of-preferences.png"
+ },
+ {
+  "time": "2026-12-02T18:18:37",
+  "title": "Focus mode: only the tab of the window shown",
+  "caption": "A floating window that had gone behind the window Focus shows was still drawn, so its tab stood beside that window's (floating windows stopped being kept in front on 2026-12-01, and nothing covered one that was behind). It is covered now, like the other windows behind, until it is brought forward.",
+  "image": "2026-12-02/181837-focus-mode-only-the-tab-of-the-window-shown.png"
  }
 ]

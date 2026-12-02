@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-02
 
+### Focus mode: only the tab of the window shown
+
+*18:18* — A floating window that had gone behind the window Focus shows was still drawn, so its tab stood beside that window's (floating windows stopped being kept in front on 2026-12-01, and nothing covered one that was behind). It is covered now, like the other windows behind, until it is brought forward.
+
+![Focus mode: only the tab of the window shown](2026-12-02/181837-focus-mode-only-the-tab-of-the-window-shown.png)
+
 ### A host's Rex server is a window of Preferences
 
 *16:33* — It was Olo Rex Client's Server window. Opened from the Rex tab's Manage… and Update…; it closes when the app quits and never comes back by itself: root is signed in to a host only when somebody asks.

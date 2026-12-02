@@ -10263,7 +10263,12 @@ float (`floats`, as for auto-tiling) are where the stacking order has
 them, like any window: in front when opened, clicked or chosen, behind
 Focus's window once that is clicked. Nothing is kept over it but an
 alert (`keep_alerts_over_focus`; below, "Nothing is kept in front by
-itself"). A dialog (a window with a parent) is covered with its parent,
+itself"). One that is behind the window its display shows is covered
+like the rest, until it is brought forward: that window is zoomed, so
+all there was of it was what stuck out past it, its tab beside the tab
+of the window shown (Ben, 2026-12-02: "in focus mode i should only see
+the window title tab for the current/top/focused application not the
+ones behind it too"; `tools/dev/float-check` reads it back). A dialog (a window with a parent) is covered with its parent,
 and an app's own panel (no parent: StyledEdit's Find) while all its
 app's windows are, as BeOS's floating app feel did; an app of only
 panels (DeskCalc) is never covered, nor is an alert that names no
