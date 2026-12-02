@@ -212,7 +212,7 @@ something nobody here has is in "Blocked", with what it waits for.
      read what it adds (a command, a file's name and a log line are not
      words), translate the missing ones for each language (`words
      missing LANG`), `words merge`, `jato test -p olo-kit-base words`.
-  1a0567ab. [~] **AGENT-NEST: a tab an agent makes is under it, without
+  1a0567ab. [x] **AGENT-NEST: a tab an agent makes is under it, without
      the agent saying so** (Ben, 2026-12-02: "often when an agent in rex
      launches a shell or another subagent it seems like sometimes it
      forgets to put it under itself and so i end up with a tab for it at
@@ -248,9 +248,49 @@ something nobody here has is in "Blocked", with what it waits for.
      was under it moves to its parent, never to the top level. The
      service stays while the server has a session (it left ten minutes
      after its last child, and a tab made then had nobody to see its
-     maker). Reaches this host with the host's pieces (held). Open
-     after it: a Codex window of the person's own through Codex's shared
-     daemon (AGENT-PARENT, next).
+     maker). Done 2026-12-02, 02c1f2b60 (waiting for Ben, below). It
+     reaches this host's agents with the host's pieces, at a time
+     announced to the ShiftUp lead. Open after it: a Codex window of the
+     person's own through Codex's shared daemon (AGENT-PARENT, next).
+  1a0567ac. [x] **KIG-ROW: Keep It Going said its message more often in
+     a row than set** (Ben, 2026-12-02, with a picture of five in a row
+     to an Antigravity child where the setting said three: "sure looks
+     like more than 3 times in a row to me"). Done the same day,
+     02c1f2b60: typing alone (the wheel over the pane, a click) no longer
+     begins the count again, and the counts are kept on the pane's host
+     across starts of Olo Rex Client. And Olo Rex Client's log, which
+     went nowhere, is kept (waiting for Ben, below).
+  1a0567ad. [ ] **PREFS-REX-HOSTS: host management under Preferences
+     too** (Ben, 2026-12-02: "all the host management etc for olo rex
+     client should have moved under preferences too everything should be
+     in there"). PREFS-ONE left the Hosts menu's windows in the app
+     ("they do things; they aren't settings": Add Host…, Hosts and
+     Ports…, Manage Host…, Move to Another Host…, Set Up This Host's
+     Account…, Manage Rex Server…, Remote Access…, Diagnostics…, the
+     carried programs: `host_panel`, `server_panel`, `account_panel`,
+     `carry_panel`, `panels`, some 8,000 lines on the app's live
+     connections). His word settles it: they go into Preferences ▸ Olo
+     Rex Client, with the pane's Hosts. One bundle, the next. To design
+     first: Preferences is another program than the one that holds the
+     connections (what the pane asks of a running Olo Rex Client, and
+     what it does when none runs); each host's page fitting 1280 × 800
+     (sections or tabs, never a tall scroll); what the Hosts menu keeps
+     (commands that open the pane at their place).
+  1a0567ae. [ ] **CODEX-Q-MORE: a Codex child's questions, easier for its
+     parent** (Ben, 2026-12-02, with a picture of a builder's "? 1
+     question" standing 43 minutes: "agents are missing questions like
+     this from codex how can we make that better for them"). The cause
+     that day was the host's agents service being a day old: CODEX-QUEUED-Q
+     (4b7cfea6e) was released and not there yet; replaced 09:20 UTC, so
+     such a child is `waiting_question` and its parent's watch is told.
+     What would make it better still, to decide with him: (a) a question
+     that has stood N minutes told again (today: once to each watcher);
+     (b) one command that opens the folded questions and returns the
+     first with its choices (today: `send --key Shift+Left`, then
+     `read`, then answer: three steps an agent may not take); (c) the
+     service opening them itself once they have stood a while with
+     nobody typing there, so the question is in `summary` from the
+     first telling.
   1a0567b. [ ] **AGENT-PARENT: a Codex asker's own tab, found** (the
      Jato agent, 2026-12-01; with MSG-1b below, one piece of work): a
      Codex window's commands name the pane of whichever window started
@@ -7541,6 +7581,64 @@ something nobody here has is in "Blocked", with what it waits for.
     uneven rows on Machines (the layout review's notes).
 
 ## Done, waiting for Ben to try or confirm
+
+- **A tab an agent makes itself is under it in Activity** (Ben,
+  2026-12-02: "often when an agent in rex launches a shell or another
+  subagent it seems like sometimes it forgets to put it under itself …
+  figure out a way to always reliably know without the agent having to
+  tell us so that it always gets nested", with a picture: `b14-…` and
+  `b8-…` at the top level). Done 2026-12-02, 02c1f2b60. Agents make tabs
+  with plain `rex run` / `rex window new`, which the agents service
+  never heard of; it now reads who made each tab as the Rex server says
+  it (600 of 600 read in a measurement, 200 of them under four times
+  the machine's load; one missed stays at the top level, as before) and
+  places the tab under the agent whose command made it. The row says
+  what its pane holds; its menu has Close Tab; when it closes, what was
+  under it moves to its parent. `tools/dev/nest-check` is the whole way,
+  live. **To try**: needs both the desktop and the host's pieces from
+  this release; then have an agent run `rex window new NAME` and see
+  its row under the agent's. **His to say**:
+  - **A child started with `--desktop none` can step out of that by
+    making a tab with plain `rex` and acting from it** (the tab's pane
+    is nobody's child, so nothing of the desktop is refused it). Not
+    new and not changed by this work; closing it (refusing the desktop
+    to a pane made by a child, by the same reading of who made it)
+    would change what other agents' tabs may do today, so it is his to
+    decide.
+  - "Stop Subagent & Children" (`stop --tree`) of a child leaves the
+    tabs it made open: they move up to its parent. Closing them with it
+    is a choice.
+  - Not placed: a tab made while no agents service ran (it now stays up
+    while the server has a session); a Codex window of his own, whose
+    commands run in Codex's one server (AGENT-PARENT). The `b14-…` of
+    his picture can't be placed after the fact.
+- **Keep It Going keeps to "In a row, at most"** (Ben, 2026-12-02, with
+  a picture: five in a row, the setting three: "sure looks like more
+  than 3 times in a row to me"). Done 2026-12-02, 02c1f2b60. Two faults:
+  the count began again whenever he "typed" in the pane, and the wheel
+  turned over an agent's pane is arrow keys to it (a click in the pane
+  in front counts too), so reading back what had been said began it
+  again; and the counts were the window's memory alone, from nothing at
+  every start, upgrade and reload. Now the count begins again when the
+  agent sets to work, and the counts are kept on the pane's host
+  (`rex-panes.json`). Which of the two made the five in his picture
+  can't be read back: Olo Rex Client's log went nowhere on the desktop
+  (to stdout; fixed in the same commit, it is in Log Viewer from this
+  release). **To try**: leave an idle agent with Keep It Going on; after
+  three it rests ("said 3 times in a row" in its row's tip), whatever is
+  scrolled or clicked, and across a restart of Olo Rex Client. **His to
+  say**: his desktop in the picture was two releases behind (it had the
+  Settings menu and Agent Settings window that v2026.12.02.2 took into
+  Preferences).
+- **Codex's queued questions reach the agents on this host** (Ben,
+  2026-12-02, with a picture of "? 1 question · shift+← to answer"
+  standing 43 minutes on a builder: "agents are missing questions like
+  this from codex how can we make that better for them"). The fix was
+  this morning's (4b7cfea6e) and released, but this host's agents
+  service was yesterday's build. Replaced 2026-12-02 09:20 UTC by the
+  release's own step, announced to the ShiftUp lead at 08:40 and written
+  up after (226 children, 26 live: none gone, none new). What more
+  could be done is CODEX-Q-MORE, above.
 
 - **Olo Rex Client: a selection that wouldn't unselect** (Ben,
   2026-12-02, with a picture of a Claude Code pane selected from top to
