@@ -21,7 +21,7 @@ use olo_kit::{
     theme,
     widgets::{Button, SMALL_BUTTON_HEIGHT, TextControl, TextField, TextFieldEvent, button_width, text_field},
 };
-use olo_protocol::{NoteLook, notifications::FileId};
+use olo_protocol::NoteLook;
 
 use crate::{
     Card, GAP, SHOWN, Shared, WIDTH, look,
@@ -354,8 +354,7 @@ pub fn draggable(look: &NoteLook) -> Option<PathBuf> {
     let (path, id) = look.dragged()?;
     let path = PathBuf::from(path);
     // (Its own entry, not a link, and that entry the file it came with.)
-    let m = std::fs::symlink_metadata(&path).ok()?;
-    (m.file_type().is_file() && FileId::of_meta(&m) == id).then_some(path)
+    id.still_at(&path).then_some(path)
 }
 
 impl Banners {

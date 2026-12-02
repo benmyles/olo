@@ -1049,6 +1049,39 @@ origin/main: push it first"; update 13, 2026-11-26: four minutes lost,
 nothing wrong published). Commit before starting the chain or after it
 ends; work that waits goes on outside the repository, or uncommitted.
 
+### A window's `invalidate` doesn't draw its child views again (2026-12-02)
+
+A view kept as a `Child` says what it shows again only when it is told
+to itself: the window's own `cx.invalidate()` rebuilds the window's
+body and leaves the child's as it was (work done once is kept). Olo Rex
+Client's panes are such a view (`panes_view`), so a command handled by
+the window that changed a terminal with no output to bring it (Select
+All, Copy Mode) changed nothing on the screen until the program next
+wrote. A command that changes what a child view shows invalidates that
+view (`redraw_panes`). A picture taken right after the command is the
+test: the terminal's own state was right all along, and a unit test of
+it passed.
+
+### A drag out of something small is heard with `on_drag_move` (2026-12-02)
+
+`on_mouse_move` (with or without `moves_matter_while_pressed`) hears
+the pointer over the element only. A press on a 45 × 30 point picture
+followed by a brisk move is off it by the first move, so a drag begun
+from its `on_mouse_move` never begins. `on_drag_move` hears the pointer
+wherever it goes in the window while a button is held: start drags from
+there (the notifications' banners, History's cards and Deskbar's Inbox
+picture do), and forget the press on `on_mouse_up_out` too.
+
+### `git add` of many paths stops at one it can't match, and stages none
+
+`git add A B gone/ C` where `gone/` is a folder already staged as
+deleted (`git rm`'d) fails whole: "pathspec 'gone/' did not match any
+files", nothing of A, B or C staged. Followed by `; git commit`, the
+commit is made of whatever was staged before: the three deletions alone,
+under the bundle's whole message (2026-12-02; not pushed, amended). Don't
+name what is already staged as deleted; chain the commit to the add with
+`&&`; and read `git show --stat HEAD` before pushing.
+
 ### A test that waits for a program's line waits with an end
 
 `read_line` on a child's stdout has no deadline: a program that never

@@ -2799,7 +2799,24 @@ fn open_bar(model: Model, output: Option<String>) -> WindowHandle<BarView> {
     olo_kit::open_window(options, move |cx| {
         let shelf = widgets::Shelf::default();
         let layer = cx.new_view(|_| widgets::Layer::new(shelf.clone(), model.clone()));
-        BarView { model, output, hot: None, open: None, press: None, inbox_press: None, height, width: WIDTH, scroll: 0.0, fading: false, shelf, layer, confirm: None, upgrade_ask: None }
+        BarView {
+            model,
+            output,
+            hot: None,
+            open: None,
+            press: None,
+            inbox_press: None,
+            picture_press: None,
+            picture_found: None,
+            height,
+            width: WIDTH,
+            scroll: 0.0,
+            fading: false,
+            shelf,
+            layer,
+            confirm: None,
+            upgrade_ask: None,
+        }
     })
 }
 
@@ -2822,6 +2839,16 @@ struct InboxPress {
     command: String,
 }
 
+/// A press on the picture of an inbox's top card (a screenshot's), which
+/// drags out as its file once it has moved: where, the card's note, and
+/// what its picture is.
+#[derive(Debug, Clone)]
+struct PicturePress {
+    at: Point<Pixels>,
+    note: u32,
+    picture: olo_protocol::notifications::CardPicture,
+}
+
 /// A Deskbar on a display: what the pointer is doing over it.
 struct BarView {
     model: Model,
@@ -2835,6 +2862,12 @@ struct BarView {
     press: Option<Press>,
     /// Inbox footer/receipt button captured at mouse-down.
     inbox_press: Option<InboxPress>,
+    /// An inbox card's picture held, to be dragged out as its file.
+    picture_press: Option<PicturePress>,
+    /// A card's picture file as last looked at, on a worker (from the
+    /// press): the file, and whether it is still the one its notification
+    /// came with.
+    picture_found: Option<(String, olo_protocol::notifications::FileId, bool)>,
     /// Its height, as last asked of the compositor.
     height: f32,
     /// Its width: Deskbar's, or its button's when folded away.
@@ -2871,6 +2904,12 @@ enum BarMsg {
     /// Check whether a post-clear receipt whose 8 s elapsed should now close
     /// after the pointer left the widget.
     InboxCheckDue,
+    /// A card's picture file was looked at (`begin_picture_press`): the file,
+    /// and whether it is still the one its notification came with.
+    PictureFound(String, olo_protocol::notifications::FileId, bool),
+    /// The picture of note `.0`'s card, dragged out, was dropped as this
+    /// (None: nowhere).
+    PictureDropped(u32, Option<olo_kit::DragAction>),
 }
 
 impl BarView {
@@ -2931,6 +2970,48 @@ impl BarView {
     fn cancel_inbox_press(&mut self, cx: &mut Cx<Self>) {
         self.inbox_press = None;
         self.release_inbox_visual(cx);
+    }
+
+    /// A card's picture pressed: held, and its file looked at on a worker
+    /// (never on this thread, which takes the pointer: a file on a slow
+    /// disk would hold the bar), so that the drag finds it known.
+    fn begin_picture_press(&mut self, press: PicturePress, cx: &mut Cx<Self>) {
+        let (file, id) = (press.picture.file.clone(), press.picture.file_id);
+        self.picture_press = Some(press);
+        let found = cx.messenger();
+        olo_kit::app_kit::pool::run(move || {
+            let still = id.still_at(std::path::Path::new(&file));
+            found.send(BarMsg::PictureFound(file, id, still));
+        })
+        .detach();
+    }
+
+    /// The pointer moved with a card's picture held: far enough, and its
+    /// file is dragged out of the card (`dnd::files`), the picture itself
+    /// under the pointer, as out of its notification's banner. Only the
+    /// file its notification came with: gone or another's since, nothing
+    /// is dragged.
+    fn picture_moved(&mut self, at: Point<Pixels>, cx: &mut Cx<Self>) {
+        let Some(press) = &self.picture_press else { return };
+        let moved = at - press.at;
+        if f32::from(moved.x).hypot(f32::from(moved.y)) < DRAG_START {
+            return;
+        }
+        let pic = &press.picture;
+        // (Not looked at yet: the next move finds it.)
+        let Some((_, _, still)) = self.picture_found.as_ref().filter(|(file, id, _)| *file == pic.file && *id == pic.file_id) else { return };
+        let (still, note, pic) = (*still, press.note, pic.clone());
+        self.picture_press = None;
+        if !still {
+            return;
+        }
+        let path = PathBuf::from(&pic.file);
+        let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let mut drag = dnd::files(std::slice::from_ref(&path), true, false);
+        drag.icon =
+            olo_kit::pictures::carried(std::path::Path::new(&pic.image), pic.image_id, cx.scale_factor()).or_else(|| dnd::picture(cx, "image-x-generic", 48.0, Some(&name), point(px(24.0), px(24.0))));
+        tip::hide(cx);
+        dnd::start(cx, drag, move |action| BarMsg::PictureDropped(note, action));
     }
 
     fn take_inbox_press(&mut self, widget: u32, part: olo_kit::glance::InboxPart) -> Option<String> {
@@ -3250,6 +3331,16 @@ impl View for BarView {
     fn message(&mut self, msg: BarMsg, cx: &mut Cx<Self>) {
         match msg {
             BarMsg::Changed => cx.invalidate(),
+            BarMsg::PictureFound(file, id, still) => self.picture_found = Some((file, id, still)),
+            // Dropped somewhere as its file: it has been used, so it is
+            // read, as when dragged out of its banner (its card leaves the
+            // Inbox; the notification stays in the history).
+            BarMsg::PictureDropped(note, action) => {
+                if action.is_some() {
+                    self.model.update(|d| d.run_command(&format!("run:olo-notifications --read {note}")));
+                }
+                cx.invalidate();
+            }
             BarMsg::Meters(tip_now) => {
                 self.layer.update(cx, |_, cx| cx.invalidate());
                 self.retip(tip_now, cx);
@@ -4624,6 +4715,45 @@ impl Deskbar {
                                 }));
                             }
                         }
+                        // Its picture (a screenshot's): pressed and moved, its
+                        // file is dragged out of the card, as out of its
+                        // notification's banner (Ben, 2026-12-02: "i should be
+                        // able to drag and drop from that widget to use the
+                        // screenshot somewhere just like i can in the original
+                        // notification"); a click on it opens the item, as one
+                        // on the card does. Its tip: the file's name, which the
+                        // card's title may be too narrow for beside it.
+                        if let Some(pic) = &info.top_picture
+                            && let Some(place) = olo_kit::glance::inbox_picture_laid(at, info.count, info.preview, w.size, TRAY_TEXT, info.top_waits, info.clear_plan.is_some(), pic)
+                        {
+                            let name = std::path::Path::new(&pic.file).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                            let (v_down, v_move, v_up, v_out, m_click) = (*view, *view, *view, *view, model.clone());
+                            let held = PicturePress { at: point(px(0.0), px(0.0)), note: top_id, picture: pic.clone() };
+                            let opens = format!("run:olo-notifications --invoke {top_id}");
+                            d.hits.push(
+                                hit(view, &format!("inbox:{}:picture", w.id), place, Some(name))
+                                    .occlude()
+                                    .on_mouse_down(MouseButton::Left, move |e: &MouseDownEvent, cx| {
+                                        let press = PicturePress { at: e.position, ..held.clone() };
+                                        v_down.update(cx, move |v, cx| v.begin_picture_press(press, cx));
+                                    })
+                                    // (Heard wherever the pointer goes while it's
+                                    // held, as the banner's: a brisk drag toward the
+                                    // windows is off so small a picture by its first
+                                    // move, and never began.)
+                                    .on_drag_move(move |e: &MouseMoveEvent, cx| {
+                                        let (at, held) = (e.position, e.pressed_button == Some(MouseButton::Left));
+                                        v_move.update(cx, move |v, cx| if held { v.picture_moved(at, cx) } else { v.picture_press = None });
+                                    })
+                                    .on_mouse_up(MouseButton::Left, move |_, cx| v_up.update(cx, |v, _| v.picture_press = None))
+                                    .on_mouse_up_out(MouseButton::Left, move |_, cx| v_out.update(cx, |v, _| v.picture_press = None))
+                                    .on_click(move |e: &ClickEvent, cx| {
+                                        if e.standard_click() {
+                                            run(&m_click, &opens, cx);
+                                        }
+                                    }),
+                            );
+                        }
                         // A waiting card's Dismiss, drawn off in its place:
                         // its tip says where what waits is dealt with; a
                         // click on it does nothing (`widget_left_click_command`).
@@ -4656,6 +4786,7 @@ impl Deskbar {
             preview: snap.preview,
             clear_plan: snap.clear_plan,
             stays: snap.stays,
+            top_picture: snap.top.and_then(|c| c.picture.clone()),
         })
     }
 
@@ -4745,6 +4876,9 @@ struct InboxMenuInfo {
     preview: bool,
     clear_plan: Option<(Vec<(u32, u64)>, String)>,
     stays: Option<String>,
+    /// The top card's picture (a screenshot's), which drags out as its
+    /// file.
+    top_picture: Option<olo_protocol::notifications::CardPicture>,
 }
 
 /// Decide what a left-click at `pos` on a widget does:

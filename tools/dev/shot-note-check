@@ -43,10 +43,13 @@ notifications service on that desktop's own bus.
   longer shown (its recorder long gone);
   the History window in Cards: a card's picture dragged onto Tracker is the
   file there;
+  Deskbar's Inbox: the newest shot's card has its picture (where Deskbar's
+  agent tree says it is), and that picture dragged onto Tracker is the file
+  there, its note read;
   on an Agent Screen (OLO_SCREEN) a shot tells nothing.
 
-Needs olo-app-server, olo-bus, olo-notifications, olo-screenshot, olo-tracker
-and olo-pb built in the profile it runs (dev; TSESSION_PROFILE=release for
+Needs olo-app-server, olo-bus, olo-notifications, olo-screenshot, olo-tracker,
+olo-deskbar and olo-pb built in the profile it runs (dev; TSESSION_PROFILE=release for
 release), and gdbus. /usr/bin/python3: it compares pictures (PIL).
 SHOT_NOTE_NAME is a prefix for its desktop's name (a helper's own; the run's
 own number follows it); SHOT_NOTE_SCRATCH a folder in which it makes one of
@@ -401,9 +404,9 @@ def drag(frm, to, steps=10):
 
 
 def main():
-    missing = [p for p in ("olo-app-server", "olo-bus", "olo-notifications", "olo-screenshot", "olo-tracker", "olo-pbcopy", "olo-pbpaste") if not os.path.exists(os.path.join(BUILT, p))]
+    missing = [p for p in ("olo-app-server", "olo-bus", "olo-notifications", "olo-screenshot", "olo-tracker", "olo-deskbar", "olo-pbcopy", "olo-pbpaste") if not os.path.exists(os.path.join(BUILT, p))]
     if missing:
-        sys.exit(f"shot-note-check: not built in {BUILT}: {', '.join(missing)} (jato build -p app_server -p olo-bus -p olo-notifications -p olo-screenshot -p olo-tracker -p olo-pb)")
+        sys.exit(f"shot-note-check: not built in {BUILT}: {', '.join(missing)} (jato build -p app_server -p olo-bus -p olo-notifications -p olo-screenshot -p olo-tracker -p olo-deskbar -p olo-pb)")
     if not shutil.which("gdbus"):
         sys.exit("shot-note-check: needs gdbus (glib2)")
     os.makedirs(HOME)
@@ -669,6 +672,36 @@ def main():
         ts("up", NAME, check=True)
         until(f"the card's file in the folder it was dropped on (from {middle(card)} to {onto})", lambda: os.path.exists(gone) and os.path.getsize(gone) == os.path.getsize(latest), 10)
         print(f"ok: a History card's picture dragged onto Tracker is the file there ({os.path.basename(latest)})")
+
+        # 9b. Deskbar's Inbox: the newest shot's card has its picture, and that picture dragged onto Tracker is
+        # the file there, its note read (Ben, 2026-12-02: "i should be able to drag and drop from that widget").
+        settings = ipc({"type": "get_settings"}).get("settings", {})
+        settings["deskbar"] = {"widgets": [{"id": 12, "measure": {"kind": "app", "app": "notifications", "glance": "inbox", "options": {"detail": "full"}}, "place": "top", "size": "medium"}]}
+        ipc({"type": "set_settings", "settings": settings})
+        bar = run("olo-deskbar")
+        shot = shoot()
+        until("its notification", lambda: desk.note_of(shot))
+        def card_picture():
+            # (Deskbar stands in the screen's upper right, as wide as its tree says.)
+            for t in ask_app(bar, {"tree": True}) or []:
+                n = next((n for n in t.get("nodes", []) if n.get("role") == "Image" and n.get("name") == os.path.basename(shot)), None)
+                if n and n["width"] > 0 and n["height"] > 0:
+                    return dict(n, x=n["x"] + SCREEN[0] - t["width"])
+            return None
+        pic = until("the shot's picture on its card in Deskbar's Inbox", card_picture, 20)
+        there = os.path.join(drop, os.path.basename(shot))
+        if os.path.exists(there):
+            os.remove(there)
+        # (Drawn, not only laid out: a press before its surface has it is the desktop's.)
+        time.sleep(1.0)
+        drag(middle(pic), onto)
+        ts("shot", NAME, os.path.join(OUT, "inbox-dragging.png"), "--pointer")
+        ts("up", NAME, check=True)
+        until(f"the card's file in the folder it was dropped on (from {middle(pic)} to {onto})", lambda: os.path.exists(there) and os.path.getsize(there) == os.path.getsize(shot), 10)
+        if open(there, "rb").read() != open(shot, "rb").read():
+            sys.exit("FAILED: what was dropped from Deskbar's Inbox is not the picture's file")
+        until("its note read once dropped", lambda: (lambda n: n and not n["unread"])(desk.note_of(shot)), 5)
+        print(f"ok: the picture on its card in Deskbar's Inbox, dragged onto Tracker, is the file there ({os.path.basename(shot)}), and its note is read")
 
         # 10. On an Agent Screen: the picture, and nothing told.
         before = {n["id"] for n in desk.notes()}

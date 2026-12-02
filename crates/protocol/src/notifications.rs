@@ -276,6 +276,16 @@ impl FileId {
         FileId(m.dev(), m.ino(), nanos(m.created()).or_else(|| nanos(m.modified())).unwrap_or(0))
     }
 
+    /// Whether the file at `path` is this one still, and a file of its
+    /// own: its own entry, not a link to another, and that entry the file
+    /// found then (another given its name since is another file). What a
+    /// notification's picture may be handed on as (dragged out) is asked
+    /// this first. It looks at the file system: on a worker, never on the
+    /// thread that draws or takes the pointer.
+    pub fn still_at(&self, path: &std::path::Path) -> bool {
+        std::fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_file() && FileId::of_meta(&m) == *self)
+    }
+
     /// From `dev-ino-born` (its [`Display`](std::fmt::Display)).
     pub fn parse(s: &str) -> Option<FileId> {
         let mut parts = s.split('-').map(|p| (!p.is_empty() && p.bytes().all(|b| b.is_ascii_digit())).then(|| p.parse::<u64>().ok()).flatten());
@@ -434,6 +444,35 @@ impl NoteLook {
         let id = id?;
         (path.starts_with('/') && shows_as_media(std::path::Path::new(path))).then_some((path, id))
     }
+
+    /// Its large picture as a card of Deskbar's Inbox shows it, small,
+    /// and hands it on ([`CardPicture`]): where the picture drags out as a
+    /// file ([`NoteLook::dragged`]) and its own file is known as it came.
+    /// A picture that is only shown (a website's) has none: the card is
+    /// for what the banner's picture could be dragged out as.
+    pub fn card_picture(&self) -> Option<CardPicture> {
+        let (file, file_id) = self.dragged()?;
+        let image = self.image.as_deref().filter(|p| p.starts_with('/'))?;
+        Some(CardPicture { image: image.to_owned(), image_id: self.image_id?, size: self.image_size, file: file.to_owned(), file_id })
+    }
+}
+
+/// The picture on a card of Deskbar's Inbox: a notification's large
+/// picture (a screenshot's), shown small, which drags out of the card as
+/// its file, as it does out of the notification's banner. Both files as
+/// the notification came ([`FileId`]): the card shows that file's
+/// picture and hands on that file, never another given its name since.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CardPicture {
+    /// The picture's file (a path), and its size in pixels where known.
+    pub image: String,
+    pub image_id: FileId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<(u32, u32)>,
+    /// The file a drag of it hands on: the picture itself, or what it is
+    /// a picture of (a recording).
+    pub file: String,
+    pub file_id: FileId,
 }
 
 /// "#rrggbb" (or "rrggbb", "#rgb") as a colour.
@@ -526,6 +565,12 @@ pub struct InboxCard {
     /// notification card carrying a non-zero `instance`).
     #[serde(default, skip_serializing_if = "is_zero_u64")]
     pub instance: u64,
+    /// Its picture, shown small on the card and dragged out of it as its
+    /// file (a screenshot's: Ben, 2026-12-02, "it should still show a
+    /// small thumbnail in that widget and i should be able to drag and
+    /// drop from that widget"). None for most, and from older services.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub picture: Option<CardPicture>,
 }
 
 impl InboxCard {
@@ -752,6 +797,51 @@ mod tests {
         assert_eq!(back, look);
         // (Nothing of a file written where there is none: a note kept before them reads the same.)
         assert!(!serde_json::to_string(&look).unwrap().contains("file"));
+    }
+
+    /// A card of Deskbar's Inbox has its notification's picture where that drags out as a file (a
+    /// screenshot's; a recording's poster, handing on the video), both files as the notification came; a
+    /// picture only shown, or one whose own file isn't known, has none. A card written before there were
+    /// pictures reads as one without. And a file is "still" the one found only while its own entry is: not
+    /// another given its name since, not a link to it.
+    #[test]
+    fn a_cards_picture_is_what_its_banner_drags_out() {
+        let id = FileId(1, 2, 3);
+        let shot = NoteLook { image: Some("/home/a/Pictures/screenshot4.png".into()), image_id: Some(id), image_size: Some((2560, 1600)), ..Default::default() };
+        let picture = shot.card_picture().unwrap();
+        assert_eq!((picture.image.as_str(), picture.file.as_str(), picture.size), ("/home/a/Pictures/screenshot4.png", "/home/a/Pictures/screenshot4.png", Some((2560, 1600))));
+        let video = NoteLook {
+            image: Some("/home/a/.cache/olo/screenshot/poster.png".into()),
+            image_id: Some(FileId(1, 8, 0)),
+            file: Some("/home/a/Videos/Screen Recording.mp4".into()),
+            file_id: Some(FileId(1, 9, 0)),
+            ..Default::default()
+        };
+        let picture = video.card_picture().unwrap();
+        assert_eq!((picture.image_id, picture.file.as_str(), picture.file_id), (FileId(1, 8, 0), "/home/a/Videos/Screen Recording.mp4", FileId(1, 9, 0)));
+        assert_eq!(NoteLook { shown_only: true, ..shot.clone() }.card_picture(), None);
+        assert_eq!(NoteLook { image_id: None, ..video.clone() }.card_picture(), None, "its poster's file isn't known as it came");
+        let card = InboxCard { id: 7, picture: shot.card_picture(), ..Default::default() };
+        let back: InboxCard = serde_json::from_str(&serde_json::to_string(&card).unwrap()).unwrap();
+        assert_eq!(back, card);
+        let old: InboxCard = serde_json::from_str(r#"{"id":7,"app":"Screenshot","title":"t","detail":"","attention":false}"#).unwrap();
+        assert_eq!(old.picture, None);
+
+        let dir = std::path::PathBuf::from(format!("/var/tmp/olo-protocol-still-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("shot.png");
+        std::fs::write(&path, b"one").unwrap();
+        let id = FileId::of(&path).unwrap();
+        assert!(id.still_at(&path));
+        let link = dir.join("link.png");
+        std::os::unix::fs::symlink(&path, &link).unwrap();
+        assert!(!id.still_at(&link), "a link to it isn't a file of its own");
+        std::fs::rename(&path, dir.join("trashed.png")).unwrap();
+        assert!(!id.still_at(&path), "gone");
+        std::fs::write(&path, b"two").unwrap();
+        assert!(!id.still_at(&path), "another file given its name");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// What a notification's picture dragged out is: its file where it says one, else the picture's own;

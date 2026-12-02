@@ -245,6 +245,7 @@ impl WaitingApps {
                     fade_minutes: None,
                     pinned: false,
                     instance: 0,
+                    picture: None,
                 };
                 if w.waits.is_empty() {
                     let detail = match w.count {

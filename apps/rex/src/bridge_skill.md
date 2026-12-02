@@ -61,6 +61,12 @@ stopped by this host, whether or not an Olo desktop is connected.
   `"delivered": true` with `--json`), or why nothing was typed (exit 3:
   it is asking a question; exit 1: no such pane here, no agent there,
   or typed and not sent).
+  Of a Codex agent at work it also says until when Codex holds your
+  message (`"held_until"` with `--json`): `step`, read when the step it
+  is on ends (a command that runs long holds it until then), or
+  `turn`, not read until its whole turn ends (Codex lists it as
+  queued): hours, for an agent on a long task. Say that to whoever
+  asked you to tell it, so they don't wait on an answer.
 - **The other agent can answer you.** Your message arrives headed by
   who you are and the exact command that answers you. When a message
   reaches you headed that way, answer with the command it gives. (A

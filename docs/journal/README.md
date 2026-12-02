@@ -6,6 +6,24 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-02
 
+### Olo Rex Client: what is selected shows at once, and is let go
+
+*07:40* — In a pane whose program has the mouse (Claude Code, vim), every click is the program's, so nothing let go of a selection; and Select All drew nothing until the program next wrote. A click, a right click or a step of the wheel the program takes now lets go of what is selected, and Select All shows at once.
+
+![Olo Rex Client: what is selected shows at once, and is let go](2026-12-02/074027-olo-rex-client-what-is-selected-shows-at-once-an.png)
+
+### The Inbox card's picture, dragged out as its file
+
+*07:40* — Pressed and moved, the picture on the card drags the screenshot's file out of Deskbar, the picture itself under the pointer, as out of its notification's banner: here onto a Tracker window. Dropped, its notification is read.
+
+![The Inbox card's picture, dragged out as its file](2026-12-02/074025-the-inbox-card-s-picture-dragged-out-as-its-file.png)
+
+### Deskbar's Inbox: a screenshot's picture on its card
+
+*07:40* — A screenshot's notification keeps its picture on its card in Deskbar's Inbox, small at the right of its title and text. The title, a file's name, is cut in its stem's middle so the number that tells one screenshot from the next stays (scre…ot1.png).
+
+![Deskbar's Inbox: a screenshot's picture on its card](2026-12-02/074025-deskbar-s-inbox-a-screenshot-s-picture-on-its-ca.png)
+
 ### Olo Rex Client: Go ▸ Back and Forward
 
 *06:08* — ⌘[ and ⌘], the mouse's back and forward buttons and a sideways swipe go through what the window has shown: tabs, child agents' tabs and agents' screens (⌘[ was Previous Tab, which steps through top-level tabs only: Ben, "if i click on a few different subagents then hit back it only takes me back to the parent"). A tab chosen shows what was last shown under it. Previous and Next Tab are ⌥⌘[ and ⌥⌘] now.

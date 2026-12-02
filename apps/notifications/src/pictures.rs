@@ -441,21 +441,10 @@ pub fn drag_image(source: &Source, scale: f32) -> Option<DragImage> {
     None
 }
 
-/// The file at `path`, opened to be read, if it's a file of its own (not
-/// a pipe or a device, which could keep whoever opens it waiting for
-/// ever: it's opened without waiting, and looked at as opened) and,
-/// where `id` says, the very file a note came with (whatever has its
-/// name since). What's read from it is that file's.
-pub fn open_file(path: impl AsRef<Path>, id: Option<FileId>) -> Option<std::fs::File> {
-    use std::os::unix::fs::OpenOptionsExt as _;
-    let file = std::fs::OpenOptions::new().read(true).custom_flags(libc::O_NONBLOCK).open(path).ok()?;
-    let m = file.metadata().ok()?;
-    (m.is_file() && id.is_none_or(|id| FileId::of_meta(&m) == id)).then_some(file)
-}
-
-/// The most a picture read from a file takes, decoded (bytes): a 64
-/// megapixel one.
-const DECODED_MOST: u64 = 256 << 20;
+// A file a note named, opened as the very file it came with and without
+// waiting, and its picture decoded within a bound: the kit's, which the
+// card of Deskbar's Inbox reads a note's picture by too.
+pub use olo_kit::pictures::{DECODED_MOST, decode, decode_within, open_file};
 
 /// The most of an SVG icon's file read (bytes): an icon is a few KB.
 const SVG_MOST: u64 = 1 << 20;
@@ -466,35 +455,10 @@ fn is_svg(path: &Path) -> bool {
     path.extension().is_some_and(|e| e.eq_ignore_ascii_case("svg"))
 }
 
-/// The picture in `file`, by what it holds (not its name), if it takes
-/// no more than `DECODED_MOST` decoded.
-pub fn decode(file: std::fs::File) -> Option<image::DynamicImage> {
-    decode_within(std::io::BufReader::new(file), DECODED_MOST)
-}
-
 /// The picture in `bytes` (a GTK note's icon sent as its file's bytes),
 /// as [`decode`] has it.
 pub fn decode_bytes(bytes: &[u8]) -> Option<image::DynamicImage> {
     decode_within(std::io::Cursor::new(bytes), DECODED_MOST)
-}
-
-/// The picture `r` holds if it takes no more than `most` bytes as it's
-/// decoded and as straight RGBA too (what's made of it: four bytes a
-/// pixel, whatever it holds, so a grey one takes four times what it did
-/// decoded): both told by its header, before any of it is decoded.
-fn decode_within(r: impl std::io::BufRead + std::io::Seek, most: u64) -> Option<image::DynamicImage> {
-    use image::ImageDecoder as _;
-    let mut r = image::ImageReader::new(r).with_guessed_format().ok()?;
-    let mut limits = image::Limits::default();
-    limits.max_alloc = Some(most);
-    r.limits(limits);
-    let decoder = r.into_decoder().ok()?;
-    let (w, h) = decoder.dimensions();
-    let rgba = u64::from(w).checked_mul(u64::from(h)).and_then(|n| n.checked_mul(4));
-    if decoder.total_bytes() > most || rgba.is_none_or(|b| b > most) {
-        return None;
-    }
-    image::DynamicImage::from_decoder(decoder).ok()
 }
 
 /// A picture file's size in pixels, from its header.

@@ -1,0 +1,231 @@
+#!/usr/bin/python3
+"""What is selected in a pane of Olo Rex Client shows at once, and is let go.
+
+  select-check [--keep] [PATH-TO-olo-rex]
+
+(PATH-TO-olo-rex defaults to target/debug/olo-rex: `jato build -p olo-rex
+-p app_server`. /usr/bin/python3: it compares pictures, PIL.)
+
+Ben, 2026-12-02: "bug in rex terminal i seleted stuff and now it wont
+unselect". Two faults made it. Select All selected and drew nothing (the
+window was told to say what it shows again, not its panes), so what was
+selected showed only when the program next wrote; and with a program that
+has the mouse (Claude Code, vim, tmux) every click is the program's, so
+nothing a person did let go of it (`BlockRuntime::press_report`, whose own
+test has the rule; this tries the whole way, a key and a button to the
+picture, which that can't).
+
+In a headless session and a Rex server of its own (scratch under /var/tmp,
+removed after; --keep leaves both up), with no agents service (a mock
+helper): one pane, its program asking for the mouse. Then, as a person
+would, looking at the pane's first lines each time:
+
+- ⌘A: they are shown selected, with nothing written by the program;
+- a click the program takes: they are as they were;
+- Shift held and a drag over them (the terminal's own, whatever the
+  program asked for): selected again; a step of the wheel, the program's:
+  as they were.
+
+Exits 1 when a step shows otherwise.
+"""
+import importlib.machinery
+import importlib.util
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import time
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent.parent
+spec = importlib.util.spec_from_loader("tsession", importlib.machinery.SourceFileLoader("tsession", str(HERE / "tsession")))
+ts = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(ts)
+
+NAME = f"select-check-{os.getpid()}"
+SCRATCH = Path(f"/var/tmp/olo-select-check-{os.getpid()}")
+ARGS = sys.argv[1:]
+PROGRAM = Path(next((a for a in ARGS if not a.startswith("--")), ROOT / "target/debug/olo-rex")).resolve()
+SHELL = "com.superlogical.terminal.shell"
+RUNTIME = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
+# evdev's codes: the command key (the keyboard profile a session starts
+# with is a Mac's), A, the left Shift.
+CMD, KEY_A, SHIFT = 125, 30, 42
+# A program that has the mouse and says each press it is told of, three
+# lines of its own above them.
+MOUSE = "printf '\\033[?1000h\\033[?1006h'; printf 'one two three\\nfour five six\\nseven eight nine\\n'; stty -echo -icanon 2>/dev/null; exec cat -v"
+
+# (No agents service is started or asked: one snapshot with nobody in it.)
+MOCK_HELPER = """#!/usr/bin/python3
+import json, sys, time
+if sys.argv[1:] == ["agent", "follow"]:
+    print(json.dumps({"t": "snapshot", "proto": 1, "cursor": 0, "agents": []}), flush=True)
+    while True:
+        time.sleep(3600)
+elif sys.argv[1:3] == ["agent", "request"]:
+    sys.stdin.readline()
+    print(json.dumps(dict(ok=False, code=1, stderr="there is no matching service record")))
+"""
+
+
+def tsession(*args):
+    return subprocess.run(["/usr/bin/python3", str(HERE / "tsession"), *map(str, args)], capture_output=True, text=True, timeout=60).stdout
+
+
+def ipc(request):
+    return ts.ipc(NAME, request) or {}
+
+
+def chord(*codes):
+    """The keys pressed together, the first held through the rest."""
+    for code in codes:
+        ipc({"type": "synthetic", "events": [{"type": "key", "key": code, "pressed": True}]})
+        time.sleep(0.03)
+    for code in reversed(codes):
+        ipc({"type": "synthetic", "events": [{"type": "key", "key": code, "pressed": False}]})
+        time.sleep(0.03)
+
+
+def until(found, seconds=20.0, every=0.1):
+    deadline = time.time() + seconds
+    while time.time() < deadline:
+        got = found()
+        if got:
+            return got
+        time.sleep(every)
+    return None
+
+
+def ask_app(pid, request):
+    """What a kit program says of itself (its agent tree), or None."""
+    import socket
+    path = os.path.join(RUNTIME, f"olo-menus-{pid}.sock")
+    if not os.path.exists(path):
+        return None
+    s = socket.socket(socket.AF_UNIX)
+    s.settimeout(6)
+    try:
+        s.connect(path)
+        s.sendall((json.dumps(request) + "\n").encode())
+        return json.loads(s.makefile().readline() or "null")
+    except (OSError, ValueError):
+        return None
+    finally:
+        s.close()
+
+
+def main():
+    from PIL import Image, ImageChops
+    if not PROGRAM.is_file():
+        sys.exit(f"select-check: no Rex binary at {PROGRAM} (build it, or name one)")
+    keep = "--keep" in ARGS
+    shutil.rmtree(SCRATCH, ignore_errors=True)
+    for folder in ("run", "home", "agents", "out"):
+        (SCRATCH / folder).mkdir(parents=True, mode=0o700)
+    sock = SCRATCH / "rex.sock"
+    endpoint = f"unix://{sock}"
+    rex_args = ["/usr/bin/rex", f"--server={endpoint}", "--autostart=false"]
+    env = {
+        "PATH": "/usr/bin:/bin", "SHELL": "/bin/sh", "HOME": str(SCRATCH / "home"), "LANG": "C.UTF-8",
+        "XDG_RUNTIME_DIR": str(SCRATCH / "run"), "XDG_STATE_HOME": str(SCRATCH / "state"), "XDG_CONFIG_HOME": str(SCRATCH / "config"),
+        "XDG_CACHE_HOME": str(SCRATCH / "cache"), "REX_SERVER_SOCKET": str(sock),
+    }
+    mock = SCRATCH / "mock-olo-rex-link"
+    mock.write_text(MOCK_HELPER)
+    mock.chmod(0o755)
+    server = subprocess.Popen([*rex_args, "server", "run", "--listen", endpoint, "--restore=false", "--state-dir", str(SCRATCH / "rex-state")],
+                              env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    def rex(method, **data):
+        return json.loads(subprocess.run([*rex_args, "api", "call", method, json.dumps(data)], env=env, capture_output=True, text=True, timeout=8, check=True).stdout)
+
+    failed = []
+    started = False
+    try:
+        if not until(sock.exists, 10):
+            sys.exit("select-check: the private Rex server didn't start")
+        session = rex("session.create", label="Select check")["session_id"]
+        rex("session.new_window", session_id=session, window_label="mouse", layout={"block": {"flavor": SHELL, "options": {"command": ["/bin/sh", "-c", MOUSE]}}})
+        started = True
+        print(tsession("start", NAME, "1400x900", "--light", "--scale", "1", "--home", SCRATCH / "home", *(("--owner", "none") if keep else ())).strip(), flush=True)
+        launch = {"REX_SERVER_SOCKET": str(sock), "OLO_REX_AGENTS_DIR": str(SCRATCH / "agents"), "OLO_REX_LINK_LOCAL": str(mock),
+                  "OLO_POOL_PORT": "0", "OLO_POOL_PROXY_PORT": "0", "REX_BLOCK": "", "REX_SESSION": "", "REX_PANE": ""}
+        tsession("run", NAME, *(f"{k}={v}" for k, v in launch.items()), PROGRAM, "--session", "local", session)
+        window = until(lambda: next((w for w in ipc({"type": "list_windows"}).get("windows", []) if w.get("app_id") in ("olo.rex", "olo-rex", "com.olo.rex")), None))
+        if not window:
+            sys.exit("select-check: Olo Rex Client's window didn't open")
+
+        def pane():
+            """The pane, in the screen's points, once the window says where it is."""
+            w = next((w for w in ipc({"type": "list_windows"}).get("windows", []) if w.get("id") == window["id"]), None)
+            for t in ask_app(window["pid"], {"tree": True}) or []:
+                n = next((n for n in t.get("nodes", []) if n.get("role") == "Terminal" and n.get("width", 0) > 200), None)
+                if w and n and not t.get("layer"):
+                    return dict(n, x=n["x"] + w["content"]["x"], y=n["y"] + w["content"]["y"])
+            return None
+
+        at = until(pane, 20)
+        if not at:
+            sys.exit("select-check: the window never said where its pane is")
+        time.sleep(1.5)
+        at = pane() or at
+        # The pane's first lines (the program's three, and no more: what it
+        # says of a click is written under them), and a place under them to click.
+        lines = (int(at["x"]), int(at["y"]), int(at["width"]), 40)
+        click_at = (int(at["x"] + at["width"] / 2), int(at["y"] + at["height"] / 2))
+
+        def look(name):
+            path = SCRATCH / "out" / f"{name}.png"
+            tsession("shot", NAME, path, *lines)
+            return Image.open(path).convert("RGB")
+
+        def same(a, b):
+            return ImageChops.difference(a, b).getbbox() is None
+
+        tsession("click", NAME, *click_at)
+        time.sleep(1.0)
+        plain = look("plain")
+
+        def step(what, do, selected):
+            do()
+            ok = until(lambda: same(look("now"), plain) != selected, 4)
+            print(("ok   " if ok else "FAIL ") + what + ("" if ok else (": they are not shown selected" if selected else ": they are still shown selected")), flush=True)
+            if not ok:
+                look(f"failed-{len(failed)}")
+                failed.append(what)
+
+        def shift_drag():
+            ipc({"type": "synthetic", "events": [{"type": "key", "key": SHIFT, "pressed": True}]})
+            time.sleep(0.05)
+            tsession("drag", NAME, lines[0] + 12, lines[1] + 12, lines[0] + 160, lines[1] + 30)
+            ipc({"type": "synthetic", "events": [{"type": "key", "key": SHIFT, "pressed": False}]})
+
+        step("⌘A: the pane's lines are shown selected at once", lambda: chord(CMD, KEY_A), True)
+        step("a click the program takes: nothing is selected", lambda: tsession("click", NAME, *click_at), False)
+        step("Shift and a drag: the lines are selected", shift_drag, True)
+        step("a step of the wheel, the program's: nothing is selected", lambda: tsession("wheel", NAME, 1), False)
+    finally:
+        try:
+            if started and not keep:
+                tsession("stop", NAME)
+        finally:
+            if keep:
+                print(f"kept: tsession {NAME}, {SCRATCH} and its Rex server (pid {server.pid}): `tsession stop {NAME}`, kill the server and remove the folder when done")
+            else:
+                server.terminate()
+                try:
+                    server.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    server.kill()
+                    server.wait(timeout=5)
+                if not failed:
+                    shutil.rmtree(SCRATCH, ignore_errors=True)
+    if failed:
+        sys.exit(f"select-check: failed: {', '.join(failed)} (what it saw is in {SCRATCH}/out)")
+    print("select-check: what is selected shows at once, and a click or a step of the wheel the program takes lets go of it")
+
+
+if __name__ == "__main__":
+    main()

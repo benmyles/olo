@@ -339,7 +339,7 @@ A desktop is where you spend your ordinary Tuesday, not just your debugging mara
 
 **Weather** draws hour-by-hour forecasts from tomorrow.io in forty-four layers, down to the cloud base. Ask its assistant when to go for a run and it marks the best hours on the charts; a forecast can sit in **Deskbar** too.
 
-**Screenshot** takes the whole screen, the active window or an area you drag, and records MP4 video (H.264, AV1, or HEVC where the graphics card has it) of just the frames that changed.
+**Screenshot** takes the whole screen, the active window or an area you drag, and records MP4 video (H.264, AV1, or HEVC where the graphics card has it) of just the frames that changed. A picture just taken can be dragged straight out of its notification, or out of its card in Deskbar’s Inbox, into any app.
 
 ![Screenshot’s options: Capture active window, Include window border, Include mouse pointer, and Delay set to 0 seconds.](img/app-screenshot-light-2x.webp)
 *Figure 4-4. Screenshot’s options: the active window and its border, the pointer, and a delay before it takes*

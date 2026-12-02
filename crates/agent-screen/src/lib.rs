@@ -2513,6 +2513,67 @@ impl CodexQuestions {
     }
 }
 
+/// Until when Codex holds a message sent to it while it works: its
+/// screen lists what it holds over its field, under one of three heads
+/// (`tui/src/bottom_pane/pending_input_preview.rs` at `rust-v0.172.0`):
+///
+/// ```text
+/// • Messages to be submitted after next tool call (press esc to interrupt and send immediately)
+///   ↳ told while it ran a command
+///
+/// • Messages to be submitted at end of turn
+///   ↳ told during a review
+///
+/// • Queued follow-up inputs
+///   ↳ queued by its window
+///
+/// › Ask Codex to do anything
+/// ```
+///
+/// Told "delivered" for all three, whoever sent a message couldn't know
+/// it would wait for the turn's end, which for an agent at work on a
+/// long task is hours (Ben, 2026-12-02: "when messages get sent to a
+/// codex agent it currently queues them and doesn't send until the agent
+/// stops doing anything which sometimes cna be hours").
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CodexHolds {
+    /// Taken into its turn when the step it is on ends: a command it
+    /// runs, an answer it is writing.
+    UntilStep,
+    /// Not read until its turn ends: a turn that takes nothing in (a
+    /// review, a compaction), or held back by its window (the queue).
+    UntilTurnEnds,
+}
+
+/// Where Codex's screen lists `message` among what it holds
+/// ([`CodexHolds`]): under which head the line that begins as the
+/// message does stands (the last such, where an earlier message began
+/// the same way). None where it lists it nowhere: taken already, or
+/// begun a turn of its own.
+pub fn codex_holds(screen: &str, message: &str) -> Option<CodexHolds> {
+    let words = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
+    let first = words(message.lines().find(|l| !l.trim().is_empty())?);
+    let (mut head, mut found) = (None, None);
+    for line in screen.lines().map(str::trim_end) {
+        if line.starts_with("• Messages to be submitted after next tool call") {
+            head = Some(CodexHolds::UntilStep);
+        } else if line == "• Messages to be submitted at end of turn" || line == "• Queued follow-up inputs" {
+            head = Some(CodexHolds::UntilTurnEnds);
+        } else if line.starts_with('•') || line.starts_with('›') {
+            head = None;
+        } else if let (Some(head), Some(listed)) = (head, line.strip_prefix("  ↳ ")) {
+            // (A long first line is listed as far as the screen is wide;
+            // a short one whole. Twelve characters at least of a long
+            // one: a word isn't taken for another message's start.)
+            let listed = words(listed);
+            if listed == first || (listed.chars().count() >= 12 && first.starts_with(&listed)) {
+                found = Some(head);
+            }
+        }
+    }
+    found
+}
+
 /// Codex's questions asked while it works ([`CodexQuestions`]), if its
 /// screen has them: folded under the last "• Queued follow-up inputs"
 /// with its field under them, or one open with the editor's own foot as
@@ -2865,6 +2926,37 @@ mod tests {
     /// in its own words, and of how many. And what is none: a queue with
     /// no question under it, and the queue's words in an answer of
     /// Codex's.
+    /// A message sent to a Codex at work is listed over its field until
+    /// it is read: under which head says whether it is read when the
+    /// step it is on ends or not until the turn does. The sender is told
+    /// which (it was "delivered" either way, and a queued one waited
+    /// hours unread). The screens as Codex 0.172 draws them.
+    #[test]
+    fn where_codex_holds_a_message_sent_while_it_works() {
+        let told = "[Message from another agent on this host. To answer it: olo agent tell 'rex-agent://h/block:1' \"…\"]\nThe build is red.";
+        let field = "\n› Ask Codex to do anything\n\n  gpt-6.2-sol max · 62% left\n";
+        let steered = format!(
+            "• Working (12s • esc to interrupt)\n\n• Messages to be submitted after next tool call (press esc to interrupt and send immediately)\n  ↳ [Message from another agent on this host. To answer it: olo agent tell\n    'rex-agent://h/block:1' \"…\"]\n    The build is red.\n{field}"
+        );
+        assert_eq!(codex_holds(&steered, told), Some(CodexHolds::UntilStep));
+        let queued = format!(
+            "• Working (12s • esc to interrupt)\n\n• Queued follow-up inputs\n  ↳ [Message from another agent on this host. To answer it: olo agent tell\n    'rex-agent://h/block:1' \"…\"]\n    shift+← edit last queued message\n{field}"
+        );
+        assert_eq!(codex_holds(&queued, told), Some(CodexHolds::UntilTurnEnds));
+        let reviewing = format!("• Messages to be submitted at end of turn\n  ↳ stop after this file\n{field}");
+        assert_eq!(codex_holds(&reviewing, "stop after this file"), Some(CodexHolds::UntilTurnEnds));
+        // An earlier one steered and this one queued: the later listing is this one's.
+        let both = format!(
+            "• Messages to be submitted after next tool call\n  ↳ [Message from another agent on this host. To answer it: olo agent tell\n\n• Queued follow-up inputs\n  ↳ [Message from another agent on this host. To answer it: olo agent tell\n{field}"
+        );
+        assert_eq!(codex_holds(&both, told), Some(CodexHolds::UntilTurnEnds));
+        // Listed nowhere (it began a turn of its own); another's message listed; the words in what Codex wrote, not in its list.
+        assert_eq!(codex_holds(&format!("• Working (0s • esc to interrupt)\n{field}"), told), None);
+        assert_eq!(codex_holds(&format!("• Queued follow-up inputs\n  ↳ something else entirely\n{field}"), told), None);
+        assert_eq!(codex_holds(&format!("• Queued follow-up inputs\n  ↳ stop\n{field}"), "stop after this file"), None, "a word isn't a message's start");
+        assert_eq!(codex_holds(&format!("• I read: Queued follow-up inputs\n  ↳ stop after this file\n{field}"), "stop after this file"), None);
+    }
+
     #[test]
     fn codexs_questions_asked_while_it_works_wait_for_an_answer() {
         let folded = "• Working (12s • esc to interrupt)\n\n• Queued follow-up inputs\n  ↳ queued follow-up\n  ? 2 questions\n    shift+← to answer\n\n› Ask Codex to do anything\n\n  gpt-6.2-sol max · 62% left\n";

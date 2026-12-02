@@ -601,6 +601,30 @@ fn fit_middle_overflow_with(text_system: &olo_interface::WindowTextSystem, text:
     fit_middle_overflow_chars(text, |cand| shape(cand.to_owned().into()).width <= max_width).into()
 }
 
+/// Where a file name's extension begins: its last dot, with a stem before
+/// it and a short kind after ("a.tar.gz" is "a.tar" and ".gz"; ".profile"
+/// and "v1.2 final draft" have none).
+fn name_extension(name: &str) -> Option<usize> {
+    let dot = name.rfind('.')?;
+    let kind = &name[dot + 1..];
+    (dot > 0 && (1..=6).contains(&kind.chars().count()) && kind.chars().all(char::is_alphanumeric)).then_some(dot)
+}
+
+/// A file's name, known to overflow, cut in its stem's middle with its
+/// extension whole, by any width predicate `fits`. A name with no
+/// extension, or one whose extension leaves its stem no room, is cut as
+/// [`fit_middle`] cuts.
+fn fit_name_overflow_chars(name: &str, fits: impl Fn(&str) -> bool) -> String {
+    if let Some(dot) = name_extension(name) {
+        let (stem, kind) = name.split_at(dot);
+        let cut = fit_middle_overflow_chars(stem, |cand| fits(&format!("{cand}{kind}")));
+        if cut != "…" {
+            return format!("{cut}{kind}");
+        }
+    }
+    fit_middle_overflow_chars(name, fits)
+}
+
 /// Pure character-level middle truncation driven by any width predicate `fits`
 /// (shared by [`fit_middle_with`] and unit tests). Performs strictly O(log N)
 /// calls to `fits` regardless of interior whitespace runs or variable glyph widths.
@@ -1355,6 +1379,29 @@ pub fn label_fit_middle(g: &mut Painter, x: Pixels, center_y: Pixels, align: Ali
     }
     let shown = fit_middle_overflow_with(g.text_system(), &text, font_size, &font, max_w);
     let at = label(g, x, center_y, align, shown, font_size, font, color);
+    g.note_cut(text, at);
+    at
+}
+
+/// [`label`] of a file's name, cut to fit `max_width` in its stem's middle
+/// with its extension whole ("scre…471.png": the end of its stem and its
+/// kind are what tell one file from the next, and a cut at the end, or in
+/// the middle of the whole, loses the one or the other), its whole in a
+/// tip for the pointer resting on it.
+#[allow(clippy::too_many_arguments)]
+pub fn label_fit_name(g: &mut Painter, x: Pixels, center_y: Pixels, align: Align, text: impl Into<SharedString>, font_size: f32, font: Font, color: Hsla, max_width: Pixels) -> Bounds<Pixels> {
+    let text = text.into();
+    let max_w = max_width.max(px(0.0));
+    let run = |len| TextRun { len, font: font.clone(), color, background_color: None, underline: None, strikethrough: None, size: None };
+    let line = g.text_system().shape_line(text.clone(), px(font_size), &[run(text.len())], None);
+    if line.width <= max_w {
+        return paint_label(g, x, center_y, align, text, font_size, line);
+    }
+    let shown: SharedString = {
+        let system = g.text_system();
+        fit_name_overflow_chars(&text, |cand| system.shape_line(cand.to_owned().into(), px(font_size), &[run(cand.len())], None).width <= max_w).into()
+    };
+    let at = label(g, x, center_y, align, shown, font_size, font.clone(), color);
     g.note_cut(text, at);
     at
 }
@@ -2407,6 +2454,22 @@ mod tests {
         assert_eq!(end_at_a_word("/a/very/long/path/of/one/word", 10), 10);
         assert_eq!(end_at_a_word("(all of it in brackets", 12), 12);
         assert_eq!(end_at_a_word("née Zoë", "née Zo".len() + 1), "née".len());
+    }
+
+    /// Two screenshots taken one after the other read as two on a card
+    /// too narrow for their names (Deskbar's Inbox, beside the picture):
+    /// each keeps the number its stem ends with and its kind. (Cut in the
+    /// middle of the whole, "screenshot1.png" came to "screens….png" at
+    /// 1.5×, its number gone.) A name with no extension, and one whose
+    /// extension leaves no room, are cut as any name is.
+    #[test]
+    fn a_files_name_keeps_the_end_of_its_stem_and_its_kind() {
+        let twelve = |s: &str| s.chars().count() <= 12;
+        assert_eq!(fit_name_overflow_chars("screenshot470.png", twelve), "scre…470.png");
+        assert_eq!(fit_name_overflow_chars("screenshot471.png", twelve), "scre…471.png");
+        assert_eq!(fit_name_overflow_chars("a long name without a kind", twelve), fit_middle_overflow_chars("a long name without a kind", twelve));
+        let four = |s: &str| s.chars().count() <= 4;
+        assert_eq!(fit_name_overflow_chars("screenshot471.png", four), fit_middle_overflow_chars("screenshot471.png", four));
     }
 
     #[test]

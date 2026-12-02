@@ -2161,18 +2161,41 @@ impl Service {
                 }
             }
         }
-        let (word, code) = match delivered {
-            Some(true) => ("delivered", 0),
-            Some(false) => ("typed, not sent", 1),
-            None => ("typed, not confirmed", 0),
+        // (A Codex at work lists what it was sent over its field until it
+        // reads it, and under which head says until when it holds it: the
+        // step it is on, or the whole turn. Said, not left as "delivered":
+        // a queued one waits hours, and its sender should know.)
+        let mut held = None;
+        if delivered == Some(true)
+            && agent == Some(olo_agent_screen::Agent::Codex)
+            && let Ok(screen) = self.rex.screen(&session, &block, 60).await
+        {
+            held = olo_agent_screen::codex_holds(&screen, &message);
+        }
+        let (word, code) = match (delivered, held) {
+            (Some(true), Some(olo_agent_screen::CodexHolds::UntilTurnEnds)) => ("delivered, held until its turn ends", 0),
+            (Some(true), _) => ("delivered", 0),
+            (Some(false), _) => ("typed, not sent", 1),
+            (None, _) => ("typed, not confirmed", 0),
         };
         // (In the service's log: who told whom, and how it went; never the words.)
         eprintln!("olo agents: a message told to {block} from {}: {word}", caller.block.as_deref().unwrap_or("a shell"));
-        let payload = json!({ "ok": code == 0, "delivered": delivered, "outcome": word, "to": { "block": block, "name": name, "session": session }, "from": from, "bytes": body.len() });
-        let line = match delivered {
-            Some(true) => format!("delivered to {name}: it is in its conversation (read at its next step if it is working)\n"),
-            Some(false) => format!("typed into {name}'s input field, but Return didn't take: it is still there, unsent\n"),
-            None => format!("typed into {name}'s pane and Return pressed; its input field couldn't be read to confirm it\n"),
+        let held_as = held.map(|h| match h {
+            olo_agent_screen::CodexHolds::UntilStep => "step",
+            olo_agent_screen::CodexHolds::UntilTurnEnds => "turn",
+        });
+        let payload =
+            json!({ "ok": code == 0, "delivered": delivered, "outcome": word, "held_until": held_as, "to": { "block": block, "name": name, "session": session }, "from": from, "bytes": body.len() });
+        let line = match (delivered, held) {
+            (Some(true), Some(olo_agent_screen::CodexHolds::UntilStep)) => {
+                format!("delivered to {name}: Codex reads it when the step it is on ends (a command that runs long holds it until then)\n")
+            }
+            (Some(true), Some(olo_agent_screen::CodexHolds::UntilTurnEnds)) => {
+                format!("delivered to {name}, but Codex is holding it until its turn ends: it lists it as queued, not as one to read at its next step\n")
+            }
+            (Some(true), None) => format!("delivered to {name}: it is in its conversation (read at its next step if it is working)\n"),
+            (Some(false), _) => format!("typed into {name}'s input field, but Return didn't take: it is still there, unsent\n"),
+            (None, _) => format!("typed into {name}'s pane and Return pressed; its input field couldn't be read to confirm it\n"),
         };
         if code == 0 {
             Response::ok(if as_json { format!("{payload}\n") } else { line }, payload)

@@ -3684,6 +3684,20 @@ impl RexWindow {
         cx.request_close();
     }
 
+    /// The panes drawn again, with the window: what a command changes in
+    /// a terminal with no output to bring it (something selected, Copy
+    /// Mode, a page scrolled, a reset) is the panes view's to show, and
+    /// the window's own `invalidate` doesn't have that view say what it
+    /// shows again. (Select All selected, and it showed only when the
+    /// program next wrote: a selection nobody saw being made, then one
+    /// that "wouldn't unselect", 2026-12-02.)
+    fn redraw_panes(&self, cx: &mut olo_kit::Cx<Self>) {
+        if let Some(p) = &self.panes_view {
+            p.update(cx, |_, cx| cx.invalidate());
+        }
+        cx.invalidate();
+    }
+
     /// Execute any of the ~105 Rex actions cleanly.
     pub fn execute_action(&mut self, action: &str, args: Option<Value>, cx: &mut olo_kit::Cx<Self>) {
         let hub = the_hub().clone();
@@ -4240,7 +4254,7 @@ impl RexWindow {
                     && let Some(br) = hub.state.lock().unwrap_or_else(|e| e.into_inner()).blocks.get(&bk).cloned()
                 {
                     let _ = br.lock().unwrap_or_else(|e| e.into_inner()).terminal.select_all();
-                    cx.invalidate();
+                    self.redraw_panes(cx);
                 }
             }
             "terminal.select_output" => {
@@ -4250,7 +4264,8 @@ impl RexWindow {
                     let mut g = br.lock().unwrap_or_else(|e| e.into_inner());
                     let (cx_pos, cy_pos) = g.render_state.cursor().viewport_pos.unwrap_or((0, 0));
                     let _ = g.terminal.select_output_at_viewport(cx_pos, cy_pos as u32);
-                    cx.invalidate();
+                    drop(g);
+                    self.redraw_panes(cx);
                 }
             }
             "terminal.clear_scrollback" => {
@@ -4258,7 +4273,7 @@ impl RexWindow {
                     if let Some(br) = hub.state.lock().unwrap_or_else(|e| e.into_inner()).blocks.get(&bk).cloned() {
                         br.lock().unwrap_or_else(|e| e.into_inner()).terminal.vt_write(b"\x1b[2J\x1b[3J\x1b[H");
                     }
-                    cx.invalidate();
+                    self.redraw_panes(cx);
                 }
             }
             "terminal.reset" => {
@@ -4266,7 +4281,7 @@ impl RexWindow {
                     if let Some(br) = hub.state.lock().unwrap_or_else(|e| e.into_inner()).blocks.get(&bk).cloned() {
                         br.lock().unwrap_or_else(|e| e.into_inner()).terminal.reset();
                     }
-                    cx.invalidate();
+                    self.redraw_panes(cx);
                 }
             }
             "terminal.find" => {
@@ -4297,7 +4312,7 @@ impl RexWindow {
                         g.copy_mode = Some(CopyMode::enter(&g.terminal, cx_pos, cy_pos));
                     }
                 }
-                cx.invalidate();
+                self.redraw_panes(cx);
             }
             "terminal.scroll_page_up" | "terminal.scroll_page_down" | "terminal.scroll_top" | "terminal.scroll_bottom" | "terminal.prompt_prev" | "terminal.prompt_next" => {
                 if let Some(tr) = crate::activity_watch::active_transcript() {
@@ -4360,7 +4375,7 @@ impl RexWindow {
                         _ => {}
                     }
                 }
-                cx.invalidate();
+                self.redraw_panes(cx);
             }
             // The text's size, from the View menu and its keys: in force
             // here at once, and kept where the pane's Appearance has it.
@@ -9771,6 +9786,7 @@ fn render_single_pane(
     let pane_m1 = cx.messenger();
     let pane_m2 = cx.messenger();
     let pane_m3 = cx.messenger();
+    let (pane_m7, pane_m8) = (cx.messenger(), cx.messenger());
     let (pane_m4, pane_m5, pane_m6) = (cx.messenger(), cx.messenger(), cx.messenger());
     let (br_hover, vis_hover, metrics_hover) = (br.clone(), visual.clone(), metrics.clone());
     let (br_keys, vis_keys, metrics_keys) = (br.clone(), visual.clone(), metrics.clone());
@@ -9913,11 +9929,16 @@ fn render_single_pane(
         }
 
         if !e.modifiers.shift {
-            let sent = br_mouse.lock().unwrap_or_else(|e| e.into_inner()).mouse_report(MouseAction::Press, Some(VtButton::Left), key_mods(&e.modifiers), (col, row));
-            if let Some(bytes) = sent {
+            // (The program's click: what was selected is let go for it,
+            // `press_report`, as the pane's own click below lets go of it.)
+            let sent = br_mouse.lock().unwrap_or_else(|e| e.into_inner()).press_report(VtButton::Left, key_mods(&e.modifiers), (col, row));
+            if let Some((bytes, unselected)) = sent {
                 vis_mouse.drag_anchor.set(None);
                 vis_mouse.reported_at.set(Some((col, row)));
                 hub.send_pointer_press(&bk_mouse, bytes, in_front);
+                if unselected {
+                    pane_m1.send(());
+                }
                 cx.stop_propagation();
                 return;
             }
@@ -9968,11 +9989,14 @@ fn render_single_pane(
         // Shift brings the menu, as in a local terminal.)
         if !e.modifiers.shift {
             let cell = metrics_right.cell_at(vis_right.bounds.get(), pad, e.position, vis_right.shift.get());
-            let sent = br_right.lock().unwrap_or_else(|e| e.into_inner()).mouse_report(MouseAction::Press, Some(VtButton::Right), key_mods(&e.modifiers), cell);
-            if let Some(bytes) = sent {
+            let sent = br_right.lock().unwrap_or_else(|e| e.into_inner()).press_report(VtButton::Right, key_mods(&e.modifiers), cell);
+            if let Some((bytes, unselected)) = sent {
                 vis_right.reported_at.set(Some(cell));
                 let in_front = the_hub().has_focus(&bk_rclick);
                 the_hub().send_pointer_press(&bk_rclick, bytes, in_front);
+                if unselected {
+                    pane_m7.send(());
+                }
                 cx.stop_propagation();
                 return;
             }
@@ -10046,17 +10070,29 @@ fn render_single_pane(
             return;
         }
         let lines = vis_scroll.wheel_lines(delta_y, ch_scroll);
+        // (A step told to the program lets go of what was selected, which
+        // what it shows then moves under: `press_report`.)
+        let mut unselected = false;
         let bytes = match goes {
             _ if lines == 0 => Vec::new(),
             crate::hub::Wheel::Report => {
                 let cell = metrics_scroll.cell_at(vis_scroll.bounds.get(), pad, e.position, vis_scroll.shift.get());
                 let button = if lines > 0 { VtButton::Four } else { VtButton::Five };
-                (0..lines.unsigned_abs()).filter_map(|_| g.mouse_report(MouseAction::Press, Some(button), key_mods(&e.modifiers), cell)).flatten().collect()
+                (0..lines.unsigned_abs())
+                    .filter_map(|_| g.press_report(button, key_mods(&e.modifiers), cell))
+                    .flat_map(|(bytes, let_go)| {
+                        unselected |= let_go;
+                        bytes
+                    })
+                    .collect()
             }
             crate::hub::Wheel::Arrows => crate::hub::arrows(lines > 0, lines.unsigned_abs(), g.terminal.dec_mode(1)),
             _ => Vec::new(),
         };
         drop(g);
+        if unselected {
+            pane_m3.send(());
+        }
         if !bytes.is_empty() {
             // (A step of the wheel told to a program that hears the mouse scrolls
             // what it shows; the wheel's arrows are arrow keys to it, move a
@@ -10073,12 +10109,15 @@ fn render_single_pane(
     // paste, as in a local terminal.
     .on_mouse_down(MouseButton::Middle, move |e: &MouseDownEvent, cx| {
         let cell = metrics_middle.cell_at(vis_middle.bounds.get(), pad, e.position, vis_middle.shift.get());
-        let sent = if e.modifiers.shift { None } else { br_middle.lock().unwrap_or_else(|e| e.into_inner()).mouse_report(MouseAction::Press, Some(VtButton::Middle), key_mods(&e.modifiers), cell) };
+        let sent = if e.modifiers.shift { None } else { br_middle.lock().unwrap_or_else(|e| e.into_inner()).press_report(VtButton::Middle, key_mods(&e.modifiers), cell) };
         match sent {
-            Some(bytes) => {
+            Some((bytes, unselected)) => {
                 vis_middle.reported_at.set(Some(cell));
                 let in_front = the_hub().has_focus(&bk_middle);
                 the_hub().send_pointer_press(&bk_middle, bytes, in_front);
+                if unselected {
+                    pane_m8.send(());
+                }
             }
             None => {
                 if let Some(slot) = wins().map.get(&win_id) {

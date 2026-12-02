@@ -17,7 +17,7 @@
 //! Positions are on whole device pixels at every scale (icons through
 //! `style::snap_centred`, at their device size: never resampled).
 
-use olo_interface::{Bounds, ContentMask, FontWeight, Hsla, Painter, Pixels, Point, SharedString, fill, linear_color_stop, linear_gradient, point, px};
+use olo_interface::{Bounds, ContentMask, Corners, CursorStyle, Font, FontWeight, Hsla, Painter, Pixels, Point, SharedString, fill, linear_color_stop, linear_gradient, point, px};
 use olo_protocol::{
     deskbar::Size,
     glance::{Body, Glance, Slot, Span},
@@ -202,6 +202,15 @@ const INBOX_SMALL: f32 = 26.0;
 /// The app's icon on a card, and the dot of its kind.
 const INBOX_ICON: f32 = 16.0;
 const INBOX_DOT: f32 = 3.5;
+/// A card's picture (a screenshot's, [`inbox_picture_laid`]): this much
+/// clear above and below it in the rows it stands beside; no wider than
+/// this share of the card; this far from the words beside it; how tall on
+/// a small card's one line; its frame's corners.
+const INBOX_PICTURE_CLEAR: f32 = 2.0;
+const INBOX_PICTURE_SHARE: f32 = 0.28;
+const INBOX_PICTURE_GAP: f32 = 6.0;
+const INBOX_PICTURE_SMALL: f32 = 18.0;
+const INBOX_PICTURE_ROUND: f32 = 2.0;
 
 /// What a post-clear receipt card on top of an inbox stack shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -418,6 +427,43 @@ pub fn inbox_laid(r: Bounds<Pixels>, cards: usize, preview: bool, size: Size, in
         buttons.push((InboxPart::Dismiss, button(card.right() - px(out + bw), cy)));
     }
     Some((card, buttons))
+}
+
+/// Where the top card's picture goes in row `r`, for a card that has one
+/// (a notification's large picture, a screenshot's: what's painted, and
+/// what Deskbar's press on it takes hold of to drag its file out): at
+/// the right of the card beside its title and text, its words giving
+/// way to it (on a small card, before its buttons); None with no card.
+/// As tall as those rows, and as wide for its height as the picture is
+/// where that is between 3:4 and 3:2 and it leaves the words their room
+/// (else its middle shows, [`pictures::covering`](crate::pictures::covering)).
+#[allow(clippy::too_many_arguments)]
+pub fn inbox_picture_laid(
+    r: Bounds<Pixels>,
+    cards: usize,
+    preview: bool,
+    size: Size,
+    inset: f32,
+    waiting: bool,
+    clear_all: bool,
+    picture: &olo_protocol::notifications::CardPicture,
+) -> Option<Bounds<Pixels>> {
+    let (face, buttons) = inbox_laid(r, cards, preview, size, inset, waiting, clear_all)?;
+    Some(inbox_picture_in(face, preview, size, buttons.iter().map(|(_, b)| b.left()).fold(face.right(), Pixels::min), picture))
+}
+
+/// [`inbox_picture_laid`], on the card `face` whose leftmost button in
+/// its row (a small card's) begins at `buttons_left`.
+fn inbox_picture_in(face: Bounds<Pixels>, preview: bool, size: Size, buttons_left: Pixels, picture: &olo_protocol::notifications::CardPicture) -> Bounds<Pixels> {
+    let (top, h, right) = if size == Size::Small {
+        (face.center().y - px(INBOX_PICTURE_SMALL / 2.0), INBOX_PICTURE_SMALL, buttons_left - px(crate::metrics::TIGHT))
+    } else {
+        let rows = INBOX_TITLE + inbox_lines(preview, size) as f32 * INBOX_TEXT;
+        (face.top() + px(INBOX_IN + INBOX_HEAD + INBOX_PICTURE_CLEAR), rows - INBOX_PICTURE_CLEAR * 2.0, face.right() - px(INBOX_IN))
+    };
+    let shape = picture.size.filter(|(w, h)| *w > 0 && *h > 0).map_or(4.0 / 3.0, |(w, h)| w as f32 / h as f32).clamp(0.75, 1.5);
+    let w = (h * shape).min(f32::from(face.size.width) * INBOX_PICTURE_SHARE).round();
+    Bounds::new(point(right - px(w), top), olo_interface::size(px(w), px(h)))
 }
 
 /// A card's mark of its kind, centred on `centre`: a notification's dot
@@ -1027,6 +1073,34 @@ fn paint_inbox(g: &mut Painter, r: Bounds<Pixels>, cards: &[olo_protocol::notifi
     }
     style::card(g, face, p, shown.over && shown.hot.is_none(), false);
     let (left, right) = (face.left() + px(INBOX_IN), face.right() - px(INBOX_IN));
+    // Its picture, where it has one (a screenshot's), small at the right
+    // of its words: the very file its notification came with, made off
+    // this thread (`pictures::covering`). Gone or another's since: none,
+    // and its words have the card's width.
+    let picture = card.picture.as_ref().and_then(|pic| {
+        let place = style::snap(g, inbox_picture_in(face, preview, size, buttons.iter().map(|(_, b)| b.left()).fold(face.right(), Pixels::min), pic));
+        let inner = style::inset(g, place, 1.0);
+        let s = g.scale_factor();
+        let device = ((f32::from(inner.size.width) * s).round() as u32, (f32::from(inner.size.height) * s).round() as u32);
+        match crate::pictures::covering(g, std::path::Path::new(&pic.image), pic.image_id, device) {
+            crate::pictures::Small::Not => None,
+            made => Some((pic, place, inner, made)),
+        }
+    });
+    // (Where its title and text end: at the picture, or the card's margin.)
+    let words_right = picture.as_ref().map_or(right, |(_, place, ..)| place.left() - px(INBOX_PICTURE_GAP));
+    // (A title that is its picture's file name is cut as a name is, in
+    // its stem's middle: its end tells one screenshot from the next, which
+    // "screenshot4…" doesn't.)
+    let names_file = picture.as_ref().is_some_and(|(pic, ..)| std::path::Path::new(&pic.file).file_name().is_some_and(|n| n.to_string_lossy() == card.title.as_str()));
+    let title_fit = |g: &mut Painter, x: Pixels, cy: Pixels, font: Font, room: Pixels| {
+        let said: SharedString = card.title.clone().into();
+        if names_file {
+            style::label_fit_name(g, x, cy, Align::Left, said, style::PLAIN_SIZE, font, ink.text, room)
+        } else {
+            style::label_fit(g, x, cy, Align::Left, said, style::PLAIN_SIZE, font, ink.text, room)
+        }
+    };
     let dot = style::c(p.notice);
     let kind = if card.attention { "waiting in its app" } else { "a notification" };
     // (A notification that fades away: its dot drains as it goes, as
@@ -1040,8 +1114,8 @@ fn paint_inbox(g: &mut Painter, r: Bounds<Pixels>, cards: &[olo_protocol::notifi
         let cy = face.center().y;
         paint_inbox_mark(g, style::snap_centred(g, point(left + px(INBOX_DOT), cy), INBOX_DOT * 2.0, INBOX_DOT * 2.0).center(), card.attention, fresh, dot);
         let x = left + px(INBOX_DOT * 2.0 + 5.0);
-        let room = buttons[0].1.left() - px(crate::metrics::TIGHT) - x;
-        style::label_fit(g, x, cy, Align::Left, card.title.clone(), style::PLAIN_SIZE, bold, ink.text, room);
+        let room = (buttons[0].1.left() - px(crate::metrics::TIGHT)).min(words_right) - x;
+        title_fit(g, x, cy, bold, room);
     } else {
         // Whose it is, and which of how many.
         let mut y = face.top() + px(INBOX_IN);
@@ -1070,19 +1144,21 @@ fn paint_inbox(g: &mut Painter, r: Bounds<Pixels>, cards: &[olo_protocol::notifi
         let x = left + px(INBOX_DOT * 2.0 + 5.0);
         let lines = inbox_lines(preview, size);
         // (Measured as it's drawn: the window's text system.)
-        let long = lines > 0 && style::fit(g, card.title.clone().into(), style::PLAIN_SIZE, &bold, right - x).as_ref() != card.title.as_str();
+        // (Beside a picture a title stays on its line, its text under it:
+        // a file's name is one word, cut in its stem's middle where it is long.)
+        let long = lines > 0 && picture.is_none() && style::fit(g, card.title.clone().into(), style::PLAIN_SIZE, &bold, words_right - x).as_ref() != card.title.as_str();
         if long {
-            for (i, line) in inbox_wrap(g, &card.title, 2, f32::from(right - x), &bold, style::PLAIN_SIZE).into_iter().enumerate() {
+            for (i, line) in inbox_wrap(g, &card.title, 2, f32::from(words_right - x), &bold, style::PLAIN_SIZE).into_iter().enumerate() {
                 style::label(g, x, cy + px((INBOX_TITLE / 2.0 - 1.0 + INBOX_TEXT / 2.0) * i as f32), Align::Left, line, style::PLAIN_SIZE, bold.clone(), ink.text);
             }
         } else {
-            style::label_fit(g, x, cy, Align::Left, card.title.clone(), style::PLAIN_SIZE, bold, ink.text, right - x);
+            title_fit(g, x, cy, bold, words_right - x);
         }
         y += px(INBOX_TITLE);
         let taken = usize::from(long);
         // (Under the title, on its text's column: it had stood flush with
         // the dot and the icon, Gemini's look, 2026-11-27.)
-        for (i, line) in inbox_wrap(g, &card.detail, lines - taken, f32::from(right - x), &plain, style::SMALL_SIZE).into_iter().enumerate() {
+        for (i, line) in inbox_wrap(g, &card.detail, lines - taken, f32::from(words_right - x), &plain, style::SMALL_SIZE).into_iter().enumerate() {
             style::label(g, x, y + px(INBOX_TEXT * ((i + taken) as f32 + 0.5)), Align::Left, line, style::SMALL_SIZE, plain.clone(), ink.dim);
         }
     }
@@ -1099,6 +1175,20 @@ fn paint_inbox(g: &mut Painter, r: Bounds<Pixels>, cards: &[olo_protocol::notifi
             ..Default::default()
         },
     );
+    // The picture in its frame (the well's colour while it's made), the
+    // hand that takes hold of it over it, and for agents what it is and
+    // the file a drag of it hands on.
+    if let Some((pic, place, inner, made)) = picture {
+        let line = style::hairline(g);
+        g.paint_quad(fill(place, ink.well).corner_radii(px(INBOX_PICTURE_ROUND)).border_widths(line).border_color(ink.edge));
+        if let crate::pictures::Small::Is(img) = made {
+            let _ = g.paint_image(inner, Corners::all((px(INBOX_PICTURE_ROUND) - line).max(px(0.0))), img, 0, false);
+        }
+        g.set_cursor_style(CursorStyle::OpenHand, place);
+        g.note_pointer_edge(place);
+        let name = std::path::Path::new(&pic.file).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        agent::record(g, agent::Node { role: "Image", name: Some(SharedString::from(name)), value: Some(SharedString::from(pic.file.clone())), bounds: place, enabled: true, ..Default::default() });
+    }
     // Opaque resolved secondary colour on the card's current surface so
     // intersecting glyph strokes never double-blend at their crossing.
     let card_bg = {
@@ -1529,6 +1619,35 @@ mod tests {
     use olo_protocol::glance::{Body, Glance, Slot, Span};
 
     use super::*;
+
+    /// A card's picture (a screenshot's) stands on the card clear of its
+    /// buttons at every size, with text or without, whatever the
+    /// picture's shape (a strip's middle shows: never a sliver, never
+    /// wider than its share of the card), and leaves its words room.
+    #[test]
+    fn a_cards_picture_stands_clear_of_its_buttons() {
+        use olo_protocol::notifications::{CardPicture, FileId};
+        let r = Bounds::new(point(px(0.0), px(40.0)), olo_interface::size(px(172.0), px(120.0)));
+        let picture = |size| CardPicture { image: "/p/s.png".into(), image_id: FileId(1, 2, 3), size, file: "/p/s.png".into(), file_id: FileId(1, 2, 3) };
+        for size in [Size::Small, Size::Medium, Size::Large] {
+            for preview in [false, true] {
+                for shape in [Some((2560, 1600)), Some((1200, 20)), Some((20, 1200)), Some((0, 0)), None] {
+                    let (face, buttons) = inbox_laid(r, 3, preview, size, 11.0, false, true).unwrap();
+                    let place = inbox_picture_laid(r, 3, preview, size, 11.0, false, true, &picture(shape)).unwrap();
+                    let said = format!("{size:?}, text {preview}, {shape:?}: {place:?}");
+                    assert!(place.left() >= face.left() + px(INBOX_IN) && place.right() <= face.right() - px(INBOX_IN) && place.top() > face.top() && place.bottom() < face.bottom(), "{said}");
+                    assert!(buttons.iter().all(|(_, b)| !b.intersects(&place)), "{said}");
+                    let (w, h) = (f32::from(place.size.width), f32::from(place.size.height));
+                    assert!(h >= 15.0 && w >= (h * 0.75).floor() && w <= f32::from(face.size.width) * INBOX_PICTURE_SHARE + 0.5, "{said}");
+                    // (Its words: from after the dot to the picture, half the card at least.)
+                    let words = f32::from(place.left() - face.left()) - INBOX_IN - INBOX_DOT * 2.0 - 5.0 - INBOX_PICTURE_GAP;
+                    assert!(words >= if size == Size::Small { 40.0 } else { f32::from(face.size.width) / 2.0 - 4.0 }, "{said}: {words} points of words");
+                }
+            }
+        }
+        // (With no card there is none.)
+        assert!(inbox_picture_laid(r, 0, true, Size::Medium, 11.0, false, false, &picture(None)).is_none());
+    }
 
     /// Previous's and Next's marks stand on the card's inner margin, a
     /// point and a half left of their places' centres, 22 points apart as

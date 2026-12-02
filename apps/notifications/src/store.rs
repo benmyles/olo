@@ -502,6 +502,8 @@ impl History {
                 fade_minutes: fade_minutes.filter(|_| !e.pinned),
                 pinned: e.pinned,
                 instance: if e.uid != 0 { e.uid } else { u64::from(e.id).max(1) },
+                // (What its banner's picture dragged out as: the card's too.)
+                picture: e.look.card_picture(),
             })
             .collect()
     }

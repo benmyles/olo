@@ -1109,6 +1109,25 @@ impl BlockRuntime {
         bytes.filter(|b| !b.is_empty())
     }
 
+    /// A press of a button (a wheel's step too) told to the pane's program:
+    /// `mouse_report`'s bytes, and whether what was selected was let go for
+    /// it (the pane is then drawn again). None where the program hasn't
+    /// asked for the mouse: the press is the pane's own.
+    ///
+    /// The selection is let go whenever a press goes to the program, as in
+    /// Ghostty: the click is the program's to answer, what it shows may
+    /// move under what is selected, and the pane's own click, which lets
+    /// go of it elsewhere, never comes. Without it nothing unselected what
+    /// Select All, a Shift-drag or a drag made before the program took the
+    /// mouse had selected (Ben, 2026-12-02, of a pane Claude Code had the
+    /// mouse of: "i seleted stuff and now it wont unselect"). Copy Mode's
+    /// selection is its own, and stays.
+    pub fn press_report(&mut self, button: olo_rex_vt::input::MouseButton, mods: olo_rex_vt::input::KeyMods, cell: (u16, u16)) -> Option<(Vec<u8>, bool)> {
+        let bytes = self.mouse_report(olo_rex_vt::input::MouseAction::Press, Some(button), mods, cell)?;
+        let unselected = self.copy_mode.is_none() && self.terminal.has_selection() && self.terminal.clear_selection().is_ok();
+        Some((bytes, unselected))
+    }
+
     /// Its program in the foreground: its name, its program file, and
     /// what it was run as (its first argument, the script an interpreter
     /// runs, the path it was run by).
@@ -14692,6 +14711,38 @@ mod tests {
         // Plain tracking: a move with no button isn't wanted.
         b.terminal.vt_write(b"\x1b[?1002l\x1b[?1000h");
         assert_eq!(b.mouse_report(MouseAction::Motion, None, KeyMods::NONE, (1, 1)), None);
+    }
+
+    /// Ben's case (2026-12-02: "i seleted stuff and now it wont
+    /// unselect"): everything selected in a pane whose program has the
+    /// mouse, then a click. The click is the program's and what was
+    /// selected is let go (the pane told, to draw again); where the program
+    /// hasn't the mouse nothing is reported and the selection is the
+    /// pane's own click's to let go of; a move and a release let go of
+    /// nothing; nor does a click in Copy Mode, whose selection is its own.
+    #[test]
+    fn a_press_told_to_the_program_lets_go_of_what_is_selected() {
+        use olo_rex_vt::input::{KeyMods, MouseAction, MouseButton};
+        let mut b = BlockRuntime::new(40, 12, &TerminalTheme::default());
+        b.terminal.vt_write(b"one two three\r\nfour\r\n");
+        b.terminal.select_all().expect("select all");
+        assert_eq!(b.press_report(MouseButton::Left, KeyMods::NONE, (2, 1)), None, "not asked: the pane's own click");
+        assert!(b.terminal.has_selection());
+        b.terminal.vt_write(b"\x1b[?1002h\x1b[?1006h");
+        assert!(b.mouse_report(MouseAction::Motion, None, KeyMods::NONE, (3, 1)).is_none() && b.terminal.has_selection(), "a move");
+        assert_eq!(b.press_report(MouseButton::Left, KeyMods::NONE, (2, 1)), Some((b"\x1b[<0;3;2M".to_vec(), true)));
+        assert!(!b.terminal.has_selection());
+        // (Nothing selected: nothing to draw again for.)
+        assert!(b.mouse_report(MouseAction::Release, Some(MouseButton::Left), KeyMods::NONE, (2, 1)).is_some());
+        assert_eq!(b.press_report(MouseButton::Right, KeyMods::NONE, (2, 1)).map(|(_, unselected)| unselected), Some(false));
+        // The wheel's step too: what the program shows moves under it.
+        b.terminal.select_all().expect("select all");
+        assert_eq!(b.press_report(MouseButton::Four, KeyMods::NONE, (0, 0)).map(|(_, unselected)| unselected), Some(true));
+        // Copy Mode's selection stays.
+        b.terminal.select_all().expect("select all");
+        b.copy_mode = Some(crate::copy_mode::CopyMode::enter(&b.terminal, 0, 0));
+        assert_eq!(b.press_report(MouseButton::Left, KeyMods::NONE, (2, 1)).map(|(_, unselected)| unselected), Some(false));
+        assert!(b.terminal.has_selection());
     }
     use olo_rex_vt::try_decode_snapshot_prefix;
 

@@ -467,16 +467,22 @@ fn play_asked(args: &[String]) -> Result<(), String> {
             State::Failed => {}
         }
     };
+    // (Written down before it is said: whoever acts on the line said, a
+    // script or a person asking `olo-airplay playing` at once, finds it
+    // so. Said first, the file still held what it was doing before for
+    // as long as this took to be given the processor again: "paused"
+    // after "Playing on …", which stopped a release's tests on a busy
+    // machine, 2026-12-02.)
     let mut now = play.now();
-    said(&now);
     publish(&now);
+    said(&now);
     while !now.state.over() && !play.interrupted() {
         let next = play.next(&now, None);
+        publish(&next);
         // (Said when what it is doing changes, not each time it says where it is.)
         if next.state != now.state {
             said(&next);
         }
-        publish(&next);
         now = next;
     }
     let stopped = !now.state.over();

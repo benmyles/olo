@@ -1534,7 +1534,16 @@ the Book: a worker with progress, a child view, a drawing, a menu.)
   was Previous Tab: Ben, 2026-12-02, "if i click on a few different
   subagents then hit back it only takes me back to the parent");
   `tools/dev/back-check` tries the keys and the mouse's buttons live,
-  in a session and a Rex server of its own. Each workspace (of each
+  in a session and a Rex server of its own. What is selected in a pane
+  is let go by a press or a step of the wheel that its program takes
+  (`BlockRuntime::press_report`: with a program that has the mouse the
+  pane's own click, which lets go of a selection, never runs), and a
+  command that changes what a pane shows with no output to bring it
+  (Select All, Copy Mode, a page scrolled from the menu, a reset) draws
+  the panes view again with the window (`redraw_panes`: the panes are a
+  view of their own, which the window's `invalidate` doesn't have say
+  what it shows again; Select All selected and showed it only when the
+  program next wrote); `tools/dev/select-check` tries both live. Each workspace (of each
   display) has its own
   windows of an app (and so its own group of them): a launch, or opening
   a folder or document the app has a window for, brings forward only a
@@ -3783,7 +3792,11 @@ it.
   `style::label_fit_middle` (a label cut in the middle with "…" to keep
   distinguishing suffixes — such as `prod-eu-wes…r-04.internal` — while
   automatically registering the full text via `g.note_cut` for hover
-  tooltips), `style::label_spaced` and `text_width_spaced` (letters
+  tooltips), `style::label_fit_name` (a file's name cut in its stem's
+  middle with its extension whole, "scre…471.png": the end of a stem
+  and its kind are what tell one file from the next; a name with no
+  extension is cut as `label_fit_middle` cuts),
+  `style::label_spaced` and `text_width_spaced` (letters
   spaced out, CSS's letter-spacing, kerning kept: small bold capitals
   such as a tab group's label; `ShapedLine::tracked`, the spaced line
   kept so it isn't shaped again), `style::selection_band`, `style::selection_wash` (a thing
@@ -26639,6 +26652,55 @@ app only to make what's next.
   Inbox commands. One that arrives goes on top (replacing any active
   receipt); a card stays until read or cleared, its dot draining with
   age. Agents read the top card as a list item and each button by name.
+  **A card's picture** (Ben, 2026-12-02: "when i take a screenshot and
+  it goes to the notification widget in deskbar it should still show a
+  small thumbnail in that widget and i should be able to drag and drop
+  from that widget to use the screenshot somewhere just like i can in
+  the original notification"): a notification whose large picture drags
+  out of its banner as a file (`NoteLook::dragged`: a screenshot, a
+  recording's poster) gives its card that picture
+  (`InboxCard::picture`, a `CardPicture`: the picture's file and the
+  file a drag hands on, each with its `FileId` as the notification
+  came; `NoteLook::card_picture`). The card shows it small at the right
+  of its title and text, which give way to it (`glance::
+  inbox_picture_laid`: as tall as those rows, as wide as the picture's
+  shape says between 3:4 and 3:2 and no more than 28% of the card; on a
+  small card, 18 points before its buttons), in a line-wide frame; a
+  title beside a picture stays on its line, and one that is the
+  picture's file name is cut as a name is (`style::label_fit_name`:
+  "scre…471.png", the number that tells one screenshot from the next
+  kept). The picture is made by
+  `olo_kit::pictures::covering` (below), so only from the very file the
+  notification came with: gone, or another's under its name since, the
+  card has no picture and its words their whole width. In Deskbar a
+  press on it that moves 6 points drags the file out (`dnd::files`,
+  the picture itself under the pointer: `pictures::carried`), once a
+  worker has found the file still the notification's (`FileId::
+  still_at`, looked at from the press, never on the bar's thread), the
+  pointer heard wherever it goes while held (`on_drag_move`: over so
+  small a picture alone, the first move was off it);
+  dropped somewhere, the notification is read (`olo-notifications
+  --read ID`), as when dragged out of its banner
+  (`tools/dev/shot-note-check` drags it onto Tracker live); a click on it opens
+  the item as one on the card does. Its tip is the file's name; agents
+  read it as an Image named for the file, its value the file's path.
+* **A notification's picture, read safely** (`olo_kit::pictures`):
+  `open_file(path, id)` opens a file a notification named only if it is
+  a file of its own (opened without waiting, then looked at as opened:
+  a pipe or a device holds no worker) and, given a `FileId`, the very
+  file the notification came with; `decode` reads its picture within
+  `DECODED_MOST` (64 megapixels), told by its header before any of it
+  is decoded. (Both were Notifications' own until the Inbox's card
+  needed them: its `pictures` module uses the kit's now.)
+  `covering(g, path, id, place)` is that picture filling `place` device
+  pixels (its middle, resampled exactly), made on the pictures' thread
+  and kept by the path, the file's identity and the place: nothing of
+  the file is looked at on the thread that draws (`thumbnail` and
+  `fitted`, for files the person chose, read a file's time there).
+  `Small::Soon` while it is made (the drawing made again when it has
+  been), `Small::Not` where it can't be. `carried(path, id, scale)` is
+  what a drag of it carries (`dnd::picture_of`), from the whole picture
+  kept small with it.
 * **Preferences ▸ Deskbar**: the Add menu has each app's kinds ("Weather:
   Next Hours"); an app widget's settings are what it shows, its kind's
   line about it, a menu for each of its options, its name, where, its
