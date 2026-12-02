@@ -756,62 +756,35 @@ something nobody here has is in "Blocked", with what it waits for.
      `mark_covered` covers a floating window under the window its
      display shows, until it is brought forward. `tools/dev/float-check`
      reads it back. In the next release.
-  1a0567an. [ ] **SCREEN-ONE-WINDOW: one window of a program that isn't
-     on the kit can't go to an agent screen alone: all of the program
-     goes** (Ben, 2026-12-02: "in agent screens i need to be able to
-     move a single window of an application (e.g. one chrome window) to
-     an agent screen but right now it moves the whole app always (at
-     least with chrome). this is a bug that needs fixing"). **Working on
-     now.** Why: such a program has one Wayland connection, which
-     olo-wlproxy holds and replays whole on the other window server
-     (`Client::move_to`; `screen-pane/moving.rs` says so: "a program's
-     connection is all its windows, so they all go"). Chrome is the
-     worst of it: every Chrome window and every Chrome app (Slack) is
-     one process, so lending one lends them all. Design: the proxy
-     gives a window that goes a connection of its own to the other
-     window server (a second `Client` beside the program's, holding the
-     window's objects and a copy of what every window shares: the
-     registry, the bound globals, the seat's devices, regions and
-     positioners; its ids there are its own, translated, so nothing it
-     makes later can collide), replayed there by the machinery a
-     restart uses; the program's requests go to whichever holds the
-     object, its popups and subsurfaces follow their parent, a buffer
-     is made there from its recipe when first attached, and input from
-     the two window servers is merged for the program's one seat (a
-     leave and an enter made up when the other one's input comes, its
-     keymap and modifiers with them). `move PID PATH SURFACE FROM` on
-     the control socket; a screen that stops sends the window home (a
-     connection of its own to the person's window server).
-     **Paused here, 2026-12-02 18:45 UTC, at Ben's word ("please pause
-     and write a detailed handoff"): coded, compiles, never run.** In
-     the working tree, uncommitted: `crates/wlproxy` (`client/split.rs`,
-     new: the whole of the above; hooks for it in `client.rs`; `main.rs`
-     polls each window's connection; `control.rs`: `version`, `where
-     PID`, `move PID PATH SURFACE FROM`, `SURFACE` `*` for all of a
-     program that is on one window server; `wire.rs`: a connection with
-     no socket), `crates/screen-pane/src/moving.rs` (one window through
-     the proxy, not the program; a proxy from before says to quit the
-     program and open it again), `crates/kit-base/src/moving.rs`
-     (`opens_here`) and Deskbar (`on_a_screen` no longer asks about a
-     program whose own connection is still the person's). **Left:**
-     tests against stand-in window servers (the move replayed on the
-     second one with ids of its own; a request to each window reaching
-     only its window server; a region reaching both and its id ending
-     once; a buffer made there at its first attach; a popup's new
-     surface following its parent; the pointer and the keyboard handed
-     from one to the other with a leave, an enter and the keymap; the
-     window home again), then a live try with Chrome's two windows
-     between two test desktops, the docs (HACKING's Agent Screens, the
-     `olo-screens` skill, "the other half of the rule" in the entry on
-     Deskbar's menu, which this is), and the release. To find out live,
-     none of it known yet: what app_server does with a frame callback
-     whose surface is destroyed (the code tells the program the
-     callback is done but its id's end only if app_server frees it);
-     whether app_server minds a second connection of one pid; how
-     Chrome takes a window with no output entered, and its keymap
-     changing as the person and an agent type by turns. A Chrome that
-     was running before the upgrade is on the old proxy until it is
-     quit: it will be told so.
+  1a0567an. [x] **SCREEN-ONE-WINDOW (done 2026-12-02, `208a3b00e`): one
+     window of a program that isn't on the kit goes to an agent screen
+     alone, leaving its other windows behind** (Ben, 2026-12-02: "in
+     agent screens i need to be able to move a single window of an
+     application (e.g. one chrome window) to an agent screen but right
+     now it moves the whole app always (at least with chrome). this is a
+     bug that needs fixing"). `olo-wlproxy` gives a lent window a
+     connection of its own (`crates/wlproxy/src/client/split.rs`) with
+     dense translated ids (dodging upstream `wl_surface` ids already in
+     use on the target `app_server`), destroys its objects on the source
+     behind a `wl_display.sync` gate, fills client-id gaps on the main
+     connection before sending higher ids, brings newly attached buffers
+     from their recipes, suppresses source `wl_buffer.release` while
+     another connection holds the buffer, transfers new popups and
+     subsurfaces to their parent's connection, merges pointer/keyboard
+     focus onto the program's single `wl_seat` (keeping `wl_pointer.frame`
+     after `leave` and re-sending keymap/repeat/modifiers on handoff),
+     and keeps `o.left && o.destroyed` tombstones until `delete_id` for
+     late `wp_presentation_feedback`. `control.rs` (`version` 2, `where
+     PID`, `move PID PATH SURFACE FROM`) targets the one connection of
+     `PID` owning `SURFACE` (Chrome opens two: Ozone + GTK). Deskbar's
+     `on_a_screen` checks `opens_here(pid)` via `where PID`. A proxy
+     started before this upgrade refuses with `OLD_PROXY` ("quit it and
+     open it again"). Verified by 4 new socket-pair unit tests and
+     `tools/dev/one-window-check` (23 checks on two windows of one real
+     Chrome process across 2× and 1× headless sessions: move, alternate
+     typing, right-click popup, resize, return home, screen stop
+     auto-return, close and reap). **Note for Ben:** quit and reopen
+     Chrome once after upgrading so it runs on the new proxy.
   1a0567ai. [ ] **CODEX-PDEATH: a long command of a Codex agent is ended
      by SIGTERM for no reason of its own** (found 2026-12-02, RUN-HUP's
      SIGTERM cases, above; Codex 0.172 on Linux). Codex starts each
@@ -6609,40 +6582,19 @@ something nobody here has is in "Blocked", with what it waits for.
   app of one window comes forward), which joins the application's
   group there as every new window does. A row in the list of what's
   running still only goes to it.
-  **To do, first: the other half of the rule, which is the proxy's**
-  (Ben: "just build this all … and then keep going never stop
-  again"). What reading `crates/wlproxy` showed: a program is on one
-  compositor at a time. `olo-screen take` and `give` move the whole
-  program (`control.rs`: `move PID PATH`; its state replayed on the
-  other app_server, one upstream connection to a program), so with
-  Ben's Chrome taken to an agent's screen, every window it opens is
-  there, whoever asked, and no single window of it can be on Ben's
-  display while another stays on the screen. Nor can a second Chrome
-  serve (one process to a profile folder, and Ben wants the same
-  profiles). So the rule needs **one program on two compositors at
-  once**: the proxy keeping an upstream connection to each app_server
-  a program has windows on, each surface (with its popups and
-  subsurfaces) made on the one chosen for it, and a new toplevel
-  going to the person's when the launch that asked for it carried a
-  token of the person's compositor (`activation_token`; else where the
-  program's windows are, as now). What that takes, to design before
-  it's built: the globals a program binds once (compositor, shm and
-  its pools and buffers, the shell, decorations, viewporter,
-  fractional scale, the text-input and data devices) bound on each
-  upstream with ids of their own; the outputs of both shown to the
-  program; **two seats** (a pointer and keyboard can be in one
-  surface at a time, and the person and an agent each have theirs:
-  whether Chrome and GTK take a second `wl_seat` is the first thing
-  to find out, with a made-up program and then a real one); serials
-  per upstream; `take` and `give` then moving windows, not programs
-  (the program's other windows staying where they are); a restart of
-  either app_server replayed for its windows alone; and Deskbar and
-  agents each seeing the windows on their own compositor. Until then
-  a program on an agent's screen opens its windows there, and the
-  honest stopgap is to say so where the person asks (Deskbar, for an
-  application whose program is on a screen: "… is on the agent screen
-  NAME: its windows open there", with Bring It Here). And "New
-  Instance" in the row's menu for what ⌘-click does (a second process
+  **Done (2026-12-02, `208a3b00e`, SCREEN-ONE-WINDOW): the other half of
+  the rule, in the proxy.** `olo-wlproxy` now splits individual windows
+  of a proxied program (such as one Chrome window) onto per-window side
+  connections (`crates/wlproxy/src/client/split.rs`) to the target
+  `app_server` while keeping the program's main connection on the
+  person's display, merging input onto the program's single `wl_seat`
+  (chosen over two seats because Chromium binds one `wl_seat`), dodging
+  upstream `wl_surface` id collisions, and answering `where PID` so
+  Deskbar's `on_a_screen` knows new windows still open on the person's
+  display. `olo-screen take` and `give` move individual windows; only a
+  program whose whole main connection moved away triggers Deskbar's "… is
+  on the agent screen NAME" prompt. And "New Instance" in the row's menu
+  for what ⌘-click does (a second process
   of Olo's own apps), since nothing says it's there; not for Chrome.
   **Done** 2026-11-24 (HACKING, Deskbar: "Its row's menu says so too"):
   the stopgap (Deskbar says “NAME” is on the agent screen “SCREEN”, with
