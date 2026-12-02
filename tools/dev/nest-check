@@ -1,0 +1,269 @@
+#!/usr/bin/python3
+"""A tab an agent makes itself is under it in Olo Rex Client's Activity.
+
+  nest-check [--shots DIR] [PATH-TO-olo-rex]
+
+(PATH-TO-olo-rex defaults to target/debug/olo-rex: `jato build -p olo-rex
+-p app_server`. /usr/bin/python3.)
+
+Ben, 2026-12-02: "often when an agent in rex launches a shell or another
+subagent it seems like sometimes it forgets to put it under itself and so i
+end up with a tab for it at the top level instead of it just being nested
+under the agent in the activity. figure out a way to always reliably know
+without the agent having to tell us so that it always gets nested".
+
+The whole way, as a person has it, with no mock anywhere: a Rex server and a
+headless desktop of this check's own (scratch under /var/tmp, removed
+after), Olo Rex Client in it, and the helper Rex carries serving the agents
+service for that server alone (`OLO_REX_AGENTS_DIR`, `REX_SERVER_SOCKET`:
+never this host's). Then, reading Activity's rows as an agent reads them
+(the window's tree):
+
+- a child started through `olo agent` (the builder) has its row under the
+  lead's tab;
+- the builder's command runs `rex window new b8-verification`, as agents
+  do: its row is under the builder's, and there is no tab for it in the
+  strip;
+- a helper started with `olo agent` from inside that tab (b14-display) is
+  under it;
+- a tab the check makes itself with `rex` (nobody's agent) is a tab in the
+  strip, at the top level;
+- the made tab closed: b14-display is under the builder, one step in, and
+  still no tab in the strip.
+
+`--shots DIR` keeps pictures of the window at each step, light and dark, at
+1×, 1.5× and 2×. Exits 1 when a step shows otherwise.
+"""
+import importlib.machinery
+import importlib.util
+import json
+import os
+from pathlib import Path
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+
+repo = Path(__file__).resolve().parent.parent.parent
+args = sys.argv[1:]
+shots = None
+if "--shots" in args:
+    at = args.index("--shots")
+    shots = Path(args[at + 1]).resolve()
+    del args[at:at + 2]
+    shots.mkdir(parents=True, exist_ok=True)
+program = Path(args[0] if args else repo / "target/debug/olo-rex").resolve()
+if not program.is_file():
+    sys.exit(f"nest-check: no Rex binary at {program} (jato build -p olo-rex -p app_server, or name one)")
+name = f"nest-{os.getpid()}"
+tsession = repo / "tools/dev/tsession"
+shell = "com.superlogical.terminal.shell"
+
+loader = importlib.machinery.SourceFileLoader("scratch_tsession", str(tsession))
+ts_api = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+loader.exec_module(ts_api)
+
+
+def until(what, read, period=0.05, seconds=20):
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        answer = read()
+        if answer:
+            return answer
+        time.sleep(period)
+    raise AssertionError(f"timed out waiting for {what}")
+
+
+def run(root):
+    runtime = root / "run"
+    runtime.mkdir(mode=0o700)
+    sock = root / "rex.sock"
+    endpoint = f"unix://{sock}"
+    rex_args = ["/usr/bin/rex", f"--server={endpoint}", "--autostart=false"]
+    env = {
+        "PATH": "/usr/bin:/bin", "SHELL": "/bin/sh", "HOME": str(root),
+        "XDG_RUNTIME_DIR": str(runtime), "XDG_CACHE_HOME": str(root / "cache"),
+        "XDG_STATE_HOME": str(root / "state"), "XDG_CONFIG_HOME": str(root / "config"),
+        "REX_SERVER_SOCKET": str(sock), "OLO_REX_AGENTS_DIR": str(root / "agents"),
+        "OLO_POOL_PORT": "0", "OLO_POOL_PROXY_PORT": "0",
+    }
+    subprocess.run(["cp", "--reflink=auto", program, root / "olo-rex"], timeout=20, check=True)
+    server = subprocess.Popen([*rex_args, "server", "run", "--listen", endpoint, "--restore=false", "--state-dir", str(root / "rex-state")],
+                              env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    def rex(method, **data):
+        command = subprocess.run([*rex_args, "api", "call", method, json.dumps(data)], env=env, capture_output=True, text=True, timeout=8, check=True)
+        return json.loads(command.stdout)
+
+    def ts(method, *more):
+        command = subprocess.run(["/usr/bin/python3", "-BI", tsession, method, name, *map(str, more)], capture_output=True, text=True, timeout=60)
+        if command.returncode:
+            raise RuntimeError(f"tsession {method}: {command.stdout}{command.stderr}")
+        return command.stdout
+
+    def ipc_line(path, data, seconds=2.0):
+        deadline = time.monotonic() + seconds
+        with socket.socket(socket.AF_UNIX) as connection:
+            connection.settimeout(seconds)
+            connection.connect(str(path))
+            connection.sendall(json.dumps(data).encode() + b"\n")
+            got = b""
+            while not got.endswith(b"\n") and len(got) < 1 << 22:
+                connection.settimeout(max(0.01, deadline - time.monotonic()))
+                chunk = connection.recv(65536)
+                if not chunk:
+                    break
+                got += chunk
+            return got
+
+    def fast_ipc(data):
+        try:
+            line = ipc_line(ts_api.load_env(name)["OLO_SOCKET"], data)
+            return json.loads(line) if line else None
+        except (OSError, ValueError, TimeoutError):
+            return None
+
+    def nodes(pid):
+        try:
+            line = ipc_line(runtime / f"olo-menus-{pid}.sock", {"tree": True})
+            return [node for tree in (json.loads(line) if line else []) for node in tree.get("nodes", [])]
+        except (OSError, ValueError, TimeoutError):
+            return []
+
+    def row(pid, text):
+        return next((n for n in nodes(pid) if n.get("name") == text and n["role"] == "ListItem" and n.get("width", 0) > 0), None)
+
+    def level(node):
+        # (A row under a tab says how far in it stands: "command; Working; level 3".)
+        said = (node or {}).get("value") or ""
+        return int(said.rsplit("level ", 1)[1]) if "level " in said else 1
+
+    def row_at(pid, text, deep):
+        # (A tab is a row of its own for the moment before its host's
+        # agents service has said whose it is: waited for at its level.)
+        found = row(pid, text)
+        return found if found and level(found) == deep else None
+
+    def tab(pid, text):
+        return next((n for n in nodes(pid) if n.get("name") == text and n["role"] == "Tab"), None)
+
+    def win():
+        windows = (fast_ipc({"type": "list_windows"}) or {}).get("windows") or []
+        return next((w for w in windows if w.get("app_id") in ("olo.rex", "olo-rex", "com.olo.rex")), None)
+
+    started = False
+    try:
+        until("the private Rex server", sock.exists)
+        session = rex("session.create", label="Scratch Rex")["session_id"]
+        lead = rex("session.new_window", session_id=session, window_label="Lead", layout={"block": {"flavor": shell, "options": {"command": ["/bin/sleep", "600"]}}})
+        started = True
+        print(ts("start", "1500x900", "--scale", "1", "--light").strip(), flush=True)
+        metadata = json.loads((Path("/var/tmp/olo-dev") / name / "env.json").read_text())
+        config = Path(metadata["XDG_CONFIG_HOME"]) / "olo"
+        config.mkdir(parents=True, exist_ok=True)
+        (config / "rex.json").write_text(json.dumps({"sidebar_mode": "Activity", "activity_include_idle": True}))
+        display = metadata["WAYLAND_DISPLAY"]
+        (runtime / display).symlink_to(Path(metadata["XDG_RUNTIME_DIR"]) / display)
+        ts_api.RUNTIME = str(runtime)
+        launch = {key: value for key, value in env.items() if key not in ("PATH", "XDG_CONFIG_HOME")}
+        # (The helper Rex carries, and nothing of the shell this is run from.)
+        launch.update({"OLO_REX_LINK_LOCAL": "", "REX_BLOCK": "", "REX_SESSION": "", "REX_PANE": ""})
+        ts("run", *(f"{key}={value}" for key, value in launch.items()), root / "olo-rex", "--session", "local", session)
+        pid = until("Rex's headless window", win)["pid"]
+
+        def carried():
+            folder = root / "cache/olo/rex-link"
+            found = sorted(folder.glob("olo-rex-link-*")) if folder.is_dir() else []
+            return found[0] if found else None
+        helper = until("the helper Rex carries, written out", carried, seconds=30)
+
+        def olo(block, *more):
+            ask_env = dict(env)
+            if block:
+                ask_env["REX_BLOCK"] = block
+            out = subprocess.run([str(helper), "agent", *more], env=ask_env, capture_output=True, text=True, timeout=40)
+            assert out.returncode == 0, f"olo agent {' '.join(more)}: {out.stdout}{out.stderr}"
+            return out.stdout
+
+        step = [0]
+
+        def picture(what):
+            if not shots:
+                return
+            step[0] += 1
+            for theme in ("light", "dark"):
+                ts("theme", theme)
+                for scale in ("1", "1.5", "2"):
+                    ts("scale", scale)
+                    time.sleep(0.6)
+                    ts("shot", shots / f"{step[0]}-{what}-{theme}-{scale}x.png")
+            ts("theme", "light")
+            ts("scale", "1")
+
+        # The builder: a child of the lead's, started through `olo agent`. Its
+        # command waits for a word, then makes a tab as agents do.
+        go = root / "go"
+        rex_here = f"/usr/bin/rex --server={endpoint} --autostart=false"
+        olo(lead["block_ids"][0], "start", "--command", "--name", "builder", "--title", "builder", "--json", "--",
+            "sh", "-c", f"while [ ! -e {go} ]; do sleep 0.05; done; {rex_here} window new b8-verification -- sleep 600; sleep 600")
+        lead_row = until("the lead's row", lambda: row(pid, "Lead"), seconds=30)
+        assert level(lead_row) == 1, lead_row
+        until("the builder's row under the lead's", lambda: row_at(pid, "builder", 2), seconds=30)
+        print("ok: a child started through `olo agent` is under the lead's tab")
+
+        # The builder's command makes a tab with plain `rex`.
+        go.write_text("")
+        until("the row of the tab the builder's command made, under the builder's", lambda: row_at(pid, "b8-verification", 3), seconds=30)
+        assert tab(pid, "b8-verification") is None, "a tab in the strip for a tab that stands under an agent"
+        print("ok: the tab the builder's command made with `rex window new` is under the builder, and no tab in the strip")
+
+        # A helper started through `olo agent` from inside that tab.
+        view = rex("session.view", session_id=session)
+        made_window = next(w for w in view["windows"] if w.get("label") == "b8-verification")
+        made_block = made_window["layers"][0]["blocks"][0]["block_id"]
+        olo(made_block, "start", "--command", "--name", "b14-display", "--title", "b14-display", "--json", "--", "sleep", "600")
+        until("the row of the helper started from inside the made tab, under it", lambda: row_at(pid, "b14-display", 4), seconds=30)
+        print("ok: a helper started from inside the made tab is under it")
+
+        # Nobody's agent: a tab this check makes itself is the person's own.
+        subprocess.run([*rex_args, "window", "new", "-s", session, "the-persons-own", "--focus=false", "--", "sleep", "600"], env=env, capture_output=True, text=True, timeout=10, check=True)
+        until("the person's own tab in the strip", lambda: tab(pid, "the-persons-own"))
+        own = row(pid, "the-persons-own")
+        assert own is None or level(own) == 1, f"the person's own tab under somebody: {own}"
+        print("ok: a tab made by nobody's agent is the person's own, at the top level")
+        picture("nested")
+
+        # The made tab closes: what stood under it stands under the builder.
+        rex("session.close_window", session_id=session, window_id=made_window["window_id"])
+        until("the made tab's row to go", lambda: row(pid, "b8-verification") is None)
+        until("the helper's row under the builder", lambda: row_at(pid, "b14-display", 3))
+        assert tab(pid, "b14-display") is None, "the helper fell to the top level when the tab it was started from closed"
+        print("ok: the made tab closed, and the helper started from it stands under the builder, not at the top level")
+        picture("moved-up")
+        print("PASS: a tab an agent makes itself is under it in Activity, and what is under it stays in the tree when it closes")
+    finally:
+        try:
+            if started:
+                ts("stop")
+        finally:
+            server.terminate()
+            try:
+                server.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                server.kill()
+                server.wait(timeout=5)
+
+
+def main():
+    with tempfile.TemporaryDirectory(prefix="olo-nest-check-", dir="/var/tmp") as scratch:
+        with tempfile.TemporaryDirectory(prefix="gui-", dir=scratch) as folder:
+            try:
+                run(Path(folder))
+            except AssertionError as failed:
+                print(f"FAILED: {failed}")
+                sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

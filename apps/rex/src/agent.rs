@@ -204,6 +204,27 @@ pub struct Pending {
 /// read again after 350 ms).
 pub const SETTLE: Duration = Duration::from_millis(1500);
 
+/// Keep It Going's counts for a pane's agent, as they are kept beside
+/// the pane on its host (with what the pane has on: `hub::kept_panes`),
+/// so that an Olo Rex Client started again goes on from them. They were
+/// the window's memory alone: every start, upgrade and reload began
+/// "three times in a row" and "so many a session" from nothing, and an
+/// agent that did nothing for the message was told it again and again
+/// (Ben, 2026-12-02, of five in a row where the setting said three:
+/// "sure looks like more than 3 times in a row to me").
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Said {
+    /// Times in a row, and to the agent's session in all.
+    pub row: u32,
+    pub session: u32,
+    /// When the message was last said (seconds since the epoch).
+    pub at: u64,
+    /// The agent's process (the pane's foreground program): the counts
+    /// of another's are not this one's.
+    #[serde(default)]
+    pub pid: Option<u32>,
+}
+
 /// What a pane's agent is doing, as Keep It Going and Auto Approve see
 /// it between one look at its screen and the next.
 #[derive(Debug, Clone)]
@@ -229,6 +250,10 @@ pub struct Watch {
     /// go (the agent set to work, or its field empty again): the field
     /// may hold words of theirs, which Keep It Going's Return would send.
     draft: bool,
+    /// The person typed here since Keep It Going last spoke, and the
+    /// agent has not been seen at work since: the work that follows is
+    /// for them, and the times in a row are counted from nothing by it.
+    person_typed: bool,
     pub pending: Option<Pending>,
     /// How many questions it has answered.
     pub approved: u32,
@@ -249,7 +274,7 @@ pub enum Do {
 
 impl Watch {
     pub fn new(now: Instant) -> Watch {
-        Watch { agent: None, state: None, print: 0, since: now, looked: None, said: None, worked: None, row: 0, session: 0, draft: false, pending: None, approved: 0 }
+        Watch { agent: None, state: None, print: 0, since: now, looked: None, said: None, worked: None, row: 0, session: 0, draft: false, person_typed: false, pending: None, approved: 0 }
     }
 
     /// Its screen read again (`agent`: which agent runs there): what it
@@ -271,6 +296,10 @@ impl Watch {
             (_, Some(State::Working)) => {
                 self.worked = Some(now);
                 self.draft = false;
+                // (Set to work by the person: counted from nothing.)
+                if std::mem::take(&mut self.person_typed) {
+                    self.row = 0;
+                }
             }
             (Some(a), _) if self.draft && field_empty(a, screen) => self.draft = false,
             _ => {}
@@ -301,13 +330,50 @@ impl Watch {
         before != self.pending.as_ref().map(|p| (p.key, p.stopped))
     }
 
+    /// Keep It Going's counts, to be kept ([`Said`]); none before it has
+    /// said anything to this agent's session. `pid`: the agent's
+    /// process; `unix`: the time now, in seconds since the epoch.
+    pub fn said(&self, pid: Option<u32>, now: Instant, unix: u64) -> Option<Said> {
+        let said = self.said.filter(|_| self.session > 0)?;
+        Some(Said { row: self.row, session: self.session, at: unix.saturating_sub(now.saturating_duration_since(said).as_secs()), pid })
+    }
+
+    /// The counts kept of this pane's agent, taken up where they say
+    /// more than is counted here (a window just started has counted
+    /// nothing): as many times in a row and to the session, the last of
+    /// them when it was. Whether the agent worked since isn't known, so
+    /// it has not until it is seen to: told once fewer is no fault, told
+    /// again and again was. Never another agent's (`pid`: the process in
+    /// the pane now). Whether they were taken.
+    pub fn take_said(&mut self, kept: Said, pid: Option<u32>, now: Instant, unix: u64) -> bool {
+        if kept.session <= self.session || kept.pid.zip(pid).is_some_and(|(theirs, here)| theirs != here) {
+            return false;
+        }
+        // (No further back than this computer's own clock goes.)
+        let mut ago = Duration::from_secs(unix.saturating_sub(kept.at));
+        let said = loop {
+            if let Some(at) = now.checked_sub(ago) {
+                break at;
+            }
+            ago /= 2;
+        };
+        (self.row, self.session, self.said, self.worked, self.looked) = (kept.row, kept.session, Some(said), None, None);
+        true
+    }
+
     /// The person typed in the pane: what is on it is theirs (a question
-    /// waiting, its key), and Keep It Going waits from now, counts its
-    /// times in a row from nothing (they are here), and types nothing
-    /// into a field that may hold their words.
+    /// waiting, its key), and Keep It Going waits from now and types
+    /// nothing into a field that may hold their words. Its times in a
+    /// row are counted from nothing once the agent sets to work for what
+    /// they typed, not by the typing: the wheel turned over an agent's
+    /// pane is arrow keys to it, and a click in the pane in front is the
+    /// person's too, so reading back up what Keep It Going had said began
+    /// the count again each time, and an agent that did nothing was told
+    /// a fourth time and a fifth (Ben, 2026-12-02: "sure looks like more
+    /// than 3 times in a row to me").
     pub fn typed(&mut self, now: Instant) -> Option<u64> {
         self.since = now;
-        self.row = 0;
+        self.person_typed = true;
         self.draft = true;
         self.stop()
     }
@@ -315,7 +381,7 @@ impl Watch {
     /// Keep It Going's counts from nothing: turned on by the person, or
     /// another agent's session in the pane.
     pub fn begin_again(&mut self) {
-        (self.row, self.session, self.said, self.worked, self.looked, self.draft) = (0, 0, None, None, None, false);
+        (self.row, self.session, self.said, self.worked, self.looked, self.draft, self.person_typed) = (0, 0, None, None, None, false, false);
     }
 
     /// Whether the agent did nothing for what Keep It Going last said:
@@ -430,6 +496,8 @@ impl Watch {
             let free = self.agent.is_some_and(|a| classify(a, screen) == State::Idle && at_prompt(a, screen) && !(self.draft && !field_empty(a, screen)));
             if free && row < going.row && !says.is_empty() {
                 (self.row, self.session) = (row + 1, self.session + 1);
+                // (What it does next is for this, not for what was typed before.)
+                self.person_typed = false;
                 self.said = Some(now);
                 self.since = now;
                 self.looked = None;
@@ -772,6 +840,12 @@ mod tests {
         assert_eq!(w.due(&help, &rest, &go, at), None, "not a fourth time in a row");
         assert_eq!(w.rested(&go), Some(Rested::Row(3)));
         assert_eq!(w.next(&help, &go), None, "and nothing waited for while it rests");
+        // The person looks in: the wheel turned over its pane (arrow keys
+        // to the agent), a click. Keys of theirs, and no work of its.
+        let looked_in = at + Duration::from_secs(30);
+        w.typed(looked_in);
+        w.looked(Some(Agent::Claude), &rest, &help, AUTO_APPROVE_AFTER, looked_in + Duration::from_secs(1));
+        assert_eq!(w.due(&help, &rest, &go, looked_in + Duration::from_secs(1) + quiet), None, "reading its pane is no work: not a fourth time");
         // A screen that only changes (a redraw, the pane scrolled) is no work.
         let redrawn = at + Duration::from_secs(600);
         w.looked(Some(Agent::Claude), &claude_at_rest("Standing by (3). "), &help, AUTO_APPROVE_AFTER, redrawn);
@@ -800,6 +874,66 @@ mod tests {
         // Another agent's session in the pane is counted from nothing.
         w.looked(Some(Agent::Codex), "› \n\n  gpt · 90% left\n", &help, AUTO_APPROVE_AFTER, later + Duration::from_secs(2_000));
         assert_eq!(w.rested(&go), None);
+    }
+
+    /// A window started again goes on from the counts kept of the pane's
+    /// agent (Ben, 2026-12-02, of five in a row where the setting said
+    /// three: "sure looks like more than 3 times in a row to me"; each
+    /// start, upgrade and reload of Olo Rex Client counted from nothing).
+    /// Told three times, then the window starts again: not a fourth, the
+    /// last one's time still its own; an agent that works after is
+    /// counted from nothing as before; and the counts of another agent's
+    /// process, or fewer than are counted here, are not taken.
+    #[test]
+    fn keep_it_going_goes_on_from_the_counts_kept_when_the_window_starts_again() {
+        let t0 = Instant::now();
+        let help = Help { keep_going: true, ..Help::default() };
+        let go = going("go on");
+        let quiet = go.quiet;
+        let rest = claude_at_rest("PONG");
+        let working = format!("● Looking…\n\n✻ Thinking… (3s · esc to interrupt)\n{RULE}\n❯ \n{RULE}\n  ? for shortcuts\n");
+        let unix = 1_800_000_000;
+        let mut w = Watch::new(t0);
+        w.looked(Some(Agent::Claude), &rest, &help, AUTO_APPROVE_AFTER, t0);
+        assert_eq!(w.said(Some(41), t0, unix), None, "nothing said, nothing to keep");
+        let mut at = t0 + quiet;
+        for _ in 0..3 {
+            assert!(w.due(&help, &rest, &go, at).is_some());
+            at += quiet + Duration::from_secs(5);
+        }
+        // (Kept twenty seconds after the third was said.)
+        let third = at - quiet - Duration::from_secs(5);
+        let kept = w.said(Some(41), third + Duration::from_secs(20), unix).expect("its counts");
+        assert_eq!(kept, Said { row: 3, session: 3, at: unix - 20, pid: Some(41) });
+
+        // The window starts again a minute after: the same agent there, at rest.
+        let again = third + Duration::from_secs(60);
+        let mut w = Watch::new(again);
+        w.looked(Some(Agent::Claude), &rest, &help, AUTO_APPROVE_AFTER, again);
+        assert!(w.take_said(kept, Some(41), again, unix + 40));
+        assert_eq!(w.due(&help, &rest, &go, again + quiet), None, "not a fourth time in a row");
+        assert_eq!(w.rested(&go), Some(Rested::Row(3)));
+        assert_eq!(w.said(Some(41), again + quiet, unix + 40 + quiet.as_secs()), Some(kept), "and kept as they were");
+        assert!(!w.take_said(kept, Some(41), again + quiet, unix + 400), "its own, read back: nothing new");
+        // Its answer to the third, still coming as the window started, is no work …
+        let mut answering = Watch::new(again);
+        assert!(answering.take_said(kept, Some(41), again, unix + 40));
+        answering.looked(Some(Agent::Claude), &working, &help, AUTO_APPROVE_AFTER, again + Duration::from_secs(2));
+        answering.looked(Some(Agent::Claude), &rest, &help, AUTO_APPROVE_AFTER, again + Duration::from_secs(6));
+        assert_eq!(answering.due(&help, &rest, &go, again + Duration::from_secs(6) + quiet), None);
+        // … and work long after it is: counted from nothing, the session's count going on.
+        let began = again + Duration::from_secs(3_600);
+        w.looked(Some(Agent::Claude), &working, &help, AUTO_APPROVE_AFTER, began);
+        w.looked(Some(Agent::Claude), &claude_at_rest("Built."), &help, AUTO_APPROVE_AFTER, began + Duration::from_secs(30));
+        assert!(w.due(&help, &rest, &go, began + Duration::from_secs(30) + quiet).is_some(), "after real work, again");
+        assert_eq!(w.said(Some(41), began + Duration::from_secs(30) + quiet, unix).map(|s| (s.row, s.session)), Some((1, 4)));
+
+        // Another agent in the pane by then (another process): its counts are its own.
+        let mut other = Watch::new(again);
+        assert!(!other.take_said(kept, Some(977), again, unix + 40));
+        assert!(other.due(&help, &rest, &go, again + quiet).is_none(), "(no agent seen there yet)");
+        other.looked(Some(Agent::Claude), &rest, &help, AUTO_APPROVE_AFTER, again);
+        assert!(other.due(&help, &rest, &go, again + quiet).is_some(), "told as one never told");
     }
 
     /// What the person has typed into the agent's field and not sent is

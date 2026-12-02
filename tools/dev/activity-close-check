@@ -90,7 +90,7 @@ loader.exec_module(ts_api)
 MOCK_HELPER = """#!/usr/bin/python3
 import json, pathlib, sys, time
 root = pathlib.Path(__file__).parent
-if sys.argv[1:] == ["agent", "follow"]:
+if sys.argv[1:3] == ["agent", "follow"]:
     # (One snapshot, then as many more as the check asks for, each with a
     # cursor of its own: a replacement the check can time.)
     frame = json.loads((root / "snapshot.json").read_text())

@@ -327,7 +327,9 @@ pub fn resolve_controlled_by_in_hub(state: &Arc<Mutex<HubState>>, host_key: &str
     let sid_opt = (!pane.session_id.is_empty()).then_some(pane.session_id.as_str());
 
     // 1. Check native subagent registry first (subagents carry explicit titles).
-    if let Some(sub) = st.subagents.by_block(host_key, sid_opt, &pane.block_id) {
+    // (Not a tab its agent made itself, whose record has no harness to
+    // name it by: its own tab's name, below.)
+    if let Some(sub) = st.subagents.by_block(host_key, sid_opt, &pane.block_id).filter(|sub| !sub.tab || !sub.title.trim().is_empty()) {
         let name = if !sub.title.trim().is_empty() { sub.title.trim() } else { sub.cli.display_name() };
         if !name.is_empty() {
             return Some(sanitize_label(name, MAX_LABEL_LEN));

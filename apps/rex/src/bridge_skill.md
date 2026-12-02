@@ -104,6 +104,16 @@ tree popover and the Activity sidebar, without cluttering the top tab
 bar, and allowing the person to click straight in and interact at any
 time).
 
+**A tab you make with plain `rex` is shown under your tab too**
+(`rex run`, `rex window new`): Olo's service on this host reads who
+made it as it is made, and the person sees it nested under you in
+Activity, not at the top level. It is only a place in their tree: it
+is not a child of yours (`list`, `watch` and `send` know nothing of
+it, nothing tells you when it ends, and you close it as you made it,
+with `rex`). For anything you want to watch, answer or stop, start it
+with `olo agent start` (an agent, or `--command` for a program of
+your own).
+
 **While any child of yours runs, keep a watch going on them.** One
 `olo agent watch --all --since CURSOR --on question,approval,escalation,idle,done,error,exit --timeout 90 --json`
 as a background command of your harness (so its return wakes you),

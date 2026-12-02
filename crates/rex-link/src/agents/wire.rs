@@ -164,6 +164,17 @@ pub struct AgentView {
 /// too, beside the frames: each escalation, once, as it is written.
 pub const CAP_ESCALATION: &str = "escalation";
 
+/// [`Request::caps`] of a `follow` of everything (the desktop's): the
+/// follower is told the tabs agents made themselves too
+/// ([`SubagentRegistry::tabs`](super::SubagentRegistry::tabs)), each as
+/// a record with [`NativeSubagent::tab`](super::NativeSubagent::tab)
+/// set, and knows one from a child: it draws it under its parent and
+/// asks nothing of its record (what its pane may do of the desktop is
+/// asked of the service, as for any pane that is no child's). A follower
+/// that doesn't say so is told none: one of before would take a tab for
+/// a child.
+pub const CAP_TABS: &str = "tabs";
+
 /// A line a follower is sent beside the [`Frame`]s where it asked for
 /// them ([`CAP_ESCALATION`]): a line of its own, tagged as frames are,
 /// that a follower of before (which reads frames alone, and passes over

@@ -1154,6 +1154,26 @@ fn few_arenas() {
     }
 }
 
+/// The program's log, as every Olo program writes it: to stderr, which
+/// is the journal's (the session's stream, or the program's own where
+/// it was started with stderr on /dev/null: `olo_crash::install`), where
+/// Log Viewer reads it. Olo's own crates keep their info (what is rare
+/// and worth knowing after), dependencies only their warnings; `RUST_LOG`
+/// says otherwise. [`run`] does this; a program that logs before it runs
+/// calls it first (Olo Rex Client set its own up, to stdout, which is
+/// nowhere for a program Deskbar starts: nothing it logged was kept, and
+/// what Keep It Going had done could not be read back, 2026-12-02). The
+/// first call is the one that counts.
+pub fn log_to_stderr() {
+    // (Two libraries warn of what's ordinary: usvg of what it doesn't
+    // draw, and the MP4 reader behind a video's sound of each table it
+    // has no use for, "ignoring stss atom", at every video opened.)
+    let filter = tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("warn,usvg=error,symphonia_format_isomp4=error,olo=info"));
+    // Colours only for a terminal: not in the journal's lines.
+    let ansi = std::io::IsTerminal::is_terminal(&std::io::stderr());
+    let _ = tracing_subscriber::fmt().with_env_filter(filter).with_ansi(ansi).with_writer(std::io::stderr).try_init();
+}
+
 /// Runs the program as `app_id` ("olo.deskcalc"): its theme, its socket
 /// for agents, and `build`, which opens its windows. It returns when the
 /// program quits: when its last window closes, unless it's
@@ -1180,13 +1200,7 @@ pub fn run(app_id: &str, build: impl FnOnce(&mut AppCx)) {
     // when it went nowhere; `main` has done it already, as every
     // program's should.)
     olo_crash::install();
-    // (Two libraries warn of what's ordinary: usvg of what it doesn't
-    // draw, and the MP4 reader behind a video's sound of each table it
-    // has no use for, "ignoring stss atom", at every video opened.)
-    let filter = tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("warn,usvg=error,symphonia_format_isomp4=error,olo=info"));
-    // Colours only for a terminal: not in the journal's lines.
-    let ansi = std::io::IsTerminal::is_terminal(&std::io::stderr());
-    let _ = tracing_subscriber::fmt().with_env_filter(filter).with_ansi(ansi).with_writer(std::io::stderr).try_init();
+    log_to_stderr();
     olo_kit_base::keys::set_app_id(app_id);
     theme::init();
     // (Quit with what it copied still on the clipboard, it runs on for

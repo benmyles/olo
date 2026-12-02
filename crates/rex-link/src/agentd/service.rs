@@ -66,6 +66,7 @@ use tokio::io::{AsyncBufReadExt as _, AsyncReadExt as _, AsyncWriteExt as _, Buf
 use tokio::net::{UnixListener, UnixStream};
 use tokio::sync::{Notify, broadcast, mpsc};
 
+use super::maker::Maker;
 use super::rex::{Event, Rex, RexErr, Said};
 
 /// The registry's name for this host: the service knows one.
@@ -81,6 +82,12 @@ pub const CONFIRM: Duration = Duration::from_millis(250);
 const IDLE_EXIT: Duration = Duration::from_secs(600);
 /// The longest request taken (a prompt or a file sent whole).
 const REQUEST_MOST: usize = 8 << 20;
+/// How long a pane a known program made and a tab the server made are
+/// kept for one another (`place_made`): the two are said within
+/// milliseconds; what hasn't met by then never will.
+const MAKER_KEPT: Duration = Duration::from_secs(20);
+/// The most connected programs whose makers are kept (`State::makers`).
+const MAKERS_MOST: usize = 4096;
 
 /// A session of the server, as last seen.
 #[derive(Default, Clone)]
@@ -1016,8 +1023,26 @@ pub struct State {
     /// background task can mutate state or write to disk/PTY across the final
     /// durable handover snapshot.
     pub frozen: bool,
-    /// Since when nothing has been asked and no child lives.
+    /// Since when nothing has been asked, no child lives and the server
+    /// has no session.
     idle_since: Option<Instant>,
+    /// The server's sessions, as it said them (`session_created`,
+    /// `session_destroyed`, and each session something was said of).
+    /// While there is one, an agent in it may make a tab, and whose it is
+    /// can only be read as it is made: the service stays to read it.
+    server_sessions: HashSet<String>,
+    /// The programs of this host connected to a session (a `rex`
+    /// command each, there for a few milliseconds; a client that stays),
+    /// by session and client: who each is (`maker`), until it
+    /// disconnects.
+    makers: HashMap<(String, String), (Instant, Arc<Maker>)>,
+    /// The panes such a one made (`block_owner_changed`, `create`), by
+    /// session and block, until the tab they are in is placed.
+    made: HashMap<(String, String), (Instant, Arc<Maker>)>,
+    /// The tabs the server said it made a moment ago, by session and
+    /// window, with their labels: a pane made in one of these is a new
+    /// tab's (in an older one, a split of somebody's tab: no tab's).
+    new_windows: HashMap<(String, String), (Instant, String)>,
     /// Minders stopped by the one who may stop them (its agent's parent,
     /// or the service once its agent has ended), scoped strictly to the
     /// active `stop_target_list` call and removed when it finishes:
@@ -1937,6 +1962,16 @@ impl Service {
         let sess = st.sessions.entry(session.to_owned()).or_default();
         let attached = sess.attached;
         *sess = Sess { attached, ..inventory };
+        // (A tab an agent made that this reading no longer has closed
+        // unheard: let go of, and what stood under it moved up.)
+        let gone = if !st.frozen && st.reg.tabs.iter().any(|t| t.session_id == session) {
+            let windows = st.sessions.get(session).map(|s| s.windows.clone()).unwrap_or_default();
+            st.reg.close_tabs_gone(HOST, session, &windows, now_unix_ms() as i64)
+        } else {
+            Default::default()
+        };
+        drop(st);
+        self.tabs_closed(gone);
         Ok(answer)
     }
 
@@ -3380,9 +3415,42 @@ impl Service {
         let _ = self.frames.send(Frame::Agent { agent: Box::new(AgentView { entry, state, summary }) });
     }
 
+    /// Tells followers a tab an agent made as it stands now
+    /// (`SubagentRegistry::tabs`: placed, moved under another, its label
+    /// changed): a record like a child's, its `tab` set, so that whoever
+    /// draws the tree puts it under its parent. It runs for as long as
+    /// its tab is there, and what runs in it is its pane's to say.
+    pub fn tell_tab(&self, id: &str) {
+        let st = self.lock();
+        let Some(entry) = st.reg.tabs.iter().find(|t| t.id == id).cloned() else { return };
+        let _ = self.frames.send(Frame::Agent { agent: Box::new(AgentView { entry, state: SubagentLiveState::Working, summary: None }) });
+    }
+
+    /// Tabs agents made have closed (`SubagentRegistry::close_tab`: the
+    /// records that went, the children and the tabs that moved up):
+    /// followers are told where what moved stands now, then that the
+    /// tabs are gone (in that order: nothing is at the top level for a
+    /// moment between).
+    fn tabs_closed(&self, (gone, children, tabs): (Vec<NativeSubagent>, Vec<String>, Vec<String>)) {
+        if gone.is_empty() {
+            return;
+        }
+        for id in &children {
+            self.tell_entry(id);
+        }
+        for id in &tabs {
+            self.tell_tab(id);
+        }
+        for tab in gone {
+            self.said(Frame::Gone { id: tab.id });
+        }
+        self.saved();
+    }
+
     /// A child's program ended (`code`), or its tab closed (none).
     pub fn exit(self: &Arc<Self>, id: &str, code: Option<i32>) {
         let moved: Vec<String>;
+        let moved_tabs: Vec<String>;
         let orphaned_minded: Vec<String>;
         let notifies: Option<(Arc<Notify>, Arc<Notify>, Arc<Notify>)>;
         let entry = {
@@ -3420,6 +3488,8 @@ impl Service {
                 })
                 .map(|e| e.id.clone())
                 .collect();
+            // (And the tabs it made itself.)
+            moved_tabs = st.reg.tabs.iter().filter(|t| t.session_id == entry.session_id && t.parent_window_id == entry.window_id).map(|t| t.id.clone()).collect();
             orphaned_minded = st.reg.minded_by(&entry.id).into_iter().map(|e| e.id.clone()).collect();
             if !st.reg.mark_exited_with_code(HOST, &entry.session_id, &entry.window_id, code) {
                 // (Said already; its tab closing after its program ended ends its watchers.)
@@ -3472,6 +3542,9 @@ impl Service {
         self.tell_entry(id);
         for child in &moved {
             self.tell_entry(child);
+        }
+        for tab in &moved_tabs {
+            self.tell_tab(tab);
         }
         self.minding_ends(&entry, code, &orphaned_minded);
         self.idle.notify_one();
@@ -4642,7 +4715,30 @@ impl Service {
             return;
         }
         match event {
+            // A program of this host connected (a `rex` command; a
+            // client that stays, too): who it is, kept for as long as it
+            // is connected (`client_disconnected`), for the panes it
+            // makes (`block_owner_changed`).
+            Event::Made { session, client, maker } => {
+                let mut st = self.lock();
+                let now = Instant::now();
+                st.made.retain(|_, (at, _)| now.duration_since(*at) < MAKER_KEPT);
+                st.new_windows.retain(|_, (at, _)| now.duration_since(*at) < MAKER_KEPT);
+                // (Never without bound, should a going be missed: the oldest go.)
+                if st.makers.len() >= MAKERS_MOST
+                    && let Some(oldest) = st.makers.iter().min_by_key(|(_, (at, _))| *at).map(|(key, _)| key.clone())
+                {
+                    st.makers.remove(&oldest);
+                }
+                st.makers.insert((session, client), (now, Arc::new(maker)));
+            }
             Event::Session { session, kind, payload } => {
+                {
+                    let mut st = self.lock();
+                    if !st.server_sessions.contains(&session) {
+                        st.server_sessions.insert(session.clone());
+                    }
+                }
                 let child_of = |st: &State, window: Option<&str>, block: Option<&str>| {
                     st.reg
                         .entries
@@ -4653,20 +4749,94 @@ impl Service {
                 };
                 match kind.as_str() {
                     "window_closed" | "block_closed" => {
-                        let id = {
+                        let (id, closed) = {
                             let mut st = self.lock();
                             if let Some(sess) = st.sessions.get_mut(&session) {
                                 sess.fresh = false;
                             }
-                            child_of(&st, payload["window_id"].as_str(), payload["block_id"].as_str())
+                            // (A tab an agent made: its record goes, and
+                            // what stood under it moves to its parent.)
+                            let closed = match payload["window_id"].as_str().filter(|_| kind == "window_closed") {
+                                Some(window) => {
+                                    st.new_windows.remove(&(session.clone(), window.to_owned()));
+                                    st.reg.close_tab(HOST, &session, window)
+                                }
+                                None => None,
+                            };
+                            (child_of(&st, payload["window_id"].as_str(), payload["block_id"].as_str()), closed)
                         };
+                        if let Some((tab, children, tabs)) = closed {
+                            self.tabs_closed((vec![tab], children, tabs));
+                        }
                         if let Some(id) = id {
                             self.exit(&id, None);
                         }
                     }
                     "window_created" | "block_created" | "session_view_changed" | "active_window_changed" => {
-                        if let Some(sess) = self.lock().sessions.get_mut(&session) {
-                            sess.fresh = false;
+                        let waits = {
+                            let mut st = self.lock();
+                            if let Some(sess) = st.sessions.get_mut(&session) {
+                                sess.fresh = false;
+                            }
+                            if kind == "window_created"
+                                && let Some(window) = payload["window_id"].as_str()
+                            {
+                                st.new_windows.insert((session.clone(), window.to_owned()), (Instant::now(), payload["label"].as_str().unwrap_or_default().to_owned()));
+                            }
+                            // (A pane whose maker is known waits for its
+                            // tab: placed once the session shows both.
+                            // Not for long: one made in a tab that was
+                            // there before, a split, never meets a new
+                            // tab, and would have the session read again
+                            // at each of its changes.)
+                            st.made.retain(|_, (at, _)| at.elapsed() < MAKER_KEPT);
+                            kind != "active_window_changed" && st.made.keys().any(|(s, _)| *s == session)
+                        };
+                        if waits {
+                            self.place_made_soon(&session);
+                        }
+                    }
+                    // The pane a `rex` command made is its maker's.
+                    "block_owner_changed" => {
+                        if payload["reason"].as_str() == Some("create")
+                            && let Some(block) = payload["block_id"].as_str()
+                            && let Some(owner) = payload["owner"].as_str().or_else(|| payload["owner"]["client_id"].as_str())
+                        {
+                            let known = {
+                                let mut st = self.lock();
+                                let maker = st.makers.get(&(session.clone(), owner.to_owned())).map(|(_, maker)| maker.clone());
+                                match maker {
+                                    Some(maker) => st.made.insert((session.clone(), block.to_owned()), (Instant::now(), maker)).is_none(),
+                                    None => false,
+                                }
+                            };
+                            if known {
+                                self.place_made_soon(&session);
+                            }
+                        }
+                    }
+                    "client_disconnected" => {
+                        if let Some(client) = payload["client_id"].as_str() {
+                            self.lock().makers.remove(&(session.clone(), client.to_owned()));
+                        }
+                    }
+                    // A tab an agent made, renamed: its title is its label.
+                    "window_label_changed" => {
+                        if let (Some(window), Some(label)) = (payload["window_id"].as_str(), payload["label"].as_str()) {
+                            let renamed = {
+                                let mut st = self.lock();
+                                if let Some((_, was)) = st.new_windows.get_mut(&(session.clone(), window.to_owned())) {
+                                    *was = label.to_owned();
+                                }
+                                st.reg.tabs.iter_mut().find(|t| t.session_id == session && t.window_id == window && t.title != label && !label.trim().is_empty()).map(|t| {
+                                    t.title = label.to_owned();
+                                    t.id.clone()
+                                })
+                            };
+                            if let Some(id) = renamed {
+                                self.tell_tab(&id);
+                                self.saved();
+                            }
                         }
                     }
                     "block_event" => {
@@ -4728,20 +4898,247 @@ impl Service {
                 }
             }
             Event::Server { kind, payload } => {
+                if kind == "session_created"
+                    && let Some(session) = payload["session"]["session_id"].as_str().or_else(|| payload["session_id"].as_str())
+                {
+                    self.lock().server_sessions.insert(session.to_owned());
+                }
                 if kind == "session_destroyed"
                     && let Some(session) = payload["session_id"].as_str()
                 {
-                    let ids: Vec<String> = {
+                    let (ids, tabs): (Vec<String>, Vec<String>) = {
                         let mut st = self.lock();
                         st.sessions.remove(session);
-                        st.reg.entries.iter().filter(|e| e.session_id == session && e.exited_at.is_none()).map(|e| e.id.clone()).collect()
+                        st.server_sessions.remove(session);
+                        st.makers.retain(|(s, _), _| s != session);
+                        st.made.retain(|(s, _), _| s != session);
+                        st.new_windows.retain(|(s, _), _| s != session);
+                        // (The tabs agents made in it went with it.)
+                        let tabs = st.reg.tabs.iter().filter(|t| t.session_id == session).map(|t| t.id.clone()).collect();
+                        st.reg.tabs.retain(|t| t.session_id != session);
+                        (st.reg.entries.iter().filter(|e| e.session_id == session && e.exited_at.is_none()).map(|e| e.id.clone()).collect(), tabs)
                     };
+                    if !tabs.is_empty() {
+                        for id in tabs {
+                            self.said(Frame::Gone { id });
+                        }
+                        self.saved();
+                    }
                     for id in ids {
                         self.exit(&id, None);
                     }
+                    // (With its last session gone, nothing is left to wait for.)
+                    self.idle.notify_one();
                 }
             }
             Event::Closed(_) => {}
+        }
+    }
+
+    // ---- The tabs agents make themselves ----
+
+    /// [`Self::place_made`], off the thread that takes the server's
+    /// events.
+    fn place_made_soon(self: &Arc<Self>, session: &str) {
+        let (service, session) = (self.clone(), session.to_owned());
+        tokio::spawn(async move { service.place_made(&session).await });
+    }
+
+    /// Places the tabs of `session` whose makers are known under the
+    /// tabs they were made from (`maker`): each pane a `rex` command made
+    /// (`made`) that the session now shows in a tab the server made a
+    /// moment ago (`new_windows`; a pane made in an older tab is a split
+    /// of that tab, and no tab of its own). One with no parent to be
+    /// found stays where the server put it, at the top level.
+    async fn place_made(self: &Arc<Self>, session: &str) {
+        if self.seen(session).await.is_err() {
+            return;
+        }
+        let ready: Vec<(String, String, String, Arc<Maker>)> = {
+            let mut st = self.lock();
+            if st.frozen {
+                return;
+            }
+            let Some(sess) = st.sessions.get(session) else { return };
+            let ready: Vec<_> = st
+                .made
+                .iter()
+                .filter(|((of, _), _)| of == session)
+                .filter_map(|((_, block), (_, maker))| {
+                    let window = sess.blocks.get(block)?;
+                    let (_, label) = st.new_windows.get(&(session.to_owned(), window.clone()))?;
+                    Some((block.clone(), window.clone(), label.clone(), maker.clone()))
+                })
+                .collect();
+            for (block, window, ..) in &ready {
+                st.made.remove(&(session.to_owned(), block.clone()));
+                st.new_windows.remove(&(session.to_owned(), window.clone()));
+            }
+            ready
+        };
+        for (block, window, label, maker) in ready {
+            // (The service's own child's tab, or one placed already.)
+            if self.lock().reg.is_placed(HOST, session, &window) {
+                continue;
+            }
+            let Some((parent_window, parent_block, why)) = self.parent_of_maker(session, &maker).await else {
+                logged!("olo agents: a tab made in {session} ({window}) stays at the top level: no agent's here made it (pid {})", maker.chain[0].pid);
+                continue;
+            };
+            if parent_window == window {
+                continue;
+            }
+            let title = match label.trim() {
+                "" => self
+                    .rex
+                    .terminal(session, &block, "process", json!({}))
+                    .await
+                    .ok()
+                    .and_then(|p| p["foreground"]["name"].as_str().or_else(|| p["child"]["name"].as_str()).map(str::to_owned))
+                    .unwrap_or_default(),
+                label => label.to_owned(),
+            };
+            let mut tab = NativeSubagent {
+                id: String::new(),
+                name: None,
+                host_key: HOST.to_owned(),
+                session_id: session.to_owned(),
+                window_id: window.clone(),
+                block_id: block,
+                parent_window_id: parent_window.clone(),
+                parent_block_id: parent_block,
+                cli: olo_rex_link::agents::AgentCli::Command,
+                model: String::new(),
+                effort: String::new(),
+                title,
+                role: None,
+                cwd: None,
+                resume_id: None,
+                cli_session_id: None,
+                transcript_path: None,
+                // (What its maker could ask of the desktop from a tab it
+                // made was never the service's to narrow: as it was.)
+                desktop_policy: olo_rex_link::agents::DesktopPolicy::Inherit,
+                stream_mode: false,
+                started_at: now_unix_ms() as i64,
+                exited_at: None,
+                exit_code: None,
+                last_pid: None,
+                created_rev: 0,
+                seen_live: true,
+                exited_by_sync: false,
+                session_confidence: None,
+                add_dirs: Vec::new(),
+                command: Vec::new(),
+                minds: None,
+                minded_by: None,
+                shared_minder: false,
+                tab: true,
+            };
+            // Placed where the session, as the server has it now, still
+            // has both tabs: read again where something was said to
+            // change while its parent was looked for (it may have closed).
+            let mut placed = false;
+            for _ in 0..3 {
+                if self.seen(session).await.is_err() {
+                    break;
+                }
+                let mut st = self.lock();
+                if st.frozen {
+                    return;
+                }
+                let Some(sess) = st.sessions.get(session) else { break };
+                if !sess.fresh {
+                    continue;
+                }
+                if sess.windows.contains(&window) && sess.windows.contains(&parent_window) {
+                    tab.id = loop {
+                        let id = olo_rex_link::agents::new_tab_id();
+                        if !st.reg.tabs.iter().any(|t| t.id == id) {
+                            break id;
+                        }
+                    };
+                    placed = st.reg.place_tab(tab.clone());
+                }
+                break;
+            }
+            if placed {
+                self.saved();
+                self.tell_tab(&tab.id);
+                logged!("olo agents: a tab made in {session} ({window}) is under {parent_window}: {why}");
+            }
+        }
+    }
+
+    /// The tab a maker's tab goes under (its window and the pane it was
+    /// made from, and why, for the log), by who the maker is (`maker`):
+    /// the child of this service whose program is of its family; else
+    /// the pane its `REX_BLOCK` names, where that pane's own program is
+    /// of its family and either an agent is too (between the two) or the
+    /// pane's tab has a place under another itself; else the Codex child
+    /// whose conversation its `CODEX_THREAD_ID` names. None for anybody
+    /// else's (a person's own shell: the tab is theirs, at the top
+    /// level).
+    async fn parent_of_maker(self: &Arc<Self>, session: &str, maker: &Arc<Maker>) -> Option<(String, Option<String>, &'static str)> {
+        {
+            let st = self.lock();
+            for kin in &maker.chain {
+                if let Some(e) = st.reg.entries.iter().rev().find(|e| e.exited_at.is_none() && st.live.get(&e.id).is_some_and(|l| l.pid == Some(kin.pid))) {
+                    // (A child of another session's: no tab of this one's is under it.)
+                    return (e.session_id == session).then(|| (e.window_id.clone(), Some(e.block_id.clone()), "a child's command made it"));
+                }
+            }
+        }
+        if let Some(named) = maker.block.as_deref() {
+            let at = {
+                let st = self.lock();
+                st.sessions.get(session).and_then(|sess| {
+                    let bare = named.trim_start_matches("block:");
+                    [named.to_owned(), format!("block:{bare}"), bare.to_owned()].into_iter().find_map(|block| sess.blocks.get(&block).map(|window| (block, window.clone())))
+                })
+            };
+            if let Some((block, window)) = at
+                && let Ok(p) = self.rex.terminal(session, &block, "process", json!({})).await
+                && let Some(pid) = p["child"]["pid"].as_i64().and_then(|pid| i32::try_from(pid).ok())
+                && maker.has(pid)
+            {
+                if self.lock().reg.is_placed(HOST, session, &window) {
+                    return Some((window, Some(block), "made from a tab that has a place itself"));
+                }
+                let family = maker.clone();
+                return tokio::task::spawn_blocking(move || family.agent_within(pid)).await.unwrap_or(false).then_some((window, Some(block), "an agent's command made it, from its pane"));
+            }
+        }
+        let thread = maker.codex_thread.as_deref()?;
+        let st = self.lock();
+        st.reg
+            .entries
+            .iter()
+            .rev()
+            .find(|e| e.exited_at.is_none() && e.session_id == session && e.cli == olo_rex_link::agents::AgentCli::Codex && e.effective_session_id() == Some(thread))
+            .map(|e| (e.window_id.clone(), Some(e.block_id.clone()), "a Codex child's command made it"))
+    }
+
+    /// The tabs agents made, as the service before this one wrote them
+    /// down: those the server still has stay where they were placed; one
+    /// whose session is gone, or whose tab its session no longer has, is
+    /// let go of (a session that can't be read keeps its own: gone is
+    /// said only of what a reading shows gone).
+    async fn tabs_kept(self: &Arc<Self>) {
+        let of: HashSet<String> = self.lock().reg.tabs.iter().map(|t| t.session_id.clone()).collect();
+        if of.is_empty() {
+            return;
+        }
+        let Ok(live) = self.session_ids().await else { return };
+        for session in of {
+            if live.contains(&session) {
+                let _ = self.refresh(&session).await;
+            } else if self.session_certainly_gone(&session).await {
+                let mut st = self.lock();
+                st.reg.tabs.retain(|t| t.session_id != session);
+                drop(st);
+                self.saved();
+            }
         }
     }
 
@@ -5876,7 +6273,20 @@ impl Service {
     /// `frame` as a follower of `scope` is told it ([`FollowScope`]): a
     /// snapshot of what it may see; an agent of its own; a record gone of
     /// one it was shown; nothing else. `shown`: what it has been shown.
-    fn scoped_frame(&self, frame: Frame, scope: &FollowScope, shown: &mut HashSet<String>) -> Option<Frame> {
+    ///
+    /// `tabs`: whether it is told the tabs agents made themselves
+    /// (`SubagentRegistry::tabs`), each a place in the tree: only a
+    /// follower of everything that said it knows one from a child
+    /// (`wire::CAP_TABS`). No agent's follower is told one as a child of
+    /// its own; and a desktop of before would take one for a child, and
+    /// ask its record what its pane may do of the desktop.
+    fn scoped_frame(&self, frame: Frame, scope: &FollowScope, tabs: bool, shown: &mut HashSet<String>) -> Option<Frame> {
+        let tabs = tabs && *scope == FollowScope::Host;
+        let frame = match frame {
+            Frame::Agent { agent } if agent.entry.tab && !tabs => return None,
+            Frame::Snapshot { proto, cursor, agents } if !tabs => Frame::Snapshot { proto, cursor, agents: agents.into_iter().filter(|a| !a.entry.tab).collect() },
+            frame => frame,
+        };
         if *scope == FollowScope::Host {
             return Some(frame);
         }
@@ -5933,6 +6343,8 @@ impl Service {
                 };
                 AgentView { entry: entry.clone(), state, summary }
             })
+            // (The tabs agents made, each under its parent: `tell_tab`.)
+            .chain(st.reg.tabs.iter().map(|tab| AgentView { entry: tab.clone(), state: SubagentLiveState::Working, summary: None }))
             .collect();
         Frame::Snapshot { proto: PROTO, cursor, agents }
     }
@@ -6258,7 +6670,10 @@ impl Service {
             let mut told = req.caps.iter().any(|c| c == olo_rex_link::agents::wire::CAP_ESCALATION).then(|| self.told.subscribe());
             let mut last_told = self.lock().log.latest_seq();
             let mut shown: HashSet<String> = HashSet::new();
-            let Some(first) = self.scoped_frame(self.snapshot(), &scope, &mut shown) else { return };
+            // (The tabs agents made, for a follower that knows one from a
+            // child: `wire::CAP_TABS`.)
+            let tabs = req.caps.iter().any(|c| c == olo_rex_link::agents::wire::CAP_TABS);
+            let Some(first) = self.scoped_frame(self.snapshot(), &scope, tabs, &mut shown) else { return };
             if write.write_all((serde_json::to_string(&first).unwrap_or_default() + "\n").as_bytes()).await.is_err() {
                 return;
             }
@@ -6298,7 +6713,7 @@ impl Service {
                         if !self.scope_stands(&scope).await {
                             return;
                         }
-                        let Some(frame) = self.scoped_frame(frame, &scope, &mut shown) else { continue };
+                        let Some(frame) = self.scoped_frame(frame, &scope, tabs, &mut shown) else { continue };
                         if write.write_all((serde_json::to_string(&frame).unwrap_or_default() + "\n").as_bytes()).await.is_err() {
                             return;
                         }
@@ -6993,6 +7408,10 @@ pub async fn serve(server: PathBuf, paths: Paths, signals: Option<std::os::fd::O
             retiring: false,
             frozen: false,
             idle_since: None,
+            server_sessions: HashSet::new(),
+            makers: HashMap::new(),
+            made: HashMap::new(),
+            new_windows: HashMap::new(),
             let_go: HashMap::new(),
             closing_minders: HashSet::new(),
             unhealthy_minders: HashSet::new(),
@@ -7044,6 +7463,13 @@ pub async fn serve(server: PathBuf, paths: Paths, signals: Option<std::os::fd::O
         let _ = writer.await;
         return ServeExit::exit(69);
     }
+
+    // (The server's sessions, from the start: it says each one made or
+    // gone after this.) And the tabs agents made, where they stood.
+    if let Ok(sessions) = service.session_ids().await {
+        service.lock().server_sessions.extend(sessions);
+    }
+    service.tabs_kept().await;
 
     let (ended_tx, mut ended) = mpsc::unbounded_channel::<&'static str>();
     let events_task = {
@@ -7099,7 +7525,12 @@ pub async fn serve(server: PathBuf, paths: Paths, signals: Option<std::os::fd::O
             loop {
                 let since = {
                     let mut st = service.lock();
-                    let busy = st.clients > 0 || st.reg.entries.iter().any(|e| e.exited_at.is_none());
+                    // (While the server has a session, an agent in it may
+                    // make a tab, and whose it is can only be read as it
+                    // is made, `maker`: gone ten minutes after its last
+                    // child, the service wasn't there to read it, and the
+                    // tab stood at the top level.)
+                    let busy = st.clients > 0 || st.reg.entries.iter().any(|e| e.exited_at.is_none()) || !st.server_sessions.is_empty();
                     if busy {
                         st.idle_since = None;
                     } else if st.idle_since.is_none() {
@@ -7924,6 +8355,7 @@ mod box_tests {
             minds: None,
             minded_by: None,
             shared_minder: false,
+            tab: false,
         }
     }
 
@@ -8015,6 +8447,10 @@ mod box_tests {
                 retiring: false,
                 frozen: false,
                 idle_since: None,
+                server_sessions: HashSet::new(),
+                makers: HashMap::new(),
+                made: HashMap::new(),
+                new_windows: HashMap::new(),
                 let_go: HashMap::new(),
                 closing_minders: HashSet::new(),
                 unhealthy_minders: HashSet::new(),
@@ -10358,6 +10794,156 @@ mod box_tests {
             wrong.push(format!("an exited child's following went on: {n:?} {after}"));
         }
         assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// Ben, 2026-12-02: "often when an agent in rex launches a shell or
+    /// another subagent it seems like sometimes it forgets to put it under
+    /// itself and so i end up with a tab for it at the top level".
+    ///
+    /// A tab a child's command makes with `rex` (the server's words of
+    /// it: who connected, read as it did; the pane it made; the tab) is
+    /// placed under the child's tab, and a desktop that asked for tabs is
+    /// told it (one of before isn't: it would take it for a child). A
+    /// helper started from inside that tab stands under it, and under the
+    /// child when the tab closes: never at the top level. And whose a tab
+    /// is where no child's process made it: the pane its maker's
+    /// environment names, where an agent ran the maker from that pane;
+    /// nobody's for a person's own shell there; nobody's by a pane the
+    /// maker doesn't run in (a server's for many windows, Codex's), and
+    /// then its Codex child's where its conversation says whose.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_tab_an_agents_command_makes_is_placed_under_it() {
+        use super::super::maker::{Kin, Ran};
+        use std::sync::atomic::Ordering::SeqCst;
+        // (The session's tabs as `session.view` has them, and the pane's
+        // own program as the server says it.)
+        let windows: Arc<std::sync::Mutex<Vec<&'static str>>> = Arc::new(std::sync::Mutex::new(vec!["lead", "sa-ours"]));
+        let pane_pid = Arc::new(std::sync::atomic::AtomicI32::new(0));
+        let (shown, pid) = (windows.clone(), pane_pid.clone());
+        let mock = spawn_mock_service(
+            "tab-made",
+            Arc::new(move |_idx, method, _payload| {
+                let (method, shown, pid) = (method.to_owned(), shown.lock().unwrap().clone(), pid.load(SeqCst));
+                Box::pin(async move {
+                    match method.as_str() {
+                        "session.view" => {
+                            let windows: Vec<Value> = shown.iter().map(|w| json!({ "window_id": format!("win-{w}"), "layers": [{ "blocks": [{ "block_id": format!("blk-{w}") }] }] })).collect();
+                            Ok(json!({ "session_id": "sess-1", "active_window_id": "win-lead", "windows": windows }))
+                        }
+                        "com.superlogical.terminal.process" => Ok(json!({ "child": { "pid": pid, "name": "sh" } })),
+                        _ => Ok(json!({ "modes": [] })),
+                    }
+                })
+            }),
+        )
+        .await;
+        {
+            let mut st = mock.service.lock();
+            st.sessions.insert(
+                "sess-1".into(),
+                Sess {
+                    windows: HashSet::from(["win-lead".into(), "win-sa-ours".into()]),
+                    blocks: HashMap::from([("blk-lead".into(), "win-lead".into()), ("blk-sa-ours".into(), "win-sa-ours".into())]),
+                    active: Some("win-lead".into()),
+                    fresh: false,
+                    attached: true,
+                },
+            );
+            let ours = test_entry("sa-ours", "ours");
+            let mut live = Live::new();
+            live.pid = Some(2_000_000_001);
+            st.live.insert(ours.id.clone(), live);
+            st.reg.entries.push(ours);
+        }
+        let open = |caps: Vec<String>| {
+            let service = mock.service.clone();
+            async move {
+                use tokio::io::AsyncWriteExt as _;
+                let (ours, theirs) = tokio::net::UnixStream::pair().unwrap();
+                tokio::spawn(service.serve_one(theirs));
+                let (read, mut write) = ours.into_split();
+                let req = Request { op: "follow".into(), caps, ..Default::default() };
+                write.write_all(format!("{}\n", serde_json::to_string(&req).unwrap()).as_bytes()).await.unwrap();
+                (tokio::io::BufReader::new(read), write)
+            }
+        };
+        async fn frame(r: &mut tokio::io::BufReader<tokio::net::unix::OwnedReadHalf>) -> Option<Frame> {
+            use tokio::io::AsyncBufReadExt as _;
+            let mut l = String::new();
+            tokio::time::timeout(Duration::from_secs(5), r.read_line(&mut l)).await.ok()?.ok()?;
+            serde_json::from_str(l.trim()).ok()
+        }
+        let (mut desktop, _w1) = open(vec![olo_rex_link::agents::wire::CAP_TABS.to_owned()]).await;
+        let (mut before, _w2) = open(Vec::new()).await;
+        assert!(matches!(frame(&mut desktop).await, Some(Frame::Snapshot { agents, .. }) if agents.len() == 1));
+        assert!(matches!(frame(&mut before).await, Some(Frame::Snapshot { .. })));
+
+        // A command of the child's (the child's program is of its family)
+        // runs `rex run`: the server says who connected, the pane it made,
+        // then the tab.
+        let said = |kind: &str, payload: Value| Event::Session { session: "sess-1".into(), kind: kind.into(), payload };
+        let maker = Maker { chain: vec![Kin { pid: 2_000_000_002, began: 1 }, Kin { pid: 2_000_000_001, began: 1 }], block: None, codex_thread: None };
+        mock.service.on_event(Event::Made { session: "sess-1".into(), client: "client:9".into(), maker }).await;
+        mock.service.on_event(said("block_owner_changed", json!({ "block_id": "blk-made", "owner": "client:9", "reason": "create" }))).await;
+        windows.lock().unwrap().push("made");
+        mock.service.on_event(said("window_created", json!({ "window_id": "win-made", "label": "b8-verify" }))).await;
+        mock.service.on_event(said("client_disconnected", json!({ "client_id": "client:9" }))).await;
+        let Some(Frame::Agent { agent: tab }) = frame(&mut desktop).await else { panic!("the desktop is told the tab") };
+        assert!(tab.entry.tab && tab.entry.id.starts_with("tab-"), "{:?}", tab.entry);
+        assert_eq!(
+            (tab.entry.window_id.as_str(), tab.entry.block_id.as_str(), tab.entry.parent_window_id.as_str(), tab.entry.parent_block_id.as_deref(), tab.entry.title.as_str()),
+            ("win-made", "blk-made", "win-sa-ours", Some("blk-sa-ours"), "b8-verify")
+        );
+        // (A place in the tree, and no child: nothing an agent lists, watches or stops.)
+        assert!(mock.service.lock().reg.entries.iter().all(|e| e.window_id != "win-made"));
+
+        // A helper started from inside that tab (`olo agent start` there:
+        // its parent is the tab it was asked from). Then the tab closes.
+        {
+            let mut st = mock.service.lock();
+            let mut helper = test_entry("sa-helper", "helper");
+            helper.parent_window_id = "win-made".into();
+            helper.parent_block_id = Some("blk-made".into());
+            st.live.insert(helper.id.clone(), Live::new());
+            st.reg.entries.push(helper);
+        }
+        windows.lock().unwrap().retain(|w| *w != "made");
+        mock.service.on_event(said("window_closed", json!({ "window_id": "win-made" }))).await;
+        let Some(Frame::Agent { agent: moved }) = frame(&mut desktop).await else { panic!("the desktop is told where the helper stands") };
+        assert_eq!((moved.entry.id.as_str(), moved.entry.parent_window_id.as_str(), moved.entry.parent_block_id.as_deref()), ("sa-helper", "win-sa-ours", Some("blk-sa-ours")), "under the child");
+        assert!(matches!(frame(&mut desktop).await, Some(Frame::Gone { id }) if id == tab.entry.id));
+        assert!(mock.service.lock().reg.tabs.is_empty());
+        // A desktop of before: the helper's move, and never the tab.
+        let Some(Frame::Agent { agent: first }) = frame(&mut before).await else { panic!("a desktop of before is told the helper's move") };
+        assert_eq!((first.entry.id.as_str(), first.entry.tab), ("sa-helper", false));
+
+        // Whose a tab is where no child's process made it. An agent's
+        // command, run from the agent's pane (the pane's own program is
+        // of its family, and an agent's):
+        let from = |ran: &Ran| Arc::new(ran.maker());
+        let whose = |maker: Arc<Maker>| {
+            let service = mock.service.clone();
+            async move { service.parent_of_maker("sess-1", &maker).await.map(|(window, block, _)| (window, block)) }
+        };
+        let agent = Ran::new(true, &[("REX_BLOCK", "blk-lead")]);
+        pane_pid.store(agent.shell.id() as i32, SeqCst);
+        assert_eq!(whose(from(&agent)).await, Some(("win-lead".to_owned(), Some("blk-lead".to_owned()))));
+        // A person's own shell in that pane: the tab is theirs.
+        let shell = Ran::new(false, &[("REX_BLOCK", "blk-lead")]);
+        pane_pid.store(shell.shell.id() as i32, SeqCst);
+        assert_eq!(whose(from(&shell)).await, None);
+        // A pane the maker doesn't run in (the pane's program is none of its family): nobody's by that…
+        let codex = Ran::new(true, &[("REX_BLOCK", "blk-lead"), ("CODEX_THREAD_ID", "thread-7")]);
+        pane_pid.store(shell.shell.id() as i32, SeqCst);
+        assert_eq!(whose(from(&codex)).await, None);
+        // …and its Codex child's, where the maker's conversation is that child's.
+        {
+            let mut st = mock.service.lock();
+            let ours = st.reg.entries.iter_mut().find(|e| e.id == "sa-ours").unwrap();
+            ours.cli = olo_rex_link::agents::AgentCli::Codex;
+            ours.cli_session_id = Some("thread-7".into());
+        }
+        assert_eq!(whose(from(&codex)).await, Some(("win-sa-ours".to_owned(), Some("blk-sa-ours".to_owned()))));
     }
 
     /// A follower that asks for escalations is told only its own

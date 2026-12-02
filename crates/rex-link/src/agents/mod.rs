@@ -25,7 +25,7 @@ pub mod state;
 pub mod wire;
 
 pub use events::{SubagentEvent, SubagentEventLog};
-pub use model::{AgentCli, BoxSeq, DesktopPolicy, NativeSubagent, OpenBox, SubagentRegistry, TreeRow, new_subagent_id, now_unix_ms, screen_target_name, to_unix_ms};
+pub use model::{AgentCli, BoxSeq, DesktopPolicy, NativeSubagent, OpenBox, SubagentRegistry, TreeRow, new_subagent_id, new_tab_id, now_unix_ms, screen_target_name, to_unix_ms};
 pub use spec::{Answer, ApproveSpec, Pressed, SendPayload, StartSpec, WatchSpec, ctrl_byte, is_minder_chooser_key, parse_send_payload, pressed_key, sanitize_paste_text, special_key, start_usage};
 pub use state::{Activity, ScreenClassification, SubagentLiveState, approval_to_json, classify_screen_rich, effective_state, question_of_tools, summary_json};
 
@@ -753,6 +753,7 @@ mod tests {
             minds: None,
             minded_by: None,
             shared_minder: false,
+            tab: false,
         };
         let mut kept = SubagentRegistry::default();
         for (id, cli, sid, how) in [
@@ -835,6 +836,7 @@ mod tests {
             minds: None,
             minded_by: None,
             shared_minder: false,
+            tab: false,
         };
         reg.register(mk("sa-1", "builder-a", "w2", "w1", "11111111-2222-3333-4444-555555555555"));
         let live: HashSet<String> = ["w1", "w2"].into_iter().map(str::to_owned).collect();
@@ -863,6 +865,102 @@ mod tests {
         let (healed, _) = reg.sync_live_windows("local", "s1", &live, 12);
         assert!(healed);
         assert!(reg.by_window("local", "s1", "w2").is_some());
+    }
+
+    /// Ben, 2026-12-02: "it forgets to put it under itself and so i end
+    /// up with a tab for it at the top level". A tab an agent made itself
+    /// has a place under the tab it was made from, and is drawn there
+    /// with what is under it; a window that has a place already, one
+    /// under itself and a ring are refused; when it closes, what stood
+    /// under it stands under its parent, never at the top level for want
+    /// of it; when the child it was made from ends, it goes under that
+    /// child's parent as the child's own children do; one whose window a
+    /// reading of the session no longer has is let go of, but not in its
+    /// first seconds (a reading asked before it was made). And none of it
+    /// is among the children, by which what an agent may reach is told.
+    #[test]
+    fn a_tab_an_agent_made_stands_under_it_and_what_is_under_it_moves_up_when_it_closes() {
+        let mk = |id: &str, wid: &str, pwid: &str, tab: bool| NativeSubagent {
+            id: id.into(),
+            name: None,
+            host_key: "local".into(),
+            session_id: "s1".into(),
+            window_id: wid.into(),
+            block_id: format!("b-{wid}"),
+            parent_window_id: pwid.into(),
+            parent_block_id: Some(format!("b-{pwid}")),
+            cli: if tab { AgentCli::Command } else { AgentCli::Claude },
+            model: String::new(),
+            effort: String::new(),
+            title: id.into(),
+            role: None,
+            cwd: None,
+            resume_id: None,
+            cli_session_id: None,
+            transcript_path: None,
+            desktop_policy: DesktopPolicy::Inherit,
+            stream_mode: false,
+            started_at: now_unix_ms() as i64,
+            exited_at: None,
+            exit_code: None,
+            last_pid: None,
+            created_rev: 0,
+            seen_live: true,
+            exited_by_sync: false,
+            session_confidence: None,
+            add_dirs: Vec::new(),
+            command: Vec::new(),
+            minds: None,
+            minded_by: None,
+            shared_minder: false,
+            tab,
+        };
+        let mut reg = SubagentRegistry::default();
+        // The lead's tab w1; its child in w2; the tab the child made, w3;
+        // in it a helper started through `olo agent` (w4) and a tab made
+        // from it (w5).
+        reg.register(mk("child", "w2", "w1", false));
+        assert!(reg.place_tab(mk("tab-made", "w3", "w2", false)), "placed, and a tab whatever it said of itself");
+        reg.register(mk("helper", "w4", "w3", false));
+        assert!(reg.place_tab(mk("tab-inner", "w5", "w3", true)));
+        assert!(reg.tabs.iter().all(|t| t.tab) && reg.entries.iter().all(|e| !e.tab));
+        assert!(!reg.place_tab(mk("tab-again", "w3", "w1", true)), "it has a place");
+        assert!(!reg.place_tab(mk("tab-child", "w2", "w1", true)), "a child's tab is the child's");
+        assert!(!reg.place_tab(mk("tab-self", "w9", "w9", true)));
+        assert!(!reg.place_tab(mk("tab-ring", "w1", "w5", true)), "its parent stands under it");
+        assert_eq!(reg.placed_below("local", "s1", "w2").iter().map(|e| e.id.as_str()).collect::<Vec<_>>(), ["tab-inner", "helper", "tab-made"], "the deepest first");
+        // (What an agent may reach is by its children alone: as before.)
+        assert!(!reg.is_strict_descendant("local", "s1", "w2", "w4"));
+        assert!(reg.resolve_target("local", Some("s1"), "tab-made").is_none() && reg.resolve_target("local", Some("s1"), "w3").is_none());
+
+        // As a desktop draws it: told each as a record, it keeps the tabs among the children.
+        let live: HashSet<String> = ["w1", "w2", "w3", "w4", "w5"].into_iter().map(str::to_owned).collect();
+        let mut drawn = SubagentRegistry { entries: reg.entries.iter().chain(&reg.tabs).cloned().collect(), ..Default::default() };
+        let rows = |r: &SubagentRegistry| r.descendants_tree("local", "s1", "w1", &live).iter().map(|row| (row.entry.id.clone(), row.depth)).collect::<Vec<_>>();
+        assert_eq!(rows(&drawn), [("child".to_owned(), 1), ("tab-made".to_owned(), 2), ("helper".to_owned(), 3), ("tab-inner".to_owned(), 3)]);
+        assert!(drawn.is_child_window("local", "s1", "w3", &live));
+
+        // A reading without w5, a moment after it was placed, then later.
+        let without: HashSet<String> = ["w1", "w2", "w3", "w4"].into_iter().map(str::to_owned).collect();
+        let now = now_unix_ms() as i64;
+        assert!(reg.clone().close_tabs_gone("local", "s1", &without, now + 1_000).0.is_empty(), "placed a second ago");
+        let mut later = reg.clone();
+        assert_eq!(later.close_tabs_gone("local", "s1", &without, now + 6_000).0.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(), ["tab-inner"]);
+
+        // The made tab closes: what stood under it stands under the child.
+        let (gone, children, tabs) = reg.close_tab("local", "s1", "w3").expect("a tab");
+        assert_eq!((gone.id.as_str(), children, tabs), ("tab-made", vec!["helper".to_owned()], vec!["tab-inner".to_owned()]));
+        assert_eq!(reg.by_window("local", "s1", "w4").unwrap().parent_window_id, "w2");
+        assert_eq!((reg.tabs.len(), reg.tabs[0].parent_window_id.as_str(), reg.tabs[0].parent_block_id.as_deref()), (1, "w2", Some("b-w2")));
+        drawn.entries = reg.entries.iter().chain(&reg.tabs).cloned().collect();
+        assert_eq!(rows(&drawn), [("child".to_owned(), 1), ("helper".to_owned(), 2), ("tab-inner".to_owned(), 2)]);
+        // The child ends: its helper and the tab go under the lead's tab.
+        assert!(reg.mark_exited("local", "s1", "w2"));
+        assert_eq!((reg.by_window("local", "s1", "w4").unwrap().parent_window_id.as_str(), reg.tabs[0].parent_window_id.as_str()), ("w1", "w1"));
+        // Written and read again, with the registry.
+        let back: SubagentRegistry = serde_json::from_str(&serde_json::to_string(&reg).unwrap()).unwrap();
+        assert_eq!(back.tabs, reg.tabs);
+        assert!(!serde_json::to_string(&SubagentRegistry::default()).unwrap().contains("tabs"), "none: as a registry of before is written");
     }
 
     #[test]

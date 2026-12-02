@@ -72,6 +72,10 @@ pub enum Event {
     Session { session: String, kind: String, payload: Value },
     /// Of the server: `session_created`, `session_destroyed`, …
     Server { kind: String, payload: Value },
+    /// A program of this host connected to a session as client `client`
+    /// (a `rex` command): who it is, read as it did (`maker`). Sent
+    /// before the `client_connected` it was read at.
+    Made { session: String, client: String, maker: super::maker::Maker },
     /// The connection ended.
     Closed(String),
 }
@@ -359,7 +363,19 @@ async fn run(mut ws: WebSocketStream<UnixStream>, mut rx: mpsc::UnboundedReceive
                             let event = if kind == "session_event" {
                                 let session = payload["session_id"].as_str().unwrap_or_default().to_owned();
                                 let mut of = payload["event"].take();
-                                Event::Session { session, kind: of["type"].as_str().unwrap_or_default().to_owned(), payload: of["payload"].take() }
+                                let (kind, payload) = (of["type"].as_str().unwrap_or_default().to_owned(), of["payload"].take());
+                                // (Who connects, read here and now: a `rex`
+                                // command that makes a tab is gone a few
+                                // milliseconds on, and whose the tab is with
+                                // it. `maker`.)
+                                if kind == "client_connected"
+                                    && let Some((client, pid)) = super::maker::connected(&payload)
+                                    && let Some(maker) = super::maker::Maker::read(pid)
+                                    && events.send(Event::Made { session: session.clone(), client: client.to_owned(), maker }).is_err()
+                                {
+                                    break "nobody listens here".to_owned();
+                                }
+                                Event::Session { session, kind, payload }
                             } else {
                                 Event::Server { kind, payload }
                             };

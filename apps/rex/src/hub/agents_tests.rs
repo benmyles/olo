@@ -335,6 +335,7 @@ fn a_minders_agents_are_found_by_who_minds_them() {
         minds: None,
         minded_by: minded_by.map(str::to_owned),
         shared_minder: false,
+        tab: false,
     };
     let mut gone = agent("gone", Some("m1"), "s");
     gone.exited_at = Some(2);

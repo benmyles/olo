@@ -313,6 +313,14 @@ pub struct NativeSubagent {
     /// `role: "minder"` confers no minder authority.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub shared_minder: bool,
+    /// True for a tab the agent in its parent tab made itself (with
+    /// `rex run`, `rex window new`: not started through `olo agent`),
+    /// which the service placed under that tab by who made it
+    /// ([`SubagentRegistry::tabs`]). A place in the tree and nothing
+    /// more: the service doesn't run, watch or answer it, and it is in no
+    /// agent's `list`, `watch` or `stop`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub tab: bool,
 }
 
 impl NativeSubagent {
@@ -336,6 +344,8 @@ impl NativeSubagent {
             n.to_owned()
         } else if let Some(role) = self.role.as_deref().filter(|r| !r.trim().is_empty()) {
             role.to_owned()
+        } else if self.tab {
+            "Tab".to_owned()
         } else {
             format!("{} ({})", self.cli.display_name(), self.id)
         }
@@ -346,6 +356,10 @@ impl NativeSubagent {
     /// command of the asker's own is "command" and what it runs
     /// ("command · tail -f build.log": it has neither).
     pub fn what(&self) -> String {
+        if self.tab {
+            // (A tab its agent made: what runs in it is its pane's to say.)
+            return "tab".to_owned();
+        }
         if self.cli.is_agent() {
             format!("{} · {} · {}", self.cli.chrome_name(), self.model, self.effort)
         } else if self.command.is_empty() {
@@ -390,6 +404,16 @@ pub struct SubagentRegistry {
     /// across a replacement was told "unanswered": BUG-49).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub turns: BTreeMap<String, u64>,
+    /// Tabs an agent made itself, placed under the tab it made them from
+    /// ([`NativeSubagent::tab`]): the live ones only, each a record with
+    /// its window, its parent's, and the tab's label as its title. Kept
+    /// apart from `entries`, so nothing that lists, watches, answers or
+    /// stops children meets one: they are told to those who draw the
+    /// tree (the desktop), and what is under one moves to its parent
+    /// when it closes ([`Self::close_tab`]). In the service's file only:
+    /// a desktop keeps them among its `entries`, as it was told them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tabs: Vec<NativeSubagent>,
 }
 
 /// A child's approval boxes as the service numbered them
@@ -612,6 +636,13 @@ impl SubagentRegistry {
                     }
                 }
             }
+            // (The tabs it made go under its parent with them.)
+            for t in &mut self.tabs {
+                if t.host_key == host_key && t.session_id == session_id && t.parent_window_id == window_id {
+                    t.parent_window_id = grandparent.clone();
+                    changed = true;
+                }
+            }
         }
         self.trim_old_exited();
         changed
@@ -809,6 +840,118 @@ impl SubagentRegistry {
     /// True when `host_key` (optionally scoped to `session_id`) has ANY live restricted child (`desktop_policy != Inherit`).
     pub fn has_restricted_children(&self, host_key: &str, session_id: Option<&str>) -> bool {
         self.entries.iter().any(|e| e.host_key == host_key && session_id.is_none_or(|s| e.session_id == s) && e.exited_at.is_none() && !matches!(e.desktop_policy, DesktopPolicy::Inherit))
+    }
+
+    /// The tab an agent made itself that is `window_id` ([`Self::tabs`]).
+    pub fn tab_by_window(&self, host_key: &str, session_id: &str, window_id: &str) -> Option<&NativeSubagent> {
+        self.tabs.iter().find(|t| t.host_key == host_key && t.session_id == session_id && t.window_id == window_id)
+    }
+
+    /// Whether `window_id` has a place under another tab: a live child's
+    /// window, or a tab its agent made ([`Self::tabs`]).
+    pub fn is_placed(&self, host_key: &str, session_id: &str, window_id: &str) -> bool {
+        self.by_window(host_key, session_id, window_id).is_some() || self.tab_by_window(host_key, session_id, window_id).is_some()
+    }
+
+    /// Places a tab its agent made ([`Self::tabs`]) under
+    /// `tab.parent_window_id`. Refused (false) for a window that has a
+    /// place already, for one placed under itself, and where its parent
+    /// is under it (a ring would hide both).
+    pub fn place_tab(&mut self, tab: NativeSubagent) -> bool {
+        let (host, session) = (tab.host_key.clone(), tab.session_id.clone());
+        if tab.window_id == tab.parent_window_id || self.is_placed(&host, &session, &tab.window_id) || self.placed_under(&host, &session, &tab.window_id, &tab.parent_window_id) {
+            return false;
+        }
+        self.tabs.push(NativeSubagent { tab: true, ..tab });
+        true
+    }
+
+    /// Whether `window_id` stands under `ancestor_window_id`, through
+    /// children and the tabs agents made alike (the tree as it is drawn;
+    /// [`Self::ancestor_windows`] is the children's alone, by which what
+    /// an agent may reach is told).
+    pub fn placed_under(&self, host_key: &str, session_id: &str, ancestor_window_id: &str, window_id: &str) -> bool {
+        let mut cur = window_id.to_owned();
+        let mut seen = HashSet::new();
+        while seen.insert(cur.clone()) {
+            let parent = self.by_window(host_key, session_id, &cur).or_else(|| self.tab_by_window(host_key, session_id, &cur)).map(|e| e.parent_window_id.clone());
+            match parent {
+                Some(p) if p == ancestor_window_id => return true,
+                Some(p) => cur = p,
+                None => return false,
+            }
+        }
+        false
+    }
+
+    /// What stands under `window_id` as the tree is drawn, children and
+    /// the tabs agents made alike, the deepest first (the order to stop
+    /// them in).
+    pub fn placed_below(&self, host_key: &str, session_id: &str, window_id: &str) -> Vec<NativeSubagent> {
+        let mut out: Vec<NativeSubagent> = Vec::new();
+        let mut at = vec![window_id.to_owned()];
+        let mut seen: HashSet<String> = at.iter().cloned().collect();
+        while let Some(parent) = at.pop() {
+            let here = |e: &&NativeSubagent| e.host_key == host_key && e.session_id == session_id && e.parent_window_id == parent;
+            for e in self.entries.iter().filter(|e| e.exited_at.is_none()).filter(here).chain(self.tabs.iter().filter(here)) {
+                if seen.insert(e.window_id.clone()) {
+                    at.push(e.window_id.clone());
+                    out.push(e.clone());
+                }
+            }
+        }
+        out.reverse();
+        out
+    }
+
+    /// A tab an agent made has closed ([`Self::tabs`]): its record goes,
+    /// and what stood under it (children, and tabs made from it) stands
+    /// under its parent now, never at the top level for want of it. The
+    /// record that went, and the ids of the children and of the tabs
+    /// that moved.
+    pub fn close_tab(&mut self, host_key: &str, session_id: &str, window_id: &str) -> Option<(NativeSubagent, Vec<String>, Vec<String>)> {
+        let at = self.tabs.iter().position(|t| t.host_key == host_key && t.session_id == session_id && t.window_id == window_id)?;
+        let gone = self.tabs.remove(at);
+        let mut moved = (Vec::new(), Vec::new());
+        for e in self.entries.iter_mut().filter(|e| e.host_key == host_key && e.session_id == session_id && e.exited_at.is_none() && e.parent_window_id == window_id) {
+            e.parent_window_id = gone.parent_window_id.clone();
+            e.parent_block_id = gone.parent_block_id.clone();
+            moved.0.push(e.id.clone());
+        }
+        for t in self.tabs.iter_mut().filter(|t| t.host_key == host_key && t.session_id == session_id && t.parent_window_id == window_id) {
+            t.parent_window_id = gone.parent_window_id.clone();
+            t.parent_block_id = gone.parent_block_id.clone();
+            moved.1.push(t.id.clone());
+        }
+        Some((gone, moved.0, moved.1))
+    }
+
+    /// The tabs agents made in `session_id` whose windows are no longer
+    /// among `live_windows`, closed ([`Self::close_tab`]): a closing the
+    /// service wasn't there to hear of. Not one placed in the last five
+    /// seconds before `now_ms`: a reading of the session asked before
+    /// its tab was made may be answered after it was placed (its closing,
+    /// if it has closed, is said by the server's own word of it). The
+    /// records that went, and the ids of the children and of the tabs
+    /// that moved.
+    pub fn close_tabs_gone(&mut self, host_key: &str, session_id: &str, live_windows: &HashSet<String>, now_ms: i64) -> (Vec<NativeSubagent>, Vec<String>, Vec<String>) {
+        let gone: Vec<String> = self
+            .tabs
+            .iter()
+            .filter(|t| t.host_key == host_key && t.session_id == session_id && !live_windows.contains(&t.window_id) && now_ms.saturating_sub(to_unix_ms(t.started_at)) >= 5_000)
+            .map(|t| t.window_id.clone())
+            .collect();
+        let mut out = (Vec::new(), Vec::new(), Vec::new());
+        for window in gone {
+            if let Some((tab, children, tabs)) = self.close_tab(host_key, session_id, &window) {
+                out.0.push(tab);
+                out.1.extend(children);
+                out.2.extend(tabs);
+            }
+        }
+        // (One that moved and then went itself isn't one that moved.)
+        out.2.retain(|id| self.tabs.iter().any(|t| t.id == *id));
+        out
     }
 
     /// Returns the full ancestor chain `[parent_window_id, grandparent_window_id, ...]` for `window_id` (`M11`).
@@ -1046,6 +1189,12 @@ impl TreeRow {
 
 pub fn now_unix_ms() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
+}
+
+/// An id for a tab an agent made ([`SubagentRegistry::tabs`]): `tab-…`,
+/// never a child's (`sa-…`), so nothing that names a child names one.
+pub fn new_tab_id() -> String {
+    format!("tab-{}", new_subagent_id().trim_start_matches("sa-"))
 }
 
 /// A child's handle: `sa-` and six hex digits, of chance (the kernel's,

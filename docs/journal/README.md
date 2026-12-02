@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-02
 
+### Olo Rex Client: a tab an agent makes itself stands under it in Activity
+
+*09:27* — An agent that runs rex window new or rex run for a shell, a log or a helper got a tab at the top level, beside itself, and a helper started from inside that tab fell to the top level when the tab closed. The host's agents service now reads who made each tab as the Rex server says it (the rex command's process, the instant it connects) and places the tab under the agent whose command made it: here b8-verification under builder, and b14-display, started from inside it, under that. A tab the person makes themselves (the-persons-own) is a tab of its own as before. The row says what its pane holds (sleep), and its menu has Close Tab.
+
+![Olo Rex Client: a tab an agent makes itself stands under it in Activity](2026-12-02/092739-olo-rex-client-a-tab-an-agent-makes-itself-stand.png)
+
 ### Olo Rex Client: what is selected shows at once, and is let go
 
 *07:40* — In a pane whose program has the mouse (Claude Code, vim), every click is the program's, so nothing let go of a selection; and Select All drew nothing until the program next wrote. A click, a right click or a step of the wheel the program takes now lets go of what is selected, and Select All shows at once.

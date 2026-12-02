@@ -56,7 +56,7 @@ BTN_SIDE, BTN_EXTRA = 0x113, 0x114
 # (No agents service is started or asked: one snapshot with nobody in it.)
 MOCK_HELPER = """#!/usr/bin/python3
 import json, sys, time
-if sys.argv[1:] == ["agent", "follow"]:
+if sys.argv[1:3] == ["agent", "follow"]:
     print(json.dumps({"t": "snapshot", "proto": 1, "cursor": 0, "agents": []}), flush=True)
     while True:
         time.sleep(3600)

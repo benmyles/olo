@@ -115,7 +115,9 @@ fn parse_args(args: &[String]) -> CliArgs {
 
 fn main() {
     olo_crash::install();
-    let _ = tracing_subscriber::fmt().with_env_filter(tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info"))).try_init();
+    // (To stderr, as every Olo program logs: its own set-up wrote to
+    // stdout, which goes nowhere for a program Deskbar starts.)
+    olo_kit::log_to_stderr();
 
     let raw_args: Vec<String> = std::env::args().skip(1).collect();
     if instance::forward(APP_ID, &raw_args) {

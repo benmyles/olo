@@ -1137,6 +1137,12 @@ impl BlockRuntime {
         (fg.map(|p| p.name.clone()), fg.and_then(|p| p.path.clone()).unwrap_or_default(), args)
     }
 
+    /// The process of the pane's foreground program: its agent's, where
+    /// one runs there (whose Keep It Going's counts are: `agent::Said`).
+    pub fn agent_pid(&self) -> Option<u32> {
+        self.process.as_ref().and_then(|p| p.foreground.as_ref()).map(|p| p.pid)
+    }
+
     /// What the pane's program goes by in a title (its head, its tab's,
     /// Activity's row): a coding agent by its own name, else the program's
     /// name (the foreground one, else the shell's child). Claude Code's
@@ -3137,6 +3143,31 @@ impl HubState {
         self.subagents.entries.iter().rev().find(|e| same(e) && e.exited_at.is_none()).or_else(|| self.subagents.entries.iter().rev().find(same))
     }
 
+    /// For a tab its agent made itself (`NativeSubagent::tab`: placed
+    /// under it by the agents service, not started through it), what its
+    /// pane holds now: whether a coding agent runs there, and the word
+    /// for it beside its name (an agent's, as a child's harness is
+    /// written; else its program's name), in place of a harness its
+    /// record doesn't have. Neither for a child the service started,
+    /// which is what its record says.
+    pub(crate) fn made_tab_holds(&self, bk: &BlockKey, entry: &crate::subagents::NativeSubagent) -> (bool, Option<String>) {
+        use crate::subagents::AgentCli;
+        let Some(br) = self.blocks.get(bk).filter(|_| entry.tab) else { return (false, None) };
+        let g = br.lock().unwrap_or_else(|e| e.into_inner());
+        let (name, exe, args) = g.agent_program();
+        match name.as_deref().and_then(|n| crate::agent::which_agent(Some(n), &exe, &args, "")) {
+            Some(agent) => {
+                let cli = match agent {
+                    crate::agent::Agent::Claude => AgentCli::Claude,
+                    crate::agent::Agent::Codex => AgentCli::Codex,
+                    crate::agent::Agent::Antigravity => AgentCli::Agy,
+                };
+                (true, Some(cli.chrome_name().to_owned()))
+            }
+            None => (g.runs_agent(), g.program_title()),
+        }
+    }
+
     /// Whether `bk` belongs to a subagent currently watched by a positively
     /// identified, live minder on a host with a confirmed agents follower
     /// (`agents_told`):
@@ -4287,6 +4318,7 @@ pub mod kept_panes {
     use std::collections::{BTreeMap, HashMap, HashSet};
 
     use super::{BlockKey, HELP, Help};
+    use crate::agent::Said;
 
     /// In Olo's state folder (`$XDG_STATE_HOME/olo`, else
     /// `~/.local/state/olo`: `olo_xdg::state_dir` here, and the same by
@@ -4315,6 +4347,12 @@ pub mod kept_panes {
         /// When the pane was last there (seconds since the epoch).
         #[serde(default)]
         seen: u64,
+        /// Keep It Going's counts for its agent (`agent::Said`): how
+        /// often it has said its message, in a row and to the session,
+        /// and when last. Kept here so that a window started again goes
+        /// on from them, as it does from what the pane has on.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        said: Option<Said>,
     }
 
     /// The hosts whose file has been read since this window started
@@ -4322,6 +4360,11 @@ pub mod kept_panes {
     /// when each pane kept was last seen.
     static READ_FOR: std::sync::Mutex<Option<HashSet<String>>> = std::sync::Mutex::new(None);
     static SEEN: std::sync::Mutex<Option<HashMap<BlockKey, u64>>> = std::sync::Mutex::new(None);
+    /// Keep It Going's counts as a host's file had them, for the panes
+    /// whose watch has not taken them yet ([`said_once`]): one not there
+    /// now, or whose agent hasn't been seen. Written back as they are
+    /// until then.
+    static SAID: std::sync::Mutex<Option<HashMap<BlockKey, Said>>> = std::sync::Mutex::new(None);
 
     /// Whether anything is kept at all: not the demo's made-up panes, nor
     /// a test's (this computer's own file is the person's).
@@ -4353,6 +4396,10 @@ pub mod kept_panes {
                 let Some((session, block)) = name.split_once(' ') else { continue };
                 let key = BlockKey { host_key: host_key.to_owned(), session_id: session.to_owned(), block_id: block.to_owned() };
                 seen.get_or_insert_default().insert(key.clone(), pane.seen);
+                // (Its counts are the agent's, whichever window chose what the pane has on.)
+                if let Some(said) = pane.said {
+                    SAID.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_default().insert(key.clone(), said);
+                }
                 let mut theirs = Help { theirs: None, ..pane.help };
                 if !every {
                     if theirs.by_default {
@@ -4377,18 +4424,30 @@ pub mod kept_panes {
         changed
     }
 
+    /// Keep It Going's counts as host `key.host_key`'s file had them for
+    /// pane `key`, handed over once: to its watch, when its agent is
+    /// seen there (`Watch::take_said`).
+    pub fn said_once(key: &BlockKey) -> Option<Said> {
+        SAID.lock().unwrap_or_else(|e| e.into_inner()).as_mut()?.remove(key)
+    }
+
     /// What host `host_key`'s file is to hold now (`now`: seconds since
-    /// the epoch; `there`: whether a pane is there now).
-    pub fn said(host_key: &str, now: u64, there: impl Fn(&BlockKey) -> bool) -> String {
+    /// the epoch; `there`: whether a pane is there now; `counted`: Keep
+    /// It Going's counts for a pane's agent as its watch has them, where
+    /// it has said anything).
+    pub fn said(host_key: &str, now: u64, there: impl Fn(&BlockKey) -> bool, counted: impl Fn(&BlockKey) -> Option<Said>) -> String {
         let all = HELP.lock().unwrap_or_else(|e| e.into_inner());
         let mut seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());
         let seen = seen.get_or_insert_default();
+        let waiting = SAID.lock().unwrap_or_else(|e| e.into_inner());
         let mut kept = Kept::default();
         for (key, help) in all.iter().filter(|(k, h)| k.host_key == host_key && (h.any() || h.decided)) {
             let last = if there(key) { now } else { seen.get(key).copied().unwrap_or(now) };
             seen.insert(key.clone(), last);
             if now.saturating_sub(last) < FORGOTTEN_AFTER {
-                kept.panes.insert(format!("{} {}", key.session_id, key.block_id), Pane { help: Help { theirs: None, ..help.clone() }, seen: last });
+                // (Its watch's, else what the file had and no watch has taken yet.)
+                let said = counted(key).or_else(|| waiting.as_ref().and_then(|w| w.get(key).copied())).filter(|_| help.keep_going);
+                kept.panes.insert(format!("{} {}", key.session_id, key.block_id), Pane { help: Help { theirs: None, ..help.clone() }, seen: last, said });
             }
         }
         serde_json::to_string(&kept).unwrap_or_default()
@@ -4412,10 +4471,13 @@ pub mod kept_panes {
             put("block:both", Help { keep_going: true, auto_approve: true, theirs: Some(7), ..Help::default() });
             put("block:off", Help { decided: true, ..Help::default() });
             put("block:gone", Help { auto_approve: true, ..Help::default() });
-            let written = said(host, 1_000, |_| true);
+            // (Keep It Going has said its message to the first one's agent three times.)
+            let told = Said { row: 3, session: 7, at: 990, pid: Some(41) };
+            let counted = |k: &BlockKey| (k.block_id == "block:going" || k.block_id == "block:off").then_some(told);
+            let written = said(host, 1_000, |_| true, counted);
             // (Later, the last of them long closed.)
             let later = 1_000 + FORGOTTEN_AFTER;
-            let written_later = said(host, later, |k| k.block_id != "block:gone");
+            let written_later = said(host, later, |k| k.block_id != "block:gone", counted);
             assert!(written.contains("block:gone") && !written_later.contains("block:gone"), "{written_later}");
 
             // A window that starts with nothing of its own.
@@ -4428,6 +4490,16 @@ pub mod kept_panes {
             assert_eq!(now("block:both"), Help { keep_going: true, auto_approve: true, ..Help::default() }, "the question it had stopped isn't kept");
             assert_eq!(now("block:off"), Help { decided: true, ..Help::default() }, "turned off by the person, and stays off");
             assert!(read_for(host));
+            // Keep It Going's counts came back with it, for a window that
+            // has counted nothing: written again as they were while no
+            // watch has taken them (the pane not there yet), handed to its
+            // watch once, and after that the watch's own are written. None
+            // of a pane that has it off.
+            assert_eq!(written_later.matches("\"said\"").count(), 1, "{written_later}");
+            assert!(said(host, later, |_| false, |_| None).contains(r#""said":{"row":3,"session":7,"at":990,"pid":41}"#));
+            assert_eq!((said_once(&key("block:going")), said_once(&key("block:going"))), (Some(told), None));
+            assert!(!said(host, later, |_| true, |_| None).contains("\"said\""));
+            assert!(said(host, later, |_| true, |k| (k.block_id == "block:going").then_some(Said { row: 1, ..told })).contains(r#""said":{"row":1,"#));
 
             // The person's own choice in this window stands; what the setting for every agent alone put there doesn't.
             put("block:going", Help { auto_approve: true, ..Help::default() });
@@ -4442,7 +4514,7 @@ pub mod kept_panes {
             HELP.lock().unwrap().retain(|k, _| k.host_key != host);
             put("block:theirs", Help { keep_going: true, decided: true, by_default: true, ..Help::default() });
             put("block:own", Help { keep_going: true, decided: true, ..Help::default() });
-            let written = format!("Last login: today\n{}\n", said(host, later, |_| true));
+            let written = format!("Last login: today\n{}\n", said(host, later, |_| true, |_| None));
             HELP.lock().unwrap().retain(|k, _| k.host_key != host);
             assert_eq!(take(host, &written, false), [key("block:own")], "an account's shell's words round the file aren't it");
             assert_eq!(now("block:own"), Help { keep_going: true, ..Help::default() });
@@ -5420,6 +5492,7 @@ impl RexHub {
             minds: None,
             minded_by: None,
             shared_minder: false,
+            tab: false,
         });
         st.subagents.register(crate::subagents::NativeSubagent {
             id: "sa-diff1a".into(),
@@ -5454,6 +5527,7 @@ impl RexHub {
             minds: None,
             minded_by: None,
             shared_minder: false,
+            tab: false,
         });
         st.subagents.register(crate::subagents::NativeSubagent {
             id: "sa-tests2".into(),
@@ -5488,6 +5562,7 @@ impl RexHub {
             minds: None,
             minded_by: None,
             shared_minder: false,
+            tab: false,
         });
 
         if command_child {
@@ -5532,6 +5607,7 @@ impl RexHub {
                 minds: None,
                 minded_by: None,
                 shared_minder: false,
+                tab: false,
             });
         }
 
@@ -9720,7 +9796,20 @@ impl RexHubInner {
             if agent != g.watch.agent {
                 tracing::info!(pane = bk.block_id, ?name, exe, ?args, agent = agent.map(|a| a.name()), "agent in the pane");
             }
-            g.watch.looked(agent, &screen, &help, auto_approve_after(), Instant::now())
+            let changed = g.watch.looked(agent, &screen, &help, auto_approve_after(), Instant::now());
+            // Keep It Going's counts as the pane's host kept them (a
+            // window started again goes on from them): taken once its
+            // agent is seen, and only that agent's.
+            if agent.is_some()
+                && let Some(kept) = kept_panes::said_once(bk)
+            {
+                let unix = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+                let pid = g.agent_pid();
+                if g.watch.take_said(kept, pid, Instant::now(), unix) {
+                    tracing::info!(pane = bk.block_id, row = kept.row, session = kept.session, "keep it going: goes on from the counts kept on its host");
+                }
+            }
+            changed
         };
         self.agent_schedule(bk, &br, &help);
         if changed {
@@ -9782,13 +9871,23 @@ impl RexHubInner {
             }
             // (The panes there now, taken before the choices are read:
             // never the one lock inside the other.)
+            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
             let (local, endpoint, there) = {
                 let st = hub.state.lock().unwrap_or_else(|e| e.into_inner());
                 let Some(host) = st.hosts.get(&host_key) else { return };
-                (host.is_local, host.endpoint.clone(), st.blocks.keys().filter(|k| k.host_key == host_key).cloned().collect::<HashSet<BlockKey>>())
+                // (Each with Keep It Going's counts for its agent, where it has said anything.)
+                let there: HashMap<BlockKey, Option<crate::agent::Said>> = st
+                    .blocks
+                    .iter()
+                    .filter(|(k, _)| k.host_key == host_key)
+                    .map(|(k, br)| {
+                        let g = br.lock().unwrap_or_else(|e| e.into_inner());
+                        (k.clone(), g.watch.said(g.agent_pid(), Instant::now(), now))
+                    })
+                    .collect();
+                (host.is_local, host.endpoint.clone(), there)
             };
-            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
-            let said = kept_panes::said(&host_key, now, |k| there.contains(k));
+            let said = kept_panes::said(&host_key, now, |k| there.contains_key(k), |k| there.get(k).copied().flatten());
             let written = match endpoint {
                 _ if local => tokio::task::spawn_blocking(move || {
                     let file = olo_xdg::state_dir().join(kept_panes::FILE);
@@ -9997,6 +10096,9 @@ impl RexHubInner {
                     let _ = ctrl.terminal_write(&bk.session_id, &bk.block_id, &message).await;
                     tokio::time::sleep(Duration::from_millis(150)).await;
                     let _ = ctrl.terminal_write(&bk.session_id, &bk.block_id, "\r").await;
+                    // (Said once more: counted beside the pane on its host,
+                    // for a window that starts again.)
+                    self.keep_panes(&bk.host_key);
                 }
             }
         }
@@ -12956,7 +13058,9 @@ usage: olo sync PATH [--from-host | --to-host | --two-way] [--mirror] [--shallow
             let Some(window) = h.sessions.get(&bk.session_id).and_then(|view| view.windows.iter().find(|w| w.all_blocks().any(|b| b.block_id == bk.block_id))) else { return };
             let done = window.all_blocks().all(|b| {
                 let key = BlockKey { host_key: bk.host_key.clone(), session_id: bk.session_id.clone(), block_id: b.block_id.clone() };
-                !st.is_pane_visible(&key) && st.subagent_for_block(&key).is_none() && st.blocks.get(&key).is_some_and(|br| br.lock().unwrap_or_else(|e| e.into_inner()).has_ended())
+                // (A tab its agent made itself, `tab`, is placed under it and
+                // is no child of the service's: it closes as any tab does.)
+                !st.is_pane_visible(&key) && st.subagent_for_block(&key).is_none_or(|e| e.tab) && st.blocks.get(&key).is_some_and(|br| br.lock().unwrap_or_else(|e| e.into_inner()).has_ended())
             });
             if !done {
                 return;
@@ -14080,7 +14184,12 @@ usage: olo sync PATH [--from-host | --to-host | --two-way] [--mirror] [--shallow
         let key = (host_key.to_owned(), bid.unwrap_or_default().to_owned(), requester_pid.unwrap_or(0));
         let asked: Option<Option<DesktopPolicy>> = {
             let st = self.state.lock().unwrap_or_else(|e| e.into_inner());
-            if let Some(child) = bid.and_then(|b| st.subagents.by_block_any(host_key, session_id, b)) {
+            // (A tab its agent made itself, `tab`, has a place in the tree
+            // and no policy of its own: what its pane may do is asked of the
+            // service, by the process that asks, as for any pane that is no
+            // child's. Read from its record, a child that named such a
+            // pane as its own would be let do what the tab's maker may.)
+            if let Some(child) = bid.and_then(|b| st.subagents.by_block_any(host_key, session_id, b)).filter(|child| !child.tab) {
                 return child.desktop_policy.check_action(action, args).err();
             }
             drop(st);
@@ -14182,7 +14291,7 @@ usage: olo sync PATH [--from-host | --to-host | --two-way] [--mirror] [--shallow
                 inner.hand_over_kept_children(&hk).await;
                 let said = {
                     let (inner, hk) = (inner.clone(), hk.clone());
-                    crate::activity_watch::follow_host_link(&inner.state.clone(), &hk.clone(), &["agent", "follow"], move |line| inner.agents_frame_for_gen(&hk, epoch, line)).await
+                    crate::activity_watch::follow_host_link(&inner.state.clone(), &hk.clone(), &["agent", "follow", "--tabs"], move |line| inner.agents_frame_for_gen(&hk, epoch, line)).await
                 };
                 if !inner.agents_follower_ended(&hk, epoch) {
                     break;
@@ -15280,6 +15389,7 @@ mod tests {
             minds: None,
             minded_by: None,
             shared_minder: false,
+            tab: false,
         }
     }
 
@@ -16435,6 +16545,7 @@ mod tests {
             minds: None,
             minded_by: None,
             shared_minder: false,
+            tab: false,
         };
 
         let mut reg = crate::subagents::SubagentRegistry::default();
@@ -17207,6 +17318,7 @@ mod tests {
             minds: minds.map(str::to_owned),
             minded_by: minded_by.map(str::to_owned),
             shared_minder,
+            tab: false,
         }
     }
 

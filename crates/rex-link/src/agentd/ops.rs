@@ -2504,6 +2504,7 @@ impl Service {
             minds: spec.minds.clone(),
             minded_by: spec.minded_by.clone(),
             shared_minder: spec.shared_minder,
+            tab: false,
         };
         if entry.minded_by.is_some()
             && Service::test_env_allowed()
@@ -5964,6 +5965,21 @@ impl Service {
         let entry = match self.resolve(caller, &target) {
             Ok(e) => e,
             Err(e) => {
+                // A tab an agent made itself (`reg.tabs`), named by its
+                // window or its id, as the desktop's row of it names it:
+                // closed, and with `--tree` what stands under it first.
+                // Not for a child to ask: it is no agent's child, and one
+                // that made it closes it as it made it.
+                if caller.child.is_none()
+                    && save.is_none()
+                    && !keep_tab
+                    && let Some(tab) = {
+                        let st = self.lock();
+                        st.reg.tabs.iter().find(|t| caller.session.as_deref().is_none_or(|sid| t.session_id == sid) && (t.window_id == target || t.id == target)).cloned()
+                    }
+                {
+                    return self.stop_made_tab(tab, force, tree, as_json).await;
+                }
                 // `stop <LEAD_WINDOW_ID> --tree` on a top-level (non-subagent)
                 // tab stops every descendant under the asking tab's OWN window
                 // (never another lead's tab in the same session), leaving the
@@ -6095,6 +6111,40 @@ impl Service {
             "cli_session_id": entry.effective_session_id(), "transcript_path": entry.transcript_path, "saved_path": saved,
         });
         if !failed.is_empty() {
+            payload["failed"] = json!(failed);
+        }
+        Response {
+            ok,
+            stdout: if as_json { format!("{payload}\n") } else { said },
+            stderr: if ok { String::new() } else { format!("olo agent stop: failed to close {} tab(s)\n", failed.len()) },
+            code: i32::from(!ok),
+            data: payload,
+        }
+    }
+
+    /// Closes a tab an agent made itself (`reg.tabs`), and with `tree`
+    /// what stands under it first, as the tree is drawn: the children
+    /// there are stopped as children are (deepest first), then the tabs
+    /// made under it are closed, then the tab. Without `tree`, what
+    /// stands under it moves to its parent as it closes (the server's
+    /// word of the closing does that: `close_tab`).
+    async fn stop_made_tab(self: &Arc<Self>, tab: NativeSubagent, force: bool, tree: bool, as_json: bool) -> Response {
+        let below = if tree { self.lock().reg.placed_below(HOST, &tab.session_id, &tab.window_id) } else { Vec::new() };
+        let (mut tabs, children): (Vec<NativeSubagent>, Vec<NativeSubagent>) = below.into_iter().partition(|e| e.tab);
+        tabs.push(tab.clone());
+        let (mut stopped, mut failed) = if children.is_empty() { (Vec::new(), Vec::new()) } else { self.stop_target_list(&children, force, false, true).await };
+        for t in &tabs {
+            match self.rex.call("session.close_window", json!({ "session_id": t.session_id, "window_id": t.window_id })).await {
+                Ok(_) => stopped.push(t.id.clone()),
+                // (Gone already is closed.)
+                Err(e) if e.gone() => stopped.push(t.id.clone()),
+                Err(e) => failed.push(json!({ "id": t.id, "name": t.title, "window_id": t.window_id, "error": e.to_string() })),
+            }
+        }
+        let (_, said) = format_stop_summary(&stopped, &failed, &[], false);
+        let ok = failed.is_empty();
+        let mut payload = json!({ "ok": ok, "id": tab.id, "name": Value::Null, "tab": true, "stopped": stopped, "ended": ok, "programs": [] });
+        if !ok {
             payload["failed"] = json!(failed);
         }
         Response {

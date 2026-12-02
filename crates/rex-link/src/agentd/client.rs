@@ -82,7 +82,7 @@ pub fn run(mut args: Vec<String>) -> i32 {
         }
         // (`--escalations`: each escalation too, a line of its own beside the
         // frames, `wire::Told`. A helper of before passes the word over.)
-        "follow" => follow(&server, &paths, rest.iter().any(|a| a == "--escalations")),
+        "follow" => follow(&server, &paths, rest.iter().any(|a| a == "--escalations"), rest.iter().any(|a| a == "--tabs")),
         "request" => {
             // The desktop's: one request as JSON on the input, its answer as JSON.
             let mut text = String::new();
@@ -1470,9 +1470,15 @@ fn classify_follow_after_blank(second: Option<std::io::Result<String>>) -> Follo
 /// line each, for as long as this command's input stays open (the
 /// desktop closes it to end the following). Its status says why it
 /// ended: 0 asked to, 75 the service went away (follow again).
-fn follow(server: &Path, paths: &Paths, escalations: bool) -> i32 {
+///
+/// `--tabs` (the desktop's): told the tabs agents made themselves too,
+/// each under its parent (`wire::CAP_TABS`).
+fn follow(server: &Path, paths: &Paths, escalations: bool, tabs: bool) -> i32 {
     let env = |name: &str| std::env::var(name).unwrap_or_default();
-    let caps = if escalations { vec![olo_rex_link::agents::wire::CAP_ESCALATION.to_owned()] } else { Vec::new() };
+    let mut caps = if escalations { vec![olo_rex_link::agents::wire::CAP_ESCALATION.to_owned()] } else { Vec::new() };
+    if tabs {
+        caps.push(olo_rex_link::agents::wire::CAP_TABS.to_owned());
+    }
     let req = Request { proto: PROTO, op: "follow".into(), block: env("REX_BLOCK"), session: env("REX_SESSION"), caps, ..Default::default() };
     let Ok(mut line) = serde_json::to_string(&req) else { return 1 };
     line.push('\n');

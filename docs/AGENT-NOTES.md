@@ -1049,6 +1049,87 @@ origin/main: push it first"; update 13, 2026-11-26: four minutes lost,
 nothing wrong published). Commit before starting the chain or after it
 ends; work that waits goes on outside the repository, or uncommitted.
 
+### Who made a Rex tab: said once, as it is made (2026-12-02)
+
+Rex (0.1.0-preview.23) keeps nothing of who made a tab or a pane: no
+parent, no creator in `session.view`, and a new pane's program is the
+server's child with the server's environment and its own `REX_BLOCK`
+(nothing of the `rex` command's environment or folder). Its Lua hooks
+(`rex.on`) run in the client that set them, not in the server. What
+there is: the session's events, to a connection attached with
+`session.attach_all` (`event_scope: "session"`), in this order for `rex
+window new` and `rex run`:
+
+    client_connected     {client_id, principal: {kind: "peer", pid, …}, connected_at}
+    block_created        {block_id}
+    block_owner_changed  {block_id, owner: CLIENT_ID, reason: "create"}
+    window_created       {window_id, label}
+    session_view_changed
+    block_owner_changed  {block_id, previous, reason: "disconnect"}
+    client_disconnected  {client_id}
+
+On the wire an event is two layers deep (`{"type":"event","payload":
+{"type":"session_event","payload":{"session_id","event":{"type",
+"payload"}}}}`). The `rex` command lives a few milliseconds past its
+`client_connected` (2.6 ms at least, in 600 runs, 200 of them with the
+cores four times oversubscribed), so its `/proc` entry is read the
+instant that event is parsed (0.18 ms), before anything is awaited:
+that is the only moment its family and its environment can be read
+(`agentd/maker.rs`). A first measurement lost 27 of 241, and was the
+measuring's own fault (a Python thread behind `rex events`: the GIL and
+a relay): measure with a direct subscriber. Nothing surer exists
+without Rex's own help or root (fanotify, the proc connector and
+taskstats want privileges).
+
+Two things the tests of it met. **A test run by an agent has an agent
+among its ancestors**: "is a coding agent among this process's family"
+was true of every process a test started, so the question is asked only
+from the maker up to its pane's own program (`agent_within`), which is
+also what it means. And **the instant diagnostics don't read the agents
+service** (`jato diag` on `crates/rex-link/src/agentd/*.rs`:
+"rust-analyzer could not associate … with a crate": the module is
+behind the `agents` feature, which the analyzer's view of the crate
+doesn't have; it says so and exits 1, never "0 errors", in Jato 0.20.13
+too, whose `jato diag -p` has no word for a feature): those files are
+checked by `jato check -p olo-rex-link --features agents --all-targets`
+when the bundle is coded, and by nothing before.
+
+
+### Why did Keep It Going (or Auto Approve) do that: where to look (2026-12-02)
+
+- **Olo Rex Client's own log was kept nowhere until 2026-12-02**: it set
+  its log up itself, to stdout, and a program Deskbar starts has stdout
+  on /dev/null (only stderr is the journal's). `olo-logs --print
+  --program olo-rex` had nothing at all, whatever the level. From that
+  day it logs as every Olo program does (`olo_kit::log_to_stderr`), and
+  the lines to ask for are `agent in the pane` (which program it took
+  for an agent, at each change), `keep it going: said "…"`, `keep it
+  going: goes on from the counts kept on its host`, `agent help` and
+  `keep it going for every agent`: `olo run -- sh -c 'olo-logs --print
+  --program olo-rex --since 3h | grep -E "keep it going|agent in the
+  pane"'`. A desktop on a build from before has none of them.
+- **What a pane's foreground program is, over time, from the host:**
+  `rex events -s "$REX_BLOCK" --json` gives every `process_changed` of
+  the session (`.payload.event.payload`: `block_id`, `name`,
+  `payload.foreground.{name,pid}`). Keep the names and pids only (`jq`
+  the fields you want): the same stream has every pane's title, which
+  is other agents' work. In ten minutes of forty agents' panes no
+  agent's foreground changed but at its start (`env`, then the agent it
+  became) and its end (null).
+- **A program replaced while it runs keeps its old name**: Antigravity
+  updates itself by renaming its binary, and a pane started before goes
+  by `agy.NUMBER.old` (the server's `foreground.name`, from its exe).
+  `olo_agent_screen::identify` still knows it by its `argv0`.
+- **Which build the desktop runs can be read off a picture of it**: the
+  menu bar (a Go menu from v2026.12.02.3; a Settings menu until
+  v2026.12.02.2 took every setting to Preferences). The picture that
+  showed five messages in a row was of a build two releases old.
+- **When the desktop's client connected**: `rex client ls --json` on the
+  host (`connected_at`: one connection a pane, all begun in the same
+  second when the client starts or reconnects).
+- `olo run` asks the person each time; "did not answer within 30s
+  (status=504)" is nobody at the sheet. Don't ask again in a loop.
+
 ### A window's `invalidate` doesn't draw its child views again (2026-12-02)
 
 A view kept as a `Child` says what it shows again only when it is told

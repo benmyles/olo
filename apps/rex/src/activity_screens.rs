@@ -1236,6 +1236,7 @@ pub fn seed_demo_screens_state(st: &mut crate::hub::HubState, theme: &olo_rex_vt
             minds: None,
             minded_by: minded_by.map(str::to_owned),
             shared_minder,
+            tab: false,
         }
     };
     st.subagents.register(mk_sub(

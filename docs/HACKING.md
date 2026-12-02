@@ -31887,15 +31887,22 @@ new one as they are read: `REX_KEEP_GOING_SAID_BEFORE`). The rule
   Working later than one quiet after the last message did work for it,
   and the count starts again (`Watch::idle_since_said`); one that only
   answered, or did nothing, counts one more, and at the most set nothing
-  more is said until it works or the person types. Each is still waited
-  for the whole quiet.
+  more is said until it works. Work the person sets it to counts at
+  once, however soon after the message (`Watch::typed`, `person_typed`:
+  the count starts again when the agent is seen Working after they
+  typed). Typing alone does not start it again: it did, and the wheel
+  turned over an agent's pane is arrow keys to it and a click in the pane
+  in front is the person's too, so reading back up what had been said
+  began the count each time, and an agent that did nothing was told a
+  fourth time and a fifth (Ben, 2026-12-02: "sure looks like more than 3
+  times in a row to me"). Each is still waited for the whole quiet.
 - *In a session* is every message to that agent in that pane since Rex
   began looking at it (another agent in the pane, or Keep It Going
   turned on again, starts it again: `Watch::begin_again`). It replaced
   "at most once an hour".
 - *Never after the person's own words*: the person typing in the pane
-  ends the row and marks a draft (`Watch::typed`, `draft`), and nothing
-  is typed while the agent's field isn't empty after it
+  starts the quiet again and marks a draft (`Watch::typed`, `draft`),
+  and nothing is typed while the agent's field isn't empty after it
   (`olo_agent_screen::field_empty`; the field alone can't decide it:
   Claude Code's dim suggestion in an empty field reads as words).
 - *Every agent* (`hub::going_every`, `RexHubInner::going_by_default`):
@@ -31917,7 +31924,7 @@ restarts"; `hub::kept_panes`). It was this program's alone: kept over an
 upgrade, lost with every other start. Now a file in Olo's state folder
 on the host the pane is on (`~/.local/state/olo/rex-panes.json`, or
 under `XDG_STATE_HOME`: `{"panes": {"SESSION BLOCK": {keep_going,
-auto_approve, decided, by_default, seen}}}`), read once as Rex connects
+auto_approve, decided, by_default, seen, said}}}`), read once as Rex connects
 (`read_kept_panes`: one `cat` over the SSH connection it has; this
 computer's own server's is this computer's file) and written a second
 after a choice changes, whole, to a new file renamed into place
@@ -31930,6 +31937,21 @@ aren't there while it is being connected to). Two Olo Rex Clients on one
 host: the last to change a choice writes what it has. A host reached
 another way than over SSH has no file (nothing is run there), nor has
 the demo or a test.
+
+*Keep It Going's counts are kept there too* (`said`: `agent::Said`,
+`{row, session, at, pid}`: the times in a row and to the session, when
+the last was said, and the agent's process). They were the window's
+memory alone, so every start, upgrade and reload of Olo Rex Client began
+"3 in a row" and "25 a session" from nothing (2026-12-02). Written with
+the file a second after Keep It Going speaks (`agent_due`), from each
+pane's watch (`Watch::said`); read back, they wait in `kept_panes`
+(`SAID`, written again as they are meanwhile) until the pane's agent is
+seen, and are handed to its watch once (`said_once`,
+`Watch::take_said`): taken only where they say more than the watch has
+counted (its own, read back at a reconnection, are nothing new) and only
+for the same process (another agent in the pane by then is counted from
+nothing). Whether the agent worked while no window looked isn't known:
+it has not, until it is seen to (told once fewer is no fault).
 
 **Keep It Going and Auto Approve** (Ben, 2026-11-24: "did we already add
 the support for auto approve + keep it going for all the coding
@@ -35257,12 +35279,82 @@ agents through the night, could not move to it.
   them), whatever pane it says it is in: a child that sets `REX_BLOCK`
   to its parent's is still that child. (By the pane named alone, as the
   app did it, that was a way out.)
+- *A tab an agent makes itself is under it* (`agentd/maker.rs`; Ben,
+  2026-12-02: "often when an agent in rex launches a shell or another
+  subagent it seems like sometimes it forgets to put it under itself
+  and so i end up with a tab for it at the top level … figure out a way
+  to always reliably know without the agent having to tell us so that
+  it always gets nested"). An agent doesn't always ask `olo agent
+  start`: it runs `rex run` or `rex window new`, and the server makes a
+  tab that is nobody's (Rex has no tab under a tab, and a new pane
+  keeps nothing of who made it: its program is the server's child, in
+  the server's environment). The server does say who asked, once, as
+  it happens: each `rex` command is a client of its own, and its
+  session is told `client_connected` with that client's process
+  (`principal.pid`, `kind: "peer"`), `block_owner_changed` (`reason:
+  "create"`, `owner`: that client) for the pane it makes, then
+  `window_created` with the tab's label. The command is gone a few
+  milliseconds later, so **its family and what its environment names
+  are read the instant its connection is told** (`Maker::read`, in
+  `rex::run` before anything else is done with the event:
+  `/proc/PID/stat` up its parents, `/proc/PID/environ` for `REX_BLOCK`
+  and `CODEX_THREAD_ID`; sent on as `Event::Made`). Measured here: 600
+  of 600 read, 200 of them with every core four times oversubscribed,
+  the maker alive 2.6 ms at least after a read of 0.18 ms; one missed
+  leaves its tab at the top level, as before, and nothing is guessed.
+  **Whose it is** (`Service::parent_of_maker`): the child of the
+  service whose program is among the maker's family; else the pane its
+  `REX_BLOCK` names, where that pane's own program is of its family (a
+  `REX_BLOCK` kept by a server for many windows, Codex's, names a pane
+  the maker doesn't run in) and either a coding agent is too, between
+  the maker and that program (`olo_agent_screen::identify`: an agent
+  the person started themselves), or the pane's tab has a place under
+  another itself; else the Codex child whose conversation its
+  `CODEX_THREAD_ID` names. A person who types `rex run` at a shell's
+  prompt gets a tab of their own; a pane made in a tab that was there
+  already (a split) is no tab (`new_windows`). **What a tab so placed
+  is**: a place in the tree and nothing more (`SubagentRegistry::tabs`,
+  a record like a child's with `tab` set and an id `tab-…`, kept apart
+  from the children): the service doesn't run, watch or answer it, it
+  is in no agent's `list` or `watch`, no child may stop it, and it is
+  not in what an agent may reach (`ancestor_windows` is the children's
+  alone). It is told
+  to a follower of everything that asks for tabs (`agent follow
+  --tabs`, `wire::CAP_TABS`: Olo Rex Client; a desktop of before would
+  take one for a child, and read from its record what its pane may do
+  of the desktop), which keeps it among the children and so draws it
+  under its parent with nothing else changed. In Activity its row is
+  what its pane holds now (an agent's row where an agent runs there,
+  else its program's name: `activity_child_items`), its menu closes
+  it (Close Tab: `stop` by its window, which the service takes from
+  whoever is no child: `stop_made_tab`), it closes by itself when
+  nothing is left running in it as any tab does (BUG-43), and what its
+  pane may ask of the desktop is asked of the service by the process
+  that asks, as for any pane that is no child's (`child_refusal`).
+  **When it closes, what stood under it stands under its parent**
+  (`close_tab`: children started from inside it with `olo agent`, whose
+  parent is the tab they were asked from, and tabs made from it), told
+  before the tab is said gone; when the child it was made from ends, it
+  goes under that child's parent with the child's own children; a
+  label changed is its title (`window_label_changed`); and a reading of
+  a session that no longer has its window lets go of it (a closing
+  nobody heard; not in its first five seconds). Not placed: a tab made
+  while no service ran (none had been started since the server was),
+  and a Codex window of the person's own whose commands run in Codex's
+  server for all its windows and so name no pane of theirs
+  (AGENT-PARENT). `a_tab_an_agents_command_makes_is_under_the_agent`
+  (live, `tests/agents.rs`) does all of it with the real `rex` command
+  on a server of its own; `tools/dev/nest-check` shows it in Olo Rex
+  Client's Activity.
 - *It starts by itself and can be killed at any moment.* The first
   command starts it (`client.rs`, `start_service`: a session of its own,
   the account's places and nothing else of the asking shell's
   environment, so it is the same service whoever starts it); it ends
-  when its Rex server goes, or ten minutes after the last child and the
-  last asker. The registry (`registry.json`) is written before `start`
+  when its Rex server goes, or ten minutes after the last child, the
+  last asker and the server's last session (while the server has a
+  session an agent in it may make a tab, and whose it is can only be
+  read as it is made, below: a service gone ten minutes after its last
+  child wasn't there to read it). The registry (`registry.json`) is written before `start`
   answers, and an event's line (`events.jsonl`) before any watcher is
   told of it (a watcher was once told an event a few milliseconds before
   it was written, the service was killed in between, and the cursor

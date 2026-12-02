@@ -5362,11 +5362,13 @@ impl RexWindow {
                             (g.agent_activity, g.runs_agent() || g.agent_activity != AgentActivity::Idle)
                         })
                         .unwrap_or((AgentActivity::Idle, false));
-                    (hk.clone(), sess.session_id.clone(), chain, entry.clone(), act, running)
+                    // (A tab its agent made itself: what its pane holds, where a child's harness is said.)
+                    let held = st.made_tab_holds(&bk, entry).1;
+                    (hk.clone(), sess.session_id.clone(), chain, entry.clone(), act, running, held)
                 })
             };
             let hdr_avail_w = (total_w - side_w - if settings.toolbar_layout == ToolbarLayout::Side { widgets::STRIP_SIDE_WIDTH } else { 0.0 }).max(200.0);
-            info.map(|(hk, sid, ancestors, entry, act, running)| render_child_breadcrumb_header(hk, sid, ancestors, entry, act, running, hdr_avail_w, cx))
+            info.map(|(hk, sid, ancestors, entry, act, running, held)| render_child_breadcrumb_header(hk, sid, ancestors, entry, held, act, running, hdr_avail_w, cx))
         } else {
             None
         };
@@ -6700,7 +6702,7 @@ impl RexWindow {
                             let sub_menu_key = format!("sub:{}", child.row.entry.id);
                             let sub_menu_target = self.context_menu_row.as_deref() == Some(sub_menu_key.as_str());
                             let tip_key = format!("rex-sub-{}", child.row.entry.id);
-                            let mut tip_text = format!("{} ({}) — Click to open terminal", child_title, child.row.entry.what());
+                            let mut tip_text = format!("{} ({}) — Click to open terminal", child_title, child.harness.clone().unwrap_or_else(|| child.row.entry.what()));
                             if child_help.keep_going {
                                 tip_text.push_str(&keep_going_tip(the_hub(), &child.bk));
                             }
@@ -8525,14 +8527,15 @@ impl View for RexWindow {
                             st.subagents
                                 .descendants_tree(&hk, &sess.session_id, &sess.windows[widx].window_id, &live)
                                 .into_iter()
-                                .filter(|r| {
+                                .filter_map(|r| {
                                     let bk = BlockKey { host_key: hk.clone(), session_id: sess.session_id.clone(), block_id: r.entry.block_id.clone() };
-                                    !r.entry.cli.is_agent()
+                                    let command = !r.entry.cli.is_agent() && !st.made_tab_holds(&bk, &r.entry).0;
+                                    let at_work = command
                                         || st.blocks.get(&bk).is_some_and(|br| {
                                             matches!(br.lock().unwrap_or_else(|e| e.into_inner()).agent_activity, AgentActivity::Working | AgentActivity::Blocked | AgentActivity::Error)
-                                        })
+                                        });
+                                    at_work.then(|| RunningChild { name: r.entry.display_title(), command, minder: r.entry.is_shared_minder(), window_id: r.entry.window_id })
                                 })
-                                .map(|r| RunningChild { name: r.entry.display_title(), command: !r.entry.cli.is_agent(), minder: r.entry.is_shared_minder(), window_id: r.entry.window_id })
                                 .collect()
                         })
                         .unwrap_or_default();
@@ -8672,7 +8675,8 @@ impl View for RexWindow {
                     for row in descendants {
                         let bk = BlockKey { host_key: hk.clone(), session_id: sess.session_id.clone(), block_id: row.entry.block_id.clone() };
                         let act = st.blocks.get(&bk).map(|br| br.lock().unwrap_or_else(|e| e.into_inner()).agent_activity).unwrap_or(AgentActivity::Idle);
-                        rows.push((row, act));
+                        let held = st.made_tab_holds(&bk, &row.entry);
+                        rows.push((row, act, held));
                     }
                     let active_wid = sess.active_window_id.clone().or_else(|| sess.windows.first().map(|w| w.window_id.clone()));
                     let is_side = st.settings.toolbar_layout == ToolbarLayout::Side;
@@ -8693,9 +8697,9 @@ impl View for RexWindow {
                     menu = apply_detail(menu, h, act);
                 }
                 let mut running_kids: Vec<RunningChild> = Vec::new();
-                for (row, act) in &rows {
-                    let harness = row.entry.cli.chrome_name();
-                    let command = !row.entry.cli.is_agent();
+                for (row, act, (tab_agent, held)) in &rows {
+                    let harness = held.as_deref().unwrap_or(row.entry.cli.chrome_name());
+                    let command = !row.entry.cli.is_agent() && !tab_agent;
                     menu = menu
                         .item(row.entry.display_title(), format!("win:{}", row.entry.window_id))
                         .tree(row.depth, row.is_last, row.guides.clone())
@@ -10860,6 +10864,7 @@ fn render_child_breadcrumb_header(
     sid: String,
     ancestors: Vec<(String, String)>,
     entry: crate::subagents::NativeSubagent,
+    held: Option<String>,
     _act: AgentActivity,
     _running: bool,
     avail_w: f32,
@@ -10942,7 +10947,12 @@ fn render_child_breadcrumb_header(
     let meta_room = avail_w - 2.0 * pad_x - fixed_left_w - cur_w - m::SPACING;
     let small_font = style::ui_font(FontWeight::NORMAL);
     // (A command of the asker's own has no model or effort to drop.)
-    let candidates = if entry.cli.is_agent() { vec![entry.what(), format!("{} · {}", entry.cli.chrome_name(), entry.model), entry.cli.chrome_name().to_owned()] } else { vec![entry.what()] };
+    // (Nor has a tab its agent made itself: what its pane holds.)
+    let candidates = match held {
+        Some(held) => vec![held],
+        None if entry.cli.is_agent() => vec![entry.what(), format!("{} · {}", entry.cli.chrome_name(), entry.model), entry.cli.chrome_name().to_owned()],
+        None => vec![entry.what()],
+    };
     let chosen_meta = candidates.into_iter().find_map(|s| {
         let w = f32::from(style::text_width(s.clone(), style::SMALL_SIZE, small_font.clone())).ceil() + 2.0;
         (w <= meta_room).then_some((s, w))
@@ -11422,6 +11432,10 @@ pub(crate) struct NativeChildItem {
     screens: Vec<crate::activity_screens::ActivityScreenItem>,
     /// True when shown only as a muted ancestor on the way to a matched child or screen.
     ancestor_only: bool,
+    /// For a tab its agent made itself (`NativeSubagent::tab`): what its
+    /// pane holds now, in the pane's own word (an agent's name, a
+    /// program's), in place of a harness the record doesn't have.
+    harness: Option<String>,
 }
 
 fn activity_child_items(
@@ -11438,24 +11452,29 @@ fn activity_child_items(
     let mut items = Vec::with_capacity(descendants.len());
     for (index, row) in descendants.iter().enumerate() {
         let bk = BlockKey { host_key: host_key.to_owned(), session_id: session_id.to_owned(), block_id: row.entry.block_id.clone() };
-        let command = !row.entry.cli.is_agent();
+        // A tab its agent made itself is shown by what its pane holds
+        // now: an agent there is an agent's row, with what it is doing;
+        // anything else a command's, by its program's name.
+        let (tab_agent, harness) = st.made_tab_holds(&bk, &row.entry);
+        let command = !row.entry.cli.is_agent() && !tab_agent;
+        let what = harness.clone().unwrap_or_else(|| row.entry.what());
         let (act, running, detail) = if command {
-            (AgentActivity::Idle, true, row.entry.what())
+            (AgentActivity::Idle, true, what)
         } else if let Some(br) = st.blocks.get(&bk) {
             let g = br.lock().unwrap_or_else(|e| e.into_inner());
             let live_msg = g.program_statuses.first().and_then(|r| r.msg.clone().or_else(|| r.title.clone()));
             let detail = match live_msg {
-                Some(msg) if !msg.trim().is_empty() => format!("{} · {}", row.entry.cli.chrome_name(), msg.trim()),
-                _ => row.entry.what(),
+                Some(msg) if !msg.trim().is_empty() => format!("{} · {}", harness.as_deref().unwrap_or(row.entry.cli.chrome_name()), msg.trim()),
+                _ => what,
             };
             (g.agent_activity, g.runs_agent() || g.agent_activity != AgentActivity::Idle, detail)
         } else {
-            (AgentActivity::Idle, false, row.entry.what())
+            (AgentActivity::Idle, false, what)
         };
         let screens = screens.and_then(|r| r.by_owner.get(&bk)).cloned().unwrap_or_default();
         let has_children = descendants.get(index + 1).is_some_and(|next| next.depth > row.depth) || !screens.is_empty();
         let help = crate::hub::help_of(&bk);
-        items.push(NativeChildItem { row: row.clone(), bk, close_pin: close_pin.clone(), act, detail, running, command, help, has_children, screens, ancestor_only: false });
+        items.push(NativeChildItem { row: row.clone(), bk, close_pin: close_pin.clone(), act, detail, running, command, help, has_children, screens, ancestor_only: false, harness });
     }
     items
 }
@@ -11468,6 +11487,9 @@ pub(crate) struct ChildMenuRow {
     pub(crate) title: String,
     pub(crate) help: crate::agent::Help,
     pub(crate) minds: bool,
+    /// A tab its agent made itself (`NativeSubagent::tab`): no child to
+    /// stop, a tab to close.
+    pub(crate) tab: bool,
     pub(crate) close_pin: Option<Arc<ChildTabClosePin>>,
 }
 
@@ -11479,6 +11501,7 @@ impl From<&NativeChildItem> for ChildMenuRow {
             title: child.row.entry.display_title(),
             help: child.help.clone(),
             minds: child.row.entry.is_shared_minder(),
+            tab: child.row.entry.tab,
             close_pin: child.close_pin.clone(),
         }
     }
@@ -11529,8 +11552,19 @@ impl ForceCloseChildTab {
 pub(crate) fn activity_child_menu(hub: &RexHub, child: &ChildMenuRow, viewing_transcript: bool, tracker: bool, fold: Option<&'static str>, has_sub_kids: bool) -> (Menu, ForceCloseChildTab) {
     let minds = child.minds;
     let child_has_agents = minds && hub.minder_and_its_agents(&child.bk.host_key, &child.bk.session_id, &child.window_id).len() > 1;
-    let can_stop_tree = if minds { child_has_agents } else { has_sub_kids };
-    let mut menu = agent_row_menu("sub", viewing_transcript, &child.help, tracker, fold).separator().item(if minds { "Stop Minder…" } else { "Stop Subagent" }, "sub.stop");
+    // (A tab its agent made itself is closed, not stopped: what stands
+    // under it moves to its parent, as the agents service has it.)
+    let can_stop_tree = !child.tab && if minds { child_has_agents } else { has_sub_kids };
+    let mut menu = agent_row_menu("sub", viewing_transcript, &child.help, tracker, fold).separator().item(
+        if child.tab {
+            "Close Tab"
+        } else if minds {
+            "Stop Minder…"
+        } else {
+            "Stop Subagent"
+        },
+        "sub.stop",
+    );
     if can_stop_tree {
         menu = menu.item(if minds { "Stop Minder & Its Subagents…" } else { "Stop Subagent & Children" }, "sub.stop_tree");
     }
@@ -11747,7 +11781,7 @@ fn sidebar_native_child_row(
     let has_children = child.has_children;
     let folded = !ancestor_only && has_children && !expanded;
     let desc_room = (width - am::text_x(depth) - am::RIGHT_PAD).max(48.0);
-    let cli_word = child.row.entry.cli.chrome_name();
+    let cli_word = child.harness.as_deref().unwrap_or(child.row.entry.cli.chrome_name());
     let urgent_collapsed_status: Option<(String, u8)> =
         if folded && (sub_failed > 0 || sub_waiting > 0) { crate::activity_screens::format_collapsed_rollup(sub_total, sub_screens, sub_failed, sub_waiting) } else { None };
     let collapsed_rollup = if folded && urgent_collapsed_status.is_none() {
@@ -11805,7 +11839,9 @@ fn sidebar_native_child_row(
     let node = agent::Node {
         role: "ListItem",
         name: Some(title.clone().into()),
-        value: Some(format!("{cli_word}; {state_val}").into()),
+        // (And how far in it stands, which the row shows only by where
+        // it is drawn: a tab's own row is level 1, what is under it 2.)
+        value: Some(format!("{cli_word}; {state_val}; level {}", child.row.depth + 1).into()),
         selected: Some(selected),
         enabled: true,
         clickable: true,
@@ -12706,6 +12742,7 @@ mod activity_tests {
                     minds: None,
                     minded_by: None,
                     shared_minder: false,
+                    tab: false,
                 },
             },
             bk: BlockKey { host_key: "local".into(), session_id: "s1".into(), block_id: format!("b-{id}") },
@@ -12718,6 +12755,7 @@ mod activity_tests {
             has_children: false,
             screens: Vec::new(),
             ancestor_only: false,
+            harness: None,
         };
         let row = ActivityRow {
             bk: BlockKey { host_key: "local".into(), session_id: "s1".into(), block_id: "b1".into() },
@@ -12859,6 +12897,7 @@ mod activity_tests {
                     minds: None,
                     minded_by: None,
                     shared_minder: false,
+                    tab: false,
                 },
                 depth,
                 is_last: true,
@@ -12874,6 +12913,7 @@ mod activity_tests {
             has_children: false,
             screens,
             ancestor_only: false,
+            harness: None,
         };
         let deep_screen = crate::activity_screens::ActivityScreenItem {
             id: olo_screen_pane::ScreenId::host("dev-box", "dev-box", "verify-1"),
@@ -13030,6 +13070,7 @@ mod activity_tests {
             minds: None,
             minded_by: None,
             shared_minder: false,
+            tab: false,
         });
         st.host_screens.insert(
             "dev".into(),

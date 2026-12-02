@@ -8,6 +8,7 @@
 
 mod client;
 mod leave;
+mod maker;
 mod ops;
 pub mod rex;
 pub mod service;

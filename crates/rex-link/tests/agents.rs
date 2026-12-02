@@ -911,6 +911,129 @@ fn a_follower_is_told_everything_and_then_each_change() {
     assert_eq!(follow.wait().unwrap().code(), Some(0));
 }
 
+/// Ben, 2026-12-02: "often when an agent in rex launches a shell or
+/// another subagent it seems like sometimes it forgets to put it under
+/// itself and so i end up with a tab for it at the top level instead of it
+/// just being nested under the agent in the activity. figure out a way to
+/// always reliably know without the agent having to tell us".
+///
+/// On a Rex server of the test's own, with the real `rex` command, as
+/// agents use it. A tab a child's command makes (`rex window new`) is
+/// told to a desktop that asks for tabs as standing under that child,
+/// with the tab's label, and is no child (nobody lists it). A tab a
+/// stand-in agent makes from the lead's own pane (an agent the person
+/// started: nothing of the service's) stands under the lead's tab; one a
+/// person types for at that pane's shell is their own, at the top level.
+/// A helper started through `olo agent` from inside the made tab stands
+/// under it, and so does a tab made from inside it. When the made tab
+/// closes, both stand under the child: nothing falls to the top level.
+/// And the desktop's row of such a tab closes it (`stop`, by its window).
+#[ignore = "live: rex-link, a real server and helper processes"]
+#[test]
+fn a_tab_an_agents_command_makes_is_under_the_agent() {
+    use std::io::BufRead as _;
+    let Some(rig) = Rig::start("tab-made") else { return };
+    let rex = format!("{REX} -S unix://{}", rig.sock.display());
+    let typed = |block: &str, line: &str| {
+        rig.rex("com.superlogical.terminal.write", json!({ "session_id": rig.session, "block_id": block, "args": { "data": format!("{line}\r") } }));
+    };
+    // The child whose command will make a tab: started first, so that the
+    // desktop's first picture has it.
+    let go = rig.staged("maker", "go");
+    let maker = rig.json(&[
+        "start",
+        "--command",
+        "--name",
+        "maker",
+        "--json",
+        "--",
+        "sh",
+        "-c",
+        &format!("while [ ! -e {go} ]; do sleep 0.05; done; {rex} window new made-by-it; sleep 300", go = go.display()),
+    ]);
+    let mut follow = rig.helper().args(["agent", "follow", "--tabs"]).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+    let mut frames = std::io::BufReader::new(follow.stdout.take().unwrap()).lines();
+    let mut next = || -> Value { serde_json::from_str(&frames.next().expect("a frame").unwrap()).unwrap() };
+    let first = next();
+    assert_eq!((&first["t"], first["agents"].as_array().map(Vec::len)), (&json!("snapshot"), Some(1)), "{first}");
+    // (The next frame that tells a tab an agent made, by its label.)
+    let mut tab_told = |label: &str| -> Value {
+        loop {
+            let said = next();
+            if said["t"] == "agent" && said["agent"]["tab"] == true && said["agent"]["title"] == label {
+                return said["agent"].clone();
+            }
+        }
+    };
+
+    // The child's command makes a tab: under the child.
+    std::fs::write(&go, "").unwrap();
+    let made = tab_told("made-by-it");
+    assert_eq!(made["parent_window_id"], maker["window_id"], "under the child that made it: {made}");
+    assert_eq!(made["parent_block_id"], maker["block_id"]);
+    assert!(made["id"].as_str().is_some_and(|id| id.starts_with("tab-")), "{made}");
+    let (made_window, made_block) = (made["window_id"].as_str().unwrap().to_owned(), made["block_id"].as_str().unwrap().to_owned());
+    let listed = rig.json(&["list", "--all", "--json"]);
+    assert!(listed["subagents"].as_array().unwrap().iter().all(|s| s["window_id"] != made["window_id"]), "no child of anybody's: {listed}");
+
+    // An agent the person started in the lead's pane (a program named as
+    // one: nothing the service knows of) makes a tab: under the lead's.
+    let agent = rig.dir.join("stage").join("claude");
+    std::fs::write(&agent, format!("#!/bin/sh\n{rex} window new by-the-leads-agent\nsleep 1\n")).unwrap();
+    std::fs::set_permissions(&agent, std::fs::Permissions::from_mode(0o755)).unwrap();
+    typed(&rig.lead_block, &agent.display().to_string());
+    let by_agent = tab_told("by-the-leads-agent");
+    assert_eq!(by_agent["parent_window_id"], json!(rig.lead_window), "under the tab its agent runs in: {by_agent}");
+    // The person's own, typed at that pane's shell: at the top level.
+    typed(&rig.lead_block, &format!("{rex} window new the-persons-own"));
+    rig.wait("the service's word of the person's own tab", || rig.said().contains("stays at the top level"));
+
+    // From inside the made tab: a helper started through `olo agent`, and
+    // a tab its shell is typed for. Both under the made tab.
+    let (code, out, err) = rig.olo_from(Some(&made_block), &["start", "--command", "--name", "helper", "--json", "--", "sleep", "300"]);
+    assert_eq!(code, 0, "{err}\n{}", rig.said());
+    let helper: Value = serde_json::from_str(out.trim()).unwrap();
+    assert_eq!(helper["parent_window_id"], made["window_id"], "{helper}");
+    typed(&made_block, &format!("{rex} window new made-from-the-made"));
+    let inner = tab_told("made-from-the-made");
+    assert_eq!(inner["parent_window_id"], made["window_id"], "{inner}");
+
+    // The made tab closes: what stood under it stands under the child.
+    rig.rex("session.close_window", json!({ "session_id": rig.session, "window_id": made_window }));
+    let (mut helper_moved, mut inner_moved, mut made_gone) = (false, false, false);
+    while !(helper_moved && inner_moved && made_gone) {
+        let said = next();
+        if said["t"] == "gone" {
+            assert_eq!(said["id"], made["id"], "{said}");
+            made_gone = true;
+        } else if said["agent"]["id"] == helper["id"] && said["agent"]["parent_window_id"] != made["window_id"] {
+            assert_eq!(said["agent"]["parent_window_id"], maker["window_id"], "the helper, under the child: {said}");
+            assert!(!made_gone, "told where it stands before its old place goes");
+            helper_moved = true;
+        } else if said["agent"]["id"] == inner["id"] && said["agent"]["parent_window_id"] != made["window_id"] {
+            assert_eq!(said["agent"]["parent_window_id"], maker["window_id"], "the tab made from it, under the child: {said}");
+            inner_moved = true;
+        }
+    }
+
+    // The desktop's row of a tab closes it: `stop`, by its window, asked from no pane.
+    let (code, out, err) = rig.olo_from(None, &["stop", inner["window_id"].as_str().unwrap(), "--json"]);
+    assert_eq!(code, 0, "{out}{err}\n{}", rig.said());
+    let mut gone = next();
+    while gone["t"] != "gone" {
+        gone = next();
+    }
+    assert_eq!(gone["id"], inner["id"]);
+    let view = rig.rex("session.view", json!({ "session_id": rig.session }));
+    let labels: Vec<&str> = view["windows"].as_array().unwrap().iter().filter_map(|w| w["label"].as_str()).collect();
+    assert!(labels.contains(&"the-persons-own") && labels.contains(&"by-the-leads-agent") && !labels.contains(&"made-from-the-made") && !labels.contains(&"made-by-it"), "{labels:?}");
+    // (The person's own was never placed.)
+    let registry = std::fs::read_dir(rig.dir.join("agents")).unwrap().flatten().find_map(|d| std::fs::read_to_string(d.path().join("registry.json")).ok()).unwrap_or_default();
+    assert!(!registry.contains("the-persons-own"), "{registry}");
+    drop(follow.stdin.take());
+    assert_eq!(follow.wait().unwrap().code(), Some(0));
+}
+
 /// A following that is asked to end (its input closed) says it was
 /// asked to: 0, never "the service went away, follow again" (75). The
 /// closing ends its reading of the service at once, and the two raced

@@ -502,6 +502,8 @@ pub fn open_pane_transcript(hub: &Arc<RexHub>, bk: &BlockKey, title: String) {
         let st = hub.state.lock().unwrap_or_else(|e| e.into_inner());
         st.subagents
             .by_block(&bk.host_key, Some(&bk.session_id), &bk.block_id)
+            // (A tab its agent made itself has no harness of record: its pane says what runs in it.)
+            .filter(|s| !s.tab)
             .map(|s| s.cli.display_name().to_owned())
             .or_else(|| st.blocks.get(bk).and_then(|br| br.lock().unwrap_or_else(|e| e.into_inner()).program_title()))
             .unwrap_or_else(|| "Agent".into())
