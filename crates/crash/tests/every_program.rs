@@ -23,8 +23,8 @@ fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
 }
 
 /// Programs that run on a host Rex reaches, not under Olo: the typing
-/// helper and the Token Pool's own there.
-const ON_A_HOST: [&str; 2] = ["crates/rex-link/src/main.rs", "crates/pool/src/bin/olo-pool-host.rs"];
+/// helper, the Token Pool's own, and the DiskBackup host service there.
+const ON_A_HOST: [&str; 3] = ["crates/rex-link/src/main.rs", "crates/pool/src/bin/olo-pool-host.rs", "crates/diskbackup/src/bin/olo-diskbackup-host.rs"];
 
 #[test]
 fn every_program_installs_it_first() {
