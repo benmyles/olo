@@ -276,32 +276,72 @@ something nobody here has is in "Blocked", with what it waits for.
      what it does when none runs); each host's page fitting 1280 × 800
      (sections or tabs, never a tall scroll); what the Hosts menu keeps
      (commands that open the pane at their place).
-     **The design (the lead, 2026-12-02), in three bundles, each left
-     working:** the windows' drawing is already a function of what a
-     host has and a callback for what is asked (`render_host_panel(&HostStands,
-     &Shown, …, on_do)` and its like), so (a) what they draw from
-     (`HostStands`, `Shown`, `Managed`, the `…Do` asks) and the drawing
-     itself move to a crate both programs build on (`crates/rex-panels`),
-     the drawing generic in whose window it is; (b) Olo Rex Client, which
-     holds the connections, serves them on a socket of its own
+     **The design as built (the lead, 2026-12-02), in three bundles,
+     each left working.** Olo Rex Client, which holds the connections,
+     serves them on a socket of its own
      (`$XDG_RUNTIME_DIR/olo-rex-manage.sock`, a line of JSON each way:
-     `show` a page, answered by what it draws from and again whenever
-     that changes, nothing while it doesn't; `do` an ask), documented, so
-     an agent reads how a host stands and asks the same things; (c)
-     Preferences draws the pages in Olo Rex Client's pane, and where no
-     Olo Rex Client runs says so, with Open, beside what it can still
-     set (the hosts and what they may do). Rejected: another program's
-     window shown inside Preferences by app_server (pixels, nothing an
-     agent reads); the connections made a second time in Preferences
-     (two of everything, and its questions asked twice); buttons in the
-     pane that open the old windows. Bundle 1: the crate, the socket, a
-     host's own page (Rex, Olo Integration, Files, Screens, Tweaks) on
-     the pane's Hosts beside its permissions, Manage Host… opens it
-     there. Bundle 2: a host's Rex server, its account, Add Host and its
-     setting up, Move to Another Host, the carried agent settings.
-     Bundle 3: ports, Remote Access, the repositories, Diagnostics; the
-     Hosts menu left with commands that open the pane at their place.
-     SSH's questions and `olo run`'s approvals stay the app's alerts.
+     `show` the pages a client draws, each answered as it stands and
+     again whenever it stands otherwise, nothing while it doesn't; `do`
+     an ask, answered by its id), documented in the crate both programs
+     build with (`crates/rex-manage`), so an agent reads how a host
+     stands and asks the same things. The pages are said already in the
+     words a person reads (rows, lights, sentences: what the app's
+     windows drew from), and Preferences draws them with the kit, as
+     its own pages (`rex_live`, `rex_hosts`): not the app's drawing
+     code moved to a crate of both, as first planned, which would have
+     put the hub's records on the wire. Where no Olo Rex Client runs
+     the pages say so, with Open, beside what can still be set.
+     Rejected: another program's window shown inside Preferences by
+     app_server (pixels, nothing an agent reads); the connections made
+     a second time in Preferences (two of everything, and its questions
+     asked twice). SSH's questions and `olo run`'s approvals stay the
+     app's alerts.
+     - **Bundle 1, done 2026-12-02** (waiting for Ben, below): the
+       socket; on the pane's Hosts, each host's light in the list and,
+       for the one chosen, how its connection stands with Connect or
+       Disconnect; the sections Ports (with Forward a Port), Remote
+       Access and Diagnostics. The app's windows Hosts and Ports,
+       Forward Port, Remote Access and Diagnostics are gone; their
+       commands and `olo-rex --hosts`, `--qr`, `--diagnostics` open the
+       pane's sections. A host removed in the pane is removed from the
+       Rex server's own record too (as the app's Remove did). Left for
+       the next two: on Hosts, four buttons (Manage Host…, Rex Server…,
+       Account…, Move…) still open the app's windows, an interim the
+       design rejects as an end; in German and Russian they take two
+       rows and the window is 35 points taller on Hosts than on the
+       other sections; in a narrow window they give way (the page was
+       taller than 800 points with them).
+     - **Bundle 2, next:** a host's own page (Rex, Olo Integration,
+       Files, Screens, Tweaks) and its Rex server (the server, its
+       people, its log) in the pane, for the host chosen: sub-pages or
+       tabs beside the list, each fitting 1280 × 800; Manage Host… and
+       Rex Server… gone from the row of buttons; the server's sign-in
+       as root asked from the pane.
+     - **Bundle 3:** its account, Add Host and its setting up, Move to
+       Another Host, the carried agent settings, the repositories; the
+       Hosts menu left with commands that open the pane at their place.
+       With Add Host there, one way a host is added: today one added by
+       the pane's Add is not put in the Rex server's own record (`rex
+       hosts` doesn't name it) and one added by Add Host… is.
+     - Seen on the way, not this item's: "Ask to run commands on this
+       computer" and its warning on Hosts are not in the word list
+       (WORDS-BACKLOG); the 1.5× review finding on Hosts ("This
+       computer" and "Name:" a pixel apart) stands as recorded.
+  1a0567ag. [ ] **REX-POLL: what asks this host's Rex server something
+     many times a second, at rest** (seen 2026-12-02 in the server's own
+     log while RUN-HUP was looked into; not measured as a cost yet). Of
+     the server's own lines over some minutes: the desktop's client
+     asking `terminal.input_mode` about 44 times a second and
+     `terminal.process` about 20; the agents service asking
+     `terminal.format` about 41; and short `rex` command-line
+     connections about 1.2 a second. "Idle costs nothing" is a rule
+     here (CLAUDE.md, "Fast and light"): to find which of these are
+     Olo's (Olo Rex Client per pane or per frame; the agents service's
+     reading of each child's screen), whether each follows what changed
+     or a timer, and what it costs the server and the link
+     (`tools/dev/cost PID` on a release build, the server's own count
+     of requests), then make each follow a change. A bug if any is a
+     timer; an item for after the bugs if all follow real changes.
   1a0567af. [ ] **RUN-HUP: commands started with `rex run` on this host
      were hung up** (the ShiftUp lead, 2026-12-02: a Codex builder's
      checks, started with `rex run --focus=false`, got SIGHUP at
@@ -339,6 +379,23 @@ something nobody here has is in "Blocked", with what it waits for.
      one), and what ends them signals them directly, one after another:
      asked of their builders, whether a script of theirs ends processes
      by name or by group. Theirs meanwhile: `setsid --wait`.
+     **Since (11:20–11:55 UTC):** their builder 13 ran no such command
+     and ended no process; their `scripts/dev_target.py` signals only
+     its own group (SIGTERM, then SIGKILL) on a timeout or an
+     interrupt. Their lead's landings on main, after each of which the
+     builders merge and start their checks again: 08:45:01 (the
+     hang-ups 08:45:22–33) and 09:03:26, 09:04:16 (09:03:39–48), so
+     two of the three runs follow a landing by seconds; the first
+     (06:50:31–43) follows one by four minutes (06:46:32). Ruled out
+     here: ending the client of a `rex run --wait` (SIGTERM, SIGINT,
+     SIGKILL, SIGTERM to its group: four cases on a private server)
+     sends its command no signal at all, so a builder that stops
+     waiting does not hang its command up that way. Asked of their
+     builder 8 (11:53 UTC, through their lead): every `rex` command
+     and `just` recipe of 06:50:25–45, 08:45:15–35 and 09:03:35–50,
+     what its restart of the checks does to the old tabs, and whether
+     the bash block of 08:45:22 was its own. The canary has recorded
+     nothing since 10:23 UTC.
   1a0567ae. [ ] **CODEX-Q-MORE: a Codex child's questions, easier for its
      parent** (Ben, 2026-12-02, with a picture of a builder's "? 1
      question" standing 43 minutes: "agents are missing questions like
@@ -7645,6 +7702,31 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Done, waiting for Ben to try or confirm
 
+- **Olo Rex Client's hosts in Preferences, the first of three steps**
+  (Ben, 2026-12-02: "all the host management etc for olo rex client
+  should have moved under preferences too everything should be in
+  there"; PREFS-REX-HOSTS above has the design and the next two). Done
+  2026-12-02, 5e4002b57. In Olo Rex Client ▸ Preferences…: Hosts shows
+  each host's light and, for the one chosen, how its connection stands
+  with Connect or Disconnect; Ports, Remote Access and Diagnostics are
+  new sections. The app's windows Hosts and Ports, Forward Port, Remote
+  Access and Diagnostics are gone, and their commands open the
+  sections. **To try**: with the release on the desktop (the app and
+  Preferences both of it), Hosts ▸ Hosts and Ports…: disconnect and
+  connect a host from the pane, forward a port from Ports, and quit Olo
+  Rex Client with the pane open (it says so, and fills in again when
+  the app is back). Tried here in a test desktop: the pane and the demo
+  app over the session's own socket, and `tools/dev/rex-slow/try.py
+  disconnect` against a real far host (10 of 10). **His to say**:
+  - On Hosts, Manage Host…, Rex Server…, Account… and Move… still open
+    the app's own windows: an interim until the next two steps, which
+    bring those in. Say if he would rather they waited out of sight
+    until then.
+  - A host removed in the pane is now also removed from the Rex
+    server's own list (`rex hosts`), as the app's Remove did. A host
+    *added* in the pane is still not put there (Add Host… in the app
+    does it): the third step makes adding one thing.
+
 - **A tab an agent makes itself is under it in Activity** (Ben,
   2026-12-02: "often when an agent in rex launches a shell or another
   subagent it seems like sometimes it forgets to put it under itself …
@@ -7660,7 +7742,11 @@ something nobody here has is in "Blocked", with what it waits for.
   under it moves to its parent. `tools/dev/nest-check` is the whole way,
   live. **To try**: needs both the desktop and the host's pieces from
   this release; then have an agent run `rex window new NAME` and see
-  its row under the agent's. **His to say**:
+  its row under the agent's. (The host's pieces are here: this host's
+  agents service was replaced with the release's 2026-12-02
+  11:10:43–46 UTC, after a note in the ShiftUp lead's file and no
+  objection: 228 children, 28 of them live, and the same cursor before
+  and after, written there.) **His to say**:
   - **A child started with `--desktop none` can step out of that by
     making a tab with plain `rex` and acting from it** (the tab's pane
     is nobody's child, so nothing of the desktop is refused it). Not
