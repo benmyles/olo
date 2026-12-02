@@ -490,6 +490,19 @@ something nobody here has is in "Blocked", with what it waits for.
      click tells:** the canary's tab (label `olo-hup-canary`, shows as
      `python3`) is such a tab; shown once on the desktop, its log says
      whether it was hung up and who sent it. Asked of Ben.
+     - *Another datum, 14:22 UTC, kept apart* (the ShiftUp lead, the
+       same day): their builder 13's migrate command "exited 143 …
+       without a database error", and an earlier start of its Talk
+       server "also received SIGTERM and then passed on retry". 143 is
+       SIGTERM, which nothing found so far sends to a command in a Rex
+       block (the three runs above were hung up), so it is not counted
+       with them until its block says otherwise; whether it ran in a
+       pane made with `rex run` isn't known yet (they ask the builder
+       and send the block and the time; its minute of the server's own
+       lines is read then, as the others' were). The 21,000 lines
+       `rex[3535]` wrote in those three minutes are its ordinary volume
+       (REX-POLL: about 65 requests a second from the desktop's client
+       at rest, a line each), not a sign of the event; told them so.
   1a0567ae. [ ] **CODEX-Q-MORE: a Codex child's questions, easier for its
      parent** (Ben, 2026-12-02, with a picture of a builder's "? 1
      question" standing 43 minutes: "agents are missing questions like
