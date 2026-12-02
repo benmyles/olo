@@ -551,14 +551,143 @@ something nobody here has is in "Blocked", with what it waits for.
        Codex reviewer tab started with `olo agent start`. The builder
        writes the exact times, commands, run times and exit codes to
        `/var/tmp/shiftup-sol/builder12/sigterm.md`, and their lead says
-       when it is there. **Ours to answer first, since three of those
-       four are the agents service's doing:** what `olo agent stop
-       --tree` signals when the child is a Codex tab (its pane's
-       processes only, or what Codex's app server runs for others too),
-       and whether a Codex tab's starting or ending ends commands the
-       shared app server runs for another tab. Builder 13 hasn't said
-       yet whether its commands of 14:22 ran in a pane made with `rex
-       run`.
+       when it is there. Builder 13 hasn't said yet whether its
+       commands of 14:22 ran in a pane made with `rex run`.
+       **Answered and looked into the same hour (16:40–17:00 UTC):**
+       - *Not the agents service.* `olo agent stop --tree` writes
+         Ctrl-C twice into the pane of the tab it stops (and of tabs
+         under it) and asks the Rex server to close those windows;
+         `send` types into one pane; `start` makes a tab. Nothing in
+         `crates/rex-link/src/agentd` signals a process. And the times
+         don't fit: the commands ended 16:03:24.4 and 16:32:58.4 (the
+         builder's record).
+       - *Not Codex's daemon restarted:* its processes date from
+         2026-12-01 16:31:22 and 20:31:32.
+       - *Where a Codex tab's commands are:* children of that tab's own
+         `codex` process, in the pane's own control group
+         (`terminal-…`), seen on a Codex child of this session's. (I
+         first told their lead they were all in `olo-pool.service`'s
+         group, reading the unit's 308 *tasks* as commands: tasks are
+         threads. Corrected to them within the half hour. What that
+         group does hold is POOL-CGROUP, below.)
+       - *What systemd's own lines say at the two instants:* 16:03:24.434
+         a container's scope started, 7 ms after builder 12's last
+         output; 16:32:58.8 and 16:33:01.8 two containers' scopes
+         ended, 0.4 and 3.3 s after the wait returned 143. Their lead
+         named them: the periodic browser run's database (a systemd
+         unit of theirs) starting, and another builder's browser run
+         being cleaned up; builder 12's own database container did not
+         die, and their stop code signals only processes carrying its
+         launch's own marker, by pidfd. So no path found yet from
+         either to builder 12's commands; a container's scope starts or
+         ends there four to six times a minute, so two such meetings
+         are not proof of anything.
+       - *Verified: Codex starts each shell command with SIGTERM as its
+         parent-death signal* (`PR_SET_PDEATHSIG`; read from inside a
+         command of a Codex child here). Linux sends it when the
+         *thread* that started the command exits, the process running
+         on (reproduced with a small program: thread ends, bare child
+         gets SIGTERM). It would give exactly this: 143 for the
+         launcher alone, no sender in anybody's scripts, long commands
+         only, nothing in a Rex pane. **Not shown:** that Codex's
+         thread does exit under a long command: a 50-second command a
+         Codex child waited on quietly ran to its end unsignalled.
+       - *The tool that tells:* `tools/dev/sig-canary DIR -- COMMAND`
+         (new: around a command; a copy at
+         `/var/tmp/olo-hup-canary/sig-canary` for them). It writes each
+         signal with its sender, the sender's program and parent,
+         passes it on, and ends as the command ends; and it changes its
+         own parent-death signal to SIGUSR2, so a parent's thread gone
+         is written as such and does not end the command, while a
+         SIGTERM that still comes names who sent it. Their lead puts it
+         around builder 12's `just dev` and `just bdd`
+         (`cd CHECKOUT && exec …/sig-canary DIR -- just …`). The next
+         143 says which: a named sender, the parent's thread, or no
+         signal at all (then it came up from a child).
+       - **Found, 16:58 UTC: it is Codex's own thread.** Their first
+         wrapped command (`just scopes-check`, builder 12) was started
+         16:57:06.879 by the tab's `codex` process with SIGTERM as its
+         parent-death signal, and at 16:58:01.443, 54.6 s on, the
+         wrapper wrote the parent-death signal from that process: the
+         thread that started the command had exited, the process ran
+         on, and so did the command (unwrapped: a 143 with no sender,
+         which is what builders 12 and 13 saw). Why the thread goes, in
+         Codex's source at 0.172: a shell command's helper is started
+         with `posix_spawn` on whichever thread of its Tokio runtime
+         runs the tool call, and sets `PR_SET_PDEATHSIG` to SIGTERM
+         before it execs the target (`utils/pty/src/spawn_helper_main.rs`,
+         `process_group.rs`, whose comment says "when the parent
+         exits"); Tokio retires threads by itself (a worker that ran a
+         `block_in_place` section ends in the blocking pool, where an
+         idle thread exits after ten seconds), so the command dies
+         whenever its starting thread is next retired. (The last step
+         is inferred from Tokio, not found in Codex.) Codex still
+         collects such a command's output and status: its pipes and pid
+         are the process's. **A fault in Codex**, not in their tooling
+         nor in Olo. Theirs now: long commands in panes made with `rex
+         run`, or through a wrapper that clears the signal and execs.
+         Ben's to say: whether it is reported to Codex's project. For
+         Olo: a Codex child started by `olo agent` has the same fault
+         (CODEX-PDEATH, below). The two containers' scopes at those
+         instants were chance. **This closes the SIGTERM cases; the
+         three hang-ups (SIGHUP, in panes) above are still open.**
+  1a0567ai. [ ] **CODEX-PDEATH: a long command of a Codex agent is ended
+     by SIGTERM for no reason of its own** (found 2026-12-02, RUN-HUP's
+     SIGTERM cases, above; Codex 0.172 on Linux). Codex starts each
+     shell command with SIGTERM as its parent-death signal, which Linux
+     sends when the *thread* that started it exits; its runtime retires
+     threads, so a command that runs long enough gets a 143 with no
+     sender. Every Codex agent on a host has it: the person's own, and
+     the children `olo agent start codex` makes (the builder, when the
+     pair flow runs again, whose long builds and tests it would cut).
+     What Olo can do, to decide: (a) say it in the `olo-rex-bridge`
+     skill and a Codex child's brief ("a command that may run longer
+     than a few seconds: in a pane made with `rex run`, or under a
+     wrapper that clears the parent-death signal"); (b) give such a
+     wrapper with the host's commands (`olo run-apart -- CMD`: clears
+     it and execs; a few lines in the helper), so no project writes
+     its own; (c) report it to Codex's project (Ben's to say).
+     `tools/dev/sig-canary DIR -- CMD` shows it, and keeps the command
+     alive.
+  1a0567ah. [ ] **POOL-CGROUP: what isn't the Token Pool's lives in its
+     unit on a host, and dies with it** (found 2026-12-02 while looking
+     into builder 12's SIGTERMs; not their cause). On a Rex host the
+     pool is a systemd user unit (`olo-pool.service`, written by
+     `apps/rex/src/pool.rs`: `KillMode` and `OOMPolicy` at systemd's
+     defaults, control-group and stop). The pool restarts Codex's
+     app-server daemon when its settings for Codex change
+     (`codex_daemon::restart`: `codex app-server daemon restart` as the
+     pool's child), so the new daemon is born in the pool's control
+     group and stays there; and whatever a session of that daemon
+     starts and leaves behind is there too. On this host, 17:00 UTC:
+     the pool's two processes, Codex's daemon and its
+     `codex-code-mode-host` (since 2026-12-01 16:31:22, the second the
+     unit started), and the shared `jato rust-analyzer` daemon with its
+     6.4 GB rust-analyzer (since 10:40 today). So `olo-pool-host
+     service stop|restart` (the Token Pool window's buttons for a
+     host), an update where the running pool can't hand over
+     (`service_script` restarts the unit then), or the kernel's OOM
+     killer taking any one process in the group, ends Codex's daemon
+     and the rust-analyzer every session here shares. A second way to
+     the same end: after a hand-over the unit's first process is the
+     keeper (`olo-pool-host keep`), a subreaper that passes the unit's
+     signals to *every* child it has and waits for all of them; a
+     Codex daemon restarted by a later copy of the pool is reparented
+     to it, so is signalled with the pool, and keeps the keeper from
+     ending. **To do:** (1) the keeper follows the pool's own programs
+     only (by `/proc/PID/exe`); (2) Codex's restart leaves the daemon
+     in a scope of its own: asked of systemd's user manager over D-Bus
+     (`StartTransientUnit` with the new daemon's processes, `OOMPolicy`
+     continue), also for a daemon found in the pool's group as the pool
+     starts (the hosts as they are now); the host's program is built
+     for musl without the desktop's crates, so this brings zbus into
+     it: measure its size first; (3) Jato's own: its rust-analyzer
+     daemon, started by whichever command first needs it, stays in
+     that command's control group (here the pool's; in a pane's, it
+     would go with the pane): it should ask for a scope of its own as
+     it starts (`~/src/jato`). Until then on this host: nobody stops or
+     restarts `olo-pool.service` (told the ShiftUp lead; the release's
+     host step is held).
   1a0567ae. [ ] **CODEX-Q-MORE: a Codex child's questions, easier for its
      parent** (Ben, 2026-12-02, with a picture of a builder's "? 1
      question" standing 43 minutes: "agents are missing questions like
