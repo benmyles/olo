@@ -76,6 +76,11 @@ pub enum Event {
     /// (a `rex` command): who it is, read as it did (`maker`). Sent
     /// before the `client_connected` it was read at.
     Made { session: String, client: String, maker: super::maker::Maker },
+    /// A program of this host connected to a session and had gone
+    /// before it could be read: a tab it made has nobody to stand under.
+    /// Told so the log says it (a tab at the top level is accounted for
+    /// by its time), not acted on.
+    Unread { session: String, pid: i32 },
     /// The connection ended.
     Closed(String),
 }
@@ -370,10 +375,14 @@ async fn run(mut ws: WebSocketStream<UnixStream>, mut rx: mpsc::UnboundedReceive
                                 // it. `maker`.)
                                 if kind == "client_connected"
                                     && let Some((client, pid)) = super::maker::connected(&payload)
-                                    && let Some(maker) = super::maker::Maker::read(pid)
-                                    && events.send(Event::Made { session: session.clone(), client: client.to_owned(), maker }).is_err()
                                 {
-                                    break "nobody listens here".to_owned();
+                                    let read = match super::maker::Maker::read(pid) {
+                                        Some(maker) => Event::Made { session: session.clone(), client: client.to_owned(), maker },
+                                        None => Event::Unread { session: session.clone(), pid },
+                                    };
+                                    if events.send(read).is_err() {
+                                        break "nobody listens here".to_owned();
+                                    }
                                 }
                                 Event::Session { session, kind, payload }
                             } else {

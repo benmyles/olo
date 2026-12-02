@@ -972,7 +972,12 @@ that counts, once, when the editing is done.
 **Since Jato 0.20.14 (2026-12-02) it asks the compiler itself when the
 analyzer is slow** ("Jato waited five seconds for analyzer diagnostics.
 Checking the remaining files with rustc."): about a minute for
-`apps/rex` or `apps/preferences` here, and that answer is rustc's. Met
+`apps/rex` or `apps/preferences` here, and that answer is rustc's.
+Every run of that day fell back so, 60 to 195 s each with the computer
+at a load of 80 to 100 (195 s for two files of a crate of nine, whose
+`jato check -p` took 17 s): for a small crate `jato check -p PKG` is
+the quicker of the two. (Told to the agent working on Jato, with each
+run's command and output: `/var/tmp/olo-jato-diag/report.md`.) Met
 the same day:
 
 - **Write no Rust file of the workspace while one runs**: it ends
@@ -1132,7 +1137,27 @@ behind the `agents` feature, which the analyzer's view of the crate
 doesn't have; it says so and exits 1, never "0 errors", in Jato 0.20.13
 too, whose `jato diag -p` has no word for a feature): those files are
 checked by `jato check -p olo-rex-link --features agents --all-targets`
-when the bundle is coded, and by nothing before.
+when the bundle is coded, and by nothing before. (The same of clippy
+and the tests: without `--features agents` both pass having compiled
+none of it.)
+
+**A tab that stands in the tab strip and shouldn't: where to look**
+(Ben's `olo-hup-canary`, the same day). Nothing places a tab after it
+is made, so first its age: a tab's id is a UUIDv7, its first twelve hex
+digits the milliseconds since 1970 at which it was made
+(`window:01a23647-8b7f-…` is 0x01a236478b7f), against when the service
+that places tabs began to serve (`olo agents: serving` in
+`~/.local/state/olo/rex-agents/KEY/service.log`). That one was made 47
+minutes before. Then the log at that time: "is under WINDOW: why" for
+each tab placed, "stays at the top level: no agent's here made it" for a
+person's own, and, for the ones it could not place, "had gone before it
+could be read" (the maker's pid) or "is not placed under WINDOW: why
+not". Which tabs are at the top level now, without the desktop: the
+`window_id`s of `rex window list --json` that are neither an
+`entries[]` nor a `tabs[]` of `registry.json` beside that log. A
+follower in an agent's pane is never told the placed tabs (`olo agent
+follow --tabs` tells them to the desktop's alone), so that command from
+a pane shows nothing of them.
 
 
 ### Who hung up a command (SIGHUP in a Rex block): how to tell (2026-12-02)

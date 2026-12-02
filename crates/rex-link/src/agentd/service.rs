@@ -4732,6 +4732,11 @@ impl Service {
                 }
                 st.makers.insert((session, client), (now, Arc::new(maker)));
             }
+            // (Said and nothing more: where a tab is at the top level
+            // that an agent made, this line at its time is why.)
+            Event::Unread { session, pid } => {
+                logged!("olo agents: a program that connected to {session} (pid {pid}) had gone before it could be read: if it made a tab, that tab stays at the top level");
+            }
             Event::Session { session, kind, payload } => {
                 {
                     let mut st = self.lock();
@@ -5039,6 +5044,9 @@ impl Service {
             // has both tabs: read again where something was said to
             // change while its parent was looked for (it may have closed).
             let mut placed = false;
+            // (Why not, where it isn't: said in the log, so that a tab
+            // at the top level is never without its reason.)
+            let mut why_not = "its session couldn't be read";
             for _ in 0..3 {
                 if self.seen(session).await.is_err() {
                     break;
@@ -5047,8 +5055,12 @@ impl Service {
                 if st.frozen {
                     return;
                 }
-                let Some(sess) = st.sessions.get(session) else { break };
+                let Some(sess) = st.sessions.get(session) else {
+                    why_not = "its session is gone";
+                    break;
+                };
                 if !sess.fresh {
+                    why_not = "its session went on changing while it was read";
                     continue;
                 }
                 if sess.windows.contains(&window) && sess.windows.contains(&parent_window) {
@@ -5059,6 +5071,9 @@ impl Service {
                         }
                     };
                     placed = st.reg.place_tab(tab.clone());
+                    why_not = "it has a place already, or its parent stands under it";
+                } else {
+                    why_not = "it, or the tab it was made from, has closed";
                 }
                 break;
             }
@@ -5066,6 +5081,8 @@ impl Service {
                 self.saved();
                 self.tell_tab(&tab.id);
                 logged!("olo agents: a tab made in {session} ({window}) is under {parent_window}: {why}");
+            } else {
+                logged!("olo agents: a tab made in {session} ({window}) is not placed under {parent_window}: {why_not}");
             }
         }
     }
