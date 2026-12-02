@@ -744,6 +744,44 @@ something nobody here has is in "Blocked", with what it waits for.
      the person would say it (the command with its first arguments,
      `just dev`, not `bash` over `setsid`), and a label somebody gave
      stays.
+  1a0567am. [x] **FOCUS-FLOAT-TAB: in Focus, the tab of a window behind
+     stood beside the tab of the window shown** (Ben, 2026-12-02, with a
+     picture: "in focus mode i should only see the window title tab for
+     the current/top/focused application not the ones behind it too";
+     a regression). Cause: since 2026-12-01 nothing but an alert is
+     kept in front, so a floating window goes behind Focus's window
+     when that is clicked, and Focus covered only the windows that
+     would be tiles: a floating one behind was still drawn, and what
+     stuck out past the zoomed window was its tab. Fixed (`3b9b7217c`):
+     `mark_covered` covers a floating window under the window its
+     display shows, until it is brought forward. `tools/dev/float-check`
+     reads it back. In the next release.
+  1a0567an. [ ] **SCREEN-ONE-WINDOW: one window of a program that isn't
+     on the kit can't go to an agent screen alone: all of the program
+     goes** (Ben, 2026-12-02: "in agent screens i need to be able to
+     move a single window of an application (e.g. one chrome window) to
+     an agent screen but right now it moves the whole app always (at
+     least with chrome). this is a bug that needs fixing"). **Working on
+     now.** Why: such a program has one Wayland connection, which
+     olo-wlproxy holds and replays whole on the other window server
+     (`Client::move_to`; `screen-pane/moving.rs` says so: "a program's
+     connection is all its windows, so they all go"). Chrome is the
+     worst of it: every Chrome window and every Chrome app (Slack) is
+     one process, so lending one lends them all. Design: the proxy
+     gives a window that goes a connection of its own to the other
+     window server (a second `Client` beside the program's, holding the
+     window's objects and a copy of what every window shares: the
+     registry, the bound globals, the seat's devices, regions and
+     positioners; its ids there are its own, translated, so nothing it
+     makes later can collide), replayed there by the machinery a
+     restart uses; the program's requests go to whichever holds the
+     object, its popups and subsurfaces follow their parent, a buffer
+     is made there from its recipe when first attached, and input from
+     the two window servers is merged for the program's one seat (a
+     leave and an enter made up when the other one's input comes, its
+     keymap and modifiers with them). `move PID PATH SURFACE` on the
+     control socket; a screen that stops sends the window home (a
+     connection of its own to the person's window server).
   1a0567ai. [ ] **CODEX-PDEATH: a long command of a Codex agent is ended
      by SIGTERM for no reason of its own** (found 2026-12-02, RUN-HUP's
      SIGTERM cases, above; Codex 0.172 on Linux). Codex starts each
