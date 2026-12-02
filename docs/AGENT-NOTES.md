@@ -5399,3 +5399,25 @@ above is of the days before). What met:
   over half an hour, one after another. One run naming them all (`jato
   test --no-fail-fast -p A -p B …`) took six minutes. The same holds for
   `jato clippy` and `jato build`: name every package in one run.
+
+**A test that fails only in the whole suite** (2026-12-02):
+- A release stopped twice at its suite on `olo-airplay`'s
+  `the_older_form_and_stopped_there`, which passed every time it was run
+  alone. It asked whether a callback had run the moment a wait for the
+  same event returned; the callback is called after the waiters are
+  woken, on another thread. To see such a fault, run the test's own
+  binary many times at once, as the suite's load does: forty-eight
+  loops of twenty-five failed 91 runs of 1,200 before the fix and none
+  after. A callback "told when X" is waited for with a deadline, never
+  read at once.
+- The binary is the one Jato's build names (`Executable unittests
+  src/lib.rs (target/debug/build/PACKAGE/HASH/out/NAME-HASH)`). A
+  package's folder holds others (its `[[bin]]`'s own tests, examples):
+  a harness asked for a test it lacks with `--exact` runs none and
+  passes, which proved nothing 3,200 times over; ask it `--list` first.
+  And run nothing else found there: `fake_receiver --list` is a
+  program started, not a list.
+- The suite's output went with the run where the machine was busy, and
+  the release's log named no test: `tools/dev/test-budget` keeps its
+  output whenever a test fails, and `tools/publish-release.sh` writes
+  what the suite said into its log.

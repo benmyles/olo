@@ -1001,7 +1001,15 @@ mod tests {
         assert!(tv.lock().unwrap().mirrored && tv.lock().unwrap().parameters.is_empty());
         mirror.show(&key_frame(), (1280, 720), Instant::now()).unwrap();
         assert_eq!(mirror.wait_ended(Duration::from_secs(5)).as_deref(), Some("the receiver stopped showing it"));
-        assert!(ended.load(Relaxed));
+        // (Told on the thread that saw it end, once why is there to read:
+        // waited for, not taken as told already. Asked at once, it wasn't
+        // yet in one run of thirteen with other tests running beside it,
+        // and a release stopped on it twice, 2026-12-01.)
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !ended.load(Relaxed) {
+            assert!(Instant::now() < deadline, "its end wasn't told");
+            std::thread::sleep(Duration::from_millis(2));
+        }
         assert!(mirror.show(&key_frame(), (1280, 720), Instant::now()).is_err());
     }
 

@@ -119,7 +119,13 @@ step "1b. the suite, every test forced to run"
 # (DEVLOOP-1). Jato restores what it built before, so this is about a
 # minute; the same suite in release inside the image would build every
 # test target again, close to a second release build.)
-SUITE=$(tools/dev/test-budget 2>> "$LOG") || fail "the suite is over five minutes, or failing (see $LOG)"
+# (What it said goes in the log where it fails: which tests, how long. It
+# was dropped with the variable, and a failed release named no test,
+# 2026-12-01.)
+SUITE=$(tools/dev/test-budget 2>> "$LOG") || {
+    printf '%s\n' "$SUITE" >> "$LOG"
+    fail "the suite is over five minutes, or failing (see $LOG)"
+}
 say "$(printf '%s\n' "$SUITE" | grep -E '^test-budget: ' | tail -1)"
 
 step "2. the release build, in Fedora 44"

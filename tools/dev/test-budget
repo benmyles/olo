@@ -165,7 +165,12 @@ busy = others_cores > cores * 0.25
 verdict = []
 if busy:
     print(f"test-budget: the machine was too busy with other work ({others_cores:.1f} of {cores} cores, beside the suite's own {own_cores:.1f}) for the {budget} s judgement to count; what is above is the tests' and binaries' own times")
-    if not keep:
+    # (Kept where a test failed: its output is how the failure is read.
+    # Removed all the same, a release that failed here named its tests
+    # nowhere, 2026-12-01.)
+    if failed:
+        print(f"test-budget: {len(failed)} failing (output {out})")
+    elif not keep:
         out.unlink(missing_ok=True)
         jato_log.unlink(missing_ok=True)
         build_log.unlink(missing_ok=True)
