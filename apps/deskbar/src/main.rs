@@ -339,10 +339,11 @@ impl Chosen {
 
 /// Before an application chosen from the menu with no window on the
 /// person's displays starts: whether its program is on an agent screen,
-/// taken there, where every window it opens opens, whoever asks (until a
-/// program can be on two compositors at once: TODO, "the other half of
-/// the rule"). Then the person is asked (`Effect::OnScreen`), else it
-/// starts. Off the UI thread: each screen's app_server is asked.
+/// taken there whole, where every window it opens opens, whoever asks.
+/// Then the person is asked (`Effect::OnScreen`), else it starts. (A
+/// program only some of whose windows were taken, each by a connection
+/// of its own, is still the person's display's: `on_a_screen`.) Off the
+/// UI thread: each screen's app_server is asked.
 fn launch_unless_on_a_screen(what: Chosen) {
     let _ = std::thread::Builder::new().name("on-a-screen".into()).spawn(move || match on_a_screen(&what) {
         Some((screen, app, ids)) => tell(Msg::Effect(Effect::OnScreen { what: Box::new(what), app, screen: screen.name, label: screen.label, ids })),
@@ -2226,7 +2227,9 @@ fn on_a_screen(what: &Chosen) -> Option<(olo_kit::moving::RunningScreen, String,
         let Ok(c) = olo_protocol::Client::connect_to(&s.olo_socket) else { continue };
         let mut c = c.answers_within(std::time::Duration::from_secs(1));
         let Ok(olo_protocol::Reply::Windows { windows }) = c.request(&olo_protocol::Request::ListWindows) else { continue };
-        let theirs: Vec<&olo_protocol::WindowInfo> = windows.iter().filter(|w| what.is(&w.app_id)).collect();
+        // (Not one whose own connection is here still, its windows on the
+        // screen lent one by one: what it opens now opens here.)
+        let theirs: Vec<&olo_protocol::WindowInfo> = windows.iter().filter(|w| what.is(&w.app_id)).filter(|w| w.pid.and_then(|p| olo_kit::moving::opens_here(p as u32)) != Some(true)).collect();
         if let Some(first) = theirs.first() {
             let app = first.app_id.clone();
             let ids = theirs.iter().map(|w| w.id).collect();

@@ -24,6 +24,8 @@ use wayland_backend::protocol::{AllowNull, ArgumentType, Interface};
 use crate::interfaces::{self as ifs, event, request};
 use crate::wire::{Arg, Conn, Msg, SERVER_START, decode};
 
+mod split;
+
 /// In a buffer's recipe, the temporary pool or params object.
 const TEMP: u32 = u32::MAX;
 /// The hello on a connection to app_server, and its answer (with pids).
@@ -43,7 +45,7 @@ pub enum Phase {
     Down,
 }
 
-#[derive(Default)]
+#[derive(Default, Clone)]
 struct Surface {
     pending: Contents,
     current: Contents,
@@ -159,6 +161,10 @@ struct Obj {
     zombie: bool,
     /// Destroyed; the id is free again after wl_display.delete_id.
     destroyed: bool,
+    /// Taken from this app_server by us (`split`: it is on another now,
+    /// or was a popup of a window that went), and destroyed here: what
+    /// this app_server still says of it is dropped, its delete_id too.
+    left: bool,
     /// Setters that still hold, the latest of each kind:
     /// `(slot, request, obj_seq_at_record, state_seq_at_record)`.
     slots: Vec<(&'static str, Msg, u64, u64)>,
@@ -167,14 +173,15 @@ struct Obj {
 
 impl Obj {
     fn new(iface: &'static Interface, version: u32, seq: u64) -> Obj {
-        Obj { iface, version, seq, create: None, parent: None, global: None, unsent: true, zombie: false, destroyed: false, slots: Vec::new(), x: Extra::None }
+        Obj { iface, version, seq, create: None, parent: None, global: None, unsent: true, zombie: false, destroyed: false, left: false, slots: Vec::new(), x: Extra::None }
     }
 
     fn live(&self) -> bool {
-        !self.zombie && !self.destroyed && !self.unsent
+        !self.zombie && !self.destroyed && !self.unsent && !self.left
     }
 }
 
+#[derive(Clone)]
 struct Global {
     /// The name the program knows it by.
     name: u32,
@@ -188,6 +195,9 @@ struct Global {
 enum Temp {
     Filler,
     Barrier(Phase),
+    /// Everything before it has been done by app_server, and said
+    /// (`split::gate`).
+    Gate,
     Other,
 }
 
@@ -214,6 +224,13 @@ pub struct Client {
     seq: u64,
     /// The highest id the program has used.
     max_id: u32,
+    /// The highest client id sent on the current upstream connection (for
+    /// `split::gate` and filling id gaps left by sides on the main
+    /// connection: libwayland rejects any new id more than one past this).
+    highest_up: u32,
+    /// This program has split a window onto a side connection at least once
+    /// on this upstream connection (so program ids may have gaps on main).
+    split_used: bool,
     /// Requests waiting to be passed on.
     queue: VecDeque<Msg>,
     globals: Vec<Global>,
@@ -224,7 +241,10 @@ pub struct Client {
     s_down: HashMap<u32, u32>,
     /// app_server objects the program destroyed, for decoding messages
     /// already on their way.
-    graveyard: HashMap<u32, (&'static Interface, u32)>,
+    /// (With its interface and version; and, for one of the program's
+    /// own on a window's connection, the id whose delete_id the program
+    /// is owed when app_server frees it, or 0.)
+    graveyard: HashMap<u32, (&'static Interface, u32, u32)>,
     temps: HashMap<u32, (&'static Interface, Temp)>,
     next_temp: u32,
     /// Configures we acknowledged ourselves, and those the current
@@ -253,7 +273,32 @@ pub struct Client {
     /// A fractional scale's latest preferred_scale, kept until its surface
     /// is shown (`held_for`): fractional scale → (its surface, the event).
     held: HashMap<u32, (u32, Msg)>,
+    /// What app_server last said of a pointer or a keyboard that still
+    /// holds, by device and event: the enter it is in a surface by, a
+    /// keyboard's keymap, repeat and modifiers. For when the program has
+    /// windows on several app_servers and one seat for them (`split`).
+    seen: HashMap<(u32, u16), Msg>,
     started: Instant,
+    /// Windows of the program on another app_server than its others,
+    /// each with a connection of its own there (`split`).
+    pub sides: Vec<Client>,
+    /// What makes this one such a connection, of another's program.
+    side: Option<split::Side>,
+    /// The ids this connection's app_server knows the program's objects
+    /// by (a window's connection: its ids there are its own).
+    xlate: Option<split::Xlate>,
+    /// What the program is to be told, while it has windows elsewhere:
+    /// said through `split` (one seat for several app_servers), not
+    /// straight to `down`.
+    outbox: Option<Vec<Msg>>,
+    /// Objects being destroyed whose delete_id another connection gives
+    /// the program.
+    quiet: HashSet<u32>,
+    /// Barriers out after objects were taken from this app_server
+    /// (`split::gate`): the program's next request waits for them.
+    gates: u32,
+    /// The program's requests and its one seat, among its connections.
+    shared: split::Shared,
 }
 
 type Res<T = ()> = Result<T, String>;
@@ -280,6 +325,8 @@ impl Client {
             objs,
             seq: 1,
             max_id: 1,
+            highest_up: 1,
+            split_used: false,
             queue: VecDeque::new(),
             globals: Vec::new(),
             fresh: Vec::new(),
@@ -297,7 +344,15 @@ impl Client {
             waiting_touch: Vec::new(),
             told: HashMap::new(),
             held: HashMap::new(),
+            seen: HashMap::new(),
             started: Instant::now(),
+            sides: Vec::new(),
+            side: None,
+            xlate: None,
+            outbox: None,
+            quiet: HashSet::new(),
+            gates: 0,
+            shared: split::Shared::default(),
         }
     }
 
@@ -346,6 +401,9 @@ impl Client {
     // ---- from the program -------------------------------------------------
 
     pub fn read_client(&mut self) -> Res {
+        if self.split_up() {
+            return self.read_program();
+        }
         while let Some((id, op, len)) = self.down.peek()? {
             let body = self.down.inbuf[8..len].to_vec();
             self.down.inbuf.drain(..len);
@@ -392,7 +450,7 @@ impl Client {
         if id >= SERVER_START && !self.s_up.contains_key(&id) {
             return true;
         }
-        self.objs.get(&id).is_none_or(|o| o.zombie)
+        self.objs.get(&id).is_none_or(|o| o.zombie || o.left)
     }
 
     fn request(&mut self, mut msg: Msg) {
@@ -689,6 +747,7 @@ impl Client {
             _ => {
                 let Ok(m) = msg.dup() else { return Extra::None };
                 recipe.push(m);
+                return Extra::Buffer { recipe, busy: false, via: None };
             }
         }
         Extra::Buffer { recipe, busy: false, via: parent.parent }
@@ -709,9 +768,22 @@ impl Client {
             if let Some(up) = self.s_up.remove(&id) {
                 self.s_down.remove(&up);
                 let o = &self.objs[&id];
-                self.graveyard.insert(up, (o.iface, o.version));
+                self.graveyard.insert(up, (o.iface, o.version, 0));
             }
             self.objs.remove(&id);
+        } else if self.xlate.is_some() {
+            // A window's connection: the program's id is free of it at
+            // once (the program hears of the id's end from the main
+            // connection, or from here when app_server has freed ours).
+            let Some(o) = self.objs.remove(&id) else { return };
+            let notify = if self.quiet.remove(&id) { 0 } else { id };
+            match self.xlate.as_mut().and_then(|x| x.retire(id)) {
+                Some(up) => {
+                    self.graveyard.insert(up, (o.iface, o.version, notify));
+                }
+                None if notify != 0 => self.send_down(Msg::new(1, event(ifs::display(), "delete_id"), vec![Arg::Uint(id)])),
+                None => {}
+            }
         } else if let Some(o) = self.objs.get_mut(&id) {
             o.destroyed = true;
             o.slots.clear();
@@ -721,6 +793,9 @@ impl Client {
 
     /// Undo an object's links to others as it goes.
     fn unlink(&mut self, id: u32) {
+        if !self.seen.is_empty() && self.objs.get(&id).is_some_and(|o| matches!(o.iface.name, "wl_pointer" | "wl_keyboard")) {
+            self.seen.retain(|(dev, _), _| *dev != id);
+        }
         let x = match self.objs.get_mut(&id) {
             Some(o) => std::mem::take(&mut o.x),
             None => return,
@@ -767,7 +842,10 @@ impl Client {
         self.unlink(id);
         self.held.remove(&id);
         self.objs.remove(&id);
-        if id < SERVER_START && by_client {
+        if let Some(x) = self.xlate.as_mut() {
+            x.retire(id);
+        }
+        if id < SERVER_START && by_client && !self.quiet.remove(&id) {
             self.send_down(Msg::new(1, event(ifs::display(), "delete_id"), vec![Arg::Uint(id)]));
         }
     }
@@ -780,6 +858,11 @@ impl Client {
         }
         o.zombie = true;
         let iface = o.iface;
+        // (On a window's connection, an object every connection has is the
+        // program's still: the main connection speaks for it.)
+        if self.side.is_some() && split::shared(iface.name) {
+            return;
+        }
         let popup = match o.x {
             Extra::Popup { xdg } => Some(xdg),
             _ => None,
@@ -827,13 +910,41 @@ impl Client {
                 *o = self.s_up.get(o).copied().unwrap_or(0);
             }
         }
+        // A window's connection: the program's own ids become this
+        // app_server's. On the main connection (raw program ids), once any
+        // window has split onto a side, fill any gap left by ids allocated
+        // only on a side so libwayland never rejects `n > highest_up + 1`.
+        if let Some(x) = self.xlate.as_mut() {
+            if !x.outgoing(&mut msg) {
+                return;
+            }
+        } else if self.up.is_some()
+            && let Some(n) = msg.new_id()
+            && n > 1
+            && n < SERVER_START
+        {
+            if self.split_used {
+                while self.highest_up + 1 < n {
+                    let gap = self.highest_up + 1;
+                    self.highest_up = gap;
+                    self.temps.insert(gap, (Self::callback_iface(), Temp::Filler));
+                    if let Some(up) = &mut self.up {
+                        up.send(Msg::new(1, request(ifs::display(), "sync"), vec![Arg::NewId(gap)]));
+                    }
+                }
+            }
+            self.highest_up = self.highest_up.max(n);
+        }
         if let Some(up) = &mut self.up {
             up.send(msg);
         }
     }
 
     fn send_down(&mut self, msg: Msg) {
-        self.down.send(msg);
+        match &mut self.outbox {
+            Some(out) => out.push(msg),
+            None => self.down.send(msg),
+        }
     }
 
     // ---- from app_server --------------------------------------------------
@@ -866,6 +977,22 @@ impl Client {
             let Some((id, op, len)) = up.peek()? else { return Ok(()) };
             let body = up.inbuf[8..len].to_vec();
             up.inbuf.drain(..len);
+            // A window's connection: app_server's id for one of the
+            // program's own objects, back to the program's.
+            let id = match self.xlate.as_ref() {
+                Some(x) if id > 1 && id < SERVER_START => match x.down(id) {
+                    Some(c) => c,
+                    None => {
+                        // Destroyed by the program, the message already on
+                        // its way.
+                        let Some((iface, ..)) = self.graveyard.get(&id) else { return Err(format!("event from unknown object {id}")) };
+                        let desc = iface.events.get(op as usize).ok_or("bad event")?;
+                        decode(id, op, &body, desc.signature, &mut self.up.as_mut().unwrap().infds)?;
+                        continue;
+                    }
+                },
+                _ => id,
+            };
             // Ours?
             if let Some((iface, _)) = self.temps.get(&id) {
                 let desc = iface.events.get(op as usize).ok_or("bad event")?;
@@ -885,7 +1012,7 @@ impl Client {
                         (*c, o.iface, o.version)
                     }
                     None => match self.graveyard.get(&id) {
-                        Some((i, v)) => (0, *i, *v),
+                        Some((i, v, _)) => (0, *i, *v),
                         None => return Err(format!("event from unknown object {id}")),
                     },
                 }
@@ -897,7 +1024,8 @@ impl Client {
             };
             let desc = iface.events.get(op as usize).ok_or_else(|| format!("{}: no event {op}", iface.name))?;
             let mut msg = decode(id, op, &body, desc.signature, &mut self.up.as_mut().unwrap().infds)?;
-            if cid == 0 {
+            // (One taken from this app_server: no longer its to speak of.)
+            if cid == 0 || self.objs.get(&cid).is_some_and(|o| o.left) {
                 continue;
             }
             msg.id = cid;
@@ -937,8 +1065,14 @@ impl Client {
                 Arg::Object(o) if o >= SERVER_START => {
                     msg.args[i] = Arg::Object(self.s_down.get(&o).copied().unwrap_or(0));
                 }
+                Arg::Object(o) if o > 1 && self.xlate.is_some() => {
+                    msg.args[i] = Arg::Object(self.xlate.as_ref().and_then(|x| x.down(o)).unwrap_or(0));
+                }
                 _ => {}
             }
+        }
+        if self.side.is_some() && !self.side_event(msg, iface, name) {
+            return false;
         }
         match (iface.name, name) {
             ("wl_display", "error") => {
@@ -947,9 +1081,43 @@ impl Client {
                 eprintln!("olo-wlproxy: pid {}: app_server's error on {iface}@{}: {} {}", self.pid, msg.uint(0), msg.uint(1), String::from_utf8_lossy(msg.str(2)));
             }
             ("wl_display", "delete_id") => {
-                let id = msg.uint(0);
-                if self.temps.remove(&id).is_some() {
+                let mut id = msg.uint(0);
+                if id < SERVER_START
+                    && let Some(x) = self.xlate.as_mut()
+                {
+                    // Freed on this app_server: one the program destroyed
+                    // (it is told now, if it's ours to tell), or one of
+                    // the program's still (a callback that fired).
+                    if let Some((.., notify)) = self.graveyard.remove(&id) {
+                        x.freed(id);
+                        msg.args[0] = Arg::Uint(notify);
+                        return notify != 0;
+                    }
+                    let Some(c) = x.freed(id) else { return false };
+                    id = c;
+                    msg.args[0] = Arg::Uint(id);
+                }
+                if let Some((_, kind)) = self.temps.remove(&id) {
+                    if matches!(kind, Temp::Gate) {
+                        self.gate_done();
+                    }
                     return false;
+                }
+                // (One we took from this app_server ourselves: the program
+                // has it still, elsewhere or as a popup it was told is
+                // done.)
+                if let Some(o) = self.objs.get_mut(&id)
+                    && o.left
+                {
+                    // (But a callback it was told is done: its id is free
+                    // for the program now, as after any callback.)
+                    let waited = o.destroyed && !o.zombie;
+                    if o.zombie {
+                        o.left = false;
+                    } else {
+                        self.objs.remove(&id);
+                    }
+                    return waited;
                 }
                 self.objs.remove(&id);
             }
@@ -990,7 +1158,9 @@ impl Client {
             }
             ("wl_pointer" | "wl_keyboard", "enter") => {
                 self.focus.insert(msg.id, msg.uint(1));
+                self.note_seen(msg);
             }
+            ("wl_keyboard", "keymap" | "repeat_info" | "modifiers") => self.note_seen(msg),
             ("zwp_text_input_v3", "enter") => {
                 self.focus.insert(msg.id, msg.uint(0));
             }
@@ -999,6 +1169,10 @@ impl Client {
             }
             ("wl_pointer" | "wl_keyboard" | "zwp_text_input_v3" | "wl_data_device", "leave") | ("wl_data_device", "drop") => {
                 self.focus.remove(&msg.id);
+                if matches!(iface.name, "wl_pointer" | "wl_keyboard") {
+                    let enter = event(iface, "enter");
+                    self.seen.remove(&(msg.id, enter));
+                }
             }
             ("xdg_toplevel", "configure") => {
                 if let Some(Extra::Toplevel { xdg }) = self.objs.get(&msg.id).map(|o| &o.x)
@@ -1049,6 +1223,12 @@ impl Client {
             _ => {}
         }
         true
+    }
+
+    fn note_seen(&mut self, msg: &Msg) {
+        if let Ok(copy) = msg.dup() {
+            self.seen.insert((msg.id, msg.op), copy);
+        }
     }
 
     /// The surface an object was made for (a fractional scale's) is gone
@@ -1143,7 +1323,14 @@ impl Client {
     /// the program still has that id (from an app_server before).
     fn server_id(&mut self, up: u32) -> u32 {
         let free = |c: &Client, id: u32| !c.objs.contains_key(&id) && !c.s_up.contains_key(&id);
-        let id = if free(self, up) { up } else { (SERVER_START..).find(|&id| free(self, id)).unwrap() };
+        // (A window's connection takes the program's ids for its
+        // app_server's objects from a range of its own: the program's
+        // other connections give theirs from the bottom.)
+        let id = match &self.side {
+            Some(side) => (side.server_ids()..).find(|&id| free(self, id)).unwrap(),
+            None if free(self, up) => up,
+            None => (SERVER_START..).find(|&id| free(self, id)).unwrap(),
+        };
         self.s_up.insert(id, up);
         self.s_down.insert(up, id);
         id
@@ -1177,15 +1364,38 @@ impl Client {
         self.sent_configures.clear();
         self.pending_toplevel_states.clear();
         self.sent_toplevel_states.clear();
+        // (A window's connection: the ids it owed the program the end of
+        // are free with the app_server that held them.)
+        let owed: Vec<u32> = self.graveyard.values().map(|g| g.2).filter(|&n| n != 0).collect();
+        for id in owed {
+            self.send_down(Msg::new(1, event(ifs::display(), "delete_id"), vec![Arg::Uint(id)]));
+        }
         self.graveyard.clear();
         self.s_up.clear();
         self.s_down.clear();
         self.fresh.clear();
+        self.highest_up = 1;
+        self.split_used = false;
+        if let Some(x) = self.xlate.as_mut() {
+            x.reset();
+        }
+        // What was taken from this app_server went with it (free ids of
+        // callbacks/feedback still waiting for that app_server's delete_id).
+        self.gates = 0;
+        let left_waited: Vec<u32> = self.objs.iter().filter(|(_, o)| o.left && o.destroyed && !o.zombie).map(|(id, _)| *id).collect();
+        for id in left_waited {
+            self.send_down(Msg::new(1, event(ifs::display(), "delete_id"), vec![Arg::Uint(id)]));
+        }
+        self.objs.retain(|_, o| !o.left || o.zombie);
+        for o in self.objs.values_mut() {
+            o.left = false;
+        }
         if replaying {
             // Lost mid-replay: the program was already told.
             return true;
         }
-        // Input leaves.
+        // Input leaves, and what was said of it was that app_server's.
+        self.seen.clear();
         let focus: Vec<(u32, u32)> = self.focus.drain().collect();
         for (dev, surface) in focus {
             let Some(o) = self.objs.get(&dev) else { continue };
@@ -1290,11 +1500,15 @@ impl Client {
         // Every id the program has used is made and freed, so the ids it
         // holds can be made again in any order (libwayland takes a new id
         // only up to one past the highest yet).
-        for id in 2..=self.max_id {
-            self.temps.insert(id, (Self::callback_iface(), Temp::Filler));
-            self.send_up(Msg::new(1, request(ifs::display(), "sync"), vec![Arg::NewId(id)]));
+        // (A window's connection has ids of its own there, given from the
+        // bottom as they are needed.)
+        if self.xlate.is_none() {
+            for id in 2..=self.max_id {
+                self.temps.insert(id, (Self::callback_iface(), Temp::Filler));
+                self.send_up(Msg::new(1, request(ifs::display(), "sync"), vec![Arg::NewId(id)]));
+            }
+            self.next_temp = self.max_id + 1;
         }
-        self.next_temp = self.max_id + 1;
         let registries: Vec<u32> = self.objs.iter().filter(|(_, o)| o.iface.name == "wl_registry" && o.live()).map(|(id, _)| *id).collect();
         for id in registries {
             self.send_up(Msg::new(1, request(ifs::display(), "get_registry"), vec![Arg::NewId(id)]));
@@ -1348,6 +1562,13 @@ impl Client {
             }
         }
         let reg = ifs::display().requests[1].child_interface.unwrap();
+        // (A window's connection: the program's globals are its main
+        // connection's; what this app_server lacks of them, the window
+        // does without, and what it has besides is not the program's.)
+        if self.side.is_some() {
+            olds.clear();
+            added.clear();
+        }
         for i in olds {
             let name = self.globals[i].name;
             for &r in &registries {
@@ -1400,27 +1621,13 @@ impl Client {
                 self.waiting_touch.push((id, seat));
                 continue;
             }
+            if self.objs.get(&id).is_some_and(|o| o.iface.name == "wl_surface") {
+                self.dodge_surface_id();
+            }
             self.replay_create(id);
         }
         for &(_, id) in &order {
-            let o = &self.objs[&id];
-            if o.zombie {
-                continue;
-            }
-            let mut msgs: Vec<(Msg, Option<u64>)> = o.slots.iter().filter_map(|(_, m, obj_seq, _)| m.dup().ok().map(|m| (m, Some(*obj_seq)))).collect();
-            match &o.x {
-                Extra::Params { adds, used: false } => msgs.extend(adds.iter().filter_map(|m| m.dup().ok().map(|m| (m, None)))),
-                Extra::Region(rects) => {
-                    for &(add, [x, y, w, h]) in rects {
-                        let op = request(o.iface, if add { "add" } else { "subtract" });
-                        msgs.push((Msg::new(id, op, vec![Arg::Int(x), Arg::Int(y), Arg::Int(w), Arg::Int(h)]), None));
-                    }
-                }
-                _ => {}
-            }
-            for (m, made) in msgs {
-                self.replay_msg(m, made);
-            }
+            self.replay_setters(id);
         }
         // Each window's role, committed without contents for its configure.
         let roles: Vec<u32> = order
@@ -1440,6 +1647,30 @@ impl Client {
         }
         self.phase = Phase::Configure;
         self.barrier_now(Phase::Configure);
+    }
+
+    /// What an object made again was set to: the setters that still
+    /// hold, a region's rectangles, the planes of buffer parameters not
+    /// yet used.
+    fn replay_setters(&mut self, id: u32) {
+        let Some(o) = self.objs.get(&id) else { return };
+        if o.zombie {
+            return;
+        }
+        let mut msgs: Vec<(Msg, Option<u64>)> = o.slots.iter().filter_map(|(_, m, obj_seq, _)| m.dup().ok().map(|m| (m, Some(*obj_seq)))).collect();
+        match &o.x {
+            Extra::Params { adds, used: false } => msgs.extend(adds.iter().filter_map(|m| m.dup().ok().map(|m| (m, None)))),
+            Extra::Region(rects) => {
+                for &(add, [x, y, w, h]) in rects {
+                    let op = request(o.iface, if add { "add" } else { "subtract" });
+                    msgs.push((Msg::new(id, op, vec![Arg::Int(x), Arg::Int(y), Arg::Int(w), Arg::Int(h)]), None));
+                }
+            }
+            _ => {}
+        }
+        for (m, made) in msgs {
+            self.replay_msg(m, made);
+        }
     }
 
     /// A wl_touch's seat, if it's still the one the touch was made from

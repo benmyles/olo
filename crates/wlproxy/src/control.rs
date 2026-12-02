@@ -4,12 +4,27 @@
 //! an empty one), then the connection closes:
 //!
 //! - `list` → `PID UPSTREAM` for each program, UPSTREAM the socket of the
-//!   app_server it is on (`-` for the proxy's own).
-//! - `move PID PATH` → `ok`, or `error: WHY`: program PID to the
-//!   app_server listening for proxied programs at PATH (another session's
-//!   `olo-wayland-N-proxied`; the proxy's own, or `-`, brings it back).
-//! - `home PATH` → `ok N`: every program on the app_server at PATH back
-//!   to the proxy's own (a screen about to stop).
+//!   app_server it is on (`-` for the proxy's own); and `PID UPSTREAM
+//!   window` for each window of it on an app_server by a connection of
+//!   its own (`client::split`).
+//! - `version` → `ok 2`: this proxy moves one window (below). One from
+//!   before answers `error: unknown request`.
+//! - `where PID` → `ok PATH`: the app_server program PID's own
+//!   connection is on, by its socket for proxied programs: where a
+//!   window it opens now opens (Deskbar asks, for a program with windows
+//!   on an agent screen).
+//! - `move PID PATH` → `ok`, or `error: WHY`: program PID, all of it, to
+//!   the app_server listening for proxied programs at PATH (another
+//!   session's `olo-wayland-N-proxied`; the proxy's own, or `-`, brings
+//!   it back).
+//! - `move PID PATH SURFACE FROM` → the same for one window: the one
+//!   whose `wl_surface` the app_server at FROM (`-`: the proxy's own)
+//!   knows by the id SURFACE (`WindowInfo::surface`). The program's other
+//!   windows stay where they are. SURFACE `*`: all of the program that
+//!   is on the app_server at FROM, and nothing of it that is elsewhere.
+//! - `home PATH` → `ok N`: every program, and every window, on the
+//!   app_server at PATH back to the proxy's own (a screen about to
+//!   stop).
 //!
 //! Requests are small and answered at once, on the proxy's one thread;
 //! a client that doesn't say its line within half a second is dropped.
@@ -22,6 +37,9 @@ use std::{
 };
 
 use crate::client::Client;
+
+/// What `version` answers: 2, one window of a program can go alone.
+const VERSION: u32 = 2;
 
 pub struct Control {
     pub listener: UnixListener,
@@ -73,48 +91,117 @@ fn same(a: &Path, b: &Path) -> bool {
 }
 
 fn answer(line: &str, clients: &mut [Client], home: &Path) -> String {
-    let (command, rest) = line.split_once(' ').unwrap_or((line, ""));
-    let (first, last) = rest.split_once(' ').map_or((rest, None), |(a, b)| (a, Some(b)));
-    match (command, first, last) {
-        ("list", "", None) => {
+    let words: Vec<&str> = line.split(' ').collect();
+    // An app_server by its socket; None, the proxy's own (`-`).
+    let place = |path: &str| -> Option<PathBuf> {
+        let path = PathBuf::from(path);
+        (path.as_os_str() != "-" && !same(&path, home)).then_some(path)
+    };
+    let said = |away: &Option<PathBuf>| away.as_ref().map_or("-".to_owned(), |p| p.display().to_string());
+    match words.as_slice() {
+        ["list"] => {
             let mut out = String::new();
             for c in clients.iter() {
-                let up = c.away.as_ref().map_or("-".to_owned(), |p| p.display().to_string());
-                out.push_str(&format!("{} {up}\n", c.pid));
+                out.push_str(&format!("{} {}\n", c.pid, said(&c.away)));
+                for s in &c.sides {
+                    out.push_str(&format!("{} {} window\n", c.pid, said(&s.away)));
+                }
             }
             out.push('\n');
             out
         }
-        ("move", pid, Some(to)) => {
+        ["version"] => format!("ok {VERSION}\n"),
+        ["where", pid] => match pid.parse::<i32>().ok().and_then(|pid| {
+            // A program like Chrome can hold more than one Wayland connection
+            // (Ozone + GTK); prefer the one that actually owns a window.
+            clients.iter().find(|c| c.pid == pid && c.has_any_window()).or_else(|| clients.iter().find(|c| c.pid == pid))
+        }) {
+            Some(c) => format!("ok {}\n", c.away.as_deref().unwrap_or(home).display()),
+            None => "error: no such program\n".into(),
+        },
+        ["move", pid, to, rest @ ..] if matches!(rest.len(), 0 | 2) => {
             let Ok(pid) = pid.parse::<i32>() else { return "error: no such program\n".into() };
-            let to = PathBuf::from(to);
-            let to = (to.as_os_str() != "-" && !same(&to, home)).then_some(to);
+            let to = place(to);
             if let Some(t) = &to
                 && UnixStream::connect(t).is_err()
             {
                 return format!("error: nothing is listening at {}\n", t.display());
             }
             let mut found = false;
-            for c in clients.iter_mut().filter(|c| c.pid == pid) {
-                found = true;
-                if let Err(e) = c.move_to(to.clone()) {
-                    return format!("error: {e}\n");
+            match rest {
+                // One window: only the connection of `pid` that owns `surface`
+                // on `from` moves it (programs like Chrome hold a second
+                // Wayland connection for GTK that has none of their windows).
+                [surface, from] if *surface != "*" => {
+                    let Ok(surface) = surface.parse::<u32>() else { return "error: no such window\n".into() };
+                    let from = place(from);
+                    let here = |away: &Option<PathBuf>| match (&from, away) {
+                        (None, None) => true,
+                        (Some(f), Some(a)) => same(f, a),
+                        _ => false,
+                    };
+                    let mut owner = None;
+                    for c in clients.iter_mut().filter(|c| c.pid == pid) {
+                        found = true;
+                        if owner.is_none() && c.has_window(surface, &here) {
+                            owner = Some(c);
+                        }
+                    }
+                    if !found {
+                        return "error: no such program\n".into();
+                    }
+                    let Some(c) = owner else { return format!("error: it has no window whose surface is {surface} there\n") };
+                    if let Err(e) = c.move_window(surface, &here, to.clone()) {
+                        return format!("error: {e}\n");
+                    }
+                }
+                _ => {
+                    for c in clients.iter_mut().filter(|c| c.pid == pid) {
+                        found = true;
+                        let moved = match rest {
+                            // All of it, wherever its windows are.
+                            [] => c.sides.iter_mut().try_for_each(|s| s.move_to(to.clone())).and_then(|()| c.move_to(to.clone())),
+                            ["*", from] => {
+                                let from = place(from);
+                                let here = |away: &Option<PathBuf>| match (&from, away) {
+                                    (None, None) => true,
+                                    (Some(f), Some(a)) => same(f, a),
+                                    _ => false,
+                                };
+                                let sides = c.sides.iter_mut().filter(|s| here(&s.away)).try_for_each(|s| s.move_to(to.clone()));
+                                sides.and_then(|()| if here(&c.away) { c.move_to(to.clone()) } else { Ok(()) })
+                            }
+                            _ => unreachable!(),
+                        };
+                        if let Err(e) = moved {
+                            return format!("error: {e}\n");
+                        }
+                    }
+                    if !found {
+                        return "error: no such program\n".into();
+                    }
                 }
             }
-            if !found {
-                return "error: no such program\n".into();
-            }
-            let to = to.as_ref().map_or("its own".to_owned(), |t| t.display().to_string());
-            crate::log(format!("pid {pid}: moved to the app_server at {to}"));
+            let what = match rest {
+                [surface, _] if *surface != "*" => format!("its window (surface {surface})"),
+                _ => "it".to_owned(),
+            };
+            crate::log(format!("pid {pid}: {what} moved to the app_server at {}", to.as_ref().map_or("its own".to_owned(), |t| t.display().to_string())));
             "ok\n".into()
         }
-        ("home", _, _) if !rest.is_empty() => {
-            let from = PathBuf::from(rest);
+        ["home", from] => {
+            let from = PathBuf::from(from);
+            let there = |c: &Client| c.away.as_ref().is_some_and(|a| same(a, &from));
             let mut n = 0;
-            for c in clients.iter_mut().filter(|c| c.away.as_ref().is_some_and(|a| same(a, &from))) {
-                if c.move_to(None).is_ok() {
-                    n += 1;
+            for c in clients.iter_mut() {
+                let mut any = false;
+                for s in c.sides.iter_mut().filter(|s| there(s)) {
+                    any |= s.move_to(None).is_ok();
                 }
+                if there(c) {
+                    any |= c.move_to(None).is_ok();
+                }
+                n += any as usize;
             }
             if n > 0 {
                 crate::log(format!("{n} program(s) back from the app_server at {}", from.display()));

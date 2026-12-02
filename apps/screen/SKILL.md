@@ -376,9 +376,11 @@ olo-screen history agent --clear
 
 The person can put one of their windows on your screen for you to work
 in (a Terminal tab, a Chrome window, a document): it just appears there,
-its program running on (an Olo app the same, another program with all
-its windows). Find it with `windows` or `tree` as usual. When you're
-done, or when they ask, hand windows back to their display:
+its program running on (one window of Chrome or another app goes alone,
+leaving its other windows on their display; a program started before
+that upgrade refuses and says to quit and reopen it once). Find it with
+`windows` or `tree` as usual. When you're done, or when they ask, hand
+windows back to their display:
 
 ```sh
 olo-screen give agent                          # every window on the screen

@@ -116,8 +116,10 @@ fn main() {
         if RETIRE.load(Ordering::Relaxed) && listener.take().is_some() {
             log(format!("a newer proxy has the socket; serving {} program(s) until they close", clients.len()));
         }
+        // (On another display: all of it, or a window of its own there.)
+        let given_away = |c: &Client| c.away.is_some() || c.sides.iter().any(|s| s.away.is_some());
         if TERM.swap(false, Ordering::Relaxed) {
-            let given = clients.iter().filter(|c| c.away.is_some()).count();
+            let given = clients.iter().filter(|c| given_away(c)).count();
             if !screen || given == 0 {
                 control::remove(&control);
                 std::process::exit(0);
@@ -137,7 +139,7 @@ fn main() {
                     control = control::listen();
                     log(format!("the session is ending; serving the {given} program(s) on another display until they close"));
                     listener = None;
-                    clients.retain(|c| c.away.is_some());
+                    clients.retain(given_away);
                 }
                 pid if pid > 0 => std::process::exit(0),
                 _ => {
@@ -154,13 +156,26 @@ fn main() {
         let listening = listener.as_ref().map_or(-1, |l| l.as_raw_fd());
         let mut fds = vec![libc::pollfd { fd: listening, events: libc::POLLIN, revents: 0 }];
         fds.push(libc::pollfd { fd: control.as_ref().map_or(-1, |c| c.listener.as_raw_fd()), events: libc::POLLIN, revents: 0 });
+        // Each program: its own socket, its connection to app_server, then
+        // those of its windows on other app_servers (`client::split`).
+        let mut spans = Vec::with_capacity(clients.len());
         for c in &clients {
+            spans.push(fds.len());
             fds.push(libc::pollfd { fd: c.down.fd(), events: libc::POLLIN | if c.down.backlog() > 0 { libc::POLLOUT } else { 0 }, revents: 0 });
-            let up = c.up.as_ref().map(|u| (u.fd(), u.backlog() > 0));
-            fds.push(libc::pollfd { fd: up.map_or(-1, |u| u.0), events: libc::POLLIN | if up.is_some_and(|u| u.1) { libc::POLLOUT } else { 0 }, revents: 0 });
+            for part in std::iter::once(c).chain(&c.sides) {
+                let up = part.up.as_ref().map(|u| (u.fd(), u.backlog() > 0));
+                fds.push(libc::pollfd { fd: up.map_or(-1, |u| u.0), events: libc::POLLIN | if up.is_some_and(|u| u.1) { libc::POLLOUT } else { 0 }, revents: 0 });
+            }
         }
-        let waiting = clients.iter().any(|c| c.phase == Phase::Down);
-        let timeout = if waiting { RETRY.as_millis() as i32 } else { -1 };
+        let immediate = clients.iter().any(|c| (c.phase == Phase::Down && c.last_try.is_none()) || c.sides.iter().any(|s| s.phase == Phase::Down && s.last_try.is_none()));
+        let waiting = clients.iter().any(|c| c.phase == Phase::Down || c.sides.iter().any(|s| s.phase == Phase::Down));
+        let timeout = if immediate {
+            0
+        } else if waiting {
+            RETRY.as_millis() as i32
+        } else {
+            -1
+        };
         // SAFETY: polling our own descriptors.
         let n = unsafe { libc::poll(fds.as_mut_ptr(), fds.len() as _, timeout) };
         if n < 0 && std::io::Error::last_os_error().kind() != std::io::ErrorKind::Interrupted {
@@ -170,8 +185,9 @@ fn main() {
 
         let mut gone = vec![false; clients.len()];
         for (i, c) in clients.iter_mut().enumerate() {
-            let (down, up) = (fds[2 + 2 * i].revents, fds[3 + 2 * i].revents);
-            if let Err(e) = step(c, down, up, &upstream) {
+            let at = spans[i];
+            let ups: Vec<i16> = fds[at + 1..at + 2 + c.sides.len()].iter().map(|f| f.revents).collect();
+            if let Err(e) = step(c, fds[at].revents, &ups, &upstream) {
                 log(format!("pid {}: {e}; closing", c.pid));
                 gone[i] = true;
             }
@@ -198,7 +214,7 @@ fn main() {
                         match Conn::new(stream) {
                             Ok(down) => {
                                 let mut c = Client::new(down, pid, uid);
-                                let _ = step(&mut c, 0, 0, &upstream);
+                                let _ = step(&mut c, 0, &[0], &upstream);
                                 clients.push(c);
                             }
                             Err(e) => log(format!("new connection: {e}")),
@@ -217,8 +233,9 @@ fn main() {
     }
 }
 
-/// Handle one program's sockets.
-fn step(c: &mut Client, down: i16, up: i16, upstream: &std::path::Path) -> Result<(), String> {
+/// Handle one program's sockets: its own, its connection to app_server
+/// (`ups[0]`), and those of its windows on other app_servers.
+fn step(c: &mut Client, down: i16, ups: &[i16], upstream: &std::path::Path) -> Result<(), String> {
     let hangup = libc::POLLHUP | libc::POLLERR;
     if down & (libc::POLLIN | hangup) != 0 {
         let open = c.down.fill().map_err(|e| e.to_string())?;
@@ -227,7 +244,44 @@ fn step(c: &mut Client, down: i16, up: i16, upstream: &std::path::Path) -> Resul
             return Err("closed".into());
         }
     }
-    if up & (libc::POLLIN | hangup) != 0 {
+    heard(c, ups[0])?;
+    // (A window's own connection that can't go on ends, and its window
+    // is asked to close: never the program. From the last, so the ones
+    // before keep their place.)
+    for i in (0..c.sides.len()).rev() {
+        if c.sides[i].phase == Phase::Globals {
+            c.refresh_avoid(i);
+        }
+        if let Err(e) = heard(&mut c.sides[i], ups.get(i + 1).copied().unwrap_or(0)) {
+            log(format!("pid {}: a window's own connection: {e}; closing the window", c.pid));
+            c.end_side(i, true);
+        }
+    }
+    c.settle();
+    tend(c, upstream)?;
+    if c.phase == Phase::Down && (c.down.backlog() > MAX_BACKLOG || c.waiting() > 200_000) {
+        return Err("too much waiting while app_server was away".into());
+    }
+    for i in (0..c.sides.len()).rev() {
+        if let Err(e) = tend(&mut c.sides[i], upstream) {
+            log(format!("pid {}: a window's own connection: {e}; closing the window", c.pid));
+            c.end_side(i, true);
+        }
+    }
+    c.settle();
+    if c.held_back() > 200_000 {
+        return Err("too much waiting while a window's app_server was away".into());
+    }
+    c.down.flush().map_err(|e| e.to_string())?;
+    if c.down.backlog() > MAX_BACKLOG {
+        return Err("not reading its messages".into());
+    }
+    Ok(())
+}
+
+/// What a connection's app_server said, or that it has gone.
+fn heard(c: &mut Client, up: i16) -> Result<(), String> {
+    if up & (libc::POLLIN | libc::POLLHUP | libc::POLLERR) != 0 {
         let open = match c.up.as_mut().map(|u| u.fill()) {
             Some(Ok(open)) => open,
             Some(Err(_)) => false,
@@ -238,6 +292,12 @@ fn step(c: &mut Client, down: i16, up: i16, upstream: &std::path::Path) -> Resul
             return Err("app_server ended the connection".into());
         }
     }
+    Ok(())
+}
+
+/// A connection with no app_server looks for one (its own, or the one it
+/// was moved to); one with an app_server is sent what waits for it.
+fn tend(c: &mut Client, upstream: &std::path::Path) -> Result<(), String> {
     if c.phase == Phase::Down {
         let since = c.down_since.unwrap_or_else(Instant::now);
         if since.elapsed() > PATIENCE {
@@ -268,19 +328,12 @@ fn step(c: &mut Client, down: i16, up: i16, upstream: &std::path::Path) -> Resul
                 Err(_) => {}
             }
         }
-        if c.down.backlog() > MAX_BACKLOG || c.waiting() > 200_000 {
-            return Err("too much waiting while app_server was away".into());
-        }
     }
     if let Some(u) = c.up.as_mut()
         && u.flush().is_err()
         && !c.lost()
     {
         return Err("app_server ended the connection".into());
-    }
-    c.down.flush().map_err(|e| e.to_string())?;
-    if c.down.backlog() > MAX_BACKLOG {
-        return Err("not reading its messages".into());
     }
     Ok(())
 }

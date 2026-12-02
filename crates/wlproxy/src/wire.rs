@@ -199,7 +199,8 @@ pub fn decode(id: u32, op: u16, mut body: &[u8], sig: &[ArgumentType], fds: &mut
 
 /// One end of a Wayland connection.
 pub struct Conn {
-    pub sock: UnixStream,
+    /// None: no one at the other end (`Conn::none`).
+    sock: Option<UnixStream>,
     pub inbuf: Vec<u8>,
     pub infds: VecDeque<OwnedFd>,
     out: VecDeque<u8>,
@@ -213,11 +214,18 @@ pub struct Conn {
 impl Conn {
     pub fn new(sock: UnixStream) -> io::Result<Conn> {
         sock.set_nonblocking(true)?;
-        Ok(Conn { sock, inbuf: Vec::new(), infds: VecDeque::new(), out: VecDeque::new(), outfds: VecDeque::new(), queued: 0, sent: 0 })
+        Ok(Conn { sock: Some(sock), inbuf: Vec::new(), infds: VecDeque::new(), out: VecDeque::new(), outfds: VecDeque::new(), queued: 0, sent: 0 })
+    }
+
+    /// A connection to no one: a window's own connection to an app_server
+    /// (`client::split`) has the program's through the program's main
+    /// one, and never reads or writes this.
+    pub fn none() -> Conn {
+        Conn { sock: None, inbuf: Vec::new(), infds: VecDeque::new(), out: VecDeque::new(), outfds: VecDeque::new(), queued: 0, sent: 0 }
     }
 
     pub fn fd(&self) -> RawFd {
-        self.sock.as_raw_fd()
+        self.sock.as_ref().map_or(-1, |s| s.as_raw_fd())
     }
 
     /// Bytes waiting to go out.

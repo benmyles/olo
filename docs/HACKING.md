@@ -5641,23 +5641,43 @@ for a 3-second `sleep`.
   the session (`tsession` passes it on) to log every replayed request. Set
   `OLO_NO_WAYLAND_PROXY=1` to have app_server take `wayland-N` itself.
   If the proxy keeps crashing, the session does that on its own.
-* **Moving a program to another app_server** (an agent screen's, or from
-  one to the person's): each proxy listens on
+* **Moving a program — or one window of it — to another app_server**
+  (an agent screen's, or from one to the person's): each proxy listens on
   `$XDG_RUNTIME_DIR/olo-wlproxy-PID.sock` (`wlproxy/src/control.rs`, a
-  line a request: `list`, `move PID PATH`, `home PATH`). `move` points
-  the program's connection at that app_server's proxied socket
+  line a request: `list`, `version` (`ok 2`), `where PID`, `move PID
+  PATH`, `move PID PATH SURFACE FROM`, `home PATH`). `move PID PATH`
+  points the program's connection at that app_server's proxied socket
   (`Client::move_to`): the program is told what a restart ends and
   replayed there, the same pid, so it never knows (GNOME Calculator moved
-  in 0.1 s, its 68 objects replayed). A program moved away whose
-  app_server has nobody listening any more (its session gone: a session
-  removes its sockets as it ends; a restart keeps them) comes back to
-  the proxy's own after 2 s (`AWAY_GONE`); `home PATH` brings back at
-  once every program on that app_server (a screen stopping). A screen's
-  proxy told to end (SIGTERM, `OLO_SCREEN` set) while it has programs on
-  the person's display forks: the parent exits at once (the session
-  isn't kept waiting) and the child, in a session of its own with a
-  control socket under its own pid, serves those programs until they
-  close. The person's proxy ends with their session as before.
+  in 0.1 s, its 68 objects replayed). `move PID PATH SURFACE FROM` moves
+  one window alone (`wlproxy/src/client/split.rs`; `SURFACE` `*` moves
+  all of the program that is on `FROM`): the proxy gives that window a
+  second connection of its own to the target app_server (a *side*
+  `Client` with dense translated object ids, dodging upstream surface
+  ids already used by the program on that app_server), replays the
+  window's surface tree and shared globals/seat/regions there, destroys
+  the window's objects on the old app_server behind a `wl_display.sync`
+  gate, fills any client-id gap left on the main connection before
+  sending a higher new id there, brings newly attached buffers to the
+  side from their recipes on first attach, transfers new popups and
+  subsurfaces to their parent's connection, and merges pointer and
+  keyboard input from all connections onto the program's one `wl_seat`
+  (with leave/enter, `wl_pointer.frame`, keymap, repeat and modifiers at
+  each change of hands). When the side's last surface is destroyed it is
+  reaped and the program returns to one connection. A program moved away
+  whose app_server has nobody listening any more (its session gone: a
+  session removes its sockets as it ends; a restart keeps them) comes
+  back to the proxy's own after 2 s (`AWAY_GONE`); `home PATH` brings
+  back at once every program and every lent window on that app_server (a
+  screen stopping). A screen's proxy told to end (SIGTERM, `OLO_SCREEN`
+  set) while it has programs or lent windows on the person's display
+  forks: the parent exits at once (the session isn't kept waiting) and
+  the child, in a session of its own with a control socket under its own
+  pid, serves those programs until they close. The person's proxy ends
+  with their session as before. `tools/dev/one-window-check` tests two
+  windows of one Chrome process across two headless sessions (2× and 1×:
+  move one, alternate typing, popup, resize, return home, stop screen,
+  close and reap).
 * **Upgrading the proxy** (`Session::renew_proxy`): restarting it would
   close every outside program's windows, so it isn't. When an upgrade
   brings a new `olo-wlproxy` (the session notes the program it started
@@ -24577,8 +24597,15 @@ person's moves). `moving::move_windows` groups the windows by program:
   folder and Find windows, Terminal's windows. Otherwise it says why it
   stays.
 - Any other program is moved by the olo-wlproxy holding its connection
-  (`move PID PATH`, above). A program's connection is all its windows,
-  so they all go (`went` says so).
+  (`move PID PATH SURFACE FROM`, above). All of the program on `from`
+  goes together when every window there is moving (`SURFACE` `*`); one
+  window of several goes alone on a connection of its own
+  (`wlproxy/src/client/split.rs`), leaving the program's other windows
+  where they are (and Deskbar's `on_a_screen` checks `opens_here(pid)`
+  via `where PID` so choosing the app in Deskbar opens a new window
+  where the program's own connection is). A proxy from before `version`
+  2 refuses a single-window move (`OLD_PROXY`) and says to quit and
+  reopen the program once.
 
 A moved kit app is started with `OLO_MOVED` (claimed as it starts), so it
 never hands itself to a copy already running there (`instance::forward`

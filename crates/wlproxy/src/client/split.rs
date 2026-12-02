@@ -1,0 +1,2042 @@
+//! One window of a program on another app_server than its others (an
+//! agent screen's: `olo-screen take` of one window of Chrome's, whose
+//! every window and app is one process on one connection).
+//!
+//! A Wayland connection is to one compositor, so the window gets a
+//! connection of its own there: a second [`Client`] (a *side*) beside the
+//! program's (the *main* one), which holds the window's objects (its
+//! surface and what was made for it: the xdg_surface, the toplevel,
+//! subsurfaces, viewport, fractional scale, decoration) and a copy of
+//! what every window needs of the connection (the registry, the bound
+//! globals, the seat's devices, regions). It is replayed on that
+//! app_server by the machinery a restart uses, and from then on:
+//!
+//! - **The program's requests** are read once, here (`read_program`), and
+//!   handed to the connection that has their object (`dispatch`): a
+//!   window's own, to its connection; one every connection has (a region,
+//!   a seat), to them all; what is made for a surface, where the surface
+//!   is. A buffer is made on a window's connection from its recipe the
+//!   first time it is attached there (`bring`). A new surface is the main
+//!   connection's until it becomes a popup or a subsurface of a window
+//!   elsewhere, when it goes there (`transfer`). They wait while any
+//!   connection is being replayed, or until an app_server has said it is
+//!   done with what was taken from it (`gate`): one order, everywhere.
+//! - **On a side the program's ids are not app_server's** ([`Xlate`]): its
+//!   app_server has only that window's objects, given ids from the bottom
+//!   as they are made, so nothing the program makes later can collide and
+//!   the proxy's own temporary objects have room.
+//! - **What the app_servers say** goes to the program through `deliver`,
+//!   which makes one seat of several: a pointer or a keyboard is in one
+//!   app_server's window at a time as far as the program knows, so when
+//!   the other's input comes the program is told a leave and an enter
+//!   first, with that keyboard's keymap and modifiers. A side's word on
+//!   what is the main connection's to say (globals, the seat's
+//!   capabilities, formats, the clipboard's offers) is dropped
+//!   (`side_event`).
+//! - **Ids end once**: the program is told `delete_id` by the main
+//!   connection where it has the object, by the side alone where only it
+//!   does.
+//!
+//! The window comes back the same way (`Client::move_to` on its side,
+//! to the proxy's own app_server: a second connection there), or with
+//! its app_server's end. When its last surface is destroyed its
+//! connection is closed (`reap`), and with no window elsewhere the
+//! program is one connection again, read as ever.
+//!
+//! Not carried to a window elsewhere: popups open at the move (dismissed,
+//! as at a restart), text input (an input method; keys are), the
+//! clipboard's and a drag's offers from that app_server (what the program
+//! copies while typed into there is that display's selection), a cursor
+//! drawn by the program (its named cursors are).
+
+use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
+use std::path::PathBuf;
+
+use wayland_backend::protocol::{ArgumentType, Interface, MessageDesc};
+
+use super::{Client, Extra, Obj, Phase, Res, Temp};
+use crate::interfaces::{self as ifs, event, request};
+use crate::wire::{Arg, Conn, Msg, SERVER_START, decode};
+
+/// A side's temporary objects (a recipe's pool, a region made to commit
+/// contents) have the program's ids from here: no program counts so far.
+const TEMPS: u32 = 0xfe00_0000;
+
+/// What makes a connection a window's own.
+pub(super) struct Side {
+    /// Which of the program's connections it is (the main one is 0),
+    /// kept as others come and go.
+    key: usize,
+    /// Protocol errors its app_servers have answered it with.
+    errors: u8,
+    /// Upstream `wl_surface` ids already in use on this side's destination
+    /// app_server by the main connection or another side: skipped when
+    /// allocating a surface's upstream id so `(pid, surface)` stays unique.
+    avoid: HashSet<u32>,
+}
+
+impl Side {
+    /// Where the program's ids for this app_server's own objects begin.
+    pub(super) fn server_ids(&self) -> u32 {
+        0xff80_0000 + ((self.key as u32 & 0x3f) << 16)
+    }
+}
+
+/// The program's ids for its objects, and a side's app_server's.
+pub(super) struct Xlate {
+    up: HashMap<u32, u32>,
+    down: HashMap<u32, u32>,
+    /// Ids app_server has freed, to give again (it takes a new id only
+    /// up to one past the highest yet).
+    free: BTreeSet<u32>,
+    next: u32,
+}
+
+impl Xlate {
+    fn new() -> Xlate {
+        Xlate { up: HashMap::new(), down: HashMap::new(), free: BTreeSet::new(), next: 2 }
+    }
+
+    /// A new app_server: nothing is there yet.
+    pub(super) fn reset(&mut self) {
+        *self = Xlate::new();
+    }
+
+    fn make(&mut self, id: u32) -> u32 {
+        if let Some(up) = self.up.get(&id) {
+            return *up;
+        }
+        let up = self.free.pop_first().unwrap_or_else(|| {
+            self.next += 1;
+            self.next - 1
+        });
+        self.up.insert(id, up);
+        self.down.insert(up, id);
+        up
+    }
+
+    /// A request made app_server's: its object and the ones it names by
+    /// app_server's ids, the one it makes given one. False if its object
+    /// isn't there.
+    pub(super) fn outgoing(&mut self, msg: &mut Msg) -> bool {
+        let ours = |id: u32| id > 1 && id < SERVER_START;
+        if ours(msg.id) {
+            match self.up.get(&msg.id) {
+                Some(up) => msg.id = *up,
+                None => return false,
+            }
+        }
+        for a in &mut msg.args {
+            match a {
+                Arg::NewId(n) if ours(*n) => *n = self.make(*n),
+                Arg::Object(o) if ours(*o) => *o = self.up.get(o).copied().unwrap_or(0),
+                _ => {}
+            }
+        }
+        true
+    }
+
+    /// The next upstream id `make` would allocate.
+    fn peek_next(&self) -> u32 {
+        self.free.first().copied().unwrap_or(self.next)
+    }
+
+    /// app_server's id for the program's.
+    fn up_id(&self, id: u32) -> Option<u32> {
+        self.up.get(&id).copied()
+    }
+
+    /// The program's id for app_server's.
+    pub(super) fn down(&self, up: u32) -> Option<u32> {
+        self.down.get(&up).copied()
+    }
+
+    /// app_server freed `up`: the program's id it was, if it still was
+    /// one.
+    pub(super) fn freed(&mut self, up: u32) -> Option<u32> {
+        self.free.insert(up);
+        let id = self.down.remove(&up)?;
+        self.up.remove(&id);
+        Some(id)
+    }
+
+    /// The program's `id` is no more; app_server's id for it stays taken
+    /// until it frees it.
+    pub(super) fn retire(&mut self, id: u32) -> Option<u32> {
+        let up = self.up.remove(&id)?;
+        self.down.remove(&up);
+        Some(up)
+    }
+}
+
+/// Where an app_server has a pointer or a keyboard: in which surface,
+/// by which enter, and where in it.
+struct At {
+    serial: u32,
+    surface: u32,
+    x: i32,
+    y: i32,
+}
+
+/// The program's side of several connections: its requests waiting to be
+/// handed out, and its one seat.
+#[derive(Default)]
+pub(super) struct Shared {
+    inbox: VecDeque<Msg>,
+    /// What each of the program's objects is, to read its requests by,
+    /// whichever connection has it.
+    kinds: HashMap<u32, (&'static Interface, u32)>,
+    keys: usize,
+    /// Pointer or keyboard → the connection whose input the program has.
+    owner: HashMap<u32, usize>,
+    /// `(connection, pointer)` whose forwarded `leave` still awaits its
+    /// matching `wl_pointer.frame` (since `leave` cleared `owner`).
+    leave_frame: HashSet<(usize, u32)>,
+    /// (Connection, device) → where its app_server has the device.
+    at: HashMap<(usize, u32), At>,
+    keymap: HashMap<(usize, u32), Msg>,
+    modifiers: HashMap<(usize, u32), Msg>,
+    repeat: HashMap<(usize, u32), Msg>,
+    /// Keyboard → the connection whose keymap the program has.
+    shown: HashMap<u32, usize>,
+    /// Pings waiting for the program's pong: (serial, connection).
+    pings: VecDeque<(u32, usize)>,
+}
+
+/// Interfaces every connection of a program has an object of: what any
+/// window needs beside its own surface. A request on one goes to them
+/// all (but for what `choose` sends to one).
+pub(super) fn shared(iface: &str) -> bool {
+    matches!(
+        iface,
+        "wl_display"
+            | "wl_registry"
+            | "wl_fixes"
+            | "wl_compositor"
+            | "wl_subcompositor"
+            | "wl_region"
+            | "wl_shm"
+            | "zwp_linux_dmabuf_v1"
+            | "xdg_wm_base"
+            | "xdg_positioner"
+            | "xdg_wm_dialog_v1"
+            | "zxdg_decoration_manager_v1"
+            | "org_kde_kwin_server_decoration_manager"
+            | "wl_seat"
+            | "wl_pointer"
+            | "wl_keyboard"
+            | "wl_touch"
+            | "wl_data_device_manager"
+            | "wl_data_device"
+            | "wl_data_source"
+            | "wp_viewporter"
+            | "wp_fractional_scale_manager_v1"
+            | "wp_cursor_shape_manager_v1"
+            | "wp_cursor_shape_device_v1"
+            | "wp_presentation"
+            | "wp_single_pixel_buffer_manager_v1"
+            | "wp_alpha_modifier_v1"
+            | "wp_content_type_manager_v1"
+            | "zwp_idle_inhibit_manager_v1"
+            | "wp_fifo_manager_v1"
+            | "wp_commit_timing_manager_v1"
+    )
+}
+
+/// Of those, what a new side is given the program's as it is now: not
+/// what can't be made again as it was (a positioner's and a source's
+/// setters aren't kept; both are made for one use, and the next one is
+/// made everywhere).
+fn seeded(iface: &str) -> bool {
+    shared(iface) && !matches!(iface, "wl_display" | "xdg_positioner" | "wl_data_source")
+}
+
+/// What the program waits on that ends when its surface goes elsewhere,
+/// as at a restart.
+fn transient(iface: &str) -> bool {
+    matches!(iface, "wl_callback" | "wp_presentation_feedback")
+}
+
+fn ours(id: u32) -> bool {
+    id > 1 && id < SERVER_START
+}
+
+fn delete_id(id: u32) -> Msg {
+    Msg::new(1, event(ifs::display(), "delete_id"), vec![Arg::Uint(id)])
+}
+
+impl Obj {
+    /// A copy for another connection, descriptors duplicated.
+    fn dup(&self) -> std::io::Result<Obj> {
+        let mut slots = Vec::with_capacity(self.slots.len());
+        for (slot, m, a, b) in &self.slots {
+            slots.push((*slot, m.dup()?, *a, *b));
+        }
+        let msgs = |list: &[Msg]| list.iter().map(Msg::dup).collect::<std::io::Result<Vec<Msg>>>();
+        let x = match &self.x {
+            Extra::None => Extra::None,
+            Extra::Surface(s) => Extra::Surface(s.clone()),
+            Extra::Buffer { recipe, busy, via } => Extra::Buffer { recipe: msgs(recipe)?, busy: *busy, via: *via },
+            Extra::Pool { size } => Extra::Pool { size: *size },
+            Extra::Params { adds, used } => Extra::Params { adds: msgs(adds)?, used: *used },
+            Extra::Region(r) => Extra::Region(r.clone()),
+            Extra::XdgSurface { surface, role } => Extra::XdgSurface { surface: *surface, role: *role },
+            Extra::Popup { xdg } => Extra::Popup { xdg: *xdg },
+            Extra::Toplevel { xdg } => Extra::Toplevel { xdg: *xdg },
+            Extra::Layer { surface } => Extra::Layer { surface: *surface },
+            Extra::Subsurface { surface, parent } => Extra::Subsurface { surface: *surface, parent: *parent },
+            Extra::PointerShape { seat } => Extra::PointerShape { seat: *seat },
+            Extra::Token { done } => Extra::Token { done: *done },
+        };
+        Ok(Obj {
+            iface: self.iface,
+            version: self.version,
+            seq: self.seq,
+            create: self.create.as_ref().map(Msg::dup).transpose()?,
+            parent: self.parent,
+            global: self.global,
+            unsent: self.unsent,
+            zombie: self.zombie,
+            destroyed: self.destroyed,
+            left: false,
+            slots,
+            x,
+        })
+    }
+}
+
+impl Client {
+    // ---- which connection has what -----------------------------------------
+
+    /// The program's requests are handed out among its connections here,
+    /// rather than read by its one connection.
+    pub(super) fn split_up(&self) -> bool {
+        self.outbox.is_some() && self.side.is_none()
+    }
+
+    fn key(&self) -> usize {
+        self.side.as_ref().map_or(0, |s| s.key)
+    }
+
+    /// Connection `i`: 0 the main one, then the sides.
+    fn part(&self, i: usize) -> &Client {
+        if i == 0 { self } else { &self.sides[i - 1] }
+    }
+
+    fn part_mut(&mut self, i: usize) -> &mut Client {
+        if i == 0 { self } else { &mut self.sides[i - 1] }
+    }
+
+    /// The connection with this key, the main one if it has gone.
+    fn index(&self, key: usize) -> usize {
+        self.sides.iter().position(|s| s.key() == key).map_or(0, |i| i + 1)
+    }
+
+    fn has(&self, id: u32) -> bool {
+        self.objs.get(&id).is_some_and(|o| !o.left)
+    }
+
+    fn holders(&self, id: u32) -> Vec<usize> {
+        (0..=self.sides.len()).filter(|&i| self.part(i).has(id)).collect()
+    }
+
+    /// The surface an object was made for, if for one: itself, the one
+    /// it was made on or its making names (a subsurface's own, not its
+    /// parent's), or that of what it was made on or names (a toplevel's
+    /// xdg_surface's, a decoration's toplevel's).
+    fn made_for(&self, id: u32) -> Option<u32> {
+        let o = self.objs.get(&id)?;
+        if o.iface.name == "wl_surface" {
+            return Some(id);
+        }
+        let (create, parent) = (o.create.as_ref()?, o.parent?);
+        // (As it was then: an id since given to something else isn't it.)
+        let then = |i: u32| self.objs.get(&i).filter(|p| p.seq < o.seq && !p.destroyed);
+        if parent.iface.name == "wl_surface" {
+            return then(parent.id).map(|_| parent.id);
+        }
+        let desc = parent.iface.requests.get(create.op as usize)?;
+        let mut named = None;
+        for (i, t) in desc.signature.iter().enumerate() {
+            if !matches!(t, ArgumentType::Object(_)) {
+                continue;
+            }
+            let Some(p) = then(create.uint(i)) else { continue };
+            if p.iface.name == "wl_surface" {
+                return Some(create.uint(i));
+            }
+            if named.is_none() && !shared(p.iface.name) {
+                named = Some(create.uint(i));
+            }
+        }
+        if !shared(parent.iface.name) && then(parent.id).is_some() {
+            return self.made_for(parent.id);
+        }
+        named.and_then(|n| self.made_for(n))
+    }
+
+    /// The surface `surface` is a subsurface under, or itself.
+    fn root(&self, mut surface: u32) -> u32 {
+        for _ in 0..64 {
+            let parent = match self.objs.get(&surface).map(|o| &o.x) {
+                Some(Extra::Surface(s)) => s.sub.and_then(|sub| match self.objs.get(&sub).map(|o| &o.x) {
+                    Some(Extra::Subsurface { parent, .. }) => Some(*parent),
+                    _ => None,
+                }),
+                _ => None,
+            };
+            match parent {
+                Some(p) => surface = p,
+                None => break,
+            }
+        }
+        surface
+    }
+
+    /// `surface`'s tree and everything made for it, in the order made.
+    fn family(&self, surface: u32) -> Vec<u32> {
+        let root = self.root(surface);
+        let mut ids: Vec<(u64, u32)> = self
+            .objs
+            .iter()
+            .filter(|(id, o)| ours(**id) && !o.destroyed && !o.left && !o.unsent && !shared(o.iface.name))
+            .filter(|(id, _)| self.made_for(**id).is_some_and(|s| self.root(s) == root))
+            .map(|(id, o)| (o.seq, *id))
+            .collect();
+        ids.sort_unstable();
+        ids.into_iter().map(|(_, id)| id).collect()
+    }
+
+    /// The popups open over `family`'s surfaces (and over those popups),
+    /// each with its xdg_surface, the newest first.
+    fn popups_over(&self, family: &[u32]) -> Vec<(u32, u32)> {
+        let mut under: HashSet<u32> = family.iter().copied().collect();
+        let mut found: Vec<(u64, u32, u32)> = Vec::new();
+        loop {
+            let more: Vec<(u64, u32, u32)> = self
+                .objs
+                .iter()
+                .filter(|(id, o)| o.iface.name == "xdg_popup" && o.live() && !found.iter().any(|f| f.1 == **id))
+                .filter_map(|(id, o)| match o.x {
+                    Extra::Popup { xdg } if o.create.as_ref().is_some_and(|c| under.contains(&c.uint(1))) => Some((o.seq, *id, xdg)),
+                    _ => None,
+                })
+                .collect();
+            if more.is_empty() {
+                break;
+            }
+            under.extend(more.iter().map(|m| m.2));
+            found.extend(more);
+        }
+        found.sort_unstable_by_key(|f| std::cmp::Reverse(f.0));
+        found.into_iter().map(|(_, popup, xdg)| (popup, xdg)).collect()
+    }
+
+    // ---- a window to an app_server of its own ------------------------------
+
+    /// Everything can take the program's next request: every connection
+    /// live, and no app_server still to say it is done with what was
+    /// taken from it.
+    fn ready(&self) -> bool {
+        self.phase == Phase::Live && self.gates == 0 && self.sides.iter().all(|s| s.phase == Phase::Live && s.gates == 0)
+    }
+
+    /// Give the window whose surface is `surface` a connection of its
+    /// own, to the app_server at `to` (its socket for proxied programs;
+    /// None, the proxy's own). Its other windows stay as they are.
+    pub fn split(&mut self, surface: u32, to: Option<PathBuf>) -> Res {
+        if self.side.is_some() {
+            return Err("it is one window already".into());
+        }
+        if self.errored {
+            return Err("its connection is ending".into());
+        }
+        if self.phase != Phase::Live || !self.queue.is_empty() {
+            return Err("it is being replayed; try again in a moment".into());
+        }
+        let window = match self.objs.get(&surface) {
+            Some(o) if o.live() => match &o.x {
+                Extra::Surface(s) => s.xdg.and_then(|x| self.role(x)).is_some_and(|r| self.objs[&r].iface.name == "xdg_toplevel"),
+                _ => false,
+            },
+            _ => false,
+        };
+        if !window {
+            return Err(format!("it has no window whose surface is {surface}"));
+        }
+        let family = self.family(surface);
+        let popups = self.popups_over(&family);
+        // What its surfaces show goes with it, to be shown there at once.
+        let shown: HashSet<u32> = family
+            .iter()
+            .filter_map(|id| match self.objs.get(id).map(|o| &o.x) {
+                Some(Extra::Surface(s)) => Some([s.current.buffer, s.pending.buffer]),
+                _ => None,
+            })
+            .flatten()
+            .flatten()
+            .filter(|&b| b != 0)
+            .collect();
+        self.shared.keys += 1;
+        let mut side = Client::new(Conn::none(), self.pid, self.uid);
+        side.side = Some(Side { key: self.shared.keys, errors: 0, avoid: HashSet::new() });
+        side.xlate = Some(Xlate::new());
+        side.outbox = Some(Vec::new());
+        side.next_temp = TEMPS;
+        side.away = to;
+        // (Any but 0: replayed on its first app_server, not passed through.)
+        side.old_server = -1;
+        side.seq = self.seq;
+        side.max_id = self.max_id;
+        side.started = self.started;
+        side.globals = self.globals.clone();
+        for (id, o) in &self.objs {
+            let goes = family.contains(id) && !transient(o.iface.name);
+            if ours(*id) && !o.left && !o.destroyed && !o.unsent && (goes || ((seeded(o.iface.name) || shown.contains(id)) && !o.zombie)) {
+                side.objs.insert(*id, o.dup().map_err(|e| format!("its descriptors couldn't be copied: {e}"))?);
+            }
+        }
+        for b in &shown {
+            if let Some(Extra::Buffer { busy, .. }) = side.objs.get_mut(b).map(|o| &mut o.x) {
+                *busy = false;
+            }
+        }
+        side.told = self.told.iter().filter(|((id, _), _)| family.contains(id)).map(|(k, v)| (*k, *v)).collect();
+        // From here the program has several connections: what each of
+        // its objects is, and its seat as it has it (where the main
+        // connection's app_server has its pointers and keyboards, and its
+        // keys as that one reads them).
+        if self.outbox.is_none() {
+            self.outbox = Some(Vec::new());
+            self.shared.kinds = self.objs.iter().map(|(id, o)| (*id, (o.iface, o.version))).collect();
+            for ((dev, op), m) in &self.seen {
+                let Some(o) = self.objs.get(dev) else { continue };
+                let Ok(copy) = m.dup() else { continue };
+                match o.iface.events.get(*op as usize).map_or("", |d| d.name) {
+                    "enter" => {
+                        let pointer = o.iface.name == "wl_pointer";
+                        self.shared.at.insert((0, *dev), At { serial: m.uint(0), surface: m.uint(1), x: if pointer { m.int(2) } else { 0 }, y: if pointer { m.int(3) } else { 0 } });
+                        self.shared.owner.insert(*dev, 0);
+                    }
+                    "keymap" => {
+                        self.shared.keymap.insert((0, *dev), copy);
+                        self.shared.shown.insert(*dev, 0);
+                    }
+                    "repeat_info" => {
+                        self.shared.repeat.insert((0, *dev), copy);
+                    }
+                    "modifiers" => {
+                        self.shared.modifiers.insert((0, *dev), copy);
+                    }
+                    _ => {}
+                }
+            }
+        }
+        // Its popups are done, as at a restart: gone from this app_server
+        // (the topmost first), the program's to destroy.
+        for &(popup, xdg) in &popups {
+            for id in [popup, xdg] {
+                if let Some(o) = self.objs.get_mut(&id) {
+                    let op = request(o.iface, "destroy");
+                    o.left = true;
+                    self.send_up(Msg::new(id, op, vec![]));
+                }
+            }
+            self.zombify(popup);
+        }
+        self.split_used = true;
+        self.take_out(&family);
+        self.sides.push(side);
+        let idx = self.sides.len() - 1;
+        self.refresh_avoid(idx);
+        Ok(())
+    }
+
+    /// Record the upstream `wl_surface` ids already in use on side `i`'s
+    /// destination app_server (by the main connection or another side) so
+    /// side `i` does not reuse one when it replays its window there.
+    pub fn refresh_avoid(&mut self, i: usize) {
+        let same_away = |a: &Option<PathBuf>, b: &Option<PathBuf>| match (a, b) {
+            (None, None) => true,
+            (Some(a), Some(b)) => a == b || std::fs::canonicalize(a).ok().zip(std::fs::canonicalize(b).ok()).is_some_and(|(a, b)| a == b),
+            _ => false,
+        };
+        let to = self.sides[i].away.clone();
+        let mut avoid = HashSet::new();
+        if same_away(&self.away, &to) {
+            for (&id, o) in &self.objs {
+                if o.live() && o.iface.name == "wl_surface" {
+                    avoid.insert(id);
+                }
+            }
+        }
+        for (j, other) in self.sides.iter().enumerate() {
+            if j == i || !same_away(&other.away, &to) {
+                continue;
+            }
+            let Some(x) = &other.xlate else { continue };
+            for (&id, o) in &other.objs {
+                if o.live()
+                    && o.iface.name == "wl_surface"
+                    && let Some(up) = x.up_id(id)
+                {
+                    avoid.insert(up);
+                }
+            }
+        }
+        if let Some(side) = self.sides[i].side.as_mut() {
+            side.avoid = avoid;
+        }
+    }
+
+    /// Before creating a `wl_surface` on a side, burn a temporary sync if
+    /// the next upstream id is already used by another connection's surface
+    /// of this program on the same app_server.
+    pub(super) fn dodge_surface_id(&mut self) {
+        loop {
+            let clash = match (&self.side, &self.xlate) {
+                (Some(s), Some(x)) => s.avoid.contains(&x.peek_next()),
+                _ => false,
+            };
+            if !clash {
+                break;
+            }
+            let t = self.temp(Self::callback_iface(), Temp::Filler);
+            self.send_up(Msg::new(1, request(ifs::display(), "sync"), vec![Arg::NewId(t)]));
+        }
+    }
+
+    /// `ids` (a surface's family, in the order made) are another
+    /// connection's from here: destroyed on this app_server, the newest
+    /// first (a role before its xdg_surface before its surface), and
+    /// forgotten when it has said so (`gate`). The program is told what
+    /// that ends here: its input in them leaves, its frame callbacks
+    /// fire.
+    fn take_out(&mut self, ids: &[u32]) {
+        let focus: Vec<(u32, u32)> = self.focus.iter().filter(|(_, s)| ids.contains(s)).map(|(d, s)| (*d, *s)).collect();
+        for (dev, surface) in focus {
+            self.focus.remove(&dev);
+            let Some(o) = self.objs.get(&dev) else { continue };
+            let (iface, version) = (o.iface, o.version);
+            if matches!(iface.name, "wl_pointer" | "wl_keyboard") {
+                self.seen.remove(&(dev, event(iface, "enter")));
+            }
+            match iface.name {
+                "wl_pointer" => {
+                    self.send_down(Msg::new(dev, event(iface, "leave"), vec![Arg::Uint(0), Arg::Object(surface)]));
+                    if version >= 5 {
+                        self.send_down(Msg::new(dev, event(iface, "frame"), vec![]));
+                    }
+                }
+                "wl_keyboard" => self.send_down(Msg::new(dev, event(iface, "leave"), vec![Arg::Uint(0), Arg::Object(surface)])),
+                "zwp_text_input_v3" => self.send_down(Msg::new(dev, event(iface, "leave"), vec![Arg::Object(surface)])),
+                "wl_data_device" => self.send_down(Msg::new(dev, event(iface, "leave"), vec![])),
+                _ => {}
+            }
+        }
+        let time = self.started.elapsed().as_millis() as u32;
+        for &id in ids.iter().rev() {
+            let Some(o) = self.objs.get(&id) else { continue };
+            let (iface, version, zombie) = (o.iface, o.version, o.zombie);
+            self.unlink(id);
+            self.held.remove(&id);
+            if zombie {
+                // Never on this app_server: the other connection answers
+                // for it now.
+                self.objs.remove(&id);
+                continue;
+            }
+            // What the program waits on there ends, as at a restart. (Its
+            // id ends only if this app_server frees it, `event`: one that
+            // keeps a callback whose surface went keeps the id, and told
+            // of its end here the program would use it again.)
+            let waited = match iface.name {
+                "wl_callback" => Some(Msg::new(id, event(iface, "done"), vec![Arg::Uint(time)])),
+                "wp_presentation_feedback" => Some(Msg::new(id, event(iface, "discarded"), vec![])),
+                _ => None,
+            };
+            let ended = waited.is_some();
+            match waited {
+                Some(m) => self.send_down(m),
+                None => {
+                    if let Some(op) = iface.requests.iter().position(|d| d.is_destructor && d.signature.is_empty() && d.since <= version) {
+                        self.send_up(Msg::new(id, op as u16, vec![]));
+                    }
+                }
+            }
+            if let Some(o) = self.objs.get_mut(&id) {
+                o.left = true;
+                o.destroyed = ended;
+                o.slots.clear();
+                o.create = None;
+            }
+        }
+        self.told.retain(|(id, _), _| !ids.contains(id));
+        self.acked.retain(|(o, _)| !ids.contains(o));
+        self.sent_configures.retain(|(o, _)| !ids.contains(o));
+        self.pending_toplevel_states.retain(|o, _| !ids.contains(o));
+        self.sent_toplevel_states.retain(|(o, _), _| !ids.contains(o));
+        self.gate();
+    }
+
+    /// Ask app_server to say when it has done everything so far (the
+    /// destroys of what was taken from it, and their delete_ids): the
+    /// program's requests wait for that, so an id it frees and uses again
+    /// is never still something else here. The barrier is one past the
+    /// highest client id sent on this connection: nothing of the program's
+    /// is sent until it is back.
+    fn gate(&mut self) {
+        let id = if self.xlate.is_some() {
+            self.temp(Self::callback_iface(), Temp::Gate)
+        } else {
+            let id = self.highest_up + 1;
+            self.temps.insert(id, (Self::callback_iface(), Temp::Gate));
+            id
+        };
+        self.send_up(Msg::new(1, request(ifs::display(), "sync"), vec![Arg::NewId(id)]));
+        self.gates += 1;
+    }
+
+    /// The barrier is back (its id freed): what was taken is gone here.
+    pub(super) fn gate_done(&mut self) {
+        self.gates = self.gates.saturating_sub(1);
+        if self.gates == 0 {
+            // Keep `o.left && o.destroyed` (pending wl_callback or
+            // wp_presentation_feedback that app_server hasn't fired yet)
+            // until app_server frees the id with delete_id, so late events
+            // on it are decoded and dropped rather than ending the program.
+            self.objs.retain(|_, o| !o.left || o.zombie || o.destroyed);
+            for o in self.objs.values_mut() {
+                if !o.destroyed {
+                    o.left = false;
+                }
+            }
+        }
+    }
+
+    /// A surface's family (`ids`, in the main connection, in the order
+    /// made) to side `to`, made there as it is here: a new surface that
+    /// is becoming a popup or a subsurface of a window there.
+    fn transfer(&mut self, ids: &[u32], to: usize) -> bool {
+        if to == 0 || ids.is_empty() {
+            return false;
+        }
+        let mut copies = Vec::new();
+        for &id in ids {
+            let Some(o) = self.objs.get(&id) else { continue };
+            if transient(o.iface.name) {
+                continue;
+            }
+            match o.dup() {
+                Ok(c) => copies.push((id, c)),
+                Err(_) => return false,
+            }
+        }
+        let told: Vec<((u32, u16), u32)> = self.told.iter().filter(|((id, _), _)| ids.contains(id)).map(|(k, v)| (*k, *v)).collect();
+        let side = &mut self.sides[to - 1];
+        side.told.extend(told);
+        let mut made = Vec::new();
+        for (id, c) in copies {
+            if !c.zombie {
+                made.push(id);
+            }
+            side.objs.insert(id, c);
+        }
+        for &id in &made {
+            side.replay_create(id);
+        }
+        for &id in &made {
+            side.replay_setters(id);
+        }
+        // Bring any buffer already attached to a transferred surface before
+        // committing its contents on `to`.
+        let attached: Vec<u32> = ids
+            .iter()
+            .filter_map(|id| match self.objs.get(id).map(|o| &o.x) {
+                Some(Extra::Surface(s)) => Some([s.current.buffer, s.pending.buffer]),
+                _ => None,
+            })
+            .flatten()
+            .flatten()
+            .filter(|&b| b != 0)
+            .collect();
+        for b in attached {
+            if !self.part(to).has(b) {
+                self.bring(b, to);
+            }
+        }
+        let side = &mut self.sides[to - 1];
+        // (One committed before it had its place: its contents again.)
+        let compositor = side.objs.iter().find(|(_, o)| o.iface.name == "wl_compositor" && o.live()).map(|(id, o)| (*id, o.iface));
+        let mut done = HashSet::new();
+        for &id in &made {
+            if matches!(side.objs.get(&id).map(|o| &o.x), Some(Extra::Surface(s)) if s.sub.is_none()) {
+                side.commit_tree(id, compositor, &mut done);
+            }
+        }
+        self.take_out(ids);
+        true
+    }
+
+    /// Buffer `id` on side `to`, made from its recipe: it is being
+    /// attached to a surface there. False if it can't be.
+    fn bring(&mut self, id: u32, to: usize) -> bool {
+        let copy = match self.objs.get(&id) {
+            Some(o) if o.live() && matches!(&o.x, Extra::Buffer { recipe, .. } if !recipe.is_empty()) => o.dup(),
+            _ => return false,
+        };
+        let Ok(mut copy) = copy else { return false };
+        if let Extra::Buffer { busy, .. } = &mut copy.x {
+            *busy = false;
+        }
+        let side = &mut self.sides[to - 1];
+        side.objs.insert(id, copy);
+        side.replay_create(id);
+        if side.objs.get(&id).is_some_and(|o| o.live()) {
+            return true;
+        }
+        side.objs.remove(&id);
+        false
+    }
+
+    // ---- the program's requests --------------------------------------------
+
+    /// Read the program's requests and hand them out.
+    pub(super) fn read_program(&mut self) -> Res {
+        while let Some((id, op, len)) = self.down.peek()? {
+            let body = self.down.inbuf[8..len].to_vec();
+            self.down.inbuf.drain(..len);
+            let Some(&(iface, version)) = self.shared.kinds.get(&id) else {
+                return Err(format!("request to unknown object {id}"));
+            };
+            let desc = iface.requests.get(op as usize).ok_or_else(|| format!("{}: no request {op}", iface.name))?;
+            let msg = decode(id, op, &body, desc.signature, &mut self.down.infds)?;
+            if let Some(new) = msg.new_id() {
+                let (child, version) = if iface.name == "wl_registry" {
+                    let child = ifs::global(msg.str(1)).ok_or_else(|| format!("bind to {}", String::from_utf8_lossy(msg.str(1))))?;
+                    (child, msg.uint(2))
+                } else {
+                    (desc.child_interface.ok_or("untyped new id")?, version)
+                };
+                if new >= SERVER_START || new == 0 {
+                    return Err(format!("bad new id {new}"));
+                }
+                self.shared.kinds.insert(new, (child, version));
+            }
+            self.shared.inbox.push_back(msg);
+            if self.shared.inbox.len() > 200_000 {
+                return Err("too many requests waiting".into());
+            }
+        }
+        self.settle();
+        Ok(())
+    }
+
+    /// Requests of the program's waiting to be handed out.
+    pub fn held_back(&self) -> usize {
+        self.shared.inbox.len()
+    }
+
+    /// Say what the app_servers said, hand out what the program asked
+    /// (while everything can take it), close the connections of windows
+    /// that are no more, and with none left be one connection again.
+    /// After anything was read; nothing to do for a program with one
+    /// connection.
+    pub fn settle(&mut self) {
+        if !self.split_up() {
+            return;
+        }
+        loop {
+            self.deliver();
+            self.reap();
+            if self.sides.is_empty() || !self.ready() {
+                break;
+            }
+            let Some(msg) = self.shared.inbox.pop_front() else { break };
+            self.dispatch(msg);
+        }
+        if self.sides.is_empty() && self.gates == 0 {
+            // (The main connection keeps what waits itself, replaying or
+            // not.)
+            while let Some(msg) = self.shared.inbox.pop_front() {
+                let child = msg.new_id().and_then(|n| self.shared.kinds.get(&n).copied());
+                self.accept(msg, child, None);
+            }
+            self.deliver();
+            self.outbox = None;
+            self.shared = Shared::default();
+        }
+    }
+
+    /// A request handed to this connection: what it makes noted, then
+    /// passed on as ever.
+    fn accept(&mut self, msg: Msg, child: Option<(&'static Interface, u32)>, seq: Option<u64>) {
+        if let (Some(new), Some((child, version))) = (msg.new_id(), child) {
+            self.max_id = self.max_id.max(new);
+            // (One count for all of a program's connections, so what was
+            // made before what reads the same on each.)
+            self.seq = seq.unwrap_or(self.seq + 1);
+            self.objs.insert(new, Obj::new(child, version, self.seq));
+            self.told.retain(|&(id, _), _| id != new);
+        }
+        self.queue.push_back(msg);
+        self.pump();
+    }
+
+    fn dispatch(&mut self, msg: Msg) {
+        let Some(&(iface, _)) = self.shared.kinds.get(&msg.id) else { return };
+        let Some(desc) = iface.requests.get(msg.op as usize) else { return };
+        let child = msg.new_id().and_then(|n| self.shared.kinds.get(&n).copied());
+        if msg.id >= SERVER_START && desc.is_destructor {
+            self.shared.kinds.remove(&msg.id);
+        }
+        let holders = self.holders(msg.id);
+        let to = match holders.len() {
+            0 => return self.nowhere(&msg, desc.is_destructor, child),
+            1 => self.lone(holders[0], &msg, iface.name, desc.name),
+            _ => self.choose(&msg, iface.name, desc, child, &holders),
+        };
+        if to.is_empty() {
+            return;
+        }
+        self.seq += 1;
+        let seq = self.seq;
+        let mut msg = Some(msg);
+        for (n, &i) in to.iter().enumerate() {
+            let m = if n + 1 == to.len() { msg.take() } else { msg.as_ref().and_then(|m| m.dup().ok()) };
+            let Some(m) = m else { continue };
+            let part = self.part_mut(i);
+            // (Told the id's end once: by the first that has it.)
+            if desc.is_destructor && n > 0 && ours(m.id) {
+                part.quiet.insert(m.id);
+            }
+            part.accept(m, child, Some(seq));
+        }
+    }
+
+    /// A request on an object no connection has (its window's connection
+    /// ended): answered here, so the program's ids end as it expects.
+    fn nowhere(&mut self, msg: &Msg, destructor: bool, child: Option<(&'static Interface, u32)>) {
+        if let (Some(new), Some((child, version))) = (msg.new_id(), child) {
+            self.seq += 1;
+            let mut o = Obj::new(child, version, self.seq);
+            o.unsent = false;
+            o.zombie = true;
+            self.objs.insert(new, o);
+        }
+        if destructor && ours(msg.id) {
+            self.send_down(delete_id(msg.id));
+        }
+    }
+
+    /// A request on an object one connection has: what that connection
+    /// must have first, and where it goes (nowhere: dropped).
+    fn lone(&mut self, at: usize, msg: &Msg, iface: &str, name: &str) -> Vec<usize> {
+        match (iface, name) {
+            // A buffer the main connection made, shown in a window
+            // elsewhere. (One that can't be made there isn't attached:
+            // named as none, it would take the window off the screen.)
+            ("wl_surface", "attach") if at != 0 => {
+                let buffer = msg.uint(0);
+                if buffer != 0 && !self.part(at).has(buffer) && !self.bring(buffer, at) {
+                    return Vec::new();
+                }
+            }
+            // A new surface becoming a popup of a window elsewhere goes
+            // there first.
+            ("xdg_surface", "get_popup") if at == 0 => {
+                let parent = msg.uint(1);
+                let there = self.holders(parent).first().copied().unwrap_or(0);
+                let surface = match self.objs.get(&msg.id).map(|o| &o.x) {
+                    Some(Extra::XdgSurface { surface, .. }) => *surface,
+                    _ => 0,
+                };
+                if parent != 0 && there != 0 && surface != 0 {
+                    let family = self.family(surface);
+                    if self.transfer(&family, there) {
+                        return vec![there];
+                    }
+                }
+            }
+            _ => {}
+        }
+        vec![at]
+    }
+
+    /// A request on an object every connection has: which of them it is
+    /// for.
+    fn choose(&mut self, msg: &Msg, iface: &str, desc: &MessageDesc, child: Option<(&'static Interface, u32)>, holders: &[usize]) -> Vec<usize> {
+        let one = |i: usize| if holders.contains(&i) { vec![i] } else { vec![0] };
+        match (iface, desc.name) {
+            // Where the pointer is. (A cursor the program draws is a
+            // surface of the main connection's: not shown elsewhere.)
+            ("wl_pointer", "set_cursor") => {
+                let i = self.owner(msg.id);
+                let surface = msg.uint(1);
+                return if surface != 0 && !self.part(i).has(surface) { Vec::new() } else { one(i) };
+            }
+            ("wp_cursor_shape_device_v1", "set_shape") => {
+                let pointer = self.objs.get(&msg.id).and_then(|o| o.create.as_ref()).map_or(0, |c| c.uint(1));
+                return one(self.owner(pointer));
+            }
+            // Where it is typed into: that display's selection.
+            ("wl_data_device", "set_selection") => {
+                let keyboard = self.shared.owner.iter().find(|(d, _)| self.shared.kinds.get(d).is_some_and(|k| k.0.name == "wl_keyboard")).map(|(_, k)| *k);
+                return one(keyboard.map_or(0, |k| self.index(k)));
+            }
+            ("wl_data_device", "start_drag") => return one(self.holders(msg.uint(1)).first().copied().unwrap_or(0)),
+            ("xdg_wm_base", "pong") => {
+                let serial = msg.uint(0);
+                let key = self.shared.pings.iter().position(|p| p.0 == serial).and_then(|i| self.shared.pings.remove(i)).map_or(0, |p| p.1);
+                return one(self.index(key));
+            }
+            // (Answered by the main connection alone.)
+            ("wl_display", "sync") => return vec![0],
+            _ => {}
+        }
+        let Some((child, _)) = child else { return holders.to_vec() };
+        if shared(child.name) {
+            return holders.to_vec();
+        }
+        // What is made for a surface is made where the surface is (the
+        // last it names: a subsurface's parent); anything else, on the
+        // main connection.
+        let mut anchor = None;
+        for (i, t) in desc.signature.iter().enumerate() {
+            let named = msg.uint(i);
+            if matches!(t, ArgumentType::Object(_)) && named != 0 && self.shared.kinds.get(&named).is_some_and(|k| !shared(k.0.name)) {
+                anchor = Some(named);
+            }
+        }
+        let Some(at) = anchor.and_then(|a| self.holders(a).first().copied()) else { return vec![0] };
+        if (iface, desc.name) == ("wl_subcompositor", "get_subsurface") && at != 0 && self.has(msg.uint(1)) {
+            let family = self.family(msg.uint(1));
+            if !self.transfer(&family, at) {
+                return vec![0];
+            }
+        }
+        one(at)
+    }
+
+    // ---- what the app_servers say ------------------------------------------
+
+    /// The connection whose input device `dev` the program has.
+    fn owner(&self, dev: u32) -> usize {
+        self.shared.owner.get(&dev).map_or(0, |k| self.index(*k))
+    }
+
+    fn deliver(&mut self) {
+        if self.outbox.is_none() {
+            return;
+        }
+        loop {
+            let mut any = false;
+            for i in 0..=self.sides.len() {
+                let part = self.part_mut(i);
+                let key = part.key();
+                let msgs = part.outbox.as_mut().map(std::mem::take).unwrap_or_default();
+                any |= !msgs.is_empty();
+                for m in msgs {
+                    self.say(i, key, m);
+                }
+            }
+            if !any {
+                break;
+            }
+        }
+    }
+
+    fn say(&mut self, i: usize, key: usize, m: Msg) {
+        if let Some(&(iface, version)) = self.shared.kinds.get(&m.id) {
+            let name = iface.events.get(m.op as usize).map_or("", |d| d.name);
+            let pass = match iface.name {
+                "wl_display" if name == "delete_id" => {
+                    let id = m.uint(0);
+                    self.shared.kinds.remove(&id);
+                    self.shared.owner.remove(&id);
+                    self.shared.leave_frame.retain(|(_, d)| *d != id);
+                    self.shared.shown.remove(&id);
+                    self.shared.at.retain(|(_, d), _| *d != id);
+                    self.shared.keymap.retain(|(_, d), _| *d != id);
+                    self.shared.modifiers.retain(|(_, d), _| *d != id);
+                    self.shared.repeat.retain(|(_, d), _| *d != id);
+                    true
+                }
+                "wl_buffer" if name == "release" => {
+                    // Taking a surface off an app_server makes that one
+                    // release its buffer while another connection now holds
+                    // or is about to show it: don't release it to the
+                    // program until no other connection holds it.
+                    let held_elsewhere = (0..=self.sides.len()).any(|j| {
+                        j != i && {
+                            let p = self.part(j);
+                            let busy = matches!(p.objs.get(&m.id).map(|o| &o.x), Some(Extra::Buffer { busy: true, .. }));
+                            let shown =
+                                p.objs.values().any(|o| !o.destroyed && !o.left && !o.zombie && matches!(&o.x, Extra::Surface(s) if s.current.buffer == Some(m.id) || s.pending.buffer == Some(m.id)));
+                            busy || shown
+                        }
+                    });
+                    !held_elsewhere
+                }
+                "wl_pointer" => self.pointer_said(key, &m, iface, version, name),
+                "wl_keyboard" => self.keyboard_said(key, &m, iface, name),
+                "xdg_wm_base" if name == "ping" => {
+                    self.shared.pings.push_back((m.uint(0), key));
+                    if self.shared.pings.len() > 64 {
+                        self.shared.pings.pop_front();
+                    }
+                    true
+                }
+                _ => true,
+            };
+            if !pass {
+                return;
+            }
+        }
+        // (An object of an app_server's is the program's to ask of now.)
+        if let Some(new) = m.new_id()
+            && let Some(o) = self.part(i).objs.get(&new)
+        {
+            self.shared.kinds.insert(new, (o.iface, o.version));
+        }
+        self.down.send(m);
+    }
+
+    /// The program's device `dev` is `key`'s app_server's now: it leaves
+    /// the surface it was in on another's, and (unless that app_server's
+    /// own enter follows) enters the one it is in on this one.
+    fn pointer_to(&mut self, key: usize, dev: u32, iface: &'static Interface, version: u32, enter: bool) {
+        let was = self.shared.owner.insert(dev, key);
+        if was == Some(key) {
+            return;
+        }
+        let frame = |c: &mut Client| {
+            if version >= 5 {
+                c.down.send(Msg::new(dev, event(iface, "frame"), vec![]));
+            }
+        };
+        if let Some(a) = was.and_then(|w| self.shared.at.get(&(w, dev))) {
+            let leave = Msg::new(dev, event(iface, "leave"), vec![Arg::Uint(0), Arg::Object(a.surface)]);
+            self.down.send(leave);
+            frame(self);
+        }
+        if enter && let Some(a) = self.shared.at.get(&(key, dev)) {
+            let enter = Msg::new(dev, event(iface, "enter"), vec![Arg::Uint(a.serial), Arg::Object(a.surface), Arg::Fixed(a.x), Arg::Fixed(a.y)]);
+            self.down.send(enter);
+            frame(self);
+        }
+    }
+
+    /// A pointer's event from connection `key`: whether the program is
+    /// to have it.
+    fn pointer_said(&mut self, key: usize, m: &Msg, iface: &'static Interface, version: u32, name: &str) -> bool {
+        let dev = m.id;
+        match name {
+            "enter" => {
+                self.shared.leave_frame.remove(&(key, dev));
+                self.shared.at.insert((key, dev), At { serial: m.uint(0), surface: m.uint(1), x: m.int(2), y: m.int(3) });
+                self.pointer_to(key, dev, iface, version, false);
+                true
+            }
+            "leave" => {
+                let was_in = self.shared.at.remove(&(key, dev)).is_some();
+                let ours = self.shared.owner.get(&dev) == Some(&key);
+                if ours {
+                    self.shared.owner.remove(&dev);
+                }
+                let pass = ours && was_in;
+                if pass {
+                    self.shared.leave_frame.insert((key, dev));
+                }
+                pass
+            }
+            // (Of what was said: one after a leave the program wasn't
+            // told says nothing, but the frame ending a forwarded leave
+            // must reach the program.)
+            "frame" => self.shared.owner.get(&dev) == Some(&key) || self.shared.leave_frame.remove(&(key, dev)),
+            _ => {
+                if name == "motion"
+                    && let Some(a) = self.shared.at.get_mut(&(key, dev))
+                {
+                    (a.x, a.y) = (m.int(1), m.int(2));
+                }
+                // (Not in a surface there: nothing to say it of.)
+                if !self.shared.at.contains_key(&(key, dev)) {
+                    return self.shared.owner.get(&dev).is_none_or(|k| *k == key);
+                }
+                self.pointer_to(key, dev, iface, version, true);
+                // Clicking in a window on `key` whose app_server already
+                // has keyboard focus on that connection hands keyboard
+                // focus back to `key` too (so the caret shows without
+                // waiting for the first keypress).
+                if name == "button" && m.uint(3) == 1 {
+                    let kbds: Vec<(u32, &'static Interface)> =
+                        self.shared.at.keys().filter(|(k, _)| *k == key).filter_map(|(_, d)| self.shared.kinds.get(d).filter(|k| k.0.name == "wl_keyboard").map(|k| (*d, k.0))).collect();
+                    for (kbd, kiface) in kbds {
+                        self.keyboard_to(key, kbd, kiface, true, true);
+                    }
+                }
+                true
+            }
+        }
+    }
+
+    fn keyboard_to(&mut self, key: usize, dev: u32, iface: &'static Interface, enter: bool, send_mods: bool) {
+        let was = self.shared.owner.insert(dev, key);
+        if was == Some(key) {
+            return;
+        }
+        if let Some(a) = was.and_then(|w| self.shared.at.get(&(w, dev))) {
+            let leave = Msg::new(dev, event(iface, "leave"), vec![Arg::Uint(0), Arg::Object(a.surface)]);
+            self.down.send(leave);
+        }
+        // Its keys as that app_server reads them.
+        if self.shared.shown.get(&dev) != Some(&key) {
+            for kept in [&self.shared.keymap, &self.shared.repeat] {
+                if let Some(m) = kept.get(&(key, dev)).and_then(|m| m.dup().ok()) {
+                    self.down.send(m);
+                }
+            }
+            self.shared.shown.insert(dev, key);
+        }
+        if enter && let Some(a) = self.shared.at.get(&(key, dev)) {
+            let enter = Msg::new(dev, event(iface, "enter"), vec![Arg::Uint(a.serial), Arg::Object(a.surface), Arg::Array(Vec::new())]);
+            self.down.send(enter);
+            if send_mods && let Some(m) = self.shared.modifiers.get(&(key, dev)).and_then(|m| m.dup().ok()) {
+                self.down.send(m);
+            }
+        }
+    }
+
+    fn keyboard_said(&mut self, key: usize, m: &Msg, iface: &'static Interface, name: &str) -> bool {
+        let dev = m.id;
+        let owner = self.shared.owner.get(&dev).copied();
+        let shown = self.shared.shown.get(&dev).copied();
+        match name {
+            // Kept for when its app_server's keys come; the program's at
+            // once if they are the ones it has (or it has none yet).
+            "keymap" | "repeat_info" => {
+                let kept = if name == "keymap" { &mut self.shared.keymap } else { &mut self.shared.repeat };
+                if let Ok(copy) = m.dup() {
+                    kept.insert((key, dev), copy);
+                }
+                let now = owner == Some(key) || (owner.is_none() && shown.is_none_or(|s| s == key));
+                if now {
+                    self.shared.shown.insert(dev, key);
+                }
+                now
+            }
+            "enter" => {
+                self.shared.at.insert((key, dev), At { serial: m.uint(0), surface: m.uint(1), x: 0, y: 0 });
+                self.keyboard_to(key, dev, iface, false, false);
+                true
+            }
+            "leave" => {
+                let was_in = self.shared.at.remove(&(key, dev)).is_some();
+                if owner == Some(key) {
+                    self.shared.owner.remove(&dev);
+                }
+                owner == Some(key) && was_in
+            }
+            _ => {
+                if name == "modifiers"
+                    && let Ok(copy) = m.dup()
+                {
+                    self.shared.modifiers.insert((key, dev), copy);
+                }
+                if !self.shared.at.contains_key(&(key, dev)) {
+                    return owner.is_none_or(|k| k == key);
+                }
+                self.keyboard_to(key, dev, iface, true, name != "modifiers");
+                true
+            }
+        }
+    }
+
+    /// A side's app_server said something: whether it is the program's
+    /// to hear. What the main connection says for every window isn't
+    /// (the globals, the seat's capabilities, the formats), nor that
+    /// display's selection and drags (see the module's words).
+    pub(super) fn side_event(&mut self, msg: &Msg, iface: &'static Interface, name: &str) -> bool {
+        match (iface.name, name) {
+            ("wl_display", "error") => {
+                let what = self.objs.get(&msg.uint(0)).map_or("?", |o| o.iface.name);
+                eprintln!("olo-wlproxy: pid {}: a window's own connection: app_server's error on {what}@{}: {} {}", self.pid, msg.uint(0), msg.uint(1), String::from_utf8_lossy(msg.str(2)));
+                // Once (if away): the window is tried on the proxy's own
+                // app_server. Already home or again: closed (`end_side`),
+                // never the program.
+                if let Some(side) = self.side.as_mut() {
+                    side.errors += 1;
+                    self.errored = side.errors > 1 || self.away.is_none();
+                }
+                self.away = None;
+                false
+            }
+            ("wl_registry", _) => matches!(self.phase, Phase::Globals),
+            ("wl_seat", "capabilities") => {
+                self.seat_capabilities(msg.id, msg.uint(0));
+                false
+            }
+            ("wl_seat" | "wl_shm" | "zwp_linux_dmabuf_v1" | "wp_presentation" | "org_kde_kwin_server_decoration_manager", _) => false,
+            ("wl_data_device", _) => {
+                // An offer of that display's: let go of at once.
+                if name == "data_offer"
+                    && let Some(offer) = msg.new_id()
+                    && let Some(o) = self.objs.get(&offer)
+                {
+                    let op = request(o.iface, "destroy");
+                    self.send_up(Msg::new(offer, op, vec![]));
+                    self.destroyed(offer);
+                }
+                false
+            }
+            _ => true,
+        }
+    }
+
+    // ---- a window's connection ends -----------------------------------------
+
+    /// Close the connections of windows that are no more (their last
+    /// surface destroyed).
+    fn reap(&mut self) {
+        let mut i = 0;
+        while i < self.sides.len() {
+            let s = &self.sides[i];
+            if s.phase == Phase::Live && s.gates == 0 && !s.objs.values().any(|o| o.iface.name == "wl_surface") {
+                self.end_side(i, false);
+            } else {
+                i += 1;
+            }
+        }
+    }
+
+    /// Side `i` (from 0) ends: its app_server's connection closed, what
+    /// the program still has of it answered for by the main connection.
+    /// `failed`: its window was still there, and is asked to close.
+    pub fn end_side(&mut self, i: usize, failed: bool) {
+        // (What it had still to say, first.)
+        self.deliver();
+        let side = self.sides.remove(i);
+        let key = side.key();
+        for (.., notify) in side.graveyard.into_values() {
+            if notify != 0 {
+                self.send_down(delete_id(notify));
+            }
+        }
+        let time = self.started.elapsed().as_millis() as u32;
+        let mut closing = Vec::new();
+        for (id, o) in side.objs {
+            if id >= SERVER_START {
+                self.shared.kinds.remove(&id);
+            } else if ours(id) {
+                if let Some(existing) = self.objs.get_mut(&id) {
+                    // Still awaiting the main app_server's gate: keep it
+                    // as a zombie once that gate clears so the program can
+                    // still destroy it cleanly.
+                    if existing.left {
+                        existing.zombie = true;
+                        if failed && o.iface.name == "xdg_toplevel" && !o.zombie {
+                            closing.push((id, o.iface));
+                        }
+                    }
+                    continue;
+                }
+                if o.destroyed {
+                    self.send_down(delete_id(id));
+                    continue;
+                }
+                if !o.zombie && o.iface.name == "wl_callback" {
+                    self.send_down(Msg::new(id, event(o.iface, "done"), vec![Arg::Uint(time)]));
+                    self.send_down(delete_id(id));
+                    continue;
+                }
+                if !o.zombie && o.iface.name == "wp_presentation_feedback" {
+                    self.send_down(Msg::new(id, event(o.iface, "discarded"), vec![]));
+                    self.send_down(delete_id(id));
+                    continue;
+                }
+                if failed && o.iface.name == "xdg_toplevel" && !o.zombie {
+                    closing.push((id, o.iface));
+                }
+                let mut z = Obj::new(o.iface, o.version, o.seq);
+                z.unsent = false;
+                z.zombie = true;
+                self.objs.insert(id, z);
+            }
+        }
+        // Flush queued delete_ids / callback endings in order before leave/close.
+        self.deliver();
+        // The program's devices leave what they were in there.
+        let devices: Vec<u32> = self.shared.owner.iter().filter(|(_, k)| **k == key).map(|(d, _)| *d).collect();
+        for dev in devices {
+            self.shared.owner.remove(&dev);
+            let (Some(a), Some(&(iface, version))) = (self.shared.at.get(&(key, dev)), self.shared.kinds.get(&dev)) else { continue };
+            self.down.send(Msg::new(dev, event(iface, "leave"), vec![Arg::Uint(0), Arg::Object(a.surface)]));
+            if iface.name == "wl_pointer" && version >= 5 {
+                self.down.send(Msg::new(dev, event(iface, "frame"), vec![]));
+            }
+        }
+        self.shared.leave_frame.retain(|(k, _)| *k != key);
+        self.shared.at.retain(|(k, _), _| *k != key);
+        self.shared.keymap.retain(|(k, _), _| *k != key);
+        self.shared.modifiers.retain(|(k, _), _| *k != key);
+        self.shared.repeat.retain(|(k, _), _| *k != key);
+        self.shared.shown.retain(|_, k| *k != key);
+        self.shared.pings.retain(|p| p.1 != key);
+        for (id, iface) in closing {
+            self.down.send(Msg::new(id, event(iface, "close"), vec![]));
+        }
+    }
+
+    // ---- asked from outside (`control`) -------------------------------------
+
+    /// Whether this connection (or one of its sides) holds a toplevel window
+    /// whose upstream `wl_surface` id is `surface` on an app_server matching
+    /// `here`. (Programs like Chrome open more than one Wayland connection
+    /// under the same pid; `control` moves the connection that owns it.)
+    pub fn has_window(&self, surface: u32, here: &dyn Fn(&Option<PathBuf>) -> bool) -> bool {
+        for s in &self.sides {
+            let theirs = s.xlate.as_ref().and_then(|x| x.down(surface)).is_some_and(|id| s.objs.get(&id).is_some_and(|o| o.iface.name == "wl_surface"));
+            if here(&s.away) && theirs {
+                return true;
+            }
+        }
+        if !here(&self.away) {
+            return false;
+        }
+        match self.objs.get(&surface) {
+            Some(o) if o.live() => match &o.x {
+                Extra::Surface(s) => s.xdg.and_then(|x| self.role(x)).is_some_and(|r| self.objs[&r].iface.name == "xdg_toplevel"),
+                _ => false,
+            },
+            _ => false,
+        }
+    }
+
+    /// Whether this connection (or any of its sides) holds a live toplevel.
+    pub fn has_any_window(&self) -> bool {
+        let has_tl = |c: &Client| c.objs.values().any(|o| o.live() && o.iface.name == "xdg_toplevel");
+        has_tl(self) || self.sides.iter().any(has_tl)
+    }
+
+    /// The window whose surface its app_server knows as `surface`, on the
+    /// app_server `here` says this connection or one of its sides is on,
+    /// goes to the one at `to` (None: the proxy's own). Its other windows
+    /// stay.
+    pub fn move_window(&mut self, surface: u32, here: &dyn Fn(&Option<PathBuf>) -> bool, to: Option<PathBuf>) -> Res {
+        for idx in 0..self.sides.len() {
+            let s = &self.sides[idx];
+            let theirs = s.xlate.as_ref().and_then(|x| x.down(surface)).is_some_and(|id| s.objs.get(&id).is_some_and(|o| o.iface.name == "wl_surface"));
+            if here(&s.away) && theirs {
+                let res = self.sides[idx].move_to(to);
+                if res.is_ok() {
+                    self.refresh_avoid(idx);
+                }
+                return res;
+            }
+        }
+        if !here(&self.away) {
+            return Err(format!("it has no window whose surface is {surface} there"));
+        }
+        if self.away == to {
+            return Ok(());
+        }
+        self.split(surface, to)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::client::{HELLO, HELLO_LEN};
+    use std::os::fd::OwnedFd;
+    use std::os::unix::net::UnixStream;
+
+    fn dummy_fd() -> OwnedFd {
+        let (a, _b) = UnixStream::pair().unwrap();
+        OwnedFd::from(a)
+    }
+
+    fn hello_reply(pid: i32) -> [u8; HELLO_LEN] {
+        let mut buf = [0u8; HELLO_LEN];
+        buf[..4].copy_from_slice(HELLO);
+        buf[4..8].copy_from_slice(&1u32.to_ne_bytes());
+        buf[8..12].copy_from_slice(&pid.to_ne_bytes());
+        buf
+    }
+
+    /// Stand-in app_server enforcing libwayland-server's `wl_map` rules:
+    /// every object id must exist, every `new_id` must be free and at most
+    /// one past the highest id seen so far.
+    struct FakeServer {
+        conn: Conn,
+        objs: HashMap<u32, &'static Interface>,
+        max_id: u32,
+        /// `wl_surface` -> (`xdg_surface`, `xdg_toplevel`, configured)
+        xdg_of: HashMap<u32, (u32, Option<u32>, bool)>,
+        /// `wl_surface` -> currently attached `wl_buffer`
+        attached: HashMap<u32, u32>,
+        next_serial: u32,
+        /// All requests received in order: `(id, iface_name, req_name, msg)`.
+        log: Vec<(u32, &'static str, &'static str, Msg)>,
+    }
+
+    impl FakeServer {
+        fn new(sock: UnixStream) -> FakeServer {
+            let mut objs = HashMap::new();
+            objs.insert(1, ifs::display());
+            FakeServer { conn: Conn::new(sock).unwrap(), objs, max_id: 1, xdg_of: HashMap::new(), attached: HashMap::new(), next_serial: 100, log: Vec::new() }
+        }
+
+        fn accept_hello(&mut self, server_pid: i32) {
+            let _ = self.conn.fill();
+            let hello = self.conn.take_raw(HELLO_LEN).expect("TBPX hello");
+            assert_eq!(&hello[..4], HELLO);
+            self.conn.send_raw(&hello_reply(server_pid));
+            self.conn.flush().unwrap();
+        }
+
+        fn globals() -> &'static [(u32, &'static [u8], u32)] {
+            &[(1, b"wl_compositor", 4), (2, b"wl_shm", 1), (3, b"xdg_wm_base", 2), (4, b"wl_seat", 7), (5, b"wl_subcompositor", 1)]
+        }
+
+        /// Drain and validate all pending requests, replying to `get_registry`,
+        /// `sync`, initial role `commit`s, and destructors (sending `delete_id`
+        /// and releasing a surface's buffer on destroy, like Smithay does).
+        fn step(&mut self) {
+            let _ = self.conn.fill();
+            let disp = ifs::display();
+            let reg_if = disp.requests[1].child_interface.unwrap();
+            let cb_if = disp.requests[0].child_interface.unwrap();
+            let wl_buf = ifs::global(b"wl_shm").unwrap().requests[0].child_interface.unwrap().requests[0].child_interface.unwrap();
+            while let Ok(Some((id, op, len))) = self.conn.peek() {
+                let body = self.conn.inbuf[8..len].to_vec();
+                self.conn.inbuf.drain(..len);
+                let iface = *self.objs.get(&id).unwrap_or_else(|| panic!("request op={op} to unknown object {id}"));
+                let desc = &iface.requests[op as usize];
+                let msg = decode(id, op, &body, desc.signature, &mut self.conn.infds).expect("decode request");
+                if let Some(new) = msg.new_id() {
+                    assert!(new >= 2 && new <= self.max_id + 1, "libwayland invalid new_id {new} (max_id={})", self.max_id);
+                    assert!(!self.objs.contains_key(&new), "duplicate live id {new}");
+                    let child = if iface.name == "wl_registry" { ifs::global(msg.str(1)).expect("known global") } else { desc.child_interface.expect("child iface") };
+                    self.max_id = self.max_id.max(new);
+                    self.objs.insert(new, child);
+                    match (iface.name, desc.name) {
+                        ("wl_display", "get_registry") => {
+                            for &(name, gname, ver) in Self::globals() {
+                                self.conn.send(Msg::new(new, event(reg_if, "global"), vec![Arg::Uint(name), Arg::Str(Some(gname.to_vec())), Arg::Uint(ver)]));
+                            }
+                        }
+                        ("wl_display", "sync") => {
+                            self.conn.send(Msg::new(new, event(cb_if, "done"), vec![Arg::Uint(0)]));
+                            self.conn.send(Msg::new(1, event(disp, "delete_id"), vec![Arg::Uint(new)]));
+                            self.objs.remove(&new);
+                        }
+                        ("xdg_wm_base", "get_xdg_surface") => {
+                            self.xdg_of.insert(msg.uint(1), (new, None, false));
+                        }
+                        ("xdg_surface", "get_toplevel") => {
+                            if let Some(entry) = self.xdg_of.values_mut().find(|e| e.0 == id) {
+                                entry.1 = Some(new);
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                if iface.name == "wl_surface" && desc.name == "attach" {
+                    let b = msg.uint(0);
+                    if b == 0 {
+                        self.attached.remove(&id);
+                    } else {
+                        assert!(self.objs.contains_key(&b), "attach unknown buffer {b}");
+                        self.attached.insert(id, b);
+                    }
+                }
+                if iface.name == "wl_surface"
+                    && desc.name == "commit"
+                    && let Some((xdg, Some(tl), configured)) = self.xdg_of.get_mut(&id)
+                    && !*configured
+                {
+                    *configured = true;
+                    let tl_if = self.objs[tl];
+                    let xdg_if = self.objs[xdg];
+                    self.next_serial += 1;
+                    let serial = self.next_serial;
+                    self.conn.send(Msg::new(*tl, event(tl_if, "configure"), vec![Arg::Int(800), Arg::Int(600), Arg::Array(vec![])]));
+                    self.conn.send(Msg::new(*xdg, event(xdg_if, "configure"), vec![Arg::Uint(serial)]));
+                }
+                if desc.is_destructor {
+                    if iface.name == "wl_surface" {
+                        self.xdg_of.remove(&id);
+                        // Smithay releases any attached buffer on surface destroy.
+                        if let Some(b) = self.attached.remove(&id)
+                            && self.objs.contains_key(&b)
+                        {
+                            self.conn.send(Msg::new(b, event(wl_buf, "release"), vec![]));
+                        }
+                    }
+                    self.objs.remove(&id);
+                    self.conn.send(Msg::new(1, event(disp, "delete_id"), vec![Arg::Uint(id)]));
+                }
+                self.log.push((id, iface.name, desc.name, msg));
+            }
+            self.conn.flush().unwrap();
+        }
+
+        fn send(&mut self, msg: Msg) {
+            self.conn.send(msg);
+            self.conn.flush().unwrap();
+        }
+    }
+
+    fn flush_and_read(client: &mut Client, down_peer: &mut Conn, servers: &mut [&mut FakeServer]) {
+        down_peer.flush().unwrap();
+        let _ = client.down.fill();
+        client.read_client().unwrap();
+        if let Some(u) = client.up.as_mut() {
+            let _ = u.flush();
+        }
+        for s in &mut client.sides {
+            if let Some(u) = s.up.as_mut() {
+                let _ = u.flush();
+            }
+        }
+        for srv in servers.iter_mut() {
+            srv.step();
+        }
+        if let Some(u) = client.up.as_mut() {
+            let _ = u.fill();
+        }
+        client.read_server().unwrap();
+        for i in (0..client.sides.len()).rev() {
+            if client.sides[i].phase == Phase::Globals {
+                client.refresh_avoid(i);
+            }
+            if let Some(u) = client.sides[i].up.as_mut() {
+                let _ = u.fill();
+            }
+            client.sides[i].read_server().unwrap();
+        }
+        client.settle();
+        if let Some(u) = client.up.as_mut() {
+            let _ = u.flush();
+        }
+        for s in &mut client.sides {
+            if let Some(u) = s.up.as_mut() {
+                let _ = u.flush();
+            }
+        }
+        client.down.flush().unwrap();
+    }
+
+    fn drain_down(down_peer: &mut Conn, kinds: &HashMap<u32, &'static Interface>) -> Vec<(u32, &'static str, &'static str, Msg)> {
+        let _ = down_peer.fill();
+        let mut out = Vec::new();
+        while let Ok(Some((id, op, len))) = down_peer.peek() {
+            let body = down_peer.inbuf[8..len].to_vec();
+            down_peer.inbuf.drain(..len);
+            let iface = *kinds.get(&id).unwrap_or_else(|| panic!("down event for unknown id {id}"));
+            let desc = &iface.events[op as usize];
+            let msg = decode(id, op, &body, desc.signature, &mut down_peer.infds).expect("decode down event");
+            out.push((id, iface.name, desc.name, msg));
+        }
+        out
+    }
+
+    struct Rig {
+        client: Client,
+        down: Conn,
+        srv1: FakeServer,
+        kinds: HashMap<u32, &'static Interface>,
+    }
+
+    impl Rig {
+        /// Program connected to `srv1` with registry(2), compositor(3), shm(4),
+        /// xdg_wm_base(5), seat(6), pointer(7), keyboard(8), and `n` toplevel
+        /// windows whose surfaces/xdg/toplevels start at 10, 20, 30, ...
+        fn new(windows: u32) -> Rig {
+            let (down_a, down_b) = UnixStream::pair().unwrap();
+            let (up1_a, up1_b) = UnixStream::pair().unwrap();
+            let mut down = Conn::new(down_b).unwrap();
+            let mut srv1 = FakeServer::new(up1_b);
+            let mut client = Client::new(Conn::new(down_a).unwrap(), 5000, 1000);
+            client.connected(Conn::new(up1_a).unwrap());
+            client.up.as_mut().unwrap().flush().unwrap();
+            srv1.accept_hello(101);
+            client.up.as_mut().unwrap().fill().unwrap();
+            client.read_server().unwrap();
+            assert_eq!(client.phase, Phase::Live);
+
+            let disp = ifs::display();
+            let reg_if = disp.requests[1].child_interface.unwrap();
+            let comp_if = ifs::global(b"wl_compositor").unwrap();
+            let shm_if = ifs::global(b"wl_shm").unwrap();
+            let wm_if = ifs::global(b"xdg_wm_base").unwrap();
+            let seat_if = ifs::global(b"wl_seat").unwrap();
+            let ptr_if = seat_if.requests[request(seat_if, "get_pointer") as usize].child_interface.unwrap();
+            let kbd_if = seat_if.requests[request(seat_if, "get_keyboard") as usize].child_interface.unwrap();
+            let surf_if = comp_if.requests[request(comp_if, "create_surface") as usize].child_interface.unwrap();
+            let xdg_if = wm_if.requests[request(wm_if, "get_xdg_surface") as usize].child_interface.unwrap();
+            let tl_if = xdg_if.requests[request(xdg_if, "get_toplevel") as usize].child_interface.unwrap();
+            let pool_if = shm_if.requests[request(shm_if, "create_pool") as usize].child_interface.unwrap();
+            let buf_if = pool_if.requests[request(pool_if, "create_buffer") as usize].child_interface.unwrap();
+            let cb_if = disp.requests[0].child_interface.unwrap();
+
+            let mut kinds = HashMap::new();
+            kinds.insert(1, disp);
+            kinds.insert(2, reg_if);
+            kinds.insert(3, comp_if);
+            kinds.insert(4, shm_if);
+            kinds.insert(5, wm_if);
+            kinds.insert(6, seat_if);
+            kinds.insert(7, ptr_if);
+            kinds.insert(8, kbd_if);
+
+            down.send(Msg::new(1, request(disp, "get_registry"), vec![Arg::NewId(2)]));
+            flush_and_read(&mut client, &mut down, &mut [&mut srv1]);
+            let _ = drain_down(&mut down, &kinds);
+
+            down.send(Msg::new(2, request(reg_if, "bind"), vec![Arg::Uint(1), Arg::Str(Some(b"wl_compositor".to_vec())), Arg::Uint(4), Arg::NewId(3)]));
+            down.send(Msg::new(2, request(reg_if, "bind"), vec![Arg::Uint(2), Arg::Str(Some(b"wl_shm".to_vec())), Arg::Uint(1), Arg::NewId(4)]));
+            down.send(Msg::new(2, request(reg_if, "bind"), vec![Arg::Uint(3), Arg::Str(Some(b"xdg_wm_base".to_vec())), Arg::Uint(2), Arg::NewId(5)]));
+            down.send(Msg::new(2, request(reg_if, "bind"), vec![Arg::Uint(4), Arg::Str(Some(b"wl_seat".to_vec())), Arg::Uint(7), Arg::NewId(6)]));
+            down.send(Msg::new(6, request(seat_if, "get_pointer"), vec![Arg::NewId(7)]));
+            down.send(Msg::new(6, request(seat_if, "get_keyboard"), vec![Arg::NewId(8)]));
+            // Pool(9) for initial buffers.
+            down.send(Msg::new(4, request(shm_if, "create_pool"), vec![Arg::NewId(9), Arg::Fd(dummy_fd()), Arg::Int(4096)]));
+            kinds.insert(9, pool_if);
+
+            let mut next_id = 10u32;
+            for w in 0..windows {
+                let s = next_id;
+                let x = next_id + 1;
+                let t = next_id + 2;
+                let b = next_id + 3;
+                next_id += 4;
+                kinds.insert(s, surf_if);
+                kinds.insert(x, xdg_if);
+                kinds.insert(t, tl_if);
+                kinds.insert(b, buf_if);
+                down.send(Msg::new(3, request(comp_if, "create_surface"), vec![Arg::NewId(s)]));
+                down.send(Msg::new(5, request(wm_if, "get_xdg_surface"), vec![Arg::NewId(x), Arg::Object(s)]));
+                down.send(Msg::new(x, request(xdg_if, "get_toplevel"), vec![Arg::NewId(t)]));
+                down.send(Msg::new(t, request(tl_if, "set_title"), vec![Arg::Str(Some(format!("win-{w}").into_bytes()))]));
+                down.send(Msg::new(s, request(surf_if, "commit"), vec![]));
+                flush_and_read(&mut client, &mut down, &mut [&mut srv1]);
+                let evs = drain_down(&mut down, &kinds);
+                let cfg_serial = evs.iter().find(|e| e.0 == x && e.2 == "configure").expect("initial configure").3.uint(0);
+                down.send(Msg::new(x, request(xdg_if, "ack_configure"), vec![Arg::Uint(cfg_serial)]));
+                down.send(Msg::new(9, request(pool_if, "create_buffer"), vec![Arg::NewId(b), Arg::Int(0), Arg::Int(16), Arg::Int(16), Arg::Int(64), Arg::Uint(0)]));
+                down.send(Msg::new(s, request(surf_if, "attach"), vec![Arg::Object(b), Arg::Int(0), Arg::Int(0)]));
+                down.send(Msg::new(s, request(surf_if, "commit"), vec![]));
+                flush_and_read(&mut client, &mut down, &mut [&mut srv1]);
+                let _ = drain_down(&mut down, &kinds);
+            }
+            let _ = cb_if;
+            srv1.log.clear();
+            Rig { client, down, srv1, kinds }
+        }
+
+        fn connect_side(&mut self, side_idx: usize, server_pid: i32) -> FakeServer {
+            let (up_a, up_b) = UnixStream::pair().unwrap();
+            let mut srv = FakeServer::new(up_b);
+            self.client.sides[side_idx].connected(Conn::new(up_a).unwrap());
+            self.client.sides[side_idx].up.as_mut().unwrap().flush().unwrap();
+            srv.accept_hello(server_pid);
+            srv
+        }
+    }
+
+    #[test]
+    fn split_replays_one_window_and_isolates_requests() {
+        let mut rig = Rig::new(2);
+        // Window 0: surface=10, xdg=11, toplevel=12, buffer=13.
+        // Window 1: surface=14, xdg=15, toplevel=16, buffer=17.
+        let comp_if = ifs::global(b"wl_compositor").unwrap();
+        let surf_if = comp_if.requests[request(comp_if, "create_surface") as usize].child_interface.unwrap();
+        let regn_if = comp_if.requests[request(comp_if, "create_region") as usize].child_interface.unwrap();
+        let cb_if = ifs::display().requests[0].child_interface.unwrap();
+
+        // Pending frame callback (18) on W0 before split: app_server may fire
+        // it AFTER the gate returns (just as Smithay fires queued
+        // wp_presentation_feedback on the next frame); it must be decoded and
+        // dropped rather than closing the program with "unknown object".
+        rig.kinds.insert(18, cb_if);
+        rig.down.send(Msg::new(10, request(surf_if, "frame"), vec![Arg::NewId(18)]));
+        flush_and_read(&mut rig.client, &mut rig.down, &mut [&mut rig.srv1]);
+        let _ = drain_down(&mut rig.down, &rig.kinds);
+        rig.srv1.log.clear();
+
+        rig.client.split(10, Some(PathBuf::from("/screen-b"))).unwrap();
+        assert_eq!(rig.client.sides.len(), 1);
+        assert_eq!(rig.client.gates, 1);
+
+        // Program queues a commit on W1 while the gate is out and side is still
+        // connecting: it must wait, not be sent early.
+        rig.down.send(Msg::new(14, request(surf_if, "commit"), vec![]));
+        rig.down.flush().unwrap();
+        rig.client.down.fill().unwrap();
+        rig.client.read_client().unwrap();
+        assert_eq!(rig.client.held_back(), 1, "requests must wait while gate/replay is pending");
+
+        // Flush srv1: must receive W0 destroys newest-first (toplevel, xdg, surface)
+        // followed by a sync gate, and must NOT forward W0's buffer release to
+        // the program while side still holds buffer 13.
+        rig.client.up.as_mut().unwrap().flush().unwrap();
+        rig.srv1.step();
+        let names: Vec<(&str, &str)> = rig.srv1.log.iter().map(|e| (e.1, e.2)).collect();
+        let d_tl = names.iter().position(|&n| n == ("xdg_toplevel", "destroy")).expect("toplevel destroy");
+        let d_xdg = names.iter().position(|&n| n == ("xdg_surface", "destroy")).expect("xdg destroy");
+        let d_surf = names.iter().position(|&n| n == ("wl_surface", "destroy")).expect("surface destroy");
+        let d_sync = names.iter().position(|&n| n == ("wl_display", "sync")).expect("gate sync");
+        assert!(d_tl < d_xdg && d_xdg < d_surf && d_surf < d_sync, "destroys must be newest-first before gate: {names:?}");
+
+        // Connect side to srv2 and step replay through Globals -> Configure -> Live.
+        let mut srv2 = rig.connect_side(0, 202);
+        for _ in 0..6 {
+            flush_and_read(&mut rig.client, &mut rig.down, &mut [&mut rig.srv1, &mut srv2]);
+        }
+        assert_eq!(rig.client.sides[0].phase, Phase::Live);
+        assert_eq!(rig.client.gates, 0);
+        assert_eq!(rig.client.held_back(), 0, "queued request must drain once both are live");
+
+        // Program must NOT have received a spurious wl_buffer.release for W0's buffer 13.
+        let down_evs = drain_down(&mut rig.down, &rig.kinds);
+        assert!(!down_evs.iter().any(|e| e.0 == 13 && e.2 == "release"), "srv1's release of moved buffer 13 must be suppressed while side holds it");
+        // Program WAS told frame callback 18 is done at the split; now srv1
+        // fires callback 18 late (after gate_done) + delete_id(18): must NOT
+        // error, must NOT send a second `done`, and MUST forward delete_id(18).
+        assert!(down_evs.iter().any(|e| e.0 == 18 && e.2 == "done"), "split must end pending frame callback");
+        let disp = ifs::display();
+        rig.srv1.send(Msg::new(18, event(cb_if, "done"), vec![Arg::Uint(999)]));
+        rig.srv1.send(Msg::new(1, event(disp, "delete_id"), vec![Arg::Uint(18)]));
+        flush_and_read(&mut rig.client, &mut rig.down, &mut [&mut rig.srv1, &mut srv2]);
+        let late_evs = drain_down(&mut rig.down, &rig.kinds);
+        assert!(!late_evs.iter().any(|e| e.0 == 18 && e.2 == "done"), "late done from srv1 must be dropped");
+        assert!(late_evs.iter().any(|e| e.1 == "wl_display" && e.2 == "delete_id" && e.3.uint(0) == 18), "late delete_id from srv1 must free id 18 for the program");
+
+        // srv2 must have received W0's surface, toplevel, initial commit, ack_configure,
+        // shm buffer recreated from recipe, attach, and content commit (with dense ids from 2).
+        assert!(srv2.log.iter().any(|e| e.1 == "wl_compositor" && e.2 == "create_surface"));
+        assert!(srv2.log.iter().any(|e| e.1 == "xdg_surface" && e.2 == "ack_configure"));
+        assert!(srv2.log.iter().any(|e| e.1 == "wl_shm_pool" && e.2 == "create_buffer"));
+        assert!(srv2.log.iter().any(|e| e.1 == "wl_surface" && e.2 == "attach"));
+        assert!(srv2.max_id < 30, "side must use dense translated ids, got max_id={}", srv2.max_id);
+
+        // Now send a commit on W0 (surface 10 -> srv2 only) and W1 (surface 14 -> srv1 only).
+        rig.srv1.log.clear();
+        srv2.log.clear();
+        rig.down.send(Msg::new(10, request(surf_if, "commit"), vec![]));
+        rig.down.send(Msg::new(14, request(surf_if, "commit"), vec![]));
+        flush_and_read(&mut rig.client, &mut rig.down, &mut [&mut rig.srv1, &mut srv2]);
+        assert_eq!(rig.srv1.log.iter().filter(|e| e.1 == "wl_surface" && e.2 == "commit").count(), 1);
+        assert_eq!(srv2.log.iter().filter(|e| e.1 == "wl_surface" && e.2 == "commit").count(), 1);
+
+        // Allocate two ids (19, 20) ONLY on the side (frame callbacks on W0)
+        // to create an id gap above main's highest_up, then create a shared
+        // wl_region@21: main must fill the gap (19, 20) before sending 21 so
+        // libwayland does not reject 21, and destroying 21 must deliver
+        // exactly ONE delete_id to the program.
+        rig.srv1.log.clear();
+        srv2.log.clear();
+        rig.kinds.insert(19, cb_if);
+        rig.kinds.insert(20, cb_if);
+        rig.kinds.insert(21, regn_if);
+        rig.down.send(Msg::new(10, request(surf_if, "frame"), vec![Arg::NewId(19)]));
+        rig.down.send(Msg::new(10, request(surf_if, "frame"), vec![Arg::NewId(20)]));
+        rig.down.send(Msg::new(3, request(comp_if, "create_region"), vec![Arg::NewId(21)]));
+        rig.down.send(Msg::new(21, request(regn_if, "destroy"), vec![]));
+        flush_and_read(&mut rig.client, &mut rig.down, &mut [&mut rig.srv1, &mut srv2]);
+        assert!(rig.srv1.log.iter().any(|e| e.1 == "wl_compositor" && e.2 == "create_region"));
+        assert!(srv2.log.iter().any(|e| e.1 == "wl_compositor" && e.2 == "create_region"));
+        let down_evs = drain_down(&mut rig.down, &rig.kinds);
+        let dels = down_evs.iter().filter(|e| e.1 == "wl_display" && e.2 == "delete_id" && e.3.uint(0) == 21).count();
+        assert_eq!(dels, 1, "program must receive exactly one delete_id for shared wl_region");
+    }
+
+    #[test]
+    fn late_buffer_brought_on_first_attach_and_popup_transferred_to_side() {
+        let mut rig = Rig::new(2);
+        let comp_if = ifs::global(b"wl_compositor").unwrap();
+        let shm_if = ifs::global(b"wl_shm").unwrap();
+        let wm_if = ifs::global(b"xdg_wm_base").unwrap();
+        let pool_if = shm_if.requests[request(shm_if, "create_pool") as usize].child_interface.unwrap();
+        let buf_if = pool_if.requests[request(pool_if, "create_buffer") as usize].child_interface.unwrap();
+        let surf_if = comp_if.requests[request(comp_if, "create_surface") as usize].child_interface.unwrap();
+        let xdg_if = wm_if.requests[request(wm_if, "get_xdg_surface") as usize].child_interface.unwrap();
+        let pos_if = wm_if.requests[request(wm_if, "create_positioner") as usize].child_interface.unwrap();
+        let pop_if = xdg_if.requests[request(xdg_if, "get_popup") as usize].child_interface.unwrap();
+
+        rig.client.split(10, Some(PathBuf::from("/screen-b"))).unwrap();
+        let mut srv2 = rig.connect_side(0, 202);
+        for _ in 0..6 {
+            flush_and_read(&mut rig.client, &mut rig.down, &mut [&mut rig.srv1, &mut srv2]);
+        }
+        rig.srv1.log.clear();
+        srv2.log.clear();
+
+        // New buffer 18 created after split: must exist only on srv1 until attached to W0.
+        rig.kinds.insert(18, buf_if);
+        rig.down.send(Msg::new(9, request(pool_if, "create_buffer"), vec![Arg::NewId(18), Arg::Int(0), Arg::Int(8), Arg::Int(8), Arg::Int(32), Arg::Uint(0)]));
+        flush_and_read(&mut rig.client, &mut rig.down, &mut [&mut rig.srv1, &mut srv2]);
+        assert!(rig.srv1.log.iter().any(|e| e.1 == "wl_shm_pool" && e.2 == "create_buffer"));
+        assert!(!srv2.log.iter().any(|e| e.1 == "wl_shm_pool" && e.2 == "create_buffer"), "buffer must not be created on side before attach");
+
+        // Attaching buffer 18 to W0 (surface 10 on side) creates it on srv2 from its recipe first.
+        rig.down.send(Msg::new(10, request(surf_if, "attach"), vec![Arg::Object(18), Arg::Int(0), Arg::Int(0)]));
+        rig.down.send(Msg::new(10, request(surf_if, "commit"), vec![]));
+        flush_and_read(&mut rig.client, &mut rig.down, &mut [&mut rig.srv1, &mut srv2]);
+        let make_at = srv2.log.iter().position(|e| e.1 == "wl_shm_pool" && e.2 == "create_buffer").expect("buffer brought to side");
+        let attach_at = srv2.log.iter().position(|e| e.1 == "wl_surface" && e.2 == "attach").expect("attach on side");
+        assert!(make_at < attach_at, "buffer recipe must run before attach on side");
+
+        // Popup for W0 (parent xdg_surface=11 on side): new surface(19) + xdg_surface(20)
+        // start on srv1, then transfer to srv2 before get_popup(22).
+        rig.srv1.log.clear();
+        srv2.log.clear();
+        rig.kinds.insert(19, surf_if);
+        rig.kinds.insert(20, xdg_if);
+        rig.kinds.insert(21, pos_if);
+        rig.kinds.insert(22, pop_if);
+        rig.down.send(Msg::new(3, request(comp_if, "create_surface"), vec![Arg::NewId(19)]));
+        rig.down.send(Msg::new(5, request(wm_if, "get_xdg_surface"), vec![Arg::NewId(20), Arg::Object(19)]));
+        rig.down.send(Msg::new(5, request(wm_if, "create_positioner"), vec![Arg::NewId(21)]));
+        rig.down.send(Msg::new(20, request(xdg_if, "get_popup"), vec![Arg::NewId(22), Arg::Object(11), Arg::Object(21)]));
+        for _ in 0..4 {
+            flush_and_read(&mut rig.client, &mut rig.down, &mut [&mut rig.srv1, &mut srv2]);
+        }
+        assert!(rig.srv1.log.iter().any(|e| e.1 == "wl_surface" && e.2 == "destroy"), "popup surface must be destroyed on srv1");
+        assert!(rig.srv1.log.iter().any(|e| e.1 == "xdg_surface" && e.2 == "destroy"), "popup xdg_surface must be destroyed on srv1");
+        let s2_surf = srv2.log.iter().position(|e| e.1 == "wl_compositor" && e.2 == "create_surface").expect("popup surface on srv2");
+        let s2_xdg = srv2.log.iter().position(|e| e.1 == "xdg_wm_base" && e.2 == "get_xdg_surface").expect("popup xdg on srv2");
+        let s2_pop = srv2.log.iter().position(|e| e.1 == "xdg_surface" && e.2 == "get_popup").expect("get_popup on srv2");
+        assert!(s2_surf < s2_xdg && s2_xdg < s2_pop, "transferred surface/xdg must precede get_popup on srv2");
+    }
+
+    #[test]
+    fn seat_merges_pointer_and_keyboard_across_two_app_servers() {
+        let mut rig = Rig::new(2);
+        let ptr_if = rig.kinds[&7];
+        let kbd_if = rig.kinds[&8];
+
+        // Before split: srv1 gives keymap, repeat_info, pointer/keyboard focus on W1 (surface 14), modifiers.
+        rig.srv1.send(Msg::new(8, event(kbd_if, "keymap"), vec![Arg::Uint(1), Arg::Fd(dummy_fd()), Arg::Uint(111)]));
+        rig.srv1.send(Msg::new(8, event(kbd_if, "repeat_info"), vec![Arg::Int(25), Arg::Int(400)]));
+        rig.srv1.send(Msg::new(7, event(ptr_if, "enter"), vec![Arg::Uint(1), Arg::Object(14), Arg::Fixed(10), Arg::Fixed(20)]));
+        rig.srv1.send(Msg::new(7, event(ptr_if, "frame"), vec![]));
+        rig.srv1.send(Msg::new(8, event(kbd_if, "enter"), vec![Arg::Uint(2), Arg::Object(14), Arg::Array(vec![])]));
+        rig.srv1.send(Msg::new(8, event(kbd_if, "modifiers"), vec![Arg::Uint(3), Arg::Uint(1), Arg::Uint(0), Arg::Uint(0), Arg::Uint(0)]));
+        flush_and_read(&mut rig.client, &mut rig.down, &mut [&mut rig.srv1]);
+        let _ = drain_down(&mut rig.down, &rig.kinds);
+
+        // Split W0 (surface 10) to srv2.
+        rig.client.split(10, Some(PathBuf::from("/screen-b"))).unwrap();
+        let mut srv2 = rig.connect_side(0, 202);
+        for _ in 0..6 {
+            flush_and_read(&mut rig.client, &mut rig.down, &mut [&mut rig.srv1, &mut srv2]);
+        }
+        let _ = drain_down(&mut rig.down, &rig.kinds);
+
+        let side_ptr = rig.client.sides[0].xlate.as_ref().unwrap().up_id(7).unwrap();
+        let side_kbd = rig.client.sides[0].xlate.as_ref().unwrap().up_id(8).unwrap();
+        let side_w0 = rig.client.sides[0].xlate.as_ref().unwrap().up_id(10).unwrap();
+
+        // srv2 sends its keymap (size 222) and repeat_info while srv1 still owns keyboard:
+        // must be stored, not sent immediately.
+        srv2.send(Msg::new(side_kbd, event(kbd_if, "keymap"), vec![Arg::Uint(1), Arg::Fd(dummy_fd()), Arg::Uint(222)]));
+        srv2.send(Msg::new(side_kbd, event(kbd_if, "repeat_info"), vec![Arg::Int(30), Arg::Int(500)]));
+        flush_and_read(&mut rig.client, &mut rig.down, &mut [&mut rig.srv1, &mut srv2]);
+        assert!(drain_down(&mut rig.down, &rig.kinds).is_empty(), "side keymap must wait until side owns keyboard");
+
+        // srv2 enters pointer on W0: program must see leave(14), frame, enter(10), frame.
+        srv2.send(Msg::new(side_ptr, event(ptr_if, "enter"), vec![Arg::Uint(10), Arg::Object(side_w0), Arg::Fixed(5), Arg::Fixed(6)]));
+        srv2.send(Msg::new(side_ptr, event(ptr_if, "frame"), vec![]));
+        flush_and_read(&mut rig.client, &mut rig.down, &mut [&mut rig.srv1, &mut srv2]);
+        let evs = drain_down(&mut rig.down, &rig.kinds);
+        let ptr_seq: Vec<(&str, Option<u32>)> = evs.iter().filter(|e| e.0 == 7).map(|e| (e.2, if e.2 == "frame" { None } else { Some(e.3.uint(1)) })).collect();
+        assert_eq!(ptr_seq, vec![("leave", Some(14)), ("frame", None), ("enter", Some(10)), ("frame", None)]);
+
+        // srv2 leaves pointer from W0 + frame: BOTH leave AND frame must reach the program!
+        srv2.send(Msg::new(side_ptr, event(ptr_if, "leave"), vec![Arg::Uint(11), Arg::Object(side_w0)]));
+        srv2.send(Msg::new(side_ptr, event(ptr_if, "frame"), vec![]));
+        flush_and_read(&mut rig.client, &mut rig.down, &mut [&mut rig.srv1, &mut srv2]);
+        let evs = drain_down(&mut rig.down, &rig.kinds);
+        let leave_seq: Vec<&str> = evs.iter().filter(|e| e.0 == 7).map(|e| e.2).collect();
+        assert_eq!(leave_seq, vec!["leave", "frame"], "wl_pointer.frame after leave must not be dropped");
+
+        // srv2 enters keyboard on W0 + modifiers(depressed=4), then srv1 sends a key on W1:
+        // program must see leave(10), srv1 keymap(111), repeat_info, enter(14), srv1 modifiers(1), key!
+        srv2.send(Msg::new(side_kbd, event(kbd_if, "enter"), vec![Arg::Uint(12), Arg::Object(side_w0), Arg::Array(vec![])]));
+        srv2.send(Msg::new(side_kbd, event(kbd_if, "modifiers"), vec![Arg::Uint(13), Arg::Uint(4), Arg::Uint(0), Arg::Uint(0), Arg::Uint(0)]));
+        flush_and_read(&mut rig.client, &mut rig.down, &mut [&mut rig.srv1, &mut srv2]);
+        let evs = drain_down(&mut rig.down, &rig.kinds);
+        let kbd_to_side: Vec<&str> = evs.iter().filter(|e| e.0 == 8).map(|e| e.2).collect();
+        assert_eq!(kbd_to_side, vec!["leave", "keymap", "repeat_info", "enter", "modifiers"]);
+        assert_eq!(evs.iter().find(|e| e.2 == "keymap").unwrap().3.uint(2), 222);
+
+        rig.srv1.send(Msg::new(8, event(kbd_if, "key"), vec![Arg::Uint(20), Arg::Uint(999), Arg::Uint(30), Arg::Uint(1)]));
+        flush_and_read(&mut rig.client, &mut rig.down, &mut [&mut rig.srv1, &mut srv2]);
+        let evs = drain_down(&mut rig.down, &rig.kinds);
+        let kbd_back: Vec<&str> = evs.iter().filter(|e| e.0 == 8).map(|e| e.2).collect();
+        assert_eq!(kbd_back, vec!["leave", "keymap", "repeat_info", "enter", "modifiers", "key"]);
+        assert_eq!(evs.iter().find(|e| e.2 == "keymap").unwrap().3.uint(2), 111);
+        assert_eq!(evs.iter().find(|e| e.2 == "enter").unwrap().3.uint(1), 14);
+        assert_eq!(evs.iter().find(|e| e.2 == "modifiers").unwrap().3.uint(1), 1);
+    }
+
+    #[test]
+    fn two_windows_on_same_screen_keep_distinct_surfaces_and_move_home() {
+        let mut rig = Rig::new(3);
+        // W0: surface 10, W1: surface 14, W2: surface 18 (stays on main).
+        let surf_if = rig.kinds[&10];
+        let xdg_if = rig.kinds[&11];
+        let tl_if = rig.kinds[&12];
+        let screen_b = Some(PathBuf::from("/screen-b"));
+
+        // Split BOTH W0 and W1 back-to-back before either finishes replaying.
+        rig.client.split(10, screen_b.clone()).unwrap();
+        rig.client.split(14, screen_b.clone()).unwrap();
+        assert_eq!(rig.client.sides.len(), 2);
+        assert_eq!(rig.client.gates, 2);
+
+        let mut srv2a = rig.connect_side(0, 202);
+        let mut srv2b = rig.connect_side(1, 202);
+        for _ in 0..6 {
+            flush_and_read(&mut rig.client, &mut rig.down, &mut [&mut rig.srv1, &mut srv2a, &mut srv2b]);
+        }
+        assert_eq!(rig.client.sides[0].phase, Phase::Live);
+        assert_eq!(rig.client.sides[1].phase, Phase::Live);
+
+        let up_w0 = rig.client.sides[0].xlate.as_ref().unwrap().up_id(10).unwrap();
+        let up_w1 = rig.client.sides[1].xlate.as_ref().unwrap().up_id(14).unwrap();
+        assert_ne!(up_w0, up_w1, "two sides on the same app_server must not collide on upstream surface id");
+
+        // Move ONLY W1 back home (None) using its upstream surface id on screen B.
+        rig.client.move_window(up_w1, &|away| *away == screen_b, None).unwrap();
+        assert_eq!(rig.client.sides[0].away, screen_b, "W0 must stay on screen B");
+        assert_eq!(rig.client.sides[1].away, None, "W1 must move home");
+
+        let mut srv1_side = rig.connect_side(1, 101);
+        for _ in 0..6 {
+            flush_and_read(&mut rig.client, &mut rig.down, &mut [&mut rig.srv1, &mut srv2a, &mut srv1_side]);
+        }
+        assert_eq!(rig.client.sides[1].phase, Phase::Live);
+        let up_w1_home = rig.client.sides[1].xlate.as_ref().unwrap().up_id(14).unwrap();
+        assert_ne!(up_w1_home, 18, "returning side must not collide with main's live surface 18");
+
+        // Destroying both lent windows' surfaces reaps both sides and returns to single-connection mode.
+        let _ = drain_down(&mut rig.down, &rig.kinds);
+        for (s, x, t) in [(10, 11, 12), (14, 15, 16)] {
+            rig.down.send(Msg::new(t, request(tl_if, "destroy"), vec![]));
+            rig.down.send(Msg::new(x, request(xdg_if, "destroy"), vec![]));
+            rig.down.send(Msg::new(s, request(surf_if, "destroy"), vec![]));
+        }
+        flush_and_read(&mut rig.client, &mut rig.down, &mut [&mut rig.srv1, &mut srv2a, &mut srv1_side]);
+        assert!(rig.client.sides.is_empty(), "both sides must be reaped");
+        assert!(!rig.client.split_up(), "client must return to single-connection mode");
+        let down_evs = drain_down(&mut rig.down, &rig.kinds);
+        for id in [10u32, 11, 12, 14, 15, 16] {
+            assert!(down_evs.iter().any(|e| e.1 == "wl_display" && e.2 == "delete_id" && e.3.uint(0) == id), "reaped side must deliver delete_id for {id}");
+        }
+    }
+}

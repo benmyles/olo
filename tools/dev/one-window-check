@@ -1,0 +1,346 @@
+#!/usr/bin/python3
+"""One window of a proxied program (Chrome) moved to another app_server
+while its other window stays behind (SCREEN-ONE-WINDOW, 2026-12-02).
+
+  one-window-check [--keep] [--shots DIR]
+
+Uses dev builds (`jato build -p app_server -p olo-wlproxy -p olo-session
+-p olo-chrome`). Starts two headless sessions under olo-session (`A` at
+2× scale for the person's display, `B` at 1× scale for an agent screen),
+opens two windows of one Chrome process on `A` pointing at local pages
+whose title mirrors what is typed into their input field, then checks:
+
+- `version` on A's proxy answers `ok 2` and `where PID` names A;
+- `move PID B_PROXIED SURFACE A_PROXIED` moves only Window 1 to B while
+  Window 2 stays on A (same PID on both);
+- clicking and typing in Window 1 (on B), then Window 2 (on A), then
+  Window 1 (on B) again updates each page's title (one seat merged across
+  both app_servers, keymap and focus handed cleanly back and forth);
+- right-clicking Window 1 on B opens a popup there and Escape dismisses it;
+- resizing Window 1 on B updates its frame without error;
+- moving Window 1 back to A leaves both windows on A with distinct
+  surface ids;
+- moving Window 1 to B again and stopping B brings Window 1 home to A;
+- closing Window 1 leaves Window 2 alive on A (and reaps the side).
+
+Exits 1 on any failure.
+"""
+import http.server
+import json
+import os
+import shutil
+import socket
+import subprocess
+import sys
+import threading
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+PID = os.getpid()
+A = f"onewin-a-{PID}"
+B = f"onewin-b-{PID}"
+SCRATCH = f"/var/tmp/olo-one-window-check-{PID}"
+HOME = os.path.join(SCRATCH, "home")
+
+ENV = dict(os.environ)
+for var in (
+    "WAYLAND_DISPLAY",
+    "OLO_SOCKET",
+    "OLO_SCREEN",
+    "HTTPS_PROXY",
+    "HTTP_PROXY",
+    "https_proxy",
+    "http_proxy",
+    "ALL_PROXY",
+    "NO_PROXY",
+    "no_proxy",
+    "NODE_EXTRA_CA_CERTS",
+):
+    ENV.pop(var, None)
+
+failed = []
+
+
+def check(what, ok, detail=""):
+    if not ok:
+        failed.append(what)
+    print(("ok   " if ok else "FAIL ") + what + ("" if ok or not detail else f": {detail}"), flush=True)
+
+
+def ts(*args, env_extra=None):
+    env = dict(ENV, **(env_extra or {}))
+    return subprocess.run(["/usr/bin/python3", os.path.join(HERE, "tsession"), *args], capture_output=True, text=True, env=env)
+
+
+def ipc(sess, req):
+    out = ts("ipc", sess, json.dumps(req)).stdout
+    return json.loads(out) if out.strip() else {}
+
+
+def windows(sess):
+    return ipc(sess, {"type": "list_windows"}).get("windows", [])
+
+
+def wait(fn, seconds=30.0, every=0.25):
+    until = time.time() + seconds
+    while time.time() < until:
+        v = fn()
+        if v:
+            return v
+        time.sleep(every)
+    return None
+
+
+def session_env(sess):
+    return json.load(open(f"/var/tmp/olo-dev/{sess}/env.json"))
+
+
+def proxied_socket(sess):
+    env = session_env(sess)
+    rdir = env.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
+    wd = os.path.basename(env["WAYLAND_DISPLAY"])
+    return os.path.join(rdir, f"olo-{wd}-proxied")
+
+
+def tell_proxy(sock_path, line):
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    s.settimeout(3.0)
+    try:
+        s.connect(sock_path)
+        s.sendall((line + "\n").encode())
+        f = s.makefile("r", encoding="utf-8", errors="replace")
+        if line == "list":
+            lines = []
+            for l in f:
+                l = l.rstrip("\r\n")
+                if not l:
+                    break
+                lines.append(l)
+            return lines
+        return [f.readline().rstrip("\r\n")]
+    finally:
+        s.close()
+
+
+def find_proxy_for(pid, runtime_dir):
+    for name in sorted(os.listdir(runtime_dir)):
+        if not (name.startswith("olo-wlproxy-") and name.endswith(".sock")):
+            continue
+        path = os.path.join(runtime_dir, name)
+        try:
+            lines = tell_proxy(path, "list")
+        except OSError:
+            continue
+        if any(l.split(" ", 1)[0] == str(pid) for l in lines):
+            return path
+    return None
+
+
+class PageHandler(http.server.BaseHTTPRequestHandler):
+    def log_message(self, fmt, *args):
+        pass
+
+    def do_GET(self):
+        label = "Win One" if self.path.startswith("/one") else "Win Two"
+        bg = "#eef5ff" if label == "Win One" else "#fff5ee"
+        html = f"""<!doctype html>
+<html><head><meta charset="utf-8"><title>{label}</title>
+<style>
+  body {{ margin: 0; padding: 24px; background: {bg}; font: 18px sans-serif; }}
+  input {{ width: 90%; height: 220px; font: 24px monospace; padding: 12px; }}
+</style></head>
+<body>
+  <h2 style="margin:0 0 12px">{label}</h2>
+  <input id="q" autofocus value="" oninput="document.title='{label}: '+this.value">
+</body></html>"""
+        body = html.encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+
+def click_input(sess, w):
+    c = w.get("content") or w["frame"]
+    x = c["x"] + c["width"] // 2
+    y = c["y"] + c["height"] // 2
+    ts("click", sess, str(x), str(y))
+    time.sleep(0.4)
+
+
+def main():
+    keep = "--keep" in sys.argv[1:]
+    shots_dir = None
+    if "--shots" in sys.argv[1:]:
+        i = sys.argv.index("--shots")
+        if i + 1 < len(sys.argv):
+            shots_dir = sys.argv[i + 1]
+            os.makedirs(shots_dir, exist_ok=True)
+    if keep:
+        ENV["TSESSION_OWNER"] = "none"
+
+    chrome_install = os.path.expanduser("~/.local/share/olo/chrome")
+    if not os.path.isdir(chrome_install):
+        print("FAIL Olo Chrome is not installed at ~/.local/share/olo/chrome", flush=True)
+        sys.exit(1)
+
+    shutil.rmtree(SCRATCH, ignore_errors=True)
+    os.makedirs(os.path.join(HOME, ".local/share/olo"), exist_ok=True)
+    os.symlink(chrome_install, os.path.join(HOME, ".local/share/olo/chrome"))
+    profile = os.path.join(SCRATCH, "chrome-profile")
+
+    httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), PageHandler)
+    port = httpd.server_address[1]
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+
+    try:
+        print(ts("start", A, "1280x800", "--session", "--light", "--scale", "2", "--home", HOME, env_extra={"OLO_WLPROXY_DEBUG": "1"}).stdout.strip(), flush=True)
+        print(ts("start", B, "1280x800", "--session", "--light", "--scale", "1", "--home", HOME).stdout.strip(), flush=True)
+        time.sleep(2.0)
+
+        a_proxied = proxied_socket(A)
+        b_proxied = proxied_socket(B)
+        rdir = session_env(A).get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
+        chrome_bin = os.path.join(ROOT, "target/debug/olo-chrome")
+        common_args = [
+            "GTK_A11Y=none",
+            "NO_AT_BRIDGE=1",
+            f"CHROME_CONFIG_HOME={SCRATCH}",
+            chrome_bin,
+            f"--user-data-dir={profile}",
+            "--no-first-run",
+            "--no-default-browser-check",
+            "--password-store=basic",
+        ]
+        ts("run", A, *common_args, f"http://127.0.0.1:{port}/one")
+        w1 = wait(lambda: next((w for w in windows(A) if "Win One" in (w.get("title") or "")), None), seconds=45)
+        check("Chrome Window 1 opens on A", w1 is not None, windows(A))
+        if not w1:
+            return
+
+        # Second window in the SAME Chrome process.
+        ts("run", A, *common_args, "--new-window", f"http://127.0.0.1:{port}/two")
+        w2 = wait(lambda: next((w for w in windows(A) if "Win Two" in (w.get("title") or "")), None), seconds=30)
+        check("Chrome Window 2 opens on A in the same process", w2 is not None and w2["pid"] == w1["pid"], (w1, w2))
+        if not w2:
+            return
+
+        pid = w1["pid"]
+        proxy = wait(lambda: find_proxy_for(pid, rdir), seconds=5)
+        check("A's olo-wlproxy holds Chrome's connection", proxy is not None, pid)
+        if not proxy:
+            return
+
+        ver = tell_proxy(proxy, "version")
+        check("proxy version is 2", ver == ["ok 2"], ver)
+        where = tell_proxy(proxy, f"where {pid}")
+        check("where PID names A's proxied socket", where == [f"ok {a_proxied}"], (where, a_proxied))
+
+        # Move ONLY Window 1 from A to B.
+        s1 = w1["surface"]
+        ans = tell_proxy(proxy, f"move {pid} {b_proxied} {s1} {a_proxied}")
+        check("move Window 1 to B accepted", ans == ["ok"], ans)
+
+        w1_b = wait(lambda: next((w for w in windows(B) if "Win One" in (w.get("title") or "") and w.get("pid") == pid), None), seconds=15)
+        w_a = windows(A)
+        check("Window 1 appears on B", w1_b is not None, windows(B))
+        check("Window 2 stays on A (and Window 1 left A)", len(w_a) == 1 and "Win Two" in (w_a[0].get("title") or ""), w_a)
+        if not w1_b:
+            return
+
+        if shots_dir:
+            time.sleep(0.5)
+            ts("shot", A, os.path.join(shots_dir, "a-after-split.png"))
+            ts("shot", B, os.path.join(shots_dir, "b-after-split.png"))
+
+        # Click and type in Window 1 on B.
+        click_input(B, w1_b)
+        ts("type", B, "hello-b")
+        t1 = wait(lambda: next((w["title"] for w in windows(B) if "hello-b" in (w.get("title") or "")), None), seconds=8)
+        check("typing in lent Window 1 on B reaches it", t1 is not None, [(w["title"], w["focused"]) for w in windows(B)])
+
+        # Click and type in Window 2 on A.
+        w2_now = windows(A)[0]
+        click_input(A, w2_now)
+        ts("type", A, "hello-a")
+        t2 = wait(lambda: next((w["title"] for w in windows(A) if "hello-a" in (w.get("title") or "")), None), seconds=8)
+        check("typing in Window 2 on A still works after B had focus", t2 is not None, [(w["title"], w["focused"]) for w in windows(A)])
+
+        # Click and type in Window 1 on B a second time (handing focus/keymap back to B).
+        w1_b = windows(B)[0]
+        click_input(B, w1_b)
+        ts("type", B, "-more")
+        t1b = wait(lambda: next((w["title"] for w in windows(B) if "hello-b" in (w.get("title") or "") and "-more" in (w.get("title") or "")), None), seconds=8)
+        check("typing in Window 1 on B works again after A had focus", t1b is not None, [(w["title"], w["focused"]) for w in windows(B)])
+
+        # Right-click in Window 1's page body on B -> popup appears on B, Escape dismisses it.
+        c = w1_b.get("content") or w1_b["frame"]
+        ts("click", B, str(c["x"] + c["width"] // 2), str(c["y"] + c["height"] // 2), "right")
+        pop = wait(lambda: next((w.get("popups") for w in windows(B) if w.get("popups")), None), seconds=6)
+        check("right-click menu (popup) opens on B", bool(pop), [(w["title"], w.get("popups")) for w in windows(B)])
+        if shots_dir:
+            ts("shot", B, os.path.join(shots_dir, "b-popup.png"))
+        ts("key", B, "1")  # Escape
+        no_pop = wait(lambda: all(not w.get("popups") for w in windows(B)), seconds=5)
+        check("Escape dismisses the popup on B", bool(no_pop))
+
+        # Resize Window 1 on B.
+        ipc(B, {"type": "move_window", "id": w1_b["id"], "x": 40, "y": 40, "width": 640, "height": 420})
+        resized = wait(lambda: next((w for w in windows(B) if w["id"] == w1_b["id"] and abs(w["frame"]["width"] - 640) <= 20), None), seconds=6)
+        check("resizing lent Window 1 on B takes effect", resized is not None, [w.get("frame") for w in windows(B)])
+
+        # Move Window 1 back home to A.
+        s1_b = windows(B)[0]["surface"]
+        ans = tell_proxy(proxy, f"move {pid} {a_proxied} {s1_b} {b_proxied}")
+        check("move Window 1 back to A accepted", ans == ["ok"], ans)
+        back = wait(lambda: windows(A) if len(windows(A)) == 2 else None, seconds=15)
+        check("both windows are back on A with distinct surface ids", back is not None and len({w["surface"] for w in back}) == 2, windows(A))
+        check("B has no windows left", len(windows(B)) == 0, windows(B))
+        if not back:
+            return
+
+        # Move Window 1 to B a second time, then stop B: Window 1 must come home to A.
+        w1_back = next((w for w in back if "Win One" in (w.get("title") or "")), None)
+        check("Window 1 identified on A after return", w1_back is not None, back)
+        if not w1_back:
+            return
+        ans = tell_proxy(proxy, f"move {pid} {b_proxied} {w1_back['surface']} {a_proxied}")
+        check("second move of Window 1 to B accepted", ans == ["ok"], ans)
+        w1_b2 = wait(lambda: next((w for w in windows(B) if "Win One" in (w.get("title") or "")), None), seconds=15)
+        check("Window 1 appears on B again", w1_b2 is not None, windows(B))
+
+        ts("stop", B)
+        home_after_stop = wait(lambda: windows(A) if len(windows(A)) == 2 else None, seconds=15)
+        check("stopping B brings Window 1 home to A automatically", home_after_stop is not None, windows(A))
+        if not home_after_stop:
+            return
+
+        # Close Window 1 on A: Window 2 stays alive and proxy reaps side.
+        w1_final = next((w for w in home_after_stop if "Win One" in (w.get("title") or "")), None)
+        ipc(A, {"type": "close", "id": w1_final["id"]})
+        left = wait(lambda: windows(A) if len(windows(A)) == 1 else None, seconds=10)
+        check("closing Window 1 leaves Window 2 alive on A", left is not None and "Win Two" in (left[0].get("title") or ""), windows(A))
+        plist = wait(lambda: tell_proxy(proxy, "list") if not any("window" in l for l in tell_proxy(proxy, "list")) else None, seconds=5)
+        check("proxy reaped the side connection after Window 1 closed", plist is not None, tell_proxy(proxy, "list"))
+
+        if shots_dir:
+            ts("shot", A, os.path.join(shots_dir, "a-final.png"))
+    finally:
+        httpd.shutdown()
+        if not keep:
+            ts("stop", B)
+            ts("stop", A)
+            shutil.rmtree(SCRATCH, ignore_errors=True)
+        else:
+            print(f"kept sessions {A} and {B}; scratch {SCRATCH}", flush=True)
+
+    if failed:
+        print(f"\n{len(failed)} failed: {', '.join(failed)}", flush=True)
+        sys.exit(1)
+    print("\nall checks passed", flush=True)
+
+
+if __name__ == "__main__":
+    main()

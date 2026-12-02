@@ -54,6 +54,41 @@ impl Moved {
 /// any other program does, through olo-wlproxy.
 pub const NOT_KIT: &str = "it isn't an app on Olo's kit";
 
+/// Whether a window that program `pid` opens now opens on this display:
+/// whether its own connection, which olo-wlproxy holds, is to this
+/// display's app_server. It can have windows on agent screens while it
+/// is, each by a connection of its own (one window of Chrome's lent to
+/// an agent: the proxy's `client::split`). None: no proxy has it (an app
+/// on the kit is where its process is), or the proxy is from before it
+/// could be asked.
+pub fn opens_here(pid: u32) -> Option<bool> {
+    use std::io::{BufRead, BufReader, Write};
+    let display = std::env::var("WAYLAND_DISPLAY").ok()?;
+    let name = Path::new(&display).file_name()?.to_string_lossy().into_owned();
+    let dir = olo_xdg::runtime_dir();
+    let here = olo_xdg::legacy::runtime_file(&dir, &format!("olo-{name}-proxied"));
+    let same = |a: &Path| a == here || std::fs::canonicalize(a).ok().zip(std::fs::canonicalize(&here).ok()).is_some_and(|(a, b)| a == b);
+    for entry in std::fs::read_dir(&dir).ok()?.flatten() {
+        let file = entry.file_name().to_string_lossy().into_owned();
+        if !(file.starts_with("olo-wlproxy-") && file.ends_with(".sock")) {
+            continue;
+        }
+        let Ok(s) = std::os::unix::net::UnixStream::connect(entry.path()) else { continue };
+        let wait = Some(std::time::Duration::from_millis(500));
+        let _ = (s.set_read_timeout(wait), s.set_write_timeout(wait));
+        if (&s).write_all(format!("where {pid}\n").as_bytes()).is_err() {
+            continue;
+        }
+        let mut line = String::new();
+        if BufReader::new(&s).read_line(&mut line).is_ok()
+            && let Some(path) = line.trim().strip_prefix("ok ")
+        {
+            return Some(same(Path::new(path)));
+        }
+    }
+    None
+}
+
 /// The variable naming where the person's app came from, while it is on
 /// an agent screen: a [`MoveTo`] that brings it back.
 pub const HOME: &str = "OLO_HOME";

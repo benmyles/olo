@@ -5942,3 +5942,24 @@ above is of the days before). What met:
   from the live site the moment after a deploy can still be the old
   one for a minute (the edge's cache): fetch again before doubting the
   deploy.
+- **Splitting one Chrome window onto a second `app_server`
+  (`olo-wlproxy`, 2026-12-02):** three real-world Wayland facts found by
+  running real Chrome in `tools/dev/one-window-check`: (1) Chrome opens
+  *two* Wayland connections under the same PID (Ozone for its windows
+  and GTK for dialogs/theme), so a per-window `move` must target only
+  the connection of that PID that owns `surface`, and `where PID` must
+  prefer a connection with live toplevels; (2) once a program has a side
+  connection, objects created only on the side advance the program's
+  client-id counter past the main connection's `wl_map` size, and
+  `libwayland-server` kills the main connection with `error 1: invalid
+  arguments` unless `send_up` fills any gap (`highest_up + 1 < new_id`)
+  with temporary `wl_display.sync`s first; (3) on `wl_surface.destroy`,
+  Smithay immediately sends `wl_buffer.release` (which must be
+  suppressed while a side holds or is replaying that buffer), drops
+  pending `wl_callback`s without sending `done`/`delete_id`, and still
+  fires queued `wp_presentation_feedback` on the next frame *after* a
+  `wl_display.sync` gate (so `gate_done` must keep `o.left &&
+  o.destroyed` tombstones until `delete_id` arrives). Chrome renders
+  cleanly on a side that binds no `wl_output` (using
+  `wp_fractional_scale_v1`), and handles keymap re-sends cleanly as
+  typing alternates between the two desktops.

@@ -10,7 +10,11 @@
 //! - Any other program (Chrome, GTK, Qt, Electron) is moved by the
 //!   olo-wlproxy that holds its connection (`control` there): told what a
 //!   restart ends, then replayed on the other app_server, as across an
-//!   upgrade. A program's connection is all its windows, so they all go.
+//!   upgrade. One window of several goes alone: the proxy gives it a
+//!   connection of its own to the other app_server and the program's
+//!   other windows stay where they are (`olo-wlproxy`'s `client::split`;
+//!   every Chrome window and every Chrome app is one process, so without
+//!   it lending one lent them all: Ben, 2026-12-02).
 //!
 //! The person's programs on a screen go back to their display when the
 //! screen stops (`send_home`, from `screens::stop`), or ends without a
@@ -151,13 +155,33 @@ fn proxy_of(pid: u32) -> Option<PathBuf> {
     proxies().into_iter().find(|p| tell(p, "list").is_ok_and(|lines| lines.iter().any(|l| l.split(' ').next() == Some(&pid.to_string()))))
 }
 
-fn proxy_move(pid: u32, to: &Place) -> Result<(), String> {
+/// What a proxy that can't move one window says of being asked to: it
+/// is from before that (it serves the programs it had when Olo was last
+/// upgraded until they close).
+pub const OLD_PROXY: &str = "it was started before Olo could move one window of a program by itself: quit it and open it again, then move the window";
+
+/// Program `pid`'s windows on `from` to `to`, by the proxy that has its
+/// connection: the ones whose surfaces are `surfaces` (as `from`'s
+/// app_server knows them, `WindowInfo::surface`), each alone, or (None)
+/// all of it that is on `from`.
+fn proxy_move(pid: u32, from: &Place, to: &Place, surfaces: Option<&[u32]>) -> Result<(), String> {
     let proxy = proxy_of(pid).ok_or("it connected to app_server itself rather than through olo-wlproxy, so it can't move (start it again from Olo)")?;
-    let answer = tell(&proxy, &format!("move {pid} {}", to.proxied().display()))?;
-    match answer.first().map(String::as_str) {
-        Some("ok") => Ok(()),
-        Some(e) => Err(e.strip_prefix("error: ").unwrap_or(e).to_owned()),
-        None => Err("olo-wlproxy didn't answer".into()),
+    let ask = |line: String| -> Result<(), String> {
+        match tell(&proxy, &line)?.first().map(String::as_str) {
+            Some("ok") => Ok(()),
+            Some(e) => Err(e.strip_prefix("error: ").unwrap_or(e).to_owned()),
+            None => Err("olo-wlproxy didn't answer".into()),
+        }
+    };
+    let (from, to) = (from.proxied().display().to_string(), to.proxied().display().to_string());
+    // (A proxy from before one window could go alone has the program in
+    // one place, and moves it whole.)
+    let one_by_one = tell(&proxy, "version")?.first().and_then(|v| v.strip_prefix("ok ")).and_then(|v| v.parse::<u32>().ok()).is_some_and(|v| v >= 2);
+    match (surfaces, one_by_one) {
+        (None, true) => ask(format!("move {pid} {to} * {from}")),
+        (None, false) => ask(format!("move {pid} {to}")),
+        (Some(_), false) => Err(OLD_PROXY.into()),
+        (Some(surfaces), true) => surfaces.iter().try_for_each(|s| ask(format!("move {pid} {to} {s} {from}"))),
     }
 }
 
@@ -174,10 +198,11 @@ pub struct Went {
     /// Its windows there, by their ids on that display.
     pub windows: Vec<u64>,
     /// How: "kit" (re-executed there), "copy" (a window by a copy of the
-    /// app), "proxy" (its connection replayed there).
+    /// app), "proxy" (its connection replayed there, or for one window
+    /// of several a connection of the window's own).
     pub how: &'static str,
-    /// Its other windows, which went with it (a program's connection is
-    /// all of them).
+    /// Anything to say of how it went (nothing now: a program's other
+    /// windows went with one of them until 2026-12-02).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
 }
@@ -200,10 +225,13 @@ pub struct Outcome {
 const ARRIVE: Duration = Duration::from_secs(15);
 
 /// Move the windows `ids` (on `from`) to `to`. An app all of whose
-/// windows are going goes whole; a kit app keeping some sends the others
-/// by a copy, where it can; another program goes with all its windows.
+/// windows there are going goes whole; one keeping some sends the others
+/// alone: a kit app by a copy of itself, where it can; another program
+/// by a connection of the window's own.
 pub fn move_windows(from: &Place, ids: &[u64], to: &Place) -> Result<Outcome, String> {
     let all = from.windows()?;
+    // (What is on `to` already: a program may have windows there.)
+    let before: Vec<u64> = to.windows().unwrap_or_default().iter().map(|w| w.id).collect();
     let mut by_pid: BTreeMap<u32, Vec<&WindowInfo>> = BTreeMap::new();
     let mut out = Outcome::default();
     for id in ids {
@@ -251,11 +279,14 @@ pub fn move_windows(from: &Place, ids: &[u64], to: &Place) -> Result<Outcome, St
             }
         }
         if by_proxy {
-            match proxy_move(pid, to) {
-                Ok(()) => {
-                    let note = (!whole).then(|| format!("its {} other window(s) went too: a program's windows go together", theirs.len() - going.len()));
-                    waiting.push((Went { pid, now: pid, app_id, windows: Vec::new(), how: "proxy", note }, theirs.len()));
-                }
+            // All of it that is here, or each window alone.
+            let surfaces: Option<Vec<u32>> = if whole { None } else { Some(going.iter().filter_map(|w| w.surface).collect()) };
+            let moved = match &surfaces {
+                Some(s) if s.len() < going.len() => Err("app_server doesn't say which surface is its window's".to_owned()),
+                _ => proxy_move(pid, from, to, surfaces.as_deref()),
+            };
+            match moved {
+                Ok(()) => waiting.push((Went { pid, now: pid, app_id, windows: Vec::new(), how: "proxy", note: None }, going.len())),
                 Err(why) => out.stayed.extend(going.iter().map(|w| Stayed { window: w.id, app_id: w.app_id.clone(), why: why.clone() })),
             }
         }
@@ -266,7 +297,7 @@ pub fn move_windows(from: &Place, ids: &[u64], to: &Place) -> Result<Outcome, St
         let there = to.windows().unwrap_or_default();
         let mut done = true;
         for (went, expect) in &mut waiting {
-            went.windows = there.iter().filter(|w| w.pid == Some(went.now as i32)).map(|w| w.id).collect();
+            went.windows = there.iter().filter(|w| w.pid == Some(went.now as i32) && !before.contains(&w.id)).map(|w| w.id).collect();
             done &= went.windows.len() >= *expect;
         }
         if done || Instant::now() > until {
