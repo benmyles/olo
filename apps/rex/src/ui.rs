@@ -55,11 +55,6 @@ pub struct WinId(pub u64);
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum WinRole {
     Workspace,
-    Hosts,
-    /// Remote Access: this computer's server over Tailscale, and a
-    /// device paired with it.
-    Access,
-    Diagnostics,
     Askpass,
     /// Desktop command approval sheet (`olo run` from a Rex host).
     RunApprove,
@@ -69,8 +64,6 @@ pub enum WinRole {
     AddHost,
     /// An account moved to another host (`crate::moving`).
     Move,
-    /// A port of another host to forward here.
-    Forward,
     /// A host's own Rex server, looked after as root (`server`).
     Server,
     /// Everything of Olo's on a far host, in one place (`host`).
@@ -467,7 +460,11 @@ pub fn init_app(settings: Settings, _initial_cwd: Option<String>, _restored: Vec
         || {
             open_or_raise_panel(WinRole::Askpass);
         },
-        || broadcast_msg(WinMsg::Redraw),
+        || {
+            broadcast_msg(WinMsg::Redraw);
+            // (A host's row says the key agent is asking about its sign-in.)
+            crate::manage::changed();
+        },
     );
     let run_approvals = crate::bridge_run::RunApprovals::new(
         || {
@@ -482,6 +479,7 @@ pub fn init_app(settings: Settings, _initial_cwd: Option<String>, _restored: Vec
     let _ = RUN_APPROVALS.set(run_approvals);
     let _ = APP.set(Mutex::new(RexApp { keymap, ssh_agent: Default::default(), renaming: None, attention: Attention::new(), broadcast_windows: HashSet::new() }));
     hub.start_screens_service();
+    crate::manage::spawn(&hub);
 
     // How the SSH agent stands, asked once and off this thread, for Diagnostics.
     let agent_override = settings.ssh_agent_socket.map(PathBuf::from);
@@ -491,6 +489,7 @@ pub fn init_app(settings: Settings, _initial_cwd: Option<String>, _restored: Vec
             if let Some(m) = APP.get() {
                 m.lock().unwrap_or_else(|e| e.into_inner()).ssh_agent = status;
                 broadcast_msg(WinMsg::Redraw);
+                crate::manage::changed();
             }
         }
     });
@@ -527,6 +526,7 @@ fn handle_hub_notice(notice: HubNotice) {
                 }
             }
             broadcast_msg(WinMsg::Redraw);
+            crate::manage::changed();
         }
         HubNotice::PromptRequested { host_key, req } => {
             if let Some(w) = selected_workspace(&host_key, None, None) {
@@ -873,6 +873,43 @@ fn open_server_for_update(hub: &Arc<RexHub>, key: &str) {
     open_or_raise_panel(WinRole::Server);
 }
 
+/// A window of the app's own opened for the manage socket (Preferences'
+/// buttons for what isn't a page there yet), of the host `key` where it
+/// is of one. False where it is of a host the hub doesn't have, or of
+/// this computer's own server, which has none of them.
+pub fn open_for_manage(hub: &Arc<RexHub>, window: olo_rex_manage::Window, key: Option<&str>) -> bool {
+    use olo_rex_manage::Window;
+    if window == Window::AddHost {
+        open_or_raise_panel(WinRole::AddHost);
+        return true;
+    }
+    let Some(key) = key.filter(|key| far_host(hub, key)) else { return false };
+    match window {
+        Window::Host => open_host(hub, key),
+        Window::Server => {
+            if managed_host(hub, key).is_none() {
+                return false;
+            }
+            open_server(hub, key);
+        }
+        Window::Account => open_account(hub, key),
+        Window::Move => open_move(hub, key),
+        Window::AddHost => {}
+    }
+    true
+}
+
+/// Whether the key agent is asking the person about a sign-in to
+/// `endpoint` now (a host's row says so).
+pub fn waits_for_agent(endpoint: &str) -> bool {
+    ASKPASS.get().is_some_and(|askpass| askpass.waits_for_agent(endpoint))
+}
+
+/// How the SSH agent stands, as last asked (Diagnostics).
+pub fn ssh_agent() -> olo_rex_client::AgentStatus {
+    APP.get().map(|app| app.lock().unwrap_or_else(|e| e.into_inner()).ssh_agent.clone()).unwrap_or_default()
+}
+
 fn broadcast_to_role(role: WinRole, make: impl Fn() -> WinMsg) {
     let handles: Vec<WindowHandle<RexWindow>> = wins().map.values().filter(|s| s.role == role).map(|s| s.handle.clone()).collect();
     for h in handles {
@@ -979,6 +1016,9 @@ pub struct Feedback {
     serial: u64,
 }
 
+/// No window's: the manage socket's asks ([`Feedback::for_manage`]).
+const MANAGE: WinId = WinId(u64::MAX);
+
 impl Feedback {
     pub(crate) fn start(window: WinId) -> Self {
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
@@ -987,7 +1027,27 @@ impl Feedback {
         out
     }
 
+    /// One of the manage socket's: what is said of it goes to the
+    /// connection that asked (`manage::heard`), by its number.
+    pub(crate) fn for_manage() -> Self {
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+        // (Numbered apart from the windows': theirs count up from one.)
+        Self { window: MANAGE, serial: (1 << 62) + NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed) }
+    }
+
+    pub(crate) fn serial(self) -> u64 {
+        self.serial
+    }
+
     fn send(self, msg: WinMsg) {
+        if self.window == MANAGE {
+            match msg {
+                WinMsg::Problem(serial, title, detail) => crate::manage::heard(serial, Err((title, detail))),
+                WinMsg::Confirmation(serial, text) => crate::manage::heard(serial, Ok(text)),
+                _ => {}
+            }
+            return;
+        }
         if let Some(slot) = wins().map.get(&self.window) {
             slot.handle.messenger().send(msg);
         }
@@ -1027,8 +1087,10 @@ pub fn open_settings_from_cli() {
     olo_kit::app_menu::open_settings("rex");
 }
 
-pub fn open_panel_from_cli(role: WinRole) {
-    open_or_raise_panel(role);
+/// `--hosts`, `--diagnostics`, `--qr`: what was a window of the app's is
+/// a section of its pane in Preferences.
+pub fn open_section_from_cli(section: &str) {
+    olo_kit::app_menu::open_settings(&format!("rex/{section}"));
 }
 
 pub fn open_workspace_window(restored: Option<SavedWorkspaceState>) {
@@ -1049,26 +1111,10 @@ pub fn open_or_raise_panel(role: WinRole) {
     }
     let id = next_win_id();
     let opts = match role {
-        WinRole::Hosts => {
-            let mut o = WindowOptions { fixed: true, ..WindowOptions::new("Hosts and Ports", 580.0, 120.0).dialog() };
-            o.restore_key = Some("rex-hosts".into());
-            o
-        }
-        WinRole::Access => {
-            let mut o = WindowOptions { fixed: true, ..WindowOptions::new("Remote Access", 520.0, 120.0).dialog() };
-            o.restore_key = Some("rex-access".into());
-            o
-        }
-        WinRole::Diagnostics => {
-            let mut o = WindowOptions { fixed: true, ..WindowOptions::new("Diagnostics", 448.0, 120.0).dialog() };
-            o.restore_key = Some("rex-diagnostics".into());
-            o
-        }
         WinRole::Askpass => WindowOptions::alert("SSH Authentication", 460.0, 120.0),
         WinRole::RunApprove => WindowOptions::alert("Run Command", panels::RUN_APPROVE_WIDTH, 120.0),
         WinRole::AddHost => WindowOptions::alert("Add Host", panels::ADD_HOST_WIDTH, 120.0),
         WinRole::Move => WindowOptions::alert("Move Account", panels::MOVE_WIDTH, 120.0),
-        WinRole::Forward => WindowOptions::alert("Forward Port", widgets::ALERT_WIDTH, 120.0),
         // (Not brought back after a reload: it would sign in as root
         // again with nobody having asked it to.)
         WinRole::Server => WindowOptions { fixed: true, ..WindowOptions::new(server_title(), crate::server_panel::SERVER_WIDTH, 120.0).dialog() },
@@ -1141,7 +1187,6 @@ pub enum WinMsg {
     },
     /// The pane's file transfer stopped (a Quick Look's download).
     StopTransfer,
-    QrReady(String, Option<Arc<qrcode::QrCode>>),
     OpenPreview(BlockKey, String),
     /// Cmd+click a file or folder path in a terminal: open/reveal in Olo Tracker.
     RevealInTracker(BlockKey, String),
@@ -1163,13 +1208,6 @@ pub enum WinMsg {
     SelectHost(String),
     FindStep(bool),
     FindClose,
-    /// The Hosts window's list chose another host; its ports' list,
-    /// another port.
-    HostsChosen,
-    PortsChosen,
-    /// The Forward Port window: Forward (true), or Cancel.
-    ForwardDone(bool),
-    ForwardKeep(bool),
     /// The Add Host window: Add and Connect (true), or Cancel.
     AddHostDone(bool),
     /// How Rex runs on the host being added, and whether to set it up.
@@ -1223,7 +1261,6 @@ pub enum WinMsg {
     ServerPerson(usize),
     ServerRange(usize),
     ServerChosen,
-    HostsForwardFrom(String),
     AskpassConfirm(bool),
     AskpassSubmit,
     RunApproveChoice(bool),
@@ -1294,7 +1331,6 @@ pub enum WinMsg {
     SetContextMenuRow(Option<String>),
     TranscriptDo(crate::transcript_view::TranscriptDo),
     SidebarMoved,
-    CloseWindow,
 }
 
 /// Filter by agent harness, screens, or a specific native subagent role/title.
@@ -1438,8 +1474,6 @@ pub struct RexWindow {
     session_index: usize,
     pending_focus: Option<BlockKey>,
     created_session: Option<(String, String)>,
-    qr_url: Option<String>,
-    qr: Option<Arc<qrcode::QrCode>>,
     preview_job: Option<tokio::task::AbortHandle>,
     feedback_serial: u64,
     /// What does again the thing the feedback is of, where it can be
@@ -1486,13 +1520,6 @@ pub struct RexWindow {
     pub find_field: Option<Child<TextField>>,
     pub host_label_field: Option<Child<TextField>>,
     pub host_addr_field: Option<Child<TextField>>,
-    pub fwd_port_field: Option<Child<TextField>>,
-    /// The host a port typed in the Hosts window is forwarded from (its key).
-    pub fwd_host: Option<String>,
-    /// Whether the Forward Port dialog's "Keep when Rex restarts" checkbox is ticked.
-    pub fwd_keep: bool,
-    /// The Hosts window's list: its state, its rows as last said (the
-    /// list draws from them), and the host chosen in it (its key).
     /// Add Host: how Rex runs on the host, and whether to set it up.
     add_mode: olo_rex_client::ServerMode,
     add_set_up: bool,
@@ -1502,13 +1529,6 @@ pub struct RexWindow {
     /// nothing drawn, at any other time.
     setup_tick: Option<olo_kit::TimerId>,
     setup_phase: f32,
-    pub hosts_list: widgets::ListModel,
-    pub hosts_rows: Rc<Vec<panels::HostRow>>,
-    pub hosts_chosen: Option<String>,
-    /// And its list of ports, the same way (the one chosen by what it is).
-    pub ports_list: widgets::ListModel,
-    pub ports_rows: Rc<Vec<panels::PortRow>>,
-    pub ports_chosen: Option<panels::PortKind>,
     /// The Server window's list of accounts (or members): its state,
     /// its rows as last said, and the one chosen (its name); and its
     /// Log page's text, with what it was last filled from.
@@ -2899,8 +2919,6 @@ impl RexWindow {
             open_tree_tab: None,
             went,
             created_session: None,
-            qr_url: None,
-            qr: None,
             preview_job: None,
             feedback_serial: 0,
             retry: None,
@@ -2917,19 +2935,10 @@ impl RexWindow {
             find_field: Some(find_field),
             host_label_field: None,
             host_addr_field: None,
-            fwd_port_field: None,
-            fwd_host: None,
-            fwd_keep: false,
             add_mode: Default::default(),
             add_set_up: true,
             setup_tick: None,
             setup_phase: 0.0,
-            hosts_list: widgets::ListModel::new(false),
-            hosts_rows: Rc::default(),
-            hosts_chosen: None,
-            ports_list: widgets::ListModel::new(false),
-            ports_rows: Rc::default(),
-            ports_chosen: None,
             server_list: widgets::ListModel::new(false),
             repos_list: widgets::ListModel::new(false),
             repos_rows: Rc::default(),
@@ -2958,17 +2967,7 @@ impl RexWindow {
 
     fn new_panel(id: WinId, role: WinRole, cx: &mut olo_kit::Cx<Self>) -> Self {
         let focus = FocusHandle::new();
-        let (host_label_field, host_addr_field, fwd_port_field, askpass_field) = match role {
-            WinRole::Forward => {
-                let pf = widgets::text_field(cx, |f| f.name("Port").hint("8080"));
-                pf.focus(cx);
-                cx.subscribe(&pf, |w: &mut Self, e: &TextFieldEvent, cx| match e {
-                    TextFieldEvent::Entered => w.submit_forward(cx),
-                    TextFieldEvent::Changed => cx.invalidate(),
-                    _ => {}
-                });
-                (None, None, Some(pf), None)
-            }
+        let (host_label_field, host_addr_field, askpass_field) = match role {
             WinRole::Move => {
                 // (A made-up move at a stage, for the window's pictures
                 // and its lint; in the demo only.)
@@ -2980,7 +2979,7 @@ impl RexWindow {
                         cx.send(WinMsg::MoveChanged);
                     }
                 }
-                (None, None, None, None)
+                (None, None, None)
             }
             WinRole::AddHost => {
                 // (Each with the name agents know it by. The address
@@ -3019,7 +3018,7 @@ impl RexWindow {
                         w.submit_add_host(cx);
                     }
                 });
-                (Some(lf), Some(af), None, None)
+                (Some(lf), Some(af), None)
             }
             WinRole::Rename => {
                 let (was, hint) = app().renaming.as_ref().map(|r| (r.was.clone(), r.hint())).unwrap_or_default();
@@ -3032,7 +3031,7 @@ impl RexWindow {
                     TextFieldEvent::Changed => cx.invalidate(),
                     _ => {}
                 });
-                (None, None, None, Some(f))
+                (None, None, Some(f))
             }
             WinRole::Askpass => {
                 let is_secret = the_askpass().current_request().is_some_and(|r| matches!(r, AskpassRequest::Secret { echo: false, .. }));
@@ -3043,11 +3042,11 @@ impl RexWindow {
                         w.submit_askpass(cx);
                     }
                 });
-                (None, None, None, Some(f))
+                (None, None, Some(f))
             }
             _ => {
                 focus.focus(cx);
-                (None, None, None, None)
+                (None, None, None)
             }
         };
         // (The Server window: its log's text, and, in the demo, a made-up
@@ -3063,12 +3062,6 @@ impl RexWindow {
             }
             // (Told as a real one is: a stage that waits moves its bar.)
             cx.send(WinMsg::ServerChanged);
-        }
-        // (Hosts and Ports: the keyboard in its hosts' list from the
-        // start, for the arrows and a name typed.)
-        let hosts_list = widgets::ListModel::new(false);
-        if role == WinRole::Hosts {
-            hosts_list.focus(cx);
         }
         let repos_list = widgets::ListModel::new(false);
         if role == WinRole::Repos {
@@ -3144,8 +3137,6 @@ impl RexWindow {
             open_tree_tab: None,
             went: Default::default(),
             created_session: None,
-            qr_url: None,
-            qr: None,
             preview_job: None,
             feedback_serial: 0,
             retry: None,
@@ -3162,19 +3153,10 @@ impl RexWindow {
             find_field: None,
             host_label_field,
             host_addr_field,
-            fwd_port_field,
-            fwd_host: None,
-            fwd_keep: false,
             add_mode: Default::default(),
             add_set_up: true,
             setup_tick: None,
             setup_phase: 0.0,
-            hosts_list,
-            hosts_rows: Rc::default(),
-            hosts_chosen: None,
-            ports_list: widgets::ListModel::new(false),
-            ports_rows: Rc::default(),
-            ports_chosen: None,
             server_list: widgets::ListModel::new(false),
             repos_list,
             repos_rows: Rc::default(),
@@ -3557,44 +3539,12 @@ impl RexWindow {
         cx.invalidate();
     }
 
-    /// The Rename window's name, given: the session or the tab is
-    /// renamed (as typed, less the space round it; nothing typed takes
-    /// its name away), and how it went is said in the window it was
-    /// asked from.
-    /// The hosts a port can be forwarded from (key, name): those other
-    /// than this computer (a port of it is here already) that have a
-    /// session to forward through.
-    fn forward_hosts(&self) -> Vec<(String, String)> {
-        let hub = the_hub().clone();
-        let st = hub.state.lock().unwrap_or_else(|e| e.into_inner());
-        st.host_order.iter().filter_map(|k| st.hosts.get(k)).filter(|h| !h.is_local && !h.session_summaries.is_empty()).map(|h| (h.key.clone(), h.label.clone())).collect()
-    }
-
-    /// The Forward Port window's port, given: forwarded here from the
-    /// host chosen (the first, with none chosen), through a session of
-    /// it. Forwarded, not opened: a port typed may be a database's
-    /// ("Forward and Open" is for one a program in a pane is seen to
-    /// listen on). How it went is said in the workspace it was asked
-    /// from, and its row in Hosts says where it is here.
     /// The person's repositories but the one the form is changing: what
     /// a folder typed there mustn't be another's.
     fn repo_others(&self) -> Vec<olo_rex_client::repos::Repo> {
         let repos = the_hub().state.lock().unwrap_or_else(|e| e.into_inner()).repos.clone();
         let editing = crate::repos::editing();
         repos.into_iter().enumerate().filter(|(i, _)| Some(*i) != editing).map(|(_, repo)| repo).collect()
-    }
-
-    fn submit_forward(&mut self, cx: &mut olo_kit::Cx<Self>) {
-        let port = self.fwd_port_field.as_ref().and_then(|f| f.read(cx).text().trim().parse::<u16>().ok()).filter(|p| *p > 0);
-        let from = self.forward_hosts();
-        let key = self.fwd_host.clone().filter(|k| from.iter().any(|(key, _)| key == k)).or_else(|| from.first().map(|(k, _)| k.clone()));
-        let (Some(port), Some(key)) = (port, key) else { return };
-        let hub = the_hub().clone();
-        let session = hub.state.lock().unwrap_or_else(|e| e.into_inner()).hosts.get(&key).and_then(|h| h.session_summaries.first().map(|s| s.session_id.clone()));
-        if let Some(session) = session {
-            hub.add_local_forward(&key, &session, "127.0.0.1".to_owned(), port, 0, false, self.fwd_keep, Feedback::start(self.id));
-        }
-        cx.request_close();
     }
 
     /// The Add Host window's host, given: added (to Preferences ▸ Rex's
@@ -3652,6 +3602,10 @@ impl RexWindow {
         open_rename(Renaming { host_key: host_key.to_owned(), session_id: session.session_id.clone(), window_id: Some(window_id.to_owned()), was, shown, from: self.id });
     }
 
+    /// The Rename window's name, given: the session or the tab is
+    /// renamed (as typed, less the space round it; nothing typed takes
+    /// its name away), and how it went is said in the window it was
+    /// asked from.
     fn submit_rename(&mut self, cx: &mut olo_kit::Cx<Self>) {
         let name = self.askpass_field.as_ref().map(|f| f.read(cx).text().trim().to_owned()).unwrap_or_default();
         // (Taken in a statement of its own: held through the `if`, the
@@ -3832,7 +3786,7 @@ impl RexWindow {
             // are the pane's Agents now, and what asked for the window by
             // its command, a key of the person's or an agent, gets that.)
             "agent.settings" => olo_kit::app_menu::open_settings("rex/Agents"),
-            "app.hosts" => open_or_raise_panel(WinRole::Hosts),
+            "app.hosts" => olo_kit::app_menu::open_settings("rex/hosts"),
             "app.add_host" => open_or_raise_panel(WinRole::AddHost),
             "host.manage" => open_host(&hub, &self.active_host),
             "host.move" => open_move(&hub, &self.active_host),
@@ -4050,9 +4004,9 @@ impl RexWindow {
             "host.server" => open_server(&hub, &self.active_host),
             // (A host named by its key: for agents, and the window's pictures.)
             c if c.starts_with("host.server:") => open_server(&hub, c.trim_start_matches("host.server:")),
-            "app.forward_port" => open_or_raise_panel(WinRole::Forward),
-            "app.pair_device" => open_or_raise_panel(WinRole::Access),
-            "app.diagnostics" => open_or_raise_panel(WinRole::Diagnostics),
+            "app.forward_port" => olo_kit::app_menu::open_settings("rex/ports"),
+            "app.pair_device" => olo_kit::app_menu::open_settings("rex/remote-access"),
+            "app.diagnostics" => olo_kit::app_menu::open_settings("rex/diagnostics"),
             "app.new_window" => open_workspace_window(None),
             "app.close_window" => {
                 self.exit_screen_for_navigation(cx);
@@ -6882,140 +6836,9 @@ impl RexWindow {
             )
     }
 
-    fn qr_for(&mut self, url: Option<String>, cx: &mut olo_kit::Cx<Self>) -> Option<Arc<qrcode::QrCode>> {
-        if self.qr_url != url {
-            self.qr = None;
-            self.qr_url = url.clone();
-            if let Some(url) = url {
-                cx.work(
-                    move || {
-                        let code = qrcode::QrCode::new(url.as_bytes()).ok().map(Arc::new);
-                        (url, code)
-                    },
-                    |(url, code)| WinMsg::QrReady(url, code),
-                );
-            }
-        }
-        self.qr.clone()
-    }
-
     fn render_secondary_panel(&mut self, cx: &mut olo_kit::Cx<Self>) -> Element {
         let hub = the_hub().clone();
         match self.role {
-            WinRole::Hosts => {
-                let hub_r = hub.clone();
-                let hub_d = hub.clone();
-                let window = self.id;
-                let hub_f = hub.clone();
-                let hub_s = hub.clone();
-                let askpass = the_askpass().clone();
-                // The hosts as they stand now, for the list to draw
-                // from; the one chosen kept by its key, so it stays
-                // chosen as others come and go (the first, to begin with).
-                self.hosts_rows = Rc::new(panels::host_rows(&hub, &|endpoint| askpass.waits_for_agent(endpoint)));
-                let chosen = self.hosts_chosen.as_ref().and_then(|key| self.hosts_rows.iter().position(|h| &h.key == key)).or((!self.hosts_rows.is_empty()).then_some(0));
-                self.hosts_chosen = chosen.map(|i| self.hosts_rows[i].key.clone());
-                if self.hosts_list.state().single() != chosen
-                    && let Some(i) = chosen
-                {
-                    self.hosts_list.state_mut().select(i);
-                }
-                // The ports likewise: the one chosen kept by what it is.
-                self.ports_rows = Rc::new(panels::port_rows(&hub));
-                let port = self.ports_chosen.as_ref().and_then(|kind| self.ports_rows.iter().position(|p| &p.kind == kind));
-                if port.is_none() {
-                    self.ports_chosen = None;
-                }
-                if self.ports_list.state().single() != port {
-                    match port {
-                        Some(i) => self.ports_list.state_mut().select(i),
-                        None => self.ports_list.state_mut().selected.clear(),
-                    }
-                }
-                // (A port is forwarded from a host other than this
-                // computer, through a session of it.)
-                let can_forward = {
-                    let st = hub.state.lock().unwrap_or_else(|e| e.into_inner());
-                    st.hosts.values().any(|h| !h.is_local && !h.session_summaries.is_empty())
-                };
-                let (hosts, ports) = (self.hosts_rows.clone(), self.ports_rows.clone());
-                let (hosts_list, ports_list) = (self.hosts_list.clone(), self.ports_list.clone());
-                let hub_k = hub.clone();
-                let panel = panels::render_hosts_panel(
-                    cx,
-                    &hosts_list,
-                    &hosts,
-                    chosen,
-                    &ports_list,
-                    &ports,
-                    port,
-                    can_forward,
-                    cx.msg_with(|_: &()| WinMsg::HostsChosen),
-                    cx.msg_with(|_: &()| WinMsg::Command("app.add_host".into())),
-                    cx.msg_with(move |(hk, disconnect): &(String, bool)| {
-                        if *disconnect {
-                            hub_r.disconnect_host(hk);
-                        } else {
-                            hub_r.connect_host(hk);
-                        }
-                        WinMsg::Redraw
-                    }),
-                    cx.msg_with(move |hk: &String| {
-                        hub_d.remove_host(hk);
-                        WinMsg::Redraw
-                    }),
-                    cx.msg_with(|hk: &String| WinMsg::HostOpen(hk.clone())),
-                    cx.msg_with(|_: &()| WinMsg::PortsChosen),
-                    cx.msg_with(|_: &()| WinMsg::Command("app.forward_port".into())),
-                    cx.msg_with(move |(fid, keep): &(String, bool)| {
-                        hub_k.set_forward_kept(fid, *keep);
-                        WinMsg::Redraw
-                    }),
-                    cx.msg_with(move |fid: &String| {
-                        hub_s.remove_forward(fid);
-                        WinMsg::Redraw
-                    }),
-                    cx.msg_with(move |kind: &panels::PortKind| {
-                        match kind {
-                            panels::PortKind::Listening { port, here: true, .. } => hub_f.open_local_port(*port, Feedback::start(window)),
-                            panels::PortKind::Listening { host_key, session_id, port, here: false } => {
-                                hub_f.add_local_forward(host_key, session_id, "127.0.0.1".to_owned(), *port, 0, true, false, Feedback::start(window))
-                            }
-                            panels::PortKind::Forwarded { local_port, .. } => hub_f.open_local_port(*local_port, Feedback::start(window)),
-                        }
-                        WinMsg::Redraw
-                    }),
-                );
-                div().w_full().flex().flex_col().child(panel).children(self.feedback_line(cx).map(|el| div().px(px(m::WINDOW_INSET)).pb(px(m::SPACING)).child(el)))
-            }
-            WinRole::Forward => {
-                let from = self.forward_hosts();
-                let chosen = self.fwd_host.as_ref().and_then(|key| from.iter().position(|(k, _)| k == key)).unwrap_or(0);
-                let Some(pf) = &self.fwd_port_field else {
-                    return div();
-                };
-                let typed = pf.read(cx).text().trim().parse::<u16>().is_ok_and(|p| p > 0);
-                let keys: Vec<String> = from.iter().map(|(k, _)| k.clone()).collect();
-                div()
-                    .w_full()
-                    .on_key_down(cx.listener(|_, e: &KeyDownEvent, cx| {
-                        if e.keystroke.key == "escape" {
-                            cx.stop_propagation();
-                            cx.send(WinMsg::ForwardDone(false));
-                        }
-                    }))
-                    .child(panels::render_forward_panel(
-                        cx,
-                        pf,
-                        from.iter().map(|(_, name)| name.clone().into()).collect(),
-                        chosen,
-                        self.fwd_keep,
-                        typed && !from.is_empty(),
-                        cx.msg_with(move |i: &usize| WinMsg::HostsForwardFrom(keys.get(*i).cloned().unwrap_or_default())),
-                        cx.msg_with(|keep: &bool| WinMsg::ForwardKeep(*keep)),
-                        cx.msg_with(|forward: &bool| WinMsg::ForwardDone(*forward)),
-                    ))
-            }
             WinRole::Server => {
                 let Some(managed) = crate::server::current() else {
                     return div();
@@ -7288,35 +7111,6 @@ impl RexWindow {
                         ),
                     }))
             }
-            WinRole::Access => {
-                let step = {
-                    let st = hub.state.lock().unwrap_or_else(|e| e.into_inner());
-                    let local = st.hosts.get("local").filter(|h| h.conn_state == HostConnState::Connected);
-                    panels::Step::of(local.and_then(|h| h.tailscale.as_ref()))
-                };
-                let code = self.qr_for(step.code().map(str::to_owned), cx);
-                let window = self.id;
-                let hub_ts = hub.clone();
-                let feedback = self.feedback_line(cx);
-                panels::render_access_panel(
-                    &hub,
-                    feedback,
-                    code,
-                    cx.msg_with(move |action: &crate::tailscale::Action| {
-                        hub_ts.change_tailscale("local", action.clone(), Feedback::start(window));
-                        WinMsg::Redraw
-                    }),
-                    cx.msg_with(|u: &String| WinMsg::SetClipboard(u.clone())),
-                    cx.msg_with(|_: &()| WinMsg::CloseWindow),
-                )
-            }
-            WinRole::Diagnostics => panels::render_diagnostics_panel(
-                &hub,
-                &app().ssh_agent.clone(),
-                cx.msg_with(|v: &String| WinMsg::SetClipboard(v.clone())),
-                cx.msg_with(|d: &String| WinMsg::SetClipboard(d.clone())),
-                cx.msg_with(|_: &()| WinMsg::CloseWindow),
-            ),
             WinRole::Askpass => {
                 let req = the_askpass().current_request();
                 match req {
@@ -7428,12 +7222,6 @@ impl View for RexWindow {
 
     fn message(&mut self, msg: WinMsg, cx: &mut olo_kit::Cx<Self>) {
         match msg {
-            WinMsg::QrReady(url, qr) => {
-                if self.qr_url.as_ref() == Some(&url) {
-                    self.qr = qr;
-                    cx.invalidate();
-                }
-            }
             WinMsg::StartFeedback(serial) => {
                 // (What Try Again started: the problem it is trying again
                 // stays shown until this says how it went.)
@@ -7979,22 +7767,6 @@ impl View for RexWindow {
                 self.focus.focus(cx);
                 cx.invalidate();
             }
-            WinMsg::HostsChosen => {
-                let row = self.hosts_list.state().single();
-                self.hosts_chosen = row.and_then(|i| self.hosts_rows.get(i)).map(|h| h.key.clone());
-                cx.invalidate();
-            }
-            WinMsg::PortsChosen => {
-                let row = self.ports_list.state().single();
-                self.ports_chosen = row.and_then(|i| self.ports_rows.get(i)).map(|p| p.kind.clone());
-                cx.invalidate();
-            }
-            WinMsg::ForwardDone(true) => self.submit_forward(cx),
-            WinMsg::ForwardDone(false) => cx.request_close(),
-            WinMsg::ForwardKeep(keep) => {
-                self.fwd_keep = keep;
-                cx.invalidate();
-            }
             WinMsg::AddHostDone(true) => self.submit_add_host(cx),
             WinMsg::AddHostDone(false) => cx.request_close(),
             WinMsg::AddHostMode(i) => {
@@ -8474,10 +8246,6 @@ impl View for RexWindow {
                 self.server_chosen = row.and_then(|i| self.server_rows.get(i)).map(|r| r.name.clone());
                 cx.invalidate();
             }
-            WinMsg::HostsForwardFrom(key) => {
-                self.fwd_host = Some(key);
-                cx.invalidate();
-            }
             WinMsg::AskpassConfirm(ok) => {
                 let is_secret = matches!(the_askpass().current_request(), Some(AskpassRequest::Secret { .. }));
                 if is_secret {
@@ -8773,10 +8541,6 @@ impl View for RexWindow {
                 st.settings.sidebar_collapsed = col;
                 st.settings.save();
                 cx.invalidate();
-            }
-            WinMsg::CloseWindow => {
-                self.close_screen(cx);
-                cx.request_close();
             }
         }
     }
@@ -9638,7 +9402,7 @@ fn render_single_pane(
                         the_hub().split_pane(&hk_ob, &sid_ob, &bid_ob, "right", None);
                     }))
                     .child(Button::new("Connect Remote Host…").on_click(|_, _| {
-                        open_or_raise_panel(WinRole::Hosts);
+                        olo_kit::app_menu::open_settings("rex/hosts");
                     })),
             );
     }
@@ -9722,7 +9486,7 @@ fn render_single_pane(
                 bar = bar.child(
                     div()
                         .opacity(if focused { 1.0 } else { quiet_link })
-                        .child(widgets::LinkButton::new(pp).beside(style::PLAIN_SIZE).id(format!("rex-ports-{}", bk.block_id)).on_click(move |_, _| open_or_raise_panel(WinRole::Hosts))),
+                        .child(widgets::LinkButton::new(pp).beside(style::PLAIN_SIZE).id(format!("rex-ports-{}", bk.block_id)).on_click(move |_, _| olo_kit::app_menu::open_settings("rex/ports"))),
                 );
             }
             if let Some(zp) = zoom_pill {

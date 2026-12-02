@@ -28,6 +28,7 @@ mod hub;
 mod keymap;
 mod link;
 mod links;
+mod manage;
 mod moving;
 mod overlays;
 mod panels;
@@ -191,6 +192,12 @@ fn main() {
             // jump to a pane.)
             if let Some(req) = msg.downcast_ref::<ui::OpenHostOnApp>() {
                 ui::open_host_on_app(&req.host_key, req.tab);
+            } else if let Some(asked) = msg.downcast_ref::<manage::Asked>() {
+                // (What the manage socket was asked: done here, as a
+                // window's button does it.)
+                if let Some(hub) = ui::app_hub() {
+                    asked.go(&hub);
+                }
             } else if let Some(launch) = msg.downcast_ref::<Launch>() {
                 let req = parse_args(&launch.args);
                 if let Some((h, s, b)) = req.focus_block {
@@ -202,11 +209,11 @@ fn main() {
                 } else if req.open_settings {
                     ui::open_settings_from_cli();
                 } else if req.open_hosts {
-                    ui::open_panel_from_cli(ui::WinRole::Hosts);
+                    ui::open_section_from_cli("hosts");
                 } else if req.open_diagnostics {
-                    ui::open_panel_from_cli(ui::WinRole::Diagnostics);
+                    ui::open_section_from_cli("diagnostics");
                 } else if req.open_qr {
-                    ui::open_panel_from_cli(ui::WinRole::Access);
+                    ui::open_section_from_cli("remote-access");
                 } else if req.new_window {
                     ui::open_workspace_window(None);
                 } else if let Some(dir) = req.dir {
@@ -233,7 +240,7 @@ fn main() {
         // (A move Rex closed in the middle of, shown again: gone on, or
         // gone back from.)
         if moving::resume_unfinished() {
-            ui::open_panel_from_cli(ui::WinRole::Move);
+            ui::open_or_raise_panel(ui::WinRole::Move);
         }
 
         if let Some((h, s, b)) = cli.focus_block {
@@ -247,13 +254,13 @@ fn main() {
             ui::open_settings_from_cli();
         }
         if cli.open_hosts {
-            ui::open_panel_from_cli(ui::WinRole::Hosts);
+            ui::open_section_from_cli("hosts");
         }
         if cli.open_diagnostics {
-            ui::open_panel_from_cli(ui::WinRole::Diagnostics);
+            ui::open_section_from_cli("diagnostics");
         }
         if cli.open_qr {
-            ui::open_panel_from_cli(ui::WinRole::Access);
+            ui::open_section_from_cli("remote-access");
         }
         if let Ok(mode) = std::env::var("OLO_REX_DEMO_RUN")
             && !mode.trim().is_empty()

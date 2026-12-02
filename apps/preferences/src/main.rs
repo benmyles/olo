@@ -44,6 +44,8 @@ mod performance;
 mod phone;
 mod power;
 mod rex;
+mod rex_hosts;
+mod rex_live;
 mod screensaver;
 mod security;
 mod security_keys;
@@ -420,6 +422,9 @@ pub enum PanelMsg {
     Redraw,
     RestorePower(power::Saved),
     RestoreRex(rex::Saved),
+    /// The code to scan for what Olo Rex Client's Remote Access says,
+    /// made (off the window's thread): what it says, and the code.
+    RexCode(String, Option<std::sync::Arc<qrcode::QrCode>>),
     /// The settings as app_server first said them: what Revert goes
     /// back to.
     Opened(Box<Settings>),
@@ -530,6 +535,14 @@ impl View for PanelView {
         serde_json::to_string(&Kept { kept_pane: self.panel.arg().to_owned(), kept_section: section.to_owned(), kept_power: power, kept_rex: rex }).ok()
     }
 
+    fn window_closing(&mut self, _: &mut Cx<Self>) {
+        // (Olo Rex Client's pane, closed: the app is told that none of
+        // its pages is shown, and works none out for it from then on.)
+        if self.panel == Panel::Rex {
+            rex_live::showing(&[]);
+        }
+    }
+
     fn body(&mut self, cx: &mut Cx<Self>) -> Element {
         // Edit ▸ Undo and Redo for the command palette and agents (the
         // windows have no menu bar).
@@ -557,6 +570,11 @@ impl View for PanelView {
                     && let Some(at) = self.panel.section_called("Hosts")
                 {
                     self.show_section(at, cx);
+                }
+            }
+            PanelMsg::RexCode(said, code) => {
+                if let panel::State::Rex(st) = &mut self.state {
+                    st.live.code_made(said, code);
                 }
             }
             PanelMsg::Opened(s) => self.opened = *s,

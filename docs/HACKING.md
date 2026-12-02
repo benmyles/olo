@@ -3678,7 +3678,11 @@ it.
   `olo_kit_base::list::ListState`: its selection,
   anchor, cursor and sort). Only the rows in view are built
   (`uniform_rows`); `cell(&view, &mut Cell, g)` draws each
-  (`cell.text(..)`/`text_with(..)`, cut short with "…"). A header
+  (`cell.text(..)`/`text_with(..)`, cut short with "…"). A column of a
+  set width is given `Column::new(title, width).fits_title()`, which
+  makes it no narrower than its title in the person's language (the
+  ports' "Program", 70 points, read "Progra…" in German); the column
+  that has the rest is worked out from the widths those then have. A header
   click sorts (`on_sort`), its title then bold and the sort's arrow
   beside it, which never moves it: after a title set left, at the
   cell's far end; before one set right, a gap from its first letter,
@@ -31745,7 +31749,7 @@ palettes and an importer of theme files), and with "Auto Approve" and
   and settings and stuff has got really confusing and disorganized";
   2026-12-01: "the only place to open settings/preferences is by going
   to the "Olo Rex Client > Preferences..."… everything should be in
-  there organized with a left sidebar"). Four sections
+  there organized with a left sidebar"). Seven sections
   (`preferences/src/rex.rs`, `rex::Page`): **General**, the
   notifications and typing on hosts (Show typing immediately,
   `show_typing_at_once`; Olo's typing helper, `typing_helper`);
@@ -31753,7 +31757,11 @@ palettes and an importer of theme files), and with "Auto Approve" and
   colours, and where a window's tabs are (`RexSettings::look`, an
   `olo_protocol::TermLook`; the page is Terminal's too,
   `preferences/src/term_look.rs`); **Agents**, Keep It Going (below);
-  **Hosts**, the list and each one's permissions. A Host window's
+  **Hosts**, the list, how each one's connection stands and each
+  one's permissions; and **Ports**, **Remote Access** and
+  **Diagnostics**, which show what stands now and set nothing (no
+  Defaults or Revert: `rex::Page::is_settings`; "Host management is in
+  Preferences", below). A Host window's
   Permissions… opens the pane on Hosts at that host (`olo-preferences
   rex --tab host:ID`, `rex::show`; the command `host.permissions` does
   it for the pane in front, for a key or an agent); the pane keeps its
@@ -31782,7 +31790,9 @@ palettes and an importer of theme files), and with "Auto Approve" and
   (what the window shows), Hosts (Add Host…, Hosts and Ports…; the
   pane's host: Manage Host…, Move to Another Host…, Set Up This Host's
   Account…; its Rex server and Reload Server Configuration; this
-  computer's Remote Access… and Diagnostics…), Tabs, Pane (the pane in
+  computer's Remote Access… and Diagnostics…; Hosts and Ports…,
+  Forward Port…, Remote Access… and Diagnostics… open the pane's
+  sections in Preferences), Tabs, Pane (the pane in
   front, and the files of its folder: Quick Look, Open in Tracker),
   Agents (the agents in the panes). There is no Settings menu and no
   settings window of the app's own: the menu of text size, colours and
@@ -32129,14 +32139,14 @@ away.
 (2026-11-23; Ben: "we also need like a manage host button or something
 where we can manage all the services and things installed on a host in
 one place instead of only through random menus and stuff"). Opened by
-Hosts and Ports ▸ Manage Host…, Hosts ▸ Manage Host…, a click on a mark
+Preferences ▸ Olo Rex Client ▸ Hosts ▸ Manage Host…, Hosts ▸ Manage Host…, a click on a mark
 in the status bar, and for agents `host.manage:KEY`, or
 `host.manage:KEY:TAB` on a tab by its name (`rex`, `olo`, `files`,
 `screens`: `host::tab_named`; a page not chosen is hidden to agents) (`WinRole::Host`,
 "Host “NAME”"; one host at a time; `host` is its state, `host_panel`
 its drawing, `HubState::host_stands` what it shows).
 - *What it shows.* At its head the host: its icon, its name, how its
-  connection stands and where it is (as Hosts and Ports writes it),
+  connection stands and where it is (as the pane's Hosts writes it),
   and one button named for what it does to the host as it stands:
   Check Again (the host is asked again what it has: `RexHub::
   check_host`), Connect for one that isn't connected, Try Again for
@@ -34008,12 +34018,13 @@ Rex server, as every Rex client offers its own
   (`create_forward`, which the Ports list's Forward uses too), so it
   lasts until closed or that session ends; for this computer's own
   server the port is here already, and said so. *Kept forwards* (`--keep`,
-  or the Forward Port dialog's *"Keep when Rex restarts"* check box):
+  or the pane's Ports ▸ Forward a Port with *"Keep when Olo Rex Client
+  restarts"* checked):
   persisted in `RexSettings::kept_forwards` (`RexKeptForward`) and
   recreated automatically on Rex startup, host reconnect, and when the
   originating session ends (re-attached to the host's first live session,
   or opened when `SessionCreated` fires), until removed via `olo forward
-  close` or the Ports list's Stop / Remove. The Hosts and Ports list shows
+  close` or the Ports list's Stop / Remove. The Ports list shows
   who made each forward (`Made by`: *You*, *Agent*, *Link*), a dedicated
   centred `Kept` checkmark column (`✓`), a live *Keep* toggle in the Ports
   button row, and a one-line help row under Ports explaining the chosen row.
@@ -34748,8 +34759,11 @@ the menus is cheap enough to do at every key that may be an item's
 theme's whole palette copied to read one field, in Terminal too, and
 are 5 µs (`olo_theme::looks::terminals` reads the kept palettes).
 
-**Remote Access** (panels.rs `render_access_panel`, `Step`) is one
-window for reaching this computer's sessions from elsewhere: the
+**Remote Access** (`preferences/src/rex_hosts.rs` `access`; what it
+offers at each state of the server's Tailscale is the app's to say,
+`panels::step_of`, an `olo_rex_manage::Step`) is one section of the
+app's pane in Preferences (a window of the app's until 2026-12-02)
+for reaching this computer's sessions from elsewhere: the
 checkbox that turns the server's Tailscale on, how it stands under it
 (or what just went wrong), and one group that keeps its place and size
 at every step: nothing to scan yet (a code's three corner marks,
@@ -34760,8 +34774,8 @@ of the sidebar's colours before it (grey: only this computer; amber:
 waiting for the sign-in; green: the other devices can). It was
 a section of the Settings window and a window with a code alone that
 said to go and find the other. The code's cells are whole device
-pixels at every scale (`qr_code`), so at 1× it may fill less of its
-well.
+pixels at every scale (`code_drawn`), so at 1× it may fill less of its
+well. The code is made off the window's thread (`PanelMsg::RexCode`).
 
 **What the person is told, and where** (2026-11-21, the day the app
 was merged; Ben: "it has its own app notifications that show seperate
@@ -36736,18 +36750,82 @@ agents through the night, could not move to it.
   child started before any desktop is shown as the app connects; the
   policy asked; `rex do` passed on; Stop).
 
-**Hosts and Ports** (panels.rs `render_hosts_panel`; 2026-11-22, both
-reviewers' design: it was a row of buttons for each host and each
-port, and two forms set in the window). Two column lists, one over the
-other, each under its heading and with its buttons under it, all six
-one width. *Hosts*: name, address (without `ssh://`; "Local" for this
-computer's own server), status: a light and a state in a word
-(`host_state`: Connected, Connecting…, Waiting for your key agent…,
-Disconnected, Failed); Add…, Remove (not this computer) and Connect (a
-host that isn't connected), which is Disconnect in the same place for
-one that is, or is on its way (for this computer's own server a grey
+**Host management is in Preferences** (Ben, 2026-12-02: "all the host
+management etc for olo rex client should have moved under preferences
+too everything should be in there"; in three bundles, the first that
+day: how the hosts' connections stand, the ports, remote access and
+diagnostics. A host's own window, its server's, its account's and Move
+are still the app's, opened from the pane as from the Hosts menu,
+until the next two). Preferences is another program than the one that
+holds the connections, so the app says how things stand and the pane
+draws it:
+
+- *The manage socket* (`apps/rex/src/manage.rs`; its words are the
+  crate `olo-rex-manage`, `crates/rex-manage`, which both programs
+  build with and whose top comment is the protocol, written for agents
+  too): `$XDG_RUNTIME_DIR/olo-rex-manage.sock` (`OLO_REX_MANAGE_SOCK`
+  for a test desktop's own, which every `tsession` has), the account's
+  alone (mode 0600, and the peer's user checked), a line of JSON a
+  message. A client says which pages it shows
+  (`{"show":["hosts","ports"]}`); each is said at once as it stands,
+  already in the words a person reads (`manage::hosts`, `ports`,
+  `access`, `diagnostics`, from the `panels::host_rows`, `port_rows`,
+  `step_of` and `diagnostics_rows` the app's windows drew from), and
+  again when it stands otherwise: `manage::changed()` is called where
+  the app's windows are told to draw again (the hub's `StateChanged`,
+  the key agent asking), one task works each shown page out once, and
+  a page that reads as it last did to a connection is not sent to it
+  again. With no client showing a page, nothing is worked out. What a
+  client asks done (`{"do":{"id":7,"what":{"connect":{"host":KEY}}}}`:
+  connect, disconnect, forward a port, keep or stop a forward, open a
+  port, the server's Tailscale, open one of the app's windows, reload a
+  server's configuration) is done on the app's own thread, as a
+  window's button did it (`manage::Asked`, through the kit's proxy),
+  and answered by its id: `done` once taken up, or `failed` (in a few
+  words, and why); then `failed` or `said` when the hub has more to say
+  of it (`Feedback::for_manage`: a feedback of that connection's, as
+  each window has its own). The socket is bound beside its place and
+  renamed into it, so it listens from the moment it has its name (a
+  pane that waits for the name is never refused); an Olo Rex Client
+  that finds one answering there leaves it alone. (`manage::tests`: a
+  pane's whole talk over a socket of the test's own, with a hub of one
+  far host: its page said, an ask refused, an ask done and the page
+  said again, nothing said twice.)
+- *The pane's side* (`preferences/src/rex_live.rs`): what the app last
+  said, kept for the pages to draw from. A page says which of the
+  app's pages it draws at each drawing (`rex_live::showing`: asked of
+  the app only when that changes; none while a page of settings alone
+  shows), and the pane is drawn again when the app says one otherwise,
+  at no other time. Nothing is read or waited for on the window's
+  thread. No app running: the pages say so ("Olo Rex Client isn't
+  running", Open Olo Rex Client) and the runtime folder is watched for
+  the socket's name (no polling), so they fill in the moment the app is
+  up. `OLO_PREFS_DEMO_REX` (`away`, `signin`, `paired`, `problem`;
+  anything else, an ordinary day) shows made-up pages and looks for no
+  app: the lints' and the pictures'. A test never speaks to a real app
+  (the made-up pages, under `cfg!(test)`).
+- *The pages* (`preferences/src/rex_hosts.rs`; they were the app's
+  windows Hosts and Ports, Forward Port, Remote Access and Diagnostics,
+  whose commands and `olo-rex --hosts`, `--qr` and `--diagnostics` now
+  open them: `open_settings("rex/hosts")`, `rex/ports`,
+  `rex/remote-access`, `rex/diagnostics`).
+
+**Hosts and Ports** (2026-11-22, both reviewers' design, as a window
+of the app's; the pane's Hosts and Ports sections since 2026-12-02).
+*Hosts* is the pane's list of hosts with the chosen one's name,
+address and permissions beside it, and under its address how its
+connection stands (`rex_hosts::connection`): a light and a state in a
+word (`host_state`: Connected, Connecting…, Waiting for your key
+agent…, Disconnected, Failed), and at the line's end Connect (a host
+that isn't connected), which is Disconnect in the same place for one
+that is, or is on its way (for this computer's own server a grey
 Disconnect: connected, and not to be changed; a grey Connect there
-said the opposite).
+said the opposite). At the foot of the host's column, level with the
+list's Add and Remove, the windows of the app's that are still its own
+(`rex_hosts::windows`: Manage Host…, Rex Server…, Account…, Move…; grey
+for this computer, and while no app runs; not in a narrow window,
+where the list is over the host's settings and the page would be
+taller than the smallest screen: the app's Hosts menu has them).
 *Disconnect* (`RexHub::disconnect_host`; for agents the commands
 `host.disconnect:KEY` and `host.connect:KEY`) lets go of the host and
 keeps it: the loop that kept it connected ends (it is no longer the
@@ -36764,22 +36842,27 @@ comes back connects only the hosts that were being connected to
 (`wanted_back`: it connected every host that wasn't, one never
 connected too), and over an upgrade in place the hosts let go of are
 kept with the windows (`SavedAppState::let_go`), so one that is to be
-connected "as Rex starts" isn't by the reload. (`tools/dev/rex-slow/try.py disconnect`: no SSH
-connection to the far host is left, none comes back by itself, and
-Connect brings the session back.) What
-went wrong with the chosen host is said in a line under the buttons,
-after its red light: one row, always, so choosing a host moves
-nothing; a reason longer than the line is cut with "…", its whole in
-the line's tip, to agents, and in the Host window. The line is never
-empty: where nothing went wrong it says how the chosen host stands, in
-the secondary ink, on one pattern (`host_line`): the row's own word,
-then its sessions, then its ports, in short sentences ("Connected. 2
-sessions there. 1 port forwarded here.", "Connecting… 1 forwarded port
-is waiting.", "Disconnected. Sessions there keep running. 1 forwarded
-port is waiting."; for this computer, why three of its buttons are
-grey; with none chosen, to choose one). (Empty, it read as a control
-gone missing; in five voices, as five lines: Opus's reviews,
-2026-11-23.)
+connected "as Rex starts" isn't by the reload. (`tools/dev/rex-slow/try.py disconnect`: the app with a
+far host, and its pane in Preferences beside it, over the test
+desktop's own manage socket: the pane's Disconnect and the app's
+command leave no SSH connection to the host, none comes back by
+itself, Connect brings it back, and the pane says each, on the host's
+line and in its row, without being asked.) In the list, each host's
+row has its light before its name (grey while no app runs), and says
+the word for it to an agent ("dev-box  Connected": `Cell::say`), who
+doesn't see the light. Under
+the state's line, in the detail size and with two lines' room always
+(so choosing a host moves nothing), is what it means, on one pattern
+(`host_line`): its sessions, then its ports, in short sentences, the
+state's own word not said again ("2 sessions there. 1 port forwarded
+here.", "1 forwarded port is waiting.", "Sessions there keep running.
+1 forwarded port is waiting."; for this computer, why it can't be
+disconnected; nothing while a host is only being connected to). What
+went wrong with the host
+is said there instead (`HostRow::trouble`), and how something just
+asked of it went, after a red light (`rex_live::said`). (Empty, the
+line read as a control gone missing; in five voices, as five lines:
+Opus's reviews, 2026-11-23.)
 *Ports*: the port, and the port it is here (which Open opens), in two
 columns of numbers set right, "Port" and "Here" (they were one,
 "5432 → 49152"; this computer's own port is in both, another host's
@@ -36789,30 +36872,37 @@ Forwarded; Failed; and for a forward that isn't up, its host's own word
 and light (`forward_said`): "Waiting for host", amber while the host is
 being connected to and grey while it isn't connected, "Reconnecting…"
 only where the host's row says so too. In the Hosts list's own order
-(this computer's first, then each host's, by number).
-(Listening); Forward…, Stop (Remove for one that failed) and Open (a
-port here is opened; another host's is forwarded first; a forwarded
-one is opened where it is here). The two Status columns begin at one
-place (`STATUS_AT`). The lists are `ColumnListView`s drawing from rows
-the window keeps (`hosts_rows`, `ports_rows`: `host_rows`,
-`port_rows`), the chosen host kept by its key and the chosen port by
-what it is, so they stay chosen as others come and go. *Add Host* and
-*Forward Port* are small windows of their own (`WinRole::AddHost`,
-`Forward`): an address and a name (given none, a host goes by the
-first part of the host in its address, which the empty Name field
-shows: `hub::host_name_from`); a port and the host it is of. A host
-added is one of Preferences ▸ Rex's hosts, as every host is.
+(this computer's first, then each host's, by number). The columns of
+a set width are no narrower than their titles in the person's language
+(`Column::fits_title`: "Programm", "Erstellt von" and "Behalten" were
+cut in German), and the host's has the rest.
+(Listening). Under the list: Keep when Olo Rex Client restarts (the
+chosen forward's), Stop (Remove for one that failed) and Open (a port
+here is opened; another host's is forwarded first; a forwarded one is
+opened where it is here), then one line, always: what the chosen port
+is, or what went wrong with it or with what was just asked. Under
+that, the box *Forward a Port* (it was a window of its own): the port,
+the host it is of (those other than this computer with a session to
+forward through), Keep, and Forward; Olo Rex Client picks the port
+here. The port chosen is kept by what it is
+(`olo_rex_manage::PortKind`), so it stays chosen as others come and
+go. *Add Host* is a small window of the app's own still
+(`WinRole::AddHost`): an address and a name (given none, a host goes
+by the first part of the host in its address, which the empty Name
+field shows: `hub::host_name_from`). A host added is one of
+Preferences ▸ Olo Rex Client's hosts, as every host is.
 `OLO_REX_DEMO_HOSTS=states` gives the demo hosts and forwards in every
-state, for pictures. `OLO_REX_DEMO_OPEN=app.hosts` (commands, commas between) opens
-the demo's other windows as it starts: the live lint reviews the
-windows an app shows, and runs Rex so, with Hosts and Ports beside its
-window (it had never seen that window: the row of buttons under its
-hosts was wider than the window after "Manage Server…" became "Manage
-Rex Server…", Connect cut at the edge, and every lint passed,
-2026-11-23). Its buttons: the short ones all as wide as the widest of
-them, the long one as wide as its own words. A window an app opens
-only by a command is added to the lint's run of that app
-(`tools/dev/ui-lint`, `apps()`), when the window is made.
+state, for pictures: run the demo app and Preferences in one test
+desktop and the pane shows them, over the session's own socket.
+`OLO_REX_DEMO_OPEN=host.manage:dev-box` (commands, commas between)
+opens the demo's other windows as it starts: the live lint reviews the
+windows an app shows, and runs Rex so, with a host's windows beside
+its own (it had never seen Hosts and Ports, when that was a window:
+the row of buttons under its hosts was wider than the window after
+"Manage Server…" became "Manage Rex Server…", Connect cut at the edge,
+and every lint passed, 2026-11-23). A window an app opens only by a
+command is added to the lint's run of that app (`tools/dev/ui-lint`,
+`apps()`), when the window is made.
 
 **What a pane and a tab are called** (2026-11-22). A pane's head, and
 its name to agents, is `hub::pane_title` (`BlockRuntime::said`): the
@@ -36961,7 +37051,7 @@ Modes, Shared Server, Login Server and Remote Access).
 **A host's server looked after from Rex** (2026-11-23; Ben, 2026-11-22:
 "also build in rex server management to our rex client so that i can
 manage the users, services etc. of the running rex server (if i have a
-root@ key)"). The Host window's Rex server ▸ Manage… (Hosts and Ports ▸ Manage
+root@ key)"). The Host window's Rex server ▸ Manage… (the pane's Hosts ▸ Manage
 Host…, for a host reached over SSH as an account), Hosts ▸ Manage Rex
 Server… (the window's own host), and, for agents, the command
 `host.server:KEY`, open the Server
@@ -37051,7 +37141,7 @@ Rex server's alone, and a host has more of Olo's than that).
   sessions; who else may use it has a column only where somebody other
   than the account itself may: a tailnet's people), Allow… (or Add…)
   and Remove… for the one chosen, together under the list's left edge
-  as Hosts and Ports has its own. *Log*: how much of it to show, how
+  as the pane's Hosts has its own. *Log*: how much of it to show, how
   long ago it was read ("Read 4 min ago": it isn't followed as it is
   written), Copy and Refresh, over the log in the small monospace
   (`log_text`, the runs that set it): a heading for each day in words
@@ -37088,7 +37178,7 @@ Rex server's alone, and a host has more of Olo's than that).
   left; who is let in is chosen in the alert and goes by the kind of
   server), and a real host end to end, headless, the window driven as
   a person would and the host itself asked after each step: as a login
-  server (33 checks: opened from Hosts and Ports, each page read,
+  server (33 checks: opened by its command, each page read,
   nothing changed by looking; the login server restarted, an account
   allowed and removed, the server stopped and started, each asked
   first and nothing changed before it was agreed to), and the same
@@ -37219,7 +37309,7 @@ of a pane (`BlockRuntime::screen_bottom`) is the app's to move to them.
 **Testing.** `OLO_REX_DEMO=1` starts an isolated demo workspace (no real
 Rex socket touched; used by `tools/dev/ui-lint --tiles`; with
 `OLO_REX_DEMO_TAILSCALE=sign-in` or `on`, its server's Tailscale is to
-be signed in to or on, for the Remote Access window's pictures; its
+be signed in to or on, for Remote Access's pictures in its pane; its
 prompts and paths name nobody). Point at a
 scratch Rex server (`rex server run --listen unix:///var/tmp/.../rex.sock`)
 via `REX_SERVER_SOCKET`. `cargo test -p olo-rex-vt -p olo-rex-client -p olo-rex`

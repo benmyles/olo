@@ -17,7 +17,7 @@ use std::sync::Arc;
 
 use olo_kit::{
     Bounds, Child, Element, IntoElement as _, ParentElement as _, SharedString, Styled as _, WindowCx, canvas, div, icons, metrics as m, point, px, size, style, theme,
-    widgets::{BBox, Button, CheckBox, Column, ColumnListView, ListModel, MenuField, StringView, TextControl, TextField, divider_for},
+    widgets::{Button, CheckBox, MenuField, StringView, TextControl, TextField, divider_for},
 };
 use olo_rex_client::{AgentStatus, SshAskpass};
 use olo_sync::{Condvar, Mutex};
@@ -72,17 +72,17 @@ pub struct HostRow {
     pub line: String,
 }
 
-/// What the line under the Hosts list's buttons says of the chosen
-/// host, where nothing went wrong with it (then its trouble is said
-/// there, after a red light): something in every state, so the line
-/// whose room is always kept is never an empty band (Opus's review,
-/// 2026-11-23: "as if a control is missing"), and what the greyed
-/// buttons and a waiting port don't say for themselves is said.
+/// What is said under the word for how the chosen host stands (the
+/// pane's Hosts, in Preferences), where nothing went wrong with it
+/// (then its trouble is said there): what that state means for its
+/// sessions and its ports, and what a greyed button doesn't say for
+/// itself.
 ///
-/// One pattern in every state (its third review: five states read as
-/// five voices): the row's own word for how it stands, then what that
-/// means for its sessions and its ports, in short sentences. Not the
-/// address again, which the row has.
+/// One pattern in every state (its third review, when it was the line
+/// under the Hosts window's list: five states read as five voices):
+/// short sentences, its sessions and then its ports. Not the state's
+/// own word again, which is right over it, nor the address, which the
+/// host's field has. Nothing while it is only being connected to.
 pub fn host_line(conn: &HostConnState, local: bool, waits_for_agent: bool, sessions: usize, forwards: usize) -> String {
     use olo_kit::words::{count, tr};
     let sentences = |parts: &[&str]| parts.iter().filter(|p| !p.is_empty()).copied().collect::<Vec<_>>().join(" ");
@@ -97,12 +97,12 @@ pub fn host_line(conn: &HostConnState, local: bool, waits_for_agent: bool, sessi
                 0 => String::new(),
                 n => count(n as u64, "1 port forwarded here.", "{n} ports forwarded here."),
             };
-            sentences(&[tr("Connected."), &count(sessions as u64, "1 session there.", "{n} sessions there."), &forwarded])
+            sentences(&[&count(sessions as u64, "1 session there.", "{n} sessions there."), &forwarded])
         }
-        HostConnState::Connecting if waits_for_agent => tr("Connecting… Your key agent is asking you about this sign-in.").into(),
-        HostConnState::Connecting => sentences(&[tr("Connecting…"), &waiting]),
-        HostConnState::Reconnecting { last_error, .. } => sentences(&[&olo_kit::tr!("Reconnecting. {}", sentence(last_error)), &waiting]),
-        HostConnState::Disconnected => sentences(&[tr("Disconnected."), tr("Sessions there keep running."), &waiting]),
+        HostConnState::Connecting if waits_for_agent => tr("Your key agent is asking you about this sign-in.").into(),
+        HostConnState::Connecting => waiting,
+        HostConnState::Reconnecting { last_error, .. } => sentences(&[&sentence(last_error), &waiting]),
+        HostConnState::Disconnected => sentences(&[tr("Sessions there keep running."), &waiting]),
         // (Said as its trouble.)
         HostConnState::Error(_) => String::new(),
     }
@@ -408,33 +408,11 @@ pub fn list_rows(rows: usize, least: usize) -> usize {
     rows.clamp(least, 8)
 }
 
-/// Where the Status column begins in both of the Hosts window's lists
-/// (one over the other: the lights in one line), and how wide it is: a
-/// state is a word or two.
+/// Where the Status column begins in the lists of the app's windows
+/// (the repositories', what is carried: the lights in one line with what
+/// is over them), and how wide it is: a state is a word or two.
 pub const STATUS_AT: f32 = 384.0;
 pub const STATUS: f32 = 146.0;
-/// The Ports list's column widths before `Status` (sum = `STATUS_AT` = 384 so
-/// the `Status` column aligns directly under Hosts' `Status` column above).
-const PORT: f32 = 46.0;
-const HERE: f32 = 50.0;
-const PROGRAM: f32 = 62.0;
-const MADE_BY: f32 = 84.0;
-const KEPT_COL: f32 = 40.0;
-
-/// Draw a centred BeOS checkmark tick inside a `Kept` cell.
-fn kept_tick_cell(g: &mut olo_kit::Painter, cell: &mut olo_kit::widgets::Cell) {
-    let c = cell.bounds.center();
-    let s = g.scale_factor();
-    let sw = px((style::line_pixels(s) * 1.5) / s);
-    let mut pb = olo_kit::PathBuilder::stroke(sw);
-    pb.move_to(point(c.x - px(4.0), c.y + px(0.2)));
-    pb.line_to(point(c.x - px(1.2), c.y + px(3.0)));
-    pb.line_to(point(c.x + px(4.2), c.y - px(3.2)));
-    if let Ok(path) = pb.build() {
-        g.paint_path(path, cell.text_color);
-    }
-    cell.say(olo_kit::words::tr("Kept").to_owned());
-}
 
 /// A light and the words beside it, in a list's cell: the light where
 /// the cell's text begins, the words after it.
@@ -456,279 +434,6 @@ pub fn ring_cell(g: &mut olo_kit::Painter, cell: &mut olo_kit::widgets::Cell, wo
     let x = b.left() + px(m::CELL_INSET + LIGHT + m::TIGHT);
     style::label_fit(g, x, b.center().y, style::Align::Left, words.to_owned(), style::PLAIN_SIZE, style::ui_font(olo_kit::FontWeight::NORMAL), cell.text_color, b.right() - px(m::CELL_INSET) - x);
     cell.say(words.to_owned());
-}
-
-/// The Hosts window: the hosts as a list (its name, its address, how
-/// it stands, with its light), Add…, Remove and Connect under it for
-/// the one chosen, what the chosen one's trouble is in full; and the
-/// ports as a list (those forwarded here, those programs in the panes
-/// listen on), with Forward…, Stop and Open under it. No Close: it is
-/// a window that stays, with its tab's close box. (It was a row of
-/// buttons for each host and each port, and two forms set in the
-/// window: the design reviews of 2026-11-21 and 22.)
-#[allow(clippy::too_many_arguments)]
-pub fn render_hosts_panel(
-    cx: &olo_kit::Cx<crate::ui::RexWindow>,
-    hosts_list: &ListModel,
-    hosts: &std::rc::Rc<Vec<HostRow>>,
-    chosen_host: Option<usize>,
-    ports_list: &ListModel,
-    ports: &std::rc::Rc<Vec<PortRow>>,
-    chosen_port: Option<usize>,
-    can_forward: bool,
-    on_host: impl Fn(&(), &mut WindowCx) + 'static,
-    on_add_host: impl Fn(&(), &mut WindowCx) + 'static,
-    on_connect_host: impl Fn(&(String, bool), &mut WindowCx) + 'static,
-    on_remove_host: impl Fn(&String, &mut WindowCx) + 'static,
-    on_manage: impl Fn(&String, &mut WindowCx) + 'static,
-    on_port: impl Fn(&(), &mut WindowCx) + 'static,
-    on_forward: impl Fn(&(), &mut WindowCx) + 'static,
-    on_keep: impl Fn(&(String, bool), &mut WindowCx) + 'static,
-    on_stop: impl Fn(&String, &mut WindowCx) + 'static,
-    on_open: impl Fn(&PortKind, &mut WindowCx) + 'static,
-) -> Element {
-    // (As tall as so many rows take, to the device pixel: the kit's
-    // own sum. Added up here it came short at 1.25× and 1.75×, and
-    // both lists had a live scroll bar with every row showing.)
-    let tall = |rows: usize| px(olo_kit::widgets::list_height(rows, m::LIST_ROW, true));
-
-    // The hosts. (Each cell from the window's own rows, as the list
-    // draws them when it wants them.)
-    let names = hosts.clone();
-    let host_list = ColumnListView::new(
-        cx,
-        "rex-hosts",
-        hosts_list,
-        vec![Column::new("Host", 124.0), Column::new("Address", STATUS_AT - 124.0), Column::new("Status", STATUS)],
-        hosts.len(),
-        |v: &crate::ui::RexWindow, cell, g| {
-            let Some(h) = v.hosts_rows.get(cell.row) else { return };
-            match cell.column {
-                0 => cell.text(g, h.name.clone()),
-                // (This computer's "Local" isn't an address: quieter.)
-                1 if h.local && !cell.selected => cell.text_with(g, h.address.clone(), style::ui_font(olo_kit::FontWeight::NORMAL), style::secondary_text(&theme::palette())),
-                1 => cell.text(g, h.address.clone()),
-                _ => lit_cell(g, cell, h.light, &h.state),
-            }
-        },
-    )
-    .row_key(|v: &crate::ui::RexWindow, row| v.hosts_rows.get(row).map_or(0, |h| style::key((&h.key, &h.name, &h.address, h.light, &h.state))))
-    .type_select(move |_, i| names.get(i).map(|h| h.name.clone().into()).unwrap_or_default())
-    .on_select(on_host);
-    let host_list = div().w_full().h(tall(list_rows(hosts.len(), 5))).child(host_list);
-    // Every button under the two lists as wide as the widest of them:
-    // one column of left edges, one of right. (Four of them under the
-    // hosts: what they come to is to be less than the window. As wide
-    // as "Manage Rex Server…", which was here until that became the
-    // Host window's, they were more, and Connect was cut at the
-    // window's edge, 2026-11-23.)
-    let wide = ["Add…", "Remove", "Manage Host…", "Connect", "Disconnect", "Forward…", "Stop", "Open"].iter().map(|l| olo_kit::widgets::button_width(l, false)).fold(0.0, f32::max);
-
-    // Under it: what is done to the one chosen. This computer's own
-    // server isn't removed; Connect is for one that isn't connected,
-    // and is Disconnect for one that is, in the same place (a host that
-    // was connected had a button that only greyed: no way back, Opus's
-    // review of the window, 2026-11-23).
-    let picked = chosen_host.and_then(|i| hosts.get(i));
-    let (pick_remove, pick_connect, pick_server) = (picked.map(|h| h.key.clone()), picked.map(|h| h.key.clone()), picked.map(|h| h.key.clone()));
-    let host_actions = div()
-        .w_full()
-        .flex()
-        .flex_row()
-        .items_center()
-        .gap(px(m::SPACING))
-        .child(Button::new("Add…").min_width(wide).on_click(move |_, cx| on_add_host(&(), cx)))
-        .child(Button::new("Remove").min_width(wide).enabled(picked.is_some_and(|h| !h.local)).on_click(move |_, cx| {
-            if let Some(key) = &pick_remove {
-                on_remove_host(key, cx);
-            }
-        }))
-        .child(div().flex_1())
-        // (Everything of Olo's on the chosen host, and its Rex server:
-        // the Host window. For any host but this computer.)
-        .child(Button::new("Manage Host…").min_width(wide).enabled(picked.is_some_and(|h| !h.local)).on_click(move |_, cx| {
-            if let Some(key) = &pick_server {
-                on_manage(key, cx);
-            }
-        }))
-        .child({
-            let disconnects = picked.is_some_and(|h| h.disconnects);
-            let enabled = picked.is_some_and(|h| if h.disconnects { !h.local } else { h.connects });
-            Button::new(if disconnects { "Disconnect" } else { "Connect" }).min_width(wide).enabled(enabled).on_click(move |_, cx| {
-                if let Some(key) = &pick_connect {
-                    on_connect_host(&(key.clone(), disconnects), cx);
-                }
-            })
-        });
-    // What went wrong with the chosen one, in its own words, under the
-    // buttons: a line's room always, so choosing a host moves nothing
-    // (its row says "Failed"; the reason here, after its red light,
-    // in the window's own ink: a whole line of red was the loudest
-    // thing in the window).
-    let trouble = picked.and_then(|h| h.trouble.clone());
-    // (Where nothing went wrong, how the chosen host stands, quieter:
-    // `host_line`. The line is never empty.)
-    let said: String = match picked {
-        Some(h) => h.line.clone(),
-        None => olo_kit::words::tr("Choose a host to connect it, disconnect it or manage it.").into(),
-    };
-    // One line, always, in a row of its own height: choosing a host
-    // moves nothing under it. A reason too long for the line is cut
-    // with "…", its whole in the line's tip, to agents, and in the Host
-    // window (it wrapped, and the Ports under it moved down a line for
-    // that host alone: Opus's reviews, 2026-11-23). The light and the
-    // words are centred in the same row (the light in a row of its own
-    // beside a paragraph stood a point low against the capitals:
-    // Gemini's fourth look).
-    let row = style::line_row(style::PLAIN_SIZE);
-    let trouble = div().w_full().h(px(row)).child(match trouble {
-        Some(why) => div()
-            .w_full()
-            .h(px(row))
-            .flex()
-            .flex_row()
-            .items_center()
-            .gap(px(m::TIGHT))
-            .child(light(Light::Down))
-            .child(div().flex_1().min_w_0().child(StringView::new(why).cut_words(true).height(row))),
-        None => div().w_full().child(StringView::new(said).dim(true).cut_words(true).height(row)),
-    });
-
-    // The ports.
-    let port_list = ColumnListView::new(
-        cx,
-        "rex-ports",
-        ports_list,
-        // (Columns sum to STATUS_AT = 384 before Status so Status lights line
-        // up directly underneath the Hosts list above.)
-        vec![
-            Column::new("Port", PORT).right(),
-            Column::new("Here", HERE).right(),
-            Column::new("Program", PROGRAM),
-            Column::new("Host", STATUS_AT - PORT - HERE - PROGRAM - MADE_BY - KEPT_COL),
-            Column::new("Made by", MADE_BY),
-            Column::new("Kept", KEPT_COL).center(),
-            Column::new("Status", STATUS),
-        ],
-        ports.len(),
-        |v: &crate::ui::RexWindow, cell, g| {
-            let Some(p) = v.ports_rows.get(cell.row) else { return };
-            let dash = |cell: &mut olo_kit::widgets::Cell, g: &mut olo_kit::Painter| {
-                let ink = if cell.selected { cell.text_color } else { style::secondary_text(&theme::palette()) };
-                cell.text_with(g, "–", style::ui_font(olo_kit::FontWeight::NORMAL), ink)
-            };
-            match cell.column {
-                0 => cell.text(g, p.port.clone()),
-                1 if p.here.is_empty() => dash(cell, g),
-                1 => cell.text(g, p.here.clone()),
-                2 if p.program.is_empty() => dash(cell, g),
-                2 => cell.text(g, p.program.clone()),
-                3 => cell.text(g, p.host.clone()),
-                // Leave Made by empty on listening rows (dash only means unknown / not forwarded).
-                4 if p.made.is_empty() => {}
-                4 => cell.text(g, p.made.clone()),
-                5 if p.kept => kept_tick_cell(g, cell),
-                5 => {}
-                _ => lit_cell(g, cell, p.light, &p.state),
-            }
-        },
-    )
-    .row_key(|v: &crate::ui::RexWindow, row| v.ports_rows.get(row).map_or(0, |p| style::key((&p.port, &p.here, &p.program, &p.host, &p.made, p.kept, p.light, &p.state))))
-    .empty_text("No programs in the panes are listening on ports, and none is forwarded here.")
-    .on_select(on_port);
-    let port_list = div().w_full().h(tall(list_rows(ports.len(), 4))).child(port_list);
-    let port = chosen_port.and_then(|i| ports.get(i));
-    let stop = port.and_then(|p| match &p.kind {
-        PortKind::Forwarded { id, failed, .. } => Some((id.clone(), *failed)),
-        PortKind::Listening { .. } => None,
-    });
-    // (A forward that couldn't come back isn't running: removed, not stopped.)
-    let stop_words = if stop.as_ref().is_some_and(|(_, failed)| *failed) { "Remove" } else { "Stop" };
-    let stop_id = stop.map(|(id, _)| id);
-    let stops = stop_id.is_some();
-    let keep_id = stop_id.clone();
-    let keep_checked = port.is_some_and(|p| p.kept);
-    // (Open: a port here is opened; another host's is forwarded here
-    // first, and one already forwarded is opened where it is here.
-    // One word for the three: its row then says where it is.)
-    let opens = port.is_some_and(|p| match p.kind {
-        PortKind::Forwarded { local_port, failed, .. } => !failed && local_port > 0,
-        PortKind::Listening { .. } => true,
-    });
-    let open_kind = port.map(|p| p.kind.clone());
-    let port_actions = div()
-        .w_full()
-        .flex()
-        .flex_row()
-        .items_center()
-        .gap(px(m::SPACING))
-        .child(Button::new("Forward…").min_width(wide).enabled(can_forward).on_click(move |_, cx| on_forward(&(), cx)))
-        // Lets the person change whether an existing forward is kept across restarts
-        // (left edge aligned with Remove above).
-        .child(CheckBox::new("Keep", keep_checked).enabled(stops).on_toggle(move |v, cx| {
-            if let Some(id) = &keep_id {
-                on_keep(&(id.clone(), *v), cx);
-            }
-        }))
-        .child(div().flex_1())
-        .child(Button::new(stop_words).min_width(wide).enabled(stops).on_click(move |_, cx| {
-            if let Some(id) = &stop_id {
-                on_stop(id, cx);
-            }
-        }))
-        .child(Button::new("Open").min_width(wide).enabled(opens).on_click(move |_, cx| {
-            if let Some(kind) = &open_kind {
-                on_open(kind, cx);
-            }
-        }));
-
-    // One-line help / trouble row under Ports buttons, matching the Hosts section above.
-    let port_said: String = match port {
-        Some(p) => p.line.clone(),
-        None => olo_kit::words::tr("Choose a port to open it, or a forward to stop or keep it.").into(),
-    };
-    let port_line = div().w_full().h(px(row)).child(match port.and_then(|p| p.trouble.clone()) {
-        Some(why) => div()
-            .w_full()
-            .h(px(row))
-            .flex()
-            .flex_row()
-            .items_center()
-            .gap(px(m::TIGHT))
-            .child(light(Light::Down))
-            .child(div().flex_1().min_w_0().child(StringView::new(why).cut_words(true).height(row))),
-        None => div().w_full().child(StringView::new(port_said).dim(true).cut_words(true).height(row)),
-    });
-    div()
-        .flex()
-        .flex_col()
-        // (The reason's line has its room whether or not there is one:
-        // with a section's whole step after it besides, an empty band
-        // stood between the two lists.)
-        .gap(px(m::SPACING))
-        .p(px(m::WINDOW_INSET))
-        .w_full()
-        // (Each list under its heading, close; its buttons a step under
-        // it; the chosen host's trouble close under those.)
-        .child(
-            div()
-                .w_full()
-                .flex()
-                .flex_col()
-                .gap(px(m::SPACING))
-                .child(div().w_full().flex().flex_col().gap(px(m::TIGHT)).child(StringView::new("Hosts").bold(true)).child(host_list))
-                .child(div().w_full().flex().flex_col().gap(px(m::TIGHT)).child(host_actions).child(trouble)),
-        )
-        // (Its heading close over its list; the list's buttons a step under it, as the hosts'.)
-        .child(
-            div()
-                .w_full()
-                .flex()
-                .flex_col()
-                .gap(px(m::SPACING))
-                .child(div().w_full().flex().flex_col().gap(px(m::TIGHT)).child(StringView::new("Ports").bold(true)).child(port_list))
-                .child(div().w_full().flex().flex_col().gap(px(m::TIGHT)).child(port_actions).child(port_line)),
-        )
 }
 
 /// Add Host's width: room for an address, and for a command a host is
@@ -1554,271 +1259,17 @@ pub fn render_move_panel(mv: &crate::moving::Move, phase: f32, on_do: impl Fn(&M
     }
 }
 
-/// The Forward Port window: a port of another host, which host, whether to
-/// keep it across Rex restarts and host reconnects, and Cancel / Forward.
-#[allow(clippy::too_many_arguments)]
-pub fn render_forward_panel(
-    cx: &WindowCx,
-    port_field: &Child<TextField>,
-    from: Vec<SharedString>,
-    chosen: usize,
-    keep: bool,
-    can_forward: bool,
-    on_from: impl Fn(&usize, &mut WindowCx) + 'static,
-    on_keep: impl Fn(&bool, &mut WindowCx) + 'static,
-    on_done: impl Fn(&bool, &mut WindowCx) + 'static,
-) -> Element {
-    let on_done = std::rc::Rc::new(on_done);
-    let (cancel, forward) = (on_done.clone(), on_done);
-    let divider = divider_for(&["Port:", "From:"]);
-    let p = theme::palette();
-    // Crisp secondary ink at >=5.2:1 against the panel so help notes stay distinct from disabled controls.
-    let help_ink = style::c(olo_theme::readable(olo_theme::mix(p.panel_text, p.panel_background, 0.30), p.panel_background, 5.2));
-    div()
-        .flex()
-        .flex_col()
-        .gap(px(m::SPACING))
-        .px(px(m::WINDOW_INSET))
-        .pt(px(m::WINDOW_INSET))
-        .pb(px(m::WINDOW_INSET + 3.0))
-        .w_full()
-        .child(
-            div()
-                .flex()
-                .flex_col()
-                .gap(px(2.0))
-                .child(TextControl::new(cx, port_field).label("Port:").divider(divider).width(divider + 96.0))
-                .child(div().pl(px(divider)).child(StringView::new("Olo Rex Client picks a free port on this computer.").size(style::SMALL_SIZE).color(help_ink).wrap(true))),
-        )
-        // (The menu to the window's right edge, as Add Host's fields
-        // are; a number's field is short.)
-        .child(MenuField::new("fwd-host", from, chosen).label("From:").divider(divider).width(olo_kit::widgets::ALERT_WIDTH - 2.0 * m::WINDOW_INSET).on_change(on_from))
-        .child(
-            div()
-                .pl(px(divider))
-                .flex()
-                .flex_col()
-                // Tight 2 pt gap under the checkbox (~18 pt baseline pitch) so the note binds directly to it.
-                .gap(px(2.0))
-                .child(CheckBox::new("Keep when Rex restarts", keep).on_toggle(on_keep))
-                .child(div().pl(px(m::MARK_SIZE + m::MARK_GAP)).child(StringView::new("Rex also sets it up again whenever the host reconnects.").size(style::SMALL_SIZE).color(help_ink).wrap(true))),
-        )
-        .child(
-            // Inset 3 pt on the right so Forward's outer default ring aligns flush
-            // with From:'s right edge and the right margin matches the bottom margin.
-            olo_kit::widgets::button_row()
-                .pt(px(m::TIGHT))
-                .pr(px(3.0))
-                .child(Button::new("Cancel").on_click(move |_, cx| cancel(&false, cx)))
-                .child(Button::new("Forward").default(true).enabled(can_forward).on_click(move |_, cx| forward(&true, cx))),
-        )
-}
-
-fn qr_code(url: &str, qr: Arc<qrcode::QrCode>, side: f32) -> Element {
-    canvas(move |g, b| {
-        let p = theme::palette();
-        style::fill_rect(g, b, style::c([255, 255, 255, 255]));
-        style::sunken(g, b, &p, false);
-
-        let w = qr.width();
-        let avail = f32::from(b.size.width).min(f32::from(b.size.height)) - 4.0;
-        let scale = g.scale_factor();
-        let cell = ((avail / (w + 8) as f32) * scale).floor().max(1.0) / scale;
-        let total = cell * w as f32;
-        let ox = f32::from(b.left()) + ((f32::from(b.size.width) - total) / 2.0 * scale).round() / scale;
-        let oy = f32::from(b.top()) + ((f32::from(b.size.height) - total) / 2.0 * scale).round() / scale;
-        let dark = style::c([0, 0, 0, 255]);
-        for y in 0..w {
-            for x in 0..w {
-                if qr[(x, y)] == qrcode::Color::Dark {
-                    g.paint_quad(olo_kit::fill(Bounds::new(point(px(ox + x as f32 * cell), px(oy + y as f32 * cell)), size(px(cell), px(cell))), dark));
-                }
-            }
+/// Where reaching this computer's server from elsewhere stands, as its
+/// page of Preferences shows it (`olo_rex_manage::Step`).
+pub fn step_of(status: Option<&olo_rex_client::TailscaleStatus>) -> olo_rex_manage::Step {
+    use olo_rex_manage::Step;
+    let Some(s) = status else { return Step::Off };
+    match s.state.as_str() {
+        "needs_login" => Step::SignIn(crate::tailscale::login_link(s).map(str::to_owned)),
+        "running" | "connected" => {
+            s.https.as_ref().and_then(|h| h.url.clone()).or_else(|| s.dns_name.as_ref().filter(|d| !d.is_empty()).map(|d| format!("https://{}", d.trim_end_matches('.')))).map_or(Step::Off, Step::Pair)
         }
-    })
-    .paint_key(style::key(url))
-    .w(px(side))
-    .h(px(side))
-}
-
-/// The side of the code to scan, in points.
-const CODE: f32 = 144.0;
-
-/// Remote Access: this computer's Rex server reached over Tailscale,
-/// and what that takes at each step, in one group that keeps its place
-/// and size whatever the state: a sign-in (the page opened here, or its
-/// code scanned), then a device paired (the server's address as a code
-/// for the phone, or copied for another computer). It was two places:
-/// a section of the Settings window, and a window with the code alone
-/// that said to go and look for the other.
-pub fn render_access_panel(
-    hub: &Arc<RexHub>,
-    feedback: Option<Element>,
-    code: Option<Arc<qrcode::QrCode>>,
-    on_tailscale: impl Fn(&crate::tailscale::Action, &mut WindowCx) + 'static,
-    on_copy: impl Fn(&String, &mut WindowCx) + 'static,
-    on_close: impl Fn(&(), &mut WindowCx) + 'static,
-) -> Element {
-    use crate::tailscale::Action;
-    let (status, connected) = {
-        let st = hub.state.lock().unwrap_or_else(|e| e.into_inner());
-        let h = st.hosts.get("local");
-        (h.and_then(|x| x.tailscale.clone()), h.is_some_and(|x| x.conn_state == HostConnState::Connected))
-    };
-    let status = status.as_ref().filter(|_| connected);
-    let step = Step::of(status);
-    let on = status.is_some_and(|s| matches!(s.state.as_str(), "starting" | "needs_login" | "running" | "connected" | "needs_machine_auth" | "stopping"));
-    let on_action = std::rc::Rc::new(on_tailscale);
-    let toggle = on_action.clone();
-    let check = CheckBox::new("Let your other devices reach this computer’s sessions over Tailscale", on)
-        .enabled(status.is_some())
-        .on_toggle(move |on, cx| toggle(&if *on { Action::Enable } else { Action::Disable }, cx));
-    // Under the check, in line with its words: how it stands, or what
-    // just went wrong with it. One line's room always, so nothing below
-    // moves as it comes and goes.
-    let (lit, stands): (Light, String) = match &step {
-        // (The address is in the group below: not said twice.)
-        Step::Pair(_) => (Light::On, olo_kit::words::tr("Your other devices on Tailscale can reach these sessions.").into()),
-        Step::SignIn(_) => (Light::Waiting, olo_kit::words::tr("Waiting for you to sign in…").into()),
-        Step::Off if !connected => (Light::Down, crate::tailscale::state_line(status, connected)),
-        Step::Off if status.is_some_and(|s| matches!(s.state.as_str(), "starting" | "running" | "connected" | "stopping")) => (Light::Waiting, crate::tailscale::state_line(status, connected)),
-        Step::Off => (Light::Off, crate::tailscale::state_line(status, connected)),
-    };
-    // (What just went wrong takes the line's place, without a light: it has its own colour.)
-    let line = match feedback {
-        Some(problem) => problem,
-        None => div()
-            .w_full()
-            .flex()
-            .flex_row()
-            .items_center()
-            .gap(px(m::MARK_GAP))
-            .child(light(lit))
-            .child(div().flex_1().min_w_0().child(StringView::new(stands).dim(true).wrap(true)))
-            .into_any_element(),
-    };
-    let stands = div().w_full().pl(px(m::MARK_SIZE + m::MARK_GAP)).min_h(px(olo_kit::widgets::TextView::line_height())).child(line);
-
-    let (title, says, address, button): (&str, &str, Option<String>, Option<Element>) = match &step {
-        Step::Off => ("Pair a Device", "Turn on remote access, then scan the code with Rex on your phone.", None, None),
-        Step::SignIn(link) => {
-            let open = on_action.clone();
-            let button = match link {
-                Some(page) => {
-                    let page = page.clone();
-                    Button::new("Open Sign-In Page").on_click(move |_, cx| open(&Action::OpenLink(page.clone()), cx))
-                }
-                None => Button::new("Sign In to Tailscale…").on_click(move |_, cx| open(&Action::Login, cx)),
-            };
-            (
-                "Sign In to Tailscale",
-                "Open the sign-in page on this computer, or scan the code with your phone. After you sign in, this window shows the pairing code.",
-                None,
-                Some(button.into_any_element()),
-            )
-        }
-        Step::Pair(url) => {
-            let copy = url.clone();
-            (
-                "Pair a Device",
-                "Scan the code with Rex on your phone, or use this address in Rex on another computer:",
-                Some(url.clone()),
-                Some(Button::new("Copy Address").on_click(move |_, cx| on_copy(&copy, cx)).into_any_element()),
-            )
-        }
-    };
-    let shown = step.code().map(str::to_owned);
-    let well = match (shown, code) {
-        (Some(url), Some(code)) => qr_code(&url, code, CODE),
-        // No code to show (or it is still being made): its place, with a
-        // code's three corner marks faintly, so that it reads as where
-        // one will be and not as something that failed to draw.
-        _ => canvas(|g, b| {
-            let p = theme::palette();
-            style::fill_rect(g, b, style::shade(&p, p.panel_background, 1.04));
-            style::sunken(g, b, &p, false);
-            let scale = g.scale_factor();
-            // 25 cells a side with 4 of quiet around, each a whole number of device pixels.
-            let cell = ((CODE - 4.0) / 33.0 * scale).floor().max(1.0) / scale;
-            let (ox, oy) = (f32::from(b.left()) + ((CODE - cell * 25.0) / 2.0 * scale).round() / scale, f32::from(b.top()) + ((CODE - cell * 25.0) / 2.0 * scale).round() / scale);
-            let ink = style::c(p.panel_text).opacity(0.16);
-            let ground = style::shade(&p, p.panel_background, 1.04);
-            let square = |g: &mut olo_kit::Painter, x: f32, y: f32, cells: f32, color| {
-                g.paint_quad(olo_kit::fill(Bounds::new(point(px(ox + x * cell), px(oy + y * cell)), size(px(cells * cell), px(cells * cell))), color))
-            };
-            for (x, y) in [(0.0, 0.0), (18.0, 0.0), (0.0, 18.0)] {
-                square(g, x, y, 7.0, ink);
-                square(g, x + 1.0, y + 1.0, 5.0, ground);
-                square(g, x + 2.0, y + 2.0, 3.0, ink);
-            }
-        })
-        .paint_key(style::key("no-code"))
-        .w(px(CODE))
-        .h(px(CODE)),
-    };
-    // Beside the code, from its top: what to do, the address, the button.
-    let beside = div()
-        .flex_1()
-        .min_w_0()
-        .flex()
-        .flex_col()
-        .items_start()
-        .gap(px(m::SPACING))
-        .child(StringView::new(says).wrap(true))
-        // (The address is a value, not more of the sentence: bold, on a
-        // line the height of the text's own, so the column keeps one
-        // rhythm in every state.)
-        .children(address.map(|a| div().w_full().child(StringView::new(a).bold(true).cut(true).height(m::LABEL_ROW))))
-        .children(button);
-    let group = div().w_full().flex().flex_row().items_start().gap(px(m::SECTION)).child(div().flex_shrink_0().child(well)).child(beside);
-
-    div()
-        .flex()
-        .flex_col()
-        .gap(px(m::SECTION))
-        .p(px(m::WINDOW_INSET))
-        .w_full()
-        .child(div().w_full().flex().flex_col().gap(px(m::TIGHT)).child(check).child(stands))
-        .child(BBox::new(title).child(group))
-        .child(div().w_full().flex().flex_row().justify_end().child(Button::new("Close").min_width(m::BUTTON_MIN_WIDTH).default(true).on_click(move |_, cx| on_close(&(), cx))))
-}
-
-/// Where reaching this server from elsewhere stands, as the Remote
-/// Access window's group shows it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Step {
-    /// Tailscale off, starting, or the server not connected: nothing to
-    /// scan yet.
-    Off,
-    /// The server is to be signed in to Tailscale: its page, once the
-    /// server has given the link.
-    SignIn(Option<String>),
-    /// On the tailnet: the address a device pairs with.
-    Pair(String),
-}
-
-impl Step {
-    pub fn of(status: Option<&olo_rex_client::TailscaleStatus>) -> Step {
-        let Some(s) = status else { return Step::Off };
-        match s.state.as_str() {
-            "needs_login" => Step::SignIn(crate::tailscale::login_link(s).map(str::to_owned)),
-            "running" | "connected" => s
-                .https
-                .as_ref()
-                .and_then(|h| h.url.clone())
-                .or_else(|| s.dns_name.as_ref().filter(|d| !d.is_empty()).map(|d| format!("https://{}", d.trim_end_matches('.'))))
-                .map_or(Step::Off, Step::Pair),
-            _ => Step::Off,
-        }
-    }
-
-    /// What the code to scan says, if there is one to show.
-    pub fn code(&self) -> Option<&str> {
-        match self {
-            Step::SignIn(link) => link.as_deref(),
-            Step::Pair(url) => Some(url),
-            Step::Off => None,
-        }
+        _ => Step::Off,
     }
 }
 
@@ -1846,88 +1297,50 @@ fn agent_line(agent: &AgentStatus) -> String {
     }
 }
 
-pub fn render_diagnostics_panel(
-    hub: &Arc<RexHub>,
-    agent: &AgentStatus,
-    on_copy_version: impl Fn(&String, &mut WindowCx) + 'static,
-    on_copy_debug: impl Fn(&String, &mut WindowCx) + 'static,
-    on_close: impl Fn(&(), &mut WindowCx) + 'static,
-) -> Element {
+/// What the app and this computer's own server are, for Diagnostics:
+/// a label and what it says, a row each, then the two texts that are
+/// copied whole (the version's, and everything).
+pub fn diagnostics_rows(hub: &RexHub, agent: &AgentStatus) -> (Vec<(&'static str, String)>, String, String) {
     let (blocks_n, res_bytes, img_bytes) = hub.total_vt_memory();
-    let (version_info, debug_info, rows): (String, String, Vec<(&'static str, String)>) = {
-        let st = hub.state.lock().unwrap_or_else(|e| e.into_inner());
-        let local = st.hosts.get("local");
-        let ver = local.and_then(|h| h.server_version.as_ref()).map(|v| format!("{} (commit {}, API rev {})", v.version, v.commit, v.api_revision)).unwrap_or_else(|| "Disconnected".to_owned());
-        let status = local.and_then(|h| h.server_status.as_ref());
-        let pid_val = status.map(|s| format!("PID {}", s.pid)).unwrap_or_else(|| "—".to_owned());
-        let inst_val = status.map(|s| s.instance_id.clone()).unwrap_or_else(|| "—".to_owned());
-        let sess_val = status.map(|s| format!("{} on this server", s.session_count)).unwrap_or_else(|| "0 on this server".to_owned());
-        let hosts_val = format!("{} configured", st.hosts.len());
-        let listeners = status.and_then(|s| s.listeners.as_ref()).map(|ls| ls.iter().map(|l| l.endpoint.as_str()).collect::<Vec<_>>().join(", ")).unwrap_or_else(|| "None".to_owned());
-        let vt_val = format!("libghostty-vt ({blocks_n} live panes)");
-        let mem_val = format!("{:.1} MiB of resident grid pages", res_bytes as f64 / (1024.0 * 1024.0));
-        let img_val = if img_bytes == 0 { "None".to_owned() } else { format!("{:.1} MiB", img_bytes as f64 / (1024.0 * 1024.0)) };
-        let mut ver_copy = format!("Olo Rex Client {}\nRex server {ver}", env!("CARGO_PKG_VERSION"));
-        if let Some(version) = local.and_then(|h| h.server_version.as_ref()) {
-            let build = build_info(version);
-            if !build.is_empty() {
-                ver_copy.push('\n');
-                ver_copy.push_str(&build);
-            }
+    let st = hub.state.lock().unwrap_or_else(|e| e.into_inner());
+    let local = st.hosts.get("local");
+    let ver = local.and_then(|h| h.server_version.as_ref()).map(|v| format!("{} (commit {}, API rev {})", v.version, v.commit, v.api_revision)).unwrap_or_else(|| "Disconnected".to_owned());
+    let status = local.and_then(|h| h.server_status.as_ref());
+    let pid_val = status.map(|s| format!("PID {}", s.pid)).unwrap_or_else(|| "—".to_owned());
+    let inst_val = status.map(|s| s.instance_id.clone()).unwrap_or_else(|| "—".to_owned());
+    let sess_val = status.map(|s| format!("{} on this server", s.session_count)).unwrap_or_else(|| "0 on this server".to_owned());
+    let hosts_val = format!("{} configured", st.hosts.len());
+    let listeners = status.and_then(|s| s.listeners.as_ref()).map(|ls| ls.iter().map(|l| l.endpoint.as_str()).collect::<Vec<_>>().join(", ")).unwrap_or_else(|| "None".to_owned());
+    let vt_val = format!("libghostty-vt ({blocks_n} live panes)");
+    let mem_val = format!("{:.1} MiB of resident grid pages", res_bytes as f64 / (1024.0 * 1024.0));
+    let img_val = if img_bytes == 0 { "None".to_owned() } else { format!("{:.1} MiB", img_bytes as f64 / (1024.0 * 1024.0)) };
+    let mut ver_copy = format!("Olo Rex Client {}\nRex server {ver}", env!("CARGO_PKG_VERSION"));
+    if let Some(version) = local.and_then(|h| h.server_version.as_ref()) {
+        let build = build_info(version);
+        if !build.is_empty() {
+            ver_copy.push('\n');
+            ver_copy.push_str(&build);
         }
-        let agent_val = agent_line(agent);
-        let dbg_copy = format!(
-            "{ver_copy}\nProcess: {pid_val}\nInstance: {inst_val}\nSessions: {sess_val}\nHosts: {hosts_val}\nListeners: {listeners}\nSSH agent: {agent_val}\nVT engine: {vt_val}\nMemory: {mem_val}\nKitty images: {img_val}"
-        );
-        (
-            ver_copy,
-            dbg_copy,
-            vec![
-                ("Server:", ver),
-                ("Process:", pid_val),
-                ("Instance:", inst_val),
-                ("Sessions:", sess_val),
-                ("Hosts:", hosts_val),
-                ("Listeners:", listeners),
-                ("SSH agent:", agent_val),
-                ("VT engine:", vt_val),
-                ("Memory:", mem_val),
-                ("Kitty images:", img_val),
-            ],
-        )
-    };
-
-    let label_col_w = (divider_for(&["Server:", "Process:", "Instance:", "Sessions:", "Hosts:", "Listeners:", "SSH agent:", "VT engine:", "Memory:", "Kitty images:"]) - m::LABEL_GAP).max(64.0);
-    let mut grid = div().flex().flex_col().gap(px(4.0)).w_full();
-    for (label, value) in rows {
-        grid = grid.child(
-            div()
-                .w_full()
-                .flex()
-                .flex_row()
-                .items_center()
-                .gap(px(m::SPACING))
-                .child(div().w(px(label_col_w)).flex_shrink_0().flex().flex_row().justify_end().child(StringView::new(label).dim(true)))
-                .child(div().flex_1().min_w_0().child(StringView::new(value).cut(true))),
-        );
     }
-
-    div().flex().flex_col().gap(px(m::WINDOW_INSET)).p(px(m::WINDOW_INSET)).w_full().child(grid).child(
-        div()
-            .w_full()
-            .flex()
-            .flex_row()
-            .items_center()
-            .justify_between()
-            .child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .gap(px(m::SPACING))
-                    .child(Button::new("Copy Version Info").on_click(move |_, cx| on_copy_version(&version_info, cx)))
-                    .child(Button::new("Copy Debug Info").on_click(move |_, cx| on_copy_debug(&debug_info, cx))),
-            )
-            .child(Button::new("Close").min_width(m::BUTTON_MIN_WIDTH).default(true).on_click(move |_, cx| on_close(&(), cx))),
+    let agent_val = agent_line(agent);
+    let dbg_copy = format!(
+        "{ver_copy}\nProcess: {pid_val}\nInstance: {inst_val}\nSessions: {sess_val}\nHosts: {hosts_val}\nListeners: {listeners}\nSSH agent: {agent_val}\nVT engine: {vt_val}\nMemory: {mem_val}\nKitty images: {img_val}"
+    );
+    (
+        vec![
+            ("Server:", ver),
+            ("Process:", pid_val),
+            ("Instance:", inst_val),
+            ("Sessions:", sess_val),
+            ("Hosts:", hosts_val),
+            ("Listeners:", listeners),
+            ("SSH agent:", agent_val),
+            ("VT engine:", vt_val),
+            ("Memory:", mem_val),
+            ("Kitty images:", img_val),
+        ],
+        ver_copy,
+        dbg_copy,
     )
 }
 
@@ -2077,19 +1490,19 @@ mod tests {
     }
 
     #[test]
-    fn the_line_under_the_hosts_says_something_of_every_host_but_one_that_failed() {
+    fn the_line_under_a_hosts_state_says_what_it_means_for_its_sessions_and_ports() {
         use super::host_line;
         use crate::hub::HostConnState;
         let far = |conn: &HostConnState, sessions, forwards| host_line(conn, false, false, sessions, forwards);
-        // (The row's own word first, then its sessions and its ports.)
-        assert_eq!(far(&HostConnState::Connected, 1, 0), "Connected. 1 session there.");
-        assert_eq!(far(&HostConnState::Connected, 3, 2), "Connected. 3 sessions there. 2 ports forwarded here.");
-        assert_eq!(far(&HostConnState::Connecting, 0, 0), "Connecting…");
-        assert_eq!(far(&HostConnState::Connecting, 0, 1), "Connecting… 1 forwarded port is waiting.");
-        assert_eq!(host_line(&HostConnState::Connecting, false, true, 0, 0), "Connecting… Your key agent is asking you about this sign-in.");
-        assert_eq!(far(&HostConnState::Reconnecting { attempt: 2, last_error: "connection closed".into() }, 0, 1), "Reconnecting. Connection closed. 1 forwarded port is waiting.");
-        assert_eq!(far(&HostConnState::Disconnected, 0, 2), "Disconnected. Sessions there keep running. 2 forwarded ports are waiting.");
-        assert_eq!(far(&HostConnState::Disconnected, 0, 0), "Disconnected. Sessions there keep running.");
+        // (Its sessions, then its ports; never the state's own word, which is over it.)
+        assert_eq!(far(&HostConnState::Connected, 1, 0), "1 session there.");
+        assert_eq!(far(&HostConnState::Connected, 3, 2), "3 sessions there. 2 ports forwarded here.");
+        assert_eq!(far(&HostConnState::Connecting, 0, 0), "");
+        assert_eq!(far(&HostConnState::Connecting, 0, 1), "1 forwarded port is waiting.");
+        assert_eq!(host_line(&HostConnState::Connecting, false, true, 0, 0), "Your key agent is asking you about this sign-in.");
+        assert_eq!(far(&HostConnState::Reconnecting { attempt: 2, last_error: "connection closed".into() }, 0, 1), "Connection closed. 1 forwarded port is waiting.");
+        assert_eq!(far(&HostConnState::Disconnected, 0, 2), "Sessions there keep running. 2 forwarded ports are waiting.");
+        assert_eq!(far(&HostConnState::Disconnected, 0, 0), "Sessions there keep running.");
         // (This computer's own, however it stands; a failure's own words are said in the line's place.)
         assert_eq!(host_line(&HostConnState::Connected, true, false, 2, 0), "Rex’s own server. It can’t be disconnected or removed.");
         assert_eq!(far(&HostConnState::Error("no route".into()), 0, 0), "");
@@ -2129,7 +1542,9 @@ mod tests {
 
     use olo_rex_client::{TailscaleHttps, TailscaleStatus};
 
-    use super::Step;
+    use olo_rex_manage::Step;
+
+    use super::step_of;
 
     /// Two hosts ask about their keys at once: each question is shown
     /// in turn and gets the answer given to it, never the other's.
@@ -2164,7 +1579,7 @@ mod tests {
         assert!(!ui.waits_for_agent("ssh://dev@build.example"));
     }
 
-    /// What the Remote Access window offers at each state of the
+    /// What Remote Access offers (in Preferences) at each state of the
     /// server's Tailscale: nothing to scan while it is off, starting or
     /// unknown; the sign-in page once the server has given its link
     /// (and a way to ask for it before); the address to pair with once
@@ -2172,23 +1587,23 @@ mod tests {
     #[test]
     fn the_step_follows_the_servers_tailscale() {
         let state = |state: &str| TailscaleStatus { state: state.into(), ..Default::default() };
-        assert_eq!(Step::of(None), Step::Off);
+        assert_eq!(step_of(None), Step::Off);
         for off in ["disabled", "stopped", "starting", "stopping", "something-new"] {
-            assert_eq!(Step::of(Some(&state(off))), Step::Off, "{off}");
+            assert_eq!(step_of(Some(&state(off))), Step::Off, "{off}");
         }
-        assert_eq!(Step::of(Some(&state("needs_login"))), Step::SignIn(None));
+        assert_eq!(step_of(Some(&state("needs_login"))), Step::SignIn(None));
         let asked = TailscaleStatus { auth_url: Some("https://login.example/a/1".into()), ..state("needs_login") };
-        assert_eq!(Step::of(Some(&asked)), Step::SignIn(Some("https://login.example/a/1".into())));
-        assert_eq!(Step::of(Some(&asked)).code(), Some("https://login.example/a/1"));
+        assert_eq!(step_of(Some(&asked)), Step::SignIn(Some("https://login.example/a/1".into())));
+        assert_eq!(step_of(Some(&asked)).code(), Some("https://login.example/a/1"));
         // (A link that isn't one is not offered, nor drawn as a code.)
         let odd = TailscaleStatus { auth_url: Some("javascript:alert(1)".into()), ..state("needs_login") };
-        assert_eq!(Step::of(Some(&odd)), Step::SignIn(None));
+        assert_eq!(step_of(Some(&odd)), Step::SignIn(None));
         let named = TailscaleStatus { dns_name: Some("studio.example.ts.net.".into()), ..state("running") };
-        assert_eq!(Step::of(Some(&named)), Step::Pair("https://studio.example.ts.net".into()));
+        assert_eq!(step_of(Some(&named)), Step::Pair("https://studio.example.ts.net".into()));
         let served = TailscaleStatus { https: Some(TailscaleHttps { url: Some("https://studio.example.ts.net:8443".into()), ..Default::default() }), ..named.clone() };
-        assert_eq!(Step::of(Some(&served)).code(), Some("https://studio.example.ts.net:8443"));
+        assert_eq!(step_of(Some(&served)).code(), Some("https://studio.example.ts.net:8443"));
         // On, but the server hasn't said where yet: nothing to scan.
-        assert_eq!(Step::of(Some(&state("running"))), Step::Off);
+        assert_eq!(step_of(Some(&state("running"))), Step::Off);
         assert_eq!(Step::Off.code(), None);
     }
 }

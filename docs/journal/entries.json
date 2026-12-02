@@ -5938,5 +5938,23 @@
   "title": "Olo Rex Client: a tab an agent makes itself stands under it in Activity",
   "caption": "An agent that runs rex window new or rex run for a shell, a log or a helper got a tab at the top level, beside itself, and a helper started from inside that tab fell to the top level when the tab closed. The host's agents service now reads who made each tab as the Rex server says it (the rex command's process, the instant it connects) and places the tab under the agent whose command made it: here b8-verification under builder, and b14-display, started from inside it, under that. A tab the person makes themselves (the-persons-own) is a tab of its own as before. The row says what its pane holds (sleep), and its menu has Close Tab.",
   "image": "2026-12-02/092739-olo-rex-client-a-tab-an-agent-makes-itself-stand.png"
+ },
+ {
+  "time": "2026-12-02T12:34:30",
+  "title": "Olo Rex Client Preferences: Hosts says how each connection stands",
+  "caption": "Host management is moving into Preferences (the first of three steps). Each host in the list has its light, and the one chosen says how its connection stands, with Connect or Disconnect, and what that means for its sessions and ports. The four buttons at the foot open the windows the app still has, until they come in too. The app says all of it over a socket of its own; Preferences draws it.",
+  "image": "2026-12-02/123430-olo-rex-client-preferences-hosts-says-how-each-c.png"
+ },
+ {
+  "time": "2026-12-02T12:34:31",
+  "title": "Olo Rex Client Preferences: Ports",
+  "caption": "The ports forwarded here and those programs in the panes listen on, with Keep, Stop and Open for the one chosen, and Forward a Port under the list. It was the lower half of the app's Hosts and Ports window, and Forward Port a window of its own.",
+  "image": "2026-12-02/123431-olo-rex-client-preferences-ports.png"
+ },
+ {
+  "time": "2026-12-02T12:34:31",
+  "title": "Olo Rex Client Preferences: Remote Access",
+  "caption": "This computer's sessions reached from your other devices over Tailscale: the switch, how it stands, and the code to pair a device, in one group that keeps its place at every step. It was a window of the app's own.",
+  "image": "2026-12-02/123431-olo-rex-client-preferences-remote-access.png"
  }
 ]

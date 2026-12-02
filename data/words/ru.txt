@@ -17604,3 +17604,120 @@ StyledEdit не может прочитать изображение «{}».
 
 ⌘ Command (the Super key)
 ⌘ Command (клавиша Super)
+
+Olo Rex Client isn’t running
+Olo Rex Client не запущен
+
+Open Olo Rex Client
+Открыть Olo Rex Client
+
+It holds the connections to your hosts. Open it to see the ports forwarded here, and to forward one.
+Он держит подключения к вашим узлам. Откройте его, чтобы увидеть перенаправленные сюда порты и перенаправить ещё один.
+
+It runs this computer’s Rex server. Open it to let your other devices reach these sessions.
+Он запускает сервер Rex этого компьютера. Откройте его, чтобы другие ваши устройства могли подключаться к этим сеансам.
+
+Open it to see what it and this computer’s Rex server are.
+Откройте его, чтобы увидеть сведения о нём и о сервере Rex этого компьютера.
+
+Olo Rex Client connects to a host once it has an address.
+Olo Rex Client подключается к узлу, как только у него появляется адрес.
+
+It holds the connections to your hosts. Open it to connect to them.
+Он держит подключения к вашим узлам. Откройте его, чтобы подключиться к ним.
+
+Rex Server…
+Сервер Rex…
+
+Move…
+Переместить…
+
+Made by
+Кем создан
+
+Keep when Olo Rex Client restarts
+Сохранять при перезапуске Olo Rex Client
+
+Choose a port to open it, or a forward to stop or keep it.
+Выберите порт, чтобы открыть его, или перенаправление, чтобы остановить или сохранить его.
+
+Forward a Port
+Перенаправить порт
+
+No host with a session
+Нет узла с сеансом
+
+Olo Rex Client picks a free port on this computer. A forward that is kept is set up again whenever its host reconnects.
+Olo Rex Client выбирает свободный порт на этом компьютере. Сохранённое перенаправление настраивается снова при каждом повторном подключении его узла.
+
+A port is forwarded from a host other than this computer, through a session there: connect to one and open a session first.
+Порт перенаправляется с узла, отличного от этого компьютера, через сеанс на нём: сначала подключитесь к узлу и откройте сеанс.
+
+Pair a Device
+Создать пару с устройством
+
+Sign In to Tailscale
+Войти в Tailscale
+
+Turn on remote access, then scan the code with Rex on your phone.
+Включите удалённый доступ, затем отсканируйте код с помощью Rex на телефоне.
+
+Open the sign-in page on this computer, or scan the code with your phone. After you sign in, this page shows the pairing code.
+Откройте страницу входа на этом компьютере или отсканируйте код телефоном. После входа на этой странице появится код для создания пары.
+
+Scan the code with Rex on your phone, or use this address in Rex on another computer:
+Отсканируйте код с помощью Rex на телефоне или используйте этот адрес в Rex на другом компьютере:
+
+Olo Rex Client and Its Server
+Olo Rex Client и его сервер
+
+Remote Access
+Удалённый доступ
+
+Diagnostics
+Диагностика
+
+No host “{}”
+Нет узла «{}»
+
+Couldn’t forward the port
+Не удалось перенаправить порт
+
+A port is a number from 1 to 65535.
+Порт — это число от 1 до 65535.
+
+That host has no session to forward through. Connect to it and open a session first.
+У этого узла нет сеанса, через который можно перенаправить порт. Сначала подключитесь к нему и откройте сеанс.
+
+Couldn’t open that
+Не удалось открыть
+
+Olo Rex Client has no such window for this host.
+В Olo Rex Client нет такого окна для этого узла.
+
+Your key agent is asking you about this sign-in.
+Агент ключей запрашивает подтверждение этого входа.
+
+Process:
+Процесс:
+
+Instance:
+Экземпляр:
+
+Sessions:
+Сеансы:
+
+Hosts:
+Узлы:
+
+Listeners:
+Прослушивание:
+
+SSH agent:
+Агент SSH:
+
+VT engine:
+Движок VT:
+
+Kitty images:
+Изображения Kitty:

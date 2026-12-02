@@ -86,7 +86,7 @@ PANELS = ["ai", "appearance", "backgrounds", "backup", "datetime", "default-apps
 # the way an app's menu and the palette open it (`--tab`), since a
 # sidebar's rows aren't tabs the lint clicks.
 PANES = {
-    "rex": ["General", "Appearance", "Agents", "Hosts"],
+    "rex": ["General", "Appearance", "Agents", "Hosts", "Ports", "Remote Access", "Diagnostics"],
     "terminal": ["General", "Appearance", "Coding Agents", "GitHub"],
     "tracker": ["Windows", "Default Apps"],
     "mail": ["Accounts", "Assistant"],
@@ -143,11 +143,12 @@ def apps(home):
         ("Passwords", ["olo-passwords"], {"OLO_PASSWORDS_KEYFILE": os.path.join(home, ".pw-key")}, False),
         ("StyledEdit", ["olo-styled-edit", os.path.join(home, "README.md")], {}, False),
         ("Telegram", ["olo-telegram"], {"OLO_TELEGRAM_DEMO": "4", "OLO_TELEGRAM_CACHE": tg + "/cache", "OLO_TELEGRAM_SECRETS": tg + "/secrets"}, False),
-        # (With Hosts and Ports and a host's own window open beside its
-        # window, hosts in every state: a window the app doesn't show
-        # at its start is one the lint doesn't see. `OLO_REX_DEMO_OPEN`:
-        # the commands that open them.)
-        ("Rex", ["olo-rex"], {"OLO_REX_DEMO": "1", "REX_SERVER_SOCKET": os.path.join(home, ".rex-demo.sock"), "OLO_REX_DEMO_OPEN": "app.hosts,host.manage:dev-box,host.account:dev-box,host.repos,host.repos.add,host.move:dev-box", "OLO_REX_DEMO_HOSTS": "states", "OLO_REX_DEMO_REPOS": "1", "OLO_REX_DEMO_MOVE": "confirm"}, False),
+        # (With a host's own windows open beside its window, hosts in
+        # every state: a window the app doesn't show at its start is one
+        # the lint doesn't see. `OLO_REX_DEMO_OPEN`: the commands that
+        # open them. Hosts and Ports, Remote Access and Diagnostics are
+        # its pane's in Preferences: "prefs:rex:…", below.)
+        ("Rex", ["olo-rex"], {"OLO_REX_DEMO": "1", "REX_SERVER_SOCKET": os.path.join(home, ".rex-demo.sock"), "OLO_REX_DEMO_OPEN": "host.manage:dev-box,host.account:dev-box,host.repos,host.repos.add,host.move:dev-box", "OLO_REX_DEMO_HOSTS": "states", "OLO_REX_DEMO_REPOS": "1", "OLO_REX_DEMO_MOVE": "confirm"}, False),
         ("Terminal", ["olo-terminal"], {}, False),
         ("Tracker", ["olo-tracker", home], {}, False),
         ("Viewer", ["olo-viewer", os.path.join(home, "Pictures/holiday.png")], {}, False),
@@ -163,7 +164,10 @@ def apps(home):
     for pane, sections in PANES.items():
         for at, section in enumerate(sections):
             name = f"prefs:{pane}" if at == 0 else f"prefs:{pane}:{section.lower().replace(' ', '-')}"
-            out.append((name, ["olo-preferences", pane, "--tab", section], {"OLO_MAIL_DEMO": "1"} if section == "Deskbar" else {}, False))
+            # (Olo Rex Client's pane: what an app would say of a few
+            # hosts and ports, made up; no app is looked for.)
+            env = {"OLO_MAIL_DEMO": "1"} if section == "Deskbar" else {"OLO_PREFS_DEMO_REX": "1"} if pane == "rex" else {}
+            out.append((name, ["olo-preferences", pane, "--tab", section], env, False))
     return out
 
 

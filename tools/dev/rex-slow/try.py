@@ -1463,9 +1463,10 @@ elif what == "sessions":
         shutil.rmtree(f"{app_home}/.claude/projects", ignore_errors=True); shutil.rmtree(f"{home}/.claude/projects", ignore_errors=True)
     print("PASS" if ok else "FAIL")
 elif what == "disconnect":
-    # A host let go of and connected again (Hosts and Ports' Disconnect, by its command): its SSH connection is
-    # closed and Rex is no client of its server any more, the host stays in the list, saying so, with Connect
-    # in the button's place; Connect brings its session back, typed into as before.
+    # A host let go of and connected again, by the app's own commands and by the Connect and Disconnect of
+    # Preferences' Hosts (another program: it asks the running app over its manage socket, and is told how the
+    # host stands the moment that changes). Its SSH connection is closed and Rex is no client of its server any
+    # more, the host stays in the list, saying so, with Connect in the button's place; Connect brings it back.
     import subprocess
     with Rig("shell", delay=0, far=True) as r:
         ok = True
@@ -1474,48 +1475,51 @@ elif what == "disconnect":
             ok = ok and bool(passed); print(("ok   " if passed else "FAIL ") + what + ":", repr(shown)[:240], flush=True)
         # (Connections to the far host's SSH server, which is the rig's own port: counted by that port.)
         ssh = lambda: len(subprocess.run(["ss", "-tnH", "state", "established", f"sport = :{r.far.port}"], capture_output=True, text=True).stdout.split("\n")) - 1
+        pane = lambda: next((x for x in r.windows() if x.get("app_id") == "olo.preferences"), None)
         def window():
-            nodes = r.nodes("Hosts and Ports")
-            row = next((n for n in nodes if n.get("role") == "Row" and str(n.get("name") or "").startswith("far ")), None)
+            p = pane(); nodes = r.nodes(pid=p["pid"]) if p else []
+            # (A host's row is its name and, for an agent, how it stands: "far  Connected".)
+            row = next((n for n in nodes if n.get("role") == "Row" and str(n.get("name") or "").split("  ")[0] == "far"), None)
             button = next((n for n in nodes if n.get("role") == "Button" and n.get("name") in ("Connect", "Disconnect")), None)
-            return {"row": row, "says": row and str(row["name"]).split()[-1], "button": button and (button["name"], button.get("enabled"))}
-        def choose():
-            # (The far host's row chosen, as a person would: the button under the list is for the one chosen.)
-            w = next((x for x in r.windows() if x.get("title", "").startswith("Hosts and Ports")), None); row = window()["row"]
-            if w and row:
-                c = w["content"]; r.ts("click", r.name, str(int(c["x"] + row["x"] + row["width"] / 2)), str(int(c["y"] + row["y"] + row["height"] / 2))); time.sleep(0.8)
+            # (How the host chosen stands is said on its button's line.)
+            says = next((str(n["name"]) for n in nodes if button and n.get("role") == "Label" and abs((n["y"] + n["height"] / 2) - (button["y"] + button["height"] / 2)) < 6), None)
+            return {"row": row, "row says": row and str(row["name"]).split("  ")[-1], "says": says, "button": button and (button["name"], button.get("enabled"))}
+        shown = lambda w: {k: w[k] for k in ("row says", "says", "button")}
+        def click(node):
+            # (As a person would, in the pane's own window.)
+            p = pane()
+            if p and node:
+                c = p["content"]; r.ts("click", r.name, str(int(c["x"] + node["x"] + node["width"] / 2)), str(int(c["y"] + node["y"] + node["height"] / 2))); time.sleep(0.8)
+        def stands(state, button, within):
+            return r.wait(lambda: (lambda w: w if (w["says"], w["row says"], w["button"]) == (state, state, (button, True)) else None)(window()), within)
         def typed(mark):
             r.type(f"touch {mark}\n")
             return r.wait(lambda: mark in r.far.ran(f"ls $HOME {D} {D}/home 2>/dev/null"), 15)
         mark = f"disc{int(time.time()) % 100000}"
         check("connected: typed into its shell", typed(mark + "a"), mark + "a")
         check("connected: SSH connections to it", ssh() >= 1, ssh())
+        # (Hosts and Ports… is a command of the app still: it opens Preferences at its Hosts.)
         r.invoke("app.hosts")
-        r.wait(lambda: window()["row"], 15); choose()
-        w = window()
-        check("Hosts and Ports, the host chosen: Connected, and the button is Disconnect", w["says"] == "Connected" and w["button"] == ("Disconnect", True), {k: w[k] for k in ("says", "button")})
+        check("the app's Hosts command opens its pane in Preferences, the host in its list", r.wait(lambda: window()["row"], 25), pane() and pane().get("title"))
+        click(window()["row"])
+        w = stands("Connected", "Disconnect", 10) or window()
+        check("Preferences' Hosts, the host chosen: Connected (its row too), and the button is Disconnect", (w["says"], w["row says"], w["button"]) == ("Connected", "Connected", ("Disconnect", True)), shown(w))
         r.invoke("host.disconnect:far")
         gone = r.wait(lambda: ssh() == 0, 10)
-        check("let go of: no SSH connection to it is left", gone, ssh())
-        w = r.wait(lambda: (lambda w: w if w["says"] == "Disconnected" else None)(window()), 10) or window()
-        check("the window says Disconnected, and the button is Connect", w["says"] == "Disconnected" and w["button"] == ("Connect", True), {k: w[k] for k in ("says", "button")})
+        check("let go of by the app's command: no SSH connection to it is left", gone, ssh())
+        w = stands("Disconnected", "Connect", 10) or window()
+        check("the pane says Disconnected, and the button is Connect", (w["says"], w["row says"], w["button"]) == ("Disconnected", "Disconnected", ("Connect", True)), shown(w))
         time.sleep(3)
         check("and it stays so (nothing connects by itself)", ssh() == 0 and window()["says"] == "Disconnected", ssh())
-        # (Connect, by the button itself.)
-        w0 = next((x for x in r.windows() if x.get("title", "").startswith("Hosts and Ports")), None)
-        b = next((n for n in r.nodes("Hosts and Ports") if n.get("role") == "Button" and n.get("name") == "Connect"), None)
-        if w0 and b:
-            c = w0["content"]; r.ts("click", r.name, str(int(c["x"] + b["x"] + b["width"] / 2)), str(int(c["y"] + b["y"] + b["height"] / 2)))
-        back = r.wait(lambda: ssh() >= 1 and window()["says"] == "Connected", 25)
-        w = window()
-        check("the Connect button brings it back", back and w["button"] == ("Disconnect", True), {"ssh": ssh(), "says": w["says"], "button": w["button"]})
-        # (And Disconnect by the button, then the command to connect.)
-        b = next((n for n in r.nodes("Hosts and Ports") if n.get("role") == "Button" and n.get("name") == "Disconnect"), None)
-        if w0 and b:
-            c = w0["content"]; r.ts("click", r.name, str(int(c["x"] + b["x"] + b["width"] / 2)), str(int(c["y"] + b["y"] + b["height"] / 2)))
-        check("the Disconnect button lets go of it", r.wait(lambda: ssh() == 0 and window()["says"] == "Disconnected", 10), {"ssh": ssh(), "says": window()["says"]})
+        # (Connect, by the pane's button itself.)
+        click(next((n for n in r.nodes(pid=pane()["pid"]) if n.get("role") == "Button" and n.get("name") == "Connect"), None))
+        back = r.wait(lambda: ssh() >= 1, 25) and stands("Connected", "Disconnect", 10)
+        check("the pane's Connect button brings it back", back, {"ssh": ssh(), **shown(window())})
+        # (And Disconnect by the pane's button, then the app's command to connect.)
+        click(next((n for n in r.nodes(pid=pane()["pid"]) if n.get("role") == "Button" and n.get("name") == "Disconnect"), None))
+        check("the pane's Disconnect button lets go of it", r.wait(lambda: ssh() == 0, 10) and stands("Disconnected", "Connect", 10), {"ssh": ssh(), **shown(window())})
         r.invoke("host.connect:far")
-        check("the command connects it again", r.wait(lambda: ssh() >= 1 and window()["says"] == "Connected", 25), {"ssh": ssh(), "says": window()["says"]})
+        check("the app's command connects it again, and the pane says so", r.wait(lambda: ssh() >= 1, 25) and stands("Connected", "Disconnect", 10), {"ssh": ssh(), **shown(window())})
         print("PASS" if ok else "FAIL")
 elif what == "quic":
     # The helper's own link over UDP to the far host: the app says its streams go over it, what is typed reaches

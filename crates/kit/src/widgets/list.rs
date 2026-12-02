@@ -82,6 +82,17 @@ impl Column {
         self.align = style::Align::Center;
         self
     }
+
+    /// No narrower than its title needs in the person's language: for a
+    /// column of a set width, whose title a longer language would cut
+    /// ("Program", 70 points, read "Progra…" in German). Called after
+    /// the width is given; the column beside it that has the rest is
+    /// worked out from these.
+    pub fn fits_title(mut self) -> Self {
+        let title = f32::from(style::text_width(self.title.clone(), style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL)));
+        self.width = self.width.max((title + 2.0 * m::CELL_INSET).ceil() + 1.0);
+        self
+    }
 }
 
 /// What the pointer is doing to the list.

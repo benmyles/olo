@@ -281,9 +281,14 @@ Each note: what to do, then why (what happened), then how to apply it.
   landed without a picture.
 - **The commit hook's layout lint runs over the working tree**, not
   what's staged: committing one thing while another's panel is half
-  done fails on that panel (a new Preferences panel needs the settings
-  index made again first: `OLO_WRITE_SETTINGS=1 cargo test -p
-  olo-preferences --features olo-kit/lint ui_lint_settings_index`).
+  done fails on that panel (a new Preferences panel, a new section of a
+  pane or a control added to one needs the settings index made again
+  first: `OLO_WRITE_SETTINGS=1 tools/hooks/ui-lint`, which writes
+  `crates/xdg/src/settings.rs`). In a bundle's gate run the hook's lint
+  itself (`tools/hooks/ui-lint`, some 3½ minutes), not two of its tests
+  by name: with `ui_lint_every_panel` and `ui_lint_rex_host` alone, the
+  index's test was first run by the commit, which it stopped
+  (2026-12-02, the pane's Ports, Remote Access and Diagnostics).
 - **Icons are drawings; the tools that look at them need `svgicon`
   built** (`cargo build --release -p olo-xdg --example svgicon`:
   `icontrace.py review` and `compare` render with it, and show a blank
@@ -963,6 +968,27 @@ with that run's line numbers: after a run of edits it named two errors
 at lines that no longer held that code, twice over. Where its lines
 don't match the file, it is stale: `jato check -p PKG` is the answer
 that counts, once, when the editing is done.
+
+**Since Jato 0.20.14 (2026-12-02) it asks the compiler itself when the
+analyzer is slow** ("Jato waited five seconds for analyzer diagnostics.
+Checking the remaining files with rustc."): about a minute for
+`apps/rex` or `apps/preferences` here, and that answer is rustc's. Met
+the same day:
+
+- **Write no Rust file of the workspace while one runs**: it ends
+  "FILE changed on disk during diagnostics. Run `jato diag` again", for
+  a file of another package than the ones asked about too, and the
+  minute is lost. Docs and the tools' scripts can be written meanwhile.
+- A run that spans the install of a new Jato ends "writing LSP frame to
+  jato rust-analyzer daemon: Broken pipe" (the daemon was restarted
+  under it): run it again.
+- "Diagnostics incomplete for FILE: the analyzer returned no findings
+  and rustc could not confirm coverage of this source view" beside
+  errors in another file of the crate is not a finding: the crate
+  stopped compiling at those errors. Fix them and run again.
+- `--errors-only` says "0 warnings" whatever there is: what a removal
+  left unused (an import, a constant, a helper) shows in the bundle's
+  one `jato clippy`.
 
 ### `libc` lacks a syscall's number on one target, and a build that is allowed to fail says so only in a warning (2026-12-01)
 
@@ -4595,11 +4621,33 @@ their host's"):
   saw only the windows Rex shows at its start; it opens Hosts and
   Ports now (`OLO_REX_DEMO_OPEN`). `grep -rn "the old words"` over
   `apps/` says where a label is used and what is sized from it.
-- **A picture of Rex's Hosts and Ports holds the account's name** (the
-  far host's address, `USER@…`): paint the cell over before it goes to
-  a reviewer (the rig's script finds the label's node by its text and
-  fills it with the ground beside it), or use the demo
-  (`OLO_REX_DEMO=1 OLO_REX_DEMO_HOSTS=states`, made-up hosts).
+- **A picture of Rex's hosts holds the account's name** (the far
+  host's address, `USER@…`; Hosts and Ports was a window of the app's
+  until 2026-12-02 and is its pane's Hosts and Ports in Preferences):
+  paint it over before it goes to a reviewer (the rig's script finds
+  the label's node by its text and fills it with the ground beside it),
+  or use made-up hosts: the demo app with Preferences beside it in one
+  test desktop (`OLO_REX_DEMO=1 OLO_REX_DEMO_HOSTS=states`; the pane
+  reads it over the session's own socket), or the pane alone
+  (`OLO_PREFS_DEMO_REX=1`, and `away`, `signin`, `paired`, `problem`).
+- **A test desktop has a manage socket of its own**
+  (`OLO_REX_MANAGE_SOCK`, in every `tsession`'s own environment and in
+  what it runs): the runtime folder is the account's, shared with the
+  person's desktop, so without it a test's Preferences would have asked
+  the person's own Olo Rex Client to disconnect a host, and a test's
+  Rex would have taken the socket that one serves its pane by. A
+  program started outside `tsession` (a rig's own `env`) needs the
+  variable too.
+- **A script finds a window by its `app_id`, not its title**
+  (`list_windows`: `olo.preferences`, `olo.rex`): the title is in the
+  person's language ("Olo Rex Client-Einstellungen"), and a picture
+  script that looked for the English one said "no window" for every
+  German page. And a window opened after it covers it: an app started
+  beside its pane opens over the pane, so a click meant for the pane
+  lands in the app. Ask for the pane again (`olo-preferences rex --tab
+  Ports`: the running one comes in front) before clicking in it. Its
+  widgets are read by its own pid (`olo-menus-PID.sock`; the slow-link
+  rig's `nodes(pid=…)`): the pane is another program than the app.
 - **`&app().hub.clone()` in a call's arguments holds Rex's app lock
   for the whole call**: what the call reaches must not ask for
   `app()` again (it isn't re-entrant: the window stops for good, and

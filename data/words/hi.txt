@@ -17360,3 +17360,120 @@ other: इस विंडो में “{}” और {n} अन्य प्�
 
 ⌘ Command (the Super key)
 ⌘ Command (Super कुंजी)
+
+Olo Rex Client isn’t running
+Olo Rex Client चल नहीं रहा है
+
+Open Olo Rex Client
+Olo Rex Client खोलें
+
+It holds the connections to your hosts. Open it to see the ports forwarded here, and to forward one.
+यह आपके होस्ट के कनेक्शन संभालता है। यहाँ फ़ॉरवर्ड किए गए पोर्ट देखने और कोई पोर्ट फ़ॉरवर्ड करने के लिए इसे खोलें।
+
+It runs this computer’s Rex server. Open it to let your other devices reach these sessions.
+यह इस कंप्यूटर का Rex सर्वर चलाता है। अपने दूसरे डिवाइस को इन सत्रों तक पहुँचने देने के लिए इसे खोलें।
+
+Open it to see what it and this computer’s Rex server are.
+यह और इस कंप्यूटर का Rex सर्वर क्या हैं, यह देखने के लिए इसे खोलें।
+
+Olo Rex Client connects to a host once it has an address.
+पता मिलते ही Olo Rex Client होस्ट से जुड़ जाता है।
+
+It holds the connections to your hosts. Open it to connect to them.
+यह आपके होस्ट के कनेक्शन संभालता है। उनसे जुड़ने के लिए इसे खोलें।
+
+Rex Server…
+Rex सर्वर…
+
+Move…
+स्थानांतरित करें…
+
+Made by
+किसने बनाया
+
+Keep when Olo Rex Client restarts
+Olo Rex Client के फिर शुरू होने पर रखें
+
+Choose a port to open it, or a forward to stop or keep it.
+किसी पोर्ट को खोलने के लिए उसे चुनें, या किसी फ़ॉरवर्ड को रोकने या रखने के लिए उसे चुनें।
+
+Forward a Port
+पोर्ट फ़ॉरवर्ड करें
+
+No host with a session
+सत्र वाला कोई होस्ट नहीं
+
+Olo Rex Client picks a free port on this computer. A forward that is kept is set up again whenever its host reconnects.
+Olo Rex Client इस कंप्यूटर पर एक खाली पोर्ट चुनता है। रखा गया फ़ॉरवर्ड, उसके होस्ट के हर बार फिर जुड़ने पर दोबारा सेट हो जाता है।
+
+A port is forwarded from a host other than this computer, through a session there: connect to one and open a session first.
+पोर्ट इस कंप्यूटर के अलावा किसी होस्ट से, वहाँ के सत्र के ज़रिए फ़ॉरवर्ड होता है: पहले किसी होस्ट से जुड़ें और सत्र खोलें।
+
+Pair a Device
+डिवाइस पेयर करें
+
+Sign In to Tailscale
+Tailscale में लॉगिन करें
+
+Turn on remote access, then scan the code with Rex on your phone.
+दूरस्थ पहुँच चालू करें, फिर अपने फ़ोन पर Rex से कोड स्कैन करें।
+
+Open the sign-in page on this computer, or scan the code with your phone. After you sign in, this page shows the pairing code.
+इस कंप्यूटर पर लॉगिन पेज खोलें, या अपने फ़ोन से कोड स्कैन करें। लॉगिन के बाद यह पेज पेयरिंग कोड दिखाता है।
+
+Scan the code with Rex on your phone, or use this address in Rex on another computer:
+अपने फ़ोन पर Rex से कोड स्कैन करें, या किसी दूसरे कंप्यूटर पर Rex में यह पता इस्तेमाल करें:
+
+Olo Rex Client and Its Server
+Olo Rex Client और उसका सर्वर
+
+Remote Access
+दूरस्थ पहुँच
+
+Diagnostics
+निदान
+
+No host “{}”
+“{}” नाम का कोई होस्ट नहीं
+
+Couldn’t forward the port
+पोर्ट फ़ॉरवर्ड नहीं हो सका
+
+A port is a number from 1 to 65535.
+पोर्ट 1 से 65535 तक की एक संख्या होती है।
+
+That host has no session to forward through. Connect to it and open a session first.
+उस होस्ट पर फ़ॉरवर्ड करने के लिए कोई सत्र नहीं है। पहले उससे जुड़ें और सत्र खोलें।
+
+Couldn’t open that
+उसे खोला नहीं जा सका
+
+Olo Rex Client has no such window for this host.
+Olo Rex Client में इस होस्ट के लिए ऐसी कोई विंडो नहीं है।
+
+Your key agent is asking you about this sign-in.
+आपका कुंजी एजेंट इस लॉगिन की पुष्टि पूछ रहा है।
+
+Process:
+प्रोसेस:
+
+Instance:
+इंस्टेंस:
+
+Sessions:
+सत्र:
+
+Hosts:
+होस्ट:
+
+Listeners:
+लिसनर:
+
+SSH agent:
+SSH एजेंट:
+
+VT engine:
+VT इंजन:
+
+Kitty images:
+Kitty चित्र:

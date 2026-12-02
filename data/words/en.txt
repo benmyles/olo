@@ -156,6 +156,8 @@ A palm, ignored ({} so far)
 A pane
 A path: /…, ~/… or a name here
 A picture of your own
+A port is a number from 1 to 65535.
+A port is forwarded from a host other than this computer, through a session there: connect to one and open a session first.
 A process needs at least one core.
 A red dot beside a window’s or a tab’s name says something there is unread.
 A red dot beside a window’s or a tab’s name says something there is unread. It goes the moment you look.
@@ -805,6 +807,7 @@ Choose a chat from the list to start messaging.
 Choose a host to connect it, disconnect it or manage it.
 Choose a key that root accepts there. If none works, add your public key to /root/.ssh/authorized_keys on that machine, then try again.
 Choose a network to join it.
+Choose a port to open it, or a forward to stop or keep it.
 Choose a setting, then play the original or its sound: switching goes on from the same place.
 Choose a to-do to see its details.
 Choose a widget to change it, or add one.
@@ -1056,6 +1059,7 @@ Couldn’t delete it in 1Password. {}
 Couldn’t delete this vault from 1Password. {}
 Couldn’t download {}
 Couldn’t fetch the file “{}”. {}
+Couldn’t forward the port
 Couldn’t get a sign-in link: {}.
 Couldn’t install
 Couldn’t keep the approval: {}
@@ -1066,6 +1070,7 @@ Couldn’t look at {}
 Couldn’t look at {} again
 Couldn’t make the key: {}
 Couldn’t make this vault in 1Password, so its items weren’t sent either. {}
+Couldn’t open that
 Couldn’t open the file.
 Couldn’t open the sign-in page: {}.
 Couldn’t open this item: {}
@@ -1223,6 +1228,7 @@ Dew point
 Dew point spread
 Dew point spread {}
 Dew point {}
+Diagnostics
 Diagnostics…
 Dictation and the voice assistant.
 Diff
@@ -1654,6 +1660,7 @@ Formats
 Format…
 Forward
 Forward Port
+Forward a Port
 Forwarded
 Forwarded from {}
 Forward…
@@ -1838,6 +1845,7 @@ Host “{}”
 Hosts
 Hosts and Ports
 Hosts and Ports…
+Hosts:
 Hotspot
 Hours:
 How cloudy will it be today?
@@ -1958,6 +1966,7 @@ Installing {}: {} ({}%)…
 Installing {}…
 Installing…
 Install…
+Instance:
 Integrated GPU (VA-API)
 Integrations
 Intel
@@ -1986,11 +1995,14 @@ It goes on once there’s one. {}. {}.
 It has no Rex sessions.
 It has no [repository] in it.
 It has the active window: never lowered while it does.
+It holds the connections to your hosts. Open it to connect to them.
+It holds the connections to your hosts. Open it to see the ports forwarded here, and to forward one.
 It isn't a WireGuard configuration: {}.
 It lasts until it's turned off, the link goes away or the computer restarts. Changing it asks for an administrator's password once while this window is open.
 It learned from {} of your touches, but app_server didn't keep it: it's likely older than this Preferences. Upgrade Olo (the new build in Deskbar's tray), then train again.
 It needs at least three palms and three fingers among the touches it learns from. Train again and do each exercise as its film shows.
 It plays at a quarter of full volume, whatever yours is set to, and not while the sound is muted.
+It runs this computer’s Rex server. Open it to let your other devices reach these sessions.
 It starts when {} starts.
 It stopped before it was done.
 It takes only what nothing else wants, the processor’s time and the disk’s: never in your way, though slower while you work.
@@ -2087,6 +2099,7 @@ Keep the new resolution of {}?
 Keep typing…
 Keep until tapped
 Keep up to:
+Keep when Olo Rex Client restarts
 Keep windows' graphics memory out of swap
 Keeping it in Passwords…
 Keeping the key in Passwords (unlock it if it asks)…
@@ -2126,6 +2139,7 @@ Kilometres
 Kilometres an Hour
 Kind
 Kind:
+Kitty images:
 Knots
 Knows
 Kotlin
@@ -2221,6 +2235,7 @@ Linux’s usual way (cubic) sends until the queues along the path fill, which ad
 List
 List View
 List:
+Listeners:
 Listening
 Lists
 Live
@@ -2296,6 +2311,7 @@ MTU:
 MacBook
 Machine:
 Made a new {} key.
+Made by
 Made here now, and in 1Password ({}) at the next sync, once you’ve reviewed it.
 Made room for newer ones
 Made the vault “{}”.
@@ -2492,6 +2508,7 @@ Moved to {}
 Moved to {}, whose Token Pool keeps this sign-in now. To use the account on {} too, choose Sign In Again.
 Moved to {}, whose Token Pool keeps this sign-in now. To use the account on {} too, sign in to {} there again, then choose Sign In Again.
 Moved “{}” to the Archive.
+Move…
 Moving Rex over
 Moving {} to the Trash
 Moving {} to the Trash…
@@ -2653,6 +2670,8 @@ No environment.
 No event from a year back to two years on has “{}” in its title, its place or its notes.
 No folders on {} are kept in step here. An agent there keeps one with:
 No git there
+No host with a session
+No host “{}”
 No key yet.
 No keyboards are plugged in.
 No limit
@@ -2871,9 +2890,14 @@ Olo Rex Client
 Olo Rex Client Preferences…
 Olo Rex Client Settings…
 Olo Rex Client adds these entries to {} as {}:
+Olo Rex Client and Its Server
 Olo Rex Client changes {} as {}:
+Olo Rex Client connects to a host once it has an address.
+Olo Rex Client has no such window for this host.
+Olo Rex Client isn’t running
 Olo Rex Client knows no host reached over SSH. Add one in Olo Rex Client, or in Preferences ▸ Olo Rex Client.
 Olo Rex Client needs an address to connect.
+Olo Rex Client picks a free port on this computer. A forward that is kept is set up again whenever its host reconnects.
 Olo Rex Client picks a free port on this computer; the Ports list shows it.
 Olo Rex Client removes these as {}:
 Olo Rex Client runs this as {}:
@@ -2986,6 +3010,7 @@ Open Log File…
 Open Notifications
 Open Olo Doctor
 Open Olo Doctor…
+Open Olo Rex Client
 Open Olo Rex Client Preferences
 Open Parent
 Open Phone
@@ -3009,9 +3034,11 @@ Open in New Window
 Open in Olo Rex Client
 Open in Terminal
 Open in Tracker
+Open it to see what it and this computer’s Rex server are.
 Open kache's Log
 Open links on this computer
 Open my.telegram.org
+Open the sign-in page on this computer, or scan the code with your phone. After you sign in, this page shows the pairing code.
 Open the website
 Open with {}
 Open {} to see it.
@@ -3059,6 +3086,7 @@ Page View
 Page faults
 Page {} of {}
 Pair
+Pair a Device
 Pair a Receiver…
 Paired
 Paired with this computer; not yet sharing its messages
@@ -3263,6 +3291,7 @@ Problems
 Process
 Process {} has quit
 Process {} · {}
+Process:
 Processed
 Processed: the setting chosen below
 Processes
@@ -3419,6 +3448,7 @@ Reminder:
 Reminds you of your events.
 Reminds you of your to-dos.
 Remote
+Remote Access
 Remote Access…
 Removable Disks
 Remove
@@ -3543,6 +3573,7 @@ Rewriting index.db…
 Rex
 Rex Server
 Rex Server on {}
+Rex Server…
 Rex and Olo on this host.
 Rex and Olo there:
 Rex isn’t installed
@@ -3598,6 +3629,7 @@ SSE
 SSH Agent
 SSH Authentication
 SSH Key
+SSH agent:
 SSH allows ten sessions on a connection by default; each pane uses one.
 SSH keys
 SSH keys offered: {}.
@@ -3636,6 +3668,7 @@ Scan Home
 Scan Volume
 Scan a Folder
 Scan a Folder…
+Scan the code with Rex on your phone, or use this address in Rex on another computer:
 Scanning…
 Scanning… {}, {}
 Schedule
@@ -3733,6 +3766,7 @@ Sessions on {}
 Sessions on {} may:
 Sessions there keep running.
 Sessions used in
+Sessions:
 Set
 Set Background
 Set Rex up there if it needs it
@@ -3852,6 +3886,7 @@ Sign In
 Sign In Again
 Sign In Again in Terminal…
 Sign In Again…
+Sign In to Tailscale
 Sign In to Tailscale…
 Sign In to {} Separately…
 Sign In with Google
@@ -4149,6 +4184,7 @@ Text messages to “{}”
 Text tool
 Text:
 That file isn’t a key Passwords can import: {}
+That host has no session to forward through. Connect to it and open a session first.
 That isn't a telephone number or an address.
 That isn't a value.
 That isn't one of the repository's worktrees.
@@ -4593,6 +4629,7 @@ Turn off screen
 Turn on Auto Approve for “{}”?\n\nAnother program asked for it, not you. When the coding agent in this pane asks to go on (“Do you want to proceed?”), Olo Rex Client will answer Yes after {} seconds, unless you type in the pane or press Stop.
 Turn on Auto Approve for “{}”?\n\nAnother program asked for it, not you. When the coding agent in this tab asks to go on (“Do you want to proceed?”), Terminal will answer Yes after {} seconds, unless you type in the tab or press Stop.
 Turn on for a laptop usually plugged in.
+Turn on remote access, then scan the code with Rex on your phone.
 Turn the display off after:
 Turn the tile's split
 Turn the touchpad off while a mouse is plugged in
@@ -4747,6 +4784,7 @@ Using the most
 Using too much memory
 Usual round trip
 VPN
+VT engine:
 Validate Fully…
 Validate fully? Every byte {}{} is read back from {} and checked, as a restore would: it can take a while, at the download limit. The usual Validate compares checksums and reads only a sample back.
 Validated
@@ -5013,6 +5051,7 @@ Your home folder is backed up every hour, leaving out what can be downloaded or 
 Your home moves from {} to {}: the paths your agents and tools keep are made the new home’s.
 Your home, your agents’ settings, sign-ins and Rex sessions go straight from {} to the host you choose, not through this computer.
 Your home, your agents’ settings, sign-ins and Rex sessions go straight from {} to the host you choose, not through this computer. Afterwards {} is stopped; its files stay where they are.
+Your key agent is asking you about this sign-in.
 Your messages, your contacts and the one-time codes texted to you, on this computer: over Bluetooth, with nothing between and nothing else to install.
 Your name and address on commits made there, as on this computer.
 Your notes, files and forwarded messages

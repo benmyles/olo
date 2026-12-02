@@ -209,8 +209,9 @@ class Rig:
             if got: return got
             time.sleep(every)
         return None
-    def nodes(self, window=None):
-        """Every node of the app's windows (or of the one whose title begins `window`), flat."""
+    def nodes(self, window=None, pid=None):
+        """Every node of the app's windows (or of the one whose title begins `window`), flat. `pid`: of
+        another program's windows instead (Preferences, where the app's hosts and ports are looked after)."""
         def walk(v, out):
             if isinstance(v, dict):
                 if "role" in v: out.append(v)
@@ -218,7 +219,7 @@ class Rig:
             elif isinstance(v, list):
                 for x in v: walk(x, out)
             return out
-        t = self.tree()
+        t = self.tree(pid)
         roots = t if isinstance(t, list) else [t]
         out = []
         for root in roots:
@@ -261,10 +262,10 @@ class Rig:
             return {"error": str(e)}
         finally:
             s.close()
-    def tree(self):
+    def tree(self, pid=None):
         s = socket.socket(socket.AF_UNIX); s.settimeout(4)
         try:
-            s.connect(f"/run/user/{os.getuid()}/olo-menus-{self.win['pid']}.sock"); s.sendall(b'{"tree":true}\n')
+            s.connect(f"/run/user/{os.getuid()}/olo-menus-{pid or self.win['pid']}.sock"); s.sendall(b'{"tree":true}\n')
             return json.loads(s.makefile().readline() or "[]")
         except (OSError, ValueError):
             return None

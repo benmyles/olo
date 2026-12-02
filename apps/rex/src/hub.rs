@@ -3348,7 +3348,7 @@ impl HubState {
     pub fn host_stands(&self, host_key: &str) -> Option<HostStands> {
         let host = self.hosts.get(host_key)?;
         let address = match crate::setup::address(&host.endpoint_raw) {
-            // (As Hosts and Ports writes it: its port too, where it
+            // (As the pane's Hosts writes it: its port too, where it
             // isn't SSH's own.)
             crate::setup::Address::Ssh(target) => {
                 let port = target.port.filter(|port| *port != 22).map(|port| format!(":{port}")).unwrap_or_default();
@@ -4676,7 +4676,7 @@ pub(crate) fn minder_and_its_agents(entries: &[crate::subagents::NativeSubagent]
 
 impl RexHub {
     #[cfg(test)]
-    fn test_offline(notify: impl Fn(HubNotice) + Send + Sync + 'static) -> Arc<Self> {
+    pub(crate) fn test_offline(notify: impl Fn(HubNotice) + Send + Sync + 'static) -> Arc<Self> {
         let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("test runtime");
         let state = Arc::new(Mutex::new(HubState::test_empty()));
         let notify: Arc<dyn Fn(HubNotice) + Send + Sync> = Arc::new(notify);
@@ -5293,7 +5293,7 @@ impl RexHub {
             local.endpoint_raw = "unix:///run/user/1000/rex/server.sock".to_owned();
             local.conn_state = HostConnState::Connected;
             // (How reaching the demo's server from elsewhere stands, for the
-            // Remote Access window's pictures: off, to be signed in, or on.)
+            // pictures of Remote Access: off, to be signed in, or on.)
             let state = |state: &str| olo_rex_client::TailscaleStatus { state: state.into(), ..Default::default() };
             local.tailscale = Some(match std::env::var("OLO_REX_DEMO_TAILSCALE").ok().as_deref() {
                 Some("sign-in") => olo_rex_client::TailscaleStatus { auth_url: Some("https://login.example/a/1f2e3d4c5b6a".into()), ..state("needs_login") },
@@ -5972,8 +5972,16 @@ impl RexHub {
         if !changes.any {
             return;
         }
-        for id in changes.removed.iter().chain(changes.moved.iter().map(|h| &h.id)) {
-            self.remove_host_as(id, false, false);
+        // (Removed in Preferences, the one place a host is removed since
+        // the app's own Hosts window went there: the Rex server's record
+        // of it goes too, as it did by that window's Remove, or `rex
+        // hosts` would go on naming it. One whose address changed is
+        // taken up again just below.)
+        for id in &changes.removed {
+            self.remove_host_as(id, true, false);
+        }
+        for host in &changes.moved {
+            self.remove_host_as(&host.id, false, false);
         }
         for host in changes.added.iter().chain(&changes.moved) {
             self.add_host_as(host.id.clone(), host.label.clone(), host.endpoint.clone(), false, false, host.auto_connect);
@@ -6107,8 +6115,6 @@ impl RexHub {
         }
     }
 
-    /// A host the person removes in Rex itself: let go of here, in the
-    /// desktop's settings and in the server's own list.
     /// Start Rex's local Agent Screens Unix socket server and desktop screen
     /// owner watch on the background runtime once `ui::init_app` has installed
     /// `HUB` (Findings 24 & 35: never blocks GUI startup, and `OpenHost` can
@@ -6158,12 +6164,8 @@ impl RexHub {
         self.rt.handle().clone()
     }
 
-    pub fn remove_host(&self, host_key: &str) {
-        self.remove_host_as(host_key, true, true);
-    }
-
-    /// Lets go of a host that is connected, or on its way (Hosts and
-    /// Ports' Disconnect, where Connect is for one that isn't): its
+    /// Lets go of a host that is connected, or on its way (the pane's
+    /// Hosts' Disconnect, where Connect is for one that isn't): its
     /// connection to the server closed, with the SSH connection under
     /// it and what went with that (the link over UDP, the forwarded
     /// keys), its panes gone from the windows and its forwards waiting.

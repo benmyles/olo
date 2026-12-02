@@ -30,7 +30,8 @@ use olo_rex_client::manage::{Action, LogRange, Server, Service};
 use crate::panels::{self, Light};
 use crate::server::{Managed, Page, Stage};
 
-/// The window's width: Hosts and Ports', which it is opened from.
+/// The window's width (that of Hosts and Ports, when that was a window
+/// of the app's and this one was opened from it).
 pub const SERVER_WIDTH: f32 = 580.0;
 
 /// How many lines of the log show at once.

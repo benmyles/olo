@@ -17238,3 +17238,120 @@ other: このウィンドウで「{}」とほか{n}個のプログラムが実�
 
 ⌘ Command (the Super key)
 ⌘ Command（Superキー）
+
+Olo Rex Client isn’t running
+Olo Rex Clientは起動していません
+
+Open Olo Rex Client
+Olo Rex Clientを開く
+
+It holds the connections to your hosts. Open it to see the ports forwarded here, and to forward one.
+ホストへの接続を保持するアプリです。開くと、ここに転送されたポートの確認やポートの転送ができます。
+
+It runs this computer’s Rex server. Open it to let your other devices reach these sessions.
+このコンピューターのRexサーバーを動かすアプリです。開くと、他のデバイスからこれらのセッションに接続できるようにできます。
+
+Open it to see what it and this computer’s Rex server are.
+開くと、アプリとこのコンピューターのRexサーバーの情報を確認できます。
+
+Olo Rex Client connects to a host once it has an address.
+Olo Rex Clientは、アドレスが設定されるとホストに接続します。
+
+It holds the connections to your hosts. Open it to connect to them.
+ホストへの接続を保持するアプリです。開くとホストに接続できます。
+
+Rex Server…
+Rexサーバー…
+
+Move…
+移動…
+
+Made by
+作成元
+
+Keep when Olo Rex Client restarts
+Olo Rex Clientの再起動後も保持する
+
+Choose a port to open it, or a forward to stop or keep it.
+ポートを選ぶと開けます。転送を選ぶと停止や保持ができます。
+
+Forward a Port
+ポートを転送
+
+No host with a session
+セッションのあるホストがありません
+
+Olo Rex Client picks a free port on this computer. A forward that is kept is set up again whenever its host reconnects.
+Olo Rex Clientがこのコンピューターの空きポートを選びます。保持した転送は、ホストが再接続するたびに再設定されます。
+
+A port is forwarded from a host other than this computer, through a session there: connect to one and open a session first.
+ポートは、このコンピューター以外のホストから、そのホストのセッションを通して転送されます。まずホストに接続してセッションを開いてください。
+
+Pair a Device
+デバイスをペアリング
+
+Sign In to Tailscale
+Tailscaleにサインイン
+
+Turn on remote access, then scan the code with Rex on your phone.
+リモートアクセスをオンにしてから、スマートフォンのRexでコードを読み取ってください。
+
+Open the sign-in page on this computer, or scan the code with your phone. After you sign in, this page shows the pairing code.
+このコンピューターでサインインページを開くか、スマートフォンでコードを読み取ってください。サインインすると、このページにペアリングコードが表示されます。
+
+Scan the code with Rex on your phone, or use this address in Rex on another computer:
+スマートフォンのRexでコードを読み取るか、別のコンピューターのRexで次のアドレスを使ってください：
+
+Olo Rex Client and Its Server
+Olo Rex Clientとそのサーバー
+
+Remote Access
+リモートアクセス
+
+Diagnostics
+診断
+
+No host “{}”
+ホスト「{}」はありません
+
+Couldn’t forward the port
+ポートを転送できませんでした
+
+A port is a number from 1 to 65535.
+ポートは1から65535までの数字です。
+
+That host has no session to forward through. Connect to it and open a session first.
+そのホストには転送に使えるセッションがありません。まず接続してセッションを開いてください。
+
+Couldn’t open that
+開けませんでした
+
+Olo Rex Client has no such window for this host.
+Olo Rex Clientには、このホスト用のそのウインドウはありません。
+
+Your key agent is asking you about this sign-in.
+鍵エージェントがこのサインインの確認を求めています。
+
+Process:
+プロセス:
+
+Instance:
+インスタンス:
+
+Sessions:
+セッション:
+
+Hosts:
+ホスト:
+
+Listeners:
+リスナー:
+
+SSH agent:
+SSHエージェント:
+
+VT engine:
+VTエンジン:
+
+Kitty images:
+Kitty画像:

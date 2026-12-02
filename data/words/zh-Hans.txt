@@ -17238,3 +17238,120 @@ other: “{}”和另外 {n} 个程序仍在此窗口中运行。仍要关闭吗
 
 ⌘ Command (the Super key)
 ⌘ Command（Super 键）
+
+Olo Rex Client isn’t running
+Olo Rex Client 未运行
+
+Open Olo Rex Client
+打开 Olo Rex Client
+
+It holds the connections to your hosts. Open it to see the ports forwarded here, and to forward one.
+它保持与各主机的连接。打开它可查看转发到本机的端口，也可转发端口。
+
+It runs this computer’s Rex server. Open it to let your other devices reach these sessions.
+它运行本机的 Rex 服务器。打开它可让您的其他设备访问这些会话。
+
+Open it to see what it and this computer’s Rex server are.
+打开它可查看它和本机 Rex 服务器的信息。
+
+Olo Rex Client connects to a host once it has an address.
+主机有了地址后，Olo Rex Client 就会连接它。
+
+It holds the connections to your hosts. Open it to connect to them.
+它保持与各主机的连接。打开它即可连接主机。
+
+Rex Server…
+Rex 服务器…
+
+Move…
+迁移…
+
+Made by
+创建者
+
+Keep when Olo Rex Client restarts
+Olo Rex Client 重新启动后保留
+
+Choose a port to open it, or a forward to stop or keep it.
+选择一个端口以打开它，或选择一项转发以停止或保留它。
+
+Forward a Port
+转发端口
+
+No host with a session
+没有带会话的主机
+
+Olo Rex Client picks a free port on this computer. A forward that is kept is set up again whenever its host reconnects.
+Olo Rex Client 会在本机上选取一个空闲端口。保留的转发会在其主机每次重新连接时重新建立。
+
+A port is forwarded from a host other than this computer, through a session there: connect to one and open a session first.
+端口从本机以外的主机转发，并经由该主机上的会话：请先连接一台主机并打开会话。
+
+Pair a Device
+配对设备
+
+Sign In to Tailscale
+登录 Tailscale
+
+Turn on remote access, then scan the code with Rex on your phone.
+打开远程访问，然后用手机上的 Rex 扫描二维码。
+
+Open the sign-in page on this computer, or scan the code with your phone. After you sign in, this page shows the pairing code.
+在本机上打开登录页面，或用手机扫描二维码。登录后，此页面会显示配对码。
+
+Scan the code with Rex on your phone, or use this address in Rex on another computer:
+用手机上的 Rex 扫描二维码，或在另一台电脑的 Rex 中使用此地址：
+
+Olo Rex Client and Its Server
+Olo Rex Client 及其服务器
+
+Remote Access
+远程访问
+
+Diagnostics
+诊断
+
+No host “{}”
+没有主机“{}”
+
+Couldn’t forward the port
+无法转发端口
+
+A port is a number from 1 to 65535.
+端口是 1 到 65535 之间的数字。
+
+That host has no session to forward through. Connect to it and open a session first.
+该主机没有可用于转发的会话。请先连接它并打开会话。
+
+Couldn’t open that
+无法打开
+
+Olo Rex Client has no such window for this host.
+Olo Rex Client 没有适用于此主机的这种窗口。
+
+Your key agent is asking you about this sign-in.
+密钥代理正在向您确认此次登录。
+
+Process:
+进程：
+
+Instance:
+实例：
+
+Sessions:
+会话：
+
+Hosts:
+主机：
+
+Listeners:
+监听地址：
+
+SSH agent:
+SSH 代理：
+
+VT engine:
+VT 引擎：
+
+Kitty images:
+Kitty 图像：

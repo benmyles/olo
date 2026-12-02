@@ -17360,3 +17360,120 @@ Entre em “{}” para poder navegar. Clique para abrir a página de login da re
 
 ⌘ Command (the Super key)
 ⌘ Command (tecla Super)
+
+Olo Rex Client isn’t running
+O Olo Rex Client não está em execução
+
+Open Olo Rex Client
+Abrir o Olo Rex Client
+
+It holds the connections to your hosts. Open it to see the ports forwarded here, and to forward one.
+Ele mantém as conexões com seus hosts. Abra-o para ver as portas encaminhadas para cá e para encaminhar uma.
+
+It runs this computer’s Rex server. Open it to let your other devices reach these sessions.
+Ele executa o servidor Rex deste computador. Abra-o para permitir que seus outros dispositivos acessem estas sessões.
+
+Open it to see what it and this computer’s Rex server are.
+Abra-o para ver o que são o app e o servidor Rex deste computador.
+
+Olo Rex Client connects to a host once it has an address.
+O Olo Rex Client se conecta a um host assim que ele tem um endereço.
+
+It holds the connections to your hosts. Open it to connect to them.
+Ele mantém as conexões com seus hosts. Abra-o para se conectar a eles.
+
+Rex Server…
+Servidor Rex…
+
+Move…
+Mover…
+
+Made by
+Criado por
+
+Keep when Olo Rex Client restarts
+Manter quando o Olo Rex Client reiniciar
+
+Choose a port to open it, or a forward to stop or keep it.
+Escolha uma porta para abri-la, ou um encaminhamento para pará-lo ou mantê-lo.
+
+Forward a Port
+Encaminhar uma porta
+
+No host with a session
+Nenhum host com uma sessão
+
+Olo Rex Client picks a free port on this computer. A forward that is kept is set up again whenever its host reconnects.
+O Olo Rex Client escolhe uma porta livre neste computador. Um encaminhamento mantido é refeito sempre que seu host se reconecta.
+
+A port is forwarded from a host other than this computer, through a session there: connect to one and open a session first.
+Uma porta é encaminhada de um host que não seja este computador, por uma sessão de lá: primeiro conecte-se a um host e abra uma sessão.
+
+Pair a Device
+Emparelhar um dispositivo
+
+Sign In to Tailscale
+Entrar no Tailscale
+
+Turn on remote access, then scan the code with Rex on your phone.
+Ative o acesso remoto e depois escaneie o código com o Rex no seu telefone.
+
+Open the sign-in page on this computer, or scan the code with your phone. After you sign in, this page shows the pairing code.
+Abra a página de login neste computador, ou escaneie o código com seu telefone. Depois de entrar, esta página mostra o código de emparelhamento.
+
+Scan the code with Rex on your phone, or use this address in Rex on another computer:
+Escaneie o código com o Rex no seu telefone, ou use este endereço no Rex em outro computador:
+
+Olo Rex Client and Its Server
+O Olo Rex Client e seu servidor
+
+Remote Access
+Acesso remoto
+
+Diagnostics
+Diagnóstico
+
+No host “{}”
+Nenhum host “{}”
+
+Couldn’t forward the port
+Não foi possível encaminhar a porta
+
+A port is a number from 1 to 65535.
+Uma porta é um número de 1 a 65535.
+
+That host has no session to forward through. Connect to it and open a session first.
+Esse host não tem uma sessão pela qual encaminhar. Primeiro conecte-se a ele e abra uma sessão.
+
+Couldn’t open that
+Não foi possível abrir isso
+
+Olo Rex Client has no such window for this host.
+O Olo Rex Client não tem uma janela assim para este host.
+
+Your key agent is asking you about this sign-in.
+Seu agente de chaves está pedindo confirmação para este acesso.
+
+Process:
+Processo:
+
+Instance:
+Instância:
+
+Sessions:
+Sessões:
+
+Hosts:
+Hosts:
+
+Listeners:
+Escutas:
+
+SSH agent:
+Agente SSH:
+
+VT engine:
+Mecanismo VT:
+
+Kitty images:
+Imagens Kitty:

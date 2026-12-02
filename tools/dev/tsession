@@ -142,7 +142,7 @@ def as_owner(cmd, *, child_env=None):
     if os.getuid() == 0 and OWNER.pw_uid != 0:
         if child_env is not None:
             cmd = ["/usr/bin/env", *(f"{k}={child_env[k]}" for k in GRAPHICS_ENV if k in child_env), *cmd]
-        cmd = ["sudo", "-u", OWNER.pw_name, "--preserve-env=WAYLAND_DISPLAY,OLO_SOCKET,XDG_RUNTIME_DIR,XDG_CONFIG_HOME,XDG_STATE_HOME,XDG_CACHE_HOME,RUST_LOG,OLO_THEME,OLO_DATA,OLO_SESSION,OLO_SESSION_PID,HOME,PATH,PULSE_SERVER,OLO_PAM_CONFDIR,OLO_PAM_SERVICE,OLO_PASSWORDS_KEYFILE,OLO_WLPROXY_DEBUG,OLO_UDISKS_BUS,DBUS_SESSION_BUS_ADDRESS"] + cmd
+        cmd = ["sudo", "-u", OWNER.pw_name, "--preserve-env=WAYLAND_DISPLAY,OLO_SOCKET,XDG_RUNTIME_DIR,XDG_CONFIG_HOME,XDG_STATE_HOME,XDG_CACHE_HOME,RUST_LOG,OLO_THEME,OLO_DATA,OLO_SESSION,OLO_SESSION_PID,HOME,PATH,PULSE_SERVER,OLO_PAM_CONFDIR,OLO_PAM_SERVICE,OLO_PASSWORDS_KEYFILE,OLO_WLPROXY_DEBUG,OLO_UDISKS_BUS,DBUS_SESSION_BUS_ADDRESS,OLO_REX_MANAGE_SOCK"] + cmd
     return cmd
 
 def sdir(name):
@@ -311,6 +311,12 @@ def start(name, args):
     # it "a browser is listening", 2026-11-19).
     os.makedirs(os.path.join(d, "phone"), exist_ok=True)
     env["OLO_PHONE_DIR"] = os.path.join(d, "phone")
+    # The same of the socket Olo Rex Client serves its pane in
+    # Preferences by (`OLO_REX_MANAGE_SOCK`): the session's own, for
+    # every program in it, however it is started. A test's Preferences
+    # never asks the person's own Olo Rex Client to disconnect a host,
+    # and a test's Rex never takes that one's socket.
+    env["OLO_REX_MANAGE_SOCK"] = os.path.join(d, "rex-manage.sock")
     env["DBUS_SESSION_BUS_ADDRESS"] = private_bus(d)
     env.pop("WAYLAND_DISPLAY", None)
     env.pop("OLO_SOCKET", None)
@@ -373,6 +379,7 @@ def start(name, args):
                  # under four agents hours into their work (2026-11-26).
                  "REX_SERVER_SOCKET": "unix://" + os.path.join(d, "no-rex-server.sock"),
                  "OLO_REX_AGENTS_DIR": os.path.join(d, "rex-agents"),
+                 "OLO_REX_MANAGE_SOCK": env["OLO_REX_MANAGE_SOCK"],
                  # Nor Token Pool's gateway and proxy, the computer's one
                  # pool (127.0.0.1:17891 and 17892; on a Rex host, its
                  # agents' requests go through them): port 0 is no port

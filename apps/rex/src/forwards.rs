@@ -134,7 +134,8 @@ impl Made {
             Made::Agent => "olo forward",
         }
     }
-    /// Short title-case label for the Hosts and Ports list's `Made by` column.
+    /// Short title-case label for the Ports list's `Made by` column (the
+    /// app's pane in Preferences).
     pub fn short(self) -> &'static str {
         match self {
             Made::Person => "You",

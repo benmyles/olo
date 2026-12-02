@@ -16,13 +16,21 @@
 //! - **Agents**: Keep It Going (its message, how long an agent is quiet
 //!   first, how many times; the app's Agents ▸ Settings… window, until
 //!   then).
-//! - **Hosts**: the hosts it knows, and what the sessions of each may
-//!   ask this computer to do; the local server always the first row.
+//! - **Hosts**: the hosts it knows, how the connection to each stands
+//!   (and Connect, Disconnect), and what the sessions of each may ask
+//!   this computer to do; the local server always the first row.
+//! - **Ports**, **Remote Access**, **Diagnostics**: what stands now, not
+//!   what is set: the ports forwarded here and listened on, this
+//!   computer's server reached from the person's other devices, and what
+//!   the app and its server are. The app says them and `rex_hosts` draws
+//!   them (`rex_live`); they were windows of the app's own until
+//!   2026-12-02 (Ben: "all the host management etc for olo rex client
+//!   should have moved under preferences too everything should be in
+//!   there").
 //!
-//! What isn't a setting stays the app's own, in its Hosts menu: a host's
-//! window (what of Olo's is on it), its account, its Rex server, the
-//! ports forwarded, remote access to this computer's server (which is
-//! the server's state, not a choice kept here).
+//! What is still the app's own, in windows opened from Hosts here and
+//! from the app's Hosts menu: a host's window (what of Olo's is on it),
+//! its account, its Rex server, and moving its sessions to another host.
 
 use std::{collections::HashSet, rc::Rc};
 
@@ -43,12 +51,24 @@ pub enum Page {
     Appearance,
     Agents,
     Hosts,
+    Ports,
+    Access,
+    Diagnostics,
+}
+
+impl Page {
+    /// Whether it shows settings (and so has Revert): not what stands
+    /// now, which the app says.
+    pub fn is_settings(self) -> bool {
+        !matches!(self, Page::Ports | Page::Access | Page::Diagnostics)
+    }
 }
 
 /// Every page of the pane, one size (nothing moves from one section to
-/// the next): Hosts' list beside the chosen one's name, address and what
-/// its sessions may do, the longest of those whole.
-pub const SIZE: (u32, u32) = (700, 548);
+/// the next): Hosts' list beside the chosen one's name, address, how its
+/// connection stands and what its sessions may do, the longest of those
+/// whole, over the buttons of what is still the app's own of it.
+pub const SIZE: (u32, u32) = (700, 602);
 /// The narrowest a page is laid out: Hosts' list over the chosen host's
 /// settings, on a screen with less room.
 pub const LEAST_WIDTH: f32 = 420.0;
@@ -103,6 +123,8 @@ pub fn reset(page: Page, settings: &mut Settings, from: &Settings, to_defaults: 
                 r.hosts.clone_from(&f.hosts);
             }
         }
+        // (What stands, not what is set: nothing to put back.)
+        Page::Ports | Page::Access | Page::Diagnostics => {}
     }
 }
 
@@ -156,11 +178,13 @@ pub struct State {
     editing: Option<String>,
     focus_name: bool,
     edited_addresses: HashSet<String>,
+    /// What the pages of what stands now keep (`rex_hosts`).
+    pub live: crate::rex_hosts::Kept,
 }
 
 impl Default for State {
     fn default() -> Self {
-        Self { list: ListModel::new(false), selected: Selection::Local, editing: None, focus_name: false, edited_addresses: HashSet::new() }
+        Self { list: ListModel::new(false), selected: Selection::Local, editing: None, focus_name: false, edited_addresses: HashSet::new(), live: Default::default() }
     }
 }
 
@@ -192,6 +216,14 @@ pub fn ui(ui: &mut Ui, page: Page, st: &mut State) {
         Page::Appearance => crate::term_look::ui(ui, olo_protocol::REX_TEXT_SIZE, &olo_protocol::REX_TEXT_SIZES, |s| &mut s.rex.look),
         Page::Agents => keep_going(ui),
         Page::Hosts => hosts(ui, st),
+        Page::Ports => crate::rex_hosts::ports(ui, st),
+        Page::Access => crate::rex_hosts::access(ui, st),
+        Page::Diagnostics => crate::rex_hosts::diagnostics(ui),
+    }
+    // (A page of settings alone asks nothing of the app: it says nothing
+    // more until a page that shows what it says is in sight again.)
+    if matches!(page, Page::General | Page::Appearance | Page::Agents) {
+        crate::rex_live::showing(&[]);
     }
 }
 
@@ -344,6 +376,9 @@ fn hosts(ui: &mut Ui, st: &mut State) {
     if changed_host {
         ui.clear_fields();
         st.editing = host.map(|h| h.id.clone());
+        // (What was said of something asked of the host before isn't
+        // this one's.)
+        crate::rex_live::forget(olo_rex_manage::Page::Hosts);
     }
 
     let wide = ui.width() >= SIDE_BY_SIDE;
@@ -355,7 +390,18 @@ fn hosts(ui: &mut Ui, st: &mut State) {
     let picker = ui.collect(|ui| host_picker(ui, st, host.is_some(), wide));
     let details = ui.collect(|ui| {
         fields(ui, host, st, changed_host);
+        crate::rex_hosts::connection(ui, st);
         grants(ui, &st.selected, host.map(|h| if h.label.is_empty() { h.endpoint.as_str() } else { h.label.as_str() }), host.map_or(rex.local, |h| h.grants));
+        // (Under everything of the host's, at the foot of its column,
+        // level with the list's Add and Remove: what of it is looked
+        // after in windows of the app's own. In a narrow window, where
+        // the list is over all this, they give way: with them the page
+        // was taller than the smallest screen has room for
+        // (`lint::ui_lint_rex_host`), and the app's Hosts menu has them.)
+        if wide {
+            ui.add(div().flex_1());
+            crate::rex_hosts::windows(ui, st);
+        }
     });
     let picker = div().flex().flex_col().gap(px(m::STACK)).children(picker);
     let details = div().flex().flex_col().gap(px(m::STACK)).children(details);
@@ -399,8 +445,15 @@ fn host_list(ui: &mut Ui, st: &State, wide: bool) {
     // (A host by its name alone: its address is in the field beside the
     // list, whole. In a second column here every address was cut short,
     // "ssh://dev@build.…", which read as broken: both design reviews.)
-    let rows: Rc<Vec<(SharedString, SharedString)>> = Rc::new(
-        std::iter::once((words::of_text("This computer"), "".into()))
+    // (Before each name, how its connection stands, as the app says it:
+    // the light of its row in the app's sidebar. Grey where the app has
+    // said nothing of it, and while no app runs: not connected.)
+    let lights = crate::rex_hosts::lights();
+    // (And the word for it, "Connected", which the row says to an agent:
+    // the light alone says it only to who sees it.)
+    let lit = |key: &str| lights.get(key).cloned().unwrap_or((olo_kit::widgets::Light::Off, String::new()));
+    let rows: Rc<Vec<(SharedString, (olo_kit::widgets::Light, String))>> = Rc::new(
+        std::iter::once((words::of_text("This computer"), lit("local")))
             .chain(hosts.iter().map(|h| {
                 let name = if !h.label.is_empty() {
                     h.label.clone().into()
@@ -409,14 +462,18 @@ fn host_list(ui: &mut Ui, st: &State, wide: bool) {
                 } else {
                     words::of_text("New host")
                 };
-                (name, h.endpoint.clone().into())
+                (name, lit(&h.id))
             }))
             .collect(),
     );
     let ids: Vec<_> = hosts.iter().map(|h| h.id.clone()).collect();
     let (cells, names) = (rows.clone(), rows.clone());
     let list = ColumnListView::new(ui.cx, "rex-hosts", &st.list, vec![Column::new("Name", if wide { LIST - 42.0 } else { 216.0 })], rows.len(), move |_: &PanelView, cell, g| {
-        cell.text(g, cells[cell.row].0.clone());
+        let (name, (light, stands)) = &cells[cell.row];
+        crate::rex_hosts::lit_cell(g, cell, *light, name);
+        if !stands.is_empty() {
+            cell.say(stands.clone());
+        }
     })
     .no_header()
     .type_select(move |_, i| names[i].0.clone())

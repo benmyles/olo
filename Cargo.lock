@@ -8465,6 +8465,7 @@ dependencies = [
  "olo-palm",
  "olo-protocol",
  "olo-release",
+ "olo-rex-manage",
  "olo-screensavers",
  "olo-sync",
  "olo-system",
@@ -8605,6 +8606,7 @@ dependencies = [
  "olo-protocol",
  "olo-rex-client",
  "olo-rex-link",
+ "olo-rex-manage",
  "olo-rex-sync",
  "olo-rex-vt",
  "olo-screen-pane",
@@ -8613,7 +8615,6 @@ dependencies = [
  "olo-theme",
  "olo-token-pool",
  "olo-xdg",
- "qrcode",
  "regex",
  "rustls",
  "serde",
@@ -8692,6 +8693,14 @@ dependencies = [
  "tokio-tungstenite",
  "tungstenite",
  "uuid",
+]
+
+[[package]]
+name = "olo-rex-manage"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

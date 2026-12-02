@@ -17360,3 +17360,120 @@ other: „{}“ und {n} weitere Programme laufen noch in diesem Fenster. Trotzde
 
 ⌘ Command (the Super key)
 ⌘ Befehl (Super-Taste)
+
+Olo Rex Client isn’t running
+Olo Rex Client läuft nicht
+
+Open Olo Rex Client
+Olo Rex Client öffnen
+
+It holds the connections to your hosts. Open it to see the ports forwarded here, and to forward one.
+Es hält die Verbindungen zu Ihren Hosts. Öffnen Sie es, um die hierher weitergeleiteten Ports zu sehen und einen weiterzuleiten.
+
+It runs this computer’s Rex server. Open it to let your other devices reach these sessions.
+Es betreibt den Rex-Server dieses Computers. Öffnen Sie es, damit Ihre anderen Geräte diese Sitzungen erreichen können.
+
+Open it to see what it and this computer’s Rex server are.
+Öffnen Sie es, um zu sehen, was es und der Rex-Server dieses Computers sind.
+
+Olo Rex Client connects to a host once it has an address.
+Olo Rex Client verbindet sich mit einem Host, sobald er eine Adresse hat.
+
+It holds the connections to your hosts. Open it to connect to them.
+Es hält die Verbindungen zu Ihren Hosts. Öffnen Sie es, um sich mit ihnen zu verbinden.
+
+Rex Server…
+Rex-Server …
+
+Move…
+Umziehen …
+
+Made by
+Erstellt von
+
+Keep when Olo Rex Client restarts
+Behalten, wenn Olo Rex Client neu startet
+
+Choose a port to open it, or a forward to stop or keep it.
+Wählen Sie einen Port, um ihn zu öffnen, oder eine Weiterleitung, um sie zu stoppen oder zu behalten.
+
+Forward a Port
+Port weiterleiten
+
+No host with a session
+Kein Host mit einer Sitzung
+
+Olo Rex Client picks a free port on this computer. A forward that is kept is set up again whenever its host reconnects.
+Olo Rex Client wählt einen freien Port auf diesem Computer. Eine behaltene Weiterleitung wird wieder eingerichtet, sobald sich ihr Host erneut verbindet.
+
+A port is forwarded from a host other than this computer, through a session there: connect to one and open a session first.
+Ein Port wird von einem anderen Host als diesem Computer weitergeleitet, über eine Sitzung dort: Verbinden Sie sich zuerst mit einem und öffnen Sie eine Sitzung.
+
+Pair a Device
+Gerät koppeln
+
+Sign In to Tailscale
+Bei Tailscale anmelden
+
+Turn on remote access, then scan the code with Rex on your phone.
+Schalten Sie den Fernzugriff ein und scannen Sie dann den Code mit Rex auf Ihrem Telefon.
+
+Open the sign-in page on this computer, or scan the code with your phone. After you sign in, this page shows the pairing code.
+Öffnen Sie die Anmeldeseite auf diesem Computer oder scannen Sie den Code mit Ihrem Telefon. Nach der Anmeldung zeigt diese Seite den Kopplungscode.
+
+Scan the code with Rex on your phone, or use this address in Rex on another computer:
+Scannen Sie den Code mit Rex auf Ihrem Telefon oder verwenden Sie diese Adresse in Rex auf einem anderen Computer:
+
+Olo Rex Client and Its Server
+Olo Rex Client und sein Server
+
+Remote Access
+Fernzugriff
+
+Diagnostics
+Diagnose
+
+No host “{}”
+Kein Host „{}“
+
+Couldn’t forward the port
+Der Port konnte nicht weitergeleitet werden
+
+A port is a number from 1 to 65535.
+Ein Port ist eine Zahl von 1 bis 65535.
+
+That host has no session to forward through. Connect to it and open a session first.
+Dieser Host hat keine Sitzung, über die weitergeleitet werden kann. Verbinden Sie sich zuerst mit ihm und öffnen Sie eine Sitzung.
+
+Couldn’t open that
+Das konnte nicht geöffnet werden
+
+Olo Rex Client has no such window for this host.
+Olo Rex Client hat für diesen Host kein solches Fenster.
+
+Your key agent is asking you about this sign-in.
+Ihr Schlüsselagent fragt Sie zu dieser Anmeldung.
+
+Process:
+Prozess:
+
+Instance:
+Instanz:
+
+Sessions:
+Sitzungen:
+
+Hosts:
+Hosts:
+
+Listeners:
+Listener:
+
+SSH agent:
+SSH-Agent:
+
+VT engine:
+VT-Engine:
+
+Kitty images:
+Kitty-Bilder:

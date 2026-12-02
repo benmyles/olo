@@ -39,7 +39,8 @@ use crate::host::{ScreenDo, Shown};
 use crate::hub::{HostConnState, HostHelper, HostOp, HostStands, HostThing};
 use crate::panels::{self, Light};
 
-/// The window's width: Hosts and Ports', which it is opened from.
+/// The window's width (that of Hosts and Ports, when that was a window
+/// of the app's and this one was opened from it).
 pub const HOST_WIDTH: f32 = 600.0;
 
 /// The host's icon at the window's head.

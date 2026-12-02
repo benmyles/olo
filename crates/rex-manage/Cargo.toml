@@ -1,0 +1,10 @@
+[package]
+name = "olo-rex-manage"
+description = "What Olo Rex Client says of its hosts to another program, and what that program may ask of it: the words of its manage socket, which Preferences draws Olo Rex Client's pane from and an agent may read and ask the same way"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true

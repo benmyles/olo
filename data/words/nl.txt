@@ -17360,3 +17360,120 @@ Kies een app met ↑↓.
 
 ⌘ Command (the Super key)
 ⌘ Command (de Super-toets)
+
+Olo Rex Client isn’t running
+Olo Rex Client is niet actief
+
+Open Olo Rex Client
+Olo Rex Client openen
+
+It holds the connections to your hosts. Open it to see the ports forwarded here, and to forward one.
+Het houdt de verbindingen met uw hosts. Open het om de hierheen doorgestuurde poorten te zien en er een door te sturen.
+
+It runs this computer’s Rex server. Open it to let your other devices reach these sessions.
+Het draait de Rex-server van deze computer. Open het om uw andere apparaten toegang te geven tot deze sessies.
+
+Open it to see what it and this computer’s Rex server are.
+Open het om te zien wat het en de Rex-server van deze computer zijn.
+
+Olo Rex Client connects to a host once it has an address.
+Olo Rex Client maakt verbinding met een host zodra die een adres heeft.
+
+It holds the connections to your hosts. Open it to connect to them.
+Het houdt de verbindingen met uw hosts. Open het om ermee te verbinden.
+
+Rex Server…
+Rex-server…
+
+Move…
+Verplaatsen…
+
+Made by
+Gemaakt door
+
+Keep when Olo Rex Client restarts
+Bewaren wanneer Olo Rex Client opnieuw start
+
+Choose a port to open it, or a forward to stop or keep it.
+Kies een poort om die te openen, of een doorsturing om die te stoppen of te bewaren.
+
+Forward a Port
+Een poort doorsturen
+
+No host with a session
+Geen host met een sessie
+
+Olo Rex Client picks a free port on this computer. A forward that is kept is set up again whenever its host reconnects.
+Olo Rex Client kiest een vrije poort op deze computer. Een bewaarde doorsturing wordt opnieuw ingesteld telkens wanneer de host opnieuw verbinding maakt.
+
+A port is forwarded from a host other than this computer, through a session there: connect to one and open a session first.
+Een poort wordt doorgestuurd vanaf een andere host dan deze computer, via een sessie daar: maak eerst verbinding met een host en open een sessie.
+
+Pair a Device
+Een apparaat koppelen
+
+Sign In to Tailscale
+Aanmelden bij Tailscale
+
+Turn on remote access, then scan the code with Rex on your phone.
+Schakel toegang op afstand in en scan daarna de code met Rex op uw telefoon.
+
+Open the sign-in page on this computer, or scan the code with your phone. After you sign in, this page shows the pairing code.
+Open de aanmeldpagina op deze computer, of scan de code met uw telefoon. Nadat u zich hebt aangemeld, toont deze pagina de koppelcode.
+
+Scan the code with Rex on your phone, or use this address in Rex on another computer:
+Scan de code met Rex op uw telefoon, of gebruik dit adres in Rex op een andere computer:
+
+Olo Rex Client and Its Server
+Olo Rex Client en zijn server
+
+Remote Access
+Toegang op afstand
+
+Diagnostics
+Diagnostiek
+
+No host “{}”
+Geen host ‘{}’
+
+Couldn’t forward the port
+De poort kon niet worden doorgestuurd
+
+A port is a number from 1 to 65535.
+Een poort is een getal van 1 tot en met 65535.
+
+That host has no session to forward through. Connect to it and open a session first.
+Die host heeft geen sessie om door te sturen. Maak er eerst verbinding mee en open een sessie.
+
+Couldn’t open that
+Dat kon niet worden geopend
+
+Olo Rex Client has no such window for this host.
+Olo Rex Client heeft zo’n venster niet voor deze host.
+
+Your key agent is asking you about this sign-in.
+Uw sleutelagent vraagt om bevestiging voor deze aanmelding.
+
+Process:
+Proces:
+
+Instance:
+Instantie:
+
+Sessions:
+Sessies:
+
+Hosts:
+Hosts:
+
+Listeners:
+Luisteradressen:
+
+SSH agent:
+SSH-agent:
+
+VT engine:
+VT-engine:
+
+Kitty images:
+Kitty-afbeeldingen:

@@ -173,6 +173,8 @@ impl Page {
         match self {
             Page::Whole(panel) => panel.resettable(),
             Page::Accounts(_) => false,
+            // (Its pages of what stands now set nothing.)
+            Page::Rex(page) => page.is_settings(),
             _ => true,
         }
     }
@@ -279,6 +281,9 @@ impl Panel {
             section("Appearance", "appearance", Page::Rex(rex::Page::Appearance)),
             section("Agents", "agent-screens", Page::Rex(rex::Page::Agents)),
             section("Hosts", "network-prefs", Page::Rex(rex::Page::Hosts)),
+            section("Ports", "network", Page::Rex(rex::Page::Ports)),
+            section("Remote Access", "internet", Page::Rex(rex::Page::Access)),
+            section("Diagnostics", "info", Page::Rex(rex::Page::Diagnostics)),
         ];
         const TERMINAL: &[Section] = &[
             section("General", "terminal", Page::Terminal(terminal::Page::General)),
@@ -334,9 +339,11 @@ impl Panel {
     }
 
     /// Its section called `name` (as its sidebar says it, whatever its
-    /// case).
+    /// case; a `-` for a space, as a command line has it:
+    /// `rex --tab remote-access`).
     pub fn section_called(self, name: &str) -> Option<usize> {
-        self.sections().iter().position(|s| s.name.eq_ignore_ascii_case(name))
+        let same = |said: &str| said.len() == name.len() && said.chars().zip(name.chars()).all(|(said, asked)| said.eq_ignore_ascii_case(&asked) || (said == ' ' && asked == '-'));
+        self.sections().iter().position(|s| same(s.name))
     }
 
     /// Its section that is the whole of `panel`, if it has one (Olo
