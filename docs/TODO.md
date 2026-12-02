@@ -276,6 +276,69 @@ something nobody here has is in "Blocked", with what it waits for.
      what it does when none runs); each host's page fitting 1280 × 800
      (sections or tabs, never a tall scroll); what the Hosts menu keeps
      (commands that open the pane at their place).
+     **The design (the lead, 2026-12-02), in three bundles, each left
+     working:** the windows' drawing is already a function of what a
+     host has and a callback for what is asked (`render_host_panel(&HostStands,
+     &Shown, …, on_do)` and its like), so (a) what they draw from
+     (`HostStands`, `Shown`, `Managed`, the `…Do` asks) and the drawing
+     itself move to a crate both programs build on (`crates/rex-panels`),
+     the drawing generic in whose window it is; (b) Olo Rex Client, which
+     holds the connections, serves them on a socket of its own
+     (`$XDG_RUNTIME_DIR/olo-rex-manage.sock`, a line of JSON each way:
+     `show` a page, answered by what it draws from and again whenever
+     that changes, nothing while it doesn't; `do` an ask), documented, so
+     an agent reads how a host stands and asks the same things; (c)
+     Preferences draws the pages in Olo Rex Client's pane, and where no
+     Olo Rex Client runs says so, with Open, beside what it can still
+     set (the hosts and what they may do). Rejected: another program's
+     window shown inside Preferences by app_server (pixels, nothing an
+     agent reads); the connections made a second time in Preferences
+     (two of everything, and its questions asked twice); buttons in the
+     pane that open the old windows. Bundle 1: the crate, the socket, a
+     host's own page (Rex, Olo Integration, Files, Screens, Tweaks) on
+     the pane's Hosts beside its permissions, Manage Host… opens it
+     there. Bundle 2: a host's Rex server, its account, Add Host and its
+     setting up, Move to Another Host, the carried agent settings.
+     Bundle 3: ports, Remote Access, the repositories, Diagnostics; the
+     Hosts menu left with commands that open the pane at their place.
+     SSH's questions and `olo run`'s approvals stay the app's alerts.
+  1a0567af. [ ] **RUN-HUP: commands started with `rex run` on this host
+     were hung up** (the ShiftUp lead, 2026-12-02: a Codex builder's
+     checks, started with `rex run --focus=false`, got SIGHUP at
+     08:45:29–31 and 09:03:47 UTC, "the third case of hung-up builder
+     commands on this host"; its evidence is
+     `/var/tmp/shiftup-sol/builder8/sighup-evidence.md`). **Not found
+     yet who sends it.** Known, from the Rex server's own log and two
+     private servers: each block was resized by the desktop's client
+     0.7 to 3.3 s before its command died (its tab shown for the first
+     time), and they ended in runs, one tab after another (08:45:22–33
+     five, 09:03:39–48 three, the same shape at 06:50:31–43); in those
+     seconds no client asked the server to close anything (48
+     `session.close_window` that day, none then); a resize alone, and
+     Olo Rex Client first showing such a tab with a real change of size,
+     give SIGWINCH and nothing else (a wrapper as theirs, a `just`
+     recipe, a parent that ignores HUP with two children behind it);
+     when the server closes a tab it sends SIGHUP itself to the
+     foreground group while the terminal still answers, and a first
+     process that is killed gives the same from the kernel: their
+     second pair fits either. Not the agents service's replacement
+     (09:20), not Jato, not a test of ours, nothing in `crates/rex-link`,
+     `crates/rex` or `apps/rex` signals a pane. **To tell the next
+     time:** `/var/tmp/olo-hup-canary/canary.py` writes down each
+     signal with who sent it (a process's number and program, or the
+     kernel), whether the block's first process still runs and whether
+     its terminal still answers; one runs as an unfocused tab of this
+     server (`leader.log`, `child.log` there), and their lead has the
+     line that puts one beside a check (AGENT-NOTES, "Who hung up a
+     command"). Their lead's answer (10:30 UTC): its sweep signals
+     nothing and closed nothing near either run, and the `rex run … --
+     bash` of 08:45:22.47–32.96 (which lived exactly as long as the
+     first run) was not its own: perhaps a builder's, one just
+     unblocked at 08:45:17. So the resize is most likely what follows
+     each ending (the tab before it closed, the desktop showed this
+     one), and what ends them signals them directly, one after another:
+     asked of their builders, whether a script of theirs ends processes
+     by name or by group. Theirs meanwhile: `setsid --wait`.
   1a0567ae. [ ] **CODEX-Q-MORE: a Codex child's questions, easier for its
      parent** (Ben, 2026-12-02, with a picture of a builder's "? 1
      question" standing 43 minutes: "agents are missing questions like
