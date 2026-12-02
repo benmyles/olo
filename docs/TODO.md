@@ -188,25 +188,30 @@ something nobody here has is in "Blocked", with what it waits for.
      then went over low energy (`le-connection-abort-by-local`), which
      can't carry them: BlueZ's choice of bearer for a phone paired both
      ways (`Device1.PreferredBearer`, to try).
-  1a0567. [ ] **PREFS-ONE: one place for settings, in every Olo app**
-     (Ben, 2026-12-01, next after bundle 4's release): "in the olo rex
-     client all the different settings etc are spread out in different
-     panels, windows, menu items etc it's crazy complicated. please
-     change it so that the only place to open settings/preferences is by
-     going to the "Olo Rex Client > Preferences..." and that should open
-     the same Olo Rex Client preferences you get to in the deskbar and
-     then everything should be in there organized with a left sidebar
-     and horizontal tabs etc. or whatever looks and works the best and
-     feels the most integrated/cohesive. and then also unify/standardize
-     on this pattern across ALL olo apps -- "<app name> > Preferences..."
-     that opens the same preferences that you get to in deskbar and has
-     everything for that app unified there with a consistent design
-     pattern and look/feel across all the olo apps. and the universal
-     default shortcut should be cmd+, to open it from in an app." Olo
-     Rex Client first (its Settings menu, Agents ▸ Settings…,
-     Preferences ▸ Olo Rex Client, the windows that are settings), then
-     every app; the kit gives the menu item, its ⌘, and the pane's
-     frame, so each app only says what its pane holds.
+  1a0567. [x] **PREFS-ONE: one place for settings, in every Olo app**
+     (done 2026-12-02, one bundle, e85cc35df; Ben, 2026-12-01). Every
+     app's first menu has Preferences… (⌘,), which opens its pane in Olo
+     Preferences, its sections down the left; Olo Rex Client's and
+     Terminal's Settings menus and settings windows are gone. What to
+     try and what is his to say: "Done, waiting for Ben", below. Found
+     on the way and fixed with it: the pre-commit layout lint had
+     skipped every panel of Preferences since 2026-11-30 ("10
+     ignored"); Notifications was 802 points tall; AI's panel six
+     points too wide for the smallest screen; panes whose windows moved
+     between sections (their pages' sizes understated: the lint holds
+     them now, `Lint::keeps_size`).
+  1a0567a. [ ] **WORDS-BACKLOG: the catalogs are behind the word list.**
+     161 words of `data/words/en.txt` (the account move's windows,
+     25cf4a863, 2026-11-25) have no translation in any of the twelve
+     catalogs: that window is English in every language. And about 400
+     literals the apps show aren't in `en.txt` at all (`tools/dev/words
+     gather`: 421 on 2026-12-02, 15 of them that day's). Until the
+     catalogs have every word, `words merge` refuses and each bundle's
+     new words go in by a script of its own (AGENT-NOTES, "Sizes and
+     words while a tree is uncommitted"). To do: `words gather --write`,
+     read what it adds (a command, a file's name and a log line are not
+     words), translate the missing ones for each language (`words
+     missing LANG`), `words merge`, `jato test -p olo-kit-base words`.
   1a0567b. [ ] **AGENT-PARENT: a Codex asker's own tab, found** (the
      Jato agent, 2026-12-01; with MSG-1b below, one piece of work): a
      Codex window's commands name the pane of whichever window started
@@ -219,7 +224,13 @@ something nobody here has is in "Blocked", with what it waits for.
      --review Rex`): "Pane" (the menu bar, x 280) and a pane's title
      under it (x 282) almost line up; and in a host's Account window
      "14 files to copy" (x 128) and "38 sessions · 1.2 GB to co…" under
-     it (x 131).
+     it (x 131). And one from PREFS-ONE's live lint, at 1.5× only, in
+     Olo Rex Client Preferences ▸ Hosts (`prefs:rex:hosts`): "“This
+     computer” and “Name:” beside it are almost level, 1 px apart" (the
+     list's first row and the field beside it, level at 1× and 2×: a
+     row's text and a field's label snap apart by a device pixel
+     there). Themes has one of its own from before (`prefs:themes`:
+     "Winter is Coming" and "Classic", 6 px apart, every scale).
   1a0568. [ ] **MSG-1b: the pane a Codex agent's message came from.**
      Its commands run in Codex's shared app server, whose `REX_BLOCK` is
      the first window's: `olo agent tell` says there is no reference to
@@ -7393,6 +7404,59 @@ something nobody here has is in "Blocked", with what it waits for.
     uneven rows on Machines (the layout review's notes).
 
 ## Done, waiting for Ben to try or confirm
+
+- **PREFS-ONE: one place for settings, in every Olo app** (Ben,
+  2026-12-01: "the only place to open settings/preferences is by going
+  to the "Olo Rex Client > Preferences..." and that should open the
+  same Olo Rex Client preferences you get to in the deskbar and then
+  everything should be in there organized with a left sidebar … and
+  then also unify/standardize on this pattern across ALL olo apps …
+  the universal default shortcut should be cmd+,"). Done 2026-12-02,
+  one bundle. Every app's first menu has Preferences… (⌘,), which
+  opens the app's pane in Olo Preferences (`Menu::app_items`,
+  `app-settings:PANE`); thirteen apps have a pane, its sections down
+  the left (`Panel::APPS`); Deskbar's Preferences menu and the
+  launcher have Applications; Olo Rex Client's and Terminal's Settings
+  menus and settings windows are gone, their look kept in the
+  desktop's settings and followed; "Settings…" is "Preferences…"
+  everywhere; a menus' check holds every bar to it
+  (`app_menu::review`). **To try**: ⌘, in Olo Rex Client, Terminal,
+  Mail and StyledEdit; Olo Rex Client ▸ Preferences… ▸ Appearance
+  (size, colours, tabs: the windows follow as you choose), ▸ Agents
+  (Keep It Going), ▸ Hosts; View ▸ Bigger Text in either app and see
+  Appearance's size follow; Deskbar ▸ Preferences ▸ Applications.
+  **His to say**:
+  - Tracker's pane is under Applications with the others (it is an
+    app), not among the desktop's panels.
+  - Olo Rex Client's "Show Pane Headers" stays a toggle in its View
+    menu (it is a view, like Tracker's), not a setting in the pane.
+  - Hosts ▸ "This Host's Permissions…" left the bar: a host's own
+    window still has Permissions…, which opens the pane's Hosts at
+    that host. "Hosts and Ports…" and "Remote Access…" stay windows
+    (they do things; they aren't settings).
+  - Activity Monitor's, To-Do's and DiskBackup's Preferences… open the
+    desktop's panel that is theirs (Performance, Integrations,
+    Backup): they have no pane of their own.
+  - Whether every app's first menu should be named for the app
+    ("Tracker", not "File") is open: Olo Rex Client's and Terminal's
+    are; most are as BeOS had them.
+  - Token Pool's pane has AI's boxes its accounts are spent on, in two
+    columns (not Agent Screens' history, which spends nothing and is
+    in Agent Screens' pane); the desktop's AI panel has all eight.
+  - StyledEdit's pane has the desktop's Appearance as a section, as
+    its menu led there before; it could have settings of its own
+    instead.
+
+- **Notifications Preferences fits the screen; red dots fade over one
+  second** (Ben, 2026-12-02, with a picture of the release's panel:
+  "this is way too tall and doesn't fit it needs to change to a 2
+  column or tabbed layout. also change the default fade out time for
+  the red dots to 1s"). Done 2026-12-02, with PREFS-ONE's bundle: two
+  columns, 868 × 478 (how notifications behave; where they show, the
+  apps' list in the room under them); the dots come at one second, and
+  settings that still hold the first day's five become one, once.
+  **To try**: Notifications Preferences on the laptop's own screen;
+  Unread Dots says "1 second" after the upgrade.
 
 - **Olo's Rex hosts on Fedora 44, all of it** (Ben, 2026-11-25: "make
   sure all our other stuff for olo/rex will support fedora 44 as a host
