@@ -400,12 +400,63 @@ something nobody here has is in "Blocked", with what it waits for.
          ("Desktop commands", "Always matches this Olo.", "Updates
          automatically when you connect." and the like): they were the
          app's window's, and are WORDS-BACKLOG's.
-     - **Bundle 3:** its account, Add Host and its setting up, Move to
-       Another Host, the carried agent settings, the repositories; the
-       Hosts menu left with commands that open the pane at their place.
-       With Add Host there, one way a host is added: today one added by
-       the pane's Add is not put in the Rex server's own record (`rex
-       hosts` doesn't name it) and one added by Add Host… is.
+     - **Bundle 3 (working on now):** its account, Add Host and its
+       setting up, Move to Another Host, the carried agent settings,
+       the repositories; the Hosts menu left with commands that open
+       the pane at their place. With Add Host there, one way a host is
+       added: today one added by the pane's Add is not put in the Rex
+       server's own record (`rex hosts` doesn't name it) and one added
+       by Add Host… is. **The plan (2026-12-02), as bundle 2 was
+       built:**
+       - *Five windows of Preferences*, each a dialog of the pane's as
+         the Rex server's is (`rex_server.rs` the model), drawn by
+         `crates/rex-panels` from the app's own records said over the
+         manage socket, its buttons' words passed back: **Account**
+         (`account_panel`, from the head's "Set Up This Host's
+         Account…"), **Agent Settings** (`carry_panel`, from the
+         account's row), **Repositories** and its form (`repos`, from
+         the account's row), **Add Host** with its setting up
+         (`panels::render_add_host_panel`, `render_setup_panel`; from
+         the list's Add, which needs the app: with none running the
+         window says so, with Open), **Move Account**
+         (`panels::render_move_panel`, from the page's foot). They
+         close when the app goes. Not tabs of the host's page: seven
+         tabs don't fit its 568 points.
+       - *Records moved to `crates/rex-panels` and made serde:*
+         `account::{Item, GROUPS, Doing, Shown, tally}`, `carry::Shown`
+         and what it nests, `setup::{Setup, Stage, Address}`,
+         `moving::{Move, Stage, Plan, Choices}`, the repositories'
+         rows; in `crates/rex`: `ready::{Account, Step}`, `carry::*`,
+         `sessions::{Summary, Window}`, `repos::{Repo, There}`, and
+         what `provision` and `migrate` put in a stage. `HostStands`'
+         five fields skipped in bundle 2 are said.
+       - *Protocol 3:* pages `account` (`{shown, stands}`), `carry`,
+         `repos` (`{repos}`), `setup`, `move` (each null while of
+         nothing); asks `show_account {host}`, `account` (an
+         `AccountDo`), `show_carry {host}`, `carry` (a `CarryDo` with
+         the rows' ids it is of: the selection is the window's),
+         `repos` (`set` the list, `clone`), `setup` (`begin {name,
+         address, mode, set_up}`, a `SetupDo`, `key`), `show_move
+         {host}`, `move` (a `MoveDo`). An app of protocol 2 is asked
+         for none of them and the windows say the two are of different
+         releases.
+       - *The app:* its window roles AddHost, Move, Account, Repos,
+         RepoEdit and Carry go; `app.add_host`, `host.account:KEY`,
+         `host.repos`, the Hosts menu's Move and the rest open
+         Preferences (`--tab add-host`, `host:KEY:account`,
+         `host:KEY:carry`, `host:KEY:move`, `repos`); a move left
+         unfinished opens its window as the app starts, as before.
+         What the form's Add did (`AddHostDone`) becomes the `begin`
+         ask's doing.
+       - *Made-up pages:* `tools/dev/rex-pages` asks the app's demo
+         for each window at each of its stages (the demos' names:
+         `OLO_REX_DEMO_ACCOUNT`, `moving::show_demo`,
+         `setup::show_demo`, the carried settings' demo), a file a
+         state; the pane's lint over every one; `tools/dev/ui-lint`
+         entries; `tools/dev/rex-pane-check` goes on through Add Host,
+         the account and its two windows, and a move's plan.
+       - *With it:* PREFS-REX-DE (the lint at a long language, and the
+         host's page laid out to fit it).
      - Seen on the way, not this item's: "Ask to run commands on this
        computer" and its warning on Hosts are not in the word list
        (WORDS-BACKLOG); the 1.5× review finding on Hosts ("This
@@ -631,6 +682,68 @@ something nobody here has is in "Blocked", with what it waits for.
          (CODEX-PDEATH, below). The two containers' scopes at those
          instants were chance. **This closes the SIGTERM cases; the
          three hang-ups (SIGHUP, in panes) above are still open.**
+     - **The click, 17:16 UTC.** Ben showed the canary's tab on his
+       desktop (a picture of it: it was a stray tab to him, see
+       NEST-OLD below): both its processes wrote SIGWINCH from the
+       kernel at 17:16:08.078 and nothing else, and ran on. So a first
+       showing by the desktop's client of today (update 4 or later: it
+       draws placed tabs) hangs nothing up; the build it had that morning was two releases
+       older and can't be tried now. What a tab closed through the
+       server looks like, from the same log (the lead closed the
+       canary's tab at 17:24:16.33, `rex window close`): "SIGHUP code 0
+       sent by process 3535 (/usr/bin/rex server run …)" to both, 40 ms
+       on; a hang-up from the kernel instead is the block's first
+       process gone. **Left: one question of Ben** (whether he was
+       closing the builders' stray tabs at 06:50, 08:45 and 09:03 UTC,
+       one after another: they were top-level tabs then, and his words
+       of 17:16 are that such tabs don't belong there), and whether
+       their builders' logs name the server or the kernel. Tabs agents
+       make have not been in the tab strip since 11:10 UTC (AGENT-NEST),
+       so neither a first showing in a run nor a close by hand can
+       happen to them there now; the canary is ended (nothing of it
+       runs; its logs stay in `/var/tmp/olo-hup-canary`).
+  1a0567aj. [x] **NEST-OLD: a tab an agent made before the service
+     could place it stays in the tab strip** (Ben, 2026-12-02 17:16
+     UTC, with a picture of `olo-hup-canary` as a fifth tab beside his
+     own four: "i am still getting these random tabs open in rex like
+     this one olo-hup-canary that should only be in the activity nested
+     under the agent that opened it"). **Cause:** the lead made that tab
+     with `rex run --focus=false` at 10:23:08 UTC; the agents service
+     that places such tabs (AGENT-NEST) served on this host from
+     11:10:46. Whose a tab is can be read only as it is made (its maker
+     is gone milliseconds later, and the pane keeps nothing of it), so a
+     tab made before is never placed. **Done the same hour:** that tab
+     closed (it was the last of its kind: the session's top-level tabs
+     are his own four, the 44 others are children or placed tabs, by
+     the service's registry against `rex window list`); a tab made from
+     the lead's pane at 17:23:20 was placed in the same second ("an
+     agent's command made it, from its pane") and never stood in the
+     strip. And the service now says each time it does *not* place a
+     tab an agent made, and why (its maker gone before it could be
+     read; the tab or its parent closed; its session unreadable): it
+     said nothing, so "were there others?" could only be answered by
+     counting windows. Reaches this host's service with the next
+     release's host step. Left, small: NEST-GAP, NEST-NAMES (below).
+  1a0567ak. [ ] **NEST-GAP: a tab made in the instant one agents service
+     hands over to the next has no reader** (2026-12-02, reading the
+     handover while on NEST-OLD: the successor "serves once this one
+     has ended"; 11:10:45 to 11:10:46 that day). Under a second at each
+     host upgrade, against a tab every three or four minutes: seldom,
+     but such a tab then stays in the strip until closed. To do: the
+     successor attaches to the server and keeps what it is told of
+     makers before the incumbent ends, and places from that once it
+     serves (a tab the incumbent placed is in the registry it reads, and
+     is skipped). The agents service's handover: a complex item.
+  1a0567al. [ ] **NEST-NAMES: a placed tab's row says "Window 62dda353"
+     over "bash"** (seen in Ben's picture of 2026-12-02 17:16: ten such
+     rows under the ShiftUp builders). Rex names a tab with no label
+     "Window" and eight digits of its id, and the service takes any
+     label for the tab's name (`place_made`: the program's name is used
+     only where the label is empty, which it never is). To do: Rex's
+     default is no name; the row's title is then what runs there, as
+     the person would say it (the command with its first arguments,
+     `just dev`, not `bash` over `setsid`), and a label somebody gave
+     stays.
   1a0567ai. [ ] **CODEX-PDEATH: a long command of a Codex agent is ended
      by SIGTERM for no reason of its own** (found 2026-12-02, RUN-HUP's
      SIGTERM cases, above; Codex 0.172 on Linux). Codex starts each
@@ -7999,7 +8112,10 @@ something nobody here has is in "Blocked", with what it waits for.
   should have moved under preferences too everything should be in
   there"; PREFS-REX-HOSTS above has it as built, what was found on the
   way, and the third step). Done 2026-12-02, 29ee09b4a; published as
-  2026.12.02 update 6 (this host's services left as they are). In Olo
+  2026.12.02 update 6 (v2026.12.02.6, 17:26 UTC, at the second try: the
+  first stopped in the suite on a test of the bundle's own that read a
+  late page as an ask's answer, 0c8a121a2; this host's services left as
+  they are). In Olo
   Rex Client ▸ Preferences… ▸ Hosts, beside the list, the chosen host's
   whole page: its head (name, how its connection stands, Check Again),
   tabs Settings (what the page was before), Rex, Olo Integration,
