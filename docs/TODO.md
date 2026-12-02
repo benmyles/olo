@@ -118,15 +118,15 @@ something nobody here has is in "Blocked", with what it waits for.
      start), knowing the same family's runtime suspend failed for good
      on 2026-11-20 with memory short (the NVIDIA items below); or leave
      the card powered (its idle draw all day) until NVIDIA's fix.
-  1a0564. [ ] **SHEET-FOCUS: a sheet's window is not the one in front
-     once the sheet closes** (found by `try.py pool`, 2026-12-01). In
-     Olo Rex Client, with the Host window and a host's Token Pool
-     window open, Sync from Desktop… (a child dialog of the pool
-     window) closed and the Host window was focused, not the pool
-     window it belonged to. To find: whether app_server gives the
-     focus to the window focused before the sheet's parent, for any
-     child dialog (Tracker's, Preferences') or only here; the parent
-     should have it.
+  1a0564. [x] **SHEET-FOCUS (done 2026-12-02, `eb9153b8b`): a sheet's
+     window is not the one in front once the sheet closes** (found by
+     `try.py pool`, 2026-12-01). Fixed in `app_server`:
+     `AnvilState::focus_parent_or_topmost` captures `surface.parent()`
+     before unmapping in `toplevel_destroyed` and refocuses the parent
+     when still mapped and live, falling back to `focus_topmost`. Also
+     fixed `olo-kit::agent::invoke` skipping open `MenuPopup` windows so
+     commands invoked while a menu popup is open don't attach dialogs to
+     the closing popup. Verified live in `tools/dev/float-check`.
   1a0565. [x] **Bundle 4 (done 2026-12-01)**, one release:
      - **REX-KIG**: Keep It Going's settings in Olo Rex Client's Agents
        ▸ Settings… (the message, minutes of quiet, at most in a row, at
@@ -458,21 +458,20 @@ something nobody here has is in "Blocked", with what it waits for.
        computer" and its warning on Hosts are not in the word list
        (WORDS-BACKLOG); the 1.5× review finding on Hosts ("This
        computer" and "Name:" a pixel apart) stands as recorded.
-  1a0567ag. [ ] **REX-POLL: what asks this host's Rex server something
-     many times a second, at rest** (seen 2026-12-02 in the server's own
-     log while RUN-HUP was looked into; not measured as a cost yet). Of
-     the server's own lines over some minutes: the desktop's client
-     asking `terminal.input_mode` about 44 times a second and
-     `terminal.process` about 20; the agents service asking
-     `terminal.format` about 41; and short `rex` command-line
-     connections about 1.2 a second. "Idle costs nothing" is a rule
-     here (CLAUDE.md, "Fast and light"): to find which of these are
-     Olo's (Olo Rex Client per pane or per frame; the agents service's
-     reading of each child's screen), whether each follows what changed
-     or a timer, and what it costs the server and the link
-     (`tools/dev/cost PID` on a release build, the server's own count
-     of requests), then make each follow a change. A bug if any is a
-     timer; an item for after the bugs if all follow real changes.
+  1a0567ag. [x] **REX-POLL (done 2026-12-02, `eb9153b8b`): what asks
+     this host's Rex server something many times a second, at rest.**
+     Measured over 60 s from `rex.service`: Olo Rex Client sent 34.8/s
+     `terminal.input_mode` + 17.4/s `terminal.process` (pouring detector
+     never reset `poured` on 1 Hz spinners so every pane polled every
+     2.0 s forever, plus hidden panes fired `ask_the_host` after every
+     150 ms spinner pause), `olo-rex-link` `agentd` sent 32.6/s
+     `terminal.format` (`QUIET=120ms` triggered on every ~500 ms spinner
+     tick across 22 steady `Working` children), and external ShiftUp
+     `rex-cli` scripts sent 0.8/s (not Olo). Fixed: `PourWatch` requires
+     >= 16 KiB per 2 s window and backs off up to 60 s when running;
+     hidden panes defer `ask_the_host` until brought in front; `agentd`
+     uses `WORKING_QUIET=750ms` / `WORKING_AT_MOST=2500ms` when steadily
+     `Working` with nothing pending.
   1a0567af. [ ] **RUN-HUP: commands started with `rex run` on this host
      were hung up** (the ShiftUp lead, 2026-12-02: a Codex builder's
      checks, started with `rex run --focus=false`, got SIGHUP at
@@ -721,26 +720,21 @@ something nobody here has is in "Blocked", with what it waits for.
      said nothing, so "were there others?" could only be answered by
      counting windows. Reaches this host's service with the next
      release's host step. Left, small: NEST-GAP, NEST-NAMES (below).
-  1a0567ak. [ ] **NEST-GAP: a tab made in the instant one agents service
-     hands over to the next has no reader** (2026-12-02, reading the
-     handover while on NEST-OLD: the successor "serves once this one
-     has ended"; 11:10:45 to 11:10:46 that day). Under a second at each
-     host upgrade, against a tab every three or four minutes: seldom,
-     but such a tab then stays in the strip until closed. To do: the
-     successor attaches to the server and keeps what it is told of
-     makers before the incumbent ends, and places from that once it
-     serves (a tab the incumbent placed is in the registry it reads, and
-     is skipped). The agents service's handover: a complex item.
-  1a0567al. [ ] **NEST-NAMES: a placed tab's row says "Window 62dda353"
-     over "bash"** (seen in Ben's picture of 2026-12-02 17:16: ten such
-     rows under the ShiftUp builders). Rex names a tab with no label
-     "Window" and eight digits of its id, and the service takes any
-     label for the tab's name (`place_made`: the program's name is used
-     only where the label is empty, which it never is). To do: Rex's
-     default is no name; the row's title is then what runs there, as
-     the person would say it (the command with its first arguments,
-     `just dev`, not `bash` over `setsid`), and a label somebody gave
-     stays.
+  1a0567ak. [x] **NEST-GAP (done 2026-12-02, `eb9153b8b`): a tab made in
+     the instant one agents service hands over to the next has no
+     reader.** Incumbent spawns successor with `OLO_REX_AGENTS_READY_FD`
+     before freezing `events_task`; successor connects to Rex, calls
+     `session.attach_all` (buffering events with immediate `/proc` Maker
+     reads), signals ready, and waits for handover stdin EOF before
+     reading the final registry and serving (`reg.is_placed`
+     deduplicates). Verified with unit + live `a_handover_is_one_step_whoever_else_asks`.
+  1a0567al. [x] **NEST-NAMES (done 2026-12-02, `eb9153b8b`): a placed
+     tab's row says "Window 62dda353" over "bash".** `explicit_label`
+     treats Rex's default `"Window <last8>"` placeholder as empty (and
+     blocks placeholder `window_label_changed` overwrites); unlabelled
+     placed tabs unwrap transparent launchers (`setsid`, `env`, `nohup`,
+     `nice`, `ionice`, `stdbuf`, `chrt`, `timeout`, `sh -c`/`bash -c`)
+     via `/proc/<pid>/cmdline` to derive a readable command title.
   1a0567am. [x] **FOCUS-FLOAT-TAB: in Focus, the tab of a window behind
      stood beside the tab of the window shown** (Ben, 2026-12-02, with a
      picture: "in focus mode i should only see the window title tab for
@@ -800,50 +794,19 @@ something nobody here has is in "Blocked", with what it waits for.
      its own; (c) report it to Codex's project (Ben's to say).
      `tools/dev/sig-canary DIR -- CMD` shows it, and keeps the command
      alive.
-  1a0567ah. [ ] **POOL-CGROUP: what isn't the Token Pool's lives in its
-     unit on a host, and dies with it** (found 2026-12-02 while looking
-     into builder 12's SIGTERMs; not their cause). On a Rex host the
-     pool is a systemd user unit (`olo-pool.service`, written by
-     `apps/rex/src/pool.rs`: `KillMode` and `OOMPolicy` at systemd's
-     defaults, control-group and stop). The pool restarts Codex's
-     app-server daemon when its settings for Codex change
-     (`codex_daemon::restart`: `codex app-server daemon restart` as the
-     pool's child), so the new daemon is born in the pool's control
-     group and stays there; and whatever a session of that daemon
-     starts and leaves behind is there too. On this host, 17:00 UTC:
-     the pool's two processes, Codex's daemon and its
-     `codex-code-mode-host` (since 2026-12-01 16:31:22, the second the
-     unit started), and the shared `jato rust-analyzer` daemon with its
-     6.4 GB rust-analyzer (since 10:40 today). So `olo-pool-host
-     service stop|restart` (the Token Pool window's buttons for a
-     host), an update where the running pool can't hand over
-     (`service_script` restarts the unit then), or the kernel's OOM
-     killer taking any one process in the group, ends Codex's daemon
-     and the rust-analyzer every session here shares. A second way to
-     the same end: after a hand-over the unit's first process is the
-     keeper (`olo-pool-host keep`), a subreaper that passes the unit's
-     signals to *every* child it has and waits for all of them; a
-     Codex daemon restarted by a later copy of the pool is reparented
-     to it, so is signalled with the pool, and keeps the keeper from
-     ending. **To do:** (1) the keeper follows the pool's own programs
-     only (by `/proc/PID/exe`); (2) Codex's restart leaves the daemon
-     in a scope of its own: asked of systemd's user manager over D-Bus
-     (`StartTransientUnit` with the new daemon's processes, `OOMPolicy`
-     continue), also for a daemon found in the pool's group as the pool
-     starts (the hosts as they are now); the host's program is built
-     for musl without the desktop's crates, so this brings zbus into
-     it: measure its size first; (3) Jato's own: its rust-analyzer
-     daemon, started by whichever command first needs it, stays in
-     that command's control group (here the pool's; in a pane's, it
-     would go with the pane): it should ask for a scope of its own as
-     it starts (`~/src/jato`). Until then on this host: nobody stops or
-     restarts `olo-pool.service` (told the ShiftUp lead; the release's
-     host step is held).
-     **2026-12-02 18:27 UTC, half of it gone:** the Jato agent installed
-     Jato 0.20.15 and says the shared rust-analyzer now runs in a scope
-     of its own, out of `olo-pool.service` (its message: "verified in
-     its own transient systemd user scope"; not checked from here).
-     Codex's daemon is the half that is left.
+  1a0567ah. [x] **POOL-CGROUP (done 2026-12-02, `eb9153b8b`): what isn't
+     the Token Pool's lives in its unit on a host, and dies with it.**
+     (1) `olo-pool-host keep` now tracks, signals, and waits only for
+     Token Pool binaries (by `/proc/PID/exe`, zombie `/proc/PID/comm`
+     fallback), reaping unrelated reparented children without signalling
+     or blocking on them (`crates/pool/tests/keep.rs`). (2) Added
+     `olo_xdg::scope::move_pids` (multi-PID `StartTransientUnit` with
+     `OOMPolicy=continue` and `/run/user/$UID/bus` fallback) and
+     `codex_daemon::evacuate_from_service_cgroup` (called on `follow()`
+     and after `restart()`), moving Codex's daemon and live descendants
+     into `codex-app-server-<pid>-<ticks>.scope`. (3) Jato's shared
+     rust-analyzer already moved to its own transient scope in Jato
+     0.20.15. Host upgrade remains held until coordinated with ShiftUp.
   1a0567ae. [ ] **CODEX-Q-MORE: a Codex child's questions, easier for its
      parent** (Ben, 2026-12-02, with a picture of a builder's "? 1
      question" standing 43 minutes: "agents are missing questions like
@@ -866,18 +829,12 @@ something nobody here has is in "Blocked", with what it waits for.
      still to do: find the asker's own live pane by itself, and list the
      host's tabs by name with a ready `--parent` value where it can't
      (the service knows tabs' ids, not their names).
-  1a0567c. [ ] The review's remaining near-edge findings (`tools/dev/ui-lint --dev
-     --review Rex prefs:rex:hosts prefs:themes`): in Olo Rex Client,
-     "Pane" (the menu bar, x 280) and a pane's title under it (x 282)
-     almost line up (Account window's "14 files to copy" vs "38
-     sessions…" was fixed in `59b3d5261` by aligning titles per section).
-     And one from PREFS-ONE's live lint, at 1.5× only, in
-     Olo Rex Client Preferences ▸ Hosts (`prefs:rex:hosts`): "“This
-     computer” and “Name:” beside it are almost level, 1 px apart" (the
-     list's first row and the field beside it, level at 1× and 2×: a
-     row's text and a field's label snap apart by a device pixel
-     there). Themes has one of its own from before (`prefs:themes`:
-     "Winter is Coming" and "Classic", 6 px apart, every scale).
+  1a0567c. [x] The review's remaining near-edge findings (done
+     2026-12-02, `eb9153b8b`): `MenuBar` and `ColumnListView` now mark
+     `review::own_grid` (matching `Toolbar`, `TabStrip`, `TabView` tabs,
+     `Segmented`, and `Sidebar`). `ui-lint --dev --review Rex
+     prefs:rex:hosts prefs:themes` reports 0 errors, 0 to look at across
+     1×, 1.5×, and 2×.
   1a0568. [ ] **MSG-1b: the pane a Codex agent's message came from.**
      Its commands run in Codex's shared app server, whose `REX_BLOCK` is
      the first window's: `olo agent tell` says there is no reference to
@@ -976,24 +933,34 @@ something nobody here has is in "Blocked", with what it waits for.
      has `(variable) @type`, which colours every name a type; SCSS's
      and GLSL's crates ship Neovim's query, which needs its base
      language's before it.
-  1a05690. [ ] **POINTER-AFTER-KEYS: a mouse button pressed right after
-     a key chord, with the pointer not yet moved, doesn't reach the
-     window.** Found 2026-12-02 by `tools/dev/back-check` (a headless
-     session, synthetic input through app_server's IPC): after ⌘1, ⌘3,
-     ⌘[ and ⌘] in Olo Rex Client, the mouse's back button (BTN_SIDE)
-     pressed at once did nothing in 4 or 5 runs of 6 to 8 (the tab in
-     front stayed); with 1.5 s after the keys, the pointer moved 40
-     points and another 0.5 s, it went back in 12 of 12, then 6 runs of
-     the whole check of 6. Not known yet: whether it is the wait or the
-     move that matters, whether a real mouse meets it (a hand moves the
-     pointer; a thumb on a side button right after ⌘] may not), whether
-     it is the side buttons only, and where the press is lost
-     (app_server's pointer focus after keys, the kit's
-     `MouseButton::Navigate` path, or the synthetic-input path alone).
-     The check waits and moves the pointer first, and says so in its
-     source; to root-cause: the same steps with the wait and the move
-     taken out one at a time, then app_server's input trace of the lost
-     press.
+  1a05690. [x] **POINTER-AFTER-KEYS (done 2026-12-02, `eb9153b8b`): a
+     mouse button pressed right after a key chord, with the pointer not
+     yet moved, doesn't reach the window.** Root-caused with
+     `WAYLAND_DEBUG=1`: `tools/dev/back-check` (and `insert-check`)
+     captured `window["content"]` while `settling: true` (`48, 40,
+     0x0`), so its initial click landed on the window's yellow tab (SSD)
+     instead of client content, and the `+40, +30` move workaround only
+     moved the pointer off the tab onto the surface. Both checks now
+     wait for `!settling && content.width > 0`; `back-check` passes 5/5
+     with the sleep/move workaround removed.
+  1a05691. [>] **REX-BACKUPS: host-direct encrypted backups for Rex
+     hosts** (Ben, 2026-12-02: "after this release please add and work
+     on this: backup support for rex hosts. it should reuse as much as
+     possible from the olo backups app but i want everything about it
+     self-contained in the rex app, like settings -> prefs -> host ->
+     backups or something. and it should add a backup icon in the bottom
+     right too. it should support the same cloud-based targets for
+     backups and re-use the underlying code and general ux of the olo
+     backups app. and the backup obviously should go direct from rex
+     host to the target destination not via a desktop or anything";
+     "for the parts of the olo backups app ux that are reusable you
+     should put them in a common crate or something so that we can use
+     them in both apps seamlessly"). Shared reusable Backup UX +
+     cloud-target crate used by both Olo DiskBackup and Rex host
+     backups; host-side backup runner/service writing directly from the
+     Rex host to S3 / Google Drive / B2 / R2 / etc.; Preferences ▸ Olo
+     Rex Client ▸ Host ▸ Backups page + bottom-right status/backup icon
+     in Olo Rex Client.
   1a057. [ ] **POOL-AGY-2: Antigravity's code and data gone** (after
      POOL-HOST, which removes the desktop–host wire it would otherwise
      have to keep compatible): the variant and all Google code; the vault
