@@ -445,6 +445,51 @@ something nobody here has is in "Blocked", with what it waits for.
      what its restart of the checks does to the old tabs, and whether
      the bash block of 08:45:22 was its own. The canary has recorded
      nothing since 10:23 UTC.
+     **Builder 8's answers (13:35 UTC, through their lead):** no `rex`
+     command and no `just` recipe of its own in 06:50:25–45 (one shell
+     call of read commands at 06:50:28); a retry opens a fresh block
+     and leaves the earlier ones alone (the retry of 09:05:36 came
+     after its commands had ended at 09:03:47, and is `rex run
+     --focus=false --label … -- /usr/bin/setsid --wait SCRIPT`, the
+     script with `trap '' HUP`); the `bash` block of 08:45:22 was not
+     its own. **Read again in the server's log that hour, and tried
+     (13:41 UTC):**
+     - A first resize alone does nothing here either: the canary's
+       tab, never shown, resized through this host's own server
+       (80 × 24 to 150 × 50, as a first showing does), recorded
+       SIGWINCH from the kernel and nothing else, and runs on.
+     - The pairing was wrong in one thing: the tabs resized are not
+       the newest. By their ids' times they were made minutes apart
+       (08:36:16, 08:38:23, 08:39:18, then the `bash` one of 08:45:22),
+       and in each run they are shown in the tab strip's order, newest
+       to oldest, 1 to 3 s apart: 06:50:31–43 six of them, the last
+       typed into a second later. Within a second of each first
+       showing, a control connection and a stream of that tab, open
+       since the desktop's client connected (08:43:26, by its request
+       count) or since the tab was made, end; for two of them the
+       builder's logs have SIGHUP in that very second (08:45:29, :31;
+       09:03:47). The `bash` tab of 08:45:22 was simply the last shown
+       in its run (it "lived as long as the run" for that reason).
+     - A person was at the desktop each time: keys typed into other
+       panes in the seconds before and after (06:50:25–29 and 44–46,
+       08:45:17–18, 09:03:32–49, a new tab made 09:03:49).
+     - Every kind of request in those seconds, counted: polls, views,
+       `terminal.write`, `data.connect`, `terminal.resize`. None that
+       closes, detaches, disowns or resets (`session.close_window`
+       44 times that morning, 08:44:19 and 08:45:56 the nearest).
+     - Not this session's tests either: a `jato build` ended 06:50:42,
+       `tools/dev/nest-check` ran 08:45:14–16 and 08:45:28–50 on a
+       server of its own, `jato clippy` at 09:03.
+     So what is left: a tab made while hidden is hung up when the
+     desktop first shows it, by something other than its resize (the
+     build the desktop had that morning was two releases behind; a
+     headless Olo Rex Client of the tree's, on a private server of the
+     same Rex, first shows such a tab with SIGWINCH alone), and one
+     tab's end shows the next, which is why they go in runs; or the
+     person closed them by a way the server doesn't write down. **One
+     click tells:** the canary's tab (label `olo-hup-canary`, shows as
+     `python3`) is such a tab; shown once on the desktop, its log says
+     whether it was hung up and who sent it. Asked of Ben.
   1a0567ae. [ ] **CODEX-Q-MORE: a Codex child's questions, easier for its
      parent** (Ben, 2026-12-02, with a picture of a builder's "? 1
      question" standing 43 minutes: "agents are missing questions like
