@@ -313,10 +313,59 @@ something nobody here has is in "Blocked", with what it waits for.
        taller than 800 points with them).
      - **Bundle 2, next:** a host's own page (Rex, Olo Integration,
        Files, Screens, Tweaks) and its Rex server (the server, its
-       people, its log) in the pane, for the host chosen: sub-pages or
-       tabs beside the list, each fitting 1280 × 800; Manage Host… and
-       Rex Server… gone from the row of buttons; the server's sign-in
-       as root asked from the pane.
+       people, its log) in the pane, for the host chosen; Manage Host…
+       and Rex Server… gone from the row of buttons; the server's
+       sign-in as root asked from the pane. **Designed (the lead,
+       2026-12-02), measured on the demo's windows** (Host 600 × 734,
+       Account 600 × 712, Rex Server 580 × 367 at its sign-in; the
+       smallest screen has 1108 × ~770 beside Deskbar and under a tab):
+       - *Where.* Hosts keeps its list at the left, with the lights.
+         Right of it, for a far host while Olo Rex Client runs, the
+         host's own page as the Host window drew it (how it stands,
+         Check Again, Update All; Rex, Olo Integration, Files, Screens,
+         Tweaks; Remove All…, Move…), with one tab more, first:
+         Settings (name, address, connect at start, Connect or
+         Disconnect, what its sessions may do: what Hosts has today).
+         This computer, a host with no address yet, and every host
+         while no app runs show Settings alone. The pane grows to hold
+         that page beside the list: about 980 × 734 for every section
+         (one size), which fits 1108 × 770. The Rex server's window
+         (580 wide, opened from the Rex tab's Manage…) is a dialog of
+         Preferences' own, drawn by the same code. To judge in pictures
+         before it is kept: General and Appearance in that much room;
+         the other way, the list over the page at 776 wide; the Host
+         page's head without its icon and name, which the list says.
+       - *How it is carried.* Not as bundle 1's pages are (words made
+         by the app, drawn by code written again in the pane): these
+         windows' drawing is 3,400 lines that reviewers went over point
+         by point, and is kept as it is. It moves, with the records it
+         draws from (`HostStands`, `host::Shown`, `server::Managed`,
+         their `…Do` asks, `Light` and the wells), to a crate both
+         programs build with (`crates/rex-panels`), generic in whose
+         window it is; the records are what the app says of the page
+         (`host`, `server`: serde, the types of `olo-rex-client` they
+         nest too) and the `…Do` is what the pane asks. Preferences
+         then builds with `olo-rex-client` (its records; none of its
+         connections are made there). The two programs are one
+         release's: `hello` says the app's build, and a pane of another
+         says so ("quit Olo Rex Client and open it again") where it
+         can't read a page. Pictures of the pane's page are compared
+         with the old window's, state by state: they should not differ.
+         Rejected: the pages made again in words (a second copy of the
+         layout to keep in step, and weeks of looks); the app's windows
+         shown inside Preferences by app_server.
+       - *State stays the app's* (`host::LIVE`, `server::LIVE`: which
+         host, what is being done, what failed, the stage of root's
+         work): they are driven by module functions that need no
+         window. The pane says which host it shows, and the page is of
+         that one; root's password and SSH's questions stay the app's
+         alerts.
+       - *Made-up pages for the lints and pictures* come from the app's
+         own demo states (it has one for every stage: `OLO_REX_DEMO_*`,
+         `server::demo`, `show_demo_tweaks`): a test of the app writes
+         each as a JSON fixture the pane reads (`OLO_WRITE_REX_PAGES=1`,
+         as the settings index is written), and fails when a fixture is
+         no longer what the demo says.
      - **Bundle 3:** its account, Add Host and its setting up, Move to
        Another Host, the carried agent settings, the repositories; the
        Hosts menu left with commands that open the pane at their place.
@@ -7706,7 +7755,9 @@ something nobody here has is in "Blocked", with what it waits for.
   (Ben, 2026-12-02: "all the host management etc for olo rex client
   should have moved under preferences too everything should be in
   there"; PREFS-REX-HOSTS above has the design and the next two). Done
-  2026-12-02, 5e4002b57. In Olo Rex Client ▸ Preferences…: Hosts shows
+  2026-12-02, 5e4002b57; released as 2026.12.02 update 5
+  (v2026.12.02.5, 13:27 UTC; this host's services left as they are).
+  In Olo Rex Client ▸ Preferences…: Hosts shows
   each host's light and, for the one chosen, how its connection stands
   with Connect or Disconnect; Ports, Remote Access and Diagnostics are
   new sections. The app's windows Hosts and Ports, Forward Port, Remote
