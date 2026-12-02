@@ -226,6 +226,17 @@ something nobody here has is in "Blocked", with what it waits for.
      answer by. Find the sender's own pane (the session of the turn that
      ran the command, by the app server's control socket; or the pane
      whose Codex client has that thread) and give it.
+  1a0568b. [ ] **MSG-RECEIPT: a message told to an agent, known to have
+     arrived** (the Jato agent, 2026-12-02): "my interim answer to
+     ShiftUp returned ok=true, delivered=null, outcome='typed, not
+     confirmed'. A receipt from the recipient’s session would let me
+     distinguish a delivered message from a draft." `olo agent tell`
+     types the message and presses Return, then looks at the pane's
+     field; where it can't tell (a Codex window, a field it doesn't
+     read), it says typed, not confirmed. Have the recipient's side say
+     it took it (its session's record gaining the turn, as
+     `tools/dev/codex-say arrived` counted; or its harness's own
+     submit), and answer `delivered` only then.
   1a057. [ ] **POOL-AGY-2: Antigravity's code and data gone** (after
      POOL-HOST, which removes the desktop–host wire it would otherwise
      have to keep compatible): the variant and all Google code; the vault
