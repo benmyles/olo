@@ -146,6 +146,108 @@ const POURS_ON: u64 = 16 * 1024;
 const CATCH_UP_LOOK: Duration = Duration::from_secs(2);
 const CATCH_UP_LOOK_MOST: Duration = Duration::from_secs(60);
 
+/// Tracks whether a terminal stream is genuinely pouring (a flood saturating
+/// the link) rather than trickling periodic spinner frames (`REX-POLL`).
+///
+/// A real flood brings at least [`POURS_ON`] (16 KiB) per [`POUR_PAUSE`]
+/// (2 s) window and accumulates [`POURED`] (64 KiB) over [`POURED_FOR`]
+/// (1.5 s). A 1 Hz spinner never reaches 16 KiB in 2 s, so no timer is armed
+/// and zero `terminal.input_mode` / `terminal.process` RPCs are sent.
+struct PourWatch {
+    window_start: Instant,
+    window_bytes: u64,
+    since: Option<Instant>,
+    total: u64,
+    recent: u64,
+    last_chunk: Instant,
+    looks_apart: Duration,
+    caught_up_at: Option<Instant>,
+}
+
+impl PourWatch {
+    fn new(now: Instant) -> Self {
+        Self { window_start: now, window_bytes: 0, since: None, total: 0, recent: 0, last_chunk: now, looks_apart: CATCH_UP_LOOK, caught_up_at: None }
+    }
+
+    fn reset(&mut self, now: Instant) {
+        self.window_start = now;
+        self.window_bytes = 0;
+        self.since = None;
+        self.total = 0;
+        self.recent = 0;
+        self.looks_apart = CATCH_UP_LOOK;
+    }
+
+    /// Record `len` live bytes received at `now`. Returns `Some(delay)` if a
+    /// check timer should be armed when none is currently scheduled.
+    fn on_bytes(&mut self, len: usize, now: Instant) -> Option<Duration> {
+        let n = len as u64;
+        if now.saturating_duration_since(self.last_chunk) > POUR_PAUSE {
+            self.reset(now);
+        }
+        self.last_chunk = now;
+        if let Some(since) = self.since {
+            self.total += n;
+            self.recent += n;
+            let _ = since;
+            return None;
+        }
+        if now.saturating_duration_since(self.window_start) >= POUR_PAUSE {
+            self.window_start = now;
+            self.window_bytes = 0;
+        }
+        self.window_bytes += n;
+        if self.window_bytes >= POURS_ON {
+            self.since = Some(self.window_start);
+            self.total = self.window_bytes;
+            self.recent = self.window_bytes;
+            let elapsed = now.saturating_duration_since(self.window_start);
+            return Some(POURED_FOR.saturating_sub(elapsed).max(Duration::from_millis(50)));
+        }
+        None
+    }
+
+    /// Evaluate at check timer expiry. Returns `(should_ask_host, next_delay)`.
+    fn on_check(&mut self, now: Instant) -> (bool, Option<Duration>) {
+        let Some(since) = self.since else {
+            return (false, None);
+        };
+        if now.saturating_duration_since(self.last_chunk) >= POUR_PAUSE {
+            self.reset(now);
+            return (false, None);
+        }
+        let recent = std::mem::take(&mut self.recent);
+        if recent < POURS_ON {
+            // Rate dropped below flood threshold (e.g. a one-off burst
+            // followed by spinner ticks): disarm until another 16 KiB arrives.
+            self.reset(now);
+            return (false, None);
+        }
+        let pours = self.total >= POURED && now.saturating_duration_since(since) >= POURED_FOR;
+        let next = if pours { self.looks_apart } else { POURED_FOR };
+        (pours, Some(next))
+    }
+
+    /// Host answered whether its shell is reading: when a real program is
+    /// still pouring (`reads == false`), back off up to [`CATCH_UP_LOOK_MOST`]
+    /// so long noisy builds do not poll every 2 s.
+    fn on_answer(&mut self, reads: bool) {
+        if !reads {
+            self.looks_apart = (self.looks_apart * 2).min(CATCH_UP_LOOK_MOST);
+        }
+    }
+
+    fn on_caught_up(&mut self, now: Instant) {
+        self.looks_apart = if self.caught_up_at.is_some_and(|at| now.saturating_duration_since(at) < self.looks_apart * 5) { (self.looks_apart * 2).min(CATCH_UP_LOOK_MOST) } else { CATCH_UP_LOOK };
+        self.caught_up_at = Some(now);
+        self.window_start = now;
+        self.window_bytes = 0;
+        self.since = None;
+        self.total = 0;
+        self.recent = 0;
+    }
+}
+
 /// Live terminal + metadata runtime for one Rex block.
 pub struct BlockRuntime {
     pub creator_name: String,
@@ -255,6 +357,9 @@ pub struct BlockRuntime {
     /// there is told is a resize; Opus's review, 2026-11-24).
     pub upload_progress: Option<Transfer>,
     pub password_prompt: bool,
+    /// Output paused while this pane was hidden, so `ask_the_host` was
+    /// deferred until the pane is shown in front (`REX-POLL`).
+    pub needs_mode_check: bool,
     pub data_cancel: Option<tokio::sync::oneshot::Sender<()>>,
     /// Its program has ended (the server said so as it went): nothing
     /// runs in it any more ([`BlockRuntime::has_ended`]).
@@ -590,6 +695,7 @@ impl BlockRuntime {
             received_bytes: 0,
             upload_progress: None,
             password_prompt: false,
+            needs_mode_check: false,
             data_cancel: None,
         }
     }
@@ -6124,7 +6230,26 @@ impl RexHub {
     pub fn set_window_front_pane(&self, window: crate::ui::WinId, pane: Option<BlockKey>) {
         // (The tab left: one with nothing running in it goes now.)
         let left = self.state.lock().unwrap_or_else(|e| e.into_inner()).visible_panes.get(&window).filter(|was| Some(*was) != pane.as_ref()).cloned();
+        let check = pane.as_ref().and_then(|bk| {
+            let st = self.state.lock().unwrap_or_else(|e| e.into_inner());
+            let br = st.blocks.get(bk)?.clone();
+            let needs = {
+                let mut g = br.lock().unwrap_or_else(|e| e.into_inner());
+                std::mem::take(&mut g.needs_mode_check)
+            };
+            if !needs {
+                return None;
+            }
+            let ctrl = st.hosts.get(&bk.host_key)?.control.clone()?;
+            Some((br, ctrl, bk.clone()))
+        });
         self.inner.set_window_front_pane(window, pane);
+        if let Some((br, ctrl, bk)) = check {
+            let notify = self.inner.notify.clone();
+            self.rt.spawn(async move {
+                ask_the_host(&br, &ctrl, &bk, &notify).await;
+            });
+        }
         if let Some(left) = left {
             let _in = self.rt.enter();
             self.inner.close_tab_if_ended(&left);
@@ -12257,8 +12382,8 @@ usage: olo sync PATH [--from-host | --to-host | --two-way] [--mirror] [--shallow
                 // is and the stream still pours, what comes is the past,
                 // and the terminal is given a new stream, whose first
                 // screen is the present.
-                let (mut pouring_since, mut poured, mut last_chunk) = (None::<Instant>, 0u64, Instant::now());
-                let (mut look_at, mut looks_apart, mut caught_up_at) = (None::<tokio::time::Instant>, CATCH_UP_LOOK, None::<Instant>);
+                let mut pour = PourWatch::new(Instant::now());
+                let mut look_at = None::<tokio::time::Instant>;
                 let (looked_tx, mut looked_rx) = tokio::sync::mpsc::unbounded_channel::<bool>();
                 // (The host said the shell reads: when to see whether the
                 // stream went on pouring all the same, and how much had
@@ -12286,7 +12411,7 @@ usage: olo sync PATH [--from-host | --to-host | --two-way] [--mirror] [--shallow
                         }
                         _ = async { tokio::time::sleep_until(look_at.unwrap_or_else(tokio::time::Instant::now)).await }, if look_at.is_some() => {
                             look_at = None;
-                            let pours = last_chunk.elapsed() < POUR_PAUSE && poured >= POURED && pouring_since.is_some_and(|since| since.elapsed() >= POURED_FOR);
+                            let (pours, next) = pour.on_check(Instant::now());
                             if pours {
                                 // (Not from under someone reading what scrolled by.)
                                 let reading = {
@@ -12305,18 +12430,15 @@ usage: olo sync PATH [--from-host | --to-host | --two-way] [--mirror] [--shallow
                                     });
                                 }
                             }
-                            // (Looked at again while it brings anything: a
-                            // narrow link's stream takes its time to have
-                            // poured, and was looked at once, too soon, and
-                            // never again.)
-                            if last_chunk.elapsed() < POUR_PAUSE {
-                                look_at = Some(tokio::time::Instant::now() + if pours { looks_apart } else { POURED_FOR });
+                            if let Some(delay) = next {
+                                look_at = Some(tokio::time::Instant::now() + delay);
                             }
                             continue;
                         }
                         Some(reads) = looked_rx.recv() => {
+                            pour.on_answer(reads);
                             if reads && said_over.is_none() {
-                                said_over = Some((tokio::time::Instant::now() + POUR_PAUSE, poured));
+                                said_over = Some((tokio::time::Instant::now() + POUR_PAUSE, pour.total));
                             }
                             continue;
                         }
@@ -12327,8 +12449,8 @@ usage: olo sync PATH [--from-host | --to-host | --two-way] [--mirror] [--shallow
                             // past. A new stream in the old one's place.
                             // (The old one isn't read meanwhile, so the host
                             // sends no more of it than its window.)
-                            tracing::debug!("{} poured {} kB more in the {POUR_PAUSE:?} after its shell was said to read", bk.block_id, poured.saturating_sub(had) / 1024);
-                            if poured >= had + POURS_ON && pouring_since.is_some() {
+                            tracing::debug!("{} poured {} kB more in the {POUR_PAUSE:?} after its shell was said to read", bk.block_id, pour.total.saturating_sub(had) / 1024);
+                            if pour.total >= had + POURS_ON && pour.since.is_some() {
                                 // The new stream is opened as far as its upgrade and
                                 // its ticket had while the old one still stands; then
                                 // the old one is ended, and the new one says whose it
@@ -12372,7 +12494,7 @@ usage: olo sync PATH [--from-host | --to-host | --two-way] [--mirror] [--shallow
                                 let Some(caught) = caught else { break StreamEnd::LetGo };
                                 match caught {
                                     Ok(Ok(fresh)) => {
-                                        tracing::info!("Rex: {} went on pouring with its shell at its prompt ({} kB in {:.1} s): caught up with a new stream", bk.block_id, poured / 1024, pouring_since.map_or(0.0, |since| since.elapsed().as_secs_f64()));
+                                        tracing::info!("Rex: {} went on pouring with its shell at its prompt ({} kB in {:.1} s): caught up with a new stream", bk.block_id, pour.total / 1024, pour.since.map_or(0.0, |since| since.elapsed().as_secs_f64()));
                                         inner.forget_stream_left(&bk, &old_token);
                                         stream = fresh;
                                         attachment = Some(crate::attach::Attachment::default());
@@ -12384,11 +12506,8 @@ usage: olo sync PATH [--from-host | --to-host | --two-way] [--mirror] [--shallow
                                         first_screen_by = tokio::time::Instant::now() + first_screen_quiet();
                                         shown_since = None;
                                         apc = InlineApcDemuxer::new(stream.welcome.channel_nonce);
-                                        // (Caught up twice within a short while: something goes on
-                                        // writing there; looked at less often.)
-                                        looks_apart = if caught_up_at.is_some_and(|at| at.elapsed() < looks_apart * 5) { (looks_apart * 2).min(CATCH_UP_LOOK_MOST) } else { CATCH_UP_LOOK };
-                                        caught_up_at = Some(Instant::now());
-                                        (pouring_since, poured, look_at) = (None, 0, None);
+                                        pour.on_caught_up(Instant::now());
+                                        look_at = None;
                                     }
                                     // (The old stream may be ended by now: the terminal is
                                     // attached again, as after any stream's end.)
@@ -12457,13 +12576,11 @@ usage: olo sync PATH [--from-host | --to-host | --two-way] [--mirror] [--shallow
                     // terminal writing: counted, it had a terminal caught
                     // up again and again, each time for the last time's
                     // first screen.)
-                    if !live.is_empty() {
-                        if last_chunk.elapsed() > POUR_PAUSE || pouring_since.is_none() {
-                            (pouring_since, poured) = (Some(Instant::now()), 0);
-                            look_at = Some(tokio::time::Instant::now() + POURED_FOR);
-                        }
-                        poured += live.len() as u64;
-                        last_chunk = Instant::now();
+                    if !live.is_empty()
+                        && let Some(delay) = pour.on_bytes(live.len(), Instant::now())
+                        && look_at.is_none()
+                    {
+                        look_at = Some(tokio::time::Instant::now() + delay);
                     }
                     let terminal = terminal.map(|mut t| {
                         let theme = inner.state.lock().unwrap_or_else(|e| e.into_inner()).active_theme.clone();
@@ -12518,7 +12635,17 @@ usage: olo sync PATH [--from-host | --to-host | --two-way] [--mirror] [--shallow
                                     break;
                                 }
                             }
-                            ask_the_host(&br, &ctrl, &bk, &notify).await;
+                            // Only ask the host for input_mode / prompt state on a
+                            // currently shown front pane (`REX-POLL`); hidden
+                            // background panes mark `needs_mode_check` and check
+                            // once when brought into front focus.
+                            let visible = helper.state.lock().unwrap_or_else(|e| e.into_inner()).is_pane_visible(&bk);
+                            if visible {
+                                br.lock().unwrap_or_else(|e| e.into_inner()).needs_mode_check = false;
+                                ask_the_host(&br, &ctrl, &bk, &notify).await;
+                            } else {
+                                br.lock().unwrap_or_else(|e| e.into_inner()).needs_mode_check = true;
+                            }
                         });
                     }
                     if let Err(e) = applied {
@@ -13475,6 +13602,7 @@ usage: olo sync PATH [--from-host | --to-host | --two-way] [--mirror] [--shallow
                                 if let Some(echo) = payload.get("echo").and_then(Value::as_bool) {
                                     // (No word of `canonical`: taken as on, as it is at a terminal's start.)
                                     let canonical = payload.get("canonical").and_then(Value::as_bool).unwrap_or(true);
+                                    g.needs_mode_check = false;
                                     g.set_password_prompt(asks_for_secret(echo, canonical));
                                     // (The helper's, said unasked: with `shell`, whether the
                                     // terminal's own first process is in its foreground, and
@@ -14426,6 +14554,50 @@ fn shell_word(s: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    /// `REX-POLL` (1a0567ag): a 1–2 Hz spinner running for minutes must never
+    /// accumulate past `POURED` and poll `terminal.input_mode` +
+    /// `terminal.process` every 2 s forever, whereas a real flood (>= 64 KiB
+    /// over 1.5 s) still triggers catch-up checks and backs off while a real
+    /// program is still running (`reads == false`).
+    #[test]
+    fn pour_watch_ignores_spinners_and_catches_real_floods() {
+        use std::time::{Duration, Instant};
+
+        let start = Instant::now();
+        let mut watch = super::PourWatch::new(start);
+        // 10 minutes of 300 B spinner ticks every 500 ms (360 KiB total):
+        // must NEVER arm a check timer.
+        for tick in 0..1200u64 {
+            let now = start + Duration::from_millis(tick * 500);
+            assert!(watch.on_bytes(300, now).is_none(), "spinner tick {tick} must not arm pour check");
+        }
+        assert_eq!(watch.on_check(start + Duration::from_secs(600)), (false, None));
+
+        // A one-off 20 KiB burst followed by slow spinner ticks must disarm cleanly.
+        let t0 = start + Duration::from_secs(700);
+        assert!(watch.on_bytes(20 * 1024, t0).is_some());
+        let _ = watch.on_bytes(300, t0 + Duration::from_millis(500));
+        let (pours, next) = watch.on_check(t0 + Duration::from_millis(1600));
+        assert!(!pours && next.is_some());
+        let _ = watch.on_bytes(300, t0 + Duration::from_millis(2200));
+        assert_eq!(watch.on_check(t0 + Duration::from_millis(3200)), (false, None));
+
+        // A real 80 KB/s flood (>= 64 KiB in 1.5 s) triggers `pours == true`
+        // and backs off `looks_apart` when the program is still running.
+        let f0 = start + Duration::from_secs(800);
+        assert!(watch.on_bytes(32 * 1024, f0).is_some());
+        assert!(watch.on_bytes(32 * 1024, f0 + Duration::from_millis(600)).is_none());
+        assert!(watch.on_bytes(32 * 1024, f0 + Duration::from_millis(1200)).is_none());
+        let (pours, next1) = watch.on_check(f0 + Duration::from_millis(1600));
+        assert!(pours, "real 96 KiB / 1.6 s flood must trigger pour check");
+        assert_eq!(next1, Some(super::CATCH_UP_LOOK));
+        watch.on_answer(false);
+        assert!(watch.on_bytes(32 * 1024, f0 + Duration::from_millis(3000)).is_none());
+        let (pours2, next2) = watch.on_check(f0 + Duration::from_millis(3600));
+        assert!(pours2);
+        assert_eq!(next2, Some(super::CATCH_UP_LOOK * 2));
+    }
+
     /// A pane's timer set again at the instant its time came — a look at
     /// the pane does that, and an agent that redraws its question each
     /// second is looked at exactly then — doesn't undo what was due: it is

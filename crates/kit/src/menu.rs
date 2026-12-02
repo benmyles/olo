@@ -2332,6 +2332,10 @@ impl IntoElement for MenuBar {
         canvas(move |g, b| {
             // (Held while it's shown: the window's bar is its view's.)
             let _ = &made;
+            // Its titles sit where their own widths put them, not on a
+            // column of what lies below the bar (as Toolbar and TabStrip
+            // mark their own grid); titles inside the bar still share it.
+            crate::review::own_grid(g, b);
             let p = theme::palette();
             style::fill_rect(g, b, style::c(p.menu_background));
             // BeOS's bevel: light top and left, dark bottom.

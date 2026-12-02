@@ -109,8 +109,10 @@ impl<BackendData: Backend> XdgShellHandler for AnvilState<BackendData> {
             });
             return;
         }
-        // When the focused window goes, the next one down takes focus (an
-        // alert closing hands the keyboard back to its document).
+        // When the focused window goes, a child sheet/dialog hands focus back
+        // to its parent window if still mapped (`SHEET-FOCUS`), otherwise the
+        // next window down takes focus.
+        let parent = surface.parent();
         let Some(window) = self.all_windows().into_iter().find(|w| w.0.toplevel().is_some_and(|t| t == &surface)) else {
             self.clear_fullscreen_surface(surface.wl_surface(), None);
             return;
@@ -132,13 +134,13 @@ impl<BackendData: Backend> XdgShellHandler for AnvilState<BackendData> {
         self.repoint_soon();
         if had_focus {
             if surface.wl_surface().client().is_some() {
-                self.focus_topmost();
+                self.focus_parent_or_topmost(parent.as_ref());
             } else {
                 // Its client disconnected, its windows being destroyed one
                 // by one: moving the focus now would send the keyboard's
                 // leave to the client going away (wayland-backend aborts
                 // for that, in a destructor). Once it's gone.
-                self.handle.insert_idle(|state| state.focus_topmost());
+                self.handle.insert_idle(move |state| state.focus_parent_or_topmost(parent.as_ref()));
             }
         }
     }

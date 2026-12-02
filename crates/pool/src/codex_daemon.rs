@@ -17,6 +17,7 @@
 //! for the Clients window.
 
 use std::{
+    collections::{HashSet, VecDeque},
     ffi::OsStr,
     io,
     os::unix::{ffi::OsStrExt, net::UnixStream},
@@ -24,6 +25,7 @@ use std::{
     time::{Duration, SystemTime},
 };
 
+use olo_sync::Mutex;
 use serde_json::{Value, json};
 
 use crate::clients::codex_dir;
@@ -271,6 +273,81 @@ fn from_the_pool(key: &[u8], value: &[u8]) -> bool {
     crate::clients::codex_env(crate::intercept::port()).iter().any(|(k, v)| k.as_bytes() == key && v.as_bytes() == value)
 }
 
+/// The unified cgroup v2 path of process `pid` (the `0::…` line of
+/// `/proc/{pid}/cgroup`), if readable.
+fn cgroup_of(pid: i32) -> Option<String> {
+    let text = std::fs::read_to_string(format!("/proc/{pid}/cgroup")).ok()?;
+    text.lines().find_map(|l| l.strip_prefix("0::")).map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned)
+}
+
+/// `root` and all live descendants currently in `cgroup`, discovered via
+/// `/proc/{pid}/task/*/children` (every thread's children, not only the
+/// thread group leader's).
+fn descendants_in_cgroup(root: i32, cgroup: &str) -> Vec<u32> {
+    let mut seen = HashSet::new();
+    let mut queue = VecDeque::new();
+    let mut pids = Vec::new();
+    queue.push_back(root);
+    while let Some(pid) = queue.pop_front() {
+        if pid <= 0 || !seen.insert(pid) {
+            continue;
+        }
+        if cgroup_of(pid).as_deref() != Some(cgroup) {
+            continue;
+        }
+        pids.push(pid as u32);
+        let Ok(tasks) = std::fs::read_dir(format!("/proc/{pid}/task")) else { continue };
+        for task in tasks.flatten() {
+            let Ok(children) = std::fs::read_to_string(task.path().join("children")) else { continue };
+            for child in children.split_whitespace().filter_map(|p| p.parse::<i32>().ok()) {
+                if !seen.contains(&child) {
+                    queue.push_back(child);
+                }
+            }
+        }
+    }
+    pids
+}
+
+/// The last `(pid, ticks)` daemon for which moving out of our service
+/// cgroup failed, so `keep_following` does not retry D-Bus every 10 s on
+/// hosts without a reachable user systemd bus.
+static EVACUATE_FAILED: Mutex<Option<(i32, u64)>> = Mutex::new(None);
+
+/// If this process runs inside a systemd `.service` unit (such as
+/// `olo-pool.service` on a Rex host) and Codex's app-server daemon shares
+/// that cgroup, move the daemon and its live descendants into a transient
+/// user scope of their own (`OOMPolicy=continue`). Stopping, restarting, or
+/// OOM-killing the Token Pool unit then never takes down Codex's daemon.
+pub fn evacuate_from_service_cgroup() {
+    let Some(mine) = cgroup_of(std::process::id() as i32).filter(|c| c.ends_with(".service")) else {
+        return;
+    };
+    let Some(d) = running() else { return };
+    if cgroup_of(d.pid).as_deref() != Some(mine.as_str()) {
+        return;
+    }
+    let identity = (d.pid, d.ticks);
+    if *EVACUATE_FAILED.lock().unwrap_or_else(|e| e.into_inner()) == Some(identity) {
+        return;
+    }
+    let pids = descendants_in_cgroup(d.pid, &mine);
+    if pids.is_empty() {
+        return;
+    }
+    let scope = format!("codex-app-server-{}-{}.scope", d.pid, d.ticks);
+    match olo_xdg::scope::move_pids(&scope, &pids, "Codex app-server daemon", true) {
+        Ok(()) => {
+            *EVACUATE_FAILED.lock().unwrap_or_else(|e| e.into_inner()) = None;
+            tracing::info!("pool: moved Codex’s daemon ({}, {} process(es)) out of {mine} into {scope}", d.pid, pids.len());
+        }
+        Err(e) => {
+            *EVACUATE_FAILED.lock().unwrap_or_else(|e| e.into_inner()) = Some(identity);
+            tracing::warn!("pool: couldn’t move Codex’s daemon ({}) out of {mine} into {scope}: {e}", d.pid);
+        }
+    }
+}
+
 /// Restart `d` with Codex's own command, from the daemon's directory and
 /// with its environment, and wait for the new one.
 pub fn restart(d: &Daemon) -> io::Result<()> {
@@ -315,7 +392,10 @@ pub fn restart(d: &Daemon) -> io::Result<()> {
         return Err(io::Error::other(format!("Codex couldn't restart its daemon ({}){}", out.status, if why.is_empty() { String::new() } else { format!(": {why}") })));
     }
     match running() {
-        Some(new) if new.pid != d.pid => Ok(()),
+        Some(new) if new.pid != d.pid => {
+            evacuate_from_service_cgroup();
+            Ok(())
+        }
         _ => Err(io::Error::other("Codex's daemon didn't come back")),
     }
 }
@@ -332,6 +412,7 @@ pub enum Followed {
 /// Restart Codex's daemon if it started before its settings last
 /// changed. Blocks (on Codex's restart, a few seconds).
 pub fn follow() -> io::Result<Followed> {
+    evacuate_from_service_cgroup();
     let Some(d) = running().filter(stale) else { return Ok(Followed::Current) };
     restart(&d)?;
     Ok(Followed::Restarted(d.pid))
@@ -405,5 +486,32 @@ mod tests {
         // Stopping one that's gone is done already.
         stop(&d).unwrap();
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn collects_daemon_and_descendants_in_the_same_cgroup() {
+        let Some(mine) = cgroup_of(std::process::id() as i32) else { return };
+        // Parent shell spawns a child sleep and prints its PID so both live
+        // in the same cgroup (modeling Codex app-server + codex-code-mode-host).
+        let mut parent = std::process::Command::new("/bin/sh").args(["-c", "sleep 30 & echo $!; wait"]).stdout(std::process::Stdio::piped()).spawn().unwrap();
+        let parent_pid = parent.id() as i32;
+        let mut line = String::new();
+        {
+            use std::io::BufRead as _;
+            let mut reader = std::io::BufReader::new(parent.stdout.take().unwrap());
+            reader.read_line(&mut line).unwrap();
+        }
+        let child_pid: i32 = line.trim().parse().unwrap();
+        let found = descendants_in_cgroup(parent_pid, &mine);
+        assert!(found.contains(&(parent_pid as u32)), "missing parent {parent_pid} in {found:?}");
+        assert!(found.contains(&(child_pid as u32)), "missing child {child_pid} in {found:?}");
+        // A different cgroup name selects nothing.
+        assert!(descendants_in_cgroup(parent_pid, "/nonexistent.service").is_empty());
+        // Clean up both processes.
+        unsafe {
+            libc::kill(child_pid, libc::SIGKILL);
+            libc::kill(parent_pid, libc::SIGKILL);
+        }
+        let _ = parent.wait();
     }
 }

@@ -194,15 +194,48 @@ fn service(what: &str) -> std::process::ExitCode {
     if error.is_some() { std::process::ExitCode::FAILURE } else { std::process::ExitCode::SUCCESS }
 }
 
+/// Whether `exe` (the link target of `/proc/{pid}/exe`) is one of the
+/// Token Pool's own host binaries (`olo-pool-host` or `olo-pool-host-<ID>`,
+/// including after an upgrade unlinks an older binary and Linux appends
+/// `" (deleted)"`).
+fn is_pool_exe(exe: &std::path::Path) -> bool {
+    let Some(name) = exe.file_name().and_then(|n| n.to_str()) else { return false };
+    let name = name.strip_suffix(" (deleted)").unwrap_or(name);
+    name == "olo-pool-host" || name.starts_with("olo-pool-host-")
+}
+
+/// Whether process `pid` is a Token Pool host process. Checks
+/// `/proc/{pid}/exe` for live processes; if `/proc/{pid}/exe` is unreadable
+/// because the child already exited as a zombie before we scanned it, falls
+/// back to `/proc/{pid}/comm` only when `/proc/{pid}/stat` reports state `Z`.
+fn is_pool_process(pid: i32) -> bool {
+    if let Ok(exe) = std::fs::read_link(format!("/proc/{pid}/exe")) {
+        return is_pool_exe(&exe);
+    }
+    let is_zombie =
+        std::fs::read_to_string(format!("/proc/{pid}/stat")).ok().and_then(|s| s.rsplit_once(')').and_then(|(_, rest)| rest.split_whitespace().next()).map(|st| st == "Z")).unwrap_or(false);
+    if !is_zombie {
+        return false;
+    }
+    std::fs::read_to_string(format!("/proc/{pid}/comm")).ok().is_some_and(|c| {
+        let name = c.trim();
+        name == "olo-pool-host" || name.starts_with("olo-pool-host-")
+    })
+}
+
 /// The service's own process once it has handed over to a newer version
 /// (`host::hand_over`), in place (systemd follows its pid): it follows its
-/// children (the copy, and the newer ones each hands over to, given to it as
-/// their subreaper when the one before ends), passes the service's signals
-/// on to them, and ends once none is left, as the last of them ended, so
-/// systemd stops and restarts the service as it did. Asleep otherwise.
+/// own Token Pool children (the copy, and the newer ones each hands over
+/// to, given to it as their subreaper when the one before ends), passes
+/// the service's signals ONLY to them, and ends once none of them is left,
+/// as the last of them ended, so systemd stops and restarts the service as
+/// it did. Unrelated reparented children (such as a Codex daemon) are
+/// still reaped if they exit, never signalled, and left alive (reparented
+/// to systemd) when the pool ends. Asleep otherwise.
 fn keep() -> std::process::ExitCode {
     // SAFETY: prctl, sigprocmask, signalfd, poll, read and waitpid with valid
-    // arguments, on this process and its own children; kill on its children.
+    // arguments, on this process and its own children; kill on its pool
+    // children only.
     unsafe {
         libc::prctl(libc::PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0);
         let mut set: libc::sigset_t = std::mem::zeroed();
@@ -214,16 +247,40 @@ fn keep() -> std::process::ExitCode {
         let signals = libc::signalfd(-1, &set, libc::SFD_CLOEXEC | libc::SFD_NONBLOCK);
         let me = std::process::id();
         let children = || -> Vec<i32> { std::fs::read_to_string(format!("/proc/{me}/task/{me}/children")).unwrap_or_default().split_whitespace().filter_map(|p| p.parse().ok()).collect() };
+        let mut tracked: std::collections::HashSet<i32> = std::collections::HashSet::new();
         let mut last = 0;
         loop {
+            // Recognize any new pool children before reaping so a pool child
+            // that already exited is still tracked for its exit status.
+            for pid in children() {
+                if is_pool_process(pid) {
+                    tracked.insert(pid);
+                }
+            }
+            // Reap every exited child (including non-pool reparented ones so
+            // no zombies linger), but only adopt `last` from tracked pool PIDs.
             loop {
                 let mut status = 0;
-                if libc::waitpid(-1, &mut status, libc::WNOHANG) <= 0 {
+                let reaped = libc::waitpid(-1, &mut status, libc::WNOHANG);
+                if reaped <= 0 {
                     break;
                 }
-                last = status;
+                if tracked.remove(&reaped) {
+                    last = status;
+                }
             }
-            let follow = children();
+            let follow: Vec<i32> = children()
+                .into_iter()
+                .filter(|&p| {
+                    if is_pool_process(p) {
+                        tracked.insert(p);
+                        true
+                    } else {
+                        tracked.remove(&p);
+                        false
+                    }
+                })
+                .collect();
             if follow.is_empty() || signals < 0 {
                 break;
             }

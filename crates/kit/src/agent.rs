@@ -301,7 +301,10 @@ fn taker<W>(mut windows: Vec<(bool, W, Option<u32>)>, surface: Option<u32>) -> O
 
 /// Gives `command` to the window that takes it ([`taker`]).
 fn invoke(command: String, surface: Option<u32>) -> bool {
-    let windows = olo_interface::ask_windows(WAIT, |cx| Some((cx.is_window_active(), cx.window_id(), cx.surface_id())));
+    // Skip menu popups (`NotReviewed`): a popup is active while open, so
+    // targeting it instead of its owner attaches any opened alert/dialog to
+    // the popup, which then closes the alert when the popup dismisses.
+    let windows = olo_interface::ask_windows(WAIT, |cx| (!cx.window_state::<crate::review::NotReviewed>().0).then(|| (cx.is_window_active(), cx.window_id(), cx.surface_id())));
     let Some(id) = taker(windows, surface) else { return false };
     olo_interface::ask_windows(WAIT, move |cx| {
         (cx.window_id() == id).then(|| {

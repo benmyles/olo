@@ -128,7 +128,15 @@ def main():
         launch = {"REX_SERVER_SOCKET": str(sock), "OLO_REX_AGENTS_DIR": str(SCRATCH / "agents"), "OLO_REX_LINK_LOCAL": str(mock),
                   "OLO_POOL_PORT": "0", "OLO_POOL_PROXY_PORT": "0", "REX_BLOCK": "", "REX_SESSION": "", "REX_PANE": ""}
         tsession("run", NAME, *(f"{k}={v}" for k, v in launch.items()), PROGRAM, "--session", "local", session)
-        window = until(lambda: next((w for w in ipc({"type": "list_windows"}).get("windows", []) if w.get("app_id") in ("olo.rex", "olo-rex", "com.olo.rex")), None))
+        window = until(
+            lambda: next(
+                (w for w in ipc({"type": "list_windows"}).get("windows", [])
+                 if w.get("app_id") in ("olo.rex", "olo-rex", "com.olo.rex")
+                 and not w.get("settling")
+                 and (w.get("content") or {}).get("width", 0) > 0),
+                None,
+            )
+        )
         if not window:
             sys.exit("insert-check: Olo Rex Client's window didn't open")
         time.sleep(2.5)

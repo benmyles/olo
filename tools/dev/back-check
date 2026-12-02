@@ -143,7 +143,15 @@ def main():
         launch = {"REX_SERVER_SOCKET": str(sock), "OLO_REX_AGENTS_DIR": str(SCRATCH / "agents"), "OLO_REX_LINK_LOCAL": str(mock),
                   "OLO_POOL_PORT": "0", "OLO_POOL_PROXY_PORT": "0", "REX_BLOCK": "", "REX_SESSION": "", "REX_PANE": ""}
         tsession("run", NAME, *(f"{k}={v}" for k, v in launch.items()), PROGRAM, "--session", "local", session)
-        window = until(lambda: next((w for w in ipc({"type": "list_windows"}).get("windows", []) if w.get("app_id") in ("olo.rex", "olo-rex", "com.olo.rex")), None))
+        window = until(
+            lambda: next(
+                (w for w in ipc({"type": "list_windows"}).get("windows", [])
+                 if w.get("app_id") in ("olo.rex", "olo-rex", "com.olo.rex")
+                 and not w.get("settling")
+                 and (w.get("content") or {}).get("width", 0) > 0),
+                None,
+            )
+        )
         if not window:
             sys.exit("back-check: Olo Rex Client's window didn't open")
         time.sleep(2.5)
@@ -168,11 +176,6 @@ def main():
         step("⌘3", lambda: chord(CMD, THREE), "three")
         step("⌘[ (Back)", lambda: chord(CMD, LEFT_BRACKET), "one")
         step("⌘] (Forward)", lambda: chord(CMD, RIGHT_BRACKET), "three")
-        # (A moment after the keys, and the pointer moved as a hand on a
-        # mouse moves it.)
-        time.sleep(1.5)
-        tsession("move", NAME, int(inside["x"] + inside["width"] * 2 / 3) + 40, int(inside["y"] + inside["height"] / 2) + 30)
-        time.sleep(0.5)
         step("the mouse's back button", lambda: button(BTN_SIDE), "one")
         step("the mouse's forward button", lambda: button(BTN_EXTRA), "three")
     finally:

@@ -882,6 +882,11 @@ impl<V: View> IntoElement for ColumnListView<V> {
         // the header and bars go over it. It has the keyboard.
         let mut root = control_canvas(|g, b, state| {
             let p = theme::palette();
+            // Its rows sit where their own row height and scroll put them,
+            // not on the grid of what sits beside the list (as Sidebar
+            // marks its own); header and cells inside the list still share
+            // this grid so column edges and row baselines are checked.
+            crate::review::own_grid(g, b);
             style::fill_rect(g, style::inset(g, b, 2.0), style::c(p.list_background));
             style::sunken(g, b, &p, state.focused);
         })

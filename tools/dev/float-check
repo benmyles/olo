@@ -133,14 +133,14 @@ def main():
         tile, floating = window("olo.tracker"), window("olo.preferences")
         t, f = tile["id"], floating["id"]
         # (A point of the tile the floating window isn't over: its bottom left.)
-        tile_at = lambda: click(window("olo.tracker"), 30, window("olo.tracker")["frame"]["height"] - 60)
+        tile_at = lambda: click(window("olo.tracker", "Stuff"), 30, window("olo.tracker", "Stuff")["frame"]["height"] - 60)
         check("Preferences floats, Tracker is a tile", floating.get("floating") is not False and tile["frame"]["width"] > floating["frame"]["width"], order())
 
         click(window("olo.preferences"))
         check("the floating window clicked is in front", in_front(f, t))
         tile_at()
-        check("the tile clicked comes in front of the floating window", in_front(t, f) and window("olo.tracker")["focused"])
-        click(window("olo.tracker"), 30, 30)
+        check("the tile clicked comes in front of the floating window", in_front(t, f) and window("olo.tracker", "Stuff")["focused"])
+        click(window("olo.tracker", "Stuff"), 30, 80)
         check("and stays there as it is clicked again", in_front(t, f))
 
         # Focus: its window in front of a floating one, as any other.
@@ -173,13 +173,13 @@ def main():
         ipc({"type": "set_on_top", "id": f, "on": False})
         time.sleep(0.5)
         tile_at()
-        click(window("olo.tracker"), 30, 30)
+        click(window("olo.tracker", "Stuff"), 30, 80)
         check("and no longer once that is turned off", in_front(t, f))
 
         # An alert over its own window: Tracker's About.
         before = {w["id"] for w in windows()}
         invoke(tile["pid"], "about-app")
-        alert = wait(lambda: next((w for w in windows() if w["id"] not in before), None), 10)
+        alert = wait(lambda: next((w for w in windows() if w["id"] not in before and not w.get("settling")), None), 10)
         check("Tracker's About opens", alert is not None)
         if alert:
             a = alert["id"]
@@ -196,6 +196,16 @@ def main():
                 o = window("olo.tracker", "Other")
                 click(o, o["frame"]["width"] - 30, o["frame"]["height"] - 60)
                 check("an alert stays over another tile clicked", in_front(a, o["id"]) and in_front(o["id"], f))
+                # SHEET-FOCUS (1a0564): closing a focused child dialog returns
+                # focus to its parent (`t`), even when another window (`o`) sat
+                # between them in stacking order.
+                ipc({"type": "activate", "id": a})
+                time.sleep(0.5)
+                ipc({"type": "close", "id": a})
+                wait(lambda: all(w["id"] != a for w in windows()), 5)
+                time.sleep(0.4)
+                parent_now = next((w for w in windows() if w["id"] == t), None)
+                check("closing a focused child dialog refocuses its parent, not the window between them", parent_now is not None and parent_now.get("focused") and in_front(t, o["id"]), [(w["id"], w["title"], w.get("focused")) for w in windows()])
     finally:
         if keep:
             print(f"kept: tsession {NAME}, {HOME}")

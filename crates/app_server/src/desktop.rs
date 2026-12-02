@@ -1274,6 +1274,18 @@ impl<B: Backend + 'static> AnvilState<B> {
         }
     }
 
+    /// Focuses the live mapped window owning `parent` when a child dialog or
+    /// sheet closes (`SHEET-FOCUS`, 1a0564), falling back to [`Self::focus_topmost`]
+    /// if the parent is absent, parked, or no longer live.
+    pub fn focus_parent_or_topmost(&mut self, parent: Option<&crate::focus::WlSurface>) {
+        let owner = parent.and_then(|parent| self.space.elements().find(|w| crate::shell::live(w) && !w.meta().pip.get() && w.wl_surface().as_deref() == Some(parent)).cloned());
+        if let Some(owner) = owner {
+            self.focus_window(&owner);
+            return;
+        }
+        self.focus_topmost();
+    }
+
     /// Which display a new window of `client` goes on (the one under this
     /// point): its focused window's, if it has the focus (a window opened
     /// from the keyboard, e.g. Quick Look, belongs with the one it came

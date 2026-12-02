@@ -51,7 +51,7 @@ pub fn place(pid: u32, app_id: &str) {
     }
     let name = unit_name(app_id, pid);
     let _ = std::thread::Builder::new().name("app-scope".into()).spawn(move || {
-        let started = zbus::blocking::connection::Builder::session().and_then(|b| b.method_timeout(PATIENCE).build()).and_then(|bus| start(&bus, &name, pid));
+        let started = session_builder().and_then(|b| b.method_timeout(PATIENCE).build()).and_then(|bus| start(&bus, &name, pid));
         match started {
             Ok(()) => tracing::debug!("started {name}"),
             Err(e) => tracing::debug!("{name}: {e}"),
@@ -59,9 +59,45 @@ pub fn place(pid: u32, app_id: &str) {
     });
 }
 
+/// Move `pids` into a transient systemd user scope named `name` (must
+/// end in `.scope`), waiting up to [`PATIENCE`] for systemd's answer.
+/// With `oom_continue`, sets `OOMPolicy=continue` so an OOM kill of one
+/// process in the scope does not stop the rest.
+pub fn move_pids(name: &str, pids: &[u32], description: &str, oom_continue: bool) -> zbus::Result<()> {
+    if pids.is_empty() {
+        return Ok(());
+    }
+    let bus = session_builder()?.method_timeout(PATIENCE).build()?;
+    start_with(&bus, name, pids, description, oom_continue)
+}
+
+/// Session bus builder, falling back to `/run/user/$UID/bus` when the
+/// service environment lacks both `DBUS_SESSION_BUS_ADDRESS` and
+/// `XDG_RUNTIME_DIR`.
+fn session_builder() -> zbus::Result<zbus::blocking::connection::Builder<'static>> {
+    zbus::blocking::connection::Builder::session().or_else(|e| {
+        // SAFETY: getuid has no failure mode.
+        let path = format!("/run/user/{}/bus", unsafe { libc::getuid() });
+        if std::path::Path::new(&path).exists() {
+            let addr = format!("unix:path={path}");
+            zbus::blocking::connection::Builder::address(addr.as_str())
+        } else {
+            Err(e)
+        }
+    })
+}
+
 /// Ask systemd's manager on `bus` for scope `name` holding `pid`.
 fn start(bus: &zbus::blocking::Connection, name: &str, pid: u32) -> zbus::Result<()> {
-    let properties: Vec<(&str, Value)> = vec![("PIDs", Value::from(vec![pid])), ("CollectMode", Value::from("inactive-or-failed")), ("Description", Value::from("Application started by Olo"))];
+    start_with(bus, name, &[pid], "Application started by Olo", false)
+}
+
+/// Ask systemd's manager on `bus` for scope `name` holding `pids`.
+fn start_with(bus: &zbus::blocking::Connection, name: &str, pids: &[u32], description: &str, oom_continue: bool) -> zbus::Result<()> {
+    let mut properties: Vec<(&str, Value)> = vec![("PIDs", Value::from(pids.to_vec())), ("CollectMode", Value::from("inactive-or-failed")), ("Description", Value::from(description))];
+    if oom_continue {
+        properties.push(("OOMPolicy", Value::from("continue")));
+    }
     let aux: Vec<(&str, Vec<(&str, Value)>)> = Vec::new();
     bus.call_method(Some("org.freedesktop.systemd1"), "/org/freedesktop/systemd1", Some("org.freedesktop.systemd1.Manager"), "StartTransientUnit", &(name, "fail", properties, aux))?;
     Ok(())
@@ -106,7 +142,16 @@ mod tests {
     }
 
     /// systemd's manager, as far as starting a scope goes.
-    struct Manager(std::sync::mpsc::Sender<(String, String, Vec<u32>, String)>);
+    struct Started {
+        name: String,
+        mode: String,
+        pids: Vec<u32>,
+        collect: String,
+        description: String,
+        oom_policy: Option<String>,
+    }
+
+    struct Manager(std::sync::mpsc::Sender<Started>);
 
     #[zbus::interface(name = "org.freedesktop.systemd1.Manager")]
     impl Manager {
@@ -120,7 +165,9 @@ mod tests {
             let get = |k: &str| properties.iter().find(|(n, _)| n == k).map(|(_, v)| v.try_clone().unwrap());
             let pids: Vec<u32> = get("PIDs").and_then(|v| v.try_into().ok()).unwrap_or_default();
             let collect: String = get("CollectMode").and_then(|v| v.try_into().ok()).unwrap_or_default();
-            let _ = self.0.send((name, mode, pids, collect));
+            let description: String = get("Description").and_then(|v| v.try_into().ok()).unwrap_or_default();
+            let oom_policy: Option<String> = get("OOMPolicy").and_then(|v| v.try_into().ok());
+            let _ = self.0.send(Started { name, mode, pids, collect, description, oom_policy });
             zbus::zvariant::OwnedObjectPath::try_from("/org/freedesktop/systemd1/job/1").unwrap()
         }
     }
@@ -137,8 +184,17 @@ mod tests {
         let bus = zbus::blocking::connection::Builder::async_io_unix_stream(b).p2p().method_timeout(PATIENCE).build().unwrap();
         let _server = server.join().unwrap();
         start(&bus, &unit_name("dev.zed.Zed", 4321), 4321).unwrap();
-        let (name, mode, pids, collect) = rx.recv_timeout(Duration::from_secs(5)).unwrap();
-        assert_eq!((name.as_str(), mode.as_str(), pids, collect.as_str()), ("app-olo-dev.zed.Zed-4321.scope", "fail", vec![4321], "inactive-or-failed"));
+        let got = rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!((got.name.as_str(), got.mode.as_str(), got.pids, got.collect.as_str(), got.oom_policy), ("app-olo-dev.zed.Zed-4321.scope", "fail", vec![4321], "inactive-or-failed", None));
+
+        // Multiple PIDs with OOMPolicy=continue (e.g. moving Codex's daemon
+        // and its helper out of olo-pool.service into a scope of their own).
+        start_with(&bus, "codex-app-server-100-99.scope", &[100, 101], "Codex app-server daemon", true).unwrap();
+        let got = rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!(
+            (got.name.as_str(), got.mode.as_str(), got.pids, got.collect.as_str(), got.description.as_str(), got.oom_policy.as_deref()),
+            ("codex-app-server-100-99.scope", "fail", vec![100, 101], "inactive-or-failed", "Codex app-server daemon", Some("continue"))
+        );
     }
 
     /// The person's own systemd, with a throwaway process: its scope is

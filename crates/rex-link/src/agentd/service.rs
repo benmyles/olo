@@ -76,6 +76,13 @@ pub const QUIET: Duration = Duration::from_millis(120);
 /// And the longest that is waited for such a pause while it goes on
 /// writing (a spinner beside a question never pauses).
 pub const AT_MOST: Duration = Duration::from_millis(1000);
+/// Debounce cadence for a child already confirmed [`SubagentLiveState::Working`]
+/// with no pending handoff, box, trust prompt, survey, or prompt-in-flight:
+/// avoids firing `terminal.format` twice a second on every spinner tick across
+/// dozens of active child agents while still catching turn completion within a
+/// second and live questions behind a spinner within 2.5 s (`REX-POLL`).
+pub const WORKING_QUIET: Duration = Duration::from_millis(750);
+pub const WORKING_AT_MOST: Duration = Duration::from_millis(2500);
 /// How long a state must hold before it is an event.
 pub const CONFIRM: Duration = Duration::from_millis(250);
 /// With no child alive and nobody asking, the service ends after this.
@@ -4603,7 +4610,8 @@ impl Service {
                     unread = Some((unread.map_or(now, |(first, _)| first), now));
                     continue;
                 }
-                let due = unread.map(|(first, last)| (last + QUIET).min(first + AT_MOST));
+                let (quiet, at_most) = svc_tx.transition_cadence(&id_tx);
+                let due = unread.map(|(first, last)| (last + quiet).min(first + at_most));
                 tokio::select! {
                     _ = out_wait => {}
                     _ = async { tokio::time::sleep_until(due.unwrap_or_else(tokio::time::Instant::now)).await }, if due.is_some() => {
@@ -4625,6 +4633,31 @@ impl Service {
             stream_task.abort();
             transition_task.abort();
         }
+    }
+
+    /// Output debounce cadence for child `id`: uses the slower
+    /// [`WORKING_QUIET`]/[`WORKING_AT_MOST`] pair only once the child is
+    /// confirmed steadily [`SubagentLiveState::Working`] with no pending
+    /// transition, approval box, prompt handoff, trust window, or survey.
+    fn transition_cadence(&self, id: &str) -> (Duration, Duration) {
+        let steady = {
+            let st = self.lock();
+            st.live.get(id).is_some_and(|l| {
+                l.committed
+                    && l.last_state == Some(SubagentLiveState::Working)
+                    && l.seen_working
+                    && !l.unconfirmed
+                    && !l.pending_handoff
+                    && !l.adopted_pending
+                    && l.confirm_in_flight.is_none()
+                    && l.box_now.is_none()
+                    && l.expects.is_none()
+                    && l.held_until.is_none()
+                    && l.trust.as_ref().is_none_or(|t| Instant::now() >= t.until)
+                    && matches!(l.survey, SurveyState::Idle | SurveyState::Stays)
+            })
+        };
+        if steady { (WORKING_QUIET, WORKING_AT_MOST) } else { (QUIET, AT_MOST) }
     }
 
     async fn anchor_presence(&self, entry: &NativeSubagent) -> TabPresence {
@@ -4825,7 +4858,8 @@ impl Service {
                             self.lock().makers.remove(&(session.clone(), client.to_owned()));
                         }
                     }
-                    // A tab an agent made, renamed: its title is its label.
+                    // A tab an agent made, renamed: its title is its label
+                    // (ignoring Rex's default "Window <id>" placeholder).
                     "window_label_changed" => {
                         if let (Some(window), Some(label)) = (payload["window_id"].as_str(), payload["label"].as_str()) {
                             let renamed = {
@@ -4833,9 +4867,11 @@ impl Service {
                                 if let Some((_, was)) = st.new_windows.get_mut(&(session.clone(), window.to_owned())) {
                                     *was = label.to_owned();
                                 }
-                                st.reg.tabs.iter_mut().find(|t| t.session_id == session && t.window_id == window && t.title != label && !label.trim().is_empty()).map(|t| {
-                                    t.title = label.to_owned();
-                                    t.id.clone()
+                                explicit_label(label, window).and_then(|explicit| {
+                                    st.reg.tabs.iter_mut().find(|t| t.session_id == session && t.window_id == window && t.title != explicit).map(|t| {
+                                        t.title = explicit.to_owned();
+                                        t.id.clone()
+                                    })
                                 })
                             };
                             if let Some(id) = renamed {
@@ -4993,15 +5029,9 @@ impl Service {
             if parent_window == window {
                 continue;
             }
-            let title = match label.trim() {
-                "" => self
-                    .rex
-                    .terminal(session, &block, "process", json!({}))
-                    .await
-                    .ok()
-                    .and_then(|p| p["foreground"]["name"].as_str().or_else(|| p["child"]["name"].as_str()).map(str::to_owned))
-                    .unwrap_or_default(),
-                label => label.to_owned(),
+            let title = match explicit_label(&label, &window) {
+                Some(explicit) => explicit.to_owned(),
+                None => self.rex.terminal(session, &block, "process", json!({})).await.ok().map(|p| placed_tab_title(&p)).unwrap_or_default(),
             };
             let mut tab = NativeSubagent {
                 id: String::new(),
@@ -7056,12 +7086,210 @@ fn load_events(paths: &Paths, start_seq: u64) -> SubagentEventLog {
     }
 }
 
+/// A tab's explicit label, if somebody gave it one. Rex assigns an
+/// unlabelled tab `"Window "` followed by the last 8 characters of its
+/// window id (`apps/rex/src/hub.rs::tab_label`), which is a placeholder
+/// rather than a name (`NEST-NAMES`).
+fn explicit_label<'a>(label: &'a str, window: &str) -> Option<&'a str> {
+    let label = label.trim();
+    let placeholder = label.strip_prefix("Window ").is_some_and(|id| id.len() == 8 && window.ends_with(id));
+    (!label.is_empty() && !placeholder).then_some(label)
+}
+
+fn is_bare_shell(name: &str) -> bool {
+    matches!(name, "sh" | "bash" | "zsh" | "dash" | "fish")
+}
+
+/// First meaningful command extracted from a `sh -c` / `bash -c` script,
+/// skipping shell boilerplate (`trap`, `set`, `export`, `cd`, `umask`, …).
+fn first_shell_command(script: &str) -> Vec<String> {
+    for part in script.split(['\n', ';']).flat_map(|s| s.split("&&")) {
+        let trimmed = part.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        let mut words: Vec<String> = trimmed.split_whitespace().map(|w| w.trim_matches(|c| c == '\'' || c == '"').to_owned()).filter(|w| !w.is_empty()).collect();
+        while words.first().is_some_and(|w| w.contains('=') && !w.starts_with('-') && w.bytes().next().is_some_and(|b| b.is_ascii_alphabetic() || b == b'_')) {
+            words.remove(0);
+        }
+        if words.first().is_some_and(|w| w == "exec") {
+            words.remove(0);
+        }
+        let Some(head) = words.first() else { continue };
+        if matches!(head.as_str(), "set" | "trap" | "export" | "cd" | "umask" | "unset" | "shopt" | "ulimit" | "source" | ".") {
+            continue;
+        }
+        return words;
+    }
+    Vec::new()
+}
+
+/// Concise human title for a placed tab derived from its process argv,
+/// peeling transparent launcher wrappers (`setsid`, `env`, `nohup`, `nice`,
+/// `timeout`, `sh -c`/`bash -c`) so a row reads e.g. `just dev` instead of
+/// `bash` over `setsid` (`NEST-NAMES`).
+fn command_title_from_argv(argv: &[String]) -> Option<String> {
+    let mut args: Vec<String> = argv.iter().map(|s| s.trim().to_owned()).filter(|s| !s.is_empty()).collect();
+    for _ in 0..6 {
+        let first = args.first()?;
+        let base = std::path::Path::new(first).file_name().and_then(|s| s.to_str()).unwrap_or(first.as_str()).to_owned();
+        match base.as_str() {
+            "env" => {
+                let mut i = 1;
+                while i < args.len() {
+                    let a = args[i].as_str();
+                    if a == "--" {
+                        i += 1;
+                        break;
+                    } else if matches!(a, "-u" | "-C" | "--unset" | "--chdir") {
+                        i += 2;
+                    } else if a.starts_with('-') || (a.contains('=') && !a.starts_with('/')) {
+                        i += 1;
+                    } else {
+                        break;
+                    }
+                }
+                if i >= args.len() {
+                    break;
+                }
+                args.drain(..i);
+            }
+            "setsid" | "nohup" | "nice" | "ionice" | "stdbuf" | "chrt" => {
+                let mut i = 1;
+                while i < args.len() {
+                    let a = args[i].as_str();
+                    if a == "--" {
+                        i += 1;
+                        break;
+                    } else if matches!(a, "-n" | "-c" | "-p" | "-i" | "-o" | "-e") {
+                        i += 2;
+                    } else if a.starts_with('-') {
+                        i += 1;
+                    } else {
+                        break;
+                    }
+                }
+                if i >= args.len() {
+                    break;
+                }
+                args.drain(..i);
+            }
+            "timeout" => {
+                let mut i = 1;
+                while i < args.len() {
+                    let a = args[i].as_str();
+                    if a == "--" {
+                        i += 1;
+                        break;
+                    } else if matches!(a, "-k" | "-s" | "--kill-after" | "--signal") {
+                        i += 2;
+                    } else if a.starts_with('-') {
+                        i += 1;
+                    } else {
+                        break;
+                    }
+                }
+                // Skip timeout's duration positional argument.
+                if i + 1 < args.len() {
+                    args.drain(..=i);
+                } else {
+                    break;
+                }
+            }
+            "sh" | "bash" | "zsh" | "dash" | "fish" => {
+                let mut i = 1;
+                let mut script_arg: Option<String> = None;
+                while i < args.len() {
+                    let a = args[i].as_str();
+                    if a == "--" {
+                        i += 1;
+                        break;
+                    } else if matches!(a, "-o" | "+o") {
+                        i += 2;
+                    } else if a == "-c" || (a.starts_with('-') && !a.starts_with("--") && a.ends_with('c')) {
+                        script_arg = args.get(i + 1).cloned();
+                        break;
+                    } else if a.starts_with('-') || a.starts_with('+') {
+                        i += 1;
+                    } else {
+                        break;
+                    }
+                }
+                if let Some(script) = script_arg {
+                    let inner = first_shell_command(&script);
+                    if !inner.is_empty() {
+                        args = inner;
+                        continue;
+                    }
+                } else if i < args.len() {
+                    // Running a script file directly (`bash /path/to/run.sh ...`).
+                    args.drain(..i);
+                    continue;
+                }
+                break;
+            }
+            _ => break,
+        }
+    }
+    let first = args.first()?;
+    let prog = std::path::Path::new(first).file_name().and_then(|s| s.to_str()).filter(|s| !s.is_empty()).unwrap_or(first.as_str());
+    let mut parts: Vec<String> = vec![prog.to_owned()];
+    let mut rest = args.iter().skip(1).peekable();
+    if matches!(prog, "python" | "python3" | "node" | "ruby" | "perl") {
+        // Skip interpreter flags like `-I`, `-u`, `-B` to surface the script name.
+        while let Some(a) = rest.peek() {
+            if a.starts_with('-') && a.as_str() != "-m" {
+                rest.next();
+            } else {
+                break;
+            }
+        }
+    }
+    for a in rest.take(3) {
+        let short = if a.contains('/') && a.len() > 20 { std::path::Path::new(a).file_name().and_then(|s| s.to_str()).unwrap_or(a.as_str()) } else { a.as_str() };
+        if !short.is_empty() {
+            parts.push(short.to_owned());
+        }
+    }
+    let joined = parts.join(" ");
+    let title = match joined.char_indices().nth(48) {
+        Some((i, _)) => format!("{}…", joined[..i].trim_end()),
+        None => joined,
+    };
+    (!title.is_empty()).then_some(title)
+}
+
+fn read_proc_argv(pid: i32) -> Option<Vec<String>> {
+    if pid <= 0 {
+        return None;
+    }
+    let bytes = std::fs::read(format!("/proc/{pid}/cmdline")).ok()?;
+    let argv: Vec<String> = bytes.split(|b| *b == 0).filter(|s| !s.is_empty()).map(|s| String::from_utf8_lossy(s).into_owned()).collect();
+    (!argv.is_empty()).then_some(argv)
+}
+
+/// Human-readable title for an unlabelled placed tab from `terminal.process`.
+fn placed_tab_title(p: &Value) -> String {
+    let fg_title = p["foreground"]["pid"].as_i64().and_then(|pid| read_proc_argv(pid as i32)).and_then(|argv| command_title_from_argv(&argv));
+    let child_title = p["child"]["pid"].as_i64().and_then(|pid| read_proc_argv(pid as i32)).and_then(|argv| command_title_from_argv(&argv));
+    match (fg_title, child_title) {
+        (Some(fg), Some(ch)) if is_bare_shell(&fg) && !is_bare_shell(&ch) => ch,
+        (Some(fg), _) => fg,
+        (None, Some(ch)) => ch,
+        (None, None) => p["foreground"]["name"].as_str().or_else(|| p["child"]["name"].as_str()).unwrap_or_default().to_owned(),
+    }
+}
+
 /// Runs the service for the Rex server at `server` until it has nothing
 /// left to do. 0: ended in order, or another is running; 69: the server
 /// couldn't be reached.
 /// The lock's descriptor, where the service before this one handed it
 /// down ([`start_successor`]): named in the environment.
 const LOCK_FD: &str = "OLO_REX_AGENTS_LOCK_FD";
+/// Optional write-end pipe descriptor handed to a successor so it can
+/// signal once it has connected to Rex and called `session.attach_all`
+/// (before the incumbent freezes `events_task`, closing `NEST-GAP`).
+const READY_FD: &str = "OLO_REX_AGENTS_READY_FD";
 
 /// Exit code and lock/handover-pipe handles returned from [`serve`] so the
 /// caller (`client.rs`) explicitly drops the Tokio runtime BEFORE releasing
@@ -7075,6 +7303,55 @@ pub struct ServeExit {
 impl ServeExit {
     fn exit(code: i32) -> Self {
         Self { code, _lock: None, _successor_pipe: None }
+    }
+}
+
+/// Signals the incumbent that this successor has attached to Rex and is
+/// buffering session events (`NEST-GAP`), then closes the ready fd.
+fn signal_handover_ready() {
+    let Some(fd) = std::env::var(READY_FD).ok().and_then(|v| v.parse::<i32>().ok()) else {
+        return;
+    };
+    // SAFETY: called during single-threaded handover startup before spawning tasks.
+    unsafe {
+        std::env::remove_var(READY_FD);
+        let b = b'R';
+        let _ = libc::write(fd, (&raw const b).cast(), 1);
+        libc::close(fd);
+    }
+}
+
+/// Waits asynchronously up to `wait_dur` for the successor to signal on its
+/// ready pipe (or close it on early failure/old binary). Never fails handover:
+/// returns `true` if the successor explicitly signalled ready.
+async fn wait_handover_ready(owned: std::os::fd::OwnedFd, wait_dur: Duration) -> bool {
+    use std::os::fd::AsRawFd as _;
+    let Ok(async_fd) = (unsafe { tokio::io::unix::AsyncFd::register_with_interest(owned, tokio::io::Interest::READABLE) }) else {
+        return false;
+    };
+    let deadline = tokio::time::Instant::now() + wait_dur;
+    let mut buf = [0u8; 8];
+    loop {
+        let Ok(Ok(mut ready)) = tokio::time::timeout_at(deadline, async_fd.readable()).await else {
+            return false;
+        };
+        // SAFETY: valid owned fd and stack buffer.
+        let n = unsafe { libc::read(async_fd.get_ref().as_raw_fd(), buf.as_mut_ptr().cast(), buf.len()) };
+        if n > 0 {
+            return true;
+        }
+        if n == 0 {
+            return false;
+        }
+        let err = std::io::Error::last_os_error();
+        if err.kind() == std::io::ErrorKind::WouldBlock {
+            ready.clear_ready();
+            continue;
+        }
+        if err.kind() == std::io::ErrorKind::Interrupted {
+            continue;
+        }
+        return false;
     }
 }
 
@@ -7176,35 +7453,69 @@ fn successor_pinned(exe: &std::path::Path, at: &std::path::Path) -> Result<std::
     Ok(pinned)
 }
 
+/// A spawned successor service, held open across the incumbent's freeze +
+/// final save (`NEST-GAP`). Dropping `stdin` delivers EOF so the successor
+/// reads the final registry and serves; if final save fails or SIGTERM
+/// interrupts handover, `child` is killed before releasing the lock.
+struct SpawnedSuccessor {
+    stdin: std::process::ChildStdin,
+    ready: std::os::fd::OwnedFd,
+    child: std::process::Child,
+}
+
 /// Starts the service that takes over from this one, as this one ends:
 /// `exe agent --server SERVER serve`, in a session of its own, with
 /// **this service's lock in its hand** (the lock's own descriptor, left
 /// open across the exec in the child alone and named in [`LOCK_FD`]:
 /// the lock is on the open file, so it is never free for another to
-/// take) and its input a pipe this service holds open until after its
-/// runtime has dropped: the successor begins ONLY when that pipe reaches EOF.
-fn start_successor(exe: &std::path::Path, server: &std::path::Path, paths: &Paths, lock: &std::fs::File) -> std::io::Result<std::process::ChildStdin> {
-    use std::os::fd::AsRawFd as _;
+/// take), a [`READY_FD`] pipe so the successor signals once it has attached
+/// to Rex and is buffering events (`NEST-GAP`), and its input a pipe this
+/// service holds open until after its runtime has dropped: the successor
+/// serves ONLY when that pipe reaches EOF.
+fn start_successor(exe: &std::path::Path, server: &std::path::Path, paths: &Paths, lock: &std::fs::File) -> std::io::Result<SpawnedSuccessor> {
+    use std::os::fd::{AsRawFd as _, FromRawFd as _, OwnedFd};
     use std::os::unix::fs::OpenOptionsExt as _;
     use std::os::unix::process::CommandExt as _;
     let log = std::fs::OpenOptions::new().create(true).append(true).mode(0o600).open(&paths.log)?;
+    let mut ready_fds = [0i32; 2];
+    // SAFETY: valid 2-element array for pipe2.
+    if unsafe { libc::pipe2(ready_fds.as_mut_ptr(), libc::O_CLOEXEC | libc::O_NONBLOCK) } != 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    // SAFETY: pipe2 succeeded and returned two owned fds.
+    let (ready_read, ready_write) = unsafe { (OwnedFd::from_raw_fd(ready_fds[0]), OwnedFd::from_raw_fd(ready_fds[1])) };
     let handed = lock.as_raw_fd();
+    let ready_w = ready_write.as_raw_fd();
     let mut command = std::process::Command::new(exe);
-    command.args(["agent", "--server"]).arg(server).arg("serve").env(LOCK_FD, handed.to_string()).stdin(std::process::Stdio::piped()).stdout(log.try_clone()?).stderr(log).current_dir("/");
-    // SAFETY: between fork and exec, two calls that are safe there: a
-    // session of its own, and the lock's descriptor (the same number in
-    // the child) no longer closed at the exec. In the child alone: no
-    // other program this service might start is ever handed it.
+    command
+        .args(["agent", "--server"])
+        .arg(server)
+        .arg("serve")
+        .env(LOCK_FD, handed.to_string())
+        .env(READY_FD, ready_w.to_string())
+        .stdin(std::process::Stdio::piped())
+        .stdout(log.try_clone()?)
+        .stderr(log)
+        .current_dir("/");
+    // SAFETY: between fork and exec, async-signal-safe calls only: a
+    // session of its own, and the lock + ready-pipe write descriptors
+    // cleared of CLOEXEC in the child alone.
     unsafe {
         command.pre_exec(move || {
             libc::setsid();
             if libc::fcntl(handed, libc::F_SETFD, 0) != 0 {
                 return Err(std::io::Error::last_os_error());
             }
+            if libc::fcntl(ready_w, libc::F_SETFD, 0) != 0 {
+                return Err(std::io::Error::last_os_error());
+            }
             Ok(())
         });
     }
-    command.spawn()?.stdin.take().ok_or_else(|| std::io::Error::other("its input couldn't be held"))
+    let mut child = command.spawn()?;
+    drop(ready_write);
+    let stdin = child.stdin.take().ok_or_else(|| std::io::Error::other("its input couldn't be held"))?;
+    Ok(SpawnedSuccessor { stdin, ready: ready_read, child })
 }
 
 /// The lock the service before this one handed down, where it did: the
@@ -7281,10 +7592,27 @@ pub async fn serve(server: PathBuf, paths: Paths, signals: Option<std::os::fd::O
         return ServeExit::exit(1);
     }
     // One service at a time. Handed its lock by the service before it
-    // (`start_successor`): requires actual EOF on the inherited handover pipe
-    // before touching registry or socket; exits non-zero on timeout/error.
+    // (`start_successor`): connect to Rex and attach session events BEFORE
+    // waiting for EOF on the inherited handover pipe so tabs created during
+    // the incumbent's freeze + final save are captured (`NEST-GAP`), while
+    // still requiring actual EOF before reading the registry or binding the
+    // socket.
     let waited = Instant::now();
-    let lock = if let Some(lock) = handed_lock(&paths) {
+    let (lock, rex, mut events) = if let Some(lock) = handed_lock(&paths) {
+        let (rex, events) = match Rex::connect(&server).await {
+            Ok(connected) => connected,
+            Err(e) => {
+                logged!("olo agents: the Rex server at {} couldn't be reached: {e}", server.display());
+                return ServeExit::exit(69);
+            }
+        };
+        if let Err(e) = rex.call("session.attach_all", json!({ "event_scope": "session" })).await {
+            logged!("olo agents: the Rex server wouldn't say what happens in its sessions: {e}");
+            return ServeExit::exit(69);
+        }
+        // Attached and buffering incoming Rex events (including immediate
+        // Maker reads on `client_connected`): tell incumbent it may freeze.
+        signal_handover_ready();
         let wait_dur = if Service::test_env_allowed() {
             std::env::var("OLO_REX_AGENTS_HANDOVER_WAIT_MS").ok().and_then(|v| v.parse::<u64>().ok()).filter(|ms| *ms > 0).map(Duration::from_millis).unwrap_or(Duration::from_secs(60))
         } else {
@@ -7294,9 +7622,10 @@ pub async fn serve(server: PathBuf, paths: Paths, signals: Option<std::os::fd::O
             logged!("olo agents: handover aborted without starting: {why}");
             return ServeExit::exit(75);
         }
-        lock
+        reap_stale_temps(&paths.dir);
+        (lock, rex, events)
     } else {
-        loop {
+        let lock = loop {
             if let Some(lock) = take_lock(&paths) {
                 break lock;
             }
@@ -7306,22 +7635,23 @@ pub async fn serve(server: PathBuf, paths: Paths, signals: Option<std::os::fd::O
                 return ServeExit::exit(0);
             }
             tokio::time::sleep(Duration::from_millis(20)).await;
-        }
-    };
-    // Exclusive service lock is held: reap any abandoned temp files left by
-    // a previously killed compaction or save.
-    reap_stale_temps(&paths.dir);
-    let (rex, mut events) = match Rex::connect(&server).await {
-        Ok(connected) => connected,
-        Err(e) => {
-            logged!("olo agents: the Rex server at {} couldn't be reached: {e}", server.display());
+        };
+        // Exclusive service lock is held: reap any abandoned temp files left by
+        // a previously killed compaction or save.
+        reap_stale_temps(&paths.dir);
+        let (rex, events) = match Rex::connect(&server).await {
+            Ok(connected) => connected,
+            Err(e) => {
+                logged!("olo agents: the Rex server at {} couldn't be reached: {e}", server.display());
+                return ServeExit::exit(69);
+            }
+        };
+        if let Err(e) = rex.call("session.attach_all", json!({ "event_scope": "session" })).await {
+            logged!("olo agents: the Rex server wouldn't say what happens in its sessions: {e}");
             return ServeExit::exit(69);
         }
+        (lock, rex, events)
     };
-    if let Err(e) = rex.call("session.attach_all", json!({ "event_scope": "session" })).await {
-        logged!("olo agents: the Rex server wouldn't say what happens in its sessions: {e}");
-        return ServeExit::exit(69);
-    }
     let mut reg = match SubagentRegistry::read_from(&paths.registry) {
         Ok(reg) => reg,
         Err(why) => {
@@ -7730,10 +8060,50 @@ pub async fn serve(server: PathBuf, paths: Paths, signals: Option<std::os::fd::O
         }
         break 'serve why;
     };
+    // Handover overlap (`NEST-GAP`): once handover is committed (preflight
+    // save succeeded), spawn the successor BEFORE freezing `events_task` and
+    // wait briefly for it to attach to Rex and begin buffering session events
+    // (holding its handover stdin pipe open so it does not touch disk or the
+    // socket until our post-freeze `final_save` finishes and we exit).
+    let heir = service.successor.lock().unwrap_or_else(|e| e.into_inner()).take().filter(|_| why == "handed over");
+    let mut spawned: Option<Result<(), String>> = None;
+    let mut spawned_child: Option<(PathBuf, std::process::ChildStdin, std::process::Child)> = None;
+    let mut fatal_before_spawn: Option<&'static str> = None;
+    if let Some((exe, pinned)) = heir {
+        use std::os::fd::AsRawFd as _;
+        let through = PathBuf::from(format!("/proc/self/fd/{}", pinned.as_raw_fd()));
+        match start_successor(&through, &server, &paths, &lock) {
+            Ok(SpawnedSuccessor { stdin, ready, child }) => {
+                // Wait up to 1.5 s for successor to attach to Rex while our
+                // own `events_task` stays live; interrupt immediately on fatal
+                // signal or Rex server disconnect.
+                let attached = tokio::select! {
+                    ok = wait_handover_ready(ready, Duration::from_millis(1500)) => ok,
+                    queued = ended.recv() => {
+                        if let Some(q @ ("told to end" | "the Rex server went away")) = queued {
+                            fatal_before_spawn = Some(q);
+                        }
+                        false
+                    }
+                };
+                if attached {
+                    logged!("olo agents: successor attached to Rex before freeze ({})", exe.display());
+                }
+                spawned = Some(Ok(()));
+                spawned_child = Some((exe, stdin, child));
+            }
+            Err(e) => {
+                logged!("olo agents: its successor ({}) couldn't be started ({e}): whoever asks next starts a service", exe.display());
+                spawned = Some(Err(e.to_string()));
+            }
+        }
+    }
+
     // Authoritative freeze boundary: ONLY reached once handover is committed
     // (preflight succeeded) or on shutdown. Mark `st.frozen = true`, abort Rex
     // event consumer, timers, and every child task, stop & join `writer`, and
-    // run ONE authoritative post-freeze `write_now()` before spawning heir!
+    // run ONE authoritative post-freeze `write_now()` before closing the
+    // successor's handover pipe!
     {
         let mut st = service.lock();
         st.frozen = true;
@@ -7759,8 +8129,7 @@ pub async fn serve(server: PathBuf, paths: Paths, signals: Option<std::os::fd::O
         logged!("olo agents: final save failed before ending ({why}): {e}");
     }
     // Astra #12: Check whether SIGTERM (`"told to end"`) arrived during the
-    // final save before deciding whether to spawn the successor!
-    let mut fatal_before_spawn: Option<&'static str> = None;
+    // final save before releasing the handover pipe to the successor!
     while let Ok(queued) = ended.try_recv() {
         if matches!(queued, "told to end" | "the Rex server went away") {
             fatal_before_spawn = Some(queued);
@@ -7769,26 +8138,21 @@ pub async fn serve(server: PathBuf, paths: Paths, signals: Option<std::os::fd::O
     let effective_why = fatal_before_spawn.unwrap_or(why);
     let can_spawn = effective_why == "handed over" && final_save.is_ok();
     let clear_asked = service.clear_serving_build.swap(false, std::sync::atomic::Ordering::SeqCst);
-    // (A successor named: started through the file opened as it was
-    // checked, held until it has started.)
-    let heir = service.successor.lock().unwrap_or_else(|e| e.into_inner()).take().filter(|_| can_spawn);
-    let mut spawned: Option<Result<(), String>> = None;
-    let successor_pipe = heir.and_then(|(exe, pinned)| {
-        use std::os::fd::AsRawFd as _;
-        let through = PathBuf::from(format!("/proc/self/fd/{}", pinned.as_raw_fd()));
-        match start_successor(&through, &server, &paths, &lock) {
-            Ok(held) => {
-                logged!("olo agents: its successor is started ({}): it has this service's lock, and serves once this one has ended", exe.display());
-                spawned = Some(Ok(()));
-                Some(held)
-            }
-            Err(e) => {
-                logged!("olo agents: its successor ({}) couldn't be started ({e}): whoever asks next starts a service", exe.display());
-                spawned = Some(Err(e.to_string()));
-                None
-            }
+    let successor_pipe = match spawned_child {
+        Some((exe, stdin, _child)) if can_spawn => {
+            logged!("olo agents: its successor is started ({}): it has this service's lock, and serves once this one has ended", exe.display());
+            Some(stdin)
         }
-    });
+        Some((exe, stdin, mut child)) => {
+            logged!("olo agents: aborting pre-spawned successor ({}) because handover ended as `{effective_why}`", exe.display());
+            let _ = child.kill();
+            let _ = child.wait();
+            drop(stdin);
+            spawned = None;
+            None
+        }
+        None => None,
+    };
     let (take_marker, mut told) = retired_as(effective_why, final_save.is_ok(), clear_asked, spawned.as_ref());
     // (Its retirement done and saved: a retire past its hold with no
     // successor takes the hold's word for this build away now, and says
@@ -12453,5 +12817,98 @@ mod box_tests {
         assert!(r_sm_status.ok, "minder status must succeed: {r_sm_status:?}");
         let minted_tok = mock.service.lock().told.get(&(sm.id.clone(), cq.id.clone())).map(|g| g.token.clone());
         assert_eq!(minted_tok.as_deref(), Some(rep_q.dedupe_key.as_str()), "status must mint exact transcript_question_key for service minder");
+    }
+
+    /// `NEST-NAMES` (1a0567al): Rex's default `"Window <last8>"` placeholder
+    /// label must be treated as unlabelled (not shown as a placed tab's title
+    /// or allowed to overwrite one via `window_label_changed`), while explicit
+    /// labels stay and unlabelled commands unwrap transparent wrappers
+    /// (`setsid`, `env`, `timeout`, `bash -c`).
+    #[tokio::test]
+    async fn placed_tab_ignores_default_window_placeholder_and_unwraps_wrappers() {
+        assert_eq!(explicit_label("Window 62dda353", "window:01a23456-7890-1234-5678-000062dda353"), None);
+        assert_eq!(explicit_label("  ", "window:01a23456-7890-1234-5678-000062dda353"), None);
+        assert_eq!(explicit_label("my-check", "window:01a23456-7890-1234-5678-000062dda353"), Some("my-check"));
+        // Different 8-char suffix isn't this window's placeholder.
+        assert_eq!(explicit_label("Window deadbeef", "window:01a23456-7890-1234-5678-000062dda353"), Some("Window deadbeef"));
+
+        let s = |v: &[&str]| v.iter().map(|x| (*x).to_owned()).collect::<Vec<_>>();
+        assert_eq!(command_title_from_argv(&s(&["/usr/bin/setsid", "--wait", "bash", "-c", "trap '' HUP; cd /tmp && just dev"])).as_deref(), Some("just dev"));
+        assert_eq!(command_title_from_argv(&s(&["env", "FOO=1", "timeout", "300", "cargo", "test", "-p", "olo-rex"])).as_deref(), Some("cargo test -p olo-rex"));
+        assert_eq!(command_title_from_argv(&s(&["/usr/bin/setsid", "--wait", "/var/tmp/shiftup/builder8/run-checks.sh"])).as_deref(), Some("run-checks.sh"));
+        assert_eq!(command_title_from_argv(&s(&["/usr/bin/python3", "-I", "/var/tmp/shiftup/scripts/dev_target.py", "run"])).as_deref(), Some("python3 dev_target.py run"));
+        assert_eq!(command_title_from_argv(&s(&["bash"])).as_deref(), Some("bash"));
+
+        // Verify `window_label_changed` with Rex's placeholder never overwrites
+        // an existing placed tab title, while an explicit rename does.
+        let handler: MockHandler = Arc::new(|_, _, _| Box::pin(async { Ok(json!({})) }));
+        let mock = spawn_mock_service("nest-names", handler).await;
+        let win_id = "window:01a23456-7890-1234-5678-000062dda353";
+        let mut tab = test_entry("tab-1", "just dev");
+        tab.tab = true;
+        tab.title = "just dev".into();
+        tab.window_id = win_id.into();
+        mock.service.lock().reg.tabs.push(tab);
+
+        mock.service.on_event(Event::Session { session: "sess-1".into(), kind: "window_label_changed".into(), payload: json!({"window_id": win_id, "label": "Window 62dda353"}) }).await;
+        assert_eq!(mock.service.lock().reg.tabs[0].title, "just dev", "placeholder label must not overwrite command title");
+
+        mock.service.on_event(Event::Session { session: "sess-1".into(), kind: "window_label_changed".into(), payload: json!({"window_id": win_id, "label": "bdd-lane"}) }).await;
+        assert_eq!(mock.service.lock().reg.tabs[0].title, "bdd-lane", "explicit label rename must update placed tab title");
+    }
+
+    /// `NEST-GAP` (1a0567ak): the ready pipe wakes the incumbent immediately
+    /// when the successor attaches to Rex before freeze, and returns `false`
+    /// cleanly on EOF/timeout (backwards compatibility with older binaries).
+    #[tokio::test]
+    async fn handover_ready_pipe_signals_immediately_and_handles_close() {
+        use std::os::fd::{AsRawFd as _, FromRawFd as _, OwnedFd};
+        let mut fds = [0i32; 2];
+        assert_eq!(unsafe { libc::pipe2(fds.as_mut_ptr(), libc::O_CLOEXEC | libc::O_NONBLOCK) }, 0);
+        let (r, w) = unsafe { (OwnedFd::from_raw_fd(fds[0]), OwnedFd::from_raw_fd(fds[1])) };
+        let w_fd = w.as_raw_fd();
+        let writer = tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+            let b = b'R';
+            unsafe { libc::write(w_fd, (&raw const b).cast(), 1) };
+            drop(w);
+        });
+        assert!(wait_handover_ready(r, Duration::from_secs(2)).await, "ready byte must report attached=true");
+        writer.await.unwrap();
+
+        // Closing without writing (early crash / exit) returns false promptly.
+        let mut fds2 = [0i32; 2];
+        assert_eq!(unsafe { libc::pipe2(fds2.as_mut_ptr(), libc::O_CLOEXEC | libc::O_NONBLOCK) }, 0);
+        let (r2, w2) = unsafe { (OwnedFd::from_raw_fd(fds2[0]), OwnedFd::from_raw_fd(fds2[1])) };
+        drop(w2);
+        assert!(!wait_handover_ready(r2, Duration::from_secs(2)).await, "EOF without ready byte must return false");
+    }
+
+    /// `REX-POLL` (1a0567ag): steady-state `Working` children use the slower
+    /// debounce cadence (`WORKING_QUIET`/`WORKING_AT_MOST`) to avoid hammering
+    /// `terminal.format` on every spinner tick, while non-working or pending
+    /// states keep the fast `QUIET`/`AT_MOST` cadence.
+    #[tokio::test]
+    async fn working_steady_uses_slower_debounce_only_when_settled() {
+        let handler: MockHandler = Arc::new(|_, _, _| Box::pin(async { Ok(json!({})) }));
+        let mock = spawn_mock_service("rex-poll-cadence", handler).await;
+        let entry = test_entry("sa-work", "worker");
+        {
+            let mut st = mock.service.lock();
+            st.reg.register(entry.clone());
+            let mut live = Live::new();
+            live.committed = true;
+            live.last_state = Some(SubagentLiveState::Working);
+            live.seen_working = true;
+            st.live.insert(entry.id.clone(), live);
+        }
+        assert_eq!(mock.service.transition_cadence(&entry.id), (WORKING_QUIET, WORKING_AT_MOST));
+
+        // Any pending handoff, approval box, or non-Working state reverts to fast cadence.
+        mock.service.lock().live.get_mut(&entry.id).unwrap().pending_handoff = true;
+        assert_eq!(mock.service.transition_cadence(&entry.id), (QUIET, AT_MOST));
+        mock.service.lock().live.get_mut(&entry.id).unwrap().pending_handoff = false;
+        mock.service.lock().live.get_mut(&entry.id).unwrap().last_state = Some(SubagentLiveState::Idle);
+        assert_eq!(mock.service.transition_cadence(&entry.id), (QUIET, AT_MOST));
     }
 }
