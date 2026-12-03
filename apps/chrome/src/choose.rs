@@ -199,9 +199,135 @@ pub fn activate(id: u64) {
     }
 }
 
+/// Query each running profile's native host for Chrome process `pid` and map
+/// each `WindowInfo.id` to its signed-in Google account email (when signed in).
+pub fn window_emails(pid: u32, windows: &[WindowInfo]) -> HashMap<u64, String> {
+    window_emails_at(&crate::host::hosts_dir(), pid, windows)
+}
+
+fn window_emails_at(dir: &std::path::Path, pid: u32, windows: &[WindowInfo]) -> HashMap<u64, String> {
+    use std::io::{BufRead as _, Write as _};
+    let prefix = format!("{pid}-");
+    let mut hosts: Vec<std::path::PathBuf> = std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with(&prefix) && n.ends_with(".sock")))
+        .collect();
+    hosts.sort();
+    if hosts.is_empty() || windows.is_empty() {
+        return HashMap::new();
+    }
+    let ask = |host: &std::path::Path| -> Option<crate::host::ProfileWindows> {
+        let Ok(mut s) = std::os::unix::net::UnixStream::connect(host) else {
+            let _ = std::fs::remove_file(host);
+            return None;
+        };
+        let _ = s.set_read_timeout(Some(Duration::from_millis(1000)));
+        if s.write_all(b"{\"windows\":true}\n").is_err() {
+            return None;
+        }
+        let mut answer = String::new();
+        std::io::BufReader::new(&s).read_line(&mut answer).ok()?;
+        serde_json::from_str(&answer).ok()
+    };
+    let profiles: Vec<crate::host::ProfileWindows> = std::thread::scope(|scope| {
+        let handles: Vec<_> = hosts.iter().map(|h| scope.spawn(|| ask(h))).collect();
+        handles.into_iter().filter_map(|h| h.join().ok().flatten()).collect()
+    });
+    match_window_emails(windows, &profiles)
+}
+
+/// Pair each `WindowInfo` to a `ProfileWindow` and return `window.id -> email`
+/// for windows whose Chrome profile is signed into a Google account.
+fn match_window_emails(windows: &[WindowInfo], profiles: &[crate::host::ProfileWindows]) -> HashMap<u64, String> {
+    let mut candidates: Vec<(&str, &crate::host::ProfileWindow)> = Vec::new();
+    for p in profiles {
+        let email = p.email.trim();
+        for w in &p.windows {
+            candidates.push((email, w));
+        }
+    }
+    if candidates.is_empty() {
+        return HashMap::new();
+    }
+    // Score every (window, profile_window) pair by title, size and focus.
+    let mut scored: Vec<(i32, usize, usize)> = Vec::new();
+    for (wi, w) in windows.iter().enumerate() {
+        let w_short = short_title(&w.title);
+        let (ww, wh) = w.content.as_ref().map_or((0, 0), |c| (c.width, c.height));
+        for (pi, &(_, pw)) in candidates.iter().enumerate() {
+            let pw_short = short_title(&pw.title);
+            let title_score = if !pw.title.is_empty() && (w.title == pw.title || w_short == pw_short) {
+                100
+            } else if !pw_short.is_empty() && !w_short.is_empty() && (w_short.starts_with(&pw_short) || pw_short.starts_with(&w_short)) {
+                50
+            } else {
+                0
+            };
+            let size_score = if ww > 0 && wh > 0 && ww == pw.width && wh == pw.height { 20 } else { 0 };
+            let focus_score = if w.focused == pw.focused { 5 } else { 0 };
+            if title_score > 0 {
+                scored.push((title_score + size_score + focus_score, wi, pi));
+            }
+        }
+    }
+    // Highest score first, deterministic tiebreak by indices.
+    scored.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)).then(a.2.cmp(&b.2)));
+    let mut matched_w = vec![false; windows.len()];
+    let mut matched_p = vec![false; candidates.len()];
+    let mut out = HashMap::new();
+    for (_, wi, pi) in scored {
+        if matched_w[wi] || matched_p[pi] {
+            continue;
+        }
+        matched_w[wi] = true;
+        matched_p[pi] = true;
+        let email = candidates[pi].0;
+        if !email.is_empty() {
+            out.insert(windows[wi].id, email.to_owned());
+        }
+    }
+    // Fallback pass: if a window's active tab title changed between queries,
+    // pair unmatched windows with a unique unmatched exact-size candidate.
+    for (wi, w) in windows.iter().enumerate() {
+        if matched_w[wi] {
+            continue;
+        }
+        let (ww, wh) = w.content.as_ref().map_or((0, 0), |c| (c.width, c.height));
+        if ww <= 0 || wh <= 0 {
+            continue;
+        }
+        let size_matches: Vec<usize> = candidates.iter().enumerate().filter(|&(pi, &(_, pw))| !matched_p[pi] && pw.width == ww && pw.height == wh).map(|(pi, _)| pi).collect();
+        let chosen = match size_matches.as_slice() {
+            [pi] => Some(*pi),
+            many if many.len() > 1 => {
+                let focus_matches: Vec<usize> = many.iter().copied().filter(|&pi| candidates[pi].1.focused == w.focused).collect();
+                if let [pi] = focus_matches.as_slice() {
+                    Some(*pi)
+                } else {
+                    let first = candidates[many[0]].0;
+                    many.iter().all(|&pi| candidates[pi].0 == first).then_some(many[0])
+                }
+            }
+            _ => None,
+        };
+        if let Some(pi) = chosen {
+            matched_w[wi] = true;
+            matched_p[pi] = true;
+            let email = candidates[pi].0;
+            if !email.is_empty() {
+                out.insert(w.id, email.to_owned());
+            }
+        }
+    }
+    out
+}
+
 /// Ask which of `windows` to open `link` in, in a dialog that's this
 /// program's only window: the answer once it's gone.
-pub fn ask(link: &str, windows: Vec<WindowInfo>) -> Choice {
+pub fn ask(pid: Option<u32>, link: &str, windows: Vec<WindowInfo>) -> Choice {
     let out = Arc::new(Mutex::new(Choice::Cancel));
     let (answer, link) = (out.clone(), link.to_owned());
     olo_kit::run(crate::APP_ID, move |_| {
@@ -209,7 +335,7 @@ pub fn ask(link: &str, windows: Vec<WindowInfo>) -> Choice {
         let width = olo_kit::widgets::alert::ALERT_TEXT_X + grid_width(k) + m::WINDOW_INSET;
         olo_kit::open_window(WindowOptions::alert("Open Link", width.ceil(), 300.0), move |cx| {
             cx.activate_window();
-            Chooser::new(link, windows, answer, cx)
+            Chooser::new(pid, link, windows, answer, cx)
         });
     });
     out.lock().unwrap().clone()
@@ -221,16 +347,19 @@ fn grid_width(k: usize) -> f32 {
     k as f32 * cell + (k.saturating_sub(1)) as f32 * m::SPACING
 }
 
-/// A window's picture, come.
-pub struct Thumb {
-    id: u64,
-    image: Arc<RenderImage>,
+/// Messages arriving asynchronously for [`Chooser`].
+pub enum ChooserMsg {
+    /// A window's live thumbnail image arrived.
+    Thumb { id: u64, image: Arc<RenderImage> },
+    /// Signed-in Google account emails resolved for Chrome windows.
+    Emails(HashMap<u64, String>),
 }
 
 struct Chooser {
     link: String,
     windows: Vec<WindowInfo>,
     pictures: HashMap<u64, Arc<RenderImage>>,
+    emails: HashMap<u64, String>,
     selected: usize,
     answer: Arc<Mutex<Choice>>,
     /// The pictures' size in device pixels, and the worker making them.
@@ -242,7 +371,7 @@ struct Chooser {
 }
 
 impl Chooser {
-    fn new(link: String, windows: Vec<WindowInfo>, answer: Arc<Mutex<Choice>>, cx: &mut Cx<Self>) -> Chooser {
+    fn new(pid: Option<u32>, link: String, windows: Vec<WindowInfo>, answer: Arc<Mutex<Choice>>, cx: &mut Cx<Self>) -> Chooser {
         let s = cx.scale_factor();
         let pixels = ((PICTURE.0 * s).round() as u32, (PICTURE.1 * s).round() as u32);
         let items = windows
@@ -252,10 +381,20 @@ impl Chooser {
         let to_ui = cx.messenger();
         let live = Live::start(items, move |p| {
             if let (Ok(id), Some(image)) = (p.key.parse(), olo_kit::pictures::from_bgra(p.width, p.height, p.bgra)) {
-                to_ui.send(Thumb { id, image });
+                to_ui.send(ChooserMsg::Thumb { id, image });
             }
         });
-        Chooser { link, windows, pictures: HashMap::new(), selected: 0, answer, pixels, live: Some(live), looking: true }
+        if let Some(chrome_pid) = pid.or_else(|| windows.first().and_then(|w| w.pid).map(|p| p as u32)) {
+            let to_ui = cx.messenger();
+            let wins = windows.clone();
+            let _ = std::thread::Builder::new().name("chrome-window-emails".into()).spawn(move || {
+                let emails = window_emails(chrome_pid, &wins);
+                if !emails.is_empty() {
+                    to_ui.send(ChooserMsg::Emails(emails));
+                }
+            });
+        }
+        Chooser { link, windows, pictures: HashMap::new(), emails: HashMap::new(), selected: 0, answer, pixels, live: Some(live), looking: true }
     }
 
     /// Answered: the window goes (and with it the program, which then acts
@@ -285,10 +424,17 @@ impl Chooser {
 }
 
 impl View for Chooser {
-    type Message = Thumb;
+    type Message = ChooserMsg;
 
-    fn message(&mut self, t: Thumb, cx: &mut Cx<Self>) {
-        self.pictures.insert(t.id, t.image);
+    fn message(&mut self, msg: ChooserMsg, cx: &mut Cx<Self>) {
+        match msg {
+            ChooserMsg::Thumb { id, image } => {
+                self.pictures.insert(id, image);
+            }
+            ChooserMsg::Emails(emails) => {
+                self.emails = emails;
+            }
+        }
         cx.invalidate();
     }
 
@@ -317,7 +463,10 @@ impl View for Chooser {
             .windows
             .iter()
             .enumerate()
-            .map(|(i, w)| Thumbnail { picture: self.pictures.get(&w.id).cloned(), color: None, label: SharedString::from(short_title(&w.title)), key: letter(i).map(SharedString::from) })
+            .map(|(i, w)| {
+                let label = self.emails.get(&w.id).filter(|e| !e.is_empty()).cloned().unwrap_or_else(|| short_title(&w.title));
+                Thumbnail { picture: self.pictures.get(&w.id).cloned(), color: None, label: SharedString::from(label), key: letter(i).map(SharedString::from) }
+            })
             .collect();
         let k = self.windows.len().clamp(1, COLUMNS);
         let grid = ThumbnailPicker::new("windows", items, Some(self.selected))
@@ -445,5 +594,63 @@ mod tests {
         assert_eq!(got, [2, 1], "the browser's windows, the front one first");
         assert_eq!(short_title("Docs - Google Chrome"), "Docs");
         assert_eq!((letter(0).as_deref(), letter(25).as_deref(), letter(26)), (Some("A"), Some("Z"), None));
+    }
+
+    /// Each Chrome profile's host reports its signed-in Google account email and
+    /// open windows; windows in signed-in profiles get their email as label while
+    /// unsigned profiles leave the window unmatched (falling back to its title).
+    #[test]
+    fn window_emails_match_each_profiles_windows() {
+        use std::io::{BufRead as _, Write as _};
+        let dir = std::path::PathBuf::from(format!("/var/tmp/olo-chrome-emails-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let serve = |name: &str, reply: crate::host::ProfileWindows| {
+            let listener = std::os::unix::net::UnixListener::bind(dir.join(name)).unwrap();
+            let text = serde_json::to_string(&reply).unwrap();
+            std::thread::spawn(move || {
+                for s in listener.incoming().flatten() {
+                    let mut line = String::new();
+                    if std::io::BufReader::new(&s).read_line(&mut line).is_ok() {
+                        let _ = (&s).write_all(format!("{text}\n").as_bytes());
+                    }
+                }
+            });
+        };
+        serve(
+            "700-1.sock",
+            crate::host::ProfileWindows {
+                email: "ben@shiftup.ai".into(),
+                name: "Work".into(),
+                windows: vec![crate::host::ProfileWindow { title: "ShiftUp, Inc. - Calendar".into(), width: 1200, height: 800, focused: true }],
+            },
+        );
+        serve(
+            "700-2.sock",
+            crate::host::ProfileWindows {
+                email: "ben@gmail.com".into(),
+                name: "Personal".into(),
+                windows: vec![crate::host::ProfileWindow { title: "Usage".into(), width: 1000, height: 700, focused: false }],
+            },
+        );
+        // Unsigned / guest-like profile: empty email -> must not receive another profile's email.
+        serve(
+            "700-3.sock",
+            crate::host::ProfileWindows {
+                email: String::new(),
+                name: "Local".into(),
+                windows: vec![crate::host::ProfileWindow { title: "Something went wrong".into(), width: 900, height: 600, focused: false }],
+            },
+        );
+        let wins = vec![
+            window(10, "google-chrome", "Something went wrong - Google Chrome", 700, Some(0)),
+            window(11, "google-chrome", "Usage - Google Chrome", 700, Some(1)),
+            window(12, "google-chrome", "ShiftUp, Inc. - Calendar - Google Chrome", 700, Some(2)),
+        ];
+        let emails = window_emails_at(&dir, 700, &wins);
+        assert_eq!(emails.get(&10), None, "unsigned profile falls back to window title");
+        assert_eq!(emails.get(&11).map(String::as_str), Some("ben@gmail.com"));
+        assert_eq!(emails.get(&12).map(String::as_str), Some("ben@shiftup.ai"));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -63,12 +63,40 @@ const MAX_IN_SLACK: usize = slack::MAX_PICTURE / 3 * 4 + (64 << 10);
 /// Tree questions waiting for the extension's answer, by number.
 type Waiting = Arc<Mutex<HashMap<u64, mpsc::Sender<Vec<WindowTree>>>>>;
 
+/// One normal Chrome window reported by a profile's extension, for matching
+/// against `app_server`'s [`olo_protocol::WindowInfo`] in `choose.rs`.
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
+pub struct ProfileWindow {
+    pub title: String,
+    pub width: i32,
+    pub height: i32,
+    pub focused: bool,
+}
+
+/// A Chrome profile's signed-in account and open normal windows, answered to
+/// `{"windows": true}` on this host's own socket (`choose.rs`).
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
+pub struct ProfileWindows {
+    pub email: String,
+    pub name: String,
+    pub windows: Vec<ProfileWindow>,
+}
+
+/// Window-profile questions waiting for the extension's answer, by number.
+type WindowsWaiting = Arc<Mutex<HashMap<u64, mpsc::Sender<(String, Vec<ProfileWindow>)>>>>;
+
+/// Cached profile directory path for this host (avoiding repeated LevelDB scans;
+/// email is always re-read from `Local State` / `Preferences`).
+static PROFILE_DIR: Mutex<Option<std::path::PathBuf>> = Mutex::new(None);
+
 /// Links the extension was asked to open in a window of its profile's
 /// (`open_in_window`), waiting for whether it did, by number.
 type Opening = Arc<Mutex<HashMap<u64, mpsc::Sender<bool>>>>;
 
 /// How long the extension has to say whether it opened a link.
 const OPEN_WAIT: Duration = Duration::from_millis(800);
+/// How long the extension has to list this profile's windows.
+const WINDOWS_WAIT: Duration = Duration::from_millis(900);
 
 /// Where the hosts of a Chrome's profiles listen for links to open
 /// (`open_in_window`): a socket a host, named for Chrome's process and
@@ -99,7 +127,7 @@ fn own_socket() -> std::path::PathBuf {
 /// A socket a host, not the one Chrome's process has for agents
 /// (`commands::serve`, which one host has): a window is one profile's,
 /// so whoever opens a link asks each in turn.
-fn own_socket_answered(out: Arc<Mutex<std::io::Stdout>>, opening: Opening, waiting: Waiting, can_open: Arc<AtomicBool>) {
+fn own_socket_answered(out: Arc<Mutex<std::io::Stdout>>, opening: Opening, waiting: Waiting, windows_waiting: WindowsWaiting, can_open: Arc<AtomicBool>, can_windows: Arc<AtomicBool>) {
     let dir = hosts_dir();
     let path = own_socket();
     let listening = std::fs::create_dir_all(&dir).and_then(|()| {
@@ -144,6 +172,18 @@ fn own_socket_answered(out: Arc<Mutex<std::io::Stdout>>, opening: Opening, waiti
                 });
                 continue;
             }
+            // This profile's signed-in Google account and open normal windows
+            // (Open Link window picker, choose.rs).
+            if ask.get("windows").is_some() {
+                let (out, waiting, windows_waiting, can_windows) = (out.clone(), waiting.clone(), windows_waiting.clone(), can_windows.clone());
+                let _ = std::thread::Builder::new().name("own-windows".into()).spawn(move || {
+                    let info = own_profile_windows(&out, &waiting, &windows_waiting, &can_windows);
+                    if let Ok(answer) = serde_json::to_string(&info) {
+                        let _ = (&s).write_all(format!("{answer}\n").as_bytes());
+                    }
+                });
+                continue;
+            }
             let web = ask["url"].as_str().is_some_and(|u| ["http://", "https://"].iter().any(|p| u.starts_with(p)));
             let ok = web && can_open.load(Ordering::Relaxed) && {
                 let n = next.fetch_add(1, Ordering::Relaxed);
@@ -157,6 +197,48 @@ fn own_socket_answered(out: Arc<Mutex<std::io::Stdout>>, opening: Opening, waiti
             let _ = (&s).write_all(format!("{}\n", json!({ "ok": ok })).as_bytes());
         }
     });
+}
+
+/// The numbers window-profile questions to the extension go by.
+static WINDOWS_ASKED: AtomicU64 = AtomicU64::new(1);
+
+/// Resolve this host's profile directory (caching it after the first lookup)
+/// and read its fresh Google account metadata from `Local State` / `Preferences`.
+fn resolve_profile(token: Option<&str>) -> profile::Profile {
+    let mut cached = PROFILE_DIR.lock().unwrap_or_else(|e| e.into_inner());
+    if cached.is_none()
+        && let Some(tok) = token.filter(|t| !t.is_empty())
+    {
+        *cached = profile::this_dir(tok);
+    }
+    let dir = cached.clone();
+    drop(cached);
+    dir.and_then(|d| profile::read_profile(&d)).unwrap_or_default()
+}
+
+/// Ask this profile's extension for its open normal windows and profile token,
+/// returning the profile's signed-in email alongside its windows.
+fn own_profile_windows(out: &Mutex<std::io::Stdout>, waiting: &Waiting, windows_waiting: &WindowsWaiting, can_windows: &AtomicBool) -> ProfileWindows {
+    if can_windows.load(Ordering::Relaxed) {
+        let n = WINDOWS_ASKED.fetch_add(1, Ordering::Relaxed);
+        let (tx, rx) = mpsc::channel();
+        windows_waiting.lock().unwrap_or_else(|e| e.into_inner()).insert(n, tx);
+        send(out, &json!({ "windows": n }));
+        let got = rx.recv_timeout(WINDOWS_WAIT).ok();
+        windows_waiting.lock().unwrap_or_else(|e| e.into_inner()).remove(&n);
+        if let Some((token, windows)) = got {
+            let p = resolve_profile(Some(&token));
+            return ProfileWindows { email: p.email, name: p.name, windows };
+        }
+    }
+    // Fallback for an older, not-yet-reloaded extension that already identified
+    // its profile via `{profile: token}`: use its window trees.
+    let p = resolve_profile(None);
+    if p.email.is_empty() {
+        return ProfileWindows::default();
+    }
+    let windows = own_trees(out, waiting).into_iter().map(|t| ProfileWindow { title: t.title, width: t.width as i32, height: t.height as i32, focused: false }).collect();
+    ProfileWindows { email: p.email, name: p.name, windows }
 }
 
 /// The numbers tree questions to the extension go by.
@@ -268,12 +350,14 @@ pub fn run() {
     });
     let out = Arc::new(Mutex::new(std::io::stdout()));
     let trees: Waiting = Arc::default();
+    let windows_waiting: WindowsWaiting = Arc::default();
     let opening: Opening = Arc::default();
     let can_open = Arc::new(AtomicBool::new(false));
+    let can_windows = Arc::new(AtomicBool::new(false));
     let mut slack = slack_here.map(|here| Slack::new(here, out.clone()));
     // (Before Chrome's socket for agents: whoever has that asks this.)
     let _own = slack.is_none().then(|| {
-        own_socket_answered(out.clone(), opening.clone(), trees.clone(), can_open.clone());
+        own_socket_answered(out.clone(), opening.clone(), trees.clone(), windows_waiting.clone(), can_open.clone(), can_windows.clone());
         OwnSocket
     });
     serve_trees(out.clone(), trees.clone(), slack.as_ref());
@@ -313,6 +397,20 @@ pub fn run() {
         {
             if can.iter().any(|c| c == "open_in_window") {
                 can_open.store(true, Ordering::Relaxed);
+            }
+            if can.iter().any(|c| c == "window_profiles") {
+                can_windows.store(true, Ordering::Relaxed);
+            }
+            continue;
+        }
+        // This profile's windows and token for the Open Link picker.
+        if let Ok(m) = &message
+            && let Some(n) = m.get("windows_info").and_then(Value::as_u64)
+        {
+            let token = m.get("token").and_then(Value::as_str).unwrap_or_default().to_owned();
+            let windows: Vec<ProfileWindow> = m.get("windows").cloned().and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default();
+            if let Some(tx) = windows_waiting.lock().unwrap_or_else(|e| e.into_inner()).remove(&n) {
+                let _ = tx.send((token, windows));
             }
             continue;
         }
@@ -513,7 +611,7 @@ fn answer(m: &Value) -> Value {
     // Which profile the extension is in, by the token it keeps
     // (profile.rs): who is signed in to Chrome there.
     if let Some(token) = m.get("profile").and_then(Value::as_str) {
-        let p = profile::this_one(token).unwrap_or_default();
+        let p = resolve_profile(Some(token));
         return json!({ "id": id, "response": { "type": "profile", "dir": p.dir, "email": p.email, "name": p.name } });
     }
     if m.get("open").and_then(Value::as_bool) == Some(true) {

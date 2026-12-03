@@ -370,7 +370,7 @@ fn main() {
                 return;
             }
             if windows.len() >= 2 {
-                match choose::ask(&link, windows.clone()) {
+                match choose::ask(Some(pid), &link, windows.clone()) {
                     choose::Choice::Cancel => return,
                     choose::Choice::NewWindow => args.insert(0, "--new-window".to_owned()),
                     choose::Choice::Window(id) => {

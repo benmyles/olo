@@ -32,9 +32,35 @@ function connect() {
   port = chrome.runtime.connectNative(HOST);
   // What this version can be asked that an older one couldn't (the host
   // asks only what it's told of): a link opened in a window of this
-  // profile's, or not at all, and answered.
-  port.postMessage({ can: ["open_in_window"] });
+  // profile's, or not at all, and answered; and its normal windows with
+  // its profile token (Open in Which Window?, choose.rs).
+  port.postMessage({ can: ["open_in_window", "window_profiles"] });
+  // Ensure this profile's token exists and is cached by the host so the
+  // Open Link window picker resolves its Google account immediately.
+  setTimeout(() => profileInfo().catch(() => {}), 500);
   port.onMessage.addListener((m) => {
+    // The host asking for this profile's windows and token (so the Open
+    // Link picker can show each window's signed-in Google account email).
+    if (m.windows !== undefined) {
+      (async () => {
+        const wins = await chrome.windows.getAll({ populate: true, windowTypes: ["normal"] }).catch(() => []);
+        let { profileToken } = await chrome.storage.local.get("profileToken").catch(() => ({}));
+        if (!profileToken) {
+          profileToken = crypto.randomUUID().replace(/-/g, "");
+          await chrome.storage.local.set({ profileToken }).catch(() => {});
+        }
+        const windows = wins
+          .filter((w) => !w.incognito)
+          .map((w) => ({
+            title: (w.tabs || []).find((t) => t.active)?.title || "",
+            width: w.width || 0,
+            height: w.height || 0,
+            focused: !!w.focused,
+          }));
+        port?.postMessage({ windows_info: m.windows, token: profileToken, windows });
+      })();
+      return;
+    }
     // The host asking for the windows' widget trees (for agents).
     if (m.tree !== undefined) {
       windowTrees().then((windows) => port?.postMessage({ tree: m.tree, windows }));
