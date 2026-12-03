@@ -8362,6 +8362,7 @@ dependencies = [
  "olo-kit",
  "olo-kit-base",
  "olo-onepassword",
+ "olo-pqc",
  "olo-protocol",
  "olo-system",
  "olo-theme",

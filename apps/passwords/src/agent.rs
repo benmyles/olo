@@ -364,16 +364,32 @@ pub fn keys(data: &Data) -> Vec<SshKey> {
     out
 }
 
+/// Result of [`sign`]: SSH-encoded signature, the key's item title, and an
+/// optional warning label when the key uses a legacy/weak algorithm (e.g.
+/// `RSA 2048-bit` or `DSA`). Signing always succeeds rather than locking the
+/// user out.
+#[derive(Debug, Clone)]
+pub struct Signed {
+    pub signature: Vec<u8>,
+    pub title: String,
+    pub weak_algorithm: Option<String>,
+}
+
 /// What `SshSign` answers: `data` signed with the key whose public key
 /// blob is `key` (RSA with the SHA-2 `flags` ask for, else SHA-1 as an
 /// old server wants), the signature in SSH's encoding; and the key's item.
-pub fn sign(data: &Data, key: &[u8], message: &[u8], flags: u32) -> Result<(Vec<u8>, String), String> {
+pub fn sign(data: &Data, key: &[u8], message: &[u8], flags: u32) -> Result<Signed, String> {
     use signature::Signer as _;
     for (title, f) in ssh_fields(data) {
         let Ok(private) = private_key(&f.value) else { continue };
         if encode_vec(private.public_key().key_data()).ok().as_deref() != Some(key) {
             continue;
         }
+        let weak_algorithm = match private.public_key().key_data() {
+            ssh_key::public::KeyData::Dsa(_) => Some("DSA (1024-bit)".into()),
+            ssh_key::public::KeyData::Rsa(rsa) => olo_pqc::weak_rsa_label(rsa.key_size() as usize),
+            _ => None,
+        };
         let sig = match private.key_data() {
             KeypairData::Rsa(rsa) => {
                 let hash = if flags & RSA_SHA2_512 != 0 {
@@ -388,7 +404,7 @@ pub fn sign(data: &Data, key: &[u8], message: &[u8], flags: u32) -> Result<(Vec<
             other => other.try_sign(message),
         }
         .map_err(|e| e.to_string())?;
-        return Ok((encode_vec(&sig).map_err(|e| e.to_string())?, title.to_owned()));
+        return Ok(Signed { signature: encode_vec(&sig).map_err(|e| e.to_string())?, title: title.to_owned(), weak_algorithm });
     }
     Err("Passwords has no such SSH key".into())
 }
@@ -596,10 +612,41 @@ mod tests {
         assert_eq!(listed.iter().map(|k| k.comment.as_str()).collect::<Vec<_>>(), ["GitHub", "Server"]);
         for (k, key) in listed.iter().zip([ed25519(), p256_key()]) {
             let blob = B64.decode(&k.key).unwrap();
-            let (sig, _) = sign(&data, &blob, b"session to sign", 0).unwrap();
-            let sig = ssh_key::Signature::try_from(&sig[..]).unwrap();
+            let signed = sign(&data, &blob, b"session to sign", 0).unwrap();
+            assert_eq!(signed.weak_algorithm, None);
+            let sig = ssh_key::Signature::try_from(&signed.signature[..]).unwrap();
             signature::Verifier::verify(key.public_key().key_data(), b"session to sign", &sig).unwrap();
         }
+        // A legacy 2048-bit RSA key still signs cleanly (never blocks) and
+        // reports a weak_algorithm warning label so Passwords can notify.
+        let mut rsa_data = Data::default();
+        let now = chrono::Utc::now();
+        rsa_data.entries.push(Entry {
+            item: onepassword::Item {
+                id: "rsa-2048".into(),
+                title: "Old Server".into(),
+                vault_id: "v".into(),
+                category: onepassword::ItemCategory::SshKey,
+                fields: vec![ItemField::new("private_key", "private key", ItemFieldType::SshKey, RSA_KEY)],
+                sections: vec![],
+                notes: String::new(),
+                tags: vec![],
+                websites: vec![],
+                version: 1,
+                files: vec![],
+                document: None,
+                created_at: now,
+                updated_at: now,
+            },
+            state: ItemState::Active,
+            remote: None,
+            dirty: false,
+            rev: 0,
+        });
+        let rsa_listed = keys(&rsa_data);
+        let rsa_blob = B64.decode(&rsa_listed[0].key).unwrap();
+        let rsa_signed = sign(&rsa_data, &rsa_blob, b"session to sign", RSA_SHA2_256).unwrap();
+        assert_eq!(rsa_signed.weak_algorithm.as_deref(), Some("RSA 2048-bit"));
         assert!(sign(&data, b"no such key", b"x", 0).is_err());
     }
 

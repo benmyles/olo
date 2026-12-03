@@ -461,6 +461,11 @@ pub fn init_app(settings: Settings, _initial_cwd: Option<String>, _restored: Vec
     let _ = ASKPASS.set(askpass);
     let _ = RUN_APPROVALS.set(run_approvals);
     let _ = APP.set(Mutex::new(RexApp { keymap, ssh_agent: Default::default(), renaming: None, attention: Attention::new(), broadcast_windows: HashSet::new() }));
+    olo_rex_client::ssh::set_weak_crypto_hook(Some(Arc::new(|notice| {
+        if let Some(a) = APP.get() {
+            a.lock().unwrap_or_else(|e| e.into_inner()).attention.weak_crypto(notice.dedup_key, notice.title, notice.body);
+        }
+    })));
     hub.start_screens_service();
     crate::manage::spawn(&hub);
 

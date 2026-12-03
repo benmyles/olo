@@ -628,6 +628,8 @@ pub struct Passwords {
     /// unlock (None) or for a session's `op`.
     asking: HashSet<Option<cli::Session>>,
     notifier: Notifier,
+    /// Weak SSH keys already warned about in this session (dedup so we warn once per key).
+    warned_weak_ssh_keys: HashSet<String>,
     /// Syncing with 1Password: how the last one went.
     pub sync: Option<SyncState>,
     /// When the last sync was asked for, and when the next is due early.
@@ -2752,6 +2754,19 @@ impl Passwords {
             Reply::OtpFound { incoming, uri, logins } => self.ask_otp(incoming, uri, logins),
             Reply::Index(index) => self.index = index,
             Reply::Allowed(list) => self.allowed = list,
+            Reply::WeakSshKeyUsed { title, algorithm } => {
+                if self.warned_weak_ssh_keys.insert(title.clone()) {
+                    let mut note = Note::new(format!("Weak SSH key used: {title}"))
+                        .body(format!(
+                            "Signed in with a legacy {algorithm} key. Your connection was not blocked — open Olo Doctor’s Post-Quantum Transition Wizard to generate an Ed25519 replacement."
+                        ))
+                        .badge("Legacy Crypto")
+                        .apart(format!("weak-ssh-key:{title}"))
+                        .action("pqc-wizard", "Transition Wizard");
+                    note.silent = true;
+                    self.notifier.show(None, note);
+                }
+            }
             Reply::Connected => {
                 self.conn = Conn::Ready;
                 if self.security.auto_sync && self.sync_asked.is_none_or(|t| t.elapsed() > SYNC_EVERY) {
@@ -3623,7 +3638,13 @@ fn main() {
         // Locked from the start once there are items to protect (never
         // what's shared with a screen: the person chose to give it).
         let locked = !on_screen() && (!settings.accounts.is_empty() || settings.local_only);
-        let notifier = Notifier::new(proxy.clone(), "Passwords", "olo-passwords");
+        let notifier = Notifier::with_events("Passwords", "olo-passwords", |event| {
+            if let olo_kit::notify::NoteEvent::Action { key, .. } = event
+                && key == "pqc-wizard"
+            {
+                let _ = olo_xdg::open::spawn_app(&["olo-doctor".into(), "--pqc-wizard".into()], "olo.doctor");
+            }
+        });
         let mut app = Passwords {
             history: Default::default(),
             chosen: settings.accounts.iter().map(|l| l.id.clone()).collect(),
@@ -3670,6 +3691,7 @@ fn main() {
             grants: cli::Grants::default(),
             asking: HashSet::new(),
             notifier,
+            warned_weak_ssh_keys: HashSet::new(),
             sync: None,
             sync_asked: None,
             sync_due: None,

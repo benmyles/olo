@@ -150,7 +150,9 @@ impl PqcWizard {
         let first = self.audit.is_none();
         if first {
             for u in &audit.os_upgrades {
-                self.selected.insert(u.id.clone());
+                if !matches!(u.severity, Severity::Suggestion) {
+                    self.selected.insert(u.id.clone());
+                }
             }
         } else {
             let valid: BTreeSet<&str> = audit.os_upgrades.iter().map(|u| u.id.as_str()).collect();
@@ -324,7 +326,8 @@ impl PqcWizard {
                 let tag_fill = p.hue(match u.severity {
                     Severity::Critical => olo_theme::Hue::Red,
                     Severity::Problem => olo_theme::Hue::Orange,
-                    _ => olo_theme::Hue::Blue,
+                    Severity::Advice => olo_theme::Hue::Blue,
+                    Severity::Suggestion => olo_theme::Hue::Green,
                 });
                 let status_line: Option<Element> = match state {
                     Some(RunState::Running) => Some(div().child(StringView::new(self.progress.get(&u.id).cloned().unwrap_or_else(|| "Applying…".into())).wrap(true).color(ink.dim))),

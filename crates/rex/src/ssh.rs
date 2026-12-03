@@ -45,6 +45,63 @@ use zeroize::Zeroizing;
 
 use crate::{error::RexError, transport::AsyncReadWrite};
 
+/// Non-blocking warning emitted when an SSH or QUIC connection succeeds using
+/// classical or legacy cryptography (non-ML-KEM KEX, 128-bit cipher, weak
+/// RSA/DSA key, or a pre-upgrade Rex QUIC helper).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WeakCryptoNotice {
+    pub dedup_key: String,
+    pub title: String,
+    pub body: String,
+}
+
+type WeakCryptoHook = Arc<dyn Fn(WeakCryptoNotice) + Send + Sync>;
+
+static WEAK_CRYPTO_HOOK: std::sync::LazyLock<std::sync::RwLock<Option<WeakCryptoHook>>> = std::sync::LazyLock::new(|| std::sync::RwLock::new(None));
+
+/// Register a callback invoked whenever an SSH or QUIC connection uses weaker
+/// legacy cryptography (e.g. desktop notifications in Olo Rex Client).
+pub fn set_weak_crypto_hook(hook: Option<WeakCryptoHook>) {
+    *WEAK_CRYPTO_HOOK.write().unwrap_or_else(|e| e.into_inner()) = hook;
+}
+
+fn emit_weak_crypto(notice: WeakCryptoNotice) {
+    tracing::warn!(dedup = %notice.dedup_key, "{}: {}", notice.title, notice.body);
+    let hook = WEAK_CRYPTO_HOOK.read().unwrap_or_else(|e| e.into_inner()).clone();
+    if let Some(cb) = hook {
+        cb(notice);
+    }
+}
+
+fn weak_public_key_label(pk: &russh::keys::PublicKey) -> Option<String> {
+    match pk.key_data() {
+        russh::keys::ssh_key::public::KeyData::Dsa(_) => Some("DSA (1024-bit)".into()),
+        russh::keys::ssh_key::public::KeyData::Rsa(rsa) => olo_pqc::weak_rsa_label(olo_pqc::rsa_modulus_bits(rsa.n().as_bytes())),
+        _ => None,
+    }
+}
+
+fn weak_ssh_session_notice(host: &str, kex: &str, cipher: &str) -> Option<WeakCryptoNotice> {
+    let pq_kex = olo_pqc::is_pq_ssh_kex(kex);
+    let strong_cipher = olo_pqc::is_strong_ssh_cipher(cipher);
+    if pq_kex && strong_cipher {
+        return None;
+    }
+    let (title, body) = match (pq_kex, strong_cipher) {
+        (false, false) => (
+            format!("Weak SSH encryption on {host}"),
+            format!("Connected using classical {kex} and 128-bit {cipher} because this host does not yet support post-quantum ML-KEM or 256-bit ciphers. Your connection was not blocked."),
+        ),
+        (false, true) => (
+            format!("Classical SSH encryption on {host}"),
+            format!("Connected using {kex} instead of post-quantum ML-KEM (requires OpenSSH 9.9+ on the remote host). Your connection was not blocked."),
+        ),
+        (true, false) => (format!("128-bit SSH cipher on {host}"), format!("Connected using {cipher} because this host did not negotiate a 256-bit cipher. Your connection was not blocked.")),
+        (true, true) => unreachable!(),
+    };
+    Some(WeakCryptoNotice { dedup_key: format!("ssh-alg:{host}:{kex}:{cipher}"), title, body })
+}
+
 /// Parsed SSH target (`[user@]host[:port][/remote/socket.sock]`).
 #[derive(Debug, Clone, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub struct SshTarget {
@@ -455,6 +512,13 @@ impl client::Handler for SshClientHandler {
         match check_known_hosts(&self.host, self.port, &pubkey) {
             Ok(true) => {
                 verified(openssh_key.as_deref());
+                if let Some(alg) = weak_public_key_label(&pubkey) {
+                    emit_weak_crypto(WeakCryptoNotice {
+                        dedup_key: format!("ssh-host-key:{}:{}", self.host, self.port),
+                        title: format!("Weak SSH host key on {}", self.host),
+                        body: format!("This server identifies itself with a legacy {alg} host key. Your connection was not blocked."),
+                    });
+                }
                 Ok(true)
             }
             Ok(false) => {
@@ -466,6 +530,13 @@ impl client::Handler for SshClientHandler {
                     if ok {
                         learn_known_hosts(&self.host, self.port, &pubkey)?;
                         verified(openssh_key.as_deref());
+                        if let Some(alg) = weak_public_key_label(&pubkey) {
+                            emit_weak_crypto(WeakCryptoNotice {
+                                dedup_key: format!("ssh-host-key:{}:{}", self.host, self.port),
+                                title: format!("Weak SSH host key on {}", self.host),
+                                body: format!("This server identifies itself with a legacy {alg} host key. Your connection was not blocked."),
+                            });
+                        }
                     }
                     Ok(ok)
                 } else {
@@ -475,6 +546,16 @@ impl client::Handler for SshClientHandler {
             }
             Err(error) => Err(error.into()),
         }
+    }
+
+    async fn kex_done(&mut self, _shared_secret: Option<&[u8]>, names: &russh::Names, _session: &mut client::Session) -> Result<(), Self::Error> {
+        // Primary connections only so multiplexed secondary streams don't duplicate warnings.
+        if self.expected_key.is_none()
+            && let Some(notice) = weak_ssh_session_notice(&self.host, names.kex.as_ref(), names.cipher.as_ref())
+        {
+            emit_weak_crypto(notice);
+        }
+        Ok(())
     }
 
     /// The host's SSH server opens an agent connection: taken only
@@ -1512,6 +1593,13 @@ impl SshSessionPool {
         // rig, whose slow link for UDP stands in front of the helper.)
         let to = std::env::var("OLO_REX_QUIC_DIAL").ok().and_then(|v| v.parse().ok()).unwrap_or_else(|| std::net::SocketAddr::new(peer, announced.port));
         let link = crate::quic::QuicLink::connect_pq(to, &announced.print, announced.pq_sha384.as_deref(), token).await?;
+        if announced.pq_sha384.is_none() {
+            emit_weak_crypto(WeakCryptoNotice {
+                dedup_key: format!("quic-legacy:{}", target.host),
+                title: format!("Legacy Rex helper on {}", target.host),
+                body: "Connected over classical QUIC because this host’s helper has not been upgraded to ML-KEM-1024 / ML-DSA-87 yet. Your connection was not blocked.".into(),
+            });
+        }
         tracing::info!(
             "ssh: {}'s QUIC link is up ({})",
             target.display(),
@@ -3815,10 +3903,13 @@ async fn connect_and_authenticate(target: &SshTarget, askpass: Option<Arc<dyn Ss
         }
     };
     let mut config = client::Config::default();
-    // Post-quantum KEX (`mlkem768x25519-sha256` first, classical fallback only
-    // for older OpenSSH < 9.9 hosts) and 256-bit-only ciphers (CNSA 2.0:
-    // drop 128-bit/192-bit CTR while staying compatible with every OpenSSH 6.5+).
-    config.preferred.cipher = std::borrow::Cow::Borrowed(&[russh::cipher::CHACHA20_POLY1305, russh::cipher::AES_256_GCM, russh::cipher::AES_256_CTR]);
+    // Post-quantum KEX (`mlkem768x25519-sha256` first, classical fallback for
+    // older OpenSSH < 9.9 hosts) and 256-bit AEAD ciphers preferred first while
+    // retaining 128-bit fallback so older servers are never blocked (`kex_done`
+    // emits a non-blocking warning notification whenever a legacy cipher/KEX
+    // is negotiated).
+    config.preferred.cipher =
+        std::borrow::Cow::Borrowed(&[russh::cipher::CHACHA20_POLY1305, russh::cipher::AES_256_GCM, russh::cipher::AES_256_CTR, russh::cipher::AES_128_GCM, russh::cipher::AES_128_CTR]);
     // A small write goes when it is written. russh leaves Nagle's
     // algorithm on, which holds one back until what went before it is
     // acknowledged (a round trip of the link) and sends the two
@@ -3982,12 +4073,20 @@ async fn authenticate(mut session: Handle<SshClientHandler>, target: &SshTarget,
         && let Ok(identities) = agent.request_identities().await
     {
         let rsa_hash = session.best_supported_rsa_hash().await.ok().flatten().flatten();
+        let is_olo_passwords_agent = agent_sock == olo_xdg::ssh_agent_socket();
         for ident in identities {
             // (The key the person chose, and no other: each one tried
             // counts against what the server allows.)
             if target.only_key.as_ref().is_some_and(|only| *only != AgentKey::of(&ident).fingerprint) {
                 continue;
             }
+            let (weak_alg, fp) = match &ident {
+                AgentIdentity::PublicKey { key, .. } => (weak_public_key_label(key), key.fingerprint(russh::keys::HashAlg::Sha256).to_string()),
+                AgentIdentity::Certificate { certificate, .. } => {
+                    let pk = russh::keys::PublicKey::from(certificate.public_key().clone());
+                    (weak_public_key_label(&pk), pk.fingerprint(russh::keys::HashAlg::Sha256).to_string())
+                }
+            };
             let ok = match ident {
                 AgentIdentity::PublicKey { key, .. } => {
                     let hash = if key.algorithm().is_rsa() { rsa_hash } else { None };
@@ -3999,6 +4098,15 @@ async fn authenticate(mut session: Handle<SshClientHandler>, target: &SshTarget,
                 }
             };
             if ok {
+                // Olo Passwords' own SSH agent already warns with the item title;
+                // warn here for external agents (e.g. system ssh-agent).
+                if !is_olo_passwords_agent && let Some(alg) = weak_alg {
+                    emit_weak_crypto(WeakCryptoNotice {
+                        dedup_key: format!("ssh-auth-key:{fp}"),
+                        title: format!("Weak SSH key used for {}", resolved.hostname),
+                        body: format!("Authenticated with a legacy {alg} key. Your connection was not blocked — open Olo Doctor’s Post-Quantum Transition Wizard to generate an Ed25519 replacement."),
+                    });
+                }
                 return Ok(session);
             }
         }
@@ -4027,9 +4135,21 @@ async fn authenticate(mut session: Handle<SshClientHandler>, target: &SshTarget,
             }
         };
         if let Some(k) = key {
+            let weak_alg = weak_public_key_label(k.public_key());
             let hash = if k.algorithm().is_rsa() { rsa_hash } else { None };
             let pair = russh::keys::PrivateKeyWithHashAlg::new(Arc::new(k), hash);
             if session.authenticate_publickey(&resolved.user, pair).await.map(|r| r.success()).unwrap_or(false) {
+                if let Some(alg) = weak_alg {
+                    let name = key_path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| key_path.display().to_string());
+                    emit_weak_crypto(WeakCryptoNotice {
+                        dedup_key: format!("ssh-file-key:{}", key_path.display()),
+                        title: format!("Weak SSH key used: {name}"),
+                        body: format!(
+                            "Authenticated to {} with a legacy {alg} key. Your connection was not blocked — open Olo Doctor’s Post-Quantum Transition Wizard to generate an Ed25519 replacement.",
+                            resolved.hostname
+                        ),
+                    });
+                }
                 return Ok(session);
             }
         }

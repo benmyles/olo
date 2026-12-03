@@ -1,6 +1,6 @@
 //! Olo notifications for work outside the focused workspace. A pane owns one
 //! notification until it is seen, dismissed, or its session goes away.
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use olo_kit::notify::{Note, NoteEvent, NoteId, NoteKind, Notifier};
 
@@ -36,11 +36,12 @@ pub struct Attention {
     notifier: Notifier,
     notes: HashMap<Target, NoteId>,
     showing: HashMap<WinId, Target>,
+    weak_crypto_seen: HashSet<String>,
 }
 
 impl Attention {
     pub fn new() -> Self {
-        Self { notifier: Notifier::with_events("Olo Rex Client", "olo-rex", crate::ui::notification_event), notes: HashMap::new(), showing: HashMap::new() }
+        Self { notifier: Notifier::with_events("Olo Rex Client", "olo-rex", crate::ui::notification_event), notes: HashMap::new(), showing: HashMap::new(), weak_crypto_seen: HashSet::new() }
     }
 
     pub fn show(&mut self, target: Target, title: String, body: String, kind: NoteKind) {
@@ -61,6 +62,17 @@ impl Attention {
     /// command auto-approved while Deskbar's Approve Without Asking is active).
     pub fn quiet(&mut self, title: String, body: String) {
         let mut note = Note::new(title).body(body).icon("rex");
+        note.silent = true;
+        self.notifier.show(None, note);
+    }
+
+    /// A deduplicated, non-blocking warning notification emitted once per
+    /// session when a connection succeeds using legacy/classical cryptography.
+    pub fn weak_crypto(&mut self, dedup_key: String, title: String, body: String) {
+        if !self.weak_crypto_seen.insert(dedup_key.clone()) {
+            return;
+        }
+        let mut note = Note::new(title).body(body).icon("rex").badge("Legacy Crypto").apart(dedup_key).action("pqc-wizard", "Transition Wizard");
         note.silent = true;
         self.notifier.show(None, note);
     }
@@ -98,6 +110,10 @@ impl Attention {
 
     pub fn event(&mut self, event: NoteEvent) -> Option<(Target, Option<String>)> {
         match event {
+            NoteEvent::Action { key, .. } if key == "pqc-wizard" => {
+                let _ = olo_xdg::open::spawn_app(&["olo-doctor".into(), "--pqc-wizard".into()], "olo.doctor");
+                None
+            }
             NoteEvent::Action { id, key, token } if key == "default" => self.notes.iter().find(|(_, v)| **v == id).map(|(target, _)| (target.clone(), token)),
             NoteEvent::Closed { id } => {
                 self.notes.retain(|_, v| *v != id);

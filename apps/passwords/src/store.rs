@@ -260,6 +260,12 @@ pub enum Reply {
     },
     /// The programs allowed items for good, as kept now.
     Allowed(Vec<crate::vault::Allowed>),
+    /// The SSH agent signed using a legacy/weak key (e.g. RSA 2048-bit);
+    /// signing succeeded, notify the user non-blockingly.
+    WeakSshKeyUsed {
+        title: String,
+        algorithm: String,
+    },
 }
 
 /// What was done to a vault.
@@ -992,9 +998,12 @@ fn keychain(c: &mut Vault, request: &Request, candidates: &[(String, String)], v
                 return Response::Error { message: "not base64".into() };
             };
             match crate::agent::sign(&c.data, &key, &data, *flags) {
-                Ok((signature, title)) => {
-                    tracing::info!(key = title, "signed for the SSH agent");
-                    Response::SshSignature { signature: b64.encode(signature) }
+                Ok(signed) => {
+                    tracing::info!(key = signed.title, weak = ?signed.weak_algorithm, "signed for the SSH agent");
+                    if let Some(algorithm) = signed.weak_algorithm {
+                        reply(Reply::WeakSshKeyUsed { title: signed.title, algorithm });
+                    }
+                    Response::SshSignature { signature: b64.encode(signed.signature) }
                 }
                 Err(message) => Response::Error { message },
             }

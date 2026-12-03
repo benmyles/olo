@@ -15,19 +15,17 @@ use rustls::{
 };
 use sha2::Digest as _;
 
-/// Key exchange groups for general internet TLS: post-quantum hybrid and pure
-/// ML-KEM strictly first (sending `X25519MLKEM768` as the initial TLS 1.3
-/// KeyShare), with classical ECDHE retained only as fallback for unupgraded
-/// third-party servers.
-pub static PQ_PREFERRED_KX_GROUPS: &[&dyn SupportedKxGroup] = &[
-    r_aws::kx_group::X25519MLKEM768,
-    r_aws::kx_group::SECP256R1MLKEM768,
-    r_aws::kx_group::MLKEM1024,
-    r_aws::kx_group::MLKEM768,
-    r_aws::kx_group::X25519,
-    r_aws::kx_group::SECP256R1,
-    r_aws::kx_group::SECP384R1,
-];
+/// Key exchange groups for general internet TLS: standard IANA-deployed
+/// post-quantum hybrid groups first (sending `X25519MLKEM768` as the initial
+/// TLS 1.3 KeyShare), with classical ECDHE retained as fallback for unupgraded
+/// third-party servers. Avoids experimental standalone ML-KEM groups on the
+/// public internet so middleboxes and WAFs never reject the ClientHello.
+pub static PQ_PREFERRED_KX_GROUPS: &[&dyn SupportedKxGroup] =
+    &[r_aws::kx_group::X25519MLKEM768, r_aws::kx_group::SECP256R1MLKEM768, r_aws::kx_group::X25519, r_aws::kx_group::SECP256R1, r_aws::kx_group::SECP384R1];
+
+/// Standard browser/Codex-like key exchange groups (`X25519MLKEM768` first,
+/// classical ECDHE fallbacks) for Token Pool's exact ClientHello likeness.
+pub static PQ_STANDARD_KX_GROUPS: &[&dyn SupportedKxGroup] = &[r_aws::kx_group::X25519MLKEM768, r_aws::kx_group::X25519, r_aws::kx_group::SECP256R1, r_aws::kx_group::SECP384R1];
 
 /// Post-quantum-only key exchange groups for Olo-to-Olo links (Rex QUIC):
 /// NIST Level 5 `MLKEM1024` first, hybrid `X25519MLKEM768` second (which also
@@ -69,7 +67,7 @@ pub fn provider() -> CryptoProvider {
 /// sending `X25519MLKEM768` first.
 pub fn provider_with_default_suite_order() -> CryptoProvider {
     let mut p = r_aws::default_provider();
-    p.kx_groups = PQ_PREFERRED_KX_GROUPS.to_vec();
+    p.kx_groups = PQ_STANDARD_KX_GROUPS.to_vec();
     p
 }
 
