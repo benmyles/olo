@@ -55,13 +55,19 @@ const CODEX_SCOPES: &str = "openid profile email offline_access api.connectors.r
 #[derive(Debug, Clone)]
 pub struct Pages {
     pub claude: String,
+    pub claude_manual_redirect: String,
     pub codex: String,
     pub codex_port: u16,
 }
 
 impl Default for Pages {
     fn default() -> Pages {
-        Pages { claude: "https://claude.com/cai/oauth/authorize".into(), codex: "https://auth.openai.com/oauth/authorize".into(), codex_port: 1455 }
+        Pages {
+            claude: "https://claude.com/cai/oauth/authorize".into(),
+            claude_manual_redirect: "https://platform.claude.com/oauth/code/callback".into(),
+            codex: "https://auth.openai.com/oauth/authorize".into(),
+            codex_port: 1455,
+        }
     }
 }
 
@@ -416,6 +422,129 @@ fn exchanged(p: Provider, up: &Upstreams, code: &upstream::Code<'_>) -> Result<F
             Provider::Antigravity => Err(format!("The Token Pool doesn’t serve {}.", p.client())),
         }
     })
+}
+
+/// A sign-in begun without opening a browser or binding a local port:
+/// the person copies [`ManualFlow::url`], signs in wherever they like
+/// (another browser profile, a private window, or another device), and
+/// pastes back either the authorization code (including Claude's
+/// `code#state` form) or the redirected callback URL.
+#[derive(Debug, Clone)]
+pub struct ManualFlow {
+    provider: Provider,
+    url: String,
+    verifier: String,
+    state: String,
+    redirect: String,
+}
+
+impl ManualFlow {
+    /// Start a manual sign-in flow for `p` without binding any local port.
+    /// Claude uses Anthropic's official manual callback page (which displays
+    /// `code#state` to copy); Codex uses its registered loopback callback URI
+    /// (the person copies the redirected URL from the browser's address bar
+    /// or just its `code` parameter).
+    pub fn begin(p: Provider, hint: Option<&str>, pages: &Pages) -> Result<ManualFlow, String> {
+        let (verifier, state) = (secret(), secret());
+        let challenge = URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()));
+        let id = upstream::client_id(p);
+        match p {
+            Provider::Claude => {
+                let redirect = pages.claude_manual_redirect.clone();
+                let mut url = format!(
+                    "{}?code=true&client_id={id}&response_type=code&redirect_uri={}&scope={}&code_challenge={challenge}&code_challenge_method=S256&state={state}",
+                    pages.claude,
+                    url_encode(&redirect),
+                    url_encode(CLAUDE_SCOPES)
+                );
+                if let Some(hint) = hint.map(str::trim).filter(|h| !h.is_empty()) {
+                    url.push_str(&format!("&login_hint={}", url_encode(hint)));
+                }
+                Ok(ManualFlow { provider: p, url, verifier, state, redirect })
+            }
+            Provider::Codex => {
+                let redirect = format!("http://127.0.0.1:{}/auth/callback", pages.codex_port);
+                let url = format!(
+                    "{}?response_type=code&client_id={id}&redirect_uri={}&code_challenge={challenge}&code_challenge_method=S256&state={state}&scope={}&id_token_add_organizations=true&codex_cli_simplified_flow=true&originator=codex_cli_rs",
+                    pages.codex,
+                    url_encode(&redirect),
+                    url_encode(CODEX_SCOPES)
+                );
+                Ok(ManualFlow { provider: p, url, verifier, state, redirect })
+            }
+            Provider::Antigravity => Err(format!("The Token Pool doesn’t serve {}.", p.client())),
+        }
+    }
+
+    pub fn provider(&self) -> Provider {
+        self.provider
+    }
+
+    /// The sign-in page's address for the person to open in any browser.
+    pub fn url(&self) -> &str {
+        &self.url
+    }
+
+    /// Extract and validate the authorization code from what the person pasted:
+    /// - A full callback URL (`https://…/callback?code=…&state=…` or `http://127.0.0.1:1455/auth/callback?…`)
+    /// - A bare query string (`code=…&state=…`)
+    /// - Claude's `code#state` copy format
+    /// - A raw authorization code
+    pub fn parse_code(&self, input: &str) -> Result<String, String> {
+        let raw = input.trim().trim_matches(|c| matches!(c, '<' | '>' | '"' | '\'')).trim();
+        if raw.is_empty() {
+            return Err("Paste the authorization code or callback URL first.".into());
+        }
+        let looks_like_url = raw.contains("://") || raw.starts_with('/') || raw.starts_with('?') || raw.starts_with("code=") || raw.starts_with("error=");
+        if looks_like_url {
+            let query = raw.split_once('?').map_or(raw, |(_, q)| q);
+            let query = query.split_once('#').map_or(query, |(q, _)| q);
+            let asked = |name: &str| query.split('&').filter_map(|kv| kv.split_once('=')).find(|(k, _)| *k == name).map(|(_, v)| url_decode(v));
+            if let Some(error) = asked("error").filter(|e| !e.trim().is_empty()) {
+                let said = asked("error_description").filter(|d| !d.trim().is_empty()).map_or_else(|| error.clone(), |d| format!("{error}: {d}"));
+                return Err(if error == "access_denied" {
+                    format!("The sign-in to {} was declined in the browser.", self.provider.client())
+                } else {
+                    format!("{}’s sign-in page said: {said}", self.provider.client())
+                });
+            }
+            if let Some(got_state) = asked("state").filter(|s| !s.trim().is_empty())
+                && got_state != self.state
+            {
+                return Err("That callback URL is from a different sign-in link. Copy the link above and sign in from it.".into());
+            }
+            if let Some(code) = asked("code").map(|c| c.trim().to_owned()).filter(|c| !c.is_empty()) {
+                return Ok(code);
+            }
+            return Err("Couldn’t find an authorization code in that URL. Paste the full callback address from your browser, or the code itself.".into());
+        }
+        if let Some((code_part, state_part)) = raw.split_once('#') {
+            let code = code_part.trim();
+            let got_state = state_part.trim();
+            if !got_state.is_empty() && got_state != self.state {
+                return Err("That code is from a different sign-in link. Copy the link above and sign in from it.".into());
+            }
+            if code.is_empty() {
+                return Err("That doesn’t contain an authorization code before ‘#’.".into());
+            }
+            if code.chars().any(char::is_whitespace) {
+                return Err("That doesn’t look like an authorization code or callback URL.".into());
+            }
+            return Ok(code.to_owned());
+        }
+        if raw.chars().any(char::is_whitespace) {
+            return Err("That doesn’t look like an authorization code or callback URL.".into());
+        }
+        Ok(raw.to_owned())
+    }
+
+    /// Exchange the pasted code or callback URL for the provider's sign-in.
+    /// Borrows `&self` so a mistyped paste or transient network error leaves
+    /// the flow intact for immediate retry.
+    pub fn exchange(&self, input: &str, up: &Upstreams) -> Result<Found, String> {
+        let code = self.parse_code(input)?;
+        exchanged(self.provider, up, &upstream::Code { code: &code, verifier: &self.verifier, redirect: &self.redirect, state: &self.state })
+    }
 }
 
 /// A sign-in of `p`'s made in the person's browser, whole: begun, its page

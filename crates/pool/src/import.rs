@@ -17,7 +17,7 @@ use crate::{
 const NO_SIGN_IN: &str = "There’s no sign-in there: sign in first.";
 
 /// A sign-in found, with what it says about its account.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Found {
     pub provider: Provider,
     pub credential: Credential,

@@ -24,7 +24,7 @@ use olo_token_pool::{
     model::Provider,
     signin::Cancel,
     upstream::Upstreams,
-    websignin::{self, Ended, Flow, Pages, Words},
+    websignin::{self, Ended, Flow, ManualFlow, Pages, Words},
 };
 use serde_json::{Value, json};
 use sha2::{Digest as _, Sha256};
@@ -153,7 +153,7 @@ fn soon() -> Instant {
 #[test]
 fn claude_signs_in_through_the_browser() {
     let (base, seen, _rt) = served();
-    let pages = Pages { claude: format!("{base}/authorize"), codex: format!("{base}/authorize"), codex_port: free_port() };
+    let pages = Pages { claude: format!("{base}/authorize"), codex: format!("{base}/authorize"), codex_port: free_port(), ..Pages::default() };
     let pages_said = Arc::new(Mutex::new(Vec::new()));
     let said = pages_said.clone();
     let found = websignin::sign_in_at(Provider::Claude, Some("pat@example.com"), &Cancel::default(), soon(), &Words::default(), &pages, &Upstreams::fake(&base), move |url| {
@@ -192,7 +192,7 @@ fn claude_signs_in_through_the_browser() {
 #[test]
 fn codex_signs_in_through_the_browser() {
     let (base, seen, _rt) = served();
-    let pages = Pages { claude: format!("{base}/authorize"), codex: format!("{base}/authorize"), codex_port: free_port() };
+    let pages = Pages { claude: format!("{base}/authorize"), codex: format!("{base}/authorize"), codex_port: free_port(), ..Pages::default() };
     let found = websignin::sign_in_at(Provider::Codex, Some("sam@example.com"), &Cancel::default(), soon(), &Words::default(), &pages, &Upstreams::fake(&base), |url| {
         let url = url.to_owned();
         std::thread::spawn(move || {
@@ -219,7 +219,7 @@ fn codex_signs_in_through_the_browser() {
 #[test]
 fn a_sign_in_given_up_lets_its_port_go() {
     let (base, _seen, _rt) = served();
-    let pages = Pages { claude: format!("{base}/authorize"), codex: format!("{base}/authorize"), codex_port: free_port() };
+    let pages = Pages { claude: format!("{base}/authorize"), codex: format!("{base}/authorize"), codex_port: free_port(), ..Pages::default() };
     let up = Upstreams::fake(&base);
     let far = Instant::now() + Duration::from_secs(600);
 
@@ -251,4 +251,70 @@ fn a_sign_in_given_up_lets_its_port_go() {
     let second = Flow::begin(Provider::Codex, None, &pages).expect("the port taken over");
     assert!(matches!(waiting.join().unwrap(), Some(Ended::Failed(why)) if why.contains("took this one’s place")));
     drop(second);
+}
+
+/// Claude's manual link/code sign-in: uses Anthropic's manual redirect URI
+/// without opening a browser or binding a local port, rejects a stale state
+/// or declined callback while keeping the flow intact for retry, and
+/// exchanges both `code#state` (Anthropic's copy button format) and a full
+/// callback URL against PKCE verification.
+#[test]
+fn claude_manual_sign_in_exchanges_code_and_rejects_bad_state() {
+    let (base, seen, _rt) = served();
+    let pages = Pages { claude: format!("{base}/authorize"), codex: format!("{base}/authorize"), codex_port: free_port(), ..Pages::default() };
+    let up = Upstreams::fake(&base);
+    let flow = ManualFlow::begin(Provider::Claude, Some("pat@example.com"), &pages).unwrap();
+    let (status, back, _) = browse(flow.url());
+    assert_eq!(status, 302);
+    let back = back.expect("redirect back with code");
+    assert!(back.starts_with(&format!("{}?", pages.claude_manual_redirect)), "{back}");
+    let state = back.split("state=").nth(1).unwrap().split('&').next().unwrap().to_owned();
+
+    // Wrong state is rejected without consuming the flow.
+    assert!(flow.exchange("the-code#wrong-state", &up).unwrap_err().contains("different sign-in link"));
+    // Declined callback URL surfaces the provider's denial clearly.
+    let declined = format!("{}?error=access_denied&state={state}", pages.claude_manual_redirect);
+    assert!(flow.exchange(&declined, &up).unwrap_err().contains("declined"));
+    // Empty or multi-word accidental paste is rejected cleanly before hitting upstream.
+    assert!(flow.exchange("   ", &up).is_err());
+    assert!(flow.exchange("not a code at all", &up).is_err());
+
+    // Anthropic's `code#state` paste succeeds with PKCE + manual redirect URI.
+    let found = flow.exchange(&format!("the-code#{state}"), &up).expect("exchanged code#state");
+    assert_eq!((found.provider, found.email.as_deref(), found.plan.as_deref()), (Provider::Claude, Some("pat@example.com"), Some("max")));
+    assert_eq!(seen.lock().unwrap().tokens.last().unwrap().1["redirect_uri"], pages.claude_manual_redirect);
+
+    // Pasting the full callback URL or raw code also succeeds.
+    assert!(flow.exchange(&back, &up).is_ok());
+    assert!(flow.exchange("the-code", &up).is_ok());
+}
+
+/// Codex's manual link/code sign-in: binds NO local port (succeeding even
+/// when Codex's callback port is already held by another process), accepts
+/// either the redirected `http://127.0.0.1:<port>/auth/callback?…` URL or
+/// the raw code, and rejects a mismatched state before exchanging.
+#[test]
+fn codex_manual_sign_in_needs_no_port_and_accepts_callback_url() {
+    let (base, seen, _rt) = served();
+    // Hold the callback port intentionally to prove ManualFlow never binds it.
+    let occupied = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let held_port = occupied.local_addr().unwrap().port();
+    let pages = Pages { claude: format!("{base}/authorize"), codex: format!("{base}/authorize"), codex_port: held_port, ..Pages::default() };
+    let up = Upstreams::fake(&base);
+
+    let flow = ManualFlow::begin(Provider::Codex, Some("sam@example.com"), &pages).expect("manual flow must not fail when callback port is busy");
+    let (status, back, _) = browse(flow.url());
+    assert_eq!(status, 302);
+    let back = back.expect("redirect back with code");
+    assert!(back.starts_with(&format!("http://127.0.0.1:{held_port}/auth/callback?")), "{back}");
+
+    // Mismatched state in a pasted callback URL is rejected cleanly.
+    let wrong_url = format!("http://127.0.0.1:{held_port}/auth/callback?code=the-code&state=other");
+    assert!(flow.exchange(&wrong_url, &up).unwrap_err().contains("different sign-in link"));
+
+    // Pasting the full callback URL exchanges with PKCE and yields the account.
+    let found = flow.exchange(&back, &up).expect("exchanged callback url");
+    assert_eq!((found.provider, found.email.as_deref(), found.plan.as_deref(), found.credential.account_id.as_deref()), (Provider::Codex, Some("sam@example.com"), Some("pro"), Some("acct-1")));
+    assert_eq!(seen.lock().unwrap().tokens.last().unwrap().1["redirect_uri"], format!("http://127.0.0.1:{held_port}/auth/callback"));
+    drop(occupied);
 }

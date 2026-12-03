@@ -6010,5 +6010,11 @@
   "title": "Rex bottom-right Backup indicator",
   "caption": "Added pixel-grid Mark::Backup indicator beside the host status icons in Olo Rex Client's status bar; clicking opens the host's Backups tab in Preferences.",
   "image": "2026-12-02/233306-rex-bottom-right-backup-indicator.png"
+ },
+ {
+  "time": "2026-12-03T00:17:38",
+  "title": "Token Pool Sign In with Link dialog",
+  "caption": "Manual OAuth sign-in dialog shared by desktop Token Pool and Olo Rex Client's Token Pool: copy the OAuth link without opening a browser, sign in anywhere, and paste back the code or callback URL.",
+  "image": "2026-12-03/001738-token-pool-sign-in-with-link-dialog.png"
  }
 ]

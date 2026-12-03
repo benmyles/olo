@@ -898,6 +898,11 @@ impl Task {
                 return;
             }
             Act::SignInSeparately(provider, target) => return self.sign_in_separately(*provider, target.clone(), came),
+            Act::SignedIn(found, target) => {
+                self.give((**found).clone(), target.clone(), came);
+                self.tell();
+                return;
+            }
             // (The one waited for in the browser: a host's own sign-in is
             // read there in a moment, with nothing to cancel.)
             Act::CancelSignIn => {

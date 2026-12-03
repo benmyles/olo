@@ -6,6 +6,7 @@
 pub mod aggregate;
 pub mod browser;
 pub mod host_builds;
+pub mod manual;
 pub mod sync;
 pub mod ui;
 

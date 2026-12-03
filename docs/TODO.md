@@ -966,6 +966,23 @@ something nobody here has is in "Blocked", with what it waits for.
      status bar opening the host's Backups tab; visually verified across
      light/dark and `1×`–`2×` + `ui-lint --review --tiles` (0 errors, 0 to
      look at).
+  1a05692. [x] **POOL-MANUAL-AUTH (done 2026-12-03): Token Pool manual
+     sign-in with link + code/URL (desktop & Rex)** (Ben, 2026-12-02: "in
+     token pool (rex and desktop) for adding an account can you add an
+     option to add that doesn't open the browser but instead provides the
+     url and then lets me enter the auth token/code"). Added port-free,
+     browser-free `ManualFlow` in `crates/pool/src/websignin.rs` (Claude
+     Code uses `https://platform.claude.com/oauth/code/callback`, Codex
+     uses `http://127.0.0.1:1455/auth/callback`, accepting `code#state`,
+     callback URL, or raw code with PKCE + state verification); added
+     shared `ManualSignInSheet` dialog (`apps/pool/src/manual.rs`) wired
+     into **Add Account…**, **Accounts** menu bar, and **Edit Account…** /
+     row context menu (**Sign In to Claude Code/Codex with Link…**, **Sign
+     In Again with Link…**) for both desktop Token Pool and Olo Rex
+     Client's Token Pool (`apps/rex/src/pool.rs`); verified with end-to-end
+     `websignin` tests, headless screenshots across light/dark and
+     `1×`/`1.5×`/`2×`, and `ui-lint --review --tiles` (0 errors, 0 to look
+     at).
   1a057. [ ] **POOL-AGY-2: Antigravity's code and data gone** (after
      POOL-HOST, which removes the desktop–host wire it would otherwise
      have to keep compatible): the variant and all Google code; the vault

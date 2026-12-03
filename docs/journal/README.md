@@ -4,6 +4,14 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 (images are stored with Git LFS; run `git lfs pull` after cloning).
 `tools/journal_html.py` builds the whole of it as one page to share.
 
+## 2026-12-03
+
+### Token Pool Sign In with Link dialog
+
+*00:17* — Manual OAuth sign-in dialog shared by desktop Token Pool and Olo Rex Client's Token Pool: copy the OAuth link without opening a browser, sign in anywhere, and paste back the code or callback URL.
+
+![Token Pool Sign In with Link dialog](2026-12-03/001738-token-pool-sign-in-with-link-dialog.png)
+
 ## 2026-12-02
 
 ### Rex bottom-right Backup indicator

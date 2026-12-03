@@ -156,6 +156,10 @@ pub enum Act {
     /// account of this id (Sign In Again), else whichever account is
     /// signed in there (a new one, or one the pool has).
     SignInSeparately(Provider, Option<String>),
+    /// A sign-in already exchanged via the manual link/code sheet
+    /// ([`crate::manual::ManualSignInSheet`]): given directly to the pool
+    /// (for the account of this id, else whichever account signed in).
+    SignedIn(Box<Found>, Option<String>),
     CancelSignIn,
     Rename(String, String),
     Remove(String),
@@ -1582,6 +1586,14 @@ impl Hub {
                 self.open_tab(Some(Tab::Accounts));
                 self.sign_in_separately(p, target);
             }
+            Act::SignedIn(found, target) => {
+                if made_up {
+                    return;
+                }
+                self.open_tab(Some(Tab::Accounts));
+                let op = self.ops.lock().unwrap().begin(target.as_deref());
+                self.take_in(Read { found: Ok(*found), target, op, separate: None, unlocked: false, resumed: false, browser: true });
+            }
             Act::CancelSignIn => {
                 // (What the footer says is under way, Cancel Sign-In beside
                 // it: this computer's being read (its answer dropped as it
@@ -1972,6 +1984,12 @@ fn add_menu(whose: &str, busy: bool) -> Menu {
     menu = menu.separator();
     for p in PROVIDERS {
         menu = menu.item(olo_kit::tr!("Sign In to {} Separately…", p.client()).to_string(), format!("separate:{}", p.key())).enabled(!busy);
+    }
+    // (The same, without opening a browser: copy the link, sign in anywhere,
+    // and paste back the code or redirected URL.)
+    menu = menu.separator();
+    for p in PROVIDERS {
+        menu = menu.item(olo_kit::tr!("Sign In to {} with Link…", p.client()).to_string(), format!("manual:{}", p.key())).enabled(!busy);
     }
     menu
 }
@@ -3105,6 +3123,8 @@ pub enum WinMsg {
     FoundRunning(Box<Running>),
     /// One of the window's own askings of its pool ([`Act`]).
     Do(Act),
+    /// Demo-only: open the manual sign-in sheet after the main window maps.
+    OpenDemoManual(String),
 }
 
 /// The account just signed in, being brought into view: asked for, then
@@ -3178,6 +3198,8 @@ pub struct PoolWindow {
     renaming: Option<(String, Child<TextField>)>,
     removing_account: Option<String>,
     resetting_credit: Option<String>,
+    /// Active manual link/code sign-in dialog, if open (closed with this window).
+    manual_sheet: Option<WindowHandle<crate::manual::ManualSignInSheet>>,
     // Activity tab
     span_idx: usize,
     activity_picked: Option<Pick>,
@@ -3208,6 +3230,7 @@ impl PoolWindow {
             renaming: None,
             removing_account: None,
             resetting_credit: None,
+            manual_sheet: None,
             span_idx: 0,
             activity_picked: None,
             activity_scroll: ScrollHandle::new(),
@@ -3220,7 +3243,43 @@ impl PoolWindow {
         }
         w.schedule_tick(cx);
         w.count_down(cx);
+        if demo_enabled()
+            && let Ok(mode) = std::env::var("OLO_POOL_DEMO_MANUAL")
+            && !mode.is_empty()
+        {
+            cx.after(Duration::from_millis(80), WinMsg::OpenDemoManual(mode));
+        }
         w
+    }
+
+    /// Open the manual link/code sign-in sheet for `provider` (and optional
+    /// existing account `target`), replacing any previously open sheet.
+    fn open_manual_sign_in(&mut self, provider: Provider, target: Option<String>, cx: &mut Cx<Self>) {
+        if let Some(prev) = self.manual_sheet.take() {
+            prev.messenger().send(crate::manual::ManualMsg::Cancel);
+        }
+        let pool = if demo_enabled() { demo_data().pool } else { self.shared.snapshot() };
+        let (target_name, hint) = match target.as_deref().and_then(|id| pool.account(id)) {
+            Some(a) => (Some(a.name.clone()), a.email.clone()),
+            None => (None, None),
+        };
+        let win_tx = cx.messenger();
+        let target_for_cb = target.clone();
+        match crate::manual::ManualSignInSheet::open(
+            provider,
+            self.of.host.clone(),
+            target_name,
+            hint,
+            demo_enabled(),
+            Arc::new(move |found| {
+                win_tx.send(WinMsg::Do(Act::SignedIn(Box::new(found), target_for_cb.clone())));
+            }),
+        ) {
+            Ok(sheet) => self.manual_sheet = Some(sheet),
+            Err(why) => {
+                olo_kit::widgets::open_alert(cx, "Token Pool", "stop", &why, &["OK"], |_, _| {});
+            }
+        }
     }
 
     /// Asks whoever the window is of to do `act` to its pool.
@@ -3369,6 +3428,8 @@ impl PoolWindow {
             .separator()
             .item("Sign In Again…", "sign-in-browser")
             .enabled(!busy)
+            .item("Sign In Again with Link…", "sign-in-link")
+            .enabled(!busy)
             .item(format!("Use {whose} {} Sign-In", a.provider.client()), "sign-in")
             .enabled(!busy)
             .separator()
@@ -3394,6 +3455,7 @@ impl PoolWindow {
             "refresh" => self.act(Act::Refresh(Some(a.id))),
             "sign-in" => self.act(Act::SignIn(a.id)),
             "sign-in-browser" => self.act(Act::SignInSeparately(a.provider, Some(a.id))),
+            "sign-in-link" => self.open_manual_sign_in(a.provider, Some(a.id), cx),
             "remove" => self.removing_account = Some(a.id),
             "reset" => self.resetting_credit = Some(a.id),
             _ => {}
@@ -4955,13 +5017,15 @@ impl View for PoolWindow {
                 menu::context_menu(cx, m, pos, chosen);
                 return;
             }
-            // (Add Account…'s menu: a client's sign-in, or one made in the
-            // browser.)
+            // (Add Account…'s menu: a client's sign-in, one made in the
+            // browser, or one made with a copied link and pasted code.)
             WinMsg::Account(id, command) if id.is_empty() => {
                 if let Some(p) = command.strip_prefix("import:").and_then(Provider::parse) {
                     self.act(Act::Add(p));
                 } else if let Some(p) = command.strip_prefix("separate:").and_then(Provider::parse) {
                     self.act(Act::SignInSeparately(p, None));
+                } else if let Some(p) = command.strip_prefix("manual:").and_then(Provider::parse) {
+                    self.open_manual_sign_in(p, None, cx);
                 }
             }
             WinMsg::Account(id, command) => self.account_command(&id, &command, cx),
@@ -4989,6 +5053,11 @@ impl View for PoolWindow {
             }
             WinMsg::FoundRunning(r) => self.running = Some(*r),
             WinMsg::Do(act) => self.act(act),
+            WinMsg::OpenDemoManual(mode) => {
+                if let Some(sheet) = crate::manual::demo(&mode) {
+                    self.manual_sheet = Some(sheet);
+                }
+            }
         }
         cx.invalidate();
     }
@@ -5029,18 +5098,27 @@ impl View for PoolWindow {
                     olo_kit::clipboard::write(olo_kit::ClipboardItem::new_string(page));
                 }
             }
-            // (The Accounts menu's: a client's sign-in, or one made in the
-            // browser.)
-            _ => match (name.strip_prefix("import:").and_then(Provider::parse), name.strip_prefix("separate:").and_then(Provider::parse)) {
-                (Some(p), _) => self.act(Act::Add(p)),
-                (None, Some(p)) => self.act(Act::SignInSeparately(p, None)),
-                (None, None) => return false,
-            },
+            // (The Accounts menu's: a client's sign-in, one made in the
+            // browser, or one made with a copied link and pasted code.)
+            _ => {
+                if let Some(p) = name.strip_prefix("import:").and_then(Provider::parse) {
+                    self.act(Act::Add(p));
+                } else if let Some(p) = name.strip_prefix("separate:").and_then(Provider::parse) {
+                    self.act(Act::SignInSeparately(p, None));
+                } else if let Some(p) = name.strip_prefix("manual:").and_then(Provider::parse) {
+                    self.open_manual_sign_in(p, None, cx);
+                } else {
+                    return false;
+                }
+            }
         }
         true
     }
 
     fn window_closing(&mut self, _: &mut Cx<Self>) {
+        if let Some(sheet) = self.manual_sheet.take() {
+            sheet.messenger().send(crate::manual::ManualMsg::Cancel);
+        }
         self.act(Act::Closed);
     }
 
