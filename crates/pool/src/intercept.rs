@@ -531,6 +531,7 @@ async fn upgrade_through(shared: &Arc<Shared>, host: &str, path: &str, query: Op
     // would carry the next client's, another sign-in's.)
     let client = CLIENT
         .get_or_init(|| {
+            olo_pqc::tls::install_default();
             olo_net::PerNetwork::new(|| {
                 reqwest::Client::builder()
                     .http1_only()

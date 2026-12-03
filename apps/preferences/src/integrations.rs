@@ -145,7 +145,7 @@ pub fn how_many(read: Option<(bool, usize, usize)>) -> String {
 
 /// Who `token` signs in as, by asking GitHub.
 fn login_of(token: &str) -> Result<String, String> {
-    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
+    olo_pqc::tls::install_default();
     let tls = ureq::tls::TlsConfig::builder().root_certs(ureq::tls::RootCerts::PlatformVerifier).build();
     let agent: ureq::Agent =
         ureq::Agent::config_builder().tls_config(tls).user_agent("Olo Preferences").timeout_global(Some(std::time::Duration::from_secs(15))).http_status_as_error(false).build().into();

@@ -16,6 +16,8 @@ pub mod kernel;
 pub mod login_screen;
 pub mod needs;
 pub mod notify;
+pub mod pqc;
+pub mod pqc_wizard;
 pub mod releases;
 pub mod scheduler;
 pub mod suggest;

@@ -113,16 +113,18 @@ impl AsyncRead for PrefixedRecv {
 }
 
 /// The helper's certificate is the one whose print SSH brought, and no
-/// other: nobody else is asked.
+/// other: nobody else is asked. When `pq_sha384` is present (PQ-capable
+/// `olo-rex-link`), BOTH the SHA-256 and CNSA 2.0 SHA-384 pins and a NIST
+/// FIPS 204 ML-DSA signature scheme are enforced.
 #[derive(Debug)]
 struct Pinned {
     print: String,
+    pq_sha384: Option<String>,
     provider: Arc<rustls::crypto::CryptoProvider>,
 }
 
 pub fn print_of(certificate: &[u8]) -> String {
-    use sha2::Digest as _;
-    sha2::Sha256::digest(certificate).iter().map(|b| format!("{b:02x}")).collect()
+    olo_pqc::tls::sha256_hex(certificate)
 }
 
 impl rustls::client::danger::ServerCertVerifier for Pinned {
@@ -134,7 +136,15 @@ impl rustls::client::danger::ServerCertVerifier for Pinned {
         _: &[u8],
         _: UnixTime,
     ) -> Result<rustls::client::danger::ServerCertVerified, rustls::Error> {
-        if print_of(end_entity.as_ref()) == self.print { Ok(rustls::client::danger::ServerCertVerified::assertion()) } else { Err(rustls::Error::General("not the helper's certificate".into())) }
+        if print_of(end_entity.as_ref()) != self.print {
+            return Err(rustls::Error::General("not the helper's certificate".into()));
+        }
+        if let Some(expected_384) = &self.pq_sha384
+            && olo_pqc::tls::sha384_hex(end_entity.as_ref()) != *expected_384
+        {
+            return Err(rustls::Error::General("helper's SHA-384 certificate pin mismatch".into()));
+        }
+        Ok(rustls::client::danger::ServerCertVerified::assertion())
     }
 
     fn verify_tls12_signature(&self, message: &[u8], cert: &CertificateDer<'_>, dss: &rustls::DigitallySignedStruct) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
@@ -142,6 +152,9 @@ impl rustls::client::danger::ServerCertVerifier for Pinned {
     }
 
     fn verify_tls13_signature(&self, message: &[u8], cert: &CertificateDer<'_>, dss: &rustls::DigitallySignedStruct) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
+        if self.pq_sha384.is_some() && !olo_pqc::tls::is_pq_signature_scheme(dss.scheme) {
+            return Err(rustls::Error::General(format!("expected post-quantum ML-DSA signature, got {:?}", dss.scheme)));
+        }
         rustls::crypto::verify_tls13_signature(message, cert, dss, &self.provider.signature_verification_algorithms)
     }
 
@@ -171,7 +184,7 @@ impl std::fmt::Debug for QuicLink {
 /// every stream then begins with.
 pub fn new_token() -> Result<[u8; wire::TOKEN], String> {
     let mut token = [0u8; wire::TOKEN];
-    rustls::crypto::aws_lc_rs::default_provider().secure_random.fill(&mut token).map_err(|_| "no randomness".to_owned())?;
+    olo_pqc::tls::strict_provider().secure_random.fill(&mut token).map_err(|_| "no randomness".to_owned())?;
     Ok(token)
 }
 
@@ -179,31 +192,61 @@ pub fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// Parsed announcement line from `olo-rex-link quic`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Announced {
+    pub port: u16,
+    pub print: String,
+    /// CNSA 2.0 SHA-384 certificate digest (`pq:<96-hex>`) when the helper
+    /// enforces strict PQ QUIC (ML-KEM-1024 + ML-DSA-87 + 256-bit AEAD).
+    pub pq_sha384: Option<String>,
+}
+
 /// What the helper said as it began to listen ([`wire::ANNOUNCE`]):
-/// its port, and its certificate's print.
-pub fn announced(line: &str) -> Option<(u16, String)> {
+/// its port, its certificate's SHA-256 print, and optional `pq:<sha384>` flag.
+pub fn announced_pq(line: &str) -> Option<Announced> {
     let mut words = line.split_whitespace();
     (words.next()? == wire::ANNOUNCE && words.next()?.parse::<u32>().ok()? == wire::VERSION).then_some(())?;
     let port = words.next()?.parse().ok()?;
     let print = words.next()?;
-    (print.len() == 64 && print.bytes().all(|b| b.is_ascii_hexdigit())).then(|| (port, print.to_owned()))
+    if !(print.len() == 64 && print.bytes().all(|b| b.is_ascii_hexdigit())) {
+        return None;
+    }
+    let pq_sha384 = words.next().and_then(|w| w.strip_prefix("pq:")).filter(|h| h.len() == 96 && h.bytes().all(|b| b.is_ascii_hexdigit())).map(str::to_owned);
+    Some(Announced { port, print: print.to_owned(), pq_sha384 })
+}
+
+/// What the helper said as it began to listen ([`wire::ANNOUNCE`]):
+/// its port, and its certificate's print.
+pub fn announced(line: &str) -> Option<(u16, String)> {
+    announced_pq(line).map(|a| (a.port, a.print))
 }
 
 impl QuicLink {
     /// The link to the helper at `to`, whose certificate has `print`:
     /// made (its handshake, which needs UDP both ways) within
-    /// [`WITHIN`].
+    /// [`WITHIN`]. Prefers PQ ML-KEM + 256-bit AEAD even when connecting to
+    /// an older helper that didn't advertise `pq:`.
     pub async fn connect(to: SocketAddr, print: &str, token: [u8; wire::TOKEN]) -> Result<QuicLink, String> {
+        Self::connect_pq(to, print, None, token).await
+    }
+
+    /// Connect to `olo-rex-link quic`, enforcing strict CNSA 2.0 post-quantum
+    /// transport (ML-KEM-only KX, 256-bit AEAD only, ML-DSA signature, SHA-384
+    /// pin) whenever `pq_sha384` was advertised over SSH, and seamlessly using
+    /// PQ-preferred TLS 1.3 when talking to a pre-upgrade helper.
+    pub async fn connect_pq(to: SocketAddr, print: &str, pq_sha384: Option<&str>, token: [u8; wire::TOKEN]) -> Result<QuicLink, String> {
         let up = async {
-            let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+            let strict = pq_sha384.is_some();
+            let provider = Arc::new(if strict { olo_pqc::tls::strict_provider() } else { olo_pqc::tls::provider() });
             let mut tls = rustls::ClientConfig::builder_with_provider(provider.clone())
                 .with_protocol_versions(&[&rustls::version::TLS13])
                 .map_err(|e| e.to_string())?
                 .dangerous()
-                .with_custom_certificate_verifier(Arc::new(Pinned { print: print.to_owned(), provider }))
+                .with_custom_certificate_verifier(Arc::new(Pinned { print: print.to_owned(), pq_sha384: pq_sha384.map(str::to_owned), provider }))
                 .with_no_client_auth();
             tls.alpn_protocols = vec![wire::ALPN.to_vec()];
-            let mut config = quinn::ClientConfig::new(Arc::new(quinn::crypto::rustls::QuicClientConfig::try_from(tls).map_err(|e| e.to_string())?));
+            let mut config = quinn::ClientConfig::new(Arc::new(quinn::crypto::rustls::QuicClientConfig::with_initial(Arc::new(tls), olo_pqc::tls::quic_initial_suite()).map_err(|e| e.to_string())?));
             let mut transport = quinn::TransportConfig::default();
             transport.max_idle_timeout(Some(wire::IDLE.try_into().map_err(|_| "the idle time")?));
             transport.keep_alive_interval(Some(wire::KEEP_ALIVE));

@@ -104,7 +104,7 @@ fn covers_hosts(cert_pem: &str, issuer: &Issuer<'static, KeyPair>, hosts: &[&str
     if roots.add(ca_der).is_err() {
         return false;
     }
-    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+    let provider = Arc::new(olo_pqc::tls::provider());
     let Ok(verifier) = rustls::client::WebPkiServerVerifier::builder_with_provider(Arc::new(roots), provider).build() else { return false };
     let Ok(leaf_key) = KeyPair::generate() else { return false };
     let Ok(mut p) = CertificateParams::new(hosts.iter().map(|h| (*h).to_owned()).collect::<Vec<_>>()) else { return false };
@@ -341,7 +341,8 @@ impl Authority {
             None => None,
         };
         let mut resolver = rustls::server::ResolvesServerCertUsingSni::new();
-        let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+        olo_pqc::tls::install_default();
+        let provider = Arc::new(olo_pqc::tls::provider());
         let hosts = if self.has_agy() { HOSTS } else { LEGACY_HOSTS };
         for host in hosts {
             let key = KeyPair::generate().map_err(|e| e.to_string())?;

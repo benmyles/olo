@@ -23,7 +23,19 @@ fn main() {
     let out = PathBuf::from(std::env::var("OUT_DIR").unwrap());
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).ancestors().nth(2).unwrap().to_owned();
     // (The program is the pool's crate and what it stands on.)
-    for changed in ["crates/pool/src", "crates/pool/Cargo.toml", "crates/xdg/src", "crates/net/src", "crates/sync/src", "crates/protocol/src", "crates/app/src", "Cargo.lock", "rust-toolchain.toml"] {
+    for changed in [
+        "crates/pool/src",
+        "crates/pool/Cargo.toml",
+        "crates/pqc/src",
+        "crates/pqc/Cargo.toml",
+        "crates/xdg/src",
+        "crates/net/src",
+        "crates/sync/src",
+        "crates/protocol/src",
+        "crates/app/src",
+        "Cargo.lock",
+        "rust-toolchain.toml",
+    ] {
         println!("cargo:rerun-if-changed={}", root.join(changed).display());
     }
     println!("cargo:rerun-if-env-changed=OLO_POOL_HOST_SKIP");

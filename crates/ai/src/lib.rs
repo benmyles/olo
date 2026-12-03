@@ -190,6 +190,7 @@ pub fn ask(settings: &AiSettings, feature: &AiFeature, ask: &Ask) -> Result<Valu
 }
 
 fn http(base: &str) -> Result<reqwest::blocking::Client, Error> {
+    olo_pqc::tls::install_default();
     reqwest::blocking::Client::builder().timeout(TIMEOUT).user_agent(USER_AGENT).build().map_err(|e| Error::Unreachable(base.to_owned(), e.to_string()))
 }
 

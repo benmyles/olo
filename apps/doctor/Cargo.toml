@@ -32,7 +32,8 @@ memchr = "2"
 tracing.workspace = true
 # The programs Olo Doctor suggests, from their makers' releases (releases.rs):
 # GitHub over HTTPS, the SHA-256 checked, .tar.xz and .tar.gz opened.
-rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs"] }
+olo-pqc = { workspace = true, features = ["tls"] }
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum"] }
 ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "platform-verifier"] }
 sha2 = "0.11"
 liblzma = { version = "0.4", features = ["static"] }
@@ -40,6 +41,11 @@ flate2 = "1"
 tar = "0.4"
 # worktrunk's config, one key set (suggest.rs).
 toml_edit = "0.25"
+# Post-quantum transition checks and interactive key/PSK generation (pqc.rs, pqc_wizard.rs).
+ssh-key = { version = "=0.7.0-rc.11", default-features = false, features = ["std", "ed25519", "rsa", "p256", "p384", "p521", "encryption"] }
+base64 = "0.22"
+getrandom = "0.3"
+zeroize = "1"
 
 [dev-dependencies]
 olo-kmod.workspace = true

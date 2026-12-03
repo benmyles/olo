@@ -272,7 +272,7 @@ impl AsyncWrite for RexStream {
 }
 
 fn build_tls_config() -> Result<ClientConfig, RexError> {
-    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+    let provider = Arc::new(olo_pqc::tls::provider());
     let platform = ClientConfig::builder_with_provider(provider.clone()).with_safe_default_protocol_versions().and_then(|b| b.with_platform_verifier()).map(|b| b.with_no_client_auth());
     platform
         .or_else(|_| {

@@ -55,7 +55,7 @@ pub struct Source {
 }
 
 fn agent() -> ureq::Agent {
-    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
+    olo_pqc::tls::install_default();
     let tls = ureq::tls::TlsConfig::builder().root_certs(ureq::tls::RootCerts::PlatformVerifier).build();
     ureq::Agent::config_builder().tls_config(tls).max_redirects(10).user_agent("Olo").timeout_connect(Some(Duration::from_secs(30))).timeout_per_read(Some(Duration::from_secs(60))).build().into()
 }
@@ -208,9 +208,12 @@ fn release_of(api: &str, v: &serde_json::Value) -> Result<Release, String> {
         .find(|a| a["name"].as_str().is_some_and(|n| n.starts_with("olo-") && n.ends_with(&ending)))
         .ok_or_else(|| format!("{} has nothing for {}", v["name"].as_str().or(v["tag_name"].as_str()).unwrap_or("This release of Olo"), arch()))?;
     let name = archive["name"].as_str().unwrap_or_default().to_owned();
+    // Prefer CNSA 2.0 SHA-512 checksums when published beside the release;
+    // seamlessly fall back to SHA-256 for older releases.
     let sums = assets
         .iter()
-        .find(|a| a["name"].as_str() == Some(&format!("{name}.sha256")))
+        .find(|a| a["name"].as_str() == Some(&format!("{name}.sha512")))
+        .or_else(|| assets.iter().find(|a| a["name"].as_str() == Some(&format!("{name}.sha256"))))
         .ok_or_else(|| format!("{} has no checksum for its archive", v["name"].as_str().or(v["tag_name"].as_str()).unwrap_or("This release of Olo")))?;
     let source = Source {
         archive: Origin::Url(archive["browser_download_url"].as_str().unwrap_or_default().to_owned()),
@@ -270,12 +273,13 @@ fn read_sums(sums: &Origin) -> Result<String, String> {
     }
 }
 
-/// A `.sha256`'s lines: each SHA-256 and the file it is of.
+/// A `.sha512` or `.sha256`'s lines: each digest (128 hex for SHA-512,
+/// 64 hex for SHA-256) and the file it is of.
 pub fn sums_of(sums: &str) -> Vec<(String, &str)> {
     sums.lines()
         .filter_map(|l| l.split_once(char::is_whitespace))
         .map(|(h, n)| (h.to_ascii_lowercase(), n.trim().trim_start_matches('*')))
-        .filter(|(h, _)| h.len() == 64 && h.bytes().all(|c| c.is_ascii_hexdigit()))
+        .filter(|(h, _)| matches!(h.len(), 64 | 128) && h.bytes().all(|c| c.is_ascii_hexdigit()))
         .collect()
 }
 
@@ -314,6 +318,27 @@ pub fn sha256_of(path: &Path) -> std::io::Result<String> {
         h.update(&buf[..n]);
     }
     Ok(h.finalize().iter().map(|b| format!("{b:02x}")).collect())
+}
+
+/// CNSA 2.0 SHA-512 digest of the file at `path`.
+pub fn sha512_of(path: &Path) -> std::io::Result<String> {
+    let mut f = std::fs::File::open(path)?;
+    let mut h = sha2::Sha512::new();
+    let mut buf = vec![0u8; 1 << 20];
+    loop {
+        let n = f.read(&mut buf)?;
+        if n == 0 {
+            break;
+        }
+        h.update(&buf[..n]);
+    }
+    Ok(h.finalize().iter().map(|b| format!("{b:02x}")).collect())
+}
+
+/// Digest of `path` matching the algorithm of `want` (SHA-512 for 128-hex
+/// CNSA 2.0 digests, SHA-256 for 64-hex legacy digests).
+fn digest_matching(path: &Path, want: &str) -> std::io::Result<String> {
+    if want.len() == 128 { sha512_of(path) } else { sha256_of(path) }
 }
 
 /// Where downloads are kept between runs.
@@ -361,7 +386,7 @@ fn fetch_one(name: &str, origin: &Origin, want: &str, cache: &Path, cancel: &Ato
             let dir = cache.to_path_buf();
             std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
             let path = dir.join(name);
-            if path.exists() && sha256_of(&path).is_ok_and(|h| h == want) {
+            if path.exists() && digest_matching(&path, want).is_ok_and(|h| h == want) {
                 return Ok(path);
             }
             let part = dir.join(format!("{name}.part"));
@@ -392,12 +417,13 @@ fn fetch_one(name: &str, origin: &Origin, want: &str, cache: &Path, cancel: &Ato
             path
         }
     };
-    let have = sha256_of(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let have = digest_matching(&path, want).map_err(|e| format!("{}: {e}", path.display()))?;
     if have != want {
         if matches!(origin, Origin::Url(_)) {
             let _ = std::fs::remove_file(&path);
         }
-        return Err(format!("{name} isn't what was published (its SHA-256 is {have}, not {want})"));
+        let alg = if want.len() == 128 { "SHA-512" } else { "SHA-256" };
+        return Err(format!("{name} isn't what was published (its {alg} is {have}, not {want})"));
     }
     Ok(path)
 }

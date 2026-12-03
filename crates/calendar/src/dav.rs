@@ -206,7 +206,7 @@ fn agent() -> ureq::Agent {
     // TLS by rustls with the system's certificates, as Olo's other
     // clients. No status turned into an error by the agent (each is read
     // here), and WebDAV's own methods let through.
-    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
+    olo_pqc::tls::install_default();
     let tls = ureq::tls::TlsConfig::builder().root_certs(ureq::tls::RootCerts::PlatformVerifier).build();
     ureq::Agent::config_builder().tls_config(tls).timeout_global(Some(Duration::from_secs(60))).http_status_as_error(false).allow_non_standard_methods(true).max_redirects(4).build().into()
 }

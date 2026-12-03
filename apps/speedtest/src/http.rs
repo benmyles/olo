@@ -121,7 +121,7 @@ fn ms(since: Instant) -> f64 {
 /// certificates, HTTP/1.1.
 pub fn tls_config() -> io::Result<Arc<rustls::ClientConfig>> {
     use rustls_platform_verifier::BuilderVerifierExt as _;
-    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+    let provider = Arc::new(olo_pqc::tls::provider());
     let config = rustls::ClientConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()
         .map_err(io::Error::other)?

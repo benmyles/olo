@@ -22,5 +22,6 @@ tracing.workspace = true
 libc = "0.2"
 # A repository's .repo file and Fedora's releases fetched over HTTPS, as
 # Weather and Olo Doctor fetch.
-rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs"] }
+olo-pqc = { workspace = true, features = ["tls"] }
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum"] }
 ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "platform-verifier", "gzip"] }

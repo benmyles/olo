@@ -32,6 +32,39 @@ fn finding(id: &str, severity: Severity, title: &str, detail: &str, fix: Option<
 }
 
 pub fn report() -> Report {
+    if std::env::var("OLO_DOCTOR_DEMO").as_deref() == Ok("pqc") {
+        let fixed = FIXED.lock().unwrap_or_else(PoisonError::into_inner).clone();
+        let a = crate::pqc::demo_audit();
+        let mut r = Report::default();
+        r.fine.push(Fine {
+            title: "Olo uses post-quantum encryption".into(),
+            detail: "TLS 1.3 X25519MLKEM768 + 256-bit AEAD, Rex QUIC ML-KEM-1024 + ML-DSA-87, SSH mlkem768x25519-sha256, Secret Service & prompts ML-KEM-1024 + XChaCha20-Poly1305, and 256-bit vaults and backups.".into(),
+        });
+        for l in &a.os_protected {
+            r.fine.push(Fine { title: l.name.clone(), detail: l.detail.clone() });
+        }
+        for u in a.os_upgrades {
+            if !fixed.contains(&u.id) {
+                r.findings.push(Finding { id: u.id, severity: u.severity, title: u.title, detail: u.detail, fix: Some(u.fix) });
+            }
+        }
+        r.findings.push(Finding {
+            id: "pqc:ssh-keys".into(),
+            severity: Severity::Problem,
+            title: "An SSH key uses a weak legacy algorithm".into(),
+            detail: "Found ~/.ssh/id_rsa.pub (RSA 2048-bit). Rotating an SSH key requires adding the new public key to GitHub and your servers before retiring the old one. Open the Post-Quantum Transition Wizard to generate a replacement Ed25519 key.".into(),
+            fix: Some(Fix { label: "Open Transition Wizard…".into(), root: false, steps: vec![crate::fix::Step::OpenPqcWizard] }),
+        });
+        r.findings.push(Finding {
+            id: "pqc:wireguard-psk".into(),
+            severity: Severity::Problem,
+            title: "WireGuard tunnel has no quantum-resistant pre-shared key".into(),
+            detail: "WireGuard (wg0) relies on Curve25519 alone without a 256-bit PresharedKey, leaving recorded traffic vulnerable to quantum decryption. Adding a matching PresharedKey on both ends makes the tunnel post-quantum safe.".into(),
+            fix: Some(Fix { label: "Open Transition Wizard…".into(), root: false, steps: vec![crate::fix::Step::OpenPqcWizard] }),
+        });
+        r.sort();
+        return r;
+    }
     let fixed = FIXED.lock().unwrap_or_else(PoisonError::into_inner).clone();
     let mut r = Report::default();
     r.findings = vec![

@@ -86,7 +86,7 @@ pub fn agent() -> ureq::Agent {
         .get_or_init(|| {
             olo_net::watch();
             olo_net::PerNetwork::new(|| {
-                let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
+                olo_pqc::tls::install_default();
                 let tls = ureq::tls::TlsConfig::builder().root_certs(ureq::tls::RootCerts::PlatformVerifier).build();
                 ureq::Agent::config_builder()
                     .tls_config(tls)

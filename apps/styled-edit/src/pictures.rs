@@ -117,7 +117,7 @@ impl Pictures {
 /// place), at most `MOST_FETCHED`; pictures fetched long ago go.
 fn fetch(url: &str, to: &Path) -> Result<(), String> {
     use std::io::Read as _;
-    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
+    olo_pqc::tls::install_default();
     let tls = ureq::tls::TlsConfig::builder().root_certs(ureq::tls::RootCerts::PlatformVerifier).build();
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .tls_config(tls)

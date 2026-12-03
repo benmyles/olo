@@ -1507,11 +1507,16 @@ impl SshSessionPool {
             .await
             .map_err(|_| "timed out sending QUIC token over SSH".to_owned())?
             .map_err(|e| e.to_string())?;
-        let (port, print) = tokio::time::timeout(Duration::from_secs(5), read_announce_line(&mut channel)).await.map_err(|_| "the helper didn't say where it listens")??;
+        let announced = tokio::time::timeout(Duration::from_secs(5), read_announce_line(&mut channel)).await.map_err(|_| "the helper didn't say where it listens")??;
         // (`OLO_REX_QUIC_DIAL=IP:PORT`: reached there instead, for the
         // rig, whose slow link for UDP stands in front of the helper.)
-        let to = std::env::var("OLO_REX_QUIC_DIAL").ok().and_then(|v| v.parse().ok()).unwrap_or_else(|| std::net::SocketAddr::new(peer, port));
-        let link = crate::quic::QuicLink::connect(to, &print, token).await?;
+        let to = std::env::var("OLO_REX_QUIC_DIAL").ok().and_then(|v| v.parse().ok()).unwrap_or_else(|| std::net::SocketAddr::new(peer, announced.port));
+        let link = crate::quic::QuicLink::connect_pq(to, &announced.print, announced.pq_sha384.as_deref(), token).await?;
+        tracing::info!(
+            "ssh: {}'s QUIC link is up ({})",
+            target.display(),
+            if announced.pq_sha384.is_some() { "CNSA 2.0 strict PQ: ML-KEM-1024 + ML-DSA-87 + 256-bit AEAD" } else { "PQ-preferred TLS 1.3 (legacy helper)" }
+        );
         // (`OLO_REX_QUIC=yes`: used whatever its round trip, for measuring.)
         let (round_trip, forced) = (link.round_trip(), std::env::var("OLO_REX_QUIC").is_ok_and(|v| v == "yes"));
         tracing::info!("ssh: {}'s round trip is {} ms over UDP, {} ms over SSH's connection", target.display(), round_trip.as_millis(), ssh_round_trip.as_millis());
@@ -2657,7 +2662,7 @@ impl SshSessionPool {
 /// (`None`); `Failure` or `ExitStatus` before `Close` leaves `ChannelDropGuard`
 /// armed so dropping the channel sends `CHANNEL_CLOSE` and frees the server's
 /// `MaxSessions` slot.
-async fn read_announce_line(channel: &mut GuardedChannel) -> Result<(u16, String), &'static str> {
+async fn read_announce_line(channel: &mut GuardedChannel) -> Result<crate::quic::Announced, &'static str> {
     use russh::ChannelMsg;
     let mut said = Vec::new();
     loop {
@@ -2669,7 +2674,7 @@ async fn read_announce_line(channel: &mut GuardedChannel) -> Result<(u16, String
                 said.extend_from_slice(&data[..take]);
                 if let Some(rel) = said[prev..].iter().position(|b| *b == b'\n') {
                     let end = prev + rel;
-                    return crate::quic::announced(&String::from_utf8_lossy(&said[..end])).ok_or("the helper said something else");
+                    return crate::quic::announced_pq(&String::from_utf8_lossy(&said[..end])).ok_or("the helper said something else");
                 }
                 if said.len() >= ANNOUNCE_LINE_MAX {
                     return Err("the helper's announcement exceeded 512 bytes");
@@ -3810,6 +3815,10 @@ async fn connect_and_authenticate(target: &SshTarget, askpass: Option<Arc<dyn Ss
         }
     };
     let mut config = client::Config::default();
+    // Post-quantum KEX (`mlkem768x25519-sha256` first, classical fallback only
+    // for older OpenSSH < 9.9 hosts) and 256-bit-only ciphers (CNSA 2.0:
+    // drop 128-bit/192-bit CTR while staying compatible with every OpenSSH 6.5+).
+    config.preferred.cipher = std::borrow::Cow::Borrowed(&[russh::cipher::CHACHA20_POLY1305, russh::cipher::AES_256_GCM, russh::cipher::AES_256_CTR]);
     // A small write goes when it is written. russh leaves Nagle's
     // algorithm on, which holds one back until what went before it is
     // acknowledged (a round trip of the link) and sends the two

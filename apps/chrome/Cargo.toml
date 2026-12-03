@@ -28,7 +28,8 @@ flate2 = "1"
 liblzma = { version = "0.4", features = ["static"] }
 zstd = "0.14"
 quick-xml = "0.42"
-rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs"] }
+olo-pqc = { workspace = true, features = ["tls"] }
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum"] }
 ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "platform-verifier"] }
 olo-theme.workspace = true
 olo-keychain.workspace = true

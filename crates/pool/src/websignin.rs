@@ -373,6 +373,7 @@ fn page(words: &Words, ok: bool, heading: &str, more: Option<&str>) -> String {
 /// the sign-in found, as one read from a client's file is.
 fn exchanged(p: Provider, up: &Upstreams, code: &upstream::Code<'_>) -> Result<Found, String> {
     let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|e| format!("Couldn’t finish the sign-in: {e}"))?;
+    olo_pqc::tls::install_default();
     let client = reqwest::Client::builder().connect_timeout(Duration::from_secs(20)).build().map_err(|e| format!("Couldn’t finish the sign-in: {e}"))?;
     runtime.block_on(async {
         let d = upstream::exchange(&client, up, p, code).await.map_err(|e| e.to_string())?;

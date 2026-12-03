@@ -15,7 +15,8 @@ olo-kit.workspace = true
 olo-theme.workspace = true
 olo-xdg.workspace = true
 # Pictures on the web, fetched (`pictures::fetch`).
-rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs"] }
+olo-pqc = { workspace = true, features = ["tls"] }
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum"] }
 sha2 = "0.11"
 ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "platform-verifier"] }
 tracing.workspace = true

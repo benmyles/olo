@@ -24,6 +24,7 @@ tracing.workspace = true
 chrono = { version = "0.4", default-features = false, features = ["std", "clock", "serde"] }
 chrono-tz = "0.10"
 # The forecast and place searches over HTTPS, as Olo Doctor fetches.
-rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs"] }
+olo-pqc = { workspace = true, features = ["tls"] }
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum"] }
 ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "platform-verifier", "json", "gzip"] }
 zeroize = "1"

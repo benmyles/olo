@@ -12,6 +12,10 @@ use zeroize::Zeroizing;
 
 pub const PLAIN: &str = "plain";
 pub const DH: &str = "dh-ietf1024-sha256-aes128-cbc-pkcs7";
+/// Post-quantum Secret Service session algorithm (CNSA 2.0): FIPS 203
+/// ML-KEM-1024 + HKDF-SHA-384 + 256-bit XChaCha20-Poly1305 AEAD.
+pub const PQ: &str = "mlkem1024-sha384-xchacha20poly1305";
+const PQ_DOMAIN: &[u8] = b"olo-secret-service-mlkem1024-v1";
 
 /// RFC 2409's second Oakley group (egg-dh.c's "ietf-ike-grp-modp-1024").
 const PRIME_1024: &str = "FFFFFFFFFFFFFFFFC90FDAA22168C234C4C6628B80DC1CD129024E088A67CC74020BBEA63B139B22514A08798E3404DDEF9519B3CD3A431B302B0A6DF25F14374FE1356D6D51C245E485B576625E7EC6F44C42E9A637ED6B0BFF5CB6F406B7EDEE386BFB5A899FA5AE9F24117C4B1FE649286651ECE65381FFFFFFFFFFFFFFFF";
@@ -24,6 +28,7 @@ fn prime() -> BigUint {
 pub enum Crypt {
     Plain,
     Aes(Zeroizing<[u8; 16]>),
+    Pq(olo_pqc::kem::SessionKey),
 }
 
 /// A random exponent below 2^(bits − 1), not zero, and 2 to it mod p
@@ -66,6 +71,7 @@ impl Crypt {
     pub fn open(algorithm: &str, input: &[u8]) -> Option<Result<(Crypt, Vec<u8>), &'static str>> {
         match algorithm {
             PLAIN => Some(Ok((Crypt::Plain, Vec::new()))),
+            PQ => Some(olo_pqc::kem::respond(input, PQ_DOMAIN).map(|(ct, key)| (Crypt::Pq(key), ct))),
             DH => {
                 let p = prime();
                 let peer = BigUint::from_bytes_be(input);
@@ -84,6 +90,7 @@ impl Crypt {
     pub fn seal(&self, secret: &[u8]) -> (Vec<u8>, Vec<u8>) {
         match self {
             Crypt::Plain => (Vec::new(), secret.to_vec()),
+            Crypt::Pq(key) => key.seal(secret).expect("ML-KEM-1024 session seal"),
             Crypt::Aes(key) => {
                 let mut iv = [0u8; 16];
                 getrandom::fill(&mut iv).expect("random");
@@ -101,6 +108,7 @@ impl Crypt {
     pub fn open_secret(&self, parameters: &[u8], value: &[u8]) -> Option<Zeroizing<Vec<u8>>> {
         match self {
             Crypt::Plain => Some(Zeroizing::new(value.to_vec())),
+            Crypt::Pq(key) => key.open(parameters, value),
             Crypt::Aes(key) => {
                 let iv: &[u8; 16] = parameters.try_into().ok()?;
                 let mut buf = Zeroizing::new(value.to_vec());
@@ -134,6 +142,23 @@ mod tests {
                 assert_eq!(service.open_secret(&iv, &sealed).unwrap().as_slice(), secret);
             }
         }
+    }
+
+    #[test]
+    fn pq_mlkem1024_session_agrees_and_rejects_tampering() {
+        let init = olo_pqc::kem::Initiator::generate().unwrap();
+        let Some(Ok((service, ct))) = Crypt::open(PQ, init.encapsulation_key()) else { panic!("ML-KEM-1024 session failed") };
+        assert_eq!(ct.len(), olo_pqc::kem::CT_LEN);
+        let client = Crypt::Pq(init.finish(&ct, PQ_DOMAIN).unwrap());
+        for secret in [&b""[..], b"x", b"api-token-post-quantum"] {
+            let (nonce, sealed) = service.seal(secret);
+            assert_eq!(client.open_secret(&nonce, &sealed).unwrap().as_slice(), secret);
+            let (nonce, mut sealed) = client.seal(secret);
+            assert_eq!(service.open_secret(&nonce, &sealed).unwrap().as_slice(), secret);
+            sealed[0] ^= 0xff;
+            assert!(service.open_secret(&nonce, &sealed).is_none(), "tampered AEAD must fail");
+        }
+        assert!(matches!(Crypt::open(PQ, &[0u8; 16]), Some(Err(_))));
     }
 
     #[test]

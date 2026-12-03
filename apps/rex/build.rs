@@ -33,6 +33,8 @@ fn main() {
     for changed in [
         "crates/rex-link/src",
         "crates/rex-link/Cargo.toml",
+        "crates/pqc/src",
+        "crates/pqc/Cargo.toml",
         "crates/agent-screen/src",
         "crates/agent-screen/Cargo.toml",
         // (What the helper reads recordings with, for a host's screens:

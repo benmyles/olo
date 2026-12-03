@@ -31,6 +31,7 @@ olo-app = { path = "crates/app" }
 olo-interface = { path = "crates/interface" }
 olo-kit = { path = "crates/kit" }
 olo-net = { path = "crates/net" }
+olo-pqc = { path = "crates/pqc" }
 olo-release = { path = "crates/release" }
 olo-mail = { path = "crates/mail" }
 olo-google = { path = "crates/google" }

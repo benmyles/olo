@@ -290,6 +290,19 @@ pub enum Step {
         uid: u32,
         hard: u64,
     },
+    /// Set the system-wide Fedora/RHEL crypto policy (`update-crypto-policies
+    /// --set POLICY`), e.g. `FUTURE` for 256-bit AEAD + ML-KEM + ML-DSA
+    /// across OpenSSL, GnuTLS, NSS, and OpenSSH. Undo restores the previous
+    /// policy read from `/etc/crypto-policies/config`.
+    SetCryptoPolicy {
+        policy: String,
+    },
+    /// Validate `/etc/ssh/sshd_config` (`sshd -t`) before restarting `sshd`
+    /// so a bad drop-in can never lock the person out.
+    ValidateSshdConfig,
+    /// Open Olo Doctor's interactive Post-Quantum Transition Wizard (for
+    /// items that need user input such as SSH key rotation or WireGuard PSK).
+    OpenPqcWizard,
 }
 
 impl Step {
@@ -353,6 +366,9 @@ impl Step {
                 let list = olo_system::cores::format_list(kept);
                 if *on { format!("Moving the programs running on processor {list} to the others") } else { format!("Letting every program run on processor {list} again") }
             }
+            Step::SetCryptoPolicy { policy } => format!("Setting the system crypto policy to {policy}"),
+            Step::ValidateSshdConfig => "Checking OpenSSH server configuration (sshd -t)".into(),
+            Step::OpenPqcWizard => "Opening the Post-Quantum Transition Wizard".into(),
         }
     }
 
@@ -519,6 +535,16 @@ impl Step {
                 }
             }
             Step::RebuildInitramfs => rebuild_initramfs(&mut |_| {}).map_err(|e| format!("{}: {e}", self.describe())),
+            Step::SetCryptoPolicy { policy } => set_crypto_policy(policy).map_err(|e| format!("{}: {e}", self.describe())),
+            Step::ValidateSshdConfig => validate_sshd_config().map_err(|e| format!("{}: {e}", self.describe())),
+            Step::OpenPqcWizard => {
+                // SAFETY: geteuid has no preconditions.
+                if unsafe { libc::geteuid() } == 0 {
+                    return Err("the Post-Quantum Transition Wizard runs as your user, not root".into());
+                }
+                let argv: Vec<std::ffi::OsString> = ["olo-doctor", "--pqc-wizard"].into_iter().map(Into::into).collect();
+                olo_xdg::open::spawn(&argv).map_err(failed)
+            }
         }
     }
 }
@@ -807,6 +833,11 @@ impl Step {
             Step::RemoveKeptBuild { name, .. } => cant(&format!("The kept build {name} is gone for good.")),
             Step::SwapOff => cant("Swap is back at the next start (or as /etc/fstab says once it's put back)."),
             Step::RemakeZramSwap { .. } => Inverse::default(),
+            Step::SetCryptoPolicy { policy } => match current_crypto_policy(Path::new("/")) {
+                Some(was) if was == *policy => Inverse::default(),
+                Some(was) => Inverse::restore(vec![Step::SetCryptoPolicy { policy: was }]),
+                None => cant("What the system crypto policy was before couldn't be read."),
+            },
             // What changes nothing that stays: a process ended, hardware
             // started again, a program run.
             Step::Signal { .. }
@@ -815,7 +846,9 @@ impl Step {
             | Step::TryShell { .. }
             | Step::StartProgram { .. }
             | Step::LetSessionLockMemory { .. }
-            | Step::LetOloOpenFiles { .. } => Inverse::default(),
+            | Step::LetOloOpenFiles { .. }
+            | Step::ValidateSshdConfig
+            | Step::OpenPqcWizard => Inverse::default(),
         }
     }
 }
@@ -1460,6 +1493,39 @@ fn release_package(urls: &[String]) -> Result<(String, Vec<u8>), String> {
 /// An RPM package's lead (its first four bytes).
 fn is_rpm(bytes: &[u8]) -> bool {
     bytes.starts_with(&[0xed, 0xab, 0xee, 0xdb])
+}
+
+/// Current system crypto policy from `/etc/crypto-policies/config`, if present.
+fn current_crypto_policy(root: &Path) -> Option<String> {
+    let raw = std::fs::read_to_string(root.join("etc/crypto-policies/config")).ok()?;
+    raw.lines().map(str::trim).find(|l| !l.is_empty() && !l.starts_with('#')).map(str::to_owned)
+}
+
+/// Apply `policy` via Fedora/RHEL's `update-crypto-policies --set <policy>`.
+fn set_crypto_policy(policy: &str) -> Result<(), String> {
+    if policy.is_empty() || !policy.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b':' | b'-' | b'_')) {
+        return Err(format!("invalid crypto policy name: {policy:?}"));
+    }
+    let out = std::process::Command::new("/usr/bin/update-crypto-policies").args(["--set", policy]).stdin(std::process::Stdio::null()).output().map_err(|e| format!("update-crypto-policies: {e}"))?;
+    if out.status.success() {
+        Ok(())
+    } else {
+        let err = String::from_utf8_lossy(&out.stderr);
+        let msg = err.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("failed");
+        Err(format!("update-crypto-policies --set {policy}: {msg}"))
+    }
+}
+
+/// Validate `/etc/ssh/sshd_config` before restarting `sshd.service`.
+fn validate_sshd_config() -> Result<(), String> {
+    let out = std::process::Command::new("/usr/sbin/sshd").arg("-t").stdin(std::process::Stdio::null()).output().map_err(|e| format!("sshd -t: {e}"))?;
+    if out.status.success() {
+        Ok(())
+    } else {
+        let err = String::from_utf8_lossy(&out.stderr);
+        let msg = err.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("invalid sshd config");
+        Err(format!("sshd -t rejected configuration: {msg}"))
+    }
 }
 
 #[cfg(test)]

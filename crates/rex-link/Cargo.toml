@@ -15,7 +15,7 @@ path = "src/main.rs"
 # ciphers are C (aws-lc): built for the hosts with zig as the C compiler
 # (`apps/rex/build.rs`).
 [features]
-quic = ["dep:tokio", "dep:quinn", "dep:rustls", "dep:rcgen", "dep:sha2"]
+quic = ["dep:tokio", "dep:quinn", "dep:rustls", "dep:olo-pqc"]
 # `olo-rex-link sync`: a side of a session keeping files in step
 # (olo-rex-sync, whose zstd is C: built for hosts where zig compiles it,
 # as `quic`'s ciphers are).
@@ -51,9 +51,8 @@ olo-agent-context.workspace = true
 memchr = "2"
 tokio = { version = "1", optional = true, features = ["rt", "rt-multi-thread", "net", "io-util", "io-std", "process", "signal", "time", "macros", "sync"] }
 quinn = { version = "0.11", optional = true, default-features = false, features = ["runtime-tokio", "rustls-aws-lc-rs"] }
-rustls = { version = "0.23", optional = true, default-features = false, features = ["aws_lc_rs", "std"] }
-rcgen = { version = "0.14", optional = true, default-features = false, features = ["aws_lc_rs"] }
-sha2 = { version = "0.11", optional = true }
+rustls = { version = "0.23", optional = true, default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std"] }
+olo-pqc = { workspace = true, optional = true, features = ["tls"] }
 olo-rex-sync = { workspace = true, optional = true }
 olo-release = { workspace = true, optional = true }
 olo-screen-codec = { workspace = true, optional = true }

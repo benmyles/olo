@@ -22,7 +22,8 @@ tracing.workspace = true
 libc = "0.2"
 # The test's own connections, made by hand so each socket is ours to read
 # (TCP_INFO): TLS as the system's other programs verify it.
-rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std"] }
+olo-pqc = { workspace = true, features = ["tls"] }
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std"] }
 rustls-platform-verifier = "0.7"
 
 [dev-dependencies]

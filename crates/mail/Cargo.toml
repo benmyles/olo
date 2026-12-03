@@ -15,5 +15,6 @@ serde_json.workspace = true
 tracing.workspace = true
 base64 = "0.22"
 encoding_rs = "0.8"
-rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std"] }
+olo-pqc = { workspace = true, features = ["tls"] }
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std"] }
 rustls-platform-verifier = "0.7"

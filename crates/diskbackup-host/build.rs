@@ -15,6 +15,8 @@ fn main() {
         "crates/diskbackup/Cargo.toml",
         "crates/google/src",
         "crates/google/Cargo.toml",
+        "crates/pqc/src",
+        "crates/pqc/Cargo.toml",
         "crates/net/src",
         "crates/sync/src",
         "crates/protocol/src",

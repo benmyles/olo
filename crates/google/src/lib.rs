@@ -92,7 +92,7 @@ pub mod setup;
 /// so has its connections cut at once, `olo_net`).
 pub fn agent(name: &str) -> ureq::Agent {
     olo_net::watch();
-    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
+    olo_pqc::tls::install_default();
     let tls = ureq::tls::TlsConfig::builder().root_certs(ureq::tls::RootCerts::PlatformVerifier).build();
     ureq::Agent::config_builder()
         .tls_config(tls)

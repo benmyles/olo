@@ -51,7 +51,7 @@ pub fn source(state: &Path, fetch: bool) -> Result<Vec<u8>> {
         Err(e) => return Err(e).with_context(|| format!("reading {}", file.display())),
     }
     ensure!(fetch, "no verified source is cached for {VERSION}; run olo-nvidia build to fetch it");
-    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
+    olo_pqc::tls::install_default();
     let tls = ureq::tls::TlsConfig::builder().root_certs(ureq::tls::RootCerts::PlatformVerifier).build();
     let agent: ureq::Agent = ureq::Agent::config_builder().tls_config(tls).max_redirects(0).timeout_global(Some(Duration::from_secs(180))).build().into();
     let url = format!("https://codeload.github.com/NVIDIA/open-gpu-kernel-modules/tar.gz/{COMMIT}");

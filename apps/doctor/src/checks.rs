@@ -178,9 +178,9 @@ pub struct Fix {
 }
 
 impl Fix {
-    /// A capability grant requires its own button or its explicit CLI name.
+    /// A capability grant or interactive wizard requires its own button or explicit CLI name.
     pub fn batchable(&self) -> bool {
-        !self.steps.iter().any(|step| matches!(step, Step::SetCompositorGrant { .. }))
+        !self.steps.iter().any(|step| matches!(step, Step::SetCompositorGrant { .. } | Step::OpenPqcWizard))
     }
 }
 
@@ -870,6 +870,7 @@ pub fn scan(roots: &Roots) -> Report {
     diskbackup(roots, &mut r);
     start_up_screen(roots, &mut r);
     start_up_chime(roots, &mut r);
+    crate::pqc::check(roots, &mut r);
     r
 }
 

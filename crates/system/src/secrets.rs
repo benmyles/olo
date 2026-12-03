@@ -131,6 +131,11 @@ fn service<'a>(conn: &'a Connection, keyring: &str) -> Result<Proxy<'a>> {
     Proxy::new(conn, keyring.to_owned(), ROOT, SERVICE)
 }
 
+/// Post-quantum Secret Service session algorithm negotiated automatically
+/// with `olo-secrets` (FIPS 203 ML-KEM-1024 + HKDF-SHA-384 + XChaCha20-Poly1305).
+const PQ_SESSION_ALG: &str = "mlkem1024-sha384-xchacha20poly1305";
+const PQ_SESSION_DOMAIN: &[u8] = b"olo-secret-service-mlkem1024-v1";
+
 /// A Secret Service session, closed when it goes: one left open stays the
 /// service's until this process leaves the bus, which for a program that
 /// runs all day (Token Pool) was each lookup's session kept to the end of
@@ -145,6 +150,9 @@ struct Opened<'a> {
     /// Astra's review, 2026-11-28, #20). None with no bus between (a
     /// peer's connection): the service's name.
     owner: Option<String>,
+    /// Post-quantum session key negotiated with `olo-secrets`, or `None` when
+    /// seamlessly falling back to `"plain"` for external/pre-upgrade daemons.
+    pq: Option<olo_pqc::kem::SessionKey>,
 }
 
 impl Opened<'_> {
@@ -162,14 +170,31 @@ impl Drop for Opened<'_> {
     }
 }
 
-/// A "plain" session: the secret travels over the private session bus
-/// unencrypted, as with libsecret's default for local daemons. Closed when
-/// it goes ([`Opened`]), by the keyring that opened it.
+/// Open a Secret Service session: negotiates post-quantum ML-KEM-1024 +
+/// XChaCha20-Poly1305 automatically with `olo-secrets`, seamlessly falling
+/// back to `"plain"` if talking to an older or external daemon (e.g.
+/// `gnome-keyring-daemon`). Closed when it goes ([`Opened`]), by the keyring
+/// that opened it.
 fn open_session<'a>(conn: &'a Connection, svc: &Proxy) -> Result<Opened<'a>> {
+    if let Ok(init) = olo_pqc::kem::Initiator::generate() {
+        let ek = init.encapsulation_key().to_vec();
+        match svc.call_method("OpenSession", &(PQ_SESSION_ALG, Value::from(ek))) {
+            Ok(reply) => {
+                let owner = reply.header().sender().map(|s| s.to_string());
+                let (output, path): (OwnedValue, OwnedObjectPath) = reply.body().deserialize()?;
+                let ct = Vec::<u8>::try_from(output).map_err(|_| zbus::Error::Failure("malformed ML-KEM-1024 session reply".into()))?;
+                let key = init.finish(&ct, PQ_SESSION_DOMAIN).map_err(|e| zbus::Error::Failure(e.into()))?;
+                return Ok(Opened { conn, path, owner, pq: Some(key) });
+            }
+            Err(zbus::Error::MethodError(name, ..))
+                if matches!(name.as_str(), "org.freedesktop.DBus.Error.NotSupported" | "org.freedesktop.Secret.Error.NotSupported" | "org.freedesktop.DBus.Error.InvalidArgs") => {}
+            Err(e) => return Err(e),
+        }
+    }
     let reply = svc.call_method("OpenSession", &("plain", Value::from("")))?;
     let owner = reply.header().sender().map(|s| s.to_string());
     let (_, path): (OwnedValue, OwnedObjectPath) = reply.body().deserialize()?;
-    Ok(Opened { conn, path, owner })
+    Ok(Opened { conn, path, owner, pq: None })
 }
 
 /// What `item` keeps, through `session`: one bigger than `max` bytes is
@@ -180,16 +205,25 @@ fn secret_of(conn: &Connection, item: &OwnedObjectPath, session: &Opened, max: u
     let item = Proxy::new(conn, session.keyring(), item, ITEM)?;
     let reply = item.call_method("GetSecret", &(&session.path,))?;
     let body = reply.body();
-    // (The value's bytes, and the session's path and content type round
-    // them: a page is room for those.)
+    // (The value's bytes, plus AEAD tag/nonce, session path and content type
+    // round them: a page is room for those.)
     if body.len() > max.saturating_add(4096) {
         return Err(zbus::Error::Failure(TOO_BIG.into()));
     }
-    let (_, _, value, _): Secret = body.deserialize()?;
-    if value.len() > max {
+    let (_, params, value, _): Secret = body.deserialize()?;
+    let plain = match &session.pq {
+        Some(key) => {
+            if value.len() > max.saturating_add(16) {
+                return Err(zbus::Error::Failure(TOO_BIG.into()));
+            }
+            key.open(&params, &value).ok_or_else(|| zbus::Error::Failure("the keyring's post-quantum secret failed authentication".into()))?.to_vec()
+        }
+        None => value,
+    };
+    if plain.len() > max {
         return Err(zbus::Error::Failure(TOO_BIG.into()));
     }
-    Ok(value)
+    Ok(plain)
 }
 
 /// Wait for a prompt `keyring` asked for (unlocking a keyring); true
@@ -501,7 +535,11 @@ fn store_in(conn: &Connection, keyring: &str, label: &str, attributes: &[(&str, 
     let mut props: HashMap<&str, Value> = HashMap::new();
     props.insert("org.freedesktop.Secret.Item.Label", Value::from(label));
     props.insert("org.freedesktop.Secret.Item.Attributes", Value::from(attrs));
-    let secret: Secret = (session.path.clone(), Vec::new(), secret.to_vec(), "application/octet-stream".into());
+    let (params, value) = match &session.pq {
+        Some(key) => key.seal(secret).map_err(|e| zbus::Error::Failure(e.into()))?,
+        None => (Vec::new(), secret.to_vec()),
+    };
+    let secret: Secret = (session.path.clone(), params, value, "application/octet-stream".into());
     let (_, prompt): (OwnedObjectPath, OwnedObjectPath) = col.call("CreateItem", &(props, secret, true))?;
     if !run_prompt(conn, keyring, &prompt)? {
         return Err(zbus::Error::Failure("the keyring stayed locked".into()));

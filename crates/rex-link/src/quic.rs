@@ -226,21 +226,19 @@ async fn serve(dial: Vec<String>) -> Result<i32, String> {
     let line = read_bounded_token_line(&mut input).await?;
     let token = unhex(&line).filter(|t| t.len() == wire::TOKEN).ok_or("no token was given")?;
 
-    let made = rcgen::generate_simple_self_signed(vec![wire::NAME.to_owned()]).map_err(|e| e.to_string())?;
-    let certificate = made.cert.der().clone();
-    let key = rustls::pki_types::PrivatePkcs8KeyDer::from(made.signing_key.serialize_der());
-    let print: String = {
-        use sha2::Digest as _;
-        sha2::Sha256::digest(certificate.as_ref()).iter().map(|b| format!("{b:02x}")).collect()
-    };
-    let mut tls = rustls::ServerConfig::builder_with_provider(Arc::new(rustls::crypto::aws_lc_rs::default_provider()))
+    let made = olo_pqc::tls::generate_mldsa87_self_signed(wire::NAME)?;
+    let certificate = made.cert;
+    let key = made.key;
+    let print = made.sha256_hex;
+    let pq_print = made.sha384_hex;
+    let mut tls = rustls::ServerConfig::builder_with_provider(Arc::new(olo_pqc::tls::strict_provider()))
         .with_protocol_versions(&[&rustls::version::TLS13])
         .map_err(|e| e.to_string())?
         .with_no_client_auth()
         .with_single_cert(vec![certificate], key.into())
         .map_err(|e| e.to_string())?;
     tls.alpn_protocols = vec![wire::ALPN.to_vec()];
-    let mut config = quinn::ServerConfig::with_crypto(Arc::new(quinn::crypto::rustls::QuicServerConfig::try_from(tls).map_err(|e| e.to_string())?));
+    let mut config = quinn::ServerConfig::with_crypto(Arc::new(quinn::crypto::rustls::QuicServerConfig::with_initial(Arc::new(tls), olo_pqc::tls::quic_initial_suite()).map_err(|e| e.to_string())?));
     let mut transport = quinn::TransportConfig::default();
     transport.max_idle_timeout(Some(wire::IDLE.try_into().map_err(|_| "the idle time")?));
     transport.max_concurrent_bidi_streams(1024u32.into());
@@ -259,7 +257,7 @@ async fn serve(dial: Vec<String>) -> Result<i32, String> {
         .ok_or("no UDP port could be had")?;
     let port = endpoint.local_addr().map_err(|e| e.to_string())?.port();
     let mut out = tokio::io::stdout();
-    out.write_all(format!("{} {} {port} {print}\n", wire::ANNOUNCE, wire::VERSION).as_bytes()).await.map_err(|e| e.to_string())?;
+    out.write_all(format!("{} {} {port} {print} pq:{pq_print}\n", wire::ANNOUNCE, wire::VERSION).as_bytes()).await.map_err(|e| e.to_string())?;
     out.flush().await.map_err(|e| e.to_string())?;
 
     let life = Arc::new(Life {

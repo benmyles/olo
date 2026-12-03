@@ -15,8 +15,9 @@ olo-xdg.workspace = true
 jiff = "0.2"
 roxmltree = "0.20"
 base64 = "0.22"
+olo-pqc = { workspace = true, features = ["tls"] }
 ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "platform-verifier"] }
-rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std"] }
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std"] }
 serde.workspace = true
 serde_json.workspace = true
 getrandom = "0.3"

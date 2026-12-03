@@ -106,6 +106,7 @@ WALLPAPERS="olo-wallpapers-$VERSION.tar.zst"
 tar -C "$OUT/stage-wallpapers" --owner=0 --group=0 --numeric-owner --sort=name -cf - olo | zstd -q -3 -T0 -o "$OUT/$WALLPAPERS" -f
 rm -rf "$OUT/stage-wallpapers"
 (cd "$OUT" && sha256sum "$BUNDLE" "$WALLPAPERS" > "$BUNDLE.sha256")
+(cd "$OUT" && sha512sum "$BUNDLE" "$WALLPAPERS" > "$BUNDLE.sha512")
 # (A GitHub release takes files under 2 GiB.)
 for f in "$BUNDLE" "$WALLPAPERS"; do
     SIZE=$(stat -c %s "$OUT/$f")
@@ -116,6 +117,7 @@ for f in "$BUNDLE" "$WALLPAPERS"; do
 done
 strip -o "$OUT/olo-installer-$ARCH" target/release/olo-installer
 (cd "$OUT" && sha256sum "olo-installer-$ARCH" > "olo-installer-$ARCH.sha256")
+(cd "$OUT" && sha512sum "olo-installer-$ARCH" > "olo-installer-$ARCH.sha512")
 rm -rf "$STAGE"
 ls -l "$OUT/$BUNDLE" "$OUT/$WALLPAPERS" "$OUT/olo-installer-$ARCH"
 echo "Olo $VERSION for $ARCH in $OUT."

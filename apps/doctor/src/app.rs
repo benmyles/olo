@@ -135,6 +135,8 @@ struct Doctor {
     /// Says what's waiting in Olo Doctor (`notify::waiting`) after each
     /// look and each Ignore here: made at the first.
     notes: Option<olo_kit_base::notify::Notifier>,
+    /// Live Post-Quantum Transition Wizard window, if opened.
+    wizard: Option<olo_kit::WindowHandle<crate::pqc_wizard::PqcWizard>>,
 }
 
 /// What's fixed: the critical and the problems, and what's recommended,
@@ -393,43 +395,65 @@ impl Doctor {
         self.following > 0 || self.outcomes.values().any(|o| *o == Outcome::Fixing)
     }
 
+    fn open_wizard(&mut self, cx: &mut Cx<Self>) {
+        if let Some(w) = &self.wizard
+            && olo_kit::raise(Some(w))
+        {
+            return;
+        }
+        let to = cx.messenger();
+        self.wizard = Some(crate::pqc_wizard::PqcWizard::open(Some(std::sync::Arc::new(move || {
+            to.send(Msg::Again);
+        }))));
+    }
+
     /// Fix the findings `ids` (those with a fix, or an undo): as this
     /// user at once, as root through the helper (one password for them
     /// all).
     fn fix(&mut self, ids: &[String], cx: &mut Cx<Self>) {
-        let Some(report) = &self.report else { return };
-        for id in ids {
-            let Some(fix) = report.action(id) else { continue };
-            if self.outcomes.get(id) == Some(&Outcome::Fixing) {
-                continue;
-            }
-            self.outcomes.insert(id.clone(), Outcome::Fixing);
-            // (As this user it begins at once; as the administrator, when
-            // the helper comes to it and says its first word: `heard`.)
-            if !fix.root || crate::demo::on() {
-                self.began.insert(id.clone(), std::time::Instant::now());
-            }
-            // On a worker: what's done as the person first (`prepare`:
-            // the start-up screen drawn, a suggestion's state kept), then
-            // the steps here, or handed to the root helper.
-            let (to, id, steps, root, demo) = (cx.messenger(), id.clone(), fix.steps.clone(), fix.root, crate::demo::on());
-            std::thread::spawn(move || {
-                if demo {
-                    let results = crate::demo::fix(&id, &mut |text| {
-                        to.send(Msg::Progress(id.clone(), text));
-                    });
-                    to.send(Msg::Ran(id, helper::Ran { results, ..Default::default() }));
-                } else if let Err(e) = crate::checks::prepare(&id) {
-                    to.send(Msg::Ran(id, helper::Ran { results: vec![Err(e)], ..Default::default() }));
-                } else if root {
-                    to.send(Msg::Prepared(id, steps));
-                } else {
-                    let ran = helper::run_steps_keeping(&steps, &mut |text| {
-                        to.send(Msg::Progress(id.clone(), text));
-                    });
-                    to.send(Msg::Ran(id, ran));
+        let mut wants_wizard = false;
+        {
+            let Some(report) = &self.report else { return };
+            for id in ids {
+                let Some(fix) = report.action(id) else { continue };
+                if fix.steps.iter().any(|s| matches!(s, Step::OpenPqcWizard)) {
+                    wants_wizard = true;
+                    continue;
                 }
-            });
+                if self.outcomes.get(id) == Some(&Outcome::Fixing) {
+                    continue;
+                }
+                self.outcomes.insert(id.clone(), Outcome::Fixing);
+                // (As this user it begins at once; as the administrator, when
+                // the helper comes to it and says its first word: `heard`.)
+                if !fix.root || crate::demo::on() {
+                    self.began.insert(id.clone(), std::time::Instant::now());
+                }
+                // On a worker: what's done as the person first (`prepare`:
+                // the start-up screen drawn, a suggestion's state kept), then
+                // the steps here, or handed to the root helper.
+                let (to, id, steps, root, demo) = (cx.messenger(), id.clone(), fix.steps.clone(), fix.root, crate::demo::on());
+                std::thread::spawn(move || {
+                    if demo {
+                        let results = crate::demo::fix(&id, &mut |text| {
+                            to.send(Msg::Progress(id.clone(), text));
+                        });
+                        to.send(Msg::Ran(id, helper::Ran { results, ..Default::default() }));
+                    } else if let Err(e) = crate::checks::prepare(&id) {
+                        to.send(Msg::Ran(id, helper::Ran { results: vec![Err(e)], ..Default::default() }));
+                    } else if root {
+                        to.send(Msg::Prepared(id, steps));
+                    } else {
+                        let ran = helper::run_steps_keeping(&steps, &mut |text| {
+                            to.send(Msg::Progress(id.clone(), text));
+                        });
+                        to.send(Msg::Ran(id, ran));
+                    }
+                });
+            }
+        }
+        if wants_wizard {
+            self.open_wizard(cx);
         }
         self.tick(cx);
         cx.invalidate();
@@ -616,7 +640,7 @@ impl Doctor {
     fn menus(&self) -> Vec<Menu> {
         vec![
             // (What it checks most: the power modes and the scheduler.)
-            Menu::new("File").app_items(Some("doctor")).item("Check Again", "check").key("r").enabled(!self.scanning).close_quit(),
+            Menu::new("File").app_items(Some("doctor")).item("Check Again", "check").key("r").enabled(!self.scanning).item("Post-Quantum Transition…", "pqc-wizard").close_quit(),
             // The button's command ("Fix 10 and Apply 3", ⇧⌘F), and
             // Choose All (⌘A), Problems, Suggestions, Recommendations,
             // None.
@@ -891,6 +915,7 @@ impl View for Doctor {
     fn command(&mut self, command: &str, cx: &mut Cx<Self>) -> bool {
         match command {
             "check" => self.scan(cx),
+            "pqc-wizard" => self.open_wizard(cx),
             "fix-all" => self.act(cx),
             c if Choice::of_command(c).is_some() => self.choose(Choice::of_command(c).expect("just seen"), cx),
             "close" | "quit" => olo_kit::quit(),
@@ -1139,6 +1164,17 @@ pub fn run() {
         Some("--kernel") => std::process::exit(crate::kernel::from_the_command_line(&args[1..])),
         Some(flag @ ("--ignore" | "--unignore")) => std::process::exit(ignore_from_the_command_line(flag == "--ignore", &args[1..])),
         Some("--crashes") => return crate::crashes::print(args.get(1).is_some_and(|a| a == "--json")),
+        Some("--pqc-audit") => {
+            let audit = if crate::demo::on() { crate::pqc::demo_audit() } else { crate::pqc::audit(&checks::Roots::real()) };
+            println!("{}", serde_json::to_string_pretty(&audit).unwrap_or_default());
+            return;
+        }
+        Some("--pqc-wizard") => {
+            olo_kit::run("olo.doctor.pqc", move |_app| {
+                let _ = crate::pqc_wizard::PqcWizard::open(None);
+            });
+            return;
+        }
         _ => {}
     }
     if instance::forward(APP_ID, &args) {
@@ -1169,6 +1205,7 @@ pub fn run() {
                 scroll: ScrollHandle::new(),
                 chosen: saved.chosen,
                 notes: None,
+                wizard: None,
             };
             doctor.scan(cx);
             doctor

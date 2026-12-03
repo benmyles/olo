@@ -661,6 +661,9 @@ impl Shared {
     }
 
     fn make(mut saved: Saved, store: Option<Store>, up: Upstreams, lazy: bool, changed: impl Fn() + Send + Sync + 'static) -> Arc<Shared> {
+        // Ensure rustls's post-quantum aws-lc-rs default provider is active
+        // before any lazy reqwest client (or test helper) initializes TLS.
+        olo_pqc::tls::install_default();
         // (However its accounts come to it: what a build that shared them
         // between pools kept of that is dropped, `hosted`.)
         Shared::settle_sharing(&mut saved);
@@ -3216,6 +3219,7 @@ async fn agy() -> Response {
 /// Answers pass as they came, never decoded on the way (the pool reads a
 /// decoded copy itself), and nothing asked for that the client didn't.
 fn new_client() -> reqwest::Client {
+    olo_pqc::tls::install_default();
     reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
         .connect_timeout(Duration::from_secs(20))

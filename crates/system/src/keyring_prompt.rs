@@ -39,6 +39,13 @@ const PATH: &str = "/org/gnome/keyring/Prompter";
 const IFACE: &str = "org.gnome.keyring.internal.Prompter";
 const CALLBACK: &str = "org.gnome.keyring.internal.Prompter.Callback";
 const PROTOCOL: &str = "sx-aes-1";
+/// Post-quantum secret exchange protocol negotiated automatically between
+/// Olo's own `olo-secrets` and `olo-polkit-agent` (FIPS 203 ML-KEM-1024 +
+/// HKDF-SHA-384 + 256-bit XChaCha20-Poly1305), with seamless fallback to
+/// gcr's `sx-aes-1` for external `gnome-keyring-daemon` / `gcr-prompter`.
+const PQ_PROTOCOL: &str = "sx-mlkem1024-1";
+const PQ_DOMAIN: &[u8] = b"olo-keyring-prompt-mlkem1024-v1";
+const OLO_CALLBACK_PREFIX: &str = "/org/olo/prompt/";
 
 /// What a prompt shows, as the daemon describes it (gcr's GcrPrompt
 /// properties).
@@ -163,7 +170,7 @@ impl Shared {
             }
             let Some(callback) = st.waiting.pop_front() else { return };
             st.next_id += 1;
-            let exchange = Exchange::new();
+            let exchange = if callback.path.starts_with(OLO_CALLBACK_PREFIX) { Exchange::new_with_pq() } else { Exchange::new() };
             let sent = exchange.begin();
             st.active = Some(Active { id: st.next_id, callback: callback.clone(), exchange, props: Props::default(), asking: None });
             (callback, sent)
@@ -505,11 +512,22 @@ fn prime() -> BigUint {
     BigUint::parse_bytes(PRIME_1536.as_bytes(), 16).expect("prime")
 }
 
-/// One side of gcr's secret exchange, "sx-aes-1".
+/// One side of the keyring prompt secret exchange: negotiates post-quantum
+/// `"sx-mlkem1024-1"` (FIPS 203 ML-KEM-1024 + HKDF-SHA-384 + 256-bit
+/// XChaCha20-Poly1305) when both peers are Olo, seamlessly falling back to
+/// gcr's `"sx-aes-1"` (1536-bit DH + AES-128-CBC) for external
+/// `gnome-keyring-daemon` or pre-upgrade peers.
 struct Exchange {
     private: BigUint,
     public: Vec<u8>,
     key: Option<[u8; 16]>,
+    /// Prompter-side ML-KEM-1024 initiator (offered alongside `sx-aes-1` to
+    /// Olo callers so pre-upgrade callers fall back seamlessly).
+    pq_init: Option<olo_pqc::kem::Initiator>,
+    /// Asker-side ML-KEM-1024 ciphertext to return in `PerformPrompt`.
+    pq_ct: Option<Vec<u8>>,
+    /// Established 256-bit ML-KEM-1024 session key once negotiated.
+    pq_key: Option<olo_pqc::kem::SessionKey>,
 }
 
 impl Exchange {
@@ -527,21 +545,59 @@ impl Exchange {
             }
         }
         let public = BigUint::from(2u32).modpow(&private, &p).to_bytes_be();
-        Exchange { private, public, key: None }
+        Exchange { private, public, key: None, pq_init: None, pq_ct: None, pq_key: None }
     }
 
-    /// The first message: our public key.
+    fn new_with_pq() -> Exchange {
+        let mut ex = Exchange::new();
+        ex.pq_init = olo_pqc::kem::Initiator::generate().ok();
+        ex
+    }
+
+    /// Whether this exchange negotiated post-quantum ML-KEM-1024.
+    #[cfg(test)]
+    fn is_pq(&self) -> bool {
+        self.pq_key.is_some()
+    }
+
+    /// The first message: our public key(s), or our encapsulated ML-KEM-1024
+    /// ciphertext if we already responded to the prompter's `sx-mlkem1024-1` offer.
     fn begin(&self) -> String {
-        format_exchange(&[("public", &self.public)])
+        if let Some(ct) = &self.pq_ct {
+            return format_section(PQ_PROTOCOL, &[("ct", ct)]);
+        }
+        if let Some(init) = &self.pq_init {
+            let mut out = format_section(PQ_PROTOCOL, &[("ek", init.encapsulation_key())]);
+            out.push('\n');
+            out.push_str(&format_section(PROTOCOL, &[("public", &self.public)]));
+            return out;
+        }
+        format_section(PROTOCOL, &[("public", &self.public)])
     }
 
-    /// Take the other side's message: derive the shared key from its
-    /// public key (once).
+    /// Take the other side's message: derive the shared key (once). Prefers
+    /// `[sx-mlkem1024-1]` when present, seamlessly falling back to `[sx-aes-1]`.
     fn receive(&mut self, text: &str) -> bool {
-        let fields = parse_exchange(text);
-        if self.key.is_some() {
+        if self.pq_key.is_some() || self.key.is_some() {
             return true;
         }
+        let pq_fields = parse_section(text, PQ_PROTOCOL);
+        if let (Some(init), Some(ct)) = (&self.pq_init, pq_fields.get("ct")) {
+            if let Ok(key) = init.finish(ct, PQ_DOMAIN) {
+                self.pq_key = Some(key);
+                return true;
+            }
+            return false;
+        }
+        if let Some(ek) = pq_fields.get("ek") {
+            if let Ok((ct, key)) = olo_pqc::kem::respond(ek, PQ_DOMAIN) {
+                self.pq_ct = Some(ct);
+                self.pq_key = Some(key);
+                return true;
+            }
+            return false;
+        }
+        let fields = parse_section(text, PROTOCOL);
         let Some(peer) = fields.get("public") else { return false };
         let p = prime();
         let peer = BigUint::from_bytes_be(peer);
@@ -559,17 +615,26 @@ impl Exchange {
 
     /// The secret in the other side's message, decrypted.
     fn open(&self, text: &str) -> Option<zeroize::Zeroizing<Vec<u8>>> {
-        let fields = parse_exchange(text);
+        if let Some(pq_key) = &self.pq_key {
+            let fields = parse_section(text, PQ_PROTOCOL);
+            return pq_key.open(fields.get("nonce")?, fields.get("secret")?);
+        }
+        let fields = parse_section(text, PROTOCOL);
         decrypt(self.key.as_ref()?, fields.get("iv")?, fields.get("secret")?).map(zeroize::Zeroizing::new)
     }
 
     /// Our reply, with `secret` encrypted under the shared key.
     fn send(&self, secret: Option<&[u8]>) -> String {
-        let (Some(secret), Some(key)) = (secret, self.key) else { return format_exchange(&[("public", &self.public)]) };
+        if let Some(pq_key) = &self.pq_key {
+            let Some(secret) = secret else { return format_section(PQ_PROTOCOL, &[]) };
+            let (nonce, sealed) = pq_key.seal(secret).expect("ML-KEM-1024 prompt seal");
+            return format_section(PQ_PROTOCOL, &[("nonce", &nonce), ("secret", &sealed)]);
+        }
+        let (Some(secret), Some(key)) = (secret, self.key) else { return format_section(PROTOCOL, &[("public", &self.public)]) };
         let mut iv = [0u8; 16];
         getrandom::fill(&mut iv).expect("random");
         let sealed = encrypt(&key, &iv, secret);
-        format_exchange(&[("public", &self.public), ("secret", &sealed), ("iv", &iv)])
+        format_section(PROTOCOL, &[("public", &self.public), ("secret", &sealed), ("iv", &iv)])
     }
 }
 
@@ -602,23 +667,23 @@ fn decrypt(key: &[u8; 16], iv: &[u8], sealed: &[u8]) -> Option<Vec<u8>> {
     Some(buf)
 }
 
-/// GKeyFile text, as gcr writes it: `[sx-aes-1]` then `name=base64` lines.
-fn format_exchange(fields: &[(&str, &[u8])]) -> String {
+/// GKeyFile text: `[section]` then `name=base64` lines.
+fn format_section(section: &str, fields: &[(&str, &[u8])]) -> String {
     use base64::Engine as _;
-    let mut out = format!("[{PROTOCOL}]\n");
+    let mut out = format!("[{section}]\n");
     for (k, v) in fields {
         out.push_str(&format!("{k}={}\n", base64::engine::general_purpose::STANDARD.encode(v)));
     }
     out
 }
 
-fn parse_exchange(text: &str) -> HashMap<String, Vec<u8>> {
+fn parse_section(text: &str, section: &str) -> HashMap<String, Vec<u8>> {
     use base64::Engine as _;
     let mut out = HashMap::new();
     let mut ours = false;
     for line in text.lines().map(str::trim) {
         if let Some(group) = line.strip_prefix('[').and_then(|l| l.strip_suffix(']')) {
-            ours = group == PROTOCOL;
+            ours = group == section;
         } else if ours
             && let Some((k, v)) = line.split_once('=')
             && let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(v.trim())
@@ -630,8 +695,41 @@ fn parse_exchange(text: &str) -> HashMap<String, Vec<u8>> {
 }
 
 #[cfg(test)]
+fn parse_exchange(text: &str) -> HashMap<String, Vec<u8>> {
+    parse_section(text, PROTOCOL)
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pq_mlkem1024_prompt_exchange_and_seamless_fallback() {
+        // 1. Both Olo upgraded: negotiates sx-mlkem1024-1 (ML-KEM-1024 + XChaCha20-Poly1305).
+        let mut prompter = Exchange::new_with_pq();
+        let mut asker = Exchange::new();
+        assert!(asker.receive(&prompter.begin()));
+        assert!(prompter.receive(&asker.begin()));
+        assert!(prompter.is_pq() && asker.is_pq(), "upgraded Olo peers must negotiate ML-KEM-1024");
+        let reply = prompter.send(Some(b"hunter2-pqc"));
+        assert!(reply.starts_with("[sx-mlkem1024-1]\n"));
+        assert_eq!(asker.open(&reply).unwrap().as_slice(), b"hunter2-pqc");
+
+        // 2. Upgraded prompter + legacy asker (ignores sx-mlkem1024-1, answers with sx-aes-1):
+        // falls back seamlessly to sx-aes-1.
+        let mut prompter = Exchange::new_with_pq();
+        let mut legacy = Exchange::new();
+        let legacy_offer = format_section(PROTOCOL, &[("public", &legacy.public)]);
+        let prompter_offer = prompter.begin();
+        assert!(prompter_offer.contains("[sx-mlkem1024-1]") && prompter_offer.contains("[sx-aes-1]"));
+        // Simulate old asker reading only [sx-aes-1] from prompter_offer:
+        let aes_only = parse_section(&prompter_offer, PROTOCOL);
+        assert!(legacy.receive(&format_section(PROTOCOL, &[("public", &aes_only["public"])])));
+        assert!(prompter.receive(&legacy_offer));
+        assert!(!prompter.is_pq() && !legacy.is_pq());
+        let reply = prompter.send(Some(b"legacy-compat"));
+        assert_eq!(legacy.open(&reply).unwrap().as_slice(), b"legacy-compat");
+    }
 
     /// Both ends of the exchange, as the daemon and we would run it.
     #[test]

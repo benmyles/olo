@@ -706,7 +706,7 @@ impl Recorder {
             ca_der: cert.der().clone(),
             ca_pem: cert.pem(),
             issuer: Issuer::new(p, key),
-            crypto: Arc::new(rustls::crypto::aws_lc_rs::default_provider()),
+            crypto: Arc::new(olo_pqc::tls::provider_with_default_suite_order()),
             leaves: Mutex::new(HashMap::new()),
             sent: Mutex::new(Vec::new()),
             hellos: Mutex::new(Vec::new()),

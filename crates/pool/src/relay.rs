@@ -489,7 +489,7 @@ pub(crate) fn own_offer(alpn: &[&str], host: &str) -> Option<crate::hello::Offer
 /// offers with only its own roots (OpenSSL's), nor either of Claude
 /// Code's two (BoringSSL's, Bun's): docs/reports/token-pool-tls.md.
 fn tls_offer(alpn: &[&str]) -> Result<rustls::ClientConfig, SendError> {
-    let crypto = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+    let crypto = Arc::new(olo_pqc::tls::provider_with_default_suite_order());
     let mut config = rustls::ClientConfig::builder_with_provider(crypto)
         .with_safe_default_protocol_versions()
         .map_err(|e| SendError::Connect(e.to_string()))?

@@ -554,7 +554,7 @@ pub async fn send(b: &Built, up: &Upstreams) -> Result<Answer, SendError> {
     if !tls {
         return tokio::time::timeout(Duration::from_secs(60), http1(tcp, b)).await.map_err(|_| SendError::AfterSend(format!("{host}: no answer")))?.map_err(SendError::AfterSend);
     }
-    let crypto = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+    let crypto = Arc::new(olo_pqc::tls::provider());
     let mut config = rustls::ClientConfig::builder_with_provider(crypto)
         .with_safe_default_protocol_versions()
         .map_err(|e| SendError::BeforeSend(e.to_string()))?

@@ -6514,6 +6514,7 @@ dependencies = [
  "rand_core 0.10.1",
  "sha3",
  "shake",
+ "zeroize",
 ]
 
 [[package]]
@@ -6553,6 +6554,7 @@ dependencies = [
  "ctutils",
  "hybrid-array",
  "num-traits",
+ "zeroize",
 ]
 
 [[package]]
@@ -7242,6 +7244,7 @@ version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
  "olo-net",
+ "olo-pqc",
  "olo-protocol",
  "olo-xdg",
  "reqwest",
@@ -7383,6 +7386,7 @@ dependencies = [
  "olo-fastmail",
  "olo-google",
  "olo-net",
+ "olo-pqc",
  "olo-system",
  "olo-xdg",
  "roxmltree",
@@ -7468,6 +7472,7 @@ dependencies = [
  "olo-kit",
  "olo-kit-base",
  "olo-net",
+ "olo-pqc",
  "olo-protocol",
  "olo-sync",
  "olo-system",
@@ -7666,7 +7671,9 @@ dependencies = [
 name = "olo-doctor"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "flate2",
+ "getrandom 0.3.4",
  "libc",
  "liblzma",
  "memchr",
@@ -7677,6 +7684,7 @@ dependencies = [
  "olo-kit-base",
  "olo-kmod",
  "olo-net",
+ "olo-pqc",
  "olo-protocol",
  "olo-sync",
  "olo-system",
@@ -7686,10 +7694,12 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.11.1",
+ "ssh-key",
  "tar",
  "toml_edit",
  "tracing",
  "ureq",
+ "zeroize",
 ]
 
 [[package]]
@@ -7836,6 +7846,7 @@ dependencies = [
  "getrandom 0.3.4",
  "olo-keychain",
  "olo-net",
+ "olo-pqc",
  "olo-protocol",
  "olo-system",
  "olo-xdg",
@@ -8155,6 +8166,7 @@ dependencies = [
  "encoding_rs",
  "olo-fastmail",
  "olo-google",
+ "olo-pqc",
  "olo-system",
  "olo-xdg",
  "rustls",
@@ -8227,6 +8239,7 @@ dependencies = [
  "object",
  "olo-crash",
  "olo-kmod",
+ "olo-pqc",
  "rustls",
  "serde",
  "serde_json",
@@ -8461,6 +8474,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "olo-pqc"
+version = "0.1.0"
+dependencies = [
+ "aws-lc-rs",
+ "chacha20poly1305",
+ "getrandom 0.3.4",
+ "hkdf",
+ "ml-kem",
+ "rustls",
+ "sha2 0.11.1",
+ "webpki-roots",
+ "zeroize",
+]
+
+[[package]]
 name = "olo-preferences"
 version = "0.1.0"
 dependencies = [
@@ -8486,6 +8514,7 @@ dependencies = [
  "olo-mail",
  "olo-net",
  "olo-palm",
+ "olo-pqc",
  "olo-protocol",
  "olo-release",
  "olo-rex-client",
@@ -8588,6 +8617,7 @@ version = "0.1.0"
 dependencies = [
  "olo-crash",
  "olo-net",
+ "olo-pqc",
  "rustls",
  "serde",
  "serde_json",
@@ -8668,6 +8698,7 @@ dependencies = [
  "jiff",
  "libc",
  "olo-crash",
+ "olo-pqc",
  "olo-protocol",
  "olo-rex-link",
  "olo-rex-sync",
@@ -8707,18 +8738,17 @@ dependencies = [
  "memchr",
  "olo-agent-context",
  "olo-agent-screen",
+ "olo-pqc",
  "olo-release",
  "olo-rex-client",
  "olo-rex-sync",
  "olo-screen-codec",
  "quinn",
- "rcgen",
  "regex",
  "russh",
  "rustls",
  "serde",
  "serde_json",
- "sha2 0.11.1",
  "tokio",
  "tokio-tungstenite",
  "tungstenite",
@@ -8894,6 +8924,7 @@ dependencies = [
  "olo-crash",
  "olo-kit-base",
  "olo-login-key",
+ "olo-pqc",
  "olo-protocol",
  "olo-system",
  "olo-xdg",
@@ -8939,6 +8970,7 @@ dependencies = [
  "olo-kit",
  "olo-kit-base",
  "olo-net",
+ "olo-pqc",
  "olo-system",
  "olo-xdg",
  "rustls",
@@ -8958,6 +8990,7 @@ dependencies = [
  "olo-images",
  "olo-kit",
  "olo-net",
+ "olo-pqc",
  "olo-print",
  "olo-richtext",
  "olo-theme",
@@ -9092,6 +9125,7 @@ dependencies = [
  "olo-color",
  "olo-crash",
  "olo-kmod",
+ "olo-pqc",
  "olo-protocol",
  "olo-sync",
  "olo-xdg",
@@ -9146,6 +9180,7 @@ dependencies = [
  "olo-kit",
  "olo-kit-base",
  "olo-net",
+ "olo-pqc",
  "olo-protocol",
  "olo-sync",
  "olo-system",
@@ -9242,6 +9277,7 @@ dependencies = [
  "hyper-util",
  "libc",
  "olo-net",
+ "olo-pqc",
  "olo-protocol",
  "olo-sync",
  "olo-system",
@@ -9302,6 +9338,7 @@ dependencies = [
  "olo-kit",
  "olo-kit-base",
  "olo-net",
+ "olo-pqc",
  "olo-system",
  "olo-theme",
  "olo-xdg",
@@ -9406,6 +9443,7 @@ dependencies = [
  "olo-kit",
  "olo-kit-base",
  "olo-net",
+ "olo-pqc",
  "olo-protocol",
  "olo-theme",
  "olo-xdg",
@@ -11155,7 +11193,6 @@ dependencies = [
  "log",
  "percent-encoding",
  "pin-project-lite",
- "quinn",
  "rustls",
  "rustls-pki-types",
  "serde",
@@ -11634,7 +11671,6 @@ dependencies = [
  "aws-lc-rs",
  "log",
  "once_cell",
- "ring",
  "rustls-pki-types",
  "rustls-webpki",
  "subtle",
