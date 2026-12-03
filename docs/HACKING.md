@@ -18609,6 +18609,39 @@ read the kernel's messages) and fixes it with `Step::RestartBluetooth`
 (as root, asking for the password), and Preferences ▸ Bluetooth says so
 over its list, with Open Olo Doctor.
 
+**Contiguous DMA memory & unbound PCI Bluetooth recovery** (`memory.rs`,
+2026-12-03): on 2026-12-02 `btintel_pcie` (`0000:00:14.7`) timed out
+(`-62`), was unbound and reset by `olo-wifi-heal`, and its rebind failed
+with `-ENOMEM` (`-12`: `probe with driver btintel_pcie failed with error
+-12`), leaving the controller unbound with no `/sys/class/bluetooth/hci0`.
+`btintel_pcie` allocates multi-megabyte contiguous DMA buffers
+(`dmam_alloc_coherent`, order 10 = 4 MiB on 4 KiB pages) during probe.
+Over days of uptime with heavy builds, reclaimable slab (dentries/inodes)
+and page cache fragmented `/proc/buddyinfo` to 0 order-10 blocks across
+`Normal` and `DMA32` while 45 GiB remained available and ~170 order-9
+(2 MiB) blocks remained free — Linux's built-in `kcompactd` targets
+`HPAGE_PMD_ORDER` (2 MiB) and does not shrink slab, so `compact_memory`
+alone left order-10 at 0. Now `olo-wifi-heal` both **prevents** and
+**self-heals** this:
+- *Prevention (`memory::Compactor`, `memory::watch`):* wakes on memory
+  pressure (`/proc/pressure/memory` `POLLPRI`), before/after suspend
+  (`PrepareForSleep`), at startup, and on a 30-minute fallback. When free
+  contiguous 4 MiB blocks across `Normal` + `DMA32` (excluding ISA `DMA`)
+  drop below 4, it runs pure compaction (`compact_memory=1`, 30-min
+  cooldown), and only if 4 MiB blocks remain 0 reclaims unused slab
+  dentries/inodes (`drop_caches=2`, 2-hour cooldown) + compacts. It never
+  drops clean file page cache proactively.
+- *Self-healing (`memory::bind_with_reclaim`, `bluetooth::rebind_pci`):*
+  on `bind` returning `ENOMEM`, both `olo-wifi-heal` (Bluetooth & Wi-Fi)
+  and Olo Doctor's `Step::RestartBluetooth` retry through a progressive
+  ladder (`compact_memory=1` → `drop_caches=2` + compact → `sync` +
+  `drop_caches=3` + compact). `olo-wifi-heal` also watches `/dev/kmsg`
+  for `bt*` PCI `-12` probe failures and scans for unbound PCI Bluetooth
+  controllers (`class >> 8 == 0x0d11`) at startup and after wake; Olo
+  Doctor flags unbound PCI Bluetooth controllers (`bluetooth-unbound-*`)
+  with the same `Restart Bluetooth` fix and skips `unbind` when a device
+  is already unbound.
+
 
 The Broadcom chips in Apple machines (brcmfmac; BCM4388 here) can get
 stuck in their firmware: every join fails without associating

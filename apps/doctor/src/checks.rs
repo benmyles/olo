@@ -814,8 +814,9 @@ pub fn scan(roots: &Roots) -> Report {
     let rule_current = input_rule(roots, &mut r);
     autosuspend(roots, rule_current, &mut r);
     display_rule(roots, &mut r);
-    wifi(roots, &mut r);
-    bluetooth(roots, &mut r);
+    let pcis = pci_devices(&roots.fs);
+    wifi(roots, &pcis, &mut r);
+    bluetooth(roots, &pcis, &mut r);
     rtkit(roots, &mut r);
     let realtime_leave = realtime(roots, &mut r);
     voice_realtime(roots, &procs, realtime_leave, &mut r);
@@ -828,27 +829,26 @@ pub fn scan(roots: &Roots) -> Report {
     session_weight(roots, &mut r);
     session_groups(roots, &mut r);
     compositor_first(roots, &procs, &mut r);
-    let gpus = pci_devices(&roots.fs);
-    idle_gpu(roots, &gpus, &mut r);
-    gpu_stuck(roots, &gpus, &mut r);
-    nvidia_console(roots, &gpus, &mut r);
-    gpu_driver(roots, &gpus, &mut r);
-    graphics_swap(roots, &gpus, &mut r);
-    graphics_pages(roots, &gpus, &mut r);
+    idle_gpu(roots, &pcis, &mut r);
+    gpu_stuck(roots, &pcis, &mut r);
+    nvidia_console(roots, &pcis, &mut r);
+    gpu_driver(roots, &pcis, &mut r);
+    graphics_swap(roots, &pcis, &mut r);
+    graphics_pages(roots, &pcis, &mut r);
     memory_kept(roots, &procs, &mut r);
     open_files(roots, &procs, &mut r);
     inotify(roots, &procs, &mut r);
     language(roots, &procs, &mut r);
     swappiness(roots, &mut r);
-    swap_size(roots, &gpus, &mut r);
+    swap_size(roots, &pcis, &mut r);
     tcp_bbr3(roots, &mut r);
     ec_storm(roots, &mut r);
     ec_guard(roots, &mut r);
     kernel_settings(roots, &mut r);
-    intel_video(roots, &gpus, &mut r);
-    builtin_sound(roots, &gpus, &mut r);
+    intel_video(roots, &pcis, &mut r);
+    builtin_sound(roots, &pcis, &mut r);
     thunderbolt(roots, &mut r);
-    thunderbolt_usb2(roots, &gpus, &mut r);
+    thunderbolt_usb2(roots, &pcis, &mut r);
     login_keyring(roots, &mut r);
     secrets_store(roots, &procs, &mut r);
     presence_rule(roots, &mut r);
@@ -1877,33 +1877,56 @@ fn bluetooth_controllers(fs: &Path) -> Vec<String> {
     v
 }
 
-/// A Bluetooth controller that doesn't answer: nothing connects (AirPods
-/// sit at Connecting…, Ben, 2026-11-09) until its hardware starts again.
-/// The fix does what Olo's healer does by itself once it's installed.
-fn bluetooth(roots: &Roots, r: &mut Report) {
+/// A Bluetooth controller that doesn't answer (or a PCI Bluetooth controller
+/// left with no bound driver, e.g. after a reset hit `-ENOMEM`): nothing
+/// connects (AirPods sit at Connecting…, Ben, 2026-11-09; unbound after
+/// fragmented memory, 2026-12-02) until its hardware starts again. The fix
+/// does what Olo's healer does by itself once it's installed.
+fn bluetooth(roots: &Roots, pcis: &[Pci], r: &mut Report) {
+    let mut healer_active: Option<bool> = None;
+    let mut healer = || *healer_active.get_or_insert_with(|| (roots.units)("olo-wifi-heal.service").is_ok_and(|s| s.active));
     for hci in &roots.bluetooth_stuck {
         let base = roots.fs.join("sys/class/bluetooth").join(hci).join("device");
         let (Ok(device), Ok(driver)) = (std::fs::canonicalize(&base), std::fs::canonicalize(base.join("driver"))) else { continue };
         let name = driver.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
-        let healer = (roots.units)("olo-wifi-heal.service").is_ok_and(|s| s.active);
         r.findings.push(Finding {
             id: format!("bluetooth-stuck-{hci}"),
             severity: Severity::Problem,
             title: "Bluetooth's hardware isn't answering".into(),
             detail: format!(
                 "Its controller ({hci}, {name}) fails everything it's asked, so nothing connects: AirPods and other devices stay at Connecting…. Turning Bluetooth off and on doesn't reach it; starting its hardware again does (its driver lets go of it and takes it up again, the device reset where it can be). {}",
-                if healer { "Olo's healer does this by itself; this one it couldn't, or not yet." } else { "Olo's healer, once installed, does it by itself the moment it happens." }
+                if healer() { "Olo's healer does this by itself; this one it couldn't, or not yet." } else { "Olo's healer, once installed, does it by itself the moment it happens." }
             ),
             fix: Some(Fix { label: "Restart Bluetooth".into(), root: true, steps: vec![Step::RestartBluetooth { device, driver }] }),
         });
+    }
+    for pci in pcis.iter().filter(|p| p.bluetooth() && p.driver.is_none()) {
+        let driver_name = match pci.vendor {
+            0x8086 => Some("btintel_pcie"),
+            _ => None,
+        };
+        let driver = driver_name.map(|n| roots.fs.join("sys/bus/pci/drivers").join(n)).filter(|d| d.is_dir()).and_then(|d| std::fs::canonicalize(d).ok());
+        let device = std::fs::canonicalize(&pci.dir).ok();
+        let (fix, what) = match (device, driver, driver_name) {
+            (Some(device), Some(driver), Some(name)) => (
+                Some(Fix { label: "Restart Bluetooth".into(), root: true, steps: vec![Step::RestartBluetooth { device, driver }] }),
+                format!(
+                    "Its controller ({}, {name}) isn't attached to its driver, so Bluetooth is unavailable — commonly after a hardware reset couldn't allocate contiguous memory. Starting it again compacts memory if needed and attaches its driver. {}",
+                    pci.address,
+                    if healer() { "Olo's healer does this by itself; this one it couldn't, or not yet." } else { "Olo's healer, once installed, prevents this and recovers it automatically." }
+                ),
+            ),
+            _ => (None, format!("Its controller ({}) isn't attached to a driver, so Bluetooth is unavailable. Restarting the computer or loading its kernel driver brings it back.", pci.address)),
+        };
+        r.findings.push(Finding { id: format!("bluetooth-unbound-{}", pci.address), severity: Severity::Problem, title: "Bluetooth's hardware has no driver".into(), detail: what, fix });
     }
 }
 
 /// Olo's Wi-Fi and Bluetooth healer, on a machine with Bluetooth or a
 /// Wi-Fi chip whose firmware can stop joining.
-fn wifi(roots: &Roots, r: &mut Report) {
+fn wifi(roots: &Roots, pcis: &[Pci], r: &mut Report) {
     let chip = wifi_chips(&roots.fs).into_iter().find(|(_, d)| HEALED_DRIVERS.contains(&d.as_str()));
-    let bluetooth = !bluetooth_controllers(&roots.fs).is_empty();
+    let bluetooth = !bluetooth_controllers(&roots.fs).is_empty() || pcis.iter().any(Pci::bluetooth);
     if chip.is_none() && !bluetooth {
         return;
     }
@@ -3224,6 +3247,11 @@ struct Pci {
 impl Pci {
     fn display(&self) -> bool {
         self.class >> 16 == 0x03
+    }
+
+    /// PCI wireless controller, Bluetooth subclass (`0x0d11xx`, e.g. Intel CNVi PCIe Bluetooth).
+    fn bluetooth(&self) -> bool {
+        self.class >> 8 == 0x0d11
     }
 
     fn maker(&self) -> &'static str {
@@ -5419,6 +5447,36 @@ mod tests {
         assert_eq!(fix.steps, [Step::RestartBluetooth { device: device.canonicalize().unwrap(), driver: driver.canonicalize().unwrap() }]);
         // (Bluetooth here: the healer is for it too, Wi-Fi chip or not.)
         assert!(r.findings.iter().any(|f| f.id == "wifi-heal") || r.fine.iter().any(|f| f.title.starts_with("Olo's healer watches")), "{:?}", r.findings.iter().map(|f| &f.title).collect::<Vec<_>>());
+    }
+
+    /// A PCI Bluetooth controller left unbound (e.g. after `btintel_pcie`
+    /// probe failed `-ENOMEM`): Doctor flags it with a Restart Bluetooth fix
+    /// and still recognises that the machine has Bluetooth for the healer check.
+    #[test]
+    fn an_unbound_pci_bluetooth_controller_is_found_and_fixable() {
+        let (fs, roots) = machine("bluetooth-unbound");
+        // Remove the Broadcom Wi-Fi chip from the default fixture so only PCI Bluetooth remains.
+        let _ = std::fs::remove_dir_all(fs.join("sys/class/net"));
+        let device = fs.join("sys/devices/pci0000:00/0000:00:14.7");
+        let driver = fs.join("sys/bus/pci/drivers/btintel_pcie");
+        std::fs::create_dir_all(&device).unwrap();
+        std::fs::create_dir_all(&driver).unwrap();
+        std::fs::write(device.join("class"), "0x0d1100\n").unwrap();
+        std::fs::write(device.join("vendor"), "0x8086\n").unwrap();
+        std::fs::create_dir_all(fs.join("sys/bus/pci/devices")).unwrap();
+        std::os::unix::fs::symlink(&device, fs.join("sys/bus/pci/devices/0000:00:14.7")).unwrap();
+
+        let r = scan(&roots);
+        let f = r.findings.iter().find(|f| f.id == "bluetooth-unbound-0000:00:14.7").expect("unbound finding");
+        assert_eq!(f.title, "Bluetooth's hardware has no driver");
+        let fix = f.fix.as_ref().unwrap();
+        assert!(fix.root);
+        assert_eq!(fix.steps, [Step::RestartBluetooth { device: device.canonicalize().unwrap(), driver: driver.canonicalize().unwrap() }]);
+        assert!(r.findings.iter().any(|f| f.id == "wifi-heal") || r.fine.iter().any(|f| f.title.starts_with("Olo's healer watches")));
+
+        // Once bound, no longer flagged.
+        std::os::unix::fs::symlink(&driver, device.join("driver")).unwrap();
+        assert!(scan(&roots).findings.iter().all(|f| !f.id.starts_with("bluetooth-unbound")));
     }
 
     /// A machine in a folder: a keyd running from /usr/local, a mouse

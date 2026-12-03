@@ -21,17 +21,27 @@
 //! such device, or a time-out), a command timing out, its driver unable
 //! to reach it, a hardware error: three within
 //! three minutes, each failure counted once however many lines its driver
-//! writes of it. And, at
-//! start, BlueZ's adapter powered while its power state says off (or the
-//! other way round), as a dead controller looks to it, seen twice five
-//! seconds apart (not a change under way). The kernel's messages from
-//! before start count only if they're from the last ten minutes.
+//! writes of it; or a Bluetooth PCI driver probe failing with `-12`
+//! (`ENOMEM`, leaving the controller unbound: 2026-12-02, after memory
+//! fragmented to 0 contiguous 4 MiB blocks). And, at
+//! start (and after wake from sleep), BlueZ's adapter powered while its
+//! power state says off (or the other way round), as a dead controller
+//! looks to it, seen twice five seconds apart (not a change under way),
+//! plus any PCI Bluetooth controller left with no bound driver. The
+//! kernel's messages from before start count only if they're from the
+//! last ten minutes.
 
-use std::{collections::HashMap, io::Read as _, path::PathBuf, sync::mpsc, time::Duration};
+use std::{
+    collections::HashMap,
+    io::Read as _,
+    path::{Path, PathBuf},
+    sync::mpsc,
+    time::Duration,
+};
 
 use zbus::blocking::Connection;
 
-use crate::Ev;
+use crate::{Ev, memory};
 
 /// Failures within this window, this many, and it has stopped answering.
 /// (A minute once: a controller asked something every forty seconds
@@ -73,6 +83,78 @@ pub fn failure(message: &str) -> Option<(String, &'static str)> {
         return None;
     };
     Some((hci.to_owned(), how))
+}
+
+/// A Bluetooth PCI driver probe that failed with `-ENOMEM` (`-12`), e.g.:
+/// `btintel_pcie 0000:00:14.7: probe with driver btintel_pcie failed with error -12`.
+/// Returns `(pci_address, driver)`.
+pub fn probe_oom(message: &str) -> Option<(String, String)> {
+    let (head, rest) = message.split_once(": probe with driver ")?;
+    let (driver, addr) = head.split_once(' ')?;
+    let (probed_driver, err) = rest.split_once(" failed with error ")?;
+    if err.trim() != "-12" || driver != probed_driver {
+        return None;
+    }
+    if !driver.starts_with("bt") || !looks_like_pci_addr(addr) {
+        return None;
+    }
+    Some((addr.to_owned(), driver.to_owned()))
+}
+
+fn looks_like_pci_addr(s: &str) -> bool {
+    let bytes = s.as_bytes();
+    // Standard PCI BDF: DDDD:BB:DD.F (12 bytes), e.g. 0000:00:14.7.
+    bytes.len() == 12 && bytes[4] == b':' && bytes[7] == b':' && bytes[10] == b'.' && bytes.iter().enumerate().all(|(i, b)| matches!(i, 4 | 7 | 10) || b.is_ascii_hexdigit())
+}
+
+fn read_hex(path: &Path) -> Option<u32> {
+    let s = std::fs::read_to_string(path).ok()?;
+    u32::from_str_radix(s.trim().trim_start_matches("0x"), 16).ok()
+}
+
+/// Whether the PCI device at `device_dir` is a Bluetooth controller
+/// (PCI base class 0x0d Wireless Controller, subclass 0x11 Bluetooth).
+pub fn is_pci_bluetooth(device_dir: &Path) -> bool {
+    read_hex(&device_dir.join("class")).is_some_and(|c| (c >> 8) == 0x0d11)
+}
+
+/// Candidate loaded PCI driver for an unbound PCI Bluetooth device.
+pub fn pci_bluetooth_driver(sys_root: &Path, device_dir: &Path) -> Option<String> {
+    let vendor = read_hex(&device_dir.join("vendor"))?;
+    let name = match vendor {
+        0x8086 => "btintel_pcie",
+        _ => return None,
+    };
+    sys_root.join("bus/pci/drivers").join(name).is_dir().then(|| name.to_owned())
+}
+
+/// PCI Bluetooth controllers under `sys_root` that currently have no driver
+/// bound, paired with their loaded driver name (`(address, driver)`).
+pub fn unbound_pci_controllers_in(sys_root: &Path) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    for entry in std::fs::read_dir(sys_root.join("bus/pci/devices")).into_iter().flatten().flatten() {
+        let dir = entry.path();
+        if !is_pci_bluetooth(&dir) || dir.join("driver").exists() {
+            continue;
+        }
+        let Some(driver) = pci_bluetooth_driver(sys_root, &dir) else { continue };
+        out.push((entry.file_name().to_string_lossy().into_owned(), driver));
+    }
+    out.sort();
+    out
+}
+
+/// The `hci*` name exposed by a bound PCI Bluetooth device, if present yet.
+pub fn hci_of_pci(device_dir: &Path) -> Option<String> {
+    let mut names: Vec<String> = std::fs::read_dir(device_dir.join("bluetooth"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|n| n.starts_with("hci") && !n.contains(':'))
+        .collect();
+    names.sort();
+    names.into_iter().next()
 }
 
 /// One kmsg record's time (µs since boot) and message.
@@ -134,6 +216,13 @@ pub fn watch(tx: mpsc::Sender<Ev>) {
                 if at + RECENT_US < started {
                     continue;
                 }
+                if let Some((address, driver)) = probe_oom(message) {
+                    let dev = PathBuf::from("/sys/bus/pci/devices").join(&address);
+                    if is_pci_bluetooth(&dev) && tx.send(Ev::BluetoothUnbound { address, driver, why: format!("driver probe ran out of contiguous memory: \"{message}\"") }).is_err() {
+                        return;
+                    }
+                    continue;
+                }
                 let Some((hci, how)) = failure(message) else { continue };
                 if stopped(seen.entry(hci.clone()).or_default(), at) && tx.send(Ev::Bluetooth { hci, why: format!("{how}: \"{message}\"") }).is_err() {
                     return;
@@ -163,9 +252,14 @@ pub fn disagreeing(conn: &Connection) -> Vec<String> {
     out
 }
 
-/// After start: adapters that disagree now and still do five seconds on.
+/// After start: adapters that disagree now and still do five seconds on, plus
+/// any PCI Bluetooth controller left unbound (e.g. after a failed `-ENOMEM`
+/// reset or resume probe).
 pub fn check_at_start(conn: Connection, tx: mpsc::Sender<Ev>) {
     std::thread::spawn(move || {
+        for (address, driver) in unbound_pci_controllers_in(Path::new("/sys")) {
+            let _ = tx.send(Ev::BluetoothUnbound { address, driver, why: "PCI Bluetooth controller has no bound driver".into() });
+        }
         let first = disagreeing(&conn);
         if first.is_empty() {
             return;
@@ -173,6 +267,19 @@ pub fn check_at_start(conn: Connection, tx: mpsc::Sender<Ev>) {
         std::thread::sleep(Duration::from_secs(5));
         for hci in disagreeing(&conn).into_iter().filter(|h| first.contains(h)) {
             let _ = tx.send(Ev::Bluetooth { hci, why: "BlueZ has it powered and its power off (or the other way round): it doesn't answer".into() });
+        }
+    });
+}
+
+/// Check after `delay` for any PCI Bluetooth controller left unbound (used
+/// after wake from sleep).
+pub fn check_unbound_after(tx: mpsc::Sender<Ev>, delay: Duration) {
+    std::thread::spawn(move || {
+        if !delay.is_zero() {
+            std::thread::sleep(delay);
+        }
+        for (address, driver) in unbound_pci_controllers_in(Path::new("/sys")) {
+            let _ = tx.send(Ev::BluetoothUnbound { address, driver, why: "PCI Bluetooth controller was left unbound after wake".into() });
         }
     });
 }
@@ -189,20 +296,55 @@ pub fn driver_name(hci: &str) -> String {
     device_of(hci).ok().and_then(|(_, d)| d.file_name().map(|f| f.to_string_lossy().into_owned())).unwrap_or_default()
 }
 
-/// Reset controller `hci`: its driver unbound, the device reset if it can
-/// be (PCI's function reset), and bound again.
-pub fn reset(hci: &str) -> Result<(), String> {
-    let (device, driver) = device_of(hci)?;
+fn rebind_device(device: &Path, driver: &Path, unbind: bool) -> Result<memory::ReclaimLevel, String> {
     let id = device.file_name().ok_or("no device name")?.to_string_lossy().into_owned();
-    std::fs::write(driver.join("unbind"), &id).map_err(|e| format!("unbinding {id}: {e}"))?;
-    std::thread::sleep(Duration::from_millis(500));
+    if unbind && device.join("driver").exists() {
+        std::fs::write(driver.join("unbind"), &id).map_err(|e| format!("unbinding {id}: {e}"))?;
+        std::thread::sleep(Duration::from_millis(500));
+    }
     if device.join("reset").exists()
         && let Err(e) = std::fs::write(device.join("reset"), "1")
     {
         crate::log(format!("Bluetooth: {id}'s reset: {e} (bound again as it is)"));
     }
     std::thread::sleep(Duration::from_millis(500));
-    std::fs::write(driver.join("bind"), &id).map_err(|e| format!("binding {id}: {e}"))
+    memory::bind_with_reclaim(&driver.join("bind"), &id).map_err(|e| format!("binding {id}: {e}"))
+}
+
+/// Reset controller `hci`: its driver unbound, the device reset if it can
+/// be (PCI's function reset), and bound again (reclaiming contiguous memory if
+/// `bind` returns `ENOMEM`).
+pub fn reset(hci: &str) -> Result<memory::ReclaimLevel, String> {
+    let (device, driver) = device_of(hci)?;
+    rebind_device(&device, &driver, true)
+}
+
+/// Bind an unbound PCI Bluetooth controller (`address`, e.g. `0000:00:14.7`)
+/// to `driver_name` (`btintel_pcie`), reclaiming contiguous memory on `ENOMEM`.
+/// Returns `Ok(None)` if the device is already bound when checked.
+pub fn rebind_pci(address: &str, driver_name: &str) -> Result<Option<(Option<String>, memory::ReclaimLevel)>, String> {
+    let device = PathBuf::from("/sys/bus/pci/devices").join(address);
+    if !device.exists() {
+        return Err(format!("PCI device {address} not found"));
+    }
+    if device.join("driver").exists() {
+        return Ok(None);
+    }
+    let driver = PathBuf::from("/sys/bus/pci/drivers").join(driver_name);
+    if !driver.is_dir() {
+        return Err(format!("PCI driver {driver_name} not loaded"));
+    }
+    let level = rebind_device(&device, &driver, false)?;
+    // Give the kernel a short moment to register the hci* device under sysfs.
+    let mut hci = hci_of_pci(&device);
+    for _ in 0..20 {
+        if hci.is_some() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+        hci = hci_of_pci(&device);
+    }
+    Ok(Some((hci, level)))
 }
 
 /// Whether BlueZ has controller `hci` powered and on (after a reset).
@@ -259,5 +401,34 @@ mod tests {
         for at in [0, 200, 400, 600] {
             assert!(!stopped(&mut times, s(at)), "at {at} s");
         }
+    }
+
+    /// Failed Bluetooth PCI driver probe (`-ENOMEM`, 2026-12-02) is recognized
+    /// while other errors and non-Bluetooth PCI drivers are ignored.
+    #[test]
+    fn pci_probe_oom_and_unbound_bluetooth_detected() {
+        assert_eq!(probe_oom("btintel_pcie 0000:00:14.7: probe with driver btintel_pcie failed with error -12"), Some(("0000:00:14.7".into(), "btintel_pcie".into())));
+        assert_eq!(probe_oom("btintel_pcie 0000:00:14.7: probe with driver btintel_pcie failed with error -19"), None);
+        assert_eq!(probe_oom("iwlwifi 0000:00:14.3: probe with driver iwlwifi failed with error -12"), None);
+
+        let root = PathBuf::from(format!("/var/tmp/olo-wifi-heal-bt-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let drv = root.join("bus/pci/drivers/btintel_pcie");
+        std::fs::create_dir_all(&drv).unwrap();
+        // Unbound Intel PCI Bluetooth controller -> detected.
+        let bt = root.join("bus/pci/devices/0000:00:14.7");
+        std::fs::create_dir_all(&bt).unwrap();
+        std::fs::write(bt.join("class"), "0x0d1100\n").unwrap();
+        std::fs::write(bt.join("vendor"), "0x8086\n").unwrap();
+        // Unbound Wi-Fi controller -> ignored.
+        let wifi = root.join("bus/pci/devices/0000:00:14.3");
+        std::fs::create_dir_all(&wifi).unwrap();
+        std::fs::write(wifi.join("class"), "0x028000\n").unwrap();
+        std::fs::write(wifi.join("vendor"), "0x8086\n").unwrap();
+        assert_eq!(unbound_pci_controllers_in(&root), vec![("0000:00:14.7".into(), "btintel_pcie".into())]);
+        // Once bound, no longer reported as unbound.
+        std::os::unix::fs::symlink(&drv, bt.join("driver")).unwrap();
+        assert!(unbound_pci_controllers_in(&root).is_empty());
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

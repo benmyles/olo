@@ -5766,7 +5766,19 @@ above is of the days before). What met:
   healer saw nothing until it was taught (`apps/wifi-heal/src/
   bluetooth.rs`). After each reset BlueZ also logs "RFCOMM server failed
   for Hands-Free unit: rfcomm_bind: Address already in use": PipeWire's
-  profile, not Olo's.
+  profile, not Olo's. On 2026-12-02 a reset left `0000:00:14.7` unbound
+  because `btintel_pcie` probe failed with `-12` (`ENOMEM`): its
+  `dmam_alloc_coherent` needs order-10 (4 MiB) contiguous blocks in
+  `Normal`/`DMA32`, and over days of builds slab dentries/inodes pinned
+  every 4 MiB pageblock even with 45 GiB available and ~170 order-9
+  (2 MiB) blocks free (ISA `DMA` still reported 2 order-10 blocks, which
+  is NOT usable for 64-bit PCIe DMA, and `compact_memory` alone couldn't
+  migrate slab pages). `olo-wifi-heal` (`apps/wifi-heal/src/memory.rs`)
+  now compacts proactively when `Normal`+`DMA32` 4 MiB blocks dip below
+  4 (reclaiming slab `drop_caches=2` only if pure compaction leaves 0),
+  retries `ENOMEM` binds through a progressive reclaim ladder, and
+  rebinds orphaned PCI Bluetooth controllers (`class >> 8 == 0x0d11`);
+  Olo Doctor detects unbound PCI Bluetooth devices too.
 
 **A kit window drops committed text unless something in it asks for it** (2026-12-01):
 - `impl TextInput for V` does nothing by itself: the element with the

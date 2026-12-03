@@ -40,6 +40,7 @@ use std::{
 };
 
 mod bluetooth;
+mod memory;
 
 use serde::{Deserialize, Serialize};
 use zbus::blocking::Connection;
@@ -51,6 +52,8 @@ const NM_DEVICE: &str = "org.freedesktop.NetworkManager.Device";
 const NM_ACTIVE: &str = "org.freedesktop.NetworkManager.Connection.Active";
 const WPA: &str = "fi.w1.wpa_supplicant1";
 const WPA_IFACE: &str = "fi.w1.wpa_supplicant1.Interface";
+const LOGIN1: &str = "org.freedesktop.login1";
+const LOGIN1_MANAGER: &str = "org.freedesktop.login1.Manager";
 const PROPS: &str = "org.freedesktop.DBus.Properties";
 
 /// Drivers whose firmware a reset brings back.
@@ -83,8 +86,13 @@ pub struct Heal {
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Report {
     pub heals: Vec<Heal>,
+    /// Proactive high-order memory compactions performed since the report began.
+    pub compactions: u64,
+    /// Seconds since the epoch of the latest proactive compaction.
+    pub last_compaction: Option<u64>,
 }
 
 enum Ev {
@@ -96,8 +104,14 @@ enum Ev {
     ScanDeadline { interface: String, scan: u64 },
     /// A Bluetooth controller stopped answering (`bluetooth`), and why.
     Bluetooth { hci: String, why: String },
-    /// A while after controller `hci` was reset (its heal's entry): back?
-    BluetoothBack { hci: String, entry: usize },
+    /// A PCI Bluetooth controller has no bound driver (e.g. probe failed `-ENOMEM`).
+    BluetoothUnbound { address: String, driver: String, why: String },
+    /// A while after controller `hci` was reset (its heal timestamp): back?
+    BluetoothBack { hci: String, at: u64 },
+    /// Check contiguous high-order memory and proactively compact if fragmented.
+    MemoryCheck { why: &'static str },
+    /// `systemd-logind` sleep/wake transition (`sleeping == true` before suspend).
+    PrepareForSleep { sleeping: bool },
 }
 
 /// What is followed of each Wi-Fi interface.
@@ -127,6 +141,8 @@ struct Healer {
     resets: Vec<Instant>,
     /// Bluetooth controllers' resets, limited as Wi-Fi's are, apart.
     bt_resets: Vec<Instant>,
+    /// Proactive high-order memory compaction guard.
+    compactor: memory::Compactor,
     report: Report,
     /// Connections a reset didn't help (their joins fail on their own:
     /// the password), until they join.
@@ -156,14 +172,22 @@ fn driver_of(name: &str) -> String {
 }
 
 /// Unbind and bind interface `name`'s device from its driver (the
-/// firmware loads again).
+/// firmware loads again), reclaiming contiguous memory if `bind` hits `ENOMEM`.
 fn reset_device(name: &str) -> Result<(), String> {
     let device = std::fs::canonicalize(format!("/sys/class/net/{name}/device")).map_err(|e| format!("its device: {e}"))?;
     let driver = std::fs::canonicalize(device.join("driver")).map_err(|e| format!("its driver: {e}"))?;
     let id = device.file_name().ok_or("no device name")?.to_string_lossy().into_owned();
     std::fs::write(driver.join("unbind"), &id).map_err(|e| format!("unbinding {id}: {e}"))?;
     std::thread::sleep(Duration::from_secs(2));
-    std::fs::write(driver.join("bind"), &id).map_err(|e| format!("binding {id}: {e}"))
+    match memory::bind_with_reclaim(&driver.join("bind"), &id) {
+        Ok(level) => {
+            if level != memory::ReclaimLevel::None {
+                log(format!("{name}: bound {id} {}", level.describe()));
+            }
+            Ok(())
+        }
+        Err(e) => Err(format!("binding {id}: {e}")),
+    }
 }
 
 fn write_report(report: &Report) {
@@ -178,10 +202,38 @@ fn write_report(report: &Report) {
 }
 
 impl Healer {
+    fn push_heal(&mut self, heal: Heal) {
+        self.report.heals.push(heal);
+        let excess = self.report.heals.len().saturating_sub(20);
+        if excess > 0 {
+            self.report.heals.drain(..excess);
+            for i in self.ifaces.values_mut() {
+                if let Some((_, _, at)) = &mut i.rejoin {
+                    *at = at.saturating_sub(excess);
+                }
+            }
+            if let Some((_, at, _)) = &mut self.retrying {
+                *at = at.saturating_sub(excess);
+            }
+        }
+        write_report(&self.report);
+    }
+
+    /// Check high-order memory fragmentation and proactively compact if needed.
+    fn check_memory(&mut self, why: &str) {
+        if let Some(run) = self.compactor.check_and_compact() {
+            log(format!("memory ({why}): recovered contiguous memory {} (4 MiB blocks: {} -> {})", run.level.describe(), run.before, run.after));
+            self.report.compactions += 1;
+            self.report.last_compaction = Some(now());
+            write_report(&self.report);
+        }
+    }
+
     /// Controller `hci` stopped answering: reset it (within the limits),
     /// say so, and look a while after whether it's back.
     fn heal_bluetooth(&mut self, hci: String, why: String) {
-        let mut heal = Heal { at: now(), interface: hci.clone(), driver: bluetooth::driver_name(&hci), why: why.clone(), rejoined: None, error: None };
+        let at = now();
+        let mut heal = Heal { at, interface: hci.clone(), driver: bluetooth::driver_name(&hci), why: why.clone(), rejoined: None, error: None };
         self.bt_resets.retain(|t| t.elapsed() < Duration::from_secs(3600));
         if self.bt_resets.last().is_some_and(|t| t.elapsed() < MIN_GAP) {
             heal.error = Some("not reset: one was moments ago".into());
@@ -190,22 +242,75 @@ impl Healer {
         } else {
             log(format!("Bluetooth: {hci} ({}) doesn't answer ({why}): resetting it", heal.driver));
             self.bt_resets.push(Instant::now());
-            if let Err(e) = bluetooth::reset(&hci) {
-                heal.error = Some(format!("the reset failed: {e}"));
+            match bluetooth::reset(&hci) {
+                Ok(level) => {
+                    if level != memory::ReclaimLevel::None {
+                        log(format!("Bluetooth: {hci} ({}) bound again {}", heal.driver, level.describe()));
+                    }
+                }
+                Err(e) => heal.error = Some(format!("the reset failed: {e}")),
             }
         }
         if let Some(e) = &heal.error {
             log(format!("Bluetooth: {hci}: {e}"));
         }
         let held = heal.error.is_some();
-        self.report.heals.push(heal);
-        let entry = self.report.heals.len() - 1;
-        write_report(&self.report);
+        self.push_heal(heal);
         if !held {
             let tx = self.tx.clone();
             std::thread::spawn(move || {
                 std::thread::sleep(Duration::from_secs(15));
-                let _ = tx.send(Ev::BluetoothBack { hci, entry });
+                let _ = tx.send(Ev::BluetoothBack { hci, at });
+            });
+        }
+    }
+
+    /// PCI Bluetooth controller `address` has no bound driver (e.g. probe failed
+    /// with `-ENOMEM`): bind it again, reclaiming contiguous memory if needed.
+    fn heal_unbound_bluetooth(&mut self, address: String, driver: String, why: String) {
+        // Ignore stale kmsg `-12` events if the device is already bound again
+        // (e.g. from an earlier attempt inside `bind_with_reclaim`).
+        if Path::new("/sys/bus/pci/devices").join(&address).join("driver").exists() {
+            return;
+        }
+        let at = now();
+        self.bt_resets.retain(|t| t.elapsed() < Duration::from_secs(3600));
+        let mut heal = Heal { at, interface: "hci0".into(), driver: driver.clone(), why: why.clone(), rejoined: None, error: None };
+        if self.bt_resets.last().is_some_and(|t| t.elapsed() < MIN_GAP) {
+            heal.error = Some("not reset: one was moments ago".into());
+        } else if self.bt_resets.len() >= PER_HOUR {
+            heal.error = Some(format!("not reset: {PER_HOUR} resets in the last hour already"));
+        } else {
+            log(format!("Bluetooth: {address} ({driver}) is unbound ({why}): binding it"));
+            self.bt_resets.push(Instant::now());
+            match bluetooth::rebind_pci(&address, &driver) {
+                Ok(None) => {
+                    self.bt_resets.pop();
+                    return;
+                }
+                Ok(Some((hci, level))) => {
+                    let iface = hci.unwrap_or_else(|| "hci0".into());
+                    heal.interface = iface.clone();
+                    if level != memory::ReclaimLevel::None {
+                        log(format!("Bluetooth: {address} ({driver}) bound as {iface} {}", level.describe()));
+                    } else {
+                        log(format!("Bluetooth: {address} ({driver}) bound as {iface}"));
+                    }
+                }
+                Err(e) => heal.error = Some(format!("the reset failed: {e}")),
+            }
+        }
+        if let Some(e) = &heal.error {
+            log(format!("Bluetooth: {address}: {e}"));
+        }
+        let held = heal.error.is_some();
+        let hci = heal.interface.clone();
+        self.push_heal(heal);
+        if !held {
+            let tx = self.tx.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_secs(15));
+                let _ = tx.send(Ev::BluetoothBack { hci, at });
             });
         }
     }
@@ -238,7 +343,10 @@ impl Healer {
                 Ev::Wpa { path, state, scanning } => log(format!("(wpa {path}: state {state:?} scanning {scanning:?})")),
                 Ev::ScanDeadline { interface, scan } => log(format!("(scan deadline {interface} #{scan})")),
                 Ev::Bluetooth { hci, why } => log(format!("(bluetooth {hci}: {why})")),
-                Ev::BluetoothBack { hci, entry } => log(format!("(bluetooth {hci} back? #{entry})")),
+                Ev::BluetoothUnbound { address, driver, why } => log(format!("(bluetooth unbound {address} {driver}: {why})")),
+                Ev::BluetoothBack { hci, at } => log(format!("(bluetooth {hci} back? @{at})")),
+                Ev::MemoryCheck { why } => log(format!("(memory check: {why})")),
+                Ev::PrepareForSleep { sleeping } => log(format!("(prepare for sleep: {sleeping})")),
             }
         }
         match ev {
@@ -323,9 +431,10 @@ impl Healer {
                 }
             }
             Ev::Bluetooth { hci, why } => self.heal_bluetooth(hci, why),
-            Ev::BluetoothBack { hci, entry } => {
+            Ev::BluetoothUnbound { address, driver, why } => self.heal_unbound_bluetooth(address, driver, why),
+            Ev::BluetoothBack { hci, at } => {
                 let back = bluetooth::answering(&self.conn, &hci);
-                if let Some(h) = self.report.heals.get_mut(entry) {
+                if let Some(h) = self.report.heals.iter_mut().rev().find(|h| h.at == at && h.interface == hci) {
                     if back {
                         h.rejoined = Some("Bluetooth is on again".into());
                     } else if h.error.is_none() {
@@ -334,6 +443,15 @@ impl Healer {
                 }
                 log(format!("Bluetooth: {hci} {}", if back { "answers again" } else { "still doesn't answer after its reset" }));
                 write_report(&self.report);
+            }
+            Ev::MemoryCheck { why } => self.check_memory(why),
+            Ev::PrepareForSleep { sleeping } => {
+                if sleeping {
+                    self.check_memory("before sleep");
+                } else {
+                    self.check_memory("after wake");
+                    bluetooth::check_unbound_after(self.tx.clone(), Duration::from_secs(2));
+                }
             }
             Ev::ScanDeadline { interface, scan } => {
                 let i = self.iface(&interface);
@@ -415,11 +533,12 @@ impl Healer {
     }
 }
 
-/// Hear NetworkManager's and wpa_supplicant's signals, onto `tx`.
+/// Hear NetworkManager's, wpa_supplicant's, and logind's signals, onto `tx`.
 fn listen(conn: &Connection, tx: mpsc::Sender<Ev>) -> zbus::Result<()> {
     let rules = [
         format!("type='signal',sender='{NM}',interface='{NM_DEVICE}',member='StateChanged'"),
         format!("type='signal',sender='{WPA}',interface='{PROPS}',member='PropertiesChanged',arg0='{WPA_IFACE}'"),
+        format!("type='signal',sender='{LOGIN1}',interface='{LOGIN1_MANAGER}',member='PrepareForSleep'"),
     ];
     for rule in &rules {
         conn.call_method(Some("org.freedesktop.DBus"), "/org/freedesktop/DBus", Some("org.freedesktop.DBus"), "AddMatch", &(rule.as_str(),))?;
@@ -441,6 +560,7 @@ fn listen(conn: &Connection, tx: mpsc::Sender<Ev>) -> zbus::Result<()> {
                 let scanning = changed.get("Scanning").and_then(|v| bool::try_from(v).ok());
                 (state.is_some() || scanning.is_some()).then_some(Ev::Wpa { path, state, scanning })
             }),
+            "PrepareForSleep" => msg.body().deserialize::<bool>().ok().map(|sleeping| Ev::PrepareForSleep { sleeping }),
             _ => None,
         };
         if let Some(ev) = ev
@@ -485,11 +605,25 @@ fn main() {
             std::process::exit(1);
         })
         .expect("spawn");
-    // Bluetooth: the kernel's messages, and BlueZ's adapters as they are.
+    // Bluetooth: the kernel's messages, BlueZ's adapters, and unbound PCI devices.
     bluetooth::watch(tx.clone());
     bluetooth::check_at_start(conn.clone(), tx.clone());
-    let mut healer = Healer { conn, tx, ifaces: HashMap::new(), names: HashMap::new(), resets: Vec::new(), bt_resets: Vec::new(), report, not_the_chip: Vec::new(), retrying: None };
-    log(format!("watching Wi-Fi (resets {} when a join or scan sticks) and Bluetooth (resets a controller that stops answering)", DRIVERS.join(", ")));
+    // Memory: proactive high-order compaction via PSI + 30-min fallback so PCIe
+    // drivers don't hit -ENOMEM on probe/reset.
+    memory::watch(tx.clone());
+    let mut healer = Healer {
+        conn,
+        tx,
+        ifaces: HashMap::new(),
+        names: HashMap::new(),
+        resets: Vec::new(),
+        bt_resets: Vec::new(),
+        compactor: memory::Compactor::default(),
+        report,
+        not_the_chip: Vec::new(),
+        retrying: None,
+    };
+    log(format!("watching Wi-Fi (resets {} when a join or scan sticks), Bluetooth (resets a stuck or unbound controller), and contiguous memory", DRIVERS.join(", ")));
     for ev in rx {
         healer.handle(ev);
     }
@@ -501,9 +635,17 @@ mod tests {
 
     #[test]
     fn heals_read_back() {
-        let r = Report { heals: vec![Heal { at: 1, interface: "wld0".into(), driver: "brcmfmac".into(), why: "x".into(), rejoined: Some("Home Wi-Fi".into()), error: None }] };
+        let r = Report {
+            heals: vec![Heal { at: 1, interface: "wld0".into(), driver: "brcmfmac".into(), why: "x".into(), rejoined: Some("Home Wi-Fi".into()), error: None }],
+            compactions: 2,
+            last_compaction: Some(99),
+        };
         let back: Report = serde_json::from_str(&serde_json::to_string(&r).unwrap()).unwrap();
         assert_eq!(back.heals, r.heals);
+        assert_eq!((back.compactions, back.last_compaction), (2, Some(99)));
+        // Older reports without compaction fields still read cleanly.
+        let old: Report = serde_json::from_str(r#"{"heals":[]}"#).unwrap();
+        assert_eq!((old.compactions, old.last_compaction), (0, None));
     }
 
     #[test]

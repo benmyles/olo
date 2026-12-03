@@ -60,6 +60,7 @@ struct Heal {
     /// What was reset: a network interface, or a Bluetooth controller
     /// ("hci0").
     interface: String,
+    driver: String,
     why: String,
     rejoined: Option<String>,
     error: Option<String>,
@@ -218,7 +219,7 @@ fn tell_heals(notes: &Notifier) {
     let mut told = read_told();
     let since = told.heals;
     for h in report.heals.iter().filter(|h| h.at > since) {
-        let bluetooth = h.interface.starts_with("hci");
+        let bluetooth = h.interface.starts_with("hci") || h.driver.starts_with("bt");
         let note = match (&h.rejoined, &h.error) {
             (Some(_), _) if bluetooth => Note::new("Olo fixed Bluetooth").body(format!("Bluetooth’s hardware had stopped answering ({}). Olo started it again: devices connect again.", h.why)),
             (Some(network), _) => Note::new("Olo fixed the Wi-Fi").body(format!("The Wi-Fi chip had stopped joining networks ({}). Olo started it again and joined {network}.", h.why)),

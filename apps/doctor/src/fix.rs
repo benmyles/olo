@@ -1002,18 +1002,80 @@ fn copy_tree(from: &Path, to: &Path, mode: u32) -> std::io::Result<()> {
 
 /// A few names, and how many more ("kernel, linux-firmware and 4 more").
 /// As Olo's healer does it (apps/wifi-heal/src/bluetooth.rs, `reset`):
-/// unbound, reset where it can be, bound again; BlueZ takes it up.
+/// unbound (if currently bound), reset where it can be, bound again —
+/// compacting/reclaiming contiguous memory on `ENOMEM`; BlueZ takes it up.
 fn restart_bluetooth(device: &Path, driver: &Path) -> Result<(), String> {
+    restart_bluetooth_in(
+        device,
+        driver,
+        Path::new("/proc"),
+        std::time::Duration::from_millis(500),
+        || {
+            // SAFETY: sync() flushes dirty pages before emergency cache drop.
+            unsafe { libc::sync() };
+        },
+        |bind_path, id| std::fs::write(bind_path, id),
+    )
+}
+
+fn restart_bluetooth_in<S, B>(device: &Path, driver: &Path, proc_root: &Path, pause: std::time::Duration, mut sync_fn: S, mut try_bind: B) -> Result<(), String>
+where
+    S: FnMut(),
+    B: FnMut(&Path, &str) -> std::io::Result<()>,
+{
     let id = device.file_name().ok_or("no device name")?.to_string_lossy().into_owned();
-    std::fs::write(driver.join("unbind"), &id).map_err(|e| format!("letting go of {id}: {e}"))?;
-    std::thread::sleep(std::time::Duration::from_millis(500));
+    if device.join("driver").exists() {
+        std::fs::write(driver.join("unbind"), &id).map_err(|e| format!("letting go of {id}: {e}"))?;
+        if !pause.is_zero() {
+            std::thread::sleep(pause);
+        }
+    }
     if device.join("reset").exists()
         && let Err(e) = std::fs::write(device.join("reset"), "1")
     {
         tracing::info!("doctor: {id}'s reset: {e} (taken up again as it is)");
     }
-    std::thread::sleep(std::time::Duration::from_millis(500));
-    std::fs::write(driver.join("bind"), &id).map_err(|e| format!("taking up {id} again: {e}"))
+    if !pause.is_zero() {
+        std::thread::sleep(pause);
+    }
+    let bind_path = driver.join("bind");
+    let is_oom = |e: &std::io::Error| e.raw_os_error() == Some(libc::ENOMEM) || e.kind() == std::io::ErrorKind::OutOfMemory;
+    let write_vm = |name: &str, val: &str| {
+        let _ = std::fs::write(proc_root.join("sys/vm").join(name), val);
+    };
+    match try_bind(&bind_path, &id) {
+        Ok(()) => return Ok(()),
+        Err(e) if !is_oom(&e) => return Err(format!("taking up {id} again: {e}")),
+        Err(_) => {}
+    }
+    // Step 1: pure compaction (zero cache evicted).
+    write_vm("compact_memory", "1\n");
+    match try_bind(&bind_path, &id) {
+        Ok(()) => {
+            tracing::info!("doctor: bound {id} after compacting memory");
+            return Ok(());
+        }
+        Err(e) if !is_oom(&e) => return Err(format!("taking up {id} again: {e}")),
+        Err(_) => {}
+    }
+    // Step 2: reclaim unused slab objects (dentries/inodes) + compact.
+    write_vm("drop_caches", "2\n");
+    write_vm("compact_memory", "1\n");
+    match try_bind(&bind_path, &id) {
+        Ok(()) => {
+            tracing::info!("doctor: bound {id} after reclaiming slab caches and compacting memory");
+            return Ok(());
+        }
+        Err(e) if !is_oom(&e) => return Err(format!("taking up {id} again: {e}")),
+        Err(_) => {}
+    }
+    // Step 3: emergency last resort — flush dirty pages, drop clean caches & slab, compact.
+    sync_fn();
+    write_vm("drop_caches", "3\n");
+    write_vm("compact_memory", "1\n");
+    try_bind(&bind_path, &id).map_err(|e| format!("taking up {id} again: {e}"))?;
+    tracing::info!("doctor: bound {id} after dropping clean caches and compacting memory");
+    Ok(())
 }
 
 /// What a request to start a graphics card again in place is answered
@@ -1896,6 +1958,44 @@ mod tests {
         // No such pid (the largest allowed is far below), and a signal
         // 0 never changes anything.
         assert!(Step::Signal { pid: i32::MAX, signal: 0 }.run().is_ok());
+    }
+
+    /// `restart_bluetooth` skips `unbind` when a controller was already left
+    /// unbound, runs PCI reset, and progressively compacts/reclaims memory when
+    /// `bind` fails with `ENOMEM`.
+    #[test]
+    fn restart_bluetooth_recovers_unbound_controller_and_oom_bind() {
+        let dir = PathBuf::from(format!("/var/tmp/olo-doctor-bt-fix-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let device = dir.join("sys/devices/pci0000:00/0000:00:14.7");
+        let driver = dir.join("sys/bus/pci/drivers/btintel_pcie");
+        let proc = dir.join("proc");
+        std::fs::create_dir_all(&device).unwrap();
+        std::fs::create_dir_all(&driver).unwrap();
+        std::fs::create_dir_all(proc.join("sys/vm")).unwrap();
+        std::fs::write(device.join("reset"), "").unwrap();
+
+        let mut synced = false;
+        let mut attempts = 0usize;
+        restart_bluetooth_in(
+            &device,
+            &driver,
+            &proc,
+            std::time::Duration::ZERO,
+            || synced = true,
+            |bind_path, id| {
+                attempts += 1;
+                if attempts < 4 { Err(std::io::Error::from_raw_os_error(libc::ENOMEM)) } else { std::fs::write(bind_path, id) }
+            },
+        )
+        .unwrap();
+        assert!(!driver.join("unbind").exists(), "already-unbound device must not write unbind");
+        assert_eq!(std::fs::read_to_string(device.join("reset")).unwrap(), "1");
+        assert_eq!(std::fs::read_to_string(driver.join("bind")).unwrap(), "0000:00:14.7");
+        assert!(synced);
+        assert_eq!(std::fs::read_to_string(proc.join("sys/vm/drop_caches")).unwrap(), "3\n");
+        assert_eq!(std::fs::read_to_string(proc.join("sys/vm/compact_memory")).unwrap(), "1\n");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
 
