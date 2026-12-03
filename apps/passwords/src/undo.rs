@@ -1,16 +1,33 @@
 //! Edit ▸ Undo and Redo in Passwords (`olo_kit::undo`, as every app's): an
 //! item changed goes back to as it was, a new one goes, a deleted one is
-//! made again (a new item, the same in every field). Each is a save, a
-//! creation or a deletion like any other, so syncing with 1Password takes
-//! it as one. An item with attached files can't be made again (its files
-//! went with it): its Delete still asks, and says so. Not the Archive
-//! (nothing takes an item out of it yet).
+//! made again (a new item, the same in every field), and moves, archives,
+//! unarchives and merges unwind in one step. Each is a normal store change,
+//! so syncing with 1Password takes it as one. An item with attached files
+//! can't be made again (its files went with it): its Delete still asks, and
+//! says so.
 //!
 //! The steps hold items, secrets and all: they go when Passwords locks.
 
-use onepassword::{Item, ItemCreateParams};
+use onepassword::{Item, ItemCreateParams, ItemState};
 
 use crate::store::{Job, Tag};
+
+/// One atomic sub-step of a multi-item or state-changing Undo/Redo operation.
+#[derive(Debug, Clone)]
+pub enum Step {
+    /// Restore item `current_id` to `target` (including its vault and state).
+    RestoreItem { current_id: String, target: Box<Item>, state: ItemState },
+    /// Move active item `id` into the Archive.
+    Archive(String),
+    /// Restore archived item `id` to Active.
+    Unarchive(String),
+    /// Move item `id` to `to_vault` with state `state`.
+    Move { id: String, to_vault: String, state: ItemState },
+    /// Recreate a deleted item in `state`.
+    Recreate { item: Box<Item>, state: ItemState },
+    /// Delete item `id`.
+    Delete(String),
+}
 
 /// What a step did.
 #[derive(Debug, Clone)]
@@ -21,6 +38,8 @@ pub enum Change {
     Created(Box<Item>),
     /// Deleted, as it was.
     Deleted(Box<Item>),
+    /// One or more inverse steps to apply atomically in one save (move, archive, unarchive, batch delete, merge).
+    Batch(Vec<Step>),
 }
 
 impl Change {
@@ -37,6 +56,7 @@ impl Change {
             Change::Edited { before, after } => Job::Put(before, tag(Some(after))),
             Change::Created(item) => Job::Delete { vault: item.vault_id.clone(), item: item.id.clone(), tag: tag(None) },
             Change::Deleted(item) => Job::Create(Box::new(params_of(&item)), tag(None)),
+            Change::Batch(steps) => Job::ApplySteps { steps, tag: tag(None) },
         }
     }
 }

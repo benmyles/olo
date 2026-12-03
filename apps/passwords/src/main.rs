@@ -20,6 +20,8 @@ mod cli_write;
 mod edit;
 mod generator;
 mod lock;
+mod merge;
+mod merge_dialog;
 mod passkey;
 mod qr;
 mod sshkey;
@@ -161,6 +163,7 @@ pub enum Conn {
 /// What to do once changes are discarded.
 enum Then {
     Select(Option<String>),
+    SelectMany(Vec<String>, Option<String>),
     Source(Source),
     /// Back (-1) or Forward (1).
     Go(isize),
@@ -308,6 +311,7 @@ enum ChangeKind {
     Change,
     Delete,
     Archive,
+    Unarchive,
     Move,
 }
 
@@ -340,6 +344,7 @@ impl AskedChange {
             ChangeKind::Change => olo_kit::tr!("Allow {} to change “{}” in {}?", who, title, self.vault),
             ChangeKind::Delete => olo_kit::tr!("Allow {} to delete “{}” from {}?", who, title, self.vault),
             ChangeKind::Archive => olo_kit::tr!("Allow {} to move “{}” to the Archive?", who, title),
+            ChangeKind::Unarchive => olo_kit::tr!("Allow {} to restore “{}” from the Archive?", who, title),
             ChangeKind::Move => olo_kit::tr!("Allow {} to move “{}” from {} to {}?", who, title, self.vault, self.to),
         }
     }
@@ -371,6 +376,7 @@ impl AskedChange {
             ChangeKind::Change => olo_kit::tr!("op changed “{}”.", title),
             ChangeKind::Delete => olo_kit::tr!("op deleted “{}”.", title),
             ChangeKind::Archive => olo_kit::tr!("op moved “{}” to the Archive.", title),
+            ChangeKind::Unarchive => olo_kit::tr!("op restored “{}” from the Archive.", title),
             ChangeKind::Move => olo_kit::tr!("op moved “{}” to {}.", title, self.to),
         }
     }
@@ -586,6 +592,9 @@ pub struct Passwords {
     pub missing: HashMap<String, String>,
     pub source: Source,
     pub selected: Option<String>,
+    /// All currently selected item IDs (contains `selected` when one item is selected,
+    /// or 2+ IDs when multi-selecting in the list).
+    pub selected_ids: Vec<String>,
     pub reveal_selection: bool,
     pub search: String,
     revealed: HashSet<String>,
@@ -600,6 +609,8 @@ pub struct Passwords {
     generator: Option<WindowHandle<GeneratorView>>,
     /// The New Vault or Vault Info dialog, while it's open.
     vault_info: Option<WindowHandle<vaults::VaultInfo>>,
+    /// The Merge Items dialog, while it's open.
+    merge_window: Option<WindowHandle<merge_dialog::MergeDialog>>,
     /// The terminal sessions being asked about (an alert showing).
     allow_shown: HashMap<cli::Session, Allowing>,
     pub status: Notice,
@@ -716,6 +727,9 @@ impl Passwords {
             w.messenger().send(());
         }
         if let Some(w) = &self.allowed_window {
+            w.messenger().send(());
+        }
+        if let Some(w) = &self.merge_window {
             w.messenger().send(());
         }
         if !SCHEDULING.swap(true, Ordering::AcqRel) {
@@ -980,19 +994,56 @@ impl Passwords {
     }
 
     pub fn select(&mut self, id: Option<String>) {
-        if self.editor.as_ref().is_some_and(|e| e.changed()) && self.selected != id {
-            self.ask_discard(Then::Select(id));
+        let ids: Vec<String> = id.clone().into_iter().collect();
+        self.select_many(ids, id);
+    }
+
+    pub fn select_many(&mut self, ids: Vec<String>, primary: Option<String>) {
+        let mut unique = Vec::with_capacity(ids.len());
+        for id in ids {
+            if !unique.contains(&id) {
+                unique.push(id);
+            }
+        }
+        let next_primary = primary.filter(|p| unique.contains(p)).or_else(|| unique.first().cloned());
+        if self.editor.as_ref().is_some_and(|e| e.changed()) && (self.selected != next_primary || self.selected_ids != unique) {
+            if unique.len() <= 1 {
+                self.ask_discard(Then::Select(next_primary));
+            } else {
+                self.ask_discard(Then::SelectMany(unique, next_primary));
+            }
             return;
         }
-        if self.selected != id {
+        if self.selected != next_primary || self.selected_ids != unique {
             self.close_editor();
             self.revealed.clear();
-            self.selected = id;
+            self.selected = next_primary;
+            self.selected_ids = unique;
             self.ui.detail_top = true;
             self.fetch_selected();
-            self.places.visit(self.place());
+            if self.selected_ids.len() <= 1 {
+                self.places.visit(self.place());
+            }
         }
         self.changed();
+    }
+
+    pub fn select_all(&mut self) {
+        if self.editor.is_some() || self.lock.locked || self.conn != Conn::Ready {
+            return;
+        }
+        let ids: Vec<String> = self.visible().iter().map(|i| i.id.clone()).collect();
+        if ids.is_empty() {
+            return;
+        }
+        let primary = self.selected.clone().filter(|s| ids.contains(s)).or_else(|| ids.first().cloned());
+        self.select_many(ids, primary);
+    }
+
+    /// Overviews of all currently selected items (multi-select or single).
+    pub fn selected_overviews(&self) -> Vec<ItemOverview> {
+        let ids: Vec<&str> = if self.selected_ids.is_empty() { self.selected.as_deref().into_iter().collect() } else { self.selected_ids.iter().map(String::as_str).collect() };
+        ids.into_iter().filter_map(|id| self.overview(id).cloned()).collect()
     }
 
     fn fetch_selected(&mut self) {
@@ -1035,8 +1086,9 @@ impl Passwords {
             self.search = p.search;
             self.ui.push_search = true;
         }
-        if self.selected != p.selected {
-            self.selected = p.selected;
+        if self.selected != p.selected || self.selected_ids.len() > 1 {
+            self.selected = p.selected.clone();
+            self.selected_ids = p.selected.into_iter().collect();
             self.revealed.clear();
             self.reveal_selection = true;
             self.ui.detail_top = true;
@@ -1068,16 +1120,25 @@ impl Passwords {
 
     /// Keep the selection if it's still listed, else the first.
     fn keep_selection_listed(&mut self) {
-        let keep = self.selected.as_ref().is_some_and(|s| self.visible().iter().any(|i| &i.id == s));
+        let visible = self.visible();
+        self.selected_ids.retain(|id| visible.iter().any(|i| &i.id == id));
+        let keep = self.selected.as_ref().is_some_and(|s| visible.iter().any(|i| &i.id == s));
         if !keep {
-            let first = self.visible().first().map(|i| i.id.clone());
-            self.selected = first;
+            let next = self.selected_ids.first().cloned().or_else(|| visible.first().map(|i| i.id.clone()));
+            self.selected = next.clone();
+            if self.selected_ids.is_empty() {
+                self.selected_ids = next.into_iter().collect();
+            }
             self.revealed.clear();
             self.reveal_selection = true;
             self.fetch_selected();
             // (Chosen for the person, not by them: where they are, not
             // somewhere they went.)
             self.places.update(self.place());
+        } else if self.selected_ids.is_empty()
+            && let Some(s) = self.selected.clone()
+        {
+            self.selected_ids.push(s);
         }
     }
 
@@ -1180,6 +1241,10 @@ impl Passwords {
         self.missing.clear();
         self.revealed.clear();
         self.selected = None;
+        self.selected_ids.clear();
+        if let Some(w) = self.merge_window.take() {
+            w.close();
+        }
         self.source = Source::All;
         self.settings.accounts.clear();
         self.settings.local_only = false;
@@ -1835,13 +1900,17 @@ impl Passwords {
                 }
                 AskedChange { kind: ChangeKind::Change, title: Some(title), vault, renamed: change.title.clone(), fields, ..empty }
             }
-            CliQuery::Delete { vault, item: key, archive } => {
+            CliQuery::Delete { vault, item: key, archive, .. } => {
                 let (title, vault) = item(vault, key);
                 AskedChange { kind: if *archive { ChangeKind::Archive } else { ChangeKind::Delete }, title: Some(title), vault, ..empty }
             }
-            CliQuery::Move { vault, item: key, to } => {
+            CliQuery::Move { vault, item: key, to, .. } => {
                 let (title, vault) = item(vault, key);
                 AskedChange { kind: ChangeKind::Move, title: Some(title), vault, to: named(&Some(to.clone())), ..empty }
+            }
+            CliQuery::Unarchive { vault, item: key } => {
+                let (title, vault) = item(vault, key);
+                AskedChange { kind: ChangeKind::Unarchive, title: Some(title), vault, ..empty }
             }
             _ => empty,
         }
@@ -1998,7 +2067,9 @@ impl Passwords {
         // The store opens (again) now its secrets are wanted.
         self.connect();
         if self.selected.is_none() {
-            self.selected = self.visible().first().map(|i| i.id.clone());
+            let first = self.visible().first().map(|i| i.id.clone());
+            self.selected = first.clone();
+            self.selected_ids = first.into_iter().collect();
         }
         self.fetch_selected();
         self.serve_waiting();
@@ -2034,6 +2105,9 @@ impl Passwords {
         self.invalidate();
         if let Some(w) = self.generator.take() {
             w.messenger().send(GeneratorMsg::Close);
+        }
+        if let Some(w) = self.merge_window.take() {
+            w.close();
         }
         // A waiting plan holds secrets too; it is worked out again later.
         self.end_review();
@@ -2242,7 +2316,7 @@ impl Passwords {
         }
         let tag = |name: String, before: Option<Box<onepassword::Item>>| Some(store::Tag { purpose: olo_kit::undo::Purpose::Do, name, before });
         if let Some(base) = editor.base.clone() {
-            if let Some(item) = editor.to_item() {
+            if let Some(item) = editor.to_item(&self.vaults) {
                 let name = olo_kit::tr!("Changes to “{}”", base.title);
                 self.store.send(Job::Put(Box::new(item), tag(name, Some(Box::new(base)))));
                 self.flash("Saving…");
@@ -2559,22 +2633,117 @@ impl Passwords {
         self.changed();
     }
 
-    fn confirm_delete(&mut self) {
+    pub fn archive_selected(&mut self) {
         if on_screen() {
             return self.flash(SHARED_ONLY);
         }
-        let Some(o) = self.selected.as_ref().and_then(|s| self.overview(s)).cloned() else { return };
-        // (Undone, it's made again: not with files attached.)
-        let back = self.details.get(&o.id).is_none_or(undo::can_come_back);
+        let targets: Vec<ItemOverview> = self.selected_overviews().into_iter().filter(|o| o.state == ItemState::Active).collect();
+        if targets.is_empty() {
+            return;
+        }
+        let name = if targets.len() == 1 { olo_kit::tr!("Archive “{}”", targets[0].title) } else { olo_kit::words::count(targets.len() as u64, "Archive 1 Item", "Archive {n} Items") };
+        let ids = targets.into_iter().map(|o| o.id).collect();
+        let tag = Some(store::Tag { purpose: olo_kit::undo::Purpose::Do, name, before: None });
+        self.store.send(Job::ArchiveItems { ids, tag });
+    }
+
+    pub fn unarchive_selected(&mut self) {
+        if on_screen() {
+            return self.flash(SHARED_ONLY);
+        }
+        let targets: Vec<ItemOverview> = self.selected_overviews().into_iter().filter(|o| o.state == ItemState::Archived).collect();
+        if targets.is_empty() {
+            return;
+        }
+        let name = if targets.len() == 1 { olo_kit::tr!("Unarchive “{}”", targets[0].title) } else { olo_kit::words::count(targets.len() as u64, "Unarchive 1 Item", "Unarchive {n} Items") };
+        let ids = targets.into_iter().map(|o| o.id).collect();
+        let tag = Some(store::Tag { purpose: olo_kit::undo::Purpose::Do, name, before: None });
+        self.store.send(Job::UnarchiveItems { ids, tag });
+    }
+
+    pub fn move_selected_to(&mut self, vault_id: &str) {
+        if on_screen() {
+            return self.flash(SHARED_ONLY);
+        }
+        let Some(dest) = self.vaults.iter().find(|v| v.id == vault_id).cloned() else { return };
+        let to_title = self.vault_name(&dest);
+        let targets: Vec<ItemOverview> = self.selected_overviews().into_iter().filter(|o| o.vault_id != vault_id || o.state == ItemState::Archived).collect();
+        if targets.is_empty() {
+            self.flash(olo_kit::tr!("Already in {}.", to_title));
+            return;
+        }
+        let name = if targets.len() == 1 { olo_kit::tr!("Move “{}” to {}", targets[0].title, to_title) } else { olo_kit::tr!("Move {} Items to {}", targets.len(), to_title) };
+        let ids = targets.into_iter().map(|o| o.id).collect();
+        let tag = Some(store::Tag { purpose: olo_kit::undo::Purpose::Do, name, before: None });
+        self.store.send(Job::MoveItems { ids, to_vault: dest.id, to_title, unarchive: true, tag });
+    }
+
+    pub fn open_merge(&mut self) {
+        if on_screen() {
+            return self.flash(SHARED_ONLY);
+        }
+        let targets = self.selected_overviews();
+        if targets.len() < 2 {
+            return;
+        }
+        // Pick the most recently updated active item as the default primary (or most recent overall).
+        let primary_idx = targets.iter().enumerate().max_by_key(|(_, o)| (o.state == ItemState::Active, o.updated_at)).map(|(i, _)| i).unwrap_or(0);
+        let primary = &targets[primary_idx];
+        let vault_idx = self.vaults.iter().position(|v| v.id == primary.vault_id).unwrap_or(0);
+        let initial_title = primary.title.clone();
+        // Fetch full details for any selected items not already cached.
+        let missing: Vec<(String, String)> = targets.iter().filter(|o| !self.details.contains_key(&o.id)).map(|o| (o.vault_id.clone(), o.id.clone())).collect();
+        if !missing.is_empty() {
+            self.store.send(Job::GetMany(missing));
+        }
+        if let Some(w) = self.merge_window.take() {
+            w.close();
+        }
+        let ids: Vec<String> = targets.into_iter().map(|o| o.id).collect();
+        self.merge_window = Some(merge_dialog::MergeDialog::open(ids, primary_idx, initial_title, vault_idx));
+    }
+
+    pub fn merge_closed(&mut self) {
+        self.merge_window = None;
+    }
+
+    pub fn confirm_delete(&mut self) {
+        if on_screen() {
+            return self.flash(SHARED_ONLY);
+        }
+        let targets = self.selected_overviews();
+        if targets.is_empty() {
+            return;
+        }
+        if targets.len() == 1 {
+            let o = targets[0].clone();
+            // (Undone, it's made again: not with files attached.)
+            let back = self.details.get(&o.id).is_none_or(undo::can_come_back) && self.index.get(&o.id).is_none_or(|s| !s.files);
+            let message = if back {
+                olo_kit::tr!("Delete “{}”? Edit ▸ Undo makes it again until Passwords locks.", o.title)
+            } else {
+                olo_kit::tr!("Delete “{}” for good? Its attached files can’t come back.", o.title)
+            };
+            let tag = back.then(|| store::Tag { purpose: olo_kit::undo::Purpose::Do, name: format!("Delete “{}”", o.title), before: None });
+            self.alert("Delete Item", "warning", message, &["Cancel", "Delete"], move |choice| {
+                if choice == Some(1) {
+                    app().store.send(Job::DeleteItems { ids: vec![o.id.clone()], tag: tag.clone() });
+                }
+            });
+            return;
+        }
+        let n = targets.len();
+        let back = targets.iter().all(|o| self.details.get(&o.id).is_none_or(undo::can_come_back) && self.index.get(&o.id).is_none_or(|s| !s.files));
         let message = if back {
-            olo_kit::tr!("Delete “{}”? Edit ▸ Undo makes it again until Passwords locks.", o.title)
+            olo_kit::tr!("Delete {} items? Edit ▸ Undo makes them again until Passwords locks.", n)
         } else {
-            olo_kit::tr!("Delete “{}” for good? Its attached files can’t come back.", o.title)
+            olo_kit::tr!("Delete {} items for good? Items with attached files can’t come back.", n)
         };
-        let tag = back.then(|| store::Tag { purpose: olo_kit::undo::Purpose::Do, name: format!("Delete “{}”", o.title), before: None });
-        self.alert("Delete Item", "warning", message, &["Cancel", "Delete"], move |choice| {
+        let ids: Vec<String> = targets.iter().map(|o| o.id.clone()).collect();
+        let tag = back.then(|| store::Tag { purpose: olo_kit::undo::Purpose::Do, name: olo_kit::words::count(n as u64, "Delete 1 Item", "Delete {n} Items"), before: None });
+        self.alert("Delete Items", "warning", message, &["Cancel", "Delete"], move |choice| {
             if choice == Some(1) {
-                app().store.send(Job::Delete { vault: o.vault_id.clone(), item: o.id.clone(), tag: tag.clone() });
+                app().store.send(Job::DeleteItems { ids: ids.clone(), tag: tag.clone() });
             }
         });
     }
@@ -2657,6 +2826,7 @@ impl Passwords {
         self.close_editor();
         match then {
             Then::Select(id) => self.select(id),
+            Then::SelectMany(ids, primary) => self.select_many(ids, primary),
             Then::Source(s) => self.set_source(s),
             Then::Go(by) => self.go(by),
             Then::New(c) => self.new_item(c),
@@ -2686,6 +2856,9 @@ impl Passwords {
                 w.close();
             }
             if let Some(w) = self.review.as_mut().and_then(|r| r.window.take()) {
+                w.close();
+            }
+            if let Some(w) = self.merge_window.take() {
                 w.close();
             }
             self.changed();
@@ -2777,6 +2950,11 @@ impl Passwords {
                 if self.selected.as_deref() == Some(old.as_str()) {
                     self.selected = Some(new.clone());
                 }
+                for id in &mut self.selected_ids {
+                    if id == &old {
+                        *id = new.clone();
+                    }
+                }
                 if let Some(mut d) = self.details.remove(&old) {
                     d.id = new.clone();
                     self.details.insert(new.clone(), d);
@@ -2848,7 +3026,9 @@ impl Passwords {
                 self.loading = false;
                 // Start on the top row once every vault is in.
                 if self.selected.is_none() {
-                    self.selected = self.visible().first().map(|i| i.id.clone());
+                    let first = self.visible().first().map(|i| i.id.clone());
+                    self.selected = first.clone();
+                    self.selected_ids = first.into_iter().collect();
                     self.reveal_selection = true;
                     self.fetch_selected();
                 }
@@ -2883,6 +3063,7 @@ impl Passwords {
                 self.invalidate();
                 let title = item.title.clone();
                 self.selected = Some(item.id.clone());
+                self.selected_ids = vec![item.id.clone()];
                 self.reveal_selection = true;
                 self.details.insert(item.id.clone(), *item);
                 if self.editor.as_ref().is_some_and(|e| e.item_id().is_none() == created) {
@@ -2895,7 +3076,7 @@ impl Passwords {
                 self.flash(format!("Saved “{title}”."));
                 self.changed_here();
             }
-            Reply::OpSaved { item, created, tag } => {
+            Reply::OpSaved { item, created, state, tag } => {
                 if let Some(tag) = &tag
                     && let Some(change) = undo::Change::of_saved(&item, created, tag)
                 {
@@ -2910,7 +3091,7 @@ impl Passwords {
                     tags: item.tags.clone(),
                     created_at: item.created_at,
                     updated_at: item.updated_at,
-                    state: ItemState::Active,
+                    state,
                 };
                 self.items.retain(|i| i.id != item.id);
                 self.items.push(overview);
@@ -2919,6 +3100,45 @@ impl Passwords {
                 self.details.insert(item.id.clone(), *item);
                 self.invalidate();
                 self.flash(if created { olo_kit::tr!("op added “{}” to {}.", title, vault) } else { olo_kit::tr!("op changed “{}”.", title) });
+                self.changed_here();
+            }
+            Reply::BatchDone { message, select, inverse, tag, reveal_vault } => {
+                if let (Some(tag), Some(change)) = (tag, inverse) {
+                    self.history.record(tag.purpose, tag.name, change);
+                }
+                let alive: HashSet<&str> = self.items.iter().map(|i| i.id.as_str()).collect();
+                self.details.retain(|id, _| alive.contains(id.as_str()));
+                self.invalidate();
+                if !select.is_empty() {
+                    if let Some(vault_id) = reveal_vault
+                        && !select.iter().any(|id| self.visible().iter().any(|i| &i.id == id))
+                    {
+                        self.source = Source::Vault(vault_id);
+                        self.invalidate();
+                        if !select.iter().any(|id| self.visible().iter().any(|i| &i.id == id)) {
+                            self.source = Source::All;
+                            self.search.clear();
+                            self.ui.push_search = true;
+                            self.invalidate();
+                        }
+                    }
+                    let visible = self.visible();
+                    let still_visible: Vec<String> = select.into_iter().filter(|id| visible.iter().any(|i| &i.id == id)).collect();
+                    if !still_visible.is_empty() {
+                        self.selected = still_visible.first().cloned();
+                        self.selected_ids = still_visible;
+                        self.revealed.clear();
+                        self.reveal_selection = true;
+                        self.fetch_selected();
+                    } else {
+                        self.keep_selection_listed();
+                    }
+                } else {
+                    self.keep_selection_listed();
+                }
+                if !message.is_empty() {
+                    self.flash(message);
+                }
                 self.changed_here();
             }
             Reply::Archived { item } => {
@@ -2986,6 +3206,7 @@ impl Passwords {
         let visible = self.visible();
         let next = row.unwrap_or(0).min(visible.len().saturating_sub(1));
         self.selected = visible.get(next).map(|i| i.id.clone());
+        self.selected_ids = self.selected.clone().into_iter().collect();
         self.reveal_selection = true;
         self.fetch_selected();
     }
@@ -3039,13 +3260,38 @@ impl Passwords {
         self.changed();
     }
 
+    /// The cascading `Move to ▸` submenu listing every vault (plus Archive
+    /// when any target is active). Moving an archived item into a vault also
+    /// restores it.
+    pub fn move_to_submenu(&self, targets: &[ItemOverview]) -> Menu {
+        let shared = on_screen();
+        let mut sub = Menu::new("Move to");
+        for v in &self.vaults {
+            let can = !shared && targets.iter().any(|t| t.vault_id != v.id || t.state == ItemState::Archived);
+            let here = !targets.is_empty() && targets.iter().all(|t| t.vault_id == v.id && t.state == ItemState::Active);
+            sub = sub.item(self.vault_name(v), format!("move-to:{}", v.id)).enabled(can).checked(here);
+        }
+        if targets.iter().any(|t| t.state == ItemState::Active) {
+            if !self.vaults.is_empty() {
+                sub = sub.separator();
+            }
+            sub = sub.item("Archive", "archive").enabled(!shared);
+        }
+        sub
+    }
+
     pub fn menus(&self) -> Vec<Menu> {
         let ready = self.conn == Conn::Ready && !self.lock.locked;
         let editing = self.editor.is_some();
-        let selected = self.selected.as_ref().and_then(|s| self.items.iter().find(|i| &i.id == s));
-        let has = ready && selected.is_some() && !editing;
+        let targets = self.selected_overviews();
+        let multi = targets.len() >= 2;
+        let selected = (!multi).then(|| self.selected.as_ref().and_then(|s| self.items.iter().find(|i| &i.id == s))).flatten();
+        let has = ready && !targets.is_empty() && !editing;
+        let has_single = ready && selected.is_some() && !editing;
+        let any_active = targets.iter().any(|t| t.state == ItemState::Active);
+        let any_archived = targets.iter().any(|t| t.state == ItemState::Archived);
         let archived = selected.is_some_and(|s| s.state == ItemState::Archived);
-        let details = self.selected.as_ref().and_then(|s| self.details.get(s));
+        let details = (!multi).then(|| self.selected.as_ref().and_then(|s| self.details.get(s))).flatten();
         let has_otp = details.is_some_and(|d| d.fields.iter().any(|f| f.field_type == ItemFieldType::Totp));
         let has_site = selected.is_some_and(|s| !s.websites.is_empty());
 
@@ -3083,31 +3329,57 @@ impl Passwords {
             .separator()
             .item("Copy Username", "copy:username")
             .key("c")
-            .enabled(has && details.is_some())
+            .enabled(has_single && details.is_some())
             .item("Copy Password", "copy:password")
             .shift_key("c")
-            .enabled(has && details.is_some())
+            .enabled(has_single && details.is_some())
             .item("Copy One-Time Password", "copy:otp")
             .shift_key("o")
-            .enabled(has && has_otp)
+            .enabled(has_single && has_otp)
             .item("Copy Reference", "copy:reference")
-            .enabled(has && details.is_some())
+            .enabled(has_single && details.is_some())
+            .separator()
+            .item("Select All", "select-all")
+            .key("a")
+            .enabled(ready && !editing && !self.visible().is_empty())
             .separator()
             .item("Find…", "find")
             .key("f")
             .enabled(ready);
-        let item = Menu::new("Item")
-            .item("Edit", "edit")
-            .key("e")
-            .enabled(has && details.is_some() && !archived && !shared)
-            .item("Open Website", "open-website")
-            .key("o")
-            .enabled(has && has_site)
-            .separator()
-            .item("Move to Archive", "archive")
-            .enabled(has && !archived && !shared)
-            .item("Delete…", "delete")
-            .enabled(has && !shared);
+        let mut item = Menu::new("Item");
+        if multi {
+            let n = targets.len();
+            item = item
+                .item(olo_kit::words::count(n as u64, "Merge Item…", "Merge {n} Items…"), "merge")
+                .enabled(has && !shared)
+                .separator()
+                .submenu(self.move_to_submenu(&targets))
+                .enabled(has && !shared);
+            if any_archived {
+                item = item.item("Unarchive", "unarchive").enabled(has && !shared);
+            }
+            if any_active {
+                item = item.item("Move to Archive", "archive").enabled(has && !shared);
+            }
+            item = item.separator().item(olo_kit::words::count(n as u64, "Delete…", "Delete {n} Items…"), "delete").enabled(has && !shared);
+        } else {
+            item = item
+                .item("Edit", "edit")
+                .key("e")
+                .enabled(has_single && details.is_some() && !archived && !shared)
+                .item("Open Website", "open-website")
+                .key("o")
+                .enabled(has_single && has_site)
+                .separator()
+                .submenu(self.move_to_submenu(&targets))
+                .enabled(has && !shared);
+            if archived {
+                item = item.item("Unarchive", "unarchive").enabled(has && !shared);
+            } else {
+                item = item.item("Move to Archive", "archive").enabled(has && !archived && !shared);
+            }
+            item = item.item("Delete…", "delete").enabled(has && !shared);
+        }
         let mut view = Menu::new("View").item("All Items", "source:all").key("0").checked(self.source == Source::All);
         for (i, v) in self.vaults.iter().enumerate().take(9) {
             // (By place, as app_keys has them: ⌘1 the first vault.)
@@ -3127,33 +3399,61 @@ impl Passwords {
         vec![file, edit, item, view, go]
     }
 
-    /// The item menu, for a right-click on `id` in the list.
-    pub fn item_menu(&self, id: &str) -> Option<Menu> {
-        let o = self.overview(id)?;
+    /// The item menu, for a right-click on one or more selected items in the list.
+    pub fn item_menu(&self, ids: &[String]) -> Option<Menu> {
+        let targets: Vec<ItemOverview> = ids.iter().filter_map(|id| self.overview(id).cloned()).collect();
+        if targets.is_empty() {
+            return None;
+        }
+        let shared = on_screen();
+        if targets.len() >= 2 {
+            let n = targets.len();
+            let any_active = targets.iter().any(|t| t.state == ItemState::Active);
+            let any_archived = targets.iter().any(|t| t.state == ItemState::Archived);
+            let mut m = Menu::new("Items")
+                .item(olo_kit::words::count(n as u64, "Merge Item…", "Merge {n} Items…"), "merge")
+                .enabled(!shared)
+                .separator()
+                .submenu(self.move_to_submenu(&targets))
+                .enabled(!shared);
+            if any_archived {
+                m = m.item("Unarchive", "unarchive").enabled(!shared);
+            }
+            if any_active {
+                m = m.item("Move to Archive", "archive").enabled(!shared);
+            }
+            m = m.separator().item(olo_kit::words::count(n as u64, "Delete…", "Delete {n} Items…"), "delete").enabled(!shared);
+            return Some(m);
+        }
+        let o = &targets[0];
         let archived = o.state == ItemState::Archived;
         // Right-clicking selected it, so its details are on the way;
         // until they arrive the copies stay enabled.
-        let details = self.details.get(id);
+        let details = self.details.get(&o.id);
         let has = |t: ItemFieldType| details.is_none_or(|d| d.fields.iter().any(|f| f.field_type == t && !f.value.is_empty()));
-        Some(
-            Menu::new("Item")
-                .item("Copy Username", "copy:username")
-                .enabled(details.is_none_or(|d| d.username().is_some()))
-                .item("Copy Password", "copy:password")
-                .enabled(has(ItemFieldType::Concealed))
-                .item("Copy One-Time Password", "copy:otp")
-                .enabled(has(ItemFieldType::Totp))
-                .item("Copy Reference", "copy:reference")
-                .separator()
-                .item("Open Website", "open-website")
-                .enabled(!o.websites.is_empty())
-                .item("Edit", "edit")
-                .enabled(!archived)
-                .separator()
-                .item("Move to Archive", "archive")
-                .enabled(!archived)
-                .item("Delete…", "delete"),
-        )
+        let mut m = Menu::new("Item")
+            .item("Copy Username", "copy:username")
+            .enabled(details.is_none_or(|d| d.username().is_some()))
+            .item("Copy Password", "copy:password")
+            .enabled(has(ItemFieldType::Concealed))
+            .item("Copy One-Time Password", "copy:otp")
+            .enabled(has(ItemFieldType::Totp))
+            .item("Copy Reference", "copy:reference")
+            .separator()
+            .item("Open Website", "open-website")
+            .enabled(!o.websites.is_empty())
+            .item("Edit", "edit")
+            .enabled(!archived && !shared)
+            .separator()
+            .submenu(self.move_to_submenu(&targets))
+            .enabled(!shared);
+        if archived {
+            m = m.item("Unarchive", "unarchive").enabled(!shared);
+        } else {
+            m = m.item("Move to Archive", "archive").enabled(!shared);
+        }
+        m = m.item("Delete…", "delete").enabled(!shared);
+        Some(m)
     }
 
     pub fn command(&mut self, command: &str) {
@@ -3178,12 +3478,11 @@ impl Passwords {
             "forward" => self.go(1),
             "edit" => self.edit_selected(),
             "open-website" => self.open_website(),
-            "archive" if on_screen() => self.flash(SHARED_ONLY),
-            "archive" => {
-                if let Some(o) = self.selected.as_ref().and_then(|s| self.overview(s)) {
-                    self.store.send(Job::Archive { vault: o.vault_id.clone(), item: o.id.clone() });
-                }
-            }
+            "select-all" => self.select_all(),
+            "archive" => self.archive_selected(),
+            "unarchive" => self.unarchive_selected(),
+            "merge" => self.open_merge(),
+            c if c.starts_with("move-to:") => self.move_selected_to(&c[8..]),
             "delete" => self.confirm_delete(),
             "new-vault" => self.open_vault_info(None),
             "vault-info" => {
@@ -3667,6 +3966,7 @@ fn main() {
             missing: HashMap::new(),
             source: Source::All,
             selected: None,
+            selected_ids: Vec::new(),
             places: olo_kit::history::History::new(Place { source: Source::All, search: String::new(), selected: None }),
             reveal_selection: true,
             search: String::new(),
@@ -3677,6 +3977,7 @@ fn main() {
             main: None,
             generator: None,
             vault_info: None,
+            merge_window: None,
             allow_shown: HashMap::new(),
             cli_writing: Vec::new(),
             writing_shown: HashSet::new(),
@@ -3715,7 +4016,8 @@ fn main() {
         let show = saved.as_ref().map_or(!agent_only, |s| s.window);
         if let Some(saved) = saved {
             app.source = saved.source;
-            app.selected = saved.selected;
+            app.selected = saved.selected.clone();
+            app.selected_ids = saved.selected.into_iter().collect();
             app.search = saved.search;
             // Still within its lock-after time: as unlocked as it was.
             let within = app.security.lock_minutes == 0 || saved.idle_secs < app.security.lock_minutes as u64 * 60;

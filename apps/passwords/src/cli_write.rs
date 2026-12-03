@@ -27,18 +27,23 @@ use crate::{
 
 /// What a change did, for the window (Edit ▸ Undo, its list).
 pub enum Done {
-    /// Nothing changed (a dry run).
+    /// Nothing changed (a dry run or no-op).
     Nothing,
-    Made(Item),
+    Made(Box<Item>),
     Changed {
-        item: Item,
-        was: Item,
+        item: Box<Item>,
+        was: Box<Item>,
+        state: ItemState,
     },
     Deleted {
-        was: Item,
+        was: Box<Item>,
     },
     Archived {
         item: String,
+    },
+    Unarchived {
+        item: Box<Item>,
+        old_id: String,
     },
 }
 
@@ -218,7 +223,7 @@ pub fn write(v: &mut Vault, query: &CliQuery) -> Result<(Value, Done), String> {
                 item.title = format!("Untitled {} item", TEMPLATES.iter().find(|t| t.2 == category).map_or("", |t| t.1));
             }
             if *dry_run {
-                return Ok((preview(&v.data, item), Done::Nothing));
+                return Ok((preview(&v.data, item, ItemState::Active), Done::Nothing));
             }
             let params = ItemCreateParams {
                 category: item.category,
@@ -233,39 +238,54 @@ pub fn write(v: &mut Vault, query: &CliQuery) -> Result<(Value, Done), String> {
                 document: None,
             };
             let made = v.create(&params).map_err(|e| e.to_string())?;
-            Ok((answer(&v.data, &made.id), Done::Made(made)))
+            Ok((answer(&v.data, &made.id), Done::Made(Box::new(made))))
         }
-        CliQuery::Edit { vault, item, change, dry_run } => {
-            let was = cli::item_in(&v.data, vault.as_deref(), item, false)?.item.clone();
+        CliQuery::Edit { vault, item, change, dry_run, include_archive } => {
+            let e = cli::item_in(&v.data, vault.as_deref(), item, *include_archive)?;
+            let (was, state) = (e.item.clone(), e.state);
             let mut new = was.clone();
             change_item(&mut new, change, false)?;
             if *dry_run {
-                return Ok((preview(&v.data, new), Done::Nothing));
+                return Ok((preview(&v.data, new, state), Done::Nothing));
             }
             let saved = v.put(&new).map_err(|e| e.to_string())?;
-            Ok((answer(&v.data, &saved.id), Done::Changed { item: saved, was }))
+            Ok((answer(&v.data, &saved.id), Done::Changed { item: Box::new(saved), was: Box::new(was), state }))
         }
-        CliQuery::Delete { vault, item, archive } => {
-            let e = cli::item_in(&v.data, vault.as_deref(), item, false)?;
-            let (vault_id, id) = (e.item.vault_id.clone(), e.item.id.clone());
+        CliQuery::Delete { vault, item, archive, include_archive } => {
+            let e = cli::item_in(&v.data, vault.as_deref(), item, *include_archive)?;
+            let (vault_id, id, was_state) = (e.item.vault_id.clone(), e.item.id.clone(), e.state);
             if *archive {
+                if was_state == ItemState::Archived {
+                    return Ok((Value::Null, Done::Nothing));
+                }
                 v.archive(&vault_id, &id).map_err(|e| e.to_string())?;
                 Ok((Value::Null, Done::Archived { item: id }))
             } else {
                 let was = v.delete(&vault_id, &id).map_err(|e| e.to_string())?;
-                Ok((Value::Null, Done::Deleted { was }))
+                Ok((Value::Null, Done::Deleted { was: Box::new(was) }))
             }
         }
-        CliQuery::Move { vault, item, to } => {
-            let was = cli::item_in(&v.data, vault.as_deref(), item, false)?.item.clone();
+        CliQuery::Move { vault, item, to, include_archive } => {
+            let e = cli::item_in(&v.data, vault.as_deref(), item, *include_archive)?;
+            let (was, was_state) = (e.item.clone(), e.state);
             let to = cli::vault(&v.data, to)?.id.clone();
-            if was.vault_id == to {
+            if was.vault_id == to && was_state == ItemState::Active {
                 return Err(format!("“{}” is in that vault already", was.title));
             }
-            let mut new = was.clone();
-            new.vault_id = to;
-            let saved = v.put(&new).map_err(|e| e.to_string())?;
-            Ok((answer(&v.data, &saved.id), Done::Changed { item: saved, was }))
+            let moved = v.move_items(std::slice::from_ref(&was.id), &to, true).map_err(|e| e.to_string())?;
+            let Some(moved) = moved.into_iter().next() else {
+                return Err(format!("“{}” couldn’t be moved", was.title));
+            };
+            Ok((answer(&v.data, &moved.item.id), Done::Changed { item: Box::new(moved.item), was: Box::new(was), state: moved.state }))
+        }
+        CliQuery::Unarchive { vault, item } => {
+            let e = cli::item_in(&v.data, vault.as_deref(), item, true)?;
+            if e.state != ItemState::Archived {
+                return Err(format!("“{}” isn’t archived", e.item.title));
+            }
+            let id = e.item.id.clone();
+            let (old_id, restored) = v.unarchive(&id).map_err(|e| e.to_string())?;
+            Ok((answer(&v.data, &restored.id), Done::Unarchived { item: Box::new(restored), old_id }))
         }
         _ => Err("unexpected".into()),
     }
@@ -277,8 +297,8 @@ fn answer(data: &Data, id: &str) -> Value {
 }
 
 /// An item not made (a dry run), as it would be given.
-fn preview(data: &Data, item: Item) -> Value {
-    let entry = Entry { item, state: ItemState::Active, remote: None, dirty: true, rev: 0 };
+fn preview(data: &Data, item: Item, state: ItemState) -> Value {
+    let entry = Entry { item, state, remote: None, dirty: true, rev: 0 };
     cli::full(data, &entry)
 }
 
@@ -645,9 +665,9 @@ mod tests {
         let (mut v, _dir) = fixture();
         let e = v.data.entries.iter().find(|e| e.item.category == ItemCategory::Login).unwrap().clone();
         let id = e.item.id.clone();
-        let edit = |v: &mut Vault, change: ItemChange| write(v, &CliQuery::Edit { vault: None, item: id.clone(), change, dry_run: false });
+        let edit = |v: &mut Vault, change: ItemChange| write(v, &CliQuery::Edit { vault: None, item: id.clone(), change, dry_run: false, include_archive: false });
         let (_, done) = edit(&mut v, ItemChange { title: Some("Renamed".into()), tags: Some(vec![]), ..query_change(&["username=lucky", "section2.field5[phone]=1-234-567-8910"]) }).unwrap();
-        let Done::Changed { item, was } = done else { panic!("not changed") };
+        let Done::Changed { item, was, .. } = done else { panic!("not changed") };
         assert_eq!((item.id.as_str(), was.id.as_str(), item.title.as_str()), (id.as_str(), id.as_str(), "Renamed"));
         assert!(item.tags.is_empty());
         assert_eq!(item.fields.iter().find(|f| f.id == "username").unwrap().value, "lucky");
@@ -667,26 +687,70 @@ mod tests {
         let Done::Changed { item, .. } = done else { panic!() };
         assert_eq!(item.fields.iter().find(|f| f.id == "username").unwrap().value, "");
         // A dry run changes nothing.
-        let (dry, done) = write(&mut v, &CliQuery::Edit { vault: None, item: id.clone(), change: query_change(&["username=x"]), dry_run: true }).unwrap();
+        let (dry, done) = write(&mut v, &CliQuery::Edit { vault: None, item: id.clone(), change: query_change(&["username=x"]), dry_run: true, include_archive: false }).unwrap();
         assert!(matches!(done, Done::Nothing) && dry["fields"].as_array().unwrap().iter().any(|f| f["value"] == "x"));
         assert_eq!(v.data.entries.iter().find(|e| e.item.id == id).unwrap().item.fields.iter().find(|f| f.id == "username").unwrap().value, "");
     }
 
     /// `op item delete`: gone (or to the Archive); `op item move`: in the
-    /// other vault.
+    /// other vault; `--include-archive` and `op item unarchive`.
     #[test]
     fn op_deletes_archives_and_moves() {
         let (mut v, _dir) = fixture();
         let ids: Vec<String> = v.data.entries.iter().filter(|e| e.state == ItemState::Active).map(|e| e.item.id.clone()).take(3).collect();
-        let (_, done) = write(&mut v, &CliQuery::Delete { vault: None, item: ids[0].clone(), archive: false }).unwrap();
+        let (_, done) = write(&mut v, &CliQuery::Delete { vault: None, item: ids[0].clone(), archive: false, include_archive: false }).unwrap();
         assert!(matches!(done, Done::Deleted { .. }) && !v.data.entries.iter().any(|e| e.item.id == ids[0]));
-        let (_, done) = write(&mut v, &CliQuery::Delete { vault: None, item: ids[1].clone(), archive: true }).unwrap();
+        let (_, done) = write(&mut v, &CliQuery::Delete { vault: None, item: ids[1].clone(), archive: true, include_archive: false }).unwrap();
         assert!(matches!(done, Done::Archived { .. }) && v.data.entries.iter().find(|e| e.item.id == ids[1]).unwrap().state == ItemState::Archived);
         let e = v.data.entries.iter().find(|e| e.item.id == ids[2]).unwrap().clone();
         let other = v.data.vaults.iter().find(|x| x.id != e.item.vault_id).unwrap().clone();
-        let (moved, _) = write(&mut v, &CliQuery::Move { vault: None, item: ids[2].clone(), to: other.title.clone() }).unwrap();
+        let (moved, _) = write(&mut v, &CliQuery::Move { vault: None, item: ids[2].clone(), to: other.title.clone(), include_archive: false }).unwrap();
         assert_eq!(moved["vault"]["name"], other.title.as_str());
-        assert!(write(&mut v, &CliQuery::Move { vault: None, item: moved["id"].as_str().unwrap().to_owned(), to: other.title.clone() }).is_err());
+        assert!(write(&mut v, &CliQuery::Move { vault: None, item: moved["id"].as_str().unwrap().to_owned(), to: other.title.clone(), include_archive: false }).is_err());
+
+        // Archived item (ids[1]): hidden without --include-archive, visible & editable & unarchivable with it.
+        let archived_id = ids[1].clone();
+        assert!(matches!(cli::answer(&v.data, &CliQuery::Item { vault: None, item: archived_id.clone(), include_archive: false }), olo_keychain::Response::Error { .. }));
+        let olo_keychain::Response::Cli { ref json } = cli::answer(&v.data, &CliQuery::Item { vault: None, item: archived_id.clone(), include_archive: true }) else {
+            panic!("archived item should be returned with include_archive");
+        };
+        assert_eq!(json["state"], "ARCHIVED");
+        let olo_keychain::Response::Cli { json: ref list_no } = cli::answer(&v.data, &CliQuery::Items { vault: None, include_archive: false }) else { panic!() };
+        let olo_keychain::Response::Cli { json: ref list_yes } = cli::answer(&v.data, &CliQuery::Items { vault: None, include_archive: true }) else { panic!() };
+        assert_eq!(list_yes.as_array().unwrap().len(), list_no.as_array().unwrap().len() + 1);
+        assert!(
+            write(
+                &mut v,
+                &CliQuery::Edit { vault: None, item: archived_id.clone(), change: ItemChange { title: Some("Archived Renamed".into()), ..Default::default() }, dry_run: false, include_archive: false }
+            )
+            .is_err()
+        );
+        let (edited, Done::Changed { state, .. }) = write(
+            &mut v,
+            &CliQuery::Edit { vault: None, item: archived_id.clone(), change: ItemChange { title: Some("Archived Renamed".into()), ..Default::default() }, dry_run: false, include_archive: true },
+        )
+        .unwrap() else {
+            panic!("not changed");
+        };
+        assert_eq!((edited["title"].as_str(), edited["state"].as_str(), state), (Some("Archived Renamed"), Some("ARCHIVED"), ItemState::Archived));
+        // Unarchive restores it to Active.
+        let (restored, Done::Unarchived { item: restored_item, .. }) = write(&mut v, &CliQuery::Unarchive { vault: None, item: archived_id.clone() }).unwrap() else {
+            panic!("not unarchived");
+        };
+        assert_eq!(restored["title"].as_str(), Some("Archived Renamed"));
+        assert!(restored.get("state").is_none());
+        assert_eq!(v.data.entries.iter().find(|e| e.item.id == restored_item.id).unwrap().state, ItemState::Active);
+        // Archive again, then move with --include-archive -> unarchives into destination vault.
+        v.archive("", &restored_item.id).unwrap();
+        let (moved_arch, _) = write(&mut v, &CliQuery::Move { vault: None, item: restored_item.id.clone(), to: other.title.clone(), include_archive: true }).unwrap();
+        assert_eq!(moved_arch["vault"]["name"], other.title.as_str());
+        assert!(moved_arch.get("state").is_none());
+        // Archive again, then permanently delete with --include-archive.
+        let moved_id = moved_arch["id"].as_str().unwrap().to_owned();
+        v.archive("", &moved_id).unwrap();
+        assert!(write(&mut v, &CliQuery::Delete { vault: None, item: moved_id.clone(), archive: false, include_archive: false }).is_err());
+        let (_, done) = write(&mut v, &CliQuery::Delete { vault: None, item: moved_id.clone(), archive: false, include_archive: true }).unwrap();
+        assert!(matches!(done, Done::Deleted { .. }) && !v.data.entries.iter().any(|e| e.item.id == moved_id));
     }
 
     /// Categories by any of their names; templates as 1Password's.

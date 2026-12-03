@@ -169,6 +169,7 @@ fn run(argv: Vec<String>) -> Result<ExitCode> {
         ["item", "create", ..] => item_create(&a, &words[2..]),
         ["item", "edit", item, ..] => item_edit(&a, item, &words[3..]),
         ["item", "delete", item] | ["item", "rm", item] => item_delete(&a, item),
+        ["item", "unarchive", item] => item_unarchive(&a, item),
         ["item", "move", item] | ["item", "mv", item] => item_move(&a, item),
         ["item", "template", "list"] | ["item", "template", "ls"] => template_list(&a),
         ["item", "template", "get", category] => template_get(&a, category),
@@ -182,7 +183,7 @@ fn run(argv: Vec<String>) -> Result<ExitCode> {
         ["inject"] => inject(&a),
         ["run"] => op_run(&a),
         _ => Err(Fail(format!(
-            "Olo’s op doesn’t do “{}” (it does: read, inject, run, item get/list/create/edit/delete/move/template, document get/list/delete, vault list/get, whoami, account list, signin). Make other changes in Passwords.",
+            "Olo’s op doesn’t do “{}” (it does: read, inject, run, item get/list/create/edit/delete/unarchive/move/template, document get/list/delete, vault list/get, whoami, account list, signin). Make other changes in Passwords.",
             words.join(" ")
         ))),
     }
@@ -353,8 +354,15 @@ fn vault_get(a: &Args, key: &str) -> Result<ExitCode> {
     Ok(ExitCode::SUCCESS)
 }
 
+fn include_archive(a: &Args) -> bool {
+    if let Some((_, val)) = a.flags.iter().rev().find(|(k, _)| k == "include-archive") {
+        return !matches!(val.as_deref().map(str::to_ascii_lowercase).as_deref(), Some("false" | "0" | "no"));
+    }
+    env("OP_INCLUDE_ARCHIVE").is_some_and(|v| !matches!(v.trim().to_ascii_lowercase().as_str(), "" | "false" | "0" | "no"))
+}
+
 fn item_list(a: &Args) -> Result<ExitCode> {
-    let v = ask(CliQuery::Items { vault: a.get(&["vault"]).map(str::to_string) })?;
+    let v = ask(CliQuery::Items { vault: a.get(&["vault"]).map(str::to_string), include_archive: include_archive(a) })?;
     let split = |names: &[&str]| -> Vec<String> { a.all(names).iter().flat_map(|x| x.split(',')).map(|x| x.trim().to_ascii_uppercase().replace(' ', "_")).filter(|x| !x.is_empty()).collect() };
     let (categories, tags) = (split(&["categories"]), split(&["tags"]));
     let items: Vec<Value> = v
@@ -368,7 +376,16 @@ fn item_list(a: &Args) -> Result<ExitCode> {
     if a.json() {
         return print_json(&Value::Array(items));
     }
-    let rows: Vec<Vec<String>> = items.iter().map(|x| vec![s(x, "id"), s(x, "title"), s(&x["vault"], "name"), ago(&s(x, "updated_at"))]).collect();
+    let rows: Vec<Vec<String>> = items
+        .iter()
+        .map(|x| {
+            let mut vault = s(&x["vault"], "name");
+            if s(x, "state").eq_ignore_ascii_case("ARCHIVED") {
+                vault.push_str(" (archived)");
+            }
+            vec![s(x, "id"), s(x, "title"), vault, ago(&s(x, "updated_at"))]
+        })
+        .collect();
     table(&["ID", "TITLE", "VAULT", "EDITED"], &rows);
     Ok(ExitCode::SUCCESS)
 }
@@ -401,7 +418,7 @@ fn concealed(f: &Value) -> bool {
 }
 
 fn item_get(a: &Args, key: &str) -> Result<ExitCode> {
-    let item = ask(CliQuery::Item { vault: a.get(&["vault"]).map(str::to_string), item: key.to_string() })?;
+    let item = ask(CliQuery::Item { vault: a.get(&["vault"]).map(str::to_string), item: key.to_string(), include_archive: include_archive(a) })?;
     let reveal = a.has(&["reveal"]);
     if a.has(&["otp"]) {
         let code = item["fields"].as_array().into_iter().flatten().find_map(|f| f["totp"].as_str().map(str::to_string));
@@ -532,7 +549,7 @@ fn item_create(a: &Args, words: &[&str]) -> Result<ExitCode> {
 
 fn item_edit(a: &Args, key: &str, words: &[&str]) -> Result<ExitCode> {
     let change = change(a, words, template_given(a, a.get(&["template"]).is_none() && piped_in())?)?;
-    let item = ask(CliQuery::Edit { vault: a.get(&["vault"]).map(str::to_string), item: key.to_string(), change, dry_run: a.has(&["dry-run"]) })?;
+    let item = ask(CliQuery::Edit { vault: a.get(&["vault"]).map(str::to_string), item: key.to_string(), change, dry_run: a.has(&["dry-run"]), include_archive: include_archive(a) })?;
     print_item(a, &item)
 }
 
@@ -546,10 +563,16 @@ fn item_delete(a: &Args, key: &str) -> Result<ExitCode> {
     } else {
         vec![key.to_string()]
     };
+    let inc = include_archive(a);
     for item in keys {
-        ask(CliQuery::Delete { vault: a.get(&["vault"]).map(str::to_string), item, archive: a.has(&["archive"]) })?;
+        ask(CliQuery::Delete { vault: a.get(&["vault"]).map(str::to_string), item, archive: a.has(&["archive"]), include_archive: inc })?;
     }
     Ok(ExitCode::SUCCESS)
+}
+
+fn item_unarchive(a: &Args, key: &str) -> Result<ExitCode> {
+    let item = ask(CliQuery::Unarchive { vault: a.get(&["vault"]).map(str::to_string), item: key.to_string() })?;
+    print_item(a, &item)
 }
 
 /// The items standard input names, as 1Password's `op` reads them: JSON
@@ -573,7 +596,7 @@ fn items_named(text: &str) -> Vec<String> {
 
 fn item_move(a: &Args, key: &str) -> Result<ExitCode> {
     let to = a.get(&["destination-vault"]).ok_or_else(|| Fail("Give the vault to move it to: --destination-vault VAULT".into()))?;
-    let item = ask(CliQuery::Move { vault: a.get(&["current-vault", "vault"]).map(str::to_string), item: key.to_string(), to: to.to_string() })?;
+    let item = ask(CliQuery::Move { vault: a.get(&["current-vault", "vault"]).map(str::to_string), item: key.to_string(), to: to.to_string(), include_archive: include_archive(a) })?;
     print_item(a, &item)
 }
 
@@ -607,8 +630,7 @@ fn template_get(a: &Args, category: &str) -> Result<ExitCode> {
 
 fn document_get(a: &Args, key: &str) -> Result<ExitCode> {
     use base64::Engine;
-    let include_archive = a.has(&["include-archive"]) || env("OP_INCLUDE_ARCHIVE").is_some_and(|v| !v.is_empty() && v != "false");
-    let v = ask(CliQuery::DocumentGet { vault: a.get(&["vault"]).map(str::to_string), item: key.to_string(), include_archive })?;
+    let v = ask(CliQuery::DocumentGet { vault: a.get(&["vault"]).map(str::to_string), item: key.to_string(), include_archive: include_archive(a) })?;
     let bytes = base64::engine::general_purpose::STANDARD.decode(s(&v, "content")).map_err(|e| Fail(format!("Passwords sent the document oddly: {e}")))?;
     let force = a.has(&["force", "f"]);
     match a.get(&["out-file", "o"]) {
@@ -630,8 +652,7 @@ fn document_get(a: &Args, key: &str) -> Result<ExitCode> {
 }
 
 fn document_list(a: &Args) -> Result<ExitCode> {
-    let include_archive = a.has(&["include-archive"]) || env("OP_INCLUDE_ARCHIVE").is_some_and(|v| !v.is_empty() && v != "false");
-    let v = ask(CliQuery::Documents { vault: a.get(&["vault"]).map(str::to_string), include_archive })?;
+    let v = ask(CliQuery::Documents { vault: a.get(&["vault"]).map(str::to_string), include_archive: include_archive(a) })?;
     if a.json() {
         return print_json(&v);
     }
@@ -818,17 +839,18 @@ Commands:
   run [--env-file F] -- COMMAND
                           Run COMMAND with op:// values in its environment
                           filled in (masked in its output; --no-masking)
-  item list               List items (--vault, --categories, --tags)
-  item get ITEM           Show an item (--vault, --fields, --reveal, --otp)
+  item list               List items (--vault, --categories, --tags, --include-archive)
+  item get ITEM           Show an item (--vault, --fields, --reveal, --otp, --include-archive)
   item create [-] [ASSIGNMENT...]
                           Make an item (--category, --title, --vault, --url,
                           --tags, --generate-password[=RECIPE], --template F,
                           - for a template on standard input, --dry-run)
   item edit ITEM [ASSIGNMENT...]
-                          Change an item (the same flags; field[delete])
-  item delete ITEM|-      Delete an item (--archive: to the Archive)
+                          Change an item (the same flags; --include-archive; field[delete])
+  item delete ITEM|-      Delete an item (--archive: to the Archive; --include-archive)
+  item unarchive ITEM     Restore an archived item to Active (--vault)
   item move ITEM --destination-vault VAULT
-                          Move an item to another vault
+                          Move an item to another vault (--include-archive)
   item template list | get CATEGORY
                           The categories, or one's template (-o FILE)
   document get ITEM       Print a document's file (-o FILE to save it)
@@ -953,5 +975,16 @@ mod tests {
         let got: Vec<String> = chosen(&item, "type=concealed").iter().map(|f| s(f, "value")).collect();
         assert_eq!(got, ["pw", "k"]);
         assert_eq!(chosen(&item, "api key").len(), 1);
+    }
+
+    #[test]
+    fn include_archive_flag_parsing() {
+        let a = args(&["item", "get", "--include-archive", "Archived Login"]);
+        assert_eq!(a.words, ["item", "get", "Archived Login"]);
+        assert!(include_archive(&a));
+        let off = args(&["item", "list", "--include-archive=false"]);
+        assert!(!include_archive(&off));
+        let default = args(&["item", "list"]);
+        assert!(!include_archive(&default));
     }
 }

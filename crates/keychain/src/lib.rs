@@ -228,11 +228,15 @@ pub enum CliQuery {
     Vaults,
     Items {
         vault: Option<String>,
+        #[serde(default)]
+        include_archive: bool,
     },
     /// One item with its fields' values.
     Item {
         vault: Option<String>,
         item: String,
+        #[serde(default)]
+        include_archive: bool,
     },
     /// `op://` references' values, in order.
     Resolve {
@@ -254,6 +258,8 @@ pub enum CliQuery {
         item: String,
         change: ItemChange,
         dry_run: bool,
+        #[serde(default)]
+        include_archive: bool,
     },
     /// `op item delete` and `op document delete`: deleted (Edit ▸ Undo
     /// makes it again while Passwords is open), or to the Archive.
@@ -261,6 +267,13 @@ pub enum CliQuery {
         vault: Option<String>,
         item: String,
         archive: bool,
+        #[serde(default)]
+        include_archive: bool,
+    },
+    /// `op item unarchive`: restores an archived item to Active.
+    Unarchive {
+        vault: Option<String>,
+        item: String,
     },
     /// `op item move`: to vault `to` (in 1Password a new item there, the
     /// old one deleted: its ID changes), answered as `Item` is.
@@ -268,6 +281,8 @@ pub enum CliQuery {
         vault: Option<String>,
         item: String,
         to: String,
+        #[serde(default)]
+        include_archive: bool,
     },
     /// `op item template get CATEGORY`, or (none) `op item template list`.
     Template {
@@ -290,7 +305,7 @@ impl CliQuery {
     /// Whether it changes anything (asked about on its own, each time
     /// or for its session: never taken from a session allowed to read).
     pub fn writes(&self) -> bool {
-        matches!(self, CliQuery::Create { dry_run: false, .. } | CliQuery::Edit { dry_run: false, .. } | CliQuery::Delete { .. } | CliQuery::Move { .. })
+        matches!(self, CliQuery::Create { dry_run: false, .. } | CliQuery::Edit { dry_run: false, .. } | CliQuery::Delete { .. } | CliQuery::Unarchive { .. } | CliQuery::Move { .. })
     }
 }
 

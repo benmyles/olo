@@ -29,6 +29,7 @@ pub struct EditField {
 pub struct Editor {
     /// The item as it was (None: a new one).
     pub base: Option<Item>,
+    pub base_vault: usize,
     pub category: ItemCategory,
     pub vault: usize,
     pub title: String,
@@ -159,12 +160,27 @@ impl Editor {
             f.value = pw;
         }
         let websites = if category == ItemCategory::Login { vec![(String::new(), "website".into(), AutofillBehavior::AnywhereOnWebsite)] } else { Vec::new() };
-        Editor { base: None, category, vault, title: String::new(), fields, sections: Vec::new(), websites, notes: String::new(), tags: String::new(), error: None, key_import: None, key_busy: None }
+        Editor {
+            base: None,
+            base_vault: vault,
+            category,
+            vault,
+            title: String::new(),
+            fields,
+            sections: Vec::new(),
+            websites,
+            notes: String::new(),
+            tags: String::new(),
+            error: None,
+            key_import: None,
+            key_busy: None,
+        }
     }
 
     pub fn edit(item: &Item, vault: usize) -> Editor {
         Editor {
             base: Some(item.clone()),
+            base_vault: vault,
             category: item.category,
             vault,
             title: item.title.clone(),
@@ -284,8 +300,11 @@ impl Editor {
         Some(params)
     }
 
-    pub fn to_item(&self) -> Option<Item> {
+    pub fn to_item(&self, vaults: &[VaultOverview]) -> Option<Item> {
         let mut item = self.base.clone()?;
+        if let Some(vault) = vaults.get(self.vault) {
+            item.vault_id = vault.id.clone();
+        }
         item.title = self.out_title();
         item.fields = self.out_fields();
         item.sections = self.sections.clone();
@@ -299,19 +318,22 @@ impl Editor {
     pub fn changed(&self) -> bool {
         match &self.base {
             None => !self.title.trim().is_empty() || self.fields.iter().any(|f| !f.value.is_empty()) || self.websites.iter().any(|w| !w.0.trim().is_empty()) || !self.notes.is_empty(),
-            Some(base) => self.to_item().is_some_and(|i| {
-                // Values compared as 1Password has them, addresses by their parts.
-                let value = |f: &ItemField| match f.field_type {
-                    ItemFieldType::Address => fields::address_text(&fields::address(f)),
-                    kind => fields::normalized(kind, &f.value).unwrap_or_else(|_| f.value.clone()),
-                };
-                i.title != base.title
-                    || i.notes != base.notes
-                    || i.tags != base.tags
-                    || i.websites != base.websites
-                    || i.fields.len() != base.fields.len()
-                    || i.fields.iter().zip(&base.fields).any(|(a, b)| a.title != b.title || value(a) != value(b) || a.id != b.id)
-            }),
+            Some(base) => {
+                self.vault != self.base_vault
+                    || self.to_item(&[]).is_some_and(|i| {
+                        // Values compared as 1Password has them, addresses by their parts.
+                        let value = |f: &ItemField| match f.field_type {
+                            ItemFieldType::Address => fields::address_text(&fields::address(f)),
+                            kind => fields::normalized(kind, &f.value).unwrap_or_else(|_| f.value.clone()),
+                        };
+                        i.title != base.title
+                            || i.notes != base.notes
+                            || i.tags != base.tags
+                            || i.websites != base.websites
+                            || i.fields.len() != base.fields.len()
+                            || i.fields.iter().zip(&base.fields).any(|(a, b)| a.title != b.title || value(a) != value(b) || a.id != b.id)
+                    })
+            }
         }
     }
 
@@ -643,7 +665,7 @@ pub fn view(e: &Editor, form: &EditForm, vaults: &[VaultOverview], width: f32, s
     let label_w = divider + 40.0;
     let minus = m::CONTROL_HEIGHT + 8.0;
     let mut col = div().flex().flex_col().gap(px(m::SPACING)).child(TextControl::new(cx, &form.title).label("Title:").divider(divider));
-    if e.base.is_none() && vaults.len() > 1 {
+    if vaults.len() > 1 {
         let names: Vec<SharedString> = vaults.iter().map(|v| SharedString::from(v.title.clone())).collect();
         col = col.child(MenuField::new("edit-vault", names, e.vault).label("Vault:").divider(divider).on_change(|i: &usize, _| {
             let mut a = app();

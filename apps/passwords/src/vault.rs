@@ -104,6 +104,27 @@ pub struct Tombstone {
     pub id: String,
 }
 
+/// One item moved (and optionally unarchived) by [`Vault::move_items`].
+#[derive(Clone, Debug)]
+pub struct MovedItem {
+    pub old_id: String,
+    pub old_vault: String,
+    pub old_state: ItemState,
+    pub item: Item,
+    pub state: ItemState,
+}
+
+/// What [`Vault::merge_items`] changed in the store.
+#[derive(Clone, Debug)]
+pub struct MergeOutcome {
+    pub primary_old_id: String,
+    pub primary_before: Item,
+    pub primary_was_state: ItemState,
+    pub primary_after: Item,
+    pub archived_others: Vec<String>,
+    pub deleted_others: Vec<(Item, ItemState)>,
+}
+
 /// A change to a vault made here, for the next sync to make in
 /// 1Password (once the person has reviewed it).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -583,6 +604,9 @@ impl Vault {
 
     /// Change an item (moving it if its vault changed).
     pub fn put(&mut self, item: &Item) -> Result<Item> {
+        if !self.data.vaults.iter().any(|v| v.id == item.vault_id) {
+            return Err(fail("That vault isn’t there any more."));
+        }
         let mut item = item.clone();
         onepassword::fields::normalize(&mut item.fields).map_err(fail)?;
         let item = &item;
@@ -618,9 +642,122 @@ impl Vault {
         let rev = self.rev();
         let entry = self.entry_mut(id).ok_or_else(|| fail("The item isn’t there any more."))?;
         entry.state = ItemState::Archived;
+        entry.item.updated_at = Utc::now();
         entry.dirty = true;
         entry.rev = rev;
         self.save()
+    }
+
+    /// Archive `ids` in one save; returns the IDs that were active and became archived.
+    pub fn archive_items(&mut self, ids: &[String]) -> Result<Vec<String>> {
+        let mut done = Vec::new();
+        let now = Utc::now();
+        for id in ids {
+            let rev = self.rev();
+            if let Some(entry) = self.entry_mut(id)
+                && entry.state == ItemState::Active
+            {
+                entry.state = ItemState::Archived;
+                entry.item.updated_at = now;
+                entry.dirty = true;
+                entry.rev = rev;
+                done.push(id.clone());
+            }
+        }
+        if !done.is_empty() {
+            self.save()?;
+        }
+        Ok(done)
+    }
+
+    /// Restore an archived item back to active in its vault.
+    /// If 1Password already has it archived (which the SDK cannot unarchive in place),
+    /// detaches remote, tombstones the old remote ID, and assigns a fresh local ID so
+    /// the next sync creates the active copy cleanly.
+    pub fn unarchive(&mut self, id: &str) -> Result<(String, Item)> {
+        let Some(entry) = self.entry(id) else {
+            return Err(fail("The item isn’t there any more."));
+        };
+        if entry.state != ItemState::Archived {
+            return Err(fail(olo_kit::tr!("“{}” isn’t in the Archive.", entry.item.title)));
+        }
+        let mut restored = self.unarchive_items(&[id.to_owned()])?;
+        restored.pop().ok_or_else(|| fail("The item isn’t there any more."))
+    }
+
+    /// Restore any archived items in `ids` in one save; returns `(old_id, restored_item)`.
+    pub fn unarchive_items(&mut self, ids: &[String]) -> Result<Vec<(String, Item)>> {
+        let mut restored = Vec::new();
+        let now = Utc::now();
+        for id in ids {
+            let rev = self.rev();
+            let Some(pos) = self.data.entries.iter().position(|e| &e.item.id == id && e.state == ItemState::Archived) else {
+                continue;
+            };
+            let entry = &mut self.data.entries[pos];
+            let old_id = entry.item.id.clone();
+            let old_vault = entry.item.vault_id.clone();
+            let remote_archived = entry.remote.as_ref().is_some_and(|r| r.state == ItemState::Archived);
+            if remote_archived && entry.remote.take().is_some() {
+                // 1Password doesn't expose unarchive via its SDK: recreate as active and bury old id.
+                entry.item.id = new_id();
+                self.data.tombstones.push(Tombstone { vault: old_vault, id: old_id.clone() });
+            }
+            let entry = &mut self.data.entries[pos];
+            entry.state = ItemState::Active;
+            entry.item.updated_at = now;
+            entry.dirty = true;
+            entry.rev = rev;
+            restored.push((old_id, entry.item.clone()));
+        }
+        if !restored.is_empty() {
+            self.save()?;
+        }
+        Ok(restored)
+    }
+
+    /// Move `ids` to `to_vault` in one save. When `unarchive` is true, archived items
+    /// are also restored to `Active` (even if `to_vault` is their original vault).
+    pub fn move_items(&mut self, ids: &[String], to_vault: &str, unarchive: bool) -> Result<Vec<MovedItem>> {
+        if !self.data.vaults.iter().any(|v| v.id == to_vault) {
+            return Err(fail("That vault isn’t there any more."));
+        }
+        let mut moved = Vec::new();
+        let now = Utc::now();
+        for id in ids {
+            let Some(pos) = self.data.entries.iter().position(|e| &e.item.id == id) else {
+                continue;
+            };
+            let (old_vault, old_state) = (self.data.entries[pos].item.vault_id.clone(), self.data.entries[pos].state);
+            let target_state = if unarchive { ItemState::Active } else { old_state };
+            if old_vault == to_vault && old_state == target_state {
+                continue;
+            }
+            let rev = self.rev();
+            let entry = &mut self.data.entries[pos];
+            let old_id = entry.item.id.clone();
+            let vault_changed = old_vault != to_vault;
+            let remote_archived_restored = unarchive && old_state == ItemState::Archived && entry.remote.as_ref().is_some_and(|r| r.state == ItemState::Archived);
+            let mut tomb = None;
+            if (vault_changed || remote_archived_restored) && entry.remote.take().is_some() {
+                tomb = Some(Tombstone { vault: old_vault.clone(), id: old_id.clone() });
+                entry.item.id = new_id();
+            }
+            entry.item.vault_id = to_vault.to_owned();
+            entry.state = target_state;
+            entry.item.updated_at = now;
+            entry.dirty = true;
+            entry.rev = rev;
+            let item = entry.item.clone();
+            if let Some(t) = tomb {
+                self.data.tombstones.push(t);
+            }
+            moved.push(MovedItem { old_id, old_vault, old_state, item, state: target_state });
+        }
+        if !moved.is_empty() {
+            self.save()?;
+        }
+        Ok(moved)
     }
 
     /// Delete an item; it as it was (for Undo, which makes it again).
@@ -632,6 +769,241 @@ impl Vault {
         }
         self.save()?;
         Ok(entry.item)
+    }
+
+    /// Delete `ids` in one save; returns each removed `(item, state)` for Undo.
+    pub fn delete_items(&mut self, ids: &[String]) -> Result<Vec<(Item, ItemState)>> {
+        let mut removed = Vec::new();
+        for id in ids {
+            let Some(at) = self.data.entries.iter().position(|e| &e.item.id == id) else {
+                continue;
+            };
+            let entry = self.data.entries.remove(at);
+            if entry.remote.is_some() {
+                self.data.tombstones.push(Tombstone { vault: entry.item.vault_id.clone(), id: entry.item.id.clone() });
+            }
+            removed.push((entry.item, entry.state));
+        }
+        if !removed.is_empty() {
+            self.save()?;
+        }
+        Ok(removed)
+    }
+
+    /// Atomically apply a merge: update/move/unarchive `primary_id` with `merged`,
+    /// and either archive or delete `other_ids`, in a single save.
+    pub fn merge_items(&mut self, merged: &Item, primary_id: &str, other_ids: &[String], delete_others: bool) -> Result<MergeOutcome> {
+        if !self.data.vaults.iter().any(|v| v.id == merged.vault_id) {
+            return Err(fail("That vault isn’t there any more."));
+        }
+        let mut normalized = merged.clone();
+        onepassword::fields::normalize(&mut normalized.fields).map_err(fail)?;
+        let pos = self.data.entries.iter().position(|e| e.item.id == primary_id).ok_or_else(|| fail("The primary item isn’t there any more."))?;
+        let primary_before = self.data.entries[pos].item.clone();
+        let primary_was_state = self.data.entries[pos].state;
+        let primary_old_id = primary_before.id.clone();
+
+        let rev = self.rev();
+        let now = Utc::now();
+        let entry = &mut self.data.entries[pos];
+        let vault_changed = entry.item.vault_id != normalized.vault_id;
+        let remote_archived_restored = primary_was_state == ItemState::Archived && entry.remote.as_ref().is_some_and(|r| r.state == ItemState::Archived);
+        let mut tomb = None;
+        if (vault_changed || remote_archived_restored) && entry.remote.take().is_some() {
+            tomb = Some(Tombstone { vault: entry.item.vault_id.clone(), id: entry.item.id.clone() });
+            normalized.id = new_id();
+        } else {
+            normalized.id = primary_old_id.clone();
+        }
+        normalized.version = entry.item.version;
+        normalized.created_at = entry.item.created_at;
+        normalized.updated_at = now;
+        entry.item = normalized.clone();
+        entry.state = ItemState::Active;
+        entry.dirty = true;
+        entry.rev = rev;
+        if let Some(t) = tomb {
+            self.data.tombstones.push(t);
+        }
+
+        let mut archived_others = Vec::new();
+        let mut deleted_others = Vec::new();
+        for oid in other_ids {
+            if oid == &primary_old_id || oid == &normalized.id {
+                continue;
+            }
+            if delete_others {
+                if let Some(at) = self.data.entries.iter().position(|e| &e.item.id == oid) {
+                    let removed = self.data.entries.remove(at);
+                    if removed.remote.is_some() {
+                        self.data.tombstones.push(Tombstone { vault: removed.item.vault_id.clone(), id: removed.item.id.clone() });
+                    }
+                    deleted_others.push((removed.item, removed.state));
+                }
+            } else {
+                let rev = self.rev();
+                if let Some(e) = self.entry_mut(oid)
+                    && e.state == ItemState::Active
+                {
+                    e.state = ItemState::Archived;
+                    e.item.updated_at = now;
+                    e.dirty = true;
+                    e.rev = rev;
+                    archived_others.push(oid.clone());
+                }
+            }
+        }
+        self.save()?;
+        Ok(MergeOutcome { primary_old_id, primary_before, primary_was_state, primary_after: normalized, archived_others, deleted_others })
+    }
+
+    /// Restore an item `current_id` to `target` (including its vault and state) without saving yet;
+    /// returns the post-update `(item, state)` and previous `(item, state)`. Used by atomic batch Undo/Redo.
+    pub fn apply_undo_steps(&mut self, steps: &[crate::undo::Step]) -> Result<(Vec<crate::undo::Step>, Vec<String>)> {
+        let mut inverse = Vec::new();
+        let mut select = Vec::new();
+        let now = Utc::now();
+        for step in steps {
+            match step {
+                crate::undo::Step::RestoreItem { current_id, target, state } => {
+                    if !self.data.vaults.iter().any(|v| v.id == target.vault_id) {
+                        return Err(fail("That vault isn’t there any more."));
+                    }
+                    let pos = self.data.entries.iter().position(|e| &e.item.id == current_id).ok_or_else(|| fail("The item isn’t there any more."))?;
+                    let before_item = self.data.entries[pos].item.clone();
+                    let before_state = self.data.entries[pos].state;
+                    let rev = self.rev();
+                    let mut next = (**target).clone();
+                    onepassword::fields::normalize(&mut next.fields).map_err(fail)?;
+                    let entry = &mut self.data.entries[pos];
+                    let vault_changed = entry.item.vault_id != next.vault_id;
+                    let remote_archived_restored = *state == ItemState::Active && before_state == ItemState::Archived && entry.remote.as_ref().is_some_and(|r| r.state == ItemState::Archived);
+                    let mut tomb = None;
+                    if (vault_changed || remote_archived_restored) && entry.remote.take().is_some() {
+                        tomb = Some(Tombstone { vault: entry.item.vault_id.clone(), id: entry.item.id.clone() });
+                        next.id = new_id();
+                    } else {
+                        next.id = current_id.clone();
+                    }
+                    next.version = entry.item.version;
+                    next.created_at = entry.item.created_at;
+                    next.updated_at = now;
+                    entry.item = next.clone();
+                    entry.state = *state;
+                    entry.dirty = true;
+                    entry.rev = rev;
+                    if let Some(t) = tomb {
+                        self.data.tombstones.push(t);
+                    }
+                    select.push(next.id.clone());
+                    inverse.push(crate::undo::Step::RestoreItem { current_id: next.id, target: Box::new(before_item), state: before_state });
+                }
+                crate::undo::Step::Archive(id) => {
+                    let rev = self.rev();
+                    if let Some(entry) = self.entry_mut(id)
+                        && entry.state == ItemState::Active
+                    {
+                        entry.state = ItemState::Archived;
+                        entry.item.updated_at = now;
+                        entry.dirty = true;
+                        entry.rev = rev;
+                        inverse.push(crate::undo::Step::Unarchive(id.clone()));
+                    }
+                }
+                crate::undo::Step::Unarchive(id) => {
+                    let rev = self.rev();
+                    if let Some(pos) = self.data.entries.iter().position(|e| &e.item.id == id && e.state == ItemState::Archived) {
+                        let entry = &mut self.data.entries[pos];
+                        let old_id = entry.item.id.clone();
+                        let old_vault = entry.item.vault_id.clone();
+                        let remote_archived = entry.remote.as_ref().is_some_and(|r| r.state == ItemState::Archived);
+                        if remote_archived && entry.remote.take().is_some() {
+                            entry.item.id = new_id();
+                            self.data.tombstones.push(Tombstone { vault: old_vault, id: old_id });
+                        }
+                        let entry = &mut self.data.entries[pos];
+                        entry.state = ItemState::Active;
+                        entry.item.updated_at = now;
+                        entry.dirty = true;
+                        entry.rev = rev;
+                        let new_id = entry.item.id.clone();
+                        select.push(new_id.clone());
+                        inverse.push(crate::undo::Step::Archive(new_id));
+                    }
+                }
+                crate::undo::Step::Move { id, to_vault, state } => {
+                    if !self.data.vaults.iter().any(|v| v.id == *to_vault) {
+                        return Err(fail("That vault isn’t there any more."));
+                    }
+                    if let Some(pos) = self.data.entries.iter().position(|e| &e.item.id == id) {
+                        let old_vault = self.data.entries[pos].item.vault_id.clone();
+                        let old_state = self.data.entries[pos].state;
+                        let rev = self.rev();
+                        let entry = &mut self.data.entries[pos];
+                        let old_id = entry.item.id.clone();
+                        let vault_changed = old_vault != *to_vault;
+                        let remote_archived_restored = *state == ItemState::Active && old_state == ItemState::Archived && entry.remote.as_ref().is_some_and(|r| r.state == ItemState::Archived);
+                        let mut tomb = None;
+                        if (vault_changed || remote_archived_restored) && entry.remote.take().is_some() {
+                            tomb = Some(Tombstone { vault: old_vault.clone(), id: old_id });
+                            entry.item.id = new_id();
+                        }
+                        entry.item.vault_id = to_vault.clone();
+                        entry.state = *state;
+                        entry.item.updated_at = now;
+                        entry.dirty = true;
+                        entry.rev = rev;
+                        let new_id = entry.item.id.clone();
+                        if let Some(t) = tomb {
+                            self.data.tombstones.push(t);
+                        }
+                        select.push(new_id.clone());
+                        inverse.push(crate::undo::Step::Move { id: new_id, to_vault: old_vault, state: old_state });
+                    }
+                }
+                crate::undo::Step::Recreate { item, state } => {
+                    if !self.data.vaults.iter().any(|v| v.id == item.vault_id) {
+                        return Err(fail("That vault isn’t there any more."));
+                    }
+                    let mut fields = item.fields.clone();
+                    onepassword::fields::normalize(&mut fields).map_err(fail)?;
+                    let made = Item {
+                        id: new_id(),
+                        title: item.title.clone(),
+                        category: item.category,
+                        vault_id: item.vault_id.clone(),
+                        fields,
+                        sections: item.sections.clone(),
+                        notes: item.notes.clone(),
+                        tags: item.tags.clone(),
+                        websites: item.websites.clone(),
+                        version: 0,
+                        files: Vec::new(),
+                        document: None,
+                        created_at: now,
+                        updated_at: now,
+                    };
+                    let rev = self.rev();
+                    let id = made.id.clone();
+                    self.data.entries.push(Entry { item: made, state: *state, remote: None, dirty: true, rev });
+                    select.push(id.clone());
+                    inverse.push(crate::undo::Step::Delete(id));
+                }
+                crate::undo::Step::Delete(id) => {
+                    if let Some(at) = self.data.entries.iter().position(|e| &e.item.id == id) {
+                        let removed = self.data.entries.remove(at);
+                        if removed.remote.is_some() {
+                            self.data.tombstones.push(Tombstone { vault: removed.item.vault_id.clone(), id: removed.item.id.clone() });
+                        }
+                        inverse.push(crate::undo::Step::Recreate { item: Box::new(removed.item), state: removed.state });
+                    }
+                }
+            }
+        }
+        // Reverse inverse order so undoing a multi-step batch unwinds cleanly.
+        inverse.reverse();
+        self.save()?;
+        Ok((inverse, select))
     }
 
     /// Make a vault here (in 1Password at the next sync, in the first
@@ -1425,6 +1797,85 @@ mod tests {
         assert_eq!((again.title.as_str(), again.vault_id.as_str()), (was.title.as_str(), was.vault_id.as_str()));
         assert_eq!(again.fields, was.fields);
         assert_ne!(again.id, was.id, "a new item");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// Unarchive handles both local/pre-sync items (in place) and items already
+    /// archived in 1Password (tombstones old remote ID and recreates under a fresh
+    /// ID so the next sync creates an active item in 1Password). Moving an archived
+    /// item to a vault also restores it.
+    #[test]
+    fn unarchive_move_and_merge_with_undo() {
+        let (mut v, dir) = fresh("unarchive-move-merge");
+        let work = v.create_vault("Work", "").unwrap();
+
+        // Local item archived then unarchived: keeps ID and returns to Active.
+        let local = login(&mut v, "Local");
+        v.archive("", &local.id).unwrap();
+        assert_eq!(v.entry(&local.id).unwrap().state, ItemState::Archived);
+        let (old_id, restored) = v.unarchive(&local.id).unwrap();
+        assert_eq!(old_id, local.id);
+        assert_eq!(restored.id, local.id);
+        assert_eq!(v.entry(&local.id).unwrap().state, ItemState::Active);
+
+        // Remote-synced archived item: unarchive detaches remote, pushes tombstone, assigns fresh ID.
+        v.apply(vec![Change::Vaults { account: "acct".into(), vaults: vec![remote_vault("v1")], home: true }, Change::Fetched { item: Box::new(theirs("rem1", 2)), state: ItemState::Archived }])
+            .unwrap();
+        let (old_rem, restored_rem) = v.unarchive("rem1").unwrap();
+        assert_eq!(old_rem, "rem1");
+        assert_ne!(restored_rem.id, "rem1");
+        assert_eq!(v.entry(&restored_rem.id).unwrap().state, ItemState::Active);
+        assert!(v.entry(&restored_rem.id).unwrap().remote.is_none());
+        assert!(v.data.tombstones.contains(&Tombstone { vault: "v1".into(), id: "rem1".into() }));
+
+        // Multi-item move across vaults + moving an archived item restores it.
+        let a = login(&mut v, "Alpha");
+        let b = login(&mut v, "Beta");
+        v.archive("", &b.id).unwrap();
+        let moved = v.move_items(&[a.id.clone(), b.id.clone()], &work.id, true).unwrap();
+        assert_eq!(moved.len(), 2);
+        for m in &moved {
+            assert_eq!(m.item.vault_id, work.id);
+            assert_eq!(m.state, ItemState::Active);
+        }
+
+        // Undo the move via apply_undo_steps -> Alpha returns active, Beta returns archived!
+        let undo_move: Vec<crate::undo::Step> = moved.iter().map(|m| crate::undo::Step::Move { id: m.item.id.clone(), to_vault: m.old_vault.clone(), state: m.old_state }).collect();
+        let (redo_move, _) = v.apply_undo_steps(&undo_move).unwrap();
+        assert_eq!(v.entry(&a.id).unwrap().item.vault_id, v.data.vaults[0].id);
+        assert_eq!(v.entry(&a.id).unwrap().state, ItemState::Active);
+        assert_eq!(v.entry(&b.id).unwrap().state, ItemState::Archived);
+        // Redo puts both back in Work & Active.
+        v.apply_undo_steps(&redo_move).unwrap();
+        assert_eq!(v.entry(&a.id).unwrap().item.vault_id, work.id);
+        assert_eq!(v.entry(&b.id).unwrap().item.vault_id, work.id);
+        assert_eq!(v.entry(&b.id).unwrap().state, ItemState::Active);
+
+        // Merge two items (archiving secondary), then Undo + Redo cleanly.
+        let home_vault = v.data.vaults[0].id.clone();
+        let mut p1 = ItemCreateParams::new(ItemCategory::Login, home_vault, "GitHub");
+        p1.fields = vec![ItemField::new("username", "username", ItemFieldType::Text, "ben"), ItemField::new("password", "password", ItemFieldType::Concealed, "pw-new")];
+        let mut p2 = ItemCreateParams::new(ItemCategory::Login, work.id.clone(), "GitHub Legacy");
+        p2.fields = vec![ItemField::new("username", "username", ItemFieldType::Text, "ben"), ItemField::new("password", "password", ItemFieldType::Concealed, "pw-old")];
+        let i1 = v.create(&p1).unwrap();
+        let i2 = v.create(&p2).unwrap();
+        let plan = crate::merge::plan_merge(&i1, std::slice::from_ref(&i2), &work.id, "GitHub Merged");
+        let outcome = v.merge_items(&plan.merged, &i1.id, std::slice::from_ref(&i2.id), false).unwrap();
+        assert_eq!(outcome.primary_after.title, "GitHub Merged");
+        assert_eq!(outcome.primary_after.vault_id, work.id);
+        assert_eq!(outcome.archived_others, vec![i2.id.clone()]);
+        assert_eq!(v.entry(&i2.id).unwrap().state, ItemState::Archived);
+        assert!(v.get("", &outcome.primary_after.id).unwrap().fields.iter().any(|f| f.value == "pw-old"));
+
+        // Undo merge -> primary restored & secondary unarchived!
+        let undo_merge = vec![
+            crate::undo::Step::RestoreItem { current_id: outcome.primary_after.id.clone(), target: Box::new(outcome.primary_before), state: outcome.primary_was_state },
+            crate::undo::Step::Unarchive(i2.id.clone()),
+        ];
+        v.apply_undo_steps(&undo_merge).unwrap();
+        assert_eq!(v.get("", &i1.id).unwrap().title, "GitHub");
+        assert_eq!(v.entry(&i2.id).unwrap().state, ItemState::Active);
+
         let _ = std::fs::remove_dir_all(dir);
     }
 }

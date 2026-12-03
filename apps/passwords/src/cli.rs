@@ -211,10 +211,6 @@ pub(crate) fn vault<'a>(data: &'a Data, key: &str) -> Result<&'a VaultOverview, 
     find(data.vaults.iter(), key, |v| &v.id, |v| &v.title).map_err(|e| format!("\"{key}\" isn't a vault in this account: {e}"))
 }
 
-fn active(data: &Data) -> impl Iterator<Item = &Entry> + Clone {
-    data.entries.iter().filter(|e| e.state == ItemState::Active)
-}
-
 fn item<'a>(data: &'a Data, vault_key: Option<&str>, key: &str) -> Result<&'a Entry, String> {
     item_in(data, vault_key, key, false)
 }
@@ -264,6 +260,9 @@ pub(crate) fn overview(data: &Data, e: &Entry) -> Value {
         "updated_at": time(i.updated_at),
         "additional_information": additional(i),
     });
+    if e.state == ItemState::Archived {
+        v["state"] = json!("ARCHIVED");
+    }
     if !i.tags.is_empty() {
         v["tags"] = json!(i.tags);
     }
@@ -449,24 +448,34 @@ pub fn resolve(data: &Data, text: &str) -> Result<String, String> {
 pub fn answer(data: &Data, query: &CliQuery) -> Response {
     let result = match query {
         CliQuery::Vaults => Ok(Value::Array(data.vaults.iter().map(|v| json!({ "id": v.id, "name": v.title, "content_version": v.content_version })).collect())),
-        CliQuery::Items { vault: v } => (|| {
+        CliQuery::Items { vault: v, include_archive } => (|| {
             let only = match v {
                 Some(v) => Some(vault(data, v)?.id.clone()),
                 None => None,
             };
-            let mut list: Vec<&Entry> = active(data).filter(|e| only.as_ref().is_none_or(|v| &e.item.vault_id == v)).collect();
+            let mut list: Vec<&Entry> = data
+                .entries
+                .iter()
+                .filter(|e| e.state == ItemState::Active || (*include_archive && e.state == ItemState::Archived))
+                .filter(|e| only.as_ref().is_none_or(|v| &e.item.vault_id == v))
+                .collect();
             list.sort_by_key(|e| std::cmp::Reverse(e.item.updated_at));
             Ok(Value::Array(list.into_iter().map(|e| overview(data, e)).collect()))
         })(),
-        CliQuery::Item { vault: v, item: key } => item(data, v.as_deref(), key).map(|e| full(data, e)),
+        CliQuery::Item { vault: v, item: key, include_archive } => item_in(data, v.as_deref(), key, *include_archive).map(|e| full(data, e)),
         CliQuery::Resolve { references } => references.iter().map(|r| resolve(data, r).map(Value::String)).collect::<Result<Vec<_>, _>>().map(Value::Array),
         CliQuery::Template { category: Some(c) } => crate::cli_write::category_named(c).map(crate::cli_write::template),
         CliQuery::Template { category: None } => Ok(crate::cli_write::templates()),
         CliQuery::Documents { vault, include_archive } => crate::cli_write::documents(data, vault.as_deref(), *include_archive),
         // (Changes, and a document's file, are the store's: `store::cli`.)
-        CliQuery::Accounts | CliQuery::Signin | CliQuery::Create { .. } | CliQuery::Edit { .. } | CliQuery::Delete { .. } | CliQuery::Move { .. } | CliQuery::DocumentGet { .. } => {
-            Err("unexpected".into())
-        }
+        CliQuery::Accounts
+        | CliQuery::Signin
+        | CliQuery::Create { .. }
+        | CliQuery::Edit { .. }
+        | CliQuery::Delete { .. }
+        | CliQuery::Move { .. }
+        | CliQuery::Unarchive { .. }
+        | CliQuery::DocumentGet { .. } => Err("unexpected".into()),
     };
     match result {
         Ok(json) => Response::Cli { json },
@@ -616,7 +625,7 @@ mod tests {
         assert_eq!(fields[4]["type"], "OTP");
         assert!(fields[4]["totp"].as_str().is_some());
         assert_eq!(fields.last().unwrap()["purpose"], "NOTES");
-        let r = answer(&d, &CliQuery::Items { vault: Some("developers".into()) });
+        let r = answer(&d, &CliQuery::Items { vault: Some("developers".into()), include_archive: false });
         let Response::Cli { json } = &r else { panic!() };
         assert_eq!(json[0]["id"], "i1");
         assert!(json[0].get("fields").is_none());

@@ -391,7 +391,7 @@ impl MainView {
             account,
             lock,
             search,
-            list: ListModel::new(false),
+            list: ListModel::new(true),
             detail,
             facets: Rc::new(Vec::new()),
             facets_rev: None,
@@ -595,7 +595,10 @@ impl MainView {
             None if a.loading => "Opening…".into(),
             None => {
                 let n = a.visible().len();
-                let said = if a.search.trim().is_empty() { format!("{n} item{}", if n == 1 { "" } else { "s" }) } else { format!("{n} found") };
+                let mut said = if a.search.trim().is_empty() { format!("{n} item{}", if n == 1 { "" } else { "s" }) } else { format!("{n} found") };
+                if a.selected_ids.len() >= 2 {
+                    said.push_str(&format!(" · {} selected", a.selected_ids.len()));
+                }
                 // (What a screen's Passwords shows is the person's to change.)
                 if crate::on_screen() { olo_kit::tr!("{} shared with this screen", said) } else { said }.into()
             }
@@ -865,13 +868,17 @@ impl MainView {
         // follows: `FilterBar::drives`.)
         let filters = FilterBar::new("passwords", a.search.clone(), self.facets.clone()).no_clear().max_width(width - indent).drives(&self.search);
 
-        // The list, its selection the app's.
+        // The list, its selection the app's (single or multi-select).
         let selected = visible.iter().position(|i| Some(&i.id) == a.selected.as_ref());
+        let selected_set: std::collections::BTreeSet<usize> =
+            if a.selected_ids.is_empty() { selected.into_iter().collect() } else { visible.iter().enumerate().filter(|(_, i)| a.selected_ids.contains(&i.id)).map(|(idx, _)| idx).collect() };
         let reveal = std::mem::take(&mut a.reveal_selection);
         {
             let mut s = self.list.state_mut();
-            s.selected = selected.into_iter().collect();
-            if s.cursor != selected {
+            if s.selected != selected_set {
+                s.selected = selected_set;
+            }
+            if s.cursor != selected && s.selected.len() <= 1 {
                 s.cursor = selected;
                 s.anchor = selected;
             }
@@ -934,12 +941,17 @@ impl MainView {
         .row_height(ITEM_ROW)
         .empty_text(empty)
         .on_select(cx.listener(|v: &mut MainView, _: &(), cx| {
-            let row = v.list.state().single();
-            if let Some(item) = row.and_then(|r| v.rows.get(r)) {
-                let id = item.id.clone();
-                app().select(Some(id));
-                // (One at a time: the item chosen comes in front.)
-                if v.one {
+            let (rows, cursor) = {
+                let s = v.list.state();
+                (s.selected.iter().copied().collect::<Vec<usize>>(), s.cursor)
+            };
+            let ids: Vec<String> = rows.iter().filter_map(|&r| v.rows.get(r).map(|i| i.id.clone())).collect();
+            let primary = cursor.and_then(|r| v.rows.get(r).map(|i| i.id.clone())).or_else(|| ids.first().cloned());
+            if !ids.is_empty() {
+                let single = ids.len() == 1;
+                app().select_many(ids, primary);
+                // (One at a time: a single item chosen comes in front.)
+                if v.one && single {
                     v.item_alone = true;
                     cx.invalidate();
                 }
@@ -947,12 +959,22 @@ impl MainView {
         }))
         .on_open(|_: &usize, _| app().open_website())
         .on_context(cx.listener(|v: &mut MainView, &(row, at): &(usize, Point<Pixels>), cx| {
-            let Some(item) = v.rows.get(row) else { return };
-            let id = item.id.clone();
+            let ids: Vec<String> = {
+                let s = v.list.state();
+                if s.selected.contains(&row) && s.selected.len() >= 2 {
+                    s.selected.iter().filter_map(|&r| v.rows.get(r).map(|i| i.id.clone())).collect()
+                } else {
+                    v.rows.get(row).map(|i| vec![i.id.clone()]).unwrap_or_default()
+                }
+            };
+            if ids.is_empty() {
+                return;
+            }
+            let primary = v.rows.get(row).map(|i| i.id.clone());
             let shown = {
                 let mut a = app();
-                a.select(Some(id.clone()));
-                a.item_menu(&id)
+                a.select_many(ids.clone(), primary);
+                a.item_menu(&ids)
             };
             if let Some(m) = shown {
                 menu::context_menu(cx, m, at, |cmd, _| app().command(cmd));
@@ -1117,16 +1139,20 @@ fn italic_note(text: &'static str) -> Element {
     .flex_shrink_0()
 }
 
-/// An item's header: its icon, title, kind and vault, and its Edit
-/// button, whose label the title shares a baseline with. `narrow` (a pane
-/// less than `HEADER_NARROW` across): the button on the kind's line, so
-/// the title has the row ("Weather S…" beside it in a pane of 280).
-fn header(title: &str, category: ItemCategory, vault: &str, edit: Option<Button>, narrow: bool) -> Element {
+/// An item's header: its icon, title, kind and vault, and its primary
+/// action button (Edit, or Unarchive for an archived item), whose label the
+/// title shares a baseline with. `narrow` (a pane less than `HEADER_NARROW`
+/// across): the button on the kind's line, so the title has the row.
+fn header(title: &str, category: ItemCategory, vault: &str, action: Option<(&'static str, Button)>, narrow: bool) -> Element {
     let title: SharedString = title.to_owned().into();
     let sub: SharedString = if vault.is_empty() { category.label().to_string() } else { format!("{}  ·  {vault}", category.label()) }.into();
-    let has_button = edit.is_some();
+    let has_button = action.is_some();
     let beside_title = has_button && !narrow;
-    let edit_w = if has_button && narrow { olo_kit::widgets::button_width("Edit", false).max(64.0) + m::SPACING } else { 0.0 };
+    let edit_w = match (&action, narrow) {
+        (Some((label, _)), true) => olo_kit::widgets::button_width(label, false).max(64.0) + m::SPACING,
+        _ => 0.0,
+    };
+    let edit = action.map(|(_, b)| b);
     let inset = m::WINDOW_INSET;
     let x = inset * 2.0 + 48.0;
     let (face_title, face_sub) = (title.clone(), sub.clone());
@@ -1735,6 +1761,114 @@ impl View for Detail {
             let view = ScrollView::new(&self.editor_scroll).border(false).auto_hide(true).child(div().p(px(m::WINDOW_INSET)).child(content));
             return well(e, p.document_background, view);
         }
+        if a.selected_ids.len() >= 2 {
+            self.wake.at(None, cx, |_, _| {});
+            let targets = a.selected_overviews();
+            if targets.len() >= 2 {
+                let n = targets.len();
+                let any_active = targets.iter().any(|t| t.state == ItemState::Active);
+                let any_archived = targets.iter().any(|t| t.state == ItemState::Archived);
+                let mut cats: std::collections::BTreeMap<&'static str, usize> = std::collections::BTreeMap::new();
+                let mut vaults_seen: Vec<String> = Vec::new();
+                for t in &targets {
+                    *cats.entry(t.category.label()).or_default() += 1;
+                    let place = if t.state == ItemState::Archived { "Archive".to_owned() } else { a.vault_title(&t.vault_id) };
+                    if !place.is_empty() && !vaults_seen.contains(&place) {
+                        vaults_seen.push(place);
+                    }
+                }
+                let cat_summary = cats.into_iter().map(|(label, count)| if count == 1 { format!("1 {label}") } else { format!("{count} {label}s") }).collect::<Vec<_>>().join(", ");
+                let where_summary = match vaults_seen.as_slice() {
+                    [] => String::new(),
+                    [one] => format!("in {one}"),
+                    [a, b] => format!("in {a} and {b}"),
+                    many => format!("across {} locations", many.len()),
+                };
+                let subtitle = if where_summary.is_empty() { cat_summary } else { format!("{cat_summary} · {where_summary}") };
+                let titles: Vec<String> = targets.iter().take(6).map(|t| t.title.clone()).collect();
+                let overflow = n.saturating_sub(titles.len());
+                let move_menu = a.move_to_submenu(&targets);
+                let shared = crate::on_screen();
+                drop(a);
+
+                let heading_text: SharedString = olo_kit::words::count(n as u64, "1 item selected", "{n} items selected").into();
+                let face = canvas({
+                    let heading_text = heading_text.clone();
+                    move |g, b| {
+                        let p = theme::palette();
+                        icons::paint(g, style::snap_centred(g, point(b.center().x, b.top() + px(24.0)), 48.0, 48.0), "passwords");
+                        let t = style::label_fit(
+                            g,
+                            b.center().x,
+                            b.top() + px(48.0 + m::SPACING + 11.0),
+                            style::Align::Center,
+                            heading_text.clone(),
+                            16.0,
+                            style::ui_font(FontWeight::BOLD),
+                            c(p.document_text),
+                            b.size.width,
+                        );
+                        agent::record(g, agent::Node { role: "Heading", name: Some(heading_text.clone()), bounds: t, enabled: true, ..Default::default() });
+                    }
+                })
+                .paint_key(style::key(&heading_text))
+                .w_full()
+                .h(px(48.0 + m::SPACING + 22.0))
+                .flex_shrink_0();
+
+                let mut names = div().w_full().flex().flex_col().items_center().gap(px(2.0));
+                for title in titles {
+                    names = names.child(div().w_full().text_center().child(StringView::new(title).wrap(true).color(c(p.document_text))));
+                }
+                if overflow > 0 {
+                    names = names.child(div().w_full().text_center().child(StringView::new(olo_kit::tr!("… and {} more", overflow)).wrap(true).dim(true)));
+                }
+
+                let bw = {
+                    let mut w = olo_kit::widgets::button_width("Merge Items…", false)
+                        .max(olo_kit::widgets::button_width("Move to", false) + olo_kit::widgets::MENU_MARK_ROOM)
+                        .max(olo_kit::widgets::button_width("Delete…", false));
+                    if any_archived {
+                        w = w.max(olo_kit::widgets::button_width("Unarchive", false));
+                    }
+                    if any_active {
+                        w = w.max(olo_kit::widgets::button_width("Move to Archive", false));
+                    }
+                    (w / 2.0).ceil() * 2.0
+                };
+                let mut actions = div().w(px(2.0 * bw + m::SPACING + 4.0)).max_w_full().flex().flex_row().flex_wrap().justify_center().gap(px(m::SPACING));
+                if !shared {
+                    actions = actions.child(Button::new("Merge Items…").min_width(bw).on_click(|_: &ClickEvent, _| app().open_merge()));
+                    actions = actions.child(Button::new("Move to").menu().min_width(bw).on_click(move |_: &ClickEvent, cx| {
+                        let b = cx.listener_bounds();
+                        menu::popup(cx, move_menu.clone(), b, Corner::BottomLeft, |cmd, _| app().command(cmd));
+                    }));
+                    if any_archived {
+                        actions = actions.child(Button::new("Unarchive").min_width(bw).on_click(|_: &ClickEvent, _| app().unarchive_selected()));
+                    }
+                    if any_active {
+                        actions = actions.child(Button::new("Move to Archive").min_width(bw).on_click(|_: &ClickEvent, _| app().archive_selected()));
+                    }
+                    actions = actions.child(Button::new("Delete…").min_width(bw).on_click(|_: &ClickEvent, _| app().confirm_delete()));
+                }
+
+                let content = div().w_full().flex().flex_col().items_center().px(px(m::WINDOW_INSET)).py(px(m::WINDOW_INSET * 2.0)).child(
+                    div()
+                        .w(px(440.0))
+                        .max_w_full()
+                        .flex()
+                        .flex_col()
+                        .items_center()
+                        .gap(px(m::SPACING))
+                        .child(face)
+                        .child(div().w_full().text_center().child(StringView::new(subtitle).wrap(true).dim(true)))
+                        .child(div().mt(px(m::TIGHT)).mb(px(m::TIGHT)).w_full().child(names))
+                        .child(actions),
+                );
+                let view = ScrollView::new(&self.scroll).border(false).auto_hide(true).child(content);
+                return well(e, p.document_background, view);
+            }
+        }
         let Some(id) = a.selected.clone() else {
             let text = if a.loading { "" } else { "No item selected" };
             self.wake.at(None, cx, |_, _| {});
@@ -1774,10 +1908,16 @@ impl View for Detail {
         drop(a);
 
         let archived = overview.state == ItemState::Archived;
-        let edit_button = (!archived && !crate::on_screen()).then(|| Button::new("Edit").min_width(64.0).on_click(|_: &ClickEvent, _| app().edit_selected()));
+        let header_action = if crate::on_screen() {
+            None
+        } else if archived {
+            Some(("Unarchive", Button::new("Unarchive").min_width(84.0).on_click(|_: &ClickEvent, _| app().unarchive_selected())))
+        } else {
+            Some(("Edit", Button::new("Edit").min_width(64.0).on_click(|_: &ClickEvent, _| app().edit_selected())))
+        };
         // (Some room under the header's rule: the first field was set
         // nearer it than the last is to the dates' rule. Opus's look.)
-        let mut col = div().w_full().flex().flex_col().child(header(&item.title, item.category, &vault, edit_button, pane < HEADER_NARROW)).child(div().h(px(m::TIGHT)).flex_shrink_0());
+        let mut col = div().w_full().flex().flex_col().child(header(&item.title, item.category, &vault, header_action, pane < HEADER_NARROW)).child(div().h(px(m::TIGHT)).flex_shrink_0());
         if archived {
             col = col.child(italic_note("This item is in the Archive."));
         }
