@@ -7850,6 +7850,7 @@ name = "olo-factoryd"
 version = "0.1.0"
 dependencies = [
  "libc",
+ "olo-crash",
  "olo-factory-core",
  "olo-factory-proto",
  "olo-factory-pty",

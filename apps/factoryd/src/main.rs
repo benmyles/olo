@@ -6,6 +6,7 @@
 use std::path::Path;
 
 fn main() {
+    olo_crash::install();
     tracing_subscriber::fmt().with_env_filter(tracing_subscriber::EnvFilter::from_default_env().add_directive("olo_factory=info".parse().unwrap())).with_writer(std::io::stderr).init();
 
     let mut raw_args = std::env::args();

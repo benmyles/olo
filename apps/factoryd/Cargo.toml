@@ -14,6 +14,7 @@ name = "of"
 path = "src/bin/of.rs"
 
 [dependencies]
+olo-crash.workspace = true
 olo-factory-proto.workspace = true
 olo-factory-pty.workspace = true
 olo-factory-core.workspace = true
