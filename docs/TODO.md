@@ -13,16 +13,16 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
-- **AF-REAL: Olo Agent Factory made real (Ben, 2026-12-04, on first
+- **AF-REAL: Olo Agent Armada made real (Ben, 2026-12-04, on first
   using it: "this whole app is broken. please qa every single feature and
   combination and piece of it and get everything working reliably and bug
   free"; "there must be nothing 'demo' or 'prototype' in this agent
   factory app it must be fully 100% implemented, hardened, production
   ready"; "all this needs to be audited and redone/fixed").** The app was
-  built and reviewed against its in-app demo fixture (`OLO_FACTORY_DEMO=1`,
+  built and reviewed against its in-app demo fixture (`OLO_ARMADA_DEMO=1`,
   `demo.rs`, a demo branch in every dialog) and never against a daemon on a
   host: nothing that crosses to the host had been run. QA is now against a
-  real daemon: `tools/dev/factory-host/Containerfile` (Fedora, systemd,
+  real daemon: `tools/dev/armada-host/Containerfile` (Fedora, systemd,
   sshd, a sudo user) set up by the wizard itself over SSH, the app in a
   `tsession` with a home of its own. Found so far, each seen on that rig or
   on Ben's host (`[x]` fixed in the tree, `[ ]` to do):
@@ -62,7 +62,7 @@ something nobody here has is in "Blocked", with what it waits for.
     Sign In… button. To be Olo's real Token Pool (`crates/pool`), managed
     as Rex's is.
   - [ ] **Agent Screens is a facade** (Ben: "agent screens is another one
-    that i bet isn't done"). `factory-core/src/screens.rs` starts no
+    that i bet isn't done"). `armada-core/src/screens.rs` starts no
     compositor: a "screen" is a row, input is written down as a label
     ("click btn 1 at …") and reaches nothing, and the frame is a painted
     gradient with a drawn pointer unless something happens to write
@@ -103,7 +103,7 @@ something nobody here has is in "Blocked", with what it waits for.
     it needs fixing. go look and think about beos, macos 9, rhapsody etc.
     and fix it all to look like what olo should look like"). The cards
     (`olo_card`, `olo_card_selectable`, `beos_alert_card`), pills
-    (`factory_pill`) and card lists are this app's own, in `main.rs`: to be
+    (`armada_pill`) and card lists are this app's own, in `main.rs`: to be
     group boxes, sunken wells, real lists and tables, as the rest of Olo.
   - [ ] **The Status Board, done over** (Ben: "the status board will need a
     visual+ux doover as well so it looks much more like what it should look
@@ -115,6 +115,18 @@ something nobody here has is in "Blocked", with what it waits for.
     what's flowing between them and who is working on what etc and it
     should be interactive so clicking on something takes you to that
     agent/terminal etc)").
+  - [x] **Renamed Olo Agent Armada** (Ben, 2026-12-04: "let's change the
+    name instead of Olo Agent Factory make it Olo Agent Armada -- make sure
+    it gets updated everywhere in code, filepaths, ux, website, docs etc.
+    don't worry about backwards compat nobody has it yet so just change
+    it"). Everything that was `factory` is `armada`: `apps/armada`
+    (`olo-armada`), `apps/armadad` (`olo-armadad`, and the command, `oa`,
+    where it was `of`), `crates/armada-*`, the account `olo-agent-armada`,
+    `olo-armadad.service`, `~/.local/state/olo-armada`, `OLO_ARMADA_*`,
+    the icon `agent-armada`, the skill, the workflow, the website. A host
+    set up under the old name is deprovisioned with the old app (the new
+    one doesn't know the old names). Ben's words from before the rename
+    are kept as he said them.
   - [ ] **Agent Pins** (Ben: "another thing we need: 'Agent Pins' tab where
     the agents themselves are able to generate custom widgets to pin e.g. a
     'Standup' widget or a 'Burn Down' widget or whatever the user asks for
@@ -125,7 +137,7 @@ something nobody here has is in "Blocked", with what it waits for.
     and control the ux even making it interactive so that there can be
     forms etc on there or buttons that when clicked get sent back to the
     agent that owns that widget").
-  - [x] **brush as the factory account's shell**: the wizard's step
+  - [x] **brush as the armada account's shell**: the wizard's step
     (`olo-host-setup`'s checked install, the one Rex's host tuning uses
     now too), undone by Deprovision when set-up was what installed it.
   - [ ] **Set-up is safe to run again, and is how a host is upgraded**
@@ -144,14 +156,18 @@ something nobody here has is in "Blocked", with what it waits for.
     tall as the page before it; a Key File field with no file panel; made-up
     model names in Launch Lead's presets; the daemon restarted forever at
     2 s on a fault that can't mend itself; the switcher (⌘Tab) drawing
-    the generic icon for Agent Factory (not reproduced yet: Deskbar and a
-    current app_server have the table's entry).
+    the generic icon (not reproduced: a current app_server names the app
+    from the same table and loads the same drawing as Deskbar, and the
+    drawing renders in all six icon sets at the switcher's 48 and 96 px;
+    what is left is an app_server from before the app's entry, which only
+    Ben's desktop can say: under the new name, the label under the icon
+    reading "Armada" and not "Olo Agent Armada" would be that).
   - [~] **The demo fixture goes** (out of the app: `demo.rs`, every
     `demo_mode` branch, the wizards' demo stages, the dialogs' demo
     branches but the provider sign-in's; still to do: `tools/dev/ui-lint`'s
-    Factory entry and the pictures, on a seeded real daemon) (`demo.rs`, every `demo_mode` and
+    Armada entry and the pictures, on a seeded real daemon) (`demo.rs`, every `demo_mode` and
     `conn.is_none()` branch, `--demo-dialog`): pictures, the lint and
-    tests run the app against a real daemon seeded through `of`.
+    tests run the app against a real daemon seeded through `oa`.
   - [ ] Still to walk on the rig, tab by tab: approvals and questions with
     each real harness, send/pin/envelopes, fork and adopt, pause/drain/
     restore, the board, jobs and slots, vault share/revoke/fill, Agent
@@ -348,7 +364,7 @@ something nobody here has is in "Blocked", with what it waits for.
   1a05670. [ ] **CLAUDE-LATE-TURN (ShiftUp v2 lead, 2026-12-04): Claude `done` event publishes an earlier `tool_use` progress message as `last_message` and never sends the final `end_turn` text.**
      Twice on 2026-12-03 (`b-opus-20 / sa-372dd1` at 22:07:34Z, `b-opus-24 / sa-342725` at 23:38:56Z; event journal `~/.local/state/olo/rex-agents/dc666405b09ae0fe/events.jsonl` seqs 21631 & 21880), a builder ended its turn with `READY ...`, the screen read as done while the transcript's latest visible text was still an earlier `tool_use` progress block, and Olo emitted `done` with that stale `tool_use` text as `last_message` and never emitted the final `end_turn` text once flushed (costing up to 47 min per lane; ShiftUp works around it with `olo agent escalate` meanwhile).
      Root pointers traced by ShiftUp: confirmation task in `crates/rex-link/src/agentd/service.rs:4256,4446`, transcript reader in `crates/rex-link/src/agent.rs:1019` returning `tool_use` text when no final text is yet visible, and `crates/rex-link/src/agents/state.rs:784` letting screen-level rest stand while transcript reports work.
-     Requested fix + regression: add a regression with a Claude transcript whose latest text is from a `tool_use` call when the screen first reads as done, then append the turn's final `end_turn` text; the watcher must still receive the final text even if the screen stays done. (Note: `olo-factory-core` is already immune via `extract_last_assistant_message_detail` + `awaiting_final_turn`; `crates/rex-link` was left untouched by the Agent Factory session per the zero-impact-on-Rex rule.)
+     Requested fix + regression: add a regression with a Claude transcript whose latest text is from a `tool_use` call when the screen first reads as done, then append the turn's final `end_turn` text; the watcher must still receive the final text even if the screen stays done. (Note: `olo-armada-core` is already immune via `extract_last_assistant_message_detail` + `awaiting_final_turn`; `crates/rex-link` was left untouched by the Agent Armada session per the zero-impact-on-Rex rule.)
   1a0567a. [ ] **WORDS-BACKLOG: the catalogs are behind the word list.**
      161 words of `data/words/en.txt` (the account move's windows,
      25cf4a863, 2026-11-25) have no translation in any of the twelve
@@ -15790,7 +15806,7 @@ people.
 
 ## Done (most recently finished first)
 
-- ~~**Olo Agent Factory (`olo-factoryd`, `of`, `olo-factory` desktop client, AppImage & macOS ARM64)**~~ (done 2026-12-04; Ben: persistent multi-agent fleets across `claude`, `codex`, `agy`, and `pi`, standalone Linux Wayland AppImage + macOS ARM64 + Olo Desktop, mandatory Opus 5.5 `xhigh` visual review, GNOME + non-Olo Wayland testing, zero impact on Olo Rex). Built `crates/factory-proto`, `crates/factory-pty`, `crates/factory-core`, `apps/factoryd` (`olo-factoryd` + `of` CLI), `apps/factory` (`olo-factory` desktop client), `.agents/skills/olo-agent-factory/SKILL.md`, and `tools/package-factory-appimage.sh` + GitHub release workflow (`.github/workflows/agent-factory-release.yml`). Includes persistent multi-user agent trees over CNSA 2.0 QUIC with in-memory `op://` SSH key auth, verified conversation resume & read-only `/fork` isolation with `Adopt Tree`, Auto Approve / Keep It Going / Full Permissions, Launch Lead Agent dialog, Tree Status Board & daemon-owned jobs with named exclusive locks and counted resource slots, encrypted Scoped Lead & Subagent Passwords Vaults (`XChaCha20-Poly1305`) with zero-leak `<screen>/bin/op` Agent Screen flow, unified Providers tab with per-harness Token Pool toggle + direct host sign-in + safe idle-deferred auto-resume, and cross-platform Remote Agent Screens. Addressed all 16 fleet needs and findings from the ShiftUp v2 lead code review (including `last_message` extraction immune to Claude's `tool_use` vs `end_turn` flush race, box-aware message deferral, compaction throttle, loopback-default QUIC bind, operator peer-cred verification, real `of screen fill`, and zero-leak `op` shim). Passed 6-round Claude Opus 5.5 `xhigh` visual sign-off (`Verdict: SHIP`), `ui-lint --tiles` (0 errors at `2560x1600` and `3008x1920`, fixed `ui-lint --shots` content-region commit wait and `TabView` 2 pt-grid padding headroom), fixed standalone Wayland first-configure commit in `crates/interface` (verified 0 `libmutter` warnings on Fedora 44 GNOME Shell 50.6 + Arch Linux Sway/wlroots running `Olo-Agent-Factory-x86_64.AppImage`), documented `TabView::badges` in `docs/HACKING.md`, updated `CLAUDE.md` with the mandatory Opus 5.5 `xhigh` visual review rule, and refreshed `README.md` and `website/` with native 1×/2× screenshots and AppImage/macOS/host downloads. Zero modifications to `apps/rex` or `crates/rex*`.
+- ~~**Olo Agent Factory (`olo-factoryd`, `oa`, `olo-factory` desktop client, AppImage & macOS ARM64)**~~ (done 2026-12-04; Ben: persistent multi-agent fleets across `claude`, `codex`, `agy`, and `pi`, standalone Linux Wayland AppImage + macOS ARM64 + Olo Desktop, mandatory Opus 5.5 `xhigh` visual review, GNOME + non-Olo Wayland testing, zero impact on Olo Rex). Built `crates/factory-proto`, `crates/factory-pty`, `crates/factory-core`, `apps/factoryd` (`olo-factoryd` + `oa` CLI), `apps/factory` (`olo-factory` desktop client), `.agents/skills/olo-agent-factory/SKILL.md`, and `tools/package-factory-appimage.sh` + GitHub release workflow (`.github/workflows/agent-factory-release.yml`). Includes persistent multi-user agent trees over CNSA 2.0 QUIC with in-memory `op://` SSH key auth, verified conversation resume & read-only `/fork` isolation with `Adopt Tree`, Auto Approve / Keep It Going / Full Permissions, Launch Lead Agent dialog, Tree Status Board & daemon-owned jobs with named exclusive locks and counted resource slots, encrypted Scoped Lead & Subagent Passwords Vaults (`XChaCha20-Poly1305`) with zero-leak `<screen>/bin/op` Agent Screen flow, unified Providers tab with per-harness Token Pool toggle + direct host sign-in + safe idle-deferred auto-resume, and cross-platform Remote Agent Screens. Addressed all 16 fleet needs and findings from the ShiftUp v2 lead code review (including `last_message` extraction immune to Claude's `tool_use` vs `end_turn` flush race, box-aware message deferral, compaction throttle, loopback-default QUIC bind, operator peer-cred verification, real `oa screen fill`, and zero-leak `op` shim). Passed 6-round Claude Opus 5.5 `xhigh` visual sign-off (`Verdict: SHIP`), `ui-lint --tiles` (0 errors at `2560x1600` and `3008x1920`, fixed `ui-lint --shots` content-region commit wait and `TabView` 2 pt-grid padding headroom), fixed standalone Wayland first-configure commit in `crates/interface` (verified 0 `libmutter` warnings on Fedora 44 GNOME Shell 50.6 + Arch Linux Sway/wlroots running `Olo-Agent-Factory-x86_64.AppImage`), documented `TabView::badges` in `docs/HACKING.md`, updated `CLAUDE.md` with the mandatory Opus 5.5 `xhigh` visual review rule, and refreshed `README.md` and `website/` with native 1×/2× screenshots and AppImage/macOS/host downloads. Zero modifications to `apps/rex` or `crates/rex*`.
 
 - ~~**Passwords: unarchive, move between vaults, multi-select, and non-lossy merge; `op item --include-archive` & `unarchive`**~~ (done 2026-12-03; Ben: "passwords app has no way to unarchive an item. also no way to move items between different vaults. i should be able to right click any item (or multi-select some and right click the group) and move to anywhere", "also i need to be able to select multiple items and merge them", "also add --include-archive support to all op item commands"). Enabled multi-select in Passwords' item list (`ListModel::new(true)`, `Edit ▸ Select All`, status bar selection count) with a centered multi-select detail panel and unified single/multi context and `Item` menus. Added cascading `Move to ▸` submenu (every vault plus `Archive`), an `Unarchive` button in archived item headers and menus, and a `Vault:` picker when editing existing items. Added a non-lossy `Merge Items` dialog (`merge.rs`, `merge_dialog.rs`) with live preview that fills empty fields, deduplicates identical values (including TOTP secrets and SSH key fingerprints), preserves conflicting fields under `"Merged from …"` sections, unions normalized websites and tags, carries over attachments, archives (or deletes) secondary items, and supports full atomic `Edit ▸ Undo`/Redo (plus proper 1Password sync tombstone detachment on cross-vault moves and unarchives). Extended `crates/keychain`, `apps/op`, and `apps/passwords` with `--include-archive` / `OP_INCLUDE_ARCHIVE` across `op item list|get|edit|delete|move` and `op document list|get`, plus `op item unarchive ITEM`. Visually reviewed across light/dark at 1×, 1.5×, and 2× (`0 findings`) and verified `ui-lint --tiles Passwords` (`0 errors`).
 
