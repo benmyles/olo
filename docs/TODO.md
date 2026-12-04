@@ -75,6 +75,24 @@ something nobody here has is in "Blocked", with what it waits for.
     `frame.png`. To be Olo's real Agent Screens on the host
     (`crates/agent-screen`, `olo-screen`, the codec and pane Rex shows a
     host's screens with), not a second one.
+    **The design (2026-12-04), to build:** an Armada host's screens are
+    Olo's real Agent Screens, as a Rex host's are (HACKING, "Agent Screens
+    of a host's own"): `olo-rex-link screen install` puts Olo's release
+    under the account (`~/.local/share/olo/desktop`), `olo-screen` there
+    runs each screen (a headless session, software rendering, Chrome),
+    `screen follow` tells of them and `screen stream NAME` shows one live.
+    (1) The helper is carried by a crate both apps link
+    (`crates/rex-link-carried`: Rex's `build.rs` and `link.rs` moved), and
+    Armada puts it on the host over its own connection (`HostShell`).
+    (2) The app's tab is the shared `ScreenPane` (`crates/screen-pane`)
+    over a `StreamOpener` of Armada's own (an exec channel a stream, as
+    `screen-pane/tests/stream_real.rs`'s `PipeStreamOpener` does with
+    pipes), beside the list `screen follow` gives; where the host has no
+    Olo yet, the tab says so and sets it up, with progress. (3) The
+    daemon's painted `ScreenManager` goes: `oa screen …` runs the host's
+    `olo-screen`, agents find it on their PATH, a screen's owner is the
+    agent that started it, and the vault's fill types into the real
+    screen.
   - [~] **Vault import can't handle a real password store** (rewritten:
     loads as it opens, search, vault filter, multi-select, many imported
     with progress and Stop; not yet tried against a real store on the rig) (1,422 items in
