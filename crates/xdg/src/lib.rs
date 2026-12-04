@@ -135,6 +135,32 @@ pub fn data_dirs() -> &'static [PathBuf] {
     })
 }
 
+/// Embedded font bytes registered by standalone single-binary builds (e.g. `olo-factory`)
+/// so Noto Sans & Noto Sans Mono load with zero external files on disk.
+static EMBEDDED_FONTS: std::sync::OnceLock<&'static [&'static [u8]]> = std::sync::OnceLock::new();
+
+/// Embedded SVG icon table `(name, svg_bytes)` registered by standalone single-binary builds.
+static EMBEDDED_ICONS: std::sync::OnceLock<&'static [(&'static str, &'static [u8])]> = std::sync::OnceLock::new();
+
+/// Register embedded font files for standalone builds without `/usr/share/olo/fonts`.
+pub fn register_embedded_fonts(fonts: &'static [&'static [u8]]) {
+    let _ = EMBEDDED_FONTS.set(fonts);
+}
+
+/// Embedded font files registered for standalone single-binary builds.
+pub fn embedded_fonts() -> &'static [&'static [u8]] {
+    EMBEDDED_FONTS.get().copied().unwrap_or(&[])
+}
+
+/// Register embedded SVG icons `(stem_name, svg_bytes)` for standalone builds.
+pub fn register_embedded_icons(icons: &'static [(&'static str, &'static [u8])]) {
+    let _ = EMBEDDED_ICONS.set(icons);
+}
+
+fn find_embedded_icon(name: &str) -> Option<&'static [u8]> {
+    EMBEDDED_ICONS.get()?.iter().find(|&&(n, _)| n == name).map(|&(_, b)| b)
+}
+
 /// Olo's own fonts (`data/fonts`: Noto Sans and the faces that fill in
 /// its symbols), from the first data directory that has them.
 pub fn fonts_dir() -> Option<PathBuf> {
@@ -245,7 +271,10 @@ pub fn load_icon(name: &str, px: u32) -> Option<Image> {
 
 /// As [`load_icon`], in theme `theme`.
 pub fn load_icon_in(theme: &str, name: &str, px: u32) -> Option<Image> {
-    let path = find_icon_in(theme, name, px)?;
+    let Some(path) = find_icon_in(theme, name, px) else {
+        let bytes = find_embedded_icon(name)?;
+        return svg::render(bytes, px, true);
+    };
     if path.extension().is_some_and(|e| e == "svg") {
         // (Olo's own drawings are drawn for the size, once: `svg::own`;
         // the classic set's, filling in for a theme, in the theme's
@@ -310,6 +339,9 @@ pub fn decode_png(path: &Path) -> Option<Image> {
 /// full) has an icon named `name`: our own take on another program's
 /// (`google-chrome`, `slack`). Read once.
 pub fn has_own_icon(name: &str) -> bool {
+    if find_embedded_icon(name).is_some() {
+        return true;
+    }
     static NAMES: std::sync::OnceLock<std::collections::HashSet<String>> = std::sync::OnceLock::new();
     NAMES
         .get_or_init(|| {

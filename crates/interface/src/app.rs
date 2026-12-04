@@ -458,7 +458,18 @@ pub fn open_window<V: View>(options: WindowSpec, build: impl FnOnce(&mut Cx<V>) 
 /// Runs the program: `build` opens its windows; this returns when the
 /// program quits (its last window closed, unless it's
 /// [`stay_resident`]).
+#[cfg(target_os = "macos")]
+pub fn run(app_id: &str, build: impl FnOnce(&mut AppCx) + Send + 'static) {
+    let app_id = app_id.to_owned();
+    crate::platform::run_on_main_thread(move || run_inner(&app_id, build));
+}
+
+#[cfg(not(target_os = "macos"))]
 pub fn run(app_id: &str, build: impl FnOnce(&mut AppCx)) {
+    run_inner(app_id, build);
+}
+
+fn run_inner(app_id: &str, build: impl FnOnce(&mut AppCx)) {
     crate::display::runs_an_app();
     let mut looper = Looper::new("app");
     let state =

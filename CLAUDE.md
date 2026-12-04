@@ -149,35 +149,41 @@ are universal and non-negotiable:
     failure counts, and host statuses agree 100% across every tab, and
     include light/dark empty lists, error/stopped states across tabs,
     disabled controls, and dark-mode menus/confirmations in the batch.
-- **Reviews: the lead reads every line; Codex Astra 6.2 reads the
-  complex items.** (Ben, 2026-11-30: the pair flow, below: "when it is
-  ready to commit a work item (one commit per todo/item) you should
-  review it and, if it is complex enough to warrant it, also have codex
-  astra 6.2 review it".) The lead reads every item the builder makes,
-  line by line, on a snapshot of the working tree (`tools/dev/pair
-  snapshot`), and looks at every picture of what it changed (whole
-  windows and enlarged crops, every state, light and dark, every scale
-  the rules above name) as a designer would. For a complex item the
-  lead also starts **Codex Astra 6.2 at `xhigh`** on the same snapshot
-  (`tools/dev/pair review "WHAT IT IS, WHAT CHANGED"`: it runs
-  `tools/dev/astra-review`, which reads the diff and the tree, runs
-  nothing, changes nothing, and keeps its review under
-  `/var/tmp/olo-reviews`). An item is complex when it changes
-  app_server's frame, drawing or input path or anything run per frame,
-  per event or at rest; a protocol or format another program or an
-  older build reads (IPC, Wayland, Rex's wire, the agents service's,
-  state saved across a reload or an upgrade); threads, locks, async
-  tasks or anything that waits; the agents service, the Token Pool,
-  Passwords, the keyring or anything holding a secret; what runs as
-  root, udev rules, the installer or upgrades; more than about 400
-  lines outside tests; or when the lead is unsure after its own
-  reading. A finding is a claim until reproduced: what is real goes
-  back to the builder as `FIX`, fixed with a test that fails before the
-  fix, and the commit says what was found and done. An item back with
-  findings twice: the lead and the builder stop and agree the design
-  again before a third pass. No other reviewer runs: no second code
-  review, no looks by the pixel or of the design (the QA agent looks at
-  what landed, live). What a review finds outside the item goes to
+- **Reviews: the lead reads every line; Claude Opus 5.5 xhigh reviews
+  every visual/UX change; Codex Astra 6.2 reads the complex items.**
+  (Ben, 2026-11-30 & 2026-12-04: "when it is ready to commit a work item
+  (one commit per todo/item) you should review it and, if it is complex
+  enough to warrant it, also have codex astra 6.2 review it"; "all
+  visual/ux changes must get a review by an opus 5.5 xhigh agent".) The
+  lead reads every item the builder makes, line by line, on a snapshot
+  of the working tree (`tools/dev/pair snapshot`), and looks at every
+  picture of what it changed (whole windows and enlarged crops, every
+  state, light and dark, every scale the rules above name) as a designer
+  would. **Every visual or UX change MUST also be reviewed by a Claude
+  Opus 5.5 agent at `xhigh` effort** (spawned as a read-only subagent
+  passing the complete screenshot batch across light/dark, 1×/1.5×/2×,
+  states, dialogs, and tiling layouts, with `--permission-mode auto`,
+  `--settings '{"autoMemoryEnabled":false}'`, and
+  `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`), and every finding addressed and
+  re-verified before committing. For a complex item the lead also starts
+  **Codex Astra 6.2 at `xhigh`** on the same snapshot (`tools/dev/pair
+  review "WHAT IT IS, WHAT CHANGED"`: it runs `tools/dev/astra-review`,
+  which reads the diff and the tree, runs nothing, changes nothing, and
+  keeps its review under `/var/tmp/olo-reviews`). An item is complex
+  when it changes app_server's frame, drawing or input path or anything
+  run per frame, per event or at rest; a protocol or format another
+  program or an older build reads (IPC, Wayland, Rex's wire, the agents
+  service's, state saved across a reload or an upgrade); threads, locks,
+  async tasks or anything that waits; the agents service, the Token
+  Pool, Passwords, the keyring or anything holding a secret; what runs
+  as root, udev rules, the installer or upgrades; more than about 400
+  lines outside tests; or when the lead is unsure after its own reading.
+  A finding is a claim until reproduced: what is real goes back to the
+  builder as `FIX`, fixed with a test that fails before the fix, and the
+  commit says what was found and done. An item back with findings twice:
+  the lead and the builder stop and agree the design again before a
+  third pass. No other code reviewer runs (the QA agent looks at what
+  landed, live). What a review finds outside the item goes to
   `docs/TODO.md` in its words, or becomes the next item when it is a
   bug. Nothing is released that the lead has not read.
 - **Leave the person's session alone.** Never reload, upgrade or install
@@ -475,12 +481,15 @@ are universal and non-negotiable:
       and reports every usability, functional and visual defect it
       finds (Ben, 2026-11-30: "don't have it looping continuously just
       have it standing by to qa new stuff as it lands in main").
+    - **Visual/UX reviewer, for every visual/UX change:** Claude Opus
+      5.5 at `xhigh` ("Reviews", above — mandatory before committing any
+      visual or UX change).
     - **Codex reviewer, for a complex item only:** Codex Astra 6.2 at
       `xhigh` ("Reviews", above).
     - Nothing else is started: no minder, no second builder, no second
-      investigator, no looks, no second code reviewer, no helper for
-      prose; and the lead never uses the harness's Agent or Workflow
-      tool for work.
+      investigator, no second code reviewer, no helper for prose; and
+      the lead never uses the harness's Agent or Workflow tool for
+      non-review implementation work.
   - **Where each works.** The builder works in `/home/ben/src/olo`, on
     `main`, the one checkout of product work: no feature branches and
     no worktrees for it. The lead reads and reviews there. The lead
@@ -515,9 +524,11 @@ are universal and non-negotiable:
     5. Before `READY CODE` the builder checks its work (below) and sends
        its report.
     6. The lead takes a snapshot (`SNAP=$(tools/dev/pair snapshot)`),
-       reads every line (`git diff HEAD "$SNAP"`) and every picture, and
-       starts the Codex reviewer on a complex item. What is found goes
-       back as `FIX CODE`; the lead reads the fix the same way.
+       reads every line (`git diff HEAD "$SNAP"`) and every picture,
+       starts a Claude Opus 5.5 `xhigh` visual/UX review whenever the
+       item touches UI or UX, and starts the Codex reviewer on a complex
+       item. What is found goes back as `FIX CODE`; the lead reads the
+       fix the same way.
     7. The lead sends `COMMIT CODE` with the paths. The builder makes
        one commit on `main` of only those paths and answers `COMMITTED
        CODE HASH`; the lead checks it is what was approved

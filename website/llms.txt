@@ -5,7 +5,7 @@
 ## This site
 
 - [The page as Markdown](index.md): everything on olo-desktop.com, for agents
-- [User's Guide to Olo](assets/manual.md): the whole desktop in six chapters (windows and Deskbar, Tracker, Terminal and Olo Rex Client and coding agents, everyday apps, looks and settings, shortcuts), as Markdown
+- [User's Guide to Olo](assets/manual.md): the whole desktop in six chapters (windows and Deskbar, Tracker, Terminal and Olo Agent Factory and coding agents, everyday apps, looks and settings, shortcuts), as Markdown
 
 ## Docs
 
@@ -16,4 +16,4 @@
 
 ## Install
 
-- [Releases](https://github.com/benmyles/olo/releases): each with the Installer, `olo-installer-x86_64`
+- [Releases](https://github.com/benmyles/olo/releases): Olo Desktop Installer (`olo-installer-x86_64`) plus standalone **Olo Agent Factory** downloads for Linux Wayland x86_64 (`Olo-Agent-Factory-x86_64.AppImage`), macOS ARM64 (`olo-factory-macos-arm64`), and Linux host daemon (`olo-factoryd-linux-x86_64`, `of-linux-x86_64`)

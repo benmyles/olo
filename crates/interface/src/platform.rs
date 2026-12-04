@@ -1,7 +1,10 @@
 mod blade;
 mod keyboard;
 mod keystroke;
+#[cfg(target_os = "linux")]
 mod linux;
+#[cfg(target_os = "macos")]
+mod macos;
 
 use crate::{
     Bounds, DevicePixels, Font, FontId, FontMetrics, FontRun, GlyphId, LineLayout, Pixels, PlatformInput, Point, RenderGlyphParams, RenderImage, RenderImageParams, RenderSvgParams, Scene,
@@ -33,9 +36,18 @@ pub use keyboard::*;
 pub use keystroke::*;
 
 pub(crate) use blade::*;
+#[cfg(target_os = "linux")]
 pub use linux::ImeInput;
+#[cfg(target_os = "linux")]
 pub(crate) use linux::*;
+#[cfg(target_os = "linux")]
 pub(crate) use linux::{lock_session_on_display, unlock_session_on_display};
+#[cfg(target_os = "macos")]
+pub use macos::ImeInput;
+#[cfg(target_os = "macos")]
+pub(crate) use macos::*;
+#[cfg(target_os = "macos")]
+pub(crate) use macos::{lock_session_on_display, unlock_session_on_display};
 
 static PROTOCOL_ERROR: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
 

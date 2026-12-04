@@ -8,8 +8,6 @@ use crate::{
 use blade_graphics as gpu;
 use blade_util::{BufferBelt, BufferBeltDescriptor};
 use bytemuck::{Pod, Zeroable};
-#[cfg(target_os = "macos")]
-use media::core_video::CVMetalTextureCache;
 use std::sync::{Arc, Mutex};
 
 const MAX_FRAME_TIME_MS: u32 = 10000;
@@ -48,7 +46,6 @@ struct SurfaceParams {
 }
 
 /// Olo: a video's picture's two textures (luma; chroma interleaved).
-#[cfg(not(target_os = "macos"))]
 struct YuvPair {
     y: gpu::Texture,
     y_view: gpu::TextureView,
@@ -56,7 +53,6 @@ struct YuvPair {
     uv_view: gpu::TextureView,
 }
 
-#[cfg(not(target_os = "macos"))]
 impl YuvPair {
     fn destroy(self, gpu: &gpu::Context) {
         gpu.destroy_texture_view(self.y_view);
@@ -70,7 +66,6 @@ impl YuvPair {
 /// in turn, so a new picture is never written into one the frame before
 /// may still be reading; the size and depth they were made for; and the
 /// picture last uploaded (by address: a stream's frames are new `Arc`s).
-#[cfg(not(target_os = "macos"))]
 #[derive(Default)]
 struct YuvTextures {
     pairs: [Option<YuvPair>; 2],
@@ -507,8 +502,6 @@ pub struct BladeRenderer {
     instance_belt: BufferBelt,
     atlas: Arc<BladeAtlas>,
     atlas_sampler: gpu::Sampler,
-    #[cfg(target_os = "macos")]
-    core_video_texture_cache: CVMetalTextureCache,
     /// Olo: made the first time a frame has paths, and dropped when the
     /// window resizes; most windows never draw a path, and these are
     /// window-sized (the multisampled one four times over).
@@ -527,21 +520,16 @@ pub struct BladeRenderer {
     window: Option<RawHandles>,
     remade: Option<std::time::Instant>,
     /// Olo: each video stream's textures, and the uploads' staging.
-    #[cfg(not(target_os = "macos"))]
     yuv: std::collections::HashMap<u64, YuvTextures>,
-    #[cfg(not(target_os = "macos"))]
     yuv_belt: BufferBelt,
     /// Olo: textures let go this frame, destroyed once the GPU is past
     /// the frame before (the last that used them).
-    #[cfg(not(target_os = "macos"))]
     yuv_retired: Vec<YuvPair>,
     /// Olo: pictures copied straight from their decoder's memory
     /// (`YuvMemory`) this frame and the one before: each imported buffer
     /// and its picture, kept till the GPU is past the frame that copied
     /// from them.
-    #[cfg(not(target_os = "macos"))]
     yuv_importing: Vec<(gpu::Buffer, std::sync::Arc<crate::YuvFrame>)>,
-    #[cfg(not(target_os = "macos"))]
     yuv_imported: Vec<(gpu::Buffer, std::sync::Arc<crate::YuvFrame>)>,
 }
 
@@ -642,9 +630,6 @@ impl BladeRenderer {
         let atlas_sampler =
             context.gpu.create_sampler(gpu::SamplerDesc { name: "path rasterization sampler", mag_filter: gpu::FilterMode::Linear, min_filter: gpu::FilterMode::Linear, ..Default::default() });
 
-        #[cfg(target_os = "macos")]
-        let core_video_texture_cache = unsafe { CVMetalTextureCache::new(objc2::rc::Retained::as_ptr(&context.gpu.metal_device()) as *mut _).unwrap() };
-
         Ok(Self {
             gpu: Arc::clone(&context.gpu),
             surface,
@@ -661,23 +646,16 @@ impl BladeRenderer {
             instance_belt,
             atlas,
             atlas_sampler,
-            #[cfg(target_os = "macos")]
-            core_video_texture_cache,
             path_targets: None,
             subpixel_sprites: None,
             rendering_parameters,
             gamut: crate::Gamut::Srgb,
             window: handles,
             remade: None,
-            #[cfg(not(target_os = "macos"))]
             yuv: std::collections::HashMap::new(),
-            #[cfg(not(target_os = "macos"))]
             yuv_belt: BufferBelt::new(BufferBeltDescriptor { memory: gpu::Memory::Upload, min_chunk_size: 0x100000, alignment: 0x40 }),
-            #[cfg(not(target_os = "macos"))]
             yuv_retired: Vec::new(),
-            #[cfg(not(target_os = "macos"))]
             yuv_importing: Vec::new(),
-            #[cfg(not(target_os = "macos"))]
             yuv_imported: Vec::new(),
         })
     }
@@ -686,7 +664,6 @@ impl BladeRenderer {
     /// stream doesn't have it yet, uploaded into the stream's next pair of
     /// textures (made, at its size and depth, the first time); streams not
     /// painted let go.
-    #[cfg(not(target_os = "macos"))]
     fn upload_yuv(&mut self, scene: &Scene) {
         for t in self.yuv.values_mut() {
             t.used = false;
@@ -775,7 +752,6 @@ impl BladeRenderer {
     /// Olo: after the frame: the uploads' staging kept till the GPU is
     /// past it, and the textures let go destroyed (the GPU is past the
     /// frame before, the last that drew them).
-    #[cfg(not(target_os = "macos"))]
     fn after_yuv(&mut self, sync_point: &gpu::SyncPoint) {
         self.yuv_belt.flush(sync_point);
         for pair in self.yuv_retired.drain(..) {
@@ -952,16 +928,6 @@ impl BladeRenderer {
         GpuSpecs { is_software_emulated: info.is_software_emulated, device_name: info.device_name.clone(), driver_name: info.driver_name.clone(), driver_info: info.driver_info.clone() }
     }
 
-    #[cfg(target_os = "macos")]
-    pub fn layer(&self) -> metal::MetalLayer {
-        unsafe { foreign_types::ForeignType::from_ptr(self.layer_ptr()) }
-    }
-
-    #[cfg(target_os = "macos")]
-    pub fn layer_ptr(&self) -> *mut metal::CAMetalLayer {
-        objc2::rc::Retained::as_ptr(&self.surface.metal_layer()) as *mut _
-    }
-
     #[profiling::function]
     fn draw_paths_to_intermediate(&mut self, paths: &[Path<ScaledPixels>], width: f32, height: f32) {
         let targets = self.path_targets();
@@ -991,7 +957,6 @@ impl BladeRenderer {
 
     pub fn destroy(&mut self) {
         self.wait_for_gpu();
-        #[cfg(not(target_os = "macos"))]
         {
             let pairs: Vec<YuvPair> = self.yuv.drain().flat_map(|(_, mut t)| t.pairs.iter_mut().filter_map(Option::take).collect::<Vec<_>>()).chain(self.yuv_retired.drain(..)).collect();
             for pair in pairs {
@@ -1212,7 +1177,6 @@ impl BladeRenderer {
             }
         }
         self.atlas.before_frame(&mut self.command_encoder);
-        #[cfg(not(target_os = "macos"))]
         self.upload_yuv(scene);
 
         // Olo: no image to draw into (the surface is lost): what's
@@ -1223,7 +1187,6 @@ impl BladeRenderer {
             self.instance_belt.flush(&sync_point);
             self.atlas.after_frame(&sync_point);
             self.wait_for_gpu();
-            #[cfg(not(target_os = "macos"))]
             self.after_yuv(&sync_point);
             self.last_sync_point = Some(sync_point);
             self.remake_surface();
@@ -1412,91 +1375,20 @@ impl BladeRenderer {
                     for surface in surfaces {
                         // Olo: a video's picture, its textures uploaded
                         // this frame or kept from one before.
-                        #[cfg(not(target_os = "macos"))]
-                        {
-                            let Some(pair) = self.yuv.get(&surface.frame.stream).and_then(|t| t.pairs[t.current].as_ref()) else {
-                                continue;
-                            };
-                            _encoder.bind(
-                                0,
-                                &ShaderSurfacesData {
-                                    globals,
-                                    surface_locals: SurfaceParams { bounds: surface.bounds.into(), content_mask: surface.content_mask.bounds.into(), rgb_from_yuv: surface.frame.rgb_matrix() },
-                                    t_y: pair.y_view,
-                                    t_cb_cr: pair.uv_view,
-                                    s_surface: self.atlas_sampler,
-                                },
-                            );
-                            each_part!(_encoder, _encoder.draw(0, 4, 0, 1));
+                        let Some(pair) = self.yuv.get(&surface.frame.stream).and_then(|t| t.pairs[t.current].as_ref()) else {
                             continue;
                         };
-
-                        #[cfg(target_os = "macos")]
-                        {
-                            let (t_y, t_cb_cr) = unsafe {
-                                use core_foundation::base::TCFType as _;
-                                use std::ptr;
-
-                                assert_eq!(surface.image_buffer.get_pixel_format(), core_video::pixel_buffer::kCVPixelFormatType_420YpCbCr8BiPlanarFullRange);
-
-                                let y_texture = self
-                                    .core_video_texture_cache
-                                    .create_texture_from_image(
-                                        surface.image_buffer.as_concrete_TypeRef(),
-                                        ptr::null(),
-                                        metal::MTLPixelFormat::R8Unorm,
-                                        surface.image_buffer.get_width_of_plane(0),
-                                        surface.image_buffer.get_height_of_plane(0),
-                                        0,
-                                    )
-                                    .unwrap();
-                                let cb_cr_texture = self
-                                    .core_video_texture_cache
-                                    .create_texture_from_image(
-                                        surface.image_buffer.as_concrete_TypeRef(),
-                                        ptr::null(),
-                                        metal::MTLPixelFormat::RG8Unorm,
-                                        surface.image_buffer.get_width_of_plane(1),
-                                        surface.image_buffer.get_height_of_plane(1),
-                                        1,
-                                    )
-                                    .unwrap();
-                                (
-                                    gpu::TextureView::from_metal_texture(
-                                        &objc2::rc::Retained::retain(
-                                            foreign_types::ForeignTypeRef::as_ptr(y_texture.as_texture_ref()) as *mut objc2::runtime::ProtocolObject<dyn objc2_metal::MTLTexture>
-                                        )
-                                        .unwrap(),
-                                        gpu::TexelAspects::COLOR,
-                                    ),
-                                    gpu::TextureView::from_metal_texture(
-                                        &objc2::rc::Retained::retain(
-                                            foreign_types::ForeignTypeRef::as_ptr(cb_cr_texture.as_texture_ref()) as *mut objc2::runtime::ProtocolObject<dyn objc2_metal::MTLTexture>
-                                        )
-                                        .unwrap(),
-                                        gpu::TexelAspects::COLOR,
-                                    ),
-                                )
-                            };
-
-                            _encoder.bind(
-                                0,
-                                &ShaderSurfacesData {
-                                    globals,
-                                    surface_locals: SurfaceParams {
-                                        bounds: surface.bounds.into(),
-                                        content_mask: surface.content_mask.bounds.into(),
-                                        // (Full-range BT.601, as CoreVideo's.)
-                                        rgb_from_yuv: crate::yuv::rgb_matrix(crate::YuvMatrix::Bt601, true, false),
-                                    },
-                                    t_y,
-                                    t_cb_cr,
-                                    s_surface: self.atlas_sampler,
-                                },
-                            );
-
-                            _encoder.draw(0, 4, 0, 1);
-                        }
+                        _encoder.bind(
+                            0,
+                            &ShaderSurfacesData {
+                                globals,
+                                surface_locals: SurfaceParams { bounds: surface.bounds.into(), content_mask: surface.content_mask.bounds.into(), rgb_from_yuv: surface.frame.rgb_matrix() },
+                                t_y: pair.y_view,
+                                t_cb_cr: pair.uv_view,
+                                s_surface: self.atlas_sampler,
+                            },
+                        );
+                        each_part!(_encoder, _encoder.draw(0, 4, 0, 1));
                     }
                 }
             }
@@ -1514,7 +1406,6 @@ impl BladeRenderer {
         self.atlas.after_frame(&sync_point);
 
         self.wait_for_gpu();
-        #[cfg(not(target_os = "macos"))]
         self.after_yuv(&sync_point);
         self.last_sync_point = Some(sync_point);
         // Olo: the first frame after a rest, from its swapchain's making

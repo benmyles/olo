@@ -1069,6 +1069,16 @@ impl LinuxClient for WaylandClient {
             opens_on,
         )?;
         state.windows.insert(surface_id, window.0.clone());
+        // Olo: ScaleProbe::answer() and Mesa's Vulkan swapchain setup run
+        // roundtrips on separate Wayland queues, moving any early
+        // xdg_surface.configure out of libwayland's C queue and into our main
+        // EventQueue's Rust VecDeque. EventQueue::prepare_read() only inspects
+        // the C queue, so calloop-wayland-source can sleep on epoll forever on
+        // compositors that answer the initial commit right away (Sway,
+        // Hyprland, wlroots). A no-op display.sync on the main queue wakes
+        // epoll so dispatch_pending() drains those queued configures at once.
+        let _ = state.connection.display().sync(&state.globals.qh, ());
+        let _ = state.connection.flush();
 
         Ok(Box::new(window))
     }
@@ -1411,6 +1421,10 @@ impl Dispatch<wl_buffer::WlBuffer, ExternalRelease> for WaylandClientStatePtr {
             (data.released)(data.id);
         }
     }
+}
+
+impl Dispatch<WlCallback, ()> for WaylandClientStatePtr {
+    fn event(_: &mut WaylandClientStatePtr, _: &wl_callback::WlCallback, _: wl_callback::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {}
 }
 
 impl Dispatch<WlCallback, ObjectId> for WaylandClientStatePtr {

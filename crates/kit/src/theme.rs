@@ -227,6 +227,28 @@ fn apply_outputs(outputs: &[OutputInfo]) -> bool {
     changed
 }
 
+/// Switch Light / Dark / Night theme directly when running standalone outside
+/// Olo Desktop (no `$OLO_SOCKET`), redrawing every open window immediately.
+pub fn set_standalone_mode(mode: ThemeMode) {
+    let mut a = Appearance::default();
+    a.effective_theme = mode;
+    if set_palette(Arc::new(a.palette())) {
+        olo_interface::refresh_all_windows();
+    }
+}
+
+/// Whether the process is running standalone outside an Olo Desktop session.
+pub fn is_standalone() -> bool {
+    #[cfg(not(target_os = "linux"))]
+    {
+        true
+    }
+    #[cfg(target_os = "linux")]
+    {
+        std::env::var_os("OLO_SOCKET").is_none_or(|v| v.is_empty())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

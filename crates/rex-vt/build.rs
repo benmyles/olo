@@ -10,11 +10,14 @@ fn main() {
     let vendor_dir = repo_root.join("vendor/ghostty-vt");
     let include_dir = vendor_dir.join("include");
 
+    let os = env::var("CARGO_CFG_TARGET_OS").unwrap();
     let arch = env::var("CARGO_CFG_TARGET_ARCH").unwrap();
-    let target_subdir = match arch.as_str() {
-        "x86_64" => "x86_64-linux-gnu",
-        "aarch64" => "aarch64-linux-gnu",
-        other => panic!("unsupported architecture for libghostty-vt: {other}"),
+    let target_subdir = match (os.as_str(), arch.as_str()) {
+        ("linux", "x86_64") => "x86_64-linux-gnu",
+        ("linux", "aarch64") => "aarch64-linux-gnu",
+        ("macos", "aarch64") => "aarch64-macos",
+        ("macos", "x86_64") => "x86_64-macos",
+        (o, a) => panic!("unsupported target for libghostty-vt: {a}-{o}"),
     };
 
     let lib_dir = env::var("GHOSTTY_VT_LIB_DIR").map(PathBuf::from).unwrap_or_else(|_| vendor_dir.join("lib").join(target_subdir));
@@ -25,18 +28,20 @@ fn main() {
     println!("cargo:rerun-if-changed={}", include_dir.join("ghostty/vt.h").display());
 
     if !lib_path.exists() {
-        panic!("libghostty-vt.a not found at {}. Run `git lfs pull` or `tools/build-ghostty-vt.sh`.", lib_path.display());
+        panic!("libghostty-vt.a not found at {}. Run `git lfs pull` or `tools/build-ghostty-vt.sh --target {target_subdir}`.", lib_path.display());
     }
 
     // Detect an unpulled Git LFS pointer file before the linker fails cryptically.
     let mut head = [0; 42];
     if fs::File::open(&lib_path).and_then(|mut f| f.read_exact(&mut head)).is_ok() && head.starts_with(b"version https://git-lfs.github.com/spec/v1") {
-        panic!("{} is a Git LFS pointer, not the static archive. Run `git lfs pull` or `tools/build-ghostty-vt.sh`.", lib_path.display());
+        panic!("{} is a Git LFS pointer, not the static archive. Run `git lfs pull` or `tools/build-ghostty-vt.sh --target {target_subdir}`.", lib_path.display());
     }
 
     println!("cargo:rustc-link-search=native={}", lib_dir.display());
     println!("cargo:rustc-link-lib=static=ghostty-vt");
-    println!("cargo:rustc-link-lib=m");
+    if os != "macos" {
+        println!("cargo:rustc-link-lib=m");
+    }
 
     let header = include_dir.join("ghostty/vt.h");
     generate_bindings(&header, &include_dir);

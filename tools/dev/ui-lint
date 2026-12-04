@@ -147,6 +147,7 @@ def apps(home):
         # account, agent settings, repositories, Add Host, Move Account,
         # Remote Access and Diagnostics are its pane's in Preferences:
         # "prefs:rex:…", below.)
+        ("Factory", ["olo-factory"], {"OLO_FACTORY_DEMO": "1"}, False),
         ("Rex", ["olo-rex"], {"OLO_REX_DEMO": "1", "REX_SERVER_SOCKET": os.path.join(home, ".rex-demo.sock"), "OLO_REX_DEMO_HOSTS": "states"}, False),
         ("Terminal", ["olo-terminal"], {}, False),
         ("Tracker", ["olo-tracker", home], {}, False),
@@ -586,18 +587,38 @@ def tiled(name, pid, wid, part, within=8.0, *, server=None):
     return None
 
 
-def picture(name, wid, scale, out):
+def picture(name, wid, scale, out, *, wait_change_from=None, within=3.0):
     """A picture of window `wid` as it shows (its frame, tab and border
-    with it), at `out`."""
-    tmp = os.path.join(BASE, name, "tile-shot.png")
-    r = ipc(name, {"type": "screenshot", "path": tmp})
-    w = next((w for w in ipc(name, {"type": "list_windows"}).get("windows", []) if w["id"] == wid), None)
-    if not r or r.get("type") != "ok" or not w or not w.get("frame"):
-        return
+    with it), at `out`. When `wait_change_from` (previous content-region
+    PNG bytes, excluding the yellow tab bar and wallpaper strip beside it)
+    is given, waits for the window's newly rendered content to commit to
+    app_server so large software-rendered zoomed windows never capture the
+    previous tab's buffer."""
+    from io import BytesIO
     from PIL import Image
-    f = w["frame"]
-    box = tuple(round(v * scale) for v in (f["x"], f["y"], f["x"] + f["width"], f["y"] + f["height"]))
-    Image.open(tmp).crop(box).save(out)
+    tmp = os.path.join(BASE, name, "tile-shot.png")
+    deadline = time.monotonic() + (within if wait_change_from is not None else 0.0)
+    frame_img = None
+    content_bytes = None
+    while True:
+        r = ipc(name, {"type": "screenshot", "path": tmp})
+        w = next((w for w in ipc(name, {"type": "list_windows"}).get("windows", []) if w["id"] == wid), None)
+        if not r or r.get("type") != "ok" or not w or not w.get("frame"):
+            return None
+        im = Image.open(tmp)
+        f = w["frame"]
+        fbox = tuple(round(v * scale) for v in (f["x"], f["y"], f["x"] + f["width"], f["y"] + f["height"]))
+        frame_img = im.crop(fbox)
+        c = w.get("content") or f
+        cbox = tuple(round(v * scale) for v in (c["x"], c["y"], c["x"] + c["width"], c["y"] + c["height"]))
+        buf = BytesIO()
+        im.crop(cbox).save(buf, format="PNG")
+        content_bytes = buf.getvalue()
+        if wait_change_from is None or content_bytes != wait_change_from or time.monotonic() >= deadline:
+            break
+        time.sleep(0.08)
+    frame_img.save(out)
+    return content_bytes
 
 
 def slug(text):
@@ -730,15 +751,23 @@ def lint_one(spec, slot, master, screen, scales, show_review, work, all_themes=F
                         key = ("Error", w["title"], None, "tile-fit", f"{what} is more than {layout}'s tile, {min(frame[2], tile[2]):.0f} × {min(frame[3], tile[3]):.0f}")
                         seen.setdefault(key, []).append(f"{scale:g}×")
                     looks = [(None, drawn(pid, layers, scale, False, server=server))]
-                    shot = lambda tab: shots and picture(name, w["id"], scale, os.path.join(shots, f"{slug(app)}-{slug(layout)}{'-' + slug(tab) if tab else ''}.png"))
+                    prev_shot = [None]
+                    def shot(tab, wait_change=False):
+                        if not shots:
+                            return
+                        out = os.path.join(shots, f"{slug(app)}-{slug(layout)}{'-' + slug(tab) if tab else ''}.png")
+                        prev_shot[0] = picture(name, w["id"], scale, out, wait_change_from=prev_shot[0] if wait_change else None)
                     shot(shots and selected_tab(pid, w["title"]))
                     for title, tab, x, y in tabs(name, pid):
                         if title != w["title"]:
                             continue
                         click(name, x, y)
-                        chosen(pid, tab)
+                        if not chosen(pid, tab):
+                            fresh = next(((nx, ny) for nt, ntab, nx, ny in tabs(name, pid) if nt == title and ntab == tab), (x, y))
+                            click(name, *fresh)
+                            chosen(pid, tab)
                         looks.append((tab, drawn(pid, layers, scale, False, server=server)))
-                        shot(tab)
+                        shot(tab, wait_change=True)
                         escape(name)
                     for tab, found in looks:
                         for window, f in found or []:

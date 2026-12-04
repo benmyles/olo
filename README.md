@@ -9,7 +9,7 @@
 
 <p align="center"><a href="#install">Install</a>&nbsp;· <a href="#contents">Contents</a>&nbsp;· <a href="https://olo-desktop.com/assets/manual.html">User’s Guide</a>&nbsp;· <a href="docs/HACKING.md">Hacking</a></p>
 
-Olo is written in Rust, from the Wayland window server up through more than two dozen native apps on one shared kit. It keeps what still makes a desktop feel clear the moment your hand reaches the mouse (yellow window tabs, Deskbar, Tracker’s folders and menu bars in the windows themselves) and gives coding agents, the remote machines they run on and the subscriptions they spend rooms of their own in **Olo Rex Client**, **Agent Screens** and **Token Pool**. Its apps draw no frame when nothing on screen changed, and upgrades normally happen in place while your windows stay open.
+Olo is written in Rust, from the Wayland window server up through more than two dozen native apps on one shared kit. It keeps what still makes a desktop feel clear the moment your hand reaches the mouse (yellow window tabs, Deskbar, Tracker’s folders and menu bars in the windows themselves) and gives coding agents, the remote machines they run on and the subscriptions they spend rooms of their own in **Olo Agent Factory**, **Agent Screens** and **Token Pool**. Its apps draw no frame when nothing on screen changed, and upgrades normally happen in place while your windows stay open.
 
 The whole manual is the [User’s Guide to Olo](https://olo-desktop.com/assets/manual.html) on [olo&#8209;desktop.com](https://olo-desktop.com), also here as Markdown for agents ([website/assets/manual.md](website/assets/manual.md)).
 
@@ -55,6 +55,14 @@ In the terminal, the Installer has these options:
 
 With no login screen installed at all, Olo’s own is chosen for you.
 
+### Download Olo Agent Factory (Standalone — Linux AppImage & macOS)
+
+You don’t need Olo Desktop to run **Olo Agent Factory**. Download the standalone Linux Wayland AppImage or macOS Apple Silicon binary with bundled fonts, icons, `libghostty-vt`, and native `op` CLI integration (Olo Passwords or 1Password):
+
+- [**Download for Linux Wayland (x86_64 AppImage)**](https://github.com/benmyles/olo/releases/latest/download/Olo-Agent-Factory-x86_64.AppImage) (`Olo-Agent-Factory-x86_64.AppImage`)
+- [**Download for macOS (Apple Silicon / ARM64)**](https://github.com/benmyles/olo/releases/latest/download/olo-factory-macos-arm64) (`olo-factory-macos-arm64`)
+- [**Download Host Daemon & `of` CLI (Linux x86_64)**](https://github.com/benmyles/olo/releases/latest/download/olo-factoryd-linux-x86_64) ([`of-linux-x86_64`](https://github.com/benmyles/olo/releases/latest/download/of-linux-x86_64))
+
 ### Beta Software and Going Back
 
 Olo is beta software. It is developed and tested on a few computers (a Lenovo ThinkPad P1 Gen&nbsp;9 above all), on Fedora 44 and 45. On hardware Olo has not met yet, expect rough edges: a special key that does nothing, a touchpad needing tuning or a display mode not yet offered. Menus and labels may still shift a little between releases. To have Olo made right for your own computer, use the `olo-hardware` skill with your coding agent ([Your Hardware](#your-hardware)).
@@ -66,7 +74,7 @@ To go back, log out and choose **GNOME** at the login screen (on Workstation, or
 - [Install](#install)
 - [Chapter 1. First Steps on Your Olo Desktop](#chapter-1-first-steps-on-your-olo-desktop): Deskbar, the yellow tab, the command palette and seven tiling&nbsp;layouts
 - [Chapter 2. Files, Folders and Finding Things](#chapter-2-files-folders-and-finding-things): Tracker, previews, disks and&nbsp;backups
-- [Chapter 3. Terminals, Remote Machines and Coding Agents](#chapter-3-terminals-remote-machines-and-coding-agents): Terminal, Olo Rex Client, child agents, Agent Screens and Token&nbsp;Pool
+- [Chapter 3. Terminals, Remote Machines and Coding Agents](#chapter-3-terminals-remote-machines-and-coding-agents): Terminal, Olo Agent Factory, persistent agent trees, Agent Screens and Token&nbsp;Pool
 - [Chapter 4. Everyday Tools and Your Phone](#chapter-4-everyday-tools-and-your-phone): writing, mail, planning, passwords, your phone and the&nbsp;toolbox
 - [Chapter 5. Making Olo Yours](#chapter-5-making-olo-yours): looks, night light, displays and keeping Olo&nbsp;healthy
 - [Measured](#measured)&nbsp;· [Your Hardware](#your-hardware)&nbsp;· [Building from Source and Hacking](#building-from-source-and-hacking)&nbsp;· [Wallpapers](#wallpapers)&nbsp;· [The Brand](#the-brand)&nbsp;· [Licence](#licence)
@@ -100,7 +108,7 @@ The desktop itself belongs to **Tracker**, holding your disks, your Home folder 
 
 At the top right of every display sits **Deskbar**. From the top down it holds the **Olo** menu (every app, and any AppImages in `~/AppImages`), a clock showing your next Calendar events, the tray, any live meters and App Glances you choose, then each workspace’s open windows. The tray carries upgrades, screen recording, DiskBackup, AirPlay, Agent Screens, Ethernet and Wi&#8209;Fi (with captive-portal sign-in), battery, volume, notifications, Caffeinated, Approve Without Asking, **Olo Doctor** and other programs’ tray icons.
 
-Pin live meters into Deskbar for processors, memory, GPUs, disks, network, temperatures, battery power and Token Pool quotas, and **App Glances** for Notifications, Weather, Calendar, Mail, To-Do, Kache and Olo Rex Client. Hover over a processor, memory, GPU, network or disk meter to see the processes using it most (up to five). Need the whole width of the screen? <kbd>⌃⌘D</kbd> folds Deskbar into its corner so tiled windows take its room; press it again to bring it&nbsp;back.
+Pin live meters into Deskbar for processors, memory, GPUs, disks, network, temperatures, battery power and Token Pool quotas, and **App Glances** for Notifications, Weather, Calendar, Mail, To-Do and Kache. Hover over a processor, memory, GPU, network or disk meter to see the processes using it most (up to five). Need the whole width of the screen? <kbd>⌃⌘D</kbd> folds Deskbar into its corner so tiled windows take its room; press it again to bring it&nbsp;back.
 
 ### Windows, Tabs and Menus
 
@@ -121,7 +129,7 @@ To tidy a busy desk, **Fan Out** sets every window’s tab side by side, **Casca
 
 ### The Command Palette, Keyboard Hints and Emoji Picker
 
-Press <kbd>⌘Space</kbd> for the **command palette**. Type to search apps, the front app’s menu commands, the desktop’s shortcuts, single **Preferences** settings (it opens the panel and spotlights the control), open windows, **Olo Rex Client** sessions and panes, **Passwords** items, **Calendar** events, **To-Do** items, file paths and live sums. Type `todo` and a task to capture it, `/ask` to ask an AI model (it knows your Terminal’s folder and selection) or `/ws` to search the web. A tiny model, run on your computer’s own processors and trained on what you choose, ranks what it&nbsp;offers.
+Press <kbd>⌘Space</kbd> for the **command palette**. Type to search apps, the front app’s menu commands, the desktop’s shortcuts, single **Preferences** settings (it opens the panel and spotlights the control), open windows, **Passwords** items, **Calendar** events, **To-Do** items, file paths and live sums. Type `todo` and a task to capture it, `/ask` to ask an AI model (it knows your Terminal’s folder and selection) or `/ws` to search the web. A tiny model, run on your computer’s own processors and trained on what you choose, ranks what it&nbsp;offers.
 
 <p align="center">
   <picture>
@@ -222,20 +230,18 @@ To keep what matters safe, set up **DiskBackup**: automatic backups, hourly unle
 
 ## Chapter 3. Terminals, Remote Machines and Coding Agents
 
-In Olo, **Claude Code**, **Codex** and **Antigravity** (`agy`) are not guests squeezed into a plain terminal window: they belong to the desktop. Each agent’s state (working, waiting for you, done or failed) shows on its tab, in **Olo Rex Client**’s **Activity** sidebar, in Deskbar and in notifications that take you straight to the pane that needs you, whether it runs on your computer or on a remote&nbsp;server.
+In Olo, **Claude Code**, **Codex**, **Antigravity** (`agy`) and **Pi** are not guests squeezed into a plain terminal window: they belong to the desktop. Each agent’s state (working, waiting for approval, retrying capacity, idle or done) shows on its tab, in **Olo Agent Factory**’s live agent tree, in Deskbar and in notifications that take you straight to the agent that needs you, whether it runs on your computer or on a remote&nbsp;server.
 
 **In This Chapter**
 
 - [Terminal](#terminal)
-- [Olo Rex Client: Local and Remote Workspaces](#olo-rex-client-local-and-remote-workspaces)
-- [Coding Agents, Child Tabs, Transcripts and Minders](#coding-agents-child-tabs-transcripts-and-minders)
-- [The Olo Desktop Bridge and Host Permissions](#the-olo-desktop-bridge-and-host-permissions)
+- [Olo Agent Factory: Persistent Multi-Agent Fleets](#olo-agent-factory-persistent-multi-agent-fleets)
 - [Agent Screens: Two Readers, One Desktop](#agent-screens-two-readers-one-desktop)
 - [Token Pool](#token-pool)
 - [Integrations and Desktop AI](#integrations-and-desktop-ai)
 
 > **Tip: Jump to a waiting agent**\
-> When several agents are working across tabs or remote hosts in Olo Rex Client, press <kbd>⌘J</kbd> anywhere in its window to land on the next one waiting for your&nbsp;answer.
+> When several agents are working across a fleet in Olo Agent Factory, agents needing approval or human decisions float clearly with amber status markers and tab counters so you never miss a blocked&nbsp;lane.
 
 ### Terminal
 
@@ -256,71 +262,36 @@ In **Preferences&nbsp;▸ Terminal**, two settings, both off at first, are for C
 
 A coding agent’s tab has two helpers in its menu. **Keep It Going** nudges an agent that has sat quiet at its prompt for two minutes (once an hour at most, in your words or the tab’s own, and never into a chooser). **Auto Approve** counts down thirty seconds, with **Stop** beside it, before it answers a permission or folder-trust question; it never approves a plan, and only you turn it on: if an agent asks for it, Olo asks you first, in an alert whose <kbd>Return</kbd> is&nbsp;**Cancel**.
 
-### Olo Rex Client: Local and Remote Workspaces
+### Olo Agent Factory: Persistent Multi-Agent Fleets
 
-**Olo Rex Client** is Olo’s own client for Rex servers on your computer and on others, drawing its terminals with `libghostty-vt` and reaching them over local sockets, SSH in Rust (russh) or Tailscale. Sessions live on the server, so they outlast desktop reloads, sleep and network&nbsp;changes.
+**Olo Agent Factory** (`olo-factory`, `olo-factoryd`, and the `of` CLI) is Olo’s unified multi-user control plane and cross-platform desktop client for running persistent agent trees locally or on remote Linux hosts — with full first-class support for **Claude Code (`claude`)**, **Codex (`codex`)**, **Antigravity (`agy`)**, and **Pi (`pi`)**, plus plain supervised commands.
 
-On a slow link, it shows what you type at once (pausing at password prompts and working inside agents’ full-screen interfaces), with Olo’s helper on the host (`olo-rex-link`, put there by Olo Rex Client itself, needing no root), an optional UDP link (QUIC) beside SSH and a stream that catches up as it&nbsp;can.
+- **Persistent agent trees & verified resume:** Trees, kind templates, worktree lanes, session lineage, and pinned inboxes live in an owner-only SQLite WAL database on the host. Resumes back up harness state first, hold the first prompt until the live harness session ID matches, and verify post-prompt step growth — never silently opening an empty session.
+- **Fork-safe by design:** Running `/fork` (or `of agent fork`) opens a clearly badged **`FORK · READ-ONLY`** pane whose tree-mutating commands are blocked by `olo-factoryd` until you explicitly click **Adopt Tree** (`of tree adopt --from-fork`). Peer messages route strictly to the durable tree owner, even when a harness moves the original session headless.
+- **Structured approvals, durable `of watch` & daemon-owned jobs:** Standing approval and question boxes surface with structured commands and explicit mode-change guards (`--allow-mode-change`), transient capacity errors (`503`) stay strictly separate from account quota exhaustion, and daemon-owned jobs with named exclusive locks and counted resource slots (`of slot set build 4`) survive `/fork` and compaction.
+- **Dedicated host isolation & multi-user `op://` auth:** Provision a dedicated `olo-agent-factory` user (`sudo of setup-host --user olo-agent-factory`) — where spawned agents still drop privileges via `PR_SET_NO_NEW_PRIVS=1` unless `allow_sudo = true` — or adopt an existing host user’s fleet in place (`--adopt-user`). Connect from Olo Desktop, **Linux Wayland x86_64 (AppImage)**, or **macOS ARM64** by pasting an `op://VAULT/ITEM` SSH key reference (resolved in memory via `op` — Olo Passwords or 1Password) over post-quantum **CNSA 2.0 QUIC** (ML-DSA-87 pinned), with shared live trees, per-user saved view profiles, and presence.
+- **Scoped Lead & Subagent Passwords Vaults + Automatic Agent Screen Flow:** Import credentials from local Olo Passwords or 1Password (`op`) into an encrypted Lead Vault (`XChaCha20-Poly1305`), grant time-bounded, field-scoped, revocable shares to subagents, and watch them flow automatically into each subagent’s headless Agent Screens via a zero-leak `<screen>/bin/op` shim and one-click `Fill Vault…` / `Paste Secret…`.
+- **Unified Providers Tab, Auto-Resume & Remote Agent Screens on every platform:** Toggle Token Pool per harness (`Claude Code`, `Codex`, `Pi`), switch direct host accounts (`Antigravity` direct-only), and let `olo-factoryd` safely roll idle agents over with verified conversation resume — plus view and drive remote headless Agent Screens from Olo Desktop, Linux Wayland AppImage, and macOS ARM64.
 
-In its window, tabs go along the top or the side and panes split as far as you like: <kbd>⌘D</kbd> right, <kbd>⌥⌘D</kbd> down, <kbd>⇧⌘Return</kbd> to zoom one and <kbd>⌥⌘S</kbd> for the sidebar. Command-click opens links, a host’s files open in Olo’s apps here through Quick Look, a screenshot pasted into a remote pane goes up to the host and the command palette finds every session and pane. A Deskbar glance keeps watch on your hosts, and **Remote Access…** lets Rex on your phone reach this computer’s sessions over Tailscale, paired by a QR code you&nbsp;scan.
-
-**Add Host…** sets up Rex on Ubuntu and Fedora machines by itself. Each host’s **Account** window installs Claude Code, Codex, the Antigravity CLI, your git identity and the Olo skill there; brings your agents’ settings across, with a reviewer that shows each difference side by side, merges and remembers what you chose; copies recent agent sessions across hosts, their paths rewritten; and clones your repositories with their setup&nbsp;commands.
-
-When you outgrow a machine, **Move to Another Host** moves a working Rex account to a new one. It copies your home folder (and, unless you say not to, its folders in `/var/tmp`) while you go on working, then stops the account’s sessions and copies what changed meanwhile. It starts the agents’ sessions again on the new host and hands Token Pool’s keeping across. The old host keeps its files, its sessions stopped, and **Go Back** returns to it if you change your&nbsp;mind.
-
-### Coding Agents, Child Tabs, Transcripts and Minders
-
-Switch any agent’s pane between its terminal and a **Transcript** of its turns, their tool calls folded away, with Find and Follow. Olo Rex Client finds agents started by agents, across Claude, Codex, Antigravity, their child processes and tmux&nbsp;sessions.
-
-In Olo Rex Client, an agent need not work alone. With `olo agent`, it starts subagents (`claude`, `codex` or `agy`) or plain commands as child tabs under its own. The host’s own agents service runs them: they are watched without polling, from the cursor `start` gave (`watch`, below), and when they ask leave they are answered by what they mean, not by keystrokes (`approve`). So a run of many agents goes on with your laptop shut; reconnect and every child is there in&nbsp;Olo Rex Client.
-
-```text
-olo agent start claude \
-    --name api-audit \
-    --model claude-opus-5-5 \
-    --effort max \
-    --minder \
-    claude:claude-opus-5-5:max \
-    --rules-text \
-    "Approve cargo test." \
-    --prompt-file brief.md
-olo agent watch api-audit \
-    --since CURSOR
-```
-
-A **minder** watches children for you: it answers routine prompts by each one’s rules and brings the rest to&nbsp;you.
-
-> **Try This: Switch to the Transcript**\
-> In Olo Rex Client, click **Transcript** at the top right of an agent’s pane to read its turns and fold away its tool calls, then click **Terminal** when you want the raw stream&nbsp;back.
-
-### The Olo Desktop Bridge and Host Permissions
-
-In any Rex session, the `olo` command reaches back to your desktop, and can stand in there for `xdg-open`, `notify-send`, `wl-copy`/`wl-paste` and&nbsp;`op`.
-
-Nothing is granted to a remote host by itself: its eight permissions start off, each ticked for each host in **Preferences&nbsp;▸ Olo Rex Client&nbsp;▸ Hosts**: open links, send files to Downloads, reach its local servers, use Agent Screens, get items from Passwords, sign in to other hosts with your SSH keys (a remote host’s only), read and set the clipboard and ask to run commands. **This Computer** starts with all but the SSH keys, which its own sessions get from Passwords anyway. A child tab has only its own `--desktop` grant (`none` unless given&nbsp;one).
-
-| `olo …` | What it does |
-| :-- | :-- |
-| `open` | Opens a link in your browser (a host’s `localhost` port is forwarded for it), or a host’s file in Olo’s apps |
-| `forward` | Forwards a port to your desktop, for now or to keep (one kept is set up again after an upgrade, for new connections) |
-| `send` | Copies a file once to **Downloads&nbsp;▸ Rex&nbsp;▸ HOST** |
-| `sync` | Keeps a folder in step between host and desktop, without polling (below) |
-| `op` | Reads an item from your Passwords |
-| `screen` | Works an Agent Screen |
-| `run` | Asks to run a command on your desktop: a sheet whose default is **Deny** and whose **Allow** waits half a second, the output streamed back |
-
-`olo sync` sends only what changed (FastCDC, zstd and BLAKE3), one way or both; both ways, it merges and keeps a copy of each&nbsp;conflict:
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/img/olo-agent-factory-dark.png">
+    <img src="docs/img/olo-agent-factory.png" width="808" alt="Olo Agent Factory showing a persistent multi-agent fleet across Claude Code, Codex, Antigravity and Pi, with status markers, live terminal, Auto Approve, Keep It Going and Full Permissions">
+  </picture>
+  <br>
+  <sub><b>Figure 3-2.</b> Olo Agent Factory: a live multi-harness fleet (Claude Code, Codex, Antigravity, Pi) with Approvals, Status Board, Scoped Vault, Providers and Remote Agent Screens</sub>
+</p>
 
 ```text
-olo sync PATH --from-host
-olo sync PATH --to-host
-olo sync PATH --two-way
-olo sync stop PATH
+of tree create --file tree.toml
+of tree up shiftup-v2 --stagger-ms 2000
+of watch --tree shiftup-v2 --role lead --json
+of job run --tree shiftup-v2 --name landing-gate --lock landing-gate --slot build -- tools/land-batch 4
+of pool status --json
+of screen create --name "QA Desktop" --agent qa-agy-01
 ```
 
-With **Approve Without Asking** on in Deskbar’s tray, a host allowed to run commands runs them with no sheet, after a quiet notification: turn it on only for hosts you&nbsp;trust.
-
-Hosts you trust can also share the clipboard and borrow SSH keys from Passwords (each host only with your leave), and **Tracker** browses any host’s files at&nbsp;`rex://HOST/PATH`.
+> **Agent Skill:** Coding agents working with Olo Agent Factory can use the included `olo-agent-factory` skill (`.agents/skills/olo-agent-factory/SKILL.md`) for full `of` CLI workflows across `claude`, `codex`, `agy`, and `pi`.
 
 ### Agent Screens: Two Readers, One Desktop
 
@@ -346,20 +317,13 @@ olo-screen tree "$n"
 
 Watch any agent’s screen live (its picture shared from the GPU without a copy where it can be; a screen drawn in software sends copies), press <kbd>⌘K</kbd> to **Take Control** (the agent’s input locked out until you give it back), go back through its **Recorder** and **History**, export video (MP4, encoded on the GPU, or on the processors where there is none) or move windows between your desktop and an agent’s&nbsp;screen.
 
-An agent on a remote Rex host needn’t borrow your desktop for a web page or a graphical app: Olo and Chrome can be put under its account there (on `x86_64`), with no root needed, for a whole Olo desktop on that host, drawn on its processors where it has no&nbsp;GPU:
-
-```text
-olo screen install
-olo screen --on host start
-```
-
-The first puts Olo and Chrome under the host’s account; the second starts a screen on the host itself, which stops when the agent’s tab ends. Measured with nothing on it, a host’s screen used no processor time that could be seen; with Chrome on a still page, 0.9% of a&nbsp;core.
+An agent on a remote host needn’t borrow your desktop for a web page or a graphical app: Olo Agent Factory runs headless virtual screens directly on the remote host (`of screen create`) and lets you view, click, and inject `op://` secrets into them from Olo Desktop, standalone Linux Wayland, or macOS ARM64.
 
 ### Token Pool
 
 **Token Pool** shares several subscriptions (Claude and ChatGPT) among your coding agents (Claude Code and Codex) in one window of three tabs: **Accounts**, **Activity** and **Machines**. It takes those two and no other: Antigravity is no longer served through it (Google’s service doesn’t work through a pool), an account of it left in the vault is dormant, and a start puts Antigravity’s own setup back — its files and shell wrappers removed where they are Olo’s, an edited one left and named — so Antigravity uses its own sign-in again. It spends the quota that runs out soonest first (keeping to the account it is on when another’s runs out within five minutes of it), follows each model’s limits and sends requests just as the agents’ own programs would, from templates it captures from those programs run in a Landlock sandbox. Across an upgrade, new requests go to the new version while those under way go on in the old for up to twenty minutes (one still going then is cut); were the new version unable to start beside the old, new requests would wait while the old one finished, up to ten&nbsp;minutes.
 
-From **Machines**, put `olo-pool-host` on your Rex hosts over SSH. A host’s own pool goes on serving the agents there with your desktop switched off: one keeper holds each account’s sign-in, and the accounts stay in step. Token Pool’s quota bars, or a heat map of many accounts, can sit in Deskbar&nbsp;too.
+Manage each remote host’s own Token Pool straight from the **Token Pool** tab in Olo Agent Factory (on Olo Desktop, standalone Linux Wayland, or macOS ARM64) or via `of pool`. A host’s pool goes on serving agents with your desktop switched off, and Token Pool’s quota bars or heat map can sit in Deskbar&nbsp;too.
 
 ### Integrations and Desktop AI
 
@@ -446,7 +410,7 @@ Under the apps, Olo has desktop services of its own in Rust rather than GNOME’
 
 ## Chapter 5. Making Olo Yours
 
-Every corner of Olo is meant to fit the way you see, hear and work. Twenty-nine **Preferences** panels, and About, cover everything from Appearance, Themes, Deskbar and Display to Network, Bluetooth, Phone, Olo Rex Client, Integrations, AI, Performance, Security and Language & Region, and a change takes effect as you make it (Passwords’ SSH agent may wait for your next login). You needn’t remember which panel holds a setting: the command palette takes you straight there and spotlights&nbsp;it.
+Every corner of Olo is meant to fit the way you see, hear and work. Twenty-nine **Preferences** panels, and About, cover everything from Appearance, Themes, Deskbar and Display to Network, Bluetooth, Phone, Integrations, AI, Performance, Security and Language & Region, and a change takes effect as you make it (Passwords’ SSH agent may wait for your next login). You needn’t remember which panel holds a setting: the command palette takes you straight there and spotlights&nbsp;it.
 
 **In This Chapter**
 
@@ -493,7 +457,7 @@ Open **Preferences&nbsp;▸ Display** to arrange your screens on a map: drag one
 
 Olo has its own login screen, Plymouth boot splash, start-up chime and screen saver. Lock the screen with <kbd>⌃⌘Q</kbd>, and unlock it with your password, your fingerprint (Touch ID) or your face (with an infrared camera); use FIDO security keys and Touch ID keyboards for `sudo` and Passwords; or turn on **Approve Without Asking** in Deskbar’s&nbsp;tray.
 
-Keeping Olo current never interrupts your afternoon: Deskbar checks Olo’s releases and upgrades the running desktop in place. Your windows stay open, held by the session’s own Wayland proxy (were it off or unable to start, Olo’s apps would come back but other programs’ windows would close). Your terminals keep running, Olo Rex Client sets its kept port forwards up again for new connections, Token Pool hands over as its own section says (new requests to the new version, those under way going on in the old for up to twenty minutes), and DiskBackup picks up where it stopped. Whenever something feels off (a stuck driver, a backup that isn’t whole or a setting that could be better), open **Olo Doctor** to see its findings, and fix those that have a fix with a&nbsp;button.
+Keeping Olo current never interrupts your afternoon: Deskbar checks Olo’s releases and upgrades the running desktop in place. Your windows stay open, held by the session’s own Wayland proxy (were it off or unable to start, Olo’s apps would come back but other programs’ windows would close). Your terminals and Olo Agent Factory windows restore their state cleanly, Token Pool hands over as its own section says (new requests to the new version, those under way going on in the old for up to twenty minutes), and DiskBackup picks up where it stopped. Whenever something feels off (a stuck driver, a backup that isn’t whole or a setting that could be better), open **Olo Doctor** to see its findings, and fix those that have a fix with a&nbsp;button.
 
 If a display change or a runaway process ever wedges your desktop, press <kbd>⌃⇧⌘⌫</kbd> (or <kbd>⌃⇧⌘Delete</kbd>) from anywhere, with the Control key itself (not Caps Lock), for **Olo Rescue**. It puts every window safely aside, sets every display to safe settings, and gives you a shell of its own, a process killer and every Preferences panel, without quitting a single app. Leave Rescue and your whole workspace comes back as it&nbsp;was.
 

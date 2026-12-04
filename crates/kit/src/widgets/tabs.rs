@@ -43,16 +43,35 @@ const FIRST: f32 = 8.0;
 /// square.)
 const TAB_DOT_GAP: f32 = 6.0;
 const TAB_DOT: f32 = super::LIGHT;
+const TAB_BADGE_FONT_SIZE: f32 = 10.0;
 
-fn tab_mark_width(light: Option<Light>) -> f32 {
-    if light.is_some() { TAB_DOT_GAP + TAB_DOT } else { 0.0 }
+fn tab_badge_width(badge: Option<&(SharedString, olo_theme::Rgba)>) -> f32 {
+    match badge {
+        Some((text, _)) => {
+            let font = style::ui_font(FontWeight::BOLD);
+            let tw = f32::from(style::text_width(text.clone(), TAB_BADGE_FONT_SIZE, font));
+            TAB_DOT_GAP + (tw + 8.0).max(14.0)
+        }
+        None => 0.0,
+    }
+}
+
+fn tab_mark_width(light: Option<Light>, badge: Option<&(SharedString, olo_theme::Rgba)>) -> f32 {
+    if badge.is_some() {
+        tab_badge_width(badge)
+    } else if light.is_some() {
+        TAB_DOT_GAP + TAB_DOT
+    } else {
+        0.0
+    }
 }
 
 /// The room a tab keeps beside its name for a status mark: its own mark's,
 /// or, where every tab keeps room for one (`TabView::light_room`), the
 /// widest mark's whether it has one or not.
-fn mark_room(light: Option<Light>, keep: bool) -> f32 {
-    if keep { TAB_DOT_GAP + TAB_DOT } else { tab_mark_width(light) }
+fn mark_room(light: Option<Light>, badge: Option<&(SharedString, olo_theme::Rgba)>, keep: bool) -> f32 {
+    let own = tab_mark_width(light, badge);
+    if keep { own.max(TAB_DOT_GAP + TAB_DOT) } else { own }
 }
 
 type SelectFn = Rc<dyn Fn(&usize, &mut WindowCx)>;
@@ -61,6 +80,7 @@ pub struct TabView {
     id: SharedString,
     tabs: Rc<[SharedString]>,
     lights: Rc<[Option<Light>]>,
+    badges: Rc<[Option<(SharedString, olo_theme::Rgba)>]>,
     selected: usize,
     on_select: Option<SelectFn>,
     children: SmallVec<[Element; 2]>,
@@ -81,6 +101,7 @@ impl TabView {
             id: id.into(),
             tabs: crate::words::of_all(tabs.into()),
             lights: Rc::from([]),
+            badges: Rc::from([]),
             selected,
             on_select: None,
             children: SmallVec::new(),
@@ -120,6 +141,13 @@ impl TabView {
     /// and go, keep their room ([`TabView::light_room`]).
     pub fn lights(mut self, lights: impl Into<Rc<[Option<Light>]>>) -> Self {
         self.lights = lights.into();
+        self
+    }
+
+    /// Optional compact numeric/status badge placed 6 pt after each tab's label
+    /// (e.g. a small amber count `"1"` for tabs that need the person's attention).
+    pub fn badges(mut self, badges: impl Into<Rc<[Option<(SharedString, olo_theme::Rgba)>]>>) -> Self {
+        self.badges = badges.into();
         self
     }
 
@@ -219,7 +247,7 @@ pub fn tabs_width(tabs: &[&str]) -> f32 {
     // its tab, as the tab view draws it, chosen and so in bold.)
     let whole = |w: f32| {
         let outer = Bounds { origin: point(px(0.0), px(0.0)), size: olo_interface::size(px(w), px(TAB_HEIGHT)) };
-        [1.0, 1.25, 1.5, 1.75, 2.0].iter().all(|&s| places(s, outer, &shown, &[], false).iter().zip(&names).all(|(r, n)| f32::from(r.size.width) - 2.0 * least >= *n + HINTING))
+        [1.0, 1.25, 1.5, 1.75, 2.0].iter().all(|&s| places(s, outer, &shown, &[], &[], false).iter().zip(&names).all(|(r, n)| f32::from(r.size.width) - 2.0 * least >= *n + HINTING))
     };
     let sum: f32 = names.iter().sum();
     let (mut lo, mut hi) = (sum, sum + 64.0 * names.len().max(1) as f32 + 2.0 * FIRST);
@@ -235,7 +263,7 @@ pub fn tabs_width(tabs: &[&str]) -> f32 {
 /// either side; where they don't all fit, with less room (to the least),
 /// then the widest cut back, their names cut short
 /// ([`strip::fit_widths`]).
-fn places(scale: f32, outer: Bounds<Pixels>, tabs: &[SharedString], lights: &[Option<Light>], keep: bool) -> Vec<Bounds<Pixels>> {
+fn places(scale: f32, outer: Bounds<Pixels>, tabs: &[SharedString], lights: &[Option<Light>], badges: &[Option<(SharedString, olo_theme::Rgba)>], keep: bool) -> Vec<Bounds<Pixels>> {
     let sh = Shape::now();
     let (pad, least) = sh.name_pads();
     let bold = style::ui_font(FontWeight::BOLD);
@@ -243,13 +271,16 @@ fn places(scale: f32, outer: Bounds<Pixels>, tabs: &[SharedString], lights: &[Op
         .iter()
         .enumerate()
         .map(|(i, t)| {
-            let dot = mark_room(lights.get(i).copied().flatten(), keep);
+            let dot = mark_room(lights.get(i).copied().flatten(), badges.get(i).and_then(|b| b.as_ref()), keep);
             f32::from(style::text_width(t.clone(), style::PLAIN_SIZE, bold.clone())) + dot
         })
         .collect();
     let n = names.len().max(1) as f32;
     let room = f32::from(outer.size.width) - 2.0 * FIRST - sh.gap * (n - 1.0);
-    let pad = ((room - names.iter().sum::<f32>()) / (2.0 * n)).clamp(least, pad);
+    // Reserve 2pt-grid ceil headroom (`2.0 * n`) when distributing extra pad above
+    // `least` so `fit_widths` never caps the widest tab while shorter tabs still
+    // carry spare padding on tight tab strips.
+    let pad = ((room - names.iter().sum::<f32>() - 2.0 * n) / (2.0 * n)).clamp(least, pad);
     let natural: Vec<f32> = names.iter().map(|w| w + 2.0 * pad).collect();
     let widths = strip::fit_widths(&natural, room, 2.0 * least + 24.0);
     let snap = |v: f32| px((v * scale).round() / scale);
@@ -266,7 +297,7 @@ fn places(scale: f32, outer: Bounds<Pixels>, tabs: &[SharedString], lights: &[Op
 
 impl IntoElement for TabView {
     fn into_element(self) -> Element {
-        let TabView { id, tabs, lights, selected, on_select, children, grows, paged, fill: fills, enabled, light_room } = self;
+        let TabView { id, tabs, lights, badges, selected, on_select, children, grows, paged, fill: fills, enabled, light_room } = self;
         let filled = paged && fills.contains(&selected);
         // (Every page in one grid cell, as tall as the tallest: the one
         // chosen shown.)
@@ -283,13 +314,14 @@ impl IntoElement for TabView {
         let n = tabs.len();
         let (painted, pressed) = (tabs.clone(), tabs.clone());
         let (painted_lights, pressed_lights) = (lights.clone(), lights.clone());
+        let (painted_badges, pressed_badges) = (badges.clone(), badges.clone());
         let (clicked, keys) = (on_select.clone(), on_select);
-        let face = canvas(move |g, outer| paint_face(g, outer, &painted, &painted_lights, selected, filled, enabled, light_room))
-            .paint_key(style::key((&*tabs, &*lights, selected, filled, enabled, light_room)))
+        let face = canvas(move |g, outer| paint_face(g, outer, &painted, &painted_lights, &painted_badges, selected, filled, enabled, light_room))
+            .paint_key(style::key((&*tabs, &*lights, &*badges, selected, filled, enabled, light_room)))
             .absolute()
             .inset_0()
             .on_mouse_down(MouseButton::Left, move |e, cx| {
-                let at = places(cx.scale_factor(), cx.listener_bounds(), &pressed, &pressed_lights, light_room);
+                let at = places(cx.scale_factor(), cx.listener_bounds(), &pressed, &pressed_lights, &pressed_badges, light_room);
                 let hit = at.iter().position(|r| r.contains(&e.position));
                 if let (Some(i), Some(f)) = (hit, &clicked)
                     && i != selected
@@ -339,7 +371,17 @@ impl IntoElement for TabView {
 /// panel's colour and open into it; the panel outlined, lit along its
 /// top and left and shaded along its bottom and right.
 #[allow(clippy::too_many_arguments)]
-fn paint_face(g: &mut Painter, outer: Bounds<Pixels>, tabs: &[SharedString], lights: &[Option<Light>], selected: usize, filled: bool, enabled: bool, keep: bool) {
+fn paint_face(
+    g: &mut Painter,
+    outer: Bounds<Pixels>,
+    tabs: &[SharedString],
+    lights: &[Option<Light>],
+    badges: &[Option<(SharedString, olo_theme::Rgba)>],
+    selected: usize,
+    filled: bool,
+    enabled: bool,
+    keep: bool,
+) {
     let p = theme::palette();
     let sh = Shape::now();
     let least = sh.name_pads().1;
@@ -369,7 +411,7 @@ fn paint_face(g: &mut Painter, outer: Bounds<Pixels>, tabs: &[SharedString], lig
             style::fill_rect(g, Bounds::from_corners(point(at(l), at(t)), point(at(r), at(b))), c);
         }
     };
-    let rects = places(s, outer, tabs, lights, keep);
+    let rects = places(s, outer, tabs, lights, badges, keep);
     // (The panel's edge: its outline's row, on a device pixel.)
     let y0 = strip::dev(g, outer.top() + px(TAB_HEIGHT));
     let (l, rr, b) = (strip::dev(g, outer.left()), strip::dev(g, outer.right()), strip::dev(g, outer.bottom()));
@@ -410,7 +452,8 @@ fn paint_face(g: &mut Painter, outer: Bounds<Pixels>, tabs: &[SharedString], lig
         let on = i == selected;
         let label = tabs.get(i).cloned().unwrap_or_default();
         let dot = lights.get(i).copied().flatten();
-        let dot_extra = mark_room(dot, keep);
+        let badge = badges.get(i).and_then(|b| b.as_ref());
+        let dot_extra = mark_room(dot, badge, keep);
         let (font, ink) = if on { (style::ui_font(FontWeight::BOLD), f.front_ink) } else { (style::ui_font(FontWeight::NORMAL), f.ink) };
         // (Not to be chosen now: every name greyed, the chosen one's too.)
         let ink = if enabled { ink } else { style::disabled_text(&p) };
@@ -426,7 +469,19 @@ fn paint_face(g: &mut Painter, outer: Bounds<Pixels>, tabs: &[SharedString], lig
         // where every tab keeps room for one: General stood to the left of
         // the middle of its tab for a mark it hadn't: Neon's look,
         // 2026-11-29.)
-        if dot.is_some() {
+        if let Some((b_text, b_fill)) = badge {
+            let shown_w = text_w.min(room);
+            let total_w = shown_w + px(dot_extra);
+            let left_x = r.center().x - total_w / 2.0;
+            style::label_fit(g, left_x, cy, style::Align::Left, label.clone(), style::PLAIN_SIZE, font, ink, room);
+            let b_font = style::ui_font(FontWeight::BOLD);
+            let bw = (f32::from(style::text_width(b_text.clone(), TAB_BADGE_FONT_SIZE, b_font.clone())) + 8.0).max(14.0);
+            let bh = 14.0;
+            let bx = left_x + shown_w + px(TAB_DOT_GAP);
+            let b_rect = style::snap_centred(g, point(bx + px(bw / 2.0), cy), bw, bh);
+            g.paint_quad(olo_interface::fill(b_rect, style::c(*b_fill)).corner_radii(px(bh / 2.0)));
+            style::label(g, b_rect.center().x, b_rect.center().y, style::Align::Center, b_text.clone(), TAB_BADGE_FONT_SIZE, b_font, style::ink_on(*b_fill));
+        } else if dot.is_some() {
             let shown_w = text_w.min(room);
             let total_w = shown_w + px(dot_extra);
             // 1 pt optical nudge left so a lighter trailing badge balances the leading capital.

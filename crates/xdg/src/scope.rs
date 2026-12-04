@@ -11,11 +11,14 @@
 //! own (`app-com.google.Chrome-….scope`) as they start, which wins.
 //! Olo's own programs aren't put in one: they belong to the session.
 
+#[cfg(target_os = "linux")]
 use std::time::Duration;
 
+#[cfg(target_os = "linux")]
 use zbus::zvariant::Value;
 
 /// How long systemd has to answer.
+#[cfg(target_os = "linux")]
 const PATIENCE: Duration = Duration::from_secs(2);
 
 /// `s` as part of a unit name: systemd's escaping, where `-` would
@@ -45,6 +48,7 @@ pub fn ours(program: &std::ffi::OsStr) -> bool {
 /// Put process `pid`, just started for desktop entry `app_id`, in a
 /// scope of its own (in the background: systemd's answer isn't waited
 /// for).
+#[cfg(target_os = "linux")]
 pub fn place(pid: u32, app_id: &str) {
     if app_id.is_empty() {
         return;
@@ -59,10 +63,14 @@ pub fn place(pid: u32, app_id: &str) {
     });
 }
 
+#[cfg(not(target_os = "linux"))]
+pub fn place(_pid: u32, _app_id: &str) {}
+
 /// Move `pids` into a transient systemd user scope named `name` (must
 /// end in `.scope`), waiting up to [`PATIENCE`] for systemd's answer.
 /// With `oom_continue`, sets `OOMPolicy=continue` so an OOM kill of one
 /// process in the scope does not stop the rest.
+#[cfg(target_os = "linux")]
 pub fn move_pids(name: &str, pids: &[u32], description: &str, oom_continue: bool) -> zbus::Result<()> {
     if pids.is_empty() {
         return Ok(());
@@ -71,9 +79,15 @@ pub fn move_pids(name: &str, pids: &[u32], description: &str, oom_continue: bool
     start_with(&bus, name, pids, description, oom_continue)
 }
 
+#[cfg(not(target_os = "linux"))]
+pub fn move_pids(_name: &str, _pids: &[u32], _description: &str, _oom_continue: bool) -> Result<(), String> {
+    Ok(())
+}
+
 /// Session bus builder, falling back to `/run/user/$UID/bus` when the
 /// service environment lacks both `DBUS_SESSION_BUS_ADDRESS` and
 /// `XDG_RUNTIME_DIR`.
+#[cfg(target_os = "linux")]
 fn session_builder() -> zbus::Result<zbus::blocking::connection::Builder<'static>> {
     zbus::blocking::connection::Builder::session().or_else(|e| {
         // SAFETY: getuid has no failure mode.
@@ -88,11 +102,13 @@ fn session_builder() -> zbus::Result<zbus::blocking::connection::Builder<'static
 }
 
 /// Ask systemd's manager on `bus` for scope `name` holding `pid`.
+#[cfg(target_os = "linux")]
 fn start(bus: &zbus::blocking::Connection, name: &str, pid: u32) -> zbus::Result<()> {
     start_with(bus, name, &[pid], "Application started by Olo", false)
 }
 
 /// Ask systemd's manager on `bus` for scope `name` holding `pids`.
+#[cfg(target_os = "linux")]
 fn start_with(bus: &zbus::blocking::Connection, name: &str, pids: &[u32], description: &str, oom_continue: bool) -> zbus::Result<()> {
     let mut properties: Vec<(&str, Value)> = vec![("PIDs", Value::from(pids.to_vec())), ("CollectMode", Value::from("inactive-or-failed")), ("Description", Value::from(description))];
     if oom_continue {
@@ -103,7 +119,7 @@ fn start_with(bus: &zbus::blocking::Connection, name: &str, pids: &[u32], descri
     Ok(())
 }
 
-#[cfg(test)]
+#[cfg(all(test, target_os = "linux"))]
 mod tests {
     use super::*;
 

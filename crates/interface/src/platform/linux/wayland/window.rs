@@ -1095,10 +1095,13 @@ impl WaylandWindowStatePtr {
         if drew {
             frames.size_undrawn.set(false);
         }
-        // (A size acknowledged and not drawn yet: committed by the frame
-        // that draws it, `size_undrawn`. The stage asks for that frame
-        // when the looper's layout comes, or its wait for it is over.)
-        let held = !drew && frames.size_undrawn.get();
+        // (A size acknowledged and not drawn yet — or the surface's very
+        // first configure before any buffer has ever been attached — is
+        // committed by the frame that draws it, never by a bufferless commit.
+        // Committing ack_configure + set_window_geometry with no buffer
+        // attached violates xdg-shell: Mutter warns of invalid window geometry
+        // and treats the later first buffer as unacknowledged.)
+        let held = !drew && (frames.size_undrawn.get() || !frames.drawn.get());
         if !drew && !held && frames.needs_commit.get() {
             self.state.borrow().surface.commit();
         }

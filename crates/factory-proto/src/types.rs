@@ -1,0 +1,498 @@
+//! Durable tree, agent manifest, template, lane, policy, and lineage types.
+
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
+
+/// Supported coding-agent CLIs plus plain supervised commands.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CliKind {
+    #[default]
+    Claude,
+    Codex,
+    Antigravity,
+    Pi,
+    Command,
+}
+
+impl CliKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Claude => "claude",
+            Self::Codex => "codex",
+            Self::Antigravity => "agy",
+            Self::Pi => "pi",
+            Self::Command => "command",
+        }
+    }
+
+    pub fn display_name(self) -> &'static str {
+        match self {
+            Self::Claude => "Claude Code",
+            Self::Codex => "Codex",
+            Self::Antigravity => "Antigravity",
+            Self::Pi => "Pi",
+            Self::Command => "Command",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Self> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "claude" | "claude-code" => Some(Self::Claude),
+            "codex" => Some(Self::Codex),
+            "agy" | "antigravity" => Some(Self::Antigravity),
+            "pi" => Some(Self::Pi),
+            "cmd" | "command" | "shell" => Some(Self::Command),
+            _ => None,
+        }
+    }
+
+    /// Provider family name used for per-provider start staggering and quota rules.
+    pub fn provider_name(self) -> &'static str {
+        match self {
+            Self::Claude => "anthropic",
+            Self::Codex => "openai",
+            Self::Antigravity => "google",
+            Self::Pi => "pi",
+            Self::Command => "local",
+        }
+    }
+}
+
+/// Reasoning effort level across harnesses.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Effort {
+    Low,
+    Medium,
+    High,
+    XHigh,
+    Max,
+}
+
+impl Effort {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Low => "low",
+            Self::Medium => "medium",
+            Self::High => "high",
+            Self::XHigh => "xhigh",
+            Self::Max => "max",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Self> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "low" => Some(Self::Low),
+            "med" | "medium" => Some(Self::Medium),
+            "high" => Some(Self::High),
+            "xhigh" | "extra_high" => Some(Self::XHigh),
+            "max" => Some(Self::Max),
+            _ => None,
+        }
+    }
+}
+
+/// Policy when Codex displays its slow-response model-switch menu.
+/// Default is `KeepWaiting`: never silently downgrade to a faster/weaker model.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SlowResponsePolicy {
+    #[default]
+    KeepWaiting,
+    AskLead,
+    SwitchFaster,
+}
+
+/// Deterministic allow rule evaluated by `olo-factoryd` in-process so known
+/// safe read-only boxes (e.g. a sandboxed reviewer's status check) never stall.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AllowRule {
+    #[serde(default)]
+    pub tool: Option<String>,
+    #[serde(default)]
+    pub command_prefix: Option<String>,
+    #[serde(default)]
+    pub path_prefix: Option<String>,
+    #[serde(default)]
+    pub note: Option<String>,
+}
+
+/// Filesystem path ACL enforced at spawn via Landlock (and/or bwrap preset).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PathAcl {
+    /// Paths completely hidden/blocked from this agent (except explicit allow entries).
+    #[serde(default)]
+    pub closed: Vec<String>,
+    /// Paths restricted to read-only access.
+    #[serde(default)]
+    pub read_only: Vec<String>,
+    /// Specific files/dirs explicitly readable inside a closed subtree (e.g. two QA files).
+    #[serde(default)]
+    pub allow_read: Vec<String>,
+    /// Specific files/dirs explicitly writable.
+    #[serde(default)]
+    pub allow_write: Vec<String>,
+}
+
+/// Daemon-enforced per-agent capability & security policy.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AgentPolicy {
+    /// Default false: spawned process sets `PR_SET_NO_NEW_PRIVS=1` so sudo/setuid
+    /// escalation is blocked at the kernel level unless explicitly granted.
+    #[serde(default)]
+    pub allow_sudo: bool,
+    /// Whether Token Pool env/socket access is exposed to this agent.
+    /// Defaults to false for Antigravity, true for others unless overridden.
+    #[serde(default = "default_true")]
+    pub allow_token_pool: bool,
+    /// Maximum simultaneous Agent Screens this agent may hold (0 = none).
+    #[serde(default = "default_one")]
+    pub max_screens: u32,
+    /// Harness tool deny list enforced via CLI flags/settings.
+    #[serde(default)]
+    pub deny_tools: Vec<String>,
+    /// Shell command prefixes blocked from execution/auto-approval.
+    #[serde(default)]
+    pub deny_commands: Vec<String>,
+    /// Path ACLs (closed / read-only / allowlisted subpaths).
+    #[serde(default)]
+    pub path_acl: PathAcl,
+    /// Deterministic allow rules answered by `olo-factoryd` without waking the lead.
+    #[serde(default)]
+    pub auto_allow: Vec<AllowRule>,
+    /// Policy for Codex's slow-response menu.
+    #[serde(default)]
+    pub slow_response: SlowResponsePolicy,
+    /// Optional sandbox preset name (e.g. `"read-only"`, `"workspace-write"`, `"none"`).
+    #[serde(default)]
+    pub sandbox: Option<String>,
+    /// Rex-style Auto Approve: automatically approves safe-once approval boxes after a brief grace window.
+    #[serde(default)]
+    pub auto_approve: bool,
+    /// Rex-style Keep It Going: nudges the agent to continue working when its turn ends and screen stays quiet.
+    #[serde(default)]
+    pub keep_going: bool,
+    /// Optional custom Keep It Going prompt (falls back to default continue nudge).
+    #[serde(default)]
+    pub keep_going_message: Option<String>,
+    /// Launch with full unrestricted harness permissions (no approval prompts):
+    /// `claude`: `--dangerously-skip-permissions`, `codex`: `--dangerously-bypass-approvals-and-sandbox`,
+    /// `agy`: `--dangerously-skip-permissions`, `pi`: `--approve`.
+    #[serde(default)]
+    pub full_permissions: bool,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+fn default_one() -> u32 {
+    1
+}
+
+impl Default for AgentPolicy {
+    fn default() -> Self {
+        Self {
+            allow_sudo: false,
+            allow_token_pool: true,
+            max_screens: 1,
+            deny_tools: Vec::new(),
+            deny_commands: Vec::new(),
+            path_acl: PathAcl::default(),
+            auto_allow: Vec::new(),
+            slow_response: SlowResponsePolicy::KeepWaiting,
+            sandbox: None,
+            auto_approve: false,
+            keep_going: false,
+            keep_going_message: None,
+            full_permissions: false,
+        }
+    }
+}
+
+impl AgentPolicy {
+    /// Policy defaults tuned for a specific CLI (e.g., Antigravity gets no Token Pool).
+    pub fn for_cli(cli: CliKind) -> Self {
+        let mut p = Self::default();
+        if cli == CliKind::Antigravity {
+            p.allow_token_pool = false;
+        }
+        p
+    }
+}
+
+/// First-class lane metadata (worktree, branch, dev instance, folder).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LaneSpec {
+    #[serde(default)]
+    pub worktree: Option<String>,
+    #[serde(default)]
+    pub branch: Option<String>,
+    #[serde(default)]
+    pub dev_instance: Option<String>,
+    #[serde(default)]
+    pub folder: Option<String>,
+}
+
+/// Lifecycle hooks declared on an agent manifest.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HooksSpec {
+    #[serde(default)]
+    pub on_idle: Option<String>,
+    #[serde(default)]
+    pub on_approval: Option<String>,
+    #[serde(default)]
+    pub on_error: Option<String>,
+    #[serde(default)]
+    pub on_exit: Option<String>,
+}
+
+/// Reusable kind template (CLI, model, effort, flags, sandbox, commit trailer, brief template).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct KindTemplate {
+    pub name: String,
+    #[serde(default)]
+    pub cli: Option<CliKind>,
+    #[serde(default)]
+    pub model: Option<String>,
+    #[serde(default)]
+    pub effort: Option<Effort>,
+    #[serde(default)]
+    pub flags: Vec<String>,
+    #[serde(default)]
+    pub commit_trailer: Option<String>,
+    #[serde(default)]
+    pub brief_template: Option<String>,
+    #[serde(default)]
+    pub policy: Option<AgentPolicy>,
+    #[serde(default)]
+    pub env: BTreeMap<String, String>,
+    #[serde(default)]
+    pub tags: Vec<String>,
+}
+
+/// Full declarative specification for one agent node in a persistent tree.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AgentManifest {
+    /// Stable address within the tree (e.g. `b-opus-22`). Never changes across resumes.
+    pub handle: String,
+    pub tree_id: String,
+    #[serde(default)]
+    pub parent_handle: Option<String>,
+    /// Optional reference to a [`KindTemplate`] name in the tree manifest.
+    #[serde(default)]
+    pub kind: Option<String>,
+    #[serde(default)]
+    pub role: Option<String>,
+    #[serde(default)]
+    pub tags: Vec<String>,
+    #[serde(default)]
+    pub cli: CliKind,
+    #[serde(default)]
+    pub model: Option<String>,
+    #[serde(default)]
+    pub effort: Option<Effort>,
+    pub cwd: String,
+    /// Extra CLI flags (or full argv for `CliKind::Command`).
+    #[serde(default)]
+    pub flags: Vec<String>,
+    #[serde(default)]
+    pub env: BTreeMap<String, String>,
+    /// Env variable names explicitly stripped before spawn.
+    #[serde(default)]
+    pub env_strip: Vec<String>,
+    #[serde(default)]
+    pub provider_account: Option<String>,
+    #[serde(default)]
+    pub lane: LaneSpec,
+    #[serde(default)]
+    pub policy: AgentPolicy,
+    #[serde(default)]
+    pub hooks: HooksSpec,
+    #[serde(default)]
+    pub brief_path: Option<String>,
+    #[serde(default)]
+    pub brief_text: Option<String>,
+    /// Variables interpolated into `brief_template` (e.g. `{{branch}}`, `{{lane}}`).
+    #[serde(default)]
+    pub vars: BTreeMap<String, String>,
+    /// For one-shot reviewers: save final transcript and auto-close after answer grace window.
+    #[serde(default)]
+    pub auto_close_on_done: bool,
+    #[serde(default = "default_auto_close_grace")]
+    pub auto_close_grace_secs: u64,
+    #[serde(default)]
+    pub screen_id: Option<String>,
+    /// Relative cgroup v2 CPU weight (1..=10000, default 100).
+    #[serde(default = "default_cpu_weight")]
+    pub cpu_weight: u32,
+    /// Optional cgroup v2 MemoryHigh ceiling in MiB.
+    #[serde(default)]
+    pub memory_high_mb: Option<u64>,
+    #[serde(default)]
+    pub owner_label: Option<String>,
+    /// Recorded harness conversation ID (persisted across stops/resumes).
+    #[serde(default)]
+    pub conversation_id: Option<String>,
+}
+
+fn default_auto_close_grace() -> u64 {
+    600
+}
+
+fn default_cpu_weight() -> u32 {
+    100
+}
+
+impl AgentManifest {
+    pub fn minimal(tree_id: impl Into<String>, handle: impl Into<String>, cli: CliKind, cwd: impl Into<String>) -> Self {
+        Self {
+            handle: handle.into(),
+            tree_id: tree_id.into(),
+            parent_handle: None,
+            kind: None,
+            role: None,
+            tags: Vec::new(),
+            cli,
+            model: None,
+            effort: None,
+            cwd: cwd.into(),
+            flags: Vec::new(),
+            env: BTreeMap::new(),
+            env_strip: Vec::new(),
+            provider_account: None,
+            lane: LaneSpec::default(),
+            policy: AgentPolicy::for_cli(cli),
+            hooks: HooksSpec::default(),
+            brief_path: None,
+            brief_text: None,
+            vars: BTreeMap::new(),
+            auto_close_on_done: false,
+            auto_close_grace_secs: default_auto_close_grace(),
+            screen_id: None,
+            cpu_weight: default_cpu_weight(),
+            memory_high_mb: None,
+            owner_label: None,
+            conversation_id: None,
+        }
+    }
+
+    /// Apply a [`KindTemplate`] without overwriting fields explicitly set on this manifest.
+    pub fn apply_template(&mut self, tpl: &KindTemplate) {
+        if let Some(cli) = tpl.cli {
+            self.cli = cli;
+        }
+        if self.model.is_none() {
+            self.model = tpl.model.clone();
+        }
+        if self.effort.is_none() {
+            self.effort = tpl.effort;
+        }
+        if self.flags.is_empty() && !tpl.flags.is_empty() {
+            self.flags = tpl.flags.clone();
+        }
+        for (k, v) in &tpl.env {
+            self.env.entry(k.clone()).or_insert_with(|| v.clone());
+        }
+        for tag in &tpl.tags {
+            if !self.tags.contains(tag) {
+                self.tags.push(tag.clone());
+            }
+        }
+        if let Some(ref p) = tpl.policy
+            && self.policy == AgentPolicy::default()
+        {
+            self.policy = p.clone();
+        }
+        if self.brief_text.is_none()
+            && self.brief_path.is_none()
+            && let Some(ref raw) = tpl.brief_template
+        {
+            let mut rendered = raw.clone();
+            rendered = rendered.replace("{{handle}}", &self.handle);
+            rendered = rendered.replace("{{tree_id}}", &self.tree_id);
+            rendered = rendered.replace("{{cwd}}", &self.cwd);
+            if let Some(ref b) = self.lane.branch {
+                rendered = rendered.replace("{{branch}}", b);
+            }
+            if let Some(ref wt) = self.lane.worktree {
+                rendered = rendered.replace("{{worktree}}", wt);
+            }
+            if let Some(ref trailer) = tpl.commit_trailer {
+                rendered = rendered.replace("{{commit_trailer}}", trailer);
+            }
+            for (k, v) in &self.vars {
+                rendered = rendered.replace(&format!("{{{{{k}}}}}"), v);
+            }
+            self.brief_text = Some(rendered);
+        }
+    }
+}
+
+/// Declarative project-owned tree manifest (exportable/importable as TOML or JSON).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TreeManifest {
+    pub tree_id: String,
+    pub name: String,
+    pub root_cwd: String,
+    #[serde(default)]
+    pub owner_role_handle: Option<String>,
+    #[serde(default = "default_stagger")]
+    pub default_stagger_ms: u64,
+    /// Per-provider start stagger overrides in ms (e.g. `"google" => 1500`).
+    #[serde(default)]
+    pub provider_stagger_ms: BTreeMap<String, u64>,
+    /// Retention days for archived transcripts and event payloads (0 = unlimited).
+    #[serde(default = "default_retention_days")]
+    pub retention_days: u32,
+    /// Whether `of read` and event payloads redact PII/secrets by default.
+    #[serde(default = "default_true")]
+    pub redaction_enabled: bool,
+    #[serde(default)]
+    pub templates: Vec<KindTemplate>,
+    #[serde(default)]
+    pub agents: Vec<AgentManifest>,
+}
+
+fn default_stagger() -> u64 {
+    500
+}
+
+fn default_retention_days() -> u32 {
+    30
+}
+
+/// Durable harness conversation lineage & fork status for an agent node.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SessionLineage {
+    #[serde(default)]
+    pub conversation_id: Option<String>,
+    #[serde(default)]
+    pub cli_session_id: Option<String>,
+    #[serde(default)]
+    pub transcript_path: Option<String>,
+    #[serde(default)]
+    pub step_count: u64,
+    /// True only once two-stage resume verification (load gate + post-turn step growth) passed.
+    #[serde(default)]
+    pub resume_verified: bool,
+    /// If this session forked from another, the original session ID.
+    #[serde(default)]
+    pub fork_of_session_id: Option<String>,
+    /// True when the active pane or process is a forked conversation.
+    #[serde(default)]
+    pub is_fork: bool,
+    /// True when mutating tree writes are refused by `olo-factoryd` until explicitly adopted.
+    #[serde(default)]
+    pub read_only_fork: bool,
+    /// True when the original session moved headless (no attached PTY, e.g. Claude `/fork`).
+    #[serde(default)]
+    pub headless: bool,
+    /// Previous session IDs held by this same logical agent across session-ID transitions.
+    #[serde(default)]
+    pub prior_session_ids: Vec<String>,
+    #[serde(default)]
+    pub last_verified_at: Option<i64>,
+}

@@ -16,3 +16,9 @@ ENV PATH=/home/builder/.cargo/bin:$PATH
 RUN curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain nightly-2026-11-14 \
     && rustup target add --toolchain nightly-2026-11-14 x86_64-unknown-linux-musl aarch64-unknown-linux-musl \
     && rustup component add --toolchain nightly-2026-11-14 rustfmt clippy rust-src
+USER root
+RUN dnf -y install squashfs-tools && dnf clean all \
+    && mkdir -p /usr/local/share/appimage \
+    && curl -fsSL https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-x86_64 -o /usr/local/share/appimage/runtime-x86_64 \
+    && chmod 755 /usr/local/share/appimage/runtime-x86_64
+USER builder

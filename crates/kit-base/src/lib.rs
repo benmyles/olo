@@ -6,6 +6,10 @@
 //! selection (`list`) and the keyboard profile's keys (`keys`).
 
 pub mod airplay;
+#[cfg(target_os = "linux")]
+pub mod clipboard;
+#[cfg(not(target_os = "linux"))]
+#[path = "clipboard_nonlinux.rs"]
 pub mod clipboard;
 pub mod clock;
 pub mod commands;
@@ -18,6 +22,10 @@ pub mod list;
 pub mod masonry;
 pub mod metrics;
 pub mod moving;
+#[cfg(target_os = "linux")]
+pub mod notify;
+#[cfg(not(target_os = "linux"))]
+#[path = "notify_nonlinux.rs"]
 pub mod notify;
 pub mod places;
 pub mod restore;

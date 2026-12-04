@@ -5172,7 +5172,11 @@ it.
   it, General stood off centre for a mark it hadn't).
   A tab's mark is the status light itself at its own size (`LIGHT`, 8
   points): the waiting light a ring, a failure a red square, so the
-  two differ by shape as by colour.
+  two differ by shape as by colour. `TabView::badges(badges)` places a
+  compact pill badge (14 pt tall, bold 10 pt count/label in `ink_on(fill)`,
+  6 pt after the tab's name) where a tab needs an attention count rather
+  than a plain dot (e.g. Agent Factory's pending approvals and provider
+  warnings); its width is included in `places()` alongside `lights`.
 - `widgets::dashboard`: `Card::new(id, title)
   .figure(..).caption(..).selected(..).figure_ink(..).on_click(..)`
   holds its content as children under its head (`Card::height(content,
@@ -37736,3 +37740,51 @@ four-layer stack with zero polling at rest:
    vaults to desktop disk. Release `olo-screen` idle cost: `0.0%` CPU,
    `0` wakeups/s (measured headless via `tools/dev/cost PID 10`).
 
+
+## Olo Agent Factory (`apps/factory`, `apps/factoryd`, `crates/factory-*`)
+
+Olo Agent Factory is the unified persistent agent-tree daemon
+(`olo-factoryd`), CLI (`of`), and cross-platform multi-user desktop
+client (`olo-factory`) running side-by-side with legacy Olo Rex without
+touching it:
+
+- **Wire protocol & cross-platform `op` helper (`crates/factory-proto`):**
+  100% platform-neutral types, rich typed agent states, structured
+  approval/question boxes, durable event inbox, daemon-owned jobs &
+  counted resource slots, Tree Status Board, multi-user profiles &
+  presence, remote Host Token Pool types, remote Host Agent Screens
+  types, and `op_cli` (locating `op` across Olo Passwords and 1Password
+  on Linux & macOS).
+- **PTY supervisor & isolation (`crates/factory-pty`):** Linux
+  `openpty`/`fork`/`exec`, `PR_SET_NO_NEW_PRIVS=1` enforced on spawned
+  agents by default (opt-out `allow_sudo = true`), Landlock / `bwrap`
+  path ACLs, per-agent Token Pool env stripping, `/proc` CPU%/RSS
+  telemetry, `SIGURG` hot-upgrade FD handoff, strictly ordered FIFO
+  input queue, and in-process `olo-rex-vt` `GhosttyTerminal` lossless
+  `GHOSTSNP` binary snapshots.
+- **Core engine & 4 first-class harnesses (`crates/factory-core`):**
+  SQLite WAL owner-only store (`0700`/`0600`), first-class support for
+  **`claude`**, **`codex`**, **`agy`** (Antigravity), and **`pi`** (plus
+  `command`), two-stage verified resume + pre-resume backup, session
+  import, live-lineage fork safety (`FORK (read-only)` write guards
+  until `of tree adopt --from-fork`), role-bound `of watch` cursor with
+  standing approval/question boxes first, `--allow-mode-change` guard,
+  daemon-owned Job Runner with named exclusive locks + counted resource
+  slots + capacity-only retries, remote Token Pool management, and
+  remote Agent Screens with zero-leak `paste-secret`.
+- **Host daemon & CLI (`apps/factoryd`):** `olo-factoryd` (Unix socket
+  + SSH-bootstrapped CNSA 2.0 QUIC bridge pinned by ephemeral ML-DSA-87
+  SHA-384 cert, `SIGURG` upgrade hold), `of` CLI, and `of setup-host`
+  for dedicated `olo-agent-factory` user provisioning (validated with
+  `visudo -cf`) or `--adopt-user` in-place migration.
+- **Standalone cross-platform client (`apps/factory`, `olo-factory`):**
+  Built on `olo-kit` + `olo-interface` (`BladeRenderer` Vulkan on Linux
+  Wayland + Metal/winit on macOS ARM64) with embedded Noto Sans/Mono/Symbols
+  fonts and SVG icons (`olo_xdg::register_embedded_fonts` /
+  `register_embedded_icons`), standalone Light/Dark theme switcher
+  (`theme::set_standalone_mode`), `View::save_state` in-place reload,
+  responsive `SidePane` + width-driven tables (`ui-lint --tiles`),
+  remote Host Token Pool tab, and remote Host Agent Screens tab.
+  Standalone zero-dependency binaries (`olo-factory-linux-x86_64`,
+  `olo-factory-macos-arm64`, `olo-factoryd-linux-x86_64`, `of-linux-x86_64`)
+  are packaged by `tools/release.sh` and `.github/workflows/agent-factory-release.yml`.

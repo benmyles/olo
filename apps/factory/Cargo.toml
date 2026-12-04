@@ -1,0 +1,29 @@
+[package]
+name = "olo-factory"
+description = "Olo Agent Factory — cross-platform multi-user desktop client for persistent agent fleets, remote Token Pool, and remote Agent Screens"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "olo-factory"
+path = "src/main.rs"
+
+[dependencies]
+olo-crash.workspace = true
+olo-factory-proto.workspace = true
+olo-kit.workspace = true
+olo-kit-base.workspace = true
+olo-pqc = { workspace = true, features = ["tls"] }
+olo-rex-vt.workspace = true
+olo-sync.workspace = true
+olo-theme.workspace = true
+olo-xdg.workspace = true
+image = { version = "0.25", default-features = false, features = ["png"] }
+quinn = { version = "0.11", default-features = false, features = ["runtime-tokio", "rustls-aws-lc-rs"] }
+russh = { version = "0.65", default-features = false, features = ["aws-lc-rs", "flate2"] }
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std"] }
+serde.workspace = true
+serde_json.workspace = true
+tokio = { version = "1", features = ["rt-multi-thread", "net", "io-util", "sync", "time", "macros"] }
+tracing.workspace = true

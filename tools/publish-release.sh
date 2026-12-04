@@ -140,8 +140,13 @@ DIST="$WORK/target/dist"
 ARCHIVE=$(ls "$DIST"/olo-*-x86_64.tar.zst | grep -v wallpapers | head -1)
 VERSION=$(basename "$ARCHIVE" | sed -E 's/^olo-(.*)-x86_64\.tar\.zst$/\1/')
 FILES=("$DIST/olo-installer-x86_64" "$DIST/olo-installer-x86_64.sha256" "$DIST/olo-installer-x86_64.sha512" "$ARCHIVE" "$ARCHIVE.sha256" "$ARCHIVE.sha512" "$DIST/olo-wallpapers-$VERSION.tar.zst")
+for extra in Olo-Agent-Factory-x86_64.AppImage olo-factoryd-linux-x86_64 of-linux-x86_64; do
+    if [ -s "$DIST/$extra" ]; then
+        FILES+=("$DIST/$extra" "$DIST/$extra.sha256" "$DIST/$extra.sha512")
+    fi
+done
 for f in "${FILES[@]}"; do [ -s "$f" ] || fail "tools/release.sh didn't make $(basename "$f")"; done
-say "Olo $VERSION: $(du -ch "${FILES[@]}" | tail -1 | cut -f1) in seven files"
+say "Olo $VERSION: $(du -ch "${FILES[@]}" | tail -1 | cut -f1) in ${#FILES[@]} files"
 
 step "3b. the helper Rex carries"
 # (What an installed Olo's own agents run: a release whose native helper

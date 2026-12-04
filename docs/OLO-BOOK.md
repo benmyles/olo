@@ -1415,3 +1415,21 @@ message.
 | Scripting (`hey`), `BPropertyInfo` | the app's socket: menus, tree, invoke; `olo-screen` | What a person can see and do, an agent can read and drive. |
 | Replicants, `BArchivable` | `save_state`, `restored_state`, upgrades in place | A program can be replaced under its windows. |
 | The Interface Kit's controls | `olo_kit::widgets` | See the table in "The kit". |
+
+## Standalone Cross-Platform Kit Apps
+
+An Olo kit app (such as `apps/factory` / `olo-factory`) can also ship as
+a single zero-dependency binary for any Linux Wayland x86_64 desktop or
+macOS ARM64:
+
+- Register embedded fonts and SVG icons before `olo_kit::run` via
+  `olo_xdg::register_embedded_fonts` and `olo_xdg::register_embedded_icons`.
+  `OloTextSystem` loads embedded fonts into its private `fontdb` database
+  and `olo_xdg::load_icon_in` falls back to embedded SVGs when `/usr/share/olo`
+  is absent.
+- When running outside an Olo Desktop session (`$OLO_SOCKET` unset), call
+  `olo_kit::theme::set_standalone_mode(ThemeMode::Light | ThemeMode::Dark)`
+  to drive palette mode without D-Bus or compositor IPC.
+- On macOS ARM64 (`aarch64-apple-darwin`), `olo-interface` runs `winit` +
+  `BladeRenderer` over Metal alongside the same pure-Rust `OloTextSystem`
+  and `libghostty-vt` (`tools/build-ghostty-vt.sh --target aarch64-macos`).

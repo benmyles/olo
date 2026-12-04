@@ -5,6 +5,7 @@
 pub const OUR_APPS: &[(&str, &str, &str)] = &[
     ("olo-tracker", "Tracker", "tracker"),
     ("olo-terminal", "Terminal", "terminal"),
+    ("olo-factory", "Olo Agent Factory", "agent-factory"),
     ("olo-rex", "Olo Rex Client", "rex"),
     ("olo-chrome", "Google Chrome", "google-chrome"),
     ("olo-styled-edit", "StyledEdit", "styled-edit"),

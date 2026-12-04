@@ -1,0 +1,1187 @@
+//! `of` — Agent & operator CLI for Olo Agent Factory (`olo-factoryd`).
+//!
+//! Every subcommand supports `--json` and resolves live caller identity via
+//! `olo-factoryd` (never relying solely on a stale inherited env var).
+
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+
+use olo_factory_proto::{
+    AgentManifest, AgyLoginState, AuthLevel, BoardSection, CallerContext, CliKind, DEFAULT_HOST_USER, ENV_AGENT, ENV_SESSION, ENV_TREE, Effort, MessageEnvelope, PoolAccountInfo, Request,
+    ResponseData, RpcEnvelope, TargetSelector, TreeManifest, UserIdentity, VaultFieldPayload, WaitState, new_id, now_ms,
+};
+
+use crate::provision::{format_authorized_key, setup_host};
+use crate::quic_server::run_quic_bridge;
+use crate::server::{default_socket_path, default_state_dir, run_daemon, unix_rpc};
+
+const HELP: &str = "\
+of — Olo Agent Factory CLI (host daemon: olo-factoryd)
+
+USAGE:
+  of <COMMAND> [ARGS...] [--json]
+
+DAEMON & IDENTITY:
+  of status                                      Show daemon status, hold, trees & users
+  of whoami                                      Resolve live agent identity & fork status
+  of daemon start [--state-dir DIR] [--sock P]   Run olo-factoryd in foreground
+  of daemon hold --until MS [--reason TEXT]      Hold daemon upgrades until epoch ms
+  of daemon unhold                               Clear daemon upgrade hold
+  of daemon setup-host [--user U] [--pubkey K] [--dry-run]
+                                                 Provision olo-agent-factory user + systemd + sudoers
+
+PERSISTENT AGENT TREE:
+  of tree list                                   List project trees
+  of tree create FILE.toml|json                  Create/update a tree from manifest file
+  of tree export TREE [--toml|--json]            Export tree manifest
+  of tree up TREE [--tag TAG] [--stagger-ms N]   Idempotent start/restore with staggering
+  of tree adopt TREE HANDLE [--from-fork]        Adopt tree ownership
+  of tree pause TREE [--tag T] [--provider P] [--message TEXT]
+                                                 Pause agents with safe-point acks
+  of tree drain TREE [--tag T] [--provider P] [--message TEXT]
+                                                 Drain agents to safe point
+  of tree restore TREE [--swap OLD=NEW] [--message TEXT]
+                                                 Restore paused/drained agents (resumes via message unless swapped)
+
+AGENTS:
+  of list [--tree TREE] [--tag TAG]              List agents with state, CPU/RAM, context% & notes
+  of agent add TREE HANDLE --cli CLI --cwd DIR [--model M] [--effort E] [--parent P] [--tag T]
+               [--full-permissions] [--auto-approve] [--keep-going] [--allow-sudo] [--start]
+  of lead launch TREE --cli CLI --cwd DIR [--handle lead] [--model M] [--effort E]
+               [--full-permissions] [--auto-approve] [--keep-going] [--allow-sudo]
+  of assist TREE HANDLE [--auto-approve on|off] [--keep-going on|off] [--full-permissions on|off] [--allow-sudo on|off]
+  of start TREE HANDLE                           Start or verified-resume an agent
+  of stop TREE HANDLE [--tree]                   Stop agent (never auto-prunes)
+  of prune TREE HANDLE                           Explicitly prune a stopped agent record
+  of fork TREE HANDLE [--as NEW_HANDLE]          Fork into a new read-only pane
+  of read TREE HANDLE [--lines N] [--raw]        Read screen/last message (redacted by default)
+  of ack-drain TREE HANDLE                       Acknowledge safe point during drain/pause
+  of wait-state TREE HANDLE STATE                working | waiting-for-lead | waiting-for-checks | waiting-for-lane:H
+  of status-note TREE HANDLE [TEXT]              Set/clear live sidebar status note (works in sandboxes)
+  of session import TREE HANDLE --cli CLI --from-home DIR --id CONV_ID --cwd DIR [--target-cwd DIR]
+
+INBOX, MESSAGING & APPROVALS:
+  of watch TREE [--since SEQ] [--role ROLE] [--ack SEQ] [--auto-ack] [--timeout S] [--full]
+                                                 Durable event inbox (standing boxes FIRST + explicit ack cursor)
+  of send TREE [--tag TAG | HANDLE...] TEXT [--pin]
+                                                 Send to one or tagged group with per-agent receipts
+  of tell TREE/HANDLE TEXT [--file PATH] [--reply-to SID] [--relayed-from PERSON]
+                                                 Verified peer or relayed message by durable identity
+  of inbox TREE HANDLE [--pinned]                List agent durable inbox
+  of inbox unpin TREE HANDLE ITEM_ID             Unpin an inbox item
+  of approve TREE HANDLE APPROVAL_ID CHOICE [--allow-mode-change] [--reason TEXT]
+  of answer TREE HANDLE QUESTION_ID TEXT         Answer standing or queued question
+  of slow-menu TREE HANDLE --keep-waiting|--switch-faster
+  of key TREE HANDLE KEY                         Send a named key (enter, esc, shift-left, y, 2, ctrl-c...)
+
+UNIFIED VERBS:
+  of verb TREE HANDLE compact                    Compact conversation (refuses mid-turn/on-box)
+  of verb TREE HANDLE set-effort LEVEL           Set effort & persist to manifest (honest if unsupported)
+  of verb TREE HANDLE context                    Read structured token/context/cache usage
+
+DAEMON JOB RUNNER, RESOURCE SLOTS & STATUS BOARD:
+  of job run TREE NAME [--lock L] [--slot S] [--cwd DIR] [--out FILE] [--retry-on-capacity] -- CMD...
+  of job list TREE | of job wait JOB_ID [--timeout S] | of job cancel JOB_ID
+  of slot list | of slot set NAME CAPACITY | of slot exec NAME [--timeout S] -- CMD...
+  of board get TREE | of board add TREE SECTION TEXT [--owner H] | of board rm TREE ENTRY_ID
+
+REMOTE TOKEN POOL & AGENT SCREENS:
+  of pool status | of pool add ID PROVIDER LABEL [--email E] [--priority N] [--op-ref op://...]
+  of pool enable ID | of pool disable ID | of pool rm ID
+  of screen list | of screen create NAME [--width W] [--height H] [--assign HANDLE] [-- CMD...]
+  of screen stop ID | of screen assign ID [HANDLE] | of screen paste-secret TREE HANDLE SCREEN_ID op://...
+  of screen vault SCREEN_ID | of screen fill SCREEN_ID ITEM_ID [FIELD]
+
+SCOPED LEAD & SUBAGENT PASSWORDS VAULT (AUTO-FLOWS TO AGENT SCREENS):
+  of vault list TREE [--agent HANDLE]            List Lead Vault (or a subagent's scoped vault)
+  of vault import TREE op://VAULT/ITEM           Import item from local Olo Passwords / 1Password into Lead Vault
+  of vault add TREE TITLE [--username U] [--password-stdin] [--url URL] [--category C]
+  of vault rm TREE ITEM_ID                       Remove item & revoke all shares/screen access
+  of vault grant TREE ITEM_ID --to SUBAGENT [--ttl 30m|--ttl-secs N] [--fields a,b] [--note TEXT]
+  of vault revoke TREE GRANT_ID                  Immediately revoke subagent + Agent Screen access
+  of vault get TREE ITEM_ID [--field KEY]        Read authorized secret field or item JSON
+
+PROVIDERS, TOKEN POOL & DIRECT ACCOUNT SIGN-IN:
+  of provider list                               Show all 4 harnesses (Token Pool on/off & direct sign-in)
+  of provider pool <claude|codex|pi> on|off      Toggle Token Pool for a harness (auto-restarts & resumes live agents)
+  of provider login <claude|codex|agy>           Interactive direct sign-in / switch account (auto-restarts & resumes)
+  of agy status | of agy login                   Shortcuts for Antigravity direct sign-in
+";
+
+pub fn run_from_args(args: Vec<String>) -> i32 {
+    if args.is_empty() || matches!(args[0].as_str(), "-h" | "--help" | "help") {
+        print!("{HELP}");
+        return 0;
+    }
+    if matches!(args[0].as_str(), "-V" | "--version") {
+        println!("of / olo-factoryd {}", env!("CARGO_PKG_VERSION"));
+        return 0;
+    }
+
+    // Internal daemon subcommands (`olo-factoryd daemon` / `olo-factoryd quic-bridge`).
+    if args[0] == "daemon" && args.get(1).is_none_or(|a| a.starts_with('-')) {
+        return run_daemon_cmd(&args[1..]);
+    }
+    if args[0] == "quic-bridge" {
+        return run_quic_bridge_cmd(&args[1..]);
+    }
+    if args[0] == "setup-host" {
+        return run_setup_host_cmd(&args[1..]);
+    }
+
+    let json_out = args.iter().any(|a| a == "--json");
+    let clean: Vec<String> = args.into_iter().filter(|a| a != "--json").collect();
+    if clean.is_empty() {
+        print!("{HELP}");
+        return 0;
+    }
+
+    // Subcommands that run directly without an existing daemon.
+    if clean[0] == "daemon" {
+        match clean.get(1).map(String::as_str) {
+            Some("start") => return run_daemon_cmd(&clean[2..]),
+            Some("setup-host") => return run_setup_host_cmd(&clean[2..]),
+            _ => {}
+        }
+    }
+
+    if clean[0] == "agy" && clean.get(1).map(String::as_str) == Some("login") && clean.len() == 2 && !json_out {
+        return run_interactive_provider_login(CliKind::Antigravity);
+    }
+    if clean[0] == "provider" && clean.get(1).map(String::as_str) == Some("login") && clean.len() == 3 && !json_out {
+        let Some(cli) = CliKind::parse(&clean[2]) else {
+            eprintln!("error: unknown provider `{}` (expected claude|codex|agy)", clean[2]);
+            return 2;
+        };
+        return run_interactive_provider_login(cli);
+    }
+    if clean[0] == "screen-op" {
+        return run_screen_op_bridge(&clean[1..]);
+    }
+    if clean[0] == "slot" && clean.get(1).map(String::as_str) == Some("exec") {
+        return run_slot_exec(&clean[2..]);
+    }
+
+    let req = match parse_request(&clean) {
+        Ok(r) => r,
+        Err(e) => {
+            eprintln!("error: {e}");
+            return 2;
+        }
+    };
+
+    let sock = default_socket_path();
+    let uid = unsafe { libc::getuid() };
+    let handle = std::env::var("USER").unwrap_or_else(|_| format!("uid-{uid}"));
+    let caller = CallerContext {
+        user: Some(UserIdentity { handle: handle.clone(), email: String::new(), display_name: handle, auth_level: AuthLevel::LocalPeer { uid } }),
+        harness_session_id: std::env::var(ENV_SESSION).ok().filter(|s| !s.is_empty()),
+        agent_hint: std::env::var(ENV_AGENT).ok().filter(|s| !s.is_empty()),
+        tree_hint: std::env::var(ENV_TREE).ok().filter(|s| !s.is_empty()),
+        pid: Some(std::process::id()),
+        peer_pid: None,
+        peer_uid: None,
+        verified_from_socket: false,
+        screen_token: std::env::var("OLO_FACTORY_SCREEN_TOKEN").ok().filter(|s| !s.is_empty()),
+    };
+
+    let env = RpcEnvelope { id: 1, caller, request: req };
+    match unix_rpc(&sock, &env) {
+        Ok(reply) => {
+            if json_out {
+                println!("{}", serde_json::to_string_pretty(&reply).unwrap_or_default());
+                return if reply.ok { 0 } else { 1 };
+            }
+            if !reply.ok {
+                eprintln!("error ({}): {}", reply.error_code.as_deref().unwrap_or("error"), reply.error.as_deref().unwrap_or("unknown error"));
+                return 1;
+            }
+            if let Some(data) = reply.data {
+                print_human(&data, clean.iter().any(|a| a == "--toml"), clean.iter().any(|a| a == "--full"));
+            }
+            0
+        }
+        Err(e) => {
+            if json_out {
+                println!("{}", serde_json::json!({ "ok": false, "error": e }));
+            } else {
+                eprintln!("error: {e}");
+            }
+            1
+        }
+    }
+}
+
+fn run_daemon_cmd(args: &[String]) -> i32 {
+    let state_dir = flag_val(args, "--state-dir").map(PathBuf::from).unwrap_or_else(default_state_dir);
+    let sock_path = flag_val(args, "--sock").map(PathBuf::from).unwrap_or_else(|| state_dir.join(olo_factory_proto::SOCKET_NAME));
+    match run_daemon(state_dir, sock_path) {
+        Ok(()) => 0,
+        Err(e) => {
+            eprintln!("olo-factoryd: {e}");
+            1
+        }
+    }
+}
+
+fn run_quic_bridge_cmd(args: &[String]) -> i32 {
+    let sock = flag_val(args, "--sock").map(PathBuf::from).unwrap_or_else(default_socket_path);
+    let user = flag_val(args, "--user").unwrap_or_else(|| "operator".into());
+    let email = flag_val(args, "--email").unwrap_or_default();
+    let display = flag_val(args, "--name").unwrap_or_else(|| user.clone());
+    let key_fp = flag_val(args, "--key-fp");
+    let bind = flag_val(args, "--bind");
+    match run_quic_bridge(sock, user, email, display, key_fp, bind) {
+        Ok(()) => 0,
+        Err(e) => {
+            eprintln!("quic-bridge: {e}");
+            1
+        }
+    }
+}
+
+fn run_setup_host_cmd(args: &[String]) -> i32 {
+    let user = flag_val(args, "--user").unwrap_or_else(|| DEFAULT_HOST_USER.into());
+    let bin = flag_val(args, "--bin").unwrap_or_else(|| std::env::current_exe().map(|p| p.to_string_lossy().to_string()).unwrap_or_else(|_| "/usr/local/bin/olo-factoryd".into()));
+    let allow_sudo = args.iter().any(|a| a == "--allow-sudo");
+    let dry_run = args.iter().any(|a| a == "--dry-run");
+    let mut keys = Vec::new();
+    let mut i = 0;
+    while i < args.len() {
+        if args[i] == "--pubkey" && i + 1 < args.len() {
+            keys.push(format_authorized_key(&args[i + 1], None));
+            i += 2;
+        } else if args[i] == "--verified-pubkey" && i + 2 < args.len() {
+            keys.push(format_authorized_key(&args[i + 2], Some(&args[i + 1])));
+            i += 3;
+        } else {
+            i += 1;
+        }
+    }
+    match setup_host(&user, &keys, &bin, allow_sudo, dry_run) {
+        Ok(msg) => {
+            println!("{msg}");
+            0
+        }
+        Err(e) => {
+            eprintln!("setup-host failed: {e}");
+            1
+        }
+    }
+}
+
+fn parse_request(args: &[String]) -> Result<Request, String> {
+    let a = |i: usize| args.get(i).map(String::as_str);
+    match a(0) {
+        Some("status") => Ok(Request::DaemonStatus),
+        Some("whoami") => Ok(Request::WhoAmI { harness_session_id: std::env::var(ENV_SESSION).ok(), pid: Some(std::process::id()), agent_hint: std::env::var(ENV_AGENT).ok() }),
+        Some("daemon") => match a(1) {
+            Some("status") => Ok(Request::DaemonStatus),
+            Some("hold") => {
+                let until = flag_val(args, "--until").and_then(|s| s.parse::<i64>().ok()).ok_or("missing --until <epoch_ms>")?;
+                Ok(Request::DaemonHold { until_epoch_ms: Some(until), reason: flag_val(args, "--reason") })
+            }
+            Some("unhold") => Ok(Request::DaemonHold { until_epoch_ms: None, reason: None }),
+            _ => Err("usage: of daemon start|status|hold|unhold|setup-host".into()),
+        },
+        Some("tree") => match a(1) {
+            Some("list") => Ok(Request::TreeList),
+            Some("create") => {
+                let file = a(2).ok_or("usage: of tree create FILE.toml|json")?;
+                let raw = std::fs::read_to_string(file).map_err(|e| format!("read {file}: {e}"))?;
+                let manifest: TreeManifest =
+                    if file.ends_with(".json") { serde_json::from_str(&raw).map_err(|e| format!("parse JSON: {e}"))? } else { toml::from_str(&raw).map_err(|e| format!("parse TOML: {e}"))? };
+                Ok(Request::TreeCreate { manifest })
+            }
+            Some("get") => Ok(Request::TreeGet { tree_id: a(2).ok_or("missing TREE")?.into() }),
+            Some("export") => Ok(Request::TreeExport { tree_id: a(2).ok_or("missing TREE")?.into() }),
+            Some("up") => Ok(Request::TreeUp { tree_id: a(2).ok_or("missing TREE")?.into(), tag: flag_val(args, "--tag"), stagger_ms: flag_val(args, "--stagger-ms").and_then(|s| s.parse().ok()) }),
+            Some("adopt") => {
+                Ok(Request::TreeAdopt { tree_id: a(2).ok_or("missing TREE")?.into(), new_owner_handle: a(3).ok_or("missing HANDLE")?.into(), from_fork: args.iter().any(|x| x == "--from-fork") })
+            }
+            Some("pause") | Some("drain") => {
+                let pause_only = a(1) == Some("pause");
+                let tree_id = a(2).ok_or("missing TREE")?.into();
+                Ok(Request::TreeDrain {
+                    selector: TargetSelector { tree_id, tag: flag_val(args, "--tag"), provider: flag_val(args, "--provider"), provider_account: flag_val(args, "--account"), ..Default::default() },
+                    pause_only,
+                    timeout_secs: flag_val(args, "--timeout").and_then(|s| s.parse().ok()).unwrap_or(120),
+                    message: flag_val(args, "--message"),
+                })
+            }
+            Some("restore") => {
+                let tree_id = a(2).ok_or("missing TREE")?.into();
+                let mut swap_account = BTreeMap::new();
+                if let Some(sw) = flag_val(args, "--swap")
+                    && let Some((old, new)) = sw.split_once('=')
+                {
+                    swap_account.insert(old.to_owned(), new.to_owned());
+                }
+                Ok(Request::TreeRestore {
+                    selector: TargetSelector { tree_id, tag: flag_val(args, "--tag"), ..Default::default() },
+                    swap_account,
+                    stagger_ms: flag_val(args, "--stagger-ms").and_then(|s| s.parse().ok()),
+                    message: flag_val(args, "--message"),
+                })
+            }
+            _ => Err("usage: of tree list|create|get|export|up|adopt|pause|drain|restore".into()),
+        },
+        Some("list") => Ok(Request::AgentList { tree_id: flag_val(args, "--tree"), tag: flag_val(args, "--tag") }),
+        Some("agent") if a(1) == Some("add") || a(1) == Some("upsert") => {
+            let tree_id = a(2).ok_or("missing TREE")?;
+            let handle = a(3).ok_or("missing HANDLE")?;
+            let cli = flag_val(args, "--cli").and_then(|s| CliKind::parse(&s)).unwrap_or(CliKind::Claude);
+            let cwd = flag_val(args, "--cwd").unwrap_or_else(|| ".".into());
+            let mut m = AgentManifest::minimal(tree_id, handle, cli, cwd);
+            m.model = flag_val(args, "--model");
+            m.effort = flag_val(args, "--effort").and_then(|s| Effort::parse(&s));
+            m.parent_handle = flag_val(args, "--parent");
+            m.role = flag_val(args, "--role");
+            m.kind = flag_val(args, "--kind");
+            m.provider_account = flag_val(args, "--account");
+            if let Some(t) = flag_val(args, "--tag") {
+                m.tags.push(t);
+            }
+            if args.iter().any(|x| x == "--full-permissions") {
+                m.policy.full_permissions = true;
+            }
+            if args.iter().any(|x| x == "--auto-approve") {
+                m.policy.auto_approve = true;
+            }
+            if args.iter().any(|x| x == "--keep-going") {
+                m.policy.keep_going = true;
+            }
+            if args.iter().any(|x| x == "--allow-sudo") {
+                m.policy.allow_sudo = true;
+            }
+            if let Some(pos) = args.iter().position(|x| x == "--") {
+                m.flags = args[pos + 1..].to_vec();
+            }
+            Ok(Request::AgentUpsert { manifest: m, start_now: args.iter().any(|x| x == "--start") })
+        }
+        Some("lead") if a(1) == Some("launch") => {
+            let tree_id = a(2).ok_or("missing TREE")?;
+            let handle = flag_val(args, "--handle").unwrap_or_else(|| "lead".into());
+            let cli = flag_val(args, "--cli").and_then(|s| CliKind::parse(&s)).unwrap_or(CliKind::Claude);
+            let cwd = flag_val(args, "--cwd").unwrap_or_else(|| ".".into());
+            let mut m = AgentManifest::minimal(tree_id, &handle, cli, &cwd);
+            m.role = Some("lead".into());
+            m.model = flag_val(args, "--model");
+            m.effort = flag_val(args, "--effort").and_then(|s| Effort::parse(&s));
+            m.policy.full_permissions = args.iter().any(|x| x == "--full-permissions");
+            m.policy.auto_approve = args.iter().any(|x| x == "--auto-approve");
+            m.policy.keep_going = args.iter().any(|x| x == "--keep-going");
+            m.policy.allow_sudo = args.iter().any(|x| x == "--allow-sudo");
+            Ok(Request::AgentUpsert { manifest: m, start_now: true })
+        }
+        Some("assist") => {
+            let tree_id = a(1).ok_or("missing TREE")?.to_owned();
+            let handle = a(2).ok_or("missing HANDLE")?.to_owned();
+            Ok(Request::AgentSetAssist {
+                tree_id,
+                handle,
+                auto_approve: flag_val(args, "--auto-approve").and_then(|s| parse_on_off(&s)),
+                keep_going: flag_val(args, "--keep-going").and_then(|s| parse_on_off(&s)),
+                full_permissions: flag_val(args, "--full-permissions").and_then(|s| parse_on_off(&s)),
+                allow_sudo: flag_val(args, "--allow-sudo").and_then(|s| parse_on_off(&s)),
+                keep_going_message: flag_val(args, "--message"),
+            })
+        }
+        Some("start") => Ok(Request::AgentStart { tree_id: a(1).ok_or("missing TREE")?.into(), handle: a(2).ok_or("missing HANDLE")?.into() }),
+        Some("stop") => Ok(Request::AgentStop { tree_id: a(1).ok_or("missing TREE")?.into(), handle: a(2).ok_or("missing HANDLE")?.into(), tree_subtree: args.iter().any(|x| x == "--tree") }),
+        Some("prune") => Ok(Request::AgentPrune { tree_id: a(1).ok_or("missing TREE")?.into(), handle: a(2).ok_or("missing HANDLE")?.into() }),
+        Some("fork") => Ok(Request::AgentFork { tree_id: a(1).ok_or("missing TREE")?.into(), handle: a(2).ok_or("missing HANDLE")?.into(), new_handle: flag_val(args, "--as") }),
+        Some("read") => Ok(Request::AgentRead {
+            tree_id: a(1).ok_or("missing TREE")?.into(),
+            handle: a(2).ok_or("missing HANDLE")?.into(),
+            lines: flag_val(args, "--lines").and_then(|s| s.parse().ok()).unwrap_or(120),
+            raw: args.iter().any(|x| x == "--raw"),
+        }),
+        Some("ack-drain") => Ok(Request::AgentAckDrain { tree_id: a(1).ok_or("missing TREE")?.into(), handle: a(2).ok_or("missing HANDLE")?.into() }),
+        Some("wait-state") => {
+            let ws_raw = a(3).ok_or("missing STATE")?;
+            let wait_state = if ws_raw == "working" {
+                WaitState::Working
+            } else if ws_raw == "waiting-for-lead" {
+                WaitState::WaitingForLead
+            } else if ws_raw == "waiting-for-checks" {
+                WaitState::WaitingForChecks
+            } else if let Some(lane) = ws_raw.strip_prefix("waiting-for-lane:") {
+                WaitState::WaitingForLane(lane.to_owned())
+            } else {
+                WaitState::Custom(ws_raw.to_owned())
+            };
+            Ok(Request::AgentSetWaitState { tree_id: a(1).ok_or("missing TREE")?.into(), handle: a(2).ok_or("missing HANDLE")?.into(), wait_state })
+        }
+        Some("status-note") => Ok(Request::AgentSetStatusNote { tree_id: a(1).ok_or("missing TREE")?.into(), handle: a(2).ok_or("missing HANDLE")?.into(), note: a(3).map(str::to_owned) }),
+        Some("session") if a(1) == Some("import") => Ok(Request::SessionImport {
+            tree_id: a(2).ok_or("missing TREE")?.into(),
+            handle: a(3).ok_or("missing HANDLE")?.into(),
+            cli: flag_val(args, "--cli").and_then(|s| CliKind::parse(&s)).ok_or("missing --cli")?,
+            source_home: flag_val(args, "--from-home").ok_or("missing --from-home")?,
+            conversation_id: flag_val(args, "--id").ok_or("missing --id")?,
+            source_cwd: flag_val(args, "--cwd").ok_or("missing --cwd")?,
+            target_cwd: flag_val(args, "--target-cwd"),
+        }),
+        Some("watch") => Ok(Request::Watch {
+            tree_id: a(1).ok_or("missing TREE")?.into(),
+            since: flag_val(args, "--since").and_then(|s| s.parse().ok()),
+            role_cursor: flag_val(args, "--role"),
+            kinds: Vec::new(),
+            timeout_secs: flag_val(args, "--timeout").and_then(|s| s.parse().ok()).unwrap_or(60),
+            limit: flag_val(args, "--limit").and_then(|s| s.parse().ok()).unwrap_or(100),
+            ack_seq: flag_val(args, "--ack").and_then(|s| s.parse().ok()),
+            auto_ack: args.iter().any(|x| x == "--auto-ack"),
+        }),
+        Some("send") => {
+            let tree_id = a(1).ok_or("missing TREE")?.to_owned();
+            let mut tag: Option<String> = None;
+            let mut pin = false;
+            let mut positionals: Vec<String> = Vec::new();
+            let mut i = 2;
+            while i < args.len() {
+                if args[i] == "--tag" && i + 1 < args.len() {
+                    tag = Some(args[i + 1].clone());
+                    i += 2;
+                } else if args[i] == "--pin" {
+                    pin = true;
+                    i += 1;
+                } else if args[i] == "--" {
+                    positionals.extend(args[i + 1..].iter().cloned());
+                    break;
+                } else {
+                    positionals.push(args[i].clone());
+                    i += 1;
+                }
+            }
+            let text = positionals.pop().ok_or("missing TEXT")?;
+            let handles = if tag.is_some() { Vec::new() } else { positionals };
+            let uid = unsafe { libc::getuid() };
+            let user_h = std::env::var("USER").unwrap_or_else(|_| "operator".into());
+            let envelope = MessageEnvelope::Human { user: UserIdentity { handle: user_h.clone(), email: String::new(), display_name: user_h, auth_level: AuthLevel::LocalPeer { uid } } };
+            Ok(Request::Send { selector: TargetSelector { tree_id, handles, tag, ..Default::default() }, text, envelope, pin })
+        }
+        Some("tell") => {
+            let target = a(1).ok_or("usage: of tell TREE/HANDLE TEXT")?;
+            let (target_tree, target_handle) = target.split_once('/').ok_or("target must be TREE/HANDLE")?;
+            let text = if let Some(fp) = flag_val(args, "--file") { std::fs::read_to_string(&fp).map_err(|e| format!("read {fp}: {e}"))? } else { a(2).ok_or("missing TEXT or --file")?.to_owned() };
+            let sender_agent = std::env::var(ENV_AGENT).unwrap_or_else(|_| "cli".into());
+            let sender_tree = std::env::var(ENV_TREE).unwrap_or_else(|_| target_tree.to_owned());
+            let sender_session_id = std::env::var(ENV_SESSION).unwrap_or_default();
+            let envelope = if let Some(person) = flag_val(args, "--relayed-from") {
+                MessageEnvelope::Relayed { original_person: person, via_agent: sender_agent, via_session_id: sender_session_id }
+            } else {
+                MessageEnvelope::Peer { sender_agent, sender_tree, sender_session_id, msg_id: new_id(), reply_to: flag_val(args, "--reply-to") }
+            };
+            Ok(Request::Tell { target_tree: target_tree.to_owned(), target_handle: target_handle.to_owned(), target_session_id: flag_val(args, "--reply-to"), text, envelope })
+        }
+        Some("inbox") => {
+            if a(1) == Some("unpin") {
+                Ok(Request::InboxUnpin { tree_id: a(2).ok_or("missing TREE")?.into(), handle: a(3).ok_or("missing HANDLE")?.into(), item_id: a(4).ok_or("missing ITEM_ID")?.into() })
+            } else {
+                Ok(Request::InboxList { tree_id: a(1).ok_or("missing TREE")?.into(), handle: a(2).ok_or("missing HANDLE")?.into(), pinned_only: args.iter().any(|x| x == "--pinned") })
+            }
+        }
+        Some("approve") => Ok(Request::Approve {
+            tree_id: a(1).ok_or("missing TREE")?.into(),
+            handle: a(2).ok_or("missing HANDLE")?.into(),
+            approval_id: a(3).ok_or("missing APPROVAL_ID")?.into(),
+            choice_index: a(4).and_then(|s| s.parse().ok()).ok_or("missing CHOICE index")?,
+            allow_mode_change: args.iter().any(|x| x == "--allow-mode-change"),
+            reason: flag_val(args, "--reason"),
+        }),
+        Some("answer") => Ok(Request::AnswerQuestion {
+            tree_id: a(1).ok_or("missing TREE")?.into(),
+            handle: a(2).ok_or("missing HANDLE")?.into(),
+            question_id: a(3).ok_or("missing QUESTION_ID")?.into(),
+            answer: a(4).ok_or("missing TEXT")?.into(),
+        }),
+        Some("slow-menu") => {
+            Ok(Request::SlowMenuAction { tree_id: a(1).ok_or("missing TREE")?.into(), handle: a(2).ok_or("missing HANDLE")?.into(), keep_waiting: !args.iter().any(|x| x == "--switch-faster") })
+        }
+        Some("key") => Ok(Request::SendKey {
+            tree_id: a(1).ok_or("missing TREE")?.into(),
+            handle: a(2).ok_or("missing HANDLE")?.into(),
+            key: a(3).ok_or("missing KEY (enter|esc|tab|shift-left|y|2|ctrl-c...)")?.into(),
+        }),
+        Some("verb") => {
+            let tree_id = a(1).ok_or("missing TREE")?.to_owned();
+            let handle = a(2).ok_or("missing HANDLE")?.to_owned();
+            match a(3) {
+                Some("compact") => Ok(Request::VerbCompact { tree_id, handle }),
+                Some("set-effort") => {
+                    let eff = a(4).and_then(Effort::parse).ok_or("missing/invalid effort level")?;
+                    Ok(Request::VerbSetEffort { tree_id, handle, effort: eff })
+                }
+                Some("context") => Ok(Request::VerbContext { tree_id, handle }),
+                _ => Err("usage: of verb TREE HANDLE compact|set-effort LEVEL|context".into()),
+            }
+        }
+        Some("job") => match a(1) {
+            Some("run") => {
+                let tree_id = a(2).ok_or("missing TREE")?.to_owned();
+                let name = a(3).ok_or("missing NAME")?.to_owned();
+                let pos = args.iter().position(|x| x == "--").ok_or("missing `-- CMD...`")?;
+                let command = args[pos + 1..].to_vec();
+                Ok(Request::JobRun {
+                    tree_id,
+                    name,
+                    command,
+                    cwd: flag_val(args, "--cwd").unwrap_or_else(|| ".".into()),
+                    lock_name: flag_val(args, "--lock"),
+                    slot_name: flag_val(args, "--slot"),
+                    output_path: flag_val(args, "--out"),
+                    retry_on_capacity: args.iter().any(|x| x == "--retry-on-capacity"),
+                })
+            }
+            Some("list") => Ok(Request::JobList { tree_id: a(2).ok_or("missing TREE")?.into() }),
+            Some("wait") => Ok(Request::JobWait { job_id: a(2).ok_or("missing JOB_ID")?.into(), timeout_secs: flag_val(args, "--timeout").and_then(|s| s.parse().ok()).unwrap_or(1800) }),
+            Some("cancel") => Ok(Request::JobCancel { job_id: a(2).ok_or("missing JOB_ID")?.into() }),
+            _ => Err("usage: of job run|list|wait|cancel".into()),
+        },
+        Some("slot") => match a(1) {
+            Some("list") => Ok(Request::SlotList),
+            Some("set") => Ok(Request::SlotConfigure { name: a(2).ok_or("missing NAME")?.into(), capacity: a(3).and_then(|s| s.parse().ok()).ok_or("missing CAPACITY")? }),
+            _ => Err("usage: of slot list|set NAME CAPACITY".into()),
+        },
+        Some("board") => match a(1) {
+            Some("get") => Ok(Request::BoardGet { tree_id: a(2).ok_or("missing TREE")?.into() }),
+            Some("add") => Ok(Request::BoardAdd {
+                tree_id: a(2).ok_or("missing TREE")?.into(),
+                section: a(3).and_then(BoardSection::parse).ok_or("invalid section: doing|next|blocked_on|decisions_for_owner")?,
+                text: a(4).ok_or("missing TEXT")?.into(),
+                owner: flag_val(args, "--owner"),
+            }),
+            Some("rm") => Ok(Request::BoardRemove { tree_id: a(2).ok_or("missing TREE")?.into(), entry_id: a(3).ok_or("missing ENTRY_ID")?.into() }),
+            _ => Err("usage: of board get|add|rm".into()),
+        },
+        Some("pool") => match a(1) {
+            Some("status") => Ok(Request::PoolStatus),
+            Some("add") => Ok(Request::PoolAccountUpsert {
+                account: PoolAccountInfo {
+                    id: a(2).ok_or("missing ID")?.into(),
+                    provider: a(3).ok_or("missing PROVIDER")?.into(),
+                    label: a(4).ok_or("missing LABEL")?.into(),
+                    email: flag_val(args, "--email"),
+                    enabled: true,
+                    priority: flag_val(args, "--priority").and_then(|s| s.parse().ok()).unwrap_or(10),
+                    status: "healthy".into(),
+                    quota_remaining_pct: None,
+                    reset_at: None,
+                    requests_hour: 0,
+                    tokens_today: 0,
+                    errors_hour: 0,
+                    last_error: None,
+                },
+                credential: flag_val(args, "--op-ref"),
+            }),
+            Some("enable") => Ok(Request::PoolAccountSetEnabled { account_id: a(2).ok_or("missing ID")?.into(), enabled: true }),
+            Some("disable") => Ok(Request::PoolAccountSetEnabled { account_id: a(2).ok_or("missing ID")?.into(), enabled: false }),
+            Some("rm") => Ok(Request::PoolAccountRemove { account_id: a(2).ok_or("missing ID")?.into() }),
+            _ => Err("usage: of pool status|add|enable|disable|rm".into()),
+        },
+        Some("screen") => match a(1) {
+            Some("list") => Ok(Request::ScreenList),
+            Some("create") => {
+                let name = a(2).ok_or("missing NAME")?.to_owned();
+                let cmd = args.iter().position(|x| x == "--").map(|p| args[p + 1..].to_vec());
+                Ok(Request::ScreenCreate {
+                    name,
+                    width: flag_val(args, "--width").and_then(|s| s.parse().ok()).unwrap_or(1280),
+                    height: flag_val(args, "--height").and_then(|s| s.parse().ok()).unwrap_or(800),
+                    assign_agent: flag_val(args, "--assign"),
+                    initial_command: cmd,
+                })
+            }
+            Some("stop") => Ok(Request::ScreenStop { screen_id: a(2).ok_or("missing SCREEN_ID")?.into() }),
+            Some("assign") => Ok(Request::ScreenAssign { screen_id: a(2).ok_or("missing SCREEN_ID")?.into(), agent_handle: a(3).map(str::to_owned) }),
+            Some("paste-secret") => Ok(Request::ScreenPasteSecret {
+                tree_id: a(2).ok_or("missing TREE")?.into(),
+                handle: a(3).ok_or("missing HANDLE")?.into(),
+                screen_id: a(4).ok_or("missing SCREEN_ID")?.into(),
+                op_ref: a(5).ok_or("missing op:// REF")?.into(),
+                secret_value: None,
+            }),
+            Some("vault") => Ok(Request::ScreenVaultList { screen_id: a(2).ok_or("missing SCREEN_ID")?.into() }),
+            Some("fill") => {
+                Ok(Request::ScreenVaultFill { screen_id: a(2).ok_or("missing SCREEN_ID")?.into(), item_id: a(3).ok_or("missing ITEM_ID")?.into(), field: a(4).unwrap_or("password").into() })
+            }
+            _ => Err("usage: of screen list|create|stop|assign|paste-secret|vault|fill".into()),
+        },
+        Some("vault") => match a(1) {
+            Some("list") => Ok(Request::VaultList { tree_id: a(2).ok_or("missing TREE")?.into(), agent_handle: flag_val(args, "--agent") }),
+            Some("import") => {
+                let tree_id = a(2).ok_or("missing TREE")?.to_owned();
+                let op_ref = a(3).ok_or("missing op://VAULT/ITEM")?.to_owned();
+                let imported = olo_factory_proto::op_cli::fetch_item(&op_ref, None).map_err(|e| format!("import from `op`: {e}"))?;
+                Ok(Request::VaultImport {
+                    tree_id,
+                    title: imported.title,
+                    category: imported.category,
+                    url: imported.url,
+                    username: imported.username,
+                    source_op_ref: Some(imported.source_op_ref),
+                    fields: imported.fields,
+                })
+            }
+            Some("add") => {
+                let tree_id = a(2).ok_or("missing TREE")?.to_owned();
+                let title = a(3).ok_or("missing TITLE")?.to_owned();
+                let username = flag_val(args, "--username");
+                let password = if args.iter().any(|x| x == "--password-stdin") {
+                    use std::io::Read;
+                    let mut buf = String::new();
+                    std::io::stdin().read_to_string(&mut buf).map_err(|e| format!("read password from stdin: {e}"))?;
+                    let trimmed = buf.trim_end_matches(['\r', '\n']).to_owned();
+                    (!trimmed.is_empty()).then_some(trimmed)
+                } else {
+                    flag_val(args, "--password")
+                };
+                let url = flag_val(args, "--url");
+                let notes = flag_val(args, "--notes");
+                let category = flag_val(args, "--category").unwrap_or_else(|| "LOGIN".into());
+                let mut fields = Vec::new();
+                if let Some(ref u) = username {
+                    fields.push(VaultFieldPayload { key: "username".into(), label: "Username".into(), value: u.clone(), secret: false });
+                }
+                if let Some(ref p) = password {
+                    fields.push(VaultFieldPayload { key: "password".into(), label: "Password".into(), value: p.clone(), secret: true });
+                }
+                if let Some(ref n) = notes {
+                    fields.push(VaultFieldPayload { key: "notes".into(), label: "Notes".into(), value: n.clone(), secret: true });
+                }
+                Ok(Request::VaultImport { tree_id, title, category, url, username, source_op_ref: None, fields })
+            }
+            Some("rm") => Ok(Request::VaultRemove { tree_id: a(2).ok_or("missing TREE")?.into(), item_id: a(3).ok_or("missing ITEM_ID")?.into() }),
+            Some("grant") => {
+                let tree_id = a(2).ok_or("missing TREE")?.to_owned();
+                let item_id = a(3).ok_or("missing ITEM_ID")?.to_owned();
+                let grantee_handle = flag_val(args, "--to").ok_or("missing --to SUBAGENT")?;
+                let ttl_secs = flag_val(args, "--ttl-secs").and_then(|s| s.parse::<u64>().ok()).or_else(|| flag_val(args, "--ttl").and_then(|s| parse_ttl_secs(&s)));
+                let allowed_fields = flag_val(args, "--fields").map(|s| s.split(',').map(|x| x.trim().to_owned()).filter(|x| !x.is_empty()).collect()).unwrap_or_default();
+                let note = flag_val(args, "--note");
+                Ok(Request::VaultGrant { tree_id, item_id, grantee_handle, ttl_secs, allowed_fields, note })
+            }
+            Some("revoke") => Ok(Request::VaultRevoke { tree_id: a(2).ok_or("missing TREE")?.into(), grant_id: a(3).ok_or("missing GRANT_ID")?.into() }),
+            Some("get") => Ok(Request::VaultRead {
+                tree_id: a(2).ok_or("missing TREE")?.into(),
+                item_id: a(3).ok_or("missing ITEM_ID")?.into(),
+                field: flag_val(args, "--field"),
+                screen_id: flag_val(args, "--screen"),
+                screen_token: std::env::var("OLO_FACTORY_SCREEN_TOKEN").ok().filter(|s| !s.is_empty()),
+            }),
+            _ => Err("usage: of vault list|import|add|rm|grant|revoke|get".into()),
+        },
+        Some("agy") => match a(1) {
+            Some("status") => Ok(Request::AgyAuthStatus),
+            Some("login") => match a(2) {
+                Some("start") | None => Ok(Request::AgyLoginStart),
+                Some("poll") => Ok(Request::AgyLoginPoll { login_id: a(3).ok_or("missing LOGIN_ID")?.into() }),
+                Some("code") => Ok(Request::AgyLoginSubmitCode { login_id: a(3).ok_or("missing LOGIN_ID")?.into(), code: a(4).ok_or("missing CODE")?.into() }),
+                Some("cancel") => Ok(Request::AgyLoginCancel { login_id: a(3).ok_or("missing LOGIN_ID")?.into() }),
+                _ => Err("usage: of agy login [start|poll ID|code ID CODE|cancel ID]".into()),
+            },
+            _ => Err("usage: of agy status|login".into()),
+        },
+        Some("provider") => match a(1) {
+            Some("list") => Ok(Request::ProviderList),
+            Some("pool") => {
+                let cli = a(2).and_then(CliKind::parse).ok_or("missing provider (claude|codex|pi)")?;
+                let enabled = a(3).and_then(parse_on_off).ok_or("expected on|off")?;
+                Ok(Request::ProviderSetPoolEnabled { cli, enabled })
+            }
+            Some("login") => {
+                let cli = a(2).and_then(CliKind::parse).ok_or("missing provider (claude|codex|agy)")?;
+                Ok(Request::ProviderLoginStart { cli })
+            }
+            _ => Err("usage: of provider list|pool <CLI> on|off|login <CLI>".into()),
+        },
+        _ => Err(format!("unknown command `{}` (run `of --help`)", args[0])),
+    }
+}
+
+fn flag_val(args: &[String], flag: &str) -> Option<String> {
+    args.windows(2).find(|w| w[0] == flag).map(|w| w[1].clone())
+}
+
+fn print_human(data: &ResponseData, prefer_toml: bool, show_full: bool) {
+    match data {
+        ResponseData::Ok => println!("ok"),
+        ResponseData::DaemonStatus(st) => {
+            let hb_age_ms = if st.monitor_heartbeat_ms > 0 { now_ms().saturating_sub(st.monitor_heartbeat_ms) } else { -1 };
+            println!("olo-factoryd {} (pid {}, user {}, uptime {}s, monitor_hb={}ms ago)", st.version, st.pid, st.user, st.uptime_secs, hb_age_ms);
+            println!("  trees: {}, live agents: {}, connected users: {}", st.trees, st.live_agents, st.connected_users);
+            if let Some(until) = st.upgrade_hold_until
+                && until > now_ms()
+            {
+                println!("  upgrade hold active until {} ({})", until, st.upgrade_hold_reason.as_deref().unwrap_or("unspecified"));
+            }
+        }
+        ResponseData::WhoAmI { agent, is_fork, read_only } => match agent {
+            Some(a) => {
+                println!("{}/{} ({}, state={}{}{})", a.tree_id, a.handle, a.cli.as_str(), a.state.short_label(), if *is_fork { ", FORK" } else { "" }, if *read_only { ", READ-ONLY" } else { "" })
+            }
+            None => println!("not bound to a managed agent session"),
+        },
+        ResponseData::Trees(trees) => {
+            for t in trees {
+                println!("{:<18} {:<22} live={}/{} attention={} root={}", t.tree_id, t.name, t.live_agents, t.total_agents, t.attention_count, t.root_cwd);
+            }
+        }
+        ResponseData::TreeManifest(m) => {
+            if prefer_toml {
+                println!("{}", toml::to_string_pretty(m).unwrap_or_default());
+            } else {
+                println!("{}", serde_json::to_string_pretty(m).unwrap_or_default());
+            }
+        }
+        ResponseData::Agents(list) => {
+            for a in list {
+                let mut badges = String::new();
+                if a.lineage.is_fork {
+                    badges.push_str(" [FORK RO]");
+                }
+                if a.full_permissions {
+                    badges.push_str(" [FULL]");
+                }
+                if a.auto_approve {
+                    badges.push_str(" [AUTO]");
+                }
+                if a.keep_going {
+                    badges.push_str(" [KEEP]");
+                }
+                let eff = a.effort.map(|e| e.as_str()).unwrap_or("-");
+                let rss_mb = a.resources.rss_bytes / (1024 * 1024);
+                let note = a.status_note.as_deref().unwrap_or("");
+                println!(
+                    "{:<18} {:<6} {:<10} eff={:<6} cpu={:4.0}% rss={:4}M ctx={:4.0}% wait={:<18}{}{}",
+                    a.handle,
+                    a.cli.as_str(),
+                    a.state.short_label(),
+                    eff,
+                    a.resources.cpu_pct,
+                    rss_mb,
+                    a.usage.context_pct,
+                    a.wait_state.display(),
+                    badges,
+                    if note.is_empty() { String::new() } else { format!(" — {note}") }
+                );
+            }
+        }
+        ResponseData::Agent(a) => println!("{} [{}] state={}", a.handle, a.cli.as_str(), a.state.short_label()),
+        ResponseData::ReadOutput { text, .. } => println!("{text}"),
+        ResponseData::Receipts(rs) => {
+            for r in rs {
+                println!("{:<18} {:?} ({})", r.handle, r.status, r.msg_id);
+            }
+        }
+        ResponseData::Inbox(items) => {
+            for it in items {
+                println!("{} {} {}", if it.pinned { "[PIN]" } else { "     " }, it.id, it.body);
+            }
+        }
+        ResponseData::Verb(v) => println!("supported={} applied={} — {}", v.supported, v.applied, v.message),
+        ResponseData::Events { cursor, standing_boxes, waiting_for_lead, events } => {
+            println!("cursor={cursor} standing_boxes={} waiting_for_lead={} events={}", standing_boxes.len(), waiting_for_lead.len(), events.len());
+            for b in standing_boxes {
+                println!("  [STANDING BOX] {} -> {}", b.handle, b.state.short_label());
+            }
+            let now = now_ms();
+            for w in waiting_for_lead {
+                let age_min = now.saturating_sub(w.updated_at).max(0) / 60_000;
+                println!("  [WAITING FOR LEAD] {} (idle {}m)", w.handle, age_min);
+            }
+            for ev in events {
+                println!("  #{} [{:?}] {} — {}", ev.seq, ev.kind, ev.handle.as_deref().unwrap_or("-"), ev.summary);
+                if let Some(ref msg) = ev.last_message
+                    && !msg.trim().is_empty()
+                {
+                    let display = if show_full || msg.chars().count() <= 300 { msg.clone() } else { format!("{}…", msg.chars().take(299).collect::<String>()) };
+                    for line in display.lines() {
+                        println!("      | {line}");
+                    }
+                }
+            }
+        }
+        ResponseData::Job(j) => println!("job {} [{}] {:?} exit={:?}", j.job_id, j.name, j.status, j.exit_code),
+        ResponseData::Jobs(jobs) => {
+            for j in jobs {
+                println!("{} {:<18} {:?} lock={:?} slot={:?} exit={:?}", &j.job_id[..8.min(j.job_id.len())], j.name, j.status, j.lock_name, j.slot_name, j.exit_code);
+            }
+        }
+        ResponseData::Slots(slots) => {
+            for s in slots {
+                println!("{:<16} held={}/{} queued={}", s.name, s.held_by.len(), s.capacity, s.queued.len());
+            }
+        }
+        ResponseData::Board(entries) => {
+            for e in entries {
+                println!("[{:<19}] {} (by {}) [{}]", e.section.label(), e.text, e.updated_by, &e.id[..8.min(e.id.len())]);
+            }
+        }
+        ResponseData::PoolStatus(p) => {
+            println!("Token Pool: running={} addr={} req/hr={} tokens/day={}", p.running, p.listen_addr, p.total_requests_hour, p.total_tokens_today);
+            for a in &p.accounts {
+                println!("  {:<12} {:<10} {:<18} enabled={} status={} quota={:?}%", a.id, a.provider, a.label, a.enabled, a.status, a.quota_remaining_pct);
+            }
+        }
+        ResponseData::Screens(screens) => {
+            for s in screens {
+                println!("{:<14} {:<18} {}x{} running={} agent={}", s.screen_id, s.name, s.width, s.height, s.running, s.assigned_agent.as_deref().unwrap_or("-"));
+            }
+        }
+        ResponseData::Screen(s) => println!("screen {} ({}) {}x{} running={}", s.screen_id, s.name, s.width, s.height, s.running),
+        ResponseData::ScreenSecretPasted { screen_id, pasted_into } => println!("secret injected into {screen_id} ({pasted_into})"),
+        ResponseData::AgyAuthStatus(st) => {
+            if st.signed_in {
+                println!("Antigravity: signed in as {} (method={}, direct — outside Token Pool)", st.email.as_deref().unwrap_or("authenticated"), st.auth_method.as_deref().unwrap_or("oauth"));
+            } else {
+                println!("Antigravity: not signed in ({})", st.detail.as_deref().unwrap_or("run `of agy login`"));
+            }
+        }
+        ResponseData::Providers(list) => {
+            for p in list {
+                let mode = if !p.supports_pool {
+                    "direct (no pool)"
+                } else if p.use_token_pool {
+                    "token pool"
+                } else {
+                    "direct"
+                };
+                let acct = if p.use_token_pool {
+                    "-".to_owned()
+                } else if p.direct_signed_in {
+                    p.direct_email.clone().unwrap_or_else(|| "signed in".into())
+                } else {
+                    "not signed in".into()
+                };
+                println!("{:<12} {:<18} cli={} account={}", p.display_name, mode, if p.cli_available { "ok" } else { "missing" }, acct);
+            }
+        }
+        ResponseData::AgyLoginSession(s) => {
+            println!("provider login {} [{:?}]", s.login_id, s.state);
+            if let Some(ref url) = s.auth_url {
+                println!("  url: {url}");
+            }
+            if let Some(ref dc) = s.device_code {
+                println!("  code: {dc}");
+            }
+            if let Some(ref email) = s.email {
+                println!("  account: {email}");
+            }
+            if let Some(ref detail) = s.detail {
+                println!("  {detail}");
+            }
+            if let Some(ref err) = s.error {
+                println!("  error: {err}");
+            }
+        }
+        ResponseData::VaultSnapshot(v) => {
+            let scope = v.scope_agent.as_deref().unwrap_or(&v.owner_handle);
+            println!("Vault [{}/{}] — {} item(s), {} active subagent grant(s)", v.tree_id, scope, v.items.len(), v.grants.len());
+            for it in &v.items {
+                println!("  {:<12} {:<24} user={:<22} fields=[{}] grants={}", it.item_id, it.title, it.username.as_deref().unwrap_or("-"), it.field_keys.join(","), it.active_grants);
+            }
+            for g in &v.grants {
+                let ttl = match g.expires_at {
+                    Some(exp) => format!("{}m left", ((exp - now_ms()).max(0)) / 60_000),
+                    None => "until revoked".into(),
+                };
+                let scr = if g.synced_screens.is_empty() { String::new() } else { format!(" screens=[{}]", g.synced_screens.join(",")) };
+                println!("  [GRANT {}] {} -> {} ({}){}", g.grant_id, g.item_title, g.grantee_handle, ttl, scr);
+            }
+        }
+        ResponseData::VaultItem(it) => println!("vault item {} ({}) fields=[{}]", it.item_id, it.title, it.field_keys.join(",")),
+        ResponseData::VaultGrant(g) => println!("grant {} shared `{}` -> {} (screens={:?})", g.grant_id, g.item_title, g.grantee_handle, g.synced_screens),
+        ResponseData::VaultSecret(s) => println!("{}", s.value),
+        ResponseData::VaultItemDetail(d) => println!("{}", serde_json::to_string_pretty(d).unwrap_or_default()),
+        other => println!("{}", serde_json::to_string_pretty(other).unwrap_or_default()),
+    }
+}
+
+fn parse_ttl_secs(raw: &str) -> Option<u64> {
+    let s = raw.trim().to_ascii_lowercase();
+    if let Some(m) = s.strip_suffix('m') {
+        m.parse::<u64>().ok().map(|v| v * 60)
+    } else if let Some(h) = s.strip_suffix('h') {
+        h.parse::<u64>().ok().map(|v| v * 3600)
+    } else if let Some(sec) = s.strip_suffix('s') {
+        sec.parse::<u64>().ok()
+    } else {
+        s.parse::<u64>().ok()
+    }
+}
+
+/// Run a command in the caller's own process while holding a counted daemon resource slot
+/// (`of slot exec NAME [--timeout S] -- CMD...`), always releasing the slot on exit.
+fn run_slot_exec(args: &[String]) -> i32 {
+    let Some(slot_name) = args.first().cloned() else {
+        eprintln!("usage: of slot exec NAME [--timeout S] -- CMD...");
+        return 2;
+    };
+    let Some(pos) = args.iter().position(|x| x == "--") else {
+        eprintln!("usage: of slot exec NAME [--timeout S] -- CMD...");
+        return 2;
+    };
+    let cmd = &args[pos + 1..];
+    if cmd.is_empty() {
+        eprintln!("error: missing command after `--`");
+        return 2;
+    }
+    let timeout_secs = flag_val(&args[..pos], "--timeout").and_then(|s| s.parse().ok()).unwrap_or(3600);
+    let sock = default_socket_path();
+    let holder = format!("{}:{}", std::env::var(ENV_AGENT).unwrap_or_else(|_| "cli".into()), std::process::id());
+    let caller = CallerContext { pid: Some(std::process::id()), ..Default::default() };
+    match unix_rpc(&sock, &RpcEnvelope { id: 1, caller: caller.clone(), request: Request::SlotAcquire { name: slot_name.clone(), holder: holder.clone(), timeout_secs } }) {
+        Ok(r) if r.ok => {}
+        Ok(r) => {
+            eprintln!("error acquiring slot `{slot_name}`: {}", r.error.unwrap_or_else(|| "denied".into()));
+            return 1;
+        }
+        Err(e) => {
+            eprintln!("error: {e}");
+            return 1;
+        }
+    }
+    let status = std::process::Command::new(&cmd[0]).args(&cmd[1..]).status();
+    let _ = unix_rpc(&sock, &RpcEnvelope { id: 2, caller, request: Request::SlotRelease { name: slot_name, holder } });
+    match status {
+        Ok(st) => st.code().unwrap_or(1),
+        Err(e) => {
+            eprintln!("error running `{}`: {e}", cmd[0]);
+            127
+        }
+    }
+}
+
+/// Scoped `op` bridge invoked by `<screen_dir>/bin/op` inside a Remote Agent Screen.
+/// Enforces live authorization + per-screen token against `olo-factoryd`, and NEVER prints
+/// plaintext secret values to stdout (`op read` places the value on the screen clipboard and
+/// prints a single redacted confirmation line).
+fn run_screen_op_bridge(args: &[String]) -> i32 {
+    let Some(screen_id) = args.first() else {
+        eprintln!("usage: of screen-op SCREEN_ID <op-args...>");
+        return 2;
+    };
+    let rest = &args[1..];
+    let sock = default_socket_path();
+    let screen_token = std::env::var("OLO_FACTORY_SCREEN_TOKEN").ok().filter(|s| !s.is_empty());
+    let caller = CallerContext { pid: Some(std::process::id()), screen_token: screen_token.clone(), ..Default::default() };
+    let rpc = |id: u64, request: Request| unix_rpc(&sock, &RpcEnvelope { id, caller: caller.clone(), request });
+
+    match (rest.first().map(String::as_str), rest.get(1).map(String::as_str)) {
+        (Some("item"), Some("list")) => {
+            let Ok(reply) = rpc(1, Request::ScreenVaultList { screen_id: screen_id.clone() }) else {
+                eprintln!("error: unable to contact olo-factoryd");
+                return 1;
+            };
+            let Some(ResponseData::VaultSnapshot(snap)) = reply.data else {
+                println!("[]");
+                return 0;
+            };
+            let json_items: Vec<serde_json::Value> = snap
+                .items
+                .into_iter()
+                .map(|it| {
+                    serde_json::json!({
+                        "id": it.item_id,
+                        "title": it.title,
+                        "category": it.category,
+                        "vault": { "id": "agent-vault", "name": "AgentVault" },
+                        "additional_information": it.username.unwrap_or_default(),
+                        "urls": it.url.map(|u| vec![serde_json::json!({"primary": true, "href": u})]).unwrap_or_default(),
+                    })
+                })
+                .collect();
+            println!("{}", serde_json::to_string(&json_items).unwrap_or_else(|_| "[]".into()));
+            0
+        }
+        (Some("item"), Some("get")) => {
+            let Some(query) = rest.get(2) else {
+                eprintln!("error: missing item id or title");
+                return 2;
+            };
+            let Ok(list_r) = rpc(1, Request::ScreenVaultList { screen_id: screen_id.clone() }) else { return 1 };
+            let Some(ResponseData::VaultSnapshot(snap)) = list_r.data else { return 1 };
+            let Some(matched) = snap.items.iter().find(|it| it.item_id == *query || it.title.eq_ignore_ascii_case(query)) else {
+                eprintln!("error: item `{query}` not found in screen vault");
+                return 1;
+            };
+            // Return item metadata & field names ONLY (secret field values stay concealed so transcripts never leak!).
+            let fields: Vec<serde_json::Value> =
+                matched.field_keys.iter().map(|k| serde_json::json!({ "id": k, "label": k, "value": "[REDACTED — use `op read` to copy to screen clipboard]" })).collect();
+            let out = serde_json::json!({
+                "id": matched.item_id,
+                "title": matched.title,
+                "category": matched.category,
+                "vault": { "id": "agent-vault", "name": "AgentVault" },
+                "urls": matched.url.as_ref().map(|u| vec![serde_json::json!({"primary": true, "href": u})]).unwrap_or_default(),
+                "fields": fields,
+            });
+            println!("{}", serde_json::to_string_pretty(&out).unwrap_or_default());
+            0
+        }
+        (Some("read"), Some(op_ref)) => {
+            let Ok(parsed) = olo_factory_proto::op_cli::OpRef::parse(op_ref) else {
+                eprintln!("error: invalid op:// reference");
+                return 2;
+            };
+            let field = parsed.field.unwrap_or_else(|| "password".into());
+            let Ok(list_r) = rpc(1, Request::ScreenVaultList { screen_id: screen_id.clone() }) else { return 1 };
+            let Some(ResponseData::VaultSnapshot(snap)) = list_r.data else { return 1 };
+            let Some(matched) = snap.items.iter().find(|it| it.item_id == parsed.item || it.title.eq_ignore_ascii_case(&parsed.item)) else {
+                eprintln!("error: item `{}` not granted to screen `{screen_id}`", parsed.item);
+                return 1;
+            };
+            // Inject directly onto the screen's Wayland clipboard and print ONE fixed redacted confirmation line!
+            match rpc(2, Request::ScreenVaultFill { screen_id: screen_id.clone(), item_id: matched.item_id.clone(), field }) {
+                Ok(r) if r.ok => {
+                    println!("[olo-factory vault secret copied to screen clipboard]");
+                    0
+                }
+                Ok(r) => {
+                    eprintln!("error: {}", r.error.unwrap_or_else(|| "access denied".into()));
+                    1
+                }
+                Err(e) => {
+                    eprintln!("error: {e}");
+                    1
+                }
+            }
+        }
+        _ => {
+            eprintln!("error: screen-scoped `op` supports `op item list`, `op item get`, and `op read op://AgentVault/ITEM/FIELD`");
+            2
+        }
+    }
+}
+
+fn parse_on_off(raw: &str) -> Option<bool> {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "on" | "true" | "1" | "yes" | "enable" => Some(true),
+        "off" | "false" | "0" | "no" | "disable" => Some(false),
+        _ => None,
+    }
+}
+
+fn run_interactive_provider_login(cli: CliKind) -> i32 {
+    use std::io::{self, Write};
+    let sock = default_socket_path();
+    let uid = unsafe { libc::getuid() };
+    let handle = std::env::var("USER").unwrap_or_else(|_| format!("uid-{uid}"));
+    let caller = CallerContext {
+        user: Some(UserIdentity { handle: handle.clone(), email: String::new(), display_name: handle, auth_level: AuthLevel::LocalPeer { uid } }),
+        harness_session_id: None,
+        agent_hint: None,
+        tree_hint: None,
+        pid: Some(std::process::id()),
+        peer_pid: None,
+        peer_uid: None,
+        verified_from_socket: false,
+        screen_token: None,
+    };
+    let rpc = |id: u64, request: Request| unix_rpc(&sock, &RpcEnvelope { id, caller: caller.clone(), request });
+
+    let mut sess = match rpc(1, Request::ProviderLoginStart { cli }) {
+        Ok(r) if r.ok => match r.data {
+            Some(ResponseData::AgyLoginSession(s)) => s,
+            _ => {
+                eprintln!("error: unexpected response from olo-factoryd");
+                return 1;
+            }
+        },
+        Ok(r) => {
+            eprintln!("error: {}", r.error.unwrap_or_else(|| "failed to start sign-in".into()));
+            return 1;
+        }
+        Err(e) => {
+            eprintln!("error: {e}");
+            return 1;
+        }
+    };
+
+    let mut seq = 2u64;
+    for _ in 0..40 {
+        if sess.auth_url.is_some() || matches!(sess.state, AgyLoginState::Completed | AgyLoginState::Failed | AgyLoginState::Cancelled) {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(250));
+        if let Ok(r) = rpc(seq, Request::AgyLoginPoll { login_id: sess.login_id.clone() })
+            && let Some(ResponseData::AgyLoginSession(s)) = r.data
+        {
+            sess = s;
+        }
+        seq += 1;
+    }
+
+    let Some(ref url) = sess.auth_url else {
+        eprintln!("error: {}", sess.error.unwrap_or_else(|| "did not receive OAuth URL".into()));
+        return 1;
+    };
+
+    println!("\nOpen this URL in your browser to sign in to {}:\n\n  {url}\n", cli.as_str());
+    if let Some(ref dc) = sess.device_code {
+        println!("Enter this one-time code in your browser:  {dc}\nWaiting for approval…");
+        for _ in 0..240 {
+            if matches!(sess.state, AgyLoginState::Completed | AgyLoginState::Failed | AgyLoginState::Cancelled) {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_secs(1));
+            seq += 1;
+            if let Ok(pr) = rpc(seq, Request::AgyLoginPoll { login_id: sess.login_id.clone() })
+                && let Some(ResponseData::AgyLoginSession(next)) = pr.data
+            {
+                sess = next;
+            }
+        }
+        if sess.state == AgyLoginState::Completed {
+            println!("Signed in as {} (live {} agents restarting seamlessly with verified resume).", sess.email.as_deref().unwrap_or("authenticated"), cli.as_str());
+            return 0;
+        }
+        eprintln!("error: {}", sess.error.or(sess.detail).unwrap_or_else(|| "sign-in failed".into()));
+        return 1;
+    }
+
+    print!("Paste the authorization code and press Enter (empty to cancel): ");
+    let _ = io::stdout().flush();
+    let mut code = String::new();
+    if io::stdin().read_line(&mut code).is_err() || code.trim().is_empty() {
+        let _ = rpc(seq, Request::AgyLoginCancel { login_id: sess.login_id });
+        println!("Cancelled. Existing account unchanged.");
+        return 1;
+    }
+
+    match rpc(seq, Request::AgyLoginSubmitCode { login_id: sess.login_id.clone(), code: code.trim().to_owned() }) {
+        Ok(r) if r.ok => {
+            if let Some(ResponseData::AgyLoginSession(mut s)) = r.data {
+                for _ in 0..60 {
+                    if matches!(s.state, AgyLoginState::Completed | AgyLoginState::Failed | AgyLoginState::Cancelled) {
+                        break;
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(250));
+                    seq += 1;
+                    if let Ok(pr) = rpc(seq, Request::AgyLoginPoll { login_id: s.login_id.clone() })
+                        && let Some(ResponseData::AgyLoginSession(next)) = pr.data
+                    {
+                        s = next;
+                    }
+                }
+                if s.state == AgyLoginState::Completed {
+                    println!("Signed in as {} (live {} agents restarting seamlessly with verified resume).", s.email.as_deref().unwrap_or("authenticated"), cli.as_str());
+                    return 0;
+                }
+                eprintln!("error: {}", s.error.or(s.detail).unwrap_or_else(|| "sign-in failed".into()));
+                return 1;
+            }
+            1
+        }
+        Ok(r) => {
+            eprintln!("error: {}", r.error.unwrap_or_else(|| "code submission failed".into()));
+            1
+        }
+        Err(e) => {
+            eprintln!("error: {e}");
+            1
+        }
+    }
+}

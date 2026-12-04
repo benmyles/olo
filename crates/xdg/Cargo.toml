@@ -13,7 +13,9 @@ png = "0.18"
 resvg = { version = "0.45", default-features = false }
 libc = "0.2"
 tracing.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
 zbus = { version = "5.19", default-features = false, features = ["blocking-api", "async-io"] }
 
-[dev-dependencies]
+[target.'cfg(target_os = "linux")'.dev-dependencies]
 zbus = { version = "5.19", default-features = false, features = ["blocking-api", "async-io", "p2p"] }

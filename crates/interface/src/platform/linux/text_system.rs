@@ -131,6 +131,9 @@ impl OloTextSystem {
         if let Some(dir) = olo_xdg::fonts_dir() {
             own.load_fonts_dir(dir);
         }
+        for &font_bytes in olo_xdg::embedded_fonts() {
+            own.load_font_data(font_bytes.to_vec());
+        }
         Self(RwLock::new(State {
             own,
             system: None,

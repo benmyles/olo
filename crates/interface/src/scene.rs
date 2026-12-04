@@ -1935,9 +1935,6 @@ fn same_path(a: &Path<ScaledPixels>, b: &Path<ScaledPixels>) -> bool {
 fn same_surfaces(a: &[PaintSurface], b: &[PaintSurface]) -> bool {
     a.len() == b.len()
         && a.iter().zip(b).all(|(a, b)| {
-            #[cfg(target_os = "macos")]
-            let picture = a.image_buffer == b.image_buffer;
-            #[cfg(not(target_os = "macos"))]
             let picture = Arc::ptr_eq(&a.frame, &b.frame);
             picture && a.order == b.order && a.bounds == b.bounds && a.content_mask == b.content_mask
         })
@@ -2007,10 +2004,7 @@ pub(crate) struct PaintSurface {
     pub order: DrawOrder,
     pub bounds: Bounds<ScaledPixels>,
     pub content_mask: ContentMask<ScaledPixels>,
-    #[cfg(target_os = "macos")]
-    pub image_buffer: core_video::pixel_buffer::CVPixelBuffer,
     /// Olo: a video's picture, its planes as decoded (`Window::paint_yuv`).
-    #[cfg(not(target_os = "macos"))]
     pub frame: std::sync::Arc<crate::YuvFrame>,
 }
 
