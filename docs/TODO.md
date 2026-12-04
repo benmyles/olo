@@ -170,6 +170,41 @@ something nobody here has is in "Blocked", with what it waits for.
   - [x] **brush as the armada account's shell**: the wizard's step
     (`olo-host-setup`'s checked install, the one Rex's host tuning uses
     now too), undone by Deprovision when set-up was what installed it.
+  - [x] **About one message in four was typed into its agent twice**: a
+    message being typed by its sender still waited in the agent's inbox,
+    and the daemon's watch, which types whatever waits there every 600 ms,
+    typed it too. Kept as delivered from the moment it is typed now (put
+    back if the typing fails), and one message is typed at a time. A test
+    that sends six and counts.
+  - [x] **The app went deaf when its host's daemon restarted**: what the
+    host tells (a terminal's output, an agent's state) ended with the
+    daemon's update or restart, in silence: requests went on working, the
+    terminals stood still. The end is told now and the app connects again
+    by itself (six tries, then it says so). Seen on the rig: a reload
+    from outside, typing goes on.
+  - [x] **A terminal was never the size of its view**: every attach set
+    the host's terminal to 100 × 30, whatever the view held, so a shell's
+    first prompt was off the top and a program drew for another size. The
+    view's own grid is sent with the attach and after a snapshot of
+    another size.
+  - [ ] **Keys typed while the app connects again arrive out of order, or
+    not at all** ("wxy-eznd", seen on the rig typing through a reload):
+    each batch of keys is a request of its own (over SSH, a process on
+    the host a batch), the connection that was and the one that is each
+    have a writer, and a request that fails is dropped. To be one ordered
+    stream a terminal for as long as it is shown, numbered so that what
+    wasn't acknowledged is sent again once and never twice: the same
+    stream the low-latency work needs (below).
+  - [ ] **Connecting takes ten seconds and more where UDP doesn't pass**
+    (the rig; any host behind a firewall): four of them waiting for QUIC
+    each time. To remember that it didn't pass.
+  - [ ] **The daemon for hosts is built for this computer's C library**
+    (a host with an older glibc can't run it: Ubuntu 22.04, Debian 12; an
+    arm64 host gets none from an x86 desktop, a Mac none at all but by
+    download). To be built static (musl, with zig) for x86_64 and
+    aarch64 and carried in the app, as the Token Pool's host program is.
+  - [ ] **The daemon's watch wakes every 600 ms for good**, agents or
+    none ("idle costs nothing").
   - [x] **Set-up is safe to run again, and is how a host is upgraded**
     (Ben: "the host setup needs to be idempotent so i can re-run it without
     breaking anything and also upgrade with it etc"): the engine is (live
