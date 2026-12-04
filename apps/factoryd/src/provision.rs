@@ -77,6 +77,40 @@ pub fn format_authorized_key(public_key: &str, verified_fingerprint: Option<&str
     }
 }
 
+/// Merge `additions` into existing `authorized_keys` content idempotently,
+/// preserving all existing lines and deduplicating by SSH key blob (so running
+/// `setup-host` can never lock out an existing account).
+pub fn merge_authorized_keys(existing: &str, additions: &[String]) -> String {
+    let key_blob = |line: &str| -> Option<String> {
+        let mut parts = line.split_whitespace();
+        while let Some(tok) = parts.next() {
+            if (tok.starts_with("ssh-") || tok.starts_with("ecdsa-sha2-") || tok.starts_with("sk-"))
+                && let Some(blob) = parts.next()
+            {
+                return Some(format!("{tok} {blob}"));
+            }
+        }
+        None
+    };
+
+    let mut lines: Vec<String> = existing.lines().map(str::to_owned).collect();
+    let mut seen: std::collections::HashSet<String> = lines.iter().filter_map(|l| key_blob(l)).collect();
+    for add in additions {
+        let trimmed = add.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        if let Some(blob) = key_blob(trimmed) {
+            if seen.insert(blob) {
+                lines.push(trimmed.to_owned());
+            }
+        } else if !lines.iter().any(|l| l.trim() == trimmed) {
+            lines.push(trimmed.to_owned());
+        }
+    }
+    if lines.is_empty() { String::new() } else { format!("{}\n", lines.join("\n")) }
+}
+
 /// Execute (or dry-run print) full host provisioning for `olo-agent-factory`.
 /// Does NOT grant passwordless sudo unless `allow_sudo == true` is explicitly opted into.
 pub fn setup_host(user: &str, authorized_pubkeys: &[String], bin_path: &str, allow_sudo: bool, dry_run: bool) -> Result<String, String> {
@@ -126,13 +160,16 @@ pub fn setup_host(user: &str, authorized_pubkeys: &[String], bin_path: &str, all
     run_checked("sudo", &["install", "-d", "-o", user, "-g", user, "-m", "0755", &format!("{home}/.local/bin")])?;
     run_checked("sudo", &["ln", "-sf", bin_path, &format!("{home}/.local/bin/of")])?;
 
-    // 4. Authorized keys.
+    // 4. Authorized keys (idempotent append — never clobbers existing keys!).
     if !authorized_pubkeys.is_empty() {
         let ssh_dir = format!("{home}/.ssh");
+        let ak_path = format!("{ssh_dir}/authorized_keys");
         run_checked("sudo", &["install", "-d", "-o", user, "-g", user, "-m", "0700", &ssh_dir])?;
+        let existing = Command::new("sudo").args(["cat", &ak_path]).output().ok().filter(|o| o.status.success()).map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default();
+        let merged = merge_authorized_keys(&existing, authorized_pubkeys);
         let tmp_ak = Path::new("/var/tmp").join(format!("olo-factory-ak-{user}"));
-        std::fs::write(&tmp_ak, authorized_pubkeys.join("\n") + "\n").map_err(|e| e.to_string())?;
-        run_checked("sudo", &["install", "-o", user, "-g", user, "-m", "0600", tmp_ak.to_str().unwrap(), &format!("{ssh_dir}/authorized_keys")])?;
+        std::fs::write(&tmp_ak, merged).map_err(|e| e.to_string())?;
+        run_checked("sudo", &["install", "-o", user, "-g", user, "-m", "0600", tmp_ak.to_str().unwrap(), &ak_path])?;
         let _ = std::fs::remove_file(&tmp_ak);
     }
 
@@ -180,5 +217,11 @@ mod tests {
 
         let ak = format_authorized_key("ssh-ed25519 AAAA... alice@x", Some("SHA256:abc"));
         assert!(ak.starts_with("environment=\"OLO_FACTORY_KEY_FP=SHA256:abc\" "));
+
+        let existing = "ssh-ed25519 AAAABBB existing@host\n";
+        let merged = merge_authorized_keys(existing, &["ssh-ed25519 AAAABBB duplicate@host".into(), "ssh-ed25519 AAAACCC new@host".into()]);
+        assert_eq!(merged.lines().count(), 2);
+        assert!(merged.contains("existing@host"));
+        assert!(merged.contains("new@host"));
     }
 }

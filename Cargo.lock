@@ -7782,6 +7782,7 @@ dependencies = [
 name = "olo-factory"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "image",
  "olo-crash",
  "olo-factory-proto",
@@ -7797,8 +7798,10 @@ dependencies = [
  "rustls",
  "serde",
  "serde_json",
+ "sha2 0.11.1",
  "tokio",
  "tracing",
+ "zeroize",
 ]
 
 [[package]]

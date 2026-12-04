@@ -14,6 +14,7 @@ use olo_factory_proto::{
 use crate::provision::{format_authorized_key, setup_host};
 use crate::quic_server::run_quic_bridge;
 use crate::server::{default_socket_path, default_state_dir, run_daemon, unix_rpc};
+use crate::stdio_bridge::run_stdio_bridge;
 
 const HELP: &str = "\
 of — Olo Agent Factory CLI (host daemon: olo-factoryd)
@@ -118,12 +119,15 @@ pub fn run_from_args(args: Vec<String>) -> i32 {
         return 0;
     }
 
-    // Internal daemon subcommands (`olo-factoryd daemon` / `olo-factoryd quic-bridge`).
+    // Internal daemon subcommands (`olo-factoryd daemon` / `quic-bridge` / `stdio-bridge`).
     if args[0] == "daemon" && args.get(1).is_none_or(|a| a.starts_with('-')) {
         return run_daemon_cmd(&args[1..]);
     }
     if args[0] == "quic-bridge" {
         return run_quic_bridge_cmd(&args[1..]);
+    }
+    if args[0] == "stdio-bridge" {
+        return run_stdio_bridge_cmd(&args[1..]);
     }
     if args[0] == "setup-host" {
         return run_setup_host_cmd(&args[1..]);
@@ -235,6 +239,22 @@ fn run_quic_bridge_cmd(args: &[String]) -> i32 {
         Ok(()) => 0,
         Err(e) => {
             eprintln!("quic-bridge: {e}");
+            1
+        }
+    }
+}
+
+fn run_stdio_bridge_cmd(args: &[String]) -> i32 {
+    let sock = flag_val(args, "--sock").map(PathBuf::from).unwrap_or_else(default_socket_path);
+    let mode = flag_val(args, "--mode").unwrap_or_else(|| "rpc".into());
+    let user = flag_val(args, "--user").unwrap_or_else(|| "operator".into());
+    let email = flag_val(args, "--email").unwrap_or_default();
+    let display = flag_val(args, "--name").unwrap_or_else(|| user.clone());
+    let key_fp = flag_val(args, "--key-fp");
+    match run_stdio_bridge(sock, &mode, user, email, display, key_fp) {
+        Ok(()) => 0,
+        Err(e) => {
+            eprintln!("stdio-bridge: {e}");
             1
         }
     }

@@ -1,7 +1,8 @@
 //! Cross-platform host configuration & user identity persistence.
 //!
-//! Stores host entries (including `op://` SSH key references — NEVER raw private
-//! keys!) and the local operator's `{ handle, email, display_name }` under:
+//! Stores host entries (including SSH auth method / `op://` references — NEVER
+//! raw private keys or sudo passwords!) and the local operator's
+//! `{ handle, email, display_name }` under:
 //! - Linux: `$XDG_CONFIG_HOME/olo-agent-factory/hosts.json` (or `~/.config/olo-agent-factory/hosts.json`)
 //! - macOS: `~/Library/Application Support/Olo Agent Factory/hosts.json`
 
@@ -9,19 +10,88 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
+/// How `Olo Agent Factory` authenticates over SSH to a remote host.
+/// Raw private keys and passwords are NEVER persisted to disk.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum SshAuth {
+    /// Automatically try the SSH agent (Olo Passwords / 1Password / `SSH_AUTH_SOCK`),
+    /// then standard `~/.ssh/id_ed25519`, `~/.ssh/id_ecdsa`, and `~/.ssh/id_rsa`.
+    #[default]
+    Auto,
+    /// Use an SSH agent socket (Olo Passwords, 1Password, or `SSH_AUTH_SOCK`),
+    /// optionally pinned to a single SHA-256 key fingerprint.
+    Agent {
+        #[serde(default)]
+        key_fingerprint: Option<String>,
+    },
+    /// Resolve an SSH private key in memory via `op` CLI (`op://VAULT/ITEM[/FIELD]`),
+    /// working with both Olo Passwords and 1Password.
+    OpRef { reference: String },
+    /// Load a local SSH private key file (e.g. `~/.ssh/id_ed25519`).
+    KeyFile { path: String },
+}
+
+impl SshAuth {
+    pub fn summary(&self) -> String {
+        match self {
+            SshAuth::Auto => "Auto (SSH Agent or ~/.ssh)".into(),
+            SshAuth::Agent { key_fingerprint: Some(fp) } => format!("SSH Agent ({})", short_fp(fp)),
+            SshAuth::Agent { key_fingerprint: None } => "SSH Agent".into(),
+            SshAuth::OpRef { reference } => reference.clone(),
+            SshAuth::KeyFile { path } => path.clone(),
+        }
+    }
+}
+
+fn short_fp(fp: &str) -> &str {
+    if fp.len() > 18 { &fp[..18] } else { fp }
+}
+
 /// Saved connection entry for one remote (or local) `olo-factoryd` host.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HostEntry {
     pub id: String,
     pub label: String,
-    /// `"local"` for local Unix socket, or `"olo-agent-factory@hostname[:22]"`.
+    /// `"local"` for local Unix socket, or `"[ssh://]user@hostname[:22]"`.
     pub address: String,
-    /// Optional `op://VAULT/ITEM[/FIELD]` reference resolved in memory via `op` CLI.
+    /// Legacy optional `op://VAULT/ITEM[/FIELD]` reference (kept for backward compatibility).
     #[serde(default)]
     pub ssh_key_op_ref: Option<String>,
+    /// Structured SSH authentication method for remote hosts.
+    #[serde(default)]
+    pub ssh_auth: SshAuth,
     /// Optional local Unix socket path override for `"local"` hosts.
     #[serde(default)]
     pub socket_path: Option<String>,
+    /// Optional SSH admin address (`user@host[:port]`) used during provisioning,
+    /// kept so one-click Deprovision can sign in with sudo without re-typing it.
+    #[serde(default)]
+    pub admin_address: Option<String>,
+    /// Provisioning mode recorded by the setup wizard (`"dedicated"` or `"login_user"`).
+    #[serde(default)]
+    pub setup_mode: Option<String>,
+}
+
+impl HostEntry {
+    pub fn is_local(&self) -> bool {
+        self.address.trim().eq_ignore_ascii_case("local")
+    }
+
+    /// Resolve effective SSH authentication method, honoring legacy `ssh_key_op_ref`.
+    pub fn effective_ssh_auth(&self) -> SshAuth {
+        match &self.ssh_auth {
+            SshAuth::Auto => match self.ssh_key_op_ref.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+                Some(r) => SshAuth::OpRef { reference: r.to_owned() },
+                None => SshAuth::Auto,
+            },
+            other => other.clone(),
+        }
+    }
+
+    pub fn auth_summary(&self) -> String {
+        if self.is_local() { "Local Unix socket".into() } else { self.effective_ssh_auth().summary() }
+    }
 }
 
 /// Local operator identity sent in `Hello` (and saved alongside host entries).
@@ -76,8 +146,22 @@ pub fn config_path() -> PathBuf {
 pub fn load_config() -> ClientConfig {
     let p = config_path();
     let mut cfg: ClientConfig = std::fs::read_to_string(&p).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
+    for h in &mut cfg.hosts {
+        if h.is_local() && (h.label == "This Computer (local)" || h.label == "This Host (local)") {
+            h.label = "This Computer".into();
+        }
+    }
     if cfg.hosts.is_empty() {
-        cfg.hosts.push(HostEntry { id: "local".into(), label: "This Host (local)".into(), address: "local".into(), ssh_key_op_ref: None, socket_path: None });
+        cfg.hosts.push(HostEntry {
+            id: "local".into(),
+            label: "This Computer".into(),
+            address: "local".into(),
+            ssh_key_op_ref: None,
+            ssh_auth: SshAuth::Auto,
+            socket_path: None,
+            admin_address: None,
+            setup_mode: None,
+        });
         cfg.active_host_id = Some("local".into());
     }
     cfg
@@ -95,4 +179,21 @@ pub fn save_config(cfg: &ClientConfig) -> std::io::Result<()> {
         let _ = std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600));
     }
     std::fs::rename(tmp, path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn legacy_hosts_json_loads_with_op_ref_preserved() {
+        let json = r#"{
+            "id": "h1",
+            "label": "Prod",
+            "address": "olo-agent-factory@prod.example",
+            "ssh_key_op_ref": "op://Team/Key/private key"
+        }"#;
+        let entry: HostEntry = serde_json::from_str(json).unwrap();
+        assert_eq!(entry.effective_ssh_auth(), SshAuth::OpRef { reference: "op://Team/Key/private key".into() });
+    }
 }

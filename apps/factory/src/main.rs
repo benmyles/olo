@@ -12,6 +12,8 @@ mod assets;
 mod config;
 mod demo;
 mod host_dialog;
+mod host_setup;
+mod host_wizard;
 mod launch_lead_dialog;
 mod terminal_view;
 mod transport;
@@ -38,8 +40,9 @@ use olo_theme::{Rgba, ThemeMode};
 use serde::{Deserialize, Serialize};
 
 use crate::agy_login_dialog::AgyLoginDialog;
-use crate::config::{ClientConfig, HostEntry, LocalUserConfig, load_config, save_config};
-use crate::host_dialog::HostDialog;
+use crate::config::{ClientConfig, HostEntry, LocalUserConfig, SshAuth, load_config, save_config};
+use crate::host_dialog::ManageHostsDialog;
+use crate::host_wizard::{HostDeprovisionWizard, HostSetupWizard};
 use crate::launch_lead_dialog::LaunchLeadDialog;
 use crate::terminal_view::TerminalView;
 use crate::transport::FactoryConn;
@@ -119,8 +122,12 @@ enum Msg {
     SelectTab(usize),
     PaneMoved,
     ShowSidebar,
-    OpenHostDialog(bool),
+    OpenManageHosts,
+    OpenSetupWizard(bool),
+    OpenDeprovisionWizard,
+    HostsUpdated(Vec<HostEntry>, Option<String>, LocalUserConfig, bool),
     HostSaved(HostEntry, LocalUserConfig),
+    HostDeprovisioned(String),
     OpenProviderLoginDialog(CliKind),
     ProviderAuthUpdated(CliKind, AgyAuthStatus),
     SetProviderPool(CliKind, bool),
@@ -404,6 +411,44 @@ impl FactoryApp {
             } else if cli_args.iter().any(|a| a == "--launch-lead") {
                 let vr = cx.view_ref();
                 cx.on_next_frame(move |wcx| vr.send(wcx, Msg::OpenLaunchLeadDialog));
+            } else if cli_args.iter().any(|a| a == "--manage-hosts") {
+                let vr = cx.view_ref();
+                cx.on_next_frame(move |wcx| vr.send(wcx, Msg::OpenManageHosts));
+            } else if let Some(stage) = cli_args.iter().find_map(|a| a.strip_prefix("--demo-dialog=")).map(str::to_owned) {
+                let hosts = app.config.hosts.clone();
+                let active = app.config.active_host_id.clone();
+                let connected = app.connected_host_id.clone();
+                let user = app.config.user.clone();
+                let messenger = cx.messenger();
+                cx.on_next_frame(move |_| {
+                    if stage.starts_with("manage-hosts-") {
+                        ManageHostsDialog::open_demo_stage(
+                            &stage,
+                            hosts.clone(),
+                            active.clone(),
+                            connected.clone(),
+                            user.clone(),
+                            Arc::new(move |h, a, u, r| {
+                                messenger.send(Msg::HostsUpdated(h, a, u, r));
+                            }),
+                        );
+                    } else if stage.starts_with("deprovision-") {
+                        HostDeprovisionWizard::open_demo_stage(
+                            &stage,
+                            Arc::new(move |id| {
+                                messenger.send(Msg::HostDeprovisioned(id));
+                            }),
+                        );
+                    } else {
+                        HostSetupWizard::open_demo_stage(
+                            &stage,
+                            user.clone(),
+                            Arc::new(move |h, u| {
+                                messenger.send(Msg::HostSaved(h, u));
+                            }),
+                        );
+                    }
+                });
             } else if cli_args.iter().any(|a| a == "--confirm-remove")
                 && let Some(it) = app.vault.items.first().cloned()
             {
@@ -468,7 +513,31 @@ impl FactoryApp {
         self.screens = bundle.screens;
         self.presence = bundle.presence;
         self.demo_terminals = bundle.terminal_samples.into_iter().collect();
-        self.connected_host_id = self.config.hosts.first().map(|h| h.id.clone());
+        self.config.hosts = vec![
+            HostEntry {
+                id: "shiftup-ovh".into(),
+                label: "shiftup-rex-server-ovh".into(),
+                address: "olo-agent-factory@15.204.241.82".into(),
+                ssh_key_op_ref: None,
+                ssh_auth: SshAuth::Auto,
+                socket_path: None,
+                admin_address: Some("ben@15.204.241.82".into()),
+                setup_mode: Some("dedicated".into()),
+            },
+            HostEntry {
+                id: "local".into(),
+                label: "This Computer".into(),
+                address: "local".into(),
+                ssh_key_op_ref: None,
+                ssh_auth: SshAuth::Auto,
+                socket_path: None,
+                admin_address: None,
+                setup_mode: Some("login_user".into()),
+            },
+        ];
+        self.config.user = LocalUserConfig { handle: "ben".into(), email: "ben@shiftup.ai".into(), display_name: "Ben".into() };
+        self.config.active_host_id = Some("shiftup-ovh".into());
+        self.connected_host_id = Some("shiftup-ovh".into());
 
         let ordered = self.ordered_agents();
         let pick_idx = self.selected_agent.as_deref().and_then(|h| ordered.iter().position(|(a, _)| a.handle == h)).unwrap_or(0);
@@ -708,8 +777,9 @@ impl FactoryApp {
         let factory_menu = Menu::new("Factory")
             .app_items(None)
             .separator()
-            .item("Add Host…", "host.add")
-            .item("Edit Host & Identity…", "host.edit")
+            .item("Manage Hosts…", "host.manage")
+            .item("Set Up New Host…", "host.setup")
+            .item("Deprovision Host…", "host.deprovision")
             .separator()
             .item("Sign In / Change Antigravity Account…", "agy.login")
             .item("Import Password to Lead Vault…", "vault.import")
@@ -823,7 +893,7 @@ impl FactoryApp {
             .w_full()
             .child(light(conn_light))
             .child(div().flex_1().min_w_0().child(MenuField::new("host-picker", host_labels, host_idx).width((width - 96.0).max(96.0)).on_change(cx.msg_with(|i: &usize| Msg::SelectHost(*i)))))
-            .child(Button::new("Hosts…").height(m::CONTROL_HEIGHT).on_click(cx.msg(Msg::OpenHostDialog(true))));
+            .child(Button::new("Hosts…").height(m::CONTROL_HEIGHT).on_click(cx.msg(Msg::OpenManageHosts)));
 
         let user_summary = if let Some(me) = self.presence.first() { format!("{} ({})", me.handle, me.auth_level.label()) } else { format!("{} (offline)", self.config.user.handle) };
 
@@ -918,6 +988,10 @@ impl FactoryApp {
         .on_select(cx.msg(Msg::SelectAgentRow))
         .on_open(cx.msg_with(|_: &usize| Msg::SelectAgentRow));
 
+        if self.is_disconnected() {
+            let empty_sidebar = factory_empty_well("agent-factory", "Not Connected", "Set up this host or open Hosts… above to connect.", width < 220.0);
+            return col.child(empty_sidebar).into_element();
+        }
         col.child(div().flex_1().min_h_0().w_full().child(list)).into_element()
     }
 
@@ -2645,8 +2719,9 @@ impl View for FactoryApp {
             return true;
         }
         match command {
-            "host.add" => self.message(Msg::OpenHostDialog(false), cx),
-            "host.edit" => self.message(Msg::OpenHostDialog(true), cx),
+            "host.manage" | "host.edit" => self.message(Msg::OpenManageHosts, cx),
+            "host.setup" | "host.add" => self.message(Msg::OpenSetupWizard(false), cx),
+            "host.deprovision" => self.message(Msg::OpenDeprovisionWizard, cx),
             "agy.login" => self.message(Msg::OpenProviderLoginDialog(CliKind::Antigravity), cx),
             "vault.import" => self.message(Msg::OpenVaultImportDialog, cx),
             "lead.launch" => self.message(Msg::OpenLaunchLeadDialog, cx),
@@ -2761,21 +2836,69 @@ impl View for FactoryApp {
                 self.side_pane.show_pane();
                 cx.invalidate();
             }
-            Msg::OpenHostDialog(edit_current) => {
-                let host = if edit_current { self.config.active_host_id.as_deref().and_then(|id| self.config.hosts.iter().find(|h| h.id == id)).cloned() } else { None };
+            Msg::OpenManageHosts => {
+                let hosts = self.config.hosts.clone();
+                let active_id = self.config.active_host_id.clone();
+                let connected_id = if self.demo_mode || self.conn.is_some() { self.connected_host_id.clone() } else { None };
+                let connecting = self.connecting;
+                let connection_error = self.connection_error.clone();
                 let user = self.config.user.clone();
                 let messenger = cx.messenger();
-                HostDialog::open(
-                    host,
+                ManageHostsDialog::open(
+                    hosts,
+                    active_id,
+                    connected_id,
+                    connecting,
+                    connection_error,
                     user,
+                    Arc::new(move |hosts, active, u, reconnect| {
+                        messenger.send(Msg::HostsUpdated(hosts, active, u, reconnect));
+                    }),
+                );
+            }
+            Msg::OpenSetupWizard(default_local) => {
+                let user = self.config.user.clone();
+                let messenger = cx.messenger();
+                HostSetupWizard::open(
+                    user,
+                    default_local,
                     Arc::new(move |h, u| {
                         messenger.send(Msg::HostSaved(h, u));
                     }),
                 );
             }
+            Msg::OpenDeprovisionWizard => {
+                let host = self.config.active_host_id.as_deref().and_then(|id| self.config.hosts.iter().find(|h| h.id == id)).or_else(|| self.config.hosts.first()).cloned();
+                if let Some(h) = host {
+                    let can_remove_entry = !h.is_local() && self.config.hosts.len() > 1;
+                    let messenger = cx.messenger();
+                    HostDeprovisionWizard::open(
+                        h,
+                        can_remove_entry,
+                        Arc::new(move |id| {
+                            messenger.send(Msg::HostDeprovisioned(id));
+                        }),
+                    );
+                }
+            }
+            Msg::HostsUpdated(hosts, active_id, user, reconnect) => {
+                self.config.hosts = hosts;
+                self.config.active_host_id = active_id.clone();
+                self.config.user = user;
+                let _ = save_config(&self.config);
+                if reconnect && !self.demo_mode {
+                    if let Some(hid) = active_id {
+                        self.connect_host(&hid, cx);
+                    } else {
+                        self.conn = None;
+                        self.connected_host_id = None;
+                    }
+                }
+                cx.invalidate();
+            }
             Msg::HostSaved(host, user) => {
                 self.config.user = user;
-                if let Some(existing) = self.config.hosts.iter_mut().find(|h| h.id == host.id) {
+                if let Some(existing) = self.config.hosts.iter_mut().find(|h| h.id == host.id || (host.is_local() && h.is_local())) {
                     *existing = host.clone();
                 } else {
                     self.config.hosts.push(host.clone());
@@ -2785,6 +2908,32 @@ impl View for FactoryApp {
                 if !self.demo_mode {
                     self.connect_host(&host.id, cx);
                 }
+                cx.invalidate();
+            }
+            Msg::HostDeprovisioned(host_id) => {
+                let is_local = self.config.hosts.iter().find(|h| h.id == host_id).is_some_and(HostEntry::is_local);
+                if !is_local && self.config.hosts.len() > 1 {
+                    self.config.hosts.retain(|h| h.id != host_id);
+                }
+                if self.connected_host_id.as_deref() == Some(host_id.as_str()) {
+                    self.conn = None;
+                    self.connected_host_id = None;
+                    self.trees.clear();
+                    self.agents.clear();
+                    self.board.clear();
+                    self.jobs.clear();
+                }
+                if self.config.active_host_id.as_deref() == Some(host_id.as_str()) && !is_local {
+                    self.config.active_host_id = self.config.hosts.first().map(|h| h.id.clone());
+                }
+                let _ = save_config(&self.config);
+                if !self.demo_mode
+                    && !is_local
+                    && let Some(hid) = self.config.active_host_id.clone()
+                {
+                    self.connect_host(&hid, cx);
+                }
+                self.toast = Some(("Host deprovisioned and restored cleanly.".into(), false));
                 cx.invalidate();
             }
             Msg::OpenProviderLoginDialog(cli) => {
@@ -3693,10 +3842,14 @@ impl FactoryApp {
     fn build_disconnected_alert(&self, cx: &mut Cx<Self>) -> Element {
         let p = theme::palette();
         let host_label = self.config.active_host_id.as_deref().and_then(|id| self.config.hosts.iter().find(|h| h.id == id)).map(|h| h.label.clone()).unwrap_or_else(|| "olo-factoryd".into());
-        let title = if host_label.eq_ignore_ascii_case("This Host (local)") { "Can’t Reach olo-factoryd".to_owned() } else { format!("Can’t Reach {host_label}") };
+        let title = if host_label.eq_ignore_ascii_case("This Computer") || host_label.eq_ignore_ascii_case("This Host (local)") {
+            "Can’t Reach This Computer".to_owned()
+        } else {
+            format!("Can’t Reach {host_label}")
+        };
 
         let mut body_els: Vec<Element> = vec![
-            StringView::new("Olo Agent Factory couldn’t connect to the host daemon. Start olo-factoryd on this host, or open Hosts… to connect to another machine.")
+            StringView::new("Olo Agent Factory couldn’t connect to the host daemon. Click Set Up Host… to launch the guided setup wizard, or open Manage Hosts… to connect to another machine.")
                 .small(true)
                 .dim(true)
                 .wrap(true)
@@ -3706,7 +3859,10 @@ impl FactoryApp {
             body_els.push(StringView::new(err.clone()).mono(true).small(true).dim(true).wrap(true).into_element());
         }
 
-        let actions = button_row().child(Button::new("Hosts…").on_click(cx.msg(Msg::OpenHostDialog(true)))).child(Button::new("Try Again").default(true).on_click(cx.msg(Msg::RetryConnect)));
+        let active_is_local = self.config.active_host_id.as_deref().and_then(|id| self.config.hosts.iter().find(|h| h.id == id)).is_some_and(HostEntry::is_local);
+        let actions = div().w_full().flex().flex_row().items_center().justify_between().child(Button::new("Manage Hosts…").on_click(cx.msg(Msg::OpenManageHosts))).child(
+            button_row().child(Button::new("Try Again").on_click(cx.msg(Msg::RetryConnect))).child(Button::new("Set Up Host…").default(true).on_click(cx.msg(Msg::OpenSetupWizard(active_is_local)))),
+        );
 
         let alert = beos_alert_card("disconnected-alert", "stop", p.failure, title, body_els, actions);
 
@@ -3857,7 +4013,7 @@ pub(crate) fn is_standalone_csd_env() -> bool {
 
 pub(crate) fn dialog_csd_wrap<V: View>(title: &str, border_key: &'static str, body: Element, cx: &mut Cx<V>) -> Element {
     let csd = is_standalone_csd_env();
-    let mut root = div().relative().w_full().flex().flex_col();
+    let mut root = div().relative().size_full().flex().flex_col();
     if csd {
         root = root.child(build_standalone_csd_bar_titled(title, cx));
     }
@@ -4030,7 +4186,11 @@ fn factory_pill(text: impl Into<SharedString>, mono: bool, selected: bool) -> El
 
 /// BeOS alert card construction: neutral lifted panel surface with crisp 1pt accent border
 /// (NO doubled thick left bar!), 32pt BeOS icon, bold title, content column, and right-aligned button row.
-fn beos_alert_card(key_id: &'static str, icon_name: &'static str, accent: Rgba, title: impl Into<SharedString>, body: Vec<Element>, actions: Element) -> Element {
+pub(crate) fn beos_alert_card(key_id: &'static str, icon_name: &'static str, accent: Rgba, title: impl Into<SharedString>, body: Vec<Element>, actions: Element) -> Element {
+    beos_alert_card_opt(key_id, icon_name, accent, title, body, Some(actions))
+}
+
+pub(crate) fn beos_alert_card_opt(key_id: &'static str, icon_name: &'static str, accent: Rgba, title: impl Into<SharedString>, body: Vec<Element>, actions: Option<Element>) -> Element {
     let icon_el = canvas(move |g, b| {
         icons::paint(g, b, icon_name);
     })
@@ -4043,7 +4203,9 @@ fn beos_alert_card(key_id: &'static str, icon_name: &'static str, accent: Rgba, 
     for el in body {
         content_col = content_col.child(el);
     }
-    content_col = content_col.child(div().pt(px(2.0)).w_full().child(actions));
+    if let Some(act) = actions {
+        content_col = content_col.child(div().pt(px(2.0)).w_full().child(act));
+    }
 
     olo_card_inner(key_id, false, None, Some(accent), m::STACK, div().flex().flex_row().items_start().gap(px(m::SPACING)).w_full().child(icon_el).child(content_col))
 }
@@ -4075,6 +4237,11 @@ fn olo_card_inner(key_id: impl Into<SharedString>, selected: bool, left_accent: 
         style::card(g, b, &p, false, selected);
         let r = style::snap(g, b);
         if let Some(bt) = border_tint {
+            // In dark mode, lift alert cards gently off the tab well so the card reads as a distinct surface (M9).
+            if p.mode == ThemeMode::Dark && !selected {
+                let lifted = style::c(olo_theme::mix(p.panel_background, olo_theme::WHITE, 0.06));
+                g.paint_quad(fill(r, lifted).corner_radii(px(m::CARD_RADIUS)));
+            }
             let c: Hsla = style::c(olo_theme::readable(bt, p.panel_background, 3.0));
             g.paint_quad(fill(r, Hsla::transparent_black()).corner_radii(px(m::CARD_RADIUS)).border_widths(style::hairline(g)).border_color(c));
         }
