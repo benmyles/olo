@@ -99,6 +99,21 @@ something nobody here has is in "Blocked", with what it waits for.
   - [ ] **A lead launched where its CLI isn't installed** starts, exits 1
     and shows "bwrap: execvp claude: No such file or directory": to be
     refused before it starts, saying which CLI the host lacks.
+  - [ ] **It doesn't look like Olo** (Ben, on the Providers tab: "the cards
+    and general visual design does not look olo/beos it looks super out of
+    place … like what even are these white cards? if they're from the olo
+    kit then the kit needs fixing and if they're specific to this app then
+    it needs fixing. go look and think about beos, macos 9, rhapsody etc.
+    and fix it all to look like what olo should look like"). The cards
+    (`olo_card`, `olo_card_selectable`, `beos_alert_card`), pills
+    (`factory_pill`) and card lists are this app's own, in `main.rs`: to be
+    group boxes, sunken wells, real lists and tables, as the rest of Olo.
+  - [ ] **Set-up is safe to run again, and is how a host is upgraded**
+    (Ben: "the host setup needs to be idempotent so i can re-run it without
+    breaking anything and also upgrade with it etc"): the engine is (live
+    tests: a second run leaves the daemon running; another build is
+    updated in place); the app needs the way in for a host already listed
+    (Hosts… ▸ Set Up Again / Update), with what it knows filled in.
   - [ ] **SSH host keys are never checked** (`check_server_key` answers
     true): a sudo password typed in the wizard, and the daemon uploaded,
     go to whoever answers.
