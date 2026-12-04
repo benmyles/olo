@@ -13,6 +13,86 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+- **AF-REAL: Olo Agent Factory made real (Ben, 2026-12-04, on first
+  using it: "this whole app is broken. please qa every single feature and
+  combination and piece of it and get everything working reliably and bug
+  free"; "there must be nothing 'demo' or 'prototype' in this agent
+  factory app it must be fully 100% implemented, hardened, production
+  ready"; "all this needs to be audited and redone/fixed").** The app was
+  built and reviewed against its in-app demo fixture (`OLO_FACTORY_DEMO=1`,
+  `demo.rs`, a demo branch in every dialog) and never against a daemon on a
+  host: nothing that crosses to the host had been run. QA is now against a
+  real daemon: `tools/dev/factory-host/Containerfile` (Fedora, systemd,
+  sshd, a sudo user) set up by the wizard itself over SSH, the app in a
+  `tsession` with a home of its own. Found so far, each seen on that rig or
+  on Ben's host (`[x]` fixed in the tree, `[ ]` to do):
+  - [x] **Setup ends at "Verify olo-factoryd is healthy".** `install -d -o U
+    … ~/.local/bin` made `~/.local` root's, so the daemon (state in
+    `~/.local/state`) could never start and systemd restarted it every 2 s
+    for good; the step that starts it passed (`is-active` on a
+    `Type=simple` unit), the next printed "cannot connect" fifteen times,
+    and Try Again could not mend it. Every directory is named now, each
+    step that needs the daemon waits for its answer and says the daemon's
+    own words when there is none, and the service step is planned whenever
+    the daemon doesn't answer. Three live tests (`host_setup.rs`, "live: a
+    Fedora host in a container"). Ben's host was mended by hand (one
+    `chown`).
+  - [ ] **No agent can start on a host without bubblewrap** ("sandbox
+    configuration failed closed … `bwrap` was not found"): every agent has
+    closed paths (the daemon's own state). The wizard neither looks for it
+    nor installs it.
+  - [ ] **Launching an agent never creates its tree** (`AgentUpsert` writes
+    no `trees` row): the tree popup stays empty and everything a tree has
+    (board, jobs, vault) is dead on a new host.
+  - [ ] **Vault import lands nowhere.** With no tree the item is stored
+    under a hard-coded demo id (`shiftup-v2`, also Launch Lead's default
+    Tree ID, with a demo working folder), and the tab shows the active
+    tree's vault: empty.
+  - [ ] **Launch Lead's "Choose…" is not a picker**: it flips the field
+    between two hard-coded demo paths. Needs a browser of the host's
+    folders (a daemon call that lists a directory).
+  - [ ] **Typed keys reach the host out of order** ("ech ohlelo"): each key
+    is its own pool task calling `PtyInput`.
+  - [ ] **Providers / Token Pool is a facade.** The daemon's "pool" is a
+    table of rows (`listen_addr` a constant, `running` = "has rows", the
+    figures never measured); nothing proxies. No sign-in with a URL and a
+    code as Olo Rex Client's pool manager has; Antigravity alone has a
+    Sign In… button. To be Olo's real Token Pool (`crates/pool`), managed
+    as Rex's is.
+  - [ ] **Vault import can't handle a real password store** (1,422 items in
+    a five-row list): search, filter, multi-select, import of many.
+  - [ ] **Terminals on the host** (Ben: "the agent factory app needs to
+    support opening terminals on this remote host too not just launching
+    agents"; "the terminal needs to have the low latency stuff the rex
+    terminals have we should reuse that code put it in a shared place").
+    A `command` agent running a shell already works through the app's
+    terminal; what is missing is the way to open one, a shell that is the
+    account's login shell, and Rex's prediction (`apps/rex/src/predict*`)
+    shared.
+  - [ ] **The host's daemon can't be brought up to date from the app**
+    (the wizard installs a binary only where there is none; `version` is
+    the crate's `0.1.0`): nothing new reaches a host already set up.
+  - [ ] **SSH host keys are never checked** (`check_server_key` answers
+    true): a sudo password typed in the wizard, and the daemon uploaded,
+    go to whoever answers.
+  - [ ] **Ben's server's address is in the product's words** (hints:
+    "user@15.204.241.82:22", "ben@15.204.241.82"; demo text everywhere).
+  - [ ] Smaller, seen on the way: "ben (offline)" while connected; the
+    status line's "0 live" with a live agent; the wizard's Done page as
+    tall as the page before it; a Key File field with no file panel; made-up
+    model names in Launch Lead's presets; the daemon restarted forever at
+    2 s on a fault that can't mend itself; the switcher (⌘Tab) drawing
+    the generic icon for Agent Factory (not reproduced yet: Deskbar and a
+    current app_server have the table's entry).
+  - [ ] **The demo fixture goes** (`demo.rs`, every `demo_mode` and
+    `conn.is_none()` branch, `--demo-dialog`): pictures, the lint and
+    tests run the app against a real daemon seeded through `of`.
+  - [ ] Still to walk on the rig, tab by tab: approvals and questions with
+    each real harness, send/pin/envelopes, fork and adopt, pause/drain/
+    restore, the board, jobs and slots, vault share/revoke/fill, Agent
+    Screens, hot upgrade (`SIGURG`) with live agents, Manage Hosts and
+    Deprovision, two hosts, reconnect after the host or the network goes.
+
 - **The pair flow's queue (Ben, 2026-11-30: "prioritize getting through
   all bug fixes before any new feature work").** The builder (Codex,
   GPT-6.2 Sol at `max`) takes one item at a time, in this order; the
