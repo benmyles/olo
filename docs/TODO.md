@@ -59,6 +59,14 @@ something nobody here has is in "Blocked", with what it waits for.
     code as Olo Rex Client's pool manager has; Antigravity alone has a
     Sign In… button. To be Olo's real Token Pool (`crates/pool`), managed
     as Rex's is.
+  - [ ] **Agent Screens is a facade** (Ben: "agent screens is another one
+    that i bet isn't done"). `factory-core/src/screens.rs` starts no
+    compositor: a "screen" is a row, input is written down as a label
+    ("click btn 1 at …") and reaches nothing, and the frame is a painted
+    gradient with a drawn pointer unless something happens to write
+    `frame.png`. To be Olo's real Agent Screens on the host
+    (`crates/agent-screen`, `olo-screen`, the codec and pane Rex shows a
+    host's screens with), not a second one.
   - [ ] **Vault import can't handle a real password store** (1,422 items in
     a five-row list): search, filter, multi-select, import of many.
   - [ ] **Terminals on the host** (Ben: "the agent factory app needs to
