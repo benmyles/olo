@@ -9,6 +9,11 @@ highlight query is `../queries/NAME.scm`.
 **Olo's own** (`grammar.js` is the source; `src/` is generated from it,
 checked in so that a build needs neither tree-sitter's CLI nor Node):
 
+- `alloy`: the Go-targeting Alloy programming language (`.al`). The highlighting
+  grammar follows its lexer, including nested string interpolations, and groups
+  declarations and calls for colouring.
+- `ebnf`: production names, references, terminals and nested comments in EBNF,
+  including the notation used in Alloy’s `docs/GRAMMAR.ebnf`.
 - `gitignore`: Git's ignore files and the many kept in their form
   (`.dockerignore`, `.npmignore`, `.prettierignore`).
 - `gitattributes`: `.gitattributes`.

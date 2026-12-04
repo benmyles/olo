@@ -4,6 +4,14 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 (images are stored with Git LFS; run `git lfs pull` after cloning).
 `tools/journal_html.py` builds the whole of it as one page to share.
 
+## 2026-12-04
+
+### Alloy and EBNF syntax highlighting
+
+*09:44* — StyledEdit shows an Alloy pricing example alongside its formal grammar. The same language definitions colour source previews and fenced code in Markdown.
+
+![Alloy and EBNF syntax highlighting](2026-12-04/094458-alloy-and-ebnf-syntax-highlighting.png)
+
 ## 2026-12-03
 
 ### Token Pool Sign In with Link dialog

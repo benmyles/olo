@@ -6016,5 +6016,11 @@
   "title": "Token Pool Sign In with Link dialog",
   "caption": "Manual OAuth sign-in dialog shared by desktop Token Pool and Olo Rex Client's Token Pool: copy the OAuth link without opening a browser, sign in anywhere, and paste back the code or callback URL.",
   "image": "2026-12-03/001738-token-pool-sign-in-with-link-dialog.png"
+ },
+ {
+  "time": "2026-12-04T09:44:58",
+  "title": "Alloy and EBNF syntax highlighting",
+  "caption": "StyledEdit shows an Alloy pricing example alongside its formal grammar. The same language definitions colour source previews and fenced code in Markdown.",
+  "image": "2026-12-04/094458-alloy-and-ebnf-syntax-highlighting.png"
  }
 ]

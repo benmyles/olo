@@ -47,7 +47,9 @@ mod kept {
     use tree_sitter_language::LanguageFn;
 
     unsafe extern "C" {
+        fn tree_sitter_alloy() -> *const ();
         fn tree_sitter_dotenv() -> *const ();
+        fn tree_sitter_ebnf() -> *const ();
         fn tree_sitter_gherkin() -> *const ();
         fn tree_sitter_gitattributes() -> *const ();
         fn tree_sitter_gitignore() -> *const ();
@@ -55,7 +57,9 @@ mod kept {
         fn tree_sitter_udev() -> *const ();
     }
 
+    pub const ALLOY: LanguageFn = unsafe { LanguageFn::from_raw(tree_sitter_alloy) };
     pub const DOTENV: LanguageFn = unsafe { LanguageFn::from_raw(tree_sitter_dotenv) };
+    pub const EBNF: LanguageFn = unsafe { LanguageFn::from_raw(tree_sitter_ebnf) };
     pub const GHERKIN: LanguageFn = unsafe { LanguageFn::from_raw(tree_sitter_gherkin) };
     pub const GITATTRIBUTES: LanguageFn = unsafe { LanguageFn::from_raw(tree_sitter_gitattributes) };
     pub const GITIGNORE: LanguageFn = unsafe { LanguageFn::from_raw(tree_sitter_gitignore) };
@@ -414,7 +418,9 @@ const DEVICETREE_VALUES: &str = "
 ";
 
 /// Every language Olo colours, by its id.
-pub static LANGUAGES: [Language; 77] = [
+pub static LANGUAGES: [Language; 79] = [
+    lang!("alloy", "Alloy", kept::ALLOY, include_str!("../queries/alloy.scm"),
+        aliases: [], ext: ["al"], files: [], run: []),
     lang!("apex", "Apex", tree_sitter_sfapex::apex::LANGUAGE, tree_sitter_sfapex::apex::HIGHLIGHTS_QUERY,
         aliases: [], ext: ["cls", "apex", "trigger"], files: [], run: []),
     lang!("asm", "Assembly", tree_sitter_asm::LANGUAGE, tree_sitter_asm::HIGHLIGHTS_QUERY,
@@ -448,6 +454,8 @@ pub static LANGUAGES: [Language; 77] = [
         aliases: ["docker", "containerfile"], ext: ["dockerfile", "containerfile"], files: ["Dockerfile", "Containerfile", "Dockerfile.*", "Containerfile.*"], run: []),
     lang!("dotenv", "Environment", kept::DOTENV, include_str!("../queries/dotenv.scm"),
         aliases: ["env"], ext: ["env"], files: [".flaskenv", ".dev.vars", ".env.*"], run: []),
+    lang!("ebnf", "EBNF", kept::EBNF, include_str!("../queries/ebnf.scm"),
+        aliases: [], ext: ["ebnf"], files: [], run: []),
     lang!(first_wins "elisp", "Emacs Lisp", tree_sitter_elisp::LANGUAGE, tree_sitter_elisp::HIGHLIGHTS_QUERY,
         aliases: ["emacs-lisp", "emacs"], ext: ["el"], files: [".emacs", "_emacs", ".gnus", ".spacemacs", "Cask", "Eldev"], run: ["emacs"]),
     lang!("elixir", "Elixir", tree_sitter_elixir::LANGUAGE, tree_sitter_elixir::HIGHLIGHTS_QUERY,
@@ -1107,6 +1115,29 @@ mod tests {
     const SAMPLES: &[Sample] = {
         use Class::*;
         &[
+            (
+                "alloy",
+                r#"// retry
+fn render<T>(delay: int[1..20]) -> str {
+  guard delay >= 5ms else return `// pending`
+  "${format("ok", {enabled: true})}"
+}
+"#,
+                &[
+                    ("// retry", Comment),
+                    ("fn", Keyword),
+                    ("render", Function),
+                    ("int", Type),
+                    ("1", Number),
+                    ("20", Number),
+                    ("guard", Keyword),
+                    ("5ms", Number),
+                    ("`// pending`", String),
+                    ("format", Function),
+                    ("\"ok\"", String),
+                    ("true", Constant),
+                ],
+            ),
             ("apex", "public class A {\n  // c\n  public void run() { String s = 'x'; }\n}\n", &[("class", Keyword), ("// c", Comment), ("'x'", String), ("run", Function)]),
             ("asm", "main:\n    mov rax, 42 ; c\n", &[("mov", Function), ("42", Number)]),
             ("bash", "echo \"hi\" # c\nif true; then :; fi\n", &[("if", Keyword), ("\"hi\"", String), ("echo", Function)]),
@@ -1125,6 +1156,11 @@ mod tests {
                 "dotenv",
                 "# c\nexport A=1\nB=\"x ${A}\" # d\nC=#fff\n",
                 &[("# c", Comment), ("export ", Keyword), ("A", Attribute), ("B", Attribute), ("${A}", Constant), ("# d", Comment), ("#fff", String)],
+            ),
+            (
+                "ebnf",
+                "(* grammar (* nested *) *)\nRule = Name { '|' Name } [ \";\" ] ;\n",
+                &[("(* grammar (* nested *) *)", Comment), ("Rule", Function), ("=", Keyword), ("Name", Type), ("'|'", String), ("\";\"", String)],
             ),
             ("elisp", "; c\n(defun f (x) \"doc\" (message \"hi\"))\n", &[("; c", Comment), ("\"hi\"", String), ("defun", Keyword), ("f", Function), ("\"doc\"", Comment)]),
             ("elixir", "# c\ndefmodule A do\n  def f(x), do: \"s\"\nend\n", &[("# c", Comment), ("\"s\"", String), ("def", Keyword)]),
@@ -1253,7 +1289,7 @@ mod tests {
                 }
             }
             // The grammars of Olo's own read their samples whole.
-            if matches!(*id, "dotenv" | "gherkin" | "gitattributes" | "gitignore" | "udev") {
+            if matches!(*id, "alloy" | "dotenv" | "ebnf" | "gherkin" | "gitattributes" | "gitignore" | "udev") {
                 let tree = h.tree.as_ref().unwrap();
                 if tree.root_node().has_error() {
                     wrong.push(format!("{id}: its sample isn't read whole: {}", tree.root_node().to_sexp()));
@@ -1345,6 +1381,8 @@ mod tests {
         assert_eq!(d("notes.txt", "hello"), None);
         // What was asked for by name (Ben, 2026-12-02).
         for (name, id) in [
+            ("examples/pricing.al", "alloy"),
+            ("docs/GRAMMAR.ebnf", "ebnf"),
             ("login.feature", "gherkin"),
             ("Olo.slnx", "xml"),
             (".env", "dotenv"),

@@ -31,7 +31,7 @@ licence, MIT):
 
 **Olo's own**, for grammars that ship none: `kotlin.scm`
 (`tree-sitter-kotlin-ng`), `graphql.scm`, `groovy.scm`, `hcl.scm`,
-`latex.scm`; and for Olo's own grammars: `dotenv.scm`, `gherkin.scm`,
+`latex.scm`; and for Olo's own grammars: `alloy.scm`, `dotenv.scm`, `ebnf.scm`, `gherkin.scm`,
 `gitattributes.scm`, `gitignore.scm`, `udev.scm`.
 
 The data formats' queries (TOML, YAML, INI, properties, XML) have a few
