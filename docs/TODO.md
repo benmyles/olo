@@ -67,7 +67,7 @@ something nobody here has is in "Blocked", with what it waits for.
     program has the same Sign In…. Seen on the rig: installed from the
     tab, running, its window open. Still to try for real: Add Account's
     sign-in with a code, and a program's own sign-in.
-  - [ ] **Agent Screens is a facade** (Ben: "agent screens is another one
+  - [x] **Agent Screens is a facade** (Ben: "agent screens is another one
     that i bet isn't done"). `armada-core/src/screens.rs` starts no
     compositor: a "screen" is a row, input is written down as a label
     ("click btn 1 at …") and reaches nothing, and the frame is a painted
@@ -75,24 +75,56 @@ something nobody here has is in "Blocked", with what it waits for.
     `frame.png`. To be Olo's real Agent Screens on the host
     (`crates/agent-screen`, `olo-screen`, the codec and pane Rex shows a
     host's screens with), not a second one.
-    **The design (2026-12-04), to build:** an Armada host's screens are
-    Olo's real Agent Screens, as a Rex host's are (HACKING, "Agent Screens
-    of a host's own"): `olo-rex-link screen install` puts Olo's release
-    under the account (`~/.local/share/olo/desktop`), `olo-screen` there
-    runs each screen (a headless session, software rendering, Chrome),
-    `screen follow` tells of them and `screen stream NAME` shows one live.
-    (1) The helper is carried by a crate both apps link
-    (`crates/rex-link-carried`: Rex's `build.rs` and `link.rs` moved), and
-    Armada puts it on the host over its own connection (`HostShell`).
-    (2) The app's tab is the shared `ScreenPane` (`crates/screen-pane`)
-    over a `StreamOpener` of Armada's own (an exec channel a stream, as
-    `screen-pane/tests/stream_real.rs`'s `PipeStreamOpener` does with
-    pipes), beside the list `screen follow` gives; where the host has no
-    Olo yet, the tab says so and sets it up, with progress. (3) The
-    daemon's painted `ScreenManager` goes: `oa screen …` runs the host's
-    `olo-screen`, agents find it on their PATH, a screen's owner is the
-    agent that started it, and the vault's fill types into the real
-    screen.
+    **Built (2026-12-04), seen on the rig:** an Armada host's screens are
+    Olo's real Agent Screens. The helper Rex carries is in a crate both
+    apps link (`crates/rex-link-carried`, Rex's `build.rs` and `link.rs`
+    moved); Armada puts it under the account over its own connection and
+    reads `screen follow` for the list (`apps/armada/src/screens_host.rs`);
+    the tab is the shared `ScreenPane` over a `StreamOpener` of Armada's
+    (a command of the helper's on the host a stream: pipes here, an SSH
+    channel there), with Set Up Agent Screens (the helper's `screen
+    install`, each step and how far along it is) where the host has no
+    Olo, and what it lacks said where it can't draw
+    (`screens_tab.rs`). The daemon's painted `ScreenManager` is gone: it
+    runs the host's `olo-screen` (start, stop, list), keeps whose a
+    screen is, and types a shared password by `olo-screen type NAME
+    --stdin` (new: on no command line, nothing answered or kept in
+    history); `oa screen start` is the calling agent's own, and agents
+    have `olo-screen` on their PATH. Seen: Olo fetched onto the rig from
+    the tab, a screen started from the tab, DeskCalc run on it as an agent
+    would, Take Control from the app pressing its keys ("78" in its
+    field), an agent's click refused meanwhile.
+    Found on the way, each fixed at its cause:
+    - the host "stopped telling of its screens" after one line: `screen
+      follow` ends when its input closes, and the follow closed it at
+      once. Kept open; the telling is one at a time and stoppable, and
+      never asked again by itself after it ends (Try Again).
+    - every screen "started but its app_server doesn't answer"
+      (`NoWaylandLib`), then ran with no window ("libvulkan.so.1"): the
+      helper's readiness check read only what programs are *linked* to.
+      It now names what a session *opens* as it starts (libEGL,
+      libwayland-client/server, libvulkan) and wants lavapipe for
+      software drawing; host setup has a step, "Install what Agent
+      Screens draw with" (Mesa, Wayland, Vulkan's loader and software
+      driver, by dnf/apt/pacman/zypper), and the live fresh-host test
+      asserts it.
+    - every program of a screen: "no compositor to connect to". A system
+      service has no `XDG_RUNTIME_DIR`, so the session's socket was where
+      none of its programs looked. `olo-screen` gives a session its own
+      runtime folder where it was given none, and the daemon gives one
+      folder to `olo-screen` and to every agent (so a screen an agent
+      starts is the one the daemon lists).
+    - "failed to spawn thread: Resource temporarily unavailable" on a
+      host with six agents: every agent and every program of every
+      screen is a task of the daemon's unit, and systemd's default is
+      15% of the system's. The unit says `TasksMax=infinity`; setup
+      writes it again on a host set up before (no restart).
+    - the shared pane said "up 6 min" a minute after a screen was started
+      again (its history's older start won): the later of the two.
+    Still to do here: Chrome on the rig ("olo-chrome --olo-install: exit
+    127", to root-cause); `oa screen fill` tried live once the rig's Olo
+    has `type --stdin` (the release after this one: the daemon refuses in
+    words until then); the tab in dark, at 1× and 1.5×, tiled.
   - [~] **Vault import can't handle a real password store** (rewritten:
     loads as it opens, search, vault filter, multi-select, many imported
     with progress and Stop; not yet tried against a real store on the rig) (1,422 items in
