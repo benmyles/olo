@@ -238,6 +238,14 @@ something nobody here has is in "Blocked", with what it waits for.
     changed on a host before its key is trusted; a changed key is refused.
   - [x] **Ben's server's address was in the product's words** (hints,
     test data, the skill): neutral examples now.
+  - [x] **A second password added in the same minute was refused, and a
+    second share** ("UNIQUE constraint failed: vault_grants.grant_id"): the
+    short ids of vault items, shares and screens were the first eight
+    digits of a time-ordered id, the same for 65 seconds. The importer's
+    "Import N Items" would have kept the first. Twelve digits of the id's
+    random end now (`short_id`); a test adds and shares four in a row.
+    `oa board get` and `oa job list` print whole ids (they printed the
+    same eight digits for every entry made together).
   - [ ] **A landing page of its own** (Ben, 2026-12-04: "on the website
     let's also have an olo agent armada specific landing page at
     olo-desktop.com/armada since it is something people can download and
