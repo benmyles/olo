@@ -93,9 +93,6 @@ something nobody here has is in "Blocked", with what it waits for.
     daemon is older, with a button)
     (the wizard installs a binary only where there is none; `version` is
     the crate's `0.1.0`): nothing new reaches a host already set up.
-  - [ ] **brush as the factory account's shell** (Ben: "when setting up
-    the host have it install and set brush as the shell for the olo factory
-    user").
   - [ ] **A lead launched where its CLI isn't installed** starts, exits 1
     and shows "bwrap: execvp claude: No such file or directory": to be
     refused before it starts, saying which CLI the host lacks.
@@ -108,6 +105,19 @@ something nobody here has is in "Blocked", with what it waits for.
     (`olo_card`, `olo_card_selectable`, `beos_alert_card`), pills
     (`factory_pill`) and card lists are this app's own, in `main.rs`: to be
     group boxes, sunken wells, real lists and tables, as the rest of Olo.
+  - [ ] **The Status Board, done over** (Ben: "the status board will need a
+    visual+ux doover as well so it looks much more like what it should look
+    like in olo. and we should support list view, board view (aka kanban),
+    and factory view (which shows a super slick visualization of an
+    isometric map of the 'agent factory' where the isometric icons are
+    beautiful svg's in the olo style that you hand make to represent all
+    the different agents, terminals, screens and it shows in real time
+    what's flowing between them and who is working on what etc and it
+    should be interactive so clicking on something takes you to that
+    agent/terminal etc)").
+  - [x] **brush as the factory account's shell**: the wizard's step
+    (`olo-host-setup`'s checked install, the one Rex's host tuning uses
+    now too), undone by Deprovision when set-up was what installed it.
   - [ ] **Set-up is safe to run again, and is how a host is upgraded**
     (Ben: "the host setup needs to be idempotent so i can re-run it without
     breaking anything and also upgrade with it etc"): the engine is (live
