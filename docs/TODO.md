@@ -129,18 +129,46 @@ something nobody here has is in "Blocked", with what it waits for.
     loads as it opens, search, vault filter, multi-select, many imported
     with progress and Stop; not yet tried against a real store on the rig) (1,422 items in
     a five-row list): search, filter, multi-select, import of many.
-  - [~] **Terminals on the host** (New Terminal ⌘T and New Terminal in
-    Folder… open the account's login shell as a `command` agent in the tree
-    showing, or in a `terminals` tree: seen working on the rig; left: Rex's
-    low-latency path shared, and themes — Ben: "the terminal also needs
-    theme support too with all the themes the other terminals have") (Ben: "the agent factory app needs to
+  - [x] **Terminals on the host** (Ben: "the agent factory app needs to
     support opening terminals on this remote host too not just launching
     agents"; "the terminal needs to have the low latency stuff the rex
-    terminals have we should reuse that code put it in a shared place").
-    A `command` agent running a shell already works through the app's
-    terminal; what is missing is the way to open one, a shell that is the
-    account's login shell, and Rex's prediction (`apps/rex/src/predict*`)
-    shared.
+    terminals have we should reuse that code put it in a shared place";
+    "the terminal also needs theme support too with all the themes the
+    other terminals have"). New Terminal ⌘T and New Terminal in Folder…
+    open the account's login shell in the tree showing. The terminal is
+    Olo Rex Client's own pane, in a crate both apps link
+    (`crates/rex-term`: its renderer, frame, `predict`, themes, copy mode,
+    links, the wheel's and the mouse's rules moved from `apps/rex/src`; Rex
+    uses them from there under the names they had). In Armada
+    (`terminal_view.rs`): the shared renderer (cached rows, box drawing,
+    Kitty pictures, smooth scrolling through history), typed letters drawn
+    ahead of a slow host's echo (the app's writer says when each typing
+    went and was taken), every one of Olo's terminal themes in View ▸
+    Terminal ▸ Colors with Follow the Look / Always Light / Always Dark
+    and Bigger, Smaller, Default Text Size (kept in the app's config),
+    selection by dragging, Copy and Paste (bracketed), the wheel to the
+    history, the program or arrows as in Terminal. Seen on the rig: a
+    shell with colours, bold, underline and box characters, themes
+    changed live, typing exact.
+    Found on the way:
+    - **nothing on an Armada host answered a program's questions of its
+      terminal** (where the cursor is, what it is, a mode, a colour): the
+      daemon's terminal is the PTY's own, and had no way to write back.
+      brush asks where the cursor is before it draws a prompt, waited,
+      gave up and drew its first prompt at the foot of the screen; a TUI
+      that asks what the terminal can do was told nothing.
+      `GhosttyTerminal::vt_write_answering` (libghostty's write-PTY
+      callback, for one write), and the session writes the answers to the
+      program (test: a program asks where its cursor is and reads "3;5").
+      The app tells the host the colours it draws a terminal in
+      (`Request::PtyColors`), so a program asking for its ground gets
+      the real one.
+    - one terminal's scroll and row caches were kept for the next shown
+      (a new prompt under the last terminal's scroll): each has its own.
+    - the heading said "command" of what the list called a terminal.
+    Left: type-ahead tried over a slow link (the rig is this computer:
+    its echo is under the 45 ms the predictions wait for); find in a
+    terminal, and links (the shared crate has both; not yet wired here).
   - [x] **The host's daemon can't be brought up to date from the app**
     (the wizard updates one that is another build and reloads it in
     place, its agents kept: live test; a daemon from the 2026-12-04 release
@@ -257,6 +285,9 @@ something nobody here has is in "Blocked", with what it waits for.
     program a command, and brush empties the terminal's input as it hands
     it over). brush 0.5.0 is what Rex's hosts have too. To root-cause in
     brush (reedline), or to choose another shell for the accounts.
+    (To try again now that an Armada host's terminal answers what a
+    program asks of it, 2026-12-04: the letter was seen under podman's own
+    terminal too, so it is not expected to be that.)
   - [x] **Connecting took ten seconds and more where UDP doesn't pass**
     (the rig; any host behind a firewall): four of them waiting for QUIC
     each time. A host QUIC didn't reach isn't tried again for ten minutes.
