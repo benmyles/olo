@@ -55,12 +55,18 @@ something nobody here has is in "Blocked", with what it waits for.
     only; `remote_folder_dialog.rs`; seen working on the rig).
   - [x] **Typed keys reach the host out of order** ("ech ohlelo"): each key
     is its own pool task calling `PtyInput`.
-  - [ ] **Providers / Token Pool is a facade.** The daemon's "pool" is a
+  - [~] **Providers / Token Pool is a facade.** The daemon's "pool" was a
     table of rows (`listen_addr` a constant, `running` = "has rows", the
-    figures never measured); nothing proxies. No sign-in with a URL and a
-    code as Olo Rex Client's pool manager has; Antigravity alone has a
-    Sign In… button. To be Olo's real Token Pool (`crates/pool`), managed
-    as Rex's is.
+    figures never measured); nothing proxied. No sign-in with a URL and a
+    code as Olo Rex Client's pool manager has; Antigravity alone had a
+    Sign In… button. In the tree: it is Olo's real Token Pool
+    (`olo-pool-host`, put on the host and managed by the code Rex uses,
+    now one copy: `olo_pool_ui::remote`; a second account's pool takes a
+    free port pair), the daemon reads its status and switches from it,
+    Manage Token Pool… opens the pool's own window on the host, and every
+    program has the same Sign In…. Seen on the rig: installed from the
+    tab, running, its window open. Still to try for real: Add Account's
+    sign-in with a code, and a program's own sign-in.
   - [ ] **Agent Screens is a facade** (Ben: "agent screens is another one
     that i bet isn't done"). `armada-core/src/screens.rs` starts no
     compositor: a "screen" is a row, input is written down as a label
@@ -85,17 +91,41 @@ something nobody here has is in "Blocked", with what it waits for.
     terminal; what is missing is the way to open one, a shell that is the
     account's login shell, and Rex's prediction (`apps/rex/src/predict*`)
     shared.
-  - [~] **The host's daemon can't be brought up to date from the app**
-    (the wizard now updates one that is another build and reloads it in
+  - [x] **The host's daemon can't be brought up to date from the app**
+    (the wizard updates one that is another build and reloads it in
     place, its agents kept: live test; a daemon from the 2026-12-04 release
     can't re-execute a replaced binary — it loses its socket — so that one
-    is restarted; still to do: the app saying on connect that the host's
-    daemon is older, with a button)
+    is restarted; the app says under the host's name when the daemon is
+    another build than its own, with Update…, and Armada ▸ Set Up This
+    Host Again… is there always)
     (the wizard installs a binary only where there is none; `version` is
     the crate's `0.1.0`): nothing new reaches a host already set up.
-  - [ ] **A lead launched where its CLI isn't installed** starts, exits 1
-    and shows "bwrap: execvp claude: No such file or directory": to be
-    refused before it starts, saying which CLI the host lacks.
+  - [x] **A lead launched where its CLI isn't installed** started, exited 1
+    and showed "bwrap: execvp claude: No such file or directory": refused
+    before it starts now, saying which program the host lacks (and found
+    where each installs itself for one account, `~/.local/bin` and the
+    like, which a service's PATH doesn't have: the daemon looked on its
+    own PATH only).
+  - [x] **An agent was killed when the client that started it went away**
+    (found while a live test failed one run in two): the sandbox's
+    `--die-with-parent` is the kernel's `PR_SET_PDEATHSIG`, which goes by
+    the *thread* that forked, and the daemon forked each agent on the
+    thread serving the client. Six of eight shells started with `oa
+    start` were dead as `oa` left; one started from the app would have
+    died when the app closed. The daemon's first thread forks every agent
+    now (`PtyManager::fork_on_this_thread`), the one that lasts as long as
+    the daemon and re-executes for an update; it sleeps until asked (the
+    loop it replaces polled its socket 40 times a second). Eight of eight
+    alive on the rig; a test that failed as the code was.
+  - [x] **A terminal was blank and silent after the daemon's update**: the
+    build taking over made each terminal anew (an empty screen until the
+    program drew again: an agent waiting for an answer read as idle) and
+    passed its output to nobody (the app's terminal stayed as it was until
+    the agent was started again). The screen is handed over with the
+    terminal now, reading stops for the hand-over so nothing written
+    meanwhile is lost, and the output goes to the clients as before.
+    A test of the hand-over, and the live update test reads the screen
+    and types after the update.
   - [ ] **It doesn't look like Olo** (Ben, on the Providers tab: "the cards
     and general visual design does not look olo/beos it looks super out of
     place … like what even are these white cards? if they're from the olo
@@ -140,17 +170,26 @@ something nobody here has is in "Blocked", with what it waits for.
   - [x] **brush as the armada account's shell**: the wizard's step
     (`olo-host-setup`'s checked install, the one Rex's host tuning uses
     now too), undone by Deprovision when set-up was what installed it.
-  - [ ] **Set-up is safe to run again, and is how a host is upgraded**
+  - [x] **Set-up is safe to run again, and is how a host is upgraded**
     (Ben: "the host setup needs to be idempotent so i can re-run it without
     breaking anything and also upgrade with it etc"): the engine is (live
     tests: a second run leaves the daemon running; another build is
-    updated in place); the app needs the way in for a host already listed
-    (Hosts… ▸ Set Up Again / Update), with what it knows filled in.
-  - [ ] **SSH host keys are never checked** (`check_server_key` answers
+    updated in place), and a host already listed has the way in (Manage
+    Hosts ▸ Set Up Again…, with what is known of it filled in, straight
+    to looking at the host; its entry keeps its id).
+  - [x] **SSH host keys were never checked** (`check_server_key` answered
     true): a sudo password typed in the wizard, and the daemon uploaded,
-    go to whoever answers.
-  - [ ] **Ben's server's address is in the product's words** (hints:
-    "user@15.204.241.82:22", "ben@15.204.241.82"; demo text everywhere).
+    went to whoever answered. Checked against the person's own
+    `~/.ssh/known_hosts` now (what `ssh` and Rex go by): a host never seen
+    is shown with its fingerprint to trust (wizard, deprovision, the main
+    window), one whose key changed is refused in words. Live: nothing is
+    changed on a host before its key is trusted; a changed key is refused.
+  - [x] **Ben's server's address was in the product's words** (hints,
+    test data, the skill): neutral examples now.
+  - [ ] **A landing page of its own** (Ben, 2026-12-04: "on the website
+    let's also have an olo agent armada specific landing page at
+    olo-desktop.com/armada since it is something people can download and
+    use even if they don't use olo themselves").
   - [ ] Smaller, seen on the way: "ben (offline)" while connected; the
     status line's "0 live" with a live agent; the wizard's Done page as
     tall as the page before it; a Key File field with no file panel; made-up
