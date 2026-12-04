@@ -37,21 +37,23 @@ something nobody here has is in "Blocked", with what it waits for.
     the daemon doesn't answer. Three live tests (`host_setup.rs`, "live: a
     Fedora host in a container"). Ben's host was mended by hand (one
     `chown`).
-  - [ ] **No agent can start on a host without bubblewrap** ("sandbox
+  - [x] **No agent can start on a host without bubblewrap** ("sandbox
     configuration failed closed … `bwrap` was not found"): every agent has
     closed paths (the daemon's own state). The wizard neither looks for it
-    nor installs it.
-  - [ ] **Launching an agent never creates its tree** (`AgentUpsert` writes
+    nor installs it. (The wizard installs it now: dnf, apt-get, pacman or
+    zypper; the fresh-host live test starts an agent on an image without it.)
+  - [x] **Launching an agent never creates its tree** (`AgentUpsert` writes
     no `trees` row): the tree popup stays empty and everything a tree has
     (board, jobs, vault) is dead on a new host.
-  - [ ] **Vault import lands nowhere.** With no tree the item is stored
+  - [x] **Vault import lands nowhere.** With no tree the item is stored
     under a hard-coded demo id (`shiftup-v2`, also Launch Lead's default
     Tree ID, with a demo working folder), and the tab shows the active
     tree's vault: empty.
-  - [ ] **Launch Lead's "Choose…" is not a picker**: it flips the field
+  - [x] **Launch Lead's "Choose…" is not a picker**: it flips the field
     between two hard-coded demo paths. Needs a browser of the host's
-    folders (a daemon call that lists a directory).
-  - [ ] **Typed keys reach the host out of order** ("ech ohlelo"): each key
+    folders (a daemon call that lists a directory: `FsList`, the operator's
+    only; `remote_folder_dialog.rs`; seen working on the rig).
+  - [x] **Typed keys reach the host out of order** ("ech ohlelo"): each key
     is its own pool task calling `PtyInput`.
   - [ ] **Providers / Token Pool is a facade.** The daemon's "pool" is a
     table of rows (`listen_addr` a constant, `running` = "has rows", the
@@ -67,9 +69,15 @@ something nobody here has is in "Blocked", with what it waits for.
     `frame.png`. To be Olo's real Agent Screens on the host
     (`crates/agent-screen`, `olo-screen`, the codec and pane Rex shows a
     host's screens with), not a second one.
-  - [ ] **Vault import can't handle a real password store** (1,422 items in
+  - [~] **Vault import can't handle a real password store** (rewritten:
+    loads as it opens, search, vault filter, multi-select, many imported
+    with progress and Stop; not yet tried against a real store on the rig) (1,422 items in
     a five-row list): search, filter, multi-select, import of many.
-  - [ ] **Terminals on the host** (Ben: "the agent factory app needs to
+  - [~] **Terminals on the host** (New Terminal ⌘T and New Terminal in
+    Folder… open the account's login shell as a `command` agent in the tree
+    showing, or in a `terminals` tree: seen working on the rig; left: Rex's
+    low-latency path shared, and themes — Ben: "the terminal also needs
+    theme support too with all the themes the other terminals have") (Ben: "the agent factory app needs to
     support opening terminals on this remote host too not just launching
     agents"; "the terminal needs to have the low latency stuff the rex
     terminals have we should reuse that code put it in a shared place").
@@ -77,9 +85,20 @@ something nobody here has is in "Blocked", with what it waits for.
     terminal; what is missing is the way to open one, a shell that is the
     account's login shell, and Rex's prediction (`apps/rex/src/predict*`)
     shared.
-  - [ ] **The host's daemon can't be brought up to date from the app**
+  - [~] **The host's daemon can't be brought up to date from the app**
+    (the wizard now updates one that is another build and reloads it in
+    place, its agents kept: live test; a daemon from the 2026-12-04 release
+    can't re-execute a replaced binary — it loses its socket — so that one
+    is restarted; still to do: the app saying on connect that the host's
+    daemon is older, with a button)
     (the wizard installs a binary only where there is none; `version` is
     the crate's `0.1.0`): nothing new reaches a host already set up.
+  - [ ] **brush as the factory account's shell** (Ben: "when setting up
+    the host have it install and set brush as the shell for the olo factory
+    user").
+  - [ ] **A lead launched where its CLI isn't installed** starts, exits 1
+    and shows "bwrap: execvp claude: No such file or directory": to be
+    refused before it starts, saying which CLI the host lacks.
   - [ ] **SSH host keys are never checked** (`check_server_key` answers
     true): a sudo password typed in the wizard, and the daemon uploaded,
     go to whoever answers.
@@ -92,7 +111,10 @@ something nobody here has is in "Blocked", with what it waits for.
     2 s on a fault that can't mend itself; the switcher (⌘Tab) drawing
     the generic icon for Agent Factory (not reproduced yet: Deskbar and a
     current app_server have the table's entry).
-  - [ ] **The demo fixture goes** (`demo.rs`, every `demo_mode` and
+  - [~] **The demo fixture goes** (out of the app: `demo.rs`, every
+    `demo_mode` branch, the wizards' demo stages, the dialogs' demo
+    branches but the provider sign-in's; still to do: `tools/dev/ui-lint`'s
+    Factory entry and the pictures, on a seeded real daemon) (`demo.rs`, every `demo_mode` and
     `conn.is_none()` branch, `--demo-dialog`): pictures, the lint and
     tests run the app against a real daemon seeded through `of`.
   - [ ] Still to walk on the rig, tab by tab: approvals and questions with
