@@ -5975,3 +5975,19 @@ above is of the days before). What met:
   cleanly on a side that binds no `wl_output` (using
   `wp_fractional_scale_v1`), and handles keymap re-sends cleanly as
   typing alternates between the two desktops.
+- **Fedora `PackageKit` DNF5 backend empty-sack wedge (2026-12-03):**
+  when `packagekitd` has idled out (5 min `ShutdownTimeout`) and a
+  `dnf` transaction finishes, RPM's `notify_packagekit.so` (`tsm_post`)
+  calls `StateHasChanged("posttrans")` over D-Bus while the transaction
+  is still closing. D-Bus activates `packagekitd` mid-transaction; in
+  `libpk_backend_dnf5.so`, `pk_backend_initialize()` catches
+  `RepoSack::load_repos()`'s exception (`Init failed: %s`, hidden
+  without `--verbose`), skips connecting `updates-changed`, and leaves
+  `priv->base` with zero loaded packages (not even `@System`: `pkcon
+  repo-list` works, but `resolve`, `get-packages --filter=installed`,
+  and `get-updates` all succeed in 0 ms with 0 results until
+  `packagekitd` restarts or runs `RefreshCache`). `olo_system::packages`
+  probes core installed packages (`SACK_PROBES`) whenever a query
+  returns nothing at all, treats an unloaded sack as an error (and
+  retries once after `RefreshCache(false)` in `install`/`remove`), and
+  Olo Doctor's `needed_packages` ignores an empty resolve list.

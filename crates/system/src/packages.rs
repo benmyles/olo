@@ -136,36 +136,111 @@ fn native(p: &Package) -> bool {
     arch == std::env::consts::ARCH || arch == "noarch"
 }
 
-/// Each package called one of `names`, for this computer's
-/// architecture: the one installed if there is one, else the newest the
-/// repositories have. (Asked for the newest alone, PackageKit gave an
-/// update waiting as not installed, and other architectures' builds:
-/// installing what was missing became updating, which asked for a
-/// password, Olo Setup 2026-11-07.)
-pub fn resolve(names: &[&str]) -> Result<Vec<Package>> {
+/// Packages of which every Linux system has at least one installed:
+/// asked of PackageKit only when a resolve or updates query returns
+/// nothing at all, to tell a genuine empty answer from PackageKit's
+/// DNF5 backend sitting with an unloaded sack after a failed start
+/// (Fedora's `libpk_backend_dnf5` catches `load_repos()`'s error in
+/// `pk_backend_initialize`, skips connecting `updates-changed`, and
+/// answers every later query with success and zero packages).
+const SACK_PROBES: &[&str] = &["glibc", "libc6", "bash", "coreutils", "systemd", "filesystem", "base-files"];
+
+const EMPTY_SACK_MESSAGE: &str = "PackageKit's package list isn't loaded (restarting packagekit.service clears it)";
+
+fn empty_sack() -> zbus::Error {
+    zbus::Error::Failure(EMPTY_SACK_MESSAGE.into())
+}
+
+/// PackageKit operations at the D-Bus boundary, so empty-sack detection
+/// and refresh-and-retry are tested without touching the host's daemon.
+trait Client {
+    fn resolve(&mut self, filter: u64, names: Vec<String>) -> Result<Vec<Package>>;
+    fn refresh(&mut self, progress: &mut dyn FnMut(Progress)) -> Result<()>;
+    fn install_packages(&mut self, ids: Vec<String>, progress: &mut dyn FnMut(Progress)) -> Result<()>;
+    fn remove_packages(&mut self, ids: Vec<String>, progress: &mut dyn FnMut(Progress)) -> Result<()>;
+    fn get_updates(&mut self) -> Result<Vec<Package>>;
+}
+
+struct SystemClient;
+
+impl Client for SystemClient {
+    fn resolve(&mut self, filter: u64, names: Vec<String>) -> Result<Vec<Package>> {
+        transaction("Resolve", &(filter, names), &mut |_| {})
+    }
+
+    fn refresh(&mut self, progress: &mut dyn FnMut(Progress)) -> Result<()> {
+        transaction("RefreshCache", &(false,), progress).map(|_| ())
+    }
+
+    fn install_packages(&mut self, ids: Vec<String>, progress: &mut dyn FnMut(Progress)) -> Result<()> {
+        transaction("InstallPackages", &(ONLY_TRUSTED, ids), progress).map(|_| ())
+    }
+
+    fn remove_packages(&mut self, ids: Vec<String>, progress: &mut dyn FnMut(Progress)) -> Result<()> {
+        // (No transaction flags; not what depends on them; what only they
+        // needed goes too.)
+        transaction("RemovePackages", &(0u64, ids, false, true), progress).map(|_| ())
+    }
+
+    fn get_updates(&mut self) -> Result<Vec<Package>> {
+        transaction("GetUpdates", &(FILTER_NONE,), &mut |_| {})
+    }
+}
+
+#[derive(Debug)]
+enum ResolveError {
+    EmptySack,
+    Dbus(zbus::Error),
+}
+
+impl ResolveError {
+    fn into_dbus(self) -> zbus::Error {
+        match self {
+            ResolveError::EmptySack => empty_sack(),
+            ResolveError::Dbus(e) => e,
+        }
+    }
+}
+
+/// Whether PackageKit has loaded the installed-packages sack at all.
+/// Called only on empty results so healthy lookups pay zero extra calls.
+fn sack_loaded(pk: &mut impl Client) -> Result<bool> {
+    let probes: Vec<String> = SACK_PROBES.iter().map(|n| (*n).to_owned()).collect();
+    Ok(!pk.resolve(FILTER_INSTALLED, probes)?.is_empty())
+}
+
+fn resolve_with(pk: &mut impl Client, names: &[&str]) -> std::result::Result<Vec<Package>, ResolveError> {
+    if names.is_empty() {
+        return Ok(Vec::new());
+    }
     let names: Vec<String> = names.iter().map(|n| n.to_string()).collect();
-    let mut out: Vec<Package> = transaction("Resolve", &(FILTER_INSTALLED, names.clone()), &mut |_| {})?.into_iter().filter(native).collect();
+    let mut out: Vec<Package> = pk.resolve(FILTER_INSTALLED, names.clone()).map_err(ResolveError::Dbus)?.into_iter().filter(native).collect();
     let rest: Vec<String> = names.into_iter().filter(|n| !out.iter().any(|p| p.name() == n)).collect();
     if !rest.is_empty() {
-        for p in transaction("Resolve", &(FILTER_NEWEST | FILTER_NOT_INSTALLED, rest), &mut |_| {})?.into_iter().filter(native) {
+        for p in pk.resolve(FILTER_NEWEST | FILTER_NOT_INSTALLED, rest).map_err(ResolveError::Dbus)?.into_iter().filter(native) {
             if !out.iter().any(|q| q.name() == p.name()) {
                 out.push(p);
             }
         }
     }
+    if out.is_empty() && !sack_loaded(pk).map_err(ResolveError::Dbus)? {
+        return Err(ResolveError::EmptySack);
+    }
     Ok(out)
 }
 
-/// Read the package lists again (a repository just added).
-pub fn refresh(progress: &mut dyn FnMut(Progress)) -> Result<()> {
-    transaction("RefreshCache", &(false,), progress).map(|_| ())
-}
-
-/// Install the packages called `names` (and what they need), from
-/// trusted sources. Those already installed are left; none there: an
-/// error naming them.
-pub fn install(names: &[&str], progress: &mut dyn FnMut(Progress)) -> Result<()> {
-    let found = resolve(names)?;
+fn install_with(pk: &mut impl Client, names: &[&str], progress: &mut dyn FnMut(Progress)) -> Result<()> {
+    let found = match resolve_with(pk, names) {
+        Ok(found) => found,
+        Err(ResolveError::EmptySack) => {
+            // PackageKit's DNF5 backend can sit with an unloaded sack after
+            // a mid-transaction start; RefreshCache(false) re-runs
+            // dnf5_setup_base and reloads it without expiring metadata.
+            pk.refresh(progress)?;
+            resolve_with(pk, names).map_err(ResolveError::into_dbus)?
+        }
+        Err(ResolveError::Dbus(e)) => return Err(e),
+    };
     let missing: Vec<&str> = names.iter().copied().filter(|n| !found.iter().any(|p| p.name() == *n)).collect();
     if !missing.is_empty() {
         return Err(zbus::Error::Failure(format!("not in any repository: {}", missing.join(", "))));
@@ -174,7 +249,57 @@ pub fn install(names: &[&str], progress: &mut dyn FnMut(Progress)) -> Result<()>
     if ids.is_empty() {
         return Ok(());
     }
-    transaction("InstallPackages", &(ONLY_TRUSTED, ids), progress).map(|_| ())
+    pk.install_packages(ids, progress)
+}
+
+fn remove_with<C: Client>(pk: &mut C, names: &[&str], progress: &mut dyn FnMut(Progress)) -> Result<()> {
+    if names.is_empty() {
+        return Ok(());
+    }
+    let wanted: Vec<String> = names.iter().map(|n| n.to_string()).collect();
+    let installed_ids = |pk: &mut C| -> Result<Vec<String>> { Ok(pk.resolve(FILTER_INSTALLED, wanted.clone())?.into_iter().filter(native).filter(|p| p.installed).map(|p| p.id).collect()) };
+    let mut ids = installed_ids(pk)?;
+    if ids.is_empty() && !sack_loaded(pk)? {
+        pk.refresh(progress)?;
+        ids = installed_ids(pk)?;
+        if ids.is_empty() && !sack_loaded(pk)? {
+            return Err(empty_sack());
+        }
+    }
+    if ids.is_empty() {
+        return Ok(());
+    }
+    pk.remove_packages(ids, progress)
+}
+
+fn updates_with(pk: &mut impl Client) -> Result<Vec<Package>> {
+    let out = pk.get_updates()?;
+    if out.is_empty() && !sack_loaded(pk)? {
+        return Err(empty_sack());
+    }
+    Ok(out)
+}
+
+/// Each package called one of `names`, for this computer's
+/// architecture: the one installed if there is one, else the newest the
+/// repositories have. (Asked for the newest alone, PackageKit gave an
+/// update waiting as not installed, and other architectures' builds:
+/// installing what was missing became updating, which asked for a
+/// password, Olo Setup 2026-11-07.)
+pub fn resolve(names: &[&str]) -> Result<Vec<Package>> {
+    resolve_with(&mut SystemClient, names).map_err(ResolveError::into_dbus)
+}
+
+/// Read the package lists again (a repository just added).
+pub fn refresh(progress: &mut dyn FnMut(Progress)) -> Result<()> {
+    SystemClient.refresh(progress)
+}
+
+/// Install the packages called `names` (and what they need), from
+/// trusted sources. Those already installed are left; none there: an
+/// error naming them.
+pub fn install(names: &[&str], progress: &mut dyn FnMut(Progress)) -> Result<()> {
+    install_with(&mut SystemClient, names, progress)
 }
 
 /// Remove the installed packages called `names`, and what was installed
@@ -182,14 +307,7 @@ pub fn install(names: &[&str], progress: &mut dyn FnMut(Progress)) -> Result<()>
 /// that needs them is taken with them: PackageKit refuses then, and the
 /// error says what would go.
 pub fn remove(names: &[&str], progress: &mut dyn FnMut(Progress)) -> Result<()> {
-    let wanted: Vec<String> = names.iter().map(|n| n.to_string()).collect();
-    let ids: Vec<String> = transaction("Resolve", &(FILTER_INSTALLED, wanted), &mut |_| {})?.into_iter().filter(native).filter(|p| p.installed).map(|p| p.id).collect();
-    if ids.is_empty() {
-        return Ok(());
-    }
-    // (No transaction flags; not what depends on them; what only they
-    // needed goes too.)
-    transaction("RemovePackages", &(0u64, ids, false, true), progress).map(|_| ())
+    remove_with(&mut SystemClient, names, progress)
 }
 
 /// Install a package file (`path`, readable by PackageKit): a
@@ -201,7 +319,7 @@ pub fn install_file(path: &std::path::Path, progress: &mut dyn FnMut(Progress)) 
 
 /// The updates waiting.
 pub fn updates() -> Result<Vec<Package>> {
-    transaction("GetUpdates", &(FILTER_NONE,), &mut |_| {})
+    updates_with(&mut SystemClient)
 }
 
 /// Update the packages with these ids (from [`updates`]).
@@ -302,6 +420,91 @@ mod tests {
         let p = Package { id: "akmod-nvidia;3:580.95-1.fc45;x86_64;rpmfusion-nonfree".into(), installed: false, summary: String::new() };
         assert_eq!((p.name(), p.version()), ("akmod-nvidia", "3:580.95-1.fc45"));
         assert_eq!(status(8), Some("Downloading"));
+    }
+
+    struct FakePk {
+        loaded: bool,
+        refresh_heals: bool,
+        packages: Vec<Package>,
+        refreshes: usize,
+        installed: Vec<Vec<String>>,
+        removed: Vec<Vec<String>>,
+    }
+
+    impl FakePk {
+        fn pkg(name: &str, installed: bool) -> Package {
+            let repo = if installed { "installed:fedora" } else { "fedora" };
+            Package { id: format!("{name};1.0-1.fc45;{};{repo}", std::env::consts::ARCH), installed, summary: String::new() }
+        }
+    }
+
+    impl Client for FakePk {
+        fn resolve(&mut self, filter: u64, names: Vec<String>) -> Result<Vec<Package>> {
+            if !self.loaded {
+                return Ok(Vec::new());
+            }
+            let want_installed = filter & FILTER_INSTALLED != 0;
+            let want_not_installed = filter & FILTER_NOT_INSTALLED != 0;
+            Ok(self.packages.iter().filter(|p| names.iter().any(|n| n == p.name())).filter(|p| (!want_installed || p.installed) && (!want_not_installed || !p.installed)).cloned().collect())
+        }
+
+        fn refresh(&mut self, _progress: &mut dyn FnMut(Progress)) -> Result<()> {
+            self.refreshes += 1;
+            if self.refresh_heals {
+                self.loaded = true;
+            }
+            Ok(())
+        }
+
+        fn install_packages(&mut self, ids: Vec<String>, _progress: &mut dyn FnMut(Progress)) -> Result<()> {
+            self.installed.push(ids);
+            Ok(())
+        }
+
+        fn remove_packages(&mut self, ids: Vec<String>, _progress: &mut dyn FnMut(Progress)) -> Result<()> {
+            self.removed.push(ids);
+            Ok(())
+        }
+
+        fn get_updates(&mut self) -> Result<Vec<Package>> {
+            Ok(Vec::new())
+        }
+    }
+
+    #[test]
+    fn empty_sack_is_reported_and_retried_on_install_and_remove() {
+        let pkgs = vec![FakePk::pkg("glibc", true), FakePk::pkg("libwayland-server", true)];
+
+        // Wedged daemon that heals when RefreshCache re-runs dnf5_setup_base.
+        let mut pk = FakePk { loaded: false, refresh_heals: true, packages: pkgs.clone(), refreshes: 0, installed: vec![], removed: vec![] };
+        assert!(matches!(resolve_with(&mut pk, &["libwayland-server"]), Err(ResolveError::EmptySack)));
+        assert_eq!(updates_with(&mut pk).unwrap_err().to_string(), EMPTY_SACK_MESSAGE);
+
+        install_with(&mut pk, &["libwayland-server"], &mut |_| {}).expect("refresh reloads sack and sees package is installed");
+        assert_eq!(pk.refreshes, 1);
+        assert!(pk.installed.is_empty());
+
+        pk.loaded = false;
+        remove_with(&mut pk, &["libwayland-server"], &mut |_| {}).expect("refresh reloads sack before removing");
+        assert_eq!(pk.refreshes, 2);
+        assert_eq!(pk.removed.len(), 1);
+
+        // Wedged daemon that stays unloaded even after RefreshCache.
+        let mut stuck = FakePk { loaded: false, refresh_heals: false, packages: pkgs, refreshes: 0, installed: vec![], removed: vec![] };
+        assert_eq!(install_with(&mut stuck, &["libwayland-server"], &mut |_| {}).unwrap_err().to_string(), EMPTY_SACK_MESSAGE);
+        assert_eq!(remove_with(&mut stuck, &["libwayland-server"], &mut |_| {}).unwrap_err().to_string(), EMPTY_SACK_MESSAGE);
+        assert_eq!(stuck.refreshes, 2);
+    }
+
+    #[test]
+    fn healthy_empty_resolve_stays_empty() {
+        let mut pk = FakePk { loaded: true, refresh_heals: false, packages: vec![FakePk::pkg("glibc", true)], refreshes: 0, installed: vec![], removed: vec![] };
+        assert_eq!(resolve_with(&mut pk, &["akmod-nvidia"]).unwrap(), Vec::new());
+        assert_eq!(updates_with(&mut pk).unwrap(), Vec::new());
+        assert_eq!(install_with(&mut pk, &["akmod-nvidia"], &mut |_| {}).unwrap_err().to_string(), "not in any repository: akmod-nvidia");
+        remove_with(&mut pk, &["akmod-nvidia"], &mut |_| {}).unwrap();
+        assert_eq!(pk.refreshes, 0);
+        assert!(pk.removed.is_empty());
     }
 
     /// This machine's PackageKit (`cargo test -- --ignored`).

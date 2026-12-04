@@ -1104,6 +1104,14 @@ fn needed_packages(roots: &Roots, r: &mut Report) {
         return;
     }
     let Some(found) = (roots.packages)(crate::needs::PACKAGES) else { return };
+    if found.is_empty() {
+        // None of the 25 standard Fedora packages resolved as either
+        // installed or available in any repository: PackageKit's sack
+        // isn't loaded (e.g. libpk_backend_dnf5 after a mid-transaction
+        // start), and "Install Them" would fail with "not in any
+        // repository".
+        return;
+    }
     let missing: Vec<String> = crate::needs::PACKAGES.iter().filter(|n| !found.iter().any(|(f, installed)| f == *n && *installed)).map(|n| (*n).to_owned()).collect();
     if missing.is_empty() {
         return;
@@ -6374,6 +6382,8 @@ mod tests {
         assert_eq!(f.fix.as_ref().unwrap().steps, [Step::InstallPackages { names: vec!["libwayland-server".into()] }]);
         roots.packages = Box::new(|_| None);
         assert!(scan(&roots).find("packages:needed").is_none(), "PackageKit not answering: nothing said");
+        roots.packages = Box::new(|_| Some(Vec::new()));
+        assert!(scan(&roots).find("packages:needed").is_none(), "PackageKit returned an empty sack: nothing said");
     }
 
     /// No PackageKit or dnf's service (a minimal Fedora): said, and the fix
