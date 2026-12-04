@@ -115,6 +115,16 @@ something nobody here has is in "Blocked", with what it waits for.
     what's flowing between them and who is working on what etc and it
     should be interactive so clicking on something takes you to that
     agent/terminal etc)").
+  - [ ] **Agent Pins** (Ben: "another thing we need: 'Agent Pins' tab where
+    the agents themselves are able to generate custom widgets to pin e.g. a
+    'Standup' widget or a 'Burn Down' widget or whatever the user asks for
+    and they should be able to build them up from primitives/building
+    blocks with the view layer and the data json layer and then easily
+    list/manage them and update their data periodically etc etc like rex
+    panes that agents create but more native so they can fully customize
+    and control the ux even making it interactive so that there can be
+    forms etc on there or buttons that when clicked get sent back to the
+    agent that owns that widget").
   - [x] **brush as the factory account's shell**: the wizard's step
     (`olo-host-setup`'s checked install, the one Rex's host tuning uses
     now too), undone by Deprovision when set-up was what installed it.
