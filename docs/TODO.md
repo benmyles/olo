@@ -187,17 +187,34 @@ something nobody here has is in "Blocked", with what it waits for.
     first prompt was off the top and a program drew for another size. The
     view's own grid is sent with the attach and after a snapshot of
     another size.
-  - [ ] **Keys typed while the app connects again arrive out of order, or
-    not at all** ("wxy-eznd", seen on the rig typing through a reload):
-    each batch of keys is a request of its own (over SSH, a process on
+  - [x] **Keys typed while the app connected again arrived out of order,
+    or not at all** ("wxy-eznd", seen on the rig typing through a reload):
+    each batch of keys was a request of its own (over SSH, a process on
     the host a batch), the connection that was and the one that is each
-    have a writer, and a request that fails is dropped. To be one ordered
-    stream a terminal for as long as it is shown, numbered so that what
-    wasn't acknowledged is sent again once and never twice: the same
-    stream the low-latency work needs (below).
-  - [ ] **Connecting takes ten seconds and more where UDP doesn't pass**
+    had a writer, and a request that failed was dropped. One writer for
+    as long as the app runs now, over one channel (SSH) kept open; each
+    write numbered, sent again until it is taken, and written once by the
+    daemon (the numbers go with a terminal to the daemon's next build,
+    which takes no input while it is handed over). 1,700 keys typed into
+    `cat` on the rig arrived exact; fourteen lines typed through a
+    reload, all there and whole.
+  - [ ] **brush doubles a letter now and then** (not Armada's: typed
+    straight into `brush -l` under podman's own terminal, a key every 30
+    ms, one line in thirty came out as "0z14-0123…": a letter of the line
+    echoed a second time after its Enter; `tools/dev/armada-host/
+    type-into-shell.sh`). And what is typed in the second after a command
+    is started can be lost to it (systemd's shell integration runs a
+    program a command, and brush empties the terminal's input as it hands
+    it over). brush 0.5.0 is what Rex's hosts have too. To root-cause in
+    brush (reedline), or to choose another shell for the accounts.
+  - [x] **Connecting took ten seconds and more where UDP doesn't pass**
     (the rig; any host behind a firewall): four of them waiting for QUIC
-    each time. To remember that it didn't pass.
+    each time. A host QUIC didn't reach isn't tried again for ten minutes.
+  - [x] **A program was told its window changed each time its agent was
+    selected** (every attach set the size again, with another cell size
+    than the resize before it): told now only when the size changes, and
+    the cell size is the one drawn. The cursor keys follow the program's
+    mode (vim, less: they were another program's arrows).
   - [ ] **The daemon for hosts is built for this computer's C library**
     (a host with an older glibc can't run it: Ubuntu 22.04, Debian 12; an
     arm64 host gets none from an x86 desktop, a Mac none at all but by
