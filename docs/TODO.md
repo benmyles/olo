@@ -435,6 +435,34 @@ something nobody here has is in "Blocked", with what it waits for.
     bytes through a real terminal; fails on the old rule). Seen live
     after: typed past a suggestion, along it through its space, and away
     from it, each drawn at once and as the host then showed it.
+  - [x] **The visible changes since the release, reviewed** (Claude Opus
+    5.5, xhigh, 26 pictures: the import's window at 1×, 1.5× and 2× in
+    light and dark, the Vault tab, the terminal typed into over the slow
+    link). Nine findings. Done: the vault had two names ("lead’s Vault"
+    over the tab, "Lead Vault" everywhere else: one) and a user name
+    three spellings ("Username", as Passwords writes it); the wait for
+    the store was one grey line with nothing moving, which Passwords'
+    window came up across (the app's own look for something being made:
+    words a third of the way down and a busy bar, not in the first half
+    second); the selection was counted on the line and on the button
+    (the button); the import's window listed by name and the tab didn't
+    (both); every row of the tab had the same gold key (none); the Kind
+    column cut "API credential" (as wide as the longest kind listed).
+    One was the pictures' own (the status line of an import is there,
+    and stays).
+  - [ ] **The kit: a field in a background window keeps its focus ring
+    and a caret** (that review's finding, confirmed in Armada's dialog
+    and in Passwords' own window). `TextField` stops its caret blinking
+    when its window isn't active (no timer runs), but the ring and a
+    steady caret stay, so two windows look as though they have the
+    keyboard. BeOS draws neither in a window that isn't active. The
+    kit's, for every app: its own item, with every app's pictures.
+  - [ ] **The shared terminal: the letter under a block caret is hard
+    to read**, and all but gone on a shell's grey suggestion (that
+    review: about 1.4 to 1). The caret is a tint over the letter
+    (`terminal_pane::paint_cursor`, 82 % of the caret's colour): to draw
+    the letter in the ground's colour over a solid block, as terminals
+    do. Olo Rex Client's too.
   - [ ] **Armada's terminal doesn't ask its host what Rex's asks its
     server**: whether the shell itself reads at a known prompt (then a
     line's first letters are drawn at once: `Predictor::wants_prompt`,
