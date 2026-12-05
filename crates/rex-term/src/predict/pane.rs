@@ -14,7 +14,16 @@ fn cell_of(cell: &RenderCell, colors: &RenderColors) -> Cell {
         _ if !cell.grapheme.is_empty() => OTHER,
         _ => char::from_u32(cell.codepoint).filter(|c| *c != '\0').unwrap_or(' '),
     };
-    Cell { ch, dim: ch != ' ' && dim(cell, colors), ground: cell.bg.is_some() || cell.style.inverse }
+    // A space is as dim as the program wrote it: the spaces of a shell's
+    // suggestion (a whole line of its history, "drawn at once") are the
+    // suggestion's own. Held never to be dim, a space typed at one pushed
+    // the rest of the suggestion along as the line's own text would be;
+    // the shell showed it standing where it was, which was none of the
+    // screens expected, and nothing typed after it on that line was drawn
+    // ahead (brush on a link 1.2 s each way, 2026-12-05). A cell nothing
+    // was written in has no style of its own, and is never dim.
+    let written = ch != ' ' || cell.codepoint == u32::from(' ');
+    Cell { ch, dim: written && dim(cell, colors), ground: cell.bg.is_some() || cell.style.inverse }
 }
 
 /// Whether a cell is drawn dimmer than text: faint, in the palette's
@@ -169,6 +178,44 @@ mod tests {
         assert!(s.cells[2..12].iter().all(|c| !c.dim), "{:?}", &s.cells[..12]);
         // Hidden, and nothing drawn in its place: no caret.
         assert_eq!(pane.feed("\x1b[?25l"), None);
+    }
+
+    /// A shell's suggestion is a line of its history, spaces and all (brush's,
+    /// fish's). Typed along, through a space of it, each letter stands on the
+    /// suggestion's own and the rest stays, as the shell then shows it; typed away
+    /// from, it is written over. (The space taken for the line's own text, the
+    /// suggestion was pushed along at it, the shell's next frame was none expected,
+    /// and nothing more was drawn ahead on that line.)
+    #[test]
+    fn a_suggestion_with_spaces_is_typed_along_and_then_over() {
+        let mut pane = Pane::new();
+        // (As brush draws its line at each key: the text, the suggestion faint
+        // after it, the cursor put back where the text ends.)
+        let shown = |text: &str, rest: &str| format!("\r\x1b[K$ {text}\x1b7\x1b[2;3m{rest}\x1b[0m\x1b8");
+        let painted = |pane: &Pane, p: &Predictor| {
+            let row = pane.frame.order.iter().map(|id| &pane.frame.rows[id].row).find(|r| r.viewport_y == 0).unwrap();
+            line(&predicted_row(row, &p.overlay().unwrap()))
+        };
+        let (t, ms) = (std::time::Instant::now(), std::time::Duration::from_millis);
+        let mut p = Predictor::new(true);
+        let prompt = pane.feed("$ ").unwrap();
+        p.frame(Some(&prompt), t);
+        // A first letter, echoed late with a suggestion: what is typed is now shown.
+        let (seq, _) = p.typed(b"e", Some(&prompt), t);
+        p.answered(seq, t + ms(290));
+        let s = pane.feed(&shown("e", "cho drawn at once")).unwrap();
+        assert!(s.cells[3..20].iter().all(|c| c.dim) && !s.cells[2].dim && !s.cells[20].dim, "{:?}", &s.cells[..22]);
+        p.frame(Some(&s), t + ms(300));
+        for key in [b"c", b"h", b"o", b" "] {
+            assert!(p.typed(key, Some(&s), t + ms(400)).1);
+        }
+        assert_eq!(painted(&pane, &p), "$ echo drawn at once");
+        assert_eq!(p.overlay().unwrap().caret, 7);
+        // The shell's own frame of it is the one expected: typing goes on being shown.
+        let s = pane.feed(&shown("echo ", "drawn at once")).unwrap();
+        p.frame(Some(&s), t + ms(700));
+        assert!(p.typed(b"a", Some(&s), t + ms(800)).1);
+        assert_eq!(painted(&pane, &p), "$ echo a");
     }
 
     #[test]

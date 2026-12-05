@@ -32612,7 +32612,9 @@ once over a slow or laggy link").
   over where it is drawn dimmer (a suggestion, a placeholder: faint,
   the palette's grey, or a colour much nearer the ground than text is;
   never by hue, which a shell that colours what is typed changes word by
-  word), and never touched past a gap of two cells, a box's edge, a
+  word; a space the program wrote dimmer is the hint's own, as the
+  spaces of a shell's suggestion are, and a cell nothing was written in
+  never is), and never touched past a gap of two cells, a box's edge, a
   change of ground or the last column. Everything else (Enter, Tab,
   history, a control key, a paste, Home and End, a word's deletion) is
   not predicted: programs disagree on them.
@@ -37808,7 +37810,13 @@ in it is a fixture, a demo or a painted stand-in):
 - **Terminals** (`terminal_view.rs`) are Olo Rex Client's own pane, from
   `crates/rex-term` (below): the app's writer of terminal input numbers
   what is typed and tells the view when it went and was taken, which is
-  what the type-ahead is checked by. View ▸ Terminal has the text's size,
+  what the type-ahead is checked by. (Typing goes to the host a write at
+  a time: what is typed while one is on its way leaves together when it
+  is answered, so a run's echo is two round trips back. The host isn't
+  asked whether its shell reads at a known prompt, nor whether a secret
+  is read, as Rex asks its server: a line's first letters are unseen
+  until one of them is echoed, and a secret is never drawn because none
+  of it is.) View ▸ Terminal has the text's size,
   light or dark, and Olo's terminal themes (`ClientConfig::terminal`).
   **The daemon's terminal is the PTY's own and answers what a program asks
   of it** (`GhosttyTerminal::vt_write_answering`: where the cursor is,

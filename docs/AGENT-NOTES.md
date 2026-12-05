@@ -6086,3 +6086,23 @@ above is of the days before). What met:
   that may make it open a window only once your own has drawn
   (`cx.on_next_frame` twice: the first frame is then with the window
   server).
+- **A slow link for a test: a proxy that holds every byte back
+  (2026-12-05).** Forty lines of asyncio (`asyncio.start_server`, each
+  way a queue of `(due, bytes)` written when due) on a port of
+  127.0.0.1 in front of the test host's SSH port, and the app's host
+  entry pointed at it (`"address": "USER@127.0.0.1:PORT"`, `"ssh_auth":
+  {"kind": "key_file", "path": …}`, the host's key in the scratch
+  home's `known_hosts` by `ssh-keyscan -p PORT`). The container has no
+  `tc`. At 1.2 s each way Armada takes a minute to connect. What is
+  drawn ahead is then seen by `tsession type` and a `tsession shot`
+  taken at once, against one taken after the round trip.
+- **The predictions' played sessions don't see what a real terminal
+  gives them (2026-12-05).** `predict/played.rs` makes its own screens:
+  its shell's suggestion was dim in every cell, a real one's spaces
+  weren't (`predict::pane::cell_of`), and thousands of sessions passed
+  while nothing was drawn ahead on a line with a suggestion of two
+  words. What a rule says of a cell is tested where cells are made:
+  real bytes through a real terminal (`predict/pane.rs`, `Pane::feed`).
+  To see what the model is shown and decides in the running app, print
+  each `typed`, `went`, `answered` and `frame` with the caret's row
+  (dim cells in capitals) and the queue: that is how it was found.
