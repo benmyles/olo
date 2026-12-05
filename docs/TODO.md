@@ -204,7 +204,7 @@ something nobody here has is in "Blocked", with what it waits for.
     meanwhile is lost, and the output goes to the clients as before.
     A test of the hand-over, and the live update test reads the screen
     and types after the update.
-  - [ ] **It doesn't look like Olo** (Ben, on the Providers tab: "the cards
+  - [x] **It doesn't look like Olo** (Ben, on the Providers tab: "the cards
     and general visual design does not look olo/beos it looks super out of
     place … like what even are these white cards? if they're from the olo
     kit then the kit needs fixing and if they're specific to this app then
@@ -213,7 +213,9 @@ something nobody here has is in "Blocked", with what it waits for.
     (`olo_card`, `olo_card_selectable`, `beos_alert_card`), pills
     (`armada_pill`) and card lists are this app's own, in `main.rs`: to be
     group boxes, sunken wells, real lists and tables, as the rest of Olo.
-  - [ ] **The Status Board, done over** (Ben: "the status board will need a
+    Done in v2026.12.05 (`48528d393`): every tab is kit lists, tables and
+    wells under one heading style, after the lead's and Opus 5.5's reviews.
+  - [x] **The Status Board, done over** (Ben: "the status board will need a
     visual+ux doover as well so it looks much more like what it should look
     like in olo. and we should support list view, board view (aka kanban),
     and factory view (which shows a super slick visualization of an
@@ -222,8 +224,48 @@ something nobody here has is in "Blocked", with what it waits for.
     the different agents, terminals, screens and it shows in real time
     what's flowing between them and who is working on what etc and it
     should be interactive so clicking on something takes you to that
-    agent/terminal etc)").
-  - [x] **Renamed Olo Agent Armada** (Ben, 2026-12-04: "let's change the
+    agent/terminal etc)"). List, Board and Fleet, in v2026.12.05. **The
+    Fleet is top-down now** (Ben, 2026-12-05: "the isometric fleet view
+    looks silly. just make it a 2d top-down type thing"): a chart seen from
+    above, drawn from paths in the look's colours (`fleet.rs`): the fleet
+    sails right, the lead's flagship ahead, a generation a column astern,
+    sails set and a wake while an agent works, furled at rest, faded once
+    ended; the harbour at the left (the vault a strongbox, the Token Pool a
+    jar of coins, the jobs' crane with a crate while one runs), terminals
+    and unassigned screens moored stern-to at its quay, an agent's screen
+    a barge in tow; ties and passing messages under the ships, captions
+    on a halo of the water. In rows where the harbour doesn't fit. The six
+    isometric drawings (`data/icons/svg/armada-*.svg`) are gone. Thirteen
+    passes of Opus 5.5 visual review; what they found and was done: dashes
+    measured along their way (they ran solid at the curves), the person's
+    messages in straight runs and quarter turns clear of every caption, the
+    log cleared with a change of tree or host, and, seen picturing it, a
+    pause, its acknowledgement and the restore reaching the app only a
+    look of the daemon's watch later (each is pushed as it is made now),
+    the watch writing back a copy of an agent it had read before a request
+    changed it (one pause in four, acknowledged, came out "drained": a
+    look now saves only what it owns, onto the agent as it is, in one
+    step), and a red "agent `big/w1` has no live PTY" for choosing a tree whose
+    first agent had never run ("w1 isn't running." in its terminal's
+    place), left there when it was started from elsewhere (its terminal
+    is attached now); a tie's arrow laid along the ring of the ship it
+    points at; the tree picker's counts kept from the snapshot ("big
+    (0/70)" over an agent at work: they come with the status now); and
+    every push about an agent of another tree asking the daemon again,
+    two requests and a redraw each look of its watch (it asks now only
+    when one starts or ends: 40 requests for a pause and restore of three
+    builders, 0 now), with one ask at a time (two answers could land in
+    either order; a restore of 70 asked 70 times, 17 now); and a stop
+    never told to the desktops at all (its terminal is gone, so the watch
+    never looked again: "19 live" and "big (12/70)" after all of big was
+    stopped, until the tree was shown again), and a look of the watch
+    that met a stop making it "Exited (130)", in red, with "exited with
+    code 130" in the lead's inbox (1 stop in 70; and a look that saved
+    first told the lead so, 4 stops in 140: a dead terminal a stop has
+    taken out is the stop's to tell); a terminal ending in
+    another tree taking away the same-named one shown; names sorted as
+    text (w1, w10, w2: natural order now, the Fleet's lanes and the
+    screens too); "0% CPU" in a stopped agent's header. (Ben, 2026-12-04: "let's change the
     name instead of Olo Agent Factory make it Olo Agent Armada -- make sure
     it gets updated everywhere in code, filepaths, ux, website, docs etc.
     don't worry about backwards compat nobody has it yet so just change
@@ -235,7 +277,7 @@ something nobody here has is in "Blocked", with what it waits for.
     set up under the old name is deprovisioned with the old app (the new
     one doesn't know the old names). Ben's words from before the rename
     are kept as he said them.
-  - [ ] **Agent Pins** (Ben: "another thing we need: 'Agent Pins' tab where
+  - [x] **Agent Pins** (Ben: "another thing we need: 'Agent Pins' tab where
     the agents themselves are able to generate custom widgets to pin e.g. a
     'Standup' widget or a 'Burn Down' widget or whatever the user asks for
     and they should be able to build them up from primitives/building
@@ -244,7 +286,8 @@ something nobody here has is in "Blocked", with what it waits for.
     panes that agents create but more native so they can fully customize
     and control the ux even making it interactive so that there can be
     forms etc on there or buttons that when clicked get sent back to the
-    agent that owns that widget").
+    agent that owns that widget"). In v2026.12.05: `oa pin`, blocks drawn
+    with the kit's controls, a press sent to the pin's owner.
   - [x] **brush as the armada account's shell**: the wizard's step
     (`olo-host-setup`'s checked install, the one Rex's host tuning uses
     now too), undone by Deprovision when set-up was what installed it.
@@ -518,9 +561,11 @@ something nobody here has is in "Blocked", with what it waits for.
     the account (`~/.local/share/olo/desktop`) and offers to fetch one,
     on a computer that is itself Olo. To show the desktop's own Agent
     Screens there instead.
-  - [ ] **The Fleet in rows: a line between a ship and the one it waits
+  - [x] **The Fleet in rows: a line between a ship and the one it waits
     on crosses the names between them.** Seen in a third of the screen's
-    width (three ships a row). To route it round, or leave it out there.
+    width (three ships a row). Left out in rows; and in the top-down chart
+    a caption sits on a halo of the water, so a tie passing behind it is
+    cut there.
   - [ ] **There is no macOS client, and the release's workflow fails on
     every release.** `.github/workflows/agent-armada-release.yml` ran for
     `v2026.12.05` and failed in both jobs, exactly as it had for the two
@@ -567,13 +612,40 @@ something nobody here has is in "Blocked", with what it waits for.
     than the resize before it): told now only when the size changes, and
     the cell size is the one drawn. The cursor keys follow the program's
     mode (vim, less: they were another program's arrows).
-  - [ ] **The daemon for hosts is built for this computer's C library**
+  - [x] **The daemon for hosts is built for this computer's C library**
     (a host with an older glibc can't run it: Ubuntu 22.04, Debian 12; an
     arm64 host gets none from an x86 desktop, a Mac none at all but by
-    download). To be built static (musl, with zig) for x86_64 and
-    aarch64 and carried in the app, as the Token Pool's host program is.
-  - [ ] **The daemon's watch wakes every 600 ms for good**, agents or
-    none ("idle costs nothing").
+    download). Built static now (musl, its C by zig) for x86_64 and arm64
+    and carried in the app (`crates/armadad-carried`), with its terminal
+    library built for musl (`vendor/ghostty-vt/lib/*-linux-musl`); the
+    release publishes both machines' daemon and `oa`. Seen: this
+    computer's build says "GLIBC_2.38 not found" on Debian 12 and Ubuntu
+    22.04, the carried one runs; the arm64 one runs under qemu. A live
+    test sets a Debian 12 host up with it (and, set up again, nothing is
+    offered); another updates a host from this computer's build to it in
+    place, its shell kept.
+  - [x] **The daemon's watch wakes every 600 ms for good**, agents or
+    none ("idle costs nothing"). It sleeps while nothing lives, until a
+    terminal joins (`oa status` says "monitor at rest"); a test that fails
+    without the wake at a terminal's start.
+  - [x] **A host set up was offered steps again when set up a second
+    time** (found by a new check in the live tests): the QUIC wrapper is
+    in the dedicated account's home, which who signed in can't read (now
+    looked for as root too); a host with no system bus for who signed in
+    answered nothing about its service (asked as root too); apt's names
+    for PipeWire's and libdisplay-info's libraries differ by release
+    (`…-0t64`, `libdisplay-info1..3`), and Debian 12 has no libdisplay-info
+    at all (no longer asked for by the look: a screen's own check names
+    it).
+  - [x] **Nothing had removed Armada from a real host**: a live test
+    removes it with an agent at work, and finds nothing left (the
+    daemon, its service, `oa`, brush, the account), nothing offered on a
+    second look, and the host set up again after.
+  - [x] **The carried programs were built again by every check after a
+    build** (`jato clippy`, then a build: each ran the nested cargo build
+    with another C compiler's path, and what one carried was not what the
+    other left on disk): the zig wrappers live with the nested build, and
+    clippy's wrapper is kept out of it.
   - [x] **Set-up is safe to run again, and is how a host is upgraded**
     (Ben: "the host setup needs to be idempotent so i can re-run it without
     breaking anything and also upgrade with it etc"): the engine is (live
@@ -598,32 +670,83 @@ something nobody here has is in "Blocked", with what it waits for.
     random end now (`short_id`); a test adds and shares four in a row.
     `oa board get` and `oa job list` print whole ids (they printed the
     same eight digits for every entry made together).
-  - [ ] **A landing page of its own** (Ben, 2026-12-04: "on the website
+  - [x] **A landing page of its own** (Ben, 2026-12-04: "on the website
     let's also have an olo agent armada specific landing page at
     olo-desktop.com/armada since it is something people can download and
-    use even if they don't use olo themselves").
-  - [ ] Smaller, seen on the way: "ben (offline)" while connected; the
-    status line's "0 live" with a live agent; the wizard's Done page as
-    tall as the page before it; a Key File field with no file panel; made-up
-    model names in Launch Lead's presets; the daemon restarted forever at
-    2 s on a fault that can't mend itself; the switcher (⌘Tab) drawing
+    use even if they don't use olo themselves"). Live at
+    olo-desktop.com/armada since v2026.12.05.
+  - [x] Smaller, seen on the way: the status line's "0 live" with a live
+    agent (it was the count when the app connected: asked again when one
+    starts or ends, and with every snapshot); the wizard's Done page and
+    its host-key page as tall as the page before (the host dialogs follow
+    what they show down as well as up: `fixed`); a Key File field with no
+    file panel (Choose… beside it, in the wizards and Edit Host); the
+    daemon restarted forever at 2 s on a fault that can't mend itself
+    (eight starts in two minutes, then left failed; set-up clears the
+    count, and older units are written again); Manage Hosts' sixth
+    button cut off ("Reconnect"; the dialog is wider, and the three host
+    dialogs are in the layout lint now: `--open hosts|setup|deprovision`);
+    Manage Hosts saying "Connecting…" for good when opened a moment
+    early (it follows the connection now); its rows had no name for
+    agents. "ben (offline)" while connected: not in the app any more (no
+    word "offline" in it; who is signed in is the status line's).
+    "Made-up model names" in Launch Lead's presets: not so, they are the
+    current Claude 5 and GPT-6.2 ids; kept.
+  - [ ] **From the Fleet's review, not this bundle's** (Opus 5.5, 2026-12-05):
+    the kit's file panel calls a private key "Text" (a pencil document)
+    and its `.pub` "Document", and opens with nothing chosen though the
+    field names the file (it could start on it); the host wizard's and
+    Deprovision's hints wrap well short of their field's edge, leaving
+    two words on a line ("stay untouched."); in a vertical third the
+    Status Board's "Nothing has passed yet." and the status line are 4
+    points off each other's left edge.
+  - [ ] **The Fleet: a tree restored starts its stopped agents too**
+    (seen picturing it: `oa tree restore` after a pause started `qa`,
+    which had been stopped, not paused). To check against what restore
+    is for, and keep a stopped agent stopped if so.
+  - [ ] **A paused agent with a summary says "paused" nowhere** (Opus 5.5,
+    the Fleet's sixth review, 2026-12-05): b-api and b-web keep their
+    summaries under a ▲, which also means a decision for you or blocked;
+    only furled sails tell them apart. In the Fleet and the tree list:
+    lead the line with the state where the mark alone is ambiguous
+    ("paused · billing endpoints: 14 of 22 done"). And a drained agent
+    (`Draining { acked: true }`, done) has the busy mark (↻), "in
+    progress" (`main.rs`, `AgentState::Draining { .. } => StatusMark::Busy`).
+  - [ ] **The Fleet: at some heights a rows passage starts under the
+    crane's jib** (Opus 5.5, the seventh review): in one row with the
+    harbour strip, when the well is about 150–165 pt tall (captions on
+    two lines) or 113–125 pt (one line), the person's passage leaves the
+    quay where the jib reaches over the water. Start it a jib-length out
+    there, or under the crate.
+  - [ ] **Agent Armada: a request over QUIC has no deadline of its own**
+    (Opus 5.5, the eleventh review): a local call gives up after 30 s and
+    one over SSH after 35 (`transport.rs`, `call_reply`), but one over
+    QUIC waits as long as the connection's keep-alive holds it open. The
+    window's status asks go one at a time now, so one that never comes
+    back holds every later one until the next connection. Give
+    `call_reply` one deadline for every transport.
+  - [ ] The switcher (⌘Tab) drawing
     the generic icon (not reproduced: a current app_server names the app
     from the same table and loads the same drawing as Deskbar, and the
     drawing renders in all six icon sets at the switcher's 48 and 96 px;
     what is left is an app_server from before the app's entry, which only
     Ben's desktop can say: under the new name, the label under the icon
     reading "Armada" and not "Olo Agent Armada" would be that).
-  - [~] **The demo fixture goes** (out of the app: `demo.rs`, every
+  - [x] **The demo fixture goes** (out of the app: `demo.rs`, every
     `demo_mode` branch, the wizards' demo stages, the dialogs' demo
     branches but the provider sign-in's; still to do: `tools/dev/ui-lint`'s
     Armada entry and the pictures, on a seeded real daemon) (`demo.rs`, every `demo_mode` and
     `conn.is_none()` branch, `--demo-dialog`): pictures, the lint and
     tests run the app against a real daemon seeded through `oa`.
   - [ ] Still to walk on the rig, tab by tab: approvals and questions with
-    each real harness, send/pin/envelopes, fork and adopt, pause/drain/
-    restore, the board, jobs and slots, vault share/revoke/fill, Agent
-    Screens, hot upgrade (`SIGURG`) with live agents, Manage Hosts and
-    Deprovision, two hosts, reconnect after the host or the network goes.
+    each real harness, send/pin/envelopes, fork and adopt, the board, jobs
+    and slots, vault share/revoke/fill, Agent Screens. Walked 2026-12-05
+    on a Debian 12 host set up from the app (key chosen in the file
+    panel, its key trusted, eight steps, Done): a terminal there; a tree
+    paused, acknowledged and restored (each told in words, the agents'
+    screens say so); two hosts in Manage Hosts; the app's connection
+    ended from the host's side, and typing goes on. Live tests: a hot
+    update (`SIGURG`) keeps a shell; Deprovision leaves the host as found.
 
 - **The pair flow's queue (Ben, 2026-11-30: "prioritize getting through
   all bug fixes before any new feature work").** The builder (Codex,
