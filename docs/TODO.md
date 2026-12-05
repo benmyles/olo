@@ -303,6 +303,48 @@ something nobody here has is in "Blocked", with what it waits for.
     `of` for the CLI in three places, and its commands were another
     project's; `tools/release.sh` looked for a binary called `of`, so the
     `oa` CLI was in no release. To do: deploy it with the release.
+  - [x] **Every tiling layout, with the layout lint on the real app.** The
+    lint's "Armada" had opened the app on a demo flag that no longer
+    exists; it now runs the real app on a real daemon of its own, seeded
+    with a made-up tree (`tools/dev/armada-lint`), and a second time
+    opened on the Fleet (`olo-armada --tab board --board fleet`), which
+    no tab leads to. It found 82 errors in the six layouts, all fixed:
+    in a third of the screen's width six tabs' names were cut ("Provi…",
+    "Scre…"): the tabs fold into a pop-up over the page; in a third of
+    its height the Status Board's tables ran under its foot (the foot's
+    controls are in the head's row there, the slots beside the jobs),
+    Providers ran past the tab (its boxes side by side, the programs'
+    list giving way), Agent Screens' alert was cut (fewer words, no
+    heading); a pin's progress bar read as two crowded lines (it is a
+    progress bar to agents now) and its figures were set against their
+    labels; the terminals' text-size keys weren't in the keyboard
+    profile. The Fleet ran out of its well wherever the formation didn't
+    fit (only the quay's end showed in a short tile): it is in line ahead
+    there, the lead at the right, in as many lines as the well is tall
+    for. 77 notes of text "almost level" with the text beside it (a
+    small word beside a name, a tab's count) are level. Both lints: 0
+    errors, at every scale in light and dark and in every layout; every
+    board view walked by hand in every layout too, 0 errors.
+  - [x] **The board's view came back as the List after a reload** (the
+    Fleet was never saved): saved with the window's state.
+  - [x] **`oa job list` printed `lock=None slot=Some("build")
+    exit=Some(0)`**, Rust's own forms: plain values now (jobs, the pool's
+    accounts, a grant's screens).
+  - [x] **The User's Guide and the README still said `of`, and another
+    project's name, in their commands** ("of tree up shiftup-v2",
+    forms the CLI never took: `--tree`, `screen create --name`): every
+    command on the site, in the guide and in the README checked against
+    `oa`'s own help. The same name was the hint in Add Host's label
+    field. The pictures of the app on the home page, in the guide and in
+    the README are of the new look.
+  - [ ] **On an Olo desktop, This Computer's screens are not the
+    desktop's own.** Agent Screens for a host looks for an Olo put under
+    the account (`~/.local/share/olo/desktop`) and offers to fetch one,
+    on a computer that is itself Olo. To show the desktop's own Agent
+    Screens there instead.
+  - [ ] **The Fleet in rows: a line between a ship and the one it waits
+    on crosses the names between them.** Seen in a third of the screen's
+    width (three ships a row). To route it round, or leave it out there.
   - [ ] **The macOS client hasn't been built since Agent Screens and the
     Token Pool's window came into the app.** `olo-screen-pane` is Linux's
     own (`pidfd`, `/proc`, some eighty places) and the app now links it;
