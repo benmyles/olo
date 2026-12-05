@@ -732,13 +732,59 @@ something nobody here has is in "Blocked", with what it waits for.
     window's status asks go one at a time now, so one that never comes
     back holds every later one until the next connection. Give
     `call_reply` one deadline for every transport.
-  - [ ] The switcher (⌘Tab) drawing
-    the generic icon (not reproduced: a current app_server names the app
-    from the same table and loads the same drawing as Deskbar, and the
-    drawing renders in all six icon sets at the switcher's 48 and 96 px;
-    what is left is an app_server from before the app's entry, which only
-    Ben's desktop can say: under the new name, the label under the icon
-    reading "Armada" and not "Olo Agent Armada" would be that).
+  - [x] The switcher (⌘Tab) and Deskbar drawing the generic icon (found
+    2026-12-05: the drawing was gone from Ben's installed icons; after
+    each release's install his session copied the data of the tree it
+    had once been built from, `~/src/olo` on a commit before the rename,
+    over the install, and took away the drawings that tree lacked. It
+    copies only where the program installed is that tree's build now:
+    `upgrade::sync_data_after_install`. The next release puts the
+    drawing back.)
+  - [x] **Ben's three of 2026-12-05, after v2026.12.05.4** (fad90fa85):
+    ssh in an agent's terminal refused root's configuration, shown as
+    nobody's in the sandbox (account-owned copies bound over it); the
+    person's SSH keys forwarded to a host as Rex does, a per-host choice
+    in Edit Host; Armada one of Olo's terminals to the keyboard, with an
+    Edit menu (⌘C, ⌘V, ⌘A by profile).
+  - [ ] **Armada's agents can reach past their sandbox through `/proc`**
+    (found 2026-12-05, reading the sandbox for the ssh fix): the daemon
+    is dumpable and `ptrace_scope` is 0 on the hosts seen, so an agent
+    (the same account) can read the daemon's open files through
+    `/proc/DAEMON/fd` and its memory, which the closed paths (the
+    vault's key, the database) don't cover; and with no `--unshare-pid`
+    agents read each other's `/proc/PID/environ`. Make the daemon
+    undumpable (`PR_SET_DUMPABLE 0`) and give each sandbox its own pid
+    namespace, with a test that tries both from an agent.
+  - [ ] **Armada: `allow_sudo` can't work in the sandbox**: the closed
+    paths are always there, so every agent runs under bwrap, whose user
+    namespace has no root for sudo to become. Say so where the choice is
+    made, or run an agent that may use sudo some other way.
+  - [ ] **Armada's terminal has no Find, Clear Scrollback or Copy Mode**,
+    which Rex's and Terminal's have, with their keys (⌘F, ⌘G, ⌘K, ⌥⌘C).
+  - [ ] **Armada's layout lint, what to look at** (`ui-lint --dev
+    --review --tiles armada`, 2026-12-05; the Board's line past the
+    window's edge in a vertical third, its one error, fixed then): "“23
+    points” and “Sprint 12” beside it are almost level, 1 px apart: line
+    them up" (Pins, every scale and look, zoomed and in the halves and
+    thirds); "an icon sits 44 px high in its 144-px band: centre it"
+    (Vault, a vertical half and third).
+  - [ ] **A view taken out of a window keeps the keyboard** (a
+    reviewer's, 2026-12-05, reading Olo Agent Armada's Edit menu): the
+    kit detaches a view no longer drawn but leaves the focus in it
+    (`tree.rs`'s `destroy`, `window.rs`'s `view_has_focus`), so what is
+    typed goes to a field nobody sees: Armada's Board field after Fleet
+    is chosen, a sheet's field once Return closes it; the text turns up
+    when it's shown again. As BeOS's `RemoveSelf`: the window takes the
+    keyboard back (to its fallback) when the view that has it goes, and
+    `is_focused` says so. Armada's Edit menu counts only the fields it
+    draws meanwhile (`ArmadaApp::edit_field`).
+  - [ ] **The kit's `caution_mark` sits a little low** (a reviewer's,
+    2026-12-05, Olo Agent Armada's Edit Host): "Its centre is 1.25–2 pt
+    below the middle of the capital letters, and its bottom hangs about
+    1–2.5 pt below the baseline … 1.25 pt at 2×, 2 pt at 1.5× and
+    1.75×." As Preferences ▸ Rex has had it; decide once, in the kit:
+    its foot on the baseline, or centred on the capitals, on whole
+    device pixels at every scale.
   - [x] **The demo fixture goes** (out of the app: `demo.rs`, every
     `demo_mode` branch, the wizards' demo stages, the dialogs' demo
     branches but the provider sign-in's; still to do: `tools/dev/ui-lint`'s
