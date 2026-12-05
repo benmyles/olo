@@ -119,7 +119,8 @@ trap 'exit 143' TERM
 trap 'exit 129' HUP
 
 # Single manifest of served files/directories used by both --check and staging.
-SERVED=(index.html index.md llms.txt assets)
+# (`armada`: Olo Agent Armada's own page, olo-desktop.com/armada.)
+SERVED=(index.html index.md llms.txt assets armada)
 
 # Verify all served site sources exist as plain readable files/directories
 # (rejecting symlinks so broken links can never slip past --check), without
@@ -130,7 +131,7 @@ check_sources() {
   for f in "${SERVED[@]}"; do
     p="$site/$f"
     [ ! -L "$p" ] || fail "website source must not be a symlink: $f"
-    if [ "$f" = assets ]; then
+    if [ "$f" = assets ] || [ "$f" = armada ]; then
       [ -d "$p" ] && [ -r "$p" ] && [ -x "$p" ] || fail "website/ has no readable $f directory"
     else
       [ -f "$p" ] && [ -r "$p" ] || fail "website/ has no readable $f file"

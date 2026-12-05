@@ -1,0 +1,161 @@
+//! The account's own Token Pool, as the daemon knows it: Olo's (`olo-pool-host`, which
+//! Armada puts on a host as Olo Rex Client does, or the Token Pool app on an Olo
+//! desktop), asked over its control socket (a line of JSON in, a line out: the pool's
+//! `host::Ask`). The daemon keeps nothing of the pool's: no account, no sign-in, no
+//! figure. What it says of the pool is what the pool said when asked, and what is
+//! changed through it is changed in the pool.
+
+use std::io::{BufRead, BufReader, Write};
+use std::os::unix::net::UnixStream;
+use std::path::PathBuf;
+use std::time::Duration;
+
+use olo_armada_proto::{CliKind, PoolAccountInfo, PoolStatus};
+use serde_json::{Value, json};
+
+/// How long the pool has to answer the daemon.
+const WITHIN: Duration = Duration::from_secs(20);
+/// The most of an answer that is read (a status carries each account's recent requests).
+const MOST: u64 = 32 << 20;
+
+/// Where the pool listens: a host's (`pool-host.sock`), else a desktop's app's
+/// (`pool.sock`), in Olo's state folder of this account.
+fn sockets() -> [PathBuf; 2] {
+    let state = std::env::var_os("XDG_STATE_HOME")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".local/state"))
+        .join("olo");
+    [state.join("pool-host.sock"), state.join("pool.sock")]
+}
+
+/// One thing asked of the pool, and its answer; or why there is none (no pool here, or
+/// its own refusal, in its words).
+pub fn ask(asking: &Value) -> Result<Value, String> {
+    let mut stream = sockets().iter().find_map(|path| UnixStream::connect(path).ok()).ok_or("No Token Pool is running on this host. Install it from Olo Agent Armada’s Providers tab.")?;
+    let _ = stream.set_read_timeout(Some(WITHIN));
+    let _ = stream.set_write_timeout(Some(WITHIN));
+    stream.write_all(format!("{asking}\n").as_bytes()).map_err(|e| format!("The Token Pool couldn’t be asked: {e}"))?;
+    let mut line = String::new();
+    BufReader::new(std::io::Read::take(&stream, MOST)).read_line(&mut line).map_err(|e| format!("The Token Pool didn’t answer: {e}"))?;
+    let answer: Value = serde_json::from_str(line.trim()).map_err(|_| "The Token Pool answered something else than an answer.".to_owned())?;
+    match answer["error"].as_str() {
+        Some(why) => Err(why.to_owned()),
+        None => Ok(answer),
+    }
+}
+
+/// What the pool calls a harness's client, for the two it serves.
+pub fn provider_of(cli: CliKind) -> Option<&'static str> {
+    match cli {
+        CliKind::Claude => Some("claude"),
+        CliKind::Codex => Some("codex"),
+        CliKind::Antigravity | CliKind::Pi | CliKind::Command => None,
+    }
+}
+
+/// How the pool stands: its accounts with what each has left and used, as it says them
+/// now. None where no pool answers.
+pub fn status() -> Option<PoolStatus> {
+    let said = ask(&json!({ "do": "status" })).ok()?;
+    let view = ask(&json!({ "do": "view" })).ok();
+    let port = view.as_ref().and_then(|v| v["proxy_port"].as_u64()).unwrap_or(0);
+    Some(read_status(&said, port, now_secs()))
+}
+
+/// Whether harness `cli`'s requests go through the pool (its client's own switch there,
+/// with the pool on).
+pub fn serves(cli: CliKind) -> bool {
+    let Some(provider) = provider_of(cli) else { return false };
+    let Ok(view) = ask(&json!({ "do": "view" })) else { return false };
+    view["off"] != true && view["clients"].as_array().is_some_and(|clients| clients.iter().any(|c| c[0] == provider && c[1] == true))
+}
+
+fn now_secs() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+}
+
+/// The pool's `status` answer, as Armada's clients and `oa pool status` are told it.
+fn read_status(said: &Value, proxy_port: u64, now: i64) -> PoolStatus {
+    let hour_ago = now - 3600;
+    let accounts: Vec<PoolAccountInfo> = said["accounts"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|a| {
+            // (What it has left is what its fullest window has left; it resets when that one does.)
+            let fullest = a["windows"].as_array().into_iter().flatten().max_by(|x, y| x["used"].as_f64().unwrap_or(0.0).total_cmp(&y["used"].as_f64().unwrap_or(0.0)));
+            let blocked = a["blocked_until"].as_i64().filter(|until| *until > now);
+            let recent = || a["recent"].as_array().into_iter().flatten().filter(|r| r["at"].as_i64().unwrap_or(0) >= hour_ago);
+            let failed: Vec<&Value> = recent().filter(|r| r["outcome"] == "failed").collect();
+            let enabled = a["enabled"] == true;
+            let status = match (a["signed_out"].is_null(), enabled, blocked) {
+                (false, _, _) => "signed out",
+                (_, false, _) => "paused",
+                (_, _, Some(_)) => "limited",
+                _ => "healthy",
+            };
+            PoolAccountInfo {
+                id: a["id"].as_str().unwrap_or_default().to_owned(),
+                provider: a["provider"].as_str().unwrap_or_default().to_owned(),
+                label: a["name"].as_str().unwrap_or_default().to_owned(),
+                email: a["email"].as_str().map(str::to_owned),
+                enabled,
+                priority: 0,
+                status: status.to_owned(),
+                quota_remaining_pct: fullest.and_then(|w| w["used"].as_f64()).map(|used| (100.0 - used).clamp(0.0, 100.0) as f32),
+                reset_at: blocked.or_else(|| fullest.and_then(|w| w["resets_at"].as_i64())).map(|secs| secs * 1000),
+                requests_hour: recent().map(|r| r["usage"]["requests"].as_u64().unwrap_or(1)).sum(),
+                tokens_today: a["today"]["input_tokens"].as_u64().unwrap_or(0) + a["today"]["output_tokens"].as_u64().unwrap_or(0),
+                errors_hour: failed.len() as u64,
+                last_error: failed.last().map(|r| format!("{} answered {}", r["model"].as_str().unwrap_or("a request"), r["status"])),
+            }
+        })
+        .collect();
+    PoolStatus {
+        running: said["off"] != true,
+        listen_addr: if proxy_port > 0 { format!("127.0.0.1:{proxy_port}") } else { String::new() },
+        total_requests_hour: accounts.iter().map(|a| a.requests_hour).sum(),
+        total_tokens_today: accounts.iter().map(|a| a.tokens_today).sum(),
+        accounts,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What the pool says of its accounts is what Armada shows of them: what each has
+    /// left (its fullest window's), when that comes back, what it did in the last hour,
+    /// and how it stands (signed out before paused before limited). Read wrongly, an
+    /// account out of quota reads "healthy · 100%".
+    #[test]
+    fn the_pools_status_is_read_as_it_says_it() {
+        let now = 1_796_400_000;
+        let said = json!({
+            "off": false,
+            "accounts": [
+                { "id": "a1", "name": "Work", "provider": "claude", "enabled": true, "email": "w@example.com", "signed_out": null, "blocked_until": null,
+                  "windows": [{ "used": 12.5, "resets_at": now + 600 }, { "used": 80.0, "resets_at": now + 7200 }],
+                  "today": { "requests": 9, "input_tokens": 1000, "output_tokens": 50 },
+                  "recent": [
+                      { "at": now - 60, "model": "claude-opus-5-5", "outcome": "completed", "status": 200, "usage": { "requests": 1 } },
+                      { "at": now - 120, "model": "claude-opus-5-5", "outcome": "failed", "status": 529, "usage": { "requests": 1 } },
+                      { "at": now - 7200, "model": "claude-opus-5-5", "outcome": "failed", "status": 500, "usage": { "requests": 1 } },
+                  ] },
+                { "id": "a2", "name": "Spare", "provider": "codex", "enabled": true, "signed_out": null, "blocked_until": now + 900, "windows": [{ "used": 100.0, "resets_at": now + 5000 }], "today": {}, "recent": [] },
+                { "id": "a3", "name": "Old", "provider": "claude", "enabled": false, "signed_out": 1_796_000_000, "windows": [], "today": {}, "recent": [] },
+            ],
+        });
+        let status = read_status(&said, 17892, now);
+        assert!(status.running);
+        assert_eq!(status.listen_addr, "127.0.0.1:17892");
+        let [work, spare, old] = &status.accounts[..] else { panic!("{:?}", status.accounts) };
+        assert_eq!((work.status.as_str(), work.quota_remaining_pct, work.reset_at), ("healthy", Some(20.0), Some((now + 7200) * 1000)));
+        assert_eq!((work.requests_hour, work.errors_hour, work.tokens_today), (2, 1, 1050));
+        assert_eq!(work.last_error.as_deref(), Some("claude-opus-5-5 answered 529"));
+        assert_eq!((spare.status.as_str(), spare.quota_remaining_pct, spare.reset_at), ("limited", Some(0.0), Some((now + 900) * 1000)));
+        assert_eq!((old.status.as_str(), old.quota_remaining_pct), ("signed out", None));
+        assert_eq!((status.total_requests_hour, status.total_tokens_today), (2, 1050));
+    }
+}

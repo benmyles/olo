@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<!-- The armada's quay and its crane: the daemon's jobs. -->
+<style>.o{paint-order:stroke;stroke:#1b1b1f;stroke-width:1.2;stroke-linejoin:round}.h{fill:none;stroke:#fff;stroke-linecap:round}</style>
+<defs>
+<radialGradient id="shadow" cx="32" cy="60" r="27" gradientUnits="userSpaceOnUse" gradientTransform="translate(0 52.2) scale(1 .13)"><stop offset="0" stop-opacity="0.26"/><stop offset="1" stop-opacity="0"/></radialGradient>
+<clipPath id="quay"><path d="M4 42.2Q4 41 5.16 40.71L40.84 31.79Q42 31.5 43.07 32.04L56.93 38.96Q58 39.5 58 40.7L58 45.3Q58 46.5 56.84 46.79L21.16 55.71Q20 56 18.93 55.46L5.07 48.54Q4 48 4 46.8Z"/></clipPath>
+<clipPath id="tower"><path d="M12 18.5Q12 17.5 12.97 17.26L18.03 15.99Q19 15.75 19.89 16.2L25.11 18.8Q26 19.25 26 20.25L26 44.25Q26 45.25 25.03 45.49L19.97 46.76Q19 47 18.11 46.55L12.89 43.95Q12 43.5 12 42.5Z"/></clipPath>
+<clipPath id="jib"><path d="M11 15Q11 14 11.97 13.76L46.03 5.24Q47 5 47.89 5.45L51.11 7.05Q52 7.5 52 8.5L52 11.1Q52 12.1 51.03 12.34L16.97 20.86Q16 21.1 15.11 20.65L11.89 19.05Q11 18.6 11 17.6Z"/></clipPath>
+<clipPath id="crate"><path d="M34 28Q34 27 34.97 26.76L44.03 24.49Q45 24.25 45.89 24.7L51.11 27.3Q52 27.75 52 28.75L52 35.75Q52 36.75 51.03 36.99L41.97 39.26Q41 39.5 40.11 39.05L34.89 36.45Q34 36 34 35Z"/></clipPath>
+</defs>
+<ellipse class="from48" cx="32" cy="60" rx="27" ry="3.4" fill="url(#shadow)"/>
+<path class="o" fill="#6f737d" d="M4 42.2Q4 41 5.16 40.71L40.84 31.79Q42 31.5 43.07 32.04L56.93 38.96Q58 39.5 58 40.7L58 45.3Q58 46.5 56.84 46.79L21.16 55.71Q20 56 18.93 55.46L5.07 48.54Q4 48 4 46.8Z"/>
+<g clip-path="url(#quay)">
+<path fill="#6f737d" d="M1 39.5L20 49L20 59L1 59Z"/>
+<path fill="#d5d8df" d="M1 39.5L20 49L61 38.75L61 25.5L1 25.5Z"/>
+<g transform="matrix(1 -.25 0 1 20 49)"><path fill="#a2a6b0" d="M0 0H39V8H0Z"/></g>
+<path class="h from48" stroke-opacity="0.5" stroke-width=".55" d="M20.6 49.1L57.2 39.95M20.3 50V55"/>
+<path class="h from48" stroke-opacity="0.3" stroke-width=".5" d="M5.6 41.9L19.4 48.9"/>
+</g>
+<path class="o" fill="#b98a08" d="M12 18.5Q12 17.5 12.97 17.26L18.03 15.99Q19 15.75 19.89 16.2L25.11 18.8Q26 19.25 26 20.25L26 44.25Q26 45.25 25.03 45.49L19.97 46.76Q19 47 18.11 46.55L12.89 43.95Q12 43.5 12 42.5Z"/>
+<g clip-path="url(#tower)">
+<path fill="#b98a08" d="M9 16L19 21L19 50L9 50Z"/>
+<path fill="#ffe27a" d="M9 16L19 21L29 18.5L29 9.75L9 9.75Z"/>
+<g transform="matrix(1 -.25 0 1 19 21)"><path fill="#ffd23f" d="M0 0H8V27H0Z"/></g>
+<path class="h from48" stroke-opacity="0.5" stroke-width=".55" d="M19.6 21.1L25.2 19.7M19.3 22V46"/>
+<path class="h from48" stroke-opacity="0.3" stroke-width=".5" d="M13.6 18.4L18.4 20.9"/>
+</g>
+<g transform="matrix(1 -.25 0 1 19 21)"><path fill="#12161d" d="M1.4 3H5.6V8.4H1.4Z"/></g>
+<path class="l" fill="none" stroke="#1b1b1f" stroke-width="1.1" d="M43 10.5V26.5"/>
+<path class="o" fill="#95602a" d="M34 28Q34 27 34.97 26.76L44.03 24.49Q45 24.25 45.89 24.7L51.11 27.3Q52 27.75 52 28.75L52 35.75Q52 36.75 51.03 36.99L41.97 39.26Q41 39.5 40.11 39.05L34.89 36.45Q34 36 34 35Z"/>
+<g clip-path="url(#crate)">
+<path fill="#95602a" d="M31 25.5L41 30.5L41 42.5L31 42.5Z"/>
+<path fill="#efc083" d="M31 25.5L41 30.5L55 27L55 18.25L31 18.25Z"/>
+<g transform="matrix(1 -.25 0 1 41 30.5)"><path fill="#d59a54" d="M0 0H12V10H0Z"/></g>
+<path class="h from48" stroke-opacity="0.4" stroke-width=".55" d="M41.6 30.6L51.2 28.2M41.3 31.5V38.5"/>
+<path class="h from48" stroke-opacity="0.24" stroke-width=".5" d="M35.6 27.9L40.4 30.4"/>
+</g>
+<path class="i from32" fill="none" stroke="#1b1b1f" d="M38.4 24.2L43 26.5L49.2 23.4"/>
+<path class="o" fill="#b98a08" d="M11 15Q11 14 11.97 13.76L46.03 5.24Q47 5 47.89 5.45L51.11 7.05Q52 7.5 52 8.5L52 11.1Q52 12.1 51.03 12.34L16.97 20.86Q16 21.1 15.11 20.65L11.89 19.05Q11 18.6 11 17.6Z"/>
+<g clip-path="url(#jib)">
+<path fill="#b98a08" d="M8 12.5L16 16.5L16 24.1L8 24.1Z"/>
+<path fill="#ffe27a" d="M8 12.5L16 16.5L55 6.75L55 -1L8 -1Z"/>
+<g transform="matrix(1 -.25 0 1 16 16.5)"><path fill="#ffd23f" d="M0 0H37V5.6H0Z"/></g>
+<path class="h from48" stroke-opacity="0.5" stroke-width=".55" d="M16.6 16.6L51.2 7.95M16.3 17.5V20.1"/>
+<path class="h from48" stroke-opacity="0.3" stroke-width=".5" d="M12.6 14.9L15.4 16.4"/>
+</g>
+</svg>

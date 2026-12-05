@@ -124,6 +124,8 @@ usage: olo-screen                         open Agent Screens (watch, take contro
                                              mouse-wheel notches (positive: down/right), one at a time
        olo-screen key NAME CHORD…         e.g. Cmd+S, Ctrl+Shift+T, Enter, Esc, Tab, Down
        olo-screen type NAME TEXT          type text (what a US keyboard types)
+       olo-screen type NAME --stdin       type what is on the input (a password: on no command
+                                             line, and nothing of it answered or kept in history)
 
 While the person controls a screen (Agent Screens' Take Control), every
 action on it is refused, doing nothing, until they hand it back: reading
@@ -1771,6 +1773,21 @@ fn run_command(args: &[String]) -> Option<Result<(), String>> {
         })(),
         "type" => (|| {
             let s = screen()?;
+            // (From the input: what must be on no command line, a password. The answer
+            // says how much was typed and nothing of the screen after, whose tree could
+            // say the field's value: it goes in the screen's history.)
+            if has(rest, "--stdin") {
+                use std::io::Read as _;
+                let mut text = String::new();
+                std::io::stdin().read_to_string(&mut text).map_err(|e| format!("type --stdin couldn't read its input: {e}"))?;
+                let text = text.strip_suffix('\n').unwrap_or(&text);
+                if text.is_empty() {
+                    return Err("type --stdin was given nothing to type".into());
+                }
+                s.type_text(text)?;
+                print_json(&json!({ "typed": text.chars().count(), "from": "stdin" }));
+                return Ok(());
+            }
             s.type_text(&rest.get(1..).filter(|t| !t.is_empty()).ok_or("type needs text")?.join(" "))?;
             let after = afterwards(&s, quick, None);
             warn_if_not_text(&after.focus);

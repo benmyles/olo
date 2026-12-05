@@ -46,13 +46,7 @@ pub enum SidebarMode {
     Activity,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-pub enum SchemeChoice {
-    #[default]
-    Auto,
-    Light,
-    Dark,
-}
+pub use olo_rex_term::settings::{PADDING, SchemeChoice, TEXT_SIZE, TEXT_SIZES};
 
 /// Which changes of an agent, in a pane that isn't in front, become a
 /// notification: the desktop's (Preferences ▸ Rex), never kept here.
@@ -152,19 +146,8 @@ pub struct SavedHost {
     pub ssh_agent_socket: Option<String>,
 }
 
-/// The size the terminals' text comes at, in points.
-pub const TEXT_SIZE: f32 = olo_protocol::REX_TEXT_SIZE;
-/// The least and the most Bigger and Smaller take it to: the pane's own
-/// (`olo_protocol::REX_TEXT_SIZES`).
-pub const TEXT_SIZES: (f32, f32) = (olo_protocol::REX_TEXT_SIZES[0], olo_protocol::REX_TEXT_SIZES[olo_protocol::REX_TEXT_SIZES.len() - 1]);
 /// A split pane's header, in points.
 pub const PANE_HEADER: f32 = 22.0;
-/// Around a terminal's text, in points (across, down).
-pub const PADDING: (f32, f32) = (olo_kit_base::metrics::WINDOW_INSET, 6.0);
-/// The least contrast a terminal's text is drawn with against what is
-/// behind it.
-pub const MINIMUM_CONTRAST: f32 = 4.5;
-
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -306,6 +289,24 @@ impl Settings {
             return p.clone();
         }
         if is_local { HostBridgePolicy::local_default() } else { HostBridgePolicy::remote_default() }
+    }
+}
+
+impl olo_rex_term::settings::TermChoices for Settings {
+    fn font_size(&self) -> f32 {
+        self.font_size
+    }
+
+    fn scheme_choice(&self) -> SchemeChoice {
+        self.scheme_choice
+    }
+
+    fn light_theme_id(&self) -> Option<&str> {
+        self.light_theme_id.as_deref()
+    }
+
+    fn dark_theme_id(&self) -> Option<&str> {
+        self.dark_theme_id.as_deref()
     }
 }
 

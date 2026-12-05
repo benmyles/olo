@@ -147,7 +147,13 @@ def apps(home):
         # account, agent settings, repositories, Add Host, Move Account,
         # Remote Access and Diagnostics are its pane's in Preferences:
         # "prefs:rex:…", below.)
-        ("Factory", ["olo-factory"], {"OLO_FACTORY_DEMO": "1"}, False),
+        # (The real app on a real daemon of its own, in the made-up home, seeded with
+        # a made-up tree: "@armada" starts it, tools/dev/armada-lint. The app has no
+        # demo data of its own: what is linted is what a person sees.)
+        ("Armada", ["olo-armada"], {"OLO_ARMADA_STATE_DIR": os.path.join(home, ".armada-lint"), "OLO_ARMADA_SOCK": os.path.join(home, ".armada-lint", "armadad.sock"), "@armada": "1"}, False),
+        # (And opened on the Status Board's fleet, which no tab leads to: the lint steps
+        # through tabs, and the fleet is the one view the app draws itself.)
+        ("Armada's Fleet", ["olo-armada", "--tab", "board", "--board", "fleet"], {"OLO_ARMADA_STATE_DIR": os.path.join(home, ".armada-lint"), "OLO_ARMADA_SOCK": os.path.join(home, ".armada-lint", "armadad.sock"), "@armada": "1"}, False),
         ("Rex", ["olo-rex"], {"OLO_REX_DEMO": "1", "REX_SERVER_SOCKET": os.path.join(home, ".rex-demo.sock"), "OLO_REX_DEMO_HOSTS": "states"}, False),
         ("Terminal", ["olo-terminal"], {}, False),
         ("Tracker", ["olo-tracker", home], {}, False),
@@ -641,6 +647,7 @@ def lint_one(spec, slot, master, screen, scales, show_review, work, all_themes=F
                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     lines = []
     fake = None
+    armada = None
     try:
         # (--owner: the session ends with this run, killed or not.)
         # (At 2×, as most screens are; at the first scale asked for when
@@ -666,6 +673,20 @@ def lint_one(spec, slot, master, screen, scales, show_review, work, all_themes=F
                     time.sleep(0.05)
             except Exception:
                 time.sleep(0.5)
+        if env.get("@armada"):
+            env = {k: v for k, v in env.items() if k != "@armada"}
+            # (Its daemon, seeded, before the app asks for it: ended with the app.)
+            seeded = subprocess.run(
+                [os.path.join(ROOT, "tools/dev/armada-lint"), "seed"],
+                env={**os.environ, "HOME": home, "ARMADA_BIN": os.path.join(TARGET, PROFILE)},
+                capture_output=True,
+                text=True,
+                timeout=120,
+            )
+            try:
+                armada = int(seeded.stdout.strip().splitlines()[-1])
+            except (ValueError, IndexError):
+                print(f"  Armada: its daemon didn't start ({seeded.stderr.strip()[-200:]})")
         sh("run", name, f"HOME={home}", f"PULSE_SERVER=unix:{pulse}", "OLO_NO_FINGERPRINT=1", "OLO_ACTIVITY_HELPER=off", "OLO_DOCTOR_HELPER=off", *[f"{k}={v}" for k, v in env.items()], *argv)
         exe = argv[0]
         pid = None
@@ -792,6 +813,8 @@ def lint_one(spec, slot, master, screen, scales, show_review, work, all_themes=F
             fakesound.terminate()
             if fake:
                 fake.terminate()
+            if armada:
+                subprocess.run([os.path.join(ROOT, "tools/dev/armada-lint"), "end", str(armada)], env={**os.environ, "HOME": home, "ARMADA_BIN": os.path.join(TARGET, PROFILE)}, capture_output=True, timeout=60)
         # (Its session folder too: /tmp is memory.)
         subprocess.run(["rm", "-rf", home, os.path.join(BASE, name)])
 

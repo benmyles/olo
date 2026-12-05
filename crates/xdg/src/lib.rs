@@ -135,7 +135,7 @@ pub fn data_dirs() -> &'static [PathBuf] {
     })
 }
 
-/// Embedded font bytes registered by standalone single-binary builds (e.g. `olo-factory`)
+/// Embedded font bytes registered by standalone single-binary builds (e.g. `olo-armada`)
 /// so Noto Sans & Noto Sans Mono load with zero external files on disk.
 static EMBEDDED_FONTS: std::sync::OnceLock<&'static [&'static [u8]]> = std::sync::OnceLock::new();
 

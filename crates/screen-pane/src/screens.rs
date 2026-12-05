@@ -1332,6 +1332,14 @@ pub fn start(name: &str, opts: &Options) -> Result<Screen, String> {
     if !opts.sound {
         cmd.env("PULSE_SERVER", format!("unix:{}", dir.join("no-sound").display()));
     }
+    // Where this program was given no runtime folder (a service's child, an account
+    // nobody is signed in to: an Agent Armada host's daemon), the session has the one
+    // this program keeps its screens in. Without any, its compositor's socket is where
+    // none of its programs look: every program of every screen on such a host ended
+    // with "no compositor to connect to", on a screen that ran (2026-12-04).
+    if std::env::var_os("XDG_RUNTIME_DIR").is_none_or(|v| v.is_empty()) {
+        cmd.env("XDG_RUNTIME_DIR", runtime_dir());
+    }
     match &a11y {
         Some(a) => cmd.env("OLO_A11Y_BUS", a),
         None => cmd.env_remove("OLO_A11Y_BUS"),

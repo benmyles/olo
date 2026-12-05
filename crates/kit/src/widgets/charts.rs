@@ -208,6 +208,8 @@ pub struct Graph {
     on_hover: Option<TimeFn>,
     /// Its values are counts: whole numbers at every tick (`counts`).
     counts: bool,
+    /// Its x is places, not times (`places`).
+    places: bool,
 }
 
 impl Graph {
@@ -230,6 +232,7 @@ impl Graph {
             on_click: None,
             on_hover: None,
             counts: false,
+            places: false,
         }
     }
 
@@ -297,6 +300,17 @@ impl Graph {
         self
     }
 
+    /// Its x is places in order (the days of a sprint, the runs of a test), not times: a
+    /// sample's `t` is its place, counted from 0, `span` the last place, and a
+    /// [`Self::grid`] of one place. No "now" stands at its right edge, and what the pointer
+    /// is over is read by its place's name ([`Self::x_labels`]), not by how long ago it
+    /// was. (Agent Armada's pins: a burn-down drawn over days said "now" under its last
+    /// day, and "4s ago" over its fourth.)
+    pub fn places(mut self) -> Self {
+        self.places = true;
+        self
+    }
+
     /// Draw X-axis tick labels directly aligned beneath the vertical gridlines
     /// (plus `"now"` at the right edge), using `f(timestamp_secs)` to format times.
     pub fn x_labels(mut self, f: impl Fn(f64) -> String + 'static) -> Self {
@@ -320,7 +334,7 @@ impl Graph {
 
 impl IntoElement for Graph {
     fn into_element(self) -> Element {
-        let Graph { id, series, now, clock, span, max, unit, grid_seconds, smooth, well, y_labels, x_labels, on_click, on_hover, counts } = self;
+        let Graph { id, series, now, clock, span, max, unit, grid_seconds, smooth, well, y_labels, x_labels, on_click, on_hover, counts, places } = self;
         let clickable = on_click.is_some();
         let mut element = canvas(move |g, b| {
             let p = theme::palette();
@@ -512,7 +526,12 @@ impl IntoElement for Graph {
                     let t = time_at(pos.x);
                     style::vline(g, pos.x, plot.top(), plot.bottom(), style::c(olo_theme::mix(p.document_text, p.document_background, 0.5)));
                     let lines: Vec<(Hsla, String)> = series.iter().map(|line| (line.color, format!("{}: {}", line.name, line.at(t).map(|v| say(line, v)).unwrap_or_else(|| "–".into())))).collect();
-                    readout(g, plot, pos, &lines, ago(now - t));
+                    // (Over places: the nearest one's name.)
+                    let when = match &x_labels {
+                        Some(name) if places => name(t.round()),
+                        _ => ago(now - t),
+                    };
+                    readout(g, plot, pos, &lines, when);
                 }
             });
             // Aligned X-axis clock band INSIDE the sunken well so the chart is one framed object!
@@ -526,10 +545,14 @@ impl IntoElement for Graph {
                 }
                 crate::review::own_grid(g, x_strip);
                 let cy = plot_bottom + px(x_strip_h * 0.5);
-                let now_w = f32::from(style::text_width("now", label_size, label_font.clone()));
                 let right_edge = plot.right() - px(4.0);
-                style::label(g, right_edge, cy, style::Align::Right, "now", label_size, label_font.clone(), axis_ink);
-                let right_limit = f32::from(right_edge) - now_w - 8.0;
+                let right_limit = if places {
+                    f32::from(plot.right()) - 2.0
+                } else {
+                    let now_w = f32::from(style::text_width("now", label_size, label_font.clone()));
+                    style::label(g, right_edge, cy, style::Align::Right, "now", label_size, label_font.clone(), axis_ink);
+                    f32::from(right_edge) - now_w - 8.0
+                };
                 let left_limit = f32::from(plot.left()) + 5.0;
                 let sample_w = grid_times.first().map(|&(t_val, _)| f32::from(style::text_width(fmt_x(t_val), label_size, label_font.clone()))).unwrap_or(28.0).max(28.0);
                 let dx = ((grid_seconds / span) as f32 * width).max(1.0);

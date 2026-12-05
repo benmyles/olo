@@ -1,0 +1,375 @@
+//! A host's Agent Screens, reached over Armada's own connection to it.
+//!
+//! An Armada host's screens are Olo's real Agent Screens, as a Rex host's are (HACKING,
+//! "Agent Screens of a host's own"): Olo's release under the account
+//! (`~/.local/share/olo/desktop`), whose `olo-screen` runs each screen as a headless
+//! session drawn in software, and Olo's helper for hosts (`olo-rex-link`), which puts
+//! that release there (`screen install`), tells of the screens as they change (`screen
+//! follow`) and shows one live (`screen stream NAME`: changed tiles out, input and
+//! control in). The helper is the one build every app carries (`olo-rex-link-carried`),
+//! put under the account by this module over the host's shell ([`HostShell`]).
+//!
+//! What the app shows a screen with is the shared pane (`olo_screen_pane::ScreenPane`:
+//! Live, History, Stats), which asks a [`StreamOpener`] for its streams. Armada's is here:
+//! a command of the helper's run on the host, its output and input the stream (on this
+//! computer a child's pipes; on a far host an SSH channel, carried to the pane's reader and
+//! writer over a pair of sockets).
+//!
+//! (The daemon painted a picture and called it a screen until 2026-12-04: no compositor
+//! was ever started.)
+
+use std::{
+    os::unix::net::UnixStream,
+    process::{Command, Stdio},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::Duration,
+};
+
+use olo_pool_ui::remote::Reach as _;
+use olo_rex_link::screen_wire::FollowEvent;
+use olo_screen_pane::{CommandOutput, LiveStream, StreamOpener};
+
+use crate::transport::{HostShell, sh_escape, shell_runtime};
+
+/// The helper's file on the host, as a shell there names it.
+pub fn helper_file() -> String {
+    olo_rex_client::helper::file(olo_rex_link_carried::ID)
+}
+
+/// The helper is on the host: there already, or put there now (its build for the host's
+/// kind of machine, under the account, as the account). `Err`: why there is none, in
+/// words for the person.
+pub fn put_helper(shell: &HostShell) -> Result<(), String> {
+    let rt = shell_runtime();
+    let file = helper_file();
+    let (_, said) = rt.block_on(shell.command(&format!("uname -sm; test -x {file} && echo olo-helper-there"), None))?;
+    if said.lines().any(|l| l.trim() == "olo-helper-there") {
+        return Ok(());
+    }
+    let uname = said.lines().next().unwrap_or("").trim().to_owned();
+    let Some(build) = olo_rex_client::helper::build_for(&uname, &olo_rex_link_carried::BUILDS).filter(|b| !b.bytes.is_empty()) else {
+        return Err(if uname.is_empty() {
+            "The host didn’t say what kind of computer it is.".to_owned()
+        } else {
+            format!("This build of Olo Agent Armada carries no helper for a host of this kind ({uname}).")
+        });
+    };
+    let dir = format!("\"$HOME\"/{}", olo_rex_client::helper::DIR);
+    let put = format!("set -e; mkdir -p {dir}; t={dir}/.put-$$; trap 'rm -f \"$t\"' EXIT; cat > \"$t\"; chmod 0755 \"$t\"; mv -f \"$t\" {file}; test -x {file} && echo olo-helper-there");
+    let (ok, said) = rt.block_on(shell.command(&put, Some(build.bytes)))?;
+    if ok && said.lines().any(|l| l.trim() == "olo-helper-there") { Ok(()) } else { Err(format!("Olo’s helper couldn’t be put on the host: {}", said.trim())) }
+}
+
+/// A command of the helper's `screen`, as the host's shell runs it.
+fn screen_command(args: &[&str]) -> String {
+    let mut command = format!("exec {} screen", helper_file());
+    for arg in args {
+        command.push_str(&format!(" '{}'", sh_escape(arg)));
+    }
+    command
+}
+
+/// What ends a host's telling of its screens ([`follow`]) from outside: let go of, or told
+/// to stop, the telling ends at once (its program on the host with it), whatever it waits on.
+#[derive(Default)]
+pub struct Following {
+    stopped: AtomicBool,
+    wake: tokio::sync::Notify,
+    /// The program on this computer that tells, while it runs.
+    child: std::sync::Mutex<Option<std::process::Child>>,
+}
+
+impl Following {
+    pub fn stop(&self) {
+        self.stopped.store(true, Ordering::Release);
+        self.wake.notify_one();
+        if let Some(child) = self.child.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+            let _ = child.kill();
+        }
+    }
+}
+
+/// What the host tells of its screens (`screen follow`), each event passed to `told` as
+/// it comes, until the host stops telling, `told` answers false or `following` is stopped.
+/// Blocks: for a thread of its own. Whether it ever began.
+///
+/// (The helper tells for as long as its input is open, and ends the moment it closes:
+/// that is how it knows whoever listened has gone. So its input is kept open here, and
+/// closed with the telling. The first cut closed it at once, as a command that reads
+/// nothing is run, and the host "stopped telling of its screens" after its first line.)
+pub fn follow(shell: &HostShell, following: &Following, mut told: impl FnMut(FollowEvent) -> bool + Send) -> bool {
+    let command = screen_command(&["follow"]);
+    let mut pending: Vec<u8> = Vec::new();
+    let mut began = false;
+    // What came, a line an event; false when no more is wanted.
+    let mut take = |bytes: &[u8]| -> bool {
+        pending.extend_from_slice(bytes);
+        while let Some(end) = pending.iter().position(|b| *b == b'\n') {
+            let line: Vec<u8> = pending.drain(..=end).collect();
+            if let Ok(event) = serde_json::from_slice::<FollowEvent>(&line) {
+                began = true;
+                if !told(event) {
+                    return false;
+                }
+            }
+        }
+        // (A line longer than any the helper writes isn't one of its own.)
+        pending.len() <= olo_rex_link::screen_wire::MAX_JSON_LINE
+    };
+    match shell {
+        HostShell::Local => {
+            use std::io::Read as _;
+            let Ok(mut child) = Command::new("sh").arg("-c").arg(&command).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn() else { return false };
+            let input = child.stdin.take();
+            let out = child.stdout.take();
+            *following.child.lock().unwrap_or_else(|e| e.into_inner()) = Some(child);
+            if let Some(mut out) = out {
+                let mut buf = vec![0u8; 64 << 10];
+                // (Stopped: its program is killed, and this read ends.)
+                while !following.stopped.load(Ordering::Acquire) {
+                    match out.read(&mut buf) {
+                        Ok(0) | Err(_) => break,
+                        Ok(n) => {
+                            if !take(&buf[..n]) {
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+            // (Its input closed: it ends by itself; and it is waited for.)
+            drop(input);
+            if let Some(mut child) = following.child.lock().unwrap_or_else(|e| e.into_inner()).take() {
+                let _ = child.kill();
+                let _ = child.wait();
+            }
+        }
+        HostShell::Ssh(ssh) => {
+            shell_runtime().block_on(async {
+                let Ok(mut channel) = ssh.channel_open_session().await else { return };
+                if channel.exec(true, command).await.is_err() {
+                    return;
+                }
+                while !following.stopped.load(Ordering::Acquire) {
+                    tokio::select! {
+                        msg = channel.wait() => match msg {
+                            Some(russh::ChannelMsg::Data { data }) => {
+                                if !take(&data) {
+                                    break;
+                                }
+                            }
+                            Some(russh::ChannelMsg::Eof | russh::ChannelMsg::Close) | None => break,
+                            Some(_) => {}
+                        },
+                        () = following.wake.notified() => break,
+                    }
+                }
+                let _ = channel.eof().await;
+                let _ = channel.close().await;
+            });
+        }
+    }
+    began
+}
+
+/// A long command of the helper's (`screen install`), each line it says passed to `said`;
+/// how it ended. Blocks.
+pub fn run_saying(shell: &HostShell, args: &[&str], mut said: impl FnMut(&str) + Send, stop: &AtomicBool) -> Result<(), String> {
+    let mut pending = String::new();
+    let mut last = String::new();
+    let command = format!("{} 2>&1; echo \"olo-ended:$?\"", screen_command(args).trim_start_matches("exec "));
+    let mut status: Option<i32> = None;
+    shell_runtime().block_on(shell.follow(&command, &mut |bytes: &[u8]| {
+        pending.push_str(&String::from_utf8_lossy(bytes));
+        while let Some(end) = pending.find('\n') {
+            let line: String = pending.drain(..=end).collect();
+            let line = line.trim();
+            if let Some(code) = line.strip_prefix("olo-ended:") {
+                status = code.parse().ok();
+            } else if !line.is_empty() {
+                last = line.to_owned();
+                said(line);
+            }
+        }
+        !stop.load(Ordering::Acquire)
+    }));
+    match status {
+        Some(0) => Ok(()),
+        _ if stop.load(Ordering::Acquire) => Err("Stopped.".into()),
+        // (3: Olo is put, and the host lacks something it needs: said by its status.)
+        Some(3) => Ok(()),
+        Some(_) => Err(if last.is_empty() { "The host’s helper failed.".to_owned() } else { last }),
+        None => Err("The connection to the host ended first.".into()),
+    }
+}
+
+/// Armada's opener of a host's screen streams: each a command of the helper's run there.
+pub struct ArmadaScreens {
+    shell: HostShell,
+}
+
+impl ArmadaScreens {
+    pub fn new(shell: HostShell) -> ArmadaScreens {
+        ArmadaScreens { shell }
+    }
+
+    fn stream(&self, args: &[&str], cancelled: &AtomicBool) -> Result<LiveStream, String> {
+        if cancelled.load(Ordering::Acquire) {
+            return Err("cancelled".into());
+        }
+        let command = screen_command(args);
+        match &self.shell {
+            HostShell::Local => {
+                let mut child = Command::new("sh").arg("-c").arg(&command).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|e| format!("sh: {e}"))?;
+                let writer = child.stdin.take().ok_or("the helper has no input")?;
+                let reader = child.stdout.take().ok_or("the helper has no output")?;
+                let child = Arc::new(std::sync::Mutex::new(child));
+                let reaped = child.clone();
+                // (Ended when the pane lets go of it; and waited for, so none is left a zombie.)
+                std::thread::Builder::new()
+                    .name("armada-screen-stream".into())
+                    .spawn(move || {
+                        loop {
+                            match reaped.lock().unwrap_or_else(|e| e.into_inner()).try_wait() {
+                                Ok(None) => {}
+                                _ => break,
+                            }
+                            std::thread::sleep(Duration::from_millis(500));
+                        }
+                    })
+                    .map_err(|e| e.to_string())?;
+                Ok(LiveStream::with_cancel(reader, writer, move || {
+                    let _ = child.lock().unwrap_or_else(|e| e.into_inner()).kill();
+                }))
+            }
+            HostShell::Ssh(ssh) => {
+                use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+                let rt = shell_runtime();
+                let ssh = ssh.clone();
+                // The channel is opened before this answers: a host that can't run the
+                // command is an error here, not a stream that ends at once.
+                let mut channel = rt.block_on(async {
+                    let channel = ssh.channel_open_session().await.map_err(|e| format!("SSH open channel: {e}"))?;
+                    channel.exec(true, command).await.map_err(|e| format!("SSH exec: {e}"))?;
+                    Ok::<_, String>(channel)
+                })?;
+                let (ours, theirs) = UnixStream::pair().map_err(|e| e.to_string())?;
+                theirs.set_nonblocking(true).map_err(|e| e.to_string())?;
+                rt.spawn(async move {
+                    let Ok(theirs) = tokio::net::UnixStream::from_std(theirs) else { return };
+                    let (mut from_pane, mut to_pane) = theirs.into_split();
+                    let mut typed = vec![0u8; 64 << 10];
+                    let mut pane_open = true;
+                    loop {
+                        tokio::select! {
+                            said = channel.wait() => match said {
+                                Some(russh::ChannelMsg::Data { data }) => {
+                                    if to_pane.write_all(&data).await.is_err() {
+                                        break;
+                                    }
+                                }
+                                Some(russh::ChannelMsg::Eof | russh::ChannelMsg::Close) | None => break,
+                                Some(_) => {}
+                            },
+                            read = from_pane.read(&mut typed), if pane_open => match read {
+                                // (The pane closed its writing end, or the whole stream.)
+                                Ok(0) | Err(_) => {
+                                    pane_open = false;
+                                    let _ = channel.eof().await;
+                                }
+                                Ok(n) => {
+                                    if channel.data(&typed[..n]).await.is_err() {
+                                        break;
+                                    }
+                                }
+                            },
+                        }
+                    }
+                    let _ = channel.close().await;
+                    let _ = to_pane.shutdown().await;
+                });
+                let reader = ours.try_clone().map_err(|e| e.to_string())?;
+                let writer = HalfClose(ours.try_clone().map_err(|e| e.to_string())?);
+                Ok(LiveStream::with_cancel(reader, writer, move || {
+                    let _ = ours.shutdown(std::net::Shutdown::Both);
+                }))
+            }
+        }
+    }
+}
+
+/// The pane's writing end of a stream to a far host: dropped, the host reads its end
+/// (an export told to stop by its input closing), while the pane can still read.
+struct HalfClose(UnixStream);
+
+impl std::io::Write for HalfClose {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.0.write(buf)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.0.flush()
+    }
+}
+
+impl Drop for HalfClose {
+    fn drop(&mut self) {
+        let _ = self.0.shutdown(std::net::Shutdown::Write);
+    }
+}
+
+impl StreamOpener for ArmadaScreens {
+    fn open_live(&self, name: &str, cancelled: Arc<AtomicBool>) -> Result<LiveStream, String> {
+        self.stream(&["stream", name], &cancelled)
+    }
+
+    fn open_history(&self, name: &str, cancelled: Arc<AtomicBool>) -> Result<LiveStream, String> {
+        self.stream(&["history-stream", name], &cancelled)
+    }
+
+    fn open_export(&self, name: &str, args: &[String], cancelled: Arc<AtomicBool>) -> Result<LiveStream, String> {
+        let mut all = vec!["export", name];
+        all.extend(args.iter().map(String::as_str));
+        self.stream(&all, &cancelled)
+    }
+
+    fn run_command(&self, args: &[String], cancelled: Arc<AtomicBool>) -> Result<CommandOutput, String> {
+        if cancelled.load(Ordering::Acquire) {
+            return Err("cancelled".into());
+        }
+        let args: Vec<&str> = args.iter().map(String::as_str).collect();
+        let command = screen_command(&args);
+        match &self.shell {
+            HostShell::Local => {
+                let out = Command::new("sh").arg("-c").arg(&command).stdin(Stdio::null()).output().map_err(|e| format!("sh: {e}"))?;
+                Ok(CommandOutput { status: out.status.code().unwrap_or(1), stdout: String::from_utf8_lossy(&out.stdout).into_owned(), stderr: String::from_utf8_lossy(&out.stderr).into_owned() })
+            }
+            HostShell::Ssh(ssh) => {
+                let out = shell_runtime().block_on(crate::transport::ssh_exec(ssh, &command, None, Duration::from_secs(120), |_| {}))?;
+                Ok(CommandOutput { status: out.exit_code as i32, stdout: out.stdout, stderr: out.stderr })
+            }
+        }
+    }
+}
+
+/// What the helper on the host can do (`screen --protocol`): its wire's version, its
+/// commands and its capabilities by name.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct HelperSays {
+    pub proto: u32,
+    pub commands: Vec<String>,
+    pub capabilities: Vec<String>,
+}
+
+pub fn protocol(opener: &ArmadaScreens) -> Result<HelperSays, String> {
+    let out = opener.run_command(&["--protocol".to_owned()], Arc::new(AtomicBool::new(false)))?;
+    if !out.success() {
+        return Err(out.stderr.trim().to_owned());
+    }
+    let said: serde_json::Value = serde_json::from_str(out.stdout.trim()).map_err(|e| format!("the helper’s answer isn’t JSON: {e}"))?;
+    let names = |key: &str| said.get(key).and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_owned)).collect()).unwrap_or_default();
+    Ok(HelperSays { proto: said.get("proto").and_then(|p| p.as_u64()).unwrap_or(0) as u32, commands: names("commands"), capabilities: names("capabilities") })
+}

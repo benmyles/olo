@@ -1001,7 +1001,14 @@ impl PaneState {
                 Some(loc) => format!("Running {loc}"),
                 None => "Running".to_owned(),
             });
-            if let Some(t) = replay_started_ms.or(info.started_ms)
+            // (The later of the two: a screen stopped and started again has a start its
+            // history, read before then, doesn't hold yet. A host's screen said "up 6
+            // min" a minute after it was started again: Agent Armada, 2026-12-04.)
+            let started = match (replay_started_ms, info.started_ms) {
+                (Some(read), Some(said)) => Some(read.max(said)),
+                (read, said) => read.or(said),
+            };
+            if let Some(t) = started
                 && now_ms >= t
             {
                 parts.push(olo_kit::ago::age(Duration::from_millis(now_ms - t), |a| format!("up {}", stats::span(a.as_millis() as u64))));
@@ -1127,7 +1134,8 @@ impl PaneState {
             {
                 return (format!("You have control — {msg}"), true);
             }
-            return ("You have control: your pointer and keys go to this screen.".to_owned(), true);
+            // (Short enough for the pane at its usual width: "…go to this scre…".)
+            return ("You have control of this screen’s pointer and keys.".to_owned(), true);
         }
         if self.control_pending {
             return ("Taking control…".to_owned(), false);
@@ -4021,6 +4029,9 @@ mod tests {
 
         let remote_sub = pane.header_subtitle(3, None, None, 10_000);
         assert_eq!(remote_sub, "Running on build-box · up 9 s · 3 actions · 1280 × 800");
+        // A screen started again since its history was read (its history's start an older
+        // one: 400 ms, the host's 1 s) is up since the later start, not the earlier.
+        assert_eq!(pane.header_subtitle(3, None, Some(400), 10_000), "Running on build-box · up 9 s · 3 actions · 1280 × 800");
 
         // Remote screen with known action count (lazy history unopened) leaves footer quiet
         // instead of showing "Watching." or contradicting "3 actions" with "No actions yet".

@@ -9,7 +9,7 @@
 
 <p align="center"><a href="#install">Install</a>&nbsp;· <a href="#contents">Contents</a>&nbsp;· <a href="https://olo-desktop.com/assets/manual.html">User’s Guide</a>&nbsp;· <a href="docs/HACKING.md">Hacking</a></p>
 
-Olo is written in Rust, from the Wayland window server up through more than two dozen native apps on one shared kit. It keeps what still makes a desktop feel clear the moment your hand reaches the mouse (yellow window tabs, Deskbar, Tracker’s folders and menu bars in the windows themselves) and gives coding agents, the remote machines they run on and the subscriptions they spend rooms of their own in **Olo Agent Factory**, **Agent Screens** and **Token Pool**. Its apps draw no frame when nothing on screen changed, and upgrades normally happen in place while your windows stay open.
+Olo is written in Rust, from the Wayland window server up through more than two dozen native apps on one shared kit. It keeps what still makes a desktop feel clear the moment your hand reaches the mouse (yellow window tabs, Deskbar, Tracker’s folders and menu bars in the windows themselves) and gives coding agents, the remote machines they run on and the subscriptions they spend rooms of their own in **Olo Agent Armada**, **Agent Screens** and **Token Pool**. Its apps draw no frame when nothing on screen changed, and upgrades normally happen in place while your windows stay open.
 
 The whole manual is the [User’s Guide to Olo](https://olo-desktop.com/assets/manual.html) on [olo&#8209;desktop.com](https://olo-desktop.com), also here as Markdown for agents ([website/assets/manual.md](website/assets/manual.md)).
 
@@ -55,13 +55,13 @@ In the terminal, the Installer has these options:
 
 With no login screen installed at all, Olo’s own is chosen for you.
 
-### Download Olo Agent Factory (Standalone — Linux AppImage & macOS)
+### Download Olo Agent Armada (Standalone — Linux AppImage & macOS)
 
-You don’t need Olo Desktop to run **Olo Agent Factory**. Download the standalone Linux Wayland AppImage or macOS Apple Silicon binary with bundled fonts, icons, `libghostty-vt`, and native `op` CLI integration (Olo Passwords or 1Password):
+You don’t need Olo Desktop to run **Olo Agent Armada**. Download the standalone Linux Wayland AppImage or macOS Apple Silicon binary with bundled fonts, icons, `libghostty-vt`, and native `op` CLI integration (Olo Passwords or 1Password):
 
-- [**Download for Linux Wayland (x86_64 AppImage)**](https://github.com/benmyles/olo/releases/latest/download/Olo-Agent-Factory-x86_64.AppImage) (`Olo-Agent-Factory-x86_64.AppImage`)
-- [**Download for macOS (Apple Silicon / ARM64)**](https://github.com/benmyles/olo/releases/latest/download/olo-factory-macos-arm64) (`olo-factory-macos-arm64`)
-- [**Download Host Daemon & `of` CLI (Linux x86_64)**](https://github.com/benmyles/olo/releases/latest/download/olo-factoryd-linux-x86_64) ([`of-linux-x86_64`](https://github.com/benmyles/olo/releases/latest/download/of-linux-x86_64))
+- [**Download for Linux Wayland (x86_64 AppImage)**](https://github.com/benmyles/olo/releases/latest/download/Olo-Agent-Armada-x86_64.AppImage) (`Olo-Agent-Armada-x86_64.AppImage`)
+- [**Download for macOS (Apple Silicon / ARM64)**](https://github.com/benmyles/olo/releases/latest/download/olo-armada-macos-arm64) (`olo-armada-macos-arm64`)
+- [**Download Host Daemon & `oa` CLI (Linux x86_64)**](https://github.com/benmyles/olo/releases/latest/download/olo-armadad-linux-x86_64) ([`oa-linux-x86_64`](https://github.com/benmyles/olo/releases/latest/download/oa-linux-x86_64))
 
 ### Beta Software and Going Back
 
@@ -74,7 +74,7 @@ To go back, log out and choose **GNOME** at the login screen (on Workstation, or
 - [Install](#install)
 - [Chapter 1. First Steps on Your Olo Desktop](#chapter-1-first-steps-on-your-olo-desktop): Deskbar, the yellow tab, the command palette and seven tiling&nbsp;layouts
 - [Chapter 2. Files, Folders and Finding Things](#chapter-2-files-folders-and-finding-things): Tracker, previews, disks and&nbsp;backups
-- [Chapter 3. Terminals, Remote Machines and Coding Agents](#chapter-3-terminals-remote-machines-and-coding-agents): Terminal, Olo Agent Factory, persistent agent trees, Agent Screens and Token&nbsp;Pool
+- [Chapter 3. Terminals, Remote Machines and Coding Agents](#chapter-3-terminals-remote-machines-and-coding-agents): Terminal, Olo Agent Armada, persistent agent trees, Agent Screens and Token&nbsp;Pool
 - [Chapter 4. Everyday Tools and Your Phone](#chapter-4-everyday-tools-and-your-phone): writing, mail, planning, passwords, your phone and the&nbsp;toolbox
 - [Chapter 5. Making Olo Yours](#chapter-5-making-olo-yours): looks, night light, displays and keeping Olo&nbsp;healthy
 - [Measured](#measured)&nbsp;· [Your Hardware](#your-hardware)&nbsp;· [Building from Source and Hacking](#building-from-source-and-hacking)&nbsp;· [Wallpapers](#wallpapers)&nbsp;· [The Brand](#the-brand)&nbsp;· [Licence](#licence)
@@ -230,18 +230,18 @@ To keep what matters safe, set up **DiskBackup**: automatic backups, hourly unle
 
 ## Chapter 3. Terminals, Remote Machines and Coding Agents
 
-In Olo, **Claude Code**, **Codex**, **Antigravity** (`agy`) and **Pi** are not guests squeezed into a plain terminal window: they belong to the desktop. Each agent’s state (working, waiting for approval, retrying capacity, idle or done) shows on its tab, in **Olo Agent Factory**’s live agent tree, in Deskbar and in notifications that take you straight to the agent that needs you, whether it runs on your computer or on a remote&nbsp;server.
+In Olo, **Claude Code**, **Codex**, **Antigravity** (`agy`) and **Pi** are not guests squeezed into a plain terminal window: they belong to the desktop. Each agent’s state (working, waiting for approval, retrying capacity, idle or done) shows on its tab, in **Olo Agent Armada**’s live agent tree, in Deskbar and in notifications that take you straight to the agent that needs you, whether it runs on your computer or on a remote&nbsp;server.
 
 **In This Chapter**
 
 - [Terminal](#terminal)
-- [Olo Agent Factory: Persistent Multi-Agent Fleets](#olo-agent-factory-persistent-multi-agent-fleets)
+- [Olo Agent Armada: Persistent Multi-Agent Fleets](#olo-agent-armada-persistent-multi-agent-fleets)
 - [Agent Screens: Two Readers, One Desktop](#agent-screens-two-readers-one-desktop)
 - [Token Pool](#token-pool)
 - [Integrations and Desktop AI](#integrations-and-desktop-ai)
 
 > **Tip: Jump to a waiting agent**\
-> When several agents are working across a fleet in Olo Agent Factory, agents needing approval or human decisions float clearly with amber status markers and tab counters so you never miss a blocked&nbsp;lane.
+> When several agents are working across a fleet in Olo Agent Armada, agents needing approval or human decisions float clearly with amber status markers and tab counters so you never miss a blocked&nbsp;lane.
 
 ### Terminal
 
@@ -262,36 +262,40 @@ In **Preferences&nbsp;▸ Terminal**, two settings, both off at first, are for C
 
 A coding agent’s tab has two helpers in its menu. **Keep It Going** nudges an agent that has sat quiet at its prompt for two minutes (once an hour at most, in your words or the tab’s own, and never into a chooser). **Auto Approve** counts down thirty seconds, with **Stop** beside it, before it answers a permission or folder-trust question; it never approves a plan, and only you turn it on: if an agent asks for it, Olo asks you first, in an alert whose <kbd>Return</kbd> is&nbsp;**Cancel**.
 
-### Olo Agent Factory: Persistent Multi-Agent Fleets
+### Olo Agent Armada: Persistent Multi-Agent Fleets
 
-**Olo Agent Factory** (`olo-factory`, `olo-factoryd`, and the `of` CLI) is Olo’s unified multi-user control plane and cross-platform desktop client for running persistent agent trees locally or on remote Linux hosts — with full first-class support for **Claude Code (`claude`)**, **Codex (`codex`)**, **Antigravity (`agy`)**, and **Pi (`pi`)**, plus plain supervised commands.
+**Olo Agent Armada** (`olo-armada`, `olo-armadad`, and the `oa` CLI) is Olo’s unified multi-user control plane and cross-platform desktop client for running persistent agent trees locally or on remote Linux hosts — with full first-class support for **Claude Code (`claude`)**, **Codex (`codex`)**, **Antigravity (`agy`)**, and **Pi (`pi`)**, plus plain supervised commands.
 
 - **Persistent agent trees & verified resume:** Trees, kind templates, worktree lanes, session lineage, and pinned inboxes live in an owner-only SQLite WAL database on the host. Resumes back up harness state first, hold the first prompt until the live harness session ID matches, and verify post-prompt step growth — never silently opening an empty session.
-- **Fork-safe by design:** Running `/fork` (or `of agent fork`) opens a clearly badged **`FORK · READ-ONLY`** pane whose tree-mutating commands are blocked by `olo-factoryd` until you explicitly click **Adopt Tree** (`of tree adopt --from-fork`). Peer messages route strictly to the durable tree owner, even when a harness moves the original session headless.
-- **Structured approvals, durable `of watch` & daemon-owned jobs:** Standing approval and question boxes surface with structured commands and explicit mode-change guards (`--allow-mode-change`), transient capacity errors (`503`) stay strictly separate from account quota exhaustion, and daemon-owned jobs with named exclusive locks and counted resource slots (`of slot set build 4`) survive `/fork` and compaction.
-- **Dedicated host isolation & multi-user `op://` auth:** Provision a dedicated `olo-agent-factory` user (`sudo of setup-host --user olo-agent-factory`) — where spawned agents still drop privileges via `PR_SET_NO_NEW_PRIVS=1` unless `allow_sudo = true` — or adopt an existing host user’s fleet in place (`--adopt-user`). Connect from Olo Desktop, **Linux Wayland x86_64 (AppImage)**, or **macOS ARM64** by pasting an `op://VAULT/ITEM` SSH key reference (resolved in memory via `op` — Olo Passwords or 1Password) over post-quantum **CNSA 2.0 QUIC** (ML-DSA-87 pinned), with shared live trees, per-user saved view profiles, and presence.
-- **Scoped Lead & Subagent Passwords Vaults + Automatic Agent Screen Flow:** Import credentials from local Olo Passwords or 1Password (`op`) into an encrypted Lead Vault (`XChaCha20-Poly1305`), grant time-bounded, field-scoped, revocable shares to subagents, and watch them flow automatically into each subagent’s headless Agent Screens via a zero-leak `<screen>/bin/op` shim and one-click `Fill Vault…` / `Paste Secret…`.
-- **Unified Providers Tab, Auto-Resume & Remote Agent Screens on every platform:** Toggle Token Pool per harness (`Claude Code`, `Codex`, `Pi`), switch direct host accounts (`Antigravity` direct-only), and let `olo-factoryd` safely roll idle agents over with verified conversation resume — plus view and drive remote headless Agent Screens from Olo Desktop, Linux Wayland AppImage, and macOS ARM64.
+- **Fork-safe by design:** Running `/fork` (or `oa agent fork`) opens a clearly badged **`FORK · READ-ONLY`** pane whose tree-mutating commands are blocked by `olo-armadad` until you explicitly click **Adopt Tree** (`oa tree adopt --from-fork`). Peer messages route strictly to the durable tree owner, even when a harness moves the original session headless.
+- **Structured approvals, durable `oa watch` & daemon-owned jobs:** Standing approval and question boxes surface with structured commands and explicit mode-change guards (`--allow-mode-change`), transient capacity errors (`503`) stay strictly separate from account quota exhaustion, and daemon-owned jobs with named exclusive locks and counted resource slots (`oa slot set build 4`) survive `/fork` and compaction.
+- **Dedicated host isolation & multi-user `op://` auth:** Provision a dedicated `olo-agent-armada` user (`sudo oa setup-host --user olo-agent-armada`) — where spawned agents still drop privileges via `PR_SET_NO_NEW_PRIVS=1` unless `allow_sudo = true` — or adopt an existing host user’s fleet in place (`--adopt-user`). Connect from Olo Desktop, **Linux Wayland x86_64 (AppImage)**, or **macOS ARM64** by pasting an `op://VAULT/ITEM` SSH key reference (resolved in memory via `op` — Olo Passwords or 1Password) over post-quantum **CNSA 2.0 QUIC** (ML-DSA-87 pinned), with shared live trees, per-user saved view profiles, and presence.
+- **Scoped Lead & Subagent Passwords Vaults:** Import credentials from local Olo Passwords or 1Password (`op`) into an encrypted Lead Vault (`XChaCha20-Poly1305`), grant time-bounded, field-scoped, revocable shares to subagents, and have a shared password typed straight into an agent’s screen (`Fill Password…`, `oa screen fill`): on no command line, in no terminal and in no transcript.
+- **A Status Board in three views:** a **List** with the daemon’s jobs and slots beside it, a **Board** of four columns you drag items between, and the **Fleet**: the tree drawn as ships (the lead a flagship; under sail while working, moored when stopped) off a quay with the vault, the Token Pool and the jobs’ crane, where messages, jobs and questions cross as they happen and everything drawn takes you there.
+- **Agent Pins:** small panels agents make for you from building blocks (figures, progress, lists, tables, charts, fields and buttons): a view and its data (`oa pin set`, `oa pin data`). Ask for a standup or a burn-down and it is pinned and kept current; what you press on a pin is said to the agent that made it.
+- **Real Agent Screens on the host, and Olo’s terminal:** an agent that needs a browser or a graphical app starts a headless Olo desktop of its own on the host (`oa screen start`); the app shows it live, with Take Control and its history, once **Set Up Agent Screens** has fetched Olo there. Each agent’s terminal is drawn by Olo’s own terminal pane, with its themes, selection, scrollback and type-ahead over a slow link.
+- **Unified Providers Tab & Auto-Resume:** Toggle Token Pool per harness (`Claude Code`, `Codex`, `Pi`), switch direct host accounts (`Antigravity` direct-only), install and sign in to the host’s Token Pool from the app, and let `olo-armadad` safely roll idle agents over with verified conversation resume.
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/img/olo-agent-factory-dark.png">
-    <img src="docs/img/olo-agent-factory.png" width="808" alt="Olo Agent Factory showing a persistent multi-agent fleet across Claude Code, Codex, Antigravity and Pi, with status markers, live terminal, Auto Approve, Keep It Going and Full Permissions">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/img/olo-agent-armada-dark.png">
+    <img src="docs/img/olo-agent-armada.png" width="808" alt="Olo Agent Armada: the tree of agents at the left, and the Status Board’s Fleet view: the lead agent a flagship, each agent a ship with what it is doing under its name, a quay with the vault, the Token Pool and a crane for jobs">
   </picture>
   <br>
-  <sub><b>Figure 3-2.</b> Olo Agent Factory: a live multi-harness fleet (Claude Code, Codex, Antigravity, Pi) with Approvals, Status Board, Scoped Vault, Providers and Remote Agent Screens</sub>
+  <sub><b>Figure 3-2.</b> Olo Agent Armada: a tree of agents and its Fleet, one of the Status Board’s three views (with Agent Pins, the Vault, Providers and Agent Screens beside it)</sub>
 </p>
 
 ```text
-of tree create --file tree.toml
-of tree up shiftup-v2 --stagger-ms 2000
-of watch --tree shiftup-v2 --role lead --json
-of job run --tree shiftup-v2 --name landing-gate --lock landing-gate --slot build -- tools/land-batch 4
-of pool status --json
-of screen create --name "QA Desktop" --agent qa-agy-01
+oa tree create tree.toml
+oa tree up website --stagger-ms 2000
+oa watch website --role lead --json
+oa job run website landing-gate --lock landing-gate --slot build -- tools/land-batch 4
+oa pin set website standup --title "Standup" --view view.json --data data.json
+oa pool status --json
+oa screen start qa-desktop --assign qa
 ```
 
-> **Agent Skill:** Coding agents working with Olo Agent Factory can use the included `olo-agent-factory` skill (`.agents/skills/olo-agent-factory/SKILL.md`) for full `of` CLI workflows across `claude`, `codex`, `agy`, and `pi`.
+> **Agent Skill:** Coding agents working with Olo Agent Armada can use the included `olo-agent-armada` skill (`.agents/skills/olo-agent-armada/SKILL.md`) for full `oa` CLI workflows across `claude`, `codex`, `agy`, and `pi`.
 
 ### Agent Screens: Two Readers, One Desktop
 
@@ -317,13 +321,13 @@ olo-screen tree "$n"
 
 Watch any agent’s screen live (its picture shared from the GPU without a copy where it can be; a screen drawn in software sends copies), press <kbd>⌘K</kbd> to **Take Control** (the agent’s input locked out until you give it back), go back through its **Recorder** and **History**, export video (MP4, encoded on the GPU, or on the processors where there is none) or move windows between your desktop and an agent’s&nbsp;screen.
 
-An agent on a remote host needn’t borrow your desktop for a web page or a graphical app: Olo Agent Factory runs headless virtual screens directly on the remote host (`of screen create`) and lets you view, click, and inject `op://` secrets into them from Olo Desktop, standalone Linux Wayland, or macOS ARM64.
+An agent on a remote host needn’t borrow your desktop for a web page or a graphical app: Olo Agent Armada runs real, headless Olo desktops directly on the remote host (`oa screen start`; Agent Screens, set up from the app) and lets you watch them live, take control, and have a shared password typed into them from Olo Desktop, standalone Linux Wayland, or macOS ARM64.
 
 ### Token Pool
 
 **Token Pool** shares several subscriptions (Claude and ChatGPT) among your coding agents (Claude Code and Codex) in one window of three tabs: **Accounts**, **Activity** and **Machines**. It takes those two and no other: Antigravity is no longer served through it (Google’s service doesn’t work through a pool), an account of it left in the vault is dormant, and a start puts Antigravity’s own setup back — its files and shell wrappers removed where they are Olo’s, an edited one left and named — so Antigravity uses its own sign-in again. It spends the quota that runs out soonest first (keeping to the account it is on when another’s runs out within five minutes of it), follows each model’s limits and sends requests just as the agents’ own programs would, from templates it captures from those programs run in a Landlock sandbox. Across an upgrade, new requests go to the new version while those under way go on in the old for up to twenty minutes (one still going then is cut); were the new version unable to start beside the old, new requests would wait while the old one finished, up to ten&nbsp;minutes.
 
-Manage each remote host’s own Token Pool straight from the **Token Pool** tab in Olo Agent Factory (on Olo Desktop, standalone Linux Wayland, or macOS ARM64) or via `of pool`. A host’s pool goes on serving agents with your desktop switched off, and Token Pool’s quota bars or heat map can sit in Deskbar&nbsp;too.
+Manage each remote host’s own Token Pool straight from the **Token Pool** tab in Olo Agent Armada (on Olo Desktop, standalone Linux Wayland, or macOS ARM64) or via `oa pool`. A host’s pool goes on serving agents with your desktop switched off, and Token Pool’s quota bars or heat map can sit in Deskbar&nbsp;too.
 
 ### Integrations and Desktop AI
 
@@ -457,7 +461,7 @@ Open **Preferences&nbsp;▸ Display** to arrange your screens on a map: drag one
 
 Olo has its own login screen, Plymouth boot splash, start-up chime and screen saver. Lock the screen with <kbd>⌃⌘Q</kbd>, and unlock it with your password, your fingerprint (Touch ID) or your face (with an infrared camera); use FIDO security keys and Touch ID keyboards for `sudo` and Passwords; or turn on **Approve Without Asking** in Deskbar’s&nbsp;tray.
 
-Keeping Olo current never interrupts your afternoon: Deskbar checks Olo’s releases and upgrades the running desktop in place. Your windows stay open, held by the session’s own Wayland proxy (were it off or unable to start, Olo’s apps would come back but other programs’ windows would close). Your terminals and Olo Agent Factory windows restore their state cleanly, Token Pool hands over as its own section says (new requests to the new version, those under way going on in the old for up to twenty minutes), and DiskBackup picks up where it stopped. Whenever something feels off (a stuck driver, a backup that isn’t whole or a setting that could be better), open **Olo Doctor** to see its findings, and fix those that have a fix with a&nbsp;button.
+Keeping Olo current never interrupts your afternoon: Deskbar checks Olo’s releases and upgrades the running desktop in place. Your windows stay open, held by the session’s own Wayland proxy (were it off or unable to start, Olo’s apps would come back but other programs’ windows would close). Your terminals and Olo Agent Armada windows restore their state cleanly, Token Pool hands over as its own section says (new requests to the new version, those under way going on in the old for up to twenty minutes), and DiskBackup picks up where it stopped. Whenever something feels off (a stuck driver, a backup that isn’t whole or a setting that could be better), open **Olo Doctor** to see its findings, and fix those that have a fix with a&nbsp;button.
 
 If a display change or a runaway process ever wedges your desktop, press <kbd>⌃⇧⌘⌫</kbd> (or <kbd>⌃⇧⌘Delete</kbd>) from anywhere, with the Control key itself (not Caps Lock), for **Olo Rescue**. It puts every window safely aside, sets every display to safe settings, and gives you a shell of its own, a process killer and every Preferences panel, without quitting a single app. Leave Rescue and your whole workspace comes back as it&nbsp;was.
 

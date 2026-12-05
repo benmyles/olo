@@ -1,0 +1,6 @@
+[package]
+name = "olo-host-setup"
+description = "What Olo puts on a Linux host it sets up over SSH, shared by Rex's host tuning and Agent Armada's setup: the shell scripts and what they install"
+version.workspace = true
+edition.workspace = true
+license.workspace = true

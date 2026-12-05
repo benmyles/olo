@@ -96,6 +96,7 @@ pub const APPS: &[(&str, &str)] = &[
     ("olo.disk-usage", "Disk Usage"),
     ("olo.drive-setup", "Drive Setup"),
     ("olo.pool", "Token Pool"),
+    ("olo.armada", "Olo Agent Armada"),
     ("olo.screen", "Agent Screens"),
     ("olo.notifications", "Notifications"),
     ("olo.palette", "Command Palette"),
@@ -447,6 +448,13 @@ pub const APP_KEYS: &[AppKey] = &[
     k("pool.tab-accounts", Some("olo.pool"), "tab-accounts", "Accounts", &["Cmd+1"], &["Ctrl+1"], &["Alt+1"]),
     k("pool.tab-activity", Some("olo.pool"), "tab-activity", "Activity", &["Cmd+2"], &["Ctrl+2"], &["Alt+2"]),
     k("pool.tab-service", Some("olo.pool"), "tab-service", "Service", &["Cmd+3"], &["Ctrl+3"], &["Alt+3"]),
+    // (As a terminal's New Tab: Ctrl+T is the shell's own under the Windows keys.)
+    k("armada.new-terminal", Some("olo.armada"), "terminal.new", "New Terminal", &["Cmd+T"], &["Ctrl+Shift+T"], &["Alt+T"]),
+    // (Its terminals' text, as Terminal's and Rex's: Ctrl with Shift under the Windows
+    // keys, where Ctrl alone is the program's in the terminal.)
+    k("armada.bigger", Some("olo.armada"), "term.bigger", "Bigger text", &["Cmd+Equal"], &["Ctrl+Shift+Equal"], &["Alt+Equal"]),
+    k("armada.smaller", Some("olo.armada"), "term.smaller", "Smaller text", &["Cmd+Minus"], &["Ctrl+Shift+Minus"], &["Alt+Minus"]),
+    k("armada.default-size", Some("olo.armada"), "term.default-size", "Text at its own size", &["Cmd+0"], &["Ctrl+Shift+0"], &["Alt+0"]),
     k("screen.control", Some("olo.screen"), "control", "Take or give back control", &["Cmd+K"], &["Ctrl+K"], &["Alt+K"]),
     k("screen.export", Some("olo.screen"), "export", "Export Video", &["Cmd+E"], &["Ctrl+E"], &["Alt+E"]),
     k("screen.tab-live", Some("olo.screen"), "tab-live", "Live", &["Cmd+1"], &["Ctrl+1"], &["Alt+1"]),

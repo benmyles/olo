@@ -108,7 +108,7 @@ LOOKS = ["classic", "platinum", "beos", "amigaos", "aqua", "tokyo-night"]
 LOOK_PART = (40, 40, 1376, 606)
 
 APP_ICONS = [
-    "agent-factory", "rex", "terminal", "agent-screens", "token-pool", "tracker", "styled-edit", "show-image",
+    "agent-armada", "rex", "terminal", "agent-screens", "token-pool", "tracker", "styled-edit", "show-image",
     "calculator", "calendar", "todo", "passwords", "phone", "telegram", "weather", "screenshot",
     "activity", "doctor", "software-update", "logs", "drive-setup", "disk-usage", "diskbackup",
     "speed-test", "kache",

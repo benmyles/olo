@@ -5991,3 +5991,67 @@ above is of the days before). What met:
   returns nothing at all, treats an unloaded sack as an error (and
   retries once after `RefreshCache(false)` in `install`/`remove`), and
   Olo Doctor's `needed_packages` ignores an empty resolve list.
+- **A terminal you own must answer its program (2026-12-04).**
+  libghostty-vt answers a program's questions (`ESC[6n` where the cursor
+  is, device attributes, mode and colour queries) only through
+  `GHOSTTY_TERMINAL_OPT_WRITE_PTY`; with no callback it drops them. The
+  Rex server answers for Rex's panes, so `olo-rex-vt` never needed it;
+  Agent Armada's daemon owns its PTYs and answered nothing, and brush
+  (which asks where the cursor is before it draws a prompt) drew its
+  first prompt at the foot of the screen. `vt_write_answering` is for
+  the terminal that owns the PTY; a mirror uses `vt_write`.
+- **A system service has no `XDG_RUNTIME_DIR` (2026-12-04).** What a
+  daemon run as a system unit starts gets none, and each program then
+  guesses: `olo-screen` fell back to a folder of its own for its
+  screens' descriptors while the session it started put its Wayland
+  socket in `/tmp`, where none of its programs looked ("no compositor
+  to connect to" on a screen that ran). Give the folder once, to
+  everything you start.
+- **A unit's `TasksMax` counts everything under it (2026-12-04).**
+  systemd's default for a service is 15% of the system's tasks. A
+  daemon whose agents, their builds and their screens' programs all run
+  in its cgroup met it with six agents and one screen ("failed to spawn
+  thread: Resource temporarily unavailable" from programs that were not
+  the daemon's own). A container has a pids limit of its own (podman:
+  2048; `podman update --pids-limit=-1`).
+- **A program's libraries are not only those it is linked to
+  (2026-12-04).** Olo's session opens `libEGL.so.1`,
+  `libwayland-client/server.so.0` and `libvulkan.so.1` as it starts
+  (`dlopen`), so a check that reads `DT_NEEDED` passes a host that has
+  none of them. A server with no desktop is such a host.
+- **`screen follow` ends when its input closes (2026-12-04).** That is
+  how the helper knows whoever listened has gone. Run it with its input
+  kept open, and close the input to end it.
+- **One `PaneVisualState` a terminal (2026-12-04).** It holds where a
+  terminal's history stands as it scrolls and its rows as drawn. Kept
+  from the terminal shown before, the next one's rows were drawn under
+  the last one's scroll.
+- **`git mv` of a file never committed fails; `pkill -f 'name$'` misses
+  a program started with arguments (2026-12-04).** Plain `mv` for the
+  first. For the second, kill by `pgrep -f "path/name( |$)"`.
+- **A short id taken from the front of a time-ordered UUID collides
+  within its tick (2026-12-04).** UUIDv7's first digits are the time:
+  twelve of them are the same for 65 s. Take a short id from the id's
+  random end (`olo_armada_proto::short_id`).
+- **A test session's full-width tile is 1088 points, the lint's 1264
+  (2026-12-05).** `tsession`'s tiling area leaves Deskbar's column free
+  whether Deskbar runs or not (`{"type":"arrangement"}`: `area`), as a
+  person's desktop does; `tools/dev/ui-lint --tiles` runs with none. A
+  layout that folds at "wide enough" must hold at both: Armada's board
+  put its foot in its head's row only from 900 points, and ran past the
+  tile at 766.
+- **What the layout review calls crowded in a drawing (2026-12-05).**
+  Text an app paints a line at a time (`style::label`) is judged line
+  against line: two lines of one caption 12 points apart (11-point
+  text) are "crowded" (4.1 pt between their ink), 14 apart are not. A
+  bar drawn in a canvas (`level_bar`) is "two lines 3 pt apart" unless
+  the canvas says it is a progress bar (`g.agent(Node { role:
+  "ProgressBar", … })`), which agents need anyway. A name under an
+  agent `Button` that ends on the name's line is "crowded" with it:
+  end the button where the drawing does.
+- **Small text beside larger text: `StringView::beside(size)`
+  (2026-12-05).** Centred in the same row, 11-point text stands a pixel
+  above 12-point text beside it (the review's "near-level", 77 times in
+  Armada's window). `.beside(style::PLAIN_SIZE)` sets it on the larger
+  text's baseline; in a canvas, `style::label_on_baseline(…,
+  style::baseline_at(g, y, PLAIN_SIZE), …)`.

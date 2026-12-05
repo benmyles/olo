@@ -5,7 +5,7 @@
 ## This site
 
 - [The page as Markdown](index.md): everything on olo-desktop.com, for agents
-- [User's Guide to Olo](assets/manual.md): the whole desktop in six chapters (windows and Deskbar, Tracker, Terminal and Olo Agent Factory and coding agents, everyday apps, looks and settings, shortcuts), as Markdown
+- [User's Guide to Olo](assets/manual.md): the whole desktop in six chapters (windows and Deskbar, Tracker, Terminal and Olo Agent Armada and coding agents, everyday apps, looks and settings, shortcuts), as Markdown
 
 ## Docs
 
@@ -16,4 +16,5 @@
 
 ## Install
 
-- [Releases](https://github.com/benmyles/olo/releases): Olo Desktop Installer (`olo-installer-x86_64`) plus standalone **Olo Agent Factory** downloads for Linux Wayland x86_64 (`Olo-Agent-Factory-x86_64.AppImage`), macOS ARM64 (`olo-factory-macos-arm64`), and Linux host daemon (`olo-factoryd-linux-x86_64`, `of-linux-x86_64`)
+- [Olo Agent Armada](armada/): its own page: a fleet of coding agents (Claude Code, Codex, Antigravity, Pi) on a Linux server of yours, commanded from one window; a free download for any Linux Wayland desktop (AppImage), and part of Olo. The Fleet, Board and List views of its Status Board, Agent Pins (widgets agents make from a view and its data: `oa pin set`), real Agent Screens on the host, terminals, vaults, the host's Token Pool, and what setting a host up does.
+- [Releases](https://github.com/benmyles/olo/releases): Olo Desktop Installer (`olo-installer-x86_64`) plus standalone **Olo Agent Armada** downloads for Linux Wayland x86_64 (`Olo-Agent-Armada-x86_64.AppImage`), macOS ARM64 (`olo-armada-macos-arm64`), and Linux host daemon (`olo-armadad-linux-x86_64`, `oa-linux-x86_64`)

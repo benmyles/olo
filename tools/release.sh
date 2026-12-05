@@ -57,7 +57,7 @@ for b in target/release/olo-*; do
     strip -o "$STAGE/olo/bin/$name" "$b"
 done
 if [ -x target/release/of ] && [ -f target/release/of ]; then
-    strip -o "$STAGE/olo/bin/of" target/release/of
+    strip -o "$STAGE/olo/bin/oa" target/release/of
 fi
 strip -o "$STAGE/olo/bin/pam_olo_keyring.so" target/release/libpam_olo_keyring.so
 # Face unlock's PAM module, beside the programs, where Preferences ▸
@@ -121,15 +121,15 @@ done
 strip -o "$OUT/olo-installer-$ARCH" target/release/olo-installer
 (cd "$OUT" && sha256sum "olo-installer-$ARCH" > "olo-installer-$ARCH.sha256")
 (cd "$OUT" && sha512sum "olo-installer-$ARCH" > "olo-installer-$ARCH.sha512")
-# Standalone Olo Agent Factory desktop AppImage (for non-Olo Linux Wayland desktops)
-# plus host daemon (`olo-factoryd`) and `of` CLI binaries.
-if [ -x target/release/olo-factory ] && [ -f target/release/olo-factory ]; then
-    APPIMG="Olo-Agent-Factory-$ARCH.AppImage"
-    if bash tools/package-factory-appimage.sh target/release/olo-factory "$OUT/$APPIMG"; then
+# Standalone Olo Agent Armada desktop AppImage (for non-Olo Linux Wayland desktops)
+# plus host daemon (`olo-armadad`) and `oa` CLI binaries.
+if [ -x target/release/olo-armada ] && [ -f target/release/olo-armada ]; then
+    APPIMG="Olo-Agent-Armada-$ARCH.AppImage"
+    if bash tools/package-armada-appimage.sh target/release/olo-armada "$OUT/$APPIMG"; then
         (cd "$OUT" && sha256sum "$APPIMG" > "$APPIMG.sha256" && sha512sum "$APPIMG" > "$APPIMG.sha512")
     fi
 fi
-for pair in "olo-factoryd:olo-factoryd-linux-$ARCH" "of:of-linux-$ARCH"; do
+for pair in "olo-armadad:olo-armadad-linux-$ARCH" "oa:oa-linux-$ARCH"; do
     src="target/release/${pair%%:*}"
     dst="${pair#*:}"
     if [ -x "$src" ] && [ -f "$src" ]; then

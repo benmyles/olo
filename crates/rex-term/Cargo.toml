@@ -1,0 +1,19 @@
+[package]
+name = "olo-rex-term"
+description = "Olo's terminal as it is drawn and typed into: the pane's renderer, typed letters shown ahead of a slow host's echo, the terminal themes, selecting by keys and links; shared by Olo Rex Client and Olo Agent Armada"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+olo-kit.workspace = true
+olo-kit-base.workspace = true
+olo-protocol.workspace = true
+olo-rex-vt.workspace = true
+olo-theme.workspace = true
+serde.workspace = true
+regex = "1"
+# (A Kitty image's pixels, as the kit takes a picture: one frame of an `image::Frame`.)
+image = { version = "0.25", default-features = false }
+smallvec = "1.6"
+libc = "0.2"

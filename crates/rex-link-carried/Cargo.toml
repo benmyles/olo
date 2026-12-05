@@ -1,0 +1,10 @@
+[package]
+name = "olo-rex-link-carried"
+description = "Olo's helper for hosts (olo-rex-link), built static for each kind of host and carried by the apps that put it there (Olo Rex Client, Olo Agent Armada)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+build = "build.rs"
+
+[dependencies]
+olo-rex-client.workspace = true

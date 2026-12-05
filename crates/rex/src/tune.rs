@@ -295,17 +295,13 @@ impl Tune {
                 .replace("@SESSIONS@", &REX_SESSIONS.to_string())
                 .replace("@BLOCKS@", &REX_BLOCKS.to_string())
                 .replace("@SYS_DROPIN@", REX_SYSTEM_DROPIN),
-            Tune::Shell => {
-                let sums = BRUSH_BUILDS.iter().map(|(arch, sum)| format!("{arch}) sum={sum} ;;")).collect::<Vec<_>>().join(" ");
-                SHELL_APPLY
-                    .replace("@HEAD@", &shell_word(head))
-                    .replace("@SUMS@", &sums)
-                    .replace("@VERSION@", BRUSH_VERSION)
-                    .replace("@EVERYONE@", if tuning.everyone { "1" } else { "0" })
-                    .replace("@ACCOUNTS@", ACCOUNTS)
-                    .replace("@WAS@", BRUSH_WAS)
-                    .replace("@B@", BRUSH)
-            }
+            Tune::Shell => SHELL_APPLY
+                .replace("@INSTALL@", &olo_host_setup::brush_install_script("Rex"))
+                .replace("@HEAD@", &shell_word(head))
+                .replace("@EVERYONE@", if tuning.everyone { "1" } else { "0" })
+                .replace("@ACCOUNTS@", ACCOUNTS)
+                .replace("@WAS@", BRUSH_WAS)
+                .replace("@B@", BRUSH),
             Tune::Kernel | Tune::Writeback | Tune::Memory => {
                 let file = self.files()[0];
                 // (What each was, noted in the file: what taking it
@@ -1450,21 +1446,14 @@ fi
 rex_done=1
 "#;
 
-/// Where brush is put on a host: where Olo's own desktop has it.
-pub const BRUSH: &str = "/usr/local/bin/brush";
+pub use olo_host_setup::BRUSH;
 
 /// What [`Tune::Shell`] found before it changed anything, for the way
 /// back: the shell new accounts were given, `adduser`'s own line where
 /// the host has one, and each account changed with the shell it had.
 const BRUSH_WAS: &str = "/etc/olo-brush.was";
 
-/// The release of brush a host is given, and what each of its builds
-/// is (SHA-256 of the project's own archive, as GitHub gave it when
-/// this was written): its static builds, which run on any Linux. A
-/// download that isn't the build known here is not installed.
-pub const BRUSH_VERSION: &str = "0.5.0";
-const BRUSH_BUILDS: [(&str, &str); 2] =
-    [("x86_64", "541a5d12c7e6a62e341bd7705ac018993b6ba36261e126d77682d6bb052b2103"), ("aarch64", "8bb25aab542eb6fcd6c6885c289fd4ae6f4833c4cc627e32768e71ee4220490b")];
+pub use olo_host_setup::BRUSH_VERSION;
 
 /// The one setting of [`Tune::Shell`], as [`LOOK`] says it: 1 where
 /// brush is on the host and is the shell a new account is given.
@@ -1489,25 +1478,8 @@ const ACCOUNTS: &str = r#"$3 >= min && $3 <= max && $7 != b && $7 ~ /\/(sh|bash|
 /// that). `@EVERYONE@`: the accounts there are too ([`ACCOUNTS`]),
 /// each noted with the shell it had.
 const SHELL_APPLY: &str = r#"set -e
-b=@B@; was=@WAS@
-case "$(uname -m)" in x86_64 | amd64) arch=x86_64 ;; aarch64 | arm64) arch=aarch64 ;; *) echo "Rex: Brush has no build for this machine ($(uname -m))."; exit 1 ;; esac
-case $arch in @SUMS@ esac
-n=brush-$arch-unknown-linux-musl.tar.gz
-d=$(mktemp -d /var/tmp/olo-brush.XXXXXX); trap 'rm -rf "$d"' EXIT
-url=https://github.com/reubeno/brush/releases/download/brush-shell-v@VERSION@/$n
-echo "Rex> Downloading brush @VERSION@ from GitHub"
-if command -v curl > /dev/null 2>&1; then curl -fsSL --retry 2 -o "$d/$n" "$url" || { echo 'Rex: Brush couldn’t be downloaded from GitHub; nothing was installed.'; exit 1; }
-elif command -v wget > /dev/null 2>&1; then wget -q -O "$d/$n" "$url" || { echo 'Rex: Brush couldn’t be downloaded from GitHub; nothing was installed.'; exit 1; }
-else echo 'Rex: This host has neither curl nor wget to download brush with.'; exit 1; fi
-[ "$(sha256sum "$d/$n" | cut -d ' ' -f 1)" = "$sum" ] || { echo 'Rex: What was downloaded isn’t the brush @VERSION@ that Olo knows; nothing was installed.'; exit 1; }
-echo "Rex> Checked: it is the build Olo knows. Trying it"
-tar -xzf "$d/$n" -C "$d" brush
-"$d/brush" -c 'exit 0' || { echo 'Rex: Brush doesn’t run on this host; nothing was installed.'; exit 1; }
-install -m 0755 "$d/brush" "$b.new"
-mv -f "$b.new" "$b"
-if command -v su > /dev/null 2>&1 && ! su -s "$b" - root -c 'exit 0' > /dev/null 2>&1; then rm -f "$b"; echo 'Rex: A sign-in with brush as its shell didn’t work here; it was taken out again.'; exit 1; fi
-grep -qxF "$b" /etc/shells 2> /dev/null || echo "$b" >> /etc/shells
-if [ ! -f "$was" ]; then
+was=@WAS@
+@INSTALL@if [ ! -f "$was" ]; then
   printf '%s\n' @HEAD@ "default $(useradd -D | sed -n 's/^SHELL=//p')" > "$was"
   [ -f /etc/adduser.conf ] && echo "adduser $(grep -m 1 -E '^#?[[:space:]]*DSHELL=' /etc/adduser.conf)" >> "$was"
 fi

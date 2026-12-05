@@ -20,23 +20,19 @@ mod backup;
 mod bridge;
 mod bridge_run;
 mod carry;
-mod copy_mode;
 mod files_sock;
 mod forwards;
-mod frame;
 mod git;
 mod host;
 mod host_screens;
 mod hub;
 mod keymap;
 mod link;
-mod links;
 mod manage;
 mod moving;
 mod overlays;
 mod panels;
 mod pool;
-mod predict;
 mod screens_sock;
 mod server;
 mod settings;
@@ -44,13 +40,14 @@ mod setup;
 mod shared;
 mod subagents;
 mod tailscale;
-mod terminal_pane;
-mod themes;
 mod transcript_view;
 mod ui;
 mod went;
 
+// (The terminal as it is drawn and typed into is `olo-rex-term`'s, shared with Olo Agent
+// Armada: here under the names its modules had as this app's own.)
 use olo_kit::instance::{self, Launch};
+use olo_rex_term::{copy_mode, frame, links, predict, terminal_pane, themes};
 
 use crate::{
     settings::Settings,

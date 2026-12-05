@@ -1,0 +1,249 @@
+---
+name: olo-agent-armada
+description: Operate and orchestrate persistent multi-agent fleets with Olo Agent Armada (`oa` CLI and `olo-armadad`) across all 4 supported harnesses (`claude`, `codex`, `agy`, and `pi`), plus daemon-owned jobs, counted resource slots, Tree Status Board, remote Host Token Pool management, direct host Antigravity (`agy`) sign-in, and remote Host Agent Screens (including zero-leak `op://` secret injection). Use whenever managing agent trees, verifying resumes, handling `/fork` safely, running daemon jobs, signing in to Antigravity on a host, or driving `olo-armadad` on a host.
+---
+
+# Olo Agent Armada (`oa` / `olo-armadad`)
+
+Olo Agent Armada is the unified persistent agent-tree daemon (`olo-armadad`), CLI (`oa`), and cross-platform multi-user desktop client (`olo-armada`, available on Olo Desktop, standalone Linux Wayland x86_64, and macOS ARM64). It runs side-by-side with legacy Olo Rex without touching it.
+
+## Supported Harnesses (All 4 First-Class)
+
+| Harness | CLI value | Session resume & native flags | Effort / Thinking verb | Compact verb |
+|---|---|---|---|---|
+| **Claude Code** | `claude` | `--resume <id>`, `--session-id <id>`, `--effort <level>` | `/effort <level>` (live) + manifest | `/compact` |
+| **Codex** | `codex` | `codex resume <id>`, `-m <model>`, `-c model_reasoning_effort=<level>` | Manifest / restart (reported honestly) | `/compact` |
+| **Antigravity** | `agy` | `--resume <id>`, `--model <model>`, `--effort <level>` | Manifest / CLI flag (reported honestly) | Reported honestly if unsupported |
+| **Pi** | `pi` | `--session-id <id>`, `--fork <id>`, `--model <provider/id>`, `--thinking <level>`, `--exclude-tools` | `/thinking <level>` (live) + manifest | `/compact` |
+| **Command** | `command` | Supervised non-agent shell/tool command in a PTY | N/A | N/A |
+
+All 4 harnesses share:
+- **Two-stage verified resume:** `olo-armadad` backs up the harness session before resume, spawns with the recorded session ID, holds the first prompt until the live session ID matches, and verifies post-prompt step-count growth. Any mismatch halts and raises `resume_mismatch` rather than silently prompting a blank session.
+- **Per-agent privilege drop:** Agents run with `PR_SET_NO_NEW_PRIVS=1` by default (even under a dedicated `olo-agent-armada` host user with sudoers for host ops) unless `allow_sudo = true` is explicitly set in the manifest.
+- **Optional Landlock / bwrap path ACLs** (`allowed_write_paths`, `deny_paths`, `closed_paths`) and per-agent Token Pool opt-out (`allow_token_pool = false`, stripping pool proxy env vars).
+
+## Quick Command Reference (`oa`)
+
+Every subcommand supports `--json`.
+
+### Identity & Fork Safety
+Always ask the daemon for your live identity instead of trusting inherited env vars:
+```bash
+oa whoami --json
+```
+- When an operator runs `/fork` (including Claude Code moving the original conversation headless), `olo-armadad` keeps the original as tree owner and marks the fork **read-only** (`FORK · READ-ONLY`).
+- Mutating tree verbs from a read-only fork are rejected by the daemon until explicitly adopted:
+```bash
+oa tree adopt <TREE_ID> <FORK_HANDLE> --from-fork
+```
+- Create a safe read-only fork in a dedicated new pane without disturbing the live agent:
+```bash
+oa fork <TREE_ID> <HANDLE> [--as <NEW_HANDLE>]
+```
+
+### Persistent Agent Trees & Lifecycle
+```bash
+oa tree list --json
+oa tree create tree.toml                                   # Create/upsert from TOML or JSON manifest
+oa tree export <TREE_ID> --toml                            # Export current tree as reproducible TOML
+oa tree up <TREE_ID> [--tag builders] [--stagger-ms 2000]  # Idempotent; Unknown counts as running
+oa tree pause <TREE_ID> [--tag builders] [--provider claude] [--message "Stand by"]
+oa tree drain <TREE_ID> [--tag builders] [--provider claude] [--message "Wrap up"]
+oa tree restore <TREE_ID> [--swap anthropic=claude-backup-2] [--message "Resume"]
+```
+
+### Individual Agents & Session Import
+```bash
+oa list [--tree <TREE_ID>] [--tag builders] --json
+oa agent add <TREE_ID> <HANDLE> --cli <claude|codex|agy|pi|command> --cwd /path [--model M] [--effort E] [--parent P] [--tag T] [--full-permissions] [--auto-approve] [--keep-going] [--allow-sudo] [--start]
+oa lead launch <TREE_ID> --cli <claude|codex|agy|pi> --cwd /path [--handle lead] [--model M] [--effort E] [--full-permissions] [--auto-approve] [--keep-going] [--allow-sudo]
+oa assist <TREE_ID> <HANDLE> [--auto-approve on|off] [--keep-going on|off] [--full-permissions on|off] [--allow-sudo on|off]
+oa start <TREE_ID> <HANDLE>
+oa stop <TREE_ID> <HANDLE> [--tree]                        # Safe stop: never prunes record or session
+oa prune <TREE_ID> <HANDLE>                                # Explicit prune of stopped agent record
+oa read <TREE_ID> <HANDLE> [--lines 80] [--raw]
+oa verb <TREE_ID> <HANDLE> compact
+oa verb <TREE_ID> <HANDLE> set-effort <low|medium|high|xhigh|max>
+oa verb <TREE_ID> <HANDLE> context --json
+oa wait-state <TREE_ID> <HANDLE> <working|waiting-for-lead|waiting-for-checks|waiting-for-lane:NAME>
+oa status-note <TREE_ID> <HANDLE> "short sidebar note"
+oa session import <TREE_ID> <HANDLE> --cli <claude|codex|agy|pi> --from-home /home/sam --id <CONV_ID> --cwd /path [--target-cwd /new/path]
+```
+
+### Durable Event Inbox (`oa watch`), Messaging, Keys & Approvals
+```bash
+# Role-bound cursor: prints standing approval/question boxes FIRST, waiting_for_lead list,
+# then new events + full last_message. Cursor advances explicitly via --ack <SEQ> (or --auto-ack).
+oa watch <TREE_ID> --role lead --timeout 60 [--ack <SEQ>] [--auto-ack] [--full] --json
+
+# Tagged group sends with structured delivery receipts & optional durable pinning (re-injected after compaction)
+oa send <TREE_ID> --tag builders --pin "Rebase onto main before running suite"
+oa tell <TREE_ID>/<HANDLE> "Review findings attached" [--file PATH] [--reply-to SID] [--relayed-from PERSON]
+
+# Send a named key (esc, ctrl-c, enter, tab, shift-tab, up, down, left, right, shift-left) to unblock menus
+oa key <TREE_ID> <HANDLE> esc
+
+# Structured approvals: --allow-mode-change is REQUIRED for choices that change permission mode
+oa approve <TREE_ID> <HANDLE> <APPROVAL_ID> 1
+oa approve <TREE_ID> <HANDLE> <APPROVAL_ID> 2 --allow-mode-change
+oa answer <TREE_ID> <HANDLE> <QUESTION_ID> "Answer text"
+oa slow-menu <TREE_ID> <HANDLE> --keep-waiting
+```
+
+### Daemon-Owned Jobs & Counted Resource Slots
+Jobs run under `olo-armadad` (surviving `/fork`, compaction, and agent restarts) with named exclusive locks, counted resource slots, live stdout/stderr streaming to `$STATE_DIR/jobs/`, real process-group cancellation, and `job_finished` events delivered to the tree's inbox:
+```bash
+oa slot set build 4
+oa slot list --json
+oa slot exec build -- jato test -p billing         # Acquire/hold slot around a foreground command
+oa job run <TREE_ID> landing-gate --lock landing-gate --slot build --cwd /repo --retry-on-capacity -- tools/land-batch 4
+oa job wait <JOB_ID> [--timeout 300]                       # Block until job finishes and return its exit code
+oa job list <TREE_ID> --json
+oa job cancel <JOB_ID>
+```
+
+### Built-In Tree Status Board
+```bash
+oa board get <TREE_ID> --json
+oa board add <TREE_ID> doing "Landing batch 4" --owner lead
+oa board move <TREE_ID> <ENTRY_ID> blocked_on [--owner HANDLE]   # to another section, its place in the tree kept
+oa board rm <TREE_ID> <ENTRY_ID>
+```
+Sections: `doing`, `next`, `blocked_on`, `decisions_for_owner`. In the app the board is a List, a
+Board of four columns (items dragged between them) and the Fleet (each agent a ship, what it is
+`doing` under its name: keep yours current, it is what the person reads at a glance).
+
+### Agent Pins: a small panel of your own, pinned in the app
+When the person asks for something they will look at again (a standup, a burn-down, a checklist,
+the state of a deploy), **pin it** instead of printing it: a pin stays in the app's Agent Pins tab,
+is drawn with the app's own controls, and you keep it current by setting its data.
+
+A pin is two pieces of JSON: a **view** (a tree of blocks, set once) and its **data** (set as often
+as you like). A string of the view reads the data with `{{path.to.value}}`: alone, it is the value
+itself (a list for `items`, numbers for a chart); among other words, its text.
+
+```bash
+oa pin set <TREE_ID> standup --title "Standup: b-api" --view view.json --data data.json   # JSON, a file, or - (stdin)
+oa pin data <TREE_ID> standup '{"done":15,"doing":2}' --merge    # only these keys; without --merge: all of the data
+oa pin list <TREE_ID>
+oa pin rm <TREE_ID> standup
+```
+A pin is its owner's (the agent that set it; `--owner HANDLE` for the lead or the person to set
+one for another). Only its owner, the tree's lead and the person change it.
+
+| Block (`"type"`) | What it takes |
+| --- | --- |
+| `column`, `row` | `children`: blocks. A row shares its width; `"align": "end"` puts buttons at the right |
+| `heading`, `text` | `text`; a text also `small`, `dim`, `bold`, `mono` (true) and `"tone": "warning"` or `"error"` |
+| `stat` | `label`, `value`, `unit`: a figure under its label |
+| `progress` | `value`, `max` (100 without it: shown as a percentage), `label` |
+| `list` | `items`: strings, or `{"text", "mark", "detail"}`; `mark` is `done`, `doing`, `blocked`, `failed` or `todo`; `empty`: what to say of none |
+| `table` | `columns`: names, or `{"title", "key", "width", "align": "right"}`; `rows`: lists, or objects read by each column's key; `show`: rows visible (6) |
+| `chart` | `series`: `[{"name", "values", "hue"}]` (lines over places 0, 1, 2…); `labels`: a name a place; `height`, `max` |
+| `divider` | a line |
+| `field` | `id`, `label`, `placeholder`, `value`: one line of text |
+| `checkbox` | `id`, `label`, `value` |
+| `select` | `id`, `label`, `options`, `value` |
+| `button` | `label`, `action`, `default` (true for the one Return presses) |
+
+**What the person presses comes back to you** as a message in your terminal, from them, naming the
+pin and the button's `action` with what its fields hold by their `id`s:
+`Your pin “Standup: b-api” (standup): “note” was pressed. Its fields: {"note":"…","urgent":true}`.
+Answer by doing what was asked and setting the pin's data again.
+
+A standup, whole:
+```json
+{"type":"column","children":[
+  {"type":"row","children":[
+    {"type":"stat","label":"Done","value":"{{done}}"},
+    {"type":"stat","label":"In progress","value":"{{doing}}"},
+    {"type":"stat","label":"Blocked","value":"{{blocked}}"}]},
+  {"type":"progress","label":"Billing endpoints","value":"{{done}}","max":"{{total}}"},
+  {"type":"heading","text":"Today"},
+  {"type":"list","items":"{{today}}"},
+  {"type":"divider"},
+  {"type":"field","id":"note","label":"Note for b-api","placeholder":"Anything it should know…"},
+  {"type":"row","align":"end","children":[
+    {"type":"button","label":"Ask for an Update","action":"update"},
+    {"type":"button","label":"Send Note","action":"note","default":true}]}]}
+```
+with data `{"done":14,"doing":3,"blocked":1,"total":22,"today":[{"text":"Proration on plan change","mark":"doing"},{"text":"EU cards: waiting on a decision","mark":"blocked"}]}`.
+
+A burn-down's chart and table:
+```json
+{"type":"column","children":[
+  {"type":"chart","series":[{"name":"Remaining","values":"{{remaining}}"},{"name":"Ideal","values":"{{ideal}}","hue":"gray"}],"labels":"{{days}}","height":150},
+  {"type":"table","columns":[{"title":"Story","key":"story"},{"title":"Points","key":"points","width":56,"align":"right"}],"rows":"{{stories}}","show":4}]}
+```
+Keep a pin small (what fits a panel, not a report), set its data when what it shows changes and
+not on a timer, and remove it when it is no longer true.
+
+### Remote Host Token Pool, Scoped Passwords Vault, Direct Antigravity (`agy`) Sign-In & Remote Agent Screens
+All four are first-class in `oa` and in the `Olo Agent Armada` desktop client on **all platforms** (Olo Desktop, standalone Linux Wayland, and macOS ARM64):
+```bash
+# Scoped Lead & Subagent Passwords Vault (encrypted at rest; auto-flows to Agent Screens!)
+oa vault list <TREE_ID> [--agent <HANDLE>] --json
+oa vault import <TREE_ID> "op://Work/Staging Stripe"       # Imports from local Olo Passwords / 1Password into Lead Vault
+printf '%s' "$SECRET" | oa vault add <TREE_ID> "Staging Admin" --username qa@ex.com --password-stdin --url https://staging.ex.com
+oa vault grant <TREE_ID> <ITEM_ID> --to qa-agy-01 --ttl 30m --fields username,password --note "Checkout QA"
+oa vault revoke <TREE_ID> <GRANT_ID>                       # Immediately strips subagent & Agent Screen access
+oa vault get <TREE_ID> <ITEM_ID> --field password          # Enforces caller/grant authorization (lead/operator or valid screen token)
+oa vault rm <TREE_ID> <ITEM_ID>
+
+# Providers (Token Pool on/off per harness + Direct Account Sign-In — auto-restarts & resumes live agents!)
+oa provider list --json
+oa provider pool <claude|codex|pi> on|off                  # Toggles Token Pool & auto-restarts live agents with verified resume
+oa provider login <claude|codex|agy>                       # Direct OAuth/device-auth sign-in (auto-restarts & resumes live agents)
+
+# Remote Host Token Pool Accounts (Claude / Codex / Pi)
+oa pool status --json
+oa pool enable <ID>
+oa pool disable <ID>
+oa pool rm <ID>
+
+# Direct Host Antigravity (`agy`) Account Shortcuts (always direct — outside Token Pool)
+oa agy status --json
+oa agy login                                               # Prints Google OAuth URL, prompts for authorization code
+# (Or from the desktop app: Providers tab -> per-harness Token Pool toggles & Switch… buttons, or Armada → Sign In / Change Antigravity Account…)
+
+# Agent Screens on the host: real, headless Olo desktops (Olo's Agent Screens), each a session of
+# its own drawn in software, with Chrome. The person sets them up once from the app's Agent Screens
+# tab, watches a screen live there and can take it over (your actions are then refused until they
+# hand it back: wait with `olo-screen wait NAME --free`).
+oa screen start qa-chrome [--width 1280 --height 800]      # a screen of your own (yours: the tree's vault fills into it)
+oa screen list --json
+oa screen assign <NAME> qa-agy-01                          # give one to another agent (the lead, the person)
+oa screen vault <NAME> --json                              # what of the vault is shared with its agent
+oa screen fill <NAME> <ITEM_ID> [username|password]        # typed into the focused field (zero transcript leak)
+oa screen paste-secret <TREE_ID> <HANDLE> <NAME> "op://Vault/Item/password"
+oa screen stop <NAME>
+# Drive it with olo-screen, which is on your PATH (the olo-screens skill; `olo-screen --help`):
+olo-screen run qa-chrome olo-chrome https://staging.example.com
+olo-screen tree qa-chrome                                  # what is on it, as text: read this first
+olo-screen click qa-chrome --role Button --name "Sign in"
+olo-screen look qa-chrome shot.png                         # a picture, when the tree isn't enough
+```
+A screen's name is letters, digits, `-` and `_`. One started with `oa screen start` is the calling
+agent's and counts against its `max_screens`; one started with `olo-screen start` is nobody's until
+it is assigned.
+> **Automatic Agent Screen vault flow:** Every Remote Agent Screen assigned to an agent automatically inherits that exact agent's vault scope (the lead's full vault, or a subagent's active non-expired temporary grants) via a metadata-only `0600` manifest and a live `<screen_dir>/bin/op` shim on `PATH`. Plaintext secrets never sit on disk and access vanishes immediately when a grant expires or is revoked.
+> **Zero-leak secrets:** `oa screen fill` and `oa screen paste-secret` type into the field that has the keyboard on the screen (`olo-screen type NAME --stdin`: on no command line, nothing of it answered or kept in the screen's history) — plaintext is never printed, logged, or returned to any agent. Focus the field first (`olo-screen click`).
+> **Safe Antigravity switching:** `oa agy login` and the desktop sign-in dialog run `agy` in a private `0700` staging home without Token Pool proxy env vars, and only replace `$HOME/.gemini/antigravity-cli/antigravity-oauth-token` (`0600`, atomic rename) after Google returns a valid token. Cancelling leaves any existing sign-in untouched.
+
+### Host Provisioning & Safe Upgrades
+```bash
+# Provision dedicated `olo-agent-armada` user (least-privilege by default; pass --allow-sudo only if explicitly desired)
+sudo oa setup-host --user olo-agent-armada --dry-run
+sudo oa setup-host --user olo-agent-armada --pubkey "ssh-ed25519 AAAA..."
+
+# Adopt an existing host user's fleet & CLI stores in place
+sudo oa setup-host --adopt-user ben
+
+# Hold daemon SIGURG hot-upgrade during critical runs
+oa daemon hold --until <EPOCH_MS> --reason "landing batch 4"
+oa daemon unhold
+oa status --json
+```
+
+## Multi-User Connections (`op://`)
+Operators connect from `Olo Agent Armada` (Olo Desktop, Linux Wayland x86_64, or macOS ARM64) by adding a host (`olo-agent-armada@host`), pasting an `op://VAULT/ITEM` SSH key reference (resolved in memory via `op`, never written to disk), and entering their handle and email. The client bootstraps a post-quantum **CNSA 2.0 QUIC** tunnel (ML-DSA-87 SHA-384 pinned) over SSH. Shared team keys record claimed handles; optional per-user keys show as `verified key` in audit logs and presence.

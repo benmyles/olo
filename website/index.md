@@ -23,7 +23,7 @@ layouts, five looks, and upgrades in place that keep every window open.
 - **The tab.** Every window wears its name on a tab, yellow on the one
   you're in. Fan Out (⌃⌘/) sets the tabs side by side.
 - **A menu bar in every window**, as in BeOS.
-- **Olo Agent Factory**: persistent multi-agent fleets (`claude`, `codex`, `agy`, `pi`), verified resume, fork safety, daemon jobs, remote Token Pool, and remote Agent Screens — on Olo Desktop, Linux Wayland x86_64, and macOS ARM64.
+- **Olo Agent Armada**: persistent multi-agent fleets (`claude`, `codex`, `agy`, `pi`), verified resume, fork safety, daemon jobs, remote Token Pool, and remote Agent Screens — on Olo Desktop, Linux Wayland x86_64, and macOS ARM64.
 - **Deskbar**: the Olo menu, the clock with your next events, the tray,
   live meters, and this workspace's windows.
 - **Tracker**: spatial folders, Quick Look for pictures, PDFs, video and
@@ -66,29 +66,30 @@ where there's no GPU, with no root; it costs no processor time at rest.
 
 Claude Code, Codex, Antigravity and Pi are first-class citizens across Olo Desktop and remote Linux hosts: persistent agent trees, verified resume, fork safety, structured approvals, daemon-owned jobs, remote Token Pool management, and remote Agent Screens.
 
-- **Olo Agent Factory** (`olo-factory`, `olo-factoryd`, `of` CLI): persistent multi-user agent trees on local or remote Linux hosts with full support for **Claude Code (`claude`)**, **Codex (`codex`)**, **Antigravity (`agy`)**, and **Pi (`pi`)**. Connects via in-memory `op://` SSH keys (Olo Passwords or 1Password) over CNSA 2.0 QUIC, and includes scoped Lead & Subagent Passwords Vaults with automatic Agent Screen flow, unified Providers + Token Pool management with safe seamless auto-resume, and remote Host Agent Screens on every platform.
+- **Olo Agent Armada** (`olo-armada`, `olo-armadad`, `oa` CLI): persistent multi-user agent trees on local or remote Linux hosts with full support for **Claude Code (`claude`)**, **Codex (`codex`)**, **Antigravity (`agy`)**, and **Pi (`pi`)**. Connects via in-memory `op://` SSH keys (Olo Passwords or 1Password) over CNSA 2.0 QUIC, and includes scoped Lead & Subagent Passwords Vaults with automatic Agent Screen flow, unified Providers + Token Pool management with safe seamless auto-resume, and remote Host Agent Screens on every platform.
 
   Standalone zero-dependency downloads (no Olo Desktop required):
-  - Linux Wayland (x86_64 AppImage): <https://github.com/benmyles/olo/releases/latest/download/Olo-Agent-Factory-x86_64.AppImage>
-  - macOS (Apple Silicon / ARM64): <https://github.com/benmyles/olo/releases/latest/download/olo-factory-macos-arm64>
-  - Linux Host Daemon (`olo-factoryd` / `of`): <https://github.com/benmyles/olo/releases/latest/download/olo-factoryd-linux-x86_64> & <https://github.com/benmyles/olo/releases/latest/download/of-linux-x86_64>
+  - Its own page (what it is, with pictures; it can be used without Olo): <https://olo-desktop.com/armada>
+  - Linux Wayland (x86_64 AppImage): <https://github.com/benmyles/olo/releases/latest/download/Olo-Agent-Armada-x86_64.AppImage>
+  - macOS (Apple Silicon / ARM64): <https://github.com/benmyles/olo/releases/latest/download/olo-armada-macos-arm64>
+  - Linux Host Daemon (`olo-armadad` / `oa`): <https://github.com/benmyles/olo/releases/latest/download/olo-armadad-linux-x86_64> & <https://github.com/benmyles/olo/releases/latest/download/oa-linux-x86_64>
 
   ```
-  $ of tree up shiftup-v2 --stagger-ms 2000
-  $ of watch --tree shiftup-v2 --role lead --json
-  $ of pool status --json
-  $ of screen create --name "QA Desktop" --agent qa-agy-01
+  $ oa tree up website --stagger-ms 2000
+  $ oa watch website --role lead --json
+  $ oa pool status --json
+  $ oa screen start qa-desktop --assign qa
   ```
 
 - **Agent Screens**: a full desktop of the agent's own at 120 Hz, with its
   own session bus and Chrome profile. Watch live, scrub back, export an MP4,
-  take control — plus remote host screens managed directly inside Olo Agent Factory on Linux and macOS.
+  take control — plus remote host screens managed directly inside Olo Agent Armada on Linux and macOS.
 - **Token Pool**: Claude and ChatGPT subscriptions in one pool for Claude
   Code and Codex, the quota that runs out first spent first; remote hosts get pools
-  managed inside Olo Agent Factory across all platforms.
+  managed inside Olo Agent Armada across all platforms.
 - **Terminal**: shells that outlive upgrades, tab groups and worktrees, pull
   request badges, Keep It Going and Auto Approve.
-- **Multi-user `op://` security**: connect with shared team SSH keys or per-user verified SSH keys stored in Olo Passwords or 1Password (`op://VAULT/ITEM`), plus zero-leak `of screen paste-secret`.
+- **Multi-user `op://` security**: connect with shared team SSH keys or per-user verified SSH keys stored in Olo Passwords or 1Password (`op://VAULT/ITEM`), plus zero-leak `oa screen paste-secret`.
 - **Integrations**: Google, Fastmail, CalDAV, GitHub and Telegram accounts
   in one place; adding a Google account has Claude Code make its Cloud app
   for you, on an Agent Screen you can follow.
@@ -113,7 +114,7 @@ Twenty-four apps of its own, plus Preferences and Notifications, all on one
 kit. On the page, each opens its Get Info window: its own window, pictured
 at its own size on made-up data, and more about it.
 
-- **Olo Agent Factory**: Persistent multi-user agent trees (`claude`, `codex`, `agy`, `pi`), verified resume, fork safety, daemon jobs, remote Host Token Pool, and remote Host Agent Screens — on Olo Desktop, Linux Wayland x86_64, and macOS ARM64.
+- **Olo Agent Armada**: Persistent multi-user agent trees (`claude`, `codex`, `agy`, `pi`), verified resume, fork safety, daemon jobs, remote Host Token Pool, and remote Host Agent Screens — on Olo Desktop, Linux Wayland x86_64, and macOS ARM64.
 - **Terminal**: Shells that outlive upgrades, tab groups and worktrees, pull request badges, Keep It Going and Auto Approve.
 - **Agent Screens**: Headless desktops for agents at 120 Hz: watch live, take control, scrub the history, export video.
 - **Token Pool**: Claude and ChatGPT subscriptions pooled across Claude Code and Codex, here and on your hosts.
@@ -189,7 +190,7 @@ after another): [assets/manual.html](assets/manual.html).
 2. **Files, Folders and Finding Things** (page 10): Tracker and Find; Quick
    Look, Viewer and archives; DiskUsage, DiskBackup and DriveSetup.
 3. **Terminals, Remote Machines and Coding Agents** (page 14): Terminal and
-   Olo Agent Factory (`claude`, `codex`, `agy`, `pi`); persistent agent trees,
+   Olo Agent Armada (`claude`, `codex`, `agy`, `pi`); persistent agent trees,
    Agent Screens and Token Pool.
 4. **Everyday Tools and Your Phone** (page 18): StyledEdit, Calendar and
    To-Do; Passwords, Telegram and Phone; Weather, Screenshot and the toolbox.

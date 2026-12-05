@@ -32,6 +32,7 @@ olo-interface = { path = "crates/interface" }
 olo-kit = { path = "crates/kit" }
 olo-net = { path = "crates/net" }
 olo-pqc = { path = "crates/pqc" }
+olo-host-setup = { path = "crates/host-setup" }
 olo-release = { path = "crates/release" }
 olo-mail = { path = "crates/mail" }
 olo-google = { path = "crates/google" }
@@ -75,17 +76,19 @@ olo-diskbackup-ui = { path = "crates/diskbackup-ui" }
 olo-tg = { path = "crates/telegram" }
 olo-chime = { path = "crates/chime" }
 olo-ocr = { path = "crates/ocr" }
+olo-rex-term = { path = "crates/rex-term" }
 olo-rex-vt = { path = "crates/rex-vt" }
 olo-rex-client = { path = "crates/rex" }
+olo-rex-link-carried = { path = "crates/rex-link-carried" }
 olo-rex-link = { path = "crates/rex-link" }
 olo-rex-manage = { path = "crates/rex-manage" }
 olo-rex-panels = { path = "crates/rex-panels" }
 olo-rex-sync = { path = "crates/rex-sync" }
 olo-screen-codec = { path = "crates/screen-codec" }
 olo-screen-pane = { path = "crates/screen-pane" }
-olo-factory-proto = { path = "crates/factory-proto" }
-olo-factory-pty = { path = "crates/factory-pty" }
-olo-factory-core = { path = "crates/factory-core" }
+olo-armada-proto = { path = "crates/armada-proto" }
+olo-armada-pty = { path = "crates/armada-pty" }
+olo-armada-core = { path = "crates/armada-core" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tracing = "0.1"

@@ -4722,10 +4722,23 @@ thread_local! {
     pub(crate) static HOST_READINESS_CALLS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
+/// Libraries Olo's session and its programs open as they start, which none of them is
+/// linked to (so no program's headers name them): Wayland's own (wayland-backend's
+/// `dlopen`), EGL's (the compositor's) and Vulkan's loader (what every window is drawn
+/// with). A host without one passed every check here, and its screens ended as they
+/// began, or ran with no window on them ("the screen started but its app_server doesn't
+/// answer": `NoWaylandLib` in its log; then "a window couldn't be opened: libvulkan.so.1";
+/// an Agent Armada host, a server with no desktop on it, 2026-12-04).
+const OPENED_AS_IT_STARTS: [&str; 4] = ["libEGL.so.1", "libvulkan.so.1", "libwayland-client.so.0", "libwayland-server.so.0"];
+
 pub(crate) fn host_readiness(prefix_dir: &Path, installed: Option<&str>) -> HostReadiness {
     #[cfg(test)]
     HOST_READINESS_CALLS.with(|c| c.set(c.get() + 1));
-    let dirs = library_dirs();
+    host_readiness_in(prefix_dir, installed, &library_dirs())
+}
+
+/// [`host_readiness`], the host's libraries looked for in `dirs`.
+fn host_readiness_in(prefix_dir: &Path, installed: Option<&str>, dirs: &[PathBuf]) -> HostReadiness {
     let has = |name: &str| dirs.iter().any(|d| d.join(name).exists());
     let mut missing: Vec<String> = Vec::new();
     // A library here but older than the programs were linked against:
@@ -4745,11 +4758,20 @@ pub(crate) fn host_readiness(prefix_dir: &Path, installed: Option<&str>) -> Host
             defined.entry(library.to_owned()).or_insert_with(|| dirs.iter().map(|d| d.join(library)).find(|p| p.exists()).and_then(|p| Linked::open(&p)).map(|l| l.versions_defined())).clone()
         });
     }
+    if programs > 0 {
+        for library in OPENED_AS_IT_STARTS {
+            if !has(library) && !missing.iter().any(|m| m == library) {
+                missing.push(library.to_owned());
+            }
+        }
+    }
     missing.sort();
     // Drawn in software: Mesa's EGL, and its software renderer (one
     // library since Mesa 24.2, `libgallium`; a driver of its own before).
     let gallium = dirs.iter().any(|d| std::fs::read_dir(d).into_iter().flatten().flatten().any(|e| e.file_name().to_string_lossy().starts_with("libgallium")) || d.join("dri/swrast_dri.so").exists());
-    let software_drawing = has("libEGL_mesa.so.0") && gallium;
+    // (And a Vulkan driver that draws in software, lavapipe: what the windows are drawn
+    // with where there is no graphics card, as on a server.)
+    let software_drawing = has("libEGL_mesa.so.0") && gallium && has("libvulkan_lvp.so");
     let not_set_up_reason = if installed.is_none() {
         Some(NOT_INSTALLED_REASON.to_owned())
     } else if !older.is_empty() {
@@ -4758,7 +4780,7 @@ pub(crate) fn host_readiness(prefix_dir: &Path, installed: Option<&str>) -> Host
         Some(format!("this host is missing libraries Olo's programs need: {}", missing.join(", ")))
     } else if !software_drawing {
         Some(
-            "Mesa's EGL and software renderer aren't here: on Fedora, `sudo dnf install mesa-libEGL mesa-dri-drivers`; on Debian or Ubuntu, `sudo apt install libegl-mesa0 libgl1-mesa-dri`".to_owned(),
+            "Mesa's EGL and software renderers aren't here: on Fedora, `sudo dnf install mesa-libEGL mesa-dri-drivers mesa-vulkan-drivers`; on Debian or Ubuntu, `sudo apt install libegl-mesa0 libgl1-mesa-dri mesa-vulkan-drivers`".to_owned(),
         )
     } else {
         None
@@ -5070,6 +5092,34 @@ mod tests {
             _ => None,
         });
         assert_eq!(serde_json::to_string(&older).unwrap(), r#"{"libc.so.6":["GLIBC_2.42","GLIBC_2.43"]}"#);
+    }
+
+    /// A host that has every library Olo's programs are linked to, and not the ones its
+    /// session opens as it starts, is not ready, and says which it lacks: such a host
+    /// passed, and every screen started on it ended at once. (Here: an Olo of one program,
+    /// this test's own, and a folder of libraries holding only what it is linked to.)
+    #[test]
+    fn a_host_without_what_the_session_opens_as_it_starts_is_not_ready() {
+        let dir = std::env::temp_dir().join(format!("olo-screens-opened-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let (bin, libs) = (dir.join("olo/bin"), dir.join("lib"));
+        std::fs::create_dir_all(&bin).unwrap();
+        std::fs::create_dir_all(&libs).unwrap();
+        let me = std::env::current_exe().unwrap();
+        std::os::unix::fs::symlink(&me, bin.join("olo-screen")).unwrap();
+        let real = library_dirs();
+        for library in Linked::open(&me).unwrap().needed() {
+            let here = real.iter().map(|d| d.join(&library)).find(|p| p.exists()).unwrap_or_else(|| panic!("{library} is on no path of this host's"));
+            std::os::unix::fs::symlink(here, libs.join(&library)).unwrap();
+        }
+        let lacking = host_readiness_in(&dir.join("olo"), Some("1.0"), std::slice::from_ref(&libs));
+        assert_eq!(lacking.missing, ["libEGL.so.1", "libvulkan.so.1", "libwayland-client.so.0", "libwayland-server.so.0"]);
+        assert!(lacking.not_set_up_reason.as_deref().is_some_and(|why| why.contains("libwayland-server.so.0")), "{:?}", lacking.not_set_up_reason);
+        for library in OPENED_AS_IT_STARTS {
+            std::fs::write(libs.join(library), b"").unwrap();
+        }
+        assert!(host_readiness_in(&dir.join("olo"), Some("1.0"), std::slice::from_ref(&libs)).missing.is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// This test's own program asks for the C library, at versions of

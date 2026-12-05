@@ -140,7 +140,7 @@ DIST="$WORK/target/dist"
 ARCHIVE=$(ls "$DIST"/olo-*-x86_64.tar.zst | grep -v wallpapers | head -1)
 VERSION=$(basename "$ARCHIVE" | sed -E 's/^olo-(.*)-x86_64\.tar\.zst$/\1/')
 FILES=("$DIST/olo-installer-x86_64" "$DIST/olo-installer-x86_64.sha256" "$DIST/olo-installer-x86_64.sha512" "$ARCHIVE" "$ARCHIVE.sha256" "$ARCHIVE.sha512" "$DIST/olo-wallpapers-$VERSION.tar.zst")
-for extra in Olo-Agent-Factory-x86_64.AppImage olo-factoryd-linux-x86_64 of-linux-x86_64; do
+for extra in Olo-Agent-Armada-x86_64.AppImage olo-armadad-linux-x86_64 oa-linux-x86_64; do
     if [ -s "$DIST/$extra" ]; then
         FILES+=("$DIST/$extra" "$DIST/$extra.sha256" "$DIST/$extra.sha512")
     fi

@@ -10,6 +10,7 @@ name = "olo-rex-glance"
 path = "src/bin/olo-rex-glance.rs"
 
 [dependencies]
+olo-host-setup.workspace = true
 # (Its Deskbar widget's provider, `olo-rex-glance`, reports a crash as every
 # program of Olo's does.)
 olo-crash.workspace = true

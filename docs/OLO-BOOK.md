@@ -1418,7 +1418,7 @@ message.
 
 ## Standalone Cross-Platform Kit Apps
 
-An Olo kit app (such as `apps/factory` / `olo-factory`) can also ship as
+An Olo kit app (such as `apps/armada` / `olo-armada`) can also ship as
 a single zero-dependency binary for any Linux Wayland x86_64 desktop or
 macOS ARM64:
 

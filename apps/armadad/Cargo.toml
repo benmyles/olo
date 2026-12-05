@@ -1,0 +1,31 @@
+[package]
+name = "olo-armadad"
+description = "Unified Olo Agent Armada host daemon (olo-armadad) and agent/operator CLI (oa)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "olo-armadad"
+path = "src/main.rs"
+
+[[bin]]
+name = "oa"
+path = "src/bin/oa.rs"
+
+[dependencies]
+olo-crash.workspace = true
+olo-armada-proto.workspace = true
+olo-armada-pty.workspace = true
+olo-armada-core.workspace = true
+olo-pqc = { workspace = true, features = ["tls"] }
+olo-sync.workspace = true
+libc = "0.2"
+quinn = { version = "0.11", default-features = false, features = ["runtime-tokio", "rustls-aws-lc-rs"] }
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std"] }
+serde.workspace = true
+serde_json.workspace = true
+tokio = { version = "1", features = ["rt-multi-thread", "net", "io-util", "sync", "time", "macros"] }
+toml = "1.1"
+tracing.workspace = true
+tracing-subscriber = { workspace = true, features = ["env-filter"] }

@@ -1,0 +1,3384 @@
+//! Olo Agent Armada — cross-platform multi-user desktop client for persistent
+//! agent fleets (`claude`, `codex`, `agy`, `pi`), daemon-owned jobs & counted
+//! resource slots, remote Host Token Pool management, and remote Host Agent
+//! Screens viewing & interaction.
+//!
+//! Runs natively on Olo Desktop AND as a zero-dependency standalone binary on
+//! any Linux Wayland x86_64 desktop or macOS ARM64 (with bundled Noto Sans/Mono
+//! fonts, SVG icons, `libghostty-vt`, and `op` CLI SSH key lookup).
+
+mod assets;
+mod board;
+mod config;
+mod fleet;
+mod host_dialog;
+mod host_setup;
+mod host_wizard;
+mod launch_lead_dialog;
+mod pins;
+mod provider_login_dialog;
+mod providers;
+mod remote_folder_dialog;
+mod screens_host;
+mod screens_tab;
+mod terminal_view;
+mod transport;
+mod vault_import_dialog;
+mod vault_tab;
+
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::rc::Rc;
+use std::sync::Arc;
+
+use olo_armada_proto::{
+    AgentState, AgentView, AgyAuthStatus, AuthLevel, BoardEntry, BoardSection, CliKind, DaemonStatus, Effort, JobRecord, JobStatus, MessageEnvelope, PoolStatus, PresenceEntry, ProviderConfigInfo,
+    RemoteScreenInfo, Request, ResponseData, ServerPush, SlotInfo, TargetSelector, TreeSummary, UserIdentity, UserProfile, VaultGrantInfo, VaultItemSummary, VaultSnapshot,
+};
+use olo_kit::{
+    Bounds, Child, Cx, Element, FontWeight, Hsla, InteractiveElement as _, IntoElement, Menu, MenuBar, MouseButton, Painter, ParentElement as _, PathBuilder, Pixels, SharedString, Styled as _, View,
+    WindowOptions, canvas, div, fill, icons, metrics as m, open_window, point, px, size, style, theme,
+    widgets::{
+        ArrowButton, Button, Cell, CheckBox, Column, ColumnListView, Front, Light, ListModel, MenuField, Panes, SidePane, StringView, TabView, TextControl, TextField, TextFieldEvent, button_row,
+        level_bar, light, side_divider_within,
+    },
+};
+use olo_theme::{Rgba, ThemeMode};
+use serde::{Deserialize, Serialize};
+
+use crate::config::{ClientConfig, HostEntry, LocalUserConfig, load_config, save_config};
+use crate::host_dialog::ManageHostsDialog;
+use crate::host_wizard::{HostDeprovisionWizard, HostSetupWizard};
+use crate::launch_lead_dialog::LaunchLeadDialog;
+use crate::provider_login_dialog::ProviderLoginDialog;
+use crate::providers::{PoolPane, ProvidersMsg};
+use crate::remote_folder_dialog::RemoteFolderDialog;
+use crate::terminal_view::TerminalView;
+use crate::transport::ArmadaConn;
+use crate::vault_import_dialog::VaultImportDialog;
+
+const APP_ID: &str = "olo.armada";
+
+/// What a terminal (a shell the daemon keeps on the host) is told apart from an agent by,
+/// and the tree terminals are in on a host with no tree of a project's.
+use olo_armada_proto::TERMINAL_ROLE;
+const TERMINALS_TREE: &str = "terminals";
+const MIN_WIDTH: f32 = 346.0;
+const MIN_HEIGHT: f32 = 220.0;
+const SIDEBAR_DEFAULT: f32 = 256.0;
+const SIDEBAR_MIN: f32 = 204.0;
+const REST_MIN: f32 = 470.0;
+const GUTTER: f32 = 20.0;
+const AMBER_WARN: Rgba = [0xE3, 0xA0, 0x08, 0xFF];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum MainTab {
+    #[default]
+    Agent,
+    Board,
+    Pins,
+    Vault,
+    TokenPool,
+    Screens,
+}
+
+impl MainTab {
+    const ALL: [MainTab; 6] = [MainTab::Agent, MainTab::Board, MainTab::Pins, MainTab::Vault, MainTab::TokenPool, MainTab::Screens];
+
+    fn index(self) -> usize {
+        Self::ALL.iter().position(|tab| *tab == self).unwrap_or(0)
+    }
+
+    fn from_index(i: usize) -> Self {
+        Self::ALL.get(i).copied().unwrap_or(Self::Agent)
+    }
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+struct SavedWindowState {
+    host_id: Option<String>,
+    tree_id: Option<String>,
+    agent_handle: Option<String>,
+    tab: MainTab,
+    sidebar_width: Option<f32>,
+    sidebar_collapsed: bool,
+    /// Which view of the Status Board (the list, the board, the fleet): none in what an
+    /// older build saved.
+    #[serde(default)]
+    board_view: usize,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum InlineSheet {
+    None,
+    ShareVaultItem,
+    FillScreenVault,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum ConfirmAction {
+    RemoveVaultItem {
+        item_id: String,
+        title: String,
+        grant_count: usize,
+    },
+    RevokeVaultGrant {
+        grant_id: String,
+        item_title: String,
+        grantee: String,
+    },
+    /// A stopped screen and everything it kept, to the host's Trash.
+    DeleteScreen {
+        name: String,
+    },
+}
+
+#[derive(Clone)]
+enum Msg {
+    SelectHost(usize),
+    SelectTree(usize),
+    SelectAgentRow,
+    SelectTab(usize),
+    PaneMoved,
+    ShowSidebar,
+    OpenManageHosts,
+    OpenSetupWizard(bool),
+    /// Set-up run again for the host connected to: its daemon updated, what it lacks added.
+    UpdateHost,
+    OpenDeprovisionWizard,
+    HostsUpdated(Vec<HostEntry>, Option<String>, LocalUserConfig, bool),
+    HostSaved(HostEntry, LocalUserConfig),
+    HostDeprovisioned(String),
+    OpenProviderLoginDialog(CliKind),
+    ProviderAuthUpdated(CliKind, AgyAuthStatus),
+    SetProviderPool(CliKind, bool),
+    OpenLaunchLeadDialog,
+    LeadLaunched(Box<AgentView>),
+    /// A terminal on the host, in the folder given (the tree's, or the account's home).
+    NewTerminal(Option<String>),
+    ChooseTerminalFolder,
+    TerminalOpened(Result<Box<AgentView>, String>),
+    ToggleAgentAutoApprove(bool),
+    ToggleAgentKeepGoing(bool),
+    ToggleAgentFullPermissions(bool),
+    OpenVaultImportDialog,
+    VaultItemImported(VaultItemSummary),
+    RemoveSelectedVaultItem,
+    RevokeSelectedVaultGrant,
+    SelectShareGrantee(usize),
+    SelectShareTtl(usize),
+    SelectFillVaultItem(usize),
+    SelectFillVaultField(usize),
+    Connected(Result<ConnectedPayload, String>),
+    Refreshed(Result<FullSnapshot, String>),
+    ActionResult(Result<String, String>),
+    Push(ServerPush),
+    /// The colours the terminal shown is drawn in, to tell its host.
+    PtyColors {
+        foreground: [u8; 3],
+        background: [u8; 3],
+        cursor: Option<[u8; 3]>,
+        palette: Vec<[u8; 3]>,
+    },
+    /// What was typed into the terminal shown, and its number among what is typed there.
+    PtyBytes(Vec<u8>, u64),
+    PtyResized(u16, u16),
+    PromptChanged,
+    BoardInputChanged,
+    SendPrompt,
+    SelectEnvelope(usize),
+    TogglePin(bool),
+    ApproveChoice(String, usize, bool),
+    StartAgent,
+    StopAgent,
+    ForkAgent,
+    CompactAgent,
+    AdoptFork,
+    SetEffort(Effort),
+    AddBoardEntry,
+    CompleteSelectedBoardEntry,
+    RemoveBoardEntry(String),
+    SelectBoardSection(usize),
+    Board(crate::board::BoardMsg),
+    Pins(crate::pins::PinsMsg),
+    /// The selection of one of the Vault tab's tables changed (its shares': true).
+    VaultPicked(bool),
+    /// A row's own menu asked for in one of the Vault tab's tables (its shares': true).
+    VaultContext(bool, usize, olo_kit::Point<olo_kit::Pixels>),
+    /// A tree's jobs and the daemon's slots, as just asked for.
+    JobsLoaded(String, Option<Vec<JobRecord>>, Option<Vec<SlotInfo>>),
+    Providers(ProvidersMsg),
+    PoolStood(String, Result<olo_pool_ui::remote::PoolStands, String>),
+    PoolInstalled(String, Result<(), String>),
+    Screens(crate::screens_tab::ScreensMsg),
+    OpenSheet(InlineSheet),
+    CloseSheet,
+    SubmitSheet,
+    CancelConfirm,
+    ExecuteConfirm,
+    RetryConnect,
+    /// What was typed into a terminal couldn't be sent to the host, and was given up.
+    /// What the app's writer of terminal input says of what was typed.
+    Typing(TypingTold),
+    /// A choice in View ▸ Terminal.
+    TerminalLook(TerminalLook),
+    /// The connection (by its address) whose host stopped telling it what happens.
+    PushEnded(usize),
+    /// Connect again after that, by itself.
+    AutoReconnect,
+    /// The host's key, never seen before, trusted: remembered, and connected to again.
+    TrustHost(Box<crate::transport::HostKey>),
+    ToggleStandaloneTheme(ThemeMode),
+}
+
+#[derive(Clone)]
+struct ConnectedPayload {
+    host_id: String,
+    conn: Arc<ArmadaConn>,
+    status: DaemonStatus,
+    /// The host's daemon is another build than the one this app carries for it.
+    daemon_behind: bool,
+    profile: UserProfile,
+    snapshot: FullSnapshot,
+}
+
+#[derive(Clone)]
+struct FullSnapshot {
+    trees: Vec<TreeSummary>,
+    agents: Vec<AgentView>,
+    board: Vec<BoardEntry>,
+    jobs: Vec<JobRecord>,
+    slots: Vec<SlotInfo>,
+    pool: PoolStatus,
+    providers: Vec<ProviderConfigInfo>,
+    agy_auth: AgyAuthStatus,
+    vault: VaultSnapshot,
+    screens: Vec<RemoteScreenInfo>,
+    presence: Vec<PresenceEntry>,
+    pins: Vec<olo_armada_proto::PinInfo>,
+    active_tree: Option<String>,
+}
+
+struct ArmadaApp {
+    standalone: bool,
+    standalone_csd: bool,
+    config: ClientConfig,
+    conn: Option<Arc<ArmadaConn>>,
+    /// The connected host's daemon is another build than this app's own: Update… offered.
+    daemon_behind: bool,
+    /// What is typed into a terminal, on its way to the host in the order it was typed
+    /// ([`pty_writer`]: one sender a connection).
+    pty_tx: std::sync::mpsc::Sender<PtyWrite>,
+    /// The connection that writer types through (the app's own, as it changes).
+    typing_conn: TypingConn,
+    connected_host_id: Option<String>,
+    connecting: bool,
+    /// Which try at connecting again by itself this is, after the host went quiet; 0: none.
+    reconnect_try: u32,
+    connection_error: Option<String>,
+    toast: Option<(String, bool)>,
+    last_updated: String,
+
+    status: Option<DaemonStatus>,
+    profile: Option<UserProfile>,
+    trees: Vec<TreeSummary>,
+    active_tree: Option<String>,
+    agents: Vec<AgentView>,
+    selected_agent: Option<String>,
+    board: Vec<BoardEntry>,
+    selected_board_entry: Option<String>,
+    jobs: Vec<JobRecord>,
+    slots: Vec<SlotInfo>,
+    pool: PoolStatus,
+    providers: Vec<ProviderConfigInfo>,
+    agy_auth: AgyAuthStatus,
+    vault: VaultSnapshot,
+    screens: Vec<RemoteScreenInfo>,
+    presence: Vec<PresenceEntry>,
+
+    tab: MainTab,
+    side_pane: SidePane,
+    /// The window is too narrow for its tabs' names whole: they are a pop-up over the
+    /// page (`body`), with the way back to the agents beside it.
+    tabs_folded: bool,
+    agent_list: ListModel,
+    job_list: ListModel,
+    program_list: ListModel,
+    pool_account_list: ListModel,
+    pool_pane: PoolPane,
+    /// The host's real screens, as the Agent Screens tab shows them.
+    screens_pane: crate::screens_tab::ScreensPane,
+    screen_name_field: Child<TextField>,
+    board_pane: crate::board::BoardPane,
+    vault_pane: crate::vault_tab::VaultPane,
+    /// The tree's Agent Pins, and what the person has put in their controls.
+    pins: Vec<olo_armada_proto::PinInfo>,
+    pins_pane: crate::pins::PinsPane,
+    selected_vault_item: Option<String>,
+    selected_vault_grant: Option<String>,
+    share_grantee_idx: usize,
+    share_ttl_idx: usize,
+    fill_vault_item_idx: usize,
+    fill_vault_field_idx: usize,
+
+    terminal: Child<TerminalView>,
+
+    prompt_field: Child<TextField>,
+    envelope_idx: usize,
+    pin_message: bool,
+
+    board_field: Child<TextField>,
+    board_section_idx: usize,
+
+    sheet: InlineSheet,
+    pending_confirm: Option<ConfirmAction>,
+    sheet_field_a: Child<TextField>,
+    sheet_field_b: Child<TextField>,
+}
+
+impl ArmadaApp {
+    fn new(saved: Option<SavedWindowState>, cx: &mut Cx<Self>) -> Self {
+        let typing_conn: TypingConn = Arc::new((olo_sync::Mutex::new(None), olo_sync::Condvar::new()));
+        let typing_lost = cx.messenger();
+        let pty_tx = pty_writer(typing_conn.clone(), move |told| {
+            typing_lost.send(Msg::Typing(told));
+        });
+        let standalone = theme::is_standalone();
+        let config = load_config();
+
+        let saved_tab = saved.as_ref().map(|s| s.tab).unwrap_or(MainTab::Agent);
+        let side_pane = SidePane::new(SIDEBAR_DEFAULT, SIDEBAR_MIN).first(Front::Rest).restored(saved.as_ref().and_then(|s| s.sidebar_width), saved.as_ref().is_some_and(|s| s.sidebar_collapsed));
+
+        let view_ref_in = cx.view_ref();
+        let on_input: terminal_view::OnInput = Rc::new(move |bytes, typed, wcx| {
+            view_ref_in.send(wcx, Msg::PtyBytes(bytes, typed));
+        });
+        let view_ref_sz = cx.view_ref();
+        let on_resize: terminal_view::OnResize = Rc::new(move |cols, rows, wcx| {
+            view_ref_sz.send(wcx, Msg::PtyResized(cols, rows));
+        });
+        let terminal_look = config.terminal.clone();
+        let view_ref_colors = cx.view_ref();
+        let terminal = cx.new_view(move |cx| {
+            let mut view = TerminalView::new(Some(on_input), Some(on_resize));
+            view.set_look(terminal_look, cx);
+            view.on_colors(Rc::new(move |theme, wcx| {
+                let rgb = |c: olo_rex_vt::Rgb| [c.r, c.g, c.b];
+                view_ref_colors.send(
+                    wcx,
+                    Msg::PtyColors {
+                        foreground: rgb(theme.foreground),
+                        background: rgb(theme.background),
+                        cursor: theme.cursor.map(rgb),
+                        palette: theme.palette.iter().take(16).map(|c| rgb(*c)).collect(),
+                    },
+                );
+            }));
+            view
+        });
+
+        let prompt_field = cx.new_view(|_| TextField::new().name("Prompt").hint("Send message to selected agent…"));
+        cx.subscribe(&prompt_field, |this, ev: &TextFieldEvent, cx| match ev {
+            TextFieldEvent::Entered => this.message(Msg::SendPrompt, cx),
+            TextFieldEvent::Changed | TextFieldEvent::Typed(_) => this.message(Msg::PromptChanged, cx),
+        });
+
+        let board_field = cx.new_view(|_| TextField::new().name("Board Entry").hint("Add item…"));
+        cx.subscribe(&board_field, |this, ev: &TextFieldEvent, cx| match ev {
+            TextFieldEvent::Entered => this.message(Msg::AddBoardEntry, cx),
+            TextFieldEvent::Changed | TextFieldEvent::Typed(_) => this.message(Msg::BoardInputChanged, cx),
+        });
+
+        let screen_name_field = cx.new_view(|_| TextField::new().name("New Screen’s Name").hint("Name"));
+        cx.subscribe(&screen_name_field, |this, ev: &TextFieldEvent, cx| match ev {
+            TextFieldEvent::Entered => this.message(Msg::Screens(crate::screens_tab::ScreensMsg::New), cx),
+            TextFieldEvent::Changed | TextFieldEvent::Typed(_) => this.message(Msg::Screens(crate::screens_tab::ScreensMsg::NameTyped), cx),
+        });
+        let sheet_field_a = cx.new_view(|_| TextField::new().name("Field A").hint(""));
+        let sheet_field_b = cx.new_view(|_| TextField::new().name("Field B").hint(""));
+        cx.subscribe(&sheet_field_a, |this, ev: &TextFieldEvent, cx| {
+            if matches!(ev, TextFieldEvent::Entered) {
+                this.message(Msg::SubmitSheet, cx);
+            }
+        });
+        cx.subscribe(&sheet_field_b, |this, ev: &TextFieldEvent, cx| {
+            if matches!(ev, TextFieldEvent::Entered) {
+                this.message(Msg::SubmitSheet, cx);
+            }
+        });
+
+        let standalone_csd = needs_standalone_csd(standalone);
+        let mut app = Self {
+            standalone,
+            standalone_csd,
+            config,
+            conn: None,
+            daemon_behind: false,
+            pty_tx,
+            typing_conn,
+            connected_host_id: None,
+            connecting: false,
+            reconnect_try: 0,
+            connection_error: None,
+            toast: None,
+            last_updated: String::new(),
+            status: None,
+            profile: None,
+            trees: Vec::new(),
+            active_tree: saved.as_ref().and_then(|s| s.tree_id.clone()),
+            agents: Vec::new(),
+            selected_agent: saved.as_ref().and_then(|s| s.agent_handle.clone()),
+            board: Vec::new(),
+            selected_board_entry: None,
+            jobs: Vec::new(),
+            slots: Vec::new(),
+            pool: PoolStatus::default(),
+            providers: Vec::new(),
+            agy_auth: AgyAuthStatus::default(),
+            vault: VaultSnapshot::default(),
+            screens: Vec::new(),
+            presence: Vec::new(),
+            tab: saved_tab,
+            side_pane,
+            tabs_folded: false,
+            agent_list: ListModel::new(false),
+            job_list: ListModel::new(false),
+            program_list: ListModel::new(false),
+            pool_account_list: ListModel::new(false),
+            pool_pane: PoolPane::default(),
+            screens_pane: Default::default(),
+            screen_name_field,
+            board_pane: Default::default(),
+            vault_pane: Default::default(),
+            pins: Vec::new(),
+            pins_pane: Default::default(),
+            selected_vault_item: None,
+            selected_vault_grant: None,
+            share_grantee_idx: 0,
+            share_ttl_idx: 1,
+            fill_vault_item_idx: 0,
+            fill_vault_field_idx: 1,
+            terminal,
+            prompt_field,
+            envelope_idx: 0,
+            pin_message: false,
+            board_field,
+            board_section_idx: 0,
+            sheet: InlineSheet::None,
+            pending_confirm: None,
+            sheet_field_a,
+            sheet_field_b,
+        };
+
+        let cli_args: Vec<String> = std::env::args().skip(1).collect();
+        if let Some(arg_tab) = cli_args.windows(2).find(|w| w[0] == "--tab").map(|w| w[1].as_str()) {
+            app.tab = match arg_tab {
+                "board" | "status" => MainTab::Board,
+                "pins" | "agent-pins" => MainTab::Pins,
+                "vault" | "passwords" => MainTab::Vault,
+                "pool" | "token-pool" | "providers" => MainTab::TokenPool,
+                "screens" | "agent-screens" => MainTab::Screens,
+                _ => MainTab::Agent,
+            };
+        }
+        // (The Status Board as it was left; or as asked for: `--board fleet`, with
+        // `--tab board`, opens on the fleet. The layout lint's second look at this app.)
+        if let Some(saved) = &saved {
+            app.board_pane.view = crate::board::BoardView::from_index(saved.board_view);
+        }
+        if let Some(view) = cli_args.windows(2).find(|w| w[0] == "--board").map(|w| w[1].as_str()) {
+            app.board_pane.view = match view {
+                "board" | "columns" => crate::board::BoardView::Board,
+                "fleet" => crate::board::BoardView::Fleet,
+                _ => crate::board::BoardView::List,
+            };
+        }
+        if let Some(arg_agent) = cli_args.windows(2).find(|w| w[0] == "--agent").map(|w| w[1].clone()) {
+            app.selected_agent = Some(arg_agent);
+        }
+
+        let target_host = saved.and_then(|s| s.host_id).or_else(|| app.config.active_host_id.clone()).or_else(|| app.config.hosts.first().map(|h| h.id.clone()));
+        if let Some(hid) = target_host {
+            app.connect_host(&hid, cx);
+        }
+
+        app
+    }
+
+    /// What the host connected to (or chosen) is called.
+    fn active_host_label(&self) -> String {
+        self.config
+            .active_host_id
+            .as_deref()
+            .and_then(|id| self.config.hosts.iter().find(|h| h.id == id))
+            .or_else(|| self.config.hosts.first())
+            .map(|h| h.label.clone())
+            .unwrap_or_else(|| "this host".into())
+    }
+
+    /// The daemon's account's home on the host connected to (empty before it says).
+    fn host_home(&self) -> String {
+        self.status.as_ref().map(|s| s.home.clone()).unwrap_or_default()
+    }
+
+    /// The app's connection, as it is now, is the one terminal input is typed through.
+    fn typing_through_conn(&self) {
+        let (slot, changed) = &*self.typing_conn;
+        *slot.lock().unwrap_or_else(|e| e.into_inner()) = self.conn.clone();
+        changed.notify_all();
+    }
+
+    /// A page has the way back to the agents in its own head: the window shows one pane
+    /// at a time, and the tabs aren't folded (folded, the pop-up's row has it).
+    pub(crate) fn back_in_page(&self) -> bool {
+        self.side_pane.alone() && !self.tabs_folded
+    }
+
+    /// The tree's agents (its terminals apart) don't all run one program.
+    fn programs_differ(&self) -> bool {
+        let mut programs = self.agents.iter().filter(|a| a.role.as_deref() != Some(TERMINAL_ROLE)).map(program_word);
+        match programs.next() {
+            Some(first) => programs.any(|other| other != first),
+            None => false,
+        }
+    }
+
+    fn is_disconnected(&self) -> bool {
+        self.conn.is_none() && !self.connecting
+    }
+
+    fn connect_host(&mut self, host_id: &str, cx: &mut Cx<Self>) {
+        let Some(host) = self.config.hosts.iter().find(|h| h.id == host_id).cloned() else { return };
+        self.config.active_host_id = Some(host.id.clone());
+        let _ = save_config(&self.config);
+        self.connecting = true;
+        self.connection_error = None;
+        let user = self.config.user.clone();
+        let active_tree = self.active_tree.clone();
+        let hid = host.id.clone();
+
+        cx.work(
+            move || -> Result<ConnectedPayload, String> {
+                let (conn, hello) = ArmadaConn::connect(&host, &user)?;
+                let conn = Arc::new(conn);
+                let (status, profile) = match hello {
+                    ResponseData::Hello { status, profile, .. } => (status, profile),
+                    _ => return Err("unexpected Hello response from olo-armadad".into()),
+                };
+                let snapshot = fetch_snapshot(&conn, active_tree.or(profile.active_tree.clone()))?;
+                let daemon_behind = crate::host_setup::daemon_is_behind(&status);
+                Ok(ConnectedPayload { host_id: hid, conn, status, daemon_behind, profile, snapshot })
+            },
+            Msg::Connected,
+        );
+        cx.invalidate();
+    }
+
+    fn refresh_live(&mut self, cx: &mut Cx<Self>) {
+        {}
+        let Some(conn) = self.conn.clone() else {
+            if let Some(hid) = self.config.active_host_id.clone() {
+                self.connect_host(&hid, cx);
+            }
+            return;
+        };
+        let tree = self.active_tree.clone();
+        cx.work(move || fetch_snapshot(&conn, tree), Msg::Refreshed);
+    }
+
+    fn apply_snapshot(&mut self, snap: FullSnapshot, cx: &mut Cx<Self>) {
+        self.trees = snap.trees;
+        self.active_tree = snap.active_tree;
+        self.agents = snap.agents;
+        self.board = snap.board;
+        self.jobs = snap.jobs;
+        self.slots = snap.slots;
+        self.pool = snap.pool;
+        self.providers = snap.providers;
+        self.agy_auth = snap.agy_auth;
+        self.vault = snap.vault;
+        self.last_updated = current_hhmm();
+        if self.selected_vault_item.as_ref().is_none_or(|id| !self.vault.items.iter().any(|i| &i.item_id == id)) {
+            self.selected_vault_item = self.vault.items.first().map(|i| i.item_id.clone());
+        }
+        if self.selected_vault_grant.as_ref().is_none_or(|id| !self.vault.grants.iter().any(|g| &g.grant_id == id)) {
+            self.selected_vault_grant = self.vault.grants.first().map(|g| g.grant_id.clone());
+        }
+        if self.selected_board_entry.as_ref().is_none_or(|id| !self.board.iter().any(|e| &e.id == id)) {
+            self.selected_board_entry = self.board.first().map(|e| e.id.clone());
+        }
+        self.screens = snap.screens;
+        self.presence = snap.presence;
+        self.pins = snap.pins;
+
+        let ordered = self.ordered_agents();
+        if let Some(sel) = &self.selected_agent {
+            if let Some(idx) = ordered.iter().position(|(a, _)| &a.handle == sel) {
+                self.agent_list.state_mut().select(idx);
+            } else if let Some((first, _)) = ordered.first() {
+                self.selected_agent = Some(first.handle.clone());
+                self.agent_list.state_mut().select(0);
+            }
+        } else if let Some((first, _)) = ordered.first() {
+            self.selected_agent = Some(first.handle.clone());
+            self.agent_list.state_mut().select(0);
+        }
+        self.sync_terminal_for_selected(cx);
+        cx.invalidate();
+    }
+
+    /// Hierarchical agent tree ordering (roots first, children indented under parent;
+    /// siblings with attention/problems float to the top of their sibling group).
+    fn ordered_agents(&self) -> Vec<(AgentView, usize)> {
+        let mut by_parent: HashMap<Option<String>, Vec<AgentView>> = HashMap::new();
+        let handles: std::collections::HashSet<&str> = self.agents.iter().map(|a| a.handle.as_str()).collect();
+        for a in &self.agents {
+            let parent_key = a.parent_handle.as_ref().filter(|p| handles.contains(p.as_str())).cloned();
+            by_parent.entry(parent_key).or_default().push(a.clone());
+        }
+        for list in by_parent.values_mut() {
+            list.sort_by(|a, b| agent_priority(&a.state).cmp(&agent_priority(&b.state)).then_with(|| a.handle.cmp(&b.handle)));
+        }
+        fn walk(parent: Option<String>, depth: usize, map: &HashMap<Option<String>, Vec<AgentView>>, out: &mut Vec<(AgentView, usize)>) {
+            if let Some(children) = map.get(&parent) {
+                for c in children {
+                    out.push((c.clone(), depth));
+                    walk(Some(c.handle.clone()), depth + 1, map, out);
+                }
+            }
+        }
+        let mut out = Vec::with_capacity(self.agents.len());
+        walk(None, 0, &by_parent, &mut out);
+        out
+    }
+
+    fn current_agent(&self) -> Option<AgentView> {
+        let sel = self.selected_agent.as_deref()?;
+        self.agents.iter().find(|a| a.handle == sel).cloned()
+    }
+
+    fn sync_terminal_for_selected(&mut self, cx: &mut Cx<Self>) {
+        let Some(agent) = self.current_agent() else {
+            self.terminal.update(cx, |t, cx| {
+                t.set_read_only_fork(false, cx);
+                t.load_content(b"No agent selected.\r\n", cx);
+            });
+            return;
+        };
+        let is_ro_fork = agent.lineage.read_only_fork;
+        {}
+        self.terminal.update(cx, |t, cx| t.set_read_only_fork(is_ro_fork, cx));
+        if let Some(conn) = self.conn.clone() {
+            let tree_id = agent.tree_id.clone();
+            let handle = agent.handle.clone();
+            let messenger = cx.messenger();
+            // (The host's terminal is made the size of this view; before the view has been
+            // laid out it is left as it is, and the view's first layout says its size.)
+            let (cols, rows) = self.terminal.read(cx).grid().unwrap_or((0, 0));
+            cx.work(
+                move || match conn.call(Request::PtyAttach { tree_id: tree_id.clone(), handle: handle.clone(), cols, rows }) {
+                    Ok(ResponseData::PtyAttached { snapshot, .. }) => {
+                        messenger.send(Msg::Push(ServerPush::PtySnapshot { tree_id, handle, snapshot }));
+                        Ok(String::new())
+                    }
+                    Ok(_) => Ok(String::new()),
+                    Err(e) => Err(e),
+                },
+                Msg::ActionResult,
+            );
+        }
+    }
+
+    /// What the daemon keeps of the screen selected in the Agent Screens tab (whose it is).
+    pub(crate) fn current_screen(&self) -> Option<RemoteScreenInfo> {
+        let name = self.screens_pane.selected_name()?;
+        self.screens.iter().find(|s| s.screen_id == name).cloned()
+    }
+
+    fn persist_profile(&self) {
+        {}
+        let Some(conn) = self.conn.clone() else { return };
+        let Some(mut profile) = self.profile.clone() else { return };
+        profile.active_tree = self.active_tree.clone();
+        profile.layout_mode = if self.side_pane.collapsed() { "collapsed".into() } else { format!("split:{:.0}", self.side_pane.width()) };
+        olo_kit::app_kit::pool::run(move || {
+            let _ = conn.call(Request::ProfileSave { profile });
+        })
+        .detach();
+    }
+
+    fn run_daemon_action(&mut self, req: Request, ok_msg: impl Into<String>, cx: &mut Cx<Self>) {
+        let ok_msg: String = ok_msg.into();
+        let Some(conn) = self.conn.clone() else {
+            self.toast = Some(("Not connected to olo-armadad.".into(), true));
+            cx.invalidate();
+            return;
+        };
+        let tree = self.active_tree.clone();
+        let messenger = cx.messenger();
+        cx.work(
+            move || {
+                conn.call(req)?;
+                if let Ok(snap) = fetch_snapshot(&conn, tree) {
+                    messenger.send(Msg::Refreshed(Ok(snap)));
+                }
+                Ok(ok_msg)
+            },
+            Msg::ActionResult,
+        );
+    }
+
+    // ---- Menu Bar ----------------------------------------------------------
+
+    fn menus(&mut self, _cx: &mut Cx<Self>) -> Vec<Menu> {
+        let cur = self.current_agent();
+        let has_agent = cur.is_some();
+        let is_ro_fork = cur.as_ref().is_some_and(|a| a.lineage.read_only_fork);
+        let sidebar_label = if self.side_pane.showing() { "Hide Sidebar" } else { "Show Sidebar" };
+
+        let armada_menu = Menu::new("Armada")
+            .app_items(None)
+            .separator()
+            .item("Manage Hosts…", "host.manage")
+            .item("Set Up New Host…", "host.setup")
+            .item("Set Up This Host Again…", "host.update")
+            .item("Deprovision Host…", "host.deprovision")
+            .separator()
+            .item("New Terminal", "terminal.new")
+            .key("t")
+            .item("New Terminal in Folder…", "terminal.new_in")
+            .separator()
+            .item("Manage Token Pool…", "pool.manage")
+            .item("Import Password to Lead Vault…", "vault.import")
+            .separator()
+            .item("Refresh", "refresh")
+            .key("r")
+            .close_quit();
+
+        let selected_board_item = self.selected_board_entry.as_deref().and_then(|id| self.board.iter().find(|e| e.id == id));
+        let board_action_label = "Complete Item";
+        let tree_menu = Menu::new("Tree")
+            .item("Launch Lead Agent…", "lead.launch")
+            .separator()
+            .item("Start Tree (Up)", "tree.up")
+            .item("Pause Tree", "tree.pause")
+            .item("Drain Tree", "tree.drain")
+            .item("Restore Tree", "tree.restore")
+            .separator()
+            .item(board_action_label, "board.complete")
+            .enabled(selected_board_item.is_some())
+            .item("Adopt Tree from Fork", "tree.adopt")
+            .enabled(is_ro_fork);
+
+        let effort_sub = Menu::new("Effort")
+            .item("Low", "effort.low")
+            .enabled(has_agent)
+            .item("Medium", "effort.medium")
+            .enabled(has_agent)
+            .item("High", "effort.high")
+            .enabled(has_agent)
+            .item("XHigh", "effort.xhigh")
+            .enabled(has_agent)
+            .item("Max", "effort.max")
+            .enabled(has_agent);
+
+        let is_auto_approve = cur.as_ref().is_some_and(|a| a.auto_approve);
+        let is_keep_going = cur.as_ref().is_some_and(|a| a.keep_going);
+        let is_full_perms = cur.as_ref().is_some_and(|a| a.full_permissions);
+
+        let agent_menu = Menu::new("Agent")
+            .item("Start / Resume", "agent.start")
+            .enabled(has_agent)
+            .item("Stop", "agent.stop")
+            .enabled(has_agent)
+            .item("Fork into New Pane", "agent.fork")
+            .enabled(has_agent)
+            .separator()
+            .item("Keep It Going", "agent.keep_going")
+            .checked(is_keep_going)
+            .enabled(has_agent && !is_ro_fork)
+            .item("Auto Approve", "agent.auto_approve")
+            .checked(is_auto_approve)
+            .enabled(has_agent && !is_ro_fork)
+            .item("Full Permissions (Skip Prompts)", "agent.full_permissions")
+            .checked(is_full_perms)
+            .enabled(has_agent && !is_ro_fork)
+            .separator()
+            .item("Compact Context", "agent.compact")
+            .enabled(has_agent)
+            .submenu(effort_sub);
+
+        let mut view_menu = Menu::new("View")
+            .item(sidebar_label, "sidebar")
+            .key("s")
+            .separator()
+            .item("Agent", "tab.agent")
+            .checked(self.tab == MainTab::Agent)
+            .item("Status Board", "tab.board")
+            .checked(self.tab == MainTab::Board)
+            .item("Agent Pins", "tab.pins")
+            .checked(self.tab == MainTab::Pins)
+            .item("Vault", "tab.vault")
+            .checked(self.tab == MainTab::Vault)
+            .item("Providers", "tab.pool")
+            .checked(self.tab == MainTab::TokenPool)
+            .item("Agent Screens", "tab.screens")
+            .checked(self.tab == MainTab::Screens);
+
+        // The terminals: the text's size, light or dark, and which of Olo's terminal themes
+        // (as Terminal's and Olo Rex Client's: the same themes, the same choices).
+        {
+            use olo_rex_term::settings::{SchemeChoice, TEXT_SIZE, TEXT_SIZES};
+            let look = &self.config.terminal;
+            let dark = match look.scheme_choice {
+                SchemeChoice::Auto => theme::palette().mode == ThemeMode::Dark,
+                SchemeChoice::Light => false,
+                SchemeChoice::Dark => true,
+            };
+            let mode = if dark { ThemeMode::Dark } else { ThemeMode::Light };
+            let chosen = if dark { look.dark_theme_id.as_deref() } else { look.light_theme_id.as_deref() };
+            let mut colors = Menu::new("Colors").item("The Look’s Own", "term.colors:").checked(chosen.is_none()).separator();
+            for terminal in olo_theme::looks::terminals(olo_theme::looks::DEFAULT, mode) {
+                colors = colors.item(terminal.name.clone(), format!("term.colors:{}", terminal.id)).checked(chosen == Some(terminal.id.as_str()));
+            }
+            let terminal_menu = Menu::new("Terminal")
+                .item("Bigger Text", "term.bigger")
+                .shift_key("=")
+                .enabled(look.font_size < TEXT_SIZES.1)
+                .item("Smaller Text", "term.smaller")
+                .shift_key("-")
+                .enabled(look.font_size > TEXT_SIZES.0)
+                .item("Default Text Size", "term.default-size")
+                .shift_key("0")
+                .enabled(look.font_size != TEXT_SIZE)
+                .separator()
+                .item("Follow the Look", "term.scheme:auto")
+                .checked(look.scheme_choice == SchemeChoice::Auto)
+                .item("Always Light", "term.scheme:light")
+                .checked(look.scheme_choice == SchemeChoice::Light)
+                .item("Always Dark", "term.scheme:dark")
+                .checked(look.scheme_choice == SchemeChoice::Dark)
+                .separator()
+                .submenu(colors);
+            view_menu = view_menu.separator().submenu(terminal_menu);
+        }
+
+        if self.standalone {
+            let mode = theme::palette().mode;
+            let theme_sub = Menu::new("Appearance").item("Light", "theme.light").checked(mode == ThemeMode::Light).item("Dark", "theme.dark").checked(mode == ThemeMode::Dark);
+            view_menu = view_menu.separator().submenu(theme_sub);
+        }
+
+        vec![armada_menu, tree_menu, agent_menu, view_menu]
+    }
+
+    // ---- Sidebar -----------------------------------------------------------
+
+    fn build_sidebar(&mut self, cx: &mut Cx<Self>, width: f32, tight_v: bool) -> Element {
+        let ordered = self.ordered_agents();
+        let host_labels: Vec<SharedString> = self.config.hosts.iter().map(|h| SharedString::from(h.label.clone())).collect();
+        let host_idx = self.config.active_host_id.as_deref().and_then(|id| self.config.hosts.iter().position(|h| h.id == id)).unwrap_or(0);
+
+        let conn_light = if self.conn.is_some() {
+            Light::On
+        } else if self.connecting {
+            Light::Waiting
+        } else if self.connection_error.is_some() {
+            Light::Down
+        } else {
+            Light::Off
+        };
+
+        let host_bar = div()
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap(px(m::TIGHT))
+            .w_full()
+            .child(light(conn_light))
+            .child(div().flex_1().min_w_0().child(MenuField::new("host-picker", host_labels, host_idx).width((width - 96.0).max(96.0)).on_change(cx.msg_with(|i: &usize| Msg::SelectHost(*i)))))
+            .child(Button::new("Hosts…").height(m::CONTROL_HEIGHT).on_click(cx.msg(Msg::OpenManageHosts)));
+
+        // (Who this app acts as on the host; how the host knows them, once it has said.)
+        let me = self.presence.iter().find(|p| p.handle == self.config.user.handle);
+        let user_summary = match me {
+            Some(me) => format!("{} ({})", me.handle, me.auth_level.label()),
+            None => self.config.user.handle.clone(),
+        };
+
+        let mut col = div().flex().flex_col().gap(px(m::STACK)).px(px(m::SPACING)).py(px(if tight_v { 4.0 } else { m::SPACING })).size_full().child(host_bar);
+        // (Who the app acts as on the host is said in the window's status line: a lone
+        // name under the host's pop-up was a row of the agents' list, unexplained.)
+        let _ = user_summary;
+        if self.daemon_behind && self.conn.is_some() {
+            col = col.child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap(px(m::TIGHT))
+                    .w_full()
+                    .child(div().flex_1().min_w_0().child(StringView::new("Daemon update ready").small(true).cut(true).height(m::LABEL_ROW)))
+                    .child(Button::new("Update…").small().tip("Runs set-up again for this host: its daemon is updated in place and its agents keep running.").on_click(cx.msg(Msg::UpdateHost))),
+            );
+        }
+
+        if !self.trees.is_empty() {
+            let tree_labels: Vec<SharedString> = self.trees.iter().map(|t| SharedString::from(format!("{} ({}/{})", t.name, t.live_agents, t.total_agents))).collect();
+            let tree_idx = self.active_tree.as_deref().and_then(|id| self.trees.iter().position(|t| t.tree_id == id)).unwrap_or(0);
+            col = col.child(MenuField::new("tree-picker", tree_labels, tree_idx).width((width - 2.0 * m::SPACING).max(120.0)).on_change(cx.msg_with(|i: &usize| Msg::SelectTree(*i))));
+        }
+
+        let agent_cols = vec![Column::new("Agent", (width - 2.0 * m::SPACING - 18.0).max(120.0))];
+        let row_count = ordered.len();
+        let list = ColumnListView::new(cx, "agent-tree-list", &self.agent_list, agent_cols, row_count, move |this: &Self, cell: &mut Cell, g: &mut Painter| {
+            let ordered = this.ordered_agents();
+            let Some((agent, depth)) = ordered.get(cell.row) else { return };
+            let p = theme::palette();
+            let indent = (*depth as f32) * 14.0;
+            let b = cell.bounds;
+            let x0 = b.left() + px(m::CELL_INSET + indent);
+
+            if *depth > 0 {
+                let gx = b.left() + px(m::CELL_INSET + (*depth as f32 - 0.5) * 14.0);
+                let guide = style::c(olo_theme::mix(p.document_background, p.document_text, 0.22));
+                style::vline(g, gx, b.top(), b.bottom(), guide);
+            }
+
+            let y1 = b.top() + px(13.0);
+            let st_mark = state_mark(&agent.state);
+            paint_status_mark(g, point(x0 + px(4.0), y1), 8.0, st_mark, if cell.selected { p.list_selected_background } else { p.document_background });
+
+            let text_x = x0 + px(14.0);
+            let right = b.right() - px(m::CELL_INSET);
+
+            // At the row's right, quietly: which program the agent is (a terminal's says so).
+            // (Where the tree's agents run different programs, or it is a terminal: the
+            // same word down every row said nothing.)
+            let badge_text = if this.programs_differ() || agent.role.as_deref() == Some(TERMINAL_ROLE) { program_word(agent) } else { "" };
+            let badge_ink = if cell.selected { cell.text_color } else { style::secondary_text(&p) };
+            // (On the name's own line: centred itself, the smaller word stood a pixel above it.)
+            let badge_bounds =
+                style::label_on_baseline(g, right, style::baseline_at(g, y1, style::PLAIN_SIZE), style::Align::Right, badge_text, style::SMALL_SIZE, style::ui_font(FontWeight::NORMAL), badge_ink);
+
+            let name_color = if cell.selected {
+                cell.text_color
+            } else if matches!(agent.state, AgentState::AuthExpired { .. } | AgentState::ResumeMismatch { .. }) || matches!(agent.state, AgentState::Exited { code } if code != 0) {
+                style::c(olo_theme::readable(p.failure, p.document_background, 4.5))
+            } else {
+                cell.text_color
+            };
+            let name_max = (badge_bounds.left() - text_x - px(6.0)).max(px(20.0));
+            style::label_fit(g, text_x, y1, style::Align::Left, agent.handle.clone(), style::PLAIN_SIZE, style::ui_font(FontWeight::BOLD), name_color, name_max);
+
+            let y2 = b.top() + px(28.0);
+            let sub = agent_subline(agent);
+            let is_warn = matches!(
+                agent.state,
+                AgentState::WaitingApproval(_) | AgentState::WaitingQuestion(_) | AgentState::QueuedQuestion(_) | AgentState::ProviderCapacity { .. } | AgentState::QuotaExhausted { .. }
+            );
+            let sub_color = if is_warn {
+                if cell.selected { warning_ink_on(p.list_selected_background, &p) } else { warning_ink_on(p.document_background, &p) }
+            } else if cell.selected {
+                cell.text_color.opacity(0.85)
+            } else {
+                style::secondary_text(&p)
+            };
+            let sub_max = (right - text_x).max(px(20.0));
+            style::label_fit_words(g, text_x, y2, style::Align::Left, sub.clone(), style::SMALL_SIZE, style::ui_font(FontWeight::NORMAL), sub_color, sub_max);
+
+            cell.say(format!("{} {} {}", agent.handle, badge_text, sub));
+        })
+        .no_header()
+        .row_height(40.0)
+        .empty_text(if self.connecting {
+            "Connecting to host…"
+        } else if self.is_disconnected() {
+            "Not connected"
+        } else {
+            "No agents in this tree."
+        })
+        .on_select(cx.msg(Msg::SelectAgentRow))
+        .on_open(cx.msg_with(|_: &usize| Msg::SelectAgentRow));
+
+        if self.is_disconnected() {
+            let empty_sidebar = armada_empty_well("agent-armada", "Not Connected", "Set up this host or open Hosts… above to connect.", width < 220.0);
+            return col.child(empty_sidebar).into_element();
+        }
+        col.child(div().flex_1().min_h_0().w_full().child(list)).into_element()
+    }
+
+    // ---- Tab 0: Agent Workspace -------------------------------------------
+
+    fn build_agent_tab(&mut self, cx: &mut Cx<Self>, avail_w: f32, avail_h: f32) -> Element {
+        let p = theme::palette();
+        let Some(agent) = self.current_agent() else {
+            let empty_well =
+                armada_empty_well("agent-armada", "No Agent Selected", "Choose an agent from the tree on the left, or launch a lead agent to get started.", avail_w < 460.0 || avail_h < 280.0);
+            let footer = div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .justify_end()
+                .gap(px(m::SPACING))
+                .w_full()
+                .flex_shrink_0()
+                .child(Button::new("New Terminal").on_click(cx.msg(Msg::NewTerminal(None))))
+                .child(Button::new("Launch Lead Agent…").default(true).on_click(cx.msg(Msg::OpenLaunchLeadDialog)));
+            return div().flex().flex_col().gap(px(m::STACK)).size_full().child(empty_well).child(footer).into_element();
+        };
+
+        let session_short = agent.lineage.conversation_id.as_deref().map(|s| if s.len() > 8 { &s[..8] } else { s }).unwrap_or("new");
+        let effort_str = agent.effort.map(|e| e.as_str()).unwrap_or("default");
+        // (A shell, not an agent: it has a folder, and none of an agent's model, effort,
+        // context, permissions or messages.)
+        let is_shell = agent.cli == CliKind::Command;
+        let meta = if is_shell {
+            format!("{} · {:.0}% CPU{}", agent.cwd, agent.resources.cpu_pct, agent.owner_label.as_deref().map(|o| format!(" · {o}")).unwrap_or_default())
+        } else {
+            format!(
+                "{} · {} effort · session {} · {:.0}% ctx · {:.0}% CPU{}",
+                agent.model.as_deref().unwrap_or("default"),
+                effort_str,
+                session_short,
+                agent.usage.context_pct,
+                agent.resources.cpu_pct,
+                agent.owner_label.as_deref().map(|o| format!(" · {o}")).unwrap_or_default(),
+            )
+        };
+
+        let is_running = agent.has_pty && !matches!(agent.state, AgentState::Stopped | AgentState::Done | AgentState::Exited { .. });
+        let has_alert = agent.lineage.read_only_fork || matches!(agent.state, AgentState::WaitingApproval(_));
+        // Fold header by HEIGHT as well as WIDTH so horizontal-third and short horizontal-half tiles
+        // always keep ample readable terminal rows (even when an approval or fork alert is open).
+        let compact_h = avail_h < 280.0 || (has_alert && avail_h < 350.0);
+
+        // Line 1: status mark, handle, unified harness pill, and single Start/Stop toggle aligned top-right.
+        let mut title_left = div().flex().flex_row().items_center().gap(px(m::TIGHT)).flex_1().min_w_0();
+        if self.back_in_page() {
+            title_left = title_left.child(ArrowButton::back("Show Agent Tree").on_click(cx.msg(Msg::ShowSidebar)));
+        }
+        title_left = title_left.child(status_mark_el(state_mark(&agent.state), p.panel_background)).child(StringView::new(agent.handle.clone()).bold(true).height(m::LABEL_ROW)).child(armada_pill(
+            program_word(&agent),
+            true,
+            false,
+        ));
+        if (avail_w < 540.0 || compact_h) && agent.full_permissions && !agent.lineage.read_only_fork {
+            title_left = title_left.child(armada_pill("Full Permissions", false, false));
+        }
+        if compact_h && avail_w >= 540.0 {
+            title_left =
+                title_left.child(div().flex_1().min_w_0().pl(px(4.0)).child(StringView::new(meta.clone()).small(true).beside(style::PLAIN_SIZE).dim(true).cut_words(true).height(m::LABEL_ROW)));
+        }
+
+        let toggle_btn = if is_running { Button::new("Stop").small().on_click(cx.msg(Msg::StopAgent)) } else { Button::new("Start").small().on_click(cx.msg(Msg::StartAgent)) };
+
+        let line1 = div()
+            .flex()
+            .flex_row()
+            .items_center()
+            .justify_between()
+            .gap(px(m::SPACING))
+            .w_full()
+            .h(px(if compact_h { 20.0 } else { 22.0 }))
+            .child(title_left)
+            .child(div().flex_shrink_0().child(toggle_btn));
+
+        // Fold permission checkboxes away when narrow OR height-constrained; checkboxes stay reachable
+        // in the Agent menu (no redundant "Use Agent menu…" hint row taking vertical space).
+        let line3: Option<Element> = if is_shell || agent.lineage.read_only_fork || compact_h || avail_w < 540.0 {
+            None
+        } else {
+            Some(
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap(px(m::SPACING))
+                    .h(px(m::CONTROL_HEIGHT))
+                    .child(
+                        CheckBox::new("Auto Approve", !agent.full_permissions && agent.auto_approve)
+                            .height(m::CONTROL_HEIGHT)
+                            .enabled(!agent.full_permissions)
+                            .tip(if agent.full_permissions { "Disabled while Full Permissions is enabled." } else { "Automatically approve safe-once prompts after a brief grace window." })
+                            .on_toggle(cx.msg_with(|v: &bool| Msg::ToggleAgentAutoApprove(*v))),
+                    )
+                    .child(
+                        CheckBox::new("Keep It Going", agent.keep_going)
+                            .height(m::CONTROL_HEIGHT)
+                            .tip("Nudge the agent to continue working whenever its turn ends while unfinished.")
+                            .on_toggle(cx.msg_with(|v: &bool| Msg::ToggleAgentKeepGoing(*v))),
+                    )
+                    .child(
+                        CheckBox::new("Full Permissions", agent.full_permissions)
+                            .height(m::CONTROL_HEIGHT)
+                            .tip("Skip all harness approval prompts. Restarts gracefully when idle and resumes.")
+                            .on_toggle(cx.msg_with(|v: &bool| Msg::ToggleAgentFullPermissions(*v))),
+                    )
+                    .into_element(),
+            )
+        };
+
+        let header_inner = if compact_h {
+            div().flex().flex_col().w_full().child(line1)
+        } else {
+            // (Under the name, not under the mark before it or the way back before that.)
+            let under_name = 8.0 + m::TIGHT + if self.back_in_page() { m::CONTROL_HEIGHT + m::TIGHT } else { 0.0 };
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(3.0))
+                .w_full()
+                .child(line1)
+                .child(div().w_full().pl(px(under_name)).child(StringView::new(meta).small(true).dim(true).cut_words(true).height(m::LABEL_ROW)))
+                .children(line3)
+        };
+        let header_card = if compact_h { olo_card_compact("agent-head-card", None, None, header_inner) } else { olo_card("agent-head-card", None, None, header_inner) };
+
+        let stack_gap = if compact_h && has_alert && avail_h < 180.0 {
+            3.0
+        } else if compact_h {
+            m::TIGHT
+        } else {
+            m::STACK
+        };
+        let mut col = div().flex().flex_col().gap(px(stack_gap)).size_full().child(header_card);
+
+        // Read-only fork stated ONCE as a calm BeOS caution alert (compact 1-row banner on short height!).
+        if agent.lineage.read_only_fork {
+            let parent_id = agent.lineage.fork_of_session_id.as_deref().unwrap_or("original");
+            let parent_owner = agent.parent_handle.as_deref().unwrap_or("lead");
+            let fork_alert = if avail_h < 280.0 {
+                // 8pt outer vertical padding = 1pt border + 4pt clearance + 3pt default button ring.
+                olo_card_alert_compact(
+                    "fork-alert-card",
+                    None,
+                    Some(AMBER_WARN),
+                    div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .justify_between()
+                        .gap(px(m::SPACING))
+                        .w_full()
+                        .child(
+                            div()
+                                .flex()
+                                .flex_row()
+                                .items_center()
+                                .gap(px(m::TIGHT))
+                                .flex_1()
+                                .min_w_0()
+                                .child(status_mark_el(StatusMark::Warning, p.panel_background))
+                                .child(StringView::new(format!("Read-only fork of {parent_id} · writes stay routed to {parent_owner}")).small(true).cut_words(true).height(m::LABEL_ROW)),
+                        )
+                        .child(Button::new("Adopt Tree").small().default(true).on_click(cx.msg(Msg::AdoptFork))),
+                )
+            } else {
+                beos_alert_card(
+                    "fork-alert-card",
+                    "warning",
+                    AMBER_WARN,
+                    format!("Read-Only Fork of Session {parent_id}"),
+                    vec![
+                        StringView::new(format!("Tree writes and peer replies stay routed to {parent_owner}. Adopting promotes this fork to own the tree and switches {parent_owner} to read-only."))
+                            .small(true)
+                            .dim(true)
+                            .wrap(true)
+                            .into_element(),
+                    ],
+                    button_row().child(Button::new("Adopt Tree").default(true).on_click(cx.msg(Msg::AdoptFork))),
+                )
+            };
+            col = col.child(fork_alert);
+        }
+
+        // Standing approval box as a clean BeOS alert: full 32pt BeOS card at normal height,
+        // compact 2-line BeOS alert strip on horizontal-third height so the terminal keeps readable rows!
+        if let AgentState::WaitingApproval(ref box_info) = agent.state {
+            let cmd_line = box_info.command.clone().unwrap_or_else(|| box_info.summary.clone());
+            let tool_name = box_info.tool.as_deref().unwrap_or("command");
+            let title = format!("{} wants to run {tool_name}", agent.handle);
+
+            // Order buttons BeOS-style (reject left, persistent middle, safe Allow Once default right).
+            let mut ordered_choices: Vec<&olo_armada_proto::ApprovalChoice> = Vec::with_capacity(box_info.choices.len());
+            for ch in box_info.choices.iter().filter(|c| c.is_reject) {
+                ordered_choices.push(ch);
+            }
+            for ch in box_info.choices.iter().filter(|c| !c.is_reject && !c.safe_once) {
+                ordered_choices.push(ch);
+            }
+            for ch in box_info.choices.iter().filter(|c| c.safe_once) {
+                ordered_choices.push(ch);
+            }
+            if ordered_choices.is_empty() {
+                ordered_choices.extend(box_info.choices.iter());
+            }
+
+            let compact_approval = avail_h < 280.0;
+            let mut actions = button_row();
+            for ch in ordered_choices {
+                let clean_lbl = clean_approval_button_label(ch, avail_w);
+                let aid = box_info.approval_id.clone();
+                let idx = ch.index;
+                let changes = ch.changes_mode;
+                let mut btn = Button::new(clean_lbl).id(format!("approve-{idx}")).tip(format!("Shortcut: choice {} ({})", ch.index, ch.label)).on_click(cx.msg(Msg::ApproveChoice(aid, idx, changes)));
+                if compact_approval {
+                    btn = btn.small();
+                }
+                if ch.safe_once {
+                    btn = btn.default(true);
+                }
+                actions = actions.child(btn);
+            }
+
+            let approval_card = if compact_approval {
+                let top_line = div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap(px(m::TIGHT))
+                    .flex_1()
+                    .min_w_0()
+                    .child(status_mark_el(StatusMark::Warning, p.panel_background))
+                    .child(StringView::new(title).bold(true).height(m::LABEL_ROW))
+                    .child(div().flex_1().min_w_0().child(StringView::new(format!("$ {cmd_line}")).mono(true).small(true).dim(true).cut(true).height(m::LABEL_ROW)));
+                if avail_w >= 760.0 {
+                    // 8pt outer vertical padding = 1pt border + 4pt clearance + 3pt default button ring.
+                    olo_card_alert_compact(
+                        "approval-box-card",
+                        None,
+                        Some(AMBER_WARN),
+                        div().flex().flex_row().items_center().justify_between().gap(px(m::SPACING)).w_full().child(top_line).child(div().flex_shrink_0().child(actions)),
+                    )
+                } else {
+                    olo_card_alert_compact("approval-box-card", None, Some(AMBER_WARN), div().flex().flex_col().gap(px(4.0)).w_full().child(top_line).child(actions))
+                }
+            } else {
+                let cmd_well = div()
+                    .relative()
+                    .w_full()
+                    .px(px(8.0))
+                    .py(px(4.0))
+                    .child(
+                        canvas(move |g, b| {
+                            let p = theme::palette();
+                            let bg = style::card_ink(&p).well;
+                            g.paint_quad(fill(style::snap(g, b), bg).corner_radii(px(3.0)));
+                        })
+                        .paint_key(style::key(("cmd-well", p.mode as u8)))
+                        .absolute()
+                        .inset_0(),
+                    )
+                    .child(StringView::new(format!("$ {cmd_line}")).mono(true).cut(true).height(m::LABEL_ROW));
+
+                let mut alert_body: Vec<Element> = Vec::new();
+                if !box_info.summary.trim().is_empty() && box_info.command.is_some() {
+                    alert_body.push(StringView::new(box_info.summary.clone()).small(true).dim(true).wrap(true).into_element());
+                }
+                alert_body.push(cmd_well.into_element());
+                beos_alert_card("approval-box-card", "warning", AMBER_WARN, title, alert_body, actions)
+            };
+            col = col.child(approval_card);
+        } else if let AgentState::ProviderCapacity { ref provider, retry_after_secs, ref detail } = agent.state {
+            let accent = warning_ink_on(p.panel_background, &p);
+            let msg = format!("Transient {provider} capacity ({}) — {detail}", retry_after_secs.map(|s| format!("retrying in {s}s")).unwrap_or_else(|| "retrying".into()));
+            col = col.child(olo_card("cap-notice-card", Some(AMBER_WARN), None, StringView::new(msg).small(true).color(accent).cut_words(true).height(m::LABEL_ROW)));
+        }
+
+        let term_min_h = if has_alert && compact_h { 36.0 } else { 44.0 };
+        col = col.child(div().flex_1().min_h(px(term_min_h)).w_full().child(self.terminal.element()));
+        if is_shell {
+            return col.into_element();
+        }
+
+        let has_prompt = !self.prompt_field.read(cx).text().trim().is_empty();
+        let mut composer = div().flex().flex_row().items_center().gap(px(m::TIGHT)).w_full().flex_shrink_0();
+        if avail_w >= 540.0 {
+            let env_opts = vec![SharedString::from("Human"), SharedString::from("Peer"), SharedString::from("Relayed")];
+            composer = composer.child(MenuField::new("envelope-picker", env_opts, self.envelope_idx).on_change(cx.msg_with(|i: &usize| Msg::SelectEnvelope(*i))));
+        }
+        composer = composer.child(div().flex_1().min_w_0().child(TextControl::new(cx, &self.prompt_field)));
+        if avail_w >= 460.0 {
+            composer = composer.child(
+                CheckBox::new("Pin", self.pin_message)
+                    .height(m::CONTROL_HEIGHT)
+                    .tip("Keep in durable inbox and re-inject after context compaction.")
+                    .on_toggle(cx.msg_with(|b: &bool| Msg::TogglePin(*b))),
+            );
+        }
+        composer = composer.child(Button::new("Send").enabled(has_prompt).on_click(cx.msg(Msg::SendPrompt)));
+
+        col.child(composer).into_element()
+    }
+
+    // ---- Tab 1: Status Board & Jobs/Slots ----------------------------------
+
+    // ---- Tab 2: Scoped Lead & Subagent Passwords Vault ---------------------
+
+    fn subagent_handles(&self) -> Vec<String> {
+        let owner = if self.vault.owner_handle.is_empty() { "lead" } else { self.vault.owner_handle.as_str() };
+        let mut out: Vec<String> = self.agents.iter().filter(|a| a.handle != owner && !a.lineage.read_only_fork).map(|a| a.handle.clone()).collect();
+        out.sort();
+        out
+    }
+
+    fn vault_items_for_screen(&self, scr: &RemoteScreenInfo) -> Vec<VaultItemSummary> {
+        let Some(agent) = scr.assigned_agent.as_deref() else { return Vec::new() };
+        let owner = if self.vault.owner_handle.is_empty() { "lead" } else { self.vault.owner_handle.as_str() };
+        if agent == owner {
+            return self.vault.items.clone();
+        }
+        let now = olo_armada_proto::now_ms();
+        let active: Vec<&VaultGrantInfo> = self.vault.grants.iter().filter(|g| g.grantee_handle == agent && g.expires_at.is_none_or(|e| e > now)).collect();
+        let mut out = Vec::new();
+        for item in &self.vault.items {
+            let matching: Vec<&&VaultGrantInfo> = active.iter().filter(|g| g.item_id == item.item_id).collect();
+            if matching.is_empty() {
+                continue;
+            }
+            let mut copy = item.clone();
+            let all = matching.iter().any(|g| g.allowed_fields.is_empty());
+            if !all {
+                copy.field_keys.retain(|k| matching.iter().any(|g| g.allowed_fields.iter().any(|a| a.eq_ignore_ascii_case(k))));
+            }
+            out.push(copy);
+        }
+        out
+    }
+
+    fn build_share_vault_sheet(&self, cx: &mut Cx<Self>, p: &olo_theme::Palette) -> Element {
+        let item_title = self.selected_vault_item.as_deref().and_then(|id| self.vault.items.iter().find(|i| i.item_id == id)).map(|i| i.title.clone()).unwrap_or_else(|| "Selected Item".into());
+        let grantees: Vec<SharedString> = self.subagent_handles().into_iter().map(SharedString::from).collect();
+        let ttl_opts = vec![SharedString::from("15 minutes"), SharedString::from("30 minutes"), SharedString::from("1 hour"), SharedString::from("4 hours"), SharedString::from("Until revoked")];
+        let inner = div()
+            .flex()
+            .flex_col()
+            .gap(px(m::TIGHT))
+            .w_full()
+            .child(StringView::new(format!("Temporarily Share “{item_title}” with Subagent Vault")).bold(true).height(m::LABEL_ROW))
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap(px(m::SPACING))
+                    .w_full()
+                    .child(MenuField::new("vault-share-grantee", grantees, self.share_grantee_idx).label("Subagent:").on_change(cx.msg_with(|i: &usize| Msg::SelectShareGrantee(*i))))
+                    .child(MenuField::new("vault-share-ttl", ttl_opts, self.share_ttl_idx).label("Expires:").on_change(cx.msg_with(|i: &usize| Msg::SelectShareTtl(*i)))),
+            )
+            .child(TextControl::new(cx, &self.sheet_field_a).label("Fields (opt):").divider(110.0))
+            .child(TextControl::new(cx, &self.sheet_field_b).label("Reason (opt):").divider(110.0))
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .justify_end()
+                    .gap(px(m::TIGHT))
+                    .w_full()
+                    .child(Button::new("Cancel").small().on_click(cx.msg(Msg::CloseSheet)))
+                    .child(Button::new("Share Temporarily").small().on_click(cx.msg(Msg::SubmitSheet))),
+            );
+        olo_card("vault-share-sheet", Some(p.keyboard_navigation), Some(p.keyboard_navigation), inner)
+    }
+
+    fn build_fill_screen_vault_sheet(&self, cx: &mut Cx<Self>, p: &olo_theme::Palette, scr: &RemoteScreenInfo) -> Element {
+        let items = self.vault_items_for_screen(scr);
+        let item_labels: Vec<SharedString> = items.iter().map(|i| SharedString::from(i.title.clone())).collect();
+        let chosen_item = items.get(self.fill_vault_item_idx).or_else(|| items.first());
+        let fields: Vec<SharedString> = chosen_item
+            .map(|i| if i.field_keys.is_empty() { vec![SharedString::from("password")] } else { i.field_keys.iter().map(|k| SharedString::from(k.clone())).collect() })
+            .unwrap_or_else(|| vec![SharedString::from("password")]);
+        let f_idx = self.fill_vault_field_idx.min(fields.len().saturating_sub(1));
+        let owner = scr.assigned_agent.as_deref().unwrap_or("unassigned");
+        let inner = div()
+            .flex()
+            .flex_col()
+            .gap(px(m::TIGHT))
+            .w_full()
+            .child(StringView::new(format!("Type a Password into “{}”", scr.name)).bold(true).cut(true).height(m::LABEL_ROW))
+            .child(
+                StringView::new(format!("From what is shared with {owner}. It is typed into the field that has the keyboard on the screen, and goes through no agent’s terminal."))
+                    .small(true)
+                    .dim(true)
+                    .wrap(true),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap(px(m::SPACING))
+                    .w_full()
+                    .child(
+                        MenuField::new("screen-fill-item", item_labels, self.fill_vault_item_idx.min(items.len().saturating_sub(1)))
+                            .label("Item:")
+                            .on_change(cx.msg_with(|i: &usize| Msg::SelectFillVaultItem(*i))),
+                    )
+                    .child(MenuField::new("screen-fill-field", fields, f_idx).label("Field:").on_change(cx.msg_with(|i: &usize| Msg::SelectFillVaultField(*i)))),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .justify_end()
+                    .gap(px(m::TIGHT))
+                    .w_full()
+                    .child(Button::new("Cancel").on_click(cx.msg(Msg::CloseSheet)))
+                    .child(Button::new("Type It").default(true).on_click(cx.msg(Msg::SubmitSheet))),
+            );
+        olo_card("screen-fill-vault-sheet", Some(p.keyboard_navigation), Some(p.keyboard_navigation), inner)
+    }
+
+    // ---- Tab 3: Remote Host Token Pool (All Platforms) ---------------------
+}
+
+impl View for ArmadaApp {
+    type Message = Msg;
+
+    fn save_state(&mut self, _cx: &mut Cx<Self>) -> Option<String> {
+        let saved = SavedWindowState {
+            host_id: self.config.active_host_id.clone(),
+            tree_id: self.active_tree.clone(),
+            agent_handle: self.selected_agent.clone(),
+            tab: self.tab,
+            sidebar_width: Some(self.side_pane.width()),
+            sidebar_collapsed: self.side_pane.collapsed(),
+            board_view: self.board_pane.view.index(),
+        };
+        serde_json::to_string(&saved).ok()
+    }
+
+    fn command(&mut self, command: &str, cx: &mut Cx<Self>) -> bool {
+        if olo_kit::app_menu::run(command, cx) {
+            return true;
+        }
+        match command {
+            "host.manage" | "host.edit" => self.message(Msg::OpenManageHosts, cx),
+            "host.setup" | "host.add" => self.message(Msg::OpenSetupWizard(false), cx),
+            "host.update" => self.message(Msg::UpdateHost, cx),
+            "host.deprovision" => self.message(Msg::OpenDeprovisionWizard, cx),
+            "pool.manage" => self.message(Msg::Providers(ProvidersMsg::Manage), cx),
+            "vault.import" => self.message(Msg::OpenVaultImportDialog, cx),
+            "lead.launch" => self.message(Msg::OpenLaunchLeadDialog, cx),
+            "terminal.new" => self.message(Msg::NewTerminal(None), cx),
+            "terminal.new_in" => self.message(Msg::ChooseTerminalFolder, cx),
+            "refresh" => self.refresh_live(cx),
+            "close" | "quit" => cx.close_window(),
+            "sidebar" => {
+                self.side_pane.toggle();
+                self.persist_profile();
+                cx.invalidate();
+            }
+            "tab.agent" => self.message(Msg::SelectTab(0), cx),
+            "tab.board" => self.message(Msg::SelectTab(MainTab::Board.index()), cx),
+            "tab.pins" => self.message(Msg::SelectTab(MainTab::Pins.index()), cx),
+            "tab.vault" => self.message(Msg::SelectTab(MainTab::Vault.index()), cx),
+            "tab.pool" => self.message(Msg::SelectTab(MainTab::TokenPool.index()), cx),
+            "tab.screens" => self.message(Msg::SelectTab(MainTab::Screens.index()), cx),
+            "term.bigger" => self.message(Msg::TerminalLook(TerminalLook::Bigger), cx),
+            "term.smaller" => self.message(Msg::TerminalLook(TerminalLook::Smaller), cx),
+            "term.default-size" => self.message(Msg::TerminalLook(TerminalLook::DefaultSize), cx),
+            "term.scheme:auto" => self.message(Msg::TerminalLook(TerminalLook::Scheme(olo_rex_term::settings::SchemeChoice::Auto)), cx),
+            "term.scheme:light" => self.message(Msg::TerminalLook(TerminalLook::Scheme(olo_rex_term::settings::SchemeChoice::Light)), cx),
+            "term.scheme:dark" => self.message(Msg::TerminalLook(TerminalLook::Scheme(olo_rex_term::settings::SchemeChoice::Dark)), cx),
+            colors if colors.starts_with("term.colors:") => {
+                let id = colors.trim_start_matches("term.colors:");
+                self.message(Msg::TerminalLook(TerminalLook::Colors((!id.is_empty()).then(|| id.to_owned()))), cx);
+            }
+            "theme.light" => self.message(Msg::ToggleStandaloneTheme(ThemeMode::Light), cx),
+            "theme.dark" => self.message(Msg::ToggleStandaloneTheme(ThemeMode::Dark), cx),
+            "tree.up" => {
+                if let Some(tid) = self.active_tree.clone() {
+                    self.run_daemon_action(Request::TreeUp { tree_id: tid, tag: None, stagger_ms: Some(2_000) }, "Tree started.", cx);
+                }
+            }
+            "tree.pause" => {
+                if let Some(tid) = self.active_tree.clone() {
+                    let selector = TargetSelector { tree_id: tid, ..Default::default() };
+                    self.run_daemon_action(Request::TreeDrain { selector, pause_only: true, timeout_secs: 60, message: None }, "Tree paused.", cx);
+                }
+            }
+            "tree.drain" => {
+                if let Some(tid) = self.active_tree.clone() {
+                    let selector = TargetSelector { tree_id: tid, ..Default::default() };
+                    self.run_daemon_action(Request::TreeDrain { selector, pause_only: false, timeout_secs: 60, message: None }, "Tree draining.", cx);
+                }
+            }
+            "tree.restore" => {
+                if let Some(tid) = self.active_tree.clone() {
+                    let selector = TargetSelector { tree_id: tid, ..Default::default() };
+                    self.run_daemon_action(Request::TreeRestore { selector, swap_account: BTreeMap::new(), stagger_ms: Some(2_000), message: None }, "Tree restored.", cx);
+                }
+            }
+            "board.complete" => self.message(Msg::CompleteSelectedBoardEntry, cx),
+            "tree.adopt" => self.message(Msg::AdoptFork, cx),
+            "agent.start" => self.message(Msg::StartAgent, cx),
+            "agent.stop" => self.message(Msg::StopAgent, cx),
+            "agent.fork" => self.message(Msg::ForkAgent, cx),
+            "agent.compact" => self.message(Msg::CompactAgent, cx),
+            "agent.keep_going" => {
+                let next = !self.current_agent().is_some_and(|a| a.keep_going);
+                self.message(Msg::ToggleAgentKeepGoing(next), cx);
+            }
+            "agent.auto_approve" => {
+                let next = !self.current_agent().is_some_and(|a| a.auto_approve);
+                self.message(Msg::ToggleAgentAutoApprove(next), cx);
+            }
+            "agent.full_permissions" => {
+                let next = !self.current_agent().is_some_and(|a| a.full_permissions);
+                self.message(Msg::ToggleAgentFullPermissions(next), cx);
+            }
+            "effort.low" => self.message(Msg::SetEffort(Effort::Low), cx),
+            "effort.medium" => self.message(Msg::SetEffort(Effort::Medium), cx),
+            "effort.high" => self.message(Msg::SetEffort(Effort::High), cx),
+            "effort.xhigh" => self.message(Msg::SetEffort(Effort::XHigh), cx),
+            "effort.max" => self.message(Msg::SetEffort(Effort::Max), cx),
+            _ => return false,
+        }
+        true
+    }
+
+    fn message(&mut self, msg: Msg, cx: &mut Cx<Self>) {
+        match msg {
+            Msg::SelectHost(i) => {
+                if let Some(h) = self.config.hosts.get(i).cloned() {
+                    {
+                        self.connect_host(&h.id, cx);
+                    }
+                }
+            }
+            Msg::SelectTree(i) => {
+                if let Some(t) = self.trees.get(i).cloned() {
+                    self.active_tree = Some(t.tree_id);
+                    self.persist_profile();
+                    self.refresh_live(cx);
+                }
+            }
+            Msg::SelectAgentRow => {
+                let ordered = self.ordered_agents();
+                let picked = self.agent_list.state().single().and_then(|idx| ordered.get(idx)).map(|(a, _)| a.handle.clone());
+                if let Some(handle) = picked {
+                    self.selected_agent = Some(handle);
+                    self.side_pane.show_rest();
+                    self.sync_terminal_for_selected(cx);
+                    cx.invalidate();
+                }
+            }
+            Msg::SelectTab(i) => {
+                self.tab = MainTab::from_index(i);
+                self.sheet = InlineSheet::None;
+                self.pending_confirm = None;
+                cx.invalidate();
+            }
+            Msg::PaneMoved => {
+                self.persist_profile();
+                cx.invalidate();
+            }
+            Msg::ShowSidebar => {
+                self.side_pane.show_pane();
+                cx.invalidate();
+            }
+            Msg::OpenManageHosts => {
+                let hosts = self.config.hosts.clone();
+                let active_id = self.config.active_host_id.clone();
+                let connected_id = if self.conn.is_some() { self.connected_host_id.clone() } else { None };
+                let connecting = self.connecting;
+                let connection_error = self.connection_error.clone();
+                let user = self.config.user.clone();
+                let messenger = cx.messenger();
+                ManageHostsDialog::open(
+                    hosts,
+                    active_id,
+                    connected_id,
+                    connecting,
+                    connection_error,
+                    user,
+                    Arc::new(move |hosts, active, u, reconnect| {
+                        messenger.send(Msg::HostsUpdated(hosts, active, u, reconnect));
+                    }),
+                );
+            }
+            Msg::OpenSetupWizard(default_local) => {
+                let user = self.config.user.clone();
+                let messenger = cx.messenger();
+                HostSetupWizard::open(
+                    user,
+                    default_local,
+                    Arc::new(move |h, u| {
+                        messenger.send(Msg::HostSaved(h, u));
+                    }),
+                );
+            }
+            Msg::UpdateHost => {
+                let Some(host) = self.config.active_host_id.as_deref().and_then(|id| self.config.hosts.iter().find(|h| h.id == id)).cloned() else { return };
+                let messenger = cx.messenger();
+                HostSetupWizard::open_for(
+                    host,
+                    self.config.user.clone(),
+                    Arc::new(move |h, u| {
+                        messenger.send(Msg::HostSaved(h, u));
+                    }),
+                );
+            }
+            Msg::OpenDeprovisionWizard => {
+                let host = self.config.active_host_id.as_deref().and_then(|id| self.config.hosts.iter().find(|h| h.id == id)).or_else(|| self.config.hosts.first()).cloned();
+                if let Some(h) = host {
+                    let can_remove_entry = !h.is_local() && self.config.hosts.len() > 1;
+                    let messenger = cx.messenger();
+                    HostDeprovisionWizard::open(
+                        h,
+                        can_remove_entry,
+                        Arc::new(move |id| {
+                            messenger.send(Msg::HostDeprovisioned(id));
+                        }),
+                    );
+                }
+            }
+            Msg::HostsUpdated(hosts, active_id, user, reconnect) => {
+                self.config.hosts = hosts;
+                self.config.active_host_id = active_id.clone();
+                self.config.user = user;
+                let _ = save_config(&self.config);
+                if reconnect {
+                    if let Some(hid) = active_id {
+                        self.connect_host(&hid, cx);
+                    } else {
+                        self.conn = None;
+                        self.typing_through_conn();
+                        self.connected_host_id = None;
+                    }
+                }
+                cx.invalidate();
+            }
+            Msg::HostSaved(host, user) => {
+                self.config.user = user;
+                if let Some(existing) = self.config.hosts.iter_mut().find(|h| h.id == host.id || (host.is_local() && h.is_local())) {
+                    *existing = host.clone();
+                } else {
+                    self.config.hosts.push(host.clone());
+                }
+                self.config.active_host_id = Some(host.id.clone());
+                let _ = save_config(&self.config);
+                {
+                    self.connect_host(&host.id, cx);
+                }
+                cx.invalidate();
+            }
+            Msg::HostDeprovisioned(host_id) => {
+                let is_local = self.config.hosts.iter().find(|h| h.id == host_id).is_some_and(HostEntry::is_local);
+                if !is_local && self.config.hosts.len() > 1 {
+                    self.config.hosts.retain(|h| h.id != host_id);
+                }
+                if self.connected_host_id.as_deref() == Some(host_id.as_str()) {
+                    self.conn = None;
+                    self.typing_through_conn();
+                    self.connected_host_id = None;
+                    self.trees.clear();
+                    self.agents.clear();
+                    self.board.clear();
+                    self.jobs.clear();
+                }
+                if self.config.active_host_id.as_deref() == Some(host_id.as_str()) && !is_local {
+                    self.config.active_host_id = self.config.hosts.first().map(|h| h.id.clone());
+                }
+                let _ = save_config(&self.config);
+                if !is_local && let Some(hid) = self.config.active_host_id.clone() {
+                    self.connect_host(&hid, cx);
+                }
+                self.toast = Some(("Host deprovisioned and restored cleanly.".into(), false));
+                cx.invalidate();
+            }
+            Msg::OpenProviderLoginDialog(cli) => {
+                let Some(conn) = self.conn.clone() else {
+                    self.toast = Some(("Connect to a host before signing in to a provider.".into(), true));
+                    cx.invalidate();
+                    return;
+                };
+                let current = self
+                    .providers
+                    .iter()
+                    .find(|p| p.cli == cli)
+                    .map(|p| AgyAuthStatus {
+                        cli_available: p.cli_available,
+                        signed_in: p.direct_signed_in,
+                        email: p.direct_email.clone(),
+                        auth_method: None,
+                        expires_at: None,
+                        detail: p.direct_detail.clone(),
+                    })
+                    .unwrap_or_else(|| self.agy_auth.clone());
+                let active_host = self.config.active_host_id.as_deref().and_then(|id| self.config.hosts.iter().find(|h| h.id == id)).or_else(|| self.config.hosts.first());
+                let host_label = active_host.map(|h| h.label.clone()).unwrap_or_else(|| "this host".into());
+                let is_local = active_host.is_none_or(|h| h.address.trim().eq_ignore_ascii_case("local"));
+                let messenger = cx.messenger();
+                ProviderLoginDialog::open_for_provider(
+                    cli,
+                    host_label,
+                    is_local,
+                    conn,
+                    current,
+                    Arc::new(move |c, status| {
+                        messenger.send(Msg::ProviderAuthUpdated(c, status));
+                    }),
+                );
+            }
+            Msg::ProviderAuthUpdated(cli, status) => {
+                let email = status.email.clone().unwrap_or_else(|| "authenticated".into());
+                if cli == CliKind::Antigravity {
+                    self.agy_auth = status.clone();
+                }
+                if let Some(p) = self.providers.iter_mut().find(|p| p.cli == cli) {
+                    p.direct_signed_in = status.signed_in;
+                    p.direct_email = status.email;
+                    p.direct_detail = status.detail;
+                }
+                self.toast = Some((format!("{} host account updated ({email}) — live agents restarting with verified resume.", cli_short(cli)), false));
+                {
+                    self.refresh_live(cx);
+                }
+            }
+            Msg::SetProviderPool(cli, enabled) => {
+                // (The pool's own switch for that program: from its next request, nothing restarted.)
+                let said = if enabled {
+                    format!("{} uses the Token Pool from its next request.", cli.display_name())
+                } else {
+                    format!("{} is back on its own sign-in from its next request.", cli.display_name())
+                };
+                self.run_daemon_action(Request::ProviderSetPoolEnabled { cli, enabled }, said, cx);
+            }
+            Msg::OpenLaunchLeadDialog => {
+                let Some(conn) = self.conn.clone() else {
+                    self.toast = Some(("Connect to a host before launching a lead agent.".into(), true));
+                    cx.invalidate();
+                    return;
+                };
+                // (On a host with no tree yet the person names the first; its folder starts
+                // at the daemon's account's home.)
+                let tree = self.active_tree.clone().filter(|t| t != TERMINALS_TREE).unwrap_or_default();
+                let cwd = self.trees.iter().find(|t| t.tree_id == tree).map(|t| t.root_cwd.clone()).unwrap_or_else(|| self.host_home());
+                let messenger = cx.messenger();
+                LaunchLeadDialog::open(
+                    conn,
+                    self.active_host_label(),
+                    tree,
+                    cwd,
+                    Arc::new(move |view| {
+                        messenger.send(Msg::LeadLaunched(Box::new(view)));
+                    }),
+                );
+            }
+            Msg::LeadLaunched(view) => {
+                let handle = view.handle.clone();
+                let full_s = if view.full_permissions { " (full permissions)" } else { "" };
+                self.selected_agent = Some(handle.clone());
+                self.toast = Some((format!("Launched lead agent {handle}{full_s}."), false));
+                // (Its tree is the one to show: the host's first, or another than was showing.)
+                self.active_tree = Some(view.tree_id.clone());
+                self.persist_profile();
+                self.agents.retain(|a| a.handle != handle);
+                self.agents.insert(0, *view);
+                self.refresh_live(cx);
+            }
+            Msg::NewTerminal(folder) => {
+                let Some(conn) = self.conn.clone() else {
+                    self.toast = Some(("Connect to a host before opening a terminal.".into(), true));
+                    cx.invalidate();
+                    return;
+                };
+                // A terminal is a shell the daemon keeps (it is there again after this app
+                // closes, as an agent is): in the tree showing, or in one of its own on a
+                // host with none.
+                let tree = self.active_tree.clone().unwrap_or_else(|| TERMINALS_TREE.to_owned());
+                let cwd = folder.or_else(|| self.trees.iter().find(|t| t.tree_id == tree).map(|t| t.root_cwd.clone())).filter(|f| !f.is_empty()).unwrap_or_else(|| self.host_home());
+                let taken: HashSet<&str> = self.agents.iter().filter(|a| a.tree_id == tree).map(|a| a.handle.as_str()).collect();
+                let handle = (1..).map(|n| format!("term-{n}")).find(|h| !taken.contains(h.as_str())).unwrap_or_default();
+                let mut manifest = olo_armada_proto::AgentManifest::minimal(&tree, &handle, CliKind::Command, &cwd);
+                manifest.role = Some(TERMINAL_ROLE.into());
+                manifest.tags = vec![TERMINAL_ROLE.into()];
+                manifest.owner_label = Some(self.config.user.handle.clone());
+                cx.work(
+                    move || match conn.call(Request::AgentUpsert { manifest, start_now: true }) {
+                        Ok(ResponseData::Agent(view)) => Ok(Box::new(view)),
+                        Ok(_) => Err("The host answered something else than the terminal.".to_owned()),
+                        Err(e) => Err(e),
+                    },
+                    Msg::TerminalOpened,
+                );
+            }
+            Msg::ChooseTerminalFolder => {
+                let Some(conn) = self.conn.clone() else {
+                    self.toast = Some(("Connect to a host before opening a terminal.".into(), true));
+                    cx.invalidate();
+                    return;
+                };
+                let start = self.active_tree.as_deref().and_then(|id| self.trees.iter().find(|t| t.tree_id == id)).map(|t| t.root_cwd.clone()).unwrap_or_else(|| self.host_home());
+                let messenger = cx.messenger();
+                RemoteFolderDialog::open(
+                    conn,
+                    self.active_host_label(),
+                    start,
+                    Arc::new(move |folder| {
+                        messenger.send(Msg::NewTerminal(Some(folder)));
+                    }),
+                );
+            }
+            Msg::TerminalOpened(Ok(view)) => {
+                self.selected_agent = Some(view.handle.clone());
+                self.active_tree = Some(view.tree_id.clone());
+                self.persist_profile();
+                self.tab = MainTab::Agent;
+                self.agents.retain(|a| !(a.tree_id == view.tree_id && a.handle == view.handle));
+                self.agents.insert(0, *view);
+                self.refresh_live(cx);
+            }
+            Msg::TerminalOpened(Err(e)) => {
+                self.toast = Some((format!("The terminal didn’t open: {e}"), true));
+                cx.invalidate();
+            }
+            Msg::ToggleAgentAutoApprove(val) => {
+                let Some(agent) = self.current_agent() else { return };
+                {
+                    self.run_daemon_action(
+                        Request::AgentSetAssist {
+                            tree_id: agent.tree_id,
+                            handle: agent.handle,
+                            auto_approve: Some(val),
+                            keep_going: None,
+                            full_permissions: None,
+                            allow_sudo: None,
+                            keep_going_message: None,
+                        },
+                        if val { "Auto Approve enabled." } else { "Auto Approve disabled." },
+                        cx,
+                    );
+                }
+            }
+            Msg::ToggleAgentKeepGoing(val) => {
+                let Some(agent) = self.current_agent() else { return };
+                {
+                    self.run_daemon_action(
+                        Request::AgentSetAssist {
+                            tree_id: agent.tree_id,
+                            handle: agent.handle,
+                            auto_approve: None,
+                            keep_going: Some(val),
+                            full_permissions: None,
+                            allow_sudo: None,
+                            keep_going_message: None,
+                        },
+                        if val { "Keep It Going enabled." } else { "Keep It Going disabled." },
+                        cx,
+                    );
+                }
+            }
+            Msg::ToggleAgentFullPermissions(val) => {
+                let Some(agent) = self.current_agent() else { return };
+                {
+                    self.run_daemon_action(
+                        Request::AgentSetAssist {
+                            tree_id: agent.tree_id,
+                            handle: agent.handle,
+                            auto_approve: None,
+                            keep_going: None,
+                            full_permissions: Some(val),
+                            allow_sudo: None,
+                            keep_going_message: None,
+                        },
+                        "Full permissions updated; restarting agent seamlessly with verified resume.",
+                        cx,
+                    );
+                }
+            }
+            Msg::OpenVaultImportDialog => {
+                let Some(conn) = self.conn.clone() else {
+                    self.toast = Some(("Connect to a host before importing vault items.".into(), true));
+                    cx.invalidate();
+                    return;
+                };
+                // (A vault is a tree's: with none on the host there is nowhere to put an item.)
+                let Some(tree_id) = self.active_tree.clone() else {
+                    self.toast = Some(("A vault belongs to a tree. Launch a lead agent to make this host’s first tree.".into(), true));
+                    cx.invalidate();
+                    return;
+                };
+                let messenger = cx.messenger();
+                VaultImportDialog::open(
+                    conn,
+                    tree_id,
+                    Arc::new(move |item| {
+                        messenger.send(Msg::VaultItemImported(item));
+                    }),
+                );
+            }
+            Msg::VaultItemImported(item) => {
+                // (One of many, maybe: each is shown as it lands; the daemon's own word on the
+                // vault follows as a push, so nothing is asked again a time an item.)
+                if self.active_tree.as_deref() != Some(item.tree_id.as_str()) {
+                    return;
+                }
+                self.toast = Some((format!("Imported “{}” into the Lead Vault.", item.title), false));
+                self.selected_vault_item = Some(item.item_id.clone());
+                self.vault.items.retain(|i| i.item_id != item.item_id);
+                self.vault.items.insert(0, item);
+                cx.invalidate();
+            }
+            Msg::RemoveSelectedVaultItem => {
+                let Some(item_id) = self.selected_vault_item.clone() else { return };
+                if let Some(it) = self.vault.items.iter().find(|i| i.item_id == item_id).cloned() {
+                    self.pending_confirm = Some(ConfirmAction::RemoveVaultItem { item_id: it.item_id, title: it.title, grant_count: it.active_grants });
+                    cx.invalidate();
+                }
+            }
+            Msg::RevokeSelectedVaultGrant => {
+                let Some(grant_id) = self.selected_vault_grant.clone() else { return };
+                if let Some(g) = self.vault.grants.iter().find(|g| g.grant_id == grant_id).cloned() {
+                    self.pending_confirm = Some(ConfirmAction::RevokeVaultGrant { grant_id: g.grant_id, item_title: g.item_title, grantee: g.grantee_handle });
+                    cx.invalidate();
+                }
+            }
+            Msg::SelectShareGrantee(i) => {
+                self.share_grantee_idx = i;
+                cx.invalidate();
+            }
+            Msg::SelectShareTtl(i) => {
+                self.share_ttl_idx = i;
+                cx.invalidate();
+            }
+            Msg::SelectFillVaultItem(i) => {
+                self.fill_vault_item_idx = i;
+                self.fill_vault_field_idx = 0;
+                cx.invalidate();
+            }
+            Msg::SelectFillVaultField(i) => {
+                self.fill_vault_field_idx = i;
+                cx.invalidate();
+            }
+            Msg::Connected(res) => {
+                self.connecting = false;
+                match res {
+                    Ok(payload) => {
+                        self.connected_host_id = Some(payload.host_id);
+                        // (The host's screens are asked for again, over this connection.)
+                        self.screens_pane.reconnected();
+                        self.status = Some(payload.status);
+                        self.daemon_behind = payload.daemon_behind;
+                        self.profile = Some(payload.profile);
+                        let messenger = cx.messenger();
+                        let ended = cx.messenger();
+                        let which = Arc::as_ptr(&payload.conn) as usize;
+                        payload.conn.spawn_push_listener(
+                            move |push| {
+                                messenger.send(Msg::Push(push));
+                            },
+                            move || {
+                                ended.send(Msg::PushEnded(which));
+                            },
+                        );
+                        self.reconnect_try = 0;
+                        self.conn = Some(payload.conn);
+                        self.typing_through_conn();
+                        self.connection_error = None;
+                        self.apply_snapshot(payload.snapshot, cx);
+                        self.pool_pane = PoolPane::default();
+                        self.probe_pool(cx);
+                    }
+                    // (Connecting again by itself after the host went quiet: a daemon being
+                    // restarted is back in a second or two, so a few tries before saying so.)
+                    Err(_) if self.reconnect_try > 0 && self.reconnect_try < RECONNECT_TRIES => {
+                        self.reconnect_try += 1;
+                        self.connecting = true;
+                        cx.after(std::time::Duration::from_millis(500 * u64::from(self.reconnect_try)), Msg::AutoReconnect);
+                    }
+                    Err(e) => {
+                        self.reconnect_try = 0;
+                        self.conn = None;
+                        self.typing_through_conn();
+                        self.connected_host_id = None;
+                        self.connection_error = Some(e);
+                        cx.invalidate();
+                    }
+                }
+            }
+            Msg::Typing(TypingTold::Lost) => {
+                self.toast = Some((format!("What you typed didn’t reach {}.", self.active_host_label()), true));
+                cx.invalidate();
+            }
+            // (Of the terminal shown: one left for another has nothing waiting on it.)
+            Msg::Typing(TypingTold::Went(tree, handle, typed)) => {
+                if self.current_agent().is_some_and(|a| a.tree_id == tree && a.handle == handle) {
+                    self.terminal.update(cx, |t, cx| t.typing_went(typed, cx));
+                }
+            }
+            Msg::Typing(TypingTold::Answered(tree, handle, typed)) => {
+                if self.current_agent().is_some_and(|a| a.tree_id == tree && a.handle == handle) {
+                    self.terminal.update(cx, |t, cx| t.typing_answered(typed, cx));
+                }
+            }
+            Msg::TerminalLook(change) => {
+                use olo_rex_term::settings::{SchemeChoice, TEXT_SIZE, TEXT_SIZES};
+                let look = &mut self.config.terminal;
+                match change {
+                    TerminalLook::Bigger => look.font_size = (look.font_size + 1.0).min(TEXT_SIZES.1),
+                    TerminalLook::Smaller => look.font_size = (look.font_size - 1.0).max(TEXT_SIZES.0),
+                    TerminalLook::DefaultSize => look.font_size = TEXT_SIZE,
+                    TerminalLook::Scheme(scheme) => look.scheme_choice = scheme,
+                    // (For the mode the terminals are in now: light and dark each keep theirs.)
+                    TerminalLook::Colors(id) => {
+                        let dark = match look.scheme_choice {
+                            SchemeChoice::Auto => theme::palette().mode == ThemeMode::Dark,
+                            SchemeChoice::Light => false,
+                            SchemeChoice::Dark => true,
+                        };
+                        if dark { look.dark_theme_id = id } else { look.light_theme_id = id }
+                    }
+                }
+                let look = look.clone();
+                let _ = save_config(&self.config);
+                self.terminal.update(cx, |t, cx| t.set_look(look, cx));
+                cx.invalidate();
+            }
+            Msg::PushEnded(which) => {
+                // The host stopped telling this connection what happens (its daemon restarted
+                // or updated, the network gone): connected again, to hear on and to show
+                // things as they are now. One that was replaced meanwhile is nobody's.
+                if self.conn.as_ref().is_some_and(|c| Arc::as_ptr(c) as usize == which) && !self.connecting {
+                    self.reconnect_try = 1;
+                    cx.after(std::time::Duration::from_millis(300), Msg::AutoReconnect);
+                }
+            }
+            Msg::AutoReconnect => {
+                if self.reconnect_try > 0
+                    && let Some(hid) = self.connected_host_id.clone().or_else(|| self.config.active_host_id.clone())
+                {
+                    self.connect_host(&hid, cx);
+                }
+            }
+            Msg::Refreshed(res) => match res {
+                Ok(snap) => self.apply_snapshot(snap, cx),
+                Err(e) => {
+                    self.toast = Some((e, true));
+                    cx.invalidate();
+                }
+            },
+            Msg::ActionResult(res) => match res {
+                Ok(text) => {
+                    if !text.is_empty() {
+                        self.toast = Some((text, false));
+                    }
+                    cx.invalidate();
+                }
+                Err(e) => {
+                    self.toast = Some((e, true));
+                    cx.invalidate();
+                }
+            },
+            Msg::Push(push) => match push {
+                // (Of the agent shown, by its tree too: two trees may each have a "lead".)
+                ServerPush::PtyOutput { tree_id, handle, bytes } => {
+                    if self.selected_agent.as_deref() == Some(handle.as_str()) && self.active_tree.as_deref() == Some(tree_id.as_str()) {
+                        self.terminal.update(cx, |t, cx| t.write_vt(&bytes, cx));
+                    }
+                }
+                ServerPush::PtySnapshot { tree_id, handle, snapshot } => {
+                    if self.selected_agent.as_deref() == Some(handle.as_str()) && self.active_tree.as_deref() == Some(tree_id.as_str()) {
+                        self.terminal.update(cx, |t, cx| t.load_content(&snapshot, cx));
+                    }
+                }
+                ServerPush::AgentUpdated(view) => {
+                    // (A terminal whose shell has ended is gone from its tree, on the host
+                    // and here: what is shown moves on to what is beside it.)
+                    if view.role.as_deref() == Some(TERMINAL_ROLE) && !view.state.is_live() {
+                        let was_shown = self.selected_agent.as_deref() == Some(view.handle.as_str());
+                        self.agents.retain(|a| a.agent_id != view.agent_id);
+                        if was_shown {
+                            self.selected_agent = self.agents.iter().find(|a| a.tree_id == view.tree_id).map(|a| a.handle.clone());
+                            self.sync_terminal_for_selected(cx);
+                        }
+                    } else if let Some(existing) = self.agents.iter_mut().find(|a| a.agent_id == view.agent_id) {
+                        *existing = view;
+                    } else {
+                        self.agents.push(view);
+                    }
+                    cx.invalidate();
+                }
+                ServerPush::BoardUpdated { tree_id, entries } => {
+                    if self.active_tree.as_deref() == Some(tree_id.as_str()) {
+                        self.board = entries;
+                        cx.invalidate();
+                    }
+                }
+                ServerPush::PresenceUpdated(p) => {
+                    self.presence = p;
+                    cx.invalidate();
+                }
+                ServerPush::PoolUpdated(pool) => {
+                    self.pool = pool;
+                    cx.invalidate();
+                }
+                ServerPush::ProvidersUpdated(providers) => {
+                    self.providers = providers;
+                    cx.invalidate();
+                }
+                ServerPush::ScreensUpdated(screens) => {
+                    self.screens = screens;
+                    cx.invalidate();
+                }
+                ServerPush::VaultUpdated(vault) => {
+                    if self.active_tree.as_deref() == Some(vault.tree_id.as_str()) {
+                        self.vault = vault;
+                        cx.invalidate();
+                    }
+                }
+                ServerPush::Notification(n) => {
+                    self.toast = Some((format!("{}: {}", n.title, n.body), n.urgent));
+                    cx.invalidate();
+                }
+                ServerPush::Event(ev) => self.fleet_event(&ev, cx),
+                ServerPush::PinsUpdated { tree_id, pins } => {
+                    if self.active_tree.as_deref() == Some(tree_id.as_str()) {
+                        self.pins = pins;
+                        cx.invalidate();
+                    }
+                }
+                ServerPush::PtyExited { .. } => {}
+            },
+            Msg::PtyBytes(bytes, typed) => {
+                if let Some(agent) = self.current_agent() {
+                    let _ = self.pty_tx.send(PtyWrite { tree_id: agent.tree_id, handle: agent.handle, bytes, typed });
+                }
+            }
+            Msg::PtyResized(cols, rows) => {
+                if let Some(agent) = self.current_agent()
+                    && let Some(conn) = self.conn.clone()
+                {
+                    let (tree_id, handle) = (agent.tree_id, agent.handle);
+                    let (cell_w, cell_h) = self.terminal.read(cx).cell_px();
+                    olo_kit::app_kit::pool::run(move || {
+                        let _ = conn.call(Request::PtyResize { tree_id, handle, cols, rows, cell_w, cell_h });
+                    })
+                    .detach();
+                }
+            }
+            Msg::PtyColors { foreground, background, cursor, palette } => {
+                if let Some(agent) = self.current_agent()
+                    && let Some(conn) = self.conn.clone()
+                {
+                    let (tree_id, handle) = (agent.tree_id, agent.handle);
+                    // (A daemon from before it knew the request refuses it: no harm.)
+                    olo_kit::app_kit::pool::run(move || {
+                        let _ = conn.call(Request::PtyColors { tree_id, handle, foreground, background, cursor, palette });
+                    })
+                    .detach();
+                }
+            }
+            Msg::PromptChanged | Msg::BoardInputChanged => cx.invalidate(),
+            Msg::SendPrompt => {
+                let text = self.prompt_field.read(cx).text().trim().to_owned();
+                if text.is_empty() {
+                    return;
+                }
+                let Some(agent) = self.current_agent() else { return };
+                self.prompt_field.update(cx, |f, cx| f.set_text("", cx));
+                let user = UserIdentity {
+                    handle: self.config.user.handle.clone(),
+                    email: self.config.user.email.clone(),
+                    display_name: self.config.user.display_name.clone(),
+                    auth_level: AuthLevel::ClaimedHandle { handle: self.config.user.handle.clone(), email: self.config.user.email.clone() },
+                };
+                let envelope = match self.envelope_idx {
+                    1 => MessageEnvelope::Peer {
+                        sender_agent: self.config.user.handle.clone(),
+                        sender_tree: agent.tree_id.clone(),
+                        sender_session_id: "operator".into(),
+                        msg_id: format!("m-{}", olo_armada_proto::now_ms()),
+                        reply_to: None,
+                    },
+                    2 => MessageEnvelope::Relayed {
+                        original_person: self.config.user.handle.clone(),
+                        via_agent: agent.handle.clone(),
+                        via_session_id: agent.lineage.conversation_id.clone().unwrap_or_default(),
+                    },
+                    _ => MessageEnvelope::Human { user },
+                };
+                {
+                    let selector = TargetSelector { tree_id: agent.tree_id, handles: vec![agent.handle], ..Default::default() };
+                    self.run_daemon_action(Request::Send { selector, text, envelope, pin: self.pin_message }, "Message delivered.", cx);
+                }
+            }
+            Msg::SelectEnvelope(i) => {
+                self.envelope_idx = i.min(2);
+                cx.invalidate();
+            }
+            Msg::TogglePin(on) => {
+                self.pin_message = on;
+                cx.invalidate();
+            }
+            Msg::ApproveChoice(approval_id, choice_index, allow_mode_change) => {
+                let Some(agent) = self.current_agent() else { return };
+                {
+                    self.run_daemon_action(Request::Approve { tree_id: agent.tree_id, handle: agent.handle, approval_id, choice_index, allow_mode_change, reason: None }, "Approval sent.", cx);
+                }
+            }
+            Msg::StartAgent => {
+                if let Some(a) = self.current_agent() {
+                    self.run_daemon_action(Request::AgentStart { tree_id: a.tree_id, handle: a.handle }, "Agent started.", cx);
+                }
+            }
+            Msg::StopAgent => {
+                if let Some(a) = self.current_agent() {
+                    self.run_daemon_action(Request::AgentStop { tree_id: a.tree_id, handle: a.handle, tree_subtree: false }, "Agent stopped.", cx);
+                }
+            }
+            Msg::ForkAgent => {
+                if let Some(a) = self.current_agent() {
+                    self.run_daemon_action(Request::AgentFork { tree_id: a.tree_id, handle: a.handle, new_handle: None }, "Fork created in new read-only pane.", cx);
+                }
+            }
+            Msg::CompactAgent => {
+                if let Some(a) = self.current_agent() {
+                    self.run_daemon_action(Request::VerbCompact { tree_id: a.tree_id, handle: a.handle }, "Compact sent.", cx);
+                }
+            }
+            Msg::AdoptFork => {
+                if let Some(a) = self.current_agent() {
+                    {
+                        self.run_daemon_action(Request::TreeAdopt { tree_id: a.tree_id, new_owner_handle: a.handle, from_fork: true }, "Tree adopted from fork.", cx);
+                    }
+                }
+            }
+            Msg::SetEffort(effort) => {
+                if let Some(a) = self.current_agent() {
+                    self.run_daemon_action(Request::VerbSetEffort { tree_id: a.tree_id, handle: a.handle, effort }, "Effort updated.", cx);
+                }
+            }
+            Msg::SelectBoardSection(i) => {
+                self.board_section_idx = i.min(3);
+                cx.invalidate();
+            }
+            Msg::CompleteSelectedBoardEntry => {
+                if let Some(entry_id) = self.selected_board_entry.clone() {
+                    self.message(Msg::RemoveBoardEntry(entry_id), cx);
+                }
+            }
+            Msg::AddBoardEntry => {
+                let text = self.board_field.read(cx).text().trim().to_owned();
+                if text.is_empty() {
+                    return;
+                }
+                self.board_field.update(cx, |f, cx| f.set_text("", cx));
+                let section = match self.board_section_idx {
+                    0 => BoardSection::DecisionsForOwner,
+                    1 => BoardSection::BlockedOn,
+                    2 => BoardSection::Doing,
+                    _ => BoardSection::Next,
+                };
+                if let Some(tid) = self.active_tree.clone() {
+                    self.run_daemon_action(Request::BoardAdd { tree_id: tid, section, text, owner: Some(self.config.user.handle.clone()) }, "Board updated.", cx);
+                }
+            }
+            Msg::RemoveBoardEntry(entry_id) => {
+                if let Some(tid) = self.active_tree.clone() {
+                    self.run_daemon_action(Request::BoardRemove { tree_id: tid, entry_id }, "Board item completed.", cx);
+                }
+            }
+            Msg::Board(msg) => self.board_message(msg, cx),
+            Msg::Pins(msg) => self.pins_message(msg, cx),
+            Msg::VaultPicked(grants) => self.vault_picked(grants, cx),
+            Msg::VaultContext(grants, row, at) => self.vault_context(grants, row, at, cx),
+            Msg::JobsLoaded(tree_id, jobs, slots) => {
+                if self.active_tree.as_deref() == Some(tree_id.as_str()) {
+                    if let Some(jobs) = jobs {
+                        self.jobs = jobs;
+                    }
+                    if let Some(slots) = slots {
+                        self.slots = slots;
+                    }
+                    cx.invalidate();
+                }
+            }
+            Msg::Providers(msg) => self.providers_message(msg, cx),
+            Msg::PoolStood(host_id, stood) => self.pool_stood(host_id, stood, cx),
+            Msg::PoolInstalled(host_id, done) => self.pool_installed(host_id, done, cx),
+            Msg::Screens(msg) => self.screens_message(msg, cx),
+            Msg::OpenSheet(sheet) => {
+                self.sheet = sheet;
+                self.sheet_field_a.update(cx, |f, cx| {
+                    f.set_text(
+                        match sheet {
+                            InlineSheet::ShareVaultItem => "",
+                            InlineSheet::FillScreenVault | InlineSheet::None => "",
+                        },
+                        cx,
+                    );
+                });
+                self.sheet_field_b.update(cx, |f, cx| f.set_text("", cx));
+                if !matches!(sheet, InlineSheet::FillScreenVault) {
+                    self.sheet_field_a.focus(cx);
+                }
+                cx.invalidate();
+            }
+            Msg::CloseSheet => {
+                self.sheet = InlineSheet::None;
+                cx.invalidate();
+            }
+            Msg::SubmitSheet => {
+                let a = self.sheet_field_a.read(cx).text().trim().to_owned();
+                let b = self.sheet_field_b.read(cx).text().trim().to_owned();
+                let sheet = self.sheet;
+                self.sheet = InlineSheet::None;
+                match sheet {
+                    InlineSheet::ShareVaultItem => {
+                        let Some(item_id) = self.selected_vault_item.clone() else { return };
+                        let grantees = self.subagent_handles();
+                        let Some(grantee) = grantees.get(self.share_grantee_idx).or_else(|| grantees.first()).cloned() else { return };
+                        let ttl_secs: Option<u64> = match self.share_ttl_idx {
+                            0 => Some(15 * 60),
+                            1 => Some(30 * 60),
+                            2 => Some(60 * 60),
+                            3 => Some(4 * 60 * 60),
+                            _ => None,
+                        };
+                        let allowed_fields: Vec<String> = a.split(',').map(|s| s.trim().to_owned()).filter(|s| !s.is_empty()).collect();
+                        let note = (!b.is_empty()).then_some(b);
+                        if let Some(tid) = self.active_tree.clone() {
+                            self.run_daemon_action(
+                                Request::VaultGrant { tree_id: tid, item_id, grantee_handle: grantee, ttl_secs, allowed_fields, note },
+                                "Temporary share granted to subagent vault & synced screens.",
+                                cx,
+                            );
+                        }
+                    }
+                    InlineSheet::FillScreenVault => {
+                        if let Some(scr) = self.current_screen() {
+                            let items = self.vault_items_for_screen(&scr);
+                            if let Some(item) = items.get(self.fill_vault_item_idx).or_else(|| items.first()) {
+                                let field = item.field_keys.get(self.fill_vault_field_idx).cloned().unwrap_or_else(|| "password".into());
+                                {
+                                    self.run_daemon_action(
+                                        Request::ScreenVaultFill { screen_id: scr.screen_id, item_id: item.item_id.clone(), field: field.clone() },
+                                        format!("Typed “{}” ({field}) into the screen.", item.title),
+                                        cx,
+                                    );
+                                }
+                            }
+                        }
+                    }
+                    InlineSheet::None => {}
+                }
+            }
+            Msg::CancelConfirm => {
+                self.pending_confirm = None;
+                cx.invalidate();
+            }
+            Msg::ExecuteConfirm => {
+                let Some(action) = self.pending_confirm.take() else { return };
+                match action {
+                    ConfirmAction::RemoveVaultItem { item_id, .. } => {
+                        if let Some(tid) = self.active_tree.clone() {
+                            self.run_daemon_action(Request::VaultRemove { tree_id: tid, item_id }, "Vault item removed.", cx);
+                        }
+                    }
+                    ConfirmAction::RevokeVaultGrant { grant_id, .. } => {
+                        if let Some(tid) = self.active_tree.clone() {
+                            self.run_daemon_action(Request::VaultRevoke { tree_id: tid, grant_id }, "Subagent share revoked.", cx);
+                        }
+                    }
+                    ConfirmAction::DeleteScreen { name } => self.screens_delete(name, cx),
+                }
+            }
+            Msg::TrustHost(key) => match key.trust() {
+                Ok(()) => self.message(Msg::RetryConnect, cx),
+                Err(why) => {
+                    self.connection_error = Some(why);
+                    cx.invalidate();
+                }
+            },
+            Msg::RetryConnect => {
+                if let Some(hid) = self.config.active_host_id.clone().or_else(|| self.config.hosts.first().map(|h| h.id.clone())) {
+                    self.connect_host(&hid, cx);
+                }
+            }
+            Msg::ToggleStandaloneTheme(mode) => {
+                if self.standalone {
+                    theme::set_standalone_mode(mode);
+                    self.config.standalone_theme = Some(if mode == ThemeMode::Dark { "dark".into() } else { "light".into() });
+                    let _ = save_config(&self.config);
+                    cx.invalidate();
+                }
+            }
+        }
+    }
+
+    fn body(&mut self, cx: &mut Cx<Self>) -> Element {
+        let win_w = f32::from(cx.viewport_size().width).max(MIN_WIDTH);
+        let win_h = f32::from(cx.viewport_size().height).max(MIN_HEIGHT);
+        let menu_bar = MenuBar::of(self, cx, Self::menus);
+
+        // Tabs mark ONLY what needs the person: small amber counts on Agent and Providers;
+        // Providers badge counts BOTH warning providers and warning/error pool accounts so it matches what's shown!
+        let agent_attention_cnt = self.agents.iter().filter(|a| a.state.needs_attention()).count();
+        // (What needs the person on the Providers tab: a program a live agent runs, or one
+        // the host has, that can't sign in; an account of the pool's that is signed out or
+        // nearly out. A program the host doesn't have is no fault to count.)
+        let prov_warn_cnt = self
+            .providers
+            .iter()
+            .filter(|prov| {
+                let retrying = self.agents.iter().any(|a| a.cli == prov.cli && matches!(a.state, AgentState::ProviderCapacity { .. } | AgentState::QuotaExhausted { .. }));
+                let no_pool_account = prov.use_token_pool && !self.pool.accounts.iter().any(|a| a.enabled && pool_serves_cli(&a.provider, prov.cli));
+                retrying || (prov.cli_available && prov.cli != CliKind::Pi && ((!prov.use_token_pool && !prov.direct_signed_in) || no_pool_account))
+            })
+            .count();
+        let pool_acc_warn_cnt = self.pool.accounts.iter().filter(|a| a.enabled && (a.status == "signed out" || a.status == "limited" || a.quota_remaining_pct.is_some_and(|q| q <= 25.0))).count();
+        let providers_badge_cnt = prov_warn_cnt + pool_acc_warn_cnt;
+        let tab_badges = vec![
+            (agent_attention_cnt > 0).then(|| (SharedString::from(agent_attention_cnt.to_string()), AMBER_WARN)),
+            None,
+            None,
+            None,
+            (providers_badge_cnt > 0).then(|| (SharedString::from(providers_badge_cnt.to_string()), AMBER_WARN)),
+            None,
+        ];
+
+        let panes = self.side_pane.panes(win_w, REST_MIN);
+        let rest_w = match panes {
+            Panes::Both(sw) => (win_w - sw - 2.0 * m::WINDOW_INSET - 8.0).max(260.0),
+            _ => (win_w - 2.0 * m::WINDOW_INSET - 8.0).max(260.0),
+        };
+
+        let show_status_bar = win_h >= 270.0;
+        let tight_v = win_h < 270.0;
+        // (Six tabs' names need about 430 points; in less (a third of the smallest screen's
+        // width) the widest were cut short, "Provi…", "Scre…". There the tabs fold into a
+        // pop-up over the page, which names where the window is and has the others.)
+        let folded = rest_w < 435.0;
+        self.tabs_folded = folded;
+        // (Over the page: the menu bar, the status line, the room round the tabs, and the
+        // tabs' strip with their panel's insets; folded, the pop-up's row in their place.)
+        let chrome_h = 24.0 + if show_status_bar { 22.0 } else { 0.0 } + if tight_v { 8.0 } else { 2.0 * m::SPACING - 8.0 } + if folded { m::CONTROL_HEIGHT + m::STACK + 8.0 } else { 46.0 };
+        let tab_h = (win_h - chrome_h).max(120.0);
+        // (A page is told its tab view's width, of which the panel's insets take 16; with
+        // no panel it has those too.)
+        let rest_w = if folded { rest_w + 16.0 } else { rest_w };
+        let active_page = if self.is_disconnected() {
+            self.build_disconnected_alert(cx)
+        } else {
+            match self.tab {
+                MainTab::Agent => self.build_agent_tab(cx, rest_w, tab_h),
+                MainTab::Board => self.build_board_tab(cx, rest_w, tab_h),
+                MainTab::Pins => self.build_pins_tab(cx, rest_w, tab_h),
+                MainTab::Vault => self.build_vault_tab(cx, rest_w, tab_h),
+                MainTab::TokenPool => self.build_providers_tab(cx, rest_w, tab_h),
+                MainTab::Screens => self.build_screens_tab(cx, rest_w, tab_h),
+            }
+        };
+
+        let tab_labels: Vec<SharedString> = if rest_w >= 680.0 {
+            ["Agent", "Status Board", "Agent Pins", "Vault", "Providers", "Agent Screens"].map(SharedString::from).to_vec()
+        } else {
+            ["Agent", "Board", "Pins", "Vault", "Providers", "Screens"].map(SharedString::from).to_vec()
+        };
+
+        let right_workspace = div().flex_1().min_w_0().h_full().px(px(m::SPACING)).py(px(if tight_v { 4.0 } else { m::SPACING }));
+        let right_workspace = if folded {
+            // (What needs the person is said in the pop-up too: "Providers (3)".)
+            let names: Vec<SharedString> = ["Agent", "Status Board", "Agent Pins", "Vault", "Providers", "Agent Screens"]
+                .iter()
+                .zip(&tab_badges)
+                .map(|(name, badge)| match badge {
+                    Some((count, _)) => SharedString::from(format!("{} ({count})", olo_kit::words::tr(name))),
+                    None => SharedString::from(*name),
+                })
+                .collect();
+            let mut head = div().flex().flex_row().items_center().gap(px(m::TIGHT)).w_full().flex_shrink_0();
+            if self.side_pane.alone() {
+                head = head.child(ArrowButton::back("Show Agent Tree").on_click(cx.msg(Msg::ShowSidebar)));
+            }
+            head = head.child(MenuField::new("armada-section", names, self.tab.index()).name("Section").on_change(cx.msg_with(|i: &usize| Msg::SelectTab(*i))));
+            right_workspace.flex().flex_col().gap(px(m::STACK)).child(head).child(div().flex_1().min_h_0().w_full().child(active_page))
+        } else {
+            right_workspace.child(TabView::new("armada-tabs", tab_labels, self.tab.index()).on_select(cx.msg_with(|i: &usize| Msg::SelectTab(*i))).badges(tab_badges).child(active_page))
+        };
+
+        let main_row: Element = match panes {
+            Panes::Both(sw) => {
+                let sidebar = div().w(px(sw)).flex_shrink_0().h_full().child(self.build_sidebar(cx, sw, tight_v));
+                let divider = side_divider_within(&self.side_pane, sw, "Agent Tree Sidebar", cx.msg(Msg::PaneMoved));
+                div().relative().flex_1().min_h_0().w_full().flex().flex_row().child(sidebar).child(right_workspace).child(divider).into_element()
+            }
+            Panes::Pane => div().flex_1().min_h_0().w_full().child(self.build_sidebar(cx, win_w, tight_v)).into_element(),
+            Panes::Rest => div().flex_1().min_h_0().w_full().flex().flex_row().child(right_workspace).into_element(),
+        };
+
+        // Full-width compact BeOS status strip (22pt); omitted on ultra-short horizontal thirds (<270pt)
+        // so 1280×800 horizontal-third tiles keep full readable terminal rows even with alerts open.
+        let status_bar = show_status_bar.then(|| self.build_bottom_status_bar(win_w));
+
+        let mut root = div().relative().flex().flex_col().size_full();
+        if self.standalone_csd {
+            root = root.child(build_standalone_csd_bar_titled("Olo Agent Armada", cx));
+        }
+        root = root.child(menu_bar).child(main_row).children(status_bar);
+        if self.standalone_csd {
+            root = root.child(
+                canvas(|g, b| {
+                    let p = theme::palette();
+                    let border = style::c(olo_theme::mix(p.panel_background, p.panel_text, 0.24));
+                    style::frame_rect(g, style::snap(g, b), border);
+                })
+                .paint_key(style::key("standalone-csd-frame"))
+                .absolute()
+                .inset_0(),
+            );
+        }
+        root.into_element()
+    }
+}
+
+impl ArmadaApp {
+    fn build_disconnected_alert(&self, cx: &mut Cx<Self>) -> Element {
+        let p = theme::palette();
+        // (A host whose key this computer has never seen: its fingerprint, to check and trust.)
+        if let Some(key) = self.connection_error.as_deref().and_then(crate::transport::HostKey::in_error) {
+            let alert = crate::host_wizard::unknown_host_alert(&key, cx.msg(Msg::OpenManageHosts), cx.msg(Msg::TrustHost(Box::new(key.clone()))));
+            return div()
+                .size_full()
+                .flex()
+                .flex_col()
+                .items_center()
+                .px(px(m::SECTION))
+                .child(div().flex_1())
+                .child(div().w_full().max_w(px(560.0)).flex_shrink_0().child(alert))
+                .child(div().flex_1())
+                .child(div().flex_1())
+                .into_element();
+        }
+        let host_label = self.config.active_host_id.as_deref().and_then(|id| self.config.hosts.iter().find(|h| h.id == id)).map(|h| h.label.clone()).unwrap_or_else(|| "olo-armadad".into());
+        let title = if host_label.eq_ignore_ascii_case("This Computer") || host_label.eq_ignore_ascii_case("This Host (local)") {
+            "Can’t Reach This Computer".to_owned()
+        } else {
+            format!("Can’t Reach {host_label}")
+        };
+
+        let mut body_els: Vec<Element> = vec![
+            StringView::new("Olo Agent Armada couldn’t connect to the host daemon. Click Set Up Host… to launch the guided setup wizard, or open Manage Hosts… to connect to another machine.")
+                .small(true)
+                .dim(true)
+                .wrap(true)
+                .into_element(),
+        ];
+        if let Some(err) = &self.connection_error {
+            body_els.push(StringView::new(err.clone()).mono(true).small(true).dim(true).wrap(true).into_element());
+        }
+
+        let active_is_local = self.config.active_host_id.as_deref().and_then(|id| self.config.hosts.iter().find(|h| h.id == id)).is_some_and(HostEntry::is_local);
+        let actions = div().w_full().flex().flex_row().items_center().justify_between().child(Button::new("Manage Hosts…").on_click(cx.msg(Msg::OpenManageHosts))).child(
+            button_row().child(Button::new("Try Again").on_click(cx.msg(Msg::RetryConnect))).child(Button::new("Set Up Host…").default(true).on_click(cx.msg(Msg::OpenSetupWizard(active_is_local)))),
+        );
+
+        let alert = beos_alert_card("disconnected-alert", "stop", p.failure, title, body_els, actions);
+
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .items_center()
+            .px(px(m::SECTION))
+            .child(div().flex_1())
+            .child(div().w_full().max_w(px(520.0)).flex_shrink_0().child(alert))
+            .child(div().flex_1())
+            .child(div().flex_1())
+            .into_element()
+    }
+
+    fn build_confirm_alert_for_tab(&self, tab: MainTab, cx: &mut Cx<Self>) -> Option<Element> {
+        let action = self.pending_confirm.as_ref()?;
+        let (title, detail, confirm_label) = match (tab, action) {
+            (MainTab::Vault, ConfirmAction::RemoveVaultItem { title, grant_count, .. }) => {
+                let extra = match *grant_count {
+                    0 => "This item will be permanently removed from the Lead Vault.".to_owned(),
+                    1 => "This will also revoke 1 active subagent share and remove it from synced Agent Screens.".to_owned(),
+                    n => format!("This will also revoke {n} active subagent shares and remove it from synced Agent Screens."),
+                };
+                (format!("Remove “{title}”?"), extra, "Remove Item")
+            }
+            (MainTab::Vault, ConfirmAction::RevokeVaultGrant { item_title, grantee, .. }) => {
+                (format!("Revoke {grantee}’s access to “{item_title}”?"), "The credential will be removed immediately from that subagent’s synced Agent Screens.".to_owned(), "Revoke Share")
+            }
+
+            (MainTab::Screens, ConfirmAction::DeleteScreen { name }) => {
+                (format!("Delete the Screen “{name}”?"), "Its history, its Chrome profile and what it kept go to the Trash of the account on the host.".to_owned(), "Delete Screen")
+            }
+            _ => return None,
+        };
+
+        let actions = button_row().child(Button::new("Cancel").on_click(cx.msg(Msg::CancelConfirm))).child(Button::new(confirm_label).default(true).on_click(cx.msg(Msg::ExecuteConfirm)));
+
+        Some(beos_alert_card("inline-confirm-alert", "warning", AMBER_WARN, title, vec![StringView::new(detail).small(true).dim(true).wrap(true).into_element()], actions))
+    }
+
+    fn build_bottom_status_bar(&self, win_w: f32) -> Element {
+        let p = theme::palette();
+        let left_text = if self.is_disconnected() {
+            "Not connected".into()
+        } else if let Some(st) = &self.status {
+            // (The host's account, who the app acts as there, how many agents are live.)
+            let me = self.config.user.handle.trim();
+            if me.is_empty() || me == st.user {
+                format!("{} · {} live · v{}", st.user, st.live_agents, st.version)
+            } else {
+                format!("{} · signed in as {me} · {} live · v{}", st.user, st.live_agents, st.version)
+            }
+        } else if self.connecting {
+            "Connecting to olo-armadad…".into()
+        } else {
+            "Local or SSH+QUIC via op://".into()
+        };
+        let left_color = style::secondary_text(&p);
+
+        let (right_text, right_color) = if let Some((text, is_err)) = &self.toast {
+            let ink = if *is_err { style::c(olo_theme::readable(p.failure, p.panel_background, 4.5)) } else { style::secondary_text(&p) };
+            (text.clone(), ink)
+        } else {
+            let others = self.presence.len().saturating_sub(1);
+            let txt = match others {
+                0 => String::new(),
+                1 => "1 other client online".to_owned(),
+                n => format!("{n} other clients online"),
+            };
+            (txt, style::secondary_text(&p))
+        };
+
+        let bg = canvas(|g, b| {
+            let p = theme::palette();
+            style::fill_rect(g, b, style::c(p.panel_background));
+            let line = style::c(olo_theme::mix(p.panel_background, p.panel_text, 0.14));
+            style::hline(g, b.left(), b.right(), b.top(), line);
+        })
+        .paint_key(style::key("armada-status-bar"))
+        .absolute()
+        .inset_0();
+
+        let mut row = div()
+            .relative()
+            .w_full()
+            .px(px(m::WINDOW_INSET))
+            .py(px(3.0))
+            .flex()
+            .flex_row()
+            .items_center()
+            .justify_between()
+            .gap(px(m::SPACING))
+            .flex_shrink_0()
+            .child(bg)
+            .child(div().flex_1().min_w_0().child(StringView::new(left_text).small(true).color(left_color).cut_words(true).height(16.0)));
+        if !right_text.is_empty() && win_w >= 480.0 {
+            row = row.child(div().flex_shrink_0().child(StringView::new(right_text).small(true).color(right_color).height(16.0)));
+        }
+        row.into_element()
+    }
+}
+
+/// Sleek 32pt standalone CSD titlebar rendered ONLY on CSD-only Linux Wayland
+/// desktops (GNOME / Mutter) where no compositor window decoration exists.
+fn build_standalone_csd_bar_titled<V: View>(title: &str, cx: &mut Cx<V>) -> Element {
+    let title_str = title.to_owned();
+    let bg = canvas(|g, b| {
+        let p = theme::palette();
+        let bar_bg =
+            if p.mode == ThemeMode::Dark { style::c(olo_theme::mix(p.panel_background, olo_theme::BLACK, 0.22)) } else { style::c(olo_theme::mix(p.panel_background, olo_theme::BLACK, 0.06)) };
+        style::fill_rect(g, b, bar_bg);
+        let sep = style::c(olo_theme::mix(p.panel_background, p.panel_text, 0.16));
+        style::hline_above(g, b.left(), b.right(), b.bottom(), sep);
+    })
+    .paint_key(style::key("standalone-csd-bar"))
+    .absolute()
+    .inset_0();
+
+    let app_icon = canvas(|g, b| {
+        icons::paint(g, b, "agent-armada");
+    })
+    .paint_key(style::key("csd-app-icon"))
+    .w(px(16.0))
+    .h(px(16.0))
+    .flex_shrink_0();
+
+    let drag_region = div()
+        .flex_1()
+        .min_w_0()
+        .h_full()
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap(px(8.0))
+        .on_mouse_down(MouseButton::Left, |_, wcx| {
+            wcx.start_window_move();
+        })
+        .child(app_icon)
+        .child(StringView::new(title_str).bold(true).height(28.0));
+
+    let close_btn = Button::new("×").id("csd-close-btn").small().tip("Close Window").on_click(cx.listener(|_, _, wcx| wcx.close_window()));
+
+    div().relative().w_full().h(px(32.0)).px(px(10.0)).flex().flex_row().items_center().justify_between().gap(px(8.0)).flex_shrink_0().child(bg).child(drag_region).child(close_btn).into_element()
+}
+
+pub(crate) fn is_standalone_csd_env() -> bool {
+    let standalone = std::env::args().skip(1).any(|a| a == "--standalone") || std::env::var_os("OLO_SOCKET").is_none_or(|v| v.is_empty());
+    needs_standalone_csd(standalone)
+}
+
+/// Whether the pool's provider `provider` ("claude", "codex") is the one that serves `cli`.
+fn pool_serves_cli(provider: &str, cli: CliKind) -> bool {
+    matches!((provider, cli), ("claude", CliKind::Claude) | ("codex", CliKind::Codex))
+}
+
+/// How many times the app connects again by itself, after a host goes quiet, before it
+/// says it can't reach it.
+const RECONNECT_TRIES: u32 = 6;
+
+/// A change to the terminals' look, from the View menu.
+#[derive(Clone)]
+enum TerminalLook {
+    Bigger,
+    Smaller,
+    DefaultSize,
+    Scheme(olo_rex_term::settings::SchemeChoice),
+    /// One of Olo's terminal themes by its id, or the look's own.
+    Colors(Option<String>),
+}
+
+/// Bytes typed into an agent's or a terminal's PTY.
+struct PtyWrite {
+    tree_id: String,
+    handle: String,
+    bytes: Vec<u8>,
+    /// Its number among what is typed in that terminal (the view's own count: what its
+    /// predictions are told of by); 0 for what isn't typing (a mouse report).
+    typed: u64,
+}
+
+/// What the writer says of what was typed, for the terminal's predictions (a letter is
+/// drawn ahead of the host's echo, and checked against it) and for the person.
+#[derive(Clone)]
+enum TypingTold {
+    /// What was typed in a terminal up to this number leaves for the host now.
+    Went(String, String, u64),
+    /// The host has taken it.
+    Answered(String, String, u64),
+    /// It reached no host, and was given up.
+    Lost,
+}
+
+/// The connection the app's one writer of terminal input types through: whichever the app
+/// has now, none between two. The writer waits here for one.
+type TypingConn = Arc<(olo_sync::Mutex<Option<Arc<ArmadaConn>>>, olo_sync::Condvar)>;
+
+/// How long what was typed waits for a connection that takes it before it is given up
+/// and said (a daemon being updated is back in a second or two; a host gone is gone).
+const TYPING_WAITS: std::time::Duration = std::time::Duration::from_secs(20);
+
+/// The app's one writer of terminal input, for as long as the app runs: what is typed is
+/// sent in the order it was typed, one write after another, and what was typed while a
+/// write was on its way goes in the next as one. Each is numbered, and one whose answer
+/// never came (the host's daemon being updated, the connection gone and made again) is
+/// sent again, on the connection there is then, until it is taken: the daemon writes a
+/// number once, so nothing typed is lost, doubled or out of order. (A task a key, as it
+/// was at first, let two requests race: "ech ohlelo". A writer a connection, as it was
+/// next, let the one before and the one after a reconnect race, and dropped what failed:
+/// "wxy-eznd", typing through an update.) `lost` is called when what was typed couldn't
+/// be sent in [`TYPING_WAITS`]: it and what waited behind it are given up.
+fn pty_writer(through: TypingConn, told: impl Fn(TypingTold) + Send + 'static) -> std::sync::mpsc::Sender<PtyWrite> {
+    let (tx, rx) = std::sync::mpsc::channel::<PtyWrite>();
+    let spawned = std::thread::Builder::new().name("armada-pty-input".into()).spawn(move || {
+        let writer = olo_armada_proto::new_id();
+        let mut seq = 0u64;
+        let mut link: Option<crate::transport::OrderedLink> = None;
+        let mut held: Option<PtyWrite> = None;
+        while let Some(mut write) = held.take().or_else(|| rx.recv().ok()) {
+            while let Ok(next) = rx.try_recv() {
+                if next.tree_id == write.tree_id && next.handle == write.handle {
+                    write.bytes.extend_from_slice(&next.bytes);
+                    write.typed = write.typed.max(next.typed);
+                } else {
+                    held = Some(next);
+                    break;
+                }
+            }
+            seq += 1;
+            let (of_tree, of_handle, typed) = (write.tree_id.clone(), write.handle.clone(), write.typed);
+            let request = Request::PtyInput { tree_id: write.tree_id, handle: write.handle, bytes: write.bytes, writer: Some(writer.clone()), seq };
+            if typed > 0 {
+                told(TypingTold::Went(of_tree.clone(), of_handle.clone(), typed));
+            }
+            let give_up = std::time::Instant::now() + TYPING_WAITS;
+            let taken = loop {
+                // The connection there is now: waited for where there is none.
+                let (slot, changed) = &*through;
+                let mut now = slot.lock().unwrap_or_else(|e| e.into_inner());
+                while now.is_none() {
+                    let left = give_up.saturating_duration_since(std::time::Instant::now());
+                    if left.is_zero() {
+                        break;
+                    }
+                    now = changed.wait_timeout(now, left).unwrap_or_else(|e| e.into_inner()).0;
+                }
+                let Some(conn) = now.clone() else { break false };
+                drop(now);
+                if link.as_ref().is_none_or(|l| !Arc::ptr_eq(l.conn(), &conn)) {
+                    link = Some(conn.ordered());
+                }
+                let Some(line) = link.as_mut() else { break false };
+                match line.call_reply(request.clone(), std::time::Duration::from_secs(10)) {
+                    // (Answered: written, or refused in the daemon's words, which sending it
+                    // again wouldn't change. A bridge that couldn't ask the daemon is neither.)
+                    Ok(reply) if reply.ok || !matches!(reply.error_code.as_deref(), Some("daemon_unreachable" | "handing_over")) => break true,
+                    _ if std::time::Instant::now() >= give_up => break false,
+                    _ => {
+                        // (Not taken: again shortly, or at once on another connection.)
+                        let now = slot.lock().unwrap_or_else(|e| e.into_inner());
+                        let _ = changed.wait_timeout(now, std::time::Duration::from_millis(200));
+                    }
+                }
+            };
+            if taken {
+                if typed > 0 {
+                    told(TypingTold::Answered(of_tree, of_handle, typed));
+                }
+            } else {
+                held = None;
+                while rx.try_recv().is_ok() {}
+                told(TypingTold::Lost);
+            }
+        }
+    });
+    if let Err(e) = spawned {
+        tracing::error!("no thread for terminal input: {e}");
+    }
+    tx
+}
+
+pub(crate) fn dialog_csd_wrap<V: View>(title: &str, border_key: &'static str, body: Element, cx: &mut Cx<V>) -> Element {
+    let csd = is_standalone_csd_env();
+    let mut root = div().relative().size_full().flex().flex_col();
+    if csd {
+        root = root.child(build_standalone_csd_bar_titled(title, cx));
+    }
+    root = root.child(body).child(
+        canvas(move |g, b| {
+            let p = theme::palette();
+            if csd || p.mode == ThemeMode::Dark {
+                let border =
+                    if p.mode == ThemeMode::Dark { style::c(olo_theme::mix(p.panel_background, olo_theme::WHITE, 0.24)) } else { style::c(olo_theme::mix(p.panel_background, p.panel_text, 0.24)) };
+                style::frame_rect(g, style::snap(g, b), border);
+            }
+        })
+        .paint_key(style::key((border_key, csd)))
+        .absolute()
+        .inset_0(),
+    );
+    root.into_element()
+}
+
+/// BeOS sunken empty well: preserves the sunken frame even when empty, anchors
+/// the 48pt icon + bold title + guidance cleanly at ⅓ well height so paired empty
+/// columns align on the exact same horizontal baseline!
+/// An empty well for the room a page has: whole with its icon, without it in a short
+/// one, and its title alone where a tile is a third of the screen high (its three lines
+/// under the title ran past the well's edges there).
+fn armada_empty_well_for(icon: &'static str, title: &str, detail: &str, avail_h: f32) -> Element {
+    if avail_h >= 200.0 {
+        return armada_empty_well(icon, title, detail, avail_h < 330.0);
+    }
+    let said = title.to_owned();
+    let bg = canvas(|g, b| {
+        let p = theme::palette();
+        style::fill_rect(g, style::inset(g, b, 2.0), style::c(p.document_background));
+        style::sunken(g, b, &p, false);
+    })
+    .paint_key(style::key("empty-well-line"))
+    .absolute()
+    .inset_0();
+    div()
+        .relative()
+        .size_full()
+        .flex()
+        .flex_col()
+        .items_center()
+        .justify_center()
+        .px(px(m::SPACING))
+        .child(bg)
+        .child(div().relative().max_w_full().child(StringView::new(said).dim(true).cut(true).height(m::LABEL_ROW)))
+        .into_element()
+}
+
+fn armada_empty_well(icon: &'static str, title: &str, detail: &str, compact: bool) -> Element {
+    armada_empty_well_with(icon, title, detail, compact, 300.0, Vec::new())
+}
+
+/// [`armada_empty_well`] with what follows its words under them (the button that mends
+/// it, a progress bar while it is mended), its words on a measure of `measure` points.
+fn armada_empty_well_with(icon: &'static str, title: &str, detail: &str, compact: bool, measure: f32, more: Vec<Element>) -> Element {
+    let title_s = title.to_owned();
+    let detail_s = detail.to_owned();
+
+    let bg = canvas(|g, b| {
+        let p = theme::palette();
+        let inner = style::inset(g, b, 2.0);
+        style::fill_rect(g, inner, style::c(p.document_background));
+        style::sunken(g, b, &p, false);
+    })
+    .paint_key(style::key(("empty-well-bg", icon)))
+    .absolute()
+    .inset_0();
+
+    let mut content = div().w_full().max_w(px(measure)).flex().flex_col().items_center().gap(px(m::TIGHT)).flex_shrink_0();
+    if !compact {
+        content = content.child(
+            canvas(move |g, b| {
+                icons::paint(g, b, icon);
+            })
+            .paint_key(style::key(("empty-well-icon", icon)))
+            .w(px(48.0))
+            .h(px(48.0))
+            .mb(px(4.0)),
+        );
+    }
+    // (Its words' three lines kept room for where nothing follows them; what follows
+    // comes right under them.)
+    let detail_least = if more.is_empty() { 48.0 } else { 0.0 };
+    content = content
+        .child(div().w_full().text_center().font_weight(FontWeight::BOLD).child(title_s))
+        .child(div().w_full().min_h(px(detail_least)).text_center().text_size(px(style::DETAIL_SIZE)).text_color(style::secondary_text(&theme::palette())).child(detail_s));
+    if !more.is_empty() {
+        content = content.child(div().w_full().pt(px(m::TIGHT)).flex().flex_col().items_center().gap(px(m::TIGHT)).children(more));
+    }
+
+    // (As tall as what it is in, a column's share or a plain box's whole: left to its own
+    // words' height in a box that is no column, it ended under its last line.)
+    div()
+        .relative()
+        .flex_1()
+        .min_h_0()
+        .h_full()
+        .w_full()
+        .flex()
+        .flex_col()
+        .items_center()
+        .px(px(m::SECTION))
+        .child(bg)
+        .child(div().flex_1())
+        .child(content)
+        .child(div().flex_1())
+        .child(div().flex_1())
+        .into_element()
+}
+
+fn needs_standalone_csd(standalone: bool) -> bool {
+    if !standalone || !cfg!(target_os = "linux") {
+        return false;
+    }
+    if std::env::var("OLO_ARMADA_CSD").ok().as_deref() == Some("1") {
+        return true;
+    }
+    if std::env::var("OLO_ARMADA_CSD").ok().as_deref() == Some("0") {
+        return false;
+    }
+    let desk = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default().to_ascii_lowercase();
+    desk.contains("gnome") || desk.contains("ubuntu") || desk.contains("pop") || desk.contains("pantheon") || desk.contains("cosmic")
+}
+
+/// High-contrast readable amber ink on any background (`bg`), passing WCAG >=4.5:1
+/// in both light mode (rich dark ochre on white) and dark mode (warm gold on dark/blue).
+fn warning_ink_on(bg: Rgba, p: &olo_theme::Palette) -> Hsla {
+    let base = if p.mode == ThemeMode::Light { [0x9A, 0x5B, 0x00, 0xFF] } else { AMBER_WARN };
+    style::c(olo_theme::readable(base, bg, 4.5))
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum StatusMark {
+    Healthy,
+    Busy,
+    Warning,
+    Error,
+    Off,
+}
+
+fn state_mark(state: &AgentState) -> StatusMark {
+    match state {
+        AgentState::Working | AgentState::Idle => StatusMark::Healthy,
+        AgentState::Starting | AgentState::Draining { .. } => StatusMark::Busy,
+        AgentState::Paused { .. }
+        | AgentState::WaitingApproval(_)
+        | AgentState::WaitingQuestion(_)
+        | AgentState::QueuedQuestion(_)
+        | AgentState::SlowResponseMenu { .. }
+        | AgentState::ProviderCapacity { .. }
+        | AgentState::QuotaExhausted { .. }
+        | AgentState::ContentFiltered { .. } => StatusMark::Warning,
+        AgentState::AuthExpired { .. } | AgentState::ResumeMismatch { .. } => StatusMark::Error,
+        AgentState::Exited { code } if *code != 0 => StatusMark::Error,
+        AgentState::Stopped | AgentState::Done | AgentState::Exited { .. } | AgentState::Unknown { .. } => StatusMark::Off,
+    }
+}
+
+/// Paint semantic status marks: green dot (healthy), neutral ¾-arc spinner (in-progress),
+/// solid filled amber triangle (warning — never a hollow circle!), red square (error), grey dot (off).
+fn paint_status_mark(g: &mut Painter, center: olo_kit::Point<Pixels>, across: f32, mark: StatusMark, bg: Rgba) {
+    match mark {
+        StatusMark::Healthy => olo_kit::widgets::paint_light(g, center, across, Light::On),
+        StatusMark::Busy => olo_kit::widgets::paint_busy(g, center, across),
+        StatusMark::Error => olo_kit::widgets::paint_light(g, center, across, Light::Down),
+        StatusMark::Off => olo_kit::widgets::paint_light(g, center, across, Light::Off),
+        StatusMark::Warning => {
+            let p = theme::palette();
+            let color = if p.mode == ThemeMode::Dark { style::c(AMBER_WARN) } else { style::c(olo_theme::readable(AMBER_WARN, bg, 3.0)) };
+            let r = across * 0.52;
+            let mut pb = PathBuilder::fill();
+            pb.move_to(point(center.x, center.y - px(r * 0.95)));
+            pb.line_to(point(center.x + px(r), center.y + px(r * 0.85)));
+            pb.line_to(point(center.x - px(r), center.y + px(r * 0.85)));
+            pb.close();
+            if let Ok(path) = pb.build() {
+                g.paint_path(path, color);
+            }
+        }
+    }
+}
+
+fn status_mark_el(mark: StatusMark, bg: Rgba) -> Element {
+    canvas(move |g, b| paint_status_mark(g, b.center(), 8.0, mark, bg)).paint_key(style::key(("status-mark", mark, bg))).w(px(8.0)).h(px(8.0)).flex_shrink_0().into_element()
+}
+
+/// Unified pill component across the entire app: single height (`m::LABEL_ROW`),
+/// regular weight, secondary ink (monospace ONLY for IDs/harnesses), adapting cleanly on selected rows!
+/// A quiet word beside a name saying what kind a thing is (an agent's program, who a
+/// password is shared with): in the secondary ink, or the selection's own. (It was a grey
+/// lozenge, a web chip: nothing else in Olo's lists has one.)
+fn armada_pill(text: impl Into<SharedString>, _mono: bool, selected: bool) -> Element {
+    let text: SharedString = text.into();
+    let font = style::ui_font(FontWeight::NORMAL);
+    let w = f32::from(style::text_width(text.clone(), style::SMALL_SIZE, font)).ceil() + 1.0;
+    let painted = text.clone();
+    canvas(move |g, b| {
+        let p = theme::palette();
+        let ink = if selected { style::c(p.list_selected_item_text) } else { style::secondary_text(&p) };
+        // (On the line of the name it follows: centred itself, it stood a pixel above it.)
+        style::label_on_baseline(g, b.left(), style::baseline_at(g, b.center().y, style::PLAIN_SIZE), style::Align::Left, painted.clone(), style::SMALL_SIZE, style::ui_font(FontWeight::NORMAL), ink);
+        g.agent(olo_kit::agent::Node { role: "Label", name: Some(painted.clone()), bounds: b, enabled: true, ..Default::default() });
+    })
+    .paint_key(style::key(("armada-kind", &text, selected)))
+    .w(px(w))
+    .h(px(m::LABEL_ROW))
+    .flex_shrink_0()
+    .into_element()
+}
+
+/// BeOS alert card construction: neutral lifted panel surface with crisp 1pt accent border
+/// (NO doubled thick left bar!), 32pt BeOS icon, bold title, content column, and right-aligned button row.
+pub(crate) fn beos_alert_card(key_id: &'static str, icon_name: &'static str, accent: Rgba, title: impl Into<SharedString>, body: Vec<Element>, actions: Element) -> Element {
+    beos_alert_card_opt(key_id, icon_name, accent, title, body, Some(actions))
+}
+
+pub(crate) fn beos_alert_card_opt(key_id: &'static str, icon_name: &'static str, accent: Rgba, title: impl Into<SharedString>, body: Vec<Element>, actions: Option<Element>) -> Element {
+    let icon_el = canvas(move |g, b| {
+        icons::paint(g, b, icon_name);
+    })
+    .paint_key(style::key((key_id, icon_name)))
+    .w(px(32.0))
+    .h(px(32.0))
+    .flex_shrink_0();
+
+    let mut content_col = div().flex_1().min_w_0().flex().flex_col().gap(px(m::TIGHT)).child(StringView::new(title).bold(true).height(m::LABEL_ROW));
+    for el in body {
+        content_col = content_col.child(el);
+    }
+    if let Some(act) = actions {
+        content_col = content_col.child(div().pt(px(2.0)).w_full().child(act));
+    }
+
+    olo_card_inner(key_id, false, None, Some(accent), m::STACK, div().flex().flex_row().items_start().gap(px(m::SPACING)).w_full().child(icon_el).child(content_col))
+}
+
+/// Native Olo lifted card surface with uniform left inset (so text NEVER shifts horizontally
+/// when a problem stripe is present or absent!).
+fn olo_card(key_id: impl Into<SharedString>, left_accent: Option<Rgba>, border_tint: Option<Rgba>, content: impl IntoElement) -> Element {
+    olo_card_inner(key_id, false, left_accent, border_tint, m::STACK, content)
+}
+
+fn olo_card_compact(key_id: impl Into<SharedString>, left_accent: Option<Rgba>, border_tint: Option<Rgba>, content: impl IntoElement) -> Element {
+    olo_card_inner(key_id, false, left_accent, border_tint, 3.0, content)
+}
+
+fn olo_card_alert_compact(key_id: impl Into<SharedString>, left_accent: Option<Rgba>, border_tint: Option<Rgba>, content: impl IntoElement) -> Element {
+    olo_card_inner(key_id, false, left_accent, border_tint, 8.0, content)
+}
+
+/// What groups a few things in a page, three ways, none of them paper: a row of a list
+/// (`selected`: the list's own selection across it), an alert or a sheet in the page
+/// (`border_tint`: the panel lifted a little, a line of the accent round it, square as a
+/// BeOS alert), or nothing drawn at all (what it holds stands on the panel, in line with
+/// what is under it). `left_accent`: a bar down its left, for what needs the person.
+/// (It was a white rounded card with a shadow, wherever it was used. Ben, 2026-12-04:
+/// "what even are these white cards? … go look and think about beos, macos 9, rhapsody".)
+fn olo_card_inner(key_id: impl Into<SharedString>, selected: bool, left_accent: Option<Rgba>, border_tint: Option<Rgba>, pad_y: f32, content: impl IntoElement) -> Element {
+    let key_id: SharedString = key_id.into();
+    let plain = !selected && left_accent.is_none() && border_tint.is_none();
+    let bg = canvas(move |g, b| {
+        let p = theme::palette();
+        let r = style::snap(g, b);
+        if let Some(bt) = border_tint {
+            let lifted = olo_theme::mix(p.panel_background, olo_theme::WHITE, if p.mode == ThemeMode::Dark { 0.06 } else { 0.4 });
+            style::fill_rect(g, r, style::c(lifted));
+            style::frame_rect(g, r, style::c(olo_theme::readable(bt, lifted, 3.0)));
+        } else if selected {
+            style::fill_rect(g, r, style::c(p.list_selected_background));
+        }
+        if let Some(acc) = left_accent {
+            let stripe = Bounds::new(point(r.left() + px(1.0), r.top() + px(1.0)), size(px(3.0), (r.size.height - px(2.0)).max(px(0.0))));
+            style::fill_rect(g, style::snap(g, stripe), style::c(acc));
+        }
+    })
+    .paint_key(style::key((&key_id, selected, left_accent, border_tint)))
+    .absolute()
+    .inset_0();
+    let (pad_left, pad_right, pad_y) = if plain { (0.0, 0.0, 0.0) } else { (m::CARD_INSET + 2.0, m::CARD_INSET, pad_y) };
+    div().relative().w_full().flex_shrink_0().pl(px(pad_left)).pr(px(pad_right)).py(px(pad_y)).child(bg).child(content).into_element()
+}
+
+fn clean_approval_button_label(ch: &olo_armada_proto::ApprovalChoice, avail_w: f32) -> String {
+    if ch.is_reject {
+        return "Deny".into();
+    }
+    if ch.safe_once {
+        return "Allow Once".into();
+    }
+    let raw = ch.label.trim();
+    let cleaned = raw
+        .strip_prefix("Yes, and don't ask again for ")
+        .map(|rest| format!("Always Allow {rest}"))
+        .or_else(|| raw.strip_prefix("Yes, and don't ask again").map(|_| "Always Allow".to_owned()))
+        .unwrap_or_else(|| raw.to_owned());
+    let max_chars = if avail_w >= 560.0 { 32 } else { 26 };
+    if cleaned.chars().count() <= max_chars {
+        cleaned
+    } else {
+        let mut out = String::new();
+        for w in cleaned.split_whitespace() {
+            if out.chars().count() + w.chars().count() + 1 >= max_chars {
+                break;
+            }
+            if !out.is_empty() {
+                out.push(' ');
+            }
+            out.push_str(w);
+        }
+        if out.is_empty() { "Always Allow".into() } else { format!("{out}…") }
+    }
+}
+
+fn format_elapsed_ms(started_at: Option<i64>, finished_at: Option<i64>, now_ms: i64) -> String {
+    let Some(start) = started_at else { return "—".into() };
+    let end = finished_at.unwrap_or(now_ms);
+    let secs = ((end - start).max(0) / 1000) as u64;
+    if secs >= 3600 {
+        format!("{}h {}m", secs / 3600, (secs % 3600) / 60)
+    } else if secs >= 60 {
+        format!("{}m {:02}s", secs / 60, secs % 60)
+    } else {
+        format!("{secs}s")
+    }
+}
+
+fn current_hhmm() -> String {
+    let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    let h = (secs / 3600) % 24;
+    let m = (secs / 60) % 60;
+    format!("{h:02}:{m:02}")
+}
+
+fn fetch_snapshot(conn: &Arc<ArmadaConn>, requested_tree: Option<String>) -> Result<FullSnapshot, String> {
+    // (All of it over one line to the daemon: over the SSH fallback each `call` is a
+    // channel and a process on the host, and this is a dozen of them.)
+    let mut link = conn.ordered();
+    let mut call = |request: Request| -> Result<ResponseData, String> {
+        let reply = link.call_reply(request, std::time::Duration::from_secs(30))?;
+        if !reply.ok {
+            return Err(reply.error.unwrap_or_else(|| "daemon error".into()));
+        }
+        Ok(reply.data.unwrap_or(ResponseData::Ok))
+    };
+    let trees = match call(Request::TreeList)? {
+        ResponseData::Trees(t) => t,
+        _ => Vec::new(),
+    };
+    let active_tree = requested_tree.filter(|id| trees.iter().any(|t| &t.tree_id == id)).or_else(|| trees.first().map(|t| t.tree_id.clone()));
+
+    let agents = match call(Request::AgentList { tree_id: active_tree.clone(), tag: None })? {
+        ResponseData::Agents(a) => a,
+        _ => Vec::new(),
+    };
+    let board = if let Some(tid) = active_tree.clone() {
+        match call(Request::BoardGet { tree_id: tid }) {
+            Ok(ResponseData::Board(b)) => b,
+            _ => Vec::new(),
+        }
+    } else {
+        Vec::new()
+    };
+    let jobs = if let Some(tid) = active_tree.clone() {
+        match call(Request::JobList { tree_id: tid }) {
+            Ok(ResponseData::Jobs(j)) => j,
+            _ => Vec::new(),
+        }
+    } else {
+        Vec::new()
+    };
+    let slots = match call(Request::SlotList) {
+        Ok(ResponseData::Slots(s)) => s,
+        _ => Vec::new(),
+    };
+    let pool = match call(Request::PoolStatus) {
+        Ok(ResponseData::PoolStatus(p)) => p,
+        _ => PoolStatus::default(),
+    };
+    let providers = match call(Request::ProviderList) {
+        Ok(ResponseData::Providers(p)) => p,
+        _ => Vec::new(),
+    };
+    let agy_auth = match call(Request::AgyAuthStatus) {
+        Ok(ResponseData::AgyAuthStatus(a)) => a,
+        _ => AgyAuthStatus::default(),
+    };
+    let vault = if let Some(tid) = active_tree.clone() {
+        match call(Request::VaultList { tree_id: tid, agent_handle: None }) {
+            Ok(ResponseData::VaultSnapshot(v)) => v,
+            _ => VaultSnapshot::default(),
+        }
+    } else {
+        VaultSnapshot::default()
+    };
+    let screens = match call(Request::ScreenList) {
+        Ok(ResponseData::Screens(s)) => s,
+        _ => Vec::new(),
+    };
+    let presence = match call(Request::PresenceList) {
+        Ok(ResponseData::Presence(p)) => p,
+        _ => Vec::new(),
+    };
+    // (A daemon from before Agent Pins refuses the request: none, then.)
+    let pins = match active_tree.clone().map(|tree_id| call(Request::PinList { tree_id })) {
+        Some(Ok(ResponseData::Pins(pins))) => pins,
+        _ => Vec::new(),
+    };
+    Ok(FullSnapshot { trees, agents, board, jobs, slots, pool, providers, agy_auth, vault, screens, presence, pins, active_tree })
+}
+
+fn agent_priority(state: &AgentState) -> u8 {
+    match state {
+        AgentState::AuthExpired { .. } | AgentState::ResumeMismatch { .. } => 0,
+        AgentState::Exited { code } if *code != 0 => 0,
+        AgentState::WaitingApproval(_) | AgentState::WaitingQuestion(_) | AgentState::SlowResponseMenu { .. } => 1,
+        AgentState::ProviderCapacity { .. } | AgentState::QuotaExhausted { .. } => 2,
+        AgentState::Working => 3,
+        AgentState::Idle | AgentState::Starting => 4,
+        _ => 5,
+    }
+}
+
+/// What an agent's row and its heading say it runs: its program, or that it is a terminal
+/// (one word for it in both: the heading said "command" of what the list called a
+/// terminal).
+fn program_word(agent: &AgentView) -> &'static str {
+    if agent.role.as_deref() == Some(TERMINAL_ROLE) { "terminal" } else { cli_short(agent.cli) }
+}
+
+fn cli_short(cli: CliKind) -> &'static str {
+    match cli {
+        CliKind::Claude => "claude",
+        CliKind::Codex => "codex",
+        CliKind::Antigravity => "agy",
+        CliKind::Pi => "pi",
+        CliKind::Command => "command",
+    }
+}
+
+/// What an agent's second line says: what stops it, first; else what it says it is doing
+/// (its own note), else its state. How full its context is only where that is known
+/// (a terminal has none, and "0% ctx" under each said nothing).
+fn agent_subline(agent: &AgentView) -> String {
+    match &agent.state {
+        AgentState::WaitingApproval(b) => format!("Approval: {}", b.tool.as_deref().unwrap_or("command")),
+        AgentState::WaitingQuestion(_) | AgentState::QueuedQuestion(_) => "Asks a question".into(),
+        AgentState::ProviderCapacity { retry_after_secs, .. } => format!("Provider busy · retry {}s", retry_after_secs.unwrap_or(15)),
+        AgentState::QuotaExhausted { provider, .. } => format!("Out of quota ({provider})"),
+        AgentState::AuthExpired { provider, .. } => format!("Signed out ({provider})"),
+        AgentState::ResumeMismatch { .. } => "Resumed another conversation".into(),
+        AgentState::Exited { code } if *code != 0 => format!("Exited ({code})"),
+        _ => {
+            let mut parts: Vec<String> = Vec::new();
+            if agent.lineage.read_only_fork {
+                parts.push("read-only".into());
+            }
+            match (&agent.status_note, &agent.wait_state) {
+                (Some(note), _) if !note.trim().is_empty() && agent.state.is_live() => parts.push(note.trim().to_owned()),
+                (_, wait) if *wait != olo_armada_proto::WaitState::Working && agent.state.is_live() => parts.push(wait.display()),
+                _ => {
+                    parts.push(agent.state.short_label().to_owned());
+                    if let Some(effort) = agent.effort {
+                        parts.push(effort.as_str().to_owned());
+                    }
+                    if agent.usage.context_pct > 0.0 {
+                        parts.push(format!("{:.0}% ctx", agent.usage.context_pct));
+                    }
+                }
+            }
+            parts.join(" · ")
+        }
+    }
+}
+
+fn format_tokens(n: u64) -> String {
+    if n >= 1_000_000 {
+        format!("{:.1}M", n as f64 / 1_000_000.0)
+    } else if n >= 1_000 {
+        format!("{:.1}k", n as f64 / 1_000.0)
+    } else {
+        n.to_string()
+    }
+}
+
+fn main() {
+    olo_crash::install();
+    assets::register_bundled();
+
+    // Detect standalone operation (no Olo compositor socket or explicit --standalone).
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let standalone_flag = args.iter().any(|a| a == "--standalone");
+    let no_olo_socket = std::env::var_os("OLO_SOCKET").is_none_or(|v| v.is_empty());
+    let is_standalone = standalone_flag || no_olo_socket;
+    let standalone_mode = if is_standalone {
+        let env_theme = std::env::var("OLO_THEME").ok().filter(|s| !s.is_empty());
+        let cfg = load_config();
+        let chosen = env_theme.as_deref().or(cfg.standalone_theme.as_deref());
+        Some(match chosen {
+            Some("light") => ThemeMode::Light,
+            _ => ThemeMode::Dark,
+        })
+    } else {
+        None
+    };
+
+    let restored: Option<SavedWindowState> = olo_kit::restored_state().and_then(|s| serde_json::from_str(&s).ok());
+
+    olo_kit::run(APP_ID, move |_app| {
+        // Apply standalone theme AFTER `olo_kit::run` invokes `theme::init()` so it is never overwritten!
+        if let Some(mode) = standalone_mode {
+            theme::set_standalone_mode(mode);
+        }
+        let opts = WindowOptions { min_size: Some((MIN_WIDTH, MIN_HEIGHT)), keep_size: Some(SharedString::from("main")), ..WindowOptions::new("Olo Agent Armada", 1060.0, 680.0) };
+        open_window(opts, move |cx| ArmadaApp::new(restored, cx));
+    });
+}

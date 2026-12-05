@@ -480,7 +480,9 @@ fn paint_face(
             let bx = left_x + shown_w + px(TAB_DOT_GAP);
             let b_rect = style::snap_centred(g, point(bx + px(bw / 2.0), cy), bw, bh);
             g.paint_quad(olo_interface::fill(b_rect, style::c(*b_fill)).corner_radii(px(bh / 2.0)));
-            style::label(g, b_rect.center().x, b_rect.center().y, style::Align::Center, b_text.clone(), TAB_BADGE_FONT_SIZE, b_font, style::ink_on(*b_fill));
+            // (On the name's own line: centred in its disc, the smaller figure stood a
+            // pixel above the name beside it, the layout review's "near-level".)
+            style::label_on_baseline(g, b_rect.center().x, style::baseline_at(g, cy, style::PLAIN_SIZE), style::Align::Center, b_text.clone(), TAB_BADGE_FONT_SIZE, b_font, style::ink_on(*b_fill));
         } else if dot.is_some() {
             let shown_w = text_w.min(room);
             let total_w = shown_w + px(dot_extra);

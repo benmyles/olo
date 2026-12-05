@@ -293,11 +293,7 @@ fn utc_stamp(secs: u64) -> String {
     format!("{year:04}-{month:02}-{day:02}-{:02}{:02}{:02}", rest / 3600, rest % 3600 / 60, rest % 60)
 }
 
-/// The modifiers held, as a terminal's mouse report says them.
-fn key_mods(m: &olo_kit::Modifiers) -> olo_rex_vt::input::KeyMods {
-    use olo_rex_vt::input::KeyMods;
-    KeyMods((if m.shift { KeyMods::SHIFT } else { 0 }) | (if m.control { KeyMods::CTRL } else { 0 }) | (if m.alt { KeyMods::ALT } else { 0 }) | (if m.platform { KeyMods::SUPER } else { 0 }))
-}
+use olo_rex_term::mouse::key_mods;
 
 /// What a pane is called, as its tab would show it.
 fn pane_name(hub: &RexHub, key: &BlockKey) -> String {

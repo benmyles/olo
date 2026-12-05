@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<!-- The armada's flagship, sails furled: a lead at rest. -->
+<style>.o{paint-order:stroke;stroke:#1b1b1f;stroke-width:1.2;stroke-linejoin:round}.h{fill:none;stroke:#fff;stroke-linecap:round}</style>
+<defs>
+<radialGradient id="shadow" cx="32" cy="60.5" r="27" gradientUnits="userSpaceOnUse" gradientTransform="translate(0 52.63) scale(1 .13)"><stop offset="0" stop-opacity="0.26"/><stop offset="1" stop-opacity="0"/></radialGradient>
+<clipPath id="hull"><path d="M4.5 43.2Q4.5 42 5.66 41.68L44.34 31.07Q45.5 30.75 46.7 30.7L56.8 30.25Q58 30.2 57.39 31.23L49.11 45.34Q48.5 46.38 48.87 47.52L49.13 48.36Q49.5 49.5 48.34 49.79L19.66 56.96Q18.5 57.25 17.43 56.71L10.57 53.29Q9.5 52.75 8.45 52.17L5.55 50.58Q4.5 50 4.5 48.8Z"/></clipPath>
+<linearGradient id="hulls" x1="13.5" y1="46.5" x2="49.5" y2="51.5" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#3f86f2"/><stop offset="1" stop-color="#1f58c8"/></linearGradient>
+<linearGradient id="hulld" x1="4.5" y1="42" x2="54.5" y2="35.25" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#f0d9a8"/><stop offset="1" stop-color="#d9b673"/></linearGradient>
+</defs>
+<ellipse class="from48" cx="32" cy="60.5" rx="27" ry="3.4" fill="url(#shadow)"/>
+<path class="o" fill="#123f9c" d="M4.5 43.2Q4.5 42 5.66 41.68L44.34 31.07Q45.5 30.75 46.7 30.7L56.8 30.25Q58 30.2 57.39 31.23L49.11 45.34Q48.5 46.38 48.87 47.52L49.13 48.36Q49.5 49.5 48.34 49.79L19.66 56.96Q18.5 57.25 17.43 56.71L10.57 53.29Q9.5 52.75 8.45 52.17L5.55 50.58Q4.5 50 4.5 48.8Z"/>
+<g clip-path="url(#hull)">
+<path fill="url(#hulls)" d="M13.5 46.5L54.5 35.25L58 30.2L48.5 46.38L49.5 49.5L18.5 57.25L13.5 54.5Z"/>
+<path fill="#123f9c" d="M13.5 46.5L4.5 42L4.5 50L9.5 52.75L18.5 57.25L13.5 54.5Z"/>
+<path fill="url(#hulld)" d="M13.5 46.5L54.5 35.25L58 30.2L45.5 30.75L4.5 42Z"/>
+<path fill="#ffd23f" d="M13.5 48.7L54.5 37.45L56.8 33L55.8 35.95L53.5 40.4L13.5 51.3Z"/>
+<path class="from48" fill="#000" fill-opacity=".14" d="M12.1 46.3L52.9 34.75L54.6 29.6L46.1 31.85L6.1 43Z"/>
+<path class="h from48" stroke-opacity=".55" stroke-width=".55" d="M14.1 47L54.5 35.75L57.1 30.8"/>
+</g>
+<path class="o" fill="#6b4a26" d="M22 8Q22 7 23 7Q24 7 24 8V41.25H22Z"/>
+<path fill="#a8763c" d="M22 8Q22 7 23 7V41.25H22Z"/>
+<path class="o" fill="#6b4a26" d="M39 12Q39 11 40 11Q41 11 41 12V37H39Z"/>
+<path fill="#a8763c" d="M39 12Q39 11 40 11V37H39Z"/>
+<path class="l" fill="none" stroke="#1b1b1f" stroke-width="4.4" stroke-linecap="round" d="M11 37.25L23 34.25"/>
+<path fill="none" stroke="#e9e3d2" stroke-width="2.9" stroke-linecap="round" d="M11 37.25L23 34.25"/>
+<path class="from48" fill="none" stroke="#fff" stroke-width="1" stroke-linecap="round" stroke-opacity=".8" d="M11.3 36.45L22.7 33.45"/>
+<path class="from48" fill="none" stroke="#8a6a3a" stroke-width=".9" d="M14 34.9V38.1"/>
+<path class="from48" fill="none" stroke="#8a6a3a" stroke-width=".9" d="M17 34.15V37.35"/>
+<path class="from48" fill="none" stroke="#8a6a3a" stroke-width=".9" d="M20 33.4V36.6"/>
+<path class="l" fill="none" stroke="#1b1b1f" stroke-width="4.4" stroke-linecap="round" d="M26.5 33.88L38.5 30.88"/>
+<path fill="none" stroke="#e9e3d2" stroke-width="2.9" stroke-linecap="round" d="M26.5 33.88L38.5 30.88"/>
+<path class="from48" fill="none" stroke="#fff" stroke-width="1" stroke-linecap="round" stroke-opacity=".8" d="M26.8 33.08L38.2 30.07"/>
+<path class="from48" fill="none" stroke="#8a6a3a" stroke-width=".9" d="M29.5 31.52V34.73"/>
+<path class="from48" fill="none" stroke="#8a6a3a" stroke-width=".9" d="M32.5 30.77V33.98"/>
+<path class="from48" fill="none" stroke="#8a6a3a" stroke-width=".9" d="M35.5 30.02V33.23"/>
+<path class="o" fill="#b98a08" d="M22 7.7Q22 7.2 21.55 7.41L13.45 11.14Q13 11.35 13.5 11.37L21.5 11.78Q22 11.8 22 11.3Z"/>
+<path fill="#ffd23f" d="M22 7.7L15.2 10.9L22 11.3Z"/>
+</svg>

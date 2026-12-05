@@ -4,6 +4,38 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 (images are stored with Git LFS; run `git lfs pull` after cloning).
 `tools/journal_html.py` builds the whole of it as one page to share.
 
+## 2026-12-05
+
+### Agent Armada: Rex's terminal
+
+*00:23* — An agent's terminal is drawn by Olo Rex Client's own pane (crates/rex-term, shared): Olo's terminal themes (View > Terminal), type-ahead over a slow link, selection, copy and paste, scrollback. A new shell's prompt is at the top: the host's terminal answers what a program asks of it.
+
+![Agent Armada: Rex's terminal](2026-12-05/002303-agent-armada-rex-s-terminal.png)
+
+### Agent Armada: real Agent Screens on a host
+
+*00:23* — The tab showed a painted picture; it now shows the host's real Agent Screens (Olo fetched onto the host from the tab), live, in the pane Agent Screens and Rex use, with Take Control.
+
+![Agent Armada: real Agent Screens on a host](2026-12-05/002302-agent-armada-real-agent-screens-on-a-host.png)
+
+### Agent Armada: Agent Pins
+
+*00:23* — A new tab: small panels agents make from building blocks (a view and its data, set with oa pin), drawn with the kit's own controls; what is pressed on one is said to the agent that made it. Here a standup and a burn-down.
+
+![Agent Armada: Agent Pins](2026-12-05/002302-agent-armada-agent-pins.png)
+
+### Agent Armada: the Board
+
+*00:23* — The Status Board as four columns (Decisions for Owner, Blocked On, Doing, Next); an item is dragged to another column. The white cards and lozenges the app came with are gone: kit lists, tables and panels throughout (Ben: 'what even are these white cards?').
+
+![Agent Armada: the Board](2026-12-05/002300-agent-armada-the-board.png)
+
+### Agent Armada: the Fleet
+
+*00:23* — The Status Board's third view (Ben: a 'factory view', isometric, of everything running, with flows in real time, where clicking goes to that agent or terminal). The tree is a fleet: the lead the flagship, each agent a ship under sail while it works and moored when stopped, with what it is doing under its name; a quay with the vault, the Token Pool and the jobs' crane; terminals and screens nobody has moored beside it. New drawings (data/icons/svg/armada-*.svg) and a new app icon, the flagship.
+
+![Agent Armada: the Fleet](2026-12-05/002300-agent-armada-the-fleet.png)
+
 ## 2026-12-04
 
 ### Alloy and EBNF syntax highlighting

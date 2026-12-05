@@ -1,0 +1,78 @@
+#!/bin/sh
+# Olo Agent Armada for the layout lint and for pictures: the real app on a real daemon
+# of its own, seeded with a made-up tree. The app has no demo data of its own, so what
+# is linted and pictured is what a person sees.
+#
+#   tools/dev/armada-lint [olo-armada's arguments…]   the daemon seeded, the app run, and
+#                                                     the daemon ended with it
+#   tools/dev/armada-lint seed                        the daemon started and seeded, left
+#                                                     running; its process id is said
+#   tools/dev/armada-lint end PID                     that daemon and its agents ended
+#
+# The daemon keeps its state under $HOME/.armada-lint (the lint's made-up home, or any
+# scratch home: never the person's own daemon, whose socket is elsewhere); its agents are
+# shells that print a line now and then. The programs (olo-armada, olo-armadad and oa:
+# `jato build -p olo-armada -p olo-armadad`) are ARMADA_BIN's (a build's folder), else
+# those beside the `olo-armada` on the PATH. What runs the app gives it
+# OLO_ARMADA_STATE_DIR and OLO_ARMADA_SOCK (tools/dev/ui-lint's "Armada" does).
+set -u
+bin=${ARMADA_BIN:-$(dirname "$(command -v olo-armada)")}
+state="$HOME/.armada-lint"
+export OLO_ARMADA_STATE_DIR="$state"
+export OLO_ARMADA_SOCK="$state/armadad.sock"
+ended() {
+  "$bin/oa" stop website lead --tree >/dev/null 2>&1
+  kill "$1" 2>/dev/null
+}
+if [ "${1:-}" = end ]; then
+  ended "${2:?armada-lint end PID}"
+  exit 0
+fi
+rm -rf "$state"
+mkdir -p "$state" "$HOME/src/website"
+# (In a session of its own: it outlives this script where only seeding was asked for.)
+setsid "$bin/olo-armadad" daemon >"$state/daemon.log" 2>&1 </dev/null &
+daemon=$!
+if [ "${1:-}" != seed ]; then
+  trap 'ended "$daemon"' EXIT
+  trap 'exit 0' INT TERM
+fi
+i=0
+while [ ! -S "$OLO_ARMADA_SOCK" ] && [ $i -lt 100 ]; do sleep 0.1; i=$((i + 1)); done
+[ -S "$OLO_ARMADA_SOCK" ] || { echo "armada-lint: the daemon didn't start: $(tail -2 "$state/daemon.log")" >&2; exit 1; }
+oa() { "$bin/oa" "$@" >/dev/null 2>&1 || echo "armada-lint: failed: oa $*" >&2; }
+cwd="$HOME/src/website"
+work='n=0; while :; do n=$((n + 7)); printf "checked %s files\n" "$n"; sleep 30; done'
+oa agent add website lead --cli command --cwd "$cwd" --tag lead --start -- /bin/sh -c "$work"
+for h in b-api b-web b-docs; do
+  oa agent add website $h --cli command --cwd "$cwd" --parent lead --tag builder --start -- /bin/sh -c "$work"
+done
+oa agent add website rev-sec --cli command --cwd "$cwd" --parent lead --tag reviewer --start -- /bin/sh -c "echo review written"
+oa agent add website qa --cli command --cwd "$cwd" --parent lead --tag qa
+oa status-note website b-api "billing endpoints: 14 of 22 done"
+oa status-note website b-web "checkout page, waiting on b-api"
+oa wait-state website b-web waiting-for-lane:b-api
+oa board add website doing "Billing endpoints" --owner b-api
+oa board add website doing "Checkout page" --owner b-web
+oa board add website doing "Reading every landing before it is pushed" --owner lead
+oa board add website next "Docs for the new API" --owner b-docs
+oa board add website next "Load test at 2k rps"
+oa board add website blocked_on "Checkout page waits for the billing endpoints" --owner b-web
+oa board add website decisions_for_owner "Stripe or Adyen for EU cards?" --owner lead
+oa slot set build 2
+oa slot set gpu 1
+oa job run website unit-tests --slot build -- /bin/sh -c "sleep 600"
+oa job run website lint --slot build -- /bin/sh -c "echo clean"
+printf 'not-a-real-one' | "$bin/oa" vault add website "Staging Stripe" --username qa@example.com --password-stdin --url https://staging.example.com --category login >/dev/null 2>&1
+printf 'not-a-real-one' | "$bin/oa" vault add website "Deploy token" --password-stdin --category token >/dev/null 2>&1
+oa pin set website standup --title "Standup: b-api" --owner b-api \
+  --view '{"type":"column","children":[{"type":"row","children":[{"type":"stat","label":"Done","value":"{{done}}"},{"type":"stat","label":"In progress","value":"{{doing}}"},{"type":"stat","label":"Blocked","value":"{{blocked}}"}]},{"type":"progress","label":"Billing endpoints","value":"{{done}}","max":"{{total}}"},{"type":"heading","text":"Today"},{"type":"list","items":"{{today}}"},{"type":"divider"},{"type":"field","id":"note","label":"Note for b-api","placeholder":"Anything it should know…"},{"type":"row","align":"end","children":[{"type":"checkbox","id":"urgent","label":"Urgent"},{"type":"button","label":"Ask for an Update","action":"update"},{"type":"button","label":"Send Note","action":"note","default":true}]}]}' \
+  --data '{"done":14,"doing":3,"blocked":1,"total":22,"today":[{"text":"Subscriptions: upgrade and downgrade","mark":"doing"},{"text":"EU cards: waiting on the Stripe or Adyen decision","mark":"blocked"},{"text":"Tax lines on invoices","mark":"todo"}]}'
+oa pin set website burndown --title "Burn Down" --owner lead \
+  --view '{"type":"column","children":[{"type":"row","children":[{"type":"stat","label":"Remaining","value":"{{left}}","unit":"points"},{"type":"select","id":"sprint","label":"Sprint","options":"{{sprints}}","value":"{{sprint}}"}]},{"type":"chart","series":[{"name":"Remaining","values":"{{remaining}}"},{"name":"Ideal","values":"{{ideal}}","hue":"gray"}],"labels":"{{days}}","height":150},{"type":"table","columns":[{"title":"Story","key":"story"},{"title":"Points","key":"points","width":56,"align":"right"}],"rows":"{{stories}}","show":3}]}' \
+  --data '{"left":23,"sprint":"Sprint 12","sprints":["Sprint 11","Sprint 12"],"days":["Mon","Tue","Wed","Thu","Fri","Mon","Tue","Wed","Thu","Fri"],"remaining":[54,51,47,47,40,34,29,23],"ideal":[54,48,42,36,30,24,18,12,6,0],"stories":[{"story":"Subscriptions: upgrade and downgrade","points":8},{"story":"Checkout page","points":5},{"story":"Docs for the new API","points":5}]}'
+if [ "${1:-}" = seed ]; then
+  echo "$daemon"
+  exit 0
+fi
+"$bin/olo-armada" "$@"

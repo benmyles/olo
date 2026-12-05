@@ -1165,50 +1165,8 @@ impl BlockRuntime {
     /// hasn't asked for the mouse, or for this (a move with no button held
     /// under plain tracking). A wheel's step is a press of button four or
     /// five, never held.
-    pub fn mouse_report(
-        &mut self,
-        action: olo_rex_vt::input::MouseAction,
-        button: Option<olo_rex_vt::input::MouseButton>,
-        mods: olo_rex_vt::input::KeyMods,
-        (col, row): (u16, u16),
-    ) -> Option<Vec<u8>> {
-        use olo_rex_vt::input::{MouseAction, MouseButton, MouseEncoder, MouseGeometry};
-        if !self.terminal.mouse_tracking() {
-            return None;
-        }
-        if self.mouse.is_none() {
-            self.mouse = MouseEncoder::new().ok();
-        }
-        let encoder = self.mouse.as_mut()?;
-        encoder.sync_from_terminal(&self.terminal).ok()?;
-        // (Cells of a size of their own: the cell under the pointer is the
-        // drawing's to say, by its own measure; a program asking for
-        // pixels, rare, gets them in proportion.)
-        let (cols, rows) = self.terminal.size();
-        let (w, h) = MOUSE_CELL;
-        encoder
-            .set_geometry(MouseGeometry {
-                screen_width: u32::from(cols.max(1)) * w,
-                screen_height: u32::from(rows.max(1)) * h,
-                cell_width: w,
-                cell_height: h,
-                padding_top: 0,
-                padding_bottom: 0,
-                padding_right: 0,
-                padding_left: 0,
-            })
-            .ok()?;
-        let wheel = matches!(button, Some(MouseButton::Four | MouseButton::Five));
-        if action == MouseAction::Press && !wheel {
-            self.mouse_held = button;
-        }
-        encoder.set_any_button_pressed(self.mouse_held.is_some()).ok()?;
-        let at = (f32::from(col) * w as f32 + w as f32 / 2.0, f32::from(row) * h as f32 + h as f32 / 2.0);
-        let bytes = encoder.encode(action, button, mods, at.0, at.1).ok();
-        if action == MouseAction::Release {
-            self.mouse_held = None;
-        }
-        bytes.filter(|b| !b.is_empty())
+    pub fn mouse_report(&mut self, action: olo_rex_vt::input::MouseAction, button: Option<olo_rex_vt::input::MouseButton>, mods: olo_rex_vt::input::KeyMods, cell: (u16, u16)) -> Option<Vec<u8>> {
+        olo_rex_term::mouse::report(&mut self.mouse, &mut self.mouse_held, &self.terminal, action, button, mods, cell)
     }
 
     /// A press of a button (a wheel's step too) told to the pane's program:
@@ -4180,44 +4138,7 @@ pub struct Transfer {
     pub stoppable: bool,
 }
 
-/// The size, in its own units, of a cell as the mouse encoder is told it.
-const MOUSE_CELL: (u32, u32) = (10, 20);
-
-/// Where a turn of the wheel over a pane goes, as in a local terminal
-/// (Terminal's rules: `apps/terminal/src/view.rs`, `Mouse::wheel`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Wheel {
-    /// Its history scrolls.
-    Scrollback,
-    /// Its program asked for the mouse: told of each step (Shift keeps it).
-    Report,
-    /// The alternate screen (a pager, an editor), the program asked for
-    /// arrows for the wheel (mode 1007): an arrow key a line.
-    Arrows,
-    /// The alternate screen, no history to scroll and nothing asked for.
-    Nothing,
-}
-
-pub fn wheel_goes(tracking: bool, shift: bool, alternate: bool, alternate_scroll: bool) -> Wheel {
-    let reporting = tracking && !shift;
-    if !reporting && !alternate {
-        Wheel::Scrollback
-    } else if reporting {
-        Wheel::Report
-    } else if alternate_scroll {
-        Wheel::Arrows
-    } else {
-        Wheel::Nothing
-    }
-}
-
-/// `n` presses of the up or down arrow, as the program reads them (its
-/// application cursor keys, mode 1, or not).
-pub fn arrows(up: bool, n: u32, app_cursor: bool) -> Vec<u8> {
-    let key = if up { "A" } else { "B" };
-    let one = if app_cursor { format!("\x1bO{key}") } else { format!("\x1b[{key}") };
-    one.repeat(n as usize).into_bytes()
-}
+pub use olo_rex_term::mouse::{Wheel, arrows, wheel_goes};
 
 /// How many of a pane's bottom rows Keep It Going and Auto Approve read.
 const AGENT_LOOK: usize = 30;

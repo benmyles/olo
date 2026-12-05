@@ -415,7 +415,7 @@ impl LinuxClient for MacClient {
     }
 
     fn open_window(&self, _handle: AnyWindowHandle, options: WindowParams) -> Result<Box<dyn PlatformWindow>> {
-        let title = options.titlebar.as_ref().and_then(|t| t.title.clone()).map(|s| s.to_string()).unwrap_or_else(|| "Olo Agent Factory".into());
+        let title = options.titlebar.as_ref().and_then(|t| t.title.clone()).map(|s| s.to_string()).unwrap_or_else(|| "Olo Agent Armada".into());
         let (tx, rx) = std::sync::mpsc::sync_channel(1);
         pending_windows().lock().unwrap().push(WindowCmd { title: title.clone(), bounds: options.bounds, reply: tx });
         if let Some(proxy) = MAC_PROXY.get() {

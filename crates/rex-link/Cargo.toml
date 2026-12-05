@@ -13,7 +13,7 @@ path = "src/main.rs"
 # in the program only: the library, which the app's Rex client takes for
 # what the two agree on, stays as light as it was. It brings TLS, whose
 # ciphers are C (aws-lc): built for the hosts with zig as the C compiler
-# (`apps/rex/build.rs`).
+# (`crates/rex-link-carried/build.rs`).
 [features]
 quic = ["dep:tokio", "dep:quinn", "dep:rustls", "dep:olo-pqc"]
 # `olo-rex-link sync`: a side of a session keeping files in step
@@ -23,7 +23,7 @@ sync = ["dep:olo-rex-sync", "dep:libc"]
 # `olo-rex-link agent`: the agents service of a host (`src/agentd`), its
 # command, and what it reads of the agents there (their processes and
 # transcripts). All Rust, no C: built for every host, whether or not zig
-# is there for the features above (`apps/rex/build.rs`).
+# is there for the features above (`crates/rex-link-carried/build.rs`).
 agents = ["dep:tokio", "dep:tungstenite", "dep:tokio-tungstenite", "dep:futures-util", "dep:libc", "dep:regex"]
 # (Moving an account to another host: its key made here, the copy over
 # an SSH connection of the helper's own; Codex's daemon asked which

@@ -181,6 +181,46 @@ impl GhosttyTerminal {
         self.owner.raw
     }
 
+    /// Feed raw VT bytes as [`Self::vt_write`] does, and say what the terminal answers to
+    /// what they ask of it (where the cursor is, what the terminal is, what a mode or a
+    /// colour is set to): the bytes to write back to the program, in order.
+    ///
+    /// For the terminal a program's PTY belongs to, which is the one that answers; a
+    /// mirror of one (what an app draws) asks nothing answered, with `vt_write`. (Nobody
+    /// answered on an Agent Armada host: a shell that asks where the cursor is before it
+    /// draws its prompt waited, gave up and drew it at the foot of the screen, and a
+    /// program that asks what the terminal can do was told nothing; 2026-12-04.)
+    pub fn vt_write_answering(&mut self, bytes: &[u8]) -> Vec<u8> {
+        unsafe extern "C" fn answered(_terminal: ffi::GhosttyTerminal, userdata: *mut c_void, data: *const u8, len: usize) {
+            if userdata.is_null() || data.is_null() || len == 0 {
+                return;
+            }
+            // SAFETY: `userdata` is the `Vec<u8>` below, set for the length of the one
+            // call that can reach here; `data` is readable for `len` bytes in the call.
+            unsafe { (*userdata.cast::<Vec<u8>>()).extend_from_slice(std::slice::from_raw_parts(data, len)) };
+        }
+        let mut answers: Vec<u8> = Vec::new();
+        let _access = self.shared().change();
+        if bytes.is_empty() {
+            return answers;
+        }
+        let take: ffi::GhosttyTerminalWritePtyFn = Some(answered);
+        // SAFETY: the terminal is locked for all of this; the callback and its userdata
+        // are set for this write alone and taken off before `answers` is let go, and
+        // the options take their pointers as their values (as vt.h's own example does).
+        unsafe {
+            let raw = self.raw();
+            let set = ffi::ghostty_terminal_set(raw, ffi::GHOSTTY_TERMINAL_OPT_USERDATA, ptr::from_mut(&mut answers).cast::<c_void>()) == ffi::GHOSTTY_SUCCESS
+                && ffi::ghostty_terminal_set(raw, ffi::GHOSTTY_TERMINAL_OPT_WRITE_PTY, take.map_or(ptr::null(), |f| f as *const c_void)) == ffi::GHOSTTY_SUCCESS;
+            ffi::ghostty_terminal_vt_write(raw, bytes.as_ptr(), bytes.len());
+            if set {
+                ffi::ghostty_terminal_set(raw, ffi::GHOSTTY_TERMINAL_OPT_WRITE_PTY, ptr::null());
+            }
+            ffi::ghostty_terminal_set(raw, ffi::GHOSTTY_TERMINAL_OPT_USERDATA, ptr::null());
+        }
+        answers
+    }
+
     /// Feed raw VT bytes into the terminal state machine.
     pub fn vt_write(&mut self, bytes: &[u8]) {
         let _access = self.shared().change();

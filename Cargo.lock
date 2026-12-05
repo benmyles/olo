@@ -7335,6 +7335,106 @@ dependencies = [
 ]
 
 [[package]]
+name = "olo-armada"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "image",
+ "olo-armada-proto",
+ "olo-crash",
+ "olo-host-setup",
+ "olo-kit",
+ "olo-kit-base",
+ "olo-pool",
+ "olo-pqc",
+ "olo-rex-client",
+ "olo-rex-link",
+ "olo-rex-link-carried",
+ "olo-rex-term",
+ "olo-rex-vt",
+ "olo-screen-pane",
+ "olo-sync",
+ "olo-theme",
+ "olo-token-pool",
+ "olo-xdg",
+ "quinn",
+ "russh",
+ "rustls",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+ "tokio",
+ "tracing",
+ "zeroize",
+]
+
+[[package]]
+name = "olo-armada-core"
+version = "0.1.0"
+dependencies = [
+ "chacha20poly1305",
+ "getrandom 0.3.4",
+ "image",
+ "libc",
+ "olo-agent-screen",
+ "olo-armada-proto",
+ "olo-armada-pty",
+ "olo-sync",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+ "thiserror 2.0.21",
+ "tracing",
+ "zeroize",
+]
+
+[[package]]
+name = "olo-armada-proto"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "uuid",
+]
+
+[[package]]
+name = "olo-armada-pty"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "olo-armada-proto",
+ "olo-rex-vt",
+ "olo-sync",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tracing",
+]
+
+[[package]]
+name = "olo-armadad"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "olo-armada-core",
+ "olo-armada-proto",
+ "olo-armada-pty",
+ "olo-crash",
+ "olo-pqc",
+ "olo-sync",
+ "quinn",
+ "rustls",
+ "serde",
+ "serde_json",
+ "tokio",
+ "toml",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
 name = "olo-bbr3"
 version = "0.1.0"
 dependencies = [
@@ -7779,97 +7879,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "olo-factory"
-version = "0.1.0"
-dependencies = [
- "base64 0.22.1",
- "image",
- "olo-crash",
- "olo-factory-proto",
- "olo-kit",
- "olo-kit-base",
- "olo-pqc",
- "olo-rex-vt",
- "olo-sync",
- "olo-theme",
- "olo-xdg",
- "quinn",
- "russh",
- "rustls",
- "serde",
- "serde_json",
- "sha2 0.11.1",
- "tokio",
- "tracing",
- "zeroize",
-]
-
-[[package]]
-name = "olo-factory-core"
-version = "0.1.0"
-dependencies = [
- "chacha20poly1305",
- "getrandom 0.3.4",
- "image",
- "libc",
- "olo-agent-screen",
- "olo-factory-proto",
- "olo-factory-pty",
- "olo-sync",
- "rusqlite",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "tracing",
- "zeroize",
-]
-
-[[package]]
-name = "olo-factory-proto"
-version = "0.1.0"
-dependencies = [
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "uuid",
-]
-
-[[package]]
-name = "olo-factory-pty"
-version = "0.1.0"
-dependencies = [
- "libc",
- "olo-factory-proto",
- "olo-rex-vt",
- "olo-sync",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "tracing",
-]
-
-[[package]]
-name = "olo-factoryd"
-version = "0.1.0"
-dependencies = [
- "libc",
- "olo-crash",
- "olo-factory-core",
- "olo-factory-proto",
- "olo-factory-pty",
- "olo-pqc",
- "olo-sync",
- "quinn",
- "rustls",
- "serde",
- "serde_json",
- "tokio",
- "toml",
- "tracing",
- "tracing-subscriber",
-]
-
-[[package]]
 name = "olo-fakesound"
 version = "0.1.0"
 dependencies = [
@@ -7988,6 +7997,10 @@ dependencies = [
  "serde_json",
  "tracing",
 ]
+
+[[package]]
+name = "olo-host-setup"
+version = "0.1.0"
 
 [[package]]
 name = "olo-hvif"
@@ -8532,6 +8545,7 @@ dependencies = [
  "olo-token-pool",
  "olo-xdg",
  "serde_json",
+ "tokio",
  "tracing",
 ]
 
@@ -8758,9 +8772,11 @@ dependencies = [
  "olo-protocol",
  "olo-rex-client",
  "olo-rex-link",
+ "olo-rex-link-carried",
  "olo-rex-manage",
  "olo-rex-panels",
  "olo-rex-sync",
+ "olo-rex-term",
  "olo-rex-vt",
  "olo-screen-pane",
  "olo-sync",
@@ -8791,6 +8807,7 @@ dependencies = [
  "jiff",
  "libc",
  "olo-crash",
+ "olo-host-setup",
  "olo-pqc",
  "olo-protocol",
  "olo-rex-link",
@@ -8849,6 +8866,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "olo-rex-link-carried"
+version = "0.1.0"
+dependencies = [
+ "olo-rex-client",
+]
+
+[[package]]
 name = "olo-rex-manage"
 version = "0.1.0"
 dependencies = [
@@ -8879,6 +8903,22 @@ dependencies = [
  "blake3",
  "libc",
  "zstd 0.14.3",
+]
+
+[[package]]
+name = "olo-rex-term"
+version = "0.1.0"
+dependencies = [
+ "image",
+ "libc",
+ "olo-kit",
+ "olo-kit-base",
+ "olo-protocol",
+ "olo-rex-vt",
+ "olo-theme",
+ "regex",
+ "serde",
+ "smallvec",
 ]
 
 [[package]]

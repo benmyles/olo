@@ -2599,7 +2599,7 @@ pattern (the Olo Book's "Acting on what's chosen"):
   (`DEFAULT_RING`, below) and it moved by that as it counted; as wide
   as its widest words over every mix of whole kinds, so nothing beside
   it moves as it counts). `counts` is `[(kind, checked, of)]`, in the kinds' order;
-  `of` counts items being acted on too, so the width holds while they
+  `oa` counts items being acted on too, so the width holds while they
   run. Ids: `{id}-all`, `{id}-kind-N`, `{id}-none`, `{id}-act`.
 - `chosen::bar_within(id, counts, enabled, room, row, on_choice,
   on_act)`: the bar where the app's row leaves it `room` points
@@ -5175,7 +5175,7 @@ it.
   two differ by shape as by colour. `TabView::badges(badges)` places a
   compact pill badge (14 pt tall, bold 10 pt count/label in `ink_on(fill)`,
   6 pt after the tab's name) where a tab needs an attention count rather
-  than a plain dot (e.g. Agent Factory's pending approvals and provider
+  than a plain dot (e.g. Agent Armada's pending approvals and provider
   warnings); its width is included in `places()` alongside `lights`.
 - `widgets::dashboard`: `Card::new(id, title)
   .figure(..).caption(..).selected(..).figure_ink(..).on_click(..)`
@@ -15064,7 +15064,7 @@ its request, for the app's Cancel and for holding an upgrade off.
   while the display shows workspace 1, 2.2% (93) with workspace 2 shown
   there, as it then draws the display too; nothing shown, 0.0% and 4.
 - **Fitted** (`capture::FittedSource`; every AirPlay showing):
-  `create_fitted_source(source, of, width, height)` is what source `of`
+  `create_fitted_source(source, of, width, height)` is what source `oa`
   shows, drawn smaller where it's larger than width × height, its shape
   kept and each side even (`capture::fit_within`), never larger: the
   picture's elements wrapped to be drawn scaled by the GPU as the
@@ -18418,7 +18418,7 @@ host automatically for me so that the agents working on stuff relying on
 olo agent fixes etc get it as soon as they're ready"): the helper the
 release's Rex carries, under the very name that Rex looks for (the
 app's `OLO_REX_LINK_ID`, FNV-1a over both machines' helpers as
-`apps/rex/build.rs` takes it: the upgraded desktop finds it there and
+`crates/rex-link-carried/build.rs` takes it: the upgraded desktop finds it there and
 puts nothing again); the skill's `SKILL.md`, `olo` and `olo.lua`, and
 the desktop commands' `olo`, from the release's source, their stamps
 left as the desktop wrote them (a desktop of an earlier release that
@@ -25023,7 +25023,7 @@ Rex).
   recording's reader and index, the 64 × 64 tiles and their deltas):
   the pane and the host's helper (static, musl) both read recordings
   and frames with it, so there is never a second decoder. Rex's build
-  script watches it (`apps/rex/build.rs`): a fix there rebuilds the
+  script watches it (`crates/rex-link-carried/build.rs`): a fix there rebuilds the
   helper inside Rex.
 - **The wire** (`rex-link/src/screen_wire.rs`, in the helper's library:
   the pane uses the same types). Every length is checked against a
@@ -28164,7 +28164,7 @@ test -p olo-todo`):
   tests are the list), with the words it read as the due
   (`said`), so the window can show which they are and keep them as
   words if they were meant so ("Read Tomorrow and Tomorrow and
-  Tomorrow": a day's word after `and`, `of`, `the`… stays in the title).
+  Tomorrow": a day's word after `and`, `oa`, `the`… stays in the title).
   A time typed gives a reminder at that time (`Typed::to_do`).
   `fields(day, time, …)` reads the details pane's two fields and says
   which one it couldn't.
@@ -32909,7 +32909,7 @@ what it does today:
   what its number says it does; 1 kept typing in order, 2 says how a
   terminal reads too. An older build left on a host after an upgrade
   says nothing unasked, and the app asks as before).
-- *Carried in the app, built for the hosts* (`apps/rex/build.rs`,
+- *Carried in the app, built for the hosts* (`crates/rex-link-carried/build.rs`,
   `src/link.rs`): the app's build script builds the helper for
   x86_64 and aarch64 Linux, statically (musl: it runs on any Linux of
   its machine), with the toolchain's own linker (`rust-lld`: no C
@@ -36791,7 +36791,7 @@ agents through the night, could not move to it.
   hold holds one that runs.
 - *Built for every host.* The helper's `agents` feature is all Rust
   (tokio, a WebSocket client, a regex): it is in the helper built
-  without zig too (`apps/rex/build.rs`), where the features that need a
+  without zig too (`crates/rex-link-carried/build.rs`), where the features that need a
   C compiler for the host's machine are left out. `olo` finds the helper
   beside itself (the desktop's own computer) or the newest build the app
   has put in the account (`~/.local/share/olo/rex-link`); where none is
@@ -37741,43 +37741,43 @@ four-layer stack with zero polling at rest:
    `0` wakeups/s (measured headless via `tools/dev/cost PID 10`).
 
 
-## Olo Agent Factory (`apps/factory`, `apps/factoryd`, `crates/factory-*`)
+## Olo Agent Armada (`apps/armada`, `apps/armadad`, `crates/armada-*`)
 
-Olo Agent Factory is the unified persistent agent-tree daemon
-(`olo-factoryd`), CLI (`of`), and cross-platform multi-user desktop
-client (`olo-factory`) running side-by-side with legacy Olo Rex without
+Olo Agent Armada is the unified persistent agent-tree daemon
+(`olo-armadad`), CLI (`oa`), and cross-platform multi-user desktop
+client (`olo-armada`) running side-by-side with legacy Olo Rex without
 touching it:
 
-- **Wire protocol & cross-platform `op` helper (`crates/factory-proto`):**
+- **Wire protocol & cross-platform `op` helper (`crates/armada-proto`):**
   100% platform-neutral types, rich typed agent states, structured
   approval/question boxes, durable event inbox, daemon-owned jobs &
   counted resource slots, Tree Status Board, multi-user profiles &
   presence, remote Host Token Pool types, remote Host Agent Screens
   types, and `op_cli` (locating `op` across Olo Passwords and 1Password
   on Linux & macOS).
-- **PTY supervisor & isolation (`crates/factory-pty`):** Linux
+- **PTY supervisor & isolation (`crates/armada-pty`):** Linux
   `openpty`/`fork`/`exec`, `PR_SET_NO_NEW_PRIVS=1` enforced on spawned
   agents by default (opt-out `allow_sudo = true`), Landlock / `bwrap`
   path ACLs, per-agent Token Pool env stripping, `/proc` CPU%/RSS
   telemetry, `SIGURG` hot-upgrade FD handoff, strictly ordered FIFO
   input queue, and in-process `olo-rex-vt` `GhosttyTerminal` lossless
   `GHOSTSNP` binary snapshots.
-- **Core engine & 4 first-class harnesses (`crates/factory-core`):**
+- **Core engine & 4 first-class harnesses (`crates/armada-core`):**
   SQLite WAL owner-only store (`0700`/`0600`), first-class support for
   **`claude`**, **`codex`**, **`agy`** (Antigravity), and **`pi`** (plus
   `command`), two-stage verified resume + pre-resume backup, session
   import, live-lineage fork safety (`FORK (read-only)` write guards
-  until `of tree adopt --from-fork`), role-bound `of watch` cursor with
+  until `oa tree adopt --from-fork`), role-bound `oa watch` cursor with
   standing approval/question boxes first, `--allow-mode-change` guard,
   daemon-owned Job Runner with named exclusive locks + counted resource
   slots + capacity-only retries, remote Token Pool management, and
   remote Agent Screens with zero-leak `paste-secret`.
-- **Host daemon & CLI (`apps/factoryd`):** `olo-factoryd` (Unix socket
+- **Host daemon & CLI (`apps/armadad`):** `olo-armadad` (Unix socket
   + SSH-bootstrapped CNSA 2.0 QUIC bridge pinned by ephemeral ML-DSA-87
-  SHA-384 cert, `SIGURG` upgrade hold), `of` CLI, and `of setup-host`
-  for dedicated `olo-agent-factory` user provisioning (validated with
+  SHA-384 cert, `SIGURG` upgrade hold), `oa` CLI, and `oa setup-host`
+  for dedicated `olo-agent-armada` user provisioning (validated with
   `visudo -cf`) or `--adopt-user` in-place migration.
-- **Standalone cross-platform client (`apps/factory`, `olo-factory`):**
+- **Standalone cross-platform client (`apps/armada`, `olo-armada`):**
   Built on `olo-kit` + `olo-interface` (`BladeRenderer` Vulkan on Linux
   Wayland + Metal/winit on macOS ARM64) with embedded Noto Sans/Mono/Symbols
   fonts and SVG icons (`olo_xdg::register_embedded_fonts` /
@@ -37785,6 +37785,142 @@ touching it:
   (`theme::set_standalone_mode`), `View::save_state` in-place reload,
   responsive `SidePane` + width-driven tables (`ui-lint --tiles`),
   remote Host Token Pool tab, and remote Host Agent Screens tab.
-  Standalone zero-dependency binaries (`olo-factory-linux-x86_64`,
-  `olo-factory-macos-arm64`, `olo-factoryd-linux-x86_64`, `of-linux-x86_64`)
-  are packaged by `tools/release.sh` and `.github/workflows/agent-factory-release.yml`.
+  Standalone zero-dependency binaries (`olo-armada-linux-x86_64`,
+  `olo-armada-macos-arm64`, `olo-armadad-linux-x86_64`, `oa-linux-x86_64`)
+  are packaged by `tools/release.sh` and `.github/workflows/agent-armada-release.yml`.
+
+What the app is made of, since it was made real (AF-REAL, 2026-12-04; nothing
+in it is a fixture, a demo or a painted stand-in):
+
+- **Hosts and their setup** (`host_setup.rs`, `host_wizard.rs`,
+  `host_dialog.rs`). The wizard probes a host over SSH, plans the steps
+  it lacks and runs them, each shown with its commands; run again it is
+  how a host is updated (a daemon that is another build is replaced and
+  reloaded in place, its agents kept). It installs the account, the
+  daemon and `oa`, bubblewrap, brush as the account's shell, and **what
+  Agent Screens draw with** (Mesa's EGL and software renderers, Wayland's
+  libraries, Vulkan's loader and lavapipe: a server has none of them).
+  The unit says `TasksMax=infinity` (every agent and every program of
+  every screen is a task of it). Host keys are checked against
+  `known_hosts`; an unknown one is shown to trust, a changed one refused.
+  Its live tests run against a Fedora host in a container
+  (`tools/dev/armada-host/Containerfile`).
+- **Terminals** (`terminal_view.rs`) are Olo Rex Client's own pane, from
+  `crates/rex-term` (below): the app's writer of terminal input numbers
+  what is typed and tells the view when it went and was taken, which is
+  what the type-ahead is checked by. View ▸ Terminal has the text's size,
+  light or dark, and Olo's terminal themes (`ClientConfig::terminal`).
+  **The daemon's terminal is the PTY's own and answers what a program asks
+  of it** (`GhosttyTerminal::vt_write_answering`: where the cursor is,
+  what the terminal is, a mode, a colour); the app's is a mirror and
+  answers nothing. The app tells the host the colours it draws a terminal
+  in (`Request::PtyColors`). A terminal (`TERMINAL_ROLE`) is forgotten
+  when its shell ends.
+- **Status Board** (`board.rs`, `fleet.rs`): one board in three views.
+  List is kit tables (the board; the daemon's jobs and slots). Board is
+  four columns of cards, an item dragged to another column
+  (`Request::BoardMove`). Fleet draws the tree as ships
+  (`data/icons/svg/armada-*.svg`, `agent-armada.svg` the flagship) on
+  lines that rise 1 in 4 as the icons' fronts do, a quay with the vault,
+  the pool and the jobs' crane, terminals and unassigned screens moored
+  off it three abreast; what passes (a message, a job, a question) is
+  drawn as it is told (`fleet_event`), and everything drawn is a place to
+  go. Its timer runs only while something is passing.
+- **Agent Pins** (`pins.rs`; the daemon's `pins` table, `oa pin`). A pin
+  is a view (blocks) and its data, an agent's own; the app draws each
+  block with the kit's controls and sends a press to the pin's owner as
+  the person's message. The blocks are in the `olo-agent-armada` skill;
+  one the app doesn't know is said where it would be.
+- **Agent Screens** (`screens_tab.rs`, `screens_host.rs`; the daemon's
+  `screens.rs`). A host's screens are Olo's real Agent Screens. The app
+  puts Olo's helper for hosts under the account (`crates/rex-link-carried`
+  carries the one build of it for Rex and for Armada), follows `screen
+  follow` for the list, and shows a screen with the shared `ScreenPane`
+  over a `StreamOpener` of its own (a command of the helper's on the host
+  a stream). The daemon runs the host's `olo-screen`, keeps whose a screen
+  is, gives one runtime folder to `olo-screen` and to every agent, and
+  types a shared password with `olo-screen type NAME --stdin`.
+- **Vault, Providers** (`vault_tab.rs`, `providers.rs`): kit tables; the
+  host's Token Pool is installed, managed and signed in to from the app
+  (`olo_pool_ui::remote`, shared with Rex).
+
+**The shared terminal (`crates/rex-term`).** The terminal as it is drawn
+and typed into, moved from `apps/rex/src` so that both apps link one copy:
+`terminal_pane` (the renderer and its metrics), `frame`, `predict` (typed
+letters drawn ahead of a slow host's echo), `themes`, `copy_mode`,
+`links`, `mouse` (where the wheel goes; what a program that has the mouse
+is told) and `settings` (what of an app's settings all of it reads:
+`TermChoices`, which Rex's `Settings` and Armada's `TermLook` are). Rex
+uses them under the names they had (`crate::frame`, `crate::predict`…).
+A `PaneVisualState` is one terminal's: an app that shows one terminal
+after another in the same view makes a new one for each.
+
+**How it adapts to a tile** (CLAUDE.md, "Every tiling layout"). The page
+is told the room it has (`body`: `rest_w`, `tab_h`) and lays itself out
+for it, least needed first to go:
+
+- *Narrow* (under 470 points beside the agents): the agents' pane gives
+  way (`SidePane`), each page's head has the way back to it
+  (`back_in_page`). Under 435 points six tabs' names don't fit whole
+  ("Provi…", "Scre…"): the tabs **fold into a pop-up** over the page
+  (`MenuField` named "Section", `tabs_folded`), the way back beside it
+  and "Providers (3)" where a tab had a count. `--tiles` clicks tabs, so
+  it sees only the page shown there: picture the others by their
+  commands (`{"invoke": "tab.board"}` … on the app's socket).
+- *Short* (a tile half the screen high, `tab_h` about 250): tables keep
+  their place and lose rows; the slots' table goes beside the jobs'
+  (three tables abreast) where the tile is wide, and gives way where it
+  isn't; Providers has its two boxes side by side, its foot gone
+  (Refresh is in the Armada menu).
+- *Squat* (a third of the screen high, about 148): the Status Board's
+  foot (the item's field and buttons) is in its head's row, after the
+  views; Providers keeps the programs; Agent Screens gives the screen
+  the page (no heading, no foot); an empty well says its title alone
+  (`armada_empty_well_for`).
+- *The Fleet* draws its formation under the harbour at the largest ship
+  size that fits, 56 points at the least (42 with no boats: smaller, a
+  boat off the quay lay over what the crane says). Where that doesn't
+  fit (a short tile; a narrow one with a large fleet) the fleet is **in
+  line ahead**: the lead at the right, each generation astern of the
+  one before, the boats last, in as many lines as the well is tall for;
+  the harbour gives way. Those the well has no room for are counted at
+  its foot ("and 2 more"). A ship's name and what it says are part of
+  it for the pointer (`Placed::reach`); to agents each is a button the
+  size of its drawing. **What needs the person shows on the water**: a
+  ship whose agent asks (an approval, a question) or has a decision of
+  its own on the board lies in an amber ring, open at the front where
+  its name is, and says the decision under its name; one with a decision
+  or something blocked has the amber mark after its name. A ship that
+  waits on another is tied to it by a line over the masts between them,
+  with an arrow at the one waited on (none between two lines of ships:
+  it crossed the names). A drawing asked for at a new size (a window
+  resized) is stood in for, on the same foot, by the one made for the
+  size it had, until the new one is ready (`Fleet::sizes`): the water
+  was empty of ships for the moment each took. Captions are set on
+  lines of about one length and cut at a word (`wrapped`).
+
+**One look in every tab** (the lead's and Opus 5.5's review, 2026-12-05).
+A part of a page is a bold name with its count at the right, over a well
+(`ArmadaApp::table_heading`): no group boxes but a pin's own, which is an
+object. Something not there yet, or being made, is said in its well as
+any empty list is (`armada_empty_well_with`: the button that mends it, or
+a progress bar, under the words); an alert is for something wrong. A
+foot's button is whole or not there ("Remove Item", never "Remove"), the
+last to go first, and what goes is in its row's own menu; a pin's Remove
+is in the pin's menu, not a standing link. One name a section in every
+view (`short_label`); a sub-line stands under the name it belongs to.
+
+**Linting and picturing it: `tools/dev/armada-lint`.** The app has no
+demo data. The layout lint's "Armada" is the real app on a real daemon
+of its own, in the lint's made-up home, seeded with a made-up tree (a
+lead, builders, a board, jobs, slots, a vault, two pins): `armada-lint
+seed` starts and seeds it and says its process id, `armada-lint end PID`
+ends it and its agents, and `armada-lint [ARGS]` does both around the
+app for pictures of your own (`tsession run NAME tools/dev/armada-lint`).
+The lint steps through tabs, not through the Status Board's three views:
+picture Board and Fleet yourself, in every layout.
+
+The macOS client (`.github/workflows/agent-armada-release.yml`) has not
+been built since the app took on the shared screen pane, which is
+Linux's own (`pidfd`, `/proc`): it is to be gated there before a release
+says it has one (TODO, AF-REAL).
