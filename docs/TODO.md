@@ -302,7 +302,8 @@ something nobody here has is in "Blocked", with what it waits for.
     folder. Seen in Chrome on a screen of the lead's. The home page said
     `of` for the CLI in three places, and its commands were another
     project's; `tools/release.sh` looked for a binary called `of`, so the
-    `oa` CLI was in no release. To do: deploy it with the release.
+    `oa` CLI was in no release. Deployed with the release (2026-12-05):
+    <https://olo-desktop.com/armada> is live, its downloads the release's.
   - [x] **Every tiling layout, with the layout lint on the real app.** The
     lint's "Armada" had opened the app on a demo flag that no longer
     exists; it now runs the real app on a real daemon of its own, seeded
@@ -337,6 +338,15 @@ something nobody here has is in "Blocked", with what it waits for.
     `oa`'s own help. The same name was the hint in Add Host's label
     field. The pictures of the app on the home page, in the guide and in
     the README are of the new look.
+  - [x] **Committed, pushed and released** (2026-12-05): the bundle is
+    `48528d393` on `main` (rebased over the Alloy and EBNF commit that
+    had reached origin meanwhile: the journal's entries of both kept, in
+    time order), its pre-push checks passed (a release build, the live
+    lint of every app in every layout, the rest check: 1288 s), and
+    `v2026.12.05` is published with `Olo-Agent-Armada-x86_64.AppImage`,
+    `olo-armadad-linux-x86_64` and `oa-linux-x86_64`. This host's own
+    services were left as they are (`OLO_NO_HOST_UPGRADE=1`: the other
+    agents' hold file is there, and nothing of theirs changed).
   - [x] **The visual and UX review (Claude Opus 5.5, xhigh), and what was
     done of it.** Given 203 pictures (every view at 1×, 1.5× and 2× in
     light and dark, the six layouts, states, the page), it read some 130
