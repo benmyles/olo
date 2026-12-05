@@ -6106,3 +6106,22 @@ above is of the days before). What met:
   To see what the model is shown and decides in the running app, print
   each `typed`, `went`, `answered` and `frame` with the caret's row
   (dim cells in capitals) and the queue: that is how it was found.
+- **Passwords in a test session locks itself when idle, and its
+  password isn't yours (2026-12-05).** Half an hour into a batch of
+  pictures the store was behind "Passwords is locked. Enter the
+  password for …": the account's, never to be typed. Right after its
+  first start, turn the lock off by its own menu command, on its menus
+  socket: `{"invoke": "lockafter:0"}` (Lock After ▸ Never). A store
+  already locked is lost to the test: a new `XDG_CONFIG_HOME` and key
+  file, and seed it again. It asks leave of an app again once that app
+  hasn't asked for ten minutes, or at once of one started in a session
+  of its own (`tsession run NAME … setsid /path/to/app`).
+- **Press a control by its whole name (2026-12-05).** A helper that
+  clicked the first node whose name *begins* with "Import" pressed the
+  main window's "Import from Passwords…" behind the dialog whose
+  "Import" was meant, some of the time (the trees come in no order), and
+  a batch of pictures showed the wrong state. Match the name whole, in
+  the window of the title meant. And kill a program you started by the
+  pid `tsession run` printed: `pgrep -f "target/debug/olo-armada( |$)"`
+  from a shell whose own command held that path killed the shell (the
+  rule above, met again).

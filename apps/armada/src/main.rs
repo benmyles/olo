@@ -597,6 +597,7 @@ impl ArmadaApp {
         self.providers = snap.providers;
         self.agy_auth = snap.agy_auth;
         self.vault = snap.vault;
+        self.vault_changed();
         self.last_updated = current_hhmm();
         if self.selected_vault_item.as_ref().is_none_or(|id| !self.vault.items.iter().any(|i| &i.item_id == id)) {
             self.selected_vault_item = self.vault.items.first().map(|i| i.item_id.clone());
@@ -1922,7 +1923,11 @@ impl View for ArmadaApp {
                 self.toast = Some((format!("Imported “{}” into the Lead Vault.", item.title), false));
                 self.selected_vault_item = Some(item.item_id.clone());
                 self.vault.items.retain(|i| i.item_id != item.item_id);
-                self.vault.items.insert(0, item);
+                self.vault.items.push(item);
+                self.vault_changed();
+                // (Selected where it now stands by name, which may be out of sight in a
+                // long vault: it was at the top, where it was seen.)
+                self.vault_pane.show_selected();
                 cx.invalidate();
             }
             Msg::RemoveSelectedVaultItem => {
@@ -2129,6 +2134,7 @@ impl View for ArmadaApp {
                 ServerPush::VaultUpdated(vault) => {
                     if self.active_tree.as_deref() == Some(vault.tree_id.as_str()) {
                         self.vault = vault;
+                        self.vault_changed();
                         cx.invalidate();
                     }
                 }
@@ -2880,6 +2886,25 @@ pub(crate) fn dialog_csd_wrap<V: View>(title: &str, border_key: &'static str, bo
         .inset_0(),
     );
     root.into_element()
+}
+
+/// A vault's items by name, as a list to find one in is and as the import's window lists
+/// the store (they stood as the daemon keeps them, the newest first, beside it).
+fn vault_by_name(items: &mut [olo_armada_proto::VaultItemSummary]) {
+    items.sort_by_cached_key(|item| item.title.to_lowercase());
+}
+
+/// A well with nothing in it: the frame and the ground a list's place has, for a moment
+/// in which there is nothing to say yet.
+fn armada_blank_well() -> Element {
+    canvas(|g, b| {
+        let p = theme::palette();
+        style::fill_rect(g, style::inset(g, b, 2.0), style::c(p.document_background));
+        style::sunken(g, b, &p, false);
+    })
+    .paint_key(style::key("blank-well"))
+    .size_full()
+    .into_element()
 }
 
 /// BeOS sunken empty well: preserves the sunken frame even when empty, anchors

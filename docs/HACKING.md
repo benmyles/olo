@@ -37850,7 +37850,31 @@ in it is a fixture, a demo or a painted stand-in):
   types a shared password with `olo-screen type NAME --stdin`.
 - **Vault, Providers** (`vault_tab.rs`, `providers.rs`): kit tables; the
   host's Token Pool is installed, managed and signed in to from the app
-  (`olo_pool_ui::remote`, shared with Rex).
+  (`olo_pool_ui::remote`, shared with Rex). The vault is the **Lead
+  Vault** wherever it is named, its items listed by name, a kind said
+  one way ("API credential", `kind_said`). Side by side, the passwords'
+  table has 54 % of the tab and the shares' 46 %. **A name has its
+  column's room first** (to 200 points), then the kind up to the longest
+  kind listed, cut before the name is; the shares' "Agent" column is as
+  wide as the longest agent shared with, "Lasts" as "Until revoked", and
+  the item's name has the rest. Those two widths are worked out when the
+  vault changes (`ArmadaApp::vault_changed`, which also puts the items
+  by name), never at a drawing: the tab is drawn at every push from the
+  host. An item just imported is selected where it stands and brought
+  into view (`VaultPane::show_selected`, `ListModel::reveal`).
+- **Import to Lead Vault** (`vault_import_dialog.rs`) lists the person's
+  own store through `op` (Olo Passwords', or 1Password's). **The store
+  is asked once the window has drawn, never as it is made**: Passwords
+  answers `op` by asking the person in a window of its own, which the
+  dialog otherwise came up over and waited behind for good. While the
+  store is read the list's place says so as the app says anything being
+  made (`armada_empty_well_with`, a busy bar moved by a timer that runs
+  only then): a bare well for the first half second (a store that
+  answers at once isn't announced), then the words, which stand half a
+  second at least (an answer that comes sooner waits). Reading it again
+  (Reload) keeps the list there through that first half second, clears
+  what was chosen, and keeps Import off. The line under the list says
+  how many are listed; how many are chosen is the button's.
 
 **The shared terminal (`crates/rex-term`).** The terminal as it is drawn
 and typed into, moved from `apps/rex/src` so that both apps link one copy:

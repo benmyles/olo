@@ -2,7 +2,7 @@
 //! 1Password, through `op`) into a tree's Lead Vault, or adding one by hand.
 //!
 //! A real store has thousands of items, so the list is one to work in: it loads as the
-//! window opens, narrows as you type (every word, in an item's name, vault, user name or
+//! window opens, narrows as you type (every word, in an item's name, vault, username or
 //! address) and by vault, takes a selection of many (⌘ and ⇧, ⌘A), and imports them one
 //! after another with what is done so far said and a Stop. One that fails doesn't end the
 //! rest: what failed is listed when the others are in.
@@ -17,6 +17,11 @@ use olo_kit::{
 };
 
 use crate::transport::ArmadaConn;
+
+/// How far the wait's busy bar has moved (a quarter each tick, four a second) when its
+/// words are put up, and when they have stood long enough to be taken away.
+const WORDS_AFTER: f32 = 0.5;
+const WORDS_STAND: f32 = 1.0;
 
 /// Told each item as it lands in the vault (the window stays open while more follow).
 pub type OnVaultImported = Arc<dyn Fn(VaultItemSummary) + Send + Sync>;
@@ -39,6 +44,16 @@ pub struct VaultImportDialog {
     shown: Vec<usize>,
     list: ListModel,
     loading: bool,
+    /// While the store is read: how far its busy bar has moved, and the timer that
+    /// moves it (none once the store has answered: nothing runs at rest).
+    phase: f32,
+    tick: Option<olo_kit::TimerId>,
+    /// The store's answer, come while the words of the wait had only just been put
+    /// up: taken once they have stood half a second (they flashed, otherwise).
+    answer: Option<Result<Vec<OpItemOverview>, String>>,
+    /// The store has answered once, whatever it said: there is a list (with rows, or
+    /// saying why it has none) for a Reload to keep up through its first half second.
+    listed_once: bool,
     /// An import under way: how many of how many are done, and its Stop.
     importing: Option<(usize, usize, Arc<AtomicBool>)>,
     adding: bool,
@@ -49,6 +64,8 @@ pub struct VaultImportDialog {
 #[derive(Clone)]
 pub enum VaultImportMsg {
     Reload,
+    /// The store is still being read: its busy bar moves on.
+    Tick,
     Loaded(Result<Vec<OpItemOverview>, String>),
     Narrowed,
     SelectVault(usize),
@@ -84,7 +101,7 @@ impl VaultImportDialog {
     }
 
     fn new(conn: Arc<ArmadaConn>, tree_id: String, on_imported: OnVaultImported, cx: &mut Cx<Self>) -> Self {
-        let search = cx.new_view(|_| TextField::new().name("Search").hint("Name, vault, user name or address"));
+        let search = cx.new_view(|_| TextField::new().name("Search").hint("Name, vault, username or address"));
         let manual_title = cx.new_view(|_| TextField::new().name("Title").hint("What to call it"));
         let manual_url = cx.new_view(|_| TextField::new().name("URL").hint("Where it signs in (optional)"));
         let manual_user = cx.new_view(|_| TextField::new().name("Username"));
@@ -117,6 +134,10 @@ impl VaultImportDialog {
             shown: Vec::new(),
             list: ListModel::new(true),
             loading: true,
+            phase: 0.0,
+            tick: None,
+            answer: None,
+            listed_once: false,
             importing: None,
             adding: false,
             error: None,
@@ -140,6 +161,14 @@ impl VaultImportDialog {
     fn reload(&mut self, cx: &mut Cx<Self>) {
         self.loading = true;
         self.error = None;
+        self.phase = 0.0;
+        self.answer = None;
+        // (What was chosen goes with the list it was chosen in: left, the button went
+        // on saying "Import 4 Items" of rows no longer shown.)
+        self.list.state_mut().selected.clear();
+        if self.tick.is_none() {
+            self.tick = Some(cx.every(std::time::Duration::from_millis(250), || VaultImportMsg::Tick));
+        }
         let messenger = cx.messenger();
         olo_kit::app_kit::pool::run(move || {
             let res = olo_armada_proto::op_cli::list_items(None).map_err(|e| e.to_string());
@@ -147,6 +176,15 @@ impl VaultImportDialog {
         })
         .detach();
         cx.invalidate();
+    }
+
+    /// The store has answered: nothing waits, and nothing moves.
+    fn read(&mut self, cx: &mut Cx<Self>) {
+        self.loading = false;
+        self.listed_once = true;
+        if let Some(tick) = self.tick.take() {
+            cx.cancel(tick);
+        }
     }
 
     fn renarrow(&mut self, cx: &mut Cx<Self>) {
@@ -164,7 +202,10 @@ impl VaultImportDialog {
 
     fn import_selected(&mut self, cx: &mut Cx<Self>) {
         let picked = self.selected();
-        if picked.is_empty() || self.importing.is_some() {
+        // (Nor while the store is read: the list of before stays up for the first half
+        // second of a Reload, and a row of it opened then, by a double click or Return,
+        // was imported though the button was off.)
+        if picked.is_empty() || self.importing.is_some() || self.loading {
             return;
         }
         let stop = Arc::new(AtomicBool::new(false));
@@ -226,7 +267,7 @@ impl VaultImportDialog {
             fields.push(VaultFieldPayload { key: "password".into(), label: "Password".into(), value: password, secret: true });
         }
         if fields.is_empty() {
-            self.error = Some("Enter a user name, a password, or both.".into());
+            self.error = Some("Enter a username, a password, or both.".into());
             cx.invalidate();
             return;
         }
@@ -267,8 +308,26 @@ impl View for VaultImportDialog {
     fn message(&mut self, msg: VaultImportMsg, cx: &mut Cx<Self>) {
         match msg {
             VaultImportMsg::Reload => self.reload(cx),
+            VaultImportMsg::Tick => {
+                if self.loading {
+                    self.phase += 0.25;
+                    if self.phase >= WORDS_STAND
+                        && let Some(answer) = self.answer.take()
+                    {
+                        self.message(VaultImportMsg::Loaded(answer), cx);
+                    }
+                    // (Nothing is drawn of the wait before its words are: the ticks
+                    // till then change nothing to see.)
+                    if self.phase >= WORDS_AFTER {
+                        cx.invalidate();
+                    }
+                }
+            }
+            // (Come while the wait's words had only just been put up: kept till they
+            // have stood their half second.)
+            VaultImportMsg::Loaded(answer) if self.loading && (WORDS_AFTER..WORDS_STAND).contains(&self.phase) => self.answer = Some(answer),
             VaultImportMsg::Loaded(Ok(mut items)) => {
-                self.loading = false;
+                self.read(cx);
                 // (By name, as a list to find something in is: the store gives them
                 // newest first, "Stripe staging 3000" over "Backblaze internal 2999".)
                 items.sort_by_cached_key(|i| (i.title.to_lowercase(), i.vault_name.to_lowercase()));
@@ -282,7 +341,7 @@ impl View for VaultImportDialog {
                 self.renarrow(cx);
             }
             VaultImportMsg::Loaded(Err(e)) => {
-                self.loading = false;
+                self.read(cx);
                 self.error = Some(format!("Couldn’t read your password store: {e}"));
                 cx.invalidate();
             }
@@ -349,7 +408,7 @@ impl View for VaultImportDialog {
         let chosen = self.list.state().selected.len();
         let busy = self.importing.is_some() || self.adding;
 
-        let cols = vec![Column::new("Item", 250.0), Column::new("Vault", 120.0), Column::new("User Name", 190.0)];
+        let cols = vec![Column::new("Item", 250.0), Column::new("Vault", 120.0), Column::new("Username", 190.0)];
         let table = ColumnListView::new(cx, "armada-vault-import", &self.list, cols, self.shown.len(), move |this: &Self, cell: &mut Cell, g: &mut Painter| {
             let Some(item) = this.shown.get(cell.row).and_then(|&i| this.items.get(i)) else { return };
             let p = theme::palette();
@@ -362,10 +421,8 @@ impl View for VaultImportDialog {
             }
         })
         .type_select(|this: &Self, row| this.shown.get(row).and_then(|&i| this.items.get(i)).map(|i| i.title.clone()).unwrap_or_default().into())
-        // (Said while it waits: the store's own app may be asking leave, in a window
-        // of its own that the person has to answer.)
         .empty_text(if self.loading {
-            "Reading your password store… If Passwords asks, allow it there."
+            ""
         } else if self.items.is_empty() {
             "Your password store has no items, or isn’t unlocked."
         } else {
@@ -379,15 +436,20 @@ impl View for VaultImportDialog {
         // (As wide as its longest vault's name asks, within reason: never cut.)
         let vault_w = (self.vaults.iter().map(|v| v.chars().count()).max().unwrap_or(0).max(10) as f32 * 8.0 + 48.0).min(240.0);
 
-        let counted = match (self.loading, self.shown.len(), self.items.len()) {
-            (true, _, _) => "Reading your password store…".to_owned(),
-            (_, shown, all) if shown == all => format!("{all} items"),
-            (_, shown, all) => format!("{shown} of {all} items"),
-        };
-        let said = match (&self.importing, chosen) {
-            (Some((done, of, _)), _) => format!("Importing {} of {of}…", (done + 1).min(*of)),
-            (None, 0) => counted,
-            (None, n) => format!("{counted} · {n} selected"),
+        // A list already there (with rows or without: a store that was locked, a read
+        // that failed) stays through the first half second of reading the store again
+        // (Reload): one that answers at once changes only the rows that changed, where
+        // the list and its header went and came back.
+        let shows_list = !self.loading || (self.phase < WORDS_AFTER && self.listed_once);
+        // (What the list holds, under it. While the store is read, and where it has
+        // nothing, the list's own place says so: said here too, it was said twice. And
+        // how many are chosen is the button's to say, "Import 4 Items".)
+        let all = olo_kit::words::count(self.items.len() as u64, "1 item", "{n} items");
+        let said = match (&self.importing, !shows_list, self.shown.len(), self.items.len()) {
+            (Some((done, of, _)), ..) => format!("Importing {} of {of}…", (done + 1).min(*of)),
+            (None, true, ..) | (None, _, _, 0) => String::new(),
+            (None, _, shown, n) if shown == n => all,
+            (None, _, shown, _) => format!("{shown} of {all}"),
         };
 
         let import_label = match chosen {
@@ -398,21 +460,36 @@ impl View for VaultImportDialog {
         actions = actions.child(if self.importing.is_some() {
             Button::new("Stop").on_click(cx.msg(VaultImportMsg::StopImport))
         } else {
-            Button::new(import_label).default(chosen > 0).enabled(chosen > 0 && !busy).on_click(cx.msg(VaultImportMsg::ImportSelected))
+            Button::new(import_label).default(chosen > 0 && !self.loading).enabled(chosen > 0 && !busy && !self.loading).on_click(cx.msg(VaultImportMsg::ImportSelected))
         });
+
+        // While the store is read, its list's place says so as the app says anything that
+        // is being made: the words a third of the way down, a busy bar under them.
+        // (They were one grey line in the middle of the list, with nothing moving: a
+        // wait that may be the person's own, for Passwords' question, looked like a
+        // hang, and Passwords' window came up across the line.) Not in the first half
+        // second, when the well is bare: a store that answers at once isn't announced.
+        // (The list itself isn't drawn till there is one: its header came, went with
+        // the words, and came again.)
+        let listed = if shows_list {
+            table.into_element()
+        } else if self.phase < WORDS_AFTER {
+            crate::armada_blank_well()
+        } else {
+            let bar = div().w(px(200.0)).child(olo_kit::widgets::StatusBar::busy(self.phase).color(crate::host_wizard::neutral_bar_color())).into_element();
+            crate::armada_empty_well_with("passwords", "Reading Your Password Store", "If Passwords asks, allow it there.", true, 300.0, vec![bar])
+        };
 
         let store_box = BBox::new("From Your Password Store")
             .child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .gap(px(m::SPACING))
-                    .w_full()
-                    .child(div().flex_1().min_w_0().child(TextControl::new(cx, &self.search).label("Search:")))
-                    .child(MenuField::new("armada-vault-import-vault", vault_opts, self.vault_idx).width(vault_w).on_change(cx.msg_with(|i: &usize| VaultImportMsg::SelectVault(*i)))),
+                div().flex().flex_row().items_center().gap(px(m::SPACING)).w_full().child(div().flex_1().min_w_0().child(TextControl::new(cx, &self.search).label("Search:"))).child(
+                    MenuField::new("armada-vault-import-vault", vault_opts, self.vault_idx)
+                        .width(vault_w)
+                        .enabled(!self.loading && !self.vaults.is_empty())
+                        .on_change(cx.msg_with(|i: &usize| VaultImportMsg::SelectVault(*i))),
+                ),
             )
-            .child(div().h(px(232.0)).w_full().child(table))
+            .child(div().h(px(232.0)).w_full().child(listed))
             .child(actions);
 
         let manual_box = BBox::new("Or Add One by Hand")

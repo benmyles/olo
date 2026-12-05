@@ -50,7 +50,9 @@ fn checkbox_hint_indent() -> f32 {
     m::MARK_SIZE + m::MARK_GAP
 }
 
-fn neutral_bar_color() -> olo_kit::Hsla {
+/// The colour of a bar that measures or waits, and means nothing else: neutral slate
+/// (never a provider's, a status's or the selection's).
+pub(crate) fn neutral_bar_color() -> olo_kit::Hsla {
     let p = theme::palette();
     style::c(if p.mode == ThemeMode::Dark { SLATE_BAR_DARK } else { SLATE_BAR_LIGHT })
 }

@@ -8,11 +8,26 @@ use super::*;
 pub struct VaultPane {
     items: ListModel,
     grants: ListModel,
+    /// The item selected is to be brought into view at the next drawing (one just
+    /// imported, selected where it stands by name).
+    reveal: bool,
+    /// How wide the passwords' kinds and the shares' agents ask their columns to be:
+    /// worked out when the vault changes ([`ArmadaApp::vault_changed`]), not at each
+    /// drawing of the tab (a sort and a measure of every item, a push from the host).
+    kind_w: f32,
+    agent_w: f32,
 }
 
 impl Default for VaultPane {
     fn default() -> Self {
-        VaultPane { items: ListModel::new(false), grants: ListModel::new(false) }
+        VaultPane { items: ListModel::new(false), grants: ListModel::new(false), reveal: false, kind_w: 70.0, agent_w: 60.0 }
+    }
+}
+
+impl VaultPane {
+    /// The item selected is brought into view when the tab is next drawn.
+    pub(crate) fn show_selected(&mut self) {
+        self.reveal = true;
     }
 }
 
@@ -53,7 +68,31 @@ fn kind_said(category: &str) -> String {
     words.join(" ")
 }
 
+/// Whom a share is with, as its table says it: the agent, and how many of its screens
+/// the share is filled into where it is kept to some.
+fn shared_with(grant: &VaultGrantInfo) -> String {
+    match grant.synced_screens.len() {
+        0 => grant.grantee_handle.clone(),
+        screens => format!("{} · {}", grant.grantee_handle, olo_kit::words::count(screens as u64, "1 screen", "{n} screens")),
+    }
+}
+
 impl ArmadaApp {
+    /// The vault changed (the host's word on it, or an item just imported): its items
+    /// by name, and the widths its tables' short columns ask, a kind's as wide as the
+    /// longest kind listed and an agent's as the longest agent shared with.
+    pub(crate) fn vault_changed(&mut self) {
+        crate::vault_by_name(&mut self.vault.items);
+        let wide = |text: String| f32::from(style::text_width(SharedString::from(text), style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL)));
+        let mut kinds: Vec<&str> = self.vault.items.iter().map(|i| i.category.as_str()).collect();
+        kinds.sort_unstable();
+        kinds.dedup();
+        let kind = kinds.iter().map(|kind| wide(kind_said(kind))).fold(0.0_f32, f32::max);
+        let agent = self.vault.grants.iter().map(|grant| wide(shared_with(grant))).fold(0.0_f32, f32::max);
+        self.vault_pane.kind_w = (kind + 14.0).ceil().clamp(70.0, 170.0);
+        self.vault_pane.agent_w = (agent + 14.0).ceil().clamp(60.0, 150.0);
+    }
+
     /// The tables' selections are made to say what is selected (by id).
     fn sync_vault_selection(&self) {
         let set = |model: &ListModel, row: Option<usize>| {
@@ -111,9 +150,18 @@ impl ArmadaApp {
     pub(crate) fn build_vault_tab(&mut self, cx: &mut Cx<Self>, avail_w: f32, avail_h: f32) -> Element {
         let p = theme::palette();
         self.sync_vault_selection();
+        if std::mem::take(&mut self.vault_pane.reveal)
+            && let Some(row) = self.selected_vault_item.as_ref().and_then(|id| self.vault.items.iter().position(|i| &i.item_id == id))
+        {
+            self.vault_pane.items.reveal(cx, row);
+        }
         let side_by_side = avail_w >= 680.0;
         let inner_w = avail_w - 16.0;
-        let items_w = if side_by_side { ((inner_w - GUTTER) * 0.5).floor() } else { inner_w };
+        // (Side by side, the passwords' table has the larger share: it has a name and a
+        // kind to hold whole, where what is shared has two short columns after its
+        // name. At half each, a name or its kind was cut in a window of the size the
+        // app opens at.)
+        let items_w = if side_by_side { ((inner_w - GUTTER) * 0.54).floor() } else { inner_w };
         let grants_w = if side_by_side { inner_w - GUTTER - items_w } else { inner_w };
         let heading = |title: &str, count: String| {
             div()
@@ -130,10 +178,26 @@ impl ArmadaApp {
 
         // The lead's passwords.
         let table_w = items_w - 4.0 - olo_kit::widgets::SCROLL_BAR;
-        let item_cols = if table_w >= 380.0 {
-            vec![Column::new("Item", (table_w - 250.0).max(120.0)), Column::new("Kind", 70.0), Column::new("User Name", 120.0), Column::new("Shared", 60.0).right().fits_title()]
-        } else if table_w >= 250.0 {
-            vec![Column::new("Item", (table_w - 130.0).max(110.0)), Column::new("Kind", 70.0), Column::new("Shared", 60.0).right().fits_title()]
+        // The columns. An item's name is what a person finds it by, so it has the room
+        // first (up to `ITEM_ROOM`, an ordinary title's); then its kind, up to the longest
+        // kind listed ("API credential", "Secure note": at the width of "Login" they
+        // were cut, seen once a real store's items were in a vault), cut before the name
+        // is; and what is left is the name's again. A username's column only where both
+        // have theirs.
+        const ITEM_ROOM: f32 = 200.0;
+        let kind_whole = self.vault_pane.kind_w;
+        let kind_least = kind_whole.min(80.0);
+        // (The name's width and the kind's, of `room` for the two.)
+        let shared = |room: f32| {
+            let kind_w = (room - ITEM_ROOM).clamp(kind_least, kind_whole);
+            (room - kind_w, kind_w)
+        };
+        let item_cols = if table_w >= ITEM_ROOM + kind_whole + 180.0 {
+            let (item_w, kind_w) = shared(table_w - 180.0);
+            vec![Column::new("Item", item_w), Column::new("Kind", kind_w), Column::new("Username", 120.0), Column::new("Shared", 60.0).right().fits_title()]
+        } else if table_w >= 110.0 + kind_least + 60.0 {
+            let (item_w, kind_w) = shared(table_w - 60.0);
+            vec![Column::new("Item", item_w), Column::new("Kind", kind_w), Column::new("Shared", 60.0).right().fits_title()]
         } else {
             vec![Column::new("Item", (table_w - 60.0).max(90.0)), Column::new("Shared", 60.0).right().fits_title()]
         };
@@ -144,7 +208,9 @@ impl ArmadaApp {
             let quiet = if cell.selected { cell.text_color } else { style::secondary_text(&p) };
             let shared = cell.column + 1 == item_n;
             match cell.column {
-                0 => cell.icon_text(g, "key", "passwords", item.title.clone()),
+                // (No key before each: every row had the same one, which says nothing,
+                // and a key beside a note said the wrong thing.)
+                0 => cell.text(g, item.title.clone()),
                 _ if shared => cell.text_with(
                     g,
                     if item.active_grants == 0 { "—".to_owned() } else { item.active_grants.to_string() },
@@ -169,7 +235,9 @@ impl ArmadaApp {
         } else {
             items_table.into_element()
         };
-        let owner = if self.vault.owner_handle.is_empty() { "Lead Vault".to_owned() } else { format!("{}’s Vault", self.vault.owner_handle) };
+        // (By the one name it has in the menu, the import's window and what is said of
+        // it: it stood here as "lead’s Vault", after its agent.)
+        let owner = "Lead Vault".to_owned();
         // (Its heading: over its table, or beside the way back to the agents where a page
         // has that in its head, one row for both.)
         let narrow_head = self.back_in_page();
@@ -185,10 +253,16 @@ impl ArmadaApp {
 
         // What is shared, with whom, for how long.
         let gtable_w = grants_w - 4.0 - olo_kit::widgets::SCROLL_BAR;
-        let grant_cols = if gtable_w >= 330.0 {
-            vec![Column::new("Item", (gtable_w - 210.0).max(110.0)), Column::new("Shared With", 100.0), Column::new("Lasts", 110.0)]
+        // (Its two short columns as wide as what they hold asks, an agent's name and
+        // "Until revoked": the item's name has the rest, and how long a share lasts is
+        // there in a window of the size the app opens at, beside the wider table. The
+        // agent's column was "Shared With", as wide as that title, under a heading
+        // that says the same.)
+        let agent_w = self.vault_pane.agent_w;
+        let grant_cols = if gtable_w >= 110.0 + agent_w + 96.0 {
+            vec![Column::new("Item", gtable_w - agent_w - 96.0), Column::new("Agent", agent_w), Column::new("Lasts", 96.0)]
         } else {
-            vec![Column::new("Item", (gtable_w - 100.0).max(90.0)), Column::new("Shared With", 100.0)]
+            vec![Column::new("Item", (gtable_w - agent_w).max(90.0)), Column::new("Agent", agent_w)]
         };
         let grants_table = ColumnListView::new(cx, "vault-grants", &self.vault_pane.grants, grant_cols, self.vault.grants.len(), move |this: &Self, cell: &mut Cell, g: &mut Painter| {
             let Some(grant) = this.vault.grants.get(cell.row) else { return };
@@ -196,10 +270,7 @@ impl ArmadaApp {
             let row_bg = if cell.selected { p.list_selected_background } else { p.document_background };
             match cell.column {
                 0 => cell.text(g, grant.item_title.clone()),
-                1 => {
-                    let screens = grant.synced_screens.len();
-                    cell.text(g, if screens == 0 { grant.grantee_handle.clone() } else { format!("{} · {}", grant.grantee_handle, olo_kit::words::count(screens as u64, "1 screen", "{n} screens")) });
-                }
+                1 => cell.text(g, shared_with(grant)),
                 _ => {
                     let (said, soon) = lasts(grant.expires_at);
                     if soon {

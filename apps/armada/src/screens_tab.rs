@@ -654,8 +654,7 @@ impl ArmadaApp {
             // list of the window's is, with what mends it under the words. (They were
             // alerts in a frame of the selection's blue, a colour with another meaning.)
             if let Some(install) = self.screens_pane.install.as_ref() {
-                let p = theme::palette();
-                let slate = style::c(if p.mode == ThemeMode::Dark { [0x8C, 0x9D, 0xB3, 0xFF] } else { [0x5E, 0x6E, 0x84, 0xFF] });
+                let slate = crate::host_wizard::neutral_bar_color();
                 let bar = match install.fraction {
                     Some(fraction) => olo_kit::widgets::StatusBar::new(fraction).trailing(format!("{:.0}%", fraction.clamp(0.0, 1.0) * 100.0)),
                     None => olo_kit::widgets::StatusBar::busy(install.phase),
