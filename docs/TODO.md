@@ -436,20 +436,37 @@ something nobody here has is in "Blocked", with what it waits for.
     after: typed past a suggestion, along it through its space, and away
     from it, each drawn at once and as the host then showed it.
   - [x] **The visible changes since the release, reviewed** (Claude Opus
-    5.5, xhigh, 26 pictures: the import's window at 1×, 1.5× and 2× in
-    light and dark, the Vault tab, the terminal typed into over the slow
-    link). Nine findings. Done: the vault had two names ("lead’s Vault"
-    over the tab, "Lead Vault" everywhere else: one) and a user name
-    three spellings ("Username", as Passwords writes it); the wait for
-    the store was one grey line with nothing moving, which Passwords'
-    window came up across (the app's own look for something being made:
-    words a third of the way down and a busy bar, not in the first half
-    second); the selection was counted on the line and on the button
-    (the button); the import's window listed by name and the tab didn't
+    5.5, xhigh, four passes on pictures of the import's window and the
+    Vault tab at 1×, 1.5× and 2× in light and dark, and the terminal
+    typed into over the slow link). First pass, nine findings: the vault
+    had two names ("lead’s Vault" over the tab, "Lead Vault" everywhere
+    else: one) and a user name three spellings ("Username", as Passwords
+    writes it); the wait for the store was one grey line with nothing
+    moving, which Passwords' window came up across (the app's own look
+    for something being made: words a third of the way down and a busy
+    bar); the selection was counted on the line and on the button (the
+    button); the import's window listed by name and the tab didn't
     (both); every row of the tab had the same gold key (none); the Kind
-    column cut "API credential" (as wide as the longest kind listed).
-    One was the pictures' own (the status line of an import is there,
-    and stays).
+    column cut "API credential". Second pass: the kind's room had come
+    out of the name's (a name has the room first; the passwords' table
+    has 54 % of the tab); an item imported into a long vault was
+    selected out of sight (brought into view); the list's header went
+    and came back round the wait's words (a bare well, then the words,
+    which stand half a second). Third: Reload left "Import 4 Items" over
+    a list no longer shown, and made the list blink (what was chosen is
+    cleared, Import is off, and a list already there stays through a
+    quick reload); the shares' "Shared With" column was as wide as its
+    title ("Agent", as wide as its agents); the columns' widths were
+    worked out at every drawing (when the vault changes). Fourth: a row
+    opened during a reload was still imported (not while the store is
+    read), and an empty list still blinked (kept too). Each fix was seen
+    again in pictures; the lints have 0 errors at every scale and in
+    every tiling layout.
+  - [ ] **The host wizard's busy bars move thirty times a second**, the
+    Screens tab's and the import's four (that review's question). The
+    kit's rule for a bar whose end isn't known is a timer "a few times a
+    second" (`StatusBar::busy`): the wizard's `cx.every(33 ms)` to be
+    brought in line, where it moves nothing else.
   - [ ] **The kit: a field in a background window keeps its focus ring
     and a caret** (that review's finding, confirmed in Armada's dialog
     and in Passwords' own window). `TextField` stops its caret blinking
